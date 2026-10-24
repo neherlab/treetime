@@ -3,7 +3,7 @@ use eyre::Report;
 use itertools::{Itertools, izip};
 use ndarray::Array1;
 use rand::Rng;
-use rand_distr::{Distribution, Exp1, Uniform};
+use rand_distr::{Distribution, Exp1, Gamma, Uniform};
 use std::iter::repeat_with;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
@@ -37,6 +37,14 @@ pub fn evolve_sequences(
   rng: &mut impl Rng,
 ) -> Result<SimulatedSequences, Report> {
   evolve_sequences_at_site_rates(graph, durations, model, &Array1::ones(length), rng)
+}
+
+pub fn gamma_site_rates(alpha: f64, length: usize, rng: &mut impl Rng) -> Result<Array1<f64>, Report> {
+  if !(alpha.is_finite() && alpha > 0.0) {
+    return make_error!("The shape of the site-rate distribution must be finite and positive, got {alpha}");
+  }
+  let gamma = Gamma::new(alpha, 1.0 / alpha)?;
+  Ok(repeat_with(|| gamma.sample(rng)).take(length).collect())
 }
 
 pub fn evolve_sequences_at_site_rates(
