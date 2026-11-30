@@ -40,6 +40,11 @@
 # step reads the unmasked alignment. The alignment of this dataset is unmasked, and
 # TreeTime has no site mask, so the timetree step reads these sites too; it turns the
 # leading and trailing gaps into missing data (`gap_fill: only-terminal`, the default).
+#
+# The ancestral step reads the divergence tree of `timetree` (`divergence-nwk`),
+# whose branch lengths are substitutions per site, as `augur ancestral` reads
+# the divergence tree of `augur refine`. The time tree (`nwk`) has branch
+# lengths in years and is the input of the trait reconstruction.
 
 steps:
   - name: "timetree"
@@ -63,7 +68,7 @@ steps:
 
   - name: "ancestral"
     ancestral:
-      tree: "{{ steps.timetree.outputs.nwk }}"
+      tree: "{{ steps.timetree.outputs.divergence-nwk }}"
       alignment:
         - "aln.fasta.xz"
       method_anc: "marginal"

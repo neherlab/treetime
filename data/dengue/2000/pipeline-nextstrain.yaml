@@ -31,6 +31,11 @@
 # reconstruction with imputed tips in place of joint reconstruction and does not
 # reconstruct proteins. `no_indels` omits the indel term from branch lengths, as in
 # TreeTime 0.x. `seed` makes TreeTime's stochastic polytomy resolution reproducible.
+#
+# The ancestral step reads the divergence tree of `timetree` (`divergence-nwk`),
+# whose branch lengths are substitutions per site, as `augur ancestral` reads
+# the divergence tree of `augur refine`. The time tree (`nwk`) has branch
+# lengths in years and is the input of the trait reconstruction.
 
 vars:
   metadata_id_columns:
@@ -55,7 +60,7 @@ steps:
 
   - name: "ancestral"
     ancestral:
-      tree: "{{ steps.timetree.outputs.nwk }}"
+      tree: "{{ steps.timetree.outputs.divergence-nwk }}"
       alignment:
         - "aln.fasta.xz"
       method_anc: "marginal"

@@ -36,6 +36,11 @@
 # dataset, including 11 from 1968 to 1976. TreeTime v1 filters with the fixed rate.
 # Augur filters with a fitted rate and can keep a different set of tips
 # (`kb/issues/M-clock-filter-kept-tips-differ-from-augur-refine-which-filters-without-the-clock-rate.md`).
+#
+# The ancestral step reads the divergence tree of `timetree` (`divergence-nwk`),
+# whose branch lengths are substitutions per site, as `augur ancestral` reads
+# the divergence tree of `augur refine`. The time tree (`nwk`) has branch
+# lengths in years and is the input of the trait reconstruction.
 
 vars:
   root: "A/Hong_Kong/1/68|AF348187|1968|Hong_Kong||H3N2/19-1427"
@@ -78,7 +83,7 @@ steps:
 
   - name: "ancestral"
     ancestral:
-      tree: "{{ steps.timetree.outputs.nwk }}"
+      tree: "{{ steps.timetree.outputs.divergence-nwk }}"
       alignment:
         - "aln.fasta.xz"
       method_anc: "marginal"

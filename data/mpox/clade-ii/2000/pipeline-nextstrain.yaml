@@ -25,6 +25,11 @@
 # `phylogenetic/scripts/fix_tree.py` (branch-length optimization and reversion fixes).
 # `pipeline-nextstrain-new-tt.yaml` shows the separate workflow that uses TreeTime v1
 # for branch-length optimization.
+#
+# The ancestral step reads the divergence tree of `timetree` (`divergence-nwk`),
+# whose branch lengths are substitutions per site, as `augur ancestral` reads
+# the divergence tree of `augur refine`. The time tree (`nwk`) has branch
+# lengths in years.
 
 steps:
   - name: "timetree"
@@ -49,7 +54,7 @@ steps:
 
   - name: "ancestral"
     ancestral:
-      tree: "{{ steps.timetree.outputs.nwk }}"
+      tree: "{{ steps.timetree.outputs.divergence-nwk }}"
       alignment:
         - "aln.fasta.xz"
       method_anc: "marginal"

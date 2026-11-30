@@ -27,6 +27,11 @@
 # off (`augur/refine.py` L64-L69). TreeTime v1 uses marginal dates.
 # `--root-sequence` has no counterpart: TreeTime reports no mutations of the root
 # against the reference.
+#
+# The ancestral step reads the divergence tree of `timetree` (`divergence-nwk`),
+# whose branch lengths are substitutions per site, as `augur ancestral` reads
+# the divergence tree of `augur refine`. The time tree (`nwk`) has branch
+# lengths in years and is the input of the trait reconstruction.
 
 vars:
   metadata_id_columns:
@@ -49,7 +54,7 @@ steps:
 
   - name: "ancestral"
     ancestral:
-      tree: "{{ steps.timetree.outputs.nwk }}"
+      tree: "{{ steps.timetree.outputs.divergence-nwk }}"
       alignment:
         - "aln.fasta.xz"
       method_anc: "marginal"

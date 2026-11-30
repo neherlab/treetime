@@ -29,6 +29,11 @@
 # parsimony-informative sites and omits singleton variants on terminal branches.
 # TreeTime v1 cannot read a VCF or accept its reference, so this example stops at
 # input: kb/issues/M-io-vcf-input-output-unimplemented.md.
+#
+# The ancestral step reads the divergence tree of `timetree` (`divergence-nwk`),
+# whose branch lengths are substitutions per site, as `augur ancestral` reads
+# the divergence tree of `augur refine`. The time tree (`nwk`) has branch
+# lengths in years.
 
 steps:
   - name: "timetree"
@@ -45,7 +50,7 @@ steps:
 
   - name: "ancestral"
     ancestral:
-      tree: "{{ steps.timetree.outputs.nwk }}"
+      tree: "{{ steps.timetree.outputs.divergence-nwk }}"
       alignment:
         - "aln.vcf.xz"
       method_anc: "marginal"
