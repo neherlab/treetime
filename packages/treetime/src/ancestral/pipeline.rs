@@ -7,12 +7,17 @@ use crate::partition::alignment_sequences::{StreamOptions, stream_alignment_sequ
 use crate::partition::assembly::alignment_groups;
 use crate::partition::result::{AlignmentOutcome, AlignmentResult, PartitionResult, alignment_results};
 use crate::progress::{LogSink, StageSink};
+use crate::progress_warn;
 use crate::seq::alignment::AncestralInput;
 use crate::seq::sink::SeqStream;
 use itertools::Itertools;
 use treetime_graph::graph::Graph;
+use treetime_graph::key_map::EdgeMap;
+use treetime_utils::cast::ToF64Exact;
 use treetime_utils::make_report;
 use treetime_utils::sync::random::get_random_number_generator;
+
+const SUBSTITUTION_EXCESS_LIMIT: f64 = 10.0;
 
 pub fn run(
   params: &AncestralParams,
@@ -54,6 +59,9 @@ pub fn run(
   .map_err(OperationError::classify)?;
   let (outcomes, partitions) = ancestral_results(params, &graph, reconstructed, seq_stream)?;
   let alignments = alignment_results(alignments, outcomes).map_err(OperationError::InferenceFailed)?;
+  for alignment in &alignments {
+    warn_branch_lengths_beyond_substitutions(alignment, &partitions, &branch_lengths, log);
+  }
   Ok(AncestralOutput {
     alignments,
     partitions,
@@ -66,6 +74,41 @@ pub struct AncestralOutput {
   pub alignments: Vec<AlignmentResult>,
   pub partitions: Vec<PartitionResult>,
   pub graph: Graph,
+}
+
+fn warn_branch_lengths_beyond_substitutions(
+  alignment: &AlignmentResult,
+  partitions: &[PartitionResult],
+  branch_lengths: &EdgeMap<f64>,
+  log: &dyn LogSink,
+) {
+  let Some(sequences) = &alignment.sequences else {
+    return;
+  };
+  let rate_sites: f64 = partitions
+    .iter()
+    .filter(|partition| partition.alignment == alignment.number)
+    .filter_map(|partition| Some(partition.model.as_ref()?.gtr().mu() * partition.sites.to_f64_exact()))
+    .sum();
+  let tree_length: f64 = sequences
+    .edge_mutation_counts
+    .keys()
+    .map(|edge_key| branch_lengths[edge_key])
+    .sum();
+  let expected = rate_sites * tree_length;
+  let reconstructed: usize = sequences.edge_mutation_counts.values().sum();
+  let excess = expected / reconstructed.max(1).to_f64_exact();
+  if excess > SUBSTITUTION_EXCESS_LIMIT {
+    progress_warn!(
+      log,
+      "Alignment {} ('{}'): the branch lengths imply {expected:.0} substitutions under the fitted model, {excess:.0} times the \
+       {reconstructed} substitutions of the reconstruction. `ancestral` reads branch lengths as substitutions per site, \
+       and a tree in years, such as the time tree of `timetree`, gives wrong ancestral sequences: pass the divergence \
+       tree of `timetree` (`--output-divergence-tree-nwk`) instead",
+      alignment.number,
+      alignment.path.display(),
+    );
+  }
 }
 
 fn ancestral_results(
