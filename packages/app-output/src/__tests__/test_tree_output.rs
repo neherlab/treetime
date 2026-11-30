@@ -13,6 +13,7 @@ pub(super) mod tests {
   use crate::tree_output::{tree_view_for_outputs, write_graph_outputs, write_tree_outputs};
   use deser_value::Map;
   use eyre::{Report, WrapErr};
+  use helpers::{file_name, lengths_by_name};
   use maplit::{btreemap, btreeset};
   use ndarray::array;
   use pretty_assertions::assert_eq;
@@ -27,6 +28,7 @@ pub(super) mod tests {
   use treetime::progress::NoopProgress;
   use treetime::seq::mutation::{Mutation, MutationTrack, PositionBase, Sub};
   use treetime_graph::graph::Graph;
+  use treetime_graph::key_map::EdgeMap;
   use treetime_graph::keymap;
   use treetime_graph::node_names::NodeNames;
   use treetime_io::auspice_types::AuspiceGenomeAnnotationNuc;
@@ -237,6 +239,49 @@ pub(super) mod tests {
     assert!(errors.is_empty(), "Auspice schema errors:\n{errors}");
     let reparsed = nwk_read(read_file_to_string(&nwk_path)?.as_bytes())?;
     assert_eq!(dated.topology.names, reparsed.names);
+    Ok(())
+  }
+
+  #[test]
+  fn test_tree_output_divergence_trees_carry_substitutions_and_time_trees_carry_years() -> Result<(), Report> {
+    let topology = topology_from("((A:0.5,B:0.25)C:0.125,D:1)root;")?;
+    let years: EdgeMap<Option<f64>> = topology
+      .branch_lengths
+      .iter()
+      .map(|(edge_key, length)| (edge_key, length.map(|length| length * 64.0)))
+      .collect();
+    let graph = AnnotatedGraph {
+      time_branch_lengths: Some(&years),
+      ..annotated(&topology)
+    };
+    let dir = TempDir::new().wrap_err("When creating a temporary directory")?;
+    let outputs = btreemap! {
+      TreeWriteKind::Nwk(NwkStyle::Plain) => dir.path().join("time.nwk"),
+      TreeWriteKind::Nexus => dir.path().join("time.nexus"),
+      TreeWriteKind::DivergenceNwk(NwkStyle::Plain) => dir.path().join("divergence.nwk"),
+      TreeWriteKind::DivergenceNexus => dir.path().join("divergence.nexus"),
+    };
+
+    write_tree_outputs(
+      &AnnotatedTreeView::new(&graph)?,
+      &outputs,
+      CommandKind::Timetree,
+      &NoopProgress,
+    )?;
+
+    let actual = outputs
+      .values()
+      .map(|path| Ok((file_name(path), lengths_by_name(path)?)))
+      .collect::<Result<BTreeMap<_, _>, Report>>()?;
+    let divergence = btreemap! { o!("A") => 0.5, o!("B") => 0.25, o!("C") => 0.125, o!("D") => 1.0 };
+    let time = btreemap! { o!("A") => 32.0, o!("B") => 16.0, o!("C") => 8.0, o!("D") => 64.0 };
+    let expected = btreemap! {
+      o!("divergence.nexus") => divergence.clone(),
+      o!("divergence.nwk") => divergence,
+      o!("time.nexus") => time.clone(),
+      o!("time.nwk") => time,
+    };
+    assert_eq!(expected, actual);
     Ok(())
   }
 
@@ -605,5 +650,32 @@ pub(super) mod tests {
     };
     assert_eq!(expected, grouped);
     Ok(())
+  }
+
+  mod helpers {
+    use eyre::Report;
+    use std::collections::BTreeMap;
+    use std::path::Path;
+    use treetime_io::nwk::TREE_DIALECT_DEFAULT;
+    use treetime_io::tree::tree_read_file;
+
+    pub(super) fn file_name(path: &Path) -> String {
+      path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .expect("test output paths have UTF-8 file names")
+        .to_owned()
+    }
+
+    pub(super) fn lengths_by_name(path: &Path) -> Result<BTreeMap<String, f64>, Report> {
+      let tree = tree_read_file(path, TREE_DIALECT_DEFAULT)?;
+      Ok(
+        tree
+          .graph
+          .get_edges()
+          .filter_map(|edge| Some((tree.names[edge.target()].to_owned(), tree.branch_lengths[&edge.key()]?)))
+          .collect(),
+      )
+    }
   }
 }

@@ -89,6 +89,8 @@ pub fn write_graph_outputs(
       TreeWriteKind::Dot => graphviz_write_file(path, graph.graph, graph.names, graph.divergence_branch_lengths)?,
       TreeWriteKind::Nwk(_)
       | TreeWriteKind::Nexus
+      | TreeWriteKind::DivergenceNwk(_)
+      | TreeWriteKind::DivergenceNexus
       | TreeWriteKind::Auspice
       | TreeWriteKind::MatPb
       | TreeWriteKind::MatJson => {},
@@ -153,6 +155,22 @@ fn write_tree_formats(
         &nwk_options(NwkStyle::Beast),
         &comments,
       )?,
+      TreeWriteKind::DivergenceNwk(annotations) => nwk_write_file(
+        path,
+        tree.tree(),
+        graph.names,
+        graph.divergence_branch_lengths,
+        &nwk_options(*annotations),
+        &comments,
+      )?,
+      TreeWriteKind::DivergenceNexus => nex_write_file(
+        path,
+        tree.tree(),
+        graph.names,
+        graph.divergence_branch_lengths,
+        &nwk_options(NwkStyle::Beast),
+        &comments,
+      )?,
       TreeWriteKind::Auspice => json_write_file(
         path,
         &auspice_tree(tree, command, &generation_date())?,
@@ -171,8 +189,8 @@ fn write_tree_formats(
 
 fn carries_comments(kind: TreeWriteKind) -> bool {
   match kind {
-    TreeWriteKind::Nwk(annotations) => annotations != NwkStyle::Plain,
-    TreeWriteKind::Nexus => true,
+    TreeWriteKind::Nwk(annotations) | TreeWriteKind::DivergenceNwk(annotations) => annotations != NwkStyle::Plain,
+    TreeWriteKind::Nexus | TreeWriteKind::DivergenceNexus => true,
     TreeWriteKind::Auspice
     | TreeWriteKind::MatPb
     | TreeWriteKind::MatJson

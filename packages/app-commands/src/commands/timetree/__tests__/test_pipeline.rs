@@ -96,6 +96,16 @@ mod tests {
       output.path().join("timetree.nexus").exists(),
       "Output nexus file must exist"
     );
+    let divergence_tree = nwk_read_file(output.path().join("timetree.divergence.nwk"))?;
+    assert_eq!(
+      time_tree.graph.get_leaves().count(),
+      divergence_tree.graph.get_leaves().count(),
+      "the divergence tree is a default output with every sample of the time tree"
+    );
+    assert!(
+      output.path().join("timetree.divergence.nexus").exists(),
+      "the divergence Nexus tree is a default output"
+    );
 
     Ok(())
   }

@@ -133,6 +133,8 @@ command_outputs!(
 command_outputs!(
   TimetreeOutputSelection,
   TimetreeOutputSelectionArgs {
+    DivergenceNwk,
+    DivergenceNexus,
     NodeData,
     Model,
     Sequences,
@@ -200,7 +202,7 @@ pub struct OutputCoreArgs {
   ///
   /// With several `--alignment` files, the outputs that carry sequence positions are written once per file:
   /// reconstructed sequences, the augur node data of `ancestral`, Auspice, UShER MAT, Nexus, and Newick with
-  /// `--newick-annotations` other than `plain`. Files are numbered 1, 2, ... in the order of the `--alignment` list.
+  /// `--newick-annotations` other than `plain`, also for the divergence trees of `timetree`. Files are numbered 1, 2, ... in the order of the `--alignment` list.
   /// Their default names carry the number after the command name (`<dir>/<command>.1.<ext>`), and the file name of a
   /// per-file flag for such an output must contain `{alignment}`, which is replaced by the number. Other tree outputs
   /// with `{alignment}` in their file name are also written once per file.
@@ -306,6 +308,8 @@ impl OutputRequest {
 pub(crate) struct TreeOutputPaths {
   pub(crate) nwk: Option<PathBuf>,
   pub(crate) nexus: Option<PathBuf>,
+  pub(crate) divergence_nwk: Option<PathBuf>,
+  pub(crate) divergence_nexus: Option<PathBuf>,
   pub(crate) auspice: Option<PathBuf>,
   pub(crate) mat_pb: Option<PathBuf>,
   pub(crate) mat_json: Option<PathBuf>,
@@ -318,6 +322,8 @@ impl TreeOutputPaths {
     given_paths(&[
       (OutputSelection::Nwk, self.nwk.clone()),
       (OutputSelection::Nexus, self.nexus.clone()),
+      (OutputSelection::DivergenceNwk, self.divergence_nwk.clone()),
+      (OutputSelection::DivergenceNexus, self.divergence_nexus.clone()),
       (OutputSelection::Auspice, self.auspice.clone()),
       (OutputSelection::MatPb, self.mat_pb.clone()),
       (OutputSelection::MatJson, self.mat_json.clone()),

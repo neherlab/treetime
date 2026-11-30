@@ -562,6 +562,8 @@ fn tree_write_kind_selection(kind: TreeWriteKind) -> OutputSelection {
   match kind {
     TreeWriteKind::Nwk(_) => OutputSelection::Nwk,
     TreeWriteKind::Nexus => OutputSelection::Nexus,
+    TreeWriteKind::DivergenceNwk(_) => OutputSelection::DivergenceNwk,
+    TreeWriteKind::DivergenceNexus => OutputSelection::DivergenceNexus,
     TreeWriteKind::Auspice => OutputSelection::Auspice,
     TreeWriteKind::MatPb => OutputSelection::MatPb,
     TreeWriteKind::MatJson => OutputSelection::MatJson,
@@ -614,6 +616,8 @@ pub enum OutputSelection {
 
   Nwk,
   Nexus,
+  DivergenceNwk,
+  DivergenceNexus,
   Auspice,
   MatPb,
   MatJson,
@@ -657,7 +661,15 @@ impl OutputSelection {
   fn is_tree(self) -> bool {
     matches!(
       self,
-      Self::Nwk | Self::Nexus | Self::Auspice | Self::MatPb | Self::MatJson | Self::GraphJson | Self::Dot
+      Self::Nwk
+        | Self::Nexus
+        | Self::DivergenceNwk
+        | Self::DivergenceNexus
+        | Self::Auspice
+        | Self::MatPb
+        | Self::MatJson
+        | Self::GraphJson
+        | Self::Dot
     )
   }
 
@@ -677,6 +689,8 @@ impl OutputSelection {
     match self {
       Self::Nwk => Some(TreeWriteKind::Nwk(newick_annotations)),
       Self::Nexus => Some(TreeWriteKind::Nexus),
+      Self::DivergenceNwk => Some(TreeWriteKind::DivergenceNwk(newick_annotations)),
+      Self::DivergenceNexus => Some(TreeWriteKind::DivergenceNexus),
       Self::Auspice => Some(TreeWriteKind::Auspice),
       Self::MatPb => Some(TreeWriteKind::MatPb),
       Self::MatJson => Some(TreeWriteKind::MatJson),
@@ -692,29 +706,31 @@ impl OutputSelection {
     const CHART: FileFormat = FileFormat::Chart;
     const SINGLE: FileFormat = FileFormat::Single;
     match self {
-      Self::All                => OutputFacts::new("",                          "--output-selection=all",       SINGLE, false, "Every output of the command"),
-      Self::Nwk                => OutputFacts::new(".nwk",                      "--output-tree-nwk",            SINGLE, true,  "Tree in Newick format"),
-      Self::Nexus              => OutputFacts::new(".nexus",                    "--output-tree-nexus",          SINGLE, true,  "Tree with node annotations in Nexus format"),
-      Self::Auspice            => OutputFacts::new(".auspice.json",             "--output-tree-auspice",        SINGLE, true,  "Tree for Auspice and Nextstrain"),
-      Self::MatPb              => OutputFacts::new(".mat.pb",                   "--output-tree-mat-pb",         SINGLE, true,  "Mutation-annotated tree (UShER protobuf)"),
-      Self::MatJson            => OutputFacts::new(".mat.json",                 "--output-tree-mat-json",       SINGLE, true,  "Mutation-annotated tree (JSON)"),
-      Self::GraphJson          => OutputFacts::new(".graph.json",               "--output-tree-graph-json",     SINGLE, false, "Tree as a graph (JSON)"),
-      Self::Dot                => OutputFacts::new(".dot",                      "--output-tree-dot",            SINGLE, false, "Tree as a graph (Graphviz)"),
-      Self::NodeData           => OutputFacts::new(".node-data.json",           "--output-node-data",           SINGLE, true,  "Node data for augur: dates, intervals, mutations"),
-      Self::Model              => OutputFacts::new(".model.json",               "--output-model",               SINGLE, false, "Fitted substitution models"),
-      Self::ClockModel         => OutputFacts::new(".clock-model.json",         "--output-clock-model",         SINGLE, false, "Clock rate, intercept and regression statistics"),
-      Self::Dates              => OutputFacts::new(".dates.tsv",                "--output-dates",               TABLE,  true,  "Date and numeric date of every node, with the 90% interval with --confidence"),
-      Self::TraitProbabilities => OutputFacts::new(".trait-probabilities.tsv",  "--output-trait-probabilities", TABLE,  true,  "State probabilities of every node"),
-      Self::Sequences          => OutputFacts::new(".sequences.fasta",          "--output-sequences",           SINGLE, false, "Sequences of samples and ancestors"),
-      Self::Translations       => OutputFacts::new(".translations.{cds}.fasta", "--output-translations",        SINGLE, false, "Protein sequences of samples and ancestors"),
-      Self::Traits             => OutputFacts::new(".traits.tsv",               "--output-traits",              TABLE,  true,  "Inferred state of every node"),
-      Self::Rtt                => OutputFacts::new(".rtt.tsv",                  "--output-rtt",                 TABLE,  false, "Root-to-tip distance, date and clock prediction of every node"),
-      Self::Tracelog           => OutputFacts::new(".tracelog.tsv",             "--output-tracelog",            TABLE,  false, "Convergence values of every iteration"),
-      Self::Coalescent         => OutputFacts::new(".coalescent.tsv",           "--output-coalescent",          TABLE,  false, "Coalescent time scale and effective population size"),
-      Self::CoalescentJson     => OutputFacts::new(".coalescent.json",          "--output-coalescent-json",     SINGLE, false, "Coalescent model and its likelihood"),
-      Self::RttChart           => OutputFacts::new(".rtt.svg",                  "--output-rtt-chart",           CHART,  false, "Root-to-tip regression chart (SVG, PNG or PDF, by the file extension)"),
-      Self::HomoplasyStats     => OutputFacts::new(".stats.json",               "--output-homoplasy-stats",     SINGLE, false, "Recurrent mutations: counts, histograms and ranked lists (JSON)"),
-      Self::HomoplasyReport    => OutputFacts::new(".report.txt",               "--output-homoplasy-report",    SINGLE, false, "Recurrent mutations: text report"),
+      Self::All                => OutputFacts::new("",                          "--output-selection=all",         SINGLE, false, "Every output of the command"),
+      Self::Nwk                => OutputFacts::new(".nwk",                      "--output-tree-nwk",              SINGLE, true,  "Tree in Newick format"),
+      Self::Nexus              => OutputFacts::new(".nexus",                    "--output-tree-nexus",            SINGLE, true,  "Tree with node annotations in Nexus format"),
+      Self::DivergenceNwk      => OutputFacts::new(".divergence.nwk",           "--output-divergence-tree-nwk",   SINGLE, true,  "Tree with branch lengths in substitutions per site, in Newick format"),
+      Self::DivergenceNexus    => OutputFacts::new(".divergence.nexus",         "--output-divergence-tree-nexus", SINGLE, true,  "Tree with branch lengths in substitutions per site and node annotations, in Nexus format"),
+      Self::Auspice            => OutputFacts::new(".auspice.json",             "--output-tree-auspice",          SINGLE, true,  "Tree for Auspice and Nextstrain"),
+      Self::MatPb              => OutputFacts::new(".mat.pb",                   "--output-tree-mat-pb",           SINGLE, true,  "Mutation-annotated tree (UShER protobuf)"),
+      Self::MatJson            => OutputFacts::new(".mat.json",                 "--output-tree-mat-json",         SINGLE, true,  "Mutation-annotated tree (JSON)"),
+      Self::GraphJson          => OutputFacts::new(".graph.json",               "--output-tree-graph-json",       SINGLE, false, "Tree as a graph (JSON)"),
+      Self::Dot                => OutputFacts::new(".dot",                      "--output-tree-dot",              SINGLE, false, "Tree as a graph (Graphviz)"),
+      Self::NodeData           => OutputFacts::new(".node-data.json",           "--output-node-data",             SINGLE, true,  "Node data for augur: dates, intervals, mutations"),
+      Self::Model              => OutputFacts::new(".model.json",               "--output-model",                 SINGLE, false, "Fitted substitution models"),
+      Self::ClockModel         => OutputFacts::new(".clock-model.json",         "--output-clock-model",           SINGLE, false, "Clock rate, intercept and regression statistics"),
+      Self::Dates              => OutputFacts::new(".dates.tsv",                "--output-dates",                 TABLE,  true,  "Date and numeric date of every node, with the 90% interval with --confidence"),
+      Self::TraitProbabilities => OutputFacts::new(".trait-probabilities.tsv",  "--output-trait-probabilities",   TABLE,  true,  "State probabilities of every node"),
+      Self::Sequences          => OutputFacts::new(".sequences.fasta",          "--output-sequences",             SINGLE, false, "Sequences of samples and ancestors"),
+      Self::Translations       => OutputFacts::new(".translations.{cds}.fasta", "--output-translations",          SINGLE, false, "Protein sequences of samples and ancestors"),
+      Self::Traits             => OutputFacts::new(".traits.tsv",               "--output-traits",                TABLE,  true,  "Inferred state of every node"),
+      Self::Rtt                => OutputFacts::new(".rtt.tsv",                  "--output-rtt",                   TABLE,  false, "Root-to-tip distance, date and clock prediction of every node"),
+      Self::Tracelog           => OutputFacts::new(".tracelog.tsv",             "--output-tracelog",              TABLE,  false, "Convergence values of every iteration"),
+      Self::Coalescent         => OutputFacts::new(".coalescent.tsv",           "--output-coalescent",            TABLE,  false, "Coalescent time scale and effective population size"),
+      Self::CoalescentJson     => OutputFacts::new(".coalescent.json",          "--output-coalescent-json",       SINGLE, false, "Coalescent model and its likelihood"),
+      Self::RttChart           => OutputFacts::new(".rtt.svg",                  "--output-rtt-chart",             CHART,  false, "Root-to-tip regression chart (SVG, PNG or PDF, by the file extension)"),
+      Self::HomoplasyStats     => OutputFacts::new(".stats.json",               "--output-homoplasy-stats",       SINGLE, false, "Recurrent mutations: counts, histograms and ranked lists (JSON)"),
+      Self::HomoplasyReport    => OutputFacts::new(".report.txt",               "--output-homoplasy-report",      SINGLE, false, "Recurrent mutations: text report"),
     }
   }
 }
@@ -723,6 +739,8 @@ impl OutputSelection {
 pub enum TreeWriteKind {
   Nwk(NwkStyle),
   Nexus,
+  DivergenceNwk(NwkStyle),
+  DivergenceNexus,
   Auspice,
   MatPb,
   MatJson,
@@ -733,8 +751,8 @@ pub enum TreeWriteKind {
 impl TreeWriteKind {
   pub fn is_per_alignment(self) -> bool {
     match self {
-      Self::Nwk(annotations) => annotations != NwkStyle::Plain,
-      Self::Nexus | Self::Auspice | Self::MatPb | Self::MatJson => true,
+      Self::Nwk(annotations) | Self::DivergenceNwk(annotations) => annotations != NwkStyle::Plain,
+      Self::Nexus | Self::DivergenceNexus | Self::Auspice | Self::MatPb | Self::MatJson => true,
       Self::GraphJson | Self::Dot => false,
     }
   }

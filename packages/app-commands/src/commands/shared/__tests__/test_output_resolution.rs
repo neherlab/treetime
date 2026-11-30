@@ -689,6 +689,8 @@ mod tests {
         tree_paths: TreeOutputPaths {
           nwk: args.output_tree_nwk,
           nexus: args.output_tree_nexus,
+          divergence_nwk: None,
+          divergence_nexus: None,
           auspice: args.output_tree_auspice,
           mat_pb: args.output_tree_mat_pb,
           mat_json: args.output_tree_mat_json,

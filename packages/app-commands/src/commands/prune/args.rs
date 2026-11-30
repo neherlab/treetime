@@ -116,6 +116,8 @@ impl TryFrom<TreetimePruneArgsRaw> for TreetimePruneArgs {
         tree_paths: TreeOutputPaths {
           nwk: output_tree_nwk,
           nexus: output_tree_nexus,
+          divergence_nwk: None,
+          divergence_nexus: None,
           auspice: output_tree_auspice,
           mat_pb: output_tree_mat_pb,
           mat_json: output_tree_mat_json,

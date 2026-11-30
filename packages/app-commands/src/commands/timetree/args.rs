@@ -155,6 +155,8 @@ impl TryFrom<TreetimeTimetreeArgsRaw> for TreetimeTimetreeArgs {
       tip_sequences,
       impute_missing_data,
       branch_lengths,
+      output_divergence_tree_nwk,
+      output_divergence_tree_nexus,
       output_node_data,
       gtr_output: GtrOutputArgs { output_model },
       reconstructed_fasta_output: ReconstructedFastaOutputArgs { output_sequences },
@@ -256,7 +258,17 @@ impl TryFrom<TreetimeTimetreeArgsRaw> for TreetimeTimetreeArgs {
         max_grid_points,
         coalescent,
       ),
-      outputs: timetree_outputs(output, output_selection, alignment_count, output_settings, file_paths),
+      outputs: timetree_outputs(
+        output,
+        output_selection,
+        DivergenceTreePaths {
+          nwk: output_divergence_tree_nwk,
+          nexus: output_divergence_tree_nexus,
+        },
+        alignment_count,
+        output_settings,
+        file_paths,
+      ),
       sequences,
       positions: PositionBase::from_zero_based(zero_based),
       tip_sequences: timetree_tip_sequences(tip_sequences, impute_missing_data),
@@ -391,6 +403,10 @@ fn timetree_outputs(
     output_tree_dot,
   }: OutputCoreArgs,
   TimetreeOutputSelectionArgs { output_selection }: TimetreeOutputSelectionArgs,
+  DivergenceTreePaths {
+    nwk: output_divergence_tree_nwk,
+    nexus: output_divergence_tree_nexus,
+  }: DivergenceTreePaths,
   alignment_count: usize,
   settings: OutputSettings,
   file_paths: Vec<(OutputSelection, Option<PathBuf>)>,
@@ -405,6 +421,8 @@ fn timetree_outputs(
     tree_paths: TreeOutputPaths {
       nwk: output_tree_nwk,
       nexus: output_tree_nexus,
+      divergence_nwk: output_divergence_tree_nwk,
+      divergence_nexus: output_divergence_tree_nexus,
       auspice: output_tree_auspice,
       mat_pb: output_tree_mat_pb,
       mat_json: output_tree_mat_json,
@@ -413,6 +431,11 @@ fn timetree_outputs(
     },
     file_paths,
   }
+}
+
+struct DivergenceTreePaths {
+  nwk: Option<PathBuf>,
+  nexus: Option<PathBuf>,
 }
 
 #[deny(unused_variables)]
@@ -793,6 +816,23 @@ pub struct TreetimeTimetreeArgsRaw {
   #[schemars(flatten)]
   #[deser(flatten)]
   pub branch_lengths: BranchLengthArgs,
+
+  /// Path to output the Newick tree with branch lengths in substitutions per site.
+  ///
+  /// The tree of `--output-tree-nwk`, whose branch lengths are years, with the divergence of each branch instead.
+  /// Commands that read branch lengths as substitutions per site, such as `ancestral`, take this tree.
+  /// `--newick-annotations` sets the node comments.
+  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
+  #[schemars(extend("x-path" = "output"))]
+  pub output_divergence_tree_nwk: Option<PathBuf>,
+
+  /// Path to output the Nexus tree with branch lengths in substitutions per site.
+  ///
+  /// The tree of `--output-tree-nexus` with the divergence of each branch instead of years. The nodes carry BEAST
+  /// comments (`[&mutations="A45G,G136T",date=2016.45]`).
+  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
+  #[schemars(extend("x-path" = "output"))]
+  pub output_divergence_tree_nexus: Option<PathBuf>,
 
   /// Path to output augur-compatible node data JSON.
   ///

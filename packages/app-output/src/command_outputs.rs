@@ -57,6 +57,8 @@ impl CommandKind {
       Self::Timetree => &[
         (OutputSelection::Nwk, DefaultRule::Default),
         (OutputSelection::Nexus, DefaultRule::Default),
+        (OutputSelection::DivergenceNwk, DefaultRule::Default),
+        (OutputSelection::DivergenceNexus, DefaultRule::Default),
         (OutputSelection::Auspice, DefaultRule::Default),
         (OutputSelection::MatPb, DefaultRule::OnRequest),
         (OutputSelection::MatJson, DefaultRule::OnRequest),
