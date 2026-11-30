@@ -12,6 +12,7 @@ use crate::optimize::solver_outcome::{ConvergenceSummary, UnconvergedEdges};
 use crate::optimize::topology::collapse::{collapse_edge, collapse_short_internal_edges};
 use crate::optimize::topology::merge_shared_mutations::MergeLedger;
 use crate::optimize::topology::resolve_polytomy::resolve_polytomies;
+use crate::optimize::trace::OptimizeTraceRow;
 use crate::partition::marginal::sparse::alignment_indels::sparse_alignment_groups;
 use crate::partition::set::PartitionSet;
 use crate::progress::LogSink;
@@ -24,7 +25,6 @@ use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::EdgeMap;
 use treetime_graph::node_names::NodeNames;
-use treetime_primitives::LogLh;
 use treetime_utils::fmt::float::float_to_significant_digits;
 use treetime_utils::{make_error, o};
 
@@ -52,7 +52,7 @@ pub(crate) fn run_optimize_loop(
     names,
     convergence: ConvergenceSummary::default(),
     ledger: MergeLedger::new(indel_policy),
-    lh_history: Vec::with_capacity(max_iter + 2),
+    trace: Vec::with_capacity(max_iter + 2),
     history: TopologyHistory::new(dp),
   };
 
@@ -90,12 +90,12 @@ pub(crate) fn run_optimize_loop(
     names,
     convergence,
     mut indels,
-    lh_history,
+    trace,
     history,
     ..
   } = state;
   if let Some(best) = history.into_best()
-    && best.iteration() + 1 != lh_history.len()
+    && best.iteration() + 1 != trace.len()
   {
     partitions = best.restore(graph, partitions, &mut branch_lengths, &mut indels)?;
   }
@@ -109,7 +109,7 @@ pub(crate) fn run_optimize_loop(
     partitions,
     branch_lengths,
     names,
-    lh_history,
+    trace,
     stopped_at,
     convergence,
   })
@@ -125,8 +125,7 @@ pub(crate) struct OptimizeLoopResult {
 
   pub names: NodeNames,
 
-  #[cfg_attr(not(test), expect(dead_code, reason = "read only in test code"))]
-  pub lh_history: Vec<LogLh>,
+  pub trace: Vec<OptimizeTraceRow>,
 
   #[cfg_attr(not(test), expect(dead_code, reason = "read only in test code"))]
   pub stopped_at: Option<(usize, ConvergenceReason)>,
@@ -158,9 +157,9 @@ fn evaluate(
   state: &mut LoopState,
 ) -> Result<(PartitionSet, Option<ConvergenceReason>), Report> {
   let iteration = compute_iteration(graph, &state.branch_lengths, partitions, &state.indels)?;
-  let lh = iteration.likelihood.total_lh;
-  let index = state.lh_history.len();
-  state.lh_history.push(lh);
+  let lh = iteration.likelihood.log_lh;
+  let index = state.trace.len();
+  state.trace.push(iteration.likelihood);
   log_iteration_likelihood(index + 1, &iteration.likelihood);
   let stop = state
     .history
@@ -254,17 +253,16 @@ struct LoopState {
   convergence: ConvergenceSummary,
   indels: EdgeIndels,
   ledger: MergeLedger,
-  lh_history: Vec<LogLh>,
+  trace: Vec<OptimizeTraceRow>,
   history: TopologyHistory,
 }
 
-fn log_iteration_likelihood(iteration_number: usize, likelihood: &OptimizeIterationLikelihood) {
+fn log_iteration_likelihood(iteration_number: usize, likelihood: &OptimizeTraceRow) {
   debug!(
-    "Iteration {iteration_number}: likelihood {} (sparse: {}, dense: {}, indel: {}, rate: {})",
-    float_to_significant_digits(likelihood.total_lh.value(), 7),
-    float_to_significant_digits(likelihood.sparse_lh.value(), 7),
-    float_to_significant_digits(likelihood.dense_lh.value(), 7),
-    float_to_significant_digits(likelihood.indel_lh.value(), 7),
+    "Iteration {iteration_number}: likelihood {} (sequences: {}, indel: {}, rate: {})",
+    float_to_significant_digits(likelihood.log_lh.value(), 7),
+    float_to_significant_digits(likelihood.log_lh_seq.value(), 7),
+    float_to_significant_digits(likelihood.log_lh_indel.value(), 7),
     float_to_significant_digits(likelihood.indel_rate, 7)
   );
 }
@@ -275,23 +273,17 @@ fn compute_iteration(
   partitions: PartitionSet,
   indels: &EdgeIndels,
 ) -> Result<OptimizeIteration, Report> {
-  let (partitions, marginal_lh) = partitions.marginal_update(graph, &branch_lengths_or_zero(branch_lengths))?;
-  let (sparse_lh, dense_lh) = match partitions {
-    PartitionSet::Sparse(_) => (marginal_lh, LogLh::ZERO),
-    PartitionSet::Dense(_) => (LogLh::ZERO, marginal_lh),
-  };
-  let indel_lh = indels
+  let (partitions, log_lh_seq) = partitions.marginal_update(graph, &branch_lengths_or_zero(branch_lengths))?;
+  let log_lh_indel = indels
     .recount(graph, &partitions)?
     .total_log_lh(graph, branch_lengths)?;
-  let total_lh = sparse_lh + dense_lh + indel_lh;
 
   Ok(OptimizeIteration {
     partitions,
-    likelihood: OptimizeIterationLikelihood {
-      sparse_lh,
-      dense_lh,
-      indel_lh,
-      total_lh,
+    likelihood: OptimizeTraceRow {
+      log_lh: log_lh_seq + log_lh_indel,
+      log_lh_seq,
+      log_lh_indel,
       indel_rate: indels.rate(),
     },
   })
@@ -299,16 +291,7 @@ fn compute_iteration(
 
 struct OptimizeIteration {
   partitions: PartitionSet,
-  likelihood: OptimizeIterationLikelihood,
-}
-
-#[derive(Clone, Copy, Debug, Default)]
-struct OptimizeIterationLikelihood {
-  sparse_lh: LogLh,
-  dense_lh: LogLh,
-  indel_lh: LogLh,
-  total_lh: LogLh,
-  indel_rate: f64,
+  likelihood: OptimizeTraceRow,
 }
 
 pub(crate) fn find_zero_optimal_internal_edges(

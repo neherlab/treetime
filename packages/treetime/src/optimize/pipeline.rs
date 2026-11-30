@@ -7,6 +7,7 @@ use crate::optimize::params::InitialGuessMode;
 use crate::optimize::params::{OptimizeLoopSettings, TopologyOps};
 use crate::optimize::partition_rates::{fix_equal_rates, normalize_partition_rates};
 use crate::optimize::run_loop::{apply_initial_guess_mode, run_optimize_loop};
+use crate::optimize::trace::OptimizeTraceRow;
 use crate::partition::alignment_sequences::assemble_sequence_mutations;
 use crate::partition::create::{Representation, segment_inheritances};
 use crate::partition::marginal::reconstruction::ReconstructionRef;
@@ -45,6 +46,7 @@ pub fn run(
     alignments,
     model_names,
     indel_rates,
+    trace,
   } = optimize_graph(params, input, cancel, stages, log)?;
   let (alignments, partitions) = optimize_results(&graph, alignments, &partitions, &model_names, &indel_rates)
     .map_err(OperationError::InferenceFailed)?;
@@ -55,6 +57,7 @@ pub fn run(
     partitions,
     branch_lengths,
     names,
+    trace,
   })
 }
 
@@ -66,6 +69,7 @@ pub(crate) struct OptimizedGraph {
   pub alignments: Vec<AlignmentInfo>,
   pub model_names: Vec<GtrModelName>,
   pub indel_rates: BTreeMap<usize, f64>,
+  pub trace: Vec<OptimizeTraceRow>,
 }
 
 pub(crate) fn optimize_graph(
@@ -123,6 +127,7 @@ pub(crate) fn optimize_graph(
     alignments,
     model_names,
     indel_rates: loop_result.indel_rates,
+    trace: loop_result.trace,
   })
 }
 
@@ -165,6 +170,7 @@ pub struct OptimizeOutput {
   pub partitions: Vec<PartitionResult>,
   pub branch_lengths: EdgeMap<Option<f64>>,
   pub names: NodeNames,
+  pub trace: Vec<OptimizeTraceRow>,
 }
 
 fn check_params(params: &OptimizeParams, sequences: &SequenceInput) -> Result<(), OperationError> {

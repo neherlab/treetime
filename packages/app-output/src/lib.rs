@@ -11,6 +11,7 @@ pub mod command_outputs;
 pub mod dates_table;
 pub mod mutation_filter;
 pub(crate) mod nwk_comments;
+pub mod optimize_trace;
 pub mod output_conditions;
 pub mod output_format;
 pub mod output_plan;

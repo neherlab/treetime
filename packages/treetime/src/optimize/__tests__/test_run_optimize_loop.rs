@@ -65,8 +65,8 @@ mod tests {
       &NoopProgress,
     )?;
 
-    assert_eq!(3, result.lh_history.len());
-    pretty_assert_abs_diff_eq!(expected_total_lh, result.lh_history[0].value(), epsilon = 1e-10);
+    assert_eq!(3, result.trace.len());
+    pretty_assert_abs_diff_eq!(expected_total_lh, result.trace[0].log_lh.value(), epsilon = 1e-10);
     Ok(())
   }
 
@@ -101,7 +101,7 @@ mod tests {
     )?;
 
     assert_eq!(Some((2, ConvergenceReason::Converged)), result.stopped_at);
-    assert_eq!(3, result.lh_history.len());
+    assert_eq!(3, result.trace.len());
     Ok(())
   }
 
@@ -176,7 +176,7 @@ mod tests {
       &NoopProgress,
     )?;
 
-    assert!(result.lh_history.is_empty());
+    assert!(result.trace.is_empty());
     assert!(result.stopped_at.is_none());
     Ok(())
   }
@@ -208,7 +208,7 @@ mod tests {
       &NoopProgress,
     )?;
 
-    for (i, lh) in result.lh_history.iter().map(|log_lh| log_lh.value()).enumerate() {
+    for (i, lh) in result.trace.iter().map(|row| row.log_lh.value()).enumerate() {
       assert!(lh.is_finite(), "Iteration {i}: log-likelihood must be finite, got {lh}");
     }
     Ok(())
@@ -311,9 +311,9 @@ mod tests {
     )?;
 
     assert!(
-      result.lh_history.is_sorted_by(|earlier, later| earlier > later),
+      result.trace.is_sorted_by(|earlier, later| earlier.log_lh > later.log_lh),
       "Likelihood must decline at every iteration for this test to apply: {:?}",
-      result.lh_history
+      result.trace
     );
     assert_eq!(start_branch_lengths, result.branch_lengths);
     Ok(())

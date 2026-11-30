@@ -45,7 +45,7 @@ mod tests {
     let helper_edge = find_edge_key(&graph, &result.names, "root", "NODE_0000000").unwrap();
     let helper_length = result.branch_lengths[&helper_edge].unwrap();
     let merge_start_length = jukes_cantor_distance(3.0 / 20.0, 4);
-    assert_eq!(3, result.lh_history.len());
+    assert_eq!(3, result.trace.len());
     assert!(
       (helper_length - merge_start_length).abs() > 1e-6,
       "the new edge keeps its merge start length {merge_start_length}"

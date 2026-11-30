@@ -103,6 +103,7 @@ pub fn run_segment_timetree(
     alignments,
     model_names,
     indel_rates,
+    ..
   } = optimize_graph(&segment_optimize_params(params), optimize_input, cancel, stages, log)?;
 
   cancel.check().map_err(OperationError::classify)?;

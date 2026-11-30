@@ -24,7 +24,7 @@ mod tests {
   use ndarray::Array1;
   use rstest::rstest;
   use treetime_io::nwk::nwk_read;
-  use treetime_primitives::Seq;
+  use treetime_primitives::{LogLh, Seq};
   use treetime_utils::pretty_assert_abs_diff_eq;
 
   #[test]
@@ -97,11 +97,23 @@ mod tests {
       &NoopProgress,
     )?;
 
+    let with = result_with.trace[0];
+    let without = result_without.trace[0];
+    assert_eq!(
+      LogLh::ZERO,
+      without.log_lh_indel,
+      "no_indels leaves the indel term out of the trace"
+    );
     assert!(
-      result_without.lh_history[0] > result_with.lh_history[0],
+      with.log_lh_indel < LogLh::ZERO,
+      "the deletion on the first edge has a negative indel log-likelihood in the trace, got {}",
+      with.log_lh_indel.value()
+    );
+    assert!(
+      without.log_lh > with.log_lh,
       "no_indels=true should produce higher likelihood than with indels: {} vs {}",
-      result_without.lh_history[0].value(),
-      result_with.lh_history[0].value()
+      without.log_lh.value(),
+      with.log_lh.value()
     );
     Ok(())
   }
@@ -194,8 +206,8 @@ mod tests {
       &NoopProgress,
     )?;
 
-    let expected: Array1<f64> = result_no_flag.lh_history.iter().map(|lh| lh.value()).collect();
-    let actual: Array1<f64> = result_flag.lh_history.iter().map(|lh| lh.value()).collect();
+    let expected: Array1<f64> = result_no_flag.trace.iter().map(|row| row.log_lh.value()).collect();
+    let actual: Array1<f64> = result_flag.trace.iter().map(|row| row.log_lh.value()).collect();
     pretty_assert_abs_diff_eq!(expected, actual, epsilon = 1e-10);
     Ok(())
   }

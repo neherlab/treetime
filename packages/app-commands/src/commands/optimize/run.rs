@@ -7,6 +7,7 @@ use app_output::annotated_graph::{AnnotatedGraph, Divergence, TreeSequences};
 use app_output::augur_node_data_refine::{RefineRun, total_mutation_counts, write_augur_node_data_refine};
 use app_output::command_outputs::CommandKind;
 use app_output::mutation_filter::UnknownMutationFilter;
+use app_output::optimize_trace::write_optimize_trace_file;
 use app_output::output_plan::{OutputSelection, ResolvedOutputs};
 use app_output::tree_output::{write_run_tree_outputs, write_tree_outputs_per_alignment};
 use eyre::Report;
@@ -88,6 +89,7 @@ pub fn run_optimize(
     partitions,
     branch_lengths,
     names,
+    trace,
   } = output;
   let models = partition_models(&partitions, &results, None, args.sequences.models.shared)?;
   let topology_order = args.topology_order.resolve(&graph, &names, None, args.newick_dialect)?;
@@ -112,6 +114,14 @@ pub fn run_optimize(
   stages.report("Writing output", 0.9, "");
 
   write_gtr_output(&resolved, &models, "no GTR model was fitted", log)?;
+  if let Some(path) = resolved.path(OutputSelection::Tracelog) {
+    write_optimize_trace_file(path, &trace)?;
+    progress_info!(
+      log,
+      "Wrote the log-likelihood of every iteration to {path}",
+      path = path.display()
+    );
+  }
 
   let mutation_counts = args
     .mutation_units

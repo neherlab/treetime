@@ -183,7 +183,6 @@ mod tests {
     use treetime_io::fasta::fasta_read_file;
     use treetime_io::nwk::nwk_read_file;
     use treetime_primitives::AlignmentRecord;
-    use treetime_primitives::LogLh;
     use treetime_utils::io::json::json_read_str;
 
     #[derive(Clone, Deserialize)]
@@ -280,7 +279,7 @@ mod tests {
       )?;
       let branch_lengths = result.branch_lengths;
 
-      let mut lh_history = result.lh_history.into_iter().map(LogLh::value).collect_vec();
+      let mut lh_history = result.trace.into_iter().map(|row| row.log_lh.value()).collect_vec();
       let (_, final_lh) = result
         .partitions
         .marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;

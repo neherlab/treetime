@@ -5,3 +5,4 @@ mod test_args_reroot;
 mod test_augur_node_data;
 mod test_model_params;
 mod test_segment_trees;
+mod test_tracelog;

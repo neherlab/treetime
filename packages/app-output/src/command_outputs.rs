@@ -84,6 +84,7 @@ impl CommandKind {
         (OutputSelection::Dot, DefaultRule::OnRequest),
         (OutputSelection::NodeData, DefaultRule::Default),
         (OutputSelection::Model, DefaultRule::Default),
+        (OutputSelection::Tracelog, DefaultRule::OnRequest),
       ],
       Self::Mugration => &[
         (OutputSelection::Nwk, DefaultRule::Default),

@@ -163,7 +163,14 @@ command_outputs!(
     Traits,
   }
 );
-command_outputs!(OptimizeOutputSelection, OptimizeOutputSelectionArgs { NodeData, Model });
+command_outputs!(
+  OptimizeOutputSelection,
+  OptimizeOutputSelectionArgs {
+    NodeData,
+    Model,
+    Tracelog,
+  }
+);
 command_outputs!(PruneOutputSelection, PruneOutputSelectionArgs {});
 command_outputs!(
   HomoplasyOutputSelection,

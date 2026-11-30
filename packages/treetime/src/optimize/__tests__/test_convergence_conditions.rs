@@ -136,11 +136,11 @@ mod tests {
       Some((iter, ConvergenceReason::Worsened)) => {
         assert!(iter >= 2, "Worsened should not fire before iteration 2, got {iter}");
         let best_lh = result
-          .lh_history
+          .trace
           .iter()
-          .map(|log_lh| log_lh.value())
+          .map(|row| row.log_lh.value())
           .fold(f64::NEG_INFINITY, f64::max);
-        let trigger_lh = result.lh_history[iter].value();
+        let trigger_lh = result.trace[iter].log_lh.value();
         assert!(
           trigger_lh < best_lh,
           "Trigger LH ({trigger_lh:.6}) should be less than best LH ({best_lh:.6})"
@@ -182,9 +182,9 @@ mod tests {
     assert_eq!(ConvergenceReason::Worsened, reason);
 
     let best_lh = result
-      .lh_history
+      .trace
       .iter()
-      .map(|log_lh| log_lh.value())
+      .map(|row| row.log_lh.value())
       .fold(f64::NEG_INFINITY, f64::max);
 
     let marginal_bl = branch_lengths_or_zero(&result.branch_lengths);
@@ -257,7 +257,7 @@ mod tests {
       &NoopProgress,
     )?;
 
-    assert_eq!(max_iter + 1, result.lh_history.len());
+    assert_eq!(max_iter + 1, result.trace.len());
     assert!(
       result.stopped_at.is_none(),
       "Should exhaust max_iter=2 without stopping"

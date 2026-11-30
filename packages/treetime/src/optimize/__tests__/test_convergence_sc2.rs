@@ -13,7 +13,7 @@ mod tests {
     assert!(
       result.stopped_at.is_some(),
       "Sparse optimize loop on sc2/2844 did not converge within {max_iter} iterations. LH history (last 5): {:?}",
-      result.lh_history.iter().rev().take(5).collect_vec()
+      result.trace.iter().rev().take(5).collect_vec()
     );
     Ok(())
   }
@@ -26,7 +26,7 @@ mod tests {
     assert!(
       result.stopped_at.is_some(),
       "Sparse optimize loop on flu/h3n2/20 did not converge within {max_iter} iterations. LH history (last 5): {:?}",
-      result.lh_history.iter().rev().take(5).collect_vec()
+      result.trace.iter().rev().take(5).collect_vec()
     );
     Ok(())
   }

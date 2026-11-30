@@ -107,6 +107,7 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
       },
       output_node_data,
       gtr_output,
+      output_tracelog,
       output_selection,
       topology_order,
       max_iter,
@@ -148,7 +149,14 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
     Ok(Self {
       tree_input,
       newick_dialect: newick_dialect.dialect(),
-      outputs: optimize_outputs(output, output_selection, alignment.len(), output_node_data, gtr_output),
+      outputs: optimize_outputs(
+        output,
+        output_selection,
+        alignment.len(),
+        output_node_data,
+        gtr_output,
+        output_tracelog,
+      ),
       sequences: SequenceInputs {
         alignments: alignment,
         alphabet: alphabet.map(Into::into),
@@ -198,6 +206,7 @@ fn optimize_outputs(
   alignment_count: usize,
   output_node_data: Option<PathBuf>,
   GtrOutputArgs { output_model }: GtrOutputArgs,
+  output_tracelog: Option<PathBuf>,
 ) -> OutputRequest {
   OutputRequest {
     command: CommandKind::Optimize,
@@ -220,6 +229,7 @@ fn optimize_outputs(
     file_paths: vec![
       (OutputSelection::NodeData, output_node_data),
       (OutputSelection::Model, output_model),
+      (OutputSelection::Tracelog, output_tracelog),
     ],
   }
 }
@@ -476,6 +486,15 @@ pub struct TreetimeOptimizeArgsRaw {
   #[schemars(flatten)]
   #[deser(flatten)]
   pub gtr_output: GtrOutputArgs,
+
+  /// Path to output the log-likelihood of every iteration as a table.
+  ///
+  /// One row per evaluation of the optimization loop, in order: the total log-likelihood that the loop maximizes
+  /// (`log_lh`), its substitution part summed over all partitions (`log_lh_seq`), its indel part (`log_lh_indel`, zero
+  /// with `--no-indels`), and the indel rate. The loop returns the tree of the row with the highest `log_lh`.
+  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
+  #[schemars(extend("x-path" = "output"))]
+  pub output_tracelog: Option<PathBuf>,
 
   #[cfg_attr(feature = "clap", clap(flatten))]
   #[schemars(flatten)]

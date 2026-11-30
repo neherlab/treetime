@@ -244,10 +244,10 @@ mod tests {
       &NoopProgress,
     )?;
     let steps = result
-      .lh_history
+      .trace
       .iter()
       .tuple_windows()
-      .map(|(before, after)| after.value() - before.value())
+      .map(|(before, after)| after.log_lh.value() - before.log_lh.value())
       .collect_vec();
     assert!(steps.len() > 1 && steps.iter().all(|&step| step > -1e-6), "{steps:?}");
     Ok(())
