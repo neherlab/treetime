@@ -378,6 +378,8 @@ export const zOutputSelection = z.enum([
   'all',
   'nwk',
   'nexus',
+  'divergence-nwk',
+  'divergence-nexus',
   'auspice',
   'mat-pb',
   'mat-json',
@@ -1328,6 +1330,8 @@ export const zTimetreeOutputSelection = z.enum([
   'mat-json',
   'graph-json',
   'dot',
+  'divergence-nwk',
+  'divergence-nexus',
   'node-data',
   'model',
   'sequences',
@@ -1449,6 +1453,8 @@ export const zTimetreeConfig = z.strictObject({
   output_selection: z.array(zTimetreeOutputSelection).optional(),
   no_indels: z.boolean().optional(),
   divergence_units: zDivergenceUnits.optional(),
+  output_divergence_tree_nwk: z.string().optional(),
+  output_divergence_tree_nexus: z.string().optional(),
   output_node_data: z.string().optional(),
   output_model: z.string().optional(),
   output_sequences: z.string().optional(),
@@ -1684,7 +1690,8 @@ export const zOptimizeOutputSelection = z.enum([
   'graph-json',
   'dot',
   'node-data',
-  'model'
+  'model',
+  'tracelog'
 ]);
 
 /**
@@ -1748,6 +1755,7 @@ export const zOptimizeConfig = z.strictObject({
   divergence_units: zDivergenceUnits.optional(),
   output_node_data: z.string().optional(),
   output_model: z.string().optional(),
+  output_tracelog: z.string().optional(),
   topology_order: zTopologyOrderArg.optional(),
   topology_order_tree: z.string().optional(),
   topology_order_list: z.string().optional(),

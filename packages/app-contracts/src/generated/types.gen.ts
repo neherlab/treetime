@@ -659,7 +659,7 @@ export type OutputFile = {
  * selection enums into this type, and [`plan`] resolves each key to a path.
  * Tree variants do not encode the separately selected Newick annotations.
  */
-export type OutputSelection = 'all' | 'nwk' | 'nexus' | 'auspice' | 'mat-pb' | 'mat-json' | 'graph-json' | 'dot' | 'node-data' | 'model' | 'clock-model' | 'dates' | 'trait-probabilities' | 'sequences' | 'translations' | 'traits' | 'rtt' | 'tracelog' | 'coalescent' | 'coalescent-json' | 'rtt-chart' | 'homoplasy-stats' | 'homoplasy-report';
+export type OutputSelection = 'all' | 'nwk' | 'nexus' | 'divergence-nwk' | 'divergence-nexus' | 'auspice' | 'mat-pb' | 'mat-json' | 'graph-json' | 'dot' | 'node-data' | 'model' | 'clock-model' | 'dates' | 'trait-probabilities' | 'sequences' | 'translations' | 'traits' | 'rtt' | 'tracelog' | 'coalescent' | 'coalescent-json' | 'rtt-chart' | 'homoplasy-stats' | 'homoplasy-report';
 
 /**
  * The alignment file of an output written once per alignment file.
@@ -2547,7 +2547,7 @@ export type GapFill = 'only-terminal' | 'all' | 'none';
 
 export type NewickAnnotationsArg = 'plain' | 'beast' | 'nhx';
 
-export type TimetreeOutputSelection = 'all' | 'nwk' | 'nexus' | 'auspice' | 'mat-pb' | 'mat-json' | 'graph-json' | 'dot' | 'node-data' | 'model' | 'sequences' | 'clock-model' | 'rtt' | 'dates' | 'tracelog' | 'coalescent' | 'coalescent-json';
+export type TimetreeOutputSelection = 'all' | 'nwk' | 'nexus' | 'auspice' | 'mat-pb' | 'mat-json' | 'graph-json' | 'dot' | 'divergence-nwk' | 'divergence-nexus' | 'node-data' | 'model' | 'sequences' | 'clock-model' | 'rtt' | 'dates' | 'tracelog' | 'coalescent' | 'coalescent-json';
 
 export type DivergenceUnits = 'mutations-per-site' | 'mutations';
 
@@ -3040,7 +3040,7 @@ export type TimetreeConfig = {
    *
    * With several `--alignment` files, the outputs that carry sequence positions are written once per file:
    * reconstructed sequences, the augur node data of `ancestral`, Auspice, UShER MAT, Nexus, and Newick with
-   * `--newick-annotations` other than `plain`. Files are numbered 1, 2, ... in the order of the `--alignment` list.
+   * `--newick-annotations` other than `plain`, also for the divergence trees of `timetree`. Files are numbered 1, 2, ... in the order of the `--alignment` list.
    * Their default names carry the number after the command name (`<dir>/<command>.1.<ext>`), and the file name of a
    * per-file flag for such an output must contain `{alignment}`, which is replaced by the number. Other tree outputs
    * with `{alignment}` in their file name are also written once per file.
@@ -3121,6 +3121,21 @@ export type TimetreeConfig = {
    * (`--branch-length-mode=input`).
    */
   divergence_units?: DivergenceUnits;
+  /**
+   * Path to output the Newick tree with branch lengths in substitutions per site.
+   *
+   * The tree of `--output-tree-nwk`, whose branch lengths are years, with the divergence of each branch instead.
+   * Commands that read branch lengths as substitutions per site, such as `ancestral`, take this tree.
+   * `--newick-annotations` sets the node comments.
+   */
+  output_divergence_tree_nwk?: string;
+  /**
+   * Path to output the Nexus tree with branch lengths in substitutions per site.
+   *
+   * The tree of `--output-tree-nexus` with the divergence of each branch instead of years. The nodes carry BEAST
+   * comments (`[&mutations="A45G,G136T",date=2016.45]`).
+   */
+  output_divergence_tree_nexus?: string;
   /**
    * Path to output augur-compatible node data JSON.
    *
@@ -3367,7 +3382,7 @@ export type ClockConfig = {
    *
    * With several `--alignment` files, the outputs that carry sequence positions are written once per file:
    * reconstructed sequences, the augur node data of `ancestral`, Auspice, UShER MAT, Nexus, and Newick with
-   * `--newick-annotations` other than `plain`. Files are numbered 1, 2, ... in the order of the `--alignment` list.
+   * `--newick-annotations` other than `plain`, also for the divergence trees of `timetree`. Files are numbered 1, 2, ... in the order of the `--alignment` list.
    * Their default names carry the number after the command name (`<dir>/<command>.1.<ext>`), and the file name of a
    * per-file flag for such an output must contain `{alignment}`, which is replaced by the number. Other tree outputs
    * with `{alignment}` in their file name are also written once per file.
@@ -3769,7 +3784,7 @@ export type AncestralConfig = {
    *
    * With several `--alignment` files, the outputs that carry sequence positions are written once per file:
    * reconstructed sequences, the augur node data of `ancestral`, Auspice, UShER MAT, Nexus, and Newick with
-   * `--newick-annotations` other than `plain`. Files are numbered 1, 2, ... in the order of the `--alignment` list.
+   * `--newick-annotations` other than `plain`, also for the divergence trees of `timetree`. Files are numbered 1, 2, ... in the order of the `--alignment` list.
    * Their default names carry the number after the command name (`<dir>/<command>.1.<ext>`), and the file name of a
    * per-file flag for such an output must contain `{alignment}`, which is replaced by the number. Other tree outputs
    * with `{alignment}` in their file name are also written once per file.
@@ -3930,7 +3945,7 @@ export type InitialGuessMode = 'auto' | 'always' | 'never';
  */
 export type BranchOptMethod = 'brent' | 'newton';
 
-export type OptimizeOutputSelection = 'all' | 'nwk' | 'nexus' | 'auspice' | 'mat-pb' | 'mat-json' | 'graph-json' | 'dot' | 'node-data' | 'model';
+export type OptimizeOutputSelection = 'all' | 'nwk' | 'nexus' | 'auspice' | 'mat-pb' | 'mat-json' | 'graph-json' | 'dot' | 'node-data' | 'model' | 'tracelog';
 
 /**
  * Optimize the branch lengths of a tree for the likelihood of an alignment
@@ -4231,7 +4246,7 @@ export type OptimizeConfig = {
    *
    * With several `--alignment` files, the outputs that carry sequence positions are written once per file:
    * reconstructed sequences, the augur node data of `ancestral`, Auspice, UShER MAT, Nexus, and Newick with
-   * `--newick-annotations` other than `plain`. Files are numbered 1, 2, ... in the order of the `--alignment` list.
+   * `--newick-annotations` other than `plain`, also for the divergence trees of `timetree`. Files are numbered 1, 2, ... in the order of the `--alignment` list.
    * Their default names carry the number after the command name (`<dir>/<command>.1.<ext>`), and the file name of a
    * per-file flag for such an output must contain `{alignment}`, which is replaced by the number. Other tree outputs
    * with `{alignment}` in their file name are also written once per file.
@@ -4323,6 +4338,14 @@ export type OptimizeConfig = {
    * Path to output the fitted substitution models as JSON.
    */
   output_model?: string;
+  /**
+   * Path to output the log-likelihood of every iteration as a table.
+   *
+   * One row per evaluation of the optimization loop, in order: the total log-likelihood that the loop maximizes
+   * (`log_lh`), its substitution part summed over all partitions (`log_lh_seq`), its indel part (`log_lh_indel`, zero
+   * with `--no-indels`), and the indel rate. The loop returns the tree of the row with the highest `log_lh`.
+   */
+  output_tracelog?: string;
   /**
    * Canonical topology ordering preset.
    */
@@ -4470,7 +4493,7 @@ export type PruneConfig = {
    *
    * With several `--alignment` files, the outputs that carry sequence positions are written once per file:
    * reconstructed sequences, the augur node data of `ancestral`, Auspice, UShER MAT, Nexus, and Newick with
-   * `--newick-annotations` other than `plain`. Files are numbered 1, 2, ... in the order of the `--alignment` list.
+   * `--newick-annotations` other than `plain`, also for the divergence trees of `timetree`. Files are numbered 1, 2, ... in the order of the `--alignment` list.
    * Their default names carry the number after the command name (`<dir>/<command>.1.<ext>`), and the file name of a
    * per-file flag for such an output must contain `{alignment}`, which is replaced by the number. Other tree outputs
    * with `{alignment}` in their file name are also written once per file.

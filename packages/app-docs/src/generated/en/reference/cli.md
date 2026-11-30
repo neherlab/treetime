@@ -373,7 +373,7 @@ treetime timetree --config timetree.yaml -O results
 
    Table outputs choose the delimiter by the extension of their path: `.tsv` writes tabs and `.csv` commas, also before a compression suffix (`dates.tsv.gz`); `-` writes tabs to standard output. Default names use `.tsv`.
 
-   With several `--alignment` files, the outputs that carry sequence positions are written once per file: reconstructed sequences, the augur node data of `ancestral`, Auspice, UShER MAT, Nexus, and Newick with `--newick-annotations` other than `plain`. Files are numbered 1, 2, ... in the order of the `--alignment` list. Their default names carry the number after the command name (`<dir>/<command>.1.<ext>`), and the file name of a per-file flag for such an output must contain `{alignment}`, which is replaced by the number. Other tree outputs with `{alignment}` in their file name are also written once per file.
+   With several `--alignment` files, the outputs that carry sequence positions are written once per file: reconstructed sequences, the augur node data of `ancestral`, Auspice, UShER MAT, Nexus, and Newick with `--newick-annotations` other than `plain`, also for the divergence trees of `timetree`. Files are numbered 1, 2, ... in the order of the `--alignment` list. Their default names carry the number after the command name (`<dir>/<command>.1.<ext>`), and the file name of a per-file flag for such an output must contain `{alignment}`, which is replaced by the number. Other tree outputs with `{alignment}` in their file name are also written once per file.
 
    The outputs written once per CDS, such as the reconstructed amino-acid sequences, take the placeholder `{cds}` or `%GENE` in the file name of their per-file flag, which is replaced by the name of the CDS. The placeholder is required when more than one CDS is reconstructed; folder names are used as given.
 * `--newick-annotations <NEWICK_ANNOTATIONS>` — Node comments of the Newick outputs: `plain`, `beast`, or `nhx`.
@@ -401,7 +401,7 @@ treetime timetree --config timetree.yaml -O results
 
    A selected output that the run has no data for is skipped without a message, for example the substitution model of a run that fits none. A per-file flag for such an output fails. An output that the settings rule out fails in both forms, for example the sequences of `timetree --branch-length-mode input`.
 
-  Possible values: `all`, `nwk`, `nexus`, `auspice`, `mat-pb`, `mat-json`, `graph-json`, `dot`, `node-data`, `model`, `sequences`, `clock-model`, `rtt`, `dates`, `tracelog`, `coalescent`, `coalescent-json`
+  Possible values: `all`, `nwk`, `nexus`, `auspice`, `mat-pb`, `mat-json`, `graph-json`, `dot`, `divergence-nwk`, `divergence-nexus`, `node-data`, `model`, `sequences`, `clock-model`, `rtt`, `dates`, `tracelog`, `coalescent`, `coalescent-json`
 
 * `--no-indels` — Disable indel (insertion and deletion) contributions to branch-length optimization and branch-length distributions.
 
@@ -414,6 +414,12 @@ treetime timetree --config timetree.yaml -O results
 
   Possible values: `mutations-per-site`, `mutations`
 
+* `--output-divergence-tree-nwk <FILE>` — Path to output the Newick tree with branch lengths in substitutions per site.
+
+   The tree of `--output-tree-nwk`, whose branch lengths are years, with the divergence of each branch instead. Commands that read branch lengths as substitutions per site, such as `ancestral`, take this tree. `--newick-annotations` sets the node comments.
+* `--output-divergence-tree-nexus <FILE>` — Path to output the Nexus tree with branch lengths in substitutions per site.
+
+   The tree of `--output-tree-nexus` with the divergence of each branch instead of years. The nodes carry BEAST comments (`[&mutations="A45G,G136T",date=2016.45]`).
 * `--output-node-data <FILE>` — Path to output augur-compatible node data JSON.
 
    Contains per-node dates, branch lengths, clock model parameters, confidence intervals, and divergence metrics. The output is compatible with augur export v2 --node-data for Nextstrain pipeline integration.
@@ -688,7 +694,7 @@ treetime ancestral -t tree.nwk -a aln.fasta.xz --annotation genome.gff3 --transl
 
    Table outputs choose the delimiter by the extension of their path: `.tsv` writes tabs and `.csv` commas, also before a compression suffix (`dates.tsv.gz`); `-` writes tabs to standard output. Default names use `.tsv`.
 
-   With several `--alignment` files, the outputs that carry sequence positions are written once per file: reconstructed sequences, the augur node data of `ancestral`, Auspice, UShER MAT, Nexus, and Newick with `--newick-annotations` other than `plain`. Files are numbered 1, 2, ... in the order of the `--alignment` list. Their default names carry the number after the command name (`<dir>/<command>.1.<ext>`), and the file name of a per-file flag for such an output must contain `{alignment}`, which is replaced by the number. Other tree outputs with `{alignment}` in their file name are also written once per file.
+   With several `--alignment` files, the outputs that carry sequence positions are written once per file: reconstructed sequences, the augur node data of `ancestral`, Auspice, UShER MAT, Nexus, and Newick with `--newick-annotations` other than `plain`, also for the divergence trees of `timetree`. Files are numbered 1, 2, ... in the order of the `--alignment` list. Their default names carry the number after the command name (`<dir>/<command>.1.<ext>`), and the file name of a per-file flag for such an output must contain `{alignment}`, which is replaced by the number. Other tree outputs with `{alignment}` in their file name are also written once per file.
 
    The outputs written once per CDS, such as the reconstructed amino-acid sequences, take the placeholder `{cds}` or `%GENE` in the file name of their per-file flag, which is replaced by the name of the CDS. The placeholder is required when more than one CDS is reconstructed; folder names are used as given.
 * `--newick-annotations <NEWICK_ANNOTATIONS>` — Node comments of the Newick outputs: `plain`, `beast`, or `nhx`.
@@ -882,7 +888,7 @@ treetime clock -t tree.nwk -m metadata.tsv --keep-root --output-rtt rtt.tsv
 
    Table outputs choose the delimiter by the extension of their path: `.tsv` writes tabs and `.csv` commas, also before a compression suffix (`dates.tsv.gz`); `-` writes tabs to standard output. Default names use `.tsv`.
 
-   With several `--alignment` files, the outputs that carry sequence positions are written once per file: reconstructed sequences, the augur node data of `ancestral`, Auspice, UShER MAT, Nexus, and Newick with `--newick-annotations` other than `plain`. Files are numbered 1, 2, ... in the order of the `--alignment` list. Their default names carry the number after the command name (`<dir>/<command>.1.<ext>`), and the file name of a per-file flag for such an output must contain `{alignment}`, which is replaced by the number. Other tree outputs with `{alignment}` in their file name are also written once per file.
+   With several `--alignment` files, the outputs that carry sequence positions are written once per file: reconstructed sequences, the augur node data of `ancestral`, Auspice, UShER MAT, Nexus, and Newick with `--newick-annotations` other than `plain`, also for the divergence trees of `timetree`. Files are numbered 1, 2, ... in the order of the `--alignment` list. Their default names carry the number after the command name (`<dir>/<command>.1.<ext>`), and the file name of a per-file flag for such an output must contain `{alignment}`, which is replaced by the number. Other tree outputs with `{alignment}` in their file name are also written once per file.
 
    The outputs written once per CDS, such as the reconstructed amino-acid sequences, take the placeholder `{cds}` or `%GENE` in the file name of their per-file flag, which is replaced by the name of the CDS. The placeholder is required when more than one CDS is reconstructed; folder names are used as given.
 * `--newick-annotations <NEWICK_ANNOTATIONS>` — Node comments of the Newick outputs: `plain`, `beast`, or `nhx`.
@@ -1025,7 +1031,7 @@ treetime mugration -t tree.nwk -m metadata.tsv --attribute country --weights wei
 
    Table outputs choose the delimiter by the extension of their path: `.tsv` writes tabs and `.csv` commas, also before a compression suffix (`dates.tsv.gz`); `-` writes tabs to standard output. Default names use `.tsv`.
 
-   With several `--alignment` files, the outputs that carry sequence positions are written once per file: reconstructed sequences, the augur node data of `ancestral`, Auspice, UShER MAT, Nexus, and Newick with `--newick-annotations` other than `plain`. Files are numbered 1, 2, ... in the order of the `--alignment` list. Their default names carry the number after the command name (`<dir>/<command>.1.<ext>`), and the file name of a per-file flag for such an output must contain `{alignment}`, which is replaced by the number. Other tree outputs with `{alignment}` in their file name are also written once per file.
+   With several `--alignment` files, the outputs that carry sequence positions are written once per file: reconstructed sequences, the augur node data of `ancestral`, Auspice, UShER MAT, Nexus, and Newick with `--newick-annotations` other than `plain`, also for the divergence trees of `timetree`. Files are numbered 1, 2, ... in the order of the `--alignment` list. Their default names carry the number after the command name (`<dir>/<command>.1.<ext>`), and the file name of a per-file flag for such an output must contain `{alignment}`, which is replaced by the number. Other tree outputs with `{alignment}` in their file name are also written once per file.
 
    The outputs written once per CDS, such as the reconstructed amino-acid sequences, take the placeholder `{cds}` or `%GENE` in the file name of their per-file flag, which is replaced by the name of the CDS. The placeholder is required when more than one CDS is reconstructed; folder names are used as given.
 * `--newick-annotations <NEWICK_ANNOTATIONS>` — Node comments of the Newick outputs: `plain`, `beast`, or `nhx`.
@@ -1245,7 +1251,7 @@ treetime homoplasy -t tree.nwk -a aln.fasta.xz --drms drms.tsv --detailed --outp
 
    Table outputs choose the delimiter by the extension of their path: `.tsv` writes tabs and `.csv` commas, also before a compression suffix (`dates.tsv.gz`); `-` writes tabs to standard output. Default names use `.tsv`.
 
-   With several `--alignment` files, the outputs that carry sequence positions are written once per file: reconstructed sequences, the augur node data of `ancestral`, Auspice, UShER MAT, Nexus, and Newick with `--newick-annotations` other than `plain`. Files are numbered 1, 2, ... in the order of the `--alignment` list. Their default names carry the number after the command name (`<dir>/<command>.1.<ext>`), and the file name of a per-file flag for such an output must contain `{alignment}`, which is replaced by the number. Other tree outputs with `{alignment}` in their file name are also written once per file.
+   With several `--alignment` files, the outputs that carry sequence positions are written once per file: reconstructed sequences, the augur node data of `ancestral`, Auspice, UShER MAT, Nexus, and Newick with `--newick-annotations` other than `plain`, also for the divergence trees of `timetree`. Files are numbered 1, 2, ... in the order of the `--alignment` list. Their default names carry the number after the command name (`<dir>/<command>.1.<ext>`), and the file name of a per-file flag for such an output must contain `{alignment}`, which is replaced by the number. Other tree outputs with `{alignment}` in their file name are also written once per file.
 
    The outputs written once per CDS, such as the reconstructed amino-acid sequences, take the placeholder `{cds}` or `%GENE` in the file name of their per-file flag, which is replaced by the name of the CDS. The placeholder is required when more than one CDS is reconstructed; folder names are used as given.
 * `--newick-annotations <NEWICK_ANNOTATIONS>` — Node comments of the Newick outputs: `plain`, `beast`, or `nhx`.
@@ -1537,7 +1543,7 @@ treetime optimize -t tree.nwk -a aln.fasta.xz --model hky85 --reroot min-dev --o
 
    Table outputs choose the delimiter by the extension of their path: `.tsv` writes tabs and `.csv` commas, also before a compression suffix (`dates.tsv.gz`); `-` writes tabs to standard output. Default names use `.tsv`.
 
-   With several `--alignment` files, the outputs that carry sequence positions are written once per file: reconstructed sequences, the augur node data of `ancestral`, Auspice, UShER MAT, Nexus, and Newick with `--newick-annotations` other than `plain`. Files are numbered 1, 2, ... in the order of the `--alignment` list. Their default names carry the number after the command name (`<dir>/<command>.1.<ext>`), and the file name of a per-file flag for such an output must contain `{alignment}`, which is replaced by the number. Other tree outputs with `{alignment}` in their file name are also written once per file.
+   With several `--alignment` files, the outputs that carry sequence positions are written once per file: reconstructed sequences, the augur node data of `ancestral`, Auspice, UShER MAT, Nexus, and Newick with `--newick-annotations` other than `plain`, also for the divergence trees of `timetree`. Files are numbered 1, 2, ... in the order of the `--alignment` list. Their default names carry the number after the command name (`<dir>/<command>.1.<ext>`), and the file name of a per-file flag for such an output must contain `{alignment}`, which is replaced by the number. Other tree outputs with `{alignment}` in their file name are also written once per file.
 
    The outputs written once per CDS, such as the reconstructed amino-acid sequences, take the placeholder `{cds}` or `%GENE` in the file name of their per-file flag, which is replaced by the name of the CDS. The placeholder is required when more than one CDS is reconstructed; folder names are used as given.
 * `--newick-annotations <NEWICK_ANNOTATIONS>` — Node comments of the Newick outputs: `plain`, `beast`, or `nhx`.
@@ -1565,7 +1571,7 @@ treetime optimize -t tree.nwk -a aln.fasta.xz --model hky85 --reroot min-dev --o
 
    A selected output that the run has no data for is skipped without a message, for example the substitution model of a run that fits none. A per-file flag for such an output fails. An output that the settings rule out fails in both forms, for example the sequences of `timetree --branch-length-mode input`.
 
-  Possible values: `all`, `nwk`, `nexus`, `auspice`, `mat-pb`, `mat-json`, `graph-json`, `dot`, `node-data`, `model`
+  Possible values: `all`, `nwk`, `nexus`, `auspice`, `mat-pb`, `mat-json`, `graph-json`, `dot`, `node-data`, `model`, `tracelog`
 
 * `--no-indels` — Disable indel (insertion and deletion) contributions to branch-length optimization and branch-length distributions.
 
@@ -1582,6 +1588,9 @@ treetime optimize -t tree.nwk -a aln.fasta.xz --model hky85 --reroot min-dev --o
 
    Contains per-node optimized branch lengths (divergence, substitutions per site) and the input alignment and tree paths. The output is compatible with augur export v2 --node-data.
 * `--output-model <FILE>` — Path to output the fitted substitution models as JSON
+* `--output-tracelog <FILE>` — Path to output the log-likelihood of every iteration as a table.
+
+   One row per evaluation of the optimization loop, in order: the total log-likelihood that the loop maximizes (`log_lh`), its substitution part summed over all partitions (`log_lh_seq`), its indel part (`log_lh_indel`, zero with `--no-indels`), and the indel rate. The loop returns the tree of the row with the highest `log_lh`.
 * `--topology-order <TOPOLOGY_ORDER>` — Canonical topology ordering preset
 
   Possible values: `keep`, `descendant-count`, `descendant-count-reverse`, `height`, `height-reverse`, `divergence`, `divergence-reverse`, `label`, `label-reverse`, `target-order`, `target-order-reverse`
@@ -1690,7 +1699,7 @@ treetime prune -t tree.nwk --remove-file outliers.txt --output-tree-nwk pruned.n
 
    Table outputs choose the delimiter by the extension of their path: `.tsv` writes tabs and `.csv` commas, also before a compression suffix (`dates.tsv.gz`); `-` writes tabs to standard output. Default names use `.tsv`.
 
-   With several `--alignment` files, the outputs that carry sequence positions are written once per file: reconstructed sequences, the augur node data of `ancestral`, Auspice, UShER MAT, Nexus, and Newick with `--newick-annotations` other than `plain`. Files are numbered 1, 2, ... in the order of the `--alignment` list. Their default names carry the number after the command name (`<dir>/<command>.1.<ext>`), and the file name of a per-file flag for such an output must contain `{alignment}`, which is replaced by the number. Other tree outputs with `{alignment}` in their file name are also written once per file.
+   With several `--alignment` files, the outputs that carry sequence positions are written once per file: reconstructed sequences, the augur node data of `ancestral`, Auspice, UShER MAT, Nexus, and Newick with `--newick-annotations` other than `plain`, also for the divergence trees of `timetree`. Files are numbered 1, 2, ... in the order of the `--alignment` list. Their default names carry the number after the command name (`<dir>/<command>.1.<ext>`), and the file name of a per-file flag for such an output must contain `{alignment}`, which is replaced by the number. Other tree outputs with `{alignment}` in their file name are also written once per file.
 
    The outputs written once per CDS, such as the reconstructed amino-acid sequences, take the placeholder `{cds}` or `%GENE` in the file name of their per-file flag, which is replaced by the name of the CDS. The placeholder is required when more than one CDS is reconstructed; folder names are used as given.
 * `--newick-annotations <NEWICK_ANNOTATIONS>` — Node comments of the Newick outputs: `plain`, `beast`, or `nhx`.

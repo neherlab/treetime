@@ -122,7 +122,7 @@
     },
     {
       "path": "dengue/2000/pipeline-nextstrain.yaml",
-      "size": 3499
+      "size": 3810
     },
     {
       "path": "dengue/2000/prune-collapse.yaml",
@@ -234,7 +234,7 @@
     },
     {
       "path": "ebola/362/pipeline-nextstrain.yaml",
-      "size": 2329
+      "size": 2640
     },
     {
       "path": "ebola/362/prune-collapse.yaml",
@@ -342,7 +342,7 @@
     },
     {
       "path": "flu/h3n2/500/pipeline-nextstrain.yaml",
-      "size": 3938
+      "size": 4249
     },
     {
       "path": "flu/h3n2/500/prune-collapse.yaml",
@@ -678,7 +678,7 @@
     },
     {
       "path": "lassa/L/500/pipeline-nextstrain.yaml",
-      "size": 2471
+      "size": 2782
     },
     {
       "path": "lassa/L/500/prune-collapse.yaml",
@@ -802,7 +802,7 @@
     },
     {
       "path": "mpox/clade-ii/2000/pipeline-nextstrain.yaml",
-      "size": 2635
+      "size": 2901
     },
     {
       "path": "mpox/clade-ii/2000/prune-collapse.yaml",
@@ -1726,7 +1726,7 @@
     },
     {
       "path": "rsv/a/2000/pipeline-nextstrain.yaml",
-      "size": 3145
+      "size": 3456
     },
     {
       "path": "rsv/a/2000/prune-collapse.yaml",
@@ -1894,7 +1894,7 @@
     },
     {
       "path": "sc2/5100/pipeline-nextstrain.yaml",
-      "size": 3948
+      "size": 4259
     },
     {
       "path": "sc2/5100/prune-collapse.yaml",
@@ -2086,7 +2086,7 @@
     },
     {
       "path": "tb/149/pipeline-nextstrain.yaml",
-      "size": 2520
+      "size": 2786
     },
     {
       "path": "tb/149/prune-collapse.yaml",
@@ -2302,7 +2302,7 @@
     },
     {
       "path": "zika/86/pipeline-nextstrain.yaml",
-      "size": 2805
+      "size": 3116
     },
     {
       "path": "zika/86/prune-collapse.yaml",
