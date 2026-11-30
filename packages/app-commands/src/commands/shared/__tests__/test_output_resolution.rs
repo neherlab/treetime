@@ -275,14 +275,14 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::ancestral(CommandKind::Ancestral)]
-  #[case::timetree (CommandKind::Timetree)]
-  #[case::optimize (CommandKind::Optimize)]
-  #[case::mugration(CommandKind::Mugration)]
-  #[case::clock    (CommandKind::Clock)]
-  #[case::prune    (CommandKind::Prune)]
+  #[case::ancestral(CommandKind::Ancestral, false)]
+  #[case::timetree (CommandKind::Timetree,  true )]
+  #[case::optimize (CommandKind::Optimize,  false)]
+  #[case::mugration(CommandKind::Mugration, false)]
+  #[case::clock    (CommandKind::Clock,     false)]
+  #[case::prune    (CommandKind::Prune,     false)]
   #[trace]
-  fn test_resolve_all_expands_to_complete_tree_set(#[case] command: CommandKind) {
+  fn test_resolve_all_expands_to_complete_tree_set(#[case] command: CommandKind, #[case] writes_divergence_trees: bool) {
     let dir = TempDir::new().unwrap();
     let args = OutputCoreArgs {
       output_all: Some(dir.path().to_path_buf()),
@@ -299,6 +299,8 @@ mod tests {
       TreeWriteKind::GraphJson,
       TreeWriteKind::Dot,
     };
+    let divergence = btreeset! { TreeWriteKind::DivergenceNwk(NwkStyle::Plain), TreeWriteKind::DivergenceNexus };
+    let expected = if writes_divergence_trees { &expected | &divergence } else { expected };
     assert_eq!(expected, actual);
   }
 

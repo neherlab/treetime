@@ -48,6 +48,11 @@ mod tests {
       "the node data of each command holds the per-node results of that command",
     ),
     (
+      "--output-tracelog",
+      &[Property::LongHelp],
+      "the trace log of each command holds the convergence values of its own loop",
+    ),
+    (
       "--confidence",
       &[Property::Heading, Property::Help, Property::LongHelp],
       "timetree writes date intervals and mugration the state probabilities, as the flag does in TreeTime 0.x and augur",

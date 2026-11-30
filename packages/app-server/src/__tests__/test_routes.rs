@@ -40,6 +40,8 @@ pub(crate) mod tests {
           "nwk",
           "nexus",
           "auspice",
+          "divergence-nwk",
+          "divergence-nexus",
           "node-data",
           "model",
           "sequences",
