@@ -107,7 +107,7 @@ Three findings:
 
 **Recommended default for an annotated coding genome: `--partition-by codon-positions` with the default sharing (none).** The partition comes from information outside the alignment being fitted, so no quantity is used twice, unlike `rate-categories`, where the Fitch counts both define the buckets and set their rates and, when unshared, their composition. It captures the largest effect on this data, costs 24 free parameters over four partitions, and converged in 7 iterations and about 20 seconds on 1954 taxa. `rate-categories` remains the option where no annotation exists, and `k-means` is the rule to prefer there.
 
-Two limits of the recommendation: a nucleotide GTR per codon position absorbs selection into the exchangeabilities, so a fitted W is a mixture of mutation and selection and not a mutation model (the proper fix is a codon model, [kb/issues/M-ancestral-codon-substitution-models-unimplemented.md](../issues/M-ancestral-codon-substitution-models-unimplemented.md)); and none of the comparisons above is a fit comparison, because no command reports a log-likelihood ([kb/issues/N-optimize-reports-no-log-likelihood-or-trace-log.md](../issues/N-optimize-reports-no-log-likelihood-or-trace-log.md)). The tree lengths in the table rank nothing.
+Two limits of the recommendation: a nucleotide GTR per codon position absorbs selection into the exchangeabilities, so a fitted W is a mixture of mutation and selection and not a mutation model (the proper fix is a codon model, [kb/issues/M-ancestral-codon-substitution-models-unimplemented.md](../issues/M-ancestral-codon-substitution-models-unimplemented.md)); and none of the comparisons above is a fit comparison, because `optimize` reports its log-likelihood only per iteration (`--output-tracelog`), with no value per partition and no parameter count ([kb/issues/N-optimize-model-document-has-no-log-likelihood-or-parameter-count.md](../issues/N-optimize-model-document-has-no-log-likelihood-or-parameter-count.md)). The tree lengths in the table rank nothing.
 
 ### 3.4 Not implemented
 
@@ -207,8 +207,8 @@ The fix is not "extract shared init helper" but "implement partition configurati
 - [N-io-multi-segment-genome-input](../issues/N-io-multi-segment-genome-input.md)
 - [N-representation-infer-dense-stub](../issues/N-representation-infer-dense-stub.md)
 - [kb/issues/M-gtr-site-specific-model-not-implemented.md](../issues/M-gtr-site-specific-model-not-implemented.md)
-- [N-optimize-reports-no-log-likelihood-or-trace-log](../issues/N-optimize-reports-no-log-likelihood-or-trace-log.md) - blocks every fit comparison between schemes in S3.3
-- [H-ancestral-on-a-time-tree-reads-years-as-substitutions](../issues/H-ancestral-on-a-time-tree-reads-years-as-substitutions.md) - a fitted model cannot be carried to a downstream command with its rate
+- [N-optimize-model-document-has-no-log-likelihood-or-parameter-count](../issues/N-optimize-model-document-has-no-log-likelihood-or-parameter-count.md) - blocks every fit comparison between schemes in S3.3
+- [M-ancestral-inferred-model-has-no-rate-input-for-a-time-tree](../issues/M-ancestral-inferred-model-has-no-rate-input-for-a-time-tree.md) - a fitted model cannot be carried to a downstream command with its rate
 - [M-optimize-loop-stops-on-decreased-likelihood-with-long-branches](../issues/M-optimize-loop-stops-on-decreased-likelihood-with-long-branches.md) - triggered by `rate-categories` in the measurements of S3.3
 
 ### Proposals

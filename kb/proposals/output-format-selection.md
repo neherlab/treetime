@@ -7,7 +7,7 @@ All tree-writing commands (ancestral, clock, timetree, optimize, prune, mugratio
 Two independent problems converge:
 
 1. Newick annotation styles (plain, BEAST `[&...]`, NHX `[&&NHX:...]`) are a serialization choice that the user cannot control. Plain Newick and annotated Newick are both valid outputs users may need simultaneously.
-2. Some commands should produce multiple tree files with different semantics -- timetree should output both time-branch-length and divergence-branch-length trees ([kb/issues/N-io-timetree-divergence-tree-output-unimplemented.md](../issues/N-io-timetree-divergence-tree-output-unimplemented.md)), and v0 does this.
+2. Some commands produce multiple tree files with different semantics. timetree writes the time tree (`--output-tree-nwk`, `--output-tree-nexus`, branch lengths in years) and the divergence tree (`--output-divergence-tree-nwk`, `--output-divergence-tree-nexus`, branch lengths in substitutions per site), as v0 does. The divergence tree has these two formats only, with the Newick node comments of `--newick-annotations`, so per-identity format selection remains open.
 
 A single `--nwk-style` flag cannot address all three. The root problem is that the output system lacks format selection.
 
@@ -119,7 +119,6 @@ Transparent compression from output path extension (`.gz`, `.bz2`, `.xz`, `.zst`
 
 ## Impact
 
-- Resolves [kb/issues/N-io-timetree-divergence-tree-output-unimplemented.md](../issues/N-io-timetree-divergence-tree-output-unimplemented.md) -- timetree outputs both tree identities
 - Intentional default change: `graph-json` and `dot` no longer produced by default (currently produced unconditionally by `write_graph_files_with_options`)
 
 ## Validation
@@ -127,7 +126,7 @@ Transparent compression from output path extension (`.gz`, `.bz2`, `.xz`, `.zst`
 - Each `TreeOutputFormat` variant round-trips every value in its declared vocabulary; schema-level serialization alone does not establish semantic round-trip correctness.
 - Tier 1/2/3 resolution logic: unit tests for flag precedence, format selection filtering, default path generation
 - Per-command: verify available format set matches command's adapter traits
-- v0 parity: timetree produces both `timetree.nwk` and `divergence_tree.nwk` (matching v0's `export_sequences_and_tree`)
+- v0 parity: timetree produces both `timetree.nwk` and `timetree.divergence.nwk` (v0 writes `divergence_tree.nexus` in `export_sequences_and_tree`)
 
 ## Related
 
