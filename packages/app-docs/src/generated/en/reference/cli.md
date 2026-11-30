@@ -1588,9 +1588,9 @@ treetime optimize -t tree.nwk -a aln.fasta.xz --model hky85 --reroot min-dev --o
 
    Contains per-node optimized branch lengths (divergence, substitutions per site) and the input alignment and tree paths. The output is compatible with augur export v2 --node-data.
 * `--output-model <FILE>` — Path to output the fitted substitution models as JSON
-* `--output-tracelog <FILE>` — Path to output the log-likelihood of every iteration as a table.
+* `--output-tracelog <FILE>` — Path to output the convergence values of every iteration as a table
 
-   One row per evaluation of the optimization loop, in order: the total log-likelihood that the loop maximizes (`log_lh`), its substitution part summed over all partitions (`log_lh_seq`), its indel part (`log_lh_indel`, zero with `--no-indels`), and the indel rate. The loop returns the tree of the row with the highest `log_lh`.
+   One row per evaluation of the optimization loop, in order: the total log-likelihood that the loop maximizes (`log_lh`), its substitution part summed over all partitions (`log_lh_seq`), its indel part (`log_lh_indel`, zero with `--no-indels`), and the indel rate.
 * `--topology-order <TOPOLOGY_ORDER>` — Canonical topology ordering preset
 
   Possible values: `keep`, `descendant-count`, `descendant-count-reverse`, `height`, `height-reverse`, `divergence`, `divergence-reverse`, `label`, `label-reverse`, `target-order`, `target-order-reverse`

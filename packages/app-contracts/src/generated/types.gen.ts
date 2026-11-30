@@ -4339,11 +4339,11 @@ export type OptimizeConfig = {
    */
   output_model?: string;
   /**
-   * Path to output the log-likelihood of every iteration as a table.
+   * Path to output the convergence values of every iteration as a table
    *
    * One row per evaluation of the optimization loop, in order: the total log-likelihood that the loop maximizes
    * (`log_lh`), its substitution part summed over all partitions (`log_lh_seq`), its indel part (`log_lh_indel`, zero
-   * with `--no-indels`), and the indel rate. The loop returns the tree of the row with the highest `log_lh`.
+   * with `--no-indels`), and the indel rate.
    */
   output_tracelog?: string;
   /**

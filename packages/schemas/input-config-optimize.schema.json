@@ -361,7 +361,7 @@
       "x-cli-flag": "--output-model"
     },
     "output_tracelog": {
-      "description": "Path to output the log-likelihood of every iteration as a table.\n\nOne row per evaluation of the optimization loop, in order: the total log-likelihood that the loop maximizes\n(`log_lh`), its substitution part summed over all partitions (`log_lh_seq`), its indel part (`log_lh_indel`, zero\nwith `--no-indels`), and the indel rate. The loop returns the tree of the row with the highest `log_lh`.",
+      "description": "Path to output the convergence values of every iteration as a table\n\nOne row per evaluation of the optimization loop, in order: the total log-likelihood that the loop maximizes\n(`log_lh`), its substitution part summed over all partitions (`log_lh_seq`), its indel part (`log_lh_indel`, zero\nwith `--no-indels`), and the indel rate.",
       "type": "string",
       "x-path": "output",
       "x-unset": true,
