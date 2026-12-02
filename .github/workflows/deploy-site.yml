@@ -258,6 +258,7 @@ jobs:
             sites+=("pr-${pr}")
           done
           echo "sites=${sites[*]}" >>"${GITHUB_OUTPUT}"
+          echo "prs=${prs[*]}" >>"${GITHUB_OUTPUT}"
 
       - name: "Get AWS credentials"
         if: "steps.sites.outputs.sites != ''"
@@ -308,6 +309,7 @@ jobs:
           SITE: "${{ inputs.name }}"
           BRANCH: "${{ github.head_ref || github.ref_name }}"
           COMMIT: "${{ github.event.pull_request.head.sha || github.sha }}"
+          PRS: "${{ steps.sites.outputs.prs }}"
         run: 'python3 dev/preview-comment record --site "${SITE}"'
 
   preview-status:

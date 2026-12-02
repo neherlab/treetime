@@ -6,7 +6,7 @@ from itertools import permutations
 from unittest.mock import patch
 
 from dev.preview.comment import (
-    MARKER, SITES, State, branch_label, current_run, pipeline_state, record,
+    MARKER, SITES, State, PublishedPreviews, branch_label, current_run, pipeline_state, record,
     refresh, render_section, select_run, targets,
 )
 
@@ -14,13 +14,40 @@ from dev.preview.comment import (
 class CommentTests(unittest.TestCase):
     """Preview comment contract: dev/preview/README.md."""
 
+    def test_pr_link_precedes_branch_and_commit_links(self) -> None:
+        github = Github(finished=True)
+        with patch("subprocess.run", side_effect=github.execute):
+            refresh("example/repo", 123)
+        body = github.comments[0]["body"]
+        self.assertLess(body.index("- [pr-123.previews."), body.index("- [branch-feat-branch.previews."))
+        self.assertLess(body.index("- [branch-feat-branch.previews."), body.index("- [commit-abcd123.previews."))
+
+    def test_new_pr_url_stays_pending_until_it_is_published(self) -> None:
+        github = Github(pr_deployed=False)
+        with patch("subprocess.run", side_effect=github.execute):
+            refresh("example/repo", 123)
+        body = github.comments[0]["body"]
+        self.assertIn("- `pr-123.previews.treetime.neherlab.org` (soon)", body)
+        self.assertIn("- [branch-feat-branch.previews.treetime.neherlab.org]", body)
+        self.assertIn("- `pr-123.docs.previews.treetime.neherlab.org/dev` (soon)", body)
+
+    def test_other_pr_deployment_preserves_this_pr_url(self) -> None:
+        github = Github(finished=True, pr_deployed=False, old_pr_commit="9876abc")
+        with patch("subprocess.run", side_effect=github.execute):
+            refresh("example/repo", 123)
+        body = github.comments[0]["body"]
+        self.assertIn("- [pr-123.previews.treetime.neherlab.org](https://pr-123.previews.treetime.neherlab.org) (**outdated**)", body)
+        self.assertIn("- [branch-feat-branch.previews.treetime.neherlab.org](https://branch-feat-branch.previews.treetime.neherlab.org)\n", body)
+        self.assertEqual(2, body.count("(**outdated**)"))
+
     def test_first_build_shows_expected_urls_without_links(self) -> None:
-        actual = render_section("example/repo", SITES["web"], "feat/branch", "branch-feat-branch",
-                                "abcd123", run(), State.BUILDING, None)
+        actual = render_section("example/repo", 123, SITES["web"], "feat/branch", "branch-feat-branch",
+                                "abcd123", run(), State.BUILDING, PublishedPreviews())
         expected = """### 🌐 Web
 
 [abcd123](https://github.com/example/repo/commit/abcd123) | [feat/branch](https://github.com/example/repo/tree/feat%2Fbranch) | [Build 10](https://github.com/example/repo/actions/runs/10/attempts/1) | ⏳ **building**
 
+- `pr-123.previews.treetime.neherlab.org` (soon)
 - `branch-feat-branch.previews.treetime.neherlab.org` (soon)
 - `commit-abcd123.previews.treetime.neherlab.org` (soon)"""
         self.assertEqual(expected, actual)
@@ -37,27 +64,28 @@ prefix=dev
         self.assertEqual("", result.stderr)
 
     def test_failed_docs_keep_previous_commit_links(self) -> None:
-        actual = render_section("example/repo", SITES["docs"], "feat/branch", "branch-feat-branch",
-                                "abcd123", run(), State.FAILED, {"sha": "9876abc"})
+        actual = render_section("example/repo", 123, SITES["docs"], "feat/branch", "branch-feat-branch",
+                                "abcd123", run(), State.FAILED, PublishedPreviews("9876abc"))
         expected = """### 📚 Docs
 
 [abcd123](https://github.com/example/repo/commit/abcd123) | [feat/branch](https://github.com/example/repo/tree/feat%2Fbranch) | [Build 10](https://github.com/example/repo/actions/runs/10/attempts/1) | ❌ **failed**
 
+- `pr-123.docs.previews.treetime.neherlab.org/dev` (soon)
 - [branch-feat-branch.docs.previews.treetime.neherlab.org/dev](https://branch-feat-branch.docs.previews.treetime.neherlab.org/dev) (**outdated**)
 - [commit-9876abc.docs.previews.treetime.neherlab.org/dev](https://commit-9876abc.docs.previews.treetime.neherlab.org/dev) (**outdated**)"""
         self.assertEqual(expected, actual)
 
     def test_success_removes_outdated_labels(self) -> None:
-        actual = render_section("example/repo", SITES["web"], "feat/branch", "branch-feat-branch",
-                                "abcd123", run(), State.SUCCESS, {"sha": "abcd123"})
+        actual = render_section("example/repo", 123, SITES["web"], "feat/branch", "branch-feat-branch",
+                                "abcd123", run(), State.SUCCESS, PublishedPreviews("abcd123", "abcd123"))
         self.assertIn("✅ **success**", actual)
         self.assertIn("[commit-abcd123.previews", actual)
         self.assertNotIn("outdated", actual)
         self.assertNotIn("soon", actual)
 
     def test_cancelled_rerun_keeps_current_urls(self) -> None:
-        actual = render_section("example/repo", SITES["web"], "feat/branch", "branch-feat-branch",
-                                "abcd123", run(), State.CANCELLED, {"sha": "abcd123"})
+        actual = render_section("example/repo", 123, SITES["web"], "feat/branch", "branch-feat-branch",
+                                "abcd123", run(), State.CANCELLED, PublishedPreviews("abcd123"))
         self.assertIn("⏹️ **cancelled**", actual)
         self.assertIn("[commit-abcd123.previews", actual)
         self.assertNotIn("outdated", actual)
@@ -102,8 +130,8 @@ prefix=dev
         self.assertEqual(State.FAILED, pipeline_state(run(), jobs, "Build the web app"))
 
     def test_failed_rerun_marks_current_urls_outdated(self) -> None:
-        actual = render_section("example/repo", SITES["web"], "feat/branch", "branch-feat-branch",
-                                "abcd123", run(), State.FAILED, {"sha": "abcd123"})
+        actual = render_section("example/repo", 123, SITES["web"], "feat/branch", "branch-feat-branch",
+                                "abcd123", run(), State.FAILED, PublishedPreviews("abcd123"))
         self.assertIn("[commit-abcd123.previews", actual)
         self.assertEqual(2, actual.count("(**outdated**)"))
 
@@ -147,7 +175,7 @@ prefix=dev
         self.assertIn("✅ **success**", web)
         self.assertNotIn("outdated", web)
         self.assertIn("❌ **failed**", docs)
-        self.assertEqual(2, docs.count("(**outdated**)"))
+        self.assertEqual(3, docs.count("(**outdated**)"))
         self.assertEqual(["POST"], github.writes)
 
     def test_head_change_during_refresh_prevents_stale_write(self) -> None:
@@ -203,25 +231,25 @@ prefix=dev
     def test_record_has_no_checks_or_merge_and_keeps_its_run_identity(self) -> None:
         github = Github()
         with patch("subprocess.run", side_effect=github.execute):
-            record("example/repo", SITES["web"], "feat/branch", "abcd123", 10, 2)
+            record("example/repo", SITES["web"], "feat/branch", "abcd123", 10, 2, [123])
         self.assertEqual({"ref": "abcd123", "environment": "preview-web-branch-feat-branch",
                           "auto_merge": False, "required_contexts": [], "transient_environment": True,
                           "production_environment": False,
-                          "payload": {"branch": "feat/branch", "run_id": 10, "attempt": 2}}, github.payloads[0])
+                          "payload": {"branch": "feat/branch", "run_id": 10, "attempt": 2, "prs": [123]}}, github.payloads[0])
         self.assertEqual("success", github.payloads[1]["state"])
 
     def test_record_retry_reuses_published_deployment(self) -> None:
         github = Github()
         with patch("subprocess.run", side_effect=github.execute):
-            record("example/repo", SITES["web"], "feat/branch", "abcd123", 10, 2)
-            record("example/repo", SITES["web"], "feat/branch", "abcd123", 10, 2)
+            record("example/repo", SITES["web"], "feat/branch", "abcd123", 10, 2, [123])
+            record("example/repo", SITES["web"], "feat/branch", "abcd123", 10, 2, [123])
         self.assertEqual(["POST", "POST"], github.writes)
 
     def test_record_recovers_after_creation_before_success(self) -> None:
         github = Github(recorded_deployment={"id": 21, "sha": "abcd123",
-                        "payload": {"branch": "feat/branch", "run_id": 10, "attempt": 2}})
+                        "payload": {"branch": "feat/branch", "run_id": 10, "attempt": 2, "prs": [123]}})
         with patch("subprocess.run", side_effect=github.execute):
-            record("example/repo", SITES["web"], "feat/branch", "abcd123", 10, 2)
+            record("example/repo", SITES["web"], "feat/branch", "abcd123", 10, 2, [123])
         self.assertEqual(["POST"], github.writes)
         self.assertEqual("success", github.payloads[0]["state"])
 
@@ -261,6 +289,8 @@ class Github:
     docs_failed: bool = False
     advance_head: bool = False
     pr_reads: int = 0
+    pr_deployed: bool = True
+    old_pr_commit: str | None = None
 
     def execute(self, command: list[str], **kwargs) -> subprocess.CompletedProcess:
         if command[0] == "bash":
@@ -294,11 +324,15 @@ class Github:
         if endpoint.startswith("deployments?"):
             if self.recorded_deployment is not None:
                 return [[self.recorded_deployment]]
-            return [[{"id": 20, "sha": "abcd123" if self.finished else "9876abc",
-                      "payload": {"branch": "feat/branch"}}]] if self.has_deployment else [[]]
+            values = [{"id": 20, "sha": "abcd123" if self.finished else "9876abc",
+                       "payload": {"branch": "feat/branch", "prs": [123] if self.pr_deployed else []}}]
+            if self.old_pr_commit is not None:
+                values.append({"id": 19, "sha": self.old_pr_commit,
+                               "payload": {"branch": "feat/branch", "prs": [123]}})
+            return [values] if self.has_deployment else [[]]
         if endpoint.startswith("commits/"):
             return {"sha": "9876abc"}
-        if endpoint.startswith("deployments/20/statuses"):
+        if endpoint.startswith(("deployments/20/statuses", "deployments/19/statuses")):
             return [{"state": "success"}]
         if endpoint.startswith("deployments/21/statuses"):
             if method == "POST":

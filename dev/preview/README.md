@@ -1,6 +1,6 @@
 # Preview comments
 
-The Web app and Docs workflows maintain one preview comment per open pull request from this repository. Each section shows its commit, branch, build, preview state, branch URL, and commit URL. Fork pull requests receive no comment or deployment credentials.
+The Web app and Docs workflows maintain one preview comment per open pull request from this repository. Each section shows its commit, branch, build, preview state, and the PR, branch, and commit URLs, in that order. Fork pull requests receive no comment or deployment credentials. See [dev/preview/example.md](example.md) for a rendered example.
 
 ## Updates
 
@@ -22,9 +22,11 @@ The workflows refresh the comment at build start, after preview deployment, and 
 
 `dev/preview/comment.py` owns the Web and Docs host names, URL prefixes, and job names. The deployment workflow reads these settings with `python3 dev/preview-comment config --site web` or `--site docs`.
 
-After upload and cache invalidation, the preview deployment job records the commit, branch, run, and attempt through the GitHub Deployments API. Recording finishes under the existing per-site deployment lock. Records use the environment `preview-<site>-<branch deployment label>` and require no check or test. Only the current build can publish branch and PR previews; older runs and attempts cannot replace newer builds.
+After upload and cache invalidation, the preview deployment job records the commit, branch, run, attempt, and published PR numbers through the GitHub Deployments API. Recording finishes under the existing per-site deployment lock. Records use the environment `preview-<site>-<branch deployment label>` and require no check or test. Only the current build can publish branch and PR previews; older runs and attempts cannot replace newer builds.
 
 The comment uses the last published branch and commit URLs. While building or failed, or when their commit differs from the current PR head, both links show **outdated**. A cancelled or skipped rerun preserves current URLs when that commit is already deployed. Before the first deployment, expected URLs appear in code ticks with (soon). During consolidation, published commit URLs from existing bot comments are retained in hidden comment metadata until a deployment record supplies the current value.
+
+The PR URL uses the same outdated label after publication. Until a deployment record includes that PR number, its URL appears in code ticks with (soon), even when the branch and commit URLs are already published. PR and branch publications are read separately: a deployment for another PR on the branch preserves this PR's published URL and its own outdated state.
 
 The shared comment starts with `<!-- treetime-previews -->`. The writer reuses an existing shared comment, or the oldest Web or Docs bot comment, and creates a comment only when none exists. It writes the combined content before deleting duplicate bot comments. User comments remain unchanged. Repeating a refresh with unchanged state makes no comment write.
 

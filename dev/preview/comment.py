@@ -2,7 +2,7 @@ import html
 import json
 import re
 import subprocess
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from enum import Enum
 from urllib.parse import quote, urlencode
 
@@ -10,7 +10,7 @@ from urllib.parse import quote, urlencode
 MARKER = "<!-- treetime-previews -->"
 LEGACY_MARKERS = ("<!-- web-preview -->", "<!-- docs-preview -->")
 CACHE_MARKER = "<!-- preview-deployments\n"
-LEGACY_COMMIT = re.compile(r"^Commit ([0-9a-f]{7,64}): https://commit-", re.MULTILINE)
+LEGACY_COMMIT = re.compile(r"^Commit ([0-9a-f]{7,64})", re.MULTILINE)
 
 
 def refresh(repository: str, pr_number: int) -> None:
@@ -27,14 +27,15 @@ def refresh(repository: str, pr_number: int) -> None:
     ]
     previous = previous_deployments(repository, comments, branch)
     sections = [
-        section(repository, site, branch, label, pr["head"]["sha"], previous.get(site.name))
+        section(repository, pr_number, site, branch, label, pr["head"]["sha"], previous.get(site.name))
         for site in SITES.values()
     ]
     sections = [value for value in sections if value is not None]
     if not sections:
         return
     body = f"{MARKER}\n## Previews\n\n" + "\n\n---\n\n".join(value.text for value in sections)
-    cache = {value.site: value.deployment for value in sections if value.deployment is not None}
+    cache = {value.site: asdict(value.deployment) for value in sections
+             if value.deployment.sha is not None or value.deployment.pr_sha is not None}
     cache = json.dumps({"branch": branch, "sites": cache}, sort_keys=True).replace("<", "\\u003c").replace(">", "\\u003e")
     body += f"\n\n{CACHE_MARKER}{cache}\n-->"
     current = api(repository, f"pulls/{pr_number}")
@@ -68,9 +69,9 @@ def targets(repository: str, branch: str, pr_number: int | None) -> list[int]:
     ]
 
 
-def record(repository: str, site: "Site", branch: str, commit: str, run_id: int, attempt: int) -> None:
+def record(repository: str, site: "Site", branch: str, commit: str, run_id: int, attempt: int, prs: list[int]) -> None:
     environment = f"preview-{site.name}-{branch_label(branch)}"
-    payload = {"branch": branch, "run_id": run_id, "attempt": attempt}
+    payload = {"branch": branch, "run_id": run_id, "attempt": attempt, "prs": prs}
     query = urlencode({"environment": environment, "per_page": 100})
     deployment = next((value for value in pages(repository, f"deployments?{query}")
                        if value["sha"] == commit and value["payload"] == payload), None)
@@ -101,20 +102,22 @@ def current_run(repository: str, site: "Site", branch: str, commit: str, run_id:
     return run is not None and (run["id"], run["run_attempt"]) == (run_id, attempt)
 
 
-def section(repository: str, site: "Site", branch: str, label: str, head: str,
-            previous: dict | None = None) -> "PreviewSection | None":
+def section(repository: str, pr_number: int, site: "Site", branch: str, label: str, head: str,
+            previous: "PublishedPreviews | None" = None) -> "PreviewSection | None":
     query = urlencode({"branch": branch, "per_page": 100})
     runs = pages(repository, f"actions/workflows/{site.workflow}/runs?{query}", "workflow_runs")
     run = select_run(runs, head)
-    deployment = last_deployment(repository, site, branch, label) or previous
+    published = last_deployments(repository, site, branch, label, pr_number)
+    previous = previous or PublishedPreviews()
+    deployment = PublishedPreviews(published.sha or previous.sha, published.pr_sha or previous.pr_sha)
     if run is None:
         return None
     jobs = pages(repository, f"actions/runs/{run['id']}/jobs?filter=all&per_page=100", "jobs")
     state = pipeline_state(run, jobs, site.build_job)
-    if state == State.SUCCESS and (deployment is None or deployment["sha"] != run["head_sha"]):
+    if state == State.SUCCESS and deployment.sha != run["head_sha"]:
         state = State.SKIPPED
-    text = render_section(repository, site, branch, label, head, run, state, deployment)
-    return PreviewSection(site.name, text, {"sha": deployment["sha"]} if deployment is not None else None)
+    text = render_section(repository, pr_number, site, branch, label, head, run, state, deployment)
+    return PreviewSection(site.name, text, deployment)
 
 
 def select_run(runs: list[dict], head: str) -> dict | None:
@@ -142,8 +145,8 @@ def pipeline_state(run: dict, jobs: list[dict], build_job: str) -> "State":
     return State.BUILDING
 
 
-def render_section(repository: str, site: "Site", branch: str, label: str, head: str,
-                   run: dict, state: "State", deployment: dict | None) -> str:
+def render_section(repository: str, pr_number: int, site: "Site", branch: str, label: str, head: str,
+                   run: dict, state: "State", deployment: "PublishedPreviews") -> str:
     base = f"https://github.com/{repository}"
     commit = run["head_sha"]
     metadata = (
@@ -151,12 +154,12 @@ def render_section(repository: str, site: "Site", branch: str, label: str, head:
         f"[{markdown_label(branch)}]({base}/tree/{quote(branch, safe='')}) | "
         f"[Build {run['id']}]({base}/actions/runs/{run['id']}/attempts/{run['run_attempt']}) | {state.value}"
     )
-    if deployment is None:
-        links = [f"- `{site.host(label)}` (soon)", f"- `{site.host(f'commit-{commit[:7]}')}` (soon)"]
-    else:
-        outdated = " (**outdated**)" if deployment["sha"] != head or state in (State.BUILDING, State.FAILED) else ""
-        hosts = [site.host(label), site.host(f"commit-{deployment['sha'][:7]}")]
-        links = [f"- [{host}](https://{host}){outdated}" for host in hosts]
+    urls = (
+        (site.host(f"pr-{pr_number}"), deployment.pr_sha),
+        (site.host(label), deployment.sha),
+        (site.host(f"commit-{(deployment.sha or commit)[:7]}"), deployment.sha),
+    )
+    links = [render_link(host, published, head, state) for host, published in urls]
     return f"### {site.title}\n\n{metadata}\n\n" + "\n".join(links)
 
 
@@ -189,7 +192,13 @@ class State(Enum):
 class PreviewSection:
     site: str
     text: str
-    deployment: dict | None
+    deployment: "PublishedPreviews"
+
+
+@dataclass(frozen=True)
+class PublishedPreviews:
+    sha: str | None = None
+    pr_sha: str | None = None
 
 
 SITES = {
@@ -198,32 +207,51 @@ SITES = {
 }
 
 
-def previous_deployments(repository: str, comments: list[dict], branch: str) -> dict[str, dict]:
+def render_link(host: str, published: str | None, head: str, state: State) -> str:
+    if published is None:
+        return f"- `{host}` (soon)"
+    outdated = " (**outdated**)" if published != head or state in (State.BUILDING, State.FAILED) else ""
+    return f"- [{host}](https://{host}){outdated}"
+
+
+def previous_deployments(repository: str, comments: list[dict], branch: str) -> dict[str, PublishedPreviews]:
     shared = next((comment for comment in comments if comment["body"].startswith(MARKER)), None)
     if shared is not None and CACHE_MARKER in shared["body"]:
         cache = json.loads(shared["body"].split(CACHE_MARKER, 1)[1].split("\n-->", 1)[0])
-        return cache["sites"] if cache["branch"] == branch else {}
+        return {site: PublishedPreviews(value.get("sha"), value.get("pr_sha"))
+                for site, value in cache["sites"].items()} if cache["branch"] == branch else {}
     previous = {}
     for site in SITES.values():
         legacy = next((comment for comment in comments if comment["body"].startswith(f"<!-- {site.name}-preview -->")), None)
         match = LEGACY_COMMIT.search(legacy["body"]) if legacy else None
         if match:
             commit = api(repository, f"commits/{match[1]}")
-            previous[site.name] = {"sha": commit["sha"]}
+            previous[site.name] = PublishedPreviews(
+                commit["sha"] if ": https://commit-" in legacy["body"] else None, commit["sha"],
+            )
     return previous
 
 
-def last_deployment(repository: str, site: Site, branch: str, label: str) -> dict | None:
+def last_deployments(repository: str, site: Site, branch: str, label: str, pr_number: int) -> PublishedPreviews:
     query = urlencode({"environment": f"preview-{site.name}-{label}", "per_page": 100})
     deployments = pages(repository, f"deployments?{query}")
     deployments = sorted(deployments, key=lambda deployment: deployment["id"], reverse=True)
+    branch_sha = None
+    pr_sha = None
     for deployment in deployments:
         if deployment["payload"].get("branch") != branch:
             continue
+        publishes_pr = pr_number in deployment["payload"].get("prs", [])
+        if branch_sha is not None and (pr_sha is not None or not publishes_pr):
+            continue
         statuses = api(repository, f"deployments/{deployment['id']}/statuses?per_page=1")
         if statuses and statuses[0]["state"] == "success":
-            return deployment
-    return None
+            branch_sha = branch_sha or deployment["sha"]
+            if publishes_pr:
+                pr_sha = pr_sha or deployment["sha"]
+        if branch_sha is not None and pr_sha is not None:
+            break
+    return PublishedPreviews(branch_sha, pr_sha)
 
 
 def branch_label(branch: str) -> str:

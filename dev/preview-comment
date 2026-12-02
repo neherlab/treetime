@@ -33,10 +33,12 @@ def main() -> None:
     elif args.action in ("record", "current"):
         if args.site is None:
             parser.error(f"{args.action} requires --site")
-        operation = record if args.action == "record" else current_run
-        result = operation(repository, SITES[args.site], os.environ["BRANCH"], os.environ["COMMIT"],
-                           int(os.environ["GITHUB_RUN_ID"]), int(os.environ["GITHUB_RUN_ATTEMPT"]))
-        if args.action == "current":
+        values = (repository, SITES[args.site], os.environ["BRANCH"], os.environ["COMMIT"],
+                  int(os.environ["GITHUB_RUN_ID"]), int(os.environ["GITHUB_RUN_ATTEMPT"]))
+        if args.action == "record":
+            record(*values, [int(pr) for pr in os.environ["PRS"].split()])
+        else:
+            result = current_run(*values)
             print(f"current={str(result).lower()}")
 
 
