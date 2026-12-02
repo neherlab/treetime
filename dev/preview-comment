@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+
+import argparse
+import json
+import logging
+import os
+import subprocess
+import sys
+
+from preview.comment import SITES, current_run, record, refresh, targets
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Update the shared preview comment or record a published preview.")
+    parser.add_argument("action", choices=("targets", "refresh", "record", "config", "current"))
+    parser.add_argument("--site", choices=tuple(SITES))
+    args = parser.parse_args()
+    if args.action == "config":
+        if args.site is None:
+            parser.error("config requires --site")
+        site = SITES[args.site]
+        print(f"title={site.title}")
+        print(f"previews-folder={site.folder}")
+        print(f"production-folder={site.production}")
+        print(f"prefix={site.prefix.removeprefix('/')}")
+        return
+    repository = os.environ["GITHUB_REPOSITORY"]
+    if args.action == "refresh":
+        refresh(repository, int(os.environ["PR_NUMBER"]))
+    elif args.action == "targets":
+        pr_number = os.environ.get("PR_NUMBER")
+        print(json.dumps(targets(repository, os.environ["BRANCH"], int(pr_number) if pr_number else None)))
+    elif args.action in ("record", "current"):
+        if args.site is None:
+            parser.error(f"{args.action} requires --site")
+        operation = record if args.action == "record" else current_run
+        result = operation(repository, SITES[args.site], os.environ["BRANCH"], os.environ["COMMIT"],
+                           int(os.environ["GITHUB_RUN_ID"]), int(os.environ["GITHUB_RUN_ATTEMPT"]))
+        if args.action == "current":
+            print(f"current={str(result).lower()}")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except subprocess.CalledProcessError as error:
+        logging.error("Preview update failed: %s\n%s", error, error.stderr)
+        sys.exit(1)

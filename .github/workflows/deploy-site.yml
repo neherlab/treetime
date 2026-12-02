@@ -6,11 +6,7 @@ on:
   workflow_call:
     inputs:
       name:
-        description: "Short name of the site, such as web; names the concurrency groups and the pull request comment"
-        type: string
-        required: true
-      title:
-        description: "Name of the site in the step summary and the pull request comment, such as Web app"
+        description: "Site key: web or docs; selects the settings and deployment concurrency groups"
         type: string
         required: true
       artifact:
@@ -27,18 +23,6 @@ on:
         default: ""
       routing:
         description: "Routing of dev/publish-site: single-page-app or pages"
-        type: string
-        required: true
-      prefix:
-        description: "Folder below the host or site folder that holds the build (dev/publish-site --prefix); none when empty"
-        type: string
-        default: ""
-      production-folder:
-        description: "Production host, also its folder in the production bucket"
-        type: string
-        required: true
-      previews-folder:
-        description: "Base host of the preview sites, also its folder in the preview bucket"
         type: string
         required: true
     secrets:
@@ -75,14 +59,27 @@ jobs:
     outputs:
       production: "${{ steps.plan.outputs.production }}"
       label: "${{ steps.plan.outputs.label }}"
+      title: "${{ steps.config.outputs.title }}"
+      prefix: "${{ steps.config.outputs.prefix }}"
+      production-folder: "${{ steps.config.outputs.production-folder }}"
+      previews-folder: "${{ steps.config.outputs.previews-folder }}"
     steps:
       - name: "Check out the publisher"
         uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
         with:
           ref: "${{ github.event.pull_request.head.sha || github.sha }}"
           persist-credentials: false
-          sparse-checkout: "dev/publish-site"
+          sparse-checkout: |
+            dev/publish-site
+            dev/preview-comment
+            dev/preview
           sparse-checkout-cone-mode: false
+
+      - name: "Read the site settings"
+        id: "config"
+        env:
+          SITE: "${{ inputs.name }}"
+        run: 'python3 dev/preview-comment config --site "${SITE}" >>"${GITHUB_OUTPUT}"'
 
       # The only place that names the production branch. Bash compares it exactly, unlike the expressions of GitHub.
       - name: "Choose the targets"
@@ -117,7 +114,10 @@ jobs:
         uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: "dev/publish-site"
+          sparse-checkout: |
+            dev/publish-site
+            dev/preview-comment
+            dev/preview
           sparse-checkout-cone-mode: false
 
       - name: "Download the build"
@@ -152,12 +152,12 @@ jobs:
         env:
           AWS_S3_BUCKET: "${{ secrets.PRODUCTION_AWS_S3_BUCKET }}"
           AWS_CLOUDFRONT_DISTRIBUTION_ID: "${{ secrets.PRODUCTION_AWS_CLOUDFRONT_DISTRIBUTION_ID }}"
-          TITLE: "${{ inputs.title }}"
+          TITLE: "${{ needs.plan.outputs.title }}"
           DIST: "${{ inputs.dist }}"
           ROOT_FILES: "${{ inputs.root-files }}"
           ROUTING: "${{ inputs.routing }}"
-          PREFIX: "${{ inputs.prefix }}"
-          FOLDER: "${{ inputs.production-folder }}"
+          PREFIX: "${{ needs.plan.outputs.prefix }}"
+          FOLDER: "${{ needs.plan.outputs.production-folder }}"
         run: |
           options=(--archive "${RUNNER_TEMP}/build/site.tar" --dist "${DIST}" --folder "${FOLDER}" --routing "${ROUTING}")
           if [[ -n "${PREFIX}" ]]; then
@@ -180,20 +180,23 @@ jobs:
       contents: "read"
       id-token: "write"
       pull-requests: "read"
+      actions: "read"
+      deployments: "write"
     # Branches whose names give the same site, such as feat/a and feat-a, upload one after the other.
     concurrency:
       group: "${{ inputs.name }}-previews-${{ needs.plan.outputs.label }}"
       cancel-in-progress: false
       queue: "max"
-    outputs:
-      prs: "${{ steps.sites.outputs.prs }}"
     steps:
       - name: "Check out the publisher"
         uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
         with:
           ref: "${{ github.event.pull_request.head.sha || github.sha }}"
           persist-credentials: false
-          sparse-checkout: "dev/publish-site"
+          sparse-checkout: |
+            dev/publish-site
+            dev/preview-comment
+            dev/preview
           sparse-checkout-cone-mode: false
 
       - name: "Download the build"
@@ -202,10 +205,20 @@ jobs:
           name: "${{ inputs.artifact }}"
           path: "${{ runner.temp }}/build"
 
+      - name: "Check that this is the current build"
+        id: "current"
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          SITE: "${{ inputs.name }}"
+          BRANCH: "${{ github.head_ref || github.ref_name }}"
+          COMMIT: "${{ github.event.pull_request.head.sha || github.sha }}"
+        run: 'python3 dev/preview-comment current --site "${SITE}" >>"${GITHUB_OUTPUT}"'
+
       # The sites of the branch and its pull requests come only from the head of the branch, so an older run never
-      # replaces a newer build. A pull request run deploys only the site of its pull request, while it is open.
+      # replaces a newer build. A pull request run also publishes its branch and commit URLs while it is open.
       - name: "Name the preview sites"
         id: "sites"
+        if: "steps.current.outputs.current == 'true'"
         env:
           GH_TOKEN: "${{ github.token }}"
           BRANCH: "${{ github.head_ref || github.ref_name }}"
@@ -219,6 +232,8 @@ jobs:
               --json state,isCrossRepository,headRefOid --jq '"\(.state) \(.isCrossRepository) \(.headRefOid)"')"
             if [[ "${state}" == "OPEN false ${COMMIT}" ]]; then
               prs=("${PR_NUMBER}")
+              sites+=("commit-${COMMIT::7}" "branch-${BRANCH}")
+              echo "branch=true" >>"${GITHUB_OUTPUT}"
             else
               echo "::notice::Pull request ${PR_NUMBER} is not open at ${COMMIT} (${state}): no preview"
             fi
@@ -228,6 +243,7 @@ jobs:
               awk -F '\t' -v ref="refs/heads/${BRANCH}" '$2 == ref { print $1 }')"
             if [[ "${head}" == "${COMMIT}" ]]; then
               sites+=("branch-${BRANCH}")
+              echo "branch=true" >>"${GITHUB_OUTPUT}"
               prs_text="$(gh pr list --repo "${GITHUB_REPOSITORY}" --head "${BRANCH}" --state open --limit 1000 \
                 --json number,isCrossRepository,headRefOid \
                 --jq ".[] | select((.isCrossRepository | not) and .headRefOid == \"${COMMIT}\") | .number")"
@@ -242,7 +258,6 @@ jobs:
             sites+=("pr-${pr}")
           done
           echo "sites=${sites[*]}" >>"${GITHUB_OUTPUT}"
-          echo "prs=${prs[*]}" >>"${GITHUB_OUTPUT}"
 
       - name: "Get AWS credentials"
         if: "steps.sites.outputs.sites != ''"
@@ -259,12 +274,12 @@ jobs:
           AWS_S3_BUCKET: "${{ secrets.PREVIEWS_AWS_S3_BUCKET }}"
           AWS_CLOUDFRONT_DISTRIBUTION_ID: "${{ secrets.PREVIEWS_AWS_CLOUDFRONT_DISTRIBUTION_ID }}"
           SITES: "${{ steps.sites.outputs.sites }}"
-          TITLE: "${{ inputs.title }}"
+          TITLE: "${{ needs.plan.outputs.title }}"
           DIST: "${{ inputs.dist }}"
           ROOT_FILES: "${{ inputs.root-files }}"
           ROUTING: "${{ inputs.routing }}"
-          PREFIX: "${{ inputs.prefix }}"
-          FOLDER: "${{ inputs.previews-folder }}"
+          PREFIX: "${{ needs.plan.outputs.prefix }}"
+          FOLDER: "${{ needs.plan.outputs.previews-folder }}"
         run: |
           read -ra names <<<"${SITES}"
           options=(--archive "${RUNNER_TEMP}/build/site.tar" --dist "${DIST}" --folder "${FOLDER}" --routing "${ROUTING}")
@@ -286,55 +301,22 @@ jobs:
             done
           } >>"${GITHUB_STEP_SUMMARY}"
 
-  comment:
-    name: "Comment the preview links"
-    needs:
-      - "plan"
-      - "previews"
-    if: "needs.previews.outputs.prs != ''"
-    runs-on: "ubuntu-24.04"
-    timeout-minutes: 5
-    permissions:
-      pull-requests: "write"
-    concurrency:
-      group: "${{ inputs.name }}-comment-${{ needs.plan.outputs.label }}"
-      cancel-in-progress: false
-      queue: "max"
-    steps:
-      - name: "Comment the preview links on the pull requests"
+      - name: "Record the published preview"
+        if: "steps.sites.outputs.branch == 'true'"
         env:
           GH_TOKEN: "${{ github.token }}"
-          PRS: "${{ needs.previews.outputs.prs }}"
+          SITE: "${{ inputs.name }}"
+          BRANCH: "${{ github.head_ref || github.ref_name }}"
           COMMIT: "${{ github.event.pull_request.head.sha || github.sha }}"
-          PR_NUMBER: "${{ github.event.pull_request.number }}"
-          MARKER: "<!-- ${{ inputs.name }}-preview -->"
-          TITLE: "${{ inputs.title }}"
-          PREFIX: "${{ inputs.prefix }}"
-          FOLDER: "${{ inputs.previews-folder }}"
-        run: |
-          read -ra prs <<<"${PRS}"
-          path="${PREFIX:+/${PREFIX}}"
-          build="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          commit_line="Commit ${COMMIT::7} ([build](${build}))"
-          if [[ -z "${PR_NUMBER}" ]]; then
-            commit_line="Commit ${COMMIT::7}: https://commit-${COMMIT::7}.${FOLDER}${path} ([build](${build}))"
-          fi
-          for pr in "${prs[@]}"; do
-            # A rerun of this job alone must not write the links of an older commit.
-            state="$(gh pr view "${pr}" --repo "${GITHUB_REPOSITORY}" \
-              --json state,isCrossRepository,headRefOid --jq '"\(.state) \(.isCrossRepository) \(.headRefOid)"')"
-            if [[ "${state}" != "OPEN false ${COMMIT}" ]]; then
-              echo "::notice::Pull request ${pr} is not open at ${COMMIT} (${state}): no comment"
-              continue
-            fi
-            body="$(printf "%s\n%s preview: https://pr-%s.%s%s\n\n%s\n" \
-              "${MARKER}" "${TITLE}" "${pr}" "${FOLDER}" "${path}" "${commit_line}")"
-            comment_ids="$(gh api "repos/${GITHUB_REPOSITORY}/issues/${pr}/comments" --paginate \
-              --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"${MARKER}\"))) | .id")"
-            comment_id="${comment_ids%%$'\n'*}"
-            if [[ -n "${comment_id}" ]]; then
-              gh api --method PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${comment_id}" -f body="${body}" >/dev/null
-            else
-              gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/${pr}/comments" -f body="${body}" >/dev/null
-            fi
-          done
+        run: 'python3 dev/preview-comment record --site "${SITE}"'
+
+  preview-status:
+    name: "Published preview status"
+    needs: "previews"
+    if: "always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)"
+    permissions:
+      contents: "read"
+      actions: "read"
+      deployments: "read"
+      pull-requests: "write"
+    uses: "./.github/workflows/preview-comment.yml"

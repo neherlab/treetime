@@ -68,16 +68,15 @@ jobs:
     permissions:
       contents: "read"
       id-token: "write"
+      actions: "read"
+      deployments: "write"
       pull-requests: "write"
     uses: "./.github/workflows/deploy-site.yml"
     with:
       name: "web"
-      title: "Web app"
       artifact: "web-site"
       dist: "packages/app-web2/dist"
       routing: "single-page-app"
-      production-folder: "treetime.neherlab.org"
-      previews-folder: "previews.treetime.neherlab.org"
     secrets:
       PRODUCTION_AWS_ROLE_ARN: "${{ secrets.TREETIME_WEB_AWS_ROLE_ARN }}"
       PRODUCTION_AWS_REGION: "${{ secrets.TREETIME_WEB_AWS_REGION }}"
@@ -87,3 +86,24 @@ jobs:
       PREVIEWS_AWS_REGION: "${{ secrets.TREETIME_WEB_PREVIEWS_AWS_REGION }}"
       PREVIEWS_AWS_S3_BUCKET: "${{ secrets.TREETIME_WEB_PREVIEWS_AWS_S3_BUCKET }}"
       PREVIEWS_AWS_CLOUDFRONT_DISTRIBUTION_ID: "${{ secrets.TREETIME_WEB_PREVIEWS_AWS_CLOUDFRONT_DISTRIBUTION_ID }}"
+
+  preview-start:
+    name: "Preview build status"
+    if: "github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository"
+    permissions:
+      contents: "read"
+      actions: "read"
+      deployments: "read"
+      pull-requests: "write"
+    uses: "./.github/workflows/preview-comment.yml"
+
+  preview-finish:
+    name: "Preview final status"
+    needs: ["build", "deploy", "preview-start"]
+    if: "always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)"
+    permissions:
+      contents: "read"
+      actions: "read"
+      deployments: "read"
+      pull-requests: "write"
+    uses: "./.github/workflows/preview-comment.yml"

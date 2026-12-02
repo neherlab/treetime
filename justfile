@@ -123,7 +123,7 @@ react_pin_reason := "Auspice runs in-process and is verified only on React 19"
 checks_format := "fmt-check-rs fmt-check-ts fmt-check-other lint-shell lint-docker lint-workflows deny shear fixtures-check prebuilt-libs-check"
 checks_clippy := "lint-rs lint-wasm lint-wasm-mt"
 checks_dylint := "dylint"
-checks_tests := "test-rs test-wasm"
+checks_tests := "test-rs test-wasm test-preview-comments"
 checks_generated := "generated-check"
 checks_typescript := "typecheck lint-ts knip test-ts"
 checks_hawk := "hawk"
@@ -268,10 +268,10 @@ run-dev-opt bin *args:
 example name *args:
     cargo run --locked --release --example {{ quote(name) }} -- "${@:2}"
 
-# Rust and TypeScript tests, keep-going
+# Rust, TypeScript, and preview comment tests, keep-going
 [group("test")]
 test: _js
-    JS_READY=1 dev/run-checks --serial test-rs test-ts
+    JS_READY=1 dev/run-checks --serial test-rs test-ts test-preview-comments
 
 # Rust tests (nextest); arguments are nextest filters and options
 [group("test")]
@@ -346,6 +346,11 @@ test-dev-ts: _js
 test-dev-sh:
     dev/lib/__tests__/test_env
     dev/lib/__tests__/test_ports
+
+# Tests of the preview comment lifecycle and GitHub API operations
+[group("test")]
+test-preview-comments:
+    python3 -m unittest discover -s dev/preview/__tests__ -v
 
 # Smoke-test the fast cases (datasets of at most 100 sequences) against the rust branch (host only, needs Docker): just smoke [--only REGEX] [--against REF]
 [group("test")]

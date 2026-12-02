@@ -3,3 +3,6 @@ paths:
   .github/workflows/deploy-site.yml:
     ignore:
       - 'unexpected key "queue" for "concurrency" section'
+  .github/workflows/preview-comment.yml:
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'

@@ -1,0 +1,22 @@
+name: "Refresh preview comment"
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Pull request whose preview comment needs a refresh"
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  refresh:
+    permissions:
+      contents: "read"
+      actions: "read"
+      deployments: "read"
+      pull-requests: "write"
+    uses: "./.github/workflows/preview-comment.yml"
+    with:
+      pr: "${{ inputs.pr }}"

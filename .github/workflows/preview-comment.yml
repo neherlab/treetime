@@ -1,0 +1,77 @@
+name: "Update preview comment"
+
+on:
+  workflow_call:
+    inputs:
+      pr:
+        type: string
+        default: ""
+
+permissions: {}
+
+defaults:
+  run:
+    shell: "bash -euo pipefail {0}"
+
+jobs:
+  targets:
+    name: "Find pull requests"
+    if: "always()"
+    runs-on: "ubuntu-24.04"
+    timeout-minutes: 5
+    permissions:
+      contents: "read"
+      pull-requests: "read"
+    outputs:
+      prs: "${{ steps.targets.outputs.prs }}"
+    steps:
+      - uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+        with:
+          ref: "${{ github.event.pull_request.head.sha || github.sha }}"
+          persist-credentials: false
+          sparse-checkout: |
+            dev/preview-comment
+            dev/preview
+          sparse-checkout-cone-mode: false
+      - name: "Find pull requests"
+        id: "targets"
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          BRANCH: "${{ github.head_ref || github.ref_name }}"
+          PR_NUMBER: "${{ inputs.pr || github.event.pull_request.number }}"
+        run: 'printf "prs=%s\n" "$(python3 dev/preview-comment targets)" >>"${GITHUB_OUTPUT}"'
+
+  comment:
+    name: "Update preview comment"
+    needs: "targets"
+    if: "always() && needs.targets.result == 'success' && needs.targets.outputs.prs != '[]'"
+    strategy:
+      fail-fast: false
+      matrix:
+        pr: "${{ fromJSON(needs.targets.outputs.prs) }}"
+    runs-on: "ubuntu-24.04"
+    timeout-minutes: 10
+    permissions:
+      contents: "read"
+      actions: "read"
+      deployments: "read"
+      pull-requests: "write"
+    concurrency:
+      group: "preview-comment-pr-${{ matrix.pr }}"
+      cancel-in-progress: false
+      queue: "max"
+    steps:
+      - uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" # v7.0.1
+        with:
+          ref: "${{ github.event.pull_request.head.sha || github.sha }}"
+          persist-credentials: false
+          sparse-checkout: |
+            dev/preview-comment
+            dev/preview
+            dev/publish-site
+          sparse-checkout-cone-mode: false
+      - name: "Refresh Web and Docs from current job and deployment records"
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          PR_NUMBER: "${{ matrix.pr }}"
+        run: "python3 dev/preview-comment refresh"
