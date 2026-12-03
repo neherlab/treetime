@@ -386,7 +386,7 @@ Consequences:
 
 - Insertion order changes the dating more than it changes the parsimony score. Date order, which [feat-tree-infer.md](feat-tree-infer.md) proposes, is the better default, but it did not reproduce the reference clock estimates either
 - The reference tree is not ground truth for dating. Simulations with known dates and rates ([Validation approach](feat-tree-infer.md#validation-approach)) are needed to decide which tree gives the better estimate
-- `timetree` on the date-ordered built tree stopped with the internal error of [kb/issues/M-timetree-polytomy-resolution-fails-on-backward-branch.md](../issues/M-timetree-polytomy-resolution-fails-on-backward-branch.md). Built trees have many large polytomies and reach this error deterministically
+- `timetree` on the date-ordered built tree stopped with the internal error `Polytomy plan child 0 time must be finite and not older than its parent`. Built trees have many large polytomies and reached this error deterministically. Polytomy resolution now compares node times within rounding; the built trees have not been run through `timetree` since
 
 ## Changes to the plan
 

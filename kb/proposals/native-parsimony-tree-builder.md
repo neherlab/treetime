@@ -274,7 +274,7 @@ The remaining memory peak (0.9 GB on mpox) comes from holding the alignment. The
 
 ### B6. Polytomies and binary output
 
-- **B6a. [recommended] Multifurcating output.** Empty edges are collapsed, and `timetree` resolves polytomies with dates, as the TreeTime paper prescribes. Requires a fix of [kb/issues/M-timetree-polytomy-resolution-fails-on-backward-branch.md](../issues/M-timetree-polytomy-resolution-fails-on-backward-branch.md), which built trees reach deterministically.
+- **B6a. [recommended] Multifurcating output.** Empty edges are collapsed, and `timetree` resolves polytomies with dates, as the TreeTime paper prescribes. Built trees reached the internal error `Polytomy plan child 0 time must be finite and not older than its parent` deterministically. Polytomy resolution now compares node times within rounding, so the built trees must be checked again with `timetree`.
 - **B6b. Arbitrary binary resolution.** Needed only for external programs that reject polytomies.
 
 ### B7. Support values
@@ -379,7 +379,7 @@ The prototype code is the starting point. Each stage lands with tests and a kb u
 | 2. Representation | Fitch refresh on variable sites only (B5); streaming encoding of the input | Refresh done |
 | 3. Distance start | Top-hits NJ, divergence rule or both starts (B2); a matrix-free method above $10^4$ samples | Top-hits NJ done |
 | 4. Command | `treetime build` with `--seed`, Newick and MAT output, a log of the stage scores; `--tree` fallback (B1) | Example program only |
-| 5. Downstream | Fix the polytomy-resolution error; run `optimize` and `timetree` on built trees in the comparison harness | Error reproduced |
+| 5. Downstream | Run `optimize` and `timetree` on built trees in the comparison harness | Polytomy-resolution error fixed in `timetree`, not rechecked on built trees |
 | 6. Support and update | Placement counts (B7a), incremental placement (B8a) | Not started |
 | 6b. Likelihood refinement | Sparse-likelihood SPR with rate partitions (B3e), after the forward-message fix | Prototype in `build/likelihood.rs`, `ml=` option of the example |
 | 7. Benchmarks | The suite of [Validation](#validation), stored as reports | Partly run by hand |
@@ -420,4 +420,4 @@ Actionable items from this proposal:
 - [N-build-placement-bound-counts-all-substitutions-below.md](../issues/N-build-placement-bound-counts-all-substitutions-below.md)
 - [N-graph-add-edge-linear-in-polytomy-size.md](../issues/N-graph-add-edge-linear-in-polytomy-size.md)
 
-The command, the fallback for a missing `--tree`, and the decision on the entry point are tracked in [M-timetree-tree-inference-unimplemented.md](../issues/M-timetree-tree-inference-unimplemented.md). The polytomy-resolution error is tracked in [M-timetree-polytomy-resolution-fails-on-backward-branch.md](../issues/M-timetree-polytomy-resolution-fails-on-backward-branch.md).
+The command, the fallback for a missing `--tree`, and the decision on the entry point are tracked in [M-timetree-tree-inference-unimplemented.md](../issues/M-timetree-tree-inference-unimplemented.md).

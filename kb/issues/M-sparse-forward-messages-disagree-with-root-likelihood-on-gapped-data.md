@@ -26,7 +26,7 @@ Two mechanisms are likely:
 - The backward pass masks the non-character positions of a child (gap or unknown), through `fill_missing_references()`. The forward pass may treat those positions differently, so the two directions disagree on which sites carry information on an edge.
 - Resolved sites are dropped from the variable set below `EPS = 1e-4`. This makes the combine step non-associative, but by an amount that does not explain deviations of hundreds of log units.
 
-[Sparse marginal likelihood depends on the branch length of an unknown leaf](H-sparse-marginal-likelihood-depends-on-branch-of-unknown-leaf.md) is probably the same defect in a four-taxon case.
+A four-taxon case in which the sparse marginal likelihood depended on the branch length of a leaf without data showed the same signature. That defect is fixed, so the disagreement on gapped data needs a new measurement on the current code.
 
 ## Related
 
