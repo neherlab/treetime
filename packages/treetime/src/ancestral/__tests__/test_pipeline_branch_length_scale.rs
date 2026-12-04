@@ -3,7 +3,8 @@ mod tests {
   use crate::gtr::get_gtr::{GtrModel, JC69Params};
   use crate::test_utils::{RecordingLog, TestDataset};
   use eyre::Report;
-  use helpers::reconstruct_with_scaled_branch_lengths;
+  use helpers::{reconstruct_with_scaled_branch_lengths, records};
+  use indoc::indoc;
   use pretty_assertions::assert_eq;
   use rstest::rstest;
 
@@ -28,7 +29,8 @@ mod tests {
       GtrModel::Infer
     };
 
-    reconstruct_with_scaled_branch_lengths(TestDataset::Flu20, &model, scale, &log)?;
+    let dataset = TestDataset::Flu20;
+    reconstruct_with_scaled_branch_lengths(dataset.tree(), dataset.alignment()?, &model, scale, &log)?;
 
     let actual = log
       .warnings()
@@ -36,6 +38,34 @@ mod tests {
       .filter(|message| message.contains("The given `mu` does not match the unit of the branch lengths"))
       .count();
     assert_eq!(expected, actual);
+    Ok(())
+  }
+
+  #[test]
+  fn test_ancestral_warns_only_about_the_unbounded_rate_of_a_saturated_alignment() -> Result<(), Report> {
+    let log = RecordingLog::default();
+    let alignment = records(indoc! {"
+      >A
+      ACGTACGTACGTACGTACGT
+      >B
+      CGTACGTACGTACGTACGTA
+    "})?;
+    let expected_warnings = vec![format!(
+      "Partition 1: the likelihood still rises as the substitution rate grows to mu = {:.3e}, the upper end of the \
+       search, so the data do not bound the rate. A saturated alignment, whose sequences differ at most sites, gives \
+       this. The reconstruction uses this rate",
+      1e20_f64
+    )];
+
+    reconstruct_with_scaled_branch_lengths(
+      "(A:0.1,B:0.1)root;",
+      alignment,
+      &GtrModel::JC69(JC69Params::default()),
+      1.0,
+      &log,
+    )?;
+
+    assert_eq!(expected_warnings, log.warnings());
     Ok(())
   }
 
@@ -50,19 +80,32 @@ mod tests {
     use crate::partition::split::{ModelSettings, SequenceInput};
     use crate::progress::{LogSink, NoopProgress};
     use crate::seq::alignment::{AncestralInput, EdgeSeqInput};
-    use crate::test_utils::{RecordingLog, TestDataset, complete_sequence_source};
+    use crate::test_utils::{RecordingLog, complete_sequence_source};
     use eyre::Report;
+    use itertools::Itertools;
+    use treetime_io::fasta::fasta_read;
     use treetime_io::nwk::nwk_read;
+    use treetime_primitives::AlignmentRecord;
+
+    pub(super) fn records(fasta: &str) -> Result<Vec<AlignmentRecord>, Report> {
+      Ok(
+        fasta_read(fasta.as_bytes(), &Alphabet::default())?
+          .into_iter()
+          .map(AlignmentRecord::from)
+          .collect_vec(),
+      )
+    }
 
     pub(super) fn reconstruct_with_scaled_branch_lengths(
-      dataset: TestDataset,
+      tree: &str,
+      alignment: Vec<AlignmentRecord>,
       model: &GtrModel,
       scale: f64,
       log: &RecordingLog,
     ) -> Result<(), Report> {
       let alphabet = Alphabet::default();
-      let parse = nwk_read(dataset.tree().as_bytes())?;
-      let source = complete_sequence_source(&parse.graph, &parse.names, dataset.alignment()?, &alphabet, "aln.fasta")?;
+      let parse = nwk_read(tree.as_bytes())?;
+      let source = complete_sequence_source(&parse.graph, &parse.names, alignment, &alphabet, "aln.fasta")?;
       let partitions = resolve_partitions(&[], &[source.length], model, Some(alphabet.name()))?.plans;
       let input = AncestralInput {
         edges: parse
