@@ -20,7 +20,7 @@ const ROUND_GAIN_TOL: f64 = 1e-3;
 
 const MAX_ROUNDS: usize = 20;
 
-const NEWTON_STEP: f64 = 1e-3;
+const NEWTON_STEP: f64 = 1e-2;
 
 const NEWTON_TRIALS: [f64; 4] = [1.0, 0.5, 0.25, 0.125];
 
