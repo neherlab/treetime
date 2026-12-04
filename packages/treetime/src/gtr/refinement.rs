@@ -1,5 +1,7 @@
 use crate::gtr::brent_bracketed::BrentBracketed;
-use crate::gtr::expanding_bracket::{Minimum, MinimumAt, RangeEnd, SearchRange, minimize_with_expanding_bracket};
+use crate::gtr::expanding_bracket::{
+  Minimum, MinimumAt, RangeEnd, STEP_GROWTH, SearchRange, minimize_with_expanding_bracket,
+};
 use crate::gtr::get_gtr::UNIT_RATE;
 use crate::gtr::gtr::GTR;
 use crate::gtr::infer_gtr::common::{InferGtrOptions, InferGtrResult, MutationCounts, infer_gtr_from_counts};
@@ -10,9 +12,11 @@ use crate::{make_internal_report, make_report};
 use crate::{progress_info, progress_warn};
 use argmin::core::{CostFunction, Error, Executor};
 use eyre::{Report, WrapErr};
+use itertools::Itertools;
 use log::debug;
 use ordered_float::OrderedFloat;
 use std::cell::{Cell, RefCell};
+use std::iter::successors;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_primitives::LogLh;
@@ -337,40 +341,88 @@ fn search_ln_rate(start: f64, cost: &impl Fn(f64) -> f64) -> Result<RateEvaluati
     step: RATE_STEP,
     abs_tol: RATE_ABS_TOL,
   };
+  let minimum = minimize_ln_rate(&range, ln_start, start, cost)?;
+  let Some(at_end) = flat_range_end(&range, minimum, cost) else {
+    return Ok(minimum);
+  };
+  let RateCase::End(end) = at_end.case else {
+    return Ok(at_end);
+  };
+  let Some(below_plateau) = leave_plateau(&range, minimum.mu.ln(), end.opposite(), minimum.cost, cost) else {
+    return Ok(at_end);
+  };
+  let minimum = minimize_ln_rate(&range, below_plateau, start, cost)?;
+  Ok(flat_range_end(&range, minimum, cost).unwrap_or(minimum))
+}
+
+fn minimize_ln_rate(
+  range: &SearchRange,
+  from: f64,
+  start: f64,
+  cost: &impl Fn(f64) -> f64,
+) -> Result<RateEvaluation, Report> {
   let Minimum {
     x, cost: min_cost, at, ..
-  } = minimize_with_expanding_bracket(&range, ln_start, |ln_mu| Ok(cost(ln_mu.exp())))
+  } = minimize_with_expanding_bracket(range, from, |ln_mu| Ok(cost(ln_mu.exp())))
     .wrap_err_with(|| format!("When searching the substitution rate from mu = {start:.6e}"))?;
-  let minimum = RateEvaluation {
+  Ok(RateEvaluation {
     mu: x.exp(),
     cost: min_cost,
     case: match at {
       MinimumAt::Interior => RateCase::Optimum,
       MinimumAt::End(end) => RateCase::End(end),
     },
-  };
-  if at != MinimumAt::Interior {
-    return Ok(minimum);
+  })
+}
+
+fn flat_range_end(range: &SearchRange, minimum: RateEvaluation, cost: &impl Fn(f64) -> f64) -> Option<RateEvaluation> {
+  if matches!(minimum.case, RateCase::End(_)) {
+    return Some(minimum);
   }
-  Ok(
-    [RangeEnd::Lower, RangeEnd::Upper]
-      .into_iter()
-      .map(|end| {
-        let mu = range.end(end).exp();
-        RateEvaluation {
-          mu,
-          cost: cost(mu),
-          case: RateCase::End(end),
-        }
-      })
-      .filter(|at_end| continues_flat(at_end.cost, min_cost))
-      .min_by_key(|at_end| OrderedFloat(at_end.cost))
-      .unwrap_or(minimum),
-  )
+  [RangeEnd::Lower, RangeEnd::Upper]
+    .into_iter()
+    .map(|end| {
+      let mu = range.end(end).exp();
+      RateEvaluation {
+        mu,
+        cost: cost(mu),
+        case: RateCase::End(end),
+      }
+    })
+    .filter(|at_end| continues_flat(at_end.cost, minimum.cost))
+    .min_by_key(|at_end| OrderedFloat(at_end.cost))
+}
+
+fn leave_plateau(
+  range: &SearchRange,
+  from: f64,
+  toward: RangeEnd,
+  plateau_cost: f64,
+  cost: &impl Fn(f64) -> f64,
+) -> Option<f64> {
+  let bound = range.end(toward);
+  let distance = (bound - from).abs();
+  let direction = (bound - from).signum();
+  successors(Some(range.step), |step| Some(step * STEP_GROWTH))
+    .take_while_inclusive(|&step| step < distance)
+    .map(|step| range.clamp(from + direction * step.min(distance)))
+    .find_map(|ln_mu| {
+      let at = cost(ln_mu.exp());
+      if is_flat(at, plateau_cost) {
+        None
+      } else {
+        Some((at < plateau_cost).then_some(ln_mu))
+      }
+    })
+    .flatten()
 }
 
 fn continues_flat(end_cost: f64, min_cost: f64) -> bool {
   end_cost <= min_cost + FLAT_COST_REL_TOL * min_cost.abs()
+}
+
+fn is_flat(cost: f64, plateau_cost: f64) -> bool {
+  (cost - plateau_cost).abs() <= FLAT_COST_REL_TOL * plateau_cost.abs()
 }
 
 enum SqrtRateSearch {

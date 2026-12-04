@@ -7,7 +7,7 @@ use std::f64::consts::GOLDEN_RATIO;
 
 const MAX_ITER: u64 = 100;
 
-const STEP_GROWTH: f64 = GOLDEN_RATIO;
+pub(crate) const STEP_GROWTH: f64 = GOLDEN_RATIO;
 
 pub(crate) fn minimize_with_expanding_bracket(
   range: &SearchRange,
@@ -40,7 +40,7 @@ pub(crate) struct SearchRange {
 }
 
 impl SearchRange {
-  fn clamp(&self, x: f64) -> f64 {
+  pub(crate) fn clamp(&self, x: f64) -> f64 {
     x.clamp(self.lower, self.upper)
   }
 
@@ -70,6 +70,15 @@ pub(crate) enum MinimumAt {
 pub(crate) enum RangeEnd {
   Lower,
   Upper,
+}
+
+impl RangeEnd {
+  pub(crate) const fn opposite(self) -> Self {
+    match self {
+      Self::Lower => Self::Upper,
+      Self::Upper => Self::Lower,
+    }
+  }
 }
 
 fn bracket_minimum(
