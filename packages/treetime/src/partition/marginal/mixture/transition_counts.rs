@@ -55,7 +55,7 @@ pub(crate) fn count_dense_mixture_transitions(
         &category.backward[&edge_key],
         &category.forward[&edge_key],
       );
-      sums.add_weighted_stack(&stack, weights, rate * branch_length);
+      sums.add_weighted_stack(&stack, &weights, rate * branch_length);
     }
   }
   Ok(sums.finish(dense_root_state(inputs, graph, node_states, n_states)?))

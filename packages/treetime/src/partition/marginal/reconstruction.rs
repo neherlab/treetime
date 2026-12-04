@@ -13,8 +13,8 @@ use crate::partition::marginal::mixture::transition_counts::{
 };
 use crate::partition::marginal::posterior_states::AmbiguityThreshold;
 use crate::partition::marginal::sample::SampleMode;
-use crate::partition::marginal::shared::reconcile::{live_node_keys, reconcile_node_states};
 use crate::partition::marginal::shared::pass::IndexedPartition;
+use crate::partition::marginal::shared::reconcile::{live_node_keys, reconcile_node_states};
 use crate::partition::marginal::shared::update::{MarginalPasses, MarginalUpdate, TransitionCounts};
 use crate::partition::marginal::sparse::mutations::sparse_edge_mutations;
 use crate::partition::marginal::sparse::partition::{PartitionMarginalSparse, SparseMarginalEdges};
@@ -181,8 +181,13 @@ impl<'a> ReconstructionRef<'a> {
     each_kind!(self, |reconstruction| &reconstruction.model)
   }
 
-  pub(crate) fn transition_counts(self, graph: &Graph, branch_lengths: &EdgeMap<f64>) -> Result<MutationCounts, Report> {
-    each_kind!(self, |reconstruction| reconstruction.transition_counts(graph, branch_lengths))
+  pub(crate) fn transition_counts(
+    self,
+    graph: &Graph,
+    branch_lengths: &EdgeMap<f64>,
+  ) -> Result<MutationCounts, Report> {
+    each_kind!(self, |reconstruction| reconstruction
+      .transition_counts(graph, branch_lengths))
   }
 
   pub(crate) fn mixture_log_lh(
@@ -578,7 +583,11 @@ impl SparseReconstruction {
     Self::seeded(self.partition, model, self.node_states).keeping_layout(self.layout)
   }
 
-  pub(crate) fn transition_counts(&self, graph: &Graph, branch_lengths: &EdgeMap<f64>) -> Result<MutationCounts, Report> {
+  pub(crate) fn transition_counts(
+    &self,
+    graph: &Graph,
+    branch_lengths: &EdgeMap<f64>,
+  ) -> Result<MutationCounts, Report> {
     let Some(mixture) = &self.mixture else {
       return self.partition.count_transitions(
         self.model.gtr(),
@@ -723,7 +732,11 @@ impl DenseReconstruction {
     }
   }
 
-  pub(crate) fn transition_counts(&self, graph: &Graph, branch_lengths: &EdgeMap<f64>) -> Result<MutationCounts, Report> {
+  pub(crate) fn transition_counts(
+    &self,
+    graph: &Graph,
+    branch_lengths: &EdgeMap<f64>,
+  ) -> Result<MutationCounts, Report> {
     let Some(mixture) = &self.mixture else {
       return self.partition.count_transitions(
         self.model.gtr(),

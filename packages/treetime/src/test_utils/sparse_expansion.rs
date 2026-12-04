@@ -5,7 +5,9 @@ use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::storage::dense::{
   DenseEdgeBackward, DenseEdgeForward, DenseNodeState, DenseSeqDistribution, DenseSeqInfo,
 };
-use crate::partition::storage::sparse::{SparseEdgeBackward, SparseEdgeForward, SparseNodeState, SparseSeqDistribution};
+use crate::partition::storage::sparse::{
+  SparseEdgeBackward, SparseEdgeForward, SparseNodeState, SparseSeqDistribution,
+};
 use eyre::Report;
 use ndarray::{Array2, aview1};
 use treetime_graph::graph::Graph;

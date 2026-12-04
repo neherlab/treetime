@@ -37,7 +37,16 @@ impl TransitionCounts for PartitionMarginalSparse {
       backward,
       forward,
     };
-    add_sparse_edge_counts(&mut sums, self, gtr, graph, branch_lengths, &messages, &UnitWeights, 1.0)?;
+    add_sparse_edge_counts(
+      &mut sums,
+      self,
+      gtr,
+      graph,
+      branch_lengths,
+      &messages,
+      &UnitWeights,
+      1.0,
+    )?;
     Ok(sums.finish(sparse_root_state(self, graph, node_states, n_states)?))
   }
 }
@@ -66,7 +75,10 @@ impl SiteWeights for UnitWeights {
   }
 }
 
-#[expect(clippy::too_many_arguments, reason = "the counter needs the model, the tree, the messages and the weights")]
+#[expect(
+  clippy::too_many_arguments,
+  reason = "the counter needs the model, the tree, the messages and the weights"
+)]
 pub(crate) fn add_sparse_edge_counts(
   sums: &mut CountSums,
   partition: &PartitionMarginalSparse,
@@ -205,7 +217,9 @@ impl EdgeSites<'_> {
       } else if let Some(site) = self.parent.profile.variable.get(pos) {
         self.add(sums, weight, site.dis, &uniform);
       } else {
-        *fixed_posteriors.entry(self.canonical_state(self.parent, pos)?).or_default() += weight;
+        *fixed_posteriors
+          .entry(self.canonical_state(self.parent, pos)?)
+          .or_default() += weight;
       }
     }
     if missing_weight > 0.0 {

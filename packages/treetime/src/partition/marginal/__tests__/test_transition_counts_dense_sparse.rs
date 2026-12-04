@@ -8,13 +8,13 @@ mod tests {
     arb_simulated_case, expand_sparse_edges, expand_sparse_roots, expanded_dense_inputs, gtr_from_model,
     run_dense_marginal_with_newick, run_sparse_marginal, run_sparse_marginal_with_newick,
   };
-  use treetime_utils::{pretty_assert_abs_diff_eq, pretty_assert_relative_eq};
   use eyre::Report;
   use indoc::indoc;
   use proptest::prelude::{ProptestConfig, proptest};
   use treetime_graph::key_map::EdgeMap;
   use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_simulation::branch_lengths::exact;
+  use treetime_utils::{pretty_assert_abs_diff_eq, pretty_assert_relative_eq};
 
   #[test]
   fn test_transition_counts_dense_sparse_agree_with_gaps_missing_column_and_ambiguity() -> Result<(), Report> {
@@ -34,7 +34,9 @@ mod tests {
     let gtr = jc69(JC69Params::default())?;
     let (_, dense) = run_dense_marginal_with_newick(newick, alignment, &gtr)?;
     let (_, sparse) = run_sparse_marginal_with_newick(newick, alignment, &gtr)?;
-    let NwkParse { graph, branch_lengths, .. } = nwk_read(newick.as_bytes())?;
+    let NwkParse {
+      graph, branch_lengths, ..
+    } = nwk_read(newick.as_bytes())?;
     let branch_lengths = branch_lengths_or_zero(&branch_lengths);
 
     let expected = dense.partition.count_transitions(

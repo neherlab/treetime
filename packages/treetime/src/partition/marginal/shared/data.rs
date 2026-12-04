@@ -26,7 +26,10 @@ pub(crate) fn count_transitions_dense(
       continue;
     }
     let branch_length = inputs.effective_branch_length(branch_lengths[&edge_key]);
-    sums.add_stack(&dense_mutation_stack(gtr, branch_length, &backward[&edge_key], &forward[&edge_key]), branch_length);
+    sums.add_stack(
+      &dense_mutation_stack(gtr, branch_length, &backward[&edge_key], &forward[&edge_key]),
+      branch_length,
+    );
   }
   Ok(sums.finish(dense_root_state(inputs, graph, node_states, n_states)?))
 }

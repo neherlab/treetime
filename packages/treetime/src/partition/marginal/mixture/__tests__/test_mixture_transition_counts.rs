@@ -1,10 +1,10 @@
 #[cfg(test)]
 mod tests {
-  use crate::partition::marginal::mixture::__tests__::fixtures::tests::helpers::{GAP_FREE, MISSING_DATA, fixture};
   use crate::branch_lengths::branch_lengths_or_zero;
   use crate::gtr::gamma::GammaRates;
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::gtr::partition_model::PartitionModel;
+  use crate::partition::marginal::mixture::__tests__::fixtures::tests::helpers::{GAP_FREE, MISSING_DATA, fixture};
   use crate::partition::marginal::mixture::dense::DenseCategory;
   use crate::partition::marginal::mixture::transition_counts::{DenseMixtureCounts, count_dense_mixture_transitions};
   use crate::partition::marginal::reconstruction::SparseReconstruction;
@@ -27,7 +27,7 @@ mod tests {
       branch_lengths,
       names,
       ..
-    } = nwk_read("(A:0.1,B:0.3)R;".as_bytes())?;
+    } = nwk_read(b"(A:0.1,B:0.3)R;".as_slice())?;
     let records = vec![
       AlignmentRecord {
         name: "A".to_owned(),
@@ -131,7 +131,11 @@ mod tests {
       pub(super) root_state: Array1<f64>,
     }
 
-    pub(super) fn closed_form_cherry_counts(sites: &[CherrySite], lengths: [f64; 2], gamma: &GammaRates) -> ExpectedCounts {
+    pub(super) fn closed_form_cherry_counts(
+      sites: &[CherrySite],
+      lengths: [f64; 2],
+      gamma: &GammaRates,
+    ) -> ExpectedCounts {
       let mut nij = Array2::zeros((N_STATES, N_STATES));
       let mut Ti = Array1::zeros(N_STATES);
       let mut root_state = Array1::zeros(N_STATES);

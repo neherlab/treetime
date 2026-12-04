@@ -299,14 +299,26 @@ impl CountSums {
     accumulate_mutation_counts(mut_stack, branch_length, &mut self.nij, &mut self.Ti);
   }
 
-  pub(crate) fn add_weighted_stack(&mut self, mut_stack: &Array3<f64>, site_weights: ArrayView1<'_, f64>, dwell_length: f64) {
-    let weighted = mut_stack * &site_weights.insert_axis(Axis(1)).insert_axis(Axis(2));
+  pub(crate) fn add_weighted_stack(
+    &mut self,
+    mut_stack: &Array3<f64>,
+    site_weights: &ArrayView1<'_, f64>,
+    dwell_length: f64,
+  ) {
+    let weighted = mut_stack * &site_weights.view().insert_axis(Axis(1)).insert_axis(Axis(2));
     let joint = weighted.sum_axis(Axis(0));
     self.add_joint(&joint, 1.0, dwell_length);
   }
 
-  pub(crate) fn add_site(&mut self, weight: f64, parent: &[f64], child: &[f64], exp_qt: &Array2<f64>, dwell_length: f64) {
-    let mut joint = &aview1(child).insert_axis(Axis(1)) * exp_qt * &aview1(parent).insert_axis(Axis(0));
+  pub(crate) fn add_site(
+    &mut self,
+    weight: f64,
+    parent: &[f64],
+    child: &[f64],
+    exp_qt: &Array2<f64>,
+    dwell_length: f64,
+  ) {
+    let mut joint = &aview1(child).insert_axis(Axis(1)) * exp_qt * aview1(parent).insert_axis(Axis(0));
     let total = joint.sum();
     if total > 0.0 {
       joint /= total;
