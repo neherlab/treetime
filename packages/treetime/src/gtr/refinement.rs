@@ -35,6 +35,8 @@ const RATE_ABS_TOL: f64 = 1e-4;
 
 const FLAT_COST_REL_TOL: f64 = 1e-12;
 
+const MAX_RATE_SEARCHES: usize = 3;
+
 pub(crate) fn refine_gtr<P: TransitionCounts>(
   partition: &P,
   gtr: GTR,
@@ -341,18 +343,14 @@ fn search_ln_rate(start: f64, cost: &impl Fn(f64) -> f64) -> Result<RateEvaluati
     step: RATE_STEP,
     abs_tol: RATE_ABS_TOL,
   };
-  let minimum = minimize_ln_rate(&range, ln_start, start, cost)?;
-  let Some(at_end) = flat_range_end(&range, minimum, cost) else {
-    return Ok(minimum);
-  };
-  let RateCase::End(end) = at_end.case else {
-    return Ok(at_end);
-  };
-  let Some(below_plateau) = leave_plateau(&range, minimum.mu.ln(), end.opposite(), minimum.cost, cost) else {
-    return Ok(at_end);
-  };
-  let minimum = minimize_ln_rate(&range, below_plateau, start, cost)?;
-  Ok(flat_range_end(&range, minimum, cost).unwrap_or(minimum))
+  let mut minimum = minimize_ln_rate(&range, ln_start, start, cost)?;
+  for _ in 1..MAX_RATE_SEARCHES {
+    match continuation(&range, minimum, cost) {
+      Continuation::Accept(chosen) => return Ok(chosen),
+      Continuation::SearchFrom(from) => minimum = minimize_ln_rate(&range, from, start, cost)?,
+    }
+  }
+  Ok(minimum)
 }
 
 fn minimize_ln_rate(
@@ -375,22 +373,45 @@ fn minimize_ln_rate(
   })
 }
 
-fn flat_range_end(range: &SearchRange, minimum: RateEvaluation, cost: &impl Fn(f64) -> f64) -> Option<RateEvaluation> {
-  if matches!(minimum.case, RateCase::End(_)) {
-    return Some(minimum);
+fn continuation(range: &SearchRange, minimum: RateEvaluation, cost: &impl Fn(f64) -> f64) -> Continuation {
+  let ends = match minimum.case {
+    RateCase::End(end) => vec![(end, minimum)],
+    RateCase::Optimum | RateCase::Start => [RangeEnd::Lower, RangeEnd::Upper]
+      .into_iter()
+      .map(|end| {
+        let mu = range.end(end).exp();
+        let at_end = RateEvaluation {
+          mu,
+          cost: cost(mu),
+          case: RateCase::End(end),
+        };
+        (end, at_end)
+      })
+      .collect(),
+  };
+  let lowest_end = |keep: &dyn Fn(f64) -> bool| {
+    ends
+      .iter()
+      .copied()
+      .filter(|(_, at_end)| keep(at_end.cost))
+      .min_by_key(|(_, at_end)| OrderedFloat(at_end.cost))
+  };
+  let from = minimum.mu.ln();
+  if let Some((end, _)) = lowest_end(&|end_cost| end_cost < minimum.cost && !is_flat(end_cost, minimum.cost)) {
+    return Continuation::SearchFrom(
+      leave_plateau(range, from, end, minimum.cost, cost).unwrap_or_else(|| range.end(end)),
+    );
   }
-  [RangeEnd::Lower, RangeEnd::Upper]
-    .into_iter()
-    .map(|end| {
-      let mu = range.end(end).exp();
-      RateEvaluation {
-        mu,
-        cost: cost(mu),
-        case: RateCase::End(end),
-      }
-    })
-    .filter(|at_end| continues_flat(at_end.cost, minimum.cost))
-    .min_by_key(|at_end| OrderedFloat(at_end.cost))
+  match lowest_end(&|end_cost| is_flat(end_cost, minimum.cost)) {
+    Some((end, at_end)) => leave_plateau(range, from, end.opposite(), minimum.cost, cost)
+      .map_or(Continuation::Accept(at_end), Continuation::SearchFrom),
+    None => Continuation::Accept(minimum),
+  }
+}
+
+enum Continuation {
+  Accept(RateEvaluation),
+  SearchFrom(f64),
 }
 
 fn leave_plateau(
@@ -415,10 +436,6 @@ fn leave_plateau(
       }
     })
     .flatten()
-}
-
-fn continues_flat(end_cost: f64, min_cost: f64) -> bool {
-  end_cost <= min_cost + FLAT_COST_REL_TOL * min_cost.abs()
 }
 
 fn is_flat(cost: f64, plateau_cost: f64) -> bool {
