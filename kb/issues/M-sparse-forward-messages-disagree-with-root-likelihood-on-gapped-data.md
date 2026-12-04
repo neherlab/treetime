@@ -28,6 +28,20 @@ Two mechanisms are likely:
 
 A four-taxon case in which the sparse marginal likelihood depended on the branch length of a leaf without data showed the same signature. That defect is fixed, so the disagreement on gapped data needs a new measurement on the current code.
 
+## Measurement on the current sparse passes
+
+The sparse passes now leave child subtrees without data out of the backward messages, and keep outside messages at sites without data only for imputation. The likelihood SPR still combines the messages under the earlier rules: it masks the non-character positions of each message itself and calibrates with one shift per edge. The likely consequence, measured with one round of `build_tree ... spr=10 spr_slack=all refresh rebuild=3 ml=1 ml_classes=false seed=1` on `ebola/362` (gaps and `N` in the alignment), on the same parsimony tree:
+
+| Measure | Before the change of the sparse passes | After |
+| --- | --- | --- |
+| Fitted log-likelihood, one partition | −36,026.1 | −36,135.0 |
+| Largest reattachment error | 7e-12 | 61 |
+| Moves predicted to improve the tree | 21 | 126 |
+| Result of the round | kept | reverted |
+| Time | 3 s | 101 s |
+
+On `zika/86`, which has no gaps or `N`, both versions give the same likelihood, reattachment error, and tree. Before the likelihood SPR can be used on gapped data again, `Search` must combine the messages under the rules of the current passes, and the identity of the summary must be checked against the dense backend.
+
 ## Related
 
 - [Sparse root invariance violation](M-ancestral-sparse-root-invariance.md)
