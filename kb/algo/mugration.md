@@ -120,7 +120,7 @@ Refinement spec: `GtrRefinement { iterations: --model-iterations, inference: Inf
 Refinement order of `fn refine_gtr()`, the order of v0's `reconstruct_discrete_traits()` ([packages/legacy/treetime/treetime/wrappers.py#L785-L811](../../packages/legacy/treetime/treetime/wrappers.py#L785-L811)):
 
 1. A marginal update under the start model, and the first fit from it
-2. A full marginal update under the first fitted model ([packages/treetime/src/gtr/refinement.rs#L48-L54](../../packages/treetime/src/gtr/refinement.rs#L48-L54)), then the first rate step (`fn optimize_gtr_rate()`, backward passes only, `RateRangeEdge::KeepStart`; without a bracket it keeps the start rate with the messages at that rate, [kb/decisions/mugration-rate-step-without-bracket-keeps-start-messages.md](../decisions/mugration-rate-step-without-bracket-keeps-start-messages.md))
+2. A full marginal update under the first fitted model ([packages/treetime/src/gtr/refinement.rs#L48-L54](../../packages/treetime/src/gtr/refinement.rs#L48-L54)), then the first rate step (`fn rate_step()`, backward passes only, `RateRangeEdge::KeepStart`; without a bracket it keeps the start rate with the messages at that rate, [kb/decisions/mugration-rate-step-without-bracket-keeps-start-messages.md](../decisions/mugration-rate-step-without-bracket-keeps-start-messages.md))
 3. For each of the `iterations`: a fit, then a rate step. Each fit counts with the forward messages and the root state of the update of step 2, and with the backward messages of the last rate step, as v0's `infer_gtr()` reuses its existing marginal reconstruction
 4. The sampling-bias scale, then a final marginal update under the final model
 

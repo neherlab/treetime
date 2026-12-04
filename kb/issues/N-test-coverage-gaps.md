@@ -73,7 +73,7 @@ The golden masters and the property and consistency tests are the independent or
 ### Mugration and prune
 
 - Mugration file-I/O wrappers: no integration coverage
-- `fn optimize_gtr_rate()`: no tests for no-bracket path, backward-pass failure, rollback
+- `fn rate_step()`: no test of a failed backward pass at the chosen rate
 - `fn run_prune`: no end-to-end test
 
 ### Representation module
