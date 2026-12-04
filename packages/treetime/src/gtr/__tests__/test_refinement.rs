@@ -2,7 +2,8 @@
 mod tests {
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::gtr::partition_model::PartitionModel;
-  use crate::gtr::refinement::{RateRangeEdge, estimate_mixture_rate, rate_step, refine_gtr};
+  use crate::gtr::expanding_bracket::RangeEnd;
+  use crate::gtr::refinement::{RateCase, RateRangeEdge, estimate_mixture_rate, rate_step, refine_gtr};
   use crate::make_error;
   use crate::partition::marginal::shared::update::{MarginalPasses, TransitionCounts};
   use crate::progress::NoopProgress;
@@ -279,6 +280,29 @@ mod tests {
     Ok(())
   }
 
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::flat_below(-1.0, (1e-20, RateCase::End(RangeEnd::Lower)))]
+  #[case::flat_above( 1.0, (1e20,  RateCase::End(RangeEnd::Upper)))]
+  #[trace]
+  fn test_refinement_rate_search_takes_the_range_end_of_a_plateau_inside_the_bracket(
+    #[case] plateau_side: f64,
+    #[case] (expected_mu, expected_case): (f64, RateCase),
+  ) -> Result<(), Report> {
+    let model = PartitionModel::without_rate_variation(jc69(JC69Params::default())?);
+
+    let choice = estimate_mixture_rate(
+      &model,
+      |candidate| Ok(helpers::log_lh_flat_beyond_ln_mu_5(plateau_side, candidate.gtr().mu())),
+      RateRangeEdge::Expand,
+      &NoopProgress,
+    )?;
+
+    pretty_assert_eq!(expected_case, choice.case);
+    pretty_assert_abs_diff_eq!(expected_mu.ln(), choice.mu.ln(), epsilon = 1e-12);
+    Ok(())
+  }
+
   mod helpers {
     use crate::alphabet::alphabet::{Alphabet, AlphabetName};
     use crate::branch_lengths::branch_lengths_or_zero;
@@ -305,6 +329,10 @@ mod tests {
 
     pub(super) fn log_lh_peaked_at_ln_mu(ln_mu: f64, mu: f64) -> LogLh {
       LogLh::new(-(mu.ln() - ln_mu).powi(2) - 1.0)
+    }
+
+    pub(super) fn log_lh_flat_beyond_ln_mu_5(plateau_side: f64, mu: f64) -> LogLh {
+      LogLh::new(-1.0 - (5.0 - plateau_side * mu.ln()).max(0.0))
     }
 
     pub(super) fn refinement(iterations: usize, sampling_bias_correction: Option<f64>) -> GtrRefinement {
