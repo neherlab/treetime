@@ -13,6 +13,7 @@ use app_output::tree_output::{write_run_tree_outputs, write_tree_outputs_per_ali
 use eyre::Report;
 use std::collections::BTreeMap;
 use treetime::cancel::Cancel;
+use treetime::gtr::get_gtr::BranchLengthUnit;
 use treetime::optimize::pipeline::{self, OptimizeInput, OptimizeParams};
 use treetime::partition::result::AlignmentSequences;
 use treetime::partition::split::SequenceInput;
@@ -91,7 +92,13 @@ pub fn run_optimize(
     names,
     trace,
   } = output;
-  let models = partition_models(&partitions, &results, None, args.sequences.models.shared)?;
+  let models = partition_models(
+    &partitions,
+    &results,
+    BranchLengthUnit::SubstitutionsPerSite,
+    None,
+    args.sequences.models.shared,
+  )?;
   let topology_order = args.topology_order.resolve(&graph, &names, None, args.newick_dialect)?;
   topology_order.apply(&mut graph, &names, &branch_lengths)?;
   let segment_graphs = segment_graphs(&graph, scopes.as_ref())?;

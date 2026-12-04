@@ -2,10 +2,13 @@
 mod tests {
   use crate::__tests__::test_support::tests::project_root;
   use crate::commands::shared::alignment::AlignmentArgs;
-  use crate::commands::shared::metadata::MetadataArgs;
+  use crate::commands::shared::annotation::AnnotationArgs;
+  use crate::commands::shared::metadata::{MetadataArgs, MetadataIdArgs};
   use crate::commands::shared::model::{GtrModelNameCli, ModelArgs};
   use crate::commands::shared::output_args::TimetreeOutputSelectionArgs;
   use crate::commands::shared::output_args::{OutputCoreArgs, TimetreeOutputSelection};
+  use crate::commands::shared::partition::PartitionArgs;
+  use crate::commands::shared::partition_by::PartitionScheme;
   use crate::commands::shared::representation::RepresentationArgs;
   use crate::commands::shared::seed::SeedArgs;
   use crate::commands::shared::tree_input::TreeArgs;
@@ -22,7 +25,7 @@ mod tests {
   use std::path::Path;
   use treetime::cancel::NoopCancel;
   use treetime::clock::clock_model::ClockModel;
-  use treetime::gtr::get_gtr::{ModelEntry, ModelOutput};
+  use treetime::gtr::get_gtr::{BranchLengthUnit, ClockOutput, ModelEntry, ModelOutput};
   use treetime::progress::NoopProgress;
   use treetime_utils::io::json::json_read_file;
   use treetime_utils::{pretty_assert_abs_diff_eq, pretty_assert_map_abs_diff_eq, pretty_assert_ulps_eq};
@@ -62,7 +65,81 @@ mod tests {
       max_ulps = 0,
       "v0 sets the overall rate of an inferred model to 1: packages/legacy/treetime/treetime/treeanc.py#L1626-L1631"
     );
-    assert_eq!(Some(clock_model.clock_rate()), model.clock_rate);
+    let clock = ClockOutput {
+      rate: clock_model.clock_rate(),
+      relaxed: false,
+    };
+    assert_eq!(
+      (Some(BranchLengthUnit::SubstitutionsPerSite), Some(clock)),
+      (models.branch_length_unit, models.clock)
+    );
+    Ok(())
+  }
+
+  #[test]
+  fn test_timetree_codon_positions_write_the_site_ranges_of_each_partition() -> Result<(), Report> {
+    let output = tempfile::tempdir()?;
+    let dir = project_root().join("data/dengue/20");
+    let args = TreetimeTimetreeArgs::try_from(TreetimeTimetreeArgsRaw {
+      alignment: AlignmentArgs {
+        alignment: vec![dir.join("aln.fasta.xz")],
+      },
+      partition: PartitionArgs {
+        partition: vec![],
+        partition_by: Some(PartitionScheme::CodonPositions),
+      },
+      annotation_args: AnnotationArgs {
+        annotation: vec![dir.join("annotation.gff3")],
+      },
+      metadata_id: MetadataIdArgs {
+        metadata_id_columns: vec!["genbank_accession".to_owned()],
+        ..MetadataIdArgs::default()
+      },
+      tree: TreeArgs {
+        tree: Some(dir.join("tree.nwk")),
+      },
+      metadata: MetadataArgs {
+        metadata: Some(dir.join("metadata.tsv")),
+      },
+      max_iter: 1,
+      output: OutputCoreArgs {
+        output_all: Some(output.path().to_path_buf()),
+        ..OutputCoreArgs::default()
+      },
+      output_selection: TimetreeOutputSelectionArgs {
+        output_selection: vec![TimetreeOutputSelection::Model],
+      },
+      seed_args: SeedArgs { seed: Some(7) },
+      ..TreetimeTimetreeArgsRaw::default()
+    })?;
+
+    run_timetree_estimation(&args, &NoopCancel, &NoopProgress, &NoopProgress)?;
+
+    let models: ModelOutput = json_read_file(output.path().join("timetree.model.json"))?;
+    let actual = models
+      .models
+      .iter()
+      .map(|entry| match entry {
+        ModelEntry::Sequence(model) => (
+          model.name.clone(),
+          model.site_ranges.iter().map(ToString::to_string).collect_vec(),
+        ),
+        ModelEntry::Trait(_) => panic!("timetree writes sequence models only"),
+      })
+      .collect_vec();
+    let expected = vec![
+      (Some("cp1".to_owned()), vec!["97-10267\\3".to_owned()]),
+      (Some("cp2".to_owned()), vec!["98-10268\\3".to_owned()]),
+      (Some("cp3".to_owned()), vec!["99-10269\\3".to_owned()]),
+      (
+        Some("noncoding".to_owned()),
+        vec!["1-96".to_owned(), "10270-10723".to_owned()],
+      ),
+    ];
+    assert_eq!(
+      expected, actual,
+      "the CDSes of data/dengue/20/annotation.gff3 cover the columns 97 to 10269 in one reading frame, of 10723 columns"
+    );
     Ok(())
   }
 

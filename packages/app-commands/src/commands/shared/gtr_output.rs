@@ -7,8 +7,8 @@ use itertools::Itertools;
 use schemars::JsonSchema;
 use std::path::PathBuf;
 use treetime::gtr::get_gtr::{
-  AlignmentModel, GammaOutput, GtrModelName, GtrOutput, ModelEntry, ModelOutput, SequenceModel, TraitModel,
-  model_states,
+  AlignmentModel, BranchLengthUnit, ClockOutput, GammaOutput, GtrModelName, GtrOutput, ModelEntry, ModelOutput,
+  SequenceModel, TraitModel, model_states,
 };
 use treetime::gtr::gtr::GTR;
 use treetime::gtr::shared_params::SharedParams;
@@ -50,7 +50,8 @@ pub(crate) fn write_gtr_output(
 pub(crate) fn partition_models(
   partitions: &[PartitionResult],
   alignments: &[AlignmentResult],
-  clock_rate: Option<f64>,
+  branch_length_unit: BranchLengthUnit,
+  clock: Option<ClockOutput>,
   shared: SharedParams,
 ) -> Result<ModelOutput, Report> {
   let models = partitions
@@ -74,7 +75,7 @@ pub(crate) fn partition_models(
         name: partition.name.clone(),
         alignment: alignment.number,
         sites: partition.sites,
-        clock_rate: clock_rate.map(|rate| rate * model.mu()),
+        site_ranges: partition.site_ranges.clone(),
         states: model_states(&alignment.alphabet, gtr)?,
         model,
         gamma: GammaOutput::new(partition_model.gamma()),
@@ -91,6 +92,8 @@ pub(crate) fn partition_models(
     })
     .collect();
   Ok(ModelOutput {
+    branch_length_unit: Some(branch_length_unit),
+    clock,
     alignments,
     models,
     shared_params: Some(shared.params()),
@@ -99,6 +102,8 @@ pub(crate) fn partition_models(
 
 pub(crate) fn trait_model(gtr: &GTR, attribute: &str, states: Vec<String>) -> ModelOutput {
   ModelOutput {
+    branch_length_unit: None,
+    clock: None,
     alignments: vec![],
     models: vec![ModelEntry::Trait(TraitModel {
       attribute: attribute.to_owned(),

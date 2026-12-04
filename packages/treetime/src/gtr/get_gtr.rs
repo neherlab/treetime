@@ -2,6 +2,7 @@ use crate::alphabet::alphabet::{Alphabet, AlphabetName};
 use crate::gtr::gamma::GammaRates;
 use crate::gtr::gtr::{GTR, Mu};
 use crate::gtr::shared_params::SharedParam;
+use crate::partition::sites::SiteRange;
 use crate::progress::LogSink;
 use crate::progress_info;
 use crate::{make_error, make_internal_error};
@@ -41,6 +42,12 @@ pub fn model_states(alphabet: &Alphabet, gtr: &GTR) -> Result<Vec<String>, Repor
 /// Substitution models of a run: the alignment files of the run, and one entry per partition that has a model, in partition order.
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct ModelOutput {
+  /// Unit of branch length in which the rates `mu` of the sequence models and the `indel_rate` of the alignments apply; absent for trait models.
+  #[deser(skip_serializing_if = Option::is_none)]
+  pub branch_length_unit: Option<BranchLengthUnit>,
+  /// Molecular clock of the run; timetree only.
+  #[deser(skip_serializing_if = Option::is_none)]
+  pub clock: Option<ClockOutput>,
   /// Alignment files of the run, in the order of the `--alignment` list; absent for runs without alignments.
   #[deser(default, skip_serializing_if = Vec::is_empty)]
   #[schemars(default)]
@@ -52,6 +59,27 @@ pub struct ModelOutput {
   pub shared_params: Option<Vec<SharedParam>>,
 }
 
+/// Unit of branch length of a tree.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Display, Serialize, Deserialize, JsonSchema)]
+#[strum(serialize_all = "kebab-case")]
+#[deser(rename_all = "kebab-case")]
+#[schemars(rename_all = "kebab-case")]
+pub enum BranchLengthUnit {
+  /// Expected substitutions per site, as in the trees of `optimize` and the divergence tree of `timetree`.
+  SubstitutionsPerSite,
+  /// Years, as in the time tree of `timetree`.
+  Years,
+}
+
+/// Molecular clock of the run that wrote the model document.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ClockOutput {
+  /// Clock rate of the run: expected substitutions per site per year. The rate of a partition per year is `rate * mu`.
+  pub rate: f64,
+  /// Whether the run used a relaxed clock (`--relax`). Each branch then has its own rate multiplier, which no output carries, so `rate` alone does not convert the time tree into substitutions per site.
+  pub relaxed: bool,
+}
+
 /// One alignment file of a run.
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct AlignmentModel {
@@ -61,7 +89,7 @@ pub struct AlignmentModel {
   pub path: PathBuf,
   /// Number of sites of the alignment file.
   pub sites: usize,
-  /// Rate of insertion and deletion events per unit of branch length in this file; absent when the run has no indel term.
+  /// Expected insertion and deletion events per alignment file per unit of branch length, in `branch_length_unit`; absent when the run has no indel term.
   #[deser(skip_serializing_if = Option::is_none)]
   pub indel_rate: Option<f64>,
 }
@@ -87,11 +115,10 @@ pub struct SequenceModel {
   pub name: Option<String>,
   /// Number of the alignment file of the partition, as in `alignments`.
   pub alignment: usize,
-  /// Number of sites of the partition.
+  /// Number of sites of the partition: the number of columns that `site_ranges` cover.
   pub sites: usize,
-  /// Substitutions per site per year in this partition: the clock rate of the run multiplied by `mu`; timetree only.
-  #[deser(skip_serializing_if = Option::is_none)]
-  pub clock_rate: Option<f64>,
+  /// Sites of the partition as 1-based columns of the alignment file, in ranges `a`, `a-b` or `a-b\k` (every k-th column from a to b).
+  pub site_ranges: Vec<SiteRange>,
   /// Characters of the states in the order of the rows and columns of `W` and the entries of `pi`.
   pub states: Vec<String>,
   /// Model parameters.
@@ -144,7 +171,7 @@ pub struct GtrOutput {
   pub(crate) model_type: GtrModelType,
   /// Name of the model.
   pub(crate) model_name: GtrModelName,
-  /// Overall substitution rate.
+  /// Overall substitution rate: expected substitutions per site per unit of branch length, in the `branch_length_unit` of the document; for a trait model, per unit of branch length of the tree.
   pub(crate) mu: f64,
   /// Equilibrium frequencies of the states.
   #[deser(as = ArrayVec)]

@@ -2,8 +2,8 @@
 mod tests {
   use crate::gtr::gamma::GammaRates;
   use crate::gtr::get_gtr::{
-    AlignmentModel, GammaOutput, GtrModelName, GtrOutput, JC69Params, ModelEntry, ModelOutput, SequenceModel,
-    TraitModel, jc69,
+    AlignmentModel, BranchLengthUnit, ClockOutput, GammaOutput, GtrModelName, GtrOutput, JC69Params, ModelEntry,
+    ModelOutput, SequenceModel, TraitModel, jc69,
   };
   use crate::gtr::shared_params::SharedParam;
   use eyre::Report;
@@ -36,6 +36,11 @@ mod tests {
     let gtr = jc69(JC69Params::default())?;
     let model = GtrOutput::builder().gtr(&gtr).model_name(GtrModelName::Infer).build();
     let original = ModelOutput {
+      branch_length_unit: Some(BranchLengthUnit::SubstitutionsPerSite),
+      clock: Some(ClockOutput {
+        rate: 0.003,
+        relaxed: false,
+      }),
       alignments: vec![AlignmentModel {
         alignment: 1,
         path: PathBuf::from("na/aligned.fasta"),
@@ -48,7 +53,7 @@ mod tests {
           name: Some("cp3".to_owned()),
           alignment: 1,
           sites: 470,
-          clock_rate: None,
+          site_ranges: vec!["3-1410\\3".parse()?],
           states: vec_of_owned!["A", "C", "G", "T"],
           model: model.clone(),
           gamma: GammaOutput::new(&GammaRates::new(4, 0.5)?),

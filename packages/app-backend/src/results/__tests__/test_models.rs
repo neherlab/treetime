@@ -18,6 +18,7 @@ mod tests {
         "partition": 1,
         "alignment": 1,
         "sites": 100,
+        "site_ranges": ["1-100"],
         "states": ["A", "C", "G"],
         "model_type": "inferred",
         "model_name": "infer",
@@ -52,6 +53,7 @@ mod tests {
         "partition": 1,
         "alignment": 1,
         "sites": 100,
+        "site_ranges": ["1-100"],
         "states": ["A", "C"],
         "model_type": "inferred",
         "model_name": "infer",
@@ -83,17 +85,20 @@ mod tests {
       "alignments": [{ "alignment": 1, "path": "aln.fasta", "sites": 30 }],
       "models": [
         {
-          "kind": "sequence", "partition": 1, "alignment": 1, "sites": 10, "states": ["A", "C"],
+          "kind": "sequence", "partition": 1, "alignment": 1, "sites": 10, "site_ranges": ["1-10"],
+          "states": ["A", "C"],
           "model_type": "inferred", "model_name": "infer", "mu": 1.0, "pi": [0.5, 0.5],
           "W": [[0.0, 1.0], [1.0, 0.0]], "n_states": 2
         },
         {
-          "kind": "sequence", "partition": 2, "alignment": 1, "sites": 10, "states": ["A", "C"],
+          "kind": "sequence", "partition": 2, "alignment": 1, "sites": 10, "site_ranges": ["11-20"],
+          "states": ["A", "C"],
           "model_type": "inferred", "model_name": "infer", "mu": 1.0, "pi": [0.5, 0.5],
           "W": [[0.0, 1.0], [1.0, 0.0]], "n_states": 2
         },
         {
-          "kind": "sequence", "partition": 3, "alignment": 1, "sites": 10, "states": ["A", "C"],
+          "kind": "sequence", "partition": 3, "alignment": 1, "sites": 10, "site_ranges": ["21-30"],
+          "states": ["A", "C"],
           "model_type": "named", "model_name": "jc69", "mu": 1.0, "pi": [0.5, 0.5],
           "W": [[0.0, 1.0], [1.0, 0.0]], "n_states": 2
         }

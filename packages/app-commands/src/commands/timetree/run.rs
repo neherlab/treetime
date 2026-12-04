@@ -23,6 +23,7 @@ use treetime::alphabet::alphabet::Alphabet;
 use treetime::cancel::Cancel;
 use treetime::clock::divergence::root_to_node_divergences;
 use treetime::clock::prune_tips::PruneTips;
+use treetime::gtr::get_gtr::{BranchLengthUnit, ClockOutput};
 use treetime::gtr::shared_params::SharedParams;
 use treetime::make_internal_error;
 use treetime::partition::marginal::posterior_states::AmbiguityThreshold;
@@ -159,7 +160,11 @@ pub fn run_timetree_estimation(
 
   stages.report("Writing output", 0.95, "");
   progress_info!(log, "### TreeTime: writing outputs");
-  write_model_outputs(&resolved, &output, args.sequences.models.shared, log)?;
+  let clock = ClockOutput {
+    rate: output.clock_model.clock_rate(),
+    relaxed: !args.clock.relax.is_empty(),
+  };
+  write_model_outputs(&resolved, &output, args.sequences.models.shared, clock, log)?;
   let tree_inputs = TreeOutputInputs {
     input_leaf_order,
     report_ambiguous: args.tip_sequences.report_ambiguous,
@@ -213,6 +218,7 @@ fn write_model_outputs(
   resolved: &ResolvedOutputs,
   output: &TimetreeOutput,
   shared: SharedParams,
+  clock: ClockOutput,
   log: &dyn LogSink,
 ) -> Result<(), Report> {
   for selection in [OutputSelection::Coalescent, OutputSelection::CoalescentJson] {
@@ -240,7 +246,8 @@ fn write_model_outputs(
     &partition_models(
       &output.partitions,
       &output.alignments,
-      Some(output.clock_model.clock_rate()),
+      BranchLengthUnit::SubstitutionsPerSite,
+      Some(clock),
       shared,
     )?,
     "no GTR model was fitted (provide an alignment with --alignment)",

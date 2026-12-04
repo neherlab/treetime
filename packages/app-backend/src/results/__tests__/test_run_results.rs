@@ -254,13 +254,14 @@ mod tests {
         "n_states": 2,
       })
     };
-    let entry = |partition: usize, name: &str, alignment: usize, mu: f64| {
+    let entry = |partition: usize, name: &str, alignment: usize, site_range: &str, mu: f64| {
       let mut entry = json!({
         "kind": "sequence",
         "partition": partition,
         "name": name,
         "alignment": alignment,
         "sites": 50,
+        "site_ranges": [site_range],
         "states": ["A", "T"],
       });
       entry
@@ -276,7 +277,11 @@ mod tests {
           { "alignment": 1, "path": "ha/aligned.fasta", "sites": 100, "indel_rate": 0.5 },
           { "alignment": 2, "path": "na/aligned.fasta", "sites": 50 },
         ],
-        "models": [entry(1, "cp12", 1, 0.75), entry(2, "cp3", 1, 1.25), entry(3, "na", 2, 1.0)],
+        "models": [
+          entry(1, "cp12", 1, "1-50", 0.75),
+          entry(2, "cp3", 1, "51-100", 1.25),
+          entry(3, "na", 2, "1-50", 1.0),
+        ],
       })
       .to_string(),
     )?;

@@ -2,10 +2,11 @@ use crate::alphabet::alphabet::Alphabet;
 use crate::gtr::get_gtr::GtrModelName;
 use crate::gtr::partition_model::PartitionModel;
 use crate::partition::resolve::PartitionLayout;
+use crate::partition::sites::{SiteRange, site_ranges_from_columns};
 use crate::partition::split::AlignmentInfo;
 use crate::seq::mutation::{Mutation, SequenceMutations, edge_state_change_counts};
 use eyre::Report;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use treetime_graph::key_map::EdgeMap;
 use treetime_primitives::{LogLh, Seq};
@@ -17,6 +18,7 @@ pub struct PartitionResult {
   pub name: Option<String>,
   pub alignment: usize,
   pub sites: usize,
+  pub site_ranges: Vec<SiteRange>,
   pub model_name: GtrModelName,
   pub model: Option<PartitionModel>,
   pub log_lh: Option<LogLh>,
@@ -34,6 +36,7 @@ impl PartitionResult {
       name: layout.name.clone(),
       alignment: layout.alignment,
       sites: layout.columns.len(),
+      site_ranges: site_ranges_from_columns(&layout.columns.iter().copied().collect::<BTreeSet<_>>()),
       model_name,
       model,
       log_lh,

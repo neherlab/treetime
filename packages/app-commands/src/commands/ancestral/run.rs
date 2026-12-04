@@ -29,6 +29,7 @@ use treetime::ancestral::aa::{AaNodeData, AaParams, CdsInput, reconstruct_aa};
 use treetime::ancestral::attach::sanitize_to_alphabet;
 use treetime::ancestral::pipeline;
 use treetime::cancel::Cancel;
+use treetime::gtr::get_gtr::BranchLengthUnit;
 use treetime::partition::marginal::posterior_states::AmbiguityThreshold;
 use treetime::partition::marginal::sample::SampleMode;
 use treetime::partition::split::SequenceInput;
@@ -117,6 +118,7 @@ pub fn run_ancestral_reconstruction(
   let models = partition_models(
     &output.partitions,
     &output.alignments,
+    BranchLengthUnit::SubstitutionsPerSite,
     None,
     args.sequences.models.shared,
   )?;

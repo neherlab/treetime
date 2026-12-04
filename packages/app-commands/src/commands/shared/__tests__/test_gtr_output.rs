@@ -9,6 +9,7 @@ mod tests {
   use pretty_assertions::assert_eq;
   use serde_json::json;
   use tempfile::TempDir;
+  use treetime::gtr::get_gtr::ClockOutput;
   use treetime::progress::NoopProgress;
   use treetime_utils::{assert_error, vec_of_owned};
 
@@ -21,12 +22,14 @@ mod tests {
     write_gtr_output(&resolved, &models(results, None)?, "no model", &NoopProgress)?;
 
     let expected = json!({
+      "branch_length_unit": "substitutions-per-site",
       "alignments": [{ "alignment": 1, "path": "aln.fasta", "sites": 12 }],
       "models": [{
         "kind": "sequence",
         "partition": 1,
         "alignment": 1,
         "sites": 12,
+        "site_ranges": ["1-12"],
         "states": ["A", "C", "G", "T"],
         "model_type": "named",
         "model_name": "jc69",
@@ -42,8 +45,7 @@ mod tests {
   }
 
   #[test]
-  fn test_gtr_output_two_alignments_write_entries_in_partition_order_with_partition_clock_rates() -> Result<(), Report>
-  {
+  fn test_gtr_output_two_alignments_write_entries_in_partition_order_with_the_clock_of_the_run() -> Result<(), Report> {
     let dir = TempDir::new()?;
     let resolved = gtr_output(&dir, Requested::Named);
     let results = vec![
@@ -51,16 +53,22 @@ mod tests {
       partition(2, "na/aligned.fasta", Some(gtr_with_mu(2.0)?), Some(0.125)),
     ];
 
-    write_gtr_output(&resolved, &models(results, Some(0.004))?, "no model", &NoopProgress)?;
+    let clock = ClockOutput {
+      rate: 0.004,
+      relaxed: false,
+    };
+
+    write_gtr_output(&resolved, &models(results, Some(clock))?, "no model", &NoopProgress)?;
 
     let document = read_document(&resolved)?;
     let summary = document["models"]
       .as_array()
       .expect("models is an array")
       .iter()
-      .map(|entry| json!([entry["partition"], entry["alignment"], entry["mu"], entry["clock_rate"]]))
+      .map(|entry| json!([entry["partition"], entry["alignment"], entry["mu"]]))
       .collect::<Vec<_>>();
-    assert_eq!(vec![json!([1, 1, 0.5, 0.002]), json!([2, 2, 2.0, 0.008])], summary);
+    assert_eq!(vec![json!([1, 1, 0.5]), json!([2, 2, 2.0])], summary);
+    assert_eq!(json!({ "rate": 0.004, "relaxed": false }), document["clock"]);
     assert_eq!(
       json!([
         { "alignment": 1, "path": "ha/aligned.fasta", "sites": 12, "indel_rate": 0.25 },
@@ -78,13 +86,14 @@ mod tests {
 
     write_gtr_output(&resolved, &split_partitions()?, "no model", &NoopProgress)?;
 
-    let model = |partition: usize, name: &str, sites: usize| {
+    let model = |partition: usize, name: &str, sites: usize, site_ranges: &str| {
       json!({
         "kind": "sequence",
         "partition": partition,
         "name": name,
         "alignment": 1,
         "sites": sites,
+        "site_ranges": [site_ranges],
         "states": ["A", "C", "G", "T"],
         "model_type": "named",
         "model_name": "jc69",
@@ -95,8 +104,9 @@ mod tests {
       })
     };
     let expected = json!({
+      "branch_length_unit": "substitutions-per-site",
       "alignments": [{ "alignment": 1, "path": "genome.fasta", "sites": 12, "indel_rate": 0.5 }],
-      "models": [model(1, "cp12", 7), model(2, "cp3", 5)],
+      "models": [model(1, "cp12", 7, "1-7"), model(2, "cp3", 5, "8-12")],
       "shared_params": [],
     });
     assert_eq!(expected, read_document(&resolved)?);
@@ -211,7 +221,7 @@ mod tests {
     use std::path::PathBuf;
     use tempfile::TempDir;
     use treetime::alphabet::alphabet::{Alphabet, AlphabetName};
-    use treetime::gtr::get_gtr::{GtrModelName, JC69Params, ModelOutput, jc69};
+    use treetime::gtr::get_gtr::{BranchLengthUnit, ClockOutput, GtrModelName, JC69Params, ModelOutput, jc69};
     use treetime::gtr::gtr::{GTR, Mu};
     use treetime::gtr::partition_model::PartitionModel;
     use treetime::gtr::shared_params::SharedParams;
@@ -269,6 +279,7 @@ mod tests {
         name: None,
         alignment: number,
         sites: 12,
+        site_ranges: vec!["1-12".parse().expect("a valid site range")],
         model_name: if gtr.is_some() {
           GtrModelName::JC69
         } else {
@@ -282,27 +293,35 @@ mod tests {
 
     pub(super) fn models(
       results: Vec<(PartitionResult, AlignmentResult)>,
-      clock_rate: Option<f64>,
+      clock: Option<ClockOutput>,
     ) -> Result<ModelOutput, Report> {
       let (partitions, alignments): (Vec<_>, Vec<_>) = results.into_iter().unzip();
-      partition_models(&partitions, &alignments, clock_rate, SharedParams::default())
+      partition_models(
+        &partitions,
+        &alignments,
+        BranchLengthUnit::SubstitutionsPerSite,
+        clock,
+        SharedParams::default(),
+      )
     }
 
     pub(super) fn split_partitions() -> Result<ModelOutput, Report> {
-      let partition = |number, name: &str, sites| -> Result<PartitionResult, Report> {
+      let partition = |number, name: &str, sites, site_range: &str| -> Result<PartitionResult, Report> {
         Ok(PartitionResult {
           number,
           name: Some(name.to_owned()),
           alignment: 1,
           sites,
+          site_ranges: vec![site_range.parse()?],
           model_name: GtrModelName::JC69,
           model: Some(jc69_gtr()?.into()),
           log_lh: None,
         })
       };
       partition_models(
-        &[partition(1, "cp12", 7)?, partition(2, "cp3", 5)?],
+        &[partition(1, "cp12", 7, "1-7")?, partition(2, "cp3", 5, "8-12")?],
         &[alignment(1, "genome.fasta", Some(0.5))],
+        BranchLengthUnit::SubstitutionsPerSite,
         None,
         SharedParams::default(),
       )
@@ -314,6 +333,7 @@ mod tests {
         name: None,
         alignment: 1,
         sites: 12,
+        site_ranges: vec!["1-12".parse()?],
         model_name: GtrModelName::JC69,
         model: Some(
           jc69(JC69Params {
@@ -328,7 +348,13 @@ mod tests {
         alphabet: Alphabet::new(AlphabetName::Aa)?,
         ..alignment(1, "protein.fasta", None)
       };
-      partition_models(&[partition], &[alignment], None, SharedParams::default())
+      partition_models(
+        &[partition],
+        &[alignment],
+        BranchLengthUnit::SubstitutionsPerSite,
+        None,
+        SharedParams::default(),
+      )
     }
 
     fn alignment(number: usize, path: &str, indel_rate: Option<f64>) -> AlignmentResult {

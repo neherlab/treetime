@@ -14,6 +14,7 @@ use eyre::Report;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use treetime::cancel::Cancel;
+use treetime::gtr::get_gtr::{BranchLengthUnit, ClockOutput};
 use treetime::partition::split::SequenceInput;
 use treetime::progress::{LogSink, StageSink};
 use treetime::seq::mutation::Mutation;
@@ -108,7 +109,11 @@ pub(crate) fn run_segment_timetree_command(
     &partition_models(
       &output.partitions,
       &output.alignments,
-      Some(clock_rate),
+      BranchLengthUnit::SubstitutionsPerSite,
+      Some(ClockOutput {
+        rate: clock_rate,
+        relaxed: false,
+      }),
       args.sequences.models.shared,
     )?,
     "no GTR model was fitted",
