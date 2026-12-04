@@ -31,9 +31,10 @@ mod tests {
         coalescent: CoalescentMode::Constant,
         ..timetree_cell_params()
       };
-      let output = ThreadPoolBuilder::new().num_threads(threads).build()?.install(|| {
-        pipeline::run(&params, input, None, None, &NoopCancel, &NoopProgress, &NoopProgress)
-      })?;
+      let output = ThreadPoolBuilder::new()
+        .num_threads(threads)
+        .build()?
+        .install(|| pipeline::run(&params, input, None, None, &NoopCancel, &NoopProgress, &NoopProgress))?;
       Ok(format!(
         "{:#?}",
         (
