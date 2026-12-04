@@ -5,7 +5,7 @@ use crate::gtr::get_gtr::{GtrModel, GtrModelName, JC69Params};
 use crate::optimize::topology::merge_shared_mutations::merge_shared_mutation_branches;
 use crate::partition::alignment_sequences::assemble_sequence_mutations;
 use crate::partition::create::build_sparse_reconstruction;
-use crate::partition::inferred_rate::InferredRate;
+use crate::partition::rate_rule::RateRule;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::sparse::alignment_indels::sparse_alignment_groups;
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
@@ -48,7 +48,7 @@ pub fn run(
   let SplitAlignments { alignments, partitions } =
     split_alignments(take(&mut input.alignments), take(&mut input.layouts)).map_err(OperationError::classify)?;
   let fitch_branch_lengths = branch_lengths_or_zero(&branch_lengths);
-  let rate = InferredRate::for_partition_count(partitions.len());
+  let rate = RateRule::for_partition_count(partitions.len());
   let mut partitions = partitions
     .into_iter()
     .map(

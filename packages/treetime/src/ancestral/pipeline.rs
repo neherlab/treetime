@@ -11,6 +11,7 @@ use crate::progress_warn;
 use crate::seq::alignment::AncestralInput;
 use crate::seq::sink::SeqStream;
 use itertools::Itertools;
+use std::collections::BTreeSet;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::EdgeMap;
 use treetime_utils::cast::ToF64Exact;
@@ -57,9 +58,17 @@ pub fn run(
     log,
   )
   .map_err(OperationError::classify)?;
+  let estimated_rates = reconstructed
+    .iter()
+    .filter(|partition| !partition.given_rate)
+    .map(|partition| partition.layout.alignment)
+    .collect::<BTreeSet<_>>();
   let (outcomes, partitions) = ancestral_results(params, &graph, reconstructed, seq_stream)?;
   let alignments = alignment_results(alignments, outcomes).map_err(OperationError::InferenceFailed)?;
-  for alignment in &alignments {
+  for alignment in alignments
+    .iter()
+    .filter(|alignment| !estimated_rates.contains(&alignment.number))
+  {
     warn_branch_lengths_beyond_substitutions(alignment, &partitions, &branch_lengths, log);
   }
   Ok(AncestralOutput {
@@ -101,10 +110,12 @@ fn warn_branch_lengths_beyond_substitutions(
   if excess > SUBSTITUTION_EXCESS_LIMIT {
     progress_warn!(
       log,
-      "Alignment {} ('{}'): the branch lengths imply {expected:.0} substitutions under the fitted model, {excess:.0} times the \
-       {reconstructed} substitutions of the reconstruction. `ancestral` reads branch lengths as substitutions per site, \
-       and a tree in years, such as the time tree of `timetree`, gives wrong ancestral sequences: pass the divergence \
-       tree of `timetree` (`--output-divergence-tree-nwk`) instead",
+      "Alignment {} ('{}'): under the given substitution rate `mu`, the branch lengths imply {expected:.0} \
+       substitutions, {excess:.0} times the {reconstructed} substitutions of the reconstruction. The given `mu` does \
+       not match the unit of the branch lengths, for example on a tree in years such as the time tree of `timetree`, \
+       and gives wrong ancestral sequences: leave `mu` out of the model parameters, so that `ancestral` estimates the \
+       rate from the data, or pass a tree in substitutions per site, such as the divergence tree of `timetree` \
+       (`--output-divergence-tree-nwk`)",
       alignment.number,
       alignment.path.display(),
     );
@@ -155,6 +166,7 @@ fn ancestral_results(
          layout,
          model_name,
          partition,
+         ..
        }| {
         let log_lh = partition.log_lh(graph).map_err(OperationError::classify)?;
         Ok(PartitionResult::new(

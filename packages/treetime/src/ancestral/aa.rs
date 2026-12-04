@@ -7,7 +7,7 @@ use crate::error::OperationError;
 use crate::gtr::get_gtr::{GtrModel, GtrModelName};
 use crate::partition::alignment_sequences::PartitionSequences;
 use crate::partition::create::Representation;
-use crate::partition::inferred_rate::InferredRate;
+use crate::partition::rate_rule::RateRule;
 use crate::partition::marginal::sample::SampleMode;
 use crate::progress::{LogSink, NoopProgress};
 use crate::seq::alignment::LeafSequences;
@@ -64,8 +64,9 @@ pub fn reconstruct_aa(
     let partition = reconstruct_partition(
       graph,
       ReconstructionMethod::Marginal(representation),
+      &format!("CDS '{name}'"),
       &GtrModel::from(gtr_model),
-      InferredRate::Fitted,
+      RateRule::Estimated,
       alphabet,
       node_inputs,
       &branch_lengths,

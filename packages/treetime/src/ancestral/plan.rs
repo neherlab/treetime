@@ -3,21 +3,19 @@ use crate::ancestral::fitch::ancestral_reconstruction_fitch;
 use crate::ancestral::params::AncestralParams;
 use crate::ancestral::params::MethodAncestral;
 use crate::ancestral::partition::AncestralPartition;
+use crate::ancestral::rates::estimate_rates_and_shapes;
 use crate::cancel::Cancel;
 use crate::error::OperationError;
 use crate::gtr::gamma::NO_RATE_VARIATION;
 use crate::gtr::get_gtr::{GtrModel, GtrModelName};
-use crate::gtr::gtr::GTR;
-use crate::optimize::partition_rates::scale_rates_to_unit_mean;
 use crate::partition::create::{
   PartitionInput, Representation, build_marginal_partition, build_marginal_partitions, segment_inheritances,
 };
 use crate::partition::fitch::passes::create_inherited_fitch_partition;
-use crate::partition::inferred_rate::InferredRate;
+use crate::partition::rate_rule::RateRule;
 use crate::partition::marginal::reconstruction::MarginalReconstruction;
 use crate::partition::marginal::sample::SampleMode;
 use crate::partition::resolve::PartitionLayout;
-use crate::partition::set::PartitionSet;
 use crate::partition::split::{AlignmentInfo, ModelSettings, PartitionData, SplitInput, SplitPartition};
 use crate::progress::{LogSink, StageSink};
 use crate::seq::alignment::NodeSeqInput;
@@ -30,6 +28,8 @@ use treetime_graph::graph::Graph;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::scope::{EdgeScopes, Inheritance};
 use treetime_utils::{make_internal_report, make_report};
+
+const ANCESTRAL_RATE_RULE: RateRule = RateRule::Estimated;
 
 pub(crate) fn resolve_plan(params: &AncestralParams) -> Result<ReconstructionMethod, OperationError> {
   if params.sample_from_profile != SampleMode::Argmax && params.method != MethodAncestral::Marginal {
@@ -100,7 +100,13 @@ pub(crate) fn reconstruct_partitions(
         stages,
         log,
       )?;
-      let reconstructions = estimate_gamma_shapes(reconstructions, graph, branch_lengths, log)?;
+      let estimated = heads
+        .iter()
+        .map(|(_, model)| ANCESTRAL_RATE_RULE.estimates(model))
+        .collect_vec();
+      let labels = heads.iter().map(|(layout, _)| capitalized_label(layout)).collect_vec();
+      let reconstructions =
+        estimate_rates_and_shapes(reconstructions, &estimated, &labels, graph, branch_lengths, log)?.reconstructions;
       reconstructions
         .into_iter()
         .map(|reconstruction| {
@@ -115,34 +121,17 @@ pub(crate) fn reconstruct_partitions(
       .map(|((layout, model), partition)| ReconstructedPartition {
         layout,
         model_name: model.name(),
+        given_rate: !ANCESTRAL_RATE_RULE.estimates(&model),
         partition,
       })
       .collect(),
   )
 }
 
-fn estimate_gamma_shapes(
-  reconstructions: Vec<MarginalReconstruction>,
-  graph: &Graph,
-  branch_lengths: &EdgeMap<f64>,
-  log: &dyn LogSink,
-) -> Result<Vec<MarginalReconstruction>, Report> {
-  if reconstructions
-    .iter()
-    .all(|reconstruction| reconstruction.model().categories() == 1)
-  {
-    return Ok(reconstructions);
-  }
-  Ok(
-    PartitionSet::from_reconstructions(reconstructions)?
-      .estimate_gamma_shapes(graph, branch_lengths, log)?
-      .into_reconstructions(),
-  )
-}
-
 pub(crate) struct ReconstructedPartition {
   pub(crate) layout: PartitionLayout,
   pub(crate) model_name: GtrModelName,
+  pub(crate) given_rate: bool,
   pub(crate) partition: AncestralPartition,
 }
 
@@ -162,7 +151,6 @@ fn build_alignment_partitions(
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<Vec<MarginalReconstruction>, Report> {
-  let counts = heads.iter().counts_by(|(layout, _)| layout.alignment);
   checkpoint(cancel, stages, "Inferring GTR model", 0.2)?;
   if heads.len() > 1 {
     for (layout, _) in heads {
@@ -177,39 +165,24 @@ fn build_alignment_partitions(
   let inputs = izip!(heads, inputs)
     .map(|((layout, model), (inheritance, (alphabet, nodes)))| PartitionInput {
       model,
-      rate: InferredRate::for_partition_count(counts[&layout.alignment]),
+      rate: ANCESTRAL_RATE_RULE,
       inheritance,
       alphabet,
       nodes,
     })
     .collect_vec();
-  let mut reconstructions = izip!(
-    heads,
-    build_marginal_partitions(representation, inputs, models, graph, branch_lengths, log)?
+  Ok(
+    izip!(
+      heads,
+      build_marginal_partitions(representation, inputs, models, graph, branch_lengths, log)?
+    )
+    .map(|((layout, _), reconstruction)| {
+      reconstruction
+        .with_layout(layout.clone())
+        .with_total_length(alignments[layout.alignment - 1].length)
+    })
+    .collect(),
   )
-  .map(|((layout, _), reconstruction)| {
-    reconstruction
-      .with_layout(layout.clone())
-      .with_total_length(alignments[layout.alignment - 1].length)
-  })
-  .collect_vec();
-  for alignment in alignments {
-    let mut inferred = izip!(heads, &mut reconstructions)
-      .filter(|((layout, model), _)| layout.alignment == alignment.number && model.is_infer())
-      .map(|((layout, _), reconstruction)| (layout.columns.len(), reconstruction_gtr(reconstruction)))
-      .collect_vec();
-    if counts[&alignment.number] > 1 {
-      scale_rates_to_unit_mean(&mut inferred)?;
-    }
-  }
-  Ok(reconstructions)
-}
-
-fn reconstruction_gtr(reconstruction: &mut MarginalReconstruction) -> &mut GTR {
-  match reconstruction {
-    MarginalReconstruction::Dense(dense) => dense.model.gtr_mut(),
-    MarginalReconstruction::Sparse(sparse) => sparse.model.gtr_mut(),
-  }
 }
 
 fn capitalized_label(layout: &PartitionLayout) -> String {
@@ -226,8 +199,9 @@ fn capitalized_label(layout: &PartitionLayout) -> String {
 pub(crate) fn reconstruct_partition(
   graph: &Graph,
   method: ReconstructionMethod,
+  label: &str,
   model: &GtrModel,
-  rate: InferredRate,
+  rate: RateRule,
   alphabet: Alphabet,
   node_inputs: NodeMap<NodeSeqInput>,
   branch_lengths: &EdgeMap<f64>,
@@ -261,6 +235,17 @@ pub(crate) fn reconstruct_partition(
         branch_lengths,
         log,
       )?;
+      let reconstruction = estimate_rates_and_shapes(
+        vec![reconstruction],
+        &[rate.estimates(model)],
+        &[label.to_owned()],
+        graph,
+        branch_lengths,
+        log,
+      )?
+      .reconstructions
+      .pop()
+      .ok_or_else(|| make_internal_report!("The rate estimation of one partition returned no reconstruction"))?;
       checkpoint(cancel, stages, "Marginal reconstruction", 0.4)?;
       reconstruct_marginal(graph, reconstruction, branch_lengths, options, rng, cancel, stages, log)
     },

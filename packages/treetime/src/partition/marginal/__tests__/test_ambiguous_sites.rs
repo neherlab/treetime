@@ -108,7 +108,7 @@ mod tests {
     use crate::gtr::gamma::NO_RATE_VARIATION;
     use crate::gtr::get_gtr::{GtrModel, JC69Params};
     use crate::partition::create::{Representation, build_marginal_partition};
-    use crate::partition::inferred_rate::InferredRate;
+    use crate::partition::rate_rule::RateRule;
     use crate::partition::marginal::posterior_states::AmbiguityThreshold;
     use crate::progress::NoopProgress;
     use crate::seq::sink::{SeqItem, SeqSink, SeqStream, SeqTrack};
@@ -140,7 +140,7 @@ mod tests {
       let reconstruction = build_marginal_partition(
         representation,
         &GtrModel::JC69(JC69Params::default()),
-        InferredRate::Unit,
+        RateRule::Unit,
         NO_RATE_VARIATION,
         &graph,
         alphabet,

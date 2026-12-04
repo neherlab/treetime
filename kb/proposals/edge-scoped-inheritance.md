@@ -52,7 +52,7 @@ For every site the edges that carry it form a tree, so marginal and Fitch recons
 
 ### Branch lengths
 
-An edge has one branch length, shared by all partitions it carries, as on a tree. Partitions that evolve at different speeds use the per-partition rate (`enum InferredRate` [packages/treetime/src/partition/inferred_rate.rs](../../packages/treetime/src/partition/inferred_rate.rs)). The branch-length objective of an edge sums the contributions of the partitions and sites the edge carries ([packages/treetime/src/partition/optimize/contribution.rs](../../packages/treetime/src/partition/optimize/contribution.rs)), so optimization needs the scope but no new structure. One length per edge is also what the timetree needs, where an edge is a time interval.
+An edge has one branch length, shared by all partitions it carries, as on a tree. Partitions that evolve at different speeds use the per-partition rate (`enum RateRule` [packages/treetime/src/partition/rate_rule.rs](../../packages/treetime/src/partition/rate_rule.rs)). The branch-length objective of an edge sums the contributions of the partitions and sites the edge carries ([packages/treetime/src/partition/optimize/contribution.rs](../../packages/treetime/src/partition/optimize/contribution.rs)), so optimization needs the scope but no new structure. One length per edge is also what the timetree needs, where an edge is a time interval.
 
 ### Time trees
 

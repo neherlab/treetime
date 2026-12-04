@@ -8,7 +8,7 @@ mod tests {
   use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{GtrModel, GtrModelName};
   use crate::partition::create::Representation;
-  use crate::partition::inferred_rate::InferredRate;
+  use crate::partition::rate_rule::RateRule;
   use crate::partition::marginal::sample::SampleMode;
   use crate::progress::NoopProgress;
   use crate::seq::mutation::{Mutation, MutationEvent, Sub};
@@ -180,8 +180,9 @@ mod tests {
       let partition = reconstruct_partition(
         &parse.graph,
         plan.0,
+        "Partition 1",
         &plan.1,
-        InferredRate::Unit,
+        RateRule::Unit,
         alphabet,
         node_inputs,
         &branch_lengths_or_zero(&parse.branch_lengths),
@@ -308,8 +309,9 @@ mod tests {
       let partition = reconstruct_partition(
         graph,
         plan.0,
+        "Partition 1",
         &plan.1,
-        InferredRate::Unit,
+        RateRule::Unit,
         alphabet,
         node_inputs,
         &branch_lengths_or_zero(&parse.branch_lengths),

@@ -5,7 +5,7 @@ pub(crate) mod alignment_sequences;
 pub mod assembly;
 pub(crate) mod create;
 pub mod fitch;
-pub(crate) mod inferred_rate;
+pub(crate) mod rate_rule;
 pub mod marginal;
 pub mod optimize;
 pub mod resolve;

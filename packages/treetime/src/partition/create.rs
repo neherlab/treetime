@@ -9,7 +9,7 @@ use crate::partition::algo::infer_dense::infer_dense;
 use crate::partition::fitch::gtr_inference::{get_mutation_counts_fitch, gtr_from_inference, infer_gtr_fitch};
 use crate::partition::fitch::partition::PartitionFitch;
 use crate::partition::fitch::passes::{create_fitch_partition, create_inherited_fitch_partition};
-use crate::partition::inferred_rate::InferredRate;
+use crate::partition::rate_rule::RateRule;
 use crate::partition::marginal::dense::partition::PartitionMarginalDense;
 use crate::partition::marginal::reconstruction::{DenseReconstruction, MarginalReconstruction, SparseReconstruction};
 use crate::partition::resolve::PartitionLayout;
@@ -31,7 +31,7 @@ use treetime_utils::{make_error, make_internal_report};
 pub(crate) fn build_marginal_partition(
   representation: Representation,
   model: &GtrModel,
-  rate: InferredRate,
+  rate: RateRule,
   gamma_categories: usize,
   graph: &Graph,
   alphabet: Alphabet,
@@ -80,7 +80,7 @@ pub(crate) fn build_marginal_partitions(
 
 pub(crate) struct PartitionInput<'a> {
   pub(crate) model: &'a GtrModel,
-  pub(crate) rate: InferredRate,
+  pub(crate) rate: RateRule,
   pub(crate) inheritance: Inheritance,
   pub(crate) alphabet: Alphabet,
   pub(crate) nodes: NodeMap<NodeSeqInput>,
@@ -124,7 +124,7 @@ impl Representation {
 
 pub(crate) fn build_sparse_reconstruction(
   model: &GtrModel,
-  rate: InferredRate,
+  rate: RateRule,
   graph: &Graph,
   alphabet: Alphabet,
   node_inputs: NodeMap<NodeSeqInput>,
@@ -137,7 +137,7 @@ pub(crate) fn build_sparse_reconstruction(
 
 fn sparse_from_fitch(
   model: &GtrModel,
-  rate: InferredRate,
+  rate: RateRule,
   fitch: PartitionFitch,
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
@@ -194,7 +194,7 @@ fn fit_models(
 
 fn fitch_gtr(
   model: &GtrModel,
-  rate: InferredRate,
+  rate: RateRule,
   fitch: &PartitionFitch,
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
@@ -217,7 +217,7 @@ fn named_gtr(model: &GtrModel, alphabet: AlphabetName, log: &dyn LogSink) -> Res
 
 struct PreparedPartition<'a> {
   model: &'a GtrModel,
-  rate: InferredRate,
+  rate: RateRule,
   data: PreparedData,
 }
 
