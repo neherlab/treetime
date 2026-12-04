@@ -41,80 +41,6 @@ pub fn gff3_cds_read(mut reader: impl Read) -> Result<GffCdsAnnotation, Report> 
   parse_gff3_cds_annotation(&contents).wrap_err("When reading GFF3")
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct GffCdsAnnotation {
-  pub features: Vec<GffCdsFeature>,
-  pub sequence_regions: Vec<GffSequenceRegion>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct GffSequenceRegion {
-  pub seqid: String,
-  pub start: usize,
-  pub end: usize,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct GffCdsFeature {
-  pub label: String,
-  pub id: Option<String>,
-  pub name: String,
-  pub seqid: String,
-  pub strand: GffStrand,
-  pub segments: Vec<GffCdsSegment>,
-}
-
-impl GffCdsFeature {
-  pub fn coding_length(&self) -> usize {
-    self.segments.iter().map(GffCdsSegment::length).sum()
-  }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum GffStrand {
-  Forward,
-  Reverse,
-}
-
-impl GffStrand {
-  pub const fn symbol(self) -> &'static str {
-    match self {
-      Self::Forward => "+",
-      Self::Reverse => "-",
-    }
-  }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct GffCdsSegment {
-  pub start: usize,
-  pub end: usize,
-  pub phase: GffPhase,
-}
-
-impl GffCdsSegment {
-  pub const fn length(&self) -> usize {
-    self.end - self.start + 1
-  }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum GffPhase {
-  Zero,
-  One,
-  Two,
-}
-
-impl GffPhase {
-  pub const fn offset(self) -> usize {
-    match self {
-      Self::Zero => 0,
-      Self::One => 1,
-      Self::Two => 2,
-    }
-  }
-}
-
 fn parse_gff3_cds_annotation(contents: &str) -> Result<GffCdsAnnotation, Report> {
   let mut rows = vec![];
   let mut sequence_regions = vec![];
@@ -124,7 +50,7 @@ fn parse_gff3_cds_annotation(contents: &str) -> Result<GffCdsAnnotation, Report>
     if text.trim().is_empty() {
       continue;
     }
-    let line = read_gff_line(text).wrap_err_with(|| format!("Invalid GFF3 line {line_no}"))?;
+    let line = read_gff_line(text, line_no)?;
     if let Some(directive) = line.as_directive() {
       let key: &[u8] = directive.key();
       if key == FASTA {
@@ -155,10 +81,18 @@ fn parse_gff3_cds_annotation(contents: &str) -> Result<GffCdsAnnotation, Report>
   })
 }
 
-fn read_gff_line(text: &str) -> Result<Line, Report> {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GffCdsAnnotation {
+  pub features: Vec<GffCdsFeature>,
+  pub sequence_regions: Vec<GffSequenceRegion>,
+}
+
+fn read_gff_line(text: &str, line_no: usize) -> Result<Line, Report> {
   let mut reader = noodles_gff::io::Reader::new(text.as_bytes());
   let mut line = Line::default();
-  reader.read_line(&mut line)?;
+  reader
+    .read_line(&mut line)
+    .wrap_err_with(|| format!("Invalid GFF3 line {line_no}"))?;
   Ok(line)
 }
 
@@ -172,6 +106,13 @@ fn parse_sequence_region(value: Option<&[u8]>, line_no: usize) -> Result<GffSequ
     start: usize::from(region.start()),
     end: usize::from(region.end()),
   })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GffSequenceRegion {
+  pub seqid: String,
+  pub start: usize,
+  pub end: usize,
 }
 
 fn parse_cds_row(record: &Record<'_>, text: &str, line_no: usize) -> Result<Option<CdsRow>, Report> {
@@ -200,27 +141,31 @@ fn parse_cds_row(record: &Record<'_>, text: &str, line_no: usize) -> Result<Opti
     return make_error!("Invalid CDS coordinates {start}-{end} for CDS '{name}' on GFF3 line {line_no}");
   }
 
-  let strand = match record.strand() {
-    Ok(Strand::Forward) => GffStrand::Forward,
-    Ok(Strand::Reverse) => GffStrand::Reverse,
-    Ok(Strand::None | Strand::Unknown) | Err(_) => {
-      return make_error!(
-        "Invalid CDS strand '{}' for CDS '{name}' on GFF3 line {line_no}: a CDS needs strand '+' or '-'",
-        raw_column(text, 6)
-      );
-    },
+  let invalid_strand = || {
+    format!(
+      "Invalid CDS strand '{}' for CDS '{name}' on GFF3 line {line_no}: a CDS needs strand '+' or '-'",
+      raw_column(text, 6)
+    )
+  };
+  let strand = match record.strand().wrap_err_with(invalid_strand)? {
+    Strand::Forward => GffStrand::Forward,
+    Strand::Reverse => GffStrand::Reverse,
+    Strand::None | Strand::Unknown => return make_error!("{}", invalid_strand()),
   };
 
-  let phase = match record.phase() {
-    Some(Ok(Phase::Zero)) => GffPhase::Zero,
-    Some(Ok(Phase::One)) => GffPhase::One,
-    Some(Ok(Phase::Two)) => GffPhase::Two,
-    Some(Err(_)) | None => {
-      return make_error!(
-        "Invalid CDS phase '{}' for CDS '{name}' on GFF3 line {line_no}: a CDS needs phase 0, 1 or 2",
-        raw_column(text, 7)
-      );
-    },
+  let invalid_phase = || {
+    format!(
+      "Invalid CDS phase '{}' for CDS '{name}' on GFF3 line {line_no}: a CDS needs phase 0, 1 or 2",
+      raw_column(text, 7)
+    )
+  };
+  let Some(phase) = record.phase() else {
+    return make_error!("{}", invalid_phase());
+  };
+  let phase = match phase.wrap_err_with(invalid_phase)? {
+    Phase::Zero => GffPhase::Zero,
+    Phase::One => GffPhase::One,
+    Phase::Two => GffPhase::Two,
   };
 
   Ok(Some(CdsRow {
@@ -237,6 +182,10 @@ fn raw_column(text: &str, index: usize) -> &str {
   text.split('\t').nth(index).unwrap_or_default()
 }
 
+#[cfg_attr(
+  dylint_lib = "trailofbits",
+  expect(try_io_result, reason = "the caller names the GFF3 line of the attributes")
+)]
 fn record_attributes(record: &Record<'_>) -> Result<BTreeMap<String, String>, Report> {
   record
     .attributes()
@@ -383,4 +332,65 @@ enum FeatureKey {
 struct RawFeature {
   feature: GffCdsFeature,
   lines: Vec<usize>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GffCdsFeature {
+  pub label: String,
+  pub id: Option<String>,
+  pub name: String,
+  pub seqid: String,
+  pub strand: GffStrand,
+  pub segments: Vec<GffCdsSegment>,
+}
+
+impl GffCdsFeature {
+  pub fn coding_length(&self) -> usize {
+    self.segments.iter().map(GffCdsSegment::length).sum()
+  }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GffStrand {
+  Forward,
+  Reverse,
+}
+
+impl GffStrand {
+  pub const fn symbol(self) -> &'static str {
+    match self {
+      Self::Forward => "+",
+      Self::Reverse => "-",
+    }
+  }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GffCdsSegment {
+  pub start: usize,
+  pub end: usize,
+  pub phase: GffPhase,
+}
+
+impl GffCdsSegment {
+  pub const fn length(&self) -> usize {
+    self.end - self.start + 1
+  }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GffPhase {
+  Zero,
+  One,
+  Two,
+}
+
+impl GffPhase {
+  pub const fn offset(self) -> usize {
+    match self {
+      Self::Zero => 0,
+      Self::One => 1,
+      Self::Two => 2,
+    }
+  }
 }

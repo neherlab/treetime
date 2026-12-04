@@ -200,7 +200,7 @@ mod tests {
   #[rustfmt::skip]
   #[rstest]
   #[case::missing(".", "When reading GFF3: Invalid CDS phase '.' for CDS 'A' on GFF3 line 2: a CDS needs phase 0, 1 or 2")]
-  #[case::three(  "3", "When reading GFF3: Invalid CDS phase '3' for CDS 'A' on GFF3 line 2: a CDS needs phase 0, 1 or 2")]
+  #[case::three(  "3", "When reading GFF3: Invalid CDS phase '3' for CDS 'A' on GFF3 line 2: a CDS needs phase 0, 1 or 2: invalid phase")]
   #[trace]
   fn test_gff3_cds_read_rejects_phase(#[case] phase: &str, #[case] expected: &str) {
     let input = format!("##gff-version 3\nseq1\tsrc\tCDS\t1\t6\t.\t+\t{phase}\tName=A\n");
