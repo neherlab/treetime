@@ -69,34 +69,42 @@ impl GridFn {
     Self::from_grid_values(grid, self.y.slice(s![points]).to_owned())
   }
 
+  #[inline]
   pub fn x_min(&self) -> f64 {
     self.grid.x_min()
   }
 
+  #[inline]
   pub fn x_max(&self) -> f64 {
     self.grid.x_max()
   }
 
+  #[inline]
   pub(crate) fn n_points(&self) -> usize {
     self.grid.n_points()
   }
 
+  #[inline]
   pub fn len(&self) -> usize {
     self.grid.len()
   }
 
+  #[inline]
   pub fn is_empty(&self) -> bool {
     self.len() == 0
   }
 
+  #[inline]
   pub fn dx(&self) -> f64 {
     self.grid.dx()
   }
 
+  #[inline]
   pub fn x_at(&self, idx: usize) -> f64 {
     self.grid.x_at(idx)
   }
 
+  #[inline]
   pub fn coincides(&self, a: f64, b: f64) -> bool {
     self.grid.coincides(a, b)
   }
@@ -240,6 +248,7 @@ impl GridFn {
     })
   }
 
+  #[inline]
   fn neg_log_point(&self, idx: usize) -> GridEdge {
     GridEdge {
       t: self.grid.x_at(idx),
@@ -247,6 +256,7 @@ impl GridFn {
     }
   }
 
+  #[inline]
   fn is_hard_end(&self, idx: usize) -> bool {
     self.y[idx].is_infinite()
   }

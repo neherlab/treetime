@@ -170,30 +170,37 @@ impl Grid {
     Self::from_range_n_points(self.x_at(first), self.x_at(last), last - first + 1)
   }
 
+  #[inline]
   pub fn x_min(&self) -> f64 {
     self.x_min
   }
 
+  #[inline]
   pub fn x_max(&self) -> f64 {
     self.x_max
   }
 
+  #[inline]
   pub fn dx(&self) -> f64 {
     self.dx
   }
 
+  #[inline]
   pub fn coincides(&self, a: f64, b: f64) -> bool {
     coordinates_coincide(a, b, self.x_min.abs().max(self.x_max.abs()))
   }
 
+  #[inline]
   pub fn n_points(&self) -> usize {
     self.n_points
   }
 
+  #[inline]
   pub(crate) fn len(&self) -> usize {
     self.n_points
   }
 
+  #[inline]
   pub fn x_at(&self, idx: usize) -> f64 {
     assert!(
       idx < self.n_points,
@@ -207,6 +214,7 @@ impl Grid {
     }
   }
 
+  #[inline]
   pub(crate) fn find_interval_index(&self, x: f64) -> usize {
     let rel = (x - self.x_min) / self.dx;
     if rel < 0.0 {
@@ -228,6 +236,7 @@ impl Grid {
   }
 }
 
+#[inline]
 pub fn coordinates_coincide(a: f64, b: f64, scale: f64) -> bool {
   within_epsilons_of_scale(a, b, scale, MAX_COINCIDENCE_ULPS)
 }
