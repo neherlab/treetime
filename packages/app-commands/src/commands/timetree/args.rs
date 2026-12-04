@@ -910,12 +910,4 @@ impl TreetimeTimetreeArgsRaw {
   pub fn skyline_stiffness(&self) -> f64 {
     self.skyline_stiffness.unwrap_or(SKYLINE_STIFFNESS_DEFAULT)
   }
-
-  pub fn coalescent_confidence(&self) -> f64 {
-    self.coalescent_confidence.unwrap_or(COALESCENT_CONFIDENCE_DEFAULT)
-  }
-
-  pub fn gen_per_year(&self) -> f64 {
-    self.gen_per_year.unwrap_or(GEN_PER_YEAR_DEFAULT)
-  }
 }

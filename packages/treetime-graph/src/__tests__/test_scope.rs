@@ -28,17 +28,6 @@ mod tests {
   }
 
   #[rstest]
-  #[case(SiteScope::Empty, 0, false)]
-  #[case(SiteScope::Full, 1_000_000, true)]
-  #[case(ranges(&[(10, 20)]), 9, false)]
-  #[case(ranges(&[(10, 20)]), 10, true)]
-  #[case(ranges(&[(10, 20)]), 19, true)]
-  #[case(ranges(&[(10, 20)]), 20, false)]
-  fn test_site_scope_contains_half_open_ranges(#[case] scope: SiteScope, #[case] site: usize, #[case] expected: bool) {
-    assert_eq!(expected, scope.contains(site));
-  }
-
-  #[rstest]
   #[case(SiteScope::Full, SiteScope::Empty, false)]
   #[case(SiteScope::Full, ranges(&[(0, 1)]), true)]
   #[case(ranges(&[(0, 10)]), ranges(&[(10, 20)]), false)]
@@ -68,13 +57,7 @@ mod tests {
   fn test_edge_scopes_edge_without_entry_carries_nothing() -> Result<(), Report> {
     let tree = NamedGraph::new(&["r", "a"], &[("r", "a")])?;
     let scopes = EdgeScopes::new(2);
-    assert_eq!(
-      (false, &SiteScope::Empty),
-      (
-        scopes.carries(tree.edge("r", "a")?, 1),
-        scopes.get(tree.edge("r", "a")?, 1)
-      )
-    );
+    assert_eq!(&SiteScope::Empty, scopes.get(tree.edge("r", "a")?, 1));
     Ok(())
   }
 

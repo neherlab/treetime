@@ -27,10 +27,6 @@ impl AmbiguityThreshold {
     }
   }
 
-  pub fn get(self) -> f64 {
-    self.0
-  }
-
   pub fn plausible_states<S: Data<Elem = f64>>(
     self,
     posterior: &ArrayBase<S, Ix1>,

@@ -334,38 +334,21 @@ impl<N, E> ScanOutputs<'_, (N, PerEdge<E>)> {
   }
 }
 
-impl<'s, T> ScanOutputs<'s, Arc<T>> {
-  pub fn unwrap_shared(self) -> SharedOutputs<'s, T> {
+impl<T> ScanOutputs<'_, Option<Arc<T>>> {
+  pub fn unwrap_present(self) -> SharedOutputs<T> {
     SharedOutputs {
-      schedule: self.schedule,
-      outputs: self.outputs,
-    }
-  }
-}
-
-impl<'s, T> ScanOutputs<'s, Option<Arc<T>>> {
-  pub fn unwrap_present(self) -> SharedOutputs<'s, T> {
-    SharedOutputs {
-      schedule: self.schedule,
       outputs: self.outputs.into_iter().map(Option::flatten).collect(),
     }
   }
 }
 
-pub struct SharedOutputs<'s, T> {
-  schedule: &'s GraphSchedule<'s>,
+pub struct SharedOutputs<T> {
   outputs: Vec<Option<Arc<T>>>,
 }
 
-impl<T> SharedOutputs<'_, T> {
+impl<T> SharedOutputs<T> {
   pub fn into_map(self) -> Result<NodeMap<T>, Report> {
     unwrapped_slots(self.outputs).try_collect().map(NodeMap::from_slots)
-  }
-}
-
-impl<N, E> SharedOutputs<'_, (N, PerEdge<E>)> {
-  pub fn split_parent_edges(self) -> Result<NodeEdgeMaps<N, E>, Report> {
-    split_parent_edges(self.schedule, unwrapped_slots(self.outputs))
   }
 }
 

@@ -34,7 +34,7 @@ mod tests {
   #[case::one(   1.0)]
   #[trace]
   fn test_posterior_states_threshold_accepts_probability_difference(#[case] value: f64) -> Result<(), Report> {
-    pretty_assert_ulps_eq!(value, AmbiguityThreshold::new(value)?.get(), max_ulps = 0);
+    pretty_assert_ulps_eq!(value, f64::from(AmbiguityThreshold::new(value)?), max_ulps = 0);
     Ok(())
   }
 

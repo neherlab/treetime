@@ -73,11 +73,10 @@ mod tests {
     use crate::progress::NoopProgress;
     use crate::prune::pipeline::{PruneInput, PruneOutput, PruneParams, run};
     use crate::seq::alignment::SequenceSource;
-    use crate::test_utils::{leaf_seq_inputs, sequence_source};
+    use crate::test_utils::{graph_clade_names, leaf_seq_inputs, sequence_source};
     use eyre::Report;
     use maplit::btreeset;
     use std::collections::BTreeSet;
-    use treetime_graph::clades::{TipIds, graph_clade_keys};
     use treetime_io::nwk::nwk_read;
     use treetime_primitives::{AlignmentRecord, Seq};
 
@@ -132,13 +131,12 @@ mod tests {
     }
 
     pub(super) fn clades(output: &PruneOutput) -> Result<BTreeSet<BTreeSet<&str>>, Report> {
-      let mut ids = TipIds::default();
-      let keys = graph_clade_keys(&output.graph, &output.names, &mut ids)?;
+      let keys = graph_clade_names(&output.graph, &output.names)?;
       Ok(
         output
           .graph
           .get_internal_nodes()
-          .map(|node| keys[&node.key()].iter().map(|&id| ids.name(id)).collect())
+          .map(|node| keys[&node.key()].iter().copied().collect())
           .collect(),
       )
     }

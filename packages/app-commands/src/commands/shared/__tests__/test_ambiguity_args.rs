@@ -105,7 +105,7 @@ mod tests {
         .filter_map(|output| {
           ambiguity
             .threshold_for(output)
-            .map(|threshold| (output, threshold.get()))
+            .map(|threshold| (output, f64::from(threshold)))
         })
         .collect()
     }

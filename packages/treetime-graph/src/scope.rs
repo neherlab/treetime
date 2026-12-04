@@ -8,7 +8,6 @@ use eyre::Report;
 use itertools::Itertools;
 use smallvec::SmallVec;
 use std::sync::Arc;
-use treetime_utils::interval::range::range_contains;
 use treetime_utils::interval::range_difference::range_difference;
 use treetime_utils::interval::range_intersection::range_intersection;
 use treetime_utils::interval::range_union::range_union;
@@ -299,10 +298,6 @@ impl EdgeScopes {
       .unwrap_or(EMPTY)
   }
 
-  pub fn carries(&self, edge: GraphEdgeKey, segment: usize) -> bool {
-    !self.get(edge, segment).is_empty()
-  }
-
   pub fn set(&mut self, edge: GraphEdgeKey, segment: usize, scope: SiteScope) -> Result<(), Report> {
     if segment >= self.segment_count {
       return make_internal_error!(
@@ -372,7 +367,8 @@ pub enum SiteScope {
 }
 
 impl SiteScope {
-  pub fn from_ranges(ranges: impl IntoIterator<Item = (usize, usize)>) -> Self {
+  #[cfg(test)]
+  pub(crate) fn from_ranges(ranges: impl IntoIterator<Item = (usize, usize)>) -> Self {
     let ranges = ranges.into_iter().filter(|(start, end)| start < end).collect_vec();
     Self::normalized(range_union(&[ranges]))
   }
@@ -387,18 +383,6 @@ impl SiteScope {
 
   pub fn is_empty(&self) -> bool {
     matches!(self, Self::Empty)
-  }
-
-  pub fn is_full(&self) -> bool {
-    matches!(self, Self::Full)
-  }
-
-  pub fn contains(&self, site: usize) -> bool {
-    match self {
-      Self::Empty => false,
-      Self::Full => true,
-      Self::Ranges(ranges) => range_contains(ranges, site),
-    }
   }
 
   pub fn overlaps(&self, other: &Self) -> bool {

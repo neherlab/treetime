@@ -242,7 +242,7 @@ mod tests {
           ],
         );
         let branch_lengths = branch_lengths
-          .into_keys()
+          .keys()
           .map(|edge_key| (edge_key, Some(BRANCH_LENGTH)))
           .collect();
         Ok(Self {

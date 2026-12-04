@@ -46,7 +46,7 @@ use eyre::Report;
 use schemars::JsonSchema;
 use smart_default::SmartDefault;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use treetime::ancestral::params::AncestralParams;
 use treetime::ancestral::params::MethodAncestral;
 use treetime::gtr::get_gtr::GtrModel;
@@ -98,10 +98,6 @@ pub struct TreetimeAncestralArgs {
 }
 
 impl TreetimeAncestralArgs {
-  pub fn tree(&self) -> Option<&Path> {
-    self.tree_input.tree()
-  }
-
   pub fn alignments(&self) -> &[PathBuf] {
     &self.sequences.alignments
   }

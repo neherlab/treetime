@@ -200,10 +200,9 @@ mod tests {
     use crate::reroot::date_free::{LengthsAdvice, reroot_date_free};
     use crate::reroot::params::{RerootMethod, RerootSpec};
     use crate::seq::alignment::{NodeSeqInput, SequenceSource};
-    use crate::test_utils::{TestDataset, leaf_seq_inputs};
+    use crate::test_utils::{TestDataset, graph_clade_names, leaf_seq_inputs};
     use eyre::Report;
     use std::collections::BTreeSet;
-    use treetime_graph::clades::{TipIds, graph_clade_keys};
     use treetime_graph::key_map::{EdgeMap, NodeMap};
 
     use treetime_graph::graph::Graph;
@@ -283,15 +282,14 @@ mod tests {
     }
 
     pub(super) fn root_clades(graph: &Graph, names: &NodeNames) -> Result<BTreeSet<BTreeSet<String>>, Report> {
-      let mut ids = TipIds::default();
-      let clades = graph_clade_keys(graph, names, &mut ids)?;
+      let clades = graph_clade_names(graph, names)?;
       let schedule = GraphSchedule::new(graph)?;
       let root_key = graph.get_exactly_one_root()?.key();
       Ok(
         schedule
           .children(root_key)
           .iter()
-          .map(|(child_key, _)| clades[child_key].iter().map(|&id| ids.name(id).to_owned()).collect())
+          .map(|(child_key, _)| clades[child_key].iter().copied().map(str::to_owned).collect())
           .collect(),
       )
     }

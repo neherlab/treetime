@@ -36,12 +36,12 @@ mod tests {
   }
 
   mod helpers {
+    use crate::test_utils::graph_clade_names;
     use deser::Deserialize;
     use eyre::Report;
     use itertools::Itertools;
     use std::collections::BTreeMap;
     use std::fs::read_to_string;
-    use treetime_graph::clades::{TipIds, graph_clade_keys};
     use treetime_graph::schedule::GraphSchedule;
     use treetime_io::nwk::nwk_read;
     use treetime_utils::io::json::json_read_str;
@@ -74,21 +74,14 @@ mod tests {
 
     pub(super) fn root_sides(newick: &str) -> Result<Vec<Vec<String>>, Report> {
       let parsed = nwk_read(newick.as_bytes())?;
-      let mut ids = TipIds::default();
-      let clades = graph_clade_keys(&parsed.graph, &parsed.names, &mut ids)?;
+      let clades = graph_clade_names(&parsed.graph, &parsed.names)?;
       let schedule = GraphSchedule::new(&parsed.graph)?;
       let root_key = parsed.graph.get_exactly_one_root()?.key();
       Ok(
         schedule
           .children(root_key)
           .iter()
-          .map(|(child_key, _)| {
-            clades[child_key]
-              .iter()
-              .map(|&id| ids.name(id).to_owned())
-              .sorted()
-              .collect_vec()
-          })
+          .map(|(child_key, _)| clades[child_key].iter().copied().map(str::to_owned).collect_vec())
           .sorted()
           .collect(),
       )

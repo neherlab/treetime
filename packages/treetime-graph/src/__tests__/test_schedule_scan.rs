@@ -593,7 +593,7 @@ mod tests {
   }
 
   #[test]
-  fn test_schedule_scan_unwrap_shared_rejects_output_with_another_holder() -> Result<(), Report> {
+  fn test_schedule_scan_unwrap_present_rejects_output_with_another_holder() -> Result<(), Report> {
     let tree = NamedGraph::new(&["root", "A"], &[("root", "A")])?;
     let schedule = GraphSchedule::new(&tree.graph)?;
     let shared = Arc::new(2);
@@ -603,10 +603,10 @@ mod tests {
       } else {
         Arc::new(1)
       };
-      Ok((output, ()))
+      Ok((Some(output), ()))
     })?;
 
-    let result = outputs.unwrap_shared().into_map();
+    let result = outputs.unwrap_present().into_map();
 
     assert_error!(
       result,

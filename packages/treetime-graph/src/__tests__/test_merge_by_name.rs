@@ -80,7 +80,7 @@ mod tests {
       .get_edges()
       .map(|edge| {
         let segments = (0..merged.scopes.segment_count())
-          .filter(|&segment| merged.scopes.carries(edge.key(), segment))
+          .filter(|&segment| !merged.scopes.get(edge.key(), segment).is_empty())
           .collect_vec();
         (
           merged.names[edge.source()].to_owned(),

@@ -1,29 +1,6 @@
-use crate::graph::Graph;
-use crate::key_map::NodeMap;
-use crate::node::GraphNodeKey;
-use crate::node_names::NodeNames;
-use crate::schedule::GraphSchedule;
-use eyre::Report;
-use indexmap::{IndexMap, IndexSet};
-use itertools::{Itertools, izip};
+use indexmap::IndexSet;
+use itertools::Itertools;
 use std::collections::BTreeMap;
-
-pub fn graph_clade_keys<'a>(
-  graph: &Graph,
-  names: &'a NodeNames,
-  ids: &mut TipIds<'a>,
-) -> Result<IndexMap<GraphNodeKey, Vec<usize>>, Report> {
-  let schedule = GraphSchedule::new(graph)?;
-  schedule.require_tree()?;
-  let preorder = schedule.preorder();
-  let positions: NodeMap<usize> = preorder.iter().enumerate().map(|(index, &key)| (key, index)).collect();
-  let nodes = preorder.iter().map(|&key| CladeNode {
-    parent: schedule.parents(key).first().map(|(parent, _)| positions[parent]),
-    tip: schedule.children(key).is_empty().then(|| &names[key]),
-  });
-  let keys = clade_keys(nodes, ids);
-  Ok(izip!(preorder.iter().copied(), keys).collect())
-}
 
 pub fn clade_keys<'a>(nodes: impl IntoIterator<Item = CladeNode<'a>>, ids: &mut TipIds<'a>) -> Vec<Vec<usize>> {
   let nodes = nodes.into_iter().collect_vec();
@@ -65,9 +42,5 @@ pub struct TipIds<'a>(IndexSet<&'a str>);
 impl<'a> TipIds<'a> {
   pub fn id(&mut self, name: &'a str) -> usize {
     self.0.insert_full(name).0
-  }
-
-  pub fn name(&self, id: usize) -> &'a str {
-    self.0[id]
   }
 }

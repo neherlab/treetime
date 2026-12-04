@@ -412,8 +412,6 @@ mod tests {
     );
     assert_eq!(20, args.n_skyline());
     pretty_assert_ulps_eq!(2.0, args.skyline_stiffness());
-    pretty_assert_ulps_eq!(2.0, args.coalescent_confidence());
-    pretty_assert_ulps_eq!(50.0, args.gen_per_year());
     Ok(())
   }
 

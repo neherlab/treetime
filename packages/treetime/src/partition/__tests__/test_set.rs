@@ -88,13 +88,12 @@ mod tests {
     use crate::partition::create::Representation;
     use crate::partition::set::PartitionSet;
     use crate::test_utils::{
-      TestDataset, find_node_key_by_name, leaf_seq_inputs, parent_edge_key, sequence_source, whole_alignment_set,
+      TestDataset, find_node_key_by_name, graph_clade_names, leaf_seq_inputs, parent_edge_key, sequence_source,
+      whole_alignment_set,
     };
     use eyre::Report;
     use indoc::indoc;
-    use itertools::Itertools;
     use std::collections::BTreeMap;
-    use treetime_graph::clades::{TipIds, graph_clade_keys};
     use treetime_graph::key_map::EdgeMap;
 
     use treetime_graph::graph::Graph;
@@ -214,15 +213,10 @@ mod tests {
 
     pub(super) fn clade_edge_log_lh(polytomy: &PolytomySet) -> Result<BTreeMap<(Vec<&str>, u8), f64>, Report> {
       let PolytomySet { graph, names, set, .. } = polytomy;
-      let mut ids = TipIds::default();
-      let keys = graph_clade_keys(graph, names, &mut ids)?;
+      let keys = graph_clade_names(graph, names)?;
       let mut values = BTreeMap::new();
       for edge in graph.get_edges() {
-        let clade = keys[&edge.target()]
-          .iter()
-          .map(|&id| ids.name(id))
-          .sorted()
-          .collect_vec();
+        let clade = keys[&edge.target()].clone();
         for (index, branch_length) in [(0_u8, 0.001), (1, 0.01), (2, 0.1)] {
           let log_lh = set.with_edge(edge.key(), |contributions| {
             evaluate_with_indels_log_lh_only(contributions, IndelTerm::new(0, 0.0), branch_length)

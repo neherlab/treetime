@@ -154,7 +154,6 @@ mod tests {
     use app_commands::commands::timetree::coalescent::CoalescentArg;
     use app_commands::config::source::InvalidConfig;
     use clap::{ColorChoice, CommandFactory, FromArgMatches};
-    use eyre::Report;
     use indoc::indoc;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
@@ -238,12 +237,12 @@ mod tests {
       assert_eq!((None, None), (args.n_skyline, args.coalescent_confidence));
     }
 
-    fn resolve_ancestral(argv: &[&str]) -> Result<TreetimeAncestralArgs, Report> {
+    fn parse_ancestral(argv: &[&str]) -> TreetimeAncestralArgsRaw {
       let matches = TreetimeArgs::command().get_matches_from(argv);
       let sub = matches.subcommand_matches("ancestral").unwrap();
       let mut args = TreetimeAncestralArgsRaw::from_arg_matches(sub).unwrap();
-      overlay_config(&mut args, sub, &BTreeSet::new())?;
-      TreetimeAncestralArgs::try_from(args)
+      overlay_config(&mut args, sub, &BTreeSet::new()).unwrap();
+      args
     }
 
     #[test]
@@ -258,8 +257,10 @@ mod tests {
       "},
       )
       .unwrap();
-      let args = resolve_ancestral(&["treetime", "ancestral", "--config", path.to_str().unwrap()]).unwrap();
-      assert_eq!(Some(dir.path().join("from-config.nwk").as_path()), args.tree());
+      let args = parse_ancestral(&["treetime", "ancestral", "--config", path.to_str().unwrap()]);
+      let tree = args.tree.tree.clone();
+      TreetimeAncestralArgs::try_from(args).unwrap();
+      assert_eq!(Some(dir.path().join("from-config.nwk")), tree);
     }
 
     #[test]
@@ -364,13 +365,13 @@ mod tests {
         "#},
       )
       .unwrap();
-      let args = resolve_ancestral(&["treetime", "ancestral", "--config", path.to_str().unwrap()]).unwrap();
-      assert_eq!(Some(dir.path().join("from-config.nwk").as_path()), args.tree());
+      let args = parse_ancestral(&["treetime", "ancestral", "--config", path.to_str().unwrap()]);
+      assert_eq!(Some(dir.path().join("from-config.nwk")), args.tree.tree);
     }
 
     #[test]
     fn test_config_ancestral_missing_tree_everywhere_errors() {
-      let result = resolve_ancestral(&["treetime", "ancestral"]);
+      let result = TreetimeAncestralArgs::try_from(parse_ancestral(&["treetime", "ancestral"]));
       assert_error!(
         result,
         "the following required arguments were not provided:\n  --tree <FILE>"
@@ -578,7 +579,6 @@ mod tests {
     use app_commands::commands::shared::metadata::MetadataArgs;
     use app_commands::commands::shared::tree_input::TreeArgs;
     use app_commands::commands::timetree::args::{TreetimeTimetreeArgs, TreetimeTimetreeArgsRaw};
-    use pretty_assertions::assert_eq;
     use treetime_utils::assert_error;
 
     #[test]
@@ -587,21 +587,6 @@ mod tests {
         TreetimeAncestralArgs::try_from(TreetimeAncestralArgsRaw::default()),
         "the following required arguments were not provided:\n  --tree <FILE>"
       );
-    }
-
-    #[test]
-    fn test_config_required_ancestral_with_tree_ok() {
-      let raw = TreetimeAncestralArgsRaw {
-        tree: TreeArgs {
-          tree: Some("tree.nwk".into()),
-        },
-        alignment: AlignmentArgs {
-          alignment: vec!["a.fasta".into()],
-        },
-        ..Default::default()
-      };
-      let args = TreetimeAncestralArgs::try_from(raw).unwrap();
-      assert_eq!(Some(std::path::Path::new("tree.nwk")), args.tree());
     }
 
     #[test]

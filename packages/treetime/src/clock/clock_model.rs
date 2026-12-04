@@ -6,7 +6,6 @@ use deser::{Deserialize, Serialize};
 use eyre::Report;
 use getset::Getters;
 use log::debug;
-use treetime_utils::fmt::float::float_to_significant_digits;
 use treetime_utils::io::json::{JsonPretty, json_write_str};
 
 pub trait ClockLine {
@@ -124,7 +123,8 @@ impl ClockModel {
     }
   }
 
-  pub fn chisq(&self) -> Option<f64> {
+  #[cfg(test)]
+  pub(crate) fn chisq(&self) -> Option<f64> {
     self.get_regression_stat(|s| s.chisq)
   }
 
@@ -150,15 +150,6 @@ impl ClockModel {
 
   pub fn t_mrca(&self) -> f64 {
     self.date(0.0)
-  }
-
-  pub fn equation_str(&self) -> String {
-    format!(
-      "div = {:}t {:} {:}",
-      float_to_significant_digits(self.clock_rate(), 3),
-      if self.intercept() < 0.0 { "-" } else { "+" },
-      float_to_significant_digits(self.intercept().abs(), 3)
-    )
   }
 
   #[cfg(test)]

@@ -171,10 +171,6 @@ impl<K: GraphKey, V> KeyMap<K, V> {
     self.iter().map(|(key, _)| key)
   }
 
-  pub fn into_keys(self) -> impl ExactSizeIterator<Item = K> {
-    self.into_iter().map(|(key, _)| key)
-  }
-
   fn get_or_insert_with(&mut self, key: K, value: impl FnOnce() -> V) -> &mut V {
     if self.get(key).is_none() {
       self.len += 1;
@@ -303,23 +299,11 @@ impl<'a, K: GraphKey, V> Entry<'a, K, V> {
     self.map.get_or_insert_with(self.key, value)
   }
 
-  pub fn or_insert(self, value: V) -> &'a mut V {
-    self.or_insert_with(|| value)
-  }
-
   pub fn or_default(self) -> &'a mut V
   where
     V: Default,
   {
     self.or_insert_with(V::default)
-  }
-
-  #[must_use]
-  pub fn and_modify(self, modify: impl FnOnce(&mut V)) -> Self {
-    if let Some(value) = self.map.get_mut(self.key) {
-      modify(value);
-    }
-    self
   }
 }
 

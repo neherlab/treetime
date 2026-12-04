@@ -103,7 +103,7 @@ mod tests {
         let segments = SEGMENTS
           .iter()
           .enumerate()
-          .filter(|&(index, _)| merged.scopes.carries(edge.key(), index))
+          .filter(|&(index, _)| !merged.scopes.get(edge.key(), index).is_empty())
           .map(|(_, name)| *name)
           .join(",");
         let length = merged.branch_lengths[&edge.key()].unwrap_or(f64::NAN);

@@ -1,4 +1,5 @@
 mod alignment;
+mod clades;
 mod clock;
 mod graph_lookup;
 mod gtr_generators;
@@ -21,6 +22,7 @@ mod __tests__;
 pub(crate) use alignment::{
   Columns, RSV_A_20_TRANSLATION_G_XZ, TestDataset, fasta_xz_records, get_common_length, split_at_gap_free_column,
 };
+pub(crate) use clades::{graph_clade_keys, graph_clade_names};
 pub(crate) use clock::{
   abcd_leaf_dates, dates_by_node, half_residual_sum_of_squares, leaf_times, reroot_and_fit_clock, root_clock_fit,
 };

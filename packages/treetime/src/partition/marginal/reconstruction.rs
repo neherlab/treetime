@@ -638,10 +638,6 @@ impl DenseReconstruction {
     }
   }
 
-  pub fn layout(&self) -> Option<&PartitionLayout> {
-    self.layout.as_ref()
-  }
-
   #[must_use]
   pub(crate) fn with_total_length(self, total_length: usize) -> Self {
     Self {

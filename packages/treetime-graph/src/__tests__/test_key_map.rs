@@ -39,8 +39,8 @@ mod tests {
   fn test_key_map_entry_keeps_an_existing_value() {
     let mut map: NodeMap<u8> = keymap! { key(2) => 20 };
 
-    *map.entry(key(2)).or_insert(99) += 1;
-    *map.entry(key(5)).or_insert(50) += 1;
+    *map.entry(key(2)).or_insert_with(|| 99) += 1;
+    *map.entry(key(5)).or_insert_with(|| 50) += 1;
 
     assert_eq!(btreemap! { key(2) => 21, key(5) => 51 }, as_btree_map(&map));
   }
