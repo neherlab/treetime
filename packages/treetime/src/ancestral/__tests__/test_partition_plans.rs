@@ -8,14 +8,14 @@ mod tests {
   use eyre::Report;
   use helpers::{
     Fixture, JC69TwoTaxaSite, TWO_TAXA_LENGTH, codon_entry, entry, jc69_two_taxa_site_likelihoods, log_lh_by_partition,
-    rates_by_partition, reconstruct, run_pipeline, sites_entry,
+    rate_alone, rate_of_second_alignment, rates, reconstruct, run_pipeline, sites_entry,
   };
   use itertools::Itertools;
   use ndarray::array;
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use treetime_utils::cast::ToF64Exact;
-  use treetime_utils::{pretty_assert_abs_diff_eq, pretty_assert_ulps_eq};
+  use treetime_utils::pretty_assert_abs_diff_eq;
 
   #[rustfmt::skip]
   #[rstest]
@@ -26,7 +26,10 @@ mod tests {
     #[case] representation: Representation,
   ) -> Result<(), Report> {
     let fixture = Fixture::two_taxa()?;
-    let jc69 = GtrModel::JC69(JC69Params::default());
+    let jc69 = GtrModel::JC69(JC69Params {
+      mu: Some(1.0),
+      ..JC69Params::default()
+    });
     let entries = vec![sites_entry("1-2", jc69.clone()), sites_entry("3-4", jc69)];
 
     let actual = log_lh_by_partition(&fixture, &entries, ReconstructionMethod::Marginal(representation))?;
@@ -43,59 +46,50 @@ mod tests {
   #[case::dense( Representation::Dense )]
   #[case::sparse(Representation::Sparse)]
   #[trace]
-  fn test_ancestral_inferred_rates_of_a_split_alignment_have_a_site_weighted_mean_of_one(
+  fn test_ancestral_inferred_rates_of_a_split_alignment_equal_the_rates_of_their_columns_alone(
     #[case] representation: Representation,
   ) -> Result<(), Report> {
     let fixture = Fixture::new()?;
+    let method = ReconstructionMethod::Marginal(representation);
     let mut entries = (1..=3).map(|position| codon_entry(position, GtrModel::Infer)).collect_vec();
     entries.push(entry(2, None, GtrModel::Infer));
+    let expected = (1..=3)
+      .map(|position| rate_alone(&fixture, codon_entry(position, GtrModel::Infer), method))
+      .chain([rate_of_second_alignment(&fixture, method)])
+      .collect::<Result<Vec<_>, Report>>()?;
 
-    let partitions = reconstruct(&fixture, &entries, ReconstructionMethod::Marginal(representation))?;
+    let actual = rates(&reconstruct(&fixture, &entries, method)?);
 
-    let rates = rates_by_partition(&partitions);
-    let split = &rates[..3];
-    let weighted_mean = split.iter().map(|(sites, mu)| sites.to_f64_exact() * mu).sum::<f64>()
-      / split.iter().map(|(sites, _)| sites.to_f64_exact()).sum::<f64>();
-    pretty_assert_ulps_eq!(1.0, weighted_mean, max_ulps = 4);
-    assert!(
-      split.iter().map(|(_, mu)| mu.to_bits()).all_unique(),
-      "the codon positions fit different rates, got {split:?}"
-    );
-    pretty_assert_ulps_eq!(1.0, rates[3].1, max_ulps = 0);
+    assert_eq!(expected, actual);
     Ok(())
   }
 
   #[test]
   fn test_ancestral_named_partitions_of_a_split_alignment_keep_the_rate_of_their_model() -> Result<(), Report> {
     let fixture = Fixture::new()?;
+    let method = ReconstructionMethod::Marginal(Representation::Dense);
     let entries = vec![
       codon_entry(1, GtrModel::Infer),
       codon_entry(2, GtrModel::Infer),
       codon_entry(
         3,
         GtrModel::JC69(JC69Params {
-          mu: 2.0,
+          mu: Some(2.0),
           ..JC69Params::default()
         }),
       ),
       entry(2, None, GtrModel::Infer),
     ];
+    let expected = vec![
+      rate_alone(&fixture, codon_entry(1, GtrModel::Infer), method)?,
+      rate_alone(&fixture, codon_entry(2, GtrModel::Infer), method)?,
+      2.0,
+      rate_of_second_alignment(&fixture, method)?,
+    ];
 
-    let partitions = reconstruct(
-      &fixture,
-      &entries,
-      ReconstructionMethod::Marginal(Representation::Dense),
-    )?;
+    let actual = rates(&reconstruct(&fixture, &entries, method)?);
 
-    let rates = rates_by_partition(&partitions);
-    let inferred = &rates[..2];
-    let weighted_mean = inferred
-      .iter()
-      .map(|(sites, mu)| sites.to_f64_exact() * mu)
-      .sum::<f64>()
-      / inferred.iter().map(|(sites, _)| sites.to_f64_exact()).sum::<f64>();
-    pretty_assert_ulps_eq!(1.0, weighted_mean, max_ulps = 4);
-    assert_eq!((2.0, 1.0), (rates[2].1, rates[3].1));
+    assert_eq!(expected, actual);
     Ok(())
   }
 
@@ -103,6 +97,7 @@ mod tests {
   fn test_ancestral_partition_results_carry_the_model_of_their_entry() -> Result<(), Report> {
     let fixture = Fixture::new()?;
     let hky85 = GtrModel::HKY85(HKY85Params {
+      mu: Some(1.0),
       kappa: 4.0,
       ..HKY85Params::default()
     });
@@ -331,18 +326,31 @@ mod tests {
       run(&params, input, None, &NoopCancel, &NoopProgress, log)
     }
 
-    pub(super) fn rates_by_partition(partitions: &[ReconstructedPartition]) -> Vec<(usize, f64)> {
+    pub(super) fn rates(partitions: &[ReconstructedPartition]) -> Vec<f64> {
       partitions
         .iter()
         .map(|partition| {
-          let gtr = partition
+          partition
             .partition
             .model()
-            .map(|model| model.gtr())
-            .expect("a marginal partition has a model");
-          (partition.layout.columns.len(), gtr.mu())
+            .map(|model| model.gtr().mu())
+            .expect("a marginal partition has a model")
         })
         .collect()
+    }
+
+    pub(super) fn rate_alone(
+      fixture: &Fixture,
+      columns: PartitionEntry,
+      method: ReconstructionMethod,
+    ) -> Result<f64, Report> {
+      let entries = [columns, entry(1, None, GtrModel::Infer), entry(2, None, GtrModel::Infer)];
+      Ok(rates(&reconstruct(fixture, &entries, method)?)[0])
+    }
+
+    pub(super) fn rate_of_second_alignment(fixture: &Fixture, method: ReconstructionMethod) -> Result<f64, Report> {
+      let entries = [entry(1, None, GtrModel::Infer), entry(2, None, GtrModel::Infer)];
+      Ok(rates(&reconstruct(fixture, &entries, method)?)[1])
     }
   }
 }

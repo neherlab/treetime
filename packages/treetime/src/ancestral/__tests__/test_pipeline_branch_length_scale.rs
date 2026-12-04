@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+  use crate::gtr::get_gtr::{GtrModel, JC69Params};
   use crate::test_utils::{RecordingLog, TestDataset};
   use eyre::Report;
   use helpers::reconstruct_with_scaled_branch_lengths;
@@ -8,21 +9,31 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::divergence_tree(1.0,   0)]
-  #[case::tree_in_years(  250.0, 1)]
+  #[case::given_rate_on_the_divergence_tree(true,  1.0,   0)]
+  #[case::given_rate_on_a_tree_in_years(    true,  250.0, 1)]
+  #[case::estimated_rate_on_a_tree_in_years(false, 250.0, 0)]
   #[trace]
-  fn test_ancestral_warns_when_the_branch_lengths_imply_far_more_substitutions_than_it_reconstructs(
+  fn test_ancestral_warns_when_the_branch_lengths_imply_far_more_substitutions_under_a_given_rate(
+    #[case] given_rate: bool,
     #[case] scale: f64,
     #[case] expected: usize,
   ) -> Result<(), Report> {
     let log = RecordingLog::default();
+    let model = if given_rate {
+      GtrModel::JC69(JC69Params {
+        mu: Some(1.0),
+        ..JC69Params::default()
+      })
+    } else {
+      GtrModel::Infer
+    };
 
-    reconstruct_with_scaled_branch_lengths(TestDataset::Flu20, scale, &log)?;
+    reconstruct_with_scaled_branch_lengths(TestDataset::Flu20, &model, scale, &log)?;
 
     let actual = log
       .warnings()
       .iter()
-      .filter(|message| message.contains("`ancestral` reads branch lengths as substitutions per site"))
+      .filter(|message| message.contains("The given `mu` does not match the unit of the branch lengths"))
       .count();
     assert_eq!(expected, actual);
     Ok(())
@@ -45,13 +56,14 @@ mod tests {
 
     pub(super) fn reconstruct_with_scaled_branch_lengths(
       dataset: TestDataset,
+      model: &GtrModel,
       scale: f64,
       log: &RecordingLog,
     ) -> Result<(), Report> {
       let alphabet = Alphabet::default();
       let parse = nwk_read(dataset.tree().as_bytes())?;
       let source = complete_sequence_source(&parse.graph, &parse.names, dataset.alignment()?, &alphabet, "aln.fasta")?;
-      let partitions = resolve_partitions(&[], &[source.length], &GtrModel::Infer, Some(alphabet.name()))?.plans;
+      let partitions = resolve_partitions(&[], &[source.length], model, Some(alphabet.name()))?.plans;
       let input = AncestralInput {
         edges: parse
           .branch_lengths

@@ -15,6 +15,7 @@ mod tests {
   use treetime_graph::keymap;
   use treetime_io::nwk::nwk_read;
   use treetime_primitives::{AsciiChar, Seq};
+  use eyre::Report;
   use treetime_utils::{assert_error, o};
   use util_augur_node_data_json::{AugurNodeDataJsonAnnotationEntry, AugurNodeDataJsonAnnotationSegment};
 
@@ -175,11 +176,21 @@ mod tests {
     assert_eq!(vec![o!("S"); 4], *emitted.lock());
   }
 
+  #[test]
+  fn test_reconstruct_aa_gives_a_named_model_the_same_mutations_at_every_branch_length_scale() -> Result<(), Report> {
+    let expected = helpers::reconstruct_jtt92_cds(1.0)?;
+
+    let actual = helpers::reconstruct_jtt92_cds(1000.0)?;
+
+    assert_eq!(expected, actual);
+    Ok(())
+  }
+
   mod helpers {
     use crate::alphabet::alphabet::{Alphabet, AlphabetName};
     use crate::ancestral::aa::{AaNodeData, AaParams, CdsInput, reconstruct_aa};
     use crate::ancestral::partition::AncestralPartition;
-    use crate::cancel::Cancel;
+    use crate::cancel::{Cancel, NoopCancel};
     use crate::gtr::get_gtr::GtrModelName;
     use crate::partition::fitch::passes::create_fitch_partition;
     use crate::partition::marginal::sample::SampleMode;
@@ -265,6 +276,49 @@ mod tests {
         cdses,
         Some(SeqStream::new(sink.as_mut(), &names)),
         cancel,
+        &NoopProgress,
+      )
+    }
+
+    pub(super) fn reconstruct_jtt92_cds(scale: f64) -> Result<AaNodeData, Report> {
+      let length = |base: f64| base * scale;
+      let newick = format!(
+        "(((A:{},B:{}):{},C:{}):{},(D:{},E:{}):{})root;",
+        length(0.05),
+        length(0.08),
+        length(0.04),
+        length(0.12),
+        length(0.06),
+        length(0.1),
+        length(0.04),
+        length(0.07)
+      );
+      let nwk_parsed = nwk_read(newick.as_bytes())?;
+      let names = nwk_parsed.names.clone();
+      let aa = Alphabet::new(AlphabetName::AaNoStop)?;
+      let cds = CdsInput {
+        gtr_model: GtrModelName::Jtt92,
+        ..cds_input(
+          "S",
+          &aa,
+          &[
+            ("A", "MKTLLVAGSDRWEQNPHYFIC"),
+            ("B", "MKTLLVAGSERWEQNPHYFIC"),
+            ("C", "MKSLLVAGSERWEQNPHYLIC"),
+            ("D", "MRSILVAGTDRWEKNPHYFVC"),
+            ("E", "MRSILVAGTDRFEKNPHYFVC"),
+          ],
+          &nwk_parsed.graph,
+          &names,
+        )
+      };
+      reconstruct_aa(
+        &nwk_parsed.graph,
+        &nwk_parsed.branch_lengths,
+        &sparse_params(),
+        vec![cds],
+        None,
+        &NoopCancel,
         &NoopProgress,
       )
     }

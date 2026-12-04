@@ -1,10 +1,9 @@
 #[cfg(test)]
 mod tests {
-  use crate::gtr::get_gtr::{GtrModel, JC69Params};
   use crate::partition::create::Representation;
   use crate::test_utils::{Columns, TestDataset};
   use eyre::Report;
-  use helpers::{MixedModels, Reconstructed, codon_entries, columns, reconstruct};
+  use helpers::{MixedModels, Reconstructed, codon_entries, columns, reconstruct, unit_rate_jc69};
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use treetime_utils::pretty_assert_abs_diff_eq;
@@ -23,7 +22,7 @@ mod tests {
     #[case] representation: Representation,
   ) -> Result<(), Report> {
     let records = dataset.alignment_columns(Columns::WholeCodons)?;
-    let jc69 = GtrModel::JC69(JC69Params::default());
+    let jc69 = unit_rate_jc69();
     let whole = reconstruct(dataset, &records, representation, &[])?;
     let split = reconstruct(dataset, &records, representation, &codon_entries(&records, &jc69)?)?;
 
@@ -91,6 +90,7 @@ mod tests {
     use crate::ancestral::params::{AncestralParams, MethodAncestral};
     use crate::ancestral::pipeline::run;
     use crate::ancestral::plan::{ReconstructionOptions, reconstruct_marginal};
+    use crate::ancestral::rates::estimate_rates_and_shapes;
     use crate::branch_lengths::branch_lengths_or_zero;
     use crate::cancel::NoopCancel;
     use crate::error::OperationError;
@@ -99,7 +99,7 @@ mod tests {
     use crate::gtr::gtr::GTR;
     use crate::partition::alignment_sequences::PartitionSequences;
     use crate::partition::create::{Representation, build_marginal_partition};
-    use crate::partition::inferred_rate::InferredRate;
+    use crate::partition::rate_rule::RateRule;
     use crate::partition::marginal::posterior_states::AmbiguityThreshold;
     use crate::partition::marginal::sample::SampleMode;
     use crate::partition::resolve::{PartitionEntry, resolve_partitions};
@@ -119,6 +119,7 @@ mod tests {
 
     use treetime_io::nwk::nwk_read;
     use treetime_primitives::{AlignmentRecord, LogLh, Seq};
+    use treetime_utils::o;
     use treetime_utils::sync::random::get_random_number_generator;
 
     const AMBIGUITY_THRESHOLD: f64 = 0.2;
@@ -189,6 +190,13 @@ mod tests {
       }
     }
 
+    pub(super) fn unit_rate_jc69() -> GtrModel {
+      GtrModel::JC69(JC69Params {
+        mu: Some(1.0),
+        ..JC69Params::default()
+      })
+    }
+
     pub(super) fn codon_entries(records: &[AlignmentRecord], model: &GtrModel) -> Result<Vec<PartitionEntry>, Report> {
       let length = get_common_length(records)?;
       (1..=3)
@@ -215,9 +223,7 @@ mod tests {
       let parse = nwk_read(dataset.tree().as_bytes())?;
       let names = parse.names.clone();
       let source = complete_sequence_source(&parse.graph, &names, records.to_vec(), &alphabet, "aln.fasta")?;
-      let default_model = entries
-        .first()
-        .map_or_else(|| GtrModel::JC69(JC69Params::default()), |entry| entry.model.clone());
+      let default_model = entries.first().map_or_else(unit_rate_jc69, |entry| entry.model.clone());
       let partitions = resolve_partitions(entries, &[source.length], &default_model, Some(alphabet.name()))?.plans;
       let input = AncestralInput {
         edges: parse
@@ -300,7 +306,7 @@ mod tests {
       let reconstruction = build_marginal_partition(
         representation,
         model,
-        InferredRate::Unit,
+        RateRule::Estimated,
         NO_RATE_VARIATION,
         &parse.graph,
         source.alphabet,
@@ -309,6 +315,17 @@ mod tests {
         &NoopProgress,
       )?
       .with_total_length(alignment_length);
+      let reconstruction = estimate_rates_and_shapes(
+        vec![reconstruction],
+        &[RateRule::Estimated.estimates(model)],
+        &[o!("Partition 1")],
+        &parse.graph,
+        &branch_lengths,
+        &NoopProgress,
+      )?
+      .reconstructions
+      .pop()
+      .expect("one partition gives one reconstruction");
       let partition = reconstruct_marginal(
         &parse.graph,
         reconstruction,
