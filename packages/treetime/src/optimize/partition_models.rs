@@ -29,8 +29,8 @@ pub(crate) fn update_partition_models(
 ) -> Result<PartitionSet, Report> {
   let partitions = fit_inferred_models(partitions, graph, clock_lengths, update, log)?;
   let mut partitions = step_partition_rates(graph, partitions, update.rates, clock_lengths, log)?;
-  if let Some(mean) = normalize_partition_rates(&mut partitions)?
-    && update.rates.estimates(&partitions)
+  if update.rates.estimates(&partitions)
+    && let Some(mean) = normalize_partition_rates(&mut partitions)?
   {
     progress_info!(
       log,

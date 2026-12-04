@@ -175,7 +175,6 @@ These issues give wrong scientific results or crashes on default settings or exa
 These issues give wrong results or failures under specific settings, or block capabilities that users need soon.
 
 - **[kb/issues/M-timetree-clock-update-regresses-undated-tips-on-inferred-dates.md](issues/M-timetree-clock-update-regresses-undated-tips-on-inferred-dates.md)**: leave undated tips out of the in-loop clock fit
-- **[kb/issues/M-timetree-model-update-resets-the-given-rate-of-one-named-model.md](issues/M-timetree-model-update-resets-the-given-rate-of-one-named-model.md)**: normalize the partition rates in the model update of the rounds only with two or more partitions and estimated rates, so one named model keeps its given rate
 - **[kb/issues/M-timetree-polytomy-mutation-counts-read-unconstrained-branch-length.md](issues/M-timetree-polytomy-mutation-counts-read-unconstrained-branch-length.md)**: estimate the fallback substitution count of polytomy resolution from the clock-constrained branch length
 - **[kb/issues/M-timetree-time-pass-posteriors-deviate-from-the-exact-posterior.md](issues/M-timetree-time-pass-posteriors-deviate-from-the-exact-posterior.md)**: refine the branch grid alone in the exact-posterior test to find the source of the 2.5e-4 floor on long branches
 - **[kb/issues/M-distribution-multiply-touching-hard-domains-error-instead-of-point.md](issues/M-distribution-multiply-touching-hard-domains-error-instead-of-point.md)**: return a point when two range domains touch, in `fn multiply_range_range()`

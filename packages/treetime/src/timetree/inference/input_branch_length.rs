@@ -119,12 +119,14 @@ fn fitted_partitions(reconstruction: &PartitionSet) -> Result<Vec<FittedPartitio
       )
     })
     .collect_vec();
-  scale_rates_to_unit_mean(
-    &mut fitted
-      .iter_mut()
-      .map(|(length, FittedPartition { model, .. })| (*length, model.gtr_mut()))
-      .collect_vec(),
-  )?;
+  if fitted.len() > 1 {
+    scale_rates_to_unit_mean(
+      &mut fitted
+        .iter_mut()
+        .map(|(length, FittedPartition { model, .. })| (*length, model.gtr_mut()))
+        .collect_vec(),
+    )?;
+  }
   Ok(fitted.into_iter().map(|(_, partition)| partition).collect())
 }
 

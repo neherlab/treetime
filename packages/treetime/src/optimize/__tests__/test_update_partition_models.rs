@@ -50,7 +50,7 @@ mod tests {
   #[expect(clippy::float_cmp, reason = "a run with one partition keeps its rate at exactly 1")]
   fn test_update_partition_models_one_partition_keeps_rate_and_fits_w_and_pi_from_expected_counts() -> Result<(), Report>
   {
-    let fixture = single_partition()?;
+    let fixture = single_partition(&GtrModel::Infer)?;
     let counts = fixture
       .partitions
       .transition_counts(&[0], &fixture.graph, &fixture.lengths)?;
@@ -90,6 +90,30 @@ mod tests {
     assert_eq!(1.0, actual.mu());
     assert_eq!(expected.W(), actual.W());
     assert_eq!(expected.pi(), actual.pi());
+    Ok(())
+  }
+
+  #[test]
+  fn test_update_partition_models_one_partition_keeps_the_given_rate_of_a_named_model() -> Result<(), Report> {
+    let given_rate = 2.0;
+    let fixture = single_partition(&GtrModel::JC69(JC69Params {
+      mu: Some(given_rate),
+      ..JC69Params::default()
+    }))?;
+    let update = ModelUpdate {
+      model_names: vec![GtrModelName::JC69],
+      ..ModelUpdate::default()
+    };
+
+    let partitions = update_partition_models(
+      fixture.partitions,
+      &fixture.graph,
+      &fixture.lengths,
+      &update,
+      &NoopProgress,
+    )?;
+
+    assert_eq!(vec![given_rate], partitions.rates());
     Ok(())
   }
 
@@ -208,7 +232,7 @@ mod tests {
       )
     }
 
-    pub(super) fn single_partition() -> Result<Cherry, Report> {
+    pub(super) fn single_partition(model: &GtrModel) -> Result<Cherry, Report> {
       let parsed = nwk_read("((A:0.08,B:0.12)AB:0.05,(C:0.1,D:0.07)CD:0.04)R;".as_bytes())?;
       let records = [
         ("A", "ACGTTGCAACGTAAGGCCTTACGGTACCAGTA"),
@@ -232,7 +256,7 @@ mod tests {
       )?;
       let partitions = ranged_partition_set(
         Representation::Dense,
-        &GtrModel::Infer,
+        model,
         &parsed.graph,
         source,
         &["1-32"],
