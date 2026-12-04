@@ -6,18 +6,21 @@ mod tests {
   use crate::clock::clock_state::ClockInputs;
   use crate::clock::date_constraints::{DateConstraints, load_date_constraints};
   use crate::coalescent::mean_field::{CoalescentPrior, LineageExpectation};
-  use crate::gtr::get_gtr::{JC69Params, jc69};
+  use crate::gtr::get_gtr::{GtrModel, GtrModelName, JC69Params, jc69};
+  use crate::optimize::partition_models::ModelUpdate;
+  use crate::partition::create::Representation;
   use crate::partition::marginal::dense::partition::PartitionMarginalDense;
   use crate::partition::marginal::reconstruction::DenseReconstruction;
   use crate::partition::marginal::shared::update::MarginalEdges;
   use crate::partition::set::PartitionSet;
+  use crate::partition::split::ModelSettings;
   use crate::pretty_assert_abs_diff_eq;
   use crate::pretty_assert_ulps_eq;
   use crate::progress::NoopProgress;
   use crate::test_utils::dates_by_node;
   use crate::test_utils::jc69_input_branch_model;
-  use crate::test_utils::leaf_seq_inputs;
   use crate::test_utils::{find_node_key_by_name, marginal_timetree_params, parent_edge_key};
+  use crate::test_utils::{leaf_seq_inputs, ranged_partition_set, sequence_source};
   use crate::timetree::branch_model::BranchModel;
   use crate::timetree::convergence::sequence_changes::capture_ancestral_states;
   use crate::timetree::inference::bad_branches::bad_leaves;
@@ -25,7 +28,7 @@ mod tests {
   use crate::timetree::inference::runner::{TimeInferenceInputs, run_timetree};
   use crate::timetree::optimization::marginal_clock_rate::{MarginalRateInputs, RateWindow, step_marginal_clock_rate};
   use crate::timetree::optimization::relaxed_clock::{apply_relaxed_clock, unit_gammas};
-  use crate::timetree::params::{BranchLengthMode, FinalSequences, TimetreeContext, TimetreeParams};
+  use crate::timetree::params::{BranchLengthMode, TimetreeContext, TimetreeParams};
   use crate::timetree::round::{RoundInputs, RoundOutcome, RoundState, TopologyOutcome, refinement_round};
   use eyre::Report;
   use indoc::indoc;
@@ -445,19 +448,44 @@ mod tests {
     Ok(())
   }
 
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::fixed_rate(    Some(RATE_TEST_CLOCK_RATE))]
+  #[case::estimated_rate(None)]
+  #[trace]
+  fn test_round_model_update_keeps_the_divergence_lengths(#[case] clock_rate: Option<f64>) -> Result<(), Report> {
+    let (state, context) = helpers::create_rate_state(BranchLengthMode::Marginal)?;
+    let state = helpers::with_two_partitions(state)?;
+    let expected = state.branch_lengths.clone();
+    let params = TimetreeParams {
+      clock_rate,
+      ..helpers::round_params(false, vec![])
+    };
+    let model_update = ModelUpdate {
+      model_names: vec![GtrModelName::JC69; 2],
+      ..ModelUpdate::default()
+    };
+
+    let (state, _) = helpers::refine_with_models(&context, state, None, &params, &model_update)?;
+
+    assert_eq!(expected, state.branch_lengths);
+    Ok(())
+  }
+
   mod helpers {
     use super::{
       AlignmentRecord, Alphabet, AlphabetName, BTreeMap, BTreeSet, BranchLengthMode, BranchModel, CLOCK_RATE, ClockFit,
       ClockFitParams, ClockInputs, ClockTree, CoalescentPrior, DateConstraint, DateConstraints, DenseReconstruction,
-      FftPlans, FinalSequences, GraphEdgeKey, GraphNodeKey, GraphSchedule, Itertools, JC69Params, LineageExpectation,
-      MarginalEdges, MaxGridPoints, NoopProgress, NwkNodeComments, NwkWriteOptions, PartitionMarginalDense,
-      PartitionSet, PiecewiseConstantFn, PosteriorSummaries, RATE_SEQUENCE_LENGTH, RATE_TEST_CLOCK_RATE, RATE_TREE,
-      RELAX, ROUND_TEST_SEED, ROUND_TEST_TC, RateWindow, Report, RoundInputs, RoundOutcome, RoundState,
-      TIME_AFTER_EVERY_SAMPLE, TimeInferenceInputs, TimetreeContext, TimetreeParams, UNARY_FASTA, UNARY_TREE,
-      apply_relaxed_clock, array, bad_leaves, branch_lengths_or_zero, btreemap, capture_ancestral_states,
-      dates_by_node, fasta_read, find_node_key_by_name, fit_clock_model, get_random_number_generator, given_times,
-      indoc, jc69, jc69_input_branch_model, leaf_seq_inputs, load_date_constraints, marginal_timetree_params, nwk_read,
-      nwk_write_str, one_mutation, refinement_round, run_timetree, unit_gammas,
+      FftPlans, GraphEdgeKey, GraphNodeKey, GraphSchedule, GtrModel, GtrModelName, Itertools, JC69Params,
+      LineageExpectation, MarginalEdges, MaxGridPoints, ModelSettings, ModelUpdate, NoopProgress, NwkNodeComments,
+      NwkWriteOptions, PartitionMarginalDense, PartitionSet, PiecewiseConstantFn, PosteriorSummaries,
+      RATE_SEQUENCE_LENGTH, RATE_TEST_CLOCK_RATE, RATE_TREE, RELAX, ROUND_TEST_SEED, ROUND_TEST_TC, RateWindow, Report,
+      Representation, RoundInputs, RoundOutcome, RoundState, TIME_AFTER_EVERY_SAMPLE, TimeInferenceInputs,
+      TimetreeContext, TimetreeParams, UNARY_FASTA, UNARY_TREE, apply_relaxed_clock, array, bad_leaves,
+      branch_lengths_or_zero, btreemap, capture_ancestral_states, dates_by_node, fasta_read, find_node_key_by_name,
+      fit_clock_model, get_random_number_generator, given_times, indoc, jc69, jc69_input_branch_model, leaf_seq_inputs,
+      load_date_constraints, marginal_timetree_params, nwk_read, nwk_write_str, one_mutation, ranged_partition_set,
+      refinement_round, run_timetree, sequence_source, unit_gammas,
     };
     use crate::optimize::indel::IndelPolicy;
     use pretty_assertions::assert_eq;
@@ -582,6 +610,31 @@ mod tests {
         RATE_TEST_CLOCK_RATE,
         mode,
       )
+    }
+
+    pub(super) fn with_two_partitions(state: RoundState) -> Result<RoundState, Report> {
+      let alphabet = Alphabet::new(AlphabetName::Nuc)?;
+      let records: Vec<AlignmentRecord> = fasta_read(rate_fasta().as_bytes(), &alphabet)?
+        .into_iter()
+        .map(AlignmentRecord::from)
+        .collect();
+      let lengths = branch_lengths_or_zero(&state.branch_lengths);
+      let source = sequence_source(alphabet, leaf_seq_inputs(&state.graph, &state.names, records))?;
+      let partitions = ranged_partition_set(
+        Representation::Dense,
+        &GtrModel::JC69(JC69Params::default()),
+        &state.graph,
+        source,
+        &["1-60", "61-1000"],
+        ModelSettings::default(),
+        &lengths,
+      )?
+      .marginal_update(&state.graph, &lengths)?
+      .0;
+      Ok(RoundState {
+        branch_model: BranchModel::Marginal(partitions),
+        ..state
+      })
     }
 
     fn rate_fasta() -> String {
@@ -750,6 +803,24 @@ mod tests {
       prior: Option<&CoalescentPrior>,
       params: &TimetreeParams,
     ) -> Result<(RoundState, RoundOutcome), Report> {
+      let partition_count = match &state.branch_model {
+        BranchModel::Marginal(partitions) => partitions.len(),
+        BranchModel::Input(_) => 0,
+      };
+      let model_update = ModelUpdate {
+        model_names: vec![GtrModelName::JC69; partition_count],
+        ..ModelUpdate::default()
+      };
+      refine_with_models(context, state, prior, params, &model_update)
+    }
+
+    pub(super) fn refine_with_models(
+      context: &TimetreeContext,
+      state: RoundState,
+      prior: Option<&CoalescentPrior>,
+      params: &TimetreeParams,
+      model_update: &ModelUpdate,
+    ) -> Result<(RoundState, RoundOutcome), Report> {
       let expectation = LineageExpectation::of_inference(&state.graph, &state.time_inference)?;
       let merger_rate = expectation.merger_rate_schedule(&PiecewiseConstantFn::new(array![], array![ROUND_TEST_TC]))?;
       let leaf_bad_branches = bad_leaves(&state.graph, &context.date_constraints, &BTreeSet::new());
@@ -757,6 +828,7 @@ mod tests {
       let inputs = RoundInputs {
         params,
         context,
+        model_update,
         leaf_bad_branches: &leaf_bad_branches,
         outliers: &outliers,
       };
@@ -809,7 +881,7 @@ mod tests {
 
     fn context(date_constraints: DateConstraints, sequence_length: usize) -> TimetreeContext {
       TimetreeContext {
-        final_sequences: FinalSequences::Skip,
+        streams_sequences: false,
         date_constraints,
         sequence_length,
         fft_plans: FftPlans::new(),

@@ -5,7 +5,7 @@ use crate::gtr::get_gtr::GtrModelName;
 use crate::optimize::gather::InitialGuessEvidence;
 use crate::optimize::params::InitialGuessMode;
 use crate::optimize::params::{OptimizeLoopSettings, TopologyOps};
-use crate::optimize::partition_rates::{fix_equal_rates, normalize_partition_rates};
+use crate::optimize::partition_rates::{fix_equal_rates, normalize_partition_rates, scale_to_rate_mean};
 use crate::optimize::run_loop::{apply_initial_guess_mode, run_optimize_loop};
 use crate::optimize::trace::OptimizeTraceRow;
 use crate::partition::alignment_sequences::assemble_sequence_mutations;
@@ -234,8 +234,8 @@ fn prepare_partitions(
 
   let (mut partitions, _) = partitions.marginal_update(graph, &branch_lengths_or_zero(branch_lengths))?;
 
-  if normalize_inferred {
-    normalize_partition_rates(&mut partitions, branch_lengths, None)?;
+  if normalize_inferred && let Some(mean) = normalize_partition_rates(&mut partitions)? {
+    scale_to_rate_mean(mean, branch_lengths, None);
   }
   let partitions = fix_equal_rates(graph, partitions, params.loop_settings.partition_rates, branch_lengths)?;
   Ok(PreparedPartitions {

@@ -5,7 +5,9 @@ mod tests {
   use crate::optimize::indel::IndelPolicy;
   use crate::optimize::loop_history::TopologyHistory;
   use crate::optimize::partition_rates::PartitionRates;
-  use crate::optimize::partition_rates::{fix_equal_rates, normalize_partition_rates, update_partition_rates};
+  use crate::optimize::partition_rates::{
+    fix_equal_rates, normalize_partition_rates, scale_to_rate_mean, update_partition_rates,
+  };
   use crate::progress::NoopProgress;
   use crate::test_utils::{Columns, TestDataset};
   use eyre::Report;
@@ -142,7 +144,9 @@ mod tests {
     let before = objective(&graph, &partitions, &branch_lengths, &indels)?;
 
     let mut normalized_branch_lengths = branch_lengths;
-    normalize_partition_rates(&mut partitions, &mut normalized_branch_lengths, Some(&mut indels))?;
+    if let Some(mean) = normalize_partition_rates(&mut partitions)? {
+      scale_to_rate_mean(mean, &mut normalized_branch_lengths, Some(&mut indels));
+    }
 
     let mean = (8.0 * 0.5 + 6.0 * 3.0) / 14.0;
     let rates = partitions.rates();
@@ -234,7 +238,9 @@ mod tests {
       mut partitions,
       ..
     } = build_set_with_model(&rate_blocks()?, dense, &GtrModel::Infer)?;
-    normalize_partition_rates(&mut partitions, &mut branch_lengths, None)?;
+    if let Some(mean) = normalize_partition_rates(&mut partitions)? {
+      scale_to_rate_mean(mean, &mut branch_lengths, None);
+    }
     assert_ne!(vec![1.0, 1.0], partitions.rates());
 
     let partitions = fix_equal_rates(&graph, partitions, PartitionRates::Equal, &branch_lengths)?;

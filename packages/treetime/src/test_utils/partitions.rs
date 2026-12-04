@@ -56,3 +56,34 @@ pub(crate) fn codon_partition_set(
   let SplitInput { partitions, models, .. } = codon_positions_input(sources, model)?.split()?;
   build_partition_set(representation, graph, partitions, models, branch_lengths, &NoopProgress)
 }
+
+pub(crate) fn ranged_partition_set(
+  representation: Representation,
+  model: &GtrModel,
+  graph: &Graph,
+  source: SequenceSource,
+  ranges: &[&str],
+  models: ModelSettings,
+  branch_lengths: &EdgeMap<f64>,
+) -> Result<PartitionSet, Report> {
+  let entries: Vec<PartitionEntry> = ranges
+    .iter()
+    .map(|range| {
+      Ok(PartitionEntry {
+        name: None,
+        alignment: Some(1),
+        sites: Some(vec![SiteRange::from_str(range)?]),
+        model: model.clone(),
+      })
+    })
+    .try_collect::<_, _, Report>()?;
+  let lengths = [source.length];
+  let partitions = resolve_partitions(&entries, &lengths, model, Some(source.alphabet.name()))?.plans;
+  let input = SequenceInput {
+    alignments: vec![source],
+    partitions,
+    models,
+  };
+  let SplitInput { partitions, models, .. } = input.split()?;
+  build_partition_set(representation, graph, partitions, models, branch_lengths, &NoopProgress)
+}

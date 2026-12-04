@@ -13,6 +13,7 @@ pub(crate) mod loop_history;
 pub(super) mod method_brent;
 pub(super) mod method_newton;
 pub mod params;
+pub(crate) mod partition_models;
 pub mod partition_rates;
 pub mod pipeline;
 pub(super) mod run_loop;

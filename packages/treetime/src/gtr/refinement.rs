@@ -185,7 +185,7 @@ fn infer_gtr(
   build_gtr_from_inference(n_states, &result)
 }
 
-fn build_gtr_from_inference(n_states: usize, result: &InferGtrResult) -> Result<GTR, Report> {
+pub(crate) fn build_gtr_from_inference(n_states: usize, result: &InferGtrResult) -> Result<GTR, Report> {
   GTR::builder()
     .n_states(n_states)
     .mu(result.mu)

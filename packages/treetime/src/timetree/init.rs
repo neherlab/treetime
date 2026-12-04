@@ -2,6 +2,7 @@ use crate::clock::clock_regression::{ClockFit, ClockFitResult};
 use crate::clock::gaussian::{GaussianClock, GaussianTree};
 use crate::coalescent::mean_field::{CoalescentPrior, LineageExpectation};
 use crate::coalescent::skyline::SkylineParams;
+use crate::optimize::partition_models::ModelUpdate;
 use crate::progress::LogSink;
 use crate::timetree::coalescent_timescale::{CoalescentMode, CoalescentSetup, LineageModel, coalescent_timescale};
 use crate::timetree::inference::bad_branches::bad_leaves;
@@ -27,6 +28,7 @@ const SIGNAL_RATE_FLOOR_FRACTION: f64 = 0.1;
 pub(crate) fn initialize(
   params: &TimetreeParams,
   context: &TimetreeContext,
+  model_update: &ModelUpdate,
   pre_loop: PreLoopState,
   log: &dyn LogSink,
 ) -> Result<InitialRound, Report> {
@@ -58,6 +60,7 @@ pub(crate) fn initialize(
   let inputs = RoundInputs {
     params,
     context,
+    model_update,
     leaf_bad_branches: &leaf_bad_branches,
     outliers: &outliers,
   };

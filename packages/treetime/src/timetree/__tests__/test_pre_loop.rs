@@ -18,7 +18,7 @@ mod tests {
   use crate::timetree::branch_model::BranchModel;
   use crate::timetree::inference::bad_branches::bad_leaves;
   use crate::timetree::inference::result::given_times;
-  use crate::timetree::params::{FinalSequences, TimetreeContext, TimetreeParams};
+  use crate::timetree::params::{TimetreeContext, TimetreeParams};
   use crate::timetree::pre_loop::{ClockOutliers, PreLoopInputs, PreLoopState, run_pre_loop};
   use eyre::Report;
   use indoc::indoc;
@@ -75,7 +75,7 @@ mod tests {
     )?);
     let date_constraints = point_date_constraints(&graph, &names, &[("A", 2010.0), ("B", 2011.0), ("C", 2012.0)]);
     let context = TimetreeContext {
-      final_sequences: FinalSequences::Skip,
+      streams_sequences: false,
       date_constraints,
       sequence_length: 16,
       fft_plans: FftPlans::new(),
@@ -133,7 +133,7 @@ mod tests {
     let graph = nwk_parsed.graph;
     let date_constraints = point_date_constraints(&graph, &names, &helpers::TIP_DATES);
     let context = TimetreeContext {
-      final_sequences: FinalSequences::Skip,
+      streams_sequences: false,
       date_constraints,
       sequence_length: helpers::SEQUENCE_LENGTH, fft_plans: FftPlans::new(),
     };

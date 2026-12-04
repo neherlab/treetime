@@ -4,6 +4,7 @@ use crate::clock::date_constraints::load_date_constraints;
 use crate::error::OperationError;
 use crate::optimize::indel::IndelPolicy;
 use crate::optimize::params::{BranchOptMethod, InitialGuessMode, OptimizeLoopSettings, TopologyOps};
+use crate::optimize::partition_models::{ModelUpdate, update_partition_models};
 use crate::optimize::partition_rates::PartitionRates;
 use crate::optimize::pipeline::{OptimizeInput, OptimizeParams, OptimizedGraph, optimize_graph, optimize_results};
 use crate::partition::result::{AlignmentResult, PartitionResult};
@@ -16,8 +17,8 @@ use crate::timetree::inference::backward_pass::ParentMessages;
 use crate::timetree::inference::bad_branches::bad_leaves;
 use crate::timetree::inference::result::{PosteriorSummaries, date_branch_lengths};
 use crate::timetree::inference::runner::{
-  CLOCK_BRANCH_LENGTH_DAMPING, TimeInferenceInputs, blended_clock_branch_lengths, run_timetree_with,
-  timetree_branch_lengths,
+  CLOCK_BRANCH_LENGTH_DAMPING, CLOCK_BRANCH_LENGTH_UNDAMPED, TimeInferenceInputs, blended_clock_branch_lengths,
+  run_timetree_with, timetree_branch_lengths,
 };
 use eyre::WrapErr;
 use std::collections::BTreeSet;
@@ -56,6 +57,7 @@ pub fn run_segment_timetree(
   let date_constraints = load_date_constraints(&dates, &graph, log)
     .wrap_err("Failed to load date constraints")
     .map_err(OperationError::InvalidInput)?;
+  let shared = sequences.models.shared;
   let optimize_input = OptimizeInput {
     graph,
     names,
@@ -73,6 +75,11 @@ pub fn run_segment_timetree(
     indel_rates,
     ..
   } = optimize_graph(&segment_optimize_params(params), optimize_input, cancel, stages, log)?;
+  let model_update = ModelUpdate {
+    shared,
+    model_names: model_names.clone(),
+    rates: params.partition_rates,
+  };
 
   cancel.check().map_err(OperationError::classify)?;
   stages.report("Time inference", 0.6, "");
@@ -133,14 +140,38 @@ pub fn run_segment_timetree(
       &gammas,
       log,
     );
-    branch_model = branch_model
-      .marginal_update(
-        &graph,
-        &timetree_branch_lengths(&graph, &branch_lengths, &clock_lengths),
-      )
-      .map_err(OperationError::classify)?;
+    let round_lengths = timetree_branch_lengths(&graph, &branch_lengths, &clock_lengths);
+    let BranchModel::Marginal(partitions) = branch_model
+      .marginal_update(&graph, &round_lengths)
+      .map_err(OperationError::classify)?
+    else {
+      return Err(OperationError::classify(make_report!(
+        "The timetree of segment trees lost its marginal reconstruction"
+      )));
+    };
+    progress_info!(log, "Updating the substitution models on the clock branch lengths");
+    branch_model = BranchModel::Marginal(
+      update_partition_models(partitions, &graph, &round_lengths, &model_update, log)
+        .map_err(OperationError::classify)?,
+    );
   };
-  let BranchModel::Marginal(partitions) = branch_model else {
+  progress_info!(log, "## Final round: marginal reconstruction on the final dates");
+  let clock_lengths = blended_clock_branch_lengths(
+    &graph,
+    params.clock_rate,
+    CLOCK_BRANCH_LENGTH_UNDAMPED,
+    &clock_lengths,
+    &inference.node_times(),
+    &gammas,
+    log,
+  );
+  let BranchModel::Marginal(partitions) = branch_model
+    .marginal_update(
+      &graph,
+      &timetree_branch_lengths(&graph, &branch_lengths, &clock_lengths),
+    )
+    .map_err(OperationError::classify)?
+  else {
     return Err(OperationError::classify(make_report!(
       "The timetree of segment trees lost its marginal reconstruction"
     )));

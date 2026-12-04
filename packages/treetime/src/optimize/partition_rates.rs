@@ -19,23 +19,33 @@ pub(crate) fn update_partition_rates(
   indels: Option<&mut EdgeIndels>,
   log: &dyn LogSink,
 ) -> Result<PartitionSet, Report> {
-  let lengths = branch_lengths_or_zero(branch_lengths);
-  let estimates = mode.estimates(&partitions);
-  let partitions = if estimates {
-    partitions.estimate_rates(graph, &lengths, RateRangeEdge::LowerCostEnd, log)?
-  } else {
-    partitions
-  };
-  let mut partitions = partitions.estimate_gamma_shapes(graph, &lengths, log)?;
-  if !estimates {
+  let mut partitions = step_partition_rates(graph, partitions, mode, &branch_lengths_or_zero(branch_lengths), log)?;
+  if !mode.estimates(&partitions) {
     return Ok(partitions);
   }
-  normalize_partition_rates(&mut partitions, branch_lengths, indels)?;
+  if let Some(mean) = normalize_partition_rates(&mut partitions)? {
+    scale_to_rate_mean(mean, branch_lengths, indels);
+  }
   debug!(
     "Relative rates of the alignments: {}",
     partitions.rates().iter().map(|rate| format!("{rate:.6}")).join(", ")
   );
   Ok(partitions)
+}
+
+pub(crate) fn step_partition_rates(
+  graph: &Graph,
+  partitions: PartitionSet,
+  mode: PartitionRates,
+  branch_lengths: &EdgeMap<f64>,
+  log: &dyn LogSink,
+) -> Result<PartitionSet, Report> {
+  let partitions = if mode.estimates(&partitions) {
+    partitions.estimate_rates(graph, branch_lengths, RateRangeEdge::LowerCostEnd, log)?
+  } else {
+    partitions
+  };
+  partitions.estimate_gamma_shapes(graph, branch_lengths, log)
 }
 
 pub(crate) fn fix_equal_rates(
@@ -65,7 +75,7 @@ pub enum PartitionRates {
 }
 
 impl PartitionRates {
-  fn estimates(self, partitions: &PartitionSet) -> bool {
+  pub(crate) fn estimates(self, partitions: &PartitionSet) -> bool {
     self == Self::Estimate && partitions.len() > 1
   }
 
@@ -74,24 +84,21 @@ impl PartitionRates {
   }
 }
 
-pub(crate) fn normalize_partition_rates(
-  partitions: &mut PartitionSet,
+pub(crate) fn normalize_partition_rates(partitions: &mut PartitionSet) -> Result<Option<f64>, Report> {
+  scale_rates_to_unit_mean(&mut partitions.lengths_and_gtrs_mut())
+}
+
+pub(crate) fn scale_to_rate_mean(
+  mean: f64,
   branch_lengths: &mut EdgeMap<Option<f64>>,
   indels: Option<&mut EdgeIndels>,
-) -> Result<(), Report> {
-  let mut partitions = partitions.lengths_and_gtrs_mut();
-  let Some(total_average) = scale_rates_to_unit_mean(&mut partitions)? else {
-    return Ok(());
-  };
-
+) {
   for value in branch_lengths.values_mut().flatten() {
-    *value *= total_average;
+    *value *= mean;
   }
-
   if let Some(indels) = indels {
-    indels.divide_rates(total_average);
+    indels.divide_rates(mean);
   }
-  Ok(())
 }
 
 pub(crate) fn scale_rates_to_unit_mean(partitions: &mut [(usize, &mut GTR)]) -> Result<Option<f64>, Report> {

@@ -1,6 +1,7 @@
 use crate::gtr::gamma::{GammaRates, INITIAL_GAMMA_SHAPE};
 use crate::gtr::gamma_shape::{ShapeEstimate, optimize_gamma_shape};
 use crate::gtr::gtr::GTR;
+use crate::gtr::infer_gtr::common::MutationCounts;
 use crate::gtr::partition_model::PartitionModel;
 use crate::gtr::refinement::RateRangeEdge;
 use crate::partition::assembly::{AlignmentGroup, alignment_groups};
@@ -261,6 +262,33 @@ impl PartitionSet {
           .collect::<Result<_, Report>>()?,
       ),
     })
+  }
+
+  pub(crate) fn transition_counts(
+    &self,
+    indices: &[usize],
+    graph: &Graph,
+    branch_lengths: &EdgeMap<f64>,
+  ) -> Result<Vec<MutationCounts>, Report> {
+    let partitions = self.iter().collect_vec();
+    indices
+      .iter()
+      .map(|&index| partitions[index].transition_counts(graph, branch_lengths))
+      .collect()
+  }
+
+  pub(crate) fn set_gtrs(&mut self, gtrs: Vec<(usize, GTR)>) -> Result<(), Report> {
+    let mut models = self.lengths_and_gtrs_mut();
+    for (index, gtr) in gtrs {
+      let Some((_, model_gtr)) = models.get_mut(index) else {
+        return make_internal_error!(
+          "Cannot set the model of partition {index} of a set with {} partitions",
+          models.len()
+        );
+      };
+      **model_gtr = gtr;
+    }
+    Ok(())
   }
 
   pub(crate) fn rates(&self) -> Vec<f64> {

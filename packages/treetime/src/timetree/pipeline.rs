@@ -13,6 +13,8 @@ use crate::coalescent::mean_field::CoalescentPrior;
 use crate::coalescent::population_size::effective_population_size;
 use crate::error::OperationError;
 use crate::gtr::get_gtr::{GtrModel, GtrModelName};
+use crate::gtr::shared_params::SharedParams;
+use crate::optimize::partition_models::ModelUpdate;
 use crate::optimize::partition_rates::fix_equal_rates;
 use crate::partition::alignment_sequences::{ImputedReconstruction, StreamOptions, stream_alignment_sequences};
 use crate::partition::create::Representation;
@@ -33,12 +35,11 @@ use crate::timetree::convergence::optimizer::TraceSink;
 use crate::timetree::dates_outside_input::dates_outside_input_dates;
 use crate::timetree::inference::input_branch_length::{InputBranchSetup, input_branch_model};
 use crate::timetree::inference::result::date_branch_lengths;
-use crate::timetree::inference::runner::timetree_branch_lengths;
 use crate::timetree::init::{
   GaussianRateTree, StartRateFloor, clock_fit_or_gaussian_rate, initialize, timetree_gaussian_clock,
 };
 use crate::timetree::optimization::reroot::{DatedFit, reroot_and_fit_to_dates};
-use crate::timetree::params::{BranchLengthMode, FinalSequences, TimetreeContext, TimetreeParams};
+use crate::timetree::params::{BranchLengthMode, TimetreeContext, TimetreeParams};
 use crate::timetree::pre_loop::{ClockOutliers, PreLoopInputs, PreLoopState, find_clock_outliers, run_pre_loop};
 use crate::timetree::refinement_loop::run_refinement_loop;
 use crate::timetree::round::{RoundInputs, RoundState, final_marginal_round, infer_final_times};
@@ -90,9 +91,15 @@ pub fn run(
   let BranchModelSetup {
     alignments,
     model_names,
+    shared,
     branch_model,
     input_reconstruction,
   } = initialize_branch_model(params, &context, &graph, &branch_lengths, sequences, log)?;
+  let model_update = ModelUpdate {
+    shared,
+    model_names: model_names.clone(),
+    rates: params.partition_rates,
+  };
   let pre_loop_inputs = PreLoopInputs {
     params,
     context: &context,
@@ -110,10 +117,11 @@ pub fn run(
   )
   .map_err(OperationError::classify)?;
 
-  let initial = initialize(params, &context, pre_loop, log).map_err(OperationError::classify)?;
+  let initial = initialize(params, &context, &model_update, pre_loop, log).map_err(OperationError::classify)?;
   let round_inputs = RoundInputs {
     params,
     context: &context,
+    model_update: &model_update,
     leaf_bad_branches: &initial.leaf_bad_branches,
     outliers: &initial.outliers,
   };
@@ -159,7 +167,6 @@ fn assemble_output(
     branch_model,
     branch_lengths,
     clock_model,
-    clock_branch_lengths,
     time_inference,
     ..
   } = results.state;
@@ -169,7 +176,6 @@ fn assemble_output(
     &graph,
     branch_model,
     &branch_lengths,
-    &timetree_branch_lengths(&graph, &branch_lengths, &clock_branch_lengths),
     log,
   )?;
   let node_dates = time_inference.node_times();
@@ -376,16 +382,8 @@ fn prepare_inputs(
     DateConstraints::default()
   };
 
-  let final_sequences = if !params.sequence_outputs_requested || params.branch_length_mode != BranchLengthMode::Marginal
-  {
-    FinalSequences::Skip
-  } else if params.confidence {
-    FinalSequences::FromLastRound
-  } else {
-    FinalSequences::AfterMarginalUpdate
-  };
   Ok(TimetreeContext {
-    final_sequences,
+    streams_sequences: params.sequence_outputs_requested && params.branch_length_mode == BranchLengthMode::Marginal,
     date_constraints,
     sequence_length,
     fft_plans: FftPlans::new(),
@@ -465,6 +463,7 @@ fn initialize_branch_model(
       Ok(BranchModelSetup {
         alignments: vec![],
         model_names: vec![],
+        shared: SharedParams::default(),
         branch_model: BranchModel::Input(model),
         input_reconstruction: reconstruction,
       })
@@ -486,6 +485,7 @@ fn initialize_branch_model(
         partitions,
         models,
       } = split;
+      let shared = models.shared;
       let partitions = build_partition_set(
         representation,
         graph,
@@ -503,6 +503,7 @@ fn initialize_branch_model(
       Ok(BranchModelSetup {
         alignments,
         model_names,
+        shared,
         branch_model: BranchModel::Marginal(partitions),
         input_reconstruction: None,
       })
@@ -513,6 +514,7 @@ fn initialize_branch_model(
 struct BranchModelSetup {
   alignments: Vec<AlignmentInfo>,
   model_names: Vec<GtrModelName>,
+  shared: SharedParams,
   branch_model: BranchModel,
   input_reconstruction: Option<PartitionSet>,
 }
@@ -613,9 +615,6 @@ fn refine_final_times(
     (None, NodeMap::new())
   };
 
-  if params.confidence {
-    progress_info!(log, "### Final round: marginal reconstruction for confidence intervals");
-  }
   let (state, time_inference) = if let Some(central) = central {
     (state, central)
   } else {
@@ -624,14 +623,10 @@ fn refine_final_times(
     let time_inference = infer_final_times(inputs, final_prior, &state, log)?;
     (state, time_inference)
   };
-  let state = if params.confidence {
-    final_marginal_round(time_inference, state, log)?
-  } else {
-    RoundState {
-      time_inference,
-      ..state
-    }
-  };
+  if state.branch_model.is_marginal() {
+    progress_info!(log, "### Final round: marginal reconstruction on the final dates");
+  }
+  let state = final_marginal_round(time_inference, state, log)?;
 
   Ok(FinalTimes {
     state,
@@ -711,7 +706,6 @@ fn final_partition_results(
   graph: &Graph,
   branch_model: BranchModel,
   divergence_branch_lengths: &EdgeMap<Option<f64>>,
-  final_branch_lengths: &EdgeMap<f64>,
   log: &dyn LogSink,
 ) -> Result<(Vec<AlignmentResult>, Vec<PartitionResult>), OperationError> {
   let FinalInputs {
@@ -730,16 +724,7 @@ fn final_partition_results(
     }
     return Ok((vec![], vec![]));
   };
-  let partitions = match context.final_sequences {
-    FinalSequences::AfterMarginalUpdate => {
-      partitions
-        .marginal_update(graph, final_branch_lengths)
-        .map_err(OperationError::classify)?
-        .0
-    },
-    FinalSequences::Skip | FinalSequences::FromLastRound => partitions,
-  };
-  let streams_sequences = !matches!(context.final_sequences, FinalSequences::Skip);
+  let streams_sequences = context.streams_sequences;
   let indels = params
     .indel_policy
     .edge_indels(graph, &partitions, divergence_branch_lengths)

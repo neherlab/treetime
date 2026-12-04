@@ -33,7 +33,12 @@ mod tests {
       (split.edges, split.total_length, split.numbers)
     );
     pretty_assert_map_abs_diff_eq!(whole.node_dates, split.node_dates, epsilon = 1e-8);
-    pretty_assert_abs_diff_eq!(whole.log_lh, split.log_lh, epsilon = 1e-8);
+    pretty_assert_abs_diff_eq!(
+      whole.log_lh,
+      split.log_lh,
+      epsilon = 1e-7,
+      "the final reconstruction runs on the final dates, which may differ by 1e-8 years; the ebola log-likelihood changes by about 2.6 per year of date"
+    );
     Ok(())
   }
 

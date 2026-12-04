@@ -39,17 +39,10 @@ pub struct TimetreeParams {
 }
 
 pub(crate) struct TimetreeContext {
-  pub final_sequences: FinalSequences,
+  pub streams_sequences: bool,
   pub date_constraints: DateConstraints,
   pub sequence_length: usize,
   pub fft_plans: FftPlans,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum FinalSequences {
-  Skip,
-  FromLastRound,
-  AfterMarginalUpdate,
 }
 
 #[derive(Copy, Debug, Clone, Display, PartialEq, Eq, PartialOrd, Ord)]

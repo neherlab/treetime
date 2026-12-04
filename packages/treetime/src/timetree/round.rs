@@ -3,6 +3,7 @@ use crate::clock::clock_model::ClockModel;
 use crate::clock::clock_regression::{ClockFit, ClockFitParams, ClockRegressionPoint, ClockTree, fit_clock_model};
 use crate::clock::clock_state::ClockInputs;
 use crate::coalescent::mean_field::CoalescentPrior;
+use crate::optimize::partition_models::{ModelUpdate, update_partition_models};
 use crate::progress::LogSink;
 use crate::progress_info;
 use crate::timetree::branch_model::BranchModel;
@@ -225,7 +226,7 @@ fn refresh_times(
   if state.branch_model.is_marginal() {
     progress_info!(log, "Updating ancestral sequences via marginal reconstruction");
   }
-  let mut state = state.marginal_update()?;
+  let mut state = state.marginal_update()?.update_models(inputs.model_update, log)?;
   drop(mem::take(&mut state.time_inference));
   let time_inference = infer_times(inputs, prior, topology_changed, &state, log)?;
   Ok(
@@ -408,11 +409,27 @@ impl RoundState {
     let branch_model = self.branch_model.marginal_update(&self.graph, &timetree_lengths)?;
     Ok(Self { branch_model, ..self })
   }
+
+  fn update_models(self, update: &ModelUpdate, log: &dyn LogSink) -> Result<Self, Report> {
+    match self.branch_model {
+      BranchModel::Marginal(partitions) => {
+        progress_info!(log, "Updating the substitution models on the clock branch lengths");
+        let clock_lengths = timetree_branch_lengths(&self.graph, &self.branch_lengths, &self.clock_branch_lengths);
+        let partitions = update_partition_models(partitions, &self.graph, &clock_lengths, update, log)?;
+        Ok(Self {
+          branch_model: BranchModel::Marginal(partitions),
+          ..self
+        })
+      },
+      branch_model @ BranchModel::Input(_) => Ok(Self { branch_model, ..self }),
+    }
+  }
 }
 
 pub(crate) struct RoundInputs<'a> {
   pub params: &'a TimetreeParams,
   pub context: &'a TimetreeContext,
+  pub model_update: &'a ModelUpdate,
   pub leaf_bad_branches: &'a NodeMap<bool>,
   pub outliers: &'a BTreeSet<GraphNodeKey>,
 }

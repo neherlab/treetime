@@ -1,0 +1,329 @@
+#[cfg(test)]
+mod tests {
+  use crate::gtr::get_gtr::{GtrModel, GtrModelName, JC69Params};
+  use crate::gtr::gtr::Mu;
+  use crate::gtr::infer_gtr::common::{GtrSharing, InferGtrOptions, InferGtrResult, infer_gtr_group};
+  use crate::gtr::refinement::build_gtr_from_inference;
+  use crate::optimize::partition_models::{ModelUpdate, update_partition_models};
+  use crate::optimize::partition_rates::{PartitionRates, step_partition_rates};
+  use crate::partition::split::ModelSettings;
+  use crate::progress::NoopProgress;
+  use eyre::Report;
+  use helpers::{CHERRY_LENGTHS, cherry, jc69_distance, ratio_standard_error, simulated_cherry, single_partition};
+  use pretty_assertions::assert_eq;
+  use treetime_utils::cast::ToF64Exact;
+  use treetime_utils::{pretty_assert_abs_diff_eq, pretty_assert_relative_eq};
+
+  #[test]
+  fn test_update_partition_models_fits_the_closed_form_jc69_rate_ratio() -> Result<(), Report> {
+    let (counts, sites) = ([10, 50], [100, 200]);
+    let cherry = cherry(
+      &counts,
+      &sites,
+      &GtrModel::JC69(JC69Params::default()),
+      ModelSettings::default(),
+    )?;
+    let update = ModelUpdate {
+      model_names: vec![GtrModelName::JC69; 2],
+      ..ModelUpdate::default()
+    };
+
+    let partitions = update_partition_models(
+      cherry.partitions,
+      &cherry.graph,
+      &cherry.lengths,
+      &update,
+      &NoopProgress,
+    )?;
+
+    let rates = partitions.rates();
+    let distances = [0, 1].map(|p| jc69_distance(counts[p].to_f64_exact() / sites[p].to_f64_exact()));
+    let expected_ratio = distances[0] / distances[1];
+    pretty_assert_relative_eq!(expected_ratio, rates[0] / rates[1], max_relative = 1e-7);
+    let mean =
+      (sites[0].to_f64_exact() * rates[0] + sites[1].to_f64_exact() * rates[1]) / (sites[0] + sites[1]).to_f64_exact();
+    pretty_assert_abs_diff_eq!(1.0, mean, epsilon = 1e-12);
+    Ok(())
+  }
+
+  #[test]
+  #[expect(clippy::float_cmp, reason = "a run with one partition keeps its rate at exactly 1")]
+  fn test_update_partition_models_one_partition_keeps_rate_and_fits_w_and_pi_from_expected_counts() -> Result<(), Report>
+  {
+    let fixture = single_partition()?;
+    let counts = fixture
+      .partitions
+      .transition_counts(&[0], &fixture.graph, &fixture.lengths)?;
+    let result = infer_gtr_group(
+      &[&counts[0]],
+      GtrSharing::default(),
+      &InferGtrOptions::default(),
+      &NoopProgress,
+    )?
+    .remove(0);
+    let expected = build_gtr_from_inference(
+      4,
+      &InferGtrResult {
+        mu: Mu::Normalized(1.0),
+        ..result
+      },
+    )?;
+    let update = ModelUpdate {
+      model_names: vec![GtrModelName::Infer],
+      ..ModelUpdate::default()
+    };
+
+    let partitions = update_partition_models(
+      fixture.partitions,
+      &fixture.graph,
+      &fixture.lengths,
+      &update,
+      &NoopProgress,
+    )?;
+
+    let actual = partitions
+      .iter()
+      .next()
+      .expect("the set has one partition")
+      .gtr()
+      .clone();
+    assert_eq!(1.0, actual.mu());
+    assert_eq!(expected.W(), actual.W());
+    assert_eq!(expected.pi(), actual.pi());
+    Ok(())
+  }
+
+  #[test]
+  fn test_update_partition_models_rate_and_shape_step_does_not_lower_the_log_lh() -> Result<(), Report> {
+    let models = ModelSettings {
+      gamma_categories: 4,
+      ..ModelSettings::default()
+    };
+    let cherry = cherry(&[10, 50], &[100, 200], &GtrModel::JC69(JC69Params::default()), models)?;
+    let (partitions, before) = cherry.partitions.marginal_update(&cherry.graph, &cherry.lengths)?;
+
+    let stepped = step_partition_rates(
+      &cherry.graph,
+      partitions,
+      PartitionRates::Estimate,
+      &cherry.lengths,
+      &NoopProgress,
+    )?;
+
+    let (_, after) = stepped.marginal_update(&cherry.graph, &cherry.lengths)?;
+    assert!(
+      after.value() >= before.value(),
+      "the step lowered the log-likelihood from {} to {}",
+      before.value(),
+      after.value()
+    );
+    Ok(())
+  }
+
+  #[test]
+  fn test_update_partition_models_recovers_a_simulated_rate_ratio() -> Result<(), Report> {
+    let true_rates = [0.5, 1.5];
+    let cherry = simulated_cherry(true_rates, 3000)?;
+    let update = ModelUpdate {
+      model_names: vec![GtrModelName::JC69; 2],
+      ..ModelUpdate::default()
+    };
+
+    let partitions = update_partition_models(
+      cherry.partitions,
+      &cherry.graph,
+      &cherry.lengths,
+      &update,
+      &NoopProgress,
+    )?;
+
+    let rates = partitions.rates();
+    let expected_ratio = true_rates[1] / true_rates[0];
+    let standard_error = ratio_standard_error(true_rates, CHERRY_LENGTHS, 3000);
+    let deviation = (rates[1] / rates[0] - expected_ratio).abs();
+    assert!(
+      deviation < 4.0 * standard_error,
+      "the fitted ratio {} lies {deviation} from {expected_ratio}, more than 4 standard errors of {standard_error}",
+      rates[1] / rates[0]
+    );
+    Ok(())
+  }
+
+  mod helpers {
+    use crate::alphabet::alphabet::Alphabet;
+    use crate::branch_lengths::branch_lengths_or_zero;
+    use crate::gtr::get_gtr::{GtrModel, JC69Params};
+    use crate::partition::create::Representation;
+    use crate::partition::set::PartitionSet;
+    use crate::partition::split::ModelSettings;
+    use crate::test_utils::{leaf_seq_inputs, ranged_partition_set, sequence_source};
+    use eyre::Report;
+    use rand::{Rng, RngExt};
+    use treetime_graph::graph::Graph;
+    use treetime_graph::key_map::EdgeMap;
+    use treetime_io::nwk::nwk_read;
+    use treetime_primitives::{AlignmentRecord, Seq};
+    use treetime_utils::cast::ToF64Exact;
+    use treetime_utils::sync::random::get_random_number_generator;
+
+    const CHERRY: &str = "(A:0.1,B:0.2)R;";
+    pub(super) const CHERRY_LENGTHS: [f64; 2] = [0.1, 0.2];
+    const SIMULATION_SEED: u64 = 20261204;
+    const BASES: [u8; 4] = *b"ACGT";
+
+    pub(super) struct Cherry {
+      pub(super) graph: Graph,
+      pub(super) lengths: EdgeMap<f64>,
+      pub(super) partitions: PartitionSet,
+    }
+
+    pub(super) fn cherry(
+      differences: &[usize],
+      sites: &[usize],
+      model: &GtrModel,
+      models: ModelSettings,
+    ) -> Result<Cherry, Report> {
+      let a = "A".repeat(sites.iter().sum());
+      let b: String = differing_sites(differences, sites).collect();
+      cherry_with_sequences(&a, &b, sites, model, models)
+    }
+
+    pub(super) fn simulated_cherry(rates: [f64; 2], sites: usize) -> Result<Cherry, Report> {
+      let mut rng = get_random_number_generator(SIMULATION_SEED);
+      let mut a = String::new();
+      let mut b = String::new();
+      for rate in rates {
+        for _ in 0..sites {
+          let root = rng.random_range(0..4);
+          a.push(char::from(BASES[evolve(&mut rng, root, rate * CHERRY_LENGTHS[0])]));
+          b.push(char::from(BASES[evolve(&mut rng, root, rate * CHERRY_LENGTHS[1])]));
+        }
+      }
+      cherry_with_sequences(
+        &a,
+        &b,
+        &[sites, sites],
+        &GtrModel::JC69(JC69Params::default()),
+        ModelSettings::default(),
+      )
+    }
+
+    pub(super) fn single_partition() -> Result<Cherry, Report> {
+      let parsed = nwk_read("((A:0.08,B:0.12)AB:0.05,(C:0.1,D:0.07)CD:0.04)R;".as_bytes())?;
+      let records = [
+        ("A", "ACGTTGCAACGTAAGGCCTTACGGTACCAGTA"),
+        ("B", "ACGATGCAACTTAAGGCCTAACGGTACCAGTT"),
+        ("C", "ACCTTGGAACGTAAGCCCTTACGCTACGAGTA"),
+        ("D", "TCCTTGGAACGAAAGCCGTTACGCTACGAGCA"),
+      ];
+      let records = records
+        .iter()
+        .map(|(name, seq)| {
+          Ok(AlignmentRecord {
+            name: (*name).to_owned(),
+            seq: Seq::try_from_str(seq)?,
+          })
+        })
+        .collect::<Result<Vec<_>, Report>>()?;
+      let lengths = branch_lengths_or_zero(&parsed.branch_lengths);
+      let source = sequence_source(
+        Alphabet::default(),
+        leaf_seq_inputs(&parsed.graph, &parsed.names, records),
+      )?;
+      let partitions = ranged_partition_set(
+        Representation::Dense,
+        &GtrModel::Infer,
+        &parsed.graph,
+        source,
+        &["1-32"],
+        ModelSettings::default(),
+        &lengths,
+      )?
+      .marginal_update(&parsed.graph, &lengths)?
+      .0;
+      Ok(Cherry {
+        graph: parsed.graph,
+        lengths,
+        partitions,
+      })
+    }
+
+    pub(super) fn jc69_distance(p_distance: f64) -> f64 {
+      -0.75 * (1.0 - 4.0 / 3.0 * p_distance).ln()
+    }
+
+    pub(super) fn ratio_standard_error(rates: [f64; 2], lengths: [f64; 2], sites: usize) -> f64 {
+      let total = lengths[0] + lengths[1];
+      let relative_variance: f64 = rates
+        .iter()
+        .map(|rate| {
+          let distance = rate * total;
+          let p = 0.75 * (1.0 - (-4.0 / 3.0 * distance).exp());
+          let slope = 1.0 / (1.0 - 4.0 / 3.0 * p);
+          slope * slope * p * (1.0 - p) / sites.to_f64_exact() / (distance * distance)
+        })
+        .sum();
+      rates[1] / rates[0] * relative_variance.sqrt()
+    }
+
+    fn cherry_with_sequences(
+      a: &str,
+      b: &str,
+      sites: &[usize],
+      model: &GtrModel,
+      models: ModelSettings,
+    ) -> Result<Cherry, Report> {
+      let parsed = nwk_read(CHERRY.as_bytes())?;
+      let records = vec![
+        AlignmentRecord {
+          name: "A".to_owned(),
+          seq: Seq::try_from_str(a)?,
+        },
+        AlignmentRecord {
+          name: "B".to_owned(),
+          seq: Seq::try_from_str(b)?,
+        },
+      ];
+      let lengths = branch_lengths_or_zero(&parsed.branch_lengths);
+      let source = sequence_source(
+        Alphabet::default(),
+        leaf_seq_inputs(&parsed.graph, &parsed.names, records),
+      )?;
+      let &[first, second] = sites else {
+        panic!("the cherry has two partitions, got {} site counts", sites.len());
+      };
+      let ranges = [format!("1-{first}"), format!("{}-{}", first + 1, first + second)];
+      let ranges = [ranges[0].as_str(), ranges[1].as_str()];
+      let partitions = ranged_partition_set(
+        Representation::Dense,
+        model,
+        &parsed.graph,
+        source,
+        &ranges,
+        models,
+        &lengths,
+      )?;
+      Ok(Cherry {
+        graph: parsed.graph,
+        lengths,
+        partitions,
+      })
+    }
+
+    fn differing_sites<'a>(differences: &'a [usize], sites: &'a [usize]) -> impl Iterator<Item = char> + 'a {
+      differences
+        .iter()
+        .zip(sites)
+        .flat_map(|(&different, &count)| (0..count).map(move |site| if site < different { 'C' } else { 'A' }))
+    }
+
+    fn evolve(rng: &mut impl Rng, state: usize, distance: f64) -> usize {
+      let stay = 0.25 + 0.75 * (-4.0 / 3.0 * distance).exp();
+      if rng.random::<f64>() < stay {
+        state
+      } else {
+        (state + rng.random_range(1..4)) % 4
+      }
+    }
+  }
+}
