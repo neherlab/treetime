@@ -80,6 +80,7 @@ The merge, hoist, and retire steps form one per-polytomy routine (`fn resolve_po
 ## GTR Integration
 
 - [x] `--model` and `--model-params` wired through `GtrModel` for all named models and inference
+- [x] Discrete gamma rate variation across sites (`--gamma-categories K`, v1 only): each iteration fits the gamma shape of each partition after the rate step ([kb/decisions/discrete-gamma-rate-variation.md](../decisions/discrete-gamma-rate-variation.md))
 - [ ] GTR inference integrated into optimization loop (v0: `infer_gtr` parameter re-estimates model per iteration)
 - [ ] GTR rate optimization (v0: `optimize_gtr_rate()` optimizes overall substitution rate mu)
 

@@ -41,6 +41,7 @@
 
 - [x] One partition per `--alignment` file, or one per `--partition` entry over a set of sites of a file, each with its own model and reconstruction ([kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md))
 - [x] In a file with two or more partitions, the inferred rates are scaled to a site-weighted mean of 1 over the inferred partitions, and named models keep their rate; the input branch lengths stay unchanged
+- [x] Discrete gamma rate variation across sites with `--method-anc marginal` (`--gamma-categories K`, v1 only): each partition fits its gamma shape on the input branch lengths, and the node states weight each rate category by its posterior probability at the site ([kb/decisions/discrete-gamma-rate-variation.md](../decisions/discrete-gamma-rate-variation.md))
 - [x] `--partition`, `--partition-by`, `--gamma-categories` and `--shared-params` with `--method-anc parsimony` stop with an argument error (parsimony uses no model)
 - [x] For the most likely reconstruction, a run with several files equals separate single-file runs, and the log-likelihood is their sum. Posterior sampling (`--sample-from-profile` with `root` or `all`) draws from one random generator per run, partition after partition in partition order. A sampled result therefore depends on the order of the partitions, and every partition after the first draws other values than in a separate run with the same seed
 - [x] Each file keeps its own short-branch floor, shared by all partitions of the file
