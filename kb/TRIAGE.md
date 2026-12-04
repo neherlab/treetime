@@ -101,6 +101,9 @@ Each line names the issue and the options that a maintainer must choose from.
 - **[kb/issues/N-utils-softmax-all-neg-inf-returns-uniform.md](issues/N-utils-softmax-all-neg-inf-returns-uniform.md)**: keep the uniform profile for an all-impossible row, return an error that names the site, or return NaN as v0 does
 - **[kb/issues/N-web2-depends-on-experimental-wasm-bindgen-emscripten-support.md](issues/N-web2-depends-on-experimental-wasm-bindgen-emscripten-support.md)**: keep wasm-bindgen and upgrade it with Emscripten under a CI check, or replace it with C exports of the module
 - **[kb/issues/M-timetree-root-sequence-not-sampled.md](issues/M-timetree-root-sequence-not-sampled.md)**: approve the most likely root state for `timetree`, sample the root state as v0 does, or add an option whose default is the most likely state
+- **[kb/issues/M-homoplasy-statistics-read-the-tree-unit-as-substitutions.md](issues/M-homoplasy-statistics-read-the-tree-unit-as-substitutions.md)**: compute the statistics from μ b with the estimated μ and keep `--rescale` for the tree outputs, compute them from μ b and remove `--rescale`, or require a tree in substitutions per site
+- **[kb/issues/N-ancestral-branch-length-floor-depends-on-the-tree-unit.md](issues/N-ancestral-branch-length-floor-depends-on-the-tree-unit.md)**: apply the branch-length floor in expected substitutions (max(b, floor / μ)), with a rule for gamma categories and μ = 0 and new mugration golden-master values, or keep it in the unit of the tree
+- **[kb/issues/N-gtr-fitted-model-depends-on-the-tree-unit-through-the-pseudocount.md](issues/N-gtr-fitted-model-depends-on-the-tree-unit-through-the-pseudocount.md)**: make the pseudocount of the Fitch GTR fit independent of the branch-length scale, or keep the fit as it is
 
 ### Research
 
