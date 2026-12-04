@@ -20,8 +20,9 @@ mod tests {
   use rand::RngExt;
   use rstest::rstest;
   use std::collections::{BTreeMap, BTreeSet};
-  use treetime_graph::edge::GraphEdgeKey;
+  use std::iter::repeat_with;
   use treetime_graph::graph::Graph;
+  use treetime_graph::key_map::NodeMap;
   use treetime_graph::node::GraphNodeKey;
   use treetime_graph::node_names::NodeNames;
   use treetime_primitives::{AsciiChar, Seq};
@@ -101,7 +102,7 @@ mod tests {
     })
   }
 
-  fn izip_names(tips: &[GraphNodeKey], names: &[String]) -> BTreeMap<GraphNodeKey, Option<String>> {
+  fn izip_names(tips: &[GraphNodeKey], names: &[String]) -> NodeMap<Option<String>> {
     tips.iter().copied().zip(names.iter().cloned().map(Some)).collect()
   }
 
@@ -421,10 +422,13 @@ mod tests {
   #[case::hot(3.0)]
   fn test_heat_chooses_placements_with_boltzmann_probabilities(#[case] temperature: f64) -> Result<(), Report> {
     // Three targets with costs 0, 1, 2 are chosen with probabilities proportional to exp(-cost / T)
+    let mut graph = Graph::new();
+    let nodes = repeat_with(|| graph.add_node()).take(6).collect_vec();
+    let edges = [graph.add_edge(nodes[0], nodes[1])?, graph.add_edge(nodes[1], nodes[2])?];
     let targets = [
-      (Target::Node(GraphNodeKey(0)), 0),
-      (Target::Edge(GraphEdgeKey(1)), 1),
-      (Target::Node(GraphNodeKey(5)), 2),
+      (Target::Node(nodes[0]), 0),
+      (Target::Edge(edges[1]), 1),
+      (Target::Node(nodes[5]), 2),
     ];
     let draws = 200_000_u32;
     let mut chosen = [0_u32; 3];
