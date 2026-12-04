@@ -651,32 +651,17 @@ variant = "model-hky85-dense"
 datasets = ["flu/h3n2/20"]
 args = "--representation=dense --model=hky85"
 
-# Partition schemes: codon positions and rate buckets from Fitch change counts
+# Partition schemes: codon positions
 [[optimize]]
 variant = "partition-by-codon-positions"
 datasets = ["rsv/a/20"]
 args = "--partition-by=codon-positions --annotation={dataset}/annotation.gff3"
-
-[[optimize]]
-variant = "partition-by-rate-categories"
-datasets = ["rsv/a/20"]
-args = "--partition-by=rate-categories"
-
-[[optimize]]
-variant = "partition-by-rate-categories-k-means"
-datasets = ["rsv/a/20"]
-args = "--partition-by=rate-categories --rate-category-rule=k-means"
 
 # Frequencies shared across codon positions, the setup of SRD06
 [[optimize]]
 variant = "shared-frequencies"
 datasets = ["rsv/a/20"]
 args = "--partition-by=codon-positions --annotation={dataset}/annotation.gff3 --shared-params=frequencies"
-
-[[optimize]]
-variant = "partition-by-rate-categories-median-split"
-datasets = ["rsv/a/20"]
-args = "--partition-by=rate-categories --rate-category-rule=median-split"
 
 # One set of exchange rates for the codon positions, each with its own frequencies
 [[optimize]]
