@@ -66,6 +66,12 @@ rstest = { workspace = true }
 treetime-io = { workspace = true }
 treetime-simulation = { workspace = true }
 
+[target.'cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))'.dev-dependencies]
+# The tests allocate through jemalloc, the allocator of the CLI and the API
+# server, so the run time of the slow tests includes the allocation costs of
+# the product rather than those of the glibc allocator
+tikv-jemallocator = { workspace = true }
+
 [lints]
 workspace = true
 

@@ -5322,6 +5322,7 @@ dependencies = [
  "smart-default",
  "statrs",
  "strum_macros",
+ "tikv-jemallocator",
  "treetime-distribution",
  "treetime-graph",
  "treetime-grid",

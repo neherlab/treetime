@@ -33,7 +33,13 @@ mod __tests__;
 #[cfg(test)]
 mod tests {
   use ctor::ctor;
+  #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+  use tikv_jemallocator::Jemalloc;
   use treetime_utils::init::global::global_init;
+
+  #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+  #[global_allocator]
+  static GLOBAL: Jemalloc = Jemalloc;
 
   #[ctor(unsafe)]
   fn init() {
