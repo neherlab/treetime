@@ -345,7 +345,12 @@ mod tests {
         .ok_or_else(|| make_internal_report!("A model with gamma categories has a shape"))?;
       let shape = optimize_gamma_shape(start_shape, None, |shape| {
         izip!(0.., &models)
-          .map(|(member, model)| log_lh(member, &model.clone().with_gamma(GammaRates::new(GAMMA_CATEGORIES, shape)?)))
+          .map(|(member, model)| {
+            log_lh(
+              member,
+              &model.clone().with_gamma(GammaRates::new(GAMMA_CATEGORIES, shape)?),
+            )
+          })
           .collect()
       })?;
       Ok(Gains {

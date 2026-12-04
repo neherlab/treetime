@@ -437,8 +437,7 @@ where
   }
 
   fn newton(&self, state: &GroupState) -> Result<Newton<GroupState>, Report> {
-    let interior =
-      izip!(&self.moving, &state.cases).all(|(&moving, case)| !moving || *case == Some(RateCase::Optimum));
+    let interior = izip!(&self.moving, &state.cases).all(|(&moving, case)| !moving || *case == Some(RateCase::Optimum));
     if !interior {
       return Ok(Newton::NoStep(NoNewtonStep::RateAtRangeEnd));
     }
@@ -473,7 +472,10 @@ where
     );
     Ok(match round {
       Newton::Step(JointStep { to, predicted_gain }) => {
-        debug!("{}: Newton step with a predicted gain of {predicted_gain:.6}", self.label);
+        debug!(
+          "{}: Newton step with a predicted gain of {predicted_gain:.6}",
+          self.label
+        );
         Newton::Step(GroupState {
           rates: (0..to.u.len()).map(|member| rate_at(member, &to.u)).collect(),
           shape: shape_at(to.v),

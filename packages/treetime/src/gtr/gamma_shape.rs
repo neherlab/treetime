@@ -67,7 +67,9 @@ fn chosen_log_lhs(
     .find(|evaluated| evaluated.log_shape == chosen)
     .map(|evaluated| evaluated.log_lhs)
     .or_else(|| start_log_lhs.filter(|_| chosen == start).map(<[LogLh]>::to_vec))
-    .ok_or_else(|| make_internal_report!("The gamma shape search chose ln shape {chosen}, a point that it never evaluated"))
+    .ok_or_else(|| {
+      make_internal_report!("The gamma shape search chose ln shape {chosen}, a point that it never evaluated")
+    })
 }
 
 #[derive(Clone, Debug)]

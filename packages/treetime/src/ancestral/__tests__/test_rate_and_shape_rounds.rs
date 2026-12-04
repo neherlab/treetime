@@ -63,7 +63,10 @@ mod tests {
   -> Result<(), Report> {
     let scripted = Scripted::new(&[1.0, 1e-4], &[None]);
     let expected = (
-      Joint { state: 1.0001, rounds: 2 },
+      Joint {
+        state: 1.0001,
+        rounds: 2,
+      },
       vec![Call::Coordinate, Call::Newton, Call::Coordinate],
     );
 
