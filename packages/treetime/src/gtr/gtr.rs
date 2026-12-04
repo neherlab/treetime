@@ -9,6 +9,8 @@ use num_traits::abs;
 use treetime_utils::array::ndarray::{clamp_min, outer};
 use treetime_utils::cast::ToF64Exact;
 
+const NORMALIZATION_TOLERANCE: f64 = 1e-12;
+
 #[derive(Clone, Debug, Getters, CopyGetters)]
 pub struct GTR {
   #[getset(get_copy = "pub")]
@@ -30,31 +32,7 @@ impl GTR {
   #[builder]
   pub fn new(n_states: usize, mu: Mu, W: Option<Array2<f64>>, pi: Array1<f64>) -> Result<Self, Report> {
     let n = n_states;
-
-    if pi.shape() != [n] {
-      return make_error!(
-        "Length of equilibrium frequency vector (pi) is {}, expected {n}",
-        pi.len()
-      );
-    }
-
-    if !(pi.iter().all(|&p| p.is_finite() && p > 0.0) && pi.sum().is_finite()) {
-      return make_error!("Equilibrium frequencies (pi) must be finite and positive with a finite sum, got {pi}");
-    }
-
-    if let Some(W) = &W {
-      if W.shape() != [n, n] {
-        return make_error!(
-          "Dimensions of substitution matrix (W) are {:?}, expected [{n}, {n}]",
-          W.shape()
-        );
-      }
-      if !W.iter().all(|&w| w.is_finite() && w >= 0.0) {
-        return make_error!("Substitution matrix (W) must contain finite non-negative entries, got {W}");
-      }
-    }
-
-    validate_mu(mu.value())?;
+    check_parameters(n, W.as_ref(), &pi, mu.value())?;
 
     let W = {
       let W = W.unwrap_or_else(|| {
@@ -66,8 +44,6 @@ impl GTR {
       W.diag_mut().fill(0.0);
       W
     };
-
-    let has_single_decay_rate = has_equal_positive_exchangeabilities(&W);
 
     let pi = {
       let pi_sum = pi.sum();
@@ -90,10 +66,30 @@ impl GTR {
     validate_mu(mu)?;
     let W = W / average_rate;
 
-    let unit_decay_rate = has_single_decay_rate.then(|| W[[0, 1]]);
+    Self::from_parts(mu, W, pi)
+  }
 
+  pub fn from_normalized(n_states: usize, mu: f64, W: Array2<f64>, pi: Array1<f64>) -> Result<Self, Report> {
+    check_parameters(n_states, Some(&W), &pi, mu)?;
+    if W != W.t() || W.diag().iter().any(|&w| w != 0.0) {
+      return make_error!("Substitution matrix (W) must be symmetric with a zero diagonal, got {W}");
+    }
+    let pi_sum = pi.sum();
+    if (pi_sum - 1.0).abs() > NORMALIZATION_TOLERANCE {
+      return make_error!("Equilibrium frequencies (pi) must sum to 1, got a sum of {pi_sum}");
+    }
+    let average_rate = avg_transition(&W, &pi);
+    if (average_rate - 1.0).abs() > NORMALIZATION_TOLERANCE {
+      return make_error!(
+        "Average substitution rate of the substitution matrix (W) under the equilibrium frequencies (pi) must be 1, got {average_rate}"
+      );
+    }
+    Self::from_parts(mu, W, pi)
+  }
+
+  fn from_parts(mu: f64, W: Array2<f64>, pi: Array1<f64>) -> Result<Self, Report> {
+    let unit_decay_rate = has_equal_positive_exchangeabilities(&W).then(|| W[[0, 1]]);
     let (eigvals, v, v_inv) = eig_single_site(&W, pi.view())?;
-
     Ok(Self {
       mu,
       W,
@@ -181,6 +177,30 @@ impl Mu {
       Self::FromMatrix(mu) | Self::Normalized(mu) => mu,
     }
   }
+}
+
+fn check_parameters(n: usize, W: Option<&Array2<f64>>, pi: &Array1<f64>, mu: f64) -> Result<(), Report> {
+  if pi.shape() != [n] {
+    return make_error!(
+      "Length of equilibrium frequency vector (pi) is {}, expected {n}",
+      pi.len()
+    );
+  }
+  if !(pi.iter().all(|&p| p.is_finite() && p > 0.0) && pi.sum().is_finite()) {
+    return make_error!("Equilibrium frequencies (pi) must be finite and positive with a finite sum, got {pi}");
+  }
+  if let Some(W) = W {
+    if W.shape() != [n, n] {
+      return make_error!(
+        "Dimensions of substitution matrix (W) are {:?}, expected [{n}, {n}]",
+        W.shape()
+      );
+    }
+    if !W.iter().all(|&w| w.is_finite() && w >= 0.0) {
+      return make_error!("Substitution matrix (W) must contain finite non-negative entries, got {W}");
+    }
+  }
+  validate_mu(mu)
 }
 
 pub(crate) fn avg_transition(W: &Array2<f64>, pi: &Array1<f64>) -> f64 {

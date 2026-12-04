@@ -28,7 +28,7 @@ pub(crate) use clock::{
   abcd_leaf_dates, dates_by_node, half_residual_sum_of_squares, leaf_times, reroot_and_fit_clock, root_clock_fit,
 };
 pub(crate) use graph_lookup::{find_edge_key, find_node_key_by_name, node_keys_named};
-pub(crate) use gtr_generators::{arb_branch_len, arb_gtr_nuc, arb_pi_nuc, arb_profile_nuc, arb_w_nuc};
+pub(crate) use gtr_generators::{arb_branch_len, arb_gtr_aa, arb_gtr_nuc, arb_pi_nuc, arb_profile_nuc, arb_w_nuc};
 pub(crate) use indel::{deletion, insertion};
 pub(crate) use kingman::{NodeAge, kingman_neg_log_density, node_ages_from_dates, pair_exposure, simulated_node_ages};
 pub(crate) use marginal::{

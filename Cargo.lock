@@ -5318,6 +5318,7 @@ dependencies = [
  "regex",
  "rstest",
  "schemars",
+ "serde_json",
  "smallvec",
  "smart-default",
  "statrs",

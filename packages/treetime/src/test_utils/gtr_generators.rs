@@ -49,6 +49,18 @@ fn arb_w_aa() -> impl Strategy<Value = Array2<f64>> {
   })
 }
 
+pub(crate) fn arb_gtr_aa() -> impl Strategy<Value = GTR> {
+  (arb_pi_aa(), arb_w_aa(), 0.1_f64..5.0).prop_map(|(pi, w, mu)| {
+    GTR::builder()
+      .n_states(20)
+      .mu(Mu::FromMatrix(mu))
+      .W(w)
+      .pi(pi)
+      .build()
+      .expect("GTR construction should succeed with valid parameters")
+  })
+}
+
 pub(crate) fn arb_branch_len() -> impl Strategy<Value = f64> {
   (-10.0_f64..2.0).prop_map(|exp| 10.0_f64.powf(exp))
 }
