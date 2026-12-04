@@ -1,6 +1,6 @@
 # The equilibrium frequencies of the Fitch GTR fit do not improve with more sites
 
-With `--model infer`, the sequence commands fit the GTR once, from the Fitch counts ([kb/decisions/dense-fitch-gtr-inference.md](../decisions/dense-fitch-gtr-inference.md)). On simulated data with a known model, the error of the exchangeabilities falls when the alignment grows, but the error of the equilibrium frequencies does not fall detectably.
+With `--model infer`, the sequence commands fit the GTR from the Fitch counts ([kb/decisions/dense-fitch-gtr-inference.md](../decisions/dense-fitch-gtr-inference.md)); only `timetree` fits it again, from expected counts, in each refinement round ([kb/decisions/timetree-model-update-in-each-round.md](../decisions/timetree-model-update-in-each-round.md)). On simulated data with a known model, the error of the exchangeabilities falls when the alignment grows, but the error of the equilibrium frequencies does not fall detectably.
 
 ## Evidence
 

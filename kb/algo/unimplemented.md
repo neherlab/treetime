@@ -172,25 +172,28 @@ v1: not ported.
 
 ## File-Based GTR Loading
 
-Parses a text file containing equilibrium frequencies (single-letter lines) and exchangeability parameters (letter-pair lines) to construct a custom GTR model.
+Reads the text that `str(gtr)` writes, the content of v0's `sequence_evolution_model.txt`, back into a custom GTR model for `--custom-gtr`. The parser looks for three labeled sections: the rate line `Substitution rate (mu):`, the frequency lines after `Equilibrium frequencies (pi_i):` (one `<state>: <value>` line per state, ending at a blank line; the states must form a known alphabet), and the matrix after `Symmetrized rates from j->i (W_ij):` (a header row of states, then one row per state). `GTR.custom()` then normalizes π and W again and scales μ by the mean rate of W. The written text rounds μ to 6 decimals and π and W to 4 decimals, so a model read back differs from the model that was written.
 
-v0: `GTR.from_file()` (`#GTR`, `#from_file`) in [`packages/legacy/treetime/treetime/gtr.py#L175-L233`](../../packages/legacy/treetime/treetime/gtr.py#L175-L233).
-v1: not ported.
+v0: `GTR.from_file()` (`#GTR`, `#from_file`) in [`packages/legacy/treetime/treetime/gtr.py#L175-L233`](../../packages/legacy/treetime/treetime/gtr.py#L175-L233), called for `--custom-gtr` in [`packages/legacy/treetime/treetime/wrappers.py#L42-L53`](../../packages/legacy/treetime/treetime/wrappers.py#L42-L53).
+v1: the v0 text format is not read. `ancestral --model-file` reads the JSON model document of v1 with its units and site ranges ([kb/decisions/model-document-reuse.md](../decisions/model-document-reuse.md)).
 
 ### File format
 
 ```
-# Comment lines starting with #
-A 0.25
-C 0.25
-G 0.25
-T 0.25
-AC 1.0
-AG 2.0
-AT 1.0
-CG 1.0
-CT 2.0
-GT 1.0
+Substitution rate (mu): 0.003421
+
+Equilibrium frequencies (pi_i):
+  A: 0.2983
+  C: 0.1836
+  G: 0.1963
+  T: 0.3218
+
+Symmetrized rates from j->i (W_ij):
+	A	C	G	T
+  A	0.0	1.2	2.5	0.8
+  C	1.2	0.0	0.9	3.1
+  G	2.5	0.9	0.0	0.7
+  T	0.8	3.1	0.7	0.0
 ```
 
 ---

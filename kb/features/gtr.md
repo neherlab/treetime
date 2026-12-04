@@ -13,7 +13,7 @@
 - [x] Equilibrium frequencies (pi vector, normalized)
 - [x] Exchangeability matrix (W, symmetric, normalized by avg_transition)
 - [x] Rate scaling (mu parameter)
-- [x] Model document (`--output-model`): one JSON document `ModelOutput` with `alignments` (each file with its number, path, number of sites and indel rate; absent without alignments) and `models`, one entry per model, tagged `kind`. A `sequence` entry holds the partition number, the partition name, the alignment number, the number of sites, in timetree the clock rate of the partition (clock rate of the run times μ), the state characters in the order of π and W, the model fields W, π, μ and number of states, and the gamma rate categories with `--gamma-categories`; a `trait` entry (mugration) holds the attribute, the ordered state labels and the model fields. `shared_params` lists the parameters that the `infer` partitions share. A run without any model reports the output as unavailable
+- [x] Model document (`--output-model`): one JSON document `ModelOutput` with `branch_length_unit` (the unit of branch length in which `mu` and the indel rates apply; absent for trait models), `clock` (timetree: the clock rate of the run and whether the clock was relaxed), `alignments` (each file with its number, path, number of sites and indel rate; absent without alignments) and `models`, one entry per model, tagged `kind`. A `sequence` entry holds the partition number, the partition name, the alignment number, the number of sites, the site ranges, the state characters in the order of π and W, the model fields W, π, μ and number of states, and the gamma rate categories with `--gamma-categories`; a `trait` entry (mugration) holds the attribute, the ordered state labels and the model fields. `shared_params` lists the parameters that the `infer` partitions share. A run without any model reports the output as unavailable ([kb/decisions/model-document-reuse.md](../decisions/model-document-reuse.md))
 - [x] One model per partition: without entries `--model` and `--model-params` apply to every file; with `--partition` entries each entry carries its own `model` and `model_params`, and `--model` or `--model-params` next to entries is an argument error
 - [x] Model check against the alphabet: `k80`, `hky85`, `t92` and `tn93` need `nuc`, `jtt92` needs `aa-no-stop`, `pi` needs one value per state ([kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md))
 - [x] One relative rate μ per partition in optimize and timetree with several partitions, from `--partition` entries, from `--partition-by` schemes, or one per file (`--partition-rates estimate|equal`; rate step with W and π fixed, normalization to a site-weighted mean of 1: [kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md))
@@ -22,7 +22,7 @@
 
 ## Not Implemented
 
-- [ ] Custom GTR from file (`--custom-gtr` / `GTR.from_file()` in v0)
+- [ ] Custom GTR from file (`--custom-gtr` / `GTR.from_file()` in v0): the v0 text format is not read; `ancestral --model-file` reads the JSON model document of v1 ([kb/decisions/model-document-reuse.md](../decisions/model-document-reuse.md))
 - [ ] Random GTR generation (`GTR.random()` in v0, used for testing)
 - [ ] GTR save to file (`save_to_npz()` in v0)
 - [ ] Site-specific models (multi-dimensional pi/W in v0)

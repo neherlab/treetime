@@ -61,16 +61,21 @@ v1 had conflated them into one length. Now `blended_clock_branch_lengths()` retu
 clock-constrained lengths, blended with the previous map by the damping factor, and
 `timetree_branch_lengths()` builds the per-edge length map for reconstruction: it prefers the
 clock-constrained length and falls back to the ML or input length. Only timetree builds this map,
-so the ancestral, optimize, and mugration commands are unaffected. It has two production callers:
+so the ancestral, optimize, and mugration commands are unaffected. Its production callers:
 
 - `fn RoundState::marginal_update`
-  ([`packages/treetime/src/timetree/round.rs#L417-L421`](../../packages/treetime/src/timetree/round.rs#L417-L421)),
+  ([`packages/treetime/src/timetree/round.rs#L407-L411`](../../packages/treetime/src/timetree/round.rs#L407-L411)),
   called by `fn refresh_times` (in every `fn refinement_round`) and by `fn final_marginal_round`,
   passes the map to `BranchModel::marginal_update`
-  ([`packages/treetime/src/timetree/branch_model.rs#L28-L38`](../../packages/treetime/src/timetree/branch_model.rs#L28-L38))
-- `fn assemble_output` passes the map to `fn final_partition_results`
-  ([`packages/treetime/src/timetree/pipeline.rs#L150-L158`](../../packages/treetime/src/timetree/pipeline.rs#L150-L158)),
-  which runs the final marginal update on the partition set directly
+  ([`packages/treetime/src/timetree/branch_model.rs`](../../packages/treetime/src/timetree/branch_model.rs))
+- `fn RoundState::update_models`
+  ([`packages/treetime/src/timetree/round.rs#L413-L426`](../../packages/treetime/src/timetree/round.rs#L413-L426)),
+  called by `fn refresh_times` after the marginal update, passes the map to the model update of the round
+  ([kb/decisions/timetree-model-update-in-each-round.md](timetree-model-update-in-each-round.md))
+- `fn run_segment_timetree`
+  ([`packages/treetime/src/timetree/segments.rs`](../../packages/treetime/src/timetree/segments.rs))
+  builds the map for the marginal update and the model update of each round and for its last
+  marginal update
 
 Both reach `PartitionSet::marginal_update`
 ([`packages/treetime/src/partition/set.rs#L101-L118`](../../packages/treetime/src/partition/set.rs#L101-L118))
@@ -87,9 +92,9 @@ through the dense or sparse reconstruction of each partition. Four propagation s
 - Sparse forward: `fn SparseForwardPass::edge`
   ([`packages/treetime/src/partition/marginal/sparse/forward.rs#L154`](../../packages/treetime/src/partition/marginal/sparse/forward.rs#L154))
 
-Transition counting for GTR refinement (`MarginalPasses::count_transitions`) never sees the
-clock-constrained lengths: timetree infers its GTR model once, before the loop, from the input
-branch lengths (`fn build_partition_set` in
+The expected transition counts of the model update (`PartitionSet::transition_counts`) read the
+same clock-constrained lengths, so W and π of each round belong to the dates of the round. The first
+fit, before the loop, uses Fitch counts on the input branch lengths (`fn build_partition_set` in
 [`packages/treetime/src/partition/set.rs`](../../packages/treetime/src/partition/set.rs), which calls
 `fn build_marginal_partition` in
 [`packages/treetime/src/partition/create.rs`](../../packages/treetime/src/partition/create.rs) for each file).
@@ -99,13 +104,14 @@ branch lengths (`fn build_partition_set` in
 `blended_clock_branch_lengths` is called explicitly rather than from inside `run_timetree`, so each
 caller chooses its damping and the rate-susceptibility passes can decline to commit at all.
 
-| site                                                                                              | damping                       | why                                                                                                                                                                       |
-| ------------------------------------------------------------------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `initialize` in `timetree/init.rs`, before the refinement loop                                    | 1.0                           | first commit; nothing to blend with                                                                                                                                       |
-| `refine_topology` in `timetree/round.rs`, after polytomy resolution                               | 1.0                           | re-parented edges describe a new pair; the sampled subtree dates every node it creates, so the preliminary times are used directly rather than falling back to ML lengths |
-| `refresh_times` in `timetree/round.rs`, after the time inference                                  | `CLOCK_BRANCH_LENGTH_DAMPING` | the loop step                                                                                                                                                             |
-| `final_marginal_round` in `timetree/round.rs`, after the final pass of `--confidence` | 1.0                           | reports the final tree                                                                                                                                                    |
-| `compute_rate_susceptibility`                                                                     | --                            | does not commit; the three perturbed-rate passes would otherwise leave a blend of the lower-rate and central-rate trees behind                                            |
+| site                                                                                    | damping                                                                        | why                                                                                                                                                                           |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `initialize` in `timetree/init.rs`, before the refinement loop                          | 1.0                                                                            | first commit; nothing to blend with                                                                                                                                           |
+| `refine_topology` in `timetree/round.rs`, after polytomy resolution                     | 1.0                                                                            | re-parented edges describe a new pair; the sampled subtree dates every node it creates, so the preliminary times are used directly rather than falling back to ML lengths     |
+| `refresh_times` in `timetree/round.rs`, after the time inference                        | `CLOCK_BRANCH_LENGTH_DAMPING`                                                  | the loop step                                                                                                                                                                 |
+| `final_marginal_round` in `timetree/round.rs`, after the final time inference           | 1.0                                                                            | reports the final tree; runs with and without `--confidence` ([timetree-final-reconstruction-on-the-written-dates.md](timetree-final-reconstruction-on-the-written-dates.md)) |
+| `run_segment_timetree` in `timetree/segments.rs`, after each time inference of the loop | `CLOCK_BRANCH_LENGTH_DAMPING` in the rounds, 1.0 after the last time inference | the loop step, then the final tree of the segment-tree loop                                                                                                                   |
+| `compute_rate_susceptibility`                                                           | --                                                                             | does not commit; the three perturbed-rate passes would otherwise leave a blend of the lower-rate and central-rate trees behind                                                |
 
 ## Damping
 

@@ -196,7 +196,6 @@ The fix is not "extract shared init helper" but "implement partition configurati
 - [N-representation-infer-dense-stub](../issues/N-representation-infer-dense-stub.md)
 - [kb/issues/M-gtr-site-specific-model-not-implemented.md](../issues/M-gtr-site-specific-model-not-implemented.md)
 - [N-optimize-model-document-has-no-log-likelihood-or-parameter-count](../issues/N-optimize-model-document-has-no-log-likelihood-or-parameter-count.md) - blocks every fit comparison between schemes in S3.2
-- [M-gtr-fitted-model-not-reusable-by-a-later-command](../issues/M-gtr-fitted-model-not-reusable-by-a-later-command.md) - a fitted model cannot be carried to a downstream command with its rate
 - [M-optimize-loop-stops-on-decreased-likelihood-with-long-branches](../issues/M-optimize-loop-stops-on-decreased-likelihood-with-long-branches.md)
 
 ### Proposals
@@ -207,6 +206,7 @@ The fix is not "extract shared init helper" but "implement partition configurati
 
 ### Decisions
 
+- [model-document-reuse](../decisions/model-document-reuse.md) - the model document names its units and sites, and `ancestral --model-file` reads it back
 - [partition-system-architecture](../decisions/partition-system-architecture.md)
 - [multi-alignment-partitions](../decisions/multi-alignment-partitions.md)
 

@@ -48,7 +48,8 @@
 - [x] Missing-tip check per file (stop above one third unless `--allow-missing-sequences`)
 - [x] Per-file sequence outputs of several alignment files (FASTA, Auspice JSON, UShER MAT, Nexus, Newick with `--newick-annotations beast` or `nhx`, ancestral augur node data): `<command>.<n>.<ext>` under `--output-all`, or a `{alignment}` placeholder in the per-file flag; a per-file flag without the placeholder stops with an error
 - [x] `--translations` stops with an error on several files; several partitions of one file are allowed
-- [x] Model document (`--output-model`): the alignment files with their number, path, sites and indel rate, and one model entry per partition with its number, name, alignment number, sites, state characters
+- [x] Model document (`--output-model`): the unit of branch length of the input tree (`--branch-length-unit`), the alignment files with their number, path, sites and indel rate, and one model entry per partition with its number, name, alignment number, sites, site ranges, state characters
+- [x] Models of an earlier run (`--model-file`, new in v1): partitions and models from a model document, used without a fit or rate estimate; `--branch-length-unit years` converts the time tree of `timetree` with the clock rate of its document ([kb/decisions/model-document-reuse.md](../decisions/model-document-reuse.md))
 
 ## Per-CDS Amino-Acid Reconstruction
 
