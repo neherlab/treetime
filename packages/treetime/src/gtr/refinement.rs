@@ -31,7 +31,7 @@ const RATE_RANGE_FACTOR: f64 = 1e20;
 
 const RATE_STEP: f64 = 0.1;
 
-const RATE_ABS_TOL: f64 = 1e-4;
+const RATE_ABS_TOL: f64 = 1e-5;
 
 const FLAT_COST_REL_TOL: f64 = 1e-12;
 
