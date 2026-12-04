@@ -64,9 +64,10 @@ uncached_env := "RUSTC_WRAPPER= CARGO_INCREMENTAL=0"
 # their settings from dylint.toml. The pub_unused_in_workspace lint leaves one
 # record per compiled crate in the pub-unused directory, and pub-unused-report
 # reads them after the check pass. Mordant lists the crates over the committed
-# baseline in over-baseline.txt.
+# baseline in over-baseline.txt. cargo dylint prints the build output of its
+# driver and lint libraries, so a failed build shows its error.
 pub_unused_env := "CUSTOM_LINTS_PUB_UNUSED_DIR=" + quote(dylint_target_dir / "pub-unused")
-dylint_cmd := uncached_env + " CARGO_TARGET_DIR=" + quote(dylint_target_dir) + " " + pub_unused_env + " cargo dylint --quiet --all"
+dylint_cmd := uncached_env + " CARGO_TARGET_DIR=" + quote(dylint_target_dir) + " " + pub_unused_env + " cargo dylint --all"
 dylint_cargo_args := "--quiet --locked --workspace --all-targets"
 
 # Lint levels of the driver: lints that only one library declares are unknown
