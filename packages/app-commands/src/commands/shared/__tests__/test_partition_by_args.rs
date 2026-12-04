@@ -65,7 +65,14 @@ mod tests {
     let raw = TreetimeOptimizeArgsRaw::try_parse_from(
       [
         &OPTIMIZE[..],
-        &["--partition-by", "codon-positions", "--annotation", "a.gff", "--partition-rates", "equal"],
+        &[
+          "--partition-by",
+          "codon-positions",
+          "--annotation",
+          "a.gff",
+          "--partition-rates",
+          "equal",
+        ],
       ]
       .concat(),
     )?;

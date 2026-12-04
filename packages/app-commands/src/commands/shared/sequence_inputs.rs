@@ -1,7 +1,9 @@
 use crate::commands::shared::alignment::{PairedAlignment, pair_alignment};
 use crate::commands::shared::argument_error::argument_error;
 use crate::commands::shared::partition::{PartitionSpec, partition_entries, resolve_run_partitions};
-use crate::commands::shared::partition_by::{AnnotatedAlignment, PartitionScheme, codon_position_entries, gene_entries};
+use crate::commands::shared::partition_by::{
+  AnnotatedAlignment, PartitionScheme, codon_position_entries, gene_entries,
+};
 use crate::commands::shared::tree_input::{TreeInput, read_input_tree};
 use deser::{Deserialize, Serialize};
 use eyre::{Report, WrapErr};
