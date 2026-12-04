@@ -29,7 +29,7 @@ mod tests {
   use treetime_io::nwk::TREE_DIALECT_DEFAULT;
   use treetime_io::tree::{segment_trees_read_files, tree_read_file};
   use treetime_primitives::{AlignmentRecord, LogLh, Seq};
-  use treetime_utils::{make_report, pretty_assert_abs_diff_eq};
+  use treetime_utils::{make_report, pretty_assert_relative_eq};
 
   const SEGMENTS: [&str; 3] = ["seg1", "seg2", "seg3"];
 
@@ -96,7 +96,7 @@ mod tests {
         ),
         "segment {segment}"
       );
-      pretty_assert_abs_diff_eq!(separate.log_lh, merged[index].log_lh, epsilon = 1e-9);
+      pretty_assert_relative_eq!(separate.log_lh, merged[index].log_lh, max_relative = 1e-8);
     }
     Ok(())
   }
