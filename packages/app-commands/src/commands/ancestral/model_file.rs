@@ -64,7 +64,8 @@ pub struct ModelFileArgs {
   /// rates apply. The reconstruction uses these models as they are and estimates no parameter. The run needs the
   /// alignment files of the run that wrote the document, in the same order and with the same numbers of sites. A model
   /// document of `timetree` also converts its time tree: give that tree with `--branch-length-unit years`. With
-  /// `--output-model`, the run writes the models as it read them, with the unit and the clock of the document.
+  /// `--output-model`, the run writes the models as it read them, with the unit and the clock of the document. A path
+  /// that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
   #[cfg_attr(
     feature = "clap",
     clap(
