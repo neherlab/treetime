@@ -1,8 +1,8 @@
 #[cfg(test)]
 mod tests {
+  use crate::gtr::expanding_bracket::RangeEnd;
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::gtr::partition_model::PartitionModel;
-  use crate::gtr::expanding_bracket::RangeEnd;
   use crate::gtr::refinement::{RateCase, RateRangeEdge, estimate_mixture_rate, rate_step, refine_gtr};
   use crate::make_error;
   use crate::partition::marginal::shared::update::{MarginalPasses, TransitionCounts};
