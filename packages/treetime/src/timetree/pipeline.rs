@@ -33,7 +33,9 @@ use crate::timetree::confidence::{
 };
 use crate::timetree::convergence::optimizer::TraceSink;
 use crate::timetree::dates_outside_input::dates_outside_input_dates;
-use crate::timetree::inference::input_branch_length::{InputBranchSetup, input_branch_model};
+use crate::timetree::inference::input_branch_length::{
+  FittedPartition, InputBranchSetup, InputModelFit, input_branch_model,
+};
 use crate::timetree::inference::result::date_branch_lengths;
 use crate::timetree::init::{
   GaussianRateTree, StartRateFloor, clock_fit_or_gaussian_rate, initialize, timetree_gaussian_clock,
@@ -93,6 +95,7 @@ pub fn run(
     model_names,
     shared,
     branch_model,
+    input_models,
     input_reconstruction,
   } = initialize_branch_model(params, &context, &graph, &branch_lengths, sequences, log)?;
   let model_update = ModelUpdate {
@@ -149,6 +152,7 @@ pub fn run(
     context: &context,
     alignments,
     model_names,
+    input_models,
   };
   assemble_output(final_inputs, seq_sink, initial.outliers, dates, results, log)
 }
@@ -451,7 +455,7 @@ fn initialize_branch_model(
   match params.branch_length_mode {
     BranchLengthMode::Input => {
       progress_info!(log, "Branch length mode: Input - using tree branch lengths");
-      let InputBranchSetup { model, reconstruction } = input_branch_model(
+      let InputBranchSetup { model, fit } = input_branch_model(
         context.sequence_length,
         graph,
         branch_lengths,
@@ -460,12 +464,30 @@ fn initialize_branch_model(
         log,
       )
       .map_err(OperationError::classify)?;
-      Ok(BranchModelSetup {
-        alignments: vec![],
-        model_names: vec![],
-        shared: SharedParams::default(),
-        branch_model: BranchModel::Input(model),
-        input_reconstruction: reconstruction,
+      let branch_model = BranchModel::Input(model);
+      Ok(match fit {
+        Some(InputModelFit {
+          alignments,
+          model_names,
+          shared,
+          models,
+          reconstruction,
+        }) => BranchModelSetup {
+          alignments,
+          model_names,
+          shared,
+          branch_model,
+          input_models: models,
+          input_reconstruction: Some(reconstruction),
+        },
+        None => BranchModelSetup {
+          alignments: vec![],
+          model_names: vec![],
+          shared: SharedParams::default(),
+          branch_model,
+          input_models: vec![],
+          input_reconstruction: None,
+        },
       })
     },
     BranchLengthMode::Marginal => {
@@ -505,6 +527,7 @@ fn initialize_branch_model(
         model_names,
         shared,
         branch_model: BranchModel::Marginal(partitions),
+        input_models: vec![],
         input_reconstruction: None,
       })
     },
@@ -516,6 +539,7 @@ struct BranchModelSetup {
   model_names: Vec<GtrModelName>,
   shared: SharedParams,
   branch_model: BranchModel,
+  input_models: Vec<FittedPartition>,
   input_reconstruction: Option<PartitionSet>,
 }
 
@@ -713,6 +737,7 @@ fn final_partition_results(
     context,
     alignments,
     model_names,
+    input_models,
   } = inputs;
   let BranchModel::Marginal(partitions) = branch_model else {
     if params.include_leaves || params.impute_missing_data {
@@ -722,7 +747,7 @@ fn final_partition_results(
          no ancestral reconstruction was performed under --branch-length-mode=input"
       );
     }
-    return Ok((vec![], vec![]));
+    return input_partition_results(alignments, model_names, input_models).map_err(OperationError::InferenceFailed);
   };
   let streams_sequences = context.streams_sequences;
   let indels = params
@@ -778,9 +803,29 @@ fn final_partition_results(
   Ok((alignments, results))
 }
 
+fn input_partition_results(
+  alignments: Vec<AlignmentInfo>,
+  model_names: Vec<GtrModelName>,
+  models: Vec<FittedPartition>,
+) -> Result<(Vec<AlignmentResult>, Vec<PartitionResult>), Report> {
+  let outcomes = alignments
+    .iter()
+    .map(|alignment| AlignmentOutcome {
+      alignment: alignment.number,
+      indel_rate: None,
+      sequences: None,
+    })
+    .collect_vec();
+  let partitions = izip!(models, model_names)
+    .map(|(FittedPartition { layout, model }, model_name)| PartitionResult::new(&layout, model_name, Some(model), None))
+    .collect_vec();
+  Ok((alignment_results(alignments, outcomes)?, partitions))
+}
+
 struct FinalInputs<'a> {
   params: &'a TimetreeParams,
   context: &'a TimetreeContext,
   alignments: Vec<AlignmentInfo>,
   model_names: Vec<GtrModelName>,
+  input_models: Vec<FittedPartition>,
 }

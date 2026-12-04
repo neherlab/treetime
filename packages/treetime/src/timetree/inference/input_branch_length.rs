@@ -1,15 +1,19 @@
 use crate::branch_lengths::{branch_lengths_or_zero, one_mutation};
-use crate::gtr::get_gtr::{GtrModel, JC69Params, log_gtr};
+use crate::gtr::get_gtr::{GtrModel, GtrModelName, JC69Params, log_gtr};
+use crate::gtr::partition_model::PartitionModel;
+use crate::gtr::shared_params::SharedParams;
+use crate::optimize::partition_rates::scale_rates_to_unit_mean;
 use crate::partition::create::Representation;
-use crate::partition::resolve::model_alphabet;
+use crate::partition::resolve::{PartitionLayout, model_alphabet};
 use crate::partition::set::{PartitionSet, build_partition_set};
-use crate::partition::split::SplitInput;
+use crate::partition::split::{AlignmentInfo, SplitInput};
 use crate::progress::LogSink;
 use crate::timetree::inference::runner::GRID_POINTS;
 use crate::timetree::pipeline::{SequenceLength, TimetreeSequences};
 use argmin::core::{CostFunction, Error, Executor, TerminationReason, TerminationStatus};
 use argmin::solver::brent::BrentRoot;
 use eyre::Report;
+use itertools::{Itertools, izip};
 use log::debug;
 use ndarray::Array1;
 use std::sync::Arc;
@@ -40,7 +44,7 @@ pub(crate) fn input_branch_model(
   representation: Representation,
   log: &dyn LogSink,
 ) -> Result<InputBranchSetup, Report> {
-  let (saturated_difference, reconstruction) = match sequences {
+  let (saturated_difference, fit) = match sequences {
     TimetreeSequences::Length(SequenceLength { model, alphabet, .. }) => {
       let model = if model.is_infer() {
         GtrModel::JC69(JC69Params::default())
@@ -52,7 +56,14 @@ pub(crate) fn input_branch_model(
       (saturated_difference(gtr.pi()), None)
     },
     TimetreeSequences::Alignments(input) => {
-      let SplitInput { partitions, models, .. } = input.split()?;
+      let split = input.split()?;
+      let model_names = split.model_names();
+      let SplitInput {
+        alignments,
+        partitions,
+        models,
+      } = split;
+      let shared = models.shared;
       let reconstruction = build_partition_set(
         representation,
         graph,
@@ -61,19 +72,60 @@ pub(crate) fn input_branch_model(
         &branch_lengths_or_zero(branch_lengths),
         log,
       )?;
-      (partitions_saturated_difference(&reconstruction), Some(reconstruction))
+      let fit = InputModelFit {
+        alignments,
+        model_names,
+        shared,
+        models: fitted_partitions(&reconstruction)?,
+        reconstruction,
+      };
+      (partitions_saturated_difference(&fit.reconstruction), Some(fit))
     },
   };
   debug!("Input branch lengths: saturated difference = {saturated_difference:.6}");
   Ok(InputBranchSetup {
     model: InputBranchModel::new(sequence_length, saturated_difference),
-    reconstruction,
+    fit,
   })
 }
 
 pub(crate) struct InputBranchSetup {
   pub model: InputBranchModel,
-  pub reconstruction: Option<PartitionSet>,
+  pub fit: Option<InputModelFit>,
+}
+
+pub(crate) struct InputModelFit {
+  pub alignments: Vec<AlignmentInfo>,
+  pub model_names: Vec<GtrModelName>,
+  pub shared: SharedParams,
+  pub models: Vec<FittedPartition>,
+  pub reconstruction: PartitionSet,
+}
+
+pub(crate) struct FittedPartition {
+  pub layout: PartitionLayout,
+  pub model: PartitionModel,
+}
+
+fn fitted_partitions(reconstruction: &PartitionSet) -> Result<Vec<FittedPartition>, Report> {
+  let mut fitted = izip!(reconstruction.layouts(), reconstruction.iter())
+    .map(|(layout, partition)| {
+      (
+        partition.length(),
+        FittedPartition {
+          layout: layout.into_owned(),
+          model: partition.model().clone(),
+        },
+      )
+    })
+    .collect_vec();
+  scale_rates_to_unit_mean(
+    &mut fitted
+      .iter_mut()
+      .map(|(length, FittedPartition { model, .. })| (*length, model.gtr_mut()))
+      .collect_vec(),
+  )?;
+  Ok(fitted.into_iter().map(|(_, partition)| partition).collect())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

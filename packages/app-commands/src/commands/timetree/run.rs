@@ -250,7 +250,7 @@ fn write_model_outputs(
       Some(clock),
       shared,
     )?,
-    "no GTR model was fitted (provide an alignment with --alignment)",
+    "the run has no alignment (provide --alignment)",
     log,
   )
 }

@@ -8,6 +8,7 @@ mod test_init;
 mod test_max_posterior_region;
 mod test_pipeline;
 mod test_pipeline_determinism;
+mod test_pipeline_input_models;
 mod test_pipeline_partitions;
 mod test_pipeline_prune_undated;
 mod test_pipeline_reroot;
