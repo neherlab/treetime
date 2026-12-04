@@ -1,0 +1,131 @@
+use crate::branch_lengths::one_mutation;
+use crate::constants::MIN_BRANCH_LENGTH_FRACTION;
+use crate::partition::marginal::shared::data::DenseInputs;
+use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
+use crate::partition::storage::dense::{
+  DenseEdgeBackward, DenseEdgeForward, DenseNodeState, DenseSeqDistribution, DenseSeqInfo,
+};
+use crate::partition::storage::sparse::{SparseEdgeBackward, SparseEdgeForward, SparseNodeState, SparseSeqDistribution};
+use eyre::Report;
+use ndarray::{Array2, aview1};
+use treetime_graph::graph::Graph;
+use treetime_graph::key_map::{EdgeMap, NodeMap};
+use treetime_graph::schedule::GraphSchedule;
+use treetime_primitives::LogLh;
+use treetime_utils::interval::range::range_contains;
+use treetime_utils::make_error;
+
+pub(crate) struct ExpandedEdges {
+  pub(crate) backward: EdgeMap<DenseEdgeBackward>,
+  pub(crate) forward: EdgeMap<DenseEdgeForward>,
+}
+
+pub(crate) fn expanded_dense_inputs(partition: &PartitionMarginalSparse) -> DenseInputs {
+  DenseInputs {
+    min_branch_length: MIN_BRANCH_LENGTH_FRACTION * one_mutation(partition.total_length),
+    filter_uninformative_root: true,
+    inheritance: partition.inheritance.clone(),
+  }
+}
+
+pub(crate) fn expand_sparse_edges(
+  partition: &PartitionMarginalSparse,
+  graph: &Graph,
+  node_states: &NodeMap<SparseNodeState>,
+  backward: &EdgeMap<SparseEdgeBackward>,
+  forward: &EdgeMap<SparseEdgeForward>,
+) -> Result<ExpandedEdges, Report> {
+  let length = partition.length;
+  let n_states = partition.alphabet.n_canonical();
+  let mut expanded = ExpandedEdges {
+    backward: EdgeMap::new(),
+    forward: EdgeMap::new(),
+  };
+  for edge in graph.get_edges() {
+    let edge_key = edge.key();
+    let parent = &node_states[&edge.source()];
+    let child = &node_states[&edge.target()];
+    let edge_backward = &backward[&edge_key];
+    let msg_to_child = &forward[&edge_key].msg_to_child;
+    let no_data = &edge_backward.child_no_data;
+    let mut child_rows = Array2::zeros((length, n_states));
+    let mut parent_rows = Array2::zeros((length, n_states));
+    for pos in 0..length {
+      let child_row = match edge_backward.msg_to_parent.variable.get(pos) {
+        Some(site) => site.dis.to_vec(),
+        None if range_contains(no_data, pos) => vec![1.0; n_states],
+        None => fixed_row(&edge_backward.msg_to_parent, child, pos)?,
+      };
+      let parent_row = match msg_to_child.variable.get(pos) {
+        Some(site) => site.dis.to_vec(),
+        None if range_contains(no_data, pos) => posterior_row(parent, pos)?,
+        None => fixed_row(msg_to_child, parent, pos)?,
+      };
+      child_rows.row_mut(pos).assign(&aview1(&child_row));
+      parent_rows.row_mut(pos).assign(&aview1(&parent_row));
+    }
+    expanded.backward.insert(
+      edge_key,
+      DenseEdgeBackward {
+        msg_to_parent: distribution(child_rows),
+        msg_from_child: DenseSeqDistribution::default(),
+      },
+    );
+    expanded.forward.insert(
+      edge_key,
+      DenseEdgeForward {
+        msg_to_child: distribution(parent_rows),
+      },
+    );
+  }
+  Ok(expanded)
+}
+
+pub(crate) fn expand_sparse_roots(
+  partition: &PartitionMarginalSparse,
+  graph: &Graph,
+  node_states: &NodeMap<SparseNodeState>,
+) -> Result<NodeMap<DenseNodeState>, Report> {
+  let schedule = GraphSchedule::new(graph)?;
+  let mut roots = NodeMap::new();
+  for root_key in partition.inheritance.roots(&schedule) {
+    let root = &node_states[&root_key];
+    let mut rows = Array2::zeros((partition.length, partition.alphabet.n_canonical()));
+    for pos in 0..partition.length {
+      rows.row_mut(pos).assign(&aview1(&posterior_row(root, pos)?));
+    }
+    roots.insert(
+      root_key,
+      DenseNodeState {
+        seq: DenseSeqInfo::default(),
+        profile: distribution(rows),
+      },
+    );
+  }
+  Ok(roots)
+}
+
+fn posterior_row(node: &SparseNodeState, pos: usize) -> Result<Vec<f64>, Report> {
+  if node.globally_missing.contains(pos) {
+    return Ok(node.globally_missing.profile().to_vec());
+  }
+  match node.profile.variable.get(pos) {
+    Some(site) => Ok(site.dis.to_vec()),
+    None => fixed_row(&node.profile, node, pos),
+  }
+}
+
+fn fixed_row(message: &SparseSeqDistribution, node: &SparseNodeState, pos: usize) -> Result<Vec<f64>, Report> {
+  let state = node.sequence[pos];
+  match message.fixed.get(state) {
+    Some(fixed) => Ok(fixed.dis.to_vec()),
+    None => make_error!("Site {pos} of state '{state}' has no fixed profile"),
+  }
+}
+
+fn distribution(dis: Array2<f64>) -> DenseSeqDistribution {
+  DenseSeqDistribution {
+    dis,
+    log_lh: LogLh::ZERO,
+  }
+}

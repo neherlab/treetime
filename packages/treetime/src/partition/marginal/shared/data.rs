@@ -1,8 +1,6 @@
 use crate::constants::SUPERTINY_NUMBER;
 use crate::gtr::gtr::GTR;
-use crate::gtr::infer_gtr::common::{
-  MutationCounts, accumulate_mutation_counts, get_branch_mutation_matrix, is_profile_informative,
-};
+use crate::gtr::infer_gtr::common::{CountSums, MutationCounts, get_branch_mutation_matrix, is_profile_informative};
 use crate::partition::marginal::posterior_states::most_likely_state;
 use crate::partition::storage::dense::{DenseEdgeBackward, DenseEdgeForward, DenseNodeState};
 use eyre::Report;
@@ -22,24 +20,34 @@ pub(crate) fn count_transitions_dense(
   forward: &EdgeMap<DenseEdgeForward>,
 ) -> Result<MutationCounts, Report> {
   let n_states = gtr.pi().len();
-  let mut nij = Array2::zeros((n_states, n_states));
-  let mut Ti = Array1::zeros(n_states);
-
-  let schedule = GraphSchedule::new(graph)?;
+  let mut sums = CountSums::new(n_states);
   for edge_key in graph.get_edges().map(|edge| edge.key()) {
     if !inputs.inheritance.carries(edge_key) {
       continue;
     }
     let branch_length = inputs.effective_branch_length(branch_lengths[&edge_key]);
-
-    let msg_to_child = &forward[&edge_key].msg_to_child;
-    let msg_to_parent = &backward[&edge_key].msg_to_parent;
-
-    let exp_qt = gtr.expQt(branch_length) + SUPERTINY_NUMBER;
-    let mut_stack = get_branch_mutation_matrix(&msg_to_child.dis, &msg_to_parent.dis, &exp_qt);
-    accumulate_mutation_counts(&mut_stack, branch_length, &mut nij, &mut Ti);
+    sums.add_stack(&dense_mutation_stack(gtr, branch_length, &backward[&edge_key], &forward[&edge_key]), branch_length);
   }
+  Ok(sums.finish(dense_root_state(inputs, graph, node_states, n_states)?))
+}
 
+pub(crate) fn dense_mutation_stack(
+  gtr: &GTR,
+  branch_length: f64,
+  backward: &DenseEdgeBackward,
+  forward: &DenseEdgeForward,
+) -> Array3<f64> {
+  let exp_qt = gtr.expQt(branch_length) + SUPERTINY_NUMBER;
+  get_branch_mutation_matrix(&forward.msg_to_child.dis, &backward.msg_to_parent.dis, &exp_qt)
+}
+
+pub(crate) fn dense_root_state(
+  inputs: &DenseInputs,
+  graph: &Graph,
+  node_states: &NodeMap<DenseNodeState>,
+  n_states: usize,
+) -> Result<Array1<f64>, Report> {
+  let schedule = GraphSchedule::new(graph)?;
   let mut root_state = Array1::zeros(n_states);
   for root_key in inputs.inheritance.roots(&schedule) {
     for row in node_states[&root_key].profile.dis.rows() {
@@ -50,10 +58,7 @@ pub(crate) fn count_transitions_dense(
       }
     }
   }
-
-  nij.diag_mut().fill(0.0);
-
-  Ok(MutationCounts { nij, Ti, root_state })
+  Ok(root_state)
 }
 
 #[derive(Clone, Debug)]
@@ -64,7 +69,7 @@ pub struct DenseInputs {
 }
 
 impl DenseInputs {
-  fn effective_branch_length(&self, raw: f64) -> f64 {
+  pub(crate) fn effective_branch_length(&self, raw: f64) -> f64 {
     raw.max(self.min_branch_length)
   }
 }

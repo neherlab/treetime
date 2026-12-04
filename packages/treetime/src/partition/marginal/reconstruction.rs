@@ -1,16 +1,21 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::error::OperationError;
 use crate::gtr::gtr::GTR;
+use crate::gtr::infer_gtr::common::MutationCounts;
 use crate::gtr::partition_model::PartitionModel;
 use crate::gtr::refinement::{RateChoice, RateRangeEdge, estimate_gtr_rate, estimate_mixture_rate};
 use crate::partition::marginal::dense::partition::{DenseMarginalEdges, PartitionMarginalDense};
 use crate::partition::marginal::mixture::contribution::{dense_mixture_contribution, sparse_mixture_contribution};
 use crate::partition::marginal::mixture::dense::{DenseMixtureState, dense_mixture_log_lh, dense_mixture_update};
 use crate::partition::marginal::mixture::sparse::{SparseMixtureState, sparse_mixture_log_lh, sparse_mixture_update};
+use crate::partition::marginal::mixture::transition_counts::{
+  DenseMixtureCounts, SparseMixtureCounts, count_dense_mixture_transitions, count_sparse_mixture_transitions,
+};
 use crate::partition::marginal::posterior_states::AmbiguityThreshold;
 use crate::partition::marginal::sample::SampleMode;
 use crate::partition::marginal::shared::reconcile::{live_node_keys, reconcile_node_states};
-use crate::partition::marginal::shared::update::{MarginalPasses, MarginalUpdate};
+use crate::partition::marginal::shared::pass::IndexedPartition;
+use crate::partition::marginal::shared::update::{MarginalPasses, MarginalUpdate, TransitionCounts};
 use crate::partition::marginal::sparse::mutations::sparse_edge_mutations;
 use crate::partition::marginal::sparse::partition::{PartitionMarginalSparse, SparseMarginalEdges};
 use crate::partition::marginal::sparse::reconstruct::LeafDowns;
@@ -174,6 +179,10 @@ impl<'a> ReconstructionRef<'a> {
 
   pub(crate) fn model(self) -> &'a PartitionModel {
     each_kind!(self, |reconstruction| &reconstruction.model)
+  }
+
+  pub(crate) fn transition_counts(self, graph: &Graph, branch_lengths: &EdgeMap<f64>) -> Result<MutationCounts, Report> {
+    each_kind!(self, |reconstruction| reconstruction.transition_counts(graph, branch_lengths))
   }
 
   pub(crate) fn mixture_log_lh(
@@ -569,6 +578,29 @@ impl SparseReconstruction {
     Self::seeded(self.partition, model, self.node_states).keeping_layout(self.layout)
   }
 
+  pub(crate) fn transition_counts(&self, graph: &Graph, branch_lengths: &EdgeMap<f64>) -> Result<MutationCounts, Report> {
+    let Some(mixture) = &self.mixture else {
+      return self.partition.count_transitions(
+        self.model.gtr(),
+        graph,
+        branch_lengths,
+        &self.node_states,
+        &self.edges.backward,
+        &self.edges.forward,
+      );
+    };
+    let root_key = self.partition.inheritance.root(&GraphSchedule::new(graph)?)?;
+    let counts = SparseMixtureCounts {
+      partition: &self.partition,
+      categories: &mixture.categories,
+      mixture: &mixture.mixture,
+      rates: self.model.gamma().rates(),
+      node_states: &self.node_states,
+      root_sequence: &self.node_states[&root_key].sequence,
+    };
+    count_sparse_mixture_transitions(&counts, graph, branch_lengths)
+  }
+
   pub(crate) fn mixture_log_lh(
     &self,
     model: &PartitionModel,
@@ -689,6 +721,27 @@ impl DenseReconstruction {
       layout: self.layout,
       ..Self::seeded(self.partition, model)
     }
+  }
+
+  pub(crate) fn transition_counts(&self, graph: &Graph, branch_lengths: &EdgeMap<f64>) -> Result<MutationCounts, Report> {
+    let Some(mixture) = &self.mixture else {
+      return self.partition.count_transitions(
+        self.model.gtr(),
+        graph,
+        branch_lengths,
+        &self.node_states,
+        &self.edges.backward,
+        &self.edges.forward,
+      );
+    };
+    let counts = DenseMixtureCounts {
+      inputs: self.partition.inputs(),
+      categories: &mixture.categories,
+      posterior: &mixture.mixture.posterior,
+      rates: self.model.gamma().rates(),
+      node_states: &self.node_states,
+    };
+    count_dense_mixture_transitions(&counts, graph, branch_lengths)
   }
 
   pub(crate) fn mixture_log_lh(

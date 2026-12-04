@@ -4,7 +4,7 @@ use crate::progress_warn;
 use crate::{make_internal_error, make_internal_report};
 use eyre::Report;
 use itertools::{Itertools, izip};
-use ndarray::{Array1, Array2, Array3, ArrayView1, Axis};
+use ndarray::{Array1, Array2, Array3, ArrayView1, Axis, aview1};
 use smart_default::SmartDefault;
 use treetime_utils::array::ndarray::{is_max_above, outer};
 use treetime_utils::cast::ToF64Exact;
@@ -276,6 +276,55 @@ pub(crate) fn get_branch_mutation_matrix(
   }
 
   result
+}
+
+pub(crate) struct CountSums {
+  nij: Array2<f64>,
+  Ti: Array1<f64>,
+}
+
+impl CountSums {
+  pub(crate) fn new(n_states: usize) -> Self {
+    Self {
+      nij: Array2::zeros((n_states, n_states)),
+      Ti: Array1::zeros(n_states),
+    }
+  }
+
+  pub(crate) fn n_states(&self) -> usize {
+    self.Ti.len()
+  }
+
+  pub(crate) fn add_stack(&mut self, mut_stack: &Array3<f64>, branch_length: f64) {
+    accumulate_mutation_counts(mut_stack, branch_length, &mut self.nij, &mut self.Ti);
+  }
+
+  pub(crate) fn add_weighted_stack(&mut self, mut_stack: &Array3<f64>, site_weights: ArrayView1<'_, f64>, dwell_length: f64) {
+    let weighted = mut_stack * &site_weights.insert_axis(Axis(1)).insert_axis(Axis(2));
+    let joint = weighted.sum_axis(Axis(0));
+    self.add_joint(&joint, 1.0, dwell_length);
+  }
+
+  pub(crate) fn add_site(&mut self, weight: f64, parent: &[f64], child: &[f64], exp_qt: &Array2<f64>, dwell_length: f64) {
+    let mut joint = &aview1(child).insert_axis(Axis(1)) * exp_qt * &aview1(parent).insert_axis(Axis(0));
+    let total = joint.sum();
+    if total > 0.0 {
+      joint /= total;
+    }
+    self.add_joint(&joint, weight, dwell_length);
+  }
+
+  pub(crate) fn finish(self, root_state: Array1<f64>) -> MutationCounts {
+    let Self { mut nij, Ti } = self;
+    nij.diag_mut().fill(0.0);
+    MutationCounts { nij, Ti, root_state }
+  }
+
+  fn add_joint(&mut self, joint: &Array2<f64>, weight: f64, dwell_length: f64) {
+    self.nij.scaled_add(weight, joint);
+    let dwell = &joint.sum_axis(Axis(0)) + &joint.sum_axis(Axis(1));
+    self.Ti.scaled_add(0.5 * dwell_length * weight, &dwell);
+  }
 }
 
 pub(crate) fn accumulate_mutation_counts(

@@ -14,6 +14,7 @@ mod reference_grid;
 mod reference_log_z;
 mod simulation;
 mod sparse;
+mod sparse_expansion;
 mod timetree;
 
 #[cfg(test)]
@@ -52,6 +53,7 @@ pub(crate) use simulation::{
   timetree_cell, timetree_cell_params, timetree_input, upper_recovery_check,
 };
 pub(crate) use sparse::{fitch_edge_obs, sparse_edge_obs};
+pub(crate) use sparse_expansion::{expand_sparse_edges, expand_sparse_roots, expanded_dense_inputs};
 pub(crate) use timetree::{
   FullPosterior, JC69_NUCLEOTIDE_SATURATED_DIFFERENCE, constraint_expectation, empty_time_inference, full_posterior,
   jc69_input_branch_model, jc69_timetree_sequences, marginal_timetree_params, parent_edge_key, point_coalescent_prior,
