@@ -19,7 +19,7 @@ mod tests {
   #[case::optimum_near_lower_bound(0.021, 1.0)]
   #[trace]
   fn test_gamma_shape_finds_the_interior_maximum(#[case] optimum: f64, #[case] start: f64) -> Result<(), Report> {
-    let ShapeEstimate { shape, .. } = optimize_gamma_shape(start, |shape| Ok(log_lh_peaked_at(optimum, shape)))?;
+    let ShapeEstimate { shape, .. } = optimize_gamma_shape(start, None, |shape| Ok(vec![log_lh_peaked_at(optimum, shape)]))?;
     pretty_assert_abs_diff_eq!(optimum.ln(), shape.ln(), epsilon = 1e-4);
     Ok(())
   }
@@ -36,14 +36,14 @@ mod tests {
     #[case] start: f64,
     #[case] expected: f64,
   ) -> Result<(), Report> {
-    let ShapeEstimate { shape, .. } = optimize_gamma_shape(start, |shape| Ok(log_lh_peaked_at(optimum, shape)))?;
+    let ShapeEstimate { shape, .. } = optimize_gamma_shape(start, None, |shape| Ok(vec![log_lh_peaked_at(optimum, shape)]))?;
     pretty_assert_ulps_eq!(expected, shape, max_ulps = 0);
     Ok(())
   }
 
   #[test]
   fn test_gamma_shape_at_the_bound_needs_two_evaluations_from_the_bound() -> Result<(), Report> {
-    let estimate = optimize_gamma_shape(GAMMA_SHAPE_MIN, |shape| Ok(log_lh_peaked_at(0.001, shape)))?;
+    let estimate = optimize_gamma_shape(GAMMA_SHAPE_MIN, None, |shape| Ok(vec![log_lh_peaked_at(0.001, shape)]))?;
     pretty_assert_ulps_eq!(GAMMA_SHAPE_MIN, estimate.shape, max_ulps = 0);
     assert_eq!(2, estimate.evaluations);
     Ok(())
@@ -52,12 +52,12 @@ mod tests {
   #[test]
   fn test_gamma_shape_reports_a_failed_evaluation() {
     let evaluations = Cell::new(0_usize);
-    let result = optimize_gamma_shape(1.0, |shape| {
+    let result = optimize_gamma_shape(1.0, None, |shape| {
       evaluations.set(evaluations.get() + 1);
       if evaluations.get() > 1 {
         return make_error!("likelihood failed after the first evaluation");
       }
-      Ok(log_lh_peaked_at(0.5, shape))
+      Ok(vec![log_lh_peaked_at(0.5, shape)])
     });
     assert_error!(result, "likelihood failed after the first evaluation");
   }

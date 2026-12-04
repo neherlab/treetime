@@ -12,6 +12,7 @@ pub(crate) const STEP_GROWTH: f64 = GOLDEN_RATIO;
 pub(crate) fn minimize_with_expanding_bracket(
   range: &SearchRange,
   start: f64,
+  start_cost: Option<f64>,
   cost: impl Fn(f64) -> Result<f64, Report>,
 ) -> Result<Minimum, Report> {
   let evaluations = Cell::new(0_usize);
@@ -19,14 +20,23 @@ pub(crate) fn minimize_with_expanding_bracket(
     evaluations.set(evaluations.get() + 1);
     cost(x)
   };
-  let (point, at) = match bracket_minimum(range, start, &counted)? {
-    Bracket::End(point, end) => (point, MinimumAt::End(end)),
-    Bracket::Interior { a, b, c } => (minimize_in_bracket(range, a, b, c, &counted)?, MinimumAt::Interior),
+  let start = match start_cost {
+    Some(f) if (range.lower..=range.upper).contains(&start) => Point { x: start, f },
+    _ => Point::at(range.clamp(start), &counted)?,
+  };
+  let (point, at, outer) = match bracket_minimum(range, start, &counted)? {
+    Bracket::End(point, end) => (point, MinimumAt::End(end), None),
+    Bracket::Interior { a, b, c } => (
+      minimize_in_bracket(range, a.x, b, c.x, &counted)?,
+      MinimumAt::Interior,
+      Some(OuterCosts { a: a.f, c: c.f }),
+    ),
   };
   Ok(Minimum {
     x: point.x,
     cost: point.f,
     at,
+    outer,
     evaluations: evaluations.get(),
   })
 }
@@ -57,7 +67,14 @@ pub(crate) struct Minimum {
   pub(crate) x: f64,
   pub(crate) cost: f64,
   pub(crate) at: MinimumAt,
+  pub(crate) outer: Option<OuterCosts>,
   pub(crate) evaluations: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct OuterCosts {
+  pub(crate) a: f64,
+  pub(crate) c: f64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,10 +100,9 @@ impl RangeEnd {
 
 fn bracket_minimum(
   range: &SearchRange,
-  start: f64,
+  start: Point,
   cost: &impl Fn(f64) -> Result<f64, Report>,
 ) -> Result<Bracket, Report> {
-  let start = Point::at(range.clamp(start), cost)?;
   if start.x <= range.lower {
     return bracket_from_end(range, start, RangeEnd::Lower, cost);
   }
@@ -102,9 +118,9 @@ fn bracket_minimum(
     return expand(range, start, below, cost);
   }
   Ok(Bracket::Interior {
-    a: below.x,
+    a: below,
     b: start,
-    c: above.x,
+    c: above,
   })
 }
 
@@ -127,9 +143,9 @@ fn bracket_from_end(
     expand(range, near, far, cost)
   } else {
     Ok(Bracket::Interior {
-      a: at_end.x,
+      a: at_end,
       b: near,
-      c: far.x,
+      c: far,
     })
   }
 }
@@ -167,30 +183,30 @@ fn expand(
     let next = Point::at(range.clamp(x), cost)?;
     if next.f >= current.f {
       return Ok(Bracket::Interior {
-        a: previous.x,
+        a: previous,
         b: current,
-        c: next.x,
+        c: next,
       });
     }
     (previous, current) = (current, next);
   }
-  resolve_end(range, current, end, previous.x, cost)
+  resolve_end(range, current, end, previous, cost)
 }
 
 fn resolve_end(
   range: &SearchRange,
   at_end: Point,
   end: RangeEnd,
-  inner: f64,
+  inner: Point,
   cost: &impl Fn(f64) -> Result<f64, Report>,
 ) -> Result<Bracket, Report> {
-  let offset = range.abs_tol.min((inner - at_end.x).abs() / 2.0);
-  let near = Point::at(at_end.x + (inner - at_end.x).signum() * offset, cost)?;
+  let offset = range.abs_tol.min((inner.x - at_end.x).abs() / 2.0);
+  let near = Point::at(at_end.x + (inner.x - at_end.x).signum() * offset, cost)?;
   if at_end.f <= near.f {
     Ok(Bracket::End(at_end, end))
   } else {
     Ok(Bracket::Interior {
-      a: at_end.x,
+      a: at_end,
       b: near,
       c: inner,
     })
@@ -244,7 +260,7 @@ impl Point {
 
 enum Bracket {
   End(Point, RangeEnd),
-  Interior { a: f64, b: Point, c: f64 },
+  Interior { a: Point, b: Point, c: Point },
 }
 
 struct BracketCost<'a, F> {

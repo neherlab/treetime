@@ -42,6 +42,7 @@ mod test_prop_ancestral_rate;
 mod test_prop_marginal_dense_sparse_simulated;
 mod test_python_parity;
 mod test_rate_and_shape_estimation;
+mod test_rate_and_shape_rounds;
 mod test_rate_estimation;
 mod test_root_sequence;
 mod test_sample;

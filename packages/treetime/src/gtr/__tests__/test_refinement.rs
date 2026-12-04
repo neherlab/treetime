@@ -9,8 +9,9 @@ mod tests {
   use crate::progress::NoopProgress;
   use eyre::Report;
   use helpers::fitted_gtr;
+  use itertools::Itertools;
   use rstest::rstest;
-  use std::cell::Cell;
+  use std::cell::{Cell, RefCell};
   use treetime_graph::key_map::NodeMap;
 
   use treetime_utils::{assert_error, pretty_assert_abs_diff_eq, pretty_assert_eq, pretty_assert_ulps_eq};
@@ -249,7 +250,7 @@ mod tests {
         }
         Ok(helpers::log_lh_peaked_at_ln_mu(1.0, candidate.gtr().mu()))
       },
-      RateRangeEdge::Expand,
+      RateRangeEdge::Expand { center: 1.0 },
       &NoopProgress,
     )?;
 
@@ -268,7 +269,7 @@ mod tests {
         calls.set(calls.get() + 1);
         make_error!("likelihood failed in call {}", calls.get())
       },
-      RateRangeEdge::Expand,
+      RateRangeEdge::Expand { center: 1.0 },
       &NoopProgress,
     );
 
@@ -294,12 +295,39 @@ mod tests {
     let choice = estimate_mixture_rate(
       &model,
       |candidate| Ok(helpers::log_lh_flat_beyond_ln_mu_5(plateau_side, candidate.gtr().mu())),
-      RateRangeEdge::Expand,
+      RateRangeEdge::Expand { center: 1.0 },
       &NoopProgress,
     )?;
 
     pretty_assert_eq!(expected_case, choice.case);
     pretty_assert_abs_diff_eq!(expected_mu.ln(), choice.mu.ln(), epsilon = 1e-12);
+    Ok(())
+  }
+
+  #[test]
+  fn test_refinement_rate_search_skips_the_range_ends_after_a_curved_minimum() -> Result<(), Report> {
+    let model = PartitionModel::without_rate_variation(jc69(JC69Params::default())?);
+    let evaluated = RefCell::new(vec![]);
+    let minimum_of_exp_minus_linear = 0.3;
+
+    let choice = estimate_mixture_rate(
+      &model,
+      |candidate| {
+        let ln_mu = candidate.gtr().mu().ln();
+        evaluated.borrow_mut().push(ln_mu);
+        Ok(helpers::log_lh_exp_minus_linear(minimum_of_exp_minus_linear, ln_mu))
+      },
+      RateRangeEdge::Expand { center: 1.0 },
+      &NoopProgress,
+    )?;
+
+    let outside_the_bracket = evaluated
+      .into_inner()
+      .into_iter()
+      .filter(|ln_mu| ln_mu.abs() > 1.0)
+      .collect_vec();
+    pretty_assert_abs_diff_eq!(minimum_of_exp_minus_linear, choice.mu.ln(), epsilon = 1e-4);
+    pretty_assert_eq!(Vec::<f64>::new(), outside_the_bracket);
     Ok(())
   }
 
@@ -329,6 +357,11 @@ mod tests {
 
     pub(super) fn log_lh_peaked_at_ln_mu(ln_mu: f64, mu: f64) -> LogLh {
       LogLh::new(-(mu.ln() - ln_mu).powi(2) - 1.0)
+    }
+
+    pub(super) fn log_lh_exp_minus_linear(minimum: f64, ln_mu: f64) -> LogLh {
+      let from_minimum = ln_mu - minimum;
+      LogLh::new(-(from_minimum.exp() - from_minimum))
     }
 
     pub(super) fn log_lh_flat_beyond_ln_mu_5(plateau_side: f64, mu: f64) -> LogLh {

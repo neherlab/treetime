@@ -17,7 +17,7 @@ mod tests {
       start in (rate_range().lower + 1.0)..(rate_range().upper - 1.0),
     ) {
       let calls = Cell::new(0_usize);
-      let found = minimize_with_expanding_bracket(&rate_range(), start, |x| {
+      let found = minimize_with_expanding_bracket(&rate_range(), start, None, |x| {
         calls.set(calls.get() + 1);
         Ok::<f64, Report>(asymmetric_valley(minimum, x))
       });

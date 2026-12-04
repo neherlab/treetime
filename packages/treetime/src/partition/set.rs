@@ -340,7 +340,7 @@ pub(crate) fn gamma_shape_estimates(
   let mut shapes = vec![None; partitions.len()];
   for group in gamma_shape_groups(models) {
     let start = models[group[0]].gamma().shape().unwrap_or(INITIAL_GAMMA_SHAPE);
-    let ShapeEstimate { shape, evaluations } = optimize_gamma_shape(start, |shape| {
+    let ShapeEstimate { shape, evaluations, .. } = optimize_gamma_shape(start, None, |shape| {
       group
         .iter()
         .map(|&index| {
@@ -348,7 +348,7 @@ pub(crate) fn gamma_shape_estimates(
           let gamma = GammaRates::new(model.categories(), shape)?;
           partitions[index].mixture_log_lh(&model.clone().with_gamma(gamma), graph, branch_lengths)
         })
-        .sum()
+        .collect()
     })?;
     let labels = group
       .iter()
@@ -363,7 +363,7 @@ pub(crate) fn gamma_shape_estimates(
   Ok(shapes)
 }
 
-fn gamma_shape_groups(models: &[PartitionModel]) -> Vec<Vec<usize>> {
+pub(crate) fn gamma_shape_groups(models: &[PartitionModel]) -> Vec<Vec<usize>> {
   let (shared, own): (Vec<_>, Vec<_>) = models
     .iter()
     .enumerate()

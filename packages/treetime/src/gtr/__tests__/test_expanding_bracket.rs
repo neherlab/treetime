@@ -25,7 +25,7 @@ mod tests {
     };
     let expected = (range.end(end), MinimumAt::End(end));
 
-    let Minimum { x, at, .. } = minimize_with_expanding_bracket(&range, start, |x| Ok(slope * x))?;
+    let Minimum { x, at, .. } = minimize_with_expanding_bracket(&range, start, None, |x| Ok(slope * x))?;
 
     assert_eq!(expected, (x, at));
     Ok(())

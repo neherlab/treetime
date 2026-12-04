@@ -1,6 +1,6 @@
 use crate::gtr::brent_bracketed::BrentBracketed;
 use crate::gtr::expanding_bracket::{
-  Minimum, MinimumAt, RangeEnd, STEP_GROWTH, SearchRange, minimize_with_expanding_bracket,
+  Minimum, MinimumAt, OuterCosts, RangeEnd, STEP_GROWTH, SearchRange, minimize_with_expanding_bracket,
 };
 use crate::gtr::get_gtr::UNIT_RATE;
 use crate::gtr::gtr::GTR;
@@ -34,6 +34,10 @@ const RATE_STEP: f64 = 0.1;
 const RATE_ABS_TOL: f64 = 1e-5;
 
 const FLAT_COST_REL_TOL: f64 = 1e-12;
+
+const CURVED_COST_ABS_TOL: f64 = 1e-3;
+
+const CURVED_COST_REL_TOL: f64 = 1e-4;
 
 const MAX_RATE_SEARCHES: usize = 3;
 
@@ -138,7 +142,7 @@ pub(crate) fn estimate_gtr_rate<P: MarginalPasses>(
   range_edge: RateRangeEdge,
   log: &dyn LogSink,
 ) -> Result<RateChoice, Report> {
-  search_rate(gtr.mu(), range_edge, log, |mu| {
+  search_rate(gtr.mu(), None, range_edge, log, |mu| {
     let mut candidate = gtr.clone();
     candidate.set_mu(mu)?;
     let MarginalBackward { node_states, .. } =
@@ -153,7 +157,7 @@ pub(crate) fn estimate_mixture_rate(
   range_edge: RateRangeEdge,
   log: &dyn LogSink,
 ) -> Result<RateChoice, Report> {
-  search_rate(model.gtr().mu(), range_edge, log, |mu| {
+  search_rate(model.gtr().mu(), None, range_edge, log, |mu| {
     let mut gtr = model.gtr().clone();
     gtr.set_mu(mu)?;
     Ok(-log_lh(&model.clone().with_gtr(gtr))?.value())
@@ -163,6 +167,7 @@ pub(crate) fn estimate_mixture_rate(
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct RateChoice {
   pub(crate) mu: f64,
+  pub(crate) cost: f64,
   pub(crate) case: RateCase,
   pub(crate) evaluations: usize,
 }
@@ -174,11 +179,26 @@ pub(crate) enum RateCase {
   End(RangeEnd),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum RateRangeEdge {
   KeepStart,
   LowerCostEnd,
-  Expand,
+  Expand { center: f64 },
+}
+
+pub(crate) fn ln_rate_range(center: f64) -> SearchRange {
+  let center = if center.is_finite() && center > 0.0 {
+    center
+  } else {
+    UNIT_RATE
+  };
+  let half_width = RATE_RANGE_FACTOR.ln();
+  SearchRange {
+    lower: center.ln() - half_width,
+    upper: center.ln() + half_width,
+    step: RATE_STEP,
+    abs_tol: RATE_ABS_TOL,
+  }
 }
 
 type RateStepResult<P> = (
@@ -221,8 +241,9 @@ fn log_final(gtr: &GTR, log_lh: LogLh, log: &dyn LogSink) {
   );
 }
 
-fn search_rate(
+pub(crate) fn search_rate(
   start: f64,
+  start_cost: Option<f64>,
   range_edge: RateRangeEdge,
   log: &dyn LogSink,
   cost: impl Fn(f64) -> Result<f64, Report>,
@@ -255,7 +276,7 @@ fn search_rate(
         }
       },
     },
-    RateRangeEdge::Expand => search_ln_rate(start, &cost)?,
+    RateRangeEdge::Expand { center } => search_ln_rate(start, start_cost, &ln_rate_range(center), &cost)?,
   };
   if !chosen.cost.is_finite() {
     let context =
@@ -273,6 +294,7 @@ fn search_rate(
   );
   Ok(RateChoice {
     mu: chosen.mu,
+    cost: chosen.cost,
     case: chosen.case,
     evaluations: evaluations.get(),
   })
@@ -329,51 +351,74 @@ fn search_sqrt_rate(start: f64, cost: &impl Fn(f64) -> f64) -> Result<SqrtRateSe
   })
 }
 
-fn search_ln_rate(start: f64, cost: &impl Fn(f64) -> f64) -> Result<RateEvaluation, Report> {
-  let start = if start.is_finite() && start > 0.0 {
-    start
+fn search_ln_rate(
+  start: f64,
+  start_cost: Option<f64>,
+  range: &SearchRange,
+  cost: &impl Fn(f64) -> f64,
+) -> Result<RateEvaluation, Report> {
+  let (from, start_cost) = if start.is_finite() && start > 0.0 {
+    (start.ln(), start_cost)
   } else {
-    UNIT_RATE
+    (f64::midpoint(range.lower, range.upper), None)
   };
-  let ln_start = start.ln();
-  let half_width = RATE_RANGE_FACTOR.ln();
-  let range = SearchRange {
-    lower: ln_start - half_width,
-    upper: ln_start + half_width,
-    step: RATE_STEP,
-    abs_tol: RATE_ABS_TOL,
-  };
-  let mut minimum = minimize_ln_rate(&range, ln_start, start, cost)?;
+  let mut minimum = minimize_ln_rate(range, from, start_cost, start, cost)?;
   for _ in 1..MAX_RATE_SEARCHES {
-    match continuation(&range, minimum, cost) {
+    match continuation(range, minimum, cost) {
       Continuation::Accept(chosen) => return Ok(chosen),
-      Continuation::SearchFrom(from) => minimum = minimize_ln_rate(&range, from, start, cost)?,
+      Continuation::SearchFrom(from) => minimum = minimize_ln_rate(range, from, None, start, cost)?,
     }
   }
-  Ok(minimum)
+  Ok(minimum.at)
 }
 
 fn minimize_ln_rate(
   range: &SearchRange,
   from: f64,
+  from_cost: Option<f64>,
   start: f64,
   cost: &impl Fn(f64) -> f64,
-) -> Result<RateEvaluation, Report> {
+) -> Result<LnRateMinimum, Report> {
   let Minimum {
-    x, cost: min_cost, at, ..
-  } = minimize_with_expanding_bracket(range, from, |ln_mu| Ok(cost(ln_mu.exp())))
-    .wrap_err_with(|| format!("When searching the substitution rate from mu = {start:.6e}"))?;
-  Ok(RateEvaluation {
-    mu: x.exp(),
+    x,
     cost: min_cost,
-    case: match at {
-      MinimumAt::Interior => RateCase::Optimum,
-      MinimumAt::End(end) => RateCase::End(end),
+    at,
+    outer,
+    ..
+  } = minimize_with_expanding_bracket(range, from, from_cost, |ln_mu| Ok(cost(ln_mu.exp())))
+    .wrap_err_with(|| format!("When searching the substitution rate from mu = {start:.6e}"))?;
+  Ok(LnRateMinimum {
+    at: RateEvaluation {
+      mu: x.exp(),
+      cost: min_cost,
+      case: match at {
+        MinimumAt::Interior => RateCase::Optimum,
+        MinimumAt::End(end) => RateCase::End(end),
+      },
     },
+    curved: outer.is_some_and(|outer| is_curved(min_cost, outer)),
   })
 }
 
-fn continuation(range: &SearchRange, minimum: RateEvaluation, cost: &impl Fn(f64) -> f64) -> Continuation {
+#[derive(Clone, Copy, Debug)]
+struct LnRateMinimum {
+  at: RateEvaluation,
+  curved: bool,
+}
+
+fn is_curved(minimum: f64, outer: OuterCosts) -> bool {
+  let rise = CURVED_COST_ABS_TOL.max(CURVED_COST_REL_TOL * minimum.abs());
+  minimum.is_finite()
+    && [outer.a, outer.c]
+      .into_iter()
+      .all(|outer| outer.is_finite() && outer - minimum > rise)
+}
+
+fn continuation(range: &SearchRange, minimum: LnRateMinimum, cost: &impl Fn(f64) -> f64) -> Continuation {
+  let LnRateMinimum { at: minimum, curved } = minimum;
+  if curved {
+    return Continuation::Accept(minimum);
+  }
   let ends = match minimum.case {
     RateCase::End(end) => vec![(end, minimum)],
     RateCase::Optimum | RateCase::Start => [RangeEnd::Lower, RangeEnd::Upper]
