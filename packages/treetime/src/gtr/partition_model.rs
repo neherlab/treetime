@@ -49,6 +49,11 @@ impl PartitionModel {
     Self { gtr, ..self }
   }
 
+  pub(crate) fn with_mu(mut self, mu: f64) -> Result<Self, Report> {
+    self.gtr.set_mu(mu)?;
+    Ok(self)
+  }
+
   pub fn category_gtrs(&self) -> Result<Vec<GTR>, Report> {
     self
       .gamma

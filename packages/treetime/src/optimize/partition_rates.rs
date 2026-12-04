@@ -1,5 +1,6 @@
 use crate::branch_lengths::branch_lengths_or_zero;
 use crate::gtr::gtr::GTR;
+use crate::gtr::refinement::RateRangeEdge;
 use crate::optimize::indel::EdgeIndels;
 use crate::partition::set::PartitionSet;
 use crate::progress::LogSink;
@@ -21,7 +22,7 @@ pub(crate) fn update_partition_rates(
   let lengths = branch_lengths_or_zero(branch_lengths);
   let estimates = mode.estimates(&partitions);
   let partitions = if estimates {
-    partitions.estimate_rates(graph, &lengths, log)?
+    partitions.estimate_rates(graph, &lengths, RateRangeEdge::LowerCostEnd, log)?
   } else {
     partitions
   };

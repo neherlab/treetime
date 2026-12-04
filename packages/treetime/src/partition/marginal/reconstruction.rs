@@ -2,7 +2,7 @@ use crate::alphabet::alphabet::Alphabet;
 use crate::error::OperationError;
 use crate::gtr::gtr::GTR;
 use crate::gtr::partition_model::PartitionModel;
-use crate::gtr::refinement::{RateRangeEdge, optimize_gtr_rate, optimize_mixture_rate};
+use crate::gtr::refinement::{RateChoice, RateRangeEdge, estimate_gtr_rate, estimate_mixture_rate};
 use crate::partition::marginal::dense::partition::{DenseMarginalEdges, PartitionMarginalDense};
 use crate::partition::marginal::mixture::contribution::{dense_mixture_contribution, sparse_mixture_contribution};
 use crate::partition::marginal::mixture::dense::{DenseMixtureState, dense_mixture_log_lh, dense_mixture_update};
@@ -77,6 +77,33 @@ impl MarginalReconstruction {
       Self::Dense(reconstruction) => Self::Dense(reconstruction.with_total_length(total_length)),
       Self::Sparse(reconstruction) => Self::Sparse(reconstruction.with_total_length(total_length)),
     }
+  }
+
+  #[must_use]
+  pub(crate) fn with_model(self, model: PartitionModel) -> Self {
+    match self {
+      Self::Dense(reconstruction) => Self::Dense(reconstruction.with_model(model)),
+      Self::Sparse(reconstruction) => Self::Sparse(reconstruction.with_model(model)),
+    }
+  }
+
+  pub(crate) fn with_estimated_rate(
+    self,
+    graph: &Graph,
+    branch_lengths: &EdgeMap<f64>,
+    range_edge: RateRangeEdge,
+    log: &dyn LogSink,
+  ) -> Result<(Self, RateChoice), Report> {
+    Ok(match self {
+      Self::Dense(reconstruction) => {
+        let (reconstruction, choice) = reconstruction.with_estimated_rate(graph, branch_lengths, range_edge, log)?;
+        (Self::Dense(reconstruction), choice)
+      },
+      Self::Sparse(reconstruction) => {
+        let (reconstruction, choice) = reconstruction.with_estimated_rate(graph, branch_lengths, range_edge, log)?;
+        (Self::Sparse(reconstruction), choice)
+      },
+    })
   }
 
   pub fn alphabet(&self) -> &Alphabet {
@@ -512,26 +539,29 @@ impl SparseReconstruction {
     self,
     graph: &Graph,
     branch_lengths: &EdgeMap<f64>,
+    range_edge: RateRangeEdge,
     log: &dyn LogSink,
-  ) -> Result<Self, Report> {
-    if self.model.categories() > 1 {
-      let model = optimize_mixture_rate(
+  ) -> Result<(Self, RateChoice), Report> {
+    let choice = if self.model.categories() > 1 {
+      estimate_mixture_rate(
         &self.model,
         |model| sparse_mixture_log_lh(&self.partition, model, graph, branch_lengths, &self.node_states),
+        range_edge,
         log,
-      )?;
-      return Ok(self.with_model(model));
-    }
-    let (gtr, _, _) = optimize_gtr_rate(
-      &self.partition,
-      self.model.gtr().clone(),
-      &self.node_states,
-      graph,
-      branch_lengths,
-      RateRangeEdge::LowerCostEnd,
-      log,
-    )?;
-    Ok(Self::seeded(self.partition, self.model.with_gtr(gtr), self.node_states).keeping_layout(self.layout))
+      )?
+    } else {
+      estimate_gtr_rate(
+        &self.partition,
+        self.model.gtr(),
+        &self.node_states,
+        graph,
+        branch_lengths,
+        range_edge,
+        log,
+      )?
+    };
+    let model = self.model.clone().with_mu(choice.mu)?;
+    Ok((self.with_model(model), choice))
   }
 
   #[must_use]
@@ -632,29 +662,29 @@ impl DenseReconstruction {
     self,
     graph: &Graph,
     branch_lengths: &EdgeMap<f64>,
+    range_edge: RateRangeEdge,
     log: &dyn LogSink,
-  ) -> Result<Self, Report> {
-    if self.model.categories() > 1 {
-      let model = optimize_mixture_rate(
+  ) -> Result<(Self, RateChoice), Report> {
+    let choice = if self.model.categories() > 1 {
+      estimate_mixture_rate(
         &self.model,
         |model| dense_mixture_log_lh(&self.partition, model, graph, branch_lengths),
+        range_edge,
         log,
-      )?;
-      return Ok(self.with_model(model));
-    }
-    let (gtr, _, _) = optimize_gtr_rate(
-      &self.partition,
-      self.model.gtr().clone(),
-      &self.node_states,
-      graph,
-      branch_lengths,
-      RateRangeEdge::LowerCostEnd,
-      log,
-    )?;
-    Ok(Self {
-      layout: self.layout,
-      ..Self::seeded(self.partition, self.model.with_gtr(gtr))
-    })
+      )?
+    } else {
+      estimate_gtr_rate(
+        &self.partition,
+        self.model.gtr(),
+        &self.node_states,
+        graph,
+        branch_lengths,
+        range_edge,
+        log,
+      )?
+    };
+    let model = self.model.clone().with_mu(choice.mu)?;
+    Ok((self.with_model(model), choice))
   }
 
   #[must_use]

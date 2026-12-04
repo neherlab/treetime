@@ -1,17 +1,35 @@
 use crate::gtr::brent_bracketed::BrentBracketed;
+use crate::gtr::expanding_bracket::{Minimum, MinimumAt, RangeEnd, SearchRange, minimize_with_expanding_bracket};
+use crate::gtr::get_gtr::UNIT_RATE;
 use crate::gtr::gtr::GTR;
 use crate::gtr::infer_gtr::common::{InferGtrOptions, InferGtrResult, MutationCounts, infer_gtr_from_counts};
 use crate::gtr::partition_model::PartitionModel;
-use crate::make_internal_report;
 use crate::partition::marginal::shared::update::{MarginalBackward, MarginalPasses, MarginalUpdate, TransitionCounts};
 use crate::progress::LogSink;
+use crate::{make_internal_report, make_report};
 use crate::{progress_info, progress_warn};
 use argmin::core::{CostFunction, Error, Executor};
-use eyre::Report;
+use eyre::{Report, WrapErr};
 use log::debug;
+use ordered_float::OrderedFloat;
+use std::cell::{Cell, RefCell};
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_primitives::LogLh;
+
+const SQRT_RATE_LOWER_FACTOR: f64 = 0.01;
+
+const SQRT_RATE_UPPER_FACTOR: f64 = 100.0;
+
+const SQRT_RATE_MAX_ITER: u64 = 500;
+
+const RATE_RANGE_FACTOR: f64 = 1e20;
+
+const RATE_STEP: f64 = 0.1;
+
+const RATE_ABS_TOL: f64 = 1e-4;
+
+const FLAT_COST_REL_TOL: f64 = 1e-12;
 
 pub(crate) fn refine_gtr<P: TransitionCounts>(
   partition: &P,
@@ -52,7 +70,7 @@ where
       );
     }
     let nodes = rated.as_ref().map_or(&counted.node_states, |rated| &rated.nodes);
-    let (rated_gtr, nodes, backward) = optimize_gtr_rate(
+    let (rated_gtr, nodes, backward) = rate_step(
       partition,
       gtr,
       nodes,
@@ -88,6 +106,81 @@ pub(crate) struct GtrRefinement {
   pub(crate) sampling_bias_correction: Option<f64>,
 }
 
+pub(crate) fn rate_step<P: MarginalPasses>(
+  partition: &P,
+  gtr: GTR,
+  nodes: &NodeMap<P::Node>,
+  graph: &Graph,
+  branch_lengths: &EdgeMap<f64>,
+  range_edge: RateRangeEdge,
+  log: &dyn LogSink,
+) -> Result<RateStepResult<P>, Report> {
+  let choice = estimate_gtr_rate(partition, &gtr, nodes, graph, branch_lengths, range_edge, log)?;
+  let mut gtr = gtr;
+  gtr.set_mu(choice.mu)?;
+  let MarginalBackward { node_states, backward } =
+    partition.marginal_backward(&gtr, graph, branch_lengths, &P::fresh_backward_input(nodes))?;
+  Ok((gtr, node_states, backward))
+}
+
+pub(crate) fn estimate_gtr_rate<P: MarginalPasses>(
+  partition: &P,
+  gtr: &GTR,
+  nodes: &NodeMap<P::Node>,
+  graph: &Graph,
+  branch_lengths: &EdgeMap<f64>,
+  range_edge: RateRangeEdge,
+  log: &dyn LogSink,
+) -> Result<RateChoice, Report> {
+  search_rate(gtr.mu(), range_edge, log, |mu| {
+    let mut candidate = gtr.clone();
+    candidate.set_mu(mu)?;
+    let MarginalBackward { node_states, .. } =
+      partition.marginal_backward(&candidate, graph, branch_lengths, &P::fresh_backward_input(nodes))?;
+    Ok(-partition.root_log_lh(graph, &node_states)?.value())
+  })
+}
+
+pub(crate) fn estimate_mixture_rate(
+  model: &PartitionModel,
+  log_lh: impl Fn(&PartitionModel) -> Result<LogLh, Report>,
+  range_edge: RateRangeEdge,
+  log: &dyn LogSink,
+) -> Result<RateChoice, Report> {
+  search_rate(model.gtr().mu(), range_edge, log, |mu| {
+    let mut gtr = model.gtr().clone();
+    gtr.set_mu(mu)?;
+    Ok(-log_lh(&model.clone().with_gtr(gtr))?.value())
+  })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct RateChoice {
+  pub(crate) mu: f64,
+  pub(crate) case: RateCase,
+  pub(crate) evaluations: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RateCase {
+  Optimum,
+  Start,
+  End(RangeEnd),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RateRangeEdge {
+  KeepStart,
+  LowerCostEnd,
+  Expand,
+}
+
+type RateStepResult<P> = (
+  GTR,
+  NodeMap<<P as MarginalPasses>::Node>,
+  EdgeMap<<P as MarginalPasses>::Backward>,
+);
+
 struct RatedMessages<P: MarginalPasses> {
   nodes: NodeMap<P::Node>,
   backward: EdgeMap<P::Backward>,
@@ -122,214 +215,180 @@ fn log_final(gtr: &GTR, log_lh: LogLh, log: &dyn LogSink) {
   );
 }
 
-pub(crate) fn optimize_gtr_rate<P: MarginalPasses>(
-  partition: &P,
-  gtr: GTR,
-  nodes: &NodeMap<P::Node>,
-  graph: &Graph,
-  branch_lengths: &EdgeMap<f64>,
+fn search_rate(
+  start: f64,
   range_edge: RateRangeEdge,
   log: &dyn LogSink,
-) -> Result<RateStepResult<P>, Report>
-where
-  P::Node: Clone,
-{
-  let old_mu = gtr.mu();
-  let evaluate = |sqrt_mu: f64| -> (f64, Option<GtrRateCandidate<P>>) {
-    let mut candidate_gtr = gtr.clone();
-    if let Err(e) = candidate_gtr.set_mu(sqrt_mu * sqrt_mu) {
-      progress_warn!(log, "GTR rate optimization: invalid rate at sqrt(mu)={sqrt_mu:.6}: {e}");
-      return (f64::INFINITY, None);
-    }
-    let input = P::fresh_backward_input(nodes);
-    match partition.marginal_backward(&candidate_gtr, graph, branch_lengths, &input) {
-      Ok(MarginalBackward {
-        node_states: candidate_nodes,
-        backward,
-      }) => match partition.root_log_lh(graph, &candidate_nodes) {
-        Ok(log_lh) => (
-          -log_lh.value(),
-          Some(GtrRateCandidate {
-            gtr: candidate_gtr,
-            nodes: candidate_nodes,
-            backward,
-          }),
-        ),
-        Err(e) => {
-          progress_warn!(
-            log,
-            "GTR rate optimization: root likelihood failed at mu={:.6}: {e}",
-            sqrt_mu * sqrt_mu
-          );
-          (f64::INFINITY, None)
-        },
-      },
-      Err(e) => {
-        progress_warn!(
-          log,
-          "GTR rate optimization: backward pass failed at mu={:.6}: {e}",
-          sqrt_mu * sqrt_mu
-        );
-        (f64::INFINITY, None)
-      },
-    }
+  cost: impl Fn(f64) -> Result<f64, Report>,
+) -> Result<RateChoice, Report> {
+  let evaluations = Cell::new(0_usize);
+  let first_error = RefCell::new(None::<Report>);
+  let cost = |mu: f64| -> f64 {
+    evaluations.set(evaluations.get() + 1);
+    cost(mu).unwrap_or_else(|error| {
+      progress_warn!(log, "GTR rate optimization: the likelihood failed at mu = {mu:.6e}: {error:#}");
+      first_error.borrow_mut().get_or_insert(error);
+      f64::INFINITY
+    })
   };
-
-  match search_sqrt_rate(old_mu, evaluate)? {
-    RateSearch::Optimum(GtrRateCandidate { gtr, nodes, backward }) => {
-      debug!(
-        "GTR rate optimization: optimized mu = {:.6} (from {:.6})",
-        gtr.mu(),
-        old_mu
-      );
-      Ok((gtr, nodes, backward))
+  let chosen = match range_edge {
+    RateRangeEdge::KeepStart => match search_sqrt_rate(start, &cost)? {
+      SqrtRateSearch::Optimum(optimum) => optimum,
+      SqrtRateSearch::Unbracketed { start, .. } => start,
     },
-    RateSearch::Unbracketed { at_start, lower_end } => match range_edge {
-      RateRangeEdge::KeepStart => keep_start_rate(partition, gtr, at_start, nodes, graph, branch_lengths),
-      RateRangeEdge::LowerCostEnd => {
-        let (cost_end, at_end) = lower_end;
-        let GtrRateCandidate { gtr, nodes, backward } = at_end.ok_or_else(|| {
-          make_internal_report!("GTR rate optimization: both ends of the rate range failed to evaluate")
-        })?;
-        debug!(
-          "GTR rate optimization: no bracket, taking mu = {:.6e} (from {old_mu:.6}) at the range end with cost {cost_end:.6}",
-          gtr.mu()
-        );
-        Ok((gtr, nodes, backward))
+    RateRangeEdge::LowerCostEnd => match search_sqrt_rate(start, &cost)? {
+      SqrtRateSearch::Optimum(optimum) => optimum,
+      SqrtRateSearch::Unbracketed { lower, upper, .. } => {
+        if lower.cost <= upper.cost {
+          lower
+        } else {
+          upper
+        }
       },
     },
+    RateRangeEdge::Expand => search_ln_rate(start, &cost)?,
+  };
+  if !chosen.cost.is_finite() {
+    let context = format!("GTR rate optimization from mu = {start:.6e}: the likelihood at the chosen rate is not finite");
+    return Err(match first_error.into_inner() {
+      Some(error) => error.wrap_err(context),
+      None => make_report!("{context}: it is zero"),
+    });
   }
-}
-
-pub(crate) fn optimize_mixture_rate(
-  model: &PartitionModel,
-  log_lh: impl Fn(&PartitionModel) -> Result<LogLh, Report>,
-  log: &dyn LogSink,
-) -> Result<PartitionModel, Report> {
-  let old_mu = model.gtr().mu();
-  let evaluate = |sqrt_mu: f64| -> (f64, Option<PartitionModel>) {
-    let mut gtr = model.gtr().clone();
-    if let Err(e) = gtr.set_mu(sqrt_mu * sqrt_mu) {
-      progress_warn!(log, "GTR rate optimization: invalid rate at sqrt(mu)={sqrt_mu:.6}: {e}");
-      return (f64::INFINITY, None);
-    }
-    let candidate = model.clone().with_gtr(gtr);
-    match log_lh(&candidate) {
-      Ok(log_lh) => (-log_lh.value(), Some(candidate)),
-      Err(e) => {
-        progress_warn!(
-          log,
-          "GTR rate optimization: mixture likelihood failed at mu={:.6}: {e}",
-          sqrt_mu * sqrt_mu
-        );
-        (f64::INFINITY, None)
-      },
-    }
-  };
-  let optimized = match search_sqrt_rate(old_mu, evaluate)? {
-    RateSearch::Optimum(model) => model,
-    RateSearch::Unbracketed {
-      lower_end: (_, at_end), ..
-    } => at_end
-      .ok_or_else(|| make_internal_report!("GTR rate optimization: both ends of the rate range failed to evaluate"))?,
-  };
   debug!(
-    "GTR rate optimization: optimized mixture mu = {:.6} (from {old_mu:.6})",
-    optimized.gtr().mu()
+    "GTR rate optimization: mu = {:.6e} ({:?}) from {start:.6e} after {} likelihood evaluations",
+    chosen.mu,
+    chosen.case,
+    evaluations.get()
   );
-  Ok(optimized)
+  Ok(RateChoice {
+    mu: chosen.mu,
+    case: chosen.case,
+    evaluations: evaluations.get(),
+  })
 }
 
-fn search_sqrt_rate<C>(old_mu: f64, evaluate: impl Fn(f64) -> (f64, Option<C>)) -> Result<RateSearch<C>, Report> {
-  let sqrt_old_mu = old_mu.sqrt();
-  let lo = 0.01 * sqrt_old_mu;
-  let hi = 100.0 * sqrt_old_mu;
+fn search_sqrt_rate(start: f64, cost: &impl Fn(f64) -> f64) -> Result<SqrtRateSearch, Report> {
+  let sqrt_start = start.sqrt();
+  let lo = SQRT_RATE_LOWER_FACTOR * sqrt_start;
+  let hi = SQRT_RATE_UPPER_FACTOR * sqrt_start;
+  let sqrt_cost = |sqrt_mu: f64| cost(sqrt_mu * sqrt_mu);
 
-  let neg_log_lh = |sqrt_mu: f64| evaluate(sqrt_mu).0;
-  let cost_fn = GtrRateCostFn {
-    neg_log_lh: &neg_log_lh,
-  };
-
-  let (cost_lo, at_lo) = evaluate(lo);
-  let (cost_mid, at_mid) = evaluate(sqrt_old_mu);
-  let (cost_hi, at_hi) = evaluate(hi);
+  let cost_lo = sqrt_cost(lo);
+  let cost_mid = sqrt_cost(sqrt_start);
+  let cost_hi = sqrt_cost(hi);
 
   if cost_mid < cost_lo && cost_mid < cost_hi {
-    let solver = BrentBracketed::builder().xa(lo).xb(sqrt_old_mu).xc(hi).build();
-    let res = Executor::new(&cost_fn, solver)
-      .configure(|cfg| cfg.max_iters(500))
+    let solver = BrentBracketed::builder()
+      .xa(lo)
+      .xb(sqrt_start)
+      .xc(hi)
+      .fxb(cost_mid)
+      .build();
+    let sqrt_rate_cost = SqrtRateCost { cost: &sqrt_cost };
+    let res = Executor::new(&sqrt_rate_cost, solver)
+      .configure(|cfg| cfg.max_iters(SQRT_RATE_MAX_ITER))
       .run()
       .map_err(|e| make_internal_report!("GTR rate optimization: argmin BrentBracketed failed: {e}"))?;
-    let optimal_sqrt_mu = res
-      .state()
+    let state = res.state();
+    let sqrt_mu = state
       .best_param
       .ok_or_else(|| make_internal_report!("GTR rate optimization: solver succeeded but reported no best_param"))?;
-    let (_, at_opt) = evaluate(optimal_sqrt_mu);
-    let candidate =
-      at_opt.ok_or_else(|| make_internal_report!("GTR rate optimization: selected candidate failed to evaluate"))?;
-    Ok(RateSearch::Optimum(candidate))
-  } else {
-    let lower_end = if cost_lo <= cost_hi {
-      (cost_lo, at_lo)
-    } else {
-      (cost_hi, at_hi)
-    };
-    Ok(RateSearch::Unbracketed {
-      at_start: at_mid,
-      lower_end,
-    })
+    return Ok(SqrtRateSearch::Optimum(RateEvaluation {
+      mu: sqrt_mu * sqrt_mu,
+      cost: state.best_cost,
+      case: RateCase::Optimum,
+    }));
   }
+  Ok(SqrtRateSearch::Unbracketed {
+    start: RateEvaluation {
+      mu: start,
+      cost: cost_mid,
+      case: RateCase::Start,
+    },
+    lower: RateEvaluation {
+      mu: lo * lo,
+      cost: cost_lo,
+      case: RateCase::End(RangeEnd::Lower),
+    },
+    upper: RateEvaluation {
+      mu: hi * hi,
+      cost: cost_hi,
+      case: RateCase::End(RangeEnd::Upper),
+    },
+  })
 }
 
-enum RateSearch<C> {
-  Optimum(C),
+fn search_ln_rate(start: f64, cost: &impl Fn(f64) -> f64) -> Result<RateEvaluation, Report> {
+  let start = if start.is_finite() && start > 0.0 {
+    start
+  } else {
+    UNIT_RATE
+  };
+  let ln_start = start.ln();
+  let half_width = RATE_RANGE_FACTOR.ln();
+  let range = SearchRange {
+    lower: ln_start - half_width,
+    upper: ln_start + half_width,
+    step: RATE_STEP,
+    abs_tol: RATE_ABS_TOL,
+  };
+  let Minimum { x, cost: min_cost, at, .. } =
+    minimize_with_expanding_bracket(&range, ln_start, |ln_mu| Ok(cost(ln_mu.exp())))
+      .wrap_err_with(|| format!("When searching the substitution rate from mu = {start:.6e}"))?;
+  let minimum = RateEvaluation {
+    mu: x.exp(),
+    cost: min_cost,
+    case: match at {
+      MinimumAt::Interior => RateCase::Optimum,
+      MinimumAt::End(end) => RateCase::End(end),
+    },
+  };
+  if at != MinimumAt::Interior {
+    return Ok(minimum);
+  }
+  Ok(
+    [RangeEnd::Lower, RangeEnd::Upper]
+      .into_iter()
+      .map(|end| {
+        let mu = range.end(end).exp();
+        RateEvaluation {
+          mu,
+          cost: cost(mu),
+          case: RateCase::End(end),
+        }
+      })
+      .filter(|at_end| continues_flat(at_end.cost, min_cost))
+      .min_by_key(|at_end| OrderedFloat(at_end.cost))
+      .unwrap_or(minimum),
+  )
+}
+
+fn continues_flat(end_cost: f64, min_cost: f64) -> bool {
+  end_cost <= min_cost + FLAT_COST_REL_TOL * min_cost.abs()
+}
+
+enum SqrtRateSearch {
+  Optimum(RateEvaluation),
   Unbracketed {
-    at_start: Option<C>,
-    lower_end: (f64, Option<C>),
+    start: RateEvaluation,
+    lower: RateEvaluation,
+    upper: RateEvaluation,
   },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum RateRangeEdge {
-  KeepStart,
-  LowerCostEnd,
+#[derive(Clone, Copy, Debug)]
+struct RateEvaluation {
+  mu: f64,
+  cost: f64,
+  case: RateCase,
 }
 
-fn keep_start_rate<P: MarginalPasses>(
-  partition: &P,
-  gtr: GTR,
-  at_start: Option<GtrRateCandidate<P>>,
-  nodes: &NodeMap<P::Node>,
-  graph: &Graph,
-  branch_lengths: &EdgeMap<f64>,
-) -> Result<RateStepResult<P>, Report> {
-  let old_mu = gtr.mu();
-  let (mut restored_gtr, restored_nodes, restored_backward) =
-    if let Some(GtrRateCandidate { gtr, nodes, backward }) = at_start {
-      (gtr, nodes, backward)
-    } else {
-      let MarginalBackward { node_states, backward } =
-        partition.marginal_backward(&gtr, graph, branch_lengths, P::backward_input(nodes))?;
-      (gtr, node_states, backward)
-    };
-  restored_gtr.set_mu(old_mu)?;
-  debug!("GTR rate optimization: skipped (no bracket), keeping mu = {old_mu:.6}");
-  Ok((restored_gtr, restored_nodes, restored_backward))
+struct SqrtRateCost<'a, F> {
+  cost: &'a F,
 }
 
-type RateStepResult<P> = (
-  GTR,
-  NodeMap<<P as MarginalPasses>::Node>,
-  EdgeMap<<P as MarginalPasses>::Backward>,
-);
-
-struct GtrRateCandidate<P: MarginalPasses> {
-  gtr: GTR,
-  nodes: NodeMap<P::Node>,
-  backward: EdgeMap<P::Backward>,
-}
-
-impl<F> CostFunction for &GtrRateCostFn<'_, F>
+impl<F> CostFunction for &SqrtRateCost<'_, F>
 where
   F: Fn(f64) -> f64,
 {
@@ -337,10 +396,6 @@ where
   type Output = f64;
 
   fn cost(&self, sqrt_mu: &Self::Param) -> Result<Self::Output, Error> {
-    Ok((self.neg_log_lh)(*sqrt_mu))
+    Ok((self.cost)(*sqrt_mu))
   }
-}
-
-struct GtrRateCostFn<'a, F> {
-  neg_log_lh: &'a F,
 }

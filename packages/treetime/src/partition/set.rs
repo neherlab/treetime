@@ -1,10 +1,11 @@
 use crate::gtr::gamma::{GammaRates, INITIAL_GAMMA_SHAPE};
 use crate::gtr::gamma_shape::{ShapeEstimate, optimize_gamma_shape};
 use crate::gtr::gtr::GTR;
+use crate::gtr::refinement::RateRangeEdge;
 use crate::gtr::partition_model::PartitionModel;
 use crate::partition::assembly::{AlignmentGroup, alignment_groups};
 use crate::partition::create::{PartitionInput, Representation, build_marginal_partitions};
-use crate::partition::inferred_rate::InferredRate;
+use crate::partition::rate_rule::RateRule;
 use crate::partition::marginal::reconstruction::{
   DenseReconstruction, MarginalReconstruction, ReconstructionRef, SparseReconstruction,
 };
@@ -55,7 +56,7 @@ pub(crate) fn build_inherited_partition_set(
   branch_lengths: &EdgeMap<f64>,
   log: &dyn LogSink,
 ) -> Result<PartitionSet, Report> {
-  let rate = InferredRate::for_partition_count(partitions.len());
+  let rate = RateRule::for_partition_count(partitions.len());
   let (heads, inputs): (Vec<_>, Vec<_>) = izip!(partitions, inheritances)
     .map(|(SplitPartition { data, model }, inheritance)| {
       let PartitionData {
@@ -105,13 +106,6 @@ impl PartitionSet {
       (false, false) => Err(make_internal_report!(
         "A partition set mixes dense and sparse partitions; every partition of a run uses one representation"
       )),
-    }
-  }
-
-  pub(crate) fn into_reconstructions(self) -> Vec<MarginalReconstruction> {
-    match self {
-      Self::Dense(partitions) => partitions.into_iter().map(MarginalReconstruction::Dense).collect(),
-      Self::Sparse(partitions) => partitions.into_iter().map(MarginalReconstruction::Sparse).collect(),
     }
   }
 
@@ -206,20 +200,21 @@ impl PartitionSet {
     self,
     graph: &Graph,
     branch_lengths: &EdgeMap<f64>,
+    range_edge: RateRangeEdge,
     log: &dyn LogSink,
   ) -> Result<Self, Report> {
     Ok(match self {
       Self::Dense(partitions) => Self::Dense(
         partitions
           .into_iter()
-          .map(|partition| partition.with_estimated_rate(graph, branch_lengths, log))
-          .try_collect()?,
+          .map(|partition| Ok(partition.with_estimated_rate(graph, branch_lengths, range_edge, log)?.0))
+          .collect::<Result<_, Report>>()?,
       ),
       Self::Sparse(partitions) => Self::Sparse(
         partitions
           .into_iter()
-          .map(|partition| partition.with_estimated_rate(graph, branch_lengths, log))
-          .try_collect()?,
+          .map(|partition| Ok(partition.with_estimated_rate(graph, branch_lengths, range_edge, log)?.0))
+          .collect::<Result<_, Report>>()?,
       ),
     })
   }
@@ -230,37 +225,11 @@ impl PartitionSet {
     branch_lengths: &EdgeMap<f64>,
     log: &dyn LogSink,
   ) -> Result<Self, Report> {
-    let groups = self.gamma_shape_groups();
-    if groups.is_empty() {
-      return Ok(self);
-    }
     let partitions = self.iter().collect_vec();
-    let mut shapes = vec![None; partitions.len()];
-    for group in &groups {
-      let start = partitions[group[0]]
-        .model()
-        .gamma()
-        .shape()
-        .unwrap_or(INITIAL_GAMMA_SHAPE);
-      let ShapeEstimate { shape, evaluations } = optimize_gamma_shape(start, |shape| {
-        group
-          .iter()
-          .map(|&index| {
-            let partition = partitions[index];
-            let gamma = GammaRates::new(partition.model().categories(), shape)?;
-            partition.mixture_log_lh(&partition.model().clone().with_gamma(gamma), graph, branch_lengths)
-          })
-          .sum()
-      })?;
-      let labels = group
-        .iter()
-        .map(|&index| partition_label(partitions[index], index))
-        .join(", ");
-      progress_info!(log, "Gamma shape of {labels}: {shape:.4}");
-      debug!("Gamma shape of {labels}: {evaluations} likelihood evaluations, starting from {start:.4}");
-      for &index in group {
-        shapes[index] = Some(shape);
-      }
+    let models = partitions.iter().map(|partition| partition.model().clone()).collect_vec();
+    let shapes = gamma_shape_estimates(&partitions, &models, graph, branch_lengths, log)?;
+    if shapes.iter().all(Option::is_none) {
+      return Ok(self);
     }
     let with_shape = |shape: Option<f64>, model: &PartitionModel| -> Result<Option<PartitionModel>, Report> {
       shape
@@ -289,17 +258,6 @@ impl PartitionSet {
           .collect::<Result<_, Report>>()?,
       ),
     })
-  }
-
-  fn gamma_shape_groups(&self) -> Vec<Vec<usize>> {
-    let (shared, own): (Vec<_>, Vec<_>) = self
-      .iter()
-      .enumerate()
-      .filter(|(_, partition)| partition.model().categories() > 1)
-      .partition(|(_, partition)| partition.model().shares_gamma_shape());
-    let own = own.into_iter().map(|(index, _)| vec![index]);
-    let shared = (!shared.is_empty()).then(|| shared.into_iter().map(|(index, _)| index).collect_vec());
-    shared.into_iter().chain(own).sorted_by_key(|group| group[0]).collect()
   }
 
   pub(crate) fn rates(&self) -> Vec<f64> {
@@ -367,6 +325,50 @@ pub(crate) fn layouts_or_whole<'a>(
       layout.map_or_else(|| Cow::Owned(PartitionLayout::whole(number, length)), Cow::Borrowed)
     })
     .collect()
+}
+
+pub(crate) fn gamma_shape_estimates(
+  partitions: &[ReconstructionRef<'_>],
+  models: &[PartitionModel],
+  graph: &Graph,
+  branch_lengths: &EdgeMap<f64>,
+  log: &dyn LogSink,
+) -> Result<Vec<Option<f64>>, Report> {
+  let mut shapes = vec![None; partitions.len()];
+  for group in gamma_shape_groups(models) {
+    let start = models[group[0]].gamma().shape().unwrap_or(INITIAL_GAMMA_SHAPE);
+    let ShapeEstimate { shape, evaluations } = optimize_gamma_shape(start, |shape| {
+      group
+        .iter()
+        .map(|&index| {
+          let model = &models[index];
+          let gamma = GammaRates::new(model.categories(), shape)?;
+          partitions[index].mixture_log_lh(&model.clone().with_gamma(gamma), graph, branch_lengths)
+        })
+        .sum()
+    })?;
+    let labels = group
+      .iter()
+      .map(|&index| partition_label(partitions[index], index))
+      .join(", ");
+    progress_info!(log, "Gamma shape of {labels}: {shape:.4}");
+    debug!("Gamma shape of {labels}: {evaluations} likelihood evaluations, starting from {start:.4}");
+    for &index in &group {
+      shapes[index] = Some(shape);
+    }
+  }
+  Ok(shapes)
+}
+
+fn gamma_shape_groups(models: &[PartitionModel]) -> Vec<Vec<usize>> {
+  let (shared, own): (Vec<_>, Vec<_>) = models
+    .iter()
+    .enumerate()
+    .filter(|(_, model)| model.categories() > 1)
+    .partition(|(_, model)| model.shares_gamma_shape());
+  let own = own.into_iter().map(|(index, _)| vec![index]);
+  let shared = (!shared.is_empty()).then(|| shared.into_iter().map(|(index, _)| index).collect_vec());
+  shared.into_iter().chain(own).sorted_by_key(|group| group[0]).collect()
 }
 
 fn update_each<R>(

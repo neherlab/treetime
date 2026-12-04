@@ -1,14 +1,18 @@
 #[cfg(test)]
 mod tests {
-  use crate::gtr::refinement::{RateRangeEdge, optimize_gtr_rate, refine_gtr};
+  use crate::gtr::get_gtr::{JC69Params, jc69};
+  use crate::gtr::partition_model::PartitionModel;
+  use crate::gtr::refinement::{RateRangeEdge, estimate_mixture_rate, rate_step, refine_gtr};
+  use crate::make_error;
   use crate::partition::marginal::shared::update::{MarginalPasses, TransitionCounts};
   use crate::progress::NoopProgress;
   use eyre::Report;
   use helpers::fitted_gtr;
   use rstest::rstest;
+  use std::cell::Cell;
   use treetime_graph::key_map::NodeMap;
 
-  use treetime_utils::{pretty_assert_abs_diff_eq, pretty_assert_eq, pretty_assert_ulps_eq};
+  use treetime_utils::{assert_error, pretty_assert_abs_diff_eq, pretty_assert_eq, pretty_assert_ulps_eq};
 
   #[rustfmt::skip]
   #[rstest]
@@ -41,8 +45,8 @@ mod tests {
     let input = helpers::Input::new()?;
     let partition = input.dense()?;
     let (graph, branch_lengths) = (&input.graph, &input.branch_lengths);
-    let rate_step = |gtr, nodes| {
-      optimize_gtr_rate(
+    let step = |gtr, nodes| {
+      rate_step(
         &partition,
         gtr,
         nodes,
@@ -63,7 +67,7 @@ mod tests {
       &start.edges.forward,
     )?)?;
     let under_first_fit = partition.marginal_update(&first_fit, graph, branch_lengths, &())?;
-    let (first_rated, rated_nodes, rated_backward) = rate_step(first_fit, &under_first_fit.node_states)?;
+    let (first_rated, rated_nodes, rated_backward) = step(first_fit, &under_first_fit.node_states)?;
     let second_fit = fitted_gtr(&partition.count_transitions(
       &first_rated,
       graph,
@@ -72,7 +76,7 @@ mod tests {
       &rated_backward,
       &under_first_fit.edges.forward,
     )?)?;
-    let (expected, _, _) = rate_step(second_fit, &rated_nodes)?;
+    let (expected, _, _) = step(second_fit, &rated_nodes)?;
 
     let (actual, _) = refine_gtr(
       &partition,
@@ -155,7 +159,7 @@ mod tests {
     let input = helpers::Input::without_change()?;
     let (gtr, log_lh, fresh_log_lh) = if dense {
       let partition = input.dense()?;
-      let (gtr, nodes, _) = optimize_gtr_rate(
+      let (gtr, nodes, _) = rate_step(
         &partition,
         input.start_gtr.clone(),
         &NodeMap::new(),
@@ -169,7 +173,7 @@ mod tests {
       (gtr, log_lh, fresh.log_lh)
     } else {
       let (partition, node_states) = input.sparse()?;
-      let (gtr, nodes, _) = optimize_gtr_rate(
+      let (gtr, nodes, _) = rate_step(
         &partition,
         input.start_gtr.clone(),
         &node_states,
@@ -198,7 +202,7 @@ mod tests {
     let input = helpers::Input::without_change()?;
     let (gtr, log_lh, fresh_log_lh) = if dense {
       let partition = input.dense()?;
-      let (gtr, nodes, _) = optimize_gtr_rate(
+      let (gtr, nodes, _) = rate_step(
         &partition,
         input.start_gtr.clone(),
         &NodeMap::new(),
@@ -212,7 +216,7 @@ mod tests {
       (gtr, log_lh, fresh.log_lh)
     } else {
       let (partition, node_states) = input.sparse()?;
-      let (gtr, nodes, _) = optimize_gtr_rate(
+      let (gtr, nodes, _) = rate_step(
         &partition,
         input.start_gtr.clone(),
         &node_states,
@@ -227,6 +231,51 @@ mod tests {
     };
     pretty_assert_eq!(input.start_gtr.mu(), gtr.mu());
     pretty_assert_abs_diff_eq!(fresh_log_lh.value(), log_lh.value(), epsilon = 1e-10);
+    Ok(())
+  }
+
+  #[test]
+  fn test_refinement_rate_search_continues_past_a_failed_evaluation() -> Result<(), Report> {
+    let calls = Cell::new(0_usize);
+    let model = PartitionModel::without_rate_variation(jc69(JC69Params::default())?);
+
+    let choice = estimate_mixture_rate(
+      &model,
+      |candidate| {
+        calls.set(calls.get() + 1);
+        if calls.get() == 1 {
+          return make_error!("likelihood failed at the start");
+        }
+        Ok(helpers::log_lh_peaked_at_ln_mu(1.0, candidate.gtr().mu()))
+      },
+      RateRangeEdge::Expand,
+      &NoopProgress,
+    )?;
+
+    pretty_assert_abs_diff_eq!(1.0, choice.mu.ln(), epsilon = 1e-4);
+    Ok(())
+  }
+
+  #[test]
+  fn test_refinement_rate_search_returns_the_first_failure_when_every_evaluation_fails() -> Result<(), Report> {
+    let calls = Cell::new(0_usize);
+    let model = PartitionModel::without_rate_variation(jc69(JC69Params::default())?);
+
+    let result = estimate_mixture_rate(
+      &model,
+      |_| {
+        calls.set(calls.get() + 1);
+        make_error!("likelihood failed in call {}", calls.get())
+      },
+      RateRangeEdge::Expand,
+      &NoopProgress,
+    );
+
+    assert_error!(
+      result,
+      "GTR rate optimization from mu = 1.000000e0: the likelihood at the chosen rate is not finite: likelihood \
+       failed in call 1"
+    );
     Ok(())
   }
 
@@ -252,7 +301,11 @@ mod tests {
 
     use treetime_io::fasta::fasta_read;
     use treetime_io::nwk::nwk_read;
-    use treetime_primitives::AlignmentRecord;
+    use treetime_primitives::{AlignmentRecord, LogLh};
+
+    pub(super) fn log_lh_peaked_at_ln_mu(ln_mu: f64, mu: f64) -> LogLh {
+      LogLh::new(-(mu.ln() - ln_mu).powi(2) - 1.0)
+    }
 
     pub(super) fn refinement(iterations: usize, sampling_bias_correction: Option<f64>) -> GtrRefinement {
       GtrRefinement {
