@@ -12,16 +12,16 @@ mod tests {
   fn test_rate_and_shape_estimation_ends_at_a_joint_optimum_of_rate_and_shape() -> Result<(), Report> {
     let estimated = estimate(&[GtrModel::Infer])?;
 
-    let gains = gains_of_one_more_step(&estimated.fixture, &estimated.estimates.reconstructions[0])?;
+    let gains = gains_of_one_more_step(&estimated.fixture, &estimated.reconstructions[0])?;
+    let rounds = estimated.rounds()?;
 
     assert!(
       gains.rate <= 1e-3 && gains.shape <= 1e-3,
       "one more rate or gamma shape step raises the mixture log likelihood by more than 1e-3: {gains:?}"
     );
     assert!(
-      estimated.estimates.rounds > 1,
-      "the case must need more than one round to test the alternation, but it took {}",
-      estimated.estimates.rounds
+      rounds > 1,
+      "the case must need more than one round to test the alternation, but it took {rounds}"
     );
     Ok(())
   }
@@ -34,7 +34,7 @@ mod tests {
     });
     let estimated = estimate(&[given, GtrModel::Infer])?;
 
-    let reconstructions = &estimated.estimates.reconstructions;
+    let reconstructions = &estimated.reconstructions;
     let gains = gains_of_one_more_step(&estimated.fixture, &reconstructions[1])?;
 
     pretty_assert_ulps_eq!(2.0, reconstructions[0].model().gtr().mu(), max_ulps = 0);
@@ -96,7 +96,7 @@ mod tests {
 
   mod helpers {
     use crate::alphabet::alphabet::Alphabet;
-    use crate::ancestral::rates::{RateEstimates, estimate_rates_and_shapes};
+    use crate::ancestral::rates::estimate_rates_and_shapes;
     use crate::branch_lengths::branch_lengths_or_zero;
     use crate::gtr::gamma::GammaRates;
     use crate::gtr::gamma_shape::optimize_gamma_shape;
@@ -108,8 +108,8 @@ mod tests {
     use crate::partition::marginal::reconstruction::MarginalReconstruction;
     use crate::partition::rate_rule::RateRule;
     use crate::partition::split::ModelSettings;
-    use crate::progress::NoopProgress;
-    use crate::test_utils::{TestDataset, leaf_seq_inputs};
+    use crate::progress::{LogLevel, NoopProgress};
+    use crate::test_utils::{RecordingLog, TestDataset, leaf_seq_inputs};
     use eyre::Report;
     use itertools::Itertools;
     use treetime_graph::graph::Graph;
@@ -120,6 +120,8 @@ mod tests {
 
     const GAMMA_CATEGORIES: usize = 4;
 
+    const ROUNDS_MESSAGE: &str = "Rates and gamma shapes: estimated together in ";
+
     pub(super) struct Fixture {
       graph: Graph,
       branch_lengths: EdgeMap<f64>,
@@ -127,7 +129,21 @@ mod tests {
 
     pub(super) struct Estimated {
       pub(super) fixture: Fixture,
-      pub(super) estimates: RateEstimates,
+      pub(super) reconstructions: Vec<MarginalReconstruction>,
+      info: Vec<String>,
+    }
+
+    impl Estimated {
+      pub(super) fn rounds(&self) -> Result<usize, Report> {
+        let rounds = self
+          .info
+          .iter()
+          .find_map(|message| message.strip_prefix(ROUNDS_MESSAGE))
+          .and_then(|rest| rest.split_once(' '))
+          .ok_or_else(|| make_internal_report!("The estimate logs no round count: {:?}", self.info))?
+          .0;
+        Ok(rounds.parse()?)
+      }
     }
 
     #[derive(Clone, Copy, Debug)]
@@ -168,20 +184,16 @@ mod tests {
         .map(|model| RateRule::Estimated.estimates(model))
         .collect_vec();
       let labels = (1..=models.len()).map(|number| format!("Partition {number}")).collect_vec();
-      let estimates = estimate_rates_and_shapes(
-        reconstructions,
-        &estimated,
-        &labels,
-        &parse.graph,
-        &branch_lengths,
-        &NoopProgress,
-      )?;
+      let log = RecordingLog::default();
+      let reconstructions =
+        estimate_rates_and_shapes(reconstructions, &estimated, &labels, &parse.graph, &branch_lengths, &log)?;
       Ok(Estimated {
         fixture: Fixture {
           graph: parse.graph,
           branch_lengths,
         },
-        estimates,
+        reconstructions,
+        info: log.messages(LogLevel::Info),
       })
     }
 

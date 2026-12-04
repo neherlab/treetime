@@ -323,7 +323,6 @@ mod tests {
         &branch_lengths,
         &NoopProgress,
       )?
-      .reconstructions
       .pop()
       .expect("one partition gives one reconstruction");
       let partition = reconstruct_marginal(

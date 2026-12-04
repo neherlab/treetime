@@ -8,9 +8,9 @@ use crate::progress::{LogSink, NoopProgress};
 use crate::{progress_info, progress_warn};
 use eyre::Report;
 use itertools::{Itertools, izip};
-use log::debug;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::EdgeMap;
+use treetime_utils::fmt::string::counted;
 
 const ROUND_GAIN_TOL: f64 = 1e-3;
 
@@ -23,7 +23,7 @@ pub(crate) fn estimate_rates_and_shapes(
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
   log: &dyn LogSink,
-) -> Result<RateEstimates, Report> {
+) -> Result<Vec<MarginalReconstruction>, Report> {
   let mut rates = vec![None; reconstructions.len()];
   let reconstructions = izip!(reconstructions, estimated, &mut rates)
     .map(|(reconstruction, &estimated, rate)| {
@@ -36,28 +36,20 @@ pub(crate) fn estimate_rates_and_shapes(
       Ok(reconstruction)
     })
     .collect::<Result<Vec<_>, Report>>()?;
-  let estimates = if reconstructions
+  let reconstructions = if reconstructions
     .iter()
     .any(|reconstruction| reconstruction.model().categories() > 1)
   {
     estimate_mixture_models(reconstructions, estimated, &mut rates, labels, graph, branch_lengths, log)?
   } else {
-    RateEstimates {
-      reconstructions,
-      rounds: 0,
-    }
+    reconstructions
   };
   for (label, rate) in izip!(labels, rates) {
     if let Some(rate) = rate {
       report_rate(label, rate, log);
     }
   }
-  Ok(estimates)
-}
-
-pub(crate) struct RateEstimates {
-  pub(crate) reconstructions: Vec<MarginalReconstruction>,
-  pub(crate) rounds: usize,
+  Ok(reconstructions)
 }
 
 pub(crate) fn alternate<S>(
@@ -112,18 +104,15 @@ fn estimate_mixture_models(
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
   log: &dyn LogSink,
-) -> Result<RateEstimates, Report> {
+) -> Result<Vec<MarginalReconstruction>, Report> {
   let mixture = reconstructions
     .iter()
     .map(|reconstruction| reconstruction.model().categories() > 1)
     .collect_vec();
-  let (
-    MixtureModels {
-      models,
-      rates: mixture_rates,
-    },
-    rounds,
-  ) = {
+  let MixtureModels {
+    models,
+    rates: mixture_rates,
+  } = {
     let views = reconstructions.iter().map(MarginalReconstruction::view).collect_vec();
     let rated = izip!(&mixture, estimated)
       .map(|(&mixture, &estimated)| mixture && estimated)
@@ -139,8 +128,12 @@ fn estimate_mixture_models(
       |state| mixture_log_lh(&views, &mixture, &state.models, graph, branch_lengths),
       log,
     )?;
-    debug!("Rates and gamma shapes: {rounds} rounds");
-    (state, rounds)
+    progress_info!(
+      log,
+      "Rates and gamma shapes: estimated together in {}",
+      counted(rounds, "round")
+    );
+    state
   };
   for (label, model, rate, mixture_rate) in izip!(labels, &models, rates, mixture_rates) {
     if let Some(shape) = model.gamma().shape() {
@@ -150,19 +143,17 @@ fn estimate_mixture_models(
       *rate = mixture_rate;
     }
   }
-  let reconstructions = izip!(reconstructions, models, mixture)
-    .map(|(reconstruction, model, mixture)| {
-      if mixture {
-        reconstruction.with_model(model)
-      } else {
-        reconstruction
-      }
-    })
-    .collect();
-  Ok(RateEstimates {
-    reconstructions,
-    rounds,
-  })
+  Ok(
+    izip!(reconstructions, models, mixture)
+      .map(|(reconstruction, model, mixture)| {
+        if mixture {
+          reconstruction.with_model(model)
+        } else {
+          reconstruction
+        }
+      })
+      .collect(),
+  )
 }
 
 fn mixture_rate_step(

@@ -106,7 +106,7 @@ pub(crate) fn reconstruct_partitions(
         .collect_vec();
       let labels = heads.iter().map(|(layout, _)| capitalized_label(layout)).collect_vec();
       let reconstructions =
-        estimate_rates_and_shapes(reconstructions, &estimated, &labels, graph, branch_lengths, log)?.reconstructions;
+        estimate_rates_and_shapes(reconstructions, &estimated, &labels, graph, branch_lengths, log)?;
       reconstructions
         .into_iter()
         .map(|reconstruction| {
@@ -243,7 +243,6 @@ pub(crate) fn reconstruct_partition(
         branch_lengths,
         log,
       )?
-      .reconstructions
       .pop()
       .ok_or_else(|| make_internal_report!("The rate estimation of one partition returned no reconstruction"))?;
       checkpoint(cancel, stages, "Marginal reconstruction", 0.4)?;
