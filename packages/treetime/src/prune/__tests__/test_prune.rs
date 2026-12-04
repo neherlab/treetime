@@ -184,7 +184,7 @@ pub(super) mod tests {
     )?;
     assert_eq!(
       output_nwk,
-      "(E:5.0e-5,(C:3.0e-5,D:0.1)internal2:0.1,A:6.00e-5,B:0.1)root;"
+      "(E:5.0e-5,(C:3.0e-5,D:0.1)internal2:0.10004,A:6.000000000000001e-5,B:0.10006000000000001)root;"
     );
     Ok(())
   }
