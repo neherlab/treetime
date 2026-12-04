@@ -13,7 +13,9 @@
 # the Rust toolchains (rust-toolchain.toml and the pinned nightlies), the
 # toolchains, Emscripten, and libraries of .config/mise.image.lock, then the
 # tools of .config/mise.lock, so a tool update rebuilds only the last layers.
-FROM debian:13.7-slim@sha256:62bd423aeee912639ca8ee681c2b762cb3e25137e0a92b20be455898a9f034ad
+# The dylint driver of the lint toolchain is built in a stage of its own and
+# copied into the image, see the dylint-driver stage.
+FROM debian:13.7-slim@sha256:62bd423aeee912639ca8ee681c2b762cb3e25137e0a92b20be455898a9f034ad AS rust
 SHELL ["bash", "-euxo", "pipefail", "-c"]
 
 # libatomic1 is a run-time library of mold.
@@ -27,7 +29,6 @@ RUN set -euxo pipefail >/dev/null \
   file \
   git \
   libatomic1 \
-  libssl-dev \
   make \
   pigz \
   pixz \
@@ -111,6 +112,68 @@ COPY dev/docker/files/install-mise dev/docker/files/mise-version /
 RUN set -euxo pipefail >/dev/null \
 && /install-mise "/usr/local/bin" \
 && rm /install-mise /mise-version
+
+# cargo dylint runs the lint libraries in a driver that it compiles once per
+# toolchain, from a package without a lockfile. The build script of that
+# package clones Clippy and compiles curl with OpenSSL, which needs the system
+# compiler and libssl-dev of Debian. The image stage below compiles C for the
+# glibc 2.17 sysroot and points pkg-config at its own libraries only, so the
+# driver is built in this stage, from the Rust toolchains before those
+# settings, and the image gets only the driver binary.
+FROM rust AS dylint-driver
+SHELL ["bash", "-euxo", "pipefail", "-c"]
+
+RUN set -euxo pipefail >/dev/null \
+&& export DEBIAN_FRONTEND=noninteractive \
+&& apt-get update -qq \
+&& apt-get install --no-install-recommends --yes -qq \
+  gcc \
+  libc6-dev \
+  libssl-dev \
+>/dev/null \
+&& apt-get clean autoclean >/dev/null \
+&& apt-get autoremove --yes >/dev/null \
+&& rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*
+
+# The build script of the driver clones the branch master of Clippy, which
+# Clippy has renamed to main; cargo dylint clones main from version 6.3.0 on.
+# For the pinned version, git takes the clone from a local copy of Clippy in
+# which master names main.
+RUN set -euxo pipefail >/dev/null \
+&& git clone --quiet --bare "https://github.com/rust-lang/rust-clippy" "/opt/rust-clippy.git" \
+&& git -C "/opt/rust-clippy.git" branch "master" "main" \
+&& git -C "/opt/rust-clippy.git" symbolic-ref "HEAD" "refs/heads/master" \
+&& git config --global "url./opt/rust-clippy.git.insteadOf" "https://github.com/rust-lang/rust-clippy"
+
+COPY .config/mise.toml .config/mise.lock /tmp/mise/project/
+COPY dev/lints/dylint-custom/rust-toolchain.toml /tmp/lints/dylint-custom/
+COPY dev/lints/dylint-mordant/rust-toolchain.toml /tmp/lints/dylint-mordant/
+COPY dev/lints/dylint-trailofbits/rust-toolchain.toml /tmp/lints/dylint-trailofbits/
+
+# cargo dylint builds the driver of a library's toolchain before it loads the
+# library, so listing the lints of an empty placeholder named for each lint
+# toolchain builds its driver. The listing itself then fails on the
+# placeholder; the version line of the driver, which cargo dylint compares
+# with its own version before it reuses a driver, confirms the build.
+# hadolint ignore=DL3003
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+  set -euxo pipefail >/dev/null \
+&& export MISE_TRUSTED_CONFIG_PATHS="/tmp/mise/project" \
+&& mise -C "/tmp/mise/project" install cargo-dylint \
+&& ln -sf "$(mise -C "/tmp/mise/project" which cargo-dylint)" "/usr/local/bin/cargo-dylint" \
+&& version="$(cargo dylint --version | cut -d " " -f 2)" \
+&& mkdir -p "/opt/dylint-drivers" "/tmp/placeholder" \
+&& for dir in /tmp/lints/*; do (cd "${dir}" && rustup show active-toolchain | cut -d " " -f 1) || exit 1; done \
+| sort -u \
+| while IFS= read -r toolchain; do \
+  placeholder="/tmp/placeholder/libplaceholder@${toolchain}.so"; \
+  touch "${placeholder}"; \
+  DYLINT_DRIVER_PATH="/opt/dylint-drivers" cargo dylint list --lib-path "${placeholder}" || true; \
+  test "$("/opt/dylint-drivers/${toolchain}/dylint-driver" -V)" = "${toolchain} ${version}" || exit 1; \
+done
+
+FROM rust
+SHELL ["bash", "-euxo", "pipefail", "-c"]
 COPY dev/docker/files/install-image-tools /
 COPY .config/mise.image.toml /mise-image/mise.toml
 COPY .config/mise.image.lock /mise-image/mise.lock
@@ -206,6 +269,12 @@ done \
 && cargo nextest --version \
 && cargo dylint --version \
 && emcc --version
+
+# The dylint drivers of the dylint-driver stage. cargo dylint and the UI tests
+# of the lint libraries (dylint_testing) find them through DYLINT_DRIVER_PATH
+# and run them as they are, without a rebuild, while their version matches.
+COPY --from=dylint-driver /opt/dylint-drivers /opt/dylint-drivers
+ENV DYLINT_DRIVER_PATH="/opt/dylint-drivers"
 
 # mold links the development builds of the image; the link runs on every edit
 # and is never cached. cargo joins these rustflags with those of the project's

@@ -244,23 +244,17 @@ jupyter)
   # source paths that compiled crates record, and that kache shares between
   # worktrees, exist in each of them.
   cargo_home="${TREETIME_CARGO_HOME:-${root}/.cache/cargo}"
-  mkdir -p "${cargo_home}/dylint_drivers" "${root}/.cache/bun" "${root}/.build/container"
+  mkdir -p "${cargo_home}" "${root}/.cache/bun" "${root}/.build/container"
   run_flags+=(
     --env="HOME=/tmp/home"
     --env="MISE_TRUSTED_CONFIG_PATHS=${root}"
     --volume="${cargo_home}:/cargo-home"
     --env="CARGO_HOME=/cargo-home"
-    --env="DYLINT_DRIVER_PATH=${cargo_home}/dylint_drivers"
     --env="TREETIME_BUILD_DIR=${root}/.build/container"
     --env="TREETIME_IMAGE=${image}"
     --env="BUN_INSTALL_CACHE_DIR=${root}/.cache/bun"
     --env="electron_config_cache=${root}/.cache/electron"
   )
-  # A cargo home outside the checkout is also mounted at its host path, where
-  # DYLINT_DRIVER_PATH points.
-  if [[ "${cargo_home}" != "${root}/"* ]]; then
-    run_flags+=(--volume="${cargo_home}:${cargo_home}")
-  fi
   if [[ -n "${KACHE_STORE:-}" ]]; then
     mkdir -p "${KACHE_STORE}"
     run_flags+=(--env="KACHE_STORE=${KACHE_STORE}" --volume="${KACHE_STORE}:${KACHE_STORE}")
