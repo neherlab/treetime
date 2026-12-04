@@ -2,6 +2,7 @@ use crate::commands::ancestral::aa_node_data::{
   cds_output_paths, read_aa_root_sequences, read_gff3_annotations, selected_cdses, translation_path, validate_aa_files,
 };
 use crate::commands::ancestral::args::{TreetimeAncestralArgs, ancestral_params};
+use crate::commands::ancestral::model_file::{read_model_file, reconstruction_branch_lengths};
 use crate::commands::shared::alignment::pair_alignment;
 use crate::commands::shared::ancestral_trees::{
   AncestralAlignmentTrees, AncestralOutputMaps, AncestralTrees, write_ancestral_trees,
@@ -22,6 +23,7 @@ use app_output::mutation_filter::UnknownMutationFilter;
 use app_output::output_plan::{OutputSelection, ResolvedOutputs, output_unavailable};
 use eyre::Report;
 use itertools::izip;
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use treetime::alphabet::alphabet::{Alphabet, AlphabetName};
@@ -29,7 +31,6 @@ use treetime::ancestral::aa::{AaNodeData, AaParams, CdsInput, reconstruct_aa};
 use treetime::ancestral::attach::sanitize_to_alphabet;
 use treetime::ancestral::pipeline;
 use treetime::cancel::Cancel;
-use treetime::gtr::get_gtr::BranchLengthUnit;
 use treetime::partition::marginal::posterior_states::AmbiguityThreshold;
 use treetime::partition::marginal::sample::SampleMode;
 use treetime::partition::split::SequenceInput;
@@ -58,6 +59,15 @@ pub fn run_ancestral_reconstruction(
   let ambiguity = &args.ambiguity_outputs;
   ambiguity.warn_unwritten(&resolved, log);
   let aa_plan = plan_aa_reconstructions(args, &resolved, log)?;
+  let document = args
+    .model_file
+    .as_deref()
+    .map(|path| read_model_file(path, args.sequences.alphabet))
+    .transpose()?;
+  let sequence_inputs = match &document {
+    Some(document) => Cow::Owned(args.sequences.with_document(document)),
+    None => Cow::Borrowed(&args.sequences),
+  };
 
   let (
     TreeAndSources {
@@ -69,7 +79,7 @@ pub fn run_ancestral_reconstruction(
   ) = read_tree_input_and_sources(
     &args.tree_input,
     args.newick_dialect,
-    &args.sequences,
+    &sequence_inputs,
     &args.model,
     cancel,
     stages,
@@ -90,10 +100,11 @@ pub fn run_ancestral_reconstruction(
   let sequences = SequenceInput {
     alignments: sources,
     partitions,
-    models: args.sequences.models,
+    models: sequence_inputs.models,
   };
-  let input = ancestral_input(graph, branch_lengths, sequences, scopes.clone());
-  let branch_lengths = input.branch_lengths();
+  let reconstruction_lengths =
+    reconstruction_branch_lengths(document.as_deref(), args.branch_length_unit, &branch_lengths)?;
+  let input = ancestral_input(graph, reconstruction_lengths, sequences, scopes.clone());
 
   let topology_order = args
     .topology_order
@@ -118,9 +129,11 @@ pub fn run_ancestral_reconstruction(
   let models = partition_models(
     &output.partitions,
     &output.alignments,
-    BranchLengthUnit::SubstitutionsPerSite,
-    None,
-    args.sequences.models.shared,
+    document
+      .as_ref()
+      .map_or(args.branch_length_unit, |document| document.branch_length_unit),
+    document.as_ref().and_then(|document| document.clock),
+    sequence_inputs.models.shared,
   )?;
   let mut results = output.alignments;
   let AncestralSeqSink {

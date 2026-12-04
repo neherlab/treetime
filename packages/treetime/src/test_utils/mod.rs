@@ -55,7 +55,7 @@ pub(crate) use simulation::{
 pub(crate) use sparse::{fitch_edge_obs, sparse_edge_obs};
 pub(crate) use sparse_expansion::{expand_sparse_edges, expand_sparse_roots, expanded_dense_inputs};
 pub(crate) use timetree::{
-  FullPosterior, JC69_NUCLEOTIDE_SATURATED_DIFFERENCE, constraint_expectation, empty_time_inference, full_posterior,
-  jc69_input_branch_model, jc69_timetree_sequences, marginal_timetree_params, parent_edge_key, point_coalescent_prior,
-  point_coalescent_prior_by_key, point_date_constraints, unknown_branches,
+  FullPosterior, JC69_NUCLEOTIDE_SATURATED_DIFFERENCE, constraint_expectation, empty_time_inference,
+  flu20_timetree_input, full_posterior, jc69_input_branch_model, jc69_timetree_sequences, marginal_timetree_params,
+  parent_edge_key, point_coalescent_prior, point_coalescent_prior_by_key, point_date_constraints, unknown_branches,
 };

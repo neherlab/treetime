@@ -33,6 +33,7 @@ mod test_mask;
 mod test_output_consistency_prop;
 mod test_partition_plans;
 mod test_pipeline_branch_length_scale;
+mod test_pipeline_model_document;
 mod test_pipeline_partitions;
 mod test_pipeline_segment_graph;
 mod test_pipeline_split_alignment;

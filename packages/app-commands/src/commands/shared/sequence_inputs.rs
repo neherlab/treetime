@@ -1,6 +1,8 @@
 use crate::commands::shared::alignment::{PairedAlignment, pair_alignment};
 use crate::commands::shared::argument_error::argument_error;
-use crate::commands::shared::partition::{PartitionSpec, partition_entries, resolve_run_partitions};
+use crate::commands::shared::partition::{
+  PartitionSpec, partition_entries, resolve_document_partitions, resolve_run_partitions,
+};
 use crate::commands::shared::partition_by::{
   AnnotatedAlignment, PartitionScheme, codon_position_entries, gene_entries,
 };
@@ -16,6 +18,7 @@ use treetime::alphabet::alphabet::{Alphabet, AlphabetName};
 use treetime::ancestral::attach::{MissingLeafLimit, complete_alignment_for_leaves};
 use treetime::cancel::Cancel;
 use treetime::gtr::get_gtr::GtrModel;
+use treetime::gtr::model_document::DocumentModels;
 use treetime::partition::resolve::{PartitionEntry, PartitionPlan};
 use treetime::partition::split::{ModelSettings, SequenceInput};
 use treetime::progress::{LogSink, StageSink};
@@ -185,6 +188,14 @@ impl SequenceInputs {
     read_sequence_sources(&self.alignments, &settings, graph, names, log)
   }
 
+  pub(crate) fn with_document(&self, document: &Arc<DocumentModels>) -> Self {
+    Self {
+      partitions: PartitionSource::Document(Arc::clone(document)),
+      models: document.model_settings(),
+      ..self.clone()
+    }
+  }
+
   pub(crate) fn read_partitions(
     &self,
     model: &GtrModel,
@@ -200,6 +211,7 @@ impl SequenceInputs {
         let entries = scheme.entries(model, &alignments, log)?;
         resolve_run_partitions(&entries, model, &lengths, self.alphabet, log)?
       },
+      PartitionSource::Document(document) => resolve_document_partitions(document, &lengths, self.alphabet, log)?,
     };
     Ok(SequenceSources { alignments, partitions })
   }
@@ -209,6 +221,7 @@ impl SequenceInputs {
 pub(crate) enum PartitionSource {
   Entries(Vec<PartitionEntry>),
   Scheme(SchemeSource),
+  Document(Arc<DocumentModels>),
 }
 
 impl PartitionSource {
@@ -229,6 +242,7 @@ impl PartitionSource {
   pub(crate) fn entry_count(&self) -> usize {
     match self {
       Self::Entries(entries) => entries.len(),
+      Self::Document(document) => document.partitions.len(),
       Self::Scheme(_) => 0,
     }
   }
@@ -240,7 +254,7 @@ impl PartitionSource {
   pub(crate) const fn scheme(&self) -> Option<PartitionScheme> {
     match self {
       Self::Scheme(source) => Some(source.scheme),
-      Self::Entries(_) => None,
+      Self::Entries(_) | Self::Document(_) => None,
     }
   }
 }

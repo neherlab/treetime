@@ -602,6 +602,21 @@ treetime ancestral -t tree.nwk -a aln.fasta.xz --annotation genome.gff3 --transl
   - `none`:
     Share no model parameter
 
+* `--model-file <FILE>` — Model document of an earlier run (`--output-model`), whose partitions and substitution models the reconstruction uses
+
+   The document defines the partitions (the site ranges of each `--alignment` file) and the substitution model of each partition (`W`, `pi`, the rate `mu` and the gamma rate categories), and names the unit of branch length in which the rates apply. The reconstruction uses these models as they are and estimates no parameter. The run needs the alignment files of the run that wrote the document, in the same order and with the same numbers of sites. A model document of `timetree` also converts its time tree: give that tree with `--branch-length-unit years`. With `--output-model`, the run writes the models as it read them, with the unit and the clock of the document.
+* `--branch-length-unit <BRANCH_LENGTH_UNIT>` — Unit of the branch lengths of the input tree
+
+   `substitutions-per-site`: expected substitutions per site, as in the trees of `optimize` and `ancestral` and the divergence tree of `timetree` (`--output-divergence-tree-nwk`). `years`: years, as in the time tree of `timetree`. With `--model-file` and a tree in years, the clock rate of a model document of `timetree` converts each branch length into substitutions per site (a negative length counts as 0); a document of a run with a relaxed clock (`--relax`) cannot convert it. Without `--model-file`, `ancestral` estimates the rates in the unit of its tree, and the setting names that unit in the document of `--output-model`. The output trees keep the branch lengths of the input tree.
+
+   [default: substitutions-per-site]
+
+  Possible values:
+  - `substitutions-per-site`:
+    Expected substitutions per site
+  - `years`:
+    Years
+
 * `--aa-model <AA_MODEL>` — Substitution model of the amino-acid sequences, as `--model` for the nucleotides
 
    The default `infer`, as in augur, infers the model from the data of each CDS.

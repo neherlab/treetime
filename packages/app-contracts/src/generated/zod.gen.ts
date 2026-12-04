@@ -1533,6 +1533,11 @@ export const zClockConfig = z.strictObject({
   topology_order_aggregate: zTopologyOrderTargetAggregateArg.optional()
 });
 
+export const zBranchLengthUnit = z.union([
+  z.literal('substitutions-per-site'),
+  z.literal('years')
+]);
+
 /**
  * Amino-acid substitution model: the values of `--model` that suit an amino-acid alphabet.
  *
@@ -1607,6 +1612,8 @@ export const zAncestralConfig = z.strictObject({
   model_params: z.array(z.string()).optional(),
   gamma_categories: z.int().gte(2).optional(),
   shared_params: z.array(zSharedParamSetting).optional(),
+  model_file: z.string().optional(),
+  branch_length_unit: zBranchLengthUnit.optional(),
   aa_model: zAaModelName.optional(),
   method_anc: zMethodAncestral.optional(),
   representation: zRepresentation.optional(),

@@ -225,6 +225,7 @@ impl InferredPartitions {
       PartitionSource::Entries(entries) if !entries.is_empty() => {
         Self::Entries(entries.iter().filter(|entry| entry.model.is_infer()).count())
       },
+      PartitionSource::Document(_) => Self::NamedModel,
       _ if !model.is_infer() => Self::NamedModel,
       PartitionSource::Scheme(_) => Self::Scheme,
       PartitionSource::Entries(_) => Self::Files(alignment_count),

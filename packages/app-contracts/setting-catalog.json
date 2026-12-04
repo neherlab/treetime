@@ -3531,6 +3531,7 @@
           ],
           "conflicts": [
             "model",
+            "model_file",
             "model_params",
             "partition_by"
           ],
@@ -3562,6 +3563,7 @@
             "SCHEME"
           ],
           "conflicts": [
+            "model_file",
             "partition"
           ],
           "help": "Build the partitions of each `--alignment` file from a scheme instead of `--partition` entries",
@@ -3827,6 +3829,35 @@
           "more": "Without this setting, the run reconstructs every CDS of `--annotation`."
         },
         {
+          "key": "branch_length_unit",
+          "label": "Branch length unit",
+          "flag": "--branch-length-unit",
+          "group": "Input data",
+          "role": "setting",
+          "kind": "enum",
+          "nullable": true,
+          "options": [
+            {
+              "value": "substitutions-per-site",
+              "help": "Expected substitutions per site."
+            },
+            {
+              "value": "years",
+              "help": "Years."
+            }
+          ],
+          "item_kind": "string",
+          "fields": [],
+          "documented_default": "substitutions-per-site",
+          "examples": [],
+          "value_names": [
+            "BRANCH_LENGTH_UNIT"
+          ],
+          "conflicts": [],
+          "help": "Unit of the branch lengths of the input tree",
+          "more": "`substitutions-per-site`: expected substitutions per site, as in the trees of `optimize` and `ancestral` and the divergence tree of `timetree` (`--output-divergence-tree-nwk`). `years`: years, as in the time tree of `timetree`. With `--model-file` and a tree in years, the clock rate of a model document of `timetree` converts each branch length into substitutions per site (a negative length counts as 0); a document of a run with a relaxed clock (`--relax`) cannot convert it. Without `--model-file`, `ancestral` estimates the rates in the unit of its tree, and the setting names that unit in the document of `--output-model`. The output trees keep the branch lengths of the input tree."
+        },
+        {
           "key": "model",
           "label": "Substitution model",
           "flag": "--model",
@@ -3876,6 +3907,7 @@
             "MODEL"
           ],
           "conflicts": [
+            "model_file",
             "partition"
           ],
           "help": "Substitution model to use",
@@ -3898,6 +3930,7 @@
             "MODEL_PARAMS"
           ],
           "conflicts": [
+            "model_file",
             "partition"
           ],
           "help": "Parameters for the model selected by `--model`, given as space-separated `key=value` items",
@@ -3919,7 +3952,9 @@
           "value_names": [
             "K"
           ],
-          "conflicts": [],
+          "conflicts": [
+            "model_file"
+          ],
           "help": "Number of discrete gamma rate categories of each partition (2 or more)",
           "more": "Sites of one partition evolve at different speeds. With this setting, every partition gets K rate categories of equal probability whose rates are the means of K equal-probability slices of a gamma distribution with mean 1 and shape alpha (Yang 1994). The likelihood of a site is the mean of its likelihoods under the K rates, and the ancestral states are weighted by the probability of each rate at the site. Each partition estimates its own alpha by maximum likelihood between 0.02 and 100, unless the partitions share `gamma-shape` (`--shared-params`). Without the setting, all sites of a partition share one rate. Memory grows about K-fold, runtime more: with 4 categories, optimize on the example datasets takes 7 to 25 times as long, most on large trees in sparse mode. 4 categories are the common choice. The setting applies to marginal reconstructions only: not with `--method-anc parsimony` and not with `--branch-length-mode input`."
         },
@@ -3956,9 +3991,37 @@
           "value_names": [
             "SHARED_PARAMS"
           ],
-          "conflicts": [],
+          "conflicts": [
+            "model_file"
+          ],
           "help": "Model parameters that the partitions with an inferred model share, as a comma-separated list",
           "more": "`exchange-rates`: one set of exchange rates W for all these partitions. Each partition scales W so that its rate matrix has mean rate 1 under its own frequencies, so with different frequencies the stored W of the partitions differ by a factor. `frequencies`: one set of equilibrium frequencies. `gamma-shape`: one gamma shape alpha; needs `--gamma-categories`. `none`: every partition fits its own model; stands alone. The fit of the shared parameters uses the substitutions of all sharing partitions together. A partition with a named model keeps the parameters of its model. Every partition keeps its own relative rate (`--partition-rates`), and all partitions share the tree and the branch lengths.\n\nDefault: with `--partition-by genes`, the partitions share `exchange-rates` and `frequencies`, and also `gamma-shape` with `--gamma-categories`, because genes of one genome share the mutation process. With `--partition-by codon-positions`, `--partition` entries, or one partition per `--alignment` file, they share nothing, because codon positions differ in their pattern of change. The setting applies only with two or more partitions whose model is `infer`."
+        },
+        {
+          "key": "model_file",
+          "label": "Model file",
+          "flag": "--model-file",
+          "group": "Substitution model",
+          "role": "input",
+          "kind": "text",
+          "nullable": true,
+          "options": [],
+          "item_kind": "string",
+          "fields": [],
+          "examples": [],
+          "value_names": [
+            "FILE"
+          ],
+          "conflicts": [
+            "gamma_categories",
+            "model",
+            "model_params",
+            "partition",
+            "partition_by",
+            "shared_params"
+          ],
+          "help": "Model document of an earlier run (`--output-model`), whose partitions and substitution models the reconstruction uses",
+          "more": "The document defines the partitions (the site ranges of each `--alignment` file) and the substitution model of each partition (`W`, `pi`, the rate `mu` and the gamma rate categories), and names the unit of branch length in which the rates apply. The reconstruction uses these models as they are and estimates no parameter. The run needs the alignment files of the run that wrote the document, in the same order and with the same numbers of sites. A model document of `timetree` also converts its time tree: give that tree with `--branch-length-unit years`. With `--output-model`, the run writes the models as it read them, with the unit and the clock of the document."
         },
         {
           "key": "aa_model",

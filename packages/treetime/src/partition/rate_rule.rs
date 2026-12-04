@@ -21,7 +21,7 @@ impl RateRule {
     }
   }
 
-  pub(crate) const fn estimates(self, model: &GtrModel) -> bool {
+  pub(crate) fn estimates(self, model: &GtrModel) -> bool {
     matches!(self, Self::Estimated) && model.given_mu().is_none()
   }
 }

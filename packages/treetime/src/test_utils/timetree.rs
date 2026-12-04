@@ -1,3 +1,4 @@
+use crate::alphabet::alphabet::Alphabet;
 use crate::clock::date_constraints::DateConstraints;
 use crate::clock::prune_tips::PruneTips;
 use crate::coalescent::mean_field::{CoalescentPrior, LineageExpectation};
@@ -6,7 +7,7 @@ use crate::optimize::indel::IndelPolicy;
 use crate::optimize::partition_rates::PartitionRates;
 use crate::partition::split::SequenceInput;
 use crate::seq::alignment::SequenceSource;
-use crate::test_utils::find_node_key_by_name;
+use crate::test_utils::{TestDataset, dates_by_node, find_node_key_by_name, leaf_seq_inputs, sequence_source};
 use crate::timetree::branch_model::BranchModel;
 use crate::timetree::coalescent_timescale::CoalescentMode;
 use crate::timetree::inference::input_branch_length::InputBranchModel;
@@ -14,7 +15,7 @@ use crate::timetree::inference::result::{
   BranchLikelihood, NodePosterior, PosteriorSummaries, PosteriorView, TimeDistribution, TimeInference, given_times,
 };
 use crate::timetree::params::{BranchLengthMode, TimetreeParams};
-use crate::timetree::pipeline::TimetreeSequences;
+use crate::timetree::pipeline::{TimetreeInput, TimetreeSequences};
 use eyre::Report;
 use ndarray::array;
 use std::sync::Arc;
@@ -26,6 +27,7 @@ use treetime_graph::node::GraphNodeKey;
 use treetime_graph::node_names::NodeNames;
 use treetime_grid::MaxGridPoints;
 use treetime_grid::piecewise_constant_fn::PiecewiseConstantFn;
+use treetime_io::nwk::nwk_read;
 
 pub(crate) const JC69_NUCLEOTIDE_SATURATED_DIFFERENCE: f64 = 0.75;
 
@@ -72,6 +74,21 @@ pub(crate) fn empty_time_inference(graph: &Graph) -> TimeInference {
       .collect(),
     posterior_summaries: PosteriorSummaries::default(),
   }
+}
+
+pub(crate) fn flu20_timetree_input() -> Result<TimetreeInput, Report> {
+  let parsed = nwk_read(TestDataset::Flu20.tree().as_bytes())?;
+  let names = parsed.names.clone();
+  let records = TestDataset::Flu20.alignment()?;
+  let source = sequence_source(Alphabet::default(), leaf_seq_inputs(&parsed.graph, &names, records))?;
+  let dates = dates_by_node(TestDataset::Flu20.dates()?, &parsed.graph, &names);
+  Ok(TimetreeInput {
+    graph: parsed.graph,
+    names,
+    sequences: TimetreeSequences::Alignments(SequenceInput::whole_alignments(vec![source], &GtrModel::Infer)?),
+    dates: Some(dates),
+    branch_lengths: parsed.branch_lengths,
+  })
 }
 
 pub(crate) fn marginal_timetree_params() -> TimetreeParams {

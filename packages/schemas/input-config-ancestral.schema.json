@@ -174,6 +174,20 @@
       "default": [],
       "x-cli-flag": "--shared-params"
     },
+    "model_file": {
+      "description": "Model document of an earlier run (`--output-model`), whose partitions and substitution models the reconstruction\nuses\n\nThe document defines the partitions (the site ranges of each `--alignment` file) and the substitution model of each\npartition (`W`, `pi`, the rate `mu` and the gamma rate categories), and names the unit of branch length in which the\nrates apply. The reconstruction uses these models as they are and estimates no parameter. The run needs the\nalignment files of the run that wrote the document, in the same order and with the same numbers of sites. A model\ndocument of `timetree` also converts its time tree: give that tree with `--branch-length-unit years`. With\n`--output-model`, the run writes the models as it read them, with the unit and the clock of the document.",
+      "type": "string",
+      "x-path": "input",
+      "x-unset": true,
+      "x-cli-flag": "--model-file"
+    },
+    "branch_length_unit": {
+      "description": "Unit of the branch lengths of the input tree\n\n`substitutions-per-site`: expected substitutions per site, as in the trees of `optimize` and `ancestral` and the\ndivergence tree of `timetree` (`--output-divergence-tree-nwk`). `years`: years, as in the time tree of `timetree`.\nWith `--model-file` and a tree in years, the clock rate of a model document of `timetree` converts each branch\nlength into substitutions per site (a negative length counts as 0); a document of a run with a relaxed clock\n(`--relax`) cannot convert it. Without `--model-file`, `ancestral` estimates the rates in the unit of its tree, and\nthe setting names that unit in the document of `--output-model`. The output trees keep the branch lengths of the\ninput tree.",
+      "default": "substitutions-per-site",
+      "$ref": "#/$defs/BranchLengthUnit",
+      "x-unset": true,
+      "x-cli-flag": "--branch-length-unit"
+    },
     "aa_model": {
       "description": "Substitution model of the amino-acid sequences, as `--model` for the nucleotides\n\nThe default `infer`, as in augur, infers the model from the data of each CDS.",
       "$ref": "#/$defs/AaModelName",
@@ -509,6 +523,20 @@
           "description": "Share no model parameter.",
           "type": "string",
           "const": "none"
+        }
+      ]
+    },
+    "BranchLengthUnit": {
+      "oneOf": [
+        {
+          "description": "Expected substitutions per site.",
+          "type": "string",
+          "const": "substitutions-per-site"
+        },
+        {
+          "description": "Years.",
+          "type": "string",
+          "const": "years"
         }
       ]
     },

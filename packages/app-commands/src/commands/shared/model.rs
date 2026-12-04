@@ -200,6 +200,7 @@ impl ModelParamValues {
         ..default
       }),
       GtrModel::Jtt92(default) => GtrModel::Jtt92(Jtt92Params { mu, ..default }),
+      given @ GtrModel::Given(_) => given,
     }
   }
 }

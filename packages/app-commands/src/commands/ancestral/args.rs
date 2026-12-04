@@ -1,12 +1,14 @@
 use crate::command::{AppCommand, settings_map};
 use crate::commands::ancestral::aa_model::AaModelName;
 use crate::commands::ancestral::aa_node_data::{cds_output_paths, validate_aa_args};
+use crate::commands::ancestral::model_file::{BranchLengthUnitCli, ModelFileArgs, resolve_branch_length_unit};
 use crate::commands::shared::alignment::{AlignmentArgs, check_required_alignment_paths};
 use crate::commands::shared::alphabet::AlphabetArgs;
 use crate::commands::shared::ambiguity::{AncestralAmbiguityArgs, resolve_ambiguity_outputs};
 use crate::commands::shared::annotation::AnnotationArgs;
 use crate::commands::shared::argument_error::argument_error;
 use crate::commands::shared::config::ConfigArgs;
+use crate::commands::shared::dependent_settings::check_applies;
 use crate::commands::shared::gap_fill::GapFillArgs;
 use crate::commands::shared::gtr_output::GtrOutputArgs;
 use crate::commands::shared::jobs::JobsArgs;
@@ -49,13 +51,14 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use treetime::ancestral::params::AncestralParams;
 use treetime::ancestral::params::MethodAncestral;
-use treetime::gtr::get_gtr::GtrModel;
+use treetime::gtr::get_gtr::{BranchLengthUnit, GtrModel};
 use treetime::partition::marginal::posterior_states::AmbiguityThreshold;
 use treetime::partition::marginal::sample::SampleMode;
 use treetime::partition::split::ModelSettings;
 use treetime::seq::mutation::PositionBase;
 use treetime_io::nwk::NewickDialect;
 use treetime_schema::{schema_defaults, skip_serializing_optionals};
+use treetime_utils::o;
 
 pub const ANCESTRAL_ABOUT: &str = "Reconstruct ancestral sequences and map the mutations to the branches of a tree";
 
@@ -80,6 +83,8 @@ pub struct TreetimeAncestralArgs {
   pub(crate) positions: PositionBase,
   pub(crate) method_anc: MethodAncestral,
   pub(crate) model: GtrModel,
+  pub(crate) model_file: Option<PathBuf>,
+  pub(crate) branch_length_unit: BranchLengthUnit,
   pub(crate) dense: Option<bool>,
   pub(crate) include_leaves: bool,
   pub(crate) report_ambiguous: bool,
@@ -138,6 +143,10 @@ impl TryFrom<TreetimeAncestralArgsRaw> for TreetimeAncestralArgs {
       alphabet_args,
       model_args: ModelArgs { model, model_params },
       site_model_args,
+      model_file_args: ModelFileArgs {
+        model_file,
+        branch_length_unit,
+      },
       method_anc: MethodAncArgs { method_anc },
       representation: RepresentationArgs { representation },
       sample_from_profile: SampleFromProfileArgs { sample_from_profile },
@@ -188,6 +197,8 @@ impl TryFrom<TreetimeAncestralArgsRaw> for TreetimeAncestralArgs {
       model,
       model_params: &model_params,
       site_model: &site_model_args,
+      model_file: model_file.is_some(),
+      branch_length_unit,
       translations: translations.is_some(),
       representation,
       ambiguity_threshold,
@@ -235,6 +246,8 @@ impl TryFrom<TreetimeAncestralArgsRaw> for TreetimeAncestralArgs {
       positions: PositionBase::from_zero_based(zero_based),
       method_anc: method_anc.into(),
       model,
+      model_file,
+      branch_length_unit: resolve_branch_length_unit(branch_length_unit),
       dense: representation_dense(representation),
       include_leaves: include_leaves || reconstruct_tip_states,
       report_ambiguous,
@@ -361,6 +374,22 @@ fn check_dependent_settings(settings: &DependentSettings<'_>) -> Result<(), Repo
   check_model_with_method_anc(settings.method_anc, settings.model, settings.model_params)?;
   check_site_model_with_method_anc(settings.method_anc, settings.site_model)?;
   check_partition_with_method_anc(settings.method_anc, settings.partition, settings.partition_by)?;
+  let model_rule =
+    || o!("applies only with --method-anc marginal: parsimony reconstruction uses no substitution model");
+  check_applies(
+    "model_file",
+    settings.model_file,
+    "method_anc",
+    settings.method_anc.is_marginal(),
+    model_rule,
+  )?;
+  check_applies(
+    "branch_length_unit",
+    settings.branch_length_unit.is_some(),
+    "method_anc",
+    settings.method_anc.is_marginal(),
+    model_rule,
+  )?;
   let marginal = MarginalReconstruction {
     runs: settings.method_anc.is_marginal() || settings.translations,
     condition: "--method-anc marginal, or the amino-acid reconstruction of --translations",
@@ -376,6 +405,8 @@ struct DependentSettings<'a> {
   model: Option<GtrModelNameCli>,
   model_params: &'a [String],
   site_model: &'a SiteModelArgs,
+  model_file: bool,
+  branch_length_unit: Option<BranchLengthUnitCli>,
   translations: bool,
   representation: Option<RepresentationCli>,
   ambiguity_threshold: Option<AmbiguityThreshold>,
@@ -485,6 +516,11 @@ pub struct TreetimeAncestralArgsRaw {
   #[schemars(flatten)]
   #[deser(flatten)]
   pub site_model_args: SiteModelArgs,
+
+  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[schemars(flatten)]
+  #[deser(flatten)]
+  pub model_file_args: ModelFileArgs,
 
   /// Substitution model of the amino-acid sequences, as `--model` for the nucleotides
   ///

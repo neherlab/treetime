@@ -100,13 +100,7 @@ pub(crate) fn reconstruct_partitions(
         stages,
         log,
       )?;
-      let estimated = heads
-        .iter()
-        .map(|(_, model)| ANCESTRAL_RATE_RULE.estimates(model))
-        .collect_vec();
-      let labels = heads.iter().map(|(layout, _)| capitalized_label(layout)).collect_vec();
-      let reconstructions =
-        estimate_rates_and_shapes(reconstructions, &estimated, &labels, graph, branch_lengths, log)?;
+      let reconstructions = estimate_fitted_models(reconstructions, &heads, graph, branch_lengths, log)?;
       reconstructions
         .into_iter()
         .map(|reconstruction| {
@@ -182,6 +176,41 @@ fn build_alignment_partitions(
         .with_total_length(alignments[layout.alignment - 1].length)
     })
     .collect(),
+  )
+}
+
+fn estimate_fitted_models(
+  reconstructions: Vec<MarginalReconstruction>,
+  heads: &[(PartitionLayout, GtrModel)],
+  graph: &Graph,
+  branch_lengths: &EdgeMap<f64>,
+  log: &dyn LogSink,
+) -> Result<Vec<MarginalReconstruction>, Report> {
+  let (given, fitted): (Vec<_>, Vec<_>) =
+    izip!(0.., heads, reconstructions).partition(|(_, (_, model), _)| model.is_given());
+  let estimated = fitted
+    .iter()
+    .map(|(_, (_, model), _)| ANCESTRAL_RATE_RULE.estimates(model))
+    .collect_vec();
+  let labels = fitted
+    .iter()
+    .map(|(_, (layout, _), _)| capitalized_label(layout))
+    .collect_vec();
+  let (indices, fitted): (Vec<usize>, Vec<_>) = fitted
+    .into_iter()
+    .map(|(index, _, reconstruction)| (index, reconstruction))
+    .unzip();
+  let fitted = estimate_rates_and_shapes(fitted, &estimated, &labels, graph, branch_lengths, log)?;
+  Ok(
+    izip!(indices, fitted)
+      .chain(
+        given
+          .into_iter()
+          .map(|(index, _, reconstruction)| (index, reconstruction)),
+      )
+      .sorted_by_key(|(index, _)| *index)
+      .map(|(_, reconstruction)| reconstruction)
+      .collect(),
   )
 }
 

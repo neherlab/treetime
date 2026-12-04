@@ -1,17 +1,24 @@
 use crate::alphabet::alphabet::Alphabet;
+use crate::alphabet::alphabet::AlphabetName;
 use crate::gtr::gamma::GammaRates;
+use crate::gtr::gamma::NO_RATE_VARIATION;
 use crate::gtr::get_gtr::{
-  AlignmentModel, BranchLengthUnit, ClockOutput, GammaOutput, GtrModelName, ModelEntry, ModelOutput, SequenceModel,
+  AlignmentModel, BranchLengthUnit, ClockOutput, GammaOutput, GivenModel, GtrModel, GtrModelName, ModelEntry,
+  ModelOutput, SequenceModel,
 };
 use crate::gtr::gtr::GTR;
 use crate::gtr::partition_model::PartitionModel;
 use crate::gtr::shared_params::SharedParams;
 use crate::make_error;
+use crate::partition::resolve::{PartitionEntry, ResolvedPartitions, resolve_partitions};
 use crate::partition::sites::SiteRange;
+use crate::partition::split::ModelSettings;
 use eyre::{Report, WrapErr};
 use itertools::{Itertools, izip};
 use ndarray::Array2;
 use std::collections::BTreeSet;
+use treetime_graph::key_map::EdgeMap;
+use treetime_utils::fmt::string::counted;
 
 pub fn read_model_document(document: ModelOutput, alphabet: &Alphabet) -> Result<DocumentModels, Report> {
   let ModelOutput {
@@ -46,7 +53,7 @@ pub fn read_model_document(document: ModelOutput, alphabet: &Alphabet) -> Result
   })
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct DocumentModels {
   pub branch_length_unit: BranchLengthUnit,
   pub clock: Option<ClockOutput>,
@@ -55,7 +62,81 @@ pub struct DocumentModels {
   pub partitions: Vec<DocumentPartition>,
 }
 
-#[derive(Clone, Debug)]
+impl DocumentModels {
+  pub fn partition_plans(
+    &self,
+    lengths: &[usize],
+    alphabet: Option<AlphabetName>,
+  ) -> Result<ResolvedPartitions, Report> {
+    self.check_alignments(lengths)?;
+    let entries = self.partitions.iter().map(DocumentPartition::entry).collect_vec();
+    resolve_partitions(&entries, lengths, &GtrModel::Infer, alphabet)
+      .wrap_err("The site ranges of the model document do not fit the --alignment files")
+  }
+
+  pub const fn model_settings(&self) -> ModelSettings {
+    ModelSettings {
+      gamma_categories: NO_RATE_VARIATION,
+      shared: self.shared,
+    }
+  }
+
+  pub fn tree_branch_lengths(
+    &self,
+    tree_unit: BranchLengthUnit,
+    lengths: &EdgeMap<Option<f64>>,
+  ) -> Result<EdgeMap<Option<f64>>, Report> {
+    let document_unit = self.branch_length_unit;
+    match (tree_unit, document_unit, self.clock) {
+      (tree_unit, document_unit, _) if tree_unit == document_unit => Ok(lengths.clone()),
+      (BranchLengthUnit::Years, BranchLengthUnit::SubstitutionsPerSite, Some(ClockOutput { relaxed: true, .. })) => {
+        make_error!(
+          "The model document comes from a run with a relaxed clock, whose branches have rate multipliers that the \
+         document does not hold, so its clock rate does not convert a tree in years into substitutions per site: use \
+         the divergence tree of that run (`--output-divergence-tree-nwk`) with --branch-length-unit \
+         substitutions-per-site"
+        )
+      },
+      (BranchLengthUnit::Years, BranchLengthUnit::SubstitutionsPerSite, Some(ClockOutput { rate, relaxed: false })) => {
+        Ok(
+          lengths
+            .iter()
+            .map(|(key, length)| (key, length.map(|length| length.max(0.0) * rate)))
+            .collect(),
+        )
+      },
+      (tree_unit, document_unit, _) => make_error!(
+        "The tree is in {tree_unit} (--branch-length-unit), but the model document applies its rates `mu` per unit of \
+         {document_unit}: --model-file converts only a tree in years into substitutions per site, with the clock rate \
+         of a model document from timetree"
+      ),
+    }
+  }
+
+  fn check_alignments(&self, lengths: &[usize]) -> Result<(), Report> {
+    if lengths.len() != self.alignments.len() {
+      return make_error!(
+        "The model document describes {}, but the run has {}: give the alignments of the run that wrote the \
+         document, in the same order",
+        counted(self.alignments.len(), "alignment"),
+        counted(lengths.len(), "--alignment file")
+      );
+    }
+    match izip!(&self.alignments, lengths).find(|(alignment, length)| alignment.sites != **length) {
+      Some((alignment, length)) => make_error!(
+        "--alignment file {} has {}, but the model document describes alignment {} ('{}') with {}",
+        alignment.alignment,
+        counted(*length, "site"),
+        alignment.alignment,
+        alignment.path.display(),
+        counted(alignment.sites, "site")
+      ),
+      None => Ok(()),
+    }
+  }
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct DocumentPartition {
   pub number: usize,
   pub name: Option<String>,
@@ -63,6 +144,20 @@ pub struct DocumentPartition {
   pub site_ranges: Vec<SiteRange>,
   pub model_name: GtrModelName,
   pub model: PartitionModel,
+}
+
+impl DocumentPartition {
+  fn entry(&self) -> PartitionEntry {
+    PartitionEntry {
+      name: self.name.clone(),
+      alignment: Some(self.alignment),
+      sites: Some(self.site_ranges.clone()),
+      model: GtrModel::Given(Box::new(GivenModel {
+        name: self.model_name,
+        model: self.model.clone(),
+      })),
+    }
+  }
 }
 
 fn check_clock(clock: Option<&ClockOutput>) -> Result<(), Report> {

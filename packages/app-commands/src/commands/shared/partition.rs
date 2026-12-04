@@ -14,6 +14,7 @@ use schemars::JsonSchema;
 use serde_json::{Map, Value, json};
 use treetime::alphabet::alphabet::AlphabetName;
 use treetime::gtr::get_gtr::GtrModel;
+use treetime::gtr::model_document::DocumentModels;
 use treetime::partition::resolve::{
   PartitionEntry, PartitionError, PartitionErrorKind, PartitionLayout, PartitionPlan, ResolvedPartitions,
   partition_label, resolve_partition_layouts, resolve_partitions,
@@ -22,7 +23,6 @@ use treetime::partition::sites::SiteRange;
 use treetime::progress::{LogSink, RunWarningKind};
 use treetime::progress_debug;
 use treetime_schema::{schema_defaults, skip_serializing_optionals};
-#[cfg(feature = "clap")]
 use treetime_utils::error::report_to_string;
 use treetime_utils::io::json::from_json_value;
 
@@ -44,13 +44,20 @@ pub(crate) fn resolve_run_partitions(
 ) -> Result<Vec<PartitionPlan>, Report> {
   let ResolvedPartitions { plans, duplicate_names } = resolve_partitions(entries, lengths, model, alphabet)
     .map_err(|report| partition_argument_error(report, !entries.is_empty()))?;
-  warn_duplicate_names(
-    log,
-    RunWarningKind::DuplicatePartitionNames,
-    "More than one partition entry is named",
-    "TreeTime tells these partitions apart by their numbers.",
-    &duplicate_names,
-  );
+  warn_partition_names(&duplicate_names, log);
+  Ok(plans)
+}
+
+pub(crate) fn resolve_document_partitions(
+  document: &DocumentModels,
+  lengths: &[usize],
+  alphabet: Option<AlphabetName>,
+  log: &dyn LogSink,
+) -> Result<Vec<PartitionPlan>, Report> {
+  let ResolvedPartitions { plans, duplicate_names } = document
+    .partition_plans(lengths, alphabet)
+    .map_err(|report| argument_error(&["model_file", "alignment"], report_to_string(&report)))?;
+  warn_partition_names(&duplicate_names, log);
   Ok(plans)
 }
 
@@ -259,6 +266,16 @@ impl PartitionSpec {
       model,
     })
   }
+}
+
+fn warn_partition_names(duplicate_names: &[String], log: &dyn LogSink) {
+  warn_duplicate_names(
+    log,
+    RunWarningKind::DuplicatePartitionNames,
+    "More than one partition entry is named",
+    "TreeTime tells these partitions apart by their numbers.",
+    duplicate_names,
+  );
 }
 
 fn layout_summary(layout: &PartitionLayout) -> String {

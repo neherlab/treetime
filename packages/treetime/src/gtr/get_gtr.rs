@@ -1,6 +1,7 @@
 use crate::alphabet::alphabet::{Alphabet, AlphabetName};
 use crate::gtr::gamma::GammaRates;
 use crate::gtr::gtr::{GTR, Mu};
+use crate::gtr::partition_model::PartitionModel;
 use crate::gtr::shared_params::SharedParam;
 use crate::partition::sites::SiteRange;
 use crate::progress::LogSink;
@@ -81,7 +82,7 @@ pub struct ClockOutput {
 }
 
 /// One alignment file of a run.
-#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct AlignmentModel {
   /// Alignment number: the position of the file in the `--alignment` list, starting at 1.
   pub alignment: usize,
@@ -242,6 +243,7 @@ pub enum GtrModel {
   T92(T92Params),
   TN93(TN93Params),
   Jtt92(Jtt92Params),
+  Given(Box<GivenModel>),
 }
 
 impl GtrModel {
@@ -255,12 +257,13 @@ impl GtrModel {
       Self::T92(_) => GtrModelName::T92,
       Self::TN93(_) => GtrModelName::TN93,
       Self::Jtt92(_) => GtrModelName::Jtt92,
+      Self::Given(given) => given.name,
     }
   }
 
   pub const fn alphabet(&self) -> Option<AlphabetName> {
     match self {
-      Self::Infer => None,
+      Self::Infer | Self::Given(_) => None,
       Self::JC69(JC69Params { alphabet, .. })
       | Self::K80(K80Params { alphabet, .. })
       | Self::F81(F81Params { alphabet, .. })
@@ -275,9 +278,14 @@ impl GtrModel {
     matches!(self, Self::Infer)
   }
 
-  pub const fn given_mu(&self) -> Option<f64> {
+  pub const fn is_given(&self) -> bool {
+    matches!(self, Self::Given(_))
+  }
+
+  pub fn given_mu(&self) -> Option<f64> {
     match self {
       Self::Infer => None,
+      Self::Given(given) => Some(given.model.gtr().mu()),
       Self::JC69(JC69Params { mu, .. })
       | Self::K80(K80Params { mu, .. })
       | Self::F81(F81Params { mu, .. })
@@ -303,6 +311,21 @@ impl GtrModel {
       Self::T92(params) => t92(T92Params { alphabet, ..params }),
       Self::TN93(params) => tn93(TN93Params { alphabet, ..params }),
       Self::Jtt92(params) => jtt92(Jtt92Params { alphabet, ..params }),
+      Self::Given(given) => Ok(given.model.gtr().clone()),
+    }
+  }
+
+  pub(crate) fn given_gamma(&self) -> Option<&GammaRates> {
+    match self {
+      Self::Given(given) => Some(given.model.gamma()),
+      Self::Infer
+      | Self::JC69(_)
+      | Self::K80(_)
+      | Self::F81(_)
+      | Self::HKY85(_)
+      | Self::T92(_)
+      | Self::TN93(_)
+      | Self::Jtt92(_) => None,
     }
   }
 
@@ -311,7 +334,7 @@ impl GtrModel {
       Self::F81(F81Params { pi, .. }) | Self::HKY85(HKY85Params { pi, .. }) | Self::TN93(TN93Params { pi, .. }) => {
         pi.as_ref()
       },
-      Self::Infer | Self::JC69(_) | Self::K80(_) | Self::T92(_) | Self::Jtt92(_) => None,
+      Self::Infer | Self::JC69(_) | Self::K80(_) | Self::T92(_) | Self::Jtt92(_) | Self::Given(_) => None,
     }
   }
 }
@@ -329,6 +352,12 @@ impl From<GtrModelName> for GtrModel {
       GtrModelName::Jtt92 => Self::Jtt92(Jtt92Params::default()),
     }
   }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct GivenModel {
+  pub name: GtrModelName,
+  pub model: PartitionModel,
 }
 
 #[derive(

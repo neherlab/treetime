@@ -113,9 +113,10 @@ fn warn_branch_lengths_beyond_substitutions(
       "Alignment {} ('{}'): under the given substitution rate `mu`, the branch lengths imply {expected:.0} \
        substitutions, {excess:.0} times the {reconstructed} substitutions of the reconstruction. The given `mu` does \
        not match the unit of the branch lengths, for example on a tree in years such as the time tree of `timetree`, \
-       and gives wrong ancestral sequences: leave `mu` out of the model parameters, so that `ancestral` estimates the \
-       rate from the data, or pass a tree in substitutions per site, such as the divergence tree of `timetree` \
-       (`--output-divergence-tree-nwk`)",
+       and gives wrong ancestral sequences: with --model-file, give a tree in years with --branch-length-unit years \
+       and the model document of its `timetree` run; otherwise leave `mu` out of the model parameters, so that \
+       `ancestral` estimates the rate from the data, or pass a tree in substitutions per site, such as the divergence \
+       tree of `timetree` (`--output-divergence-tree-nwk`)",
       alignment.number,
       alignment.path.display(),
     );

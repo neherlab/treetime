@@ -8,14 +8,14 @@ mod tests {
   use crate::partition::set::build_inherited_partition_set;
   use crate::partition::split::SplitInput;
   use crate::progress::NoopProgress;
-  use crate::test_utils::{TestDataset, marginal_timetree_params, run_dense_marginal, run_sparse_marginal};
+  use crate::test_utils::{
+    TestDataset, flu20_timetree_input, marginal_timetree_params, run_dense_marginal, run_sparse_marginal,
+  };
   use crate::timetree::params::TimetreeParams;
   use crate::timetree::pipeline;
   use crate::timetree::segments::{SegmentTimetreeParams, run_segment_timetree};
   use eyre::Report;
-  use helpers::{
-    SEGMENT_CLOCK_RATE, clock_lengths_of_dates, dated_lengths, flu_input, segment_input, segment_sequences,
-  };
+  use helpers::{SEGMENT_CLOCK_RATE, clock_lengths_of_dates, dated_lengths, segment_input, segment_sequences};
   use itertools::Itertools;
   use rstest::rstest;
   use treetime_grid::MaxGridPoints;
@@ -33,7 +33,7 @@ mod tests {
       collapse_short_branches: false,
       ..marginal_timetree_params()
     };
-    let output = pipeline::run(&params, flu_input()?, None, None, &NoopCancel, &NoopProgress, &NoopProgress)
+    let output = pipeline::run(&params, flu20_timetree_input()?, None, None, &NoopCancel, &NoopProgress, &NoopProgress)
       .map_err(OperationError::into_report)?;
 
     let clock_lengths = clock_lengths_of_dates(&output.graph, &output.node_dates, output.clock_model.clock_rate());
@@ -107,13 +107,9 @@ mod tests {
   }
 
   mod helpers {
-    use crate::alphabet::alphabet::Alphabet;
     use crate::gtr::get_gtr::GtrModel;
     use crate::partition::split::SequenceInput;
-    use crate::test_utils::{
-      NUC_ALPHABET, TestDataset, complete_sequence_source, dates_by_node, leaf_seq_inputs, sequence_source,
-    };
-    use crate::timetree::pipeline::{TimetreeInput, TimetreeSequences};
+    use crate::test_utils::{NUC_ALPHABET, complete_sequence_source, dates_by_node};
     use crate::timetree::segments::SegmentTimetreeInput;
     use eyre::Report;
     use std::fs;
@@ -126,7 +122,7 @@ mod tests {
     use treetime_io::csv::default_name_candidates;
     use treetime_io::dates_csv::metadata_read;
     use treetime_io::fasta::fasta_read_file;
-    use treetime_io::nwk::{TREE_DIALECT_DEFAULT, nwk_read};
+    use treetime_io::nwk::TREE_DIALECT_DEFAULT;
     use treetime_io::tree::segment_trees_read_files;
     use treetime_primitives::AlignmentRecord;
     use treetime_utils::datetime::options::DateParserOptions;
@@ -134,21 +130,6 @@ mod tests {
     pub(super) const SEGMENT_CLOCK_RATE: f64 = 0.005;
 
     const SEGMENTS: [&str; 3] = ["seg1", "seg2", "seg3"];
-
-    pub(super) fn flu_input() -> Result<TimetreeInput, Report> {
-      let parsed = nwk_read(TestDataset::Flu20.tree().as_bytes())?;
-      let names = parsed.names.clone();
-      let records = TestDataset::Flu20.alignment()?;
-      let source = sequence_source(Alphabet::default(), leaf_seq_inputs(&parsed.graph, &names, records))?;
-      let dates = dates_by_node(TestDataset::Flu20.dates()?, &parsed.graph, &names);
-      Ok(TimetreeInput {
-        graph: parsed.graph,
-        names,
-        sequences: TimetreeSequences::Alignments(SequenceInput::whole_alignments(vec![source], &GtrModel::Infer)?),
-        dates: Some(dates),
-        branch_lengths: parsed.branch_lengths,
-      })
-    }
 
     pub(super) fn segment_input() -> Result<(SegmentTimetreeInput, Arc<EdgeScopes>), Report> {
       let paths = SEGMENTS.map(|segment| toy_path(&format!("tree_{segment}.nwk")));

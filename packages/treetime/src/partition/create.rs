@@ -71,8 +71,12 @@ pub(crate) fn build_marginal_partitions(
   let gtrs = fit_models(&prepared, models.shared, graph, branch_lengths, log)?;
   izip!(prepared, gtrs)
     .map(|(prepared, gtr)| {
-      let shared_shape = models.shared.gamma_shape && prepared.model.is_infer();
-      let model = PartitionModel::new(gtr, gamma.clone()).with_shared_shape(shared_shape);
+      let model = if let Some(given) = prepared.model.given_gamma() {
+        PartitionModel::new(gtr, given.clone())
+      } else {
+        let shared_shape = models.shared.gamma_shape && prepared.model.is_infer();
+        PartitionModel::new(gtr, gamma.clone()).with_shared_shape(shared_shape)
+      };
       prepared.seed(model, graph)
     })
     .collect()

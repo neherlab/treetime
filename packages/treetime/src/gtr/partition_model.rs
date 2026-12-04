@@ -4,7 +4,7 @@ use eyre::Report;
 use getset::{CopyGetters, Getters, MutGetters};
 use itertools::Itertools;
 
-#[derive(Clone, Debug, Getters, CopyGetters, MutGetters)]
+#[derive(Clone, Debug, PartialEq, Getters, CopyGetters, MutGetters)]
 pub struct PartitionModel {
   #[getset(get = "pub", get_mut = "pub(crate)")]
   gtr: GTR,

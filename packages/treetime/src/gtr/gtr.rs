@@ -11,7 +11,7 @@ use treetime_utils::cast::ToF64Exact;
 
 const NORMALIZATION_TOLERANCE: f64 = 1e-12;
 
-#[derive(Clone, Debug, Getters, CopyGetters)]
+#[derive(Clone, Debug, PartialEq, Getters, CopyGetters)]
 pub struct GTR {
   #[getset(get_copy = "pub")]
   mu: f64,
