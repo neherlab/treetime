@@ -1,5 +1,6 @@
 mod prop_support;
 mod rate_matrix;
+mod test_expanding_bracket;
 mod test_gamma;
 mod test_gamma_shape;
 mod test_gm_gamma_iqtree;
@@ -9,6 +10,7 @@ mod test_gtr_hierarchy;
 mod test_gtr_numerical_edge;
 mod test_gtr_output;
 mod test_jc_distance;
+mod test_prop_expanding_bracket;
 mod test_prop_gtr_eigen;
 mod test_prop_gtr_expqt;
 mod test_prop_gtr_numerical;

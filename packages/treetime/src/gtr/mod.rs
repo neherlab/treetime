@@ -1,4 +1,5 @@
 pub mod brent_bracketed;
+pub(crate) mod expanding_bracket;
 pub mod gamma;
 pub(crate) mod gamma_shape;
 pub mod get_gtr;
