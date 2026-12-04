@@ -121,7 +121,6 @@ mod tests {
   #[case::codon_positions(    Some(PartitionScheme::CodonPositions), true,  (false, false, false))]
   #[case::genes(              Some(PartitionScheme::Genes),          false, (true,  true,  false))]
   #[case::genes_gamma(        Some(PartitionScheme::Genes),          true,  (true,  true,  true))]
-  #[case::rate_categories(    Some(PartitionScheme::RateCategories), false, (true,  true,  false))]
   #[trace]
   fn test_default_shared_params_follow_the_scheme(
     #[case] scheme: Option<PartitionScheme>,

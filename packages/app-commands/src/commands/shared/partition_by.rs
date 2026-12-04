@@ -4,7 +4,6 @@ use deser::{Deserialize, Serialize};
 use eyre::Report;
 use itertools::Itertools;
 use schemars::JsonSchema;
-use smart_default::SmartDefault;
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -13,9 +12,7 @@ use treetime::gtr::get_gtr::GtrModel;
 use treetime::partition::resolve::PartitionEntry;
 use treetime::partition::sites::site_ranges_from_columns;
 use treetime::progress::{LogSink, RunWarning, RunWarningKind};
-use treetime::progress_info;
 use treetime_io::gff::{GffCdsAnnotation, GffCdsFeature, GffStrand};
-use treetime_utils::cast::ToF64Exact;
 use treetime_utils::fmt::string::{counted, name_list};
 use treetime_utils::o;
 
@@ -31,44 +28,19 @@ pub enum PartitionScheme {
   CodonPositions,
   /// One partition per CDS of `--annotation`, named by the CDS, and the other sites as `noncoding`
   Genes,
-  /// The partitions `slow`, `medium` and `fast` from the number of changes at each site in a Fitch reconstruction on
-  /// the input tree, by the rule of `--rate-category-rule`
-  RateCategories,
 }
 
 impl PartitionScheme {
-  pub const fn uses_annotation(self) -> bool {
-    matches!(self, Self::CodonPositions | Self::Genes)
-  }
-
   pub const fn value_name(self) -> &'static str {
     match self {
       Self::CodonPositions => "codon-positions",
       Self::Genes => "genes",
-      Self::RateCategories => "rate-categories",
     }
   }
 }
 
-#[derive(Copy, Debug, Clone, PartialEq, Eq, SmartDefault, JsonSchema, Serialize, Deserialize)]
-#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
-#[schemars(rename_all = "kebab-case")]
-#[deser(rename_all = "kebab-case")]
-pub enum RateCategoryRule {
-  /// `slow` for sites without changes, `medium` for one change, `fast` for two or more
-  #[default]
-  ChangeCounts,
-  /// `slow` for sites without changes; changed sites at or below the median count of the changed sites go to
-  /// `medium`, sites above it to `fast`
-  MedianSplit,
-  /// The three groups of change counts with the smallest sum of squared deviations from their group means (exact
-  /// one-dimensional k-means), named by increasing mean count
-  KMeans,
-}
-
 pub struct SchemeArguments<'a> {
   pub partition_by: Option<PartitionScheme>,
-  pub rate_category_rule: Option<RateCategoryRule>,
   pub annotation: &'a [PathBuf],
   pub alignments: usize,
   pub alphabet: Option<AlphabetName>,
@@ -77,24 +49,17 @@ pub struct SchemeArguments<'a> {
 
 pub fn check_scheme_arguments(args: &SchemeArguments<'_>) -> Result<(), Report> {
   let scheme = args.partition_by;
-  check_applies(
-    "rate_category_rule",
-    args.rate_category_rule.is_some(),
-    "partition_by",
-    scheme == Some(PartitionScheme::RateCategories),
-    || o!("applies only with --partition-by rate-categories"),
-  )?;
-  let uses_annotation = scheme.is_some_and(PartitionScheme::uses_annotation);
+  let scheme_given = scheme.is_some();
   let annotation_given = !args.annotation.is_empty();
   match args.translations {
-    None => check_applies("annotation", annotation_given, "partition_by", uses_annotation, || {
+    None => check_applies("annotation", annotation_given, "partition_by", scheme_given, || {
       o!("applies only with --partition-by codon-positions or genes, which read the CDSs of each alignment from it")
     })?,
     Some(translations) => check_applies(
       "annotation",
       annotation_given,
       "partition_by",
-      uses_annotation || translations,
+      scheme_given || translations,
       || {
         o!(
           "applies only with --partition-by codon-positions or genes, which read the CDSs of each alignment from it, \
@@ -117,12 +82,12 @@ pub fn check_scheme_arguments(args: &SchemeArguments<'_>) -> Result<(), Report> 
     return Err(argument_error(
       &["partition_by", "alphabet"],
       format!(
-        "--partition-by needs the alphabet nuc, because CDS positions are nucleotide positions and the rate \
-         categories count nucleotide changes, but the alphabet is {alphabet}"
+        "--partition-by needs the alphabet nuc, because CDS positions are nucleotide positions, but the alphabet is \
+         {alphabet}"
       ),
     ));
   }
-  if scheme.uses_annotation() && args.annotation.len() != args.alignments {
+  if args.annotation.len() != args.alignments {
     return Err(argument_error(
       &["annotation", "partition_by", "alignment"],
       format!(
@@ -219,143 +184,6 @@ pub fn gene_entries(
     .concat();
   check_scheme_entries(&entries)?;
   Ok(entries)
-}
-
-pub fn rate_category_entries(
-  rule: RateCategoryRule,
-  counts: &[Vec<usize>],
-  model: &GtrModel,
-  log: &dyn LogSink,
-) -> Result<Vec<PartitionEntry>, Report> {
-  let n_alignments = counts.len();
-  let entries = counts
-    .iter()
-    .zip(1..)
-    .flat_map(|(counts, number)| {
-      let buckets = rate_category_buckets(rule, counts);
-      for bucket in &buckets {
-        progress_info!(
-          log,
-          "Partition {}: {} sites with {} to {} changes",
-          entry_name(&bucket.name, number, n_alignments),
-          bucket.columns.len(),
-          bucket.min_changes,
-          bucket.max_changes
-        );
-      }
-      let groups = buckets
-        .into_iter()
-        .map(|bucket| (bucket.name, bucket.columns))
-        .collect_vec();
-      scheme_entries(groups, false, number, n_alignments, model)
-    })
-    .collect_vec();
-  check_scheme_entries(&entries)?;
-  Ok(entries)
-}
-
-pub fn rate_category_buckets(rule: RateCategoryRule, counts: &[usize]) -> Vec<RateBucket> {
-  let thresholds = match rule {
-    RateCategoryRule::ChangeCounts => vec![0, 1],
-    RateCategoryRule::MedianSplit => median_split_thresholds(counts),
-    RateCategoryRule::KMeans => k_means_thresholds(counts),
-  };
-  let bucket_of = |count: usize| thresholds.iter().take_while(|&&threshold| count > threshold).count();
-  let by_bucket = counts
-    .iter()
-    .enumerate()
-    .map(|(column, &count)| (bucket_of(count), (column, count)))
-    .into_group_map();
-  ["slow", "medium", "fast"]
-    .into_iter()
-    .enumerate()
-    .filter_map(|(bucket, name)| {
-      let sites = by_bucket.get(&bucket)?;
-      Some(RateBucket {
-        name: name.to_owned(),
-        columns: sites.iter().map(|&(column, _)| column).collect(),
-        min_changes: sites.iter().map(|&(_, count)| count).min()?,
-        max_changes: sites.iter().map(|&(_, count)| count).max()?,
-      })
-    })
-    .collect()
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RateBucket {
-  pub name: String,
-  pub columns: BTreeSet<usize>,
-  pub min_changes: usize,
-  pub max_changes: usize,
-}
-
-pub fn k_means_thresholds(counts: &[usize]) -> Vec<usize> {
-  let distinct = counts.iter().copied().counts().into_iter().sorted().collect_vec();
-  if distinct.len() <= 3 {
-    return distinct.iter().map(|&(value, _)| value).take(2).collect();
-  }
-  let prefix = distinct
-    .iter()
-    .scan(PrefixSums::default(), |sums, &(value, weight)| {
-      *sums = sums.add(value, weight);
-      Some(*sums)
-    })
-    .collect_vec();
-  let cost = |first: usize, last: usize| {
-    let before = first
-      .checked_sub(1)
-      .map_or_else(PrefixSums::default, |index| prefix[index]);
-    prefix[last].sub(before).squared_deviations()
-  };
-  let n = distinct.len();
-  let (first_end, second_end) = (0..n - 2)
-    .flat_map(|first_end| (first_end + 1..n - 1).map(move |second_end| (first_end, second_end)))
-    .min_by(|&(a1, a2), &(b1, b2)| {
-      let total = |end1: usize, end2: usize| cost(0, end1) + cost(end1 + 1, end2) + cost(end2 + 1, n - 1);
-      total(a1, a2).total_cmp(&total(b1, b2))
-    })
-    .unwrap_or((0, 1));
-  vec![distinct[first_end].0, distinct[second_end].0]
-}
-
-fn median_split_thresholds(counts: &[usize]) -> Vec<usize> {
-  let changed = counts.iter().copied().filter(|&count| count > 0).sorted().collect_vec();
-  let Some(last) = changed.len().checked_sub(1) else {
-    return vec![0];
-  };
-  let lower_middle = changed[last.div_euclid(2)];
-  let upper_middle = changed[changed.len().div_euclid(2)];
-  vec![0, usize::midpoint(lower_middle, upper_middle)]
-}
-
-#[derive(Clone, Copy, Debug, Default)]
-struct PrefixSums {
-  weight: f64,
-  sum: f64,
-  sum_squares: f64,
-}
-
-impl PrefixSums {
-  fn add(self, value: usize, weight: usize) -> Self {
-    let (value, weight) = (value.to_f64_exact(), weight.to_f64_exact());
-    Self {
-      weight: self.weight + weight,
-      sum: weight.mul_add(value, self.sum),
-      sum_squares: (weight * value).mul_add(value, self.sum_squares),
-    }
-  }
-
-  fn sub(self, other: Self) -> Self {
-    Self {
-      weight: self.weight - other.weight,
-      sum: self.sum - other.sum,
-      sum_squares: self.sum_squares - other.sum_squares,
-    }
-  }
-
-  fn squared_deviations(self) -> f64 {
-    self.sum_squares - self.sum * self.sum / self.weight
-  }
 }
 
 fn scheme_entries(

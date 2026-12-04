@@ -135,7 +135,6 @@ impl TryFrom<TreetimeAncestralArgsRaw> for TreetimeAncestralArgs {
       partition: PartitionArgs {
         partition,
         partition_by,
-        rate_category_rule,
       },
       tree: TreeArgs { tree },
       segments,
@@ -199,7 +198,6 @@ impl TryFrom<TreetimeAncestralArgsRaw> for TreetimeAncestralArgs {
     })?;
     check_scheme_arguments(&SchemeArguments {
       partition_by,
-      rate_category_rule,
       annotation: &annotation,
       alignments: alignment.len(),
       alphabet: alphabet_args.alphabet.map(Into::into),
@@ -214,7 +212,7 @@ impl TryFrom<TreetimeAncestralArgsRaw> for TreetimeAncestralArgs {
       alignment.len(),
       output_translations.as_deref(),
     )?;
-    let partitions = PartitionSource::new(&partition, partition_by, rate_category_rule, &annotation)?;
+    let partitions = PartitionSource::new(&partition, partition_by, &annotation)?;
     let model = resolve_model(model, &model_params)?;
     let models = model_settings(&site_model_args, &partitions, &model, alignment.len())?;
     Ok(Self {

@@ -1,16 +1,10 @@
 #[cfg(test)]
 mod tests {
   use crate::__tests__::test_support::tests::{RecordingLog, argument_error};
-  use crate::commands::shared::partition_by::{
-    AnnotatedAlignment, RateCategoryRule, codon_position_entries, gene_entries, k_means_thresholds,
-    rate_category_buckets, rate_category_entries,
-  };
+  use crate::commands::shared::partition_by::{AnnotatedAlignment, codon_position_entries, gene_entries};
   use eyre::Report;
-  use helpers::{
-    annotation, bucket_sites, cds, entry_sites, exhaustive_min_squared_deviations, region, squared_deviations_of_split,
-  };
+  use helpers::{annotation, cds, entry_sites, region};
   use pretty_assertions::assert_eq;
-  use proptest::prelude::*;
   use rstest::rstest;
   use treetime::gtr::get_gtr::GtrModel;
   use treetime::progress::{RunWarning, RunWarningKind};
@@ -229,48 +223,21 @@ mod tests {
     );
   }
 
-  #[rustfmt::skip]
-  #[rstest]
-  #[case::change_counts(     RateCategoryRule::ChangeCounts, vec![0, 1, 2, 5, 0],      vec![("slow", vec![0, 4]), ("medium", vec![1]),       ("fast", vec![2, 3])])]
-  #[case::median_even(       RateCategoryRule::MedianSplit,  vec![0, 1, 2, 3, 4],      vec![("slow", vec![0]),    ("medium", vec![1, 2]),    ("fast", vec![3, 4])])]
-  #[case::median_odd(        RateCategoryRule::MedianSplit,  vec![0, 1, 3, 5],         vec![("slow", vec![0]),    ("medium", vec![1, 2]),    ("fast", vec![3])])]
-  #[case::median_equal(      RateCategoryRule::MedianSplit,  vec![0, 2, 2],            vec![("slow", vec![0]),    ("medium", vec![1, 2])])]
-  #[case::k_means(           RateCategoryRule::KMeans,       vec![1, 1, 2, 10, 11, 30], vec![("slow", vec![0, 1, 2]), ("medium", vec![3, 4]), ("fast", vec![5])])]
-  #[case::k_means_two_values(RateCategoryRule::KMeans,       vec![0, 0, 4],            vec![("slow", vec![0, 1]), ("medium", vec![2])])]
-  #[trace]
-  fn test_rate_category_buckets(
-    #[case] rule: RateCategoryRule,
-    #[case] counts: Vec<usize>,
-    #[case] expected: Vec<(&str, Vec<usize>)>,
-  ) {
-    assert_eq!(expected, bucket_sites(&rate_category_buckets(rule, &counts)), "groups worked out by hand");
-  }
-
   #[test]
-  fn test_rate_categories_of_alignments_without_changes_are_an_argument_error() {
-    let result = rate_category_entries(
-      RateCategoryRule::ChangeCounts,
-      &[vec![0, 0, 0]],
-      &GtrModel::Infer,
-      &RecordingLog::default(),
-    );
-    assert_eq!(
-      Some((
-        o!(
-          "--partition-by makes only 1 partition ('slow') over all --alignment files, but a partition scheme needs \
-           at least two partitions"
-        ),
-        vec_of_owned!["partition_by"]
-      )),
-      argument_error(result)
-    );
-  }
-
-  #[test]
-  fn test_rate_categories_of_two_alignments_without_changes_pass() -> Result<(), Report> {
-    let entries = rate_category_entries(
-      RateCategoryRule::ChangeCounts,
-      &[vec![0, 0], vec![0]],
+  fn test_scheme_counts_partitions_over_all_alignments() -> Result<(), Report> {
+    let first = annotation(vec![cds("A", GffStrand::Forward, &[(1, 9, GffPhase::Zero)])], 9);
+    let second = annotation(vec![cds("A", GffStrand::Forward, &[(1, 6, GffPhase::Zero)])], 6);
+    let entries = gene_entries(
+      &[
+        AnnotatedAlignment {
+          length: 9,
+          annotation: &first,
+        },
+        AnnotatedAlignment {
+          length: 6,
+          annotation: &second,
+        },
+      ],
       &GtrModel::Infer,
       &RecordingLog::default(),
     )?;
@@ -278,26 +245,15 @@ mod tests {
       .iter()
       .filter_map(|entry| entry.name.clone())
       .collect::<Vec<_>>();
-    assert_eq!(vec_of_owned!["1/slow", "2/slow"], names);
+    assert_eq!(
+      vec_of_owned!["1/A", "2/A"],
+      names,
+      "one CDS over all sites of each alignment gives one partition per file and two over both files"
+    );
     Ok(())
   }
 
-  proptest! {
-    #[test]
-    fn test_prop_k_means_thresholds_match_exhaustive_search(
-      counts in proptest::collection::vec(0_usize..8, 3..8),
-    ) {
-      let distinct = counts.iter().collect::<std::collections::BTreeSet<_>>().len();
-      prop_assume!(distinct >= 3);
-      let thresholds = k_means_thresholds(&counts);
-      let actual = squared_deviations_of_split(&counts, &thresholds);
-      let expected = exhaustive_min_squared_deviations(&counts);
-      prop_assert!((expected - actual).abs() <= 1e-9, "split {thresholds:?}: {actual} against the optimum {expected}");
-    }
-  }
-
   mod helpers {
-    use crate::commands::shared::partition_by::RateBucket;
     use itertools::Itertools;
     use treetime::partition::resolve::PartitionEntry;
     use treetime_io::gff::{GffCdsAnnotation, GffCdsFeature, GffCdsSegment, GffPhase, GffSequenceRegion, GffStrand};
@@ -387,51 +343,6 @@ mod tests {
           (entry.name.clone().unwrap_or_default(), sites)
         })
         .collect()
-    }
-
-    pub(super) fn bucket_sites(buckets: &[RateBucket]) -> Vec<(&str, Vec<usize>)> {
-      buckets
-        .iter()
-        .map(|bucket| (bucket.name.as_str(), bucket.columns.iter().copied().collect()))
-        .collect()
-    }
-
-    pub(super) fn squared_deviations_of_split(counts: &[usize], thresholds: &[usize]) -> f64 {
-      let groups = counts
-        .iter()
-        .map(|&count| {
-          (
-            thresholds.iter().take_while(|&&threshold| count > threshold).count(),
-            count,
-          )
-        })
-        .into_group_map();
-      groups.values().map(|group| squared_deviations(group)).sum()
-    }
-
-    pub(super) fn exhaustive_min_squared_deviations(counts: &[usize]) -> f64 {
-      (0..3_usize.pow(u32::try_from(counts.len()).unwrap()))
-        .map(|code| {
-          let groups = counts
-            .iter()
-            .scan(code, |code, &count| {
-              let group = *code % 3;
-              *code /= 3;
-              Some((group, count))
-            })
-            .into_group_map();
-          groups.values().map(|group| squared_deviations(group)).sum::<f64>()
-        })
-        .fold(f64::INFINITY, f64::min)
-    }
-
-    fn squared_deviations(values: &[usize]) -> f64 {
-      let values = values
-        .iter()
-        .map(|&value| f64::from(u32::try_from(value).unwrap()))
-        .collect_vec();
-      let mean = values.iter().sum::<f64>() / f64::from(u32::try_from(values.len()).unwrap());
-      values.iter().map(|value| (value - mean).powi(2)).sum()
     }
   }
 }

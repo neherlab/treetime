@@ -1,9 +1,7 @@
 use crate::commands::shared::alignment::{PairedAlignment, pair_alignment};
 use crate::commands::shared::argument_error::argument_error;
 use crate::commands::shared::partition::{PartitionSpec, partition_entries, resolve_run_partitions};
-use crate::commands::shared::partition_by::{
-  AnnotatedAlignment, PartitionScheme, RateCategoryRule, codon_position_entries, gene_entries, rate_category_entries,
-};
+use crate::commands::shared::partition_by::{AnnotatedAlignment, PartitionScheme, codon_position_entries, gene_entries};
 use crate::commands::shared::tree_input::{TreeInput, read_input_tree};
 use deser::{Deserialize, Serialize};
 use eyre::{Report, WrapErr};
@@ -16,7 +14,6 @@ use treetime::alphabet::alphabet::{Alphabet, AlphabetName};
 use treetime::ancestral::attach::{MissingLeafLimit, complete_alignment_for_leaves};
 use treetime::cancel::Cancel;
 use treetime::gtr::get_gtr::GtrModel;
-use treetime::partition::fitch::site_changes::fitch_site_change_counts;
 use treetime::partition::resolve::{PartitionEntry, PartitionPlan};
 use treetime::partition::split::{ModelSettings, SequenceInput};
 use treetime::progress::{LogSink, StageSink};
@@ -198,7 +195,7 @@ impl SequenceInputs {
     let partitions = match &self.partitions {
       PartitionSource::Entries(entries) => resolve_run_partitions(entries, model, &lengths, self.alphabet, log)?,
       PartitionSource::Scheme(scheme) => {
-        let entries = scheme.entries(model, graph, &alignments, log)?;
+        let entries = scheme.entries(model, &alignments, log)?;
         resolve_run_partitions(&entries, model, &lengths, self.alphabet, log)?
       },
     };
@@ -216,13 +213,11 @@ impl PartitionSource {
   pub(crate) fn new(
     partition: &[PartitionSpec],
     partition_by: Option<PartitionScheme>,
-    rate_category_rule: Option<RateCategoryRule>,
     annotation: &[PathBuf],
   ) -> Result<Self, Report> {
     Ok(match partition_by {
       Some(scheme) => Self::Scheme(SchemeSource {
         scheme,
-        rule: rate_category_rule.unwrap_or_default(),
         annotations: annotation.to_vec(),
       }),
       None => Self::Entries(partition_entries(partition)?),
@@ -251,7 +246,6 @@ impl PartitionSource {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct SchemeSource {
   scheme: PartitionScheme,
-  rule: RateCategoryRule,
   annotations: Vec<PathBuf>,
 }
 
@@ -259,38 +253,23 @@ impl SchemeSource {
   fn entries(
     &self,
     model: &GtrModel,
-    graph: &Graph,
     alignments: &[AlignmentSource],
     log: &dyn LogSink,
   ) -> Result<Vec<PartitionEntry>, Report> {
+    let annotations = self
+      .annotations
+      .iter()
+      .map(|path| read_annotation(path))
+      .collect::<Result<Vec<_>, Report>>()?;
+    let annotated = izip!(alignments, &annotations)
+      .map(|(alignment, annotation)| AnnotatedAlignment {
+        length: alignment.source.length,
+        annotation,
+      })
+      .collect_vec();
     match self.scheme {
-      PartitionScheme::RateCategories => {
-        let counts = alignments
-          .iter()
-          .map(|alignment| {
-            fitch_site_change_counts(graph, alignment.source.alphabet.clone(), alignment.source.nodes.clone())
-          })
-          .collect::<Result<Vec<_>, Report>>()?;
-        rate_category_entries(self.rule, &counts, model, log)
-      },
-      PartitionScheme::CodonPositions | PartitionScheme::Genes => {
-        let annotations = self
-          .annotations
-          .iter()
-          .map(|path| read_annotation(path))
-          .collect::<Result<Vec<_>, Report>>()?;
-        let annotated = izip!(alignments, &annotations)
-          .map(|(alignment, annotation)| AnnotatedAlignment {
-            length: alignment.source.length,
-            annotation,
-          })
-          .collect_vec();
-        if self.scheme == PartitionScheme::CodonPositions {
-          codon_position_entries(&annotated, model, log)
-        } else {
-          gene_entries(&annotated, model, log)
-        }
-      },
+      PartitionScheme::CodonPositions => codon_position_entries(&annotated, model, log),
+      PartitionScheme::Genes => gene_entries(&annotated, model, log),
     }
   }
 }

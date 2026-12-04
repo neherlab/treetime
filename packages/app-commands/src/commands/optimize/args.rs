@@ -85,7 +85,6 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
       partition: PartitionArgs {
         partition,
         partition_by,
-        rate_category_rule,
       },
       annotation_args: AnnotationArgs { annotation },
       tree: TreeArgs { tree },
@@ -129,7 +128,6 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
     check_required_alignment_paths(&alignment)?;
     check_scheme_arguments(&SchemeArguments {
       partition_by,
-      rate_category_rule,
       annotation: &annotation,
       alignments: alignment.len(),
       alphabet: alphabet.map(Into::into),
@@ -142,7 +140,7 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
       partition_by.is_some(),
     )?;
     let dense = representation_dense(representation);
-    let partitions = PartitionSource::new(&partition, partition_by, rate_category_rule, &annotation)?;
+    let partitions = PartitionSource::new(&partition, partition_by, &annotation)?;
     let model = resolve_model(model, &model_params)?;
     let models = model_settings(&site_model_args, &partitions, &model, alignment.len())?;
     check_sparse_only_settings(dense, no_merge_shared_mutations, no_hoist_reversions)?;

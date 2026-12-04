@@ -53,11 +53,11 @@ pub struct SiteModelArgs {
   /// of its model. Every partition keeps its own relative rate (`--partition-rates`), and all partitions share the
   /// tree and the branch lengths.
   ///
-  /// Default: with `--partition-by genes` or `rate-categories`, the partitions share `exchange-rates` and
-  /// `frequencies`, and also `gamma-shape` with `--gamma-categories`, because genes of one genome share the mutation
-  /// process and rate buckets differ only in speed. With `--partition-by codon-positions`, `--partition` entries, or
-  /// one partition per `--alignment` file, they share nothing, because codon positions differ in their pattern of
-  /// change. The setting applies only with two or more partitions whose model is `infer`.
+  /// Default: with `--partition-by genes`, the partitions share `exchange-rates` and `frequencies`, and also
+  /// `gamma-shape` with `--gamma-categories`, because genes of one genome share the mutation process. With
+  /// `--partition-by codon-positions`, `--partition` entries, or one partition per `--alignment` file, they share
+  /// nothing, because codon positions differ in their pattern of change. The setting applies only with two or more
+  /// partitions whose model is `infer`.
   #[cfg_attr(
     feature = "clap",
     clap(
@@ -102,7 +102,7 @@ impl SharedParamCli {
 
 pub fn default_shared_params(scheme: Option<PartitionScheme>, gamma: bool) -> SharedParams {
   match scheme {
-    Some(PartitionScheme::Genes | PartitionScheme::RateCategories) => SharedParams {
+    Some(PartitionScheme::Genes) => SharedParams {
       exchange_rates: true,
       frequencies: true,
       gamma_shape: gamma,
