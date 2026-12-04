@@ -3,14 +3,18 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use clippy_utils::diagnostics::span_lint_and_sugg;
-use rustc_ast::{self as ast, AttrKind, Attribute, Crate, Item, ItemKind, MetaItemInner, VariantData, VisibilityKind};
-use rustc_data_structures::fx::FxHashSet;
+use rustc_ast::{
+    self as ast, AttrKind, Attribute, Crate, CRATE_NODE_ID, Item, ItemKind, MetaItemInner, NodeId, TyKind, VariantData,
+    VisibilityKind,
+};
+use rustc_data_structures::fx::{FxHashMap, FxHashSet};
 use rustc_data_structures::sync::Lock;
 use rustc_errors::Applicability;
 use rustc_lexer::{FrontmatterAllowed, TokenKind, strip_shebang, tokenize};
 use rustc_lint::{EarlyContext, EarlyLintPass, LintContext as _};
 use rustc_span::def_id::LOCAL_CRATE;
-use rustc_span::{BytePos, FileName, SourceFile, Span, Symbol, SyntaxContext, sym};
+use rustc_span::hygiene::{ExpnKind, MacroKind};
+use rustc_span::{BytePos, FileName, Ident, SourceFile, Span, Symbol, SyntaxContext, sym};
 
 use crate::config::{Granularity, NoCommentsConfig, RenderSource};
 
@@ -43,8 +47,8 @@ impl HelpDocCollector {
         }
     }
 
-    fn record_help_docs(&self, item: &Item) {
-        let sources = self.matched_sources(item);
+    fn record_help_docs(&self, item: &Item, derived: &[String]) {
+        let sources = self.matched_sources(item, derived);
         if sources.is_empty() {
             return;
         }
@@ -83,9 +87,10 @@ impl HelpDocCollector {
         }
     }
 
-    fn matched_sources(&self, item: &Item) -> Vec<&RenderSource> {
+    fn matched_sources(&self, item: &Item, derived: &[String]) -> Vec<&RenderSource> {
         let attrs = item.attrs.iter().flat_map(attr_views).collect::<Vec<_>>();
-        let derives = derive_names(&attrs);
+        let mut derives = derive_names(&attrs);
+        derives.extend_from_slice(derived);
         self.config
             .rendered
             .iter()
@@ -115,6 +120,10 @@ impl HelpDocCollector {
         let mut help = self.help_docs.lock();
         for attr in attrs.iter().filter(|attr| attr.doc_str().is_some()) {
             help.insert((attr.span.lo(), attr.span.hi()));
+            if let AttrKind::Normal(normal) = &attr.kind {
+                let comment = normal.item.path.span;
+                help.insert((comment.lo(), comment.hi()));
+            }
         }
     }
 }
@@ -127,7 +136,72 @@ impl EarlyLintPass for HelpDocCollector {
     }
 
     fn check_item(&mut self, _cx: &EarlyContext<'_>, item: &Item) {
-        self.record_help_docs(item);
+        self.record_help_docs(item, &[]);
+    }
+}
+
+pub struct ExpandedHelpDocCollector {
+    collector: HelpDocCollector,
+    modules: Vec<NodeId>,
+    generated: Vec<(TypeKey, Item)>,
+    derived: FxHashMap<TypeKey, Vec<String>>,
+}
+
+impl ExpandedHelpDocCollector {
+    pub fn new(help_docs: HelpDocs) -> Self {
+        Self {
+            collector: HelpDocCollector::new(help_docs),
+            modules: Vec::new(),
+            generated: Vec::new(),
+            derived: FxHashMap::default(),
+        }
+    }
+
+    fn type_key(&self, ident: Ident) -> TypeKey {
+        TypeKey {
+            module: self.modules.last().copied().unwrap_or(CRATE_NODE_ID),
+            name: ident.name,
+            ctxt: ident.span.ctxt(),
+        }
+    }
+}
+
+rustc_session::impl_lint_pass!(ExpandedHelpDocCollector => []);
+
+impl EarlyLintPass for ExpandedHelpDocCollector {
+    fn check_crate(&mut self, _cx: &EarlyContext<'_>, _krate: &Crate) {
+        self.modules.clear();
+        self.generated.clear();
+        self.derived.clear();
+    }
+
+    fn check_item(&mut self, _cx: &EarlyContext<'_>, item: &Item) {
+        match &item.kind {
+            ItemKind::Mod(..) => self.modules.push(item.id),
+            ItemKind::Struct(ident, ..) | ItemKind::Enum(ident, ..) if item.span.from_expansion() => {
+                self.generated.push((self.type_key(*ident), item.clone()));
+            },
+            ItemKind::Impl(imp) => {
+                if let Some((ident, derive)) = derived_impl(item, imp) {
+                    self.derived.entry(self.type_key(ident)).or_default().push(derive);
+                }
+            },
+            _ => {},
+        }
+    }
+
+    fn check_item_post(&mut self, _cx: &EarlyContext<'_>, item: &Item) {
+        if matches!(item.kind, ItemKind::Mod(..)) {
+            self.modules.pop();
+        }
+    }
+
+    fn check_crate_post(&mut self, _cx: &EarlyContext<'_>, _krate: &Crate) {
+        for (key, item) in &self.generated {
+            if let Some(derived) = self.derived.get(key) {
+                self.collector.record_help_docs(item, derived);
+            }
+        }
     }
 }
 
@@ -213,6 +287,26 @@ impl EarlyLintPass for NoComments {
             report(cx, deletion_span(&file, src, start, end), true);
         }
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct TypeKey {
+    module: NodeId,
+    name: Symbol,
+    ctxt: SyntaxContext,
+}
+
+fn derived_impl(item: &Item, imp: &ast::Impl) -> Option<(Ident, String)> {
+    imp.of_trait.as_ref()?;
+    let ExpnKind::Macro(MacroKind::Derive, derive) = item.span.ctxt().outer_expn_data().kind else {
+        return None;
+    };
+    let TyKind::Path(None, path) = &imp.self_ty.kind else {
+        return None;
+    };
+    let ident = path.segments.last()?.ident;
+    let derive = derive.as_str().rsplit("::").next()?.to_owned();
+    Some((ident, derive))
 }
 
 fn scan_comments(src: &str, allowed_prefixes: &[String]) -> Vec<ScannedComment> {
@@ -409,7 +503,19 @@ fn list_has_word(list: &[MetaItemInner], word: &str) -> bool {
 mod tests {
     use std::path::Path;
 
+    use dylint_testing::ui::Test;
+
     use super::{is_checked_path, scan_comments};
+
+    const DYLINT_TOML: &str = r#"
+[no_comments]
+allowed_comment_prefixes = []
+
+[[no_comments.rendered]]
+name = "debug"
+derives = ["Debug"]
+renders = ["item", "fields", "variants"]
+"#;
 
     fn kept(src: &str) -> Vec<(String, bool)> {
         let prefixes = ["SAFETY:", "TODO", "HACK"].map(str::to_owned);
@@ -499,5 +605,13 @@ mod tests {
             vec![("// TODO: x".to_owned(), true), ("/// doc".to_owned(), false)],
             kept("// TODO: x\n/// doc\nfn f() {}\n")
         );
+    }
+
+    #[test]
+    fn no_comments_ui() {
+        Test::src_base(env!("CARGO_PKG_NAME"), "ui/no_comments")
+            .rustc_flags(["--edition=2024"])
+            .dylint_toml(DYLINT_TOML)
+            .run();
     }
 }

@@ -77,6 +77,10 @@ pub fn register_lints(sess: &Session, lint_store: &mut LintStore) {
     });
     lint_store.register_early_pass({
         let help_docs = help_docs.clone();
+        move || Box::new(lints::no_comments::ExpandedHelpDocCollector::new(help_docs.clone()))
+    });
+    lint_store.register_early_pass({
+        let help_docs = help_docs.clone();
         move || Box::new(lints::no_comments::NoComments::new(help_docs.clone()))
     });
     lint_store.register_late_pass(|_| Box::new(lints::debug_remnants::DebugRemnants::new()));
