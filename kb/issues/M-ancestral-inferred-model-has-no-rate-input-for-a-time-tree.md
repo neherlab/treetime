@@ -36,7 +36,7 @@ A pipeline that fits a model once and reuses it downstream, with `mu` in substit
 > - **Scale input**: either let `--model-params mu=...` apply to `--model infer` (the model is fitted, the rate is given), add a `--branch-length-unit years|substitutions` that takes the rate from a clock model, or require the divergence tree and the named-model path and document them
 > - **Model reuse**: approve [kb/proposals/model-serialization-scalar.md](../proposals/model-serialization-scalar.md) so that `--output-model` of one command feeds `--model-file` of the next, and decide whether the document carries `mu` in substitutions per site, per year, or both with the unit named. [kb/issues/N-optimize-partition-rate-scale-invariance-tested-for-one-rate-step.md](N-optimize-partition-rate-scale-invariance-tested-for-one-rate-step.md) and the W normalization of [kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md) ("A shared W is shared up to its scale") both bear on what the document must store
 
-A fitted W is not reusable across partition schemes without care: the shared W of `--partition-by codon-positions` on `data/dengue/2000` has a C-T to A-G ratio of 3.12, and of `--partition-by rate-categories` 1.27, from the same pooled substitution counts, because the dwell-time term weights by the partition rates.
+A fitted W is not reusable across partition schemes without care: a fitted W depends on the partition scheme, because the dwell-time term weights the pooled substitution counts by the partition rates. For example, the shared W of `--partition-by codon-positions` on `data/dengue/2000` has a C-T to A-G ratio of 3.12.
 
 ## Validation
 

@@ -17,7 +17,7 @@ Reading or writing an alphabet needs a user-facing format design before release.
 
 A direct derive on these fields would read and write byte codes (or, for byte vectors, base64 strings), which a user cannot read or write by hand.
 
-The sequence commands do not deduce the alphabet from the data. When `--alphabet` is omitted, every caller takes `AlphabetName::default()`, which is `nuc`, through `self.alphabet.unwrap_or_default()` [packages/app-commands/src/commands/shared/sequence_inputs.rs#L105](../../packages/app-commands/src/commands/shared/sequence_inputs.rs#L105).
+The sequence commands do not deduce the alphabet from the data. When `--alphabet` is omitted, every caller takes `AlphabetName::default()`, which is `nuc`, through `self.alphabet.unwrap_or_default()` [packages/app-commands/src/commands/shared/sequence_inputs.rs#L177](../../packages/app-commands/src/commands/shared/sequence_inputs.rs#L177).
 
 ## Design scope
 

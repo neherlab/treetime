@@ -4,7 +4,7 @@ The current input model loads all sequences into memory before attachment, then 
 
 ## Current flow
 
-Sequence loading in `fn read_sequence_source()` [packages/app-commands/src/commands/shared/sequence_inputs.rs#L256-L296](../../packages/app-commands/src/commands/shared/sequence_inputs.rs#L256-L296), called once per `--alignment` file:
+Sequence loading in `fn read_sequence_source()` [packages/app-commands/src/commands/shared/sequence_inputs.rs#L310-L350](../../packages/app-commands/src/commands/shared/sequence_inputs.rs#L310-L350), called once per `--alignment` file:
 
 ```rust
 let mut records = fasta_read_file(path, alphabet)?;
