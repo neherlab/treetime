@@ -279,7 +279,7 @@ test: _js
 test-rs *args:
     cargo nextest run --locked --workspace "$@"
 
-# Slow Rust tests (simulation tests named `test_sim_*`, other long tests named `test_slow_*`), release build, nextest profile `slow`; the PASS and SLOW lines of the default status level show the progress and the duration of each test, and nextest/slow/junit.xml in the cargo target directory keeps the durations
+# Slow Rust tests (simulation tests named `test_sim_*`, other long tests named `test_slow_*`), release build, nextest profile `slow`; the PASS and SLOW lines of the default status level show the progress and the duration of each test, and .build/nextest/slow/junit.xml keeps the durations
 [group("test")]
 test-slow-rs *args:
     cargo nextest run --locked --workspace --cargo-profile release --profile slow "$@"
