@@ -19,7 +19,7 @@ mod tests {
   #[trace]
   fn test_gtr_expqt_branch_length_range(#[case] t: f64) -> Result<(), Report> {
     let gtr = hky85(HKY85Params {
-      mu: 1.0,
+      mu: Some(1.0),
       kappa: 2.0,
       pi: Some(array![0.1, 0.2, 0.3, 0.4]),
       alphabet: AlphabetName::Nuc,
@@ -46,7 +46,7 @@ mod tests {
   #[trace]
   fn test_gtr_k80_kappa_range(#[case] kappa: f64) -> Result<(), Report> {
     let gtr = k80(K80Params {
-      mu: 1.0,
+      mu: Some(1.0),
       kappa,
       alphabet: AlphabetName::Nuc,
     })?;

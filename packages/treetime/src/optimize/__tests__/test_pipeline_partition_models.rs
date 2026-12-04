@@ -39,7 +39,7 @@ mod tests {
   #[test]
   fn test_optimize_one_partition_keeps_the_rate_of_its_named_model() -> Result<(), Report> {
     let models = [GtrModel::JC69(JC69Params {
-      mu: 2.0,
+      mu: Some(2.0),
       ..JC69Params::default()
     })];
 

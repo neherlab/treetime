@@ -10,7 +10,7 @@ mod tests {
   #[test]
   fn test_gtr_jc69_q_symmetric() -> Result<(), Report> {
     let jc = jc69(JC69Params {
-      mu: 1.0,
+      mu: Some(1.0),
       alphabet: AlphabetName::Nuc,
     })?;
 
@@ -23,7 +23,7 @@ mod tests {
   #[test]
   fn test_gtr_k80_kappa_1_q_symmetric() -> Result<(), Report> {
     let k = k80(K80Params {
-      mu: 1.0,
+      mu: Some(1.0),
       kappa: 1.0,
       alphabet: AlphabetName::Nuc,
     })?;
@@ -37,14 +37,14 @@ mod tests {
   #[test]
   fn test_gtr_mu_does_not_affect_q_shape() -> Result<(), Report> {
     let h1 = hky85(HKY85Params {
-      mu: 1.0,
+      mu: Some(1.0),
       kappa: 2.0,
       pi: Some(array![0.1, 0.2, 0.3, 0.4]),
       alphabet: AlphabetName::Nuc,
     })?;
 
     let h2 = hky85(HKY85Params {
-      mu: 5.0,
+      mu: Some(5.0),
       kappa: 2.0,
       pi: Some(array![0.1, 0.2, 0.3, 0.4]),
       alphabet: AlphabetName::Nuc,

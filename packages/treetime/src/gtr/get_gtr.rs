@@ -17,6 +17,8 @@ use treetime_utils::adapters::{Array2Rows, ArrayVec};
 use treetime_utils::cast::ToF64Exact;
 use treetime_utils::io::json::{JsonPretty, json_write_str};
 
+pub(crate) const UNIT_RATE: f64 = 1.0;
+
 pub(crate) fn log_gtr(gtr: &GTR, model_name: GtrModelName, log: &dyn LogSink) -> Result<(), Report> {
   let output = GtrOutput::builder().gtr(gtr).model_name(model_name).build();
   let json = json_write_str(&output, JsonPretty(true)).wrap_err("When writing the GTR model as JSON")?;
@@ -246,6 +248,19 @@ impl GtrModel {
     matches!(self, Self::Infer)
   }
 
+  pub const fn given_mu(&self) -> Option<f64> {
+    match self {
+      Self::Infer => None,
+      Self::JC69(JC69Params { mu, .. })
+      | Self::K80(K80Params { mu, .. })
+      | Self::F81(F81Params { mu, .. })
+      | Self::HKY85(HKY85Params { mu, .. })
+      | Self::T92(T92Params { mu, .. })
+      | Self::TN93(TN93Params { mu, .. })
+      | Self::Jtt92(Jtt92Params { mu, .. }) => *mu,
+    }
+  }
+
   pub fn build(&self, alphabet: AlphabetName) -> Result<GTR, Report> {
     if let Some(pi) = self.frequencies() {
       check_frequency_count(pi, alphabet)?;
@@ -365,7 +380,7 @@ pub fn jc69(JC69Params { mu, alphabet }: JC69Params) -> Result<GTR, Report> {
   let pi = Array1::<f64>::ones(n_states);
   GTR::builder()
     .n_states(n_states)
-    .mu(Mu::Normalized(mu))
+    .mu(Mu::Normalized(mu.unwrap_or(UNIT_RATE)))
     .maybe_W(W)
     .pi(pi)
     .build()
@@ -373,8 +388,8 @@ pub fn jc69(JC69Params { mu, alphabet }: JC69Params) -> Result<GTR, Report> {
 
 #[derive(Copy, Clone, Debug, PartialEq, SmartDefault)]
 pub struct JC69Params {
-  #[default = 1.0]
-  pub mu: f64,
+  #[default(None)]
+  pub mu: Option<f64>,
 
   #[default(AlphabetName::Nuc)]
   pub alphabet: AlphabetName,
@@ -387,7 +402,7 @@ pub fn k80(K80Params { mu, kappa, alphabet }: K80Params) -> Result<GTR, Report> 
   let pi = Array1::<f64>::ones(n_states) / n_states.to_f64_exact();
   GTR::builder()
     .n_states(n_states)
-    .mu(Mu::Normalized(mu))
+    .mu(Mu::Normalized(mu.unwrap_or(UNIT_RATE)))
     .maybe_W(W)
     .pi(pi)
     .build()
@@ -395,8 +410,8 @@ pub fn k80(K80Params { mu, kappa, alphabet }: K80Params) -> Result<GTR, Report> 
 
 #[derive(Copy, Clone, Debug, PartialEq, SmartDefault)]
 pub struct K80Params {
-  #[default = 1.0]
-  pub mu: f64,
+  #[default(None)]
+  pub mu: Option<f64>,
 
   #[default = 0.1]
   pub kappa: f64,
@@ -412,7 +427,7 @@ pub fn f81(F81Params { mu, pi, alphabet }: F81Params) -> Result<GTR, Report> {
   let pi = pi.unwrap_or_else(|| Array1::<f64>::ones(n_states) / n_states.to_f64_exact());
   GTR::builder()
     .n_states(n_states)
-    .mu(Mu::Normalized(mu))
+    .mu(Mu::Normalized(mu.unwrap_or(UNIT_RATE)))
     .maybe_W(W)
     .pi(pi)
     .build()
@@ -420,8 +435,8 @@ pub fn f81(F81Params { mu, pi, alphabet }: F81Params) -> Result<GTR, Report> {
 
 #[derive(Clone, Debug, PartialEq, SmartDefault)]
 pub struct F81Params {
-  #[default = 1.0]
-  pub mu: f64,
+  #[default(None)]
+  pub mu: Option<f64>,
 
   #[default(None)]
   pub pi: Option<Array1<f64>>,
@@ -444,7 +459,7 @@ pub fn hky85(
   let pi = pi.unwrap_or_else(|| Array1::<f64>::ones(n_states) / n_states.to_f64_exact());
   GTR::builder()
     .n_states(n_states)
-    .mu(Mu::Normalized(mu))
+    .mu(Mu::Normalized(mu.unwrap_or(UNIT_RATE)))
     .maybe_W(W)
     .pi(pi)
     .build()
@@ -452,8 +467,8 @@ pub fn hky85(
 
 #[derive(Clone, Debug, PartialEq, SmartDefault)]
 pub struct HKY85Params {
-  #[default = 1.0]
-  pub mu: f64,
+  #[default(None)]
+  pub mu: Option<f64>,
 
   #[default = 0.1]
   pub kappa: f64,
@@ -483,7 +498,7 @@ pub fn t92(
   let pi = array![(1.0 - pi_GC) * 0.5, pi_GC * 0.5, pi_GC * 0.5, (1.0 - pi_GC) * 0.5];
   GTR::builder()
     .n_states(n_states)
-    .mu(Mu::Normalized(mu))
+    .mu(Mu::Normalized(mu.unwrap_or(UNIT_RATE)))
     .maybe_W(W)
     .pi(pi)
     .build()
@@ -491,8 +506,8 @@ pub fn t92(
 
 #[derive(Copy, Clone, Debug, PartialEq, SmartDefault)]
 pub struct T92Params {
-  #[default = 1.0]
-  pub mu: f64,
+  #[default(None)]
+  pub mu: Option<f64>,
 
   #[default = 0.1]
   pub kappa: f64,
@@ -553,7 +568,7 @@ pub fn jtt92(Jtt92Params { mu, alphabet }: Jtt92Params) -> Result<GTR, Report> {
   let n_states = alphabet.n_canonical();
   GTR::builder()
     .n_states(n_states)
-    .mu(Mu::Normalized(mu))
+    .mu(Mu::Normalized(mu.unwrap_or(UNIT_RATE)))
     .W(w)
     .pi(pi)
     .build()
@@ -561,8 +576,8 @@ pub fn jtt92(Jtt92Params { mu, alphabet }: Jtt92Params) -> Result<GTR, Report> {
 
 #[derive(Copy, Clone, Debug, PartialEq, SmartDefault)]
 pub struct Jtt92Params {
-  #[default = 1.0]
-  pub mu: f64,
+  #[default(None)]
+  pub mu: Option<f64>,
 
   #[default(AlphabetName::AaNoStop)]
   pub alphabet: AlphabetName,
@@ -603,7 +618,7 @@ pub fn tn93(
 
   GTR::builder()
     .n_states(n_states)
-    .mu(Mu::Normalized(mu))
+    .mu(Mu::Normalized(mu.unwrap_or(UNIT_RATE)))
     .maybe_W(W)
     .pi(pi)
     .build()
@@ -611,8 +626,8 @@ pub fn tn93(
 
 #[derive(Clone, Debug, PartialEq, SmartDefault)]
 pub struct TN93Params {
-  #[default = 1.0]
-  pub mu: f64,
+  #[default(None)]
+  pub mu: Option<f64>,
 
   #[default = 1.0]
   pub kappa1: f64,

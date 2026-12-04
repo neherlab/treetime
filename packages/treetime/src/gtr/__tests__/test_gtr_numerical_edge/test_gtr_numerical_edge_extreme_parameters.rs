@@ -11,7 +11,7 @@ mod tests {
   #[test]
   fn test_gtr_k80_kappa_near_zero() -> Result<(), Report> {
     let gtr = k80(K80Params {
-      mu: 1.0,
+      mu: Some(1.0),
       kappa: 0.01,
       alphabet: AlphabetName::Nuc,
     })?;
@@ -25,7 +25,7 @@ mod tests {
   #[test]
   fn test_gtr_k80_kappa_large() -> Result<(), Report> {
     let gtr = k80(K80Params {
-      mu: 1.0,
+      mu: Some(1.0),
       kappa: 100.0,
       alphabet: AlphabetName::Nuc,
     })?;
@@ -48,7 +48,7 @@ mod tests {
     let pi = array![0.97, 0.01, 0.01, 0.01];
 
     let gtr = hky85(HKY85Params {
-      mu: 1.0,
+      mu: Some(1.0),
       kappa: 2.0,
       pi: Some(pi),
       alphabet: AlphabetName::Nuc,
@@ -74,7 +74,7 @@ mod tests {
     let pi = array![0.24, 0.26, 0.25, 0.25];
 
     let gtr = hky85(HKY85Params {
-      mu: 1.0,
+      mu: Some(1.0),
       kappa: 2.0,
       pi: Some(pi),
       alphabet: AlphabetName::Nuc,
@@ -84,7 +84,7 @@ mod tests {
     assert_stochastic_matrix(&p, "HKY85 nearly uniform pi");
 
     let k = k80(K80Params {
-      mu: 1.0,
+      mu: Some(1.0),
       kappa: 2.0,
       alphabet: AlphabetName::Nuc,
     })?;
@@ -107,13 +107,13 @@ mod tests {
   #[test]
   fn test_gtr_hky85_uniform_pi_matches_k80() -> Result<(), Report> {
     let h = hky85(HKY85Params {
-      mu: 1.0,
+      mu: Some(1.0),
       kappa: 2.0,
       pi: Some(array![0.25, 0.25, 0.25, 0.25]),
       alphabet: AlphabetName::Nuc,
     })?;
     let k = k80(K80Params {
-      mu: 1.0,
+      mu: Some(1.0),
       kappa: 2.0,
       alphabet: AlphabetName::Nuc,
     })?;
@@ -127,7 +127,7 @@ mod tests {
   #[test]
   fn test_gtr_mu_very_small() -> Result<(), Report> {
     let gtr = hky85(HKY85Params {
-      mu: 0.001,
+      mu: Some(0.001),
       kappa: 2.0,
       pi: Some(array![0.25, 0.25, 0.25, 0.25]),
       alphabet: AlphabetName::Nuc,
@@ -144,7 +144,7 @@ mod tests {
   #[test]
   fn test_gtr_mu_large() -> Result<(), Report> {
     let gtr = hky85(HKY85Params {
-      mu: 10.0,
+      mu: Some(10.0),
       kappa: 2.0,
       pi: Some(array![0.1, 0.2, 0.3, 0.4]),
       alphabet: AlphabetName::Nuc,

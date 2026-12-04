@@ -11,12 +11,12 @@ mod tests {
   #[test]
   fn test_gtr_jc69_equals_k80_kappa_1() -> Result<(), Report> {
     let jc = jc69(JC69Params {
-      mu: 1.0,
+      mu: Some(1.0),
       alphabet: AlphabetName::Nuc,
     })?;
 
     let k = k80(K80Params {
-      mu: 1.0,
+      mu: Some(1.0),
       kappa: 1.0,
       alphabet: AlphabetName::Nuc,
     })?;
@@ -33,12 +33,12 @@ mod tests {
   #[test]
   fn test_gtr_jc69_equals_f81_uniform_pi() -> Result<(), Report> {
     let jc = jc69(JC69Params {
-      mu: 1.0,
+      mu: Some(1.0),
       alphabet: AlphabetName::Nuc,
     })?;
 
     let f = f81(F81Params {
-      mu: 1.0,
+      mu: Some(1.0),
       pi: Some(array![0.25, 0.25, 0.25, 0.25]),
       alphabet: AlphabetName::Nuc,
     })?;
@@ -57,13 +57,13 @@ mod tests {
     let kappa = 2.5;
 
     let k = k80(K80Params {
-      mu: 1.0,
+      mu: Some(1.0),
       kappa,
       alphabet: AlphabetName::Nuc,
     })?;
 
     let h = hky85(HKY85Params {
-      mu: 1.0,
+      mu: Some(1.0),
       kappa,
       pi: Some(array![0.25, 0.25, 0.25, 0.25]),
       alphabet: AlphabetName::Nuc,
@@ -83,13 +83,13 @@ mod tests {
     let pi = array![0.1, 0.2, 0.3, 0.4];
 
     let f = f81(F81Params {
-      mu: 1.0,
+      mu: Some(1.0),
       pi: Some(pi.clone()),
       alphabet: AlphabetName::Nuc,
     })?;
 
     let h = hky85(HKY85Params {
-      mu: 1.0,
+      mu: Some(1.0),
       kappa: 1.0,
       pi: Some(pi),
       alphabet: AlphabetName::Nuc,
@@ -109,14 +109,14 @@ mod tests {
     let pi = array![0.1, 0.2, 0.3, 0.4];
 
     let h = hky85(HKY85Params {
-      mu: 1.0,
+      mu: Some(1.0),
       kappa: 2.0,
       pi: Some(pi.clone()),
       alphabet: AlphabetName::Nuc,
     })?;
 
     let t = tn93(TN93Params {
-      mu: 1.0,
+      mu: Some(1.0),
       kappa1: 0.5,
       kappa2: 1.0,
       pi: Some(pi),
@@ -139,7 +139,7 @@ mod tests {
     let kappa2 = 1.5;
 
     let t = tn93(TN93Params {
-      mu: 1.0,
+      mu: Some(1.0),
       kappa1,
       kappa2,
       pi: Some(pi.clone()),

@@ -10,7 +10,7 @@ mod tests {
   #[test]
   fn test_gtr_expqt_zero_branch() -> Result<(), Report> {
     let gtr = hky85(HKY85Params {
-      mu: 1.0,
+      mu: Some(1.0),
       kappa: 2.0,
       pi: Some(array![0.1, 0.2, 0.3, 0.4]),
       alphabet: AlphabetName::Nuc,
@@ -27,7 +27,7 @@ mod tests {
   #[test]
   fn test_gtr_expqt_tiny_branch() -> Result<(), Report> {
     let gtr = hky85(HKY85Params {
-      mu: 1.0,
+      mu: Some(1.0),
       kappa: 2.0,
       pi: Some(array![0.1, 0.2, 0.3, 0.4]),
       alphabet: AlphabetName::Nuc,
@@ -50,7 +50,7 @@ mod tests {
   #[test]
   fn test_gtr_expqt_small_branch_taylor() -> Result<(), Report> {
     let gtr = hky85(HKY85Params {
-      mu: 1.0,
+      mu: Some(1.0),
       kappa: 2.0,
       pi: Some(array![0.2, 0.3, 0.2, 0.3]),
       alphabet: AlphabetName::Nuc,
@@ -70,7 +70,7 @@ mod tests {
   #[test]
   fn test_gtr_expqt_large_branch() -> Result<(), Report> {
     let gtr = hky85(HKY85Params {
-      mu: 1.0,
+      mu: Some(1.0),
       kappa: 2.0,
       pi: Some(array![0.1, 0.2, 0.3, 0.4]),
       alphabet: AlphabetName::Nuc,
@@ -89,7 +89,7 @@ mod tests {
   #[test]
   fn test_gtr_expqt_very_large_branch() -> Result<(), Report> {
     let gtr = hky85(HKY85Params {
-      mu: 1.0,
+      mu: Some(1.0),
       kappa: 2.0,
       pi: Some(array![0.1, 0.2, 0.3, 0.4]),
       alphabet: AlphabetName::Nuc,

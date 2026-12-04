@@ -89,10 +89,10 @@ mod tests {
   #[rustfmt::skip]
   #[rstest]
   #[case::infer(      GtrModelNameCli::Infer, &[],                                  GtrModel::Infer)]
-  #[case::jtt92_mu(   GtrModelNameCli::Jtt92, &["mu=0.5"],                          GtrModel::Jtt92(Jtt92Params { mu: 0.5, ..Jtt92Params::default() }))]
+  #[case::jtt92_mu(   GtrModelNameCli::Jtt92, &["mu=0.5"],                          GtrModel::Jtt92(Jtt92Params { mu: Some(0.5), ..Jtt92Params::default() }))]
   #[case::hky85_help( GtrModelNameCli::HKY85, &["kappa=0.2", "pis=0.25,0.25,0.25,0.25"], GtrModel::HKY85(HKY85Params { kappa: 0.2, pi: Some(array![0.25, 0.25, 0.25, 0.25]), ..HKY85Params::default() }))]
-  #[case::kappa_zero( GtrModelNameCli::K80,   &["kappa=0"],                         GtrModel::K80(K80Params { kappa: 0.0, ..K80Params::default() }))]
-  #[case::mu_zero(    GtrModelNameCli::TN93,  &["mu=0", "kappa1=0", "kappa2=0"],    GtrModel::TN93(TN93Params { mu: 0.0, kappa1: 0.0, kappa2: 0.0, ..TN93Params::default() }))]
+  #[case::kappa_zero( GtrModelNameCli::K80,   &["kappa=0"],                         GtrModel::K80(K80Params { mu: None, kappa: 0.0, ..K80Params::default() }))]
+  #[case::mu_zero(    GtrModelNameCli::TN93,  &["mu=0", "kappa1=0", "kappa2=0"],    GtrModel::TN93(TN93Params { mu: Some(0.0), kappa1: 0.0, kappa2: 0.0, ..TN93Params::default() }))]
   #[case::exponent(   GtrModelNameCli::HKY85, &["kappa=2e-1"],                      GtrModel::HKY85(HKY85Params { kappa: 0.2, ..HKY85Params::default() }))]
   #[trace]
   fn test_model_params_parse_into_the_core_value(

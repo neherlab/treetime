@@ -64,7 +64,7 @@ mod tests {
   #[test]
   fn test_gtr_construction_decay_rate_matches_nonzero_eigenvalue() -> Result<(), Report> {
     let gtr = f81(F81Params {
-      mu: 0.7,
+      mu: Some(0.7),
       pi: Some(array![0.1, 0.2, 0.3, 0.4]),
       ..F81Params::default()
     })?;

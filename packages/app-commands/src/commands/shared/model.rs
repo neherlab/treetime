@@ -169,40 +169,40 @@ impl ModelParamValues {
     match GtrModel::from(model) {
       GtrModel::Infer => GtrModel::Infer,
       GtrModel::JC69(default) => GtrModel::JC69(JC69Params {
-        mu: mu.unwrap_or(default.mu),
+        mu,
         ..default
       }),
       GtrModel::K80(default) => GtrModel::K80(K80Params {
-        mu: mu.unwrap_or(default.mu),
+        mu,
         kappa: kappa.unwrap_or(default.kappa),
         ..default
       }),
       GtrModel::F81(default) => GtrModel::F81(F81Params {
-        mu: mu.unwrap_or(default.mu),
+        mu,
         pi: pi.or(default.pi),
         ..default
       }),
       GtrModel::HKY85(default) => GtrModel::HKY85(HKY85Params {
-        mu: mu.unwrap_or(default.mu),
+        mu,
         kappa: kappa.unwrap_or(default.kappa),
         pi: pi.or(default.pi),
         ..default
       }),
       GtrModel::T92(default) => GtrModel::T92(T92Params {
-        mu: mu.unwrap_or(default.mu),
+        mu,
         kappa: kappa.unwrap_or(default.kappa),
         pi_GC: pi_gc.unwrap_or(default.pi_GC),
         ..default
       }),
       GtrModel::TN93(default) => GtrModel::TN93(TN93Params {
-        mu: mu.unwrap_or(default.mu),
+        mu,
         kappa1: kappa1.unwrap_or(default.kappa1),
         kappa2: kappa2.unwrap_or(default.kappa2),
         pi: pi.or(default.pi),
         ..default
       }),
       GtrModel::Jtt92(default) => GtrModel::Jtt92(Jtt92Params {
-        mu: mu.unwrap_or(default.mu),
+        mu,
         ..default
       }),
     }

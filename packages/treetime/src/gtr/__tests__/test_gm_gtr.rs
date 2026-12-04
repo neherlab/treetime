@@ -20,7 +20,7 @@ mod tests {
     let input = &inputs.jc69[case];
     let expected = &outputs.jc69[case];
     let gtr = jc69(JC69Params {
-      mu: input.mu,
+      mu: Some(input.mu),
       alphabet: AlphabetName::Nuc,
     })?;
     compare_gtr(&gtr, expected);
@@ -41,7 +41,7 @@ mod tests {
     let input = &inputs.k80[case];
     let expected = &outputs.k80[case];
     let gtr = k80(K80Params {
-      mu: input.mu,
+      mu: Some(input.mu),
       kappa: input.kappa,
       alphabet: AlphabetName::Nuc,
     })?;
@@ -61,7 +61,7 @@ mod tests {
     let input = &inputs.f81[case];
     let expected = &outputs.f81[case];
     let gtr = f81(F81Params {
-      mu: input.mu,
+      mu: Some(input.mu),
       pi: input.pi.clone(),
       alphabet: AlphabetName::Nuc,
     })?;
@@ -81,7 +81,7 @@ mod tests {
     let input = &inputs.hky85[case];
     let expected = &outputs.hky85[case];
     let gtr = hky85(HKY85Params {
-      mu: input.mu,
+      mu: Some(input.mu),
       kappa: input.kappa,
       pi: input.pi.clone(),
       alphabet: AlphabetName::Nuc,
@@ -103,7 +103,7 @@ mod tests {
     let input = &inputs.t92[case];
     let expected = &outputs.t92[case];
     let gtr = t92(T92Params {
-      mu: input.mu,
+      mu: Some(input.mu),
       kappa: input.kappa,
       pi_GC: input.pi_gc,
       alphabet: AlphabetName::Nuc,
@@ -126,7 +126,7 @@ mod tests {
     let input = &inputs.tn93[case];
     let expected = &outputs.tn93[case];
     let gtr = tn93(TN93Params {
-      mu: input.mu,
+      mu: Some(input.mu),
       kappa1: input.kappa1,
       kappa2: input.kappa2,
       pi: input.pi.clone(),

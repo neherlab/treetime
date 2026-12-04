@@ -5,7 +5,7 @@ mod tests {
   use crate::gtr::get_gtr::{GtrModel, GtrModelName, JC69Params, K80Params, k80};
   use crate::gtr::shared_params::SharedParams;
   use crate::partition::create::{PartitionInput, Representation, build_marginal_partition, build_marginal_partitions};
-  use crate::partition::inferred_rate::InferredRate;
+  use crate::partition::rate_rule::RateRule;
   use crate::partition::marginal::reconstruction::MarginalReconstruction;
   use crate::partition::split::ModelSettings;
   use crate::pretty_assert_ulps_eq;
@@ -21,17 +21,17 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::sparse_infer_unit(  Representation::Sparse, GtrModelName::Infer, InferredRate::Unit,   false, helpers::fitch_inferred_gtr_unit_rate)]
-  #[case::sparse_infer_fitted(Representation::Sparse, GtrModelName::Infer, InferredRate::Fitted, false, helpers::fitch_inferred_gtr)]
-  #[case::sparse_jc69(        Representation::Sparse, GtrModelName::JC69,  InferredRate::Unit,   false, helpers::jc69_gtr)]
-  #[case::dense_infer_unit(   Representation::Dense,  GtrModelName::Infer, InferredRate::Unit,   true,  helpers::fitch_inferred_gtr_unit_rate)]
-  #[case::dense_infer_fitted( Representation::Dense,  GtrModelName::Infer, InferredRate::Fitted, true,  helpers::fitch_inferred_gtr)]
-  #[case::dense_jc69(         Representation::Dense,  GtrModelName::JC69,  InferredRate::Unit,   true,  helpers::jc69_gtr)]
+  #[case::sparse_infer_unit(  Representation::Sparse, GtrModelName::Infer, RateRule::Unit,   false, helpers::fitch_inferred_gtr_unit_rate)]
+  #[case::sparse_infer_fitted(Representation::Sparse, GtrModelName::Infer, RateRule::Fitted, false, helpers::fitch_inferred_gtr)]
+  #[case::sparse_jc69(        Representation::Sparse, GtrModelName::JC69,  RateRule::Unit,   false, helpers::jc69_gtr)]
+  #[case::dense_infer_unit(   Representation::Dense,  GtrModelName::Infer, RateRule::Unit,   true,  helpers::fitch_inferred_gtr_unit_rate)]
+  #[case::dense_infer_fitted( Representation::Dense,  GtrModelName::Infer, RateRule::Fitted, true,  helpers::fitch_inferred_gtr)]
+  #[case::dense_jc69(         Representation::Dense,  GtrModelName::JC69,  RateRule::Unit,   true,  helpers::jc69_gtr)]
   #[trace]
   fn test_build_marginal_partition_selects_representation_and_gtr(
     #[case] representation: Representation,
     #[case] model: GtrModelName,
-    #[case] rate: InferredRate,
+    #[case] rate: RateRule,
     #[case] expected_dense: bool,
     #[case]
     #[notrace]
@@ -71,7 +71,7 @@ mod tests {
   ) -> Result<(), Report> {
     let input = helpers::Input::star(&[("A", "ACGT"), ("B", "ACGT"), ("C", "ACGA")])?;
     let params = K80Params {
-      mu: 0.5,
+      mu: Some(0.5),
       kappa: 4.0,
       ..K80Params::default()
     };
@@ -79,7 +79,7 @@ mod tests {
     let reconstruction = build_marginal_partition(
       representation,
       &GtrModel::K80(params),
-      InferredRate::Fitted,
+      RateRule::Fitted,
       NO_RATE_VARIATION,
       &input.graph,
       Alphabet::default(),
@@ -107,7 +107,7 @@ mod tests {
     let reconstruction = build_marginal_partition(
       representation,
       &GtrModel::JC69(JC69Params::default()),
-      InferredRate::Unit,
+      RateRule::Unit,
       NO_RATE_VARIATION,
       &input.graph,
       Alphabet::new(AlphabetName::AaNoStop)?,
@@ -127,7 +127,7 @@ mod tests {
     let result = build_marginal_partition(
       Representation::Dense,
       &GtrModel::JC69(JC69Params::default()),
-      InferredRate::Unit,
+      RateRule::Unit,
       NO_RATE_VARIATION,
       &input.graph,
       Alphabet::default(),
@@ -150,7 +150,7 @@ mod tests {
         .into_iter()
         .map(|input| PartitionInput {
           model: &model,
-          rate: InferredRate::Fitted,
+          rate: RateRule::Fitted,
           inheritance: Inheritance::ALL,
           alphabet: Alphabet::default(),
           nodes: input.node_inputs.clone(),
