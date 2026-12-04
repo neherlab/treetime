@@ -11,18 +11,21 @@ mod tests {
   use crate::commands::timetree::args::{TreetimeTimetreeArgs, TreetimeTimetreeArgsRaw};
   use crate::commands::timetree::coalescent::{CoalescentArg, parse_coalescent};
   use crate::commands::timetree::run::run_timetree_estimation;
+  use app_output::table_output::table_read_file;
   use eyre::{Report, WrapErr};
-  use helpers::{coalescent_node_dates, count_leaves};
+  use helpers::{coalescent_node_dates, count_leaves, run_timetree_with_coalescent};
+  use itertools::Itertools;
   use pretty_assertions::assert_eq;
   use std::collections::BTreeMap;
   use std::fs::read_to_string;
-  use tempfile::tempdir;
+  use tempfile::{TempDir, tempdir};
   use treetime::cancel::NoopCancel;
   use treetime::progress::NoopProgress;
+  use treetime::timetree::coalescent::CoalescentSegmentRow;
   use treetime_io::auspice_types::{AuspiceTree, AuspiceTreeNode};
   use treetime_io::nwk::nwk_read_file;
   use treetime_utils::io::json::{json_read_file, json_value_read_file};
-  use treetime_utils::{make_report, pretty_assert_map_ulps_eq};
+  use treetime_utils::{make_report, pretty_assert_map_ulps_eq, pretty_assert_ulps_eq};
 
   #[test]
   fn test_pipeline_timetree_convergence() -> Result<(), Report> {
@@ -207,16 +210,16 @@ mod tests {
   }
 
   #[test]
-  fn test_pipeline_timetree_coalescent_in_years_keeps_the_dates_of_a_fixed_time_scale() -> Result<(), Report> {
-    let expected: BTreeMap<String, f64> = json_read_file(
-      project_root()
-        .join("packages/app-commands/src/commands/timetree/__tests__/__fixtures__/coalescent_years_node_dates.json"),
-    )?;
+  fn test_pipeline_timetree_coalescent_in_years_keeps_its_time_scale_while_the_clock_rate_is_inferred()
+  -> Result<(), Report> {
+    let years = 2.56;
+    let output = run_timetree_with_coalescent(&format!("{years}y"), None)?;
 
-    let mut actual = coalescent_node_dates("2.56y", None)?;
-    actual.retain(|name, _| expected.contains_key(name));
+    let rows: Vec<CoalescentSegmentRow> = table_read_file(&output.path().join("timetree.coalescent.tsv"))?;
+    let actual = rows.iter().map(|row| row.tc_value).collect_vec();
 
-    pretty_assert_map_ulps_eq!(expected, actual, max_ulps = 1);
+    let expected = [years];
+    pretty_assert_ulps_eq!(expected.as_slice(), actual.as_slice(), max_ulps = 1);
     Ok(())
   }
 
@@ -235,6 +238,23 @@ mod tests {
       coalescent: &str,
       clock_rate: Option<f64>,
     ) -> Result<BTreeMap<String, f64>, Report> {
+      let output = run_timetree_with_coalescent(coalescent, clock_rate)?;
+      let node_data = json_value_read_file(output.path().join("timetree.node-data.json"))?;
+      let nodes = node_data["nodes"]
+        .as_object()
+        .ok_or_else(|| make_report!("The augur node data has no nodes"))?;
+      nodes
+        .iter()
+        .map(|(name, node)| {
+          let date = node["numdate"]
+            .as_f64()
+            .ok_or_else(|| make_report!("Node {name} has no numdate"))?;
+          Ok((name.clone(), date))
+        })
+        .collect()
+    }
+
+    pub(super) fn run_timetree_with_coalescent(coalescent: &str, clock_rate: Option<f64>) -> Result<TempDir, Report> {
       let root = project_root();
       let output = tempdir().wrap_err("When creating a temporary directory")?;
       let args = TreetimeTimetreeArgs::try_from(TreetimeTimetreeArgsRaw {
@@ -259,20 +279,7 @@ mod tests {
       })?;
 
       run_timetree_estimation(&args, &NoopCancel, &NoopProgress, &NoopProgress)?;
-
-      let node_data = json_value_read_file(output.path().join("timetree.node-data.json"))?;
-      let nodes = node_data["nodes"]
-        .as_object()
-        .ok_or_else(|| make_report!("The augur node data has no nodes"))?;
-      nodes
-        .iter()
-        .map(|(name, node)| {
-          let date = node["numdate"]
-            .as_f64()
-            .ok_or_else(|| make_report!("Node {name} has no numdate"))?;
-          Ok((name.clone(), date))
-        })
-        .collect()
+      Ok(output)
     }
   }
 }
