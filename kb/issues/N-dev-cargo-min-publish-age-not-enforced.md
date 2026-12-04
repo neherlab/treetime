@@ -17,6 +17,7 @@ The JavaScript side is enforced: Bun reads `minimumReleaseAge` in `bunfig.toml` 
 - A direct `cargo update` or `cargo add` outside the recipes still accepts a young release. `just deps-age` finds it, but only when someone runs it
 - `cargo install` of the `cargo:` tools in `mise.toml` does not apply the age check at all, in any Cargo version
 - Git dependencies in `[patch.crates-io]` have no publish time
+- The dylint driver that the `dylint-driver` stage of `dev/docker/native.dockerfile` builds comes from a package without a lockfile, so every image build resolves the newest compatible releases of its dependencies; the build runs on the nightly of the lint libraries, whose Cargo has no `-Zmin-publish-age`
 
 ## Resolution
 
