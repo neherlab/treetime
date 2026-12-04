@@ -139,10 +139,11 @@ pub(crate) fn optimized_partitions(
   graph: &mut Graph,
   names: NodeNames,
   sequences: SequenceInput,
-  mut branch_lengths: BTreeMap<GraphEdgeKey, Option<f64>>,
+  mut branch_lengths: EdgeMap<Option<f64>>,
   log: &dyn LogSink,
-) -> Result<(PartitionSet, BTreeMap<GraphEdgeKey, Option<f64>>, LogLh), Report> {
-  let PreparedPartitions { partitions, .. } = prepare_partitions(params, graph, sequences, &mut branch_lengths, log)?;
+) -> Result<(PartitionSet, EdgeMap<Option<f64>>, LogLh), Report> {
+  let PreparedPartitions { partitions, .. } =
+    prepare_partitions(params, graph, sequences, None, &mut branch_lengths, log)?;
   apply_initial_guess(params, graph, &partitions, &mut branch_lengths, &names, log)?;
   let result = run_optimize_loop(graph, partitions, &params.loop_settings, branch_lengths, names, log)?;
   let (partitions, log_lh) = result

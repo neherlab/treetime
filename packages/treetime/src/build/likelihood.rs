@@ -12,11 +12,11 @@ use crate::optimize::partition_rates::PartitionRates;
 use crate::optimize::pipeline::{OptimizeParams, optimized_partitions};
 use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, CandidateSites, SiteSlot};
-use crate::partition::marginal::sparse::message::{combine_messages, propagate_raw, propagate_raw_per_site};
+use crate::partition::marginal::sparse::message::{combine_messages, propagate_raw};
 use crate::partition::resolve::{PartitionEntry, resolve_partitions};
 use crate::partition::set::PartitionSet;
 use crate::partition::sites::SiteRange;
-use crate::partition::split::SequenceInput;
+use crate::partition::split::{ModelSettings, SequenceInput};
 use crate::partition::storage::sparse::SparseSeqDistribution;
 use crate::progress::NoopProgress;
 use crate::seq::alignment::{NodeSeqInput, SequenceSource};
@@ -27,6 +27,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
+use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::node_names::NodeNames;
 use treetime_graph::schedule::GraphSchedule;
@@ -114,7 +115,7 @@ pub fn refine_likelihood(
     ..LikelihoodStats::default()
   };
 
-  let mut best: Option<(f64, Graph, BTreeMap<GraphEdgeKey, Option<f64>>)> = None;
+  let mut best: Option<(f64, Graph, EdgeMap<Option<f64>>)> = None;
   for round in 0..=params.rounds {
     let names = leaf_names(&graph, &leaves)?;
     let input = sequence_input(&graph, &leaves, seqs, alphabet, &classes)?;
@@ -160,7 +161,7 @@ pub fn refine_likelihood(
     .calibrations()?;
     for (edge, shifts) in corrections {
       for (part, shift) in izip!(&mut parts, shifts) {
-        if let Some(forward) = part.edges.forward.get_mut(&edge) {
+        if let Some(forward) = part.edges.forward.get_mut(edge) {
           forward.msg_to_child.log_lh += LogLh::new(shift);
         }
       }
@@ -275,7 +276,7 @@ fn sequence_input(
   alphabet: &Alphabet,
   classes: &[usize],
 ) -> Result<SequenceInput, Report> {
-  let nodes: BTreeMap<GraphNodeKey, NodeSeqInput> = graph
+  let nodes: NodeMap<NodeSeqInput> = graph
     .get_leaves()
     .map(|leaf| {
       let (name, sample) = &leaves[&leaf.key()];
@@ -323,6 +324,7 @@ fn sequence_input(
       mask,
     }],
     partitions: plans,
+    models: ModelSettings::default(),
   })
 }
 
@@ -421,7 +423,7 @@ struct Search<'a> {
   parts: &'a [SparseReconstruction],
   states: &'a [FitchStates],
   graph: &'a Graph,
-  lengths: &'a BTreeMap<GraphEdgeKey, f64>,
+  lengths: &'a EdgeMap<f64>,
   params: &'a LikelihoodParams,
   offsets: Offsets,
 }
@@ -688,13 +690,9 @@ impl Search<'_> {
     let dis = izip!(self.parts, &msg.dis)
       .map(|(part, dis)| {
         let t = fix_branch_length(part.partition.total_length, length);
-        if let Some(rates) = part.gtr.site_rates() {
-          propagate_raw_per_site(&part.gtr, rates, t, upward, dis, None)
-        } else {
-          let exp_qt = part.gtr.expQt(t);
-          let exp_qt = if upward { exp_qt.t().to_owned() } else { exp_qt };
-          propagate_raw(&exp_qt, dis, None)
-        }
+        let exp_qt = part.model.gtr().expQt(t);
+        let exp_qt = if upward { exp_qt.t().to_owned() } else { exp_qt };
+        propagate_raw(&exp_qt, dis)
       })
       .collect();
     Msg {
@@ -755,7 +753,8 @@ impl Search<'_> {
         &messages,
         &sites,
         alphabet,
-        use_pi.then_some(part.gtr.pi()),
+        use_pi.then_some(part.model.gtr().pi()),
+        None,
       )?;
       log_lh += combined.log_lh.value();
       dis.push(combined);
@@ -776,7 +775,7 @@ impl Search<'_> {
 /// The old parent is removed when it is left with one child.
 fn apply_move(
   graph: &mut Graph,
-  lengths: &mut BTreeMap<GraphEdgeKey, Option<f64>>,
+  lengths: &mut EdgeMap<Option<f64>>,
   found: &Move,
   touched: &mut BTreeSet<GraphNodeKey>,
 ) -> Result<bool, Report> {
@@ -811,7 +810,7 @@ fn apply_move(
   {
     return Ok(false);
   }
-  let pendant = lengths.remove(&edge).flatten().unwrap_or(0.0);
+  let pendant = lengths.remove(edge).flatten().unwrap_or(0.0);
   graph.remove_edge(edge)?;
   match found.place {
     Place::Node(target) => {
@@ -820,7 +819,7 @@ fn apply_move(
     },
     Place::Edge(target) => {
       let (a, b) = graph.edge_endpoints(target)?;
-      let length = lengths.remove(&target).flatten().unwrap_or(0.0);
+      let length = lengths.remove(target).flatten().unwrap_or(0.0);
       graph.remove_edge(target)?;
       let middle = graph.add_node();
       lengths.insert(graph.add_edge(a, middle)?, Some(length / 2.0));
@@ -832,10 +831,10 @@ fn apply_move(
   let mut marked = vec![node, parent];
   marked.extend(&target);
   if let [(child, child_edge)] = children(graph, parent)?[..] {
-    let child_length = lengths.remove(&child_edge).flatten().unwrap_or(0.0);
+    let child_length = lengths.remove(child_edge).flatten().unwrap_or(0.0);
     match graph.node_parent(parent)? {
       Some((up, up_edge)) => {
-        let up_length = lengths.remove(&up_edge).flatten().unwrap_or(0.0);
+        let up_length = lengths.remove(up_edge).flatten().unwrap_or(0.0);
         graph.remove_node(parent)?;
         lengths.insert(graph.add_edge(up, child)?, Some(up_length + child_length));
         marked.push(up);

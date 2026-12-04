@@ -1,10 +1,11 @@
 use eyre::{Report, WrapErr};
+use ndarray::Array1;
 use std::collections::BTreeMap;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_io::fasta::FastaWriter;
 use treetime_io::nwk::{NwkNodeComments, NwkWriteOptions, nwk_write_file};
 use treetime_simulation::coalescent::{SampleBatch, simulate_coalescent};
-use treetime_simulation::evolve::{evolve_sequences_with_rates, gamma_site_rates};
+use treetime_simulation::evolve::{evolve_sequences_at_site_rates, gamma_site_rates};
 use treetime_simulation::observe::{TipObservation, observe_tips};
 use treetime_simulation::substitution_model::SubstitutionModel;
 use treetime_simulation::tc_schedule::TcSchedule;
@@ -45,10 +46,10 @@ fn main() -> Result<(), Report> {
   let model = SubstitutionModel::random(mu, &mut rng)?;
   let rates = match options.get("alpha") {
     Some(alpha) => gamma_site_rates(alpha.parse()?, length, &mut rng)?,
-    None => vec![1.0; length],
+    None => Array1::ones(length),
   };
   let durations = tree.edge_durations();
-  let simulated = evolve_sequences_with_rates(&tree.graph, &durations, &model, &rates, &mut rng)?;
+  let simulated = evolve_sequences_at_site_rates(&tree.graph, &durations, &model, &rates, &mut rng)?;
   let tips = if options.contains_key("messy") {
     let observation = TipObservation {
       ambiguity_rate: 0.002,
@@ -66,13 +67,13 @@ fn main() -> Result<(), Report> {
 
   std::fs::create_dir_all(out).wrap_err_with(|| format!("When creating '{out}'"))?;
   let mut writer = FastaWriter::create(format!("{out}/tips.fasta"))?;
-  for (&leaf, seq) in &tips {
+  for (leaf, seq) in &tips {
     writer.write(&tree.names[leaf], None, seq)?;
   }
   writer.finish()?;
   let branch_lengths = durations
     .iter()
-    .map(|(&edge, &duration)| (edge, Some(duration)))
+    .map(|(edge, &duration)| (edge, Some(duration)))
     .collect();
   nwk_write_file(
     format!("{out}/tree.nwk"),

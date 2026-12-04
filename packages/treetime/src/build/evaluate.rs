@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use treetime_graph::clades::{TipIds, graph_clade_keys};
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
+use treetime_graph::key_map::NodeMap;
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::node_names::NodeNames;
 use treetime_graph::schedule::GraphSchedule;
@@ -49,13 +50,13 @@ pub fn fitch_edge_subs(
         },
       ))
     })
-    .collect::<Result<BTreeMap<_, _>, Report>>()?;
+    .collect::<Result<NodeMap<_>, Report>>()?;
   let fitch = create_fitch_partition(graph, alphabet.clone(), inputs)?;
   Ok(
     fitch
       .edges
       .iter()
-      .map(|(&edge, obs)| (edge, obs.fitch_subs().to_vec()))
+      .map(|(edge, obs)| (edge, obs.fitch_subs().to_vec()))
       .collect(),
   )
 }

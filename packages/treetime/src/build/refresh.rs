@@ -8,6 +8,7 @@ use crate::seq::mutation::Sub;
 use eyre::Report;
 use itertools::{Itertools, izip};
 use std::collections::BTreeMap;
+use treetime_graph::key_map::NodeMap;
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_primitives::Seq;
@@ -44,7 +45,7 @@ pub(crate) fn fitch_refresh(mat: Mat, queries: &[Query], frame: &Seq, alphabet: 
         },
       )
     })
-    .collect::<BTreeMap<_, _>>();
+    .collect::<NodeMap<_>>();
   let frame_columns: Seq = columns.iter().map(|&pos| frame[pos]).collect();
   let fitch = create_fitch_partition(&graph, alphabet.clone(), inputs)?;
   let schedule = GraphSchedule::new(&graph)?;
@@ -61,7 +62,7 @@ pub(crate) fn fitch_refresh(mat: Mat, queries: &[Query], frame: &Seq, alphabet: 
   for &node in schedule.preorder() {
     let fitch_seq = &fitch
       .nodes
-      .get(&node)
+      .get(node)
       .ok_or_else(|| make_internal_report!("Fitch reconstruction has no node {node}"))?
       .seq
       .sequence;

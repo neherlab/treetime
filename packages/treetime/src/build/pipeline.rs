@@ -17,6 +17,7 @@ use rayon::iter::{IndexedParallelIterator, IntoParallelRefIterator, ParallelIter
 use std::collections::{BTreeMap, BTreeSet};
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
+use treetime_graph::key_map::EdgeMap;
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::node_names::NodeNames;
 use treetime_graph::reroot::remove_stem_root;
@@ -520,7 +521,7 @@ pub fn consensus(seqs: &[Seq], alphabet: &Alphabet) -> Result<Seq, Report> {
 pub struct BuiltTree {
   pub graph: Graph,
   pub names: NodeNames,
-  pub branch_lengths: BTreeMap<GraphEdgeKey, Option<f64>>,
+  pub branch_lengths: EdgeMap<Option<f64>>,
 }
 
 pub fn mat_to_tree(mat: Mat, sample_names: &[String]) -> Result<BuiltTree, Report> {
