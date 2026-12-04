@@ -48,12 +48,12 @@ The model document (`--output-model`) gives each partition a `gamma` entry with 
 
 Optimize with `--gamma-categories 4` against the same run without gamma, release build on a 20-thread host under a load of 13 to 25, with `-j 4`, mean of two runs:
 
-| Dataset | Mode | Without gamma | With K = 4 | Time | Peak memory |
-| --- | --- | --- | --- | --- | --- |
-| `data/mpox/clade-ii/500` | sparse | 15.6 s, 731 MB | 394 s, 2.17 GB | 25 times | 3.0 times |
-| `data/mpox/clade-ii/100` | sparse | 2.1 s, 203 MB | 26.2 s, 492 MB | 12.5 times | 2.4 times |
-| `data/flu/h3n2/500` | dense | 2.0 s, 335 MB | 17.6 s, 984 MB | 8.8 times | 2.9 times |
-| `data/zika/86` | dense | 1.7 s, 231 MB | 12.2 s, 853 MB | 7 times | 3.7 times |
+| Dataset                  | Mode   | Without gamma  | With K = 4     | Time       | Peak memory |
+| ------------------------ | ------ | -------------- | -------------- | ---------- | ----------- |
+| `data/mpox/clade-ii/500` | sparse | 15.6 s, 731 MB | 394 s, 2.17 GB | 25 times   | 3.0 times   |
+| `data/mpox/clade-ii/100` | sparse | 2.1 s, 203 MB  | 26.2 s, 492 MB | 12.5 times | 2.4 times   |
+| `data/flu/h3n2/500`      | dense  | 2.0 s, 335 MB  | 17.6 s, 984 MB | 8.8 times  | 2.9 times   |
+| `data/zika/86`           | dense  | 1.7 s, 231 MB  | 12.2 s, 853 MB | 7 times    | 3.7 times   |
 
 Memory grows about K-fold, as the K category passes predict. Runtime grows more, for three reasons:
 
@@ -69,6 +69,26 @@ The category passes run one after another and are not fused into one pass with a
 - **One pass per category** keeps the propagation code of dense and sparse mode unchanged and keeps sparse fixed positions exact, because each pass uses one scalar rate. A fused pass with a category axis would need new message types in both representations
 - **Mean-rate discretization** with equal weights matches the defaults of RAxML-NG and IQ-TREE, so the likelihoods of the three tools agree on the same model
 - **Local search in log α**: the likelihood is smooth and usually unimodal in log α, each evaluation costs K backward passes, and α changes little between iterations, so a search from the current α needs few evaluations and no derivatives of the passes
+
+## Alternatives considered
+
+### Partitions from site change counts
+
+A Fitch reconstruction on the input tree counts the changes at each site, and the sites go into a slow, a medium and a fast partition with one relative rate each: by fixed thresholds (0, 1, 2 or more changes), by a split at the median count of the changed sites, or by an exact one-dimensional k-means split of the counts. The k-means split of site rates is the method of [Frandsen, Calcott, Mayer and Lanfear 2015](https://doi.org/10.1186/s12862-015-0283-7), _BMC Evolutionary Biology_ 15:13, which iterates it. TreeTime models rate variation across sites with discrete gamma instead, for these reasons:
+
+- **Same data used twice**: the change counts choose the partition of a site, and the same substitutions then fit the rate of the partition, and its frequencies π when the partitions share nothing. On `data/dengue/2000` (1954 genomes, 10723 sites, `treetime optimize`), the fixed thresholds and the median split both put exactly the 4508 constant sites into the slowest partition, whose fitted rate goes to the floor (4.2e-25 and 4.4e-25); the k-means split gives its three partitions the rates 0.195, 2.356 and 4.783. Without shared parameters, the fastest k-means partition fits π = [0.172, 0.395, 0.133, 0.301] against a genome composition of [0.315, 0.204, 0.261, 0.220], because the condition "this site changed at least 19 times" selects for states. The tree length is 5.364 without partitions, 5.552 with the fixed thresholds, 5.455 with the median split and 5.477 with k-means
+- **Hard assignment**: a site with rate r on a tree of length T has no change with probability about e^(-rT), so the partition of sites without changes also collects faster sites that did not change by chance. Discrete gamma assigns no site to a rate: the likelihood of each site is the mean of its likelihoods under the K rates, and only the shape α is fitted
+- **Bias on simulated data**: JC69 data with continuous gamma site rates (α = 0.5, 10000 sites, 20 replicates, the tree of `data/zika/86`, optimize with `--model jc69` and without topology steps) give these errors of the total tree length, as the log ratio of estimate to truth (mean ± standard error):
+
+  | Tree                                   | No rate variation | Partitions from change counts (fixed thresholds) | Discrete gamma, 4 categories |
+  | -------------------------------------- | ----------------- | ------------------------------------------------ | ---------------------------- |
+  | Zika 86 (0.066 substitutions per site) | -0.0005 ± 0.0096  | +0.0143 ± 0.0096                                 | +0.0012 ± 0.0095             |
+  | Zika 86, branch lengths times 10       | -0.0144 ± 0.0050  | +0.0077 ± 0.0051                                 | +0.0306 ± 0.0047             |
+
+  The mean root-to-tip distances follow the same pattern. Gamma is not better on every tree: on the longer tree, four gamma categories overestimate the length by 3 %, with a median fitted α of 0.42 against the true 0.5. In 14 of 20 replicates of the longer tree, optimize with the partitions from change counts or with gamma stopped on a decreased log-likelihood and returned its best iteration ([kb/issues/M-optimize-loop-stops-on-decreased-likelihood-with-long-branches.md](../issues/M-optimize-loop-stops-on-decreased-likelihood-with-long-branches.md)), so the errors on the longer tree are errors of the whole pipeline, not of the rate model alone
+
+- **Practice elsewhere**: PartitionFinder 2 stopped offering k-means splits of sites for nucleotide and amino-acid data: "There is increasing evidence that the kmeans algorithm can lead to poor inferences, so we have discontinued its use for most data types" ([partfinder/analysis_method.py#L755-L769](https://github.com/brettc/partitionfinder/blob/42010508ea382c6450b114c32827ace8727a9d9d/partfinder/analysis_method.py#L755-L769), where `setup()` raises `AnalysisError` for every data type except morphology). The message cites [Baca, Toussaint, Miller and Short 2017](https://doi.org/10.1016/j.ympev.2016.10.016), _Molecular Phylogenetics and Evolution_ 107:282-292
+- **Partitions of another tree**: the counts come from the input tree once, before the run, so after the topology steps of optimize the partitions describe a tree that the run no longer uses
 
 ## Verification
 
