@@ -1259,14 +1259,7 @@ export const zPartitionSpec = z.strictObject({
 
 export const zPartitionScheme = z.union([
   z.literal('codon-positions'),
-  z.literal('genes'),
-  z.literal('rate-categories')
-]);
-
-export const zRateCategoryRule = z.union([
-  z.literal('change-counts'),
-  z.literal('median-split'),
-  z.literal('k-means')
+  z.literal('genes')
 ]);
 
 export const zAlphabetName = z.enum([
@@ -1373,7 +1366,6 @@ export const zTimetreeConfig = z.strictObject({
   alignment: z.array(z.string()).optional(),
   partition: z.array(zPartitionSpec).optional(),
   partition_by: zPartitionScheme.optional(),
-  rate_category_rule: zRateCategoryRule.optional(),
   annotation: z.array(z.string()).optional(),
   tree: z.string().optional(),
   segment_trees: z.array(z.string()).optional(),
@@ -1586,7 +1578,6 @@ export const zAncestralConfig = z.strictObject({
   alignment: z.array(z.string()).optional(),
   partition: z.array(zPartitionSpec).optional(),
   partition_by: zPartitionScheme.optional(),
-  rate_category_rule: zRateCategoryRule.optional(),
   tree: z.string().optional(),
   segment_trees: z.array(z.string()).optional(),
   segment_alignments: z.array(z.string()).optional(),
@@ -1701,7 +1692,6 @@ export const zOptimizeConfig = z.strictObject({
   alignment: z.array(z.string()).optional(),
   partition: z.array(zPartitionSpec).optional(),
   partition_by: zPartitionScheme.optional(),
-  rate_category_rule: zRateCategoryRule.optional(),
   annotation: z.array(z.string()).optional(),
   tree: z.string().optional(),
   segment_trees: z.array(z.string()).optional(),

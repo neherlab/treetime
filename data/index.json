@@ -2,7 +2,7 @@
   "files": [
     {
       "path": "README.md",
-      "size": 48975
+      "size": 48721
     },
     {
       "path": "dengue/100/README.md",
@@ -1835,10 +1835,6 @@
     {
       "path": "sc2/2844/optimize-gene-partitions.yaml",
       "size": 1434
-    },
-    {
-      "path": "sc2/2844/optimize-rate-categories.yaml",
-      "size": 1499
     },
     {
       "path": "sc2/2844/optimize-shared-exchange-rates.yaml",
@@ -4236,21 +4232,6 @@
         ],
         "annotation": [
           "sc2/2844/annotation.gff3"
-        ],
-        "tree": [
-          "sc2/2844/tree.nwk"
-        ]
-      }
-    },
-    {
-      "path": "sc2/2844/optimize-rate-categories.yaml",
-      "command": "optimize",
-      "title": "Branch lengths with the sites grouped by how often they change (sc2/2844).",
-      "folder": "sc2/2844",
-      "content": "# yaml-language-server: $schema=https://raw.githubusercontent.com/neherlab/treetime/rust/packages/schemas/input-config-optimize.schema.json\n\n# Branch lengths with the sites grouped by how often they change (sc2/2844).\n#\n# Run from any folder; relative paths in this file resolve from its folder, and\n# `--output-all` chooses the output folder. From the repository root:\n#   treetime optimize --config data/sc2/2844/optimize-rate-categories.yaml --output-all tmp/examples/sc2/2844/optimize-rate-categories\n#\n# `partition_by: rate-categories` counts, for each site, the branches of the input\n# tree with a Fitch parsimony change at that site, and puts the sites into three\n# partitions: `slow` (no change), `medium` (one change) and `fast` (two or more\n# changes). The partitions share the exchange rates and base frequencies and fit one\n# relative rate each (kb/decisions/multi-alignment-partitions.md). Like\n# `optimize-gamma.yaml`, this lets a few fast sites carry most substitutions, and\n# the run takes about a fifth of the time of the gamma example. The buckets come\n# from the same data and tree as the fit, so their rates are not independent\n# estimates: in a simulation with known site rates in that decision file, the\n# buckets made the tree 0.8 to 1.4 % too long. On this dataset the tree comes out\n# shorter than without partitions, while gamma makes it longer, so the two methods\n# are not interchangeable.\n\ntree: \"tree.nwk\"\nalignment:\n  - \"aln.fasta.xz\"\n\npartition_by: \"rate-categories\"\n",
-      "inputs": {
-        "alignment": [
-          "sc2/2844/aln.fasta.xz"
         ],
         "tree": [
           "sc2/2844/tree.nwk"

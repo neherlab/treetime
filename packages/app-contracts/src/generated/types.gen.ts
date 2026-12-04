@@ -2524,9 +2524,7 @@ export type PartitionSpec = {
 
 export type GtrModelName = 'jc69' | 'k80' | 'f81' | 'hky85' | 't92' | 'tn93' | 'jtt92' | 'infer';
 
-export type PartitionScheme = 'codon-positions' | 'genes' | 'rate-categories';
-
-export type RateCategoryRule = 'change-counts' | 'median-split' | 'k-means';
+export type PartitionScheme = 'codon-positions' | 'genes';
 
 export type AlphabetName = 'nuc' | 'aa' | 'aa-no-stop';
 
@@ -2599,24 +2597,12 @@ export type TimetreeConfig = {
    * matched in list order, whose `##sequence-region` runs from 1 to the length of its alignment, because annotation
    * positions are alignment columns only for an alignment on that reference. Where CDSs overlap, the longest CDS owns
    * the shared sites and gives them their codon positions; a CDS whose sites all belong to longer CDSs gets no
-   * partition. `rate-categories` counts the changes at each site in a Fitch reconstruction on the input tree and puts
-   * the sites into the partitions `slow`, `medium` and `fast` by the rule of `--rate-category-rule`; it uses no
-   * annotation. Every partition gets the model of `--model` and `--model-params`; with the default `infer`, each
+   * partition. Every partition gets the model of `--model` and `--model-params`; with the default `infer`, each
    * partition fits its own model, subject to `--shared-params`. With two or more `--alignment` files, the partition
    * names start with the number of the file, for example `2/cp1`. A scheme needs the alphabet `nuc` and must make at
    * least two partitions over all files.
    */
   partition_by?: PartitionScheme;
-  /**
-   * Rule that sorts the sites into the partitions of `--partition-by rate-categories` by their change counts
-   *
-   * `change-counts` puts sites without changes into `slow`, sites with one change into `medium`, and sites with two
-   * or more changes into `fast`. `median-split` puts sites without changes into `slow`, and splits the changed sites
-   * at the median of their counts: at or below the median into `medium`, above it into `fast`. `k-means` splits all
-   * counts into the three groups with the smallest sum of squared deviations from their means, named by increasing
-   * mean count. Empty partitions are left out.
-   */
-  rate_category_rule?: RateCategoryRule;
   /**
    * Genome annotation (GFF3) with the coordinates of the CDSs of an `--alignment` file
    *
@@ -2970,11 +2956,11 @@ export type TimetreeConfig = {
    * of its model. Every partition keeps its own relative rate (`--partition-rates`), and all partitions share the
    * tree and the branch lengths.
    *
-   * Default: with `--partition-by genes` or `rate-categories`, the partitions share `exchange-rates` and
-   * `frequencies`, and also `gamma-shape` with `--gamma-categories`, because genes of one genome share the mutation
-   * process and rate buckets differ only in speed. With `--partition-by codon-positions`, `--partition` entries, or
-   * one partition per `--alignment` file, they share nothing, because codon positions differ in their pattern of
-   * change. The setting applies only with two or more partitions whose model is `infer`.
+   * Default: with `--partition-by genes`, the partitions share `exchange-rates` and `frequencies`, and also
+   * `gamma-shape` with `--gamma-categories`, because genes of one genome share the mutation process. With
+   * `--partition-by codon-positions`, `--partition` entries, or one partition per `--alignment` file, they share
+   * nothing, because codon positions differ in their pattern of change. The setting applies only with two or more
+   * partitions whose model is `infer`.
    */
   shared_params?: Array<SharedParamSetting>;
   /**
@@ -3543,24 +3529,12 @@ export type AncestralConfig = {
    * matched in list order, whose `##sequence-region` runs from 1 to the length of its alignment, because annotation
    * positions are alignment columns only for an alignment on that reference. Where CDSs overlap, the longest CDS owns
    * the shared sites and gives them their codon positions; a CDS whose sites all belong to longer CDSs gets no
-   * partition. `rate-categories` counts the changes at each site in a Fitch reconstruction on the input tree and puts
-   * the sites into the partitions `slow`, `medium` and `fast` by the rule of `--rate-category-rule`; it uses no
-   * annotation. Every partition gets the model of `--model` and `--model-params`; with the default `infer`, each
+   * partition. Every partition gets the model of `--model` and `--model-params`; with the default `infer`, each
    * partition fits its own model, subject to `--shared-params`. With two or more `--alignment` files, the partition
    * names start with the number of the file, for example `2/cp1`. A scheme needs the alphabet `nuc` and must make at
    * least two partitions over all files.
    */
   partition_by?: PartitionScheme;
-  /**
-   * Rule that sorts the sites into the partitions of `--partition-by rate-categories` by their change counts
-   *
-   * `change-counts` puts sites without changes into `slow`, sites with one change into `medium`, and sites with two
-   * or more changes into `fast`. `median-split` puts sites without changes into `slow`, and splits the changed sites
-   * at the median of their counts: at or below the median into `medium`, above it into `fast`. `k-means` splits all
-   * counts into the three groups with the smallest sum of squared deviations from their means, named by increasing
-   * mean count. Empty partitions are left out.
-   */
-  rate_category_rule?: RateCategoryRule;
   /**
    * Tree in Newick format
    *
@@ -3687,11 +3661,11 @@ export type AncestralConfig = {
    * of its model. Every partition keeps its own relative rate (`--partition-rates`), and all partitions share the
    * tree and the branch lengths.
    *
-   * Default: with `--partition-by genes` or `rate-categories`, the partitions share `exchange-rates` and
-   * `frequencies`, and also `gamma-shape` with `--gamma-categories`, because genes of one genome share the mutation
-   * process and rate buckets differ only in speed. With `--partition-by codon-positions`, `--partition` entries, or
-   * one partition per `--alignment` file, they share nothing, because codon positions differ in their pattern of
-   * change. The setting applies only with two or more partitions whose model is `infer`.
+   * Default: with `--partition-by genes`, the partitions share `exchange-rates` and `frequencies`, and also
+   * `gamma-shape` with `--gamma-categories`, because genes of one genome share the mutation process. With
+   * `--partition-by codon-positions`, `--partition` entries, or one partition per `--alignment` file, they share
+   * nothing, because codon positions differ in their pattern of change. The setting applies only with two or more
+   * partitions whose model is `infer`.
    */
   shared_params?: Array<SharedParamSetting>;
   /**
@@ -3986,24 +3960,12 @@ export type OptimizeConfig = {
    * matched in list order, whose `##sequence-region` runs from 1 to the length of its alignment, because annotation
    * positions are alignment columns only for an alignment on that reference. Where CDSs overlap, the longest CDS owns
    * the shared sites and gives them their codon positions; a CDS whose sites all belong to longer CDSs gets no
-   * partition. `rate-categories` counts the changes at each site in a Fitch reconstruction on the input tree and puts
-   * the sites into the partitions `slow`, `medium` and `fast` by the rule of `--rate-category-rule`; it uses no
-   * annotation. Every partition gets the model of `--model` and `--model-params`; with the default `infer`, each
+   * partition. Every partition gets the model of `--model` and `--model-params`; with the default `infer`, each
    * partition fits its own model, subject to `--shared-params`. With two or more `--alignment` files, the partition
    * names start with the number of the file, for example `2/cp1`. A scheme needs the alphabet `nuc` and must make at
    * least two partitions over all files.
    */
   partition_by?: PartitionScheme;
-  /**
-   * Rule that sorts the sites into the partitions of `--partition-by rate-categories` by their change counts
-   *
-   * `change-counts` puts sites without changes into `slow`, sites with one change into `medium`, and sites with two
-   * or more changes into `fast`. `median-split` puts sites without changes into `slow`, and splits the changed sites
-   * at the median of their counts: at or below the median into `medium`, above it into `fast`. `k-means` splits all
-   * counts into the three groups with the smallest sum of squared deviations from their means, named by increasing
-   * mean count. Empty partitions are left out.
-   */
-  rate_category_rule?: RateCategoryRule;
   /**
    * Genome annotation (GFF3) with the coordinates of the CDSs of an `--alignment` file
    *
@@ -4202,11 +4164,11 @@ export type OptimizeConfig = {
    * of its model. Every partition keeps its own relative rate (`--partition-rates`), and all partitions share the
    * tree and the branch lengths.
    *
-   * Default: with `--partition-by genes` or `rate-categories`, the partitions share `exchange-rates` and
-   * `frequencies`, and also `gamma-shape` with `--gamma-categories`, because genes of one genome share the mutation
-   * process and rate buckets differ only in speed. With `--partition-by codon-positions`, `--partition` entries, or
-   * one partition per `--alignment` file, they share nothing, because codon positions differ in their pattern of
-   * change. The setting applies only with two or more partitions whose model is `infer`.
+   * Default: with `--partition-by genes`, the partitions share `exchange-rates` and `frequencies`, and also
+   * `gamma-shape` with `--gamma-categories`, because genes of one genome share the mutation process. With
+   * `--partition-by codon-positions`, `--partition` entries, or one partition per `--alignment` file, they share
+   * nothing, because codon positions differ in their pattern of change. The setting applies only with two or more
+   * partitions whose model is `infer`.
    */
   shared_params?: Array<SharedParamSetting>;
   /**

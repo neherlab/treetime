@@ -116,29 +116,13 @@ treetime timetree --config timetree.yaml -O results
    Without `--partition`, each `--alignment` file is one partition with the model of `--model`. An entry is a YAML or JSON map with the keys `name` (the name of the partition in outputs and messages), `alignment` (the number of its `--alignment` file, 1, 2, ...; required with two or more files), `sites` (a list of site ranges, numbered from 1: `a`, `a-b`, or `a-b\k` for every k-th site from a to b), `model` (the substitution model, default `infer`) and `model_params` (the `key=value` items of `--model-params` for that model). Each entry carries its own model, so `--model` and `--model-params` cannot be used together with `--partition`. Every alignment needs at least one entry, and every site belongs to exactly one entry. An entry without `sites` takes the sites that the other entries of its alignment leave; one entry per alignment can leave out `sites`. Write site ranges in single quotes or without quotes, because YAML reads a backslash in double quotes as an escape. Example: `--partition "{name: cp1, sites: ['101-1600\3']}" --partition "{name: cp2, sites: ['102-1600\3']}" --partition "{name: cp3, sites: ['103-1600\3'], model: hky85, model_params: ['kappa=4']}" --partition "{name: noncoding}"`.
 * `--partition-by <SCHEME>` — Build the partitions of each `--alignment` file from a scheme instead of `--partition` entries
 
-   `codon-positions` makes the partitions `cp1`, `cp2` and `cp3` from codon positions 1, 2 and 3 of the CDSs of `--annotation`, and `noncoding` from the other sites. `genes` makes one partition per CDS of `--annotation`, named by the CDS, and `noncoding` from the other sites. Both need one `--annotation` file per `--alignment` file, matched in list order, whose `##sequence-region` runs from 1 to the length of its alignment, because annotation positions are alignment columns only for an alignment on that reference. Where CDSs overlap, the longest CDS owns the shared sites and gives them their codon positions; a CDS whose sites all belong to longer CDSs gets no partition. `rate-categories` counts the changes at each site in a Fitch reconstruction on the input tree and puts the sites into the partitions `slow`, `medium` and `fast` by the rule of `--rate-category-rule`; it uses no annotation. Every partition gets the model of `--model` and `--model-params`; with the default `infer`, each partition fits its own model, subject to `--shared-params`. With two or more `--alignment` files, the partition names start with the number of the file, for example `2/cp1`. A scheme needs the alphabet `nuc` and must make at least two partitions over all files.
+   `codon-positions` makes the partitions `cp1`, `cp2` and `cp3` from codon positions 1, 2 and 3 of the CDSs of `--annotation`, and `noncoding` from the other sites. `genes` makes one partition per CDS of `--annotation`, named by the CDS, and `noncoding` from the other sites. Both need one `--annotation` file per `--alignment` file, matched in list order, whose `##sequence-region` runs from 1 to the length of its alignment, because annotation positions are alignment columns only for an alignment on that reference. Where CDSs overlap, the longest CDS owns the shared sites and gives them their codon positions; a CDS whose sites all belong to longer CDSs gets no partition. Every partition gets the model of `--model` and `--model-params`; with the default `infer`, each partition fits its own model, subject to `--shared-params`. With two or more `--alignment` files, the partition names start with the number of the file, for example `2/cp1`. A scheme needs the alphabet `nuc` and must make at least two partitions over all files.
 
   Possible values:
   - `codon-positions`:
     Codon positions 1, 2 and 3 of every CDS of `--annotation` as the partitions `cp1`, `cp2` and `cp3`, and the other sites as `noncoding`
   - `genes`:
     One partition per CDS of `--annotation`, named by the CDS, and the other sites as `noncoding`
-  - `rate-categories`:
-    The partitions `slow`, `medium` and `fast` from the number of changes at each site in a Fitch reconstruction on the input tree, by the rule of `--rate-category-rule`
-
-* `--rate-category-rule <RULE>` — Rule that sorts the sites into the partitions of `--partition-by rate-categories` by their change counts
-
-   `change-counts` puts sites without changes into `slow`, sites with one change into `medium`, and sites with two or more changes into `fast`. `median-split` puts sites without changes into `slow`, and splits the changed sites at the median of their counts: at or below the median into `medium`, above it into `fast`. `k-means` splits all counts into the three groups with the smallest sum of squared deviations from their means, named by increasing mean count. Empty partitions are left out.
-
-   [default: change-counts]
-
-  Possible values:
-  - `change-counts`:
-    `slow` for sites without changes, `medium` for one change, `fast` for two or more
-  - `median-split`:
-    `slow` for sites without changes; changed sites at or below the median count of the changed sites go to `medium`, sites above it to `fast`
-  - `k-means`:
-    The three groups of change counts with the smallest sum of squared deviations from their group means (exact one-dimensional k-means), named by increasing mean count
 
 * `--annotation <FILE>` — Genome annotation (GFF3) with the coordinates of the CDSs of an `--alignment` file
 
@@ -321,7 +305,7 @@ treetime timetree --config timetree.yaml -O results
 
    `exchange-rates`: one set of exchange rates W for all these partitions. Each partition scales W so that its rate matrix has mean rate 1 under its own frequencies, so with different frequencies the stored W of the partitions differ by a factor. `frequencies`: one set of equilibrium frequencies. `gamma-shape`: one gamma shape alpha; needs `--gamma-categories`. `none`: every partition fits its own model; stands alone. The fit of the shared parameters uses the substitutions of all sharing partitions together. A partition with a named model keeps the parameters of its model. Every partition keeps its own relative rate (`--partition-rates`), and all partitions share the tree and the branch lengths.
 
-   Default: with `--partition-by genes` or `rate-categories`, the partitions share `exchange-rates` and `frequencies`, and also `gamma-shape` with `--gamma-categories`, because genes of one genome share the mutation process and rate buckets differ only in speed. With `--partition-by codon-positions`, `--partition` entries, or one partition per `--alignment` file, they share nothing, because codon positions differ in their pattern of change. The setting applies only with two or more partitions whose model is `infer`.
+   Default: with `--partition-by genes`, the partitions share `exchange-rates` and `frequencies`, and also `gamma-shape` with `--gamma-categories`, because genes of one genome share the mutation process. With `--partition-by codon-positions`, `--partition` entries, or one partition per `--alignment` file, they share nothing, because codon positions differ in their pattern of change. The setting applies only with two or more partitions whose model is `infer`.
 
   Possible values:
   - `exchange-rates`:
@@ -530,29 +514,13 @@ treetime ancestral -t tree.nwk -a aln.fasta.xz --annotation genome.gff3 --transl
    Without `--partition`, each `--alignment` file is one partition with the model of `--model`. An entry is a YAML or JSON map with the keys `name` (the name of the partition in outputs and messages), `alignment` (the number of its `--alignment` file, 1, 2, ...; required with two or more files), `sites` (a list of site ranges, numbered from 1: `a`, `a-b`, or `a-b\k` for every k-th site from a to b), `model` (the substitution model, default `infer`) and `model_params` (the `key=value` items of `--model-params` for that model). Each entry carries its own model, so `--model` and `--model-params` cannot be used together with `--partition`. Every alignment needs at least one entry, and every site belongs to exactly one entry. An entry without `sites` takes the sites that the other entries of its alignment leave; one entry per alignment can leave out `sites`. Write site ranges in single quotes or without quotes, because YAML reads a backslash in double quotes as an escape. Example: `--partition "{name: cp1, sites: ['101-1600\3']}" --partition "{name: cp2, sites: ['102-1600\3']}" --partition "{name: cp3, sites: ['103-1600\3'], model: hky85, model_params: ['kappa=4']}" --partition "{name: noncoding}"`.
 * `--partition-by <SCHEME>` — Build the partitions of each `--alignment` file from a scheme instead of `--partition` entries
 
-   `codon-positions` makes the partitions `cp1`, `cp2` and `cp3` from codon positions 1, 2 and 3 of the CDSs of `--annotation`, and `noncoding` from the other sites. `genes` makes one partition per CDS of `--annotation`, named by the CDS, and `noncoding` from the other sites. Both need one `--annotation` file per `--alignment` file, matched in list order, whose `##sequence-region` runs from 1 to the length of its alignment, because annotation positions are alignment columns only for an alignment on that reference. Where CDSs overlap, the longest CDS owns the shared sites and gives them their codon positions; a CDS whose sites all belong to longer CDSs gets no partition. `rate-categories` counts the changes at each site in a Fitch reconstruction on the input tree and puts the sites into the partitions `slow`, `medium` and `fast` by the rule of `--rate-category-rule`; it uses no annotation. Every partition gets the model of `--model` and `--model-params`; with the default `infer`, each partition fits its own model, subject to `--shared-params`. With two or more `--alignment` files, the partition names start with the number of the file, for example `2/cp1`. A scheme needs the alphabet `nuc` and must make at least two partitions over all files.
+   `codon-positions` makes the partitions `cp1`, `cp2` and `cp3` from codon positions 1, 2 and 3 of the CDSs of `--annotation`, and `noncoding` from the other sites. `genes` makes one partition per CDS of `--annotation`, named by the CDS, and `noncoding` from the other sites. Both need one `--annotation` file per `--alignment` file, matched in list order, whose `##sequence-region` runs from 1 to the length of its alignment, because annotation positions are alignment columns only for an alignment on that reference. Where CDSs overlap, the longest CDS owns the shared sites and gives them their codon positions; a CDS whose sites all belong to longer CDSs gets no partition. Every partition gets the model of `--model` and `--model-params`; with the default `infer`, each partition fits its own model, subject to `--shared-params`. With two or more `--alignment` files, the partition names start with the number of the file, for example `2/cp1`. A scheme needs the alphabet `nuc` and must make at least two partitions over all files.
 
   Possible values:
   - `codon-positions`:
     Codon positions 1, 2 and 3 of every CDS of `--annotation` as the partitions `cp1`, `cp2` and `cp3`, and the other sites as `noncoding`
   - `genes`:
     One partition per CDS of `--annotation`, named by the CDS, and the other sites as `noncoding`
-  - `rate-categories`:
-    The partitions `slow`, `medium` and `fast` from the number of changes at each site in a Fitch reconstruction on the input tree, by the rule of `--rate-category-rule`
-
-* `--rate-category-rule <RULE>` — Rule that sorts the sites into the partitions of `--partition-by rate-categories` by their change counts
-
-   `change-counts` puts sites without changes into `slow`, sites with one change into `medium`, and sites with two or more changes into `fast`. `median-split` puts sites without changes into `slow`, and splits the changed sites at the median of their counts: at or below the median into `medium`, above it into `fast`. `k-means` splits all counts into the three groups with the smallest sum of squared deviations from their means, named by increasing mean count. Empty partitions are left out.
-
-   [default: change-counts]
-
-  Possible values:
-  - `change-counts`:
-    `slow` for sites without changes, `medium` for one change, `fast` for two or more
-  - `median-split`:
-    `slow` for sites without changes; changed sites at or below the median count of the changed sites go to `medium`, sites above it to `fast`
-  - `k-means`:
-    The three groups of change counts with the smallest sum of squared deviations from their group means (exact one-dimensional k-means), named by increasing mean count
 
 * `-t`, `--tree <FILE>` — Tree in Newick format
 
@@ -619,7 +587,7 @@ treetime ancestral -t tree.nwk -a aln.fasta.xz --annotation genome.gff3 --transl
 
    `exchange-rates`: one set of exchange rates W for all these partitions. Each partition scales W so that its rate matrix has mean rate 1 under its own frequencies, so with different frequencies the stored W of the partitions differ by a factor. `frequencies`: one set of equilibrium frequencies. `gamma-shape`: one gamma shape alpha; needs `--gamma-categories`. `none`: every partition fits its own model; stands alone. The fit of the shared parameters uses the substitutions of all sharing partitions together. A partition with a named model keeps the parameters of its model. Every partition keeps its own relative rate (`--partition-rates`), and all partitions share the tree and the branch lengths.
 
-   Default: with `--partition-by genes` or `rate-categories`, the partitions share `exchange-rates` and `frequencies`, and also `gamma-shape` with `--gamma-categories`, because genes of one genome share the mutation process and rate buckets differ only in speed. With `--partition-by codon-positions`, `--partition` entries, or one partition per `--alignment` file, they share nothing, because codon positions differ in their pattern of change. The setting applies only with two or more partitions whose model is `infer`.
+   Default: with `--partition-by genes`, the partitions share `exchange-rates` and `frequencies`, and also `gamma-shape` with `--gamma-categories`, because genes of one genome share the mutation process. With `--partition-by codon-positions`, `--partition` entries, or one partition per `--alignment` file, they share nothing, because codon positions differ in their pattern of change. The setting applies only with two or more partitions whose model is `infer`.
 
   Possible values:
   - `exchange-rates`:
@@ -1342,29 +1310,13 @@ treetime optimize -t tree.nwk -a aln.fasta.xz --model hky85 --reroot min-dev --o
    Without `--partition`, each `--alignment` file is one partition with the model of `--model`. An entry is a YAML or JSON map with the keys `name` (the name of the partition in outputs and messages), `alignment` (the number of its `--alignment` file, 1, 2, ...; required with two or more files), `sites` (a list of site ranges, numbered from 1: `a`, `a-b`, or `a-b\k` for every k-th site from a to b), `model` (the substitution model, default `infer`) and `model_params` (the `key=value` items of `--model-params` for that model). Each entry carries its own model, so `--model` and `--model-params` cannot be used together with `--partition`. Every alignment needs at least one entry, and every site belongs to exactly one entry. An entry without `sites` takes the sites that the other entries of its alignment leave; one entry per alignment can leave out `sites`. Write site ranges in single quotes or without quotes, because YAML reads a backslash in double quotes as an escape. Example: `--partition "{name: cp1, sites: ['101-1600\3']}" --partition "{name: cp2, sites: ['102-1600\3']}" --partition "{name: cp3, sites: ['103-1600\3'], model: hky85, model_params: ['kappa=4']}" --partition "{name: noncoding}"`.
 * `--partition-by <SCHEME>` — Build the partitions of each `--alignment` file from a scheme instead of `--partition` entries
 
-   `codon-positions` makes the partitions `cp1`, `cp2` and `cp3` from codon positions 1, 2 and 3 of the CDSs of `--annotation`, and `noncoding` from the other sites. `genes` makes one partition per CDS of `--annotation`, named by the CDS, and `noncoding` from the other sites. Both need one `--annotation` file per `--alignment` file, matched in list order, whose `##sequence-region` runs from 1 to the length of its alignment, because annotation positions are alignment columns only for an alignment on that reference. Where CDSs overlap, the longest CDS owns the shared sites and gives them their codon positions; a CDS whose sites all belong to longer CDSs gets no partition. `rate-categories` counts the changes at each site in a Fitch reconstruction on the input tree and puts the sites into the partitions `slow`, `medium` and `fast` by the rule of `--rate-category-rule`; it uses no annotation. Every partition gets the model of `--model` and `--model-params`; with the default `infer`, each partition fits its own model, subject to `--shared-params`. With two or more `--alignment` files, the partition names start with the number of the file, for example `2/cp1`. A scheme needs the alphabet `nuc` and must make at least two partitions over all files.
+   `codon-positions` makes the partitions `cp1`, `cp2` and `cp3` from codon positions 1, 2 and 3 of the CDSs of `--annotation`, and `noncoding` from the other sites. `genes` makes one partition per CDS of `--annotation`, named by the CDS, and `noncoding` from the other sites. Both need one `--annotation` file per `--alignment` file, matched in list order, whose `##sequence-region` runs from 1 to the length of its alignment, because annotation positions are alignment columns only for an alignment on that reference. Where CDSs overlap, the longest CDS owns the shared sites and gives them their codon positions; a CDS whose sites all belong to longer CDSs gets no partition. Every partition gets the model of `--model` and `--model-params`; with the default `infer`, each partition fits its own model, subject to `--shared-params`. With two or more `--alignment` files, the partition names start with the number of the file, for example `2/cp1`. A scheme needs the alphabet `nuc` and must make at least two partitions over all files.
 
   Possible values:
   - `codon-positions`:
     Codon positions 1, 2 and 3 of every CDS of `--annotation` as the partitions `cp1`, `cp2` and `cp3`, and the other sites as `noncoding`
   - `genes`:
     One partition per CDS of `--annotation`, named by the CDS, and the other sites as `noncoding`
-  - `rate-categories`:
-    The partitions `slow`, `medium` and `fast` from the number of changes at each site in a Fitch reconstruction on the input tree, by the rule of `--rate-category-rule`
-
-* `--rate-category-rule <RULE>` — Rule that sorts the sites into the partitions of `--partition-by rate-categories` by their change counts
-
-   `change-counts` puts sites without changes into `slow`, sites with one change into `medium`, and sites with two or more changes into `fast`. `median-split` puts sites without changes into `slow`, and splits the changed sites at the median of their counts: at or below the median into `medium`, above it into `fast`. `k-means` splits all counts into the three groups with the smallest sum of squared deviations from their means, named by increasing mean count. Empty partitions are left out.
-
-   [default: change-counts]
-
-  Possible values:
-  - `change-counts`:
-    `slow` for sites without changes, `medium` for one change, `fast` for two or more
-  - `median-split`:
-    `slow` for sites without changes; changed sites at or below the median count of the changed sites go to `medium`, sites above it to `fast`
-  - `k-means`:
-    The three groups of change counts with the smallest sum of squared deviations from their group means (exact one-dimensional k-means), named by increasing mean count
 
 * `--annotation <FILE>` — Genome annotation (GFF3) with the coordinates of the CDSs of an `--alignment` file
 
@@ -1499,7 +1451,7 @@ treetime optimize -t tree.nwk -a aln.fasta.xz --model hky85 --reroot min-dev --o
 
    `exchange-rates`: one set of exchange rates W for all these partitions. Each partition scales W so that its rate matrix has mean rate 1 under its own frequencies, so with different frequencies the stored W of the partitions differ by a factor. `frequencies`: one set of equilibrium frequencies. `gamma-shape`: one gamma shape alpha; needs `--gamma-categories`. `none`: every partition fits its own model; stands alone. The fit of the shared parameters uses the substitutions of all sharing partitions together. A partition with a named model keeps the parameters of its model. Every partition keeps its own relative rate (`--partition-rates`), and all partitions share the tree and the branch lengths.
 
-   Default: with `--partition-by genes` or `rate-categories`, the partitions share `exchange-rates` and `frequencies`, and also `gamma-shape` with `--gamma-categories`, because genes of one genome share the mutation process and rate buckets differ only in speed. With `--partition-by codon-positions`, `--partition` entries, or one partition per `--alignment` file, they share nothing, because codon positions differ in their pattern of change. The setting applies only with two or more partitions whose model is `infer`.
+   Default: with `--partition-by genes`, the partitions share `exchange-rates` and `frequencies`, and also `gamma-shape` with `--gamma-categories`, because genes of one genome share the mutation process. With `--partition-by codon-positions`, `--partition` entries, or one partition per `--alignment` file, they share nothing, because codon positions differ in their pattern of change. The setting applies only with two or more partitions whose model is `infer`.
 
   Possible values:
   - `exchange-rates`:
