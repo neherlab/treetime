@@ -7,6 +7,7 @@ pub mod augur_node_data_ancestral;
 pub mod augur_node_data_refine;
 pub mod augur_node_data_traits;
 pub(crate) mod auspice;
+pub mod branch_length_digits;
 pub mod command_outputs;
 pub mod dates_table;
 pub mod mutation_filter;

@@ -368,6 +368,9 @@ treetime timetree --config timetree.yaml -O results
 
   Possible values: `plain`, `beast`, `nhx`
 
+* `--branch-length-digits <DIGITS>` — Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.
+
+   When unset, each branch length is written in full precision, as the shortest text that reads back to the same number, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller value writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals.
 * `--output-tree-nwk <FILE>` — Path to output Newick tree file.
 
    `--newick-annotations` sets the node comments.
@@ -673,6 +676,9 @@ treetime ancestral -t tree.nwk -a aln.fasta.xz --annotation genome.gff3 --transl
 
   Possible values: `plain`, `beast`, `nhx`
 
+* `--branch-length-digits <DIGITS>` — Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.
+
+   When unset, each branch length is written in full precision, as the shortest text that reads back to the same number, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller value writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals.
 * `--output-tree-nwk <FILE>` — Path to output Newick tree file.
 
    `--newick-annotations` sets the node comments.
@@ -867,6 +873,9 @@ treetime clock -t tree.nwk -m metadata.tsv --keep-root --output-rtt rtt.tsv
 
   Possible values: `plain`, `beast`, `nhx`
 
+* `--branch-length-digits <DIGITS>` — Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.
+
+   When unset, each branch length is written in full precision, as the shortest text that reads back to the same number, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller value writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals.
 * `--output-tree-nwk <FILE>` — Path to output Newick tree file.
 
    `--newick-annotations` sets the node comments.
@@ -1010,6 +1019,9 @@ treetime mugration -t tree.nwk -m metadata.tsv --attribute country --weights wei
 
   Possible values: `plain`, `beast`, `nhx`
 
+* `--branch-length-digits <DIGITS>` — Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.
+
+   When unset, each branch length is written in full precision, as the shortest text that reads back to the same number, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller value writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals.
 * `--output-tree-nwk <FILE>` — Path to output Newick tree file.
 
    `--newick-annotations` sets the node comments.
@@ -1230,6 +1242,9 @@ treetime homoplasy -t tree.nwk -a aln.fasta.xz --drms drms.tsv --detailed --outp
 
   Possible values: `plain`, `beast`, `nhx`
 
+* `--branch-length-digits <DIGITS>` — Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.
+
+   When unset, each branch length is written in full precision, as the shortest text that reads back to the same number, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller value writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals.
 * `--output-tree-nwk <FILE>` — Path to output Newick tree file.
 
    `--newick-annotations` sets the node comments.
@@ -1506,6 +1521,9 @@ treetime optimize -t tree.nwk -a aln.fasta.xz --model hky85 --reroot min-dev --o
 
   Possible values: `plain`, `beast`, `nhx`
 
+* `--branch-length-digits <DIGITS>` — Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.
+
+   When unset, each branch length is written in full precision, as the shortest text that reads back to the same number, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller value writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals.
 * `--output-tree-nwk <FILE>` — Path to output Newick tree file.
 
    `--newick-annotations` sets the node comments.
@@ -1662,6 +1680,9 @@ treetime prune -t tree.nwk --remove-file outliers.txt --output-tree-nwk pruned.n
 
   Possible values: `plain`, `beast`, `nhx`
 
+* `--branch-length-digits <DIGITS>` — Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.
+
+   When unset, each branch length is written in full precision, as the shortest text that reads back to the same number, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller value writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals.
 * `--output-tree-nwk <FILE>` — Path to output Newick tree file.
 
    `--newick-annotations` sets the node comments.

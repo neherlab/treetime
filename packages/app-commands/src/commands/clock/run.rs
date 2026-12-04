@@ -169,7 +169,13 @@ fn write_clock_trees(
   };
   write_graph_outputs(&annotated, &resolved.tree_outputs)?;
   if let Some(tree) = tree_view_for_outputs(&annotated, resolved)? {
-    write_tree_outputs(&tree, &resolved.tree_outputs, CommandKind::Clock, log)?;
+    write_tree_outputs(
+      &tree,
+      &resolved.tree_outputs,
+      resolved.branch_length_digits,
+      CommandKind::Clock,
+      log,
+    )?;
   }
   Ok(())
 }

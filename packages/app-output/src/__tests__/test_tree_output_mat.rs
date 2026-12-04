@@ -211,6 +211,7 @@ mod tests {
       write_tree_outputs(
         &AnnotatedTreeView::new(&graph)?,
         &btreemap! { TreeWriteKind::MatJson => path.clone() },
+        None,
         CommandKind::Ancestral,
         &NoopProgress,
       )?;

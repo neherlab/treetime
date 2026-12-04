@@ -9,7 +9,6 @@ use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::node_names::{InputNodeNames, NodeNames};
 use treetime_graph::schedule::TreeSchedule;
-use treetime_utils::fmt::float::float_to_digits;
 use treetime_utils::io::file::{read_file_with, write_file_with};
 use treetime_utils::{make_error, make_report};
 use util_newick::{
@@ -201,20 +200,12 @@ pub type NwkNodeComments = NodeMap<Vec<(String, NewickValue)>>;
 pub(crate) fn newick_write_options(options: &NwkWriteOptions) -> NewickWriteOptions {
   NewickWriteOptions {
     numbers: NumberFormat {
-      significant_digits: options.weight_significant_digits.or(Some(3)),
+      significant_digits: options.weight_significant_digits,
       decimal_digits: options.weight_decimal_digits,
       point_zero: false,
     },
     ..NewickWriteOptions::new(options.style.dialect())
   }
-}
-
-pub(crate) fn format_weight(weight: f64, options: &NwkWriteOptions) -> String {
-  float_to_digits(
-    weight,
-    options.weight_significant_digits.or(Some(3)),
-    options.weight_decimal_digits,
-  )
 }
 
 #[derive(Clone, SmartDefault)]

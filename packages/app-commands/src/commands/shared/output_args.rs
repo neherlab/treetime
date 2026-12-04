@@ -6,6 +6,7 @@ use crate::commands::optimize::args::TreetimeOptimizeArgsRaw;
 use crate::commands::prune::args::TreetimePruneArgsRaw;
 use crate::commands::shared::argument_error::argument_error;
 use crate::commands::timetree::args::{TreetimeTimetreeArgsRaw, timetree_output_settings};
+use app_output::branch_length_digits::BranchLengthDigits;
 use app_output::command_outputs::CommandKind;
 use app_output::output_conditions::{OutputSettings, UnavailableOutput};
 use app_output::output_format::UnsupportedExtension;
@@ -234,6 +235,17 @@ pub struct OutputCoreArgs {
   )]
   pub newick_annotations: NewickAnnotationsArg,
 
+  /// Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.
+  ///
+  /// When unset, each branch length is written in full precision, as the shortest text that reads back to the same
+  /// number, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller
+  /// value writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals.
+  #[cfg_attr(
+    feature = "clap",
+    clap(long, value_name = "DIGITS", hide_short_help = true, help_heading = "Output")
+  )]
+  pub branch_length_digits: Option<BranchLengthDigits>,
+
   /// Path to output Newick tree file.
   ///
   /// `--newick-annotations` sets the node comments.
@@ -281,6 +293,7 @@ pub(crate) struct OutputRequest {
   pub(crate) settings: OutputSettings,
   pub(crate) output_all: Option<PathBuf>,
   pub(crate) newick_annotations: NewickAnnotationsArg,
+  pub(crate) branch_length_digits: Option<BranchLengthDigits>,
   pub(crate) selection: Vec<OutputSelection>,
   pub(crate) tree_paths: TreeOutputPaths,
   pub(crate) file_paths: Vec<(OutputSelection, Option<PathBuf>)>,
@@ -293,6 +306,7 @@ impl OutputRequest {
       alignment_count: NonZeroUsize::new(self.alignment_count).unwrap_or(NonZeroUsize::MIN),
       output_all: self.output_all.clone(),
       newick_annotations: self.newick_annotations.into(),
+      branch_length_digits: self.branch_length_digits,
       selection: self.selection.clone(),
       tree_overrides: self.tree_paths.overrides(),
       non_tree_overrides: given_paths(&self.file_paths),

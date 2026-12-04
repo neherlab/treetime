@@ -929,6 +929,22 @@
           "$ref": "#/$defs/NewickAnnotationsArg",
           "default": "plain"
         },
+        "branch_length_digits": {
+          "anyOf": [
+            {
+              "description": "Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.\n\nWhen unset, each branch length is written in full precision, as the shortest text that reads back to the same\nnumber, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller\nvalue writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals.",
+              "type": "integer",
+              "format": "uint8",
+              "minimum": 1,
+              "maximum": 17,
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
         "output_tree_nwk": {
           "anyOf": [
             {
@@ -2075,6 +2091,22 @@
           "$ref": "#/$defs/NewickAnnotationsArg",
           "default": "plain"
         },
+        "branch_length_digits": {
+          "anyOf": [
+            {
+              "description": "Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.\n\nWhen unset, each branch length is written in full precision, as the shortest text that reads back to the same\nnumber, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller\nvalue writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals.",
+              "type": "integer",
+              "format": "uint8",
+              "minimum": 1,
+              "maximum": 17,
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
         "output_tree_nwk": {
           "anyOf": [
             {
@@ -2651,6 +2683,22 @@
           "description": "Node comments of the Newick outputs: `plain`, `beast`, or `nhx`.\n\n`plain` writes no comments. `beast` writes a comment such as\n`[&mutations=\"A45G,G136T\",date=2016.45]` after each node, and `nhx` writes the same values as\n`[&&NHX:key=value]`. The comments hold the mutations on the branch above the node, its date,\nand its inferred trait value, as far as the command infers them. Nexus outputs always carry\n`beast` comments, which FigTree reads.",
           "$ref": "#/$defs/NewickAnnotationsArg",
           "default": "plain"
+        },
+        "branch_length_digits": {
+          "anyOf": [
+            {
+              "description": "Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.\n\nWhen unset, each branch length is written in full precision, as the shortest text that reads back to the same\nnumber, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller\nvalue writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals.",
+              "type": "integer",
+              "format": "uint8",
+              "minimum": 1,
+              "maximum": 17,
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
         },
         "output_tree_nwk": {
           "anyOf": [
@@ -3262,6 +3310,22 @@
           "$ref": "#/$defs/NewickAnnotationsArg",
           "default": "plain"
         },
+        "branch_length_digits": {
+          "anyOf": [
+            {
+              "description": "Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.\n\nWhen unset, each branch length is written in full precision, as the shortest text that reads back to the same\nnumber, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller\nvalue writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals.",
+              "type": "integer",
+              "format": "uint8",
+              "minimum": 1,
+              "maximum": 17,
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
         "output_tree_nwk": {
           "anyOf": [
             {
@@ -3731,6 +3795,22 @@
           "description": "Node comments of the Newick outputs: `plain`, `beast`, or `nhx`.\n\n`plain` writes no comments. `beast` writes a comment such as\n`[&mutations=\"A45G,G136T\",date=2016.45]` after each node, and `nhx` writes the same values as\n`[&&NHX:key=value]`. The comments hold the mutations on the branch above the node, its date,\nand its inferred trait value, as far as the command infers them. Nexus outputs always carry\n`beast` comments, which FigTree reads.",
           "$ref": "#/$defs/NewickAnnotationsArg",
           "default": "plain"
+        },
+        "branch_length_digits": {
+          "anyOf": [
+            {
+              "description": "Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.\n\nWhen unset, each branch length is written in full precision, as the shortest text that reads back to the same\nnumber, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller\nvalue writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals.",
+              "type": "integer",
+              "format": "uint8",
+              "minimum": 1,
+              "maximum": 17,
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
         },
         "output_tree_nwk": {
           "anyOf": [
@@ -4429,6 +4509,22 @@
           "$ref": "#/$defs/NewickAnnotationsArg",
           "default": "plain"
         },
+        "branch_length_digits": {
+          "anyOf": [
+            {
+              "description": "Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.\n\nWhen unset, each branch length is written in full precision, as the shortest text that reads back to the same\nnumber, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller\nvalue writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals.",
+              "type": "integer",
+              "format": "uint8",
+              "minimum": 1,
+              "maximum": 17,
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
         "output_tree_nwk": {
           "anyOf": [
             {
@@ -4952,6 +5048,22 @@
           "description": "Node comments of the Newick outputs: `plain`, `beast`, or `nhx`.\n\n`plain` writes no comments. `beast` writes a comment such as\n`[&mutations=\"A45G,G136T\",date=2016.45]` after each node, and `nhx` writes the same values as\n`[&&NHX:key=value]`. The comments hold the mutations on the branch above the node, its date,\nand its inferred trait value, as far as the command infers them. Nexus outputs always carry\n`beast` comments, which FigTree reads.",
           "$ref": "#/$defs/NewickAnnotationsArg",
           "default": "plain"
+        },
+        "branch_length_digits": {
+          "anyOf": [
+            {
+              "description": "Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.\n\nWhen unset, each branch length is written in full precision, as the shortest text that reads back to the same\nnumber, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller\nvalue writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals.",
+              "type": "integer",
+              "format": "uint8",
+              "minimum": 1,
+              "maximum": 17,
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
         },
         "output_tree_nwk": {
           "anyOf": [

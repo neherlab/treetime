@@ -192,6 +192,7 @@ mod tests {
     write_tree_outputs(
       &AnnotatedTreeView::new(&graph)?,
       &btreemap! { TreeWriteKind::Nwk(NwkStyle::Beast) => path.clone() },
+      None,
       CommandKind::Mugration,
       &NoopProgress,
     )?;
@@ -229,6 +230,7 @@ mod tests {
     write_tree_outputs(
       &AnnotatedTreeView::new(&graph)?,
       &btreemap! { TreeWriteKind::Nwk(NwkStyle::Beast) => path.clone() },
+      None,
       CommandKind::Timetree,
       &NoopProgress,
     )?;
@@ -283,6 +285,7 @@ mod tests {
     write_tree_outputs(
       &AnnotatedTreeView::new(&graph)?,
       &btreemap! { kind => path.clone() },
+      None,
       CommandKind::Timetree,
       &NoopProgress,
     )?;

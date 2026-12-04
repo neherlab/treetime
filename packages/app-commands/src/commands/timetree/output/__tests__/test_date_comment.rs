@@ -67,6 +67,7 @@ mod tests {
     write_tree_outputs(
       &AnnotatedTreeView::new(&annotated)?,
       &btreemap! { TreeWriteKind::Nexus => path.clone() },
+      None,
       CommandKind::Timetree,
       &NoopProgress,
     )?;

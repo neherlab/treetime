@@ -226,6 +226,7 @@ pub(super) mod tests {
     write_tree_outputs(
       &AnnotatedTreeView::new(&graph)?,
       &outputs,
+      None,
       CommandKind::Timetree,
       &NoopProgress,
     )?;
@@ -265,6 +266,7 @@ pub(super) mod tests {
     write_tree_outputs(
       &AnnotatedTreeView::new(&graph)?,
       &outputs,
+      None,
       CommandKind::Timetree,
       &NoopProgress,
     )?;
@@ -302,6 +304,7 @@ pub(super) mod tests {
       write_tree_outputs(
         &AnnotatedTreeView::new(&graph)?,
         &outputs,
+        None,
         CommandKind::Ancestral,
         &NoopProgress
       ),
@@ -366,6 +369,7 @@ pub(super) mod tests {
     let nwk_path = dir.path().join("tree.nwk");
     let outputs = ResolvedOutputs {
       alignment_count: NonZeroUsize::MIN,
+      branch_length_digits: None,
       tree_outputs: btreemap! {
         TreeWriteKind::Dot => dot_path.clone(),
         TreeWriteKind::GraphJson => json_path.clone(),
@@ -398,6 +402,7 @@ pub(super) mod tests {
     let topology = topology()?;
     let outputs = ResolvedOutputs {
       alignment_count: NonZeroUsize::MIN,
+      branch_length_digits: None,
       tree_outputs: btreemap! { TreeWriteKind::Dot => PathBuf::from("tree.dot") },
       non_tree_outputs: btreemap! {},
       tree_outputs_by_alignment: btreemap! {},
@@ -482,6 +487,7 @@ pub(super) mod tests {
       write_tree_outputs(
         &AnnotatedTreeView::new(&graph)?,
         &outputs,
+        None,
         CommandKind::Optimize,
         &NoopProgress
       ),

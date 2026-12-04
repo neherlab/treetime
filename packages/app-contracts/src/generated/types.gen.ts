@@ -3048,6 +3048,14 @@ export type TimetreeConfig = {
    */
   newick_annotations?: NewickAnnotationsArg;
   /**
+   * Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.
+   *
+   * When unset, each branch length is written in full precision, as the shortest text that reads back to the same
+   * number, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller
+   * value writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals.
+   */
+  branch_length_digits?: number;
+  /**
    * Path to output Newick tree file.
    *
    * `--newick-annotations` sets the node comments.
@@ -3389,6 +3397,14 @@ export type ClockConfig = {
    * `beast` comments, which FigTree reads.
    */
   newick_annotations?: NewickAnnotationsArg;
+  /**
+   * Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.
+   *
+   * When unset, each branch length is written in full precision, as the shortest text that reads back to the same
+   * number, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller
+   * value writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals.
+   */
+  branch_length_digits?: number;
   /**
    * Path to output Newick tree file.
    *
@@ -3780,6 +3796,14 @@ export type AncestralConfig = {
    * `beast` comments, which FigTree reads.
    */
   newick_annotations?: NewickAnnotationsArg;
+  /**
+   * Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.
+   *
+   * When unset, each branch length is written in full precision, as the shortest text that reads back to the same
+   * number, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller
+   * value writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals.
+   */
+  branch_length_digits?: number;
   /**
    * Path to output Newick tree file.
    *
@@ -4232,6 +4256,14 @@ export type OptimizeConfig = {
    */
   newick_annotations?: NewickAnnotationsArg;
   /**
+   * Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.
+   *
+   * When unset, each branch length is written in full precision, as the shortest text that reads back to the same
+   * number, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller
+   * value writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals.
+   */
+  branch_length_digits?: number;
+  /**
    * Path to output Newick tree file.
    *
    * `--newick-annotations` sets the node comments.
@@ -4478,6 +4510,14 @@ export type PruneConfig = {
    * `beast` comments, which FigTree reads.
    */
   newick_annotations?: NewickAnnotationsArg;
+  /**
+   * Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.
+   *
+   * When unset, each branch length is written in full precision, as the shortest text that reads back to the same
+   * number, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller
+   * value writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals.
+   */
+  branch_length_digits?: number;
   /**
    * Path to output Newick tree file.
    *

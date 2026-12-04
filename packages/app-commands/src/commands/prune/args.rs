@@ -77,6 +77,7 @@ impl TryFrom<TreetimePruneArgsRaw> for TreetimePruneArgs {
         OutputCoreArgs {
           output_all,
           newick_annotations,
+          branch_length_digits,
           output_tree_nwk,
           output_tree_nexus,
           output_tree_auspice,
@@ -112,6 +113,7 @@ impl TryFrom<TreetimePruneArgsRaw> for TreetimePruneArgs {
         settings: OutputSettings::default(),
         output_all,
         newick_annotations,
+        branch_length_digits,
         selection: selected_outputs(&output_selection),
         tree_paths: TreeOutputPaths {
           nwk: output_tree_nwk,

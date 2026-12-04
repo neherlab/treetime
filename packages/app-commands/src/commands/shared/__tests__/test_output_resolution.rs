@@ -425,6 +425,7 @@ mod tests {
     let args = OutputCoreArgs {
       output_tree_nwk: Some(PathBuf::from("my.nwk")),
       newick_annotations: NewickAnnotationsArg::Beast,
+      branch_length_digits: None,
       ..Default::default()
     };
     let resolved = helpers::resolve(
@@ -496,6 +497,7 @@ mod tests {
       output_tree_nwk: Some(PathBuf::from("my.nwk")),
       output_tree_nexus: Some(PathBuf::from("my.nexus")),
       newick_annotations: NewickAnnotationsArg::Nhx,
+      branch_length_digits: None,
       ..Default::default()
     };
     let resolved = helpers::resolve(
@@ -687,6 +689,7 @@ mod tests {
         settings,
         output_all: args.output_all,
         newick_annotations: args.newick_annotations,
+        branch_length_digits: None,
         selection: selection.to_vec(),
         tree_paths: TreeOutputPaths {
           nwk: args.output_tree_nwk,

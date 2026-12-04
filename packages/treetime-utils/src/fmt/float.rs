@@ -38,10 +38,6 @@ pub fn float_to_digits<F: Into<f64>>(
 ) -> String {
   let mut config = *FLOAT_CONFIG;
 
-  if max_significant_digits.is_none() && max_decimal_digits.is_none() {
-    config = config.max_significant_digits(3);
-  }
-
   if let Some(max_significant_digits) = max_significant_digits {
     config = config.max_significant_digits(max_significant_digits);
   }

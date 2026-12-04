@@ -249,7 +249,13 @@ fn write_mugration_trees(
   let Some(tree) = tree_view_for_outputs(&annotated, resolved)? else {
     return Ok(());
   };
-  write_tree_outputs(&tree, &resolved.tree_outputs, CommandKind::Mugration, log)?;
+  write_tree_outputs(
+    &tree,
+    &resolved.tree_outputs,
+    resolved.branch_length_digits,
+    CommandKind::Mugration,
+    log,
+  )?;
   if let Some(path) = resolved.path(OutputSelection::Traits) {
     write_traits_csv(&tree, path)?;
   }

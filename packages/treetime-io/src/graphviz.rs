@@ -1,4 +1,3 @@
-use crate::nwk::{NwkWriteOptions, format_weight};
 use eyre::{Report, WrapErr};
 use itertools::{Itertools, iproduct};
 use std::fmt::Write;
@@ -8,8 +7,11 @@ use treetime_graph::graph::Graph;
 use treetime_graph::key_map::EdgeMap;
 use treetime_graph::node::{GraphNodeKey, Node};
 use treetime_graph::node_names::NodeNames;
+use treetime_utils::fmt::float::float_to_significant_digits;
 use treetime_utils::io::file::write_file_with;
 use treetime_utils::make_internal_report;
+
+const DOT_LABEL_SIGNIFICANT_DIGITS: u8 = 3;
 
 const FAKE_EDGE_BASE_WEIGHT: usize = 1000;
 const FAKE_EDGE_WEIGHT_STEP: usize = 100;
@@ -105,7 +107,7 @@ where
       let target = edge.target();
 
       let weight = weights[edge_key];
-      let label = weight.map(|weight| format_weight(weight, &NwkWriteOptions::default()));
+      let label = weight.map(|weight| float_to_significant_digits(weight, DOT_LABEL_SIGNIFICANT_DIGITS));
 
       let mut attrs = Vec::new();
       if let Some(label) = label {

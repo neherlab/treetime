@@ -23,7 +23,7 @@ pub(crate) mod tests {
     Family { name: "Preview",                  commands: &[TT, AN, CL, MU, HO, OP, PR, PI, SCHEMA_WRITE],
                                                                                flags: &["--dry-run"] },
     Family { name: "Output",                   commands: ANALYSIS,             flags: &["--output-selection"] },
-    Family { name: "Tree input and output",    commands: ANALYSIS,             flags: &["--tree", "--newick-dialect", "--newick-annotations", "--topology-order",
+    Family { name: "Tree input and output",    commands: ANALYSIS,             flags: &["--tree", "--newick-dialect", "--newick-annotations", "--branch-length-digits", "--topology-order",
                                                                                         "--topology-order-tree", "--topology-order-list", "--topology-order-aggregate"] },
     Family { name: "Sequence input",           commands: &[TT, AN, HO, OP, PR], flags: &["--alignment", "--alphabet", "--gap-fill", "--allow-missing-sequences", "--zero-based"] },
     Family { name: "Substitution model",       commands: &[TT, AN, HO, OP],    flags: &["--model", "--model-params", "--representation"] },

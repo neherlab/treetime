@@ -1,3 +1,4 @@
+use crate::branch_length_digits::BranchLengthDigits;
 use crate::command_outputs::CommandKind;
 use crate::output_conditions::{OutputCondition, OutputSettings, UnavailableOutput, UnmetCondition};
 use crate::output_format::FileFormat;
@@ -96,7 +97,8 @@ pub fn plan(request: &OutputPlanRequest) -> Result<ResolvedOutputs, Report> {
     return Err(Report::new(MissingOutputs::NoOutputs));
   }
 
-  let resolved = expand_alignments(command, request.alignment_count, tree_outputs, non_tree_outputs)?;
+  let mut resolved = expand_alignments(command, request.alignment_count, tree_outputs, non_tree_outputs)?;
+  resolved.branch_length_digits = request.branch_length_digits;
   for planned in resolved.planned_paths() {
     planned.selection.file_format().check(planned.selection, planned.path)?;
   }
@@ -120,6 +122,7 @@ fn expand_alignments(
     .collect_vec();
   let mut resolved = ResolvedOutputs {
     alignment_count,
+    branch_length_digits: None,
     tree_outputs: BTreeMap::new(),
     non_tree_outputs: BTreeMap::new(),
     tree_outputs_by_alignment: BTreeMap::new(),
@@ -266,6 +269,8 @@ pub struct OutputPlanRequest {
 
   pub newick_annotations: NwkStyle,
 
+  pub branch_length_digits: Option<BranchLengthDigits>,
+
   pub selection: Vec<OutputSelection>,
 
   pub tree_overrides: BTreeMap<OutputSelection, PathBuf>,
@@ -287,6 +292,7 @@ pub enum MissingOutputs {
 
 pub struct ResolvedOutputs {
   pub alignment_count: NonZeroUsize,
+  pub branch_length_digits: Option<BranchLengthDigits>,
   pub tree_outputs: BTreeMap<TreeWriteKind, PathBuf>,
   pub non_tree_outputs: BTreeMap<OutputSelection, PlannedFile>,
   pub tree_outputs_by_alignment: BTreeMap<TreeWriteKind, Vec<PathBuf>>,

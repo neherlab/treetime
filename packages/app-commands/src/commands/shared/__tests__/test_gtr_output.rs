@@ -221,6 +221,7 @@ mod tests {
     pub(super) fn gtr_output(dir: &TempDir, requested: Requested) -> ResolvedOutputs {
       ResolvedOutputs {
         alignment_count: NonZeroUsize::MIN,
+        branch_length_digits: None,
         tree_outputs: btreemap! {},
         non_tree_outputs: btreemap! {
           OutputSelection::Model => PlannedFile {

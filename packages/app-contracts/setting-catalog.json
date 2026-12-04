@@ -1645,6 +1645,26 @@
           "more": "`plain` writes no comments. `beast` writes a comment such as `[&mutations=\"A45G,G136T\",date=2016.45]` after each node, and `nhx` writes the same values as `[&&NHX:key=value]`. The comments hold the mutations on the branch above the node, its date, and its inferred trait value, as far as the command infers them. Nexus outputs always carry `beast` comments, which FigTree reads."
         },
         {
+          "key": "branch_length_digits",
+          "label": "Branch length digits",
+          "flag": "--branch-length-digits",
+          "group": "Output",
+          "role": "setting",
+          "kind": "integer",
+          "nullable": true,
+          "options": [],
+          "item_kind": "string",
+          "fields": [],
+          "minimum": 1.0,
+          "examples": [],
+          "value_names": [
+            "DIGITS"
+          ],
+          "conflicts": [],
+          "help": "Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.",
+          "more": "When unset, each branch length is written in full precision, as the shortest text that reads back to the same number, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller value writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals."
+        },
+        {
           "key": "output_tree_nwk",
           "label": "Output tree Newick",
           "flag": "--output-tree-nwk",
@@ -2890,6 +2910,26 @@
           "conflicts": [],
           "help": "Node comments of the Newick outputs: `plain`, `beast`, or `nhx`.",
           "more": "`plain` writes no comments. `beast` writes a comment such as `[&mutations=\"A45G,G136T\",date=2016.45]` after each node, and `nhx` writes the same values as `[&&NHX:key=value]`. The comments hold the mutations on the branch above the node, its date, and its inferred trait value, as far as the command infers them. Nexus outputs always carry `beast` comments, which FigTree reads."
+        },
+        {
+          "key": "branch_length_digits",
+          "label": "Branch length digits",
+          "flag": "--branch-length-digits",
+          "group": "Output",
+          "role": "setting",
+          "kind": "integer",
+          "nullable": true,
+          "options": [],
+          "item_kind": "string",
+          "fields": [],
+          "minimum": 1.0,
+          "examples": [],
+          "value_names": [
+            "DIGITS"
+          ],
+          "conflicts": [],
+          "help": "Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.",
+          "more": "When unset, each branch length is written in full precision, as the shortest text that reads back to the same number, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller value writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals."
         },
         {
           "key": "output_tree_nwk",
@@ -4227,6 +4267,26 @@
           "conflicts": [],
           "help": "Node comments of the Newick outputs: `plain`, `beast`, or `nhx`.",
           "more": "`plain` writes no comments. `beast` writes a comment such as `[&mutations=\"A45G,G136T\",date=2016.45]` after each node, and `nhx` writes the same values as `[&&NHX:key=value]`. The comments hold the mutations on the branch above the node, its date, and its inferred trait value, as far as the command infers them. Nexus outputs always carry `beast` comments, which FigTree reads."
+        },
+        {
+          "key": "branch_length_digits",
+          "label": "Branch length digits",
+          "flag": "--branch-length-digits",
+          "group": "Output",
+          "role": "setting",
+          "kind": "integer",
+          "nullable": true,
+          "options": [],
+          "item_kind": "string",
+          "fields": [],
+          "minimum": 1.0,
+          "examples": [],
+          "value_names": [
+            "DIGITS"
+          ],
+          "conflicts": [],
+          "help": "Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.",
+          "more": "When unset, each branch length is written in full precision, as the shortest text that reads back to the same number, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller value writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals."
         },
         {
           "key": "output_tree_nwk",
@@ -5816,6 +5876,26 @@
           "more": "`plain` writes no comments. `beast` writes a comment such as `[&mutations=\"A45G,G136T\",date=2016.45]` after each node, and `nhx` writes the same values as `[&&NHX:key=value]`. The comments hold the mutations on the branch above the node, its date, and its inferred trait value, as far as the command infers them. Nexus outputs always carry `beast` comments, which FigTree reads."
         },
         {
+          "key": "branch_length_digits",
+          "label": "Branch length digits",
+          "flag": "--branch-length-digits",
+          "group": "Output",
+          "role": "setting",
+          "kind": "integer",
+          "nullable": true,
+          "options": [],
+          "item_kind": "string",
+          "fields": [],
+          "minimum": 1.0,
+          "examples": [],
+          "value_names": [
+            "DIGITS"
+          ],
+          "conflicts": [],
+          "help": "Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.",
+          "more": "When unset, each branch length is written in full precision, as the shortest text that reads back to the same number, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller value writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals."
+        },
+        {
           "key": "output_tree_nwk",
           "label": "Output tree Newick",
           "flag": "--output-tree-nwk",
@@ -6656,6 +6736,26 @@
           "conflicts": [],
           "help": "Node comments of the Newick outputs: `plain`, `beast`, or `nhx`.",
           "more": "`plain` writes no comments. `beast` writes a comment such as `[&mutations=\"A45G,G136T\",date=2016.45]` after each node, and `nhx` writes the same values as `[&&NHX:key=value]`. The comments hold the mutations on the branch above the node, its date, and its inferred trait value, as far as the command infers them. Nexus outputs always carry `beast` comments, which FigTree reads."
+        },
+        {
+          "key": "branch_length_digits",
+          "label": "Branch length digits",
+          "flag": "--branch-length-digits",
+          "group": "Output",
+          "role": "setting",
+          "kind": "integer",
+          "nullable": true,
+          "options": [],
+          "item_kind": "string",
+          "fields": [],
+          "minimum": 1.0,
+          "examples": [],
+          "value_names": [
+            "DIGITS"
+          ],
+          "conflicts": [],
+          "help": "Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.",
+          "more": "When unset, each branch length is written in full precision, as the shortest text that reads back to the same number, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller value writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals."
         },
         {
           "key": "output_tree_nwk",

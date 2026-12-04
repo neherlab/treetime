@@ -155,6 +155,15 @@
       "default": "plain",
       "x-cli-flag": "--newick-annotations"
     },
+    "branch_length_digits": {
+      "description": "Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.\n\nWhen unset, each branch length is written in full precision, as the shortest text that reads back to the same\nnumber, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller\nvalue writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals.",
+      "type": "integer",
+      "format": "uint8",
+      "minimum": 1,
+      "maximum": 17,
+      "x-unset": true,
+      "x-cli-flag": "--branch-length-digits"
+    },
     "output_tree_nwk": {
       "description": "Path to output Newick tree file.\n\n`--newick-annotations` sets the node comments.",
       "type": "string",

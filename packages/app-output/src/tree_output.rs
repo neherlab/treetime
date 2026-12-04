@@ -1,5 +1,6 @@
 use crate::annotated_graph::{AnnotatedGraph, AnnotatedTreeView, TreeSequences};
 use crate::auspice::auspice_tree;
+use crate::branch_length_digits::BranchLengthDigits;
 use crate::command_outputs::CommandKind;
 use crate::nwk_comments::nwk_node_comments;
 use crate::output_plan::{ResolvedOutputs, TreeWriteKind};
@@ -74,7 +75,7 @@ fn write_tree_output_set<'a>(
   write_graph_outputs(graph, outputs)?;
   let tree = tree_view_for_outputs(graph, resolved)?;
   if let Some(tree) = &tree {
-    write_tree_outputs(tree, outputs, command, log)?;
+    write_tree_outputs(tree, outputs, resolved.branch_length_digits, command, log)?;
   }
   Ok(tree)
 }
@@ -118,16 +119,18 @@ pub fn tree_view_for_outputs<'a>(
 pub fn write_tree_outputs(
   tree: &AnnotatedTreeView<'_>,
   outputs: &BTreeMap<TreeWriteKind, PathBuf>,
+  branch_length_digits: Option<BranchLengthDigits>,
   command: CommandKind,
   log: &dyn LogSink,
 ) -> Result<(), Report> {
-  write_tree_formats(tree, outputs, command, log)
+  write_tree_formats(tree, outputs, branch_length_digits, command, log)
     .wrap_err_with(|| format!("When writing the tree outputs of {}", command.stem()))
 }
 
 fn write_tree_formats(
   tree: &AnnotatedTreeView<'_>,
   outputs: &BTreeMap<TreeWriteKind, PathBuf>,
+  branch_length_digits: Option<BranchLengthDigits>,
   command: CommandKind,
   log: &dyn LogSink,
 ) -> Result<(), Report> {
@@ -144,7 +147,7 @@ fn write_tree_formats(
         tree.tree(),
         graph.names,
         graph.tree_branch_lengths(),
-        &nwk_options(*annotations),
+        &nwk_options(*annotations, branch_length_digits),
         &comments,
       )?,
       TreeWriteKind::Nexus => nex_write_file(
@@ -152,7 +155,7 @@ fn write_tree_formats(
         tree.tree(),
         graph.names,
         graph.tree_branch_lengths(),
-        &nwk_options(NwkStyle::Beast),
+        &nwk_options(NwkStyle::Beast, branch_length_digits),
         &comments,
       )?,
       TreeWriteKind::DivergenceNwk(annotations) => nwk_write_file(
@@ -160,7 +163,7 @@ fn write_tree_formats(
         tree.tree(),
         graph.names,
         graph.divergence_branch_lengths,
-        &nwk_options(*annotations),
+        &nwk_options(*annotations, branch_length_digits),
         &comments,
       )?,
       TreeWriteKind::DivergenceNexus => nex_write_file(
@@ -168,7 +171,7 @@ fn write_tree_formats(
         tree.tree(),
         graph.names,
         graph.divergence_branch_lengths,
-        &nwk_options(NwkStyle::Beast),
+        &nwk_options(NwkStyle::Beast, branch_length_digits),
         &comments,
       )?,
       TreeWriteKind::Auspice => json_write_file(
@@ -199,9 +202,10 @@ fn carries_comments(kind: TreeWriteKind) -> bool {
   }
 }
 
-fn nwk_options(style: NwkStyle) -> NwkWriteOptions {
+fn nwk_options(style: NwkStyle, branch_length_digits: Option<BranchLengthDigits>) -> NwkWriteOptions {
   NwkWriteOptions {
     style,
+    weight_significant_digits: branch_length_digits.map(BranchLengthDigits::get),
     ..NwkWriteOptions::default()
   }
 }

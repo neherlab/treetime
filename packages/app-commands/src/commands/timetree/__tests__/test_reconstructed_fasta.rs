@@ -217,6 +217,7 @@ mod tests {
     pub(super) fn conditional_fasta_outputs(requested: Requested) -> ResolvedOutputs {
       ResolvedOutputs {
         alignment_count: NonZeroUsize::MIN,
+        branch_length_digits: None,
         tree_outputs: btreemap! {},
         non_tree_outputs: btreemap! {},
         tree_outputs_by_alignment: btreemap! {},
