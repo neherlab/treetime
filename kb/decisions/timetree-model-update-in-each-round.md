@@ -51,7 +51,10 @@ The final time inference and the final reconstruction use the models of the last
 
 ## Limitations
 
-- `fn ConvergenceMetrics::has_converged()` ([packages/treetime/src/timetree/convergence/metrics.rs](../../packages/treetime/src/timetree/convergence/metrics.rs)) reads only the change of the node times, so a model that changes in each round can make the loop run more rounds
+- `fn ConvergenceMetrics::has_converged()` ([packages/treetime/src/timetree/convergence/metrics.rs](../../packages/treetime/src/timetree/convergence/metrics.rs)) reads only the change of the node times, so a model that changes in each round can make the loop run more rounds. On `data/flu/h3n2/200`, `data/ebola/362` and `data/dengue/2000` (codon positions, with and without `--gamma-categories 4`), the model update changes neither the number of rounds nor whether the loop converges
+- The normalized free fit of the rates is not the constrained maximum when m is far from 1, which gamma rate categories show on `data/dengue/2000` ([kb/issues/M-timetree-normalized-partition-rates-differ-from-the-constrained-maximum.md](../issues/M-timetree-normalized-partition-rates-differ-from-the-constrained-maximum.md))
+- The GTR fit on the expected counts does not converge on `data/dengue/2000` with codon positions ([kb/issues/M-timetree-round-gtr-fit-does-not-converge-on-dengue-codon-positions.md](../issues/M-timetree-round-gtr-fit-does-not-converge-on-dengue-codon-positions.md)), and the update takes most of the round time on datasets with several partitions ([kb/issues/N-timetree-model-update-dominates-the-round-time.md](../issues/N-timetree-model-update-dominates-the-round-time.md))
+- On `data/dengue/2000` with codon positions, the rates alternate between the even and the odd rounds (noncoding about 1.0826 and 1.0775), by less than the standard error of ln μ_p (0.020 for noncoding). That loop does not converge in 10 rounds with or without the model update
 
 ## Verification
 

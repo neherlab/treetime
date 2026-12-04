@@ -102,6 +102,7 @@ Each line names the issue and the options that a maintainer must choose from.
 - **[kb/issues/M-homoplasy-statistics-read-the-tree-unit-as-substitutions.md](issues/M-homoplasy-statistics-read-the-tree-unit-as-substitutions.md)**: compute the statistics from μ b with the estimated μ and keep `--rescale` for the tree outputs, compute them from μ b and remove `--rescale`, or require a tree in substitutions per site
 - **[kb/issues/N-ancestral-branch-length-floor-depends-on-the-tree-unit.md](issues/N-ancestral-branch-length-floor-depends-on-the-tree-unit.md)**: apply the branch-length floor in expected substitutions (max(b, floor / μ)), with a rule for gamma categories and μ = 0 and new mugration golden-master values, or keep it in the unit of the tree
 - **[kb/issues/N-gtr-fitted-model-depends-on-the-tree-unit-through-the-pseudocount.md](issues/N-gtr-fitted-model-depends-on-the-tree-unit-through-the-pseudocount.md)**: make the pseudocount of the Fitch GTR fit independent of the branch-length scale, or keep the fit as it is
+- **[kb/issues/M-timetree-normalized-partition-rates-differ-from-the-constrained-maximum.md](issues/M-timetree-normalized-partition-rates-differ-from-the-constrained-maximum.md)**: fit the partition rates of the timetree rounds under the constraint of a site-weighted mean of 1, keep the rates of the passes before the rounds, or keep the normalized free fit and record its error
 
 ### Research
 
@@ -161,6 +162,8 @@ Each line names the issue and the measurement or analysis that must come first.
 - **[kb/issues/M-timetree-root-dates-move-years-between-v1-commits-without-a-traced-cause.md](issues/M-timetree-root-dates-move-years-between-v1-commits-without-a-traced-cause.md)**: find the v1 commits that moved the roots of yellow-fever genome, dengue all/genome, and measles genome/global, and the changed root pairing of rubella E1, with binaries of single commits
 - **[kb/issues/N-data-translate-maps-ambiguous-codons-to-x.md](issues/N-data-translate-maps-ambiguous-codons-to-x.md)**: recount the residues that ambiguous codons turn into `X` in `rsv/a/2000` and `mpox/clade-ii/2000`, before and after the regeneration
 - **[kb/issues/N-optimize-dense-iteration-slow.md](issues/N-optimize-dense-iteration-slow.md)**: profile a dense `treetime optimize` run on `data/mpox/clade-ii/2000` and measure the share of the marginal passes against the branch-length optimization
+- **[kb/issues/M-timetree-round-gtr-fit-does-not-converge-on-dengue-codon-positions.md](issues/M-timetree-round-gtr-fit-does-not-converge-on-dengue-codon-positions.md)**: record the largest change of π per iteration of the GTR fit on the expected counts of one dengue round, with 40 and with 400 iterations
+- **[kb/issues/N-timetree-model-update-dominates-the-round-time.md](issues/N-timetree-model-update-dominates-the-round-time.md)**: profile the model update of one round of the dengue run with codon positions
 
 ## Fix now
 
