@@ -337,8 +337,10 @@ pub struct TreetimeHomoplasyArgsRaw {
   /// Factor that multiplies every branch length of the input tree.
   ///
   /// Use it when the tree is not in substitutions per site, for example `--rescale=0.001` for a
-  /// tree in substitutions per thousand sites. Scales the reconstruction, the tree outputs, and the
-  /// reported tree lengths.
+  /// tree in substitutions per thousand sites. The homoplasy statistics read the rescaled branch
+  /// lengths as substitutions per site, and the factor also scales the tree outputs and the reported
+  /// tree lengths. The reconstruction estimates the substitution rate of each partition from the
+  /// alignment on the rescaled tree, unless the model parameters give `mu`.
   #[cfg_attr(feature = "clap", clap(long, default_value_t = 1.0, help_heading = "Homoplasy"))]
   #[default = 1.0]
   pub rescale: f64,

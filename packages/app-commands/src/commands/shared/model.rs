@@ -50,14 +50,15 @@ pub struct ModelArgs {
 
   /// Parameters for the model selected by `--model`, given as space-separated `key=value` items
   ///
-  /// The parameters apply to the model of every partition; each `--alignment` file is one partition. In commands
-  /// with `--partition`, each entry carries its own model and parameters, so `--model-params` is an error next to
-  /// entries. Keys: `mu` (the overall substitution rate, every named model), `kappa` (the transition to transversion
-  /// ratio of `k80`, `hky85` and `t92`), `kappa1` and `kappa2` (the rate ratios of `tn93`), `pi` (the equilibrium
-  /// frequencies of `f81`, `hky85` and `tn93`: comma-separated numbers, one frequency per state of the alphabet in its
-  /// order, for example A, C, G and T for nucleotides, normalized to sum 1; also `pis`, `Pi`, `Pis`) and `pi_GC` (the
-  /// GC content of `t92`, between 0 and 1). A key left out keeps its default. Example: `--model hky85 --model-params
-  /// kappa=0.2 pis=0.25,0.25,0.25,0.25`.
+  /// The parameters apply to the model of every partition; each `--alignment` file is one partition. In commands with
+  /// `--partition`, each entry carries its own model and parameters, so `--model-params` is an error next to entries.
+  /// Keys: `mu` (the overall substitution rate, every named model; when it is left out, `ancestral` and `homoplasy`
+  /// estimate it from the alignment on the input branch lengths, and the commands that estimate branch lengths use 1),
+  /// `kappa` (the transition to transversion ratio of `k80`, `hky85` and `t92`), `kappa1` and `kappa2` (the rate ratios
+  /// of `tn93`), `pi` (the equilibrium frequencies of `f81`, `hky85` and `tn93`: comma-separated numbers, one frequency
+  /// per state of the alphabet in its order, for example A, C, G and T for nucleotides, normalized to sum 1; also
+  /// `pis`, `Pi`, `Pis`) and `pi_GC` (the GC content of `t92`, between 0 and 1). A key left out keeps its default.
+  /// Example: `--model hky85 --model-params kappa=0.2 pis=0.25,0.25,0.25,0.25`.
   #[cfg_attr(
     feature = "clap",
     clap(
