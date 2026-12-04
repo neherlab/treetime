@@ -97,6 +97,10 @@ mod tests {
   }
 
   #[test]
+  #[cfg_attr(
+    dylint_lib = "custom",
+    expect(versioned_name, reason = "v0 names the reference implementation, not a revision")
+  )]
   fn test_augur_node_data_mugration_model_and_root_match_v0() {
     let actual = json_value_read_str(run_and_serialize(
       "(A:0.1,B:0.2)root;",

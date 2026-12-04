@@ -330,8 +330,12 @@ fn compute_msg_to_child(
   })
 }
 
-fn canonical_or(alphabet: &Alphabet, state: AsciiChar, fallback: AsciiChar) -> AsciiChar {
-  if alphabet.is_canonical(state) { state } else { fallback }
+fn canonical_or(alphabet: &Alphabet, preferred: AsciiChar, fallback: AsciiChar) -> AsciiChar {
+  if alphabet.is_canonical(preferred) {
+    preferred
+  } else {
+    fallback
+  }
 }
 
 struct OutsideMessage {

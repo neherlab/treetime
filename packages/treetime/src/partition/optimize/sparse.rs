@@ -108,11 +108,6 @@ impl PartitionContribution {
   }
 }
 
-pub struct SiteContribution {
-  pub(crate) multiplicity: f64,
-  pub(crate) coefficients: Array1<f64>,
-}
-
 pub(crate) struct GroupedSiteContributions {
   sites: IndexMap<SmallVec<[u64; INLINE_STATES]>, SiteContribution>,
 }
@@ -139,4 +134,9 @@ impl GroupedSiteContributions {
   pub(crate) fn into_vec(self) -> Vec<SiteContribution> {
     self.sites.into_values().collect()
   }
+}
+
+pub struct SiteContribution {
+  pub(crate) multiplicity: f64,
+  pub(crate) coefficients: Array1<f64>,
 }

@@ -161,6 +161,27 @@ impl ScheduleIndex {
   }
 }
 
+fn cycle_error(graph: &Graph, preorder: &[GraphNodeKey], parents: &Adjacency) -> Report {
+  match cycle_path(graph, preorder, parents) {
+    Ok(path) => path.first().map_or_else(
+      || make_internal_report!("The cycle of the graph has no nodes"),
+      |key| make_report!("The graph has a cycle through node {key}"),
+    ),
+    Err(report) => report,
+  }
+}
+
+pub fn find_cycle(graph: &Graph) -> Result<Option<Vec<GraphNodeKey>>, Report> {
+  let parents = Adjacency::build(graph, |node| graph.parents_keys_of(node));
+  let children = Adjacency::build(graph, |node| graph.children_keys_of(node));
+  let roots = roots_of(graph, &parents);
+  let preorder = preorder_of(graph, &roots, &parents, &children);
+  if preorder.len() == graph.get_nodes().count() {
+    return Ok(None);
+  }
+  cycle_path(graph, &preorder, &parents).map(Some)
+}
+
 fn roots_of(graph: &Graph, parents: &Adjacency) -> Vec<GraphNodeKey> {
   let is_root = |key: GraphNodeKey| graph.get_node(key).is_some() && parents.of(key).is_empty();
   let mut listed = vec![false; graph.num_nodes()];
@@ -191,27 +212,6 @@ fn preorder_of(graph: &Graph, roots: &[GraphNodeKey], parents: &Adjacency, child
     }
   }
   order
-}
-
-fn cycle_error(graph: &Graph, preorder: &[GraphNodeKey], parents: &Adjacency) -> Report {
-  match cycle_path(graph, preorder, parents) {
-    Ok(path) => path.first().map_or_else(
-      || make_internal_report!("The cycle of the graph has no nodes"),
-      |key| make_report!("The graph has a cycle through node {key}"),
-    ),
-    Err(report) => report,
-  }
-}
-
-pub fn find_cycle(graph: &Graph) -> Result<Option<Vec<GraphNodeKey>>, Report> {
-  let parents = Adjacency::build(graph, |node| graph.parents_keys_of(node));
-  let children = Adjacency::build(graph, |node| graph.children_keys_of(node));
-  let roots = roots_of(graph, &parents);
-  let preorder = preorder_of(graph, &roots, &parents, &children);
-  if preorder.len() == graph.get_nodes().count() {
-    return Ok(None);
-  }
-  cycle_path(graph, &preorder, &parents).map(Some)
 }
 
 fn cycle_path(graph: &Graph, preorder: &[GraphNodeKey], parents: &Adjacency) -> Result<Vec<GraphNodeKey>, Report> {

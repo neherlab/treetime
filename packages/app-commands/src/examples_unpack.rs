@@ -69,12 +69,6 @@ pub(crate) struct UnpackLimits {
   pub(crate) bytes: u64,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum EntryKind {
-  Folder(PathBuf),
-  File(PathBuf),
-}
-
 fn shown_name<R: Read>(entry: &ZipFile<'_, R>) -> Result<String, Report> {
   let raw = entry
     .name()
@@ -121,6 +115,12 @@ fn entry_kind<R: Read>(entry: &ZipFile<'_, R>, shown: &str) -> Result<EntryKind,
     return make_error!("the example archive is invalid: entry '{shown}' is a file without a name");
   }
   Ok(EntryKind::File(path))
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum EntryKind {
+  Folder(PathBuf),
+  File(PathBuf),
 }
 
 fn entry_path(raw: &str) -> Result<PathBuf, String> {

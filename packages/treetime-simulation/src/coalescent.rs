@@ -78,12 +78,6 @@ pub fn simulate_coalescent(
   Ok(SimulatedTree { graph, names, tau })
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SampleBatch {
-  pub tau: f64,
-  pub count: usize,
-}
-
 #[derive(Debug)]
 pub struct SimulatedTree {
   pub graph: Graph,
@@ -146,6 +140,12 @@ fn add_batch(
     tips.push(tip);
     active.push(tip);
   }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SampleBatch {
+  pub tau: f64,
+  pub count: usize,
 }
 
 fn node_names(tips: &[GraphNodeKey], mergers: &[GraphNodeKey]) -> NodeMap<Option<String>> {

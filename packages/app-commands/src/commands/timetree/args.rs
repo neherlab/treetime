@@ -316,16 +316,6 @@ fn timetree_inputs(
   Ok((tree_input, alignment, dates))
 }
 
-struct SegmentSettings {
-  clock_rate: Option<f64>,
-  clock_std_dev: Option<f64>,
-  coalescent: bool,
-  relax: bool,
-  reroot: bool,
-  prune_tips: bool,
-  input_branch_lengths: bool,
-}
-
 fn check_segment_settings(settings: &SegmentSettings) -> Result<(), Report> {
   if settings.clock_rate.is_none() {
     return Err(argument_error(
@@ -354,6 +344,16 @@ fn check_segment_settings(settings: &SegmentSettings) -> Result<(), Report> {
     ));
   }
   Ok(())
+}
+
+struct SegmentSettings {
+  clock_rate: Option<f64>,
+  clock_std_dev: Option<f64>,
+  coalescent: bool,
+  relax: bool,
+  reroot: bool,
+  prune_tips: bool,
+  input_branch_lengths: bool,
 }
 
 fn timetree_marginal_only_settings(

@@ -18,6 +18,29 @@ const MONTH_NAMES: [&str; 12] = [
 
 const MINUS: &str = "\u{2212}";
 
+pub fn date_ticks(min: f64, max: f64, max_count: usize) -> Result<Vec<Tick>, Report> {
+  if !is_range(min, max) || max_count == 0 {
+    return Ok(vec![]);
+  }
+  let max_count_f64 = max_count.to_f64_exact();
+  for step in MONTH_STEPS {
+    if (max - min) * 12.0 / f64::from(step) > max_count_f64 + 1.0 {
+      continue;
+    }
+    let ticks = month_ticks(min, max, step)?;
+    if ticks.len() < 2 {
+      return Ok(linear_ticks(min, max, max_count));
+    }
+    if ticks.len() <= max_count {
+      return Ok(ticks);
+    }
+  }
+  let year_step = (0..YEAR_STEP_DECADES)
+    .flat_map(|decade| YEAR_MANTISSAS.map(|mantissa| mantissa * 10_f64.powi(decade)))
+    .find(|&step| (max / step).floor() - (min / step).ceil() + 1.0 <= max_count_f64);
+  Ok(year_step.map_or_else(Vec::new, |step| year_ticks(min, max, step)))
+}
+
 pub fn linear_ticks(min: f64, max: f64, max_count: usize) -> Vec<Tick> {
   if !is_range(min, max) || max_count == 0 {
     return vec![];
@@ -46,49 +69,8 @@ pub fn linear_ticks(min: f64, max: f64, max_count: usize) -> Vec<Tick> {
     .unwrap_or_default()
 }
 
-pub fn date_ticks(min: f64, max: f64, max_count: usize) -> Result<Vec<Tick>, Report> {
-  if !is_range(min, max) || max_count == 0 {
-    return Ok(vec![]);
-  }
-  let max_count_f64 = max_count.to_f64_exact();
-  for step in MONTH_STEPS {
-    if (max - min) * 12.0 / f64::from(step) > max_count_f64 + 1.0 {
-      continue;
-    }
-    let ticks = month_ticks(min, max, step)?;
-    if ticks.len() < 2 {
-      return Ok(linear_ticks(min, max, max_count));
-    }
-    if ticks.len() <= max_count {
-      return Ok(ticks);
-    }
-  }
-  let year_step = (0..YEAR_STEP_DECADES)
-    .flat_map(|decade| YEAR_MANTISSAS.map(|mantissa| mantissa * 10_f64.powi(decade)))
-    .find(|&step| (max / step).floor() - (min / step).ceil() + 1.0 <= max_count_f64);
-  Ok(year_step.map_or_else(Vec::new, |step| year_ticks(min, max, step)))
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Tick {
-  pub value: f64,
-  pub label: String,
-}
-
 fn is_range(min: f64, max: f64) -> bool {
   min.is_finite() && max.is_finite() && min < max
-}
-
-fn multiples(first: f64, last: f64) -> impl Iterator<Item = f64> {
-  let count = f64_to_usize_saturating(last - first + 1.0);
-  (0..count).map(move |index| first + index.to_f64_exact())
-}
-
-fn decimal_label(value: f64, is_zero: bool, decimals: usize) -> String {
-  if is_zero {
-    return "0".to_owned();
-  }
-  format!("{value:.decimals$}").replace('-', MINUS)
 }
 
 fn month_ticks(min: f64, max: f64, step: u32) -> Result<Vec<Tick>, Report> {
@@ -137,6 +119,24 @@ fn year_ticks(min: f64, max: f64, step: f64) -> Vec<Tick> {
     })
     .filter(|tick| (min..=max).contains(&tick.value))
     .collect()
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tick {
+  pub value: f64,
+  pub label: String,
+}
+
+fn multiples(first: f64, last: f64) -> impl Iterator<Item = f64> {
+  let count = f64_to_usize_saturating(last - first + 1.0);
+  (0..count).map(move |index| first + index.to_f64_exact())
+}
+
+fn decimal_label(value: f64, is_zero: bool, decimals: usize) -> String {
+  if is_zero {
+    return "0".to_owned();
+  }
+  format!("{value:.decimals$}").replace('-', MINUS)
 }
 
 fn year_label(year: i32) -> String {

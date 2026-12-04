@@ -65,13 +65,6 @@ pub fn float_to_exponential<F: Into<f64>>(x: F, decimals: usize) -> String {
   format!("{mantissa}e{sign}{digits:0>2}")
 }
 
-pub fn float_to_power_of_ten(x: f64, significant_digits: usize) -> String {
-  match power_of_ten_parts(x, significant_digits) {
-    PowerOfTen::Scaled { mantissa, exponent } => with_power_of_ten(&signed(&mantissa), exponent),
-    PowerOfTen::Plain(text) => text,
-  }
-}
-
 pub fn float_to_power_of_ten_with_error(x: f64, error: f64, significant_digits: usize) -> String {
   match power_of_ten_parts(x, significant_digits) {
     PowerOfTen::Scaled { mantissa, exponent } => {
@@ -83,9 +76,11 @@ pub fn float_to_power_of_ten_with_error(x: f64, error: f64, significant_digits: 
   }
 }
 
-enum PowerOfTen {
-  Scaled { mantissa: String, exponent: i32 },
-  Plain(String),
+pub fn float_to_power_of_ten(x: f64, significant_digits: usize) -> String {
+  match power_of_ten_parts(x, significant_digits) {
+    PowerOfTen::Scaled { mantissa, exponent } => with_power_of_ten(&signed(&mantissa), exponent),
+    PowerOfTen::Plain(text) => text,
+  }
 }
 
 fn power_of_ten_parts(x: f64, significant_digits: usize) -> PowerOfTen {
@@ -110,6 +105,11 @@ fn power_of_ten_parts(x: f64, significant_digits: usize) -> PowerOfTen {
     },
     _ => PowerOfTen::Plain(signed(&formatted)),
   }
+}
+
+enum PowerOfTen {
+  Scaled { mantissa: String, exponent: i32 },
+  Plain(String),
 }
 
 fn with_power_of_ten(mantissa: &str, exponent: i32) -> String {

@@ -20,6 +20,48 @@ pub type NodeMap<V> = KeyMap<GraphNodeKey, V>;
 
 pub type EdgeMap<V> = KeyMap<GraphEdgeKey, V>;
 
+impl GraphKey for GraphNodeKey {
+  const KIND: &'static str = "Node";
+
+  fn slot(self) -> usize {
+    self.0
+  }
+
+  fn from_slot(slot: usize, _token: KeyToken) -> Self {
+    Self(slot)
+  }
+}
+
+impl GraphKey for GraphEdgeKey {
+  const KIND: &'static str = "Edge";
+
+  fn slot(self) -> usize {
+    self.0
+  }
+
+  fn from_slot(slot: usize, _token: KeyToken) -> Self {
+    Self(slot)
+  }
+}
+
+impl<'a, K: GraphKey, V> IntoIterator for &'a KeyMap<K, V> {
+  type Item = (K, &'a V);
+  type IntoIter = Iter<'a, K, V>;
+
+  fn into_iter(self) -> Self::IntoIter {
+    self.iter()
+  }
+}
+
+impl<'a, K: GraphKey, V> IntoIterator for &'a mut KeyMap<K, V> {
+  type Item = (K, &'a mut V);
+  type IntoIter = IterMut<'a, K, V>;
+
+  fn into_iter(self) -> Self::IntoIter {
+    self.iter_mut()
+  }
+}
+
 #[derive(Clone)]
 pub struct KeyMap<K, V> {
   slots: Vec<Option<V>>,
@@ -149,37 +191,105 @@ impl<K: GraphKey, V> KeyMap<K, V> {
   }
 }
 
-pub trait GraphKey: Copy + Ord + Display + Debug {
-  const KIND: &'static str;
+impl<K: GraphKey, V> IntoIterator for KeyMap<K, V> {
+  type Item = (K, V);
+  type IntoIter = IntoIter<K, V>;
 
-  fn slot(self) -> usize;
-
-  fn from_slot(slot: usize, token: KeyToken) -> Self;
-}
-
-pub struct KeyToken(());
-
-impl GraphKey for GraphNodeKey {
-  const KIND: &'static str = "Node";
-
-  fn slot(self) -> usize {
-    self.0
-  }
-
-  fn from_slot(slot: usize, _token: KeyToken) -> Self {
-    Self(slot)
+  fn into_iter(self) -> Self::IntoIter {
+    IntoIter {
+      slots: self.slots.into_iter().enumerate(),
+      remaining: self.len,
+      key: PhantomData,
+    }
   }
 }
 
-impl GraphKey for GraphEdgeKey {
-  const KIND: &'static str = "Edge";
+impl<K: GraphKey, V> FromIterator<(K, V)> for KeyMap<K, V> {
+  fn from_iter<I: IntoIterator<Item = (K, V)>>(entries: I) -> Self {
+    let mut map = Self::new();
+    map.extend(entries);
+    map
+  }
+}
 
-  fn slot(self) -> usize {
-    self.0
+impl<K: GraphKey, V, const N: usize> From<[(K, V); N]> for KeyMap<K, V> {
+  fn from(entries: [(K, V); N]) -> Self {
+    entries.into_iter().collect()
+  }
+}
+
+impl<K: GraphKey + Send, V: Send> FromParallelIterator<(K, V)> for KeyMap<K, V> {
+  fn from_par_iter<I: IntoParallelIterator<Item = (K, V)>>(entries: I) -> Self {
+    entries.into_par_iter().collect::<Vec<_>>().into_iter().collect()
+  }
+}
+
+impl<K: GraphKey, V> Extend<(K, V)> for KeyMap<K, V> {
+  fn extend<I: IntoIterator<Item = (K, V)>>(&mut self, entries: I) {
+    for (key, value) in entries {
+      self.insert(key, value);
+    }
+  }
+}
+
+impl<K: GraphKey, V> Index<K> for KeyMap<K, V> {
+  type Output = V;
+
+  fn index(&self, key: K) -> &V {
+    self.get(key).unwrap_or_else(|| missing_entry(K::KIND, key))
+  }
+}
+
+impl<K: GraphKey, V> Index<&K> for KeyMap<K, V> {
+  type Output = V;
+
+  fn index(&self, key: &K) -> &V {
+    &self[*key]
+  }
+}
+
+impl<K: GraphKey, V> MapLike<K, V> for KeyMap<K, V> {
+  fn map_get(&self, key: &K) -> Option<&V> {
+    self.get(key)
   }
 
-  fn from_slot(slot: usize, _token: KeyToken) -> Self {
-    Self(slot)
+  fn map_len(&self) -> usize {
+    self.len
+  }
+
+  fn map_iter<'a>(&'a self) -> impl Iterator<Item = (K, &'a V)>
+  where
+    K: 'a,
+    V: 'a,
+  {
+    self.iter()
+  }
+}
+
+impl<K, V> Default for KeyMap<K, V> {
+  fn default() -> Self {
+    Self::new()
+  }
+}
+
+impl<K: GraphKey, V: PartialEq> PartialEq for KeyMap<K, V> {
+  fn eq(&self, other: &Self) -> bool {
+    self.len == other.len && self.iter().eq(other.iter())
+  }
+}
+
+impl<K: GraphKey, V: Eq> Eq for KeyMap<K, V> {}
+
+#[cfg_attr(
+  dylint_lib = "custom",
+  expect(
+    handwritten_fmt_impl,
+    reason = "a key map shows its entries, as its equality compares them, not its slots"
+  )
+)]
+impl<K: GraphKey, V: Debug> Debug for KeyMap<K, V> {
+  fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    f.debug_map().entries(self.iter()).finish()
   }
 }
 
@@ -302,118 +412,15 @@ impl<K: GraphKey, V> ExactSizeIterator for IntoIter<K, V> {}
 
 impl<K: GraphKey, V> FusedIterator for IntoIter<K, V> {}
 
-impl<'a, K: GraphKey, V> IntoIterator for &'a KeyMap<K, V> {
-  type Item = (K, &'a V);
-  type IntoIter = Iter<'a, K, V>;
+pub trait GraphKey: Copy + Ord + Display + Debug {
+  const KIND: &'static str;
 
-  fn into_iter(self) -> Self::IntoIter {
-    self.iter()
-  }
+  fn slot(self) -> usize;
+
+  fn from_slot(slot: usize, token: KeyToken) -> Self;
 }
 
-impl<'a, K: GraphKey, V> IntoIterator for &'a mut KeyMap<K, V> {
-  type Item = (K, &'a mut V);
-  type IntoIter = IterMut<'a, K, V>;
-
-  fn into_iter(self) -> Self::IntoIter {
-    self.iter_mut()
-  }
-}
-
-impl<K: GraphKey, V> IntoIterator for KeyMap<K, V> {
-  type Item = (K, V);
-  type IntoIter = IntoIter<K, V>;
-
-  fn into_iter(self) -> Self::IntoIter {
-    IntoIter {
-      slots: self.slots.into_iter().enumerate(),
-      remaining: self.len,
-      key: PhantomData,
-    }
-  }
-}
-
-impl<K: GraphKey, V> FromIterator<(K, V)> for KeyMap<K, V> {
-  fn from_iter<I: IntoIterator<Item = (K, V)>>(entries: I) -> Self {
-    let mut map = Self::new();
-    map.extend(entries);
-    map
-  }
-}
-
-impl<K: GraphKey, V, const N: usize> From<[(K, V); N]> for KeyMap<K, V> {
-  fn from(entries: [(K, V); N]) -> Self {
-    entries.into_iter().collect()
-  }
-}
-
-impl<K: GraphKey + Send, V: Send> FromParallelIterator<(K, V)> for KeyMap<K, V> {
-  fn from_par_iter<I: IntoParallelIterator<Item = (K, V)>>(entries: I) -> Self {
-    entries.into_par_iter().collect::<Vec<_>>().into_iter().collect()
-  }
-}
-
-impl<K: GraphKey, V> Extend<(K, V)> for KeyMap<K, V> {
-  fn extend<I: IntoIterator<Item = (K, V)>>(&mut self, entries: I) {
-    for (key, value) in entries {
-      self.insert(key, value);
-    }
-  }
-}
-
-impl<K: GraphKey, V> Index<K> for KeyMap<K, V> {
-  type Output = V;
-
-  fn index(&self, key: K) -> &V {
-    self.get(key).unwrap_or_else(|| missing_entry(K::KIND, key))
-  }
-}
-
-impl<K: GraphKey, V> Index<&K> for KeyMap<K, V> {
-  type Output = V;
-
-  fn index(&self, key: &K) -> &V {
-    &self[*key]
-  }
-}
-
-impl<K: GraphKey, V> MapLike<K, V> for KeyMap<K, V> {
-  fn map_get(&self, key: &K) -> Option<&V> {
-    self.get(key)
-  }
-
-  fn map_len(&self) -> usize {
-    self.len
-  }
-
-  fn map_iter<'a>(&'a self) -> impl Iterator<Item = (K, &'a V)>
-  where
-    K: 'a,
-    V: 'a,
-  {
-    self.iter()
-  }
-}
-
-impl<K, V> Default for KeyMap<K, V> {
-  fn default() -> Self {
-    Self::new()
-  }
-}
-
-impl<K: GraphKey, V: PartialEq> PartialEq for KeyMap<K, V> {
-  fn eq(&self, other: &Self) -> bool {
-    self.len == other.len && self.iter().eq(other.iter())
-  }
-}
-
-impl<K: GraphKey, V: Eq> Eq for KeyMap<K, V> {}
-
-impl<K: GraphKey, V: Debug> Debug for KeyMap<K, V> {
-  fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-    f.debug_map().entries(self.iter()).finish()
-  }
-}
+pub struct KeyToken(());
 
 #[expect(
   clippy::panic,

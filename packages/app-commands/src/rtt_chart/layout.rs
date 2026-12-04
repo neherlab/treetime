@@ -179,108 +179,6 @@ impl RttLayout {
   }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Rect {
-  pub left: f64,
-  pub top: f64,
-  pub right: f64,
-  pub bottom: f64,
-}
-
-impl Rect {
-  pub(crate) fn width(&self) -> f64 {
-    self.right - self.left
-  }
-
-  pub(crate) fn center_y(&self) -> f64 {
-    f64::midpoint(self.top, self.bottom)
-  }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Label {
-  pub text: String,
-  pub position: (f64, f64),
-  pub spec: TextSpec,
-  pub align: Align,
-  pub role: LabelRole,
-  pub width: f64,
-}
-
-impl Label {
-  fn new(text: &str, position: (f64, f64), spec: TextSpec, align: Align) -> Result<Self, Report> {
-    Ok(Self {
-      text: text.to_owned(),
-      position,
-      spec,
-      align,
-      role: LabelRole::Text,
-      width: text_width(text, spec.size, spec.weight)?,
-    })
-  }
-
-  fn with_role(self, role: LabelRole) -> Self {
-    Self { role, ..self }
-  }
-
-  pub(crate) fn bounds(&self) -> Rect {
-    let (x, top) = self.position;
-    let left = match self.align {
-      Align::Left => x,
-      Align::Center => x - self.width / 2.0,
-      Align::Right => x - self.width,
-    };
-    Rect {
-      left,
-      top,
-      right: left + self.width,
-      bottom: top + self.spec.size,
-    }
-  }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Align {
-  Left,
-  Center,
-  Right,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum LabelRole {
-  Text,
-  RootMarker,
-  RootNote,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct TextSpec {
-  pub size: f64,
-  pub weight: Weight,
-  pub color: RGBColor,
-}
-
-impl TextSpec {
-  const fn new(size: f64, weight: Weight, color: RGBColor) -> Self {
-    Self { size, weight, color }
-  }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct LegendEntry {
-  pub symbol: LegendSymbol,
-  pub symbol_box: Rect,
-  pub label: Label,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum LegendSymbol {
-  Sample,
-  Excluded,
-  Fit,
-  Extrapolation,
-}
-
 fn subtitle_labels(summary: &RttSummary, top: f64) -> Result<Vec<Label>, Report> {
   once(summary.samples.as_str())
     .chain(summary.notes.iter().map(String::as_str))
@@ -393,6 +291,21 @@ fn legend_entries(
     .collect()
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct LegendEntry {
+  pub symbol: LegendSymbol,
+  pub symbol_box: Rect,
+  pub label: Label,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LegendSymbol {
+  Sample,
+  Excluded,
+  Fit,
+  Extrapolation,
+}
+
 fn root_label(
   frame: &RttFrame,
   summary: &RttSummary,
@@ -440,6 +353,93 @@ fn root_label(
       .with_role(LabelRole::RootNote),
     )),
     RootPlacement::Undefined => Ok(None),
+  }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Label {
+  pub text: String,
+  pub position: (f64, f64),
+  pub spec: TextSpec,
+  pub align: Align,
+  pub role: LabelRole,
+  pub width: f64,
+}
+
+impl Label {
+  fn new(text: &str, position: (f64, f64), spec: TextSpec, align: Align) -> Result<Self, Report> {
+    Ok(Self {
+      text: text.to_owned(),
+      position,
+      spec,
+      align,
+      role: LabelRole::Text,
+      width: text_width(text, spec.size, spec.weight)?,
+    })
+  }
+
+  fn with_role(self, role: LabelRole) -> Self {
+    Self { role, ..self }
+  }
+
+  pub(crate) fn bounds(&self) -> Rect {
+    let (x, top) = self.position;
+    let left = match self.align {
+      Align::Left => x,
+      Align::Center => x - self.width / 2.0,
+      Align::Right => x - self.width,
+    };
+    Rect {
+      left,
+      top,
+      right: left + self.width,
+      bottom: top + self.spec.size,
+    }
+  }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Rect {
+  pub left: f64,
+  pub top: f64,
+  pub right: f64,
+  pub bottom: f64,
+}
+
+impl Rect {
+  pub(crate) fn width(&self) -> f64 {
+    self.right - self.left
+  }
+
+  pub(crate) fn center_y(&self) -> f64 {
+    f64::midpoint(self.top, self.bottom)
+  }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Align {
+  Left,
+  Center,
+  Right,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LabelRole {
+  Text,
+  RootMarker,
+  RootNote,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct TextSpec {
+  pub size: f64,
+  pub weight: Weight,
+  pub color: RGBColor,
+}
+
+impl TextSpec {
+  const fn new(size: f64, weight: Weight, color: RGBColor) -> Self {
+    Self { size, weight, color }
   }
 }
 

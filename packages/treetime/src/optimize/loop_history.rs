@@ -63,14 +63,6 @@ impl TopologyHistory {
   }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ConvergenceReason {
-  Converged,
-  Oscillating,
-  Worsened,
-  NumericalFailure,
-}
-
 pub(crate) struct BestIteration {
   iteration: usize,
   log_lh: LogLh,
@@ -126,4 +118,12 @@ fn stop_reason(lh_history: &[LogLh], best_lh: LogLh, dp: f64) -> Option<Converge
   } else {
     None
   }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ConvergenceReason {
+  Converged,
+  Oscillating,
+  Worsened,
+  NumericalFailure,
 }

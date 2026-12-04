@@ -1,6 +1,7 @@
 mod test_collapse_edge;
 mod test_hoist_reversions;
 mod test_merge_shared_mutations;
+mod test_merge_shared_mutations_branch_lengths;
 mod test_prop_merge_shared_mutations;
 mod test_prop_resolve_polytomy;
 mod test_reroot;

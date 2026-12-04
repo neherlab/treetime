@@ -94,193 +94,6 @@ pub(crate) fn estimate_rates_and_shapes(
   )
 }
 
-pub(crate) fn estimate_jointly<R: JointRounds>(
-  rounds: &R,
-  start: R::State,
-  label: &str,
-  log: &dyn LogSink,
-) -> Result<Joint<R::State>, Report> {
-  let mut state = start;
-  let mut log_lh = rounds.log_lh(&state);
-  let mut closing = false;
-  for round in 1..=MAX_ROUNDS {
-    let evaluations = rounds.evaluations();
-    let forced = match round {
-      1 => Some(CoordinateReason::FirstRound),
-      MAX_ROUNDS => Some(CoordinateReason::LastRound),
-      _ => closing.then_some(CoordinateReason::AfterSmallNewtonGain),
-    };
-    let (next, kind) = match forced {
-      Some(reason) => (rounds.coordinate(&state)?, RoundKind::Coordinate(reason)),
-      None => match rounds.newton(&state)? {
-        Newton::Step(next) => (next, RoundKind::Newton),
-        Newton::NoStep(reason) => (
-          rounds.coordinate(&state)?,
-          RoundKind::Coordinate(CoordinateReason::NoNewtonStep(reason)),
-        ),
-      },
-    };
-    let next_log_lh = rounds.log_lh(&next);
-    let gain = next_log_lh - log_lh;
-    debug!(
-      "{label}: round {round}, {kind:?}, mixture log likelihood {next_log_lh:.6}, gain {gain:.6}, {} likelihood \
-       evaluations",
-      rounds.evaluations() - evaluations
-    );
-    if gain < -ROUND_GAIN_TOL {
-      progress_warn!(
-        log,
-        "{label}: round {round} lowered the mixture log likelihood from {log_lh:.6} to {next_log_lh:.6}, so the \
-         estimate keeps the rates and gamma shape from before that round"
-      );
-      return Ok(Joint { state, rounds: round });
-    }
-    if matches!(kind, RoundKind::Coordinate(_)) && gain < ROUND_GAIN_TOL {
-      let state = if gain < 0.0 { state } else { next };
-      return Ok(Joint { state, rounds: round });
-    }
-    closing = matches!(kind, RoundKind::Newton) && gain < ROUND_GAIN_TOL;
-    (state, log_lh) = (next, next_log_lh);
-  }
-  progress_warn!(
-    log,
-    "{label}: the mixture log likelihood still rose by more than {ROUND_GAIN_TOL} in round {MAX_ROUNDS}, the last \
-     round, so the rates and gamma shape may not be a joint optimum"
-  );
-  Ok(Joint {
-    state,
-    rounds: MAX_ROUNDS,
-  })
-}
-
-pub(crate) trait JointRounds {
-  type State;
-
-  fn log_lh(&self, state: &Self::State) -> f64;
-
-  fn coordinate(&self, state: &Self::State) -> Result<Self::State, Report>;
-
-  fn newton(&self, state: &Self::State) -> Result<Newton<Self::State>, Report>;
-
-  fn evaluations(&self) -> usize;
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Joint<S> {
-  pub(crate) state: S,
-  pub(crate) rounds: usize,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Newton<S> {
-  Step(S),
-  NoStep(NoNewtonStep),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum NoNewtonStep {
-  RateAtRangeEnd,
-  OutsideBounds,
-  NotFinite,
-  NotPositiveDefinite,
-  SmallGain,
-  NoDecrease,
-}
-
-pub(crate) fn newton_round(
-  at: &JointPoint,
-  moving: &[bool],
-  bounds: &JointBounds,
-  costs: impl Fn(&[f64], f64) -> Result<Vec<f64>, Report>,
-  label: &str,
-  log: &dyn LogSink,
-) -> Newton<JointStep> {
-  let h = NEWTON_STEP;
-  let rates_inside = izip!(moving, &at.u, &bounds.u)
-    .all(|(&moving, &u, range)| !moving || (range.lower <= u - h && u + h <= range.upper));
-  if !rates_inside || at.v - h < bounds.v.lower || bounds.v.upper < at.v + h {
-    return Newton::NoStep(NoNewtonStep::OutsideBounds);
-  }
-  let sample = |u: &[f64], v: f64| -> Vec<f64> {
-    costs(u, v).unwrap_or_else(|error| {
-      progress_warn!(
-        log,
-        "{label}: the likelihood failed in a Newton round at ln mu = {u:?}, ln gamma shape = {v:.6}: {error:#}"
-      );
-      vec![f64::INFINITY; at.costs.len()]
-    })
-  };
-  let shifted = |du: f64| shift(&at.u, moving, |_| du);
-  let samples = Samples {
-    center: at.costs.clone(),
-    u_plus: sample(&shifted(h), at.v),
-    u_minus: sample(&shifted(-h), at.v),
-    v_plus: sample(&at.u, at.v + h),
-    v_minus: sample(&at.u, at.v - h),
-    both_plus: sample(&shifted(h), at.v + h),
-  };
-  let step = match newton_step(&samples, moving, h) {
-    Ok(step) => step,
-    Err(reason) => return Newton::NoStep(reason),
-  };
-  let current: f64 = at.costs.iter().sum();
-  NEWTON_TRIALS
-    .iter()
-    .map(|&t| JointPoint {
-      u: shift(&at.u, moving, |member| t * step.p_u[member]),
-      v: at.v + t * step.p_v,
-      costs: vec![],
-    })
-    .filter(|trial| {
-      izip!(moving, &trial.u, &bounds.u)
-        .all(|(&moving, &u, range)| !moving || (range.lower + h <= u && u <= range.upper - h))
-        && (bounds.v.lower..=bounds.v.upper).contains(&trial.v)
-    })
-    .find_map(|trial| {
-      let costs = sample(&trial.u, trial.v);
-      (costs.iter().sum::<f64>() < current).then_some(JointPoint { costs, ..trial })
-    })
-    .map_or(Newton::NoStep(NoNewtonStep::NoDecrease), |to| {
-      Newton::Step(JointStep {
-        to,
-        predicted_gain: step.gain,
-      })
-    })
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct JointPoint {
-  pub(crate) u: Vec<f64>,
-  pub(crate) v: f64,
-  pub(crate) costs: Vec<f64>,
-}
-
-#[derive(Clone, Debug)]
-pub(crate) struct JointBounds {
-  pub(crate) u: Vec<SearchRange>,
-  pub(crate) v: SearchRange,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct JointStep {
-  pub(crate) to: JointPoint,
-  pub(crate) predicted_gain: f64,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum RoundKind {
-  Coordinate(CoordinateReason),
-  Newton,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum CoordinateReason {
-  FirstRound,
-  LastRound,
-  AfterSmallNewtonGain,
-  NoNewtonStep(NoNewtonStep),
-}
-
 fn estimate_group(
   group: &Group<'_>,
   graph: &Graph,
@@ -360,6 +173,97 @@ fn estimate_group(
   })
 }
 
+pub(crate) fn estimate_jointly<R: JointRounds>(
+  rounds: &R,
+  start: R::State,
+  label: &str,
+  log: &dyn LogSink,
+) -> Result<Joint<R::State>, Report> {
+  let mut state = start;
+  let mut log_lh = rounds.log_lh(&state);
+  let mut closing = false;
+  for round in 1..=MAX_ROUNDS {
+    let evaluations = rounds.evaluations();
+    let forced = match round {
+      1 => Some(CoordinateReason::FirstRound),
+      MAX_ROUNDS => Some(CoordinateReason::LastRound),
+      _ => closing.then_some(CoordinateReason::AfterSmallNewtonGain),
+    };
+    let (next, kind) = match forced {
+      Some(reason) => (rounds.coordinate(&state)?, RoundKind::Coordinate(reason)),
+      None => match rounds.newton(&state)? {
+        Newton::Step(next) => (next, RoundKind::Newton),
+        Newton::NoStep(reason) => (
+          rounds.coordinate(&state)?,
+          RoundKind::Coordinate(CoordinateReason::NoNewtonStep(reason)),
+        ),
+      },
+    };
+    let next_log_lh = rounds.log_lh(&next);
+    let gain = next_log_lh - log_lh;
+    debug!(
+      "{label}: round {round}, {kind:?}, mixture log likelihood {next_log_lh:.6}, gain {gain:.6}, {} likelihood \
+       evaluations",
+      rounds.evaluations() - evaluations
+    );
+    if gain < -ROUND_GAIN_TOL {
+      progress_warn!(
+        log,
+        "{label}: round {round} lowered the mixture log likelihood from {log_lh:.6} to {next_log_lh:.6}, so the \
+         estimate keeps the rates and gamma shape from before that round"
+      );
+      return Ok(Joint { state, rounds: round });
+    }
+    if matches!(kind, RoundKind::Coordinate(_)) && gain < ROUND_GAIN_TOL {
+      let state = if gain < 0.0 { state } else { next };
+      return Ok(Joint { state, rounds: round });
+    }
+    closing = matches!(kind, RoundKind::Newton) && gain < ROUND_GAIN_TOL;
+    (state, log_lh) = (next, next_log_lh);
+  }
+  progress_warn!(
+    log,
+    "{label}: the mixture log likelihood still rose by more than {ROUND_GAIN_TOL} in round {MAX_ROUNDS}, the last \
+     round, so the rates and gamma shape may not be a joint optimum"
+  );
+  Ok(Joint {
+    state,
+    rounds: MAX_ROUNDS,
+  })
+}
+
+pub(crate) trait JointRounds {
+  type State;
+
+  fn log_lh(&self, state: &Self::State) -> f64;
+
+  fn coordinate(&self, state: &Self::State) -> Result<Self::State, Report>;
+
+  fn newton(&self, state: &Self::State) -> Result<Newton<Self::State>, Report>;
+
+  fn evaluations(&self) -> usize;
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Joint<S> {
+  pub(crate) state: S,
+  pub(crate) rounds: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RoundKind {
+  Coordinate(CoordinateReason),
+  Newton,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CoordinateReason {
+  FirstRound,
+  LastRound,
+  AfterSmallNewtonGain,
+  NoNewtonStep(NoNewtonStep),
+}
+
 #[derive(Clone, Copy)]
 struct Group<'a> {
   members: &'a [usize],
@@ -374,14 +278,6 @@ struct GroupEstimate {
   rates: Vec<f64>,
   shape: f64,
   choices: Vec<Option<RateChoice>>,
-}
-
-#[derive(Clone, Debug)]
-struct GroupState {
-  rates: Vec<f64>,
-  shape: f64,
-  costs: Vec<f64>,
-  cases: Vec<Option<RateCase>>,
 }
 
 struct GroupRounds<'a, F> {
@@ -492,6 +388,100 @@ where
   }
 }
 
+pub(crate) fn newton_round(
+  at: &JointPoint,
+  moving: &[bool],
+  bounds: &JointBounds,
+  costs: impl Fn(&[f64], f64) -> Result<Vec<f64>, Report>,
+  label: &str,
+  log: &dyn LogSink,
+) -> Newton<JointStep> {
+  let h = NEWTON_STEP;
+  let rates_inside = izip!(moving, &at.u, &bounds.u)
+    .all(|(&moving, &u, range)| !moving || (range.lower <= u - h && u + h <= range.upper));
+  if !rates_inside || at.v - h < bounds.v.lower || bounds.v.upper < at.v + h {
+    return Newton::NoStep(NoNewtonStep::OutsideBounds);
+  }
+  let sample = |u: &[f64], v: f64| -> Vec<f64> {
+    costs(u, v).unwrap_or_else(|error| {
+      progress_warn!(
+        log,
+        "{label}: the likelihood failed in a Newton round at ln mu = {u:?}, ln gamma shape = {v:.6}: {error:#}"
+      );
+      vec![f64::INFINITY; at.costs.len()]
+    })
+  };
+  let shifted = |du: f64| shift(&at.u, moving, |_| du);
+  let samples = Samples {
+    center: at.costs.clone(),
+    u_plus: sample(&shifted(h), at.v),
+    u_minus: sample(&shifted(-h), at.v),
+    v_plus: sample(&at.u, at.v + h),
+    v_minus: sample(&at.u, at.v - h),
+    both_plus: sample(&shifted(h), at.v + h),
+  };
+  let step = match newton_step(&samples, moving, h) {
+    Ok(step) => step,
+    Err(reason) => return Newton::NoStep(reason),
+  };
+  let current: f64 = at.costs.iter().sum();
+  NEWTON_TRIALS
+    .iter()
+    .map(|&t| JointPoint {
+      u: shift(&at.u, moving, |member| t * step.p_u[member]),
+      v: at.v + t * step.p_v,
+      costs: vec![],
+    })
+    .filter(|trial| {
+      izip!(moving, &trial.u, &bounds.u)
+        .all(|(&moving, &u, range)| !moving || (range.lower + h <= u && u <= range.upper - h))
+        && (bounds.v.lower..=bounds.v.upper).contains(&trial.v)
+    })
+    .find_map(|trial| {
+      let costs = sample(&trial.u, trial.v);
+      (costs.iter().sum::<f64>() < current).then_some(JointPoint { costs, ..trial })
+    })
+    .map_or(Newton::NoStep(NoNewtonStep::NoDecrease), |to| {
+      Newton::Step(JointStep {
+        to,
+        predicted_gain: step.gain,
+      })
+    })
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Newton<S> {
+  Step(S),
+  NoStep(NoNewtonStep),
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct JointBounds {
+  pub(crate) u: Vec<SearchRange>,
+  pub(crate) v: SearchRange,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct JointStep {
+  pub(crate) to: JointPoint,
+  pub(crate) predicted_gain: f64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct JointPoint {
+  pub(crate) u: Vec<f64>,
+  pub(crate) v: f64,
+  pub(crate) costs: Vec<f64>,
+}
+
+#[derive(Clone, Debug)]
+struct GroupState {
+  rates: Vec<f64>,
+  shape: f64,
+  costs: Vec<f64>,
+  cases: Vec<Option<RateCase>>,
+}
+
 fn shift(u: &[f64], moving: &[bool], by: impl Fn(usize) -> f64) -> Vec<f64> {
   izip!(0.., u, moving)
     .map(|(member, &u, &moving)| if moving { u + by(member) } else { u })
@@ -556,6 +546,16 @@ fn newton_step(samples: &Samples, moving: &[bool], h: f64) -> Result<NewtonStep,
     return Err(NoNewtonStep::SmallGain);
   }
   Ok(NewtonStep { p_u, p_v, gain })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NoNewtonStep {
+  RateAtRangeEnd,
+  OutsideBounds,
+  NotFinite,
+  NotPositiveDefinite,
+  SmallGain,
+  NoDecrease,
 }
 
 #[derive(Clone, Debug)]

@@ -54,28 +54,6 @@ pub fn run_inputs(command: AppCommand, settings: &Map<String, Value>) -> Result<
   )
 }
 
-pub(crate) fn run_outputs(
-  request: &OutputRequest,
-  by_selection: &BTreeMap<OutputSelection, Vec<PathBuf>>,
-) -> Vec<RunPath> {
-  let given = request.given_selections();
-  by_selection
-    .iter()
-    .flat_map(|(selection, paths)| {
-      let setting = if given.contains(selection) {
-        selection.setting_key()
-      } else {
-        OUTPUT_ALL_KEY.to_owned()
-      };
-      paths.iter().map(move |path| RunPath {
-        setting: setting.clone(),
-        path: path.to_string_lossy().into_owned(),
-        role: PathRole::Output,
-      })
-    })
-    .collect()
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct RunPaths {
   pub(crate) inputs: Vec<RunPath>,
@@ -136,35 +114,26 @@ impl RunPaths {
   }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RunPath {
-  pub setting: String,
-  pub path: String,
-  pub role: PathRole,
-}
-
-impl RunPath {
-  pub fn is_stdio(&self) -> bool {
-    match self.role {
-      PathRole::Input | PathRole::InputTemplate => is_path_stdin(&self.path),
-      PathRole::Output => is_path_stdout(&self.path),
-    }
-  }
-
-  fn expanded(&self, path: &Path) -> Self {
-    Self {
-      setting: self.setting.clone(),
-      path: path.to_string_lossy().into_owned(),
-      role: match self.role {
-        PathRole::Input | PathRole::InputTemplate => PathRole::Input,
-        PathRole::Output => PathRole::Output,
-      },
-    }
-  }
-
-  fn opened(&self) -> Result<PathBuf, Report> {
-    Ok(opened_path(&absolute_path(&self.path)?))
-  }
+pub(crate) fn run_outputs(
+  request: &OutputRequest,
+  by_selection: &BTreeMap<OutputSelection, Vec<PathBuf>>,
+) -> Vec<RunPath> {
+  let given = request.given_selections();
+  by_selection
+    .iter()
+    .flat_map(|(selection, paths)| {
+      let setting = if given.contains(selection) {
+        selection.setting_key()
+      } else {
+        OUTPUT_ALL_KEY.to_owned()
+      };
+      paths.iter().map(move |path| RunPath {
+        setting: setting.clone(),
+        path: path.to_string_lossy().into_owned(),
+        role: PathRole::Output,
+      })
+    })
+    .collect()
 }
 
 fn reject_repeated_standard_input(inputs: &[RunPath]) -> Result<(), Report> {
@@ -216,6 +185,37 @@ fn reject_overwritten_inputs<'a>(
     }
   }
   Ok(())
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RunPath {
+  pub setting: String,
+  pub path: String,
+  pub role: PathRole,
+}
+
+impl RunPath {
+  pub fn is_stdio(&self) -> bool {
+    match self.role {
+      PathRole::Input | PathRole::InputTemplate => is_path_stdin(&self.path),
+      PathRole::Output => is_path_stdout(&self.path),
+    }
+  }
+
+  fn expanded(&self, path: &Path) -> Self {
+    Self {
+      setting: self.setting.clone(),
+      path: path.to_string_lossy().into_owned(),
+      role: match self.role {
+        PathRole::Input | PathRole::InputTemplate => PathRole::Input,
+        PathRole::Output => PathRole::Output,
+      },
+    }
+  }
+
+  fn opened(&self) -> Result<PathBuf, Report> {
+    Ok(opened_path(&absolute_path(&self.path)?))
+  }
 }
 
 #[cfg_attr(

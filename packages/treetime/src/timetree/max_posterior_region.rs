@@ -62,63 +62,9 @@ pub(crate) fn posterior_survival(
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum SurvivalLevel {
-  Below(f64),
-  Above(f64),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum MaxPosteriorRegion {
   Point,
   Grid(PosteriorRegion),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PosteriorRegion {
-  pub lower: f64,
-  pub upper: f64,
-  pub peak: PeakLocation,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PeakLocation {
-  Earliest,
-  Interior,
-  Latest,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct PosteriorSurvival {
-  pub t: Vec<f64>,
-  pub survival: Vec<f64>,
-}
-
-impl PosteriorSurvival {
-  fn point(t: f64) -> Self {
-    Self {
-      t: vec![t],
-      survival: vec![0.0],
-    }
-  }
-
-  pub(crate) fn push(&mut self, t: f64, survival: f64) {
-    let later = self.t.last().is_none_or(|&last| t > last);
-    let lower = self.survival.last().is_none_or(|&last| survival < last);
-    if later && lower {
-      self.t.push(t);
-      self.survival.push(survival);
-    }
-  }
-
-  pub(crate) fn with_unit_ends(mut self) -> Self {
-    if let [first, .., last] = self.survival.as_mut_slice() {
-      *first = 1.0;
-      *last = 0.0;
-    } else {
-      self.survival = vec![0.0];
-    }
-    self
-  }
 }
 
 enum Posterior {
@@ -141,17 +87,6 @@ impl Posterior {
         return make_internal_error!("A point or range distribution has no time bounds");
       },
     })
-  }
-}
-
-fn posterior_fractions(profile: &MassProfile) -> Result<MassFractions<'_>, Report> {
-  match profile.fractions(TailMass::ZeroWhereUndefined) {
-    Some(fractions) => Ok(fractions),
-    None => make_error!(
-      "Posterior on [{}, {}] has no probability mass",
-      profile.x_min(),
-      profile.x_max()
-    ),
   }
 }
 
@@ -197,6 +132,57 @@ fn function_survival(function: &DistributionFunction, levels: &[SurvivalLevel]) 
     survival.push(t, fractions.survival(t));
   }
   Ok(survival.with_unit_ends())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum SurvivalLevel {
+  Below(f64),
+  Above(f64),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct PosteriorSurvival {
+  pub t: Vec<f64>,
+  pub survival: Vec<f64>,
+}
+
+impl PosteriorSurvival {
+  fn point(t: f64) -> Self {
+    Self {
+      t: vec![t],
+      survival: vec![0.0],
+    }
+  }
+
+  pub(crate) fn push(&mut self, t: f64, survival: f64) {
+    let later = self.t.last().is_none_or(|&last| t > last);
+    let lower = self.survival.last().is_none_or(|&last| survival < last);
+    if later && lower {
+      self.t.push(t);
+      self.survival.push(survival);
+    }
+  }
+
+  pub(crate) fn with_unit_ends(mut self) -> Self {
+    if let [first, .., last] = self.survival.as_mut_slice() {
+      *first = 1.0;
+      *last = 0.0;
+    } else {
+      self.survival = vec![0.0];
+    }
+    self
+  }
+}
+
+fn posterior_fractions(profile: &MassProfile) -> Result<MassFractions<'_>, Report> {
+  match profile.fractions(TailMass::ZeroWhereUndefined) {
+    Some(fractions) => Ok(fractions),
+    None => make_error!(
+      "Posterior on [{}, {}] has no probability mass",
+      profile.x_min(),
+      profile.x_max()
+    ),
+  }
 }
 
 fn function_max_posterior_region(function: &DistributionFunction, fraction: f64) -> Result<PosteriorRegion, Report> {
@@ -266,37 +252,6 @@ fn local_max_posterior_region(
     upper: region.upper,
     peak: PeakLocation::Interior,
   })
-}
-
-#[derive(Clone, Copy)]
-struct BoundaryMass {
-  left: bool,
-  right: bool,
-}
-
-#[derive(Clone, Copy)]
-struct EdgeCells {
-  left: Option<EdgeCell>,
-  right: Option<EdgeCell>,
-}
-
-impl EdgeCells {
-  fn of(function: &DistributionFunction) -> Result<Self, Report> {
-    let last_cell = function.y().len() - 2;
-    let left = function.edge_cell(0)?.filter(|cell| cell.edge.t <= cell.anchor.t);
-    let right = function
-      .edge_cell(last_cell)?
-      .filter(|cell| cell.edge.t > cell.anchor.t);
-    Ok(Self { left, right })
-  }
-
-  fn peak_cell(self, grid_peak: f64) -> Option<(Side, EdgeCell, GridEdge)> {
-    [(Side::Left, self.left), (Side::Right, self.right)]
-      .into_iter()
-      .filter_map(|(side, cell)| cell.and_then(|cell| cell.mode().map(|mode| (side, cell, mode))))
-      .filter(|(_, _, mode)| mode.y < grid_peak)
-      .min_by_key(|(_, _, mode)| OrderedFloat(mode.y))
-  }
 }
 
 fn grid_peak_sides(
@@ -394,6 +349,37 @@ fn cell_peak_sides(
   })
 }
 
+#[derive(Clone, Copy)]
+struct BoundaryMass {
+  left: bool,
+  right: bool,
+}
+
+#[derive(Clone, Copy)]
+struct EdgeCells {
+  left: Option<EdgeCell>,
+  right: Option<EdgeCell>,
+}
+
+impl EdgeCells {
+  fn of(function: &DistributionFunction) -> Result<Self, Report> {
+    let last_cell = function.y().len() - 2;
+    let left = function.edge_cell(0)?.filter(|cell| cell.edge.t <= cell.anchor.t);
+    let right = function
+      .edge_cell(last_cell)?
+      .filter(|cell| cell.edge.t > cell.anchor.t);
+    Ok(Self { left, right })
+  }
+
+  fn peak_cell(self, grid_peak: f64) -> Option<(Side, EdgeCell, GridEdge)> {
+    [(Side::Left, self.left), (Side::Right, self.right)]
+      .into_iter()
+      .filter_map(|(side, cell)| cell.and_then(|cell| cell.mode().map(|mode| (side, cell, mode))))
+      .filter(|(_, _, mode)| mode.y < grid_peak)
+      .min_by_key(|(_, _, mode)| OrderedFloat(mode.y))
+  }
+}
+
 fn first_hard_cell(
   function: &DistributionFunction,
   cells: impl Iterator<Item = usize>,
@@ -430,6 +416,20 @@ fn check_region_mass(
     );
   }
   Ok(())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PosteriorRegion {
+  pub lower: f64,
+  pub upper: f64,
+  pub peak: PeakLocation,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PeakLocation {
+  Earliest,
+  Interior,
+  Latest,
 }
 
 fn ulp(x: f64) -> f64 {
@@ -584,22 +584,6 @@ struct Interval {
   upper: f64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum LevelBound {
-  Below,
-  At,
-}
-
-impl LevelBound {
-  fn of(level: f64, above: f64) -> Self {
-    if level >= above {
-      LevelBound::Below
-    } else {
-      LevelBound::At
-    }
-  }
-}
-
 struct LevelSide {
   t: Array1<f64>,
   y: Array1<f64>,
@@ -679,6 +663,22 @@ impl LevelSide {
       Some(BoundaryBehavior::Linear(law)) => law.position_at(edge, level, self.side),
       Some(BoundaryBehavior::HardApproach(law)) => law.position_at(edge, level),
       Some(BoundaryBehavior::Error | BoundaryBehavior::Hard | BoundaryBehavior::HardEdgeCell(_)) | None => edge.t,
+    }
+  }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LevelBound {
+  Below,
+  At,
+}
+
+impl LevelBound {
+  fn of(level: f64, above: f64) -> Self {
+    if level >= above {
+      LevelBound::Below
+    } else {
+      LevelBound::At
     }
   }
 }

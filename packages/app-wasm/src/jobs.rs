@@ -133,17 +133,6 @@ impl RunExecutor for JobExecutor {
   }
 }
 
-#[wasm_bindgen(getter_with_clone)]
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct JobOrder {
-  pub kind: String,
-  #[wasm_bindgen(js_name = runId)]
-  pub run_id: String,
-  pub job: Option<String>,
-  #[wasm_bindgen(js_name = inputPaths)]
-  pub input_paths: Vec<String>,
-}
-
 #[derive(Default)]
 struct JobQueue {
   orders: Vec<QueuedOrder>,
@@ -167,4 +156,15 @@ fn start_order(prepared: &PreparedRun) -> Result<JobOrder, Report> {
       .map(|input| input.path.to_string_lossy().into_owned())
       .collect_vec(),
   })
+}
+
+#[wasm_bindgen(getter_with_clone)]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JobOrder {
+  pub kind: String,
+  #[wasm_bindgen(js_name = runId)]
+  pub run_id: String,
+  pub job: Option<String>,
+  #[wasm_bindgen(js_name = inputPaths)]
+  pub input_paths: Vec<String>,
 }

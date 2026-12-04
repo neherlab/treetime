@@ -42,27 +42,6 @@ pub(crate) fn minimize_with_expanding_bracket(
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct SearchRange {
-  pub(crate) lower: f64,
-  pub(crate) upper: f64,
-  pub(crate) step: f64,
-  pub(crate) abs_tol: f64,
-}
-
-impl SearchRange {
-  pub(crate) fn clamp(&self, x: f64) -> f64 {
-    x.clamp(self.lower, self.upper)
-  }
-
-  pub(crate) const fn end(&self, end: RangeEnd) -> f64 {
-    match end {
-      RangeEnd::Lower => self.lower,
-      RangeEnd::Upper => self.upper,
-    }
-  }
-}
-
-#[derive(Clone, Copy, Debug)]
 pub(crate) struct Minimum {
   pub(crate) x: f64,
   pub(crate) cost: f64,
@@ -81,21 +60,6 @@ pub(crate) struct OuterCosts {
 pub(crate) enum MinimumAt {
   Interior,
   End(RangeEnd),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum RangeEnd {
-  Lower,
-  Upper,
-}
-
-impl RangeEnd {
-  pub(crate) const fn opposite(self) -> Self {
-    match self {
-      Self::Lower => Self::Upper,
-      Self::Upper => Self::Lower,
-    }
-  }
 }
 
 fn bracket_minimum(
@@ -247,6 +211,47 @@ fn minimize_in_bracket(
 }
 
 #[derive(Clone, Copy, Debug)]
+pub(crate) struct SearchRange {
+  pub(crate) lower: f64,
+  pub(crate) upper: f64,
+  pub(crate) step: f64,
+  pub(crate) abs_tol: f64,
+}
+
+impl SearchRange {
+  pub(crate) fn clamp(&self, x: f64) -> f64 {
+    x.clamp(self.lower, self.upper)
+  }
+
+  pub(crate) const fn end(&self, end: RangeEnd) -> f64 {
+    match end {
+      RangeEnd::Lower => self.lower,
+      RangeEnd::Upper => self.upper,
+    }
+  }
+}
+
+enum Bracket {
+  End(Point, RangeEnd),
+  Interior { a: Point, b: Point, c: Point },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RangeEnd {
+  Lower,
+  Upper,
+}
+
+impl RangeEnd {
+  pub(crate) const fn opposite(self) -> Self {
+    match self {
+      Self::Lower => Self::Upper,
+      Self::Upper => Self::Lower,
+    }
+  }
+}
+
+#[derive(Clone, Copy, Debug)]
 struct Point {
   x: f64,
   f: f64,
@@ -256,15 +261,6 @@ impl Point {
   fn at(x: f64, cost: &impl Fn(f64) -> Result<f64, Report>) -> Result<Self, Report> {
     Ok(Self { x, f: cost(x)? })
   }
-}
-
-enum Bracket {
-  End(Point, RangeEnd),
-  Interior { a: Point, b: Point, c: Point },
-}
-
-struct BracketCost<'a, F> {
-  cost: &'a F,
 }
 
 impl<F> CostFunction for &BracketCost<'_, F>
@@ -277,4 +273,8 @@ where
   fn cost(&self, x: &Self::Param) -> Result<Self::Output, Error> {
     (self.cost)(*x).map_err(|e| Error::msg(format!("{e:#}")))
   }
+}
+
+struct BracketCost<'a, F> {
+  cost: &'a F,
 }

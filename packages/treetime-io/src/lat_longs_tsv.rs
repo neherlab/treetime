@@ -41,12 +41,6 @@ impl LatLongs {
   }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Coordinates {
-  pub latitude: f64,
-  pub longitude: f64,
-}
-
 fn location(line: &str) -> Result<Option<((String, String), Coordinates)>, Report> {
   let trimmed = line.trim();
   if trimmed.is_empty() || trimmed.starts_with('#') {
@@ -68,6 +62,12 @@ fn location(line: &str) -> Result<Option<((String, String), Coordinates)>, Repor
     longitude: degrees("longitude", longitude, &LONGITUDES)?,
   };
   Ok(Some(((resolution.to_lowercase(), name.to_lowercase()), coordinates)))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Coordinates {
+  pub latitude: f64,
+  pub longitude: f64,
 }
 
 fn degrees(what: &str, text: &str, range: &RangeInclusive<f64>) -> Result<f64, Report> {

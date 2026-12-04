@@ -34,26 +34,6 @@ use treetime_io::tree::segment_trees_read_files;
 use treetime_schema::schema_defaults;
 use treetime_utils::error::report_to_string;
 
-pub(crate) fn read_tree_and_sources(
-  tree: &Path,
-  newick_dialect: NewickDialect,
-  sequences: &SequenceInputs,
-  model: &GtrModel,
-  cancel: &dyn Cancel,
-  stages: &dyn StageSink,
-  log: &dyn LogSink,
-) -> Result<TreeAndSources, Report> {
-  cancel.check()?;
-  stages.report("Reading input", 0.0, "");
-  let tree = read_input_tree(tree, newick_dialect, log)?;
-  let SequenceSources { alignments, partitions } = sequences.read_partitions(model, &tree.graph, &tree.names, log)?;
-  Ok(TreeAndSources {
-    tree,
-    sources: alignments,
-    partitions,
-  })
-}
-
 pub(crate) fn read_tree_input_and_sources(
   tree_input: &TreeInput,
   newick_dialect: NewickDialect,
@@ -74,6 +54,26 @@ pub(crate) fn read_tree_input_and_sources(
       Ok((tree_and_sources, Some(scopes)))
     },
   }
+}
+
+pub(crate) fn read_tree_and_sources(
+  tree: &Path,
+  newick_dialect: NewickDialect,
+  sequences: &SequenceInputs,
+  model: &GtrModel,
+  cancel: &dyn Cancel,
+  stages: &dyn StageSink,
+  log: &dyn LogSink,
+) -> Result<TreeAndSources, Report> {
+  cancel.check()?;
+  stages.report("Reading input", 0.0, "");
+  let tree = read_input_tree(tree, newick_dialect, log)?;
+  let SequenceSources { alignments, partitions } = sequences.read_partitions(model, &tree.graph, &tree.names, log)?;
+  Ok(TreeAndSources {
+    tree,
+    sources: alignments,
+    partitions,
+  })
 }
 
 fn read_segment_trees_and_sources(

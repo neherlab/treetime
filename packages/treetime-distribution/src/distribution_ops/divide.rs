@@ -252,10 +252,7 @@ fn division_side_tail(side: Side, dividend: HardDomain, divisor: HardDomain) -> 
         dividend_bound,
         divisor_bound,
         dividend_bound.abs().max(divisor_bound.abs()),
-      ) || match side {
-        Side::Left => dividend_bound >= divisor_bound,
-        Side::Right => dividend_bound <= divisor_bound,
-      };
+      ) || side.is_at_or_inside(dividend_bound, divisor_bound);
       if dividend_inner {
         DivisionSideTail::Fixed(division_hard_tail(dividend_tail, dividend_bound, divisor_tail)?)
       } else {

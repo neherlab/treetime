@@ -19,12 +19,6 @@ use treetime_io::nwk::{NwkParse, TREE_DIALECT_DEFAULT};
 use treetime_io::tree::tree_read_file;
 use treetime_schema::{schema_defaults, skip_serializing_optionals};
 
-static TREE_DIALECTS: LazyLock<Vec<TreeDialectArg>> =
-  LazyLock::new(|| NewickDialect::pairs().map(TreeDialectArg).collect());
-
-static TREE_DIALECT_NAMES: LazyLock<Vec<String>> =
-  LazyLock::new(|| TREE_DIALECTS.iter().map(ToString::to_string).collect());
-
 pub fn read_input_tree(path: &Path, dialect: NewickDialect, log: &dyn LogSink) -> Result<NwkParse, Report> {
   let parse = tree_read_file(path, dialect)?;
   warn_duplicate_names(
@@ -59,51 +53,6 @@ pub struct TreeArgs {
   pub tree: Option<PathBuf>,
 }
 
-/// Segment trees and their alignments, for genomes whose segments have different trees.
-#[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize)]
-#[schemars(default, deny_unknown_fields)]
-#[schemars(transform = schema_defaults::<Self>)]
-#[deser(default, deny_unknown_fields)]
-#[cfg_attr(feature = "clap", derive(clap::Args))]
-pub struct SegmentArgs {
-  /// Trees of the genome segments, one Newick or Nexus file per segment, merged into one graph by node name
-  ///
-  /// Every node of every tree needs a name, unique within its tree; a name that occurs in several trees is one node
-  /// of the graph. A node that a segment only passes through stays in that segment's tree as a node with one child.
-  /// An edge shared by several trees gets the mean of their branch lengths. Use instead of `--tree`, together with
-  /// `--segment-alignments`. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
-  #[cfg_attr(
-    feature = "clap",
-    clap(
-      long,
-      num_args = 1..,
-      value_delimiter = ',',
-      value_hint = ValueHint::FilePath,
-      hide_short_help = true,
-      help_heading = "Input data"
-    )
-  )]
-  #[schemars(extend("x-path" = "input"))]
-  pub segment_trees: Vec<PathBuf>,
-
-  /// Aligned FASTA input of the genome segments, one file per `--segment-trees` file, in the same order
-  ///
-  /// Use instead of `--alignment`. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
-  #[cfg_attr(
-    feature = "clap",
-    clap(
-      long,
-      num_args = 1..,
-      value_delimiter = ',',
-      value_hint = ValueHint::FilePath,
-      hide_short_help = true,
-      help_heading = "Input data"
-    )
-  )]
-  #[schemars(extend("x-path" = "input"))]
-  pub segment_alignments: Vec<PathBuf>,
-}
-
 /// Newick dialect of the tree inputs, shared by every command that reads a tree.
 #[derive(Debug, Clone, Copy, SmartDefault, JsonSchema, Serialize, Deserialize)]
 #[deser(skip_serializing_optionals)]
@@ -127,6 +76,12 @@ pub struct TreeDialectArgs {
   #[deser(as = DisplayFromStr)]
   pub newick_dialect: TreeDialectArg,
 }
+
+static TREE_DIALECTS: LazyLock<Vec<TreeDialectArg>> =
+  LazyLock::new(|| NewickDialect::pairs().map(TreeDialectArg).collect());
+
+static TREE_DIALECT_NAMES: LazyLock<Vec<String>> =
+  LazyLock::new(|| TREE_DIALECTS.iter().map(ToString::to_string).collect());
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Display, FromStr)]
 pub struct TreeDialectArg(NewickDialect);
@@ -174,25 +129,6 @@ impl clap::ValueEnum for TreeDialectArg {
   }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum TreeInput {
-  Tree(PathBuf),
-  Segments(Vec<PathBuf>),
-}
-
-impl TreeInput {
-  pub fn tree(&self) -> Option<&Path> {
-    match self {
-      Self::Tree(tree) => Some(tree),
-      Self::Segments(_) => None,
-    }
-  }
-
-  pub fn is_segments(&self) -> bool {
-    matches!(self, Self::Segments(_))
-  }
-}
-
 pub(crate) fn resolve_tree_input(
   tree: Option<PathBuf>,
   alignment: Vec<PathBuf>,
@@ -236,4 +172,68 @@ pub(crate) fn resolve_tree_input(
     ));
   }
   Ok((TreeInput::Segments(segment_trees), segment_alignments))
+}
+
+/// Segment trees and their alignments, for genomes whose segments have different trees.
+#[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize)]
+#[schemars(default, deny_unknown_fields)]
+#[schemars(transform = schema_defaults::<Self>)]
+#[deser(default, deny_unknown_fields)]
+#[cfg_attr(feature = "clap", derive(clap::Args))]
+pub struct SegmentArgs {
+  /// Trees of the genome segments, one Newick or Nexus file per segment, merged into one graph by node name
+  ///
+  /// Every node of every tree needs a name, unique within its tree; a name that occurs in several trees is one node
+  /// of the graph. A node that a segment only passes through stays in that segment's tree as a node with one child.
+  /// An edge shared by several trees gets the mean of their branch lengths. Use instead of `--tree`, together with
+  /// `--segment-alignments`. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
+  #[cfg_attr(
+    feature = "clap",
+    clap(
+      long,
+      num_args = 1..,
+      value_delimiter = ',',
+      value_hint = ValueHint::FilePath,
+      hide_short_help = true,
+      help_heading = "Input data"
+    )
+  )]
+  #[schemars(extend("x-path" = "input"))]
+  pub segment_trees: Vec<PathBuf>,
+
+  /// Aligned FASTA input of the genome segments, one file per `--segment-trees` file, in the same order
+  ///
+  /// Use instead of `--alignment`. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
+  #[cfg_attr(
+    feature = "clap",
+    clap(
+      long,
+      num_args = 1..,
+      value_delimiter = ',',
+      value_hint = ValueHint::FilePath,
+      hide_short_help = true,
+      help_heading = "Input data"
+    )
+  )]
+  #[schemars(extend("x-path" = "input"))]
+  pub segment_alignments: Vec<PathBuf>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TreeInput {
+  Tree(PathBuf),
+  Segments(Vec<PathBuf>),
+}
+
+impl TreeInput {
+  pub fn tree(&self) -> Option<&Path> {
+    match self {
+      Self::Tree(tree) => Some(tree),
+      Self::Segments(_) => None,
+    }
+  }
+
+  pub fn is_segments(&self) -> bool {
+    matches!(self, Self::Segments(_))
+  }
 }

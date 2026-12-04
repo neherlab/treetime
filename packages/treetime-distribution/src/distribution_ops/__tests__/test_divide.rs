@@ -1,5 +1,5 @@
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
   use self::helpers::{end_index, end_tail, hard_end, power_law_to_hard_end, power_law_values};
   use crate::Distribution;
   use crate::distribution_core::function::DistributionFunction;
@@ -417,7 +417,7 @@ mod tests {
     );
   }
 
-  mod helpers {
+  pub(crate) mod helpers {
     use crate::distribution_core::function::DistributionFunction;
     use ndarray::Array1;
     use treetime_grid::{BoundaryBehavior, HardApproachLaw, Side};
@@ -433,9 +433,21 @@ mod tests {
         b: exponent,
       });
       let f = DistributionFunction::from_range_values((0.0, 1.0), y).unwrap();
+      with_tail_on(f, side, law)
+    }
+
+    pub(crate) fn with_tail_on(
+      function: DistributionFunction,
+      side: Side,
+      tail: BoundaryBehavior,
+    ) -> DistributionFunction {
       match side {
-        Side::Left => f.with_left_extrap(law).with_right_extrap(BoundaryBehavior::Hard),
-        Side::Right => f.with_left_extrap(BoundaryBehavior::Hard).with_right_extrap(law),
+        Side::Left => function
+          .with_left_extrap(tail)
+          .with_right_extrap(BoundaryBehavior::Hard),
+        Side::Right => function
+          .with_left_extrap(BoundaryBehavior::Hard)
+          .with_right_extrap(tail),
       }
     }
 

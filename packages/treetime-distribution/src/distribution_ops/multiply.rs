@@ -265,14 +265,10 @@ fn compose_multiplication_tail(
   a: BoundaryBehavior,
   b: BoundaryBehavior,
 ) -> Result<BoundaryBehavior, Report> {
-  let inner = |a_at: f64, b_at: f64| match side {
-    Side::Left => a_at >= b_at,
-    Side::Right => a_at <= b_at,
-  };
   match (a, b) {
     (BoundaryBehavior::Error, _) | (_, BoundaryBehavior::Error) => Ok(BoundaryBehavior::Error),
     (BoundaryBehavior::HardEdgeCell(a_law), BoundaryBehavior::HardEdgeCell(b_law)) => {
-      let inner_law = if inner(a_law.t_edge, b_law.t_edge) {
+      let inner_law = if side.is_at_or_inside(a_law.t_edge, b_law.t_edge) {
         a_law
       } else {
         b_law
@@ -290,7 +286,7 @@ fn compose_multiplication_tail(
           cell.t_edge
         );
       }
-      Ok(if inner(cell.t_edge, approach.t_hard) {
+      Ok(if side.is_at_or_inside(cell.t_edge, approach.t_hard) {
         BoundaryBehavior::HardEdgeCell(cell)
       } else {
         BoundaryBehavior::HardApproach(approach)

@@ -64,13 +64,15 @@ mod tests {
     #[values(Representation::Dense, Representation::Sparse)] representation: Representation,
   ) -> Result<(), Report> {
     let model = GtrModel::F81(F81Params { pi: Some(pi), ..F81Params::default() });
+    let impute = false;
+    let report_unknown = true;
     let Reconstructed { sequences, .. } = reconstruct(
       "((L1:0.1,L2:0.15)X:0.2,L3:0.3)root;",
       ">L1\nNNNN\n>L2\nNNNN\n>L3\nNNNN\n",
       ReconstructionMethod::Marginal(representation),
       &model,
-      false,
-      true,
+      impute,
+      report_unknown,
     )?;
     assert_eq!((expected, expected), (sequences["root"].as_str(), sequences["X"].as_str()));
     Ok(())
@@ -81,13 +83,15 @@ mod tests {
   fn test_equal_equilibrium_frequencies_resolve_to_the_first_state(
     #[values(Representation::Dense, Representation::Sparse)] representation: Representation,
   ) -> Result<(), Report> {
+    let impute = false;
+    let report_unknown = true;
     let Reconstructed { sequences, .. } = reconstruct(
       "((L1:0.1,L2:0.15)X:0.2,L3:0.3)root;",
       ">L1\nACNNGT\n>L2\nAGNNGT\n>L3\nACNNGA\n",
       ReconstructionMethod::Marginal(representation),
       &GtrModel::JC69(JC69Params::default()),
-      false,
-      true,
+      impute,
+      report_unknown,
     )?;
     assert_eq!(
       ("ACAAGT", "ACAAGT"),

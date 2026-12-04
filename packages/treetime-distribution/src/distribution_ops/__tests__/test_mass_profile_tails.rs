@@ -1,9 +1,10 @@
 #[cfg(test)]
 mod tests {
+  use crate::distribution_ops::__tests__::test_mass_profile::tests::helpers::function;
   use crate::distribution_ops::mass_profile::{MassProfile, TailMass};
   use crate::{BoundaryBehavior, DistributionFunction};
   use eyre::Report;
-  use ndarray::{Array1, array};
+  use ndarray::array;
   use rstest::rstest;
   use treetime_grid::{HardApproachLaw, Side, SoftTailLaw};
   use treetime_utils::pretty_assert_relative_eq;
@@ -14,7 +15,7 @@ mod tests {
 
   #[test]
   fn test_mass_profile_neg_log_mass_beyond_error_side_is_error() -> Result<(), Report> {
-    let f = helpers::function((0.0, 1.0), array![0.0, 2.0], HARD, BoundaryBehavior::Error)?;
+    let f = function((0.0, 1.0), array![0.0, 2.0], HARD, BoundaryBehavior::Error)?;
     assert_error!(
       MassProfile::new(&f)?.neg_log_mass_between(0.5, 1.5),
       "Mass between 0.5 and 1.5 reaches above the grid edge 1, where the right side has no tail law"
@@ -33,7 +34,7 @@ mod tests {
     #[case] right: BoundaryBehavior,
     #[case] outward: f64,
   ) -> Result<(), Report> {
-    let profile = MassProfile::new(&helpers::function(range, array![0.0, 0.0], left, right)?)?;
+    let profile = MassProfile::new(&function(range, array![0.0, 0.0], left, right)?)?;
     let fractions = profile.fractions(TailMass::Required).unwrap();
     let total = 1.0 + 1.0 / 3.0;
     let fraction_within = |delta: f64| delta.powi(3) / 3.0 / total;
@@ -71,8 +72,8 @@ mod tests {
     #[case] (a, b): (f64, f64),
   ) -> Result<(), Report> {
     let f = match side {
-      Side::Left => helpers::function((1e12, 1e12 + 1.0), array![0.0, 0.0], HARD_APPROACH_AT_0, HARD)?,
-      Side::Right => helpers::function((-1e12 - 1.0, -1e12), array![0.0, 0.0], HARD, HARD_APPROACH_AT_0)?,
+      Side::Left => function((1e12, 1e12 + 1.0), array![0.0, 0.0], HARD_APPROACH_AT_0, HARD)?,
+      Side::Right => function((-1e12 - 1.0, -1e12), array![0.0, 0.0], HARD, HARD_APPROACH_AT_0)?,
     };
     let (delta_near, delta_far) = match side {
       Side::Left => (b, a),
@@ -125,8 +126,8 @@ mod tests {
       BoundaryBehavior::Linear(SoftTailLaw { slope: -0.5 }),
       BoundaryBehavior::Linear(SoftTailLaw { slope: 2.0 }),
     );
-    let normalized = helpers::function((0.0, 2.0), array![0.5, 0.0, 1.5], tails.0, tails.1)?;
-    let shifted = helpers::function((0.0, 2.0), array![1000.5, 1000.0, 1001.5], tails.0, tails.1)?;
+    let normalized = function((0.0, 2.0), array![0.5, 0.0, 1.5], tails.0, tails.1)?;
+    let shifted = function((0.0, 2.0), array![1000.5, 1000.0, 1001.5], tails.0, tails.1)?;
     let normalized = MassProfile::new(&normalized)?;
     let shifted = MassProfile::new(&shifted)?;
     let total = normalized.fractions(TailMass::Required).unwrap().total();
@@ -158,7 +159,7 @@ mod tests {
     #[case] expected: f64,
   ) -> Result<(), Report> {
     let right = BoundaryBehavior::Linear(SoftTailLaw { slope });
-    let f = helpers::function((0.0, 1.0), array![0.0, 0.0], HARD, right)?;
+    let f = function((0.0, 1.0), array![0.0, 0.0], HARD, right)?;
     pretty_assert_abs_diff_eq!(-expected.ln(), MassProfile::new(&f)?.neg_log_mass_between(a, b)?, epsilon = 1e-15);
     Ok(())
   }
@@ -169,7 +170,7 @@ mod tests {
   #[case::flat_side(  BoundaryBehavior::Linear(SoftTailLaw { slope: 0.0 }))]
   #[trace]
   fn test_mass_profile_undefined_tail_mass_follows_policy(#[case] right: BoundaryBehavior) -> Result<(), Report> {
-    let f = helpers::function((0.0, 1.0), array![0.0, 2.0], HARD, right)?;
+    let f = function((0.0, 1.0), array![0.0, 2.0], HARD, right)?;
     let profile = MassProfile::new(&f)?;
     assert!(profile.fractions(TailMass::Required).is_none());
     let fractions = profile.fractions(TailMass::ZeroWhereUndefined).unwrap();
@@ -253,11 +254,11 @@ mod tests {
     let (f, (a, b)) = match side {
       Side::Left => {
         let left = BoundaryBehavior::Linear(SoftTailLaw { slope: -decay_rate });
-        (helpers::function((0.0, 1.0), array![0.0, 0.0], left, HARD)?, (-width, 0.0))
+        (function((0.0, 1.0), array![0.0, 0.0], left, HARD)?, (-width, 0.0))
       },
       Side::Right => {
         let right = BoundaryBehavior::Linear(SoftTailLaw { slope: decay_rate });
-        (helpers::function((-1.0, 0.0), array![0.0, 0.0], HARD, right)?, (0.0, width))
+        (function((-1.0, 0.0), array![0.0, 0.0], HARD, right)?, (0.0, width))
       },
     };
     let exponent = decay_rate * width;
@@ -272,7 +273,7 @@ mod tests {
   {
     let (t_hard, b, width) = (1e200, 2.0, 1e-120);
     let right = BoundaryBehavior::HardApproach(HardApproachLaw { t_hard, b });
-    let profile = MassProfile::new(&helpers::function((-1.0, 0.0), array![0.0, 0.0], HARD, right)?)?;
+    let profile = MassProfile::new(&function((-1.0, 0.0), array![0.0, 0.0], HARD, right)?)?;
     let expected = width - width * width / t_hard + width.powi(3) / (3.0 * t_hard * t_hard);
     pretty_assert_relative_eq!(
       -expected.ln(),
@@ -293,7 +294,7 @@ mod tests {
     #[case] right: BoundaryBehavior,
     #[case] (a, b): (f64, f64),
   ) -> Result<(), Report> {
-    let profile = MassProfile::new(&helpers::function(range, array![0.0, 0.0], left, right)?)?;
+    let profile = MassProfile::new(&function(range, array![0.0, 0.0], left, right)?)?;
     let expected = 6.321_205_588_285_58e-309;
     let expected_neg_log = 709.654_883_787_553_1;
     pretty_assert_relative_eq!(
@@ -306,7 +307,7 @@ mod tests {
 
   #[test]
   fn test_mass_profile_interval_beyond_error_side_is_error() -> Result<(), Report> {
-    let f = helpers::function((0.0, 1.0), array![0.0, 2.0], BoundaryBehavior::Error, HARD)?;
+    let f = function((0.0, 1.0), array![0.0, 2.0], BoundaryBehavior::Error, HARD)?;
     let profile = MassProfile::new(&f)?;
     assert_error!(
       profile.neg_log_mass_between(-0.5, 0.5),
@@ -323,7 +324,7 @@ mod tests {
 
   #[test]
   fn test_mass_profile_unordered_bounds_are_error() -> Result<(), Report> {
-    let f = helpers::function((0.0, 1.0), array![0.0, 2.0], HARD, HARD)?;
+    let f = function((0.0, 1.0), array![0.0, 2.0], HARD, HARD)?;
     assert_error!(
       MassProfile::new(&f)?.neg_log_mass_between(0.5, 0.25),
       "Mass between 0.5 and 0.25 requires ordered bounds"
@@ -333,7 +334,7 @@ mod tests {
 
   #[test]
   fn test_mass_profile_function_without_finite_peak_is_error() -> Result<(), Report> {
-    let f = helpers::function((0.0, 1.0), array![f64::INFINITY, f64::INFINITY], HARD, HARD)?;
+    let f = function((0.0, 1.0), array![f64::INFINITY, f64::INFINITY], HARD, HARD)?;
     assert_error!(
       MassProfile::new(&f),
       "Mass profile requires a finite peak ordinate, got inf"
@@ -342,7 +343,7 @@ mod tests {
   }
 
   mod helpers {
-    use super::{Array1, BoundaryBehavior, DistributionFunction, HARD, Report, Side, SoftTailLaw, array};
+    use super::{BoundaryBehavior, DistributionFunction, HARD, Report, Side, SoftTailLaw, array, function};
 
     pub(super) fn steep_cell_with_tail(slope: f64) -> Result<DistributionFunction, Report> {
       let right = BoundaryBehavior::Linear(SoftTailLaw { slope });
@@ -356,19 +357,6 @@ mod tests {
       let (tail_lo, tail_hi) = (a.max(1e-150) - 1e-150, b.max(1e-150) - 1e-150);
       let neg_log_tail = 800.0 + slope.ln() + slope * tail_lo - (-(-slope * (tail_hi - tail_lo)).exp_m1()).ln();
       neg_log_grid.min(neg_log_tail) - (-(neg_log_grid - neg_log_tail).abs()).exp().ln_1p()
-    }
-
-    pub(super) fn function(
-      range: (f64, f64),
-      y: Array1<f64>,
-      left: BoundaryBehavior,
-      right: BoundaryBehavior,
-    ) -> Result<DistributionFunction, Report> {
-      Ok(
-        DistributionFunction::from_range_values(range, y)?
-          .with_left_extrap(left)
-          .with_right_extrap(right),
-      )
     }
 
     pub(super) fn growing_tail(side: Side) -> Result<DistributionFunction, Report> {

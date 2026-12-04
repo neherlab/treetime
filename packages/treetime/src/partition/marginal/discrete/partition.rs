@@ -81,12 +81,6 @@ impl IndexedPartition for PartitionMarginalDiscrete {
   }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StateObservation {
-  Known(usize),
-  Unknown,
-}
-
 fn leaf_profile(observation: StateObservation, n_states: usize) -> Result<Array2<f64>, Report> {
   match observation {
     StateObservation::Known(index) if index >= n_states => {
@@ -97,4 +91,10 @@ fn leaf_profile(observation: StateObservation, n_states: usize) -> Result<Array2
     })),
     StateObservation::Unknown => Ok(Array2::ones((1, n_states))),
   }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StateObservation {
+  Known(usize),
+  Unknown,
 }

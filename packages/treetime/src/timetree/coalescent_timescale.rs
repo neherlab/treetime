@@ -106,6 +106,34 @@ pub(crate) fn build_coalescent_output(
   Ok(Some(output))
 }
 
+pub(crate) struct CoalescentSetup {
+  pub mode: CoalescentMode,
+  pub skyline_params: SkylineParams,
+  pub lineages: Option<LineageModel>,
+}
+
+impl CoalescentSetup {
+  pub(crate) fn prior_wanted(&self) -> bool {
+    self.mode.wants_prior()
+  }
+
+  pub(crate) fn rescale_fixed_timescale(&mut self, clock_rate: f64) {
+    let (CoalescentMode::Fixed(fixed), Some(lineages)) = (self.mode, self.lineages.as_mut()) else {
+      return;
+    };
+    let report = lineages.timescale.report.take();
+    lineages.timescale = CoalescentTimescale {
+      report,
+      ..CoalescentTimescale::constant(fixed.years(clock_rate))
+    };
+  }
+}
+
+pub(crate) struct LineageModel {
+  pub expectation: Arc<LineageExpectation>,
+  pub timescale: CoalescentTimescale,
+}
+
 pub(crate) struct CoalescentTimescale {
   pub schedule: PiecewiseConstantFn,
   pub report: Option<CoalescentTcReport>,
@@ -144,34 +172,6 @@ pub(crate) struct CoalescentTcReport {
 pub(crate) struct CoalescentReportBand {
   pub lower: Array1<f64>,
   pub upper: Array1<f64>,
-}
-
-pub(crate) struct CoalescentSetup {
-  pub mode: CoalescentMode,
-  pub skyline_params: SkylineParams,
-  pub lineages: Option<LineageModel>,
-}
-
-impl CoalescentSetup {
-  pub(crate) fn prior_wanted(&self) -> bool {
-    self.mode.wants_prior()
-  }
-
-  pub(crate) fn rescale_fixed_timescale(&mut self, clock_rate: f64) {
-    let (CoalescentMode::Fixed(fixed), Some(lineages)) = (self.mode, self.lineages.as_mut()) else {
-      return;
-    };
-    let report = lineages.timescale.report.take();
-    lineages.timescale = CoalescentTimescale {
-      report,
-      ..CoalescentTimescale::constant(fixed.years(clock_rate))
-    };
-  }
-}
-
-pub(crate) struct LineageModel {
-  pub expectation: Arc<LineageExpectation>,
-  pub timescale: CoalescentTimescale,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

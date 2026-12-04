@@ -42,23 +42,6 @@ pub(crate) fn reroot_date_free(
   )
 }
 
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum LengthsAdvice {
-  OptimizeTheTree,
-  InitialBranchLengths,
-}
-
-impl LengthsAdvice {
-  fn text(self) -> &'static str {
-    match self {
-      Self::OptimizeTheTree => "Give the tree branch lengths, for example with `treetime optimize`",
-      Self::InitialBranchLengths => {
-        "Use --initial-branch-lengths=auto to fill in missing values or 'always' to recompute all branch lengths"
-      },
-    }
-  }
-}
-
 fn require_valid_lengths(
   graph: &Graph,
   branch_lengths: &EdgeMap<Option<f64>>,
@@ -79,4 +62,21 @@ fn require_valid_lengths(
     invalid.join("\n  "),
     advice.text()
   )))
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum LengthsAdvice {
+  OptimizeTheTree,
+  InitialBranchLengths,
+}
+
+impl LengthsAdvice {
+  fn text(self) -> &'static str {
+    match self {
+      Self::OptimizeTheTree => "Give the tree branch lengths, for example with `treetime optimize`",
+      Self::InitialBranchLengths => {
+        "Use --initial-branch-lengths=auto to fill in missing values or 'always' to recompute all branch lengths"
+      },
+    }
+  }
 }

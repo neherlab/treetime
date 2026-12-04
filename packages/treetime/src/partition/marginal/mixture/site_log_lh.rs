@@ -13,15 +13,6 @@ use treetime_utils::make_internal_error;
 
 pub(crate) const INLINE_CATEGORIES: usize = 8;
 
-pub(crate) type CategoryValues = SmallVec<[f64; INLINE_CATEGORIES]>;
-
-#[derive(Clone, Debug)]
-pub(crate) struct DenseMixture {
-  pub(crate) site_log_lh: Array2<f64>,
-  pub(crate) posterior: Array2<f64>,
-  pub(crate) log_lh: LogLh,
-}
-
 pub(crate) fn dense_mixture(site_log_lh: &[Array1<f64>], weights: &Array1<f64>) -> Result<DenseMixture, Report> {
   let Some(length) = site_log_lh.first().map(Array1::len) else {
     return make_internal_error!("A rate mixture needs at least one category");
@@ -50,48 +41,10 @@ pub(crate) fn dense_mixture(site_log_lh: &[Array1<f64>], weights: &Array1<f64>) 
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct SparseSiteLogLh {
-  groups: SmallVec<[(AsciiChar, f64); 4]>,
-  sites: Vec<(usize, AsciiChar, f64)>,
-}
-
-impl SparseSiteLogLh {
-  pub(crate) fn from_pass(root: &SparseNodeState, backward: &EdgeMap<SparseEdgeBackward>, alphabet: &Alphabet) -> Self {
-    let scales = &root.profile.scales;
-    let sites = backward
-      .values()
-      .map(|edge| edge.msg_to_parent.scales.sites())
-      .chain([scales.sites()])
-      .map(|sites| sites.iter().copied())
-      .kmerge_by(|a, b| a.0 < b.0)
-      .coalesce(|(pos_a, a), (pos_b, b)| {
-        if pos_a == pos_b {
-          Ok((pos_a, a + b))
-        } else {
-          Err(((pos_a, a), (pos_b, b)))
-        }
-      })
-      .map(|(pos, offset)| {
-        let state = root.sequence[pos];
-        let base = if root.profile.variable.contains_key(pos) || !alphabet.is_canonical(state) {
-          0.0
-        } else {
-          scales.group(state)
-        };
-        (pos, state, offset + base)
-      })
-      .collect();
-    let groups = alphabet.canonical().map(|state| (state, scales.group(state))).collect();
-    Self { groups, sites }
-  }
-
-  fn group(&self, state: AsciiChar) -> f64 {
-    self
-      .groups
-      .iter()
-      .find(|(group_state, _)| *group_state == state)
-      .map_or(0.0, |(_, value)| *value)
-  }
+pub(crate) struct DenseMixture {
+  pub(crate) site_log_lh: Array2<f64>,
+  pub(crate) posterior: Array2<f64>,
+  pub(crate) log_lh: LogLh,
 }
 
 #[derive(Clone, Debug)]
@@ -101,13 +54,6 @@ pub(crate) struct SparseMixture {
   groups: SmallVec<[MixedSite; 4]>,
   patterns: Vec<MixedSite>,
   sites: Vec<(usize, usize)>,
-}
-
-#[derive(Clone, Debug)]
-pub(crate) struct MixedSite {
-  pub(crate) state: AsciiChar,
-  pub(crate) site_log_lh: CategoryValues,
-  pub(crate) posterior: CategoryValues,
 }
 
 impl SparseMixture {
@@ -217,6 +163,13 @@ impl SparseMixture {
     self.groups.iter().find(|group| group.state == state)
   }
 
+  #[cfg_attr(
+    dylint_lib = "custom",
+    expect(
+      result_defaulted,
+      reason = "`binary_search` returns the insertion point as `Err` for a site without its own pattern, which falls back to its state group"
+    )
+  )]
   pub(crate) fn site(&self, pos: usize, state: AsciiChar) -> Option<&MixedSite> {
     self
       .sites
@@ -235,6 +188,58 @@ impl SparseMixture {
   }
 }
 
+#[derive(Clone, Debug)]
+pub(crate) struct SparseSiteLogLh {
+  groups: SmallVec<[(AsciiChar, f64); 4]>,
+  sites: Vec<(usize, AsciiChar, f64)>,
+}
+
+impl SparseSiteLogLh {
+  pub(crate) fn from_pass(root: &SparseNodeState, backward: &EdgeMap<SparseEdgeBackward>, alphabet: &Alphabet) -> Self {
+    let scales = &root.profile.scales;
+    let sites = backward
+      .values()
+      .map(|edge| edge.msg_to_parent.scales.sites())
+      .chain([scales.sites()])
+      .map(|sites| sites.iter().copied())
+      .kmerge_by(|a, b| a.0 < b.0)
+      .coalesce(|(pos_a, a), (pos_b, b)| {
+        if pos_a == pos_b {
+          Ok((pos_a, a + b))
+        } else {
+          Err(((pos_a, a), (pos_b, b)))
+        }
+      })
+      .map(|(pos, offset)| {
+        let state = root.sequence[pos];
+        let base = if root.profile.variable.contains_key(pos) || !alphabet.is_canonical(state) {
+          0.0
+        } else {
+          scales.group(state)
+        };
+        (pos, state, offset + base)
+      })
+      .collect();
+    let groups = alphabet.canonical().map(|state| (state, scales.group(state))).collect();
+    Self { groups, sites }
+  }
+
+  fn group(&self, state: AsciiChar) -> f64 {
+    self
+      .groups
+      .iter()
+      .find(|(group_state, _)| *group_state == state)
+      .map_or(0.0, |(_, value)| *value)
+  }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct MixedSite {
+  pub(crate) state: AsciiChar,
+  pub(crate) site_log_lh: CategoryValues,
+  pub(crate) posterior: CategoryValues,
+}
+
 pub(crate) fn mix_site(
   log_weights: &ArrayView1<'_, f64>,
   site_log_lh: impl Iterator<Item = f64>,
@@ -248,3 +253,5 @@ pub(crate) fn mix_site(
   let total = max + terms.iter().map(|term| (term - max).exp()).sum::<f64>().ln();
   (total, terms.iter().map(|term| (term - total).exp()).collect())
 }
+
+pub(crate) type CategoryValues = SmallVec<[f64; INLINE_CATEGORIES]>;

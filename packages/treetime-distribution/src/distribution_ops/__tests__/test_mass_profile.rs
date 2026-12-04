@@ -1,5 +1,5 @@
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
   use crate::distribution_ops::mass_profile::{MassProfile, TailMass};
   use crate::{BoundaryBehavior, DistributionFunction};
   use eyre::Report;
@@ -436,10 +436,10 @@ mod tests {
     Ok(())
   }
 
-  mod helpers {
+  pub(crate) mod helpers {
     use super::{Array1, BoundaryBehavior, DistributionFunction, HardApproachLaw, Report, SoftTailLaw, array};
 
-    pub(super) fn function(
+    pub(crate) fn function(
       range: (f64, f64),
       y: Array1<f64>,
       left: BoundaryBehavior,

@@ -246,21 +246,6 @@ pub fn site_mutations<'a>(events: impl IntoIterator<Item = &'a MutationEvent>) -
     .collect()
 }
 
-#[derive(Clone, Copy, Debug, Ord, PartialOrd, Eq, PartialEq, CopyGetters)]
-#[getset(get_copy = "pub")]
-pub struct SiteMutation {
-  pos: usize,
-  reff: AsciiChar,
-  qry: AsciiChar,
-}
-
-impl SiteMutation {
-  pub fn label(&self, positions: PositionBase) -> Result<String, Report> {
-    let position = mutation_position(self.pos, positions)?;
-    Ok(format!("{}{position}{}", self.reff, self.qry))
-  }
-}
-
 #[derive(Clone, Debug, Ord, PartialOrd, Eq, PartialEq)]
 pub enum MutationEvent {
   Substitution(Sub),
@@ -294,6 +279,21 @@ impl MutationEvent {
         })
         .collect(),
     }
+  }
+}
+
+#[derive(Clone, Copy, Debug, Ord, PartialOrd, Eq, PartialEq, CopyGetters)]
+#[getset(get_copy = "pub")]
+pub struct SiteMutation {
+  pos: usize,
+  reff: AsciiChar,
+  qry: AsciiChar,
+}
+
+impl SiteMutation {
+  pub fn label(&self, positions: PositionBase) -> Result<String, Report> {
+    let position = mutation_position(self.pos, positions)?;
+    Ok(format!("{}{position}{}", self.reff, self.qry))
   }
 }
 

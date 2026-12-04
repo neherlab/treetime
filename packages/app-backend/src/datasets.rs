@@ -248,11 +248,11 @@ fn is_example_file(path: &str) -> bool {
   path != DATA_INDEX_FILE && !path.split('/').any(|component| component.starts_with('.'))
 }
 
-fn join_data_path(folder: &str, name: &str) -> String {
+fn join_data_path(folder: &str, file: &str) -> String {
   if folder.is_empty() {
-    name.to_owned()
+    file.to_owned()
   } else {
-    format!("{folder}/{name}")
+    format!("{folder}/{file}")
   }
 }
 

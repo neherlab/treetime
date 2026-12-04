@@ -208,6 +208,40 @@ impl OperationKind {
   }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct GridOperand {
+  role: OperandRole,
+  range: Option<(f64, f64)>,
+  spacing: Option<f64>,
+  origin: GridOrigin,
+}
+
+impl GridOperand {
+  pub(crate) fn of(role: OperandRole, distribution: &Distribution, origin: GridOrigin) -> Self {
+    let spacing = match distribution {
+      Distribution::Function(function) => Some(function.dx()),
+      Distribution::Empty | Distribution::Point(_) | Distribution::Range(_) => None,
+    };
+    Self {
+      role,
+      range: distribution.time_bounds(),
+      spacing,
+      origin,
+    }
+  }
+
+  fn text(&self, label: &dyn Fn(GraphNodeKey) -> String) -> String {
+    let role = self.role.text(label);
+    let range = self.range.map_or_else(String::new, |(start, end)| {
+      format!(" over [{}, {}]", number_text(start), number_text(end))
+    });
+    let spacing = self
+      .spacing
+      .map_or_else(String::new, |spacing| format!(" at spacing {}", number_text(spacing)));
+    format!("{role}{range}{spacing}")
+  }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct GridOrigin {
   spacing: Option<GridSource>,
@@ -243,40 +277,6 @@ impl GridSource {
       Self::Branch(node) => OperandRole::Branch(node),
       Self::DateConstraint(node) => OperandRole::DateConstraint(node),
     }
-  }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct GridOperand {
-  role: OperandRole,
-  range: Option<(f64, f64)>,
-  spacing: Option<f64>,
-  origin: GridOrigin,
-}
-
-impl GridOperand {
-  pub(crate) fn of(role: OperandRole, distribution: &Distribution, origin: GridOrigin) -> Self {
-    let spacing = match distribution {
-      Distribution::Function(function) => Some(function.dx()),
-      Distribution::Empty | Distribution::Point(_) | Distribution::Range(_) => None,
-    };
-    Self {
-      role,
-      range: distribution.time_bounds(),
-      spacing,
-      origin,
-    }
-  }
-
-  fn text(&self, label: &dyn Fn(GraphNodeKey) -> String) -> String {
-    let role = self.role.text(label);
-    let range = self.range.map_or_else(String::new, |(start, end)| {
-      format!(" over [{}, {}]", number_text(start), number_text(end))
-    });
-    let spacing = self
-      .spacing
-      .map_or_else(String::new, |spacing| format!(" at spacing {}", number_text(spacing)));
-    format!("{role}{range}{spacing}")
   }
 }
 

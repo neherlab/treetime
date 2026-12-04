@@ -8,6 +8,23 @@ use indexmap::{IndexMap, IndexSet};
 use itertools::{Itertools, izip};
 use std::collections::BTreeMap;
 
+pub fn graph_clade_keys<'a>(
+  graph: &Graph,
+  names: &'a NodeNames,
+  ids: &mut TipIds<'a>,
+) -> Result<IndexMap<GraphNodeKey, Vec<usize>>, Report> {
+  let schedule = GraphSchedule::new(graph)?;
+  schedule.require_tree()?;
+  let preorder = schedule.preorder();
+  let positions: NodeMap<usize> = preorder.iter().enumerate().map(|(index, &key)| (key, index)).collect();
+  let nodes = preorder.iter().map(|&key| CladeNode {
+    parent: schedule.parents(key).first().map(|(parent, _)| positions[parent]),
+    tip: schedule.children(key).is_empty().then(|| &names[key]),
+  });
+  let keys = clade_keys(nodes, ids);
+  Ok(izip!(preorder.iter().copied(), keys).collect())
+}
+
 pub fn clade_keys<'a>(nodes: impl IntoIterator<Item = CladeNode<'a>>, ids: &mut TipIds<'a>) -> Vec<Vec<usize>> {
   let nodes = nodes.into_iter().collect_vec();
   let mut keys = nodes
@@ -26,23 +43,6 @@ pub fn clade_keys<'a>(nodes: impl IntoIterator<Item = CladeNode<'a>>, ids: &mut 
     }
   }
   keys
-}
-
-pub fn graph_clade_keys<'a>(
-  graph: &Graph,
-  names: &'a NodeNames,
-  ids: &mut TipIds<'a>,
-) -> Result<IndexMap<GraphNodeKey, Vec<usize>>, Report> {
-  let schedule = GraphSchedule::new(graph)?;
-  schedule.require_tree()?;
-  let preorder = schedule.preorder();
-  let positions: NodeMap<usize> = preorder.iter().enumerate().map(|(index, &key)| (key, index)).collect();
-  let nodes = preorder.iter().map(|&key| CladeNode {
-    parent: schedule.parents(key).first().map(|(parent, _)| positions[parent]),
-    tip: schedule.children(key).is_empty().then(|| &names[key]),
-  });
-  let keys = clade_keys(nodes, ids);
-  Ok(izip!(preorder.iter().copied(), keys).collect())
 }
 
 pub fn first_node_by_key<'k, N>(keys: impl IntoIterator<Item = (N, &'k [usize])>) -> BTreeMap<&'k [usize], N> {

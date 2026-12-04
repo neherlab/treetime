@@ -171,6 +171,7 @@ mod tests {
   mod helpers {
     use crate::Distribution;
     use crate::DistributionFunction;
+    use crate::distribution_ops::__tests__::test_divide::tests::helpers::with_tail_on;
     use eyre::Report;
     use ndarray::Array1;
     use treetime_grid::{BoundaryBehavior, Side, SoftTailLaw};
@@ -190,11 +191,7 @@ mod tests {
       let t = Array1::linspace(0.0, 4.0, 21);
       let f = DistributionFunction::from_arrays(&t, t.mapv(|ti| slope * ti))?;
       let soft = BoundaryBehavior::Linear(SoftTailLaw { slope });
-      let f = match side {
-        Side::Left => f.with_left_extrap(soft).with_right_extrap(BoundaryBehavior::Hard),
-        Side::Right => f.with_left_extrap(BoundaryBehavior::Hard).with_right_extrap(soft),
-      };
-      Ok(Distribution::Function(f))
+      Ok(Distribution::Function(with_tail_on(f, side, soft)))
     }
   }
 }

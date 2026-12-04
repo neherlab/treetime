@@ -2,6 +2,60 @@ use itertools::Itertools;
 use std::collections::{BTreeMap, BTreeSet};
 use std::iter::once;
 
+pub(crate) fn insert_pass_through_nodes(trees: &mut [SegmentTree<'_>]) -> PassThroughReport {
+  let mut report = PassThroughReport::default();
+  let mut ambiguous = BTreeSet::new();
+  let mut conflicting = BTreeSet::new();
+  loop {
+    let mut changed = false;
+    for segment in 0..trees.len() {
+      let edges = trees[segment]
+        .parent
+        .iter()
+        .map(|(&child, &(parent, length))| (parent, child, length))
+        .collect_vec();
+      for (parent, child, length) in edges {
+        let candidates = trees
+          .iter()
+          .enumerate()
+          .filter(|&(other, _)| other != segment)
+          .filter_map(|(_, tree)| tree.path_between(parent, child))
+          .filter(|path| path.len() > 1)
+          .collect_vec();
+        let Some(longest) = candidates.iter().max_by_key(|path| path.len()) else {
+          continue;
+        };
+        let longest_nodes = interior(longest);
+        if !candidates
+          .iter()
+          .all(|path| is_subsequence(&interior(path), &longest_nodes))
+        {
+          ambiguous.insert((segment, parent, child));
+          continue;
+        }
+        let shared = trees[segment].chain_from(parent, &longest_nodes);
+        if longest_nodes[shared..].iter().any(|name| trees[segment].contains(name)) {
+          conflicting.insert((segment, parent, child));
+          continue;
+        }
+        ambiguous.remove(&(segment, parent, child));
+        conflicting.remove(&(segment, parent, child));
+        let steps = longest.iter().map(|&(_, length)| length).collect_vec();
+        let lengths = split_length(length, &steps);
+        trees[segment].reroute(parent, child, &longest_nodes, shared, &lengths);
+        report.inserted_nodes += longest_nodes.len() - shared;
+        changed = true;
+      }
+    }
+    if !changed {
+      break;
+    }
+  }
+  report.ambiguous_edges = ambiguous.len();
+  report.conflicting_edges = conflicting.len();
+  report
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct SegmentTree<'a> {
   pub(crate) root: &'a str,
@@ -97,60 +151,6 @@ pub struct PassThroughReport {
   pub inserted_nodes: usize,
   pub ambiguous_edges: usize,
   pub conflicting_edges: usize,
-}
-
-pub(crate) fn insert_pass_through_nodes(trees: &mut [SegmentTree<'_>]) -> PassThroughReport {
-  let mut report = PassThroughReport::default();
-  let mut ambiguous = BTreeSet::new();
-  let mut conflicting = BTreeSet::new();
-  loop {
-    let mut changed = false;
-    for segment in 0..trees.len() {
-      let edges = trees[segment]
-        .parent
-        .iter()
-        .map(|(&child, &(parent, length))| (parent, child, length))
-        .collect_vec();
-      for (parent, child, length) in edges {
-        let candidates = trees
-          .iter()
-          .enumerate()
-          .filter(|&(other, _)| other != segment)
-          .filter_map(|(_, tree)| tree.path_between(parent, child))
-          .filter(|path| path.len() > 1)
-          .collect_vec();
-        let Some(longest) = candidates.iter().max_by_key(|path| path.len()) else {
-          continue;
-        };
-        let longest_nodes = interior(longest);
-        if !candidates
-          .iter()
-          .all(|path| is_subsequence(&interior(path), &longest_nodes))
-        {
-          ambiguous.insert((segment, parent, child));
-          continue;
-        }
-        let shared = trees[segment].chain_from(parent, &longest_nodes);
-        if longest_nodes[shared..].iter().any(|name| trees[segment].contains(name)) {
-          conflicting.insert((segment, parent, child));
-          continue;
-        }
-        ambiguous.remove(&(segment, parent, child));
-        conflicting.remove(&(segment, parent, child));
-        let steps = longest.iter().map(|&(_, length)| length).collect_vec();
-        let lengths = split_length(length, &steps);
-        trees[segment].reroute(parent, child, &longest_nodes, shared, &lengths);
-        report.inserted_nodes += longest_nodes.len() - shared;
-        changed = true;
-      }
-    }
-    if !changed {
-      break;
-    }
-  }
-  report.ambiguous_edges = ambiguous.len();
-  report.conflicting_edges = conflicting.len();
-  report
 }
 
 fn interior<'a>(path: &[(&'a str, Option<f64>)]) -> Vec<&'a str> {

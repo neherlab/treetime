@@ -313,7 +313,9 @@ mod tests {
     pub(super) fn trim_at(input: DistributionFunction, eps: f64) -> Result<DistributionFunction, Report> {
       match trim_to_mass(Distribution::Function(input), eps)? {
         Distribution::Function(trimmed) => Ok(trimmed),
-        other => Err(eyre::eyre!("trimming a function must give a function, got {other:?}")),
+        other @ (Distribution::Empty | Distribution::Point(..) | Distribution::Range(..)) => {
+          Err(eyre::eyre!("trimming a function must give a function, got {other:?}"))
+        },
       }
     }
 

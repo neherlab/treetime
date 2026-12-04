@@ -148,8 +148,6 @@ struct FitchBackwardPass<'a> {
   inheritance: &'a Inheritance,
 }
 
-type FitchBackwardOutput = Option<Arc<FitchNodeData>>;
-
 impl FitchBackwardPass<'_> {
   fn node(
     &self,
@@ -175,6 +173,8 @@ impl FitchBackwardPass<'_> {
     Ok((Some(Arc::clone(&node)), Some(node)))
   }
 }
+
+type FitchBackwardOutput = Option<Arc<FitchNodeData>>;
 
 fn fitch_backward_internal_node(
   alphabet: &Alphabet,

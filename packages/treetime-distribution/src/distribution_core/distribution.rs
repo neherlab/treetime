@@ -157,7 +157,7 @@ impl Distribution {
   pub(crate) fn fit_soft_tail(self, side: Side, n_fit: usize) -> Result<Self, Report> {
     match self {
       Self::Function(function) => Ok(Self::Function(function.fit_soft_tail(side, n_fit)?)),
-      other => Ok(other),
+      other @ (Self::Empty | Self::Point(..) | Self::Range(..)) => Ok(other),
     }
   }
 

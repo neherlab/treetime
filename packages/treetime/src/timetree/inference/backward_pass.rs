@@ -76,13 +76,6 @@ pub(crate) struct BackwardInputs<'a> {
   pub fft_plans: &'a FftPlans,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum ParentMessages {
-  AllEdges,
-  #[default]
-  ChildrenOnly,
-}
-
 struct BackwardPass<'a> {
   schedule: &'a GraphSchedule<'a>,
   constraints: &'a DateConstraints,
@@ -93,8 +86,6 @@ struct BackwardPass<'a> {
   from_parents: &'a EdgeMap<Arc<Distribution>>,
   parent_messages: ParentMessages,
 }
-
-type ParentSlotMessages = Arc<PerEdge<TimeMessage>>;
 
 impl BackwardPass<'_> {
   fn run(&self, bad_branches: &NodeMap<bool>) -> Result<NodeMap<NodeBackward>, Report> {
@@ -205,6 +196,15 @@ impl BackwardPass<'_> {
     Ok(Some(Arc::new(product.repeak()?)))
   }
 }
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum ParentMessages {
+  AllEdges,
+  #[default]
+  ChildrenOnly,
+}
+
+type ParentSlotMessages = Arc<PerEdge<TimeMessage>>;
 
 fn combine_child_messages(
   key: GraphNodeKey,

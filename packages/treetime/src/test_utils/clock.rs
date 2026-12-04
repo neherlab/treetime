@@ -1,9 +1,11 @@
 use crate::clock::clock_regression::{ClockFitParams, ClockFitResult, ClockTree, fit_clock_model};
 use crate::clock::clock_state::ClockInputs;
+use crate::o;
 use crate::progress::NoopProgress;
 use crate::reroot::driver::reroot_at_best_root;
 use crate::reroot::params::RerootParams;
 use eyre::Report;
+use maplit::btreemap;
 use std::collections::{BTreeMap, BTreeSet};
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::EdgeMap;
@@ -15,6 +17,15 @@ use treetime_graph::reroot::RerootResult;
 use treetime_io::nwk::nwk_read;
 use treetime_primitives::date::DateConstraint;
 use treetime_utils::least_squares::LineFit;
+
+pub(crate) fn abcd_leaf_dates() -> BTreeMap<String, f64> {
+  btreemap! {
+    o!("A") => 2013.0,
+    o!("B") => 2022.0,
+    o!("C") => 2017.0,
+    o!("D") => 2005.0,
+  }
+}
 
 pub(crate) fn half_residual_sum_of_squares(dates: &[f64], divs: &[f64]) -> f64 {
   let fit = LineFit::least_squares(dates, divs);

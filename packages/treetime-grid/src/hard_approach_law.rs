@@ -101,3 +101,12 @@ pub enum Side {
   Left,
   Right,
 }
+
+impl Side {
+  pub fn is_at_or_inside(self, position: f64, other: f64) -> bool {
+    match self {
+      Self::Left => position >= other,
+      Self::Right => position <= other,
+    }
+  }
+}

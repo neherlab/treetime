@@ -1,19 +1,6 @@
 use deser::{Deserialize, Serialize};
 use schemars::JsonSchema;
 
-/// Model parameter that the partitions with an inferred model share.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
-#[deser(rename_all = "kebab-case")]
-#[schemars(rename_all = "kebab-case")]
-pub enum SharedParam {
-  /// Exchange rates `W`, shared up to one scale per partition, so that the rate matrix of each partition has mean rate 1 under its own `pi`.
-  ExchangeRates,
-  /// Equilibrium frequencies `pi`.
-  Frequencies,
-  /// Shape alpha of the gamma rate categories.
-  GammaShape,
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SharedParams {
   pub exchange_rates: bool,
@@ -53,4 +40,17 @@ impl SharedParams {
   pub const fn shares_rate_matrix(self) -> bool {
     self.exchange_rates || self.frequencies
   }
+}
+
+/// Model parameter that the partitions with an inferred model share.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[deser(rename_all = "kebab-case")]
+#[schemars(rename_all = "kebab-case")]
+pub enum SharedParam {
+  /// Exchange rates `W`, shared up to one scale per partition, so that the rate matrix of each partition has mean rate 1 under its own `pi`.
+  ExchangeRates,
+  /// Equilibrium frequencies `pi`.
+  Frequencies,
+  /// Shape alpha of the gamma rate categories.
+  GammaShape,
 }

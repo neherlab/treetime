@@ -13,6 +13,20 @@ use treetime_graph::schedule_scan::PerEdge;
 use treetime_grid::coordinates_coincide;
 use treetime_primitives::LogLh;
 
+pub(crate) fn log_marginal_likelihood(
+  backward: &NodeMap<NodeBackward>,
+  roots: &[GraphNodeKey],
+  coalescent: Option<&CoalescentPrior>,
+) -> Result<Option<f64>, Report> {
+  let normalization = coalescent.map_or(0.0, CoalescentPrior::log_normalization);
+  let masses = roots
+    .iter()
+    .filter_map(|&root| backward.get(root).and_then(|node| node.subtree.as_deref()))
+    .map(Distribution::log_mass)
+    .collect::<Result<Vec<_>, Report>>()?;
+  Ok((!masses.is_empty()).then(|| masses.iter().sum::<f64>() + normalization))
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct NodeBackward {
   pub(crate) subtree: TimeDistribution,
@@ -27,20 +41,6 @@ impl NodeBackward {
     const NONE: &TimeDistribution = &None;
     self.to_parents.first().unwrap_or(NONE)
   }
-}
-
-pub(crate) fn log_marginal_likelihood(
-  backward: &NodeMap<NodeBackward>,
-  roots: &[GraphNodeKey],
-  coalescent: Option<&CoalescentPrior>,
-) -> Result<Option<f64>, Report> {
-  let normalization = coalescent.map_or(0.0, CoalescentPrior::log_normalization);
-  let masses = roots
-    .iter()
-    .filter_map(|&root| backward.get(root).and_then(|node| node.subtree.as_deref()))
-    .map(Distribution::log_mass)
-    .collect::<Result<Vec<_>, Report>>()?;
-  Ok((!masses.is_empty()).then(|| masses.iter().sum::<f64>() + normalization))
 }
 
 pub(crate) fn given_times(graph: &Graph, constraints: &DateConstraints) -> Result<NodeTimes, Report> {
@@ -92,14 +92,6 @@ impl TimeInference {
   }
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct PosteriorSummaries {
-  pub regions: bool,
-  pub lineage_survival: bool,
-}
-
-pub(crate) type NodeTimes = NodeMap<Option<f64>>;
-
 #[derive(Debug, Clone, PartialEq)]
 pub struct BranchLikelihood {
   pub distribution: TimeDistribution,
@@ -149,6 +141,12 @@ impl NodePosterior {
   }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PosteriorSummaries {
+  pub regions: bool,
+  pub lineage_survival: bool,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct PosteriorView<'a> {
   pub distribution: Option<&'a Arc<Distribution>>,
@@ -182,6 +180,8 @@ pub(crate) fn date_branch_lengths(graph: &Graph, node_dates: &NodeTimes) -> Edge
     })
     .collect()
 }
+
+pub(crate) type NodeTimes = NodeMap<Option<f64>>;
 
 pub(crate) fn runs_backwards(parent_time: f64, child_time: f64) -> bool {
   child_time < parent_time && !coordinates_coincide(child_time, parent_time, parent_time.abs().max(child_time.abs()))

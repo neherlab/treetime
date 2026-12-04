@@ -5,7 +5,7 @@ mod tests {
   use crate::clock::divergence::root_to_node_divergences;
   use crate::o;
   use crate::pretty_assert_abs_diff_eq;
-  use crate::test_utils::root_clock_fit;
+  use crate::test_utils::{abcd_leaf_dates, root_clock_fit};
   use eyre::Report;
   use itertools::Itertools;
   use ndarray::array;
@@ -17,7 +17,7 @@ mod tests {
 
   #[test]
   fn test_clock_naive_rate() -> Result<(), Report> {
-    let dates = helpers::leaf_dates();
+    let dates = abcd_leaf_dates();
 
     let nwk_parsed = nwk_read(TREE_4.as_bytes())?;
     let names = nwk_parsed.names.clone();
@@ -64,7 +64,7 @@ mod tests {
     pretty_assert_abs_diff_eq!(rate, model.clock_rate(), epsilon = 1e-15);
     pretty_assert_abs_diff_eq!(expected_intercept, model.intercept(), epsilon = 1e-10);
 
-    let positive = root_clock_fit(TREE_4, &helpers::leaf_dates())?;
+    let positive = root_clock_fit(TREE_4, &abcd_leaf_dates())?;
     let regression_rate = positive.regression().unwrap().clock_rate();
     let model = positive
       .into_clock_fit_or(0.0, || panic!("the fallback must not be asked for"))?
@@ -83,7 +83,7 @@ mod tests {
     #[case] falls_back: bool,
   ) -> Result<(), Report> {
     let fallback_rate = 1e-3;
-    let positive = root_clock_fit(TREE_4, &helpers::leaf_dates())?;
+    let positive = root_clock_fit(TREE_4, &abcd_leaf_dates())?;
     let regression_rate = positive.regression().unwrap().clock_rate();
     assert!(regression_rate > 0.0);
 
@@ -98,7 +98,7 @@ mod tests {
 
   #[test]
   fn test_clock_regression_dateless_leaf_does_not_change_root_statistics() -> Result<(), Report> {
-    let dates = helpers::leaf_dates();
+    let dates = abcd_leaf_dates();
     let expected = helpers::root_regression("(A:0.1,B:0.2,C:0.2,D:0.12)root;", &dates)?;
     let actual = helpers::root_regression("(A:0.1,B:0.2,C:0.2,D:0.12,E:10.0)root;", &dates)?;
 
@@ -110,12 +110,9 @@ mod tests {
   fn test_clock_regression_reads_a_missing_branch_length_as_zero() -> Result<(), Report> {
     let expected = helpers::root_regression(
       "((A:0,B:0.2)AB:0.1,(C:0.2,D:0.12)CD:0.05)root:0.01;",
-      &helpers::leaf_dates(),
+      &abcd_leaf_dates(),
     )?;
-    let actual = helpers::root_regression(
-      "((A,B:0.2)AB:0.1,(C:0.2,D:0.12)CD:0.05)root:0.01;",
-      &helpers::leaf_dates(),
-    )?;
+    let actual = helpers::root_regression("((A,B:0.2)AB:0.1,(C:0.2,D:0.12)CD:0.05)root:0.01;", &abcd_leaf_dates())?;
 
     assert_eq!(helpers::regression_bits(&expected), helpers::regression_bits(&actual));
     Ok(())
@@ -125,14 +122,14 @@ mod tests {
   fn test_clock_regression_reroot_reads_a_missing_branch_length_as_zero() -> Result<(), Report> {
     let (_, expected) = helpers::fit(
       "((A:0,B:0.2)AB:0.1,(C:0.2,D:0.12)CD:0.05)root:0.01;",
-      &helpers::leaf_dates(),
+      &abcd_leaf_dates(),
       &[],
       false,
       None,
     )?;
     let (_, actual) = helpers::fit(
       "((A,B:0.2)AB:0.1,(C:0.2,D:0.12)CD:0.05)root:0.01;",
-      &helpers::leaf_dates(),
+      &abcd_leaf_dates(),
       &[],
       false,
       None,
@@ -144,7 +141,7 @@ mod tests {
 
   #[test]
   fn test_clock_regression_points_are_root_to_tip_distances_of_the_leaves() -> Result<(), Report> {
-    let (_, points) = helpers::fit(TREE_4, &helpers::leaf_dates(), &[], true, None)?;
+    let (_, points) = helpers::fit(TREE_4, &abcd_leaf_dates(), &[], true, None)?;
 
     let expected_rows = vec![
       (o!("A"), Some(2013.0), false),
@@ -160,7 +157,7 @@ mod tests {
 
   #[test]
   fn test_clock_regression_points_use_clock_lengths_when_the_previous_rate_is_given() -> Result<(), Report> {
-    let (_, points) = helpers::fit(TREE_4, &helpers::leaf_dates(), &[], true, Some(0.01))?;
+    let (_, points) = helpers::fit(TREE_4, &abcd_leaf_dates(), &[], true, Some(0.01))?;
 
     let (_, divs) = helpers::rows_and_divs(&points);
     pretty_assert_abs_diff_eq!(array![0.6, 0.9, 0.75, 0.51], divs, epsilon = 1e-12);
@@ -205,7 +202,7 @@ mod tests {
   #[test]
   fn test_clock_regression_outliers_are_left_out_of_the_fit() -> Result<(), Report> {
     let (model, _) = helpers::fit(TREE_5, &helpers::dates_5(), &["E"], true, None)?;
-    let (model_without_e_date, _) = helpers::fit(TREE_5, &helpers::leaf_dates(), &[], true, None)?;
+    let (model_without_e_date, _) = helpers::fit(TREE_5, &abcd_leaf_dates(), &[], true, None)?;
 
     pretty_assert_abs_diff_eq!(model_without_e_date.clock_rate(), model.clock_rate(), epsilon = 1e-12);
     Ok(())
@@ -246,15 +243,6 @@ mod tests {
         o!("C") => 2017.0,
         o!("D") => 2005.0,
         o!("E") => 2020.0,
-      }
-    }
-
-    pub(super) fn leaf_dates() -> BTreeMap<String, f64> {
-      btreemap! {
-        o!("A") => 2013.0,
-        o!("B") => 2022.0,
-        o!("C") => 2017.0,
-        o!("D") => 2005.0,
       }
     }
 

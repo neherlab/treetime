@@ -14,23 +14,6 @@ use std::collections::BTreeSet;
 use std::collections::btree_map::Entry;
 use treetime_utils::{make_error, make_internal_report};
 
-pub struct NamedTree<'a> {
-  pub label: &'a str,
-  pub graph: &'a Graph,
-  pub names: &'a NodeNames,
-  pub unnamed_nodes: &'a BTreeSet<GraphNodeKey>,
-  pub branch_lengths: &'a EdgeMap<Option<f64>>,
-}
-
-#[derive(Debug)]
-pub struct MergedGraph {
-  pub graph: Graph,
-  pub names: NodeNames,
-  pub branch_lengths: EdgeMap<Option<f64>>,
-  pub scopes: EdgeScopes,
-  pub pass_through: PassThroughReport,
-}
-
 pub fn merge_trees_by_name(trees: &[NamedTree<'_>]) -> Result<MergedGraph, Report> {
   let mut segments = trees.iter().map(segment_tree).collect::<Result<Vec<_>, Report>>()?;
   let pass_through = insert_pass_through_nodes(&mut segments);
@@ -100,6 +83,15 @@ pub fn merge_trees_by_name(trees: &[NamedTree<'_>]) -> Result<MergedGraph, Repor
   })
 }
 
+#[derive(Debug)]
+pub struct MergedGraph {
+  pub graph: Graph,
+  pub names: NodeNames,
+  pub branch_lengths: EdgeMap<Option<f64>>,
+  pub scopes: EdgeScopes,
+  pub pass_through: PassThroughReport,
+}
+
 fn segment_tree<'a>(tree: &NamedTree<'a>) -> Result<SegmentTree<'a>, Report> {
   let schedule = GraphSchedule::new(tree.graph).wrap_err_with(|| format!("When reading tree '{}'", tree.label))?;
   schedule
@@ -161,6 +153,14 @@ fn require_unique_names(tree: &NamedTree<'_>) -> Result<(), Report> {
     );
   }
   Ok(())
+}
+
+pub struct NamedTree<'a> {
+  pub label: &'a str,
+  pub graph: &'a Graph,
+  pub names: &'a NodeNames,
+  pub unnamed_nodes: &'a BTreeSet<GraphNodeKey>,
+  pub branch_lengths: &'a EdgeMap<Option<f64>>,
 }
 
 #[derive(Default)]

@@ -59,35 +59,6 @@ where
   })
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Weight {
-  Regular,
-  Bold,
-}
-
-impl Weight {
-  fn font_bytes(self) -> &'static [u8] {
-    match self {
-      Self::Regular => PLEX_SANS_REGULAR,
-      Self::Bold => PLEX_SANS_BOLD,
-    }
-  }
-
-  fn fallback_bytes(self) -> &'static [u8] {
-    match self {
-      Self::Regular => FALLBACK_REGULAR,
-      Self::Bold => FALLBACK_BOLD,
-    }
-  }
-
-  fn font_style(self) -> FontStyle {
-    match self {
-      Self::Regular => FontStyle::Normal,
-      Self::Bold => FontStyle::Bold,
-    }
-  }
-}
-
 fn text_runs(text: &str, size: f64, weight: Weight) -> Result<Vec<TextRun>, Report> {
   let size = size
     .to_f32()
@@ -138,16 +109,6 @@ fn rounded(value: f64) -> i32 {
   f64_to_i32_saturating(value.round())
 }
 
-fn scaled_font(bytes: &'static [u8], size: f32, weight: Weight) -> Result<PxScaleFont<FontRef<'static>>, Report> {
-  let font = FontRef::try_from_slice(bytes)
-    .map_err(|_invalid| make_internal_report!("The embedded chart font {weight:?} is not a valid font"))?;
-  let units_per_em = font
-    .units_per_em()
-    .ok_or_else(|| make_internal_report!("The embedded chart font {weight:?} has no units per em"))?;
-  let scale = size * font.height_unscaled() / units_per_em;
-  Ok(font.into_scaled(scale))
-}
-
 struct TextRun {
   text: String,
   face: Face,
@@ -181,6 +142,45 @@ impl ChartFaces {
     match face {
       Face::Primary => &self.primary,
       Face::Fallback => &self.fallback,
+    }
+  }
+}
+
+fn scaled_font(bytes: &'static [u8], size: f32, weight: Weight) -> Result<PxScaleFont<FontRef<'static>>, Report> {
+  let font = FontRef::try_from_slice(bytes)
+    .map_err(|_invalid| make_internal_report!("The embedded chart font {weight:?} is not a valid font"))?;
+  let units_per_em = font
+    .units_per_em()
+    .ok_or_else(|| make_internal_report!("The embedded chart font {weight:?} has no units per em"))?;
+  let scale = size * font.height_unscaled() / units_per_em;
+  Ok(font.into_scaled(scale))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Weight {
+  Regular,
+  Bold,
+}
+
+impl Weight {
+  fn font_bytes(self) -> &'static [u8] {
+    match self {
+      Self::Regular => PLEX_SANS_REGULAR,
+      Self::Bold => PLEX_SANS_BOLD,
+    }
+  }
+
+  fn fallback_bytes(self) -> &'static [u8] {
+    match self {
+      Self::Regular => FALLBACK_REGULAR,
+      Self::Bold => FALLBACK_BOLD,
+    }
+  }
+
+  fn font_style(self) -> FontStyle {
+    match self {
+      Self::Regular => FontStyle::Normal,
+      Self::Bold => FontStyle::Bold,
     }
   }
 }

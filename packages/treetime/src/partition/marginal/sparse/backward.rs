@@ -222,12 +222,6 @@ impl SparseBackwardPass<'_> {
 
 type SparseBackwardOutput = Option<Arc<(SparseNodeState, PerEdge<SparseEdgeBackward>)>>;
 
-type CarriedChild<'c> = (
-  GraphNodeKey,
-  GraphEdgeKey,
-  &'c Arc<(SparseNodeState, PerEdge<SparseEdgeBackward>)>,
-);
-
 fn child_edges<'c>(key: GraphNodeKey, children: &[CarriedChild<'c>]) -> Result<Vec<&'c SparseEdgeBackward>, Report> {
   children
     .iter()
@@ -238,6 +232,12 @@ fn child_edges<'c>(key: GraphNodeKey, children: &[CarriedChild<'c>]) -> Result<V
     })
     .collect()
 }
+
+type CarriedChild<'c> = (
+  GraphNodeKey,
+  GraphEdgeKey,
+  &'c Arc<(SparseNodeState, PerEdge<SparseEdgeBackward>)>,
+);
 
 pub(crate) fn own_state(
   alphabet: &Alphabet,

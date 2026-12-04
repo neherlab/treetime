@@ -58,19 +58,6 @@ pub fn disjoint_gap_events(
   )
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct GapEvent {
-  pub edge: GraphEdgeKey,
-  pub start: usize,
-  pub length: usize,
-}
-
-impl GapEvent {
-  pub fn end(&self) -> usize {
-    self.start + self.length
-  }
-}
-
 pub fn apply_gap_events(graph: &Graph, sequences: &NodeMap<Seq>, events: &[GapEvent]) -> Result<NodeMap<Seq>, Report> {
   let schedule = GraphSchedule::new(graph)?;
   schedule.require_tree()?;
@@ -130,4 +117,17 @@ pub fn apply_gap_events(graph: &Graph, sequences: &NodeMap<Seq>, events: &[GapEv
     gapped.insert(node, seq);
   }
   Ok(gapped)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GapEvent {
+  pub edge: GraphEdgeKey,
+  pub start: usize,
+  pub length: usize,
+}
+
+impl GapEvent {
+  pub fn end(&self) -> usize {
+    self.start + self.length
+  }
 }

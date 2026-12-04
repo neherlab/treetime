@@ -54,24 +54,8 @@ pub(crate) fn distribution_convolution(
   }
 }
 
-pub(crate) trait SampleTrace {
-  fn fft_sample(&mut self, _sample: usize, _theta: f64) {}
-
-  fn windowed_fft_sample(&mut self, _sample: usize) {}
-
-  fn quadrature_sample(&mut self, _sample: usize, _terms: usize) {}
-}
-
-struct NoTrace;
-
-impl SampleTrace for NoTrace {}
-
 fn convolution_point_point(a: &DistributionPoint, b: &DistributionPoint) -> Distribution {
   Distribution::point(a.t() + b.t(), a.amplitude() + b.amplitude())
-}
-
-fn convolution_point_range(p: &DistributionPoint, r: &DistributionRange) -> Distribution {
-  Distribution::range((r.start() + p.t(), r.end() + p.t()), p.amplitude() + r.amplitude())
 }
 
 fn convolution_range_function(
@@ -129,6 +113,10 @@ fn convolution_range_function(
     .with_left_extrap(left.result_tail())
     .with_right_extrap(right.result_tail());
   Ok(Distribution::Function(g.with_amplitude(r.amplitude() + f.amplitude())))
+}
+
+fn convolution_point_range(p: &DistributionPoint, r: &DistributionRange) -> Distribution {
+  Distribution::range((r.start() + p.t(), r.end() + p.t()), p.amplitude() + r.amplitude())
 }
 
 fn narrowest_support_component(f: &DistributionFunction, left: SupportEnd, right: SupportEnd) -> Option<f64> {
@@ -223,6 +211,10 @@ fn convolution_function_function(
 ) -> Result<Distribution, Report> {
   convolution_function_function_traced(a, b, max_points, fft_plans, &mut NoTrace)
 }
+
+struct NoTrace;
+
+impl SampleTrace for NoTrace {}
 
 fn convolution_function_function_traced(
   a: &DistributionFunction,
@@ -493,41 +485,12 @@ fn neg_log_at_ends_by_tilting(
   })
 }
 
-struct ConvOperands {
-  a: PeakNormalizedOperand,
-  b: PeakNormalizedOperand,
-  hard_left: bool,
-  hard_right: bool,
-}
+pub(crate) trait SampleTrace {
+  fn fft_sample(&mut self, _sample: usize, _theta: f64) {}
 
-struct PeakNormalizedOperand {
-  peak: f64,
-  relative_neg_log: Array1<f64>,
-  plain: Array1<f64>,
-}
+  fn windowed_fft_sample(&mut self, _sample: usize) {}
 
-impl PeakNormalizedOperand {
-  fn new(neg_log: &Array1<f64>) -> Self {
-    let peak = min_or(neg_log, f64::INFINITY);
-    if !peak.is_finite() {
-      return Self {
-        peak,
-        relative_neg_log: Array1::from_elem(neg_log.len(), f64::INFINITY),
-        plain: Array1::zeros(neg_log.len()),
-      };
-    }
-    let relative_neg_log = neg_log.mapv(|nl| nl - peak);
-    let plain = relative_neg_log.mapv(|r| (-r).exp());
-    Self {
-      peak,
-      relative_neg_log,
-      plain,
-    }
-  }
-
-  fn tilted(&self, theta: f64, dx: f64) -> Array1<f64> {
-    Zip::indexed(&self.relative_neg_log).map_collect(|i, &r| r - theta * (i.to_f64_exact() * dx))
-  }
+  fn quadrature_sample(&mut self, _sample: usize, _terms: usize) {}
 }
 
 struct EndSlopes {
@@ -570,6 +533,43 @@ impl Tilting<'_> {
       theta,
       dx,
     })
+  }
+}
+
+struct ConvOperands {
+  a: PeakNormalizedOperand,
+  b: PeakNormalizedOperand,
+  hard_left: bool,
+  hard_right: bool,
+}
+
+struct PeakNormalizedOperand {
+  peak: f64,
+  relative_neg_log: Array1<f64>,
+  plain: Array1<f64>,
+}
+
+impl PeakNormalizedOperand {
+  fn new(neg_log: &Array1<f64>) -> Self {
+    let peak = min_or(neg_log, f64::INFINITY);
+    if !peak.is_finite() {
+      return Self {
+        peak,
+        relative_neg_log: Array1::from_elem(neg_log.len(), f64::INFINITY),
+        plain: Array1::zeros(neg_log.len()),
+      };
+    }
+    let relative_neg_log = neg_log.mapv(|nl| nl - peak);
+    let plain = relative_neg_log.mapv(|r| (-r).exp());
+    Self {
+      peak,
+      relative_neg_log,
+      plain,
+    }
+  }
+
+  fn tilted(&self, theta: f64, dx: f64) -> Array1<f64> {
+    Zip::indexed(&self.relative_neg_log).map_collect(|i, &r| r - theta * (i.to_f64_exact() * dx))
   }
 }
 

@@ -140,7 +140,11 @@ fn resolve_command_config(
     TreetimeCommands::Clock(args) => overlay_config(args, matches, cleared),
     TreetimeCommands::Homoplasy(args) => overlay_config(args, matches, cleared),
     TreetimeCommands::Mugration(args) => overlay_config(args, matches, cleared),
-    _ => Ok(()),
+    TreetimeCommands::Pipeline(..)
+    | TreetimeCommands::Schema { .. }
+    | TreetimeCommands::Completions { .. }
+    | TreetimeCommands::HelpMarkdown
+    | TreetimeCommands::Debug => Ok(()),
   }
 }
 
@@ -264,34 +268,6 @@ pub(crate) enum TreetimeCommands {
   Debug,
 }
 
-#[derive(Parser, Debug, Serialize)]
-pub(crate) struct TreetimePipelineArgs {
-  /// Pipeline configuration file (JSON or YAML) describing an ordered list of steps.
-  ///
-  /// A relative path in the file resolves from the folder of the file, and from the working directory when the file
-  /// is read from standard input (`-`).
-  #[clap(long, value_hint = ValueHint::FilePath, value_name = "FILE")]
-  pub config: PathBuf,
-
-  /// Folder of the outputs: each step writes into a subfolder named after the step. Takes precedence over the
-  /// top-level `output_all` of the pipeline file. A relative path resolves from the working directory.
-  #[clap(long, short = 'O', value_hint = ValueHint::DirPath, value_name = "DIR")]
-  pub output_all: Option<PathBuf>,
-
-  /// Run only these named steps, in the pipeline's list order.
-  ///
-  /// A referenced upstream step that is not selected must already have its outputs on disk.
-  #[clap(long, num_args = 1.., value_delimiter = ',')]
-  pub steps: Vec<String>,
-
-  /// Resolve and print the plan (steps, inputs, outputs) without running any step.
-  #[clap(long)]
-  pub dry_run: bool,
-
-  #[clap(flatten)]
-  pub jobs_args: JobsArgs,
-}
-
 impl TreetimeCommands {
   pub(crate) fn jobs(&self) -> Option<usize> {
     match self {
@@ -319,6 +295,34 @@ impl TreetimeCommands {
       Self::Pipeline(_) | Self::Completions { .. } | Self::Schema { .. } | Self::HelpMarkdown | Self::Debug => None,
     }
   }
+}
+
+#[derive(Parser, Debug, Serialize)]
+pub(crate) struct TreetimePipelineArgs {
+  /// Pipeline configuration file (JSON or YAML) describing an ordered list of steps.
+  ///
+  /// A relative path in the file resolves from the folder of the file, and from the working directory when the file
+  /// is read from standard input (`-`).
+  #[clap(long, value_hint = ValueHint::FilePath, value_name = "FILE")]
+  pub config: PathBuf,
+
+  /// Folder of the outputs: each step writes into a subfolder named after the step. Takes precedence over the
+  /// top-level `output_all` of the pipeline file. A relative path resolves from the working directory.
+  #[clap(long, short = 'O', value_hint = ValueHint::DirPath, value_name = "DIR")]
+  pub output_all: Option<PathBuf>,
+
+  /// Run only these named steps, in the pipeline's list order.
+  ///
+  /// A referenced upstream step that is not selected must already have its outputs on disk.
+  #[clap(long, num_args = 1.., value_delimiter = ',')]
+  pub steps: Vec<String>,
+
+  /// Resolve and print the plan (steps, inputs, outputs) without running any step.
+  #[clap(long)]
+  pub dry_run: bool,
+
+  #[clap(flatten)]
+  pub jobs_args: JobsArgs,
 }
 
 fn dry_run_config_of<T: RawConfig>(args: &T, dry_run: bool) -> Option<CommandConfig> {

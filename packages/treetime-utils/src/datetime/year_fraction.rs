@@ -39,6 +39,13 @@ pub fn year_fraction_days_between(from: f64, to: f64) -> Option<f64> {
   Some(seconds / f64::from(SECONDS_PER_DAY))
 }
 
+#[cfg_attr(
+  dylint_lib = "custom",
+  expect(
+    result_defaulted,
+    reason = "a time span that `Duration` cannot hold has no calendar date, as a year outside the range of chrono has none"
+  )
+)]
 pub fn year_fraction_to_date(year_fraction: f64) -> Option<DateTime<Utc>> {
   if !year_fraction.is_finite() {
     return None;

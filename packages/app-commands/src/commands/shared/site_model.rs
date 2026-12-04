@@ -16,6 +16,69 @@ use treetime_utils::o;
 
 pub const MIN_GAMMA_CATEGORIES: usize = 2;
 
+pub(crate) fn model_settings(
+  SiteModelArgs {
+    gamma_categories,
+    shared_params,
+  }: &SiteModelArgs,
+  partitions: &PartitionSource,
+  model: &GtrModel,
+  alignment_count: usize,
+) -> Result<ModelSettings, Report> {
+  let gamma_categories = gamma_categories_or_default(*gamma_categories)?;
+  let gamma = gamma_categories > NO_RATE_VARIATION;
+  let inferred = InferredPartitions::new(partitions, model, alignment_count);
+  let shared = if shared_params.is_empty() {
+    if inferred.several() {
+      default_shared_params(partitions.scheme(), gamma)
+    } else {
+      SharedParams::default()
+    }
+  } else {
+    explicit_shared_params(shared_params, gamma, inferred)?
+  };
+  Ok(ModelSettings {
+    gamma_categories,
+    shared,
+  })
+}
+
+pub fn default_shared_params(scheme: Option<PartitionScheme>, gamma: bool) -> SharedParams {
+  match scheme {
+    Some(PartitionScheme::Genes) => SharedParams {
+      exchange_rates: true,
+      frequencies: true,
+      gamma_shape: gamma,
+    },
+    Some(PartitionScheme::CodonPositions) | None => SharedParams::default(),
+  }
+}
+
+pub fn check_site_model_applies(
+  SiteModelArgs {
+    gamma_categories,
+    shared_params,
+  }: &SiteModelArgs,
+  other: &str,
+  applies: bool,
+  rule: impl Fn() -> String,
+) -> Result<(), Report> {
+  check_applies("gamma_categories", gamma_categories.is_some(), other, applies, &rule)?;
+  check_applies("shared_params", !shared_params.is_empty(), other, applies, &rule)
+}
+
+pub(crate) fn site_model_marginal_only_settings(
+  SiteModelArgs {
+    gamma_categories,
+    shared_params,
+  }: &SiteModelArgs,
+) -> [(&'static str, bool); 2] {
+  [
+    ("gamma_categories", gamma_categories.is_some()),
+    ("shared_params", !shared_params.is_empty()),
+  ]
+}
+
 /// Rate variation across the sites of each partition, and the model parameters that partitions share
 #[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize)]
 #[deser(skip_serializing_optionals)]
@@ -72,97 +135,6 @@ pub struct SiteModelArgs {
   pub shared_params: Vec<SharedParamCli>,
 }
 
-/// Model parameter that partitions share, or `none`.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, JsonSchema, Serialize, Deserialize)]
-#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
-#[schemars(rename_all = "kebab-case")]
-#[deser(rename_all = "kebab-case")]
-#[schemars(rename = "SharedParamSetting")]
-pub enum SharedParamCli {
-  /// Share the exchange rates W.
-  ExchangeRates,
-  /// Share the equilibrium frequencies pi.
-  Frequencies,
-  /// Share the gamma shape alpha.
-  GammaShape,
-  /// Share no model parameter.
-  None,
-}
-
-impl SharedParamCli {
-  const fn param(self) -> Option<SharedParam> {
-    match self {
-      Self::ExchangeRates => Some(SharedParam::ExchangeRates),
-      Self::Frequencies => Some(SharedParam::Frequencies),
-      Self::GammaShape => Some(SharedParam::GammaShape),
-      Self::None => None,
-    }
-  }
-}
-
-pub fn default_shared_params(scheme: Option<PartitionScheme>, gamma: bool) -> SharedParams {
-  match scheme {
-    Some(PartitionScheme::Genes) => SharedParams {
-      exchange_rates: true,
-      frequencies: true,
-      gamma_shape: gamma,
-    },
-    Some(PartitionScheme::CodonPositions) | None => SharedParams::default(),
-  }
-}
-
-pub(crate) fn model_settings(
-  SiteModelArgs {
-    gamma_categories,
-    shared_params,
-  }: &SiteModelArgs,
-  partitions: &PartitionSource,
-  model: &GtrModel,
-  alignment_count: usize,
-) -> Result<ModelSettings, Report> {
-  let gamma_categories = gamma_categories_or_default(*gamma_categories)?;
-  let gamma = gamma_categories > NO_RATE_VARIATION;
-  let inferred = InferredPartitions::new(partitions, model, alignment_count);
-  let shared = if shared_params.is_empty() {
-    if inferred.several() {
-      default_shared_params(partitions.scheme(), gamma)
-    } else {
-      SharedParams::default()
-    }
-  } else {
-    explicit_shared_params(shared_params, gamma, inferred)?
-  };
-  Ok(ModelSettings {
-    gamma_categories,
-    shared,
-  })
-}
-
-pub fn check_site_model_applies(
-  SiteModelArgs {
-    gamma_categories,
-    shared_params,
-  }: &SiteModelArgs,
-  other: &str,
-  applies: bool,
-  rule: impl Fn() -> String,
-) -> Result<(), Report> {
-  check_applies("gamma_categories", gamma_categories.is_some(), other, applies, &rule)?;
-  check_applies("shared_params", !shared_params.is_empty(), other, applies, &rule)
-}
-
-pub(crate) fn site_model_marginal_only_settings(
-  SiteModelArgs {
-    gamma_categories,
-    shared_params,
-  }: &SiteModelArgs,
-) -> [(&'static str, bool); 2] {
-  [
-    ("gamma_categories", gamma_categories.is_some()),
-    ("shared_params", !shared_params.is_empty()),
-  ]
-}
-
 fn gamma_categories_or_default(gamma_categories: Option<usize>) -> Result<usize, Report> {
   match gamma_categories {
     Some(categories) if categories < MIN_GAMMA_CATEGORIES => Err(argument_error(
@@ -208,6 +180,34 @@ const fn param_name(param: SharedParamCli) -> &'static str {
     SharedParamCli::Frequencies => "frequencies",
     SharedParamCli::GammaShape => "gamma-shape",
     SharedParamCli::None => "none",
+  }
+}
+
+/// Model parameter that partitions share, or `none`.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, JsonSchema, Serialize, Deserialize)]
+#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
+#[schemars(rename_all = "kebab-case")]
+#[deser(rename_all = "kebab-case")]
+#[schemars(rename = "SharedParamSetting")]
+pub enum SharedParamCli {
+  /// Share the exchange rates W.
+  ExchangeRates,
+  /// Share the equilibrium frequencies pi.
+  Frequencies,
+  /// Share the gamma shape alpha.
+  GammaShape,
+  /// Share no model parameter.
+  None,
+}
+
+impl SharedParamCli {
+  const fn param(self) -> Option<SharedParam> {
+    match self {
+      Self::ExchangeRates => Some(SharedParam::ExchangeRates),
+      Self::Frequencies => Some(SharedParam::Frequencies),
+      Self::GammaShape => Some(SharedParam::GammaShape),
+      Self::None => None,
+    }
   }
 }
 

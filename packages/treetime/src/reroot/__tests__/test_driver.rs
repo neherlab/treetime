@@ -3,7 +3,7 @@ mod tests {
   use crate::o;
   use crate::reroot::orchestrate::RerootTopologyParams;
   use crate::reroot::params::{RerootMethod, RerootParams, RerootSpec};
-  use crate::test_utils::find_node_key_by_name;
+  use crate::test_utils::{abcd_leaf_dates, find_node_key_by_name};
   use eyre::Report;
   use helpers::setup_reroot_test_graph;
   use maplit::btreemap;
@@ -216,7 +216,7 @@ mod tests {
 
   #[test]
   fn test_reroot_removes_an_undated_stem_root_when_the_root_moves() -> Result<(), Report> {
-    let fixture = helpers::setup_stem_graph(&helpers::leaf_dates())?;
+    let fixture = helpers::setup_stem_graph(&abcd_leaf_dates())?;
     let names = fixture.names.clone();
     let stem_key = find_node_key_by_name(&fixture.tree.graph, &names, "STEM").expect("STEM exists");
     let reroot_params = RerootParams {
@@ -243,8 +243,8 @@ mod tests {
 
   #[test]
   fn test_reroot_least_squares_root_ignores_an_undated_stem_root() -> Result<(), Report> {
-    let without_stem = helpers::setup_unstemmed_graph(&helpers::leaf_dates())?;
-    let with_stem = helpers::setup_stem_graph(&helpers::leaf_dates())?;
+    let without_stem = helpers::setup_unstemmed_graph(&abcd_leaf_dates())?;
+    let with_stem = helpers::setup_stem_graph(&abcd_leaf_dates())?;
 
     let (tree_without_stem, names_without_stem, result_without_stem) =
       helpers::reroot_with_result(without_stem, &RerootParams::default())?;
@@ -264,7 +264,7 @@ mod tests {
 
   #[test]
   fn test_reroot_keeps_a_dated_stem_root_as_a_dated_leaf() -> Result<(), Report> {
-    let mut dates = helpers::leaf_dates();
+    let mut dates = abcd_leaf_dates();
     dates.insert(o!("STEM"), 1990.0);
     let fixture = helpers::setup_stem_graph(&dates)?;
     let reroot_params = RerootParams {
@@ -330,7 +330,7 @@ mod tests {
     use crate::clock::clock_state::ClockInputs;
     use crate::o;
     use crate::reroot::params::RerootParams;
-    use crate::test_utils::{find_node_key_by_name, reroot_and_fit_clock};
+    use crate::test_utils::{abcd_leaf_dates, find_node_key_by_name, reroot_and_fit_clock};
     use eyre::Report;
     use itertools::Itertools;
     use maplit::btreemap;
@@ -366,21 +366,12 @@ mod tests {
         .collect()
     }
 
-    pub(super) fn leaf_dates() -> BTreeMap<String, f64> {
-      btreemap! {
-        o!("A") => 2013.0,
-        o!("B") => 2022.0,
-        o!("C") => 2017.0,
-        o!("D") => 2005.0,
-      }
-    }
-
     pub(super) fn setup_reroot_test_graph_with_dates(dates: &BTreeMap<String, f64>) -> Result<RerootFixture, Report> {
       setup_graph(TREE, dates)
     }
 
     pub(super) fn setup_reroot_test_graph() -> Result<RerootFixture, Report> {
-      setup_reroot_test_graph_with_dates(&leaf_dates())
+      setup_reroot_test_graph_with_dates(&abcd_leaf_dates())
     }
 
     pub(super) fn setup_stem_graph(dates: &BTreeMap<String, f64>) -> Result<RerootFixture, Report> {

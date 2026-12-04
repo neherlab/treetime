@@ -9,12 +9,6 @@ use treetime_utils::array::ndarray::partition_point;
 use treetime_utils::cast::f64_to_usize_saturating;
 use treetime_utils::make_error;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TailMass {
-  Required,
-  ZeroWhereUndefined,
-}
-
 #[derive(Clone, Debug)]
 pub struct MassProfile {
   y_peak: f64,
@@ -354,64 +348,55 @@ impl MassFractions<'_> {
   }
 }
 
+struct CellPosition {
+  j: usize,
+  h: f64,
+  offset: Offset,
+}
+
+fn full_cell_mass(r: &Array1<f64>, laws: &CellLaws, h: f64, j: usize) -> ScaledMass {
+  match cell_at(r, laws, j) {
+    Cell::Trapezoid { ra, rb } if h > 0.0 => {
+      let r_min = ra.min(rb);
+      ScaledMass::new(r_min, h * f64::midpoint(scale_below(r_min, ra), scale_below(r_min, rb)))
+    },
+    cell @ (Cell::Trapezoid { .. } | Cell::PowerLaw { .. } | Cell::Edge(_) | Cell::Empty) => {
+      cell.mass_between(h, Offset::start(h), Offset::end(h))
+    },
+  }
+}
+
+fn cell_at(r: &Array1<f64>, laws: &CellLaws, j: usize) -> Cell {
+  if let Some(&shape) = laws.edge_cells.iter().find(|shape| shape.cell == j) {
+    return Cell::Edge(shape);
+  }
+  let (ra, rb) = (r[j], r[j + 1]);
+  let power = || {
+    laws
+      .hard_cells
+      .binary_search_by_key(&j, |hard| hard.cell)
+      .map_or(1.0, |i| laws.hard_cells[i].power)
+  };
+  match (ra.is_infinite(), rb.is_infinite()) {
+    (false, false) => Cell::Trapezoid { ra, rb },
+    (true, false) => Cell::PowerLaw {
+      r_anchor: rb,
+      power: power(),
+      hard_end: Side::Left,
+    },
+    (false, true) => Cell::PowerLaw {
+      r_anchor: ra,
+      power: power(),
+      hard_end: Side::Right,
+    },
+    (true, true) => Cell::Empty,
+  }
+}
+
 #[derive(Clone, Debug)]
 struct CellLaws {
   hard_cells: Vec<HardCellPower>,
   edge_cells: Vec<EdgeCellShape>,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct EdgeCellShape {
-  cell: usize,
-  law: EdgeCell,
-  r_anchor: f64,
-  edge_side: Side,
-}
-
-impl EdgeCellShape {
-  fn new(cell: usize, law: EdgeCell, y_peak: f64) -> Self {
-    let edge_side = if law.edge.t < law.anchor.t {
-      Side::Left
-    } else {
-      Side::Right
-    };
-    Self {
-      cell,
-      law,
-      r_anchor: law.anchor.y - y_peak,
-      edge_side,
-    }
-  }
-
-  fn distance(self, at: Offset) -> f64 {
-    let from_edge = match self.edge_side {
-      Side::Left => at.from_left,
-      Side::Right => at.from_right,
-    };
-    (self.law.edge_distance() + from_edge).min(self.law.anchor_distance())
-  }
-
-  fn mass_between(self, lo: Offset, hi: Offset) -> ScaledMass {
-    let (a, b) = (self.distance(lo), self.distance(hi));
-    let ln_mass = self.law.ln_relative_mass(a.min(b), a.max(b));
-    ScaledMass::new(self.r_anchor - ln_mass, 1.0)
-  }
-
-  fn offset_from(self, h: f64, end: Side, m: f64) -> f64 {
-    let ln_mass = m.ln() + self.r_anchor;
-    let distance = if end == self.edge_side {
-      self.law.distance_at_mass(CellEnd::Edge, ln_mass)
-    } else {
-      self.law.distance_at_mass(CellEnd::Anchor, ln_mass)
-    };
-    let from_edge = distance - self.law.edge_distance();
-    let from_end = if end == self.edge_side {
-      from_edge
-    } else {
-      h - from_edge
-    };
-    from_end.clamp(0.0, h)
-  }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -512,6 +497,60 @@ impl Cell {
 }
 
 #[derive(Clone, Copy, Debug)]
+struct EdgeCellShape {
+  cell: usize,
+  law: EdgeCell,
+  r_anchor: f64,
+  edge_side: Side,
+}
+
+impl EdgeCellShape {
+  fn new(cell: usize, law: EdgeCell, y_peak: f64) -> Self {
+    let edge_side = if law.edge.t < law.anchor.t {
+      Side::Left
+    } else {
+      Side::Right
+    };
+    Self {
+      cell,
+      law,
+      r_anchor: law.anchor.y - y_peak,
+      edge_side,
+    }
+  }
+
+  fn distance(self, at: Offset) -> f64 {
+    let from_edge = match self.edge_side {
+      Side::Left => at.from_left,
+      Side::Right => at.from_right,
+    };
+    (self.law.edge_distance() + from_edge).min(self.law.anchor_distance())
+  }
+
+  fn mass_between(self, lo: Offset, hi: Offset) -> ScaledMass {
+    let (a, b) = (self.distance(lo), self.distance(hi));
+    let ln_mass = self.law.ln_relative_mass(a.min(b), a.max(b));
+    ScaledMass::new(self.r_anchor - ln_mass, 1.0)
+  }
+
+  fn offset_from(self, h: f64, end: Side, m: f64) -> f64 {
+    let ln_mass = m.ln() + self.r_anchor;
+    let distance = if end == self.edge_side {
+      self.law.distance_at_mass(CellEnd::Edge, ln_mass)
+    } else {
+      self.law.distance_at_mass(CellEnd::Anchor, ln_mass)
+    };
+    let from_edge = distance - self.law.edge_distance();
+    let from_end = if end == self.edge_side {
+      from_edge
+    } else {
+      h - from_edge
+    };
+    from_end.clamp(0.0, h)
+  }
+}
+
+#[derive(Clone, Copy, Debug)]
 struct Offset {
   from_left: f64,
   from_right: f64,
@@ -533,10 +572,18 @@ impl Offset {
   }
 }
 
-struct CellPosition {
-  j: usize,
-  h: f64,
-  offset: Offset,
+fn resolve_tail(law: Option<TailLaw>, policy: TailMass, side: Side, x_edge: f64) -> Option<TailLaw> {
+  match (law.filter(|law| law.total().is_some()), policy) {
+    (Some(law), _) => Some(law),
+    (None, TailMass::Required) => None,
+    (None, TailMass::ZeroWhereUndefined) => Some(TailLaw::zero(side, x_edge)),
+  }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TailMass {
+  Required,
+  ZeroWhereUndefined,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -693,51 +740,6 @@ enum TailKind {
   Zero,
   Exponential { rate: f64 },
   PowerLaw { t_hard: f64, delta_edge: f64, power: f64 },
-}
-
-fn cell_at(r: &Array1<f64>, laws: &CellLaws, j: usize) -> Cell {
-  if let Some(&shape) = laws.edge_cells.iter().find(|shape| shape.cell == j) {
-    return Cell::Edge(shape);
-  }
-  let (ra, rb) = (r[j], r[j + 1]);
-  let power = || {
-    laws
-      .hard_cells
-      .binary_search_by_key(&j, |hard| hard.cell)
-      .map_or(1.0, |i| laws.hard_cells[i].power)
-  };
-  match (ra.is_infinite(), rb.is_infinite()) {
-    (false, false) => Cell::Trapezoid { ra, rb },
-    (true, false) => Cell::PowerLaw {
-      r_anchor: rb,
-      power: power(),
-      hard_end: Side::Left,
-    },
-    (false, true) => Cell::PowerLaw {
-      r_anchor: ra,
-      power: power(),
-      hard_end: Side::Right,
-    },
-    (true, true) => Cell::Empty,
-  }
-}
-
-fn full_cell_mass(r: &Array1<f64>, laws: &CellLaws, h: f64, j: usize) -> ScaledMass {
-  match cell_at(r, laws, j) {
-    Cell::Trapezoid { ra, rb } if h > 0.0 => {
-      let r_min = ra.min(rb);
-      ScaledMass::new(r_min, h * f64::midpoint(scale_below(r_min, ra), scale_below(r_min, rb)))
-    },
-    cell => cell.mass_between(h, Offset::start(h), Offset::end(h)),
-  }
-}
-
-fn resolve_tail(law: Option<TailLaw>, policy: TailMass, side: Side, x_edge: f64) -> Option<TailLaw> {
-  match (law.filter(|law| law.total().is_some()), policy) {
-    (Some(law), _) => Some(law),
-    (None, TailMass::Required) => None,
-    (None, TailMass::ZeroWhereUndefined) => Some(TailLaw::zero(side, x_edge)),
-  }
 }
 
 fn running_sums(masses: impl ExactSizeIterator<Item = f64>) -> Array1<f64> {

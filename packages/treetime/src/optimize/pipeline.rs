@@ -61,17 +61,6 @@ pub fn run(
   })
 }
 
-pub(crate) struct OptimizedGraph {
-  pub graph: Graph,
-  pub names: NodeNames,
-  pub branch_lengths: EdgeMap<Option<f64>>,
-  pub partitions: PartitionSet,
-  pub alignments: Vec<AlignmentInfo>,
-  pub model_names: Vec<GtrModelName>,
-  pub indel_rates: BTreeMap<usize, f64>,
-  pub trace: Vec<OptimizeTraceRow>,
-}
-
 pub(crate) fn optimize_graph(
   params: &OptimizeParams,
   input: OptimizeInput,
@@ -129,6 +118,17 @@ pub(crate) fn optimize_graph(
     indel_rates: loop_result.indel_rates,
     trace: loop_result.trace,
   })
+}
+
+pub(crate) struct OptimizedGraph {
+  pub graph: Graph,
+  pub names: NodeNames,
+  pub branch_lengths: EdgeMap<Option<f64>>,
+  pub partitions: PartitionSet,
+  pub alignments: Vec<AlignmentInfo>,
+  pub model_names: Vec<GtrModelName>,
+  pub indel_rates: BTreeMap<usize, f64>,
+  pub trace: Vec<OptimizeTraceRow>,
 }
 
 pub struct OptimizeInput {

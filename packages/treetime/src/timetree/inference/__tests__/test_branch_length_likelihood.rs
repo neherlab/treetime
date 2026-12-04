@@ -469,7 +469,7 @@ mod tests {
     }
 
     pub(super) fn gamma_mass_fraction_inside(k: f64, mu: f64, lo: f64, hi: f64) -> f64 {
-      let (t, area) = gamma_trapezoid_areas(k, mu);
+      let TrapezoidAreas { t, area } = gamma_trapezoid_areas(k, mu);
       let total: f64 = area.iter().sum();
       let inside: f64 = izip!(&t, &area)
         .filter(|(t, _)| **t >= lo && **t <= hi)
@@ -479,7 +479,7 @@ mod tests {
     }
 
     pub(super) fn gamma_survival_quantile(k: f64, mu: f64, eps: f64) -> f64 {
-      let (t, area) = gamma_trapezoid_areas(k, mu);
+      let TrapezoidAreas { t, area } = gamma_trapezoid_areas(k, mu);
       let total: f64 = area.iter().sum();
       let survival = area.iter().rev().scan(0.0, |above, a| {
         *above += a;
@@ -489,18 +489,19 @@ mod tests {
       t[t.len() - 1 - index_from_end]
     }
 
-    fn gamma_trapezoid_areas(k: f64, mu: f64) -> (Vec<f64>, Vec<f64>) {
+    fn gamma_trapezoid_areas(k: f64, mu: f64) -> TrapezoidAreas {
       const N: usize = 2_000_001;
       let t_far = (k + 60.0) / mu;
       let dt = t_far / (N.to_f64_exact() - 1.0);
       let density = |t: f64| t.powf(k) * (-mu * t).exp();
-      (0..N)
+      let (t, area) = (0..N)
         .map(|i| {
           let t = i.to_f64_exact() * dt;
           let weight = if i == 0 || i == N - 1 { 0.5 } else { 1.0 };
           (t, weight * density(t) * dt)
         })
-        .unzip()
+        .unzip();
+      TrapezoidAreas { t, area }
     }
 
     pub(super) fn build_indel_rate_only_distribution() -> Result<Arc<Distribution>, Report> {
@@ -514,6 +515,11 @@ mod tests {
         1.0,
         MaxGridPoints::default(),
       )
+    }
+
+    struct TrapezoidAreas {
+      t: Vec<f64>,
+      area: Vec<f64>,
     }
   }
 }

@@ -145,117 +145,6 @@ pub(crate) fn rewrite_v0_args(argv: Vec<OsString>) -> Result<V0Rewrite, Report> 
   out.finish()
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) struct V0Rewrite {
-  pub args: Vec<OsString>,
-  pub messages: Vec<String>,
-  pub cleared: BTreeSet<&'static str>,
-}
-
-pub(crate) struct Entry {
-  pub flag: &'static str,
-  pub arity: Arity,
-  pub commands: &'static [&'static str],
-  pub rules: &'static [Rule],
-}
-
-impl Entry {
-  fn take(&self) -> Take {
-    Take {
-      signed_zero: self.rules.iter().any(|rule| matches!(rule.values, Values::Zero)),
-      ..self.arity.take()
-    }
-  }
-}
-
-#[derive(Clone, Copy)]
-pub(crate) enum Arity {
-  None,
-  One,
-  OneOrMore,
-  Level,
-}
-
-impl Arity {
-  const fn min(self) -> usize {
-    match self {
-      Self::None | Self::Level => 0,
-      Self::One | Self::OneOrMore => 1,
-    }
-  }
-
-  const fn take(self) -> Take {
-    let max = match self {
-      Self::None => 0,
-      Self::One | Self::Level => 1,
-      Self::OneOrMore => usize::MAX,
-    };
-    Take {
-      max,
-      hyphen_values: false,
-      negative_numbers: false,
-      signed_zero: false,
-      integers_only: matches!(self, Self::Level),
-    }
-  }
-}
-
-pub(crate) struct Rule {
-  pub when: When,
-  pub values: Values,
-  pub then: Then,
-}
-
-pub(crate) enum When {
-  Always,
-  Given(&'static str),
-  Model(&'static str),
-}
-
-pub(crate) enum Values {
-  Any,
-  Single,
-  OneOf(&'static [&'static str]),
-  Zero,
-  Integers(RangeInclusive<u32>),
-}
-
-impl Values {
-  fn matches(&self, values: &[OsString]) -> bool {
-    match (self, values) {
-      (Self::Any, _) => true,
-      (_, [value]) => value.to_str().is_some_and(|value| self.matches_one(value)),
-      _ => false,
-    }
-  }
-
-  fn matches_one(&self, value: &str) -> bool {
-    match self {
-      Self::Any | Self::Single => true,
-      Self::OneOf(names) => names.contains(&value),
-      Self::Zero => value
-        .parse::<f64>()
-        .is_ok_and(|number| number.classify() == FpCategory::Zero),
-      Self::Integers(range) => value.parse::<u32>().is_ok_and(|number| range.contains(&number)),
-    }
-  }
-}
-
-#[derive(Clone, Copy)]
-pub(crate) enum Then {
-  Keep,
-  Rename(&'static str),
-  Replace(&'static [&'static str]),
-  Drop(&'static str),
-  Clear {
-    setting: &'static str,
-    reason: &'static str,
-  },
-  Stop(&'static str),
-  StopWith(&'static str, &'static str),
-  Unavailable,
-}
-
 const fn always(then: Then) -> Rule {
   when(When::Always, then)
 }
@@ -381,23 +270,6 @@ fn take_values(tokens: &[OsString], take: Take) -> Vec<OsString> {
     .collect()
 }
 
-fn is_flag_like(token: &OsStr) -> bool {
-  let bytes = token.as_encoded_bytes();
-  bytes.len() > 1 && bytes.starts_with(b"-")
-}
-
-fn show(tokens: &[OsString]) -> String {
-  tokens.iter().map(|token| token.to_string_lossy()).join(" ")
-}
-
-fn spelling(occurrence: &Occurrence, rule: &Rule) -> String {
-  match (&rule.values, occurrence.values.as_slice()) {
-    (Values::Any, _) | (_, []) => occurrence.flag.clone(),
-    (_, [value]) => format!("{}={}", occurrence.flag, value.to_string_lossy()),
-    (_, values) => format!("{} {}", occurrence.flag, show(values)),
-  }
-}
-
 #[derive(Default)]
 struct Output {
   args: Vec<OsString>,
@@ -517,6 +389,25 @@ impl Output {
   }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct V0Rewrite {
+  pub args: Vec<OsString>,
+  pub messages: Vec<String>,
+  pub cleared: BTreeSet<&'static str>,
+}
+
+fn spelling(occurrence: &Occurrence, rule: &Rule) -> String {
+  match (&rule.values, occurrence.values.as_slice()) {
+    (Values::Any, _) | (_, []) => occurrence.flag.clone(),
+    (_, [value]) => format!("{}={}", occurrence.flag, value.to_string_lossy()),
+    (_, values) => format!("{} {}", occurrence.flag, show(values)),
+  }
+}
+
+fn show(tokens: &[OsString]) -> String {
+  tokens.iter().map(|token| token.to_string_lossy()).join(" ")
+}
+
 fn last_clearing_occurrences(pieces: &[Piece], resolved: &[Option<&Rule>]) -> Vec<(String, usize)> {
   let clearing_flags: BTreeSet<&str> = pieces
     .iter()
@@ -596,16 +487,73 @@ impl Scope<'_> {
   }
 }
 
-enum Piece {
-  Plain(Vec<OsString>),
-  Option(Occurrence),
+pub(crate) struct Entry {
+  pub flag: &'static str,
+  pub arity: Arity,
+  pub commands: &'static [&'static str],
+  pub rules: &'static [Rule],
 }
 
-struct Occurrence {
-  flag: String,
-  values: Vec<OsString>,
-  attached: bool,
-  tokens: Vec<OsString>,
+impl Entry {
+  fn take(&self) -> Take {
+    Take {
+      signed_zero: self.rules.iter().any(|rule| matches!(rule.values, Values::Zero)),
+      ..self.arity.take()
+    }
+  }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Arity {
+  None,
+  One,
+  OneOrMore,
+  Level,
+}
+
+impl Arity {
+  const fn min(self) -> usize {
+    match self {
+      Self::None | Self::Level => 0,
+      Self::One | Self::OneOrMore => 1,
+    }
+  }
+
+  const fn take(self) -> Take {
+    let max = match self {
+      Self::None => 0,
+      Self::One | Self::Level => 1,
+      Self::OneOrMore => usize::MAX,
+    };
+    Take {
+      max,
+      hyphen_values: false,
+      negative_numbers: false,
+      signed_zero: false,
+      integers_only: matches!(self, Self::Level),
+    }
+  }
+}
+
+pub(crate) struct Rule {
+  pub when: When,
+  pub values: Values,
+  pub then: Then,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Then {
+  Keep,
+  Rename(&'static str),
+  Replace(&'static [&'static str]),
+  Drop(&'static str),
+  Clear {
+    setting: &'static str,
+    reason: &'static str,
+  },
+  Stop(&'static str),
+  StopWith(&'static str, &'static str),
+  Unavailable,
 }
 
 enum Shorts {
@@ -650,6 +598,40 @@ impl Take {
   }
 }
 
+pub(crate) enum Values {
+  Any,
+  Single,
+  OneOf(&'static [&'static str]),
+  Zero,
+  Integers(RangeInclusive<u32>),
+}
+
+impl Values {
+  fn matches(&self, values: &[OsString]) -> bool {
+    match (self, values) {
+      (Self::Any, _) => true,
+      (_, [value]) => value.to_str().is_some_and(|value| self.matches_one(value)),
+      _ => false,
+    }
+  }
+
+  fn matches_one(&self, value: &str) -> bool {
+    match self {
+      Self::Any | Self::Single => true,
+      Self::OneOf(names) => names.contains(&value),
+      Self::Zero => value
+        .parse::<f64>()
+        .is_ok_and(|number| number.classify() == FpCategory::Zero),
+      Self::Integers(range) => value.parse::<u32>().is_ok_and(|number| range.contains(&number)),
+    }
+  }
+}
+
+fn is_flag_like(token: &OsStr) -> bool {
+  let bytes = token.as_encoded_bytes();
+  bytes.len() > 1 && bytes.starts_with(b"-")
+}
+
 struct CommandLine<'a> {
   given: BTreeSet<&'a str>,
   models: Vec<&'a OsStr>,
@@ -684,4 +666,22 @@ impl<'a> CommandLine<'a> {
         .any(|model| model.to_str().is_some_and(|model| model.eq_ignore_ascii_case(name))),
     }
   }
+}
+
+pub(crate) enum When {
+  Always,
+  Given(&'static str),
+  Model(&'static str),
+}
+
+enum Piece {
+  Plain(Vec<OsString>),
+  Option(Occurrence),
+}
+
+struct Occurrence {
+  flag: String,
+  values: Vec<OsString>,
+  attached: bool,
+  tokens: Vec<OsString>,
 }

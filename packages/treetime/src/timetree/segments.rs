@@ -36,38 +36,6 @@ const OPTIMIZE_MAX_ITER: usize = 10;
 
 const OPTIMIZE_TOLERANCE: f64 = 0.1;
 
-pub struct SegmentTimetreeParams {
-  pub dense: Option<bool>,
-  pub indel_policy: IndelPolicy,
-  pub partition_rates: PartitionRates,
-  pub clock_rate: f64,
-  pub confidence: bool,
-  pub max_grid_points: MaxGridPoints,
-  pub cross_parent_messages: bool,
-  pub refinement_rounds: usize,
-}
-
-pub struct SegmentTimetreeInput {
-  pub graph: Graph,
-  pub names: NodeNames,
-  pub sequences: SequenceInput,
-  pub dates: NodeMap<DateConstraint>,
-  pub branch_lengths: EdgeMap<Option<f64>>,
-  pub scopes: Arc<EdgeScopes>,
-}
-
-pub struct SegmentTimetreeOutput {
-  pub graph: Graph,
-  pub names: NodeNames,
-  pub branch_lengths: EdgeMap<Option<f64>>,
-  pub node_dates: NodeMap<Option<f64>>,
-  pub date_branch_lengths: EdgeMap<Option<f64>>,
-  pub confidence_intervals: Option<Vec<NodeConfidenceInterval>>,
-  pub log_lh_time: Option<LogLh>,
-  pub alignments: Vec<AlignmentResult>,
-  pub partitions: Vec<PartitionResult>,
-}
-
 pub fn run_segment_timetree(
   params: &SegmentTimetreeParams,
   input: SegmentTimetreeInput,
@@ -199,6 +167,27 @@ pub fn run_segment_timetree(
   })
 }
 
+pub struct SegmentTimetreeInput {
+  pub graph: Graph,
+  pub names: NodeNames,
+  pub sequences: SequenceInput,
+  pub dates: NodeMap<DateConstraint>,
+  pub branch_lengths: EdgeMap<Option<f64>>,
+  pub scopes: Arc<EdgeScopes>,
+}
+
+pub struct SegmentTimetreeOutput {
+  pub graph: Graph,
+  pub names: NodeNames,
+  pub branch_lengths: EdgeMap<Option<f64>>,
+  pub node_dates: NodeMap<Option<f64>>,
+  pub date_branch_lengths: EdgeMap<Option<f64>>,
+  pub confidence_intervals: Option<Vec<NodeConfidenceInterval>>,
+  pub log_lh_time: Option<LogLh>,
+  pub alignments: Vec<AlignmentResult>,
+  pub partitions: Vec<PartitionResult>,
+}
+
 fn segment_optimize_params(params: &SegmentTimetreeParams) -> OptimizeParams {
   OptimizeParams {
     dense: params.dense,
@@ -214,4 +203,15 @@ fn segment_optimize_params(params: &SegmentTimetreeParams) -> OptimizeParams {
       partition_rates: params.partition_rates,
     },
   }
+}
+
+pub struct SegmentTimetreeParams {
+  pub dense: Option<bool>,
+  pub indel_policy: IndelPolicy,
+  pub partition_rates: PartitionRates,
+  pub clock_rate: f64,
+  pub confidence: bool,
+  pub max_grid_points: MaxGridPoints,
+  pub cross_parent_messages: bool,
+  pub refinement_rounds: usize,
 }

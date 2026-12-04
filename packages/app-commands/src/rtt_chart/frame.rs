@@ -59,14 +59,6 @@ impl RttFrame {
   }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum RootPlacement {
-  OnChart(f64),
-  BeforeChart(f64),
-  AfterChart(f64),
-  Undefined,
-}
-
 fn root_placement(root: Option<f64>, first: f64, last: f64) -> RootPlacement {
   let reach = if last > first { last - first } else { 1.0 };
   match root {
@@ -75,6 +67,14 @@ fn root_placement(root: Option<f64>, first: f64, last: f64) -> RootPlacement {
     Some(root) => RootPlacement::OnChart(root),
     None => RootPlacement::Undefined,
   }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum RootPlacement {
+  OnChart(f64),
+  BeforeChart(f64),
+  AfterChart(f64),
+  Undefined,
 }
 
 fn padded(low: f64, high: f64, fraction: f64, empty_span_padding: f64) -> (f64, f64) {

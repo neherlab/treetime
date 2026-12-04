@@ -26,30 +26,6 @@ pub(crate) fn root_moves(
   Ok(RootTarget::on_edge(graph, branch_lengths, point, placement, split_edge)? != RootTarget::Node(graph.root_key()?))
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Placement {
-  EdgeEndBand,
-  Exact,
-}
-
-impl Placement {
-  fn at_ends(self, split: SplitFraction, length: f64) -> EdgeEnds {
-    match self {
-      Self::EdgeEndBand => EdgeEnds {
-        parent: split.value() < EDGE_END_SNAP_FRACTION,
-        child: 1.0 - split.value() < EDGE_END_SNAP_FRACTION,
-      },
-      Self::Exact => {
-        let lengths = split.lengths(length);
-        EdgeEnds {
-          parent: coordinates_coincide(lengths.parent_side, 0.0, length.abs()),
-          child: coordinates_coincide(lengths.child_side, 0.0, length.abs()),
-        }
-      },
-    }
-  }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum RootTarget {
   Node(GraphNodeKey),
@@ -89,6 +65,30 @@ impl RootTarget {
     } else {
       Self::Node(source_key)
     })
+  }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Placement {
+  EdgeEndBand,
+  Exact,
+}
+
+impl Placement {
+  fn at_ends(self, split: SplitFraction, length: f64) -> EdgeEnds {
+    match self {
+      Self::EdgeEndBand => EdgeEnds {
+        parent: split.value() < EDGE_END_SNAP_FRACTION,
+        child: 1.0 - split.value() < EDGE_END_SNAP_FRACTION,
+      },
+      Self::Exact => {
+        let lengths = split.lengths(length);
+        EdgeEnds {
+          parent: coordinates_coincide(lengths.parent_side, 0.0, length.abs()),
+          child: coordinates_coincide(lengths.child_side, 0.0, length.abs()),
+        }
+      },
+    }
   }
 }
 

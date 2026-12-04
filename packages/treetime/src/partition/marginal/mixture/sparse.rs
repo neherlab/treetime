@@ -138,13 +138,6 @@ pub(crate) struct SparseMixtureState {
   pub(crate) endpoints: EdgeMap<(GraphNodeKey, GraphNodeKey)>,
 }
 
-#[derive(Clone, Debug)]
-pub struct SparseCategory {
-  pub(crate) gtr: GTR,
-  pub(crate) node_states: NodeMap<SparseNodeState>,
-  pub(crate) edges: SparseMarginalEdges,
-}
-
 fn require_site_scales(partition: &PartitionMarginalSparse) -> Result<(), Report> {
   if partition.track_site_scales {
     Ok(())
@@ -178,6 +171,13 @@ fn mix_sparse_node_states(
       Ok((key, mix_sparse_node(&partition.alphabet, composition, &states, mixture)))
     })
     .collect()
+}
+
+#[derive(Clone, Debug)]
+pub struct SparseCategory {
+  pub(crate) gtr: GTR,
+  pub(crate) node_states: NodeMap<SparseNodeState>,
+  pub(crate) edges: SparseMarginalEdges,
 }
 
 fn mix_sparse_node(

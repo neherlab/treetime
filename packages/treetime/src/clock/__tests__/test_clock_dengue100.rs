@@ -9,6 +9,10 @@ mod tests {
   const V0_CLOCK_RATE_AT_CLOCK_FILTER_3: f64 = 6.361743529953548e-04;
 
   #[test]
+  #[cfg_attr(
+    dylint_lib = "custom",
+    expect(versioned_name, reason = "v0 names the reference implementation, not a revision")
+  )]
   fn test_dengue100_clock_pipeline_matches_v0() -> Result<(), Report> {
     let output = run_clock(3.0, false)?;
     let outlier_names = get_outlier_names(&output);

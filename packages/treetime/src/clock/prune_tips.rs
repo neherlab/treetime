@@ -20,13 +20,6 @@ pub struct PruneTips {
   pub keep: BTreeSet<GraphNodeKey>,
 }
 
-pub(crate) struct TipRemoval {
-  pub flagged: BTreeSet<GraphNodeKey>,
-  pub undated: BTreeSet<GraphNodeKey>,
-  pub kept_flagged: BTreeSet<GraphNodeKey>,
-  pub kept_undated: BTreeSet<GraphNodeKey>,
-}
-
 impl PruneTips {
   pub fn is_active(&self) -> bool {
     self.filtered || self.undated
@@ -111,6 +104,13 @@ pub(crate) fn remove_tips(
     log,
   );
   Ok(())
+}
+
+pub(crate) struct TipRemoval {
+  pub flagged: BTreeSet<GraphNodeKey>,
+  pub undated: BTreeSet<GraphNodeKey>,
+  pub kept_flagged: BTreeSet<GraphNodeKey>,
+  pub kept_undated: BTreeSet<GraphNodeKey>,
 }
 
 fn undated_tips(graph: &Graph, dates: &NodeMap<DateConstraint>) -> BTreeSet<GraphNodeKey> {

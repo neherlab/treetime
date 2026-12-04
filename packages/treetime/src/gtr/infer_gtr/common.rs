@@ -158,12 +158,6 @@ pub(crate) struct GtrSharing {
   pub(crate) frequencies: bool,
 }
 
-struct PartitionCounts<'a> {
-  nij: Array2<f64>,
-  Ti: &'a Array1<f64>,
-  root_state: &'a Array1<f64>,
-}
-
 fn time_weights(data: &[PartitionCounts<'_>]) -> Vec<f64> {
   let times = data.iter().map(|counts| counts.Ti.sum()).collect_vec();
   let total = times.iter().sum::<f64>();
@@ -196,6 +190,12 @@ fn shared_exchange_rates(
     .sum::<f64>();
   W /= mean_rate;
   Ok(W)
+}
+
+struct PartitionCounts<'a> {
+  nij: Array2<f64>,
+  Ti: &'a Array1<f64>,
+  root_state: &'a Array1<f64>,
 }
 
 fn max_distance(pi_old: &[Array1<f64>], pi: &[Array1<f64>]) -> f64 {

@@ -58,8 +58,6 @@ pub(crate) fn add_components(api: &mut OpenApi, settings: &SchemaSettings) -> Re
   Ok(())
 }
 
-/// Removes the commands that only the command-line tool runs: from the `AppCommand` enum, the variants that they tag
-/// in unions, and the schemas that only those variants reach.
 pub(crate) fn remove_cli_only_commands(api: &mut OpenApi) -> Result<(), Report> {
   let cli_only = AppCommand::iter()
     .filter(|command| !command.in_apps())

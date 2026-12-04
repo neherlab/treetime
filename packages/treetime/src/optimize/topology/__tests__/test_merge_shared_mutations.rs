@@ -4,7 +4,7 @@
 )]
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
   use crate::alphabet::alphabet::Alphabet;
   use crate::gtr::jc_distance::jukes_cantor_distance;
   use crate::optimize::topology::merge_shared_mutations::merge_shared_mutation_branches;
@@ -15,7 +15,9 @@ mod tests {
   use crate::test_utils::sparse_topology_partitions;
   use crate::test_utils::{deletion, find_edge_key, find_node_key_by_name, fitch_edge_obs};
   use eyre::Report;
-  use helpers::{SharedSubstitutionCase, shared_substitution_case};
+  use helpers::{
+    SharedSubstitutionCase, c, find_generated_internal_nodes, input_name, make_partition, shared_substitution_case, sub,
+  };
   use maplit::btreemap;
   use pretty_assertions::assert_eq;
   use rstest::rstest;
@@ -29,74 +31,6 @@ mod tests {
   use treetime_io::nwk::nwk_read;
   use treetime_primitives::{AsciiChar, Seq};
   use treetime_utils::pretty_assert_relative_eq;
-
-  fn c(b: u8) -> AsciiChar {
-    AsciiChar::from_byte_unchecked(b)
-  }
-
-  fn sub(reff: u8, pos: usize, qry: u8) -> Sub {
-    Sub::new(c(reff), pos, c(qry)).unwrap()
-  }
-
-  fn make_partition(
-    graph: &Graph,
-    names: &NodeNames,
-    length: usize,
-    edge_mutations: &[(&str, &str, Vec<Sub>)],
-  ) -> Result<PartitionMarginalSparse, Report> {
-    let alphabet = Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?;
-
-    let mut ref_seq: Seq = std::iter::repeat_with(|| c(b'A')).take(length).collect();
-    for (_, _, subs) in edge_mutations {
-      for s in subs {
-        if s.pos() < length {
-          ref_seq[s.pos()] = s.reff();
-        }
-      }
-    }
-
-    let mut obs_nodes = keymap! {};
-    let mut node_states = btreemap! {};
-    for node in graph.get_nodes() {
-      let key = node.key();
-      obs_nodes.insert(key, SparseNodeObs::new(&ref_seq, &alphabet));
-      node_states.insert(key, SparseNodeState::leaf(&ref_seq));
-    }
-
-    let mut obs_edges = keymap! {};
-    for (source, target, subs) in edge_mutations {
-      let edge_key = find_edge_key(graph, names, source, target)
-        .unwrap_or_else(|| panic!("edge {source}->{target} not found in graph"));
-      obs_edges.insert(edge_key, fitch_edge_obs(subs.clone()));
-    }
-
-    let partition = PartitionMarginalSparse {
-      alphabet,
-      length,
-      total_length: length,
-      root_sequence: ref_seq,
-      obs_nodes,
-      obs_edges,
-      impute_missing_data: false,
-      track_site_scales: false,
-      inheritance: Inheritance::ALL,
-    };
-
-    Ok(partition)
-  }
-
-  fn input_name(names: &NodeNames, key: GraphNodeKey) -> Option<&str> {
-    let name = &names[key];
-    (!name.starts_with("NODE_")).then_some(name)
-  }
-
-  fn find_generated_internal_nodes(graph: &Graph, names: &NodeNames) -> Vec<GraphNodeKey> {
-    graph
-      .get_nodes()
-      .filter(|node| !node.is_leaf() && !node.is_root() && names[node.key()].starts_with("NODE_"))
-      .map(|node| node.key())
-      .collect()
-  }
 
   #[test]
   fn test_merge_no_polytomy() -> Result<(), Report> {
@@ -363,83 +297,6 @@ mod tests {
   }
 
   #[test]
-  fn test_merge_branch_length_adjustment() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"(A:0.1,B:0.2,C:0.3)root;".as_slice())?;
-    let mut names = nwk_parsed.names.clone();
-    let mut graph = nwk_parsed.graph;
-    let branch_lengths = nwk_parsed.branch_lengths;
-    let shared = vec![sub(b'A', 0, b'T'), sub(b'G', 5, b'C')];
-    let partition = make_partition(
-      &graph,
-      &names,
-      100,
-      &[
-        ("root", "A", shared.clone()),
-        ("root", "B", shared),
-        ("root", "C", vec![sub(b'T', 10, b'A')]),
-      ],
-    )?;
-    let mut partitions = sparse_topology_partitions(vec![partition]);
-
-    let mut branch_lengths = branch_lengths;
-    merge_shared_mutation_branches(&mut graph, &mut names, &mut partitions, &mut branch_lengths)?;
-    graph.build()?;
-
-    let d = -0.75 * f64::ln(1.0 - 4.0 * 0.02 / 3.0);
-    for edge in graph.get_edges() {
-      let target = graph.get_node(edge.target()).unwrap();
-      let target_name = input_name(&names, target.key());
-      let bl = branch_lengths[&edge.key()];
-
-      match target_name {
-        None => pretty_assert_relative_eq!(bl.unwrap(), d, epsilon = 1e-15),
-        Some("A") => pretty_assert_relative_eq!(bl.unwrap(), 0.0, epsilon = 1e-15),
-        Some("B") => pretty_assert_relative_eq!(bl.unwrap(), 0.0, epsilon = 1e-15),
-        Some("C") => pretty_assert_relative_eq!(bl.unwrap(), 0.3, epsilon = 1e-6),
-        _ => {},
-      }
-    }
-
-    Ok(())
-  }
-
-  #[test]
-  fn test_merge_child_bl_zero_when_all_shared() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"(A:0.05,B:0.2,C:0.3)root;".as_slice())?;
-    let mut names = nwk_parsed.names.clone();
-    let mut graph = nwk_parsed.graph;
-    let branch_lengths = nwk_parsed.branch_lengths;
-    let shared: Vec<Sub> = (0..10).map(|i| sub(b'A', i, b'T')).collect();
-    let partition = make_partition(
-      &graph,
-      &names,
-      100,
-      &[
-        ("root", "A", shared.clone()),
-        ("root", "B", shared),
-        ("root", "C", vec![sub(b'T', 50, b'A')]),
-      ],
-    )?;
-    let mut partitions = sparse_topology_partitions(vec![partition]);
-
-    let mut branch_lengths = branch_lengths;
-    merge_shared_mutation_branches(&mut graph, &mut names, &mut partitions, &mut branch_lengths)?;
-    graph.build()?;
-
-    for edge in graph.get_edges() {
-      let target = graph.get_node(edge.target()).unwrap();
-      let target_name = input_name(&names, target.key());
-      let bl = branch_lengths[&edge.key()];
-
-      if target_name == Some("A") {
-        pretty_assert_relative_eq!(bl.unwrap(), 0.0, epsilon = 1e-15);
-      }
-    }
-
-    Ok(())
-  }
-
-  #[test]
   fn test_merge_multiple_partitions() -> Result<(), Report> {
     let nwk_parsed = nwk_read(b"(A:0.1,B:0.2,C:0.3)root;".as_slice())?;
     let mut names = nwk_parsed.names.clone();
@@ -639,167 +496,6 @@ mod tests {
   }
 
   #[test]
-  fn test_merge_branch_length_jc_correction_differs_from_raw() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"(A:0.5,B:0.5,C:0.5)root;".as_slice())?;
-    let mut names = nwk_parsed.names.clone();
-    let mut graph = nwk_parsed.graph;
-    let branch_lengths = nwk_parsed.branch_lengths;
-    let shared: Vec<Sub> = (0..10).map(|i| sub(b'A', i, b'T')).collect();
-    let partition = make_partition(
-      &graph,
-      &names,
-      100,
-      &[
-        ("root", "A", shared.clone()),
-        ("root", "B", shared),
-        ("root", "C", vec![sub(b'T', 50, b'A')]),
-      ],
-    )?;
-    let mut partitions = sparse_topology_partitions(vec![partition]);
-
-    let mut branch_lengths = branch_lengths;
-    merge_shared_mutation_branches(&mut graph, &mut names, &mut partitions, &mut branch_lengths)?;
-    graph.build()?;
-
-    let p = 0.10;
-    let d = -0.75 * f64::ln(1.0 - 4.0 * p / 3.0);
-    assert!(d > p * 1.05, "JC correction must exceed raw p by >5%: d={d} p={p}");
-    for edge in graph.get_edges() {
-      let target = graph.get_node(edge.target()).unwrap();
-      let target_name = input_name(&names, target.key());
-      let bl = branch_lengths[&edge.key()];
-
-      match target_name {
-        None => pretty_assert_relative_eq!(bl.unwrap(), d, epsilon = 1e-15),
-        Some("A" | "B") => pretty_assert_relative_eq!(bl.unwrap(), 0.0, epsilon = 1e-15),
-        _ => {},
-      }
-    }
-
-    Ok(())
-  }
-
-  #[rustfmt::skip]
-  #[rstest]
-  #[case::basic_remaining(       (2, 0, 1),  100, 0.2)]
-  #[case::zero_remaining(        (2, 0, 0),  100, 0.2)]
-  #[case::asymmetric_remaining(  (3, 2, 5), 1000, 0.5)]
-  #[case::newick_bl_independent( (2, 0, 1),  100, 99.0)]
-  #[trace]
-  fn test_merge_child_bl(
-    #[case] (n_shared, n_unique_a, n_unique_b): (usize, usize, usize),
-    #[case] length: usize,
-    #[case] newick_bl: f64,
-  ) -> Result<(), Report> {
-    let newick = format!("(A:{newick_bl},B:{newick_bl},C:{newick_bl})root;");
-    let nwk_parsed = nwk_read(newick.as_bytes())?;
-    let mut names = nwk_parsed.names.clone();
-    let mut graph = nwk_parsed.graph;
-    let branch_lengths = nwk_parsed.branch_lengths;
-
-    let edge_subs = helpers::build_shared_unique_subs(n_shared, n_unique_a, n_unique_b);
-    let partition = make_partition(&graph, &names, length, &edge_subs)?;
-    let mut partitions = sparse_topology_partitions(vec![partition]);
-
-    let mut branch_lengths = branch_lengths;
-    merge_shared_mutation_branches(&mut graph, &mut names, &mut partitions, &mut branch_lengths)?;
-    graph.build()?;
-
-    let bls = helpers::extract_branch_lengths(&names, &graph, &branch_lengths);
-    let expected_bl_a = helpers::expected_jc_bl(n_unique_a, length);
-    let expected_bl_b = helpers::expected_jc_bl(n_unique_b, length);
-    pretty_assert_relative_eq!(bls["A"], expected_bl_a, epsilon = 1e-15);
-    pretty_assert_relative_eq!(bls["B"], expected_bl_b, epsilon = 1e-15);
-
-    Ok(())
-  }
-
-  #[test]
-  fn test_merge_child_bl_includes_indels_in_remaining() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"(A:0.5,B:0.5,C:0.5)root;".as_slice())?;
-    let mut names = nwk_parsed.names.clone();
-    let mut graph = nwk_parsed.graph;
-    let branch_lengths = nwk_parsed.branch_lengths;
-    let shared = vec![sub(b'A', 0, b'T'), sub(b'G', 5, b'C')];
-    let mut partition = make_partition(
-      &graph,
-      &names,
-      100,
-      &[
-        ("root", "A", shared.clone()),
-        ("root", "B", shared),
-        ("root", "C", vec![sub(b'T', 20, b'A')]),
-      ],
-    )?;
-
-    {
-      let p = &mut partition;
-      let edge_a = find_edge_key(&graph, &names, "root", "A").expect("edge root->A");
-      p.obs_edges.get_mut(edge_a).expect("partition edge A").indels =
-        vec![deletion((10, 13), Seq::try_from_str("GTA").unwrap())];
-    }
-
-    let mut partitions = sparse_topology_partitions(vec![partition]);
-    let mut branch_lengths = branch_lengths;
-    merge_shared_mutation_branches(&mut graph, &mut names, &mut partitions, &mut branch_lengths)?;
-    graph.build()?;
-
-    let bls = helpers::extract_branch_lengths(&names, &graph, &branch_lengths);
-    pretty_assert_relative_eq!(bls["A"], helpers::expected_jc_bl(1, 100), epsilon = 1e-15);
-    pretty_assert_relative_eq!(bls["B"], helpers::expected_jc_bl(0, 100), epsilon = 1e-15);
-
-    Ok(())
-  }
-
-  #[test]
-  fn test_merge_child_bl_across_partitions() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"(A:0.5,B:0.5,C:0.5)root;".as_slice())?;
-    let mut names = nwk_parsed.names.clone();
-    let mut graph = nwk_parsed.graph;
-    let branch_lengths = nwk_parsed.branch_lengths;
-
-    let p1 = make_partition(
-      &graph,
-      &names,
-      100,
-      &[
-        (
-          "root",
-          "A",
-          vec![sub(b'A', 0, b'T'), sub(b'G', 5, b'C'), sub(b'T', 10, b'A')],
-        ),
-        ("root", "B", vec![sub(b'A', 0, b'T'), sub(b'G', 5, b'C')]),
-        ("root", "C", vec![sub(b'T', 20, b'A')]),
-      ],
-    )?;
-
-    let p2 = helpers::make_second_partition(
-      &graph,
-      &names,
-      200,
-      &[
-        (
-          ("root", "A"),
-          vec![sub(b'C', 50, b'G'), sub(b'G', 60, b'T'), sub(b'T', 70, b'A')],
-        ),
-        (("root", "B"), vec![sub(b'C', 50, b'G')]),
-        (("root", "C"), vec![]),
-      ],
-    )?;
-
-    let mut partitions = sparse_topology_partitions(vec![p1, p2]);
-    let mut branch_lengths = branch_lengths;
-    merge_shared_mutation_branches(&mut graph, &mut names, &mut partitions, &mut branch_lengths)?;
-    graph.build()?;
-
-    let bls = helpers::extract_branch_lengths(&names, &graph, &branch_lengths);
-    pretty_assert_relative_eq!(bls["A"], helpers::expected_jc_bl(3, 300), epsilon = 1e-15);
-    pretty_assert_relative_eq!(bls["B"], helpers::expected_jc_bl(0, 300), epsilon = 1e-15);
-
-    Ok(())
-  }
-
-  #[test]
   fn test_merge_group_three_siblings_same_mutation() -> Result<(), Report> {
     let nwk_parsed = nwk_read(b"(A:0.1,B:0.1,C:0.1,D:0.1)root;".as_slice())?;
     let mut names = nwk_parsed.names.clone();
@@ -905,20 +601,20 @@ mod tests {
     Ok(())
   }
 
-  mod helpers {
+  pub(crate) mod helpers {
     use super::*;
     use treetime_graph::key_map::EdgeMap;
     use treetime_graph::keymap;
     use treetime_utils::cast::ToF64Exact;
 
-    pub(super) fn expected_jc_bl(count: usize, length: usize) -> f64 {
+    pub(crate) fn expected_jc_bl(count: usize, length: usize) -> f64 {
       if length == 0 || count == 0 {
         return 0.0;
       }
       jukes_cantor_distance(count.to_f64_exact() / length.to_f64_exact(), 4)
     }
 
-    pub(super) fn extract_branch_lengths(
+    pub(crate) fn extract_branch_lengths(
       names: &NodeNames,
       graph: &Graph,
       branch_lengths: &EdgeMap<Option<f64>>,
@@ -934,7 +630,7 @@ mod tests {
         .collect()
     }
 
-    pub(super) fn extract_edge_mutation_counts<'a>(
+    pub(crate) fn extract_edge_mutation_counts<'a>(
       names: &NodeNames,
       graph: &Graph,
       partition: &PartitionMarginalSparse,
@@ -959,7 +655,7 @@ mod tests {
       result
     }
 
-    pub(super) fn build_shared_unique_subs<'a>(
+    pub(crate) fn build_shared_unique_subs<'a>(
       n_shared: usize,
       n_unique_a: usize,
       n_unique_b: usize,
@@ -989,7 +685,7 @@ mod tests {
       ]
     }
 
-    pub(super) fn make_second_partition(
+    pub(crate) fn make_second_partition(
       graph: &Graph,
       names: &NodeNames,
       length: usize,
@@ -1036,7 +732,7 @@ mod tests {
       Ok(partition)
     }
 
-    pub(super) struct SharedSubstitutionCase {
+    pub(crate) struct SharedSubstitutionCase {
       pub(super) graph: Graph,
       pub(super) names: NodeNames,
       pub(super) partitions: Vec<SparseReconstruction>,
@@ -1044,7 +740,7 @@ mod tests {
       pub(super) shared: Sub,
     }
 
-    pub(super) fn shared_substitution_case(
+    pub(crate) fn shared_substitution_case(
       estimate_has_shared: Option<(bool, bool)>,
     ) -> Result<SharedSubstitutionCase, Report> {
       let nwk_parsed = nwk_read(b"(A:0.1,B:0.2,C:0.3)root;".as_slice())?;
@@ -1076,6 +772,74 @@ mod tests {
         branch_lengths: nwk_parsed.branch_lengths,
         shared,
       })
+    }
+
+    pub(crate) fn c(b: u8) -> AsciiChar {
+      AsciiChar::from_byte_unchecked(b)
+    }
+
+    pub(crate) fn sub(reff: u8, pos: usize, qry: u8) -> Sub {
+      Sub::new(c(reff), pos, c(qry)).unwrap()
+    }
+
+    pub(crate) fn make_partition(
+      graph: &Graph,
+      names: &NodeNames,
+      length: usize,
+      edge_mutations: &[(&str, &str, Vec<Sub>)],
+    ) -> Result<PartitionMarginalSparse, Report> {
+      let alphabet = Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?;
+
+      let mut ref_seq: Seq = std::iter::repeat_with(|| c(b'A')).take(length).collect();
+      for (_, _, subs) in edge_mutations {
+        for s in subs {
+          if s.pos() < length {
+            ref_seq[s.pos()] = s.reff();
+          }
+        }
+      }
+
+      let mut obs_nodes = keymap! {};
+      let mut node_states = btreemap! {};
+      for node in graph.get_nodes() {
+        let key = node.key();
+        obs_nodes.insert(key, SparseNodeObs::new(&ref_seq, &alphabet));
+        node_states.insert(key, SparseNodeState::leaf(&ref_seq));
+      }
+
+      let mut obs_edges = keymap! {};
+      for (source, target, subs) in edge_mutations {
+        let edge_key = find_edge_key(graph, names, source, target)
+          .unwrap_or_else(|| panic!("edge {source}->{target} not found in graph"));
+        obs_edges.insert(edge_key, fitch_edge_obs(subs.clone()));
+      }
+
+      let partition = PartitionMarginalSparse {
+        alphabet,
+        length,
+        total_length: length,
+        root_sequence: ref_seq,
+        obs_nodes,
+        obs_edges,
+        impute_missing_data: false,
+        track_site_scales: false,
+        inheritance: Inheritance::ALL,
+      };
+
+      Ok(partition)
+    }
+
+    pub(crate) fn input_name(names: &NodeNames, key: GraphNodeKey) -> Option<&str> {
+      let name = &names[key];
+      (!name.starts_with("NODE_")).then_some(name)
+    }
+
+    pub(crate) fn find_generated_internal_nodes(graph: &Graph, names: &NodeNames) -> Vec<GraphNodeKey> {
+      graph
+        .get_nodes()
+        .filter(|node| !node.is_leaf() && !node.is_root() && names[node.key()].starts_with("NODE_"))
+        .map(|node| node.key())
+        .collect()
     }
   }
 }

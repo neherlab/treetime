@@ -14,11 +14,6 @@ const ROOT_DATE_MAX_DECIMALS: f64 = 3.0;
 
 const ROOT_MONTH_MAX_SPAN: f64 = 10.0;
 
-pub fn root_date(clock_model: &ClockModel) -> Option<f64> {
-  let root = clock_model.t_mrca();
-  (clock_model.clock_rate() > 0.0 && root.is_finite()).then_some(root)
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RttSummary {
   pub rate: Statistic,
@@ -65,24 +60,9 @@ impl RttSummary {
   }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Statistic {
-  pub label: String,
-  pub value: String,
-  pub detail: Option<String>,
-}
-
-impl Statistic {
-  pub fn text(&self) -> String {
-    format!("{} {}", self.label, self.value_text())
-  }
-
-  pub fn value_text(&self) -> String {
-    match &self.detail {
-      Some(detail) => format!("{} ({detail})", self.value),
-      None => self.value.clone(),
-    }
-  }
+pub fn root_date(clock_model: &ClockModel) -> Option<f64> {
+  let root = clock_model.t_mrca();
+  (clock_model.clock_rate() > 0.0 && root.is_finite()).then_some(root)
 }
 
 fn rate_statistic(clock_model: &ClockModel) -> Statistic {
@@ -113,6 +93,26 @@ fn root_statistic(root: Option<f64>, span: f64) -> Statistic {
     label: "Root date".to_owned(),
     value,
     detail,
+  }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Statistic {
+  pub label: String,
+  pub value: String,
+  pub detail: Option<String>,
+}
+
+impl Statistic {
+  pub fn text(&self) -> String {
+    format!("{} {}", self.label, self.value_text())
+  }
+
+  pub fn value_text(&self) -> String {
+    match &self.detail {
+      Some(detail) => format!("{} ({detail})", self.value),
+      None => self.value.clone(),
+    }
   }
 }
 

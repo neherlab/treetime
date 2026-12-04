@@ -51,14 +51,14 @@ impl RttChartData {
   }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct RttPoint {
-  pub date: f64,
-  pub div: f64,
-}
-
 fn date_extent<'a>(points: impl Iterator<Item = &'a RttPoint>) -> (f64, f64) {
   points.fold((f64::INFINITY, f64::NEG_INFINITY), |(min, max), point| {
     (min.min(point.date), max.max(point.date))
   })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RttPoint {
+  pub date: f64,
+  pub div: f64,
 }

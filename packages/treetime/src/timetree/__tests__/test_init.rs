@@ -1,13 +1,11 @@
 #[cfg(test)]
 mod tests {
   use crate::clock::divergence::root_to_node_divergences;
-  use crate::o;
   use crate::pretty_assert_abs_diff_eq;
-  use crate::test_utils::root_clock_fit;
+  use crate::test_utils::{abcd_leaf_dates, root_clock_fit};
   use crate::timetree::init::StartRateFloor;
   use eyre::Report;
   use itertools::Itertools;
-  use maplit::btreemap;
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use std::collections::BTreeMap;
@@ -34,7 +32,7 @@ mod tests {
       .get_leaves()
       .map(|leaf| (names[leaf.key()].to_owned(), divergences[&leaf.key()]))
       .collect();
-    let dates: BTreeMap<String, f64> = helpers::leaf_dates()
+    let dates: BTreeMap<String, f64> = abcd_leaf_dates()
       .into_iter()
       .filter(|(name, _)| !undated.contains(&name.as_str()))
       .collect();
@@ -52,22 +50,9 @@ mod tests {
 
   #[test]
   fn test_init_start_rate_floor_requires_only_a_positive_rate_without_divergence() -> Result<(), Report> {
-    let fit = root_clock_fit("((A:0,B:0)AB:0,(C:0,D:0)CD:0)root:0;", &helpers::leaf_dates())?;
+    let fit = root_clock_fit("((A:0,B:0)AB:0,(C:0,D:0)CD:0)root:0;", &abcd_leaf_dates())?;
 
     assert_eq!(StartRateFloor::Positive, StartRateFloor::of_fit(&fit));
     Ok(())
-  }
-
-  mod helpers {
-    use super::*;
-
-    pub(super) fn leaf_dates() -> BTreeMap<String, f64> {
-      btreemap! {
-        o!("A") => 2013.0,
-        o!("B") => 2022.0,
-        o!("C") => 2017.0,
-        o!("D") => 2005.0,
-      }
-    }
   }
 }

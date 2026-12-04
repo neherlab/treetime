@@ -105,29 +105,6 @@ where
   Ok(())
 }
 
-fn draw_sample<DB>(area: &DrawingArea<DB, Shift>, center: (i32, i32), radius: i32) -> Result<(), Report>
-where
-  DB: DrawingBackend,
-  DB::ErrorType: 'static,
-{
-  area.draw(&Circle::new(center, radius, SERIES.mix(SAMPLE_FILL_OPACITY).filled()))?;
-  area.draw(&Circle::new(
-    center,
-    radius,
-    SERIES.mix(SAMPLE_STROKE_OPACITY).stroke_width(1),
-  ))?;
-  Ok(())
-}
-
-fn draw_excluded<DB>(area: &DrawingArea<DB, Shift>, center: (i32, i32), radius: i32) -> Result<(), Report>
-where
-  DB: DrawingBackend,
-  DB::ErrorType: 'static,
-{
-  area.draw(&Circle::new(center, radius + 1, FAULT.stroke_width(2)))?;
-  Ok(())
-}
-
 fn draw_legend_entry<DB>(area: &DrawingArea<DB, Shift>, entry: &LegendEntry, radius: i32) -> Result<(), Report>
 where
   DB: DrawingBackend,
@@ -149,6 +126,29 @@ where
     ))?,
   }
   draw_label(area, &entry.label)
+}
+
+fn draw_sample<DB>(area: &DrawingArea<DB, Shift>, center: (i32, i32), radius: i32) -> Result<(), Report>
+where
+  DB: DrawingBackend,
+  DB::ErrorType: 'static,
+{
+  area.draw(&Circle::new(center, radius, SERIES.mix(SAMPLE_FILL_OPACITY).filled()))?;
+  area.draw(&Circle::new(
+    center,
+    radius,
+    SERIES.mix(SAMPLE_STROKE_OPACITY).stroke_width(1),
+  ))?;
+  Ok(())
+}
+
+fn draw_excluded<DB>(area: &DrawingArea<DB, Shift>, center: (i32, i32), radius: i32) -> Result<(), Report>
+where
+  DB: DrawingBackend,
+  DB::ErrorType: 'static,
+{
+  area.draw(&Circle::new(center, radius + 1, FAULT.stroke_width(2)))?;
+  Ok(())
 }
 
 fn draw_label<DB>(area: &DrawingArea<DB, Shift>, label: &Label) -> Result<(), Report>

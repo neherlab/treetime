@@ -125,12 +125,6 @@ pub(crate) fn combine_messages(
   Ok(seq_dis)
 }
 
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct ScaleInputs<'a> {
-  pub(crate) sequence: &'a Seq,
-  pub(crate) child_sequences: &'a [&'a Seq],
-}
-
 struct SiteScaleBuilder<'a> {
   inputs: ScaleInputs<'a>,
   groups: SmallVec<[(AsciiChar, f64); INLINE_STATES]>,
@@ -197,6 +191,12 @@ impl<'a> SiteScaleBuilder<'a> {
   fn finish(self) -> SiteScales {
     SiteScales::new(self.groups, self.sites)
   }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ScaleInputs<'a> {
+  pub(crate) sequence: &'a Seq,
+  pub(crate) child_sequences: &'a [&'a Seq],
 }
 
 pub(crate) fn propagate_raw(exp_qt: &Array2<f64>, seq_dis: &SparseSeqDistribution) -> SparseSeqDistribution {

@@ -219,21 +219,6 @@ pub(crate) fn explain_grid_point_limit(report: Report, names: &NodeNames, stage:
   ))
 }
 
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum GridStage {
-  TimeInference { clock_rate: f64, clock_rate_fixed: bool },
-  ClockRateProbe { clock_rate: f64 },
-}
-
-impl GridStage {
-  fn subject(self) -> &'static str {
-    match self {
-      Self::TimeInference { .. } => "Time inference",
-      Self::ClockRateProbe { .. } => "Estimating the clock rate from the marginal likelihood of the node times",
-    }
-  }
-}
-
 fn clock_rate_advice(effect: ClockRateEffect, stage: GridStage) -> String {
   let (relation, width) = match effect {
     ClockRateEffect::Narrow => ("far above", "very narrow"),
@@ -265,6 +250,21 @@ fn clock_rate_advice(effect: ClockRateEffect, stage: GridStage) -> String {
        rate estimate toward such rates. Check the input dates, set --clock-rate, or {raise}",
       float_to_significant_digits(clock_rate, 3)
     ),
+  }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum GridStage {
+  TimeInference { clock_rate: f64, clock_rate_fixed: bool },
+  ClockRateProbe { clock_rate: f64 },
+}
+
+impl GridStage {
+  fn subject(self) -> &'static str {
+    match self {
+      Self::TimeInference { .. } => "Time inference",
+      Self::ClockRateProbe { .. } => "Estimating the clock rate from the marginal likelihood of the node times",
+    }
   }
 }
 

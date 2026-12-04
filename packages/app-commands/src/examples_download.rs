@@ -23,6 +23,9 @@ const RELEASES_URL: &str = "https://github.com/neherlab/treetime-nightly/release
 
 const TEMPORARY_PREFIX: &str = ".treetime-examples-";
 
+#[cfg(unix)]
+const TEMPORARY_FOLDER_MODE: u32 = 0o700;
+
 const FINDER_METADATA_FILE: &str = ".DS_Store";
 
 pub fn examples_url() -> String {
@@ -59,7 +62,7 @@ pub fn download_examples(url: &str, target: &Path, mut progress: impl FnMut(Down
   let mut folder_builder = Builder::new();
   folder_builder.prefix(TEMPORARY_PREFIX);
   #[cfg(unix)]
-  folder_builder.permissions(Permissions::from_mode(0o700));
+  folder_builder.permissions(Permissions::from_mode(TEMPORARY_FOLDER_MODE));
   let unpacked = folder_builder
     .tempdir_in(parent)
     .wrap_err_with(|| format!("When creating a temporary folder in '{}'", parent.display()))?;

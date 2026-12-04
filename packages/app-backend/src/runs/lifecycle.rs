@@ -26,21 +26,6 @@ use treetime_utils::io::json::{JsonPretty, json_write_str};
 
 const NO_ERROR_LINES: &str = "the run worker stopped without an error message";
 
-pub fn compute_run(job: &RunJob, cancel: &dyn Cancel, emit: impl Fn(JobEvent) + Send + Sync) -> RunOutcome {
-  let progress = JobProgress::new(emit);
-  let log = WarningCollector::new(&progress);
-  let terminal = run_job(&job.id, cancel, || {
-    let prepared = job
-      .command
-      .prepare_run(&Value::Object(job.config.0.clone()), &job.out_dir)?;
-    run_command(&prepared.args, cancel, &progress, &log)
-  });
-  RunOutcome {
-    terminal,
-    warnings: log.into_warnings(),
-  }
-}
-
 pub struct StartedRun {
   manager: Arc<RunManager>,
   record: RunRecord,
@@ -146,6 +131,21 @@ impl StartedRun {
   }
 }
 
+pub fn compute_run(job: &RunJob, cancel: &dyn Cancel, emit: impl Fn(JobEvent) + Send + Sync) -> RunOutcome {
+  let progress = JobProgress::new(emit);
+  let log = WarningCollector::new(&progress);
+  let terminal = run_job(&job.id, cancel, || {
+    let prepared = job
+      .command
+      .prepare_run(&Value::Object(job.config.0.clone()), &job.out_dir)?;
+    run_command(&prepared.args, cancel, &progress, &log)
+  });
+  RunOutcome {
+    terminal,
+    warnings: log.into_warnings(),
+  }
+}
+
 pub enum Prepared {
   Ready(PreparedRun),
   Ended(TerminalEvent),
@@ -223,19 +223,6 @@ pub struct RunJob {
   pub inputs: Vec<JobInput>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct JobInput {
-  pub path: PathBuf,
-  pub size: usize,
-  pub sha256: String,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct RunOutcome {
-  pub terminal: TerminalEvent,
-  pub warnings: Vec<RunWarning>,
-}
-
 struct RunEnd<'a> {
   manager: &'a RunManager,
   run: &'a ActiveRun,
@@ -292,6 +279,12 @@ impl RunEnd<'_> {
   }
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct RunOutcome {
+  pub terminal: TerminalEvent,
+  pub warnings: Vec<RunWarning>,
+}
+
 fn append_event(run: &ActiveRun, id: &JobId, event: JobEvent) {
   if let Err(err) = run.events.append(event) {
     error!("When recording an event of run {}: {err:#}", id.as_str());
@@ -308,6 +301,13 @@ fn job_inputs(inputs: &[RunInput]) -> Vec<JobInput> {
       sha256: input.sha256.clone(),
     })
     .collect_vec()
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JobInput {
+  pub path: PathBuf,
+  pub size: usize,
+  pub sha256: String,
 }
 
 fn relative_outputs(outcome: &CommandOutcome, out_dir: &Path) -> Vec<OutputFile> {

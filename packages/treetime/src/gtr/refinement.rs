@@ -164,43 +164,6 @@ pub(crate) fn estimate_mixture_rate(
   })
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct RateChoice {
-  pub(crate) mu: f64,
-  pub(crate) cost: f64,
-  pub(crate) case: RateCase,
-  pub(crate) evaluations: usize,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum RateCase {
-  Optimum,
-  Start,
-  End(RangeEnd),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum RateRangeEdge {
-  KeepStart,
-  LowerCostEnd,
-  Expand { center: f64 },
-}
-
-pub(crate) fn ln_rate_range(center: f64) -> SearchRange {
-  let center = if center.is_finite() && center > 0.0 {
-    center
-  } else {
-    UNIT_RATE
-  };
-  let half_width = RATE_RANGE_FACTOR.ln();
-  SearchRange {
-    lower: center.ln() - half_width,
-    upper: center.ln() + half_width,
-    step: RATE_STEP,
-    abs_tol: RATE_ABS_TOL,
-  }
-}
-
 type RateStepResult<P> = (
   GTR,
   NodeMap<<P as MarginalPasses>::Node>,
@@ -298,6 +261,36 @@ pub(crate) fn search_rate(
     case: chosen.case,
     evaluations: evaluations.get(),
   })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct RateChoice {
+  pub(crate) mu: f64,
+  pub(crate) cost: f64,
+  pub(crate) case: RateCase,
+  pub(crate) evaluations: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum RateRangeEdge {
+  KeepStart,
+  LowerCostEnd,
+  Expand { center: f64 },
+}
+
+pub(crate) fn ln_rate_range(center: f64) -> SearchRange {
+  let center = if center.is_finite() && center > 0.0 {
+    center
+  } else {
+    UNIT_RATE
+  };
+  let half_width = RATE_RANGE_FACTOR.ln();
+  SearchRange {
+    lower: center.ln() - half_width,
+    upper: center.ln() + half_width,
+    step: RATE_STEP,
+    abs_tol: RATE_ABS_TOL,
+  }
 }
 
 fn search_sqrt_rate(start: f64, cost: &impl Fn(f64) -> f64) -> Result<SqrtRateSearch, Report> {
@@ -400,12 +393,6 @@ fn minimize_ln_rate(
   })
 }
 
-#[derive(Clone, Copy, Debug)]
-struct LnRateMinimum {
-  at: RateEvaluation,
-  curved: bool,
-}
-
 fn is_curved(minimum: f64, outer: OuterCosts) -> bool {
   let rise = CURVED_COST_ABS_TOL.max(CURVED_COST_REL_TOL * minimum.abs());
   minimum.is_finite()
@@ -452,6 +439,12 @@ fn continuation(range: &SearchRange, minimum: LnRateMinimum, cost: &impl Fn(f64)
       .map_or(Continuation::Accept(at_end), Continuation::SearchFrom),
     None => Continuation::Accept(minimum),
   }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct LnRateMinimum {
+  at: RateEvaluation,
+  curved: bool,
 }
 
 enum Continuation {
@@ -503,8 +496,11 @@ struct RateEvaluation {
   case: RateCase,
 }
 
-struct SqrtRateCost<'a, F> {
-  cost: &'a F,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RateCase {
+  Optimum,
+  Start,
+  End(RangeEnd),
 }
 
 impl<F> CostFunction for &SqrtRateCost<'_, F>
@@ -517,4 +513,8 @@ where
   fn cost(&self, sqrt_mu: &Self::Param) -> Result<Self::Output, Error> {
     Ok((self.cost)(*sqrt_mu))
   }
+}
+
+struct SqrtRateCost<'a, F> {
+  cost: &'a F,
 }

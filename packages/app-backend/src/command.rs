@@ -180,9 +180,17 @@ impl AppCommandExt for AppCommand {
   }
 }
 
-/// The commands that the apps offer, in catalog order.
 pub fn offered_commands() -> impl Iterator<Item = AppCommand> {
   AppCommand::iter().filter(|command| command.in_apps())
+}
+
+pub fn config_from_request(command: AppCommand, config: &SparseConfig) -> Result<CommandConfig, Report> {
+  ensure_in_apps(command)?;
+  let value = Value::Object(config.0.clone());
+  let source = ConfigSource::new(REQUEST_SOURCE, serde_json::to_string_pretty(&value)?);
+  check_command_config(&source, &value, &command.config_schema())
+    .map_err(|report| invalid(report_to_string(&report)))?;
+  config_from_settings(command, &value).map_err(|report| invalid(report_to_string(&report)))
 }
 
 pub fn ensure_in_apps(command: AppCommand) -> Result<(), Report> {
@@ -193,15 +201,6 @@ pub fn ensure_in_apps(command: AppCommand) -> Result<(), Report> {
       "the command `{command}` is available in the command-line tool only"
     )))
   }
-}
-
-pub fn config_from_request(command: AppCommand, config: &SparseConfig) -> Result<CommandConfig, Report> {
-  ensure_in_apps(command)?;
-  let value = Value::Object(config.0.clone());
-  let source = ConfigSource::new(REQUEST_SOURCE, serde_json::to_string_pretty(&value)?);
-  check_command_config(&source, &value, &command.config_schema())
-    .map_err(|report| invalid(report_to_string(&report)))?;
-  config_from_settings(command, &value).map_err(|report| invalid(report_to_string(&report)))
 }
 
 pub fn config_from_settings(command: AppCommand, settings: &Value) -> Result<CommandConfig, Report> {
@@ -227,7 +226,6 @@ pub fn run_command(
 pub trait AppCommandExt {
   fn inputs(self) -> &'static [CommandInput];
 
-  /// Whether the apps offer the command; the others run only in the command-line tool.
   fn in_apps(self) -> bool;
 
   fn uses_dates(self) -> bool;

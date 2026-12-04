@@ -20,13 +20,6 @@ pub struct SequenceInput {
   pub models: ModelSettings,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, SmartDefault)]
-pub struct ModelSettings {
-  #[default(NO_RATE_VARIATION)]
-  pub gamma_categories: usize,
-  pub shared: SharedParams,
-}
-
 impl SequenceInput {
   pub fn whole_alignments(alignments: Vec<SequenceSource>, model: &GtrModel) -> Result<Self, Report> {
     let lengths = alignments.iter().map(|alignment| alignment.length).collect_vec();
@@ -125,6 +118,13 @@ impl SplitInput {
   pub(crate) fn model_names(&self) -> Vec<GtrModelName> {
     self.partitions.iter().map(|partition| partition.model.name()).collect()
   }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, SmartDefault)]
+pub struct ModelSettings {
+  #[default(NO_RATE_VARIATION)]
+  pub gamma_categories: usize,
+  pub shared: SharedParams,
 }
 
 pub(crate) struct SplitPartition {

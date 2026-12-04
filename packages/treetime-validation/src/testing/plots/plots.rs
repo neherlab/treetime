@@ -34,6 +34,10 @@ where
   Ok(())
 }
 
+#[cfg_attr(
+  dylint_lib = "trailofbits",
+  expect(unnamed_constant, reason = "each row of the plot table states its size in pixels")
+)]
 pub(crate) fn validation_plots<T>() -> [ValidationPlot<T>; 7]
 where
   T: TestCase,

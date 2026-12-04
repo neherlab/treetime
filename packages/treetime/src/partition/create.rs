@@ -78,14 +78,6 @@ pub(crate) fn build_marginal_partitions(
     .collect()
 }
 
-pub(crate) struct PartitionInput<'a> {
-  pub(crate) model: &'a GtrModel,
-  pub(crate) rate: RateRule,
-  pub(crate) inheritance: Inheritance,
-  pub(crate) alphabet: Alphabet,
-  pub(crate) nodes: NodeMap<NodeSeqInput>,
-}
-
 pub(crate) fn segment_inheritances<'l>(
   scopes: Option<&Arc<EdgeScopes>>,
   alignment_count: usize,
@@ -104,22 +96,6 @@ pub(crate) fn segment_inheritances<'l>(
   layouts
     .map(|layout| Inheritance::segment(Arc::clone(scopes), layout.alignment - 1))
     .collect()
-}
-
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum Representation {
-  Dense,
-  Sparse,
-}
-
-impl Representation {
-  pub(crate) fn resolve(dense: Option<bool>) -> Self {
-    if dense.unwrap_or_else(infer_dense) {
-      Self::Dense
-    } else {
-      Self::Sparse
-    }
-  }
 }
 
 pub(crate) fn build_sparse_reconstruction(
@@ -221,12 +197,6 @@ struct PreparedPartition<'a> {
   data: PreparedData,
 }
 
-enum PreparedData {
-  Sparse(PartitionFitch),
-  DenseFitch(PartitionFitch, NodeMap<NodeSeqInput>),
-  Dense(Alphabet, NodeMap<NodeSeqInput>, Inheritance),
-}
-
 impl<'a> PreparedPartition<'a> {
   fn new(representation: Representation, input: PartitionInput<'a>, graph: &Graph) -> Result<Self, Report> {
     let PartitionInput {
@@ -282,4 +252,34 @@ impl<'a> PreparedPartition<'a> {
       },
     })
   }
+}
+
+pub(crate) struct PartitionInput<'a> {
+  pub(crate) model: &'a GtrModel,
+  pub(crate) rate: RateRule,
+  pub(crate) inheritance: Inheritance,
+  pub(crate) alphabet: Alphabet,
+  pub(crate) nodes: NodeMap<NodeSeqInput>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Representation {
+  Dense,
+  Sparse,
+}
+
+impl Representation {
+  pub(crate) fn resolve(dense: Option<bool>) -> Self {
+    if dense.unwrap_or_else(infer_dense) {
+      Self::Dense
+    } else {
+      Self::Sparse
+    }
+  }
+}
+
+enum PreparedData {
+  Sparse(PartitionFitch),
+  DenseFitch(PartitionFitch, NodeMap<NodeSeqInput>),
+  Dense(Alphabet, NodeMap<NodeSeqInput>, Inheritance),
 }

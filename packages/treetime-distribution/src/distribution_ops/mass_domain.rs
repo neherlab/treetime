@@ -80,21 +80,6 @@ pub(crate) fn trim_with_profile(dist: Distribution, profile: &MassProfile, eps: 
   Ok(Distribution::Function(trimmed))
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum MassCut {
-  Kept,
-  At(usize),
-}
-
-impl MassCut {
-  fn index(self) -> Option<usize> {
-    match self {
-      MassCut::Kept => None,
-      MassCut::At(index) => Some(index),
-    }
-  }
-}
-
 struct TrimCuts<'a> {
   profile: &'a MassProfile,
   grid_fn: &'a GridFn,
@@ -239,6 +224,21 @@ fn edge_cut(cut: MassCut, index: usize, edge: usize, extrap: BoundaryBehavior) -
     MassCut::Kept
   } else {
     MassCut::At(index)
+  }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MassCut {
+  Kept,
+  At(usize),
+}
+
+impl MassCut {
+  fn index(self) -> Option<usize> {
+    match self {
+      MassCut::Kept => None,
+      MassCut::At(index) => Some(index),
+    }
   }
 }
 

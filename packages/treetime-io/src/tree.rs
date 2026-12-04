@@ -9,6 +9,31 @@ use util_newick::{NewickDialect, is_nexus, newick_from_str, nexus_from_str};
 
 pub const TREE_EXTENSIONS: [&str; 6] = ["nwk", "newick", "tree", "tre", "nex", "nexus"];
 
+pub fn segment_trees_read_files(paths: &[impl AsRef<Path>], dialect: NewickDialect) -> Result<MergedGraph, Report> {
+  let parsed = paths
+    .iter()
+    .map(|path| {
+      tree_read_file(path, dialect).wrap_err_with(|| format!("When reading tree '{}'", path.as_ref().display()))
+    })
+    .collect::<Result<Vec<_>, Report>>()?;
+  let labels = paths
+    .iter()
+    .map(|path| path.as_ref().display().to_string())
+    .collect::<Vec<_>>();
+  let trees = parsed
+    .iter()
+    .zip(&labels)
+    .map(|(tree, label)| NamedTree {
+      label,
+      graph: &tree.graph,
+      names: &tree.names,
+      unnamed_nodes: &tree.unnamed_nodes,
+      branch_lengths: &tree.branch_lengths,
+    })
+    .collect::<Vec<_>>();
+  merge_trees_by_name(&trees).wrap_err("When merging the segment trees by node name")
+}
+
 pub fn tree_read_file(filepath: impl AsRef<Path>, dialect: NewickDialect) -> Result<NwkParse, Report> {
   read_file_with(filepath, |reader| tree_read(reader, dialect))
 }
@@ -35,29 +60,4 @@ pub fn tree_read(mut reader: impl Read, dialect: NewickDialect) -> Result<NwkPar
       others + 1
     ),
   }
-}
-
-pub fn segment_trees_read_files(paths: &[impl AsRef<Path>], dialect: NewickDialect) -> Result<MergedGraph, Report> {
-  let parsed = paths
-    .iter()
-    .map(|path| {
-      tree_read_file(path, dialect).wrap_err_with(|| format!("When reading tree '{}'", path.as_ref().display()))
-    })
-    .collect::<Result<Vec<_>, Report>>()?;
-  let labels = paths
-    .iter()
-    .map(|path| path.as_ref().display().to_string())
-    .collect::<Vec<_>>();
-  let trees = parsed
-    .iter()
-    .zip(&labels)
-    .map(|(tree, label)| NamedTree {
-      label,
-      graph: &tree.graph,
-      names: &tree.names,
-      unnamed_nodes: &tree.unnamed_nodes,
-      branch_lengths: &tree.branch_lengths,
-    })
-    .collect::<Vec<_>>();
-  merge_trees_by_name(&trees).wrap_err("When merging the segment trees by node name")
 }

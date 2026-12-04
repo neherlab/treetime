@@ -18,35 +18,6 @@ use treetime_utils::o;
 
 const NONCODING: &str = "noncoding";
 
-#[derive(Copy, Debug, Clone, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
-#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
-#[schemars(rename_all = "kebab-case")]
-#[deser(rename_all = "kebab-case")]
-pub enum PartitionScheme {
-  /// Codon positions 1, 2 and 3 of every CDS of `--annotation` as the partitions `cp1`, `cp2` and `cp3`, and the
-  /// other sites as `noncoding`
-  CodonPositions,
-  /// One partition per CDS of `--annotation`, named by the CDS, and the other sites as `noncoding`
-  Genes,
-}
-
-impl PartitionScheme {
-  pub const fn value_name(self) -> &'static str {
-    match self {
-      Self::CodonPositions => "codon-positions",
-      Self::Genes => "genes",
-    }
-  }
-}
-
-pub struct SchemeArguments<'a> {
-  pub partition_by: Option<PartitionScheme>,
-  pub annotation: &'a [PathBuf],
-  pub alignments: usize,
-  pub alphabet: Option<AlphabetName>,
-  pub translations: Option<bool>,
-}
-
 pub fn check_scheme_arguments(args: &SchemeArguments<'_>) -> Result<(), Report> {
   let scheme = args.partition_by;
   let scheme_given = scheme.is_some();
@@ -102,9 +73,33 @@ pub fn check_scheme_arguments(args: &SchemeArguments<'_>) -> Result<(), Report> 
   Ok(())
 }
 
-pub struct AnnotatedAlignment<'a> {
-  pub length: usize,
-  pub annotation: &'a GffCdsAnnotation,
+pub struct SchemeArguments<'a> {
+  pub partition_by: Option<PartitionScheme>,
+  pub annotation: &'a [PathBuf],
+  pub alignments: usize,
+  pub alphabet: Option<AlphabetName>,
+  pub translations: Option<bool>,
+}
+
+#[derive(Copy, Debug, Clone, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
+#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
+#[schemars(rename_all = "kebab-case")]
+#[deser(rename_all = "kebab-case")]
+pub enum PartitionScheme {
+  /// Codon positions 1, 2 and 3 of every CDS of `--annotation` as the partitions `cp1`, `cp2` and `cp3`, and the
+  /// other sites as `noncoding`
+  CodonPositions,
+  /// One partition per CDS of `--annotation`, named by the CDS, and the other sites as `noncoding`
+  Genes,
+}
+
+impl PartitionScheme {
+  pub const fn value_name(self) -> &'static str {
+    match self {
+      Self::CodonPositions => "codon-positions",
+      Self::Genes => "genes",
+    }
+  }
 }
 
 pub fn codon_position_entries(
@@ -211,14 +206,6 @@ fn scheme_entries(
   explicit.chain(rest).collect()
 }
 
-fn entry_name(name: &str, alignment: usize, n_alignments: usize) -> String {
-  if n_alignments > 1 {
-    format!("{alignment}/{name}")
-  } else {
-    name.to_owned()
-  }
-}
-
 fn check_scheme_entries(entries: &[PartitionEntry]) -> Result<(), Report> {
   if entries.len() >= 2 {
     return Ok(());
@@ -283,6 +270,13 @@ fn first_site(cds: &GffCdsFeature) -> usize {
     .unwrap_or(usize::MAX)
 }
 
+#[cfg_attr(
+  dylint_lib = "custom",
+  expect(
+    error_dropped_by_pattern,
+    reason = "`exactly_one` fails only on the count of sequence IDs, which the message lists"
+  )
+)]
 fn check_annotation(alignment: &AnnotatedAlignment<'_>, number: usize) -> Result<(), Report> {
   let settings = ["annotation", "alignment"];
   let length = alignment.length;
@@ -352,6 +346,11 @@ fn check_annotation(alignment: &AnnotatedAlignment<'_>, number: usize) -> Result
   Ok(())
 }
 
+pub struct AnnotatedAlignment<'a> {
+  pub length: usize,
+  pub annotation: &'a GffCdsAnnotation,
+}
+
 fn warn_cdses_without_sites(owners: &SiteOwners<'_>, number: usize, n_alignments: usize, log: &dyn LogSink) {
   let with_sites = owners
     .sites
@@ -379,6 +378,14 @@ fn warn_cdses_without_sites(owners: &SiteOwners<'_>, number: usize, n_alignments
     ),
     names,
   });
+}
+
+fn entry_name(name: &str, alignment: usize, n_alignments: usize) -> String {
+  if n_alignments > 1 {
+    format!("{alignment}/{name}")
+  } else {
+    name.to_owned()
+  }
 }
 
 struct SiteOwners<'a> {

@@ -57,7 +57,7 @@ mod tests {
 
   #[test]
   fn test_pipeline_reroot_min_dev_rejects_a_missing_branch_length_as_an_input_error() -> Result<(), Report> {
-    let result = run_timetree_operation(MISSING_LENGTH_TREE, |_| RerootSpec::Method(RerootMethod::MinDev))?;
+    let result = run_timetree_operation(MISSING_LENGTH_TREE, |_| RerootSpec::Method(RerootMethod::MinDev));
 
     let Err(OperationError::InvalidInput(report)) = result else {
       panic!("a missing branch length must be an input error");
@@ -122,14 +122,14 @@ mod tests {
       newick: &str,
       spec: impl FnOnce(&NwkParse) -> RerootSpec,
     ) -> Result<TimetreeOutput, Report> {
-      run_timetree_operation(newick, spec)?.map_err(OperationError::into_report)
+      run_timetree_operation(newick, spec).map_err(OperationError::into_report)
     }
 
     pub(super) fn run_timetree_operation(
       newick: &str,
       spec: impl FnOnce(&NwkParse) -> RerootSpec,
-    ) -> Result<Result<TimetreeOutput, OperationError>, Report> {
-      let tree = nwk_read(newick.as_bytes())?;
+    ) -> Result<TimetreeOutput, OperationError> {
+      let tree = nwk_read(newick.as_bytes()).map_err(OperationError::InvalidInput)?;
       let params = TimetreeParams {
         branch_length_mode: BranchLengthMode::Input,
         reroot_spec: Some(spec(&tree)),
@@ -151,15 +151,7 @@ mod tests {
         names: tree.names,
         branch_lengths: tree.branch_lengths,
       };
-      Ok(pipeline::run(
-        &params,
-        input,
-        None,
-        None,
-        &NoopCancel,
-        &NoopProgress,
-        &NoopProgress,
-      ))
+      pipeline::run(&params, input, None, None, &NoopCancel, &NoopProgress, &NoopProgress)
     }
 
     pub(super) fn find_tips(tree: &NwkParse, tips: &[&str]) -> Vec<GraphNodeKey> {

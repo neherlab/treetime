@@ -229,19 +229,6 @@ pub(crate) fn sparse_mixture_contribution(
   ))
 }
 
-struct EdgeCategory<'a> {
-  gtr: &'a GTR,
-  to_child: &'a SparseSeqDistribution,
-  to_parent: &'a SparseSeqDistribution,
-  decay: Array1<f64>,
-}
-
-impl EdgeCategory<'_> {
-  fn row(&self, parent: &[f64], child: &[f64]) -> Array1<f64> {
-    aview1(child).dot(self.gtr.v()) * aview1(parent).dot(&self.gtr.v_inv().t())
-  }
-}
-
 fn variable_label(categories: &[EdgeCategory<'_>], pos: usize, parent_side: bool) -> Option<AsciiChar> {
   categories.iter().find_map(|category| {
     let (own, other) = if parent_side {
@@ -313,6 +300,19 @@ fn mixed_row(
     .map(|(category, row, &site_log_lh, &weight)| scale_exponent(weight, site_log_lh, row.view(), &category.decay))
     .collect();
   scaled_rows(rows, &exponents)
+}
+
+struct EdgeCategory<'a> {
+  gtr: &'a GTR,
+  to_child: &'a SparseSeqDistribution,
+  to_parent: &'a SparseSeqDistribution,
+  decay: Array1<f64>,
+}
+
+impl EdgeCategory<'_> {
+  fn row(&self, parent: &[f64], child: &[f64]) -> Array1<f64> {
+    aview1(child).dot(self.gtr.v()) * aview1(parent).dot(&self.gtr.v_inv().t())
+  }
 }
 
 fn scaled_rows(rows: &[Array1<f64>], exponents: &[f64]) -> Array1<f64> {

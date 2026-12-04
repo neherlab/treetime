@@ -81,15 +81,6 @@ pub(crate) fn search_edges(
   Ok(best_res)
 }
 
-#[derive(Debug)]
-pub(crate) struct EdgeSearchResult {
-  pub(crate) point: Option<EdgePoint>,
-
-  pub(crate) clock_set: ClockSet,
-
-  pub(crate) chisq: f64,
-}
-
 fn optimize_exact(edge: GraphEdgeKey, cost_fn: &BranchPointCostFunction) -> Result<EdgeSearchResult, Report> {
   let score_at = |x: SplitFraction| cost_fn.score_clock_set(&cost_fn.evaluate_clock_set(x));
   let (s0, s_half, s1) = (
@@ -118,6 +109,15 @@ fn optimize_exact(edge: GraphEdgeKey, cost_fn: &BranchPointCostFunction) -> Resu
     clock_set,
     chisq,
   })
+}
+
+#[derive(Debug)]
+pub(crate) struct EdgeSearchResult {
+  pub(crate) point: Option<EdgePoint>,
+
+  pub(crate) clock_set: ClockSet,
+
+  pub(crate) chisq: f64,
 }
 
 struct BranchPointCostFunction {

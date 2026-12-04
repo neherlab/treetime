@@ -29,12 +29,6 @@ pub fn evolve_site(
   Ok(jump_process(state, duration, model, rng))
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SiteEvolution {
-  pub state: usize,
-  pub jumps: usize,
-}
-
 pub fn evolve_sequences(
   graph: &Graph,
   durations: &EdgeMap<f64>,
@@ -166,4 +160,10 @@ fn jump_process(state: usize, duration: f64, model: &SubstitutionModel, rng: &mu
     jumps += 1;
   }
   SiteEvolution { state, jumps }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SiteEvolution {
+  pub state: usize,
+  pub jumps: usize,
 }

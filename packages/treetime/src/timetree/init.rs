@@ -199,6 +199,24 @@ pub(crate) fn clock_fit_or_gaussian_rate(
   fit.into_clock_fit_or(floor.threshold(), || gaussian_start_rate(tree, floor, fit_name, log))
 }
 
+fn gaussian_start_rate(
+  tree: &GaussianRateTree<'_>,
+  floor: StartRateFloor,
+  fit_name: &str,
+  log: &dyn LogSink,
+) -> Result<f64, Report> {
+  let regression = floor.regression_text();
+  let excluded = bad_leaves(tree.graph, &tree.context.date_constraints, tree.outliers);
+  let rate = gaussian_tree(tree.graph, tree.branch_lengths, tree.context, &excluded)
+    .and_then(|gaussian| gaussian.rate())
+    .wrap_err_with(|| format!("{fit_name}: {regression}, and the Gaussian timetree gives no positive rate either"))?;
+  progress_warn!(
+    log,
+    "{fit_name}: {regression}; using the rate of the Gaussian timetree, {rate:.6e}"
+  );
+  Ok(rate)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum StartRateFloor {
   Positive,
@@ -249,24 +267,6 @@ pub(crate) struct GaussianRateTree<'a> {
   pub branch_lengths: &'a EdgeMap<Option<f64>>,
   pub context: &'a TimetreeContext,
   pub outliers: &'a BTreeSet<GraphNodeKey>,
-}
-
-fn gaussian_start_rate(
-  tree: &GaussianRateTree<'_>,
-  floor: StartRateFloor,
-  fit_name: &str,
-  log: &dyn LogSink,
-) -> Result<f64, Report> {
-  let regression = floor.regression_text();
-  let excluded = bad_leaves(tree.graph, &tree.context.date_constraints, tree.outliers);
-  let rate = gaussian_tree(tree.graph, tree.branch_lengths, tree.context, &excluded)
-    .and_then(|gaussian| gaussian.rate())
-    .wrap_err_with(|| format!("{fit_name}: {regression}, and the Gaussian timetree gives no positive rate either"))?;
-  progress_warn!(
-    log,
-    "{fit_name}: {regression}; using the rate of the Gaussian timetree, {rate:.6e}"
-  );
-  Ok(rate)
 }
 
 fn gaussian_tree<'g>(

@@ -14,14 +14,6 @@ const NEGLIGIBLE_PAIR_DEPTH: f64 = 50.0;
 
 const WINDOW_ROUND_OFF_NATS: f64 = 1e-6;
 
-#[derive(Clone, Copy)]
-pub(crate) struct ExactTailOperands<'a> {
-  pub(crate) a: &'a Array1<f64>,
-  pub(crate) b: &'a Array1<f64>,
-  pub(crate) dx: f64,
-  pub(crate) fft_plans: &'a FftPlans,
-}
-
 pub(crate) fn neg_log_on_whole_support(
   operands: ExactTailOperands<'_>,
   resolved: &ResolvedNegLog,
@@ -48,37 +40,6 @@ pub(crate) fn neg_log_on_whole_support(
     tails.resolve_gap(gap, &mut pending, trace)?;
   }
   tails.into_resolved()
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct IndexWindow {
-  pub(crate) first: usize,
-  pub(crate) last: usize,
-}
-
-impl IndexWindow {
-  pub(crate) fn of_len(len: usize) -> Self {
-    Self {
-      first: 0,
-      last: len - 1,
-    }
-  }
-
-  fn len(self) -> usize {
-    self.last - self.first + 1
-  }
-
-  fn contains(self, i: usize) -> bool {
-    (self.first..=self.last).contains(&i)
-  }
-
-  fn iter(self) -> RangeInclusive<usize> {
-    self.first..=self.last
-  }
-
-  fn middle(self) -> usize {
-    self.first.midpoint(self.last)
-  }
 }
 
 struct ExactTails<'a> {
@@ -423,6 +384,14 @@ impl<'a> ExactTails<'a> {
 }
 
 #[derive(Clone, Copy)]
+pub(crate) struct ExactTailOperands<'a> {
+  pub(crate) a: &'a Array1<f64>,
+  pub(crate) b: &'a Array1<f64>,
+  pub(crate) dx: f64,
+  pub(crate) fft_plans: &'a FftPlans,
+}
+
+#[derive(Clone, Copy)]
 struct Gap {
   samples: IndexWindow,
   window_a: IndexWindow,
@@ -575,5 +544,36 @@ impl TiltedWindow {
     let min = min_or(&tilted, f64::INFINITY);
     let plain = tilted.mapv(|value| (min - value).exp());
     Self { window, min, plain }
+  }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct IndexWindow {
+  pub(crate) first: usize,
+  pub(crate) last: usize,
+}
+
+impl IndexWindow {
+  pub(crate) fn of_len(len: usize) -> Self {
+    Self {
+      first: 0,
+      last: len - 1,
+    }
+  }
+
+  fn len(self) -> usize {
+    self.last - self.first + 1
+  }
+
+  fn contains(self, i: usize) -> bool {
+    (self.first..=self.last).contains(&i)
+  }
+
+  fn iter(self) -> RangeInclusive<usize> {
+    self.first..=self.last
+  }
+
+  fn middle(self) -> usize {
+    self.first.midpoint(self.last)
   }
 }

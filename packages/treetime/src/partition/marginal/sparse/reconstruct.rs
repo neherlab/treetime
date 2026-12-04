@@ -209,6 +209,44 @@ pub(crate) fn impute_state(observed: AsciiChar, pos: usize, down: &LeafDown<'_>,
     .map_or(observed, |idx| alphabet.char(idx))
 }
 
+fn is_gap(node: &SparseNodeState, pos: usize, alphabet: &Alphabet) -> bool {
+  node.sequence[pos] == alphabet.gap()
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum LeafDowns<'a> {
+  Single {
+    forward: &'a EdgeMap<SparseEdgeForward>,
+    node_states: &'a NodeMap<SparseNodeState>,
+  },
+  Mixture {
+    categories: &'a [SparseCategory],
+    mixture: &'a SparseMixture,
+  },
+}
+
+impl<'a> LeafDowns<'a> {
+  pub(crate) fn down(self, edge_key: GraphEdgeKey, parent_key: GraphNodeKey) -> LeafDown<'a> {
+    match self {
+      Self::Single { forward, node_states } => {
+        LeafDown::single(&forward[&edge_key].msg_from_parent, &node_states[&parent_key])
+      },
+      Self::Mixture { categories, mixture } => LeafDown::mixture(
+        categories
+          .iter()
+          .map(|category| {
+            (
+              &category.edges.forward[&edge_key].msg_from_parent,
+              &category.node_states[&parent_key],
+            )
+          })
+          .collect(),
+        mixture,
+      ),
+    }
+  }
+}
+
 pub(crate) struct LeafDown<'a> {
   categories: SmallVec<[(&'a SparseSeqDistribution, &'a SparseNodeState); INLINE_CATEGORIES]>,
   mixture: Option<&'a SparseMixture>,
@@ -249,6 +287,13 @@ impl<'a> LeafDown<'a> {
   }
 }
 
+#[cfg_attr(
+  dylint_lib = "custom",
+  expect(
+    error_dropped_by_pattern,
+    reason = "a character without a profile in the alphabet has no posterior, so imputation keeps the observed character"
+  )
+)]
 pub(crate) fn leaf_posterior(
   observed: AsciiChar,
   pos: usize,
@@ -278,10 +323,6 @@ pub(crate) fn leaf_posterior(
   Some(posterior)
 }
 
-fn is_gap(node: &SparseNodeState, pos: usize, alphabet: &Alphabet) -> bool {
-  node.sequence[pos] == alphabet.gap()
-}
-
 pub(crate) fn map_state(node: &SparseNodeState, pos: usize, alphabet: &Alphabet) -> AsciiChar {
   match node.profile.variable.get(pos) {
     Some(var) => alphabet.char(most_likely_state(&aview1(var.dis)).unwrap_or(0)),
@@ -290,39 +331,5 @@ pub(crate) fn map_state(node: &SparseNodeState, pos: usize, alphabet: &Alphabet)
       .most_likely_state_at(pos)
       .or_else(|| node.sequence.get(pos).copied())
       .unwrap_or_else(|| alphabet.char(0)),
-  }
-}
-
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum LeafDowns<'a> {
-  Single {
-    forward: &'a EdgeMap<SparseEdgeForward>,
-    node_states: &'a NodeMap<SparseNodeState>,
-  },
-  Mixture {
-    categories: &'a [SparseCategory],
-    mixture: &'a SparseMixture,
-  },
-}
-
-impl<'a> LeafDowns<'a> {
-  pub(crate) fn down(self, edge_key: GraphEdgeKey, parent_key: GraphNodeKey) -> LeafDown<'a> {
-    match self {
-      Self::Single { forward, node_states } => {
-        LeafDown::single(&forward[&edge_key].msg_from_parent, &node_states[&parent_key])
-      },
-      Self::Mixture { categories, mixture } => LeafDown::mixture(
-        categories
-          .iter()
-          .map(|category| {
-            (
-              &category.edges.forward[&edge_key].msg_from_parent,
-              &category.node_states[&parent_key],
-            )
-          })
-          .collect(),
-        mixture,
-      ),
-    }
   }
 }

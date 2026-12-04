@@ -13,27 +13,6 @@ use treetime_graph::key_map::EdgeMap;
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule::GraphSchedule;
 
-pub(crate) struct TimelessNode {
-  pub(crate) held: GraphEdgeKey,
-  pub(crate) others: Vec<GraphEdgeKey>,
-}
-
-pub(crate) trait EdgeContributions: Sync {
-  fn with_edge<R>(
-    &self,
-    edge_key: GraphEdgeKey,
-    f: impl FnOnce(&[OptimizationContribution]) -> Result<R, Report>,
-  ) -> Result<R, Report>;
-
-  fn timeless_nodes(&self, _graph: &Graph) -> Result<Vec<TimelessNode>, Report> {
-    Ok(vec![])
-  }
-
-  fn frozen_edges(&self) -> Option<&BTreeSet<GraphEdgeKey>> {
-    None
-  }
-}
-
 impl EdgeContributions for PartitionSet {
   fn with_edge<R>(
     &self,
@@ -100,6 +79,27 @@ impl EdgeContributions for EdgeGroup<'_> {
   fn frozen_edges(&self) -> Option<&BTreeSet<GraphEdgeKey>> {
     Some(&self.frozen)
   }
+}
+
+pub(crate) trait EdgeContributions: Sync {
+  fn with_edge<R>(
+    &self,
+    edge_key: GraphEdgeKey,
+    f: impl FnOnce(&[OptimizationContribution]) -> Result<R, Report>,
+  ) -> Result<R, Report>;
+
+  fn timeless_nodes(&self, _graph: &Graph) -> Result<Vec<TimelessNode>, Report> {
+    Ok(vec![])
+  }
+
+  fn frozen_edges(&self) -> Option<&BTreeSet<GraphEdgeKey>> {
+    None
+  }
+}
+
+pub(crate) struct TimelessNode {
+  pub(crate) held: GraphEdgeKey,
+  pub(crate) others: Vec<GraphEdgeKey>,
 }
 
 pub(crate) fn series_groups(graph: &Graph, partitions: &PartitionSet) -> Result<Vec<BTreeSet<GraphEdgeKey>>, Report> {

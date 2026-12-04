@@ -18,6 +18,53 @@ use treetime_utils::interval::range::range_contains;
 
 const SHORT_BRANCH_MUTATIONS: f64 = 0.1;
 
+pub(crate) fn collapse_short_internal_edges(
+  graph: &mut Graph,
+  mut partitions: PartitionSet,
+  branch_lengths: &mut EdgeMap<Option<f64>>,
+  keeps_node: impl Fn(GraphNodeKey) -> bool,
+) -> Result<CollapsedShortEdges, Report> {
+  let total_length = partitions.total_length();
+  let threshold = if total_length > 0 {
+    SHORT_BRANCH_MUTATIONS * one_mutation(total_length)
+  } else {
+    0.0
+  };
+  let schedule = GraphSchedule::new(graph)?;
+  let short_edges: Vec<GraphEdgeKey> = schedule
+    .postorder()
+    .iter()
+    .filter(|&&node_key| !graph.is_leaf(node_key) && !keeps_node(node_key))
+    .flat_map(|&node_key| schedule.parents(node_key).iter().map(|&(_, edge_key)| edge_key))
+    .filter(|&edge_key| branch_lengths[&edge_key].unwrap_or(0.0) < threshold)
+    .map(|edge_key| -> Result<_, Report> { Ok((!changes_state(graph, &partitions, edge_key)?).then_some(edge_key)) })
+    .flatten_ok()
+    .try_collect()?;
+  if short_edges.is_empty() {
+    return Ok(CollapsedShortEdges {
+      partitions,
+      count: 0,
+      threshold,
+    });
+  }
+
+  let sparse = partitions.sparse_mut();
+  let groups = sparse_alignment_groups(sparse)?;
+  for &edge_key in &short_edges {
+    collapse_edge(graph, sparse, &groups, edge_key, branch_lengths)?;
+  }
+  debug!(
+    "Collapsed {} internal edges shorter than {threshold} without a state change",
+    short_edges.len()
+  );
+  graph.build()?;
+  Ok(CollapsedShortEdges {
+    partitions: partitions.reconcile_node_states(graph),
+    count: short_edges.len(),
+    threshold,
+  })
+}
+
 pub(crate) fn collapse_edge(
   graph: &mut Graph,
   sparse: &mut [SparseReconstruction],
@@ -79,53 +126,6 @@ pub(crate) fn collapse_edge(
   branch_lengths.remove(edge_key);
 
   Ok(())
-}
-
-pub(crate) fn collapse_short_internal_edges(
-  graph: &mut Graph,
-  mut partitions: PartitionSet,
-  branch_lengths: &mut EdgeMap<Option<f64>>,
-  keeps_node: impl Fn(GraphNodeKey) -> bool,
-) -> Result<CollapsedShortEdges, Report> {
-  let total_length = partitions.total_length();
-  let threshold = if total_length > 0 {
-    SHORT_BRANCH_MUTATIONS * one_mutation(total_length)
-  } else {
-    0.0
-  };
-  let schedule = GraphSchedule::new(graph)?;
-  let short_edges: Vec<GraphEdgeKey> = schedule
-    .postorder()
-    .iter()
-    .filter(|&&node_key| !graph.is_leaf(node_key) && !keeps_node(node_key))
-    .flat_map(|&node_key| schedule.parents(node_key).iter().map(|&(_, edge_key)| edge_key))
-    .filter(|&edge_key| branch_lengths[&edge_key].unwrap_or(0.0) < threshold)
-    .map(|edge_key| -> Result<_, Report> { Ok((!changes_state(graph, &partitions, edge_key)?).then_some(edge_key)) })
-    .flatten_ok()
-    .try_collect()?;
-  if short_edges.is_empty() {
-    return Ok(CollapsedShortEdges {
-      partitions,
-      count: 0,
-      threshold,
-    });
-  }
-
-  let sparse = partitions.sparse_mut();
-  let groups = sparse_alignment_groups(sparse)?;
-  for &edge_key in &short_edges {
-    collapse_edge(graph, sparse, &groups, edge_key, branch_lengths)?;
-  }
-  debug!(
-    "Collapsed {} internal edges shorter than {threshold} without a state change",
-    short_edges.len()
-  );
-  graph.build()?;
-  Ok(CollapsedShortEdges {
-    partitions: partitions.reconcile_node_states(graph),
-    count: short_edges.len(),
-    threshold,
-  })
 }
 
 pub(crate) struct CollapsedShortEdges {
