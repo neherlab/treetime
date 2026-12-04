@@ -35,10 +35,11 @@ slow-timeout = { period = "60s", terminate-after = 40 }
 [profile.slow.junit]
 path = "junit.xml"
 
-# Each simulation test runs its replicates on its own rayon pool of
-# `REPLICATE_THREADS` threads (`packages/treetime/src/test_utils/simulation.rs`).
-# Weigh every test by that count, so nextest does not oversubscribe the CPUs.
-# Keep this value equal to `REPLICATE_THREADS`.
+# Each simulation test runs its replicates on a rayon pool with one thread per
+# CPU of the budget (`run_replicates()` in
+# `packages/treetime/src/test_utils/simulation.rs`), the same count as nextest's
+# default number of test threads. Every test therefore takes all test threads,
+# and the tests run one after another, each on all CPUs of the budget.
 [[profile.slow.overrides]]
 filter = 'all()'
-threads-required = 8
+threads-required = "num-test-threads"

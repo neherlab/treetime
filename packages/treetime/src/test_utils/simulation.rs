@@ -33,6 +33,7 @@ use treetime_simulation::evolve::{SimulatedSequences, evolve_sequences};
 use treetime_simulation::substitution_model::{NUCLEOTIDES, SubstitutionModel};
 use treetime_simulation::tc_schedule::TcSchedule;
 use treetime_utils::cast::{ToF64Exact, f64_to_usize_saturating, usize_to_u64};
+use treetime_utils::init::thread_pool::available_jobs;
 use treetime_utils::sync::random::get_random_number_generator;
 use treetime_utils::{make_error, make_internal_error, make_report, o};
 
@@ -45,7 +46,6 @@ const CASE_SAMPLING_WINDOW: f64 = 2.0;
 const CASE_MUS: [f64; 2] = [3e-3, 1e-2];
 const CASE_MIN_LENGTH: usize = 300;
 const CASE_MAX_LENGTH: usize = 1500;
-const REPLICATE_THREADS: usize = 8;
 
 pub(crate) fn timetree_cell(seed: u64) -> Result<CaseSpec, Report> {
   Ok(CaseSpec {
@@ -281,7 +281,7 @@ pub(crate) fn run_replicates<T: Send>(
   replicate: impl Fn(u64) -> Result<T, Report> + Sync,
 ) -> Result<Vec<T>, Report> {
   let results = ThreadPoolBuilder::new()
-    .num_threads(REPLICATE_THREADS)
+    .num_threads(available_jobs())
     .build()?
     .install(|| {
       (0..count)
