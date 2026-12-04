@@ -54,22 +54,18 @@ fn run(records_dir: &Path, manifest_path: &Path, excluded_crates: &BTreeSet<Stri
     for (path, err) in &loaded.unreadable {
         eprintln!("error: pub-unused-report: cannot read record {}: {err}", path.display());
     }
+    let nothing_recorded = loaded.records.is_empty() && loaded.unreadable.is_empty();
     let records = select_records(&targets, loaded.records);
     let missing = missing_targets(&targets, &records);
-    for target in &missing {
-        eprintln!(
-            "error: pub-unused-report: no record for {} `{}` of package `{}` ({})",
-            target.kind,
-            target.name,
-            target.package,
-            target.src_path.display()
-        );
+    for line in missing_lines(&missing, nothing_recorded) {
+        eprintln!("{line}");
     }
     if !missing.is_empty() || !loaded.unreadable.is_empty() {
         eprintln!(
             "error: pub-unused-report: the report is incomplete and nothing is judged. A target has no \
-             record when its compilation failed, when a compiler cache (RUSTC_WRAPPER) returned it \
-             without running the lint, or when {RECORDS_DIR_ENV} was not set for `cargo dylint`"
+             record when `cargo dylint` stopped before it compiled the target (its errors are above), \
+             when the compilation of the target failed, when a compiler cache (RUSTC_WRAPPER) returned \
+             it without running the lint, or when {RECORDS_DIR_ENV} was not set for `cargo dylint`"
         );
         return Ok(Completeness::Incomplete);
     }
@@ -217,6 +213,30 @@ fn missing_targets<'a>(targets: &'a [WorkspaceTarget], records: &[CrateRecord]) 
     targets
         .iter()
         .filter(|target| target.required && !recorded.contains(target.src_path.as_path()))
+        .collect()
+}
+
+/// One error line per missing target, or a single line when the records
+/// directory holds no record at all: then the lint ran for no target, and
+/// every target misses its record for the same reason.
+fn missing_lines(missing: &[&WorkspaceTarget], nothing_recorded: bool) -> Vec<String> {
+    if nothing_recorded && !missing.is_empty() {
+        return vec![format!(
+            "error: pub-unused-report: none of the {} workspace targets has a record",
+            missing.len()
+        )];
+    }
+    missing
+        .iter()
+        .map(|target| {
+            format!(
+                "error: pub-unused-report: no record for {} `{}` of package `{}` ({})",
+                target.kind,
+                target.name,
+                target.package,
+                target.src_path.display()
+            )
+        })
         .collect()
 }
 
@@ -387,6 +407,22 @@ mod tests {
         let records = vec![record("/ws/a/src/lib.rs", "a", false, &[], &[], &[])];
         let expected = vec![&targets[1]];
         assert_eq!(expected, missing_targets(&targets, &records));
+    }
+
+    #[test]
+    fn pub_unused_report_nothing_recorded_gives_one_line_for_all_targets() {
+        let targets = [target("/ws/a/src/lib.rs", true), target("/ws/b/src/main.rs", true)];
+        let missing = targets.iter().collect::<Vec<_>>();
+        let expected = vec!["error: pub-unused-report: none of the 2 workspace targets has a record".to_owned()];
+        assert_eq!(expected, missing_lines(&missing, true));
+    }
+
+    #[test]
+    fn pub_unused_report_partly_recorded_names_each_missing_target() {
+        let targets = [target("/ws/b/src/main.rs", true)];
+        let missing = targets.iter().collect::<Vec<_>>();
+        let expected = vec!["error: pub-unused-report: no record for lib `t` of package `p` (/ws/b/src/main.rs)".to_owned()];
+        assert_eq!(expected, missing_lines(&missing, false));
     }
 
     #[test]
