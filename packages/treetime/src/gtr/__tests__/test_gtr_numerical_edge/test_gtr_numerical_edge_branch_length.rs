@@ -5,6 +5,7 @@ mod tests {
   use crate::gtr::get_gtr::{HKY85Params, hky85};
   use eyre::Report;
   use ndarray::{Array2, array};
+  use rstest::rstest;
   use treetime_utils::pretty_assert_abs_diff_eq;
 
   #[test]
@@ -86,8 +87,13 @@ mod tests {
     Ok(())
   }
 
-  #[test]
-  fn test_gtr_expqt_very_large_branch() -> Result<(), Report> {
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::thousand(           1e3 )]
+  #[case::ten_billion(        1e10)]
+  #[case::rate_search_end(    1e20)]
+  #[trace]
+  fn test_gtr_expqt_very_large_branch_gives_the_stationary_distribution(#[case] t: f64) -> Result<(), Report> {
     let gtr = hky85(HKY85Params {
       mu: Some(1.0),
       kappa: 2.0,
@@ -95,17 +101,10 @@ mod tests {
       alphabet: AlphabetName::Nuc,
     })?;
 
-    let t = 1000.0;
     let p = gtr.expQt(t);
-
-    assert!(
-      !p.iter().any(|x| x.is_nan() || x.is_infinite()),
-      "P contains NaN or Inf at t={t}"
-    );
 
     let expected = Array2::from_shape_fn((4, 4), |(i, _j)| gtr.pi()[i]);
     pretty_assert_abs_diff_eq!(p, expected, epsilon = 1e-10);
-
     Ok(())
   }
 }

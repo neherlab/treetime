@@ -7,6 +7,7 @@ use ndarray_linalg::Eigh;
 use ndarray_linalg::UPLO::Lower;
 use num_traits::abs;
 use treetime_utils::array::ndarray::{clamp_min, outer};
+use treetime_utils::cast::ToF64Exact;
 
 #[derive(Clone, Debug, Getters, CopyGetters)]
 pub struct GTR {
@@ -238,6 +239,7 @@ fn eig_single_site(
   sym_Q.diag_mut().assign(&diag);
 
   let (eigvals, eigvecs) = sym_Q.eigh(Lower)?;
+  let eigvals = rate_matrix_eigenvalues(eigvals);
 
   let tmp_v: Array2<f64> = eigvecs.t().to_owned() * sqrt_pi.to_owned();
   let one_norm: Array1<f64> = tmp_v.mapv(f64::abs).sum_axis(Axis(1));
@@ -246,4 +248,10 @@ fn eig_single_site(
   let v_inv = (eigvecs * one_norm).t().to_owned() / sqrt_pi;
 
   Ok((eigvals, v, v_inv))
+}
+
+fn rate_matrix_eigenvalues(eigvals: Array1<f64>) -> Array1<f64> {
+  let scale = eigvals.iter().fold(0.0_f64, |max, value| max.max(value.abs()));
+  let roundoff = eigvals.len().to_f64_exact() * f64::EPSILON * scale;
+  eigvals.mapv_into(|value| if value > -roundoff { 0.0 } else { value })
 }
