@@ -5533,7 +5533,6 @@ dependencies = [
  "ctor",
  "eyre",
  "itertools",
- "maplit",
  "ndarray",
  "pretty_assertions",
  "proptest",
