@@ -281,7 +281,11 @@ mod tests {
           )
         })
         .collect();
-      Ok(Reconstruction { mu, sequences, mutations })
+      Ok(Reconstruction {
+        mu,
+        sequences,
+        mutations,
+      })
     }
 
     pub(super) fn diverged_pair(sites: usize, mismatches: usize) -> String {
@@ -300,7 +304,16 @@ mod tests {
     }
 
     pub(super) fn three_sequences() -> String {
-      [">A", "ACGTACGTACGTACGTACGT", ">B", "ACGTACCTACGTACGAACGT", ">C", "TCGTACGTACTTACGTACGA", ""].join("\n")
+      [
+        ">A",
+        "ACGTACGTACGTACGTACGT",
+        ">B",
+        "ACGTACCTACGTACGAACGT",
+        ">C",
+        "TCGTACGTACTTACGTACGA",
+        "",
+      ]
+      .join("\n")
     }
 
     pub(super) fn five_sequences() -> String {

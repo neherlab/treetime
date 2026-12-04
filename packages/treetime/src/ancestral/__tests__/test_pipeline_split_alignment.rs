@@ -99,9 +99,9 @@ mod tests {
     use crate::gtr::gtr::GTR;
     use crate::partition::alignment_sequences::PartitionSequences;
     use crate::partition::create::{Representation, build_marginal_partition};
-    use crate::partition::rate_rule::RateRule;
     use crate::partition::marginal::posterior_states::AmbiguityThreshold;
     use crate::partition::marginal::sample::SampleMode;
+    use crate::partition::rate_rule::RateRule;
     use crate::partition::resolve::{PartitionEntry, resolve_partitions};
     use crate::partition::sites::SiteRange;
     use crate::partition::split::{ModelSettings, SequenceInput};

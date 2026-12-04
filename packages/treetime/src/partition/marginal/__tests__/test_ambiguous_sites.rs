@@ -108,8 +108,8 @@ mod tests {
     use crate::gtr::gamma::NO_RATE_VARIATION;
     use crate::gtr::get_gtr::{GtrModel, JC69Params};
     use crate::partition::create::{Representation, build_marginal_partition};
-    use crate::partition::rate_rule::RateRule;
     use crate::partition::marginal::posterior_states::AmbiguityThreshold;
+    use crate::partition::rate_rule::RateRule;
     use crate::progress::NoopProgress;
     use crate::seq::sink::{SeqItem, SeqSink, SeqStream, SeqTrack};
     use crate::test_utils::{leaf_seq_inputs, marginal_update_reconstruction};

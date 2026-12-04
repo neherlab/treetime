@@ -88,7 +88,11 @@ mod tests {
     }
 
     pub(super) fn scale_factor(lengths: &EdgeMap<f64>, sites: usize, position: f64) -> f64 {
-      let shortest = lengths.values().copied().min_by_key(|&length| OrderedFloat(length)).unwrap_or(1.0);
+      let shortest = lengths
+        .values()
+        .copied()
+        .min_by_key(|&length| OrderedFloat(length))
+        .unwrap_or(1.0);
       let smallest = SMALLEST_FACTOR.max(2.0 * floor(sites) / shortest);
       (smallest.ln() + position * (LARGEST_FACTOR.ln() - smallest.ln())).exp()
     }
@@ -119,8 +123,8 @@ mod tests {
         seed: 0,
         sample_from_profile: SampleMode::Argmax,
       };
-      let output = run(&params, input, None, &NoopCancel, &NoopProgress, &NoopProgress)
-        .map_err(|error| error.into_report())?;
+      let output =
+        run(&params, input, None, &NoopCancel, &NoopProgress, &NoopProgress).map_err(|error| error.into_report())?;
       let partition = output
         .partitions
         .first()

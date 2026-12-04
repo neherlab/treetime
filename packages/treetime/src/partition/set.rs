@@ -1,16 +1,16 @@
 use crate::gtr::gamma::{GammaRates, INITIAL_GAMMA_SHAPE};
 use crate::gtr::gamma_shape::{ShapeEstimate, optimize_gamma_shape};
 use crate::gtr::gtr::GTR;
-use crate::gtr::refinement::RateRangeEdge;
 use crate::gtr::partition_model::PartitionModel;
+use crate::gtr::refinement::RateRangeEdge;
 use crate::partition::assembly::{AlignmentGroup, alignment_groups};
 use crate::partition::create::{PartitionInput, Representation, build_marginal_partitions};
-use crate::partition::rate_rule::RateRule;
 use crate::partition::marginal::reconstruction::{
   DenseReconstruction, MarginalReconstruction, ReconstructionRef, SparseReconstruction,
 };
 use crate::partition::marginal::sparse::alignment_indels::merge_sparse_edges;
 use crate::partition::marginal::sparse::reroot::reroot_sparse;
+use crate::partition::rate_rule::RateRule;
 use crate::partition::resolve::PartitionLayout;
 use crate::partition::split::{ModelSettings, PartitionData, SplitPartition};
 use crate::progress::LogSink;
@@ -226,7 +226,10 @@ impl PartitionSet {
     log: &dyn LogSink,
   ) -> Result<Self, Report> {
     let partitions = self.iter().collect_vec();
-    let models = partitions.iter().map(|partition| partition.model().clone()).collect_vec();
+    let models = partitions
+      .iter()
+      .map(|partition| partition.model().clone())
+      .collect_vec();
     let shapes = gamma_shape_estimates(&partitions, &models, graph, branch_lengths, log)?;
     if shapes.iter().all(Option::is_none) {
       return Ok(self);

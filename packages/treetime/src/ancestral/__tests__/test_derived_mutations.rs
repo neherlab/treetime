@@ -8,8 +8,8 @@ mod tests {
   use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{GtrModel, GtrModelName};
   use crate::partition::create::Representation;
-  use crate::partition::rate_rule::RateRule;
   use crate::partition::marginal::sample::SampleMode;
+  use crate::partition::rate_rule::RateRule;
   use crate::progress::NoopProgress;
   use crate::seq::mutation::{Mutation, MutationEvent, Sub};
   use crate::seq::sink::SeqTrack;

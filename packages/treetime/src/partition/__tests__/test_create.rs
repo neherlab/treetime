@@ -5,8 +5,8 @@ mod tests {
   use crate::gtr::get_gtr::{GtrModel, GtrModelName, JC69Params, K80Params, k80};
   use crate::gtr::shared_params::SharedParams;
   use crate::partition::create::{PartitionInput, Representation, build_marginal_partition, build_marginal_partitions};
-  use crate::partition::rate_rule::RateRule;
   use crate::partition::marginal::reconstruction::MarginalReconstruction;
+  use crate::partition::rate_rule::RateRule;
   use crate::partition::split::ModelSettings;
   use crate::pretty_assert_ulps_eq;
   use crate::progress::NoopProgress;

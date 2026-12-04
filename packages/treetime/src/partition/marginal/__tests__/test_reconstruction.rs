@@ -7,10 +7,10 @@ mod tests {
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::partition::create::Representation;
   use crate::partition::fitch::passes::create_fitch_partition;
-  use crate::partition::rate_rule::RateRule;
   use crate::partition::marginal::reconstruction::MarginalReconstruction;
   use crate::partition::marginal::reconstruction::SparseReconstruction;
   use crate::partition::marginal::sample::SampleMode;
+  use crate::partition::rate_rule::RateRule;
   use crate::seq::mutation::stream_sequence_mutations;
   use crate::seq::sink::SeqStream;
   use crate::seq::sink::SeqTrack;

@@ -183,10 +183,18 @@ mod tests {
         .iter()
         .map(|model| RateRule::Estimated.estimates(model))
         .collect_vec();
-      let labels = (1..=models.len()).map(|number| format!("Partition {number}")).collect_vec();
+      let labels = (1..=models.len())
+        .map(|number| format!("Partition {number}"))
+        .collect_vec();
       let log = RecordingLog::default();
-      let reconstructions =
-        estimate_rates_and_shapes(reconstructions, &estimated, &labels, &parse.graph, &branch_lengths, &log)?;
+      let reconstructions = estimate_rates_and_shapes(
+        reconstructions,
+        &estimated,
+        &labels,
+        &parse.graph,
+        &branch_lengths,
+        &log,
+      )?;
       Ok(Estimated {
         fixture: Fixture {
           graph: parse.graph,

@@ -1,8 +1,6 @@
 #[cfg(test)]
 mod tests {
-  use crate::gtr::expanding_bracket::{
-    Minimum, MinimumAt, RangeEnd, SearchRange, minimize_with_expanding_bracket,
-  };
+  use crate::gtr::expanding_bracket::{Minimum, MinimumAt, RangeEnd, SearchRange, minimize_with_expanding_bracket};
   use eyre::Report;
   use pretty_assertions::assert_eq;
   use rstest::rstest;

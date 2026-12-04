@@ -2,7 +2,7 @@
 mod tests {
   use crate::test_utils::{recovery_check, require_passed, run_replicates};
   use eyre::Report;
-  use helpers::{BASE_SEED, VARIANTS, MARGIN, REPLICATE_COUNT, SIMULATED_RATES, replicate_log_ratios};
+  use helpers::{BASE_SEED, MARGIN, REPLICATE_COUNT, SIMULATED_RATES, VARIANTS, replicate_log_ratios};
   use itertools::Itertools;
   use treetime_simulation::FALSE_FAIL_RATE;
   use treetime_utils::cast::ToF64Exact;

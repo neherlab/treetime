@@ -17,8 +17,9 @@ pub(crate) fn optimize_gamma_shape(
     step: SHAPE_STEP,
     abs_tol: SHAPE_ABS_TOL,
   };
-  let Minimum { x, evaluations, .. } =
-    minimize_with_expanding_bracket(&range, start.ln(), |log_shape| Ok(-log_lh(shape_at(log_shape))?.value()))?;
+  let Minimum { x, evaluations, .. } = minimize_with_expanding_bracket(&range, start.ln(), |log_shape| {
+    Ok(-log_lh(shape_at(log_shape))?.value())
+  })?;
   Ok(ShapeEstimate {
     shape: shape_at(x),
     evaluations,

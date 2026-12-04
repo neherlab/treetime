@@ -226,7 +226,10 @@ fn search_rate(
   let cost = |mu: f64| -> f64 {
     evaluations.set(evaluations.get() + 1);
     cost(mu).unwrap_or_else(|error| {
-      progress_warn!(log, "GTR rate optimization: the likelihood failed at mu = {mu:.6e}: {error:#}");
+      progress_warn!(
+        log,
+        "GTR rate optimization: the likelihood failed at mu = {mu:.6e}: {error:#}"
+      );
       first_error.borrow_mut().get_or_insert(error);
       f64::INFINITY
     })
@@ -249,7 +252,8 @@ fn search_rate(
     RateRangeEdge::Expand => search_ln_rate(start, &cost)?,
   };
   if !chosen.cost.is_finite() {
-    let context = format!("GTR rate optimization from mu = {start:.6e}: the likelihood at the chosen rate is not finite");
+    let context =
+      format!("GTR rate optimization from mu = {start:.6e}: the likelihood at the chosen rate is not finite");
     return Err(match first_error.into_inner() {
       Some(error) => error.wrap_err(context),
       None => make_report!("{context}: it is zero"),
@@ -333,9 +337,10 @@ fn search_ln_rate(start: f64, cost: &impl Fn(f64) -> f64) -> Result<RateEvaluati
     step: RATE_STEP,
     abs_tol: RATE_ABS_TOL,
   };
-  let Minimum { x, cost: min_cost, at, .. } =
-    minimize_with_expanding_bracket(&range, ln_start, |ln_mu| Ok(cost(ln_mu.exp())))
-      .wrap_err_with(|| format!("When searching the substitution rate from mu = {start:.6e}"))?;
+  let Minimum {
+    x, cost: min_cost, at, ..
+  } = minimize_with_expanding_bracket(&range, ln_start, |ln_mu| Ok(cost(ln_mu.exp())))
+    .wrap_err_with(|| format!("When searching the substitution rate from mu = {start:.6e}"))?;
   let minimum = RateEvaluation {
     mu: x.exp(),
     cost: min_cost,

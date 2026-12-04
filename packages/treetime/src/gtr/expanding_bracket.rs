@@ -212,10 +212,9 @@ fn minimize_in_bracket(
     .best_param
     .ok_or_else(|| make_internal_report!("Minimization in the bracket [{a}, {c}] finished without a best parameter"))?;
   match state.get_termination_reason() {
-    Some(TerminationReason::SolverConverged | TerminationReason::MaxItersReached) => Ok(Point {
-      x,
-      f: state.best_cost,
-    }),
+    Some(TerminationReason::SolverConverged | TerminationReason::MaxItersReached) => {
+      Ok(Point { x, f: state.best_cost })
+    },
     reason => Err(make_internal_report!(
       "Minimization in the bracket [{a}, {c}] stopped for an unexpected reason: {reason:?}"
     )),

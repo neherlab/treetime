@@ -344,7 +344,11 @@ mod tests {
       columns: PartitionEntry,
       method: ReconstructionMethod,
     ) -> Result<f64, Report> {
-      let entries = [columns, entry(1, None, GtrModel::Infer), entry(2, None, GtrModel::Infer)];
+      let entries = [
+        columns,
+        entry(1, None, GtrModel::Infer),
+        entry(2, None, GtrModel::Infer),
+      ];
       Ok(rates(&reconstruct(fixture, &entries, method)?)[0])
     }
 

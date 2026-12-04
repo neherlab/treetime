@@ -12,9 +12,9 @@ use crate::partition::create::{
   PartitionInput, Representation, build_marginal_partition, build_marginal_partitions, segment_inheritances,
 };
 use crate::partition::fitch::passes::create_inherited_fitch_partition;
-use crate::partition::rate_rule::RateRule;
 use crate::partition::marginal::reconstruction::MarginalReconstruction;
 use crate::partition::marginal::sample::SampleMode;
+use crate::partition::rate_rule::RateRule;
 use crate::partition::resolve::PartitionLayout;
 use crate::partition::split::{AlignmentInfo, ModelSettings, PartitionData, SplitInput, SplitPartition};
 use crate::progress::{LogSink, StageSink};

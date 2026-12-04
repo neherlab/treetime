@@ -169,10 +169,7 @@ impl ModelParamValues {
     } = self;
     match GtrModel::from(model) {
       GtrModel::Infer => GtrModel::Infer,
-      GtrModel::JC69(default) => GtrModel::JC69(JC69Params {
-        mu,
-        ..default
-      }),
+      GtrModel::JC69(default) => GtrModel::JC69(JC69Params { mu, ..default }),
       GtrModel::K80(default) => GtrModel::K80(K80Params {
         mu,
         kappa: kappa.unwrap_or(default.kappa),
@@ -202,10 +199,7 @@ impl ModelParamValues {
         pi: pi.or(default.pi),
         ..default
       }),
-      GtrModel::Jtt92(default) => GtrModel::Jtt92(Jtt92Params {
-        mu,
-        ..default
-      }),
+      GtrModel::Jtt92(default) => GtrModel::Jtt92(Jtt92Params { mu, ..default }),
     }
   }
 }

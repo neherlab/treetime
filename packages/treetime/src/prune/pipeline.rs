@@ -5,10 +5,10 @@ use crate::gtr::get_gtr::{GtrModel, GtrModelName, JC69Params};
 use crate::optimize::topology::merge_shared_mutations::merge_shared_mutation_branches;
 use crate::partition::alignment_sequences::assemble_sequence_mutations;
 use crate::partition::create::build_sparse_reconstruction;
-use crate::partition::rate_rule::RateRule;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::sparse::alignment_indels::sparse_alignment_groups;
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
+use crate::partition::rate_rule::RateRule;
 use crate::partition::resolve::PartitionLayout;
 use crate::partition::result::{
   AlignmentOutcome, AlignmentResult, AlignmentSequences, PartitionResult, alignment_results,

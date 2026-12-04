@@ -9,13 +9,13 @@ mod tests {
   use crate::progress::NoopProgress;
   use crate::seq::mutation::{MutationEvent, Sub};
   use crate::seq::sink::SeqTrack;
+  use eyre::Report;
   use maplit::btreemap;
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use treetime_graph::keymap;
   use treetime_io::nwk::nwk_read;
   use treetime_primitives::{AsciiChar, Seq};
-  use eyre::Report;
   use treetime_utils::{assert_error, o};
   use util_augur_node_data_json::{AugurNodeDataJsonAnnotationEntry, AugurNodeDataJsonAnnotationSegment};
 

@@ -40,7 +40,15 @@ pub(crate) fn estimate_rates_and_shapes(
     .iter()
     .any(|reconstruction| reconstruction.model().categories() > 1)
   {
-    estimate_mixture_models(reconstructions, estimated, &mut rates, labels, graph, branch_lengths, log)?
+    estimate_mixture_models(
+      reconstructions,
+      estimated,
+      &mut rates,
+      labels,
+      graph,
+      branch_lengths,
+      log,
+    )?
   } else {
     reconstructions
   };
