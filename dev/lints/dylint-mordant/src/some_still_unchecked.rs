@@ -124,10 +124,10 @@ impl Wrapper {
 /// Whether the pattern's head names the lang variant `item` (`Some(..)`,
 /// `None`, `Ok(..)`, `Err(..)`), however the path to it is spelled.
 fn head_is(cx: &LateContext<'_>, pat: &Pat<'_>, item: LangItem) -> bool {
-    let Some(qpath) = pat_head_qpath(pat) else {
+    let Some((qpath, hir_id)) = pat_head_qpath(pat) else {
         return false;
     };
-    match cx.qpath_res(qpath, pat.hir_id) {
+    match cx.qpath_res(qpath, hir_id) {
         Res::Def(_, did) => is_lang_item_or_ctor(cx, did, item),
         _ => false,
     }

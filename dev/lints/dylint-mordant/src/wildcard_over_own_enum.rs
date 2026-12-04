@@ -116,8 +116,8 @@ fn covered_variants(
         covered: &mut Vec<DefId>,
         qspan: &mut Option<Span>,
     ) -> Option<()> {
-        if let Some(qpath) = pat_head_qpath(pat) {
-            let variant = variant_of_res(cx, cx.qpath_res(qpath, pat.hir_id))?;
+        if let Some((qpath, hir_id)) = pat_head_qpath(pat) {
+            let variant = variant_of_res(cx, cx.qpath_res(qpath, hir_id))?;
             covered.push(variant);
             qspan.get_or_insert(qpath.span());
             return Some(());

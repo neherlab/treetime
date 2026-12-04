@@ -6,7 +6,7 @@
 
 use rustc_hir::def::{CtorKind, CtorOf, DefKind, Res};
 use rustc_hir::def_id::DefId;
-use rustc_hir::{Expr, ExprKind, Pat, PatExpr, PatExprKind, PatKind, QPath};
+use rustc_hir::{Expr, ExprKind, HirId, Pat, PatExpr, PatExprKind, PatKind, QPath};
 use rustc_lint::LateContext;
 
 use crate::hir_shapes::peel_blocks_unsafe;
@@ -22,15 +22,19 @@ pub(crate) fn variant_of_res(cx: &LateContext<'_>, res: Res) -> Option<DefId> {
 }
 
 /// The path at the head of a pattern that names something: `E::V`,
-/// `E::V(..)` or `E::V { .. }`. Bindings, wildcards, literals, ranges, ors,
-/// tuples and the rest have no head path.
-pub(crate) fn pat_head_qpath<'h>(pat: &'h Pat<'h>) -> Option<&'h QPath<'h>> {
+/// `E::V(..)` or `E::V { .. }`, with the node that typeck records its
+/// resolution at. A type-relative path such as `Self::V` resolves only at
+/// that node: the pattern itself for `Self::V(..)` and `Self::V { .. }`, the
+/// pattern expression for a unit `Self::V`. Bindings, wildcards, literals,
+/// ranges, ors, tuples and the rest have no head path.
+pub(crate) fn pat_head_qpath<'h>(pat: &'h Pat<'h>) -> Option<(&'h QPath<'h>, HirId)> {
     match &pat.kind {
-        PatKind::TupleStruct(qpath, ..) | PatKind::Struct(qpath, ..) => Some(qpath),
+        PatKind::TupleStruct(qpath, ..) | PatKind::Struct(qpath, ..) => Some((qpath, pat.hir_id)),
         PatKind::Expr(PatExpr {
             kind: PatExprKind::Path(qpath),
+            hir_id,
             ..
-        }) => Some(qpath),
+        }) => Some((qpath, *hir_id)),
         _ => None,
     }
 }
@@ -83,8 +87,8 @@ pub(crate) fn constructed_variant(cx: &LateContext<'_>, e: &Expr<'_>) -> Option<
 
 /// The variant a match-arm pattern names at its head.
 pub(crate) fn arm_variant(cx: &LateContext<'_>, pat: &Pat<'_>) -> Option<DefId> {
-    let qpath = pat_head_qpath(pat)?;
-    variant_of_res(cx, cx.qpath_res(qpath, pat.hir_id))
+    let (qpath, hir_id) = pat_head_qpath(pat)?;
+    variant_of_res(cx, cx.qpath_res(qpath, hir_id))
 }
 
 /// A diverging arm that is a panic, not a `return`/`continue`: never-typed
