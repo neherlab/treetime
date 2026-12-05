@@ -51,18 +51,6 @@ impl TransitionCounts for PartitionMarginalSparse {
   }
 }
 
-pub(crate) struct SparseMessages<'a> {
-  pub(crate) node_states: &'a NodeMap<SparseNodeState>,
-  pub(crate) backward: &'a EdgeMap<SparseEdgeBackward>,
-  pub(crate) forward: &'a EdgeMap<SparseEdgeForward>,
-}
-
-pub(crate) trait SiteWeights {
-  fn site(&self, pos: usize) -> f64;
-
-  fn fixed_groups(&self, groups: &[(AsciiChar, usize)], group_of: &mut dyn FnMut(usize) -> Option<usize>) -> Vec<f64>;
-}
-
 struct UnitWeights;
 
 impl SiteWeights for UnitWeights {
@@ -114,6 +102,12 @@ pub(crate) fn add_sparse_edge_counts(
     }
   }
   Ok(())
+}
+
+pub(crate) struct SparseMessages<'a> {
+  pub(crate) node_states: &'a NodeMap<SparseNodeState>,
+  pub(crate) backward: &'a EdgeMap<SparseEdgeBackward>,
+  pub(crate) forward: &'a EdgeMap<SparseEdgeForward>,
 }
 
 pub(crate) fn sparse_root_state(
@@ -254,6 +248,12 @@ impl EdgeSites<'_> {
   fn add(&self, sums: &mut CountSums, weight: f64, parent: &[f64], child: &[f64]) {
     sums.add_site(weight, parent, child, &self.exp_qt, self.dwell_length);
   }
+}
+
+pub(crate) trait SiteWeights {
+  fn site(&self, pos: usize) -> f64;
+
+  fn fixed_groups(&self, groups: &[(AsciiChar, usize)], group_of: &mut dyn FnMut(usize) -> Option<usize>) -> Vec<f64>;
 }
 
 struct RangeCursor<'a> {

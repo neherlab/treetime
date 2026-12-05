@@ -136,30 +136,6 @@ impl DocumentModels {
   }
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct DocumentPartition {
-  pub number: usize,
-  pub name: Option<String>,
-  pub alignment: usize,
-  pub site_ranges: Vec<SiteRange>,
-  pub model_name: GtrModelName,
-  pub model: PartitionModel,
-}
-
-impl DocumentPartition {
-  fn entry(&self) -> PartitionEntry {
-    PartitionEntry {
-      name: self.name.clone(),
-      alignment: Some(self.alignment),
-      sites: Some(self.site_ranges.clone()),
-      model: GtrModel::Given(Box::new(GivenModel {
-        name: self.model_name,
-        model: self.model.clone(),
-      })),
-    }
-  }
-}
-
 fn check_clock(clock: Option<&ClockOutput>) -> Result<(), Report> {
   match clock {
     Some(clock) if !(clock.rate.is_finite() && clock.rate > 0.0) => make_error!(
@@ -257,6 +233,30 @@ fn document_partition(model: SequenceModel, alphabet: &Alphabet) -> Result<Docum
     model_name: model.model_name,
     model: PartitionModel::new(gtr, gamma),
   })
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct DocumentPartition {
+  pub number: usize,
+  pub name: Option<String>,
+  pub alignment: usize,
+  pub site_ranges: Vec<SiteRange>,
+  pub model_name: GtrModelName,
+  pub model: PartitionModel,
+}
+
+impl DocumentPartition {
+  fn entry(&self) -> PartitionEntry {
+    PartitionEntry {
+      name: self.name.clone(),
+      alignment: Some(self.alignment),
+      sites: Some(self.site_ranges.clone()),
+      model: GtrModel::Given(Box::new(GivenModel {
+        name: self.model_name,
+        model: self.model.clone(),
+      })),
+    }
+  }
 }
 
 fn check_states(states: &[String], n_states: usize, alphabet: &Alphabet) -> Result<(), Report> {

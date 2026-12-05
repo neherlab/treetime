@@ -18,14 +18,6 @@ use treetime_primitives::{AsciiChar, Seq};
 use treetime_utils::cast::ToF64Exact;
 use treetime_utils::make_internal_error;
 
-pub(crate) struct DenseMixtureCounts<'a> {
-  pub(crate) inputs: &'a DenseInputs,
-  pub(crate) categories: &'a [DenseCategory],
-  pub(crate) posterior: &'a Array2<f64>,
-  pub(crate) rates: &'a Array1<f64>,
-  pub(crate) node_states: &'a NodeMap<DenseNodeState>,
-}
-
 pub(crate) fn count_dense_mixture_transitions(
   counts: &DenseMixtureCounts<'_>,
   graph: &Graph,
@@ -61,13 +53,12 @@ pub(crate) fn count_dense_mixture_transitions(
   Ok(sums.finish(dense_root_state(inputs, graph, node_states, n_states)?))
 }
 
-pub(crate) struct SparseMixtureCounts<'a> {
-  pub(crate) partition: &'a PartitionMarginalSparse,
-  pub(crate) categories: &'a [SparseCategory],
-  pub(crate) mixture: &'a SparseMixture,
+pub(crate) struct DenseMixtureCounts<'a> {
+  pub(crate) inputs: &'a DenseInputs,
+  pub(crate) categories: &'a [DenseCategory],
+  pub(crate) posterior: &'a Array2<f64>,
   pub(crate) rates: &'a Array1<f64>,
-  pub(crate) node_states: &'a NodeMap<SparseNodeState>,
-  pub(crate) root_sequence: &'a Seq,
+  pub(crate) node_states: &'a NodeMap<DenseNodeState>,
 }
 
 pub(crate) fn count_sparse_mixture_transitions(
@@ -109,6 +100,15 @@ pub(crate) fn count_sparse_mixture_transitions(
     )?;
   }
   Ok(sums.finish(sparse_root_state(partition, graph, node_states, n_states)?))
+}
+
+pub(crate) struct SparseMixtureCounts<'a> {
+  pub(crate) partition: &'a PartitionMarginalSparse,
+  pub(crate) categories: &'a [SparseCategory],
+  pub(crate) mixture: &'a SparseMixture,
+  pub(crate) rates: &'a Array1<f64>,
+  pub(crate) node_states: &'a NodeMap<SparseNodeState>,
+  pub(crate) root_sequence: &'a Seq,
 }
 
 struct CategoryWeights<'a> {

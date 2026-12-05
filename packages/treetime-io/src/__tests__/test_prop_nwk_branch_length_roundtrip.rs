@@ -1,19 +1,19 @@
 #[cfg(test)]
 mod tests {
-  use helpers::{TreeFormat, roundtrip};
+  use helpers::{Roundtrip, TreeFormat, roundtrip};
   use proptest::prelude::{prop_assert_eq, proptest};
 
   proptest! {
     #[test]
     fn test_prop_nwk_branch_lengths_roundtrip(lengths in generators::gen_branch_lengths()) {
-      let (expected, actual) = roundtrip(lengths, TreeFormat::Newick).expect("the tree writes and reads back");
-      prop_assert_eq!(expected, actual);
+      let Roundtrip { written, read } = roundtrip(lengths, TreeFormat::Newick).expect("the tree writes and reads back");
+      prop_assert_eq!(written, read);
     }
 
     #[test]
     fn test_prop_nex_branch_lengths_roundtrip(lengths in generators::gen_branch_lengths()) {
-      let (expected, actual) = roundtrip(lengths, TreeFormat::Nexus).expect("the tree writes and reads back");
-      prop_assert_eq!(expected, actual);
+      let Roundtrip { written, read } = roundtrip(lengths, TreeFormat::Nexus).expect("the tree writes and reads back");
+      prop_assert_eq!(written, read);
     }
   }
 
@@ -59,7 +59,7 @@ mod tests {
 
     pub(super) type LengthBits = BTreeMap<String, Option<u64>>;
 
-    pub(super) fn roundtrip(lengths: [f64; 4], format: TreeFormat) -> Result<(LengthBits, LengthBits), Report> {
+    pub(super) fn roundtrip(lengths: [f64; 4], format: TreeFormat) -> Result<Roundtrip, Report> {
       let NwkParse { graph, names, .. } = nwk_read(b"((A:1,B:1)AB:1,C:1)root;".as_slice())?;
       let weights: EdgeMap<Option<f64>> = graph
         .get_edges()
@@ -74,10 +74,15 @@ mod tests {
         TreeFormat::Nexus => nex_write(&mut text, &tree, &names, &weights, &options, &keymap! {})?,
       }
       let read = tree_read(text.as_slice(), TREE_DIALECT_DEFAULT)?;
-      Ok((
-        length_bits(&graph, &names, &weights),
-        length_bits(&read.graph, &read.names, &read.branch_lengths),
-      ))
+      Ok(Roundtrip {
+        written: length_bits(&graph, &names, &weights),
+        read: length_bits(&read.graph, &read.names, &read.branch_lengths),
+      })
+    }
+
+    pub(super) struct Roundtrip {
+      pub(super) written: LengthBits,
+      pub(super) read: LengthBits,
     }
 
     fn length_bits(graph: &Graph, names: &NodeNames, lengths: &EdgeMap<Option<f64>>) -> LengthBits {

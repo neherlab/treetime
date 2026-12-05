@@ -13,13 +13,6 @@ use treetime_graph::graph::Graph;
 use treetime_graph::key_map::EdgeMap;
 use treetime_utils::make_internal_error;
 
-#[derive(Clone, Debug, Default)]
-pub(crate) struct ModelUpdate {
-  pub(crate) shared: SharedParams,
-  pub(crate) model_names: Vec<GtrModelName>,
-  pub(crate) rates: PartitionRates,
-}
-
 pub(crate) fn update_partition_models(
   partitions: PartitionSet,
   graph: &Graph,
@@ -95,4 +88,11 @@ fn fit_inferred_models(
     .collect::<Result<Vec<_>, Report>>()?;
   partitions.set_gtrs(gtrs)?;
   Ok(partitions)
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ModelUpdate {
+  pub(crate) shared: SharedParams,
+  pub(crate) model_names: Vec<GtrModelName>,
+  pub(crate) rates: PartitionRates,
 }

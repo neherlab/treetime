@@ -204,15 +204,6 @@ fn max_distance(pi_old: &[Array1<f64>], pi: &[Array1<f64>]) -> f64 {
     .fold(0.0, f64::max)
 }
 
-#[derive(Clone, Debug)]
-pub struct MutationCounts {
-  pub(crate) nij: Array2<f64>,
-
-  pub(crate) Ti: Array1<f64>,
-
-  pub(crate) root_state: Array1<f64>,
-}
-
 #[derive(Clone, Debug, PartialEq, SmartDefault)]
 pub struct InferGtrOptions {
   pub(crate) fixed_pi: Option<Array1<f64>>,
@@ -337,6 +328,15 @@ impl CountSums {
     let dwell = &joint.sum_axis(Axis(0)) + &joint.sum_axis(Axis(1));
     self.Ti.scaled_add(0.5 * dwell_length * weight, &dwell);
   }
+}
+
+#[derive(Clone, Debug)]
+pub struct MutationCounts {
+  pub(crate) nij: Array2<f64>,
+
+  pub(crate) Ti: Array1<f64>,
+
+  pub(crate) root_state: Array1<f64>,
 }
 
 pub(crate) fn accumulate_mutation_counts(

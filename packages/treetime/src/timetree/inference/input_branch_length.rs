@@ -102,11 +102,6 @@ pub(crate) struct InputModelFit {
   pub reconstruction: PartitionSet,
 }
 
-pub(crate) struct FittedPartition {
-  pub layout: PartitionLayout,
-  pub model: PartitionModel,
-}
-
 fn fitted_partitions(reconstruction: &PartitionSet) -> Result<Vec<FittedPartition>, Report> {
   let mut fitted = izip!(reconstruction.layouts(), reconstruction.iter())
     .map(|(layout, partition)| {
@@ -128,6 +123,11 @@ fn fitted_partitions(reconstruction: &PartitionSet) -> Result<Vec<FittedPartitio
     )?;
   }
   Ok(fitted.into_iter().map(|(_, partition)| partition).collect())
+}
+
+pub(crate) struct FittedPartition {
+  pub layout: PartitionLayout,
+  pub model: PartitionModel,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
