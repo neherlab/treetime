@@ -4,6 +4,10 @@ env = false
 
 [install]
 exact = true
+# Each worktree gets its own copy of the packages, never links into the Bun
+# cache, which the worktrees of the clone share. The copy backend, which bunfig
+# cannot set, is the --backend=copyfile of every install in the justfile.
+globalStore = false
 minimumReleaseAge = 604800
 
 [test]

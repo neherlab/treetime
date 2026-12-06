@@ -12,7 +12,7 @@
 # packages build only on macOS, where the dmg tools and codesign exist.
 #
 # Downloads (Electron, AppImage tools, 7-Zip) are cached in
-# .build/desktop/cache, because the home directory of the container is not kept.
+# .build/desktop/cache on the host and in the container.
 #
 # Environment:
 #   TREETIME_VERSION_SUFFIX   Prerelease suffix of the app version (see dev/desktop/stage)
@@ -50,8 +50,11 @@ stage="$(dev/desktop/stage "${target}")"
 output="$(dirname "${stage}")/package"
 rm -rf "${output}"
 
+# shellcheck source=../lib/env.sh
+source "${root}/dev/lib/env.sh"
 export ELECTRON_CACHE="${root}/.build/desktop/cache/electron"
-export ELECTRON_BUILDER_CACHE="${root}/.build/desktop/cache/electron-builder"
+ELECTRON_BUILDER_CACHE="$(dirname "${ELECTRON_CACHE}")/electron-builder"
+export ELECTRON_BUILDER_CACHE
 export TREETIME_DESKTOP_TARGET="${target}"
 
 (

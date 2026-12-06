@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+#
+# Usage: $0
+#
+# Check compiler-cache approval and Bun install isolation without builds.
+#
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
+
+test_cache_complete_audit_opens_gate() {
+  prepare_audit
+  cmd_check "" >stdout 2>stderr
+  assert_eq "|" "$(<stdout)|$(<stderr)"
+}
+
+test_cache_unreviewed_finding_closes_gate() {
+  prepare_audit
+  printf '\n[[finding]]\nreview = ""\n' >>"${RECORD}"
+  refresh_approval
+  cmd_check "" >stdout 2>stderr
+  assert_eq "1" "$(<stdout)"
+  assert_eq "1" "$(wc -l <stderr | tr -d ' ')"
+}
+
+test_cache_ordinary_source_change_keeps_gate_open() {
+  prepare_audit
+  mkdir -p src
+  printf 'ordinary source\n' >src/lib.rs
+  cmd_check "" >stdout 2>stderr
+  assert_eq "|" "$(<stdout)|$(<stderr)"
+}
+
+test_cache_review_change_closes_gate() {
+  prepare_audit
+  printf '\n[[finding]]\nreview = "Reviewed input"\n' >>"${RECORD}"
+  cmd_check "" >stdout 2>stderr
+  assert_eq "1" "$(<stdout)"
+}
+
+test_cache_check_needs_no_json_or_toml_tools() {
+  prepare_audit
+  printf '\n[[finding]]\nreview = "Reviewed input"\n' >>"${RECORD}"
+  refresh_approval
+  # shellcheck disable=SC2329 # Fail if the sourced check calls the tool.
+  jq() { fail "check called jq"; }
+  # shellcheck disable=SC2329 # Fail if the sourced check calls the tool.
+  yq() { fail "check called yq"; }
+  export -f jq yq
+  cmd_check "" >stdout 2>stderr
+  assert_eq "|" "$(<stdout)|$(<stderr)"
+}
+
+test_cache_source_inside_other_repository_uses_own_root() {
+  git init --quiet
+  mkdir source
+  ROOT="${PWD}/source"
+  assert_eq "${ROOT}/.cache" "$(default_root)"
+}
+
+test_cache_tool_root_slashes_are_normalized() {
+  assert_eq "${PWD}/container/tool/1-12345678" "$(tool_dir "${PWD}///" container tool 1 12345678)"
+}
+
+test_cache_successful_audit_opens_gate_and_tracks_workspace_sources() {
+  prepare_audit
+  FAKE_MEMBER=true
+  cmd_audit 1 >stdout 2>stderr || fail "audit failed"
+  cmd_check "" >stdout 2>stderr
+  assert_eq "|" "$(<stdout)|$(<stderr)"
+  printf 'changed\n' >>build.rs
+  cmd_check "" >stdout 2>stderr
+  assert_eq "1" "$(<stdout)"
+}
+
+test_cache_workspace_source_change_closes_gate() {
+  prepare_audit
+  printf 'changed\n' >>build.rs
+  cmd_check "" >stdout 2>stderr
+  assert_eq "1" "$(<stdout)"
+}
+
+test_cache_tool_pin_change_closes_gate() {
+  prepare_audit
+  printf 'changed\n' >>.config/mise.lock
+  cmd_check "" >stdout 2>stderr
+  assert_eq "1" "$(<stdout)"
+}
+
+test_cache_missing_record_closes_gate_without_failure() {
+  prepare_audit
+  rm -- "${RECORD}"
+  cmd_check "" >stdout 2>stderr
+  assert_eq "1" "$(<stdout)"
+}
+
+test_cache_audit_with_new_finding_writes_no_approval() {
+  prepare_audit
+  THIS_DIR="${PWD}"
+  printf 'env::var("AUDIT_TEST_INPUT");\n' >build.rs
+  local status=0
+  cmd_audit 1 >stdout 2>stderr || status=$?
+  assert_eq "1" "${status}"
+  local approval
+  approval="$(yq -p toml -o json '.' "${RECORD}" | jq -c '{lock: .cargo_lock_sha256, inputs: .inputs_sha256, review: .finding[0].review}')"
+  assert_eq '{"lock":null,"inputs":null,"review":""}' "${approval}"
+}
+
+test_cache_host_bun_keeps_backend_and_home() {
+  TREETIME_CONTAINER=""
+  export BUN_INSTALL_CACHE_DIR="${PWD}/user-bun"
+  with_bun_cache_lock printf '%s\n' install >stdout
+  assert_eq "install" "$(<stdout)"
+  [[ ! -e "${BUN_INSTALL_CACHE_DIR}" ]] || fail "host install created a cache folder"
+  [[ ! -e "${BUN_INSTALL_CACHE_DIR}.lock" ]] || fail "host install locked a user-wide cache"
+}
+
+test_cache_container_lock_is_inside_mount() {
+  TREETIME_CONTAINER=1
+  export BUN_INSTALL_CACHE_DIR="${PWD}/bun"
+  mkdir -p "${BUN_INSTALL_CACHE_DIR}"
+  with_bun_cache_lock printf '%s\n' install >stdout
+  assert_eq $'install\n--backend=copyfile' "$(<stdout)"
+  [[ -f "${BUN_INSTALL_CACHE_DIR}/.install.lock" ]] || fail "install lock is outside the mount"
+}
+
+prepare_audit() {
+  ROOT="${PWD}"
+  RECORD="${PWD}/dev/kache-input-audit.toml"
+  LOCKFILE="${PWD}/Cargo.lock"
+  git init --quiet
+  mkdir -p .config dev
+  printf 'lock\n' >Cargo.lock
+  printf 'source\n' >build.rs
+  printf 'pin\n' >.config/mise.lock
+  printf 'cargo_lock_sha256 = "%s"\nworkspace_inputs = [\n  "build.rs",\n]\n' "$(lockfile_sha256)" >"${RECORD}"
+  refresh_approval
+}
+
+refresh_approval() {
+  local digest content
+  digest="$(inputs_sha256)"
+  content="$(sed '/^inputs_sha256 = /d' "${RECORD}")"
+  printf 'inputs_sha256 = "%s"\n%s\n' "${digest}" "${content}" >"${RECORD}"
+}
+
+fake_cargo() {
+  jq -nc --arg dir "${ROOT}" --argjson member "${FAKE_MEMBER:-false}" '{workspace_members: (if $member then ["dependency"] else [] end), packages: [{id: "dependency", name: "dependency", version: "1.0.0", source: "registry+test", manifest_path: ($dir + "/Cargo.toml"), targets: [{kind: ["custom-build"], src_path: ($dir + "/build.rs")}]}], resolve: {nodes: [{id: "dependency", deps: []}]}}'
+}
+
+cargo() {
+  if [[ "${1}" == metadata ]]; then
+    fake_cargo
+  else
+    fail "unexpected Cargo command: $*"
+  fi
+}
+
+# shellcheck source=../../kache-input-audit
+source "${root}/dev/kache-input-audit"
+# shellcheck source=../../cache-env
+source "${root}/dev/cache-env"
+# shellcheck source=../env.sh
+source "${root}/dev/lib/env.sh"
+# shellcheck source=harness.sh
+source "${root}/dev/lib/__tests__/harness.sh"
+run_tests test_cache_

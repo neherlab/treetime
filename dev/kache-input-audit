@@ -1,0 +1,361 @@
+#!/usr/bin/env bash
+#
+# Usage: dev/kache-input-audit [--offline]
+#        dev/kache-input-audit --check [--quiet]
+#
+# Audit the code that runs during a build for inputs that the kache compiler
+# cache cannot see, and record the result in dev/kache-input-audit.toml.
+#
+# kache reuses the output of a compile or a build script when the inputs that
+# cargo declares are unchanged. A proc macro or a build script that reads a file
+# or an environment variable without declaring it (cargo:rerun-if-changed,
+# cargo:rerun-if-env-changed) gets a stale result from the cache after that
+# input changes, also after `cargo clean`. The audit lists the code that runs
+# during the build: every build script and proc macro, and every library that
+# a build script or a proc macro uses, in the workspace and in the dependencies
+# of Cargo.lock. It reports:
+#   - a proc macro, or a library of one, that reads a file or an environment
+#     variable at expansion time: proc macros cannot declare inputs
+#   - a build script, or a library of one, that reads a variable named in the
+#     code without declaring that name, or a variable with a computed name, or
+#     a file, without declaring any such input
+# Variables that cargo sets for each unit (CARGO_*, OUT_DIR, TARGET, HOST,
+# PROFILE, OPT_LEVEL, DEBUG, NUM_JOBS, RUSTC*, DEP_*) are not reported: their
+# values follow from the manifest, the profile, and the target.
+# The scan matches source text, so a finding is a lead for a review: a finding
+# in a workspace crate fails the audit and must be fixed; a dependency finding
+# is recorded with its review text. A new run keeps the review text of an
+# unchanged finding and prints each new finding to stderr; write its review into
+# the record.
+#
+# The record holds fingerprints of the build-time inputs. With --check, print
+# 1 when an input changed since the last audit, else nothing; the justfile and
+# dev/cross/build then build without kache, into the plain target folders, and
+# this script prints one line on stderr (unless --quiet) that asks for a new
+# audit. Dependency updates run the audit only with DEV_KACHE=1.
+#
+# Options:
+#   --offline   Do not fetch missing crates before the audit
+#   --check     Compare the record with the build-time inputs
+#   --quiet     With --check: print no line on stderr
+#   -h, --help  Show this help
+#
+# Examples:
+#   just kache-input-audit
+#   dev/kache-input-audit --check
+#
+set -euo pipefail
+trap "exit 130" INT
+
+THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+ROOT="$(dirname "${THIS_DIR}")"
+RECORD="${THIS_DIR}/kache-input-audit.toml"
+LOCKFILE="${ROOT}/Cargo.lock"
+
+# Environment variables that cargo sets for each unit.
+CARGO_SET_VARS='^(CARGO|CARGO_.*|OUT_DIR|TARGET|HOST|PROFILE|OPT_LEVEL|DEBUG|NUM_JOBS|RUSTC|RUSTC_.*|RUSTDOC|DEP_.*)$'
+ENV_READ='env::var(_os)?\(|env::vars(_os)?\(\)'
+ENV_LITERAL='env::var(?:_os)?\(\s*"([^"]+)"'
+FILE_READ='fs::(read|read_to_string|read_dir|metadata|symlink_metadata)\(|File::open\(|OpenOptions::new\('
+
+lockfile_sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "${LOCKFILE}" | cut -d ' ' -f 1
+  else
+    shasum -a 256 "${LOCKFILE}" | cut -d ' ' -f 1
+  fi
+}
+
+inputs_sha256() (
+  pushd "${ROOT}" >/dev/null
+  local sha=(shasum -a 256)
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha=(sha256sum)
+  fi
+  {
+    git ls-files --cached --others --exclude-standard -- '**/Cargo.toml' Cargo.toml Cargo.lock rust-toolchain.toml '.config/mise.*' '.cargo/*.toml' dev/kache-input-audit dev/kache-input-audit.toml .config/kache.toml
+    if [[ -f "${RECORD}" ]]; then
+      awk '
+        /^workspace_inputs = \[/ { inputs = 1; next }
+        inputs && /^\]/ { inputs = 0 }
+        inputs { sub(/^  "/, ""); sub(/",?$/, ""); print }
+      ' "${RECORD}"
+    fi
+  } |
+    LC_ALL=C sort -u | while IFS= read -r file; do
+    printf '%s\n' "${file}"
+    if [[ "${file}" == dev/kache-input-audit.toml ]]; then
+      sed '/^inputs_sha256 = /d' "${RECORD}" | "${sha[@]}"
+    elif [[ -f "${file}" ]]; then
+      "${sha[@]}" <"${file}"
+    else
+      printf 'missing\n'
+    fi
+  done | "${sha[@]}" | cut -d ' ' -f 1
+)
+
+# The record line that this script writes as `cargo_lock_sha256 = "<hex>"`.
+recorded_sha256() {
+  [[ -f "${RECORD}" ]] || return 0
+  sed -n 's/^cargo_lock_sha256 = "\([0-9a-f]*\)"$/\1/p' "${RECORD}"
+}
+
+reviews_complete() {
+  [[ -f "${RECORD}" ]] || return 1
+  awk '
+    /^\[\[finding\]\]$/ { if (finding && !reviewed) failed = 1; finding = 1; reviewed = 0; next }
+    finding && /^review = ".*"$/ {
+      text = $0
+      sub(/^review = "/, "", text); sub(/"$/, "", text)
+      gsub(/[[:space:]]|\\[nrt]/, "", text)
+      reviewed = (text != "")
+    }
+    END { exit (failed || (finding && !reviewed)) }
+  ' "${RECORD}"
+}
+
+cmd_check() {
+  local quiet="${1}"
+  local inputs recorded
+  inputs="$(inputs_sha256)" || inputs=""
+  recorded="$(sed -n 's/^inputs_sha256 = "\([0-9a-f]*\)"$/\1/p' "${RECORD}" 2>/dev/null)" || recorded=""
+  if [[ -z "${inputs}" || "${recorded}" != "${inputs}" || "$(recorded_sha256)" != "$(lockfile_sha256)" ]] || ! reviews_complete; then
+    if [[ -z "${quiet}" ]]; then
+      printf 'kache is off: input audit missing, stale, or incomplete; run just kache-input-audit and review every finding\n' >&2
+    fi
+    printf '1\n'
+  fi
+}
+
+# Print one JSON object per unit of code that runs during the build:
+# {package, version, source, member, role, strict, dir, files}.
+build_time_units() {
+  jq -c '
+    (.workspace_members) as $members
+    | (.packages | map({key: .id, value: .}) | from_entries) as $pkgs
+    | (.resolve.nodes | map({key: .id, value: .}) | from_entries) as $nodes
+    # Libraries that a set of packages uses at run time, transitively.
+    | def closure($start):
+        {seen: {}, todo: $start}
+        | until(.todo | length == 0;
+            .todo[0] as $id | .todo |= .[1:]
+            | if .seen[$id] then . else
+                .seen[$id] = true
+                | .todo += [$nodes[$id].deps[]
+                    | select(any(.dep_kinds[]; .kind == null)) | .pkg]
+              end)
+        | .seen | keys;
+    ([.packages[] | select(any(.targets[]; .kind | index("proc-macro"))) | .id]) as $macros
+    | ([.resolve.nodes[] | .deps[] | select(any(.dep_kinds[]; .kind == "build")) | .pkg] | unique) as $build_deps
+    | (closure($macros) | map({key: ., value: true}) | from_entries) as $macro_side
+    | (closure($build_deps) - $macros) as $build_libs
+    | def unit($p; $role; $strict; $target):
+        ($target.src_path | sub("/[^/]*$"; "")) as $dir
+        | ($p.manifest_path | sub("/Cargo.toml$"; "")) as $pkg_dir
+        | {package: $p.name, version: $p.version,
+           source: (if $p.source == null then "path" elif ($p.source | startswith("git+")) then "git" else "registry" end),
+           member: ($members | index($p.id) != null), role: $role, strict: $strict,
+           # A target in its own folder (src/, build/) is scanned with its
+           # modules; a target at the package root with the other source
+           # files there, which build scripts include as modules.
+           path: $dir, shallow: ($dir == $pkg_dir)};
+    ( .packages[] as $p
+      | $p.targets[]
+      | if (.kind | index("custom-build")) then unit($p; "build script"; false; .)
+        elif (.kind | index("proc-macro")) then unit($p; "proc macro"; true; .)
+        else empty end ),
+    ( ($build_libs + ($macro_side | keys) | unique)[] as $id
+      | $pkgs[$id] as $p
+      | select(any($p.targets[]; .kind | index("proc-macro")) | not)
+      | $p.targets[] | select(.kind | index("lib") or index("rlib"))
+      | if $macro_side[$id] then unit($p; "proc-macro library"; true; .)
+        else unit($p; "build-time library"; false; .) end )
+  '
+}
+
+# Print the lines of standard input that match a pattern; no match is no output.
+matches() {
+  local status=0
+  rg "$@" || status=$?
+  ((status <= 1)) || return "${status}"
+}
+
+# Print the findings of one unit as a JSON array of strings.
+unit_findings() {
+  local unit="${1}" strict path depth=()
+  strict="$(jq -r '.strict' <<<"${unit}")"
+  path="$(jq -r '.path' <<<"${unit}")"
+  if [[ "$(jq -r '.shallow' <<<"${unit}")" == "true" ]]; then
+    depth=(--max-depth=1)
+  fi
+  local text
+  # Code lines only: comments and doc comments hold examples that never run.
+  text="$(matches --no-filename --no-line-number "${depth[@]+"${depth[@]}"}" --glob='*.rs' --glob='!tests/**' --glob='!benches/**' --glob='!examples/**' --invert-match '^\s*//' "${path}")"
+  local declares_env="" declares_any_env="" declares_files=""
+  [[ -n "$(matches --pcre2 'rerun-if-env-changed=\{' <<<"${text}")" ]] && declares_any_env=1
+  [[ -n "$(matches 'rerun-if-env-changed' <<<"${text}")" ]] && declares_env=1
+  [[ -n "$(matches 'rerun-if-changed' <<<"${text}")" ]] && declares_files=1
+  if [[ "${strict}" == "true" ]]; then
+    declares_env="" declares_any_env="" declares_files=""
+  fi
+
+  local reads=() names name
+  # shellcheck disable=SC2016 # $1 is the replacement syntax of rg
+  names="$(matches --only-matching --replace='$1' --pcre2 "${ENV_LITERAL}" <<<"${text}" | sort -u)"
+  while IFS= read -r name; do
+    [[ -z "${name}" || "${name}" =~ ${CARGO_SET_VARS} || -n "${declares_any_env}" ]] && continue
+    if [[ "${strict}" == "true" || -z "$(matches --fixed-strings "rerun-if-env-changed=${name}" <<<"${text}")" ]]; then
+      reads+=("env ${name}")
+    fi
+  done <<<"${names}"
+  local all_reads named_reads
+  all_reads="$(matches --pcre2 "${ENV_READ}" <<<"${text}" | wc -l)"
+  named_reads="$(matches --pcre2 "${ENV_LITERAL}" <<<"${text}" | wc -l)"
+  if ((all_reads > named_reads)) && [[ -z "${declares_env}" ]]; then
+    reads+=("env with a computed name")
+  fi
+  if [[ -n "$(matches --pcre2 "${FILE_READ}" <<<"${text}")" && -z "${declares_files}" ]]; then
+    reads+=("files")
+  fi
+  if ((${#reads[@]} == 0)); then
+    printf '[]\n'
+  else
+    printf '%s\n' "${reads[@]}" | jq -R . | jq -sc .
+  fi
+}
+
+# Print the review texts of the current record as a JSON object keyed by
+# "<package> <role> <reads>".
+recorded_reviews() {
+  if [[ ! -f "${RECORD}" ]]; then
+    printf '{}\n'
+    return
+  fi
+  yq -p toml -o json '.finding // []' "${RECORD}" |
+    jq -c 'map({key: "\(.package) \(.role) \(.reads | join(", "))", value: .review}) | from_entries'
+}
+
+cmd_audit() {
+  local offline="${1}"
+  pushd "${ROOT}" >/dev/null
+  if [[ -z "${offline}" ]]; then
+    cargo fetch --locked --quiet
+  fi
+  local metadata
+  metadata="$(cargo metadata --format-version=1 --locked --offline)"
+  popd >/dev/null
+
+  local reviews units unit findings
+  reviews="$(recorded_reviews)"
+  units="$(build_time_units <<<"${metadata}" | jq -sc 'unique_by([.package, .version, .role]) | sort_by(.package, .version, .role)')"
+  local results=() count=0 failed=0 unit_lines
+  unit_lines="$(jq -c '.[]' <<<"${units}")"
+  while IFS= read -r unit; do
+    count=$((count + 1))
+    findings="$(unit_findings "${unit}")"
+    [[ "${findings}" == "[]" ]] && continue
+    local result
+    result="$(jq -c --argjson reads "${findings}" --argjson reviews "${reviews}" '
+      {package, version, source, member, role, reads: $reads}
+      | .review = ($reviews["\(.package) \(.role) \($reads | join(", "))"] // "")
+    ' <<<"${unit}")"
+    if [[ "$(jq -r '.member' <<<"${result}")" == "true" ]]; then
+      printf 'Workspace crate %s: %s reads %s without declaring it; fix it\n' \
+        "$(jq -r '.package' <<<"${result}")" "$(jq -r '.role' <<<"${result}")" "$(jq -r '.reads | join(", ")' <<<"${result}")" >&2
+      failed=1
+    elif [[ "$(jq -r '.review' <<<"${result}")" == "" ]]; then
+      printf 'New finding to review in dev/kache-input-audit.toml: %s %s, %s reads %s\n' \
+        "$(jq -r '.package' <<<"${result}")" "$(jq -r '.version' <<<"${result}")" "$(jq -r '.role' <<<"${result}")" "$(jq -r '.reads | join(", ")' <<<"${result}")" >&2
+      failed=1
+    fi
+    results+=("${result}")
+  done <<<"${unit_lines}"
+  {
+    printf '%s\n' \
+      '# Record of dev/kache-input-audit: the code that runs during the build and' \
+      '# reads inputs that kache cannot see. Written by just kache-input-audit;' \
+      '# edit only the review texts. Missing or changed input fingerprints' \
+      '# keep compiler caching off until a complete audit succeeds.' \
+      ''
+    if ((failed == 0)); then
+      printf 'cargo_lock_sha256 = "%s"\ninputs_sha256 = ""\n' "$(lockfile_sha256)"
+    fi
+    printf 'audited_units = %d\n' "${count}"
+    printf 'workspace_inputs = [\n'
+    local path shallow files
+    files="$(jq -r '.[] | select(.member) | [.path, .shallow] | @tsv' <<<"${units}" |
+      while IFS=$'\t' read -r path shallow; do
+        local depth=()
+        [[ "${shallow}" == true ]] && depth=(--max-depth=1)
+        matches --files "${depth[@]+"${depth[@]}"}" --glob='*.rs' --glob='!tests/**' --glob='!benches/**' --glob='!examples/**' "${path}"
+      done)"
+    git -C "${ROOT}" ls-files --cached --others --exclude-standard -- '*.rs' |
+      while IFS= read -r path; do
+        if [[ $'\n'"${files}"$'\n' == *$'\n'"${ROOT}/${path}"$'\n'* ]]; then
+          printf '  "%s",\n' "${path}"
+        fi
+      done | LC_ALL=C sort -u
+    printf ']\n'
+    local entry
+    for entry in "${results[@]+"${results[@]}"}"; do
+      jq -r '
+        "\n[[finding]]",
+        "package = \(.package | tojson)",
+        "version = \(.version | tojson)",
+        "source = \(.source | tojson)",
+        "role = \(.role | tojson)",
+        "reads = [\(.reads | map(tojson) | join(", "))]",
+        "review = \(.review | tojson)"
+      ' <<<"${entry}"
+    done
+  } >"${RECORD}"
+  if ((failed == 0)); then
+    local digest content
+    digest="$(inputs_sha256)"
+    content="$(cat "${RECORD}")"
+    printf '%s\n' "${content}" | sed "s/^inputs_sha256 = .*/inputs_sha256 = \"${digest}\"/" >"${RECORD}"
+  fi
+  ((failed == 0))
+}
+
+main() {
+  show_help() {
+    sed -n '2,${/^#/!q; s/^# \?//p}' "${BASH_SOURCE[0]}" | sed "s|\$0|${0##*/}|g"
+  }
+
+  local check="" quiet="" offline=""
+  while (($# > 0)); do
+    case "${1}" in
+    -h | --help)
+      show_help
+      exit 0
+      ;;
+    --check)
+      check=1
+      shift
+      ;;
+    --quiet)
+      quiet=1
+      shift
+      ;;
+    --offline)
+      offline=1
+      shift
+      ;;
+    *)
+      printf 'Unknown argument: %s\n' "${1}" >&2
+      exit 2
+      ;;
+    esac
+  done
+
+  if [[ -n "${check}" ]]; then
+    cmd_check "${quiet}"
+  else
+    cmd_audit "${offline}"
+  fi
+}
+
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  main "$@"
+fi

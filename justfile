@@ -22,6 +22,47 @@ set script-interpreter := ["mise", "exec", "--", "bash", "-euo", "pipefail"]
 export CARGO_TERM_QUIET := "true"
 export NEXTEST_NO_TESTS := "fail"
 
+# Caches. dev/cache-env names the cache folders under .cache/ of the main
+# worktree, so the checkout and all its worktrees share them, or under the root
+# that CACHE_ROOT_COMMAND names. Host builds get the host kache folder here and
+# keep the cargo home and the Bun cache of the user; in the container,
+# dev/docker/run sets the container folders, so host and container builds never
+# share a cache. A `just` that a recipe starts takes the kache folder from the
+# environment that its parent exports.
+container := env("TREETIME_CONTAINER", "")
+nested := env("TREETIME_JUST_NESTED", "")
+export TREETIME_JUST_NESTED := "1"
+cache_env := if env("DEV_KACHE", "") != "1" { "" } else if container != "" { "" } else if nested != "" { "" } else { shell('"$1/dev/cache-env" --side host', justfile_directory()) }
+
+# The optional kache compiler cache. Audited build and clippy passes use kache
+# (dev/kache-rustc), which reads its settings from .config/kache.toml. Dylint,
+# hawk, and coverage always compile without kache, because a cache hit skips
+# their analysis passes.
+#
+# The kache folder holds one store per compiler driver and toolchain, because
+# kache does not check its compiler drivers: build-<toolchain> and
+# clippy-<toolchain>, the same for the nightly of the threaded WebAssembly build,
+# and the stores of the WebAssembly image with the prefix wasm-. The folder name
+# holds the kache version and the digest of its release, so two kache builds
+# never share a store.
+#
+# DEV_KACHE=1 enables audited kache builds in separate target folders.
+kache_root := if cache_env != "" { replace_regex(cache_env, '(?s)^(?:.*\n)?TREETIME_KACHE_ROOT=([^\n]*).*$', '$1') } else { env("TREETIME_KACHE_ROOT", "") }
+kache_disabled := if env("DEV_KACHE", "") != "1" { "1" } else if kache_root == "" { "1" } else if env("RUSTC_WRAPPER", "") == "" { shell('"$1/dev/kache-input-audit" --check ${2:+--quiet}', justfile_directory(), nested) } else if env("RUSTC_WRAPPER", "") == justfile_directory() / "dev/kache-rustc" { shell('"$1/dev/kache-input-audit" --check ${2:+--quiet}', justfile_directory(), nested) } else { shell('printf "%s\n" "kache is off: keeping your RUSTC_WRAPPER" >&2; printf 1') }
+kache_identity := if path_exists("dev/kache-input-audit.toml") == "true" { replace_regex(read("dev/kache-input-audit.toml"), '(?s)^.*\ninputs_sha256 = "([^"]+)".*$', '$1') } else { "" }
+kache_active := if kache_disabled == "1" { "" } else { kache_root / kache_identity }
+target_suffix := if kache_active != "" { "/kache" } else { "" }
+rust_toolchain := replace_regex(read("rust-toolchain.toml"), '(?s)^.*\nchannel = "([^"]+)".*$', '$1')
+kache_image := if env("CROSS_COMPILE", "") == "wasm32-unknown-emscripten" { "wasm-" } else { "" }
+export TREETIME_KACHE_ROOT := kache_root
+export KACHE_CONFIG := if kache_active != "" { justfile_directory() / ".config/kache.toml" } else { env("KACHE_CONFIG", "") }
+export KACHE_HOST_CONFIG := if kache_active != "" { "" } else { env("KACHE_HOST_CONFIG", "") }
+export RUSTC_WRAPPER := if kache_active != "" { justfile_directory() / "dev/kache-rustc" } else if env("RUSTC_WRAPPER", "") == justfile_directory() / "dev/kache-rustc" { "" } else { env("RUSTC_WRAPPER", "") }
+export KACHE_CACHE_DIR := if kache_active != "" { kache_active / (kache_image + "build-" + rust_toolchain) } else { env("KACHE_CACHE_DIR", "") }
+lint_kache_env := if kache_active != "" { "KACHE_CACHE_DIR=" + quote(kache_active / (kache_image + "clippy-" + rust_toolchain)) } else { "" }
+wasm_mt_kache_env := if kache_active != "" { "KACHE_CACHE_DIR=" + quote(kache_active / (kache_image + "build-" + wasm_threads_toolchain)) } else { "" }
+wasm_mt_lint_kache_env := if kache_active != "" { "KACHE_CACHE_DIR=" + quote(kache_active / (kache_image + "clippy-" + wasm_threads_toolchain)) } else { "" }
+
 # Build output of the checkout. dev/docker/run points TREETIME_BUILD_DIR at
 # .build/container, so host and container artifacts, which link against
 # different system libraries, never mix. Builds and tests share one cargo target
@@ -29,33 +70,11 @@ export NEXTEST_NO_TESTS := "fail"
 # on the build lock. The lint libraries in dev/lints build with their own pinned
 # nightly into dev-lints.
 build_dir := env("TREETIME_BUILD_DIR", justfile_directory() / ".build/host")
-export CARGO_TARGET_DIR := build_dir / "cargo"
-lint_target_dir := build_dir / "lint"
+export CARGO_TARGET_DIR := (build_dir / "cargo") + target_suffix
+lint_target_dir := (build_dir / "lint") + target_suffix
 dylint_target_dir := build_dir / "dylint"
 hawk_target_dir := build_dir / "hawk"
 dev_lints_target_dir := build_dir / "dev-lints"
-
-# The kache compiler cache is optional. KACHE_STORE, in .env or the environment,
-# names the store directory; every build and clippy pass then compiles through
-# kache. KACHE_PRESERVE_INCREMENTAL keeps incremental compiles out of the cache:
-# the workspace crates of dev, test, release, and clippy builds keep their
-# incremental state, so an edit rebuilds as fast as without kache, while kache
-# serves the dependencies and every build without incremental state (CI, dist,
-# profiling, bench, and cross builds). Dylint, hawk, and coverage always compile
-# without kache, because a cache hit skips their analysis passes.
-#
-# Each store is <KACHE_STORE>/<kache version>/<host|docker>-<pass>: kache does
-# not check its store format, so two versions never share a store; host and
-# container builds use different toolchains; and builds and clippy run different
-# compiler drivers. KACHE_MAX_SIZE in .env caps each store, 100 GiB by default.
-kache_store := env("KACHE_STORE", "")
-kache_version := if kache_store != "" { `kache --version | cut -d ' ' -f 2` } else { "" }
-kache_prefix := kache_store / kache_version / if env("TREETIME_CONTAINER", "") != "" { "docker" } else { "host" }
-export KACHE_MAX_SIZE := env("KACHE_MAX_SIZE", "100GiB")
-export KACHE_PRESERVE_INCREMENTAL := "1"
-export RUSTC_WRAPPER := if kache_store != "" { "kache" } else { env("RUSTC_WRAPPER", "") }
-export KACHE_CACHE_DIR := if kache_store != "" { kache_prefix + "-build" } else { env("KACHE_CACHE_DIR", "") }
-lint_kache_env := if kache_store != "" { "KACHE_CACHE_DIR=" + quote(kache_prefix + "-clippy") } else { "" }
 lint_env := "CARGO_TARGET_DIR=" + quote(lint_target_dir) + " " + lint_kache_env
 uncached_env := "RUSTC_WRAPPER= CARGO_INCREMENTAL=0"
 
@@ -347,6 +366,7 @@ test-dev-ts: _js
 test-dev-sh:
     dev/lib/__tests__/test_env
     dev/lib/__tests__/test_ports
+    dev/lib/__tests__/test_cache
 
 # Tests of the preview comment lifecycle and GitHub API operations
 [group("test")]
@@ -436,7 +456,7 @@ lint-wasm *args:
 # Clippy over the threaded WebAssembly back end, which compiles the code gated on `target_feature = "atomics"`; reports the warnings of every crate, then fails if there were any
 [group("lint")]
 lint-wasm-mt *args:
-    CARGO_TARGET_DIR={{ quote(lint_target_dir / "wasm-mt") }} {{ lint_kache_env }} CARGO_BUILD_WARNINGS=deny cargo +{{ wasm_threads_toolchain }} clippy --locked {{ wasm_mt_config }} -p app-wasm --bins --target=wasm32-unknown-emscripten --keep-going "$@"
+    CARGO_TARGET_DIR={{ quote(lint_target_dir / "wasm-mt") }} {{ wasm_mt_lint_kache_env }} CARGO_BUILD_WARNINGS=deny cargo +{{ wasm_threads_toolchain }} clippy --locked {{ wasm_mt_config }} -p app-wasm --bins --target=wasm32-unknown-emscripten --keep-going "$@"
 
 # Apply clippy's machine-applicable fixes; stage your changes first
 [group("lint")]
@@ -726,6 +746,7 @@ why crate *args:
 deps-update *args:
     {{ cargo_min_age }} update "$@"
     just deps-age
+    if [[ "${DEV_KACHE:-}" == 1 ]]; then just kache-input-audit; fi
 
 # Upgrade the Rust dependency pins to the newest releases at least 7 days old (main checkout only)
 [confirm("Upgrade the Rust dependency pins and rewrite Cargo.lock?")]
@@ -734,11 +755,17 @@ deps-upgrade *args: _main-checkout
     cargo upgrade --pinned --incompatible --recursive "$@"
     {{ cargo_min_age }} update
     just deps-age
+    if [[ "${DEV_KACHE:-}" == 1 ]]; then just kache-input-audit; fi
 
 # Upgrade the named JavaScript packages to their newest releases at least 7 days old (main checkout only)
 [group("deps")]
 deps-upgrade-ts +packages: _main-checkout
-    bun update --latest "$@"
+    source dev/lib/env.sh && with_bun_cache_lock bun update --latest "$@"
+
+# Audit the build scripts and proc macros, in the workspace and the dependencies, for inputs that kache cannot see, and record the result with the sha256 of Cargo.lock in dev/kache-input-audit.toml (network: fetches missing crates)
+[group("deps")]
+kache-input-audit *args:
+    dev/kache-input-audit "$@"
 
 # Fail when a crate in Cargo.lock was published less than 7 days ago (network)
 [group("deps")]
@@ -789,9 +816,12 @@ tools-lock-image *tools:
       MISE_ENV=image mise lock --platform linux-x64 "${tool}"
     done
 
-# Install the JavaScript dependencies from bun.lock
+# Install the JavaScript dependencies from bun.lock. Bun copies the packages into
+# node_modules (copyfile), because its default on Linux links them to the files
+# of the cache, which other worktrees and projects share, so a patched package
+# in one worktree would change the cache for all.
 _js:
-    [[ -n "${JS_READY:-}" ]] || { bun install --frozen-lockfile --silent && just _astro-sync; }
+    [[ -n "${JS_READY:-}" ]] || { source dev/lib/env.sh && with_bun_cache_lock bun install --frozen-lockfile --silent && just _astro-sync; }
 
 # Generate the content collection types of the docs site (packages/app-docs/.astro), which the type check and the type-aware lint read
 _astro-sync:
@@ -811,7 +841,7 @@ _compile-wasm mode:
 
 # Compile the threaded WebAssembly module: just _compile-wasm-mt [dev|release|prod]
 _compile-wasm-mt mode:
-    CARGO_TARGET_DIR={{ quote(wasm_mt_target_dir) }} cargo +{{ wasm_threads_toolchain }} build --locked {{ wasm_mt_config }} --profile={{ if mode == "prod" { "dist" } else { quote(mode) } }} --target=wasm32-unknown-emscripten -p app-wasm
+    CARGO_TARGET_DIR={{ quote(wasm_mt_target_dir) }} {{ wasm_mt_kache_env }} cargo +{{ wasm_threads_toolchain }} build --locked {{ wasm_mt_config }} --profile={{ if mode == "prod" { "dist" } else { quote(mode) } }} --target=wasm32-unknown-emscripten -p app-wasm
 
 _main-checkout:
     test "$(git rev-parse --path-format=absolute --git-common-dir)" = "$(git rev-parse --path-format=absolute --git-dir)" || { printf 'run this recipe in the main checkout, not in a worktree\n' >&2; exit 1; }

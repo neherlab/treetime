@@ -156,7 +156,7 @@ COPY dev/lints/dylint-trailofbits/rust-toolchain.toml /tmp/lints/dylint-trailofb
 # placeholder; the version line of the driver, which cargo dylint compares
 # with its own version before it reuses a driver, confirms the build.
 # hadolint ignore=DL3003
-RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+RUN --mount=type=cache,id=treetime.rs-cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
   set -euxo pipefail >/dev/null \
 && export MISE_TRUSTED_CONFIG_PATHS="/tmp/mise/project" \
 && mise -C "/tmp/mise/project" install cargo-dylint \
@@ -255,7 +255,7 @@ RUN set -euxo pipefail >/dev/null \
 # recipe, because the image links its own prebuilt libraries (see below).
 ENV MISE_DISABLE_TOOLS="openblas,liblzma"
 COPY .config/mise.toml .config/mise.lock /tmp/mise/project/
-RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+RUN --mount=type=cache,id=treetime.rs-cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
   set -euxo pipefail >/dev/null \
 && export MISE_TRUSTED_CONFIG_PATHS="/tmp/mise/project" \
 && mise -C "/tmp/mise/project" install \

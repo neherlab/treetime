@@ -32,18 +32,18 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
-          .cache/cargo/registry/index/
-          .cache/cargo/registry/cache/
-          .cache/cargo/git/db/
-        key: cargo-registry-${{ hashFiles('**/Cargo.lock') }}
-        restore-keys: cargo-registry-
+          .cache/container/cargo/registry/index/
+          .cache/container/cargo/registry/cache/
+          .cache/container/cargo/git/db/
+        key: cargo-sources-${{ hashFiles('**/Cargo.lock') }}
+        restore-keys: cargo-sources-
 
     - name: "Restore the compiler cache"
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: .cache/kache/
-        key: kache-${{ inputs.cache }}-${{ inputs.image }}-${{ hashFiles('.config/mise.lock') }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}
-        restore-keys: kache-${{ inputs.cache }}-${{ inputs.image }}-${{ hashFiles('.config/mise.lock') }}-
+        path: .cache/container/kache/
+        key: compiler-store-${{ inputs.cache }}-${{ inputs.image }}-${{ hashFiles('.config/mise.lock') }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}
+        restore-keys: compiler-store-${{ inputs.cache }}-${{ inputs.image }}-${{ hashFiles('.config/mise.lock') }}-
 
     # The build prints its log only when it fails. A re-run with debug logging
     # streams it, to find a build that hangs until the job times out.

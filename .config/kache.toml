@@ -1,0 +1,37 @@
+# Settings of the kache compiler cache for every build of this project, on the
+# host and in the containers. The justfile, dev/docker/run, and dev/cross/build
+# point KACHE_CONFIG at this file and set KACHE_HOST_CONFIG to empty, so no
+# build reads or writes a kache configuration in the home folder. The store of
+# each build (KACHE_CACHE_DIR) and the runtime folder of each container
+# (KACHE_RUNTIME_DIR) come from the environment.
+#
+# build_script_hermetic stays unset: with it, kache reuses build script results
+# that read environment values of other builds.
+
+[cache]
+# Each store keeps everything until the size limit: no cleanup of target
+# folders, units, or executables that kache considers unused, orphaned, or
+# superseded. Every target folder lives under .build/ of its checkout and goes
+# away with it, and kache can record a registry source that cargo's own cleanup
+# deletes as the workspace of a target that is still in use.
+auto_clean_orphaned_targets = false
+auto_clean_unused_units_days = 0
+auto_clean_idle_targets_days = 0
+auto_clean_superseded_executables = 0
+auto_recover_targets = false
+local_max_size = "30GiB"
+
+# kache writes only its own store: it does not replace files in the target
+# folders with clones of store entries, and it does not copy incremental state
+# or units between target folders.
+auto_share_target_files = false
+seed_incremental = false
+seed_new_targets = false
+
+# The workspace crates of dev, test, release, and clippy builds keep their
+# incremental state outside the cache, so an edit rebuilds as fast as without
+# kache, while kache serves the dependencies and every build without
+# incremental state (CI, dist, profiling, bench, and cross builds).
+preserve_incremental = true
+
+explain_miss = false

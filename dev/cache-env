@@ -1,0 +1,261 @@
+#!/usr/bin/env bash
+#
+# Usage: dev/cache-env --side host|container [--get <name>]
+#
+# Print the cache folders of the builds on the host or in the containers of
+# dev/docker/run, one NAME=VALUE line each, and create the folders that are
+# missing:
+#
+#   TREETIME_KACHE_ROOT    kache folder, with one store per compiler driver and
+#                          toolchain (see the justfile and dev/cross/build)
+#   CARGO_HOME             cargo home: registry and git sources with their locks
+#   BUN_INSTALL_CACHE_DIR  Bun package cache
+#   electron_config_cache  Electron downloads, inside the Bun folder
+#   SMOKE_STORE            snapshot store of dev/smoke, which runs its cases in
+#                          the container
+#
+# The host side has the kache folder only: host builds keep the cargo home and
+# the Bun cache of the user (~/.cargo, ~/.bun), with their configuration.
+#
+# Each folder is <root>/<side>/<tool>/<version>-<digest>: the side is host or
+# container, because host and container builds run other toolchains, and the
+# digest is the first 8 hex digits of a checksum of the tool, so a changed tool
+# never reuses the cache of another:
+#   kache, bun  sha256 of the release archive in .config/mise.lock
+# Cargo and smoke check their contents and have no version level.
+#
+# The root is .cache/ of the main worktree of the clone, so the checkout and all
+# its worktrees share the caches; it is .cache/ of this checkout when the main
+# worktree is bare or the checkout is no git checkout. Every cache folder can be
+# deleted at any time: the next build fills it again.
+#
+# Environment (also read from .env):
+#   CACHE_ROOT_COMMAND  Program that names another root. When it is set and not
+#                       empty, dev/cache-env runs it with the path of this
+#                       checkout as its only argument. Exit 0 with one absolute
+#                       folder on stdout: that folder is the root. Exit 0 with
+#                       no output: the default root. Any other result stops
+#                       with an error
+#   DEV_KACHE           Only 1 enables the kache folder
+#   KACHE_STORE         Optional root override for kache only
+#   SMOKE_STORE         Optional absolute snapshot store
+#
+# Options:
+#   --side host|container  Builds on the host or in the containers
+#   --get <name>           Print the value of one name only
+#   -h, --help             Show this help
+#
+# Exit codes: 0 the folders are printed; 1 the root or a tool identity cannot
+# be resolved; 2 usage error.
+#
+# Examples:
+#   dev/cache-env --side host
+#   dev/cache-env --side container --get SMOKE_STORE
+#
+set -euo pipefail
+trap "exit 130" INT
+
+THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+ROOT="$(dirname "${THIS_DIR}")"
+
+# The platform of the images in .config/mise.lock.
+CONTAINER_PLATFORM="linux-x64"
+
+# Print the mise.lock platform of this host.
+host_platform() {
+  local os arch
+  case "$(uname -s)" in
+  Linux) os="linux" ;;
+  Darwin) os="macos" ;;
+  *)
+    printf 'Unsupported host system: %s\n' "$(uname -s)" >&2
+    return 1
+    ;;
+  esac
+  case "$(uname -m)" in
+  x86_64 | amd64) arch="x64" ;;
+  aarch64 | arm64) arch="arm64" ;;
+  *)
+    printf 'Unsupported host architecture: %s\n' "$(uname -m)" >&2
+    return 1
+    ;;
+  esac
+  printf '%s-%s\n' "${os}" "${arch}"
+}
+
+# Print the folder that CACHE_ROOT_COMMAND names, or nothing without one.
+hook_root() {
+  [[ -n "${CACHE_ROOT_COMMAND:-}" ]] || return 0
+  local output status=0
+  output="$("${CACHE_ROOT_COMMAND}" "${ROOT}")" || status=$?
+  if ((status != 0)); then
+    printf 'CACHE_ROOT_COMMAND=%s failed with exit code %d for %s; fix the program or unset CACHE_ROOT_COMMAND\n' \
+      "${CACHE_ROOT_COMMAND}" "${status}" "${ROOT}" >&2
+    return 1
+  fi
+  if [[ -z "${output}" ]]; then
+    return 0
+  elif [[ "${output}" == *$'\n'* || "${output}" != /* ]]; then
+    printf 'CACHE_ROOT_COMMAND=%s must print one absolute folder for %s, but printed: %s\n' \
+      "${CACHE_ROOT_COMMAND}" "${ROOT}" "${output}" >&2
+    return 1
+  else
+    while [[ "${output}" == */ && "${output}" != / ]]; do output="${output%/}"; done
+    printf '%s\n' "${output}"
+  fi
+}
+
+# Print .cache/ of the main worktree, or of this checkout without one.
+default_root() {
+  local toplevel
+  toplevel="$(git -C "${ROOT}" rev-parse --show-toplevel 2>/dev/null)" || toplevel=""
+  if [[ "${toplevel}" != "${ROOT}" ]]; then
+    printf '%s/.cache\n' "${ROOT}"
+    return
+  fi
+  local listing main="" line
+  listing="$(git -C "${ROOT}" worktree list --porcelain)" || return 1
+  while IFS= read -r line; do
+    [[ -z "${line}" ]] && break
+    case "${line}" in
+    "worktree "*) main="${line#worktree }" ;;
+    bare) main="" && break ;;
+    esac
+  done <<<"${listing}"
+  printf '%s/.cache\n' "${main:-${ROOT}}"
+}
+
+# Print "<version> <sha256 hex>" of a tool of .config/mise.lock for a platform;
+# the tool is its key as the lockfile writes it, such as bun or "github:o/r".
+locked_tool() {
+  local tool="${1}" platform="${2}" entry
+  entry="$(awk -v tool="[[tools.${tool}]]" -v platform="[tools.${tool}.\"platforms.${platform}\"]" '
+    /^\[/ { in_tool = ($0 == tool); in_platform = ($0 == platform); if (in_tool) count++; next }
+    in_tool && $1 == "version" { version = $3 }
+    in_platform && $1 == "checksum" { checksum = $3 }
+    END { gsub(/"/, "", version); gsub(/"|sha256:/, "", checksum); if (count == 1) print version, checksum }
+  ' "${ROOT}/.config/mise.lock")"
+  if [[ ! "${entry}" =~ ^[^[:space:]]+\ [0-9a-f]{64}$ ]]; then
+    printf 'No single locked version with a sha256 for %s on %s in .config/mise.lock\n' "${tool}" "${platform}" >&2
+    return 1
+  fi
+  printf '%s\n' "${entry}"
+}
+
+# Print the folder of one tool and create it.
+tool_dir() {
+  local root="${1}" side="${2}" name="${3}" version="${4}" digest="${5}"
+  while [[ "${root}" == */ ]]; do root="${root%/}"; done
+  local dir="${root}/${side}/${name}/${version}-${digest:0:8}"
+  mkdir -p "${dir}" || return
+  printf '%s\n' "${dir}"
+}
+
+main() {
+  show_help() {
+    sed -n '2,${/^#/!q; s/^# \?//p}' "${BASH_SOURCE[0]}" | sed "s|\$0|${0##*/}|g"
+  }
+
+  local side="" get=""
+  while (($# > 0)); do
+    case "${1}" in
+    -h | --help)
+      show_help
+      exit 0
+      ;;
+    --side)
+      side="${2:-}"
+      shift 2
+      ;;
+    --get)
+      get="${2:-}"
+      shift 2
+      ;;
+    *)
+      printf 'Unknown argument: %s\n' "${1}" >&2
+      exit 2
+      ;;
+    esac
+  done
+  local platform
+  case "${side}" in
+  host) platform="$(host_platform)" ;;
+  container) platform="${CONTAINER_PLATFORM}" ;;
+  *)
+    printf 'Usage: dev/cache-env --side host|container [--get <name>]\n' >&2
+    exit 2
+    ;;
+  esac
+
+  # shellcheck source=lib/env.sh
+  source "${THIS_DIR}/lib/env.sh"
+  load_env_file "${ROOT}/.env"
+
+  local root kache_root
+  root="$(hook_root)" || return 1
+  if [[ -z "${root}" ]]; then
+    root="$(default_root)" || return 1
+  fi
+  kache_root="${root}"
+  if [[ "${DEV_KACHE:-}" == 1 && -n "${KACHE_STORE:-}" ]]; then
+    if [[ "${KACHE_STORE}" != /* ]]; then
+      printf 'KACHE_STORE must be an absolute folder: %s\n' "${KACHE_STORE}" >&2
+      exit 1
+    else
+      kache_root="${KACHE_STORE}"
+    fi
+  fi
+
+  local kache_version kache_digest bun_version bun_digest
+  local identity
+  identity="$(locked_tool bun "${platform}")" || return 1
+  read -r bun_version bun_digest <<<"${identity}"
+
+  local lines=()
+  if [[ "${DEV_KACHE:-}" == 1 ]]; then
+    if [[ -n "${KACHE_MAX_SIZE:-}" ]]; then
+      printf 'KACHE_MAX_SIZE is unsupported; set cache.local_max_size in .config/kache.toml\n' >&2
+      return 1
+    fi
+    identity="$(locked_tool '"github:kunobi-ninja/kache"' "${platform}")" || return 1
+    read -r kache_version kache_digest <<<"${identity}"
+    local kache_dir
+    kache_dir="$(tool_dir "${kache_root}" "${side}" kache "${kache_version}" "${kache_digest}")" || return 1
+    lines+=("TREETIME_KACHE_ROOT=${kache_dir}")
+  fi
+  if [[ "${side}" == "container" ]]; then
+    local bun_dir cargo_dir smoke_dir
+    bun_dir="$(tool_dir "${root}" "${side}" bun "${bun_version}" "${bun_digest}")" || return 1
+    cargo_dir="${root%/}/${side}/cargo"
+    smoke_dir="${SMOKE_STORE:-${root%/}/${side}/smoke}"
+    if [[ "${smoke_dir}" != /* ]]; then
+      printf 'SMOKE_STORE must be an absolute folder: %s\n' "${smoke_dir}" >&2
+      return 1
+    fi
+    mkdir -p "${cargo_dir}" "${smoke_dir}" || return 1
+    lines+=(
+      "CARGO_HOME=${cargo_dir}"
+      "BUN_INSTALL_CACHE_DIR=${bun_dir}"
+      "electron_config_cache=${bun_dir}/electron"
+      "SMOKE_STORE=${smoke_dir}"
+    )
+  fi
+
+  local line
+  for line in "${lines[@]+"${lines[@]}"}"; do
+    if [[ -z "${get}" ]]; then
+      printf '%s\n' "${line}"
+    elif [[ "${line%%=*}" == "${get}" ]]; then
+      printf '%s\n' "${line#*=}"
+      return 0
+    fi
+  done
+  if [[ -n "${get}" ]]; then
+    printf 'Unknown name for the %s side: %s\n' "${side}" "${get}" >&2
+    exit 2
+  fi
+}
+
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  main "$@"
+fi

@@ -31,16 +31,12 @@
 #                           the CPUs of the Docker daemon); scripts that start
 #                           containers in parallel divide it between them
 #                           (CARGO_BUILD_JOBS defaults to its whole CPUs)
-#   KACHE_STORE             Host directory of the optional kache compiler cache;
-#                           mounted at the same path when set (see .env.example)
-#   TREETIME_CARGO_HOME     Absolute host directory mounted as the cargo home
-#                           (default .cache/cargo of the checkout); dev/smoke
-#                           points a baseline worktree at the cargo home of its
-#                           checkout, so the baseline build reuses the crates
-#                           that checkout downloaded
-#   SMOKE_STORE             Host directory of the optional smoke snapshot store
-#                           shared by all checkouts; mounted at the same path when
-#                           set, because dev/smoke runs its cases in the container
+#   TREETIME_DOCKER_NETWORK Network of the container (default host); `none`
+#                           runs a build offline, together with MISE_OFFLINE=1
+#   MISE_OFFLINE            Forwarded: 1 keeps mise from asking the network
+#   DEV_KACHE=1             Enable audited compiler caching (see the justfile)
+#   CACHE_ROOT_COMMAND, KACHE_STORE
+#                           Root of the cache folders (see dev/cache-env)
 #   TREETIME_PORT_SLOT      Port slot of the checkout (dev/lib/ports.sh); when
 #                           unset, the slot is claimed on the host and passed in
 #   CARGO_PROFILE_*, NEXTEST_*, PROPTEST_*, RUST_LOG, ...
@@ -48,6 +44,12 @@
 #                           container (full list in passthrough_env)
 #   MISE_GITHUB_TOKEN       GitHub token for mise, forwarded when set, to lift the
 #                           anonymous API rate limit of `just tools-lock`
+#
+# Caches: dev/cache-env names the container-side cache folders, which the
+# checkout and all its worktrees share, and only these are mounted: the kache
+# folder at /kache, with a runtime folder of its own in each container, so
+# containers never share a kache daemon, Cargo at /cargo-home, and the Bun and
+# smoke folders at their host paths.
 #
 # Examples:
 #   dev/docker/run just check
@@ -103,6 +105,12 @@ wasm32-unknown-emscripten) dockerfile="dev/docker/cross-wasm.dockerfile" ;;
   exit 1
   ;;
 esac
+
+# The cache folders of the container, resolved before any image build, so a
+# failing CACHE_ROOT_COMMAND stops the wrapper at once.
+if [[ "${kind}" != "jupyter" ]]; then
+  cache_env="$("${root}/dev/cache-env" --side container)"
+fi
 
 # The image tag is a hash of the build inputs, their paths included, so any
 # change to them builds a new image and an unchanged set reuses the tag.
@@ -170,7 +178,7 @@ run_flags=(
   # The CPU budget of dev/lib/env.sh leaves the other CPUs of the host free.
   --cpus="${cpus}"
   --platform="${platform}"
-  --network=host
+  --network="${TREETIME_DOCKER_NETWORK:-host}"
   --cap-drop=ALL
   --security-opt=no-new-privileges
   --user="$(id -u):$(id -g)"
@@ -223,8 +231,8 @@ passthrough_env() {
       TREETIME_PROFILE_DIR | TREETIME_RUNS_DIR | TREETIME_LOGS_DIR | TREETIME_EXAMPLES_DIR | \
       CARGO_PROFILE_* | CARGO_TERM_* | CARGO_BUILD_JOBS | CARGO_INCREMENTAL | NEXTEST_* | PROPTEST_* | \
       RUST_LOG | RUST_LOG_STYLE | RUST_BACKTRACE | RUST_LIB_BACKTRACE | RUST_SPANTRACE | RAYON_NUM_THREADS | \
-      OPENBLAS_NUM_THREADS | OPENBLAS_CORETYPE | OPENBLAS_VERBOSE | KACHE_DISABLED | KACHE_LOG | KACHE_MAX_SIZE | *_COMPRESSION | \
-      MISE_GITHUB_TOKEN)
+      OPENBLAS_NUM_THREADS | OPENBLAS_CORETYPE | OPENBLAS_VERBOSE | DEV_KACHE | KACHE_LOG | KACHE_MAX_SIZE | *_COMPRESSION | \
+      MISE_GITHUB_TOKEN | MISE_OFFLINE)
       run_flags+=(--env="${name}")
       ;;
     esac
@@ -238,31 +246,30 @@ jupyter)
   run_flags+=(--volume="${root}/.cache/jupyter:/home/user/.jupyter" --env="JUPYTER_PORT=${JUPYTER_PORT:-10000}" --env="PYTHONPATH=${root}/packages/legacy/treetime")
   ;;
 *)
-  # The cargo home and the bun cache live under .cache of the checkout; build
-  # output goes to .build/container, apart from host builds in .build/host. The
-  # cargo home is mounted at one fixed path in every checkout, so the registry
-  # source paths that compiled crates record, and that kache shares between
-  # worktrees, exist in each of them.
-  cargo_home="${TREETIME_CARGO_HOME:-${root}/.cache/cargo}"
-  mkdir -p "${cargo_home}" "${root}/.cache/bun" "${root}/.build/container"
+  # Build output goes to .build/container, apart from host builds in
+  # .build/host. kache reads .config/kache.toml and no configuration of the home
+  # folder, and each container runs its own kache daemon in a runtime folder of
+  # its own.
+  mkdir -p "${root}/.build/container"
   run_flags+=(
     --env="HOME=/tmp/home"
     --env="MISE_TRUSTED_CONFIG_PATHS=${root}"
-    --volume="${cargo_home}:/cargo-home"
-    --env="CARGO_HOME=/cargo-home"
     --env="TREETIME_BUILD_DIR=${root}/.build/container"
     --env="TREETIME_IMAGE=${image}"
-    --env="BUN_INSTALL_CACHE_DIR=${root}/.cache/bun"
-    --env="electron_config_cache=${root}/.cache/electron"
+    --env="KACHE_RUNTIME_DIR=/tmp/kache-run"
   )
-  if [[ -n "${KACHE_STORE:-}" ]]; then
-    mkdir -p "${KACHE_STORE}"
-    run_flags+=(--env="KACHE_STORE=${KACHE_STORE}" --volume="${KACHE_STORE}:${KACHE_STORE}")
-  fi
-  if [[ -n "${SMOKE_STORE:-}" ]]; then
-    mkdir -p "${SMOKE_STORE}"
-    run_flags+=(--env="SMOKE_STORE=${SMOKE_STORE}" --volume="${SMOKE_STORE}:${SMOKE_STORE}")
-  fi
+  while IFS='=' read -r name value; do
+    case "${name}" in
+    TREETIME_KACHE_ROOT) run_flags+=(--volume="${value}:/kache" --env="TREETIME_KACHE_ROOT=/kache") ;;
+    CARGO_HOME) run_flags+=(--volume="${value}:/cargo-home" --env="CARGO_HOME=/cargo-home") ;;
+    BUN_INSTALL_CACHE_DIR | SMOKE_STORE) run_flags+=(--volume="${value}:${value}" --env="${name}=${value}") ;;
+    electron_config_cache) run_flags+=(--env="${name}=${value}") ;;
+    *)
+      printf 'Unknown cache from dev/cache-env: %s\n' "${name}" >&2
+      exit 1
+      ;;
+    esac
+  done <<<"${cache_env}"
   # Desktop app folders given as absolute paths lie outside the checkout and need
   # their own mount; relative paths resolve inside the mounted checkout.
   for app_dir in \

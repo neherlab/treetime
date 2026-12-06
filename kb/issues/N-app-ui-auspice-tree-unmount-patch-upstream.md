@@ -23,7 +23,7 @@ The patch is a Git diff against the published Auspice package. Never write it wi
 1. Run `npm pack auspice@<version>` in a scratch directory, and extract the archive twice: once as the base, once for editing
 2. In the copy for editing, apply the current patch with `patch -p1 < <treetime>/patches/auspice@<version>.patch`, and edit the files
 3. Run `git init`, `git add -A` and `git commit` in the base copy, copy the edited `src/` over it, and write the patch with `git diff --full-index > auspice@<version>.patch`
-4. Replace the patch file, delete `node_modules/auspice`, `node_modules/.bun/auspice@*` and the patched copies of Auspice in the Bun install cache (`auspice@<version>@@@1_patch_hash=*` in `.cache/bun` of the checkout), and run `./dev/docker/run bun install`. Bun can otherwise install a patched copy from an earlier version of the patch file. Check that the files in `packages/app-ui/node_modules/auspice` contain the change
+4. Replace the patch file, delete `node_modules/auspice`, `node_modules/.bun/auspice@*` and the patched copies of Auspice in the Bun install cache (`auspice@<version>@@@1_patch_hash=*` in the Bun folder that `./dev/cache-env --side container --get BUN_INSTALL_CACHE_DIR` prints), and run `./dev/docker/run bun install`. Bun can otherwise install a patched copy from an earlier version of the patch file. Check that the files in `packages/app-ui/node_modules/auspice` contain the change
 5. Delete Vite's dependency cache (`node_modules/.vite` of the app packages) and restart the dev server, because Vite bundles Auspice again only when `bun.lock` or the file list of `patches/` changes, and an edit inside the patch file changes neither
 
 ## Proposed implementation plan

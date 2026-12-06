@@ -1,0 +1,295 @@
+# Record of dev/kache-input-audit: the code that runs during the build and
+# reads inputs that kache cannot see. Written by just kache-input-audit;
+# edit only the review texts. While cargo_lock_sha256 differs from the
+# sha256 of Cargo.lock, builds run without kache.
+
+cargo_lock_sha256 = "1425ae6132f764cf4c1018bb2af629733679ab99d0d69adf5bda8d37bc83cb57"
+audited_units = 236
+
+[[finding]]
+package = "cc"
+version = "1.2.62"
+source = "registry"
+role = "build-time library"
+reads = ["files"]
+review = "Writes temporary files of its own; every variable it reads is declared through its own rerun-if-env-changed lines."
+
+[[finding]]
+package = "cfg_aliases"
+version = "0.2.2"
+source = "registry"
+role = "build-time library"
+reads = ["env with a computed name"]
+review = "The computed names are CARGO_CFG_* and PROFILE, which cargo sets for each unit."
+
+[[finding]]
+package = "clap_derive"
+version = "4.6.7"
+source = "registry"
+role = "proc macro"
+reads = ["env with a computed name"]
+review = "The computed name is a CARGO_PKG_* variable for version, author, and about texts, which cargo sets for each unit."
+
+[[finding]]
+package = "defmt"
+version = "1.1.1"
+source = "registry"
+role = "build script"
+reads = ["files"]
+review = "Reads defmt.x.in of its own package, which cargo already tracks; not compiled for the targets of this project."
+
+[[finding]]
+package = "defmt-macros"
+version = "1.1.1"
+source = "registry"
+role = "proc macro"
+reads = ["env DEFMT_LOG"]
+review = "DEFMT_LOG selects the log level of embedded firmware; not compiled for the targets of this project, and nothing sets the variable."
+
+[[finding]]
+package = "document-features"
+version = "0.2.12"
+source = "registry"
+role = "proc macro"
+reads = ["files"]
+review = "Reads the Cargo.toml of the crate that invokes it (crossterm, a registry crate whose files never change) to write feature docs into rustdoc text only."
+
+[[finding]]
+package = "find-msvc-tools"
+version = "0.1.12"
+source = "registry"
+role = "build-time library"
+reads = ["env VisualStudioVersion", "env with a computed name", "files"]
+review = "Finds the MSVC tools on Windows hosts only; never runs on the Linux hosts and images of this project."
+
+[[finding]]
+package = "glob"
+version = "0.3.4"
+source = "registry"
+role = "proc-macro library"
+reads = ["files"]
+review = "Directory listing for the callers of its proc macros (rstest #[files]); the workspace uses no #[files], see rstest_macros."
+
+[[finding]]
+package = "httparse"
+version = "1.10.1"
+source = "registry"
+role = "build script"
+reads = ["env with a computed name"]
+review = "The computed name is a CARGO_CFG_* or RUSTC variable read through a helper; cargo sets these for each unit."
+
+[[finding]]
+package = "jiff-static"
+version = "0.2.37"
+source = "registry"
+role = "proc macro"
+reads = ["files"]
+review = "Reads time zone files only when a crate invokes jiff::tz::get! or jiff::tz::include!; no crate of the graph does (jiff comes through env_logger)."
+
+[[finding]]
+package = "jobserver"
+version = "0.1.34"
+source = "registry"
+role = "build-time library"
+reads = ["env with a computed name", "files"]
+review = "Reads the jobserver handles of MAKEFLAGS and CARGO_MAKEFLAGS; they bound parallel jobs and never change build output."
+
+[[finding]]
+package = "libc"
+version = "0.2.189"
+source = "registry"
+role = "build script"
+reads = ["env RUST_LIBC_UNSTABLE_GNU_FILE_OFFSET_BITS", "env RUST_LIBC_UNSTABLE_GNU_TIME_BITS", "env WIND_RELEASE_ID"]
+review = "These variables select unstable libc ABIs (64-bit time and file offsets on 32-bit GNU targets, VxWorks); nothing in this project sets them."
+
+[[finding]]
+package = "libm"
+version = "0.2.16"
+source = "registry"
+role = "build script"
+reads = ["env ENSURE_NO_PANIC", "env with a computed name"]
+review = "ENSURE_NO_PANIC is a check of the libm developers; the computed names are the CARGO_FEATURE_* variables of cargo."
+
+[[finding]]
+package = "napi-build"
+version = "2.4.3"
+source = "registry"
+role = "build-time library"
+reads = ["env LIBNODE_PATH", "env LIBPATH", "env PATH", "files"]
+review = "The reads are in its Windows code path (LIBNODE_PATH, LIBPATH, PATH, libnode.dll); dev/cross/build gives Windows builds an empty libnode.dll and their own cross-<target> store."
+
+[[finding]]
+package = "napi-derive"
+version = "3.6.7"
+source = "registry"
+role = "proc macro"
+reads = ["env NAPI_DEBUG_GENERATED_CODE", "env NAPI_TYPE_DEF_TMP_FOLDER", "env TYPE_DEF_TMP_PATH", "files"]
+review = "NAPI_DEBUG_GENERATED_CODE, NAPI_TYPE_DEF_TMP_FOLDER, and TYPE_DEF_TMP_PATH are set only by the napi CLI to print code or write type definition files; this project builds the addon with cargo (just build-napi) and sets none of them."
+
+[[finding]]
+package = "paste"
+version = "1.0.15"
+source = "registry"
+role = "proc macro"
+reads = ["env with a computed name"]
+review = "Reads an environment variable only for the env-concatenation syntax inside a paste! call; no crate of the graph uses it."
+
+[[finding]]
+package = "pest"
+version = "2.9.1"
+source = "registry"
+role = "proc-macro library"
+reads = ["env FORCE_COLOR"]
+review = "FORCE_COLOR only colors the text of grammar errors."
+
+[[finding]]
+package = "pest_generator"
+version = "2.9.1"
+source = "registry"
+role = "proc-macro library"
+reads = ["files"]
+review = "Reads the grammar file of #[grammar]; pest_derive emits an include_str! of that file, so rustc records it as an input of the crate."
+
+[[finding]]
+package = "portable-atomic"
+version = "1.15.0"
+source = "registry"
+role = "build script"
+reads = ["env PORTABLE_ATOMIC_DENY_WARNINGS"]
+review = "PORTABLE_ATOMIC_DENY_WARNINGS turns warnings of its own build script into errors; nothing in this project sets it."
+
+[[finding]]
+package = "portable-atomic-util"
+version = "0.2.8"
+source = "registry"
+role = "build script"
+reads = ["env PORTABLE_ATOMIC_DENY_WARNINGS"]
+review = "PORTABLE_ATOMIC_DENY_WARNINGS turns warnings of its own build script into errors; nothing in this project sets it."
+
+[[finding]]
+package = "prettyplease"
+version = "0.2.37"
+source = "registry"
+role = "build script"
+reads = ["env with a computed name"]
+review = "The computed name is a CARGO_* or RUSTC variable read through a helper; cargo sets these for each unit."
+
+[[finding]]
+package = "proc-macro-crate"
+version = "3.5.0"
+source = "registry"
+role = "proc-macro library"
+reads = ["files"]
+review = "Reads the Cargo.toml of the invoking crate to find renamed dependencies; a rename also changes the --extern arguments of rustc, so the cache key changes too."
+
+[[finding]]
+package = "prost-build"
+version = "0.14.1"
+source = "registry"
+role = "build-time library"
+reads = ["env PROTOC", "env PROTOC_INCLUDE", "files"]
+review = "Used by the build script of util-usher-mat. It reads PROTOC and PROTOC_INCLUDE without declaring them, and the .proto files, which it declares. Nothing sets PROTOC; protoc comes from PATH at the version of .config/mise.lock, and a protoc update with an unchanged path gives a stale result until the store changes, see kb/issues/N-dev-kache-input-audit-dependency-findings.md."
+
+[[finding]]
+package = "rayon-core"
+version = "1.13.0"
+source = "registry"
+role = "proc-macro library"
+reads = ["env RAYON_NUM_THREADS", "env RAYON_RS_NUM_CPUS"]
+review = "RAYON_NUM_THREADS and RAYON_RS_NUM_CPUS size the thread pool of a macro that uses rayon; they never change its output."
+
+[[finding]]
+package = "rstest_macros"
+version = "0.26.1"
+source = "registry"
+role = "proc macro"
+reads = ["env RSTEST_TIMEOUT", "env with a computed name"]
+review = "RSTEST_TIMEOUT sets the default timeout of async tests and nothing sets it; the computed names are the variables of #[files] paths, which the workspace does not use."
+
+[[finding]]
+package = "rustix"
+version = "1.1.5"
+source = "registry"
+role = "build-time library"
+reads = ["files"]
+review = "Its build script probes the inline asm support of the toolchain, which the per-toolchain stores cover; the other reads are its own tests."
+
+[[finding]]
+package = "same-file"
+version = "1.0.6"
+source = "registry"
+role = "build-time library"
+reads = ["files"]
+review = "Opens files only to compare their identity for its callers (walkdir)."
+
+[[finding]]
+package = "strum_macros"
+version = "0.27.2"
+source = "registry"
+role = "proc macro"
+reads = ["env STRUM_DEBUG"]
+review = "STRUM_DEBUG only prints the generated code; nothing sets it."
+
+[[finding]]
+package = "tempfile"
+version = "3.27.0"
+source = "registry"
+role = "build-time library"
+reads = ["files"]
+review = "Creates temporary files of its callers; it reads no input."
+
+[[finding]]
+package = "version_check"
+version = "0.9.5"
+source = "registry"
+role = "build-time library"
+reads = ["env FORCE_STATIC", "env KNOWN_CHANNEL", "env RUSTFLAGS", "files"]
+review = "Reads RUSTC, RUSTFLAGS, and the rustc version, which the per-toolchain stores cover; FORCE_STATIC and KNOWN_CHANNEL are test switches that nothing sets."
+
+[[finding]]
+package = "walkdir"
+version = "2.5.0"
+source = "registry"
+role = "build-time library"
+reads = ["files"]
+review = "Directory walk for its callers in build scripts, which declare what they read."
+
+[[finding]]
+package = "wasm-bindgen-macro-support"
+version = "0.2.129"
+source = "registry"
+role = "proc-macro library"
+reads = ["env WASM_BINDGEN_USE_JS_SYS", "files"]
+review = "Reads the JavaScript snippets of #[wasm_bindgen(module)], which the generated code includes with include_str!, so rustc records them; WASM_BINDGEN_USE_JS_SYS is unset."
+
+[[finding]]
+package = "winapi-util"
+version = "0.1.11"
+source = "registry"
+role = "build-time library"
+reads = ["files"]
+review = "Windows-only file handles; never runs on the Linux hosts and images of this project."
+
+[[finding]]
+package = "winnow"
+version = "1.0.4"
+source = "registry"
+role = "proc-macro library"
+reads = ["env COLUMNS"]
+review = "COLUMNS only sets the width of the debug trace of parsers."
+
+[[finding]]
+package = "zerocopy-derive"
+version = "0.8.57"
+source = "registry"
+role = "proc macro"
+reads = ["env ZEROCOPY_BLESS"]
+review = "ZEROCOPY_BLESS is read by the output tests of zerocopy only."
+
+[[finding]]
+package = "zmij"
+version = "1.0.23"
+source = "registry"
+role = "build script"
+reads = ["env with a computed name"]
+review = "The computed name is a CARGO_CFG_* or OPT_LEVEL variable read through a helper; cargo sets these for each unit."

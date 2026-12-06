@@ -29,6 +29,18 @@ load_env_file() {
   done <"${file}"
 }
 
+# Run a command under an exclusive lock of the project's Bun cache
+# (BUN_INSTALL_CACHE_DIR, which dev/docker/run sets), so two installs of the
+# worktrees never fill one cache at the same time. Container installs copy
+# packages; host installs keep the backend and cache of the user.
+with_bun_cache_lock() {
+  if [[ -n "${TREETIME_CONTAINER:-}" && -n "${BUN_INSTALL_CACHE_DIR:-}" ]]; then
+    flock "${BUN_INSTALL_CACHE_DIR}/.install.lock" "$@" --backend=copyfile
+  else
+    "$@"
+  fi
+}
+
 # Print a short content hash of files and directories (recursively), their
 # relative paths included, plus any extra literal strings given after them.
 hash_files() {

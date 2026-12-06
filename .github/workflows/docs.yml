@@ -20,7 +20,7 @@ defaults:
 
 env:
   CARGO_INCREMENTAL: "0"
-  KACHE_STORE: "${{ github.workspace }}/.cache/kache"
+  DEV_KACHE: "1"
   FORCE_COLOR: "1"
 
 jobs:

@@ -134,18 +134,21 @@ RUN set -euxo pipefail >/dev/null \
 ENV WINEARCH="win64"
 ENV WINEDEBUG="err+all,err-winediag,err-ole,fixme-all"
 
-# kache, the optional compiler cache of dev/cross/build, and protoc, which
-# prost-build runs for the UShER protobuf schemas, at the versions, URLs, and
-# sha256 of .config/mise.lock, so the cross and development images run the same
-# tools.
+# kache, the compiler cache of dev/cross/build, with the engine that its client
+# starts (kache-engine, next to kache in the release archive), and protoc,
+# which prost-build runs for the UShER protobuf schemas, at the versions, URLs,
+# and sha256 of .config/mise.lock, so the cross and development images run the
+# same tools.
 COPY .config/mise.toml .config/mise.lock /tmp/mise/project/
 RUN set -euxo pipefail >/dev/null \
 && export MISE_TRUSTED_CONFIG_PATHS="/tmp/mise/project" \
 && mise -C "/tmp/mise/project" install "github:kunobi-ninja/kache" "protoc" \
 && ln -sf -t "/usr/local/bin" \
   "$(mise -C "/tmp/mise/project" which kache)" \
+  "$(dirname "$(mise -C "/tmp/mise/project" which kache)")/kache-engine" \
   "$(mise -C "/tmp/mise/project" which protoc)" \
 && chmod -R a+rX "${MISE_DATA_DIR}" \
 && rm -rf "/tmp/mise" "/install-image-tools" "/mise-image" "/usr/local/bin/mise" \
 && kache --version \
+&& kache-engine --version \
 && protoc --version

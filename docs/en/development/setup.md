@@ -19,14 +19,14 @@ cd treetime
 `./dev/docker/run <command>` runs a command in the container, and without a command it opens a shell. The first run builds the image, which takes a while; later runs reuse it until one of its build inputs changes. The build prints nothing unless it fails, and a failed build prints its whole log; to watch a long build, set `BUILDKIT_PROGRESS=plain`. Notes:
 
 - The checkout is mounted at its host path, and the git metadata is mounted read-only. Commit on the host
-- Build output goes to `.build/container/`, the cargo home and caches to `.cache/`
+- Build output goes to `.build/container/`, and the caches of the container to `.cache/container/` of the main checkout (see [Caches](#caches))
 - The images link OpenBLAS, liblzma, and libzstd as static prebuilt archives instead of compiling them in every new target directory: OpenBLAS of [binarylandia/build_openblas](https://github.com/binarylandia/build_openblas), built from one OpenBLAS develop commit with clang and flang of LLVM 23, with the Fortran runtime of flang (`libflang_rt.runtime.a`) that its LAPACK calls, and liblzma and libzstd of [binarylandia/staticbourg](https://github.com/binarylandia/staticbourg). `.config/mise.image.toml` pins one archive of each library per target, and `.config/mise.image.lock` locks them by URL and checksum. `dev/docker/files/install-image-libraries` installs the archives of the image's targets, the Windows targets included, and writes their pkg-config folders into the `[env]` table of `/.cargo/config.toml`, so the build scripts of `treetime-openblas`, `liblzma-sys`, and `zstd-sys` link the archives through pkg-config; the threaded WebAssembly build takes its own OpenBLAS, liblzma, and libzstd from `/.cargo/wasm-mt-env.toml`. The folders are named after the archive versions, so a new archive changes the environment of the build scripts, and cargo reruns them and relinks every binary, test, and addon
 - The image build stops when the build record of an archive names another LLVM release, target toolchain, or Emscripten version than the image's entries, or other CPU flags than `export_dist_flags` of `dev/lib/dist-flags.sh`. `just prebuilt-libs-check` fails when the liblzma and libzstd archives have other C versions than `liblzma-sys` and `zstd-sys` of `Cargo.lock` bundle (a crate update then needs a new staticbourg release first), when the entries of one library name different releases, and when the CPU level of the development builds in `.cargo/config.toml` differs from that of `export_dist_flags`
 - The native image compiles and links x86_64 code with clang of LLVM 23 on the sysroot, crt files, libgcc, and libstdc++ of the GCC 16.2.0 toolchain of the shipped Linux build, so the binaries built there need glibc 2.17 or later and also run on the host. Its `/.cargo/config.toml` adds mold as the linker of development builds
 - Commands run as your user, with all Linux capabilities dropped
 - Each container is named `treetime-<image>-<start time>-<process id>`, such as `treetime-native-20261022-011500-4242` or `treetime-aarch64-apple-darwin-20261022-011500-4250`, so `docker ps` shows what it runs. It uses at most `TREETIME_DOCKER_CPUS` CPUs (see [Machine settings](#machine-settings))
 - On Apple Silicon and other arm64 hosts the image runs under x86_64 emulation, which is slower
-- The container uses host networking, so the dev servers are reachable from the host browser. On Docker Desktop, turn on host networking in the settings
+- The container uses host networking, so the dev servers are reachable from the host browser. On Docker Desktop, turn on host networking in the settings. `TREETIME_DOCKER_NETWORK=none` runs a container without network, and `MISE_OFFLINE=1` keeps mise from asking the network, for example to prove that a build needs nothing beyond its caches: `TREETIME_DOCKER_NETWORK=none MISE_OFFLINE=1 ./dev/docker/run just build-dist`
 
 ## Host
 
@@ -52,12 +52,43 @@ Remove any `[target.<target>.openblas]` table from `~/.cargo/config.toml` that a
 
 Host builds link with rust-lld, the default linker of rustc. mold is optional: add `"-Clink-arg=-fuse-ld=mold"` to the `rustflags` of `[target.x86_64-unknown-linux-gnu]` in `~/.cargo/config.toml`. A relink of the CLI after a one-file edit takes about as long with mold as with rust-lld, because the compile of the changed crate dominates.
 
+## Caches
+
+The dev scripts keep project-owned caches in `.cache/` of the main checkout, shared by all its worktrees. Host builds keep your Cargo and Bun homes and configuration. Container builds use `.cache/container/`. Cargo sources and smoke snapshots check their contents and use `<side>/<tool>/`. Bun and optional kache stores use `<side>/<tool>/<version>-<digest>`, with the first eight digits of the pinned release checksum in `.config/mise.lock`. Deleting a cache costs only the time to fill it again.
+
+- `cargo`: the container Cargo home with registry and git sources, preserved across Rust version changes
+- `bun`: the container Bun package cache. An install holds a lock inside the mounted folder and uses `--backend=copyfile`, so a patched checkout cannot change shared packages. On file systems with reflinks (btrfs and XFS), copies use no extra package space; on ext4, each checkout holds a full package copy. Host installs keep Bun's default backend. Electron packaging uses checkout-local downloads without holding the shared install lock
+- `smoke`: the snapshot store of `dev/smoke`
+
+`dev/docker/run` mounts Cargo at `/cargo-home`, so compiled source paths do not depend on the optional hook. Smoke uses the mounted `SMOKE_STORE` value inside the container.
+
+### Optional: compiler caching
+
+Set `DEV_KACHE=1` to enable [kache](https://github.com/kunobi-ninja/kache). Every other value, including `DEV_KACHE=`, uses normal builds without a kache daemon, store, or audit step. Kache builds use `<target>/kache`; plain builds keep their original target folders. A custom `RUSTC_WRAPPER` stays active and disables kache with a message. Direct Cargo commands keep their own target settings.
+
+Kache can return stale output for undeclared build-script or proc-macro inputs. Run `just kache-input-audit` and review every finding before use. The record covers `Cargo.lock`, workspace Rust sources and manifests, tool pins, and cache configuration. Missing, stale, or incomplete approval disables kache with one warning and leaves normal builds available. An audit identity separates stores after input changes. Dylint, hawk, and coverage compile without kache.
+
+`KACHE_STORE` overrides the kache root, also with the hook set. Kache stores are separated by pass and toolchain; limits are in `.config/kache.toml`. `KACHE_MAX_SIZE` is rejected with a message that names `cache.local_max_size`. `SMOKE_STORE` selects an absolute snapshot store independently of the hook.
+
+### Old cache folders
+
+The earlier `.cache/cargo/`, `.cache/bun/`, `.cache/kache/`, versioned `.cache/container/cargo/*/` and `.cache/container/smoke/*/`, `<target>/no-kache/`, and `~/.cache/treetime-smoke/` folders are safe to delete when no earlier checkout uses them. An explicitly configured old kache store can also be deleted after its users stop. Keep the current `.cache/container/cargo/` folder itself.
+
+### Optional: cache location
+
+Set `CACHE_ROOT_COMMAND`, in the environment or `.env`, to a program that prints a cache folder for a checkout path; the dev scripts then keep their caches there. Without it, the caches stay in `.cache/` of the main checkout, shared by all worktrees. The scripts run `"$CACHE_ROOT_COMMAND" <checkout path>`:
+
+- Exit 0 with one absolute folder on stdout: the caches go under that folder, with the layout above
+- Exit 0 with no output: the default root
+- Any other result (a missing program, another exit status, a relative path, more than one line): the scripts stop with an error that names the variable and the program
+
 ## Machine settings
 
 Optional settings go into the gitignored `.env` in the checkout; `.env.example` lists them:
 
-- `KACHE_STORE`: directory of the [kache](https://github.com/kunobi-ninja/kache) compiler cache stores. Every build and clippy pass then compiles through kache, which shares compiled crates across the worktrees of this project. Workspace crates of incremental builds (`dev`, tests, `release`, clippy) keep their incremental state, so an edit rebuilds as fast as without kache; kache serves their dependencies and every build without incremental state (CI, `dist`, `profiling`, `bench`, cross builds). Dylint, hawk, and coverage compile without kache. The directory holds one store per kache version, environment (`host` or `docker`), and pass (`build`, `clippy`, or `cross-<target>`)
-- `KACHE_MAX_SIZE`: size limit of each kache store, 100 GiB when unset
+- `KACHE_STORE`: absolute folder of the kache stores in place of the cache root (see [Caches](#caches))
+- `CACHE_ROOT_COMMAND`: program that names the cache root (see [Optional: cache location](#optional-cache-location))
+- `DEV_KACHE`: only `1` enables audited kache builds (see [Caches](#caches))
+- `SMOKE_STORE`: absolute snapshot store override
 - `TREETIME_DOCKER_CPUS`: CPU budget of the containers that the dev scripts start, 8 when unset and at most the CPUs of the Docker daemon. A container of `dev/docker/run` uses at most this many CPUs; `dev/cross/all` and the Linux distribution tests divide the budget between the containers they run at the same time. Cargo in a container runs one job per whole CPU of its budget unless `CARGO_BUILD_JOBS` is set, so the compiler work stays within the budget also where a host daemon such as ananicy moves compilers out of the container cgroup
-- `SMOKE_STORE`: absolute directory of a smoke snapshot store shared by all checkouts of this project on the machine, so each baseline is built once (see [Snapshot store](/development/testing#snapshot-store)). Unset: each checkout keeps its own `snapshots/`
 - `SMOKE_MIN_FREE_GIB`: free disk space that `dev/smoke` keeps on the file systems of the checkout and the snapshot store, 20 GiB when unset (see [Disk limits](/development/testing#disk-limits))

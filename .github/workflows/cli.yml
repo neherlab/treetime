@@ -22,7 +22,7 @@ env:
   # Every run starts without incremental state, so incremental compiles only add
   # overhead, and kache caches only compiles without it.
   CARGO_INCREMENTAL: "0"
-  KACHE_STORE: ${{ github.workspace }}/.cache/kache
+  DEV_KACHE: "1"
   FORCE_COLOR: "1"
 
 jobs:

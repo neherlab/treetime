@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+#
+# Usage: RUSTC_WRAPPER=<checkout>/dev/kache-rustc cargo <command>
+#
+# The rustc wrapper of the builds that compile through kache (the justfile and
+# dev/cross/build set it). It runs kache with XDG_CACHE_HOME in the kache folder
+# of the clone (TREETIME_KACHE_ROOT), so the log of kache and of the daemon that
+# kache starts stay in that folder, while cargo, mise, and every other tool of
+# the build keep their own cache paths. On the host, the daemon stops after 15
+# idle minutes; in a container, it stops when the container exits.
+#
+set -euo pipefail
+
+export XDG_CACHE_HOME="${TREETIME_KACHE_ROOT:?the justfile or dev/cross/build sets TREETIME_KACHE_ROOT}/xdg"
+if [[ -z "${TREETIME_CONTAINER:-}" ]]; then
+  export KACHE_DAEMON_IDLE_TIMEOUT=900
+fi
+exec kache "$@"

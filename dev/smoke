@@ -64,11 +64,9 @@ Options:
 
 Snapshot store:
 
-    With SMOKE_STORE unset, each checkout keeps its own store: snapshots/ at the repository root
-    (git-ignored), with the baseline worktrees and the locks under tmp/smoke/. With SMOKE_STORE set to
-    an absolute directory, every checkout on the machine shares the store in that directory:
-    $SMOKE_STORE/snapshots/, $SMOKE_STORE/worktrees/ and $SMOKE_STORE/locks/. A snapshot is then built
-    and run at most once per machine, and every checkout reuses its binary and case results.
+    The store is the smoke folder that dev/cache-env names (container side), shared by the checkout and
+    all its worktrees: <store>/snapshots/, <store>/worktrees/ and <store>/locks/. A snapshot is then built
+    and run at most once per clone, and every worktree reuses its binary and case results.
 
     snapshots/<id>/                 <id> = first 10 hex digits of the git tree id of the commit, or
                                     <tree>+dirty-<hash> for a working tree with uncommitted or untracked
@@ -91,9 +89,10 @@ A stored case is reused when its case key (argv, expectation, declared outputs, 
 SHA-256 of every input file, the file size limit and the output storage layout) is unchanged and its
 result is consistent with the requested timeout. A snapshot whose binary changed loses its stored cases.
 The current binary is built in the checkout unless its snapshot already has one. A git ref baseline is
-built in a temporary worktree in the store, with a copy of the checkout's .env, so the build uses the
-same compiler cache, and with the cargo home of the checkout (TREETIME_CARGO_HOME of dev/docker/run), so
-it reuses the downloaded crates.
+built in a temporary worktree in the store, with a copy of the checkout's .env. A revision with
+dev/cache-env uses the same caches as the checkout. An older revision gets the container cargo home
+(TREETIME_CARGO_HOME of its dev/docker/run) and builds without kache, because its kache settings
+belong to another kache version.
 
 A comparison reads the hashes of outputs.json and decompresses a file only when its hash differs.
 
@@ -145,8 +144,6 @@ Exit codes:
 
 Environment:
 
-    SMOKE_STORE         absolute directory of a snapshot store shared by all checkouts; read from the
-                        environment, else from .env of the checkout
     SMOKE_MIN_FREE_GIB  default of --min-free; read from the environment, else from .env of the checkout
     SMOKE_WRAPPER       container wrapper command (default: ./dev/docker/run); empty runs in place
 """
@@ -205,6 +202,7 @@ COMPRESS_MIN_BYTES = 1 << 20
 COMPRESSED_SUFFIX = ".zst"
 OUTPUTS_FILE = "outputs.json"
 OUTPUT_STORAGE = "zstd-from-1MiB"
+CACHE_ENV = PROJECT_ROOT / "dev" / "cache-env"
 
 
 def env_setting(name: str) -> str | None:
@@ -224,10 +222,19 @@ def env_setting(name: str) -> str | None:
   return None
 
 
-SMOKE_STORE = env_setting("SMOKE_STORE") or None
-SNAPSHOTS_DIR = Path(SMOKE_STORE) / "snapshots" if SMOKE_STORE else PROJECT_ROOT / "snapshots"
-WORKTREES_DIR = Path(SMOKE_STORE) / "worktrees" if SMOKE_STORE else PROJECT_ROOT / "tmp" / "smoke" / "worktrees"
-LOCKS_DIR = Path(SMOKE_STORE) / "locks" if SMOKE_STORE else PROJECT_ROOT / "tmp" / "smoke" / "locks"
+def cache_folder(name: str) -> str:
+  """A container-side cache folder from dev/cache-env."""
+  result = subprocess.run([str(CACHE_ENV), "--side", "container", "--get", name],
+                          capture_output=True, text=True, check=False)
+  if result.returncode != 0:
+    sys.exit(f"dev/smoke: dev/cache-env failed with exit code {result.returncode}: {result.stderr.strip()}")
+  return result.stdout.strip()
+
+
+SMOKE_STORE = Path(os.environ["SMOKE_STORE"]) if os.environ.get("TREETIME_CONTAINER") else cache_folder("SMOKE_STORE")
+SNAPSHOTS_DIR = Path(SMOKE_STORE) / "snapshots"
+WORKTREES_DIR = Path(SMOKE_STORE) / "worktrees"
+LOCKS_DIR = Path(SMOKE_STORE) / "locks"
 
 
 # Output fields that change for reasons unrelated to behavior, keyed by file-name suffix:
@@ -369,8 +376,6 @@ def parse_args() -> argparse.Namespace:
 
 def host_mode(args: argparse.Namespace) -> int:
   start = time.perf_counter()
-  if SMOKE_STORE and not Path(SMOKE_STORE).is_absolute():
-    raise SmokeError(f"SMOKE_STORE must be an absolute path: {SMOKE_STORE}")
   current = working_tree_snapshot()
   if args.prune:
     prune_snapshots(current)
@@ -958,21 +963,35 @@ def build_baseline_binary(snapshot: Snapshot) -> Path:
   checkout.parent.mkdir(parents=True, exist_ok=True)
   git("worktree", "add", "--detach", "--force", str(checkout), snapshot.commit)
   try:
-    if ENV_FILE.is_file():
-      shutil.copy2(ENV_FILE, checkout / ".env")
     staged = SNAPSHOTS_DIR / f".{snapshot.id}.treetime"
-    cargo_home = PROJECT_ROOT / ".cache" / "cargo"
-    cargo_home.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(build_in_checkout(checkout, {"TREETIME_CARGO_HOME": str(cargo_home)}), staged)
+    shutil.copy2(build_in_checkout(checkout, baseline_env(checkout)), staged)
     return staged
   finally:
     git("worktree", "remove", "--force", str(checkout))
 
 
+def baseline_env(checkout: Path) -> dict[str, str]:
+  """Copy .env into a baseline worktree and return the environment of its build.
+
+  A revision with dev/cache-env finds the caches of the checkout itself. An older revision gets the container cargo
+  home and builds without kache: its .env copy leaves out KACHE_STORE, which its container would read without a
+  mount.
+  """
+  if (checkout / "dev" / "cache-env").is_file():
+    if ENV_FILE.is_file():
+      shutil.copy2(ENV_FILE, checkout / ".env")
+    return {}
+  if ENV_FILE.is_file():
+    lines = [line for line in ENV_FILE.read_text().splitlines(keepends=True)
+             if line.lstrip().removeprefix("export ").partition("=")[0] != "KACHE_STORE"]
+    (checkout / ".env").write_text("".join(lines))
+  return {"TREETIME_CARGO_HOME": cache_folder("CARGO_HOME"), "KACHE_STORE": ""}
+
+
 def build_in_checkout(checkout: Path, env: dict[str, str] | None = None) -> Path:
   """Build the release binary of a checkout and return its path.
 
-  A baseline worktree gets the cargo home of this checkout through env, so its build reuses the downloaded crates.
+  A baseline worktree of an older revision gets the cargo home through env, so its build reuses the downloaded crates.
   Revisions whose dev/docker/run predates TREETIME_CARGO_HOME ignore it.
   """
   run_checked([*WRAPPER, *release_build_cmd(checkout)], cwd=checkout, env=env)
