@@ -1,21 +1,25 @@
-# GenBank annotation format not supported for AA reconstruction
+# GenBank annotation format not supported
 
-The `--annotation` flag in `treetime ancestral` accepts GFF3 format only. GenBank flat-file format (`.gb`, `.gbk`) is not parsed.
+`--annotation` accepts GFF3 only. GenBank flat files (`.gb`, `.gbk`) are not parsed, by decision 13 of [kb/proposals/annotation-interpretation.md](../proposals/annotation-interpretation.md).
 
 ## Impact
 
-The ncov (SARS-CoV-2) nextstrain build uses a GenBank annotation file (`config/reference_seq.gb`). Users of ncov and other builds that rely on GenBank annotations must convert to GFF3 before running `treetime ancestral` with per-CDS AA reconstruction.
+Most Nextstrain workflows keep their reference as a GenBank file: 109 of the 194 annotation files in 20 Nextstrain pathogen repositories, for example `defaults/reference_seq.gb` of the ncov workflow. Their users must convert the file to GFF3 before they run TreeTime with partitions by CDS or with `--translations`.
 
-augur's `reconstruct_translations()` delegates to BioPython's `SeqIO.read(format="genbank")` for GenBank parsing. nextclade accepts GFF3 only.
+augur reads GenBank through Biopython's `SeqIO.read(format="genbank")`. Nextclade accepts GFF3 only.
 
 ## Workaround
 
-Convert GenBank to GFF3 before invoking treetime. Tools: `bp_genbank2gff3` (BioPerl), `genometools gt gff3` after `gt convertseq`, or manual extraction of CDS features.
+Use the GFF3 file of the same record, for example the GFF3 download of a RefSeq accession from NCBI, or convert the GenBank file to GFF3 (`bp_genbank2gff3` of BioPerl, or `gt convertseq` and `gt gff3` of GenomeTools).
 
 ## Resolution path
 
-Add a GenBank parser to `read_gff3_annotations()` (or a parallel `read_genbank_annotations()`) that extracts CDS features with coordinates, strand, and gene name. Detect format by file extension or content sniffing.
+The plan and every concern of the parser are in [kb/proposals/genbank-annotation-reader.md](../proposals/genbank-annotation-reader.md): a GenBank front end of the annotation normalizer that builds the same model as the GFF3 reader.
+
+> [!IMPORTANT]
+> **Decision required.** Four choices of the GenBank reader need approval before implementation; the proposal gives the options and the evidence in section "Open decisions": several records in one file, GFF3 attributes written as GenBank qualifiers, labels that differ between the GenBank and the GFF3 file of one record, and peptides that lie inside several CDSs (65 of 171 RefSeq peptides).
 
 ## Related
 
-- [kb/proposals/codon-aware-ancestral-reconstruction.md](../proposals/codon-aware-ancestral-reconstruction.md): axis 6 compares GFF3-only reading with GenBank support
+- [kb/proposals/annotation-interpretation.md](../proposals/annotation-interpretation.md): the interpretation rules that the GenBank reader shares
+- [kb/proposals/codon-aware-ancestral-reconstruction.md](../proposals/codon-aware-ancestral-reconstruction.md): section 6 on the annotation reader

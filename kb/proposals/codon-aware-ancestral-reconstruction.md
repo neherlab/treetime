@@ -17,7 +17,7 @@ The evidence (measurements, theory, the behavior of other tools, and the literat
 - **The codon posterior comes from the nucleotide reconstruction by default.** Under site-independent models it is exactly the product of the three site posteriors, so no new likelihood code is needed (axis 2)
 - **Amino acid first**: choose the most probable amino acid, with the stop symbol as a 21st symbol, then its best codon (axes 3 and 4)
 - **Overlapping frames**: one nucleotide value per site; each overlap region is decoded over all its frames by an exact dynamic program (axis 5)
-- **Annotations**: a GFF3 reader with the semantics that Nextclade uses, and a check that alignment columns are reference coordinates (axis 6)
+- **Annotations**: the GFF3 reader of [kb/proposals/annotation-interpretation.md](annotation-interpretation.md), and a check that alignment columns are reference coordinates (axis 6)
 - **Codon models as an opt-in partition kind**: MG94xREV with CF3x4 frequencies and maximum-likelihood parameters, after a simulation benchmark (axes 8 to 11, 15)
 - **One typed run record** (`report.json`) for the CLI and the app, with codon and annotation diagnostics (axis 13)
 
@@ -162,26 +162,9 @@ Rules for the other shapes:
 
 ### 6. Annotation reader and coordinate contract
 
-> [!WARNING]
-> **Needs review.** The reader now parses GFF3 with `noodles-gff`, rejects strand `.` and `?`, builds no CDS from `gene` rows, groups rows by `ID`, validates and stores the phase, and checks the landmark length against the alignment on the partition scheme path (`--partition-by codon-positions` and `genes`). The bundled RSV and SARS-CoV-2 annotations were fixed to fit these rules. See section "Partition schemes" of [kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md#partition-schemes).
+The interpretation of annotations is decided in [kb/proposals/annotation-interpretation.md](annotation-interpretation.md): one normalizer feeds the partitions, the translations and the outputs; `CDS` rows are the coding unit, and `gene` rows become CDSs only in a sequence without `CDS` rows; strand `.` takes the strand of an explicit parent; the phase of a later segment comes from the cumulative length, and a contradicting phase rejects its CDS; segments are ordered 5' to 3', also across the origin of a circular sequence; every deduction gives a note in the run record. GenBank input has its own proposal, [kb/proposals/genbank-annotation-reader.md](genbank-annotation-reader.md).
 
-The reader (`fn parse_gff3_cds_features()` [packages/treetime-io/src/gff.rs#L40-L136](../../packages/treetime-io/src/gff.rs#L40-L136)) reads `CDS` rows only, groups rows by `Name` before `ID` and ignores `Parent`, rejects strand `.` and `?`, ignores the phase, sorts segments by coordinate, and compares the coordinates with nothing in the alignment. Nextclade, which produces the annotations of the Nextstrain datasets, reads all of these cases.
-
-- **6a. Rewrite the reader with the semantics of Nextclade, plus checks** (recommended): group by `ID` and `Parent` (name as fallback); a `gene` without `CDS` acts as a CDS; `.` and `?` read as forward, with an entry in the run record; segments in biological 5' to 3' order; the phase column checked against the cumulative phase, with an error on mismatch; circular genomes wrapped. Coordinate contract: the alignment length must equal the landmark length (`##sequence-region` or the `region` row), else an error; the documented contract is that alignment columns are reference coordinates, with insertions relative to the reference removed
-  - (+) **Reads the annotations of the Nextclade datasets as Nextclade does**. This is format compatibility, not a scientific choice taken from Nextclade
-  - (+) **Resolves** [kb/issues/M-ancestral-node-data-annotation-drops-cds-phase.md](../issues/M-ancestral-node-data-annotation-drops-cds-phase.md)
-  - (+) **Turns silent coordinate shifts into errors**: with an alignment that has insertions relative to the reference, the node data today puts annotations and mutations into different coordinates, and a decoder would shift every codon after the first insertion, both without a message
-  - (-) **The forward default for `.` is a convention**, not evidence of orientation, so the run record must report it
-- **6b. Fix only the two known defects** (strand and gene fallback)
-  - (-) **Leaves the grouping, phase and coordinate defects**
-- **6c. Also read GenBank**
-  - (+) **Most Nextstrain pipelines use GenBank** ([kb/issues/M-ancestral-genbank-annotation-unsupported.md](../issues/M-ancestral-genbank-annotation-unsupported.md))
-  - (-) **A second format with its own feature model**; augur 34.3.0 moves toward GFF3 in the style of Nextclade (`--use-nextclade-gff-style`)
-
-**Recommendation**: 6a. GenBank stays a separate issue.
-
-> [!IMPORTANT]
-> **Decision required.** Three reader conventions change which inputs run: strand `.` and `?` read as forward and reported; a phase mismatch as an error; an alignment length that differs from the landmark length as an error. Evidence: sections "Annotation reader of TreeTime" and "Coordinate contract" of [kb/reports/codon-aware-ancestral-reconstruction.md](../reports/codon-aware-ancestral-reconstruction.md#annotation-reader-of-treetime).
+The coordinate contract stays: the alignment length must equal the landmark length (`##sequence-region` or the `region` row), and alignment columns are reference coordinates, with insertions relative to the reference removed. The partition path checks it; the translations do not yet ([kb/issues/M-ancestral-translation-annotation-not-checked-against-alignment.md](../issues/M-ancestral-translation-annotation-not-checked-against-alignment.md)).
 
 ### 7. Translation rules and tip observations
 
@@ -311,7 +294,7 @@ Warnings of CLI runs go to stderr only. The app already keeps a typed run record
 
 ## Recommended combination
 
-1a (TreeTime translates its own reconstruction), 2a by default and 2b as an opt-in, 3a (amino acid first), 4a (stop as a 21st symbol, no conditioning), 5a with the rules for nested CDS and junctions, 6a (a reader with the semantics of Nextclade and a coordinate contract), 7.1, 7.3 and 7.5 (Nextclade translation rules, codon observations as sense-codon sets with stop-carrying columns in the nucleotide partition, partly gapped codons as `X`), 8a (MG94xREV, CF3x4, maximum-likelihood parameters), 9a (branch length $3 \mu_c b$), 10a and 10b (one decoding step and a codon partition kind), the sparse fixes of axis 11, 13a (one shared typed run record), and 14.1 and 14.2.
+1a (TreeTime translates its own reconstruction), 2a by default and 2b as an opt-in, 3a (amino acid first), 4a (stop as a 21st symbol, no conditioning), 5a with the rules for nested CDS and junctions, the annotation reader of axis 6 (decided in [kb/proposals/annotation-interpretation.md](annotation-interpretation.md)) with the coordinate contract, 7.1, 7.3 and 7.5 (Nextclade translation rules, codon observations as sense-codon sets with stop-carrying columns in the nucleotide partition, partly gapped codons as `X`), 8a (MG94xREV, CF3x4, maximum-likelihood parameters), 9a (branch length $3 \mu_c b$), 10a and 10b (one decoding step and a codon partition kind), the sparse fixes of axis 11, 13a (one shared typed run record), and 14.1 and 14.2.
 
 Together these give consistent outputs in every run with an annotation, at almost no cost and without a new model, and they add the codon model as a separately validated option instead of a precondition.
 
@@ -319,7 +302,7 @@ Together these give consistent outputs in every run with an annotation, at almos
 
 ```mermaid
 graph TD
-  reader["<b>Annotation reader</b><br/>axis 6: ID and Parent grouping, gene fallback,<br/>strand, phase check, coordinate contract"]
+  reader["<b>Annotation reader</b><br/>axis 6: one normalizer, CDS rows first,<br/>strand, phase check, coordinate contract"]
   coding["<b>Coding view and translator</b><br/>axes 5 and 7: ordered codon columns,<br/>overlap map, Nextclade translation rules"]
   decoder["<b>Codon decoder</b><br/>axes 2 to 5: product posterior,<br/>stop as a symbol, overlap decoding"]
   outputs["<b>Amino-acid outputs</b><br/>axes 1 and 12: aa_muts, aa_sequences,<br/>reference, FASTA; protein-only input"]
@@ -366,10 +349,10 @@ graph TD
 
 ### Engineering
 
-- **Coordinate contract**: with an alignment that has insertions relative to the reference, annotations and mutations use different coordinates, without a message ([kb/issues/M-ancestral-translation-annotation-not-checked-against-alignment.md](../issues/M-ancestral-translation-annotation-not-checked-against-alignment.md)). The bundled annotated datasets fit the contract; `sc2` has `gene` rows only, and ebola, influenza and dengue have no annotation in `data/`
+- **Coordinate contract**: with an alignment that has insertions relative to the reference, annotations and mutations use different coordinates, without a message ([kb/issues/M-ancestral-translation-annotation-not-checked-against-alignment.md](../issues/M-ancestral-translation-annotation-not-checked-against-alignment.md)). The bundled annotated datasets (dengue, mpox, RSV and SARS-CoV-2) fit the contract and have `CDS` rows; ebola and influenza have no annotation in `data/`
 - **Frameshifted tips** (7.4): TreeTime has no detection of frameshifting indels
 - **Sparse 61-state engineering**: leaf observations as state sets, shared profiles per message, per-site allocations, and the resolved-site threshold at 61 states
-- **GenBank pipelines**: most Nextstrain pipelines read GenBank, while TreeTime reads GFF3 only
+- **GenBank pipelines**: most Nextstrain pipelines read GenBank, while TreeTime reads GFF3 only ([kb/proposals/genbank-annotation-reader.md](genbank-annotation-reader.md))
 
 ### Not yet measured or checked
 

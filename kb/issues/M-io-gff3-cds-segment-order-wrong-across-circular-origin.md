@@ -6,12 +6,11 @@ A CDS that crosses the origin of a circular genome (a plasmid, a mitochondrion, 
 
 The partition schemes (`--partition-by codon-positions`) take the codon position of each site from the phase of its own segment, so their codon positions stay correct for any segment order. The translations of ancestral (`--translations`) and the segments of the augur node data annotation read the segments in the stored order.
 
-> [!IMPORTANT]
-> **Investigation required.** No bundled dataset has a circular genome, so the two-row form is not reproduced in TreeTime. Check a circular annotation (for example a plasmid from RefSeq) against the translations of ancestral, and decide whether the reader keeps file order, detects the wrap from the landmark length, or rejects a CDS across the origin.
+The reader behavior is decided by decision 9 of [kb/proposals/annotation-interpretation.md](../proposals/annotation-interpretation.md): on a sequence with `Is_circular=true`, the reader detects the wrap in both GFF3 forms and orders the segments 5' to 3' across the origin; on any other sequence, a row past the sequence end rejects its CDS, and rows at both ends read in coordinate order. The RefSeq record of hepatitis B virus (`NC_003977.2`, 3182 sites, `Is_circular=true`) writes three CDSs as one row past the sequence end (2309..4807, 2850..4019, 3174..4019); built this way, their proteins equal the GenBank `/translation` of the record.
 
 ## Fix direction
 
-Detect the wrap from the `Is_circular=true` attribute of the landmark or from a segment that ends at the landmark end next to a segment that starts at site 1, and order the segments 5' to 3' across the origin. A one-row CDS with an end past the landmark length needs the same treatment, or a clear error.
+On a landmark with `Is_circular=true`, detect the wrap from a segment that ends at the landmark end next to a segment that starts at site 1, or from a row that ends past the landmark length, and order the segments 5' to 3' across the origin. On any other landmark, a row past the landmark length rejects its CDS.
 
 ## Validation
 
@@ -24,17 +23,14 @@ Detect the wrap from the `Is_circular=true` attribute of the landmark or from a 
 
 ## Proposed implementation plan
 
-The investigation above decides between three reader behaviors, so it comes first. Steps 2 and 4 hold for each behavior; step 3 has one variant per behavior.
+Step 3 implements decision 9 of the annotation proposal; steps 2 and 4 support it.
 
-1. Investigation: read a circular annotation (for example a RefSeq plasmid with a CDS across the origin) with `treetime ancestral --translations`, compare the translation of that CDS with the reference protein, and choose the reader behavior of step 3
+1. Fixture: the GFF3 of `NC_003977.2` (hepatitis B virus); oracle: the protein of each CDS equals the GenBank `/translation` of the same record
 2. Data: the reader already keeps `##sequence-region` directives (`GffSequenceRegion`, `fn parse_sequence_region()` in `packages/treetime-io/src/gff.rs`). Read `Is_circular=true` from the landmark `region` row as well, so that `fn assemble_feature()` knows the landmark length and circularity of `seqid`
-3. Ordering in `fn assemble_feature()` (`packages/treetime-io/src/gff.rs`), after the coordinate sort:
-   - Wrap detection: on a circular landmark, when a segment ends at the landmark end and another starts at site 1, rotate the sorted segments so that the segment after the largest gap comes first, then reverse for the minus strand. Split a one-row CDS with `end > landmark length` into two segments the same way
-   - File order: keep rows in `line_no` order on the forward strand and reversed order on the minus strand (Nextclade behavior)
-   - Reject: return a `make_error!` that names the CDS and the origin when a CDS on a circular landmark touches both ends, or ends past the landmark length
+3. Ordering in the annotation reader (`packages/treetime-io/src/gff.rs`, or the normalizer that replaces it), after the coordinate sort: on a circular landmark, when a segment ends at the landmark end and another starts at site 1, rotate the sorted segments so that the segment after the largest gap comes first, then reverse for the minus strand. Split a one-row CDS with `end > landmark length` into two segments the same way. On a landmark without `Is_circular=true`, reject a CDS with a row past the landmark end (a `cds-rejected` note)
 4. Tests in `packages/treetime-io/src/__tests__/test_gff.rs`, inline GFF3 literals:
-   - Forward-strand CDS of two rows `91..100` and `1..5` on a 100-site circular landmark: expected segments `[91..100, 1..5]`, or the error of the reject behavior (oracle: GFF3 specification, "Circular genomes")
-   - Same CDS on the minus strand: segments `[1..5, 91..100]`, or the error of the reject behavior
-   - One-row CDS `91..105` on a 100-site landmark: two segments or the error, per the chosen behavior
-   - Linear landmark with the same rows: coordinate order under the wrap-detection behavior (no wrap without `Is_circular`)
+   - Forward-strand CDS of two rows `91..100` and `1..5` on a 100-site circular landmark: expected segments `[91..100, 1..5]` (oracle: GFF3 specification, "Circular genomes")
+   - Same CDS on the minus strand: segments `[1..5, 91..100]`
+   - One-row CDS `91..105` on a 100-site circular landmark: segments `[91..100, 1..5]`; on a linear landmark: the CDS is rejected
+   - Linear landmark with the same rows: coordinate order (no wrap without `Is_circular`)
 5. Validate: `just lint-rs`, `just test-rs -E 'package(treetime-io)'`, and `just smoke` on a dataset with an annotation to confirm that the CDSs of `data/` are unchanged
