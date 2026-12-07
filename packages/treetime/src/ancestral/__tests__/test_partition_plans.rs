@@ -137,11 +137,11 @@ mod tests {
     use crate::gtr::gamma::NO_RATE_VARIATION;
     use crate::gtr::get_gtr::GtrModel;
     use crate::partition::marginal::sample::SampleMode;
-    use crate::partition::resolve::{PartitionEntry, resolve_partitions};
     use crate::partition::sites::SiteRange;
     use crate::partition::split::SequenceInput;
     use crate::progress::{LogSink, NoopProgress};
     use crate::seq::alignment::{AncestralInput, EdgeSeqInput};
+    use crate::test_utils::{SiteEntry, site_entry_plans};
     use crate::test_utils::{TestDataset, complete_sequence_source, get_common_length};
     use eyre::Report;
     use itertools::Itertools;
@@ -199,7 +199,7 @@ mod tests {
         })
       }
 
-      fn input(&self, entries: &[PartitionEntry]) -> Result<AncestralInput, Report> {
+      fn input(&self, entries: &[SiteEntry]) -> Result<AncestralInput, Report> {
         let parse = nwk_read(self.tree.as_bytes())?;
         let alignments = self
           .alignments
@@ -209,14 +209,13 @@ mod tests {
           })
           .collect::<Result<Vec<_>, Report>>()?;
         let lengths = alignments.iter().map(|alignment| alignment.length).collect_vec();
-        let partitions = resolve_partitions(
+        let partitions = site_entry_plans(
           entries,
           &lengths,
           &GtrModel::Infer,
           Some(self.alphabet.name()),
           NO_RATE_VARIATION,
-        )?
-        .plans;
+        )?;
         Ok(AncestralInput {
           edges: parse
             .branch_lengths
@@ -234,29 +233,23 @@ mod tests {
       }
     }
 
-    pub(super) fn codon_entry(position: usize, model: GtrModel) -> PartitionEntry {
+    pub(super) fn codon_entry(position: usize, model: GtrModel) -> SiteEntry {
       let range = SiteRange::from_str(&format!("{position}-{CODON_BLOCK}\\3")).expect("the codon range is valid");
       entry(1, Some(vec![range]), model)
     }
 
-    pub(super) fn sites_entry(sites: &str, model: GtrModel) -> PartitionEntry {
+    pub(super) fn sites_entry(sites: &str, model: GtrModel) -> SiteEntry {
       let range = SiteRange::from_str(sites).expect("the site range is valid");
       entry(1, Some(vec![range]), model)
     }
 
-    pub(super) fn entry(alignment: usize, sites: Option<Vec<SiteRange>>, model: GtrModel) -> PartitionEntry {
-      PartitionEntry {
-        name: None,
-        alignment: Some(alignment),
-        sites,
-        model,
-        codon_positions: None,
-      }
+    pub(super) fn entry(alignment: usize, sites: Option<Vec<SiteRange>>, model: GtrModel) -> SiteEntry {
+      SiteEntry::new(alignment, sites, model)
     }
 
     pub(super) fn reconstruct(
       fixture: &Fixture,
-      entries: &[PartitionEntry],
+      entries: &[SiteEntry],
       method: ReconstructionMethod,
     ) -> Result<Vec<ReconstructedPartition>, Report> {
       Ok(reconstruct_with_graph(fixture, entries, method)?.1)
@@ -264,7 +257,7 @@ mod tests {
 
     pub(super) fn log_lh_by_partition(
       fixture: &Fixture,
-      entries: &[PartitionEntry],
+      entries: &[SiteEntry],
       method: ReconstructionMethod,
     ) -> Result<Array1<f64>, Report> {
       let (graph, partitions) = reconstruct_with_graph(fixture, entries, method)?;
@@ -296,7 +289,7 @@ mod tests {
 
     fn reconstruct_with_graph(
       fixture: &Fixture,
-      entries: &[PartitionEntry],
+      entries: &[SiteEntry],
       method: ReconstructionMethod,
     ) -> Result<(Graph, Vec<ReconstructedPartition>), Report> {
       let input = fixture.input(entries)?;
@@ -319,7 +312,7 @@ mod tests {
 
     pub(super) fn run_pipeline(
       fixture: &Fixture,
-      entries: &[PartitionEntry],
+      entries: &[SiteEntry],
       log: &dyn LogSink,
     ) -> Result<AncestralOutput, OperationError> {
       let input = fixture.input(entries).map_err(OperationError::InvalidInput)?;
@@ -350,7 +343,7 @@ mod tests {
 
     pub(super) fn rate_alone(
       fixture: &Fixture,
-      columns: PartitionEntry,
+      columns: SiteEntry,
       method: ReconstructionMethod,
     ) -> Result<f64, Report> {
       let entries = [

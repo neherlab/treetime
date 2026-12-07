@@ -1,6 +1,6 @@
-use crate::commands::shared::alignment::{AlignmentArgs, check_required_alignment_paths};
+use crate::command::AppCommand;
+use crate::commands::shared::alignment::{AlignmentArgs, alignment_item_paths, check_required_alignment_paths};
 use crate::commands::shared::alphabet::AlphabetArgs;
-use crate::commands::shared::annotation::AnnotationArgs;
 use crate::commands::shared::branch_lengths::{BranchLengthArgs, indel_policy};
 use crate::commands::shared::config::ConfigArgs;
 use crate::commands::shared::dependent_settings::check_applies;
@@ -14,15 +14,12 @@ use crate::commands::shared::model::{
 use crate::commands::shared::output_args::{
   DivergenceUnits, OptimizeOutputSelectionArgs, OutputCoreArgs, OutputRequest, TreeOutputPaths, selected_outputs,
 };
-use crate::commands::shared::partition::PartitionArgs;
-use crate::commands::shared::partition_by::{SchemeArguments, check_scheme_arguments};
+use crate::commands::shared::partition::partition_items;
 use crate::commands::shared::representation::{RepresentationArgs, representation_dense};
 use crate::commands::shared::required::missing_required_args;
 use crate::commands::shared::reroot::{RerootTarget, RootingArgs};
-use crate::commands::shared::sequence_inputs::{
-  MissingSequenceArgs, PartitionSource, SequenceInputs, missing_leaf_limit,
-};
-use crate::commands::shared::site_model::{SiteModelArgs, model_settings};
+use crate::commands::shared::sequence_inputs::{MissingSequenceArgs, SequenceInputs, missing_leaf_limit};
+use crate::commands::shared::site_model::{SiteModelArgs, site_model};
 use crate::commands::shared::topology_order_args::{TopologyOrder, TopologyOrderArgs};
 use crate::commands::shared::tree_input::{SegmentArgs, TreeArgs, TreeDialectArgs, TreeInput, resolve_tree_input};
 #[cfg(feature = "clap")]
@@ -82,11 +79,6 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
     let TreetimeOptimizeArgsRaw {
       config_args: _,
       alignment: AlignmentArgs { alignment },
-      partition: PartitionArgs {
-        partition,
-        partition_by,
-      },
-      annotation_args: AnnotationArgs { annotation },
       tree: TreeArgs { tree },
       segments,
       newick_dialect: TreeDialectArgs { newick_dialect },
@@ -95,7 +87,7 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
       },
       alphabet_args: AlphabetArgs { alphabet },
       zero_based: ZeroBasedArgs { zero_based },
-      model_args: ModelArgs { model, model_params },
+      model_args,
       partition_rates_args: PartitionRatesArgs { partition_rates },
       site_model_args,
       representation: RepresentationArgs { representation },
@@ -125,24 +117,18 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
     let (tree_input, alignment) = resolve_tree_input(tree, alignment, segments, || {
       missing_required_args::<TreetimeOptimizeArgsRaw>(&["tree"])
     })?;
+    let items = partition_items(&alignment.items, &model_args)?;
+    let alignment = alignment_item_paths(AppCommand::Optimize, &alignment, false, alphabet.map(Into::into))?;
     check_required_alignment_paths(&alignment)?;
-    check_scheme_arguments(&SchemeArguments {
-      partition_by,
-      annotation: &annotation,
-      alignments: alignment.len(),
-      alphabet: alphabet.map(Into::into),
-      translations: None,
-    })?;
     check_partition_rates(
       partition_rates,
       alignment.len(),
-      partition.len(),
-      partition_by.is_some(),
+      items.iter().any(|item| item.rules.is_some()),
     )?;
     let dense = representation_dense(representation);
-    let partitions = PartitionSource::new(&partition, partition_by, &annotation)?;
+    let ModelArgs { model, model_params } = model_args;
     let model = resolve_model(model, &model_params)?;
-    let models = model_settings(&site_model_args, &partitions, &model, alignment.len())?;
+    let site_model = site_model(&site_model_args)?;
     check_sparse_only_settings(dense, no_merge_shared_mutations, no_hoist_reversions)?;
     Ok(Self {
       tree_input,
@@ -157,11 +143,12 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
       ),
       sequences: SequenceInputs {
         alignments: alignment,
+        items,
+        document: None,
         alphabet: alphabet.map(Into::into),
         gap_fill: gap_fill.into(),
         missing_leaves: missing_leaf_limit(allow_missing_sequences),
-        partitions,
-        models,
+        site_model,
       },
       positions: PositionBase::from_zero_based(zero_based),
       model,
@@ -299,18 +286,7 @@ pub struct TreetimeOptimizeArgsRaw {
   #[cfg_attr(feature = "clap", clap(flatten))]
   #[schemars(flatten)]
   #[deser(flatten)]
-  #[schemars(extend("x-path" = "input"))]
   pub alignment: AlignmentArgs,
-
-  #[cfg_attr(feature = "clap", clap(flatten))]
-  #[schemars(flatten)]
-  #[deser(flatten)]
-  pub partition: PartitionArgs,
-
-  #[cfg_attr(feature = "clap", clap(flatten))]
-  #[schemars(flatten)]
-  #[deser(flatten)]
-  pub annotation_args: AnnotationArgs,
 
   #[cfg_attr(feature = "clap", clap(flatten))]
   #[schemars(flatten)]

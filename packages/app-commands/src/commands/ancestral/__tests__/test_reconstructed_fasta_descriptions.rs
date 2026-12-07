@@ -78,7 +78,7 @@ mod tests {
 
       let args = TreetimeAncestralArgs::try_from(TreetimeAncestralArgsRaw {
         alignment: AlignmentArgs {
-          alignment: vec![fasta_path],
+          alignment: vec![fasta_path.into()],
         },
         tree: TreeArgs { tree: Some(tree_path) },
         method_anc: MethodAncArgs { method_anc: method },

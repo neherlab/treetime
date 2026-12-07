@@ -4,7 +4,6 @@ mod test_csv;
 mod test_dates_csv;
 mod test_discrete_states_csv;
 mod test_fasta;
-mod test_gff;
 mod test_graphviz;
 mod test_lat_longs_tsv;
 mod test_name_list;

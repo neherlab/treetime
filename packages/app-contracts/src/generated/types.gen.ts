@@ -113,6 +113,11 @@ export type InputFacts = {
    */
   alignments: Array<AlignmentFacts>;
   /**
+   * Facts about the annotation of each alignment item that names one and whose file could be read, in the order of
+   * the alignment setting.
+   */
+  annotations?: Array<AnnotationFacts>;
+  /**
    * Facts about the metadata table, when it could be read.
    */
   metadata?: MetadataFacts;
@@ -184,6 +189,183 @@ export type AlignmentFacts = {
    * Tree tips without a sequence in the file; present when the tree could be read.
    */
   tips_without_sequence?: Array<string>;
+  /**
+   * Sites, numbered from 1, where the states of the sequences have no common state, gaps and `N` left out: the sites
+   * that need a change on every tree. Present when the sequences are aligned.
+   */
+  variable_sites?: Array<number>;
+};
+
+/**
+ * Facts about the annotation of one alignment item.
+ */
+export type AnnotationFacts = {
+  /**
+   * Number of the alignment item whose `annotation` names the file: its position in the alignment setting, from 1.
+   */
+  alignment: number;
+  /**
+   * Path of the file, as the item gives it.
+   */
+  path: string;
+  /**
+   * CDSs that the reader accepted, in file order.
+   */
+  cds: Array<CdsFacts>;
+  /**
+   * CDSs that the reader left out, with the reason and the fix.
+   */
+  rejected: Array<RejectedCds>;
+  /**
+   * Notes of the reader, in file order.
+   */
+  notes: Array<Note>;
+  /**
+   * The annotation as the reader returns it; `check-config` resolves the partition rules of the item with it.
+   */
+  annotation: Annotation;
+};
+
+/**
+ * Facts about one CDS of an annotation.
+ */
+export type CdsFacts = {
+  /**
+   * Label of the CDS, which partition rules name.
+   */
+  label: string;
+  /**
+   * Name of the gene that the CDS belongs to, when the file links one.
+   */
+  gene?: string;
+  /**
+   * Number of sites the CDS codes, over all its segments.
+   */
+  coding_length: number;
+  /**
+   * Number of alignment sites the CDS owns: a site inside several CDSs belongs to the longest. Present when the
+   * length of the alignment is known (from the alignment file, else from the `##sequence-region` line) and the
+   * annotation fits it.
+   */
+  owned_sites?: number;
+  /**
+   * Labels of the mature peptides of the CDS.
+   */
+  peptides: Array<string>;
+};
+
+export type RejectedCds = {
+  label?: string;
+  id?: string;
+  sequence: string;
+  origin: CdsOrigin;
+  lines: Array<number>;
+  reason: string;
+  fix: string;
+};
+
+export type CdsOrigin = 'cds-rows' | 'gene-row';
+
+export type Note = {
+  kind: NoteKind;
+  line: number;
+  subject?: string;
+  text: string;
+};
+
+export type NoteKind = 'cds-from-gene' | 'gene-not-converted' | 'gene-without-cds' | 'phase-derived' | 'phase-assumed-0' | 'strand-from-parent' | 'cds-rejected' | 'peptide-attached' | 'peptide-rejected';
+
+export type Annotation = {
+  sequences: Array<SequenceRegion>;
+  cds: Array<Cds>;
+  rejected: Array<RejectedCds>;
+  genes: Array<Gene>;
+  notes: Array<Note>;
+};
+
+export type SequenceRegion = {
+  id: string;
+  start: number;
+  end: number;
+  circular: boolean;
+};
+
+export type Cds = {
+  label: string;
+  id?: string;
+  sequence: string;
+  strand: Strand;
+  strand_source: StrandSource;
+  segments: Array<Segment>;
+  partial: PartialEnds;
+  exceptions: Array<Exception>;
+  gene?: GeneLink;
+  peptides: Array<Peptide>;
+  origin: CdsOrigin;
+  lines: Array<number>;
+};
+
+export type Strand = 'forward' | 'reverse';
+
+export type StrandSource = 'file' | 'parent';
+
+export type Segment = {
+  start: number;
+  end: number;
+  phase: Phase;
+  phase_source: PhaseSource;
+  line: number;
+};
+
+export type Phase = 'zero' | 'one' | 'two';
+
+export type PhaseSource = 'file' | 'derived' | 'assumed';
+
+export type PartialEnds = {
+  five_prime: boolean;
+  three_prime: boolean;
+};
+
+export type Exception = {
+  kind: ExceptionKind;
+  value: string;
+};
+
+export type ExceptionKind = 'exception' | 'transl-except';
+
+export type GeneLink = {
+  gene: string;
+  kind: GeneLinkKind;
+};
+
+export type GeneLinkKind = 'parent' | 'name' | 'gene-row';
+
+export type Peptide = {
+  label: string;
+  id?: string;
+  segments: Array<Span>;
+  link: PeptideLink;
+  lines: Array<number>;
+};
+
+export type Span = {
+  start: number;
+  end: number;
+  line: number;
+};
+
+export type PeptideLink = 'parent' | 'containment';
+
+export type Gene = {
+  label?: string;
+  id?: string;
+  sequence: string;
+  strand?: Strand;
+  start: number;
+  end: number;
+  biotype?: string;
+  pseudo: boolean;
+  lines: Array<number>;
 };
 
 /**
@@ -243,7 +425,8 @@ export type InputProblem = {
    */
   input: InputKind;
   /**
-   * Number of the alignment file the problem concerns, for an alignment problem: its position in the alignment setting, from 1.
+   * Number of the alignment item the problem concerns, for an alignment or annotation problem: its position in the
+   * alignment setting, from 1.
    */
   alignment?: number;
   /**
@@ -255,7 +438,7 @@ export type InputProblem = {
 /**
  * Kind of input file.
  */
-export type InputKind = 'tree' | 'metadata' | 'alignment';
+export type InputKind = 'tree' | 'metadata' | 'alignment' | 'annotation';
 
 /**
  * Outcome of checking a configuration without running it.
@@ -391,6 +574,225 @@ export type ChoiceName = 'clock-rate' | 'root';
  * An option of a choice.
  */
 export type ChoiceOptionName = 'estimate' | 'fixed' | 'reroot' | 'outgroup' | 'keep';
+
+/**
+ * Partitions of the alignments, as a run resolves them from the alignment items, the run's model settings and the
+ * input files.
+ */
+export type PartitionPreview = {
+  /**
+   * One entry per alignment item, in the order of the alignment setting; empty when the settings cannot be read or an
+   * annotation does not fit its alignment.
+   */
+  alignments: Array<AlignmentPartitions>;
+  /**
+   * Groups of partitions that share model parameters, by the defaults or by `shared_params`.
+   */
+  share_groups: Array<ShareGroupFacts>;
+  /**
+   * Warnings of the resolution, for example a CDS that owns no site.
+   */
+  warnings: Array<RunWarning>;
+  /**
+   * The first error of the resolution; the run stops with it.
+   */
+  error?: PartitionError;
+};
+
+/**
+ * Partitions and site coverage of one alignment item.
+ */
+export type AlignmentPartitions = {
+  /**
+   * Number of the alignment item: its position in the alignment setting, from 1.
+   */
+  alignment: number;
+  /**
+   * Number of sites of the alignment.
+   */
+  length: number;
+  /**
+   * Coding and non-coding sites, for an item with an annotation or a reading frame and partition rules.
+   */
+  coverage?: SiteCoverage;
+  /**
+   * Partitions of the item, in run order; empty when the rules do not resolve.
+   */
+  partitions: Array<PartitionFacts>;
+};
+
+/**
+ * Sites of an alignment by whether a CDS owns them.
+ */
+export type SiteCoverage = {
+  /**
+   * Sites that a CDS owns, or that the reading frame codes.
+   */
+  coding: number;
+  /**
+   * Sites outside every CDS.
+   */
+  noncoding: number;
+};
+
+/**
+ * One partition of a run.
+ */
+export type PartitionFacts = {
+  /**
+   * Number of the partition in the run, from 1.
+   */
+  number: number;
+  /**
+   * Full name of the partition, which outputs and `shared_params` use; the number for a partition without a name.
+   */
+  name: string;
+  /**
+   * Number of the partition rule that made the partition, within its alignment item, from 1; absent for a whole
+   * alignment and for the automatic `noncoding` partition.
+   */
+  rule?: number;
+  /**
+   * Name of that rule, when it has one.
+   */
+  rule_name?: string;
+  /**
+   * Labels of the CDSs with sites in the partition.
+   */
+  cds: Array<string>;
+  /**
+   * Mature peptides with sites in the partition.
+   */
+  peptides: Array<PeptideFacts>;
+  /**
+   * Codon positions of the partition's codon block, from 1; absent for partitions without a codon block.
+   */
+  codon_positions?: Array<number>;
+  /**
+   * Number of sites of the partition.
+   */
+  sites: number;
+  /**
+   * Number of variable sites of the partition; present when the alignment file was read.
+   */
+  variable_sites?: number;
+  /**
+   * Number of the share group the partition belongs to, from 1, in the order of `share_groups`.
+   */
+  share_group?: number;
+  /**
+   * Sites of the partition as runs, which the site map draws as the partition's lane.
+   */
+  runs: Array<SiteRun>;
+};
+
+/**
+ * A mature peptide of a CDS.
+ */
+export type PeptideFacts = {
+  /**
+   * Label of the CDS.
+   */
+  cds: string;
+  /**
+   * Label of the peptide within the CDS.
+   */
+  peptide: string;
+};
+
+/**
+ * Sites from `start` to `end`, both included and numbered from 1, at every `step`-th site.
+ */
+export type SiteRun = {
+  /**
+   * First site.
+   */
+  start: number;
+  /**
+   * Last site.
+   */
+  end: number;
+  /**
+   * Distance between consecutive sites of the run: 1 for a contiguous range, 3 for one codon position of a CDS.
+   */
+  step: number;
+};
+
+/**
+ * Partitions that share model parameters.
+ */
+export type ShareGroupFacts = {
+  /**
+   * Number of the group, from 1.
+   */
+  number: number;
+  /**
+   * Numbers of the member partitions.
+   */
+  partitions: Array<number>;
+  /**
+   * Parameters that the members share.
+   */
+  params: Array<SharedParam>;
+  /**
+   * Why the members share them, for example `default: codon position 3 of alignment 'sc2'`.
+   */
+  reason: string;
+};
+
+/**
+ * Model parameter that the partitions of a share group have in common.
+ */
+export type SharedParam = 'exchange-rates' | 'frequencies' | 'gamma-shape';
+
+/**
+ * A problem that the run found and continued past, which makes its results less reliable.
+ */
+export type RunWarning = {
+  /**
+   * Kind of the problem.
+   */
+  kind: RunWarningKind;
+  /**
+   * The problem, as a sentence; the run log shows the same text.
+   */
+  message: string;
+  /**
+   * Every name the problem concerns, sorted; an edge is named by its child node. The message may show only some of them.
+   */
+  names: Array<string>;
+};
+
+/**
+ * Kind of a run warning.
+ */
+export type RunWarningKind = 'duplicate-node-names' | 'duplicate-sequence-names' | 'duplicate-metadata-names' | 'cds-without-partition-sites' | 'annotation-cds-rejected' | 'annotation-gene-not-converted' | 'annotation-peptide-rejected' | 'partition-without-variable-sites' | 'branch-lengths-not-converged' | 'dates-outside-input-dates' | 'filtered-tips-removed' | 'undated-tips-removed' | 'locations-without-coordinates';
+
+/**
+ * An error of the partition settings, as the run reports it.
+ */
+export type PartitionError = {
+  /**
+   * The error, as the CLI prints it.
+   */
+  message: string;
+  /**
+   * Keys of the settings the error concerns.
+   */
+  settings: Array<string>;
+  /**
+   * Number of the alignment item the error concerns, from 1.
+   */
+  alignment?: number;
+  /**
+   * Number of the partition rule the error concerns, within its alignment item, from 1.
+   */
+  rule?: number;
+  /**
+   * Change of the `alignment` setting that resolves the error, when there is one.
+   */
+  fix?: CheckFix;
+};
 
 /**
  * One problem found in a configuration.
@@ -619,9 +1021,14 @@ export type RunRecord = ({
  */
 export type RunInput = {
   /**
-   * Dot-separated key path of the setting that names the file.
+   * Key of the setting that names the file.
    */
   setting: string;
+  /**
+   * JSON pointer of the file's path in the configuration, for example `/alignment/0/annotation`; a path of a
+   * template setting points at the setting.
+   */
+  pointer: string;
   /**
    * Path of the file, as the run read it.
    */
@@ -676,27 +1083,22 @@ export type OutputAlignment = {
 };
 
 /**
- * A problem that the run found and continued past, which makes its results less reliable.
+ * Notes of the annotation reader for the annotation of one alignment item.
  */
-export type RunWarning = {
+export type AnnotationNotes = {
   /**
-   * Kind of the problem.
+   * Number of the alignment item: its position in the alignment setting, from 1.
    */
-  kind: RunWarningKind;
+  alignment: number;
   /**
-   * The problem, as a sentence; the run log shows the same text.
+   * Path of the annotation file.
    */
-  message: string;
+  path: string;
   /**
-   * Every name the problem concerns, sorted; an edge is named by its child node. The message may show only some of them.
+   * Every note of the reader, in file order.
    */
-  names: Array<string>;
+  notes: Array<Note>;
 };
-
-/**
- * Kind of a run warning.
- */
-export type RunWarningKind = 'duplicate-node-names' | 'duplicate-sequence-names' | 'duplicate-metadata-names' | 'duplicate-partition-names' | 'cds-without-partition-sites' | 'branch-lengths-not-converged' | 'dates-outside-input-dates' | 'filtered-tips-removed' | 'undated-tips-removed' | 'locations-without-coordinates';
 
 /**
  * Error of a failed run.
@@ -924,9 +1326,9 @@ export type RunModels = {
    */
   models: Array<RunModel>;
   /**
-   * Parameters that the partitions with an inferred model share in the run; empty when they share none.
+   * Share groups of the run: the partitions that share model parameters; empty when they share none.
    */
-  shared_params: Array<SharedParam>;
+  shared_params: Array<ShareGroupOutput>;
 };
 
 /**
@@ -981,11 +1383,6 @@ export type GammaOutput = {
 };
 
 /**
- * Model parameter that the partitions with an inferred model share.
- */
-export type SharedParam = 'exchange-rates' | 'frequencies' | 'gamma-shape';
-
-/**
  * The substitution model fitted to one partition.
  */
 export type SequenceModelSummary = {
@@ -994,7 +1391,7 @@ export type SequenceModelSummary = {
    */
   partition: number;
   /**
-   * Name of the partition entry; absent for partitions without a name.
+   * Full name of the partition; absent for partitions without a name.
    */
   name?: string;
   /**
@@ -1035,8 +1432,13 @@ export type SequenceModelSummary = {
    */
   gamma?: GammaOutput;
   /**
-   * Parameters that this partition shares with the other partitions whose model is inferred; empty for a partition
-   * with a named model and for runs that share none.
+   * Number of the share group of the partition in `shared_params` of the run, starting at 1; absent for a partition
+   * in no share group.
+   */
+  share_group?: number;
+  /**
+   * Parameters that the partition shares with the other members of its share group; empty for a partition in no
+   * share group.
    */
   shared_params: Array<SharedParam>;
 };
@@ -1070,6 +1472,20 @@ export type TraitModelSummary = {
    * state `b`, `mu * pi[b] * W[a][b]`, with zeros on the diagonal.
    */
   rates: Array<Array<number>>;
+};
+
+/**
+ * Partitions that share model parameters in one fit; every partition keeps its own relative rate `mu`.
+ */
+export type ShareGroupOutput = {
+  /**
+   * Numbers of the member partitions, as `partition` of the sequence models, in ascending order.
+   */
+  partitions: Array<number>;
+  /**
+   * Parameters that the members share.
+   */
+  params: Array<SharedParam>;
 };
 
 /**
@@ -2268,7 +2684,8 @@ export type CommandSettings = {
  */
 export type InputSlot = {
   /**
-   * Kind of the file; also the setting that names it.
+   * Kind of the file. The setting that names it is the kind, except for an annotation, which an item of the
+   * `alignment` setting names.
    */
   kind: InputKind;
   /**
@@ -2362,7 +2779,8 @@ export type SettingSpec = {
    */
   nullable: boolean;
   /**
-   * Allowed values of an `enum`, `enum-or-text` or `enum-list` setting.
+   * Allowed values of an `enum`, `enum-or-text` or `enum-list` setting, and the values that stand for a whole
+   * `shared-params` setting.
    */
   options: Array<SettingOption>;
   /**
@@ -2370,7 +2788,8 @@ export type SettingSpec = {
    */
   item_kind: ListItemKind;
   /**
-   * Fields of the entries of a `records` setting, in the order of the configuration.
+   * Fields of the entries of a `records` setting and of the groups of a `shared-params` setting, in the order of the
+   * configuration.
    */
   fields: Array<RecordFieldSpec>;
   /**
@@ -2417,7 +2836,7 @@ export type SettingRole = 'setting' | 'input' | 'input-template' | 'output';
 /**
  * Form of a setting's value.
  */
-export type SettingKind = 'switch' | 'enum' | 'enum-or-text' | 'integer' | 'number' | 'text' | 'list' | 'enum-list' | 'records';
+export type SettingKind = 'switch' | 'enum' | 'enum-or-text' | 'integer' | 'number' | 'text' | 'list' | 'enum-list' | 'records' | 'alignment-items' | 'shared-params';
 
 /**
  * One allowed value of a setting.
@@ -2495,36 +2914,114 @@ export type SettingCatalog = {
 };
 
 /**
- * One partition: a set of sites of one `--alignment` file and its substitution model
+ * An alignment: the path of its FASTA file, or a map with the path and the settings of the alignment
  */
-export type PartitionSpec = {
+export type AlignmentItem = string | AlignmentItemMap;
+
+/**
+ * An alignment with its settings
+ */
+export type AlignmentItemMap = {
   /**
-   * Name of the partition in outputs and messages
+   * Aligned FASTA file; `-` reads uncompressed FASTA from standard input
+   */
+  path: string;
+  /**
+   * Label of the alignment in partition names and messages: 1 to 64 letters, digits, `.`, `_` and `-`, starting with
+   * a letter or a digit, not only digits, and unique ignoring letter case; left out, the number of the item
    */
   name?: string;
   /**
-   * Number of the alignment file in the `--alignment` list (1, 2, ...); may be left out when the list has one file
+   * Genome annotation (GFF3) with the CDSs and mature peptides of the alignment, whose positions are alignment
+   * columns; partition rules name its CDS and peptide labels, and `ancestral --translations` reads it. Needs the
+   * alphabet `nuc`; conflicts with `reading_frame`
    */
-  alignment?: number;
+  annotation?: string;
   /**
-   * Sites of the partition, as site ranges numbered from 1: `a`, `a-b`, or `a-b\k` for every k-th site from a to b
-   *
-   * Left out, the partition takes every site of its alignment that no other entry takes.
+   * Reading frame of a coding alignment without annotation: 1, 2 or 3. The site f of the frame and every later site
+   * are coding, site f has codon position 1, and the sites before f are non-coding. Needs `partitions` and the
+   * alphabet `nuc`; conflicts with `annotation`
+   */
+  reading_frame?: number;
+  /**
+   * Partitions of the alignment: a preset (`cds`, `codon-positions`) or a list of partition rules; left out, the
+   * alignment is one partition
+   */
+  partitions?: PartitionRules;
+};
+
+/**
+ * Partitions of the alignment: a preset, or a list of partition rules. Without the key, the alignment is one partition.
+ */
+export type PartitionRules = PartitionPreset | Array<PartitionRule>;
+
+/**
+ * Name of a fixed list of partition rules
+ */
+export type PartitionPreset = 'cds' | 'codon-positions';
+
+/**
+ * One partition rule: it selects sites of the alignment and makes one or more partitions of them
+ *
+ * The selecting keys `cds`, `peptides`, `codon_positions`, `noncoding` and `sites` give the kind of the rule. A rule
+ * with `cds`, `peptides` or `codon_positions` selects coding sites; `noncoding: true` selects the sites outside every
+ * CDS; a rule with only `sites` selects its sites, coding or not; a rule without a selecting key takes the sites that
+ * the other rules leave, and an alignment has at most one such rule. Rules with `cds`, `peptides`, `codon_positions`
+ * or `noncoding` need the `annotation` or the `reading_frame` of the alignment. The axes `cds`, `peptides` and
+ * `codon_positions` take values of one form, and the rule makes one partition per combination of the blocks of its
+ * axes; at most one axis of a rule takes `rest` or `each-rest`. Two rules that select one site are an error. Without
+ * a rule that takes the sites the other rules leave, coding sites that no rule selects are an error, and non-coding
+ * sites that no rule selects form the partition `noncoding`; on an alignment without `annotation` and
+ * `reading_frame`, every site that no rule selects is an error.
+ */
+export type PartitionRule = {
+  /**
+   * Name of the partition of the rule, or the prefix of the names of the partitions of a rule that makes several:
+   * text without `/`, unique among the rules of the alignment. Left out, the names come from the blocks of the rule
+   * (`ORF1a+ORF1b.cp3`, `other-cds`, `noncoding`), and a rule with only `sites` makes a partition without a name
+   */
+  name?: string;
+  /**
+   * CDSs of the rule, by their labels in the annotation; left out on a rule with `peptides` or `codon_positions`,
+   * `all`. A CDS owns the coding sites where it is the longest CDS that covers them
+   */
+  cds?: 'all' | 'each' | 'rest' | 'each-rest' | Array<string> | Array<Array<string>>;
+  /**
+   * Mature peptides of the CDSs of the rule, by their labels; only together with `cds`. Left out, the CDSs are not
+   * split. The sites of a CDS outside every peptide form the peptide block `rest`
+   */
+  peptides?: 'all' | 'each' | 'rest' | 'each-rest' | Array<string> | Array<Array<string>>;
+  /**
+   * Codon positions of the rule, from 1 to 3, in the reading frame of the CDS that owns each site; left out on a rule
+   * with `cds` or `peptides`, `all`: the positions 1, 2 and 3 in one partition
+   */
+  codon_positions?: 'all' | 'each' | 'rest' | 'each-rest' | Array<number> | Array<Array<number>>;
+  /**
+   * `true` selects the sites outside every CDS; not together with `cds`, `peptides` or `codon_positions`
+   */
+  noncoding?: boolean;
+  /**
+   * Sites of the rule, as site ranges numbered from 1: `a`, `a-b`, or `a-b\k` for every k-th site from a to b. Alone,
+   * they select these sites, coding or not; with the other selecting keys, they narrow the selection to these sites
    */
   sites?: Array<string>;
   /**
-   * Substitution model of the partition
+   * Substitution model of the partitions of the rule; left out, the model of `--model`
    */
   model?: GtrModelName;
   /**
-   * Parameters of the model of the partition, as the `key=value` items of `--model-params`, for example `kappa=4`
+   * Parameters of the model of the rule, as the `key=value` items of `--model-params`; they replace the run's list.
+   * Left out, the run's `--model-params` when the rule sets no `model`, else none, so every key keeps its default
    */
   model_params?: Array<string>;
+  /**
+   * Number of discrete gamma rate categories K of the partitions of the rule; 1 means no rate variation; left out,
+   * the value of `--gamma-categories`
+   */
+  gamma_categories?: number;
 };
 
 export type GtrModelName = 'jc69' | 'k80' | 'f81' | 'hky85' | 't92' | 'tn93' | 'jtt92' | 'infer';
-
-export type PartitionScheme = 'codon-positions' | 'genes';
 
 export type AlphabetName = 'nuc' | 'aa' | 'aa-no-stop';
 
@@ -2535,9 +3032,26 @@ export type BranchLengthMode = 'auto' | 'input' | 'marginal';
 export type PartitionRates = 'estimate' | 'equal';
 
 /**
- * Model parameter that partitions share, or `none`.
+ * One share group: `none` alone for no share group, a comma-separated list of the parameters that every partition whose model is infer shares, or a map with the member partitions and the parameters they share
  */
-export type SharedParamSetting = 'exchange-rates' | 'frequencies' | 'gamma-shape' | 'none';
+export type ShareGroupSetting = 'none' | string | ShareGroupMap;
+
+/**
+ * Partitions that share model parameters
+ */
+export type ShareGroupMap = {
+  /**
+   * Member partitions: full partition names, alignment labels (every partition of that alignment) or partition
+   * rule names (every partition of that rule; `<alignment label>/<rule name>` with two or more alignments); left
+   * out, every partition whose model is `infer`, and the group is then the only one
+   */
+  partitions?: Array<string>;
+  /**
+   * Parameters that the members share: `exchange-rates` and `frequencies` need members whose model is `infer`,
+   * `gamma-shape` needs 2 or more gamma rate categories on every member
+   */
+  params: Array<SharedParam>;
+};
 
 export type Representation = 'auto' | 'dense' | 'sparse';
 
@@ -2563,57 +3077,17 @@ export type TopologyOrderTargetAggregateArg = 'mean' | 'median';
  */
 export type TimetreeConfig = {
   /**
-   * Aligned FASTA input
+   * Aligned FASTA input: one alignment item per flag
    *
-   * Each `--alignment` file is numbered by its position in the list (1, 2, ...) and is one partition, unless
-   * `--partition` entries of `ancestral`, `optimize`, or `timetree` split it into several. A path that ends in `.gz`,
-   * `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin);
-   * `-` may appear at most once.
+   * An item is a path, or a YAML or JSON map with the keys `path` (the FASTA file), `name` (the alignment label in
+   * partition names and messages), `annotation` (a GFF3 file with the CDSs of the alignment) or `reading_frame` (1, 2
+   * or 3), and `partitions` (a preset or a list of partition rules), for example `-a '{path: aln.fasta.xz, name:
+   * sc2}'`. Items are numbered by their position in the list (1, 2, ...); an item without `partitions` is one
+   * partition. `ancestral`, `optimize` and `timetree` read `annotation`, `reading_frame` and `partitions`; the other
+   * commands take only `path` and `name`. `--dry-run` lists the partitions that the items give. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read
+   * uncompressed input from standard input (stdin); `-` may appear at most once.
    */
-  alignment?: Array<string>;
-  /**
-   * One partition: a set of sites of one `--alignment` file with its own substitution model; repeat the flag for each
-   * partition
-   *
-   * Without `--partition`, each `--alignment` file is one partition with the model of `--model`. An entry is a YAML
-   * or JSON map with the keys `name` (the name of the partition in outputs and messages), `alignment` (the number of
-   * its `--alignment` file, 1, 2, ...; required with two or more files), `sites` (a list of site ranges, numbered
-   * from 1: `a`, `a-b`, or `a-b\k` for every k-th site from a to b), `model` (the substitution model, default `infer`)
-   * and `model_params` (the `key=value` items of `--model-params` for that model). Each entry carries its own model,
-   * so `--model` and `--model-params` cannot be used together with `--partition`. Every alignment needs at least one
-   * entry, and every site belongs to exactly one entry. An entry without `sites` takes the sites that the other entries
-   * of its alignment leave; one entry per alignment can leave out `sites`. Write site ranges in single quotes or
-   * without quotes, because YAML reads a backslash in double quotes as an escape. Example: `--partition "{name: cp1,
-   * sites: ['101-1600\3']}" --partition "{name: cp2, sites: ['102-1600\3']}" --partition "{name: cp3, sites:
-   * ['103-1600\3'], model: hky85, model_params: ['kappa=4']}" --partition "{name: noncoding}"`.
-   */
-  partition?: Array<PartitionSpec>;
-  /**
-   * Build the partitions of each `--alignment` file from a scheme instead of `--partition` entries
-   *
-   * `codon-positions` makes the partitions `cp1`, `cp2` and `cp3` from codon positions 1, 2 and 3 of the CDSs of
-   * `--annotation`, and `noncoding` from the other sites. `genes` makes one partition per CDS of `--annotation`,
-   * named by the CDS, and `noncoding` from the other sites. Both need one `--annotation` file per `--alignment` file,
-   * matched in list order, whose `##sequence-region` runs from 1 to the length of its alignment, because annotation
-   * positions are alignment columns only for an alignment on that reference. Where CDSs overlap, the longest CDS owns
-   * the shared sites and gives them their codon positions; a CDS whose sites all belong to longer CDSs gets no
-   * partition. Every partition gets the model of `--model` and `--model-params`; with the default `infer`, each
-   * partition fits its own model, subject to `--shared-params`. With two or more `--alignment` files, the partition
-   * names start with the number of the file, for example `2/cp1`. A scheme needs the alphabet `nuc` and must make at
-   * least two partitions over all files.
-   */
-  partition_by?: PartitionScheme;
-  /**
-   * Genome annotation (GFF3) with the coordinates of the CDSs of an `--alignment` file
-   *
-   * With `--partition-by codon-positions` or `genes`, give one file per `--alignment` file, matched in list order:
-   * the scheme builds the partitions of each alignment from the CDSs of its annotation. In `ancestral`, the file also
-   * supplies the annotations of the augur node data and, without `--cds-selection`, the CDSs that `--translations`
-   * reconstructs; `--translations` takes one `--alignment` file and one annotation file. TreeTime reads the coding
-   * regions from the CDS rows, which need strand `+` or `-` and phase 0, 1 or 2. A path that ends in `.gz`, `.bz2`,
-   * `.xz`, or `.zst` reads a compressed file.
-   */
-  annotation?: Array<string>;
+  alignment?: Array<AlignmentItem>;
   /**
    * Tree in Newick format
    *
@@ -2630,11 +3104,13 @@ export type TimetreeConfig = {
    */
   segment_trees?: Array<string>;
   /**
-   * Aligned FASTA input of the genome segments, one file per `--segment-trees` file, in the same order
+   * Aligned FASTA input of the genome segments: one alignment item per flag and per `--segment-trees` file, in the
+   * same order
    *
-   * Use instead of `--alignment`. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
+   * Use instead of `--alignment`, with the same items: a path, or a YAML or JSON map with the keys of an
+   * `--alignment` item. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
    */
-  segment_alignments?: Array<string>;
+  segment_alignments?: Array<AlignmentItem>;
   /**
    * Newick dialect of the tree inputs (the tree and the reference topology)
    *
@@ -2899,18 +3375,16 @@ export type TimetreeConfig = {
   /**
    * Substitution model to use
    *
-   * `infer` infers a model from the data of each partition; each `--alignment` file is one partition. Alternatively,
-   * name the model type. If the named model takes parameters, use `--model-params` to set them. The model applies to
-   * every file. In commands with `--partition`, each entry carries its own model, so `--model` is an error next to
-   * entries.
+   * `infer` infers a model from the data of each partition. Alternatively, name the model type. If the named model
+   * takes parameters, use `--model-params` to set them. The model applies to every partition whose partition rule
+   * sets no `model` of its own.
    */
   model?: GtrModelName;
   /**
    * Parameters for the model selected by `--model`, given as space-separated `key=value` items
    *
-   * The parameters apply to the model of every partition; each `--alignment` file is one partition. In commands with
-   * `--partition`, each entry carries its own model and parameters, so `--model-params` is an error next to entries.
-   * Keys: `mu` (the overall substitution rate, every named model; when it is left out, `ancestral` and `homoplasy`
+   * The parameters apply to the model of every partition whose partition rule sets neither `model` nor
+   * `model_params`; a rule with `model_params` replaces the list. Keys: `mu` (the overall substitution rate, every named model; when it is left out, `ancestral` and `homoplasy`
    * estimate it from the alignment on the input branch lengths, and the commands that estimate branch lengths use 1),
    * `kappa` (the transition to transversion ratio of `k80`, `hky85` and `t92`), `kappa1` and `kappa2` (the rate ratios
    * of `tn93`), `pi` (the equilibrium frequencies of `f81`, `hky85` and `tn93`: comma-separated numbers, one frequency
@@ -2922,48 +3396,55 @@ export type TimetreeConfig = {
   /**
    * Relative substitution rates of the partitions
    *
-   * Each `--alignment` file is one partition, or each `--partition` entry when there are entries. With two or more
-   * partitions, all partitions share the branch lengths, and each partition has one relative rate that scales them for
-   * the sites of that partition. `estimate` fits the rate of each partition with the rest of its substitution model
-   * fixed (a partition with `--model infer` starts from its fitted rate), then divides all rates by their mean
-   * weighted by the number of sites of each partition, so that this mean is 1. The branch lengths are then expected
+   * Each `--alignment` item is one partition, or the partitions of its `partitions` rules. With two or more partitions,
+   * all partitions share the branch lengths, and each partition has one relative rate that scales them for the sites of
+   * that partition. `estimate` fits the rate of each partition with the rest of its substitution model fixed (a
+   * partition with `--model infer` starts from its fitted rate), then divides all rates by their mean weighted by the
+   * number of sites of each partition, so that this mean is 1. The branch lengths are then expected
    * substitutions per site, averaged over all sites of all partitions. `equal` fixes the rate of every partition at 1.
    *
    * The setting applies only with two or more partitions.
    */
   partition_rates?: PartitionRates;
   /**
-   * Number of discrete gamma rate categories of each partition (2 or more)
+   * Number of discrete gamma rate categories K of each partition; 1 means no rate variation
    *
-   * Sites of one partition evolve at different speeds. With this setting, every partition gets K rate categories of
+   * Sites of one partition evolve at different speeds. With K of 2 or more, every partition gets K rate categories of
    * equal probability whose rates are the means of K equal-probability slices of a gamma distribution with mean 1 and
    * shape alpha (Yang 1994). The likelihood of a site is the mean of its likelihoods under the K rates, and the
    * ancestral states are weighted by the probability of each rate at the site. Each partition estimates its own
-   * alpha by maximum likelihood between 0.02 and 100, unless the partitions share `gamma-shape` (`--shared-params`).
-   * Without the setting, all sites of a partition share one rate. Memory grows about K-fold, runtime more: with 4
-   * categories, optimize on the example datasets takes 7 to 25 times as long, most on large trees in sparse mode. 4
-   * categories are the common choice. The setting applies to marginal reconstructions only: not with
-   * `--method-anc parsimony` and not with `--branch-length-mode input`.
+   * alpha by maximum likelihood between 0.02 and 100, unless its share group shares `gamma-shape`
+   * (`--shared-params`). A partition rule sets its own K with its key `gamma_categories`. Without the setting, or
+   * with 1, all sites of a partition share one rate. Memory grows about
+   * K-fold, runtime more: with 4 categories, optimize on the example datasets takes 7 to 25 times as long, most on
+   * large trees in sparse mode. 4 categories are the common choice. Rate variation applies to marginal
+   * reconstructions only: not with `--method-anc parsimony` and not with `--branch-length-mode input`.
    */
   gamma_categories?: number;
   /**
-   * Model parameters that the partitions with an inferred model share, as a comma-separated list
+   * Share groups: partitions that fit model parameters together; one group per flag
    *
-   * `exchange-rates`: one set of exchange rates W for all these partitions. Each partition scales W so that its rate
-   * matrix has mean rate 1 under its own frequencies, so with different frequencies the stored W of the partitions
-   * differ by a factor. `frequencies`: one set of equilibrium frequencies. `gamma-shape`: one gamma shape alpha; needs
-   * `--gamma-categories`. `none`: every partition fits its own model; stands alone. The fit of the shared parameters
-   * uses the substitutions of all sharing partitions together. A partition with a named model keeps the parameters
-   * of its model. Every partition keeps its own relative rate (`--partition-rates`), and all partitions share the
-   * tree and the branch lengths.
+   * A value is `none` (no share group; it must be the only value), a comma-separated list of parameters that every partition whose
+   * model is `infer` shares (one group, which must be the only one), or a YAML or JSON map with the keys `partitions`
+   * (the members: full partition names, alignment labels for every partition of an alignment, or partition rule
+   * names for every partition of a rule, written `<alignment label>/<rule name>` with two or more alignments) and
+   * `params`, for example `--shared-params '{partitions: [ORF1ab.cp3, S.cp3], params: [exchange-rates,
+   * frequencies]}'`. Parameters: `exchange-rates` (one set of exchange rates W; each partition scales W so that its
+   * rate matrix has mean rate 1 under its own frequencies), `frequencies` (one set of equilibrium frequencies), both
+   * for members whose model is `infer`, and `gamma-shape` (one gamma shape alpha; every member needs 2 or more gamma
+   * rate categories). The fit of the shared parameters uses the substitutions of all members together. A group needs
+   * 2 or more members, and groups do not overlap. Every partition keeps its own relative rate (`--partition-rates`),
+   * and all partitions share the tree and the branch lengths.
    *
-   * Default: with `--partition-by genes`, the partitions share `exchange-rates` and `frequencies`, and also
-   * `gamma-shape` with `--gamma-categories`, because genes of one genome share the mutation process. With
-   * `--partition-by codon-positions`, `--partition` entries, or one partition per `--alignment` file, they share
-   * nothing, because codon positions differ in their pattern of change. The setting applies only with two or more
-   * partitions whose model is `infer`.
+   * Default: within each alignment, the partitions whose model is `infer` and that hold the same codon positions
+   * share `exchange-rates` and `frequencies`, and `gamma-shape` when each of them has 2 or more rate categories. A
+   * partition of whole CDSs and the non-coding partition hold the codon positions 1, 2 and 3; one partition per CDS
+   * thus gives one group, because genes of one genome share the mutation process, and codon-position partitions give
+   * no group, because codon positions differ in their pattern of change. Partitions of site ranges and whole
+   * alignment files share nothing. Given share groups replace every default group. The run log prints each group with
+   * the reason for it, and `--dry-run` lists the groups.
    */
-  shared_params?: Array<SharedParamSetting>;
+  shared_params?: Array<ShareGroupSetting>;
   /**
    * Representation of the sequences on the tree
    *
@@ -3514,46 +3995,17 @@ export type AncestralAmbiguityOutput = 'sequences' | 'translations' | 'node-data
  */
 export type AncestralConfig = {
   /**
-   * Aligned FASTA input
+   * Aligned FASTA input: one alignment item per flag
    *
-   * Each `--alignment` file is numbered by its position in the list (1, 2, ...) and is one partition, unless
-   * `--partition` entries of `ancestral`, `optimize`, or `timetree` split it into several. A path that ends in `.gz`,
-   * `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin);
-   * `-` may appear at most once.
+   * An item is a path, or a YAML or JSON map with the keys `path` (the FASTA file), `name` (the alignment label in
+   * partition names and messages), `annotation` (a GFF3 file with the CDSs of the alignment) or `reading_frame` (1, 2
+   * or 3), and `partitions` (a preset or a list of partition rules), for example `-a '{path: aln.fasta.xz, name:
+   * sc2}'`. Items are numbered by their position in the list (1, 2, ...); an item without `partitions` is one
+   * partition. `ancestral`, `optimize` and `timetree` read `annotation`, `reading_frame` and `partitions`; the other
+   * commands take only `path` and `name`. `--dry-run` lists the partitions that the items give. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read
+   * uncompressed input from standard input (stdin); `-` may appear at most once.
    */
-  alignment?: Array<string>;
-  /**
-   * One partition: a set of sites of one `--alignment` file with its own substitution model; repeat the flag for each
-   * partition
-   *
-   * Without `--partition`, each `--alignment` file is one partition with the model of `--model`. An entry is a YAML
-   * or JSON map with the keys `name` (the name of the partition in outputs and messages), `alignment` (the number of
-   * its `--alignment` file, 1, 2, ...; required with two or more files), `sites` (a list of site ranges, numbered
-   * from 1: `a`, `a-b`, or `a-b\k` for every k-th site from a to b), `model` (the substitution model, default `infer`)
-   * and `model_params` (the `key=value` items of `--model-params` for that model). Each entry carries its own model,
-   * so `--model` and `--model-params` cannot be used together with `--partition`. Every alignment needs at least one
-   * entry, and every site belongs to exactly one entry. An entry without `sites` takes the sites that the other entries
-   * of its alignment leave; one entry per alignment can leave out `sites`. Write site ranges in single quotes or
-   * without quotes, because YAML reads a backslash in double quotes as an escape. Example: `--partition "{name: cp1,
-   * sites: ['101-1600\3']}" --partition "{name: cp2, sites: ['102-1600\3']}" --partition "{name: cp3, sites:
-   * ['103-1600\3'], model: hky85, model_params: ['kappa=4']}" --partition "{name: noncoding}"`.
-   */
-  partition?: Array<PartitionSpec>;
-  /**
-   * Build the partitions of each `--alignment` file from a scheme instead of `--partition` entries
-   *
-   * `codon-positions` makes the partitions `cp1`, `cp2` and `cp3` from codon positions 1, 2 and 3 of the CDSs of
-   * `--annotation`, and `noncoding` from the other sites. `genes` makes one partition per CDS of `--annotation`,
-   * named by the CDS, and `noncoding` from the other sites. Both need one `--annotation` file per `--alignment` file,
-   * matched in list order, whose `##sequence-region` runs from 1 to the length of its alignment, because annotation
-   * positions are alignment columns only for an alignment on that reference. Where CDSs overlap, the longest CDS owns
-   * the shared sites and gives them their codon positions; a CDS whose sites all belong to longer CDSs gets no
-   * partition. Every partition gets the model of `--model` and `--model-params`; with the default `infer`, each
-   * partition fits its own model, subject to `--shared-params`. With two or more `--alignment` files, the partition
-   * names start with the number of the file, for example `2/cp1`. A scheme needs the alphabet `nuc` and must make at
-   * least two partitions over all files.
-   */
-  partition_by?: PartitionScheme;
+  alignment?: Array<AlignmentItem>;
   /**
    * Tree in Newick format
    *
@@ -3570,11 +4022,13 @@ export type AncestralConfig = {
    */
   segment_trees?: Array<string>;
   /**
-   * Aligned FASTA input of the genome segments, one file per `--segment-trees` file, in the same order
+   * Aligned FASTA input of the genome segments: one alignment item per flag and per `--segment-trees` file, in the
+   * same order
    *
-   * Use instead of `--alignment`. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
+   * Use instead of `--alignment`, with the same items: a path, or a YAML or JSON map with the keys of an
+   * `--alignment` item. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
    */
-  segment_alignments?: Array<string>;
+  segment_alignments?: Array<AlignmentItem>;
   /**
    * Newick dialect of the tree inputs (the tree and the reference topology)
    *
@@ -3609,45 +4063,32 @@ export type AncestralConfig = {
    */
   zero_based?: boolean;
   /**
-   * Genome annotation (GFF3) with the coordinates of the CDSs of an `--alignment` file
-   *
-   * With `--partition-by codon-positions` or `genes`, give one file per `--alignment` file, matched in list order:
-   * the scheme builds the partitions of each alignment from the CDSs of its annotation. In `ancestral`, the file also
-   * supplies the annotations of the augur node data and, without `--cds-selection`, the CDSs that `--translations`
-   * reconstructs; `--translations` takes one `--alignment` file and one annotation file. TreeTime reads the coding
-   * regions from the CDS rows, which need strand `+` or `-` and phase 0, 1 or 2. A path that ends in `.gz`, `.bz2`,
-   * `.xz`, or `.zst` reads a compressed file.
-   */
-  annotation?: Array<string>;
-  /**
    * Path template of the amino-acid alignments, one FASTA file per CDS
    *
    * The template must contain a CDS placeholder, which is replaced by each name of `--cds-selection`, or by each CDS
-   * of `--annotation` without `--cds-selection`. The placeholder is `{cds}` or `%GENE`.
+   * of the `annotation` of the alignment item without `--cds-selection`. The placeholder is `{cds}` or `%GENE`.
    * A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
    */
   translations?: string;
   /**
    * Names of the CDSs to reconstruct from `--translations`
    *
-   * Without this setting, the run reconstructs every CDS of `--annotation`.
+   * Without this setting, the run reconstructs every CDS of the `annotation` of the alignment item.
    */
   cds_selection?: Array<string>;
   /**
    * Substitution model to use
    *
-   * `infer` infers a model from the data of each partition; each `--alignment` file is one partition. Alternatively,
-   * name the model type. If the named model takes parameters, use `--model-params` to set them. The model applies to
-   * every file. In commands with `--partition`, each entry carries its own model, so `--model` is an error next to
-   * entries.
+   * `infer` infers a model from the data of each partition. Alternatively, name the model type. If the named model
+   * takes parameters, use `--model-params` to set them. The model applies to every partition whose partition rule
+   * sets no `model` of its own.
    */
   model?: GtrModelName;
   /**
    * Parameters for the model selected by `--model`, given as space-separated `key=value` items
    *
-   * The parameters apply to the model of every partition; each `--alignment` file is one partition. In commands with
-   * `--partition`, each entry carries its own model and parameters, so `--model-params` is an error next to entries.
-   * Keys: `mu` (the overall substitution rate, every named model; when it is left out, `ancestral` and `homoplasy`
+   * The parameters apply to the model of every partition whose partition rule sets neither `model` nor
+   * `model_params`; a rule with `model_params` replaces the list. Keys: `mu` (the overall substitution rate, every named model; when it is left out, `ancestral` and `homoplasy`
    * estimate it from the alignment on the input branch lengths, and the commands that estimate branch lengths use 1),
    * `kappa` (the transition to transversion ratio of `k80`, `hky85` and `t92`), `kappa1` and `kappa2` (the rate ratios
    * of `tn93`), `pi` (the equilibrium frequencies of `f81`, `hky85` and `tn93`: comma-separated numbers, one frequency
@@ -3657,48 +4098,55 @@ export type AncestralConfig = {
    */
   model_params?: Array<string>;
   /**
-   * Number of discrete gamma rate categories of each partition (2 or more)
+   * Number of discrete gamma rate categories K of each partition; 1 means no rate variation
    *
-   * Sites of one partition evolve at different speeds. With this setting, every partition gets K rate categories of
+   * Sites of one partition evolve at different speeds. With K of 2 or more, every partition gets K rate categories of
    * equal probability whose rates are the means of K equal-probability slices of a gamma distribution with mean 1 and
    * shape alpha (Yang 1994). The likelihood of a site is the mean of its likelihoods under the K rates, and the
    * ancestral states are weighted by the probability of each rate at the site. Each partition estimates its own
-   * alpha by maximum likelihood between 0.02 and 100, unless the partitions share `gamma-shape` (`--shared-params`).
-   * Without the setting, all sites of a partition share one rate. Memory grows about K-fold, runtime more: with 4
-   * categories, optimize on the example datasets takes 7 to 25 times as long, most on large trees in sparse mode. 4
-   * categories are the common choice. The setting applies to marginal reconstructions only: not with
-   * `--method-anc parsimony` and not with `--branch-length-mode input`.
+   * alpha by maximum likelihood between 0.02 and 100, unless its share group shares `gamma-shape`
+   * (`--shared-params`). A partition rule sets its own K with its key `gamma_categories`. Without the setting, or
+   * with 1, all sites of a partition share one rate. Memory grows about
+   * K-fold, runtime more: with 4 categories, optimize on the example datasets takes 7 to 25 times as long, most on
+   * large trees in sparse mode. 4 categories are the common choice. Rate variation applies to marginal
+   * reconstructions only: not with `--method-anc parsimony` and not with `--branch-length-mode input`.
    */
   gamma_categories?: number;
   /**
-   * Model parameters that the partitions with an inferred model share, as a comma-separated list
+   * Share groups: partitions that fit model parameters together; one group per flag
    *
-   * `exchange-rates`: one set of exchange rates W for all these partitions. Each partition scales W so that its rate
-   * matrix has mean rate 1 under its own frequencies, so with different frequencies the stored W of the partitions
-   * differ by a factor. `frequencies`: one set of equilibrium frequencies. `gamma-shape`: one gamma shape alpha; needs
-   * `--gamma-categories`. `none`: every partition fits its own model; stands alone. The fit of the shared parameters
-   * uses the substitutions of all sharing partitions together. A partition with a named model keeps the parameters
-   * of its model. Every partition keeps its own relative rate (`--partition-rates`), and all partitions share the
-   * tree and the branch lengths.
+   * A value is `none` (no share group; it must be the only value), a comma-separated list of parameters that every partition whose
+   * model is `infer` shares (one group, which must be the only one), or a YAML or JSON map with the keys `partitions`
+   * (the members: full partition names, alignment labels for every partition of an alignment, or partition rule
+   * names for every partition of a rule, written `<alignment label>/<rule name>` with two or more alignments) and
+   * `params`, for example `--shared-params '{partitions: [ORF1ab.cp3, S.cp3], params: [exchange-rates,
+   * frequencies]}'`. Parameters: `exchange-rates` (one set of exchange rates W; each partition scales W so that its
+   * rate matrix has mean rate 1 under its own frequencies), `frequencies` (one set of equilibrium frequencies), both
+   * for members whose model is `infer`, and `gamma-shape` (one gamma shape alpha; every member needs 2 or more gamma
+   * rate categories). The fit of the shared parameters uses the substitutions of all members together. A group needs
+   * 2 or more members, and groups do not overlap. Every partition keeps its own relative rate (`--partition-rates`),
+   * and all partitions share the tree and the branch lengths.
    *
-   * Default: with `--partition-by genes`, the partitions share `exchange-rates` and `frequencies`, and also
-   * `gamma-shape` with `--gamma-categories`, because genes of one genome share the mutation process. With
-   * `--partition-by codon-positions`, `--partition` entries, or one partition per `--alignment` file, they share
-   * nothing, because codon positions differ in their pattern of change. The setting applies only with two or more
-   * partitions whose model is `infer`.
+   * Default: within each alignment, the partitions whose model is `infer` and that hold the same codon positions
+   * share `exchange-rates` and `frequencies`, and `gamma-shape` when each of them has 2 or more rate categories. A
+   * partition of whole CDSs and the non-coding partition hold the codon positions 1, 2 and 3; one partition per CDS
+   * thus gives one group, because genes of one genome share the mutation process, and codon-position partitions give
+   * no group, because codon positions differ in their pattern of change. Partitions of site ranges and whole
+   * alignment files share nothing. Given share groups replace every default group. The run log prints each group with
+   * the reason for it, and `--dry-run` lists the groups.
    */
-  shared_params?: Array<SharedParamSetting>;
+  shared_params?: Array<ShareGroupSetting>;
   /**
    * Model document of an earlier run (`--output-model`), whose partitions and substitution models the reconstruction
    * uses
    *
-   * The document defines the partitions (the site ranges of each `--alignment` file) and the substitution model of each
-   * partition (`W`, `pi`, the rate `mu` and the gamma rate categories), and names the unit of branch length in which the
-   * rates apply. The reconstruction uses these models as they are and estimates no parameter. The run needs the
-   * alignment files of the run that wrote the document, in the same order and with the same numbers of sites. A model
-   * document of `timetree` also converts its time tree: give that tree with `--branch-length-unit years`. With
-   * `--output-model`, the run writes the models as it read them, with the unit and the clock of the document. A path
-   * that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
+   * The document defines the partitions (the site ranges of each `--alignment` item, which then takes no `partitions`)
+   * and the substitution model of each partition (`W`, `pi`, the rate `mu` and the gamma rate categories), and names
+   * the unit of branch length in which the rates apply. The reconstruction uses these models as they are and estimates
+   * no parameter. The run needs the alignment files of the run that wrote the document, in the same order and with the
+   * same numbers of sites. A model document of `timetree` also converts its time tree: give that tree with
+   * `--branch-length-unit years`. With `--output-model`, the run writes the models as it read them, with the unit and
+   * the clock of the document. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
    */
   model_file?: string;
   /**
@@ -3979,57 +4427,17 @@ export type OptimizeOutputSelection = 'all' | 'nwk' | 'nexus' | 'auspice' | 'mat
  */
 export type OptimizeConfig = {
   /**
-   * Aligned FASTA input
+   * Aligned FASTA input: one alignment item per flag
    *
-   * Each `--alignment` file is numbered by its position in the list (1, 2, ...) and is one partition, unless
-   * `--partition` entries of `ancestral`, `optimize`, or `timetree` split it into several. A path that ends in `.gz`,
-   * `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin);
-   * `-` may appear at most once.
+   * An item is a path, or a YAML or JSON map with the keys `path` (the FASTA file), `name` (the alignment label in
+   * partition names and messages), `annotation` (a GFF3 file with the CDSs of the alignment) or `reading_frame` (1, 2
+   * or 3), and `partitions` (a preset or a list of partition rules), for example `-a '{path: aln.fasta.xz, name:
+   * sc2}'`. Items are numbered by their position in the list (1, 2, ...); an item without `partitions` is one
+   * partition. `ancestral`, `optimize` and `timetree` read `annotation`, `reading_frame` and `partitions`; the other
+   * commands take only `path` and `name`. `--dry-run` lists the partitions that the items give. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read
+   * uncompressed input from standard input (stdin); `-` may appear at most once.
    */
-  alignment?: Array<string>;
-  /**
-   * One partition: a set of sites of one `--alignment` file with its own substitution model; repeat the flag for each
-   * partition
-   *
-   * Without `--partition`, each `--alignment` file is one partition with the model of `--model`. An entry is a YAML
-   * or JSON map with the keys `name` (the name of the partition in outputs and messages), `alignment` (the number of
-   * its `--alignment` file, 1, 2, ...; required with two or more files), `sites` (a list of site ranges, numbered
-   * from 1: `a`, `a-b`, or `a-b\k` for every k-th site from a to b), `model` (the substitution model, default `infer`)
-   * and `model_params` (the `key=value` items of `--model-params` for that model). Each entry carries its own model,
-   * so `--model` and `--model-params` cannot be used together with `--partition`. Every alignment needs at least one
-   * entry, and every site belongs to exactly one entry. An entry without `sites` takes the sites that the other entries
-   * of its alignment leave; one entry per alignment can leave out `sites`. Write site ranges in single quotes or
-   * without quotes, because YAML reads a backslash in double quotes as an escape. Example: `--partition "{name: cp1,
-   * sites: ['101-1600\3']}" --partition "{name: cp2, sites: ['102-1600\3']}" --partition "{name: cp3, sites:
-   * ['103-1600\3'], model: hky85, model_params: ['kappa=4']}" --partition "{name: noncoding}"`.
-   */
-  partition?: Array<PartitionSpec>;
-  /**
-   * Build the partitions of each `--alignment` file from a scheme instead of `--partition` entries
-   *
-   * `codon-positions` makes the partitions `cp1`, `cp2` and `cp3` from codon positions 1, 2 and 3 of the CDSs of
-   * `--annotation`, and `noncoding` from the other sites. `genes` makes one partition per CDS of `--annotation`,
-   * named by the CDS, and `noncoding` from the other sites. Both need one `--annotation` file per `--alignment` file,
-   * matched in list order, whose `##sequence-region` runs from 1 to the length of its alignment, because annotation
-   * positions are alignment columns only for an alignment on that reference. Where CDSs overlap, the longest CDS owns
-   * the shared sites and gives them their codon positions; a CDS whose sites all belong to longer CDSs gets no
-   * partition. Every partition gets the model of `--model` and `--model-params`; with the default `infer`, each
-   * partition fits its own model, subject to `--shared-params`. With two or more `--alignment` files, the partition
-   * names start with the number of the file, for example `2/cp1`. A scheme needs the alphabet `nuc` and must make at
-   * least two partitions over all files.
-   */
-  partition_by?: PartitionScheme;
-  /**
-   * Genome annotation (GFF3) with the coordinates of the CDSs of an `--alignment` file
-   *
-   * With `--partition-by codon-positions` or `genes`, give one file per `--alignment` file, matched in list order:
-   * the scheme builds the partitions of each alignment from the CDSs of its annotation. In `ancestral`, the file also
-   * supplies the annotations of the augur node data and, without `--cds-selection`, the CDSs that `--translations`
-   * reconstructs; `--translations` takes one `--alignment` file and one annotation file. TreeTime reads the coding
-   * regions from the CDS rows, which need strand `+` or `-` and phase 0, 1 or 2. A path that ends in `.gz`, `.bz2`,
-   * `.xz`, or `.zst` reads a compressed file.
-   */
-  annotation?: Array<string>;
+  alignment?: Array<AlignmentItem>;
   /**
    * Tree in Newick format
    *
@@ -4046,11 +4454,13 @@ export type OptimizeConfig = {
    */
   segment_trees?: Array<string>;
   /**
-   * Aligned FASTA input of the genome segments, one file per `--segment-trees` file, in the same order
+   * Aligned FASTA input of the genome segments: one alignment item per flag and per `--segment-trees` file, in the
+   * same order
    *
-   * Use instead of `--alignment`. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
+   * Use instead of `--alignment`, with the same items: a path, or a YAML or JSON map with the keys of an
+   * `--alignment` item. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
    */
-  segment_alignments?: Array<string>;
+  segment_alignments?: Array<AlignmentItem>;
   /**
    * Newick dialect of the tree inputs (the tree and the reference topology)
    *
@@ -4160,18 +4570,16 @@ export type OptimizeConfig = {
   /**
    * Substitution model to use
    *
-   * `infer` infers a model from the data of each partition; each `--alignment` file is one partition. Alternatively,
-   * name the model type. If the named model takes parameters, use `--model-params` to set them. The model applies to
-   * every file. In commands with `--partition`, each entry carries its own model, so `--model` is an error next to
-   * entries.
+   * `infer` infers a model from the data of each partition. Alternatively, name the model type. If the named model
+   * takes parameters, use `--model-params` to set them. The model applies to every partition whose partition rule
+   * sets no `model` of its own.
    */
   model?: GtrModelName;
   /**
    * Parameters for the model selected by `--model`, given as space-separated `key=value` items
    *
-   * The parameters apply to the model of every partition; each `--alignment` file is one partition. In commands with
-   * `--partition`, each entry carries its own model and parameters, so `--model-params` is an error next to entries.
-   * Keys: `mu` (the overall substitution rate, every named model; when it is left out, `ancestral` and `homoplasy`
+   * The parameters apply to the model of every partition whose partition rule sets neither `model` nor
+   * `model_params`; a rule with `model_params` replaces the list. Keys: `mu` (the overall substitution rate, every named model; when it is left out, `ancestral` and `homoplasy`
    * estimate it from the alignment on the input branch lengths, and the commands that estimate branch lengths use 1),
    * `kappa` (the transition to transversion ratio of `k80`, `hky85` and `t92`), `kappa1` and `kappa2` (the rate ratios
    * of `tn93`), `pi` (the equilibrium frequencies of `f81`, `hky85` and `tn93`: comma-separated numbers, one frequency
@@ -4183,48 +4591,55 @@ export type OptimizeConfig = {
   /**
    * Relative substitution rates of the partitions
    *
-   * Each `--alignment` file is one partition, or each `--partition` entry when there are entries. With two or more
-   * partitions, all partitions share the branch lengths, and each partition has one relative rate that scales them for
-   * the sites of that partition. `estimate` fits the rate of each partition with the rest of its substitution model
-   * fixed (a partition with `--model infer` starts from its fitted rate), then divides all rates by their mean
-   * weighted by the number of sites of each partition, so that this mean is 1. The branch lengths are then expected
+   * Each `--alignment` item is one partition, or the partitions of its `partitions` rules. With two or more partitions,
+   * all partitions share the branch lengths, and each partition has one relative rate that scales them for the sites of
+   * that partition. `estimate` fits the rate of each partition with the rest of its substitution model fixed (a
+   * partition with `--model infer` starts from its fitted rate), then divides all rates by their mean weighted by the
+   * number of sites of each partition, so that this mean is 1. The branch lengths are then expected
    * substitutions per site, averaged over all sites of all partitions. `equal` fixes the rate of every partition at 1.
    *
    * The setting applies only with two or more partitions.
    */
   partition_rates?: PartitionRates;
   /**
-   * Number of discrete gamma rate categories of each partition (2 or more)
+   * Number of discrete gamma rate categories K of each partition; 1 means no rate variation
    *
-   * Sites of one partition evolve at different speeds. With this setting, every partition gets K rate categories of
+   * Sites of one partition evolve at different speeds. With K of 2 or more, every partition gets K rate categories of
    * equal probability whose rates are the means of K equal-probability slices of a gamma distribution with mean 1 and
    * shape alpha (Yang 1994). The likelihood of a site is the mean of its likelihoods under the K rates, and the
    * ancestral states are weighted by the probability of each rate at the site. Each partition estimates its own
-   * alpha by maximum likelihood between 0.02 and 100, unless the partitions share `gamma-shape` (`--shared-params`).
-   * Without the setting, all sites of a partition share one rate. Memory grows about K-fold, runtime more: with 4
-   * categories, optimize on the example datasets takes 7 to 25 times as long, most on large trees in sparse mode. 4
-   * categories are the common choice. The setting applies to marginal reconstructions only: not with
-   * `--method-anc parsimony` and not with `--branch-length-mode input`.
+   * alpha by maximum likelihood between 0.02 and 100, unless its share group shares `gamma-shape`
+   * (`--shared-params`). A partition rule sets its own K with its key `gamma_categories`. Without the setting, or
+   * with 1, all sites of a partition share one rate. Memory grows about
+   * K-fold, runtime more: with 4 categories, optimize on the example datasets takes 7 to 25 times as long, most on
+   * large trees in sparse mode. 4 categories are the common choice. Rate variation applies to marginal
+   * reconstructions only: not with `--method-anc parsimony` and not with `--branch-length-mode input`.
    */
   gamma_categories?: number;
   /**
-   * Model parameters that the partitions with an inferred model share, as a comma-separated list
+   * Share groups: partitions that fit model parameters together; one group per flag
    *
-   * `exchange-rates`: one set of exchange rates W for all these partitions. Each partition scales W so that its rate
-   * matrix has mean rate 1 under its own frequencies, so with different frequencies the stored W of the partitions
-   * differ by a factor. `frequencies`: one set of equilibrium frequencies. `gamma-shape`: one gamma shape alpha; needs
-   * `--gamma-categories`. `none`: every partition fits its own model; stands alone. The fit of the shared parameters
-   * uses the substitutions of all sharing partitions together. A partition with a named model keeps the parameters
-   * of its model. Every partition keeps its own relative rate (`--partition-rates`), and all partitions share the
-   * tree and the branch lengths.
+   * A value is `none` (no share group; it must be the only value), a comma-separated list of parameters that every partition whose
+   * model is `infer` shares (one group, which must be the only one), or a YAML or JSON map with the keys `partitions`
+   * (the members: full partition names, alignment labels for every partition of an alignment, or partition rule
+   * names for every partition of a rule, written `<alignment label>/<rule name>` with two or more alignments) and
+   * `params`, for example `--shared-params '{partitions: [ORF1ab.cp3, S.cp3], params: [exchange-rates,
+   * frequencies]}'`. Parameters: `exchange-rates` (one set of exchange rates W; each partition scales W so that its
+   * rate matrix has mean rate 1 under its own frequencies), `frequencies` (one set of equilibrium frequencies), both
+   * for members whose model is `infer`, and `gamma-shape` (one gamma shape alpha; every member needs 2 or more gamma
+   * rate categories). The fit of the shared parameters uses the substitutions of all members together. A group needs
+   * 2 or more members, and groups do not overlap. Every partition keeps its own relative rate (`--partition-rates`),
+   * and all partitions share the tree and the branch lengths.
    *
-   * Default: with `--partition-by genes`, the partitions share `exchange-rates` and `frequencies`, and also
-   * `gamma-shape` with `--gamma-categories`, because genes of one genome share the mutation process. With
-   * `--partition-by codon-positions`, `--partition` entries, or one partition per `--alignment` file, they share
-   * nothing, because codon positions differ in their pattern of change. The setting applies only with two or more
-   * partitions whose model is `infer`.
+   * Default: within each alignment, the partitions whose model is `infer` and that hold the same codon positions
+   * share `exchange-rates` and `frequencies`, and `gamma-shape` when each of them has 2 or more rate categories. A
+   * partition of whole CDSs and the non-coding partition hold the codon positions 1, 2 and 3; one partition per CDS
+   * thus gives one group, because genes of one genome share the mutation process, and codon-position partitions give
+   * no group, because codon positions differ in their pattern of change. Partitions of site ranges and whole
+   * alignment files share nothing. Given share groups replace every default group. The run log prints each group with
+   * the reason for it, and `--dry-run` lists the groups.
    */
-  shared_params?: Array<SharedParamSetting>;
+  shared_params?: Array<ShareGroupSetting>;
   /**
    * Representation of the sequences on the tree
    *
@@ -4403,14 +4818,17 @@ export type PruneOutputSelection = 'all' | 'nwk' | 'nexus' | 'auspice' | 'mat-pb
  */
 export type PruneConfig = {
   /**
-   * Aligned FASTA input
+   * Aligned FASTA input: one alignment item per flag
    *
-   * Each `--alignment` file is numbered by its position in the list (1, 2, ...) and is one partition, unless
-   * `--partition` entries of `ancestral`, `optimize`, or `timetree` split it into several. A path that ends in `.gz`,
-   * `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin);
-   * `-` may appear at most once.
+   * An item is a path, or a YAML or JSON map with the keys `path` (the FASTA file), `name` (the alignment label in
+   * partition names and messages), `annotation` (a GFF3 file with the CDSs of the alignment) or `reading_frame` (1, 2
+   * or 3), and `partitions` (a preset or a list of partition rules), for example `-a '{path: aln.fasta.xz, name:
+   * sc2}'`. Items are numbered by their position in the list (1, 2, ...); an item without `partitions` is one
+   * partition. `ancestral`, `optimize` and `timetree` read `annotation`, `reading_frame` and `partitions`; the other
+   * commands take only `path` and `name`. `--dry-run` lists the partitions that the items give. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read
+   * uncompressed input from standard input (stdin); `-` may appear at most once.
    */
-  alignment?: Array<string>;
+  alignment?: Array<AlignmentItem>;
   /**
    * Tree in Newick format
    *
@@ -4638,6 +5056,11 @@ export type CheckConfigResponseValid = {
    * The option of each choice of the command that the configuration selects.
    */
   choices: Array<ActiveChoice>;
+  /**
+   * Partitions of the alignments as the run resolves them; absent when the command reads no alignment or an
+   * alignment item or its annotation is not among the input facts.
+   */
+  partitions?: PartitionPreview;
   status: 'valid';
 };
 
@@ -4678,6 +5101,12 @@ export type CheckConfigResponseInvalid = {
    * merged over the defaults.
    */
   choices: Array<ActiveChoice>;
+  /**
+   * Partitions of the alignments as the run resolves them, when the configuration could be merged over the
+   * defaults; absent when the command reads no alignment or an alignment item or its annotation is not among the
+   * input facts.
+   */
+  partitions?: PartitionPreview;
   status: 'invalid';
 };
 
@@ -4788,6 +5217,10 @@ export type RunRecordTimetree = {
    */
   warnings: Array<RunWarning>;
   /**
+   * Notes of the annotation reader, for each alignment item that names an annotation.
+   */
+  annotation_notes?: Array<AnnotationNotes>;
+  /**
    * The error of a failed run.
    */
   error?: RunError;
@@ -4857,6 +5290,10 @@ export type RunRecordOptimize = {
    * Warnings of the run, in the order raised. A run that failed keeps the warnings raised before the failure.
    */
   warnings: Array<RunWarning>;
+  /**
+   * Notes of the annotation reader, for each alignment item that names an annotation.
+   */
+  annotation_notes?: Array<AnnotationNotes>;
   /**
    * The error of a failed run.
    */
@@ -4928,6 +5365,10 @@ export type RunRecordPrune = {
    */
   warnings: Array<RunWarning>;
   /**
+   * Notes of the annotation reader, for each alignment item that names an annotation.
+   */
+  annotation_notes?: Array<AnnotationNotes>;
+  /**
    * The error of a failed run.
    */
   error?: RunError;
@@ -4998,6 +5439,10 @@ export type RunRecordAncestral = {
    */
   warnings: Array<RunWarning>;
   /**
+   * Notes of the annotation reader, for each alignment item that names an annotation.
+   */
+  annotation_notes?: Array<AnnotationNotes>;
+  /**
    * The error of a failed run.
    */
   error?: RunError;
@@ -5067,6 +5512,10 @@ export type RunRecordClock = {
    * Warnings of the run, in the order raised. A run that failed keeps the warnings raised before the failure.
    */
   warnings: Array<RunWarning>;
+  /**
+   * Notes of the annotation reader, for each alignment item that names an annotation.
+   */
+  annotation_notes?: Array<AnnotationNotes>;
   /**
    * The error of a failed run.
    */

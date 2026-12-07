@@ -103,7 +103,9 @@ mod tests {
     pub(super) fn run_zika_prune(alignment: Vec<PathBuf>, outdir: &Path) -> Result<(), Report> {
       let root = project_root();
       let args = TreetimePruneArgs::try_from(TreetimePruneArgsRaw {
-        alignment: AlignmentArgs { alignment },
+        alignment: AlignmentArgs {
+          alignment: alignment.into_iter().map(Into::into).collect(),
+        },
         tree: TreeArgs {
           tree: Some(root.join("data/zika/20/tree.nwk")),
         },
@@ -138,7 +140,9 @@ mod tests {
         vec![]
       };
       let args = TreetimePruneArgs::try_from(TreetimePruneArgsRaw {
-        alignment: AlignmentArgs { alignment },
+        alignment: AlignmentArgs {
+          alignment: alignment.into_iter().map(Into::into).collect(),
+        },
         tree: TreeArgs {
           tree: Some(root.join("data/flu/h3n2/20/tree.nwk")),
         },

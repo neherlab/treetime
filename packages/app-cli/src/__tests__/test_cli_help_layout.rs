@@ -95,10 +95,10 @@ mod tests {
         examples(&after_long_help)
       })
       .filter_map(|example| {
-        let argv = example
-          .split_whitespace()
-          .take_while(|word| !matches!(*word, ">" | "|"))
-          .map(|word| word.trim_matches('\''))
+        let argv = shlex::split(&example)
+          .unwrap()
+          .into_iter()
+          .take_while(|word| !matches!(word.as_str(), ">" | "|"))
           .collect_vec();
         root
           .clone()

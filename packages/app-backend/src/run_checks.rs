@@ -96,16 +96,26 @@ fn missing_inputs(context: &CheckContext<'_>) -> Vec<RunCheck> {
   let Some(config) = context.config else {
     return vec![];
   };
+  let schema = context.command.config_schema();
   context
     .command
     .inputs()
     .iter()
-    .filter(|input| input.need == InputNeed::Required && !config.get(input.kind.setting()).is_some_and(has_path))
-    .map(|input| {
-      block(
-        format!("missing-{}", input.kind),
-        format!("Add {} {} file.", article(input.kind), input.kind),
-      )
+    .filter(|input| input.need == InputNeed::Required)
+    .filter_map(|input| {
+      let key = input.kind.setting();
+      let given = config
+        .get(key)
+        .map(|value| has_path(schema.as_value(), key, value))
+        .transpose();
+      match given {
+        Ok(Some(true)) => None,
+        Ok(Some(false) | None) => Some(block(
+          format!("missing-{}", input.kind),
+          format!("Add {} {} file.", article(input.kind), input.kind),
+        )),
+        Err(report) => Some(block(format!("unread-{}", input.kind), report.to_string()).concerning(&[key])),
+      }
     })
     .collect()
 }
@@ -169,7 +179,7 @@ fn partitions(context: &CheckContext<'_>) -> Vec<RunCheck> {
   let Some(lengths) = alignment_lengths(context, config) else {
     return vec![];
   };
-  let resolved = ConfigPartitions::from_config(config).and_then(|partitions| partitions.resolve(&lengths));
+  let resolved = ConfigPartitions::from_config(config).and_then(|partitions| partitions.resolve(&lengths, &[]));
   let Err(report) = resolved else {
     return vec![];
   };

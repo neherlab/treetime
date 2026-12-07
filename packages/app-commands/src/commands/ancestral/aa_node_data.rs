@@ -7,8 +7,9 @@ use std::path::{Path, PathBuf};
 use treetime::alphabet::alphabet::{Alphabet, AlphabetName};
 use treetime::ancestral::attach::sanitize_to_alphabet;
 use treetime::make_error;
+use treetime_io::annotation::model::{Annotation, Cds};
+use treetime_io::annotation::read::annotation_read_file;
 use treetime_io::fasta::fasta_read_file;
-use treetime_io::gff::{GffCdsFeature, gff3_cds_read_file};
 use treetime_primitives::Seq;
 use treetime_utils::error::report_to_string;
 use util_augur_node_data_json::{AugurNodeDataJsonAnnotationEntry, AugurNodeDataJsonAnnotationSegment};
@@ -17,12 +18,14 @@ const CDS_SELECTION_KEY: &str = "cds_selection";
 
 const ANNOTATION_KEY: &str = "annotation";
 
+const ALIGNMENT_KEY: &str = "alignment";
+
 pub fn cds_names(settings: &Map<String, Value>) -> Result<Vec<String>, Report> {
   let listed = cds_selection_names(settings);
   let annotation = settings
-    .get(ANNOTATION_KEY)
+    .get(ALIGNMENT_KEY)
     .and_then(Value::as_array)
-    .and_then(|paths| paths.first())
+    .and_then(|items| items.iter().find_map(|item| item.get(ANNOTATION_KEY)))
     .and_then(Value::as_str)
     .map(Path::new);
   let annotations = read_gff3_annotations(annotation, &listed)?;
@@ -59,17 +62,17 @@ pub(crate) fn validate_aa_args(
 
   let Some(template) = translations else {
     return Err(argument_error(
-      &["translations", "cds_selection", "annotation", "aa_root_sequence"],
-      "--translations is required when using --cds-selection, --annotation, or --aa-root-sequence",
+      &["translations", "cds_selection", "aa_root_sequence"],
+      "--translations is required when using --cds-selection or --aa-root-sequence",
     ));
   };
 
   if n_alignments > 1 {
     return Err(argument_error(
-      &["translations", "annotation", "alignment"],
+      &["translations", "alignment"],
       format!(
-        "--translations and --annotation need exactly one --alignment file, but {n_alignments} were given: \
-         CDS coordinates refer to the positions of one nucleotide alignment"
+        "--translations needs exactly one --alignment file, but {n_alignments} were given: CDS coordinates refer \
+         to the positions of one nucleotide alignment"
       ),
     ));
   }
@@ -86,8 +89,8 @@ pub(crate) fn validate_aa_args(
 
   if cdses.is_empty() && annotation.is_none() {
     return Err(argument_error(
-      &["cds_selection", "annotation"],
-      "--cds-selection must list at least one CDS, or pass --annotation to derive the CDS set",
+      &["cds_selection", "alignment"],
+      "--cds-selection must list at least one CDS, or give the alignment item an `annotation` to derive the CDS set",
     ));
   }
 
@@ -118,7 +121,7 @@ pub(crate) fn validate_aa_args(
 }
 
 pub(crate) fn validate_aa_files(annotation: Option<&Path>, aa_root_sequence: Option<&Path>) -> Result<(), Report> {
-  validate_file_arg("--annotation", annotation)?;
+  validate_file_arg("The `annotation` of the alignment item", annotation)?;
   validate_file_arg("--aa-root-sequence", aa_root_sequence)
 }
 
@@ -199,51 +202,65 @@ pub(crate) fn read_gff3_annotations(
     return Ok(BTreeMap::new());
   };
 
-  let features = select_cds_features(gff3_cds_read_file(path)?.features, cdses, path)?;
-  features
+  let annotation = annotation_read_file(path).map_err(|report| {
+    argument_error(
+      &["alignment"],
+      format!("annotation '{}': {}", path.display(), report_to_string(&report)),
+    )
+  })?;
+  select_cds(&annotation, cdses, path)?
     .into_iter()
-    .map(|feature| {
-      let annotation = gff_cds_to_annotation(&feature)?;
-      Ok((feature.label, annotation))
-    })
+    .map(|cds| Ok((cds.label.clone(), cds_annotation(cds)?)))
     .collect()
 }
 
-fn select_cds_features(
-  features: Vec<GffCdsFeature>,
-  cdses: &[String],
-  path: &Path,
-) -> Result<Vec<GffCdsFeature>, Report> {
+fn select_cds<'a>(annotation: &'a Annotation, cdses: &[String], path: &Path) -> Result<Vec<&'a Cds>, Report> {
   if cdses.is_empty() {
-    return Ok(features);
+    return Ok(annotation.cds.iter().collect());
   }
-
   let wanted: BTreeSet<&str> = cdses.iter().map(String::as_str).collect();
   if let Some(cds) = wanted
     .iter()
-    .find(|cds| !features.iter().any(|feature| feature.label == **cds))
+    .find(|cds| !annotation.cds.iter().any(|feature| feature.label == **cds))
   {
-    return make_error!(
-      "--annotation '{}' does not contain a CDS feature for CDS '{cds}'",
-      path.display()
-    );
+    let message = annotation
+      .rejected
+      .iter()
+      .find(|rejected| rejected.label.as_deref() == Some(*cds))
+      .map_or_else(
+        || {
+          format!(
+            "--cds-selection names CDS '{cds}', which the annotation '{}' does not contain",
+            path.display()
+          )
+        },
+        |rejected| {
+          format!(
+            "--cds-selection names CDS '{cds}' of the annotation '{}', which the annotation reader left out: {}; {}",
+            path.display(),
+            rejected.reason,
+            rejected.fix
+          )
+        },
+      );
+    return Err(argument_error(&["cds_selection", "alignment"], message));
   }
-
   Ok(
-    features
-      .into_iter()
-      .filter(|feature| wanted.contains(feature.label.as_str()))
+    annotation
+      .cds
+      .iter()
+      .filter(|cds| wanted.contains(cds.label.as_str()))
       .collect(),
   )
 }
 
-fn gff_cds_to_annotation(feature: &GffCdsFeature) -> Result<AugurNodeDataJsonAnnotationEntry, Report> {
+fn cds_annotation(cds: &Cds) -> Result<AugurNodeDataJsonAnnotationEntry, Report> {
   let mut other = BTreeMap::new();
-  other.insert("seqid".to_owned(), feature.seqid.as_str().into());
-  let strand = Some(feature.strand.symbol().to_owned());
+  other.insert("seqid".to_owned(), cds.sequence.as_str().into());
+  let strand = Some(cds.strand.symbol().to_owned());
   let entry_type = Some("CDS".to_owned());
 
-  if let [seg] = feature.segments.as_slice() {
+  if let [seg] = cds.segments.as_slice() {
     return Ok(AugurNodeDataJsonAnnotationEntry {
       start: Some(i64::try_from(seg.start)?),
       end: Some(i64::try_from(seg.end)?),
@@ -254,7 +271,7 @@ fn gff_cds_to_annotation(feature: &GffCdsFeature) -> Result<AugurNodeDataJsonAnn
     });
   }
 
-  let segments = feature
+  let segments = cds
     .segments
     .iter()
     .map(|seg| {

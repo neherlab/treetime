@@ -5,6 +5,7 @@ mod __tests__;
 pub mod cli_flags;
 #[cfg(feature = "clap")]
 pub mod cli_rules;
+pub mod input_paths;
 pub mod load;
 pub mod properties;
 pub mod resolve_paths;

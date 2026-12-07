@@ -1,73 +1,68 @@
+use crate::commands::shared::alignment::{AlignmentItem, ReadingFrame};
 use crate::commands::shared::alphabet::AlphabetNameCli;
 use crate::commands::shared::argument_error::argument_error;
-use crate::commands::shared::dependent_settings::check_applies;
-use crate::commands::shared::documented_default::documented_default;
-use crate::commands::shared::input_warnings::warn_duplicate_names;
-use crate::commands::shared::model::{GtrModelNameCli, MODEL_DEFAULT, ModelSource, parse_model_params, resolve_model};
-use crate::commands::shared::partition_by::PartitionScheme;
-#[cfg(feature = "clap")]
-use crate::yaml::yaml_read_str;
-use deser::{Deserialize, Serialize};
+use crate::commands::shared::model::{GtrModelNameCli, ModelArgs, resolve_model};
+use deser::Deserialize;
 use eyre::Report;
-use itertools::izip;
-use schemars::JsonSchema;
-use serde_json::{Map, Value, json};
-use treetime::alphabet::alphabet::AlphabetName;
-use treetime::gtr::get_gtr::GtrModel;
-use treetime::gtr::model_document::DocumentModels;
+use itertools::{Itertools, izip};
+use serde_json::{Map, Value};
+use std::num::NonZeroUsize;
+use std::path::PathBuf;
+use treetime::gtr::gamma::NO_RATE_VARIATION;
+use treetime::partition::coding::{CodingView, coding_view, reading_frame_view};
 use treetime::partition::resolve::{
-  PartitionEntry, PartitionError, PartitionErrorKind, PartitionLayout, PartitionPlan, ResolvedPartitions,
-  partition_label, resolve_partition_layouts, resolve_partitions,
+  AlignmentLabel, AlignmentRules, PartitionLayout, PartitionPlan, RuleResolution, RunDefaults, resolve_rules,
 };
-use treetime::partition::sites::SiteRange;
-use treetime::progress::{LogSink, RunWarningKind};
-use treetime::progress_debug;
-use treetime_schema::{schema_defaults, skip_serializing_optionals};
+use treetime::partition::resolve_error::{ResolveError, ResolveErrorKind};
+use treetime::partition::rules::RuleSpec;
+use treetime::partition::share::ShareGroup;
+use treetime::progress::LogSink;
+use treetime::{progress_debug, progress_info};
+use treetime_io::annotation::model::Annotation;
+use treetime_io::annotation::read::annotation_read_file;
 use treetime_utils::error::report_to_string;
+use treetime_utils::fmt::string::counted;
 use treetime_utils::io::json::from_json_value;
 
-pub fn check_partition_applies(
-  partition: &[PartitionSpec],
-  other: &str,
-  applies: bool,
-  rule: impl FnOnce() -> String,
-) -> Result<(), Report> {
-  check_applies("partition", !partition.is_empty(), other, applies, rule)
+pub(crate) fn partition_items(items: &[AlignmentItem], run: &ModelArgs) -> Result<Vec<PartitionItem>, Report> {
+  izip!(items, 1..)
+    .map(|(item, number)| {
+      let label = AlignmentLabel {
+        number,
+        name: item.name.as_ref().map(|name| name.as_str().to_owned()),
+      };
+      let rules = item
+        .partitions
+        .as_ref()
+        .map(|partitions| partitions.rule_specs(&label, run))
+        .transpose()
+        .map_err(|error| resolve_argument_error(Report::new(error)))?;
+      let coding = match (&item.annotation, item.reading_frame) {
+        (Some(path), _) => Some(CodingSource::Annotation(path.clone())),
+        (None, Some(frame)) => Some(CodingSource::ReadingFrame(frame)),
+        (None, None) => None,
+      };
+      Ok(PartitionItem { label, coding, rules })
+    })
+    .collect()
 }
 
-pub(crate) fn resolve_run_partitions(
-  entries: &[PartitionEntry],
-  model: &GtrModel,
+pub(crate) fn resolve_items(
+  items: &[PartitionItem],
   lengths: &[usize],
-  alphabet: Option<AlphabetName>,
+  run: &RunDefaults,
   log: &dyn LogSink,
 ) -> Result<Vec<PartitionPlan>, Report> {
-  let ResolvedPartitions { plans, duplicate_names } = resolve_partitions(entries, lengths, model, alphabet)
-    .map_err(|report| partition_argument_error(report, !entries.is_empty()))?;
-  warn_partition_names(&duplicate_names, log);
-  Ok(plans)
+  let annotations: Vec<Option<Annotation>> = items.iter().map(PartitionItem::read_annotation).try_collect()?;
+  let RuleResolution { partitions, warnings } = resolve_with_annotations(items, lengths, &annotations, run)?;
+  for warning in &warnings {
+    log.warning(warning);
+  }
+  Ok(partitions)
 }
 
-pub(crate) fn resolve_document_partitions(
-  document: &DocumentModels,
-  lengths: &[usize],
-  alphabet: Option<AlphabetName>,
-  log: &dyn LogSink,
-) -> Result<Vec<PartitionPlan>, Report> {
-  let ResolvedPartitions { plans, duplicate_names } = document
-    .partition_plans(lengths, alphabet)
-    .map_err(|report| argument_error(&["model_file", "alignment"], report_to_string(&report)))?;
-  warn_partition_names(&duplicate_names, log);
-  Ok(plans)
-}
-
-pub(crate) fn resolve_alignment_layouts(lengths: &[usize]) -> Result<Vec<PartitionLayout>, Report> {
-  let layouts = resolve_partition_layouts(&[], lengths).map_err(|report| partition_argument_error(report, false))?;
-  Ok(layouts.layouts)
-}
-
-pub(crate) fn log_partitions(plans: &[PartitionPlan], log: &dyn LogSink) {
-  for PartitionPlan { layout, model } in plans {
+pub(crate) fn log_partitions(plans: &[PartitionPlan], share_groups: &[ShareGroup], log: &dyn LogSink) {
+  for PartitionPlan { layout, model, .. } in plans {
     progress_debug!(
       log,
       "{}: {}, model {}",
@@ -75,6 +70,9 @@ pub(crate) fn log_partitions(plans: &[PartitionPlan], log: &dyn LogSink) {
       layout_summary(layout),
       model.name().to_string().to_lowercase()
     );
+  }
+  for group in share_groups {
+    progress_info!(log, "{}", group.description(plans));
   }
 }
 
@@ -84,77 +82,92 @@ pub(crate) fn log_partition_layouts(layouts: &[PartitionLayout], log: &dyn LogSi
   }
 }
 
-/// Partitions of the sites of the `--alignment` files, each with its own substitution model
-#[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize)]
-#[deser(skip_serializing_optionals)]
-#[schemars(transform = skip_serializing_optionals)]
-#[schemars(default, deny_unknown_fields)]
-#[schemars(transform = schema_defaults::<Self>)]
-#[deser(default, deny_unknown_fields)]
-#[cfg_attr(feature = "clap", derive(clap::Args))]
-pub struct PartitionArgs {
-  /// One partition: a set of sites of one `--alignment` file with its own substitution model; repeat the flag for each
-  /// partition
-  ///
-  /// Without `--partition`, each `--alignment` file is one partition with the model of `--model`. An entry is a YAML
-  /// or JSON map with the keys `name` (the name of the partition in outputs and messages), `alignment` (the number of
-  /// its `--alignment` file, 1, 2, ...; required with two or more files), `sites` (a list of site ranges, numbered
-  /// from 1: `a`, `a-b`, or `a-b\k` for every k-th site from a to b), `model` (the substitution model, default `infer`)
-  /// and `model_params` (the `key=value` items of `--model-params` for that model). Each entry carries its own model,
-  /// so `--model` and `--model-params` cannot be used together with `--partition`. Every alignment needs at least one
-  /// entry, and every site belongs to exactly one entry. An entry without `sites` takes the sites that the other entries
-  /// of its alignment leave; one entry per alignment can leave out `sites`. Write site ranges in single quotes or
-  /// without quotes, because YAML reads a backslash in double quotes as an escape. Example: `--partition "{name: cp1,
-  /// sites: ['101-1600\3']}" --partition "{name: cp2, sites: ['102-1600\3']}" --partition "{name: cp3, sites:
-  /// ['103-1600\3'], model: hky85, model_params: ['kappa=4']}" --partition "{name: noncoding}"`.
-  #[schemars(example = json!([
-    {"name": "cp12", "sites": ["1-1500\\3", "2-1500\\3"]},
-    {"name": "cp3", "sites": ["3-1500\\3"], "model": "hky85", "model_params": ["kappa=4"]},
-  ]))]
-  #[cfg_attr(
-    feature = "clap",
-    clap(
-      long,
-      value_name = "ENTRY",
-      value_parser = parse_partition_spec,
-      conflicts_with_all = ["model", "model_params"],
-      hide_short_help = true,
-      help_heading = "Input data",
-    )
-  )]
-  pub partition: Vec<PartitionSpec>,
+pub fn resolve_argument_error(report: Report) -> Report {
+  let Some(ResolveError { kind, message, .. }) = report.downcast_ref::<ResolveError>() else {
+    return report;
+  };
+  let settings: &[&str] = match kind {
+    ResolveErrorKind::RunModelAlphabet => &["model", "model_params", "alphabet"],
+    ResolveErrorKind::RuleModelAlphabet => &["alignment", "alphabet"],
+    ResolveErrorKind::Annotation
+    | ResolveErrorKind::EmptyAlignment
+    | ResolveErrorKind::RuleForm
+    | ResolveErrorKind::RuleModel
+    | ResolveErrorKind::UnknownLabel
+    | ResolveErrorKind::RejectedCds
+    | ResolveErrorKind::PartialRest
+    | ResolveErrorKind::UncoveredSites
+    | ResolveErrorKind::Overlap
+    | ResolveErrorKind::CdsWithoutSites
+    | ResolveErrorKind::EmptyRule
+    | ResolveErrorKind::UnnamedBlock
+    | ResolveErrorKind::InvalidName
+    | ResolveErrorKind::RepeatedRuleName
+    | ResolveErrorKind::RepeatedName
+    | ResolveErrorKind::TooFewPartitions => &["alignment"],
+  };
+  argument_error(settings, message.clone())
+}
 
-  /// Build the partitions of each `--alignment` file from a scheme instead of `--partition` entries
-  ///
-  /// `codon-positions` makes the partitions `cp1`, `cp2` and `cp3` from codon positions 1, 2 and 3 of the CDSs of
-  /// `--annotation`, and `noncoding` from the other sites. `genes` makes one partition per CDS of `--annotation`,
-  /// named by the CDS, and `noncoding` from the other sites. Both need one `--annotation` file per `--alignment` file,
-  /// matched in list order, whose `##sequence-region` runs from 1 to the length of its alignment, because annotation
-  /// positions are alignment columns only for an alignment on that reference. Where CDSs overlap, the longest CDS owns
-  /// the shared sites and gives them their codon positions; a CDS whose sites all belong to longer CDSs gets no
-  /// partition. Every partition gets the model of `--model` and `--model-params`; with the default `infer`, each
-  /// partition fits its own model, subject to `--shared-params`. With two or more `--alignment` files, the partition
-  /// names start with the number of the file, for example `2/cp1`. A scheme needs the alphabet `nuc` and must make at
-  /// least two partitions over all files.
-  #[cfg_attr(
-    feature = "clap",
-    clap(
-      long,
-      value_enum,
-      value_name = "SCHEME",
-      conflicts_with = "partition",
-      hide_short_help = true,
-      help_heading = "Input data",
-    )
-  )]
-  pub partition_by: Option<PartitionScheme>,
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct PartitionItem {
+  pub(crate) label: AlignmentLabel,
+  pub(crate) coding: Option<CodingSource>,
+  pub(crate) rules: Option<Vec<RuleSpec>>,
+}
+
+impl PartitionItem {
+  fn annotation_path(&self) -> Option<&PathBuf> {
+    match (&self.rules, &self.coding) {
+      (Some(_), Some(CodingSource::Annotation(path))) => Some(path),
+      _ => None,
+    }
+  }
+
+  fn read_annotation(&self) -> Result<Option<Annotation>, Report> {
+    self
+      .annotation_path()
+      .map(|path| {
+        annotation_read_file(path).map_err(|report| {
+          argument_error(
+            &["alignment"],
+            format!(
+              "{}: annotation '{}': {}",
+              self.label.subject(),
+              path.display(),
+              report_to_string(&report)
+            ),
+          )
+        })
+      })
+      .transpose()
+  }
+
+  fn coding_view(&self, length: usize, annotation: Option<&Annotation>) -> Result<Option<CodingView>, Report> {
+    if self.rules.is_none() {
+      return Ok(None);
+    }
+    match (&self.coding, annotation) {
+      (Some(CodingSource::Annotation(path)), Some(annotation)) => {
+        coding_view(annotation, &path.display().to_string(), length, &self.label)
+          .map(Some)
+          .map_err(|error| resolve_argument_error(Report::new(error)))
+      },
+      (Some(CodingSource::ReadingFrame(frame)), _) => Ok(Some(reading_frame_view(frame.first_site(), length))),
+      (Some(CodingSource::Annotation(_)) | None, _) => Ok(None),
+    }
+  }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum CodingSource {
+  Annotation(PathBuf),
+  ReadingFrame(ReadingFrame),
 }
 
 pub struct ConfigPartitions {
-  entries: Vec<PartitionEntry>,
-  model: GtrModel,
-  alphabet: Option<AlphabetName>,
-  scheme: Option<PartitionScheme>,
+  items: Vec<PartitionItem>,
+  run: RunDefaults,
 }
 
 impl ConfigPartitions {
@@ -164,120 +177,76 @@ impl ConfigPartitions {
       .filter_map(|key| config.get(key).map(|value| (key.to_owned(), value.clone())))
       .collect();
     let PartitionSettings {
-      partition,
-      partition_by,
+      alignment,
       model,
       model_params,
       alphabet,
+      gamma_categories,
     } = from_json_value(&Value::Object(settings))?;
+    let run = ModelArgs { model, model_params };
     Ok(Self {
-      entries: partition_entries(&partition)?,
-      model: resolve_model(model, &model_params)?,
-      alphabet: alphabet.map(Into::into),
-      scheme: partition_by,
+      items: partition_items(&alignment, &run)?,
+      run: RunDefaults {
+        model: resolve_model(run.model, &run.model_params)?,
+        gamma_categories: gamma_categories.unwrap_or(NO_RATE_VARIATION),
+        alphabet: alphabet.map(Into::into),
+      },
     })
   }
 
-  pub fn resolve(&self, lengths: &[usize]) -> Result<Vec<PartitionPlan>, Report> {
-    if self.scheme.is_some() {
-      return Ok(vec![]);
+  pub fn resolve(
+    &self,
+    lengths: &[usize],
+    annotations: &[Option<Annotation>],
+  ) -> Result<Option<Vec<PartitionPlan>>, Report> {
+    let available = izip!(0.., &self.items)
+      .all(|(index, item)| item.annotation_path().is_none() || annotations.get(index).is_some_and(Option::is_some));
+    if !available {
+      return Ok(None);
     }
-    let ResolvedPartitions { plans, .. } = resolve_partitions(&self.entries, lengths, &self.model, self.alphabet)
-      .map_err(|report| partition_argument_error(report, !self.entries.is_empty()))?;
-    Ok(plans)
+    resolve_with_annotations(&self.items, lengths, annotations, &self.run)
+      .map(|RuleResolution { partitions, .. }| Some(partitions))
   }
 }
 
-pub fn partition_entries(specs: &[PartitionSpec]) -> Result<Vec<PartitionEntry>, Report> {
-  izip!(specs, 1..).map(|(spec, number)| spec.entry(number)).collect()
-}
-
-pub fn partition_argument_error(report: Report, has_entries: bool) -> Report {
-  let Some(PartitionError { kind, message }) = report.downcast_ref::<PartitionError>() else {
-    return report;
-  };
-  let settings: &[&str] = match (kind, has_entries) {
-    (PartitionErrorKind::Layout, true) => &["partition", "alignment"],
-    (PartitionErrorKind::Layout, false) => &["alignment"],
-    (PartitionErrorKind::Model, true) => &["partition", "alphabet"],
-    (PartitionErrorKind::Model, false) => &["model", "model_params", "alphabet"],
-  };
-  argument_error(settings, message.clone())
+fn resolve_with_annotations(
+  items: &[PartitionItem],
+  lengths: &[usize],
+  annotations: &[Option<Annotation>],
+  run: &RunDefaults,
+) -> Result<RuleResolution, Report> {
+  let views: Vec<Option<CodingView>> = izip!(0.., items, lengths)
+    .map(|(index, item, &length)| item.coding_view(length, annotations.get(index).and_then(Option::as_ref)))
+    .try_collect()?;
+  let rules = izip!(items, lengths, &views)
+    .map(|(item, &length, view)| AlignmentRules {
+      alignment: item.label.clone(),
+      length,
+      coding: view.as_ref(),
+      rules: item.rules.as_deref(),
+    })
+    .collect_vec();
+  resolve_rules(&rules, run).map_err(resolve_argument_error)
 }
 
 #[derive(Default, Deserialize)]
 #[deser(default, deny_unknown_fields)]
 struct PartitionSettings {
-  partition: Vec<PartitionSpec>,
-  partition_by: Option<PartitionScheme>,
+  alignment: Vec<AlignmentItem>,
   model: Option<GtrModelNameCli>,
   model_params: Vec<String>,
   alphabet: Option<AlphabetNameCli>,
+  gamma_categories: Option<NonZeroUsize>,
 }
 
 impl PartitionSettings {
-  const KEYS: [&str; 5] = ["partition", "partition_by", "model", "model_params", "alphabet"];
-}
-
-#[cfg(feature = "clap")]
-fn parse_partition_spec(text: &str) -> Result<PartitionSpec, String> {
-  yaml_read_str(text).map_err(|report| report_to_string(&report))
-}
-
-/// One partition: a set of sites of one `--alignment` file and its substitution model
-#[derive(Debug, Clone, Default, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
-#[deser(skip_serializing_optionals)]
-#[schemars(transform = skip_serializing_optionals)]
-#[schemars(deny_unknown_fields)]
-#[deser(default, deny_unknown_fields)]
-pub struct PartitionSpec {
-  /// Name of the partition in outputs and messages
-  pub name: Option<String>,
-
-  /// Number of the alignment file in the `--alignment` list (1, 2, ...); may be left out when the list has one file
-  #[schemars(range(min = 1))]
-  pub alignment: Option<usize>,
-
-  /// Sites of the partition, as site ranges numbered from 1: `a`, `a-b`, or `a-b\k` for every k-th site from a to b
-  ///
-  /// Left out, the partition takes every site of its alignment that no other entry takes.
-  pub sites: Option<Vec<SiteRange>>,
-
-  /// Substitution model of the partition
-  #[schemars(transform = documented_default(&MODEL_DEFAULT))]
-  pub model: Option<GtrModelNameCli>,
-
-  /// Parameters of the model of the partition, as the `key=value` items of `--model-params`, for example `kappa=4`
-  pub model_params: Option<Vec<String>>,
-}
-
-impl PartitionSpec {
-  fn entry(&self, number: usize) -> Result<PartitionEntry, Report> {
-    let label = partition_label(number, self.name.as_deref());
-    let model = parse_model_params(
-      self.model.unwrap_or(MODEL_DEFAULT),
-      self.model_params.as_deref().unwrap_or_default(),
-      ModelSource::Entry { label: &label },
-    )?;
-    Ok(PartitionEntry {
-      name: self.name.clone(),
-      alignment: self.alignment,
-      sites: self.sites.clone(),
-      model,
-    })
-  }
-}
-
-fn warn_partition_names(duplicate_names: &[String], log: &dyn LogSink) {
-  warn_duplicate_names(
-    log,
-    RunWarningKind::DuplicatePartitionNames,
-    "More than one partition entry is named",
-    "TreeTime tells these partitions apart by their numbers.",
-    duplicate_names,
-  );
+  const KEYS: [&str; 5] = ["alignment", "model", "model_params", "alphabet", "gamma_categories"];
 }
 
 fn layout_summary(layout: &PartitionLayout) -> String {
-  format!("alignment {}, {} sites", layout.alignment, layout.columns.len())
+  format!(
+    "{}, {}",
+    layout.alignment_label().subject(),
+    counted(layout.columns.len(), "site")
+  )
 }

@@ -143,7 +143,6 @@ mod tests {
   #[rstest]
   #[case::conflict(    "clock", "keep_root: true\nreroot: oldest\n",   "error: invalid configuration: `keep_root` cannot be used together with `reroot`")]
   #[case::unknown_key( "clock", "definitely_not_a_real_field: 1\n",   "error: invalid configuration: unknown field `definitely_not_a_real_field`")]
-  #[case::partition_and_model("ancestral", "partition:\n  - {name: all}\nmodel: jc69\n", "error: invalid configuration: `model` cannot be used together with `partition`")]
   #[trace]
   fn test_cli_invalid_config_file_is_a_usage_error(#[case] command: &str, #[case] text: &str, #[case] first_line: &str) {
     let dir = tempdir().unwrap();
@@ -301,9 +300,7 @@ mod tests {
         "--tree",
         &tree,
         "--alignment",
-        &alignment,
-        "--annotation",
-        &annotation,
+        &format!("{{path: '{alignment}', annotation: '{annotation}'}}"),
         "--translations",
         &format!("{tr}/%GENE.fasta"),
         "--output-translations",

@@ -5,6 +5,7 @@ use crate::config::choices::{ActiveChoice, active_choices};
 use crate::config::code::{ConfigCode, config_code};
 use crate::run_checks::{CheckContext, ConfigRejection, RunCheck, rejection_messages, run_checks};
 use app_commands::command::AppCommand;
+use app_commands::commands::shared::alignment::ALIGNMENT_ITEM_PATH_KEY;
 use app_commands::commands::shared::argument_error::ArgumentError;
 use app_commands::config::resolve_paths::resolve_config_paths_where;
 use app_commands::config::settings::has_path;
@@ -17,6 +18,7 @@ use eyre::Report;
 use schemars::JsonSchema;
 use serde_json::{Map, Value};
 use std::collections::BTreeSet;
+use std::iter;
 use std::mem;
 use std::path::{Path, PathBuf};
 use strum::IntoEnumIterator;
@@ -41,7 +43,7 @@ pub fn check_config(request: &CheckConfigRequest) -> CheckConfigResponse {
     let (text, document) = with_replaced_inputs(&settings, &request.text, document, &request.replace_inputs)?;
     let mut text_keys = top_level_keys(&document);
     text_keys.retain(|key| !request.replace_inputs.contains_key(key));
-    let (text, document) = with_inputs(&settings, &text, document, &request.inputs)?;
+    let (text, document) = with_inputs(command, &settings, &text, document, &request.inputs)?;
     Ok((text, text_keys, command.config_over_defaults(&document)?))
   });
   let (text, text_keys, config) = match prepared {
@@ -234,14 +236,45 @@ fn with_replaced_inputs(
     Value::Null => Map::new(),
     _ => return make_error!("a command configuration must be a mapping of settings"),
   };
-  for (key, value) in replacements {
-    document_settings.insert(key.clone(), value.clone());
+  for (key, replacement) in replacements {
+    let value = match document_settings.remove(key) {
+      Some(current) => with_replaced_paths(current, replacement),
+      None => replacement.clone(),
+    };
+    document_settings.insert(key.clone(), value);
   }
   let document = Value::Object(document_settings);
   Ok((yaml_document(&document)?, document))
 }
 
+fn with_replaced_paths(current: Value, replacement: &Value) -> Value {
+  match (current, replacement) {
+    (Value::Array(items), Value::Array(replacements)) => Value::Array(
+      items
+        .into_iter()
+        .map(Some)
+        .chain(iter::repeat(None))
+        .zip(replacements)
+        .map(|(item, replacement)| match item {
+          Some(item) => with_replaced_paths(item, replacement),
+          None => replacement.clone(),
+        })
+        .collect(),
+    ),
+    (Value::Object(mut fields), Value::String(path)) => {
+      fields.insert(ALIGNMENT_ITEM_PATH_KEY.to_owned(), Value::String(path.clone()));
+      Value::Object(fields)
+    },
+    (Value::Object(mut fields), Value::Object(replaced)) => {
+      fields.extend(replaced.iter().map(|(key, value)| (key.clone(), value.clone())));
+      Value::Object(fields)
+    },
+    (_, replacement) => replacement.clone(),
+  }
+}
+
 fn with_inputs(
+  command: AppCommand,
   settings: &[SettingSpec],
   text: &str,
   mut document: Value,
@@ -250,12 +283,16 @@ fn with_inputs(
   let Value::Object(document_settings) = &mut document else {
     return Ok((text.to_owned(), document));
   };
+  let schema = command.config_schema();
   let mut added = String::new();
   for spec in settings {
     if spec.role != SettingRole::Input || document_settings.contains_key(&spec.key) {
       continue;
     }
-    if let Some(value) = inputs.get(&spec.key).filter(|value| has_path(value)) {
+    let Some(value) = inputs.get(&spec.key) else {
+      continue;
+    };
+    if has_path(schema.as_value(), &spec.key, value)? {
       added.push_str(&yaml_text(&spec.key, value)?);
       added.push('\n');
       document_settings.insert(spec.key.clone(), value.clone());

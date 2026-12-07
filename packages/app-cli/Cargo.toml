@@ -74,6 +74,7 @@ axum = { workspace = true }
 napi = { workspace = true }
 pretty_assertions = { workspace = true }
 rstest = { workspace = true }
+shlex = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["full"] }
 tokio-util = { workspace = true }

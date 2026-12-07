@@ -364,6 +364,7 @@ mod tests {
   const PIPELINE_FOLDER: &str = "/pipeline";
 
   use super::*;
+  use app_commands::commands::shared::alignment::AlignmentItem;
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use serde_json::json;
@@ -467,7 +468,9 @@ mod tests {
       panic!("expected optimize step");
     };
     assert_eq!(
-      vec![PathBuf::from("/pipeline/tmp/run/tt/timetree.sequences.fasta")],
+      vec![AlignmentItem::from_path(
+        "/pipeline/tmp/run/tt/timetree.sequences.fasta"
+      )],
       args.alignment.alignment
     );
   }
@@ -493,7 +496,7 @@ mod tests {
     let config = json!({
       "output_all": "tmp/run",
       "steps": [
-        { "name": "anc", "ancestral": { "alignment": ["a.fasta"], "tree": "in.nwk", "translations": "tr/{cds}.fasta", "annotation": ["genes.gff"], "output_translations": "out/{cds}.fasta" } },
+        { "name": "anc", "ancestral": { "alignment": [{ "path": "a.fasta", "annotation": "genes.gff" }], "tree": "in.nwk", "translations": "tr/{cds}.fasta", "output_translations": "out/{cds}.fasta" } },
         { "name": "anc2", "ancestral": { "alignment": ["a.fasta"], "tree": "{{ steps.anc.outputs.translations }}" } }
       ]
     });

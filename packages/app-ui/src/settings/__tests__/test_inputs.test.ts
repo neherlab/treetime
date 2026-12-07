@@ -6,9 +6,9 @@ import { withSetting } from "../json";
 describe("inputs", () => {
   test("the inputs of an earlier run become settings with their recorded paths", () => {
     const inputs = [
-      { setting: "tree", path: "/runs/a/inputs/tree.nwk", size: 1, sha256: "x" },
-      { setting: "alignment", path: "/runs/a/inputs/one.fasta", size: 1, sha256: "y" },
-      { setting: "alignment", path: "/runs/a/inputs/two.fasta", size: 1, sha256: "z" },
+      { setting: "tree", pointer: "/tree", path: "/runs/a/inputs/tree.nwk", size: 1, sha256: "x" },
+      { setting: "alignment", pointer: "/alignment/0", path: "/runs/a/inputs/one.fasta", size: 1, sha256: "y" },
+      { setting: "alignment", pointer: "/alignment/1", path: "/runs/a/inputs/two.fasta", size: 1, sha256: "z" },
     ];
 
     expect(runInputAssignments("ancestral", inputs)).toStrictEqual([

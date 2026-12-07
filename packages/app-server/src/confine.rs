@@ -1,5 +1,6 @@
 use app_backend::runs::inputs::template_input_paths;
 use app_commands::command::AppCommand;
+use app_commands::config::input_paths::visit_input_paths;
 use app_commands::config::properties::{PathRole, setting_properties};
 use eyre::{Report, WrapErr};
 use itertools::Itertools;
@@ -26,49 +27,24 @@ impl PathPolicy {
     let Value::Object(settings) = config else {
       return make_error!("a command configuration must be a mapping of settings");
     };
-    let properties = setting_properties(command.config_schema().as_value())?;
-
-    for property in &properties {
-      match property.path_role {
-        Some(PathRole::Input) => {
-          if let Some(value) = settings.get_mut(&property.key) {
-            self.confine_value(&property.key, value)?;
-          }
-        },
-        Some(PathRole::InputTemplate | PathRole::Output) | None => {},
+    let schema = command.config_schema();
+    visit_input_paths(schema.as_value(), settings, |place, path| {
+      if place.role == PathRole::Input {
+        *path = self
+          .confine_path(&place.setting, Path::new(path.as_str()))?
+          .to_string_lossy()
+          .into_owned();
       }
-    }
+      Ok(())
+    })?;
 
-    for property in properties
+    for property in setting_properties(schema.as_value())?
       .iter()
       .filter(|property| property.path_role == Some(PathRole::InputTemplate))
     {
       self.confine_template(&property.key, settings)?;
     }
 
-    Ok(())
-  }
-
-  fn confine_value(&self, setting: &str, value: &mut Value) -> Result<(), Report> {
-    match value {
-      Value::String(path) => {
-        *path = self
-          .confine_path(setting, Path::new(path))?
-          .to_string_lossy()
-          .into_owned();
-      },
-      Value::Array(items) => {
-        for item in items {
-          if let Value::String(path) = item {
-            *path = self
-              .confine_path(setting, Path::new(path))?
-              .to_string_lossy()
-              .into_owned();
-          }
-        }
-      },
-      _ => {},
-    }
     Ok(())
   }
 

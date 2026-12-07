@@ -49,11 +49,11 @@ mod tests {
         tree: tree.map(PathBuf::from),
       },
       alignment: AlignmentArgs {
-        alignment: paths(alignment),
+        alignment: paths(alignment).into_iter().map(Into::into).collect(),
       },
       segments: SegmentArgs {
         segment_trees: paths(segment_trees),
-        segment_alignments: paths(segment_alignments),
+        segment_alignments: paths(segment_alignments).into_iter().map(Into::into).collect(),
       },
       method_anc: MethodAncArgs {
         method_anc: MethodAncestralCli::Parsimony,
@@ -104,7 +104,7 @@ mod tests {
     let args = TreetimeAncestralArgs::try_from(TreetimeAncestralArgsRaw {
       segments: SegmentArgs {
         segment_trees: segment_files("tree", "nwk"),
-        segment_alignments: segment_files("aln", "fasta"),
+        segment_alignments: segment_files("aln", "fasta").into_iter().map(Into::into).collect(),
       },
       reconstructed_fasta_output: ReconstructedFastaOutputArgs {
         output_sequences: Some(template),
@@ -142,7 +142,7 @@ mod tests {
         tree: Some(toy(&format!("tree_{segment}.nwk"))),
       },
       alignment: AlignmentArgs {
-        alignment: vec![toy(&format!("aln_{segment}.fasta"))],
+        alignment: vec![toy(&format!("aln_{segment}.fasta")).into()],
       },
       reconstructed_fasta_output: ReconstructedFastaOutputArgs {
         output_sequences: Some(path.clone()),

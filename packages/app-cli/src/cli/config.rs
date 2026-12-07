@@ -150,6 +150,7 @@ mod tests {
     use app_commands::commands::mugration::args::TreetimeMugrationArgsRaw;
     use app_commands::commands::optimize::args::TreetimeOptimizeArgsRaw;
     use app_commands::commands::prune::args::TreetimePruneArgsRaw;
+    use app_commands::commands::shared::alignment::AlignmentItem;
     use app_commands::commands::timetree::args::TreetimeTimetreeArgsRaw;
     use app_commands::commands::timetree::coalescent::CoalescentArg;
     use app_commands::config::source::InvalidConfig;
@@ -287,7 +288,10 @@ mod tests {
       assert_eq!(
         (
           Some(dir.path().join("tree.nwk")),
-          vec![dir.path().join("aln.fasta.xz"), PathBuf::from("/data/other.fasta")],
+          vec![
+            AlignmentItem::from_path(dir.path().join("aln.fasta.xz")),
+            AlignmentItem::from_path("/data/other.fasta")
+          ],
           Some(PathBuf::from("metadata.tsv")),
           Some(dir.path().join("out"))
         ),

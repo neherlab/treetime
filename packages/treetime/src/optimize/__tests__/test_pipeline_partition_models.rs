@@ -75,11 +75,11 @@ mod tests {
     use crate::optimize::params::{BranchOptMethod, InitialGuessMode, OptimizeLoopSettings, TopologyOps};
     use crate::optimize::partition_rates::PartitionRates;
     use crate::optimize::pipeline::{OptimizeInput, OptimizeOutput, OptimizeParams, run};
-    use crate::partition::resolve::{PartitionEntry, resolve_partitions};
     use crate::partition::split::SequenceInput;
     use crate::progress::NoopProgress;
     use crate::seq::alignment::SequenceSource;
     use crate::test_utils::{Columns, TestDataset, leaf_seq_inputs, sequence_source, split_at_gap_free_column};
+    use crate::test_utils::{SiteEntry, site_entry_plans};
     use eyre::Report;
     use itertools::{Itertools, izip};
     use std::path::PathBuf;
@@ -129,16 +129,15 @@ mod tests {
         })
         .collect::<Result<Vec<_>, Report>>()?;
       let entries = izip!(1.., models)
-        .map(|(alignment, model)| PartitionEntry {
+        .map(|(alignment, model)| SiteEntry {
           name: None,
-          alignment: Some(alignment),
+          alignment,
           sites: None,
           model: model.clone(),
-          codon_positions: None,
         })
         .collect_vec();
       let lengths = alignments.iter().map(|alignment| alignment.length).collect_vec();
-      let partitions = resolve_partitions(&entries, &lengths, &GtrModel::Infer, None, NO_RATE_VARIATION)?.plans;
+      let partitions = site_entry_plans(&entries, &lengths, &GtrModel::Infer, None, NO_RATE_VARIATION)?;
       let params = OptimizeParams {
         dense: Some(true),
         initial_guess: InitialGuessMode::Never,

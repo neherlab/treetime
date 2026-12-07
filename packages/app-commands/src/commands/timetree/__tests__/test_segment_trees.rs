@@ -35,7 +35,7 @@ mod tests {
           .collect(),
         segment_alignments: SEGMENTS
           .iter()
-          .map(|segment| toy(&format!("aln_{segment}.fasta")))
+          .map(|segment| toy(&format!("aln_{segment}.fasta")).into())
           .collect(),
       },
       metadata: MetadataArgs {

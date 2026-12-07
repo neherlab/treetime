@@ -155,7 +155,7 @@ mod tests {
     ) -> Result<(Vec<ClockRegressionResult>, ClockModel), Report> {
       let mut raw = TreetimeTimetreeArgsRaw {
         alignment: AlignmentArgs {
-          alignment: vec![zika_dir().join("aln.fasta.xz")],
+          alignment: vec![zika_dir().join("aln.fasta.xz").into()],
         },
         tree: TreeArgs {
           tree: Some(zika_dir().join("tree.nwk")),

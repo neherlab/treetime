@@ -1,3 +1,4 @@
+use crate::config::input_paths::nested_path_role;
 use crate::config::schema::SCHEMA_KEY;
 use crate::config::source::escape_pointer;
 use eyre::Report;
@@ -26,15 +27,8 @@ pub fn setting_properties(schema: &Value) -> Result<Vec<SettingProperty>, Report
           "config key `{key}` holds a group of settings: every setting of a command must be a top-level key of its config"
         );
       }
-      let path_role = property
-        .get(PATH_ROLE_KEY)
-        .and_then(Value::as_str)
-        .map(|role| {
-          role
-            .parse()
-            .map_err(|err| make_report!("unknown `{PATH_ROLE_KEY}` value `{role}` at `{schema_pointer}`: {err}"))
-        })
-        .transpose()?;
+      let path_role = nested_path_role(schema, property)
+        .map_err(|report| make_report!("at `{schema_pointer}`: {report}"))?;
       Ok(SettingProperty {
         key: key.clone(),
         schema_pointer,
@@ -50,7 +44,7 @@ pub struct SettingProperty {
   pub path_role: Option<PathRole>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, EnumString)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, EnumString)]
 #[strum(serialize_all = "kebab-case")]
 pub enum PathRole {
   Input,

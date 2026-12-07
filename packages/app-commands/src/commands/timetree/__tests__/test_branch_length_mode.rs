@@ -92,7 +92,7 @@ mod tests {
     let alignment = with_alignment.then(|| dir.join("aln.fasta.xz"));
     let args = TreetimeTimetreeArgs::try_from(TreetimeTimetreeArgsRaw {
       alignment: AlignmentArgs {
-        alignment: alignment.into_iter().collect(),
+        alignment: alignment.into_iter().map(Into::into).collect(),
       },
       tree: TreeArgs {
         tree: Some(dir.join("tree.nwk")),
@@ -134,7 +134,7 @@ mod tests {
     let dir = project_root().join("data").join(dataset);
     let args = TreetimeTimetreeArgs::try_from(TreetimeTimetreeArgsRaw {
       alignment: AlignmentArgs {
-        alignment: vec![dir.join("aln.fasta.xz")],
+        alignment: vec![dir.join("aln.fasta.xz").into()],
       },
       tree: TreeArgs {
         tree: Some(dir.join("tree.nwk")),
@@ -176,7 +176,7 @@ mod tests {
       let sequence_length = alignment.is_none().then_some(1000);
       let args = TreetimeTimetreeArgs::try_from(TreetimeTimetreeArgsRaw {
         alignment: AlignmentArgs {
-          alignment: alignment.into_iter().collect(),
+          alignment: alignment.into_iter().map(Into::into).collect(),
         },
         tree: TreeArgs { tree: Some(tree) },
         metadata: MetadataArgs {

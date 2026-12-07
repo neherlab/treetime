@@ -44,7 +44,7 @@ mod tests {
     fs::write(&translation_path, TRANSLATION).wrap_err("When writing the translation fixture")?;
     let args = TreetimeAncestralArgs::try_from(TreetimeAncestralArgsRaw {
 alignment: AlignmentArgs {
-        alignment: vec![fasta_path],
+        alignment: vec![fasta_path.into()],
       },
 tree: TreeArgs { tree: Some(tree_path) },
 model_args: ModelArgs {

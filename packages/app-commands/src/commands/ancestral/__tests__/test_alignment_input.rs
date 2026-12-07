@@ -33,7 +33,7 @@ mod tests {
         tree: Some(PathBuf::from("tree.nwk")),
       },
       alignment: AlignmentArgs {
-        alignment: vec![PathBuf::from("-"), PathBuf::from("-")],
+        alignment: vec![PathBuf::from("-").into(), PathBuf::from("-").into()],
       },
       reconstructed_fasta_output: ReconstructedFastaOutputArgs {
         output_sequences: Some(PathBuf::from("out.{alignment}.fasta")),

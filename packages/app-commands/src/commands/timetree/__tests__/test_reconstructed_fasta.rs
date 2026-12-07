@@ -192,7 +192,7 @@ mod tests {
 
       let mut raw = TreetimeTimetreeArgsRaw {
         alignment: AlignmentArgs {
-          alignment: vec![root.join("data/flu/h3n2/20/aln.fasta.xz")],
+          alignment: vec![root.join("data/flu/h3n2/20/aln.fasta.xz").into()],
         },
         tree: TreeArgs {
           tree: Some(root.join("data/flu/h3n2/20/tree.nwk")),

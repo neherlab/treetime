@@ -2,7 +2,7 @@
 mod tests {
   use crate::gtr::get_gtr::{GtrModel, GtrModelName};
   use crate::partition::resolve::{AlignmentRules, RuleResolution, resolve_rules};
-  use crate::partition::resolve_error::{ResolveError, ResolveErrorKind, ResolveFix};
+  use crate::partition::resolve_error::{LabelAxis, ResolveError, ResolveErrorKind, ResolveFix};
   use crate::partition::rules::{Axis, RuleSpec};
   use crate::progress::{RunWarning, RunWarningKind};
   use crate::test_utils::{RULES_GFF3, gff3_coding_view, partitions_summary};
@@ -99,10 +99,10 @@ mod tests {
     error_of(ResolveErrorKind::Overlap, Some(2), None,
       "alignment 1: partition rules 1 ('x') and 2 both select site 10 (CDS 'A', codon position 2)"))]
   #[case::unknown_cds(Fixture::Gff3(RULES_GFF3, 40), vec![cds(labels(&[&["a"]])), cds(Axis::Rest)],
-    error_of(ResolveErrorKind::UnknownLabel, Some(1), Some(ResolveFix::ReplaceLabel { label: "a".to_owned(), suggestion: "A".to_owned() }),
+    error_of(ResolveErrorKind::UnknownLabel, Some(1), Some(ResolveFix::ReplaceLabel { axis: LabelAxis::Cds, label: "a".to_owned(), suggestion: "A".to_owned() }),
       "alignment 1, partition rule 1: CDS 'a' is not in annotation.gff3; did you mean 'A'? The file has 4 CDSs: A, B, C, and 1 more"))]
   #[case::gene_name(Fixture::Gff3(RULES_GFF3, 40), vec![cds(labels(&[&["gA"]])), cds(Axis::Rest)],
-    error_of(ResolveErrorKind::UnknownLabel, Some(1), Some(ResolveFix::ReplaceLabel { label: "gA".to_owned(), suggestion: "A".to_owned() }),
+    error_of(ResolveErrorKind::UnknownLabel, Some(1), Some(ResolveFix::ReplaceLabel { axis: LabelAxis::Cds, label: "gA".to_owned(), suggestion: "A".to_owned() }),
       "alignment 1, partition rule 1: CDS 'gA' is not in annotation.gff3; 'gA' is a gene, and its CDS is 'A'. The file has 4 CDSs: A, B, C, and 1 more"))]
   #[case::rejected_cds(Fixture::Gff3(RULES_GFF3, 40), vec![cds(labels(&[&["Bad"]])), cds(Axis::Rest)],
     error_of(ResolveErrorKind::RejectedCds, Some(1), None,
@@ -134,6 +134,9 @@ mod tests {
   #[case::uncovered_coding(Fixture::Gff3(RULES_GFF3, 40), vec![named("x", cds(labels(&[&["A"]])))],
     error_of(ResolveErrorKind::UncoveredSites, None, Some(ResolveFix::AddCdsRest),
       "alignment 1: no partition rule selects 15 coding sites, the first at 17 (CDS 'C', codon position 3): add a rule for them, or 'cds: rest'"))]
+  #[case::uncovered_coding_without_resolving_fix(Fixture::Gff3(RULES_GFF3, 40), vec![coding(labels(&[&["A"]]), None, positions(&[&[3]]))],
+    error_of(ResolveErrorKind::UncoveredSites, None, None,
+      "alignment 1: no partition rule selects 23 coding sites, the first at 3 (CDS 'A', codon position 1): add a rule for them"))]
   #[case::uncovered_sites(Fixture::None(40), vec![sites(&["1-30"])],
     error_of(ResolveErrorKind::UncoveredSites, None, None,
       "alignment 1: no partition rule selects 10 sites, the first at 31: add a rule for them, or a rule without selecting keys, which takes the remaining sites"))]
@@ -141,7 +144,7 @@ mod tests {
     error_of(ResolveErrorKind::UnknownLabel, Some(1), None,
       "alignment 1, partition rule 1: CDS 'D' has no peptide 'p1'. CDS 'D' has no peptides"))]
   #[case::peptide_typo(Fixture::Gff3(RULES_GFF3, 40), vec![coding(labels(&[&["A"]]), Some(labels(&[&["P1"]])), Axis::All), fallback()],
-    error_of(ResolveErrorKind::UnknownLabel, Some(1), Some(ResolveFix::ReplaceLabel { label: "P1".to_owned(), suggestion: "p1".to_owned() }),
+    error_of(ResolveErrorKind::UnknownLabel, Some(1), Some(ResolveFix::ReplaceLabel { axis: LabelAxis::Peptides, label: "P1".to_owned(), suggestion: "p1".to_owned() }),
       "alignment 1, partition rule 1: CDS 'A' has no peptide 'P1'; did you mean 'p1'? CDS 'A' has 2 peptides: p1, p2"))]
   #[case::two_rest_axes(Fixture::Gff3(RULES_GFF3, 40), vec![coding(Axis::Rest, None, Axis::Rest)],
     error_of(ResolveErrorKind::RuleForm, Some(1), None,
@@ -159,7 +162,7 @@ mod tests {
     error_of(ResolveErrorKind::RuleForm, Some(1), None,
       "alignment 1, partition rule 1: the site range '30-41' ends after the last site 40 of the alignment"))]
   #[case::typo_before_uncovered_sites_and_empty_rule(Fixture::Gff3(RULES_GFF3, 40), vec![coding(labels(&[&["a"]]), None, positions(&[&[1, 2]])), coding(labels(&[&["A"]]), None, positions(&[&[3]])), cds(labels(&[&["C"]]))],
-    error_of(ResolveErrorKind::UnknownLabel, Some(1), Some(ResolveFix::ReplaceLabel { label: "a".to_owned(), suggestion: "A".to_owned() }),
+    error_of(ResolveErrorKind::UnknownLabel, Some(1), Some(ResolveFix::ReplaceLabel { axis: LabelAxis::Cds, label: "a".to_owned(), suggestion: "A".to_owned() }),
       "alignment 1, partition rule 1: CDS 'a' is not in annotation.gff3; did you mean 'A'? The file has 4 CDSs: A, B, C, and 1 more"))]
   #[trace]
   fn test_resolve_rules_errors(#[case] fixture: Fixture, #[case] rules: Vec<RuleSpec>, #[case] expected: ResolveError) {
@@ -197,6 +200,12 @@ mod tests {
         coding: None,
         rules: None,
       },
+      AlignmentRules {
+        alignment: alignment(4, Some("ref")),
+        length: 4,
+        coding: None,
+        rules: None,
+      },
     ];
     let RuleResolution { partitions, .. } = resolve_rules(&items, &run()).unwrap();
     let expected = indoc! {"
@@ -204,11 +213,13 @@ mod tests {
       2 ha/noncoding rule - cp 123 cds - sites 10-12
       3 na/NA rule 1 cp 123 cds NA sites 4-12
       4 na/noncoding rule - cp 123 cds - sites 1-3
-      5 3 rule - cp - cds - sites 1-5"};
+      5 3 rule - cp - cds - sites 1-5
+      6 ref rule - cp - cds - sites 1-4"};
     assert_eq!(
       expected,
       partitions_summary(&partitions),
-      "full names carry the alignment label in a run of several items; a whole-file item is named by its label"
+      "full names carry the alignment label in a run of several items; the full name of a whole-file partition is \
+       its alignment label, the item number without an item name (S4)"
     );
   }
 
@@ -237,6 +248,7 @@ mod tests {
       ResolveErrorKind::UnknownLabel,
       Some(1),
       Some(ResolveFix::ReplaceLabel {
+        axis: LabelAxis::Cds,
         label: "HA".to_owned(),
         suggestion: "NA".to_owned(),
       }),

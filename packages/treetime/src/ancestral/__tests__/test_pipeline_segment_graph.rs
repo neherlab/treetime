@@ -6,7 +6,7 @@ mod tests {
   use crate::gtr::gamma::NO_RATE_VARIATION;
   use crate::gtr::get_gtr::{GtrModel, JC69Params};
   use crate::partition::marginal::sample::SampleMode;
-  use crate::partition::resolve::{PartitionEntry, PartitionPlan, resolve_partitions};
+  use crate::partition::resolve::PartitionPlan;
   use crate::partition::sites::SiteRange;
   use crate::partition::split::SequenceInput;
   use crate::progress::NoopProgress;
@@ -14,6 +14,7 @@ mod tests {
   use crate::seq::mutation::Mutation;
   use crate::seq::sink::{SeqItem, SeqSink, SeqStream, SeqTrack};
   use crate::test_utils::{NUC_ALPHABET, complete_sequence_source};
+  use crate::test_utils::{SiteEntry, site_entry_plans};
   use eyre::Report;
   use itertools::{Itertools, iproduct};
   use pretty_assertions::assert_eq;
@@ -329,19 +330,18 @@ mod tests {
       },
       SiteModel::OddEvenPartitions => {
         let lengths = sources.iter().map(|source| source.length).collect_vec();
-        let entries: Vec<PartitionEntry> = iproduct!(lengths.iter().enumerate(), [1, 2])
+        let entries: Vec<SiteEntry> = iproduct!(lengths.iter().enumerate(), [1, 2])
           .map(|((index, length), first)| {
-            Ok(PartitionEntry {
+            Ok(SiteEntry {
               name: None,
-              alignment: Some(index + 1),
+              alignment: index + 1,
               sites: Some(vec![SiteRange::from_str(&format!("{first}-{length}\\2"))?]),
               model: model.clone(),
-              codon_positions: None,
             })
           })
           .try_collect::<_, _, Report>()?;
         let alphabet = sources.first().map(|source| source.alphabet.name());
-        let partitions = resolve_partitions(&entries, &lengths, model, alphabet, NO_RATE_VARIATION)?.plans;
+        let partitions = site_entry_plans(&entries, &lengths, model, alphabet, NO_RATE_VARIATION)?;
         Ok(SequenceInput {
           alignments: sources,
           partitions,

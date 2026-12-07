@@ -2,7 +2,6 @@
 mod tests {
   use crate::alphabet::alphabet::{Alphabet, AlphabetName};
   use crate::cancel::NoopCancel;
-  use crate::partition::resolve::resolve_partition_layouts;
   use crate::partition::result::AlignmentSequences;
   use crate::progress::NoopProgress;
   use crate::prune::pipeline::{PruneInput, PruneOutput, PruneParams, run};
@@ -10,6 +9,7 @@ mod tests {
   use crate::seq::mutation::{Mutation, MutationTrack, Sub};
   use crate::test_utils::find_edge_key;
   use crate::test_utils::leaf_seq_inputs;
+  use crate::test_utils::whole_layouts;
   use eyre::Report;
   use helpers::*;
   use itertools::Itertools;
@@ -78,7 +78,7 @@ mod tests {
       let input = PruneInput {
         graph: parsed.graph,
         names,
-        layouts: resolve_partition_layouts(&[], &[source.length])?.layouts,
+        layouts: whole_layouts(&[source.length])?,
         alignments: vec![source],
         branch_lengths: parsed.branch_lengths,
       };

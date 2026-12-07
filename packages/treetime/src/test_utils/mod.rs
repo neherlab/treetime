@@ -43,7 +43,9 @@ pub(crate) use marginal::{
   sparse_topology_partition, sparse_topology_partitions, whole_alignment_set,
 };
 pub(crate) use mutation_counts::{changing_counts, changing_other_counts, unchanging_counts};
-pub(crate) use partitions::{codon_partition_set, codon_positions_input, ranged_partition_set};
+pub(crate) use partitions::{
+  SiteEntry, codon_partition_set, codon_positions_input, ranged_partition_set, site_entry_plans, whole_layouts,
+};
 pub(crate) use poisson_cherry::PoissonCherry;
 pub(crate) use progress::RecordingLog;
 pub(crate) use rate_profile::FrozenRateState;

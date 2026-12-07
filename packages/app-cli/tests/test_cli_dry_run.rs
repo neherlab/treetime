@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
   use helpers::{ALIGNMENT, Run, TREE, path_in, planned_lines, treetime_in, write_file, yaml_block};
-  use indoc::indoc;
+  use indoc::{formatdoc, indoc};
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use tempfile::tempdir;
@@ -119,7 +119,7 @@ mod tests {
   }
 
   #[test]
-  fn test_cli_dry_run_prints_partition_entries_as_written() {
+  fn test_cli_dry_run_prints_partition_rules_as_written() {
     let dir = tempdir().unwrap();
     let dry_run = treetime_in(
       dir.path(),
@@ -128,34 +128,32 @@ mod tests {
         "--tree",
         "missing.nwk",
         "--alignment",
-        "missing.fasta",
-        "--partition",
-        r"{name: cp3, sites: ['3-1500\3'], model: hky85, model_params: ['kappa=4']}",
-        "--partition",
-        "{name: rest}",
+        r"{path: missing.fasta, partitions: [{name: cp3, sites: ['3-1500\3'], model: hky85, model_params: ['kappa=4']}, {name: rest}]}",
         "--output-all",
         "out",
         "--dry-run",
       ],
     );
-    let expected = indoc! {r#"
-      partition:
-        - name: "cp3"
-          sites:
-            - "3-1500\\3"
-          model: "hky85"
-          model_params:
-            - "kappa=4"
-        - name: "rest"
-    "#};
+    let expected = formatdoc! {r#"
+      alignment:
+        - path: "{}"
+          partitions:
+            - name: "cp3"
+              sites:
+                - "3-1500\\3"
+              model: "hky85"
+              model_params:
+                - "kappa=4"
+            - name: "rest"
+    "#, path_in(dir.path(), "missing.fasta")};
     write_file(dir.path(), "run.yaml", &dry_run.stdout);
     let again = treetime_in(dir.path(), &["ancestral", "--config", "run.yaml", "--dry-run"]);
     assert_eq!(
-      (Some(0), String::new(), expected.to_owned(), dry_run.stdout.clone()),
+      (Some(0), String::new(), expected, dry_run.stdout.clone()),
       (
         dry_run.code,
         dry_run.stderr,
-        yaml_block(&dry_run.stdout, "partition"),
+        yaml_block(&dry_run.stdout, "alignment"),
         again.stdout
       )
     );
@@ -163,8 +161,8 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::names_from_annotation(&["--annotation", "genes.gff"],          &["aa/{cds}.fasta"])]
-  #[case::names_from_selection( &["--cds-selection", "S", "N"],          &["aa/N.fasta", "aa/S.fasta"])]
+  #[case::names_from_annotation(&["--alignment", "{path: aln.fasta, annotation: genes.gff}"], &["aa/{cds}.fasta"])]
+  #[case::names_from_selection( &["--alignment", "aln.fasta", "--cds-selection", "S", "N"],    &["aa/N.fasta", "aa/S.fasta"])]
   #[trace]
   fn test_cli_dry_run_lists_translations_by_where_the_cds_names_come_from(
     #[case] cds_args: &[&str],
@@ -172,7 +170,7 @@ mod tests {
   ) {
     let dir = tempdir().unwrap();
     let args = [
-      &["ancestral", "--tree", "tree.nwk", "--alignment", "aln.fasta", "--translations", "tr/{cds}.fasta"],
+      &["ancestral", "--tree", "tree.nwk", "--translations", "tr/{cds}.fasta"],
       cds_args,
       &["--output-sequences", "-", "--output-translations", "aa/{cds}.fasta", "--dry-run"],
     ]
@@ -229,14 +227,14 @@ mod tests {
     &["ancestral", "--tree", "tree.nwk", "--alignment", "-", "--alignment", "-", "--output-all", "out"],
     "Standard input can be read only once, but --alignment lists it 2 times")]
   #[case::ancestral_annotation_without_translations(
-    &["ancestral", "--tree", "tree.nwk", "--alignment", "aln.fasta", "--annotation", "genes.gff", "--output-all", "out"],
-    "--annotation applies only with --partition-by codon-positions or genes, which read the CDSs of each alignment from \
-     it, or with --translations")]
+    &["ancestral", "--tree", "tree.nwk", "--alignment", "{path: aln.fasta, annotation: genes.gff}", "--output-all", "out"],
+    "--alignment item 1 sets `annotation` without `partitions`, and no `--translations` reads it: add `partitions`, or \
+     leave the annotation out")]
   #[case::ancestral_translations_with_two_alignments(
     &["ancestral", "--tree", "tree.nwk", "--alignment", "a.fasta", "--alignment", "b.fasta", "--translations", "tr/{cds}.fasta",
       "--cds-selection", "S", "--output-all", "out"],
-    "--translations and --annotation need exactly one --alignment file, but 2 were given: CDS coordinates refer to \
-     the positions of one nucleotide alignment")]
+    "--translations needs exactly one --alignment file, but 2 were given: CDS coordinates refer to the positions of \
+     one nucleotide alignment")]
   #[case::ancestral_translation_output_without_translations(
     &["ancestral", "--tree", "tree.nwk", "--alignment", "aln.fasta", "--output-translations", "aa/{cds}.fasta"],
     "--output-translations requires --translations, which names the amino-acid alignments to reconstruct")]
@@ -244,7 +242,7 @@ mod tests {
     &["ancestral", "--tree", "tree.nwk", "--alignment", "aln.fasta", "--translations", "tr/{cds}.fasta",
       "--cds-selection", "S", "N", "--output-translations", "aa.fasta"],
     "--output-translations needs the placeholder '{cds}' or '%GENE' in its file name when reconstructing several \
-     CDSes, otherwise the output of each CDS overwrites the same file")]
+     CDSs, otherwise the output of each CDS overwrites the same file")]
   #[case::timetree_standard_input_twice(
     &["timetree", "--tree", "tree.nwk", "--metadata", "dates.tsv", "--alignment", "-", "--alignment", "-",
       "--output-all", "out"],

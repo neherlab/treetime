@@ -79,9 +79,6 @@ mod tests {
   #[rstest]
   #[case::renamed_long(       AppCommand::Timetree,  "metadata",  "--metadata")]
   #[case::flattened(          AppCommand::Ancestral, "alignment", "--alignment")]
-  #[case::partition_ancestral(AppCommand::Ancestral, "partition", "--partition")]
-  #[case::partition_optimize( AppCommand::Optimize,  "partition", "--partition")]
-  #[case::partition_timetree( AppCommand::Timetree,  "partition", "--partition")]
   #[trace]
   fn test_schema_annotations_flag_of_setting(
     #[case] command: AppCommand,
@@ -144,7 +141,6 @@ mod tests {
     let expected: BTreeSet<(String, String)> = [
       ("aa_root_sequence", "Input"),
       ("alignment", "Input"),
-      ("annotation", "Input"),
       ("model_file", "Input"),
       ("segment_alignments", "Input"),
       ("segment_trees", "Input"),

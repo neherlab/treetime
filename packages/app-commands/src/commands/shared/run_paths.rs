@@ -3,7 +3,8 @@ use crate::commands::ancestral::aa_node_data::{cds_output_paths, cds_selection_n
 use crate::commands::shared::argument_error::argument_error;
 use crate::commands::shared::dependent_settings::setting_flag;
 use crate::commands::shared::output_args::OutputRequest;
-use crate::config::properties::{PathRole, setting_properties};
+use crate::config::input_paths::{InputPath, input_paths};
+use crate::config::properties::PathRole;
 use app_output::output_plan::{OutputSelection, ResolvedOutputs};
 use eyre::Report;
 use itertools::Itertools;
@@ -33,20 +34,15 @@ pub(crate) fn check_command_paths(
 pub fn run_inputs(command: AppCommand, settings: &Map<String, Value>) -> Result<Vec<RunPath>, Report> {
   let schema = command.config_schema();
   Ok(
-    setting_properties(schema.as_value())?
+    input_paths(schema.as_value(), settings)?
       .into_iter()
-      .filter_map(|property| match property.path_role? {
-        role @ (PathRole::Input | PathRole::InputTemplate) => Some((property.key, role)),
+      .filter_map(|InputPath { place, path }| match place.role {
+        role @ (PathRole::Input | PathRole::InputTemplate) => Some(RunPath {
+          setting: place.setting,
+          path,
+          role,
+        }),
         PathRole::Output => None,
-      })
-      .flat_map(|(setting, role)| {
-        setting_paths(settings.get(&setting))
-          .into_iter()
-          .map(move |path| RunPath {
-            setting: setting.clone(),
-            path,
-            role,
-          })
       })
       .collect(),
   )
@@ -244,14 +240,6 @@ fn opened_path(path: &Path) -> PathBuf {
     }
     path
   })
-}
-
-fn setting_paths(value: Option<&Value>) -> Vec<String> {
-  match value {
-    Some(Value::String(path)) => vec![path.clone()],
-    Some(Value::Array(items)) => items.iter().filter_map(Value::as_str).map(ToOwned::to_owned).collect(),
-    _ => vec![],
-  }
 }
 
 fn and_list(items: &[String]) -> String {

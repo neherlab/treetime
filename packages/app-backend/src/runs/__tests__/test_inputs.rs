@@ -5,6 +5,7 @@ mod tests {
   use app_commands::command::AppCommand;
   use helpers::settings;
   use pretty_assertions::{assert_eq, assert_ne};
+  use rstest::rstest;
   use serde_json::{Map, json};
   use std::fs;
   use std::path::Path;
@@ -27,6 +28,7 @@ mod tests {
     assert_eq!(
       vec![RunInput {
         setting: "tree".to_owned(),
+        pointer: "/tree".to_owned(),
         path: tree,
         size: 3,
         sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".to_owned(),
@@ -73,6 +75,53 @@ mod tests {
     assert_ne!(base, hash("b.nwk", 3.0));
     assert_ne!(base, hash("a.nwk", 2.0));
     assert_eq!(base, hash("a.nwk", 3.0));
+  }
+
+  #[rstest]
+  #[case::item_path("path")]
+  #[case::item_annotation("annotation")]
+  #[trace]
+  fn test_inputs_config_hash_changes_with_alignment_item_file_contents(#[case] key: &str) {
+    let dir = tempdir().unwrap();
+    for (file, content) in [("aln.fasta", ">A\nACGT\n"), ("genes.gff3", "##gff-version 3\n")] {
+      fs::write(dir.path().join(file), content).unwrap();
+    }
+    let config = settings(json!({
+      "alignment": [{ "path": dir.path().join("aln.fasta"), "annotation": dir.path().join("genes.gff3") }],
+    }));
+    let before = hash_inputs(AppCommand::Ancestral, &config).unwrap();
+    let file = config["alignment"][0][key].as_str().unwrap().to_owned();
+    fs::write(&file, ">B\nTTTT\n").unwrap();
+    let after = hash_inputs(AppCommand::Ancestral, &config).unwrap();
+
+    assert_ne!(before.config_hash, after.config_hash);
+  }
+
+  #[test]
+  fn test_inputs_record_alignment_item_files_by_pointer() {
+    let dir = tempdir().unwrap();
+    let aln = dir.path().join("aln.fasta");
+    let gff = dir.path().join("genes.gff3");
+    fs::write(&aln, "abc").unwrap();
+    fs::write(&gff, "abc").unwrap();
+    let config = settings(json!({ "alignment": [aln, { "path": aln, "annotation": gff }] }));
+    let sha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    let input = |pointer: &str, path: &Path| RunInput {
+      setting: "alignment".to_owned(),
+      pointer: pointer.to_owned(),
+      path: path.to_path_buf(),
+      size: 3,
+      sha256: sha256.to_owned(),
+    };
+    let expected = vec![
+      input("/alignment/0", &aln),
+      input("/alignment/1/path", &aln),
+      input("/alignment/1/annotation", &gff),
+    ];
+
+    let actual = hash_inputs(AppCommand::Ancestral, &config).unwrap().inputs;
+
+    assert_eq!(expected, actual);
   }
 
   #[test]

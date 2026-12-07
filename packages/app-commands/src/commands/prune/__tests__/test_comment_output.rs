@@ -33,7 +33,7 @@ mod tests {
 
     let args = TreetimePruneArgs::try_from(TreetimePruneArgsRaw {
       alignment: AlignmentArgs {
-        alignment: vec![fasta_path],
+        alignment: vec![fasta_path.into()],
       },
       tree: TreeArgs { tree: Some(tree_path) },
       output: OutputCoreArgs {

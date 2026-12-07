@@ -37,10 +37,9 @@ pub const PARTITION_RATES_DEFAULT: PartitionRatesCli = PartitionRatesCli::Estima
 pub struct ModelArgs {
   /// Substitution model to use
   ///
-  /// `infer` infers a model from the data of each partition; each `--alignment` file is one partition. Alternatively,
-  /// name the model type. If the named model takes parameters, use `--model-params` to set them. The model applies to
-  /// every file. In commands with `--partition`, each entry carries its own model, so `--model` is an error next to
-  /// entries.
+  /// `infer` infers a model from the data of each partition. Alternatively, name the model type. If the named model
+  /// takes parameters, use `--model-params` to set them. The model applies to every partition whose partition rule
+  /// sets no `model` of its own.
   #[cfg_attr(
     feature = "clap",
     clap(long, value_enum, ignore_case = true, help_heading = "Substitution model")
@@ -50,9 +49,8 @@ pub struct ModelArgs {
 
   /// Parameters for the model selected by `--model`, given as space-separated `key=value` items
   ///
-  /// The parameters apply to the model of every partition; each `--alignment` file is one partition. In commands with
-  /// `--partition`, each entry carries its own model and parameters, so `--model-params` is an error next to entries.
-  /// Keys: `mu` (the overall substitution rate, every named model; when it is left out, `ancestral` and `homoplasy`
+  /// The parameters apply to the model of every partition whose partition rule sets neither `model` nor
+  /// `model_params`; a rule with `model_params` replaces the list. Keys: `mu` (the overall substitution rate, every named model; when it is left out, `ancestral` and `homoplasy`
   /// estimate it from the alignment on the input branch lengths, and the commands that estimate branch lengths use 1),
   /// `kappa` (the transition to transversion ratio of `k80`, `hky85` and `t92`), `kappa1` and `kappa2` (the rate ratios
   /// of `tn93`), `pi` (the equilibrium frequencies of `f81`, `hky85` and `tn93`: comma-separated numbers, one frequency
@@ -264,21 +262,21 @@ fn parse_number(text: &str) -> Option<f64> {
 #[derive(Clone, Copy, Debug)]
 pub enum ModelSource<'a> {
   Flags,
-  Entry { label: &'a str },
+  Rule { label: &'a str },
 }
 
 impl ModelSource<'_> {
   fn params_setting(self) -> String {
     match self {
       Self::Flags => o!("--model-params"),
-      Self::Entry { label } => format!("{label}: model_params"),
+      Self::Rule { label } => format!("{label}: model_params"),
     }
   }
 
   const fn model_setting(self) -> &'static str {
     match self {
       Self::Flags => "--model",
-      Self::Entry { .. } => "model",
+      Self::Rule { .. } => "model",
     }
   }
 
@@ -293,7 +291,7 @@ impl ModelSource<'_> {
   fn error(self, message: String, flag_settings: &[&str]) -> ArgumentError {
     let settings = match self {
       Self::Flags => flag_settings,
-      Self::Entry { .. } => &["partition"],
+      Self::Rule { .. } => &["alignment"],
     };
     ArgumentError {
       message,
@@ -375,11 +373,11 @@ impl_from_mirror!(GtrModelNameCli => GtrModelName { Infer, JC69, K80, F81, HKY85
 pub struct PartitionRatesArgs {
   /// Relative substitution rates of the partitions
   ///
-  /// Each `--alignment` file is one partition, or each `--partition` entry when there are entries. With two or more
-  /// partitions, all partitions share the branch lengths, and each partition has one relative rate that scales them for
-  /// the sites of that partition. `estimate` fits the rate of each partition with the rest of its substitution model
-  /// fixed (a partition with `--model infer` starts from its fitted rate), then divides all rates by their mean
-  /// weighted by the number of sites of each partition, so that this mean is 1. The branch lengths are then expected
+  /// Each `--alignment` item is one partition, or the partitions of its `partitions` rules. With two or more partitions,
+  /// all partitions share the branch lengths, and each partition has one relative rate that scales them for the sites of
+  /// that partition. `estimate` fits the rate of each partition with the rest of its substitution model fixed (a
+  /// partition with `--model infer` starts from its fitted rate), then divides all rates by their mean weighted by the
+  /// number of sites of each partition, so that this mean is 1. The branch lengths are then expected
   /// substitutions per site, averaged over all sites of all partitions. `equal` fixes the rate of every partition at 1.
   ///
   /// The setting applies only with two or more partitions.
@@ -398,30 +396,17 @@ pub fn resolve_partition_rates(partition_rates: Option<PartitionRatesCli>) -> Pa
 pub fn check_partition_rates(
   partition_rates: Option<PartitionRatesCli>,
   alignment_files: usize,
-  partition_entries: usize,
-  partition_scheme: bool,
+  has_partition_rules: bool,
 ) -> Result<(), Report> {
-  if partition_scheme {
-    return Ok(());
-  }
-  if partition_entries > 0 {
-    return check_applies(
-      "partition_rates",
-      partition_rates.is_some(),
-      "partition",
-      partition_entries >= 2,
-      || o!("applies only with two or more partitions, but --partition has one entry, the one partition of the run"),
-    );
-  }
   check_applies(
     "partition_rates",
     partition_rates.is_some(),
     "alignment",
-    alignment_files >= 2,
+    has_partition_rules || alignment_files >= 2,
     || {
       format!(
-        "applies only with two or more partitions, but the run has {}: without --partition, each --alignment file \
-         is one partition",
+        "applies only with two or more partitions, but the run has {}: an alignment item without `partitions` is one \
+         partition",
         counted(alignment_files, "partition")
       )
     },

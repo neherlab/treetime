@@ -85,7 +85,167 @@ export const zAlignmentFacts = z.object({
   min_length: z.int().gte(0),
   max_length: z.int().gte(0),
   duplicate_names: z.array(z.string()),
-  tips_without_sequence: z.array(z.string()).optional()
+  tips_without_sequence: z.array(z.string()).optional(),
+  variable_sites: z.array(z.int().gte(0)).optional()
+});
+
+/**
+ * Facts about one CDS of an annotation.
+ */
+export const zCdsFacts = z.object({
+  label: z.string(),
+  gene: z.string().optional(),
+  coding_length: z.int().gte(0),
+  owned_sites: z.int().gte(0).optional(),
+  peptides: z.array(z.string())
+});
+
+export const zCdsOrigin = z.enum(['cds-rows', 'gene-row']);
+
+export const zRejectedCds = z.object({
+  label: z.string().optional(),
+  id: z.string().optional(),
+  sequence: z.string(),
+  origin: zCdsOrigin,
+  lines: z.array(z.int().gte(0)),
+  reason: z.string(),
+  fix: z.string()
+});
+
+export const zNoteKind = z.enum([
+  'cds-from-gene',
+  'gene-not-converted',
+  'gene-without-cds',
+  'phase-derived',
+  'phase-assumed-0',
+  'strand-from-parent',
+  'cds-rejected',
+  'peptide-attached',
+  'peptide-rejected'
+]);
+
+export const zNote = z.object({
+  kind: zNoteKind,
+  line: z.int().gte(0),
+  subject: z.string().optional(),
+  text: z.string()
+});
+
+export const zSequenceRegion = z.object({
+  id: z.string(),
+  start: z.int().gte(0),
+  end: z.int().gte(0),
+  circular: z.boolean()
+});
+
+export const zStrand = z.enum(['forward', 'reverse']);
+
+export const zStrandSource = z.enum(['file', 'parent']);
+
+export const zPhase = z.enum([
+  'zero',
+  'one',
+  'two'
+]);
+
+export const zPhaseSource = z.enum([
+  'file',
+  'derived',
+  'assumed'
+]);
+
+export const zSegment = z.object({
+  start: z.int().gte(0),
+  end: z.int().gte(0),
+  phase: zPhase,
+  phase_source: zPhaseSource,
+  line: z.int().gte(0)
+});
+
+export const zPartialEnds = z.object({
+  five_prime: z.boolean(),
+  three_prime: z.boolean()
+});
+
+export const zExceptionKind = z.enum(['exception', 'transl-except']);
+
+export const zException = z.object({
+  kind: zExceptionKind,
+  value: z.string()
+});
+
+export const zGeneLinkKind = z.enum([
+  'parent',
+  'name',
+  'gene-row'
+]);
+
+export const zGeneLink = z.object({
+  gene: z.string(),
+  kind: zGeneLinkKind
+});
+
+export const zSpan = z.object({
+  start: z.int().gte(0),
+  end: z.int().gte(0),
+  line: z.int().gte(0)
+});
+
+export const zPeptideLink = z.enum(['parent', 'containment']);
+
+export const zPeptide = z.object({
+  label: z.string(),
+  id: z.string().optional(),
+  segments: z.array(zSpan),
+  link: zPeptideLink,
+  lines: z.array(z.int().gte(0))
+});
+
+export const zCds = z.object({
+  label: z.string(),
+  id: z.string().optional(),
+  sequence: z.string(),
+  strand: zStrand,
+  strand_source: zStrandSource,
+  segments: z.array(zSegment),
+  partial: zPartialEnds,
+  exceptions: z.array(zException),
+  gene: zGeneLink.optional(),
+  peptides: z.array(zPeptide),
+  origin: zCdsOrigin,
+  lines: z.array(z.int().gte(0))
+});
+
+export const zGene = z.object({
+  label: z.string().optional(),
+  id: z.string().optional(),
+  sequence: z.string(),
+  strand: zStrand.optional(),
+  start: z.int().gte(0),
+  end: z.int().gte(0),
+  biotype: z.string().optional(),
+  pseudo: z.boolean(),
+  lines: z.array(z.int().gte(0))
+});
+
+export const zAnnotation = z.object({
+  sequences: z.array(zSequenceRegion),
+  cds: z.array(zCds),
+  rejected: z.array(zRejectedCds),
+  genes: z.array(zGene),
+  notes: z.array(zNote)
+});
+
+/**
+ * Facts about the annotation of one alignment item.
+ */
+export const zAnnotationFacts = z.object({
+  alignment: z.int().gte(0),
+  path: z.string(),
+  cds: z.array(zCdsFacts),
+  rejected: z.array(zRejectedCds),
+  notes: z.array(zNote),
+  annotation: zAnnotation
 });
 
 /**
@@ -115,7 +275,8 @@ export const zMetadataFacts = z.object({
 export const zInputKind = z.enum([
   'tree',
   'metadata',
-  'alignment'
+  'alignment',
+  'annotation'
 ]);
 
 /**
@@ -133,6 +294,7 @@ export const zInputProblem = z.object({
 export const zInputFacts = z.object({
   tree: zTreeFacts.optional(),
   alignments: z.array(zAlignmentFacts),
+  annotations: z.array(zAnnotationFacts).optional(),
   metadata: zMetadataFacts.optional(),
   tips_without_metadata: z.array(z.string()).optional(),
   problems: z.array(zInputProblem)
@@ -242,6 +404,127 @@ export const zChoiceOptionName = z.union([
 export const zActiveChoice = z.object({
   choice: zChoiceName,
   option: zChoiceOptionName
+});
+
+/**
+ * Sites of an alignment by whether a CDS owns them.
+ */
+export const zSiteCoverage = z.object({
+  coding: z.int().gte(0),
+  noncoding: z.int().gte(0)
+});
+
+/**
+ * A mature peptide of a CDS.
+ */
+export const zPeptideFacts = z.object({
+  cds: z.string(),
+  peptide: z.string()
+});
+
+/**
+ * Sites from `start` to `end`, both included and numbered from 1, at every `step`-th site.
+ */
+export const zSiteRun = z.object({
+  start: z.int().gte(0),
+  end: z.int().gte(0),
+  step: z.int().gte(0)
+});
+
+/**
+ * One partition of a run.
+ */
+export const zPartitionFacts = z.object({
+  number: z.int().gte(0),
+  name: z.string(),
+  rule: z.int().gte(0).optional(),
+  rule_name: z.string().optional(),
+  cds: z.array(z.string()),
+  peptides: z.array(zPeptideFacts),
+  codon_positions: z.array(z.int().gte(0).lte(255)).optional(),
+  sites: z.int().gte(0),
+  variable_sites: z.int().gte(0).optional(),
+  share_group: z.int().gte(0).optional(),
+  runs: z.array(zSiteRun)
+});
+
+/**
+ * Partitions and site coverage of one alignment item.
+ */
+export const zAlignmentPartitions = z.object({
+  alignment: z.int().gte(0),
+  length: z.int().gte(0),
+  coverage: zSiteCoverage.optional(),
+  partitions: z.array(zPartitionFacts)
+});
+
+/**
+ * Model parameter that the partitions of a share group have in common.
+ */
+export const zSharedParam = z.union([
+  z.literal('exchange-rates'),
+  z.literal('frequencies'),
+  z.literal('gamma-shape')
+]);
+
+/**
+ * Partitions that share model parameters.
+ */
+export const zShareGroupFacts = z.object({
+  number: z.int().gte(0),
+  partitions: z.array(z.int().gte(0)),
+  params: z.array(zSharedParam),
+  reason: z.string()
+});
+
+/**
+ * Kind of a run warning.
+ */
+export const zRunWarningKind = z.union([
+  z.literal('duplicate-node-names'),
+  z.literal('duplicate-sequence-names'),
+  z.literal('duplicate-metadata-names'),
+  z.literal('cds-without-partition-sites'),
+  z.literal('annotation-cds-rejected'),
+  z.literal('annotation-gene-not-converted'),
+  z.literal('annotation-peptide-rejected'),
+  z.literal('partition-without-variable-sites'),
+  z.literal('branch-lengths-not-converged'),
+  z.literal('dates-outside-input-dates'),
+  z.literal('filtered-tips-removed'),
+  z.literal('undated-tips-removed'),
+  z.literal('locations-without-coordinates')
+]);
+
+/**
+ * A problem that the run found and continued past, which makes its results less reliable.
+ */
+export const zRunWarning = z.object({
+  kind: zRunWarningKind,
+  message: z.string(),
+  names: z.array(z.string())
+});
+
+/**
+ * An error of the partition settings, as the run reports it.
+ */
+export const zPartitionError = z.object({
+  message: z.string(),
+  settings: z.array(z.string()),
+  alignment: z.int().gte(0).optional(),
+  rule: z.int().gte(0).optional(),
+  fix: zCheckFix.optional()
+});
+
+/**
+ * Partitions of the alignments, as a run resolves them from the alignment items, the run's model settings and the
+ * input files.
+ */
+export const zPartitionPreview = z.object({
+  alignments: z.array(zAlignmentPartitions),
+  share_groups: z.array(zShareGroupFacts),
+  warnings: z.array(zRunWarning),
+  error: zPartitionError.optional()
 });
 
 /**
@@ -364,6 +647,7 @@ export const zCreateRunRequest = z.strictObject({
  */
 export const zRunInput = z.object({
   setting: z.string(),
+  pointer: z.string(),
   path: z.string(),
   size: z.int().gte(0),
   sha256: z.string()
@@ -420,28 +704,12 @@ export const zOutputFile = z.object({
 });
 
 /**
- * Kind of a run warning.
+ * Notes of the annotation reader for the annotation of one alignment item.
  */
-export const zRunWarningKind = z.union([
-  z.literal('duplicate-node-names'),
-  z.literal('duplicate-sequence-names'),
-  z.literal('duplicate-metadata-names'),
-  z.literal('duplicate-partition-names'),
-  z.literal('cds-without-partition-sites'),
-  z.literal('branch-lengths-not-converged'),
-  z.literal('dates-outside-input-dates'),
-  z.literal('filtered-tips-removed'),
-  z.literal('undated-tips-removed'),
-  z.literal('locations-without-coordinates')
-]);
-
-/**
- * A problem that the run found and continued past, which makes its results less reliable.
- */
-export const zRunWarning = z.object({
-  kind: zRunWarningKind,
-  message: z.string(),
-  names: z.array(z.string())
+export const zAnnotationNotes = z.object({
+  alignment: z.int().gte(0),
+  path: z.string(),
+  notes: z.array(zNote)
 });
 
 /**
@@ -561,15 +829,6 @@ export const zGammaOutput = z.object({
 });
 
 /**
- * Model parameter that the partitions with an inferred model share.
- */
-export const zSharedParam = z.union([
-  z.literal('exchange-rates'),
-  z.literal('frequencies'),
-  z.literal('gamma-shape')
-]);
-
-/**
  * The substitution model fitted to one partition.
  */
 export const zSequenceModelSummary = z.object({
@@ -584,6 +843,7 @@ export const zSequenceModelSummary = z.object({
   pi: z.array(z.number()),
   rates: z.array(z.array(z.number())),
   gamma: zGammaOutput.optional(),
+  share_group: z.int().gte(0).optional(),
   shared_params: z.array(zSharedParam)
 });
 
@@ -597,6 +857,14 @@ export const zTraitModelSummary = z.object({
   states: z.array(z.string()),
   pi: z.array(z.number()),
   rates: z.array(z.array(z.number()))
+});
+
+/**
+ * Partitions that share model parameters in one fit; every partition keeps its own relative rate `mu`.
+ */
+export const zShareGroupOutput = z.object({
+  partitions: z.array(z.int().gte(0)),
+  params: z.array(zSharedParam)
 });
 
 /**
@@ -1153,7 +1421,9 @@ export const zSettingKind = z.union([
   z.literal('text'),
   z.literal('list'),
   z.literal('enum-list'),
-  z.literal('records')
+  z.literal('records'),
+  z.literal('alignment-items'),
+  z.literal('shared-params')
 ]);
 
 /**
@@ -1235,6 +1505,14 @@ export const zSettingCatalog = z.object({
   commands: z.array(zCommandSettings)
 });
 
+/**
+ * Name of a fixed list of partition rules
+ */
+export const zPartitionPreset = z.union([
+  z.literal('cds'),
+  z.literal('codon-positions')
+]);
+
 export const zGtrModelName = z.union([
   z.literal('jc69'),
   z.literal('k80'),
@@ -1247,19 +1525,83 @@ export const zGtrModelName = z.union([
 ]);
 
 /**
- * One partition: a set of sites of one `--alignment` file and its substitution model
+ * One partition rule: it selects sites of the alignment and makes one or more partitions of them
+ *
+ * The selecting keys `cds`, `peptides`, `codon_positions`, `noncoding` and `sites` give the kind of the rule. A rule
+ * with `cds`, `peptides` or `codon_positions` selects coding sites; `noncoding: true` selects the sites outside every
+ * CDS; a rule with only `sites` selects its sites, coding or not; a rule without a selecting key takes the sites that
+ * the other rules leave, and an alignment has at most one such rule. Rules with `cds`, `peptides`, `codon_positions`
+ * or `noncoding` need the `annotation` or the `reading_frame` of the alignment. The axes `cds`, `peptides` and
+ * `codon_positions` take values of one form, and the rule makes one partition per combination of the blocks of its
+ * axes; at most one axis of a rule takes `rest` or `each-rest`. Two rules that select one site are an error. Without
+ * a rule that takes the sites the other rules leave, coding sites that no rule selects are an error, and non-coding
+ * sites that no rule selects form the partition `noncoding`; on an alignment without `annotation` and
+ * `reading_frame`, every site that no rule selects is an error.
  */
-export const zPartitionSpec = z.strictObject({
-  name: z.string().optional(),
-  alignment: z.int().gte(1).optional(),
+export const zPartitionRule = z.strictObject({
+  name: z.string().min(1).regex(/^[^\/]+$/).optional(),
+  cds: z.union([
+    z.enum([
+      'all',
+      'each',
+      'rest',
+      'each-rest'
+    ]),
+    z.array(z.string()).min(1),
+    z.array(z.array(z.string()).min(1)).min(1)
+  ]).optional(),
+  peptides: z.union([
+    z.enum([
+      'all',
+      'each',
+      'rest',
+      'each-rest'
+    ]),
+    z.array(z.string()).min(1),
+    z.array(z.array(z.string()).min(1)).min(1)
+  ]).optional(),
+  codon_positions: z.union([
+    z.enum([
+      'all',
+      'each',
+      'rest',
+      'each-rest'
+    ]),
+    z.array(z.int().gte(1).lte(3)).min(1),
+    z.array(z.array(z.int().gte(1).lte(3)).min(1)).min(1)
+  ]).optional(),
+  noncoding: z.boolean().optional(),
   sites: z.array(z.string().regex(/^([0-9]+)(?:-([0-9]+)(?:\\([0-9]+))?)?$/)).optional(),
   model: zGtrModelName.optional(),
-  model_params: z.array(z.string()).optional()
+  model_params: z.array(z.string()).optional(),
+  gamma_categories: z.int().gte(1).optional()
 });
 
-export const zPartitionScheme = z.union([
-  z.literal('codon-positions'),
-  z.literal('genes')
+/**
+ * Partitions of the alignment: a preset, or a list of partition rules. Without the key, the alignment is one partition.
+ */
+export const zPartitionRules = z.union([
+  zPartitionPreset,
+  z.array(zPartitionRule).min(1)
+]);
+
+/**
+ * An alignment with its settings
+ */
+export const zAlignmentItemMap = z.strictObject({
+  path: z.string(),
+  name: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/).optional(),
+  annotation: z.string().optional(),
+  reading_frame: z.int().gte(1).lte(3).optional(),
+  partitions: zPartitionRules.optional()
+});
+
+/**
+ * An alignment: the path of its FASTA file, or a map with the path and the settings of the alignment
+ */
+export const zAlignmentItem = z.union([
+  z.string(),
+  zAlignmentItemMap
 ]);
 
 export const zAlphabetName = z.enum([
@@ -1287,13 +1629,20 @@ export const zPartitionRates = z.union([
 ]);
 
 /**
- * Model parameter that partitions share, or `none`.
+ * Partitions that share model parameters
  */
-export const zSharedParamSetting = z.union([
-  z.literal('exchange-rates'),
-  z.literal('frequencies'),
-  z.literal('gamma-shape'),
-  z.literal('none')
+export const zShareGroupMap = z.strictObject({
+  partitions: z.array(z.string()).optional(),
+  params: z.array(zSharedParam)
+});
+
+/**
+ * One share group: `none` alone for no share group, a comma-separated list of the parameters that every partition whose model is infer shares, or a map with the member partitions and the parameters they share
+ */
+export const zShareGroupSetting = z.union([
+  z.literal('none'),
+  z.string().regex(/^ *(exchange-rates|frequencies|gamma-shape) *(, *(exchange-rates|frequencies|gamma-shape) *)*$/),
+  zShareGroupMap
 ]);
 
 export const zRepresentation = z.union([
@@ -1363,13 +1712,10 @@ export const zTopologyOrderTargetAggregateArg = z.enum(['mean', 'median']);
  * Infer a time-scaled tree from a tree, the sampling dates of its tips, and optionally an alignment
  */
 export const zTimetreeConfig = z.strictObject({
-  alignment: z.array(z.string()).optional(),
-  partition: z.array(zPartitionSpec).optional(),
-  partition_by: zPartitionScheme.optional(),
-  annotation: z.array(z.string()).optional(),
+  alignment: z.array(zAlignmentItem).optional(),
   tree: z.string().optional(),
   segment_trees: z.array(z.string()).optional(),
-  segment_alignments: z.array(z.string()).optional(),
+  segment_alignments: z.array(zAlignmentItem).optional(),
   newick_dialect: z.enum([
     'classic,plain',
     'classic,beast',
@@ -1425,8 +1771,8 @@ export const zTimetreeConfig = z.strictObject({
   model: zGtrModelName.optional(),
   model_params: z.array(z.string()).optional(),
   partition_rates: zPartitionRates.optional(),
-  gamma_categories: z.int().gte(2).optional(),
-  shared_params: z.array(zSharedParamSetting).optional(),
+  gamma_categories: z.int().gte(1).optional(),
+  shared_params: z.array(zShareGroupSetting).optional(),
   representation: zRepresentation.optional(),
   gap_fill: zGapFill.optional(),
   include_leaves: z.boolean().optional(),
@@ -1582,12 +1928,10 @@ export const zAncestralAmbiguityOutput = z.union([
  * Reconstruct ancestral sequences and map the mutations to the branches of a tree
  */
 export const zAncestralConfig = z.strictObject({
-  alignment: z.array(z.string()).optional(),
-  partition: z.array(zPartitionSpec).optional(),
-  partition_by: zPartitionScheme.optional(),
+  alignment: z.array(zAlignmentItem).optional(),
   tree: z.string().optional(),
   segment_trees: z.array(z.string()).optional(),
-  segment_alignments: z.array(z.string()).optional(),
+  segment_alignments: z.array(zAlignmentItem).optional(),
   newick_dialect: z.enum([
     'classic,plain',
     'classic,beast',
@@ -1605,13 +1949,12 @@ export const zAncestralConfig = z.strictObject({
   allow_missing_sequences: z.boolean().optional(),
   alphabet: zAlphabetName.optional(),
   zero_based: z.boolean().optional(),
-  annotation: z.array(z.string()).optional(),
   translations: z.string().optional(),
   cds_selection: z.array(z.string()).optional(),
   model: zGtrModelName.optional(),
   model_params: z.array(z.string()).optional(),
-  gamma_categories: z.int().gte(2).optional(),
-  shared_params: z.array(zSharedParamSetting).optional(),
+  gamma_categories: z.int().gte(1).optional(),
+  shared_params: z.array(zShareGroupSetting).optional(),
   model_file: z.string().optional(),
   branch_length_unit: zBranchLengthUnit.optional(),
   aa_model: zAaModelName.optional(),
@@ -1699,13 +2042,10 @@ export const zOptimizeOutputSelection = z.enum([
  * Optimize the branch lengths of a tree for the likelihood of an alignment
  */
 export const zOptimizeConfig = z.strictObject({
-  alignment: z.array(z.string()).optional(),
-  partition: z.array(zPartitionSpec).optional(),
-  partition_by: zPartitionScheme.optional(),
-  annotation: z.array(z.string()).optional(),
+  alignment: z.array(zAlignmentItem).optional(),
   tree: z.string().optional(),
   segment_trees: z.array(z.string()).optional(),
-  segment_alignments: z.array(z.string()).optional(),
+  segment_alignments: z.array(zAlignmentItem).optional(),
   newick_dialect: z.enum([
     'classic,plain',
     'classic,beast',
@@ -1737,8 +2077,8 @@ export const zOptimizeConfig = z.strictObject({
   model: zGtrModelName.optional(),
   model_params: z.array(z.string()).optional(),
   partition_rates: zPartitionRates.optional(),
-  gamma_categories: z.int().gte(2).optional(),
-  shared_params: z.array(zSharedParamSetting).optional(),
+  gamma_categories: z.int().gte(1).optional(),
+  shared_params: z.array(zShareGroupSetting).optional(),
   representation: zRepresentation.optional(),
   gap_fill: zGapFill.optional(),
   output_all: z.string().optional(),
@@ -1778,7 +2118,7 @@ export const zPruneOutputSelection = z.enum([
  * Collapse short branches and branches without mutations, and remove named nodes from a tree
  */
 export const zPruneConfig = z.strictObject({
-  alignment: z.array(z.string()).optional(),
+  alignment: z.array(zAlignmentItem).optional(),
   tree: z.string().optional(),
   newick_dialect: z.enum([
     'classic,plain',
@@ -1829,6 +2169,7 @@ export const zCheckConfigResponseValid = z.object({
   code: zConfigCode,
   checks: z.array(zRunCheck),
   choices: z.array(zActiveChoice),
+  partitions: zPartitionPreview.optional(),
   status: z.literal('valid')
 });
 
@@ -1844,6 +2185,7 @@ export const zCheckConfigResponseInvalid = z.object({
   messages: z.array(z.string()),
   checks: z.array(zRunCheck),
   choices: z.array(zActiveChoice),
+  partitions: zPartitionPreview.optional(),
   status: z.literal('invalid')
 });
 
@@ -1900,6 +2242,7 @@ export const zRunRecordTimetree = z.object({
   headline: zRunHeadline,
   output_files: z.array(zOutputFile),
   warnings: z.array(zRunWarning),
+  annotation_notes: z.array(zAnnotationNotes).optional(),
   error: zRunError.optional(),
   config: zTimetreeConfig,
   command: z.literal('timetree')
@@ -1921,6 +2264,7 @@ export const zRunRecordOptimize = z.object({
   headline: zRunHeadline,
   output_files: z.array(zOutputFile),
   warnings: z.array(zRunWarning),
+  annotation_notes: z.array(zAnnotationNotes).optional(),
   error: zRunError.optional(),
   config: zOptimizeConfig,
   command: z.literal('optimize')
@@ -1942,6 +2286,7 @@ export const zRunRecordPrune = z.object({
   headline: zRunHeadline,
   output_files: z.array(zOutputFile),
   warnings: z.array(zRunWarning),
+  annotation_notes: z.array(zAnnotationNotes).optional(),
   error: zRunError.optional(),
   config: zPruneConfig,
   command: z.literal('prune')
@@ -1963,6 +2308,7 @@ export const zRunRecordAncestral = z.object({
   headline: zRunHeadline,
   output_files: z.array(zOutputFile),
   warnings: z.array(zRunWarning),
+  annotation_notes: z.array(zAnnotationNotes).optional(),
   error: zRunError.optional(),
   config: zAncestralConfig,
   command: z.literal('ancestral')
@@ -1984,6 +2330,7 @@ export const zRunRecordClock = z.object({
   headline: zRunHeadline,
   output_files: z.array(zOutputFile),
   warnings: z.array(zRunWarning),
+  annotation_notes: z.array(zAnnotationNotes).optional(),
   error: zRunError.optional(),
   config: zClockConfig,
   command: z.literal('clock')
@@ -2024,7 +2371,7 @@ export const zRunModel = z.discriminatedUnion('kind', [
 export const zRunModels = z.object({
   alignments: z.array(zAlignmentSummary),
   models: z.array(zRunModel),
-  shared_params: z.array(zSharedParam)
+  shared_params: z.array(zShareGroupOutput)
 });
 
 export const zCommandResultsClock = z.object({

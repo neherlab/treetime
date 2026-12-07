@@ -3,6 +3,8 @@ use crate::command::{AppCommandExt, ensure_in_apps, offered_commands};
 use crate::config::choices::{SettingChoice, setting_choices};
 use crate::config::labels::setting_label;
 use app_commands::command::AppCommand;
+use app_commands::commands::shared::alignment::AlignmentItem;
+use app_commands::commands::shared::share_groups::ShareGroupSetting;
 use app_commands::config::cli_flags::setting_arg;
 use app_commands::config::cli_rules::setting_conflicts;
 use app_commands::config::properties::{DEFS_PREFIX, PathRole, SettingProperty, def_pointer, setting_properties};
@@ -70,9 +72,9 @@ pub fn command_settings(command: AppCommand) -> Result<CommandSettings, Report> 
     .inputs()
     .iter()
     .map(|input| {
-      let list = specs
-        .iter()
-        .any(|spec| spec.key == input.kind.setting() && spec.kind == SettingKind::List);
+      let list = specs.iter().any(|spec| {
+        spec.key == input.kind.setting() && matches!(spec.kind, SettingKind::List | SettingKind::AlignmentItems)
+      });
       InputSlot::new(*input, list)
     })
     .collect();
@@ -198,11 +200,13 @@ pub struct SettingSpec {
   pub kind: SettingKind,
   /// Whether the setting can be unset.
   pub nullable: bool,
-  /// Allowed values of an `enum`, `enum-or-text` or `enum-list` setting.
+  /// Allowed values of an `enum`, `enum-or-text` or `enum-list` setting, and the values that stand for a whole
+  /// `shared-params` setting.
   pub options: Vec<SettingOption>,
   /// Type of the items of a `list` setting.
   pub item_kind: ListItemKind,
-  /// Fields of the entries of a `records` setting, in the order of the configuration.
+  /// Fields of the entries of a `records` setting and of the groups of a `shared-params` setting, in the order of the
+  /// configuration.
   pub fields: Vec<RecordFieldSpec>,
   /// Value of the setting when the configuration does not set it; absent when the setting has no default.
   pub default_value: Option<JsonValue>,
@@ -272,7 +276,18 @@ pub(crate) fn value_spec(schema: &Value, property: &Value, key: &str) -> Result<
     return Ok(value(kind, options, ListItemKind::String));
   }
   if types.contains(&"array") {
+    let definition = base
+      .get("items")
+      .and_then(|items| items.get("$ref"))
+      .and_then(Value::as_str)
+      .and_then(|reference| reference.strip_prefix(DEFS_PREFIX));
     let items = base.get("items").map(|items| deref(schema, items)).transpose()?;
+    if definition == Some(AlignmentItem::schema_name().as_ref()) {
+      return Ok(value(SettingKind::AlignmentItems, vec![], ListItemKind::String));
+    }
+    if let Some(items) = items.filter(|_| definition == Some(ShareGroupSetting::schema_name().as_ref())) {
+      return share_group_spec(schema, items, key, nullable);
+    }
     if let Some(items) = items.filter(|items| type_list(items).contains(&"object")) {
       return Ok(ValueSpec {
         fields: record_fields(schema, items, key)?,
@@ -305,6 +320,30 @@ pub(crate) fn value_spec(schema: &Value, property: &Value, key: &str) -> Result<
     return make_error!("setting `{key}` has a schema construct the settings form does not render");
   };
   Ok(value(kind, vec![], ListItemKind::String))
+}
+
+fn share_group_spec(schema: &Value, items: &Value, key: &str, nullable: bool) -> Result<ValueSpec, Report> {
+  let branches = items.get("anyOf").and_then(Value::as_array).into_iter().flatten();
+  let options = branches
+    .clone()
+    .map(|branch| enum_options(schema, branch))
+    .flatten_ok()
+    .try_collect()?;
+  let group = branches
+    .map(|branch| deref(schema, branch))
+    .filter_ok(|branch| type_list(branch).contains(&"object"))
+    .next()
+    .transpose()?
+    .ok_or_else(|| {
+      make_report!("setting `{key}` has share groups without a map form, which the settings form does not render")
+    })?;
+  Ok(ValueSpec {
+    kind: SettingKind::SharedParams,
+    nullable,
+    options,
+    item_kind: ListItemKind::String,
+    fields: record_fields(schema, group, key)?,
+  })
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -414,6 +453,11 @@ pub enum SettingKind {
   EnumList,
   /// A list of entries, each with named fields of the kinds above.
   Records,
+  /// A list of alignment items: the path of each FASTA file, or a map with the path, the annotation, and the
+  /// partition rules of the alignment.
+  AlignmentItems,
+  /// A list of share groups: `none` alone, or groups, each with its member partitions and the parameters they share.
+  SharedParams,
 }
 
 fn list_item_kind(types: &[&str], key: &str) -> Result<ListItemKind, Report> {

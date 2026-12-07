@@ -1,5 +1,6 @@
 use crate::command::AppCommandExt;
 use app_commands::command::AppCommand;
+use app_commands::commands::shared::alignment::AlignmentItem;
 use app_commands::commands::shared::dates_input::date_parser_options;
 use app_commands::commands::shared::tree_input::TreeDialectArg;
 use app_commands::json_value::SparseConfig;
@@ -107,6 +108,7 @@ pub fn check_inputs(request: &CheckInputsRequest) -> Result<InputFacts, Report> 
   let alignments = request
     .alignment
     .iter()
+    .map(|item| &item.path)
     .enumerate()
     .filter_map(|(index, path)| {
       let number = index + 1;
@@ -191,7 +193,7 @@ struct InputSettings {
   #[deser(as = DisplayFromStr)]
   newick_dialect: TreeDialectArg,
   metadata: Option<PathBuf>,
-  alignment: Vec<PathBuf>,
+  alignment: Vec<AlignmentItem>,
   metadata_id_columns: Vec<String>,
   metadata_delimiters: Vec<char>,
   date_column: Option<String>,

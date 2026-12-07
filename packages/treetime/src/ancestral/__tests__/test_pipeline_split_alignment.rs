@@ -102,7 +102,6 @@ mod tests {
     use crate::partition::marginal::posterior_states::AmbiguityThreshold;
     use crate::partition::marginal::sample::SampleMode;
     use crate::partition::rate_rule::RateRule;
-    use crate::partition::resolve::{PartitionEntry, resolve_partitions};
     use crate::partition::sites::SiteRange;
     use crate::partition::split::SequenceInput;
     use crate::progress::NoopProgress;
@@ -110,6 +109,7 @@ mod tests {
     use crate::seq::mutation::Mutation;
     use crate::seq::sink::{AmbiguousSites, SeqItem, SeqSink, SeqStream, SeqTrack};
     use crate::test_utils::{Columns, TestDataset, complete_sequence_source, get_common_length};
+    use crate::test_utils::{SiteEntry, site_entry_plans};
     use eyre::Report;
     use itertools::Itertools;
     use ndarray::{Array1, Array2};
@@ -197,20 +197,19 @@ mod tests {
       })
     }
 
-    pub(super) fn codon_entries(records: &[AlignmentRecord], model: &GtrModel) -> Result<Vec<PartitionEntry>, Report> {
+    pub(super) fn codon_entries(records: &[AlignmentRecord], model: &GtrModel) -> Result<Vec<SiteEntry>, Report> {
       let length = get_common_length(records)?;
       (1..=3)
         .map(|position| sites_entry(&format!("{position}-{length}\\3"), model))
         .collect()
     }
 
-    fn sites_entry(sites: &str, model: &GtrModel) -> Result<PartitionEntry, Report> {
-      Ok(PartitionEntry {
+    fn sites_entry(sites: &str, model: &GtrModel) -> Result<SiteEntry, Report> {
+      Ok(SiteEntry {
         name: None,
-        alignment: Some(1),
+        alignment: 1,
         sites: Some(sites.split(',').map(SiteRange::from_str).try_collect()?),
         model: model.clone(),
-        codon_positions: None,
       })
     }
 
@@ -218,21 +217,20 @@ mod tests {
       dataset: TestDataset,
       records: &[AlignmentRecord],
       representation: Representation,
-      entries: &[PartitionEntry],
+      entries: &[SiteEntry],
     ) -> Result<Reconstructed, Report> {
       let alphabet = Alphabet::default();
       let parse = nwk_read(dataset.tree().as_bytes())?;
       let names = parse.names.clone();
       let source = complete_sequence_source(&parse.graph, &names, records.to_vec(), &alphabet, "aln.fasta")?;
       let default_model = entries.first().map_or_else(unit_rate_jc69, |entry| entry.model.clone());
-      let partitions = resolve_partitions(
+      let partitions = site_entry_plans(
         entries,
         &[source.length],
         &default_model,
         Some(alphabet.name()),
         NO_RATE_VARIATION,
-      )?
-      .plans;
+      )?;
       let input = AncestralInput {
         edges: parse
           .branch_lengths

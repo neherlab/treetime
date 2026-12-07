@@ -1,7 +1,7 @@
-use crate::commands::shared::alignment::AlignmentArgs;
+use crate::command::AppCommand;
+use crate::commands::shared::alignment::{AlignmentArgs, AlignmentItem, AlignmentList, alignment_item_paths};
 use crate::commands::shared::alphabet::AlphabetArgs;
 use crate::commands::shared::ambiguity::{TimetreeAmbiguityArgs, resolve_ambiguity_outputs};
-use crate::commands::shared::annotation::AnnotationArgs;
 use crate::commands::shared::argument_error::argument_error;
 use crate::commands::shared::branch_lengths::BranchLengthArgs;
 use crate::commands::shared::clock_filter::ClockFilterArgs;
@@ -17,17 +17,16 @@ use crate::commands::shared::model::{ModelArgs, PartitionRatesArgs, resolve_mode
 use crate::commands::shared::output_args::{
   ClockOutputArgs, OutputCoreArgs, OutputRequest, TimetreeOutputSelectionArgs, TreeOutputPaths, selected_outputs,
 };
-use crate::commands::shared::partition::PartitionArgs;
-use crate::commands::shared::partition_by::{SchemeArguments, check_scheme_arguments};
+use crate::commands::shared::partition::{PartitionItem, partition_items};
 use crate::commands::shared::reconstructed_fasta::ReconstructedFastaOutputArgs;
 use crate::commands::shared::representation::RepresentationArgs;
 use crate::commands::shared::required::missing_required_args;
 use crate::commands::shared::reroot::{RerootArgs, RerootTarget, RootingArgs};
 use crate::commands::shared::seed::SeedArgs;
-use crate::commands::shared::sequence_inputs::{
-  MissingSequenceArgs, PartitionSource, SequenceInputs, missing_leaf_limit,
+use crate::commands::shared::sequence_inputs::{MissingSequenceArgs, SequenceInputs, missing_leaf_limit};
+use crate::commands::shared::site_model::{
+  SiteModel, SiteModelArgs, has_rate_variation, site_model, site_model_marginal_only_settings,
 };
-use crate::commands::shared::site_model::{SiteModelArgs, model_settings, site_model_marginal_only_settings};
 use crate::commands::shared::tip_sequences::{ImputeMissingDataArgs, TipSequenceArgs};
 use crate::commands::shared::topology_order_args::{TopologyOrder, TopologyOrderArgs};
 use crate::commands::shared::tree_input::{SegmentArgs, TreeArgs, TreeDialectArgs, TreeInput, resolve_tree_input};
@@ -55,7 +54,6 @@ use itertools::Itertools;
 use schemars::JsonSchema;
 use smart_default::SmartDefault;
 use std::path::PathBuf;
-use treetime::partition::split::ModelSettings;
 use treetime::seq::mutation::PositionBase;
 use treetime_grid::MaxGridPoints;
 use treetime_io::nwk::NewickDialect;
@@ -74,6 +72,8 @@ pub const SKYLINE_STIFFNESS_DEFAULT: f64 = 2.0;
 pub const COALESCENT_CONFIDENCE_DEFAULT: f64 = 2.0;
 
 pub const GEN_PER_YEAR_DEFAULT: f64 = 50.0;
+
+const RULE_RATE_VARIATION: &str = "alignment";
 
 #[derive(Debug, Clone)]
 pub struct TreetimeTimetreeArgs {
@@ -114,11 +114,6 @@ impl TryFrom<TreetimeTimetreeArgsRaw> for TreetimeTimetreeArgs {
     let TreetimeTimetreeArgsRaw {
       config_args: _,
       alignment: AlignmentArgs { alignment },
-      partition: PartitionArgs {
-        partition,
-        partition_by,
-      },
-      annotation_args: AnnotationArgs { annotation },
       tree: TreeArgs { tree },
       segments,
       newick_dialect: TreeDialectArgs { newick_dialect },
@@ -177,6 +172,13 @@ impl TryFrom<TreetimeTimetreeArgsRaw> for TreetimeTimetreeArgs {
     } = raw;
     let (tree_input, alignment, dates) =
       timetree_inputs(tree, alignment, segments, metadata, metadata_id, date_column)?;
+    let items = partition_items(&alignment.items, &model_args)?;
+    let alignment = alignment_item_paths(
+      AppCommand::Timetree,
+      &alignment,
+      false,
+      alphabet_args.alphabet.map(Into::into),
+    )?;
     if tree_input.is_segments() {
       check_segment_settings(&SegmentSettings {
         clock_rate,
@@ -197,8 +199,13 @@ impl TryFrom<TreetimeTimetreeArgsRaw> for TreetimeTimetreeArgs {
       )?;
     }
     let alignment_count = alignment.len();
-    let marginal_only_settings =
-      timetree_marginal_only_settings(&representation, &partition_rates_args, &site_model_args, &ambiguity);
+    let marginal_only_settings = timetree_marginal_only_settings(
+      &representation,
+      &partition_rates_args,
+      &site_model_args,
+      &ambiguity,
+      &items,
+    );
     check_marginal_only_settings(&marginal_only_settings, branch_length_mode, alignment_count > 0)?;
     let output_settings = timetree_output_settings(branch_length_mode, alignment_count > 0, coalescent.is_some());
     let coalescent = coalescent_settings(
@@ -208,21 +215,13 @@ impl TryFrom<TreetimeTimetreeArgsRaw> for TreetimeTimetreeArgs {
       coalescent_confidence,
       gen_per_year,
     )?;
-    check_scheme_arguments(&SchemeArguments {
-      partition_by,
-      annotation: &annotation,
-      alignments: alignment_count,
-      alphabet: alphabet_args.alphabet.map(Into::into),
-      translations: None,
-    })?;
-    let partitions = PartitionSource::new(&partition, partition_by, &annotation)?;
     let ModelArgs { model, model_params } = model_args;
     let model = resolve_model(model, &model_params)?;
-    let models = model_settings(&site_model_args, &partitions, &model, alignment_count)?;
+    let site_model = site_model(&site_model_args)?;
     let sequences = timetree_sequence_inputs(
       alignment,
-      partitions,
-      models,
+      items,
+      site_model,
       alphabet_args,
       gap_fill_args,
       missing_sequences,
@@ -280,7 +279,7 @@ impl TryFrom<TreetimeTimetreeArgsRaw> for TreetimeTimetreeArgs {
 #[deny(unused_variables)]
 fn timetree_inputs(
   tree: Option<PathBuf>,
-  alignment: Vec<PathBuf>,
+  alignment: Vec<AlignmentItem>,
   segments: SegmentArgs,
   MetadataArgs { metadata }: MetadataArgs,
   MetadataIdArgs {
@@ -291,7 +290,7 @@ fn timetree_inputs(
     date_column,
     date_format,
   }: DateColumnArgs,
-) -> Result<(TreeInput, Vec<PathBuf>, DatesInput), Report> {
+) -> Result<(TreeInput, AlignmentList, DatesInput), Report> {
   let missing_metadata = metadata.is_none();
   let missing = |tree: bool| {
     let missing = [("tree", tree), ("metadata", missing_metadata)]
@@ -361,11 +360,18 @@ fn timetree_marginal_only_settings(
   partition_rates: &PartitionRatesArgs,
   site_model: &SiteModelArgs,
   ambiguity: &TimetreeAmbiguityArgs,
+  items: &[PartitionItem],
 ) -> Vec<&'static str> {
+  let rule_rate_variation = items
+    .iter()
+    .filter_map(|item| item.rules.as_deref())
+    .flatten()
+    .any(|rule| has_rate_variation(rule.gamma_categories));
   [
     ("representation", representation.representation.is_some()),
     ("partition_rates", partition_rates.partition_rates.is_some()),
     ("ambiguity_threshold", ambiguity.ambiguity_threshold.is_some()),
+    (RULE_RATE_VARIATION, rule_rate_variation),
   ]
   .into_iter()
   .chain(site_model_marginal_only_settings(site_model))
@@ -441,8 +447,8 @@ struct DivergenceTreePaths {
 #[deny(unused_variables)]
 fn timetree_sequence_inputs(
   alignment: Vec<PathBuf>,
-  partitions: PartitionSource,
-  models: ModelSettings,
+  items: Vec<PartitionItem>,
+  site_model: SiteModel,
   AlphabetArgs { alphabet }: AlphabetArgs,
   GapFillArgs { gap_fill }: GapFillArgs,
   MissingSequenceArgs {
@@ -454,8 +460,9 @@ fn timetree_sequence_inputs(
     alphabet: alphabet.map(Into::into),
     gap_fill: gap_fill.into(),
     missing_leaves: missing_leaf_limit(allow_missing_sequences),
-    partitions,
-    models,
+    items,
+    document: None,
+    site_model,
   }
 }
 
@@ -491,7 +498,12 @@ pub(crate) fn check_branch_length_settings(
   resolved: &ResolvedBranchLengthMode,
 ) -> Result<(), Report> {
   for setting in marginal_only_settings {
-    resolved.require_marginal(&[setting], &setting_flag(setting))?;
+    let subject = if *setting == RULE_RATE_VARIATION {
+      o!("`gamma_categories` above 1 in a partition rule of --alignment")
+    } else {
+      setting_flag(setting)
+    };
+    resolved.require_marginal(&[setting], &subject)?;
   }
   Ok(())
 }
@@ -541,18 +553,7 @@ pub struct TreetimeTimetreeArgsRaw {
   #[cfg_attr(feature = "clap", clap(flatten))]
   #[schemars(flatten)]
   #[deser(flatten)]
-  #[schemars(extend("x-path" = "input"))]
   pub alignment: AlignmentArgs,
-
-  #[cfg_attr(feature = "clap", clap(flatten))]
-  #[schemars(flatten)]
-  #[deser(flatten)]
-  pub partition: PartitionArgs,
-
-  #[cfg_attr(feature = "clap", clap(flatten))]
-  #[schemars(flatten)]
-  #[deser(flatten)]
-  pub annotation_args: AnnotationArgs,
 
   #[cfg_attr(feature = "clap", clap(flatten))]
   #[schemars(flatten)]

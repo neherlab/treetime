@@ -1,7 +1,9 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::gtr::gamma::NO_RATE_VARIATION;
 use crate::gtr::get_gtr::{GtrModel, GtrModelName};
-use crate::partition::resolve::{PartitionLayout, PartitionPlan, ResolvedPartitions, resolve_partitions};
+use crate::partition::resolve::{
+  AlignmentLabel, AlignmentRules, PartitionLayout, PartitionPlan, RuleResolution, RunDefaults, resolve_rules,
+};
 use crate::partition::share::ShareGroup;
 use crate::seq::alignment::{NodeSeqInput, SequenceSource};
 use eyre::Report;
@@ -22,12 +24,25 @@ pub struct SequenceInput {
 
 impl SequenceInput {
   pub fn whole_alignments(alignments: Vec<SequenceSource>, model: &GtrModel) -> Result<Self, Report> {
-    let lengths = alignments.iter().map(|alignment| alignment.length).collect_vec();
-    let alphabet = alignments.first().map(|alignment| alignment.alphabet.name());
-    let ResolvedPartitions { plans, .. } = resolve_partitions(&[], &lengths, model, alphabet, NO_RATE_VARIATION)?;
+    let items = izip!(1.., &alignments)
+      .map(|(number, alignment)| AlignmentRules {
+        alignment: AlignmentLabel { number, name: None },
+        length: alignment.length,
+        coding: None,
+        rules: None,
+      })
+      .collect_vec();
+    let RuleResolution { partitions, .. } = resolve_rules(
+      &items,
+      &RunDefaults {
+        model: model.clone(),
+        gamma_categories: NO_RATE_VARIATION,
+        alphabet: alignments.first().map(|alignment| alignment.alphabet.name()),
+      },
+    )?;
     Ok(Self {
       alignments,
-      partitions: plans,
+      partitions,
       share_groups: vec![],
     })
   }

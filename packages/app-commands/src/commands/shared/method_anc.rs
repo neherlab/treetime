@@ -1,8 +1,7 @@
+use crate::commands::shared::argument_error::argument_error;
 use crate::commands::shared::dependent_settings::check_applies;
 use crate::commands::shared::mirror_enum::impl_from_mirror;
 use crate::commands::shared::model::{GtrModelNameCli, check_model_applies};
-use crate::commands::shared::partition::{PartitionSpec, check_partition_applies};
-use crate::commands::shared::partition_by::PartitionScheme;
 use crate::commands::shared::site_model::{SiteModelArgs, check_site_model_applies};
 use deser::{Deserialize, Serialize};
 use eyre::Report;
@@ -45,23 +44,16 @@ pub fn check_site_model_with_method_anc(
 
 pub fn check_partition_with_method_anc(
   method_anc: MethodAncestralCli,
-  partition: &[PartitionSpec],
-  partition_by: Option<PartitionScheme>,
+  has_partition_rules: bool,
 ) -> Result<(), Report> {
-  let rule = || {
-    o!(
-      "applies only with --method-anc marginal: parsimony reconstruction uses no substitution model and treats every \
-       site alone, so partitions do not change its result"
-    )
-  };
-  check_partition_applies(partition, "method_anc", method_anc.is_marginal(), rule)?;
-  check_applies(
-    "partition_by",
-    partition_by.is_some(),
-    "method_anc",
-    method_anc.is_marginal(),
-    rule,
-  )
+  if has_partition_rules && !method_anc.is_marginal() {
+    return Err(argument_error(
+      &["alignment", "method_anc"],
+      "the `partitions` of an alignment item apply only with --method-anc marginal: parsimony reconstruction uses no \
+       substitution model and treats every site alone, so partitions do not change its result",
+    ));
+  }
+  Ok(())
 }
 
 pub struct MarginalReconstruction {

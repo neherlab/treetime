@@ -45,7 +45,7 @@ const FINISHED_RECORD = {
   started_at: "2026-09-25T10:00:01Z",
   finished_at: "2026-09-25T10:00:09Z",
   duration_seconds: 8.25,
-  inputs: [{ setting: "tree", path: "inputs/t.nwk", size: 6, sha256: "ab" }],
+  inputs: [{ setting: "tree", pointer: "/tree", path: "inputs/t.nwk", size: 6, sha256: "ab" }],
   config_hash: "c0ffee",
   changed_settings: ["clock_rate"],
   headline: { root_date: { year: 2014.5, date: "2014-07-02" }, clock_rate: 0.0008, r_squared: "nan" },

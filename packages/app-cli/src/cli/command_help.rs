@@ -21,7 +21,7 @@ pub(crate) const ANCESTRAL_USAGE: &str =
 pub(crate) const ANCESTRAL_EXAMPLES: &[&str] = &[
   "treetime ancestral -t tree.nwk -a aln.fasta.xz -O results",
   "treetime ancestral -t tree.nwk -a ha.fasta.xz -a na.fasta.xz --reconstruct-tip-states --output-sequences 'sequences-{alignment}.fasta'",
-  "treetime ancestral -t tree.nwk -a aln.fasta.xz --annotation genome.gff3 --translations 'translations/{cds}.fasta' -O results",
+  "treetime ancestral -t tree.nwk -a '{path: aln.fasta.xz, annotation: genome.gff3}' --translations 'translations/{cds}.fasta' -O results",
 ];
 
 pub(crate) const CLOCK_USAGE: &str =

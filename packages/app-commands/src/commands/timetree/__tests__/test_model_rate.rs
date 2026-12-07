@@ -1,14 +1,12 @@
 #[cfg(test)]
 mod tests {
   use crate::__tests__::test_support::tests::project_root;
-  use crate::commands::shared::alignment::AlignmentArgs;
-  use crate::commands::shared::annotation::AnnotationArgs;
+  use crate::commands::shared::alignment::{AlignmentArgs, AlignmentItem};
   use crate::commands::shared::metadata::{MetadataArgs, MetadataIdArgs};
   use crate::commands::shared::model::{GtrModelNameCli, ModelArgs};
   use crate::commands::shared::output_args::TimetreeOutputSelectionArgs;
   use crate::commands::shared::output_args::{OutputCoreArgs, TimetreeOutputSelection};
-  use crate::commands::shared::partition::PartitionArgs;
-  use crate::commands::shared::partition_by::PartitionScheme;
+  use crate::commands::shared::partition_rules::{PartitionPreset, PartitionRules};
   use crate::commands::shared::representation::RepresentationArgs;
   use crate::commands::shared::seed::SeedArgs;
   use crate::commands::shared::tree_input::TreeArgs;
@@ -39,7 +37,7 @@ mod tests {
     let output = tempfile::tempdir()?;
     let dir = project_root().join("data/flu/h3n2/20");
     let args = TreetimeTimetreeArgs::try_from(TreetimeTimetreeArgsRaw {
-      alignment: AlignmentArgs { alignment: vec![dir.join("aln.fasta.xz")] },
+      alignment: AlignmentArgs { alignment: vec![dir.join("aln.fasta.xz").into()] },
       tree: TreeArgs { tree: Some(dir.join("tree.nwk")) },
       metadata: MetadataArgs { metadata: Some(dir.join("metadata.tsv")) },
       representation: RepresentationArgs { representation: Some(helpers::representation(dense)) },
@@ -82,14 +80,11 @@ mod tests {
     let dir = project_root().join("data/dengue/20");
     let args = TreetimeTimetreeArgs::try_from(TreetimeTimetreeArgsRaw {
       alignment: AlignmentArgs {
-        alignment: vec![dir.join("aln.fasta.xz")],
-      },
-      partition: PartitionArgs {
-        partition: vec![],
-        partition_by: Some(PartitionScheme::CodonPositions),
-      },
-      annotation_args: AnnotationArgs {
-        annotation: vec![dir.join("annotation.gff3")],
+        alignment: vec![AlignmentItem {
+          annotation: Some(dir.join("annotation.gff3")),
+          partitions: Some(PartitionRules::Preset(PartitionPreset::CodonPositions)),
+          ..AlignmentItem::from_path(dir.join("aln.fasta.xz"))
+        }],
       },
       metadata_id: MetadataIdArgs {
         metadata_id_columns: vec!["genbank_accession".to_owned()],
@@ -203,7 +198,7 @@ mod tests {
       let output = dir.path().join("out");
       let args = TreetimeTimetreeArgs::try_from(TreetimeTimetreeArgsRaw {
         alignment: AlignmentArgs {
-          alignment: vec![alignment],
+          alignment: vec![alignment.into()],
         },
         tree: TreeArgs { tree: Some(tree) },
         metadata: MetadataArgs {

@@ -1,3 +1,6 @@
+#[cfg(feature = "clap")]
+use crate::commands::shared::alignment::parse_alignment_item;
+use crate::commands::shared::alignment::{AlignmentItem, AlignmentList};
 use crate::commands::shared::argument_error::argument_error;
 use crate::commands::shared::input_warnings::warn_duplicate_names;
 #[cfg(feature = "clap")]
@@ -131,10 +134,10 @@ impl clap::ValueEnum for TreeDialectArg {
 
 pub(crate) fn resolve_tree_input(
   tree: Option<PathBuf>,
-  alignment: Vec<PathBuf>,
+  alignment: Vec<AlignmentItem>,
   segments: SegmentArgs,
   missing_tree: impl FnOnce() -> Report,
-) -> Result<(TreeInput, Vec<PathBuf>), Report> {
+) -> Result<(TreeInput, AlignmentList), Report> {
   let SegmentArgs {
     segment_trees,
     segment_alignments,
@@ -147,7 +150,13 @@ pub(crate) fn resolve_tree_input(
       ));
     }
     let tree = tree.ok_or_else(missing_tree)?;
-    return Ok((TreeInput::Tree(tree), alignment));
+    return Ok((
+      TreeInput::Tree(tree),
+      AlignmentList {
+        setting: "alignment",
+        items: alignment,
+      },
+    ));
   }
   if tree.is_some() {
     return Err(argument_error(
@@ -171,7 +180,13 @@ pub(crate) fn resolve_tree_input(
       ),
     ));
   }
-  Ok((TreeInput::Segments(segment_trees), segment_alignments))
+  Ok((
+    TreeInput::Segments(segment_trees),
+    AlignmentList {
+      setting: "segment_alignments",
+      items: segment_alignments,
+    },
+  ))
 }
 
 /// Segment trees and their alignments, for genomes whose segments have different trees.
@@ -201,22 +216,22 @@ pub struct SegmentArgs {
   #[schemars(extend("x-path" = "input"))]
   pub segment_trees: Vec<PathBuf>,
 
-  /// Aligned FASTA input of the genome segments, one file per `--segment-trees` file, in the same order
+  /// Aligned FASTA input of the genome segments: one alignment item per flag and per `--segment-trees` file, in the
+  /// same order
   ///
-  /// Use instead of `--alignment`. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
+  /// Use instead of `--alignment`, with the same items: a path, or a YAML or JSON map with the keys of an
+  /// `--alignment` item. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
   #[cfg_attr(
     feature = "clap",
     clap(
       long,
-      num_args = 1..,
-      value_delimiter = ',',
       value_hint = ValueHint::FilePath,
+      value_parser = parse_alignment_item,
       hide_short_help = true,
       help_heading = "Input data"
     )
   )]
-  #[schemars(extend("x-path" = "input"))]
-  pub segment_alignments: Vec<PathBuf>,
+  pub segment_alignments: Vec<AlignmentItem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

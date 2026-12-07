@@ -3,9 +3,10 @@ mod tests {
   use crate::commands::ancestral::model_file::read_model_file;
   use eyre::Report;
   use helpers::{
-    Outputs, ancestral, base_document, changed_document, fasta_sequences, reconstruction_log_lh, run_ancestral,
-    timetree,
+    Outputs, ancestral, base_document, changed_document, dengue_input, fasta_sequences, reconstruction_log_lh,
+    run_ancestral, timetree,
   };
+  use itertools::Itertools;
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use serde_json::{Value, json};
@@ -19,17 +20,32 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::dense( "dense" )]
-  #[case::sparse("sparse")]
+  #[case::dense(     "dense",  None       )]
+  #[case::sparse(    "sparse", None       )]
+  #[case::cds_preset("dense",  Some("cds"))]
   #[trace]
-  fn test_model_file_reproduces_the_run_that_wrote_it(#[case] representation: &str) -> Result<(), Report> {
+  fn test_model_file_reproduces_the_run_that_wrote_it(
+    #[case] representation: &str,
+    #[case] preset: Option<&str>,
+  ) -> Result<(), Report> {
     let dir = tempdir()?;
     let first = Outputs::new(dir.path(), "first");
     let second = Outputs::new(dir.path(), "second");
     let representation = format!("--representation={representation}");
-    ancestral(&first, &[&representation])?;
+    let (first_input, second_input) = match preset {
+      None => (vec![], vec![]),
+      Some(preset) => (dengue_input(Some(preset)), dengue_input(None)),
+    };
+    let first_flags = first_input.iter().map(String::as_str).chain([representation.as_str()]).collect_vec();
+    ancestral(&first, &first_flags)?;
 
-    ancestral(&second, &[&representation, &format!("--model-file={}", first.model.display())])?;
+    let model_file = format!("--model-file={}", first.model.display());
+    let second_flags = second_input
+      .iter()
+      .map(String::as_str)
+      .chain([representation.as_str(), model_file.as_str()])
+      .collect_vec();
+    ancestral(&second, &second_flags)?;
 
     assert_eq!(fs::read_to_string(&first.sequences)?, fs::read_to_string(&second.sequences)?);
     assert_eq!(fs::read_to_string(&first.node_data)?, fs::read_to_string(&second.node_data)?);
@@ -45,10 +61,10 @@ mod tests {
     ancestral(
       &first,
       &[
-        "--partition={name: a, sites: ['1-350']}",
-        "--partition={name: b, sites: ['351-700']}",
-        "--partition={name: c, sites: ['701-1050']}",
-        "--partition={name: d}",
+        &format!(
+          "--alignment={{path: '{}', partitions: [{{name: a, sites: ['1-350']}}, {{name: b, sites: ['351-700']}}, {{name: c, sites: ['701-1050']}}, {{name: d}}]}}",
+          first.alignment.display()
+        ),
         "--shared-params={partitions: [a, b], params: [exchange-rates, frequencies]}",
         "--shared-params={partitions: [c, d], params: [frequencies]}",
       ],
@@ -148,7 +164,7 @@ mod tests {
   #[case::site_count(        &[("/alignments/0/sites", json!(1400))],                     &[],
     "--alignment file 1 has 1407 sites, but the model document describes alignment 1 ('ALIGNMENT') with 1400 sites")]
   #[case::uncovered_sites(   &[("/models/0/site_ranges", json!(["1-1400"])), ("/models/0/sites", json!(1400))], &[],
-    "The site ranges of the model document do not fit the --alignment files: no partition takes 7 sites of alignment 1, the first is site 1401: list them in an entry, or add an entry without `sites`, which takes the remaining sites")]
+    "The site ranges of the model document do not fit the --alignment files: alignment 1: no partition rule selects 7 sites, the first at 1401: add a rule for them, or a rule without selecting keys, which takes the remaining sites")]
   #[case::parsimony(         &[],                                                          &["--method-anc=parsimony"],
     "--model-file applies only with --method-anc marginal: parsimony reconstruction uses no substitution model")]
   #[trace]
@@ -220,8 +236,10 @@ mod tests {
       if !flags.iter().any(|flag| flag.starts_with("--tree=")) {
         argv.push(tree);
       }
+      if !flags.iter().any(|flag| flag.starts_with("--alignment=")) {
+        argv.push(format!("--alignment={}", outputs.alignment.display()));
+      }
       argv.extend([
-        format!("--alignment={}", outputs.alignment.display()),
         format!("--output-model={}", outputs.model.display()),
         format!("--output-sequences={}", outputs.sequences.display()),
         format!("--output-node-data={}", outputs.node_data.display()),
@@ -362,6 +380,23 @@ mod tests {
         .log_lh
         .map(|log_lh| log_lh.value())
         .ok_or_else(|| make_report!("a marginal reconstruction reports its log-likelihood"))
+    }
+
+    pub(super) fn dengue_input(preset: Option<&str>) -> Vec<String> {
+      let data = project_root().join("data/dengue/20");
+      let alignment = data.join("aln.fasta.xz");
+      let item = match preset {
+        Some(preset) => format!(
+          "{{path: '{}', annotation: '{}', partitions: {preset}}}",
+          alignment.display(),
+          data.join("annotation.gff3").display()
+        ),
+        None => alignment.display().to_string(),
+      };
+      vec![
+        format!("--tree={}", data.join("tree.nwk").display()),
+        format!("--alignment={item}"),
+      ]
     }
 
     fn flu20() -> PathBuf {

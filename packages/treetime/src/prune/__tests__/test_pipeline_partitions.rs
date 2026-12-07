@@ -69,10 +69,11 @@ mod tests {
   mod helpers {
     use crate::alphabet::alphabet::Alphabet;
     use crate::cancel::NoopCancel;
-    use crate::partition::resolve::{PartitionLayout, resolve_partition_layouts};
+    use crate::partition::resolve::PartitionLayout;
     use crate::progress::NoopProgress;
     use crate::prune::pipeline::{PruneInput, PruneOutput, PruneParams, run};
     use crate::seq::alignment::SequenceSource;
+    use crate::test_utils::whole_layouts;
     use crate::test_utils::{graph_clade_names, leaf_seq_inputs, sequence_source};
     use eyre::Report;
     use maplit::btreeset;
@@ -123,7 +124,7 @@ mod tests {
       let input = PruneInput {
         graph: parsed.graph,
         names,
-        layouts: whole_layouts(&sources)?,
+        layouts: source_layouts(&sources)?,
         alignments: sources,
         branch_lengths: parsed.branch_lengths,
       };
@@ -168,16 +169,16 @@ mod tests {
       let input = PruneInput {
         graph: parsed.graph,
         names,
-        layouts: whole_layouts(&sources)?,
+        layouts: source_layouts(&sources)?,
         alignments: sources,
         branch_lengths: parsed.branch_lengths,
       };
       run(&params, input, &NoopCancel, &NoopProgress).map_err(|err| err.into_report())
     }
 
-    fn whole_layouts(sources: &[SequenceSource]) -> Result<Vec<PartitionLayout>, Report> {
+    fn source_layouts(sources: &[SequenceSource]) -> Result<Vec<PartitionLayout>, Report> {
       let lengths = sources.iter().map(|source| source.length).collect::<Vec<_>>();
-      Ok(resolve_partition_layouts(&[], &lengths)?.layouts)
+      whole_layouts(&lengths)
     }
 
     pub(super) fn internal_node_names(output: &PruneOutput) -> BTreeSet<&str> {

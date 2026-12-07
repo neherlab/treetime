@@ -59,7 +59,7 @@ mod tests {
       let fasta_path = dir.join(format!("{name}.fasta"));
       let args = TreetimeAncestralArgs::try_from(TreetimeAncestralArgsRaw {
         alignment: AlignmentArgs {
-          alignment: vec![dir.join("aln.fasta")],
+          alignment: vec![dir.join("aln.fasta").into()],
         },
         tree: TreeArgs {
           tree: Some(dir.join("tree.nwk")),

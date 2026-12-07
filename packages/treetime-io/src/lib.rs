@@ -6,7 +6,6 @@ pub mod csv;
 pub mod dates_csv;
 pub mod discrete_states_csv;
 pub mod fasta;
-pub mod gff;
 pub mod graphviz;
 pub mod lat_longs_tsv;
 pub mod name_list;

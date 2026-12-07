@@ -1,4 +1,4 @@
-use crate::config::properties::{PathRole, setting_properties};
+use crate::config::input_paths::visit_input_paths;
 use eyre::Report;
 use serde_json::Value;
 use std::path::Path;
@@ -19,27 +19,13 @@ pub fn resolve_config_paths_where(
   let Value::Object(settings) = config else {
     return Ok(());
   };
-  for property in setting_properties(schema)? {
-    if !matches!(
-      property.path_role,
-      Some(PathRole::Input | PathRole::InputTemplate | PathRole::Output)
-    ) || !include(&property.key)
-    {
-      continue;
+  visit_input_paths(schema, settings, |place, path| {
+    if include(&place.setting) {
+      resolve_string(path, base)
+    } else {
+      Ok(())
     }
-    if let Some(value) = settings.get_mut(&property.key) {
-      resolve_value(value, base)?;
-    }
-  }
-  Ok(())
-}
-
-fn resolve_value(value: &mut Value, base: &Path) -> Result<(), Report> {
-  match value {
-    Value::String(path) => resolve_string(path, base),
-    Value::Array(paths) => paths.iter_mut().try_for_each(|path| resolve_value(path, base)),
-    _ => Ok(()),
-  }
+  })
 }
 
 fn resolve_string(path: &mut String, base: &Path) -> Result<(), Report> {

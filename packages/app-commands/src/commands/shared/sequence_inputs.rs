@@ -1,17 +1,12 @@
 use crate::commands::shared::alignment::{PairedAlignment, pair_alignment};
 use crate::commands::shared::argument_error::argument_error;
-use crate::commands::shared::partition::{
-  PartitionSpec, partition_entries, resolve_document_partitions, resolve_run_partitions,
-};
-use crate::commands::shared::partition_by::{
-  AnnotatedAlignment, PartitionScheme, codon_position_entries, gene_entries,
-};
+use crate::commands::shared::partition::{PartitionItem, resolve_items};
 use crate::commands::shared::share_groups::share_argument_error;
 use crate::commands::shared::site_model::SiteModel;
 use crate::commands::shared::tree_input::{TreeInput, read_input_tree};
 use deser::{Deserialize, Serialize};
 use eyre::{Report, WrapErr};
-use itertools::{Itertools, izip};
+use itertools::Itertools;
 use schemars::JsonSchema;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -20,8 +15,8 @@ use treetime::alphabet::alphabet::{Alphabet, AlphabetName};
 use treetime::ancestral::attach::{MissingLeafLimit, complete_alignment_for_leaves};
 use treetime::cancel::Cancel;
 use treetime::gtr::get_gtr::GtrModel;
-use treetime::gtr::model_document::DocumentModels;
-use treetime::partition::resolve::{PartitionEntry, PartitionPlan};
+use treetime::gtr::model_document::{DocumentModels, DocumentPlans};
+use treetime::partition::resolve::{PartitionPlan, RunDefaults};
 use treetime::partition::share::{ShareGroup, share_groups};
 use treetime::partition::split::SequenceInput;
 use treetime::progress::{LogSink, StageSink};
@@ -34,7 +29,6 @@ use treetime_graph::merge_by_name::MergedGraph;
 use treetime_graph::node_names::NodeNames;
 use treetime_graph::scope::EdgeScopes;
 use treetime_io::fasta::fasta_read_file;
-use treetime_io::gff::{GffCdsAnnotation, gff3_cds_read_file};
 use treetime_io::nwk::{NewickDialect, NwkParse};
 use treetime_io::tree::segment_trees_read_files;
 use treetime_schema::schema_defaults;
@@ -178,10 +172,11 @@ pub fn missing_leaf_limit(allow_missing_sequences: bool) -> MissingLeafLimit {
 #[derive(Debug, Clone)]
 pub(crate) struct SequenceInputs {
   pub(crate) alignments: Vec<PathBuf>,
+  pub(crate) items: Vec<PartitionItem>,
+  pub(crate) document: Option<Arc<DocumentModels>>,
   pub(crate) alphabet: Option<AlphabetName>,
   pub(crate) gap_fill: GapFill,
   pub(crate) missing_leaves: MissingLeafLimit,
-  pub(crate) partitions: PartitionSource,
   pub(crate) site_model: SiteModel,
 }
 
@@ -203,9 +198,13 @@ impl SequenceInputs {
 
   pub(crate) fn with_document(&self, document: &Arc<DocumentModels>) -> Self {
     Self {
-      partitions: PartitionSource::Document(Arc::clone(document)),
+      document: Some(Arc::clone(document)),
       ..self.clone()
     }
+  }
+
+  pub(crate) fn has_partition_rules(&self) -> bool {
+    self.items.iter().any(|item| item.rules.is_some())
   }
 
   pub(crate) fn read_partitions(
@@ -217,22 +216,21 @@ impl SequenceInputs {
   ) -> Result<SequenceSources, Report> {
     let alignments = self.read(graph, names, log)?;
     let lengths = alignments.iter().map(|alignment| alignment.source.length).collect_vec();
-    let gamma_categories = self.site_model.gamma_categories;
-    let partitions = match &self.partitions {
-      PartitionSource::Entries(entries) => {
-        resolve_run_partitions(entries, model, &lengths, self.alphabet, gamma_categories, log)?
-      },
-      PartitionSource::Scheme(scheme) => {
-        let entries = scheme.entries(model, &alignments, log)?;
-        resolve_run_partitions(&entries, model, &lengths, self.alphabet, gamma_categories, log)?
-      },
-      PartitionSource::Document(document) => resolve_document_partitions(document, &lengths, self.alphabet, log)?,
-    };
-    let share_groups = match &self.partitions {
-      PartitionSource::Document(document) => document.share_groups.clone(),
-      PartitionSource::Entries(_) | PartitionSource::Scheme(_) => {
-        share_groups(&self.site_model.shared_params, &partitions).map_err(share_argument_error)?
-      },
+    let (partitions, share_groups) = if let Some(document) = &self.document {
+      let labels = self.items.iter().map(|item| item.label.clone()).collect_vec();
+      let DocumentPlans { plans, share_groups } = document
+        .partition_plans(&labels, &lengths, self.alphabet)
+        .map_err(|report| argument_error(&["model_file", "alignment"], report_to_string(&report)))?;
+      (plans, share_groups)
+    } else {
+      let run = RunDefaults {
+        model: model.clone(),
+        gamma_categories: self.site_model.gamma_categories,
+        alphabet: self.alphabet,
+      };
+      let partitions = resolve_items(&self.items, &lengths, &run, log)?;
+      let share_groups = share_groups(&self.site_model.shared_params, &partitions).map_err(share_argument_error)?;
+      (partitions, share_groups)
     };
     Ok(SequenceSources {
       alignments,
@@ -240,81 +238,6 @@ impl SequenceInputs {
       share_groups,
     })
   }
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum PartitionSource {
-  Entries(Vec<PartitionEntry>),
-  Scheme(SchemeSource),
-  Document(Arc<DocumentModels>),
-}
-
-impl PartitionSource {
-  pub(crate) fn new(
-    partition: &[PartitionSpec],
-    partition_by: Option<PartitionScheme>,
-    annotation: &[PathBuf],
-  ) -> Result<Self, Report> {
-    Ok(match partition_by {
-      Some(scheme) => Self::Scheme(SchemeSource {
-        scheme,
-        annotations: annotation.to_vec(),
-      }),
-      None => Self::Entries(partition_entries(partition)?),
-    })
-  }
-
-  pub(crate) fn entry_count(&self) -> usize {
-    match self {
-      Self::Entries(entries) => entries.len(),
-      Self::Document(document) => document.partitions.len(),
-      Self::Scheme(_) => 0,
-    }
-  }
-
-  pub(crate) const fn is_scheme(&self) -> bool {
-    matches!(self, Self::Scheme(_))
-  }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct SchemeSource {
-  scheme: PartitionScheme,
-  annotations: Vec<PathBuf>,
-}
-
-impl SchemeSource {
-  fn entries(
-    &self,
-    model: &GtrModel,
-    alignments: &[AlignmentSource],
-    log: &dyn LogSink,
-  ) -> Result<Vec<PartitionEntry>, Report> {
-    let annotations = self
-      .annotations
-      .iter()
-      .map(|path| read_annotation(path))
-      .collect::<Result<Vec<_>, Report>>()?;
-    let annotated = izip!(alignments, &annotations)
-      .map(|(alignment, annotation)| AnnotatedAlignment {
-        length: alignment.source.length,
-        annotation,
-      })
-      .collect_vec();
-    match self.scheme {
-      PartitionScheme::CodonPositions => codon_position_entries(&annotated, model, log),
-      PartitionScheme::Genes => gene_entries(&annotated, model, log),
-    }
-  }
-}
-
-fn read_annotation(path: &Path) -> Result<GffCdsAnnotation, Report> {
-  gff3_cds_read_file(path).map_err(|report| {
-    argument_error(
-      &["annotation"],
-      format!("--annotation '{}': {}", path.display(), report_to_string(&report)),
-    )
-  })
 }
 
 pub(crate) fn read_sequence_sources(

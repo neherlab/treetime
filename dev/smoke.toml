@@ -311,7 +311,7 @@ args = "--method-anc=marginal --translations=data/rsv/a/2000/translations/%GENE.
 [[ancestral]]
 variant = "translations"
 datasets = ["mpox/clade-ii/2000"]
-args = "--method-anc=marginal --translations=data/mpox/clade-ii/2000/translations/%GENE.fasta.xz --annotation={dataset}/annotation.gff3"
+args = "--method-anc=marginal --translations=data/mpox/clade-ii/2000/translations/%GENE.fasta.xz --alignment='{path: {dataset}/aln.fasta.xz, annotation: {dataset}/annotation.gff3 }'"
 
 # The amino-acid path with Fitch parsimony
 [[ancestral]]
@@ -323,13 +323,13 @@ args = "--method-anc=parsimony --translations=data/rsv/a/20/translations/%GENE.f
 [[ancestral]]
 variant = "annotation"
 datasets = ["rsv/a/20"]
-args = "--method-anc=marginal --translations=data/rsv/a/20/translations/%GENE.fasta.xz --annotation={dataset}/annotation.gff3"
+args = "--method-anc=marginal --translations=data/rsv/a/20/translations/%GENE.fasta.xz --alignment='{path: {dataset}/aln.fasta.xz, annotation: {dataset}/annotation.gff3 }'"
 
 # Partitions from the codon positions of the CDSs of the annotation
 [[ancestral]]
-variant = "partition-by-codon-positions"
+variant = "partitions-codon-positions"
 datasets = ["rsv/a/20"]
-args = "--method-anc=marginal --partition-by=codon-positions --annotation={dataset}/annotation.gff3"
+args = "--method-anc=marginal --alignment='{path: {dataset}/aln.fasta.xz, annotation: {dataset}/annotation.gff3, partitions: codon-positions}'"
 
 # Discrete gamma rate variation in the marginal reconstruction, where the states are weighted by the rate posterior
 [[ancestral]]
@@ -347,7 +347,7 @@ args = "--method-anc=marginal --ambiguity-threshold=0.125 --impute-missing-data"
 [[ancestral]]
 variant = "translations-jtt92-ambiguity"
 datasets = ["rsv/a/20"]
-args = "--method-anc=marginal --translations=data/rsv/a/20/translations/%GENE.fasta.xz --annotation={dataset}/annotation.gff3 --aa-model=jtt92 --ambiguity-threshold=0.025 --ambiguity-outputs=translations"
+args = "--method-anc=marginal --translations=data/rsv/a/20/translations/%GENE.fasta.xz --alignment='{path: {dataset}/aln.fasta.xz, annotation: {dataset}/annotation.gff3 }' --aa-model=jtt92 --ambiguity-threshold=0.025 --ambiguity-outputs=translations"
 
 # A tree with tips that the alignment lacks, without --allow-missing-sequences
 [[ancestral]]
@@ -651,23 +651,23 @@ variant = "model-hky85-dense"
 datasets = ["flu/h3n2/20"]
 args = "--representation=dense --model=hky85"
 
-# Partition schemes: codon positions
+# The partition preset codon-positions
 [[optimize]]
-variant = "partition-by-codon-positions"
+variant = "partitions-codon-positions"
 datasets = ["rsv/a/20"]
-args = "--partition-by=codon-positions --annotation={dataset}/annotation.gff3"
+args = "--alignment='{path: {dataset}/aln.fasta.xz, annotation: {dataset}/annotation.gff3, partitions: codon-positions}'"
 
 # Frequencies shared across codon positions, the setup of SRD06
 [[optimize]]
 variant = "shared-frequencies"
 datasets = ["rsv/a/20"]
-args = "--partition-by=codon-positions --annotation={dataset}/annotation.gff3 --shared-params=frequencies"
+args = "--alignment='{path: {dataset}/aln.fasta.xz, annotation: {dataset}/annotation.gff3, partitions: codon-positions}' --shared-params=frequencies"
 
 # One set of exchange rates for the codon positions, each with its own frequencies
 [[optimize]]
 variant = "shared-exchange-rates"
 datasets = ["rsv/a/20"]
-args = "--partition-by=codon-positions --annotation={dataset}/annotation.gff3 --shared-params=exchange-rates"
+args = "--alignment='{path: {dataset}/aln.fasta.xz, annotation: {dataset}/annotation.gff3, partitions: codon-positions}' --shared-params=exchange-rates"
 
 # One partition per `--alignment` file: the G and F genes, each with its own model and relative rate
 [[optimize]]
@@ -695,25 +695,19 @@ args = "--gamma-categories=4 --representation=dense"
 [[optimize]]
 variant = "gamma-4-codon-positions-shared-shape"
 datasets = ["rsv/a/20"]
-args = "--gamma-categories=4 --partition-by=codon-positions --annotation={dataset}/annotation.gff3 --shared-params=gamma-shape"
+args = "--gamma-categories=4 --alignment='{path: {dataset}/aln.fasta.xz, annotation: {dataset}/annotation.gff3, partitions: codon-positions}' --shared-params=gamma-shape"
 
 [[optimize]]
-variant = "reject-gamma-categories-1"
-datasets = ["flu/h3n2/20"]
-args = "--gamma-categories=1"
-fail = "rejected: --gamma-categories needs 2 or more categories"
-
-[[optimize]]
-variant = "reject-partition-by-without-annotation"
+variant = "reject-partitions-without-annotation"
 datasets = ["rsv/a/20"]
-args = "--partition-by=codon-positions"
-fail = "rejected: --partition-by codon-positions needs one --annotation file per --alignment file"
+args = "--alignment='{path: {dataset}/aln.fasta.xz, partitions: codon-positions}'"
+fail = "rejected: a coding partition rule needs the annotation or the reading frame of its alignment"
 
 # The annotation of another reference: its sequence region does not span the alignment
 [[optimize]]
 variant = "reject-annotation-of-other-reference"
 datasets = ["flu/h3n2/20"]
-args = "--partition-by=codon-positions --annotation={data}/rsv/a/20/annotation.gff3"
+args = "--alignment='{path: {dataset}/aln.fasta.xz, annotation: {data}/rsv/a/20/annotation.gff3, partitions: codon-positions}'"
 fail = "rejected: the sequence region of an annotation must run from 1 to the length of its alignment"
 
 [[optimize]]
@@ -850,9 +844,9 @@ fail.'lassa/L/20' = "stops at the grid point limit: kb/issues/M-timetree-narrow-
 
 # One partition per CDS; the CDSs M2-1 and M2-2 overlap, and the longer M2-1 owns the shared sites
 [[timetree]]
-variant = "partition-by-genes"
+variant = "partitions-cds"
 datasets = ["rsv/a/20"]
-args = "--partition-by=genes --annotation={dataset}/annotation.gff3"
+args = "--alignment='{path: {dataset}/aln.fasta.xz, annotation: {dataset}/annotation.gff3, partitions: cds}'"
 
 [[timetree]]
 variant = "gamma-4"
@@ -865,18 +859,12 @@ variant = "alignments-g-f"
 datasets = ["rsv/a/20"]
 args = "--alignment={data}/smoke/rsv-a-20-aln-G.fasta.xz --alignment={data}/smoke/rsv-a-20-aln-F.fasta.xz"
 
-# `--partition` entries on the command line: the codon positions 1+2 and 3 of the L gene with HKY85 each, as in the
-# SRD06 setup (Shapiro et al. 2006, doi:10.1093/molbev/msj021), and the other sites with an inferred model
+# Site rules on the command line: the codon positions 1+2 and 3 of the L gene with HKY85 each, as in the SRD06 setup
+# (Shapiro et al. 2006, doi:10.1093/molbev/msj021), and the other sites with an inferred model
 [[timetree]]
-variant = "partition-entries-srd06-l"
+variant = "partition-rules-srd06-l"
 datasets = ["rsv/a/20"]
-args = '''--partition='{name: L-cp12, sites: [8532-15029\3, 8533-15029\3], model: hky85}' --partition='{name: L-cp3, sites: [8534-15029\3], model: hky85}' --partition='{name: other}' '''
-
-[[timetree]]
-variant = "reject-model-with-partition"
-datasets = ["flu/h3n2/20"]
-args = "--model=hky85 --partition='{name: all}'"
-fail = "rejected: --model conflicts with --partition, whose entries carry their own models"
+args = '''--alignment='{path: {dataset}/aln.fasta.xz, partitions: [{name: L-cp12, sites: [8532-15029\3, 8533-15029\3], model: hky85}, {name: L-cp3, sites: [8534-15029\3], model: hky85}, {name: other}]}' '''
 
 # Tips without a usable date (empty and `XXXX-XX-XX`) stay in the tree and are dated from it
 [[timetree]]

@@ -79,7 +79,7 @@ export function configInputs(config: AppConfig): ConfigInput[] {
 
   return Object.entries(config.inputs).map(([key, paths]) => ({
     key,
-    list: specs.some((spec) => spec.key === key && spec.kind === "list"),
+    list: specs.some((spec) => spec.key === key && spec.kind !== "text"),
     paths,
   }));
 }

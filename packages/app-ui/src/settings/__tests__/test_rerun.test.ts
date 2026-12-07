@@ -18,8 +18,8 @@ const RECORD: RunRecord = {
   created_at: "2026-09-25T08:00:00Z",
   treetime_version: "1.0.0",
   inputs: [
-    { setting: "tree", path: "/runs/r0/inputs/tree.nwk", size: 10, sha256: "a" },
-    { setting: "metadata", path: "/data/zika/86/metadata.tsv", size: 20, sha256: "b" },
+    { setting: "tree", pointer: "/tree", path: "/runs/r0/inputs/tree.nwk", size: 10, sha256: "a" },
+    { setting: "metadata", pointer: "/metadata", path: "/data/zika/86/metadata.tsv", size: 20, sha256: "b" },
   ],
   changed_settings: ["keep_root"],
   headline: {},

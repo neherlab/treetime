@@ -87,16 +87,18 @@ mod tests {
   }
 
   #[test]
-  fn test_config_code_writes_one_partition_flag_per_entry_and_nested_yaml() {
+  fn test_config_code_writes_a_nested_alignment_item_as_one_flag_and_nested_yaml() {
     let mut config = AppCommand::Ancestral.default_config().unwrap();
     config.extend(
       json!({
         "tree": "t.nwk",
-        "alignment": ["a.fasta"],
-        "partition": [
-          { "name": "cp3", "sites": ["103-1600\\3"], "model": "hky85", "model_params": ["kappa=4"] },
-          { "name": "rest" },
-        ],
+        "alignment": [{
+          "path": "a.fasta",
+          "partitions": [
+            { "name": "cp3", "sites": ["103-1600\\3"], "model": "hky85", "model_params": ["kappa=4"] },
+            { "name": "rest" },
+          ],
+        }],
       })
       .as_object()
       .unwrap()
@@ -107,25 +109,24 @@ mod tests {
       (
         indoc! {r#"
           treetime ancestral \
-            --alignment a.fasta \
+            --alignment "{\"path\":\"a.fasta\",\"partitions\":[{\"name\":\"cp3\",\"sites\":[\"103-1600\\\\3\"],\"model\":\"hky85\",\"model_params\":[\"kappa=4\"]},{\"name\":\"rest\"}]}" \
             --tree t.nwk \
-            --partition "{\"name\":\"cp3\",\"sites\":[\"103-1600\\\\3\"],\"model\":\"hky85\",\"model_params\":[\"kappa=4\"]}" --partition '{"name":"rest"}' \
             --output-all out"#}
         .to_owned(),
         indoc! {r#"
           # yaml-language-server: $schema=https://raw.githubusercontent.com/neherlab/treetime/rust/packages/schemas/input-config-ancestral.schema.json
           # treetime ancestral --config run.yaml
           alignment:
-            - "a.fasta"
+            - path: "a.fasta"
+              partitions:
+                - name: "cp3"
+                  sites:
+                    - "103-1600\\3"
+                  model: "hky85"
+                  model_params:
+                    - "kappa=4"
+                - name: "rest"
           tree: "t.nwk"
-          partition:
-            - name: "cp3"
-              sites:
-                - "103-1600\\3"
-              model: "hky85"
-              model_params:
-                - "kappa=4"
-            - name: "rest"
           output_all: "out"
         "#}
         .to_owned(),
@@ -252,7 +253,9 @@ mod tests {
 
     pub(super) fn changed_value(spec: &SettingSpec) -> Value {
       match (spec.role, spec.kind) {
-        (SettingRole::Input | SettingRole::InputTemplate, SettingKind::List) => json!(["a b.fasta", "c.fasta"]),
+        (SettingRole::Input | SettingRole::InputTemplate, SettingKind::List | SettingKind::AlignmentItems) => {
+          json!(["a b.fasta", "c.fasta"])
+        },
         (SettingRole::Input | SettingRole::InputTemplate, _) => json!("my data/file one.txt"),
         (_, SettingKind::Switch) => json!(true),
         (_, SettingKind::Enum) => spec
@@ -287,6 +290,8 @@ mod tests {
         },
         (_, SettingKind::Number) => json!(default_of(spec).and_then(Value::as_f64).unwrap_or(0.0) + 0.5),
         (_, SettingKind::Text) => json!("x"),
+        (_, SettingKind::AlignmentItems) => json!(["x.fasta"]),
+        (_, SettingKind::SharedParams) => json!([{"partitions": ["a", "b"], "params": ["frequencies"]}]),
         (_, SettingKind::List) => match spec.item_kind {
           ListItemKind::String => json!(["x", "y"]),
           ListItemKind::Number => json!([1.5, 2.5]),

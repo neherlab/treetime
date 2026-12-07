@@ -87,7 +87,7 @@ impl RunModel {
 pub struct SequenceModelSummary {
   /// Partition number, starting at 1, in the order of the model document.
   pub partition: usize,
-  /// Name of the partition entry; absent for partitions without a name.
+  /// Full name of the partition; absent for partitions without a name.
   pub name: Option<String>,
   /// Number of the alignment file of the partition.
   pub alignment: usize,

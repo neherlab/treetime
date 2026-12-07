@@ -1,6 +1,6 @@
 use crate::commands::prune::args::TreetimePruneArgs;
 use crate::commands::shared::leaf_order::leaf_order;
-use crate::commands::shared::partition::{log_partition_layouts, resolve_alignment_layouts};
+use crate::commands::shared::partition::{log_partition_layouts, resolve_items};
 use crate::commands::shared::tree_input::read_input_tree;
 use app_output::annotated_graph::{AnnotatedGraph, Divergence, TreeSequences};
 use app_output::command_outputs::CommandKind;
@@ -12,6 +12,9 @@ use itertools::Itertools;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use treetime::cancel::Cancel;
+use treetime::gtr::gamma::NO_RATE_VARIATION;
+use treetime::gtr::get_gtr::GtrModel;
+use treetime::partition::resolve::RunDefaults;
 use treetime::partition::result::AlignmentSequences;
 use treetime::progress::{LogSink, StageSink};
 use treetime::prune::pipeline::{self, PruneInput, PruneParams};
@@ -46,7 +49,16 @@ pub fn run_prune(
     .into_iter()
     .map(|source| source.source)
     .collect_vec();
-  let layouts = resolve_alignment_layouts(&sources.iter().map(|source| source.length).collect_vec())?;
+  let lengths = sources.iter().map(|source| source.length).collect_vec();
+  let run = RunDefaults {
+    model: GtrModel::Infer,
+    gamma_categories: NO_RATE_VARIATION,
+    alphabet: args.sequences.alphabet,
+  };
+  let layouts = resolve_items(&args.sequences.items, &lengths, &run, log)?
+    .into_iter()
+    .map(|plan| plan.layout)
+    .collect_vec();
   log_partition_layouts(&layouts, log);
 
   let node_names = node_names_to_remove(&args.remove, args.remove_file.as_deref())?;

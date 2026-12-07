@@ -4,6 +4,7 @@ mod tests {
   use app_commands::command::AppCommand;
   use helpers::{Dirs, dirs};
   use pretty_assertions::assert_eq;
+  use rstest::rstest;
   use serde_json::json;
   use std::env::current_dir;
   use std::fs;
@@ -96,6 +97,49 @@ mod tests {
         "input `{}` of setting `metadata` is outside the directories the server reads inputs from",
         secret.display()
       )
+    );
+  }
+
+  #[rstest]
+  #[case::item_path("path")]
+  #[case::item_annotation("annotation")]
+  #[trace]
+  fn test_confine_rejects_alignment_item_path_outside_roots(#[case] key: &str) {
+    let Dirs { data, outside } = dirs();
+    let policy = PathPolicy::new(&[data.path().to_path_buf()]).unwrap();
+    let secret = outside.path().join("secret.nwk");
+    let mut item = json!({ "path": data.path().join("sub/aln.fasta"), "annotation": data.path().join("sub/tree.nwk") });
+    item[key] = json!(secret);
+    let mut config = json!({ "alignment": [item] });
+    assert_error!(
+      policy.confine(AppCommand::Ancestral, &mut config),
+      format!(
+        "input `{}` of setting `alignment` is outside the directories the server reads inputs from",
+        secret.display()
+      )
+    );
+  }
+
+  #[test]
+  fn test_confine_alignment_item_paths_inside_a_root_are_resolved() {
+    let Dirs { data, .. } = dirs();
+    let root = data.path().canonicalize().unwrap();
+    let policy = PathPolicy::new(slice::from_ref(&root)).unwrap();
+    let mut config = json!({
+      "alignment": [
+        root.join("sub/../sub/aln.fasta"),
+        { "path": root.join("sub/../sub/aln.fasta"), "name": "sc2", "annotation": root.join("sub/./tree.nwk") },
+      ],
+    });
+    policy.confine(AppCommand::Ancestral, &mut config).unwrap();
+    assert_eq!(
+      json!({
+        "alignment": [
+          root.join("sub/aln.fasta"),
+          { "path": root.join("sub/aln.fasta"), "name": "sc2", "annotation": root.join("sub/tree.nwk") },
+        ],
+      }),
+      config
     );
   }
 

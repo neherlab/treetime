@@ -1,3 +1,4 @@
+mod test_alignment_items;
 mod test_ambiguity_args;
 mod test_dependent_settings;
 mod test_gap_fill_args;
@@ -9,9 +10,7 @@ mod test_model_params;
 mod test_output_args;
 mod test_output_requests;
 mod test_output_resolution;
-mod test_partition;
-mod test_partition_by;
-mod test_partition_by_args;
+mod test_partition_rules;
 mod test_run_paths;
 mod test_seed_args;
 mod test_sequence_inputs;

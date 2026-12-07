@@ -81,8 +81,11 @@ impl RunRecord {
 /// One input file of a run.
 #[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
 pub struct RunInput {
-  /// Dot-separated key path of the setting that names the file.
+  /// Key of the setting that names the file.
   pub setting: String,
+  /// JSON pointer of the file's path in the configuration, for example `/alignment/0/annotation`; a path of a
+  /// template setting points at the setting.
+  pub pointer: String,
   /// Path of the file, as the run read it.
   pub path: PathBuf,
   /// Size of the file in bytes.

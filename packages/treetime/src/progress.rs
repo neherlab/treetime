@@ -59,9 +59,7 @@ pub enum RunWarningKind {
   DuplicateSequenceNames,
   /// More than one row of the metadata table has the same name.
   DuplicateMetadataNames,
-  /// More than one partition entry has the same name.
-  DuplicatePartitionNames,
-  /// Every site of some CDSs of the annotation is also covered by a longer CDS, which owns the site, so `--partition-by` makes no partition for these CDSs.
+  /// Every site of some CDSs of the annotation is also covered by a longer CDS, which owns the site, so the partition rules make no partition for these CDSs.
   CdsWithoutPartitionSites,
   /// The branch-length optimizer did not converge on some edges: it reached its iteration limit, or it stopped at the upper end of its search interval while the likelihood still increased; their lengths may not maximize the likelihood.
   BranchLengthsNotConverged,

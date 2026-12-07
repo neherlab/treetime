@@ -24,13 +24,16 @@ const CONFIG_FILE: &str = "run.yaml";
 pub fn config_code(command: AppCommand, config: &Map<String, Value>) -> Result<ConfigCode, Report> {
   let settings = command_settings(command)?;
   let cli = command.cli_command();
+  let schema = command.config_schema();
   let inputs = settings
     .settings
     .iter()
     .filter(|spec| matches!(spec.role, SettingRole::Input | SettingRole::InputTemplate))
     .filter_map(|spec| Some((spec, config.get(&spec.key)?.clone())))
-    .filter(|(_, value)| has_path(value))
-    .collect_vec();
+    .map(|(spec, value)| Ok((has_path(schema.as_value(), &spec.key, &value)?, (spec, value))))
+    .filter_ok(|(given, _)| *given)
+    .map_ok(|(_, input)| input)
+    .collect::<Result<Vec<_>, Report>>()?;
   let changed = changed_settings(&settings, config);
   let output_dir = config
     .get(OUTPUT_ALL_KEY)

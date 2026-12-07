@@ -1,4 +1,7 @@
-use crate::commands::shared::alignment::{AlignmentArgs, check_required_alignment_paths};
+use crate::command::AppCommand;
+use crate::commands::shared::alignment::{
+  AlignmentArgs, AlignmentList, alignment_item_paths, check_required_alignment_paths,
+};
 use crate::commands::shared::alphabet::AlphabetArgs;
 use crate::commands::shared::argument_error::argument_error;
 use crate::commands::shared::config::ConfigArgs;
@@ -11,12 +14,12 @@ use crate::commands::shared::model::{ModelArgs, resolve_model};
 use crate::commands::shared::output_args::{
   HomoplasyOutputSelectionArgs, OutputCoreArgs, OutputRequest, TreeOutputPaths, selected_outputs,
 };
+use crate::commands::shared::partition::partition_items;
 use crate::commands::shared::representation::{RepresentationArgs, representation_dense};
 use crate::commands::shared::required::missing_required_args;
 use crate::commands::shared::seed::SeedArgs;
-use crate::commands::shared::sequence_inputs::{
-  MissingSequenceArgs, PartitionSource, SequenceInputs, missing_leaf_limit,
-};
+use crate::commands::shared::sequence_inputs::{MissingSequenceArgs, SequenceInputs, missing_leaf_limit};
+use crate::commands::shared::site_model::SiteModel;
 use crate::commands::shared::tip_sequences::ImputeMissingDataArgs;
 use crate::commands::shared::topology_order_args::{TopologyOrder, TopologyOrderArgs};
 use crate::commands::shared::tree_input::{TreeArgs, TreeDialectArgs};
@@ -36,7 +39,6 @@ use std::path::PathBuf;
 use treetime::ancestral::params::{AncestralParams, MethodAncestral};
 use treetime::gtr::get_gtr::GtrModel;
 use treetime::partition::marginal::sample::SampleMode;
-use treetime::partition::split::ModelSettings;
 use treetime::seq::mutation::PositionBase;
 use treetime_io::nwk::NewickDialect;
 use treetime_schema::{schema_defaults, skip_serializing_optionals};
@@ -122,6 +124,12 @@ impl TryFrom<TreetimeHomoplasyArgsRaw> for TreetimeHomoplasyArgs {
       topology_order,
     } = raw;
     let tree = tree.ok_or_else(|| missing_required_args::<TreetimeHomoplasyArgsRaw>(&["tree"]))?;
+    let alignments = AlignmentList {
+      setting: "alignment",
+      items: alignment,
+    };
+    let alignment = alignment_item_paths(AppCommand::Homoplasy, &alignments, false, alphabet.map(Into::into))?;
+    let items = partition_items(&alignments.items, &ModelArgs::default())?;
     check_required_alignment_paths(&alignment)?;
     check_rescale(rescale)?;
     check_one_alignment(&alignment)?;
@@ -139,8 +147,9 @@ impl TryFrom<TreetimeHomoplasyArgsRaw> for TreetimeHomoplasyArgs {
         alphabet: alphabet.map(Into::into),
         gap_fill: gap_fill.into(),
         missing_leaves: missing_leaf_limit(allow_missing_sequences),
-        partitions: PartitionSource::Entries(vec![]),
-        models: ModelSettings::default(),
+        items,
+        document: None,
+        site_model: SiteModel::default(),
       },
       positions: PositionBase::from_zero_based(zero_based),
       method_anc: method_anc.into(),
@@ -268,7 +277,6 @@ pub struct TreetimeHomoplasyArgsRaw {
   #[cfg_attr(feature = "clap", clap(flatten))]
   #[schemars(flatten)]
   #[deser(flatten)]
-  #[schemars(extend("x-path" = "input"))]
   pub alignment: AlignmentArgs,
 
   #[cfg_attr(feature = "clap", clap(flatten))]

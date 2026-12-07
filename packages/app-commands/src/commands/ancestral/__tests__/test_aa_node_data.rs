@@ -31,10 +31,10 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::cdses_without_translations(       (None,                       vec_of_owned!["S"],      1), "--translations is required when using --cds-selection, --annotation, or --aa-root-sequence")]
-  #[case::two_alignments(                   (Some(CDS_TEMPLATE),         vec_of_owned!["S"],      2), "--translations and --annotation need exactly one --alignment file, but 2 were given: CDS coordinates refer to the positions of one nucleotide alignment")]
+  #[case::cdses_without_translations(       (None,                       vec_of_owned!["S"],      1), "--translations is required when using --cds-selection or --aa-root-sequence")]
+  #[case::two_alignments(                   (Some(CDS_TEMPLATE),         vec_of_owned!["S"],      2), "--translations needs exactly one --alignment file, but 2 were given: CDS coordinates refer to the positions of one nucleotide alignment")]
   #[case::no_placeholder(                   (Some("translations.fasta"), vec_of_owned!["S"],      1), "--translations must contain a CDS placeholder ('{cds}' or '%GENE')")]
-  #[case::empty_selection_without_annotation((Some(CDS_TEMPLATE),        vec![],                  1), "--cds-selection must list at least one CDS, or pass --annotation to derive the CDS set")]
+  #[case::empty_selection_without_annotation((Some(CDS_TEMPLATE),        vec![],                  1), "--cds-selection must list at least one CDS, or give the alignment item an `annotation` to derive the CDS set")]
   #[case::empty_cds_name(                   (Some(CDS_TEMPLATE),         vec_of_owned!["S", ""],  1), "--cds-selection must not contain an empty CDS name")]
   #[case::duplicate_cds(                    (Some(CDS_TEMPLATE),         vec_of_owned!["S", "S"], 1), "--cds-selection contains duplicate CDS 'S'")]
   #[trace]
@@ -157,8 +157,9 @@ mod tests {
       "##gff-version 3\nref\t.\tCDS\t1\t9\t.\t+\t0\tName=G\nref\t.\tCDS\t10\t18\t.\t+\t0\tName=F\n",
     )?;
     let mut settings = settings;
-    if settings.get("annotation").is_some() {
-      settings["annotation"] = json!([gff]);
+    if let Some(annotation) = settings.as_object_mut().and_then(|settings| settings.remove("annotation")) {
+      assert_eq!(json!("genes.gff"), annotation);
+      settings["alignment"] = json!([{ "path": "aln.fasta", "annotation": gff }]);
     }
 
     let actual = cds_names(settings.as_object().unwrap())?;
@@ -167,19 +168,24 @@ mod tests {
     Ok(())
   }
 
-  #[test]
-  fn test_cds_names_listed_cds_absent_from_annotation_fails() {
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::absent(  "S", "--cds-selection names CDS 'S', which the annotation '{path}' does not contain")]
+  #[case::rejected("R", "--cds-selection names CDS 'R' of the annotation '{path}', which the annotation reader left out: the coding length 4 is not divisible by 3; correct the coordinates, or mark a CDS that ends inside a codon as partial at its 3' end (partial=true, and end_range on its 3' row, start_range on the minus strand)")]
+  #[trace]
+  fn test_cds_names_rejects_a_listed_cds_without_usable_coordinates(#[case] cds: &str, #[case] expected: &str) {
     let dir = tempdir().unwrap();
     let gff = dir.path().join("genes.gff");
-    fs::write(&gff, "##gff-version 3\nref\t.\tCDS\t1\t9\t.\t+\t0\tName=F\n").unwrap();
-    let settings = json!({ "cds_selection": ["S"], "annotation": [gff] });
+    fs::write(
+      &gff,
+      "##gff-version 3\nref\t.\tCDS\t1\t9\t.\t+\t0\tName=F\nref\t.\tCDS\t11\t14\t.\t+\t0\tName=R\n",
+    )
+    .unwrap();
+    let settings = json!({ "cds_selection": [cds], "alignment": [{ "path": "aln.fasta", "annotation": gff }] });
 
     assert_error!(
       cds_names(settings.as_object().unwrap()),
-      format!(
-        "--annotation '{}' does not contain a CDS feature for CDS 'S'",
-        gff.display()
-      )
+      expected.replace("{path}", &gff.display().to_string())
     );
   }
 }

@@ -107,35 +107,27 @@ treetime timetree --config timetree.yaml -O results
 * `--config <FILE>` — Config file (YAML or JSON) with the settings of the command
 
    Command-line flags take precedence over the file. A relative path in the file resolves from the folder of the file, and from the working directory for standard input; a relative path in a flag resolves from the working directory. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin).
-* `--dry-run` — Print the effective settings as a config file and list the planned output files, then stop without reading inputs or writing files
-* `-a`, `--alignment <FILE>` — Aligned FASTA input
+* `--dry-run` — Print the effective settings as a config file and list the planned output files, then stop without reading the tree, the alignments and the other data inputs, and without writing files
 
-   Each `--alignment` file is numbered by its position in the list (1, 2, ...) and is one partition, unless `--partition` entries of `ancestral`, `optimize`, or `timetree` split it into several. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin); `-` may appear at most once.
-* `--partition <ENTRY>` — One partition: a set of sites of one `--alignment` file with its own substitution model; repeat the flag for each partition
+   When an alignment item sets `partitions` or `annotation`, the dry run also reads the annotations and lists the partitions with their site counts and share groups, the CDSs of each annotation, and the notes of the annotation reader. It reads no alignment: the site counts come from the `##sequence-region` lines of the annotation, and an item without annotation lists its rules, whose site counts the run reports at its start.
+* `-a`, `--alignment <FILE>` — Aligned FASTA input: one alignment item per flag
 
-   Without `--partition`, each `--alignment` file is one partition with the model of `--model`. An entry is a YAML or JSON map with the keys `name` (the name of the partition in outputs and messages), `alignment` (the number of its `--alignment` file, 1, 2, ...; required with two or more files), `sites` (a list of site ranges, numbered from 1: `a`, `a-b`, or `a-b\k` for every k-th site from a to b), `model` (the substitution model, default `infer`) and `model_params` (the `key=value` items of `--model-params` for that model). Each entry carries its own model, so `--model` and `--model-params` cannot be used together with `--partition`. Every alignment needs at least one entry, and every site belongs to exactly one entry. An entry without `sites` takes the sites that the other entries of its alignment leave; one entry per alignment can leave out `sites`. Write site ranges in single quotes or without quotes, because YAML reads a backslash in double quotes as an escape. Example: `--partition "{name: cp1, sites: ['101-1600\3']}" --partition "{name: cp2, sites: ['102-1600\3']}" --partition "{name: cp3, sites: ['103-1600\3'], model: hky85, model_params: ['kappa=4']}" --partition "{name: noncoding}"`.
-* `--partition-by <SCHEME>` — Build the partitions of each `--alignment` file from a scheme instead of `--partition` entries
+   An item is a path, or a YAML or JSON map with the keys `path` (the FASTA file), `name` (the alignment label in partition names and messages), `annotation` (a GFF3 file with the CDSs of the alignment) or `reading_frame` (1, 2 or 3), and `partitions` (a preset or a list of partition rules), for example `-a '{path: aln.fasta.xz, name: sc2}'`. Items are numbered by their position in the list (1, 2, ...); an item without `partitions` is one partition. `ancestral`, `optimize` and `timetree` read `annotation`, `reading_frame` and `partitions`; the other commands take only `path` and `name`. `--dry-run` lists the partitions that the items give. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin); `-` may appear at most once.
+* `--annotation <FILE>` — Genome annotation (GFF3) of the single alignment: the `annotation` key of its `--alignment` item
 
-   `codon-positions` makes the partitions `cp1`, `cp2` and `cp3` from codon positions 1, 2 and 3 of the CDSs of `--annotation`, and `noncoding` from the other sites. `genes` makes one partition per CDS of `--annotation`, named by the CDS, and `noncoding` from the other sites. Both need one `--annotation` file per `--alignment` file, matched in list order, whose `##sequence-region` runs from 1 to the length of its alignment, because annotation positions are alignment columns only for an alignment on that reference. Where CDSs overlap, the longest CDS owns the shared sites and gives them their codon positions; a CDS whose sites all belong to longer CDSs gets no partition. Every partition gets the model of `--model` and `--model-params`; with the default `infer`, each partition fits its own model, subject to `--shared-params`. With two or more `--alignment` files, the partition names start with the number of the file, for example `2/cp1`. A scheme needs the alphabet `nuc` and must make at least two partitions over all files.
+   A shorthand for `-a '{path: aln.fasta, annotation: annotation.gff3}'` in a run with one `--alignment`. With two or more alignments, or when the item sets `annotation` or `reading_frame`, give the annotation in the item. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
+* `--partitions <PRESET|RULE>` — Partitions of the single alignment: the `partitions` key of its `--alignment` item
 
-  Possible values:
-  - `codon-positions`:
-    Codon positions 1, 2 and 3 of every CDS of `--annotation` as the partitions `cp1`, `cp2` and `cp3`, and the other sites as `noncoding`
-  - `genes`:
-    One partition per CDS of `--annotation`, named by the CDS, and the other sites as `noncoding`
-
-* `--annotation <FILE>` — Genome annotation (GFF3) with the coordinates of the CDSs of an `--alignment` file
-
-   With `--partition-by codon-positions` or `genes`, give one file per `--alignment` file, matched in list order: the scheme builds the partitions of each alignment from the CDSs of its annotation. In `ancestral`, the file also supplies the annotations of the augur node data and, without `--cds-selection`, the CDSs that `--translations` reconstructs; `--translations` takes one `--alignment` file and one annotation file. TreeTime reads the coding regions from the CDS rows, which need strand `+` or `-` and phase 0, 1 or 2. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
+   A preset (`cds`, `codon-positions`) alone, or one partition rule per flag as a YAML or JSON map, for example `--partitions '{cds: [ORF1a, ORF1b], codon_positions: [[1, 2], [3]]}' --partitions '{cds: rest}'`. A shorthand for the `partitions` key of the item in a run with one `--alignment`. With two or more alignments, or when the item sets `partitions`, give the partitions in the item.
 * `-t`, `--tree <FILE>` — Tree in Newick format
 
    A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
 * `--segment-trees <FILE>` — Trees of the genome segments, one Newick or Nexus file per segment, merged into one graph by node name
 
    Every node of every tree needs a name, unique within its tree; a name that occurs in several trees is one node of the graph. A node that a segment only passes through stays in that segment's tree as a node with one child. An edge shared by several trees gets the mean of their branch lengths. Use instead of `--tree`, together with `--segment-alignments`. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
-* `--segment-alignments <FILE>` — Aligned FASTA input of the genome segments, one file per `--segment-trees` file, in the same order
+* `--segment-alignments <FILE>` — Aligned FASTA input of the genome segments: one alignment item per flag and per `--segment-trees` file, in the same order
 
-   Use instead of `--alignment`. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
+   Use instead of `--alignment`, with the same items: a path, or a YAML or JSON map with the keys of an `--alignment` item. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
 * `--newick-dialect <NEWICK_DIALECT>` — Newick dialect of the tree inputs (the tree and the reference topology)
 
    A dialect is a tree structure and an annotation convention, written as `<structure>,<annotations>`. The structure is classic (plain labels and branch lengths), enewick (hybrid nodes such as `x#H1`) or rich (eNewick with support and probability fields). The annotations are plain (comments are text), beast (`[&key=value]`), nhx (`[&&NHX:key=value]`) or mrbayes (`[&B name value]`). For example, `enewick,beast` reads networks with BEAST annotations and `classic,nhx` reads NHX trees. TreeTime reads trees only, so a network input is an error.
@@ -266,10 +258,10 @@ treetime timetree --config timetree.yaml -O results
    A time is a positive number directly followed by the unit y (years), w (weeks) or d (days). A time scale in substitutions per site is converted to years with the clock rate of each iteration. Without this setting the node times have no coalescent prior.
 * `--model-params <MODEL_PARAMS>` — Parameters for the model selected by `--model`, given as space-separated `key=value` items
 
-   The parameters apply to the model of every partition; each `--alignment` file is one partition. In commands with `--partition`, each entry carries its own model and parameters, so `--model-params` is an error next to entries. Keys: `mu` (the overall substitution rate, every named model; when it is left out, `ancestral` and `homoplasy` estimate it from the alignment on the input branch lengths, and the commands that estimate branch lengths use 1), `kappa` (the transition to transversion ratio of `k80`, `hky85` and `t92`), `kappa1` and `kappa2` (the rate ratios of `tn93`), `pi` (the equilibrium frequencies of `f81`, `hky85` and `tn93`: comma-separated numbers, one frequency per state of the alphabet in its order, for example A, C, G and T for nucleotides, normalized to sum 1; also `pis`, `Pi`, `Pis`) and `pi_GC` (the GC content of `t92`, between 0 and 1). A key left out keeps its default. Example: `--model hky85 --model-params kappa=0.2 pis=0.25,0.25,0.25,0.25`.
+   The parameters apply to the model of every partition whose partition rule sets neither `model` nor `model_params`; a rule with `model_params` replaces the list. Keys: `mu` (the overall substitution rate, every named model; when it is left out, `ancestral` and `homoplasy` estimate it from the alignment on the input branch lengths, and the commands that estimate branch lengths use 1), `kappa` (the transition to transversion ratio of `k80`, `hky85` and `t92`), `kappa1` and `kappa2` (the rate ratios of `tn93`), `pi` (the equilibrium frequencies of `f81`, `hky85` and `tn93`: comma-separated numbers, one frequency per state of the alphabet in its order, for example A, C, G and T for nucleotides, normalized to sum 1; also `pis`, `Pi`, `Pis`) and `pi_GC` (the GC content of `t92`, between 0 and 1). A key left out keeps its default. Example: `--model hky85 --model-params kappa=0.2 pis=0.25,0.25,0.25,0.25`.
 * `--model <MODEL>` — Substitution model to use
 
-   `infer` infers a model from the data of each partition; each `--alignment` file is one partition. Alternatively, name the model type. If the named model takes parameters, use `--model-params` to set them. The model applies to every file. In commands with `--partition`, each entry carries its own model, so `--model` is an error next to entries.
+   `infer` infers a model from the data of each partition. Alternatively, name the model type. If the named model takes parameters, use `--model-params` to set them. The model applies to every partition whose partition rule sets no `model` of its own.
 
    [default: infer]
 
@@ -286,7 +278,7 @@ treetime timetree --config timetree.yaml -O results
 
 * `--partition-rates <PARTITION_RATES>` — Relative substitution rates of the partitions
 
-   Each `--alignment` file is one partition, or each `--partition` entry when there are entries. With two or more partitions, all partitions share the branch lengths, and each partition has one relative rate that scales them for the sites of that partition. `estimate` fits the rate of each partition with the rest of its substitution model fixed (a partition with `--model infer` starts from its fitted rate), then divides all rates by their mean weighted by the number of sites of each partition, so that this mean is 1. The branch lengths are then expected substitutions per site, averaged over all sites of all partitions. `equal` fixes the rate of every partition at 1.
+   Each `--alignment` item is one partition, or the partitions of its `partitions` rules. With two or more partitions, all partitions share the branch lengths, and each partition has one relative rate that scales them for the sites of that partition. `estimate` fits the rate of each partition with the rest of its substitution model fixed (a partition with `--model infer` starts from its fitted rate), then divides all rates by their mean weighted by the number of sites of each partition, so that this mean is 1. The branch lengths are then expected substitutions per site, averaged over all sites of all partitions. `equal` fixes the rate of every partition at 1.
 
    The setting applies only with two or more partitions.
 
@@ -298,25 +290,14 @@ treetime timetree --config timetree.yaml -O results
   - `equal`:
     Fix the relative rate of every partition at 1
 
-* `--gamma-categories <K>` — Number of discrete gamma rate categories of each partition (2 or more)
+* `--gamma-categories <K>` — Number of discrete gamma rate categories K of each partition; 1 means no rate variation
 
-   Sites of one partition evolve at different speeds. With this setting, every partition gets K rate categories of equal probability whose rates are the means of K equal-probability slices of a gamma distribution with mean 1 and shape alpha (Yang 1994). The likelihood of a site is the mean of its likelihoods under the K rates, and the ancestral states are weighted by the probability of each rate at the site. Each partition estimates its own alpha by maximum likelihood between 0.02 and 100, unless the partitions share `gamma-shape` (`--shared-params`). Without the setting, all sites of a partition share one rate. Memory grows about K-fold, runtime more: with 4 categories, optimize on the example datasets takes 7 to 25 times as long, most on large trees in sparse mode. 4 categories are the common choice. The setting applies to marginal reconstructions only: not with `--method-anc parsimony` and not with `--branch-length-mode input`.
-* `--shared-params <SHARED_PARAMS>` — Model parameters that the partitions with an inferred model share, as a comma-separated list
+   Sites of one partition evolve at different speeds. With K of 2 or more, every partition gets K rate categories of equal probability whose rates are the means of K equal-probability slices of a gamma distribution with mean 1 and shape alpha (Yang 1994). The likelihood of a site is the mean of its likelihoods under the K rates, and the ancestral states are weighted by the probability of each rate at the site. Each partition estimates its own alpha by maximum likelihood between 0.02 and 100, unless its share group shares `gamma-shape` (`--shared-params`). A partition rule sets its own K with its key `gamma_categories`. Without the setting, or with 1, all sites of a partition share one rate. Memory grows about K-fold, runtime more: with 4 categories, optimize on the example datasets takes 7 to 25 times as long, most on large trees in sparse mode. 4 categories are the common choice. Rate variation applies to marginal reconstructions only: not with `--method-anc parsimony` and not with `--branch-length-mode input`.
+* `--shared-params <GROUP>` — Share groups: partitions that fit model parameters together; one group per flag
 
-   `exchange-rates`: one set of exchange rates W for all these partitions. Each partition scales W so that its rate matrix has mean rate 1 under its own frequencies, so with different frequencies the stored W of the partitions differ by a factor. `frequencies`: one set of equilibrium frequencies. `gamma-shape`: one gamma shape alpha; needs `--gamma-categories`. `none`: every partition fits its own model; stands alone. The fit of the shared parameters uses the substitutions of all sharing partitions together. A partition with a named model keeps the parameters of its model. Every partition keeps its own relative rate (`--partition-rates`), and all partitions share the tree and the branch lengths.
+   A value is `none` (no share group; it must be the only value), a comma-separated list of parameters that every partition whose model is `infer` shares (one group, which must be the only one), or a YAML or JSON map with the keys `partitions` (the members: full partition names, alignment labels for every partition of an alignment, or partition rule names for every partition of a rule, written `<alignment label>/<rule name>` with two or more alignments) and `params`, for example `--shared-params '{partitions: [ORF1ab.cp3, S.cp3], params: [exchange-rates, frequencies]}'`. Parameters: `exchange-rates` (one set of exchange rates W; each partition scales W so that its rate matrix has mean rate 1 under its own frequencies), `frequencies` (one set of equilibrium frequencies), both for members whose model is `infer`, and `gamma-shape` (one gamma shape alpha; every member needs 2 or more gamma rate categories). The fit of the shared parameters uses the substitutions of all members together. A group needs 2 or more members, and groups do not overlap. Every partition keeps its own relative rate (`--partition-rates`), and all partitions share the tree and the branch lengths.
 
-   Default: with `--partition-by genes`, the partitions share `exchange-rates` and `frequencies`, and also `gamma-shape` with `--gamma-categories`, because genes of one genome share the mutation process. With `--partition-by codon-positions`, `--partition` entries, or one partition per `--alignment` file, they share nothing, because codon positions differ in their pattern of change. The setting applies only with two or more partitions whose model is `infer`.
-
-  Possible values:
-  - `exchange-rates`:
-    Share the exchange rates W
-  - `frequencies`:
-    Share the equilibrium frequencies pi
-  - `gamma-shape`:
-    Share the gamma shape alpha
-  - `none`:
-    Share no model parameter
-
+   Default: within each alignment, the partitions whose model is `infer` and that hold the same codon positions share `exchange-rates` and `frequencies`, and `gamma-shape` when each of them has 2 or more rate categories. A partition of whole CDSs and the non-coding partition hold the codon positions 1, 2 and 3; one partition per CDS thus gives one group, because genes of one genome share the mutation process, and codon-position partitions give no group, because codon positions differ in their pattern of change. Partitions of site ranges and whole alignment files share nothing. Given share groups replace every default group. The run log prints each group with the reason for it, and `--dry-run` lists the groups.
 * `--representation <REPRESENTATION>` — Representation of the sequences on the tree
 
    The dense representation stores the probabilities of every state at every alignment position of each node; the sparse representation stores only the variable positions. Dense is more accurate when branches are long and many sites change, but uses more memory.
@@ -500,7 +481,7 @@ treetime ancestral --config <FILE> [OPTIONS]
 ```sh
 treetime ancestral -t tree.nwk -a aln.fasta.xz -O results
 treetime ancestral -t tree.nwk -a ha.fasta.xz -a na.fasta.xz --reconstruct-tip-states --output-sequences 'sequences-{alignment}.fasta'
-treetime ancestral -t tree.nwk -a aln.fasta.xz --annotation genome.gff3 --translations 'translations/{cds}.fasta' -O results
+treetime ancestral -t tree.nwk -a '{path: aln.fasta.xz, annotation: genome.gff3}' --translations 'translations/{cds}.fasta' -O results
 ```
 
 ###### **Options:**
@@ -508,32 +489,27 @@ treetime ancestral -t tree.nwk -a aln.fasta.xz --annotation genome.gff3 --transl
 * `--config <FILE>` — Config file (YAML or JSON) with the settings of the command
 
    Command-line flags take precedence over the file. A relative path in the file resolves from the folder of the file, and from the working directory for standard input; a relative path in a flag resolves from the working directory. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin).
-* `--dry-run` — Print the effective settings as a config file and list the planned output files, then stop without reading inputs or writing files
-* `-a`, `--alignment <FILE>` — Aligned FASTA input
+* `--dry-run` — Print the effective settings as a config file and list the planned output files, then stop without reading the tree, the alignments and the other data inputs, and without writing files
 
-   Each `--alignment` file is numbered by its position in the list (1, 2, ...) and is one partition, unless `--partition` entries of `ancestral`, `optimize`, or `timetree` split it into several. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin); `-` may appear at most once.
-* `--partition <ENTRY>` — One partition: a set of sites of one `--alignment` file with its own substitution model; repeat the flag for each partition
+   When an alignment item sets `partitions` or `annotation`, the dry run also reads the annotations and lists the partitions with their site counts and share groups, the CDSs of each annotation, and the notes of the annotation reader. It reads no alignment: the site counts come from the `##sequence-region` lines of the annotation, and an item without annotation lists its rules, whose site counts the run reports at its start.
+* `-a`, `--alignment <FILE>` — Aligned FASTA input: one alignment item per flag
 
-   Without `--partition`, each `--alignment` file is one partition with the model of `--model`. An entry is a YAML or JSON map with the keys `name` (the name of the partition in outputs and messages), `alignment` (the number of its `--alignment` file, 1, 2, ...; required with two or more files), `sites` (a list of site ranges, numbered from 1: `a`, `a-b`, or `a-b\k` for every k-th site from a to b), `model` (the substitution model, default `infer`) and `model_params` (the `key=value` items of `--model-params` for that model). Each entry carries its own model, so `--model` and `--model-params` cannot be used together with `--partition`. Every alignment needs at least one entry, and every site belongs to exactly one entry. An entry without `sites` takes the sites that the other entries of its alignment leave; one entry per alignment can leave out `sites`. Write site ranges in single quotes or without quotes, because YAML reads a backslash in double quotes as an escape. Example: `--partition "{name: cp1, sites: ['101-1600\3']}" --partition "{name: cp2, sites: ['102-1600\3']}" --partition "{name: cp3, sites: ['103-1600\3'], model: hky85, model_params: ['kappa=4']}" --partition "{name: noncoding}"`.
-* `--partition-by <SCHEME>` — Build the partitions of each `--alignment` file from a scheme instead of `--partition` entries
+   An item is a path, or a YAML or JSON map with the keys `path` (the FASTA file), `name` (the alignment label in partition names and messages), `annotation` (a GFF3 file with the CDSs of the alignment) or `reading_frame` (1, 2 or 3), and `partitions` (a preset or a list of partition rules), for example `-a '{path: aln.fasta.xz, name: sc2}'`. Items are numbered by their position in the list (1, 2, ...); an item without `partitions` is one partition. `ancestral`, `optimize` and `timetree` read `annotation`, `reading_frame` and `partitions`; the other commands take only `path` and `name`. `--dry-run` lists the partitions that the items give. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin); `-` may appear at most once.
+* `--annotation <FILE>` — Genome annotation (GFF3) of the single alignment: the `annotation` key of its `--alignment` item
 
-   `codon-positions` makes the partitions `cp1`, `cp2` and `cp3` from codon positions 1, 2 and 3 of the CDSs of `--annotation`, and `noncoding` from the other sites. `genes` makes one partition per CDS of `--annotation`, named by the CDS, and `noncoding` from the other sites. Both need one `--annotation` file per `--alignment` file, matched in list order, whose `##sequence-region` runs from 1 to the length of its alignment, because annotation positions are alignment columns only for an alignment on that reference. Where CDSs overlap, the longest CDS owns the shared sites and gives them their codon positions; a CDS whose sites all belong to longer CDSs gets no partition. Every partition gets the model of `--model` and `--model-params`; with the default `infer`, each partition fits its own model, subject to `--shared-params`. With two or more `--alignment` files, the partition names start with the number of the file, for example `2/cp1`. A scheme needs the alphabet `nuc` and must make at least two partitions over all files.
+   A shorthand for `-a '{path: aln.fasta, annotation: annotation.gff3}'` in a run with one `--alignment`. With two or more alignments, or when the item sets `annotation` or `reading_frame`, give the annotation in the item. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
+* `--partitions <PRESET|RULE>` — Partitions of the single alignment: the `partitions` key of its `--alignment` item
 
-  Possible values:
-  - `codon-positions`:
-    Codon positions 1, 2 and 3 of every CDS of `--annotation` as the partitions `cp1`, `cp2` and `cp3`, and the other sites as `noncoding`
-  - `genes`:
-    One partition per CDS of `--annotation`, named by the CDS, and the other sites as `noncoding`
-
+   A preset (`cds`, `codon-positions`) alone, or one partition rule per flag as a YAML or JSON map, for example `--partitions '{cds: [ORF1a, ORF1b], codon_positions: [[1, 2], [3]]}' --partitions '{cds: rest}'`. A shorthand for the `partitions` key of the item in a run with one `--alignment`. With two or more alignments, or when the item sets `partitions`, give the partitions in the item.
 * `-t`, `--tree <FILE>` — Tree in Newick format
 
    A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
 * `--segment-trees <FILE>` — Trees of the genome segments, one Newick or Nexus file per segment, merged into one graph by node name
 
    Every node of every tree needs a name, unique within its tree; a name that occurs in several trees is one node of the graph. A node that a segment only passes through stays in that segment's tree as a node with one child. An edge shared by several trees gets the mean of their branch lengths. Use instead of `--tree`, together with `--segment-alignments`. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
-* `--segment-alignments <FILE>` — Aligned FASTA input of the genome segments, one file per `--segment-trees` file, in the same order
+* `--segment-alignments <FILE>` — Aligned FASTA input of the genome segments: one alignment item per flag and per `--segment-trees` file, in the same order
 
-   Use instead of `--alignment`. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
+   Use instead of `--alignment`, with the same items: a path, or a YAML or JSON map with the keys of an `--alignment` item. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
 * `--newick-dialect <NEWICK_DIALECT>` — Newick dialect of the tree inputs (the tree and the reference topology)
 
    A dialect is a tree structure and an annotation convention, written as `<structure>,<annotations>`. The structure is classic (plain labels and branch lengths), enewick (hybrid nodes such as `x#H1`) or rich (eNewick with support and probability fields). The annotations are plain (comments are text), beast (`[&key=value]`), nhx (`[&&NHX:key=value]`) or mrbayes (`[&B name value]`). For example, `enewick,beast` reads networks with BEAST annotations and `classic,nhx` reads NHX trees. TreeTime reads trees only, so a network input is an error.
@@ -554,21 +530,18 @@ treetime ancestral -t tree.nwk -a aln.fasta.xz --annotation genome.gff3 --transl
 * `--zero-based` — Report sequence positions counted from 0 instead of 1.
 
    Applies to the mutations in the comments of Newick and Nexus trees and to the positions of the homoplasy report. Auspice JSON, augur node data, and UShER MAT outputs count from 1, as their formats require. An input table with positions, such as `--drms`, is always counted from 1.
-* `--annotation <FILE>` — Genome annotation (GFF3) with the coordinates of the CDSs of an `--alignment` file
-
-   With `--partition-by codon-positions` or `genes`, give one file per `--alignment` file, matched in list order: the scheme builds the partitions of each alignment from the CDSs of its annotation. In `ancestral`, the file also supplies the annotations of the augur node data and, without `--cds-selection`, the CDSs that `--translations` reconstructs; `--translations` takes one `--alignment` file and one annotation file. TreeTime reads the coding regions from the CDS rows, which need strand `+` or `-` and phase 0, 1 or 2. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
 * `--translations <FILE>` — Path template of the amino-acid alignments, one FASTA file per CDS
 
-   The template must contain a CDS placeholder, which is replaced by each name of `--cds-selection`, or by each CDS of `--annotation` without `--cds-selection`. The placeholder is `{cds}` or `%GENE`. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
+   The template must contain a CDS placeholder, which is replaced by each name of `--cds-selection`, or by each CDS of the `annotation` of the alignment item without `--cds-selection`. The placeholder is `{cds}` or `%GENE`. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
 * `--cds-selection <CDS>` — Names of the CDSs to reconstruct from `--translations`
 
-   Without this setting, the run reconstructs every CDS of `--annotation`.
+   Without this setting, the run reconstructs every CDS of the `annotation` of the alignment item.
 * `--model-params <MODEL_PARAMS>` — Parameters for the model selected by `--model`, given as space-separated `key=value` items
 
-   The parameters apply to the model of every partition; each `--alignment` file is one partition. In commands with `--partition`, each entry carries its own model and parameters, so `--model-params` is an error next to entries. Keys: `mu` (the overall substitution rate, every named model; when it is left out, `ancestral` and `homoplasy` estimate it from the alignment on the input branch lengths, and the commands that estimate branch lengths use 1), `kappa` (the transition to transversion ratio of `k80`, `hky85` and `t92`), `kappa1` and `kappa2` (the rate ratios of `tn93`), `pi` (the equilibrium frequencies of `f81`, `hky85` and `tn93`: comma-separated numbers, one frequency per state of the alphabet in its order, for example A, C, G and T for nucleotides, normalized to sum 1; also `pis`, `Pi`, `Pis`) and `pi_GC` (the GC content of `t92`, between 0 and 1). A key left out keeps its default. Example: `--model hky85 --model-params kappa=0.2 pis=0.25,0.25,0.25,0.25`.
+   The parameters apply to the model of every partition whose partition rule sets neither `model` nor `model_params`; a rule with `model_params` replaces the list. Keys: `mu` (the overall substitution rate, every named model; when it is left out, `ancestral` and `homoplasy` estimate it from the alignment on the input branch lengths, and the commands that estimate branch lengths use 1), `kappa` (the transition to transversion ratio of `k80`, `hky85` and `t92`), `kappa1` and `kappa2` (the rate ratios of `tn93`), `pi` (the equilibrium frequencies of `f81`, `hky85` and `tn93`: comma-separated numbers, one frequency per state of the alphabet in its order, for example A, C, G and T for nucleotides, normalized to sum 1; also `pis`, `Pi`, `Pis`) and `pi_GC` (the GC content of `t92`, between 0 and 1). A key left out keeps its default. Example: `--model hky85 --model-params kappa=0.2 pis=0.25,0.25,0.25,0.25`.
 * `--model <MODEL>` — Substitution model to use
 
-   `infer` infers a model from the data of each partition; each `--alignment` file is one partition. Alternatively, name the model type. If the named model takes parameters, use `--model-params` to set them. The model applies to every file. In commands with `--partition`, each entry carries its own model, so `--model` is an error next to entries.
+   `infer` infers a model from the data of each partition. Alternatively, name the model type. If the named model takes parameters, use `--model-params` to set them. The model applies to every partition whose partition rule sets no `model` of its own.
 
    [default: infer]
 
@@ -583,28 +556,17 @@ treetime ancestral -t tree.nwk -a aln.fasta.xz --annotation genome.gff3 --transl
   - `tn93`
   - `jtt92`
 
-* `--gamma-categories <K>` — Number of discrete gamma rate categories of each partition (2 or more)
+* `--gamma-categories <K>` — Number of discrete gamma rate categories K of each partition; 1 means no rate variation
 
-   Sites of one partition evolve at different speeds. With this setting, every partition gets K rate categories of equal probability whose rates are the means of K equal-probability slices of a gamma distribution with mean 1 and shape alpha (Yang 1994). The likelihood of a site is the mean of its likelihoods under the K rates, and the ancestral states are weighted by the probability of each rate at the site. Each partition estimates its own alpha by maximum likelihood between 0.02 and 100, unless the partitions share `gamma-shape` (`--shared-params`). Without the setting, all sites of a partition share one rate. Memory grows about K-fold, runtime more: with 4 categories, optimize on the example datasets takes 7 to 25 times as long, most on large trees in sparse mode. 4 categories are the common choice. The setting applies to marginal reconstructions only: not with `--method-anc parsimony` and not with `--branch-length-mode input`.
-* `--shared-params <SHARED_PARAMS>` — Model parameters that the partitions with an inferred model share, as a comma-separated list
+   Sites of one partition evolve at different speeds. With K of 2 or more, every partition gets K rate categories of equal probability whose rates are the means of K equal-probability slices of a gamma distribution with mean 1 and shape alpha (Yang 1994). The likelihood of a site is the mean of its likelihoods under the K rates, and the ancestral states are weighted by the probability of each rate at the site. Each partition estimates its own alpha by maximum likelihood between 0.02 and 100, unless its share group shares `gamma-shape` (`--shared-params`). A partition rule sets its own K with its key `gamma_categories`. Without the setting, or with 1, all sites of a partition share one rate. Memory grows about K-fold, runtime more: with 4 categories, optimize on the example datasets takes 7 to 25 times as long, most on large trees in sparse mode. 4 categories are the common choice. Rate variation applies to marginal reconstructions only: not with `--method-anc parsimony` and not with `--branch-length-mode input`.
+* `--shared-params <GROUP>` — Share groups: partitions that fit model parameters together; one group per flag
 
-   `exchange-rates`: one set of exchange rates W for all these partitions. Each partition scales W so that its rate matrix has mean rate 1 under its own frequencies, so with different frequencies the stored W of the partitions differ by a factor. `frequencies`: one set of equilibrium frequencies. `gamma-shape`: one gamma shape alpha; needs `--gamma-categories`. `none`: every partition fits its own model; stands alone. The fit of the shared parameters uses the substitutions of all sharing partitions together. A partition with a named model keeps the parameters of its model. Every partition keeps its own relative rate (`--partition-rates`), and all partitions share the tree and the branch lengths.
+   A value is `none` (no share group; it must be the only value), a comma-separated list of parameters that every partition whose model is `infer` shares (one group, which must be the only one), or a YAML or JSON map with the keys `partitions` (the members: full partition names, alignment labels for every partition of an alignment, or partition rule names for every partition of a rule, written `<alignment label>/<rule name>` with two or more alignments) and `params`, for example `--shared-params '{partitions: [ORF1ab.cp3, S.cp3], params: [exchange-rates, frequencies]}'`. Parameters: `exchange-rates` (one set of exchange rates W; each partition scales W so that its rate matrix has mean rate 1 under its own frequencies), `frequencies` (one set of equilibrium frequencies), both for members whose model is `infer`, and `gamma-shape` (one gamma shape alpha; every member needs 2 or more gamma rate categories). The fit of the shared parameters uses the substitutions of all members together. A group needs 2 or more members, and groups do not overlap. Every partition keeps its own relative rate (`--partition-rates`), and all partitions share the tree and the branch lengths.
 
-   Default: with `--partition-by genes`, the partitions share `exchange-rates` and `frequencies`, and also `gamma-shape` with `--gamma-categories`, because genes of one genome share the mutation process. With `--partition-by codon-positions`, `--partition` entries, or one partition per `--alignment` file, they share nothing, because codon positions differ in their pattern of change. The setting applies only with two or more partitions whose model is `infer`.
-
-  Possible values:
-  - `exchange-rates`:
-    Share the exchange rates W
-  - `frequencies`:
-    Share the equilibrium frequencies pi
-  - `gamma-shape`:
-    Share the gamma shape alpha
-  - `none`:
-    Share no model parameter
-
+   Default: within each alignment, the partitions whose model is `infer` and that hold the same codon positions share `exchange-rates` and `frequencies`, and `gamma-shape` when each of them has 2 or more rate categories. A partition of whole CDSs and the non-coding partition hold the codon positions 1, 2 and 3; one partition per CDS thus gives one group, because genes of one genome share the mutation process, and codon-position partitions give no group, because codon positions differ in their pattern of change. Partitions of site ranges and whole alignment files share nothing. Given share groups replace every default group. The run log prints each group with the reason for it, and `--dry-run` lists the groups.
 * `--model-file <FILE>` — Model document of an earlier run (`--output-model`), whose partitions and substitution models the reconstruction uses
 
-   The document defines the partitions (the site ranges of each `--alignment` file) and the substitution model of each partition (`W`, `pi`, the rate `mu` and the gamma rate categories), and names the unit of branch length in which the rates apply. The reconstruction uses these models as they are and estimates no parameter. The run needs the alignment files of the run that wrote the document, in the same order and with the same numbers of sites. A model document of `timetree` also converts its time tree: give that tree with `--branch-length-unit years`. With `--output-model`, the run writes the models as it read them, with the unit and the clock of the document. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
+   The document defines the partitions (the site ranges of each `--alignment` item, which then takes no `partitions`) and the substitution model of each partition (`W`, `pi`, the rate `mu` and the gamma rate categories), and names the unit of branch length in which the rates apply. The reconstruction uses these models as they are and estimates no parameter. The run needs the alignment files of the run that wrote the document, in the same order and with the same numbers of sites. A model document of `timetree` also converts its time tree: give that tree with `--branch-length-unit years`. With `--output-model`, the run writes the models as it read them, with the unit and the clock of the document. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
 * `--branch-length-unit <BRANCH_LENGTH_UNIT>` — Unit of the branch lengths of the input tree
 
    `substitutions-per-site`: expected substitutions per site, as in the trees of `optimize` and `ancestral` and the divergence tree of `timetree` (`--output-divergence-tree-nwk`). `years`: years, as in the time tree of `timetree`. With `--model-file` and a tree in years, the clock rate of a model document of `timetree` converts each branch length into substitutions per site (a negative length counts as 0); a document of a run with a relaxed clock (`--relax`) cannot convert it. Without `--model-file`, `ancestral` estimates the rates in the unit of its tree, and the setting names that unit in the document of `--output-model`. The output trees keep the branch lengths of the input tree.
@@ -796,7 +758,9 @@ treetime clock -t tree.nwk -m metadata.tsv --keep-root --output-rtt rtt.tsv
 * `--config <FILE>` — Config file (YAML or JSON) with the settings of the command
 
    Command-line flags take precedence over the file. A relative path in the file resolves from the folder of the file, and from the working directory for standard input; a relative path in a flag resolves from the working directory. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin).
-* `--dry-run` — Print the effective settings as a config file and list the planned output files, then stop without reading inputs or writing files
+* `--dry-run` — Print the effective settings as a config file and list the planned output files, then stop without reading the tree, the alignments and the other data inputs, and without writing files
+
+   When an alignment item sets `partitions` or `annotation`, the dry run also reads the annotations and lists the partitions with their site counts and share groups, the CDSs of each annotation, and the notes of the annotation reader. It reads no alignment: the site counts come from the `##sequence-region` lines of the annotation, and an item without annotation lists its rules, whose site counts the run reports at its start.
 * `-t`, `--tree <FILE>` — Tree in Newick format
 
    A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
@@ -960,7 +924,9 @@ treetime mugration -t tree.nwk -m metadata.tsv --attribute country --weights wei
 * `--config <FILE>` — Config file (YAML or JSON) with the settings of the command
 
    Command-line flags take precedence over the file. A relative path in the file resolves from the folder of the file, and from the working directory for standard input; a relative path in a flag resolves from the working directory. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin).
-* `--dry-run` — Print the effective settings as a config file and list the planned output files, then stop without reading inputs or writing files
+* `--dry-run` — Print the effective settings as a config file and list the planned output files, then stop without reading the tree, the alignments and the other data inputs, and without writing files
+
+   When an alignment item sets `partitions` or `annotation`, the dry run also reads the annotations and lists the partitions with their site counts and share groups, the CDSs of each annotation, and the notes of the annotation reader. It reads no alignment: the site counts come from the `##sequence-region` lines of the annotation, and an item without annotation lists its rules, whose site counts the run reports at its start.
 * `-t`, `--tree <FILE>` — Tree in Newick format
 
    A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
@@ -1127,10 +1093,12 @@ treetime homoplasy -t tree.nwk -a aln.fasta.xz --drms drms.tsv --detailed --outp
 * `--config <FILE>` — Config file (YAML or JSON) with the settings of the command
 
    Command-line flags take precedence over the file. A relative path in the file resolves from the folder of the file, and from the working directory for standard input; a relative path in a flag resolves from the working directory. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin).
-* `--dry-run` — Print the effective settings as a config file and list the planned output files, then stop without reading inputs or writing files
-* `-a`, `--alignment <FILE>` — Aligned FASTA input
+* `--dry-run` — Print the effective settings as a config file and list the planned output files, then stop without reading the tree, the alignments and the other data inputs, and without writing files
 
-   Each `--alignment` file is numbered by its position in the list (1, 2, ...) and is one partition, unless `--partition` entries of `ancestral`, `optimize`, or `timetree` split it into several. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin); `-` may appear at most once.
+   When an alignment item sets `partitions` or `annotation`, the dry run also reads the annotations and lists the partitions with their site counts and share groups, the CDSs of each annotation, and the notes of the annotation reader. It reads no alignment: the site counts come from the `##sequence-region` lines of the annotation, and an item without annotation lists its rules, whose site counts the run reports at its start.
+* `-a`, `--alignment <FILE>` — Aligned FASTA input: one alignment item per flag
+
+   An item is a path, or a YAML or JSON map with the keys `path` (the FASTA file), `name` (the alignment label in partition names and messages), `annotation` (a GFF3 file with the CDSs of the alignment) or `reading_frame` (1, 2 or 3), and `partitions` (a preset or a list of partition rules), for example `-a '{path: aln.fasta.xz, name: sc2}'`. Items are numbered by their position in the list (1, 2, ...); an item without `partitions` is one partition. `ancestral`, `optimize` and `timetree` read `annotation`, `reading_frame` and `partitions`; the other commands take only `path` and `name`. `--dry-run` lists the partitions that the items give. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin); `-` may appear at most once.
 * `-t`, `--tree <FILE>` — Tree in Newick format
 
    A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
@@ -1156,10 +1124,10 @@ treetime homoplasy -t tree.nwk -a aln.fasta.xz --drms drms.tsv --detailed --outp
    Applies to the mutations in the comments of Newick and Nexus trees and to the positions of the homoplasy report. Auspice JSON, augur node data, and UShER MAT outputs count from 1, as their formats require. An input table with positions, such as `--drms`, is always counted from 1.
 * `--model-params <MODEL_PARAMS>` — Parameters for the model selected by `--model`, given as space-separated `key=value` items
 
-   The parameters apply to the model of every partition; each `--alignment` file is one partition. In commands with `--partition`, each entry carries its own model and parameters, so `--model-params` is an error next to entries. Keys: `mu` (the overall substitution rate, every named model; when it is left out, `ancestral` and `homoplasy` estimate it from the alignment on the input branch lengths, and the commands that estimate branch lengths use 1), `kappa` (the transition to transversion ratio of `k80`, `hky85` and `t92`), `kappa1` and `kappa2` (the rate ratios of `tn93`), `pi` (the equilibrium frequencies of `f81`, `hky85` and `tn93`: comma-separated numbers, one frequency per state of the alphabet in its order, for example A, C, G and T for nucleotides, normalized to sum 1; also `pis`, `Pi`, `Pis`) and `pi_GC` (the GC content of `t92`, between 0 and 1). A key left out keeps its default. Example: `--model hky85 --model-params kappa=0.2 pis=0.25,0.25,0.25,0.25`.
+   The parameters apply to the model of every partition whose partition rule sets neither `model` nor `model_params`; a rule with `model_params` replaces the list. Keys: `mu` (the overall substitution rate, every named model; when it is left out, `ancestral` and `homoplasy` estimate it from the alignment on the input branch lengths, and the commands that estimate branch lengths use 1), `kappa` (the transition to transversion ratio of `k80`, `hky85` and `t92`), `kappa1` and `kappa2` (the rate ratios of `tn93`), `pi` (the equilibrium frequencies of `f81`, `hky85` and `tn93`: comma-separated numbers, one frequency per state of the alphabet in its order, for example A, C, G and T for nucleotides, normalized to sum 1; also `pis`, `Pi`, `Pis`) and `pi_GC` (the GC content of `t92`, between 0 and 1). A key left out keeps its default. Example: `--model hky85 --model-params kappa=0.2 pis=0.25,0.25,0.25,0.25`.
 * `--model <MODEL>` — Substitution model to use
 
-   `infer` infers a model from the data of each partition; each `--alignment` file is one partition. Alternatively, name the model type. If the named model takes parameters, use `--model-params` to set them. The model applies to every file. In commands with `--partition`, each entry carries its own model, so `--model` is an error next to entries.
+   `infer` infers a model from the data of each partition. Alternatively, name the model type. If the named model takes parameters, use `--model-params` to set them. The model applies to every partition whose partition rule sets no `model` of its own.
 
    [default: infer]
 
@@ -1331,35 +1299,27 @@ treetime optimize -t tree.nwk -a aln.fasta.xz --model hky85 --reroot min-dev --o
 * `--config <FILE>` — Config file (YAML or JSON) with the settings of the command
 
    Command-line flags take precedence over the file. A relative path in the file resolves from the folder of the file, and from the working directory for standard input; a relative path in a flag resolves from the working directory. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin).
-* `--dry-run` — Print the effective settings as a config file and list the planned output files, then stop without reading inputs or writing files
-* `-a`, `--alignment <FILE>` — Aligned FASTA input
+* `--dry-run` — Print the effective settings as a config file and list the planned output files, then stop without reading the tree, the alignments and the other data inputs, and without writing files
 
-   Each `--alignment` file is numbered by its position in the list (1, 2, ...) and is one partition, unless `--partition` entries of `ancestral`, `optimize`, or `timetree` split it into several. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin); `-` may appear at most once.
-* `--partition <ENTRY>` — One partition: a set of sites of one `--alignment` file with its own substitution model; repeat the flag for each partition
+   When an alignment item sets `partitions` or `annotation`, the dry run also reads the annotations and lists the partitions with their site counts and share groups, the CDSs of each annotation, and the notes of the annotation reader. It reads no alignment: the site counts come from the `##sequence-region` lines of the annotation, and an item without annotation lists its rules, whose site counts the run reports at its start.
+* `-a`, `--alignment <FILE>` — Aligned FASTA input: one alignment item per flag
 
-   Without `--partition`, each `--alignment` file is one partition with the model of `--model`. An entry is a YAML or JSON map with the keys `name` (the name of the partition in outputs and messages), `alignment` (the number of its `--alignment` file, 1, 2, ...; required with two or more files), `sites` (a list of site ranges, numbered from 1: `a`, `a-b`, or `a-b\k` for every k-th site from a to b), `model` (the substitution model, default `infer`) and `model_params` (the `key=value` items of `--model-params` for that model). Each entry carries its own model, so `--model` and `--model-params` cannot be used together with `--partition`. Every alignment needs at least one entry, and every site belongs to exactly one entry. An entry without `sites` takes the sites that the other entries of its alignment leave; one entry per alignment can leave out `sites`. Write site ranges in single quotes or without quotes, because YAML reads a backslash in double quotes as an escape. Example: `--partition "{name: cp1, sites: ['101-1600\3']}" --partition "{name: cp2, sites: ['102-1600\3']}" --partition "{name: cp3, sites: ['103-1600\3'], model: hky85, model_params: ['kappa=4']}" --partition "{name: noncoding}"`.
-* `--partition-by <SCHEME>` — Build the partitions of each `--alignment` file from a scheme instead of `--partition` entries
+   An item is a path, or a YAML or JSON map with the keys `path` (the FASTA file), `name` (the alignment label in partition names and messages), `annotation` (a GFF3 file with the CDSs of the alignment) or `reading_frame` (1, 2 or 3), and `partitions` (a preset or a list of partition rules), for example `-a '{path: aln.fasta.xz, name: sc2}'`. Items are numbered by their position in the list (1, 2, ...); an item without `partitions` is one partition. `ancestral`, `optimize` and `timetree` read `annotation`, `reading_frame` and `partitions`; the other commands take only `path` and `name`. `--dry-run` lists the partitions that the items give. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin); `-` may appear at most once.
+* `--annotation <FILE>` — Genome annotation (GFF3) of the single alignment: the `annotation` key of its `--alignment` item
 
-   `codon-positions` makes the partitions `cp1`, `cp2` and `cp3` from codon positions 1, 2 and 3 of the CDSs of `--annotation`, and `noncoding` from the other sites. `genes` makes one partition per CDS of `--annotation`, named by the CDS, and `noncoding` from the other sites. Both need one `--annotation` file per `--alignment` file, matched in list order, whose `##sequence-region` runs from 1 to the length of its alignment, because annotation positions are alignment columns only for an alignment on that reference. Where CDSs overlap, the longest CDS owns the shared sites and gives them their codon positions; a CDS whose sites all belong to longer CDSs gets no partition. Every partition gets the model of `--model` and `--model-params`; with the default `infer`, each partition fits its own model, subject to `--shared-params`. With two or more `--alignment` files, the partition names start with the number of the file, for example `2/cp1`. A scheme needs the alphabet `nuc` and must make at least two partitions over all files.
+   A shorthand for `-a '{path: aln.fasta, annotation: annotation.gff3}'` in a run with one `--alignment`. With two or more alignments, or when the item sets `annotation` or `reading_frame`, give the annotation in the item. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
+* `--partitions <PRESET|RULE>` — Partitions of the single alignment: the `partitions` key of its `--alignment` item
 
-  Possible values:
-  - `codon-positions`:
-    Codon positions 1, 2 and 3 of every CDS of `--annotation` as the partitions `cp1`, `cp2` and `cp3`, and the other sites as `noncoding`
-  - `genes`:
-    One partition per CDS of `--annotation`, named by the CDS, and the other sites as `noncoding`
-
-* `--annotation <FILE>` — Genome annotation (GFF3) with the coordinates of the CDSs of an `--alignment` file
-
-   With `--partition-by codon-positions` or `genes`, give one file per `--alignment` file, matched in list order: the scheme builds the partitions of each alignment from the CDSs of its annotation. In `ancestral`, the file also supplies the annotations of the augur node data and, without `--cds-selection`, the CDSs that `--translations` reconstructs; `--translations` takes one `--alignment` file and one annotation file. TreeTime reads the coding regions from the CDS rows, which need strand `+` or `-` and phase 0, 1 or 2. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
+   A preset (`cds`, `codon-positions`) alone, or one partition rule per flag as a YAML or JSON map, for example `--partitions '{cds: [ORF1a, ORF1b], codon_positions: [[1, 2], [3]]}' --partitions '{cds: rest}'`. A shorthand for the `partitions` key of the item in a run with one `--alignment`. With two or more alignments, or when the item sets `partitions`, give the partitions in the item.
 * `-t`, `--tree <FILE>` — Tree in Newick format
 
    A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
 * `--segment-trees <FILE>` — Trees of the genome segments, one Newick or Nexus file per segment, merged into one graph by node name
 
    Every node of every tree needs a name, unique within its tree; a name that occurs in several trees is one node of the graph. A node that a segment only passes through stays in that segment's tree as a node with one child. An edge shared by several trees gets the mean of their branch lengths. Use instead of `--tree`, together with `--segment-alignments`. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
-* `--segment-alignments <FILE>` — Aligned FASTA input of the genome segments, one file per `--segment-trees` file, in the same order
+* `--segment-alignments <FILE>` — Aligned FASTA input of the genome segments: one alignment item per flag and per `--segment-trees` file, in the same order
 
-   Use instead of `--alignment`. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
+   Use instead of `--alignment`, with the same items: a path, or a YAML or JSON map with the keys of an `--alignment` item. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
 * `--newick-dialect <NEWICK_DIALECT>` — Newick dialect of the tree inputs (the tree and the reference topology)
 
    A dialect is a tree structure and an annotation convention, written as `<structure>,<annotations>`. The structure is classic (plain labels and branch lengths), enewick (hybrid nodes such as `x#H1`) or rich (eNewick with support and probability fields). The annotations are plain (comments are text), beast (`[&key=value]`), nhx (`[&&NHX:key=value]`) or mrbayes (`[&B name value]`). For example, `enewick,beast` reads networks with BEAST annotations and `classic,nhx` reads NHX trees. TreeTime reads trees only, so a network input is an error.
@@ -1442,10 +1402,10 @@ treetime optimize -t tree.nwk -a aln.fasta.xz --model hky85 --reroot min-dev --o
    By default, when a child branch carries the exact reversion of a substitution on the node's parent branch, a new node is inserted that groups the node with that child, removing one mutation per reverted position. When set, those reversions are left in place. The step and the flag apply only to the sparse representation.
 * `--model-params <MODEL_PARAMS>` — Parameters for the model selected by `--model`, given as space-separated `key=value` items
 
-   The parameters apply to the model of every partition; each `--alignment` file is one partition. In commands with `--partition`, each entry carries its own model and parameters, so `--model-params` is an error next to entries. Keys: `mu` (the overall substitution rate, every named model; when it is left out, `ancestral` and `homoplasy` estimate it from the alignment on the input branch lengths, and the commands that estimate branch lengths use 1), `kappa` (the transition to transversion ratio of `k80`, `hky85` and `t92`), `kappa1` and `kappa2` (the rate ratios of `tn93`), `pi` (the equilibrium frequencies of `f81`, `hky85` and `tn93`: comma-separated numbers, one frequency per state of the alphabet in its order, for example A, C, G and T for nucleotides, normalized to sum 1; also `pis`, `Pi`, `Pis`) and `pi_GC` (the GC content of `t92`, between 0 and 1). A key left out keeps its default. Example: `--model hky85 --model-params kappa=0.2 pis=0.25,0.25,0.25,0.25`.
+   The parameters apply to the model of every partition whose partition rule sets neither `model` nor `model_params`; a rule with `model_params` replaces the list. Keys: `mu` (the overall substitution rate, every named model; when it is left out, `ancestral` and `homoplasy` estimate it from the alignment on the input branch lengths, and the commands that estimate branch lengths use 1), `kappa` (the transition to transversion ratio of `k80`, `hky85` and `t92`), `kappa1` and `kappa2` (the rate ratios of `tn93`), `pi` (the equilibrium frequencies of `f81`, `hky85` and `tn93`: comma-separated numbers, one frequency per state of the alphabet in its order, for example A, C, G and T for nucleotides, normalized to sum 1; also `pis`, `Pi`, `Pis`) and `pi_GC` (the GC content of `t92`, between 0 and 1). A key left out keeps its default. Example: `--model hky85 --model-params kappa=0.2 pis=0.25,0.25,0.25,0.25`.
 * `--model <MODEL>` — Substitution model to use
 
-   `infer` infers a model from the data of each partition; each `--alignment` file is one partition. Alternatively, name the model type. If the named model takes parameters, use `--model-params` to set them. The model applies to every file. In commands with `--partition`, each entry carries its own model, so `--model` is an error next to entries.
+   `infer` infers a model from the data of each partition. Alternatively, name the model type. If the named model takes parameters, use `--model-params` to set them. The model applies to every partition whose partition rule sets no `model` of its own.
 
    [default: infer]
 
@@ -1462,7 +1422,7 @@ treetime optimize -t tree.nwk -a aln.fasta.xz --model hky85 --reroot min-dev --o
 
 * `--partition-rates <PARTITION_RATES>` — Relative substitution rates of the partitions
 
-   Each `--alignment` file is one partition, or each `--partition` entry when there are entries. With two or more partitions, all partitions share the branch lengths, and each partition has one relative rate that scales them for the sites of that partition. `estimate` fits the rate of each partition with the rest of its substitution model fixed (a partition with `--model infer` starts from its fitted rate), then divides all rates by their mean weighted by the number of sites of each partition, so that this mean is 1. The branch lengths are then expected substitutions per site, averaged over all sites of all partitions. `equal` fixes the rate of every partition at 1.
+   Each `--alignment` item is one partition, or the partitions of its `partitions` rules. With two or more partitions, all partitions share the branch lengths, and each partition has one relative rate that scales them for the sites of that partition. `estimate` fits the rate of each partition with the rest of its substitution model fixed (a partition with `--model infer` starts from its fitted rate), then divides all rates by their mean weighted by the number of sites of each partition, so that this mean is 1. The branch lengths are then expected substitutions per site, averaged over all sites of all partitions. `equal` fixes the rate of every partition at 1.
 
    The setting applies only with two or more partitions.
 
@@ -1474,25 +1434,14 @@ treetime optimize -t tree.nwk -a aln.fasta.xz --model hky85 --reroot min-dev --o
   - `equal`:
     Fix the relative rate of every partition at 1
 
-* `--gamma-categories <K>` — Number of discrete gamma rate categories of each partition (2 or more)
+* `--gamma-categories <K>` — Number of discrete gamma rate categories K of each partition; 1 means no rate variation
 
-   Sites of one partition evolve at different speeds. With this setting, every partition gets K rate categories of equal probability whose rates are the means of K equal-probability slices of a gamma distribution with mean 1 and shape alpha (Yang 1994). The likelihood of a site is the mean of its likelihoods under the K rates, and the ancestral states are weighted by the probability of each rate at the site. Each partition estimates its own alpha by maximum likelihood between 0.02 and 100, unless the partitions share `gamma-shape` (`--shared-params`). Without the setting, all sites of a partition share one rate. Memory grows about K-fold, runtime more: with 4 categories, optimize on the example datasets takes 7 to 25 times as long, most on large trees in sparse mode. 4 categories are the common choice. The setting applies to marginal reconstructions only: not with `--method-anc parsimony` and not with `--branch-length-mode input`.
-* `--shared-params <SHARED_PARAMS>` — Model parameters that the partitions with an inferred model share, as a comma-separated list
+   Sites of one partition evolve at different speeds. With K of 2 or more, every partition gets K rate categories of equal probability whose rates are the means of K equal-probability slices of a gamma distribution with mean 1 and shape alpha (Yang 1994). The likelihood of a site is the mean of its likelihoods under the K rates, and the ancestral states are weighted by the probability of each rate at the site. Each partition estimates its own alpha by maximum likelihood between 0.02 and 100, unless its share group shares `gamma-shape` (`--shared-params`). A partition rule sets its own K with its key `gamma_categories`. Without the setting, or with 1, all sites of a partition share one rate. Memory grows about K-fold, runtime more: with 4 categories, optimize on the example datasets takes 7 to 25 times as long, most on large trees in sparse mode. 4 categories are the common choice. Rate variation applies to marginal reconstructions only: not with `--method-anc parsimony` and not with `--branch-length-mode input`.
+* `--shared-params <GROUP>` — Share groups: partitions that fit model parameters together; one group per flag
 
-   `exchange-rates`: one set of exchange rates W for all these partitions. Each partition scales W so that its rate matrix has mean rate 1 under its own frequencies, so with different frequencies the stored W of the partitions differ by a factor. `frequencies`: one set of equilibrium frequencies. `gamma-shape`: one gamma shape alpha; needs `--gamma-categories`. `none`: every partition fits its own model; stands alone. The fit of the shared parameters uses the substitutions of all sharing partitions together. A partition with a named model keeps the parameters of its model. Every partition keeps its own relative rate (`--partition-rates`), and all partitions share the tree and the branch lengths.
+   A value is `none` (no share group; it must be the only value), a comma-separated list of parameters that every partition whose model is `infer` shares (one group, which must be the only one), or a YAML or JSON map with the keys `partitions` (the members: full partition names, alignment labels for every partition of an alignment, or partition rule names for every partition of a rule, written `<alignment label>/<rule name>` with two or more alignments) and `params`, for example `--shared-params '{partitions: [ORF1ab.cp3, S.cp3], params: [exchange-rates, frequencies]}'`. Parameters: `exchange-rates` (one set of exchange rates W; each partition scales W so that its rate matrix has mean rate 1 under its own frequencies), `frequencies` (one set of equilibrium frequencies), both for members whose model is `infer`, and `gamma-shape` (one gamma shape alpha; every member needs 2 or more gamma rate categories). The fit of the shared parameters uses the substitutions of all members together. A group needs 2 or more members, and groups do not overlap. Every partition keeps its own relative rate (`--partition-rates`), and all partitions share the tree and the branch lengths.
 
-   Default: with `--partition-by genes`, the partitions share `exchange-rates` and `frequencies`, and also `gamma-shape` with `--gamma-categories`, because genes of one genome share the mutation process. With `--partition-by codon-positions`, `--partition` entries, or one partition per `--alignment` file, they share nothing, because codon positions differ in their pattern of change. The setting applies only with two or more partitions whose model is `infer`.
-
-  Possible values:
-  - `exchange-rates`:
-    Share the exchange rates W
-  - `frequencies`:
-    Share the equilibrium frequencies pi
-  - `gamma-shape`:
-    Share the gamma shape alpha
-  - `none`:
-    Share no model parameter
-
+   Default: within each alignment, the partitions whose model is `infer` and that hold the same codon positions share `exchange-rates` and `frequencies`, and `gamma-shape` when each of them has 2 or more rate categories. A partition of whole CDSs and the non-coding partition hold the codon positions 1, 2 and 3; one partition per CDS thus gives one group, because genes of one genome share the mutation process, and codon-position partitions give no group, because codon positions differ in their pattern of change. Partitions of site ranges and whole alignment files share nothing. Given share groups replace every default group. The run log prints each group with the reason for it, and `--dry-run` lists the groups.
 * `--representation <REPRESENTATION>` — Representation of the sequences on the tree
 
    The dense representation stores the probabilities of every state at every alignment position of each node; the sparse representation stores only the variable positions. Dense is more accurate when branches are long and many sites change, but uses more memory.
@@ -1620,10 +1569,12 @@ treetime prune -t tree.nwk --remove-file outliers.txt --output-tree-nwk pruned.n
 * `--config <FILE>` — Config file (YAML or JSON) with the settings of the command
 
    Command-line flags take precedence over the file. A relative path in the file resolves from the folder of the file, and from the working directory for standard input; a relative path in a flag resolves from the working directory. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin).
-* `--dry-run` — Print the effective settings as a config file and list the planned output files, then stop without reading inputs or writing files
-* `-a`, `--alignment <FILE>` — Aligned FASTA input
+* `--dry-run` — Print the effective settings as a config file and list the planned output files, then stop without reading the tree, the alignments and the other data inputs, and without writing files
 
-   Each `--alignment` file is numbered by its position in the list (1, 2, ...) and is one partition, unless `--partition` entries of `ancestral`, `optimize`, or `timetree` split it into several. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin); `-` may appear at most once.
+   When an alignment item sets `partitions` or `annotation`, the dry run also reads the annotations and lists the partitions with their site counts and share groups, the CDSs of each annotation, and the notes of the annotation reader. It reads no alignment: the site counts come from the `##sequence-region` lines of the annotation, and an item without annotation lists its rules, whose site counts the run reports at its start.
+* `-a`, `--alignment <FILE>` — Aligned FASTA input: one alignment item per flag
+
+   An item is a path, or a YAML or JSON map with the keys `path` (the FASTA file), `name` (the alignment label in partition names and messages), `annotation` (a GFF3 file with the CDSs of the alignment) or `reading_frame` (1, 2 or 3), and `partitions` (a preset or a list of partition rules), for example `-a '{path: aln.fasta.xz, name: sc2}'`. Items are numbered by their position in the list (1, 2, ...); an item without `partitions` is one partition. `ancestral`, `optimize` and `timetree` read `annotation`, `reading_frame` and `partitions`; the other commands take only `path` and `name`. `--dry-run` lists the partitions that the items give. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin); `-` may appear at most once.
 * `-t`, `--tree <FILE>` — Tree in Newick format
 
    A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.

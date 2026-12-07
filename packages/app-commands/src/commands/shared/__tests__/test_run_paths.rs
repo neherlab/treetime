@@ -165,9 +165,8 @@ mod tests {
   fn test_run_paths_inputs_follow_the_path_roles_of_the_schema() {
     let settings = settings(json!({
       "tree": "t.nwk",
-      "alignment": ["a.fasta", "b.fasta"],
+      "alignment": ["a.fasta", {"path": "b.fasta", "annotation": "genes.gff"}],
       "translations": "aa/{cds}.fasta",
-      "annotation": "genes.gff",
       "aa_root_sequence": "root.fasta",
       "topology_order_list": "order.txt",
       "output_sequences": "out.fasta"
@@ -177,7 +176,7 @@ mod tests {
         run_path("aa_root_sequence", "root.fasta", PathRole::Input),
         run_path("alignment", "a.fasta", PathRole::Input),
         run_path("alignment", "b.fasta", PathRole::Input),
-        run_path("annotation", "genes.gff", PathRole::Input),
+        run_path("alignment", "genes.gff", PathRole::Input),
         run_path("topology_order_list", "order.txt", PathRole::Input),
         run_path("translations", "aa/{cds}.fasta", PathRole::InputTemplate),
         run_path("tree", "t.nwk", PathRole::Input),
@@ -251,7 +250,7 @@ mod tests {
           tree: Some(PathBuf::from("tree.nwk")),
         },
         alignment: AlignmentArgs {
-          alignment: vec![PathBuf::from("aln.fasta")],
+          alignment: vec![PathBuf::from("aln.fasta").into()],
         },
         output: OutputCoreArgs {
           output_all: Some(PathBuf::from("out")),

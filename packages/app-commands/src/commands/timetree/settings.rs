@@ -57,8 +57,7 @@ pub(crate) fn timetree_sequence_model(
   check_partition_rates(
     partition_rates,
     sequences.alignments.len(),
-    sequences.partitions.entry_count(),
-    sequences.partitions.is_scheme(),
+    sequences.has_partition_rules(),
   )?;
   Ok(TimetreeSequenceModel {
     model,

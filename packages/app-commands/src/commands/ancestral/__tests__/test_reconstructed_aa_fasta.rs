@@ -61,12 +61,11 @@ mod tests {
       dir.path(),
       &split,
       &[
-        "--partition",
-        "{name: cp1, sites: ['1-6\\3'], model: jc69}",
-        "--partition",
-        "{name: cp2, sites: ['2-6\\3'], model: jc69}",
-        "--partition",
-        "{name: cp3, sites: ['3-6\\3'], model: jc69}",
+        "--alignment",
+        &format!(
+          "{{path: '{}', partitions: [{{name: cp1, sites: ['1-6\\3'], model: jc69}}, {{name: cp2, sites: ['2-6\\3'], model: jc69}}, {{name: cp3, sites: ['3-6\\3'], model: jc69}}]}}",
+          dir.path().join("aln.fasta").display()
+        ),
       ],
     )?;
 
@@ -112,14 +111,18 @@ mod tests {
       let output_all = out.display().to_string();
       let translations = format!("{}/%GENE.fasta", dir.display());
       let output_translations = out.join("translations.%GENE.fasta").display().to_string();
+      let alignment = path("aln.fasta");
+      let default_alignment: &[&str] = if extra.contains(&"--alignment") {
+        &[]
+      } else {
+        &["--alignment", &alignment]
+      };
       let raw = TreetimeAncestralArgsRaw::try_parse_from(
         [
           &[
             "ancestral",
             "--tree",
             &path("tree.nwk"),
-            "--alignment",
-            &path("aln.fasta"),
             "--translations",
             &translations,
             "--cds-selection",
@@ -129,6 +132,7 @@ mod tests {
             "--output-translations",
             &output_translations,
           ][..],
+          default_alignment,
           extra,
         ]
         .concat(),
@@ -175,7 +179,7 @@ mod tests {
       write_fixtures(dir)?;
       Ok(TreetimeAncestralArgsRaw {
         alignment: AlignmentArgs {
-          alignment: vec![fasta_path],
+          alignment: vec![fasta_path.into()],
         },
         tree: TreeArgs { tree: Some(tree_path) },
         model_args: ModelArgs {

@@ -30,7 +30,7 @@ mod tests {
     let data = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/zika/20");
     let raw = TreetimeTimetreeArgsRaw {
       alignment: AlignmentArgs {
-        alignment: vec![data.join("aln.fasta.xz")],
+        alignment: vec![data.join("aln.fasta.xz").into()],
       },
       tree: TreeArgs {
         tree: Some(data.join("tree.nwk")),

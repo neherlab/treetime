@@ -148,6 +148,7 @@ mod tests {
     pub(super) fn input(setting: &str, path: &str, sha256: &str) -> RunInput {
       RunInput {
         setting: setting.to_owned(),
+        pointer: format!("/{setting}"),
         path: PathBuf::from(path),
         size: 1,
         sha256: sha256.to_owned(),

@@ -77,7 +77,8 @@ pub struct SiteModelArgs {
   /// shape alpha (Yang 1994). The likelihood of a site is the mean of its likelihoods under the K rates, and the
   /// ancestral states are weighted by the probability of each rate at the site. Each partition estimates its own
   /// alpha by maximum likelihood between 0.02 and 100, unless its share group shares `gamma-shape`
-  /// (`--shared-params`). Without the setting, or with 1, all sites of a partition share one rate. Memory grows about
+  /// (`--shared-params`). A partition rule sets its own K with its key `gamma_categories`. Without the setting, or
+  /// with 1, all sites of a partition share one rate. Memory grows about
   /// K-fold, runtime more: with 4 categories, optimize on the example datasets takes 7 to 25 times as long, most on
   /// large trees in sparse mode. 4 categories are the common choice. Rate variation applies to marginal
   /// reconstructions only: not with `--method-anc parsimony` and not with `--branch-length-mode input`.
@@ -89,7 +90,7 @@ pub struct SiteModelArgs {
 
   /// Share groups: partitions that fit model parameters together; one group per flag
   ///
-  /// A value is `none` (no share group; stands alone), a comma-separated list of parameters that every partition whose
+  /// A value is `none` (no share group; it must be the only value), a comma-separated list of parameters that every partition whose
   /// model is `infer` shares (one group, which must be the only one), or a YAML or JSON map with the keys `partitions`
   /// (the members: full partition names, alignment labels for every partition of an alignment, or partition rule
   /// names for every partition of a rule, written `<alignment label>/<rule name>` with two or more alignments) and
@@ -106,7 +107,8 @@ pub struct SiteModelArgs {
   /// partition of whole CDSs and the non-coding partition hold the codon positions 1, 2 and 3; one partition per CDS
   /// thus gives one group, because genes of one genome share the mutation process, and codon-position partitions give
   /// no group, because codon positions differ in their pattern of change. Partitions of site ranges and whole
-  /// alignment files share nothing. Given share groups replace every default group.
+  /// alignment files share nothing. Given share groups replace every default group. The run log prints each group with
+  /// the reason for it, and `--dry-run` lists the groups.
   #[cfg_attr(
     feature = "clap",
     clap(
@@ -120,6 +122,6 @@ pub struct SiteModelArgs {
   pub shared_params: Vec<ShareGroupSetting>,
 }
 
-fn has_rate_variation(gamma_categories: Option<NonZeroUsize>) -> bool {
+pub(crate) fn has_rate_variation(gamma_categories: Option<NonZeroUsize>) -> bool {
   gamma_categories.is_some_and(|categories| categories > NO_RATE_VARIATION)
 }

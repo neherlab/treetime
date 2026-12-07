@@ -35,7 +35,7 @@ export function runInputAssignments(command: AppCommand, inputs: readonly RunInp
       : [
           {
             key,
-            value: isListInput(command, key) ? files.map((file) => file.path) : first.path,
+            value: isListInput(command, key) ? listInputValue(files) : first.path,
             label: files.map((file) => baseName(file.path)).join(", "),
           },
         ];
@@ -82,6 +82,45 @@ function lastSeparator(path: string): number {
 
 function isListInput(command: AppCommand, key: string): boolean {
   return commandSettings(command).inputs.some((slot) => slot.kind === key && slot.list);
+}
+
+function listInputValue(files: readonly RunInput[]): JsonValue[] {
+  const places = files.map((file) => ({ file, place: listPlace(file.pointer) }));
+
+  if (places.every(({ place }) => place.field === undefined)) {
+    return files.map((file) => file.path);
+  }
+
+  const items = new Map<number, JsonValue>();
+
+  for (const { file, place } of places) {
+    const item = items.get(place.index);
+
+    if (place.field === undefined) {
+      items.set(place.index, file.path);
+    } else {
+      const fields = isJsonObject(item) ? item : {};
+
+      items.set(place.index, { ...fields, [place.field]: file.path });
+    }
+  }
+
+  return [...items.entries()].toSorted(([a], [b]) => a - b).map(([, item]) => item);
+}
+
+function listPlace(pointer: string): ListPlace {
+  const [, , index = "", field] = pointer.split("/");
+
+  return { index: Number(index), field: field?.replaceAll("~1", "/").replaceAll("~0", "~") };
+}
+
+interface ListPlace {
+  index: number;
+  field: string | undefined;
+}
+
+function isJsonObject(value: JsonValue | undefined): value is { [key: string]: JsonValue } {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function stringOrNull(value: JsonValue | undefined): string | null {

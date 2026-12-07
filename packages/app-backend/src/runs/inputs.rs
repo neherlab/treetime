@@ -1,7 +1,9 @@
 use crate::runs::record::RunInput;
 use app_commands::command::AppCommand;
 use app_commands::commands::ancestral::aa_node_data::{cds_names, translation_path};
+use app_commands::config::input_paths::visit_input_paths;
 use app_commands::config::properties::{PathRole, setting_properties};
+use app_commands::config::source::escape_pointer;
 use deser::adapters::As;
 use deser_serde::Serde;
 use eyre::{Report, WrapErr};
@@ -17,23 +19,31 @@ use treetime_utils::io::json::{JsonPretty, json_write_str};
 const HASH_BUFFER_SIZE: usize = 1 << 16;
 
 pub fn hash_inputs(command: AppCommand, config: &Map<String, Value>) -> Result<HashedInputs, Report> {
+  let schema = command.config_schema();
   let mut canonical = config.clone();
   let mut inputs = vec![];
-  for property in setting_properties(command.config_schema().as_value())? {
+  visit_input_paths(schema.as_value(), &mut canonical, |place, path| {
+    if place.role == PathRole::Input {
+      let input = record_input(&place.setting, &place.pointer, Path::new(path.as_str()))?;
+      path.clone_from(&input.sha256);
+      inputs.push(input);
+    }
+    Ok(())
+  })?;
+  for property in setting_properties(schema.as_value())? {
     let setting = property.key.as_str();
     match property.path_role {
       Some(PathRole::Output) => {
         canonical.remove(setting);
       },
-      Some(PathRole::Input) => {
-        if let Some(value) = canonical.get_mut(setting) {
-          hash_path_values(setting, value, &mut inputs)?;
-        }
-      },
       Some(PathRole::InputTemplate) => {
         let paths = template_input_paths(config, setting)?;
         if let Some(value) = canonical.get_mut(setting) {
-          let recorded: Vec<RunInput> = paths.iter().map(|path| record_input(setting, path)).try_collect()?;
+          let pointer = format!("/{}", escape_pointer(setting));
+          let recorded: Vec<RunInput> = paths
+            .iter()
+            .map(|path| record_input(setting, &pointer, path))
+            .try_collect()?;
           *value = Value::Array(
             recorded
               .iter()
@@ -43,7 +53,7 @@ pub fn hash_inputs(command: AppCommand, config: &Map<String, Value>) -> Result<H
           inputs.extend(recorded);
         }
       },
-      None => {},
+      Some(PathRole::Input) | None => {},
     }
   }
   let canonical = json_write_str(
@@ -65,27 +75,11 @@ pub fn sha256_hex(bytes: &[u8]) -> Result<String, Report> {
   Ok(hex(&Sha256::digest(bytes))?)
 }
 
-fn hash_path_values(setting: &str, value: &mut Value, inputs: &mut Vec<RunInput>) -> Result<(), Report> {
-  match value {
-    Value::String(path) => {
-      let input = record_input(setting, Path::new(path))?;
-      *value = Value::String(input.sha256.clone());
-      inputs.push(input);
-    },
-    Value::Array(items) => {
-      for item in items {
-        hash_path_values(setting, item, inputs)?;
-      }
-    },
-    _ => {},
-  }
-  Ok(())
-}
-
-fn record_input(setting: &str, path: &Path) -> Result<RunInput, Report> {
+fn record_input(setting: &str, pointer: &str, path: &Path) -> Result<RunInput, Report> {
   let (size, sha256) = file_sha256(path).wrap_err_with(|| format!("When hashing the input of setting `{setting}`"))?;
   Ok(RunInput {
     setting: setting.to_owned(),
+    pointer: pointer.to_owned(),
     path: path.to_path_buf(),
     size,
     sha256,

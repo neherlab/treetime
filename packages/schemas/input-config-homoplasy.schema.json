@@ -5,13 +5,12 @@
   "type": "object",
   "properties": {
     "alignment": {
-      "description": "Aligned FASTA input\n\nEach `--alignment` file is numbered by its position in the list (1, 2, ...) and is one partition, unless\n`--partition` entries of `ancestral`, `optimize`, or `timetree` split it into several. A path that ends in `.gz`,\n`.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin);\n`-` may appear at most once.",
+      "description": "Aligned FASTA input: one alignment item per flag\n\nAn item is a path, or a YAML or JSON map with the keys `path` (the FASTA file), `name` (the alignment label in\npartition names and messages), `annotation` (a GFF3 file with the CDSs of the alignment) or `reading_frame` (1, 2\nor 3), and `partitions` (a preset or a list of partition rules), for example `-a '{path: aln.fasta.xz, name:\nsc2}'`. Items are numbered by their position in the list (1, 2, ...); an item without `partitions` is one\npartition. `ancestral`, `optimize` and `timetree` read `annotation`, `reading_frame` and `partitions`; the other\ncommands take only `path` and `name`. `--dry-run` lists the partitions that the items give. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read\nuncompressed input from standard input (stdin); `-` may appear at most once.",
       "type": "array",
       "items": {
-        "type": "string"
+        "$ref": "#/$defs/AlignmentItem"
       },
       "default": [],
-      "x-path": "input",
       "x-cli-flag": "--alignment"
     },
     "tree": {
@@ -60,14 +59,14 @@
       "x-cli-flag": "--zero-based"
     },
     "model": {
-      "description": "Substitution model to use\n\n`infer` infers a model from the data of each partition; each `--alignment` file is one partition. Alternatively,\nname the model type. If the named model takes parameters, use `--model-params` to set them. The model applies to\nevery file. In commands with `--partition`, each entry carries its own model, so `--model` is an error next to\nentries.",
+      "description": "Substitution model to use\n\n`infer` infers a model from the data of each partition. Alternatively, name the model type. If the named model\ntakes parameters, use `--model-params` to set them. The model applies to every partition whose partition rule\nsets no `model` of its own.",
       "default": "infer",
       "$ref": "#/$defs/GtrModelName",
       "x-unset": true,
       "x-cli-flag": "--model"
     },
     "model_params": {
-      "description": "Parameters for the model selected by `--model`, given as space-separated `key=value` items\n\nThe parameters apply to the model of every partition; each `--alignment` file is one partition. In commands with\n`--partition`, each entry carries its own model and parameters, so `--model-params` is an error next to entries.\nKeys: `mu` (the overall substitution rate, every named model; when it is left out, `ancestral` and `homoplasy`\nestimate it from the alignment on the input branch lengths, and the commands that estimate branch lengths use 1),\n`kappa` (the transition to transversion ratio of `k80`, `hky85` and `t92`), `kappa1` and `kappa2` (the rate ratios\nof `tn93`), `pi` (the equilibrium frequencies of `f81`, `hky85` and `tn93`: comma-separated numbers, one frequency\nper state of the alphabet in its order, for example A, C, G and T for nucleotides, normalized to sum 1; also\n`pis`, `Pi`, `Pis`) and `pi_GC` (the GC content of `t92`, between 0 and 1). A key left out keeps its default.\nExample: `--model hky85 --model-params kappa=0.2 pis=0.25,0.25,0.25,0.25`.",
+      "description": "Parameters for the model selected by `--model`, given as space-separated `key=value` items\n\nThe parameters apply to the model of every partition whose partition rule sets neither `model` nor\n`model_params`; a rule with `model_params` replaces the list. Keys: `mu` (the overall substitution rate, every named model; when it is left out, `ancestral` and `homoplasy`\nestimate it from the alignment on the input branch lengths, and the commands that estimate branch lengths use 1),\n`kappa` (the transition to transversion ratio of `k80`, `hky85` and `t92`), `kappa1` and `kappa2` (the rate ratios\nof `tn93`), `pi` (the equilibrium frequencies of `f81`, `hky85` and `tn93`: comma-separated numbers, one frequency\nper state of the alphabet in its order, for example A, C, G and T for nucleotides, normalized to sum 1; also\n`pis`, `Pi`, `Pis`) and `pi_GC` (the GC content of `t92`, between 0 and 1). A key left out keeps its default.\nExample: `--model hky85 --model-params kappa=0.2 pis=0.25,0.25,0.25,0.25`.",
       "type": "array",
       "items": {
         "type": "string"
@@ -277,13 +276,254 @@
   },
   "additionalProperties": false,
   "$defs": {
-    "AlphabetName": {
-      "type": "string",
-      "enum": [
-        "nuc",
-        "aa",
-        "aa-no-stop"
+    "AlignmentItem": {
+      "description": "An alignment: the path of its FASTA file, or a map with the path and the settings of the alignment",
+      "anyOf": [
+        {
+          "type": "string",
+          "x-path": "input"
+        },
+        {
+          "$ref": "#/$defs/AlignmentItemMap"
+        }
       ]
+    },
+    "AlignmentItemMap": {
+      "description": "An alignment with its settings",
+      "type": "object",
+      "properties": {
+        "path": {
+          "description": "Aligned FASTA file; `-` reads uncompressed FASTA from standard input",
+          "type": "string",
+          "x-path": "input"
+        },
+        "name": {
+          "description": "Label of the alignment in partition names and messages: 1 to 64 letters, digits, `.`, `_` and `-`, starting with\na letter or a digit, not only digits, and unique ignoring letter case; left out, the number of the item",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+          "not": {
+            "pattern": "^[0-9]+$"
+          },
+          "x-unset": true
+        },
+        "annotation": {
+          "description": "Genome annotation (GFF3) with the CDSs and mature peptides of the alignment, whose positions are alignment\ncolumns; partition rules name its CDS and peptide labels, and `ancestral --translations` reads it. Needs the\nalphabet `nuc`; conflicts with `reading_frame`",
+          "type": "string",
+          "x-path": "input",
+          "x-unset": true
+        },
+        "reading_frame": {
+          "description": "Reading frame of a coding alignment without annotation: 1, 2 or 3. The site f of the frame and every later site\nare coding, site f has codon position 1, and the sites before f are non-coding. Needs `partitions` and the\nalphabet `nuc`; conflicts with `annotation`",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3,
+          "x-unset": true
+        },
+        "partitions": {
+          "description": "Partitions of the alignment: a preset (`cds`, `codon-positions`) or a list of partition rules; left out, the\nalignment is one partition",
+          "$ref": "#/$defs/PartitionRules",
+          "x-unset": true
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "path"
+      ]
+    },
+    "PartitionRules": {
+      "description": "Partitions of the alignment: a preset, or a list of partition rules. Without the key, the alignment is one partition.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PartitionPreset"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PartitionRule"
+          },
+          "minItems": 1
+        }
+      ]
+    },
+    "PartitionPreset": {
+      "description": "Name of a fixed list of partition rules",
+      "oneOf": [
+        {
+          "description": "One partition per CDS, and the non-coding sites: the rules `[{cds: each}]`",
+          "type": "string",
+          "const": "cds"
+        },
+        {
+          "description": "One partition per codon position, and the non-coding sites: the rules `[{codon_positions: each}]`",
+          "type": "string",
+          "const": "codon-positions"
+        }
+      ]
+    },
+    "PartitionRule": {
+      "description": "One partition rule: it selects sites of the alignment and makes one or more partitions of them\n\nThe selecting keys `cds`, `peptides`, `codon_positions`, `noncoding` and `sites` give the kind of the rule. A rule\nwith `cds`, `peptides` or `codon_positions` selects coding sites; `noncoding: true` selects the sites outside every\nCDS; a rule with only `sites` selects its sites, coding or not; a rule without a selecting key takes the sites that\nthe other rules leave, and an alignment has at most one such rule. Rules with `cds`, `peptides`, `codon_positions`\nor `noncoding` need the `annotation` or the `reading_frame` of the alignment. The axes `cds`, `peptides` and\n`codon_positions` take values of one form, and the rule makes one partition per combination of the blocks of its\naxes; at most one axis of a rule takes `rest` or `each-rest`. Two rules that select one site are an error. Without\na rule that takes the sites the other rules leave, coding sites that no rule selects are an error, and non-coding\nsites that no rule selects form the partition `noncoding`; on an alignment without `annotation` and\n`reading_frame`, every site that no rule selects is an error.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Name of the partition of the rule, or the prefix of the names of the partitions of a rule that makes several:\ntext without `/`, unique among the rules of the alignment. Left out, the names come from the blocks of the rule\n(`ORF1a+ORF1b.cp3`, `other-cds`, `noncoding`), and a rule with only `sites` makes a partition without a name",
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^/]+$",
+          "x-unset": true
+        },
+        "cds": {
+          "description": "CDSs of the rule, by their labels in the annotation; left out on a rule with `peptides` or `codon_positions`,\n`all`. A CDS owns the coding sites where it is the longest CDS that covers them",
+          "anyOf": [
+            {
+              "description": "all: one block of every value; each: one block per value; rest: one block of the values that no other rule names; each-rest: one block per value that no other rule names",
+              "type": "string",
+              "enum": [
+                "all",
+                "each",
+                "rest",
+                "each-rest"
+              ]
+            },
+            {
+              "description": "One block of these values",
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            {
+              "description": "One block per inner list",
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1
+              },
+              "minItems": 1
+            }
+          ],
+          "x-unset": true
+        },
+        "peptides": {
+          "description": "Mature peptides of the CDSs of the rule, by their labels; only together with `cds`. Left out, the CDSs are not\nsplit. The sites of a CDS outside every peptide form the peptide block `rest`",
+          "anyOf": [
+            {
+              "description": "all: one block of every value; each: one block per value; rest: one block of the values that no other rule names; each-rest: one block per value that no other rule names",
+              "type": "string",
+              "enum": [
+                "all",
+                "each",
+                "rest",
+                "each-rest"
+              ]
+            },
+            {
+              "description": "One block of these values",
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            {
+              "description": "One block per inner list",
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1
+              },
+              "minItems": 1
+            }
+          ],
+          "x-unset": true
+        },
+        "codon_positions": {
+          "description": "Codon positions of the rule, from 1 to 3, in the reading frame of the CDS that owns each site; left out on a rule\nwith `cds` or `peptides`, `all`: the positions 1, 2 and 3 in one partition",
+          "anyOf": [
+            {
+              "description": "all: one block of every value; each: one block per value; rest: one block of the values that no other rule names; each-rest: one block per value that no other rule names",
+              "type": "string",
+              "enum": [
+                "all",
+                "each",
+                "rest",
+                "each-rest"
+              ]
+            },
+            {
+              "description": "One block of these values",
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 3
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            {
+              "description": "One block per inner list",
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 3
+                },
+                "minItems": 1
+              },
+              "minItems": 1
+            }
+          ],
+          "x-unset": true
+        },
+        "noncoding": {
+          "description": "`true` selects the sites outside every CDS; not together with `cds`, `peptides` or `codon_positions`. The key\ntakes only `true`: leave it out on a rule that does not select the non-coding sites",
+          "type": "boolean",
+          "const": true,
+          "x-unset": true
+        },
+        "sites": {
+          "description": "Sites of the rule, as site ranges numbered from 1: `a`, `a-b`, or `a-b\\k` for every k-th site from a to b. Alone,\nthey select these sites, coding or not; with the other selecting keys, they narrow the selection to these sites",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^([0-9]+)(?:-([0-9]+)(?:\\\\([0-9]+))?)?$"
+          },
+          "x-unset": true
+        },
+        "model": {
+          "description": "Substitution model of the partitions of the rule; left out, the model of `--model`",
+          "default": "infer",
+          "$ref": "#/$defs/GtrModelName",
+          "x-unset": true
+        },
+        "model_params": {
+          "description": "Parameters of the model of the rule, as the `key=value` items of `--model-params`; they replace the run's list.\nLeft out, the run's `--model-params` when the rule sets no `model`, else none, so every key keeps its default",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "x-unset": true
+        },
+        "gamma_categories": {
+          "description": "Number of discrete gamma rate categories K of the partitions of the rule; 1 means no rate variation; left out,\nthe value of `--gamma-categories`",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 1,
+          "x-unset": true
+        }
+      },
+      "additionalProperties": false
     },
     "GtrModelName": {
       "oneOf": [
@@ -304,6 +544,14 @@
           "type": "string",
           "const": "infer"
         }
+      ]
+    },
+    "AlphabetName": {
+      "type": "string",
+      "enum": [
+        "nuc",
+        "aa",
+        "aa-no-stop"
       ]
     },
     "MethodAncestral": {

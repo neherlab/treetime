@@ -1,5 +1,6 @@
 use crate::check_inputs::InputKind;
 use app_commands::command::AppCommand;
+use app_commands::config::input_paths::{InputPath, input_paths};
 use app_commands::config::properties::{PathRole, setting_properties};
 use app_commands::config::resolve_paths::resolve_config_paths_where;
 use app_commands::yaml::yaml_value_read_str;
@@ -286,31 +287,19 @@ fn config_inputs(
   resolve_config_paths_where(&mut document, schema.as_value(), Path::new(folder), |key| {
     input_keys.contains(key)
   })?;
-  input_keys
-    .iter()
-    .filter_map(|key| document.get(*key).map(|value| (*key, value)))
-    .map(|(key, value)| {
-      let files: Vec<String> = setting_paths(value)
-        .and_then(|paths| paths.into_iter().map(|path| tracked_path(path, tracked)).try_collect())
-        .wrap_err_with(|| format!("When reading the input setting `{key}`"))?;
-      Ok::<_, Report>((key.to_owned(), files))
-    })
-    .try_collect()
-}
-
-fn setting_paths(value: &Value) -> Result<Vec<&str>, Report> {
-  match value {
-    Value::String(path) => Ok(vec![path.as_str()]),
-    Value::Array(paths) => paths
-      .iter()
-      .map(|path| {
-        path
-          .as_str()
-          .ok_or_else(|| make_report!("the list holds {path}, which is not a path"))
-      })
-      .try_collect(),
-    other => make_error!("the value {other} is not a path"),
+  let Value::Object(settings) = &document else {
+    return make_error!("a command configuration must be a mapping of settings");
+  };
+  let mut files = BTreeMap::<String, Vec<String>>::new();
+  for InputPath { place, path } in input_paths(schema.as_value(), settings)? {
+    if place.role != PathRole::Input {
+      continue;
+    }
+    let file =
+      tracked_path(&path, tracked).wrap_err_with(|| format!("When reading the input setting `{}`", place.setting))?;
+    files.entry(place.setting).or_default().push(file);
   }
+  Ok(files)
 }
 
 fn tracked_path(path: &str, tracked: &BTreeSet<&str>) -> Result<String, Report> {

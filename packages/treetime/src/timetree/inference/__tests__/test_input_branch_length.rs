@@ -4,11 +4,11 @@ mod tests {
   use crate::gtr::gamma::NO_RATE_VARIATION;
   use crate::gtr::get_gtr::{F81Params, GtrModel, JC69Params, Jtt92Params};
   use crate::partition::create::Representation;
-  use crate::partition::resolve::{PartitionEntry, resolve_partitions};
   use crate::partition::sites::SiteRange;
   use crate::partition::split::SequenceInput;
   use crate::progress::NoopProgress;
   use crate::test_utils::JC69_NUCLEOTIDE_SATURATED_DIFFERENCE;
+  use crate::test_utils::{SiteEntry, site_entry_plans};
   use crate::timetree::inference::input_branch_length::{InputBranchLikelihood, InputBranchModel, input_branch_model};
   use crate::timetree::pipeline::{SequenceLength, TimetreeSequences};
   use eyre::Report;
@@ -196,26 +196,24 @@ mod tests {
   fn test_input_branch_model_takes_the_site_weighted_saturation_of_the_partition_models() -> Result<(), Report> {
     let (graph, branch_lengths, source) = helpers::cherry(true)?;
     let entries = vec![
-      PartitionEntry {
+      SiteEntry {
         name: Some(o!("f81")),
-        alignment: None,
+        alignment: 1,
         sites: Some(vec![SiteRange::from_str("1-4")?]),
         model: GtrModel::F81(F81Params {
           pi: Some(array![0.4, 0.3, 0.2, 0.1]),
           ..F81Params::default()
         }),
-        codon_positions: None,
       },
-      PartitionEntry {
+      SiteEntry {
         name: Some(o!("jc69")),
-        alignment: None,
+        alignment: 1,
         sites: None,
         model: GtrModel::JC69(JC69Params::default()),
-        codon_positions: None,
       },
     ];
     let source = source.expect("the cherry has an alignment");
-    let partitions = resolve_partitions(&entries, &[source.length], &GtrModel::Infer, None, NO_RATE_VARIATION)?.plans;
+    let partitions = site_entry_plans(&entries, &[source.length], &GtrModel::Infer, None, NO_RATE_VARIATION)?;
     let sequences = TimetreeSequences::Alignments(SequenceInput {
       alignments: vec![source],
       partitions,

@@ -2,10 +2,11 @@ use crate::command::{AppCommand, settings_map};
 use crate::commands::ancestral::aa_model::AaModelName;
 use crate::commands::ancestral::aa_node_data::{cds_output_paths, validate_aa_args};
 use crate::commands::ancestral::model_file::{BranchLengthUnitCli, ModelFileArgs, resolve_branch_length_unit};
-use crate::commands::shared::alignment::{AlignmentArgs, check_required_alignment_paths};
+use crate::commands::shared::alignment::{
+  AlignmentArgs, AlignmentItem, alignment_item_paths, check_required_alignment_paths,
+};
 use crate::commands::shared::alphabet::AlphabetArgs;
 use crate::commands::shared::ambiguity::{AncestralAmbiguityArgs, resolve_ambiguity_outputs};
-use crate::commands::shared::annotation::AnnotationArgs;
 use crate::commands::shared::argument_error::argument_error;
 use crate::commands::shared::config::ConfigArgs;
 use crate::commands::shared::dependent_settings::check_applies;
@@ -20,17 +21,14 @@ use crate::commands::shared::model::{GtrModelNameCli, ModelArgs, resolve_model};
 use crate::commands::shared::output_args::{
   AncestralOutputSelectionArgs, OutputCoreArgs, OutputRequest, TreeOutputPaths, selected_outputs,
 };
-use crate::commands::shared::partition::{PartitionArgs, PartitionSpec};
-use crate::commands::shared::partition_by::{PartitionScheme, SchemeArguments, check_scheme_arguments};
+use crate::commands::shared::partition::{PartitionItem, partition_items};
 use crate::commands::shared::reconstructed_fasta::ReconstructedFastaOutputArgs;
 use crate::commands::shared::representation::{RepresentationArgs, RepresentationCli, representation_dense};
 use crate::commands::shared::required::missing_required_args;
 use crate::commands::shared::run_paths::{RunPath, run_inputs};
 use crate::commands::shared::seed::SeedArgs;
-use crate::commands::shared::sequence_inputs::{
-  MissingSequenceArgs, PartitionSource, SequenceInputs, missing_leaf_limit,
-};
-use crate::commands::shared::site_model::{SiteModelArgs, model_settings};
+use crate::commands::shared::sequence_inputs::{MissingSequenceArgs, SequenceInputs, missing_leaf_limit};
+use crate::commands::shared::site_model::{SiteModel, SiteModelArgs, site_model};
 use crate::commands::shared::tip_sequences::{ImputeMissingDataArgs, TipSequenceArgs};
 use crate::commands::shared::topology_order_args::{TopologyOrder, TopologyOrderArgs};
 use crate::commands::shared::tree_input::{SegmentArgs, TreeArgs, TreeDialectArgs, TreeInput, resolve_tree_input};
@@ -45,6 +43,7 @@ use app_output::output_plan::{OutputSelection, ResolvedOutputs};
 use clap::ValueHint;
 use deser::{Deserialize, Serialize};
 use eyre::Report;
+use itertools::Itertools;
 use schemars::JsonSchema;
 use smart_default::SmartDefault;
 use std::collections::BTreeMap;
@@ -54,7 +53,6 @@ use treetime::ancestral::params::MethodAncestral;
 use treetime::gtr::get_gtr::{BranchLengthUnit, GtrModel};
 use treetime::partition::marginal::posterior_states::AmbiguityThreshold;
 use treetime::partition::marginal::sample::SampleMode;
-use treetime::partition::split::ModelSettings;
 use treetime::seq::mutation::PositionBase;
 use treetime_io::nwk::NewickDialect;
 use treetime_schema::{schema_defaults, skip_serializing_optionals};
@@ -133,15 +131,11 @@ impl TryFrom<TreetimeAncestralArgsRaw> for TreetimeAncestralArgs {
     let TreetimeAncestralArgsRaw {
       config_args: _,
       alignment: AlignmentArgs { alignment },
-      partition: PartitionArgs {
-        partition,
-        partition_by,
-      },
       tree: TreeArgs { tree },
       segments,
       newick_dialect: TreeDialectArgs { newick_dialect },
       alphabet_args,
-      model_args: ModelArgs { model, model_params },
+      model_args,
       site_model_args,
       model_file_args: ModelFileArgs {
         model_file,
@@ -167,7 +161,6 @@ impl TryFrom<TreetimeAncestralArgsRaw> for TreetimeAncestralArgs {
       reconstructed_fasta_output,
       translations,
       cds_selection,
-      annotation_args: AnnotationArgs { annotation },
       aa_root_sequence,
       aa_model,
       output_translations,
@@ -181,19 +174,34 @@ impl TryFrom<TreetimeAncestralArgsRaw> for TreetimeAncestralArgs {
       seed_args: SeedArgs { seed },
       jobs_args: _,
     } = raw;
-    let (tree_input, alignment) = resolve_tree_input(tree, alignment, segments, || {
+    let (tree_input, alignment_items) = resolve_tree_input(tree, alignment, segments, || {
       missing_required_args::<TreetimeAncestralArgsRaw>(&["tree"])
     })?;
+    let alignment = alignment_item_paths(
+      AppCommand::Ancestral,
+      &alignment_items,
+      translations.is_some(),
+      alphabet_args.alphabet.map(Into::into),
+    )?;
     if tree_input.is_segments() && translations.is_some() {
       return Err(argument_error(
         &["segment_trees", "translations"],
         "--translations needs one tree, so it does not combine with --segment-trees yet",
       ));
     }
+    let partitions = partition_items(&alignment_items.items, &model_args)?;
+    let has_partition_rules = partitions.iter().any(|item| item.rules.is_some());
+    if model_file.is_some() && has_partition_rules {
+      return Err(argument_error(
+        &["model_file", "alignment"],
+        "--model-file takes the partitions of each alignment from the model document, so its alignment items cannot \
+         set `partitions`",
+      ));
+    }
+    let ModelArgs { model, model_params } = model_args;
     check_dependent_settings(&DependentSettings {
       method_anc,
-      partition: &partition,
-      partition_by,
+      has_partition_rules,
       model,
       model_params: &model_params,
       site_model: &site_model_args,
@@ -203,14 +211,7 @@ impl TryFrom<TreetimeAncestralArgsRaw> for TreetimeAncestralArgs {
       representation,
       ambiguity_threshold,
     })?;
-    check_scheme_arguments(&SchemeArguments {
-      partition_by,
-      annotation: &annotation,
-      alignments: alignment.len(),
-      alphabet: alphabet_args.alphabet.map(Into::into),
-      translations: Some(translations.is_some()),
-    })?;
-    let translation_annotation = translation_annotation(translations.is_some(), &annotation)?;
+    let translation_annotation = translation_annotation(translations.is_some(), &alignment_items.items)?;
     validate_aa_args(
       translations.as_deref(),
       &cds_selection,
@@ -219,9 +220,8 @@ impl TryFrom<TreetimeAncestralArgsRaw> for TreetimeAncestralArgs {
       alignment.len(),
       output_translations.as_deref(),
     )?;
-    let partitions = PartitionSource::new(&partition, partition_by, &annotation)?;
     let model = resolve_model(model, &model_params)?;
-    let models = model_settings(&site_model_args, &partitions, &model, alignment.len())?;
+    let site_model = site_model(&site_model_args)?;
     Ok(Self {
       tree_input,
       newick_dialect: newick_dialect.dialect(),
@@ -240,7 +240,7 @@ impl TryFrom<TreetimeAncestralArgsRaw> for TreetimeAncestralArgs {
         alphabet_args,
         gap_fill_args,
         allow_missing_sequences,
-        models,
+        site_model,
       )?,
       allow_missing_sequences,
       positions: PositionBase::from_zero_based(zero_based),
@@ -318,35 +318,40 @@ fn ancestral_outputs(
 #[deny(unused_variables)]
 fn ancestral_sequence_inputs(
   alignment: Vec<PathBuf>,
-  partitions: PartitionSource,
+  partitions: Vec<PartitionItem>,
   AlphabetArgs { alphabet }: AlphabetArgs,
   GapFillArgs { gap_fill }: GapFillArgs,
   allow_missing_sequences: bool,
-  models: ModelSettings,
+  site_model: SiteModel,
 ) -> Result<SequenceInputs, Report> {
   check_required_alignment_paths(&alignment)?;
   Ok(SequenceInputs {
     alignments: alignment,
+    items: partitions,
+    document: None,
     alphabet: alphabet.map(Into::into),
     gap_fill: gap_fill.into(),
     missing_leaves: missing_leaf_limit(allow_missing_sequences),
-    partitions,
-    models,
+    site_model,
   })
 }
 
-fn translation_annotation(translations: bool, annotation: &[PathBuf]) -> Result<Option<PathBuf>, Report> {
+fn translation_annotation(translations: bool, items: &[AlignmentItem]) -> Result<Option<PathBuf>, Report> {
   if !translations {
     return Ok(None);
   }
-  match annotation {
+  match items
+    .iter()
+    .filter_map(|item| item.annotation.as_ref())
+    .collect_vec()
+    .as_slice()
+  {
     [] => Ok(None),
-    [path] => Ok(Some(path.clone())),
+    [path] => Ok(Some((*path).clone())),
     paths => Err(argument_error(
-      &["annotation", "translations"],
+      &["alignment", "translations"],
       format!(
-        "--translations takes one --annotation file, the CDS coordinates of its one --alignment file, but {} were \
-         given",
+        "--translations takes one alignment with its annotation, but {} alignment items set `annotation`",
         paths.len()
       ),
     )),
@@ -373,7 +378,7 @@ fn ancestral_topology_order(
 fn check_dependent_settings(settings: &DependentSettings<'_>) -> Result<(), Report> {
   check_model_with_method_anc(settings.method_anc, settings.model, settings.model_params)?;
   check_site_model_with_method_anc(settings.method_anc, settings.site_model)?;
-  check_partition_with_method_anc(settings.method_anc, settings.partition, settings.partition_by)?;
+  check_partition_with_method_anc(settings.method_anc, settings.has_partition_rules)?;
   let model_rule =
     || o!("applies only with --method-anc marginal: parsimony reconstruction uses no substitution model");
   check_applies(
@@ -400,8 +405,7 @@ fn check_dependent_settings(settings: &DependentSettings<'_>) -> Result<(), Repo
 
 struct DependentSettings<'a> {
   method_anc: MethodAncestralCli,
-  partition: &'a [PartitionSpec],
-  partition_by: Option<PartitionScheme>,
+  has_partition_rules: bool,
   model: Option<GtrModelNameCli>,
   model_params: &'a [String],
   site_model: &'a SiteModelArgs,
@@ -439,13 +443,7 @@ pub struct TreetimeAncestralArgsRaw {
   #[cfg_attr(feature = "clap", clap(flatten))]
   #[schemars(flatten)]
   #[deser(flatten)]
-  #[schemars(extend("x-path" = "input"))]
   pub alignment: AlignmentArgs,
-
-  #[cfg_attr(feature = "clap", clap(flatten))]
-  #[schemars(flatten)]
-  #[deser(flatten)]
-  pub partition: PartitionArgs,
 
   #[cfg_attr(feature = "clap", clap(flatten))]
   #[schemars(flatten)]
@@ -477,15 +475,10 @@ pub struct TreetimeAncestralArgsRaw {
   #[deser(flatten)]
   pub zero_based: ZeroBasedArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
-  #[schemars(flatten)]
-  #[deser(flatten)]
-  pub annotation_args: AnnotationArgs,
-
   /// Path template of the amino-acid alignments, one FASTA file per CDS
   ///
   /// The template must contain a CDS placeholder, which is replaced by each name of `--cds-selection`, or by each CDS
-  /// of `--annotation` without `--cds-selection`. The placeholder is `{cds}` or `%GENE`.
+  /// of the `annotation` of the alignment item without `--cds-selection`. The placeholder is `{cds}` or `%GENE`.
   /// A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
   #[cfg_attr(feature = "clap", clap(long, help_heading = "Input data"))]
   #[cfg_attr(feature = "clap", clap(value_hint = ValueHint::FilePath))]
@@ -494,7 +487,7 @@ pub struct TreetimeAncestralArgsRaw {
 
   /// Names of the CDSs to reconstruct from `--translations`
   ///
-  /// Without this setting, the run reconstructs every CDS of `--annotation`.
+  /// Without this setting, the run reconstructs every CDS of the `annotation` of the alignment item.
   #[cfg_attr(
     feature = "clap",
     clap(

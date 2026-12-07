@@ -1,5 +1,4 @@
-use crate::alphabet::alphabet::Alphabet;
-use crate::alphabet::alphabet::AlphabetName;
+use crate::alphabet::alphabet::{Alphabet, AlphabetName};
 use crate::gtr::gamma::{GammaRates, NO_RATE_VARIATION};
 use crate::gtr::get_gtr::{
   AlignmentModel, BranchLengthUnit, ClockOutput, GammaOutput, GivenModel, GtrModel, GtrModelName, ModelEntry,
@@ -7,7 +6,10 @@ use crate::gtr::get_gtr::{
 };
 use crate::gtr::gtr::GTR;
 use crate::gtr::partition_model::PartitionModel;
-use crate::partition::resolve::{PartitionEntry, PartitionPlan, ResolvedPartitions, resolve_partitions};
+use crate::partition::resolve::{
+  AlignmentLabel, AlignmentRules, PartitionLayout, PartitionPlan, RuleResolution, RunDefaults, resolve_rules,
+};
+use crate::partition::rules::{RuleName, RuleSelection, RuleSpec};
 use crate::partition::share::{ShareGroup, document_share_groups};
 use crate::partition::sites::SiteRange;
 use crate::{make_error, make_internal_report};
@@ -65,27 +67,90 @@ pub struct DocumentModels {
 impl DocumentModels {
   pub fn partition_plans(
     &self,
+    alignments: &[AlignmentLabel],
     lengths: &[usize],
     alphabet: Option<AlphabetName>,
-  ) -> Result<ResolvedPartitions, Report> {
+  ) -> Result<DocumentPlans, Report> {
     self.check_alignments(lengths)?;
-    let entries = self.partitions.iter().map(DocumentPartition::entry).collect_vec();
-    let ResolvedPartitions { plans, duplicate_names } =
-      resolve_partitions(&entries, lengths, &GtrModel::Infer, alphabet, NO_RATE_VARIATION)
-        .wrap_err("The site ranges of the model document do not fit the --alignment files")?;
-    let plans = izip!(plans, &self.partitions)
-      .map(|(plan, partition)| {
+    let members = (1..=lengths.len())
+      .map(|alignment| {
+        self
+          .partitions
+          .iter()
+          .positions(|partition| partition.alignment == alignment)
+          .collect_vec()
+      })
+      .collect_vec();
+    let rules: Vec<Option<Vec<RuleSpec>>> = izip!(&members, lengths)
+      .map(|(indices, &length)| self.alignment_rules(indices, length))
+      .try_collect()?;
+    let items = izip!(alignments, lengths, &rules)
+      .map(|(alignment, &length, rules)| AlignmentRules {
+        alignment: alignment.clone(),
+        length,
+        coding: None,
+        rules: rules.as_deref(),
+      })
+      .collect_vec();
+    let RuleResolution { partitions, .. } = resolve_rules(
+      &items,
+      &RunDefaults {
+        model: GtrModel::Infer,
+        gamma_categories: NO_RATE_VARIATION,
+        alphabet,
+      },
+    )
+    .wrap_err("The site ranges of the model document do not fit the --alignment files")?;
+    let (plans, sources): (Vec<PartitionPlan>, Vec<usize>) = partitions
+      .into_iter()
+      .map(|plan| {
+        let rule = plan.layout.origin.rule.as_ref().map_or(0, |rule| rule.number - 1);
+        let source = members[plan.layout.alignment - 1][rule];
+        (plan, source)
+      })
+      .sorted_by_key(|(_, source)| *source)
+      .unzip();
+    let plans = izip!(1.., plans, &sources)
+      .map(|(number, plan, &source)| {
+        let partition = &self.partitions[source];
         let categories = partition.model.categories();
         let gamma_categories = NonZeroUsize::new(categories).ok_or_else(|| {
           make_internal_report!("Partition {} has {categories} gamma rate categories", partition.number)
         })?;
         Ok(PartitionPlan {
+          layout: PartitionLayout {
+            number,
+            name: partition.name.clone(),
+            ..plan.layout
+          },
+          model: partition.given_model(),
           gamma_categories,
-          ..plan
         })
       })
       .collect::<Result<_, Report>>()?;
-    Ok(ResolvedPartitions { plans, duplicate_names })
+    let share_groups = self
+      .share_groups
+      .iter()
+      .map(|group| {
+        let members = group
+          .members
+          .iter()
+          .map(|member| {
+            sources.iter().position(|source| source == member).ok_or_else(|| {
+              make_internal_report!(
+                "Partition {} of the model document has no partition in the run",
+                member + 1
+              )
+            })
+          })
+          .collect::<Result<Vec<_>, Report>>()?;
+        Ok(ShareGroup {
+          members: members.into_iter().sorted().collect(),
+          ..group.clone()
+        })
+      })
+      .collect::<Result<_, Report>>()?;
+    Ok(DocumentPlans { plans, share_groups })
   }
 
   pub fn tree_branch_lengths(
@@ -141,6 +206,24 @@ impl DocumentModels {
       None => Ok(()),
     }
   }
+  fn alignment_rules(&self, indices: &[usize], length: usize) -> Result<Option<Vec<RuleSpec>>, Report> {
+    if let [index] = indices
+      && self.partitions[*index].covers(length)
+    {
+      return Ok(None);
+    }
+    indices
+      .iter()
+      .map(|&index| self.partitions[index].rule())
+      .try_collect()
+      .map(Some)
+  }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct DocumentPlans {
+  pub plans: Vec<PartitionPlan>,
+  pub share_groups: Vec<ShareGroup>,
 }
 
 fn check_clock(clock: Option<&ClockOutput>) -> Result<(), Report> {
@@ -253,18 +336,40 @@ pub struct DocumentPartition {
 }
 
 impl DocumentPartition {
-  fn entry(&self) -> PartitionEntry {
-    PartitionEntry {
-      name: self.name.clone(),
-      alignment: Some(self.alignment),
-      sites: Some(self.site_ranges.clone()),
-      model: GtrModel::Given(Box::new(GivenModel {
-        name: self.model_name,
-        model: self.model.clone(),
-      })),
-      codon_positions: None,
-    }
+  fn given_model(&self) -> GtrModel {
+    GtrModel::Given(Box::new(GivenModel {
+      name: self.model_name,
+      model: self.model.clone(),
+    }))
   }
+
+  fn covers(&self, length: usize) -> bool {
+    let columns = self
+      .site_ranges
+      .iter()
+      .flat_map(|range| range.columns())
+      .collect::<BTreeSet<_>>();
+    columns.len() == length && columns.last().is_none_or(|&last| last < length)
+  }
+
+  fn rule(&self) -> Result<RuleSpec, Report> {
+    let name = self
+      .name
+      .as_deref()
+      .map(|name| RuleName::try_from(bare_name(name).to_owned()))
+      .transpose()
+      .wrap_err_with(|| format!("In partition {} of the model document", self.number))?;
+    Ok(RuleSpec {
+      name,
+      selection: RuleSelection::Sites(self.site_ranges.clone()),
+      model: None,
+      gamma_categories: None,
+    })
+  }
+}
+
+fn bare_name(full_name: &str) -> &str {
+  full_name.rsplit_once('/').map_or(full_name, |(_, name)| name)
 }
 
 fn check_states(states: &[String], n_states: usize, alphabet: &Alphabet) -> Result<(), Report> {

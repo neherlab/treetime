@@ -118,9 +118,9 @@ pub enum ModelEntry {
 /// Substitution model of one partition: a set of sites of one alignment file.
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SequenceModel {
-  /// Partition number, starting at 1: the position of the entry in the `--partition` list, or of the file in the `--alignment` list when the run has no partition entries.
+  /// Partition number, starting at 1, in the order of the partitions of the run, which `--dry-run` lists.
   pub partition: usize,
-  /// Name of the partition entry; absent for partitions without a name.
+  /// Full name of the partition, such as `ORF1ab.cp3`, or `sc2/ORF1ab.cp3` in a run with two or more alignments; absent for partitions without a name.
   #[deser(skip_serializing_if = Option::is_none)]
   pub name: Option<String>,
   /// Number of the alignment file of the partition, as in `alignments`.

@@ -116,9 +116,10 @@ mod tests {
     use crate::cancel::NoopCancel;
     use crate::error::OperationError;
     use crate::gtr::get_gtr::{AlignmentModel, BranchLengthUnit, ClockOutput, GtrModel};
+    use crate::gtr::model_document::DocumentPlans;
     use crate::gtr::model_document::{DocumentModels, DocumentPartition};
     use crate::partition::marginal::sample::SampleMode;
-    use crate::partition::resolve::ResolvedPartitions;
+    use crate::partition::resolve::AlignmentLabel;
     use crate::partition::result::{AlignmentResult, PartitionResult};
     use crate::partition::split::SequenceInput;
     use crate::progress::{LogSink, NoopProgress};
@@ -181,11 +182,12 @@ mod tests {
       )?;
       let (sequences, lengths) = match document {
         Some(document) => {
-          let ResolvedPartitions { plans, .. } = document.partition_plans(&[source.length], None)?;
+          let label = AlignmentLabel { number: 1, name: None };
+          let DocumentPlans { plans, share_groups } = document.partition_plans(&[label], &[source.length], None)?;
           let sequences = SequenceInput {
             alignments: vec![source],
             partitions: plans,
-            share_groups: document.share_groups.clone(),
+            share_groups,
           };
           (sequences, document.tree_branch_lengths(tree_unit, lengths)?)
         },

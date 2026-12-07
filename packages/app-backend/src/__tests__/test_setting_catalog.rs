@@ -322,7 +322,7 @@ mod tests {
           .map(|value| value.get_name().replace(['-', '_'], "").to_lowercase())
           .collect_vec();
         let parses = |value: &str| {
-          spec.kind == SettingKind::EnumOrText
+          matches!(spec.kind, SettingKind::EnumOrText | SettingKind::SharedParams)
             && cli
               .clone()
               .try_get_matches_from([cli.get_name().to_owned(), format!("{}={value}", spec.flag)])

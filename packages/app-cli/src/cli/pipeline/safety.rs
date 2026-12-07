@@ -269,7 +269,7 @@ mod tests {
     "aa/F.fasta",
   )]
   #[case::cds_names_of_the_annotation(
-    json!({ "translations": "tr/{cds}.fasta", "annotation": ["genes.gff"], "output_translations": "aa/{cds}.fasta" }),
+    json!({ "alignment": [{ "path": "aln.fasta", "annotation": "genes.gff" }], "translations": "tr/{cds}.fasta", "output_translations": "aa/{cds}.fasta" }),
     json!({ "output_sequences": "aa/G.fasta" }),
     "aa/G.fasta",
   )]
@@ -322,7 +322,7 @@ mod tests {
       json!({
         "steps": [
           ancestral_step("a", json!({ "output_sequences": "a.fasta" })),
-          ancestral_step("b", json!({ "translations": "tr/{cds}.fasta", "annotation": ["absent.gff"], "output_translations": "aa/{cds}.fasta" }))
+          ancestral_step("b", json!({ "alignment": [{ "path": "aln.fasta", "annotation": "absent.gff" }], "translations": "tr/{cds}.fasta", "output_translations": "aa/{cds}.fasta" }))
         ]
       }),
       Some(&btreeset! { o!("a") }),
@@ -337,7 +337,7 @@ mod tests {
       dir.path(),
       json!({
         "steps": [
-          ancestral_step("b", json!({ "translations": "tr/{cds}.fasta", "annotation": ["absent.gff"], "output_translations": "aa/{cds}.fasta" }))
+          ancestral_step("b", json!({ "alignment": [{ "path": "aln.fasta", "annotation": "absent.gff" }], "translations": "tr/{cds}.fasta", "output_translations": "aa/{cds}.fasta" }))
         ]
       }),
       None,
@@ -345,8 +345,8 @@ mod tests {
     assert_error!(
       result,
       format!(
-        "in pipeline step `b`: When opening file '{}': No such file or directory (os error 2)",
-        dir.path().join("absent.gff").display()
+        "in pipeline step `b`: annotation '{path}': When opening file '{path}': No such file or directory (os error 2)",
+        path = dir.path().join("absent.gff").display()
       )
     );
   }
@@ -421,23 +421,6 @@ mod tests {
           .map(|problem| problem.span.map(|span| span.offset))
           .collect::<Vec<_>>()
       )
-    );
-  }
-
-  #[test]
-  fn test_safety_step_partition_with_model_params_reports_the_conflict() {
-    let result = validate(
-      json!({
-        "output_all": "out",
-        "steps": [
-          { "name": "a", "ancestral": { "tree": "in.nwk", "alignment": ["a.fasta"], "partition": [{}], "model_params": ["mu=2"] } }
-        ]
-      }),
-      None,
-    );
-    assert_error!(
-      result,
-      "in pipeline step `a`: invalid configuration: `model_params` cannot be used together with `partition`"
     );
   }
 

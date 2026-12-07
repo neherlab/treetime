@@ -77,10 +77,10 @@ mod tests {
     use crate::gtr::gamma::NO_RATE_VARIATION;
     use crate::gtr::get_gtr::GtrModel;
     use crate::partition::marginal::sample::SampleMode;
-    use crate::partition::resolve::resolve_partitions;
     use crate::partition::split::SequenceInput;
     use crate::progress::{LogSink, NoopProgress};
     use crate::seq::alignment::{AncestralInput, EdgeSeqInput};
+    use crate::test_utils::site_entry_plans;
     use crate::test_utils::{RecordingLog, complete_sequence_source};
     use eyre::Report;
     use itertools::Itertools;
@@ -107,8 +107,7 @@ mod tests {
       let alphabet = Alphabet::default();
       let parse = nwk_read(tree.as_bytes())?;
       let source = complete_sequence_source(&parse.graph, &parse.names, alignment, &alphabet, "aln.fasta")?;
-      let partitions =
-        resolve_partitions(&[], &[source.length], model, Some(alphabet.name()), NO_RATE_VARIATION)?.plans;
+      let partitions = site_entry_plans(&[], &[source.length], model, Some(alphabet.name()), NO_RATE_VARIATION)?;
       let input = AncestralInput {
         edges: parse
           .branch_lengths

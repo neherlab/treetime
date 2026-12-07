@@ -140,8 +140,8 @@ impl TryFrom<ShareGroupValue> for ShareGroupSetting {
 impl From<ShareGroupSetting> for ShareGroupValue {
   fn from(setting: ShareGroupSetting) -> Self {
     match setting {
-      ShareGroupSetting::Group(map) if map.partitions.is_some() => Self::Map(map),
-      ShareGroupSetting::None | ShareGroupSetting::Group(_) => Self::Text(setting.text()),
+      ShareGroupSetting::Group(map) => Self::Map(map),
+      ShareGroupSetting::None => Self::Text(NONE.to_owned()),
     }
   }
 }
@@ -158,7 +158,7 @@ impl JsonSchema for ShareGroupSetting {
         that every partition whose model is infer shares, or a map with the member partitions and the parameters \
         they share",
       "anyOf": [
-        { "const": NONE },
+        { "const": NONE, "description": "No share group: every partition fits its own model." },
         {
           "type": "string",
           "pattern": "^ *(exchange-rates|frequencies|gamma-shape) *(, *(exchange-rates|frequencies|gamma-shape) *)*$",

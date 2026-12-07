@@ -71,6 +71,7 @@ const EDITORS: Record<SettingKind, (props: EditorProps) => React.ReactNode> = {
   list: ListEditor,
   "enum-list": EnumListEditor,
   records: RecordsEditor,
+  "alignment-items": ListEditor,
 };
 
 export function SettingControl({
@@ -122,7 +123,7 @@ function PathControl({ command, spec, label, className }: ControlProps) {
         settingKey={spec.key}
         title={label}
         extensions={NO_EXTENSIONS}
-        list={spec.kind === "list"}
+        list={spec.kind !== "text"}
         filled={paths.length > 0}
       />
     </div>

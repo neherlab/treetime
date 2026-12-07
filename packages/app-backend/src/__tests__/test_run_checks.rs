@@ -474,13 +474,12 @@ mod tests {
   }
 
   #[test]
-  fn test_run_checks_partitions_block_entries_that_leave_sites_out() {
+  fn test_run_checks_partitions_block_rules_that_leave_sites_out() {
     let config = config(
       AppCommand::Ancestral,
       &json!({
         "tree": "t.nwk",
-        "alignment": ["a.fasta", "b.fasta"],
-        "partition": [{ "alignment": 1, "sites": ["1-4"] }, { "alignment": 2 }],
+        "alignment": [{ "path": "a.fasta", "partitions": [{ "sites": ["1-4"] }, { "sites": ["5"] }] }, "b.fasta"],
       }),
     );
     let facts = InputFacts {
@@ -492,9 +491,9 @@ mod tests {
         o!("partitions"),
         CheckLevel::Block,
         o!(
-          "No partition takes 6 sites of alignment 1, the first is site 5: list them in an entry, or add an entry without `sites`, which takes the remaining sites"
+          "Alignment 1: no partition rule selects 5 sites, the first at 6: add a rule for them, or a rule without selecting keys, which takes the remaining sites"
         ),
-        vec_of_owned!["partition", "alignment"],
+        vec_of_owned!["alignment"],
       )],
       checks(AppCommand::Ancestral, Some(&config), None, Some(&facts))
         .into_iter()
@@ -528,44 +527,10 @@ mod tests {
   }
 
   #[test]
-  fn test_run_checks_partitions_need_an_alignment_file() {
-    let config = config(
-      AppCommand::Timetree,
-      &json!({ "tree": "t.nwk", "metadata": "m.tsv", "sequence_length": 1000, "partition": [{ "name": "all" }] }),
-    );
-    assert_eq!(
-      vec![
-        "--partition needs --alignment: each entry takes sites of an --alignment file, but the run has no --alignment file"
-      ],
-      texts(&checks(AppCommand::Timetree, Some(&config), None, None))
-    );
-  }
-
-  #[test]
-  fn test_run_checks_partitions_check_the_model_of_a_run_without_alignments() {
-    let config = config(
-      AppCommand::Timetree,
-      &json!({ "tree": "t.nwk", "metadata": "m.tsv", "sequence_length": 1000, "alphabet": "aa", "model": "jtt92" }),
-    );
-    assert_eq!(
-      vec![(
-        o!(
-          "The model jtt92 needs the alphabet aa-no-stop because its matrix holds the 20 amino acids without the stop '*', but the alphabet is aa"
-        ),
-        vec_of_owned!["model", "model_params", "alphabet"],
-      )],
-      checks(AppCommand::Timetree, Some(&config), None, None)
-        .into_iter()
-        .map(|check| (check.text, check.settings))
-        .collect::<Vec<_>>()
-    );
-  }
-
-  #[test]
   fn test_run_checks_partitions_wait_for_the_facts_of_every_alignment() {
     let config = config(
       AppCommand::Optimize,
-      &json!({ "tree": "t.nwk", "alignment": ["a.fasta", "b.fasta"], "partition": [{ "alignment": 2 }] }),
+      &json!({ "tree": "t.nwk", "alignment": ["a.fasta", { "path": "b.fasta", "partitions": [{ "sites": ["1-4"] }, {}] }] }),
     );
     let facts = InputFacts {
       alignments: vec![
@@ -600,14 +565,14 @@ mod tests {
   fn test_run_checks_partitions_leave_an_entry_error_to_the_rejected_config() {
     let config = config(
       AppCommand::Ancestral,
-      &json!({ "tree": "t.nwk", "alignment": ["a.fasta"], "partition": [{ "model_params": ["mu=2"] }] }),
+      &json!({ "tree": "t.nwk", "alignment": [{ "path": "a.fasta", "partitions": [{ "sites": ["1-4"], "model_params": ["mu=2"] }, {}] }] }),
     );
     let facts = InputFacts {
       alignments: vec![alignment(1, "a.fasta")],
       ..facts_with_tree(3)
     };
-    let message = "partition 1: model_params needs a named model: infer fits the model from the data and takes no parameters, but got 'mu=2'";
-    let settings = vec_of_owned!["partition"];
+    let message = "alignment 1, partition rule 1: model_params needs a named model: infer fits the model from the data and takes no parameters, but got 'mu=2'";
+    let settings = vec_of_owned!["alignment"];
     let rejection = ConfigRejection {
       message,
       causes: &[],
