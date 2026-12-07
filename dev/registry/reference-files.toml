@@ -16,6 +16,7 @@
 roots = [
   "packages/app-commands/src/commands/homoplasy/__tests__/__fixtures__",
   "packages/treetime-distribution/src/__tests__/__fixtures__",
+  "packages/treetime-io/src/__tests__/__fixtures__",
   "packages/treetime/src/gtr/__tests__/__fixtures__",
   "packages/treetime/src/gtr/infer_gtr/__tests__/__fixtures__",
   "packages/treetime/src/mugration/__tests__/__fixtures__",
@@ -208,3 +209,18 @@ revision = "Biopython 1.88 of pixi.toml"
 capture = "./dev/docker/python python packages/treetime/src/reroot/__tests__/__fixtures__/gm_reroot_midpoint_capture"
 normalization = "tips on each side of the root compared as sorted name lists; root-to-tip distances compared within 1e-12 relative"
 files = ["packages/treetime/src/reroot/__tests__/__fixtures__/gm_reroot_midpoint_outputs.json"]
+
+[[reference]]
+name = "annotation_ncbi_gff3"
+kind = "vendored"
+test = "packages/treetime-io/src/__tests__/test_annotation_ncbi.rs"
+origin = "NCBI RefSeq records NC_045512.2 (SARS-CoV-2), NC_003977.2 (hepatitis B virus, circular), NC_001436.1 (HTLV-1) and NC_002728.1 (Nipah virus) in GFF3; the owning test compares the read CDSs and peptides with the CDS and mat_peptide locations, /codon_start and /gene of the GenBank flat files of the same accessions"
+revision = "NCBI nuccore records as served on 2026-12-09"
+capture = "curl 'https://www.ncbi.nlm.nih.gov/sviewer/viewer.cgi?db=nuccore&report=gff3&id=<accession>' for each accession; the GenBank oracle uses report=genbank&retmode=text"
+normalization = "none; read as-is via include_str!"
+files = [
+  "packages/treetime-io/src/__tests__/__fixtures__/annotation/NC_001436.1.gff3",
+  "packages/treetime-io/src/__tests__/__fixtures__/annotation/NC_002728.1.gff3",
+  "packages/treetime-io/src/__tests__/__fixtures__/annotation/NC_003977.2.gff3",
+  "packages/treetime-io/src/__tests__/__fixtures__/annotation/NC_045512.2.gff3",
+]

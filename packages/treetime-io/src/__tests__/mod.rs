@@ -1,3 +1,4 @@
+mod test_annotation_ncbi;
 mod test_annotation_read;
 mod test_csv;
 mod test_dates_csv;

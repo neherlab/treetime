@@ -1,0 +1,27 @@
+##gff-version 3
+#!gff-spec-version 1.21
+#!processor NCBI annotwriter
+##sequence-region NC_002728.1 1 18246
+##species https://www.ncbi.nlm.nih.gov/Taxonomy/Browser/wwwtax.cgi?id=3052225
+NC_002728.1	RefSeq	region	1	18246	.	+	.	ID=NC_002728.1:1..18246;Dbxref=taxon:3052225;gbkey=Src;genome=genomic;mol_type=genomic RNA;old-name=Nipah virus
+NC_002728.1	RefSeq	sequence_feature	1	52	.	+	.	ID=id-NC_002728.1:1..52;Note=5' leader;gbkey=misc_feature
+NC_002728.1	RefSeq	gene	56	2297	.	+	.	ID=gene-Nvgp1;Dbxref=GeneID:920951;Name=N;gbkey=Gene;gene=N;gene_biotype=protein_coding;locus_tag=Nvgp1
+NC_002728.1	RefSeq	CDS	113	1711	.	+	0	ID=cds-NP_112021.1;Parent=gene-Nvgp1;Dbxref=GenBank:NP_112021.1,GeneID:920951;Name=NP_112021.1;gbkey=CDS;gene=N;locus_tag=Nvgp1;product=nucleocapsid protein;protein_id=NP_112021.1
+NC_002728.1	RefSeq	gene	2301	5004	.	+	.	ID=gene-Nvgp2;Dbxref=GeneID:920952;Name=Nvgp2;description=P/V/C;gbkey=Gene;gene_biotype=protein_coding;locus_tag=Nvgp2
+NC_002728.1	RefSeq	CDS	2406	4535	.	+	0	ID=cds-NP_112022.1;Parent=gene-Nvgp2;Dbxref=GenBank:NP_112022.1,GeneID:920952;Name=NP_112022.1;gbkey=CDS;locus_tag=Nvgp2;product=P phosphoprotein;protein_id=NP_112022.1
+NC_002728.1	RefSeq	CDS	2406	3624	.	+	0	ID=cds-NP_112023.1;Parent=gene-Nvgp2;Dbxref=GenBank:NP_112023.1,GeneID:920952;Name=NP_112023.1;gbkey=CDS;locus_tag=Nvgp2;product=V protein;protein_id=NP_112023.1
+NC_002728.1	RefSeq	CDS	3624	3775	.	+	2	ID=cds-NP_112023.1;Parent=gene-Nvgp2;Dbxref=GenBank:NP_112023.1,GeneID:920952;Name=NP_112023.1;gbkey=CDS;locus_tag=Nvgp2;product=V protein;protein_id=NP_112023.1
+NC_002728.1	RefSeq	CDS	2406	3623	.	+	0	ID=cds-YP_007188592.1;Parent=gene-Nvgp2;Dbxref=GenBank:YP_007188592.1,GeneID:920952;Name=YP_007188592.1;Note=It was detected in the nucleus of infected cells.;exception=RNA editing;experiment=EXISTENCE:[19141449];gbkey=CDS;locus_tag=Nvgp2;product=W protein;protein_id=YP_007188592.1
+NC_002728.1	RefSeq	CDS	3625	3757	.	+	0	ID=cds-YP_007188592.1;Parent=gene-Nvgp2;Dbxref=GenBank:YP_007188592.1,GeneID:920952;Name=YP_007188592.1;Note=It was detected in the nucleus of infected cells.;exception=RNA editing;experiment=EXISTENCE:[19141449];gbkey=CDS;locus_tag=Nvgp2;product=W protein;protein_id=YP_007188592.1
+NC_002728.1	RefSeq	CDS	2428	2928	.	+	0	ID=cds-NP_112024.1;Parent=gene-Nvgp2;Dbxref=GenBank:NP_112024.1,GeneID:920952;Name=NP_112024.1;gbkey=CDS;locus_tag=Nvgp2;product=C protein;protein_id=NP_112024.1
+NC_002728.1	RefSeq	sequence_feature	3624	3624	.	+	.	ID=id-Nvgp2;Dbxref=GeneID:920952;Note=RNA editing site;gbkey=misc_feature;locus_tag=Nvgp2
+NC_002728.1	RefSeq	gene	5008	6366	.	+	.	ID=gene-Nvgp3;Dbxref=GeneID:920953;Name=M;gbkey=Gene;gene=M;gene_biotype=protein_coding;locus_tag=Nvgp3
+NC_002728.1	RefSeq	CDS	5108	6166	.	+	0	ID=cds-NP_112025.1;Parent=gene-Nvgp3;Dbxref=GenBank:NP_112025.1,GeneID:920953;Name=NP_112025.1;gbkey=CDS;gene=M;locus_tag=Nvgp3;product=matrix protein;protein_id=NP_112025.1
+NC_002728.1	RefSeq	gene	6370	8706	.	+	.	ID=gene-Nvgp4;Dbxref=GeneID:920954;Name=F;gbkey=Gene;gene=F;gene_biotype=protein_coding;locus_tag=Nvgp4
+NC_002728.1	RefSeq	CDS	6654	8294	.	+	0	ID=cds-NP_112026.1;Parent=gene-Nvgp4;Dbxref=GenBank:NP_112026.1,GeneID:920954;Name=NP_112026.1;gbkey=CDS;gene=F;locus_tag=Nvgp4;product=fusion protein;protein_id=NP_112026.1
+NC_002728.1	RefSeq	gene	8710	11255	.	+	.	ID=gene-Nvgp5;Dbxref=GeneID:920955;Name=G;gbkey=Gene;gene=G;gene_biotype=protein_coding;locus_tag=Nvgp5
+NC_002728.1	RefSeq	CDS	8943	10751	.	+	0	ID=cds-NP_112027.1;Parent=gene-Nvgp5;Dbxref=GenBank:NP_112027.1,GeneID:920955;Name=NP_112027.1;gbkey=CDS;gene=G;locus_tag=Nvgp5;product=attachment glycoprotein;protein_id=NP_112027.1
+NC_002728.1	RefSeq	gene	11259	18213	.	+	.	ID=gene-Nvgp6;Dbxref=GeneID:920950;Name=L;gbkey=Gene;gene=L;gene_biotype=protein_coding;locus_tag=Nvgp6
+NC_002728.1	RefSeq	CDS	11412	18146	.	+	0	ID=cds-NP_112028.1;Parent=gene-Nvgp6;Dbxref=GenBank:NP_112028.1,GeneID:920950;Name=NP_112028.1;gbkey=CDS;gene=L;locus_tag=Nvgp6;product=polymerase;protein_id=NP_112028.1
+NC_002728.1	RefSeq	sequence_feature	18217	18246	.	+	.	ID=id-NC_002728.1:18217..18246;Note=3' trailer;gbkey=misc_feature
+
