@@ -19,6 +19,7 @@ doctest = false
 treetime-distribution = { workspace = true }
 treetime-graph = { workspace = true }
 treetime-grid = { workspace = true }
+treetime-io = { workspace = true }
 treetime-ops = { workspace = true }
 treetime-primitives = { workspace = true }
 treetime-utils = { workspace = true }
@@ -53,6 +54,7 @@ schemars = { workspace = true }
 smallvec = { workspace = true }
 smart-default = { workspace = true }
 statrs = { workspace = true }
+strsim = { workspace = true }
 strum_macros = { workspace = true }
 
 [dev-dependencies]
@@ -64,7 +66,6 @@ pretty_assertions = { workspace = true }
 proptest = { workspace = true }
 rstest = { workspace = true }
 serde_json = { workspace = true }
-treetime-io = { workspace = true }
 treetime-simulation = { workspace = true }
 
 [target.'cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))'.dev-dependencies]

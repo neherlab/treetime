@@ -27,15 +27,19 @@ mod tests {
       .collect::<Result<Vec<_>, Report>>()?;
 
     assert_eq!(
-      (vec![1, 2], vec![(1, 1), (2, 2)]),
+      (
+        vec![1, 2],
+        vec![(1, 1, Some("1".to_owned())), (2, 2, Some("2".to_owned()))]
+      ),
       (
         joint.alignments.iter().map(|alignment| alignment.number).collect_vec(),
         joint
           .partitions
           .iter()
-          .map(|partition| (partition.number, partition.alignment))
+          .map(|partition| (partition.number, partition.alignment, partition.name.clone()))
           .collect_vec()
-      )
+      ),
+      "S4: in a run of several alignments, the full name of a whole-file partition is its alignment label"
     );
     for (joint_alignment, joint_partition, (single, _)) in izip!(&joint.alignments, &joint.partitions, &separate) {
       let ([single_alignment], [single_partition]) = (single.alignments.as_slice(), single.partitions.as_slice()) else {
@@ -161,10 +165,7 @@ mod tests {
     }
 
     pub(super) fn assert_same_partition(joint: &PartitionResult, single: &PartitionResult) {
-      assert_eq!(
-        (single.sites, single.model_name, &single.name),
-        (joint.sites, joint.model_name, &joint.name)
-      );
+      assert_eq!((single.sites, single.model_name), (joint.sites, joint.model_name));
       let model = |result: &PartitionResult| {
         result
           .model

@@ -245,7 +245,7 @@ mod tests {
 
   mod helpers {
     use crate::gtr::get_gtr::GtrModel;
-    use crate::partition::resolve::{PartitionEntry, PartitionLayout};
+    use crate::partition::resolve::{PartitionEntry, PartitionLayout, PartitionOrigin};
     use crate::partition::sites::SiteRange;
 
     pub(super) fn entry(alignment: Option<usize>, sites: Option<&[&str]>, model: GtrModel) -> PartitionEntry {
@@ -270,6 +270,7 @@ mod tests {
         name: name.map(str::to_owned),
         alignment,
         columns: columns.to_vec(),
+        origin: PartitionOrigin::default(),
       }
     }
   }

@@ -2,7 +2,7 @@
 mod tests {
   use super::helpers::{ambiguity, blocks, del, ins, interleaved, layout_result, piece, seq, seqs, sub, subs, whole};
   use crate::partition::assembly::AlignmentLayout;
-  use crate::partition::resolve::PartitionLayout;
+  use crate::partition::resolve::{PartitionLayout, PartitionOrigin};
   use crate::seq::indel::{InDel, compose_indels};
   use crate::seq::mutation::{Mutation, MutationTrack, Sub, combine_edge_mutations};
   use crate::seq::sink::AmbiguousSites;
@@ -204,12 +204,14 @@ mod tests {
       name: None,
       alignment: 1,
       columns: vec![0],
+      origin: PartitionOrigin::default(),
     };
     let second = PartitionLayout {
       number: 2,
       name: Some("cp2".to_owned()),
       alignment: 2,
       columns: vec![1],
+      origin: PartitionOrigin::default(),
     };
     assert_error!(
       AlignmentLayout::new(2, [&first, &second]),
@@ -406,7 +408,7 @@ mod tests {
 
 mod helpers {
   use crate::partition::assembly::AlignmentLayout;
-  use crate::partition::resolve::PartitionLayout;
+  use crate::partition::resolve::{PartitionLayout, PartitionOrigin};
   use crate::seq::indel::{InDel, SplitFrom};
   use crate::seq::mutation::Sub;
   use crate::seq::sink::AmbiguousSites;
@@ -422,6 +424,7 @@ mod helpers {
         name: None,
         alignment: 1,
         columns: columns.to_vec(),
+        origin: PartitionOrigin::default(),
       })
       .collect_vec();
     AlignmentLayout::new(length, &layouts)

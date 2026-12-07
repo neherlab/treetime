@@ -1,10 +1,17 @@
 # Record of dev/kache-input-audit: the code that runs during the build and
 # reads inputs that kache cannot see. Written by just kache-input-audit;
-# edit only the review texts. While cargo_lock_sha256 differs from the
-# sha256 of Cargo.lock, builds run without kache.
+# edit only the review texts. Missing or changed input fingerprints
+# keep compiler caching off until a complete audit succeeds.
 
-cargo_lock_sha256 = "1425ae6132f764cf4c1018bb2af629733679ab99d0d69adf5bda8d37bc83cb57"
+cargo_lock_sha256 = "c17e8691986053b35cd85cc18049f0578e47fd273cd7dcffc0d79ad002931665"
+inputs_sha256 = "1554818d7a8676e5092c5b6617869c7a23f8d6507b799e28099eb38a824d5f71"
 audited_units = 236
+workspace_inputs = [
+  "packages/app-commands/build.rs",
+  "packages/app-napi/build.rs",
+  "packages/treetime-openblas/build.rs",
+  "packages/util-usher-mat/build.rs",
+]
 
 [[finding]]
 package = "cc"
