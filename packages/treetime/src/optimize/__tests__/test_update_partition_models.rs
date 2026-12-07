@@ -9,16 +9,27 @@ mod tests {
   use crate::partition::split::ModelSettings;
   use crate::progress::NoopProgress;
   use eyre::Report;
-  use helpers::{CHERRY_LENGTHS, cherry, jc69_distance, ratio_standard_error, simulated_cherry, single_partition};
+  use helpers::{
+    CHERRY_LENGTHS, cherry, jc69_cherry_constrained_rates, ratio_standard_error, simulated_cherry, single_partition,
+  };
+  use ndarray::Array1;
   use pretty_assertions::assert_eq;
+  use rstest::rstest;
   use treetime_utils::cast::ToF64Exact;
   use treetime_utils::{pretty_assert_abs_diff_eq, pretty_assert_relative_eq};
 
-  #[test]
-  fn test_update_partition_models_fits_the_closed_form_jc69_rate_ratio() -> Result<(), Report> {
-    let (counts, sites) = ([10, 50], [100, 200]);
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::free_mean_below_one(              [10, 50],  [100, 200])]
+  #[case::free_mean_above_one(              [60, 100], [100, 200])]
+  #[case::first_guess_beyond_a_local_maximum([150, 50], [1000, 200])]
+  #[trace]
+  fn test_update_partition_models_maximizes_the_log_lh_under_a_unit_site_weighted_mean(
+    #[case] differences: [usize; 2],
+    #[case] sites: [usize; 2],
+  ) -> Result<(), Report> {
     let cherry = cherry(
-      &counts,
+      &differences,
       &sites,
       &GtrModel::JC69(JC69Params::default()),
       ModelSettings::default(),
@@ -36,10 +47,9 @@ mod tests {
       &NoopProgress,
     )?;
 
-    let rates = partitions.rates();
-    let distances = [0, 1].map(|p| jc69_distance(counts[p].to_f64_exact() / sites[p].to_f64_exact()));
-    let expected_ratio = distances[0] / distances[1];
-    pretty_assert_relative_eq!(expected_ratio, rates[0] / rates[1], max_relative = 1e-7);
+    let rates: Array1<f64> = partitions.rates().into_iter().collect();
+    let expected = jc69_cherry_constrained_rates(differences, sites);
+    pretty_assert_relative_eq!(expected, rates, max_relative = 1e-6);
     let mean =
       (sites[0].to_f64_exact() * rates[0] + sites[1].to_f64_exact() * rates[1]) / (sites[0] + sites[1]).to_f64_exact();
     pretty_assert_abs_diff_eq!(1.0, mean, epsilon = 1e-12);
@@ -182,6 +192,7 @@ mod tests {
     use crate::partition::split::ModelSettings;
     use crate::test_utils::{leaf_seq_inputs, ranged_partition_set, sequence_source};
     use eyre::Report;
+    use ndarray::Array1;
     use rand::{Rng, RngExt};
     use treetime_graph::graph::Graph;
     use treetime_graph::key_map::EdgeMap;
@@ -272,8 +283,41 @@ mod tests {
       })
     }
 
-    pub(super) fn jc69_distance(p_distance: f64) -> f64 {
-      -0.75 * (1.0 - 4.0 / 3.0 * p_distance).ln()
+    pub(super) fn jc69_cherry_constrained_rates(differences: [usize; 2], sites: [usize; 2]) -> Array1<f64> {
+      let weights = sites.map(ToF64Exact::to_f64_exact);
+      let excess = |multiplier: f64| -> f64 {
+        let weighted: f64 = (0..2)
+          .map(|p| weights[p] * jc69_cherry_rate_at(differences[p], sites[p], multiplier))
+          .sum();
+        weighted - weights.iter().sum::<f64>()
+      };
+      let (mut positive, mut negative) = (-0.39, 10.0);
+      for _ in 0..200 {
+        let middle = f64::midpoint(positive, negative);
+        if excess(middle) > 0.0 {
+          positive = middle;
+        } else {
+          negative = middle;
+        }
+      }
+      let multiplier = f64::midpoint(positive, negative);
+      (0..2)
+        .map(|p| jc69_cherry_rate_at(differences[p], sites[p], multiplier))
+        .collect()
+    }
+
+    fn jc69_cherry_rate_at(differences: usize, sites: usize, multiplier: f64) -> f64 {
+      let total_length: f64 = CHERRY_LENGTHS.iter().sum();
+      let p_distance = differences.to_f64_exact() / sites.to_f64_exact();
+      let a = 12.0 * total_length + 9.0 * multiplier;
+      let b = 4.0 * total_length * (4.0 * p_distance - 3.0) - 6.0 * multiplier;
+      let c = -3.0 * multiplier;
+      let discriminant = b * b - 4.0 * a * c;
+      if discriminant < 0.0 {
+        return f64::INFINITY;
+      }
+      let decay = (-b + discriminant.sqrt()) / (2.0 * a);
+      -0.75 * decay.ln() / total_length
     }
 
     pub(super) fn ratio_standard_error(rates: [f64; 2], lengths: [f64; 2], sites: usize) -> f64 {

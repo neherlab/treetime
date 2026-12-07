@@ -3,10 +3,10 @@ use crate::gtr::gtr::Mu;
 use crate::gtr::infer_gtr::common::{GtrSharing, InferGtrOptions, InferGtrResult, infer_gtr_group};
 use crate::gtr::refinement::build_gtr_from_inference;
 use crate::gtr::shared_params::SharedParams;
-use crate::optimize::partition_rates::{PartitionRates, normalize_partition_rates, step_partition_rates};
+use crate::optimize::constrained_rates::fit_rates_at_unit_mean;
+use crate::optimize::partition_rates::PartitionRates;
 use crate::partition::set::PartitionSet;
 use crate::progress::LogSink;
-use crate::progress_info;
 use eyre::Report;
 use itertools::{Itertools, izip};
 use treetime_graph::graph::Graph;
@@ -23,16 +23,12 @@ pub(crate) fn update_partition_models(
   log: &dyn LogSink,
 ) -> Result<PartitionSet, Report> {
   let partitions = fit_inferred_models(partitions, graph, clock_lengths, update, log)?;
-  let mut partitions = step_partition_rates(graph, partitions, update.rates, clock_lengths, log)?;
-  if update.rates.estimates(&partitions)
-    && let Some(mean) = normalize_partition_rates(&mut partitions)?
-  {
-    progress_info!(
-      log,
-      "Model update: relative rates {} after division by their site-weighted mean {mean:.6}",
-      partitions.rates().iter().map(|rate| format!("{rate:.6}")).join(", ")
-    );
-  }
+  let partitions = partitions.estimate_gamma_shapes(graph, clock_lengths, log)?;
+  let partitions = if update.rates.estimates(&partitions) {
+    fit_rates_at_unit_mean(graph, partitions, clock_lengths, log)?
+  } else {
+    partitions
+  };
   Ok(partitions.marginal_update(graph, clock_lengths)?.0)
 }
 

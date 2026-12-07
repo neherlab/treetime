@@ -145,10 +145,20 @@ pub(crate) fn estimate_gtr_rate<P: MarginalPasses>(
   search_rate(gtr.mu(), None, range_edge, log, |mu| {
     let mut candidate = gtr.clone();
     candidate.set_mu(mu)?;
-    let MarginalBackward { node_states, .. } =
-      partition.marginal_backward(&candidate, graph, branch_lengths, &P::fresh_backward_input(nodes))?;
-    Ok(-partition.root_log_lh(graph, &node_states)?.value())
+    Ok(-gtr_log_lh(partition, &candidate, nodes, graph, branch_lengths)?.value())
   })
+}
+
+pub(crate) fn gtr_log_lh<P: MarginalPasses>(
+  partition: &P,
+  gtr: &GTR,
+  nodes: &NodeMap<P::Node>,
+  graph: &Graph,
+  branch_lengths: &EdgeMap<f64>,
+) -> Result<LogLh, Report> {
+  let MarginalBackward { node_states, .. } =
+    partition.marginal_backward(gtr, graph, branch_lengths, &P::fresh_backward_input(nodes))?;
+  partition.root_log_lh(graph, &node_states)
 }
 
 pub(crate) fn estimate_mixture_rate(

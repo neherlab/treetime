@@ -3,7 +3,7 @@ use crate::error::OperationError;
 use crate::gtr::gtr::GTR;
 use crate::gtr::infer_gtr::common::MutationCounts;
 use crate::gtr::partition_model::PartitionModel;
-use crate::gtr::refinement::{RateChoice, RateRangeEdge, estimate_gtr_rate, estimate_mixture_rate};
+use crate::gtr::refinement::{RateChoice, RateRangeEdge, estimate_gtr_rate, estimate_mixture_rate, gtr_log_lh};
 use crate::partition::marginal::dense::partition::{DenseMarginalEdges, PartitionMarginalDense};
 use crate::partition::marginal::mixture::contribution::{dense_mixture_contribution, sparse_mixture_contribution};
 use crate::partition::marginal::mixture::dense::{DenseMixtureState, dense_mixture_log_lh, dense_mixture_update};
@@ -198,6 +198,20 @@ impl<'a> ReconstructionRef<'a> {
   ) -> Result<LogLh, Report> {
     each_kind!(self, |reconstruction| reconstruction.mixture_log_lh(
       model,
+      graph,
+      branch_lengths
+    ))
+  }
+
+  pub(crate) fn rate_log_lh(self, mu: f64, graph: &Graph, branch_lengths: &EdgeMap<f64>) -> Result<LogLh, Report> {
+    let model = self.model().clone().with_mu(mu)?;
+    if model.categories() > 1 {
+      return self.mixture_log_lh(&model, graph, branch_lengths);
+    }
+    each_kind!(self, |reconstruction| gtr_log_lh(
+      &reconstruction.partition,
+      model.gtr(),
+      &reconstruction.node_states,
       graph,
       branch_lengths
     ))

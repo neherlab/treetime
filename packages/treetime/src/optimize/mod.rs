@@ -2,6 +2,7 @@
 mod __tests__;
 
 pub(super) mod branch_length;
+pub(crate) mod constrained_rates;
 pub(super) mod dense_eval;
 pub(crate) mod dispatch;
 pub(super) mod eval;

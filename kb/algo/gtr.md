@@ -276,6 +276,7 @@ Not tracked in [unimplemented](unimplemented.md), because v0 has neither:
 | [`packages/treetime/src/gtr/get_gtr.rs`](../../packages/treetime/src/gtr/get_gtr.rs)                                       | JC69, K80, F81, HKY85, T92, TN93, JTT92, GTR output JSON                |
 | [`packages/treetime/src/gtr/model_document.rs`](../../packages/treetime/src/gtr/model_document.rs)                         | Model document reader `read_model_document()`                           |
 | [`packages/treetime/src/optimize/partition_models.rs`](../../packages/treetime/src/optimize/partition_models.rs)           | Model update of the timetree rounds `update_partition_models()`         |
+| [`packages/treetime/src/optimize/constrained_rates.rs`](../../packages/treetime/src/optimize/constrained_rates.rs) | Rates of the timetree rounds at the maximum under a site-weighted mean of 1 `fit_rates_at_unit_mean()` |
 | [`packages/treetime/src/gtr/infer_gtr/common.rs`](../../packages/treetime/src/gtr/infer_gtr/common.rs)                     | `MutationCounts`, `InferGtrOptions`, `infer_gtr_from_counts()`          |
 | [`packages/treetime/src/partition/fitch/gtr_inference.rs`](../../packages/treetime/src/partition/fitch/gtr_inference.rs)   | Fitch GTR inference from parsimony mutation counts (dense and sparse)   |
 | [`packages/treetime/src/partition/marginal/shared/data.rs`](../../packages/treetime/src/partition/marginal/shared/data.rs) | Dense GTR inference from branch joint distributions                     |
