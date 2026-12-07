@@ -5,4 +5,5 @@ mod test_prop_resolve_rules;
 mod test_resolve;
 mod test_resolve_rules;
 mod test_set;
+mod test_share;
 mod test_sites;

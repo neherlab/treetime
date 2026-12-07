@@ -1,5 +1,5 @@
 use crate::partition::coding::{CodingView, coding_view};
-use crate::partition::resolve::{AlignmentLabel, ResolvedPartition};
+use crate::partition::resolve::{AlignmentLabel, PartitionPlan};
 use indoc::indoc;
 use itertools::Itertools;
 use treetime_io::annotation::model::Annotation;
@@ -27,10 +27,10 @@ pub(crate) fn gff3_coding_view(text: &str, length: usize, alignment: &AlignmentL
   coding_view(&gff3_annotation(text), "annotation.gff3", length, alignment).unwrap()
 }
 
-pub(crate) fn partitions_summary(partitions: &[ResolvedPartition]) -> String {
+pub(crate) fn partitions_summary(partitions: &[PartitionPlan]) -> String {
   partitions
     .iter()
-    .map(|ResolvedPartition { layout, .. }| {
+    .map(|PartitionPlan { layout, .. }| {
       let origin = &layout.origin;
       let positions = origin
         .codon_positions

@@ -15,6 +15,7 @@ mod tests {
   use rstest::rstest;
   use serde_json::json;
   use treetime::alphabet::alphabet::AlphabetName;
+  use treetime::gtr::gamma::NO_RATE_VARIATION;
   use treetime::gtr::get_gtr::{GtrModel, GtrModelName, HKY85Params};
   use treetime::partition::resolve::{PartitionEntry, PartitionPlan};
   use treetime::progress::{RunWarning, RunWarningKind};
@@ -46,6 +47,7 @@ mod tests {
           alignment: None,
           sites: Some(sites(&["1-1500\\3", "2-1500\\3"])),
           model: GtrModel::Infer,
+          codon_positions: None,
         },
         PartitionEntry {
           name: Some(o!("cp3")),
@@ -55,12 +57,14 @@ mod tests {
             kappa: 4.0,
             ..HKY85Params::default()
           }),
+          codon_positions: None,
         },
         PartitionEntry {
           name: None,
           alignment: Some(1),
           sites: None,
           model: GtrModel::from(GtrModelName::JC69),
+          codon_positions: None,
         },
       ]),
       TreetimeAncestralArgs::try_from(raw)?.sequences.partitions
@@ -205,7 +209,14 @@ mod tests {
       panic!("--partition entries give a partition source with entries");
     };
     let log = RecordingLog::default();
-    let plans = resolve_run_partitions(entries, &GtrModel::Infer, &[9], Some(AlphabetName::Nuc), &log)?;
+    let plans = resolve_run_partitions(
+      entries,
+      &GtrModel::Infer,
+      &[9],
+      Some(AlphabetName::Nuc),
+      NO_RATE_VARIATION,
+      &log,
+    )?;
 
     assert_eq!(
       (
@@ -251,6 +262,7 @@ mod tests {
         &GtrModel::from(model),
         &[9],
         Some(alphabet),
+        NO_RATE_VARIATION,
         &RecordingLog::default()
       ))
     );
@@ -277,6 +289,7 @@ mod tests {
         &GtrModel::from(model),
         &[],
         alphabet,
+        NO_RATE_VARIATION,
         &RecordingLog::default()
       ))
     );

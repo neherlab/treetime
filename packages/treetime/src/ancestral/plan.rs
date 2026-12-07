@@ -16,13 +16,15 @@ use crate::partition::marginal::reconstruction::MarginalReconstruction;
 use crate::partition::marginal::sample::SampleMode;
 use crate::partition::rate_rule::RateRule;
 use crate::partition::resolve::PartitionLayout;
-use crate::partition::split::{AlignmentInfo, ModelSettings, PartitionData, SplitInput, SplitPartition};
+use crate::partition::share::ShareGroup;
+use crate::partition::split::{AlignmentInfo, PartitionData, SplitInput, SplitPartition};
 use crate::progress::{LogSink, StageSink};
 use crate::seq::alignment::NodeSeqInput;
 use crate::{progress_info, progress_warn};
 use eyre::Report;
 use itertools::{Itertools, izip};
 use rand::Rng;
+use std::num::NonZeroUsize;
 use std::sync::Arc;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
@@ -66,24 +68,30 @@ pub(crate) fn reconstruct_partitions(
   let SplitInput {
     alignments,
     partitions,
-    models,
+    share_groups,
   } = input;
   let (heads, inputs): (Vec<_>, Vec<_>) = partitions
     .into_iter()
-    .map(|SplitPartition { data, model }| {
-      let PartitionData {
-        layout,
-        alphabet,
-        nodes,
-      } = data;
-      ((layout, model), (alphabet, nodes))
-    })
+    .map(
+      |SplitPartition {
+         data,
+         model,
+         gamma_categories,
+       }| {
+        let PartitionData {
+          layout,
+          alphabet,
+          nodes,
+        } = data;
+        ((layout, model), (gamma_categories, alphabet, nodes))
+      },
+    )
     .unzip();
   let inheritances = segment_inheritances(scopes, alignments.len(), heads.iter().map(|(layout, _)| layout))?;
   let partitions = match method {
     ReconstructionMethod::Fitch => {
       let inputs = izip!(inheritances, inputs)
-        .map(|(inheritance, (alphabet, nodes))| (inheritance, alphabet, nodes))
+        .map(|(inheritance, (_, alphabet, nodes))| (inheritance, alphabet, nodes))
         .collect();
       reconstruct_fitch(graph, inputs, options.impute, cancel, stages, log)?
     },
@@ -94,7 +102,7 @@ pub(crate) fn reconstruct_partitions(
         &alignments,
         &heads,
         izip!(inheritances, inputs).collect(),
-        models,
+        &share_groups,
         branch_lengths,
         cancel,
         stages,
@@ -138,8 +146,8 @@ fn build_alignment_partitions(
   representation: Representation,
   alignments: &[AlignmentInfo],
   heads: &[(PartitionLayout, GtrModel)],
-  inputs: Vec<(Inheritance, (Alphabet, NodeMap<NodeSeqInput>))>,
-  models: ModelSettings,
+  inputs: Vec<(Inheritance, (NonZeroUsize, Alphabet, NodeMap<NodeSeqInput>))>,
+  share_groups: &[ShareGroup],
   branch_lengths: &EdgeMap<f64>,
   cancel: &dyn Cancel,
   stages: &dyn StageSink,
@@ -157,18 +165,21 @@ fn build_alignment_partitions(
     }
   }
   let inputs = izip!(heads, inputs)
-    .map(|((layout, model), (inheritance, (alphabet, nodes)))| PartitionInput {
-      model,
-      rate: ANCESTRAL_RATE_RULE,
-      inheritance,
-      alphabet,
-      nodes,
-    })
+    .map(
+      |((_, model), (inheritance, (gamma_categories, alphabet, nodes)))| PartitionInput {
+        model,
+        rate: ANCESTRAL_RATE_RULE,
+        gamma_categories,
+        inheritance,
+        alphabet,
+        nodes,
+      },
+    )
     .collect_vec();
   Ok(
     izip!(
       heads,
-      build_marginal_partitions(representation, inputs, models, graph, branch_lengths, log)?
+      build_marginal_partitions(representation, inputs, share_groups, graph, branch_lengths, log)?
     )
     .map(|((layout, _), reconstruction)| {
       reconstruction

@@ -1,22 +1,21 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::alphabet::alphabet::AlphabetName;
-use crate::gtr::gamma::GammaRates;
-use crate::gtr::gamma::NO_RATE_VARIATION;
+use crate::gtr::gamma::{GammaRates, NO_RATE_VARIATION};
 use crate::gtr::get_gtr::{
   AlignmentModel, BranchLengthUnit, ClockOutput, GammaOutput, GivenModel, GtrModel, GtrModelName, ModelEntry,
   ModelOutput, SequenceModel,
 };
 use crate::gtr::gtr::GTR;
 use crate::gtr::partition_model::PartitionModel;
-use crate::gtr::shared_params::SharedParams;
-use crate::make_error;
-use crate::partition::resolve::{PartitionEntry, ResolvedPartitions, resolve_partitions};
+use crate::partition::resolve::{PartitionEntry, PartitionPlan, ResolvedPartitions, resolve_partitions};
+use crate::partition::share::{ShareGroup, document_share_groups};
 use crate::partition::sites::SiteRange;
-use crate::partition::split::ModelSettings;
+use crate::{make_error, make_internal_report};
 use eyre::{Report, WrapErr};
 use itertools::{Itertools, izip};
 use ndarray::Array2;
 use std::collections::BTreeSet;
+use std::num::NonZeroUsize;
 use treetime_graph::key_map::EdgeMap;
 use treetime_utils::fmt::string::counted;
 
@@ -37,6 +36,7 @@ pub fn read_model_document(document: ModelOutput, alphabet: &Alphabet) -> Result
   check_alignment_numbers(&alignments)?;
   let models = sequence_models(models)?;
   check_partitions(&models, &alignments)?;
+  let share_groups = document_share_groups(&shared_params.unwrap_or_default(), models.len())?;
   let partitions = models
     .into_iter()
     .map(|model| {
@@ -47,7 +47,7 @@ pub fn read_model_document(document: ModelOutput, alphabet: &Alphabet) -> Result
   Ok(DocumentModels {
     branch_length_unit,
     clock,
-    shared: SharedParams::from_params(shared_params.unwrap_or_default()),
+    share_groups,
     alignments,
     partitions,
   })
@@ -57,7 +57,7 @@ pub fn read_model_document(document: ModelOutput, alphabet: &Alphabet) -> Result
 pub struct DocumentModels {
   pub branch_length_unit: BranchLengthUnit,
   pub clock: Option<ClockOutput>,
-  pub shared: SharedParams,
+  pub share_groups: Vec<ShareGroup>,
   pub alignments: Vec<AlignmentModel>,
   pub partitions: Vec<DocumentPartition>,
 }
@@ -70,15 +70,22 @@ impl DocumentModels {
   ) -> Result<ResolvedPartitions, Report> {
     self.check_alignments(lengths)?;
     let entries = self.partitions.iter().map(DocumentPartition::entry).collect_vec();
-    resolve_partitions(&entries, lengths, &GtrModel::Infer, alphabet)
-      .wrap_err("The site ranges of the model document do not fit the --alignment files")
-  }
-
-  pub const fn model_settings(&self) -> ModelSettings {
-    ModelSettings {
-      gamma_categories: NO_RATE_VARIATION,
-      shared: self.shared,
-    }
+    let ResolvedPartitions { plans, duplicate_names } =
+      resolve_partitions(&entries, lengths, &GtrModel::Infer, alphabet, NO_RATE_VARIATION)
+        .wrap_err("The site ranges of the model document do not fit the --alignment files")?;
+    let plans = izip!(plans, &self.partitions)
+      .map(|(plan, partition)| {
+        let categories = partition.model.categories();
+        let gamma_categories = NonZeroUsize::new(categories).ok_or_else(|| {
+          make_internal_report!("Partition {} has {categories} gamma rate categories", partition.number)
+        })?;
+        Ok(PartitionPlan {
+          gamma_categories,
+          ..plan
+        })
+      })
+      .collect::<Result<_, Report>>()?;
+    Ok(ResolvedPartitions { plans, duplicate_names })
   }
 
   pub fn tree_branch_lengths(
@@ -255,6 +262,7 @@ impl DocumentPartition {
         name: self.model_name,
         model: self.model.clone(),
       })),
+      codon_positions: None,
     }
   }
 }

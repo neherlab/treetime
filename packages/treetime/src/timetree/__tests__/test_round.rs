@@ -6,6 +6,7 @@ mod tests {
   use crate::clock::clock_state::ClockInputs;
   use crate::clock::date_constraints::{DateConstraints, load_date_constraints};
   use crate::coalescent::mean_field::{CoalescentPrior, LineageExpectation};
+  use crate::gtr::gamma::NO_RATE_VARIATION;
   use crate::gtr::get_gtr::{GtrModel, GtrModelName, JC69Params, jc69};
   use crate::optimize::partition_models::ModelUpdate;
   use crate::partition::create::Representation;
@@ -13,7 +14,6 @@ mod tests {
   use crate::partition::marginal::reconstruction::DenseReconstruction;
   use crate::partition::marginal::shared::update::MarginalEdges;
   use crate::partition::set::PartitionSet;
-  use crate::partition::split::ModelSettings;
   use crate::pretty_assert_abs_diff_eq;
   use crate::pretty_assert_ulps_eq;
   use crate::progress::NoopProgress;
@@ -477,7 +477,7 @@ mod tests {
       AlignmentRecord, Alphabet, AlphabetName, BTreeMap, BTreeSet, BranchLengthMode, BranchModel, CLOCK_RATE, ClockFit,
       ClockFitParams, ClockInputs, ClockTree, CoalescentPrior, DateConstraint, DateConstraints, DenseReconstruction,
       FftPlans, GraphEdgeKey, GraphNodeKey, GraphSchedule, GtrModel, GtrModelName, Itertools, JC69Params,
-      LineageExpectation, MarginalEdges, MaxGridPoints, ModelSettings, ModelUpdate, NoopProgress, NwkNodeComments,
+      LineageExpectation, MarginalEdges, MaxGridPoints, ModelUpdate, NO_RATE_VARIATION, NoopProgress, NwkNodeComments,
       NwkWriteOptions, PartitionMarginalDense, PartitionSet, PiecewiseConstantFn, PosteriorSummaries,
       RATE_SEQUENCE_LENGTH, RATE_TEST_CLOCK_RATE, RATE_TREE, RELAX, ROUND_TEST_SEED, ROUND_TEST_TC, RateWindow, Report,
       Representation, RoundInputs, RoundOutcome, RoundState, TIME_AFTER_EVERY_SAMPLE, TimeInferenceInputs,
@@ -626,7 +626,7 @@ mod tests {
         &state.graph,
         source,
         &["1-60", "61-1000"],
-        ModelSettings::default(),
+        NO_RATE_VARIATION,
         &lengths,
       )?
       .marginal_update(&state.graph, &lengths)?

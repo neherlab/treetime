@@ -104,7 +104,7 @@ mod tests {
     use crate::partition::rate_rule::RateRule;
     use crate::partition::resolve::{PartitionEntry, resolve_partitions};
     use crate::partition::sites::SiteRange;
-    use crate::partition::split::{ModelSettings, SequenceInput};
+    use crate::partition::split::SequenceInput;
     use crate::progress::NoopProgress;
     use crate::seq::alignment::{AncestralInput, EdgeSeqInput};
     use crate::seq::mutation::Mutation;
@@ -210,6 +210,7 @@ mod tests {
         alignment: Some(1),
         sites: Some(sites.split(',').map(SiteRange::from_str).try_collect()?),
         model: model.clone(),
+        codon_positions: None,
       })
     }
 
@@ -224,7 +225,14 @@ mod tests {
       let names = parse.names.clone();
       let source = complete_sequence_source(&parse.graph, &names, records.to_vec(), &alphabet, "aln.fasta")?;
       let default_model = entries.first().map_or_else(unit_rate_jc69, |entry| entry.model.clone());
-      let partitions = resolve_partitions(entries, &[source.length], &default_model, Some(alphabet.name()))?.plans;
+      let partitions = resolve_partitions(
+        entries,
+        &[source.length],
+        &default_model,
+        Some(alphabet.name()),
+        NO_RATE_VARIATION,
+      )?
+      .plans;
       let input = AncestralInput {
         edges: parse
           .branch_lengths
@@ -235,7 +243,7 @@ mod tests {
         sequences: SequenceInput {
           alignments: vec![source],
           partitions,
-          models: ModelSettings::default(),
+          share_groups: vec![],
         },
         scopes: None,
       };

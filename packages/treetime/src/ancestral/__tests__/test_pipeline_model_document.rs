@@ -117,7 +117,6 @@ mod tests {
     use crate::error::OperationError;
     use crate::gtr::get_gtr::{AlignmentModel, BranchLengthUnit, ClockOutput, GtrModel};
     use crate::gtr::model_document::{DocumentModels, DocumentPartition};
-    use crate::gtr::shared_params::SharedParams;
     use crate::partition::marginal::sample::SampleMode;
     use crate::partition::resolve::ResolvedPartitions;
     use crate::partition::result::{AlignmentResult, PartitionResult};
@@ -143,7 +142,7 @@ mod tests {
       DocumentModels {
         branch_length_unit: BranchLengthUnit::SubstitutionsPerSite,
         clock: Some(clock),
-        shared: SharedParams::default(),
+        share_groups: vec![],
         alignments: alignments
           .iter()
           .map(|alignment| AlignmentModel {
@@ -186,7 +185,7 @@ mod tests {
           let sequences = SequenceInput {
             alignments: vec![source],
             partitions: plans,
-            models: document.model_settings(),
+            share_groups: document.share_groups.clone(),
           };
           (sequences, document.tree_branch_lengths(tree_unit, lengths)?)
         },

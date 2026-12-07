@@ -134,11 +134,12 @@ mod tests {
     use crate::branch_lengths::branch_lengths_or_zero;
     use crate::cancel::NoopCancel;
     use crate::error::OperationError;
+    use crate::gtr::gamma::NO_RATE_VARIATION;
     use crate::gtr::get_gtr::GtrModel;
     use crate::partition::marginal::sample::SampleMode;
     use crate::partition::resolve::{PartitionEntry, resolve_partitions};
     use crate::partition::sites::SiteRange;
-    use crate::partition::split::{ModelSettings, SequenceInput};
+    use crate::partition::split::SequenceInput;
     use crate::progress::{LogSink, NoopProgress};
     use crate::seq::alignment::{AncestralInput, EdgeSeqInput};
     use crate::test_utils::{TestDataset, complete_sequence_source, get_common_length};
@@ -208,7 +209,14 @@ mod tests {
           })
           .collect::<Result<Vec<_>, Report>>()?;
         let lengths = alignments.iter().map(|alignment| alignment.length).collect_vec();
-        let partitions = resolve_partitions(entries, &lengths, &GtrModel::Infer, Some(self.alphabet.name()))?.plans;
+        let partitions = resolve_partitions(
+          entries,
+          &lengths,
+          &GtrModel::Infer,
+          Some(self.alphabet.name()),
+          NO_RATE_VARIATION,
+        )?
+        .plans;
         Ok(AncestralInput {
           edges: parse
             .branch_lengths
@@ -219,7 +227,7 @@ mod tests {
           sequences: SequenceInput {
             alignments,
             partitions,
-            models: ModelSettings::default(),
+            share_groups: vec![],
           },
           scopes: None,
         })
@@ -242,6 +250,7 @@ mod tests {
         alignment: Some(alignment),
         sites,
         model,
+        codon_positions: None,
       }
     }
 

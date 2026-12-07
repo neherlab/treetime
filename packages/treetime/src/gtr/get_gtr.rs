@@ -55,9 +55,18 @@ pub struct ModelOutput {
   pub alignments: Vec<AlignmentModel>,
   /// Model entries in partition order.
   pub models: Vec<ModelEntry>,
-  /// Parameters that the partitions with an inferred model share in this run, from `--shared-params` or the default of the partition scheme; absent for trait models.
+  /// Share groups of the run: the partitions that share model parameters, from `--shared-params` or the default groups; absent for trait models.
   #[deser(skip_serializing_if = Option::is_none)]
-  pub shared_params: Option<Vec<SharedParam>>,
+  pub shared_params: Option<Vec<ShareGroupOutput>>,
+}
+
+/// Partitions that share model parameters in one fit; every partition keeps its own relative rate `mu`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ShareGroupOutput {
+  /// Numbers of the member partitions, as `partition` of the sequence models, in ascending order.
+  pub partitions: Vec<usize>,
+  /// Parameters that the members share.
+  pub params: Vec<SharedParam>,
 }
 
 /// Unit of branch length of a tree.

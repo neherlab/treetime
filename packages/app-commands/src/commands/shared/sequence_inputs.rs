@@ -6,6 +6,8 @@ use crate::commands::shared::partition::{
 use crate::commands::shared::partition_by::{
   AnnotatedAlignment, PartitionScheme, codon_position_entries, gene_entries,
 };
+use crate::commands::shared::share_groups::share_argument_error;
+use crate::commands::shared::site_model::SiteModel;
 use crate::commands::shared::tree_input::{TreeInput, read_input_tree};
 use deser::{Deserialize, Serialize};
 use eyre::{Report, WrapErr};
@@ -20,7 +22,8 @@ use treetime::cancel::Cancel;
 use treetime::gtr::get_gtr::GtrModel;
 use treetime::gtr::model_document::DocumentModels;
 use treetime::partition::resolve::{PartitionEntry, PartitionPlan};
-use treetime::partition::split::{ModelSettings, SequenceInput};
+use treetime::partition::share::{ShareGroup, share_groups};
+use treetime::partition::split::SequenceInput;
 use treetime::progress::{LogSink, StageSink};
 use treetime::progress_info;
 use treetime::seq::alignment::{AncestralInput, EdgeSeqInput, SequenceSource};
@@ -71,11 +74,16 @@ pub(crate) fn read_tree_and_sources(
   cancel.check()?;
   stages.report("Reading input", 0.0, "");
   let tree = read_input_tree(tree, newick_dialect, log)?;
-  let SequenceSources { alignments, partitions } = sequences.read_partitions(model, &tree.graph, &tree.names, log)?;
+  let SequenceSources {
+    alignments,
+    partitions,
+    share_groups,
+  } = sequences.read_partitions(model, &tree.graph, &tree.names, log)?;
   Ok(TreeAndSources {
     tree,
     sources: alignments,
     partitions,
+    share_groups,
   })
 }
 
@@ -106,7 +114,11 @@ fn read_segment_trees_and_sources(
     pass_through.ambiguous_edges,
     pass_through.conflicting_edges
   );
-  let SequenceSources { alignments, partitions } = sequences.read_partitions(model, &graph, &names, log)?;
+  let SequenceSources {
+    alignments,
+    partitions,
+    share_groups,
+  } = sequences.read_partitions(model, &graph, &names, log)?;
   let tree = NwkParse {
     graph,
     names,
@@ -119,6 +131,7 @@ fn read_segment_trees_and_sources(
       tree,
       sources: alignments,
       partitions,
+      share_groups,
     },
     Arc::new(scopes),
   ))
@@ -169,7 +182,7 @@ pub(crate) struct SequenceInputs {
   pub(crate) gap_fill: GapFill,
   pub(crate) missing_leaves: MissingLeafLimit,
   pub(crate) partitions: PartitionSource,
-  pub(crate) models: ModelSettings,
+  pub(crate) site_model: SiteModel,
 }
 
 impl SequenceInputs {
@@ -191,7 +204,6 @@ impl SequenceInputs {
   pub(crate) fn with_document(&self, document: &Arc<DocumentModels>) -> Self {
     Self {
       partitions: PartitionSource::Document(Arc::clone(document)),
-      models: document.model_settings(),
       ..self.clone()
     }
   }
@@ -205,15 +217,28 @@ impl SequenceInputs {
   ) -> Result<SequenceSources, Report> {
     let alignments = self.read(graph, names, log)?;
     let lengths = alignments.iter().map(|alignment| alignment.source.length).collect_vec();
+    let gamma_categories = self.site_model.gamma_categories;
     let partitions = match &self.partitions {
-      PartitionSource::Entries(entries) => resolve_run_partitions(entries, model, &lengths, self.alphabet, log)?,
+      PartitionSource::Entries(entries) => {
+        resolve_run_partitions(entries, model, &lengths, self.alphabet, gamma_categories, log)?
+      },
       PartitionSource::Scheme(scheme) => {
         let entries = scheme.entries(model, &alignments, log)?;
-        resolve_run_partitions(&entries, model, &lengths, self.alphabet, log)?
+        resolve_run_partitions(&entries, model, &lengths, self.alphabet, gamma_categories, log)?
       },
       PartitionSource::Document(document) => resolve_document_partitions(document, &lengths, self.alphabet, log)?,
     };
-    Ok(SequenceSources { alignments, partitions })
+    let share_groups = match &self.partitions {
+      PartitionSource::Document(document) => document.share_groups.clone(),
+      PartitionSource::Entries(_) | PartitionSource::Scheme(_) => {
+        share_groups(&self.site_model.shared_params, &partitions).map_err(share_argument_error)?
+      },
+    };
+    Ok(SequenceSources {
+      alignments,
+      partitions,
+      share_groups,
+    })
   }
 }
 
@@ -249,13 +274,6 @@ impl PartitionSource {
 
   pub(crate) const fn is_scheme(&self) -> bool {
     matches!(self, Self::Scheme(_))
-  }
-
-  pub(crate) const fn scheme(&self) -> Option<PartitionScheme> {
-    match self {
-      Self::Scheme(source) => Some(source.scheme),
-      Self::Entries(_) | Self::Document(_) => None,
-    }
   }
 }
 
@@ -316,11 +334,13 @@ pub(crate) struct TreeAndSources {
   pub(crate) tree: NwkParse,
   pub(crate) sources: Vec<AlignmentSource>,
   pub(crate) partitions: Vec<PartitionPlan>,
+  pub(crate) share_groups: Vec<ShareGroup>,
 }
 
 pub(crate) struct SequenceSources {
   pub(crate) alignments: Vec<AlignmentSource>,
   pub(crate) partitions: Vec<PartitionPlan>,
+  pub(crate) share_groups: Vec<ShareGroup>,
 }
 
 fn read_sequence_source(

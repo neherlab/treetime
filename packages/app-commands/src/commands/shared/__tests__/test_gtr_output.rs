@@ -224,7 +224,6 @@ mod tests {
     use treetime::gtr::get_gtr::{BranchLengthUnit, ClockOutput, GtrModelName, JC69Params, ModelOutput, jc69};
     use treetime::gtr::gtr::{GTR, Mu};
     use treetime::gtr::partition_model::PartitionModel;
-    use treetime::gtr::shared_params::SharedParams;
     use treetime::partition::result::{AlignmentResult, PartitionResult};
     use treetime_utils::io::json::json_value_read_file;
 
@@ -301,7 +300,7 @@ mod tests {
         &alignments,
         BranchLengthUnit::SubstitutionsPerSite,
         clock,
-        SharedParams::default(),
+        &[],
       )
     }
 
@@ -323,7 +322,7 @@ mod tests {
         &[alignment(1, "genome.fasta", Some(0.5))],
         BranchLengthUnit::SubstitutionsPerSite,
         None,
-        SharedParams::default(),
+        &[],
       )
     }
 
@@ -353,7 +352,7 @@ mod tests {
         &[alignment],
         BranchLengthUnit::SubstitutionsPerSite,
         None,
-        SharedParams::default(),
+        &[],
       )
     }
 

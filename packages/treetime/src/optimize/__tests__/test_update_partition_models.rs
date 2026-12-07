@@ -1,12 +1,12 @@
 #[cfg(test)]
 mod tests {
+  use crate::gtr::gamma::NO_RATE_VARIATION;
   use crate::gtr::get_gtr::{GtrModel, GtrModelName, JC69Params};
   use crate::gtr::gtr::Mu;
   use crate::gtr::infer_gtr::common::{GtrSharing, InferGtrOptions, InferGtrResult, infer_gtr_group};
   use crate::gtr::refinement::build_gtr_from_inference;
   use crate::optimize::partition_models::{ModelUpdate, update_partition_models};
   use crate::optimize::partition_rates::{PartitionRates, step_partition_rates};
-  use crate::partition::split::ModelSettings;
   use crate::progress::NoopProgress;
   use eyre::Report;
   use helpers::{
@@ -15,6 +15,7 @@ mod tests {
   use ndarray::Array1;
   use pretty_assertions::assert_eq;
   use rstest::rstest;
+  use std::num::NonZeroUsize;
   use treetime_utils::cast::ToF64Exact;
   use treetime_utils::{pretty_assert_abs_diff_eq, pretty_assert_relative_eq};
 
@@ -32,7 +33,7 @@ mod tests {
       &differences,
       &sites,
       &GtrModel::JC69(JC69Params::default()),
-      ModelSettings::default(),
+      NO_RATE_VARIATION,
     )?;
     let update = ModelUpdate {
       model_names: vec![GtrModelName::JC69; 2],
@@ -129,11 +130,12 @@ mod tests {
 
   #[test]
   fn test_update_partition_models_rate_and_shape_step_does_not_lower_the_log_lh() -> Result<(), Report> {
-    let models = ModelSettings {
-      gamma_categories: 4,
-      ..ModelSettings::default()
-    };
-    let cherry = cherry(&[10, 50], &[100, 200], &GtrModel::JC69(JC69Params::default()), models)?;
+    let cherry = cherry(
+      &[10, 50],
+      &[100, 200],
+      &GtrModel::JC69(JC69Params::default()),
+      NonZeroUsize::new(4).unwrap(),
+    )?;
     let (partitions, before) = cherry.partitions.marginal_update(&cherry.graph, &cherry.lengths)?;
 
     let stepped = step_partition_rates(
@@ -186,14 +188,15 @@ mod tests {
   mod helpers {
     use crate::alphabet::alphabet::Alphabet;
     use crate::branch_lengths::branch_lengths_or_zero;
+    use crate::gtr::gamma::NO_RATE_VARIATION;
     use crate::gtr::get_gtr::{GtrModel, JC69Params};
     use crate::partition::create::Representation;
     use crate::partition::set::PartitionSet;
-    use crate::partition::split::ModelSettings;
     use crate::test_utils::{leaf_seq_inputs, ranged_partition_set, sequence_source};
     use eyre::Report;
     use ndarray::Array1;
     use rand::{Rng, RngExt};
+    use std::num::NonZeroUsize;
     use treetime_graph::graph::Graph;
     use treetime_graph::key_map::EdgeMap;
     use treetime_io::nwk::nwk_read;
@@ -216,11 +219,11 @@ mod tests {
       differences: &[usize],
       sites: &[usize],
       model: &GtrModel,
-      models: ModelSettings,
+      gamma_categories: NonZeroUsize,
     ) -> Result<Cherry, Report> {
       let a = "A".repeat(sites.iter().sum());
       let b: String = differing_sites(differences, sites).collect();
-      cherry_with_sequences(&a, &b, sites, model, models)
+      cherry_with_sequences(&a, &b, sites, model, gamma_categories)
     }
 
     pub(super) fn simulated_cherry(rates: [f64; 2], sites: usize) -> Result<Cherry, Report> {
@@ -239,7 +242,7 @@ mod tests {
         &b,
         &[sites, sites],
         &GtrModel::JC69(JC69Params::default()),
-        ModelSettings::default(),
+        NO_RATE_VARIATION,
       )
     }
 
@@ -271,7 +274,7 @@ mod tests {
         &parsed.graph,
         source,
         &["1-32"],
-        ModelSettings::default(),
+        NO_RATE_VARIATION,
         &lengths,
       )?
       .marginal_update(&parsed.graph, &lengths)?
@@ -339,7 +342,7 @@ mod tests {
       b: &str,
       sites: &[usize],
       model: &GtrModel,
-      models: ModelSettings,
+      gamma_categories: NonZeroUsize,
     ) -> Result<Cherry, Report> {
       let parsed = nwk_read(CHERRY.as_bytes())?;
       let records = vec![
@@ -368,7 +371,7 @@ mod tests {
         &parsed.graph,
         source,
         &ranges,
-        models,
+        gamma_categories,
         &lengths,
       )?;
       Ok(Cherry {

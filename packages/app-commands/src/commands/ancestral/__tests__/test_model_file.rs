@@ -11,7 +11,8 @@ mod tests {
   use serde_json::{Value, json};
   use std::fs;
   use tempfile::tempdir;
-  use treetime::gtr::get_gtr::ModelOutput;
+  use treetime::gtr::get_gtr::{ModelOutput, ShareGroupOutput};
+  use treetime::gtr::shared_params::SharedParam;
   use treetime_io::nwk::nwk_read_file;
   use treetime_utils::assert_error;
   use treetime_utils::io::json::json_read_file;
@@ -32,6 +33,44 @@ mod tests {
 
     assert_eq!(fs::read_to_string(&first.sequences)?, fs::read_to_string(&second.sequences)?);
     assert_eq!(fs::read_to_string(&first.node_data)?, fs::read_to_string(&second.node_data)?);
+    assert_eq!(fs::read_to_string(&first.model)?, fs::read_to_string(&second.model)?);
+    Ok(())
+  }
+
+  #[test]
+  fn test_model_file_keeps_two_share_groups_through_a_read_and_a_write() -> Result<(), Report> {
+    let dir = tempdir()?;
+    let first = Outputs::new(dir.path(), "first");
+    let second = Outputs::new(dir.path(), "second");
+    ancestral(
+      &first,
+      &[
+        "--partition={name: a, sites: ['1-350']}",
+        "--partition={name: b, sites: ['351-700']}",
+        "--partition={name: c, sites: ['701-1050']}",
+        "--partition={name: d}",
+        "--shared-params={partitions: [a, b], params: [exchange-rates, frequencies]}",
+        "--shared-params={partitions: [c, d], params: [frequencies]}",
+      ],
+    )?;
+
+    ancestral(&second, &[&format!("--model-file={}", first.model.display())])?;
+
+    let written: ModelOutput = json_read_file(&first.model)?;
+    let expected = Some(vec![
+      ShareGroupOutput {
+        partitions: vec![1, 2],
+        params: vec![SharedParam::ExchangeRates, SharedParam::Frequencies],
+      },
+      ShareGroupOutput {
+        partitions: vec![3, 4],
+        params: vec![SharedParam::Frequencies],
+      },
+    ]);
+    assert_eq!(
+      expected, written.shared_params,
+      "W4.4: the document records each group by partition numbers"
+    );
     assert_eq!(fs::read_to_string(&first.model)?, fs::read_to_string(&second.model)?);
     Ok(())
   }
@@ -291,7 +330,11 @@ mod tests {
         format!("--tree={}", flu20().join("tree.nwk").display()),
         format!("--alignment={}", flu20().join("aln.fasta.xz").display()),
       ])?)?;
-      let SequenceSources { alignments, partitions } =
+      let SequenceSources {
+        alignments,
+        partitions,
+        share_groups,
+      } =
         args
           .sequences
           .with_document(document)
@@ -299,7 +342,7 @@ mod tests {
       let sequences = SequenceInput {
         alignments: alignments.into_iter().map(|alignment| alignment.source).collect(),
         partitions,
-        models: document.model_settings(),
+        share_groups,
       };
       let lengths = reconstruction_branch_lengths(Some(document), BranchLengthUnit::Years, lengths)?;
       let input = ancestral_input(tree.graph.clone(), lengths, sequences, None);

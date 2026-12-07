@@ -7,7 +7,7 @@ mod tests {
   use crate::partition::create::{PartitionInput, Representation, build_marginal_partition, build_marginal_partitions};
   use crate::partition::marginal::reconstruction::MarginalReconstruction;
   use crate::partition::rate_rule::RateRule;
-  use crate::partition::split::ModelSettings;
+  use crate::partition::share::{ShareGroup, ShareReason};
   use crate::pretty_assert_ulps_eq;
   use crate::progress::NoopProgress;
   use crate::test_utils::marginal_update_reconstruction;
@@ -16,6 +16,7 @@ mod tests {
   use pretty_assertions::assert_eq;
   use pretty_assertions::assert_ne;
   use rstest::rstest;
+  use std::num::NonZeroUsize;
   use treetime_graph::scope::Inheritance;
   use treetime_utils::assert_error;
 
@@ -151,19 +152,21 @@ mod tests {
         .map(|input| PartitionInput {
           model: &model,
           rate: RateRule::Fitted,
+          gamma_categories: NO_RATE_VARIATION,
           inheritance: Inheritance::ALL,
           alphabet: Alphabet::default(),
           nodes: input.node_inputs.clone(),
         })
         .collect();
-      let models = ModelSettings {
-        gamma_categories: NO_RATE_VARIATION,
-        shared,
-      };
+      let share_groups = vec![ShareGroup {
+        members: vec![0, 1],
+        params: shared,
+        reason: ShareReason::Given { group: 1 },
+      }];
       let reconstructions = build_marginal_partitions(
         Representation::Dense,
         inputs,
-        models,
+        &share_groups,
         &first.graph,
         &first.branch_lengths,
         &NoopProgress,
@@ -184,6 +187,43 @@ mod tests {
 
     pretty_assert_ulps_eq!(&shared[0], &shared[1], epsilon = 1e-15);
     assert_ne!(own[0], own[1]);
+    Ok(())
+  }
+
+  #[test]
+  fn test_build_marginal_partitions_give_each_partition_its_own_gamma_categories() -> Result<(), Report> {
+    let input = helpers::Input::star(&[("A", "ACGTAAAC"), ("B", "ACGTAAGC"), ("C", "ACGAAACC")])?;
+    let model = GtrModel::from(GtrModelName::Infer);
+    let inputs = [4, 1]
+      .into_iter()
+      .map(|categories| PartitionInput {
+        model: &model,
+        rate: RateRule::Fitted,
+        gamma_categories: NonZeroUsize::new(categories).unwrap(),
+        inheritance: Inheritance::ALL,
+        alphabet: Alphabet::default(),
+        nodes: input.node_inputs.clone(),
+      })
+      .collect();
+
+    let reconstructions = build_marginal_partitions(
+      Representation::Dense,
+      inputs,
+      &[],
+      &input.graph,
+      &input.branch_lengths,
+      &NoopProgress,
+    )?;
+
+    let actual = reconstructions
+      .iter()
+      .map(|reconstruction| reconstruction.model().categories())
+      .collect::<Vec<_>>();
+    assert_eq!(
+      vec![4, 1],
+      actual,
+      "S5: a rule with K = 1 under a run K = 4 gives its partition no rate variation"
+    );
     Ok(())
   }
 

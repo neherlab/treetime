@@ -3,7 +3,7 @@ mod tests {
   use crate::gtr::gamma::GammaRates;
   use crate::gtr::get_gtr::{
     AlignmentModel, BranchLengthUnit, ClockOutput, GammaOutput, GtrModelName, GtrOutput, JC69Params, ModelEntry,
-    ModelOutput, SequenceModel, TraitModel, jc69,
+    ModelOutput, SequenceModel, ShareGroupOutput, TraitModel, jc69,
   };
   use crate::gtr::shared_params::SharedParam;
   use eyre::Report;
@@ -64,7 +64,10 @@ mod tests {
           model,
         }),
       ],
-      shared_params: Some(vec![SharedParam::Frequencies, SharedParam::GammaShape]),
+      shared_params: Some(vec![ShareGroupOutput {
+        partitions: vec![1, 2],
+        params: vec![SharedParam::Frequencies, SharedParam::GammaShape],
+      }]),
     };
 
     let json = json_write_str(&original, JsonPretty(true))?;

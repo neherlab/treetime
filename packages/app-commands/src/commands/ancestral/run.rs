@@ -74,6 +74,7 @@ pub fn run_ancestral_reconstruction(
       tree,
       sources,
       partitions,
+      share_groups,
     },
     scopes,
   ) = read_tree_input_and_sources(
@@ -85,7 +86,7 @@ pub fn run_ancestral_reconstruction(
     stages,
     log,
   )?;
-  log_partitions(&partitions, log);
+  log_partitions(&partitions, &share_groups, log);
   let NwkParse {
     graph,
     names,
@@ -100,7 +101,7 @@ pub fn run_ancestral_reconstruction(
   let sequences = SequenceInput {
     alignments: sources,
     partitions,
-    models: sequence_inputs.models,
+    share_groups: share_groups.clone(),
   };
   let reconstruction_lengths =
     reconstruction_branch_lengths(document.as_deref(), args.branch_length_unit, &branch_lengths)?;
@@ -133,7 +134,7 @@ pub fn run_ancestral_reconstruction(
       .as_ref()
       .map_or(args.branch_length_unit, |document| document.branch_length_unit),
     document.as_ref().and_then(|document| document.clock),
-    sequence_inputs.models.shared,
+    &share_groups,
   )?;
   let mut results = output.alignments;
   let AncestralSeqSink {

@@ -1,11 +1,12 @@
 #[cfg(test)]
 mod tests {
   use crate::alphabet::alphabet::AlphabetName;
+  use crate::gtr::gamma::NO_RATE_VARIATION;
   use crate::gtr::get_gtr::{F81Params, GtrModel, JC69Params, Jtt92Params};
   use crate::partition::create::Representation;
   use crate::partition::resolve::{PartitionEntry, resolve_partitions};
   use crate::partition::sites::SiteRange;
-  use crate::partition::split::{ModelSettings, SequenceInput};
+  use crate::partition::split::SequenceInput;
   use crate::progress::NoopProgress;
   use crate::test_utils::JC69_NUCLEOTIDE_SATURATED_DIFFERENCE;
   use crate::timetree::inference::input_branch_length::{InputBranchLikelihood, InputBranchModel, input_branch_model};
@@ -203,20 +204,22 @@ mod tests {
           pi: Some(array![0.4, 0.3, 0.2, 0.1]),
           ..F81Params::default()
         }),
+        codon_positions: None,
       },
       PartitionEntry {
         name: Some(o!("jc69")),
         alignment: None,
         sites: None,
         model: GtrModel::JC69(JC69Params::default()),
+        codon_positions: None,
       },
     ];
     let source = source.expect("the cherry has an alignment");
-    let partitions = resolve_partitions(&entries, &[source.length], &GtrModel::Infer, None)?.plans;
+    let partitions = resolve_partitions(&entries, &[source.length], &GtrModel::Infer, None, NO_RATE_VARIATION)?.plans;
     let sequences = TimetreeSequences::Alignments(SequenceInput {
       alignments: vec![source],
       partitions,
-      models: ModelSettings::default(),
+      share_groups: vec![],
     });
 
     let actual = input_branch_model(

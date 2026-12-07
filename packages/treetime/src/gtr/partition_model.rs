@@ -11,7 +11,7 @@ pub struct PartitionModel {
   #[getset(get = "pub")]
   gamma: GammaRates,
   #[getset(get_copy = "pub")]
-  shares_gamma_shape: bool,
+  shape_group: Option<usize>,
 }
 
 impl PartitionModel {
@@ -19,7 +19,7 @@ impl PartitionModel {
     Self {
       gtr,
       gamma,
-      shares_gamma_shape: false,
+      shape_group: None,
     }
   }
 
@@ -32,11 +32,8 @@ impl PartitionModel {
   }
 
   #[must_use]
-  pub fn with_shared_shape(self, shares_gamma_shape: bool) -> Self {
-    Self {
-      shares_gamma_shape,
-      ..self
-    }
+  pub fn with_shape_group(self, shape_group: Option<usize>) -> Self {
+    Self { shape_group, ..self }
   }
 
   #[must_use]

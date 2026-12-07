@@ -1,13 +1,13 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::gtr::gamma::NO_RATE_VARIATION;
 use crate::gtr::get_gtr::{GtrModel, GtrModelName};
-use crate::gtr::shared_params::SharedParams;
 use crate::partition::resolve::{PartitionLayout, PartitionPlan, ResolvedPartitions, resolve_partitions};
+use crate::partition::share::ShareGroup;
 use crate::seq::alignment::{NodeSeqInput, SequenceSource};
 use eyre::Report;
 use itertools::{Itertools, izip};
-use smart_default::SmartDefault;
 use std::iter::repeat_with;
+use std::num::NonZeroUsize;
 use std::path::PathBuf;
 use treetime_graph::key_map::NodeMap;
 use treetime_utils::fmt::string::counted;
@@ -17,18 +17,18 @@ use treetime_utils::{make_internal_error, make_internal_report};
 pub struct SequenceInput {
   pub alignments: Vec<SequenceSource>,
   pub partitions: Vec<PartitionPlan>,
-  pub models: ModelSettings,
+  pub share_groups: Vec<ShareGroup>,
 }
 
 impl SequenceInput {
   pub fn whole_alignments(alignments: Vec<SequenceSource>, model: &GtrModel) -> Result<Self, Report> {
     let lengths = alignments.iter().map(|alignment| alignment.length).collect_vec();
     let alphabet = alignments.first().map(|alignment| alignment.alphabet.name());
-    let ResolvedPartitions { plans, .. } = resolve_partitions(&[], &lengths, model, alphabet)?;
+    let ResolvedPartitions { plans, .. } = resolve_partitions(&[], &lengths, model, alphabet, NO_RATE_VARIATION)?;
     Ok(Self {
       alignments,
       partitions: plans,
-      models: ModelSettings::default(),
+      share_groups: vec![],
     })
   }
 
@@ -48,16 +48,26 @@ impl SequenceInput {
     let (layouts, models): (Vec<_>, Vec<_>) = self
       .partitions
       .into_iter()
-      .map(|PartitionPlan { layout, model }| (layout, model))
+      .map(
+        |PartitionPlan {
+           layout,
+           model,
+           gamma_categories,
+         }| (layout, (model, gamma_categories)),
+      )
       .unzip();
     let SplitAlignments { alignments, partitions } = split_alignments(self.alignments, layouts)?;
     let partitions = izip!(partitions, models)
-      .map(|(data, model)| SplitPartition { data, model })
+      .map(|(data, (model, gamma_categories))| SplitPartition {
+        data,
+        model,
+        gamma_categories,
+      })
       .collect();
     Ok(SplitInput {
       alignments,
       partitions,
-      models: self.models,
+      share_groups: self.share_groups,
     })
   }
 }
@@ -111,7 +121,7 @@ pub(crate) fn split_alignments(
 pub(crate) struct SplitInput {
   pub(crate) alignments: Vec<AlignmentInfo>,
   pub(crate) partitions: Vec<SplitPartition>,
-  pub(crate) models: ModelSettings,
+  pub(crate) share_groups: Vec<ShareGroup>,
 }
 
 impl SplitInput {
@@ -120,16 +130,10 @@ impl SplitInput {
   }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, SmartDefault)]
-pub struct ModelSettings {
-  #[default(NO_RATE_VARIATION)]
-  pub gamma_categories: usize,
-  pub shared: SharedParams,
-}
-
 pub(crate) struct SplitPartition {
   pub(crate) data: PartitionData,
   pub(crate) model: GtrModel,
+  pub(crate) gamma_categories: NonZeroUsize,
 }
 
 pub(crate) struct SplitAlignments {

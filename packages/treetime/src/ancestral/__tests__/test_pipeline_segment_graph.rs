@@ -3,11 +3,12 @@ mod tests {
   use crate::ancestral::params::{AncestralParams, MethodAncestral};
   use crate::ancestral::pipeline;
   use crate::cancel::NoopCancel;
+  use crate::gtr::gamma::NO_RATE_VARIATION;
   use crate::gtr::get_gtr::{GtrModel, JC69Params};
   use crate::partition::marginal::sample::SampleMode;
-  use crate::partition::resolve::{PartitionEntry, resolve_partitions};
+  use crate::partition::resolve::{PartitionEntry, PartitionPlan, resolve_partitions};
   use crate::partition::sites::SiteRange;
-  use crate::partition::split::{ModelSettings, SequenceInput};
+  use crate::partition::split::SequenceInput;
   use crate::progress::NoopProgress;
   use crate::seq::alignment::{AncestralInput, EdgeSeqInput, SequenceSource};
   use crate::seq::mutation::Mutation;
@@ -18,6 +19,7 @@ mod tests {
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use std::collections::{BTreeMap, BTreeSet};
+  use std::num::NonZeroUsize;
   use std::path::PathBuf;
   use std::str::FromStr;
   use std::sync::Arc;
@@ -33,7 +35,7 @@ mod tests {
 
   const SEGMENTS: [&str; 3] = ["seg1", "seg2", "seg3"];
 
-  const GAMMA_CATEGORIES: usize = 4;
+  const GAMMA_CATEGORIES: NonZeroUsize = NonZeroUsize::new(4).unwrap();
 
   #[derive(Clone, Copy, Debug)]
   enum Case {
@@ -311,13 +313,20 @@ mod tests {
   ) -> Result<SequenceInput, Report> {
     match site_model {
       SiteModel::Uniform => SequenceInput::whole_alignments(sources, model),
-      SiteModel::GammaRates => Ok(SequenceInput {
-        models: ModelSettings {
-          gamma_categories: GAMMA_CATEGORIES,
-          ..ModelSettings::default()
-        },
-        ..SequenceInput::whole_alignments(sources, model)?
-      }),
+      SiteModel::GammaRates => {
+        let input = SequenceInput::whole_alignments(sources, model)?;
+        Ok(SequenceInput {
+          partitions: input
+            .partitions
+            .into_iter()
+            .map(|plan| PartitionPlan {
+              gamma_categories: GAMMA_CATEGORIES,
+              ..plan
+            })
+            .collect(),
+          ..input
+        })
+      },
       SiteModel::OddEvenPartitions => {
         let lengths = sources.iter().map(|source| source.length).collect_vec();
         let entries: Vec<PartitionEntry> = iproduct!(lengths.iter().enumerate(), [1, 2])
@@ -327,15 +336,16 @@ mod tests {
               alignment: Some(index + 1),
               sites: Some(vec![SiteRange::from_str(&format!("{first}-{length}\\2"))?]),
               model: model.clone(),
+              codon_positions: None,
             })
           })
           .try_collect::<_, _, Report>()?;
         let alphabet = sources.first().map(|source| source.alphabet.name());
-        let partitions = resolve_partitions(&entries, &lengths, model, alphabet)?.plans;
+        let partitions = resolve_partitions(&entries, &lengths, model, alphabet, NO_RATE_VARIATION)?.plans;
         Ok(SequenceInput {
           alignments: sources,
           partitions,
-          models: ModelSettings::default(),
+          share_groups: vec![],
         })
       },
     }

@@ -23,7 +23,7 @@ use treetime::cancel::Cancel;
 use treetime::homoplasy;
 use treetime::homoplasy::pipeline::{HomoplasyInput, HomoplasyParams};
 use treetime::partition::marginal::sample::SampleMode;
-use treetime::partition::split::{ModelSettings, SequenceInput};
+use treetime::partition::split::SequenceInput;
 use treetime::progress::{LogSink, StageSink};
 use treetime::progress_info;
 use treetime::seq::mutation::PositionBase;
@@ -45,6 +45,7 @@ pub fn run_homoplasy(
     tree,
     sources,
     partitions,
+    share_groups,
   } = read_tree_and_sources(
     &args.tree,
     args.newick_dialect,
@@ -54,7 +55,7 @@ pub fn run_homoplasy(
     stages,
     log,
   )?;
-  log_partitions(&partitions, log);
+  log_partitions(&partitions, &share_groups, log);
   let [AlignmentSource { source, n_records, .. }] = <[AlignmentSource; 1]>::try_from(sources)
     .map_err(|sources| make_internal_report!("Expected one alignment source, found {}", sources.len()))?;
   progress_info!(
@@ -73,7 +74,7 @@ pub fn run_homoplasy(
   let sequences = SequenceInput {
     alignments: vec![source],
     partitions,
-    models: ModelSettings::default(),
+    share_groups,
   };
   let mut input = ancestral_input(graph, branch_lengths, sequences, None);
   for edge in input.edges.values_mut() {

@@ -86,7 +86,7 @@ mod tests {
       &merged.graph,
       split.partitions,
       inheritances,
-      split.models,
+      &split.share_groups,
       &lengths,
       &NoopProgress,
     )

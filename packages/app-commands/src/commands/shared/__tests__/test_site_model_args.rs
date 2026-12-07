@@ -3,15 +3,16 @@ mod tests {
   use crate::__tests__::test_support::tests::argument_error;
   use crate::commands::ancestral::args::{TreetimeAncestralArgs, TreetimeAncestralArgsRaw};
   use crate::commands::optimize::args::{TreetimeOptimizeArgs, TreetimeOptimizeArgsRaw};
-  use crate::commands::shared::partition_by::PartitionScheme;
-  use crate::commands::shared::site_model::default_shared_params;
+  use crate::commands::shared::site_model::SiteModel;
   use crate::commands::timetree::args::{TreetimeTimetreeArgs, TreetimeTimetreeArgsRaw};
   use clap::Parser;
   use eyre::Report;
+  use helpers::every_inferred;
   use pretty_assertions::assert_eq;
   use rstest::rstest;
+  use std::num::NonZeroUsize;
   use treetime::gtr::shared_params::SharedParams;
-  use treetime::partition::split::ModelSettings;
+  use treetime::partition::share::{ShareGroupSpec, ShareSpec};
 
   const OPTIMIZE: [&str; 5] = ["optimize", "--tree", "t.nwk", "--alignment", "a.fasta"];
   const ANCESTRAL: [&str; 5] = ["ancestral", "--tree", "t.nwk", "--alignment", "a.fasta"];
@@ -27,36 +28,37 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::no_rate_variation(&[],                          ModelSettings { gamma_categories: 1, shared: SharedParams::default() })]
-  #[case::two_categories(   &["--gamma-categories", "2"], ModelSettings { gamma_categories: 2, shared: SharedParams::default() })]
+  #[case::no_rate_variation(&[],                          1)]
+  #[case::one_category(     &["--gamma-categories", "1"], 1)]
+  #[case::two_categories(   &["--gamma-categories", "2"], 2)]
   #[trace]
-  fn test_optimize_gamma_categories(#[case] args: &[&str], #[case] expected: ModelSettings) -> Result<(), Report> {
+  fn test_optimize_gamma_categories(#[case] args: &[&str], #[case] categories: usize) -> Result<(), Report> {
     let raw = TreetimeOptimizeArgsRaw::try_parse_from([&OPTIMIZE[..], args].concat())?;
-    let actual = TreetimeOptimizeArgs::try_from(raw)?.sequences.models;
-    assert_eq!(expected, actual);
+    let expected = SiteModel {
+      gamma_categories: NonZeroUsize::new(categories).unwrap(),
+      shared_params: ShareSpec::Default,
+    };
+    assert_eq!(expected, TreetimeOptimizeArgs::try_from(raw)?.sequences.site_model);
     Ok(())
   }
 
   #[test]
-  fn test_one_gamma_category_is_an_argument_error() {
-    let raw = TreetimeOptimizeArgsRaw::try_parse_from([&OPTIMIZE[..], &["--gamma-categories", "1"]].concat()).unwrap();
-    let expected = (
-      "--gamma-categories needs 2 or more categories, but got 1: leave the setting out for a model without rate \
-       variation"
-        .to_owned(),
-      vec!["gamma_categories".to_owned()],
+  fn test_zero_gamma_categories_is_a_parse_error() {
+    let actual = TreetimeOptimizeArgsRaw::try_parse_from([&OPTIMIZE[..], &["--gamma-categories", "0"]].concat());
+    assert_eq!(
+      Some(clap::error::ErrorKind::ValueValidation),
+      actual.err().map(|error| error.kind())
     );
-    assert_eq!(Some(expected), argument_error(TreetimeOptimizeArgs::try_from(raw)));
   }
 
   #[test]
   fn test_ancestral_gamma_categories_reach_the_sequence_inputs() -> Result<(), Report> {
     let raw = TreetimeAncestralArgsRaw::try_parse_from([&ANCESTRAL[..], &["--gamma-categories", "4"]].concat())?;
-    let actual = TreetimeAncestralArgs::try_from(raw)?.sequences.models;
+    let actual = TreetimeAncestralArgs::try_from(raw)?.sequences.site_model;
     assert_eq!(
-      ModelSettings {
-        gamma_categories: 4,
-        shared: SharedParams::default()
+      SiteModel {
+        gamma_categories: NonZeroUsize::new(4).unwrap(),
+        shared_params: ShareSpec::Default,
       },
       actual
     );
@@ -85,89 +87,65 @@ mod tests {
   #[test]
   fn test_timetree_gamma_categories_reach_the_sequence_inputs() -> Result<(), Report> {
     let raw = TreetimeTimetreeArgsRaw::try_parse_from([&TIMETREE[..], &["--gamma-categories", "4"]].concat())?;
-    let actual = TreetimeTimetreeArgs::try_from(raw)?.sequences.models;
+    let actual = TreetimeTimetreeArgs::try_from(raw)?.sequences.site_model;
     assert_eq!(
-      ModelSettings {
-        gamma_categories: 4,
-        shared: SharedParams::default()
+      SiteModel {
+        gamma_categories: NonZeroUsize::new(4).unwrap(),
+        shared_params: ShareSpec::Default,
       },
       actual
     );
     Ok(())
   }
 
-  #[test]
-  fn test_timetree_gamma_categories_with_input_branch_lengths_is_an_argument_error() {
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::gamma_categories(  &["--gamma-categories", "4"],     ("--gamma-categories", "gamma_categories"))]
+  #[case::shared_params_none(&["--shared-params", "none"],     ("--shared-params",    "shared_params"))]
+  #[case::shared_params(     &["--shared-params", "frequencies"], ("--shared-params", "shared_params"))]
+  #[trace]
+  fn test_timetree_marginal_site_model_with_input_branch_lengths_is_an_argument_error(
+    #[case] args: &[&str],
+    #[case] (flag, setting): (&str, &str),
+  ) {
     let raw = TreetimeTimetreeArgsRaw::try_parse_from(
-      [
-        &TIMETREE[..],
-        &["--branch-length-mode", "input", "--gamma-categories", "4"],
-      ]
-      .concat(),
+      [&TIMETREE[..], &["--branch-length-mode", "input"], args].concat(),
     )
     .unwrap();
     let expected = (
-      "--gamma-categories requires re-estimated branch lengths (--branch-length-mode marginal), but \
-       --branch-length-mode is input"
-        .to_owned(),
-      vec!["gamma_categories".to_owned(), "branch_length_mode".to_owned()],
+      format!("{flag} requires re-estimated branch lengths (--branch-length-mode marginal), but --branch-length-mode is input"),
+      vec![setting.to_owned(), "branch_length_mode".to_owned()],
     );
     assert_eq!(Some(expected), argument_error(TreetimeTimetreeArgs::try_from(raw)));
   }
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::files(              None,                                 false, (false, false, false))]
-  #[case::codon_positions(    Some(PartitionScheme::CodonPositions), true,  (false, false, false))]
-  #[case::genes(              Some(PartitionScheme::Genes),          false, (true,  true,  false))]
-  #[case::genes_gamma(        Some(PartitionScheme::Genes),          true,  (true,  true,  true))]
+  #[case::default(        &[],                                                          ShareSpec::Default)]
+  #[case::none(           &["--shared-params", "none"],                                 ShareSpec::None)]
+  #[case::parameter_list( &["--shared-params", "exchange-rates,frequencies"],           every_inferred(true, true))]
+  #[case::map(            &["--shared-params", "{partitions: [a, b], params: [frequencies]}"], ShareSpec::Groups(vec![ShareGroupSpec { partitions: Some(vec!["a".to_owned(), "b".to_owned()]), params: SharedParams { frequencies: true, ..SharedParams::default() } }]))]
   #[trace]
-  fn test_default_shared_params_follow_the_scheme(
-    #[case] scheme: Option<PartitionScheme>,
-    #[case] gamma: bool,
-    #[case] (exchange_rates, frequencies, gamma_shape): (bool, bool, bool),
-  ) {
-    let expected = SharedParams {
-      exchange_rates,
-      frequencies,
-      gamma_shape,
-    };
-    assert_eq!(expected, default_shared_params(scheme, gamma));
-  }
-
-  #[rustfmt::skip]
-  #[rstest]
-  #[case::genes_default(    &["--partition-by", "genes", "--annotation", "a.gff"],                                  (true,  true,  false))]
-  #[case::genes_named_model(&["--partition-by", "genes", "--annotation", "a.gff", "--model", "jc69"],               (false, false, false))]
-  #[case::genes_none(       &["--partition-by", "genes", "--annotation", "a.gff", "--shared-params", "none"],       (false, false, false))]
-  #[case::codon_frequencies(&["--partition-by", "codon-positions", "--annotation", "a.gff", "--shared-params", "frequencies"], (false, true, false))]
-  #[case::entries_explicit( &["--partition", "{sites: ['1-10']}", "--partition", "{}", "--shared-params", "exchange-rates,frequencies"], (true, true, false))]
-  #[trace]
-  fn test_optimize_shared_params(
-    #[case] args: &[&str],
-    #[case] (exchange_rates, frequencies, gamma_shape): (bool, bool, bool),
-  ) -> Result<(), Report> {
+  fn test_optimize_shared_params(#[case] args: &[&str], #[case] expected: ShareSpec) -> Result<(), Report> {
     let raw = TreetimeOptimizeArgsRaw::try_parse_from([&OPTIMIZE[..], args].concat())?;
-    let expected = SharedParams {
-      exchange_rates,
-      frequencies,
-      gamma_shape,
-    };
-    assert_eq!(expected, TreetimeOptimizeArgs::try_from(raw)?.sequences.models.shared);
+    assert_eq!(expected, TreetimeOptimizeArgs::try_from(raw)?.sequences.site_model.shared_params);
     Ok(())
   }
 
-  #[rustfmt::skip]
-  #[rstest]
-  #[case::shape_without_gamma(&["--partition-by", "genes", "--annotation", "a.gff", "--shared-params", "gamma-shape"],            "--shared-params gamma-shape needs --gamma-categories: without rate categories, the partitions have no gamma shape", &["shared_params", "gamma_categories"])]
-  #[case::none_with_others(   &["--partition-by", "genes", "--annotation", "a.gff", "--shared-params", "none,frequencies"],       "--shared-params takes 'none' alone, but got 'none', 'frequencies'", &["shared_params"])]
-  #[case::none_one_file(      &["--shared-params", "none"],                                                                     "--shared-params applies only with two or more partitions whose model is infer, but the run has 1 partition: without --partition or --partition-by, each --alignment file is one partition", &["shared_params", "alignment"])]
-  #[case::named_models_only(  &["--partition-by", "genes", "--annotation", "a.gff", "--model", "jc69", "--shared-params", "frequencies"], "--shared-params applies only with two or more partitions whose model is infer, but --model names a model, whose parameters every partition keeps", &["shared_params", "model"])]
-  #[case::one_inferred_entry( &["--partition", "{sites: ['1-10'], model: jc69}", "--partition", "{}", "--shared-params", "frequencies"], "--shared-params applies only with two or more partitions whose model is infer, but the --partition entries have 1 such partition", &["shared_params", "partition"])]
-  #[trace]
-  fn test_shared_params_argument_errors(#[case] args: &[&str], #[case] message: &str, #[case] settings: &[&str]) {
-    let raw = TreetimeOptimizeArgsRaw::try_parse_from([&OPTIMIZE[..], args].concat()).unwrap();
-    let expected = (message.to_owned(), settings.iter().map(|setting| (*setting).to_owned()).collect());
+  #[test]
+  fn test_shared_params_none_with_a_group_is_an_argument_error() {
+    let raw = TreetimeOptimizeArgsRaw::try_parse_from(
+      [
+        &OPTIMIZE[..],
+        &["--shared-params", "none", "--shared-params", "frequencies"],
+      ]
+      .concat(),
+    )
+    .unwrap();
+    let expected = (
+      "--shared-params takes 'none' alone, but got 'none', 'frequencies'".to_owned(),
+      vec!["shared_params".to_owned()],
+    );
     assert_eq!(Some(expected), argument_error(TreetimeOptimizeArgs::try_from(raw)));
   }
 
@@ -187,5 +165,21 @@ mod tests {
       vec!["shared_params".to_owned(), "method_anc".to_owned()],
     );
     assert_eq!(Some(expected), argument_error(TreetimeAncestralArgs::try_from(raw)));
+  }
+
+  mod helpers {
+    use treetime::gtr::shared_params::SharedParams;
+    use treetime::partition::share::{ShareGroupSpec, ShareSpec};
+
+    pub(super) fn every_inferred(exchange_rates: bool, frequencies: bool) -> ShareSpec {
+      ShareSpec::Groups(vec![ShareGroupSpec {
+        partitions: None,
+        params: SharedParams {
+          exchange_rates,
+          frequencies,
+          gamma_shape: false,
+        },
+      }])
+    }
   }
 }

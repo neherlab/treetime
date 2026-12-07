@@ -323,8 +323,19 @@ pub(crate) fn whole_alignment_set(
   sources: Vec<SequenceSource>,
   branch_lengths: &EdgeMap<f64>,
 ) -> Result<PartitionSet, Report> {
-  let SplitInput { partitions, models, .. } = SequenceInput::whole_alignments(sources, model)?.split()?;
-  build_partition_set(representation, graph, partitions, models, branch_lengths, &NoopProgress)
+  let SplitInput {
+    partitions,
+    share_groups,
+    ..
+  } = SequenceInput::whole_alignments(sources, model)?.split()?;
+  build_partition_set(
+    representation,
+    graph,
+    partitions,
+    &share_groups,
+    branch_lengths,
+    &NoopProgress,
+  )
 }
 
 pub(crate) fn complete_leaf_sequences(

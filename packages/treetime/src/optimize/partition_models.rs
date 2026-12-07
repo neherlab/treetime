@@ -1,11 +1,11 @@
 use crate::gtr::get_gtr::GtrModelName;
 use crate::gtr::gtr::Mu;
-use crate::gtr::infer_gtr::common::{GtrSharing, InferGtrOptions, InferGtrResult, infer_gtr_group};
+use crate::gtr::infer_gtr::common::{InferGtrOptions, InferGtrResult};
 use crate::gtr::refinement::build_gtr_from_inference;
-use crate::gtr::shared_params::SharedParams;
 use crate::optimize::constrained_rates::fit_rates_at_unit_mean;
 use crate::optimize::partition_rates::PartitionRates;
 use crate::partition::set::PartitionSet;
+use crate::partition::share::{ShareGroup, infer_gtr_in_groups};
 use crate::progress::LogSink;
 use eyre::Report;
 use itertools::{Itertools, izip};
@@ -55,30 +55,21 @@ fn fit_inferred_models(
     return Ok(partitions);
   }
   let counts = partitions.transition_counts(&inferred, graph, clock_lengths)?;
-  let counts = counts.iter().collect_vec();
+  let counts = izip!(&inferred, &counts)
+    .map(|(&index, counts)| (index, counts))
+    .collect_vec();
   let options = InferGtrOptions {
     max_iter: MODEL_UPDATE_FIT_MAX_ITER,
     ..InferGtrOptions::default()
   };
-  let results = if inferred.len() >= 2 && update.shared.shares_rate_matrix() {
-    let sharing = GtrSharing {
-      exchange_rates: update.shared.exchange_rates,
-      frequencies: update.shared.frequencies,
-    };
-    infer_gtr_group(&counts, sharing, &options, log)?
-  } else {
-    counts
-      .iter()
-      .map(|&counts| infer_gtr_group(&[counts], GtrSharing::default(), &options, log))
-      .flatten_ok()
-      .collect::<Result<Vec<_>, Report>>()?
-  };
+  let results = infer_gtr_in_groups(&counts, &update.share_groups, &options, log)?;
   let current = partitions
     .iter()
     .map(|partition| (partition.gtr().mu(), partition.gtr().pi().len()))
     .collect_vec();
-  let gtrs = izip!(&inferred, results)
-    .map(|(&index, result)| {
+  let gtrs = results
+    .into_iter()
+    .map(|(index, result)| {
       let (mu, n_states) = current[index];
       let result = InferGtrResult {
         mu: Mu::Normalized(mu),
@@ -93,7 +84,7 @@ fn fit_inferred_models(
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ModelUpdate {
-  pub(crate) shared: SharedParams,
+  pub(crate) share_groups: Vec<ShareGroup>,
   pub(crate) model_names: Vec<GtrModelName>,
   pub(crate) rates: PartitionRates,
 }

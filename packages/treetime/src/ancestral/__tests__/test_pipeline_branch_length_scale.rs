@@ -74,10 +74,11 @@ mod tests {
     use crate::ancestral::params::{AncestralParams, MethodAncestral};
     use crate::ancestral::pipeline::run;
     use crate::cancel::NoopCancel;
+    use crate::gtr::gamma::NO_RATE_VARIATION;
     use crate::gtr::get_gtr::GtrModel;
     use crate::partition::marginal::sample::SampleMode;
     use crate::partition::resolve::resolve_partitions;
-    use crate::partition::split::{ModelSettings, SequenceInput};
+    use crate::partition::split::SequenceInput;
     use crate::progress::{LogSink, NoopProgress};
     use crate::seq::alignment::{AncestralInput, EdgeSeqInput};
     use crate::test_utils::{RecordingLog, complete_sequence_source};
@@ -106,7 +107,8 @@ mod tests {
       let alphabet = Alphabet::default();
       let parse = nwk_read(tree.as_bytes())?;
       let source = complete_sequence_source(&parse.graph, &parse.names, alignment, &alphabet, "aln.fasta")?;
-      let partitions = resolve_partitions(&[], &[source.length], model, Some(alphabet.name()))?.plans;
+      let partitions =
+        resolve_partitions(&[], &[source.length], model, Some(alphabet.name()), NO_RATE_VARIATION)?.plans;
       let input = AncestralInput {
         edges: parse
           .branch_lengths
@@ -120,7 +122,7 @@ mod tests {
         sequences: SequenceInput {
           alignments: vec![source],
           partitions,
-          models: ModelSettings::default(),
+          share_groups: vec![],
         },
         scopes: None,
       };

@@ -78,15 +78,8 @@ pub struct RunDefaults {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct RuleResolution {
-  pub partitions: Vec<ResolvedPartition>,
+  pub partitions: Vec<PartitionPlan>,
   pub warnings: Vec<RunWarning>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct ResolvedPartition {
-  pub layout: PartitionLayout,
-  pub model: GtrModel,
-  pub gamma_categories: NonZeroUsize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -137,7 +130,7 @@ fn resolved_partition(
   named: NamedDraft,
   run: &RunDefaults,
   n_alignments: usize,
-) -> ResolvedPartition {
+) -> PartitionPlan {
   let NamedDraft { draft, name } = named;
   let rule = draft.rule.and_then(|index| rules.map(|rules| (index, &rules[index])));
   let (cds, peptides) = cds_and_peptides(item.coding, &draft.columns);
@@ -147,7 +140,7 @@ fn resolved_partition(
     (Some(_), Some(name)) => Some(partition_full_name(&alignment_label, Some(name), n_alignments)),
     (Some(_), None) => None,
   };
-  ResolvedPartition {
+  PartitionPlan {
     layout: PartitionLayout {
       number,
       name: full_name,
@@ -215,7 +208,7 @@ fn check_partition_count(items: &[AlignmentRules<'_>], count: usize) -> Result<(
 }
 
 fn check_partition_models(
-  partitions: &[ResolvedPartition],
+  partitions: &[PartitionPlan],
   items: &[AlignmentRules<'_>],
   run: &RunDefaults,
 ) -> Result<(), Report> {
@@ -257,6 +250,7 @@ pub fn resolve_partitions(
   lengths: &[usize],
   default_model: &GtrModel,
   alphabet: Option<AlphabetName>,
+  gamma_categories: NonZeroUsize,
 ) -> Result<ResolvedPartitions, Report> {
   let ResolvedLayouts {
     layouts,
@@ -276,6 +270,7 @@ pub fn resolve_partitions(
       Ok(PartitionPlan {
         layout,
         model: model.clone(),
+        gamma_categories,
       })
     })
     .collect::<Result<_, Report>>()?;
@@ -335,8 +330,11 @@ pub fn resolve_partition_layouts(entries: &[PartitionEntry], lengths: &[usize]) 
       number,
       name: entry.name.clone(),
       alignment,
+      origin: PartitionOrigin {
+        codon_positions: entry.codon_positions.clone(),
+        ..PartitionOrigin::default()
+      },
       columns,
-      origin: PartitionOrigin::default(),
     })
     .collect();
   Ok(ResolvedLayouts {
@@ -355,6 +353,7 @@ pub struct ResolvedPartitions {
 pub struct PartitionPlan {
   pub layout: PartitionLayout,
   pub model: GtrModel,
+  pub gamma_categories: NonZeroUsize,
 }
 
 fn whole_alignment_layouts(lengths: &[usize]) -> Result<ResolvedLayouts, Report> {
@@ -535,6 +534,7 @@ pub struct PartitionEntry {
   pub alignment: Option<usize>,
   pub sites: Option<Vec<SiteRange>>,
   pub model: GtrModel,
+  pub codon_positions: Option<BTreeSet<CodonPosition>>,
 }
 
 fn model_alphabet_problem(model: &GtrModel, alphabet: AlphabetName, n_states: usize) -> Option<ModelAlphabetProblem> {

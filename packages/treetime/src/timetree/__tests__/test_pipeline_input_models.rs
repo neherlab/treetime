@@ -34,12 +34,16 @@ mod tests {
     let TimetreeSequences::Alignments(sequences) = input.sequences.clone() else {
       return Err(make_internal_report!("The input has an alignment"));
     };
-    let SplitInput { partitions, models, .. } = sequences.split()?;
+    let SplitInput {
+      partitions,
+      share_groups,
+      ..
+    } = sequences.split()?;
     let fitch_fit = build_partition_set(
       Representation::resolve(params.dense),
       &input.graph,
       partitions,
-      models,
+      &share_groups,
       &branch_lengths_or_zero(&input.branch_lengths),
       &NoopProgress,
     )?;

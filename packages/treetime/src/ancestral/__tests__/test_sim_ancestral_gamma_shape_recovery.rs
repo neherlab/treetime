@@ -36,6 +36,7 @@ mod tests {
     use crate::test_utils::{TestDataset, ancestral_input_for_tree, simulated_sequence_source};
     use eyre::Report;
     use itertools::Itertools;
+    use std::num::NonZeroUsize;
     use treetime_graph::key_map::EdgeMap;
     use treetime_io::nwk::nwk_read;
     use treetime_simulation::evolve::{draw_site_rates, evolve_sequences_at_site_rates};
@@ -77,7 +78,9 @@ mod tests {
       )?;
       let source = simulated_sequence_source(&parse.graph, &parse.names, &sequences.sequences)?;
       let mut input = ancestral_input_for_tree(parse, vec![source], &GtrModel::JC69(JC69Params::default()))?;
-      input.sequences.models.gamma_categories = CATEGORIES;
+      for plan in &mut input.sequences.partitions {
+        plan.gamma_categories = NonZeroUsize::new(CATEGORIES).unwrap();
+      }
       let params = AncestralParams {
         method: MethodAncestral::Marginal,
         dense: Some(false),

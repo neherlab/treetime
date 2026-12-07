@@ -7,6 +7,7 @@ mod gtr_generators;
 mod indel;
 mod kingman;
 mod marginal;
+mod mutation_counts;
 mod partitions;
 mod poisson_cherry;
 mod progress;
@@ -41,6 +42,7 @@ pub(crate) use marginal::{
   run_sparse_marginal_with_newick, sequence_source, sparse_reconstruction, sparse_reconstruction_mut,
   sparse_topology_partition, sparse_topology_partitions, whole_alignment_set,
 };
+pub(crate) use mutation_counts::{changing_counts, changing_other_counts, unchanging_counts};
 pub(crate) use partitions::{codon_partition_set, codon_positions_input, ranged_partition_set};
 pub(crate) use poisson_cherry::PoissonCherry;
 pub(crate) use progress::RecordingLog;

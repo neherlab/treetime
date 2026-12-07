@@ -73,7 +73,11 @@ mod tests {
       .map_err(OperationError::into_report)?;
 
     let clock_lengths = dated_lengths(&clock_lengths_of_dates(&output.graph, &output.node_dates, SEGMENT_CLOCK_RATE));
-    let SplitInput { partitions, models, .. } = segment_sequences(&output.graph, &output.names)?.split()?;
+    let SplitInput {
+      partitions,
+      share_groups,
+      ..
+    } = segment_sequences(&output.graph, &output.names)?.split()?;
     let inheritances = segment_inheritances(
       Some(&scopes),
       scopes.segment_count(),
@@ -84,7 +88,7 @@ mod tests {
       &output.graph,
       partitions,
       inheritances,
-      models,
+      &share_groups,
       &clock_lengths,
       &NoopProgress,
     )?;

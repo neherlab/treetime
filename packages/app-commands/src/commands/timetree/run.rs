@@ -24,10 +24,10 @@ use treetime::cancel::Cancel;
 use treetime::clock::divergence::root_to_node_divergences;
 use treetime::clock::prune_tips::PruneTips;
 use treetime::gtr::get_gtr::{BranchLengthUnit, ClockOutput};
-use treetime::gtr::shared_params::SharedParams;
 use treetime::make_internal_error;
 use treetime::partition::marginal::posterior_states::AmbiguityThreshold;
 use treetime::partition::result::AlignmentSequences;
+use treetime::partition::share::ShareGroup;
 use treetime::partition::split::SequenceInput;
 use treetime::progress::{LogSink, StageSink};
 use treetime::progress_info;
@@ -64,7 +64,8 @@ pub fn run_timetree_estimation(
   ambiguity.warn_unwritten(&resolved, log);
 
   let input_data = load_input_data(args, log)?;
-  log_partitions(&input_data.partitions, log);
+  log_partitions(&input_data.partitions, &input_data.share_groups, log);
+  let share_groups = input_data.share_groups.clone();
   let input_leaf_order = input_data.input_leaf_order.clone();
   let branch_length_mode = input_data.branch_length_mode.mode;
   let (sources, aln_descs): (Vec<_>, BTreeMap<_, _>) = input_data
@@ -83,7 +84,7 @@ pub fn run_timetree_estimation(
     TimetreeSequences::Alignments(SequenceInput {
       alignments: sources,
       partitions: input_data.partitions,
-      models: args.sequences.models,
+      share_groups: input_data.share_groups,
     })
   };
   settle_branch_length_outputs(&mut resolved, &input_data.branch_length_mode, log)?;
@@ -164,7 +165,7 @@ pub fn run_timetree_estimation(
     rate: output.clock_model.clock_rate(),
     relaxed: !args.clock.relax.is_empty(),
   };
-  write_model_outputs(&resolved, &output, args.sequences.models.shared, clock, log)?;
+  write_model_outputs(&resolved, &output, &share_groups, clock, log)?;
   let tree_inputs = TreeOutputInputs {
     input_leaf_order,
     report_ambiguous: args.tip_sequences.report_ambiguous,
@@ -217,7 +218,7 @@ fn timetree_params(
 fn write_model_outputs(
   resolved: &ResolvedOutputs,
   output: &TimetreeOutput,
-  shared: SharedParams,
+  share_groups: &[ShareGroup],
   clock: ClockOutput,
   log: &dyn LogSink,
 ) -> Result<(), Report> {
@@ -248,7 +249,7 @@ fn write_model_outputs(
       &output.alignments,
       BranchLengthUnit::SubstitutionsPerSite,
       Some(clock),
-      shared,
+      share_groups,
     )?,
     "the run has no alignment (provide --alignment)",
     log,

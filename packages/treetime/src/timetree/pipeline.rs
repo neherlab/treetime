@@ -13,13 +13,13 @@ use crate::coalescent::mean_field::CoalescentPrior;
 use crate::coalescent::population_size::effective_population_size;
 use crate::error::OperationError;
 use crate::gtr::get_gtr::{GtrModel, GtrModelName};
-use crate::gtr::shared_params::SharedParams;
 use crate::optimize::partition_models::ModelUpdate;
 use crate::optimize::partition_rates::fix_equal_rates;
 use crate::partition::alignment_sequences::{ImputedReconstruction, StreamOptions, stream_alignment_sequences};
 use crate::partition::create::Representation;
 use crate::partition::result::{AlignmentOutcome, AlignmentResult, PartitionResult, alignment_results};
 use crate::partition::set::{PartitionSet, build_partition_set};
+use crate::partition::share::ShareGroup;
 use crate::partition::split::{AlignmentInfo, SequenceInput, SplitInput};
 use crate::progress::{LogSink, StageSink};
 use crate::reroot::params::RerootParams;
@@ -93,13 +93,13 @@ pub fn run(
   let BranchModelSetup {
     alignments,
     model_names,
-    shared,
+    share_groups,
     branch_model,
     input_models,
     input_reconstruction,
   } = initialize_branch_model(params, &context, &graph, &branch_lengths, sequences, log)?;
   let model_update = ModelUpdate {
-    shared,
+    share_groups,
     model_names: model_names.clone(),
     rates: params.partition_rates,
   };
@@ -469,13 +469,13 @@ fn initialize_branch_model(
         Some(InputModelFit {
           alignments,
           model_names,
-          shared,
+          share_groups,
           models,
           reconstruction,
         }) => BranchModelSetup {
           alignments,
           model_names,
-          shared,
+          share_groups,
           branch_model,
           input_models: models,
           input_reconstruction: Some(reconstruction),
@@ -483,7 +483,7 @@ fn initialize_branch_model(
         None => BranchModelSetup {
           alignments: vec![],
           model_names: vec![],
-          shared: SharedParams::default(),
+          share_groups: vec![],
           branch_model,
           input_models: vec![],
           input_reconstruction: None,
@@ -505,14 +505,13 @@ fn initialize_branch_model(
       let SplitInput {
         alignments,
         partitions,
-        models,
+        share_groups,
       } = split;
-      let shared = models.shared;
       let partitions = build_partition_set(
         representation,
         graph,
         partitions,
-        models,
+        &share_groups,
         &branch_lengths_or_zero(branch_lengths),
         log,
       )
@@ -525,7 +524,7 @@ fn initialize_branch_model(
       Ok(BranchModelSetup {
         alignments,
         model_names,
-        shared,
+        share_groups,
         branch_model: BranchModel::Marginal(partitions),
         input_models: vec![],
         input_reconstruction: None,
@@ -537,7 +536,7 @@ fn initialize_branch_model(
 struct BranchModelSetup {
   alignments: Vec<AlignmentInfo>,
   model_names: Vec<GtrModelName>,
-  shared: SharedParams,
+  share_groups: Vec<ShareGroup>,
   branch_model: BranchModel,
   input_models: Vec<FittedPartition>,
   input_reconstruction: Option<PartitionSet>,

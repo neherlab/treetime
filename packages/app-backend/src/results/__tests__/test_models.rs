@@ -103,7 +103,7 @@ mod tests {
           "W": [[0.0, 1.0], [1.0, 0.0]], "n_states": 2
         }
       ],
-      "shared_params": ["exchange-rates", "frequencies"]
+      "shared_params": [{"partitions": [1, 2], "params": ["exchange-rates", "frequencies"]}]
     }"#})?;
 
     let models = run_models(Some(&output));
@@ -113,13 +113,13 @@ mod tests {
       .models
       .iter()
       .map(|model| match model {
-        RunModel::Sequence(model) => model.shared_params.clone(),
+        RunModel::Sequence(model) => (model.share_group, model.shared_params.clone()),
         RunModel::Trait(_) => panic!("expected a sequence model"),
       })
       .collect_vec();
     assert_eq!(
-      (shared.clone(), vec![shared.clone(), shared, vec![]]),
-      (models.shared_params, per_model)
+      vec![(Some(1), shared.clone()), (Some(1), shared), (None, vec![])],
+      per_model
     );
     Ok(())
   }

@@ -57,7 +57,7 @@ pub fn run_segment_timetree(
   let date_constraints = load_date_constraints(&dates, &graph, log)
     .wrap_err("Failed to load date constraints")
     .map_err(OperationError::InvalidInput)?;
-  let shared = sequences.models.shared;
+  let share_groups = sequences.share_groups.clone();
   let optimize_input = OptimizeInput {
     graph,
     names,
@@ -76,7 +76,7 @@ pub fn run_segment_timetree(
     ..
   } = optimize_graph(&segment_optimize_params(params), optimize_input, cancel, stages, log)?;
   let model_update = ModelUpdate {
-    shared,
+    share_groups,
     model_names: model_names.clone(),
     rates: params.partition_rates,
   };

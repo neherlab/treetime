@@ -13,7 +13,8 @@ use crate::partition::marginal::sparse::alignment_indels::merge_sparse_edges;
 use crate::partition::marginal::sparse::reroot::reroot_sparse;
 use crate::partition::rate_rule::RateRule;
 use crate::partition::resolve::PartitionLayout;
-use crate::partition::split::{ModelSettings, PartitionData, SplitPartition};
+use crate::partition::share::ShareGroup;
+use crate::partition::split::{PartitionData, SplitPartition};
 use crate::progress::LogSink;
 use crate::progress_info;
 use eyre::Report;
@@ -32,7 +33,7 @@ pub(crate) fn build_partition_set(
   representation: Representation,
   graph: &Graph,
   partitions: Vec<SplitPartition>,
-  models: ModelSettings,
+  share_groups: &[ShareGroup],
   branch_lengths: &EdgeMap<f64>,
   log: &dyn LogSink,
 ) -> Result<PartitionSet, Report> {
@@ -42,7 +43,7 @@ pub(crate) fn build_partition_set(
     graph,
     partitions,
     inheritances,
-    models,
+    share_groups,
     branch_lengths,
     log,
   )
@@ -53,31 +54,43 @@ pub(crate) fn build_inherited_partition_set(
   graph: &Graph,
   partitions: Vec<SplitPartition>,
   inheritances: Vec<Inheritance>,
-  models: ModelSettings,
+  share_groups: &[ShareGroup],
   branch_lengths: &EdgeMap<f64>,
   log: &dyn LogSink,
 ) -> Result<PartitionSet, Report> {
   let rate = RateRule::for_partition_count(partitions.len());
   let (heads, inputs): (Vec<_>, Vec<_>) = izip!(partitions, inheritances)
-    .map(|(SplitPartition { data, model }, inheritance)| {
-      let PartitionData {
-        layout,
-        alphabet,
-        nodes,
-      } = data;
-      ((layout, model), (inheritance, alphabet, nodes))
-    })
+    .map(
+      |(
+        SplitPartition {
+          data,
+          model,
+          gamma_categories,
+        },
+        inheritance,
+      )| {
+        let PartitionData {
+          layout,
+          alphabet,
+          nodes,
+        } = data;
+        ((layout, model), (gamma_categories, inheritance, alphabet, nodes))
+      },
+    )
     .unzip();
   let inputs = izip!(&heads, inputs)
-    .map(|((_, model), (inheritance, alphabet, nodes))| PartitionInput {
-      model,
-      rate,
-      inheritance,
-      alphabet,
-      nodes,
-    })
+    .map(
+      |((_, model), (gamma_categories, inheritance, alphabet, nodes))| PartitionInput {
+        model,
+        rate,
+        gamma_categories,
+        inheritance,
+        alphabet,
+        nodes,
+      },
+    )
     .collect_vec();
-  let reconstructions = build_marginal_partitions(representation, inputs, models, graph, branch_lengths, log)?;
+  let reconstructions = build_marginal_partitions(representation, inputs, share_groups, graph, branch_lengths, log)?;
   let reconstructions = izip!(heads, reconstructions)
     .map(|((layout, _), reconstruction)| reconstruction.with_layout(layout))
     .collect_vec();
@@ -396,10 +409,17 @@ pub(crate) fn gamma_shape_groups(models: &[PartitionModel]) -> Vec<Vec<usize>> {
     .iter()
     .enumerate()
     .filter(|(_, model)| model.categories() > 1)
-    .partition(|(_, model)| model.shares_gamma_shape());
-  let own = own.into_iter().map(|(index, _)| vec![index]);
-  let shared = (!shared.is_empty()).then(|| shared.into_iter().map(|(index, _)| index).collect_vec());
-  shared.into_iter().chain(own).sorted_by_key(|group| group[0]).collect()
+    .partition_map(|(index, model)| match model.shape_group() {
+      Some(group) => Either::Left((group, index)),
+      None => Either::Right(vec![index]),
+    });
+  shared
+    .into_iter()
+    .into_group_map()
+    .into_values()
+    .chain(own)
+    .sorted_by_key(|group| group[0])
+    .collect()
 }
 
 fn update_each<R>(

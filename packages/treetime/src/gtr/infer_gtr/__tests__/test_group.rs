@@ -6,8 +6,9 @@ mod tests {
   };
   use crate::pretty_assert_ulps_eq;
   use crate::progress::NoopProgress;
+  use crate::test_utils::{changing_counts, changing_other_counts, unchanging_counts};
   use eyre::Report;
-  use helpers::{changing, changing_other, offdiagonal_ratios, stored_gtr, without_changes};
+  use helpers::{offdiagonal_ratios, stored_gtr};
   use ndarray::{Array1, array};
   use pretty_assertions::assert_ne;
 
@@ -22,7 +23,7 @@ mod tests {
       pc: 0.0,
       ..InferGtrOptions::default()
     };
-    let counts = changing();
+    let counts = changing_counts();
     let pooled = MutationCounts {
       nij: 2.0 * &counts.nij,
       Ti: 2.0 * &counts.Ti,
@@ -46,7 +47,7 @@ mod tests {
 
   #[test]
   fn test_shared_fit_adds_the_pseudocount_once() -> Result<(), Report> {
-    let counts = changing();
+    let counts = changing_counts();
     let empty = MutationCounts {
       nij: 0.0 * &counts.nij,
       Ti: 0.0 * &counts.Ti,
@@ -73,7 +74,7 @@ mod tests {
       exchange_rates: true,
       frequencies: false,
     };
-    let (first, second) = (changing(), changing_other());
+    let (first, second) = (changing_counts(), changing_other_counts());
 
     let group = infer_gtr_group(&[&first, &second], sharing, &InferGtrOptions::default(), &NoopProgress)?;
     let gtrs = group.iter().map(stored_gtr).collect::<Result<Vec<_>, Report>>()?;
@@ -100,7 +101,7 @@ mod tests {
       exchange_rates: true,
       frequencies: false,
     };
-    let (first, quiet) = (changing(), without_changes());
+    let (first, quiet) = (changing_counts(), unchanging_counts());
 
     let group = infer_gtr_group(&[&first, &quiet], sharing, &InferGtrOptions::default(), &NoopProgress)?;
     let gtrs = group.iter().map(stored_gtr).collect::<Result<Vec<_>, Report>>()?;
@@ -122,7 +123,7 @@ mod tests {
       exchange_rates: false,
       frequencies: true,
     };
-    let (first, second) = (changing(), changing_other());
+    let (first, second) = (changing_counts(), changing_other_counts());
 
     let group = infer_gtr_group(&[&first, &second], sharing, &InferGtrOptions::default(), &NoopProgress)?;
 
@@ -136,44 +137,10 @@ mod tests {
   }
 
   mod helpers {
-    use super::{GTR, InferGtrResult, MutationCounts};
+    use super::{GTR, InferGtrResult};
     use eyre::Report;
     use itertools::Itertools;
-    use ndarray::{Array1, Array2, array};
-
-    pub(super) fn changing() -> MutationCounts {
-      MutationCounts {
-        nij: array![
-          [0.0, 1.0, 2.0, 1.0],
-          [1.0, 0.0, 3.0, 2.0],
-          [2.0, 3.0, 0.0, 1.0],
-          [2.0, 3.0, 3.0, 0.0]
-        ],
-        Ti: array![12.0, 20.0, 14.0, 12.4],
-        root_state: array![3.0, 2.0, 3.0, 4.0],
-      }
-    }
-
-    pub(super) fn changing_other() -> MutationCounts {
-      MutationCounts {
-        nij: array![
-          [0.0, 6.0, 1.0, 0.0],
-          [4.0, 0.0, 1.0, 5.0],
-          [1.0, 0.0, 0.0, 7.0],
-          [0.0, 4.0, 6.0, 0.0]
-        ],
-        Ti: array![30.0, 8.0, 9.0, 21.0],
-        root_state: array![6.0, 1.0, 1.0, 4.0],
-      }
-    }
-
-    pub(super) fn without_changes() -> MutationCounts {
-      MutationCounts {
-        nij: Array2::zeros((4, 4)),
-        Ti: array![10.0, 10.0, 10.0, 10.0],
-        root_state: array![2.0, 2.0, 2.0, 2.0],
-      }
-    }
+    use ndarray::{Array1, Array2};
 
     pub(super) fn stored_gtr(result: &InferGtrResult) -> Result<GTR, Report> {
       GTR::builder()

@@ -144,11 +144,12 @@ mod tests {
     use crate::partition::create::{PartitionInput, Representation, build_marginal_partitions};
     use crate::partition::marginal::reconstruction::MarginalReconstruction;
     use crate::partition::rate_rule::RateRule;
-    use crate::partition::split::ModelSettings;
+    use crate::partition::share::{ShareGroup, ShareReason};
     use crate::progress::{LogLevel, NoopProgress};
     use crate::test_utils::{RecordingLog, TestDataset, leaf_seq_inputs};
     use eyre::Report;
     use itertools::{Itertools, izip};
+    use std::num::NonZeroUsize;
     use treetime_graph::graph::Graph;
     use treetime_graph::key_map::EdgeMap;
     use treetime_graph::scope::Inheritance;
@@ -157,7 +158,7 @@ mod tests {
     use treetime_primitives::{AlignmentRecord, LogLh};
     use treetime_utils::make_internal_report;
 
-    const GAMMA_CATEGORIES: usize = 4;
+    const GAMMA_CATEGORIES: NonZeroUsize = NonZeroUsize::new(4).unwrap();
 
     const ROUNDS_MESSAGE: &str = ": substitution rates and gamma shape estimated together in ";
 
@@ -274,18 +275,25 @@ mod tests {
         .map(|(model, records)| PartitionInput {
           model,
           rate: RateRule::Estimated,
+          gamma_categories: GAMMA_CATEGORIES,
           inheritance: Inheritance::ALL,
           alphabet: alphabet.clone(),
           nodes: leaf_seq_inputs(&parse.graph, &parse.names, records.clone()),
         })
         .collect_vec();
+      let share_groups = if case.shared.is_empty() {
+        vec![]
+      } else {
+        vec![ShareGroup {
+          members: (0..case.partitions.len()).collect(),
+          params: case.shared,
+          reason: ShareReason::Given { group: 1 },
+        }]
+      };
       let reconstructions = build_marginal_partitions(
         case.representation,
         inputs,
-        ModelSettings {
-          gamma_categories: GAMMA_CATEGORIES,
-          shared: case.shared,
-        },
+        &share_groups,
         &parse.graph,
         &branch_lengths,
         &NoopProgress,
@@ -348,7 +356,9 @@ mod tests {
           .map(|(member, model)| {
             log_lh(
               member,
-              &model.clone().with_gamma(GammaRates::new(GAMMA_CATEGORIES, shape)?),
+              &model
+                .clone()
+                .with_gamma(GammaRates::new(GAMMA_CATEGORIES.get(), shape)?),
             )
           })
           .collect()

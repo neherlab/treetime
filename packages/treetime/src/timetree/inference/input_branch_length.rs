@@ -1,11 +1,11 @@
 use crate::branch_lengths::{branch_lengths_or_zero, one_mutation};
 use crate::gtr::get_gtr::{GtrModel, GtrModelName, JC69Params, log_gtr};
 use crate::gtr::partition_model::PartitionModel;
-use crate::gtr::shared_params::SharedParams;
 use crate::optimize::partition_rates::scale_rates_to_unit_mean;
 use crate::partition::create::Representation;
 use crate::partition::resolve::{PartitionLayout, model_alphabet};
 use crate::partition::set::{PartitionSet, build_partition_set};
+use crate::partition::share::ShareGroup;
 use crate::partition::split::{AlignmentInfo, SplitInput};
 use crate::progress::LogSink;
 use crate::timetree::inference::runner::GRID_POINTS;
@@ -61,21 +61,20 @@ pub(crate) fn input_branch_model(
       let SplitInput {
         alignments,
         partitions,
-        models,
+        share_groups,
       } = split;
-      let shared = models.shared;
       let reconstruction = build_partition_set(
         representation,
         graph,
         partitions,
-        models,
+        &share_groups,
         &branch_lengths_or_zero(branch_lengths),
         log,
       )?;
       let fit = InputModelFit {
         alignments,
         model_names,
-        shared,
+        share_groups,
         models: fitted_partitions(&reconstruction)?,
         reconstruction,
       };
@@ -97,7 +96,7 @@ pub(crate) struct InputBranchSetup {
 pub(crate) struct InputModelFit {
   pub alignments: Vec<AlignmentInfo>,
   pub model_names: Vec<GtrModelName>,
-  pub shared: SharedParams,
+  pub share_groups: Vec<ShareGroup>,
   pub models: Vec<FittedPartition>,
   pub reconstruction: PartitionSet,
 }

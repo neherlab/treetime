@@ -2,7 +2,8 @@ use crate::commands::shared::argument_error::argument_error;
 use crate::commands::shared::dependent_settings::check_applies;
 use deser::{Deserialize, Serialize};
 use eyre::Report;
-use itertools::Itertools;
+use itertools::{Itertools, izip};
+use maplit::btreeset;
 use schemars::JsonSchema;
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
@@ -10,6 +11,7 @@ use std::path::PathBuf;
 use treetime::alphabet::alphabet::AlphabetName;
 use treetime::gtr::get_gtr::GtrModel;
 use treetime::partition::resolve::PartitionEntry;
+use treetime::partition::rules::CodonPosition;
 use treetime::partition::sites::site_ranges_from_columns;
 use treetime::progress::{LogSink, RunWarning, RunWarningKind};
 use treetime_io::gff::{GffCdsAnnotation, GffCdsFeature, GffStrand};
@@ -114,8 +116,8 @@ pub fn codon_position_entries(
     .map(|(alignment, number)| {
       let owners = owned_sites(alignment, number)?;
       warn_cdses_without_sites(&owners, number, n_alignments, log);
-      let groups = (1..=3)
-        .map(|position| {
+      let groups = izip!(1.., CodonPosition::ALL)
+        .map(|(position, codon_position)| {
           let columns = owners
             .sites
             .iter()
@@ -123,7 +125,7 @@ pub fn codon_position_entries(
             .filter(|(_, owner)| owner.is_some_and(|owner| owner.codon_position == position))
             .map(|(column, _)| column)
             .collect::<BTreeSet<usize>>();
-          (format!("cp{position}"), columns)
+          (format!("cp{position}"), columns, btreeset! {codon_position})
         })
         .collect_vec();
       Ok(scheme_entries(
@@ -163,9 +165,10 @@ pub fn gene_entries(
           (
             owners.ranked[cds].label.clone(),
             columns.into_iter().collect::<BTreeSet<usize>>(),
+            whole_codons(),
           )
         })
-        .sorted_by_key(|(_, columns)| columns.first().copied())
+        .sorted_by_key(|(_, columns, _)| columns.first().copied())
         .collect_vec();
       Ok(scheme_entries(
         groups,
@@ -182,28 +185,35 @@ pub fn gene_entries(
 }
 
 fn scheme_entries(
-  groups: Vec<(String, BTreeSet<usize>)>,
+  groups: Vec<(String, BTreeSet<usize>, BTreeSet<CodonPosition>)>,
   noncoding: bool,
   alignment: usize,
   n_alignments: usize,
   model: &GtrModel,
 ) -> Vec<PartitionEntry> {
-  let explicit = groups
-    .into_iter()
-    .filter(|(_, columns)| !columns.is_empty())
-    .map(|(name, columns)| PartitionEntry {
-      name: Some(entry_name(&name, alignment, n_alignments)),
-      alignment: Some(alignment),
-      sites: Some(site_ranges_from_columns(&columns)),
-      model: model.clone(),
-    });
+  let explicit =
+    groups
+      .into_iter()
+      .filter(|(_, columns, _)| !columns.is_empty())
+      .map(|(name, columns, codon_positions)| PartitionEntry {
+        name: Some(entry_name(&name, alignment, n_alignments)),
+        alignment: Some(alignment),
+        sites: Some(site_ranges_from_columns(&columns)),
+        model: model.clone(),
+        codon_positions: Some(codon_positions),
+      });
   let rest = noncoding.then(|| PartitionEntry {
     name: Some(entry_name(NONCODING, alignment, n_alignments)),
     alignment: Some(alignment),
     sites: None,
     model: model.clone(),
+    codon_positions: Some(whole_codons()),
   });
   explicit.chain(rest).collect()
+}
+
+fn whole_codons() -> BTreeSet<CodonPosition> {
+  CodonPosition::ALL.into_iter().collect()
 }
 
 fn check_scheme_entries(entries: &[PartitionEntry]) -> Result<(), Report> {

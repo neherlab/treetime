@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
   use crate::alphabet::alphabet::AlphabetName;
+  use crate::gtr::gamma::NO_RATE_VARIATION;
   use crate::gtr::get_gtr::{F81Params, GtrModel, GtrModelName};
   use crate::partition::resolve::{
     PartitionEntry, PartitionPlan, ResolvedLayouts, ResolvedPartitions, resolve_partition_layouts, resolve_partitions,
@@ -23,15 +24,17 @@ mod tests {
           PartitionPlan {
             layout: layout(1, None, 1, &[0, 1, 2]),
             model: model.clone(),
+            gamma_categories: NO_RATE_VARIATION,
           },
           PartitionPlan {
             layout: layout(2, None, 2, &[0, 1]),
             model: model.clone(),
+            gamma_categories: NO_RATE_VARIATION,
           },
         ],
         duplicate_names: vec![],
       },
-      resolve_partitions(NO_ENTRIES, &[3, 2], &model, Some(AlphabetName::Nuc))?
+      resolve_partitions(NO_ENTRIES, &[3, 2], &model, Some(AlphabetName::Nuc), NO_RATE_VARIATION)?
     );
     Ok(())
   }
@@ -51,18 +54,22 @@ mod tests {
           PartitionPlan {
             layout: layout(1, Some("cp1"), 1, &[3, 6, 9]),
             model: GtrModel::Infer,
+            gamma_categories: NO_RATE_VARIATION,
           },
           PartitionPlan {
             layout: layout(2, Some("cp2"), 1, &[4, 7, 10]),
             model: GtrModel::Infer,
+            gamma_categories: NO_RATE_VARIATION,
           },
           PartitionPlan {
             layout: layout(3, Some("cp3"), 1, &[5, 8, 11]),
             model: hky85,
+            gamma_categories: NO_RATE_VARIATION,
           },
           PartitionPlan {
             layout: layout(4, Some("noncoding"), 1, &[0, 1, 2]),
             model: GtrModel::Infer,
+            gamma_categories: NO_RATE_VARIATION,
           },
         ],
         duplicate_names: vec![],
@@ -71,7 +78,8 @@ mod tests {
         &entries,
         &[12],
         &GtrModel::from(GtrModelName::JC69),
-        Some(AlphabetName::Nuc)
+        Some(AlphabetName::Nuc),
+        NO_RATE_VARIATION
       )?
     );
     Ok(())
@@ -159,7 +167,7 @@ mod tests {
     #[case] alphabet: AlphabetName,
     #[case] expected: &str,
   ) {
-    assert_error!(resolve_partitions(NO_ENTRIES, &[30], &GtrModel::from(model), Some(alphabet)), expected);
+    assert_error!(resolve_partitions(NO_ENTRIES, &[30], &GtrModel::from(model), Some(alphabet), NO_RATE_VARIATION), expected);
   }
 
   #[rustfmt::skip]
@@ -172,7 +180,7 @@ mod tests {
     #[case] alphabet: Option<AlphabetName>,
     #[case] expected: &str,
   ) {
-    assert_error!(resolve_partitions(NO_ENTRIES, &[], &GtrModel::from(model), alphabet), expected);
+    assert_error!(resolve_partitions(NO_ENTRIES, &[], &GtrModel::from(model), alphabet, NO_RATE_VARIATION), expected);
   }
 
   #[rustfmt::skip]
@@ -188,7 +196,7 @@ mod tests {
   ) -> Result<(), Report> {
     assert_eq!(
       ResolvedPartitions { plans: vec![], duplicate_names: vec![] },
-      resolve_partitions(NO_ENTRIES, &[], &GtrModel::from(model), alphabet)?
+      resolve_partitions(NO_ENTRIES, &[], &GtrModel::from(model), alphabet, NO_RATE_VARIATION)?
     );
     Ok(())
   }
@@ -200,7 +208,13 @@ mod tests {
       named("cp3", entry(None, None, GtrModel::from(GtrModelName::HKY85))),
     ];
     assert_error!(
-      resolve_partitions(&entries, &[30], &GtrModel::Infer, Some(AlphabetName::Aa)),
+      resolve_partitions(
+        &entries,
+        &[30],
+        &GtrModel::Infer,
+        Some(AlphabetName::Aa),
+        NO_RATE_VARIATION
+      ),
       "partition 2 'cp3' has the model hky85, which needs the alphabet nuc because it sets rates between nucleotides, \
        but the alphabet is aa"
     );
@@ -220,7 +234,7 @@ mod tests {
     #[case] alphabet: AlphabetName,
     #[case] n_states: Option<usize>,
   ) -> Result<(), Report> {
-    let ResolvedPartitions { plans, .. } = resolve_partitions(NO_ENTRIES, &[30], &GtrModel::from(model), Some(alphabet))?;
+    let ResolvedPartitions { plans, .. } = resolve_partitions(NO_ENTRIES, &[30], &GtrModel::from(model), Some(alphabet), NO_RATE_VARIATION)?;
     let built = plans
       .iter()
       .filter(|plan| !plan.model.is_infer())
@@ -238,7 +252,13 @@ mod tests {
     });
     let entries = [named("protein", entry(None, None, f81))];
     assert_error!(
-      resolve_partitions(&entries, &[30], &GtrModel::Infer, Some(AlphabetName::Aa)),
+      resolve_partitions(
+        &entries,
+        &[30],
+        &GtrModel::Infer,
+        Some(AlphabetName::Aa),
+        NO_RATE_VARIATION
+      ),
       "partition 1 'protein' has the model f81 with 4 values in pi, but the alphabet aa has 21 states, so pi needs 21"
     );
   }
@@ -254,6 +274,7 @@ mod tests {
         alignment,
         sites: sites.map(|sites| sites.iter().map(|text| text.parse::<SiteRange>().unwrap()).collect()),
         model,
+        codon_positions: None,
       }
     }
 

@@ -57,6 +57,7 @@ pub(crate) fn run_segment_timetree_command(
       tree,
       sources,
       partitions,
+      share_groups,
     },
     scopes,
   ) = read_tree_input_and_sources(
@@ -77,7 +78,7 @@ pub(crate) fn run_segment_timetree_command(
     branch_lengths,
     ..
   } = tree;
-  log_partitions(&partitions, log);
+  log_partitions(&partitions, &share_groups, log);
   let dates = read_input_dates(&args.dates, &graph, &names, log)?;
   let params = SegmentTimetreeParams {
     dense: args.sequence_model.dense,
@@ -95,7 +96,7 @@ pub(crate) fn run_segment_timetree_command(
     sequences: SequenceInput {
       alignments: sources.into_iter().map(|source| source.source).collect(),
       partitions,
-      models: args.sequences.models,
+      share_groups: share_groups.clone(),
     },
     dates,
     branch_lengths,
@@ -114,7 +115,7 @@ pub(crate) fn run_segment_timetree_command(
         rate: clock_rate,
         relaxed: false,
       }),
-      args.sequences.models.shared,
+      &share_groups,
     )?,
     "no GTR model was fitted",
     log,

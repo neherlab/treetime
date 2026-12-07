@@ -2,9 +2,8 @@ use crate::alphabet::alphabet::{Alphabet, AlphabetName};
 use crate::gtr::gamma::{GammaRates, INITIAL_GAMMA_SHAPE};
 use crate::gtr::get_gtr::{GtrModel, log_gtr};
 use crate::gtr::gtr::GTR;
-use crate::gtr::infer_gtr::common::{GtrSharing, InferGtrOptions, infer_gtr_group};
+use crate::gtr::infer_gtr::common::InferGtrOptions;
 use crate::gtr::partition_model::PartitionModel;
-use crate::gtr::shared_params::SharedParams;
 use crate::partition::algo::infer_dense::infer_dense;
 use crate::partition::fitch::gtr_inference::{get_mutation_counts_fitch, gtr_from_inference, infer_gtr_fitch};
 use crate::partition::fitch::partition::PartitionFitch;
@@ -13,16 +12,17 @@ use crate::partition::marginal::dense::partition::PartitionMarginalDense;
 use crate::partition::marginal::reconstruction::{DenseReconstruction, MarginalReconstruction, SparseReconstruction};
 use crate::partition::rate_rule::RateRule;
 use crate::partition::resolve::PartitionLayout;
-use crate::partition::split::ModelSettings;
+use crate::partition::share::{ShareGroup, infer_gtr_in_groups, shape_group_of};
 use crate::progress::LogSink;
 use crate::seq::alignment::NodeSeqInput;
 use eyre::Report;
 use itertools::{Itertools, izip};
+use std::num::NonZeroUsize;
 use std::sync::Arc;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::scope::{EdgeScopes, Inheritance};
-use treetime_utils::{make_error, make_internal_report};
+use treetime_utils::{make_error, make_internal_error, make_internal_report};
 
 #[expect(
   clippy::too_many_arguments,
@@ -32,7 +32,7 @@ pub(crate) fn build_marginal_partition(
   representation: Representation,
   model: &GtrModel,
   rate: RateRule,
-  gamma_categories: usize,
+  gamma_categories: NonZeroUsize,
   graph: &Graph,
   alphabet: Alphabet,
   node_inputs: NodeMap<NodeSeqInput>,
@@ -42,15 +42,12 @@ pub(crate) fn build_marginal_partition(
   let input = PartitionInput {
     model,
     rate,
+    gamma_categories,
     inheritance: Inheritance::ALL,
     alphabet,
     nodes: node_inputs,
   };
-  let models = ModelSettings {
-    gamma_categories,
-    shared: SharedParams::default(),
-  };
-  build_marginal_partitions(representation, vec![input], models, graph, branch_lengths, log)?
+  build_marginal_partitions(representation, vec![input], &[], graph, branch_lengths, log)?
     .pop()
     .ok_or_else(|| make_internal_report!("Building one partition returned no reconstruction"))
 }
@@ -58,24 +55,23 @@ pub(crate) fn build_marginal_partition(
 pub(crate) fn build_marginal_partitions(
   representation: Representation,
   inputs: Vec<PartitionInput<'_>>,
-  models: ModelSettings,
+  share_groups: &[ShareGroup],
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
   log: &dyn LogSink,
 ) -> Result<Vec<MarginalReconstruction>, Report> {
-  let gamma = GammaRates::new(models.gamma_categories, INITIAL_GAMMA_SHAPE)?;
   let prepared = inputs
     .into_iter()
     .map(|input| PreparedPartition::new(representation, input, graph))
     .collect::<Result<Vec<_>, Report>>()?;
-  let gtrs = fit_models(&prepared, models.shared, graph, branch_lengths, log)?;
-  izip!(prepared, gtrs)
-    .map(|(prepared, gtr)| {
+  let gtrs = fit_models(&prepared, share_groups, graph, branch_lengths, log)?;
+  izip!(0.., prepared, gtrs)
+    .map(|(index, prepared, gtr)| {
       let model = if let Some(given) = prepared.model.given_gamma() {
         PartitionModel::new(gtr, given.clone())
       } else {
-        let shared_shape = models.shared.gamma_shape && prepared.model.is_infer();
-        PartitionModel::new(gtr, gamma.clone()).with_shared_shape(shared_shape)
+        let gamma = GammaRates::new(prepared.gamma_categories.get(), INITIAL_GAMMA_SHAPE)?;
+        PartitionModel::new(gtr, gamma).with_shape_group(shape_group_of(share_groups, index))
       };
       prepared.seed(model, graph)
     })
@@ -130,7 +126,7 @@ fn sparse_from_fitch(
 
 fn fit_models(
   prepared: &[PreparedPartition<'_>],
-  shared: SharedParams,
+  share_groups: &[ShareGroup],
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
   log: &dyn LogSink,
@@ -140,25 +136,18 @@ fn fit_models(
     .enumerate()
     .filter_map(|(index, prepared)| Some((index, prepared.inferred_fitch()?)))
     .collect_vec();
-  let sharing = GtrSharing {
-    exchange_rates: shared.exchange_rates,
-    frequencies: shared.frequencies,
-  };
+  let counts = inferred
+    .iter()
+    .map(|(index, fitch)| Ok((*index, get_mutation_counts_fitch(graph, fitch, branch_lengths)?)))
+    .collect::<Result<Vec<_>, Report>>()?;
+  let counts = counts.iter().map(|(index, counts)| (*index, counts)).collect_vec();
+  let results = infer_gtr_in_groups(&counts, share_groups, &InferGtrOptions::default(), log)?;
   let mut fits: Vec<Option<GTR>> = vec![None; prepared.len()];
-  if inferred.len() >= 2 && shared.shares_rate_matrix() {
-    let counts = inferred
-      .iter()
-      .map(|(_, fitch)| get_mutation_counts_fitch(graph, fitch, branch_lengths))
-      .collect::<Result<Vec<_>, Report>>()?;
-    let counts = counts.iter().collect_vec();
-    let results = infer_gtr_group(&counts, sharing, &InferGtrOptions::default(), log)?;
-    for ((index, fitch), result) in izip!(&inferred, results) {
-      fits[*index] = Some(gtr_from_inference(fitch, result)?);
+  for ((index, fitch), (result_index, result)) in izip!(&inferred, results) {
+    if *index != result_index {
+      return make_internal_error!("The model fit of partition {index} returned the model of partition {result_index}");
     }
-  } else {
-    for (index, fitch) in &inferred {
-      fits[*index] = Some(infer_gtr_fitch(fitch, graph, branch_lengths, log)?);
-    }
+    fits[*index] = Some(gtr_from_inference(fitch, result)?);
   }
   izip!(prepared, fits)
     .map(|(prepared, fit)| match fit {
@@ -198,6 +187,7 @@ fn named_gtr(model: &GtrModel, alphabet: AlphabetName, log: &dyn LogSink) -> Res
 struct PreparedPartition<'a> {
   model: &'a GtrModel,
   rate: RateRule,
+  gamma_categories: NonZeroUsize,
   data: PreparedData,
 }
 
@@ -206,6 +196,7 @@ impl<'a> PreparedPartition<'a> {
     let PartitionInput {
       model,
       rate,
+      gamma_categories,
       inheritance,
       alphabet,
       nodes,
@@ -220,7 +211,12 @@ impl<'a> PreparedPartition<'a> {
       ),
       Representation::Dense => PreparedData::Dense(alphabet, nodes, inheritance),
     };
-    Ok(Self { model, rate, data })
+    Ok(Self {
+      model,
+      rate,
+      gamma_categories,
+      data,
+    })
   }
 
   fn inferred_fitch(&self) -> Option<&PartitionFitch> {
@@ -261,6 +257,7 @@ impl<'a> PreparedPartition<'a> {
 pub(crate) struct PartitionInput<'a> {
   pub(crate) model: &'a GtrModel,
   pub(crate) rate: RateRule,
+  pub(crate) gamma_categories: NonZeroUsize,
   pub(crate) inheritance: Inheritance,
   pub(crate) alphabet: Alphabet,
   pub(crate) nodes: NodeMap<NodeSeqInput>,

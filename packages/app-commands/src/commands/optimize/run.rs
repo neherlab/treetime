@@ -40,6 +40,7 @@ pub fn run_optimize(
       tree,
       sources,
       partitions,
+      share_groups,
     },
     scopes,
   ) = read_tree_input_and_sources(
@@ -57,11 +58,11 @@ pub fn run_optimize(
     branch_lengths,
     ..
   } = tree;
-  log_partitions(&partitions, log);
+  log_partitions(&partitions, &share_groups, log);
   let sequences = SequenceInput {
     alignments: sources.into_iter().map(|source| source.source).collect(),
     partitions,
-    models: args.sequences.models,
+    share_groups: share_groups.clone(),
   };
 
   let params = OptimizeParams {
@@ -97,7 +98,7 @@ pub fn run_optimize(
     &results,
     BranchLengthUnit::SubstitutionsPerSite,
     None,
-    args.sequences.models.shared,
+    &share_groups,
   )?;
   let topology_order = args.topology_order.resolve(&graph, &names, None, args.newick_dialect)?;
   topology_order.apply(&mut graph, &names, &branch_lengths)?;

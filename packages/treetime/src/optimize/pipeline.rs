@@ -211,7 +211,7 @@ fn prepare_partitions(
   let SplitInput {
     alignments,
     partitions,
-    models,
+    share_groups,
   } = split;
   let inheritances = segment_inheritances(
     scopes,
@@ -223,7 +223,7 @@ fn prepare_partitions(
     graph,
     partitions,
     inheritances,
-    models,
+    &share_groups,
     &branch_lengths_or_zero(branch_lengths),
     log,
   )?;

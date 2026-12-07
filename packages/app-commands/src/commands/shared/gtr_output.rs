@@ -8,15 +8,15 @@ use schemars::JsonSchema;
 use std::path::PathBuf;
 use treetime::gtr::get_gtr::{
   AlignmentModel, BranchLengthUnit, ClockOutput, GammaOutput, GtrModelName, GtrOutput, ModelEntry, ModelOutput,
-  SequenceModel, TraitModel, model_states,
+  SequenceModel, ShareGroupOutput, TraitModel, model_states,
 };
 use treetime::gtr::gtr::GTR;
-use treetime::gtr::shared_params::SharedParams;
 use treetime::partition::result::{AlignmentResult, PartitionResult};
+use treetime::partition::share::ShareGroup;
 use treetime::progress::LogSink;
 use treetime_schema::{schema_defaults, skip_serializing_optionals};
 use treetime_utils::io::json::{JsonPretty, json_write_file};
-use treetime_utils::make_internal_error;
+use treetime_utils::{make_internal_error, make_internal_report};
 
 #[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize)]
 #[deser(skip_serializing_optionals)]
@@ -52,7 +52,7 @@ pub(crate) fn partition_models(
   alignments: &[AlignmentResult],
   branch_length_unit: BranchLengthUnit,
   clock: Option<ClockOutput>,
-  shared: SharedParams,
+  share_groups: &[ShareGroup],
 ) -> Result<ModelOutput, Report> {
   let models = partitions
     .iter()
@@ -91,12 +91,35 @@ pub(crate) fn partition_models(
       indel_rate: alignment.indel_rate,
     })
     .collect();
+  let shared_params = share_groups
+    .iter()
+    .map(|group| share_group_output(group, partitions))
+    .try_collect()?;
   Ok(ModelOutput {
     branch_length_unit: Some(branch_length_unit),
     clock,
     alignments,
     models,
-    shared_params: Some(shared.params()),
+    shared_params: Some(shared_params),
+  })
+}
+
+fn share_group_output(group: &ShareGroup, partitions: &[PartitionResult]) -> Result<ShareGroupOutput, Report> {
+  let partitions = group
+    .members
+    .iter()
+    .map(|&member| {
+      partitions.get(member).map(|partition| partition.number).ok_or_else(|| {
+        make_internal_report!(
+          "A share group holds partition index {member}, but the run returned {} partitions",
+          partitions.len()
+        )
+      })
+    })
+    .try_collect()?;
+  Ok(ShareGroupOutput {
+    partitions,
+    params: group.params.params(),
   })
 }
 

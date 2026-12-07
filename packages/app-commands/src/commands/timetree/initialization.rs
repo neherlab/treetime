@@ -6,6 +6,7 @@ use crate::commands::timetree::args::{TreetimeTimetreeArgs, check_branch_length_
 use crate::commands::timetree::branch_length_mode::{ResolvedBranchLengthMode, resolve_branch_length_mode};
 use eyre::{Report, WrapErr};
 use treetime::partition::resolve::PartitionPlan;
+use treetime::partition::share::ShareGroup;
 use treetime::progress::LogSink;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
@@ -30,6 +31,7 @@ pub(crate) fn load_input_data(args: &TreetimeTimetreeArgs, log: &dyn LogSink) ->
   let SequenceSources {
     alignments: sequences,
     partitions,
+    share_groups,
   } = args
     .sequences
     .read_partitions(&args.sequence_model.model, &graph, &names, log)?;
@@ -44,6 +46,7 @@ pub(crate) fn load_input_data(args: &TreetimeTimetreeArgs, log: &dyn LogSink) ->
     input_leaf_order,
     sequences,
     partitions,
+    share_groups,
     dates,
   })
 }
@@ -56,5 +59,6 @@ pub(crate) struct InputData {
   pub input_leaf_order: Vec<GraphNodeKey>,
   pub sequences: Vec<AlignmentSource>,
   pub partitions: Vec<PartitionPlan>,
+  pub share_groups: Vec<ShareGroup>,
   pub dates: NodeMap<DateConstraint>,
 }

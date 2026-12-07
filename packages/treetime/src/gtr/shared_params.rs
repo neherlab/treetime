@@ -1,5 +1,6 @@
 use deser::{Deserialize, Serialize};
 use schemars::JsonSchema;
+use strum_macros::Display;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SharedParams {
@@ -40,10 +41,15 @@ impl SharedParams {
   pub const fn shares_rate_matrix(self) -> bool {
     self.exchange_rates || self.frequencies
   }
+
+  pub const fn is_empty(self) -> bool {
+    !(self.shares_rate_matrix() || self.gamma_shape)
+  }
 }
 
-/// Model parameter that the partitions with an inferred model share.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+/// Model parameter that the partitions of a share group have in common.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Display, Serialize, Deserialize, JsonSchema)]
+#[strum(serialize_all = "kebab-case")]
 #[deser(rename_all = "kebab-case")]
 #[schemars(rename_all = "kebab-case")]
 pub enum SharedParam {
