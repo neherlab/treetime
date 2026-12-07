@@ -82,6 +82,7 @@ pub fn build_augur_node_data_ancestral(
       end: Some(i64::try_from(alignment_length)?),
       strand: Some("+".to_owned()),
       entry_type: Some("source".to_owned()),
+      gene: None,
       segments: None,
       other: BTreeMap::new(),
     }),

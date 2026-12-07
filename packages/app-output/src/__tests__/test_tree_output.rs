@@ -101,6 +101,22 @@ pub(super) mod tests {
   }
 
   #[test]
+  fn test_tree_output_auspice_cds_carries_the_gene_link() -> Result<(), Report> {
+    let setup = ancestral_setup(Mutations::AminoAcid)?;
+    let auspice = auspice_tree_of(&ancestral_graph(&setup), CommandKind::Ancestral)?;
+    let gene = auspice
+      .data
+      .meta
+      .genome_annotations
+      .as_ref()
+      .and_then(|annotations| annotations.cdses.get("S"))
+      .and_then(|cds| cds.gene.as_deref());
+
+    assert_eq!(Some("spike"), gene);
+    Ok(())
+  }
+
+  #[test]
   fn test_tree_output_auspice_omits_amino_acid_tracks_without_mutations() -> Result<(), Report> {
     let mut setup = ancestral_setup(Mutations::AminoAcid)?;
     let a_key = node_key(&setup.topology, "A");

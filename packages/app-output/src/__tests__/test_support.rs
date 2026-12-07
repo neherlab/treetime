@@ -173,6 +173,7 @@ pub(crate) mod tests {
           end: Some(3),
           strand: Some(o!("+")),
           entry_type: Some(o!("CDS")),
+          gene: Some(o!("spike")),
           ..AugurNodeDataJsonAnnotationEntry::default()
         },
       }

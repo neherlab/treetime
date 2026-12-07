@@ -259,6 +259,7 @@ fn cds_annotation(cds: &Cds) -> Result<AugurNodeDataJsonAnnotationEntry, Report>
   other.insert("seqid".to_owned(), cds.sequence.as_str().into());
   let strand = Some(cds.strand.symbol().to_owned());
   let entry_type = Some("CDS".to_owned());
+  let gene = cds.gene.as_ref().map(|link| link.gene.clone());
 
   if let [seg] = cds.segments.as_slice() {
     return Ok(AugurNodeDataJsonAnnotationEntry {
@@ -266,6 +267,7 @@ fn cds_annotation(cds: &Cds) -> Result<AugurNodeDataJsonAnnotationEntry, Report>
       end: Some(i64::try_from(seg.end)?),
       strand,
       entry_type,
+      gene,
       segments: None,
       other,
     });
@@ -288,6 +290,7 @@ fn cds_annotation(cds: &Cds) -> Result<AugurNodeDataJsonAnnotationEntry, Report>
     end: None,
     strand,
     entry_type,
+    gene,
     segments: Some(segments),
     other,
   })

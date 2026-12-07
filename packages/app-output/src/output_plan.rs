@@ -255,7 +255,7 @@ impl PathPlaceholder {
   const fn several_values_reason(self) -> &'static str {
     match self {
       Self::Alignment => "the run has several alignment files",
-      Self::Cds => "reconstructing several CDSes",
+      Self::Cds => "reconstructing several CDSs",
     }
   }
 }

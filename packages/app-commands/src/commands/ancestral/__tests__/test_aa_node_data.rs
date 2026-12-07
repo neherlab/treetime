@@ -1,7 +1,8 @@
 #[cfg(test)]
 mod tests {
   use crate::commands::ancestral::aa_node_data::{
-    cds_names, cds_output_paths, translation_path, validate_aa_args, validate_aa_root_sequence_cdses,
+    cds_names, cds_output_paths, read_gff3_annotations, translation_path, validate_aa_args,
+    validate_aa_root_sequence_cdses,
   };
   use eyre::Report;
   use maplit::btreemap;
@@ -13,6 +14,7 @@ mod tests {
   use tempfile::tempdir;
   use treetime_primitives::Seq;
   use treetime_utils::{assert_error, o, vec_of_owned};
+  use util_augur_node_data_json::AugurNodeDataJsonAnnotationEntry;
 
   const CDS_TEMPLATE: &str = "out/{cds}.fasta";
 
@@ -122,7 +124,7 @@ mod tests {
     assert_error!(
       cds_output_paths(Path::new(template), &vec_of_owned!["S", "ORF1a"]),
       "--output-translations needs the placeholder '{cds}' or '%GENE' in its file name when \
-       reconstructing several CDSes, otherwise the output of each CDS overwrites the same file"
+       reconstructing several CDSs, otherwise the output of each CDS overwrites the same file"
     );
   }
 
@@ -187,5 +189,34 @@ mod tests {
       cds_names(settings.as_object().unwrap()),
       expected.replace("{path}", &gff.display().to_string())
     );
+  }
+
+  #[test]
+  fn test_read_gff3_annotations_carries_the_gene_link() -> Result<(), Report> {
+    let dir = tempdir()?;
+    let gff = dir.path().join("genes.gff");
+    fs::write(
+      &gff,
+      "##gff-version 3\nref\t.\tgene\t1\t9\t.\t+\t.\tID=gene-spike;Name=spike\n\
+       ref\t.\tCDS\t1\t9\t.\t+\t0\tParent=gene-spike;Name=S\nref\t.\tCDS\t10\t18\t.\t+\t0\tName=F\n",
+    )?;
+    let entry = |start: i64, end: i64, gene: Option<&str>| AugurNodeDataJsonAnnotationEntry {
+      start: Some(start),
+      end: Some(end),
+      strand: Some(o!("+")),
+      entry_type: Some(o!("CDS")),
+      gene: gene.map(ToOwned::to_owned),
+      segments: None,
+      other: btreemap! { o!("seqid") => "ref".into() },
+    };
+    let expected = btreemap! {
+      o!("F") => entry(10, 18, None),
+      o!("S") => entry(1, 9, Some("spike")),
+    };
+
+    let actual = read_gff3_annotations(Some(&gff), &[])?;
+
+    assert_eq!(expected, actual);
+    Ok(())
   }
 }

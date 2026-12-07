@@ -27,6 +27,9 @@ pub struct AugurNodeDataJsonAnnotationEntry {
   pub entry_type: Option<String>,
 
   #[deser(skip_serializing_if = Option::is_none)]
+  pub gene: Option<String>,
+
+  #[deser(skip_serializing_if = Option::is_none)]
   pub segments: Option<Vec<AugurNodeDataJsonAnnotationSegment>>,
 
   #[deser(flatten)]

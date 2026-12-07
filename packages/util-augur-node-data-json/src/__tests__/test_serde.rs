@@ -25,6 +25,7 @@ mod tests {
             end: Some(50),
             strand: Some("+".to_owned()),
             entry_type: Some("source".to_owned()),
+            gene: None,
             segments: None,
             other: btreemap! {},
           }),

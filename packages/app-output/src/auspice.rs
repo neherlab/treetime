@@ -442,7 +442,7 @@ fn auspice_cds_annotation(
   };
   Ok(AuspiceGenomeAnnotationCds {
     r#type: annotation.entry_type.clone(),
-    gene: None,
+    gene: annotation.gene.clone(),
     color: None,
     display_name: None,
     description: None,

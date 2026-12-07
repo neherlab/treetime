@@ -133,7 +133,7 @@ mod tests {
     ];
     assert_eq!(
       expected, actual,
-      "the CDSes of data/dengue/20/annotation.gff3 cover the columns 97 to 10269 in one reading frame, of 10723 columns"
+      "the CDSs of data/dengue/20/annotation.gff3 cover the columns 97 to 10269 in one reading frame, of 10723 columns"
     );
     Ok(())
   }
