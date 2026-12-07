@@ -1,5 +1,5 @@
 use crate::command::AppCommand;
-use crate::commands::ancestral::aa_node_data::{cds_output_paths, translation_path};
+use crate::commands::ancestral::aa_node_data::{cds_output_paths, cds_selection_names, translation_path};
 use crate::commands::shared::argument_error::argument_error;
 use crate::commands::shared::dependent_settings::setting_flag;
 use crate::commands::shared::output_args::OutputRequest;
@@ -16,8 +16,6 @@ use treetime_utils::io::fs::absolute_path;
 
 const OUTPUT_ALL_KEY: &str = "output_all";
 
-const CDS_SELECTION_KEY: &str = "cds_selection";
-
 pub(crate) fn check_command_paths(
   command: AppCommand,
   settings: &Map<String, Value>,
@@ -25,7 +23,7 @@ pub(crate) fn check_command_paths(
 ) -> Result<(), Report> {
   let paths = RunPaths::new(run_inputs(command, settings)?, request, &request.resolve()?);
   paths.check_without_cds_names()?;
-  let cdses = listed_cds_names(settings);
+  let cdses = cds_selection_names(settings);
   if cdses.is_empty() {
     return Ok(());
   }
@@ -246,15 +244,6 @@ fn opened_path(path: &Path) -> PathBuf {
     }
     path
   })
-}
-
-fn listed_cds_names(settings: &Map<String, Value>) -> Vec<String> {
-  settings
-    .get(CDS_SELECTION_KEY)
-    .and_then(Value::as_array)
-    .map_or_else(Vec::new, |names| {
-      names.iter().filter_map(Value::as_str).map(ToOwned::to_owned).collect()
-    })
 }
 
 fn setting_paths(value: Option<&Value>) -> Vec<String> {
