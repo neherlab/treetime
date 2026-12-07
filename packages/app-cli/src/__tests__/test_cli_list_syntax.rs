@@ -13,6 +13,7 @@ mod tests {
     ListWithoutCommas { flag: "--relax",               values: Arity::Exactly(2), reason: "it takes exactly two numbers" },
     ListWithoutCommas { flag: "--shared-params",       values: Arity::OnePerFlag, reason: "a share group can be a YAML map, which contains commas" },
     ListWithoutCommas { flag: "--segment-alignments",  values: Arity::OnePerFlag, reason: "an item is a path or a YAML map, which can contain commas" },
+    ListWithoutCommas { flag: "--partitions",          values: Arity::OnePerFlag, reason: "a partition rule is a YAML map, which can contain commas" },
   ];
 
   #[test]

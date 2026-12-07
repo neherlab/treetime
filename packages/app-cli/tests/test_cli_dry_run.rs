@@ -1,6 +1,8 @@
 #[cfg(test)]
 mod tests {
-  use helpers::{ALIGNMENT, Run, TREE, path_in, planned_lines, treetime_in, write_file, yaml_block};
+  use helpers::{
+    ALIGNMENT, ANNOTATION, Run, TREE, comment_lines, path_in, planned_lines, treetime_in, write_file, yaml_block,
+  };
   use indoc::{formatdoc, indoc};
   use pretty_assertions::assert_eq;
   use rstest::rstest;
@@ -159,6 +161,39 @@ mod tests {
     );
   }
 
+  #[test]
+  fn test_cli_dry_run_prints_the_annotation_of_a_translation_run() {
+    let dir = tempdir().unwrap();
+    write_file(dir.path(), "genes.gff3", ANNOTATION);
+    let run = treetime_in(
+      dir.path(),
+      &[
+        "ancestral",
+        "--tree",
+        "tree.nwk",
+        "--alignment",
+        "{path: aln.fasta, annotation: genes.gff3}",
+        "--translations",
+        "tr/{cds}.fasta",
+        "--output-all",
+        "out",
+        "--dry-run",
+      ],
+    );
+    let file = path_in(dir.path(), "genes.gff3");
+    let expected = vec![
+      format!("# CDSs of {file}:"),
+      "#   S: no gene, strand +, 1..9 phase 0 assumed, from CDS rows".to_owned(),
+      format!("# Notes of {file}:"),
+      "#   line 3 'S' (info): phase 0, because a CDS that is complete at its 5' end starts with its start codon"
+        .to_owned(),
+    ];
+    assert_eq!(
+      (Some(0), String::new(), expected),
+      (run.code, run.stderr, comment_lines(&run.stdout))
+    );
+  }
+
   #[rustfmt::skip]
   #[rstest]
   #[case::names_from_annotation(&["--alignment", "{path: aln.fasta, annotation: genes.gff}"], &["aa/{cds}.fasta"])]
@@ -169,6 +204,7 @@ mod tests {
     #[case] expected_translations: &[&str],
   ) {
     let dir = tempdir().unwrap();
+    write_file(dir.path(), "genes.gff", ANNOTATION);
     let args = [
       &["ancestral", "--tree", "tree.nwk", "--translations", "tr/{cds}.fasta"],
       cds_args,
@@ -253,9 +289,17 @@ mod tests {
   #[case::optimize_without_alignment(
     &["optimize", "--tree", "tree.nwk", "--output-all", "out"],
     "--alignment is required: pass one or more FASTA files, or '-' to read standard input")]
+  #[case::ancestral_partition_rule_error(
+    &["ancestral", "--tree", "tree.nwk", "--alignment", "aln.fasta", "--annotation", "genes.gff3",
+      "--partitions", "{cds: [S], codon_positions: [1]}", "--output-all", "out"],
+    "alignment 1: no partition rule selects 6 coding sites, the first at 2 (CDS 'S', codon position 2): add a rule \
+     for them")]
   #[trace]
   fn test_cli_dry_run_reports_the_argument_errors_of_a_run(#[case] args: &[&str], #[case] message: &str) {
     let dir = tempdir().unwrap();
+    write_file(dir.path(), "tree.nwk", TREE);
+    write_file(dir.path(), "aln.fasta", ALIGNMENT);
+    write_file(dir.path(), "genes.gff3", ANNOTATION);
     let expected = Run { code: Some(2), stdout: String::new(), stderr: format!("error: {message}\n") };
     let run = treetime_in(dir.path(), args);
     let dry_run = treetime_in(dir.path(), &[args, &["--dry-run"]].concat());
@@ -348,6 +392,9 @@ mod tests {
 
     pub(crate) const ALIGNMENT: &str = ">A\nACGTACGTAC\n>B\nACGTACGTAA\n>C\nACGAACGTAC\n";
 
+    pub(crate) const ANNOTATION: &str =
+      "##gff-version 3\n##sequence-region seq 1 10\nseq\t.\tCDS\t1\t9\t.\t+\t.\tName=S\n";
+
     #[derive(Debug, PartialEq, Eq)]
     pub(crate) struct Run {
       pub(crate) code: Option<i32>,
@@ -375,6 +422,15 @@ mod tests {
       stdout
         .lines()
         .skip_while(|line| *line != "# Planned output files:")
+        .map(str::to_owned)
+        .collect()
+    }
+
+    pub(crate) fn comment_lines(stdout: &str) -> Vec<String> {
+      stdout
+        .lines()
+        .filter(|line| line.starts_with('#'))
+        .take_while(|line| *line != "# Planned output files:")
         .map(str::to_owned)
         .collect()
     }

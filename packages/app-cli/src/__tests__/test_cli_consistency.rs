@@ -69,7 +69,7 @@ mod tests {
     ),
     (
       "--dry-run",
-      &[Property::Help, Property::Heading],
+      &[Property::Help, Property::LongHelp, Property::Heading],
       "pipeline prints the plan of every step and schema write the files, instead of the settings of one command",
     ),
     (

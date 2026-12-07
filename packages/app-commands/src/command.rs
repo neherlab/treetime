@@ -280,7 +280,7 @@ impl RawConfigVisitor for CliOf {
 }
 
 macro_rules! impl_raw_config {
-  ($raw:ty, $args:ty, $variant:ident) => {
+  ($raw:ty, $args:ty, $variant:ident $(, $cli_only:ident)*) => {
     impl RawConfig for $raw {
       const COMMAND: AppCommand = AppCommand::$variant;
 
@@ -305,6 +305,7 @@ macro_rules! impl_raw_config {
         Self {
           config_args: cli.config_args.clone(),
           jobs_args: cli.jobs_args.clone(),
+          $($cli_only: cli.$cli_only.clone(),)*
           ..self
         }
       }
@@ -320,10 +321,25 @@ macro_rules! impl_raw_config {
   };
 }
 
-impl_raw_config!(TreetimeTimetreeArgsRaw, TreetimeTimetreeArgs, Timetree);
-impl_raw_config!(TreetimeOptimizeArgsRaw, TreetimeOptimizeArgs, Optimize);
+impl_raw_config!(
+  TreetimeTimetreeArgsRaw,
+  TreetimeTimetreeArgs,
+  Timetree,
+  alignment_shorthands
+);
+impl_raw_config!(
+  TreetimeOptimizeArgsRaw,
+  TreetimeOptimizeArgs,
+  Optimize,
+  alignment_shorthands
+);
 impl_raw_config!(TreetimePruneArgsRaw, TreetimePruneArgs, Prune);
-impl_raw_config!(TreetimeAncestralArgsRaw, TreetimeAncestralArgs, Ancestral);
+impl_raw_config!(
+  TreetimeAncestralArgsRaw,
+  TreetimeAncestralArgs,
+  Ancestral,
+  alignment_shorthands
+);
 impl_raw_config!(TreetimeHomoplasyArgsRaw, TreetimeHomoplasyArgs, Homoplasy);
 impl_raw_config!(TreetimeClockArgsRaw, TreetimeClockArgs, Clock);
 impl_raw_config!(TreetimeMugrationArgsRaw, TreetimeMugrationArgs, Mugration);

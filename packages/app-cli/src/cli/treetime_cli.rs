@@ -31,6 +31,7 @@ use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fmt::Debug;
 use std::io;
+use std::mem::take;
 use std::path::PathBuf;
 use std::sync::LazyLock;
 use treetime_utils::init::clap_styles::styles;
@@ -133,10 +134,19 @@ fn resolve_command_config(
   cleared: &BTreeSet<&str>,
 ) -> Result<(), Report> {
   match command {
-    TreetimeCommands::Timetree(args) => overlay_config(args.as_mut(), matches, cleared),
-    TreetimeCommands::Optimize(args) => overlay_config(args, matches, cleared),
+    TreetimeCommands::Timetree(args) => {
+      overlay_config(args.as_mut(), matches, cleared)?;
+      take(&mut args.alignment_shorthands).fold_into(&mut args.alignment.alignment)
+    },
+    TreetimeCommands::Optimize(args) => {
+      overlay_config(args, matches, cleared)?;
+      take(&mut args.alignment_shorthands).fold_into(&mut args.alignment.alignment)
+    },
     TreetimeCommands::Prune(args) => overlay_config(args, matches, cleared),
-    TreetimeCommands::Ancestral(args) => overlay_config(args, matches, cleared),
+    TreetimeCommands::Ancestral(args) => {
+      overlay_config(args, matches, cleared)?;
+      take(&mut args.alignment_shorthands).fold_into(&mut args.alignment.alignment)
+    },
     TreetimeCommands::Clock(args) => overlay_config(args, matches, cleared),
     TreetimeCommands::Homoplasy(args) => overlay_config(args, matches, cleared),
     TreetimeCommands::Mugration(args) => overlay_config(args, matches, cleared),

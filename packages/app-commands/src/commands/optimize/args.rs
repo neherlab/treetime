@@ -1,5 +1,6 @@
 use crate::command::AppCommand;
 use crate::commands::shared::alignment::{AlignmentArgs, alignment_item_paths, check_required_alignment_paths};
+use crate::commands::shared::alignment_shorthands::AlignmentShorthandArgs;
 use crate::commands::shared::alphabet::AlphabetArgs;
 use crate::commands::shared::branch_lengths::{BranchLengthArgs, indel_policy};
 use crate::commands::shared::config::ConfigArgs;
@@ -79,6 +80,7 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
     let TreetimeOptimizeArgsRaw {
       config_args: _,
       alignment: AlignmentArgs { alignment },
+      alignment_shorthands: _,
       tree: TreeArgs { tree },
       segments,
       newick_dialect: TreeDialectArgs { newick_dialect },
@@ -287,6 +289,11 @@ pub struct TreetimeOptimizeArgsRaw {
   #[schemars(flatten)]
   #[deser(flatten)]
   pub alignment: AlignmentArgs,
+
+  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[schemars(skip)]
+  #[deser(skip)]
+  pub alignment_shorthands: AlignmentShorthandArgs,
 
   #[cfg_attr(feature = "clap", clap(flatten))]
   #[schemars(flatten)]

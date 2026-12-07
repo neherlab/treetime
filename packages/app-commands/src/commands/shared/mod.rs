@@ -1,4 +1,5 @@
 pub mod alignment;
+pub mod alignment_shorthands;
 pub mod alphabet;
 pub mod ambiguity;
 pub mod ancestral_trees;
@@ -20,6 +21,7 @@ pub mod mirror_enum;
 pub mod model;
 pub mod output_args;
 pub mod partition;
+pub mod partition_preview;
 pub mod partition_rules;
 pub mod reconstructed_fasta;
 pub mod representation;

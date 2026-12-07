@@ -222,6 +222,8 @@ mod tests {
       schema.as_value().clone()
     }
 
+    const COMMAND_LINE_ONLY_PATHS: &[&str] = &["config", "annotation"];
+
     pub(super) fn path_hinted_args(command: &Command) -> BTreeSet<String> {
       command
         .get_arguments()
@@ -232,7 +234,7 @@ mod tests {
           )
         })
         .map(|arg| arg.get_id().to_string())
-        .filter(|id| id != "config")
+        .filter(|id| !COMMAND_LINE_ONLY_PATHS.contains(&id.as_str()))
         .collect()
     }
   }

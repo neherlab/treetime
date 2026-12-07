@@ -61,6 +61,14 @@ pub enum RunWarningKind {
   DuplicateMetadataNames,
   /// Every site of some CDSs of the annotation is also covered by a longer CDS, which owns the site, so the partition rules make no partition for these CDSs.
   CdsWithoutPartitionSites,
+  /// The annotation reader left out CDSs that failed a check; the other CDSs read, and no partition or translation uses the left-out CDSs.
+  AnnotationCdsRejected,
+  /// In a sequence without CDS rows, the annotation reader made no CDS from some genes, because they failed a check; their sites read as non-coding.
+  AnnotationGeneNotConverted,
+  /// The annotation reader left out peptides that failed a check; no partition uses them.
+  AnnotationPeptideRejected,
+  /// No site of some partitions varies among the tips (one state fits every tip at each site), so the relative rate that the run estimates for such a partition runs to the lower end of its range.
+  PartitionWithoutVariableSites,
   /// The branch-length optimizer did not converge on some edges: it reached its iteration limit, or it stopped at the upper end of its search interval while the likelihood still increased; their lengths may not maximize the likelihood.
   BranchLengthsNotConverged,
   /// Some final dates lie outside the input dates: a tip outside its own input date range, a tip without an input date outside the sampling period (the range from the earliest to the latest input date), or an internal node after the latest input date. The clock alone dates these nodes, as it does for the tips that the clock filter flagged.

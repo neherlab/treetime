@@ -1,6 +1,6 @@
 use crate::commands::shared::alignment::{PairedAlignment, pair_alignment};
 use crate::commands::shared::argument_error::argument_error;
-use crate::commands::shared::partition::{PartitionItem, resolve_items};
+use crate::commands::shared::partition::{PartitionItem, log_partitions, resolve_items};
 use crate::commands::shared::share_groups::share_argument_error;
 use crate::commands::shared::site_model::SiteModel;
 use crate::commands::shared::tree_input::{TreeInput, read_input_tree};
@@ -232,6 +232,8 @@ impl SequenceInputs {
       let share_groups = share_groups(&self.site_model.shared_params, &partitions).map_err(share_argument_error)?;
       (partitions, share_groups)
     };
+    let sources = alignments.iter().map(|alignment| &alignment.source).collect_vec();
+    log_partitions(&partitions, &share_groups, &sources, graph, log)?;
     Ok(SequenceSources {
       alignments,
       partitions,

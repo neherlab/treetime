@@ -1,4 +1,5 @@
 use app_commands::command_config::CommandConfig;
+use app_commands::commands::shared::partition_preview::partition_preview_lines;
 use app_commands::commands::timetree::branch_length_mode::BranchLengthModeCli;
 use app_commands::config::resolve_paths::resolve_config_paths;
 use app_commands::yaml::yaml_document;
@@ -29,10 +30,14 @@ pub(crate) fn dry_run_text(config: &CommandConfig, workdir: &Path) -> Result<Str
   let args = config.args()?;
   let outputs = args.resolve_outputs()?;
   let planned = args.planned_paths(&outputs)?;
+  let partition_lines = partition_preview_lines(&args, &settings)?;
 
   let mut text = yaml_document(&settings)?;
   if is_auto_branch_length_mode(&config) {
     writeln!(text, "{AUTO_MODE_NOTE}")?;
+  }
+  for line in partition_lines {
+    writeln!(text, "# {}", one_line(&line))?;
   }
   writeln!(text, "# Planned output files:")?;
   let conditions = outputs.conditional_selections();

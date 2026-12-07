@@ -1,5 +1,6 @@
 use crate::command::AppCommand;
 use crate::commands::shared::alignment::{AlignmentArgs, AlignmentItem, AlignmentList, alignment_item_paths};
+use crate::commands::shared::alignment_shorthands::AlignmentShorthandArgs;
 use crate::commands::shared::alphabet::AlphabetArgs;
 use crate::commands::shared::ambiguity::{TimetreeAmbiguityArgs, resolve_ambiguity_outputs};
 use crate::commands::shared::argument_error::argument_error;
@@ -114,6 +115,7 @@ impl TryFrom<TreetimeTimetreeArgsRaw> for TreetimeTimetreeArgs {
     let TreetimeTimetreeArgsRaw {
       config_args: _,
       alignment: AlignmentArgs { alignment },
+      alignment_shorthands: _,
       tree: TreeArgs { tree },
       segments,
       newick_dialect: TreeDialectArgs { newick_dialect },
@@ -554,6 +556,11 @@ pub struct TreetimeTimetreeArgsRaw {
   #[schemars(flatten)]
   #[deser(flatten)]
   pub alignment: AlignmentArgs,
+
+  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[schemars(skip)]
+  #[deser(skip)]
+  pub alignment_shorthands: AlignmentShorthandArgs,
 
   #[cfg_attr(feature = "clap", clap(flatten))]
   #[schemars(flatten)]

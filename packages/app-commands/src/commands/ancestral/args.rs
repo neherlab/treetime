@@ -5,6 +5,7 @@ use crate::commands::ancestral::model_file::{BranchLengthUnitCli, ModelFileArgs,
 use crate::commands::shared::alignment::{
   AlignmentArgs, AlignmentItem, alignment_item_paths, check_required_alignment_paths,
 };
+use crate::commands::shared::alignment_shorthands::AlignmentShorthandArgs;
 use crate::commands::shared::alphabet::AlphabetArgs;
 use crate::commands::shared::ambiguity::{AncestralAmbiguityArgs, resolve_ambiguity_outputs};
 use crate::commands::shared::argument_error::argument_error;
@@ -131,6 +132,7 @@ impl TryFrom<TreetimeAncestralArgsRaw> for TreetimeAncestralArgs {
     let TreetimeAncestralArgsRaw {
       config_args: _,
       alignment: AlignmentArgs { alignment },
+      alignment_shorthands: _,
       tree: TreeArgs { tree },
       segments,
       newick_dialect: TreeDialectArgs { newick_dialect },
@@ -444,6 +446,11 @@ pub struct TreetimeAncestralArgsRaw {
   #[schemars(flatten)]
   #[deser(flatten)]
   pub alignment: AlignmentArgs,
+
+  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[schemars(skip)]
+  #[deser(skip)]
+  pub alignment_shorthands: AlignmentShorthandArgs,
 
   #[cfg_attr(feature = "clap", clap(flatten))]
   #[schemars(flatten)]

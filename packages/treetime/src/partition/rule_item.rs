@@ -43,8 +43,14 @@ impl NamedDraft {
   }
 }
 
+pub(crate) fn check_length_free_rules(item: &Item<'_>) -> Result<(), ResolveError> {
+  check_rule_forms(item, None)?;
+  check_unnamed_blocks(item)?;
+  check_rule_names(item)
+}
+
 fn item_drafts(item: &Item<'_>) -> Result<ItemPartitions, ResolveError> {
-  check_rule_forms(item)?;
+  check_rule_forms(item, Some(item.length))?;
   let selections = coding_selections(item)?;
   let mut cds_without_sites = BTreeSet::new();
   let explicit = item
@@ -117,9 +123,9 @@ fn cds_rest_rule() -> RuleSpec {
   }
 }
 
-fn check_rule_forms(item: &Item<'_>) -> Result<(), ResolveError> {
+fn check_rule_forms(item: &Item<'_>, length: Option<usize>) -> Result<(), ResolveError> {
   for (rule, number) in item.rules.iter().zip(1..) {
-    check_rule_form(item, rule, number)?;
+    check_rule_form(item, rule, number, length)?;
   }
   let fallbacks = item
     .rules
@@ -143,7 +149,7 @@ fn check_rule_forms(item: &Item<'_>) -> Result<(), ResolveError> {
   Ok(())
 }
 
-fn check_rule_form(item: &Item<'_>, rule: &RuleSpec, number: usize) -> Result<(), ResolveError> {
+fn check_rule_form(item: &Item<'_>, rule: &RuleSpec, number: usize, length: Option<usize>) -> Result<(), ResolveError> {
   let error = |message: String| {
     ResolveError::of_rule(
       ResolveErrorKind::RuleForm,
@@ -152,12 +158,13 @@ fn check_rule_form(item: &Item<'_>, rule: &RuleSpec, number: usize) -> Result<()
       format!("{}, partition rule {number}: {message}", item.alignment.subject()),
     )
   };
-  let length = item.length;
-  if let Some(range) = rule
-    .selection
-    .sites()
-    .and_then(|sites| sites.iter().find(|range| range.last() > length))
-  {
+  if let Some((range, length)) = length.and_then(|length| {
+    rule
+      .selection
+      .sites()
+      .and_then(|sites| sites.iter().find(|range| range.last() > length))
+      .map(|range| (range, length))
+  }) {
     return Err(error(format!(
       "the site range '{range}' ends after the last site {length} of the alignment"
     )));
@@ -288,16 +295,16 @@ fn remaining_draft(item: &Item<'_>, remaining: &[usize]) -> Result<Option<Draft>
     remaining.iter().partition(|&&column| view.sites()[column].is_some());
   if let Some(&first) = coding.first() {
     return Err(ResolveError::new(
-        ResolveErrorKind::UncoveredSites,
-        item.alignment.number,
-        format!(
-          "{}: no partition rule selects {}, the first at {} ({}): add a rule for them",
-          item.alignment.subject(),
-          counted(coding.len(), "coding site"),
-          first + 1,
-          view.site_description(first)
-        ),
-      ));
+      ResolveErrorKind::UncoveredSites,
+      item.alignment.number,
+      format!(
+        "{}: no partition rule selects {}, the first at {} ({}): add a rule for them",
+        item.alignment.subject(),
+        counted(coding.len(), "coding site"),
+        first + 1,
+        view.site_description(first)
+      ),
+    ));
   }
   Ok(columns_draft(0, DraftKind::Automatic, noncoding))
 }
@@ -351,7 +358,10 @@ fn check_unnamed_blocks(item: &Item<'_>) -> Result<(), ResolveError> {
     let RuleSelection::Coding { cds, peptides, .. } = &rule.selection else {
       continue;
     };
-    let axes = [Some((cds, "CDS")), peptides.as_ref().map(|peptides| (peptides, "peptide"))];
+    let axes = [
+      Some((cds, "CDS")),
+      peptides.as_ref().map(|peptides| (peptides, "peptide")),
+    ];
     let found = axes.into_iter().flatten().find_map(|(axis, noun)| {
       let one_block = axis.has_one_block();
       let named_by_rule = one_block && rule.name.is_some();

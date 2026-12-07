@@ -6,7 +6,6 @@ use crate::commands::homoplasy::summary::{ResultContext, homoplasy_result};
 use crate::commands::shared::ancestral_trees::{
   AncestralAlignmentTrees, AncestralOutputMaps, AncestralTrees, write_ancestral_trees,
 };
-use crate::commands::shared::partition::log_partitions;
 use crate::commands::shared::seed::SeedArgs;
 use crate::commands::shared::sequence_inputs::{
   AlignmentSource, TreeAndSources, ancestral_input, read_tree_and_sources,
@@ -55,7 +54,6 @@ pub fn run_homoplasy(
     stages,
     log,
   )?;
-  log_partitions(&partitions, &share_groups, log);
   let [AlignmentSource { source, n_records, .. }] = <[AlignmentSource; 1]>::try_from(sources)
     .map_err(|sources| make_internal_report!("Expected one alignment source, found {}", sources.len()))?;
   progress_info!(

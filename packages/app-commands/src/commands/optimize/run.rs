@@ -1,6 +1,5 @@
 use crate::commands::optimize::args::TreetimeOptimizeArgs;
 use crate::commands::shared::gtr_output::{partition_models, write_gtr_output};
-use crate::commands::shared::partition::log_partitions;
 use crate::commands::shared::segment_outputs::{segment_graphs, write_whole_graph_outputs};
 use crate::commands::shared::sequence_inputs::{TreeAndSources, read_tree_input_and_sources};
 use app_output::annotated_graph::{AnnotatedGraph, Divergence, TreeSequences};
@@ -58,7 +57,6 @@ pub fn run_optimize(
     branch_lengths,
     ..
   } = tree;
-  log_partitions(&partitions, &share_groups, log);
   let sequences = SequenceInput {
     alignments: sources.into_iter().map(|source| source.source).collect(),
     partitions,

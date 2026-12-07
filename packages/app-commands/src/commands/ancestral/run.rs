@@ -8,7 +8,6 @@ use crate::commands::shared::ancestral_trees::{
   AncestralAlignmentTrees, AncestralOutputMaps, AncestralTrees, write_ancestral_trees,
 };
 use crate::commands::shared::gtr_output::{partition_models, write_gtr_output};
-use crate::commands::shared::partition::log_partitions;
 use crate::commands::shared::reconstructed_fasta::NucFastaWriters;
 use crate::commands::shared::run_paths::RunPaths;
 use crate::commands::shared::seed::SeedArgs;
@@ -86,7 +85,6 @@ pub fn run_ancestral_reconstruction(
     stages,
     log,
   )?;
-  log_partitions(&partitions, &share_groups, log);
   let NwkParse {
     graph,
     names,

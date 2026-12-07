@@ -5,7 +5,7 @@ use itertools::Itertools;
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
 use std::num::NonZeroUsize;
-use treetime_io::annotation::model::{Annotation, Cds, Peptide, Segment, Strand};
+use treetime_io::annotation::model::{Annotation, Cds, Peptide, Segment, SequenceRegion, Strand};
 use treetime_utils::fmt::string::counted;
 
 pub fn coding_view(
@@ -99,6 +99,28 @@ pub const fn codon_position(strand: Strand, segment: &Segment, site: usize) -> C
     Strand::Reverse => segment.end - site,
   };
   CodonPosition::from_offset(from_five_prime + 3 - segment.phase.offset())
+}
+
+pub fn annotation_columns(
+  annotation: &Annotation,
+  file: &str,
+  alignment: &AlignmentLabel,
+) -> Result<usize, ResolveError> {
+  let (sequence, region) = annotation_region(annotation, file, alignment, None)?;
+  if region.start != 1 {
+    return Err(ResolveError::new(
+      ResolveErrorKind::Annotation,
+      alignment.number,
+      format!(
+        "{}: {file} gives the sequence '{sequence}' the region {}-{}, but annotation positions are alignment columns \
+         only for an alignment on that reference, without insertion columns, so the region must start at 1",
+        alignment.subject(),
+        region.start,
+        region.end
+      ),
+    ));
+  }
+  Ok(region.end)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -234,39 +256,7 @@ fn check_annotation(
 ) -> Result<(), ResolveError> {
   let subject = alignment.subject();
   let error = |message: String| ResolveError::new(ResolveErrorKind::Annotation, alignment.number, message);
-  let cds_sequences = annotation
-    .cds
-    .iter()
-    .map(|cds| cds.sequence.as_str())
-    .collect::<BTreeSet<&str>>();
-  let sequences = if cds_sequences.is_empty() {
-    annotation.sequences.iter().map(|region| region.id.as_str()).collect()
-  } else {
-    cds_sequences
-  };
-  let sequence = match sequences.iter().collect_vec().as_slice() {
-    [sequence] => **sequence,
-    [] => {
-      return Err(error(format!(
-        "{subject}: {file} has no CDS and no ##sequence-region line, so TreeTime cannot check that its positions are \
-         the {length} columns of the alignment"
-      )));
-    },
-    several => {
-      return Err(error(format!(
-        "{subject}: the CDSs of {file} lie on the sequences {}, but an annotation describes the columns of one \
-         alignment, so all its CDSs need the same sequence ID",
-        several.iter().map(|sequence| format!("'{sequence}'")).join(", ")
-      )));
-    },
-  };
-  let Some(region) = annotation.sequences.iter().find(|region| region.id == sequence) else {
-    return Err(error(format!(
-      "{subject}: {file} has no ##sequence-region line for the sequence '{sequence}': TreeTime needs \
-       '##sequence-region {sequence} 1 {length}' to check that the annotation positions are the {length} columns of \
-       the alignment"
-    )));
-  };
+  let (sequence, region) = annotation_region(annotation, file, alignment, Some(length))?;
   if region.start != 1 || region.end != length {
     return Err(error(format!(
       "{subject}: {file} gives the sequence '{sequence}' the region {}-{}, but the alignment has {}: annotation \
@@ -289,4 +279,55 @@ fn check_annotation(
     )));
   }
   Ok(())
+}
+
+fn annotation_region<'a>(
+  annotation: &'a Annotation,
+  file: &str,
+  alignment: &AlignmentLabel,
+  length: Option<usize>,
+) -> Result<(&'a str, &'a SequenceRegion), ResolveError> {
+  let subject = alignment.subject();
+  let error = |message: String| ResolveError::new(ResolveErrorKind::Annotation, alignment.number, message);
+  let columns = length.map_or_else(
+    || "the columns of the alignment".to_owned(),
+    |length| format!("the {length} columns of the alignment"),
+  );
+  let cds_sequences = annotation
+    .cds
+    .iter()
+    .map(|cds| cds.sequence.as_str())
+    .collect::<BTreeSet<&str>>();
+  let sequences = if cds_sequences.is_empty() {
+    annotation.sequences.iter().map(|region| region.id.as_str()).collect()
+  } else {
+    cds_sequences
+  };
+  let sequence = match sequences.iter().collect_vec().as_slice() {
+    [sequence] => **sequence,
+    [] => {
+      return Err(error(format!(
+        "{subject}: {file} has no CDS and no ##sequence-region line, so TreeTime cannot check that its positions are \
+         {columns}"
+      )));
+    },
+    several => {
+      return Err(error(format!(
+        "{subject}: the CDSs of {file} lie on the sequences {}, but an annotation describes the columns of one \
+         alignment, so all its CDSs need the same sequence ID",
+        several.iter().map(|sequence| format!("'{sequence}'")).join(", ")
+      )));
+    },
+  };
+  let Some(region) = annotation.sequences.iter().find(|region| region.id == sequence) else {
+    let end = length.map_or_else(
+      || "<number of alignment columns>".to_owned(),
+      |length| length.to_string(),
+    );
+    return Err(error(format!(
+      "{subject}: {file} has no ##sequence-region line for the sequence '{sequence}': TreeTime needs \
+       '##sequence-region {sequence} 1 {end}' to check that the annotation positions are {columns}"
+    )));
+  };
+  Ok((sequence, region))
 }

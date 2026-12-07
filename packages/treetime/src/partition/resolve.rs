@@ -2,7 +2,9 @@ use crate::alphabet::alphabet::{Alphabet, AlphabetName};
 use crate::gtr::get_gtr::{AlphabetRequirement, GtrModel};
 use crate::partition::coding::CodingView;
 use crate::partition::resolve_error::{ResolveError, ResolveErrorKind};
-use crate::partition::rule_item::{ItemPartitions, NamedDraft, cds_and_peptides, item_partitions};
+use crate::partition::rule_item::{
+  ItemPartitions, NamedDraft, cds_and_peptides, check_length_free_rules, item_partitions,
+};
 use crate::partition::rule_select::Item;
 use crate::partition::rules::{CodonPosition, RuleSpec};
 use crate::progress::{RunWarning, RunWarningKind};
@@ -51,6 +53,21 @@ pub fn resolve_rules(items: &[AlignmentRules<'_>], run: &RunDefaults) -> Result<
     .collect_vec();
   check_partition_models(&partitions, items, run)?;
   Ok(RuleResolution { partitions, warnings })
+}
+
+pub fn check_rules_without_length(
+  alignment: &AlignmentLabel,
+  n_alignments: usize,
+  coding: Option<&CodingView>,
+  rules: &[RuleSpec],
+) -> Result<(), ResolveError> {
+  check_length_free_rules(&Item {
+    alignment,
+    n_alignments,
+    length: 0,
+    coding,
+    rules,
+  })
 }
 
 pub fn partition_full_name(alignment_label: &str, name: Option<&str>, n_alignments: usize) -> String {
