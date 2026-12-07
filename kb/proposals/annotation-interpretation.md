@@ -8,7 +8,7 @@ TreeTime reads a GFF3 annotation to find the coding sites of an alignment. Three
 
 This proposal records how the reader interprets an annotation: which rows define a CDS, which missing values the reader deduces, which values it refuses to deduce, and how it reports each case.
 
-**Status**: the decisions were approved on Fri 4 Dec 2026, except the details marked "(proposed)", which need approval. Nothing is implemented. Today the reader accepts valid GFF3 only (section "Partition schemes" of [kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md#partition-schemes)). When the reader of this proposal lands, a decision file replaces this proposal and that section.
+**Status**: approved. Nothing is implemented. Today the reader accepts valid GFF3 only (section "Partition schemes" of [kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md#partition-schemes)). When the reader of this proposal lands, a decision file replaces this proposal and that section.
 
 ## Motivation
 
@@ -52,14 +52,14 @@ Each decision gives the rule, the reason, the options that were weighed, and the
 
 **Rule**: one reader builds the annotation model. For each CDS it keeps the label, the segments in 5' to 3' order, the strand, the phase of each segment, the partial ends, the exceptions (`exception`, `transl_except`), the gene link, the mature peptides, and the source of each value (the file, or a deduction).
 
-**Why**: today the partitions and the translations read the annotation in two places ([N-app-commands-cds-selection-read-in-two-places.md](../issues/N-app-commands-cds-selection-read-in-two-places.md)), and the augur node data drops the phase ([M-ancestral-node-data-annotation-drops-cds-phase.md](../issues/M-ancestral-node-data-annotation-drops-cds-phase.md)). One model gives one answer to the question "which CDSs exist, and where are their codons".
+**Why**: today the partitions and the translations read the annotation in two places, and the augur node data drops the phase ([M-ancestral-node-data-annotation-drops-cds-phase.md](../issues/M-ancestral-node-data-annotation-drops-cds-phase.md)). One model gives one answer to the question "which CDSs exist, and where are their codons".
 
 ### 2. The CDS is the unit; labels and gene links
 
 **Rule**:
 
 - The label of a CDS is its first name attribute in the order of `NAME_ATTRS_CDS` (`packages/treetime-io/src/gff.rs`, the same list as Nextclade's), or its `ID` when the name repeats in the file. Partition rules, `--cds-selection`, translation file names and outputs use this one label
-- A CDS links to its gene through `Parent`, also through an `mRNA` or `transcript` row. The `gene` attribute links a CDS to a gene only for display and for hints in error messages, and only when exactly one gene has that name
+- A CDS links to its gene through `Parent`, also through an `mRNA` or `transcript` row. The `gene` or `gene_name` attribute of a CDS links it to the gene of that name only for display and for hints in error messages, and only when exactly one gene has that name. Nextstrain and Nextclade annotations write `gene_name` on gene and CDS rows and no `Parent`, so without this link their CDSs have no gene
 - The gene link fills the `gene` field of the augur node data and the Auspice output, groups the CDSs under their gene in the web app, and gives a hint when a setting names a gene instead of a CDS. Settings accept CDS labels only
 
 **Why**: one gene can have several CDSs, and each CDS has its own codons. In RefSeq SARS-CoV-2 (`NC_045512.2`), the gene `GU280_gp01` (ORF1ab) is the parent of two CDSs: pp1ab (`YP_009724389.1`) and pp1a (`YP_009725295.1`). A unit per gene would merge them. A link by the `gene` attribute alone can join a CDS to the wrong gene when two genes share a name.
@@ -101,7 +101,7 @@ Each decision gives the rule, the reason, the options that were weighed, and the
 - strand `+` or `-`
 - length divisible by 3
 - no `exception` attribute
-- no biotype other than `protein_coding` (`gene_biotype`, `biotype`), and no `pseudo=true` (proposed)
+- no biotype other than `protein_coding` (`gene_biotype`, `biotype`), and no `pseudo=true`
 
 **Why**: in augur's convention a gene row is the coding unit, and many Nextstrain annotations follow it. The checks exclude the cases that a gene row cannot express: a spliced gene (one row), an unknown strand, and a gene that codes no protein.
 
@@ -134,14 +134,14 @@ Each decision gives the rule, the reason, the options that were weighed, and the
 | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | All segments on one sequence and one strand                                                                                  | a CDS whose rows mix `+` and `-`                                                |
 | Strand `+` or `-`, or `.` with one parent strand (decision 8)                                                                | strand `.` and no parent gene                                                   |
-| First-segment phase known (decision 7)                                                                                       | phase `.` on a CDS marked partial at its 5' end (proposed)                      |
+| First-segment phase known (decision 7)                                                                                       | phase `.` on a CDS marked partial at its 5' end                      |
 | Every later phase equals the phase from the cumulative length (decision 7)                                                   | phase 1 where the segments before give 2                                        |
-| Coding length after the first phase divisible by 3, unless the CDS is marked partial at its 3' end (the exemption: proposed) | Nipah virus W, 1351 nucleotides                                                 |
+| Coding length after the first phase divisible by 3, unless the CDS is marked partial at its 3' end | Nipah virus W, 1351 nucleotides                                                 |
 | Every segment inside the sequence, or across its origin with `Is_circular=true` (decision 9)                                 | a segment that ends past the sequence length on a sequence that is not circular |
 
 The reader still stops the whole file on errors that concern the file, not one CDS: a line that does not parse, coordinates that are not numbers or that start after their end, a GenBank or GTF file (decision 13), and the existing checks of the sequence against the alignment (one sequence per file, `##sequence-region` present, sequence length equal to the alignment length).
 
-Strand and phase failures use this same rule (proposed), so one mechanism handles every failure of one CDS. With this rule, the two RSV annotations of the Nextclade datasets, which write strand `.` and have no gene rows, give no CDS, and the run that needs their CDSs stops with the fix "write `+` or `-` in column 7".
+Strand and phase failures use this same rule, so one mechanism handles every failure of one CDS. With this rule, the two RSV annotations of the Nextclade datasets, which write strand `.` and have no gene rows, give no CDS, and the run that needs their CDSs stops with the fix "write `+` or `-` in column 7".
 
 **Why**: one defective CDS must not block a usable file. Dropping is safe, because the run does not use the CDS at all. The risk is a warning that the user does not see, so the dry run and the web preview list every rejected CDS.
 
@@ -160,7 +160,7 @@ Strand and phase failures use this same rule (proposed), so one mechanism handle
 **Rule**:
 
 - **Later segments**: the phase of segment i is (3 - (L mod 3)) mod 3, where L is the coding length of the segments before it, minus the phase of the first segment. A phase `.` takes this value, with a `phase-derived` note. A given phase that differs from it rejects the CDS (decision 6), because the file contradicts itself and either value could be wrong
-- **First segment**: a given phase 0, 1 or 2 is used as given. A phase `.` reads as 0, with a `phase-assumed-0` note, because a complete CDS starts with its start codon. A CDS marked partial at its 5' end (`partial=true` with `start_range`, NCBI convention) and phase `.` is rejected, because the file does not fix its frame (proposed). The GFF3 specification requires a phase on every CDS row for this reason
+- **First segment**: a given phase 0, 1 or 2 is used as given. A phase `.` reads as 0, with a `phase-assumed-0` note, because a complete CDS starts with its start codon. A CDS marked partial at its 5' end (`partial=true` with `start_range`, NCBI convention) and phase `.` is rejected, because the file does not fix its frame. The GFF3 specification requires a phase on every CDS row for this reason
 
 **Evidence**:
 
@@ -286,7 +286,7 @@ partitions:
 
 No pathogen reference in the corpus uses GTF.
 
-### 14. Attribute text (proposed)
+### 14. Attribute text
 
 **Rule**: the reader trims spaces around attribute keys and values, and removes one pair of double quotes around a value.
 
@@ -343,6 +343,6 @@ Method: a reading script grouped the `CDS` rows by `ID`, ordered the segments 5'
 - [kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md#partition-schemes): today's reader rules, which this proposal replaces
 - [kb/proposals/genbank-annotation-reader.md](genbank-annotation-reader.md): GenBank input
 - [kb/issues/M-io-gff3-cds-segment-order-wrong-across-circular-origin.md](../issues/M-io-gff3-cds-segment-order-wrong-across-circular-origin.md): settled by decision 9
-- [kb/issues/M-ancestral-node-data-annotation-drops-cds-phase.md](../issues/M-ancestral-node-data-annotation-drops-cds-phase.md) and [kb/issues/N-app-commands-cds-selection-read-in-two-places.md](../issues/N-app-commands-cds-selection-read-in-two-places.md): resolved by decision 1
+- [kb/issues/M-ancestral-node-data-annotation-drops-cds-phase.md](../issues/M-ancestral-node-data-annotation-drops-cds-phase.md): resolved by decision 1
 - [kb/issues/M-ancestral-translation-annotation-not-checked-against-alignment.md](../issues/M-ancestral-translation-annotation-not-checked-against-alignment.md): the check of the sequence length against the alignment, which this proposal keeps
 - [kb/proposals/codon-aware-ancestral-reconstruction.md](codon-aware-ancestral-reconstruction.md): its section 6 refers here

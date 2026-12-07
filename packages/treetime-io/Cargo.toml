@@ -21,6 +21,7 @@ ignored = ["approx"]
 # [internal]
 treetime-graph = { workspace = true }
 treetime-primitives = { workspace = true }
+treetime-schema = { workspace = true }
 treetime-utils = { workspace = true }
 util-newick = { workspace = true }
 util-usher-mat = { workspace = true }
@@ -34,6 +35,7 @@ itertools = { workspace = true }
 log = { workspace = true }
 maplit = { workspace = true }
 noodles-gff = { workspace = true }
+schemars = { workspace = true }
 smart-default = { workspace = true }
 
 [dev-dependencies]

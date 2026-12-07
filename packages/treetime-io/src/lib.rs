@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod __tests__;
+pub mod annotation;
 pub mod auspice_types;
 pub mod csv;
 pub mod dates_csv;
