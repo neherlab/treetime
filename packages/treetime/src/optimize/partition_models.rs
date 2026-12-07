@@ -13,6 +13,8 @@ use treetime_graph::graph::Graph;
 use treetime_graph::key_map::EdgeMap;
 use treetime_utils::make_internal_error;
 
+const MODEL_UPDATE_FIT_MAX_ITER: usize = 1000;
+
 pub(crate) fn update_partition_models(
   partitions: PartitionSet,
   graph: &Graph,
@@ -58,7 +60,10 @@ fn fit_inferred_models(
   }
   let counts = partitions.transition_counts(&inferred, graph, clock_lengths)?;
   let counts = counts.iter().collect_vec();
-  let options = InferGtrOptions::default();
+  let options = InferGtrOptions {
+    max_iter: MODEL_UPDATE_FIT_MAX_ITER,
+    ..InferGtrOptions::default()
+  };
   let results = if inferred.len() >= 2 && update.shared.shares_rate_matrix() {
     let sharing = GtrSharing {
       exchange_rates: update.shared.exchange_rates,
