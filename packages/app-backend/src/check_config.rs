@@ -3,8 +3,8 @@ use crate::command::AppCommandExt;
 use crate::config::catalog::{SettingRole, SettingSpec, command_settings};
 use crate::config::choices::{ActiveChoice, active_choices};
 use crate::config::code::{ConfigCode, config_code};
-use crate::partition_preview::{PartitionPreview, partition_preview};
-use crate::run_checks::{CheckContext, ConfigRejection, RunCheck, reads, rejection_messages, run_checks};
+use crate::partition_preview::{PartitionError, PartitionPreview, partition_preview};
+use crate::run_checks::{CheckContext, ConfigRejection, RunCheck, problem_text, reads, rejection_messages, run_checks};
 use app_commands::command::AppCommand;
 use app_commands::commands::shared::alignment::ALIGNMENT_ITEM_PATH_KEY;
 use app_commands::commands::shared::argument_error::ArgumentError;
@@ -31,6 +31,8 @@ use treetime_utils::error::ReportChain;
 use treetime_utils::make_error;
 
 const SOURCE_NAME: &str = "config.yaml";
+
+const PARTITIONS_KEY: &str = "partitions";
 
 pub fn check_config(request: &CheckConfigRequest) -> CheckConfigResponse {
   let command = text_schema_command(&request.text)
@@ -144,7 +146,10 @@ fn invalid(
     settings: argument_settings,
   };
   let messages = rejection_messages(&rejection, false);
-  let partitions = config.and_then(|config| preview_of(command, config, facts));
+  let partitions = reads(command, InputKind::Alignment)
+    .then(|| rejected_preview(&problems))
+    .flatten()
+    .or_else(|| config.and_then(|config| preview_of(command, config, facts)));
   let checks = run_checks(&CheckContext {
     command,
     config,
@@ -165,6 +170,29 @@ fn invalid(
     problems,
     partitions,
   }
+}
+
+fn rejected_preview(problems: &[ConfigProblem]) -> Option<PartitionPreview> {
+  problems.iter().find_map(|problem| {
+    let pointer = problem.pointer.as_deref()?;
+    let mut tokens = pointer.split('/').skip(1);
+    let setting = InputKind::Alignment.setting();
+    if tokens.next()? != setting {
+      return None;
+    }
+    let alignment = tokens.next()?.parse::<usize>().ok()? + 1;
+    let rule = (tokens.next() == Some(PARTITIONS_KEY))
+      .then(|| tokens.next()?.parse::<usize>().ok())
+      .flatten()
+      .map(|index| index + 1);
+    Some(PartitionPreview::failed(PartitionError {
+      message: problem_text(problem),
+      settings: vec![setting.to_owned()],
+      alignment: Some(alignment),
+      rule,
+      fix: None,
+    }))
+  })
 }
 
 fn preview_of(

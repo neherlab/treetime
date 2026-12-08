@@ -3034,6 +3034,11 @@
             "description": "Human-readable description of the problem.",
             "type": "string"
           },
+          "pointer": {
+            "description": "JSON pointer to the value the problem concerns, such as `/alignment/0/partitions/0/cds`, when known.",
+            "type": "string",
+            "x-unset": true
+          },
           "span": {
             "description": "Byte offset and length of the offending text in the config, when known.",
             "$ref": "#/components/schemas/ConfigSpan",

@@ -814,6 +814,10 @@ export type ConfigProblem = {
    */
   message: string;
   /**
+   * JSON pointer to the value the problem concerns, such as `/alignment/0/partitions/0/cds`, when known.
+   */
+  pointer?: string;
+  /**
    * Byte offset and length of the offending text in the config, when known.
    */
   span?: ConfigSpan;

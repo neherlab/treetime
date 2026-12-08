@@ -187,6 +187,7 @@ pub(crate) mod tests {
         vec![ConfigProblem {
           code: "config::unknown-field".to_owned(),
           message: "unknown field `definitely_not_a_real_field`".to_owned(),
+          pointer: Some(o!("/definitely_not_a_real_field")),
           span: Some(ConfigSpan {
             offset: text.find("definitely").unwrap(),
             length: "definitely_not_a_real_field".len(),

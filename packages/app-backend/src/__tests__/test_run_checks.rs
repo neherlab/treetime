@@ -658,6 +658,7 @@ mod tests {
       ConfigProblem {
         code: o!("config::test"),
         message: message.to_owned(),
+        pointer: None,
         span: None,
         help: help.map(str::to_owned),
       }

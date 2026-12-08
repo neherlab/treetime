@@ -542,6 +542,7 @@ export const zConfigSpan = z.object({
 export const zConfigProblem = z.object({
   code: z.string(),
   message: z.string(),
+  pointer: z.string().optional(),
   span: zConfigSpan.optional(),
   help: z.string().optional()
 });

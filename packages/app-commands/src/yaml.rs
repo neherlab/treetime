@@ -18,6 +18,10 @@ const DOCUMENT_START: &str = "---\n";
 
 const YAML: DeserializerConfig = DeserializerConfig::new().track_locations(true);
 
+const TRUE_WORDS: [&str; 3] = ["y", "yes", "on"];
+
+const FALSE_WORDS: [&str; 3] = ["n", "no", "off"];
+
 pub fn yaml_value_read_str(text: &str) -> Result<Value, Report> {
   let value: deser_value::Value = yaml_read_str(text)?;
   ensure_finite_numbers(&value)?;
@@ -32,6 +36,11 @@ pub fn yaml_read_str<T: DeserializeOwned>(text: &str) -> Result<T, Report> {
       driver.push_layer(PlainBooleanWords { text: Arc::from(text) });
     })
     .map_err(Report::new)
+}
+
+pub fn boolean_word_hint() -> String {
+  let words = TRUE_WORDS.iter().interleave(FALSE_WORDS.iter()).join(", ");
+  format!("YAML reads the plain words {words} in any letter case as booleans: put text in quotes, such as \"N\"")
 }
 
 pub fn yaml_text(key: &str, value: &Value) -> Result<String, Report> {
@@ -87,11 +96,9 @@ impl Layer for PlainBooleanWords {
 }
 
 fn boolean_word(text: &str) -> Option<bool> {
-  const TRUE: [&str; 3] = ["y", "yes", "on"];
-  const FALSE: [&str; 3] = ["n", "no", "off"];
-  if TRUE.iter().any(|word| text.eq_ignore_ascii_case(word)) {
+  if TRUE_WORDS.iter().any(|word| text.eq_ignore_ascii_case(word)) {
     Some(true)
-  } else if FALSE.iter().any(|word| text.eq_ignore_ascii_case(word)) {
+  } else if FALSE_WORDS.iter().any(|word| text.eq_ignore_ascii_case(word)) {
     Some(false)
   } else {
     None

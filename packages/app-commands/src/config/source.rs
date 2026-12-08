@@ -115,6 +115,7 @@ impl RawDiagnostic {
     ConfigDiagnostic {
       message: self.message,
       code: self.code,
+      pointer: self.pointer,
       help: self.help,
       src: source.named_source(),
       span,
@@ -185,6 +186,7 @@ impl Diagnostic for ConfigReport {
 struct ConfigDiagnostic {
   message: String,
   code: String,
+  pointer: Option<String>,
   help: Option<String>,
   src: NamedSource<String>,
   span: Option<SourceSpan>,
@@ -196,6 +198,7 @@ impl ConfigDiagnostic {
     ConfigProblem {
       code: self.code.clone(),
       message: self.message.clone(),
+      pointer: self.pointer.clone(),
       span: self.span.map(|span| ConfigSpan {
         offset: span.offset(),
         length: span.len(),
@@ -239,6 +242,8 @@ pub struct ConfigProblem {
   pub code: String,
   /// Human-readable description of the problem.
   pub message: String,
+  /// JSON pointer to the value the problem concerns, such as `/alignment/0/partitions/0/cds`, when known.
+  pub pointer: Option<String>,
   /// Byte offset and length of the offending text in the config, when known.
   pub span: Option<ConfigSpan>,
   /// Suggestion for fixing the problem.

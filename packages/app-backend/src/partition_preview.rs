@@ -75,7 +75,7 @@ pub struct PartitionPreview {
 }
 
 impl PartitionPreview {
-  fn failed(error: PartitionError) -> Self {
+  pub(crate) fn failed(error: PartitionError) -> Self {
     Self {
       error: Some(error),
       ..Self::default()

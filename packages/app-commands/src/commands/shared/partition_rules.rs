@@ -2,6 +2,7 @@ use crate::commands::shared::argument_error::ArgumentError;
 use crate::commands::shared::documented_default::documented_default;
 use crate::commands::shared::model::{GtrModelNameCli, MODEL_DEFAULT, ModelArgs, ModelSource, parse_model_params};
 use crate::config::load::{InvalidSetting, read_settings};
+use crate::yaml::boolean_word_hint;
 use derive_more::{Display, Error};
 use deser::adapters::TryFromInto;
 use deser::de::DeserializeOwned;
@@ -427,7 +428,14 @@ fn invalid_axis_message<T: AxisItem + DeserializeOwned>(value: &Value) -> String
     "an axis takes all, each, rest, each-rest, a list of {noun}s, or a list of lists of {noun}s",
     noun = T::NOUN
   );
-  let element_error = |value: &Value| parse_nested::<T>(value).err();
+  let element_error = |value: &Value| match value {
+    Value::Bool(word) => Some(format!(
+      "`{word}` is not a {noun}; {hint}",
+      noun = T::NOUN,
+      hint = boolean_word_hint()
+    )),
+    _ => parse_nested::<T>(value).err(),
+  };
   match value {
     Value::String(text) => format!("{forms}, but found '{text}'"),
     Value::Array(items) => items

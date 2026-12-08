@@ -73,14 +73,7 @@ fn rejected_config(context: &CheckContext<'_>) -> Vec<RunCheck> {
 }
 
 pub fn rejection_messages(rejection: &ConfigRejection<'_>, problems_only: bool) -> Vec<String> {
-  let problems = rejection
-    .problems
-    .iter()
-    .map(|problem| match problem.help.as_deref() {
-      Some(help) if !help.is_empty() => format!("{} ({help})", problem.message),
-      _ => problem.message.clone(),
-    })
-    .collect_vec();
+  let problems = rejection.problems.iter().map(problem_text).collect_vec();
   if !problems.is_empty() || problems_only {
     return problems;
   }
@@ -89,6 +82,33 @@ pub fn rejection_messages(rejection: &ConfigRejection<'_>, problems_only: bool) 
       .chain(rejection.causes.iter().map(String::as_str))
       .join(": "),
   ]
+}
+
+pub fn problem_text(problem: &ConfigProblem) -> String {
+  let message = match problem.pointer.as_deref().and_then(setting_place) {
+    Some(place) => format!("{place}: {}", problem.message),
+    None => problem.message.clone(),
+  };
+  match problem.help.as_deref() {
+    Some(help) if !help.is_empty() => format!("{message} ({help})"),
+    _ => message,
+  }
+}
+
+fn setting_place(pointer: &str) -> Option<String> {
+  let parts = pointer
+    .split('/')
+    .skip(1)
+    .map(|token| token.replace("~1", "/").replace("~0", "~"))
+    .fold(Vec::<String>::new(), |mut parts, token| {
+      match (token.parse::<usize>(), parts.last_mut()) {
+        (Ok(index), Some(last)) => *last = format!("{last} {}", index + 1),
+        (Ok(index), None) => parts.push(format!("item {}", index + 1)),
+        (Err(_), _) => parts.push(format!("`{token}`")),
+      }
+      parts
+    });
+  (!parts.is_empty()).then(|| parts.join(", "))
 }
 
 fn missing_inputs(context: &CheckContext<'_>) -> Vec<RunCheck> {
@@ -175,11 +195,9 @@ fn partitions(context: &CheckContext<'_>) -> Vec<RunCheck> {
   let Some(error) = context.preview.and_then(|preview| preview.error.as_ref()) else {
     return vec![];
   };
-  if context
-    .rejection
-    .as_ref()
-    .is_some_and(|rejection| rejection.message == error.message)
-  {
+  if context.rejection.as_ref().is_some_and(|rejection| {
+    rejection.message == error.message || rejection_messages(rejection, false).contains(&error.message)
+  }) {
     return vec![];
   }
   vec![RunCheck {
