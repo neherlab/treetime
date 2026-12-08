@@ -4,7 +4,7 @@ The model update of each `timetree` round fits the partition rates at the maximu
 
 ## Evidence
 
-`treetime timetree --config data/dengue/2000/timetree.yaml --annotation data/dengue/2000/annotation.gff3 --partition-by codon-positions --gamma-categories 4 --branch-length-mode marginal --max-iter 10 --jobs 4 --seed 42`, with a probe that evaluates the log-likelihood of each partition at μ (1 ± 1e-4) after the model update:
+`treetime timetree --config data/dengue/2000/timetree.yaml --annotation data/dengue/2000/annotation.gff3 --partitions codon-positions --gamma-categories 4 --branch-length-mode marginal --max-iter 10 --jobs 4 --seed 42`, with a probe that evaluates the log-likelihood of each partition at μ (1 ± 1e-4) after the model update:
 
 | Round | Multiplier evaluations | Site-weighted mean when the search stopped | Slope of ℓ_p per site, cp1, cp2, cp3, noncoding |
 | ----- | ---------------------- | ------------------------------------------ | ----------------------------------------------- |

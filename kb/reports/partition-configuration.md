@@ -1,8 +1,11 @@
 # Partition Configuration for TreeTime v1
 
+> [!NOTE]
+> Section 3 measures the schemes `--partition-by codon-positions` and `--partition-by genes`, which the partition rules of the alignment items replace: the preset `partitions: codon-positions` gives the partitions of the first, and `partitions: cds` those of the second, with the same default sharing. [kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md) records the rules.
+
 ## 1. Current state
 
-Ancestral, optimize and timetree build their sequence partitions from partition plans. A plan is a set of sites (columns) of one `--alignment` file with a model description (`struct PartitionPlan`, [packages/treetime/src/partition/resolve.rs#L124-L127](../../packages/treetime/src/partition/resolve.rs#L124-L127)). Without `--partition` entries, each file is one plan with the model of `--model` and `--model-params`; with entries, each entry is one plan with its own sites and model. One resolver (`fn resolve_partitions()`) turns the entries and the alignment lengths into the plans for the CLI and the apps, and the pipelines split each file into the sequences of its partitions (`fn split_alignments()`, [packages/treetime/src/partition/split.rs#L57-L101](../../packages/treetime/src/partition/split.rs#L57-L101)). Prune builds one sparse JC69 partition per file from the layouts of the same resolver, and homoplasy one partition from its one file. [kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md) records the rules.
+Ancestral, optimize and timetree build their sequence partitions from partition plans. A plan is a set of sites (columns) of one `--alignment` file with a model description (`struct PartitionPlan`, [packages/treetime/src/partition/resolve.rs#L284](../../packages/treetime/src/partition/resolve.rs#L284)). An alignment item without `partitions` is one plan with the model of `--model` and `--model-params`; the partition rules of an item make one plan per partition, each with its own sites and model. One resolver (`fn resolve_rules()`) turns the items, their annotations, the rules and the alignment lengths into the plans for the CLI and the apps, and the pipelines split each file into the sequences of its partitions (`fn split_alignments()`, [packages/treetime/src/partition/split.rs#L57-L101](../../packages/treetime/src/partition/split.rs#L57-L101)). Prune builds one sparse JC69 partition per file from the layouts of the same resolver, and homoplasy one partition from its one file. [kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md) records the rules.
 
 Optimize and timetree hold their partitions in `enum PartitionSet` ([packages/treetime/src/partition/set.rs#L70](../../packages/treetime/src/partition/set.rs#L70)), all dense or all sparse as `--representation` selects; the default comes from `infer_dense()`, which always returns `false` (sparse). Results come back per alignment file (`struct AlignmentResult`) and per partition (`struct PartitionResult`) ([packages/treetime/src/partition/result.rs](../../packages/treetime/src/partition/result.rs)), and the partitions of a split file are assembled back to the coordinates of the file ([kb/algo/partition-assembly.md](../algo/partition-assembly.md)). Mugration runs one discrete trait partition alone.
 
@@ -24,15 +27,15 @@ When `--representation` is omitted, `infer_dense()` in `packages/treetime/src/pa
 
 **Sources:** `kb/issues/N-representation-infer-dense-stub.md`
 
-### 2.3 Multiple alignment files and partition entries
+### 2.3 Multiple alignment files and partition rules
 
-Each `--alignment` file is numbered by its position in the list. Without `--partition` entries, each file is one partition and all files take the one `--model` choice. With entries, each entry takes a set of sites of one file (site ranges `a`, `a-b`, `a-b\k`, numbered from 1) and carries its own model, so one file can hold codon positions or genes with separate models. Optimize and timetree estimate one relative rate per partition. Discrete characters next to sequences still need a config format (S2.5).
+Each `--alignment` file is numbered by its position in the list. An item without `partitions` is one partition, and all items take the one `--model` choice unless a rule sets its own. The partition rules of an item take sets of sites of its file (CDSs, peptides and codon positions of an annotation or a reading frame, non-coding sites, or site ranges `a`, `a-b`, `a-b\k`, numbered from 1), so one file can hold codon positions or genes with separate models. Optimize and timetree estimate one relative rate per partition. Discrete characters next to sequences still need a config format (S2.5).
 
-**Sources:** [kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md), `packages/app-commands/src/commands/shared/partition.rs`
+**Sources:** [kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md), `packages/app-commands/src/commands/shared/partition_rules.rs`
 
 ### 2.4 Segmented genomes
 
-For segmented viruses (influenza: 8 segments, same alphabet, independent evolution), segments that share one tree run as one `--alignment` file per segment, or as `--partition` entries of one file (S2.3).
+For segmented viruses (influenza: 8 segments, same alphabet, independent evolution), segments that share one tree run as one `--alignment` file per segment, or as partition rules of one file (S2.3).
 
 Segments with different trees use `--segment-trees <tree>... --segment-alignments <fasta>...` of `ancestral`, `optimize` and `timetree`: one tree and one alignment per segment, merged by node name into one graph whose edges record which segments they carry. The bundled `data/flu/h3n2/segments/*/pipeline-nextstrain.yaml` run on such a graph. Open gaps are in [kb/issues/N-io-multi-segment-genome-input.md](../issues/N-io-multi-segment-genome-input.md) and [kb/issues/M-partition-passes-crossover-scopes-and-discrete-traits.md](../issues/M-partition-passes-crossover-scopes-and-discrete-traits.md).
 
@@ -69,13 +72,13 @@ Auspice JSON and UShER MAT files contain embedded sequence data. Loading these f
 
 **Sources:** `kb/proposals/unified-input-format-support.md`
 
-## 3. Automatic partitioning (`--partition-by`)
+## 3. Automatic partitioning (presets `codon-positions` and `cds`)
 
-Partitions are derived from an annotation with `--partition-by` (`enum PartitionScheme`, [packages/app-commands/src/commands/shared/partition_by.rs#L25](../../packages/app-commands/src/commands/shared/partition_by.rs#L25)). A scheme produces ordinary partition entries with explicit site ranges, which the resolver of the entries then checks with its own rules and messages, so a scheme is a generator of entries and not a separate code path. `--partition-by` and `--partition` conflict. [kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md) holds the full rules, including the annotation contract and the overlap ordering.
+Partitions are derived from an annotation by the partition rules of an alignment item ([packages/app-commands/src/commands/shared/partition_rules.rs](../../packages/app-commands/src/commands/shared/partition_rules.rs)). The rules resolve to sets of sites, which the partition system builds, fits and assembles like any other partition. [kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md) holds the full rules, including the annotation contract and the overlap ordering.
 
 ### 3.1 Annotation-based partitioning (`codon-positions` and `genes`)
 
-`codon-positions` puts codon positions 1, 2 and 3 of every CDS of `--annotation` into `cp1`, `cp2` and `cp3`, and the remaining sites into `noncoding`. `genes` makes one partition per CDS, named by the CDS, plus `noncoding`. Both read GFF3 through `fn gff3_cds_read()` ([packages/treetime-io/src/gff.rs](../../packages/treetime-io/src/gff.rs), on `noodles-gff`), take one annotation file per `--alignment` file, give an overlapped site to the longest CDS that covers it, and take the codon position of a site from the phase of its own segment, on both strands.
+`codon-positions` (scheme `--partition-by codon-positions` in the measurements below) puts codon positions 1, 2 and 3 of every CDS of the annotation into `cp1`, `cp2` and `cp3`, and the remaining sites into `noncoding`. `cds` (scheme `--partition-by genes`) makes one partition per CDS, named by the CDS, plus `noncoding`. Both read the GFF3 annotation of their alignment item ([kb/decisions/annotation-interpretation.md](../decisions/annotation-interpretation.md)), give an overlapped site to the longest CDS that covers it, and take the codon position of a site from the phase of its own segment, on both strands.
 
 Both are implemented (`kb/features/representation.md` lists the schemes `[x]`). The annotation contract is strict: the CDS coordinates must be alignment columns, so each file needs a `##sequence-region` line that runs from 1 to the length of its alignment.
 
@@ -93,17 +96,15 @@ Two findings:
 - **Codon position carries the rate signal; genes do not.** The codon positions span a factor of 13, the genes a factor of 1.3. Crossing the two (structural genes C, M and E against the non-structural NS1 to NS5, each split by codon position, as seven `--partition` entries) leaves the two gene groups within 10 % of each other at every codon position, so the gene split adds nothing on this genome. This is dengue, whose coding region is one polyprotein; a genome with a gene under episodic selection may differ, and `data/sc2/2844` is the test for that
 - **Unsharing is right for codon positions.** With `--shared-params none` the codon positions fit exchangeabilities that differ by mechanism, and the differences follow the genetic code. The ratio of the C-T to the A-G exchange rate is 7.4 at first positions, where C-T is synonymous in leucine (CUA/CUG against UUA/UUG, 2 of 13 sense codons) and A-G never is (0 of 16); 0.72 at second positions, where neither is synonymous (0 of 16 and 0 of 14) and the value reflects amino-acid constraint, with A-G including the charge-preserving Lys-Arg and His-Arg swaps; and 3.42 at third positions, where both are nearly always synonymous (16 of 16 and 13 of 14) and the value is the closest estimate of the mutational spectrum. Forcing one shared W collapses all three to 3.12. This is evidence for the implemented defaults of `fn default_shared_params()`, which share nothing for `codon-positions` and share W and pi for `genes`
 
-**Recommended default for an annotated coding genome: `--partition-by codon-positions` with the default sharing (none).** The partition comes from information outside the alignment being fitted, so no quantity is used twice. It captures the largest effect on this data, costs 24 free parameters over four partitions, and converged in 7 iterations and about 20 seconds on 1954 taxa. Without an annotation, rate variation across sites uses `--gamma-categories` ([kb/decisions/discrete-gamma-rate-variation.md](../decisions/discrete-gamma-rate-variation.md)).
+**Recommended default for an annotated coding genome: `partitions: codon-positions` with the default sharing (none).** The partition comes from information outside the alignment being fitted, so no quantity is used twice. It captures the largest effect on this data, costs 24 free parameters over four partitions, and converged in 7 iterations and about 20 seconds on 1954 taxa. Without an annotation, rate variation across sites uses `--gamma-categories` ([kb/decisions/discrete-gamma-rate-variation.md](../decisions/discrete-gamma-rate-variation.md)).
 
 Two limits of the recommendation: a nucleotide GTR per codon position absorbs selection into the exchangeabilities, so a fitted W is a mixture of mutation and selection and not a mutation model (the proper fix is a codon model, [kb/issues/M-ancestral-codon-substitution-models-unimplemented.md](../issues/M-ancestral-codon-substitution-models-unimplemented.md)); and none of the comparisons above is a fit comparison, because `optimize` reports its log-likelihood only per iteration (`--output-tracelog`), with no value per partition and no parameter count ([kb/issues/N-optimize-model-document-has-no-log-likelihood-or-parameter-count.md](../issues/N-optimize-model-document-has-no-log-likelihood-or-parameter-count.md)). The tree lengths in the table rank nothing.
 
 ### 3.3 Not implemented
 
-- **Combined schemes.** `--partition-by` takes one scheme, so gene by codon position, or gene-group by codon position, needs hand-written `--partition` entries. The pieces exist: `owned_sites()` gives each site its CDS and `codon_position()` its codon position, and `site_ranges_from_columns()` turns any column set into entries. A combined scheme also needs a CDS-to-group mapping, which no input carries
-- **Sharing by group.** `--shared-params` applies to every `infer` partition of the run. The separate W, pi and mu groups of `kb/reports/auto-partitioning.md` S7.2 are not implemented, so "share W everywhere, share pi within each codon position" cannot be expressed. `fn infer_gtr_group()` already fits one group from summed counts
 - **Scheme selection.** No information criterion chooses among the schemes; see S3.2 and `kb/reports/auto-partitioning.md` S6
 
-**Sources:** `kb/decisions/multi-alignment-partitions.md`, `packages/app-commands/src/commands/shared/partition_by.rs`, `kb/reports/auto-partitioning.md` S7.1
+**Sources:** `kb/decisions/multi-alignment-partitions.md`, `packages/treetime/src/partition/resolve.rs`, `kb/reports/auto-partitioning.md` S7.1
 
 ## 4. Model configuration (how models relate to partitions)
 

@@ -2,13 +2,13 @@
 
 ## Motivation
 
-Complex inputs combine several alignments, their substitution models, and discrete characters, and need a config file format. Partitions of sequences are implemented: the `partition` setting of ancestral, optimize and timetree (see Implemented part). Mixed data types and configurations that span several commands still need a configuration system beyond the per-command settings.
+Complex inputs combine several alignments, their substitution models, and discrete characters, and need a config file format. Partitions of sequences are implemented: the alignment items of ancestral, optimize and timetree with their partition rules (see Implemented part). Mixed data types and configurations that span several commands still need a configuration system beyond the per-command settings.
 
 ## Use cases
 
 ### Multi-segment genomes
 
-Influenza has 8 genome segments, each with independent evolution but shared tree topology. One `--alignment` file per segment gives one partition per segment with its own model and relative rate; `partition` entries choose a different model per segment. Segments with different trees remain open ([kb/issues/N-io-multi-segment-genome-input.md](../issues/N-io-multi-segment-genome-input.md)).
+Influenza has 8 genome segments, each with independent evolution but shared tree topology. One `--alignment` file per segment gives one partition per segment with its own model and relative rate; the `model` of a partition rule chooses a different model per segment. Segments with different trees remain open ([kb/issues/N-io-multi-segment-genome-input.md](../issues/N-io-multi-segment-genome-input.md)).
 
 ### Mixed data types
 
@@ -64,24 +64,25 @@ This leverages the existing v1 partition architecture (`enum PartitionSet` of de
 
 ## Implemented part
 
-The `partition` setting of ancestral, optimize and timetree (flag `--partition`, one entry per flag, or a list under the config key `partition`) describes each partition as a set of sites of one `--alignment` file with its own model ([kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md)):
+The `alignment` setting of ancestral, optimize and timetree (flag `--alignment`, one item per flag, or a list under the config key `alignment`) takes one item per file. The `partitions` rules of an item split the file into partitions by CDS, peptide, codon position, non-coding sites or site ranges, each with its own model ([kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md)):
 
 ```yaml
 alignment:
-  - genome.fasta.xz
-partition:
-  - {name: cp1, sites: ['101-1600\3']}
-  - {name: cp2, sites: ['102-1600\3']}
-  - {name: cp3, sites: ['103-1600\3'], model: hky85, model_params: ['kappa=4']}
-  - {name: noncoding}
+  - path: genome.fasta.xz
+    annotation: genome.gff3
+    partitions:
+      - { codon_positions: [1, 2] }
+      - { codon_positions: [3], model: hky85, model_params: ['kappa=4'] }
+      # noncoding: automatic
 ```
 
-- **Sites**: site ranges `a`, `a-b` and `a-b\k`, numbered from 1, in the syntax of RAxML-NG partition files and NEXUS charsets. An entry without `sites` takes the sites that the other entries of its alignment leave, and every site belongs to one entry
-- **Models**: each entry carries its own `model` and `model_params`, so `--model` and `--model-params` cannot be given together with entries
+- **Sites**: CDSs and codon positions from a GFF3 annotation or a reading frame, or site ranges `a`, `a-b` and `a-b\k`, numbered from 1, in the syntax of RAxML-NG partition files and NEXUS charsets. A rule without a selecting key takes the sites that the other rules of its item leave, and every site belongs to one partition
+- **Models**: a rule takes its `model`, `model_params` and `gamma_categories` from the run settings unless it sets them
+- **Shared parameters**: partitions can share W, π and the gamma shape in share groups
 - **Shared branch lengths**: the partitions share the branch lengths, with one relative rate per partition (proportional scaling, as IQ-TREE `-p`); indel events and rates stay per file
 - **Outputs**: sequence outputs stay one file per alignment, in the coordinates of the file
 
-The apps edit the entries in the settings form, and one Rust resolver checks them for the CLI and the apps.
+The apps edit the items and rules in the settings form, and one Rust resolver checks them for the CLI and the apps.
 
 ## Implementation pointers
 

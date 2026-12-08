@@ -1,6 +1,6 @@
 # GenBank annotation format not supported
 
-`--annotation` accepts GFF3 only. GenBank flat files (`.gb`, `.gbk`) are not parsed, by decision 13 of [kb/proposals/annotation-interpretation.md](../proposals/annotation-interpretation.md).
+`--annotation` accepts GFF3 only. GenBank flat files (`.gb`, `.gbk`) are not parsed, by decision 13 of [kb/decisions/annotation-interpretation.md](../decisions/annotation-interpretation.md).
 
 ## Impact
 
@@ -21,5 +21,5 @@ The plan and every concern of the parser are in [kb/proposals/genbank-annotation
 
 ## Related
 
-- [kb/proposals/annotation-interpretation.md](../proposals/annotation-interpretation.md): the interpretation rules that the GenBank reader shares
+- [kb/decisions/annotation-interpretation.md](../decisions/annotation-interpretation.md): the interpretation rules that the GenBank reader shares
 - [kb/proposals/codon-aware-ancestral-reconstruction.md](../proposals/codon-aware-ancestral-reconstruction.md): section 6 on the annotation reader

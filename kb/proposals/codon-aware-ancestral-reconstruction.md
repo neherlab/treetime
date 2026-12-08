@@ -17,7 +17,7 @@ The evidence (measurements, theory, the behavior of other tools, and the literat
 - **The codon posterior comes from the nucleotide reconstruction by default.** Under site-independent models it is exactly the product of the three site posteriors, so no new likelihood code is needed (axis 2)
 - **Amino acid first**: choose the most probable amino acid, with the stop symbol as a 21st symbol, then its best codon (axes 3 and 4)
 - **Overlapping frames**: one nucleotide value per site; each overlap region is decoded over all its frames by an exact dynamic program (axis 5)
-- **Annotations**: the GFF3 reader of [kb/proposals/annotation-interpretation.md](annotation-interpretation.md), and a check that alignment columns are reference coordinates (axis 6)
+- **Annotations**: the GFF3 reader of [kb/decisions/annotation-interpretation.md](../decisions/annotation-interpretation.md), and a check that alignment columns are reference coordinates (axis 6)
 - **Codon models as an opt-in partition kind**: MG94xREV with CF3x4 frequencies and maximum-likelihood parameters, after a simulation benchmark (axes 8 to 11, 15)
 - **One typed run record** (`report.json`) for the CLI and the app, with codon and annotation diagnostics (axis 13)
 
@@ -162,7 +162,7 @@ Rules for the other shapes:
 
 ### 6. Annotation reader and coordinate contract
 
-The interpretation of annotations is decided in [kb/proposals/annotation-interpretation.md](annotation-interpretation.md): one normalizer feeds the partitions, the translations and the outputs; `CDS` rows are the coding unit, and `gene` rows become CDSs only in a sequence without `CDS` rows; strand `.` takes the strand of an explicit parent; the phase of a later segment comes from the cumulative length, and a contradicting phase rejects its CDS; segments are ordered 5' to 3', also across the origin of a circular sequence; every deduction gives a note in the run record. GenBank input has its own proposal, [kb/proposals/genbank-annotation-reader.md](genbank-annotation-reader.md).
+The interpretation of annotations is decided in [kb/decisions/annotation-interpretation.md](../decisions/annotation-interpretation.md): one normalizer feeds the partitions, the translations and the outputs; `CDS` rows are the coding unit, and `gene` rows become CDSs only in a sequence without `CDS` rows; strand `.` takes the strand of an explicit parent; the phase of a later segment comes from the cumulative length, and a contradicting phase rejects its CDS; segments are ordered 5' to 3', also across the origin of a circular sequence; every deduction gives a note in the run record. GenBank input has its own proposal, [kb/proposals/genbank-annotation-reader.md](genbank-annotation-reader.md).
 
 The coordinate contract stays: the alignment length must equal the landmark length (`##sequence-region` or the `region` row), and alignment columns are reference coordinates, with insertions relative to the reference removed. The partition path checks it; the translations do not yet ([kb/issues/M-ancestral-translation-annotation-not-checked-against-alignment.md](../issues/M-ancestral-translation-annotation-not-checked-against-alignment.md)).
 
@@ -223,7 +223,7 @@ A codon partition that receives branch lengths per nucleotide site without the f
   - (+) **One owner for decoded states**: FASTA, node data, Nexus, Auspice and MAT outputs read the same sequences
   - (+) **Works in `ancestral`, and in `optimize` and `timetree`** when they write sequences
   - (-) **The decoder must run before every writer**: today each partition emits its own pieces into the alignment assembly (`struct AlignmentLayout` [packages/treetime/src/partition/assembly.rs#L59](../../packages/treetime/src/partition/assembly.rs#L59)), so coding columns need one place where decoded codons replace the per-site states
-- **10b. A first-class codon partition kind (for 2b)** (recommended) beside nucleotide partitions in one `PartitionSet`, declared by a `cds` key in `--partition` entries (the annotation can expand to such entries), with no nucleotide reconstruction of the same columns and no overlay
+- **10b. A first-class codon partition kind (for 2b)** (recommended) beside nucleotide partitions in one `PartitionSet`, declared by a key of a partition rule (the annotation gives its CDSs), with no nucleotide reconstruction of the same columns and no overlay
   - (+) **Each coding column has exactly one model**, and `optimize` and `timetree` get codon partitions through the existing partition split
   - (-) **Touches many parts**: the site layout (ordered and complemented triplets, `struct PartitionLayout` [packages/treetime/src/partition/resolve.rs#L136](../../packages/treetime/src/partition/resolve.rs#L136)), the alphabet (61 states and leaf state sets for ambiguous triplets, `struct Alphabet` [packages/treetime/src/alphabet/alphabet.rs#L20](../../packages/treetime/src/alphabet/alphabet.rs#L20)), the model enum, `total_length` and gap tracking; `--annotation` must reach `optimize` and `timetree`
 - **10c. A nucleotide reconstruction of the whole alignment plus a codon overlay**
@@ -294,7 +294,7 @@ Warnings of CLI runs go to stderr only. The app already keeps a typed run record
 
 ## Recommended combination
 
-1a (TreeTime translates its own reconstruction), 2a by default and 2b as an opt-in, 3a (amino acid first), 4a (stop as a 21st symbol, no conditioning), 5a with the rules for nested CDS and junctions, the annotation reader of axis 6 (decided in [kb/proposals/annotation-interpretation.md](annotation-interpretation.md)) with the coordinate contract, 7.1, 7.3 and 7.5 (Nextclade translation rules, codon observations as sense-codon sets with stop-carrying columns in the nucleotide partition, partly gapped codons as `X`), 8a (MG94xREV, CF3x4, maximum-likelihood parameters), 9a (branch length $3 \mu_c b$), 10a and 10b (one decoding step and a codon partition kind), the sparse fixes of axis 11, 13a (one shared typed run record), and 14.1 and 14.2.
+1a (TreeTime translates its own reconstruction), 2a by default and 2b as an opt-in, 3a (amino acid first), 4a (stop as a 21st symbol, no conditioning), 5a with the rules for nested CDS and junctions, the annotation reader of axis 6 (decided in [kb/decisions/annotation-interpretation.md](../decisions/annotation-interpretation.md)) with the coordinate contract, 7.1, 7.3 and 7.5 (Nextclade translation rules, codon observations as sense-codon sets with stop-carrying columns in the nucleotide partition, partly gapped codons as `X`), 8a (MG94xREV, CF3x4, maximum-likelihood parameters), 9a (branch length $3 \mu_c b$), 10a and 10b (one decoding step and a codon partition kind), the sparse fixes of axis 11, 13a (one shared typed run record), and 14.1 and 14.2.
 
 Together these give consistent outputs in every run with an annotation, at almost no cost and without a new model, and they add the codon model as a separately validated option instead of a precondition.
 
@@ -366,7 +366,7 @@ graph TD
 The work items of this proposal:
 
 - [kb/issues/M-ancestral-aa-outputs-disagree-with-translated-nucleotide-outputs.md](../issues/M-ancestral-aa-outputs-disagree-with-translated-nucleotide-outputs.md): axes 1 to 5, 7, 10a, 12 and 14.1
-- [kb/issues/M-ancestral-node-data-annotation-drops-cds-phase.md](../issues/M-ancestral-node-data-annotation-drops-cds-phase.md), [kb/issues/M-io-gff3-cds-segment-order-wrong-across-circular-origin.md](../issues/M-io-gff3-cds-segment-order-wrong-across-circular-origin.md), [kb/issues/M-ancestral-translation-annotation-not-checked-against-alignment.md](../issues/M-ancestral-translation-annotation-not-checked-against-alignment.md): axis 6
+- [kb/issues/M-ancestral-node-data-annotation-drops-cds-phase.md](../issues/M-ancestral-node-data-annotation-drops-cds-phase.md), [kb/issues/M-ancestral-translation-annotation-not-checked-against-alignment.md](../issues/M-ancestral-translation-annotation-not-checked-against-alignment.md): axis 6
 - [kb/issues/M-cli-run-warnings-and-diagnostics-only-on-stderr.md](../issues/M-cli-run-warnings-and-diagnostics-only-on-stderr.md): axis 13
 - [kb/issues/M-ancestral-codon-substitution-models-unimplemented.md](../issues/M-ancestral-codon-substitution-models-unimplemented.md): axes 8 to 11 and the benchmark of axis 15
 - [kb/issues/N-simulation-substitution-models-nucleotide-only.md](../issues/N-simulation-substitution-models-nucleotide-only.md): the simulation of axis 15

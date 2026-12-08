@@ -13,7 +13,7 @@ The model update of each `timetree` round ([kb/decisions/timetree-model-update-i
 | `data/dengue/2000`, codon positions                         | 2.61           | 9.47          | 6.31                 | 2.0                               |
 | `data/dengue/2000`, codon positions, `--gamma-categories 4` | 123            | 176           | 49.8                 | 1.15                              |
 
-The dengue runs used `--config data/dengue/2000/timetree.yaml --annotation data/dengue/2000/annotation.gff3 --partition-by codon-positions`. The gamma run shared a host with load 22 to 40, and its rounds took 80 to 297 s.
+The dengue runs used `--config data/dengue/2000/timetree.yaml --annotation data/dengue/2000/annotation.gff3 --partitions codon-positions`. The gamma run shared a host with load 22 to 40, and its rounds took 80 to 297 s.
 
 ### Steps of the update
 

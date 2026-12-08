@@ -1,6 +1,6 @@
 # Site-Specific Models and Automatic Partitioning for TreeTime v1
 
-> **Status:** Research report with unapproved design options for the site-specific model. Automatic partitioning and branch-length sharing have since been implemented and approved, and this report is no longer current on them: `--partition-by codon-positions` and `genes` build the partitions, `--shared-params` links W, pi and the gamma shape across partitions, and all partitions share the branch lengths with one relative rate each. [kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md) is the rule, and [kb/reports/partition-configuration.md](partition-configuration.md) S3 describes the implemented schemes with measurements. What remains open here: site-specific GTR models, which no command constructs ([kb/issues/M-gtr-site-specific-model-not-implemented.md](../issues/M-gtr-site-specific-model-not-implemented.md)); model-selection criteria, which need a final log-likelihood and a parameter count ([kb/issues/N-optimize-model-document-has-no-log-likelihood-or-parameter-count.md](../issues/N-optimize-model-document-has-no-log-likelihood-or-parameter-count.md)); per-group parameter linkage; and serialization.
+> **Status:** Research report with unapproved design options for the site-specific model. Automatic partitioning and branch-length sharing have since been implemented and approved, and this report is no longer current on them: the partition rules of the alignment items build the partitions by CDS, peptide and codon position, share groups link W, pi and the gamma shape across partitions, and all partitions share the branch lengths with one relative rate each. [kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md) is the rule, and [kb/reports/partition-configuration.md](partition-configuration.md) S3 measures the codon-position and gene partitions. What remains open here: site-specific GTR models, which no command constructs ([kb/issues/M-gtr-site-specific-model-not-implemented.md](../issues/M-gtr-site-specific-model-not-implemented.md)); model-selection criteria, which need a final log-likelihood and a parameter count ([kb/issues/N-optimize-model-document-has-no-log-likelihood-or-parameter-count.md](../issues/N-optimize-model-document-has-no-log-likelihood-or-parameter-count.md)); and serialization.
 
 ## 1. Problem and motivation
 
@@ -181,7 +181,7 @@ No default criterion has been approved. AIC, AICc, BIC, cross-validation, and bo
 
 ### 7.1 Partitioning strategies
 
-Two complementary methods for assigning positions to partitions. The codon-position method is implemented as `--partition-by`, with the details below superseded by [kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md); the rate-based method is not implemented:
+Two complementary methods for assigning positions to partitions. The codon-position method is implemented as the partition rules of the alignment items, with the details below superseded by [kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md); the rate-based method is not implemented:
 
 - Rate-based: run <a id="gloss-use-10"></a>Fitch <sup>[10](#gloss-10)</sup> parsimony reconstruction on the full alignment, count mutations per site, and split the sites into $b$ quantile bins, or cluster the site rates with the iterative k-means of <a id="cite-15b"></a>[Frandsen et al. 2015](https://doi.org/10.1186/s12862-015-0283-7) [[15](#ref-15)]. Not implemented: [kb/decisions/discrete-gamma-rate-variation.md](../decisions/discrete-gamma-rate-variation.md) (section "Alternatives considered") gives the reasons, and rate variation across sites uses discrete gamma (`--gamma-categories`).
 - Codon-position: parse GFF annotations to identify CDS regions, split protein-coding positions by 1st, 2nd, 3rd codon position, non-coding as 4th partition. Implemented as `codon-positions`, with `genes` as a second annotation scheme (one partition per CDS).
@@ -251,15 +251,15 @@ Informed by the software comparison and Puller et al. 2020 findings:
 | --- | --- |
 | `struct MutationCounts { nij, Ti, root_state }` | [packages/treetime/src/gtr/infer_gtr/common.rs#L89-L96](../../packages/treetime/src/gtr/infer_gtr/common.rs#L89-L96) |
 | `fn infer_gtr_from_counts()` single-partition solver | [packages/treetime/src/gtr/infer_gtr/common.rs#L14-L87](../../packages/treetime/src/gtr/infer_gtr/common.rs#L14-L87) |
-| `--partition` entries: sets of sites of an alignment file, each with its own model | [packages/app-commands/src/commands/shared/partition.rs](../../packages/app-commands/src/commands/shared/partition.rs) |
-| `fn resolve_partitions()`: entries and alignment lengths to partition plans (columns and model) | [packages/treetime/src/partition/resolve.rs#L10-L38](../../packages/treetime/src/partition/resolve.rs#L10-L38) |
+| `struct PartitionRule`: the partition rules of an alignment item, each with its own model | [packages/app-commands/src/commands/shared/partition_rules.rs#L142](../../packages/app-commands/src/commands/shared/partition_rules.rs#L142) |
+| `fn resolve_rules()`: items, annotations, rules and alignment lengths to partition plans (columns and model) | [packages/treetime/src/partition/resolve.rs#L17](../../packages/treetime/src/partition/resolve.rs#L17) |
 | `fn split_alignments()`: the sequences of each partition from its columns | [packages/treetime/src/partition/split.rs#L57-L101](../../packages/treetime/src/partition/split.rs#L57-L101) |
 | `struct AlignmentLayout`: assembly of partition results back to alignment coordinates | [packages/treetime/src/partition/assembly.rs#L59](../../packages/treetime/src/partition/assembly.rs#L59) |
 | `enum PartitionSet`: dense or sparse partitions on one graph, one relative rate per partition | [packages/treetime/src/partition/set.rs#L70](../../packages/treetime/src/partition/set.rs#L70) |
 | `fn compress_sequences()`: Fitch compression | [packages/treetime/src/partition/fitch/passes.rs#L42](../../packages/treetime/src/partition/fitch/passes.rs#L42) |
 | `struct Sub` with `pos()` for per-site mutation position | [packages/treetime/src/seq/mutation.rs#L359](../../packages/treetime/src/seq/mutation.rs#L359) |
 
-v1 has no site-specific GTR code ([kb/issues/M-gtr-site-specific-model-not-implemented.md](../issues/M-gtr-site-specific-model-not-implemented.md)). Partitions given as site sets are the input that an automatic strategy of section 7.1 produces: a strategy computes the sites of each partition, and the partition system builds, fits and assembles them ([kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md)). `--partition-by` generates exactly such entries, so the implemented codon-position strategy of section 7.1 reaches the partition system through the same path as hand-written `--partition` entries.
+v1 has no site-specific GTR code ([kb/issues/M-gtr-site-specific-model-not-implemented.md](../issues/M-gtr-site-specific-model-not-implemented.md)). Partitions given as site sets are the input that an automatic strategy of section 7.1 produces: a strategy computes the sites of each partition, and the partition system builds, fits and assembles them ([kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md)). The partition rules resolve to exactly such site sets, so the implemented codon-position strategy of section 7.1 reaches the partition system through the same path as hand-written site ranges.
 
 ### 9.2 New code needed
 
@@ -277,8 +277,8 @@ Built since this report was written, and no longer needed:
 | Component                                  | Where                                                                                                                       |
 | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
 | GTR family inference (pooled groups)       | `fn infer_gtr_group()`, [packages/treetime/src/gtr/infer_gtr/common.rs#L26](../../packages/treetime/src/gtr/infer_gtr/common.rs#L26) |
-| GFF/annotation parsing                     | `fn gff3_cds_read()`, [packages/treetime-io/src/gff.rs](../../packages/treetime-io/src/gff.rs), on `noodles-gff`            |
-| CLI integration for partition strategy     | `--partition-by`, `--shared-params`, `--partition-rates`                                                                    |
+| GFF/annotation parsing                     | `fn annotation_read()`, [packages/treetime-io/src/annotation/read.rs](../../packages/treetime-io/src/annotation/read.rs), on `noodles-gff` |
+| CLI integration for partition strategy     | the `partitions` of `--alignment` items, `--shared-params`, `--partition-rates`                                             |
 
 Partially built: the **partition grouping specification** is one flat set of shared parameters for the whole run (`--shared-params exchange-rates,frequencies,gamma-shape|none`), not the independent $W$, $\pi$ and $\mu$ groups of S7.2. Every `infer` partition shares the same listed parameters, so "share $W$ across all partitions, share $\pi$ within each codon position" cannot be expressed.
 

@@ -8,7 +8,7 @@ TreeTime has no codon substitution model. Consistent nucleotide and amino-acid o
 
 - **Model**: MG94xREV with one global ω, CF3x4 frequencies, and maximum-likelihood ω, GTR exchangeabilities and relative rate $\mu_c$, started from parsimony counts. No MG94 with F61 frequencies, which equals MG94 with F3x4
 - **Units**: the generator normalized to one expected nucleotide substitution per nucleotide site, branch length $t = 3 \mu_c b$, and 3 sites per codon in `total_length`, `one_mutation`, the clock and the partition-rate normalization
-- **Partition kind**: a first-class codon partition beside nucleotide partitions, declared by a `cds` key in `--partition` entries, with each coding column in exactly one model; codon model names stay out of the global nucleotide model enum
+- **Partition kind**: a first-class codon partition beside nucleotide partitions, declared by a key of a partition rule of the alignment item, with each coding column in exactly one model; codon model names stay out of the global nucleotide model enum
 - **Tip observations**: ambiguous triplets as indicator rows over compatible sense codons; columns where a tip carries a stop codon, the annotated terminal stop codon, and codons that share nucleotides with another CDS stay in the nucleotide partition; partial gaps as missing codons
 - **Representation**: sparse only. Before a 61-state run, change the shared per-state profiles of each message, the per-site heap allocations, and the L by n by n array per edge of transition counting (`fn get_branch_mutation_matrix()` [packages/treetime/src/gtr/infer_gtr/common.rs#L250-L279](../../packages/treetime/src/gtr/infer_gtr/common.rs#L250-L279)), and test the resolved-site threshold of 1e-4 at 61 states
 - **Default**: codon decoding of the nucleotide reconstruction stays the default until the benchmark of [N-simulation-substitution-models-nucleotide-only.md](N-simulation-substitution-models-nucleotide-only.md) shows a gain
@@ -35,7 +35,7 @@ Model family and tip observation model stay open (Decision required above); the 
 1. **Measure first** (Investigation required above): estimate the memory and time of a 61-state sparse run from a 20-state amino-acid run scaled by state count, on `mpox/clade-ii/2000` and `rsv/a/2000`, before writing model code
 2. **State-count scaling**: make the per-state profiles of the messages and the transition counting of `fn get_branch_mutation_matrix()` [packages/treetime/src/gtr/infer_gtr/common.rs#L250](../../packages/treetime/src/gtr/infer_gtr/common.rs#L250) fit 61 states (no L by n by n array per edge)
 3. **Codon alphabet and observations**: a 61 sense-codon alphabet with ambiguous triplets as indicator rows over compatible sense codons
-4. **Partition kind**: a `cds` key in `--partition` entries that declares a codon partition, with each coding column in one model only
+4. **Partition kind**: a key of a partition rule that declares a codon partition, with each coding column in one model only
 5. **Model** per option: MG94xREV with CF3x4 and one global ω; GY94 with F61; or both behind one generator type. Units as listed under "Fix direction"
 6. **Decision file** in `kb/decisions/` after approval, because the model changes scientific outputs
 

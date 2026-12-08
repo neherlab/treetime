@@ -39,10 +39,10 @@
 
 ## Several Alignment Files and Partitions
 
-- [x] One partition per `--alignment` file, or one per `--partition` entry over a set of sites of a file, each with its own model and reconstruction ([kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md))
+- [x] One partition per `--alignment` file, or one per partition of the `partitions` rules of an alignment item over a set of sites of a file, each with its own model and reconstruction ([kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md))
 - [x] In a file with two or more partitions, the inferred rates are scaled to a site-weighted mean of 1 over the inferred partitions, and named models keep their rate; the input branch lengths stay unchanged
 - [x] Discrete gamma rate variation across sites with `--method-anc marginal` (`--gamma-categories K`, v1 only): each partition fits its gamma shape on the input branch lengths, and the node states weight each rate category by its posterior probability at the site ([kb/decisions/discrete-gamma-rate-variation.md](../decisions/discrete-gamma-rate-variation.md))
-- [x] `--partition`, `--partition-by`, `--gamma-categories` and `--shared-params` with `--method-anc parsimony` stop with an argument error (parsimony uses no model)
+- [x] The `partitions` of an alignment item, `--gamma-categories` and `--shared-params` with `--method-anc parsimony` stop with an argument error (parsimony uses no model)
 - [x] For the most likely reconstruction, a run with several files equals separate single-file runs, and the log-likelihood is their sum. Posterior sampling (`--sample-from-profile` with `root` or `all`) draws from one random generator per run, partition after partition in partition order. A sampled result therefore depends on the order of the partitions, and every partition after the first draws other values than in a separate run with the same seed
 - [x] Each file keeps its own short-branch floor, shared by all partitions of the file
 - [x] Missing-tip check per file (stop above one third unless `--allow-missing-sequences`)
@@ -56,7 +56,7 @@
 - [x] Multi-partition marginal traversal on shared graph (one parse, key-join)
 - [x] Stop-inclusive AA alphabet (21-state `aa`: 20 amino acids and the stop codon) for default infer model
 - [x] Empirical model out-of-alphabet handling (map to unknown, warn) ([kb/decisions/ancestral-aa-empirical-model-out-of-alphabet-to-unknown.md](../decisions/ancestral-aa-empirical-model-out-of-alphabet-to-unknown.md))
-- [x] GFF3 CDS parsing on `noodles-gff`: rows grouped by `ID`, labels from the first name attribute (nextclade name priority) or the `ID` for repeated names
+- [x] GFF3 CDS parsing on `noodles-gff`: rows grouped by `ID`, labels from the first name attribute (nextclade name priority) or the `ID` for repeated names, gene links for the `gene` field of the outputs ([kb/decisions/annotation-interpretation.md](../decisions/annotation-interpretation.md))
 - [x] Minus-strand compound CDS segments ordered 5'-to-3'
 - [x] CDS nucleotide length divisible-by-3 validation
 - [x] AA-to-annotation length invariant (`3 * aa_len == cds_nt_len`)

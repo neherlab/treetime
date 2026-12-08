@@ -7,10 +7,10 @@
 - [x] PartitionMarginalSparse (variable positions only)
 - [x] PartitionMarginalDiscrete (discrete trait states for mugration)
 - [x] Marginal pass trait (`MarginalPasses`, shared by dense, sparse, and discrete partitions)
-- [x] Partition set: partitions as sets of sites of the `--alignment` files, one per file by default or one per `--partition` entry, each with its own model; one representation per run (`enum PartitionSet`, [kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md))
+- [x] Partition set: partitions as sets of sites of the `--alignment` files, one per file by default or one per partition of the `partitions` rules of an alignment item, each with its own model; one representation per run (`enum PartitionSet`, [kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md))
 - [x] Partition entries with site ranges `a`, `a-b` and `a-b\k` (1-based, the syntax of RAxML-NG partition files and NEXUS charsets) and a model per entry; every site of a file belongs to one entry, and each model must fit the alphabet, also without entries ([kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md))
 - [x] Assembly of a split alignment back to file coordinates: sequences, ambiguity codes, substitutions, and indel events counted once per file ([kb/algo/partition-assembly.md](../algo/partition-assembly.md))
-- [x] Partition schemes from `--partition-by`: `codon-positions` and `genes` from the CDSs of a GFF3 annotation, where the longest CDS owns overlapping sites and codon positions come from the phase ([kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md), section "Partition schemes")
+- [x] Partition rules of an alignment item: CDS groups, mature peptides, codon-position groups, non-coding sites and site ranges from a GFF3 annotation or a reading frame, with the presets `cds` and `codon-positions`; the longest CDS owns overlapping sites and codon positions come from the phase ([kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md), section "Partition rules"; annotation reading: [kb/decisions/annotation-interpretation.md](../decisions/annotation-interpretation.md))
 
 ## Payloads
 

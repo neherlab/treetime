@@ -5,7 +5,7 @@
 - [x] Load tree from `--tree`
 - [x] Date table from `--metadata`, required
 - [x] Optional alignment: `--branch-length-mode` `auto` (default) keeps the input branch lengths without an alignment
-- [x] Several partitions (one per `--alignment` file, or one per `--partition` entry) share the branch lengths, with one relative rate per partition estimated at the end of each ML branch-length pass and fixed during the dating rounds (`--partition-rates`, only with two or more partitions and re-estimated branch lengths, [kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md)); the clock rate of a partition is the clock rate times its rate
+- [x] Several partitions (one per `--alignment` item, or one per partition of its `partitions` rules) share the branch lengths, with one relative rate per partition estimated at the end of each ML branch-length pass and fixed during the dating rounds (`--partition-rates`, only with two or more partitions and re-estimated branch lengths, [kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md)); the clock rate of a partition is the clock rate times its rate
 - [x] Discrete gamma rate variation across sites (`--gamma-categories K`, v1 only): each partition fits its gamma shape at the end of each ML branch-length pass and again in the model update of each dating round ([kb/decisions/discrete-gamma-rate-variation.md](../decisions/discrete-gamma-rate-variation.md))
 - [x] Input branch-length mode takes the saturation level from the site-weighted mean over the partition models
 - [x] Tips without a sequence in a file are filled as unknown; the run stops when a file misses more than a third of the tips

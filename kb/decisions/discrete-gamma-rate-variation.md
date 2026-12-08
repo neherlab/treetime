@@ -18,9 +18,9 @@
 
 ### Setting
 
-- One value for the whole run, applied to every partition; `--partition` entries have no gamma key
+- `--gamma-categories` sets the number of categories K of every partition, and the `gamma_categories` key of a partition rule sets it for the partitions of that rule ([kb/decisions/multi-alignment-partitions.md](multi-alignment-partitions.md#models)). K = 1 means no rate variation, and 0 is an error. The model document stores the category count of each partition
 - It applies to ancestral with `--method-anc marginal`, and to optimize and timetree with `--alignment`. With `--method-anc parsimony` or `--branch-length-mode input` it is an argument error, because those runs build no marginal sequence partition
-- Partitions share α only when they share `gamma-shape` (`--shared-params`, section "Shared model parameters" of [kb/decisions/multi-alignment-partitions.md](multi-alignment-partitions.md#shared-model-parameters))
+- Partitions share α only when they are in one share group with `gamma-shape` (section "Share groups" of [kb/decisions/multi-alignment-partitions.md](multi-alignment-partitions.md#share-groups)); every member of such a group needs K >= 2, and the members may have different K
 
 ### Reconstruction: one pass per category
 

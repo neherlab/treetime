@@ -4,8 +4,8 @@
 
 - [x] FASTA (plain text)
 - [x] Compressed FASTA (gzip, xz, bzip2, zstd)
-- [x] Several FASTA files, numbered in the order of the `--alignment` list, one partition per file unless `--partition` entries split the files into sets of sites ([kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md)); homoplasy and `--translations` accept one file; with `--partition-by codon-positions` or `genes`, `--annotation` takes one GFF3 file per alignment file
-- [x] GFF3 reader on `noodles-gff`: `CDS` rows with strand `+` or `-` and phase 0, 1 or 2 (stored), rows grouped into CDSs by `ID`, labels from the first name attribute or the `ID` for repeated names, `##sequence-region` landmarks; a file without `CDS` rows is an error ([kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md), section "Partition schemes")
+- [x] Several FASTA files, numbered in the order of the `--alignment` list, one partition per file unless the `partitions` rules of its alignment item split the file into sets of sites ([kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md)); homoplasy and `--translations` accept one file; each alignment item takes its own GFF3 `annotation` or `reading_frame`
+- [x] GFF3 reader on `noodles-gff`: one model of CDSs, genes and mature peptides; CDSs from `CDS` rows grouped by `ID`, or from gene rows in a sequence without `CDS` rows; phases and strands deduced only where the file fixes them; CDSs across the origin of a circular sequence; a CDS that fails a check left out with a warning; a note per deduction; GenBank and GTF files rejected with a hint ([kb/decisions/annotation-interpretation.md](../decisions/annotation-interpretation.md))
 - [/] Stdin input (`-` for at most one input of a run; `--config -` together with an input `-` reads standard input twice: [kb/issues/M-io-stdin-config-and-input-read-twice.md](../issues/M-io-stdin-config-and-input-read-twice.md))
 - [x] Newick tree
 - [x] Nexus tree

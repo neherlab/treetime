@@ -1,6 +1,6 @@
 # GenBank annotation reader
 
-TreeTime reads annotations in GFF3 only, and rejects a GenBank file with a hint to use the GFF3 file of the same record (decision 13 of [kb/proposals/annotation-interpretation.md](annotation-interpretation.md)). This proposal plans a GenBank reader and lists every concern that its parser must handle. Issue: [kb/issues/M-ancestral-genbank-annotation-unsupported.md](../issues/M-ancestral-genbank-annotation-unsupported.md).
+TreeTime reads annotations in GFF3 only, and rejects a GenBank file with a hint to use the GFF3 file of the same record (decision 13 of [kb/decisions/annotation-interpretation.md](../decisions/annotation-interpretation.md)). This proposal plans a GenBank reader and lists every concern that its parser must handle. Issue: [kb/issues/M-ancestral-genbank-annotation-unsupported.md](../issues/M-ancestral-genbank-annotation-unsupported.md).
 
 ## Motivation
 
@@ -10,11 +10,11 @@ TreeTime reads annotations in GFF3 only, and rejects a GenBank file with a hint 
 
 ## Design
 
-The GenBank reader is a second front end of the annotation normalizer of [kb/proposals/annotation-interpretation.md](annotation-interpretation.md). It builds the same model (CDSs, genes, mature peptides, the source of each value, and the notes), and every decision of that proposal applies after it without change: CDS rows win (decision 3), genes become CDSs only in records without CDS features (decision 4), a CDS that fails a check is dropped (decision 6), and so on. The parser handles only what is specific to the flat file. The concerns below are that part.
+The GenBank reader is a second front end of the annotation normalizer of [kb/decisions/annotation-interpretation.md](../decisions/annotation-interpretation.md). It builds the same model (CDSs, genes, mature peptides, the source of each value, and the notes), and every decision of that file applies after it without change: CDS rows win (decision 3), genes become CDSs only in records without CDS features (decision 4), a CDS that fails a check is dropped (decision 6), and so on. The parser handles only what is specific to the flat file. The concerns below are that part.
 
 ## Concerns of the parser
 
-Corpus counts come from 137 GenBank files: the 28 RefSeq records of the corpus of [kb/proposals/annotation-interpretation.md](annotation-interpretation.md#evidence), and the 109 GenBank files of the Nextstrain pathogen repositories.
+Corpus counts come from 137 GenBank files: the 28 RefSeq records of the corpus of [kb/decisions/annotation-interpretation.md](../decisions/annotation-interpretation.md#evidence), and the 109 GenBank files of the Nextstrain pathogen repositories.
 
 ### File and record
 
