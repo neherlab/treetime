@@ -13,6 +13,9 @@ On the same tree with the same branch lengths, the sparse marginal log-likelihoo
 
 The differences move `optimize` tip lengths by up to 1.3% between the two representations on `dengue/20` and leave node dates of `rsv/a/20` and `lassa/L/20` slightly apart. `rsv/a/20` and `dengue/20` still contain IUPAC ambiguity codes after the column filter.
 
+> [!WARNING]
+> **Needs review.** The backward pass, which gives the log-likelihood, now folds a site only above 1 - 1e-15 (`LIKELIHOOD_FOLD_EPS` in `packages/treetime/src/partition/marginal/sparse/message.rs`), and the dense-sparse likelihood property tests pass within a relative 1e-13. Measure the table again; the IUPAC lead below remains if a difference stays.
+
 > [!IMPORTANT]
 > **Investigation required.** Two causes fit the data: the folding approximation of [kb/decisions/ancestral-marginal-sparse-parsimony-chain.md](../decisions/ancestral-marginal-sparse-parsimony-chain.md) (posterior above 1 - 1e-4), and the handling of IUPAC codes in sparse messages. Compare sparse and dense per site on `rsv/a/20` after the column filter, once with the folding threshold disabled and once with the IUPAC codes replaced by `N`, to tell them apart.
 

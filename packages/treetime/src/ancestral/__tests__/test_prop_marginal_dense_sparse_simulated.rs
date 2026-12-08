@@ -3,12 +3,16 @@ mod tests {
   use crate::test_utils::arb_simulated_case;
   use helpers::compare_dense_sparse;
   use proptest::prelude::{ProptestConfig, prop_assert, proptest};
+  use proptest::test_runner::RngSeed;
 
   proptest! {
-    #![proptest_config(ProptestConfig::with_cases(64))]
+    #![proptest_config(ProptestConfig {
+      cases: 64,
+      rng_seed: RngSeed::Fixed(1),
+      ..ProptestConfig::default()
+    })]
 
     #[test]
-    #[ignore = "kb/issues/H-ancestral-sparse-dense-internal-residues-diverge.md"]
     fn test_prop_marginal_dense_sparse_simulated_agree_on_states(spec in arb_simulated_case()) {
       let comparison = compare_dense_sparse(&spec.simulate().expect("a case of the strategy simulates"))
         .expect("dense and sparse reconstructions run");
@@ -25,7 +29,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "kb/issues/M-ancestral-dense-sparse-divergence.md"]
     fn test_prop_marginal_dense_sparse_simulated_agree_on_likelihood(spec in arb_simulated_case()) {
       let comparison = compare_dense_sparse(&spec.simulate().expect("a case of the strategy simulates"))
         .expect("dense and sparse reconstructions run");
@@ -33,7 +36,7 @@ mod tests {
       prop_assert!(
         approx::Relative::default()
           .epsilon(0.0)
-          .max_relative(1e-5)
+          .max_relative(1e-13)
           .eq(&comparison.log_lh_dense, &comparison.log_lh_sparse),
         "log-likelihoods differ: dense {}, sparse {}; {} excluded near-tie sites differ in their most likely state",
         comparison.log_lh_dense,

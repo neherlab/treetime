@@ -37,7 +37,7 @@ The rate step now fits the rates at the maximum under a site-weighted mean of 1,
 | `data/dengue/2000`, codon positions | 9.4 | 20.0 | 6.1 | 15.6 |
 | same, `--gamma-categories 4` | 110 | 511 (rounds 1 to 3) | 31 | 421 |
 
-The gamma run used up to 32 multipliers per round, because its log-likelihood is not smooth in μ ([M-timetree-gamma-mixture-log-lh-is-not-smooth-in-the-partition-rate.md](M-timetree-gamma-mixture-log-lh-is-not-smooth-in-the-partition-rate.md)); the search now stops after 10.
+The gamma run used up to 32 multipliers per round, because its log-likelihood stepped by about 1e-4 nats in μ through the threshold fold of sparse messages; the search now stops after 10. Since the likelihood pass folds a site only above 1 - 1e-15, the log-likelihood is smooth, rounds 1 and 2 need 9 and 8 multipliers, and later rounds reach the limit for another reason ([M-timetree-rate-step-stops-off-the-unit-mean-in-later-gamma-rounds.md](M-timetree-rate-step-stops-off-the-unit-mean-in-later-gamma-rounds.md)). The exact fold makes each multiplier about 1.5 times as expensive: in round 1 of two concurrent runs on a quiet host, the rate step took 88 s for 6 multipliers with the fold at 1 - 1e-4 and 204 s for 9 multipliers with the fold at 1 - 1e-15.
 
 ## Fix
 

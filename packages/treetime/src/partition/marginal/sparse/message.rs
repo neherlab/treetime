@@ -16,7 +16,8 @@ use treetime_utils::array::ndarray::is_max_above;
 use treetime_utils::array::softmax_with_log_norm::softmax_with_log_norm_inplace;
 use treetime_utils::cast::ToF64Exact;
 
-pub(crate) const EPS: f64 = 1e-4;
+pub(crate) const POSTERIOR_FOLD_EPS: f64 = 1e-4;
+pub(crate) const LIKELIHOOD_FOLD_EPS: f64 = 1e-15;
 
 pub(crate) fn combine_messages(
   composition: &Composition,
@@ -25,6 +26,7 @@ pub(crate) fn combine_messages(
   alphabet: &Alphabet,
   gtr_weight: Option<&Array1<f64>>,
   scale_inputs: Option<ScaleInputs<'_>>,
+  fold_eps: f64,
 ) -> Result<SparseSeqDistribution, Report> {
   let n_states = alphabet.n_canonical();
   let mut seq_dis = SparseSeqDistribution {
@@ -99,7 +101,7 @@ pub(crate) fn combine_messages(
       weights[index] -= 1.0;
     }
 
-    let is_shared = is_site_resolved(&dis, EPS)
+    let is_shared = is_site_resolved(&dis, fold_eps)
       && (all_states_equal || index.is_some_and(|index| is_shared_profile(&dis, &shared[index].dis, index)));
     if !is_shared {
       let label = if let Some(index) = index {

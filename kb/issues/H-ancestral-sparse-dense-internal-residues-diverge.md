@@ -53,7 +53,7 @@ The sparse backend is the default. Dense and sparse are independent representati
 
 Not established. Leads:
 
-- The sparse message combination demotes a variable position to a fixed one when its posterior peak exceeds `1 - EPS` ([kb/issues/M-ancestral-dense-sparse-divergence.md](M-ancestral-dense-sparse-divergence.md), lead 4). A position near this threshold can resolve to a different state than the full dense posterior
+- The forward pass folds a variable position into the shared profile of its state when its posterior peak exceeds `1 - POSTERIOR_FOLD_EPS` (1e-4) ([M-sparse-non-root-posterior-folds-sites-where-a-child-disagrees.md](M-sparse-non-root-posterior-folds-sites-where-a-child-disagrees.md)). A position near this threshold can resolve to a different state than the full dense posterior. The backward pass folds only above 1 - 1e-15: with that change, `data/dengue/100` went from 2 differing internal positions to 0, `data/rsv/a/20` has 0 differing positions with either threshold, and `test_prop_marginal_dense_sparse_simulated_agree_on_states` passed its 64 cases once
 - Ties or near-ties in the posterior, where the two backends break the tie differently
 - Several rsv differences cluster near positions 5437-5488 and several sc2 differences near the 3' end, where many leaves carry unknown characters
 
@@ -68,5 +68,4 @@ The ignored test `test_dense_sparse_homoplasy_statistics_agree_with_gaps_and_unk
 The sparse backend is the default of every run ([N-representation-infer-dense-stub.md](N-representation-infer-dense-stub.md)), and the dense backend is its independent oracle. These issues show the two backends disagreeing on default settings and may share one cause.
 
 - [H-timetree-sparse-dense-node-times-differ.md](H-timetree-sparse-dense-node-times-differ.md)
-- [M-ancestral-dense-sparse-divergence.md](M-ancestral-dense-sparse-divergence.md)
 - [M-sparse-non-root-posterior-folds-sites-where-a-child-disagrees.md](M-sparse-non-root-posterior-folds-sites-where-a-child-disagrees.md): below the root, the forward pass folds sites where a child disagrees with the node; the exact rule of that issue leaves the internal residues of `ancestral --method-anc=marginal --representation=sparse` on `data/rsv/a/20` and `data/mpox/clade-ii/500` unchanged

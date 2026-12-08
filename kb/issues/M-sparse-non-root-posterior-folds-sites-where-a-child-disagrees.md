@@ -14,6 +14,7 @@ Below the root, `fn SparseForwardPass::edge()` ([packages/treetime/src/partition
 - `b7a0f7ba9` sets $\epsilon$ to $10^{-4}$, after $10^{-3}$
 - `ff26255dd` (sparse branch-length optimization) adds the agreement condition: a position where a message disagrees with the node state never folds by the threshold
 - `303086b14` adds the exact fold: a position whose profile equals the shared profile of its state folds also where a message disagrees
+- The backward pass, which gives the log-likelihood, folds by the threshold only above $1 - 10^{-15}$ (`LIKELIHOOD_FOLD_EPS`), because the fold at $1 - 10^{-4}$ moved the log-likelihood in steps of about $10^{-4}$ nats as the folded sites changed with the rate, and left sparse and dense log-likelihoods apart by up to $5 \cdot 10^{-4}$ relative. The forward pass keeps $10^{-4}$ (`POSTERIOR_FOLD_EPS`)
 
 The forward pass has no references of the children, so the agreement condition of `ff26255dd` cannot see a disagreeing child there. The threshold guards no property that an exact posterior breaks.
 

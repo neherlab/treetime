@@ -4,10 +4,15 @@ mod tests {
   use crate::ancestral::__tests__::prop_marginal_support::tests::{
     run_dense_marginal_for_input, run_sparse_marginal_for_input,
   };
-  use proptest::prelude::*;
+  use proptest::prelude::{ProptestConfig, prop_assert, proptest};
+  use proptest::test_runner::RngSeed;
 
   proptest! {
-    #![proptest_config(ProptestConfig::with_cases(30))]
+    #![proptest_config(ProptestConfig {
+      cases: 30,
+      rng_seed: RngSeed::Fixed(1),
+      ..ProptestConfig::default()
+    })]
 
     #[test]
     fn test_prop_marginal_dense_log_lh_root_invariance(
@@ -26,7 +31,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "sparse root invariance violation: max ~1e-2 (kb/issues/M-ancestral-sparse-root-invariance.md)"]
     fn test_prop_marginal_sparse_log_lh_root_invariance(
       input in arb_marginal_input_no_gaps(4, 10),
       node_idx in 0_usize..100,

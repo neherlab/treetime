@@ -161,7 +161,7 @@ Each line names the issue and the measurement or analysis that must come first.
 - **[kb/issues/N-data-translate-maps-ambiguous-codons-to-x.md](issues/N-data-translate-maps-ambiguous-codons-to-x.md)**: recount the residues that ambiguous codons turn into `X` in `rsv/a/2000` and `mpox/clade-ii/2000`, before and after the regeneration
 - **[kb/issues/N-optimize-dense-iteration-slow.md](issues/N-optimize-dense-iteration-slow.md)**: profile a dense `treetime optimize` run on `data/mpox/clade-ii/2000` and measure the share of the marginal passes against the branch-length optimization
 - **[kb/issues/N-timetree-model-update-dominates-the-round-time.md](issues/N-timetree-model-update-dominates-the-round-time.md)**: reduce the likelihood evaluations of the rate step and the cost of the expected counts, which the profile shows as the two largest parts of the model update
-- **[kb/issues/M-timetree-gamma-mixture-log-lh-is-not-smooth-in-the-partition-rate.md](issues/M-timetree-gamma-mixture-log-lh-is-not-smooth-in-the-partition-rate.md)**: evaluate the log-likelihood of one gamma partition of the dengue run on a grid of 200 rates within ±1e-3 of its rate, dense and sparse, and find the source of its steps
+- **[kb/issues/M-timetree-rate-step-stops-off-the-unit-mean-in-later-gamma-rounds.md](issues/M-timetree-rate-step-stops-off-the-unit-mean-in-later-gamma-rounds.md)**: trace the clock rate, the gamma shapes and the free mean of the partition rates in each round of the dengue gamma run to find why the free mean falls, and choose how the rate step treats a partition rate that jumps to its bound
 
 ## Fix now
 

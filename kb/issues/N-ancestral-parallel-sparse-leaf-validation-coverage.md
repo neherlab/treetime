@@ -23,6 +23,5 @@ Define the intended validation contract before adding tests. The contract should
 
 ## Related issues
 
-- [M-ancestral-dense-sparse-divergence.md](M-ancestral-dense-sparse-divergence.md)
 - [M-ancestral-sparse-root-invariance.md](M-ancestral-sparse-root-invariance.md)
 - [N-ancestral-fitch-site-classification-parallel-scaling-unverified.md](N-ancestral-fitch-site-classification-parallel-scaling-unverified.md)
