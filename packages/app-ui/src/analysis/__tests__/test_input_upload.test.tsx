@@ -426,7 +426,7 @@ function Form() {
 
   return (
     <FormProvider {...form}>
-      <InputsSection command="ancestral" facts={undefined} />
+      <InputsSection command="ancestral" facts={undefined} checked />
       <SettingValue name="tree" label="Tree setting" />
       <SettingValue name="alignment" label="Alignment setting" />
     </FormProvider>

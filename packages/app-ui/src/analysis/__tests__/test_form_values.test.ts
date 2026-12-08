@@ -11,24 +11,34 @@ describe("form values", () => {
     expect(fromFormConfig(toFormConfig(config))).toStrictEqual(config);
   });
 
-  test.each([
-    ["a single object", { name: "cp1" }, 'The settings form cannot hold the value {"name":"cp1"}'],
-    [
-      "a record with an object field",
-      [{ model: { name: "hky85" } }],
-      'The settings form cannot hold the value [{"model":{"name":"hky85"}}]',
-    ],
-    [
-      "a record with a list of lists",
-      [{ sites: [["1-3"]] }],
-      'The settings form cannot hold the value [{"sites":[["1-3"]]}]',
-    ],
-    [
-      "records mixed with scalars",
-      [{ name: "cp1" }, "cp2"],
-      'The settings form cannot hold the value [{"name":"cp1"},"cp2"]',
-    ],
-  ])("rejects %s", (_, value, message) => {
-    expect(() => toFormValue(value)).toThrow(new Error(message));
+  test("keeps the nested items of a list, with lists of lists and records inside records", () => {
+    const config = {
+      alignment: [
+        "ha.fasta",
+        {
+          path: "aln.fasta",
+          annotation: "annotation.gff3",
+          partitions: [
+            { name: "ORF1ab", cds: ["ORF1a", "ORF1b"], codon_positions: [[1, 2], [3]] },
+            { cds: "each-rest" },
+          ],
+        },
+      ],
+    };
+
+    expect(fromFormConfig(toFormConfig(config))).toStrictEqual(config);
+  });
+
+  test.each([["a list of lists", [["1-3"]], 'The settings form cannot hold the value [["1-3"]]']])(
+    "rejects %s",
+    (_, value, message) => {
+      expect(() => toFormValue(value)).toThrow(new Error(message));
+    },
+  );
+
+  test("rejects a single object", () => {
+    expect(() => toFormValue({ name: "cp1" })).toThrow(
+      new Error('The settings form cannot hold the value {"name":"cp1"}'),
+    );
   });
 });

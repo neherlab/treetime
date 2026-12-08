@@ -1,5 +1,6 @@
 import type {
   AlignmentFacts,
+  AnnotationFacts,
   AppCommand,
   CheckInputsRequest,
   InputFacts,
@@ -10,7 +11,9 @@ import type {
 } from "@neherlab/app-contracts";
 import * as z from "zod";
 
+import { ANNOTATION_SLOT, annotationPaths, itemPaths } from "./alignmentItems";
 import { commandSettings } from "./catalog";
+import { isJsonObject } from "./json";
 
 export interface InputAssignment {
   key: string;
@@ -47,23 +50,29 @@ export function inputSettingKeys(command: AppCommand): string[] {
 }
 
 export function inputFactsRequest(command: AppCommand, config: SparseConfig): CheckInputsRequest | null {
-  const given = commandSettings(command).inputs.some((slot) => pathList(config[slot.kind]).length > 0);
+  const given = commandSettings(command).inputs.some((slot) => slotPaths(config, slot.kind).length > 0);
 
   return given ? { command, config } : null;
 }
 
 export function pathList(value: JsonValue | undefined): string[] {
   if (Array.isArray(value)) {
-    return value.flatMap((item) => {
-      const path = stringOrNull(item);
-
-      return path === null ? [] : [path];
-    });
+    return value.flatMap((item) => itemPaths(item, "path"));
   }
 
   const path = stringOrNull(value);
 
   return path === null ? [] : [path];
+}
+
+export function settingPaths(value: JsonValue | undefined): string[] {
+  return Array.isArray(value)
+    ? value.flatMap((item) => [...itemPaths(item, "path"), ...itemPaths(item, "annotation")])
+    : pathList(value);
+}
+
+export function slotPaths(config: SparseConfig, slot: string): string[] {
+  return slot === ANNOTATION_SLOT ? annotationPaths(config) : settingPaths(config[slot]);
 }
 
 export function pointedListValue(files: readonly PointedPath[]): JsonValue[] {
@@ -124,10 +133,6 @@ interface ListPlace {
   field: string | undefined;
 }
 
-function isJsonObject(value: JsonValue | undefined): value is { [key: string]: JsonValue } {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function stringOrNull(value: JsonValue | undefined): string | null {
   const parsed = zPath.safeParse(value);
 
@@ -160,6 +165,18 @@ export function slotFactsText(slot: InputKind, facts: InputFacts | undefined, us
     });
   }
 
+  if (slot === "annotation") {
+    const annotations = facts?.annotations ?? [];
+
+    return annotations.length === 0
+      ? null
+      : annotations.map((annotation) =>
+          annotations.length > 1
+            ? `${alignmentName(annotation.alignment, annotation.path)}: ${annotationFactsText(annotation)}`
+            : annotationFactsText(annotation),
+        );
+  }
+
   const metadata = facts?.metadata;
 
   if (metadata === undefined) {
@@ -189,6 +206,25 @@ function alignmentFactsText(alignment: AlignmentFacts): string {
       : `lengths ${alignment.min_length} to ${alignment.max_length}, so it is not aligned`;
 
   return `${alignment.sequences} sequences, ${sites}`;
+}
+
+export function annotationFactsText(annotation: AnnotationFacts): string {
+  const owning = annotation.cds.filter((cds) => cds.owned_sites !== 0).length;
+  const peptides = annotation.cds.reduce((total, cds) => total + cds.peptides.length, 0);
+
+  return [
+    countText(annotation.cds.length, "CDS", "CDSs"),
+    owning === annotation.cds.length ? undefined : `${owning} with sites`,
+    peptides === 0 ? undefined : countText(peptides, "peptide", "peptides"),
+    annotation.rejected.length === 0 ? undefined : `${annotation.rejected.length} rejected`,
+    annotation.notes.length === 0 ? undefined : countText(annotation.notes.length, "note", "notes"),
+  ]
+    .filter((part) => part !== undefined)
+    .join(", ");
+}
+
+function countText(count: number, one: string, many: string): string {
+  return `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
 }
 
 function alignmentName(number: number, path: string): string {

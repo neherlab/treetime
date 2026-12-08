@@ -22,6 +22,7 @@ import { CommandCards } from "./CommandCards";
 import { configResolver } from "./configResolver";
 import { fromFormConfig, toFormConfig, type FormConfig } from "./formValues";
 import { InputsSection } from "./InputsSection";
+import { annotationRead, checkFailures, PartitionViewContext, previewFresh } from "./partitionView";
 import { SettingsPanel } from "./SettingsPanel";
 import { useStartRun } from "./useStartRun";
 
@@ -45,12 +46,21 @@ export function DraftForm({ command }: { command: AppCommand }) {
   const [settled] = useDebouncedValue(config, CHECK_DEBOUNCE);
   const factsRequest = useMemo(() => inputFactsRequest(command, settled), [command, settled]);
 
-  const { data: facts } = useApi(
-    (context) => inputsCheck({ ...context, body: factsRequest ?? { command, config: {} } }),
-    { enabled: factsRequest !== null, placeholderData: keepPreviousData, staleTime: 30_000 },
-  );
+  const {
+    data: facts,
+    isPlaceholderData: factsPending,
+    error: factsError,
+  } = useApi((context) => inputsCheck({ ...context, body: factsRequest ?? { command, config: {} } }), {
+    enabled: factsRequest !== null,
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
+  });
 
-  const { data: check, isPlaceholderData: checkPending } = useApi(
+  const {
+    data: check,
+    isPlaceholderData: checkPending,
+    error: checkError,
+  } = useApi(
     (context) => {
       const text = JSON.stringify(settled);
 
@@ -81,6 +91,19 @@ export function DraftForm({ command }: { command: AppCommand }) {
 
   const checks = check?.checks;
   const checked = check === undefined || checkPending ? undefined : settled;
+  const failures = useMemo(() => checkFailures({ factsError, checkError }), [checkError, factsError]);
+
+  const partitionView = useMemo(
+    () => ({
+      facts,
+      preview: check?.partitions,
+      fresh: previewFresh({ checked, current: config, checkPending, factsPending }),
+      failed: failures.length > 0,
+      annotationRead: annotationRead(config),
+    }),
+    [check, checkPending, checked, config, facts, factsPending, failures],
+  );
+
   const code = runConfig?.status === "valid" ? runConfig.code : null;
 
   const configHash = runConfig?.status === "valid" ? runConfig.config_hash : undefined;
@@ -108,37 +131,39 @@ export function DraftForm({ command }: { command: AppCommand }) {
     <PageShell className="max-w-[92.5rem]">
       <PageHeader />
       <FormProvider {...form}>
-        <form
-          noValidate
-          onSubmit={onSubmit}
-          className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 @4xl:grid-cols-[minmax(0,1fr)_25rem]"
-        >
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
-            <Step number={1} title="Analysis">
-              <CommandCards command={command} config={config} />
-            </Step>
-            <Step number={2} title="Data">
-              <InputsSection command={command} facts={facts} />
-            </Step>
-            <Step
-              number={3}
-              title="Settings"
-              hint={changed.length === 0 ? "All defaults" : `${changed.length} changed`}
-            >
-              <SettingsPanel
-                command={command}
-                config={config}
-                checks={checks}
-                reported={check?.choices}
-                checked={checked}
-              />
-            </Step>
-          </div>
-          <aside className="grid gap-4 @4xl:sticky @4xl:top-5">
-            <CodePanel command={command} code={code} />
-            <ChecksPanel checks={checks} duplicate={duplicate} verb={COMMAND_VERBS[command]} />
-          </aside>
-        </form>
+        <PartitionViewContext value={partitionView}>
+          <form
+            noValidate
+            onSubmit={onSubmit}
+            className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 @4xl:grid-cols-[minmax(0,1fr)_25rem]"
+          >
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+              <Step number={1} title="Analysis">
+                <CommandCards command={command} config={config} />
+              </Step>
+              <Step number={2} title="Data">
+                <InputsSection command={command} facts={facts} checked={factsError === null} />
+              </Step>
+              <Step
+                number={3}
+                title="Settings"
+                hint={changed.length === 0 ? "All defaults" : `${changed.length} changed`}
+              >
+                <SettingsPanel
+                  command={command}
+                  config={config}
+                  checks={checks}
+                  reported={check?.choices}
+                  checked={checked}
+                />
+              </Step>
+            </div>
+            <aside className="grid gap-4 @4xl:sticky @4xl:top-5">
+              <CodePanel command={command} code={code} />
+              <ChecksPanel checks={checks} failures={failures} duplicate={duplicate} verb={COMMAND_VERBS[command]} />
+            </aside>
+          </form>
+        </PartitionViewContext>
       </FormProvider>
     </PageShell>
   );

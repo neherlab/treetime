@@ -1,6 +1,7 @@
 import type { AppCommand, JobId, SparseConfig, UiDraft, UiDraftSource } from "@neherlab/app-contracts";
 import { create } from "zustand";
 
+import type { ItemCoding } from "../settings/alignmentItems";
 import { freshDraft } from "./draftSchema";
 
 interface DraftState {
@@ -8,6 +9,7 @@ interface DraftState {
   epoch: number;
   selections: Readonly<Record<string, symbol>>;
   uploadRunCreation: Promise<JobId> | undefined;
+  parked: Readonly<Record<string, ItemCoding>>;
 }
 
 interface DraftActions {
@@ -17,6 +19,7 @@ interface DraftActions {
   setSource: (key: string, source: UiDraftSource | undefined) => void;
   assignInputs: (changes: Pick<UiDraft, "config" | "sources">, keys: readonly string[]) => void;
   claimSelections: (keys: readonly string[], selection: symbol) => void;
+  park: (key: string, coding: ItemCoding) => void;
   beginUploadRun: (creation: Promise<JobId>) => void;
   settleUploadRun: (creation: Promise<JobId>, id: JobId | undefined) => void;
   clearRuns: () => void;
@@ -28,8 +31,9 @@ export const useDraftStore = create<DraftState & DraftActions>()((set) => ({
   epoch: 0,
   selections: {},
   uploadRunCreation: undefined,
+  parked: {},
   load: (draft) => {
-    set((state) => ({ draft, epoch: state.epoch + 1, selections: {}, uploadRunCreation: undefined }));
+    set((state) => ({ draft, epoch: state.epoch + 1, selections: {}, uploadRunCreation: undefined, parked: {} }));
   },
   update: (changes) => {
     set(({ draft }) => ({ draft: { ...draft, ...changes } }));
@@ -59,6 +63,9 @@ export const useDraftStore = create<DraftState & DraftActions>()((set) => ({
       selections: { ...selections, ...Object.fromEntries(keys.map((key) => [key, selection])) },
     }));
   },
+  park: (key, coding) => {
+    set(({ parked }) => ({ parked: { ...parked, [key]: coding } }));
+  },
   beginUploadRun: (creation) => {
     set({ uploadRunCreation: creation });
   },
@@ -87,6 +94,7 @@ export const useDraftStore = create<DraftState & DraftActions>()((set) => ({
       epoch: state.epoch + 1,
       selections: {},
       uploadRunCreation: undefined,
+      parked: {},
     }));
   },
 }));

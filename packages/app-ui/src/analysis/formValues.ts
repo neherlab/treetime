@@ -9,9 +9,19 @@ type FormField = FormScalar | FormScalar[];
 
 type FormRecord = { [field: string]: FormField };
 
-type PartialRecord = DeepPartialSkipArrayKey<FormRecord>;
+type FormBlocks = FormField | FormScalar[][];
 
-export type FormValue = FormField | FormRecord[];
+type FormRule = { [field: string]: FormBlocks };
+
+type FormItemMap = { [field: string]: FormBlocks | FormRule[] };
+
+type FormItem = FormScalar | FormItemMap;
+
+type PartialJson = FormScalar | PartialJson[] | PartialMap;
+
+type PartialMap = { [key: string]: PartialJson | undefined };
+
+export type FormValue = FormField | FormRecord[] | FormItem[];
 
 export type FormConfig = { [key: string]: FormValue | undefined };
 
@@ -24,11 +34,15 @@ export function toFormValue(value: JsonValue | undefined): FormValue | undefined
 }
 
 export function fromFormConfig(values: DeepPartialSkipArrayKey<FormConfig>): SparseConfig {
-  return definedEntries(values, (value) => (Array.isArray(value) ? value.map(configItem) : value));
+  return definedEntries(values, configValue);
 }
 
-function configItem(item: FormScalar | PartialRecord): JsonValue {
-  return isPartialRecord(item) ? definedEntries(item, (field) => field) : item;
+function configValue(value: PartialJson): JsonValue {
+  if (Array.isArray(value)) {
+    return value.map(configValue);
+  }
+
+  return isPartialMap(value) ? definedEntries(value, configValue) : value;
 }
 
 function definedEntries<T>(values: { [key: string]: T | undefined }, convert: (value: T) => JsonValue): SparseConfig {
@@ -42,23 +56,39 @@ function formValue(value: JsonValue): FormValue {
     return value;
   }
 
-  if (Array.isArray(value) && value.every(isFormRecord)) {
+  if (Array.isArray(value) && value.every(isFormItem)) {
     return value;
   }
 
   throw new Error(`The settings form cannot hold the value ${JSON.stringify(value)}`);
 }
 
-function isPartialRecord(item: FormScalar | PartialRecord): item is PartialRecord {
-  return typeof item === "object";
+function isFormItem(value: JsonValue): value is FormItem {
+  return isFormScalar(value) || (isJsonObject(value) && Object.values(value).every(isItemField));
 }
 
-function isFormRecord(value: JsonValue): value is FormRecord {
-  return isJsonObject(value) && Object.values(value).every(isFormField);
+function isItemField(value: JsonValue): value is FormBlocks | FormRule[] {
+  return isFormBlocks(value) || (Array.isArray(value) && value.every(isFormRule));
+}
+
+function isFormRule(value: JsonValue): value is FormRule {
+  return isJsonObject(value) && Object.values(value).every(isFormBlocks);
+}
+
+function isFormBlocks(value: JsonValue): value is FormBlocks {
+  return isFormField(value) || (Array.isArray(value) && value.every(isScalarList));
 }
 
 function isFormField(value: JsonValue): value is FormField {
-  return isFormScalar(value) || (Array.isArray(value) && value.every(isFormScalar));
+  return isFormScalar(value) || isScalarList(value);
+}
+
+function isScalarList(value: JsonValue): value is FormScalar[] {
+  return Array.isArray(value) && value.every(isFormScalar);
+}
+
+function isPartialMap(value: PartialJson): value is PartialMap {
+  return typeof value === "object" && !Array.isArray(value);
 }
 
 function isFormScalar(value: JsonValue): value is FormScalar {

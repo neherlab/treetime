@@ -26,17 +26,20 @@ const LEVEL_ICON: Record<CheckLevel, React.ReactNode> = {
 
 export function ChecksPanel({
   checks,
+  failures,
   duplicate,
   verb,
 }: {
   checks: readonly RunCheck[] | undefined;
+  failures: readonly string[];
   duplicate: RunSummary | undefined;
   verb: string;
 }) {
   const { isSubmitting, isValid, errors } = useFormState<FormConfig>();
   const formError = errors.root?.message;
-  const checking = checks === undefined;
-  const blocking = checks?.some((check) => check.level === "block") ?? false;
+  const failed = failures.length > 0;
+  const checking = checks === undefined && !failed;
+  const blocking = failed || (checks?.some((check) => check.level === "block") ?? false);
 
   const reason = checking
     ? "Checking the settings"
@@ -56,6 +59,12 @@ export function ChecksPanel({
               <span>{formError}</span>
             </li>
           )}
+          {failures.map((failure) => (
+            <li key={failure} className="grid grid-cols-[1.125rem_1fr] items-start gap-1.5">
+              <span className="mt-0.5">{LEVEL_ICON.block}</span>
+              <span>{failure}</span>
+            </li>
+          ))}
           {(checks ?? []).map((check) => (
             <CheckItem key={check.id} check={check} />
           ))}

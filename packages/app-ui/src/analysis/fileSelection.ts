@@ -1,6 +1,8 @@
 import type { JsonValue, UiDraft, UiDraftSource } from "@neherlab/app-contracts";
 
-import { pathList } from "../settings/inputs";
+import { ANNOTATION_SLOT } from "../settings/alignmentItems";
+import { settingPaths, slotPaths } from "../settings/inputs";
+import { type ParkedCodings, parkedAnnotationPaths } from "../settings/partitionModes";
 
 export interface StoredFile {
   name: string;
@@ -32,26 +34,40 @@ export async function storeInOrder<T>(
 }
 
 export function releasedPaths(previous: JsonValue | undefined, next: JsonValue | undefined): string[] {
-  const kept = new Set(pathList(next));
+  const kept = new Set(settingPaths(next));
 
-  return pathList(previous).filter((path) => !kept.has(path));
+  return settingPaths(previous).filter((path) => !kept.has(path));
 }
 
-export function draftUploadPaths({ config, sources, upload_run_id }: UiDraft, keys?: ReadonlySet<string>): string[] {
-  return Object.entries(sources).flatMap(([key, source]) =>
+export function draftUploadPaths(
+  { config, sources, upload_run_id }: Pick<UiDraft, "config" | "sources" | "upload_run_id">,
+  parked: ParkedCodings,
+  keys?: ReadonlySet<string>,
+): string[] {
+  const paths = Object.entries(sources).flatMap(([key, source]) =>
     upload_run_id !== undefined &&
     source.origin === "upload" &&
     source.run_id === upload_run_id &&
     (keys === undefined || keys.has(key))
-      ? pathList(config[key])
+      ? usedPaths(config, parked, key)
       : [],
   );
+
+  return [...new Set(paths)];
 }
 
-export function releasedUploads(previous: UiDraft, next: Pick<UiDraft, "config" | "sources">): string[] {
-  const kept = new Set(Object.keys(next.sources).flatMap((key) => pathList(next.config[key])));
+export function releasedUploads(previous: DraftUploads, next: DraftUploads): string[] {
+  const kept = new Set([
+    ...Object.keys(next.draft.sources).flatMap((key) => slotPaths(next.draft.config, key)),
+    ...parkedAnnotationPaths(next.draft.config, next.parked),
+  ]);
 
-  return draftUploadPaths(previous).filter((path) => !kept.has(path));
+  return draftUploadPaths(previous.draft, previous.parked).filter((path) => !kept.has(path));
+}
+
+export interface DraftUploads {
+  draft: Pick<UiDraft, "config" | "sources" | "upload_run_id">;
+  parked: ParkedCodings;
 }
 
 export function storedValue(stored: readonly StoredFile[], list: boolean): JsonValue | undefined {
@@ -69,4 +85,10 @@ export function storedSource(stored: readonly StoredFile[]): Pick<UiDraftSource,
     label: stored.map((file) => file.name).join(", "),
     size: stored.reduce((total, file) => total + file.size, 0),
   };
+}
+
+function usedPaths(config: UiDraft["config"], parked: ParkedCodings, key: string): string[] {
+  return key === ANNOTATION_SLOT
+    ? [...slotPaths(config, key), ...parkedAnnotationPaths(config, parked)]
+    : slotPaths(config, key);
 }

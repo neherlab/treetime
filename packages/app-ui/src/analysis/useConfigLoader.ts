@@ -61,7 +61,7 @@ export function useConfigLoader() {
         return SUPERSEDED;
       }
 
-      const latest = useDraftStore.getState().draft;
+      const { draft: latest, parked } = useDraftStore.getState();
       const command = result.command;
       const specs = commandSettings(command).settings;
       const config = normalizeConfig(specs, result.config);
@@ -86,7 +86,7 @@ export function useConfigLoader() {
       load(next);
 
       if (latest.upload_run_id !== undefined) {
-        release(latest.upload_run_id, releasedUploads(latest, next));
+        release(latest.upload_run_id, releasedUploads({ draft: latest, parked }, { draft: next, parked: {} }));
       }
 
       await navigate({ to: "/new" });

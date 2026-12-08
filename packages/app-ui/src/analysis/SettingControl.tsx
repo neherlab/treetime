@@ -21,8 +21,19 @@ import Plus from "~icons/lucide/plus";
 import Trash from "~icons/lucide/trash-2";
 
 import { baseName, pathList } from "../settings/inputs";
-import { isJsonObject, sameJson, withSetting } from "../settings/json";
+import { isJsonObject, isString, sameJson, withSetting } from "../settings/json";
 import { formatList, parseList } from "../settings/lists";
+import {
+  DEFAULT_SHARING,
+  EVERY_PARTITION,
+  GIVEN_GROUPS,
+  OTHER_VALUE,
+  paramsValue,
+  sharedParams,
+  sharingMode,
+  sharingValue,
+} from "../settings/shareGroups";
+import { AlignmentItemsEditor } from "./AlignmentItemsEditor";
 import { settingFieldId } from "./fieldIds";
 import { toFormValue, type FormConfig } from "./formValues";
 import { NumberInput } from "./NumberInput";
@@ -35,6 +46,10 @@ const NO_EXTENSIONS: readonly string[] = [];
 const FREE_VALUE = "#value";
 
 const NO_FIELDS: RecordFieldSpec[] = [];
+
+const SHARED_PARAMS_FIELD = "params";
+
+const NO_OPTIONS: SettingOption[] = [];
 
 interface ControlProps {
   command: AppCommand;
@@ -72,6 +87,7 @@ const EDITORS: Record<SettingKind, (props: EditorProps) => React.ReactNode> = {
   "enum-list": EnumListEditor,
   records: RecordsEditor,
   "alignment-items": ListEditor,
+  "shared-params": SharedParamsEditor,
 };
 
 export function SettingControl({
@@ -95,6 +111,15 @@ export function SettingControl({
         placeholder="Set by the app for each run"
         className={cn(CONTROL_HEIGHT, className)}
       />
+    );
+  }
+
+  if (spec.kind === "alignment-items") {
+    return (
+      <div className={cn("grid min-w-0 gap-2", className)}>
+        <PathControl command={command} spec={spec} label={label} className={undefined} />
+        <AlignmentItemsEditor command={command} settingKey={spec.key} />
+      </div>
     );
   }
 
@@ -370,6 +395,80 @@ function EnumListOption({ option }: { option: SettingOption }) {
     <ToggleGroupItem value={option.value} title={option.help} className="h-7 px-2 font-mono text-xs">
       {option.value}
     </ToggleGroupItem>
+  );
+}
+
+function SharedParamsEditor(props: EditorProps) {
+  const { id, label, setting, value, set, invalid, onKeyDown, className } = props;
+  const mode = sharingMode(value, setting.options);
+  const params = setting.fields.find((field) => field.key === SHARED_PARAMS_FIELD)?.options ?? NO_OPTIONS;
+  const paramSetting = useMemo(() => ({ ...setting, options: params }), [params, setting]);
+  const selected = useMemo(() => sharedParams(value), [value]);
+
+  const onChange = useCallback(
+    (event: React.ChangeEvent<HTMLSelectElement>) =>
+      set(
+        sharingValue(
+          event.target.value,
+          params.slice(0, 1).map((option) => option.value),
+        ),
+      ),
+    [params, set],
+  );
+
+  const onParams = useCallback(
+    (next: JsonValue) => {
+      const chosen = Array.isArray(next) ? next.flatMap((param) => (isString(param) ? [param] : [])) : [];
+
+      if (chosen.length > 0) {
+        set(paramsValue(chosen));
+      }
+    },
+    [set],
+  );
+
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-2", className)}>
+      <NativeSelect
+        id={id}
+        size="sm"
+        aria-label={label}
+        aria-invalid={invalid}
+        value={mode}
+        onChange={onChange}
+        onKeyDown={onKeyDown}
+        className="self-start"
+      >
+        <NativeSelectOption value={DEFAULT_SHARING}>Default groups</NativeSelectOption>
+        {setting.options.map((option) => (
+          <NativeSelectOption key={option.value} value={option.value} title={option.help}>
+            {option.value}
+          </NativeSelectOption>
+        ))}
+        <NativeSelectOption value={EVERY_PARTITION}>Every partition with model infer</NativeSelectOption>
+        <NativeSelectOption value={GIVEN_GROUPS}>Groups</NativeSelectOption>
+        {mode === OTHER_VALUE && (
+          <NativeSelectOption value={OTHER_VALUE} disabled>
+            Other value
+          </NativeSelectOption>
+        )}
+      </NativeSelect>
+      {mode === EVERY_PARTITION && (
+        <EnumListEditor
+          {...props}
+          id={undefined}
+          label={`${label}, parameters`}
+          setting={paramSetting}
+          value={selected}
+          set={onParams}
+          className={undefined}
+        />
+      )}
+      {mode === GIVEN_GROUPS && <RecordsEditor {...props} id={undefined} className={undefined} />}
+      {mode === OTHER_VALUE && (
+        <span className="text-destructive text-xs">The form cannot edit this value: {JSON.stringify(value)}</span>
+      )}
+    </div>
   );
 }
 

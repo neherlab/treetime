@@ -20,11 +20,11 @@ export function modelColumnsInUse(rows: readonly ModelRow[]): ModelColumnsInUse 
 }
 
 export function parameterSharing(rows: readonly ModelRow[], selected: ModelRow): ParameterSharing | undefined {
-  if (selected.shared.length === 0) {
+  if (selected.shareGroup === undefined || selected.shared.length === 0) {
     return undefined;
   }
 
-  const partitions = rows.flatMap((row) => (row.shared.length > 0 ? [row.label] : []));
+  const partitions = rows.flatMap((row) => (row.shareGroup === selected.shareGroup ? [row.label] : []));
   const sequences = rows.filter((row) => row.source.kind === "sequence").length;
 
   return { params: sharedParamsText(selected.shared), partitions, all: partitions.length === sequences };
@@ -58,6 +58,7 @@ export interface ModelRow {
   mu: number;
   indel: IndelRate | undefined;
   gamma: RateVariation | undefined;
+  shareGroup: number | undefined;
   shared: readonly SharedParam[];
   source: RunModel;
 }
@@ -86,7 +87,7 @@ export interface ModelColumnsInUse {
   shared: boolean;
 }
 
-export type SharedParam = RunModels["shared_params"][number];
+export type SharedParam = RunModels["shared_params"][number]["params"][number];
 
 const SHARED_PARAM_LABELS: Record<SharedParam, string> = {
   "exchange-rates": "exchange rates",
@@ -104,6 +105,7 @@ function sequenceRow(model: SequenceModel, alignments: readonly AlignmentSummary
     mu: model.mu,
     indel: indelRate(alignments.find((alignment) => alignment.alignment === model.alignment)),
     gamma: model.gamma === undefined ? undefined : { alpha: model.gamma.shape, categories: model.gamma.categories },
+    shareGroup: model.share_group,
     shared: model.shared_params,
     source: model,
   };
@@ -119,6 +121,7 @@ function traitRow(model: TraitModel): Omit<ModelRow, "order"> {
     mu: model.mu,
     indel: undefined,
     gamma: undefined,
+    shareGroup: undefined,
     shared: [],
     source: model,
   };

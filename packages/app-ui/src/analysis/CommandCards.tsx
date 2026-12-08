@@ -10,6 +10,7 @@ import { Field, FieldContent, FieldDescription, FieldLabel, FieldTitle } from "@
 import { RadioGroup, RadioGroupItem } from "@neherlab/design/ui/radio-group";
 import { cn } from "cn";
 import { useCallback, type ComponentType, type SVGProps } from "react";
+import BookOpen from "~icons/lucide/book-open";
 import Calendar from "~icons/lucide/calendar";
 import Dna from "~icons/lucide/dna";
 import TreeDeciduous from "~icons/lucide/tree-deciduous";
@@ -76,9 +77,10 @@ const INPUT_ICONS: Record<InputKind, ComponentType<SVGProps<SVGSVGElement>>> = {
   tree: TreeDeciduous,
   metadata: Calendar,
   alignment: Dna,
+  annotation: BookOpen,
 };
 
-const INPUT_ORDER: readonly InputKind[] = ["tree", "metadata", "alignment"];
+const INPUT_ORDER: readonly InputKind[] = ["tree", "metadata", "alignment", "annotation"];
 
 const NEED_TEXT: Record<InputNeed, string> = {
   required: "Required",

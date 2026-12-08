@@ -10,14 +10,24 @@ import { pressedChoice } from "../components/toggleChoice";
 import { formatBytes } from "../format";
 import type { Host } from "../host";
 import { useHost } from "../host-context";
+import { ALIGNMENT_SETTING, ANNOTATION_SLOT } from "../settings/alignmentItems";
 import { commandSettings } from "../settings/catalog";
 import { baseName, pathList, slotFactsText, slotProblems } from "../settings/inputs";
 import { useDraftStore } from "../store/draft";
+import { AlignmentItemsEditor } from "./AlignmentItemsEditor";
 import { EXAMPLES_PANEL_KINDS, EXAMPLES_PANELS, ExamplesPanel, type ExamplesPanelKind } from "./ExamplesPanel";
 import type { FormConfig } from "./formValues";
 import { PathPicker, useFileDrop } from "./PathPicker";
 
-export function InputsSection({ command, facts }: { command: AppCommand; facts: InputFacts | undefined }) {
+export function InputsSection({
+  command,
+  facts,
+  checked,
+}: {
+  command: AppCommand;
+  facts: InputFacts | undefined;
+  checked: boolean;
+}) {
   const [panel, setPanel] = useState<ExamplesPanelKind | null>(null);
   const host = useHost();
   const browserBackend = useBrowserBackend();
@@ -54,9 +64,11 @@ export function InputsSection({ command, facts }: { command: AppCommand; facts: 
         </ToggleGroup>
       </div>
       {panel !== null && <ExamplesPanel kind={panel} command={command} close={closePanel} />}
-      {commandSettings(command).inputs.map((input) => (
-        <InputSlotRow key={input.kind} command={command} slot={input} facts={facts} />
-      ))}
+      {commandSettings(command).inputs.flatMap((input) =>
+        input.kind === ANNOTATION_SLOT
+          ? []
+          : [<InputSlotRow key={input.kind} command={command} slot={input} facts={facts} checked={checked} />],
+      )}
     </div>
   );
 }
@@ -75,10 +87,12 @@ function InputSlotRow({
   command,
   slot,
   facts,
+  checked,
 }: {
   command: AppCommand;
   slot: InputSlot;
   facts: InputFacts | undefined;
+  checked: boolean;
 }) {
   const watched = useWatch<FormConfig>({ name: slot.kind });
   const source = useDraftStore((state) => state.draft.sources[slot.kind]);
@@ -87,7 +101,7 @@ function InputSlotRow({
   const factsText = slotFactsText(slot.kind, facts, commandSettings(command).uses_dates);
   const problems = slotProblems(slot.kind, facts);
 
-  return (
+  const row = (
     <div
       {...getRootProps({
         role: "group",
@@ -114,7 +128,7 @@ function InputSlotRow({
               <span className="text-muted-foreground ml-2">{formatBytes(source.size)}</span>
             )}
           </div>
-          {(factsText ?? (problems.length === 0 ? ["Checking..."] : [])).map((line) => (
+          {(factsText ?? (problems.length === 0 ? [checked ? "Checking..." : "Not checked"] : [])).map((line) => (
             <div key={line} className="text-muted-foreground text-xs">
               {line}
             </div>
@@ -139,6 +153,17 @@ function InputSlotRow({
         list={slot.list}
         filled={paths.length > 0}
       />
+    </div>
+  );
+
+  return (
+    <div className="grid gap-2">
+      {row}
+      {slot.kind === ALIGNMENT_SETTING && paths.length > 0 && (
+        <div className="pl-4">
+          <AlignmentItemsEditor command={command} settingKey={slot.kind} />
+        </div>
+      )}
     </div>
   );
 }

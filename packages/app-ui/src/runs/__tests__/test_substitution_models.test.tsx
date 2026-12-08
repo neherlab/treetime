@@ -29,6 +29,7 @@ const MODELS: RunModels = {
       states: NUCLEOTIDES,
       pi: [0.25, 0.25, 0.25, 0.25],
       rates: UNIFORM,
+      share_group: 1,
       shared_params: ["exchange-rates"],
     },
     {
@@ -42,6 +43,7 @@ const MODELS: RunModels = {
       states: NUCLEOTIDES,
       pi: [0.25, 0.25, 0.25, 0.25],
       rates: UNIFORM,
+      share_group: 1,
       shared_params: ["exchange-rates"],
     },
     {
@@ -57,7 +59,7 @@ const MODELS: RunModels = {
       ],
     },
   ],
-  shared_params: ["exchange-rates"],
+  shared_params: [{ partitions: [1, 2], params: ["exchange-rates"] }],
 };
 
 const HAPPY_DOM_LAYOUT_SIZES = ["clientWidth", "clientHeight"];

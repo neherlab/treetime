@@ -13,8 +13,11 @@ import {
 } from "@neherlab/app-contracts";
 
 import { fuzzyFilter } from "../fuzzy";
+import { ALIGNMENT_SETTING, ANNOTATION_SLOT, type ItemCoding } from "../settings/alignmentItems";
 import { commandSettings, isAppCommand } from "../settings/catalog";
-import { baseName, type InputAssignment, pointedListValue } from "../settings/inputs";
+import { baseName, type InputAssignment, pathList, pointedListValue } from "../settings/inputs";
+import { itemKeys } from "../settings/partitionModes";
+import type { DraftInput } from "./draftInputs";
 import { type StoredFile, storedSource, storedValue } from "./fileSelection";
 
 const DATA_FOLDER = "data";
@@ -107,6 +110,17 @@ export function uploadedConfigInputs(
   };
 }
 
+export function datasetDraft(inputs: readonly DraftInput[]): DatasetDraft {
+  const annotation = inputs.find((input) => input.key === ANNOTATION_SLOT);
+  const assignments = inputs.filter((input) => input.key !== ANNOTATION_SLOT);
+  const [key] = itemKeys(ALIGNMENT_SETTING, assignments.find((input) => input.key === ALIGNMENT_SETTING)?.value);
+  const [path] = pathList(annotation?.value);
+
+  return annotation === undefined || key === undefined || path === undefined
+    ? { assignments, parked: undefined }
+    : { assignments, parked: { key, coding: { annotation: path }, source: annotation.source } };
+}
+
 export function matchingExampleFiles(files: readonly IndexedFile[], query: string): IndexedFile[] {
   return fuzzyFilter(files, query, (file) => file.path);
 }
@@ -127,6 +141,11 @@ export interface ConfigInput {
   key: string;
   list: boolean;
   files: IndexedConfigInput[];
+}
+
+export interface DatasetDraft {
+  assignments: DraftInput[];
+  parked: { key: string; coding: ItemCoding; source: UiDraftSource } | undefined;
 }
 
 export interface UploadedInputs {

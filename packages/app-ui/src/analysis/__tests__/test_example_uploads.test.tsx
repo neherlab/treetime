@@ -575,7 +575,7 @@ function DraftForm({ command }: { command: AppCommand }) {
 
   return (
     <FormProvider {...form}>
-      <InputsSection command={command} facts={undefined} />
+      <InputsSection command={command} facts={undefined} checked />
       <PathPicker
         command={command}
         settingKey="keep_tips_file"

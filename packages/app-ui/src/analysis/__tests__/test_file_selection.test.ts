@@ -1,4 +1,7 @@
-import { filesForSetting, storedSource, storedValue, storeInOrder } from "../fileSelection";
+import type { UiDraft } from "@neherlab/app-contracts";
+
+import { itemKeys, type ParkedCodings } from "../../settings/partitionModes";
+import { filesForSetting, releasedUploads, storedSource, storedValue, storeInOrder } from "../fileSelection";
 
 describe("files chosen for an input setting", () => {
   test("a list setting keeps every file and a single setting keeps the first", () => {
@@ -45,5 +48,65 @@ describe("files chosen for an input setting", () => {
       undefined,
       { label: "aligned.fasta, aligned.fasta", size: 14 },
     ]);
+  });
+});
+
+describe("uploads released by a new draft", () => {
+  const upload = { label: "a.gff3", origin: "upload", run_id: "r1" } as const;
+
+  const previous: UiDraft = {
+    command: "ancestral",
+    config: {
+      alignment: [{ path: "/up/aln.fasta", annotation: "/up/a.gff3", partitions: "cds" }],
+      segment_alignments: [{ path: "/up/seg.fasta", annotation: "/up/s.gff3", partitions: "cds" }],
+    },
+    sources: {
+      alignment: { ...upload, label: "aln.fasta" },
+      segment_alignments: { ...upload, label: "seg.fasta" },
+      annotation: upload,
+    },
+    upload_run_id: "r1",
+    view: "main",
+    search: "",
+    changed_only: false,
+    code_format: "yaml",
+  };
+
+  const segments = { segment_alignments: ["/up/seg.fasta"] };
+
+  const kept = {
+    [itemKeys("alignment", ["/up/aln.fasta"])[0] ?? ""]: { annotation: "/up/a.gff3" },
+    [itemKeys("segment_alignments", segments.segment_alignments)[0] ?? ""]: { annotation: "/up/s.gff3" },
+  };
+
+  test.each<[string, UiDraft["config"], ParkedCodings, string[]]>([
+    [
+      "keeps the annotation of an item that still uses it",
+      { alignment: [{ path: "/up/aln.fasta", annotation: "/up/a.gff3" }], ...segments },
+      kept,
+      [],
+    ],
+    [
+      "keeps the annotations that the partition modes keep for the items of each setting",
+      { alignment: ["/up/aln.fasta"], ...segments },
+      kept,
+      [],
+    ],
+    [
+      "releases the annotation of an item that no longer uses it",
+      { alignment: ["/up/aln.fasta"], ...segments },
+      {},
+      ["/up/a.gff3", "/up/s.gff3"],
+    ],
+    [
+      "releases the files of a replaced item and the annotation kept for it",
+      { alignment: ["/up/other.fasta"], ...segments },
+      kept,
+      ["/up/aln.fasta", "/up/a.gff3"],
+    ],
+  ])("%s", (_case, config, parked, released) => {
+    expect(
+      releasedUploads({ draft: previous, parked: {} }, { draft: { config, sources: previous.sources }, parked }),
+    ).toStrictEqual(released);
   });
 });

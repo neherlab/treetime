@@ -30,6 +30,7 @@ const GENES: RunModels = {
       rates: RATES,
       // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- `shape` is the gamma shape alpha of the generated contract
       gamma: { categories: 4, shape: 0.512_34, rates: [0.1, 0.5, 1, 2.4] },
+      share_group: 1,
       shared_params: ["exchange-rates", "gamma-shape"],
     },
     {
@@ -56,6 +57,7 @@ const GENES: RunModels = {
       states: STATES,
       pi: PI,
       rates: RATES,
+      share_group: 1,
       shared_params: ["exchange-rates", "gamma-shape"],
     },
     {
@@ -68,7 +70,7 @@ const GENES: RunModels = {
       rates: RATES,
     },
   ],
-  shared_params: ["exchange-rates", "gamma-shape"],
+  shared_params: [{ partitions: [1, 3], params: ["exchange-rates", "gamma-shape"] }],
 };
 
 describe("model rows", () => {
@@ -84,6 +86,7 @@ describe("model rows", () => {
         mu: 0.001_234_56,
         indel: { perSite: 0.000_25, perAlignment: 0.5 },
         gamma: { alpha: 0.512_34, categories: 4 },
+        shareGroup: 1,
         shared: ["exchange-rates", "gamma-shape"],
       },
       {
@@ -96,6 +99,7 @@ describe("model rows", () => {
         mu: 0.002,
         indel: { perSite: 0.000_25, perAlignment: 0.5 },
         gamma: undefined,
+        shareGroup: undefined,
         shared: [],
       },
       {
@@ -108,6 +112,7 @@ describe("model rows", () => {
         mu: 0.003,
         indel: { perSite: 0.000_25, perAlignment: 0.5 },
         gamma: undefined,
+        shareGroup: 1,
         shared: ["exchange-rates", "gamma-shape"],
       },
       {
@@ -120,6 +125,7 @@ describe("model rows", () => {
         mu: 0.5,
         indel: undefined,
         gamma: undefined,
+        shareGroup: undefined,
         shared: [],
       },
     ];
@@ -194,6 +200,23 @@ describe("parameter sharing", () => {
     expect(parameterSharing(rows, row(rows, "sequence-1"))?.all).toBe(true);
   });
 
+  test("names only the partitions of the group of the selected partition", () => {
+    const groups: RunModels = {
+      alignments: [],
+      models: [inferred(1, 1), inferred(2, 2), inferred(3, 1), inferred(4, 2)],
+      shared_params: [
+        { partitions: [1, 3], params: ["frequencies"] },
+        { partitions: [2, 4], params: ["frequencies"] },
+      ],
+    };
+
+    const rows = modelRows(groups);
+
+    const expected = { params: "equilibrium frequencies", partitions: ["Partition 2", "Partition 4"], all: false };
+
+    expect(parameterSharing(rows, row(rows, "sequence-4"))).toStrictEqual(expected);
+  });
+
   test("is absent for a partition with a named model", () => {
     const rows = modelRows(GENES);
 
@@ -213,6 +236,22 @@ describe("model texts", () => {
     expect(gammaText({ alpha: 0.512_34, categories: 4 })).toBe("0.512 (K = 4)");
   });
 });
+
+function inferred(partition: number, group: number): RunModels["models"][number] {
+  return {
+    kind: "sequence",
+    partition,
+    alignment: 1,
+    sites: 100,
+    model: "infer",
+    mu: 0.001,
+    states: STATES,
+    pi: PI,
+    rates: RATES,
+    share_group: group,
+    shared_params: ["frequencies"],
+  };
+}
 
 function withoutSource({ source: _source, ...rest }: ModelRow) {
   return rest;

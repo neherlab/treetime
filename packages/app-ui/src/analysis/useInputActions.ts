@@ -3,7 +3,7 @@ import { useCallback, useMemo } from "react";
 import { useFormContext } from "react-hook-form";
 
 import { useHost } from "../host-context";
-import { baseName, type InputAssignment, pathList } from "../settings/inputs";
+import { baseName, type InputAssignment, settingPaths } from "../settings/inputs";
 import { useDraftStore } from "../store/draft";
 import { applyDraftInputs } from "./draftInputs";
 import {
@@ -43,7 +43,7 @@ export function useInputActions(command: AppCommand): InputActions {
       const value = getValues(key);
 
       return source?.origin === "upload" && source.run_id === runId && runId === upload_run_id && value !== undefined
-        ? pathList(value)
+        ? settingPaths(value)
         : [];
     },
     [getValues],
@@ -132,8 +132,11 @@ export function useInputActions(command: AppCommand): InputActions {
         return;
       }
 
-      const { draft, epoch: current } = useDraftStore.getState();
-      const replaces = current === epoch ? pendingUploadPaths(key, runId) : draftUploadPaths(draft, new Set([key]));
+      const { draft, parked, epoch: current } = useDraftStore.getState();
+
+      const replaces =
+        current === epoch ? pendingUploadPaths(key, runId) : draftUploadPaths(draft, parked, new Set([key]));
+
       const stored = await uploadFiles(runId, selected, replaces);
 
       if (!isCurrent(runId)) {

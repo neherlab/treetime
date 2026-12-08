@@ -198,6 +198,7 @@ const SETTINGS: CommandSettings = {
     { kind: "tree", need: "required", label: "Tree", formats: "Newick or Nexus", extensions: ["nwk"], list: false },
   ],
   uses_dates: true,
+  alignment_item_keys: ["path", "name"],
   groups: ["Input data", "Molecular clock"],
   main_settings: [],
   choices: [],

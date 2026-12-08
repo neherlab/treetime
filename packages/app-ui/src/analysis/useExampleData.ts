@@ -6,12 +6,14 @@ import { useCallback, useMemo } from "react";
 
 import { useApi } from "../api/hooks";
 import { useHost } from "../host-context";
+import { ANNOTATION_SLOT } from "../settings/alignmentItems";
 import { inputSettingKeys } from "../settings/inputs";
 import { useDraftStore } from "../store/draft";
-import { applyDraftInputs } from "./draftInputs";
+import { applyDraftInputs, type DraftInput } from "./draftInputs";
 import {
   type ConfigInput,
   configInputs,
+  datasetDraft,
   DATA_INDEX_FILE,
   indexedDatasetInputs,
   type AppConfig,
@@ -65,7 +67,8 @@ export function useExampleConfigLoader() {
       const { command } = useDraftStore.getState().draft;
       const isCurrent = claimInputs([...new Set([...inputSettingKeys(command), ...inputSettingKeys(config.command)])]);
       const runId = await uploadRun(config.command);
-      const replaces = draftUploadPaths(useDraftStore.getState().draft);
+      const { draft, parked } = useDraftStore.getState();
+      const replaces = draftUploadPaths(draft, parked);
       const uploaded: UploadedConfigInput[] = [];
 
       const releaseUploaded = () =>
@@ -110,7 +113,7 @@ export function useDatasetLoader() {
       const inputs = indexedDatasetInputs(dataset, command);
 
       if (examples.origin === "local") {
-        applyDraftInputs(
+        applyDatasetDraft(
           inputs.map((input) => {
             const { key, value, label } = localInputAssignment(examples.folder, input);
 
@@ -137,7 +140,8 @@ export function useDatasetLoader() {
       }
 
       const replaced = new Set(inputs.map((input) => input.key));
-      const stored = await uploadFiles(runId, files, draftUploadPaths(useDraftStore.getState().draft, replaced));
+      const { draft, parked } = useDraftStore.getState();
+      const stored = await uploadFiles(runId, files, draftUploadPaths(draft, parked, replaced));
 
       if (!isCurrent(runId)) {
         releaseFromPendingRun(
@@ -148,7 +152,7 @@ export function useDatasetLoader() {
         return;
       }
 
-      applyDraftInputs(
+      applyDatasetDraft(
         inputs.flatMap((input, index) => {
           const file = stored.slice(index, index + 1);
           const value = storedValue(file, input.list);
@@ -163,6 +167,19 @@ export function useDatasetLoader() {
     },
     [navigate, release, releaseFromPendingRun, uploadFiles, uploadRun],
   );
+}
+
+function applyDatasetDraft(inputs: readonly DraftInput[], release: (runId: string, paths: readonly string[]) => void) {
+  const { assignments, parked } = datasetDraft(inputs);
+
+  applyDraftInputs(assignments, release);
+
+  if (parked !== undefined) {
+    const { setSource, park } = useDraftStore.getState();
+
+    setSource(ANNOTATION_SLOT, parked.source);
+    park(parked.key, parked.coding);
+  }
 }
 
 export function exampleDataBase(): string {

@@ -7,7 +7,7 @@ export function applyDraftInputs(
   assignments: readonly DraftInput[],
   release: (runId: string, paths: readonly string[]) => void,
 ) {
-  const { draft, assignInputs } = useDraftStore.getState();
+  const { draft, parked, assignInputs } = useDraftStore.getState();
 
   const next = {
     config: { ...draft.config, ...Object.fromEntries(assignments.map(({ key, value }) => [key, value])) },
@@ -20,7 +20,7 @@ export function applyDraftInputs(
   );
 
   if (draft.upload_run_id !== undefined) {
-    release(draft.upload_run_id, releasedUploads(draft, next));
+    release(draft.upload_run_id, releasedUploads({ draft, parked }, { draft: next, parked }));
   }
 }
 
