@@ -1,20 +1,23 @@
-use crate::check_inputs::InputFacts;
+use crate::check_inputs::{InputFacts, InputKind};
 use crate::command::AppCommandExt;
 use crate::config::catalog::{SettingRole, SettingSpec, command_settings};
 use crate::config::choices::{ActiveChoice, active_choices};
 use crate::config::code::{ConfigCode, config_code};
-use crate::run_checks::{CheckContext, ConfigRejection, RunCheck, rejection_messages, run_checks};
+use crate::partition_preview::{PartitionPreview, partition_preview};
+use crate::run_checks::{CheckContext, ConfigRejection, RunCheck, reads, rejection_messages, run_checks};
 use app_commands::command::AppCommand;
 use app_commands::commands::shared::alignment::ALIGNMENT_ITEM_PATH_KEY;
 use app_commands::commands::shared::argument_error::ArgumentError;
+use app_commands::config::input_paths::PathPlace;
 use app_commands::config::resolve_paths::resolve_config_paths_where;
 use app_commands::config::settings::has_path;
-use app_commands::config::source::{ConfigProblem, ConfigSource, InvalidConfig, parse_config_document};
+use app_commands::config::source::{ConfigProblem, ConfigSource, InvalidConfig, escape_pointer, parse_config_document};
 use app_commands::json_value::SparseConfig;
 use app_commands::yaml::{yaml_document, yaml_text};
 use app_datasets::text_schema_command;
 use deser::{Deserialize, Serialize};
 use eyre::Report;
+use itertools::izip;
 use schemars::JsonSchema;
 use serde_json::{Map, Value};
 use std::collections::BTreeSet;
@@ -40,36 +43,47 @@ pub fn check_config(request: &CheckConfigRequest) -> CheckConfigResponse {
     Err(report) => return invalid(command, &report, None, &[], facts),
   };
   let prepared = parse_config_document(&source, &request.text).and_then(|document| {
-    let (text, document) = with_replaced_inputs(&settings, &request.text, document, &request.replace_inputs)?;
-    let mut text_keys = top_level_keys(&document);
-    text_keys.retain(|key| !request.replace_inputs.contains_key(key));
+    let Replaced {
+      text,
+      document,
+      pointers: replaced,
+    } = with_replaced_inputs(&settings, &request.text, document, &request.replace_inputs)?;
+    let text_paths = TextPaths {
+      keys: top_level_keys(&document),
+      replaced,
+    };
     let (text, document) = with_inputs(command, &settings, &text, document, &request.inputs)?;
-    Ok((text, text_keys, command.config_over_defaults(&document)?))
+    Ok((text, text_paths, command.config_over_defaults(&document)?))
   });
-  let (text, text_keys, config) = match prepared {
+  let (text, text_paths, config) = match prepared {
     Ok(prepared) => prepared,
     Err(report) => return invalid(command, &report, None, &settings, facts),
   };
   let resolved = command.prepare_text(SOURCE_NAME, &text).and_then(|prepared| {
     let mut config = prepared.config;
     if let Some(folder) = &request.folder {
-      resolve_text_paths(command, &mut config, folder, &text_keys)?;
+      resolve_text_paths(command, &mut config, folder, &text_paths)?;
     }
     command.remove_output_paths(&mut config)?;
     Ok((config_code(command, &config)?, config))
   });
   match resolved {
-    Ok((code, config)) => CheckConfigResponse::Valid {
-      command,
-      choices: active_choices(command, &settings, &config),
-      checks: run_checks(&CheckContext {
+    Ok((code, config)) => {
+      let partitions = preview_of(command, &config, facts);
+      CheckConfigResponse::Valid {
         command,
-        config: Some(&config),
-        rejection: None,
-        facts,
-      }),
-      config: SparseConfig(config),
-      code,
+        choices: active_choices(command, &settings, &config),
+        checks: run_checks(&CheckContext {
+          command,
+          config: Some(&config),
+          rejection: None,
+          facts,
+          preview: partitions.as_ref(),
+        }),
+        config: SparseConfig(config),
+        code,
+        partitions,
+      }
     },
     Err(report) => invalid(command, &report, Some(&config), &settings, facts),
   }
@@ -130,11 +144,13 @@ fn invalid(
     settings: argument_settings,
   };
   let messages = rejection_messages(&rejection, false);
+  let partitions = config.and_then(|config| preview_of(command, config, facts));
   let checks = run_checks(&CheckContext {
     command,
     config,
     rejection: Some(rejection),
     facts,
+    preview: partitions.as_ref(),
   });
   CheckConfigResponse::Invalid {
     command,
@@ -147,7 +163,18 @@ fn invalid(
     message,
     causes,
     problems,
+    partitions,
   }
+}
+
+fn preview_of(
+  command: AppCommand,
+  config: &Map<String, Value>,
+  facts: Option<&InputFacts>,
+) -> Option<PartitionPreview> {
+  reads(command, InputKind::Alignment)
+    .then(|| partition_preview(config, facts))
+    .flatten()
 }
 
 /// Outcome of checking a configuration without running it.
@@ -169,6 +196,9 @@ pub enum CheckConfigResponse {
     checks: Vec<RunCheck>,
     /// The option of each choice of the command that the configuration selects.
     choices: Vec<ActiveChoice>,
+    /// Partitions of the alignments as the run resolves them; absent when the command reads no alignment or an
+    /// alignment item or its annotation is not among the input facts.
+    partitions: Option<PartitionPreview>,
   },
   /// The configuration is rejected.
   Invalid {
@@ -189,6 +219,10 @@ pub enum CheckConfigResponse {
     /// The option of each choice of the command that the configuration selects, when the configuration could be
     /// merged over the defaults.
     choices: Vec<ActiveChoice>,
+    /// Partitions of the alignments as the run resolves them, when the configuration could be merged over the
+    /// defaults; absent when the command reads no alignment or an alignment item or its annotation is not among the
+    /// input facts.
+    partitions: Option<PartitionPreview>,
   },
 }
 
@@ -203,11 +237,11 @@ fn resolve_text_paths(
   command: AppCommand,
   config: &mut Map<String, Value>,
   folder: &Path,
-  text_keys: &BTreeSet<String>,
+  text_paths: &TextPaths,
 ) -> Result<(), Report> {
   let mut value = Value::Object(mem::take(config));
-  resolve_config_paths_where(&mut value, command.config_schema().as_value(), folder, |key| {
-    text_keys.contains(key)
+  resolve_config_paths_where(&mut value, command.config_schema().as_value(), folder, |place| {
+    text_paths.contains(place)
   })?;
   if let Value::Object(settings) = value {
     *config = settings;
@@ -215,14 +249,41 @@ fn resolve_text_paths(
   Ok(())
 }
 
+struct TextPaths {
+  keys: BTreeSet<String>,
+  replaced: Vec<String>,
+}
+
+impl TextPaths {
+  fn contains(&self, place: &PathPlace) -> bool {
+    self.keys.contains(&place.setting)
+      && !self.replaced.iter().any(|replaced| {
+        place
+          .pointer
+          .strip_prefix(replaced.as_str())
+          .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+      })
+  }
+}
+
+struct Replaced {
+  text: String,
+  document: Value,
+  pointers: Vec<String>,
+}
+
 fn with_replaced_inputs(
   settings: &[SettingSpec],
   text: &str,
   document: Value,
   replacements: &Map<String, Value>,
-) -> Result<(String, Value), Report> {
+) -> Result<Replaced, Report> {
   if replacements.is_empty() {
-    return Ok((text.to_owned(), document));
+    return Ok(Replaced {
+      text: text.to_owned(),
+      document,
+      pointers: vec![],
+    });
   }
   if let Some(key) = replacements.keys().find(|key| {
     !settings
@@ -236,40 +297,54 @@ fn with_replaced_inputs(
     Value::Null => Map::new(),
     _ => return make_error!("a command configuration must be a mapping of settings"),
   };
+  let mut pointers = vec![];
   for (key, replacement) in replacements {
-    let value = match document_settings.remove(key) {
-      Some(current) => with_replaced_paths(current, replacement),
-      None => replacement.clone(),
+    let pointer = format!("/{}", escape_pointer(key));
+    let value = if let Some(current) = document_settings.remove(key) {
+      with_replaced_paths(current, replacement, &pointer, &mut pointers)
+    } else {
+      pointers.push(pointer);
+      replacement.clone()
     };
     document_settings.insert(key.clone(), value);
   }
   let document = Value::Object(document_settings);
-  Ok((yaml_document(&document)?, document))
+  Ok(Replaced {
+    text: yaml_document(&document)?,
+    document,
+    pointers,
+  })
 }
 
-fn with_replaced_paths(current: Value, replacement: &Value) -> Value {
+fn with_replaced_paths(current: Value, replacement: &Value, pointer: &str, pointers: &mut Vec<String>) -> Value {
   match (current, replacement) {
     (Value::Array(items), Value::Array(replacements)) => Value::Array(
-      items
-        .into_iter()
-        .map(Some)
-        .chain(iter::repeat(None))
-        .zip(replacements)
-        .map(|(item, replacement)| match item {
-          Some(item) => with_replaced_paths(item, replacement),
-          None => replacement.clone(),
+      izip!(items.into_iter().map(Some).chain(iter::repeat(None)), replacements, 0..)
+        .map(|(item, replacement, index)| {
+          let pointer = format!("{pointer}/{index}");
+          if let Some(item) = item {
+            with_replaced_paths(item, replacement, &pointer, pointers)
+          } else {
+            pointers.push(pointer);
+            replacement.clone()
+          }
         })
         .collect(),
     ),
     (Value::Object(mut fields), Value::String(path)) => {
+      pointers.push(format!("{pointer}/{ALIGNMENT_ITEM_PATH_KEY}"));
       fields.insert(ALIGNMENT_ITEM_PATH_KEY.to_owned(), Value::String(path.clone()));
       Value::Object(fields)
     },
     (Value::Object(mut fields), Value::Object(replaced)) => {
+      pointers.extend(replaced.keys().map(|key| format!("{pointer}/{}", escape_pointer(key))));
       fields.extend(replaced.iter().map(|(key, value)| (key.clone(), value.clone())));
       Value::Object(fields)
     },
-    (_, replacement) => replacement.clone(),
+    (_, replacement) => {
+      pointers.push(pointer.to_owned());
+      replacement.clone()
+    },
   }
 }
 

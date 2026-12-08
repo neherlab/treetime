@@ -13,6 +13,7 @@ pub mod datasets;
 pub mod examples_download;
 pub mod job;
 pub mod json_float;
+pub mod partition_preview;
 pub mod results;
 pub mod run_checks;
 pub mod run_config;

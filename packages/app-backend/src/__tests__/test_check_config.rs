@@ -574,6 +574,31 @@ pub(crate) mod tests {
   }
 
   #[test]
+  fn test_check_config_replace_inputs_keeps_the_text_paths_of_a_replaced_item_relative_to_the_folder() {
+    let replacements = json!({ "alignment": ["/uploads/2/aln.fasta"] });
+    let response = check_config(&CheckConfigRequest {
+      command: AppCommand::Ancestral,
+      text: "tree: tree.nwk\nalignment: [{path: aln.fasta, annotation: annotation.gff3, partitions: cds}]\n".to_owned(),
+      inputs: SparseConfig::default(),
+      input_facts: None,
+      folder: Some(PathBuf::from("/data/sc2")),
+      replace_inputs: SparseConfig(replacements.as_object().unwrap().clone()),
+    });
+    let CheckConfigResponse::Valid { config, .. } = response else {
+      panic!("expected a valid config, got {response:?}");
+    };
+    let expected = json!([{
+      "path": "/uploads/2/aln.fasta",
+      "annotation": "/data/sc2/annotation.gff3",
+      "partitions": "cds",
+    }]);
+    assert_eq!(
+      (json!("/data/sc2/tree.nwk"), expected),
+      (config["tree"].clone(), config["alignment"].clone())
+    );
+  }
+
+  #[test]
   fn test_check_config_replace_inputs_rejects_a_setting_that_is_not_an_input() {
     let response = check_config(&CheckConfigRequest {
       command: AppCommand::Clock,
@@ -676,6 +701,7 @@ pub(crate) mod tests {
         max_length: 4,
         duplicate_names: vec![],
         tips_without_sequence: Some(vec![o!("A")]),
+        variable_sites: None,
       }],
       tree: Some(TreeFacts {
         tips: 3,
@@ -735,6 +761,7 @@ pub(crate) mod tests {
           InputKind::Tree => ("tree", json!("t.nwk")),
           InputKind::Metadata => ("metadata", json!("m.tsv")),
           InputKind::Alignment => ("alignment", json!(["a.fasta"])),
+          InputKind::Annotation => unreachable!("an annotation is an optional input"),
         };
         draft.insert(o!(key), value);
       }

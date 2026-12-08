@@ -1,4 +1,4 @@
-use crate::config::input_paths::visit_input_paths;
+use crate::config::input_paths::{PathPlace, visit_input_paths};
 use eyre::Report;
 use serde_json::Value;
 use std::path::Path;
@@ -14,13 +14,13 @@ pub fn resolve_config_paths_where(
   config: &mut Value,
   schema: &Value,
   base: &Path,
-  include: impl Fn(&str) -> bool,
+  include: impl Fn(&PathPlace) -> bool,
 ) -> Result<(), Report> {
   let Value::Object(settings) = config else {
     return Ok(());
   };
   visit_input_paths(schema, settings, |place, path| {
-    if include(&place.setting) {
+    if include(place) {
       resolve_string(path, base)
     } else {
       Ok(())

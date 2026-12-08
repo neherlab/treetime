@@ -3,6 +3,7 @@ import {
   type DataIndex,
   type ExamplesFolder,
   type IndexedConfig,
+  type IndexedConfigInput,
   type IndexedDataset,
   type IndexedFile,
   type InputKind,
@@ -13,7 +14,7 @@ import {
 
 import { fuzzyFilter } from "../fuzzy";
 import { commandSettings, isAppCommand } from "../settings/catalog";
-import { baseName, type InputAssignment } from "../settings/inputs";
+import { baseName, type InputAssignment, pointedListValue } from "../settings/inputs";
 import { type StoredFile, storedSource, storedValue } from "./fileSelection";
 
 const DATA_FOLDER = "data";
@@ -77,10 +78,10 @@ export function localExamplePath(folder: string, path: string): string {
 export function configInputs(config: AppConfig): ConfigInput[] {
   const specs = commandSettings(config.command).settings;
 
-  return Object.entries(config.inputs).map(([key, paths]) => ({
+  return Object.entries(config.inputs).map(([key, files]) => ({
     key,
     list: specs.some((spec) => spec.key === key && spec.kind !== "text"),
-    paths,
+    files,
   }));
 }
 
@@ -89,10 +90,15 @@ export function uploadedConfigInputs(
   runId: string,
 ): UploadedInputs {
   const uploaded = inputs.flatMap(({ input, stored }) => {
-    const value = storedValue(stored, input.list);
+    const value = input.list
+      ? pointedListValue(stored.flatMap((file, index) => pointedUpload(input.files[index], file)))
+      : storedValue(stored, false);
+
     const source: UiDraftSource = { ...storedSource(stored), origin: "upload", run_id: runId };
 
-    return value === undefined ? [] : [{ key: input.key, value, source }];
+    return value === undefined || (Array.isArray(value) && value.length === 0)
+      ? []
+      : [{ key: input.key, value, source }];
   });
 
   return {
@@ -120,12 +126,16 @@ export interface ExampleInput {
 export interface ConfigInput {
   key: string;
   list: boolean;
-  paths: string[];
+  files: IndexedConfigInput[];
 }
 
 export interface UploadedInputs {
   replace_inputs: SparseConfig;
   sources: Record<string, UiDraftSource>;
+}
+
+function pointedUpload(input: IndexedConfigInput | undefined, file: StoredFile) {
+  return input === undefined ? [] : [{ pointer: input.pointer, path: file.path }];
 }
 
 async function fetchExampleData(base: string, path: string, signal?: AbortSignal): Promise<Response> {

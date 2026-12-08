@@ -39,7 +39,7 @@ mod tests {
   #[test]
   fn test_resolve_paths_where_skips_settings_outside_the_selection() {
     let mut config = json!({ "tree": "tree.nwk", "alignment": ["aln.fasta"] });
-    resolve_config_paths_where(&mut config, &schema(), Path::new(BASE), |key| key == "tree").unwrap();
+    resolve_config_paths_where(&mut config, &schema(), Path::new(BASE), |place| place.setting == "tree").unwrap();
     assert_eq!(
       json!({ "tree": "/data/zika/tree.nwk", "alignment": ["aln.fasta"] }),
       config

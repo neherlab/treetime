@@ -1,8 +1,7 @@
 use crate::check_inputs::{AlignmentFacts, InputFacts, InputKind, InputNeed};
 use crate::command::AppCommandExt;
+use crate::partition_preview::PartitionPreview;
 use app_commands::command::AppCommand;
-use app_commands::commands::shared::argument_error::ArgumentError;
-use app_commands::commands::shared::partition::ConfigPartitions;
 use app_commands::config::settings::has_path;
 use app_commands::config::source::ConfigProblem;
 use app_commands::json_value::JsonValue;
@@ -173,29 +172,21 @@ fn unaligned_sequences(context: &CheckContext<'_>) -> Vec<RunCheck> {
 }
 
 fn partitions(context: &CheckContext<'_>) -> Vec<RunCheck> {
-  let Some(config) = context.config.filter(|_| reads(context.command, InputKind::Alignment)) else {
+  let Some(error) = context.preview.and_then(|preview| preview.error.as_ref()) else {
     return vec![];
   };
-  let Some(lengths) = alignment_lengths(context, config) else {
-    return vec![];
-  };
-  let resolved = ConfigPartitions::from_config(config).and_then(|partitions| partitions.resolve(&lengths, &[]));
-  let Err(report) = resolved else {
-    return vec![];
-  };
-  let message = report.to_string();
   if context
     .rejection
     .as_ref()
-    .is_some_and(|rejection| rejection.message == message)
+    .is_some_and(|rejection| rejection.message == error.message)
   {
     return vec![];
   }
-  let settings = report
-    .downcast_ref::<ArgumentError>()
-    .map(|error| error.settings.iter().map(String::as_str).collect_vec())
-    .unwrap_or_default();
-  vec![block("partitions", sentence(&message)).concerning(&settings)]
+  vec![RunCheck {
+    settings: error.settings.clone(),
+    fix: error.fix.clone(),
+    ..block("partitions", sentence(&error.message))
+  }]
 }
 
 fn sentence(message: &str) -> String {
@@ -204,23 +195,6 @@ fn sentence(message: &str) -> String {
     .next()
     .map(|first| first.to_uppercase().chain(chars).collect())
     .unwrap_or_default()
-}
-
-fn alignment_lengths(context: &CheckContext<'_>, config: &Map<String, Value>) -> Option<Vec<usize>> {
-  let n_files = config
-    .get(InputKind::Alignment.setting())
-    .and_then(Value::as_array)
-    .map_or(0, Vec::len);
-  let alignments = sequence_files(context).collect_vec();
-  (1..=n_files)
-    .map(|number| {
-      alignments
-        .iter()
-        .find(|alignment| alignment.number == number)
-        .filter(|alignment| alignment.min_length == alignment.max_length)
-        .map(|alignment| alignment.min_length)
-    })
-    .collect()
 }
 
 fn tips_without_sequence(context: &CheckContext<'_>) -> Vec<RunCheck> {
@@ -396,6 +370,7 @@ pub struct CheckContext<'a> {
   pub config: Option<&'a Map<String, Value>>,
   pub rejection: Option<ConfigRejection<'a>>,
   pub facts: Option<&'a InputFacts>,
+  pub preview: Option<&'a PartitionPreview>,
 }
 
 pub struct ConfigRejection<'a> {
@@ -405,13 +380,13 @@ pub struct ConfigRejection<'a> {
   pub settings: &'a [String],
 }
 
-fn reads(command: AppCommand, kind: InputKind) -> bool {
+pub(crate) fn reads(command: AppCommand, kind: InputKind) -> bool {
   command.inputs().iter().any(|input| input.kind == kind)
 }
 
 const fn article(kind: InputKind) -> &'static str {
   match kind {
-    InputKind::Alignment => "an",
+    InputKind::Alignment | InputKind::Annotation => "an",
     InputKind::Tree | InputKind::Metadata => "a",
   }
 }

@@ -10,6 +10,7 @@ use schemars::JsonSchema;
 use std::path::PathBuf;
 use strum_macros::Display;
 use treetime::progress::RunWarning;
+use treetime_io::annotation::model::Note;
 use treetime_schema::skip_serializing_optionals;
 
 /// Durable record of one command run, stored as `run.json` in the run's folder.
@@ -56,8 +57,23 @@ pub struct RunRecord {
   pub output_files: Vec<OutputFile>,
   /// Warnings of the run, in the order raised. A run that failed keeps the warnings raised before the failure.
   pub warnings: Vec<RunWarning>,
+  /// Notes of the annotation reader, for each alignment item that names an annotation.
+  #[schemars(default)]
+  #[deser(default)]
+  pub annotation_notes: Vec<AnnotationNotes>,
   /// The error of a failed run.
   pub error: Option<RunError>,
+}
+
+/// Notes of the annotation reader for the annotation of one alignment item.
+#[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
+pub struct AnnotationNotes {
+  /// Number of the alignment item: its position in the alignment setting, from 1.
+  pub alignment: usize,
+  /// Path of the annotation file.
+  pub path: PathBuf,
+  /// Every note of the reader, in file order.
+  pub notes: Vec<Note>,
 }
 
 impl RunRecord {

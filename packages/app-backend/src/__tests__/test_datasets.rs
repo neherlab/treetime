@@ -5,7 +5,7 @@ mod tests {
     DataIndex, IndexedConfig, IndexedDataset, IndexedFile, IndexedInput, IndexedPipeline, IndexedStep,
   };
   use app_commands::command::AppCommand;
-  use helpers::{config_text, index_of};
+  use helpers::{config_text, index_of, input};
   use indoc::indoc;
   use maplit::btreemap;
   use pretty_assertions::assert_eq;
@@ -134,9 +134,9 @@ mod tests {
         folder: o!("zika/20"),
         content,
         inputs: btreemap! {
-          o!("metadata") => vec_of_owned!["zika/20/metadata.tsv"],
-          o!("tree") => vec_of_owned!["zika/20/tree.nwk"],
-          o!("weights") => vec_of_owned!["zika/country_weights.csv"],
+          o!("metadata") => vec![input("zika/20/metadata.tsv", "/metadata")],
+          o!("tree") => vec![input("zika/20/tree.nwk", "/tree")],
+          o!("weights") => vec![input("zika/country_weights.csv", "/weights")],
         },
       }],
       index.configs
@@ -144,25 +144,37 @@ mod tests {
   }
 
   #[test]
-  fn test_datasets_index_lists_every_file_of_a_list_setting() {
+  fn test_datasets_index_lists_every_file_of_a_list_setting_with_its_pointer() {
     let content = config_text(
       "ancestral",
       indoc! {r#"
         tree: "tree.nwk"
         alignment:
-          - "aln.fasta.xz"
           - "../shared/extra.fasta"
+          - path: "aln.fasta.xz"
+            annotation: "annotation.gff3"
+            partitions: "cds"
       "#},
     );
     let index = index_of(
-      &["a/tree.nwk", "a/aln.fasta.xz", "a/ancestral.yaml", "shared/extra.fasta"],
+      &[
+        "a/tree.nwk",
+        "a/aln.fasta.xz",
+        "a/annotation.gff3",
+        "a/ancestral.yaml",
+        "shared/extra.fasta",
+      ],
       &[("a/ancestral.yaml", &content)],
     )
     .unwrap();
     assert_eq!(
       vec![btreemap! {
-        o!("alignment") => vec_of_owned!["a/aln.fasta.xz", "shared/extra.fasta"],
-        o!("tree") => vec_of_owned!["a/tree.nwk"],
+        o!("alignment") => vec![
+          input("shared/extra.fasta", "/alignment/0"),
+          input("a/aln.fasta.xz", "/alignment/1/path"),
+          input("a/annotation.gff3", "/alignment/1/annotation"),
+        ],
+        o!("tree") => vec![input("a/tree.nwk", "/tree")],
       }],
       index
         .configs
@@ -283,7 +295,7 @@ mod tests {
   }
 
   mod helpers {
-    use crate::datasets::DataIndex;
+    use crate::datasets::{DataIndex, IndexedConfigInput};
     use app_datasets::schema_directive;
     use eyre::Report;
     use treetime_utils::{make_error, make_internal_report};
@@ -301,6 +313,13 @@ mod tests {
         },
         |_| make_error!("the test reads no pipeline"),
       )
+    }
+
+    pub(super) fn input(path: &str, pointer: &str) -> IndexedConfigInput {
+      IndexedConfigInput {
+        path: path.to_owned(),
+        pointer: pointer.to_owned(),
+      }
     }
 
     pub(super) fn config_text(command: &str, settings: &str) -> String {

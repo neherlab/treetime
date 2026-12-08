@@ -35,7 +35,7 @@ export function runInputAssignments(command: AppCommand, inputs: readonly RunInp
       : [
           {
             key,
-            value: isListInput(command, key) ? listInputValue(files) : first.path,
+            value: isListInput(command, key) ? pointedListValue(files) : first.path,
             label: files.map((file) => baseName(file.path)).join(", "),
           },
         ];
@@ -66,25 +66,7 @@ export function pathList(value: JsonValue | undefined): string[] {
   return path === null ? [] : [path];
 }
 
-export function baseName(path: string): string {
-  return path.slice(lastSeparator(path) + 1);
-}
-
-export function folderName(path: string): string | undefined {
-  const separator = lastSeparator(path);
-
-  return separator < 0 ? undefined : path.slice(0, Math.max(separator, 1));
-}
-
-function lastSeparator(path: string): number {
-  return Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
-}
-
-function isListInput(command: AppCommand, key: string): boolean {
-  return commandSettings(command).inputs.some((slot) => slot.kind === key && slot.list);
-}
-
-function listInputValue(files: readonly RunInput[]): JsonValue[] {
+export function pointedListValue(files: readonly PointedPath[]): JsonValue[] {
   const places = files.map((file) => ({ file, place: listPlace(file.pointer) }));
 
   if (places.every(({ place }) => place.field === undefined)) {
@@ -106,6 +88,29 @@ function listInputValue(files: readonly RunInput[]): JsonValue[] {
   }
 
   return [...items.entries()].toSorted(([a], [b]) => a - b).map(([, item]) => item);
+}
+
+export interface PointedPath {
+  pointer: string;
+  path: string;
+}
+
+export function baseName(path: string): string {
+  return path.slice(lastSeparator(path) + 1);
+}
+
+export function folderName(path: string): string | undefined {
+  const separator = lastSeparator(path);
+
+  return separator < 0 ? undefined : path.slice(0, Math.max(separator, 1));
+}
+
+function lastSeparator(path: string): number {
+  return Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+}
+
+function isListInput(command: AppCommand, key: string): boolean {
+  return commandSettings(command).inputs.some((slot) => slot.kind === key && slot.list);
 }
 
 function listPlace(pointer: string): ListPlace {

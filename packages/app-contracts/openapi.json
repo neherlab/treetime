@@ -1644,7 +1644,7 @@
             "x-unset": true
           },
           "variable_sites": {
-            "description": "Sites, numbered from 1, where the states of the sequences have no common state, gaps and `N` left out: the sites\nthat need a change on every tree. Present when the sequences are aligned.",
+            "description": "Sites, numbered from 1, where the sequences of the tree's tips have no common state, gaps and `N` left out: the\nsites that need a change on every tree. Records of other names, such as a reference or an internal node, do not\ncount, as in the run. Present when the sequences are aligned and the tree could be read.",
             "type": "array",
             "items": {
               "type": "integer",
@@ -2599,7 +2599,7 @@
         "type": "object",
         "properties": {
           "alignments": {
-            "description": "One entry per alignment item, in the order of the alignment setting; empty when the settings cannot be read or an\nannotation does not fit its alignment.",
+            "description": "One entry per alignment item, in the order of the alignment setting; empty when the settings cannot be read, an\nannotation does not fit its alignment, or the preview is unavailable.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AlignmentPartitions"
@@ -2622,6 +2622,11 @@
           "error": {
             "description": "The first error of the resolution; the run stops with it.",
             "$ref": "#/components/schemas/PartitionError",
+            "x-unset": true
+          },
+          "unavailable": {
+            "description": "Why the preview shows no partitions although the run makes them: the run takes them from a file that the check\ndoes not read.",
+            "type": "string",
             "x-unset": true
           }
         },
@@ -2746,7 +2751,7 @@
             "minimum": 0
           },
           "variable_sites": {
-            "description": "Number of variable sites of the partition; present when the alignment file was read.",
+            "description": "Number of variable sites of the partition among the tree's tips; present when the alignment and the tree were\nread.",
             "type": "integer",
             "format": "uint",
             "minimum": 0,
@@ -5748,12 +5753,12 @@
             "type": "string"
           },
           "inputs": {
-            "description": "The files that each input setting of the configuration reads, relative to the data folder, by setting key.",
+            "description": "The files that each input setting of the configuration reads, by setting key, in the order of the configuration.",
             "type": "object",
             "additionalProperties": {
               "type": "array",
               "items": {
-                "type": "string"
+                "$ref": "#/components/schemas/IndexedConfigInput"
               }
             }
           }
@@ -5766,6 +5771,25 @@
           "folder",
           "content",
           "inputs"
+        ]
+      },
+      "IndexedConfigInput": {
+        "description": "One input file of an example configuration.",
+        "type": "object",
+        "properties": {
+          "path": {
+            "description": "Path of the file relative to the data folder.",
+            "type": "string"
+          },
+          "pointer": {
+            "description": "JSON pointer of the file's path in the configuration, for example `/alignment/0/annotation`.",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "pointer"
         ]
       },
       "IndexedPipeline": {
@@ -5946,6 +5970,13 @@
             "items": {
               "$ref": "#/components/schemas/SettingSpec"
             }
+          },
+          "alignment_item_keys": {
+            "description": "Keys that an item of the alignment setting may set.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlignmentItemKey"
+            }
           }
         },
         "required": [
@@ -5957,7 +5988,8 @@
           "groups",
           "main_settings",
           "choices",
-          "settings"
+          "settings",
+          "alignment_item_keys"
         ]
       },
       "InputSlot": {
@@ -6367,6 +6399,17 @@
           "more"
         ]
       },
+      "AlignmentItemKey": {
+        "description": "Key of an alignment item, spelled as in the config.",
+        "type": "string",
+        "enum": [
+          "path",
+          "name",
+          "annotation",
+          "reading_frame",
+          "partitions"
+        ]
+      },
       "SettingCatalog": {
         "description": "Settings of every command the app runs, as the settings form shows them.",
         "type": "object",
@@ -6594,8 +6637,10 @@
             "x-unset": true
           },
           "noncoding": {
-            "description": "`true` selects the sites outside every CDS; not together with `cds`, `peptides` or `codon_positions`",
-            "type": "boolean"
+            "description": "`true` selects the sites outside every CDS; not together with `cds`, `peptides` or `codon_positions`. The key\ntakes only `true`: leave it out on a rule that does not select the non-coding sites",
+            "type": "boolean",
+            "const": true,
+            "x-unset": true
           },
           "sites": {
             "description": "Sites of the rule, as site ranges numbered from 1: `a`, `a-b`, or `a-b\\k` for every k-th site from a to b. Alone,\nthey select these sites, coding or not; with the other selecting keys, they narrow the selection to these sites",

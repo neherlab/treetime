@@ -141,6 +141,7 @@ mod tests {
         headline: RunHeadline::default(),
         output_files: vec![],
         warnings: vec![],
+        annotation_notes: vec![],
         error: None,
       }
     }

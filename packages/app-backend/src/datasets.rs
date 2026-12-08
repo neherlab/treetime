@@ -161,8 +161,8 @@ pub struct IndexedConfig {
   pub folder: String,
   /// Text of the file.
   pub content: String,
-  /// The files that each input setting of the configuration reads, relative to the data folder, by setting key.
-  pub inputs: BTreeMap<String, Vec<String>>,
+  /// The files that each input setting of the configuration reads, by setting key, in the order of the configuration.
+  pub inputs: BTreeMap<String, Vec<IndexedConfigInput>>,
 }
 
 impl IndexedConfig {
@@ -182,6 +182,17 @@ impl IndexedConfig {
       inputs,
     })
   }
+}
+
+/// One input file of an example configuration.
+#[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
+#[schemars(deny_unknown_fields)]
+#[deser(deny_unknown_fields)]
+pub struct IndexedConfigInput {
+  /// Path of the file relative to the data folder.
+  pub path: String,
+  /// JSON pointer of the file's path in the configuration, for example `/alignment/0/annotation`.
+  pub pointer: String,
 }
 
 /// An example pipeline configuration.
@@ -266,7 +277,7 @@ fn config_inputs(
   content: &str,
   folder: &str,
   tracked: &BTreeSet<&str>,
-) -> Result<BTreeMap<String, Vec<String>>, Report> {
+) -> Result<BTreeMap<String, Vec<IndexedConfigInput>>, Report> {
   let schema = command.config_schema();
   let properties = setting_properties(schema.as_value())?;
   let mut document = yaml_value_read_str(content)?;
@@ -284,20 +295,23 @@ fn config_inputs(
     .filter(|property| property.path_role == Some(PathRole::Input))
     .map(|property| property.key.as_str())
     .collect();
-  resolve_config_paths_where(&mut document, schema.as_value(), Path::new(folder), |key| {
-    input_keys.contains(key)
+  resolve_config_paths_where(&mut document, schema.as_value(), Path::new(folder), |place| {
+    input_keys.contains(place.setting.as_str())
   })?;
   let Value::Object(settings) = &document else {
     return make_error!("a command configuration must be a mapping of settings");
   };
-  let mut files = BTreeMap::<String, Vec<String>>::new();
+  let mut files = BTreeMap::<String, Vec<IndexedConfigInput>>::new();
   for InputPath { place, path } in input_paths(schema.as_value(), settings)? {
     if place.role != PathRole::Input {
       continue;
     }
     let file =
       tracked_path(&path, tracked).wrap_err_with(|| format!("When reading the input setting `{}`", place.setting))?;
-    files.entry(place.setting).or_default().push(file);
+    files.entry(place.setting).or_default().push(IndexedConfigInput {
+      path: file,
+      pointer: place.pointer,
+    });
   }
   Ok(files)
 }

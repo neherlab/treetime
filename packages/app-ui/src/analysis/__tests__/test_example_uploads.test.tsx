@@ -71,9 +71,9 @@ const INDEX: DataIndex = {
       folder: "zika/20",
       content: "tree: tree.nwk\nmetadata: metadata.tsv\nkeep_tips_file: ../keep_tips.txt\n",
       inputs: {
-        metadata: ["zika/20/metadata.tsv"],
-        tree: ["zika/20/tree.nwk"],
-        keep_tips_file: ["zika/keep_tips.txt"],
+        metadata: [{ path: "zika/20/metadata.tsv", pointer: "/metadata" }],
+        tree: [{ path: "zika/20/tree.nwk", pointer: "/tree" }],
+        keep_tips_file: [{ path: "zika/keep_tips.txt", pointer: "/keep_tips_file" }],
       },
     },
     {
@@ -83,8 +83,8 @@ const INDEX: DataIndex = {
       folder: "zika/20",
       content: "tree: tree.nwk\nalignment: aln.fasta.xz\n",
       inputs: {
-        alignment: ["zika/20/aln.fasta.xz"],
-        tree: ["zika/20/tree.nwk"],
+        alignment: [{ path: "zika/20/aln.fasta.xz", pointer: "/alignment" }],
+        tree: [{ path: "zika/20/tree.nwk", pointer: "/tree" }],
       },
     },
   ],

@@ -204,6 +204,7 @@ mod tests {
     let facts = InputFacts {
       alignments: vec![AlignmentFacts {
         tips_without_sequence: Some(names),
+        variable_sites: None,
         ..alignment(1, "a.fasta")
       }],
       ..facts_with_tree(20)
@@ -230,6 +231,7 @@ mod tests {
     let facts = InputFacts {
       alignments: vec![AlignmentFacts {
         tips_without_sequence: Some(vec_of_owned!["A", "B"]),
+        variable_sites: None,
         ..alignment(1, "a.fasta")
       }],
       ..facts_with_tree(3)
@@ -264,11 +266,13 @@ mod tests {
         AlignmentFacts {
           duplicate_names: vec_of_owned!["A"],
           tips_without_sequence: Some(vec![]),
+          variable_sites: None,
           ..alignment(1, "ha/aligned.fasta")
         },
         AlignmentFacts {
           min_length: 9,
           tips_without_sequence: Some(vec_of_owned!["A", "B"]),
+          variable_sites: None,
           ..alignment(2, "na/aligned.fasta")
         },
       ],
@@ -469,6 +473,7 @@ mod tests {
         config: None,
         rejection: Some(rejection),
         facts: None,
+        preview: None,
       }))
     );
   }
@@ -592,6 +597,7 @@ mod tests {
     use crate::check_inputs::{AlignmentFacts, InputFacts, TreeFacts};
     use crate::check_inputs::{DateFacts, MetadataFacts};
     use crate::command::AppCommandExt;
+    use crate::partition_preview::partition_preview;
     use crate::run_checks::{CheckContext, ConfigRejection, RunCheck, run_checks};
     use app_commands::command::AppCommand;
     use app_commands::config::source::ConfigProblem;
@@ -609,11 +615,13 @@ mod tests {
       rejection: Option<ConfigRejection<'_>>,
       facts: Option<&InputFacts>,
     ) -> Vec<RunCheck> {
+      let preview = config.and_then(|config| partition_preview(config, facts));
       run_checks(&CheckContext {
         command,
         config,
         rejection,
         facts,
+        preview: preview.as_ref(),
       })
     }
 
@@ -642,6 +650,7 @@ mod tests {
         max_length: 10,
         duplicate_names: vec![],
         tips_without_sequence: None,
+        variable_sites: None,
       }
     }
 

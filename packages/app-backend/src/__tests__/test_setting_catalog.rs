@@ -342,10 +342,10 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::timetree( AppCommand::Timetree,  true,  &[(InputKind::Tree, InputNeed::Required), (InputKind::Metadata, InputNeed::Required), (InputKind::Alignment, InputNeed::Recommended)])]
+  #[case::timetree( AppCommand::Timetree,  true,  &[(InputKind::Tree, InputNeed::Required), (InputKind::Metadata, InputNeed::Required), (InputKind::Alignment, InputNeed::Recommended), (InputKind::Annotation, InputNeed::Optional)])]
   #[case::clock(    AppCommand::Clock,     true,  &[(InputKind::Tree, InputNeed::Required), (InputKind::Metadata, InputNeed::Required)])]
-  #[case::ancestral(AppCommand::Ancestral, false, &[(InputKind::Tree, InputNeed::Required), (InputKind::Alignment, InputNeed::Required)])]
-  #[case::optimize( AppCommand::Optimize,  false, &[(InputKind::Tree, InputNeed::Required), (InputKind::Alignment, InputNeed::Required)])]
+  #[case::ancestral(AppCommand::Ancestral, false, &[(InputKind::Tree, InputNeed::Required), (InputKind::Alignment, InputNeed::Required), (InputKind::Annotation, InputNeed::Optional)])]
+  #[case::optimize( AppCommand::Optimize,  false, &[(InputKind::Tree, InputNeed::Required), (InputKind::Alignment, InputNeed::Required), (InputKind::Annotation, InputNeed::Optional)])]
   #[case::prune(    AppCommand::Prune,     false, &[(InputKind::Tree, InputNeed::Required), (InputKind::Alignment, InputNeed::Optional)])]
   #[trace]
   fn test_setting_catalog_inputs_of_command(
@@ -386,6 +386,14 @@ mod tests {
           label: o!("Alignment"),
           formats: o!("Aligned FASTA"),
           extensions: vec_of_owned!["fasta", "fa", "fas", "aln", "bz2", "xz", "zst", "gz"],
+          list: true,
+        },
+        InputSlot {
+          kind: InputKind::Annotation,
+          need: InputNeed::Optional,
+          label: o!("Annotation"),
+          formats: o!("GFF3"),
+          extensions: vec_of_owned!["gff3", "gff", "bz2", "xz", "zst", "gz"],
           list: true,
         },
       ],

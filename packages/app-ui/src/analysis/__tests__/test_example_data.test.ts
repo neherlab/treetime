@@ -29,8 +29,8 @@ const CLOCK: AppConfig = {
   folder: "zika/20",
   content: "tree: tree.nwk\n",
   inputs: {
-    metadata: ["zika/20/metadata.tsv"],
-    tree: ["zika/20/tree.nwk"],
+    metadata: [{ path: "zika/20/metadata.tsv", pointer: "/metadata" }],
+    tree: [{ path: "zika/20/tree.nwk", pointer: "/tree" }],
   },
 };
 
@@ -40,7 +40,10 @@ const MUGRATION: IndexedConfig = {
   title: "Mugration of the zika dataset",
   folder: "zika/20",
   content: "tree: tree.nwk\n",
-  inputs: { metadata: ["zika/20/metadata.tsv"], tree: ["zika/20/tree.nwk"] },
+  inputs: {
+    metadata: [{ path: "zika/20/metadata.tsv", pointer: "/metadata" }],
+    tree: [{ path: "zika/20/tree.nwk", pointer: "/tree" }],
+  },
 };
 
 const TIMETREE: AppConfig = {
@@ -49,7 +52,13 @@ const TIMETREE: AppConfig = {
   title: "Timetree of the flu dataset",
   folder: "flu/h3n2/20",
   content: "tree: tree.nwk\n",
-  inputs: { alignment: ["flu/h3n2/20/aln.fasta.xz"] },
+  inputs: {
+    alignment: [
+      { path: "flu/h3n2/20/ha.fasta.xz", pointer: "/alignment/0" },
+      { path: "flu/h3n2/20/aln.fasta.xz", pointer: "/alignment/1/path" },
+      { path: "flu/h3n2/20/annotation.gff3", pointer: "/alignment/1/annotation" },
+    ],
+  },
 };
 
 const FILES: IndexedFile[] = [
@@ -112,26 +121,31 @@ describe("example data", () => {
     );
   });
 
-  test("a config replaces each input it reads with the uploads, lists as lists", () => {
-    const uploaded = [...configInputs(CLOCK), ...configInputs(TIMETREE)].map((input, index) => ({
+  test("a config replaces each input it reads with the uploads, in the places of its items", () => {
+    const uploaded = [...configInputs(CLOCK), ...configInputs(TIMETREE)].map((input) => ({
       input,
-      stored: input.paths.map((path) => ({
-        name: path.slice(path.lastIndexOf("/") + 1),
-        path: `/up/${index}`,
-        size: 7,
-      })),
+      stored: input.files.map(({ path }) => {
+        const name = path.slice(path.lastIndexOf("/") + 1);
+
+        return { name, path: `/up/${name}`, size: 7 };
+      }),
     }));
 
     expect(uploadedConfigInputs(uploaded, "r1")).toStrictEqual({
       replace_inputs: {
-        metadata: "/up/0",
-        tree: "/up/1",
-        alignment: ["/up/2"],
+        metadata: "/up/metadata.tsv",
+        tree: "/up/tree.nwk",
+        alignment: ["/up/ha.fasta.xz", { path: "/up/aln.fasta.xz", annotation: "/up/annotation.gff3" }],
       },
       sources: {
         metadata: { label: "metadata.tsv", size: 7, origin: "upload", run_id: "r1" },
         tree: { label: "tree.nwk", size: 7, origin: "upload", run_id: "r1" },
-        alignment: { label: "aln.fasta.xz", size: 7, origin: "upload", run_id: "r1" },
+        alignment: {
+          label: "ha.fasta.xz, aln.fasta.xz, annotation.gff3",
+          size: 21,
+          origin: "upload",
+          run_id: "r1",
+        },
       },
     });
   });

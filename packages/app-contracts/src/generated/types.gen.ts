@@ -190,8 +190,9 @@ export type AlignmentFacts = {
    */
   tips_without_sequence?: Array<string>;
   /**
-   * Sites, numbered from 1, where the states of the sequences have no common state, gaps and `N` left out: the sites
-   * that need a change on every tree. Present when the sequences are aligned.
+   * Sites, numbered from 1, where the sequences of the tree's tips have no common state, gaps and `N` left out: the
+   * sites that need a change on every tree. Records of other names, such as a reference or an internal node, do not
+   * count, as in the run. Present when the sequences are aligned and the tree could be read.
    */
   variable_sites?: Array<number>;
 };
@@ -581,8 +582,8 @@ export type ChoiceOptionName = 'estimate' | 'fixed' | 'reroot' | 'outgroup' | 'k
  */
 export type PartitionPreview = {
   /**
-   * One entry per alignment item, in the order of the alignment setting; empty when the settings cannot be read or an
-   * annotation does not fit its alignment.
+   * One entry per alignment item, in the order of the alignment setting; empty when the settings cannot be read, an
+   * annotation does not fit its alignment, or the preview is unavailable.
    */
   alignments: Array<AlignmentPartitions>;
   /**
@@ -597,6 +598,11 @@ export type PartitionPreview = {
    * The first error of the resolution; the run stops with it.
    */
   error?: PartitionError;
+  /**
+   * Why the preview shows no partitions although the run makes them: the run takes them from a file that the check
+   * does not read.
+   */
+  unavailable?: string;
 };
 
 /**
@@ -673,7 +679,8 @@ export type PartitionFacts = {
    */
   sites: number;
   /**
-   * Number of variable sites of the partition; present when the alignment file was read.
+   * Number of variable sites of the partition among the tree's tips; present when the alignment and the tree were
+   * read.
    */
   variable_sites?: number;
   /**
@@ -2540,11 +2547,25 @@ export type IndexedConfig = {
    */
   content: string;
   /**
-   * The files that each input setting of the configuration reads, relative to the data folder, by setting key.
+   * The files that each input setting of the configuration reads, by setting key, in the order of the configuration.
    */
   inputs: {
-    [key: string]: Array<string>;
+    [key: string]: Array<IndexedConfigInput>;
   };
+};
+
+/**
+ * One input file of an example configuration.
+ */
+export type IndexedConfigInput = {
+  /**
+   * Path of the file relative to the data folder.
+   */
+  path: string;
+  /**
+   * JSON pointer of the file's path in the configuration, for example `/alignment/0/annotation`.
+   */
+  pointer: string;
 };
 
 /**
@@ -2677,6 +2698,10 @@ export type CommandSettings = {
    * Every setting of the command, by group, in the order `--help` lists them.
    */
   settings: Array<SettingSpec>;
+  /**
+   * Keys that an item of the alignment setting may set.
+   */
+  alignment_item_keys: Array<AlignmentItemKey>;
 };
 
 /**
@@ -2904,6 +2929,11 @@ export type RecordFieldSpec = {
 };
 
 /**
+ * Key of an alignment item, spelled as in the config.
+ */
+export type AlignmentItemKey = 'path' | 'name' | 'annotation' | 'reading_frame' | 'partitions';
+
+/**
  * Settings of every command the app runs, as the settings form shows them.
  */
 export type SettingCatalog = {
@@ -2997,9 +3027,10 @@ export type PartitionRule = {
    */
   codon_positions?: 'all' | 'each' | 'rest' | 'each-rest' | Array<number> | Array<Array<number>>;
   /**
-   * `true` selects the sites outside every CDS; not together with `cds`, `peptides` or `codon_positions`
+   * `true` selects the sites outside every CDS; not together with `cds`, `peptides` or `codon_positions`. The key
+   * takes only `true`: leave it out on a rule that does not select the non-coding sites
    */
-  noncoding?: boolean;
+  noncoding?: true;
   /**
    * Sites of the rule, as site ranges numbered from 1: `a`, `a-b`, or `a-b\k` for every k-th site from a to b. Alone,
    * they select these sites, coding or not; with the other selecting keys, they narrow the selection to these sites

@@ -167,7 +167,7 @@ pub struct AlignmentList {
   pub items: Vec<AlignmentItem>,
 }
 
-pub(crate) const fn alignment_item_keys(command: AppCommand) -> AlignmentItemKeys {
+pub const fn alignment_item_keys(command: AppCommand) -> AlignmentItemKeys {
   match command {
     AppCommand::Ancestral => AlignmentItemKeys {
       partitions: true,
@@ -185,9 +185,9 @@ pub(crate) const fn alignment_item_keys(command: AppCommand) -> AlignmentItemKey
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct AlignmentItemKeys {
-  pub(crate) partitions: bool,
-  pub(crate) translation_annotation: bool,
+pub struct AlignmentItemKeys {
+  pub partitions: bool,
+  pub translation_annotation: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -1,6 +1,6 @@
 use crate::command::AppCommandExt;
 use app_commands::command::AppCommand;
-use app_commands::commands::shared::alignment::AlignmentItem;
+use app_commands::commands::shared::alphabet::AlphabetNameCli;
 use app_commands::commands::shared::dates_input::date_parser_options;
 use app_commands::commands::shared::tree_input::TreeDialectArg;
 use app_commands::json_value::SparseConfig;
@@ -8,13 +8,18 @@ use chrono::Datelike;
 use deser::adapters::DisplayFromStr;
 use deser::{Deserialize, Serialize};
 use eyre::{Report, WrapErr};
-use itertools::Itertools;
+use itertools::{Itertools, izip};
 use schemars::JsonSchema;
 use serde_json::{Map, Value};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use strum_macros::Display;
 use treetime::alphabet::alphabet::Alphabet;
+use treetime::partition::coding::coding_view;
+use treetime::partition::resolve::AlignmentLabel;
+use treetime::partition::variable_sites::variable_site_columns;
+use treetime_io::annotation::model::{Annotation, Note, RejectedCds};
+use treetime_io::annotation::read::annotation_read_file;
 use treetime_io::csv::{DELIMITED_EXTENSIONS, default_metadata_delimiters, default_name_candidates};
 use treetime_io::dates_csv::{DateConstraint, DateValue, MetadataTable, metadata_read_file};
 use treetime_io::fasta::{FASTA_EXTENSIONS, fasta_read_file};
@@ -28,10 +33,13 @@ use treetime_utils::io::json::from_json_value;
 
 const ROUND_DAYS: [u32; 2] = [1, 15];
 
+const ANNOTATION_EXTENSIONS: [&str; 2] = ["gff3", "gff"];
+
 /// An input file of a command, as the form asks for it.
 #[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize)]
 pub struct InputSlot {
-  /// Kind of the file; also the setting that names it.
+  /// Kind of the file. The setting that names it is the kind, except for an annotation, which an item of the
+  /// `alignment` setting names.
   pub kind: InputKind,
   /// Whether a run of the app needs the file.
   pub need: InputNeed,
@@ -85,6 +93,7 @@ pub enum InputNeed {
 
 pub fn check_inputs(request: &CheckInputsRequest) -> Result<InputFacts, Report> {
   let request = InputSettings::of(request.command, &request.config)?;
+  let alphabet = Alphabet::new(request.alphabet.map(Into::into).unwrap_or_default())?;
   let mut facts = InputFacts::default();
   let mut problem = |input: InputKind, alignment: Option<usize>, report: &Report| {
     facts.problems.push(InputProblem {
@@ -104,15 +113,16 @@ pub fn check_inputs(request: &CheckInputsRequest) -> Result<InputFacts, Report> 
     problem(InputKind::Tree, None, &report);
     None
   });
+  let tip_names: Option<BTreeSet<&str>> = tree.as_ref().map(|(_, tips)| tips.iter().map(String::as_str).collect());
 
   let alignments = request
     .alignment
     .iter()
-    .map(|item| &item.path)
+    .map(InputItem::path)
     .enumerate()
     .filter_map(|(index, path)| {
       let number = index + 1;
-      match read_sequence_names(path, number) {
+      match read_alignment(path, number, &alphabet, tip_names.as_ref()) {
         Ok(read) => Some(read),
         Err(report) => {
           problem(InputKind::Alignment, Some(number), &report);
@@ -159,6 +169,32 @@ pub fn check_inputs(request: &CheckInputsRequest) -> Result<InputFacts, Report> 
     problem(InputKind::Metadata, None, &report);
   }
 
+  let annotations: Vec<AnnotationFacts> = izip!(&request.alignment, 1..)
+    .filter_map(|(item, number)| {
+      let path = item.annotation()?;
+      let length = alignments
+        .iter()
+        .find(|(alignment, _)| alignment.number == number)
+        .and_then(|(alignment, _)| (alignment.min_length == alignment.max_length).then_some(alignment.max_length));
+      let label = AlignmentLabel {
+        number,
+        name: item.name().map(str::to_owned),
+      };
+      match read_annotation(path, &label, length) {
+        Ok((annotation, fit_problem)) => {
+          if let Some(report) = fit_problem {
+            problem(InputKind::Annotation, Some(number), &report);
+          }
+          Some(annotation)
+        },
+        Err(report) => {
+          problem(InputKind::Annotation, Some(number), &report);
+          None
+        },
+      }
+    })
+    .collect();
+
   let tips = tree.as_ref().map(|(_, tips)| tips);
   facts.alignments = alignments
     .into_iter()
@@ -171,6 +207,7 @@ pub fn check_inputs(request: &CheckInputsRequest) -> Result<InputFacts, Report> 
     facts.tips_without_metadata = metadata_names.as_ref().map(|names| missing(&tips, names));
     facts.tree = Some(tree);
   }
+  facts.annotations = annotations;
   facts.metadata = metadata;
   Ok(facts)
 }
@@ -193,7 +230,8 @@ struct InputSettings {
   #[deser(as = DisplayFromStr)]
   newick_dialect: TreeDialectArg,
   metadata: Option<PathBuf>,
-  alignment: Vec<AlignmentItem>,
+  alignment: Vec<InputItem>,
+  alphabet: Option<AlphabetNameCli>,
   metadata_id_columns: Vec<String>,
   metadata_delimiters: Vec<char>,
   date_column: Option<String>,
@@ -217,6 +255,42 @@ impl InputSettings {
   }
 }
 
+#[derive(Clone, Debug, Deserialize)]
+#[deser(untagged)]
+enum InputItem {
+  Path(PathBuf),
+  Map(InputItemFiles),
+}
+
+impl InputItem {
+  fn path(&self) -> &Path {
+    match self {
+      Self::Path(path) | Self::Map(InputItemFiles { path, .. }) => path,
+    }
+  }
+
+  fn annotation(&self) -> Option<&Path> {
+    match self {
+      Self::Path(_) => None,
+      Self::Map(files) => files.annotation.as_deref(),
+    }
+  }
+
+  fn name(&self) -> Option<&str> {
+    match self {
+      Self::Path(_) => None,
+      Self::Map(files) => files.name.as_deref(),
+    }
+  }
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct InputItemFiles {
+  path: PathBuf,
+  name: Option<String>,
+  annotation: Option<PathBuf>,
+}
+
 /// Facts about the input files of a run, read with the readers the commands use.
 #[derive(Clone, Debug, Default, JsonSchema, Serialize, Deserialize)]
 #[deser(skip_serializing_optionals)]
@@ -226,6 +300,11 @@ pub struct InputFacts {
   pub tree: Option<TreeFacts>,
   /// Facts about each alignment file that could be read, in the order of the alignment setting.
   pub alignments: Vec<AlignmentFacts>,
+  /// Facts about the annotation of each alignment item that names one and whose file could be read, in the order of
+  /// the alignment setting.
+  #[schemars(default)]
+  #[deser(default)]
+  pub annotations: Vec<AnnotationFacts>,
   /// Facts about the metadata table, when it could be read.
   pub metadata: Option<MetadataFacts>,
   /// Tree tips without a metadata row; present when both the tree and the metadata could be read.
@@ -241,7 +320,8 @@ pub struct InputFacts {
 pub struct InputProblem {
   /// Input the problem concerns.
   pub input: InputKind,
-  /// Number of the alignment file the problem concerns, for an alignment problem: its position in the alignment setting, from 1.
+  /// Number of the alignment item the problem concerns, for an alignment or annotation problem: its position in the
+  /// alignment setting, from 1.
   pub alignment: Option<usize>,
   /// The error, with its causes.
   pub message: String,
@@ -256,6 +336,7 @@ pub enum InputKind {
   Tree,
   Metadata,
   Alignment,
+  Annotation,
 }
 
 impl InputKind {
@@ -263,7 +344,7 @@ impl InputKind {
     match self {
       Self::Tree => "tree",
       Self::Metadata => "metadata",
-      Self::Alignment => "alignment",
+      Self::Alignment | Self::Annotation => "alignment",
     }
   }
 
@@ -272,6 +353,7 @@ impl InputKind {
       Self::Tree => "Tree",
       Self::Metadata => "Metadata",
       Self::Alignment => "Alignment",
+      Self::Annotation => "Annotation",
     }
   }
 
@@ -280,6 +362,7 @@ impl InputKind {
       Self::Tree => "Newick or Nexus",
       Self::Metadata => "CSV, TSV or SSV table",
       Self::Alignment => "Aligned FASTA",
+      Self::Annotation => "GFF3",
     }
   }
 
@@ -288,6 +371,7 @@ impl InputKind {
       Self::Tree => TREE_EXTENSIONS.to_vec(),
       Self::Metadata => DELIMITED_EXTENSIONS.iter().map(|(extension, _)| *extension).collect(),
       Self::Alignment => FASTA_EXTENSIONS.to_vec(),
+      Self::Annotation => ANNOTATION_EXTENSIONS.to_vec(),
     };
     formats
       .into_iter()
@@ -334,22 +418,38 @@ pub struct TreeFacts {
   pub duplicate_node_names: Vec<String>,
 }
 
-fn read_sequence_names(path: &Path, number: usize) -> Result<(AlignmentFacts, BTreeSet<String>), Report> {
-  let records = fasta_read_file(path, &Alphabet::default())?;
+fn read_alignment(
+  path: &Path,
+  number: usize,
+  alphabet: &Alphabet,
+  tips: Option<&BTreeSet<&str>>,
+) -> Result<(AlignmentFacts, BTreeSet<String>), Report> {
+  let records = fasta_read_file(path, alphabet)?;
   let names = records.iter().map(|record| record.seq_name.clone()).collect_vec();
-  let lengths = records
-    .iter()
-    .unique_by(|record| &record.seq_name)
-    .map(|record| record.seq.len())
-    .collect_vec();
+  let unique = records.iter().unique_by(|record| &record.seq_name).collect_vec();
+  let lengths = unique.iter().map(|record| record.seq.len()).collect_vec();
+  let min_length = lengths.iter().copied().min().unwrap_or(0);
+  let max_length = lengths.iter().copied().max().unwrap_or(0);
+  let variable_sites = tips.filter(|_| min_length == max_length).map(|tips| {
+    let tip_sequences = unique
+      .iter()
+      .filter(|record| tips.contains(record.seq_name.as_str()))
+      .map(|record| &record.seq)
+      .collect_vec();
+    variable_site_columns(max_length, &tip_sequences, alphabet)
+      .into_iter()
+      .map(|column| column + 1)
+      .collect()
+  });
   let facts = AlignmentFacts {
     number,
     path: path.to_path_buf(),
     sequences: records.len(),
-    min_length: lengths.iter().copied().min().unwrap_or(0),
-    max_length: lengths.iter().copied().max().unwrap_or(0),
+    min_length,
+    max_length,
     duplicate_names: duplicates(&names),
     tips_without_sequence: None,
+    variable_sites,
   };
   Ok((facts, names.into_iter().collect()))
 }
@@ -373,6 +473,82 @@ pub struct AlignmentFacts {
   pub duplicate_names: Vec<String>,
   /// Tree tips without a sequence in the file; present when the tree could be read.
   pub tips_without_sequence: Option<Vec<String>>,
+  /// Sites, numbered from 1, where the sequences of the tree's tips have no common state, gaps and `N` left out: the
+  /// sites that need a change on every tree. Records of other names, such as a reference or an internal node, do not
+  /// count, as in the run. Present when the sequences are aligned and the tree could be read.
+  pub variable_sites: Option<Vec<usize>>,
+}
+
+fn read_annotation(
+  path: &Path,
+  alignment: &AlignmentLabel,
+  alignment_length: Option<usize>,
+) -> Result<(AnnotationFacts, Option<Report>), Report> {
+  let annotation = annotation_read_file(path)?;
+  let length = alignment_length.or(match annotation.sequences.as_slice() {
+    [region] => Some(region.end),
+    _ => None,
+  });
+  let view = length
+    .map(|length| coding_view(&annotation, &path.display().to_string(), length, alignment))
+    .transpose();
+  let (view, fit_problem) = match view {
+    Ok(view) => (view, None),
+    Err(error) => (None, Some(Report::new(error))),
+  };
+  let facts = AnnotationFacts {
+    alignment: alignment.number,
+    path: path.to_path_buf(),
+    cds: izip!(0.., &annotation.cds)
+      .map(|(index, cds)| CdsFacts {
+        label: cds.label.clone(),
+        gene: cds.gene.as_ref().map(|link| link.gene.clone()),
+        coding_length: cds.coding_length(),
+        owned_sites: view.as_ref().map(|view| view.cds()[index].owned_sites),
+        peptides: cds.peptides.iter().map(|peptide| peptide.label.clone()).collect(),
+      })
+      .collect(),
+    rejected: annotation.rejected.clone(),
+    notes: annotation.notes.clone(),
+    annotation,
+  };
+  Ok((facts, fit_problem))
+}
+
+/// Facts about the annotation of one alignment item.
+#[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
+pub struct AnnotationFacts {
+  /// Number of the alignment item whose `annotation` names the file: its position in the alignment setting, from 1.
+  pub alignment: usize,
+  /// Path of the file, as the item gives it.
+  pub path: PathBuf,
+  /// CDSs that the reader accepted, in file order.
+  pub cds: Vec<CdsFacts>,
+  /// CDSs that the reader left out, with the reason and the fix.
+  pub rejected: Vec<RejectedCds>,
+  /// Notes of the reader, in file order.
+  pub notes: Vec<Note>,
+  /// The annotation as the reader returns it; `check-config` resolves the partition rules of the item with it.
+  pub annotation: Annotation,
+}
+
+/// Facts about one CDS of an annotation.
+#[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
+#[deser(skip_serializing_optionals)]
+#[schemars(transform = skip_serializing_optionals)]
+pub struct CdsFacts {
+  /// Label of the CDS, which partition rules name.
+  pub label: String,
+  /// Name of the gene that the CDS belongs to, when the file links one.
+  pub gene: Option<String>,
+  /// Number of sites the CDS codes, over all its segments.
+  pub coding_length: usize,
+  /// Number of alignment sites the CDS owns: a site inside several CDSs belongs to the longest. Present when the
+  /// length of the alignment is known (from the alignment file, else from the `##sequence-region` line) and the
+  /// annotation fits it.
+  pub owned_sites: Option<usize>,
+  /// Labels of the mature peptides of the CDS.
+  pub peptides: Vec<String>,
 }
 
 fn read_metadata(

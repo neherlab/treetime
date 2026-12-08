@@ -77,6 +77,7 @@ mod tests {
           max_length: alignment.max_length,
           duplicate_names: vec![],
           tips_without_sequence: Some(vec![]),
+          variable_sites: alignment.variable_sites,
         }],
         Some(vec![]),
         0,
@@ -160,7 +161,7 @@ mod tests {
 
     let facts = check_inputs(&request(
       AppCommand::Optimize,
-      json!({ "tree": tree, "alignment": [ha, na, missing] }),
+      json!({ "tree": tree, "alignment": [ha, { "path": na, "partitions": [{ "cds": [] }] }, missing] }),
     ))
     .unwrap();
 
@@ -175,6 +176,7 @@ mod tests {
             max_length: 4,
             duplicate_names: vec!["A".to_owned()],
             tips_without_sequence: Some(vec!["C".to_owned()]),
+            variable_sites: Some(vec![]),
           },
           AlignmentFacts {
             number: 2,
@@ -184,6 +186,7 @@ mod tests {
             max_length: 3,
             duplicate_names: vec![],
             tips_without_sequence: Some(vec!["B".to_owned()]),
+            variable_sites: None,
           },
         ],
         vec![(InputKind::Alignment, Some(3))],

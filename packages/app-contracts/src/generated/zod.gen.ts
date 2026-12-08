@@ -524,7 +524,8 @@ export const zPartitionPreview = z.object({
   alignments: z.array(zAlignmentPartitions),
   share_groups: z.array(zShareGroupFacts),
   warnings: z.array(zRunWarning),
-  error: zPartitionError.optional()
+  error: zPartitionError.optional(),
+  unavailable: z.string().optional()
 });
 
 /**
@@ -1287,6 +1288,14 @@ export const zIndexedDataset = z.strictObject({
 });
 
 /**
+ * One input file of an example configuration.
+ */
+export const zIndexedConfigInput = z.strictObject({
+  path: z.string(),
+  pointer: z.string()
+});
+
+/**
  * An example configuration of one command.
  */
 export const zIndexedConfig = z.strictObject({
@@ -1295,7 +1304,7 @@ export const zIndexedConfig = z.strictObject({
   title: z.string(),
   folder: z.string(),
   content: z.string(),
-  inputs: z.record(z.string(), z.array(z.string()))
+  inputs: z.record(z.string(), z.array(zIndexedConfigInput))
 });
 
 /**
@@ -1484,6 +1493,17 @@ export const zSettingSpec = z.object({
 });
 
 /**
+ * Key of an alignment item, spelled as in the config.
+ */
+export const zAlignmentItemKey = z.enum([
+  'path',
+  'name',
+  'annotation',
+  'reading_frame',
+  'partitions'
+]);
+
+/**
  * Settings of one command.
  */
 export const zCommandSettings = z.object({
@@ -1495,7 +1515,8 @@ export const zCommandSettings = z.object({
   groups: z.array(z.string()),
   main_settings: z.array(z.string()),
   choices: z.array(zSettingChoice),
-  settings: z.array(zSettingSpec)
+  settings: z.array(zSettingSpec),
+  alignment_item_keys: z.array(zAlignmentItemKey)
 });
 
 /**
@@ -1570,7 +1591,7 @@ export const zPartitionRule = z.strictObject({
     z.array(z.int().gte(1).lte(3)).min(1),
     z.array(z.array(z.int().gte(1).lte(3)).min(1)).min(1)
   ]).optional(),
-  noncoding: z.boolean().optional(),
+  noncoding: z.literal(true).optional(),
   sites: z.array(z.string().regex(/^([0-9]+)(?:-([0-9]+)(?:\\([0-9]+))?)?$/)).optional(),
   model: zGtrModelName.optional(),
   model_params: z.array(z.string()).optional(),

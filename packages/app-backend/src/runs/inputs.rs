@@ -1,22 +1,26 @@
-use crate::runs::record::RunInput;
+use crate::runs::record::{AnnotationNotes, RunInput};
 use app_commands::command::AppCommand;
 use app_commands::commands::ancestral::aa_node_data::{cds_names, translation_path};
+use app_commands::commands::shared::alignment::AlignmentItem;
 use app_commands::config::input_paths::visit_input_paths;
 use app_commands::config::properties::{PathRole, setting_properties};
 use app_commands::config::source::escape_pointer;
 use deser::adapters::As;
 use deser_serde::Serde;
 use eyre::{Report, WrapErr};
-use itertools::Itertools;
+use itertools::{Itertools, izip};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use std::fmt::{self, Write};
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use treetime_utils::io::json::{JsonPretty, json_write_str};
+use treetime_io::annotation::read::annotation_read_file;
+use treetime_utils::io::json::{JsonPretty, from_json_value, json_write_str};
 
 const HASH_BUFFER_SIZE: usize = 1 << 16;
+
+const ALIGNMENT_SETTING: &str = "alignment";
 
 pub fn hash_inputs(command: AppCommand, config: &Map<String, Value>) -> Result<HashedInputs, Report> {
   let schema = command.config_schema();
@@ -64,6 +68,25 @@ pub fn hash_inputs(command: AppCommand, config: &Map<String, Value>) -> Result<H
     inputs,
     config_hash: sha256_hex(canonical.as_bytes())?,
   })
+}
+
+pub fn annotation_notes(config: &Map<String, Value>) -> Result<Vec<AnnotationNotes>, Report> {
+  let Some(value) = config.get(ALIGNMENT_SETTING) else {
+    return Ok(vec![]);
+  };
+  let items: Vec<AlignmentItem> = from_json_value(value).wrap_err("When reading the alignment items")?;
+  izip!(1.., &items)
+    .filter_map(|(alignment, item)| item.annotation.as_ref().map(|path| (alignment, path)))
+    .map(|(alignment, path)| {
+      let annotation =
+        annotation_read_file(path).wrap_err_with(|| format!("When reading the annotation of alignment {alignment}"))?;
+      Ok(AnnotationNotes {
+        alignment,
+        path: path.clone(),
+        notes: annotation.notes,
+      })
+    })
+    .collect()
 }
 
 pub struct HashedInputs {

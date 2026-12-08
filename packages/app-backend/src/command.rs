@@ -51,10 +51,12 @@ impl AppCommandExt for AppCommand {
     const ALIGNMENT: CommandInput = CommandInput::new(InputKind::Alignment, InputNeed::Required);
     const ALIGNMENT_RECOMMENDED: CommandInput = CommandInput::new(InputKind::Alignment, InputNeed::Recommended);
     const ALIGNMENT_OPTIONAL: CommandInput = CommandInput::new(InputKind::Alignment, InputNeed::Optional);
+    const ANNOTATION: CommandInput = CommandInput::new(InputKind::Annotation, InputNeed::Optional);
     match self {
-      Self::Timetree => &[TREE, METADATA, ALIGNMENT_RECOMMENDED],
+      Self::Timetree => &[TREE, METADATA, ALIGNMENT_RECOMMENDED, ANNOTATION],
       Self::Clock | Self::Mugration => &[TREE, METADATA],
-      Self::Ancestral | Self::Homoplasy | Self::Optimize => &[TREE, ALIGNMENT],
+      Self::Ancestral | Self::Optimize => &[TREE, ALIGNMENT, ANNOTATION],
+      Self::Homoplasy => &[TREE, ALIGNMENT],
       Self::Prune => &[TREE, ALIGNMENT_OPTIONAL],
     }
   }

@@ -5,7 +5,7 @@ use crate::command::{CommandOutcome, OutputFile};
 use crate::job::{JobEvent, JobId, JobProgress, JobStarted, TerminalEvent, run_job, run_job_step};
 use crate::runs::errors::invalid;
 use crate::runs::headline::{RunHeadline, run_headline};
-use crate::runs::inputs::hash_inputs;
+use crate::runs::inputs::{annotation_notes, hash_inputs};
 use crate::runs::manager::{ActiveRun, ConfigHook, RunManager};
 use crate::runs::record::{RunError, RunInput, RunRecord, RunStatus};
 use crate::runs::warnings::WarningCollector;
@@ -83,6 +83,7 @@ impl StartedRun {
       hook(&mut config)?;
       let prepared = command.prepare_run(&config, &out_dir)?;
       let hashed = hash_inputs(command, &prepared.config)?;
+      let annotation_notes = annotation_notes(&prepared.config)?;
       let requested = requested_outputs(&config);
       let resolved = config_from_settings(command, &Value::Object(prepared.config.clone()))?;
       let inputs = job_inputs(&hashed.inputs);
@@ -96,6 +97,7 @@ impl StartedRun {
           .collect();
         record.inputs = hashed.inputs;
         record.config_hash = Some(hashed.config_hash);
+        record.annotation_notes = annotation_notes;
         Ok(())
       })?;
       run.token.check()?;

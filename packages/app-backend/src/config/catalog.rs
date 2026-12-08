@@ -3,7 +3,7 @@ use crate::command::{AppCommandExt, ensure_in_apps, offered_commands};
 use crate::config::choices::{SettingChoice, setting_choices};
 use crate::config::labels::setting_label;
 use app_commands::command::AppCommand;
-use app_commands::commands::shared::alignment::AlignmentItem;
+use app_commands::commands::shared::alignment::{AlignmentItem, AlignmentItemKeys, alignment_item_keys};
 use app_commands::commands::shared::share_groups::ShareGroupSetting;
 use app_commands::config::cli_flags::setting_arg;
 use app_commands::config::cli_rules::setting_conflicts;
@@ -89,6 +89,7 @@ pub fn command_settings(command: AppCommand) -> Result<CommandSettings, Report> 
     main_settings: command.main_settings().iter().map(|key| (*key).to_owned()).collect(),
     choices: setting_choices(command, &settings)?,
     settings,
+    alignment_item_keys: item_keys(command),
   })
 }
 
@@ -120,6 +121,37 @@ pub struct CommandSettings {
   pub choices: Vec<SettingChoice>,
   /// Every setting of the command, by group, in the order `--help` lists them.
   pub settings: Vec<SettingSpec>,
+  /// Keys that an item of the alignment setting may set.
+  pub alignment_item_keys: Vec<AlignmentItemKey>,
+}
+
+/// Key of an alignment item, spelled as in the config.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, JsonSchema, Serialize)]
+#[schemars(rename_all = "snake_case")]
+#[deser(rename_all = "snake_case")]
+pub enum AlignmentItemKey {
+  Path,
+  Name,
+  Annotation,
+  ReadingFrame,
+  Partitions,
+}
+
+fn item_keys(command: AppCommand) -> Vec<AlignmentItemKey> {
+  let AlignmentItemKeys {
+    partitions,
+    translation_annotation,
+  } = alignment_item_keys(command);
+  [
+    (AlignmentItemKey::Path, true),
+    (AlignmentItemKey::Name, true),
+    (AlignmentItemKey::Annotation, partitions || translation_annotation),
+    (AlignmentItemKey::ReadingFrame, partitions),
+    (AlignmentItemKey::Partitions, partitions),
+  ]
+  .into_iter()
+  .filter_map(|(key, read)| read.then_some(key))
+  .collect()
 }
 
 fn setting_spec(

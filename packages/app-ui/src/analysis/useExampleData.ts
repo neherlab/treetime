@@ -180,7 +180,7 @@ async function uploadConfigInputs(
   uploaded: UploadedConfigInput[],
 ): Promise<boolean> {
   for (const input of configInputs(config)) {
-    const files = await Promise.all(input.paths.map(async (path) => fetchExampleFile(exampleDataBase(), path)));
+    const files = await Promise.all(input.files.map(async ({ path }) => fetchExampleFile(exampleDataBase(), path)));
     const stored = await upload(files);
 
     if (stored === undefined) {
