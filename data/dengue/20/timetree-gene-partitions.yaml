@@ -7,8 +7,8 @@
 #   treetime timetree --config data/dengue/20/timetree-gene-partitions.yaml --output-all tmp/examples/dengue/20/timetree-gene-partitions
 #
 # The genes of the dengue genome evolve at different rates, and the untranslated
-# regions at both ends have constraints of their own. The setting
-# `partition_by: genes` makes one partition per CDS of `annotation.gff3` and one
+# regions at both ends have constraints of their own. The preset
+# `partitions: cds` makes one partition per CDS of `annotation.gff3` and one
 # partition `noncoding` of the other sites. The CDS are those of the DENV2
 # reference NC_001474 in nextstrain/dengue@b31c2b5
 # (phylogenetic/defaults/denv2/reference.gb), and the alignment columns are the
@@ -16,7 +16,7 @@
 # partition of its own. All partitions share the tree and the branch lengths;
 # each partition fits its own relative rate (`partition_rates: estimate`), and
 # the partitions share one set of exchange rates and frequencies (the default of
-# the genes scheme). The rates of the partitions are in the model output.
+# the cds preset). The rates of the partitions are in the model output.
 # Fitting relative rates requires re-estimating branch lengths. This subset
 # has all input branches below the 0.1 substitutions-per-site cutoff for
 # marginal branch-length estimation.
@@ -31,11 +31,9 @@ metadata: "metadata.tsv"
 metadata_id_columns:
   - "genbank_accession"
 alignment:
-  - "aln.fasta.xz"
-annotation:
-  - "annotation.gff3"
-
-partition_by: "genes"
+  - path: "aln.fasta.xz"
+    annotation: "annotation.gff3"
+    partitions: "cds"
 partition_rates: "estimate"
 branch_length_mode: "marginal"
 coalescent: "opt"

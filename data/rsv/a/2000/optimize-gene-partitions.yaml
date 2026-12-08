@@ -8,15 +8,13 @@
 #
 # Fit gene-specific rates on one genome tree. The bundled reference annotation
 # defines the partitions: the longer M2-1 CDS takes sites shared with M2-2, and
-# sites outside a CDS form a noncoding partition. The gene scheme shares nucleotide
+# sites outside a CDS form a noncoding partition. The preset `partitions: cds` shares nucleotide
 # frequencies and exchange rates across partitions and fits a relative rate per partition
 # (kb/decisions/multi-alignment-partitions.md). The Nextstrain RSV G and F builds
 # instead infer separate trees on gene alignments.
 
 tree: "tree.nwk"
 alignment:
-  - "aln.fasta.xz"
-annotation:
-  - "annotation.gff3"
-
-partition_by: "genes"
+  - path: "aln.fasta.xz"
+    annotation: "annotation.gff3"
+    partitions: "cds"

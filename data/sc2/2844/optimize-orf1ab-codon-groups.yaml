@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/neherlab/treetime/rust/packages/schemas/input-config-optimize.schema.json
+
+# Branch lengths with ORF1a and ORF1b as one group split by codon position, and every other gene alone (sc2/2844).
+#
+# Run from any folder; relative paths in this file resolve from its folder, and
+# `--output-all` chooses the output folder. From the repository root:
+#   treetime optimize --config data/sc2/2844/optimize-orf1ab-codon-groups.yaml --output-all tmp/examples/sc2/2844/optimize-orf1ab-codon-groups
+#
+# A partition rule combines a group of CDSs with groups of codon positions. The
+# first rule puts the CDSs ORF1a and ORF1b of `annotation.gff3` into one group and
+# splits it into codon positions 1 and 2 (`ORF1ab.cp12`) and codon position 3
+# (`ORF1ab.cp3`), the grouping of the SRD06 model (Shapiro, Rambaut and Drummond
+# 2006, https://doi.org/10.1093/molbev/msj021). `each-rest` makes one partition
+# for every CDS that no other rule names: S, ORF3a, E, M, ORF6, ORF7a, ORF7b, ORF8
+# and N. ORF9b lies inside N, so N owns its sites and the run warns that ORF9b
+# gets no partition. The sites outside every CDS form the partition `noncoding`.
+# `--dry-run` lists the partitions with their site counts and share groups.
+#
+# By default, partitions of one alignment with the same codon positions share
+# their exchange rates and frequencies: the whole-gene partitions and `noncoding`
+# share one set, and `ORF1ab.cp12` and `ORF1ab.cp3` fit their own. Every partition
+# fits its own relative rate (kb/decisions/multi-alignment-partitions.md).
+
+tree: "tree.nwk"
+alignment:
+  - path: "aln.fasta.xz"
+    annotation: "annotation.gff3"
+    partitions:
+      - name: "ORF1ab"
+        cds: ["ORF1a", "ORF1b"]
+        codon_positions: [[1, 2], [3]]
+      - cds: "each-rest"

@@ -6,9 +6,9 @@
 # `--output-all` chooses the output folder. From the repository root:
 #   treetime timetree --config data/dengue/20/timetree-partition-models.yaml --output-all tmp/examples/dengue/20/timetree-partition-models
 #
-# Each `partition` entry names its sites and its own substitution model. The coding
+# Each partition rule names its sites and its own substitution model. The coding
 # region, sites 97-10269 of the DENV2 reference NC_001474 (the CDS of
-# `annotation.gff3`), fits GTR (`model` left out means `infer`). The entry `utr`
+# `annotation.gff3`), fits GTR (`model` left out means `infer`). The rule `utr`
 # names no sites, so it takes the remaining sites, the 5' and 3' UTRs, and uses
 # JC69, which has no parameters besides the relative rate of the partition. On
 # this tree of 20 genomes the 550 UTR sites carry about 130 of about 4500 expected
@@ -23,13 +23,12 @@ metadata: "metadata.tsv"
 metadata_id_columns:
   - "genbank_accession"
 alignment:
-  - "aln.fasta.xz"
-
-partition:
-  - name: "coding"
-    sites: ["97-10269"]
-  - name: "utr"
-    model: "jc69"
+  - path: "aln.fasta.xz"
+    partitions:
+      - name: "coding"
+        sites: ["97-10269"]
+      - name: "utr"
+        model: "jc69"
 partition_rates: "estimate"
 coalescent: "opt"
 seed: 42

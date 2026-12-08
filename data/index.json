@@ -106,7 +106,7 @@
     },
     {
       "path": "dengue/2000/optimize-codon-positions.yaml",
-      "size": 2321
+      "size": 2310
     },
     {
       "path": "dengue/2000/optimize-dense.yaml",
@@ -335,6 +335,10 @@
     {
       "path": "flu/h3n2/500/optimize-codon-partitions.yaml",
       "size": 1077
+    },
+    {
+      "path": "flu/h3n2/500/optimize-srd06-reading-frame.yaml",
+      "size": 1379
     },
     {
       "path": "flu/h3n2/500/optimize.yaml",
@@ -747,6 +751,10 @@
     {
       "path": "mpox/clade-ii/20/metadata.tsv",
       "size": 9168
+    },
+    {
+      "path": "mpox/clade-ii/20/optimize-gene-groups.yaml",
+      "size": 1773
     },
     {
       "path": "mpox/clade-ii/20/tree.nwk",
@@ -1674,7 +1682,7 @@
     },
     {
       "path": "rsv/a/2000/README.md",
-      "size": 868
+      "size": 1077
     },
     {
       "path": "rsv/a/2000/aln-F.fasta.xz",
@@ -1697,6 +1705,14 @@
       "size": 770
     },
     {
+      "path": "rsv/a/2000/annotation-F.gff3",
+      "size": 99
+    },
+    {
+      "path": "rsv/a/2000/annotation-G.gff3",
+      "size": 101
+    },
+    {
       "path": "rsv/a/2000/annotation.gff3",
       "size": 2019
     },
@@ -1715,6 +1731,10 @@
     {
       "path": "rsv/a/2000/mugration-country.yaml",
       "size": 632
+    },
+    {
+      "path": "rsv/a/2000/optimize-gene-alignments-codon-positions.yaml",
+      "size": 1707
     },
     {
       "path": "rsv/a/2000/optimize-gene-partitions.yaml",
@@ -1810,7 +1830,7 @@
     },
     {
       "path": "sc2/2844/README.md",
-      "size": 1691
+      "size": 1969
     },
     {
       "path": "sc2/2844/aln.fasta.xz",
@@ -1819,6 +1839,10 @@
     {
       "path": "sc2/2844/ancestral.yaml",
       "size": 884
+    },
+    {
+      "path": "sc2/2844/annotation-refseq.gff3",
+      "size": 14704
     },
     {
       "path": "sc2/2844/annotation.gff3",
@@ -1837,8 +1861,16 @@
       "size": 1446
     },
     {
+      "path": "sc2/2844/optimize-orf1ab-codon-groups.yaml",
+      "size": 1817
+    },
+    {
+      "path": "sc2/2844/optimize-orf1ab-peptides.yaml",
+      "size": 1700
+    },
+    {
       "path": "sc2/2844/optimize-shared-exchange-rates.yaml",
-      "size": 1225
+      "size": 1214
     },
     {
       "path": "sc2/2844/pipeline-undated.yaml",
@@ -3057,7 +3089,7 @@
       "command": "optimize",
       "title": "Branch lengths with one partition per codon position (dengue/2000).",
       "folder": "dengue/2000",
-      "content": "# yaml-language-server: $schema=https://raw.githubusercontent.com/neherlab/treetime/rust/packages/schemas/input-config-optimize.schema.json\n\n# Branch lengths with one partition per codon position (dengue/2000).\n#\n# Run from any folder; relative paths in this file resolve from its folder, and\n# `--output-all` chooses the output folder. From the repository root:\n#   treetime optimize --config data/dengue/2000/optimize-codon-positions.yaml --output-all tmp/examples/dengue/2000/optimize-codon-positions\n#\n# The preset `partitions: codon-positions` puts codon positions 1, 2 and 3 of every CDS of\n# `annotation.gff3` into the partitions `cp1`, `cp2` and `cp3`, and the 5' and 3'\n# UTRs into `noncoding`. The codon position of a site comes from the phase of its\n# CDS segment, so the preset also works for genomes whose genes sit in several\n# reading frames or on the reverse strand; the DENV2 polyprotein is one forward\n# frame from site 97 to 10269.\n#\n# This is the largest effect on a coding genome, and the partition comes from the\n# annotation rather than from the alignment, so no quantity is used twice. On this\n# tree the model output gives `cp3` a relative rate (`mu`) about 13 times that of\n# `cp2`, with `cp1` in between: most changes at third positions are synonymous,\n# and none at second positions are.\n#\n# The partitions share the tree and the branch lengths and fit their own model,\n# which is the default of this preset (`shared_params`): codon positions differ\n# in their pattern of change, not only in speed. The exchange rates show it. The\n# ratio of the C-T to the A-G rate is about 7 at first positions, where C-T is\n# synonymous in leucine (CUA/CUG against UUA/UUG) and A-G never is; about 0.7 at\n# second positions, where neither is synonymous and the value reflects which amino\n# acid changes are tolerated; and about 3.4 at third positions, where both are\n# nearly always synonymous, which is the closest this model comes to the\n# mutational spectrum. The preset `partitions: cds` instead shares one set of exchange\n# rates and frequencies, because each gene mixes all three codon positions\n# (kb/decisions/multi-alignment-partitions.md, section \"Shared model parameters\").\n\ntree: \"tree.nwk\"\nalignment:\n  - path: \"aln.fasta.xz\"\n    annotation: \"annotation.gff3\"\n    partitions: \"codon-positions\"\n",
+      "content": "# yaml-language-server: $schema=https://raw.githubusercontent.com/neherlab/treetime/rust/packages/schemas/input-config-optimize.schema.json\n\n# Branch lengths with one partition per codon position (dengue/2000).\n#\n# Run from any folder; relative paths in this file resolve from its folder, and\n# `--output-all` chooses the output folder. From the repository root:\n#   treetime optimize --config data/dengue/2000/optimize-codon-positions.yaml --output-all tmp/examples/dengue/2000/optimize-codon-positions\n#\n# The preset `partitions: codon-positions` puts codon positions 1, 2 and 3 of every CDS of\n# `annotation.gff3` into the partitions `cp1`, `cp2` and `cp3`, and the 5' and 3'\n# UTRs into `noncoding`. The codon position of a site comes from the phase of its\n# CDS segment, so the preset also works for genomes whose genes sit in several\n# reading frames or on the reverse strand; the DENV2 polyprotein is one forward\n# frame from site 97 to 10269.\n#\n# This is the largest effect on a coding genome, and the partition comes from the\n# annotation rather than from the alignment, so no quantity is used twice. On this\n# tree the model output gives `cp3` a relative rate (`mu`) about 13 times that of\n# `cp2`, with `cp1` in between: most changes at third positions are synonymous,\n# and none at second positions are.\n#\n# The partitions share the tree and the branch lengths and fit their own model,\n# which is the default of this preset (`shared_params`): codon positions differ\n# in their pattern of change, not only in speed. The exchange rates show it. The\n# ratio of the C-T to the A-G rate is about 7 at first positions, where C-T is\n# synonymous in leucine (CUA/CUG against UUA/UUG) and A-G never is; about 0.7 at\n# second positions, where neither is synonymous and the value reflects which amino\n# acid changes are tolerated; and about 3.4 at third positions, where both are\n# nearly always synonymous, which is the closest this model comes to the\n# mutational spectrum. The preset `partitions: cds` instead shares one set of exchange\n# rates and frequencies, because each gene mixes all three codon positions\n# (kb/decisions/multi-alignment-partitions.md, section \"Share groups\").\n\ntree: \"tree.nwk\"\nalignment:\n  - path: \"aln.fasta.xz\"\n    annotation: \"annotation.gff3\"\n    partitions: \"codon-positions\"\n",
       "inputs": {
         "alignment": [
           {
@@ -3596,6 +3628,27 @@
       "title": "Branch lengths with one substitution model per codon position (flu/h3n2/500).",
       "folder": "flu/h3n2/500",
       "content": "# yaml-language-server: $schema=https://raw.githubusercontent.com/neherlab/treetime/rust/packages/schemas/input-config-optimize.schema.json\n\n# Branch lengths with one substitution model per codon position (flu/h3n2/500).\n#\n# Run from any folder; relative paths in this file resolve from its folder, and\n# `--output-all` chooses the output folder. From the repository root:\n#   treetime optimize --config data/flu/h3n2/500/optimize-codon-partitions.yaml --output-all tmp/examples/flu/h3n2/500/optimize-codon-partitions\n#\n# The NA alignment is one coding sequence, in frame from site 1. The three codon\n# positions evolve at different rates: the third position carries most synonymous\n# changes. Each position is a partition with its own GTR model, and\n# `partition_rates: estimate` fits the relative rate of each partition.\n\ntree: \"tree.nwk\"\nalignment:\n  - path: \"aln.fasta.xz\"\n    partitions:\n      - name: \"codon-1\"\n        sites: ['1-1407\\3']\n      - name: \"codon-2\"\n        sites: ['2-1407\\3']\n      - name: \"codon-3\"\n        sites: ['3-1407\\3']\npartition_rates: \"estimate\"\n",
+      "inputs": {
+        "alignment": [
+          {
+            "path": "flu/h3n2/500/aln.fasta.xz",
+            "pointer": "/alignment/0/path"
+          }
+        ],
+        "tree": [
+          {
+            "path": "flu/h3n2/500/tree.nwk",
+            "pointer": "/tree"
+          }
+        ]
+      }
+    },
+    {
+      "path": "flu/h3n2/500/optimize-srd06-reading-frame.yaml",
+      "command": "optimize",
+      "title": "Branch lengths with SRD06 codon partitions from the reading frame, without an annotation file (flu/h3n2/500).",
+      "folder": "flu/h3n2/500",
+      "content": "# yaml-language-server: $schema=https://raw.githubusercontent.com/neherlab/treetime/rust/packages/schemas/input-config-optimize.schema.json\n\n# Branch lengths with SRD06 codon partitions from the reading frame, without an annotation file (flu/h3n2/500).\n#\n# Run from any folder; relative paths in this file resolve from its folder, and\n# `--output-all` chooses the output folder. From the repository root:\n#   treetime optimize --config data/flu/h3n2/500/optimize-srd06-reading-frame.yaml --output-all tmp/examples/flu/h3n2/500/optimize-srd06-reading-frame\n#\n# The NA alignment is one coding sequence, in frame from site 1 (see\n# `README.md`). `reading_frame: 1` makes the whole alignment one CDS whose first\n# codon starts at site 1, so the codon positions need no GFF3 file. The rule\n# `{codon_positions: [[1, 2], [3]]}` puts positions 1 and 2 into `cp12` and\n# position 3 into `cp3`, the grouping of the SRD06 model (Shapiro, Rambaut and\n# Drummond 2006, https://doi.org/10.1093/molbev/msj021). The two partitions have\n# different codon positions, so by default they share no model parameters; each\n# fits its own model and relative rate. `timetree-srd06.yaml` gives the same\n# split with site ranges (kb/decisions/multi-alignment-partitions.md).\n\ntree: \"tree.nwk\"\nalignment:\n  - path: \"aln.fasta.xz\"\n    reading_frame: 1\n    partitions:\n      - codon_positions: [[1, 2], [3]]\n",
       "inputs": {
         "alignment": [
           {
@@ -4462,6 +4515,31 @@
       }
     },
     {
+      "path": "mpox/clade-ii/20/optimize-gene-groups.yaml",
+      "command": "optimize",
+      "title": "Branch lengths with named groups of genes and a simpler model for the non-coding sites (mpox/clade-ii/20).",
+      "folder": "mpox/clade-ii/20",
+      "content": "# yaml-language-server: $schema=https://raw.githubusercontent.com/neherlab/treetime/rust/packages/schemas/input-config-optimize.schema.json\n\n# Branch lengths with named groups of genes and a simpler model for the non-coding sites (mpox/clade-ii/20).\n#\n# Run from any folder; relative paths in this file resolve from its folder, and\n# `--output-all` chooses the output folder. From the repository root:\n#   treetime optimize --config data/mpox/clade-ii/20/optimize-gene-groups.yaml --output-all tmp/examples/mpox/clade-ii/20/optimize-gene-groups\n#\n# A rule with a list of CDSs makes one partition of all of them. `envelope` holds\n# three proteins of the enveloped virion of the RefSeq annotation NC_063383.1:\n# the EEV glycoprotein OPG161, the IEV transmembrane phosphoprotein OPG164 and the\n# hemagglutinin OPG185. `rna-polymerase` holds three subunits of the viral RNA\n# polymerase: OPG066 (30 kDa), OPG105 (rpo147) and OPG119 (RPO18). `cds: rest`\n# puts every other CDS into one partition, `other-cds`. The rule\n# `noncoding: true` takes the sites outside every CDS and fits them with JC69,\n# which has no parameters besides the relative rate of the partition.\n#\n# By default, the three coding partitions share their exchange rates and\n# frequencies, because each covers all three codon positions; the JC69 partition\n# keeps its own model. Every partition fits its own relative rate\n# (kb/decisions/multi-alignment-partitions.md).\n\ntree: \"tree.nwk\"\nalignment:\n  - path: \"aln.fasta.xz\"\n    annotation: \"annotation.gff3\"\n    partitions:\n      - name: \"envelope\"\n        cds: [\"OPG161\", \"OPG164\", \"OPG185\"]\n      - name: \"rna-polymerase\"\n        cds: [\"OPG066\", \"OPG105\", \"OPG119\"]\n      - name: \"other-cds\"\n        cds: \"rest\"\n      - noncoding: true\n        model: \"jc69\"\n",
+      "inputs": {
+        "alignment": [
+          {
+            "path": "mpox/clade-ii/20/aln.fasta.xz",
+            "pointer": "/alignment/0/path"
+          },
+          {
+            "path": "mpox/clade-ii/20/annotation.gff3",
+            "pointer": "/alignment/0/annotation"
+          }
+        ],
+        "tree": [
+          {
+            "path": "mpox/clade-ii/20/tree.nwk",
+            "pointer": "/tree"
+          }
+        ]
+      }
+    },
+    {
       "path": "mpox/clade-ii/2000/ancestral.yaml",
       "command": "ancestral",
       "title": "Ancestral sequences with the default settings (mpox/clade-ii/2000).",
@@ -4762,6 +4840,39 @@
       }
     },
     {
+      "path": "rsv/a/2000/optimize-gene-alignments-codon-positions.yaml",
+      "command": "optimize",
+      "title": "Branch lengths from separate G and F gene alignments, each with its own annotation and codon partitions (rsv/a/2000).",
+      "folder": "rsv/a/2000",
+      "content": "# yaml-language-server: $schema=https://raw.githubusercontent.com/neherlab/treetime/rust/packages/schemas/input-config-optimize.schema.json\n\n# Branch lengths from separate G and F gene alignments, each with its own annotation and codon partitions (rsv/a/2000).\n#\n# Run from any folder; relative paths in this file resolve from its folder, and\n# `--output-all` chooses the output folder. From the repository root:\n#   treetime optimize --config data/rsv/a/2000/optimize-gene-alignments-codon-positions.yaml --output-all tmp/examples/rsv/a/2000/optimize-gene-alignments-codon-positions\n#\n# Each alignment item takes its own annotation, its own name and its own\n# partition rules. `annotation-G.gff3` and `annotation-F.gff3` describe each file\n# as one CDS in frame from its first site (see `README.md`). The preset\n# `codon-positions` splits G into codon positions 1, 2 and 3, and the rule\n# `{codon_positions: [[1, 2], [3]]}` splits F into positions 1 and 2 together and\n# position 3. With two items, the partition names start with the item name:\n# `g/cp1`, `g/cp2`, `g/cp3`, `f/cp12` and `f/cp3`. All partitions share the tree\n# and the branch lengths, and each fits its own model and relative rate: by\n# default, only partitions of one item with the same codon positions share their\n# exchange rates and frequencies, and here no two partitions of one item have the\n# same codon positions (kb/decisions/multi-alignment-partitions.md).\n\ntree: \"tree.nwk\"\nalignment:\n  - path: \"aln-G.fasta.xz\"\n    name: \"g\"\n    annotation: \"annotation-G.gff3\"\n    partitions: \"codon-positions\"\n  - path: \"aln-F.fasta.xz\"\n    name: \"f\"\n    annotation: \"annotation-F.gff3\"\n    partitions:\n      - codon_positions: [[1, 2], [3]]\n",
+      "inputs": {
+        "alignment": [
+          {
+            "path": "rsv/a/2000/aln-G.fasta.xz",
+            "pointer": "/alignment/0/path"
+          },
+          {
+            "path": "rsv/a/2000/annotation-G.gff3",
+            "pointer": "/alignment/0/annotation"
+          },
+          {
+            "path": "rsv/a/2000/aln-F.fasta.xz",
+            "pointer": "/alignment/1/path"
+          },
+          {
+            "path": "rsv/a/2000/annotation-F.gff3",
+            "pointer": "/alignment/1/annotation"
+          }
+        ],
+        "tree": [
+          {
+            "path": "rsv/a/2000/tree.nwk",
+            "pointer": "/tree"
+          }
+        ]
+      }
+    },
+    {
       "path": "rsv/a/2000/optimize-gene-partitions.yaml",
       "command": "optimize",
       "title": "Branch lengths with one relative rate per RSV-A gene (rsv/a/2000).",
@@ -4981,11 +5092,61 @@
       }
     },
     {
+      "path": "sc2/2844/optimize-orf1ab-codon-groups.yaml",
+      "command": "optimize",
+      "title": "Branch lengths with ORF1a and ORF1b as one group split by codon position, and every other gene alone (sc2/2844).",
+      "folder": "sc2/2844",
+      "content": "# yaml-language-server: $schema=https://raw.githubusercontent.com/neherlab/treetime/rust/packages/schemas/input-config-optimize.schema.json\n\n# Branch lengths with ORF1a and ORF1b as one group split by codon position, and every other gene alone (sc2/2844).\n#\n# Run from any folder; relative paths in this file resolve from its folder, and\n# `--output-all` chooses the output folder. From the repository root:\n#   treetime optimize --config data/sc2/2844/optimize-orf1ab-codon-groups.yaml --output-all tmp/examples/sc2/2844/optimize-orf1ab-codon-groups\n#\n# A partition rule combines a group of CDSs with groups of codon positions. The\n# first rule puts the CDSs ORF1a and ORF1b of `annotation.gff3` into one group and\n# splits it into codon positions 1 and 2 (`ORF1ab.cp12`) and codon position 3\n# (`ORF1ab.cp3`), the grouping of the SRD06 model (Shapiro, Rambaut and Drummond\n# 2006, https://doi.org/10.1093/molbev/msj021). `each-rest` makes one partition\n# for every CDS that no other rule names: S, ORF3a, E, M, ORF6, ORF7a, ORF7b, ORF8\n# and N. ORF9b lies inside N, so N owns its sites and the run warns that ORF9b\n# gets no partition. The sites outside every CDS form the partition `noncoding`.\n# `--dry-run` lists the partitions with their site counts and share groups.\n#\n# By default, partitions of one alignment with the same codon positions share\n# their exchange rates and frequencies: the whole-gene partitions and `noncoding`\n# share one set, and `ORF1ab.cp12` and `ORF1ab.cp3` fit their own. Every partition\n# fits its own relative rate (kb/decisions/multi-alignment-partitions.md).\n\ntree: \"tree.nwk\"\nalignment:\n  - path: \"aln.fasta.xz\"\n    annotation: \"annotation.gff3\"\n    partitions:\n      - name: \"ORF1ab\"\n        cds: [\"ORF1a\", \"ORF1b\"]\n        codon_positions: [[1, 2], [3]]\n      - cds: \"each-rest\"\n",
+      "inputs": {
+        "alignment": [
+          {
+            "path": "sc2/2844/aln.fasta.xz",
+            "pointer": "/alignment/0/path"
+          },
+          {
+            "path": "sc2/2844/annotation.gff3",
+            "pointer": "/alignment/0/annotation"
+          }
+        ],
+        "tree": [
+          {
+            "path": "sc2/2844/tree.nwk",
+            "pointer": "/tree"
+          }
+        ]
+      }
+    },
+    {
+      "path": "sc2/2844/optimize-orf1ab-peptides.yaml",
+      "command": "optimize",
+      "title": "Branch lengths with one partition per mature peptide of the ORF1ab polyprotein (sc2/2844).",
+      "folder": "sc2/2844",
+      "content": "# yaml-language-server: $schema=https://raw.githubusercontent.com/neherlab/treetime/rust/packages/schemas/input-config-optimize.schema.json\n\n# Branch lengths with one partition per mature peptide of the ORF1ab polyprotein (sc2/2844).\n#\n# Run from any folder; relative paths in this file resolve from its folder, and\n# `--output-all` chooses the output folder. From the repository root:\n#   treetime optimize --config data/sc2/2844/optimize-orf1ab-peptides.yaml --output-all tmp/examples/sc2/2844/optimize-orf1ab-peptides\n#\n# ORF1ab codes for a polyprotein that the viral proteases cut into 16 proteins,\n# from the leader protein nsp1 to the 2'-O-ribose methyltransferase nsp16. The\n# NCBI RefSeq annotation `annotation-refseq.gff3` writes them as mature peptides\n# of the CDS pp1ab (`YP_009724389.1`), and the rule\n# `{cds: [YP_009724389.1], peptides: each}` makes one partition per peptide,\n# named by the rule name and the product of the peptide (`ORF1ab.nsp2`). The\n# stop codon of ORF1ab lies after nsp16 and forms `ORF1ab.rest`. The CDS pp1a\n# (`YP_009725295.1`) lies inside pp1ab, so it owns no site and the run warns\n# about it. `each-rest` makes one partition for every other CDS, and the sites\n# outside every CDS form `noncoding`. All these partitions cover all three codon\n# positions, so by default they share their exchange rates and frequencies and\n# fit their own relative rate (kb/decisions/multi-alignment-partitions.md,\n# kb/decisions/annotation-interpretation.md).\n\ntree: \"tree.nwk\"\nalignment:\n  - path: \"aln.fasta.xz\"\n    annotation: \"annotation-refseq.gff3\"\n    partitions:\n      - name: \"ORF1ab\"\n        cds: [\"YP_009724389.1\"]\n        peptides: \"each\"\n      - cds: \"each-rest\"\n",
+      "inputs": {
+        "alignment": [
+          {
+            "path": "sc2/2844/aln.fasta.xz",
+            "pointer": "/alignment/0/path"
+          },
+          {
+            "path": "sc2/2844/annotation-refseq.gff3",
+            "pointer": "/alignment/0/annotation"
+          }
+        ],
+        "tree": [
+          {
+            "path": "sc2/2844/tree.nwk",
+            "pointer": "/tree"
+          }
+        ]
+      }
+    },
+    {
       "path": "sc2/2844/optimize-shared-exchange-rates.yaml",
       "command": "optimize",
       "title": "Gene partitions that share the exchange rates and fit their own base frequencies (sc2/2844).",
       "folder": "sc2/2844",
-      "content": "# yaml-language-server: $schema=https://raw.githubusercontent.com/neherlab/treetime/rust/packages/schemas/input-config-optimize.schema.json\n\n# Gene partitions that share the exchange rates and fit their own base frequencies (sc2/2844).\n#\n# Run from any folder; relative paths in this file resolve from its folder, and\n# `--output-all` chooses the output folder. From the repository root:\n#   treetime optimize --config data/sc2/2844/optimize-shared-exchange-rates.yaml --output-all tmp/examples/sc2/2844/optimize-shared-exchange-rates\n#\n# `optimize-gene-partitions.yaml` gives every gene its own relative rate, and the\n# genes share the exchange rates and the base frequencies, the default of\n# the preset `partitions: cds`. Here `shared_params` keeps the shared exchange rates, the\n# mutation spectrum that all genes of the genome share, and lets every gene fit its\n# own base frequencies, because the composition differs between the genes. The\n# model output lists the frequencies of each gene\n# (kb/decisions/multi-alignment-partitions.md, section \"Shared model parameters\").\n\ntree: \"tree.nwk\"\nalignment:\n  - path: \"aln.fasta.xz\"\n    annotation: \"annotation.gff3\"\n    partitions: \"cds\"\nshared_params:\n  - \"exchange-rates\"\n",
+      "content": "# yaml-language-server: $schema=https://raw.githubusercontent.com/neherlab/treetime/rust/packages/schemas/input-config-optimize.schema.json\n\n# Gene partitions that share the exchange rates and fit their own base frequencies (sc2/2844).\n#\n# Run from any folder; relative paths in this file resolve from its folder, and\n# `--output-all` chooses the output folder. From the repository root:\n#   treetime optimize --config data/sc2/2844/optimize-shared-exchange-rates.yaml --output-all tmp/examples/sc2/2844/optimize-shared-exchange-rates\n#\n# `optimize-gene-partitions.yaml` gives every gene its own relative rate, and the\n# genes share the exchange rates and the base frequencies, the default of\n# the preset `partitions: cds`. Here `shared_params` keeps the shared exchange rates, the\n# mutation spectrum that all genes of the genome share, and lets every gene fit its\n# own base frequencies, because the composition differs between the genes. The\n# model output lists the frequencies of each gene\n# (kb/decisions/multi-alignment-partitions.md, section \"Share groups\").\n\ntree: \"tree.nwk\"\nalignment:\n  - path: \"aln.fasta.xz\"\n    annotation: \"annotation.gff3\"\n    partitions: \"cds\"\nshared_params:\n  - \"exchange-rates\"\n",
       "inputs": {
         "alignment": [
           {

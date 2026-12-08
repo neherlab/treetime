@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/neherlab/treetime/rust/packages/schemas/input-config-optimize.schema.json
+
+# Branch lengths with named groups of genes and a simpler model for the non-coding sites (mpox/clade-ii/20).
+#
+# Run from any folder; relative paths in this file resolve from its folder, and
+# `--output-all` chooses the output folder. From the repository root:
+#   treetime optimize --config data/mpox/clade-ii/20/optimize-gene-groups.yaml --output-all tmp/examples/mpox/clade-ii/20/optimize-gene-groups
+#
+# A rule with a list of CDSs makes one partition of all of them. `envelope` holds
+# three proteins of the enveloped virion of the RefSeq annotation NC_063383.1:
+# the EEV glycoprotein OPG161, the IEV transmembrane phosphoprotein OPG164 and the
+# hemagglutinin OPG185. `rna-polymerase` holds three subunits of the viral RNA
+# polymerase: OPG066 (30 kDa), OPG105 (rpo147) and OPG119 (RPO18). `cds: rest`
+# puts every other CDS into one partition, `other-cds`. The rule
+# `noncoding: true` takes the sites outside every CDS and fits them with JC69,
+# which has no parameters besides the relative rate of the partition.
+#
+# By default, the three coding partitions share their exchange rates and
+# frequencies, because each covers all three codon positions; the JC69 partition
+# keeps its own model. Every partition fits its own relative rate
+# (kb/decisions/multi-alignment-partitions.md).
+
+tree: "tree.nwk"
+alignment:
+  - path: "aln.fasta.xz"
+    annotation: "annotation.gff3"
+    partitions:
+      - name: "envelope"
+        cds: ["OPG161", "OPG164", "OPG185"]
+      - name: "rna-polymerase"
+        cds: ["OPG066", "OPG105", "OPG119"]
+      - name: "other-cds"
+        cds: "rest"
+      - noncoding: true
+        model: "jc69"

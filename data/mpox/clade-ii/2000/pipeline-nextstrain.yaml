@@ -56,9 +56,8 @@ steps:
     ancestral:
       tree: "{{ steps.timetree.outputs.divergence-nwk }}"
       alignment:
-        - "aln.fasta.xz"
+        - path: "aln.fasta.xz"
+          annotation: "annotation.gff3"
       method_anc: "marginal"
       impute_missing_data: true
-      annotation:
-        - "annotation.gff3"
       translations: "translations/{cds}.fasta.xz"

@@ -28,9 +28,8 @@ steps:
     ancestral:
       tree: "{{ steps.optimize.outputs.nwk }}"
       alignment:
-        - "aln.fasta.xz"
-      annotation:
-        - "annotation.gff3"
+        - path: "aln.fasta.xz"
+          annotation: "annotation.gff3"
       translations: "translations/{cds}.fasta.xz"
       allow_missing_sequences: true
 

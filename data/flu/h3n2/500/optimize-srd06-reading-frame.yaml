@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/neherlab/treetime/rust/packages/schemas/input-config-optimize.schema.json
+
+# Branch lengths with SRD06 codon partitions from the reading frame, without an annotation file (flu/h3n2/500).
+#
+# Run from any folder; relative paths in this file resolve from its folder, and
+# `--output-all` chooses the output folder. From the repository root:
+#   treetime optimize --config data/flu/h3n2/500/optimize-srd06-reading-frame.yaml --output-all tmp/examples/flu/h3n2/500/optimize-srd06-reading-frame
+#
+# The NA alignment is one coding sequence, in frame from site 1 (see
+# `README.md`). `reading_frame: 1` makes the whole alignment one CDS whose first
+# codon starts at site 1, so the codon positions need no GFF3 file. The rule
+# `{codon_positions: [[1, 2], [3]]}` puts positions 1 and 2 into `cp12` and
+# position 3 into `cp3`, the grouping of the SRD06 model (Shapiro, Rambaut and
+# Drummond 2006, https://doi.org/10.1093/molbev/msj021). The two partitions have
+# different codon positions, so by default they share no model parameters; each
+# fits its own model and relative rate. `timetree-srd06.yaml` gives the same
+# split with site ranges (kb/decisions/multi-alignment-partitions.md).
+
+tree: "tree.nwk"
+alignment:
+  - path: "aln.fasta.xz"
+    reading_frame: 1
+    partitions:
+      - codon_positions: [[1, 2], [3]]

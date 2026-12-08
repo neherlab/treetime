@@ -13,14 +13,13 @@
 tree: "tree.nwk"
 metadata: "metadata.tsv"
 alignment:
-  - "aln.fasta.xz"
-
-partition:
-  - name: "codon-1"
-    sites: ['1-1407\3']
-  - name: "codon-2"
-    sites: ['2-1407\3']
-  - name: "codon-3"
-    sites: ['3-1407\3']
+  - path: "aln.fasta.xz"
+    partitions:
+      - name: "codon-1"
+        sites: ['1-1407\3']
+      - name: "codon-2"
+        sites: ['2-1407\3']
+      - name: "codon-3"
+        sites: ['3-1407\3']
 partition_rates: "estimate"
 seed: 42

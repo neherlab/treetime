@@ -8,18 +8,16 @@
 #
 # `optimize-gene-partitions.yaml` gives every gene its own relative rate, and the
 # genes share the exchange rates and the base frequencies, the default of
-# `partition_by: genes`. Here `shared_params` keeps the shared exchange rates, the
+# the preset `partitions: cds`. Here `shared_params` keeps the shared exchange rates, the
 # mutation spectrum that all genes of the genome share, and lets every gene fit its
 # own base frequencies, because the composition differs between the genes. The
 # model output lists the frequencies of each gene
-# (kb/decisions/multi-alignment-partitions.md, section "Shared model parameters").
+# (kb/decisions/multi-alignment-partitions.md, section "Share groups").
 
 tree: "tree.nwk"
 alignment:
-  - "aln.fasta.xz"
-annotation:
-  - "annotation.gff3"
-
-partition_by: "genes"
+  - path: "aln.fasta.xz"
+    annotation: "annotation.gff3"
+    partitions: "cds"
 shared_params:
   - "exchange-rates"

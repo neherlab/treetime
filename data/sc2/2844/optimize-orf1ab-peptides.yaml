@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/neherlab/treetime/rust/packages/schemas/input-config-optimize.schema.json
+
+# Branch lengths with one partition per mature peptide of the ORF1ab polyprotein (sc2/2844).
+#
+# Run from any folder; relative paths in this file resolve from its folder, and
+# `--output-all` chooses the output folder. From the repository root:
+#   treetime optimize --config data/sc2/2844/optimize-orf1ab-peptides.yaml --output-all tmp/examples/sc2/2844/optimize-orf1ab-peptides
+#
+# ORF1ab codes for a polyprotein that the viral proteases cut into 16 proteins,
+# from the leader protein nsp1 to the 2'-O-ribose methyltransferase nsp16. The
+# NCBI RefSeq annotation `annotation-refseq.gff3` writes them as mature peptides
+# of the CDS pp1ab (`YP_009724389.1`), and the rule
+# `{cds: [YP_009724389.1], peptides: each}` makes one partition per peptide,
+# named by the rule name and the product of the peptide (`ORF1ab.nsp2`). The
+# stop codon of ORF1ab lies after nsp16 and forms `ORF1ab.rest`. The CDS pp1a
+# (`YP_009725295.1`) lies inside pp1ab, so it owns no site and the run warns
+# about it. `each-rest` makes one partition for every other CDS, and the sites
+# outside every CDS form `noncoding`. All these partitions cover all three codon
+# positions, so by default they share their exchange rates and frequencies and
+# fit their own relative rate (kb/decisions/multi-alignment-partitions.md,
+# kb/decisions/annotation-interpretation.md).
+
+tree: "tree.nwk"
+alignment:
+  - path: "aln.fasta.xz"
+    annotation: "annotation-refseq.gff3"
+    partitions:
+      - name: "ORF1ab"
+        cds: ["YP_009724389.1"]
+        peptides: "each"
+      - cds: "each-rest"

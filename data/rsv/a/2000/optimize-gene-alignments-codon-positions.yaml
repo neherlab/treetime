@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/neherlab/treetime/rust/packages/schemas/input-config-optimize.schema.json
+
+# Branch lengths from separate G and F gene alignments, each with its own annotation and codon partitions (rsv/a/2000).
+#
+# Run from any folder; relative paths in this file resolve from its folder, and
+# `--output-all` chooses the output folder. From the repository root:
+#   treetime optimize --config data/rsv/a/2000/optimize-gene-alignments-codon-positions.yaml --output-all tmp/examples/rsv/a/2000/optimize-gene-alignments-codon-positions
+#
+# Each alignment item takes its own annotation, its own name and its own
+# partition rules. `annotation-G.gff3` and `annotation-F.gff3` describe each file
+# as one CDS in frame from its first site (see `README.md`). The preset
+# `codon-positions` splits G into codon positions 1, 2 and 3, and the rule
+# `{codon_positions: [[1, 2], [3]]}` splits F into positions 1 and 2 together and
+# position 3. With two items, the partition names start with the item name:
+# `g/cp1`, `g/cp2`, `g/cp3`, `f/cp12` and `f/cp3`. All partitions share the tree
+# and the branch lengths, and each fits its own model and relative rate: by
+# default, only partitions of one item with the same codon positions share their
+# exchange rates and frequencies, and here no two partitions of one item have the
+# same codon positions (kb/decisions/multi-alignment-partitions.md).
+
+tree: "tree.nwk"
+alignment:
+  - path: "aln-G.fasta.xz"
+    name: "g"
+    annotation: "annotation-G.gff3"
+    partitions: "codon-positions"
+  - path: "aln-F.fasta.xz"
+    name: "f"
+    annotation: "annotation-F.gff3"
+    partitions:
+      - codon_positions: [[1, 2], [3]]

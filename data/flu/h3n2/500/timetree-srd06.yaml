@@ -23,13 +23,12 @@
 tree: "tree.nwk"
 metadata: "metadata.tsv"
 alignment:
-  - "aln.fasta.xz"
-
-partition:
-  - name: "codon-12"
-    sites: ['1-1407\3', '2-1407\3']
-  - name: "codon-3"
-    sites: ['3-1407\3']
+  - path: "aln.fasta.xz"
+    partitions:
+      - name: "codon-12"
+        sites: ['1-1407\3', '2-1407\3']
+      - name: "codon-3"
+        sites: ['3-1407\3']
 gamma_categories: 4
 seed: 42
 

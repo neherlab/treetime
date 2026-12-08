@@ -319,7 +319,7 @@ variant = "translations-parsimony"
 datasets = ["rsv/a/20"]
 args = "--method-anc=parsimony --translations=data/rsv/a/20/translations/%GENE.fasta.xz --cds-selection=NS1,NS2,N,P,M,SH,G,F,M2-1,M2-2,L"
 
-# The CDSes from the GFF3 annotation instead of `--cds-selection`
+# The CDSs from the GFF3 annotation instead of `--cds-selection`
 [[ancestral]]
 variant = "annotation"
 datasets = ["rsv/a/20"]
