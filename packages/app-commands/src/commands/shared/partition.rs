@@ -365,7 +365,7 @@ fn constant_partitions_warning(layouts: &[&PartitionLayout]) -> Option<RunWarnin
   })
 }
 
-fn log_annotation_notes(file: &str, notes: &[Note], log: &dyn LogSink) {
+pub(crate) fn log_annotation_notes(file: &str, notes: &[Note], log: &dyn LogSink) {
   for NoteLine { kind, text, .. } in note_lines(file, notes) {
     match note_warning_kind(kind) {
       Some(warning_kind) => log.warning(&RunWarning {

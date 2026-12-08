@@ -1,6 +1,7 @@
 use crate::commands::shared::argument_error::argument_error;
 use app_output::output_plan::{OutputSelection, PathPlaceholder, expand_path_template};
 use eyre::Report;
+use itertools::Itertools;
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -12,6 +13,7 @@ use treetime_io::annotation::read::annotation_read_file;
 use treetime_io::fasta::fasta_read_file;
 use treetime_primitives::Seq;
 use treetime_utils::error::report_to_string;
+use treetime_utils::o;
 use util_augur_node_data_json::{AugurNodeDataJsonAnnotationEntry, AugurNodeDataJsonAnnotationSegment};
 
 const CDS_SELECTION_KEY: &str = "cds_selection";
@@ -201,14 +203,69 @@ pub(crate) fn read_gff3_annotations(
   let Some(path) = path else {
     return Ok(BTreeMap::new());
   };
+  let annotation = read_translation_annotation(path)?;
+  annotation_entries(&annotation, cdses, path)
+}
 
-  let annotation = annotation_read_file(path).map_err(|report| {
+pub(crate) fn read_translation_annotation(path: &Path) -> Result<Annotation, Report> {
+  annotation_read_file(path).map_err(|report| {
     argument_error(
       &["alignment"],
       format!("annotation '{}': {}", path.display(), report_to_string(&report)),
     )
-  })?;
-  select_cds(&annotation, cdses, path)?
+  })
+}
+
+pub(crate) fn translated_annotation_entries(
+  annotation: &Annotation,
+  cdses: &[String],
+  path: &Path,
+) -> Result<BTreeMap<String, AugurNodeDataJsonAnnotationEntry>, Report> {
+  if cdses.is_empty() && annotation.cds.is_empty() {
+    return Err(argument_error(
+      &["alignment", "translations"],
+      no_cds_to_translate_message(annotation, path),
+    ));
+  }
+  annotation_entries(annotation, cdses, path)
+}
+
+fn no_cds_to_translate_message(annotation: &Annotation, path: &Path) -> String {
+  let file = path.display();
+  if annotation.rejected.is_empty() {
+    return format!("--translations needs the CDSs of the annotation '{file}', which has no CDS");
+  }
+  let rejections = annotation
+    .rejected
+    .iter()
+    .map(|rejected| {
+      let line = rejected
+        .lines
+        .first()
+        .map_or_else(String::new, |line| format!(" on line {line}"));
+      let subject = rejected
+        .label
+        .as_ref()
+        .map_or_else(|| format!("a CDS{line}"), |label| format!("CDS '{label}'{line}"));
+      format!("{subject}: {}; {}", rejected.reason, rejected.fix)
+    })
+    .join("\n");
+  let left_out = match annotation.rejected.len() {
+    1 => o!("its only CDS"),
+    count => format!("all {count} of its CDSs"),
+  };
+  format!(
+    "--translations needs the CDSs of the annotation '{file}', and the annotation reader left out \
+     {left_out}:\n{rejections}"
+  )
+}
+
+fn annotation_entries(
+  annotation: &Annotation,
+  cdses: &[String],
+  path: &Path,
+) -> Result<BTreeMap<String, AugurNodeDataJsonAnnotationEntry>, Report> {
+  select_cds(annotation, cdses, path)?
     .into_iter()
     .map(|cds| Ok((cds.label.clone(), cds_annotation(cds)?)))
     .collect()

@@ -1,5 +1,6 @@
 use crate::commands::ancestral::aa_node_data::{
-  cds_output_paths, read_aa_root_sequences, read_gff3_annotations, selected_cdses, translation_path, validate_aa_files,
+  cds_output_paths, read_aa_root_sequences, read_translation_annotation, selected_cdses, translated_annotation_entries,
+  translation_path, validate_aa_files,
 };
 use crate::commands::ancestral::args::{TreetimeAncestralArgs, ancestral_params};
 use crate::commands::ancestral::model_file::{read_model_file, reconstruction_branch_lengths};
@@ -8,6 +9,7 @@ use crate::commands::shared::ancestral_trees::{
   AncestralAlignmentTrees, AncestralOutputMaps, AncestralTrees, write_ancestral_trees,
 };
 use crate::commands::shared::gtr_output::{partition_models, write_gtr_output};
+use crate::commands::shared::partition::log_annotation_notes;
 use crate::commands::shared::reconstructed_fasta::NucFastaWriters;
 use crate::commands::shared::run_paths::RunPaths;
 use crate::commands::shared::seed::SeedArgs;
@@ -226,7 +228,17 @@ fn plan_aa_reconstructions<'a>(
     }
     return Ok(None);
   };
-  let annotations = read_gff3_annotations(args.annotation.as_deref(), &args.cds_selection)?;
+  let annotations = match args.annotation.as_deref() {
+    Some(path) => {
+      let annotation = read_translation_annotation(path)?;
+      let partitions_log_notes = args.sequences.items.iter().any(|item| item.annotation_path().is_some());
+      if !partitions_log_notes {
+        log_annotation_notes(&path.display().to_string(), &annotation.notes, log);
+      }
+      translated_annotation_entries(&annotation, &args.cds_selection, path)?
+    },
+    None => BTreeMap::new(),
+  };
   let cdses = selected_cdses(&args.cds_selection, &annotations);
   RunPaths::new(args.run_inputs.clone(), &args.outputs, resolved).check_with_cds_names(&cdses)?;
   let fasta_paths = aa_fasta

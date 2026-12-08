@@ -1,8 +1,8 @@
 #[cfg(test)]
 mod tests {
   use crate::commands::ancestral::aa_node_data::{
-    cds_names, cds_output_paths, read_gff3_annotations, translation_path, validate_aa_args,
-    validate_aa_root_sequence_cdses,
+    cds_names, cds_output_paths, read_gff3_annotations, read_translation_annotation, translated_annotation_entries,
+    translation_path, validate_aa_args, validate_aa_root_sequence_cdses,
   };
   use eyre::Report;
   use maplit::btreemap;
@@ -17,6 +17,11 @@ mod tests {
   use util_augur_node_data_json::AugurNodeDataJsonAnnotationEntry;
 
   const CDS_TEMPLATE: &str = "out/{cds}.fasta";
+
+  const VALID_AND_REJECTED: &str =
+    "##gff-version 3\nref\t.\tCDS\t1\t9\t.\t+\t0\tName=F\nref\t.\tCDS\t11\t14\t.\t+\t0\tName=R\n";
+
+  const ONLY_REJECTED: &str = "##gff-version 3\nref\t.\tCDS\t11\t14\t.\t+\t0\tName=R\n";
 
   #[rustfmt::skip]
   #[rstest]
@@ -172,21 +177,21 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::absent(  "S", "--cds-selection names CDS 'S', which the annotation '{path}' does not contain")]
-  #[case::rejected("R", "--cds-selection names CDS 'R' of the annotation '{path}', which the annotation reader left out: the coding length 4 is not divisible by 3; correct the coordinates, or mark a CDS that ends inside a codon as partial at its 3' end (partial=true, and end_range on its 3' row, start_range on the minus strand)")]
+  #[case::absent(            (vec_of_owned!["S"], VALID_AND_REJECTED), "--cds-selection names CDS 'S', which the annotation '{path}' does not contain")]
+  #[case::rejected(          (vec_of_owned!["R"], VALID_AND_REJECTED), "--cds-selection names CDS 'R' of the annotation '{path}', which the annotation reader left out: the coding length 4 is not divisible by 3; correct the coordinates, or mark a CDS that ends inside a codon as partial at its 3' end (partial=true, and end_range on its 3' row, start_range on the minus strand)")]
+  #[case::every_cds_rejected((vec![],             ONLY_REJECTED),      "--translations needs the CDSs of the annotation '{path}', and the annotation reader left out its only CDS:\nCDS 'R' on line 2: the coding length 4 is not divisible by 3; correct the coordinates, or mark a CDS that ends inside a codon as partial at its 3' end (partial=true, and end_range on its 3' row, start_range on the minus strand)")]
   #[trace]
-  fn test_cds_names_rejects_a_listed_cds_without_usable_coordinates(#[case] cds: &str, #[case] expected: &str) {
+  fn test_translated_annotation_entries_reject_a_cds_without_usable_coordinates(
+    #[case] (cdses, gff_text): (Vec<String>, &str),
+    #[case] expected: &str,
+  ) {
     let dir = tempdir().unwrap();
     let gff = dir.path().join("genes.gff");
-    fs::write(
-      &gff,
-      "##gff-version 3\nref\t.\tCDS\t1\t9\t.\t+\t0\tName=F\nref\t.\tCDS\t11\t14\t.\t+\t0\tName=R\n",
-    )
-    .unwrap();
-    let settings = json!({ "cds_selection": [cds], "alignment": [{ "path": "aln.fasta", "annotation": gff }] });
+    fs::write(&gff, gff_text).unwrap();
+    let annotation = read_translation_annotation(&gff).unwrap();
 
     assert_error!(
-      cds_names(settings.as_object().unwrap()),
+      translated_annotation_entries(&annotation, &cdses, &gff),
       expected.replace("{path}", &gff.display().to_string())
     );
   }
