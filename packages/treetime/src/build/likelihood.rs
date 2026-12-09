@@ -3,6 +3,7 @@ use crate::ancestral::mask::create_mask;
 use crate::branch_lengths::branch_lengths_or_zero;
 use crate::build::evaluate::fitch_edge_subs;
 use crate::build::pipeline::BuiltTree;
+use crate::gtr::gamma::NO_RATE_VARIATION;
 use crate::gtr::get_gtr::GtrModel;
 use crate::hacks::fix_branch_length::fix_branch_length;
 use crate::make_internal_report;
@@ -13,10 +14,9 @@ use crate::optimize::pipeline::{OptimizeParams, optimized_partitions};
 use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, CandidateSites, SiteSlot};
 use crate::partition::marginal::sparse::message::{combine_messages, propagate_raw};
-use crate::partition::resolve::{PartitionEntry, resolve_partitions};
+use crate::partition::resolve::{PartitionLayout, PartitionOrigin, PartitionPlan};
 use crate::partition::set::PartitionSet;
-use crate::partition::sites::SiteRange;
-use crate::partition::split::{ModelSettings, SequenceInput};
+use crate::partition::split::SequenceInput;
 use crate::partition::storage::sparse::SparseSeqDistribution;
 use crate::progress::NoopProgress;
 use crate::seq::alignment::{NodeSeqInput, SequenceSource};
@@ -291,30 +291,31 @@ fn sequence_input(
     .collect();
   let length = classes.len();
   let mask = create_mask(nodes.values().filter_map(|node| node.seq.as_ref()), length, alphabet);
-  let entries = classes
-    .iter()
-    .copied()
-    .sorted()
-    .dedup()
-    .map(|class| {
-      let sites = izip!(1.., classes)
-        .filter(|&(_, &c)| c == class)
-        .map(|(site, _)| site)
-        .collect_vec();
-      let ranges = sites
-        .chunk_by(|a, b| a + 1 == *b)
-        .map(|run| format!("{}-{}", run[0], run[run.len() - 1]).parse::<SiteRange>())
-        .collect::<Result<Vec<_>, _>>()?;
-      Ok(PartitionEntry {
-        name: Some(format!("rate{class}")),
-        alignment: None,
-        sites: Some(ranges),
+  let classes_present = classes.iter().copied().sorted().dedup().collect_vec();
+  let plans = if classes_present.len() > 1 {
+    izip!(1.., classes_present)
+      .map(|(number, class)| PartitionPlan {
+        layout: PartitionLayout {
+          number,
+          name: Some(format!("rate{class}")),
+          alignment: 1,
+          columns: izip!(0.., classes)
+            .filter(|&(_, &c)| c == class)
+            .map(|(site, _)| site)
+            .collect(),
+          origin: PartitionOrigin::default(),
+        },
         model: GtrModel::Infer,
+        gamma_categories: NO_RATE_VARIATION,
       })
-    })
-    .collect::<Result<Vec<_>, Report>>()?;
-  let entries = if entries.len() > 1 { entries } else { vec![] };
-  let plans = resolve_partitions(&entries, &[length], &GtrModel::Infer, Some(alphabet.name()))?.plans;
+      .collect_vec()
+  } else {
+    vec![PartitionPlan {
+      layout: PartitionLayout::whole(1, length),
+      model: GtrModel::Infer,
+      gamma_categories: NO_RATE_VARIATION,
+    }]
+  };
   Ok(SequenceInput {
     alignments: vec![SequenceSource {
       path: PathBuf::from("built.fasta"),
@@ -324,7 +325,7 @@ fn sequence_input(
       mask,
     }],
     partitions: plans,
-    models: ModelSettings::default(),
+    share_groups: vec![],
   })
 }
 

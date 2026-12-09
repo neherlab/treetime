@@ -38,14 +38,13 @@ mod tests {
     use crate::cancel::NoopCancel;
     use crate::error::OperationError;
     use crate::progress::NoopProgress;
-    use crate::test_utils::graph_clade_keys;
     use crate::timetree::params::TimetreeParams;
     use crate::timetree::pipeline::{self, TimetreeInput, TimetreeOutput};
     use eyre::Report;
     use itertools::Itertools;
     use proptest::test_runner::TestCaseError;
     use std::collections::{BTreeMap, BTreeSet};
-    use treetime_graph::clades::TipIds;
+    use treetime_graph::clades::{TipIds, graph_clade_keys};
     use treetime_graph::graph::Graph;
     use treetime_graph::node_names::NodeNames;
 
