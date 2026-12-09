@@ -24,11 +24,7 @@ pub(crate) fn fit_clock_model(
   params: &ClockFitParams<'_>,
   log: &dyn LogSink,
 ) -> Result<ClockFitResult, Report> {
-  let ClockFitParams {
-    outliers,
-    clock_rate,
-    prev_clock_rate,
-  } = *params;
+  let ClockFitParams { outliers, clock_rate } = *params;
   if let Some(rate) = clock_rate {
     progress_info!(log, "## Estimating clock model with fixed rate {rate:.6e}");
   } else {
@@ -36,22 +32,10 @@ pub(crate) fn fit_clock_model(
   }
 
   progress_info!(log, "### Running backward regression");
-  let state = clock_regression_backward(
-    &tree.graph,
-    &tree.inputs,
-    outliers,
-    &tree.branch_lengths,
-    prev_clock_rate,
-  )?;
+  let state = clock_regression_backward(&tree.graph, &tree.inputs, outliers, &tree.branch_lengths)?;
   debug!("Backward regression completed");
 
-  let points = clock_regression_points(
-    &tree.graph,
-    &tree.inputs,
-    outliers,
-    &tree.branch_lengths,
-    prev_clock_rate,
-  )?;
+  let points = clock_regression_points(&tree.graph, &tree.inputs, outliers, &tree.branch_lengths)?;
 
   progress_info!(log, "### Extracting clock model from root");
   let root_key = tree.graph.get_exactly_one_root()?.key();
@@ -87,7 +71,6 @@ pub(crate) fn fit_clock_model(
 pub(crate) struct ClockFitParams<'a> {
   pub outliers: &'a BTreeSet<GraphNodeKey>,
   pub clock_rate: Option<f64>,
-  pub prev_clock_rate: Option<f64>,
 }
 
 #[derive(Clone, Debug)]
@@ -172,10 +155,9 @@ pub(crate) fn clock_regression(
   inputs: &ClockInputs,
   outliers: &BTreeSet<GraphNodeKey>,
   branch_lengths: &EdgeMap<Option<f64>>,
-  prev_clock_rate: Option<f64>,
 ) -> Result<ClockState, Report> {
-  let state = clock_regression_backward(graph, inputs, outliers, branch_lengths, prev_clock_rate)?;
-  clock_regression_forward(graph, inputs, state, branch_lengths, prev_clock_rate)
+  let state = clock_regression_backward(graph, inputs, outliers, branch_lengths)?;
+  clock_regression_forward(graph, inputs, state, branch_lengths)
 }
 
 fn clock_regression_backward(
@@ -183,7 +165,6 @@ fn clock_regression_backward(
   inputs: &ClockInputs,
   outliers: &BTreeSet<GraphNodeKey>,
   branch_lengths: &EdgeMap<Option<f64>>,
-  prev_clock_rate: Option<f64>,
 ) -> Result<ClockState, Report> {
   let schedule = GraphSchedule::new(graph)?;
   schedule.require_tree()?;
@@ -191,7 +172,6 @@ fn clock_regression_backward(
     schedule: &schedule,
     inputs,
     branch_lengths,
-    prev_clock_rate,
   };
   let is_outlier = schedule.preorder().iter().map(|&key| (key, outliers.contains(&key)));
   let outputs = schedule.scan_up(is_outlier, |key, is_outlier, from_children| {
@@ -206,7 +186,6 @@ fn clock_regression_forward(
   inputs: &ClockInputs,
   state: ClockState,
   branch_lengths: &EdgeMap<Option<f64>>,
-  prev_clock_rate: Option<f64>,
 ) -> Result<ClockState, Report> {
   let schedule = GraphSchedule::new(graph)?;
   schedule.require_tree()?;
@@ -214,7 +193,6 @@ fn clock_regression_forward(
     schedule: &schedule,
     inputs,
     branch_lengths,
-    prev_clock_rate,
   };
   let ClockState { nodes, edges } = state;
   let outputs = schedule.scan_down(
@@ -229,7 +207,6 @@ struct ClockRegressionPass<'a> {
   schedule: &'a GraphSchedule<'a>,
   inputs: &'a ClockInputs,
   branch_lengths: &'a EdgeMap<Option<f64>>,
-  prev_clock_rate: Option<f64>,
 }
 
 impl ClockRegressionPass<'_> {
@@ -283,7 +260,7 @@ impl ClockRegressionPass<'_> {
   }
 
   fn edge_length(&self, edge_key: GraphEdgeKey) -> f64 {
-    edge_length(self.inputs, self.branch_lengths, edge_key, self.prev_clock_rate)
+    branch_length_or_zero(self.branch_lengths, edge_key)
   }
 }
 
@@ -294,11 +271,8 @@ fn clock_regression_points(
   inputs: &ClockInputs,
   outliers: &BTreeSet<GraphNodeKey>,
   branch_lengths: &EdgeMap<Option<f64>>,
-  prev_clock_rate: Option<f64>,
 ) -> Result<Vec<ClockRegressionPoint>, Report> {
-  let divergences = root_to_node_divergences(graph, |edge_key| {
-    edge_length(inputs, branch_lengths, edge_key, prev_clock_rate)
-  })?;
+  let divergences = root_to_node_divergences(graph, |edge_key| branch_length_or_zero(branch_lengths, edge_key))?;
   let schedule = GraphSchedule::new(graph)?;
   let points = schedule
     .leaves()
@@ -319,17 +293,4 @@ pub(crate) struct ClockRegressionPoint {
   pub date: Option<f64>,
   pub div: f64,
   pub is_outlier: bool,
-}
-
-pub(crate) fn edge_length(
-  inputs: &ClockInputs,
-  branch_lengths: &EdgeMap<Option<f64>>,
-  edge_key: GraphEdgeKey,
-  prev_clock_rate: Option<f64>,
-) -> f64 {
-  let edge_input = inputs.edge(edge_key);
-  match (prev_clock_rate, edge_input.time_length) {
-    (Some(rate), Some(time_length)) => time_length * rate * edge_input.gamma,
-    _ => branch_length_or_zero(branch_lengths, edge_key),
-  }
 }

@@ -8,7 +8,6 @@ use eyre::Report;
 use maplit::btreemap;
 use std::collections::{BTreeMap, BTreeSet};
 use treetime_graph::graph::Graph;
-use treetime_graph::key_map::EdgeMap;
 use treetime_graph::key_map::NodeMap;
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::node_names::NodeNames;
@@ -70,15 +69,7 @@ pub(crate) fn reroot_and_fit_clock(
     names,
     &NoopProgress,
   )?;
-  let fit = fit_clock_model(
-    tree,
-    &ClockFitParams {
-      outliers,
-      clock_rate,
-      prev_clock_rate: None,
-    },
-    &NoopProgress,
-  )?;
+  let fit = fit_clock_model(tree, &ClockFitParams { outliers, clock_rate }, &NoopProgress)?;
   Ok((reroot, fit))
 }
 
@@ -87,7 +78,7 @@ pub(crate) fn root_clock_fit(newick: &str, dates: &BTreeMap<String, f64>) -> Res
   let names = nwk_parsed.names.clone();
   let graph = nwk_parsed.graph;
   let times = leaf_times(&names, &graph, dates);
-  let inputs = ClockInputs::from_times(&graph, &times, &EdgeMap::new());
+  let inputs = ClockInputs::from_times(&graph, &times);
   fit_clock_model(
     &ClockTree {
       graph,
@@ -97,7 +88,6 @@ pub(crate) fn root_clock_fit(newick: &str, dates: &BTreeMap<String, f64>) -> Res
     &ClockFitParams {
       outliers: &BTreeSet::new(),
       clock_rate: None,
-      prev_clock_rate: None,
     },
     &NoopProgress,
   )

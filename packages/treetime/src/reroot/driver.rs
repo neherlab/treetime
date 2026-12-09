@@ -1,4 +1,4 @@
-use crate::clock::clock_state::{ClockEdgeInput, ClockInputs, ClockNodeInput};
+use crate::clock::clock_state::{ClockInputs, ClockNodeInput};
 use crate::progress::LogSink;
 use crate::progress_info;
 use crate::reroot::find_root::find_root;
@@ -50,23 +50,12 @@ pub(crate) fn reroot_at_best_root(
 pub(crate) fn update_clock_inputs(inputs: &mut ClockInputs, result: &RerootResult) {
   if let Some(stem) = &result.stem_removal {
     inputs.nodes.remove(stem.removed_node_key);
-    inputs.edges.remove(stem.removed_edge_key);
   }
   if let Some(split) = &result.edge_split {
-    inputs.edges.remove(split.old_edge_key);
-    inputs
-      .edges
-      .insert(split.parent_side_edge_key, ClockEdgeInput::default());
-    inputs
-      .edges
-      .insert(split.child_side_edge_key, ClockEdgeInput::default());
     inputs.nodes.insert(split.new_node_key, ClockNodeInput::default());
   }
   if let Some(merge) = &result.edge_merge {
     inputs.nodes.remove(merge.removed_node_key);
-    inputs.edges.remove(merge.parent_edge_key);
-    inputs.edges.remove(merge.child_edge_key);
-    inputs.edges.insert(merge.merged_edge_key, ClockEdgeInput::default());
   }
 }
 
@@ -84,6 +73,5 @@ fn remove_undated_stem(
   };
   branch_lengths.remove(stem.removed_edge_key);
   inputs.nodes.remove(stem.removed_node_key);
-  inputs.edges.remove(stem.removed_edge_key);
   Ok(Some(stem))
 }

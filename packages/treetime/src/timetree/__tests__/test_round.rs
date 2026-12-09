@@ -472,6 +472,28 @@ mod tests {
     Ok(())
   }
 
+  #[test]
+  fn test_round_estimated_clock_rate_regresses_on_the_divergence_lengths() -> Result<(), Report> {
+    let (state, context) = helpers::create_rate_state(BranchLengthMode::Marginal)?;
+    let params = TimetreeParams {
+      clock_rate: None,
+      ..helpers::round_params(false, vec![])
+    };
+    let root_to_tip_divergences = [
+      (2010.0, 0.012 + 0.018),
+      (2012.0, 0.012 + 0.024),
+      (2014.0, 0.012 + 0.030),
+      (2010.0, 0.004 + 0.006),
+      (2014.0, 0.004 + 0.010),
+    ];
+    let expected = helpers::least_squares_slope(&root_to_tip_divergences);
+
+    let (state, _) = helpers::refine_with(&context, state, None, &params)?;
+
+    pretty_assert_abs_diff_eq!(expected, state.clock_model.clock_rate(), epsilon = 1e-12);
+    Ok(())
+  }
+
   mod helpers {
     use super::{
       AlignmentRecord, Alphabet, AlphabetName, BTreeMap, BTreeSet, BranchLengthMode, BranchModel, CLOCK_RATE, ClockFit,
@@ -491,6 +513,19 @@ mod tests {
     use pretty_assertions::assert_eq;
     use treetime_graph::key_map::EdgeMap;
     use treetime_graph::key_map::NodeMap;
+    use treetime_utils::cast::ToF64Exact;
+
+    pub(super) fn least_squares_slope(points: &[(f64, f64)]) -> f64 {
+      let count = points.len().to_f64_exact();
+      let mean_date = points.iter().map(|(date, _)| date).sum::<f64>() / count;
+      let mean_divergence = points.iter().map(|(_, divergence)| divergence).sum::<f64>() / count;
+      let covariance: f64 = points
+        .iter()
+        .map(|(date, divergence)| (date - mean_date) * (divergence - mean_divergence))
+        .sum();
+      let variance: f64 = points.iter().map(|(date, _)| (date - mean_date).powi(2)).sum();
+      covariance / variance
+    }
 
     pub(super) fn newick(state: &RoundState) -> Result<String, Report> {
       nwk_write_str(
@@ -705,7 +740,7 @@ mod tests {
       let constraints = load_date_constraints(&dates_by_node(dates.clone(), &graph, &names), &graph, &NoopProgress)?;
 
       let times = given_times(&graph, &constraints)?;
-      let inputs = ClockInputs::from_times(&graph, &times, &EdgeMap::new());
+      let inputs = ClockInputs::from_times(&graph, &times);
       let tree = ClockTree {
         graph,
         branch_lengths,
@@ -716,7 +751,6 @@ mod tests {
         &ClockFitParams {
           outliers: &BTreeSet::new(),
           clock_rate: Some(clock_rate),
-          prev_clock_rate: None,
         },
         &NoopProgress,
       )?;

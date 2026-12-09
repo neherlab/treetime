@@ -337,7 +337,6 @@ mod tests {
     use pretty_assertions::assert_eq;
     use std::collections::{BTreeMap, BTreeSet};
     use treetime_graph::graph::Graph;
-    use treetime_graph::key_map::EdgeMap;
     use treetime_graph::node::GraphNodeKey;
     use treetime_graph::node_names::NodeNames;
     use treetime_graph::reroot::RerootResult;
@@ -481,7 +480,6 @@ mod tests {
       let node_keys: BTreeSet<_> = tree.graph.get_nodes().map(|node| node.key()).collect();
       let edge_keys: BTreeSet<_> = tree.graph.get_edges().map(|edge| edge.key()).collect();
       assert_eq!(node_keys, tree.inputs.nodes.keys().collect());
-      assert_eq!(edge_keys, tree.inputs.edges.keys().collect());
       assert_eq!(edge_keys, tree.branch_lengths.keys().collect());
     }
 
@@ -493,7 +491,7 @@ mod tests {
         .get_nodes()
         .map(|node| (node.key(), dates.get(&names[node.key()]).copied()))
         .collect();
-      let inputs = ClockInputs::from_times(&graph, &times, &EdgeMap::new());
+      let inputs = ClockInputs::from_times(&graph, &times);
       Ok(RerootFixture {
         tree: ClockTree {
           graph,

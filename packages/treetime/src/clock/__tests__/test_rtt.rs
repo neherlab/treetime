@@ -7,7 +7,6 @@ mod tests {
   use eyre::Report;
   use helpers::{Kind, row};
   use maplit::btreeset;
-  use treetime_graph::key_map::EdgeMap;
   use treetime_graph::keymap;
 
   use treetime_io::nwk::nwk_read;
@@ -27,7 +26,7 @@ mod tests {
       key("C") => 4.0,
     };
     let times = keymap! { key("A") => Some(2005.0), key("B") => None, key("C") => Some(2007.0) };
-    let inputs = ClockInputs::from_times(&graph, &times, &EdgeMap::new());
+    let inputs = ClockInputs::from_times(&graph, &times);
     let clock_model = ClockModel::for_testing(0.5, -1000.0);
 
     let mut actual = gather_clock_regression_results(

@@ -30,7 +30,7 @@ pub(crate) fn find_root(
     RerootSpec::Tips(tips) => return named_node_point(graph, branch_lengths, tip_group_mrca(graph, tips)?),
     RerootSpec::Method(RerootMethod::Midpoint) => return midpoint_root(graph, branch_lengths),
   };
-  let state = clock_regression(graph, inputs, outliers, branch_lengths, None)?;
+  let state = clock_regression(graph, inputs, outliers, branch_lengths)?;
   let best = search_edges(graph, &state, branch_lengths, force_positive, objective, log)?;
   Ok(best.point)
 }

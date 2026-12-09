@@ -202,7 +202,6 @@ fn remove_from_clock_tree(
   } = tree;
   remove_tips(graph, branch_lengths, tips, reroot_spec, names, log)?;
   inputs.nodes.retain(|key, _| graph.get_node(key).is_some());
-  inputs.edges.retain(|key, _| graph.get_edge(key).is_some());
   Ok(())
 }
 
@@ -259,7 +258,6 @@ fn reroot_and_fit(
     &ClockFitParams {
       outliers,
       clock_rate: None,
-      prev_clock_rate: None,
     },
     log,
   )

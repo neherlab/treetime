@@ -29,7 +29,7 @@ pub(crate) fn reroot_date_free(
       (key, (graph.is_leaf(key) || is_dated(key)).then_some(0.0))
     })
     .collect();
-  let mut inputs = ClockInputs::from_times(graph, &times, &EdgeMap::new());
+  let mut inputs = ClockInputs::from_times(graph, &times);
   let reroot_params = RerootParams::new(spec.clone(), false);
   reroot_at_best_root(
     graph,

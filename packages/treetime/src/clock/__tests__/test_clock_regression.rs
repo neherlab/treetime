@@ -125,14 +125,12 @@ mod tests {
       &abcd_leaf_dates(),
       &[],
       false,
-      None,
     )?;
     let (_, actual) = helpers::fit(
       "((A,B:0.2)AB:0.1,(C:0.2,D:0.12)CD:0.05)root:0.01;",
       &abcd_leaf_dates(),
       &[],
       false,
-      None,
     )?;
 
     assert_eq!(expected, actual);
@@ -141,7 +139,7 @@ mod tests {
 
   #[test]
   fn test_clock_regression_points_are_root_to_tip_distances_of_the_leaves() -> Result<(), Report> {
-    let (_, points) = helpers::fit(TREE_4, &abcd_leaf_dates(), &[], true, None)?;
+    let (_, points) = helpers::fit(TREE_4, &abcd_leaf_dates(), &[], true)?;
 
     let expected_rows = vec![
       (o!("A"), Some(2013.0), false),
@@ -155,25 +153,13 @@ mod tests {
     Ok(())
   }
 
-  #[test]
-  fn test_clock_regression_points_use_clock_lengths_when_the_previous_rate_is_given() -> Result<(), Report> {
-    let (_, points) = helpers::fit(TREE_4, &abcd_leaf_dates(), &[], true, Some(0.01))?;
-
-    let (_, divs) = helpers::rows_and_divs(&points);
-    pretty_assert_abs_diff_eq!(array![0.6, 0.9, 0.75, 0.51], divs, epsilon = 1e-12);
-    Ok(())
-  }
-
   #[rustfmt::skip]
   #[rstest]
-  #[case::input_root(               (true,  None))]
-  #[case::input_root_clock_lengths( (true,  Some(0.004)))]
-  #[case::rerooted(                 (false, None))]
+  #[case::input_root(true)]
+  #[case::rerooted(  false)]
   #[trace]
-  fn test_clock_regression_points_refit_to_the_fitted_model(
-    #[case] (keep_root, prev_clock_rate): (bool, Option<f64>),
-  ) -> Result<(), Report> {
-    let (model, points) = helpers::fit(TREE_5, &helpers::dates_5(), &[], keep_root, prev_clock_rate)?;
+  fn test_clock_regression_points_refit_to_the_fitted_model(#[case] keep_root: bool) -> Result<(), Report> {
+    let (model, points) = helpers::fit(TREE_5, &helpers::dates_5(), &[], keep_root)?;
 
     let mut refit = ClockSet::default();
     for (_, date, div, _) in &points {
@@ -188,7 +174,7 @@ mod tests {
 
   #[test]
   fn test_clock_regression_points_flag_the_outliers() -> Result<(), Report> {
-    let (_, points) = helpers::fit(TREE_5, &helpers::dates_5(), &["E"], true, None)?;
+    let (_, points) = helpers::fit(TREE_5, &helpers::dates_5(), &["E"], true)?;
 
     let flagged = points
       .iter()
@@ -201,8 +187,8 @@ mod tests {
 
   #[test]
   fn test_clock_regression_outliers_are_left_out_of_the_fit() -> Result<(), Report> {
-    let (model, _) = helpers::fit(TREE_5, &helpers::dates_5(), &["E"], true, None)?;
-    let (model_without_e_date, _) = helpers::fit(TREE_5, &abcd_leaf_dates(), &[], true, None)?;
+    let (model, _) = helpers::fit(TREE_5, &helpers::dates_5(), &["E"], true)?;
+    let (model_without_e_date, _) = helpers::fit(TREE_5, &abcd_leaf_dates(), &[], true)?;
 
     pretty_assert_abs_diff_eq!(model_without_e_date.clock_rate(), model.clock_rate(), epsilon = 1e-12);
     Ok(())
@@ -251,18 +237,13 @@ mod tests {
       dates: &BTreeMap<String, f64>,
       outlier_names: &[&str],
       keep_root: bool,
-      prev_clock_rate: Option<f64>,
     ) -> Result<(ClockModel, Vec<(String, Option<f64>, f64, bool)>), Report> {
       let nwk_parsed = nwk_read(tree.as_bytes())?;
       let mut names = nwk_parsed.names.clone();
       let graph = nwk_parsed.graph;
       let branch_lengths = nwk_parsed.branch_lengths;
       let times = leaf_times(&names, &graph, dates);
-      let edge_inputs = branch_lengths
-        .iter()
-        .map(|(key, length)| (key, (length.map(|length| length * 100.0), 3.0)))
-        .collect();
-      let inputs = ClockInputs::from_times(&graph, &times, &edge_inputs);
+      let inputs = ClockInputs::from_times(&graph, &times);
       let outliers: BTreeSet<GraphNodeKey> = graph
         .get_nodes()
         .map(|node| node.key())
@@ -279,7 +260,6 @@ mod tests {
           &ClockFitParams {
             outliers: &outliers,
             clock_rate: None,
-            prev_clock_rate,
           },
           &NoopProgress,
         )?

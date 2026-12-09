@@ -70,7 +70,6 @@ pub(crate) struct RerootFitParams<'a> {
   pub outliers: &'a BTreeSet<GraphNodeKey>,
   pub clock_rate: Option<f64>,
   pub reroot_params: Option<&'a RerootParams>,
-  pub prev_clock_rate: Option<f64>,
 }
 
 impl<'a> RerootFitParams<'a> {
@@ -78,7 +77,6 @@ impl<'a> RerootFitParams<'a> {
     ClockFitParams {
       outliers: self.outliers,
       clock_rate: self.clock_rate,
-      prev_clock_rate: self.prev_clock_rate,
     }
   }
 }
@@ -93,7 +91,7 @@ pub(crate) fn reroot_and_fit_to_dates(
   log: &dyn LogSink,
 ) -> Result<DatedFit, Report> {
   let times = given_times(&graph, constraints)?;
-  let inputs = ClockInputs::from_times(&graph, &times, &EdgeMap::new());
+  let inputs = ClockInputs::from_times(&graph, &times);
   let mut tree = ClockTree {
     graph,
     branch_lengths,

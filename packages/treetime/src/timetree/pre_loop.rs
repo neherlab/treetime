@@ -265,7 +265,6 @@ fn reroot(
       outliers,
       clock_rate: params.clock_rate,
       reroot_params: reroot_params.as_ref(),
-      prev_clock_rate: None,
     },
     &mut names,
     log,
@@ -319,7 +318,7 @@ fn filter_clock_outliers(
 ) -> Result<PreLoopState, Report> {
   let graph = &state.graph;
   let given_dates = given_times(graph, &inputs.context.date_constraints)?;
-  let clock_inputs = ClockInputs::from_times(graph, &given_dates, &EdgeMap::new());
+  let clock_inputs = ClockInputs::from_times(graph, &given_dates);
   let ClockFilterResult {
     outliers,
     divergences,

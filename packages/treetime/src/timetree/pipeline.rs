@@ -409,7 +409,6 @@ fn estimate_initial_clock(
   let fit = ClockFitParams {
     outliers: &BTreeSet::new(),
     clock_rate: params.clock_rate,
-    prev_clock_rate: None,
   };
   let DatedFit {
     tree: ClockTree {

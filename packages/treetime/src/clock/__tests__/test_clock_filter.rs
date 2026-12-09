@@ -14,7 +14,6 @@ mod tests {
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use std::collections::BTreeMap;
-  use treetime_graph::key_map::EdgeMap;
 
   use treetime_utils::assert_error;
   use treetime_utils::{pretty_assert_abs_diff_eq, pretty_assert_map_abs_diff_eq};
@@ -24,7 +23,7 @@ mod tests {
     let (graph, names, times, branch_lengths) = setup_graph(OUTLIER_TREE, &outlier_dates())?;
     let clock_model = ClockModel::for_testing(0.01, -20.0);
 
-    let inputs = ClockInputs::from_times(&graph, &times, &EdgeMap::new());
+    let inputs = ClockInputs::from_times(&graph, &times);
     let result = clock_filter(&graph, &inputs, &clock_model, &branch_lengths, 3.0, &NoopProgress)?;
 
     assert_eq!(vec![o!("G"), o!("H")], outlier_names(&names, &result.outliers));
@@ -41,7 +40,7 @@ mod tests {
     let (graph, names, times, branch_lengths) = setup_graph(OUTLIER_TREE, &outlier_dates())?;
     let clock_model = ClockModel::for_testing(-0.005, 10.5);
 
-    let inputs = ClockInputs::from_times(&graph, &times, &EdgeMap::new());
+    let inputs = ClockInputs::from_times(&graph, &times);
     let result = clock_filter(&graph, &inputs, &clock_model, &branch_lengths, 3.0, &NoopProgress)?;
 
     assert_eq!(vec![o!("H")], outlier_names(&names, &result.outliers));
@@ -65,7 +64,7 @@ mod tests {
     let (graph, names, times, branch_lengths) = setup_graph(IQD_TREE, &iqd_dates())?;
     let clock_model = ClockModel::for_testing(1.0, -2000.0);
 
-    let inputs = ClockInputs::from_times(&graph, &times, &EdgeMap::new());
+    let inputs = ClockInputs::from_times(&graph, &times);
     let result = clock_filter(&graph, &inputs, &clock_model, &branch_lengths, threshold, &NoopProgress)?;
 
     pretty_assert_abs_diff_eq!(2.0, result.iqd, epsilon = 1e-15);
@@ -85,7 +84,7 @@ mod tests {
     let (graph, names, times, branch_lengths) = setup_graph("((A:1,B:1,C:1)X:1,(D:1,E:1)Y:1)root;", &dates)?;
     let clock_model = ClockModel::for_testing(1.0, -2000.0);
 
-    let inputs = ClockInputs::from_times(&graph, &times, &EdgeMap::new());
+    let inputs = ClockInputs::from_times(&graph, &times);
     let result = clock_filter(&graph, &inputs, &clock_model, &branch_lengths, 3.0, &NoopProgress)?;
 
     pretty_assert_abs_diff_eq!(0.0, result.iqd, epsilon = 1e-15);
@@ -108,7 +107,7 @@ mod tests {
     let (graph, names, times, branch_lengths) = setup_graph(newick, &dates)?;
     let clock_model = ClockModel::for_testing(1.0, -2000.0);
 
-    let inputs = ClockInputs::from_times(&graph, &times, &EdgeMap::new());
+    let inputs = ClockInputs::from_times(&graph, &times);
     let result = clock_filter(&graph, &inputs, &clock_model, &branch_lengths, threshold, &NoopProgress)?;
 
     pretty_assert_abs_diff_eq!(expected_iqd, result.iqd, epsilon = 1e-15);
@@ -122,7 +121,7 @@ mod tests {
     let (graph, names, times, branch_lengths) = setup_graph("(A:0,(B:0,C:0,D:0,E:0,F:0)X:0)root;", &dates)?;
     let clock_model = ClockModel::for_testing(1.0, -2000.0);
 
-    let inputs = ClockInputs::from_times(&graph, &times, &EdgeMap::new());
+    let inputs = ClockInputs::from_times(&graph, &times);
     let result = clock_filter(&graph, &inputs, &clock_model, &branch_lengths, 3.0, &NoopProgress)?;
 
     pretty_assert_abs_diff_eq!(1.5, result.iqd, epsilon = 1e-15);
@@ -135,7 +134,7 @@ mod tests {
     let (graph, times, branch_lengths) = setup_low_cardinality_graph(0)?;
     let clock_model = ClockModel::for_testing(0.01, -20.0);
 
-    let inputs = ClockInputs::from_times(&graph, &times, &EdgeMap::new());
+    let inputs = ClockInputs::from_times(&graph, &times);
     let result = clock_filter(&graph, &inputs, &clock_model, &branch_lengths, 3.0, &NoopProgress);
 
     assert_error!(result, "Clock filtering requires at least one dated leaf");
@@ -152,7 +151,7 @@ mod tests {
     let (graph, times, branch_lengths) = setup_low_cardinality_graph(dated_leaf_count)?;
     let clock_model = ClockModel::for_testing(0.01, -20.0);
 
-    let inputs = ClockInputs::from_times(&graph, &times, &EdgeMap::new());
+    let inputs = ClockInputs::from_times(&graph, &times);
     let result = clock_filter(&graph, &inputs, &clock_model, &branch_lengths, 3.0, &NoopProgress)?;
 
     assert!(result.iqd.is_finite());
@@ -165,7 +164,7 @@ mod tests {
     let (graph, names, times, branch_lengths) = setup_graph("((A:0,B:0)AB:0,(C:0,D:0)CD:0)root;", &dates)?;
     let clock_model = ClockModel::for_testing(1.0, -2000.0);
 
-    let inputs = ClockInputs::from_times(&graph, &times, &EdgeMap::new());
+    let inputs = ClockInputs::from_times(&graph, &times);
     let result = clock_filter(&graph, &inputs, &clock_model, &branch_lengths, 3.0, &NoopProgress)?;
 
     pretty_assert_abs_diff_eq!(1.25, result.iqd, epsilon = 1e-15);
@@ -179,7 +178,7 @@ mod tests {
       setup_graph(helpers::FOUR_LEAF_TREE, &helpers::four_leaf_dates(1900.0))?;
     let clock_model = ClockModel::for_testing(0.01, -20.0);
 
-    let inputs = ClockInputs::from_times(&graph, &times, &EdgeMap::new());
+    let inputs = ClockInputs::from_times(&graph, &times);
     let result = clock_filter(&graph, &inputs, &clock_model, &branch_lengths, 3.0, &NoopProgress)?;
 
     assert!(result.iqd > 0.0, "IQD should be positive with varying dates");
@@ -195,7 +194,7 @@ mod tests {
     let (graph, _, times, branch_lengths) = setup_graph(helpers::FOUR_LEAF_TREE, &helpers::four_leaf_dates(1980.0))?;
     let clock_model = ClockModel::for_testing(0.01, -20.0);
 
-    let inputs = ClockInputs::from_times(&graph, &times, &EdgeMap::new());
+    let inputs = ClockInputs::from_times(&graph, &times);
     let outliers_low_threshold = clock_filter(&graph, &inputs, &clock_model, &branch_lengths, 1.0, &NoopProgress)?
       .outliers
       .len();

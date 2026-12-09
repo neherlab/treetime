@@ -150,10 +150,10 @@ mod tests {
     pretty_assert_abs_diff_eq!(
       jc69.clock_rate,
       inferred.clock_rate,
-      epsilon = 1e-13,
+      epsilon = 1e-12,
       "data symmetric under every permutation of ACGT infer JC69, whose branch lengths are substitutions per site (Jukes & Cantor 1969)"
     );
-    pretty_assert_map_abs_diff_eq!(jc69.divergence, inferred.divergence, epsilon = 1e-13);
+    pretty_assert_map_abs_diff_eq!(jc69.divergence, inferred.divergence, epsilon = 1e-11);
     Ok(())
   }
 

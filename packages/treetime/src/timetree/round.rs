@@ -269,15 +269,8 @@ fn update_clock_model(
     },
     (fixed, _) => (fixed, state.rate_window),
   };
-  let edge_inputs: EdgeMap<(Option<f64>, f64)> = state
-    .time_inference
-    .branches
-    .iter()
-    .map(|(key, branch)| (key, (branch.time_length, state.gammas[key])))
-    .collect();
   let times = likely_times(&state.graph, &inputs.context.date_constraints, &state.time_inference)?;
-  let clock_inputs = ClockInputs::from_times(&state.graph, &times, &edge_inputs);
-  let previous_clock_rate = state.clock_model.clock_rate();
+  let clock_inputs = ClockInputs::from_times(&state.graph, &times);
   let tree = ClockTree {
     graph: state.graph,
     branch_lengths: state.branch_lengths,
@@ -288,7 +281,6 @@ fn update_clock_model(
     &ClockFitParams {
       outliers: inputs.outliers,
       clock_rate,
-      prev_clock_rate: Some(previous_clock_rate),
     },
     log,
   )

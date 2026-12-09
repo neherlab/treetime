@@ -1,5 +1,4 @@
 use crate::clock::clock_set::ClockSet;
-use smart_default::SmartDefault;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
@@ -8,7 +7,6 @@ use treetime_graph::node::GraphNodeKey;
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ClockInputs {
   pub(crate) nodes: NodeMap<ClockNodeInput>,
-  pub(crate) edges: EdgeMap<ClockEdgeInput>,
 }
 
 impl ClockInputs {
@@ -17,18 +15,10 @@ impl ClockInputs {
       .get_nodes()
       .map(|node| (node.key(), ClockNodeInput::default()))
       .collect();
-    let edges = graph
-      .get_edges()
-      .map(|edge| (edge.key(), ClockEdgeInput::default()))
-      .collect();
-    Self { nodes, edges }
+    Self { nodes }
   }
 
-  pub(crate) fn from_times(
-    graph: &Graph,
-    times: &NodeMap<Option<f64>>,
-    edge_inputs: &EdgeMap<(Option<f64>, f64)>,
-  ) -> Self {
+  pub(crate) fn from_times(graph: &Graph, times: &NodeMap<Option<f64>>) -> Self {
     let nodes = graph
       .get_nodes()
       .map(|node| {
@@ -42,15 +32,7 @@ impl ClockInputs {
         )
       })
       .collect();
-    let edges = graph
-      .get_edges()
-      .map(|edge| {
-        let key = edge.key();
-        let (time_length, gamma) = edge_inputs.get(key).copied().unwrap_or((None, 1.0));
-        (key, ClockEdgeInput { time_length, gamma })
-      })
-      .collect();
-    Self { nodes, edges }
+    Self { nodes }
   }
 
   #[expect(clippy::panic, reason = "panics on a violated internal invariant")]
@@ -71,15 +53,6 @@ impl ClockInputs {
       .unwrap_or_else(|| panic!("Clock inputs are missing node {key}"))
   }
 
-  #[expect(clippy::panic, reason = "panics on a violated internal invariant")]
-  #[must_use]
-  pub(crate) fn edge(&self, key: GraphEdgeKey) -> &ClockEdgeInput {
-    self
-      .edges
-      .get(key)
-      .unwrap_or_else(|| panic!("Clock inputs are missing edge {key}"))
-  }
-
   #[must_use]
   pub(crate) fn likely_time(&self, key: GraphNodeKey) -> Option<f64> {
     self.node(key).time
@@ -90,13 +63,6 @@ impl ClockInputs {
 pub struct ClockNodeInput {
   pub time: Option<f64>,
   pub bad_branch: bool,
-}
-
-#[derive(Debug, Clone, SmartDefault, PartialEq)]
-pub struct ClockEdgeInput {
-  pub(crate) time_length: Option<f64>,
-  #[default = 1.0]
-  pub(crate) gamma: f64,
 }
 
 #[derive(Debug)]

@@ -192,7 +192,7 @@ pub(super) mod support {
     let (partition, _) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
 
     let times = given_times(&graph, &constraints)?;
-    let clock_estimate_inputs = ClockInputs::from_times(&graph, &times, &EdgeMap::new());
+    let clock_estimate_inputs = ClockInputs::from_times(&graph, &times);
     let tree = ClockTree {
       graph,
       branch_lengths,
@@ -203,7 +203,6 @@ pub(super) mod support {
       &ClockFitParams {
         outliers: &BTreeSet::new(),
         clock_rate: Some(case.clock_rate()),
-        prev_clock_rate: None,
       },
       &NoopProgress,
     )?;
