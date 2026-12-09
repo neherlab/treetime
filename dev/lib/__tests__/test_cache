@@ -94,6 +94,21 @@ test_cache_missing_record_closes_gate_without_failure() {
   assert_eq "1" "$(<stdout)"
 }
 
+test_cache_unusable_kache_store_turns_kache_off() {
+  prepare_cache_env
+  export DEV_KACHE=1 KACHE_STORE="relative/kache"
+  main --side container >stdout 2>stderr || fail "cache-env failed: $(<stderr)"
+  assert_eq "CARGO_HOME=${PWD}/.cache/container/cargo" "$(grep -e '^TREETIME_KACHE_ROOT=' -e '^CARGO_HOME=' stdout)"
+  assert_eq "kache is off: KACHE_STORE=relative/kache is no absolute folder; fix or unset KACHE_STORE in the environment or in .env" "$(<stderr)"
+}
+
+test_cache_usable_kache_store_holds_the_kache_folder() {
+  prepare_cache_env
+  export DEV_KACHE=1 KACHE_STORE="${PWD}/kache-store"
+  main --side container >stdout 2>stderr || fail "cache-env failed: $(<stderr)"
+  assert_eq "TREETIME_KACHE_ROOT=${PWD}/kache-store/container/kache/2.4.0-6dc5feb2" "$(grep '^TREETIME_KACHE_ROOT=' stdout)"
+}
+
 test_cache_audit_with_new_finding_writes_no_approval() {
   prepare_audit
   THIS_DIR="${PWD}"
@@ -122,6 +137,16 @@ test_cache_container_lock_is_inside_mount() {
   with_bun_cache_lock printf '%s\n' install >stdout
   assert_eq $'install\n--backend=copyfile' "$(<stdout)"
   [[ -f "${BUN_INSTALL_CACHE_DIR}/.install.lock" ]] || fail "install lock is outside the mount"
+}
+
+prepare_cache_env() {
+  ROOT="${PWD}"
+  unset CACHE_ROOT_COMMAND SMOKE_STORE KACHE_MAX_SIZE
+  mkdir -p .config
+  printf '%s\n' \
+    '[[tools.bun]]' 'version = "1.4.5"' '[tools.bun."platforms.linux-x64"]' "checksum = \"sha256:$(printf '%064d' 1)\"" \
+    '[[tools."github:kunobi-ninja/kache"]]' 'version = "2.4.0"' '[tools."github:kunobi-ninja/kache"."platforms.linux-x64"]' \
+    'checksum = "sha256:6dc5feb2fdcc982538869bc0d0f63ad0da2c8f1a2c22649e7707ff4eb4dbaab7"' >.config/mise.lock
 }
 
 prepare_audit() {

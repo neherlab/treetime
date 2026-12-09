@@ -68,7 +68,7 @@ Set `DEV_KACHE=1` to enable [kache](https://github.com/kunobi-ninja/kache). Ever
 
 Kache can return stale output for undeclared build-script or proc-macro inputs. Run `just kache-input-audit` and review every finding before use. The record covers `Cargo.lock`, workspace Rust sources and manifests, tool pins, and cache configuration. Missing, stale, or incomplete approval disables kache with one warning and leaves normal builds available. An audit identity separates stores after input changes. Dylint, hawk, and coverage compile without kache.
 
-`KACHE_STORE` overrides the kache root, also with the hook set. Kache stores are separated by pass and toolchain; limits are in `.config/kache.toml`. `KACHE_MAX_SIZE` is rejected with a message that names `cache.local_max_size`. `SMOKE_STORE` selects an absolute snapshot store independently of the hook.
+`KACHE_STORE` overrides the kache root, also with the hook set. Kache stores are separated by pass and toolchain; limits are in `.config/kache.toml`. `KACHE_MAX_SIZE` is rejected with a message that names `cache.local_max_size`. `SMOKE_STORE` selects an absolute snapshot store independently of the hook. A `KACHE_STORE` or `SMOKE_STORE` that is no absolute folder or cannot be created leaves its folder out after a warning: kache is off, and every command that needs no snapshot store still runs.
 
 ### Old cache folders
 

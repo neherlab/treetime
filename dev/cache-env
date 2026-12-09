@@ -37,16 +37,20 @@
 #                       no output: the default root. Any other result stops
 #                       with an error
 #   DEV_KACHE           Only 1 enables the kache folder
-#   KACHE_STORE         Optional root override for kache only
+#   KACHE_STORE         Optional absolute root of the kache folder in place of
+#                       the cache root
 #   SMOKE_STORE         Optional absolute snapshot store
+# A KACHE_STORE or SMOKE_STORE that is no absolute folder or cannot be created
+# leaves its folder out with a warning on stderr: kache is off, and commands
+# that need no snapshot store still run.
 #
 # Options:
 #   --side host|container  Builds on the host or in the containers
 #   --get <name>           Print the value of one name only
 #   -h, --help             Show this help
 #
-# Exit codes: 0 the folders are printed; 1 the root or a tool identity cannot
-# be resolved; 2 usage error.
+# Exit codes: 0 the folders are printed; 1 the root, a tool identity, or the
+# folder of --get cannot be resolved; 2 usage error.
 #
 # Examples:
 #   dev/cache-env --side host
@@ -147,8 +151,34 @@ tool_dir() {
   local root="${1}" side="${2}" name="${3}" version="${4}" digest="${5}"
   while [[ "${root}" == */ ]]; do root="${root%/}"; done
   local dir="${root}/${side}/${name}/${version}-${digest:0:8}"
-  mkdir -p "${dir}" || return
+  make_dir "${dir}" || return
   printf '%s\n' "${dir}"
+}
+
+# Create a folder; on failure print the error of mkdir and fail.
+make_dir() {
+  local err
+  if ! err="$(mkdir -p -- "${1}" 2>&1)"; then
+    printf 'Cannot create the cache folder %s: %s\n' "${1}" "${err}" >&2
+    return 1
+  fi
+}
+
+# Create the folder of an optional setting; when it is unusable, print why with
+# the consequence and fail. $1 is the setting, $2 the folder, $3 the
+# consequence.
+override_dir() {
+  local name="${1}" dir="${2}" consequence="${3}" reason err
+  if [[ "${dir}" != /* ]]; then
+    reason="is no absolute folder"
+  elif ! err="$(mkdir -p -- "${dir}" 2>&1)"; then
+    reason="cannot be created (${err})"
+  else
+    return 0
+  fi
+  printf '%s: %s=%s %s; fix or unset %s in the environment or in .env\n' \
+    "${consequence}" "${name}" "${dir}" "${reason}" "${name}" >&2
+  return 1
 }
 
 main() {
@@ -191,56 +221,64 @@ main() {
   source "${THIS_DIR}/lib/env.sh"
   load_env_file "${ROOT}/.env"
 
-  local root kache_root
+  local root
   root="$(hook_root)" || return 1
   if [[ -z "${root}" ]]; then
     root="$(default_root)" || return 1
   fi
-  kache_root="${root}"
-  if [[ "${DEV_KACHE:-}" == 1 && -n "${KACHE_STORE:-}" ]]; then
-    if [[ "${KACHE_STORE}" != /* ]]; then
-      printf 'KACHE_STORE must be an absolute folder: %s\n' "${KACHE_STORE}" >&2
-      exit 1
-    else
-      kache_root="${KACHE_STORE}"
-    fi
-  fi
+  root="${root%/}"
 
-  local kache_version kache_digest bun_version bun_digest
-  local identity
+  local bun_version bun_digest identity
   identity="$(locked_tool bun "${platform}")" || return 1
   read -r bun_version bun_digest <<<"${identity}"
 
-  local lines=()
+  # An unusable optional setting leaves its folder out after a warning, so kache
+  # is off and every command that needs no smoke store still runs; --get of that
+  # folder fails after the same message.
+  local lines=() unusable=""
   if [[ "${DEV_KACHE:-}" == 1 ]]; then
     if [[ -n "${KACHE_MAX_SIZE:-}" ]]; then
       printf 'KACHE_MAX_SIZE is unsupported; set cache.local_max_size in .config/kache.toml\n' >&2
       return 1
     fi
+    local kache_version kache_digest kache_root="${root}"
     identity="$(locked_tool '"github:kunobi-ninja/kache"' "${platform}")" || return 1
     read -r kache_version kache_digest <<<"${identity}"
-    local kache_dir
-    kache_dir="$(tool_dir "${kache_root}" "${side}" kache "${kache_version}" "${kache_digest}")" || return 1
-    lines+=("TREETIME_KACHE_ROOT=${kache_dir}")
+    if [[ -n "${KACHE_STORE:-}" ]]; then
+      if override_dir KACHE_STORE "${KACHE_STORE}" "kache is off"; then
+        kache_root="${KACHE_STORE}"
+      else
+        unusable="TREETIME_KACHE_ROOT"
+      fi
+    fi
+    if [[ -z "${unusable}" ]]; then
+      local kache_dir
+      kache_dir="$(tool_dir "${kache_root}" "${side}" kache "${kache_version}" "${kache_digest}")" || return 1
+      lines+=("TREETIME_KACHE_ROOT=${kache_dir}")
+    fi
   fi
   if [[ "${side}" == "container" ]]; then
-    local bun_dir cargo_dir smoke_dir
+    local bun_dir cargo_dir="${root}/${side}/cargo" smoke_dir="${SMOKE_STORE:-${root}/${side}/smoke}"
     bun_dir="$(tool_dir "${root}" "${side}" bun "${bun_version}" "${bun_digest}")" || return 1
-    cargo_dir="${root%/}/${side}/cargo"
-    smoke_dir="${SMOKE_STORE:-${root%/}/${side}/smoke}"
-    if [[ "${smoke_dir}" != /* ]]; then
-      printf 'SMOKE_STORE must be an absolute folder: %s\n' "${smoke_dir}" >&2
-      return 1
-    fi
-    mkdir -p "${cargo_dir}" "${smoke_dir}" || return 1
+    make_dir "${cargo_dir}" || return 1
     lines+=(
       "CARGO_HOME=${cargo_dir}"
       "BUN_INSTALL_CACHE_DIR=${bun_dir}"
       "electron_config_cache=${bun_dir}/electron"
-      "SMOKE_STORE=${smoke_dir}"
     )
+    if [[ -z "${SMOKE_STORE:-}" ]]; then
+      make_dir "${smoke_dir}" || return 1
+      lines+=("SMOKE_STORE=${smoke_dir}")
+    elif override_dir SMOKE_STORE "${SMOKE_STORE}" "dev/smoke cannot run"; then
+      lines+=("SMOKE_STORE=${smoke_dir}")
+    else
+      unusable="${unusable} SMOKE_STORE"
+    fi
   fi
 
+  if [[ -n "${get}" && " ${unusable} " == *" ${get} "* ]]; then
+    return 1
+  fi
   local line
   for line in "${lines[@]+"${lines[@]}"}"; do
     if [[ -z "${get}" ]]; then
