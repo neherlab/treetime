@@ -37,8 +37,14 @@ export_dist_flags() {
   # libgcc_s.so.1 and run on images that carry glibc alone (see the linker
   # script in dev/cross/static-unwinder/). The Node addon keeps the shared
   # unwinder of the Electron process that loads it.
+  #
+  # The path is relative to the workspace root, where cargo runs rustc for the
+  # workspace crates, which link the binaries; rustc ignores the folder when it
+  # compiles a registry crate elsewhere. Cargo hashes RUSTFLAGS into the unit
+  # hash of every crate, so an absolute path would give each checkout its own
+  # crate hashes, and kache could not reuse a compile of another worktree.
   if [[ "${kind}" == binary && "${target}" == *-linux-gnu ]]; then
-    link=" -L native=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)/dev/cross/static-unwinder"
+    link=" -L native=dev/cross/static-unwinder"
   fi
 
   case "${target}" in
