@@ -11,6 +11,34 @@ shopt -s inherit_errexit
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
 
+test_env_load_env_file_reads_values_as_just_does() {
+  export HOME=/h DEV_CACHE_HOME=/c J=env
+  unset A B C D E F G H I K
+  cat >.env <<'EOF'
+A="$HOME/x"
+B=${DEV_CACHE_HOME}/x
+C=$DEV_CACHE_HOME/x
+D='$HOME'
+E=a\$b
+F=a #c
+G=a#c
+H = ${A}/y
+export I=1
+J=file
+K=
+EOF
+  load_env_file .env
+  # Oracle: the values that just 1.58 (dotenvy 0.15) prints for this file and environment.
+  assert_eq "/h/x|/c/x|_CACHE_HOME/x|\$HOME|a\$b|a|a#c|/h/x/y|1|env|" "${A}|${B}|${C}|${D}|${E}|${F}|${G}|${H}|${I}|${J}|${K}"
+}
+
+test_env_load_env_file_rejects_a_line_that_just_rejects() {
+  printf 'V=a b\n' >.env
+  local status=0
+  load_env_file .env 2>stderr || status=$?
+  assert_eq "1|.env, line 1: malformed value of V: a b" "${status}|$(<stderr)"
+}
+
 test_env_run_quiet_prints_nothing_when_the_command_succeeds() {
   local status=0
   run_quiet "Build" bash -c 'echo out; echo err >&2' >stdout 2>stderr || status=$?

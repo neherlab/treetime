@@ -84,7 +84,7 @@ Set `CACHE_ROOT_COMMAND`, in the environment or `.env`, to a program that prints
 
 ## Machine settings
 
-Optional settings go into the gitignored `.env` in the checkout; `.env.example` lists them:
+Optional settings go into the gitignored `.env` in the checkout; `.env.example` lists them. `just` and the dev scripts read the file the same way: a variable of the environment wins over the file, and a value can name other variables as `${NAME}`, such as `KACHE_STORE=${HOME}/.cache/treetime-kache`, so one `.env` works for every user and machine. Write `${NAME}` rather than `$NAME`: `just` ends a bare name at the first character that is no letter or digit, so `$DEV_CACHE_HOME` reads as `$DEV`. A line that `just` cannot read stops the scripts with an error that names the line.
 
 - `KACHE_STORE`: absolute folder of the kache stores in place of the cache root (see [Caches](#caches))
 - `CACHE_ROOT_COMMAND`: program that names the cache root (see [Optional: cache location](#optional-cache-location))

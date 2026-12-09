@@ -206,20 +206,19 @@ CACHE_ENV = PROJECT_ROOT / "dev" / "cache-env"
 
 
 def env_setting(name: str) -> str | None:
-  """A setting from the environment, else from .env of the checkout, as load_env_file in dev/lib/env.sh reads it."""
+  """A setting from the environment, else from .env of the checkout, read by load_env_file in dev/lib/env.sh."""
   if name in os.environ:
     return os.environ[name]
   if not ENV_FILE.is_file():
     return None
-  for line in ENV_FILE.read_text().splitlines():
-    key, separator, value = line.lstrip().removeprefix("export ").partition("=")
-    if key != name or not separator:
-      continue
-    quote = value[:1]
-    if quote in ("\"", "'") and quote in value[1:]:
-      return value[1:].split(quote, 1)[0]
-    return re.split(r"\s#", value, maxsplit=1)[0].rstrip()
-  return None
+  script = 'source "$1" && load_env_file "$2" && if [[ -n "${!3+x}" ]]; then printf "%s" "${!3}"; else exit 3; fi'
+  result = subprocess.run(["bash", "-c", script, "bash", str(PROJECT_ROOT / "dev" / "lib" / "env.sh"), str(ENV_FILE), name],
+                          capture_output=True, text=True, check=False)
+  if result.returncode == 3:
+    return None
+  if result.returncode != 0:
+    sys.exit(f"dev/smoke: reading {ENV_FILE} failed: {result.stderr.strip()}")
+  return result.stdout
 
 
 def cache_folder(name: str) -> str:

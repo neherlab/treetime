@@ -3,30 +3,115 @@
 # Shell helpers shared by the scripts in dev/. Portable to bash 3.2 and to the
 # BSD userland of macOS.
 
-# Export KEY=VALUE pairs of a dotenv file. A variable that is already set in the
-# environment wins over the file. Blank lines, comment lines, an `export `
-# prefix, surrounding quotes, and a trailing ` # comment` after an unquoted value
-# are handled; the file is parsed, never executed.
+# Export the KEY=VALUE lines of a dotenv file with the values that `just`
+# (dotenvy) reads from the same file, so the justfile and the scripts that run
+# without it agree: an `export ` prefix, spaces around `=`, single quotes
+# (literal), double quotes and unquoted values with backslash escapes and
+# substitution of ${NAME} and $NAME (letters and digits only, as in dotenvy)
+# from the environment and the lines before, and a trailing ` # comment`. A
+# variable that is already set in the environment wins over the file. A line
+# that just rejects stops with an error that names the file and the line; values
+# over several lines are not supported. The file is parsed, never executed.
 load_env_file() {
-  local file="${1:?}" line key value
+  local file="${1:?}" line number=0 key value
   [[ -r "${file}" ]] || return 0
   while IFS= read -r line || [[ -n "${line}" ]]; do
+    number=$((number + 1))
+    line="${line%$'\r'}"
     line="${line#"${line%%[![:space:]]*}"}"
+    line="${line%"${line##*[![:space:]]}"}"
     [[ -z "${line}" || "${line}" == \#* ]] && continue
-    line="${line#export }"
-    [[ "${line}" == *=* ]] || continue
-    key="${line%%=*}"
-    value="${line#*=}"
-    [[ "${key}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
-    case "${value}" in
-    \"*\"*) value="${value#\"}" && value="${value%%\"*}" ;;
-    \'*\'*) value="${value#\'}" && value="${value%%\'*}" ;;
-    *) value="${value%%[[:space:]]#*}" && value="${value%"${value##*[![:space:]]}"}" ;;
-    esac
+    if [[ ! "${line}" =~ ^(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_.]*)[[:space:]]*=[[:space:]]*(.*)$ ]]; then
+      printf '%s, line %d: expected NAME=VALUE: %s\n' "${file}" "${number}" "${line}" >&2
+      return 1
+    fi
+    key="${BASH_REMATCH[2]}"
+    value="${BASH_REMATCH[3]}"
+    if [[ "${value}" == \#* ]]; then
+      value=""
+    elif ! value="$(env_file_value "${value}")"; then
+      printf '%s, line %d: malformed value of %s: %s\n' "${file}" "${number}" "${key}" "${BASH_REMATCH[3]}" >&2
+      return 1
+    fi
+    # A key with a dot is valid in dotenv files and cannot be a shell variable.
+    [[ "${key}" == *.* ]] && continue
     if [[ -z "${!key+x}" ]]; then
       export "${key}=${value}"
     fi
   done <"${file}"
+}
+
+# Print the value part of a dotenv line as dotenvy parses it (see
+# load_env_file); fail on a value that dotenvy rejects.
+env_file_value() {
+  local input="${1}" output="" name="" substitution="" quote="" escaped="" at_end="" char index
+  for ((index = 0; index < ${#input}; index++)); do
+    char="${input:index:1}"
+    if [[ -n "${at_end}" ]]; then
+      case "${char}" in
+      " " | $'\t') ;;
+      "#") break ;;
+      *) return 1 ;;
+      esac
+    elif [[ -n "${escaped}" ]]; then
+      case "${char}" in
+      \\ | \' | \" | \$ | " ") output+="${char}" ;;
+      n) output+=$'\n' ;;
+      *) return 1 ;;
+      esac
+      escaped=""
+    elif [[ "${quote}" == "'" ]]; then
+      if [[ "${char}" == "'" ]]; then quote=""; else output+="${char}"; fi
+    elif [[ -n "${substitution}" ]]; then
+      if [[ "${char}" == [[:alnum:]] ]]; then
+        name+="${char}"
+      elif [[ "${substitution}" == braced ]]; then
+        if [[ "${char}" == "}" ]]; then
+          output+="$(env_file_variable "${name}")"
+          name="" substitution=""
+        else
+          name+="${char}"
+        fi
+      elif [[ "${char}" == "{" && -z "${name}" ]]; then
+        substitution=braced
+      else
+        output+="$(env_file_variable "${name}")"
+        name=""
+        if [[ "${char}" == "\$" ]]; then
+          substitution=plain
+        else
+          substitution=""
+          output+="${char}"
+        fi
+      fi
+    elif [[ "${char}" == "\$" ]]; then
+      substitution=plain
+    elif [[ "${quote}" == '"' ]]; then
+      case "${char}" in
+      \") quote="" ;;
+      \\) escaped=1 ;;
+      *) output+="${char}" ;;
+      esac
+    else
+      case "${char}" in
+      \' | \") quote="${char}" ;;
+      \\) escaped=1 ;;
+      " " | $'\t') at_end=1 ;;
+      *) output+="${char}" ;;
+      esac
+    fi
+  done
+  [[ "${substitution}" != braced && -z "${quote}" ]] || return 1
+  output+="$(env_file_variable "${name}")"
+  printf '%s' "${output}"
+}
+
+# Print the value of an environment variable for a dotenv substitution; an
+# unset variable or a name that no variable can have gives nothing.
+env_file_variable() {
+  if [[ "${1}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+    printf '%s' "${!1-}"
+  fi
 }
 
 # Run a command under an exclusive lock of the project's Bun cache
