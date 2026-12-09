@@ -42,8 +42,8 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .cache/container/kache/
-        key: compiler-store-${{ inputs.cache }}-${{ inputs.image }}-${{ hashFiles('.config/mise.lock') }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}
-        restore-keys: compiler-store-${{ inputs.cache }}-${{ inputs.image }}-${{ hashFiles('.config/mise.lock') }}-
+        key: kache-store-${{ inputs.cache }}-${{ inputs.image }}-${{ hashFiles('.config/mise.lock') }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}
+        restore-keys: kache-store-${{ inputs.cache }}-${{ inputs.image }}-${{ hashFiles('.config/mise.lock') }}-
 
     # The build prints its log only when it fails. A re-run with debug logging
     # streams it, to find a build that hangs until the job times out.

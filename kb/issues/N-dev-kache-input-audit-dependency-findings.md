@@ -8,7 +8,7 @@ kache reuses the result of a compile or a build script when the inputs that carg
 
 ## Findings that can affect output
 
-- `prost-build`, used by the build script of `util-usher-mat`, reads `PROTOC` and `PROTOC_INCLUDE` without declaring them. Nothing sets them; prost-build runs `protoc` from `PATH` at the version of `.config/mise.lock`. In the images, `protoc` is always `/usr/local/bin/protoc`, so a protoc update with otherwise unchanged inputs can return generated code of the old protoc from the store. The `.proto` files themselves are declared
+- `prost-build`, used by the build script of `util-usher-mat`, reads `PROTOC` and `PROTOC_INCLUDE` without declaring them. Nothing sets them; prost-build runs `protoc` from `PATH` at the version of `.config/mise.lock`. In the images, `protoc` is always `/usr/local/bin/protoc`, so kache cannot see a protoc update in the inputs of the build script. The kache key salt (`KACHE_KEY_SALT`, a digest of the tool pins and the Cargo and kache configuration) changes with `.config/mise.lock`, so the update gives every compile a new key. In an existing target folder, Cargo itself does not rerun the build script after a protoc update, with or without kache. The `.proto` files themselves are declared
 - `document-features`, through `crossterm`, reads the `Cargo.toml` of the invoking crate to write feature docs; this changes only rustdoc text, and the invoking crate is a registry crate whose files never change
 
 The other findings read variables that nothing in this project sets (debug and test switches such as `STRUM_DEBUG` or `ZEROCOPY_BLESS`), variables that cargo sets for each unit under a computed name, files that the generated code includes with `include_str!`, or run only on Windows hosts.
@@ -19,5 +19,5 @@ The scan matches source text: it reports reads that never run (unused code paths
 
 ## Fix direction
 
-- Declare `cargo:rerun-if-env-changed=PROTOC` and `PROTOC_INCLUDE` in the build script of `util-usher-mat`, and give the protoc version to the build script as an input, so a protoc update changes the cache key
+- Declare `cargo:rerun-if-env-changed=PROTOC` and `PROTOC_INCLUDE` in the build script of `util-usher-mat`, and give the protoc version to the build script as an input, so Cargo reruns it after a protoc update
 - Report undeclared reads upstream for the dependencies whose reads can change output

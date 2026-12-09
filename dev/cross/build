@@ -81,21 +81,22 @@ fi
 
 # The kache compiler cache, with one store per cross image, cross-<target>, next
 # to the stores of the justfile in the kache folder that dev/docker/run mounts
-# at /kache. Only audited, explicitly enabled builds use a separate target.
+# at /kache, and the key salt of dev/kache-input-audit. Only audited, explicitly
+# enabled builds use a separate target.
 kache_root="${TREETIME_KACHE_ROOT:-}"
 target_suffix=""
 if [[ "${DEV_KACHE:-}" == 1 && -n "${kache_root}" ]]; then
   if [[ -n "${RUSTC_WRAPPER:-}" ]]; then
     printf 'kache is off: keeping your RUSTC_WRAPPER\n' >&2
-  elif [[ -z "$("${root}/dev/kache-input-audit" --check)" ]]; then
+  elif key_salt="$("${root}/dev/kache-input-audit" --check)"; then
     target_suffix="/kache"
   fi
 fi
 if [[ -n "${target_suffix}" ]]; then
   export TREETIME_KACHE_ROOT="${kache_root}"
   export RUSTC_WRAPPER="${root}/dev/kache-rustc"
-  audit_identity="$(sed -n 's/^inputs_sha256 = "\([0-9a-f]*\)"$/\1/p' dev/kache-input-audit.toml)"
-  export KACHE_CACHE_DIR="${kache_root}/${audit_identity}/cross-${target}"
+  export KACHE_CACHE_DIR="${kache_root}/cross-${target}"
+  export KACHE_KEY_SALT="${key_salt}"
   export KACHE_CONFIG="${root}/.config/kache.toml"
   export KACHE_HOST_CONFIG=""
 fi

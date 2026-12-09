@@ -28,17 +28,31 @@
 # unchanged finding and prints each new finding to stderr; write its review into
 # the record.
 #
-# The record holds fingerprints of the build-time inputs. With --check, print
-# 1 when an input changed since the last audit, else nothing; the justfile and
+# kache keys each compile by its sources, arguments, environment that rustc
+# reports, and the artifacts of its dependencies, and by the key salt that
+# --check prints: a digest of the tool pins and the Cargo and kache
+# configuration, which programs and settings of the build that kache cannot see
+# come from. A finding is safe when its input is constant in this project or
+# changes only with those files.
+#
+# The record holds fingerprints of the build-time inputs: Cargo.lock, the Cargo
+# manifests, rust-toolchain.toml, .config/mise.*, .cargo/*.toml,
+# .config/kache.toml, this script, the record, and the build scripts and proc
+# macros of the workspace. With --check, compare them with the files: when they
+# match and every finding has a review, print the key salt and exit 0;
+# otherwise print why on stderr (unless --quiet) and exit 1. The justfile and
 # dev/cross/build then build without kache, into the plain target folders, and
-# this script prints one line on stderr (unless --quiet) that asks for a new
-# audit. Dependency updates run the audit only with DEV_KACHE=1.
+# `just check` fails (kache-input-audit-check), so the change that makes the
+# record stale carries the new record.
 #
 # Options:
 #   --offline   Do not fetch missing crates before the audit
 #   --check     Compare the record with the build-time inputs
-#   --quiet     With --check: print no line on stderr
+#   --quiet     With --check: print nothing on stderr
 #   -h, --help  Show this help
+#
+# Exit codes: 0 success; 1 the audit found an unreviewed finding or failed, or
+# --check found the record stale; 2 usage error.
 #
 # Examples:
 #   just kache-input-audit
@@ -58,22 +72,43 @@ ENV_READ='env::var(_os)?\(|env::vars(_os)?\(\)'
 ENV_LITERAL='env::var(?:_os)?\(\s*"([^"]+)"'
 FILE_READ='fs::(read|read_to_string|read_dir|metadata|symlink_metadata)\(|File::open\(|OpenOptions::new\('
 
-lockfile_sha256() {
+# The files of the tool pins and the Cargo and kache configuration, as
+# arguments of git ls-files.
+CONFIG_FILES=(rust-toolchain.toml '.config/mise.*' '.cargo/*.toml' .config/kache.toml)
+
+# Print the sha256 of standard input.
+sha256() {
   if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "${LOCKFILE}" | cut -d ' ' -f 1
+    sha256sum | cut -d ' ' -f 1
   else
-    shasum -a 256 "${LOCKFILE}" | cut -d ' ' -f 1
+    shasum -a 256 | cut -d ' ' -f 1
   fi
 }
 
-inputs_sha256() (
+lockfile_sha256() {
+  sha256 <"${LOCKFILE}"
+}
+
+# Print the digest of the files whose paths, relative to the checkout, come on
+# standard input: each path with the sha256 of its content. The record counts
+# without its own digest line.
+files_sha256() (
   pushd "${ROOT}" >/dev/null
-  local sha=(shasum -a 256)
-  if command -v sha256sum >/dev/null 2>&1; then
-    sha=(sha256sum)
-  fi
+  LC_ALL=C sort -u | while IFS= read -r file; do
+    printf '%s\n' "${file}"
+    if [[ "${file}" == dev/kache-input-audit.toml ]]; then
+      sed '/^inputs_sha256 = /d' "${RECORD}" | sha256
+    elif [[ -f "${file}" ]]; then
+      sha256 <"${file}"
+    else
+      printf 'missing\n'
+    fi
+  done | sha256
+)
+
+inputs_sha256() {
   {
-    git ls-files --cached --others --exclude-standard -- '**/Cargo.toml' Cargo.toml Cargo.lock rust-toolchain.toml '.config/mise.*' '.cargo/*.toml' dev/kache-input-audit dev/kache-input-audit.toml .config/kache.toml
+    git -C "${ROOT}" ls-files --cached --others --exclude-standard -- '**/Cargo.toml' Cargo.toml Cargo.lock "${CONFIG_FILES[@]}" dev/kache-input-audit dev/kache-input-audit.toml
     if [[ -f "${RECORD}" ]]; then
       awk '
         /^workspace_inputs = \[/ { inputs = 1; next }
@@ -81,23 +116,19 @@ inputs_sha256() (
         inputs { sub(/^  "/, ""); sub(/",?$/, ""); print }
       ' "${RECORD}"
     fi
-  } |
-    LC_ALL=C sort -u | while IFS= read -r file; do
-    printf '%s\n' "${file}"
-    if [[ "${file}" == dev/kache-input-audit.toml ]]; then
-      sed '/^inputs_sha256 = /d' "${RECORD}" | "${sha[@]}"
-    elif [[ -f "${file}" ]]; then
-      "${sha[@]}" <"${file}"
-    else
-      printf 'missing\n'
-    fi
-  done | "${sha[@]}" | cut -d ' ' -f 1
-)
+  } | files_sha256
+}
 
-# The record line that this script writes as `cargo_lock_sha256 = "<hex>"`.
-recorded_sha256() {
+# Print the kache key salt: the digest of the tool pins and the Cargo and kache
+# configuration.
+key_salt() {
+  git -C "${ROOT}" ls-files --cached --others --exclude-standard -- "${CONFIG_FILES[@]}" | files_sha256
+}
+
+# The record line that this script writes as `<name> = "<hex>"`.
+recorded() {
   [[ -f "${RECORD}" ]] || return 0
-  sed -n 's/^cargo_lock_sha256 = "\([0-9a-f]*\)"$/\1/p' "${RECORD}"
+  sed -n "s/^${1} = \"\\([0-9a-f]*\\)\"\$/\\1/p" "${RECORD}"
 }
 
 reviews_complete() {
@@ -115,16 +146,29 @@ reviews_complete() {
 }
 
 cmd_check() {
-  local quiet="${1}"
-  local inputs recorded
-  inputs="$(inputs_sha256)" || inputs=""
-  recorded="$(sed -n 's/^inputs_sha256 = "\([0-9a-f]*\)"$/\1/p' "${RECORD}" 2>/dev/null)" || recorded=""
-  if [[ -z "${inputs}" || "${recorded}" != "${inputs}" || "$(recorded_sha256)" != "$(lockfile_sha256)" ]] || ! reviews_complete; then
-    if [[ -z "${quiet}" ]]; then
-      printf 'kache is off: input audit missing, stale, or incomplete; run just kache-input-audit and review every finding\n' >&2
-    fi
-    printf '1\n'
+  local quiet="${1}" reasons=()
+  if [[ ! -f "${RECORD}" ]]; then
+    reasons+=("the record is missing")
+  elif [[ -z "$(recorded inputs_sha256)" ]]; then
+    reasons+=("the last audit did not succeed")
+  elif [[ "$(recorded cargo_lock_sha256)" != "$(lockfile_sha256)" ]]; then
+    reasons+=("Cargo.lock changed")
+  elif [[ "$(recorded inputs_sha256)" != "$(inputs_sha256)" ]]; then
+    reasons+=("a manifest, tool pin, Cargo or kache configuration, the auditor, or a build script or proc macro of the workspace changed")
   fi
+  if [[ -f "${RECORD}" ]] && ! reviews_complete; then
+    reasons+=("a finding has no review")
+  fi
+  if ((${#reasons[@]} == 0)); then
+    key_salt
+    return 0
+  fi
+  if [[ -z "${quiet}" ]]; then
+    local joined
+    joined="$(printf '; %s' "${reasons[@]}")"
+    printf 'dev/kache-input-audit.toml does not match the build inputs (%s), so builds run without kache: run just kache-input-audit, review each new finding in the record, and commit it with the change\n' "${joined:2}" >&2
+  fi
+  return 1
 }
 
 # Print one JSON object per unit of code that runs during the build:
@@ -275,7 +319,8 @@ cmd_audit() {
       '# Record of dev/kache-input-audit: the code that runs during the build and' \
       '# reads inputs that kache cannot see. Written by just kache-input-audit;' \
       '# edit only the review texts. Missing or changed input fingerprints' \
-      '# keep compiler caching off until a complete audit succeeds.' \
+      '# keep compiler caching off and fail just check until a complete audit' \
+      '# succeeds.' \
       ''
     if ((failed == 0)); then
       printf 'cargo_lock_sha256 = "%s"\ninputs_sha256 = ""\n' "$(lockfile_sha256)"

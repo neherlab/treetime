@@ -44,19 +44,23 @@ cache_env := if env("DEV_KACHE", "") != "1" { "" } else if container != "" { "" 
 # clippy-<toolchain>, the same for the nightly of the threaded WebAssembly build,
 # and the stores of the WebAssembly image with the prefix wasm-. The folder name
 # holds the kache version and the digest of its release, so two kache builds
-# never share a store.
+# never share a store. Every build of a checkout and its worktrees shares the
+# stores, also across dependency updates: kache keys each compile by its inputs
+# and dependencies, and by the key salt of dev/kache-input-audit, a digest of
+# the tool pins and the Cargo and kache configuration, so a tool update gives
+# every compile a new key, and kache evicts the old entries at its size limit.
 #
 # DEV_KACHE=1 enables audited kache builds in separate target folders.
 kache_root := if cache_env != "" { replace_regex(cache_env, '(?s)^(?:.*\n)?TREETIME_KACHE_ROOT=([^\n]*).*$', '$1') } else { env("TREETIME_KACHE_ROOT", "") }
-kache_disabled := if env("DEV_KACHE", "") != "1" { "1" } else if kache_root == "" { "1" } else if env("RUSTC_WRAPPER", "") == "" { shell('"$1/dev/kache-input-audit" --check ${2:+--quiet}', justfile_directory(), nested) } else if env("RUSTC_WRAPPER", "") == justfile_directory() / "dev/kache-rustc" { shell('"$1/dev/kache-input-audit" --check ${2:+--quiet}', justfile_directory(), nested) } else { shell('printf "%s\n" "kache is off: keeping your RUSTC_WRAPPER" >&2; printf 1') }
-kache_identity := if path_exists("dev/kache-input-audit.toml") == "true" { replace_regex(read("dev/kache-input-audit.toml"), '(?s)^.*\ninputs_sha256 = "([^"]+)".*$', '$1') } else { "" }
-kache_active := if kache_disabled == "1" { "" } else { kache_root / kache_identity }
+kache_salt := if env("DEV_KACHE", "") != "1" { "" } else if kache_root == "" { "" } else if env("RUSTC_WRAPPER", "") == "" { shell('"$1/dev/kache-input-audit" --check ${2:+--quiet} || true', justfile_directory(), nested) } else if env("RUSTC_WRAPPER", "") == justfile_directory() / "dev/kache-rustc" { shell('"$1/dev/kache-input-audit" --check ${2:+--quiet} || true', justfile_directory(), nested) } else { shell('printf "%s\n" "kache is off: keeping your RUSTC_WRAPPER" >&2') }
+kache_active := if kache_salt == "" { "" } else { kache_root }
 target_suffix := if kache_active != "" { "/kache" } else { "" }
 rust_toolchain := replace_regex(read("rust-toolchain.toml"), '(?s)^.*\nchannel = "([^"]+)".*$', '$1')
 kache_image := if env("CROSS_COMPILE", "") == "wasm32-unknown-emscripten" { "wasm-" } else { "" }
 export TREETIME_KACHE_ROOT := kache_root
 export KACHE_CONFIG := if kache_active != "" { justfile_directory() / ".config/kache.toml" } else { env("KACHE_CONFIG", "") }
 export KACHE_HOST_CONFIG := if kache_active != "" { "" } else { env("KACHE_HOST_CONFIG", "") }
+export KACHE_KEY_SALT := if kache_active != "" { kache_salt } else { env("KACHE_KEY_SALT", "") }
 export RUSTC_WRAPPER := if kache_active != "" { justfile_directory() / "dev/kache-rustc" } else if env("RUSTC_WRAPPER", "") == justfile_directory() / "dev/kache-rustc" { "" } else { env("RUSTC_WRAPPER", "") }
 export KACHE_CACHE_DIR := if kache_active != "" { kache_active / (kache_image + "build-" + rust_toolchain) } else { env("KACHE_CACHE_DIR", "") }
 lint_kache_env := if kache_active != "" { "KACHE_CACHE_DIR=" + quote(kache_active / (kache_image + "clippy-" + rust_toolchain)) } else { "" }

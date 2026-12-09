@@ -8,34 +8,44 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
 
-test_cache_complete_audit_opens_gate() {
+test_cache_complete_audit_opens_gate_with_the_key_salt() {
   prepare_audit
-  cmd_check "" >stdout 2>stderr
-  assert_eq "|" "$(<stdout)|$(<stderr)"
+  cmd_check "" >stdout 2>stderr || fail "check failed: $(<stderr)"
+  [[ "$(<stdout)" =~ ^[0-9a-f]{64}$ ]] || fail "no key salt on stdout: $(<stdout)"
+  assert_eq "$(key_salt)|" "$(<stdout)|$(<stderr)"
+}
+
+test_cache_key_salt_follows_tool_pins_and_not_dependencies() {
+  prepare_audit
+  local before after_lock after_pin
+  before="$(key_salt)"
+  printf 'changed\n' >>Cargo.lock
+  after_lock="$(key_salt)"
+  printf 'changed\n' >>.config/mise.lock
+  after_pin="$(key_salt)"
+  assert_eq "${before}" "${after_lock}"
+  [[ "${after_pin}" != "${before}" ]] || fail "a tool pin change kept the key salt"
 }
 
 test_cache_unreviewed_finding_closes_gate() {
   prepare_audit
   printf '\n[[finding]]\nreview = ""\n' >>"${RECORD}"
   refresh_approval
-  cmd_check "" >stdout 2>stderr
-  assert_eq "1" "$(<stdout)"
-  assert_eq "1" "$(wc -l <stderr | tr -d ' ')"
+  assert_gate_closed "a finding has no review"
 }
 
 test_cache_ordinary_source_change_keeps_gate_open() {
   prepare_audit
   mkdir -p src
   printf 'ordinary source\n' >src/lib.rs
-  cmd_check "" >stdout 2>stderr
-  assert_eq "|" "$(<stdout)|$(<stderr)"
+  cmd_check "" >stdout 2>stderr || fail "check failed: $(<stderr)"
+  assert_eq "" "$(<stderr)"
 }
 
 test_cache_review_change_closes_gate() {
   prepare_audit
   printf '\n[[finding]]\nreview = "Reviewed input"\n' >>"${RECORD}"
-  cmd_check "" >stdout 2>stderr
-  assert_eq "1" "$(<stdout)"
+  assert_gate_closed "a manifest, tool pin, Cargo or kache configuration, the auditor, or a build script or proc macro of the workspace changed"
 }
 
 test_cache_check_needs_no_json_or_toml_tools() {
@@ -47,8 +57,8 @@ test_cache_check_needs_no_json_or_toml_tools() {
   # shellcheck disable=SC2329 # Fail if the sourced check calls the tool.
   yq() { fail "check called yq"; }
   export -f jq yq
-  cmd_check "" >stdout 2>stderr
-  assert_eq "|" "$(<stdout)|$(<stderr)"
+  cmd_check "" >stdout 2>stderr || fail "check failed: $(<stderr)"
+  assert_eq "" "$(<stderr)"
 }
 
 test_cache_source_inside_other_repository_uses_own_root() {
@@ -66,32 +76,33 @@ test_cache_successful_audit_opens_gate_and_tracks_workspace_sources() {
   prepare_audit
   FAKE_MEMBER=true
   cmd_audit 1 >stdout 2>stderr || fail "audit failed"
-  cmd_check "" >stdout 2>stderr
-  assert_eq "|" "$(<stdout)|$(<stderr)"
+  cmd_check "" >stdout 2>stderr || fail "check failed: $(<stderr)"
   printf 'changed\n' >>build.rs
-  cmd_check "" >stdout 2>stderr
-  assert_eq "1" "$(<stdout)"
+  assert_gate_closed "a manifest, tool pin, Cargo or kache configuration, the auditor, or a build script or proc macro of the workspace changed"
 }
 
 test_cache_workspace_source_change_closes_gate() {
   prepare_audit
   printf 'changed\n' >>build.rs
-  cmd_check "" >stdout 2>stderr
-  assert_eq "1" "$(<stdout)"
+  assert_gate_closed "a manifest, tool pin, Cargo or kache configuration, the auditor, or a build script or proc macro of the workspace changed"
 }
 
 test_cache_tool_pin_change_closes_gate() {
   prepare_audit
   printf 'changed\n' >>.config/mise.lock
-  cmd_check "" >stdout 2>stderr
-  assert_eq "1" "$(<stdout)"
+  assert_gate_closed "a manifest, tool pin, Cargo or kache configuration, the auditor, or a build script or proc macro of the workspace changed"
 }
 
-test_cache_missing_record_closes_gate_without_failure() {
+test_cache_lockfile_change_closes_gate() {
+  prepare_audit
+  printf 'changed\n' >>Cargo.lock
+  assert_gate_closed "Cargo.lock changed"
+}
+
+test_cache_missing_record_closes_gate() {
   prepare_audit
   rm -- "${RECORD}"
-  cmd_check "" >stdout 2>stderr
-  assert_eq "1" "$(<stdout)"
+  assert_gate_closed "the record is missing"
 }
 
 test_cache_unusable_kache_store_turns_kache_off() {
@@ -137,6 +148,13 @@ test_cache_container_lock_is_inside_mount() {
   with_bun_cache_lock printf '%s\n' install >stdout
   assert_eq $'install\n--backend=copyfile' "$(<stdout)"
   [[ -f "${BUN_INSTALL_CACHE_DIR}/.install.lock" ]] || fail "install lock is outside the mount"
+}
+
+assert_gate_closed() {
+  local status=0
+  cmd_check "" >stdout 2>stderr || status=$?
+  assert_eq "1|" "${status}|$(<stdout)"
+  assert_eq "dev/kache-input-audit.toml does not match the build inputs (${1}), so builds run without kache: run just kache-input-audit, review each new finding in the record, and commit it with the change" "$(<stderr)"
 }
 
 prepare_cache_env() {
