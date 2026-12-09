@@ -1,10 +1,11 @@
 # Record of dev/kache-input-audit: the code that runs during the build and
 # reads inputs that kache cannot see. Written by just kache-input-audit;
 # edit only the review texts. Missing or changed input fingerprints
-# keep compiler caching off until a complete audit succeeds.
+# keep compiler caching off and fail just check until a complete audit
+# succeeds.
 
-cargo_lock_sha256 = "c17e8691986053b35cd85cc18049f0578e47fd273cd7dcffc0d79ad002931665"
-inputs_sha256 = "1554818d7a8676e5092c5b6617869c7a23f8d6507b799e28099eb38a824d5f71"
+cargo_lock_sha256 = "a88610c69fa228e1743367a3b0dba605735f5d16f5d253a05a3245c132379f96"
+inputs_sha256 = "0a1545f1613f98f5c510c82732dbc0c11d75026411c61c6552873f6c649150ff"
 audited_units = 236
 workspace_inputs = [
   "packages/app-commands/build.rs",
@@ -195,7 +196,7 @@ version = "0.14.1"
 source = "registry"
 role = "build-time library"
 reads = ["env PROTOC", "env PROTOC_INCLUDE", "files"]
-review = "Used by the build script of util-usher-mat. It reads PROTOC and PROTOC_INCLUDE without declaring them, and the .proto files, which it declares. Nothing sets PROTOC; protoc comes from PATH at the version of .config/mise.lock, and a protoc update with an unchanged path gives a stale result until the store changes, see kb/issues/N-dev-kache-input-audit-dependency-findings.md."
+review = "Used by the build script of util-usher-mat. It reads PROTOC and PROTOC_INCLUDE without declaring them, and the .proto files, which it declares. Nothing sets PROTOC; protoc comes from PATH at the version of .config/mise.lock, which the kache key salt covers, so a protoc update gives every compile a new key."
 
 [[finding]]
 package = "rayon-core"

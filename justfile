@@ -50,7 +50,9 @@ cache_env := if env("DEV_KACHE", "") != "1" { "" } else if container != "" { "" 
 # the tool pins and the Cargo and kache configuration, so a tool update gives
 # every compile a new key, and kache evicts the old entries at its size limit.
 #
-# DEV_KACHE=1 enables audited kache builds in separate target folders.
+# DEV_KACHE=1 enables audited kache builds in separate target folders: only
+# while dev/kache-input-audit.toml matches the build inputs, which `just check`
+# requires (kache-input-audit-check).
 kache_root := if cache_env != "" { replace_regex(cache_env, '(?s)^(?:.*\n)?TREETIME_KACHE_ROOT=([^\n]*).*$', '$1') } else { env("TREETIME_KACHE_ROOT", "") }
 kache_salt := if env("DEV_KACHE", "") != "1" { "" } else if kache_root == "" { "" } else if env("RUSTC_WRAPPER", "") == "" { shell('"$1/dev/kache-input-audit" --check ${2:+--quiet} || true', justfile_directory(), nested) } else if env("RUSTC_WRAPPER", "") == justfile_directory() / "dev/kache-rustc" { shell('"$1/dev/kache-input-audit" --check ${2:+--quiet} || true', justfile_directory(), nested) } else { shell('printf "%s\n" "kache is off: keeping your RUSTC_WRAPPER" >&2') }
 kache_active := if kache_salt == "" { "" } else { kache_root }
@@ -144,14 +146,14 @@ react_pin_reason := "Auspice runs in-process and is verified only on React 19"
 
 # Groups of the full gate, one CI job each (`just check-group <group>`). Hawk
 # needs a second full compilation and runs locally only.
-checks_format := "fmt-check-rs fmt-check-ts fmt-check-other lint-shell lint-docker lint-workflows deny shear fixtures-check prebuilt-libs-check"
+checks_format := "fmt-check-rs fmt-check-ts fmt-check-other lint-shell lint-docker lint-workflows deny shear fixtures-check prebuilt-libs-check kache-input-audit-check"
 checks_clippy := "lint-rs lint-wasm lint-wasm-mt"
 checks_dylint := "dylint"
 checks_tests := "test-rs test-wasm test-preview-comments"
 checks_generated := "generated-check"
 checks_typescript := "typecheck lint-ts knip test-ts"
 checks_hawk := "hawk"
-check_fast := "fmt-check-rs fmt-check-ts fmt-check-other lint-rs lint-wasm lint-wasm-mt lint-ts typecheck fixtures-check"
+check_fast := "fmt-check-rs fmt-check-ts fmt-check-other lint-rs lint-wasm lint-wasm-mt lint-ts typecheck fixtures-check kache-input-audit-check"
 check_full := checks_format + " " + checks_clippy + " " + checks_dylint + " " + checks_tests + " " + checks_generated + " " + checks_typescript + " " + checks_hawk
 lint_fast := "lint-rs lint-wasm lint-wasm-mt lint-ts"
 lint_full := "lint-rs lint-wasm lint-wasm-mt lint-ts typecheck dylint hawk knip deny shear lint-shell lint-docker lint-workflows"
@@ -172,7 +174,7 @@ alias lf := lint-fix
 alias f := fmt
 alias fc := fmt-check
 
-# Fast checks: formatting, clippy, TypeScript types and lints, fixture registry, in parallel
+# Fast checks: formatting, clippy, TypeScript types and lints, fixture registry, kache input audit record, in parallel
 [group("check")]
 check: _js
     JS_READY=1 dev/run-checks {{ check_fast }}
@@ -750,7 +752,7 @@ why crate *args:
 deps-update *args:
     {{ cargo_min_age }} update "$@"
     just deps-age
-    if [[ "${DEV_KACHE:-}" == 1 ]]; then just kache-input-audit; fi
+    just kache-input-audit
 
 # Upgrade the Rust dependency pins to the newest releases at least 7 days old (main checkout only)
 [confirm("Upgrade the Rust dependency pins and rewrite Cargo.lock?")]
@@ -759,7 +761,7 @@ deps-upgrade *args: _main-checkout
     cargo upgrade --pinned --incompatible --recursive "$@"
     {{ cargo_min_age }} update
     just deps-age
-    if [[ "${DEV_KACHE:-}" == 1 ]]; then just kache-input-audit; fi
+    just kache-input-audit
 
 # Upgrade the named JavaScript packages to their newest releases at least 7 days old (main checkout only)
 [group("deps")]
@@ -770,6 +772,11 @@ deps-upgrade-ts +packages: _main-checkout
 [group("deps")]
 kache-input-audit *args:
     dev/kache-input-audit "$@"
+
+# Fail when dev/kache-input-audit.toml does not match Cargo.lock, the manifests, the tool pins, or the Cargo and kache configuration, or a finding has no review; the fix is just kache-input-audit and a review of each new finding
+[group("deps")]
+kache-input-audit-check:
+    dev/kache-input-audit --check >/dev/null
 
 # Fail when a crate in Cargo.lock was published less than 7 days ago (network)
 [group("deps")]
