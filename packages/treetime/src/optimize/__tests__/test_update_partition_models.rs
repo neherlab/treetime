@@ -23,7 +23,7 @@ mod tests {
   #[rstest]
   #[case::free_mean_below_one(              [10, 50],  [100, 200])]
   #[case::free_mean_above_one(              [60, 100], [100, 200])]
-  #[case::first_guess_beyond_a_local_maximum([150, 50], [1000, 200])]
+  #[case::maximum_past_an_inflection_point( [30, 60],  [1000, 100])]
   #[trace]
   fn test_update_partition_models_maximizes_the_log_lh_under_a_unit_site_weighted_mean(
     #[case] differences: [usize; 2],
@@ -194,8 +194,10 @@ mod tests {
     use crate::partition::set::PartitionSet;
     use crate::test_utils::{leaf_seq_inputs, ranged_partition_set, sequence_source};
     use eyre::Report;
-    use ndarray::Array1;
+    use ndarray::{Array1, array};
+    use ordered_float::OrderedFloat;
     use rand::{Rng, RngExt};
+    use std::f64::consts::GOLDEN_RATIO;
     use std::num::NonZeroUsize;
     use treetime_graph::graph::Graph;
     use treetime_graph::key_map::EdgeMap;
@@ -205,6 +207,8 @@ mod tests {
     use treetime_utils::sync::random::get_random_number_generator;
 
     const CHERRY: &str = "(A:0.1,B:0.2)R;";
+    const ORACLE_GRID: usize = 100_000;
+    const ORACLE_REFINEMENTS: usize = 200;
     pub(super) const CHERRY_LENGTHS: [f64; 2] = [0.1, 0.2];
     const SIMULATION_SEED: u64 = 20261204;
     const BASES: [u8; 4] = *b"ACGT";
@@ -288,39 +292,37 @@ mod tests {
 
     pub(super) fn jc69_cherry_constrained_rates(differences: [usize; 2], sites: [usize; 2]) -> Array1<f64> {
       let weights = sites.map(ToF64Exact::to_f64_exact);
-      let excess = |multiplier: f64| -> f64 {
-        let weighted: f64 = (0..2)
-          .map(|p| weights[p] * jc69_cherry_rate_at(differences[p], sites[p], multiplier))
-          .sum();
-        weighted - weights.iter().sum::<f64>()
+      let total = weights[0] + weights[1];
+      let second_rate = |first: f64| (total - weights[0] * first) / weights[1];
+      let log_lh = |first: f64| {
+        jc69_cherry_log_lh(differences[0], sites[0], first)
+          + jc69_cherry_log_lh(differences[1], sites[1], second_rate(first))
       };
-      let (mut positive, mut negative) = (-0.39, 10.0);
-      for _ in 0..200 {
-        let middle = f64::midpoint(positive, negative);
-        if excess(middle) > 0.0 {
-          positive = middle;
+      let upper = total / weights[0];
+      let width = upper / ORACLE_GRID.to_f64_exact();
+      let best = (1..ORACLE_GRID)
+        .max_by_key(|&index| OrderedFloat(log_lh(index.to_f64_exact() * width)))
+        .unwrap_or(1)
+        .to_f64_exact();
+      let (mut lower, mut upper) = ((best - 1.0) * width, (best + 1.0) * width);
+      for _ in 0..ORACLE_REFINEMENTS {
+        let inner_lower = upper - (upper - lower) / GOLDEN_RATIO;
+        let inner_upper = lower + (upper - lower) / GOLDEN_RATIO;
+        if log_lh(inner_lower) < log_lh(inner_upper) {
+          lower = inner_lower;
         } else {
-          negative = middle;
+          upper = inner_upper;
         }
       }
-      let multiplier = f64::midpoint(positive, negative);
-      (0..2)
-        .map(|p| jc69_cherry_rate_at(differences[p], sites[p], multiplier))
-        .collect()
+      let first = f64::midpoint(lower, upper);
+      array![first, second_rate(first)]
     }
 
-    fn jc69_cherry_rate_at(differences: usize, sites: usize, multiplier: f64) -> f64 {
+    fn jc69_cherry_log_lh(differences: usize, sites: usize, rate: f64) -> f64 {
       let total_length: f64 = CHERRY_LENGTHS.iter().sum();
-      let p_distance = differences.to_f64_exact() / sites.to_f64_exact();
-      let a = 12.0 * total_length + 9.0 * multiplier;
-      let b = 4.0 * total_length * (4.0 * p_distance - 3.0) - 6.0 * multiplier;
-      let c = -3.0 * multiplier;
-      let discriminant = b * b - 4.0 * a * c;
-      if discriminant < 0.0 {
-        return f64::INFINITY;
-      }
-      let decay = (-b + discriminant.sqrt()) / (2.0 * a);
-      -0.75 * decay.ln() / total_length
+      let decay = (-4.0 / 3.0 * rate * total_length).exp();
+      (sites - differences).to_f64_exact() * (0.25 + 0.75 * decay).ln()
+        + differences.to_f64_exact() * (0.25 - 0.25 * decay).ln()
     }
 
     pub(super) fn ratio_standard_error(rates: [f64; 2], lengths: [f64; 2], sites: usize) -> f64 {

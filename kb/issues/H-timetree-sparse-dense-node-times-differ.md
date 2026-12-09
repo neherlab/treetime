@@ -63,4 +63,3 @@ The two datasets with the smallest and a large difference also differ in their a
 The sparse backend is the default of every run ([N-representation-infer-dense-stub.md](N-representation-infer-dense-stub.md)), and the dense backend is its independent oracle. These issues show the two backends disagreeing on default settings and may share one cause.
 
 - [H-ancestral-sparse-dense-internal-residues-diverge.md](H-ancestral-sparse-dense-internal-residues-diverge.md)
-- [M-ancestral-sparse-root-invariance.md](M-ancestral-sparse-root-invariance.md)

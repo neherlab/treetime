@@ -15,7 +15,7 @@ A failed leaf setup leaves no partial state: `fn attach_seqs_to_graph()` takes t
 
 - Multiple partitions and larger leaf sets are not exercised directly: both thread-count tests use the same four-leaf tree and one partition.
 - No automated check compares real-dataset outputs across thread counts.
-- Existing dense-sparse and sparse root-invariance defects limit the strength of broader representation properties.
+- The dense-sparse divergence of internal residues on gapped data limits the strength of broader representation properties.
 
 ## Research required
 
@@ -23,5 +23,5 @@ Define the intended validation contract before adding tests. The contract should
 
 ## Related issues
 
-- [M-ancestral-sparse-root-invariance.md](M-ancestral-sparse-root-invariance.md)
+- [H-ancestral-sparse-dense-internal-residues-diverge.md](H-ancestral-sparse-dense-internal-residues-diverge.md)
 - [N-ancestral-fitch-site-classification-parallel-scaling-unverified.md](N-ancestral-fitch-site-classification-parallel-scaling-unverified.md)

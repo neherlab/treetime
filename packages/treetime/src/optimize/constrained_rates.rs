@@ -1,26 +1,21 @@
-use crate::gtr::expanding_bracket::{SearchRange, minimize_with_expanding_bracket};
-use crate::gtr::refinement::ln_rate_range;
 use crate::partition::marginal::reconstruction::ReconstructionRef;
 use crate::partition::set::PartitionSet;
 use crate::progress::LogSink;
-use crate::{make_internal_error, make_internal_report, make_report, progress_info, progress_warn};
-use argmin::core::{CostFunction, Error, Executor, State};
-use argmin::solver::brent::BrentRoot;
+use crate::{make_internal_error, make_internal_report, progress_info, progress_warn};
 use eyre::{Report, WrapErr};
 use itertools::{Itertools, izip};
-use ordered_float::OrderedFloat;
-use std::cell::RefCell;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::EdgeMap;
 use treetime_utils::cast::ToF64Exact;
 
-const RATE_SEARCH_STEP: f64 = 0.05;
-const RATE_SEARCH_ABS_TOL: f64 = 1e-8;
-const MEAN_TOLERANCE: f64 = 1e-7;
-const MEAN_WARNING: f64 = 1e-4;
-const MULTIPLIER_REL_TOL: f64 = 1e-8;
-const MAX_ROOT_ITERATIONS: u64 = 10;
-const MAX_BRACKET_EXPANSIONS: usize = 40;
+const DIFFERENCE_STEP: f64 = 1e-4;
+const MAX_RELATIVE_STEP: f64 = 0.5;
+const CURVATURE_FLOOR: f64 = 1e-12;
+const SUFFICIENT_INCREASE: f64 = 1e-4;
+const GAIN_TOLERANCE: f64 = 1e-9;
+const GAIN_WARNING: f64 = 1e-3;
+const MAX_ITERATIONS: usize = 100;
+const MAX_HALVINGS: usize = 50;
 
 pub(crate) fn fit_rates_at_unit_mean(
   graph: &Graph,
@@ -31,20 +26,21 @@ pub(crate) fn fit_rates_at_unit_mean(
   let fit = RateProblem::new(&partitions, graph, branch_lengths)?
     .solve()
     .wrap_err("When fitting the relative rates of the partitions under a site-weighted mean of 1")?;
-  if fit.excess.abs() > MEAN_WARNING {
+  if fit.gain > GAIN_WARNING {
     progress_warn!(
       log,
-      "Model update: the search of the relative rates stopped with a site-weighted mean of {:.9} before the division to 1",
-      1.0 + fit.excess
+      "Model update: the search of the relative rates stopped after {} iterations, {:.3e} nats below the maximum that its last Newton step predicts",
+      fit.iterations,
+      fit.gain
     );
   }
   partitions.set_rates(&fit.rates)?;
   progress_info!(
     log,
-    "Model update: relative rates {} at the maximum under a site-weighted mean of 1 (multiplier {:.6e} per site, site-weighted mean {:.6} of the unconstrained fit)",
+    "Model update: relative rates {} at the maximum under a site-weighted mean of 1 (multiplier {:.6e} per site, {} Newton iterations)",
     fit.rates.iter().map(|rate| format!("{rate:.6}")).join(", "),
     fit.multiplier,
-    fit.free_mean
+    fit.iterations
   );
   Ok(partitions)
 }
@@ -52,8 +48,8 @@ pub(crate) fn fit_rates_at_unit_mean(
 struct RateFit {
   rates: Vec<f64>,
   multiplier: f64,
-  excess: f64,
-  free_mean: f64,
+  gain: f64,
+  iterations: usize,
 }
 
 struct RateProblem<'a> {
@@ -90,169 +86,204 @@ impl<'a> RateProblem<'a> {
       .iter()
       .map(|partition| partition.gtr().mu())
       .collect_vec();
-    let search = MultiplierSearch::new(self, starts);
-    let free_excess = search.excess_at(0.0)?;
-    let free_mean = 1.0 + free_excess;
-    if free_excess.abs() > MEAN_TOLERANCE {
-      let (lower, upper) = search.bracket(free_excess)?;
-      search.find_root(lower, upper)?;
+    let mut point = self.point_at(self.on_constraint(&starts)?)?;
+    let mut last = None;
+    for iteration in 1..=MAX_ITERATIONS {
+      let step = newton_step(&self.sites, &self.slopes_at(&point)?);
+      let next = self.line_search(&point, &step)?;
+      let stop = step.gain <= GAIN_TOLERANCE || next.is_none();
+      if let Some(next) = next {
+        point = next;
+      }
+      last = Some((step, iteration));
+      if stop {
+        break;
+      }
     }
-    let best = search.into_best()?;
+    let (step, iterations) = last.ok_or_else(|| make_internal_report!("The rate search ran no iteration"))?;
     Ok(RateFit {
-      rates: best.rates.iter().map(|rate| rate / (1.0 + best.excess)).collect(),
-      multiplier: best.multiplier,
-      excess: best.excess,
-      free_mean,
+      rates: self.on_constraint(&point.rates)?,
+      multiplier: step.multiplier,
+      gain: step.gain,
+      iterations,
     })
   }
 
-  fn rates_at(&self, multiplier: f64, starts: &[f64]) -> Result<Vec<f64>, Report> {
-    izip!(&self.partitions, &self.sites, starts)
-      .map(|(&partition, &sites, &start)| self.rate_at(partition, sites, multiplier, start))
+  fn on_constraint(&self, rates: &[f64]) -> Result<Vec<f64>, Report> {
+    let mean = izip!(&self.sites, rates).map(|(sites, rate)| sites * rate).sum::<f64>() / self.total_sites;
+    if !(mean.is_finite() && mean > 0.0) {
+      return make_internal_error!("The relative rates {rates:?} have the site-weighted mean {mean}");
+    }
+    Ok(rates.iter().map(|rate| rate / mean).collect())
+  }
+
+  fn point_at(&self, rates: Vec<f64>) -> Result<Point, Report> {
+    let log_lhs = izip!(&self.partitions, &rates)
+      .map(|(&partition, &rate)| self.log_lh(partition, rate))
+      .collect::<Result<Vec<_>, Report>>()?;
+    Ok(Point {
+      total: log_lhs.iter().sum(),
+      rates,
+      log_lhs,
+    })
+  }
+
+  fn slopes_at(&self, point: &Point) -> Result<Vec<Slope>, Report> {
+    izip!(&self.partitions, &point.rates, &point.log_lhs)
+      .map(|(&partition, &rate, &log_lh)| {
+        let step = DIFFERENCE_STEP * rate;
+        let up = self.log_lh(partition, rate + step)?;
+        let down = self.log_lh(partition, rate - step)?;
+        let slope = Slope {
+          first: (up - down) / (2.0 * step),
+          second: (up - 2.0 * log_lh + down) / (step * step),
+        };
+        if !(slope.first.is_finite() && slope.second.is_finite()) {
+          return make_internal_error!(
+            "The log-likelihood of a partition has no finite derivatives at the relative rate {rate}: {slope:?}"
+          );
+        }
+        Ok(slope)
+      })
       .collect()
   }
 
-  fn rate_at(&self, partition: ReconstructionRef<'_>, sites: f64, multiplier: f64, start: f64) -> Result<f64, Report> {
-    let full = ln_rate_range(start);
-    let upper = if multiplier < 0.0 {
-      full.upper.min((self.total_sites / sites).ln())
-    } else {
-      full.upper
-    };
-    let range = SearchRange {
-      upper,
-      step: RATE_SEARCH_STEP,
-      abs_tol: RATE_SEARCH_ABS_TOL,
-      ..full
-    };
-    let minimum = minimize_with_expanding_bracket(&range, start.ln(), None, |ln_rate| {
-      let rate = ln_rate.exp();
-      Ok(multiplier * sites * rate - partition.rate_log_lh(rate, self.graph, self.branch_lengths)?.value())
-    })?;
-    Ok(minimum.x.exp())
+  fn line_search(&self, point: &Point, step: &Step) -> Result<Option<Point>, Report> {
+    let mut fraction = largest_fraction(&point.rates, &step.direction);
+    for _ in 0..MAX_HALVINGS {
+      let rates = izip!(&point.rates, &step.direction)
+        .map(|(rate, change)| rate + fraction * change)
+        .collect_vec();
+      let trial = self.point_at(rates)?;
+      if trial.total >= point.total + SUFFICIENT_INCREASE * fraction * step.slope {
+        return Ok(Some(trial));
+      }
+      fraction /= 2.0;
+    }
+    Ok(None)
   }
 
-  fn excess(&self, rates: &[f64]) -> f64 {
-    let weighted: f64 = izip!(&self.sites, rates).map(|(sites, rate)| sites * rate).sum();
-    weighted / self.total_sites - 1.0
-  }
-
-  fn exposure(&self) -> f64 {
-    self.branch_lengths.values().sum()
+  fn log_lh(&self, partition: ReconstructionRef<'_>, rate: f64) -> Result<f64, Report> {
+    Ok(partition.rate_log_lh(rate, self.graph, self.branch_lengths)?.value())
   }
 }
 
-struct MultiplierSearch<'p, 'a> {
-  problem: &'p RateProblem<'a>,
-  evaluations: RefCell<Vec<Evaluation>>,
-  error: RefCell<Option<Report>>,
+struct Point {
+  rates: Vec<f64>,
+  log_lhs: Vec<f64>,
+  total: f64,
+}
+
+fn newton_step(sites: &[f64], slopes: &[Slope]) -> Step {
+  let curvatures = if concave_on_the_constraint(sites, slopes) {
+    slopes.iter().map(|slope| -slope.second).collect_vec()
+  } else {
+    let floor = CURVATURE_FLOOR * slopes.iter().map(|slope| slope.second.abs()).fold(0.0, f64::max);
+    if !floor.is_normal() {
+      return Step::none(sites.len());
+    }
+    slopes.iter().map(|slope| slope.second.abs().max(floor)).collect_vec()
+  };
+  let weighted_slopes: f64 = izip!(sites, slopes, &curvatures)
+    .map(|(sites, slope, curvature)| sites * slope.first / curvature)
+    .sum();
+  let weighted_sites: f64 = izip!(sites, &curvatures)
+    .map(|(sites, curvature)| sites * sites / curvature)
+    .sum();
+  let multiplier = weighted_slopes / weighted_sites;
+  let direction = izip!(sites, slopes, &curvatures)
+    .map(|(sites, slope, curvature)| (slope.first - multiplier * sites) / curvature)
+    .collect_vec();
+  let slope: f64 = izip!(slopes, &direction)
+    .map(|(slope, change)| slope.first * change)
+    .sum();
+  Step {
+    direction,
+    multiplier,
+    slope,
+    gain: slope / 2.0,
+  }
+}
+
+fn concave_on_the_constraint(sites: &[f64], slopes: &[Slope]) -> bool {
+  if !slopes.iter().all(|slope| slope.second.is_normal()) {
+    return false;
+  }
+  match slopes.iter().filter(|slope| slope.second > 0.0).count() {
+    0 => true,
+    1 => {
+      izip!(sites, slopes)
+        .map(|(sites, slope)| sites * sites / slope.second)
+        .sum::<f64>()
+        > 0.0
+    },
+    _ => false,
+  }
+}
+
+fn largest_fraction(rates: &[f64], direction: &[f64]) -> f64 {
+  izip!(rates, direction)
+    .filter(|&(_, change)| change.abs() > 0.0)
+    .map(|(rate, change)| MAX_RELATIVE_STEP * rate / change.abs())
+    .fold(1.0, f64::min)
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Slope {
+  first: f64,
+  second: f64,
 }
 
 #[derive(Clone, Debug)]
-struct Evaluation {
+struct Step {
+  direction: Vec<f64>,
   multiplier: f64,
-  rates: Vec<f64>,
-  excess: f64,
+  slope: f64,
+  gain: f64,
 }
 
-impl<'p, 'a> MultiplierSearch<'p, 'a> {
-  fn new(problem: &'p RateProblem<'a>, starts: Vec<f64>) -> Self {
-    let start = Evaluation {
-      multiplier: f64::NAN,
-      excess: problem.excess(&starts),
-      rates: starts,
-    };
+impl Step {
+  fn none(partitions: usize) -> Self {
     Self {
-      problem,
-      evaluations: RefCell::new(vec![start]),
-      error: RefCell::new(None),
+      direction: vec![0.0; partitions],
+      multiplier: 0.0,
+      slope: 0.0,
+      gain: 0.0,
     }
-  }
-
-  fn excess_at(&self, multiplier: f64) -> Result<f64, Report> {
-    if let Some(known) = self
-      .evaluations
-      .borrow()
-      .iter()
-      .find(|evaluation| evaluation.multiplier.to_bits() == multiplier.to_bits())
-    {
-      return Ok(known.excess);
-    }
-    let starts = {
-      let evaluations = self.evaluations.borrow();
-      evaluations
-        .iter()
-        .find(|evaluation| evaluation.multiplier.to_bits() == 0.0_f64.to_bits())
-        .or_else(|| evaluations.first())
-        .map(|evaluation| evaluation.rates.clone())
-        .ok_or_else(|| make_report!("The rate search has no starting rates"))?
-    };
-    let rates = self.problem.rates_at(multiplier, &starts)?;
-    let excess = self.problem.excess(&rates);
-    self.evaluations.borrow_mut().push(Evaluation {
-      multiplier,
-      rates,
-      excess,
-    });
-    Ok(excess)
-  }
-
-  fn bracket(&self, free_excess: f64) -> Result<(f64, f64), Report> {
-    let guess = self.problem.exposure() * free_excess;
-    if !guess.is_normal() {
-      return make_internal_error!(
-        "The rate fit needs a positive total branch length, but the multiplier guess is {guess} for a site-weighted mean of {}",
-        1.0 + free_excess
-      );
-    }
-    let (mut inner, mut outer) = (0.0, guess);
-    for _ in 0..MAX_BRACKET_EXPANSIONS {
-      if self.excess_at(outer)? * free_excess <= 0.0 {
-        return Ok((inner, outer));
-      }
-      (inner, outer) = (outer, 2.0 * outer);
-    }
-    Err(make_report!(
-      "No multiplier up to {outer:.6e} per site brings the site-weighted mean of the rates from {:.6} to 1",
-      1.0 + free_excess
-    ))
-  }
-
-  fn find_root(&self, lower: f64, upper: f64) -> Result<(), Report> {
-    let tol = MULTIPLIER_REL_TOL * lower.abs().max(upper.abs());
-    let result = Executor::new(self, BrentRoot::new(lower, upper, tol))
-      .configure(|state| state.max_iters(MAX_ROOT_ITERATIONS).target_cost(MEAN_TOLERANCE))
-      .run();
-    if let Some(error) = self.error.borrow_mut().take() {
-      return Err(error);
-    }
-    let result = result.map_err(|error| make_report!("The root search of the multiplier failed: {error}"))?;
-    if result.state().get_best_param().is_none() {
-      return make_internal_error!("The root search of the multiplier finished without a best multiplier");
-    }
-    Ok(())
-  }
-
-  fn into_best(self) -> Result<Evaluation, Report> {
-    self
-      .evaluations
-      .into_inner()
-      .into_iter()
-      .skip(1)
-      .min_by_key(|evaluation| OrderedFloat(evaluation.excess.abs()))
-      .ok_or_else(|| make_internal_report!("The rate search evaluated no multiplier"))
   }
 }
 
-impl CostFunction for &MultiplierSearch<'_, '_> {
-  type Param = f64;
-  type Output = f64;
+#[cfg(test)]
+mod tests {
+  use super::{Slope, newton_step};
+  use treetime_utils::pretty_assert_abs_diff_eq;
 
-  fn cost(&self, multiplier: &Self::Param) -> Result<Self::Output, Error> {
-    self.excess_at(*multiplier).map_err(|report| {
-      let message = format!("{report:#}");
-      self.error.borrow_mut().get_or_insert(report);
-      Error::msg(message)
-    })
+  #[test]
+  fn test_newton_step_ascends_along_the_constraint_where_two_log_likelihoods_are_convex() {
+    let sites = [100.0, 200.0, 300.0];
+    let slopes = [
+      Slope {
+        first: -2.0,
+        second: 40.0,
+      },
+      Slope {
+        first: 3.0,
+        second: 10.0,
+      },
+      Slope {
+        first: -1.0,
+        second: -500.0,
+      },
+    ];
+
+    let step = newton_step(&sites, &slopes);
+
+    let change_of_the_weighted_sum: f64 = sites
+      .iter()
+      .zip(&step.direction)
+      .map(|(sites, change)| sites * change)
+      .sum();
+    pretty_assert_abs_diff_eq!(0.0, change_of_the_weighted_sum, epsilon = 1e-9);
+    assert!(step.slope > 0.0, "the step descends: {step:?}");
   }
 }

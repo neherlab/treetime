@@ -30,18 +30,20 @@ With gamma categories, round 1 of the same run spent 6.4 s on the counts and 15.
 
 ### Constrained rate fit
 
-The rate step now fits the rates at the maximum under a site-weighted mean of 1, with a search over a multiplier that runs one rate search per partition for each multiplier, 4 multipliers per round on the dengue run without gamma. The four runs below ran at the same time on one loaded host, so only the ratios count:
+The rate step fits the rates at the maximum under a site-weighted mean of 1 with Newton steps on the plane of the constraint. Each step evaluates the log-likelihood of each partition twice for the central differences and at least once for the line search, and the runs below need 2 to 4 steps per round. The search over a multiplier that the Newton steps replaced ran one rate search per partition for each multiplier, with 4 to 12 multipliers per round.
 
-| Dataset | s/round before | s/round after | Update s/round before | Update s/round after |
+Model update, from "Updating the substitution models" to the log line of the rate step, both versions at the same time on one loaded host (the multiplier search before, the Newton steps after; `--max-iter 6`). Round 1 has the same input in both versions; later rounds differ, because the version before also fitted the clock rate on the grid peaks of the edges:
+
+| Dataset | Round 1 before, s | Round 1 after, s | Rounds 1 to 6 after, s | Time inference after, s |
 | --- | --- | --- | --- | --- |
-| `data/dengue/2000`, codon positions | 9.4 | 20.0 | 6.1 | 15.6 |
-| same, `--gamma-categories 4` | 110 | 511 (rounds 1 to 3) | 31 | 421 |
+| `data/flu/h3n2/500/timetree-srd06.yaml` with `--gamma-categories 1` | 21.8 | 0.6 | 0.6 to 1.5 | 0.9 to 1.4 |
+| same, with the 4 gamma rate categories of the config | 61.3 | 10.9 | 6.1 to 10.9 | 4.1 to 6.9 |
 
-The gamma run used up to 32 multipliers per round, because its log-likelihood stepped by about 1e-4 nats in μ through the threshold fold of sparse messages; the search now stops after 10. Since the likelihood pass folds a site only above 1 - 1e-15, the log-likelihood is smooth, rounds 1 and 2 need 9 and 8 multipliers, and later rounds reach the limit for another reason ([M-timetree-rate-step-stops-off-the-unit-mean-in-later-gamma-rounds.md](M-timetree-rate-step-stops-off-the-unit-mean-in-later-gamma-rounds.md)). The exact fold makes each multiplier about 1.5 times as expensive: in round 1 of two concurrent runs on a quiet host, the rate step took 88 s for 6 multipliers with the fold at 1 - 1e-4 and 204 s for 9 multipliers with the fold at 1 - 1e-15.
+In round 2 of the gamma run, the 7.5 s of the update split into 2.6 s for the counts, the GTR fit and the α step of `codon-12`, 2.1 s for the α step of `codon-3`, and 2.9 s for the rate step. On `data/dengue/2000` with codon positions, the update takes 14 to 31 s per round without gamma rate categories, against 6 to 14 s of time inference, and 60 to 112 s with `--gamma-categories 4`, against 140 to 199 s of time inference (10 rounds each).
 
 ## Fix
 
-Fewer likelihood evaluations per rate search (a start from the rate that the last two multipliers predict, a wider tolerance where the likelihood is noisy) and a cheaper count of expected transitions.
+Fewer likelihood evaluations per step: derivatives of each partition's log-likelihood in μ from the edge contributions of one pass instead of three passes of central differences, the partitions evaluated in parallel, and a cheaper count of expected transitions.
 
 ## Validation
 
