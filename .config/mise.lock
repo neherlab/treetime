@@ -339,32 +339,32 @@ url_api = "https://api.github.com/repos/kucherenko/jscpd/releases/assets/5650856
 provenance = "github-attestations"
 
 [[tools."github:kunobi-ninja/kache"]]
-version = "2.4.0"
+version = "2.5.1"
 backend = "github:kunobi-ninja/kache"
-specifiers = ["2.4.0"]
+specifiers = ["2.5.1"]
 
 [tools."github:kunobi-ninja/kache"."platforms.linux-arm64"]
-checksum = "sha256:061e02232ba1b5f64a0bb3b8e1cdb97cd2dff12932a1522666e32671f8182aae"
-url = "https://github.com/kunobi-ninja/kache/releases/download/v2.4.0/kache-aarch64-unknown-linux-musl.tar.gz"
-url_api = "https://api.github.com/repos/kunobi-ninja/kache/releases/assets/795652235"
+checksum = "sha256:183f6c69006fe37741bd0c2deb56747815349f7760695262dbca71b1bb83de93"
+url = "https://github.com/kunobi-ninja/kache/releases/download/v2.5.1/kache-aarch64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/kunobi-ninja/kache/releases/assets/843157037"
 provenance = "github-attestations"
 
 [tools."github:kunobi-ninja/kache"."platforms.linux-x64"]
-checksum = "sha256:6dc5feb2fdcc982538869bc0d0f63ad0da2c8f1a2c22649e7707ff4eb4dbaab7"
-url = "https://github.com/kunobi-ninja/kache/releases/download/v2.4.0/kache-x86_64-unknown-linux-musl.tar.gz"
-url_api = "https://api.github.com/repos/kunobi-ninja/kache/releases/assets/795652429"
+checksum = "sha256:af8c4f205bde66cf650efd35d9d912f9d631e3a19cbe410850600186cb9d00f1"
+url = "https://github.com/kunobi-ninja/kache/releases/download/v2.5.1/kache-x86_64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/kunobi-ninja/kache/releases/assets/843157171"
 provenance = "github-attestations"
 
 [tools."github:kunobi-ninja/kache"."platforms.macos-arm64"]
-checksum = "sha256:547c95dc178d02d8db72a0b6217086dfc71d339640b072ccf9eece52a5f621f7"
-url = "https://github.com/kunobi-ninja/kache/releases/download/v2.4.0/kache-aarch64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/kunobi-ninja/kache/releases/assets/795652254"
+checksum = "sha256:012c57eb31c29f6ee29d575bf70a8fd5b27dce86a0c89447a40619b1c517a809"
+url = "https://github.com/kunobi-ninja/kache/releases/download/v2.5.1/kache-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/kunobi-ninja/kache/releases/assets/843157027"
 provenance = "github-attestations"
 
 [tools."github:kunobi-ninja/kache"."platforms.macos-x64"]
-checksum = "sha256:4e729f8836e669e33d60fcfaf4bd7db4806fe4a9feccb7bdaca47238445d70a3"
-url = "https://github.com/kunobi-ninja/kache/releases/download/v2.4.0/kache-x86_64-apple-darwin.tar.gz"
-url_api = "https://api.github.com/repos/kunobi-ninja/kache/releases/assets/795652387"
+checksum = "sha256:dcf87ab0ccaeba1402cac9b371c221ee507ec4e0eaab9399c42453a178fb8c8b"
+url = "https://github.com/kunobi-ninja/kache/releases/download/v2.5.1/kache-x86_64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/kunobi-ninja/kache/releases/assets/843157114"
 provenance = "github-attestations"
 
 [[tools."github:shenwei356/seqkit"]]

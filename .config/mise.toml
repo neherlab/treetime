@@ -45,7 +45,7 @@ yq = "4.53.6"
 "github:Boshen/cargo-shear" = "1.13.4"
 "github:astral-sh/hawk" = { version = "0.1.14", exe = "cargo-hawk" }
 "github:kucherenko/jscpd" = "5.2.1"
-"github:kunobi-ninja/kache" = "2.4.0"
+"github:kunobi-ninja/kache" = "2.5.1"
 "github:shenwei356/seqkit" = "2.13.0"
 "github:sourcefrog/cargo-mutants" = "27.1.0"
 cargo-dylint = { version = "6.0.4", os = ["linux"], matching = "cargo-dylint-" }

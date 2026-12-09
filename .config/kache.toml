@@ -10,15 +10,22 @@
 
 [cache]
 # Each store keeps everything until the size limit: no cleanup of target
-# folders, units, or executables that kache considers unused, orphaned, or
-# superseded. Every target folder lives under .build/ of its checkout and goes
-# away with it, and kache can record a registry source that cargo's own cleanup
-# deletes as the workspace of a target that is still in use.
+# folders, units, or executables that kache considers unused, orphaned,
+# superseded, or outdated. Every target folder lives under .build/ of its
+# checkout and goes away with it, and kache can record a registry source that
+# cargo's own cleanup deletes as the workspace of a target that is still in use.
+# kache judges outdated units only in the target/ folder beside Cargo.lock,
+# which no build here uses; switched on, it only walks the targets every hour.
 auto_clean_orphaned_targets = false
 auto_clean_unused_units_days = 0
 auto_clean_idle_targets_days = 0
 auto_clean_superseded_executables = 0
+auto_clean_outdated_units = false
 auto_recover_targets = false
+
+# A fixed size for each store, in place of local_max_share: a share is a percent
+# of the whole volume, not of its free space, and every pass, toolchain, and
+# cross target has a store of its own.
 local_max_size = "30GiB"
 
 # kache writes only its own store: it does not replace files in the target
@@ -31,7 +38,10 @@ seed_new_targets = false
 # The workspace crates of dev, test, release, and clippy builds keep their
 # incremental state outside the cache, so an edit rebuilds as fast as without
 # kache, while kache serves the dependencies and every build without
-# incremental state (CI, dist, profiling, bench, and cross builds).
+# incremental state (CI, dist, profiling, bench, and cross builds). kache
+# records a target folder only when it caches a workspace crate, so it tracks
+# no target folder of these builds, and its eviction cannot tell which
+# dependency versions their Cargo.lock still lists.
 preserve_incremental = true
 
 explain_miss = false

@@ -5,7 +5,7 @@
 # succeeds.
 
 cargo_lock_sha256 = "a88610c69fa228e1743367a3b0dba605735f5d16f5d253a05a3245c132379f96"
-inputs_sha256 = "0a1545f1613f98f5c510c82732dbc0c11d75026411c61c6552873f6c649150ff"
+inputs_sha256 = "8ea751e62c72267c95c90ee2d74d1ae4601368b8a8e8fad9a7fe9b31896bf6dc"
 audited_units = 236
 workspace_inputs = [
   "packages/app-commands/build.rs",
