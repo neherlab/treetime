@@ -1,9 +1,7 @@
 #[cfg(test)]
 mod tests {
   use crate::__tests__::test_support::tests::helpers::three_tip_tree;
-  use crate::evolve::{
-    SiteEvolution, draw_site_rates, evolve_sequences, evolve_sequences_at_site_rates, evolve_site, gamma_site_rates,
-  };
+  use crate::evolve::{SiteEvolution, draw_site_rates, evolve_sequences, evolve_sequences_at_site_rates, evolve_site};
   use crate::substitution_model::SubstitutionModel;
   use treetime_graph::key_map::EdgeMap;
   use treetime_graph::keymap;
@@ -158,18 +156,6 @@ mod tests {
   #[trace]
   fn test_draw_site_rates_rejects_invalid_categories(#[case] category_rates: Array1<f64>, #[case] expected: &str) {
     let result = draw_site_rates(&category_rates, 10, &mut get_random_number_generator(0));
-    assert_error!(result, expected);
-  }
-
-  #[rustfmt::skip]
-  #[rstest]
-  #[case::zero_shape(     0.0,           "The shape of the site-rate distribution must be finite and positive, got 0")]
-  #[case::negative_shape( -1.0,          "The shape of the site-rate distribution must be finite and positive, got -1")]
-  #[case::nan_shape(      f64::NAN,      "The shape of the site-rate distribution must be finite and positive, got NaN")]
-  #[case::infinite_shape( f64::INFINITY, "The shape of the site-rate distribution must be finite and positive, got inf")]
-  #[trace]
-  fn test_gamma_site_rates_rejects_invalid_shape(#[case] alpha: f64, #[case] expected: &str) {
-    let result = gamma_site_rates(alpha, 10, &mut get_random_number_generator(0));
     assert_error!(result, expected);
   }
 

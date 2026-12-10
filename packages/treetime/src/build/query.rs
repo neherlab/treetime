@@ -97,17 +97,4 @@ impl Query {
       })
       .count()
   }
-
-  pub(crate) fn cost_against(&self, node_state: &[(usize, AsciiChar)], reference: &Seq) -> usize {
-    let mut cost = 0;
-    for entry in self.diffs.iter().merge_join_by(node_state, |a, b| a.0.cmp(&b.0)) {
-      let differs = match entry {
-        EitherOrBoth::Both(&(_, states), &(_, node)) => !states.contains(node),
-        EitherOrBoth::Left(&(pos, states)) => !states.contains(reference[pos]),
-        EitherOrBoth::Right(&(pos, node)) => !self.is_missing(pos) && reference[pos] != node,
-      };
-      cost += usize::from(differs);
-    }
-    cost
-  }
 }

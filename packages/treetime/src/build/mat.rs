@@ -402,13 +402,6 @@ impl Mat {
     Ok(Detached { reattach_hint })
   }
 
-  pub(crate) fn remove_sample(&mut self, leaf: GraphNodeKey) -> Result<(), Report> {
-    self.detach(leaf)?;
-    self.graph.remove_node(leaf)?;
-    self.samples.remove(&leaf);
-    Ok(())
-  }
-
   fn collapse_unary(&mut self, node: GraphNodeKey) -> Result<Option<(GraphNodeKey, GraphNodeKey)>, Report> {
     if self.is_leaf(node) || self.n_children(node) != 1 {
       return Ok(None);

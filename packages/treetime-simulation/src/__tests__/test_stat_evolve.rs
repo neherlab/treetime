@@ -2,9 +2,7 @@
 mod tests {
   use crate::__tests__::test_support::tests::helpers::{chisquare_p_value, three_tip_tree};
   use crate::FALSE_FAIL_RATE;
-  use crate::evolve::{
-    draw_site_rates, evolve_sequences, evolve_sequences_at_site_rates, evolve_site, gamma_site_rates,
-  };
+  use crate::evolve::{draw_site_rates, evolve_sequences, evolve_sequences_at_site_rates, evolve_site};
   use crate::substitution_model::{NUCLEOTIDES, SubstitutionModel};
   use helpers::{f81_transition, state_counts};
   use itertools::{Itertools, iproduct, izip};
@@ -12,17 +10,16 @@ mod tests {
 
   use ndarray::{Array1, array};
   use rstest::rstest;
-  use statrs::distribution::{ContinuousCDF, Discrete, Gamma, Poisson};
+  use statrs::distribution::{Discrete, Poisson};
   use statrs::stats_tests::ttest_onesample::ttest_onesample;
   use statrs::stats_tests::{Alternative, NaNPolicy};
   use std::iter::{once, repeat_with};
-  use treetime_utils::cast::{ToF64Exact, f64_to_usize_saturating, usize_to_u64};
+  use treetime_utils::cast::{ToF64Exact, usize_to_u64};
   use treetime_utils::o;
   use treetime_utils::sync::random::get_random_number_generator;
 
   const DRAW_COUNT: usize = 100_000;
   const SITE_COUNT: usize = 200_000;
-  const RATE_BIN_COUNT: usize = 20;
 
   #[rustfmt::skip]
   #[rstest]
@@ -257,31 +254,6 @@ mod tests {
     assert!(
       failed.is_empty(),
       "chi-square tests over {SITE_COUNT} sites against the JC69 category mixture with p <= {threshold}: {failed:?}"
-    );
-  }
-
-  #[rustfmt::skip]
-  #[rstest]
-  #[case::strong_variation( 0.3)]
-  #[case::exponential(      1.0)]
-  #[case::weak_variation(   3.0)]
-  #[trace]
-  fn test_stat_gamma_site_rates_match_the_gamma_distribution_of_mean_one(#[case] alpha: f64) {
-    let rates = gamma_site_rates(alpha, SITE_COUNT, &mut get_random_number_generator(36)).unwrap();
-
-    // Gamma with shape alpha and rate alpha has mean 1 and variance 1 / alpha (Yang 1994, J. Mol. Evol. 39:306)
-    let gamma = Gamma::new(alpha, alpha).unwrap();
-    let bins = rates
-      .iter()
-      .map(|&rate| f64_to_usize_saturating(gamma.cdf(rate) * RATE_BIN_COUNT.to_f64_exact()).min(RATE_BIN_COUNT - 1))
-      .counts();
-    let observed = (0..RATE_BIN_COUNT)
-      .map(|bin| bins.get(&bin).copied().unwrap_or(0))
-      .collect_vec();
-    let p_value = chisquare_p_value(&observed, &[1.0 / RATE_BIN_COUNT.to_f64_exact(); RATE_BIN_COUNT]);
-    assert!(
-      p_value > FALSE_FAIL_RATE,
-      "chi-square test of {SITE_COUNT} site rates in {RATE_BIN_COUNT} equal-probability bins of Gamma({alpha}, {alpha}): p = {p_value}"
     );
   }
 
