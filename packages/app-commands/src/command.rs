@@ -1,6 +1,8 @@
 use crate::command_config::CommandConfig;
 use crate::commands::ancestral::args::{TreetimeAncestralArgs, TreetimeAncestralArgsRaw};
 use crate::commands::ancestral::run::run_ancestral_reconstruction;
+use crate::commands::build::args::{TreetimeBuildArgs, TreetimeBuildArgsRaw};
+use crate::commands::build::run::run_build;
 use crate::commands::clock::args::{TreetimeClockArgs, TreetimeClockArgsRaw};
 use crate::commands::clock::run::run_clock;
 use crate::commands::homoplasy::args::{TreetimeHomoplasyArgs, TreetimeHomoplasyArgsRaw};
@@ -12,9 +14,13 @@ use crate::commands::optimize::run::run_optimize;
 use crate::commands::prune::args::{TreetimePruneArgs, TreetimePruneArgsRaw};
 use crate::commands::prune::run::run_prune;
 use crate::commands::shared::run_paths::check_command_paths;
+use crate::commands::shared::tree_builder::{
+  BUILD_TREE_REQUIREMENTS, BUILD_TREE_SEED_REQUIREMENTS, TREE_BUILDER_REQUIREMENTS,
+};
 use crate::commands::timetree::args::{TreetimeTimetreeArgs, TreetimeTimetreeArgsRaw};
 use crate::commands::timetree::run::run_timetree_estimation;
 use crate::config::load::read_settings;
+use crate::config::requirements::Requirement;
 use crate::config::schema::command_schema;
 use app_output::output_plan::{OutputSelection, ResolvedOutputs};
 #[cfg(feature = "clap")]
@@ -66,6 +72,7 @@ pub enum AppCommand {
   Mugration,
   Optimize,
   Prune,
+  Build,
 }
 
 impl AppCommand {
@@ -89,6 +96,20 @@ impl AppCommand {
     self.visit(ConfigOf { settings })
   }
 
+  pub fn requirements(self) -> Vec<Requirement> {
+    let tables: &[&[Requirement]] = match self {
+      Self::Build => &[TREE_BUILDER_REQUIREMENTS],
+      Self::Timetree | Self::Ancestral | Self::Homoplasy => &[TREE_BUILDER_REQUIREMENTS, BUILD_TREE_REQUIREMENTS],
+      Self::Optimize => &[
+        TREE_BUILDER_REQUIREMENTS,
+        BUILD_TREE_REQUIREMENTS,
+        BUILD_TREE_SEED_REQUIREMENTS,
+      ],
+      Self::Clock | Self::Mugration | Self::Prune => &[],
+    };
+    tables.concat()
+  }
+
   #[cfg(feature = "clap")]
   pub fn cli_command(self) -> Command {
     let mut command = self.visit(CliOf);
@@ -105,6 +126,7 @@ impl AppCommand {
       Self::Homoplasy => visitor.visit::<TreetimeHomoplasyArgsRaw>(),
       Self::Clock => visitor.visit::<TreetimeClockArgsRaw>(),
       Self::Mugration => visitor.visit::<TreetimeMugrationArgsRaw>(),
+      Self::Build => visitor.visit::<TreetimeBuildArgsRaw>(),
     }
   }
 }
@@ -117,6 +139,7 @@ pub enum CommandArgs {
   Homoplasy(Box<TreetimeHomoplasyArgs>),
   Clock(Box<TreetimeClockArgs>),
   Mugration(Box<TreetimeMugrationArgs>),
+  Build(Box<TreetimeBuildArgs>),
 }
 
 impl CommandArgs {
@@ -129,6 +152,7 @@ impl CommandArgs {
       Self::Homoplasy(_) => AppCommand::Homoplasy,
       Self::Clock(_) => AppCommand::Clock,
       Self::Mugration(_) => AppCommand::Mugration,
+      Self::Build(_) => AppCommand::Build,
     }
   }
 
@@ -141,6 +165,7 @@ impl CommandArgs {
       Self::Homoplasy(args) => run_homoplasy(args, cancel, stages, log).map(|_| ()),
       Self::Clock(args) => run_clock(args, cancel, stages, log).map(|_| ()),
       Self::Mugration(args) => run_mugration(args, cancel, stages, log),
+      Self::Build(args) => run_build(args, cancel, stages, log),
     }
   }
 
@@ -153,6 +178,7 @@ impl CommandArgs {
       Self::Homoplasy(args) => args.outputs.resolve(),
       Self::Clock(args) => args.outputs.resolve(),
       Self::Mugration(args) => args.outputs.resolve(),
+      Self::Build(args) => args.outputs.resolve(),
     }
   }
 
@@ -164,7 +190,8 @@ impl CommandArgs {
       | Self::Prune(_)
       | Self::Homoplasy(_)
       | Self::Clock(_)
-      | Self::Mugration(_) => Ok(resolved.paths_by_selection()),
+      | Self::Mugration(_)
+      | Self::Build(_) => Ok(resolved.paths_by_selection()),
     }
   }
 
@@ -175,6 +202,7 @@ impl CommandArgs {
       Self::Prune(args) => args.alignments(),
       Self::Ancestral(args) => args.alignments(),
       Self::Homoplasy(args) => args.alignments(),
+      Self::Build(args) => args.alignments(),
       Self::Clock(_) | Self::Mugration(_) => &[],
     }
   }
@@ -343,6 +371,7 @@ impl_raw_config!(
 impl_raw_config!(TreetimeHomoplasyArgsRaw, TreetimeHomoplasyArgs, Homoplasy);
 impl_raw_config!(TreetimeClockArgsRaw, TreetimeClockArgs, Clock);
 impl_raw_config!(TreetimeMugrationArgsRaw, TreetimeMugrationArgs, Mugration);
+impl_raw_config!(TreetimeBuildArgsRaw, TreetimeBuildArgs, Build);
 
 pub fn settings_map<R: Serialize>(raw: &R) -> Result<Map<String, Value>, Report> {
   match to_json_value(&raw)? {

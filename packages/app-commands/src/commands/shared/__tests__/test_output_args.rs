@@ -43,15 +43,6 @@ mod tests {
   }
 
   #[test]
-  fn test_output_args_output_selection_requires_output_all() {
-    let result = TreetimeAncestralArgsRaw::try_parse_from(["treetime", "--tree=/dev/null", "--output-selection=nwk"]);
-    assert_eq!(
-      Err(ErrorKind::MissingRequiredArgument),
-      result.map(|_| ()).map_err(|error| error.kind())
-    );
-  }
-
-  #[test]
   fn test_output_args_per_file_tree_nwk_parses() {
     let args =
       TreetimeAncestralArgsRaw::try_parse_from(["treetime", "--tree=/dev/null", "--output-tree-nwk=/tmp/my.nwk"])

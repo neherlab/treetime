@@ -19,6 +19,7 @@ pub(crate) const MUGRATION: &str = "mugration";
 pub(crate) const HOMOPLASY: &str = "homoplasy";
 pub(crate) const OPTIMIZE: &str = "optimize";
 pub(crate) const PRUNE: &str = "prune";
+pub(crate) const BUILD: &str = "build";
 pub(crate) const PIPELINE: &str = "pipeline";
 
 pub(crate) const EVERY_COMMAND: &[&str] = &[
@@ -30,6 +31,7 @@ pub(crate) const EVERY_COMMAND: &[&str] = &[
   HOMOPLASY,
   OPTIMIZE,
   PRUNE,
+  BUILD,
   PIPELINE,
   "schema",
   "completions",
@@ -37,17 +39,19 @@ pub(crate) const EVERY_COMMAND: &[&str] = &[
   "debug",
 ];
 
-const SEQUENCE_COMMANDS: &[&str] = &[TIMETREE, ANCESTRAL, HOMOPLASY, OPTIMIZE, PRUNE];
+const SEQUENCE_COMMANDS: &[&str] = &[TIMETREE, ANCESTRAL, HOMOPLASY, OPTIMIZE, PRUNE, BUILD];
 const MODEL_COMMANDS: &[&str] = &[TIMETREE, ANCESTRAL, HOMOPLASY, OPTIMIZE];
 const METADATA_COMMANDS: &[&str] = &[TIMETREE, CLOCK, MUGRATION];
-const SEEDED_COMMANDS: &[&str] = &[TIMETREE, ANCESTRAL, HOMOPLASY];
+const SEEDED_COMMANDS: &[&str] = &[TIMETREE, ANCESTRAL, HOMOPLASY, OPTIMIZE, BUILD];
 const OUTPUT_COMMANDS: &[&str] = &[
-  TIMETREE, ANCESTRAL, CLOCK, MUGRATION, HOMOPLASY, OPTIMIZE, PRUNE, PIPELINE,
+  TIMETREE, ANCESTRAL, CLOCK, MUGRATION, HOMOPLASY, OPTIMIZE, PRUNE, BUILD, PIPELINE,
 ];
 
 const MODEL_FLAGS: &[&str] = &["--gtr", "--model"];
 
 const CLOCK_COVARIATION_INPUT: &str = "TreeTime 0.x clock reads it only for --covariation, which TreeTime 1 removed";
+const CLOCK_ALIGNMENT_INPUT: &str = "TreeTime 0.x clock reads it for --covariation, which TreeTime 1 removed, and to build \
+                                     a tree when --tree is missing, which 'treetime build' does in TreeTime 1";
 const COVARIATION_REMOVED: &str =
   "TreeTime 1 fits the root-to-tip regression by ordinary least squares, without the covariation model";
 const COVARIATION_REROOT: &str = "this method uses the covariation model of TreeTime 0.x, which TreeTime 1 removed";
@@ -55,7 +59,7 @@ const COVARIATION_REROOT: &str = "this method uses the covariation model of Tree
 #[rustfmt::skip]
 pub(crate) const V0_SPELLINGS: &[Entry] = &[
   Entry { flag: "--aln",                  arity: Arity::One,       commands: SEQUENCE_COMMANDS, rules: &[always(Then::Rename("--alignment"))] },
-  Entry { flag: "--aln",                  arity: Arity::One,       commands: &[CLOCK],          rules: &[always(Then::Drop(CLOCK_COVARIATION_INPUT))] },
+  Entry { flag: "--aln",                  arity: Arity::One,       commands: &[CLOCK],          rules: &[always(Then::Drop(CLOCK_ALIGNMENT_INPUT))] },
   Entry { flag: "--sequence-length",      arity: Arity::One,       commands: &[CLOCK],          rules: &[always(Then::Drop(CLOCK_COVARIATION_INPUT))] },
   Entry { flag: "--dates",                arity: Arity::One,       commands: METADATA_COMMANDS, rules: &[always(Then::Rename("--metadata"))] },
   Entry { flag: "--states",               arity: Arity::One,       commands: &[MUGRATION],      rules: &[always(Then::Rename("--metadata"))] },

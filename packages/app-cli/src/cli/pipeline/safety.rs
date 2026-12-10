@@ -38,7 +38,9 @@ pub(crate) fn reject_step_cli_rule_violations(
   let diags = cli_rule_diagnostics(command.command(), &command.settings()?)?
     .into_iter()
     .map(|mut diag| {
-      diag.pointer = diag.pointer.map(|pointer| format!("/steps/{position}/{tag}{pointer}"));
+      let step_pointer = |pointer: String| format!("/steps/{position}/{tag}{pointer}");
+      diag.pointer = diag.pointer.map(step_pointer);
+      diag.other_pointer = diag.other_pointer.map(step_pointer);
       diag
     })
     .collect();
@@ -411,7 +413,9 @@ mod tests {
     let report = validate(config, None).err().unwrap();
     assert_eq!(
       (
-        o!("in pipeline step `a`: invalid configuration: `keep_root` cannot be used together with `reroot`"),
+        o!(
+          "in pipeline step `a`: invalid configuration: steps.0.clock: `keep_root` cannot be used together with `reroot`"
+        ),
         vec![Some(keep_root)]
       ),
       (
@@ -426,7 +430,7 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::template_resolves_to_true( true,  Some("in pipeline step `a`: invalid configuration: `keep_root` cannot be used together with `reroot`"))]
+  #[case::template_resolves_to_true( true,  Some("in pipeline step `a`: invalid configuration: steps.0.clock: `keep_root` cannot be used together with `reroot`"))]
   #[case::template_resolves_to_false(false, None)]
   #[trace]
   fn test_safety_step_checks_conflicts_after_interpolation(#[case] keep: bool, #[case] expected: Option<&str>) {

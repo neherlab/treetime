@@ -18,6 +18,7 @@ mod tests {
         program: "treetime".to_owned(),
         version: "1.0.0".to_owned(),
       }),
+      tree_build: None,
       metadata: AugurNodeDataJsonAncestralMeta {
         annotations: Some(AugurNodeDataJsonAnnotations {
           nuc: Some(AugurNodeDataJsonAnnotationEntry {
@@ -75,6 +76,7 @@ mod tests {
         program: "treetime".to_owned(),
         version: "1.0.0".to_owned(),
       }),
+      tree_build: None,
       metadata: AugurNodeDataJsonRefineMeta {
         alignment: None,
         input_tree: None,
@@ -115,6 +117,7 @@ mod tests {
         program: "treetime".to_owned(),
         version: "1.0.0".to_owned(),
       }),
+      tree_build: None,
       metadata: AugurNodeDataJsonTraitsMeta {
         models: Some(btreemap! {
           "region".to_owned() => AugurNodeDataJsonTraitModel {

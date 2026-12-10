@@ -6,12 +6,14 @@ pub struct OutputSettings {
   pub coalescent: bool,
   pub trait_probabilities: bool,
   pub sequences: SequenceOutputs,
+  pub built_tree: bool,
 }
 
 impl OutputSettings {
   pub(crate) const fn unavailable(self, selection: OutputSelection) -> Option<NotReconstructed> {
     match (selection, self.sequences) {
       (OutputSelection::Sequences, SequenceOutputs::NotReconstructed(cause)) => Some(cause),
+      (OutputSelection::InferredTreeNwk, _) if !self.built_tree => Some(NotReconstructed::NoTreeBuild),
       _ => None,
     }
   }
@@ -55,6 +57,7 @@ impl UnavailableOutput {
 pub enum NotReconstructed {
   InputBranchLengths,
   NoAlignment,
+  NoTreeBuild,
 }
 
 impl NotReconstructed {
@@ -62,6 +65,7 @@ impl NotReconstructed {
     match self {
       Self::InputBranchLengths => "branch_length_mode",
       Self::NoAlignment => "alignment",
+      Self::NoTreeBuild => "build_tree",
     }
   }
 
@@ -71,6 +75,7 @@ impl NotReconstructed {
         "--branch-length-mode input keeps the input branch lengths and reconstructs no sequences"
       },
       Self::NoAlignment => "a run without --alignment reconstructs no sequences",
+      Self::NoTreeBuild => "a run without --build-tree builds no tree",
     }
   }
 }

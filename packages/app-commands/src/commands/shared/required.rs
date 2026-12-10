@@ -4,12 +4,22 @@ use itertools::Itertools;
 
 #[cfg(feature = "clap")]
 pub fn missing_required_args<C: clap::CommandFactory>(missing_ids: &[&str]) -> Report {
-  let command = C::command();
-  let list = missing_ids.iter().map(|id| required_flag(&command, id)).join("\n  ");
+  argument_error(missing_ids, required_args_message::<C>(missing_ids))
+}
+
+#[cfg(feature = "clap")]
+pub fn missing_required_args_with_tip<C: clap::CommandFactory>(missing_ids: &[&str], tip: &str) -> Report {
   argument_error(
     missing_ids,
-    format!("the following required arguments were not provided:\n  {list}"),
+    format!("{}\n\n  tip: {tip}", required_args_message::<C>(missing_ids)),
   )
+}
+
+#[cfg(feature = "clap")]
+fn required_args_message<C: clap::CommandFactory>(missing_ids: &[&str]) -> String {
+  let command = C::command();
+  let list = missing_ids.iter().map(|id| required_flag(&command, id)).join("\n  ");
+  format!("the following required arguments were not provided:\n  {list}")
 }
 
 #[cfg(feature = "clap")]
@@ -30,12 +40,26 @@ fn required_flag(command: &clap::Command, id: &str) -> String {
   reason = "keeps the signature of the clap variant, which reads argument definitions from the type"
 )]
 pub fn missing_required_args<C>(missing_ids: &[&str]) -> Report {
+  argument_error(missing_ids, required_args_message(missing_ids))
+}
+
+#[cfg(not(feature = "clap"))]
+#[expect(
+  clippy::extra_unused_type_parameters,
+  reason = "keeps the signature of the clap variant, which reads argument definitions from the type"
+)]
+pub fn missing_required_args_with_tip<C>(missing_ids: &[&str], tip: &str) -> Report {
+  argument_error(
+    missing_ids,
+    format!("{}\n\n  tip: {tip}", required_args_message(missing_ids)),
+  )
+}
+
+#[cfg(not(feature = "clap"))]
+fn required_args_message(missing_ids: &[&str]) -> String {
   let list = missing_ids
     .iter()
     .map(|id| format!("--{} <{}>", id.replace('_', "-"), id.to_uppercase()))
     .join("\n  ");
-  argument_error(
-    missing_ids,
-    format!("the following required arguments were not provided:\n  {list}"),
-  )
+  format!("the following required arguments were not provided:\n  {list}")
 }

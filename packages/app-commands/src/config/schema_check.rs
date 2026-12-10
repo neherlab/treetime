@@ -110,10 +110,27 @@ fn fitting_branches<'e>(
   error: &ValidationError<'_>,
   branches: &'e [Vec<ValidationError<'static>>],
 ) -> Vec<&'e Vec<ValidationError<'static>>> {
-  branches
+  let typed = branches
     .iter()
     .filter(|branch| !branch_mismatches_type(error, branch))
-    .collect()
+    .collect_vec();
+  let tagged = typed
+    .iter()
+    .copied()
+    .filter(|branch| !branch_mismatches_tag(error, branch))
+    .collect_vec();
+  if tagged.is_empty() { typed } else { tagged }
+}
+
+fn branch_mismatches_tag(error: &ValidationError<'_>, branch: &[ValidationError<'static>]) -> bool {
+  branch.iter().any(|inner| {
+    matches!(inner.kind(), ValidationErrorKind::Constant { .. })
+      && inner
+        .instance_path()
+        .as_str()
+        .rsplit_once('/')
+        .is_some_and(|(parent, _)| parent == error.instance_path().as_str())
+  })
 }
 
 fn branch_mismatches_type(error: &ValidationError<'_>, branch: &[ValidationError<'static>]) -> bool {

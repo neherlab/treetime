@@ -45,7 +45,7 @@ pub fn run_prune(
   let input_order = leaf_order(&graph);
   let sources = args
     .sequences
-    .read(&graph, &names, log)?
+    .read(args.sequences.read_records()?, &graph, &names, log)?
     .into_iter()
     .map(|source| source.source)
     .collect_vec();

@@ -13,6 +13,7 @@ mod tests {
   #[case::ancestral(AppCommand::Ancestral)]
   #[case::optimize( AppCommand::Optimize)]
   #[case::prune(    AppCommand::Prune)]
+  #[case::build(    AppCommand::Build)]
   #[trace]
   #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
   async fn test_transport_parity_cli_server_and_napi_write_identical_outputs(#[case] command: AppCommand) {
@@ -98,6 +99,11 @@ mod tests {
           "collapse_short": 1e-6,
           "collapse_empty": true,
           "merge_shared_mutations": true,
+        }),
+        AppCommand::Build => json!({
+          "alignment": [zika.join("aln.fasta.xz")],
+          "tree_builder": "native-parsimony",
+          "seed": 7,
         }),
       }
     }

@@ -1,7 +1,7 @@
 #[cfg(test)]
 pub(crate) mod tests {
   use crate::__tests__::test_cli_support::tests::helpers::{
-    AN, ANALYSIS, CL, COMPLETIONS, EVERY, HELP_MARKDOWN, HO, MU, OP, PI, PR, RUN, SCHEMA_WRITE, TT, find_command,
+    AN, ANALYSIS, BU, CL, COMPLETIONS, EVERY, HELP_MARKDOWN, HO, MU, OP, PI, PR, RUN, SCHEMA_WRITE, TT, find_command,
     leaf_commands, long_flags, treetime_command,
   };
   use helpers::{expected_flags, per_file_output_flags};
@@ -20,12 +20,16 @@ pub(crate) mod tests {
   pub(crate) const FAMILIES: &[Family] = &[
     Family { name: "Global",                   commands: EVERY,                flags: &["--verbose", "--quiet", "--verbosity", "--silent", "--no-progress", "--color", "--help"] },
     Family { name: "Run",                      commands: RUN,                  flags: &["--config", "--jobs", "--output-all"] },
-    Family { name: "Preview",                  commands: &[TT, AN, CL, MU, HO, OP, PR, PI, SCHEMA_WRITE],
+    Family { name: "Preview",                  commands: &[TT, AN, CL, MU, HO, OP, PR, BU, PI, SCHEMA_WRITE],
                                                                                flags: &["--dry-run"] },
     Family { name: "Output",                   commands: ANALYSIS,             flags: &["--output-selection"] },
-    Family { name: "Tree input and output",    commands: ANALYSIS,             flags: &["--tree", "--newick-dialect", "--newick-annotations", "--branch-length-digits", "--topology-order",
-                                                                                        "--topology-order-tree", "--topology-order-list", "--topology-order-aggregate"] },
-    Family { name: "Sequence input",           commands: &[TT, AN, HO, OP, PR], flags: &["--alignment", "--alphabet", "--gap-fill", "--allow-missing-sequences", "--zero-based"] },
+    Family { name: "Tree input and order",     commands: &[TT, AN, CL, MU, HO, OP, PR],
+                                                                               flags: &["--tree", "--newick-dialect", "--topology-order", "--topology-order-tree", "--topology-order-list",
+                                                                                        "--topology-order-aggregate"] },
+    Family { name: "Tree output",              commands: ANALYSIS,             flags: &["--newick-annotations", "--branch-length-digits"] },
+    Family { name: "Sequence input",           commands: &[TT, AN, HO, OP, PR, BU],
+                                                                               flags: &["--alignment", "--alphabet", "--gap-fill"] },
+    Family { name: "Sequences of tree tips",   commands: &[TT, AN, HO, OP, PR], flags: &["--allow-missing-sequences", "--zero-based"] },
     Family { name: "Substitution model",       commands: &[TT, AN, HO, OP],    flags: &["--model", "--model-params", "--representation"] },
     Family { name: "Partition models",         commands: &[TT, AN, OP],        flags: &["--annotation", "--partitions", "--gamma-categories", "--shared-params"] },
     Family { name: "Reconstruction method",    commands: &[AN, HO],            flags: &["--method-anc", "--sample-from-profile"] },
@@ -37,7 +41,10 @@ pub(crate) mod tests {
     Family { name: "Dates",                    commands: &[TT, CL],            flags: &["--date-column", "--date-format"] },
     Family { name: "Rooting",                  commands: &[TT, CL, OP],        flags: &["--reroot", "--outgroup", "--keep-root"] },
     Family { name: "Clock filter",             commands: &[TT, CL],            flags: &["--clock-filter", "--allow-negative-rate", "--prune-filtered-tips", "--prune-undated-tips", "--keep-tips", "--keep-tips-file"] },
-    Family { name: "Random steps",             commands: &[TT, AN, HO],        flags: &["--seed"] },
+    Family { name: "Random steps",             commands: &[TT, AN, HO, OP, BU], flags: &["--seed"] },
+    Family { name: "Tree building",            commands: &[TT, AN, HO, OP, BU], flags: &["--tree-builder-params"] },
+    Family { name: "Tree-building method",     commands: &[BU],                flags: &["--tree-builder"] },
+    Family { name: "Built input tree",         commands: &[TT, AN, HO, OP],    flags: &["--build-tree", "--tree-builder"] },
     Family { name: "Uncertainty",              commands: &[TT, MU],            flags: &["--confidence"] },
   ];
 
@@ -107,6 +114,7 @@ pub(crate) mod tests {
   #[case::homoplasy(    HO)]
   #[case::optimize(     OP)]
   #[case::prune(        PR)]
+  #[case::build(        BU)]
   #[case::pipeline(     PI)]
   #[case::schema_write( SCHEMA_WRITE)]
   #[case::completions(  COMPLETIONS)]

@@ -27,6 +27,7 @@ If you have TreeTime CLI installed, you can type `treetime --help` to read the l
 * [`treetime homoplasy`↴](#treetime-homoplasy)
 * [`treetime optimize`↴](#treetime-optimize)
 * [`treetime prune`↴](#treetime-prune)
+* [`treetime build`↴](#treetime-build)
 * [`treetime pipeline`↴](#treetime-pipeline)
 * [`treetime schema`↴](#treetime-schema)
 * [`treetime schema write`↴](#treetime-schema-write)
@@ -57,6 +58,7 @@ Exit status: 0 on success, 1 on failure, 2 on a usage error (invalid flags or co
 * `homoplasy` — Reconstruct ancestral sequences and count homoplasies, mutations that occur more than once in a tree
 * `optimize` — Optimize the branch lengths of a tree for the likelihood of an alignment
 * `prune` — Collapse short branches and branches without mutations, and remove named nodes from a tree
+* `build` — Build a tree from an alignment
 * `pipeline` — Run several analysis commands in order from one config file
 * `schema` — Write the JSON schemas of the config files and of the TreeTime data types
 * `completions` — Print the shell completions of TreeTime
@@ -128,6 +130,12 @@ treetime timetree --config timetree.yaml -O results
 * `--segment-alignments <FILE>` — Aligned FASTA input of the genome segments: one alignment item per flag and per `--segment-trees` file, in the same order
 
    Use instead of `--alignment`, with the same items: a path, or a YAML or JSON map with the keys of an `--alignment` item. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
+* `--tree-builder-params <MAP>` — Parameters of the tree-building method, as a JSON or YAML map
+
+   The map holds one entry for the method of `--tree-builder`, named after the method, with an optional `preset` and the fields of the method, for example `--tree-builder iqtree --tree-builder-params '{"iqtree": {"preset": "thorough", "initial_trees": 20}}'`. Each field left out takes its value from the preset, and the preset left out is the default preset of the method. An entry for another method than the one of `--tree-builder` is an error. The value of the command line replaces the whole `tree_builder_params` map of a config file. Requires `--tree-builder`.
+* `--output-inferred-tree-nwk <FILE>` — Path to output the tree that `--build-tree` built, in Newick format
+
+   TreeTime writes the tree as soon as the build ends, with the branch lengths of the method, before the command changes it. The file holds the tree that the command then reads as its input tree. Requires `--build-tree`.
 * `--newick-dialect <NEWICK_DIALECT>` — Newick dialect of the tree inputs (the tree and the reference topology)
 
    A dialect is a tree structure and an annotation convention, written as `<structure>,<annotations>`. The structure is classic (plain labels and branch lengths), enewick (hybrid nodes such as `x#H1`) or rich (eNewick with support and probability fields). The annotations are plain (comments are text), beast (`[&key=value]`), nhx (`[&&NHX:key=value]`) or mrbayes (`[&B name value]`). For example, `enewick,beast` reads networks with BEAST annotations and `classic,nhx` reads NHX trees. TreeTime reads trees only, so a network input is an error.
@@ -369,7 +377,7 @@ treetime timetree --config timetree.yaml -O results
 
    A selected output that the run has no data for is skipped without a message, for example the substitution model of a run that fits none. A per-file flag for such an output fails. An output that the settings rule out fails in both forms, for example the sequences of `timetree --branch-length-mode input`.
 
-  Possible values: `all`, `nwk`, `nexus`, `auspice`, `mat-pb`, `mat-json`, `graph-json`, `dot`, `divergence-nwk`, `divergence-nexus`, `node-data`, `model`, `sequences`, `clock-model`, `rtt`, `dates`, `tracelog`, `coalescent`, `coalescent-json`
+  Possible values: `all`, `nwk`, `nexus`, `auspice`, `mat-pb`, `mat-json`, `graph-json`, `dot`, `inferred-tree-nwk`, `divergence-nwk`, `divergence-nexus`, `node-data`, `model`, `sequences`, `clock-model`, `rtt`, `dates`, `tracelog`, `coalescent`, `coalescent-json`
 
 * `--no-indels` — Disable indel (insertion and deletion) contributions to branch-length optimization and branch-length distributions.
 
@@ -460,6 +468,25 @@ treetime timetree --config timetree.yaml -O results
    The coalescent output reports an effective population size `N_e = Tc * gen_per_year`. Tc is already in calendar years, so this factor rescales it into generation units, the standard axis of a skyline plot. Only affects the reported `N_e`; it does not enter the inference. Applies only with `--coalescent`.
 
    [default: 50.0]
+* `--tree-builder <METHOD>` — Method that builds the tree from the alignment
+
+   Every tree build requires a method.
+
+  Possible values:
+  - `native-parsimony`:
+    Places the samples one by one at their most parsimonious position, then refines the tree by subtree pruning and regrafting, in TreeTime itself
+  - `native-nj`:
+    Builds a starting tree by neighbor joining on Jukes-Cantor distances, then refines it as `native-parsimony` does, in TreeTime itself
+  - `cmaple`:
+    Maximum-likelihood tree search of CMAPLE, for alignments of closely related sequences
+  - `iqtree`:
+    Maximum-likelihood tree search of IQ-TREE
+  - `fasttree`:
+    Approximately maximum-likelihood tree search of FastTree
+
+* `--build-tree` — Build the tree from the alignment instead of reading it with `--tree`
+
+   TreeTime builds the tree with the method of `--tree-builder` from the sequences of `--alignment`, joined by sample name when there are several alignment files, as `treetime build` does, and keeps the root that the method returns and the branch lengths that the method estimates. The seed of `--seed` also drives the build.
 
 
 
@@ -510,6 +537,12 @@ treetime ancestral -t tree.nwk -a '{path: aln.fasta.xz, annotation: genome.gff3}
 * `--segment-alignments <FILE>` — Aligned FASTA input of the genome segments: one alignment item per flag and per `--segment-trees` file, in the same order
 
    Use instead of `--alignment`, with the same items: a path, or a YAML or JSON map with the keys of an `--alignment` item. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
+* `--tree-builder-params <MAP>` — Parameters of the tree-building method, as a JSON or YAML map
+
+   The map holds one entry for the method of `--tree-builder`, named after the method, with an optional `preset` and the fields of the method, for example `--tree-builder iqtree --tree-builder-params '{"iqtree": {"preset": "thorough", "initial_trees": 20}}'`. Each field left out takes its value from the preset, and the preset left out is the default preset of the method. An entry for another method than the one of `--tree-builder` is an error. The value of the command line replaces the whole `tree_builder_params` map of a config file. Requires `--tree-builder`.
+* `--output-inferred-tree-nwk <FILE>` — Path to output the tree that `--build-tree` built, in Newick format
+
+   TreeTime writes the tree as soon as the build ends, with the branch lengths of the method, before the command changes it. The file holds the tree that the command then reads as its input tree. Requires `--build-tree`.
 * `--newick-dialect <NEWICK_DIALECT>` — Newick dialect of the tree inputs (the tree and the reference topology)
 
    A dialect is a tree structure and an annotation convention, written as `<structure>,<annotations>`. The structure is classic (plain labels and branch lengths), enewick (hybrid nodes such as `x#H1`) or rich (eNewick with support and probability fields). The annotations are plain (comments are text), beast (`[&key=value]`), nhx (`[&&NHX:key=value]`) or mrbayes (`[&B name value]`). For example, `enewick,beast` reads networks with BEAST annotations and `classic,nhx` reads NHX trees. TreeTime reads trees only, so a network input is an error.
@@ -673,7 +706,7 @@ treetime ancestral -t tree.nwk -a '{path: aln.fasta.xz, annotation: genome.gff3}
 
    A selected output that the run has no data for is skipped without a message, for example the substitution model of a run that fits none. A per-file flag for such an output fails. An output that the settings rule out fails in both forms, for example the sequences of `timetree --branch-length-mode input`.
 
-  Possible values: `all`, `nwk`, `nexus`, `auspice`, `mat-pb`, `mat-json`, `graph-json`, `dot`, `node-data`, `model`, `sequences`, `translations`
+  Possible values: `all`, `nwk`, `nexus`, `auspice`, `mat-pb`, `mat-json`, `graph-json`, `dot`, `inferred-tree-nwk`, `node-data`, `model`, `sequences`, `translations`
 
 * `--output-node-data <FILE>` — Path to output augur-compatible node data JSON.
 
@@ -722,6 +755,25 @@ treetime ancestral -t tree.nwk -a '{path: aln.fasta.xz, annotation: genome.gff3}
 
    Without a seed, a run with a random step draws one and logs it, so the run can be reproduced.
 * `-j`, `--jobs <N>` — Number of threads of the run. Without this flag, the run uses every available CPU thread
+* `--tree-builder <METHOD>` — Method that builds the tree from the alignment
+
+   Every tree build requires a method.
+
+  Possible values:
+  - `native-parsimony`:
+    Places the samples one by one at their most parsimonious position, then refines the tree by subtree pruning and regrafting, in TreeTime itself
+  - `native-nj`:
+    Builds a starting tree by neighbor joining on Jukes-Cantor distances, then refines it as `native-parsimony` does, in TreeTime itself
+  - `cmaple`:
+    Maximum-likelihood tree search of CMAPLE, for alignments of closely related sequences
+  - `iqtree`:
+    Maximum-likelihood tree search of IQ-TREE
+  - `fasttree`:
+    Approximately maximum-likelihood tree search of FastTree
+
+* `--build-tree` — Build the tree from the alignment instead of reading it with `--tree`
+
+   TreeTime builds the tree with the method of `--tree-builder` from the sequences of `--alignment`, joined by sample name when there are several alignment files, as `treetime build` does, and keeps the root that the method returns and the branch lengths that the method estimates. The seed of `--seed` also drives the build.
 * `--include-leaves` — Emit reconstructed leaf (tip) sequences in addition to internal nodes
 * `--impute-missing-data` — Resolve ambiguous and unknown tip states (`N` and IUPAC codes such as `R`) to the most likely inferred state.
 
@@ -1102,6 +1154,12 @@ treetime homoplasy -t tree.nwk -a aln.fasta.xz --drms drms.tsv --detailed --outp
 * `-t`, `--tree <FILE>` — Tree in Newick format
 
    A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
+* `--tree-builder-params <MAP>` — Parameters of the tree-building method, as a JSON or YAML map
+
+   The map holds one entry for the method of `--tree-builder`, named after the method, with an optional `preset` and the fields of the method, for example `--tree-builder iqtree --tree-builder-params '{"iqtree": {"preset": "thorough", "initial_trees": 20}}'`. Each field left out takes its value from the preset, and the preset left out is the default preset of the method. An entry for another method than the one of `--tree-builder` is an error. The value of the command line replaces the whole `tree_builder_params` map of a config file. Requires `--tree-builder`.
+* `--output-inferred-tree-nwk <FILE>` — Path to output the tree that `--build-tree` built, in Newick format
+
+   TreeTime writes the tree as soon as the build ends, with the branch lengths of the method, before the command changes it. The file holds the tree that the command then reads as its input tree. Requires `--build-tree`.
 * `--newick-dialect <NEWICK_DIALECT>` — Newick dialect of the tree inputs (the tree and the reference topology)
 
    A dialect is a tree structure and an annotation convention, written as `<structure>,<annotations>`. The structure is classic (plain labels and branch lengths), enewick (hybrid nodes such as `x#H1`) or rich (eNewick with support and probability fields). The annotations are plain (comments are text), beast (`[&key=value]`), nhx (`[&&NHX:key=value]`) or mrbayes (`[&B name value]`). For example, `enewick,beast` reads networks with BEAST annotations and `classic,nhx` reads NHX trees. TreeTime reads trees only, so a network input is an error.
@@ -1245,7 +1303,7 @@ treetime homoplasy -t tree.nwk -a aln.fasta.xz --drms drms.tsv --detailed --outp
 
    A selected output that the run has no data for is skipped without a message, for example the substitution model of a run that fits none. A per-file flag for such an output fails. An output that the settings rule out fails in both forms, for example the sequences of `timetree --branch-length-mode input`.
 
-  Possible values: `all`, `nwk`, `nexus`, `auspice`, `mat-pb`, `mat-json`, `graph-json`, `dot`, `homoplasy-stats`, `homoplasy-report`
+  Possible values: `all`, `nwk`, `nexus`, `auspice`, `mat-pb`, `mat-json`, `graph-json`, `dot`, `inferred-tree-nwk`, `homoplasy-stats`, `homoplasy-report`
 
 * `--output-homoplasy-stats <FILE>` — Path to output homoplasy statistics JSON.
 
@@ -1273,6 +1331,25 @@ treetime homoplasy -t tree.nwk -a aln.fasta.xz --drms drms.tsv --detailed --outp
 
    Without a seed, a run with a random step draws one and logs it, so the run can be reproduced.
 * `-j`, `--jobs <N>` — Number of threads of the run. Without this flag, the run uses every available CPU thread
+* `--tree-builder <METHOD>` — Method that builds the tree from the alignment
+
+   Every tree build requires a method.
+
+  Possible values:
+  - `native-parsimony`:
+    Places the samples one by one at their most parsimonious position, then refines the tree by subtree pruning and regrafting, in TreeTime itself
+  - `native-nj`:
+    Builds a starting tree by neighbor joining on Jukes-Cantor distances, then refines it as `native-parsimony` does, in TreeTime itself
+  - `cmaple`:
+    Maximum-likelihood tree search of CMAPLE, for alignments of closely related sequences
+  - `iqtree`:
+    Maximum-likelihood tree search of IQ-TREE
+  - `fasttree`:
+    Approximately maximum-likelihood tree search of FastTree
+
+* `--build-tree` — Build the tree from the alignment instead of reading it with `--tree`
+
+   TreeTime builds the tree with the method of `--tree-builder` from the sequences of `--alignment`, joined by sample name when there are several alignment files, as `treetime build` does, and keeps the root that the method returns and the branch lengths that the method estimates. The seed of `--seed` also drives the build.
 
 
 
@@ -1320,6 +1397,12 @@ treetime optimize -t tree.nwk -a aln.fasta.xz --model hky85 --reroot min-dev --o
 * `--segment-alignments <FILE>` — Aligned FASTA input of the genome segments: one alignment item per flag and per `--segment-trees` file, in the same order
 
    Use instead of `--alignment`, with the same items: a path, or a YAML or JSON map with the keys of an `--alignment` item. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
+* `--tree-builder-params <MAP>` — Parameters of the tree-building method, as a JSON or YAML map
+
+   The map holds one entry for the method of `--tree-builder`, named after the method, with an optional `preset` and the fields of the method, for example `--tree-builder iqtree --tree-builder-params '{"iqtree": {"preset": "thorough", "initial_trees": 20}}'`. Each field left out takes its value from the preset, and the preset left out is the default preset of the method. An entry for another method than the one of `--tree-builder` is an error. The value of the command line replaces the whole `tree_builder_params` map of a config file. Requires `--tree-builder`.
+* `--output-inferred-tree-nwk <FILE>` — Path to output the tree that `--build-tree` built, in Newick format
+
+   TreeTime writes the tree as soon as the build ends, with the branch lengths of the method, before the command changes it. The file holds the tree that the command then reads as its input tree. Requires `--build-tree`.
 * `--newick-dialect <NEWICK_DIALECT>` — Newick dialect of the tree inputs (the tree and the reference topology)
 
    A dialect is a tree structure and an annotation convention, written as `<structure>,<annotations>`. The structure is classic (plain labels and branch lengths), enewick (hybrid nodes such as `x#H1`) or rich (eNewick with support and probability fields). The annotations are plain (comments are text), beast (`[&key=value]`), nhx (`[&&NHX:key=value]`) or mrbayes (`[&B name value]`). For example, `enewick,beast` reads networks with BEAST annotations and `classic,nhx` reads NHX trees. TreeTime reads trees only, so a network input is an error.
@@ -1505,7 +1588,7 @@ treetime optimize -t tree.nwk -a aln.fasta.xz --model hky85 --reroot min-dev --o
 
    A selected output that the run has no data for is skipped without a message, for example the substitution model of a run that fits none. A per-file flag for such an output fails. An output that the settings rule out fails in both forms, for example the sequences of `timetree --branch-length-mode input`.
 
-  Possible values: `all`, `nwk`, `nexus`, `auspice`, `mat-pb`, `mat-json`, `graph-json`, `dot`, `node-data`, `model`, `tracelog`
+  Possible values: `all`, `nwk`, `nexus`, `auspice`, `mat-pb`, `mat-json`, `graph-json`, `dot`, `inferred-tree-nwk`, `node-data`, `model`, `tracelog`
 
 * `--no-indels` — Disable indel (insertion and deletion) contributions to branch-length optimization and branch-length distributions.
 
@@ -1541,7 +1624,29 @@ treetime optimize -t tree.nwk -a aln.fasta.xz --model hky85 --reroot min-dev --o
 
   Possible values: `mean`, `median`
 
+* `--seed <SEED>` — Random seed
+
+   Without a seed, a run with a random step draws one and logs it, so the run can be reproduced.
 * `-j`, `--jobs <N>` — Number of threads of the run. Without this flag, the run uses every available CPU thread
+* `--tree-builder <METHOD>` — Method that builds the tree from the alignment
+
+   Every tree build requires a method.
+
+  Possible values:
+  - `native-parsimony`:
+    Places the samples one by one at their most parsimonious position, then refines the tree by subtree pruning and regrafting, in TreeTime itself
+  - `native-nj`:
+    Builds a starting tree by neighbor joining on Jukes-Cantor distances, then refines it as `native-parsimony` does, in TreeTime itself
+  - `cmaple`:
+    Maximum-likelihood tree search of CMAPLE, for alignments of closely related sequences
+  - `iqtree`:
+    Maximum-likelihood tree search of IQ-TREE
+  - `fasttree`:
+    Approximately maximum-likelihood tree search of FastTree
+
+* `--build-tree` — Build the tree from the alignment instead of reading it with `--tree`
+
+   TreeTime builds the tree with the method of `--tree-builder` from the sequences of `--alignment`, joined by sample name when there are several alignment files, as `treetime build` does, and keeps the root that the method returns and the branch lengths that the method estimates. The seed of `--seed` also drives the build.
 
 
 
@@ -1688,6 +1793,121 @@ treetime prune -t tree.nwk --remove-file outliers.txt --output-tree-nwk pruned.n
 
 
 
+## `treetime build`
+
+Build a tree from an alignment
+
+The tree keeps the root that the method returns, and its branch lengths are maximum-likelihood estimates in substitutions per site.
+
+**Usage:**
+
+```sh
+treetime build (--alignment <FILE>)... (-O <DIR> | --output-* <FILE>) [OPTIONS]
+treetime build --config <FILE> [OPTIONS]
+```
+
+**Examples:**
+
+```sh
+treetime build -a aln.fasta.xz --output-tree-nwk tree.nwk
+treetime build -a aln.fasta.xz --tree-builder native-nj --seed 1 -O results
+treetime build -a aln.fasta.xz --tree-builder native-parsimony --tree-builder-params '{native-parsimony: {spr_rounds: 20}}' --output-tree-nwk tree.nwk
+```
+
+###### **Options:**
+
+* `--config <FILE>` — Config file (YAML or JSON) with the settings of the command
+
+   Command-line flags take precedence over the file. A relative path in the file resolves from the folder of the file, and from the working directory for standard input; a relative path in a flag resolves from the working directory. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin).
+* `--dry-run` — Print the effective settings as a config file and list the planned output files, then stop without reading the tree, the alignments and the other data inputs, and without writing files
+
+   When an alignment item sets `partitions` or `annotation`, the dry run also reads the annotations and lists the partitions with their site counts and share groups, the CDSs of each annotation, and the notes of the annotation reader. It reads no alignment: the site counts come from the `##sequence-region` lines of the annotation, and an item without annotation lists its rules, whose site counts the run reports at its start.
+* `-a`, `--alignment <FILE>` — Aligned FASTA input: one alignment item per flag
+
+   An item is a path, or a YAML or JSON map with the keys `path` (the FASTA file), `name` (the alignment label in partition names and messages), `annotation` (a GFF3 file with the CDSs of the alignment) or `reading_frame` (1, 2 or 3), and `partitions` (a preset or a list of partition rules), for example `-a '{path: aln.fasta.xz, name: sc2}'`. Items are numbered by their position in the list (1, 2, ...); an item without `partitions` is one partition. `ancestral`, `optimize` and `timetree` read `annotation`, `reading_frame` and `partitions`; the other commands take only `path` and `name`. `--dry-run` lists the partitions that the items give. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin); `-` may appear at most once.
+* `--alphabet <ALPHABET>` — Alphabet of the sequences
+
+   `nuc` (default): nucleotides A, C, G and T, with the IUPAC ambiguity codes and `N` for an unknown base. `aa`: the 20 amino acids and the stop codon `*` as a 21st state, with `X` for an unknown residue. `aa-no-stop`: the 20 amino acids without a state for the stop codon.
+
+  Possible values: `nuc`, `aa`, `aa-no-stop`
+
+* `--tree-builder <METHOD>` — Method that builds the tree from the alignment
+
+   Every tree build requires a method.
+
+  Possible values:
+  - `native-parsimony`:
+    Places the samples one by one at their most parsimonious position, then refines the tree by subtree pruning and regrafting, in TreeTime itself
+  - `native-nj`:
+    Builds a starting tree by neighbor joining on Jukes-Cantor distances, then refines it as `native-parsimony` does, in TreeTime itself
+  - `cmaple`:
+    Maximum-likelihood tree search of CMAPLE, for alignments of closely related sequences
+  - `iqtree`:
+    Maximum-likelihood tree search of IQ-TREE
+  - `fasttree`:
+    Approximately maximum-likelihood tree search of FastTree
+
+* `--tree-builder-params <MAP>` — Parameters of the tree-building method, as a JSON or YAML map
+
+   The map holds one entry for the method of `--tree-builder`, named after the method, with an optional `preset` and the fields of the method, for example `--tree-builder iqtree --tree-builder-params '{"iqtree": {"preset": "thorough", "initial_trees": 20}}'`. Each field left out takes its value from the preset, and the preset left out is the default preset of the method. An entry for another method than the one of `--tree-builder` is an error. The value of the command line replaces the whole `tree_builder_params` map of a config file. Requires `--tree-builder`.
+* `--gap-fill <GAP_FILL>` — How to handle the gap characters of the input sequences
+
+   `only-terminal` (default, as in TreeTime 0.x): replace the leading and trailing gaps of each sequence with the unknown character of the alphabet (`N` or `X`). `all`: replace every gap with the unknown character. `none`: keep every gap.
+
+  Default value: `only-terminal`
+
+  Possible values: `only-terminal`, `all`, `none`
+
+* `-O`, `--output-all <DIR>` — Folder that receives the default outputs of the command
+
+   Writes the default outputs of the command as `<dir>/<command>.<ext>`. `--output-selection` restricts the outputs that the folder receives. The per-file flags (`--output-*`) override or supplement the files of the folder.
+
+   An output that the run has no data for is skipped without a message, for example the substitution model of a run that fits none. A per-file flag for such an output fails.
+
+   Every output path follows these rules. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` writes a compressed file. The compression level is 2, unless the environment variable `GZ_COMPRESSION`, `BZ2_COMPRESSION`, `XZ_COMPRESSION`, or `ZST_COMPRESSION` sets another level. `.gz`, `.xz`, and `.zst` compress with all `--jobs` threads. `.bz2` compresses with one thread and is much slower to write and to read than the other formats. The path `-` of a per-file flag writes the output uncompressed to standard output. Missing parent folders are created.
+
+   Table outputs choose the delimiter by the extension of their path: `.tsv` writes tabs and `.csv` commas, also before a compression suffix (`dates.tsv.gz`); `-` writes tabs to standard output. Default names use `.tsv`.
+
+   With several `--alignment` files, the outputs that carry sequence positions are written once per file: reconstructed sequences, the augur node data of `ancestral`, Auspice, UShER MAT, Nexus, and Newick with `--newick-annotations` other than `plain`, also for the divergence trees of `timetree`. Files are numbered 1, 2, ... in the order of the `--alignment` list. Their default names carry the number after the command name (`<dir>/<command>.1.<ext>`), and the file name of a per-file flag for such an output must contain `{alignment}`, which is replaced by the number. Other tree outputs with `{alignment}` in their file name are also written once per file.
+
+   The outputs written once per CDS, such as the reconstructed amino-acid sequences, take the placeholder `{cds}` or `%GENE` in the file name of their per-file flag, which is replaced by the name of the CDS. The placeholder is required when more than one CDS is reconstructed; folder names are used as given.
+* `--newick-annotations <NEWICK_ANNOTATIONS>` — Node comments of the Newick outputs: `plain`, `beast`, or `nhx`.
+
+   `plain` writes no comments. `beast` writes a comment such as `[&mutations="A45G,G136T",date=2016.45]` after each node, and `nhx` writes the same values as `[&&NHX:key=value]`. The comments hold the mutations on the branch above the node, its date, and its inferred trait value, as far as the command infers them. Nexus outputs always carry `beast` comments, which FigTree reads.
+
+  Default value: `plain`
+
+  Possible values: `plain`, `beast`, `nhx`
+
+* `--branch-length-digits <DIGITS>` — Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.
+
+   When unset, each branch length is written in full precision, as the shortest text that reads back to the same number, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller value writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals.
+* `--output-tree-nwk <FILE>` — Path to output Newick tree file.
+
+   `--newick-annotations` sets the node comments.
+* `--output-tree-nexus <FILE>` — Path to output Nexus tree file.
+
+   The nodes carry BEAST comments (`[&mutations="A45G,G136T",date=2016.45]`).
+* `--output-tree-auspice <FILE>` — Path to output Auspice v2 JSON tree file
+* `--output-tree-mat-pb <FILE>` — Path to output UShER MAT protobuf tree file
+* `--output-tree-mat-json <FILE>` — Path to output UShER MAT JSON tree file
+* `--output-tree-graph-json <FILE>` — Path to output internal graph JSON tree file
+* `--output-tree-dot <FILE>` — Path to output Graphviz DOT tree file
+* `-s`, `--output-selection <OUTPUT_SELECTION>` — List of outputs to produce with `--output-all`.
+
+   Restricts which outputs `--output-all` writes. Special value `all` expands to every output available for this command. Requires `--output-all`. Per-file flags are always honored regardless of this selection.
+
+   A selected output that the run has no data for is skipped without a message, for example the substitution model of a run that fits none. A per-file flag for such an output fails. An output that the settings rule out fails in both forms, for example the sequences of `timetree --branch-length-mode input`.
+
+  Possible values: `all`, `nwk`, `nexus`, `auspice`, `mat-pb`, `mat-json`, `graph-json`, `dot`
+
+* `--seed <SEED>` — Random seed
+
+   Without a seed, a run with a random step draws one and logs it, so the run can be reproduced.
+* `-j`, `--jobs <N>` — Number of threads of the run. Without this flag, the run uses every available CPU thread
+
+
+
 ## `treetime pipeline`
 
 Run several analysis commands in order from one config file
@@ -1761,7 +1981,7 @@ treetime schema write --for all -o schemas
 
   Default value: `all`
 
-  Possible values: `all`, `version-info`, `progress-event`, `error-response`, `pipeline`, `timetree`, `optimize`, `prune`, `ancestral`, `homoplasy`, `clock`, `mugration`
+  Possible values: `all`, `version-info`, `progress-event`, `error-response`, `pipeline`, `timetree`, `optimize`, `prune`, `ancestral`, `homoplasy`, `clock`, `mugration`, `build`
 
 * `-o`, `--output <PATH>` — Output file, or `-` for standard output; with `--for all`, the output folder (default: the working folder)
 * `--dry-run` — Print the files that the command would write, then stop without writing them

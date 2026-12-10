@@ -1,7 +1,9 @@
+use crate::commands::shared::tree_builder::TreeBuilderParams;
 use crate::config::input_paths::nested_path_role;
 use crate::config::schema::SCHEMA_KEY;
 use crate::config::source::escape_pointer;
 use eyre::Report;
+use schemars::JsonSchema;
 use serde_json::Value;
 use std::iter;
 use strum_macros::EnumString;
@@ -22,7 +24,7 @@ pub fn setting_properties(schema: &Value) -> Result<Vec<SettingProperty>, Report
     .filter(|(key, _)| *key != SCHEMA_KEY)
     .map(|(key, property)| {
       let schema_pointer = format!("/properties/{}", escape_pointer(key));
-      if is_setting_group(schema, property) {
+      if is_setting_group(schema, property) && object_setting(property).is_none() {
         return make_error!(
           "config key `{key}` holds a group of settings: every setting of a command must be a top-level key of its config"
         );
@@ -36,6 +38,19 @@ pub fn setting_properties(schema: &Value) -> Result<Vec<SettingProperty>, Report
       })
     })
     .collect()
+}
+
+pub fn object_setting(property: &Value) -> Option<ObjectSetting> {
+  let definition = property
+    .get("$ref")
+    .and_then(Value::as_str)
+    .and_then(|reference| reference.strip_prefix(DEFS_PREFIX))?;
+  (definition == TreeBuilderParams::schema_name()).then_some(ObjectSetting::TreeBuilderParams)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ObjectSetting {
+  TreeBuilderParams,
 }
 
 pub struct SettingProperty {

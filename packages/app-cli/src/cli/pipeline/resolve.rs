@@ -347,7 +347,7 @@ fn step_config_error(position: usize, step: &RawStep, err: Report) -> Report {
     .find_map(|error| error.downcast_ref::<InvalidSetting>())
     .map(|invalid| InvalidSetting {
       pointer: format!("/steps/{position}/{}{}", escape_pointer(&step.tag), invalid.pointer),
-      message: format!("in pipeline step `{}`: {}", step.name, invalid.message),
+      message: invalid.message.clone(),
     });
   match located {
     Some(invalid) => Report::new(invalid),

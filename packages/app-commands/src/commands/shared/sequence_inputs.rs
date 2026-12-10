@@ -1,18 +1,20 @@
 use crate::commands::shared::alignment::{PairedAlignment, pair_alignment};
 use crate::commands::shared::argument_error::argument_error;
+use crate::commands::shared::built_tree::{BuiltInputTree, build_input_tree};
 use crate::commands::shared::partition::{PartitionItem, log_partitions, resolve_items};
 use crate::commands::shared::share_groups::share_argument_error;
 use crate::commands::shared::site_model::SiteModel;
 use crate::commands::shared::tree_input::{TreeInput, read_input_tree};
 use deser::{Deserialize, Serialize};
 use eyre::{Report, WrapErr};
-use itertools::Itertools;
+use itertools::{Itertools, izip};
 use schemars::JsonSchema;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use treetime::alphabet::alphabet::{Alphabet, AlphabetName};
 use treetime::ancestral::attach::{MissingLeafLimit, complete_alignment_for_leaves};
+use treetime::build::build_tree::TreeBuildProvenance;
 use treetime::cancel::Cancel;
 use treetime::gtr::get_gtr::GtrModel;
 use treetime::gtr::model_document::{DocumentModels, DocumentPlans};
@@ -28,60 +30,78 @@ use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::merge_by_name::MergedGraph;
 use treetime_graph::node_names::NodeNames;
 use treetime_graph::scope::EdgeScopes;
-use treetime_io::fasta::fasta_read_file;
+use treetime_io::fasta::{FastaRecord, fasta_read_file};
 use treetime_io::nwk::{NewickDialect, NwkParse};
 use treetime_io::tree::segment_trees_read_files;
 use treetime_schema::schema_defaults;
 use treetime_utils::error::report_to_string;
+use treetime_utils::make_internal_error;
 
 pub(crate) fn read_tree_input_and_sources(
-  tree_input: &TreeInput,
-  newick_dialect: NewickDialect,
+  source: &TreeSource<'_>,
   sequences: &SequenceInputs,
   model: &GtrModel,
   cancel: &dyn Cancel,
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<(TreeAndSources, Option<Arc<EdgeScopes>>), Report> {
-  match tree_input {
-    TreeInput::Tree(path) => Ok((
-      read_tree_and_sources(path, newick_dialect, sequences, model, cancel, stages, log)?,
-      None,
-    )),
-    TreeInput::Segments(paths) => {
-      let (tree_and_sources, scopes) =
-        read_segment_trees_and_sources(paths, newick_dialect, sequences, model, cancel, stages, log)?;
-      Ok((tree_and_sources, Some(scopes)))
-    },
+  if let TreeInput::Segments(paths) = source.input {
+    let (tree_and_sources, scopes) =
+      read_segment_trees_and_sources(paths, source.newick_dialect, sequences, model, cancel, stages, log)?;
+    return Ok((tree_and_sources, Some(scopes)));
   }
-}
-
-pub(crate) fn read_tree_and_sources(
-  tree: &Path,
-  newick_dialect: NewickDialect,
-  sequences: &SequenceInputs,
-  model: &GtrModel,
-  cancel: &dyn Cancel,
-  stages: &dyn StageSink,
-  log: &dyn LogSink,
-) -> Result<TreeAndSources, Report> {
-  cancel.check()?;
-  stages.report("Reading input", 0.0, "");
-  let tree = read_input_tree(tree, newick_dialect, log)?;
+  let InputTree {
+    tree,
+    records,
+    tree_build,
+  } = read_tree_and_records(source, sequences, cancel, stages, log)?;
   let SequenceSources {
     alignments,
     partitions,
     share_groups,
-  } = sequences.read_partitions(model, &tree.graph, &tree.names, log)?;
-  Ok(TreeAndSources {
-    tree,
-    sources: alignments,
-    partitions,
-    share_groups,
-  })
+  } = sequences.read_partitions(records, model, &tree.graph, &tree.names, log)?;
+  Ok((
+    TreeAndSources {
+      tree,
+      tree_build,
+      sources: alignments,
+      partitions,
+      share_groups,
+    },
+    None,
+  ))
 }
 
-fn read_segment_trees_and_sources(
+pub(crate) fn read_tree_and_records(
+  source: &TreeSource<'_>,
+  sequences: &SequenceInputs,
+  cancel: &dyn Cancel,
+  stages: &dyn StageSink,
+  log: &dyn LogSink,
+) -> Result<InputTree, Report> {
+  cancel.check()?;
+  stages.report("Reading input", 0.0, "");
+  match source.input {
+    TreeInput::Tree(path) => Ok(InputTree {
+      tree: read_input_tree(path, source.newick_dialect, log)?,
+      records: sequences.read_records()?,
+      tree_build: None,
+    }),
+    TreeInput::Build(build) => {
+      let records = sequences.read_records()?;
+      let BuiltInputTree { tree, provenance } =
+        build_input_tree(build, &sequences.alignments, &records, source, cancel, stages, log)?;
+      Ok(InputTree {
+        tree,
+        records,
+        tree_build: Some(provenance),
+      })
+    },
+    TreeInput::Segments(_) => make_internal_error!("Segment trees reached the reader of a single tree"),
+  }
+}
+
+pub(crate) fn read_segment_trees_and_sources(
   trees: &[PathBuf],
   newick_dialect: NewickDialect,
   sequences: &SequenceInputs,
@@ -112,7 +132,7 @@ fn read_segment_trees_and_sources(
     alignments,
     partitions,
     share_groups,
-  } = sequences.read_partitions(model, &graph, &names, log)?;
+  } = sequences.read_partitions(sequences.read_records()?, model, &graph, &names, log)?;
   let tree = NwkParse {
     graph,
     names,
@@ -123,6 +143,7 @@ fn read_segment_trees_and_sources(
   Ok((
     TreeAndSources {
       tree,
+      tree_build: None,
       sources: alignments,
       partitions,
       share_groups,
@@ -181,19 +202,31 @@ pub(crate) struct SequenceInputs {
 }
 
 impl SequenceInputs {
+  pub(crate) fn read_records(&self) -> Result<AlignmentRecords, Report> {
+    let alphabet = Alphabet::new(self.alphabet.unwrap_or_default())?;
+    let files = self
+      .alignments
+      .iter()
+      .map(|path| read_alignment_records(path, &alphabet, Some(self.gap_fill)))
+      .try_collect()?;
+    Ok(AlignmentRecords { alphabet, files })
+  }
+
   pub(crate) fn read(
     &self,
+    records: AlignmentRecords,
     graph: &Graph,
     names: &NodeNames,
     log: &dyn LogSink,
   ) -> Result<Vec<AlignmentSource>, Report> {
-    let alphabet = Alphabet::new(self.alphabet.unwrap_or_default())?;
+    let AlignmentRecords { alphabet, files } = records;
     let settings = SourceSettings {
       alphabet: &alphabet,
-      gap_fill: Some(self.gap_fill),
       missing_leaves: self.missing_leaves,
     };
-    read_sequence_sources(&self.alignments, &settings, graph, names, log)
+    izip!(&self.alignments, files)
+      .map(|(path, records)| read_sequence_source(path, records, &settings, graph, names, log))
+      .collect()
   }
 
   pub(crate) fn with_document(&self, document: &Arc<DocumentModels>) -> Self {
@@ -209,12 +242,13 @@ impl SequenceInputs {
 
   pub(crate) fn read_partitions(
     &self,
+    records: AlignmentRecords,
     model: &GtrModel,
     graph: &Graph,
     names: &NodeNames,
     log: &dyn LogSink,
   ) -> Result<SequenceSources, Report> {
-    let alignments = self.read(graph, names, log)?;
+    let alignments = self.read(records, graph, names, log)?;
     let lengths = alignments.iter().map(|alignment| alignment.source.length).collect_vec();
     let (partitions, share_groups) = if let Some(document) = &self.document {
       let labels = self.items.iter().map(|item| item.label.clone()).collect_vec();
@@ -242,24 +276,30 @@ impl SequenceInputs {
   }
 }
 
-pub(crate) fn read_sequence_sources(
-  alignments: &[PathBuf],
-  settings: &SourceSettings<'_>,
-  graph: &Graph,
-  names: &NodeNames,
-  log: &dyn LogSink,
-) -> Result<Vec<AlignmentSource>, Report> {
-  alignments
-    .iter()
-    .map(|path| read_sequence_source(path, settings, graph, names, log))
-    .collect()
-}
-
 pub(crate) struct TreeAndSources {
   pub(crate) tree: NwkParse,
+  pub(crate) tree_build: Option<TreeBuildProvenance>,
   pub(crate) sources: Vec<AlignmentSource>,
   pub(crate) partitions: Vec<PartitionPlan>,
   pub(crate) share_groups: Vec<ShareGroup>,
+}
+
+pub(crate) struct InputTree {
+  pub(crate) tree: NwkParse,
+  pub(crate) records: AlignmentRecords,
+  pub(crate) tree_build: Option<TreeBuildProvenance>,
+}
+
+pub(crate) struct TreeSource<'a> {
+  pub(crate) input: &'a TreeInput,
+  pub(crate) newick_dialect: NewickDialect,
+  pub(crate) seed: u64,
+  pub(crate) inferred_tree: Option<&'a Path>,
+}
+
+pub(crate) struct AlignmentRecords {
+  pub(crate) alphabet: Alphabet,
+  pub(crate) files: Vec<Vec<FastaRecord>>,
 }
 
 pub(crate) struct SequenceSources {
@@ -270,18 +310,13 @@ pub(crate) struct SequenceSources {
 
 fn read_sequence_source(
   path: &Path,
+  records: Vec<FastaRecord>,
   settings: &SourceSettings<'_>,
   graph: &Graph,
   names: &NodeNames,
   log: &dyn LogSink,
 ) -> Result<AlignmentSource, Report> {
   let alphabet = settings.alphabet;
-  let mut records = fasta_read_file(path, alphabet)?;
-  if let Some(gap_fill) = settings.gap_fill {
-    for record in &mut records {
-      apply_gap_fill(&mut record.seq, gap_fill, alphabet.gap(), alphabet.unknown());
-    }
-  }
   let n_records = records.len();
   let PairedAlignment { mut sequences, descs } = pair_alignment(records, path, graph, names, log);
   let in_file = || format!("In alignment '{}'", path.display());
@@ -310,10 +345,23 @@ fn read_sequence_source(
   })
 }
 
-pub(crate) struct SourceSettings<'a> {
-  pub(crate) alphabet: &'a Alphabet,
-  pub(crate) gap_fill: Option<GapFill>,
-  pub(crate) missing_leaves: MissingLeafLimit,
+pub(crate) fn read_alignment_records(
+  path: &Path,
+  alphabet: &Alphabet,
+  gap_fill: Option<GapFill>,
+) -> Result<Vec<FastaRecord>, Report> {
+  let mut records = fasta_read_file(path, alphabet)?;
+  if let Some(gap_fill) = gap_fill {
+    for record in &mut records {
+      apply_gap_fill(&mut record.seq, gap_fill, alphabet.gap(), alphabet.unknown());
+    }
+  }
+  Ok(records)
+}
+
+struct SourceSettings<'a> {
+  alphabet: &'a Alphabet,
+  missing_leaves: MissingLeafLimit,
 }
 
 pub(crate) struct AlignmentSource {

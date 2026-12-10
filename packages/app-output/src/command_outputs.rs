@@ -11,6 +11,7 @@ pub enum CommandKind {
   Clock,
   Prune,
   Homoplasy,
+  Build,
 }
 
 impl CommandKind {
@@ -49,6 +50,7 @@ impl CommandKind {
         (OutputSelection::MatJson, DefaultRule::OnRequest),
         (OutputSelection::GraphJson, DefaultRule::OnRequest),
         (OutputSelection::Dot, DefaultRule::OnRequest),
+        (OutputSelection::InferredTreeNwk, DefaultRule::Default),
         (OutputSelection::NodeData, DefaultRule::Default),
         (OutputSelection::Model, DefaultRule::Default),
         (OutputSelection::Sequences, DefaultRule::Default),
@@ -64,6 +66,7 @@ impl CommandKind {
         (OutputSelection::MatJson, DefaultRule::OnRequest),
         (OutputSelection::GraphJson, DefaultRule::OnRequest),
         (OutputSelection::Dot, DefaultRule::OnRequest),
+        (OutputSelection::InferredTreeNwk, DefaultRule::Default),
         (OutputSelection::NodeData, DefaultRule::Default),
         (OutputSelection::Model, DefaultRule::Default),
         (OutputSelection::Sequences, DefaultRule::Default),
@@ -82,6 +85,7 @@ impl CommandKind {
         (OutputSelection::MatJson, DefaultRule::OnRequest),
         (OutputSelection::GraphJson, DefaultRule::OnRequest),
         (OutputSelection::Dot, DefaultRule::OnRequest),
+        (OutputSelection::InferredTreeNwk, DefaultRule::Default),
         (OutputSelection::NodeData, DefaultRule::Default),
         (OutputSelection::Model, DefaultRule::Default),
         (OutputSelection::Tracelog, DefaultRule::OnRequest),
@@ -111,7 +115,7 @@ impl CommandKind {
         (OutputSelection::Rtt, DefaultRule::Default),
         (OutputSelection::RttChart, DefaultRule::Default),
       ],
-      Self::Prune => &[
+      Self::Prune | Self::Build => &[
         (OutputSelection::Nwk, DefaultRule::Default),
         (OutputSelection::Nexus, DefaultRule::Default),
         (OutputSelection::Auspice, DefaultRule::OnRequest),
@@ -128,6 +132,7 @@ impl CommandKind {
         (OutputSelection::MatJson, DefaultRule::OnRequest),
         (OutputSelection::GraphJson, DefaultRule::OnRequest),
         (OutputSelection::Dot, DefaultRule::OnRequest),
+        (OutputSelection::InferredTreeNwk, DefaultRule::Default),
         (OutputSelection::HomoplasyStats, DefaultRule::Default),
         (OutputSelection::HomoplasyReport, DefaultRule::Default),
       ],
@@ -143,13 +148,14 @@ impl CommandKind {
       Self::Clock => "clock",
       Self::Prune => "prune",
       Self::Homoplasy => "homoplasy",
+      Self::Build => "build",
     }
   }
 
   pub(crate) fn reads_alignments(self) -> bool {
     match self {
       Self::Ancestral | Self::Timetree | Self::Optimize | Self::Prune | Self::Homoplasy => true,
-      Self::Mugration | Self::Clock => false,
+      Self::Mugration | Self::Clock | Self::Build => false,
     }
   }
 

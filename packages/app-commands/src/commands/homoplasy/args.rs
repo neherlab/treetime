@@ -1,7 +1,5 @@
 use crate::command::AppCommand;
-use crate::commands::shared::alignment::{
-  AlignmentArgs, AlignmentList, alignment_item_paths, check_required_alignment_paths,
-};
+use crate::commands::shared::alignment::{AlignmentArgs, alignment_item_paths, check_required_alignment_paths};
 use crate::commands::shared::alphabet::AlphabetArgs;
 use crate::commands::shared::argument_error::argument_error;
 use crate::commands::shared::config::ConfigArgs;
@@ -16,13 +14,14 @@ use crate::commands::shared::output_args::{
 };
 use crate::commands::shared::partition::partition_items;
 use crate::commands::shared::representation::{RepresentationArgs, representation_dense};
-use crate::commands::shared::required::missing_required_args;
+use crate::commands::shared::required::missing_required_args_with_tip;
 use crate::commands::shared::seed::SeedArgs;
 use crate::commands::shared::sequence_inputs::{MissingSequenceArgs, SequenceInputs, missing_leaf_limit};
 use crate::commands::shared::site_model::SiteModel;
 use crate::commands::shared::tip_sequences::ImputeMissingDataArgs;
 use crate::commands::shared::topology_order_args::{TopologyOrder, TopologyOrderArgs};
-use crate::commands::shared::tree_input::{TreeArgs, TreeDialectArgs};
+use crate::commands::shared::tree_builder::{BuildTreeArgs, MISSING_TREE_TIP};
+use crate::commands::shared::tree_input::{SegmentArgs, TreeArgs, TreeDialectArgs, TreeInput, resolve_tree_input};
 #[cfg(feature = "clap")]
 use crate::commands::shared::value_names::value_name_from_hint;
 use crate::commands::shared::zero_based::ZeroBasedArgs;
@@ -60,7 +59,7 @@ pub fn homoplasy_ancestral_params(args: &TreetimeHomoplasyArgs, seed: u64) -> An
 
 #[derive(Debug, Clone)]
 pub struct TreetimeHomoplasyArgs {
-  pub(crate) tree: PathBuf,
+  pub(crate) tree_input: TreeInput,
   pub(crate) newick_dialect: NewickDialect,
   pub(crate) sequences: SequenceInputs,
   pub(crate) positions: PositionBase,
@@ -98,6 +97,7 @@ impl TryFrom<TreetimeHomoplasyArgsRaw> for TreetimeHomoplasyArgs {
       config_args: _,
       alignment: AlignmentArgs { alignment },
       tree: TreeArgs { tree },
+      build,
       newick_dialect: TreeDialectArgs { newick_dialect },
       alphabet_args: AlphabetArgs { alphabet },
       model_args: ModelArgs { model, model_params },
@@ -123,11 +123,12 @@ impl TryFrom<TreetimeHomoplasyArgsRaw> for TreetimeHomoplasyArgs {
       output_selection,
       topology_order,
     } = raw;
-    let tree = tree.ok_or_else(|| missing_required_args::<TreetimeHomoplasyArgsRaw>(&["tree"]))?;
-    let alignments = AlignmentList {
-      setting: "alignment",
-      items: alignment,
-    };
+    let output_inferred_tree_nwk = build.output_inferred_tree_nwk.clone();
+    let build = build.tree_build()?;
+    let built_tree = build.is_some();
+    let (tree_input, alignments) = resolve_tree_input(tree, build, alignment, SegmentArgs::default(), || {
+      missing_required_args_with_tip::<TreetimeHomoplasyArgsRaw>(&["tree"], MISSING_TREE_TIP)
+    })?;
     let alignment = alignment_item_paths(AppCommand::Homoplasy, &alignments, false, alphabet.map(Into::into))?;
     let items = partition_items(&alignments.items, &ModelArgs::default())?;
     check_required_alignment_paths(&alignment)?;
@@ -140,7 +141,7 @@ impl TryFrom<TreetimeHomoplasyArgsRaw> for TreetimeHomoplasyArgs {
     }
     .check("representation", representation.is_some())?;
     Ok(Self {
-      tree,
+      tree_input,
       newick_dialect: newick_dialect.dialect(),
       sequences: SequenceInputs {
         alignments: alignment,
@@ -169,7 +170,8 @@ impl TryFrom<TreetimeHomoplasyArgsRaw> for TreetimeHomoplasyArgs {
         output_selection,
         output_homoplasy_stats,
         output_homoplasy_report,
-      ),
+      )
+      .with_inferred_tree(built_tree, output_inferred_tree_nwk),
     })
   }
 }
@@ -266,7 +268,14 @@ fn check_one_alignment(alignment: &[PathBuf]) -> Result<(), Report> {
 #[schemars(transform = schema_defaults::<Self>)]
 #[deser(default, deny_unknown_fields)]
 #[cfg_attr(feature = "clap", derive(clap::Parser))]
-#[cfg_attr(feature = "clap", command(mut_args(value_name_from_hint)))]
+#[cfg_attr(
+  feature = "clap",
+  command(
+    mut_args(value_name_from_hint),
+    mut_arg("tree_builder", |arg| arg.hide_short_help(true)),
+    mut_arg("build_tree", |arg| arg.conflicts_with_all(["tree", "allow_missing_sequences"])),
+  )
+)]
 #[schemars(rename = "HomoplasyConfig", description = HOMOPLASY_ABOUT)]
 pub struct TreetimeHomoplasyArgsRaw {
   #[cfg_attr(feature = "clap", clap(flatten))]
@@ -283,6 +292,11 @@ pub struct TreetimeHomoplasyArgsRaw {
   #[schemars(flatten)]
   #[deser(flatten)]
   pub tree: TreeArgs,
+
+  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[schemars(flatten)]
+  #[deser(flatten)]
+  pub build: BuildTreeArgs,
 
   #[cfg_attr(feature = "clap", clap(flatten))]
   #[schemars(flatten)]

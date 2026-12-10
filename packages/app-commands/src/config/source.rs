@@ -31,8 +31,8 @@ pub fn render_and_bail(source: &ConfigSource, top_message: &str, diags: Vec<RawD
 }
 
 pub fn invalid_config_report(source: &ConfigSource, top_message: &str, diags: Vec<RawDiagnostic>) -> Report {
+  let problems = diags.iter().map(RawDiagnostic::located_problem).join("; ");
   let related: Vec<ConfigDiagnostic> = diags.into_iter().map(|diag| diag.resolve(source)).collect();
-  let problems = related.iter().map(|diag| diag.message.as_str()).join("; ");
   let report = ConfigReport {
     message: top_message.to_owned(),
     related,
@@ -77,6 +77,7 @@ impl InvalidConfig {
 
 pub struct RawDiagnostic {
   pub pointer: Option<String>,
+  pub other_pointer: Option<String>,
   pub use_key_span: bool,
   pub code: String,
   pub message: String,
@@ -91,16 +92,38 @@ impl RawDiagnostic {
     #[builder(start_fn, into)] code: String,
     #[builder(start_fn, into)] message: String,
     #[builder(into, name = at)] pointer: Option<String>,
+    #[builder(into, name = also_at)] other_pointer: Option<String>,
     #[builder(default, name = key_span)] use_key_span: bool,
     #[builder(into)] help: Option<String>,
   ) -> Self {
     Self {
       pointer,
+      other_pointer,
       use_key_span,
       code,
       message,
       label: "here".to_owned(),
       help,
+    }
+  }
+
+  pub fn located_message(&self) -> String {
+    let message = self.located_problem();
+    match &self.help {
+      Some(help) => format!("{message} ({help})"),
+      None => message,
+    }
+  }
+
+  fn located_problem(&self) -> String {
+    let mut keys = self.pointer.as_deref().map(pointer_keys).unwrap_or_default();
+    if self.use_key_span {
+      keys.pop();
+    }
+    if keys.is_empty() {
+      self.message.clone()
+    } else {
+      format!("{}: {}", keys.join("."), self.message)
     }
   }
 
@@ -324,4 +347,16 @@ fn byte_of(table: &[usize], char_index: usize) -> usize {
 
 pub fn escape_pointer(segment: &str) -> String {
   segment.replace('~', "~0").replace('/', "~1")
+}
+
+pub fn pointer_keys(pointer: &str) -> Vec<String> {
+  pointer
+    .split('/')
+    .skip(1)
+    .map(|segment| segment.replace("~1", "/").replace("~0", "~"))
+    .collect()
+}
+
+pub fn setting_path(pointer: &str) -> String {
+  pointer_keys(pointer).join(".")
 }

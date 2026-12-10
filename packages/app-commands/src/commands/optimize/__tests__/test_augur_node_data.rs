@@ -283,8 +283,9 @@ mod tests {
         mutation_counts,
         input_tree,
         clock_model: None,
+        tree_build: None,
       };
-      build_augur_node_data_refine(&AnnotatedTreeView::new(&annotated).unwrap(), &run)
+      build_augur_node_data_refine(&AnnotatedTreeView::new(&annotated).unwrap(), &run).unwrap()
     }
   }
 }

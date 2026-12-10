@@ -62,6 +62,7 @@ fn all_targets() -> impl Iterator<Item = SchemaTarget> {
     SchemaTarget::Homoplasy,
     SchemaTarget::Clock,
     SchemaTarget::Mugration,
+    SchemaTarget::Build,
   ]
   .into_iter()
 }
@@ -81,6 +82,7 @@ fn generate_one(target: SchemaTarget, output: &Path) -> Result<(), Report> {
     SchemaTarget::Homoplasy => annotated_config_schema(AppCommand::Homoplasy)?,
     SchemaTarget::Clock => annotated_config_schema(AppCommand::Clock)?,
     SchemaTarget::Mugration => annotated_config_schema(AppCommand::Mugration)?,
+    SchemaTarget::Build => annotated_config_schema(AppCommand::Build)?,
     SchemaTarget::All | SchemaTarget::VersionInfo | SchemaTarget::ProgressEvent | SchemaTarget::ErrorResponse => {
       unreachable!("aggregate and data-type targets are handled earlier")
     },
@@ -105,6 +107,7 @@ pub(crate) enum SchemaTarget {
   Homoplasy,
   Clock,
   Mugration,
+  Build,
 }
 
 impl SchemaTarget {
@@ -131,6 +134,7 @@ impl SchemaTarget {
       SchemaTarget::Homoplasy => Some("input-config-homoplasy.schema.json"),
       SchemaTarget::Clock => Some("input-config-clock.schema.json"),
       SchemaTarget::Mugration => Some("input-config-mugration.schema.json"),
+      SchemaTarget::Build => Some("input-config-build.schema.json"),
     }
   }
 }

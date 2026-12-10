@@ -40,6 +40,7 @@ pub fn build_augur_node_data_traits(
       program: "treetime".to_owned(),
       version: env!("CARGO_PKG_VERSION").to_owned(),
     }),
+    tree_build: None,
     metadata: AugurNodeDataJsonTraitsMeta {
       models: Some(trait_models(traits, model)),
       other,

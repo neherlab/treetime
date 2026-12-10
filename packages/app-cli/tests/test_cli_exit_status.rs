@@ -1,12 +1,19 @@
 #[cfg(test)]
 mod tests {
   use helpers::{ESC, Run, data_path, treetime, write_file};
+  use itertools::Itertools;
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use std::fs;
   use std::path::Path;
   use tempfile::tempdir;
+  use treetime::build::method::available_methods;
   use treetime_utils::o;
+
+  const BUILD_TREE_TIP: &str = "  tip: to build the tree from the alignment, add --build-tree";
+  const RUN_FAILURE: &str = "Error: ";
+  const BUILD_COMMAND_TIP: &str =
+    "  tip: to build a tree from an alignment, run 'treetime build' and give its tree with --tree";
 
   #[test]
   fn test_cli_missing_input_is_a_plain_usage_error() {
@@ -15,7 +22,7 @@ mod tests {
       Run {
         code: Some(2),
         stdout: String::new(),
-        stderr: "error: the following required arguments were not provided:\n  --tree <FILE>\n".to_owned(),
+        stderr: "error: the following required arguments were not provided:\n  --tree <FILE>\n\n  tip: to build the tree from the alignment, add --build-tree\n".to_owned(),
       },
       run
     );
@@ -139,6 +146,32 @@ mod tests {
     );
   }
 
+  #[test]
+  fn test_cli_output_selection_takes_the_output_folder_from_the_config_file() {
+    let dir = tempdir().unwrap();
+    let output = dir.path().join("out");
+    let config = write_file(
+      dir.path(),
+      "config.yaml",
+      &format!("output_all: {}\n", output.to_str().unwrap()),
+    );
+    let run = treetime(
+      &[
+        "clock",
+        "--config",
+        &config,
+        "--tree",
+        &data_path("zika/20/tree.nwk"),
+        "--metadata",
+        &data_path("zika/20/metadata.tsv"),
+        "--output-selection",
+        "nwk",
+      ],
+      &[],
+    );
+    assert_eq!((Some(0), ""), (run.code, run.stderr.as_str()));
+  }
+
   #[rustfmt::skip]
   #[rstest]
   #[case::conflict(    "clock", "keep_root: true\nreroot: oldest\n",   "error: invalid configuration: `keep_root` cannot be used together with `reroot`")]
@@ -161,8 +194,8 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::command(  "timetree", "coalescent: 1e999y\n",                                      "")]
-  #[case::pipeline( "pipeline", "steps:\n  - name: tt\n    timetree:\n      coalescent: 1e999y\n", "in pipeline step `tt`: ")]
+  #[case::command(  "timetree", "coalescent: 1e999y\n",                                      "coalescent: ")]
+  #[case::pipeline( "pipeline", "steps:\n  - name: tt\n    timetree:\n      coalescent: 1e999y\n", "steps.0.timetree.coalescent: ")]
   #[trace]
   fn test_cli_config_value_that_passes_the_schema_and_fails_conversion_is_a_usage_error(
     #[case] command: &str,
@@ -185,6 +218,136 @@ mod tests {
         run.stderr.lines().next().unwrap_or_default(),
         run.stderr.contains("Location:")
       )
+    );
+  }
+
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::out_of_range(        &["--tree-builder", "native-parsimony", "--tree-builder-params", "{native-parsimony: {batch_size: 0}}"],    "",                                                                                          (Some(2), "error: invalid value '{native-parsimony: {batch_size: 0}}' for '--tree-builder-params <MAP>': tree_builder_params.native-parsimony.batch_size: 0 is less than the minimum of 1"))]
+  #[case::wrong_type(          &["--tree-builder", "native-parsimony", "--tree-builder-params", "{native-parsimony: {batch_size: x}}"],    "",                                                                                          (Some(2), "error: invalid value '{native-parsimony: {batch_size: x}}' for '--tree-builder-params <MAP>': tree_builder_params.native-parsimony.batch_size: \"x\" is not of type \"integer\""))]
+  #[case::null_value(          &["--tree-builder", "native-parsimony", "--tree-builder-params", "{native-parsimony: {batch_size: null}}"], "",                                                                                          (Some(2), "error: invalid value '{native-parsimony: {batch_size: null}}' for '--tree-builder-params <MAP>': tree_builder_params.native-parsimony.batch_size: null is not of type \"integer\""))]
+  #[case::unknown_key(         &["--tree-builder", "native-parsimony", "--tree-builder-params", "{native-parsimony: {batch: 1}}"],         "",                                                                                          (Some(2), "error: invalid value '{native-parsimony: {batch: 1}}' for '--tree-builder-params <MAP>': tree_builder_params.native-parsimony: unknown field `batch`"))]
+  #[case::variant_unknown_key( &["--tree-builder", "iqtree", "--tree-builder-params", "{iqtree: {stop: {kind: fixed, iterations: 2, typo: 1}}}"], "",                                                                                    (Some(2), "error: invalid value '{iqtree: {stop: {kind: fixed, iterations: 2, typo: 1}}}' for '--tree-builder-params <MAP>': tree_builder_params.iqtree.stop: unknown field `typo`"))]
+  #[case::other_method(        &["--tree-builder", "native-nj", "--tree-builder-params", "{native-parsimony: {}}"],                      "",                                                                                          (Some(2), "error: tree_builder_params.native-parsimony sets parameters of the method native-parsimony, but --tree-builder is native-nj: remove the entry native-parsimony, or build with --tree-builder native-parsimony"))]
+  #[case::params_without_method(&["--tree-builder-params", "{native-nj: {}}"],                                                            "",                                                                                          (Some(2), "error: invalid arguments: --tree-builder-params: `tree_builder_params` requires `tree_builder`"))]
+  #[case::config_out_of_range( &[],                                                                                                      "tree_builder: native-parsimony\ntree_builder_params: {native-parsimony: {batch_size: 0}}\n",   (Some(2), "error: invalid configuration: tree_builder_params.native-parsimony.batch_size: 0 is less than the minimum of 1"))]
+  #[case::config_wrong_type(   &[],                                                                                                      "tree_builder: native-parsimony\ntree_builder_params: {native-parsimony: {batch_size: x}}\n",   (Some(2), "error: invalid configuration: tree_builder_params.native-parsimony.batch_size: \"x\" is not of type \"integer\""))]
+  #[case::config_null_value(   &[],                                                                                                      "tree_builder: native-parsimony\ntree_builder_params: {native-parsimony: {batch_size: null}}\n", (Some(2), "error: invalid configuration: tree_builder_params.native-parsimony.batch_size: null is not of type \"integer\""))]
+  #[case::config_unknown_key(  &[],                                                                                                      "tree_builder: native-parsimony\ntree_builder_params: {native-parsimony: {batch: 1}}\n",        (Some(2), "error: invalid configuration: tree_builder_params.native-parsimony: unknown field `batch`"))]
+  #[case::config_other_method( &[],                                                                                                      "tree_builder: native-nj\ntree_builder_params: {native-parsimony: {}}\n",                      (Some(2), "error: tree_builder_params.native-parsimony sets parameters of the method native-parsimony, but --tree-builder is native-nj: remove the entry native-parsimony, or build with --tree-builder native-parsimony"))]
+  #[case::config_params(       &[],                                                                                                      "tree_builder_params: {native-nj: {}}\n",                                                       (Some(2), "error: invalid configuration: `tree_builder_params` requires `tree_builder`"))]
+  #[case::config_and_flag(     &["--tree-builder-params", "{native-parsimony: {}}"],                                                    "tree_builder: native-nj\n",                                                                    (Some(2), "error: tree_builder_params.native-parsimony sets parameters of the method native-parsimony, but --tree-builder is native-nj: remove the entry native-parsimony, or build with --tree-builder native-parsimony"))]
+  #[case::flag_out_of_range_over_config(&["--tree-builder-params", "{native-parsimony: {batch_size: 0}}"],                               "tree_builder: native-parsimony\ntree_builder_params: {native-parsimony: {batch_size: 5}}\n",   (Some(2), "error: invalid value '{native-parsimony: {batch_size: 0}}' for '--tree-builder-params <MAP>': tree_builder_params.native-parsimony.batch_size: 0 is less than the minimum of 1"))]
+  #[trace]
+  fn test_cli_build_rejects_invalid_tree_builder_settings_before_reading_inputs(
+    #[case] flags: &[&str],
+    #[case] config: &str,
+    #[case] expected: (Option<i32>, &str),
+  ) {
+    let dir = tempdir().unwrap();
+    let output = dir.path().join("tree.nwk");
+    let config_args = if config.is_empty() {
+      vec![]
+    } else {
+      vec![o!("--config"), write_file(dir.path(), "config.yaml", config)]
+    };
+    let args = [
+      vec![o!("build"), o!("--alignment"), o!("missing.fasta"), o!("--output-tree-nwk"), output.to_str().unwrap().to_owned()],
+      config_args,
+      flags.iter().map(|flag| (*flag).to_owned()).collect(),
+    ]
+    .concat();
+    let run = treetime(&args.iter().map(String::as_str).collect::<Vec<_>>(), &[]);
+    assert_eq!(expected, (run.code, run.stderr.lines().next().unwrap_or_default()));
+  }
+
+  #[test]
+  fn test_cli_build_without_a_method_names_the_available_methods() {
+    let dir = tempdir().unwrap();
+    let output = dir.path().join("tree.nwk");
+    let run = treetime(
+      &[
+        "build",
+        "--alignment",
+        "missing.fasta",
+        "--output-tree-nwk",
+        output.to_str().unwrap(),
+      ],
+      &[],
+    );
+    let expected = format!(
+      "error: building a tree requires a method: add --tree-builder <method> with one of the methods of this build of \
+       TreeTime: {}",
+      available_methods().iter().join(", ")
+    );
+    assert_eq!(
+      (Some(2), expected.as_str()),
+      (run.code, run.stderr.lines().next().unwrap_or_default())
+    );
+  }
+
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::keep_root(                  &["timetree", "--build-tree", "--alignment", "a.fasta", "--metadata", "m.tsv", "--keep-root"],                      "",                                    (Some(2), "error: the argument '--build-tree' cannot be used with '--keep-root'"))]
+  #[case::tree(                       &["timetree", "--build-tree", "--alignment", "a.fasta", "--metadata", "m.tsv", "--tree", "t.nwk"],                  "",                                    (Some(2), "error: the argument '--build-tree' cannot be used with '--tree <FILE>'"))]
+  #[case::segment_trees(              &["optimize", "--build-tree", "--alignment", "a.fasta", "--segment-trees", "t.nwk"],                                "",                                    (Some(2), "error: the argument '--build-tree' cannot be used with '--segment-trees <FILE>...'"))]
+  #[case::segment_alignments(         &["ancestral", "--build-tree", "--alignment", "a.fasta", "--segment-alignments", "b.fasta"],                        "",                                    (Some(2), "error: the argument '--build-tree' cannot be used with '--segment-alignments <FILE>'"))]
+  #[case::without_alignment(          &["homoplasy", "--build-tree"],                                                                                     "",                                    (Some(2), "error: invalid arguments: --build-tree: `build_tree` requires `alignment`"))]
+  #[case::allow_missing_sequences(    &["homoplasy", "--build-tree", "--alignment", "a.fasta", "--allow-missing-sequences"],                              "",                                    (Some(2), "error: the argument '--build-tree' cannot be used with '--allow-missing-sequences'"))]
+  #[case::tree_builder_without_build( &["ancestral", "--tree", "t.nwk", "--alignment", "a.fasta", "--tree-builder", "native-nj"],                         "",                                    (Some(2), "error: invalid arguments: --tree-builder: `tree_builder` requires `build_tree`"))]
+  #[case::params_without_build(       &["optimize", "--tree", "t.nwk", "--alignment", "a.fasta", "--tree-builder-params", "{native-nj: {}}"],             "",                                    (Some(2), "error: invalid arguments: --tree-builder-params: `tree_builder_params` requires `tree_builder`; --tree-builder-params: `tree_builder_params` requires `build_tree`"))]
+  #[case::optimize_seed_without_build(&["optimize", "--tree", "t.nwk", "--alignment", "a.fasta", "--seed", "1"],                                          "",                                    (Some(2), "error: invalid arguments: --seed: `seed` requires `build_tree`"))]
+  #[case::inferred_tree_without_build(&["ancestral", "--tree", "t.nwk", "--alignment", "a.fasta", "--output-inferred-tree-nwk", "t2.nwk"],                 "",                                    (Some(2), "error: --output-inferred-tree-nwk was requested, but a run without --build-tree builds no tree"))]
+  #[case::config_inferred_tree_without_build(&["optimize", "--tree", "t.nwk", "--alignment", "a.fasta"],                                               "output_inferred_tree_nwk: t2.nwk\n",  (Some(2), "error: --output-inferred-tree-nwk was requested, but a run without --build-tree builds no tree"))]
+  #[case::config_tree(                &["timetree", "--alignment", "a.fasta", "--metadata", "m.tsv", "--build-tree"],                                     "tree: t.nwk\n",                       (Some(2), "error: invalid configuration: `build_tree` cannot be used together with `tree`"))]
+  #[case::config_keep_root(           &["timetree", "--alignment", "a.fasta", "--metadata", "m.tsv"],                                                     "build_tree: true\nkeep_root: true\n", (Some(2), "error: invalid configuration: `build_tree` cannot be used together with `keep_root`"))]
+  #[case::config_without_alignment(   &["ancestral"],                                                                                                     "build_tree: true\n",                  (Some(2), "error: invalid configuration: `build_tree` requires `alignment`"))]
+  #[case::config_tree_builder(        &["timetree", "--tree", "t.nwk", "--alignment", "a.fasta", "--metadata", "m.tsv"],                                  "tree_builder: native-nj\n",           (Some(2), "error: invalid configuration: `tree_builder` requires `build_tree`"))]
+  #[case::config_optimize_seed(       &["optimize", "--tree", "t.nwk", "--alignment", "a.fasta"],                                                         "seed: 1\n",                           (Some(2), "error: invalid configuration: `seed` requires `build_tree`"))]
+  #[case::build_in_config_builder_on_flag(&["timetree", "--alignment", "a.fasta", "--metadata", "m.tsv", "--tree-builder", "native-nj"],                  "build_tree: true\n",                  (Some(1), RUN_FAILURE))]
+  #[case::alignment_in_config_build_on_flag(&["ancestral", "--build-tree", "--tree-builder", "native-nj"],                                                "alignment: [a.fasta]\n",              (Some(1), RUN_FAILURE))]
+  #[case::build_in_config_seed_on_flag(&["optimize", "--alignment", "a.fasta", "--seed", "1", "--tree-builder", "native-nj"],                            "build_tree: true\n",                  (Some(1), RUN_FAILURE))]
+  #[trace]
+  fn test_cli_build_tree_argument_rules_are_usage_errors(
+    #[case] args: &[&str],
+    #[case] config: &str,
+    #[case] expected: (Option<i32>, &str),
+  ) {
+    let dir = tempdir().unwrap();
+    let config_args = if config.is_empty() {
+      vec![]
+    } else {
+      vec![o!("--config"), write_file(dir.path(), "config.yaml", config)]
+    };
+    let output = dir.path().join("out");
+    let args = [
+      args.iter().map(|arg| (*arg).to_owned()).collect(),
+      vec![o!("--output-all"), output.to_str().unwrap().to_owned()],
+      config_args,
+    ]
+    .concat();
+    let run = treetime(&args.iter().map(String::as_str).collect::<Vec<_>>(), &[]);
+    assert_eq!(expected, (run.code, run.stderr.lines().next().unwrap_or_default()));
+  }
+
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::timetree( &["timetree", "--alignment", "a.fasta", "--metadata", "m.tsv"], "  --tree <FILE>", BUILD_TREE_TIP)]
+  #[case::ancestral(&["ancestral", "--alignment", "a.fasta"],                        "  --tree <FILE>", BUILD_TREE_TIP)]
+  #[case::homoplasy(&["homoplasy", "--alignment", "a.fasta"],                        "  --tree <FILE>", BUILD_TREE_TIP)]
+  #[case::optimize( &["optimize", "--alignment", "a.fasta"],                         "  --tree <FILE>", BUILD_TREE_TIP)]
+  #[case::v0_form(  &["--aln", "a.fasta", "--dates", "m.tsv"],                       "  --tree <FILE>", BUILD_TREE_TIP)]
+  #[case::clock(    &["clock", "--metadata", "m.tsv"],                               "  --tree <FILE>", BUILD_COMMAND_TIP)]
+  #[case::v0_clock( &["clock", "--aln", "a.fasta", "--dates", "m.tsv"],              "  --tree <FILE>", BUILD_COMMAND_TIP)]
+  #[trace]
+  fn test_cli_missing_tree_names_the_way_to_build_one(#[case] args: &[&str], #[case] missing: &str, #[case] tip: &str) {
+    let dir = tempdir().unwrap();
+    let output = dir.path().join("out");
+    let run = treetime(&[args, &["--output-all", output.to_str().unwrap()]].concat(), &[]);
+    let error = run.stderr.lines().skip_while(|line| !line.starts_with("error:")).collect::<Vec<_>>();
+    assert_eq!(
+      (Some(2), vec!["error: the following required arguments were not provided:", missing, "", tip]),
+      (run.code, error)
     );
   }
 

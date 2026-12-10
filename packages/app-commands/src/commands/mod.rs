@@ -2,6 +2,7 @@
 mod __tests__;
 
 pub mod ancestral;
+pub mod build;
 pub mod clock;
 pub mod homoplasy;
 pub mod mugration;

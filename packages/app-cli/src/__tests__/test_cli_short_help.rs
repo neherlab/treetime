@@ -2,7 +2,7 @@
 mod tests {
   use crate::__tests__::test_cli_flag_families::tests::{FAMILIES, Family};
   use crate::__tests__::test_cli_support::tests::helpers::{
-    AN, CL, HO, MU, OP, PR, ROOT, SCHEMA_WRITE, TT, all_commands, find_command, treetime_command,
+    AN, BU, CL, HO, MU, OP, PR, ROOT, SCHEMA_WRITE, TT, all_commands, find_command, treetime_command,
   };
   use helpers::{Scope, ShortFlag, ShortFlagUse, ShortHelpDeviation, short_flag_deviations, short_help_deviation};
   use itertools::Itertools;
@@ -46,10 +46,12 @@ mod tests {
            "--num-mut", "--output-all", "--output-selection", "--config", "--dry-run", "--seed", "--jobs", "--verbose",
            "--quiet", "--help"]),
     (OP, &["--tree", "--alignment", "--model", "--max-iter", "--reroot", "--outgroup", "--keep-root", "--output-all",
-           "--output-selection", "--config", "--dry-run", "--jobs", "--verbose", "--quiet", "--help"]),
+           "--output-selection", "--config", "--dry-run", "--seed", "--jobs", "--verbose", "--quiet", "--help"]),
     (PR, &["--tree", "--alignment", "--collapse-short", "--collapse-empty", "--merge-shared-mutations", "--remove",
            "--remove-file", "--output-all", "--output-selection", "--config", "--dry-run", "--jobs", "--verbose",
            "--quiet", "--help"]),
+    (BU, &["--alignment", "--tree-builder", "--output-all", "--output-selection", "--config", "--dry-run", "--seed",
+           "--jobs", "--verbose", "--quiet", "--help"]),
   ];
 
   const SHORT_HELP_ONLY_IN_ANCESTRAL: &[&str] = &[

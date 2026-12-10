@@ -21,12 +21,21 @@ pub struct SeedArgs {
 }
 
 impl SeedArgs {
-  pub fn resolve(seed: Option<u64>, random_step: Option<&str>, log: &dyn LogSink) -> u64 {
+  pub fn resolve(seed: Option<u64>, random_steps: &[&str], log: &dyn LogSink) -> u64 {
     let seed = seed.unwrap_or_else(rand::random);
-    if let Some(step) = random_step {
+    if !random_steps.is_empty() {
+      let steps = random_steps.join(" and ");
+      let mut chars = steps.chars();
+      let steps: String = chars
+        .next()
+        .into_iter()
+        .flat_map(char::to_uppercase)
+        .chain(chars)
+        .collect();
+      let verb = if random_steps.len() == 1 { "is" } else { "are" };
       progress_info!(
         log,
-        "{step} is stochastic; seed {seed} (pass --seed to reproduce this run)"
+        "{steps} {verb} stochastic; seed {seed} (pass --seed to reproduce this run)"
       );
     }
     seed

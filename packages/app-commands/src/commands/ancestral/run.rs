@@ -15,15 +15,16 @@ use crate::commands::shared::run_paths::RunPaths;
 use crate::commands::shared::seed::SeedArgs;
 use crate::commands::shared::segment_outputs::segment_graphs;
 use crate::commands::shared::sequence_inputs::{
-  AlignmentSource, TreeAndSources, ancestral_input, read_tree_input_and_sources,
+  AlignmentSource, TreeAndSources, TreeSource, ancestral_input, read_tree_input_and_sources,
 };
+use crate::commands::shared::tree_builder::BUILD_TREE_RANDOM_STEP;
 use app_output::ambiguity_outputs::AmbiguityOutputs;
 use app_output::augur_node_data_ancestral::AncestralNodeSequences;
 use app_output::command_outputs::CommandKind;
 use app_output::mutation_filter::UnknownMutationFilter;
 use app_output::output_plan::{OutputSelection, ResolvedOutputs, output_unavailable};
 use eyre::Report;
-use itertools::izip;
+use itertools::{Itertools, izip};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -70,17 +71,30 @@ pub fn run_ancestral_reconstruction(
     None => Cow::Borrowed(&args.sequences),
   };
 
+  let random_steps = [
+    args.tree_input.is_build().then_some(BUILD_TREE_RANDOM_STEP),
+    (args.sample_from_profile != SampleMode::Argmax).then_some("sampling from the profile"),
+  ]
+  .into_iter()
+  .flatten()
+  .collect_vec();
+  let seed = SeedArgs::resolve(args.seed, &random_steps, log);
   let (
     TreeAndSources {
       tree,
+      tree_build,
       sources,
       partitions,
       share_groups,
     },
     scopes,
   ) = read_tree_input_and_sources(
-    &args.tree_input,
-    args.newick_dialect,
+    &TreeSource {
+      input: &args.tree_input,
+      newick_dialect: args.newick_dialect,
+      seed,
+      inferred_tree: resolved.path(OutputSelection::InferredTreeNwk),
+    },
     &sequence_inputs,
     &args.model,
     cancel,
@@ -113,8 +127,6 @@ pub fn run_ancestral_reconstruction(
 
   let mut seq_sink = AncestralSeqSink::new(&resolved, descs, ambiguity)?;
 
-  let random_step = (args.sample_from_profile != SampleMode::Argmax).then_some("Sampling from the profile");
-  let seed = SeedArgs::resolve(args.seed, random_step, log);
   let params = ancestral_params(args, seed);
 
   let output = pipeline::run(
@@ -202,6 +214,7 @@ pub fn run_ancestral_reconstruction(
           alignment_length: result.length,
           ambiguous_char: result.alphabet.unknown(),
           mask: &result.mask,
+          tree_build: tree_build.as_ref(),
         }),
     })
     .collect();

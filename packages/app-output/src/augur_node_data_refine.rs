@@ -1,8 +1,10 @@
 use crate::annotated_graph::{AnnotatedTreeView, TreeDates};
+use crate::tree_build_record::tree_build_value;
 use eyre::Report;
 use itertools::Itertools;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use treetime::build::build_tree::TreeBuildProvenance;
 use treetime::clock::clock_model::ClockModel;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::key_map::EdgeMap;
@@ -21,10 +23,13 @@ pub fn write_augur_node_data_refine(
   run: &RefineRun<'_>,
   path: &Path,
 ) -> Result<(), Report> {
-  json_write_file(path, &build_augur_node_data_refine(tree, run), JsonPretty(true))
+  json_write_file(path, &build_augur_node_data_refine(tree, run)?, JsonPretty(true))
 }
 
-pub fn build_augur_node_data_refine(tree: &AnnotatedTreeView<'_>, run: &RefineRun<'_>) -> AugurNodeDataJsonRefine {
+pub fn build_augur_node_data_refine(
+  tree: &AnnotatedTreeView<'_>,
+  run: &RefineRun<'_>,
+) -> Result<AugurNodeDataJsonRefine, Report> {
   let graph = tree.graph();
   let nodes = graph
     .graph
@@ -53,11 +58,12 @@ pub fn build_augur_node_data_refine(tree: &AnnotatedTreeView<'_>, run: &RefineRu
     })
     .collect();
 
-  AugurNodeDataJsonRefine {
+  Ok(AugurNodeDataJsonRefine {
     generated_by: Some(AugurNodeDataJsonGeneratedBy {
       program: "treetime".to_owned(),
       version: env!("CARGO_PKG_VERSION").to_owned(),
     }),
+    tree_build: tree_build_value(run.tree_build)?,
     metadata: AugurNodeDataJsonRefineMeta {
       alignment: (!run.alignments.is_empty()).then(|| run.alignments.iter().map(|path| path.display()).join(",")),
       input_tree: run.input_tree.map(|path| path.display().to_string()),
@@ -65,7 +71,7 @@ pub fn build_augur_node_data_refine(tree: &AnnotatedTreeView<'_>, run: &RefineRu
       other: BTreeMap::new(),
     },
     nodes,
-  }
+  })
 }
 
 pub fn total_mutation_counts<'a>(counts: impl IntoIterator<Item = &'a EdgeMap<usize>>) -> EdgeMap<usize> {
@@ -117,6 +123,7 @@ pub struct RefineRun<'a> {
   pub mutation_counts: Option<&'a EdgeMap<usize>>,
   pub input_tree: Option<&'a Path>,
   pub clock_model: Option<&'a ClockModel>,
+  pub tree_build: Option<&'a TreeBuildProvenance>,
 }
 
 fn refine_dates(dates: &TreeDates<'_>, key: GraphNodeKey, is_leaf: bool) -> RefineDates {

@@ -428,6 +428,7 @@ mod tests {
         alignment_length: maps.length,
         ambiguous_char: Alphabet::default().unknown(),
         mask,
+        tree_build: None,
       };
       build_augur_node_data_ancestral(&AnnotatedTreeView::new(&annotated).unwrap(), sequences).unwrap()
     }
@@ -634,6 +635,7 @@ mod tests {
           program: "treetime".to_owned(),
           version: env!("CARGO_PKG_VERSION").to_owned(),
         }),
+        tree_build: None,
         metadata: AugurNodeDataJsonAncestralMeta {
           annotations: Some(AugurNodeDataJsonAnnotations {
             nuc: Some(AugurNodeDataJsonAnnotationEntry {

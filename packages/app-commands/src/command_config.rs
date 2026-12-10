@@ -1,5 +1,6 @@
 use crate::command::{AppCommand, CommandArgs, command_of, settings_map};
 use crate::commands::ancestral::args::TreetimeAncestralArgsRaw;
+use crate::commands::build::args::TreetimeBuildArgsRaw;
 use crate::commands::clock::args::TreetimeClockArgsRaw;
 use crate::commands::homoplasy::args::TreetimeHomoplasyArgsRaw;
 use crate::commands::mugration::args::TreetimeMugrationArgsRaw;
@@ -25,6 +26,7 @@ pub enum CommandConfig {
   Homoplasy { config: Box<TreetimeHomoplasyArgsRaw> },
   Clock { config: Box<TreetimeClockArgsRaw> },
   Mugration { config: Box<TreetimeMugrationArgsRaw> },
+  Build { config: Box<TreetimeBuildArgsRaw> },
 }
 
 macro_rules! each_config {
@@ -37,6 +39,7 @@ macro_rules! each_config {
       Self::Homoplasy { config: $config } => $body,
       Self::Clock { config: $config } => $body,
       Self::Mugration { config: $config } => $body,
+      Self::Build { config: $config } => $body,
     }
   };
 }

@@ -1,10 +1,10 @@
 use crate::cli::color::ColorArgs;
 use crate::cli::command_help::{
-  ANCESTRAL_EXAMPLES, ANCESTRAL_USAGE, CLOCK_EXAMPLES, CLOCK_USAGE, COMPLETIONS_EXAMPLES, COMPLETIONS_USAGE, HELP_HINT,
-  HELP_HINT_OUTPUTS, HELP_MARKDOWN_EXAMPLES, HELP_MARKDOWN_USAGE, HOMOPLASY_EXAMPLES, HOMOPLASY_USAGE,
-  MUGRATION_EXAMPLES, MUGRATION_USAGE, OPTIMIZE_EXAMPLES, OPTIMIZE_USAGE, PIPELINE_EXAMPLES, PIPELINE_USAGE,
-  PRUNE_EXAMPLES, PRUNE_USAGE, SCHEMA_WRITE_EXAMPLES, SCHEMA_WRITE_USAGE, TIMETREE_EXAMPLES, TIMETREE_USAGE,
-  after_help, after_long_help,
+  ANCESTRAL_EXAMPLES, ANCESTRAL_USAGE, BUILD_EXAMPLES, BUILD_USAGE, CLOCK_EXAMPLES, CLOCK_USAGE, COMPLETIONS_EXAMPLES,
+  COMPLETIONS_USAGE, HELP_HINT, HELP_HINT_OUTPUTS, HELP_MARKDOWN_EXAMPLES, HELP_MARKDOWN_USAGE, HOMOPLASY_EXAMPLES,
+  HOMOPLASY_USAGE, MUGRATION_EXAMPLES, MUGRATION_USAGE, OPTIMIZE_EXAMPLES, OPTIMIZE_USAGE, PIPELINE_EXAMPLES,
+  PIPELINE_USAGE, PRUNE_EXAMPLES, PRUNE_USAGE, SCHEMA_WRITE_EXAMPLES, SCHEMA_WRITE_USAGE, TIMETREE_EXAMPLES,
+  TIMETREE_USAGE, after_help, after_long_help,
 };
 use crate::cli::config::overlay_config;
 use crate::cli::schema::SchemaTarget;
@@ -13,6 +13,7 @@ use crate::cli::verbosity::Verbosity;
 use app_commands::command::RawConfig;
 use app_commands::command_config::CommandConfig;
 use app_commands::commands::ancestral::args::{ANCESTRAL_ABOUT, TreetimeAncestralArgsRaw};
+use app_commands::commands::build::args::{BUILD_ABOUT, TreetimeBuildArgsRaw};
 use app_commands::commands::clock::args::{CLOCK_ABOUT, TreetimeClockArgsRaw};
 use app_commands::commands::homoplasy::args::{HOMOPLASY_ABOUT, TreetimeHomoplasyArgsRaw};
 use app_commands::commands::mugration::args::{MUGRATION_ABOUT, TreetimeMugrationArgsRaw};
@@ -150,6 +151,7 @@ fn resolve_command_config(
     TreetimeCommands::Clock(args) => overlay_config(args, matches, cleared),
     TreetimeCommands::Homoplasy(args) => overlay_config(args, matches, cleared),
     TreetimeCommands::Mugration(args) => overlay_config(args, matches, cleared),
+    TreetimeCommands::Build(args) => overlay_config(args, matches, cleared),
     TreetimeCommands::Pipeline(..)
     | TreetimeCommands::Schema { .. }
     | TreetimeCommands::Completions { .. }
@@ -231,6 +233,18 @@ pub(crate) enum TreetimeCommands {
   )]
   Prune(TreetimePruneArgsRaw),
 
+  #[command(
+    about = BUILD_ABOUT,
+    long_about = format!(
+      "{BUILD_ABOUT}\n\nThe tree keeps the root that the method returns, and its branch lengths are maximum-likelihood \
+       estimates in substitutions per site."
+    ),
+    override_usage = BUILD_USAGE,
+    after_help = after_help(BUILD_EXAMPLES, HELP_HINT_OUTPUTS),
+    after_long_help = after_long_help(BUILD_EXAMPLES)
+  )]
+  Build(TreetimeBuildArgsRaw),
+
   /// Run several analysis commands in order from one config file
   ///
   /// The config file (JSON or YAML) lists named steps, each an analysis command with its arguments. The steps run one
@@ -288,6 +302,7 @@ impl TreetimeCommands {
       Self::Clock(args) => Some(args.jobs_args.jobs),
       Self::Homoplasy(args) => Some(args.jobs_args.jobs),
       Self::Mugration(args) => Some(args.jobs_args.jobs),
+      Self::Build(args) => Some(args.jobs_args.jobs),
       Self::Pipeline(args) => Some(args.jobs_args.jobs),
       Self::Completions { .. } | Self::Schema { .. } | Self::HelpMarkdown | Self::Debug => None,
     }
@@ -302,6 +317,7 @@ impl TreetimeCommands {
       Self::Clock(args) => dry_run_config_of(args, args.config_args.dry_run),
       Self::Homoplasy(args) => dry_run_config_of(args, args.config_args.dry_run),
       Self::Mugration(args) => dry_run_config_of(args, args.config_args.dry_run),
+      Self::Build(args) => dry_run_config_of(args, args.config_args.dry_run),
       Self::Pipeline(_) | Self::Completions { .. } | Self::Schema { .. } | Self::HelpMarkdown | Self::Debug => None,
     }
   }
@@ -393,6 +409,7 @@ mod tests {
         "homoplasy",
         "optimize",
         "prune",
+        "build",
         "pipeline",
         "schema",
         "completions",

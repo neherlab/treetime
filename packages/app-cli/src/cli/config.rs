@@ -1,11 +1,13 @@
 use app_commands::command::RawConfig;
 use app_commands::config::cli_rules::cli_rule_diagnostics;
-use app_commands::config::load::{check_command_config, invalid_setting_report, load_config_document, read_settings};
+use app_commands::config::load::{invalid_setting_report, load_config_document, read_settings};
 use app_commands::config::schema::command_schema;
-use app_commands::config::source::{ConfigSource, escape_pointer, render_and_bail};
-use clap::ArgMatches;
+use app_commands::config::schema_check::schema_diagnostics;
+use app_commands::config::source::{ConfigSource, RawDiagnostic, pointer_keys, render_and_bail, setting_path};
 use clap::parser::ValueSource;
+use clap::{Arg, ArgMatches, Command};
 use eyre::{Report, WrapErr};
+use itertools::Itertools;
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::env;
@@ -20,26 +22,25 @@ pub(crate) fn overlay_config<T: RawConfig>(
   matches: &ArgMatches,
   cleared: &BTreeSet<&str>,
 ) -> Result<(), Report> {
-  let Some(config_path) = matches.get_one::<PathBuf>("config") else {
-    return Ok(());
-  };
-
   let explicit: BTreeSet<String> = matches
     .ids()
     .filter(|id| matches.value_source(id.as_str()) == Some(ValueSource::CommandLine))
     .map(|id| id.to_string())
     .collect();
+  let cli = to_json_value(&&*args)?;
+
+  let Some(config_path) = matches.get_one::<PathBuf>("config") else {
+    return check_settings::<T>(None, &cli, &cli, &explicit);
+  };
 
   let text = read_file_to_string(config_path)?;
   let source = ConfigSource::new(config_path.display().to_string(), text.clone());
   let base = config_folder(config_path)?;
   let mut merged = load_config_document::<T>(&source, &text, Some(&base))?;
   clear_settings(&mut merged, cleared);
-  let cli = to_json_value(&&*args)?;
   apply_cli_overrides(&mut merged, &cli, &explicit);
 
-  check_command_config(&source, &merged, &command_schema::<T>())?;
-  check_cli_rules::<T>(&source, &merged, &explicit)?;
+  check_settings::<T>(Some(&source), &merged, &cli, &explicit)?;
 
   *args = read_settings::<T>(&merged)
     .map_err(|report| invalid_setting_report(&source, report))?
@@ -59,23 +60,81 @@ pub(crate) fn config_folder(config_path: &Path) -> Result<PathBuf, Report> {
   )
 }
 
-fn check_cli_rules<T: RawConfig>(
-  source: &ConfigSource,
+fn check_settings<T: RawConfig>(
+  file: Option<&ConfigSource>,
   merged: &Value,
+  cli: &Value,
   explicit: &BTreeSet<String>,
 ) -> Result<(), Report> {
-  let settings = merged
-    .as_object()
-    .ok_or_else(|| make_report!("a command configuration must be a mapping of settings"))?;
-  let from_command_line: BTreeSet<String> = explicit.iter().map(|id| format!("/{}", escape_pointer(id))).collect();
-  let diags = cli_rule_diagnostics(T::COMMAND, settings)?
+  let mut diags = schema_diagnostics(merged, &command_schema::<T>(), false);
+  if diags.is_empty() {
+    let settings = merged
+      .as_object()
+      .ok_or_else(|| make_report!("a command configuration must be a mapping of settings"))?;
+    diags = cli_rule_diagnostics(T::COMMAND, settings)?;
+  }
+  if diags.is_empty() {
+    return Ok(());
+  }
+  let command = T::COMMAND.cli_command();
+  let mut from_file = false;
+  let diags = diags
     .into_iter()
-    .map(|mut diag| {
-      diag.pointer = diag.pointer.filter(|pointer| !from_command_line.contains(pointer));
-      diag
+    .map(|diag| {
+      let Some(key) = command_line_key(diag.pointer.as_deref(), cli, explicit) else {
+        from_file = true;
+        return diag;
+      };
+      let in_file = diag
+        .other_pointer
+        .clone()
+        .filter(|other| file.is_some() && command_line_key(Some(other), cli, explicit).is_none());
+      match in_file {
+        Some(other) => {
+          from_file = true;
+          RawDiagnostic {
+            pointer: Some(other),
+            ..diag
+          }
+        },
+        None => command_line_diagnostic(diag, &key, &command),
+      }
     })
-    .collect();
-  render_and_bail(source, "invalid configuration", diags)
+    .collect_vec();
+  match file {
+    Some(source) if from_file => render_and_bail(source, "invalid configuration", diags),
+    _ => render_and_bail(&ConfigSource::new("command line", ""), "invalid arguments", diags),
+  }
+}
+
+fn command_line_key(pointer: Option<&str>, cli: &Value, explicit: &BTreeSet<String>) -> Option<String> {
+  let mut node = cli;
+  for key in pointer_keys(pointer?) {
+    if explicit.contains(&key) {
+      return Some(key);
+    }
+    node = node.get(&key).filter(|child| child.is_object())?;
+  }
+  None
+}
+
+fn command_line_diagnostic(diag: RawDiagnostic, key: &str, command: &Command) -> RawDiagnostic {
+  let flag = command
+    .get_arguments()
+    .find(|arg| arg.get_id() == key)
+    .and_then(Arg::get_long)
+    .map_or_else(|| key.to_owned(), |long| format!("--{long}"));
+  let path = diag.pointer.as_deref().map(setting_path).unwrap_or_default();
+  let message = if path == key {
+    format!("{flag}: {}", diag.message)
+  } else {
+    format!("{flag}: {path}: {}", diag.message)
+  };
+  RawDiagnostic {
+    pointer: None,
+    message,
+    ..diag
+  }
 }
 
 fn clear_settings(merged: &mut Value, cleared: &BTreeSet<&str>) {
@@ -378,7 +437,7 @@ mod tests {
       let result = TreetimeAncestralArgs::try_from(parse_ancestral(&["treetime", "ancestral"]));
       assert_error!(
         result,
-        "the following required arguments were not provided:\n  --tree <FILE>"
+        "the following required arguments were not provided:\n  --tree <FILE>\n\n  tip: to build the tree from the alignment, add --build-tree"
       );
     }
 
@@ -521,8 +580,8 @@ mod tests {
     #[rustfmt::skip]
     #[rstest]
     #[case::both_in_the_file(    (None,                "keep_root: true\nreroot: oldest\n"),  Some(0))]
-    #[case::one_on_command_line( (Some("--keep-root"), "reroot: oldest\n"),                   None)]
-    #[case::overrides_file_value((Some("--keep-root"), "keep_root: false\nreroot: oldest\n"), None)]
+    #[case::one_on_command_line( (Some("--keep-root"), "reroot: oldest\n"),                   Some(0))]
+    #[case::overrides_file_value((Some("--keep-root"), "keep_root: false\nreroot: oldest\n"), Some(17))]
     #[trace]
     fn test_config_clock_rejects_keep_root_with_reroot(
       #[case] (flag, text): (Option<&str>, &str),
@@ -589,7 +648,7 @@ mod tests {
     fn test_config_required_ancestral_missing_tree_errors() {
       assert_error!(
         TreetimeAncestralArgs::try_from(TreetimeAncestralArgsRaw::default()),
-        "the following required arguments were not provided:\n  --tree <FILE>"
+        "the following required arguments were not provided:\n  --tree <FILE>\n\n  tip: to build the tree from the alignment, add --build-tree"
       );
     }
 
@@ -597,7 +656,7 @@ mod tests {
     fn test_config_required_optimize_missing_tree_errors() {
       assert_error!(
         TreetimeOptimizeArgs::try_from(TreetimeOptimizeArgsRaw::default()),
-        "the following required arguments were not provided:\n  --tree <FILE>"
+        "the following required arguments were not provided:\n  --tree <FILE>\n\n  tip: to build the tree from the alignment, add --build-tree"
       );
     }
 
@@ -613,7 +672,7 @@ mod tests {
     fn test_config_required_clock_missing_tree_and_metadata_lists_both() {
       assert_error!(
         TreetimeClockArgs::try_from(TreetimeClockArgsRaw::default()),
-        "the following required arguments were not provided:\n  --tree <FILE>\n  --metadata <FILE>"
+        "the following required arguments were not provided:\n  --tree <FILE>\n  --metadata <FILE>\n\n  tip: to build a tree from an alignment, run 'treetime build' and give its tree with --tree"
       );
     }
 
@@ -675,7 +734,7 @@ mod tests {
     fn test_config_required_homoplasy_missing_tree_errors() {
       assert_error!(
         TreetimeHomoplasyArgs::try_from(TreetimeHomoplasyArgsRaw::default()),
-        "the following required arguments were not provided:\n  --tree <FILE>"
+        "the following required arguments were not provided:\n  --tree <FILE>\n\n  tip: to build the tree from the alignment, add --build-tree"
       );
     }
 
@@ -683,7 +742,7 @@ mod tests {
     fn test_config_required_timetree_missing_tree_and_metadata_lists_both() {
       assert_error!(
         TreetimeTimetreeArgs::try_from(TreetimeTimetreeArgsRaw::default()),
-        "the following required arguments were not provided:\n  --tree <FILE>\n  --metadata <FILE>"
+        "the following required arguments were not provided:\n  --tree <FILE>\n  --metadata <FILE>\n\n  tip: to build the tree from the alignment, add --build-tree"
       );
     }
 

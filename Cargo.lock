@@ -5332,6 +5332,7 @@ dependencies = [
  "treetime-io",
  "treetime-ops",
  "treetime-primitives",
+ "treetime-schema",
  "treetime-simulation",
  "treetime-utils",
  "util-augur-node-data-json",

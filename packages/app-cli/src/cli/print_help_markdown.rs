@@ -224,9 +224,10 @@ mod tests {
           ("homoplasy", false),
           ("optimize", false),
           ("prune", false),
+          ("build", false),
           ("pipeline", false),
         ],
-        vec![false; 8]
+        vec![false; 9]
       ),
       (
         terminal_defaults

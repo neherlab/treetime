@@ -16,6 +16,7 @@ use smart_default::SmartDefault;
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
+use treetime::build::method::MethodArgs;
 use treetime::progress::{LogSink, RunWarningKind};
 use treetime_io::nwk::NewickDialect;
 use treetime_io::nwk::{NwkParse, TREE_DIALECT_DEFAULT};
@@ -134,6 +135,7 @@ impl clap::ValueEnum for TreeDialectArg {
 
 pub(crate) fn resolve_tree_input(
   tree: Option<PathBuf>,
+  build: Option<TreeBuild>,
   alignment: Vec<AlignmentItem>,
   segments: SegmentArgs,
   missing_tree: impl FnOnce() -> Report,
@@ -149,13 +151,35 @@ pub(crate) fn resolve_tree_input(
         "--segment-alignments requires --segment-trees, one tree per alignment",
       ));
     }
-    let tree = tree.ok_or_else(missing_tree)?;
+    let tree_input = match (tree, build) {
+      (Some(_), Some(_)) => {
+        return Err(argument_error(
+          &["tree", "build_tree"],
+          "--build-tree builds the tree that --tree gives: give one of them",
+        ));
+      },
+      (Some(tree), None) => TreeInput::Tree(tree),
+      (None, Some(_)) if alignment.is_empty() => {
+        return Err(argument_error(
+          &["build_tree", "alignment"],
+          "--build-tree builds the tree from the alignment: add --alignment",
+        ));
+      },
+      (None, Some(build)) => TreeInput::Build(build),
+      (None, None) => return Err(missing_tree()),
+    };
     return Ok((
-      TreeInput::Tree(tree),
+      tree_input,
       AlignmentList {
         setting: "alignment",
         items: alignment,
       },
+    ));
+  }
+  if build.is_some() {
+    return Err(argument_error(
+      &["build_tree", "segment_trees"],
+      "--build-tree builds one tree, but --segment-trees gives one tree per segment: give one of them",
     ));
   }
   if tree.is_some() {
@@ -234,9 +258,10 @@ pub struct SegmentArgs {
   pub segment_alignments: Vec<AlignmentItem>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum TreeInput {
   Tree(PathBuf),
+  Build(TreeBuild),
   Segments(Vec<PathBuf>),
 }
 
@@ -244,11 +269,20 @@ impl TreeInput {
   pub fn tree(&self) -> Option<&Path> {
     match self {
       Self::Tree(tree) => Some(tree),
-      Self::Segments(_) => None,
+      Self::Build(_) | Self::Segments(_) => None,
     }
   }
 
   pub fn is_segments(&self) -> bool {
     matches!(self, Self::Segments(_))
   }
+
+  pub fn is_build(&self) -> bool {
+    matches!(self, Self::Build(_))
+  }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TreeBuild {
+  pub method: MethodArgs,
 }

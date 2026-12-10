@@ -225,8 +225,9 @@ mod tests {
           mutation_counts,
           input_tree: Some(Path::new("tree.nwk")),
           clock_model: Some(&self.clock_model),
+          tree_build: None,
         };
-        build_augur_node_data_refine(&AnnotatedTreeView::new(&annotated).unwrap(), &run)
+        build_augur_node_data_refine(&AnnotatedTreeView::new(&annotated).unwrap(), &run).unwrap()
       }
     }
 

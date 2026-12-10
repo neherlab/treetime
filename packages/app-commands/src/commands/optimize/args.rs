@@ -17,11 +17,13 @@ use crate::commands::shared::output_args::{
 };
 use crate::commands::shared::partition::partition_items;
 use crate::commands::shared::representation::{RepresentationArgs, representation_dense};
-use crate::commands::shared::required::missing_required_args;
+use crate::commands::shared::required::missing_required_args_with_tip;
 use crate::commands::shared::reroot::{RerootTarget, RootingArgs};
+use crate::commands::shared::seed::SeedArgs;
 use crate::commands::shared::sequence_inputs::{MissingSequenceArgs, SequenceInputs, missing_leaf_limit};
 use crate::commands::shared::site_model::{SiteModelArgs, site_model};
 use crate::commands::shared::topology_order_args::{TopologyOrder, TopologyOrderArgs};
+use crate::commands::shared::tree_builder::{BuildTreeArgs, MISSING_TREE_TIP};
 use crate::commands::shared::tree_input::{SegmentArgs, TreeArgs, TreeDialectArgs, TreeInput, resolve_tree_input};
 #[cfg(feature = "clap")]
 use crate::commands::shared::value_names::value_name_from_hint;
@@ -59,6 +61,7 @@ pub struct TreetimeOptimizeArgs {
   pub(crate) loop_settings: OptimizeLoopSettings,
   pub(crate) mutation_units: bool,
   pub(crate) topology_order: TopologyOrder,
+  pub(crate) seed: Option<u64>,
   pub(crate) outputs: OutputRequest,
 }
 
@@ -83,6 +86,7 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
       alignment_shorthands: _,
       tree: TreeArgs { tree },
       segments,
+      build,
       newick_dialect: TreeDialectArgs { newick_dialect },
       missing_sequences: MissingSequenceArgs {
         allow_missing_sequences,
@@ -114,10 +118,14 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
       no_merge_shared_mutations,
       no_hoist_reversions,
       gap_fill_args: GapFillArgs { gap_fill },
+      seed_args: SeedArgs { seed },
       jobs_args: _,
     } = raw;
-    let (tree_input, alignment) = resolve_tree_input(tree, alignment, segments, || {
-      missing_required_args::<TreetimeOptimizeArgsRaw>(&["tree"])
+    let output_inferred_tree_nwk = build.output_inferred_tree_nwk.clone();
+    let build = build.tree_build()?;
+    let built_tree = build.is_some();
+    let (tree_input, alignment) = resolve_tree_input(tree, build, alignment, segments, || {
+      missing_required_args_with_tip::<TreetimeOptimizeArgsRaw>(&["tree"], MISSING_TREE_TIP)
     })?;
     let items = partition_items(&alignment.items, &model_args)?;
     let alignment = alignment_item_paths(AppCommand::Optimize, &alignment, false, alphabet.map(Into::into))?;
@@ -142,7 +150,8 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
         output_node_data,
         gtr_output,
         output_tracelog,
-      ),
+      )
+      .with_inferred_tree(built_tree, output_inferred_tree_nwk),
       sequences: SequenceInputs {
         alignments: alignment,
         items,
@@ -172,6 +181,7 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
       },
       mutation_units: divergence_units == DivergenceUnits::Mutations,
       topology_order: optimize_topology_order(topology_order)?,
+      seed,
     })
   }
 }
@@ -277,7 +287,16 @@ fn optimize_reroot(
 #[schemars(transform = schema_defaults::<Self>)]
 #[deser(default, deny_unknown_fields)]
 #[cfg_attr(feature = "clap", derive(clap::Parser))]
-#[cfg_attr(feature = "clap", command(mut_args(value_name_from_hint)))]
+#[cfg_attr(
+  feature = "clap",
+  command(
+    mut_args(value_name_from_hint),
+    mut_arg("tree_builder", |arg| arg.hide_short_help(true)),
+    mut_arg("build_tree", |arg| arg.conflicts_with_all(
+      ["tree", "segment_trees", "segment_alignments", "keep_root", "allow_missing_sequences"]
+    )),
+  )
+)]
 #[schemars(rename = "OptimizeConfig", description = OPTIMIZE_ABOUT)]
 pub struct TreetimeOptimizeArgsRaw {
   #[cfg_attr(feature = "clap", clap(flatten))]
@@ -304,6 +323,11 @@ pub struct TreetimeOptimizeArgsRaw {
   #[schemars(flatten)]
   #[deser(flatten)]
   pub segments: SegmentArgs,
+
+  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[schemars(flatten)]
+  #[deser(flatten)]
+  pub build: BuildTreeArgs,
 
   #[cfg_attr(feature = "clap", clap(flatten))]
   #[schemars(flatten)]
@@ -483,6 +507,11 @@ pub struct TreetimeOptimizeArgsRaw {
   #[schemars(flatten)]
   #[deser(flatten)]
   pub topology_order: TopologyOrderArgs,
+
+  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[schemars(flatten)]
+  #[deser(flatten)]
+  pub seed_args: SeedArgs,
 
   #[cfg_attr(feature = "clap", clap(flatten))]
   #[schemars(skip)]

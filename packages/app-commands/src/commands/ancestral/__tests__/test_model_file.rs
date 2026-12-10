@@ -352,11 +352,16 @@ mod tests {
         alignments,
         partitions,
         share_groups,
-      } =
-        args
-          .sequences
-          .with_document(document)
-          .read_partitions(&args.model, &tree.graph, &tree.names, &NoopProgress)?;
+      } = {
+        let sequences = args.sequences.with_document(document);
+        sequences.read_partitions(
+          sequences.read_records()?,
+          &args.model,
+          &tree.graph,
+          &tree.names,
+          &NoopProgress,
+        )?
+      };
       let sequences = SequenceInput {
         alignments: alignments.into_iter().map(|alignment| alignment.source).collect(),
         partitions,

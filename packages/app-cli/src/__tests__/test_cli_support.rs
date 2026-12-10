@@ -12,15 +12,29 @@ pub(crate) mod tests {
     pub(crate) const HO: &str = "homoplasy";
     pub(crate) const OP: &str = "optimize";
     pub(crate) const PR: &str = "prune";
+    pub(crate) const BU: &str = "build";
     pub(crate) const PI: &str = "pipeline";
     pub(crate) const SCHEMA_WRITE: &str = "schema write";
     pub(crate) const COMPLETIONS: &str = "completions";
     pub(crate) const HELP_MARKDOWN: &str = "help-markdown";
     pub(crate) const ROOT: &str = "treetime";
 
-    pub(crate) const ANALYSIS: &[&str] = &[TT, AN, CL, MU, HO, OP, PR];
-    pub(crate) const RUN: &[&str] = &[TT, AN, CL, MU, HO, OP, PR, PI];
-    pub(crate) const EVERY: &[&str] = &[TT, AN, CL, MU, HO, OP, PR, PI, SCHEMA_WRITE, COMPLETIONS, HELP_MARKDOWN];
+    pub(crate) const ANALYSIS: &[&str] = &[TT, AN, CL, MU, HO, OP, PR, BU];
+    pub(crate) const RUN: &[&str] = &[TT, AN, CL, MU, HO, OP, PR, BU, PI];
+    pub(crate) const EVERY: &[&str] = &[
+      TT,
+      AN,
+      CL,
+      MU,
+      HO,
+      OP,
+      PR,
+      BU,
+      PI,
+      SCHEMA_WRITE,
+      COMPLETIONS,
+      HELP_MARKDOWN,
+    ];
 
     pub(crate) fn treetime_command() -> Command {
       let mut command = TreetimeArgs::command();

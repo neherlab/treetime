@@ -1,7 +1,8 @@
 use crate::commands::shared::dates_input::read_input_dates;
 use crate::commands::shared::gtr_output::{partition_models, write_gtr_output};
 use crate::commands::shared::segment_outputs::{segment_graphs, write_whole_graph_outputs};
-use crate::commands::shared::sequence_inputs::{TreeAndSources, read_tree_input_and_sources};
+use crate::commands::shared::sequence_inputs::{TreeAndSources, read_segment_trees_and_sources};
+use crate::commands::shared::tree_input::TreeInput;
 use crate::commands::timetree::args::TreetimeTimetreeArgs;
 use app_output::annotated_graph::{AnnotatedGraph, Divergence, TreeDates, TreeSequences};
 use app_output::command_outputs::CommandKind;
@@ -51,16 +52,20 @@ pub(crate) fn run_segment_timetree_command(
     log,
     "A graph of segment trees keeps its roots and polytomies and runs without the clock filter"
   );
+  let TreeInput::Segments(paths) = &args.tree_input else {
+    return make_internal_error!("The timetree of segment trees was given a single tree");
+  };
   let (
     TreeAndSources {
       tree,
       sources,
       partitions,
       share_groups,
+      ..
     },
     scopes,
-  ) = read_tree_input_and_sources(
-    &args.tree_input,
+  ) = read_segment_trees_and_sources(
+    paths,
     args.newick_dialect,
     &args.sequences,
     &args.sequence_model.model,
@@ -68,9 +73,6 @@ pub(crate) fn run_segment_timetree_command(
     stages,
     log,
   )?;
-  let Some(scopes) = scopes else {
-    return make_internal_error!("Segment trees were read without their edge scopes");
-  };
   let NwkParse {
     graph,
     names,

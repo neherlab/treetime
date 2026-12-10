@@ -21,8 +21,8 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::zero(    "0",  "invalid configuration: 0 is less than the minimum of 1"    )]
-  #[case::eighteen("18", "invalid configuration: 18 is greater than the maximum of 17")]
+  #[case::zero(    "0",  "invalid configuration: branch_length_digits: 0 is less than the minimum of 1"    )]
+  #[case::eighteen("18", "invalid configuration: branch_length_digits: 18 is greater than the maximum of 17")]
   #[trace]
   fn test_cli_branch_length_digits_outside_the_range_in_a_config_file_is_error(
     #[case] value: &str,

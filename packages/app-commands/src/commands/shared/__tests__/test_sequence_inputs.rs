@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
   use crate::__tests__::test_support::tests::RecordingLog;
-  use crate::commands::shared::sequence_inputs::{SourceSettings, read_sequence_sources};
+  use crate::commands::shared::sequence_inputs::SequenceInputs;
   use eyre::Report;
   use helpers::{SourceFacts, facts, read_sources, read_sources_logged};
   use maplit::btreemap;
@@ -95,9 +95,10 @@ mod tests {
   mod helpers {
     use super::*;
     use crate::commands::shared::sequence_inputs::AlignmentSource;
+    use crate::commands::shared::site_model::SiteModel;
     use std::collections::BTreeMap;
-    use treetime::alphabet::alphabet::Alphabet;
     use treetime::progress::{LogSink, NoopProgress};
+    use treetime::seq::gap_fill::GapFill;
     use treetime_graph::node::GraphNodeKey;
     use treetime_io::nwk::nwk_read;
 
@@ -122,13 +123,16 @@ mod tests {
     ) -> Result<Vec<AlignmentSource>, Report> {
       let tree = nwk_read(b"(A:0.1,B:0.1,C:0.1)root;".as_slice())?;
       let names = tree.names.clone();
-      let alphabet = Alphabet::default();
-      let settings = SourceSettings {
-        alphabet: &alphabet,
-        gap_fill: None,
+      let inputs = SequenceInputs {
+        alignments: paths.to_vec(),
+        items: vec![],
+        document: None,
+        alphabet: None,
+        gap_fill: GapFill::None,
         missing_leaves: limit,
+        site_model: SiteModel::default(),
       };
-      read_sequence_sources(paths, &settings, &tree.graph, &names, log)
+      inputs.read(inputs.read_records()?, &tree.graph, &names, log)
     }
 
     pub(super) fn facts(sources: &[AlignmentSource]) -> Vec<SourceFacts> {

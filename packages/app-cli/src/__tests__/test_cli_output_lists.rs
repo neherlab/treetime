@@ -2,7 +2,7 @@
 mod tests {
   use crate::__tests__::test_cli_flag_families::tests::helpers::per_file_output_flags;
   use crate::__tests__::test_cli_support::tests::helpers::{
-    AN, CL, HO, MU, OP, PR, TT, find_command, treetime_command,
+    AN, BU, CL, HO, MU, OP, PR, TT, find_command, treetime_command,
   };
   use app_backend::results::outputs::result_outputs;
   use app_commands::command::AppCommand;
@@ -23,6 +23,7 @@ mod tests {
   #[case::homoplasy(HO, CommandKind::Homoplasy)]
   #[case::optimize( OP, CommandKind::Optimize)]
   #[case::prune(    PR, CommandKind::Prune)]
+  #[case::build(    BU, CommandKind::Build)]
   #[trace]
   fn test_cli_output_selection_lists_the_outputs_of_the_command(#[case] name: &str, #[case] kind: CommandKind) {
     let root = treetime_command();
@@ -56,6 +57,7 @@ mod tests {
   #[case::homoplasy(HO, CommandKind::Homoplasy)]
   #[case::optimize( OP, CommandKind::Optimize)]
   #[case::prune(    PR, CommandKind::Prune)]
+  #[case::build(    BU, CommandKind::Build)]
   #[trace]
   fn test_cli_per_file_output_flags_match_the_outputs_of_the_command(#[case] name: &str, #[case] kind: CommandKind) {
     let root = treetime_command();
@@ -78,6 +80,7 @@ mod tests {
   #[case::homoplasy(CommandKind::Homoplasy, &["homoplasy-report", "homoplasy-stats", "nexus", "nwk"])]
   #[case::optimize( CommandKind::Optimize,  &["model", "nexus", "node-data", "nwk"])]
   #[case::prune(    CommandKind::Prune,     &["nexus", "nwk"])]
+  #[case::build(    CommandKind::Build,     &["nexus", "nwk"])]
   #[trace]
   fn test_cli_default_outputs_of_each_command(#[case] kind: CommandKind, #[case] expected: &[&str]) {
     let actual = kind
@@ -98,6 +101,7 @@ mod tests {
   #[case::homoplasy(AppCommand::Homoplasy, CommandKind::Homoplasy)]
   #[case::optimize( AppCommand::Optimize,  CommandKind::Optimize)]
   #[case::prune(    AppCommand::Prune,     CommandKind::Prune)]
+  #[case::build(    AppCommand::Build,     CommandKind::Build)]
   #[trace]
   fn test_cli_app_reads_only_outputs_the_command_writes(#[case] command: AppCommand, #[case] kind: CommandKind) {
     let writable: BTreeSet<OutputSelection> = kind.outputs().iter().map(|&(selection, _)| selection).collect();

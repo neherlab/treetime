@@ -21,7 +21,7 @@ use crate::commands::shared::output_args::{
 use crate::commands::shared::partition::{PartitionItem, partition_items};
 use crate::commands::shared::reconstructed_fasta::ReconstructedFastaOutputArgs;
 use crate::commands::shared::representation::RepresentationArgs;
-use crate::commands::shared::required::missing_required_args;
+use crate::commands::shared::required::{missing_required_args, missing_required_args_with_tip};
 use crate::commands::shared::reroot::{RerootArgs, RerootTarget, RootingArgs};
 use crate::commands::shared::seed::SeedArgs;
 use crate::commands::shared::sequence_inputs::{MissingSequenceArgs, SequenceInputs, missing_leaf_limit};
@@ -30,7 +30,10 @@ use crate::commands::shared::site_model::{
 };
 use crate::commands::shared::tip_sequences::{ImputeMissingDataArgs, TipSequenceArgs};
 use crate::commands::shared::topology_order_args::{TopologyOrder, TopologyOrderArgs};
-use crate::commands::shared::tree_input::{SegmentArgs, TreeArgs, TreeDialectArgs, TreeInput, resolve_tree_input};
+use crate::commands::shared::tree_builder::{BuildTreeArgs, MISSING_TREE_TIP};
+use crate::commands::shared::tree_input::{
+  SegmentArgs, TreeArgs, TreeBuild, TreeDialectArgs, TreeInput, resolve_tree_input,
+};
 #[cfg(feature = "clap")]
 use crate::commands::shared::value_names::value_name_from_hint;
 use crate::commands::shared::zero_based::ZeroBasedArgs;
@@ -118,6 +121,7 @@ impl TryFrom<TreetimeTimetreeArgsRaw> for TreetimeTimetreeArgs {
       alignment_shorthands: _,
       tree: TreeArgs { tree },
       segments,
+      build,
       newick_dialect: TreeDialectArgs { newick_dialect },
       missing_sequences,
       metadata,
@@ -172,8 +176,11 @@ impl TryFrom<TreetimeTimetreeArgsRaw> for TreetimeTimetreeArgs {
       jobs_args: _,
       gen_per_year,
     } = raw;
+    let output_inferred_tree_nwk = build.output_inferred_tree_nwk.clone();
+    let build = build.tree_build()?;
+    let built_tree = build.is_some();
     let (tree_input, alignment, dates) =
-      timetree_inputs(tree, alignment, segments, metadata, metadata_id, date_column)?;
+      timetree_inputs(tree, build, alignment, segments, metadata, metadata_id, date_column)?;
     let items = partition_items(&alignment.items, &model_args)?;
     let alignment = alignment_item_paths(
       AppCommand::Timetree,
@@ -209,7 +216,12 @@ impl TryFrom<TreetimeTimetreeArgsRaw> for TreetimeTimetreeArgs {
       &items,
     );
     check_marginal_only_settings(&marginal_only_settings, branch_length_mode, alignment_count > 0)?;
-    let output_settings = timetree_output_settings(branch_length_mode, alignment_count > 0, coalescent.is_some());
+    let output_settings = timetree_output_settings(
+      branch_length_mode,
+      alignment_count > 0,
+      coalescent.is_some(),
+      built_tree,
+    );
     let coalescent = coalescent_settings(
       coalescent,
       n_skyline,
@@ -267,7 +279,8 @@ impl TryFrom<TreetimeTimetreeArgsRaw> for TreetimeTimetreeArgs {
         alignment_count,
         output_settings,
         file_paths,
-      ),
+      )
+      .with_inferred_tree(built_tree, output_inferred_tree_nwk),
       sequences,
       positions: PositionBase::from_zero_based(zero_based),
       tip_sequences: timetree_tip_sequences(tip_sequences, impute_missing_data),
@@ -281,6 +294,7 @@ impl TryFrom<TreetimeTimetreeArgsRaw> for TreetimeTimetreeArgs {
 #[deny(unused_variables)]
 fn timetree_inputs(
   tree: Option<PathBuf>,
+  build: Option<TreeBuild>,
   alignment: Vec<AlignmentItem>,
   segments: SegmentArgs,
   MetadataArgs { metadata }: MetadataArgs,
@@ -294,16 +308,16 @@ fn timetree_inputs(
   }: DateColumnArgs,
 ) -> Result<(TreeInput, AlignmentList, DatesInput), Report> {
   let missing_metadata = metadata.is_none();
-  let missing = |tree: bool| {
-    let missing = [("tree", tree), ("metadata", missing_metadata)]
-      .into_iter()
-      .filter_map(|(key, missing)| missing.then_some(key))
-      .collect_vec();
-    missing_required_args::<TreetimeTimetreeArgsRaw>(&missing)
-  };
-  let (tree_input, alignment) = resolve_tree_input(tree, alignment, segments, || missing(true))?;
+  let (tree_input, alignment) = resolve_tree_input(tree, build, alignment, segments, || {
+    let missing = if missing_metadata {
+      vec!["tree", "metadata"]
+    } else {
+      vec!["tree"]
+    };
+    missing_required_args_with_tip::<TreetimeTimetreeArgsRaw>(&missing, MISSING_TREE_TIP)
+  })?;
   let Some(metadata) = metadata else {
-    return Err(missing(false));
+    return Err(missing_required_args::<TreetimeTimetreeArgsRaw>(&["metadata"]));
   };
   let dates = DatesInput {
     metadata: MetadataInput {
@@ -514,6 +528,7 @@ pub(crate) fn timetree_output_settings(
   branch_length_mode: BranchLengthModeCli,
   has_alignment: bool,
   coalescent: bool,
+  built_tree: bool,
 ) -> OutputSettings {
   let sequences = match (branch_length_mode, has_alignment) {
     (BranchLengthModeCli::Input, _) => SequenceOutputs::NotReconstructed(NotReconstructed::InputBranchLengths),
@@ -525,6 +540,7 @@ pub(crate) fn timetree_output_settings(
     coalescent,
     trait_probabilities: false,
     sequences,
+    built_tree,
   }
 }
 
@@ -542,6 +558,10 @@ pub(crate) fn timetree_output_settings(
     mut_arg("skyline_stiffness", |arg| documented_default(&SKYLINE_STIFFNESS_DEFAULT).help(arg)),
     mut_arg("coalescent_confidence", |arg| documented_default(&COALESCENT_CONFIDENCE_DEFAULT).help(arg)),
     mut_arg("gen_per_year", |arg| documented_default(&GEN_PER_YEAR_DEFAULT).help(arg)),
+    mut_arg("tree_builder", |arg| arg.hide_short_help(true)),
+    mut_arg("build_tree", |arg| arg.conflicts_with_all(
+      ["tree", "segment_trees", "segment_alignments", "keep_root", "allow_missing_sequences"]
+    )),
     mut_args(value_name_from_hint),
   )
 )]
@@ -571,6 +591,11 @@ pub struct TreetimeTimetreeArgsRaw {
   #[schemars(flatten)]
   #[deser(flatten)]
   pub segments: SegmentArgs,
+
+  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[schemars(flatten)]
+  #[deser(flatten)]
+  pub build: BuildTreeArgs,
 
   #[cfg_attr(feature = "clap", clap(flatten))]
   #[schemars(flatten)]

@@ -70,6 +70,15 @@ pub(crate) const PRUNE_EXAMPLES: &[&str] = &[
   "treetime prune -t tree.nwk --remove-file outliers.txt --output-tree-nwk pruned.nwk",
 ];
 
+pub(crate) const BUILD_USAGE: &str = "treetime build (--alignment <FILE>)... (-O <DIR> | --output-* <FILE>) [OPTIONS]
+       treetime build --config <FILE> [OPTIONS]";
+
+pub(crate) const BUILD_EXAMPLES: &[&str] = &[
+  "treetime build -a aln.fasta.xz --output-tree-nwk tree.nwk",
+  "treetime build -a aln.fasta.xz --tree-builder native-nj --seed 1 -O results",
+  "treetime build -a aln.fasta.xz --tree-builder native-parsimony --tree-builder-params '{native-parsimony: {spr_rounds: 20}}' --output-tree-nwk tree.nwk",
+];
+
 pub(crate) const PIPELINE_USAGE: &str = "treetime pipeline --config <FILE> [-O <DIR>] [OPTIONS]";
 
 pub(crate) const PIPELINE_EXAMPLES: &[&str] = &[

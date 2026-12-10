@@ -355,6 +355,7 @@ mod tests {
       schemas/input-config-homoplasy.schema.json
       schemas/input-config-clock.schema.json
       schemas/input-config-mugration.schema.json
+      schemas/input-config-build.schema.json
     "};
     assert_eq!(
       (

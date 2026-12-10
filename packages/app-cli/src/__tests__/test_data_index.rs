@@ -86,7 +86,7 @@ mod tests {
     "#};
     assert_error!(
       pipeline_steps(text),
-      "invalid pipeline configuration: duplicate step name `a`; step names must be unique"
+      "invalid pipeline configuration: steps.1.name: duplicate step name `a`; step names must be unique"
     );
   }
 }

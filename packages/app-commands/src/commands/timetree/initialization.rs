@@ -1,25 +1,48 @@
-use crate::commands::shared::dates_input::read_input_dates;
+use crate::commands::shared::dates_input::read_date_rows;
 use crate::commands::shared::leaf_order::leaf_order;
-use crate::commands::shared::sequence_inputs::{AlignmentSource, SequenceSources};
-use crate::commands::shared::tree_input::read_input_tree;
+use crate::commands::shared::sequence_inputs::{
+  AlignmentSource, InputTree, SequenceSources, TreeSource, read_tree_and_records,
+};
 use crate::commands::timetree::args::{TreetimeTimetreeArgs, check_branch_length_settings};
 use crate::commands::timetree::branch_length_mode::{ResolvedBranchLengthMode, resolve_branch_length_mode};
-use eyre::{Report, WrapErr};
+use eyre::Report;
+use std::path::Path;
+use treetime::build::build_tree::TreeBuildProvenance;
+use treetime::cancel::Cancel;
 use treetime::partition::resolve::PartitionPlan;
 use treetime::partition::share::ShareGroup;
-use treetime::progress::LogSink;
+use treetime::progress::{LogSink, StageSink};
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::node_names::NodeNames;
 use treetime_io::dates_csv::DateConstraint;
-use treetime_utils::make_internal_error;
 
-pub(crate) fn load_input_data(args: &TreetimeTimetreeArgs, log: &dyn LogSink) -> Result<InputData, Report> {
-  let Some(tree) = args.tree_input.tree() else {
-    return make_internal_error!("The timetree of a single tree was given segment trees");
-  };
-  let nwk_parsed = read_input_tree(tree, args.newick_dialect, log).wrap_err("Failed to load tree from file")?;
+pub(crate) fn load_input_data(
+  args: &TreetimeTimetreeArgs,
+  seed: u64,
+  inferred_tree: Option<&Path>,
+  cancel: &dyn Cancel,
+  stages: &dyn StageSink,
+  log: &dyn LogSink,
+) -> Result<InputData, Report> {
+  let date_rows = read_date_rows(&args.dates)?;
+  let InputTree {
+    tree: nwk_parsed,
+    records,
+    tree_build,
+  } = read_tree_and_records(
+    &TreeSource {
+      input: &args.tree_input,
+      newick_dialect: args.newick_dialect,
+      seed,
+      inferred_tree,
+    },
+    &args.sequences,
+    cancel,
+    stages,
+    log,
+  )?;
   let names = nwk_parsed.names;
   let graph = nwk_parsed.graph;
   let branch_lengths = nwk_parsed.branch_lengths;
@@ -34,11 +57,12 @@ pub(crate) fn load_input_data(args: &TreetimeTimetreeArgs, log: &dyn LogSink) ->
     share_groups,
   } = args
     .sequences
-    .read_partitions(&args.sequence_model.model, &graph, &names, log)?;
+    .read_partitions(records, &args.sequence_model.model, &graph, &names, log)?;
 
-  let dates = read_input_dates(&args.dates, &graph, &names, log)?;
+  let dates = date_rows.pair(&graph, &names, log);
 
   Ok(InputData {
+    tree_build,
     graph,
     names,
     branch_lengths,
@@ -52,6 +76,7 @@ pub(crate) fn load_input_data(args: &TreetimeTimetreeArgs, log: &dyn LogSink) ->
 }
 
 pub(crate) struct InputData {
+  pub tree_build: Option<TreeBuildProvenance>,
   pub graph: Graph,
   pub names: NodeNames,
   pub branch_lengths: EdgeMap<Option<f64>>,

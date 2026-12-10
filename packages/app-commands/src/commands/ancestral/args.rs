@@ -25,13 +25,14 @@ use crate::commands::shared::output_args::{
 use crate::commands::shared::partition::{PartitionItem, partition_items};
 use crate::commands::shared::reconstructed_fasta::ReconstructedFastaOutputArgs;
 use crate::commands::shared::representation::{RepresentationArgs, RepresentationCli, representation_dense};
-use crate::commands::shared::required::missing_required_args;
+use crate::commands::shared::required::missing_required_args_with_tip;
 use crate::commands::shared::run_paths::{RunPath, run_inputs};
 use crate::commands::shared::seed::SeedArgs;
 use crate::commands::shared::sequence_inputs::{MissingSequenceArgs, SequenceInputs, missing_leaf_limit};
 use crate::commands::shared::site_model::{SiteModel, SiteModelArgs, site_model};
 use crate::commands::shared::tip_sequences::{ImputeMissingDataArgs, TipSequenceArgs};
 use crate::commands::shared::topology_order_args::{TopologyOrder, TopologyOrderArgs};
+use crate::commands::shared::tree_builder::{BuildTreeArgs, MISSING_TREE_TIP};
 use crate::commands::shared::tree_input::{SegmentArgs, TreeArgs, TreeDialectArgs, TreeInput, resolve_tree_input};
 #[cfg(feature = "clap")]
 use crate::commands::shared::value_names::value_name_from_hint;
@@ -135,6 +136,7 @@ impl TryFrom<TreetimeAncestralArgsRaw> for TreetimeAncestralArgs {
       alignment_shorthands: _,
       tree: TreeArgs { tree },
       segments,
+      build,
       newick_dialect: TreeDialectArgs { newick_dialect },
       alphabet_args,
       model_args,
@@ -176,8 +178,11 @@ impl TryFrom<TreetimeAncestralArgsRaw> for TreetimeAncestralArgs {
       seed_args: SeedArgs { seed },
       jobs_args: _,
     } = raw;
-    let (tree_input, alignment_items) = resolve_tree_input(tree, alignment, segments, || {
-      missing_required_args::<TreetimeAncestralArgsRaw>(&["tree"])
+    let output_inferred_tree_nwk = build.output_inferred_tree_nwk.clone();
+    let build = build.tree_build()?;
+    let built_tree = build.is_some();
+    let (tree_input, alignment_items) = resolve_tree_input(tree, build, alignment, segments, || {
+      missing_required_args_with_tip::<TreetimeAncestralArgsRaw>(&["tree"], MISSING_TREE_TIP)
     })?;
     let alignment = alignment_item_paths(
       AppCommand::Ancestral,
@@ -235,7 +240,8 @@ impl TryFrom<TreetimeAncestralArgsRaw> for TreetimeAncestralArgs {
         gtr_output,
         reconstructed_fasta_output,
         output_translations,
-      ),
+      )
+      .with_inferred_tree(built_tree, output_inferred_tree_nwk),
       sequences: ancestral_sequence_inputs(
         alignment,
         partitions,
@@ -429,6 +435,10 @@ struct DependentSettings<'a> {
   feature = "clap",
   command(
     mut_args(value_name_from_hint),
+    mut_arg("tree_builder", |arg| arg.hide_short_help(true)),
+    mut_arg("build_tree", |arg| arg.conflicts_with_all(
+      ["tree", "segment_trees", "segment_alignments", "allow_missing_sequences"]
+    )),
     mut_arg("include_leaves", |arg| arg.hide_short_help(false)),
     mut_arg("impute_missing_data", |arg| arg.hide_short_help(false)),
     mut_arg("reconstruct_tip_states", |arg| arg.hide_short_help(false)),
@@ -461,6 +471,11 @@ pub struct TreetimeAncestralArgsRaw {
   #[schemars(flatten)]
   #[deser(flatten)]
   pub segments: SegmentArgs,
+
+  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[schemars(flatten)]
+  #[deser(flatten)]
+  pub build: BuildTreeArgs,
 
   #[cfg_attr(feature = "clap", clap(flatten))]
   #[schemars(flatten)]

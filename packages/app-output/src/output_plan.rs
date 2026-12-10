@@ -629,6 +629,7 @@ pub enum OutputSelection {
   MatJson,
   GraphJson,
   Dot,
+  InferredTreeNwk,
 
   NodeData,
   Model,
@@ -722,6 +723,7 @@ impl OutputSelection {
       Self::MatJson            => OutputFacts::new(".mat.json",                 "--output-tree-mat-json",         SINGLE, true,  "Mutation-annotated tree (JSON)"),
       Self::GraphJson          => OutputFacts::new(".graph.json",               "--output-tree-graph-json",       SINGLE, false, "Tree as a graph (JSON)"),
       Self::Dot                => OutputFacts::new(".dot",                      "--output-tree-dot",              SINGLE, false, "Tree as a graph (Graphviz)"),
+      Self::InferredTreeNwk    => OutputFacts::new(".inferred.nwk",             "--output-inferred-tree-nwk",     SINGLE, true,  "Tree that --build-tree built from the alignment, in Newick format, before the command changed it"),
       Self::NodeData           => OutputFacts::new(".node-data.json",           "--output-node-data",             SINGLE, true,  "Node data for augur: dates, intervals, mutations"),
       Self::Model              => OutputFacts::new(".model.json",               "--output-model",                 SINGLE, false, "Fitted substitution models"),
       Self::ClockModel         => OutputFacts::new(".clock-model.json",         "--output-clock-model",           SINGLE, false, "Clock rate, intercept and regression statistics"),

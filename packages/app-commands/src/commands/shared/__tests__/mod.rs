@@ -1,5 +1,6 @@
 mod test_alignment_items;
 mod test_ambiguity_args;
+mod test_build_alignment;
 mod test_dependent_settings;
 mod test_gap_fill_args;
 mod test_gtr_output;

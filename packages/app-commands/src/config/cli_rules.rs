@@ -29,7 +29,8 @@ pub fn cli_rule_diagnostics(command: AppCommand, config: &Map<String, Value>) ->
     .filter(|(first, second)| args_conflict(&cli, first.arg, second.arg))
     .map(|(first, second)| conflict_diagnostic(first, second));
   let counts = given.iter().filter_map(value_count_diagnostic);
-  Ok(conflicts.chain(counts).collect())
+  let missing = missing_requirements(command, &properties, &args, config, &given)?;
+  Ok(conflicts.chain(counts).chain(missing).collect())
 }
 
 pub fn is_given(property: &SettingProperty, arg: &Arg, value: &Value) -> bool {
@@ -65,12 +66,51 @@ fn args_conflict(cli: &Command, first: &Arg, second: &Arg) -> bool {
   declares(first, second) || declares(second, first)
 }
 
+fn missing_requirements(
+  command: AppCommand,
+  properties: &[SettingProperty],
+  args: &[&Arg],
+  config: &Map<String, Value>,
+  given: &[GivenSetting<'_>],
+) -> Result<Vec<RawDiagnostic>, Report> {
+  command
+    .requirements()
+    .iter()
+    .filter_map(|requirement| {
+      let setting = given.iter().find(|setting| setting.key == requirement.setting)?;
+      let (property, arg) = izip!(properties, args).find(|(property, _)| property.key == requirement.requires)?;
+      let present = config
+        .get(&property.key)
+        .is_some_and(|value| is_given(property, arg, value));
+      (!present).then_some((setting, *arg, requirement.requires))
+    })
+    .map(|(setting, arg, requires)| {
+      let long = arg
+        .get_long()
+        .ok_or_else(|| make_report!("config key `{requires}` has no command-line flag"))?;
+      Ok(requirement_diagnostic(setting, requires, &format!("--{long}")))
+    })
+    .collect()
+}
+
+fn requirement_diagnostic(setting: &GivenSetting<'_>, requires: &str, requires_flag: &str) -> RawDiagnostic {
+  RawDiagnostic::builder("config::requires", format!("`{}` requires `{requires}`", setting.key))
+    .at(setting.pointer())
+    .key_span(true)
+    .help(format!(
+      "the command line rejects `{}` without `{requires_flag}`; set `{requires}` or remove `{}`",
+      setting.flag, setting.key
+    ))
+    .build()
+}
+
 fn conflict_diagnostic(first: &GivenSetting<'_>, second: &GivenSetting<'_>) -> RawDiagnostic {
   RawDiagnostic::builder(
     "config::conflict",
     format!("`{}` cannot be used together with `{}`", first.key, second.key),
   )
   .at(first.pointer())
+  .also_at(second.pointer())
   .key_span(true)
   .help(format!(
     "the command line rejects `{}` together with `{}`; remove one of the two settings",

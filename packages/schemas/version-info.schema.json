@@ -1,13 +1,23 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "VersionInfo",
+  "description": "Version of TreeTime and the tree-building methods that this build provides.",
   "type": "object",
   "properties": {
     "version": {
+      "description": "Version of TreeTime.",
       "type": "string"
+    },
+    "tree_builders": {
+      "description": "Values of `tree_builder` that this build of TreeTime can run, as the configuration spells them.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
     }
   },
   "required": [
-    "version"
+    "version",
+    "tree_builders"
   ]
 }

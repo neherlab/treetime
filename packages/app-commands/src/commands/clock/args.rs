@@ -6,7 +6,7 @@ use crate::commands::shared::metadata::{DateColumnArgs, MetadataArgs, MetadataId
 use crate::commands::shared::output_args::{
   ClockOutputArgs, ClockOutputSelectionArgs, OutputCoreArgs, OutputRequest, TreeOutputPaths, selected_outputs,
 };
-use crate::commands::shared::required::missing_required_args;
+use crate::commands::shared::required::{missing_required_args, missing_required_args_with_tip};
 use crate::commands::shared::reroot::{RerootArgs, RerootTarget, RootingArgs};
 use crate::commands::shared::topology_order_args::{TopologyOrder, TopologyOrderArgs};
 use crate::commands::shared::tree_input::{TreeArgs, TreeDialectArgs};
@@ -28,6 +28,9 @@ use treetime_schema::{schema_defaults, skip_serializing_optionals};
 
 pub const CLOCK_ABOUT: &str =
   "Fit a molecular clock by root-to-tip regression, and reroot the tree for the best clock signal";
+
+const CLOCK_MISSING_TREE_TIP: &str =
+  "to build a tree from an alignment, run 'treetime build' and give its tree with --tree";
 
 #[derive(Debug, Clone)]
 pub struct TreetimeClockArgs {
@@ -89,6 +92,12 @@ impl TryFrom<TreetimeClockArgsRaw> for TreetimeClockArgs {
           .into_iter()
           .filter_map(|(key, missing)| missing.then_some(key))
           .collect_vec();
+        if tree.is_none() {
+          return Err(missing_required_args_with_tip::<TreetimeClockArgsRaw>(
+            &missing,
+            CLOCK_MISSING_TREE_TIP,
+          ));
+        }
         return Err(missing_required_args::<TreetimeClockArgsRaw>(&missing));
       },
     };

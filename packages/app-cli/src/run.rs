@@ -120,6 +120,7 @@ pub(crate) fn run_command(command: TreetimeCommands, stages: &dyn StageSink, log
     },
     TreetimeCommands::Homoplasy(args) => CommandArgs::try_from(args)?.execute(&NoopCancel, stages, log)?,
     TreetimeCommands::Mugration(args) => CommandArgs::try_from(args)?.execute(&NoopCancel, stages, log)?,
+    TreetimeCommands::Build(args) => CommandArgs::try_from(args)?.execute(&NoopCancel, stages, log)?,
     TreetimeCommands::Pipeline(pipeline_args) => {
       run_pipeline_command(&pipeline_args, stages, log)?;
     },

@@ -140,6 +140,17 @@
           "required": [
             "prune"
           ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "build": {
+              "$ref": "#/$defs/BuildConfig"
+            }
+          },
+          "required": [
+            "build"
+          ]
         }
       ]
     },
@@ -193,6 +204,43 @@
             "$ref": "#/$defs/AlignmentItem"
           },
           "default": []
+        },
+        "build_tree": {
+          "anyOf": [
+            {
+              "description": "Build the tree from the alignment instead of reading it with `--tree`\n\nTreeTime builds the tree with the method of `--tree-builder` from the sequences of `--alignment`, joined by\nsample name when there are several alignment files, as `treetime build` does, and keeps the root that the method\nreturns and the branch lengths that the method estimates. The seed of `--seed` also drives the build.",
+              "type": "boolean",
+              "default": false
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "tree_builder": {
+          "description": "Method that builds the tree from the alignment\n\nEvery tree build requires a method.",
+          "$ref": "#/$defs/TreeBuildMethod",
+          "x-unset": true
+        },
+        "tree_builder_params": {
+          "description": "Parameters of the tree-building method, as a JSON or YAML map\n\nThe map holds one entry for the method of `--tree-builder`, named after the method, with an optional `preset` and\nthe fields of the method, for example `--tree-builder iqtree --tree-builder-params '{\"iqtree\": {\"preset\":\n\"thorough\", \"initial_trees\": 20}}'`. Each field left out takes its value from the preset, and the preset left out\nis the default preset of the method. An entry for another method than the one of `--tree-builder` is an error. The\nvalue of the command line replaces the whole `tree_builder_params` map of a config file. Requires\n`--tree-builder`.",
+          "$ref": "#/$defs/TreeBuilderParams",
+          "x-unset": true
+        },
+        "output_inferred_tree_nwk": {
+          "anyOf": [
+            {
+              "description": "Path to output the tree that `--build-tree` built, in Newick format\n\nTreeTime writes the tree as soon as the build ends, with the branch lengths of the method, before the command\nchanges it. The file holds the tree that the command then reads as its input tree. Requires `--build-tree`.",
+              "type": "string",
+              "x-path": "output",
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
         },
         "newick_dialect": {
           "anyOf": [
@@ -1687,6 +1735,1215 @@
         }
       ]
     },
+    "TreeBuildMethod": {
+      "description": "Method that builds the tree from the alignment.",
+      "oneOf": [
+        {
+          "anyOf": [
+            {
+              "description": "Places the samples one by one at their most parsimonious position, then refines the tree by subtree pruning and\nregrafting, in TreeTime itself.",
+              "type": "string",
+              "const": "native-parsimony"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "Builds a starting tree by neighbor joining on Jukes-Cantor distances, then refines it as `native-parsimony` does,\nin TreeTime itself.",
+              "type": "string",
+              "const": "native-nj"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "Maximum-likelihood tree search of CMAPLE, for alignments of closely related sequences.",
+              "type": "string",
+              "const": "cmaple"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "Maximum-likelihood tree search of IQ-TREE.",
+              "type": "string",
+              "const": "iqtree"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "Approximately maximum-likelihood tree search of FastTree.",
+              "type": "string",
+              "const": "fasttree"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        }
+      ]
+    },
+    "TreeBuilderParams": {
+      "description": "Parameters of the tree-building methods: at most one entry, for the method of `tree_builder`, named after the\nmethod. Each entry holds an optional preset and the fields of its method; each field left out takes its value from\nthe preset.",
+      "type": "object",
+      "properties": {
+        "native-parsimony": {
+          "description": "Parameters of `native-parsimony`.",
+          "$ref": "#/$defs/NativeParsimonyArgs",
+          "x-unset": true
+        },
+        "native-nj": {
+          "description": "Parameters of `native-nj`.",
+          "$ref": "#/$defs/NativeNjArgs",
+          "x-unset": true
+        },
+        "cmaple": {
+          "description": "Parameters of `cmaple`.",
+          "$ref": "#/$defs/CmapleArgs",
+          "x-unset": true
+        },
+        "iqtree": {
+          "description": "Parameters of `iqtree`.",
+          "$ref": "#/$defs/IqtreeArgs",
+          "x-unset": true
+        },
+        "fasttree": {
+          "description": "Parameters of `fasttree`.",
+          "$ref": "#/$defs/FasttreeArgs",
+          "x-unset": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "NativeParsimonyArgs": {
+      "description": "Parameters of the `native-parsimony` method. Each field left out takes its value from the preset.",
+      "type": "object",
+      "properties": {
+        "preset": {
+          "description": "Named set of parameter values that supplies each field left out.",
+          "$ref": "#/$defs/NativePreset",
+          "x-unset": true
+        },
+        "order": {
+          "description": "Order in which the samples join the tree.",
+          "$ref": "#/$defs/PlacementOrder",
+          "x-unset": true
+        },
+        "batch_size": {
+          "anyOf": [
+            {
+              "description": "Number of samples placed at once against the same tree. A sample whose position changed while its batch joined\nthe tree is placed again.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 1,
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "spr_rounds": {
+          "anyOf": [
+            {
+              "description": "Maximum number of refinement rounds. The refinement stops after the first round that does not lower the\nparsimony score.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "fitch_refresh": {
+          "anyOf": [
+            {
+              "description": "Reconstruct the ancestral states with Fitch's algorithm before each refinement round and after the last.",
+              "type": "boolean",
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "rebuild_radius": {
+          "anyOf": [
+            {
+              "description": "Radius, in branches, of the subtree around each internal node that each refinement round builds again from its\nleaves. 0 rebuilds no subtree.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "rebuild_max_leaves": {
+          "anyOf": [
+            {
+              "description": "Largest number of leaves of a subtree that a refinement round builds again; larger subtrees stay unchanged.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 3,
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "rebuild_orders": {
+          "anyOf": [
+            {
+              "description": "Number of leaf orders that each local rebuild tries: the order of the leaves, then random orders. The rebuild\nkeeps the subtree with the lowest parsimony score.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 1,
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "NativePreset": {
+      "description": "Named set of parameter values of a native method.",
+      "oneOf": [
+        {
+          "anyOf": [
+            {
+              "description": "The settings of the builder benchmark.",
+              "type": "string",
+              "const": "default"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        }
+      ]
+    },
+    "PlacementOrder": {
+      "description": "Order in which the samples join the tree.",
+      "oneOf": [
+        {
+          "anyOf": [
+            {
+              "description": "A random order, drawn from the seed of the run.",
+              "type": "string",
+              "const": "random"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "The order of the alignment.",
+              "type": "string",
+              "const": "input"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "Samples with fewer missing sites first; ties keep the order of the alignment.",
+              "type": "string",
+              "const": "fewest-missing-first"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        }
+      ]
+    },
+    "NativeNjArgs": {
+      "description": "Parameters of the `native-nj` method. Each field left out takes its value from the preset.",
+      "type": "object",
+      "properties": {
+        "preset": {
+          "description": "Named set of parameter values that supplies each field left out.",
+          "$ref": "#/$defs/NativePreset",
+          "x-unset": true
+        },
+        "top_hits_factor": {
+          "anyOf": [
+            {
+              "description": "Size of the list of candidate partners that neighbor joining keeps for each node, as a multiple of the square\nroot of the number of samples (the top hits of FastTree).",
+              "type": "number",
+              "format": "double",
+              "minimum": 0.1,
+              "maximum": 10.0,
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "spr_rounds": {
+          "anyOf": [
+            {
+              "description": "Maximum number of refinement rounds. The refinement stops after the first round that does not lower the\nparsimony score.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "fitch_refresh": {
+          "anyOf": [
+            {
+              "description": "Reconstruct the ancestral states with Fitch's algorithm before each refinement round and after the last.",
+              "type": "boolean",
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "rebuild_radius": {
+          "anyOf": [
+            {
+              "description": "Radius, in branches, of the subtree around each internal node that each refinement round builds again from its\nleaves. 0 rebuilds no subtree.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "rebuild_max_leaves": {
+          "anyOf": [
+            {
+              "description": "Largest number of leaves of a subtree that a refinement round builds again; larger subtrees stay unchanged.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 3,
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "rebuild_orders": {
+          "anyOf": [
+            {
+              "description": "Number of leaf orders that each local rebuild tries: the order of the leaves, then random orders. The rebuild\nkeeps the subtree with the lowest parsimony score.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 1,
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "CmapleArgs": {
+      "description": "Parameters of the `cmaple` method. Each field left out takes its value from the preset.",
+      "type": "object",
+      "properties": {
+        "preset": {
+          "description": "Named set of parameter values that supplies each field left out.",
+          "$ref": "#/$defs/CmaplePreset",
+          "x-unset": true
+        },
+        "model": {
+          "description": "DNA substitution model.",
+          "$ref": "#/$defs/CmapleModel",
+          "x-unset": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "CmaplePreset": {
+      "description": "Named set of parameter values of the `cmaple` method.",
+      "oneOf": [
+        {
+          "anyOf": [
+            {
+              "description": "The GTR model.",
+              "type": "string",
+              "const": "default"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        }
+      ]
+    },
+    "CmapleModel": {
+      "description": "DNA substitution model of CMAPLE.",
+      "oneOf": [
+        {
+          "anyOf": [
+            {
+              "description": "Jukes-Cantor: one rate, equal base frequencies.",
+              "type": "string",
+              "const": "jc"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "Generalized time-reversible: six rates, unequal base frequencies.",
+              "type": "string",
+              "const": "gtr"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "Unrestricted: twelve rates, a model that is not time-reversible.",
+              "type": "string",
+              "const": "unrest"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        }
+      ]
+    },
+    "IqtreeArgs": {
+      "description": "Parameters of the `iqtree` method. Each field left out takes its value from the preset.",
+      "type": "object",
+      "properties": {
+        "preset": {
+          "description": "Named set of parameter values that supplies each field left out.",
+          "$ref": "#/$defs/IqtreePreset",
+          "x-unset": true
+        },
+        "model": {
+          "description": "Substitution model and rate variation across sites.",
+          "$ref": "#/$defs/IqtreeModel",
+          "x-unset": true
+        },
+        "initial_trees": {
+          "anyOf": [
+            {
+              "description": "Number of parsimony trees that start the search (IQ-TREE `-ninit`).",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "stop": {
+          "description": "When the search stops.",
+          "$ref": "#/$defs/IqtreeStop",
+          "x-unset": true
+        },
+        "model_epsilon": {
+          "anyOf": [
+            {
+              "description": "Gain in log-likelihood below which IQ-TREE stops optimizing the model parameters (IQ-TREE `--epsilon`).",
+              "type": "number",
+              "format": "double",
+              "maximum": 1.0,
+              "exclusiveMinimum": 0.0,
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "polytomies": {
+          "anyOf": [
+            {
+              "description": "Collapse the branches of near-zero length into polytomies (IQ-TREE `--polytomy`).",
+              "type": "boolean",
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "IqtreePreset": {
+      "description": "Named set of parameter values of the `iqtree` method. Each preset uses the GTR model.",
+      "oneOf": [
+        {
+          "anyOf": [
+            {
+              "description": "The defaults of `augur tree`: 2 initial parsimony trees, 2 search iterations, model epsilon 0.05.",
+              "type": "string",
+              "const": "fast"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "The settings of the Nextstrain SARS-CoV-2 workflow: 10 initial parsimony trees, 4 search iterations, model\nepsilon 0.05.",
+              "type": "string",
+              "const": "thorough"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "The defaults of IQ-TREE: 100 initial parsimony trees, the search stops after 100 iterations without a better\ntree, model epsilon 0.01.",
+              "type": "string",
+              "const": "full"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        }
+      ]
+    },
+    "IqtreeModel": {
+      "description": "Substitution model of IQ-TREE with the rate variation across sites.",
+      "type": "object",
+      "properties": {
+        "substitution": {
+          "description": "DNA substitution model.",
+          "$ref": "#/$defs/IqtreeSubstitution"
+        },
+        "empirical_frequencies": {
+          "anyOf": [
+            {
+              "description": "Base frequencies counted in the alignment (`+F`), instead of the base frequencies of the substitution model.",
+              "type": "boolean",
+              "default": false
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "invariable_sites": {
+          "anyOf": [
+            {
+              "description": "A share of invariable sites (`+I`).",
+              "type": "boolean",
+              "default": false
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "rates": {
+          "description": "Rate variation across sites.",
+          "$ref": "#/$defs/IqtreeRates"
+        }
+      },
+      "additionalProperties": false
+    },
+    "IqtreeSubstitution": {
+      "description": "DNA substitution model of IQ-TREE. The rates are those of the substitutions A-C, A-G, A-T, C-G, C-T, G-T; A-G\nand C-T are transitions, the others transversions.",
+      "oneOf": [
+        {
+          "anyOf": [
+            {
+              "description": "`JC`: one rate, equal base frequencies.",
+              "type": "string",
+              "const": "jc"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "`F81`: one rate, unequal base frequencies.",
+              "type": "string",
+              "const": "f81"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "`K2P`: one transition rate and one transversion rate, equal base frequencies.",
+              "type": "string",
+              "const": "k2p"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "`HKY`: one transition rate and one transversion rate, unequal base frequencies.",
+              "type": "string",
+              "const": "hky"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "`TNe`: two transition rates and one transversion rate, equal base frequencies.",
+              "type": "string",
+              "const": "tne"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "`TN`: two transition rates and one transversion rate, unequal base frequencies.",
+              "type": "string",
+              "const": "tn"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "`K3P`: one transition rate, transversion rates A-C = G-T and A-T = C-G, equal base frequencies.",
+              "type": "string",
+              "const": "k3p"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "`K3Pu`: one transition rate, transversion rates A-C = G-T and A-T = C-G, unequal base frequencies.",
+              "type": "string",
+              "const": "k3pu"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "`TPM2`: one transition rate, transversion rates A-C = A-T and C-G = G-T, equal base frequencies.",
+              "type": "string",
+              "const": "tpm2"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "`TPM2u`: one transition rate, transversion rates A-C = A-T and C-G = G-T, unequal base frequencies.",
+              "type": "string",
+              "const": "tpm2u"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "`TPM3`: one transition rate, transversion rates A-C = C-G and A-T = G-T, equal base frequencies.",
+              "type": "string",
+              "const": "tpm3"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "`TPM3u`: one transition rate, transversion rates A-C = C-G and A-T = G-T, unequal base frequencies.",
+              "type": "string",
+              "const": "tpm3u"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "`TIMe`: two transition rates, transversion rates A-C = G-T and A-T = C-G, equal base frequencies.",
+              "type": "string",
+              "const": "time"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "`TIM`: two transition rates, transversion rates A-C = G-T and A-T = C-G, unequal base frequencies.",
+              "type": "string",
+              "const": "tim"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "`TIM2e`: two transition rates, transversion rates A-C = A-T and C-G = G-T, equal base frequencies.",
+              "type": "string",
+              "const": "tim2e"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "`TIM2`: two transition rates, transversion rates A-C = A-T and C-G = G-T, unequal base frequencies.",
+              "type": "string",
+              "const": "tim2"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "`TIM3e`: two transition rates, transversion rates A-C = C-G and A-T = G-T, equal base frequencies.",
+              "type": "string",
+              "const": "tim3e"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "`TIM3`: two transition rates, transversion rates A-C = C-G and A-T = G-T, unequal base frequencies.",
+              "type": "string",
+              "const": "tim3"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "`TVMe`: one transition rate and four transversion rates, equal base frequencies.",
+              "type": "string",
+              "const": "tvme"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "`TVM`: one transition rate and four transversion rates, unequal base frequencies.",
+              "type": "string",
+              "const": "tvm"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "`SYM`: six rates, equal base frequencies.",
+              "type": "string",
+              "const": "sym"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "`GTR`: six rates, unequal base frequencies.",
+              "type": "string",
+              "const": "gtr"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        }
+      ]
+    },
+    "IqtreeRates": {
+      "description": "Rate variation across sites in IQ-TREE.",
+      "oneOf": [
+        {
+          "description": "One rate for all sites.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "none"
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\{\\{.*\\}\\}"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Rates of a discrete gamma distribution (`+G`).",
+          "type": "object",
+          "properties": {
+            "categories": {
+              "anyOf": [
+                {
+                  "description": "Number of rate categories.",
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 2,
+                  "maximum": 2147483647,
+                  "default": 4
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\{\\{.*\\}\\}"
+                }
+              ]
+            },
+            "kind": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "gamma"
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\{\\{.*\\}\\}"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "Rates and weights free of a distribution, the FreeRate model (`+R`).",
+          "type": "object",
+          "properties": {
+            "categories": {
+              "anyOf": [
+                {
+                  "description": "Number of rate categories.",
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 2,
+                  "maximum": 2147483647,
+                  "default": 4
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\{\\{.*\\}\\}"
+                }
+              ]
+            },
+            "kind": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "free-rate"
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\{\\{.*\\}\\}"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    "IqtreeStop": {
+      "description": "When the tree search of IQ-TREE stops.",
+      "oneOf": [
+        {
+          "description": "After 100 iterations in a row that find no better tree, the rule of IQ-TREE.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "no-improvement"
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\{\\{.*\\}\\}"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "After a fixed number of iterations (IQ-TREE `-n`).",
+          "type": "object",
+          "properties": {
+            "iterations": {
+              "anyOf": [
+                {
+                  "description": "Number of search iterations.",
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\{\\{.*\\}\\}"
+                }
+              ]
+            },
+            "kind": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "fixed"
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\{\\{.*\\}\\}"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "iterations"
+          ]
+        }
+      ]
+    },
+    "FasttreeArgs": {
+      "description": "Parameters of the `fasttree` method. Each field left out takes its value from the preset.",
+      "type": "object",
+      "properties": {
+        "preset": {
+          "description": "Named set of parameter values that supplies each field left out.",
+          "$ref": "#/$defs/FasttreePreset",
+          "x-unset": true
+        },
+        "model": {
+          "description": "Nucleotide substitution model.",
+          "$ref": "#/$defs/FasttreeModel",
+          "x-unset": true
+        },
+        "rates": {
+          "description": "Rate variation across sites.",
+          "$ref": "#/$defs/FasttreeRates",
+          "x-unset": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "FasttreePreset": {
+      "description": "Named set of parameter values of the `fasttree` method.",
+      "oneOf": [
+        {
+          "anyOf": [
+            {
+              "description": "The nucleotide defaults of FastTree: the Jukes-Cantor model with 20 CAT rate categories.",
+              "type": "string",
+              "const": "default"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        }
+      ]
+    },
+    "FasttreeModel": {
+      "description": "Nucleotide substitution model of FastTree.",
+      "oneOf": [
+        {
+          "anyOf": [
+            {
+              "description": "Jukes-Cantor: one rate, equal base frequencies.",
+              "type": "string",
+              "const": "jc"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        {
+          "anyOf": [
+            {
+              "description": "Generalized time-reversible: six rates, unequal base frequencies (FastTree `-gtr`).",
+              "type": "string",
+              "const": "gtr"
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        }
+      ]
+    },
+    "FasttreeRates": {
+      "description": "Rate variation across sites in FastTree.",
+      "oneOf": [
+        {
+          "description": "One rate for all sites (FastTree `-nocat`).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "none"
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\{\\{.*\\}\\}"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "CAT approximation: each site takes the rate of one of a fixed number of categories (FastTree `-cat`).",
+          "type": "object",
+          "properties": {
+            "categories": {
+              "anyOf": [
+                {
+                  "description": "Number of rate categories.",
+                  "type": "integer",
+                  "format": "uint",
+                  "minimum": 2,
+                  "maximum": 1000,
+                  "default": 20
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\{\\{.*\\}\\}"
+                }
+              ]
+            },
+            "gamma": {
+              "anyOf": [
+                {
+                  "description": "After the search, rescale the branch lengths to a discrete gamma distribution of rates with the same number of\ncategories (FastTree `-gamma`).",
+                  "type": "boolean",
+                  "default": false
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\{\\{.*\\}\\}"
+                }
+              ]
+            },
+            "kind": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "cat"
+                },
+                {
+                  "type": "string",
+                  "pattern": "\\{\\{.*\\}\\}"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
     "AlphabetName": {
       "anyOf": [
         {
@@ -2021,6 +3278,7 @@
             "mat-json",
             "graph-json",
             "dot",
+            "inferred-tree-nwk",
             "divergence-nwk",
             "divergence-nexus",
             "node-data",
@@ -2659,6 +3917,43 @@
           },
           "default": []
         },
+        "build_tree": {
+          "anyOf": [
+            {
+              "description": "Build the tree from the alignment instead of reading it with `--tree`\n\nTreeTime builds the tree with the method of `--tree-builder` from the sequences of `--alignment`, joined by\nsample name when there are several alignment files, as `treetime build` does, and keeps the root that the method\nreturns and the branch lengths that the method estimates. The seed of `--seed` also drives the build.",
+              "type": "boolean",
+              "default": false
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "tree_builder": {
+          "description": "Method that builds the tree from the alignment\n\nEvery tree build requires a method.",
+          "$ref": "#/$defs/TreeBuildMethod",
+          "x-unset": true
+        },
+        "tree_builder_params": {
+          "description": "Parameters of the tree-building method, as a JSON or YAML map\n\nThe map holds one entry for the method of `--tree-builder`, named after the method, with an optional `preset` and\nthe fields of the method, for example `--tree-builder iqtree --tree-builder-params '{\"iqtree\": {\"preset\":\n\"thorough\", \"initial_trees\": 20}}'`. Each field left out takes its value from the preset, and the preset left out\nis the default preset of the method. An entry for another method than the one of `--tree-builder` is an error. The\nvalue of the command line replaces the whole `tree_builder_params` map of a config file. Requires\n`--tree-builder`.",
+          "$ref": "#/$defs/TreeBuilderParams",
+          "x-unset": true
+        },
+        "output_inferred_tree_nwk": {
+          "anyOf": [
+            {
+              "description": "Path to output the tree that `--build-tree` built, in Newick format\n\nTreeTime writes the tree as soon as the build ends, with the branch lengths of the method, before the command\nchanges it. The file holds the tree that the command then reads as its input tree. Requires `--build-tree`.",
+              "type": "string",
+              "x-path": "output",
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
         "newick_dialect": {
           "anyOf": [
             {
@@ -3285,6 +4580,7 @@
             "mat-json",
             "graph-json",
             "dot",
+            "inferred-tree-nwk",
             "node-data",
             "model",
             "sequences",
@@ -3358,6 +4654,43 @@
               "description": "Tree in Newick format\n\nA path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.",
               "type": "string",
               "x-path": "input",
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "build_tree": {
+          "anyOf": [
+            {
+              "description": "Build the tree from the alignment instead of reading it with `--tree`\n\nTreeTime builds the tree with the method of `--tree-builder` from the sequences of `--alignment`, joined by\nsample name when there are several alignment files, as `treetime build` does, and keeps the root that the method\nreturns and the branch lengths that the method estimates. The seed of `--seed` also drives the build.",
+              "type": "boolean",
+              "default": false
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "tree_builder": {
+          "description": "Method that builds the tree from the alignment\n\nEvery tree build requires a method.",
+          "$ref": "#/$defs/TreeBuildMethod",
+          "x-unset": true
+        },
+        "tree_builder_params": {
+          "description": "Parameters of the tree-building method, as a JSON or YAML map\n\nThe map holds one entry for the method of `--tree-builder`, named after the method, with an optional `preset` and\nthe fields of the method, for example `--tree-builder iqtree --tree-builder-params '{\"iqtree\": {\"preset\":\n\"thorough\", \"initial_trees\": 20}}'`. Each field left out takes its value from the preset, and the preset left out\nis the default preset of the method. An entry for another method than the one of `--tree-builder` is an error. The\nvalue of the command line replaces the whole `tree_builder_params` map of a config file. Requires\n`--tree-builder`.",
+          "$ref": "#/$defs/TreeBuilderParams",
+          "x-unset": true
+        },
+        "output_inferred_tree_nwk": {
+          "anyOf": [
+            {
+              "description": "Path to output the tree that `--build-tree` built, in Newick format\n\nTreeTime writes the tree as soon as the build ends, with the branch lengths of the method, before the command\nchanges it. The file holds the tree that the command then reads as its input tree. Requires `--build-tree`.",
+              "type": "string",
+              "x-path": "output",
               "x-unset": true
             },
             {
@@ -3789,6 +5122,7 @@
             "mat-json",
             "graph-json",
             "dot",
+            "inferred-tree-nwk",
             "homoplasy-stats",
             "homoplasy-report"
           ]
@@ -4430,6 +5764,43 @@
           },
           "default": []
         },
+        "build_tree": {
+          "anyOf": [
+            {
+              "description": "Build the tree from the alignment instead of reading it with `--tree`\n\nTreeTime builds the tree with the method of `--tree-builder` from the sequences of `--alignment`, joined by\nsample name when there are several alignment files, as `treetime build` does, and keeps the root that the method\nreturns and the branch lengths that the method estimates. The seed of `--seed` also drives the build.",
+              "type": "boolean",
+              "default": false
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "tree_builder": {
+          "description": "Method that builds the tree from the alignment\n\nEvery tree build requires a method.",
+          "$ref": "#/$defs/TreeBuildMethod",
+          "x-unset": true
+        },
+        "tree_builder_params": {
+          "description": "Parameters of the tree-building method, as a JSON or YAML map\n\nThe map holds one entry for the method of `--tree-builder`, named after the method, with an optional `preset` and\nthe fields of the method, for example `--tree-builder iqtree --tree-builder-params '{\"iqtree\": {\"preset\":\n\"thorough\", \"initial_trees\": 20}}'`. Each field left out takes its value from the preset, and the preset left out\nis the default preset of the method. An entry for another method than the one of `--tree-builder` is an error. The\nvalue of the command line replaces the whole `tree_builder_params` map of a config file. Requires\n`--tree-builder`.",
+          "$ref": "#/$defs/TreeBuilderParams",
+          "x-unset": true
+        },
+        "output_inferred_tree_nwk": {
+          "anyOf": [
+            {
+              "description": "Path to output the tree that `--build-tree` built, in Newick format\n\nTreeTime writes the tree as soon as the build ends, with the branch lengths of the method, before the command\nchanges it. The file holds the tree that the command then reads as its input tree. Requires `--build-tree`.",
+              "type": "string",
+              "x-path": "output",
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
         "newick_dialect": {
           "anyOf": [
             {
@@ -4919,6 +6290,21 @@
           "description": "Aggregate used to map a subtree to a target-order position.",
           "$ref": "#/$defs/TopologyOrderTargetAggregateArg",
           "default": "mean"
+        },
+        "seed": {
+          "anyOf": [
+            {
+              "description": "Random seed\n\nWithout a seed, a run with a random step draws one and logs it, so the run can be reproduced.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
         }
       },
       "additionalProperties": false
@@ -5042,6 +6428,7 @@
             "mat-json",
             "graph-json",
             "dot",
+            "inferred-tree-nwk",
             "node-data",
             "model",
             "tracelog"
@@ -5395,6 +6782,218 @@
       "additionalProperties": false
     },
     "PruneOutputSelection": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "all",
+            "nwk",
+            "nexus",
+            "auspice",
+            "mat-pb",
+            "mat-json",
+            "graph-json",
+            "dot"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "\\{\\{.*\\}\\}"
+        }
+      ]
+    },
+    "BuildConfig": {
+      "description": "Build a tree from an alignment",
+      "type": "object",
+      "properties": {
+        "alignment": {
+          "description": "Aligned FASTA input: one alignment item per flag\n\nAn item is a path, or a YAML or JSON map with the keys `path` (the FASTA file), `name` (the alignment label in\npartition names and messages), `annotation` (a GFF3 file with the CDSs of the alignment) or `reading_frame` (1, 2\nor 3), and `partitions` (a preset or a list of partition rules), for example `-a '{path: aln.fasta.xz, name:\nsc2}'`. Items are numbered by their position in the list (1, 2, ...); an item without `partitions` is one\npartition. `ancestral`, `optimize` and `timetree` read `annotation`, `reading_frame` and `partitions`; the other\ncommands take only `path` and `name`. `--dry-run` lists the partitions that the items give. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read\nuncompressed input from standard input (stdin); `-` may appear at most once.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AlignmentItem"
+          },
+          "default": []
+        },
+        "alphabet": {
+          "description": "Alphabet of the sequences\n\n`nuc` (default): nucleotides A, C, G and T, with the IUPAC ambiguity codes and `N` for an unknown base. `aa`: the\n20 amino acids and the stop codon `*` as a 21st state, with `X` for an unknown residue. `aa-no-stop`: the 20\namino acids without a state for the stop codon.",
+          "$ref": "#/$defs/AlphabetName",
+          "x-unset": true
+        },
+        "tree_builder": {
+          "description": "Method that builds the tree from the alignment\n\nEvery tree build requires a method.",
+          "$ref": "#/$defs/TreeBuildMethod",
+          "x-unset": true
+        },
+        "tree_builder_params": {
+          "description": "Parameters of the tree-building method, as a JSON or YAML map\n\nThe map holds one entry for the method of `--tree-builder`, named after the method, with an optional `preset` and\nthe fields of the method, for example `--tree-builder iqtree --tree-builder-params '{\"iqtree\": {\"preset\":\n\"thorough\", \"initial_trees\": 20}}'`. Each field left out takes its value from the preset, and the preset left out\nis the default preset of the method. An entry for another method than the one of `--tree-builder` is an error. The\nvalue of the command line replaces the whole `tree_builder_params` map of a config file. Requires\n`--tree-builder`.",
+          "$ref": "#/$defs/TreeBuilderParams",
+          "x-unset": true
+        },
+        "gap_fill": {
+          "description": "How to handle the gap characters of the input sequences\n\n`only-terminal` (default, as in TreeTime 0.x): replace the leading and trailing gaps of each sequence with the\nunknown character of the alphabet (`N` or `X`). `all`: replace every gap with the unknown character. `none`: keep\nevery gap.",
+          "$ref": "#/$defs/GapFill",
+          "default": "only-terminal"
+        },
+        "output_all": {
+          "anyOf": [
+            {
+              "description": "Folder that receives the default outputs of the command\n\nWrites the default outputs of the command as `<dir>/<command>.<ext>`. `--output-selection` restricts the outputs\nthat the folder receives. The per-file flags (`--output-*`) override or supplement the files of the folder.\n\nAn output that the run has no data for is skipped without a message, for example the substitution model of a run\nthat fits none. A per-file flag for such an output fails.\n\nEvery output path follows these rules. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` writes a compressed\nfile. The compression level is 2, unless the environment variable `GZ_COMPRESSION`, `BZ2_COMPRESSION`,\n`XZ_COMPRESSION`, or `ZST_COMPRESSION` sets another level. `.gz`, `.xz`, and `.zst` compress with all `--jobs`\nthreads. `.bz2` compresses with one thread and is much slower to write and to read than the other formats. The\npath `-` of a per-file flag writes the output uncompressed to standard output. Missing parent folders are\ncreated.\n\nTable outputs choose the delimiter by the extension of their path: `.tsv` writes tabs and `.csv` commas, also\nbefore a compression suffix (`dates.tsv.gz`); `-` writes tabs to standard output. Default names use `.tsv`.\n\nWith several `--alignment` files, the outputs that carry sequence positions are written once per file:\nreconstructed sequences, the augur node data of `ancestral`, Auspice, UShER MAT, Nexus, and Newick with\n`--newick-annotations` other than `plain`, also for the divergence trees of `timetree`. Files are numbered 1, 2, ... in the order of the `--alignment` list.\nTheir default names carry the number after the command name (`<dir>/<command>.1.<ext>`), and the file name of a\nper-file flag for such an output must contain `{alignment}`, which is replaced by the number. Other tree outputs\nwith `{alignment}` in their file name are also written once per file.\n\nThe outputs written once per CDS, such as the reconstructed amino-acid sequences, take the placeholder `{cds}`\nor `%GENE` in the file name of their per-file flag, which is replaced by the name of the CDS. The placeholder is\nrequired when more than one CDS is reconstructed; folder names are used as given.",
+              "type": "string",
+              "x-path": "output",
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "newick_annotations": {
+          "description": "Node comments of the Newick outputs: `plain`, `beast`, or `nhx`.\n\n`plain` writes no comments. `beast` writes a comment such as\n`[&mutations=\"A45G,G136T\",date=2016.45]` after each node, and `nhx` writes the same values as\n`[&&NHX:key=value]`. The comments hold the mutations on the branch above the node, its date,\nand its inferred trait value, as far as the command infers them. Nexus outputs always carry\n`beast` comments, which FigTree reads.",
+          "$ref": "#/$defs/NewickAnnotationsArg",
+          "default": "plain"
+        },
+        "branch_length_digits": {
+          "anyOf": [
+            {
+              "description": "Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.\n\nWhen unset, each branch length is written in full precision, as the shortest text that reads back to the same\nnumber, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller\nvalue writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals.",
+              "type": "integer",
+              "format": "uint8",
+              "minimum": 1,
+              "maximum": 17,
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "output_tree_nwk": {
+          "anyOf": [
+            {
+              "description": "Path to output Newick tree file.\n\n`--newick-annotations` sets the node comments.",
+              "type": "string",
+              "x-path": "output",
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "output_tree_nexus": {
+          "anyOf": [
+            {
+              "description": "Path to output Nexus tree file.\n\nThe nodes carry BEAST comments (`[&mutations=\"A45G,G136T\",date=2016.45]`).",
+              "type": "string",
+              "x-path": "output",
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "output_tree_auspice": {
+          "anyOf": [
+            {
+              "description": "Path to output Auspice v2 JSON tree file.",
+              "type": "string",
+              "x-path": "output",
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "output_tree_mat_pb": {
+          "anyOf": [
+            {
+              "description": "Path to output UShER MAT protobuf tree file.",
+              "type": "string",
+              "x-path": "output",
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "output_tree_mat_json": {
+          "anyOf": [
+            {
+              "description": "Path to output UShER MAT JSON tree file.",
+              "type": "string",
+              "x-path": "output",
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "output_tree_graph_json": {
+          "anyOf": [
+            {
+              "description": "Path to output internal graph JSON tree file.",
+              "type": "string",
+              "x-path": "output",
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "output_tree_dot": {
+          "anyOf": [
+            {
+              "description": "Path to output Graphviz DOT tree file.",
+              "type": "string",
+              "x-path": "output",
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "output_selection": {
+          "description": "List of outputs to produce with `--output-all`.\n\nRestricts which outputs `--output-all` writes. Special value `all` expands to every output available for this\ncommand. Requires `--output-all`. Per-file flags are always honored regardless of this selection.\n\nA selected output that the run has no data for is skipped without a message, for example the substitution\nmodel of a run that fits none. A per-file flag for such an output fails. An output that the settings rule\nout fails in both forms, for example the sequences of `timetree --branch-length-mode input`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BuildOutputSelection"
+          },
+          "default": []
+        },
+        "seed": {
+          "anyOf": [
+            {
+              "description": "Random seed\n\nWithout a seed, a run with a random step draws one and logs it, so the run can be reproduced.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "BuildOutputSelection": {
       "anyOf": [
         {
           "type": "string",

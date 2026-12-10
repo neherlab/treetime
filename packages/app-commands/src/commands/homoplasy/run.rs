@@ -8,8 +8,9 @@ use crate::commands::shared::ancestral_trees::{
 };
 use crate::commands::shared::seed::SeedArgs;
 use crate::commands::shared::sequence_inputs::{
-  AlignmentSource, TreeAndSources, ancestral_input, read_tree_and_sources,
+  AlignmentSource, TreeAndSources, TreeSource, ancestral_input, read_tree_input_and_sources,
 };
+use crate::commands::shared::tree_builder::BUILD_TREE_RANDOM_STEP;
 use app_output::command_outputs::CommandKind;
 use app_output::mutation_filter::UnknownMutationFilter;
 use app_output::output_plan::{OutputSelection, ResolvedOutputs};
@@ -40,14 +41,30 @@ pub fn run_homoplasy(
   let resolved = args.outputs.resolve()?;
   let drms = args.drms.as_deref().map(DrmTable::read_file).transpose()?;
 
-  let TreeAndSources {
-    tree,
-    sources,
-    partitions,
-    share_groups,
-  } = read_tree_and_sources(
-    &args.tree,
-    args.newick_dialect,
+  let random_steps = [
+    args.tree_input.is_build().then_some(BUILD_TREE_RANDOM_STEP),
+    (args.sample_from_profile != SampleMode::Argmax).then_some("sampling from the profile"),
+  ]
+  .into_iter()
+  .flatten()
+  .collect_vec();
+  let seed = SeedArgs::resolve(args.seed, &random_steps, log);
+  let (
+    TreeAndSources {
+      tree,
+      sources,
+      partitions,
+      share_groups,
+      ..
+    },
+    _,
+  ) = read_tree_input_and_sources(
+    &TreeSource {
+      input: &args.tree_input,
+      newick_dialect: args.newick_dialect,
+      seed,
+      inferred_tree: resolved.path(OutputSelection::InferredTreeNwk),
+    },
     &args.sequences,
     &args.model,
     cancel,
@@ -83,8 +100,6 @@ pub fn run_homoplasy(
     .topology_order
     .resolve(&input.graph, &names, None, args.newick_dialect)?;
 
-  let random_step = (args.sample_from_profile != SampleMode::Argmax).then_some("Sampling from the profile");
-  let seed = SeedArgs::resolve(args.seed, random_step, log);
   let params = homoplasy_ancestral_params(args, seed);
   let output = ancestral::pipeline::run(&params, input, None, cancel, stages, log).map_err(|err| err.into_report())?;
   let mut graph = output.graph;

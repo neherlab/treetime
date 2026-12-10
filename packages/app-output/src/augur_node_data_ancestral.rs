@@ -1,10 +1,12 @@
 use crate::annotated_graph::{AnnotatedTreeView, TreeSequences};
+use crate::tree_build_record::tree_build_value;
 use eyre::Report;
 use itertools::Itertools;
 use maplit::btreemap;
 use std::collections::BTreeMap;
 use std::path::Path;
 use treetime::ancestral::mask::mask_to_string;
+use treetime::build::build_tree::TreeBuildProvenance;
 use treetime::seq::mutation::{MutationEvent, PositionBase, mutation_strings, site_mutations};
 use treetime_graph::key_map::NodeMap;
 use treetime_graph::node::GraphNodeKey;
@@ -42,6 +44,7 @@ pub fn build_augur_node_data_ancestral(
     alignment_length,
     ambiguous_char,
     mask,
+    tree_build,
   } = sequences;
   let masked_positions = mask.iter().positions(|&masked| masked).collect_vec();
   let amino_acids = facts.amino_acids.as_ref();
@@ -99,6 +102,7 @@ pub fn build_augur_node_data_ancestral(
       program: "treetime".to_owned(),
       version: env!("CARGO_PKG_VERSION").to_owned(),
     }),
+    tree_build: tree_build_value(tree_build)?,
     metadata: AugurNodeDataJsonAncestralMeta {
       annotations: Some(annotations),
       reference: Some(reference),
@@ -114,6 +118,7 @@ pub struct AncestralNodeSequences<'a> {
   pub alignment_length: usize,
   pub ambiguous_char: AsciiChar,
   pub mask: &'a [bool],
+  pub tree_build: Option<&'a TreeBuildProvenance>,
 }
 
 fn nucleotide_mutation_strings(

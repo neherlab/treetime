@@ -9,6 +9,7 @@ mod tests {
   const HEADING_ORDER: &[&str] = &[
     "Config",
     "Input data",
+    "Tree building",
     "Molecular clock",
     "Rooting",
     "Branch lengths",

@@ -20,6 +20,7 @@ pub mod table_output;
 pub mod timetree_trace;
 pub(crate) mod trait_annotations;
 pub mod trait_tables;
+mod tree_build_record;
 pub mod tree_output;
 pub(crate) mod usher_mat;
 

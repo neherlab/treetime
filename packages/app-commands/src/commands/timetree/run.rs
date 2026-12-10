@@ -1,6 +1,7 @@
 use crate::commands::shared::gtr_output::{partition_models, write_gtr_output};
 use crate::commands::shared::reconstructed_fasta::NucFastaWriters;
 use crate::commands::shared::seed::SeedArgs;
+use crate::commands::shared::tree_builder::BUILD_TREE_RANDOM_STEP;
 use crate::commands::timetree::args::TreetimeTimetreeArgs;
 use crate::commands::timetree::branch_length_mode::settle_branch_length_outputs;
 use crate::commands::timetree::initialization::load_input_data;
@@ -16,9 +17,11 @@ use app_output::output_plan::{OutputSelection, ResolvedOutputs, TreeWriteKind, o
 use app_output::table_output::table_write_file;
 use app_output::tree_output::{write_run_tree_outputs, write_tree_outputs_per_alignment};
 use eyre::Report;
+use itertools::Itertools;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use treetime::alphabet::alphabet::Alphabet;
+use treetime::build::build_tree::TreeBuildProvenance;
 use treetime::cancel::Cancel;
 use treetime::clock::divergence::root_to_node_divergences;
 use treetime::clock::prune_tips::PruneTips;
@@ -62,7 +65,23 @@ pub fn run_timetree_estimation(
   let ambiguity = &args.ambiguity_outputs;
   ambiguity.warn_unwritten(&resolved, log);
 
-  let input_data = load_input_data(args, log)?;
+  let random_steps = [
+    args.tree_input.is_build().then_some(BUILD_TREE_RANDOM_STEP),
+    (!args.dating.keep_polytomies).then_some("polytomy resolution"),
+  ]
+  .into_iter()
+  .flatten()
+  .collect_vec();
+  let seed = SeedArgs::resolve(args.seed, &random_steps, log);
+  let input_data = load_input_data(
+    args,
+    seed,
+    resolved.path(OutputSelection::InferredTreeNwk),
+    cancel,
+    stages,
+    log,
+  )?;
+  let tree_build = input_data.tree_build.clone();
   let share_groups = input_data.share_groups.clone();
   let input_leaf_order = input_data.input_leaf_order.clone();
   let branch_length_mode = input_data.branch_length_mode.mode;
@@ -96,11 +115,6 @@ pub fn run_timetree_estimation(
   let sequence_outputs_requested =
     sequence_outputs_requested(&resolved, mutation_units, !reconstructed_nuc_fasta.is_empty());
   let mut trace_sink = TimetreeTraceSink::new(resolved.path(OutputSelection::Tracelog), stages)?;
-  let seed = SeedArgs::resolve(
-    args.seed,
-    (!args.dating.keep_polytomies).then_some("Polytomy resolution"),
-    log,
-  );
   let reroot_spec = args
     .reroot
     .as_ref()
@@ -168,6 +182,7 @@ pub fn run_timetree_estimation(
     input_leaf_order,
     report_ambiguous: args.tip_sequences.report_ambiguous,
     mutation_units,
+    tree_build,
   };
   write_result_outputs(args, &resolved, output, tree_inputs, log)?;
 
@@ -339,6 +354,7 @@ fn write_result_outputs(
     mutation_counts: mutation_counts.as_ref(),
     input_tree: args.tree_input.tree(),
     clock_model: Some(&clock_model),
+    tree_build: inputs.tree_build.as_ref(),
   };
   write_timetree_trees(&trees, &run, resolved, log)
 }
@@ -347,6 +363,7 @@ struct TreeOutputInputs {
   input_leaf_order: Vec<GraphNodeKey>,
   report_ambiguous: bool,
   mutation_units: bool,
+  tree_build: Option<TreeBuildProvenance>,
 }
 
 fn write_timetree_trees(

@@ -1,4 +1,5 @@
 use crate::commands::ancestral::args::TreetimeAncestralArgsRaw;
+use crate::commands::build::args::TreetimeBuildArgsRaw;
 use crate::commands::clock::args::TreetimeClockArgsRaw;
 use crate::commands::homoplasy::args::TreetimeHomoplasyArgsRaw;
 use crate::commands::mugration::args::{TreetimeMugrationArgsRaw, mugration_output_settings};
@@ -75,7 +76,7 @@ macro_rules! command_outputs {
       #[doc = " out fails in both forms, for example the sequences of `timetree --branch-length-mode input`."]
       #[cfg_attr(
         feature = "clap",
-        clap(long, short = 's', num_args = 1.., value_delimiter = ',', requires = "output_all", help_heading = "Output")
+        clap(long, short = 's', num_args = 1.., value_delimiter = ',', help_heading = "Output")
       )]
       pub output_selection: Vec<$name>,
     }
@@ -92,6 +93,7 @@ impl RawOutputSettings for TreetimeTimetreeArgsRaw {
       self.branch_length_mode,
       !self.alignment.alignment.is_empty(),
       self.coalescent.is_some(),
+      self.build.build_tree,
     )
   }
 }
@@ -114,17 +116,33 @@ macro_rules! default_output_settings {
   };
 }
 
-default_output_settings!(
+macro_rules! build_tree_output_settings {
+  ($($raw:ty),*) => {
+    $(
+      impl RawOutputSettings for $raw {
+        fn output_settings(&self) -> OutputSettings {
+          OutputSettings {
+            built_tree: self.build.build_tree,
+            ..OutputSettings::default()
+          }
+        }
+      }
+    )*
+  };
+}
+
+default_output_settings!(TreetimeClockArgsRaw, TreetimePruneArgsRaw, TreetimeBuildArgsRaw);
+
+build_tree_output_settings!(
   TreetimeAncestralArgsRaw,
-  TreetimeClockArgsRaw,
   TreetimeHomoplasyArgsRaw,
-  TreetimeOptimizeArgsRaw,
-  TreetimePruneArgsRaw
+  TreetimeOptimizeArgsRaw
 );
 
 command_outputs!(
   AncestralOutputSelection,
   AncestralOutputSelectionArgs {
+    InferredTreeNwk,
     NodeData,
     Model,
     Sequences,
@@ -134,6 +152,7 @@ command_outputs!(
 command_outputs!(
   TimetreeOutputSelection,
   TimetreeOutputSelectionArgs {
+    InferredTreeNwk,
     DivergenceNwk,
     DivergenceNexus,
     NodeData,
@@ -167,15 +186,18 @@ command_outputs!(
 command_outputs!(
   OptimizeOutputSelection,
   OptimizeOutputSelectionArgs {
+    InferredTreeNwk,
     NodeData,
     Model,
     Tracelog,
   }
 );
 command_outputs!(PruneOutputSelection, PruneOutputSelectionArgs {});
+command_outputs!(BuildOutputSelection, BuildOutputSelectionArgs {});
 command_outputs!(
   HomoplasyOutputSelection,
   HomoplasyOutputSelectionArgs {
+    InferredTreeNwk,
     HomoplasyStats,
     HomoplasyReport,
   }
@@ -300,6 +322,12 @@ pub(crate) struct OutputRequest {
 }
 
 impl OutputRequest {
+  pub(crate) fn with_inferred_tree(mut self, built_tree: bool, path: Option<PathBuf>) -> Self {
+    self.settings.built_tree = built_tree;
+    self.file_paths.push((OutputSelection::InferredTreeNwk, path));
+    self
+  }
+
   pub(crate) fn resolve(&self) -> Result<ResolvedOutputs, Report> {
     let request = OutputPlanRequest {
       command: self.command,

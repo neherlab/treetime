@@ -1,7 +1,9 @@
 use crate::commands::optimize::args::TreetimeOptimizeArgs;
 use crate::commands::shared::gtr_output::{partition_models, write_gtr_output};
+use crate::commands::shared::seed::SeedArgs;
 use crate::commands::shared::segment_outputs::{segment_graphs, write_whole_graph_outputs};
-use crate::commands::shared::sequence_inputs::{TreeAndSources, read_tree_input_and_sources};
+use crate::commands::shared::sequence_inputs::{TreeAndSources, TreeSource, read_tree_input_and_sources};
+use crate::commands::shared::tree_builder::BUILD_TREE_RANDOM_STEP;
 use app_output::annotated_graph::{AnnotatedGraph, Divergence, TreeSequences};
 use app_output::augur_node_data_refine::{RefineRun, total_mutation_counts, write_augur_node_data_refine};
 use app_output::command_outputs::CommandKind;
@@ -33,18 +35,25 @@ pub fn run_optimize(
   log: &dyn LogSink,
 ) -> Result<(), Report> {
   let resolved = args.outputs.resolve()?;
+  let random_steps = args.tree_input.is_build().then_some(BUILD_TREE_RANDOM_STEP);
+  let seed = SeedArgs::resolve(args.seed, random_steps.as_slice(), log);
 
   let (
     TreeAndSources {
       tree,
+      tree_build,
       sources,
       partitions,
       share_groups,
     },
     scopes,
   ) = read_tree_input_and_sources(
-    &args.tree_input,
-    args.newick_dialect,
+    &TreeSource {
+      input: &args.tree_input,
+      newick_dialect: args.newick_dialect,
+      seed,
+      inferred_tree: resolved.path(OutputSelection::InferredTreeNwk),
+    },
     &args.sequences,
     &args.model,
     cancel,
@@ -157,6 +166,7 @@ pub fn run_optimize(
       mutation_counts: mutation_counts.as_ref(),
       input_tree: args.tree_input.tree(),
       clock_model: None,
+      tree_build: tree_build.as_ref(),
     },
   };
   write_optimize_trees(&trees, &resolved, log)?;

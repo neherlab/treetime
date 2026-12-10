@@ -25,7 +25,7 @@ pub fn partition_preview_lines(args: &CommandArgs, settings: &Value) -> Result<V
     CommandArgs::Ancestral(args) => (&args.sequences, Some(&args.model)),
     CommandArgs::Homoplasy(args) => (&args.sequences, Some(&args.model)),
     CommandArgs::Prune(args) => (&args.sequences, None),
-    CommandArgs::Clock(_) | CommandArgs::Mugration(_) => return Ok(vec![]),
+    CommandArgs::Clock(_) | CommandArgs::Mugration(_) | CommandArgs::Build(_) => return Ok(vec![]),
   };
   let annotations: Vec<Option<Annotation>> = sequences
     .items
