@@ -20,6 +20,8 @@ const ZIP_SIGNATURE = "PK";
 
 const KEEP_ALIVE_INTERVAL_MS = 1000;
 
+const nodeDataSchema = z.object({ tree_build: z.object({ threads: z.number() }) });
+
 const moduleSchema = z.object({
   // oxlint-disable-next-line unicorn/no-instanceof-builtins -- the imported module belongs to this realm, so instanceof Function is reliable
   default: z.custom<ModuleFactory>((value) => value instanceof Function),
@@ -54,6 +56,8 @@ await checkRepeatedInput();
 await checkClockRunWithoutCharts();
 
 await checkEventStreamAborts();
+
+await checkTreeBuilds();
 
 async function checkNewBackend(): Promise<void> {
   const version = await call("GET", "/api/version");
@@ -216,7 +220,72 @@ async function checkClockRunWithoutCharts(): Promise<void> {
   );
 }
 
-async function startedRun(command: string, config: (id: string) => Promise<RunInputs>): Promise<string> {
+async function checkTreeBuilds(): Promise<void> {
+  const methods = parse(zVersionInfo, await call("GET", "/api/version")).tree_builders;
+
+  const samples = readFileSync(join(DATASET, "metadata.tsv"), "utf8")
+    .trim()
+    .split("\n")
+    .slice(1)
+    .flatMap((line) => line.split("\t").slice(0, 1));
+
+  const results = [];
+
+  for (const method of methods) {
+    results.push(await treeBuild("build", method, samples), await treeBuild("timetree", method, samples));
+  }
+
+  assert.deepEqual(
+    results,
+    methods.flatMap((method) => [
+      { method, command: "build", status: "ok", error: undefined, missing: [], threads: undefined },
+      { method, command: "timetree", status: "ok", error: undefined, missing: [], threads: threads ?? 1 },
+    ]),
+  );
+}
+
+async function treeBuild(command: "build" | "timetree", method: string, samples: string[]): Promise<TreeBuildResult> {
+  const settings =
+    command === "build"
+      ? { tree_builder: method, seed: 1 }
+      : { build_tree: true, tree_builder: method, seed: 1, output_selection: ["all"] };
+
+  const id = await startedRun(
+    command,
+    async (runId) => {
+      const alignment = [await upload(runId, "aln.fasta.xz")];
+
+      return command === "timetree" ? { alignment, metadata: await upload(runId, "metadata.tsv") } : { alignment };
+    },
+    settings,
+  );
+
+  const [order] = backend.takeJobOrders();
+  assert.ok(order?.job !== undefined, `the start of a ${command} run with ${method} queues a start order`);
+  const outputs = await driveJob(id, order.job, order.inputPaths);
+  const record = parse(zRunRecord, await call("GET", `/api/runs/${id}`));
+  const path = command === "build" ? outputs.files.find((file) => file.endsWith(".nwk")) : undefined;
+  const newick = path === undefined ? "" : text(await call("GET", `/api/runs/${id}/file?path=${path}`));
+  const nodeDataPath = outputs.files.find((file) => file.endsWith(".node-data.json"));
+
+  const nodeData =
+    nodeDataPath === undefined ? undefined : await call("GET", `/api/runs/${id}/file?path=${nodeDataPath}`);
+
+  return {
+    method,
+    command,
+    status: record.status,
+    error: record.error?.message,
+    missing: command === "build" ? samples.filter((sample) => !newick.includes(sample)) : [],
+    threads: nodeData === undefined ? undefined : nodeDataSchema.parse(JSON.parse(text(nodeData))).tree_build.threads,
+  };
+}
+
+async function startedRun(
+  command: string,
+  config: (id: string) => Promise<RunInputs>,
+  settings: Record<string, boolean | number | string | string[]> = {},
+): Promise<string> {
   const created = parse(
     zRunRecord,
     await call("POST", "/api/runs", encode({ command, config: {}, defer_start: true }), JSON_HEADERS),
@@ -225,7 +294,7 @@ async function startedRun(command: string, config: (id: string) => Promise<RunIn
   const started = await call(
     "POST",
     `/api/runs/${created.id}/start`,
-    encode({ config: await config(created.id) }),
+    encode({ config: { ...settings, ...(await config(created.id)) } }),
     JSON_HEADERS,
   );
 
@@ -373,6 +442,15 @@ type JobModule = Awaited<ReturnType<ModuleFactory>>;
 type Header = [name: string, value: string];
 
 type RunInputs = Record<string, string | string[]>;
+
+interface TreeBuildResult {
+  method: string;
+  command: string;
+  status: string;
+  error: string | undefined;
+  missing: string[];
+  threads: number | undefined;
+}
 
 interface Reply {
   status: number;
