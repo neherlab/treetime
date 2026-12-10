@@ -566,6 +566,748 @@ checksum = "sha256:6f9a81ad467ac3b76aa726ffceabf6ab42cad0a49963b8c42e95090cf2544
 url = "https://github.com/binarylandia/build_osxcross/releases/download/osxcross-27d21e4-sdk11.1-2026-10-27_18-18-20/osxcross-27d21e4-2026-10-27_18-18-20.tar.zst"
 url_api = "https://api.github.com/repos/binarylandia/build_osxcross/releases/assets/682473196"
 
+[[tools.phylo-cmaple-aarch64-apple-darwin]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-cmaple-aarch64-apple-darwin.options]
+asset_pattern = "cmaple-static-omp-[0-9]*-aarch64-apple-darwin-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-cmaple-aarch64-apple-darwin."platforms.linux-x64"]
+checksum = "sha256:786ef609a98fcfa106ffd844ef9b799c78745cd96b38e1c08a789a0f7d0c4719"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/cmaple-static-omp-2.0.0-aarch64-apple-darwin-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861426061"
+
+[[tools.phylo-cmaple-aarch64-pc-windows-gnullvm]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-cmaple-aarch64-pc-windows-gnullvm.options]
+asset_pattern = "cmaple-static-omp-[0-9]*-aarch64-pc-windows-gnullvm-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-cmaple-aarch64-pc-windows-gnullvm."platforms.linux-x64"]
+checksum = "sha256:e10bace8dfc2e89d44ef4c7ac5e89963c4fb94ed2c05892ef04cab3c96b8ee56"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/cmaple-static-omp-2.0.0-aarch64-pc-windows-gnullvm-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861426070"
+
+[[tools.phylo-cmaple-aarch64-unknown-linux-gnu]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-cmaple-aarch64-unknown-linux-gnu.options]
+asset_pattern = "cmaple-static-omp-[0-9]*-aarch64-unknown-linux-gnu-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-cmaple-aarch64-unknown-linux-gnu."platforms.linux-x64"]
+checksum = "sha256:fdb3b322fe32aa500292edb2d25d445e063f91e83d3db8d2759358a0966d5a4c"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/cmaple-static-omp-2.0.0-aarch64-unknown-linux-gnu-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861426142"
+
+[[tools.phylo-cmaple-aarch64-unknown-linux-musl]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-cmaple-aarch64-unknown-linux-musl.options]
+asset_pattern = "cmaple-static-omp-[0-9]*-aarch64-unknown-linux-musl-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-cmaple-aarch64-unknown-linux-musl."platforms.linux-x64"]
+checksum = "sha256:8bf99895ec04c38afa1de9ab03da38d514de6d6952bef0d6b09da5e909d74668"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/cmaple-static-omp-2.0.0-aarch64-unknown-linux-musl-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861426151"
+
+[[tools.phylo-cmaple-mt-wasm32-unknown-emscripten]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-cmaple-mt-wasm32-unknown-emscripten.options]
+asset_pattern = "cmaple-static-mt-omp-[0-9]*-wasm32-unknown-emscripten.*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-cmaple-mt-wasm32-unknown-emscripten."platforms.linux-x64"]
+checksum = "sha256:180664bff364c311261ca0d5d018cfab3cf31d37f8ec030f39f2fccb0520da95"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/cmaple-static-mt-omp-2.0.0-wasm32-unknown-emscripten.6.0.13-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861470201"
+
+[[tools.phylo-cmaple-wasm32-unknown-emscripten]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-cmaple-wasm32-unknown-emscripten.options]
+asset_pattern = "cmaple-static-[0-9]*-wasm32-unknown-emscripten.*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-cmaple-wasm32-unknown-emscripten."platforms.linux-x64"]
+checksum = "sha256:b220465bd2a01457f55b6ff43e4147daa675a15977f9509c317b5927edcb5878"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/cmaple-static-2.0.0-wasm32-unknown-emscripten.6.0.13-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861470197"
+
+[[tools.phylo-cmaple-x86_64-apple-darwin]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-cmaple-x86_64-apple-darwin.options]
+asset_pattern = "cmaple-static-omp-[0-9]*-x86_64-apple-darwin-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-cmaple-x86_64-apple-darwin."platforms.linux-x64"]
+checksum = "sha256:d6e3ebc537d2f9e71f06e821b0e9e614eee4225891970790fe2c7d6d820d6701"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/cmaple-static-omp-2.0.0-x86_64-apple-darwin-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861426153"
+
+[[tools.phylo-cmaple-x86_64-pc-windows-gnullvm]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-cmaple-x86_64-pc-windows-gnullvm.options]
+asset_pattern = "cmaple-static-omp-[0-9]*-x86_64-pc-windows-gnullvm-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-cmaple-x86_64-pc-windows-gnullvm."platforms.linux-x64"]
+checksum = "sha256:34ff7d4d651f65886f2fb5000ec83bbd03e1424b5c14a8b46945fa8f2643b65f"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/cmaple-static-omp-2.0.0-x86_64-pc-windows-gnullvm-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861426148"
+
+[[tools.phylo-cmaple-x86_64-unknown-linux-gnu]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-cmaple-x86_64-unknown-linux-gnu.options]
+asset_pattern = "cmaple-static-omp-[0-9]*-x86_64-unknown-linux-gnu-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-cmaple-x86_64-unknown-linux-gnu."platforms.linux-x64"]
+checksum = "sha256:2e2c4105e9e7a6554e4c95999dd2b16880e9f5f7561482ae1d2b393de3924fb4"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/cmaple-static-omp-2.0.0-x86_64-unknown-linux-gnu-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861426154"
+
+[[tools.phylo-cmaple-x86_64-unknown-linux-musl]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-cmaple-x86_64-unknown-linux-musl.options]
+asset_pattern = "cmaple-static-omp-[0-9]*-x86_64-unknown-linux-musl-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-cmaple-x86_64-unknown-linux-musl."platforms.linux-x64"]
+checksum = "sha256:7ae728f3057814a35324983bbc051f5c6defc2bc67708e374b172477f970ec2e"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/cmaple-static-omp-2.0.0-x86_64-unknown-linux-musl-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861426221"
+
+[[tools.phylo-cmaple-x86_64-win7-windows-gnu]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-cmaple-x86_64-win7-windows-gnu.options]
+asset_pattern = "cmaple-static-omp-[0-9]*-x86_64-win7-windows-gnu-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-cmaple-x86_64-win7-windows-gnu."platforms.linux-x64"]
+checksum = "sha256:2333f7f5c444956c228eec37f6d85ad6e037a7e224a0b9da557aa5c8e0c6ae01"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/cmaple-static-omp-2.0.0-x86_64-win7-windows-gnu-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861470216"
+
+[[tools.phylo-fasttree-aarch64-apple-darwin]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-fasttree-aarch64-apple-darwin.options]
+asset_pattern = "fasttree-static-omp-[0-9]*-aarch64-apple-darwin-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-fasttree-aarch64-apple-darwin."platforms.linux-x64"]
+checksum = "sha256:4b7b75d785caabc2c23997f27246c13bdbe853eb3e4faf8c2ebd4bb8947829e9"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/fasttree-static-omp-2.2.0-aarch64-apple-darwin-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861426343"
+
+[[tools.phylo-fasttree-aarch64-pc-windows-gnullvm]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-fasttree-aarch64-pc-windows-gnullvm.options]
+asset_pattern = "fasttree-static-omp-[0-9]*-aarch64-pc-windows-gnullvm-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-fasttree-aarch64-pc-windows-gnullvm."platforms.linux-x64"]
+checksum = "sha256:30db98e1b54baebbe1ea4610e1eb5519682da14817496f6eb57d2d36795d6bde"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/fasttree-static-omp-2.2.0-aarch64-pc-windows-gnullvm-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861426400"
+
+[[tools.phylo-fasttree-aarch64-unknown-linux-gnu]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-fasttree-aarch64-unknown-linux-gnu.options]
+asset_pattern = "fasttree-static-omp-[0-9]*-aarch64-unknown-linux-gnu-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-fasttree-aarch64-unknown-linux-gnu."platforms.linux-x64"]
+checksum = "sha256:48467c98fad53c0680a715aacb03375b3a0d7ba30f0570638faa916bc4fe3723"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/fasttree-static-omp-2.2.0-aarch64-unknown-linux-gnu-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861426402"
+
+[[tools.phylo-fasttree-aarch64-unknown-linux-musl]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-fasttree-aarch64-unknown-linux-musl.options]
+asset_pattern = "fasttree-static-omp-[0-9]*-aarch64-unknown-linux-musl-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-fasttree-aarch64-unknown-linux-musl."platforms.linux-x64"]
+checksum = "sha256:5be2c210bbe3d11e033a54a761cd69e0ebdd04c8597a2706a0be8ab9d4946a89"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/fasttree-static-omp-2.2.0-aarch64-unknown-linux-musl-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861426407"
+
+[[tools.phylo-fasttree-mt-wasm32-unknown-emscripten]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-fasttree-mt-wasm32-unknown-emscripten.options]
+asset_pattern = "fasttree-static-mt-omp-[0-9]*-wasm32-unknown-emscripten.*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-fasttree-mt-wasm32-unknown-emscripten."platforms.linux-x64"]
+checksum = "sha256:7e4da7a31b106b1754cbbc1d7a68ff5a4badec9f4848e28859444bd4642881b5"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/fasttree-static-mt-omp-2.2.0-wasm32-unknown-emscripten.6.0.13-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861470255"
+
+[[tools.phylo-fasttree-wasm32-unknown-emscripten]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-fasttree-wasm32-unknown-emscripten.options]
+asset_pattern = "fasttree-static-[0-9]*-wasm32-unknown-emscripten.*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-fasttree-wasm32-unknown-emscripten."platforms.linux-x64"]
+checksum = "sha256:9277d1e6dfd9a1a274e745d0a68f281e1bff4d226dcf2b7212663638de0d5c43"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/fasttree-static-2.2.0-wasm32-unknown-emscripten.6.0.13-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861470249"
+
+[[tools.phylo-fasttree-x86_64-apple-darwin]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-fasttree-x86_64-apple-darwin.options]
+asset_pattern = "fasttree-static-omp-[0-9]*-x86_64-apple-darwin-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-fasttree-x86_64-apple-darwin."platforms.linux-x64"]
+checksum = "sha256:8bbb54fcfb2feda710a8c7ac6bd4f8d7b92caffcd6b13ce4260ee34dbb4e36dd"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/fasttree-static-omp-2.2.0-x86_64-apple-darwin-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861426424"
+
+[[tools.phylo-fasttree-x86_64-pc-windows-gnullvm]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-fasttree-x86_64-pc-windows-gnullvm.options]
+asset_pattern = "fasttree-static-omp-[0-9]*-x86_64-pc-windows-gnullvm-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-fasttree-x86_64-pc-windows-gnullvm."platforms.linux-x64"]
+checksum = "sha256:9e40e67f22d4f3c1967bd2a40d88d5e4fa2f4289d62e1ee34a6f1907e204a4b7"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/fasttree-static-omp-2.2.0-x86_64-pc-windows-gnullvm-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861426432"
+
+[[tools.phylo-fasttree-x86_64-unknown-linux-gnu]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-fasttree-x86_64-unknown-linux-gnu.options]
+asset_pattern = "fasttree-static-omp-[0-9]*-x86_64-unknown-linux-gnu-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-fasttree-x86_64-unknown-linux-gnu."platforms.linux-x64"]
+checksum = "sha256:efadbf5b20bb28c767d91ef095b8b4679ac90d3985f1318250302952473c610e"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/fasttree-static-omp-2.2.0-x86_64-unknown-linux-gnu-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861426461"
+
+[[tools.phylo-fasttree-x86_64-unknown-linux-musl]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-fasttree-x86_64-unknown-linux-musl.options]
+asset_pattern = "fasttree-static-omp-[0-9]*-x86_64-unknown-linux-musl-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-fasttree-x86_64-unknown-linux-musl."platforms.linux-x64"]
+checksum = "sha256:5f1a51c0f191e58e3c88fb6357c0ba8bd07fbae50e3b5289191c60454aae34ce"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/fasttree-static-omp-2.2.0-x86_64-unknown-linux-musl-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861426458"
+
+[[tools.phylo-fasttree-x86_64-win7-windows-gnu]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-fasttree-x86_64-win7-windows-gnu.options]
+asset_pattern = "fasttree-static-omp-[0-9]*-x86_64-win7-windows-gnu-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-fasttree-x86_64-win7-windows-gnu."platforms.linux-x64"]
+checksum = "sha256:95a6c0df60113f6d4559054b6d348b13fc150c35f996d6ff5096e1ba128550e3"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/fasttree-static-omp-2.2.0-x86_64-win7-windows-gnu-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861470271"
+
+[[tools.phylo-iqtree-aarch64-apple-darwin]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-iqtree-aarch64-apple-darwin.options]
+asset_pattern = "iqtree-static-omp-[0-9]*-aarch64-apple-darwin-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-iqtree-aarch64-apple-darwin."platforms.linux-x64"]
+checksum = "sha256:6ae018b125fa2230b80f958f7aa6274e6f7e845dd7350998066b2fddf664de99"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/iqtree-static-omp-3.1.4-aarch64-apple-darwin-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861431556"
+
+[[tools.phylo-iqtree-aarch64-pc-windows-gnullvm]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-iqtree-aarch64-pc-windows-gnullvm.options]
+asset_pattern = "iqtree-static-omp-[0-9]*-aarch64-pc-windows-gnullvm-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-iqtree-aarch64-pc-windows-gnullvm."platforms.linux-x64"]
+checksum = "sha256:553c06de9dd3942d7d9c6266a52241628deaddc21b0f201ba3bfeed092b7ddd4"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/iqtree-static-omp-3.1.4-aarch64-pc-windows-gnullvm-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861431560"
+
+[[tools.phylo-iqtree-aarch64-unknown-linux-gnu]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-iqtree-aarch64-unknown-linux-gnu.options]
+asset_pattern = "iqtree-static-omp-[0-9]*-aarch64-unknown-linux-gnu-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-iqtree-aarch64-unknown-linux-gnu."platforms.linux-x64"]
+checksum = "sha256:8ebda8a03208321b9053cf3a0225ea836b93e863e94f30a8fd5683e858afba5d"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/iqtree-static-omp-3.1.4-aarch64-unknown-linux-gnu-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861431559"
+
+[[tools.phylo-iqtree-aarch64-unknown-linux-musl]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-iqtree-aarch64-unknown-linux-musl.options]
+asset_pattern = "iqtree-static-omp-[0-9]*-aarch64-unknown-linux-musl-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-iqtree-aarch64-unknown-linux-musl."platforms.linux-x64"]
+checksum = "sha256:071c008f9b6c6edd93be0f2931412013128183279ed4c4d2efba395c51552dfd"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/iqtree-static-omp-3.1.4-aarch64-unknown-linux-musl-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861431564"
+
+[[tools.phylo-iqtree-mt-wasm32-unknown-emscripten]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-iqtree-mt-wasm32-unknown-emscripten.options]
+asset_pattern = "iqtree-static-mt-omp-[0-9]*-wasm32-unknown-emscripten.*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-iqtree-mt-wasm32-unknown-emscripten."platforms.linux-x64"]
+checksum = "sha256:c771da84d45e4f49572546ef12c524978dd628f6ab5e2089b6a6b4f32d2bd14c"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/iqtree-static-mt-omp-3.1.4-wasm32-unknown-emscripten.6.0.13-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861470315"
+
+[[tools.phylo-iqtree-wasm32-unknown-emscripten]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-iqtree-wasm32-unknown-emscripten.options]
+asset_pattern = "iqtree-static-[0-9]*-wasm32-unknown-emscripten.*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-iqtree-wasm32-unknown-emscripten."platforms.linux-x64"]
+checksum = "sha256:8425202ddaed6d156a8b79ffeab443164483bd837dea65b1cff29cfb475027c3"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/iqtree-static-3.1.4-wasm32-unknown-emscripten.6.0.13-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861470309"
+
+[[tools.phylo-iqtree-x86_64-apple-darwin]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-iqtree-x86_64-apple-darwin.options]
+asset_pattern = "iqtree-static-omp-[0-9]*-x86_64-apple-darwin-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-iqtree-x86_64-apple-darwin."platforms.linux-x64"]
+checksum = "sha256:5aa4d85955e7ae89f647361f231a1715ddece5fe5274cad9e6c270ca90ca6f88"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/iqtree-static-omp-3.1.4-x86_64-apple-darwin-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861431561"
+
+[[tools.phylo-iqtree-x86_64-pc-windows-gnullvm]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-iqtree-x86_64-pc-windows-gnullvm.options]
+asset_pattern = "iqtree-static-omp-[0-9]*-x86_64-pc-windows-gnullvm-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-iqtree-x86_64-pc-windows-gnullvm."platforms.linux-x64"]
+checksum = "sha256:1a42704f14a7b4fddbd13aeae88f8337fec508f196194694668eaa9bd827e54d"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/iqtree-static-omp-3.1.4-x86_64-pc-windows-gnullvm-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861431657"
+
+[[tools.phylo-iqtree-x86_64-unknown-linux-gnu]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-iqtree-x86_64-unknown-linux-gnu.options]
+asset_pattern = "iqtree-static-omp-[0-9]*-x86_64-unknown-linux-gnu-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-iqtree-x86_64-unknown-linux-gnu."platforms.linux-x64"]
+checksum = "sha256:355f6ad8ef1aa3f513862ec7f3531c80223f03f855b5e0bced79eda1f205addf"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/iqtree-static-omp-3.1.4-x86_64-unknown-linux-gnu-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861431668"
+
+[[tools.phylo-iqtree-x86_64-unknown-linux-musl]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-iqtree-x86_64-unknown-linux-musl.options]
+asset_pattern = "iqtree-static-omp-[0-9]*-x86_64-unknown-linux-musl-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-iqtree-x86_64-unknown-linux-musl."platforms.linux-x64"]
+checksum = "sha256:d1ca43724c85e86ec837e704a087654503b0ac51815f1bc0a98866a6b036ca0c"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/iqtree-static-omp-3.1.4-x86_64-unknown-linux-musl-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861431671"
+
+[[tools.phylo-iqtree-x86_64-win7-windows-gnu]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-iqtree-x86_64-win7-windows-gnu.options]
+asset_pattern = "iqtree-static-omp-[0-9]*-x86_64-win7-windows-gnu-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-iqtree-x86_64-win7-windows-gnu."platforms.linux-x64"]
+checksum = "sha256:67a6702f50d0441d4e5adc71507e2d77961c8d3d17aca75f35e89db8ab33d57f"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/iqtree-static-omp-3.1.4-x86_64-win7-windows-gnu-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861470319"
+
+[[tools.phylo-openmp-aarch64-apple-darwin]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-openmp-aarch64-apple-darwin.options]
+asset_pattern = "openmp-static-[0-9]*-aarch64-apple-darwin-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-openmp-aarch64-apple-darwin."platforms.linux-x64"]
+checksum = "sha256:eafe2cd42a7272f58efe7c5c5fb04de9c348e19c86c89ea9c379897841460ee7"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/openmp-static-23.1.4-aarch64-apple-darwin-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861431691"
+
+[[tools.phylo-openmp-aarch64-pc-windows-gnullvm]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-openmp-aarch64-pc-windows-gnullvm.options]
+asset_pattern = "openmp-static-[0-9]*-aarch64-pc-windows-gnullvm-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-openmp-aarch64-pc-windows-gnullvm."platforms.linux-x64"]
+checksum = "sha256:173f7c2630911d5900b8082ba5b174a9eb4cecd625f73bc37ee29bf49fbe0ec6"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/openmp-static-23.1.4-aarch64-pc-windows-gnullvm-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861431703"
+
+[[tools.phylo-openmp-aarch64-unknown-linux-gnu]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-openmp-aarch64-unknown-linux-gnu.options]
+asset_pattern = "openmp-static-[0-9]*-aarch64-unknown-linux-gnu-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-openmp-aarch64-unknown-linux-gnu."platforms.linux-x64"]
+checksum = "sha256:d54e7ef162325f04a834594c33af7a0cc27374b148e2c6921e9a5f39159d5f53"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/openmp-static-23.1.4-aarch64-unknown-linux-gnu-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861431753"
+
+[[tools.phylo-openmp-aarch64-unknown-linux-musl]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-openmp-aarch64-unknown-linux-musl.options]
+asset_pattern = "openmp-static-[0-9]*-aarch64-unknown-linux-musl-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-openmp-aarch64-unknown-linux-musl."platforms.linux-x64"]
+checksum = "sha256:59eea98b40dc39ed0e6b4f81f9ed6b7c60b26b09f810acd976c7d71cbc3e580b"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/openmp-static-23.1.4-aarch64-unknown-linux-musl-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861431765"
+
+[[tools.phylo-openmp-x86_64-apple-darwin]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-openmp-x86_64-apple-darwin.options]
+asset_pattern = "openmp-static-[0-9]*-x86_64-apple-darwin-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-openmp-x86_64-apple-darwin."platforms.linux-x64"]
+checksum = "sha256:0bab536f5a3a4261f596019df3b72ff17ea1fdd9e23ed167334c33e4fa6fd64e"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/openmp-static-23.1.4-x86_64-apple-darwin-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861431758"
+
+[[tools.phylo-openmp-x86_64-pc-windows-gnullvm]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-openmp-x86_64-pc-windows-gnullvm.options]
+asset_pattern = "openmp-static-[0-9]*-x86_64-pc-windows-gnullvm-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-openmp-x86_64-pc-windows-gnullvm."platforms.linux-x64"]
+checksum = "sha256:be77a7874dca2dc2648995169980db29e44e0a05f644c468160ce6e083ce9e3d"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/openmp-static-23.1.4-x86_64-pc-windows-gnullvm-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861431762"
+
+[[tools.phylo-openmp-x86_64-unknown-linux-gnu]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-openmp-x86_64-unknown-linux-gnu.options]
+asset_pattern = "openmp-static-[0-9]*-x86_64-unknown-linux-gnu-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-openmp-x86_64-unknown-linux-gnu."platforms.linux-x64"]
+checksum = "sha256:fa7a5f0314ca6e99984cc6967377281ef488ce229a5342f41a8b8f9ef3535421"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/openmp-static-23.1.4-x86_64-unknown-linux-gnu-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861431769"
+
+[[tools.phylo-openmp-x86_64-unknown-linux-musl]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-openmp-x86_64-unknown-linux-musl.options]
+asset_pattern = "openmp-static-[0-9]*-x86_64-unknown-linux-musl-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-openmp-x86_64-unknown-linux-musl."platforms.linux-x64"]
+checksum = "sha256:b9a251a38b63e4871f3d26b1be9f5c57c7ead627e9d3a38bc5d8a9998f2fe66e"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/openmp-static-23.1.4-x86_64-unknown-linux-musl-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861431823"
+
+[[tools.phylo-openmp-x86_64-win7-windows-gnu]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-openmp-x86_64-win7-windows-gnu.options]
+asset_pattern = "openmp-static-[0-9]*-x86_64-win7-windows-gnu-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-openmp-x86_64-win7-windows-gnu."platforms.linux-x64"]
+checksum = "sha256:71c8c0b0cad27786da529a5f7dcbe1a021e2a48370a4f5fcaaf56f26cfc54095"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/openmp-static-23.1.4-x86_64-win7-windows-gnu-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861470386"
+
+[[tools.phylo-runtime-aarch64-apple-darwin]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-runtime-aarch64-apple-darwin.options]
+asset_pattern = "phylo-runtime-static-aarch64-apple-darwin-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-runtime-aarch64-apple-darwin."platforms.linux-x64"]
+checksum = "sha256:ed545834c0481bf826078b4f95fb40909ed1c4fcfc6a17fe455594d87712f584"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/phylo-runtime-static-aarch64-apple-darwin-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861431831"
+
+[[tools.phylo-runtime-aarch64-pc-windows-gnullvm]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-runtime-aarch64-pc-windows-gnullvm.options]
+asset_pattern = "phylo-runtime-static-aarch64-pc-windows-gnullvm-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-runtime-aarch64-pc-windows-gnullvm."platforms.linux-x64"]
+checksum = "sha256:cf8a943ac4d9342ac3817a3b2e2c6f5ec5de9df81c7aa99cda8b705010b5e664"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/phylo-runtime-static-aarch64-pc-windows-gnullvm-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861431840"
+
+[[tools.phylo-runtime-aarch64-unknown-linux-gnu]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-runtime-aarch64-unknown-linux-gnu.options]
+asset_pattern = "phylo-runtime-static-aarch64-unknown-linux-gnu-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-runtime-aarch64-unknown-linux-gnu."platforms.linux-x64"]
+checksum = "sha256:223c147894565a62ed8222fadb583ced4fb3bdd18b36b18fee633382b2f395ad"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/phylo-runtime-static-aarch64-unknown-linux-gnu-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861431849"
+
+[[tools.phylo-runtime-aarch64-unknown-linux-musl]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-runtime-aarch64-unknown-linux-musl.options]
+asset_pattern = "phylo-runtime-static-aarch64-unknown-linux-musl-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-runtime-aarch64-unknown-linux-musl."platforms.linux-x64"]
+checksum = "sha256:982ee96acd856e64321bf1ad1cb53af6c40c56d153c686d3f81eca7d4d6d18b8"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/phylo-runtime-static-aarch64-unknown-linux-musl-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861431861"
+
+[[tools.phylo-runtime-mt-wasm32-unknown-emscripten]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-runtime-mt-wasm32-unknown-emscripten.options]
+asset_pattern = "phylo-runtime-static-mt-wasm32-unknown-emscripten.*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-runtime-mt-wasm32-unknown-emscripten."platforms.linux-x64"]
+checksum = "sha256:899fda4ec9d2abadf22ae0e31b3cff0776a04bf7fc8b6df2051f9f8745bdb123"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/phylo-runtime-static-mt-wasm32-unknown-emscripten.6.0.13-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861470382"
+
+[[tools.phylo-runtime-wasm32-unknown-emscripten]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-runtime-wasm32-unknown-emscripten.options]
+asset_pattern = "phylo-runtime-static-wasm32-unknown-emscripten.*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-runtime-wasm32-unknown-emscripten."platforms.linux-x64"]
+checksum = "sha256:cdefd15b1cf570a2d5a1c1507a0ff495c70443ad3713dbdd71eb63a91a207d18"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/phylo-runtime-static-wasm32-unknown-emscripten.6.0.13-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861470383"
+
+[[tools.phylo-runtime-x86_64-apple-darwin]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-runtime-x86_64-apple-darwin.options]
+asset_pattern = "phylo-runtime-static-x86_64-apple-darwin-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-runtime-x86_64-apple-darwin."platforms.linux-x64"]
+checksum = "sha256:6fabf1c09ad46bc926c65a2acefec07f1eb0d52624bb73d7bd91148a90fd31ea"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/phylo-runtime-static-x86_64-apple-darwin-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861431880"
+
+[[tools.phylo-runtime-x86_64-pc-windows-gnullvm]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-runtime-x86_64-pc-windows-gnullvm.options]
+asset_pattern = "phylo-runtime-static-x86_64-pc-windows-gnullvm-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-runtime-x86_64-pc-windows-gnullvm."platforms.linux-x64"]
+checksum = "sha256:d16710d4cc5a882b110b1c7743fbfc798d30f451c05a6320b49abfd0a00527c2"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/phylo-runtime-static-x86_64-pc-windows-gnullvm-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861431890"
+
+[[tools.phylo-runtime-x86_64-unknown-linux-gnu]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-runtime-x86_64-unknown-linux-gnu.options]
+asset_pattern = "phylo-runtime-static-x86_64-unknown-linux-gnu-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-runtime-x86_64-unknown-linux-gnu."platforms.linux-x64"]
+checksum = "sha256:841989cb858c126900ba43aed6d2aa848d7dd0c8796181ed4f97828ac14f13ad"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/phylo-runtime-static-x86_64-unknown-linux-gnu-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861431894"
+
+[[tools.phylo-runtime-x86_64-unknown-linux-musl]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-runtime-x86_64-unknown-linux-musl.options]
+asset_pattern = "phylo-runtime-static-x86_64-unknown-linux-musl-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-runtime-x86_64-unknown-linux-musl."platforms.linux-x64"]
+checksum = "sha256:97a918e8254c2c4e1e74baae9f84d1c3047be87e3959150f6e333dbe53169aa3"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/phylo-runtime-static-x86_64-unknown-linux-musl-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861431957"
+
+[[tools.phylo-runtime-x86_64-win7-windows-gnu]]
+version = "1-2026-12-10_16-59-31"
+backend = "github:binarylandia/build_phylo"
+specifiers = ["1-2026-12-10_16-59-31"]
+
+[tools.phylo-runtime-x86_64-win7-windows-gnu.options]
+asset_pattern = "phylo-runtime-static-x86_64-win7-windows-gnu-*.tar.xz"
+version_prefix = "phylo-"
+
+[tools.phylo-runtime-x86_64-win7-windows-gnu."platforms.linux-x64"]
+checksum = "sha256:021dbca1962b1e96cae4066f867643184135cfe9c17f48ef41dc7874285eb2d3"
+url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/phylo-runtime-static-x86_64-win7-windows-gnu-1-2026-12-10_16-59-31.tar.xz"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861470389"
+
 [[tools.yq]]
 version = "4.53.6"
 backend = "aqua:mikefarah/yq"

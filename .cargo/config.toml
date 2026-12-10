@@ -52,6 +52,11 @@ rustflags = [
 #   overwriting data: the stack check stops on any overflow of the main stack
 #   and of the thread stacks, and the stack placed before static data makes an
 #   overflow that the check misses trap instead of overwriting static data
+# - emcc links libc++ and libc++abi, which the C++ archives of the
+#   tree-building libraries (treetime-phylo-sys) need; their shims catch every
+#   exception with -fwasm-exceptions, so no exception reaches the Rust frames.
+#   Only this final link of app-wasm can add the argument, because cargo
+#   applies the link arguments of a build script to its own package only
 [target.wasm32-unknown-emscripten]
 rustflags = [
   "-Cpanic=abort",
@@ -68,4 +73,5 @@ rustflags = [
   "-Clink-arg=--emit-tsd=app-wasm.d.ts",
   "-Clink-arg=-sSTACK_OVERFLOW_CHECK=2",
   "-Clink-arg=-Wl,--stack-first",
+  "-Clink-arg=-sDEFAULT_TO_CXX",
 ]

@@ -253,7 +253,7 @@ RUN set -euxo pipefail >/dev/null \
 # builds fetch is a BuildKit cache, so it stays out of the image. The host
 # libraries of .config/mise.toml stay disabled, in this layer and in every `just`
 # recipe, because the image links its own prebuilt libraries (see below).
-ENV MISE_DISABLE_TOOLS="openblas,liblzma"
+ENV MISE_DISABLE_TOOLS="openblas,liblzma,phylo-cmaple,phylo-fasttree,phylo-iqtree,phylo-openmp,phylo-runtime"
 COPY .config/mise.toml .config/mise.lock /tmp/mise/project/
 RUN --mount=type=cache,id=treetime.rs-cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
   set -euxo pipefail >/dev/null \

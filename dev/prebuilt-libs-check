@@ -13,6 +13,10 @@
 # - every liblzma and libzstd entry names the same staticbourg release, and
 #   every OpenBLAS entry the same OpenBLAS version, across the native, Windows 7,
 #   and Emscripten releases of binarylandia/build_openblas
+# - every build_phylo entry names the release that treetime-phylo-sys accepts
+#   (RELEASE in packages/treetime-phylo-sys/build.rs), and a config with any
+#   build_phylo entry of a target has all of them: CMAPLE, IQ-TREE, FastTree,
+#   their runtime, and outside WebAssembly the static libomp
 #
 # and that the development builds of x86_64-unknown-linux-gnu use the CPU level
 # of the shipped builds: the target-cpu and target-feature rustflags and the C
@@ -137,6 +141,30 @@ check_cpu_level() {
   done
 }
 
+# Fail unless a config that names a build_phylo entry of a target names every
+# entry of that target. The entries are phylo-<archive> on hosts and
+# phylo-<archive>-<target> in the images; the threaded WebAssembly module links
+# the libomp of Emscripten, so its targets have no openmp entry.
+check_phylo_complete() {
+  local config="$1" names targets target archive
+  names="$(config_versions phylo- "${config}" | cut -d ' ' -f 1)"
+  if [[ -z "${names}" ]]; then
+    return
+  fi
+  targets="$(sed -E 's/^phylo-(cmaple|iqtree|fasttree|runtime|openmp)//' <<<"${names}" | sort -u)"
+  while read -r target; do
+    for archive in cmaple iqtree fasttree runtime openmp; do
+      if [[ "${archive}" == openmp && "${target}" == *wasm32* ]]; then
+        continue
+      fi
+      if ! grep -qxF "phylo-${archive}${target}" <<<"${names}"; then
+        printf '%s has build_phylo entries but no phylo-%s%s\n' "${config}" "${archive}" "${target}" >&2
+        rc=1
+      fi
+    done
+  done <<<"${targets}"
+}
+
 # Fail unless the entries of the configs agree on one version, given the
 # entries as "<config>: <name> <version>" lines and the version of each entry,
 # one per line in the same order.
@@ -164,10 +192,15 @@ check_bundled libzstd zstd zstd "zstd-sys ${zstd_sys}" "${zstd_sys##*+zstd.}"
 
 compression_entries=""
 openblas_entries=""
+phylo_entries=""
 for config in "${configs[@]}"; do
   compression_entries+="$(config_versions 'lib(lzma|zstd)' "${config}" | sed "s|^|${config}: |")"$'\n'
   openblas_entries+="$(config_versions openblas "${config}" | sed "s|^|${config}: |")"$'\n'
+  phylo_entries+="$(config_versions phylo- "${config}" | sed "s|^|${config}: |")"$'\n'
 done
+phylo_crate=packages/treetime-phylo-sys/build.rs
+phylo_entries+="${phylo_crate}: RELEASE $(sed -n 's/^const RELEASE: &str = "\(.*\)";$/\1/p' "${phylo_crate}")"
+phylo_entries="$(sed '/^$/d' <<<"${phylo_entries}")"
 compression_entries="$(sed '/^$/d' <<<"${compression_entries}")"
 openblas_entries="$(sed '/^$/d' <<<"${openblas_entries}")"
 
@@ -177,6 +210,13 @@ check_same "liblzma and libzstd (binarylandia/staticbourg release)" \
 # An OpenBLAS release version is <OpenBLAS version>[-emscripten-<version>]-<build time>.
 openblas_versions="$(sed -E 's/.* //; s/-[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}$//; s/-emscripten-[0-9.]+$//' <<<"${openblas_entries}")"
 check_same "OpenBLAS (binarylandia/build_openblas)" "${openblas_entries}" "${openblas_versions}"
+
+check_same "build_phylo (binarylandia/build_phylo release of treetime-phylo-sys)" \
+  "${phylo_entries}" "$(cut -d ' ' -f 3 <<<"${phylo_entries}")"
+
+for config in "${configs[@]}"; do
+  check_phylo_complete "${config}"
+done
 
 check_cpu_level x86_64-unknown-linux-gnu
 

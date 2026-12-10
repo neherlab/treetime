@@ -52,6 +52,59 @@ openblas-x86_64-unknown-linux-gnu = "github:binarylandia/build_openblas"
 openblas-x86_64-unknown-linux-musl = "github:binarylandia/build_openblas"
 openblas-x86_64-win7-windows-gnu = "github:binarylandia/build_openblas"
 osxcross = "github:binarylandia/build_osxcross"
+phylo-cmaple-aarch64-apple-darwin = "github:binarylandia/build_phylo"
+phylo-cmaple-aarch64-pc-windows-gnullvm = "github:binarylandia/build_phylo"
+phylo-cmaple-aarch64-unknown-linux-gnu = "github:binarylandia/build_phylo"
+phylo-cmaple-aarch64-unknown-linux-musl = "github:binarylandia/build_phylo"
+phylo-cmaple-mt-wasm32-unknown-emscripten = "github:binarylandia/build_phylo"
+phylo-cmaple-wasm32-unknown-emscripten = "github:binarylandia/build_phylo"
+phylo-cmaple-x86_64-apple-darwin = "github:binarylandia/build_phylo"
+phylo-cmaple-x86_64-pc-windows-gnullvm = "github:binarylandia/build_phylo"
+phylo-cmaple-x86_64-unknown-linux-gnu = "github:binarylandia/build_phylo"
+phylo-cmaple-x86_64-unknown-linux-musl = "github:binarylandia/build_phylo"
+phylo-cmaple-x86_64-win7-windows-gnu = "github:binarylandia/build_phylo"
+phylo-fasttree-aarch64-apple-darwin = "github:binarylandia/build_phylo"
+phylo-fasttree-aarch64-pc-windows-gnullvm = "github:binarylandia/build_phylo"
+phylo-fasttree-aarch64-unknown-linux-gnu = "github:binarylandia/build_phylo"
+phylo-fasttree-aarch64-unknown-linux-musl = "github:binarylandia/build_phylo"
+phylo-fasttree-mt-wasm32-unknown-emscripten = "github:binarylandia/build_phylo"
+phylo-fasttree-wasm32-unknown-emscripten = "github:binarylandia/build_phylo"
+phylo-fasttree-x86_64-apple-darwin = "github:binarylandia/build_phylo"
+phylo-fasttree-x86_64-pc-windows-gnullvm = "github:binarylandia/build_phylo"
+phylo-fasttree-x86_64-unknown-linux-gnu = "github:binarylandia/build_phylo"
+phylo-fasttree-x86_64-unknown-linux-musl = "github:binarylandia/build_phylo"
+phylo-fasttree-x86_64-win7-windows-gnu = "github:binarylandia/build_phylo"
+phylo-iqtree-aarch64-apple-darwin = "github:binarylandia/build_phylo"
+phylo-iqtree-aarch64-pc-windows-gnullvm = "github:binarylandia/build_phylo"
+phylo-iqtree-aarch64-unknown-linux-gnu = "github:binarylandia/build_phylo"
+phylo-iqtree-aarch64-unknown-linux-musl = "github:binarylandia/build_phylo"
+phylo-iqtree-mt-wasm32-unknown-emscripten = "github:binarylandia/build_phylo"
+phylo-iqtree-wasm32-unknown-emscripten = "github:binarylandia/build_phylo"
+phylo-iqtree-x86_64-apple-darwin = "github:binarylandia/build_phylo"
+phylo-iqtree-x86_64-pc-windows-gnullvm = "github:binarylandia/build_phylo"
+phylo-iqtree-x86_64-unknown-linux-gnu = "github:binarylandia/build_phylo"
+phylo-iqtree-x86_64-unknown-linux-musl = "github:binarylandia/build_phylo"
+phylo-iqtree-x86_64-win7-windows-gnu = "github:binarylandia/build_phylo"
+phylo-openmp-aarch64-apple-darwin = "github:binarylandia/build_phylo"
+phylo-openmp-aarch64-pc-windows-gnullvm = "github:binarylandia/build_phylo"
+phylo-openmp-aarch64-unknown-linux-gnu = "github:binarylandia/build_phylo"
+phylo-openmp-aarch64-unknown-linux-musl = "github:binarylandia/build_phylo"
+phylo-openmp-x86_64-apple-darwin = "github:binarylandia/build_phylo"
+phylo-openmp-x86_64-pc-windows-gnullvm = "github:binarylandia/build_phylo"
+phylo-openmp-x86_64-unknown-linux-gnu = "github:binarylandia/build_phylo"
+phylo-openmp-x86_64-unknown-linux-musl = "github:binarylandia/build_phylo"
+phylo-openmp-x86_64-win7-windows-gnu = "github:binarylandia/build_phylo"
+phylo-runtime-aarch64-apple-darwin = "github:binarylandia/build_phylo"
+phylo-runtime-aarch64-pc-windows-gnullvm = "github:binarylandia/build_phylo"
+phylo-runtime-aarch64-unknown-linux-gnu = "github:binarylandia/build_phylo"
+phylo-runtime-aarch64-unknown-linux-musl = "github:binarylandia/build_phylo"
+phylo-runtime-mt-wasm32-unknown-emscripten = "github:binarylandia/build_phylo"
+phylo-runtime-wasm32-unknown-emscripten = "github:binarylandia/build_phylo"
+phylo-runtime-x86_64-apple-darwin = "github:binarylandia/build_phylo"
+phylo-runtime-x86_64-pc-windows-gnullvm = "github:binarylandia/build_phylo"
+phylo-runtime-x86_64-unknown-linux-gnu = "github:binarylandia/build_phylo"
+phylo-runtime-x86_64-unknown-linux-musl = "github:binarylandia/build_phylo"
+phylo-runtime-x86_64-win7-windows-gnu = "github:binarylandia/build_phylo"
 
 # clang, lld, and the LLVM binary tools. The pattern excludes the llvm-mingw
 # archive of the same release.
@@ -306,6 +359,385 @@ version_prefix = "openblas-"
 
 [tools.openblas-x86_64-pc-windows-gnullvm.platforms]
 linux-x64 = { asset_pattern = "openblas-static-[0-9]*-x86_64-pc-windows-gnullvm-*.tar.xz" }
+
+# The tree-building libraries of binarylandia/build_phylo for every image
+# target: the OpenMP archives of CMAPLE, IQ-TREE, and FastTree, their static
+# runtimes, and the static LLVM libomp of each native target; the archives
+# without OpenMP and their runtime for the single-threaded WebAssembly module,
+# and the threaded OpenMP archives (mt-omp, with the libomp of Emscripten) and
+# the threaded runtime for the threaded module. Every entry names the
+# same release, the version that treetime-phylo-sys accepts
+# (packages/treetime-phylo-sys/build.rs).
+[tools.phylo-cmaple-aarch64-apple-darwin]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-cmaple-aarch64-apple-darwin.platforms]
+linux-x64 = { asset_pattern = "cmaple-static-omp-[0-9]*-aarch64-apple-darwin-*.tar.xz" }
+
+[tools.phylo-cmaple-aarch64-pc-windows-gnullvm]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-cmaple-aarch64-pc-windows-gnullvm.platforms]
+linux-x64 = { asset_pattern = "cmaple-static-omp-[0-9]*-aarch64-pc-windows-gnullvm-*.tar.xz" }
+
+[tools.phylo-cmaple-aarch64-unknown-linux-gnu]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-cmaple-aarch64-unknown-linux-gnu.platforms]
+linux-x64 = { asset_pattern = "cmaple-static-omp-[0-9]*-aarch64-unknown-linux-gnu-*.tar.xz" }
+
+[tools.phylo-cmaple-aarch64-unknown-linux-musl]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-cmaple-aarch64-unknown-linux-musl.platforms]
+linux-x64 = { asset_pattern = "cmaple-static-omp-[0-9]*-aarch64-unknown-linux-musl-*.tar.xz" }
+
+[tools.phylo-cmaple-mt-wasm32-unknown-emscripten]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-cmaple-mt-wasm32-unknown-emscripten.platforms]
+linux-x64 = { asset_pattern = "cmaple-static-mt-omp-[0-9]*-wasm32-unknown-emscripten.*.tar.xz" }
+
+[tools.phylo-cmaple-wasm32-unknown-emscripten]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-cmaple-wasm32-unknown-emscripten.platforms]
+linux-x64 = { asset_pattern = "cmaple-static-[0-9]*-wasm32-unknown-emscripten.*.tar.xz" }
+
+[tools.phylo-cmaple-x86_64-apple-darwin]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-cmaple-x86_64-apple-darwin.platforms]
+linux-x64 = { asset_pattern = "cmaple-static-omp-[0-9]*-x86_64-apple-darwin-*.tar.xz" }
+
+[tools.phylo-cmaple-x86_64-pc-windows-gnullvm]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-cmaple-x86_64-pc-windows-gnullvm.platforms]
+linux-x64 = { asset_pattern = "cmaple-static-omp-[0-9]*-x86_64-pc-windows-gnullvm-*.tar.xz" }
+
+[tools.phylo-cmaple-x86_64-unknown-linux-gnu]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-cmaple-x86_64-unknown-linux-gnu.platforms]
+linux-x64 = { asset_pattern = "cmaple-static-omp-[0-9]*-x86_64-unknown-linux-gnu-*.tar.xz" }
+
+[tools.phylo-cmaple-x86_64-unknown-linux-musl]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-cmaple-x86_64-unknown-linux-musl.platforms]
+linux-x64 = { asset_pattern = "cmaple-static-omp-[0-9]*-x86_64-unknown-linux-musl-*.tar.xz" }
+
+[tools.phylo-cmaple-x86_64-win7-windows-gnu]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-cmaple-x86_64-win7-windows-gnu.platforms]
+linux-x64 = { asset_pattern = "cmaple-static-omp-[0-9]*-x86_64-win7-windows-gnu-*.tar.xz" }
+
+[tools.phylo-fasttree-aarch64-apple-darwin]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-fasttree-aarch64-apple-darwin.platforms]
+linux-x64 = { asset_pattern = "fasttree-static-omp-[0-9]*-aarch64-apple-darwin-*.tar.xz" }
+
+[tools.phylo-fasttree-aarch64-pc-windows-gnullvm]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-fasttree-aarch64-pc-windows-gnullvm.platforms]
+linux-x64 = { asset_pattern = "fasttree-static-omp-[0-9]*-aarch64-pc-windows-gnullvm-*.tar.xz" }
+
+[tools.phylo-fasttree-aarch64-unknown-linux-gnu]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-fasttree-aarch64-unknown-linux-gnu.platforms]
+linux-x64 = { asset_pattern = "fasttree-static-omp-[0-9]*-aarch64-unknown-linux-gnu-*.tar.xz" }
+
+[tools.phylo-fasttree-aarch64-unknown-linux-musl]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-fasttree-aarch64-unknown-linux-musl.platforms]
+linux-x64 = { asset_pattern = "fasttree-static-omp-[0-9]*-aarch64-unknown-linux-musl-*.tar.xz" }
+
+[tools.phylo-fasttree-mt-wasm32-unknown-emscripten]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-fasttree-mt-wasm32-unknown-emscripten.platforms]
+linux-x64 = { asset_pattern = "fasttree-static-mt-omp-[0-9]*-wasm32-unknown-emscripten.*.tar.xz" }
+
+[tools.phylo-fasttree-wasm32-unknown-emscripten]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-fasttree-wasm32-unknown-emscripten.platforms]
+linux-x64 = { asset_pattern = "fasttree-static-[0-9]*-wasm32-unknown-emscripten.*.tar.xz" }
+
+[tools.phylo-fasttree-x86_64-apple-darwin]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-fasttree-x86_64-apple-darwin.platforms]
+linux-x64 = { asset_pattern = "fasttree-static-omp-[0-9]*-x86_64-apple-darwin-*.tar.xz" }
+
+[tools.phylo-fasttree-x86_64-pc-windows-gnullvm]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-fasttree-x86_64-pc-windows-gnullvm.platforms]
+linux-x64 = { asset_pattern = "fasttree-static-omp-[0-9]*-x86_64-pc-windows-gnullvm-*.tar.xz" }
+
+[tools.phylo-fasttree-x86_64-unknown-linux-gnu]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-fasttree-x86_64-unknown-linux-gnu.platforms]
+linux-x64 = { asset_pattern = "fasttree-static-omp-[0-9]*-x86_64-unknown-linux-gnu-*.tar.xz" }
+
+[tools.phylo-fasttree-x86_64-unknown-linux-musl]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-fasttree-x86_64-unknown-linux-musl.platforms]
+linux-x64 = { asset_pattern = "fasttree-static-omp-[0-9]*-x86_64-unknown-linux-musl-*.tar.xz" }
+
+[tools.phylo-fasttree-x86_64-win7-windows-gnu]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-fasttree-x86_64-win7-windows-gnu.platforms]
+linux-x64 = { asset_pattern = "fasttree-static-omp-[0-9]*-x86_64-win7-windows-gnu-*.tar.xz" }
+
+[tools.phylo-iqtree-aarch64-apple-darwin]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-iqtree-aarch64-apple-darwin.platforms]
+linux-x64 = { asset_pattern = "iqtree-static-omp-[0-9]*-aarch64-apple-darwin-*.tar.xz" }
+
+[tools.phylo-iqtree-aarch64-pc-windows-gnullvm]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-iqtree-aarch64-pc-windows-gnullvm.platforms]
+linux-x64 = { asset_pattern = "iqtree-static-omp-[0-9]*-aarch64-pc-windows-gnullvm-*.tar.xz" }
+
+[tools.phylo-iqtree-aarch64-unknown-linux-gnu]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-iqtree-aarch64-unknown-linux-gnu.platforms]
+linux-x64 = { asset_pattern = "iqtree-static-omp-[0-9]*-aarch64-unknown-linux-gnu-*.tar.xz" }
+
+[tools.phylo-iqtree-aarch64-unknown-linux-musl]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-iqtree-aarch64-unknown-linux-musl.platforms]
+linux-x64 = { asset_pattern = "iqtree-static-omp-[0-9]*-aarch64-unknown-linux-musl-*.tar.xz" }
+
+[tools.phylo-iqtree-mt-wasm32-unknown-emscripten]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-iqtree-mt-wasm32-unknown-emscripten.platforms]
+linux-x64 = { asset_pattern = "iqtree-static-mt-omp-[0-9]*-wasm32-unknown-emscripten.*.tar.xz" }
+
+[tools.phylo-iqtree-wasm32-unknown-emscripten]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-iqtree-wasm32-unknown-emscripten.platforms]
+linux-x64 = { asset_pattern = "iqtree-static-[0-9]*-wasm32-unknown-emscripten.*.tar.xz" }
+
+[tools.phylo-iqtree-x86_64-apple-darwin]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-iqtree-x86_64-apple-darwin.platforms]
+linux-x64 = { asset_pattern = "iqtree-static-omp-[0-9]*-x86_64-apple-darwin-*.tar.xz" }
+
+[tools.phylo-iqtree-x86_64-pc-windows-gnullvm]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-iqtree-x86_64-pc-windows-gnullvm.platforms]
+linux-x64 = { asset_pattern = "iqtree-static-omp-[0-9]*-x86_64-pc-windows-gnullvm-*.tar.xz" }
+
+[tools.phylo-iqtree-x86_64-unknown-linux-gnu]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-iqtree-x86_64-unknown-linux-gnu.platforms]
+linux-x64 = { asset_pattern = "iqtree-static-omp-[0-9]*-x86_64-unknown-linux-gnu-*.tar.xz" }
+
+[tools.phylo-iqtree-x86_64-unknown-linux-musl]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-iqtree-x86_64-unknown-linux-musl.platforms]
+linux-x64 = { asset_pattern = "iqtree-static-omp-[0-9]*-x86_64-unknown-linux-musl-*.tar.xz" }
+
+[tools.phylo-iqtree-x86_64-win7-windows-gnu]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-iqtree-x86_64-win7-windows-gnu.platforms]
+linux-x64 = { asset_pattern = "iqtree-static-omp-[0-9]*-x86_64-win7-windows-gnu-*.tar.xz" }
+
+[tools.phylo-openmp-aarch64-apple-darwin]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-openmp-aarch64-apple-darwin.platforms]
+linux-x64 = { asset_pattern = "openmp-static-[0-9]*-aarch64-apple-darwin-*.tar.xz" }
+
+[tools.phylo-openmp-aarch64-pc-windows-gnullvm]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-openmp-aarch64-pc-windows-gnullvm.platforms]
+linux-x64 = { asset_pattern = "openmp-static-[0-9]*-aarch64-pc-windows-gnullvm-*.tar.xz" }
+
+[tools.phylo-openmp-aarch64-unknown-linux-gnu]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-openmp-aarch64-unknown-linux-gnu.platforms]
+linux-x64 = { asset_pattern = "openmp-static-[0-9]*-aarch64-unknown-linux-gnu-*.tar.xz" }
+
+[tools.phylo-openmp-aarch64-unknown-linux-musl]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-openmp-aarch64-unknown-linux-musl.platforms]
+linux-x64 = { asset_pattern = "openmp-static-[0-9]*-aarch64-unknown-linux-musl-*.tar.xz" }
+
+[tools.phylo-openmp-x86_64-apple-darwin]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-openmp-x86_64-apple-darwin.platforms]
+linux-x64 = { asset_pattern = "openmp-static-[0-9]*-x86_64-apple-darwin-*.tar.xz" }
+
+[tools.phylo-openmp-x86_64-pc-windows-gnullvm]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-openmp-x86_64-pc-windows-gnullvm.platforms]
+linux-x64 = { asset_pattern = "openmp-static-[0-9]*-x86_64-pc-windows-gnullvm-*.tar.xz" }
+
+[tools.phylo-openmp-x86_64-unknown-linux-gnu]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-openmp-x86_64-unknown-linux-gnu.platforms]
+linux-x64 = { asset_pattern = "openmp-static-[0-9]*-x86_64-unknown-linux-gnu-*.tar.xz" }
+
+[tools.phylo-openmp-x86_64-unknown-linux-musl]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-openmp-x86_64-unknown-linux-musl.platforms]
+linux-x64 = { asset_pattern = "openmp-static-[0-9]*-x86_64-unknown-linux-musl-*.tar.xz" }
+
+[tools.phylo-openmp-x86_64-win7-windows-gnu]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-openmp-x86_64-win7-windows-gnu.platforms]
+linux-x64 = { asset_pattern = "openmp-static-[0-9]*-x86_64-win7-windows-gnu-*.tar.xz" }
+
+[tools.phylo-runtime-aarch64-apple-darwin]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-runtime-aarch64-apple-darwin.platforms]
+linux-x64 = { asset_pattern = "phylo-runtime-static-aarch64-apple-darwin-*.tar.xz" }
+
+[tools.phylo-runtime-aarch64-pc-windows-gnullvm]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-runtime-aarch64-pc-windows-gnullvm.platforms]
+linux-x64 = { asset_pattern = "phylo-runtime-static-aarch64-pc-windows-gnullvm-*.tar.xz" }
+
+[tools.phylo-runtime-aarch64-unknown-linux-gnu]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-runtime-aarch64-unknown-linux-gnu.platforms]
+linux-x64 = { asset_pattern = "phylo-runtime-static-aarch64-unknown-linux-gnu-*.tar.xz" }
+
+[tools.phylo-runtime-aarch64-unknown-linux-musl]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-runtime-aarch64-unknown-linux-musl.platforms]
+linux-x64 = { asset_pattern = "phylo-runtime-static-aarch64-unknown-linux-musl-*.tar.xz" }
+
+[tools.phylo-runtime-mt-wasm32-unknown-emscripten]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-runtime-mt-wasm32-unknown-emscripten.platforms]
+linux-x64 = { asset_pattern = "phylo-runtime-static-mt-wasm32-unknown-emscripten.*.tar.xz" }
+
+[tools.phylo-runtime-wasm32-unknown-emscripten]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-runtime-wasm32-unknown-emscripten.platforms]
+linux-x64 = { asset_pattern = "phylo-runtime-static-wasm32-unknown-emscripten.*.tar.xz" }
+
+[tools.phylo-runtime-x86_64-apple-darwin]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-runtime-x86_64-apple-darwin.platforms]
+linux-x64 = { asset_pattern = "phylo-runtime-static-x86_64-apple-darwin-*.tar.xz" }
+
+[tools.phylo-runtime-x86_64-pc-windows-gnullvm]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-runtime-x86_64-pc-windows-gnullvm.platforms]
+linux-x64 = { asset_pattern = "phylo-runtime-static-x86_64-pc-windows-gnullvm-*.tar.xz" }
+
+[tools.phylo-runtime-x86_64-unknown-linux-gnu]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-runtime-x86_64-unknown-linux-gnu.platforms]
+linux-x64 = { asset_pattern = "phylo-runtime-static-x86_64-unknown-linux-gnu-*.tar.xz" }
+
+[tools.phylo-runtime-x86_64-unknown-linux-musl]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-runtime-x86_64-unknown-linux-musl.platforms]
+linux-x64 = { asset_pattern = "phylo-runtime-static-x86_64-unknown-linux-musl-*.tar.xz" }
+
+[tools.phylo-runtime-x86_64-win7-windows-gnu]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-runtime-x86_64-win7-windows-gnu.platforms]
+linux-x64 = { asset_pattern = "phylo-runtime-static-x86_64-win7-windows-gnu-*.tar.xz" }
 
 [tools.liblzma-x86_64-unknown-linux-gnu]
 version = "2026-10-27_19-17-50"

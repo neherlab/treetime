@@ -9,9 +9,10 @@
 # which cargo reads for every project below /, so only builds in the container
 # use it.
 #
-# - The entries openblas-<target>, liblzma-<target>, and libzstd-<target> of
-#   .config/mise.image.toml (and openblas-mt-<target> for the threaded
-#   WebAssembly build) install through install-image-tools at the URL and
+# - The entries openblas-<target>, liblzma-<target>, libzstd-<target>, and the
+#   phylo-<library>-<target> entries of the tree-building libraries of
+#   binarylandia/build_phylo in .config/mise.image.toml (and the mt entries for
+#   the threaded WebAssembly build) install through install-image-tools at the URL and
 #   checksum of the lockfile, into versioned folders. The pkg-config paths name
 #   these folders, so a new archive changes the environment of the build
 #   scripts: cargo reruns them and relinks every binary, test, and addon, which
@@ -24,18 +25,19 @@
 #   shared libraries, so every library links statically.
 #   ZSTD_SYS_USE_PKG_CONFIG makes zstd-sys link the archive instead of
 #   compiling its bundled sources; liblzma-sys asks pkg-config by default
-# - The threaded WebAssembly module links its own OpenBLAS, liblzma, and
-#   libzstd (the mt variants, compiled with atomics): the same variables with
+# - The threaded WebAssembly module links its own OpenBLAS, liblzma, libzstd,
+#   and build_phylo archives (the mt variants, compiled with atomics): the same variables with
 #   the threaded archives go to /.cargo/wasm-mt-env.toml, which every threaded
 #   cargo call passes with --config after dev/cargo/wasm-mt.toml
 # - The build records of the archives (share/build_openblas/build.json,
-#   share/staticbourg/build.json) must name the llvm release, the target
+#   share/build_phylo/build.json, share/staticbourg/build.json) must name the llvm release, the target
 #   toolchain (GCC, osxcross, llvm-mingw, or Emscripten) at the URL of the
 #   lockfile, and the C CPU flags of export_dist_flags (dev/lib/dist-flags.sh)
 #   for C, Fortran, and the Fortran runtime. Windows 7 links liblzma, libzstd,
 #   and OpenBLAS built by clang (and flang) on the sysroot of its MinGW GCC
 #   toolchain. Emscripten gives no ABI guarantee between
 #   versions, so a WebAssembly archive must come from the installed Emscripten.
+#   A build_phylo archive must also name the release of its lockfile entry.
 #   Any mismatch fails the image build: a toolchain or CPU flag change needs
 #   new archives first
 #
@@ -69,8 +71,10 @@ main() {
   local target entries=()
   for target in "$@"; do
     entries+=("openblas-${target}" "liblzma-${target}" "libzstd-${target}")
+    mapfile -t -O "${#entries[@]}" entries < <(phylo_entries "${target}" plain)
     if [[ "${target}" == "${wasm}" ]]; then
       entries+=("openblas-mt-${target}" "liblzma-mt-${target}" "libzstd-mt-${target}")
+      mapfile -t -O "${#entries[@]}" entries < <(phylo_entries "${target}" mt)
     fi
   done
   "${this_dir%/}/install-image-tools" yq "${entries[@]}"
@@ -85,7 +89,9 @@ main() {
     check_openblas "${target}" "${openblas}" plain
     check_compression "${target}" "${lzma}" lzma plain
     check_compression "${target}" "${zstd}" zstd plain
-    env_lines+=("$(pkg_config_env "${target}" "${openblas}" "${lzma}" "${zstd}")")
+    local phylo_dirs=()
+    add_phylo_dirs "${target}" plain phylo_dirs
+    env_lines+=("$(pkg_config_env "${target}" "${openblas}" "${lzma}" "${zstd}" "${phylo_dirs[@]}")")
     if [[ "${target}" == "${wasm}" ]]; then
       local openblas_mt lzma_mt zstd_mt
       openblas_mt="$(where "openblas-mt-${target}")"
@@ -94,11 +100,13 @@ main() {
       check_openblas "${target}" "${openblas_mt}" mt
       check_compression "${target}" "${lzma_mt}" lzma mt
       check_compression "${target}" "${zstd_mt}" zstd mt
-      mt_lines+=("$(pkg_config_env "${target}" "${openblas_mt}" "${lzma_mt}" "${zstd_mt}")")
+      local phylo_mt_dirs=()
+      add_phylo_dirs "${target}" mt phylo_mt_dirs
+      mt_lines+=("$(pkg_config_env "${target}" "${openblas_mt}" "${lzma_mt}" "${zstd_mt}" "${phylo_mt_dirs[@]}")")
     fi
   done
   if ((failures > 0)); then
-    printf 'The prebuilt libraries do not match the toolchains and CPU flags of the image. Build new releases of binarylandia/build_openblas or binarylandia/staticbourg, or update the entries in .config/mise.image.toml.\n' >&2
+    printf 'The prebuilt libraries do not match the toolchains and CPU flags of the image. Build new releases of binarylandia/build_openblas, binarylandia/build_phylo, or binarylandia/staticbourg, or update the entries in .config/mise.image.toml.\n' >&2
     exit 1
   fi
 
@@ -115,6 +123,94 @@ main() {
 
 where() {
   mise -C "${config}" where "$1"
+}
+
+# The build_phylo archives of a target and variant: for a native target the
+# OpenMP archives of CMAPLE, IQ-TREE, and FastTree, their runtime archive, and
+# the static libomp; for the single-threaded WebAssembly module (plain) the
+# archives without OpenMP and their runtime archive; for the threaded module
+# (mt) the OpenMP archives, which link the libomp of Emscripten, and the
+# threaded runtime archive.
+phylo_entries() {
+  local target="$1" variant="$2" library
+  if [[ "${target}" == "${wasm}" ]]; then
+    local prefix=""
+    if [[ "${variant}" == mt ]]; then
+      prefix="mt-"
+    fi
+    for library in cmaple iqtree fasttree runtime; do
+      printf 'phylo-%s-%s%s\n' "${library}" "${prefix}" "${target}"
+    done
+    return
+  fi
+  for library in cmaple iqtree fasttree runtime openmp; do
+    printf 'phylo-%s-%s\n' "${library}" "${target}"
+  done
+}
+
+# Check the build_phylo archives of a target and variant, and append their
+# install folders to the array named by the third argument.
+add_phylo_dirs() {
+  local target="$1" variant="$2" entry
+  local -n phylo_out="$3"
+  while read -r entry; do
+    phylo_out+=("$(where "${entry}")")
+    check_phylo "${target}" "${variant}" "${entry}" "${phylo_out[-1]}"
+  done < <(phylo_entries "${target}" "${variant}")
+}
+
+# A build_phylo archive: its pkg-config file and static library, and a build
+# record of the release, the target, the variant (omp for the library archives
+# of a native target, mt-omp for those of the threaded WebAssembly module), and
+# the toolchain and CPU
+# flags of a native target or the Emscripten of the image. The libomp archive
+# carries the build record of staticbourg.
+check_phylo() {
+  local target="$1" variant="$2" entry="$3" dir="$4" kind="${3#phylo-}"
+  kind="${kind%%-*}"
+  local module library record="${dir}/share/build_phylo/build.json"
+  case "${kind}" in
+  cmaple | iqtree | fasttree)
+    module="tt_${kind}_omp"
+    case "${target}/${variant}" in
+    "${wasm}/plain") module="tt_${kind}" ;;
+    "${wasm}/mt") variant="mt-omp" ;;
+    *) variant="omp" ;;
+    esac
+    library="${module}"
+    ;;
+  runtime) module="tt_phylo_runtime" library="z" ;;
+  openmp) module="openmp" library="omp" record="${dir}/share/staticbourg/build.json" ;;
+  esac
+  require_file "${dir}/lib/pkgconfig/${module}.pc"
+  require_file "${dir}/lib/lib${library}.a"
+  require_file "${record}"
+  if [[ "${kind}" == openmp ]]; then
+    return
+  fi
+  expect "${record}" .release "$(lock_version "${entry}")"
+  expect "${record}" .target "${target}"
+  expect "${record}" .variant "${variant}"
+  if [[ "${target}" == "${wasm}" ]]; then
+    check_phylo_emscripten "${record}"
+    return
+  fi
+  check_toolchain "${target}" "${record}"
+}
+
+# A build_phylo WebAssembly archive names its Emscripten release in its build
+# record and the emcc version string, which holds the installed version, in its
+# compiler field, instead of a version file.
+check_phylo_emscripten() {
+  local record="$1" installed compiler
+  installed="$(<"${emscripten_version_file}")"
+  compiler="$(record_value "${record}" .compiler)"
+  expect "${record}" .emscripten "$(lock_version "http:emscripten")"
+  if [[ "${compiler}" != *" ${installed} ("* ]]; then
+    printf '%s: built with %s, but the image has Emscripten %s\n' "${record}" "${compiler}" "${installed}" >&2
+    failures=$((failures + 1))
+  fi
+  expect "${record}" .cpu_flags "<missing>"
 }
 
 # The pkg-config variables of a target, as lines of a TOML table.
@@ -194,8 +290,33 @@ check_toolchain() {
     ;;
   esac
   expect "${record}" .llvm "$(release_tag "$(lock_url llvm)")"
-  expect "${record}" .target_toolchain.url "$(lock_url "${toolchain}")"
+  if [[ "${toolchain}" == osxcross ]]; then
+    expect_osxcross_build "${record}"
+  else
+    expect "${record}" .target_toolchain.url "$(lock_url "${toolchain}")"
+  fi
   expect "${record}" .cpu_flags "$(cpu_flags "${target}")"
+}
+
+# The osxcross build of an archive: its osxcross commit and SDK, from the
+# release tag without the build time. Releases of one build differ only in
+# added tools, such as Apple's ld64 for relocatable links, and the llvm release
+# and compiler checks cover the compiler.
+expect_osxcross_build() {
+  local record="$1" actual expected
+  actual="$(osxcross_build "$(record_value "${record}" .target_toolchain.url)")"
+  expected="$(osxcross_build "$(lock_url osxcross)")"
+  if [[ "${actual}" != "${expected}" ]]; then
+    printf '%s: .target_toolchain.url names the osxcross build "%s", expected "%s"\n' \
+      "${record}" "${actual}" "${expected}" >&2
+    failures=$((failures + 1))
+  fi
+}
+
+osxcross_build() {
+  local tag
+  tag="$(release_tag "$1")"
+  printf '%s' "${tag%-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9]-[0-9][0-9]-[0-9][0-9]}"
 }
 
 # A WebAssembly archive: the Emscripten that built it is the installed one, and
