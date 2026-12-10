@@ -1,0 +1,33 @@
+[package]
+name = "treetime-phylo-sys"
+authors.workspace = true
+description.workspace = true
+documentation.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+homepage.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+version.workspace = true
+links = "tt_phylo"
+
+[lib]
+doctest = false
+
+[dependencies]
+crossbeam-channel = { workspace = true }
+derive_more = { workspace = true }
+parking_lot = { workspace = true }
+
+[dev-dependencies]
+ctor = { workspace = true }
+pretty_assertions = { workspace = true }
+rayon = { workspace = true }
+treetime-utils = { workspace = true }
+
+[build-dependencies]
+pkg-config = { workspace = true }
+
+[lints]
+workspace = true

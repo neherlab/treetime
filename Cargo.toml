@@ -38,6 +38,7 @@ members = [
   "packages/treetime-io",
   "packages/treetime-openblas",
   "packages/treetime-ops",
+  "packages/treetime-phylo-sys",
   "packages/treetime-schema",
   "packages/treetime-primitives",
   "packages/treetime-simulation",
@@ -135,6 +136,7 @@ criterion = { version = "=0.7.0", default-features = false, features = [
   "html_reports",
   "rayon",
 ] }
+crossbeam-channel = "=0.5.17"
 crossterm = "=0.29.0"
 ctor = "=1.0.13"
 derive_more = { version = "=2.1.1", features = ["full"] }
@@ -253,6 +255,7 @@ treetime-grid = { path = "packages/treetime-grid" }
 treetime-io = { path = "packages/treetime-io" }
 treetime-openblas = { path = "packages/treetime-openblas" }
 treetime-ops = { path = "packages/treetime-ops" }
+treetime-phylo-sys = { path = "packages/treetime-phylo-sys" }
 treetime-primitives = { path = "packages/treetime-primitives" }
 treetime-schema = { path = "packages/treetime-schema" }
 treetime-simulation = { path = "packages/treetime-simulation" }
