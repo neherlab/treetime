@@ -1,4 +1,5 @@
 use crate::branch_lengths::branch_lengths_or_zero;
+use crate::cancel::Cancel;
 use crate::gtr::gtr::GTR;
 use crate::gtr::refinement::RateRangeEdge;
 use crate::optimize::indel::EdgeIndels;
@@ -17,9 +18,17 @@ pub(crate) fn update_partition_rates(
   mode: PartitionRates,
   branch_lengths: &mut EdgeMap<Option<f64>>,
   indels: Option<&mut EdgeIndels>,
+  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<PartitionSet, Report> {
-  let mut partitions = step_partition_rates(graph, partitions, mode, &branch_lengths_or_zero(branch_lengths), log)?;
+  let mut partitions = step_partition_rates(
+    graph,
+    partitions,
+    mode,
+    &branch_lengths_or_zero(branch_lengths),
+    cancel,
+    log,
+  )?;
   if !mode.estimates(&partitions) {
     return Ok(partitions);
   }
@@ -38,14 +47,15 @@ pub(crate) fn step_partition_rates(
   partitions: PartitionSet,
   mode: PartitionRates,
   branch_lengths: &EdgeMap<f64>,
+  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<PartitionSet, Report> {
   let partitions = if mode.estimates(&partitions) {
-    partitions.estimate_rates(graph, branch_lengths, RateRangeEdge::LowerCostEnd, log)?
+    partitions.estimate_rates(graph, branch_lengths, RateRangeEdge::LowerCostEnd, cancel, log)?
   } else {
     partitions
   };
-  partitions.estimate_gamma_shapes(graph, branch_lengths, log)
+  partitions.estimate_gamma_shapes(graph, branch_lengths, cancel, log)
 }
 
 pub(crate) fn fix_equal_rates(
@@ -53,6 +63,7 @@ pub(crate) fn fix_equal_rates(
   partitions: PartitionSet,
   mode: PartitionRates,
   branch_lengths: &EdgeMap<Option<f64>>,
+  cancel: &dyn Cancel,
 ) -> Result<PartitionSet, Report> {
   let equal_rates = vec![1.0; partitions.len()];
   if !mode.fixes_equal(&partitions) || partitions.rates() == equal_rates {
@@ -62,7 +73,7 @@ pub(crate) fn fix_equal_rates(
   partitions.set_rates(&equal_rates)?;
   Ok(
     partitions
-      .marginal_update(graph, &branch_lengths_or_zero(branch_lengths))?
+      .marginal_update(graph, &branch_lengths_or_zero(branch_lengths), cancel)?
       .0,
   )
 }

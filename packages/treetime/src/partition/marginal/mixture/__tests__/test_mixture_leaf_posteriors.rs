@@ -2,6 +2,7 @@
 mod tests {
   use crate::alphabet::alphabet::Alphabet;
   use crate::branch_lengths::branch_lengths_or_zero;
+  use crate::cancel::NoopCancel;
   use crate::gtr::gamma::GammaRates;
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::gtr::partition_model::PartitionModel;
@@ -47,13 +48,13 @@ mod tests {
     let expected = expected_leaf_posterior(&gamma, observed, 0.3);
 
     let dense = DenseReconstruction::seeded(PartitionMarginalDense::new(Alphabet::default(), &graph, &inputs)?, model.clone())
-      .marginal_update(&graph, &branch_lengths)?
+      .marginal_update(&graph, &branch_lengths, &NoopCancel)?
       .0;
     let dense_actual = dense.node_states[&leaf].profile.dis.row(pos).to_owned();
 
-    let (partition, nodes) = create_fitch_partition(&graph, Alphabet::default(), inputs)?.into_marginal_sparse(&graph)?;
+    let (partition, nodes) = create_fitch_partition(&graph, Alphabet::default(), inputs, &NoopCancel)?.into_marginal_sparse(&graph)?;
     let sparse = SparseReconstruction::seeded(partition, model, nodes)
-      .marginal_update(&graph, &branch_lengths)?
+      .marginal_update(&graph, &branch_lengths, &NoopCancel)?
       .0;
     let sparse_actual = sparse
       .leaf_downs()

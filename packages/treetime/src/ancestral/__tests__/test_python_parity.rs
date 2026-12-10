@@ -2,6 +2,7 @@
 mod tests {
   use crate::alphabet::alphabet::{Alphabet, AlphabetName};
   use crate::branch_lengths::branch_lengths_or_zero;
+  use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::gtr::gtr::{GTR, Mu};
   use crate::partition::fitch::passes::create_fitch_partition;
@@ -37,7 +38,7 @@ mod tests {
   ) -> Result<DenseReconstruction, Report> {
     let partition = PartitionMarginalDense::new(alphabet, graph, &leaf_seq_inputs(graph, names, aln.to_vec()))?;
     let recon = DenseReconstruction::seeded(partition, gtr);
-    let (recon, _) = recon.marginal_update(graph, &branch_lengths_or_zero(branch_lengths))?;
+    let (recon, _) = recon.marginal_update(graph, &branch_lengths_or_zero(branch_lengths), &NoopCancel)?;
     Ok(recon)
   }
 
@@ -337,14 +338,15 @@ mod tests {
     let dense_partition =
       PartitionMarginalDense::new(alphabet.clone(), &graph, &leaf_seq_inputs(&graph, &names, aln.clone()))?;
     let dense_recon = DenseReconstruction::seeded(dense_partition, gtr.clone());
-    let (dense_recon, dense_log_lh) = dense_recon.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+    let (dense_recon, dense_log_lh) =
+      dense_recon.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
     let dense_log_lh = dense_log_lh.value();
 
-    let fitch = create_fitch_partition(&graph, alphabet, leaf_seq_inputs(&graph, &names, aln))?;
+    let fitch = create_fitch_partition(&graph, alphabet, leaf_seq_inputs(&graph, &names, aln), &NoopCancel)?;
     let (partition, node_states) = fitch.into_marginal_sparse(&graph)?;
     let sparse_recon = SparseReconstruction::seeded(partition, gtr, node_states);
     let (sparse_recon, sparse_log_lh) =
-      sparse_recon.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+      sparse_recon.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
     let sparse_log_lh = sparse_log_lh.value();
 
     pretty_assert_ulps_eq!(dense_log_lh, sparse_log_lh, epsilon = 1e-10);

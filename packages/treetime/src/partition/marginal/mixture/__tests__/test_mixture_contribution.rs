@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+  use crate::cancel::NoopCancel;
   use crate::gtr::gamma::GAMMA_SHAPE_MIN;
   use crate::optimize::dispatch::optimize_edge_lengths;
   use crate::optimize::indel::IndelPolicy;
@@ -36,7 +37,7 @@ mod tests {
     let full = |edge_key, length: f64| -> Result<f64, Report> {
       let mut lengths = fixture.branch_lengths.clone();
       lengths.insert(edge_key, length);
-      Ok(set.clone().marginal_update(&fixture.graph, &lengths)?.1.value())
+      Ok(set.clone().marginal_update(&fixture.graph, &lengths, &NoopCancel)?.1.value())
     };
     let edges = fixture.graph.get_edges().map(|edge| edge.key()).collect_vec();
 
@@ -72,13 +73,13 @@ mod tests {
     let partition = set.iter().next().expect("set has one partition");
     let mut lengths: EdgeMap<Option<f64>> = fixture.branch_lengths.iter().map(|(key, &length)| (key, Some(length))).collect();
     let indels = IndelPolicy::Exclude.edge_indels(&fixture.graph, &set, &lengths)?;
-    optimize_edge_lengths(&fixture.graph, set.total_length(), &set, &indels, method, &mut lengths)?;
+    optimize_edge_lengths(&fixture.graph, set.total_length(), &set, &indels, method, &mut lengths, &NoopCancel)?;
 
     let root = fixture.graph.root_key()?;
     let full = |edge_key, length: f64| -> Result<f64, Report> {
       let mut other = fixture.branch_lengths.clone();
       other.insert(edge_key, length);
-      Ok(set.clone().marginal_update(&fixture.graph, &other)?.1.value())
+      Ok(set.clone().marginal_update(&fixture.graph, &other, &NoopCancel)?.1.value())
     };
     let gains = fixture
       .graph
@@ -98,6 +99,7 @@ mod tests {
   }
 
   mod helpers {
+    use crate::cancel::NoopCancel;
     pub(super) const CATEGORIES: usize = 4;
     use crate::gtr::gamma::GammaRates;
     use crate::gtr::partition_model::PartitionModel;
@@ -124,12 +126,12 @@ mod tests {
       let set = match representation {
         Representation::Dense => PartitionSet::Dense(vec![
           DenseReconstruction::seeded(fixture.dense.clone(), model)
-            .marginal_update(&fixture.graph, &fixture.branch_lengths)?
+            .marginal_update(&fixture.graph, &fixture.branch_lengths, &NoopCancel)?
             .0,
         ]),
         Representation::Sparse => PartitionSet::Sparse(vec![
           SparseReconstruction::seeded(fixture.sparse.clone(), model, fixture.sparse_nodes.clone())
-            .marginal_update(&fixture.graph, &fixture.branch_lengths)?
+            .marginal_update(&fixture.graph, &fixture.branch_lengths, &NoopCancel)?
             .0,
         ]),
       };

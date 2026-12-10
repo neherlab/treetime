@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
   use crate::branch_lengths::branch_lengths_or_zero;
+  use crate::cancel::NoopCancel;
   use crate::optimize::__tests__::test_convergence::test_convergence_support::tests::{
     TREE_NEWICK, setup_dense_reconstruction, setup_reconstruction, simple_alignment,
   };
@@ -42,7 +43,7 @@ mod tests {
       .indels = vec![deletion((0, 3), Seq::try_from_str("ACG")?)];
 
     let (reconstruction, sparse_lh) =
-      reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+      reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
     let sparse_lh = sparse_lh.value();
     let indel_lh = manual_total_indel_log_lh(&graph, &reconstruction, &branch_lengths);
     let expected_total_lh = sparse_lh + indel_lh;
@@ -62,6 +63,7 @@ mod tests {
       },
       branch_lengths,
       names_tt_5,
+      &NoopCancel,
       &NoopProgress,
     )?;
 
@@ -97,6 +99,7 @@ mod tests {
       },
       branch_lengths,
       names_tt_4,
+      &NoopCancel,
       &NoopProgress,
     )?;
 
@@ -137,6 +140,7 @@ mod tests {
       },
       branch_lengths,
       names,
+      &NoopCancel,
       &log,
     )?;
 
@@ -173,6 +177,7 @@ mod tests {
       },
       branch_lengths,
       names_tt_3,
+      &NoopCancel,
       &NoopProgress,
     )?;
 
@@ -205,6 +210,7 @@ mod tests {
       },
       branch_lengths,
       names_tt_2,
+      &NoopCancel,
       &NoopProgress,
     )?;
 
@@ -232,7 +238,7 @@ mod tests {
       .indels = vec![deletion((0, 3), Seq::try_from_str("ACG")?)];
 
     let (reconstruction, initial_sparse_lh) =
-      reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+      reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
     let initial_lh = initial_sparse_lh.value() + manual_total_indel_log_lh(&graph, &reconstruction, &branch_lengths);
 
     let names_tt_1 = names.clone();
@@ -250,13 +256,15 @@ mod tests {
       },
       branch_lengths,
       names_tt_1,
+      &NoopCancel,
       &NoopProgress,
     )?;
     let branch_lengths = result.branch_lengths;
 
-    let (reconstruction, final_sparse_lh) = result
-      .partitions
-      .marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+    let (reconstruction, final_sparse_lh) =
+      result
+        .partitions
+        .marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
     let final_lh = final_sparse_lh.value() + manual_total_indel_log_lh(&graph, &reconstruction, &branch_lengths);
 
     assert!(
@@ -307,6 +315,7 @@ mod tests {
       },
       start_branch_lengths.clone(),
       names.clone(),
+      &NoopCancel,
       &NoopProgress,
     )?;
 

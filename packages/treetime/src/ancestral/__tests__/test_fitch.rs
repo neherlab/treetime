@@ -2,6 +2,7 @@
 pub(super) mod tests {
   use crate::alphabet::alphabet::Alphabet;
   use crate::ancestral::fitch::ancestral_reconstruction_fitch;
+  use crate::cancel::NoopCancel;
   use crate::o;
   use crate::partition::fitch::partition::PartitionFitch;
   use crate::partition::fitch::passes::{attach_seqs_to_graph, compress_sequences, fitch_backward, fitch_forward};
@@ -77,7 +78,7 @@ pub(super) mod tests {
       edges: keymap! {},
       inheritance: Inheritance::ALL,
     };
-    let partition = compress_sequences(&graph, partition, leaf_seq_inputs(&graph, &names, aln))?;
+    let partition = compress_sequences(&graph, partition, leaf_seq_inputs(&graph, &names, aln), &NoopCancel)?;
     let mut partitions_parsimony = [partition];
 
     let mut actual = BTreeMap::new();
@@ -153,7 +154,7 @@ pub(super) mod tests {
       edges: keymap! {},
       inheritance: Inheritance::ALL,
     };
-    let partition = compress_sequences(&graph, partition, leaf_seq_inputs(&graph, &names, aln))?;
+    let partition = compress_sequences(&graph, partition, leaf_seq_inputs(&graph, &names, aln), &NoopCancel)?;
     let mut partitions_parsimony = [partition];
 
     let mut actual = BTreeMap::new();
@@ -204,7 +205,7 @@ pub(super) mod tests {
       edges: keymap! {},
       inheritance: Inheritance::ALL,
     };
-    let partition = compress_sequences(&graph, partition, leaf_seq_inputs(&graph, &names, aln))?;
+    let partition = compress_sequences(&graph, partition, leaf_seq_inputs(&graph, &names, aln), &NoopCancel)?;
     let actual = get_internal_sequences(&graph, &names, &partition);
     let expected = btreemap! {
       o!("AB") => o!("GCGTACGT"),
@@ -251,7 +252,7 @@ pub(super) mod tests {
       edges: keymap! {},
       inheritance: Inheritance::ALL,
     };
-    let partition = compress_sequences(&graph, partition, leaf_seq_inputs(&graph, &names, aln))?;
+    let partition = compress_sequences(&graph, partition, leaf_seq_inputs(&graph, &names, aln), &NoopCancel)?;
 
     let actual_subs = collect_edge_subs(&graph, &names, &partition);
     let expected_subs = btreemap! {
@@ -315,7 +316,7 @@ pub(super) mod tests {
       edges: keymap! {},
       inheritance: Inheritance::ALL,
     };
-    let partition = compress_sequences(&graph, partition, leaf_seq_inputs(&graph, &names, aln))?;
+    let partition = compress_sequences(&graph, partition, leaf_seq_inputs(&graph, &names, aln), &NoopCancel)?;
 
     let actual_subs = collect_edge_subs(&graph, &names, &partition);
     let expected_subs = btreemap! {
@@ -383,7 +384,7 @@ pub(super) mod tests {
       edges: keymap! {},
       inheritance: Inheritance::ALL,
     };
-    let partition = compress_sequences(&graph, partition, leaf_seq_inputs(&graph, &names, aln))?;
+    let partition = compress_sequences(&graph, partition, leaf_seq_inputs(&graph, &names, aln), &NoopCancel)?;
 
     let actual_subs = collect_edge_subs(&graph, &names, &partition);
     let expected_subs = btreemap! {
@@ -449,7 +450,7 @@ pub(super) mod tests {
     };
 
     let partition = attach_seqs_to_graph(&graph, partition, leaf_seq_inputs(&graph, &names, aln))?;
-    let partition = fitch_backward(&graph, partition)?;
+    let partition = fitch_backward(&graph, partition, &NoopCancel)?;
 
     {
       let variable_positions = get_root_variable_positions(&graph, &partition);
@@ -477,7 +478,7 @@ pub(super) mod tests {
       assert!(!cd_vars.is_empty(), "CD should have variable positions");
     }
 
-    let partition = fitch_forward(&graph, partition)?;
+    let partition = fitch_forward(&graph, partition, &NoopCancel)?;
 
     {
       let variable_positions = get_root_variable_positions(&graph, &partition);

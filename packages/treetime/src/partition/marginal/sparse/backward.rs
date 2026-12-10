@@ -1,4 +1,5 @@
 use crate::alphabet::alphabet::Alphabet;
+use crate::cancel::Cancel;
 use crate::gtr::gtr::GTR;
 use crate::hacks::fix_branch_length::fix_branch_length;
 use crate::partition::marginal::shared::update::MarginalBackward;
@@ -35,16 +36,18 @@ pub(crate) fn process_backward_indexed(
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
   node_states: &NodeMap<SparseNodeState>,
+  cancel: &dyn Cancel,
 ) -> Result<MarginalBackward<SparseNodeState, SparseEdgeBackward>, Report> {
   let schedule = GraphSchedule::new(graph)?;
   let inheritance = &partition.inheritance;
   inheritance.require_one_parent(&schedule)?;
-  let sequences = fitch_node_sequences(partition, &schedule, node_states)?;
+  let sequences = fitch_node_sequences(partition, &schedule, node_states, cancel)?;
   let pass = SparseBackwardPass {
     schedule: &schedule,
     partition,
     gtr,
     branch_lengths,
+    cancel,
   };
   let edges = partition.obs_edges.iter().collect();
   let outputs = schedule.scan_up(
@@ -66,6 +69,7 @@ struct SparseBackwardPass<'a> {
   partition: &'a PartitionMarginalSparse,
   gtr: &'a GTR,
   branch_lengths: &'a EdgeMap<f64>,
+  cancel: &'a dyn Cancel,
 }
 
 impl SparseBackwardPass<'_> {
@@ -76,6 +80,7 @@ impl SparseBackwardPass<'_> {
     edge_obs: Option<&SparseEdgeObs>,
     children: &[SparseBackwardOutput],
   ) -> Result<(SparseBackwardOutput, SparseBackwardOutput), Report> {
+    self.cancel.check()?;
     let partition = self.partition;
     let gtr = self.gtr;
     let obs = &partition.obs_nodes[&key];

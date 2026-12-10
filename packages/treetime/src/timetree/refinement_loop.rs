@@ -44,8 +44,16 @@ pub(crate) fn run_refinement_loop(
       round_models(&mut coalescent, previous, state.clock_model.clock_rate(), log)?;
 
     let iteration_clock = IterationClock::of(&state.clock_model);
-    let (next_state, outcome) = refinement_round(inputs, merger_rate.as_ref(), prior.as_ref(), state, &mut rng, log)
-      .wrap_err_with(|| format!("When running round {i}"))?;
+    let (next_state, outcome) = refinement_round(
+      inputs,
+      merger_rate.as_ref(),
+      prior.as_ref(),
+      state,
+      &mut rng,
+      cancel,
+      log,
+    )
+    .wrap_err_with(|| format!("When running round {i}"))?;
     state = next_state;
     current = current_expectation(&coalescent, &state)?;
     if let (Some(lineages), Some(current), true) = (&mut coalescent.lineages, &current, outcome.topology.changed()) {

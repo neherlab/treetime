@@ -1,3 +1,4 @@
+use crate::cancel::Cancel;
 use crate::gtr::brent_bracketed::BrentBracketed;
 use crate::gtr::expanding_bracket::{
   Minimum, MinimumAt, OuterCosts, RangeEnd, STEP_GROWTH, SearchRange, minimize_with_expanding_bracket,
@@ -41,6 +42,10 @@ const CURVED_COST_REL_TOL: f64 = 1e-4;
 
 const MAX_RATE_SEARCHES: usize = 3;
 
+#[expect(
+  clippy::too_many_arguments,
+  reason = "the partition, model and data come from the caller, and the cancellation and log sinks are run services of the caller; no type holds both groups"
+)]
 pub(crate) fn refine_gtr<P: TransitionCounts>(
   partition: &P,
   gtr: GTR,
@@ -48,12 +53,13 @@ pub(crate) fn refine_gtr<P: TransitionCounts>(
   refinement: &GtrRefinement,
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
+  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<(GTR, MarginalUpdate<P::Node, P::Backward, P::Forward, P::Estimate>), Report>
 where
   P::Node: Clone,
 {
-  let mut counted = partition.marginal_update(&gtr, graph, branch_lengths, input)?;
+  let mut counted = partition.marginal_update(&gtr, graph, branch_lengths, input, cancel)?;
   progress_info!(
     log,
     "GTR refinement: initial log likelihood = {:.4}",
@@ -73,7 +79,13 @@ where
     )?;
     gtr = infer_gtr(&counts, &refinement.inference, gtr.pi().len(), log)?;
     if rated.is_none() {
-      counted = partition.marginal_update(&gtr, graph, branch_lengths, P::backward_input(&counted.node_states))?;
+      counted = partition.marginal_update(
+        &gtr,
+        graph,
+        branch_lengths,
+        P::backward_input(&counted.node_states),
+        cancel,
+      )?;
       debug!(
         "GTR refinement: log likelihood under the first fitted model = {:.4}",
         counted.log_lh.value()
@@ -87,6 +99,7 @@ where
       graph,
       branch_lengths,
       RateRangeEdge::KeepStart,
+      cancel,
       log,
     )?;
     gtr = rated_gtr;
@@ -104,7 +117,7 @@ where
   }
 
   let nodes = rated.as_ref().map_or(&counted.node_states, |rated| &rated.nodes);
-  let update = partition.marginal_update(&gtr, graph, branch_lengths, P::backward_input(nodes))?;
+  let update = partition.marginal_update(&gtr, graph, branch_lengths, P::backward_input(nodes), cancel)?;
   log_final(&gtr, update.log_lh, log);
   Ok((gtr, update))
 }
@@ -116,6 +129,10 @@ pub(crate) struct GtrRefinement {
   pub(crate) sampling_bias_correction: Option<f64>,
 }
 
+#[expect(
+  clippy::too_many_arguments,
+  reason = "the partition, model and data come from the caller, and the cancellation and log sinks are run services of the caller; no type holds both groups"
+)]
 pub(crate) fn rate_step<P: MarginalPasses>(
   partition: &P,
   gtr: GTR,
@@ -123,16 +140,21 @@ pub(crate) fn rate_step<P: MarginalPasses>(
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
   range_edge: RateRangeEdge,
+  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<RateStepResult<P>, Report> {
-  let choice = estimate_gtr_rate(partition, &gtr, nodes, graph, branch_lengths, range_edge, log)?;
+  let choice = estimate_gtr_rate(partition, &gtr, nodes, graph, branch_lengths, range_edge, cancel, log)?;
   let mut gtr = gtr;
   gtr.set_mu(choice.mu)?;
   let MarginalBackward { node_states, backward } =
-    partition.marginal_backward(&gtr, graph, branch_lengths, &P::fresh_backward_input(nodes))?;
+    partition.marginal_backward(&gtr, graph, branch_lengths, &P::fresh_backward_input(nodes), cancel)?;
   Ok((gtr, node_states, backward))
 }
 
+#[expect(
+  clippy::too_many_arguments,
+  reason = "the partition, model and data come from the caller, and the cancellation and log sinks are run services of the caller; no type holds both groups"
+)]
 pub(crate) fn estimate_gtr_rate<P: MarginalPasses>(
   partition: &P,
   gtr: &GTR,
@@ -140,12 +162,13 @@ pub(crate) fn estimate_gtr_rate<P: MarginalPasses>(
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
   range_edge: RateRangeEdge,
+  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<RateChoice, Report> {
   search_rate(gtr.mu(), None, range_edge, log, |mu| {
     let mut candidate = gtr.clone();
     candidate.set_mu(mu)?;
-    Ok(-gtr_log_lh(partition, &candidate, nodes, graph, branch_lengths)?.value())
+    Ok(-gtr_log_lh(partition, &candidate, nodes, graph, branch_lengths, cancel)?.value())
   })
 }
 
@@ -155,9 +178,10 @@ pub(crate) fn gtr_log_lh<P: MarginalPasses>(
   nodes: &NodeMap<P::Node>,
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
+  cancel: &dyn Cancel,
 ) -> Result<LogLh, Report> {
   let MarginalBackward { node_states, .. } =
-    partition.marginal_backward(gtr, graph, branch_lengths, &P::fresh_backward_input(nodes))?;
+    partition.marginal_backward(gtr, graph, branch_lengths, &P::fresh_backward_input(nodes), cancel)?;
   partition.root_log_lh(graph, &node_states)
 }
 

@@ -1,4 +1,5 @@
 use crate::alphabet::alphabet::AlphabetName;
+use crate::cancel::NoopCancel;
 use crate::gtr::gamma::NO_RATE_VARIATION;
 use crate::gtr::get_gtr::GtrModel;
 use crate::partition::create::Representation;
@@ -60,6 +61,7 @@ pub(crate) fn codon_partition_set(
     partitions,
     &share_groups,
     branch_lengths,
+    &NoopCancel,
     &NoopProgress,
   )
 }
@@ -90,6 +92,7 @@ pub(crate) fn ranged_partition_set(
     partitions,
     &share_groups,
     branch_lengths,
+    &NoopCancel,
     &NoopProgress,
   )
 }

@@ -1,3 +1,4 @@
+use crate::cancel::Cancel;
 use crate::partition::marginal::reconstruction::ReconstructionRef;
 use crate::partition::set::PartitionSet;
 use crate::progress::LogSink;
@@ -21,9 +22,10 @@ pub(crate) fn fit_rates_at_unit_mean(
   graph: &Graph,
   mut partitions: PartitionSet,
   branch_lengths: &EdgeMap<f64>,
+  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<PartitionSet, Report> {
-  let fit = RateProblem::new(&partitions, graph, branch_lengths)?
+  let fit = RateProblem::new(&partitions, graph, branch_lengths, cancel)?
     .solve()
     .wrap_err("When fitting the relative rates of the partitions under a site-weighted mean of 1")?;
   if fit.gain > GAIN_WARNING {
@@ -58,10 +60,16 @@ struct RateProblem<'a> {
   total_sites: f64,
   graph: &'a Graph,
   branch_lengths: &'a EdgeMap<f64>,
+  cancel: &'a dyn Cancel,
 }
 
 impl<'a> RateProblem<'a> {
-  fn new(partitions: &'a PartitionSet, graph: &'a Graph, branch_lengths: &'a EdgeMap<f64>) -> Result<Self, Report> {
+  fn new(
+    partitions: &'a PartitionSet,
+    graph: &'a Graph,
+    branch_lengths: &'a EdgeMap<f64>,
+    cancel: &'a dyn Cancel,
+  ) -> Result<Self, Report> {
     let partitions = partitions.iter().collect_vec();
     let sites = partitions
       .iter()
@@ -77,6 +85,7 @@ impl<'a> RateProblem<'a> {
       total_sites,
       graph,
       branch_lengths,
+      cancel,
     })
   }
 
@@ -164,7 +173,11 @@ impl<'a> RateProblem<'a> {
   }
 
   fn log_lh(&self, partition: ReconstructionRef<'_>, rate: f64) -> Result<f64, Report> {
-    Ok(partition.rate_log_lh(rate, self.graph, self.branch_lengths)?.value())
+    Ok(
+      partition
+        .rate_log_lh(rate, self.graph, self.branch_lengths, self.cancel)?
+        .value(),
+    )
   }
 }
 

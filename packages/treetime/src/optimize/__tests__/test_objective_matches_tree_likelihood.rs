@@ -85,6 +85,7 @@ mod tests {
 
   mod helpers {
     use crate::alphabet::alphabet::{Alphabet, AlphabetName};
+    use crate::cancel::NoopCancel;
     use crate::gtr::gtr::{GTR, Mu};
     use crate::partition::fitch::passes::create_fitch_partition;
     use crate::partition::marginal::dense::partition::PartitionMarginalDense;
@@ -113,7 +114,10 @@ mod tests {
       pub(super) fn log_lh_with_branch_length(&self, key: GraphEdgeKey, t: f64) -> Result<f64, Report> {
         let mut changed = self.branch_lengths.clone();
         changed.insert(key, t);
-        let (_, log_lh) = self.reconstruction.clone().marginal_update(&self.graph, &changed)?;
+        let (_, log_lh) = self
+          .reconstruction
+          .clone()
+          .marginal_update(&self.graph, &changed, &NoopCancel)?;
         Ok(log_lh.value())
       }
     }
@@ -159,13 +163,13 @@ mod tests {
       let inputs = leaf_seq_inputs(&graph, &names, aln);
       let reconstruction = if sparse {
         let (partition, node_states) =
-          create_fitch_partition(&graph, alphabet, inputs)?.into_marginal_sparse(&graph)?;
+          create_fitch_partition(&graph, alphabet, inputs, &NoopCancel)?.into_marginal_sparse(&graph)?;
         PartitionSet::Sparse(vec![SparseReconstruction::seeded(partition, gtr, node_states)])
       } else {
         let partition = PartitionMarginalDense::new(alphabet, &graph, &inputs)?;
         PartitionSet::Dense(vec![DenseReconstruction::seeded(partition, gtr)])
       };
-      let (reconstruction, log_lh_0) = reconstruction.marginal_update(&graph, &branch_lengths)?;
+      let (reconstruction, log_lh_0) = reconstruction.marginal_update(&graph, &branch_lengths, &NoopCancel)?;
 
       Ok(SkewedPiTree {
         graph,

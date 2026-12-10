@@ -17,9 +17,11 @@ pub enum ExistingBranchLengths {
   Overwrite,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, SmartDefault)]
 pub struct OptimizeLoopSettings {
+  #[default = 10]
   pub max_iter: usize,
+  #[default = 0.1]
   pub dp: f64,
   pub damping: f64,
   pub opt_method: BranchOptMethod,

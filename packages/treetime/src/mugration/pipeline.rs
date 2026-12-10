@@ -130,7 +130,8 @@ pub fn run(
     sampling_bias_correction: params.sampling_bias_correction,
   };
   let (gtr, MarginalUpdate { node_states, .. }) =
-    refine_gtr(&partition, gtr, &(), &refinement, &graph, &branch_lengths, log).map_err(OperationError::classify)?;
+    refine_gtr(&partition, gtr, &(), &refinement, &graph, &branch_lengths, cancel, log)
+      .map_err(OperationError::classify)?;
 
   let posteriors = partition
     .state_posteriors(&graph, &node_states)

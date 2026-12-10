@@ -1,3 +1,4 @@
+use crate::cancel::Cancel;
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::reconstruct::parsimony_seq;
 use crate::partition::storage::sparse::SparseNodeState;
@@ -13,6 +14,7 @@ pub(crate) fn fitch_node_sequences(
   partition: &PartitionMarginalSparse,
   schedule: &GraphSchedule<'_>,
   node_states: &NodeMap<SparseNodeState>,
+  cancel: &dyn Cancel,
 ) -> Result<NodeMap<Arc<Seq>>, Report> {
   let inheritance = &partition.inheritance;
   let nodes = node_states.iter().map(|(key, node)| (key, &node.sequence)).collect();
@@ -20,6 +22,7 @@ pub(crate) fn fitch_node_sequences(
   let outputs = schedule.scan_down(
     inheritance.join_parent_edge(schedule, nodes, edges),
     |key, (sequence, edge_obs), parents: PerEdge<Option<Arc<Seq>>>| {
+      cancel.check()?;
       let Some(sequence) = sequence else {
         return Ok((None, None));
       };

@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
   use crate::branch_lengths::branch_lengths_or_zero;
+  use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::GtrModel;
   use crate::optimize::indel::IndelPolicy;
   use crate::optimize::loop_history::TopologyHistory;
@@ -202,12 +203,19 @@ mod tests {
       PartitionRates::Estimate,
       &mut current_branch_lengths,
       Some(&mut indels),
+      &NoopCancel,
       &NoopProgress,
     )?;
     assert_ne!(recorded.0, partitions.rates());
 
     let best = history.into_best().expect("the first iteration is recorded");
-    let partitions = best.restore(&graph, partitions, &mut current_branch_lengths, &mut indels)?;
+    let partitions = best.restore(
+      &graph,
+      partitions,
+      &mut current_branch_lengths,
+      &mut indels,
+      &NoopCancel,
+    )?;
     assert_eq!(
       recorded,
       (
@@ -243,11 +251,11 @@ mod tests {
     }
     assert_ne!(vec![1.0, 1.0], partitions.rates());
 
-    let partitions = fix_equal_rates(&graph, partitions, PartitionRates::Equal, &branch_lengths)?;
+    let partitions = fix_equal_rates(&graph, partitions, PartitionRates::Equal, &branch_lengths, &NoopCancel)?;
 
     let (fresh, fresh_log_lh) = partitions
       .clone()
-      .marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+      .marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
     assert_eq!(vec![1.0, 1.0], fresh.rates());
     pretty_assert_abs_diff_eq!(
       fresh_log_lh.value(),
@@ -469,7 +477,7 @@ mod tests {
       };
       let branch_lengths = branch_lengths_or_zero(&parse.branch_lengths);
       let partitions = whole_alignment_set(representation, model, &parse.graph, sources, &branch_lengths)?;
-      let (partitions, _) = partitions.marginal_update(&parse.graph, &branch_lengths)?;
+      let (partitions, _) = partitions.marginal_update(&parse.graph, &branch_lengths, &NoopCancel)?;
       Ok(SmallSet {
         graph: parse.graph,
         names,
@@ -496,9 +504,10 @@ mod tests {
       branch_lengths: &EdgeMap<Option<f64>>,
       indels: &EdgeIndels,
     ) -> Result<f64, Report> {
-      let (partitions, log_lh) = partitions
-        .clone()
-        .marginal_update(graph, &branch_lengths_or_zero(branch_lengths))?;
+      let (partitions, log_lh) =
+        partitions
+          .clone()
+          .marginal_update(graph, &branch_lengths_or_zero(branch_lengths), &NoopCancel)?;
       let indel_log_lh = indels
         .recount(graph, &partitions)?
         .total_log_lh(graph, branch_lengths)?;
@@ -528,7 +537,7 @@ mod tests {
         &input_branch_lengths,
       )?;
       partitions.set_rates(&[start_rate, start_rate])?;
-      let (partitions, _) = partitions.marginal_update(&parse.graph, &input_branch_lengths)?;
+      let (partitions, _) = partitions.marginal_update(&parse.graph, &input_branch_lengths, &NoopCancel)?;
       let mut branch_lengths = parse.branch_lengths;
       let partitions = update_partition_rates(
         &parse.graph,
@@ -536,6 +545,7 @@ mod tests {
         PartitionRates::Estimate,
         &mut branch_lengths,
         None,
+        &NoopCancel,
         &NoopProgress,
       )?;
       Ok(RateStep {

@@ -1,4 +1,5 @@
 use crate::alphabet::alphabet::{Alphabet, AlphabetName};
+use crate::cancel::Cancel;
 use crate::gtr::gamma::{GammaRates, INITIAL_GAMMA_SHAPE};
 use crate::gtr::get_gtr::{GtrModel, log_gtr};
 use crate::gtr::gtr::GTR;
@@ -26,7 +27,7 @@ use treetime_utils::{make_error, make_internal_error, make_internal_report};
 
 #[expect(
   clippy::too_many_arguments,
-  reason = "the partition takes its representation, model, rate rule and gamma category count, and its data (graph, alphabet, leaf inputs, branch lengths) and the log sink as separate values; no type holds them together"
+  reason = "the partition takes its representation, model, rate rule and gamma category count, and its data (graph, alphabet, leaf inputs, branch lengths) and the cancellation and log sinks as separate values; no type holds them together"
 )]
 pub(crate) fn build_marginal_partition(
   representation: Representation,
@@ -37,6 +38,7 @@ pub(crate) fn build_marginal_partition(
   alphabet: Alphabet,
   node_inputs: NodeMap<NodeSeqInput>,
   branch_lengths: &EdgeMap<f64>,
+  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<MarginalReconstruction, Report> {
   let input = PartitionInput {
@@ -47,7 +49,7 @@ pub(crate) fn build_marginal_partition(
     alphabet,
     nodes: node_inputs,
   };
-  build_marginal_partitions(representation, vec![input], &[], graph, branch_lengths, log)?
+  build_marginal_partitions(representation, vec![input], &[], graph, branch_lengths, cancel, log)?
     .pop()
     .ok_or_else(|| make_internal_report!("Building one partition returned no reconstruction"))
 }
@@ -58,11 +60,12 @@ pub(crate) fn build_marginal_partitions(
   share_groups: &[ShareGroup],
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
+  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<Vec<MarginalReconstruction>, Report> {
   let prepared = inputs
     .into_iter()
-    .map(|input| PreparedPartition::new(representation, input, graph))
+    .map(|input| PreparedPartition::new(representation, input, graph, cancel))
     .collect::<Result<Vec<_>, Report>>()?;
   let gtrs = fit_models(&prepared, share_groups, graph, branch_lengths, log)?;
   izip!(0.., prepared, gtrs)
@@ -98,6 +101,10 @@ pub(crate) fn segment_inheritances<'l>(
     .collect()
 }
 
+#[expect(
+  clippy::too_many_arguments,
+  reason = "the partition takes its model and rate rule, its data (graph, alphabet, leaf inputs, branch lengths) and the cancellation and log sinks as separate values; no type holds them together"
+)]
 pub(crate) fn build_sparse_reconstruction(
   model: &GtrModel,
   rate: RateRule,
@@ -105,9 +112,10 @@ pub(crate) fn build_sparse_reconstruction(
   alphabet: Alphabet,
   node_inputs: NodeMap<NodeSeqInput>,
   branch_lengths: &EdgeMap<f64>,
+  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<SparseReconstruction, Report> {
-  let fitch = create_fitch_partition(graph, alphabet, node_inputs)?;
+  let fitch = create_fitch_partition(graph, alphabet, node_inputs, cancel)?;
   sparse_from_fitch(model, rate, fitch, graph, branch_lengths, log)
 }
 
@@ -192,7 +200,12 @@ struct PreparedPartition<'a> {
 }
 
 impl<'a> PreparedPartition<'a> {
-  fn new(representation: Representation, input: PartitionInput<'a>, graph: &Graph) -> Result<Self, Report> {
+  fn new(
+    representation: Representation,
+    input: PartitionInput<'a>,
+    graph: &Graph,
+    cancel: &dyn Cancel,
+  ) -> Result<Self, Report> {
     let PartitionInput {
       model,
       rate,
@@ -202,11 +215,15 @@ impl<'a> PreparedPartition<'a> {
       nodes,
     } = input;
     let data = match representation {
-      Representation::Sparse => {
-        PreparedData::Sparse(create_inherited_fitch_partition(graph, inheritance, alphabet, nodes)?)
-      },
+      Representation::Sparse => PreparedData::Sparse(create_inherited_fitch_partition(
+        graph,
+        inheritance,
+        alphabet,
+        nodes,
+        cancel,
+      )?),
       Representation::Dense if model.is_infer() => PreparedData::DenseFitch(
-        create_inherited_fitch_partition(graph, inheritance, alphabet, nodes.clone())?,
+        create_inherited_fitch_partition(graph, inheritance, alphabet, nodes.clone(), cancel)?,
         nodes,
       ),
       Representation::Dense => PreparedData::Dense(alphabet, nodes, inheritance),

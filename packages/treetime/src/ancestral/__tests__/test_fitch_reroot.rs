@@ -3,6 +3,7 @@ mod tests {
   use crate::alphabet::alphabet::{Alphabet, AlphabetName};
   use crate::ancestral::__tests__::test_fitch::tests::helpers::*;
   use crate::branch_lengths::branch_lengths_or_zero;
+  use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::partition::fitch::partition::PartitionFitch;
   use crate::partition::fitch::passes::compress_sequences;
@@ -62,7 +63,7 @@ mod tests {
       edges: keymap! {},
       inheritance: Inheritance::ALL,
     };
-    let fitch = compress_sequences(&graph, fitch, leaf_seq_inputs(&graph, &names, aln))?;
+    let fitch = compress_sequences(&graph, fitch, leaf_seq_inputs(&graph, &names, aln), &NoopCancel)?;
 
     let gtr = jc69(JC69Params {
       alphabet: AlphabetName::Nuc,
@@ -257,7 +258,7 @@ mod tests {
       edges: keymap! {},
       inheritance: Inheritance::ALL,
     };
-    let fitch = compress_sequences(&graph, fitch, leaf_seq_inputs(&graph, &names, aln))?;
+    let fitch = compress_sequences(&graph, fitch, leaf_seq_inputs(&graph, &names, aln), &NoopCancel)?;
 
     let gtr = jc69(JC69Params {
       alphabet: AlphabetName::Nuc,
@@ -392,7 +393,7 @@ mod tests {
       edges: keymap! {},
       inheritance: Inheritance::ALL,
     };
-    let fitch = compress_sequences(&graph, fitch, leaf_seq_inputs(&graph, &names, aln))?;
+    let fitch = compress_sequences(&graph, fitch, leaf_seq_inputs(&graph, &names, aln), &NoopCancel)?;
 
     let gtr = jc69(JC69Params {
       alphabet: AlphabetName::Nuc,
@@ -401,7 +402,7 @@ mod tests {
     let (partition, node_states) = fitch.into_marginal_sparse(&graph)?;
     let recon = SparseReconstruction::seeded(partition, gtr, node_states);
 
-    let (recon, _) = recon.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+    let (recon, _) = recon.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
 
     let old_root_key = graph.get_exactly_one_root()?.key();
     let ab_key = find_node_key_by_name(&graph, &names, "AB").expect("AB node not found");
@@ -435,7 +436,7 @@ mod tests {
 
     let recon = reroot_sparse(vec![recon], &changes)?.remove(0);
 
-    let (recon, _) = recon.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+    let (recon, _) = recon.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
 
     let root_edge_totals: Vec<(_, usize)> = graph
       .get_edges()

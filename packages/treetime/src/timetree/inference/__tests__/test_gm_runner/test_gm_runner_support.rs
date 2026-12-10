@@ -2,6 +2,7 @@
 pub(super) mod support {
   use crate::alphabet::alphabet::Alphabet;
   use crate::branch_lengths::branch_lengths_or_zero;
+  use crate::cancel::NoopCancel;
   use crate::clock::clock_model::ClockModel;
   use crate::clock::clock_regression::{ClockFitParams, ClockTree, fit_clock_model};
   use crate::clock::clock_state::ClockInputs;
@@ -189,7 +190,8 @@ pub(super) mod support {
       .map(AlignmentRecord::from)
       .collect_vec();
     let reconstruction = marginal_reconstruction(&graph, &names, aln, mode)?;
-    let (partition, _) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+    let (partition, _) =
+      reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
 
     let times = given_times(&graph, &constraints)?;
     let clock_estimate_inputs = ClockInputs::from_times(&graph, &times);
@@ -251,7 +253,7 @@ pub(super) mod support {
         gtr,
       )]),
       SequenceMode::Sparse => {
-        let fitch = create_fitch_partition(graph, ALPHABET.clone(), leaf_inputs)?;
+        let fitch = create_fitch_partition(graph, ALPHABET.clone(), leaf_inputs, &NoopCancel)?;
         let (partition, node_states) = fitch.into_marginal_sparse(graph)?;
         PartitionSet::Sparse(vec![SparseReconstruction::seeded(partition, gtr, node_states)])
       },

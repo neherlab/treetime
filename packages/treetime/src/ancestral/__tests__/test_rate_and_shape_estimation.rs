@@ -135,6 +135,7 @@ mod tests {
     use crate::alphabet::alphabet::Alphabet;
     use crate::ancestral::rates::estimate_rates_and_shapes;
     use crate::branch_lengths::branch_lengths_or_zero;
+    use crate::cancel::NoopCancel;
     use crate::gtr::gamma::GammaRates;
     use crate::gtr::gamma_shape::optimize_gamma_shape;
     use crate::gtr::get_gtr::{GtrModel, JC69Params};
@@ -296,6 +297,7 @@ mod tests {
         &share_groups,
         &parse.graph,
         &branch_lengths,
+        &NoopCancel,
         &NoopProgress,
       )?;
       let estimated = case
@@ -313,6 +315,7 @@ mod tests {
         &labels,
         &parse.graph,
         &branch_lengths,
+        &NoopCancel,
         &log,
       )?;
       Ok(Estimated {
@@ -329,7 +332,7 @@ mod tests {
         .map(|&index| estimated.reconstructions[index].view())
         .collect_vec();
       let log_lh = |member: usize, candidate: &PartitionModel| {
-        views[member].mixture_log_lh(candidate, &estimated.graph, &estimated.branch_lengths)
+        views[member].mixture_log_lh(candidate, &estimated.graph, &estimated.branch_lengths, &NoopCancel)
       };
       let models = views.iter().map(|view| view.model().clone()).collect_vec();
       let at_final = izip!(0.., &models)

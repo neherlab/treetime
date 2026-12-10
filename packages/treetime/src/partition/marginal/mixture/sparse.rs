@@ -1,4 +1,5 @@
 use crate::alphabet::alphabet::Alphabet;
+use crate::cancel::Cancel;
 use crate::gtr::gtr::GTR;
 use crate::gtr::partition_model::PartitionModel;
 use crate::partition::marginal::mixture::site_log_lh::{INLINE_CATEGORIES, SparseMixture, SparseSiteLogLh};
@@ -34,6 +35,7 @@ pub(crate) fn sparse_mixture_update(
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
   input: &NodeMap<SparseNodeState>,
+  cancel: &dyn Cancel,
 ) -> Result<(SparseMixtureUpdate, SparseMixtureState), Report> {
   require_site_scales(partition)?;
   let root_key = partition.inheritance.root(&GraphSchedule::new(graph)?)?;
@@ -44,7 +46,7 @@ pub(crate) fn sparse_mixture_update(
       mut node_states,
       mut edges,
       ..
-    } = partition.marginal_update(&gtr, graph, branch_lengths, input)?;
+    } = partition.marginal_update(&gtr, graph, branch_lengths, input, cancel)?;
     let root = node_states
       .get_mut(root_key)
       .ok_or_else(|| make_internal_report!("Rate category has no state at the root {root_key}"))?;
@@ -100,6 +102,7 @@ pub(crate) fn sparse_mixture_log_lh(
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
   input: &NodeMap<SparseNodeState>,
+  cancel: &dyn Cancel,
 ) -> Result<LogLh, Report> {
   require_site_scales(partition)?;
   let root_key = partition.inheritance.root(&GraphSchedule::new(graph)?)?;
@@ -109,7 +112,7 @@ pub(crate) fn sparse_mixture_log_lh(
     .iter()
     .map(|gtr| {
       let MarginalBackward { node_states, backward } =
-        partition.marginal_backward(gtr, graph, branch_lengths, &input)?;
+        partition.marginal_backward(gtr, graph, branch_lengths, &input, cancel)?;
       Ok(SparseSiteLogLh::from_pass(
         &node_states[&root_key],
         &backward,

@@ -2,6 +2,7 @@
 mod tests {
   use crate::alphabet::alphabet::Alphabet;
   use crate::branch_lengths::branch_lengths_or_zero;
+  use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::partition::fitch::passes::create_fitch_partition;
   use crate::partition::marginal::shared::update::{MarginalPasses, MarginalUpdate};
@@ -28,10 +29,20 @@ mod tests {
         })
       })
       .collect::<Result<Vec<_>, Report>>()?;
-    let fitch = create_fitch_partition(&graph, Alphabet::default(), leaf_seq_inputs(&graph, &names, aln))?;
+    let fitch = create_fitch_partition(
+      &graph,
+      Alphabet::default(),
+      leaf_seq_inputs(&graph, &names, aln),
+      &NoopCancel,
+    )?;
     let (partition, node_states) = fitch.into_marginal_sparse(&graph)?;
-    let MarginalUpdate { node_states, edges, .. } =
-      partition.marginal_update(&jc69(JC69Params::default())?, &graph, &branch_lengths, &node_states)?;
+    let MarginalUpdate { node_states, edges, .. } = partition.marginal_update(
+      &jc69(JC69Params::default())?,
+      &graph,
+      &branch_lengths,
+      &node_states,
+      &NoopCancel,
+    )?;
     let x_key = find_node_key_by_name(&graph, &names, "X").expect("node X must exist");
     let c_key = find_node_key_by_name(&graph, &names, "C").expect("leaf C must exist");
     graph.add_edge(x_key, c_key)?;

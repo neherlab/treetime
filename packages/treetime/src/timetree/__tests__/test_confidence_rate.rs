@@ -2,6 +2,7 @@
 mod tests {
   use crate::alphabet::alphabet::{Alphabet, AlphabetName};
   use crate::branch_lengths::branch_lengths_or_zero;
+  use crate::cancel::NoopCancel;
   use crate::clock::clock_model::ClockModel;
   use crate::clock::date_constraints::DateConstraints;
   use crate::gtr::gamma::NO_RATE_VARIATION;
@@ -202,9 +203,10 @@ mod tests {
           alphabet,
           leaf_seq_inputs(&graph, &names, aln),
           &branch_lengths_or_zero(&branch_lengths),
+          &NoopCancel,
           &NoopProgress,
         )?)
-        .marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?
+        .marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?
         .0;
         let constraints = point_date_constraints(&graph, &names, &FIXTURE_DATES);
         let leaf_bad_branches = bad_leaves(&graph, &constraints, &BTreeSet::new());

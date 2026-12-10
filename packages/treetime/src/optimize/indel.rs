@@ -15,8 +15,9 @@ use treetime_utils::cast::ToF64Exact;
 use treetime_utils::cast::usize_to_u64;
 use treetime_utils::{make_error, make_report};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum IndelPolicy {
+  #[default]
   Include,
   Exclude,
 }

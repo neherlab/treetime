@@ -312,6 +312,7 @@ mod tests {
   mod helpers {
     use crate::alphabet::alphabet::Alphabet;
     use crate::branch_lengths::branch_lengths_or_zero;
+    use crate::cancel::NoopCancel;
     use crate::gtr::get_gtr::{GtrModel, JC69Params};
     use crate::optimize::gather::gather_edge_indel_counts;
     use crate::partition::assembly::AlignmentGroup;
@@ -508,10 +509,11 @@ mod tests {
           .into_iter()
           .sorted_by(|a, b| (&a.source, &a.target).cmp(&(&b.source, &b.target)))
           .collect();
-        let (updated, _) = self
-          .partitions
-          .clone()
-          .marginal_update(&self.graph, &branch_lengths_or_zero(&self.branch_lengths))?;
+        let (updated, _) = self.partitions.clone().marginal_update(
+          &self.graph,
+          &branch_lengths_or_zero(&self.branch_lengths),
+          &NoopCancel,
+        )?;
         let reconstructions = updated.iter().collect_vec();
         let sequences = self
           .graph

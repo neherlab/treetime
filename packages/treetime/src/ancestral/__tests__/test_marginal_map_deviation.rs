@@ -2,6 +2,7 @@
 mod tests {
   use crate::alphabet::alphabet::Alphabet;
   use crate::branch_lengths::branch_lengths_or_zero;
+  use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::partition::fitch::passes::create_fitch_partition;
   use crate::partition::marginal::dense::partition::PartitionMarginalDense;
@@ -126,7 +127,12 @@ mod tests {
     names: &NodeNames,
     aln: &[AlignmentRecord],
   ) -> Result<BTreeMap<String, String>, Report> {
-    let fitch = create_fitch_partition(graph, Alphabet::default(), leaf_seq_inputs(graph, names, aln.to_vec()))?;
+    let fitch = create_fitch_partition(
+      graph,
+      Alphabet::default(),
+      leaf_seq_inputs(graph, names, aln.to_vec()),
+      &NoopCancel,
+    )?;
     let (partition, node_states) = fitch.into_marginal_sparse(graph)?;
     let recon = MarginalReconstruction::Sparse(SparseReconstruction::seeded(
       partition,

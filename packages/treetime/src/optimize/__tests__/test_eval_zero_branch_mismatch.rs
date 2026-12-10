@@ -2,6 +2,7 @@
 mod tests {
   use crate::alphabet::alphabet::{Alphabet, AlphabetName};
   use crate::branch_lengths::branch_lengths_or_zero;
+  use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::optimize::dispatch::optimize_edge_lengths;
   use crate::optimize::gather::gather_edge_contributions;
@@ -48,6 +49,7 @@ mod tests {
       &graph,
       Alphabet::new(AlphabetName::Nuc)?,
       leaf_seq_inputs(&graph, &names, aln),
+      &NoopCancel,
     )?;
     let (sparse_partition, sparse_node_states) = fitch.into_marginal_sparse(&graph)?;
     let reconstruction = PartitionSet::Sparse(vec![SparseReconstruction::seeded(
@@ -55,7 +57,8 @@ mod tests {
       jc69(JC69Params::default())?,
       sparse_node_states,
     )]);
-    let (reconstruction, _) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+    let (reconstruction, _) =
+      reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
 
     let total_length = reconstruction.total_length();
     let contributions = gather_edge_contributions(&graph, &reconstruction)?;
@@ -68,6 +71,7 @@ mod tests {
       &indels,
       BranchOptMethod::Newton,
       &mut branch_lengths,
+      &NoopCancel,
     )?;
 
     let invalid_lengths = graph

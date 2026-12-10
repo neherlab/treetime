@@ -2,6 +2,7 @@
 mod tests {
   use crate::alphabet::alphabet::Alphabet;
   use crate::branch_lengths::branch_lengths_or_zero;
+  use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::gtr::gtr::{GTR, Mu};
   use crate::partition::fitch::passes::create_fitch_partition;
@@ -137,7 +138,7 @@ mod tests {
 
     let alphabet = Alphabet::default();
 
-    let fitch = create_fitch_partition(&graph, alphabet, leaf_seq_inputs(&graph, &names, aln))?;
+    let fitch = create_fitch_partition(&graph, alphabet, leaf_seq_inputs(&graph, &names, aln), &NoopCancel)?;
     let (partition, node_states) = fitch.into_marginal_sparse(&graph)?;
     let recon = MarginalReconstruction::Sparse(SparseReconstruction::seeded(
       partition,
@@ -241,13 +242,14 @@ mod tests {
     let gtr = jc69(JC69Params::default())?;
 
     let alphabet = Alphabet::default();
-    let fitch = create_fitch_partition(&graph, alphabet, leaf_seq_inputs(&graph, &names, aln))?;
+    let fitch = create_fitch_partition(&graph, alphabet, leaf_seq_inputs(&graph, &names, aln), &NoopCancel)?;
     let (partition, node_states) = fitch.into_marginal_sparse(&graph)?;
     let recon = SparseReconstruction::seeded(partition, gtr, node_states);
 
-    let (recon, log_lh_first) = recon.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+    let (recon, log_lh_first) = recon.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
     let log_lh_first = log_lh_first.value();
-    let (recon, log_lh_second) = recon.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+    let (recon, log_lh_second) =
+      recon.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
     let log_lh_second = log_lh_second.value();
 
     pretty_assert_ulps_eq!(-56.82091109765779, log_lh_first, epsilon = 1e-6);
@@ -393,11 +395,16 @@ mod tests {
           .map(AlignmentRecord::from)
           .collect();
 
-          let fitch = create_fitch_partition(&graph, alphabet.clone(), leaf_seq_inputs(&graph, &names, aln.clone()))?;
+          let fitch = create_fitch_partition(
+            &graph,
+            alphabet.clone(),
+            leaf_seq_inputs(&graph, &names, aln.clone()),
+            &NoopCancel,
+          )?;
           let (partition, node_states) = fitch.into_marginal_sparse(&graph)?;
           let recon = SparseReconstruction::seeded(partition, gtr.clone(), node_states);
 
-          let (recon, log_lh) = recon.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+          let (recon, log_lh) = recon.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
           let log_lh = log_lh.value();
           total_lh += log_lh.exp();
         }
@@ -434,7 +441,12 @@ mod tests {
     let branch_lengths = nwk_parsed.branch_lengths;
 
     let graph: Graph = graph;
-    let fitch = create_fitch_partition(&graph, Alphabet::default(), leaf_seq_inputs(&graph, &names, aln))?;
+    let fitch = create_fitch_partition(
+      &graph,
+      Alphabet::default(),
+      leaf_seq_inputs(&graph, &names, aln),
+      &NoopCancel,
+    )?;
     let (partition, node_states) = fitch.into_marginal_sparse(&graph)?;
     let recon = MarginalReconstruction::Sparse(SparseReconstruction::seeded(
       partition,

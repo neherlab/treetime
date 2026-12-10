@@ -2,6 +2,7 @@
 mod tests {
   use crate::alphabet::alphabet::{Alphabet, AlphabetName};
   use crate::branch_lengths::branch_lengths_or_zero;
+  use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::gtr::gtr::GTR;
   use crate::gtr::infer_gtr::common::{InferGtrOptions, InferGtrResult, infer_gtr_from_counts};
@@ -109,7 +110,7 @@ mod tests {
           ..JC69Params::default()
         })?,
       );
-      let (recon, _) = recon.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+      let (recon, _) = recon.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
       let counts = recon.partition.count_transitions(
         recon.model.gtr(),
         &graph,
@@ -133,6 +134,7 @@ mod tests {
         &graph,
         SPARSE_NUC_ALPHABET.clone(),
         leaf_seq_inputs(&graph, &names, aln),
+        &NoopCancel,
       )?;
       infer_gtr_fitch(&fitch, &graph, &branch_lengths_or_zero(&branch_lengths), &NoopProgress)?
     };

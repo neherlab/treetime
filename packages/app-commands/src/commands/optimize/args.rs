@@ -346,9 +346,9 @@ pub struct TreetimeOptimizeArgsRaw {
   /// Polytomy resolution and coalescent models of the time inference need at least 2 iterations.
   #[cfg_attr(
     feature = "clap",
-    clap(long, value_name = "N", default_value_t = 10, help_heading = "Branch lengths")
+    clap(long, value_name = "N", default_value_t = OptimizeLoopSettings::default().max_iter, help_heading = "Branch lengths")
   )]
-  #[default = 10]
+  #[default(OptimizeLoopSettings::default().max_iter)]
   pub max_iter: usize,
 
   /// Convergence threshold of the log-likelihood
@@ -357,9 +357,9 @@ pub struct TreetimeOptimizeArgsRaw {
   /// an amplitude below this value.
   #[cfg_attr(
     feature = "clap",
-    clap(long, hide_short_help = true, default_value_t = 0.1, help_heading = "Branch lengths")
+    clap(long, hide_short_help = true, default_value_t = OptimizeLoopSettings::default().dp, help_heading = "Branch lengths")
   )]
-  #[default = 0.1]
+  #[default(OptimizeLoopSettings::default().dp)]
   pub tolerance: f64,
 
   /// Damping of the branch length updates of the loop, from 0 (inclusive) to 1 (exclusive)
@@ -368,9 +368,9 @@ pub struct TreetimeOptimizeArgsRaw {
   /// `d = max(damping^(i+1), 0.01)`. Higher values reduce oscillation; 0 switches damping off.
   #[cfg_attr(
     feature = "clap",
-    clap(long, hide_short_help = true, default_value_t = 0.0, help_heading = "Branch lengths")
+    clap(long, hide_short_help = true, default_value_t = OptimizeLoopSettings::default().damping, help_heading = "Branch lengths")
   )]
-  #[default = 0.0]
+  #[default(OptimizeLoopSettings::default().damping)]
   pub damping: f64,
 
   /// Initial branch lengths before the optimization of each branch

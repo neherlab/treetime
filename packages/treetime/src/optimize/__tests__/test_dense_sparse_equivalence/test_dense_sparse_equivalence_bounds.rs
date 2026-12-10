@@ -4,6 +4,7 @@ mod tests {
     TREE_NEWICK, gap_free_alignment, get_branch_lengths, setup_dense_only, setup_sparse_only,
   };
   use crate::branch_lengths::branch_lengths_or_zero;
+  use crate::cancel::NoopCancel;
   use crate::optimize::dispatch::optimize_edge_lengths;
   use crate::optimize::gather::gather_edge_contributions;
   use crate::optimize::indel::IndelPolicy;
@@ -30,11 +31,11 @@ mod tests {
       let total_length = dense_reconstruction.total_length();
       let contributions = gather_edge_contributions(&graph_dense, &dense_reconstruction)?;
       let indels = IndelPolicy::Include.edge_indels(&graph_dense, &dense_reconstruction, &bl_dense)?;
-      optimize_edge_lengths(&graph_dense, total_length, &contributions, &indels, method, &mut bl_dense)?;
-      (dense_reconstruction, _) = dense_reconstruction.marginal_update(&graph_dense, &branch_lengths_or_zero(&bl_dense))?;
+      optimize_edge_lengths(&graph_dense, total_length, &contributions, &indels, method, &mut bl_dense, &NoopCancel)?;
+      (dense_reconstruction, _) = dense_reconstruction.marginal_update(&graph_dense, &branch_lengths_or_zero(&bl_dense), &NoopCancel)?;
     }
 
-    let (dense_reconstruction, log_lh_dense) = dense_reconstruction.marginal_update(&graph_dense, &branch_lengths_or_zero(&bl_dense))?;
+    let (dense_reconstruction, log_lh_dense) = dense_reconstruction.marginal_update(&graph_dense, &branch_lengths_or_zero(&bl_dense), &NoopCancel)?;
     let log_lh_dense = log_lh_dense.value();
 
     let nwk_parsed = nwk_read(TREE_NEWICK.as_bytes())?;
@@ -47,11 +48,11 @@ mod tests {
       let total_length = sparse_reconstruction.total_length();
       let contributions = gather_edge_contributions(&graph_sparse, &sparse_reconstruction)?;
       let indels = IndelPolicy::Include.edge_indels(&graph_sparse, &sparse_reconstruction, &bl_sparse)?;
-      optimize_edge_lengths(&graph_sparse, total_length, &contributions, &indels, method, &mut bl_sparse)?;
-      (sparse_reconstruction, _) = sparse_reconstruction.marginal_update(&graph_sparse, &branch_lengths_or_zero(&bl_sparse))?;
+      optimize_edge_lengths(&graph_sparse, total_length, &contributions, &indels, method, &mut bl_sparse, &NoopCancel)?;
+      (sparse_reconstruction, _) = sparse_reconstruction.marginal_update(&graph_sparse, &branch_lengths_or_zero(&bl_sparse), &NoopCancel)?;
     }
 
-    let (sparse_reconstruction, log_lh_sparse) = sparse_reconstruction.marginal_update(&graph_sparse, &branch_lengths_or_zero(&bl_sparse))?;
+    let (sparse_reconstruction, log_lh_sparse) = sparse_reconstruction.marginal_update(&graph_sparse, &branch_lengths_or_zero(&bl_sparse), &NoopCancel)?;
     let log_lh_sparse = log_lh_sparse.value();
 
     assert!(
@@ -90,8 +91,8 @@ mod tests {
       let total_length = dense_reconstruction.total_length();
       let contributions = gather_edge_contributions(&graph_dense, &dense_reconstruction)?;
       let indels = IndelPolicy::Include.edge_indels(&graph_dense, &dense_reconstruction, &bl_dense)?;
-      optimize_edge_lengths(&graph_dense, total_length, &contributions, &indels, method, &mut bl_dense)?;
-      (dense_reconstruction, _) = dense_reconstruction.marginal_update(&graph_dense, &branch_lengths_or_zero(&bl_dense))?;
+      optimize_edge_lengths(&graph_dense, total_length, &contributions, &indels, method, &mut bl_dense, &NoopCancel)?;
+      (dense_reconstruction, _) = dense_reconstruction.marginal_update(&graph_dense, &branch_lengths_or_zero(&bl_dense), &NoopCancel)?;
     }
 
     let branch_lengths_dense = get_branch_lengths(&graph_dense, &bl_dense);
@@ -106,8 +107,8 @@ mod tests {
       let total_length = sparse_reconstruction.total_length();
       let contributions = gather_edge_contributions(&graph_sparse, &sparse_reconstruction)?;
       let indels = IndelPolicy::Include.edge_indels(&graph_sparse, &sparse_reconstruction, &bl_sparse)?;
-      optimize_edge_lengths(&graph_sparse, total_length, &contributions, &indels, method, &mut bl_sparse)?;
-      (sparse_reconstruction, _) = sparse_reconstruction.marginal_update(&graph_sparse, &branch_lengths_or_zero(&bl_sparse))?;
+      optimize_edge_lengths(&graph_sparse, total_length, &contributions, &indels, method, &mut bl_sparse, &NoopCancel)?;
+      (sparse_reconstruction, _) = sparse_reconstruction.marginal_update(&graph_sparse, &branch_lengths_or_zero(&bl_sparse), &NoopCancel)?;
     }
 
     let branch_lengths_sparse = get_branch_lengths(&graph_sparse, &bl_sparse);

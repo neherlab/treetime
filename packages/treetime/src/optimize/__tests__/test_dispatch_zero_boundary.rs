@@ -1,5 +1,6 @@
 #[cfg(test)]
 pub(super) mod tests {
+  use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{GtrModelName, JC69Params, jc69};
   use crate::optimize::dispatch::optimize_edge_lengths;
   use crate::optimize::gather::gather_edge_contributions;
@@ -49,7 +50,7 @@ pub(super) mod tests {
       );
     }
 
-    optimize_edge_lengths(&graph, total_length, &contributions, &indels, method, &mut branch_lengths)?;
+    optimize_edge_lengths(&graph, total_length, &contributions, &indels, method, &mut branch_lengths, &NoopCancel)?;
 
     for (i, edge_ref) in graph.get_edges().enumerate() {
       let bl = branch_lengths[&edge_ref.key()].unwrap();
@@ -92,6 +93,7 @@ pub(super) mod tests {
       &indels,
       BranchOptMethod::Brent,
       &mut branch_lengths,
+      &NoopCancel,
     )?;
 
     for (i, edge_ref) in graph.get_edges().enumerate() {
@@ -142,6 +144,7 @@ pub(super) mod tests {
       &indels,
       BranchOptMethod::Brent,
       &mut branch_lengths,
+      &NoopCancel,
     )?;
     for (i, edge_ref) in graph.get_edges().enumerate() {
       let bl = branch_lengths[&edge_ref.key()].unwrap();
@@ -268,7 +271,7 @@ pub(super) mod tests {
       "precondition: no zero-length internal edges before optimization"
     );
 
-    optimize_edge_lengths(&graph, total_length, &contributions, &indels, method, &mut branch_lengths)?;
+    optimize_edge_lengths(&graph, total_length, &contributions, &indels, method, &mut branch_lengths, &NoopCancel)?;
 
     let zero_edges = find_zero_optimal_internal_edges(&graph, &indels, &branch_lengths);
     assert_eq!(
@@ -404,6 +407,7 @@ pub(super) mod tests {
   pub(crate) mod helpers {
     use crate::alphabet::alphabet::{Alphabet, AlphabetName};
     use crate::branch_lengths::branch_lengths_or_zero;
+    use crate::cancel::NoopCancel;
     use crate::gtr::get_gtr::{GtrModel, GtrModelName, K80Params, k80};
     use crate::gtr::gtr::{GTR, Mu};
     use crate::optimize::dispatch::guess_initial_branch_lengths;
@@ -454,6 +458,7 @@ pub(super) mod tests {
         graph,
         Alphabet::new(AlphabetName::Nuc)?,
         leaf_seq_inputs(graph, names, aln),
+        &NoopCancel,
       )?;
       let (sparse_partition, sparse_node_states) = fitch.into_marginal_sparse(graph)?;
       let reconstruction = PartitionSet::Sparse(vec![SparseReconstruction::seeded(
@@ -461,7 +466,8 @@ pub(super) mod tests {
         GtrModel::from(model).build(AlphabetName::Nuc)?,
         sparse_node_states,
       )]);
-      let (reconstruction, _) = reconstruction.marginal_update(graph, &branch_lengths_or_zero(branch_lengths))?;
+      let (reconstruction, _) =
+        reconstruction.marginal_update(graph, &branch_lengths_or_zero(branch_lengths), &NoopCancel)?;
 
       let indels = IndelPolicy::Include.edge_indels(graph, &reconstruction, branch_lengths)?;
       let evidence = InitialGuessEvidence::gather(graph, &reconstruction)?;

@@ -1,3 +1,4 @@
+use crate::cancel::Cancel;
 use crate::gtr::gtr::GTR;
 use crate::gtr::partition_model::PartitionModel;
 use crate::partition::marginal::dense::partition::PartitionMarginalDense;
@@ -21,23 +22,31 @@ pub(crate) fn dense_mixture_update(
   model: &PartitionModel,
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
+  cancel: &dyn Cancel,
 ) -> Result<(DenseMixtureUpdate, DenseMixtureState), Report> {
   let mut profiles = vec![];
   let mut categories = vec![];
   let mut site_log_lh = vec![];
   for gtr in model.category_gtrs()? {
     let (MarginalBackward { node_states, backward }, category_site_log_lh) =
-      indexed_backward_with_site_log_lh(partition, &gtr, graph, branch_lengths, partition.length)?;
+      indexed_backward_with_site_log_lh(partition, &gtr, graph, branch_lengths, partition.length, cancel)?;
     site_log_lh.push(category_site_log_lh);
-    let IndexedForwardMessages { node_states, forward } =
-      indexed_forward_messages(partition.inputs(), &gtr, graph, branch_lengths, node_states, &backward)?;
+    let IndexedForwardMessages { node_states, forward } = indexed_forward_messages(
+      partition.inputs(),
+      &gtr,
+      graph,
+      branch_lengths,
+      node_states,
+      &backward,
+      cancel,
+    )?;
     profiles.push(node_states);
     categories.push(DenseCategory { gtr, backward, forward });
   }
   let mixture = dense_mixture(&site_log_lh, model.gamma().weights())?;
   let node_states = mix_dense_node_states(profiles, &mixture)?;
   let (node_states, estimates) =
-    indexed_forward_sequences(partition.inputs(), partition.indexed_kind(), graph, node_states)?;
+    indexed_forward_sequences(partition.inputs(), partition.indexed_kind(), graph, node_states, cancel)?;
   let update = MarginalUpdate {
     node_states,
     edges: MarginalEdges {
@@ -62,13 +71,14 @@ pub(crate) fn dense_mixture_log_lh(
   model: &PartitionModel,
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
+  cancel: &dyn Cancel,
 ) -> Result<LogLh, Report> {
   let site_log_lh = model
     .category_gtrs()?
     .iter()
     .map(|gtr| {
       let (_, site_log_lh) =
-        indexed_backward_with_site_log_lh(partition, gtr, graph, branch_lengths, partition.length)?;
+        indexed_backward_with_site_log_lh(partition, gtr, graph, branch_lengths, partition.length, cancel)?;
       Ok(site_log_lh)
     })
     .try_collect::<_, Vec<_>, Report>()?;

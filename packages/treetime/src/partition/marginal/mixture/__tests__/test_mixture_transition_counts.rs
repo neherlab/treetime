@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
   use crate::branch_lengths::branch_lengths_or_zero;
+  use crate::cancel::NoopCancel;
   use crate::gtr::gamma::GammaRates;
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::gtr::partition_model::PartitionModel;
@@ -65,7 +66,7 @@ mod tests {
     let branch_lengths = &fixture.branch_lengths;
     let model = PartitionModel::new(make_nonuniform_gtr()?, GammaRates::new(4, 0.7)?);
     let (reconstruction, _) = SparseReconstruction::seeded(fixture.sparse, model.clone(), fixture.sparse_nodes)
-      .marginal_update(graph, branch_lengths)?;
+      .marginal_update(graph, branch_lengths, &NoopCancel)?;
 
     let actual = reconstruction.transition_counts(graph, branch_lengths)?;
 

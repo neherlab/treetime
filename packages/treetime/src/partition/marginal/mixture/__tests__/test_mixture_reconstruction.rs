@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+  use crate::cancel::NoopCancel;
   use crate::gtr::gamma::GammaRates;
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::gtr::partition_model::PartitionModel;
@@ -26,10 +27,16 @@ mod tests {
     let gtr = make_nonuniform_gtr()?;
     let expected = fixture
       .dense
-      .marginal_update(&gtr, &fixture.graph, &fixture.branch_lengths, &())?;
+      .marginal_update(&gtr, &fixture.graph, &fixture.branch_lengths, &(), &NoopCancel)?;
 
     let model = PartitionModel::from(gtr.clone());
-    let (actual, state) = dense_mixture_update(&fixture.dense, &model, &fixture.graph, &fixture.branch_lengths)?;
+    let (actual, state) = dense_mixture_update(
+      &fixture.dense,
+      &model,
+      &fixture.graph,
+      &fixture.branch_lengths,
+      &NoopCancel,
+    )?;
 
     let edges = fixture.graph.get_edges().map(|edge| edge.key()).collect_vec();
     let plain_contributions = edges
@@ -78,7 +85,7 @@ mod tests {
     let expected =
       fixture
         .sparse
-        .marginal_update(&gtr, &fixture.graph, &fixture.branch_lengths, &fixture.sparse_nodes)?;
+        .marginal_update(&gtr, &fixture.graph, &fixture.branch_lengths, &fixture.sparse_nodes, &NoopCancel)?;
 
     let model = PartitionModel::from(gtr.clone());
     let (actual, state) = sparse_mixture_update(
@@ -87,6 +94,7 @@ mod tests {
       &fixture.graph,
       &fixture.branch_lengths,
       &fixture.sparse_nodes,
+      &NoopCancel,
     )?;
 
     let edges = fixture.graph.get_edges().map(|edge| edge.key()).collect_vec();
@@ -121,13 +129,20 @@ mod tests {
   fn test_dense_and_sparse_gamma_mixtures_agree() -> Result<(), Report> {
     let fixture = scaled_fixture(&GAP_FREE, LONG_BRANCHES)?;
     let model = PartitionModel::new(make_nonuniform_gtr()?, GammaRates::new(4, 5.0)?);
-    let (dense, _) = dense_mixture_update(&fixture.dense, &model, &fixture.graph, &fixture.branch_lengths)?;
+    let (dense, _) = dense_mixture_update(
+      &fixture.dense,
+      &model,
+      &fixture.graph,
+      &fixture.branch_lengths,
+      &NoopCancel,
+    )?;
     let (sparse, _) = sparse_mixture_update(
       &fixture.sparse,
       &model,
       &fixture.graph,
       &fixture.branch_lengths,
       &fixture.sparse_nodes,
+      &NoopCancel,
     )?;
 
     pretty_assert_abs_diff_eq!(dense.log_lh.value(), sparse.log_lh.value(), epsilon = 1e-8);
@@ -144,7 +159,13 @@ mod tests {
     let fixture = fixture(&GAP_FREE)?;
     let jc69 = jc69(JC69Params::default())?;
     let model = PartitionModel::new(jc69.clone(), GammaRates::new(4, 0.5)?);
-    let (_, state) = dense_mixture_update(&fixture.dense, &model, &fixture.graph, &fixture.branch_lengths)?;
+    let (_, state) = dense_mixture_update(
+      &fixture.dense,
+      &model,
+      &fixture.graph,
+      &fixture.branch_lengths,
+      &NoopCancel,
+    )?;
     let edge_key = fixture
       .graph
       .get_edges()
@@ -153,7 +174,7 @@ mod tests {
       .expect("tree has edges");
     let plain = fixture
       .dense
-      .marginal_update(&jc69, &fixture.graph, &fixture.branch_lengths, &())?;
+      .marginal_update(&jc69, &fixture.graph, &fixture.branch_lengths, &(), &NoopCancel)?;
 
     let single =
       fixture

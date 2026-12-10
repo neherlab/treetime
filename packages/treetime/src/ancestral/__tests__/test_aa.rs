@@ -376,7 +376,8 @@ mod tests {
         .into_iter()
         .map(AlignmentRecord::from)
         .collect();
-      let partition = create_fitch_partition(graph, alphabet, leaf_seq_inputs(graph, names, sequences)).unwrap();
+      let partition =
+        create_fitch_partition(graph, alphabet, leaf_seq_inputs(graph, names, sequences), &NoopCancel).unwrap();
       AncestralPartition::Fitch(partition)
     }
 

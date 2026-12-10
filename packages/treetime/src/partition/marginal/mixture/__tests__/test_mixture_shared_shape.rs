@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+  use crate::cancel::NoopCancel;
   use crate::gtr::gamma::{GammaRates, INITIAL_GAMMA_SHAPE};
   use crate::gtr::partition_model::PartitionModel;
   use crate::gtr::shared_params::SharedParams;
@@ -30,11 +31,13 @@ mod tests {
     let single = PartitionSet::Dense(vec![reconstruction(false)]).estimate_gamma_shapes(
       &fixture.graph,
       &fixture.branch_lengths,
+      &NoopCancel,
       &NoopProgress,
     )?;
     let pair = PartitionSet::Dense(vec![reconstruction(true), reconstruction(true)]).estimate_gamma_shapes(
       &fixture.graph,
       &fixture.branch_lengths,
+      &NoopCancel,
       &NoopProgress,
     )?;
 
@@ -66,7 +69,7 @@ mod tests {
           model.clone().with_shape_group(shared.then_some(0)),
         ),
       ])
-      .estimate_gamma_shapes(&first.graph, &first.branch_lengths, &NoopProgress)?;
+      .estimate_gamma_shapes(&first.graph, &first.branch_lengths, &NoopCancel, &NoopProgress)?;
       let shapes = set
         .iter()
         .map(|partition| {
@@ -115,7 +118,7 @@ mod tests {
           })
           .collect(),
       )
-      .estimate_gamma_shapes(&first.graph, &first.branch_lengths, &NoopProgress)?;
+      .estimate_gamma_shapes(&first.graph, &first.branch_lengths, &NoopCancel, &NoopProgress)?;
       Ok(
         set
           .iter()

@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
   use crate::alphabet::alphabet::{Alphabet, AlphabetName};
+  use crate::cancel::NoopCancel;
   use crate::gtr::gamma::NO_RATE_VARIATION;
   use crate::gtr::get_gtr::{GtrModel, GtrModelName, JC69Params, K80Params, k80};
   use crate::gtr::shared_params::SharedParams;
@@ -49,6 +50,7 @@ mod tests {
       Alphabet::default(),
       input.node_inputs.clone(),
       &input.branch_lengths,
+      &NoopCancel,
       &NoopProgress,
     )?;
 
@@ -86,6 +88,7 @@ mod tests {
       Alphabet::default(),
       input.node_inputs.clone(),
       &input.branch_lengths,
+      &NoopCancel,
       &NoopProgress,
     )?;
 
@@ -114,6 +117,7 @@ mod tests {
       Alphabet::new(AlphabetName::AaNoStop)?,
       input.node_inputs.clone(),
       &input.branch_lengths,
+      &NoopCancel,
       &NoopProgress,
     )?;
 
@@ -134,6 +138,7 @@ mod tests {
       Alphabet::default(),
       input.node_inputs.clone(),
       &input.branch_lengths,
+      &NoopCancel,
       &NoopProgress,
     );
 
@@ -169,6 +174,7 @@ mod tests {
         &share_groups,
         &first.graph,
         &first.branch_lengths,
+        &NoopCancel,
         &NoopProgress,
       )?;
       Ok(
@@ -212,6 +218,7 @@ mod tests {
       &[],
       &input.graph,
       &input.branch_lengths,
+      &NoopCancel,
       &NoopProgress,
     )?;
 
@@ -230,6 +237,7 @@ mod tests {
   mod helpers {
     use crate::alphabet::alphabet::Alphabet;
     use crate::branch_lengths::branch_lengths_or_zero;
+    use crate::cancel::NoopCancel;
     use crate::gtr::get_gtr::{JC69Params, jc69};
     use crate::gtr::gtr::GTR;
     use crate::partition::fitch::gtr_inference::infer_gtr_fitch;
@@ -276,7 +284,12 @@ mod tests {
     }
 
     pub(super) fn fitch_inferred_gtr(input: &Input) -> Result<GTR, Report> {
-      let fitch = create_fitch_partition(&input.graph, Alphabet::default(), input.node_inputs.clone())?;
+      let fitch = create_fitch_partition(
+        &input.graph,
+        Alphabet::default(),
+        input.node_inputs.clone(),
+        &NoopCancel,
+      )?;
       infer_gtr_fitch(&fitch, &input.graph, &input.branch_lengths, &NoopProgress)
     }
 

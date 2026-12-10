@@ -35,6 +35,7 @@ mod tests {
   }
 
   mod helpers {
+    use crate::cancel::NoopCancel;
     use crate::gtr::get_gtr::{JC69Params, jc69};
     use crate::optimize::indel::IndelPolicy;
     use crate::optimize::likelihood::evaluate_partitions_log_lh_only;
@@ -153,7 +154,7 @@ mod tests {
         .iter()
         .map(|(key, length)| (key, length.unwrap_or(0.0)))
         .collect();
-      let (partitions, log_lh) = cleanup.partitions.marginal_update(&graph, &lengths)?;
+      let (partitions, log_lh) = cleanup.partitions.marginal_update(&graph, &lengths, &NoopCancel)?;
       let reconstruction = partitions.iter().next().unwrap();
       let no_lengths: EdgeMap<Option<f64>> = graph.get_edges().map(|edge| (edge.key(), None)).collect();
       Ok(CleanedSparse {

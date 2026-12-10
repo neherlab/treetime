@@ -2,6 +2,7 @@
 pub(crate) mod tests {
   use crate::alphabet::alphabet::{Alphabet, AlphabetName};
   use crate::branch_lengths::branch_lengths_or_zero;
+  use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::optimize::dispatch::guess_initial_branch_lengths;
   use crate::optimize::gather::InitialGuessEvidence;
@@ -60,6 +61,7 @@ pub(crate) mod tests {
       graph,
       Alphabet::new(AlphabetName::Nuc)?,
       leaf_seq_inputs(graph, names, aln.to_vec()),
+      &NoopCancel,
     )?;
     let (partition, node_states) = fitch.into_marginal_sparse(graph)?;
     let reconstruction = PartitionSet::Sparse(vec![SparseReconstruction::seeded(
@@ -67,7 +69,8 @@ pub(crate) mod tests {
       jc69(JC69Params::default())?,
       node_states,
     )]);
-    let (reconstruction, _) = reconstruction.marginal_update(graph, &branch_lengths_or_zero(branch_lengths))?;
+    let (reconstruction, _) =
+      reconstruction.marginal_update(graph, &branch_lengths_or_zero(branch_lengths), &NoopCancel)?;
     apply_initial_guess(graph, &reconstruction, branch_lengths)?;
     Ok(reconstruction)
   }
@@ -87,7 +90,8 @@ pub(crate) mod tests {
       partition,
       jc69(JC69Params::default())?,
     )]);
-    let (reconstruction, _) = reconstruction.marginal_update(graph, &branch_lengths_or_zero(branch_lengths))?;
+    let (reconstruction, _) =
+      reconstruction.marginal_update(graph, &branch_lengths_or_zero(branch_lengths), &NoopCancel)?;
     apply_initial_guess(graph, &reconstruction, branch_lengths)?;
     Ok(reconstruction)
   }
@@ -97,7 +101,8 @@ pub(crate) mod tests {
     reconstruction: PartitionSet,
     branch_lengths: &EdgeMap<Option<f64>>,
   ) -> Result<(PartitionSet, f64), Report> {
-    let (reconstruction, log_lh) = reconstruction.marginal_update(graph, &branch_lengths_or_zero(branch_lengths))?;
+    let (reconstruction, log_lh) =
+      reconstruction.marginal_update(graph, &branch_lengths_or_zero(branch_lengths), &NoopCancel)?;
     Ok((reconstruction, log_lh.value()))
   }
 

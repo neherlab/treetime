@@ -71,6 +71,7 @@ mod tests {
       alphabet,
       leaf_seq_inputs(&graph, &names, aln),
       &branch_lengths_or_zero(&branch_lengths),
+      &NoopCancel,
       &NoopProgress,
     )?);
     let date_constraints = point_date_constraints(&graph, &names, &[("A", 2010.0), ("B", 2011.0), ("C", 2012.0)]);

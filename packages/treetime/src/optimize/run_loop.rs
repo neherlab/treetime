@@ -1,5 +1,6 @@
 use crate::branch_lengths::branch_lengths_or_zero;
 use crate::branch_lengths::invalid_branch_length_descriptions;
+use crate::cancel::Cancel;
 use crate::optimize::dispatch::{guess_initial_branch_lengths, move_timeless_lengths, optimize_edge_lengths};
 use crate::optimize::gather::{EdgeGroup, InitialGuessEvidence, series_groups};
 use crate::optimize::indel::EdgeIndels;
@@ -34,6 +35,7 @@ pub(crate) fn run_optimize_loop(
   settings: &OptimizeLoopSettings,
   branch_lengths: EdgeMap<Option<f64>>,
   names: NodeNames,
+  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<OptimizeLoopResult, Report> {
   let OptimizeLoopSettings {
@@ -47,6 +49,7 @@ pub(crate) fn run_optimize_loop(
   let mut branch_lengths = branch_lengths;
   move_timeless_lengths(graph, &partitions, &indels, &mut branch_lengths)?;
   let mut state = LoopState {
+    cancel,
     indels,
     branch_lengths,
     names,
@@ -59,18 +62,22 @@ pub(crate) fn run_optimize_loop(
   let mut stopped_at = None;
   let mut topology_changed = false;
   for i in 0..max_iter {
+    cancel.check()?;
     let stop;
     (partitions, stop) = evaluate(graph, partitions, &mut state)?;
     if let Some(reason) = stop {
       stopped_at = Some((i, reason));
       break;
     }
+    cancel.check()?;
     (partitions, topology_changed) = optimize_iteration(graph, partitions, i, settings, topology_ops, &mut state, log)?;
   }
 
+  cancel.check()?;
   if stopped_at.is_none() && max_iter > 0 {
     if topology_changed {
       (partitions, _) = evaluate(graph, partitions, &mut state)?;
+      cancel.check()?;
       (partitions, _) = optimize_iteration(
         graph,
         partitions,
@@ -80,6 +87,7 @@ pub(crate) fn run_optimize_loop(
         &mut state,
         log,
       )?;
+      cancel.check()?;
     }
     (partitions, _) = evaluate(graph, partitions, &mut state)?;
   }
@@ -97,7 +105,7 @@ pub(crate) fn run_optimize_loop(
   if let Some(best) = history.into_best()
     && best.iteration() + 1 != trace.len()
   {
-    partitions = best.restore(graph, partitions, &mut branch_lengths, &mut indels)?;
+    partitions = best.restore(graph, partitions, &mut branch_lengths, &mut indels, cancel)?;
   }
 
   if topology_ops.collapse_short_branches && max_iter > 0 {
@@ -154,9 +162,9 @@ fn log_stop(log: &dyn LogSink, stopped_at: Option<(usize, ConvergenceReason)>, m
 fn evaluate(
   graph: &Graph,
   partitions: PartitionSet,
-  state: &mut LoopState,
+  state: &mut LoopState<'_>,
 ) -> Result<(PartitionSet, Option<ConvergenceReason>), Report> {
-  let iteration = compute_iteration(graph, &state.branch_lengths, partitions, &state.indels)?;
+  let iteration = compute_iteration(graph, &state.branch_lengths, partitions, &state.indels, state.cancel)?;
   let lh = iteration.likelihood.log_lh;
   let index = state.trace.len();
   state.trace.push(iteration.likelihood);
@@ -173,7 +181,7 @@ fn optimize_iteration(
   iteration: usize,
   settings: &OptimizeLoopSettings,
   topology_ops: TopologyOps,
-  state: &mut LoopState,
+  state: &mut LoopState<'_>,
   log: &dyn LogSink,
 ) -> Result<(PartitionSet, bool), Report> {
   let old_branch_lengths = state.branch_lengths.clone();
@@ -188,13 +196,15 @@ fn optimize_iteration(
       &indels,
       settings.opt_method,
       &mut state.branch_lengths,
+      state.cancel,
     )?
   } else {
     let mut unconverged = UnconvergedEdges::default();
     let all: BTreeSet<GraphEdgeKey> = graph.get_edges().map(|edge| edge.key()).collect();
     for (index, group) in groups.iter().enumerate() {
       if index > 0 {
-        (partitions, _) = partitions.marginal_update(graph, &branch_lengths_or_zero(&state.branch_lengths))?;
+        (partitions, _) =
+          partitions.marginal_update(graph, &branch_lengths_or_zero(&state.branch_lengths), state.cancel)?;
       }
       let view = EdgeGroup {
         partitions: &partitions,
@@ -207,6 +217,7 @@ fn optimize_iteration(
         &indels,
         settings.opt_method,
         &mut state.branch_lengths,
+        state.cancel,
       )?);
     }
     unconverged
@@ -242,12 +253,14 @@ fn optimize_iteration(
     settings.partition_rates,
     &mut state.branch_lengths,
     Some(&mut state.indels),
+    state.cancel,
     log,
   )?;
   Ok((partitions, cleanup.topology_changed))
 }
 
-struct LoopState {
+struct LoopState<'a> {
+  cancel: &'a dyn Cancel,
   branch_lengths: EdgeMap<Option<f64>>,
   names: NodeNames,
   convergence: ConvergenceSummary,
@@ -272,8 +285,9 @@ fn compute_iteration(
   branch_lengths: &EdgeMap<Option<f64>>,
   partitions: PartitionSet,
   indels: &EdgeIndels,
+  cancel: &dyn Cancel,
 ) -> Result<OptimizeIteration, Report> {
-  let (partitions, log_lh_seq) = partitions.marginal_update(graph, &branch_lengths_or_zero(branch_lengths))?;
+  let (partitions, log_lh_seq) = partitions.marginal_update(graph, &branch_lengths_or_zero(branch_lengths), cancel)?;
   let log_lh_indel = indels
     .recount(graph, &partitions)?
     .total_log_lh(graph, branch_lengths)?;

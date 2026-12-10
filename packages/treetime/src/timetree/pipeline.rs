@@ -97,7 +97,7 @@ pub fn run(
     branch_model,
     input_models,
     input_reconstruction,
-  } = initialize_branch_model(params, &context, &graph, &branch_lengths, sequences, log)?;
+  } = initialize_branch_model(params, &context, &graph, &branch_lengths, sequences, cancel, log)?;
   let model_update = ModelUpdate {
     share_groups,
     model_names: model_names.clone(),
@@ -145,7 +145,8 @@ pub fn run(
   let state = final_clock_model(&round_inputs, state, log);
   coalescent.rescale_fixed_timescale(state.clock_model.clock_rate());
   report_coalescent_size(params, &coalescent, log);
-  let final_times = refine_final_times(&round_inputs, &coalescent, state, log).map_err(OperationError::classify)?;
+  let final_times =
+    refine_final_times(&round_inputs, &coalescent, state, cancel, log).map_err(OperationError::classify)?;
   let results = gather_results(params, &context, &coalescent, final_times).map_err(OperationError::classify)?;
   let final_inputs = FinalInputs {
     params,
@@ -223,7 +224,7 @@ fn prune_tips(
   }
   let flagged = if prune.filtered {
     progress_info!(log, "## Clock filter on the full tree, to remove the flagged tips");
-    let flagged = find_filtered_tips(params, &input, log)?;
+    let flagged = find_filtered_tips(params, &input, cancel, log)?;
     cancel.check().map_err(OperationError::classify)?;
     flagged
   } else {
@@ -269,6 +270,7 @@ fn prune_tips(
 fn find_filtered_tips(
   params: &TimetreeParams,
   input: &TimetreeInput,
+  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<BTreeSet<GraphNodeKey>, OperationError> {
   let context = prepare_inputs(params, &input.graph, &input.sequences, input.dates.as_ref(), log)?;
@@ -287,7 +289,15 @@ fn find_filtered_tips(
     branch_model,
     input_reconstruction,
     ..
-  } = initialize_branch_model(params, &context, &graph, &branch_lengths, input.sequences.clone(), log)?;
+  } = initialize_branch_model(
+    params,
+    &context,
+    &graph,
+    &branch_lengths,
+    input.sequences.clone(),
+    cancel,
+    log,
+  )?;
   let inputs = PreLoopInputs {
     params,
     context: &context,
@@ -295,7 +305,7 @@ fn find_filtered_tips(
     outliers: ClockOutliers::Filter,
   };
   let state = PreLoopState::new(graph, names, branch_lengths, branch_model, clock_fit);
-  find_clock_outliers(&inputs, state, input_reconstruction, log).map_err(OperationError::classify)
+  find_clock_outliers(&inputs, state, input_reconstruction, cancel, log).map_err(OperationError::classify)
 }
 
 pub struct TimetreeInput {
@@ -448,6 +458,7 @@ fn initialize_branch_model(
   graph: &Graph,
   branch_lengths: &EdgeMap<Option<f64>>,
   sequences: TimetreeSequences,
+  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<BranchModelSetup, OperationError> {
   let representation = Representation::resolve(params.dense);
@@ -460,6 +471,7 @@ fn initialize_branch_model(
         branch_lengths,
         sequences,
         representation,
+        cancel,
         log,
       )
       .map_err(OperationError::classify)?;
@@ -512,11 +524,12 @@ fn initialize_branch_model(
         partitions,
         &share_groups,
         &branch_lengths_or_zero(branch_lengths),
+        cancel,
         log,
       )
       .map_err(OperationError::classify)?;
-      let mut partitions =
-        fix_equal_rates(graph, partitions, params.partition_rates, branch_lengths).map_err(OperationError::classify)?;
+      let mut partitions = fix_equal_rates(graph, partitions, params.partition_rates, branch_lengths, cancel)
+        .map_err(OperationError::classify)?;
       for sparse in partitions.sparse_mut() {
         sparse.partition.impute_missing_data = params.impute_missing_data && params.sequence_outputs_requested;
       }
@@ -601,6 +614,7 @@ fn refine_final_times(
   inputs: &RoundInputs<'_>,
   coalescent: &CoalescentSetup,
   state: RoundState,
+  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<FinalTimes, Report> {
   let params = inputs.params;
@@ -648,7 +662,7 @@ fn refine_final_times(
   if state.branch_model.is_marginal() {
     progress_info!(log, "### Final round: marginal reconstruction on the final dates");
   }
-  let state = final_marginal_round(time_inference, state, log)?;
+  let state = final_marginal_round(time_inference, state, cancel, log)?;
 
   Ok(FinalTimes {
     state,

@@ -1,4 +1,5 @@
 use crate::alphabet::alphabet::{Alphabet, FILL_CHAR, NON_CHAR};
+use crate::cancel::Cancel;
 use crate::partition::fitch::partition::PartitionFitch;
 use crate::partition::fitch::sub::{
   discover_fixed_disagreements_backward, finalize_sequence_forward, resolve_nonroot_substitutions_forward,
@@ -30,8 +31,9 @@ pub fn create_fitch_partition(
   graph: &Graph,
   alphabet: Alphabet,
   node_inputs: NodeMap<NodeSeqInput>,
+  cancel: &dyn Cancel,
 ) -> Result<PartitionFitch, Report> {
-  create_inherited_fitch_partition(graph, Inheritance::ALL, alphabet, node_inputs)
+  create_inherited_fitch_partition(graph, Inheritance::ALL, alphabet, node_inputs, cancel)
 }
 
 pub fn create_inherited_fitch_partition(
@@ -39,6 +41,7 @@ pub fn create_inherited_fitch_partition(
   inheritance: Inheritance,
   alphabet: Alphabet,
   node_inputs: NodeMap<NodeSeqInput>,
+  cancel: &dyn Cancel,
 ) -> Result<PartitionFitch, Report> {
   let length = get_common_length_of_node_inputs(&node_inputs)?;
   let partition = PartitionFitch {
@@ -48,17 +51,18 @@ pub fn create_inherited_fitch_partition(
     edges: keymap! {},
     inheritance,
   };
-  compress_sequences(graph, partition, node_inputs)
+  compress_sequences(graph, partition, node_inputs, cancel)
 }
 
 pub(crate) fn compress_sequences(
   graph: &Graph,
   partition: PartitionFitch,
   node_inputs: NodeMap<NodeSeqInput>,
+  cancel: &dyn Cancel,
 ) -> Result<PartitionFitch, Report> {
   let partition = attach_seqs_to_graph(graph, partition, node_inputs)?;
-  let partition = fitch_backward(graph, partition)?;
-  let partition = fitch_forward(graph, partition)?;
+  let partition = fitch_backward(graph, partition, cancel)?;
+  let partition = fitch_forward(graph, partition, cancel)?;
   Ok(fitch_cleanup(graph, partition))
 }
 
@@ -104,7 +108,11 @@ pub(crate) fn attach_seqs_to_graph(
   Ok(partition)
 }
 
-pub(crate) fn fitch_backward(graph: &Graph, partition: PartitionFitch) -> Result<PartitionFitch, Report> {
+pub(crate) fn fitch_backward(
+  graph: &Graph,
+  partition: PartitionFitch,
+  cancel: &dyn Cancel,
+) -> Result<PartitionFitch, Report> {
   let PartitionFitch {
     alphabet,
     length,
@@ -126,6 +134,7 @@ pub(crate) fn fitch_backward(graph: &Graph, partition: PartitionFitch) -> Result
     length,
     edges: &edges,
     inheritance: &inheritance,
+    cancel,
   };
   let nodes = schedule
     .scan_up(inputs, |key, leaf, children| pass.node(key, leaf, &children))?
@@ -146,6 +155,7 @@ struct FitchBackwardPass<'a> {
   length: usize,
   edges: &'a EdgeMap<SparseEdgeObs>,
   inheritance: &'a Inheritance,
+  cancel: &'a dyn Cancel,
 }
 
 impl FitchBackwardPass<'_> {
@@ -155,6 +165,7 @@ impl FitchBackwardPass<'_> {
     leaf: Option<FitchNodeData>,
     children: &[FitchBackwardOutput],
   ) -> Result<(FitchBackwardOutput, FitchBackwardOutput), Report> {
+    self.cancel.check()?;
     if !self.inheritance.holds(self.schedule, key) {
       return Ok((None, None));
     }
@@ -218,7 +229,11 @@ fn fitch_backward_internal_node(
   }
 }
 
-pub(crate) fn fitch_forward(graph: &Graph, partition: PartitionFitch) -> Result<PartitionFitch, Report> {
+pub(crate) fn fitch_forward(
+  graph: &Graph,
+  partition: PartitionFitch,
+  cancel: &dyn Cancel,
+) -> Result<PartitionFitch, Report> {
   let PartitionFitch {
     alphabet,
     length,
@@ -231,6 +246,7 @@ pub(crate) fn fitch_forward(graph: &Graph, partition: PartitionFitch) -> Result<
   let outputs = schedule.scan_down(
     inheritance.join_parent_edge(&schedule, nodes, edges),
     |key, (node, edge), parents: PerEdge<Option<FitchForwardOutput>>| {
+      cancel.check()?;
       let Some(node) = node else {
         return Ok((None, None));
       };

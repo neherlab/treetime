@@ -1,3 +1,4 @@
+use crate::cancel::Cancel;
 use crate::gtr::expanding_bracket::{RangeEnd, SearchRange};
 use crate::gtr::gamma::{GammaRates, INITIAL_GAMMA_SHAPE};
 use crate::gtr::gamma_shape::{ShapeEstimate, optimize_gamma_shape, shape_at, shape_range};
@@ -30,6 +31,7 @@ pub(crate) fn estimate_rates_and_shapes(
   labels: &[String],
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
+  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<Vec<MarginalReconstruction>, Report> {
   let mut rates = vec![None; reconstructions.len()];
@@ -40,7 +42,7 @@ pub(crate) fn estimate_rates_and_shapes(
       }
       let center = reconstruction.model().gtr().mu();
       let (reconstruction, choice) =
-        reconstruction.with_estimated_rate(graph, branch_lengths, RateRangeEdge::Expand { center }, log)?;
+        reconstruction.with_estimated_rate(graph, branch_lengths, RateRangeEdge::Expand { center }, cancel, log)?;
       *rate = Some(choice);
       Ok(reconstruction)
     })
@@ -62,6 +64,7 @@ pub(crate) fn estimate_rates_and_shapes(
         },
         graph,
         branch_lengths,
+        cancel,
         log,
       )?;
       for (&index, &rate, choice) in izip!(&group, &estimate.rates, estimate.choices) {
@@ -98,6 +101,7 @@ fn estimate_group(
   group: &Group<'_>,
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
+  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<GroupEstimate, Report> {
   let Group {
@@ -120,7 +124,11 @@ fn estimate_group(
       .with_mu(mu)?
       .with_gamma(GammaRates::new(model.categories(), shape)?);
     evaluations.set(evaluations.get() + 1);
-    Ok(-views[index].mixture_log_lh(&model, graph, branch_lengths)?.value())
+    Ok(
+      -views[index]
+        .mixture_log_lh(&model, graph, branch_lengths, cancel)?
+        .value(),
+    )
   };
   if !moving.contains(&true) {
     let ShapeEstimate { shape, .. } = optimize_gamma_shape(start_shape, None, |shape| {

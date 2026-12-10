@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
   use crate::branch_lengths::branch_lengths_or_zero;
+  use crate::cancel::NoopCancel;
   use crate::optimize::__tests__::test_convergence::test_convergence_support::tests::{
     TREE_NEWICK, setup_reconstruction, simple_alignment,
   };
@@ -76,6 +77,7 @@ mod tests {
       },
       branch_lengths_with,
       names_tt_4,
+      &NoopCancel,
       &NoopProgress,
     )?;
 
@@ -94,6 +96,7 @@ mod tests {
       },
       branch_lengths_without,
       names_tt_3,
+      &NoopCancel,
       &NoopProgress,
     )?;
 
@@ -136,7 +139,8 @@ mod tests {
       .unwrap()
       .indels = vec![deletion((0, 3), Seq::try_from_str("ACG")?)];
 
-    let (reconstruction, _) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+    let (reconstruction, _) =
+      reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
 
     let bl_before = branch_lengths.clone();
 
@@ -149,6 +153,7 @@ mod tests {
       &EdgeIndels::Excluded,
       BranchOptMethod::Brent,
       &mut branch_lengths,
+      &NoopCancel,
     )?;
 
     assert_ne!(bl_before, branch_lengths, "Optimizer should modify branch lengths");
@@ -185,6 +190,7 @@ mod tests {
       },
       branch_lengths_nf,
       names_tt_2,
+      &NoopCancel,
       &NoopProgress,
     )?;
 
@@ -203,6 +209,7 @@ mod tests {
       },
       branch_lengths_f,
       names_tt_1,
+      &NoopCancel,
       &NoopProgress,
     )?;
 

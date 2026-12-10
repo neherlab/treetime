@@ -71,6 +71,7 @@ mod tests {
   }
 
   mod helpers {
+    use crate::cancel::NoopCancel;
     use crate::gtr::get_gtr::{JC69Params, jc69};
     use crate::make_report;
     use crate::optimize::dispatch::optimize_edge_lengths;
@@ -325,6 +326,7 @@ mod tests {
           &EdgeIndels::Excluded,
           BranchOptMethod::Brent,
           &mut branch_lengths,
+          &NoopCancel,
         )?;
         assert_eq!(UnconvergedEdges::default(), unconverged);
         branch_lengths

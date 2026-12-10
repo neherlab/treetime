@@ -108,7 +108,7 @@ pub(crate) fn reconstruct_partitions(
         stages,
         log,
       )?;
-      let reconstructions = estimate_fitted_models(reconstructions, &heads, graph, branch_lengths, log)?;
+      let reconstructions = estimate_fitted_models(reconstructions, &heads, graph, branch_lengths, cancel, log)?;
       reconstructions
         .into_iter()
         .map(|reconstruction| {
@@ -179,7 +179,7 @@ fn build_alignment_partitions(
   Ok(
     izip!(
       heads,
-      build_marginal_partitions(representation, inputs, share_groups, graph, branch_lengths, log)?
+      build_marginal_partitions(representation, inputs, share_groups, graph, branch_lengths, cancel, log)?
     )
     .map(|((layout, _), reconstruction)| {
       reconstruction
@@ -195,6 +195,7 @@ fn estimate_fitted_models(
   heads: &[(PartitionLayout, GtrModel)],
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
+  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<Vec<MarginalReconstruction>, Report> {
   let (given, fitted): (Vec<_>, Vec<_>) =
@@ -211,7 +212,7 @@ fn estimate_fitted_models(
     .into_iter()
     .map(|(index, _, reconstruction)| (index, reconstruction))
     .unzip();
-  let fitted = estimate_rates_and_shapes(fitted, &estimated, &labels, graph, branch_lengths, log)?;
+  let fitted = estimate_rates_and_shapes(fitted, &estimated, &labels, graph, branch_lengths, cancel, log)?;
   Ok(
     izip!(indices, fitted)
       .chain(
@@ -273,6 +274,7 @@ pub(crate) fn reconstruct_partition(
         alphabet,
         node_inputs,
         branch_lengths,
+        cancel,
         log,
       )?;
       let reconstruction = estimate_rates_and_shapes(
@@ -281,6 +283,7 @@ pub(crate) fn reconstruct_partition(
         &[label.to_owned()],
         graph,
         branch_lengths,
+        cancel,
         log,
       )?
       .pop()
@@ -309,7 +312,7 @@ fn reconstruct_fitch(
   let mut partitions = inputs
     .into_iter()
     .map(|(inheritance, alphabet, node_inputs)| {
-      create_inherited_fitch_partition(graph, inheritance, alphabet, node_inputs)
+      create_inherited_fitch_partition(graph, inheritance, alphabet, node_inputs, cancel)
     })
     .collect::<Result<Vec<_>, Report>>()?;
 
@@ -339,7 +342,7 @@ pub(crate) fn reconstruct_marginal(
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<AncestralPartition, Report> {
-  let reconstruction = fit_reconstruction(reconstruction, graph, branch_lengths, options.impute)?;
+  let reconstruction = fit_reconstruction(reconstruction, graph, branch_lengths, options.impute, cancel)?;
   checkpoint(cancel, stages, "Reconstructing sequences", 0.6)?;
   let sampled = reconstruction.sample_sequences(graph, options.sample_mode, rng)?;
   Ok(AncestralPartition::Marginal {
@@ -365,13 +368,17 @@ fn fit_reconstruction(
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
   impute: bool,
+  cancel: &dyn Cancel,
 ) -> Result<MarginalReconstruction, Report> {
   Ok(match reconstruction {
-    MarginalReconstruction::Sparse(sparse) => {
-      MarginalReconstruction::Sparse(sparse.with_imputation(impute).marginal_update(graph, branch_lengths)?.0)
-    },
+    MarginalReconstruction::Sparse(sparse) => MarginalReconstruction::Sparse(
+      sparse
+        .with_imputation(impute)
+        .marginal_update(graph, branch_lengths, cancel)?
+        .0,
+    ),
     MarginalReconstruction::Dense(dense) => {
-      MarginalReconstruction::Dense(dense.marginal_update(graph, branch_lengths)?.0)
+      MarginalReconstruction::Dense(dense.marginal_update(graph, branch_lengths, cancel)?.0)
     },
   })
 }

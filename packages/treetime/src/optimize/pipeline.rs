@@ -38,6 +38,10 @@ pub fn run(
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<OptimizeOutput, OperationError> {
+  check_params(params, &input.sequences)?;
+  if matches!(Representation::resolve(params.dense), Representation::Dense) {
+    warn_sparse_only_topology_ops(params, log);
+  }
   let OptimizedGraph {
     graph,
     names,
@@ -81,8 +85,17 @@ pub(crate) fn optimize_graph(
     alignments,
     model_names,
     partitions,
-  } = prepare_partitions(params, &graph, sequences, scopes.as_ref(), &mut branch_lengths, log)
-    .map_err(OperationError::classify)?;
+  } = prepare_partitions(
+    params,
+    &graph,
+    sequences,
+    scopes.as_ref(),
+    &mut branch_lengths,
+    cancel,
+    log,
+  )
+  .map_err(OperationError::classify)?;
+  cancel.check().map_err(OperationError::classify)?;
   apply_initial_guess(params, &graph, &partitions, &mut branch_lengths, &names, log)
     .map_err(OperationError::classify)?;
 
@@ -90,23 +103,40 @@ pub(crate) fn optimize_graph(
     Some(spec) => {
       progress_info!(log, "Rerooting before optimization: {spec:?}");
       stages.report("Rerooting", 0.2, "");
-      reroot_optimize(&mut graph, &mut names, spec, partitions, &mut branch_lengths, log)
-        .map_err(OperationError::classify)?
+      reroot_optimize(
+        &mut graph,
+        &mut names,
+        spec,
+        partitions,
+        &mut branch_lengths,
+        cancel,
+        log,
+      )
+      .map_err(OperationError::classify)?
     },
     None => partitions,
   };
 
   cancel.check().map_err(OperationError::classify)?;
   stages.report("Optimizing branch lengths", 0.3, "");
-  let loop_result = run_optimize_loop(&mut graph, partitions, &loop_settings, branch_lengths, names, log)
-    .map_err(OperationError::classify)?;
+  let loop_result = run_optimize_loop(
+    &mut graph,
+    partitions,
+    &loop_settings,
+    branch_lengths,
+    names,
+    cancel,
+    log,
+  )
+  .map_err(OperationError::classify)?;
   loop_result.convergence.report(loop_settings.opt_method, log);
   let branch_lengths = loop_result.branch_lengths;
 
+  cancel.check().map_err(OperationError::classify)?;
   progress_info!(log, "Re-running marginal to populate subs_ml after optimization loop");
   let (partitions, _) = loop_result
     .partitions
-    .marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))
+    .marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), cancel)
     .map_err(OperationError::classify)?;
   Ok(OptimizedGraph {
     graph,
@@ -203,6 +233,7 @@ fn prepare_partitions(
   sequences: SequenceInput,
   scopes: Option<&Arc<EdgeScopes>>,
   branch_lengths: &mut EdgeMap<Option<f64>>,
+  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<PreparedPartitions, Report> {
   let normalize_inferred = sequences.has_inferred_model();
@@ -225,19 +256,22 @@ fn prepare_partitions(
     inheritances,
     &share_groups,
     &branch_lengths_or_zero(branch_lengths),
+    cancel,
     log,
   )?;
 
-  if matches!(partitions, PartitionSet::Dense(_)) {
-    warn_sparse_only_topology_ops(params, log);
-  }
-
-  let (mut partitions, _) = partitions.marginal_update(graph, &branch_lengths_or_zero(branch_lengths))?;
+  let (mut partitions, _) = partitions.marginal_update(graph, &branch_lengths_or_zero(branch_lengths), cancel)?;
 
   if normalize_inferred && let Some(mean) = normalize_partition_rates(&mut partitions)? {
     scale_to_rate_mean(mean, branch_lengths, None);
   }
-  let partitions = fix_equal_rates(graph, partitions, params.loop_settings.partition_rates, branch_lengths)?;
+  let partitions = fix_equal_rates(
+    graph,
+    partitions,
+    params.loop_settings.partition_rates,
+    branch_lengths,
+    cancel,
+  )?;
   Ok(PreparedPartitions {
     alignments,
     model_names,
@@ -366,6 +400,7 @@ fn reroot_optimize(
   spec: &RerootSpec,
   partitions: PartitionSet,
   branch_lengths: &mut EdgeMap<Option<f64>>,
+  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<PartitionSet, Report> {
   let reroot_result = reroot_date_free(
@@ -381,7 +416,7 @@ fn reroot_optimize(
   let partitions = partitions.apply_reroot(&reroot_result)?;
   Ok(
     partitions
-      .marginal_update(graph, &branch_lengths_or_zero(branch_lengths))?
+      .marginal_update(graph, &branch_lengths_or_zero(branch_lengths), cancel)?
       .0,
   )
 }

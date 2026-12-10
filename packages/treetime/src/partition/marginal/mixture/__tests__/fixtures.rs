@@ -3,6 +3,7 @@ pub(crate) mod tests {
   pub(crate) mod helpers {
     use crate::alphabet::alphabet::Alphabet;
     use crate::branch_lengths::branch_lengths_or_zero;
+    use crate::cancel::NoopCancel;
     use crate::partition::fitch::passes::create_fitch_partition;
     use crate::partition::marginal::dense::partition::PartitionMarginalDense;
     use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
@@ -64,7 +65,7 @@ pub(crate) mod tests {
         .collect::<Result<Vec<_>, Report>>()?;
       let inputs = leaf_seq_inputs(&graph, &parsed.names, records);
       let dense = PartitionMarginalDense::new(Alphabet::default(), &graph, &inputs)?;
-      let fitch = create_fitch_partition(&graph, Alphabet::default(), inputs)?;
+      let fitch = create_fitch_partition(&graph, Alphabet::default(), inputs, &NoopCancel)?;
       let (sparse, sparse_nodes) = fitch.into_marginal_sparse(&graph)?;
       Ok(Fixture {
         graph,

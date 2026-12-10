@@ -2,6 +2,7 @@
 pub(super) mod tests {
   use crate::alphabet::alphabet::{Alphabet, AlphabetName};
   use crate::branch_lengths::branch_lengths_or_zero;
+  use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::optimize::dispatch::{guess_initial_branch_lengths, optimize_edge_lengths};
   use crate::optimize::gather::{InitialGuessEvidence, gather_edge_contributions};
@@ -156,10 +157,10 @@ pub(super) mod tests {
     let mut graph = nwk_parsed.graph;
     let mut branch_lengths = nwk_parsed.branch_lengths;
 
-    let fitch = create_fitch_partition(&graph, nuc, leaf_seq_inputs(&graph, &names, aln))?;
+    let fitch = create_fitch_partition(&graph, nuc, leaf_seq_inputs(&graph, &names, aln), &NoopCancel)?;
     let (sp_partition, sp_node_states) = fitch.into_marginal_sparse(&graph)?;
     let reconstruction = PartitionSet::Sparse(vec![SparseReconstruction::seeded(sp_partition, jc69(JC69Params::default())?, sp_node_states)]);
-    let (mut reconstruction, _) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+    let (mut reconstruction, _) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
 
     let total_length = reconstruction.total_length();
     let indels = IndelPolicy::Include.edge_indels(&graph, &reconstruction, &branch_lengths)?;
@@ -171,7 +172,7 @@ pub(super) mod tests {
     let mut lh_prev = f64::MIN;
     for i in 0..10 {
       let sparse_lh;
-      (reconstruction, sparse_lh) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+      (reconstruction, sparse_lh) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
       let sparse_lh = sparse_lh.value();
       let total_lh = sparse_lh;
 
@@ -183,7 +184,7 @@ pub(super) mod tests {
       let total_length = reconstruction.total_length();
       let contributions = gather_edge_contributions(&graph, &reconstruction)?;
       let indels = IndelPolicy::Include.edge_indels(&graph, &reconstruction, &branch_lengths)?;
-      optimize_edge_lengths(&graph, total_length, &contributions, &indels, method, &mut branch_lengths)?;
+      optimize_edge_lengths(&graph, total_length, &contributions, &indels, method, &mut branch_lengths, &NoopCancel)?;
         let zero_optimal_edges = find_zero_optimal_internal_edges(&graph, &indels, &branch_lengths);
       apply_damping(&mut branch_lengths, &old_branch_lengths, 0.75, i);
       let mut names_tt_11 = names.clone();
@@ -237,10 +238,10 @@ pub(super) mod tests {
     let mut branch_lengths = nwk_parsed.branch_lengths;
 
 
-    let fitch = create_fitch_partition(&graph, nuc, leaf_seq_inputs(&graph, &names, aln))?;
+    let fitch = create_fitch_partition(&graph, nuc, leaf_seq_inputs(&graph, &names, aln), &NoopCancel)?;
     let (sp_partition, sp_node_states) = fitch.into_marginal_sparse(&graph)?;
     let reconstruction = PartitionSet::Sparse(vec![SparseReconstruction::seeded(sp_partition, jc69(JC69Params::default())?, sp_node_states)]);
-    let (mut reconstruction, _) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+    let (mut reconstruction, _) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
 
     let total_length = reconstruction.total_length();
     let indels = IndelPolicy::Include.edge_indels(&graph, &reconstruction, &branch_lengths)?;
@@ -252,7 +253,7 @@ pub(super) mod tests {
     let mut lh_prev = f64::MIN;
     for i in 0..10 {
       let total_lh;
-      (reconstruction, total_lh) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+      (reconstruction, total_lh) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
       let total_lh = total_lh.value();
       if (total_lh - lh_prev).abs() < 1e-2 {
         break;
@@ -262,7 +263,7 @@ pub(super) mod tests {
       let total_length = reconstruction.total_length();
       let contributions = gather_edge_contributions(&graph, &reconstruction)?;
       let indels = IndelPolicy::Include.edge_indels(&graph, &reconstruction, &branch_lengths)?;
-      optimize_edge_lengths(&graph, total_length, &contributions, &indels, method, &mut branch_lengths)?;
+      optimize_edge_lengths(&graph, total_length, &contributions, &indels, method, &mut branch_lengths, &NoopCancel)?;
         let zero_optimal_edges = find_zero_optimal_internal_edges(&graph, &indels, &branch_lengths);
       apply_damping(&mut branch_lengths, &old_branch_lengths, 0.75, i);
       let mut names_tt_10 = names.clone();
@@ -305,10 +306,10 @@ pub(super) mod tests {
     let mut graph = nwk_parsed.graph;
     let mut branch_lengths = nwk_parsed.branch_lengths;
 
-    let fitch = create_fitch_partition(&graph, nuc, leaf_seq_inputs(&graph, &names, aln))?;
+    let fitch = create_fitch_partition(&graph, nuc, leaf_seq_inputs(&graph, &names, aln), &NoopCancel)?;
     let (sp_partition, sp_node_states) = fitch.into_marginal_sparse(&graph)?;
     let sparse = SparseReconstruction::seeded(sp_partition, jc69(JC69Params::default())?, sp_node_states);
-    let (sparse, _) = sparse.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+    let (sparse, _) = sparse.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
 
     let initial_node_count = graph.get_nodes().count();
 
@@ -325,7 +326,7 @@ pub(super) mod tests {
     let [sparse] = sparse_obs;
     let reconstruction = PartitionSet::Sparse(vec![sparse.reconcile_node_states(&graph)]);
 
-    let (_, lh) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+    let (_, lh) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
     let lh = lh.value();
     assert!(lh.is_finite(), "log-likelihood must be finite after merge: {lh}");
     assert!(lh < 0.0, "log-likelihood must be negative: {lh}");
@@ -409,7 +410,7 @@ pub(super) mod tests {
     let dense_partition = PartitionMarginalDense::new(nuc, &graph, &leaf_seq_inputs(&graph, &names, aln))?;
     let reconstruction = PartitionSet::Dense(vec![DenseReconstruction::seeded(dense_partition, jc69(JC69Params::default())?)]);
 
-    let (mut reconstruction, _) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+    let (mut reconstruction, _) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
 
     let total_length = reconstruction.total_length();
     let indels = IndelPolicy::Include.edge_indels(&graph, &reconstruction, &branch_lengths)?;
@@ -421,7 +422,7 @@ pub(super) mod tests {
     let mut lh_prev = f64::MIN;
     for i in 0..10 {
       let dense_lh;
-      (reconstruction, dense_lh) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+      (reconstruction, dense_lh) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
       let dense_lh = dense_lh.value();
       if (dense_lh - lh_prev).abs() < 1e-2 {
         break;
@@ -431,7 +432,7 @@ pub(super) mod tests {
       let total_length = reconstruction.total_length();
       let contributions = gather_edge_contributions(&graph, &reconstruction)?;
       let indels = IndelPolicy::Include.edge_indels(&graph, &reconstruction, &branch_lengths)?;
-      optimize_edge_lengths(&graph, total_length, &contributions, &indels, method, &mut branch_lengths)?;
+      optimize_edge_lengths(&graph, total_length, &contributions, &indels, method, &mut branch_lengths, &NoopCancel)?;
         let zero_optimal_edges = find_zero_optimal_internal_edges(&graph, &indels, &branch_lengths);
       apply_damping(&mut branch_lengths, &old_branch_lengths, 0.75, i);
       let mut names_tt_7 = names.clone();
@@ -485,10 +486,10 @@ pub(super) mod tests {
     let mut branch_lengths = nwk_parsed.branch_lengths;
 
 
-    let fitch = create_fitch_partition(&graph, nuc, leaf_seq_inputs(&graph, &names, aln))?;
+    let fitch = create_fitch_partition(&graph, nuc, leaf_seq_inputs(&graph, &names, aln), &NoopCancel)?;
     let (sp_partition, sp_node_states) = fitch.into_marginal_sparse(&graph)?;
     let reconstruction = PartitionSet::Sparse(vec![SparseReconstruction::seeded(sp_partition, jc69(JC69Params::default())?, sp_node_states)]);
-    let (reconstruction, _) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+    let (reconstruction, _) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
     let indels = IndelPolicy::Include.edge_indels(&graph, &reconstruction, &branch_lengths)?;
     let evidence = InitialGuessEvidence::gather(&graph, &reconstruction)?;
     guess_initial_branch_lengths(&graph, &indels, &evidence, ExistingBranchLengths::Overwrite, &mut branch_lengths)?;
@@ -514,6 +515,7 @@ pub(super) mod tests {
       },
       branch_lengths,
       names_tt_2,
+      &NoopCancel,
       &NoopProgress,
     )?;
 
@@ -552,14 +554,15 @@ pub(super) mod tests {
     let mut graph = nwk_parsed.graph;
     let mut branch_lengths = nwk_parsed.branch_lengths;
 
-    let fitch = create_fitch_partition(&graph, nuc, leaf_seq_inputs(&graph, &names, aln))?;
+    let fitch = create_fitch_partition(&graph, nuc, leaf_seq_inputs(&graph, &names, aln), &NoopCancel)?;
     let (sp_partition, sp_node_states) = fitch.into_marginal_sparse(&graph)?;
     let reconstruction = PartitionSet::Sparse(vec![SparseReconstruction::seeded(
       sp_partition,
       jc69(JC69Params::default())?,
       sp_node_states,
     )]);
-    let (reconstruction, _) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+    let (reconstruction, _) =
+      reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
     let indels = IndelPolicy::Include.edge_indels(&graph, &reconstruction, &branch_lengths)?;
     let evidence = InitialGuessEvidence::gather(&graph, &reconstruction)?;
     guess_initial_branch_lengths(
@@ -587,6 +590,7 @@ pub(super) mod tests {
       },
       branch_lengths,
       names_tt_1,
+      &NoopCancel,
       &NoopProgress,
     )?;
 
@@ -635,14 +639,15 @@ pub(super) mod tests {
     let mut graph = nwk_parsed.graph;
     let mut branch_lengths = nwk_parsed.branch_lengths;
 
-    let fitch = create_fitch_partition(&graph, nuc, leaf_seq_inputs(&graph, &names, aln))?;
+    let fitch = create_fitch_partition(&graph, nuc, leaf_seq_inputs(&graph, &names, aln), &NoopCancel)?;
     let (sp_partition, sp_node_states) = fitch.into_marginal_sparse(&graph)?;
     let reconstruction = PartitionSet::Sparse(vec![SparseReconstruction::seeded(
       sp_partition,
       jc69(JC69Params::default())?,
       sp_node_states,
     )]);
-    let (reconstruction, _) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+    let (reconstruction, _) =
+      reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
     let indels = IndelPolicy::Include.edge_indels(&graph, &reconstruction, &branch_lengths)?;
     let evidence = InitialGuessEvidence::gather(&graph, &reconstruction)?;
     guess_initial_branch_lengths(
@@ -668,6 +673,7 @@ pub(super) mod tests {
       },
       branch_lengths,
       names,
+      &NoopCancel,
       &NoopProgress,
     )?;
 

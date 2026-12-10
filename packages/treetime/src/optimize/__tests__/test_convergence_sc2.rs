@@ -34,6 +34,7 @@ mod tests {
   mod helpers {
     use crate::alphabet::alphabet::Alphabet;
     use crate::branch_lengths::branch_lengths_or_zero;
+    use crate::cancel::NoopCancel;
     use crate::gtr::get_gtr::{JC69Params, jc69};
     use crate::optimize::dispatch::guess_initial_branch_lengths;
     use crate::optimize::gather::InitialGuessEvidence;
@@ -56,14 +57,20 @@ mod tests {
       let mut graph = nwk_parsed.graph;
       let mut branch_lengths = nwk_parsed.branch_lengths;
 
-      let fitch = create_fitch_partition(&graph, Alphabet::default(), leaf_seq_inputs(&graph, &names, aln))?;
+      let fitch = create_fitch_partition(
+        &graph,
+        Alphabet::default(),
+        leaf_seq_inputs(&graph, &names, aln),
+        &NoopCancel,
+      )?;
       let (partition, node_states) = fitch.into_marginal_sparse(&graph)?;
       let reconstruction = PartitionSet::Sparse(vec![SparseReconstruction::seeded(
         partition,
         jc69(JC69Params::default())?,
         node_states,
       )]);
-      let (reconstruction, _) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+      let (reconstruction, _) =
+        reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
 
       let indels = IndelPolicy::Include.edge_indels(&graph, &reconstruction, &branch_lengths)?;
       let evidence = InitialGuessEvidence::gather(&graph, &reconstruction)?;
@@ -89,6 +96,7 @@ mod tests {
         },
         branch_lengths,
         names,
+        &NoopCancel,
         &NoopProgress,
       )
     }

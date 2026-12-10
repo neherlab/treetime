@@ -64,6 +64,7 @@ pub fn run(
           alphabet,
           nodes,
           &fitch_branch_lengths,
+          cancel,
           log,
         )?;
         Ok(reconstruction.with_layout(layout))

@@ -4,6 +4,7 @@ mod tests {
     TREE_NEWICK, gap_free_alignment, setup_dense_only, setup_sparse_only,
   };
   use crate::branch_lengths::branch_lengths_or_zero;
+  use crate::cancel::NoopCancel;
   use crate::optimize::dispatch::optimize_edge_lengths;
   use crate::optimize::gather::gather_edge_contributions;
   use crate::optimize::indel::IndelPolicy;
@@ -25,7 +26,7 @@ mod tests {
     let mut branch_lengths = nwk_parsed.branch_lengths;
     let reconstruction = setup_dense_only(&graph, &names, &aln, &branch_lengths)?;
 
-    let (mut reconstruction, initial_lh) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+    let (mut reconstruction, initial_lh) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
     let initial_lh = initial_lh.value();
     assert!(initial_lh.is_finite(), "Initial log-LH should be finite");
 
@@ -33,14 +34,14 @@ mod tests {
       let total_length = reconstruction.total_length();
       let contributions = gather_edge_contributions(&graph, &reconstruction)?;
       let indels = IndelPolicy::Include.edge_indels(&graph, &reconstruction, &branch_lengths)?;
-      optimize_edge_lengths(&graph, total_length, &contributions, &indels, method, &mut branch_lengths)?;
+      optimize_edge_lengths(&graph, total_length, &contributions, &indels, method, &mut branch_lengths, &NoopCancel)?;
       let lh;
-      (reconstruction, lh) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+      (reconstruction, lh) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
       let lh = lh.value();
       assert!(lh.is_finite(), "Log-LH should remain finite during optimization");
     }
 
-    let (reconstruction, final_lh) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+    let (reconstruction, final_lh) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
     let final_lh = final_lh.value();
 
     assert!(
@@ -76,7 +77,7 @@ mod tests {
     let mut branch_lengths = nwk_parsed.branch_lengths;
     let reconstruction = setup_sparse_only(&graph, &names, &aln, &branch_lengths)?;
 
-    let (mut reconstruction, initial_lh) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+    let (mut reconstruction, initial_lh) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
     let initial_lh = initial_lh.value();
     assert!(initial_lh.is_finite(), "Initial log-LH should be finite");
 
@@ -84,14 +85,14 @@ mod tests {
       let total_length = reconstruction.total_length();
       let contributions = gather_edge_contributions(&graph, &reconstruction)?;
       let indels = IndelPolicy::Include.edge_indels(&graph, &reconstruction, &branch_lengths)?;
-      optimize_edge_lengths(&graph, total_length, &contributions, &indels, method, &mut branch_lengths)?;
+      optimize_edge_lengths(&graph, total_length, &contributions, &indels, method, &mut branch_lengths, &NoopCancel)?;
       let lh;
-      (reconstruction, lh) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+      (reconstruction, lh) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
       let lh = lh.value();
       assert!(lh.is_finite(), "Log-LH should remain finite during optimization");
     }
 
-    let (reconstruction, final_lh) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+    let (reconstruction, final_lh) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
     let final_lh = final_lh.value();
 
     assert!(

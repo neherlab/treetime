@@ -318,6 +318,7 @@ mod tests {
         source.alphabet,
         source.nodes,
         &branch_lengths,
+        &NoopCancel,
         &NoopProgress,
       )?
       .with_total_length(alignment_length);
@@ -327,6 +328,7 @@ mod tests {
         &[o!("Partition 1")],
         &parse.graph,
         &branch_lengths,
+        &NoopCancel,
         &NoopProgress,
       )?
       .pop()

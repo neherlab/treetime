@@ -2,6 +2,7 @@
 mod tests {
   use crate::alphabet::alphabet::{Alphabet, AlphabetName};
   use crate::branch_lengths::branch_lengths_or_zero;
+  use crate::cancel::NoopCancel;
   use crate::gtr::gamma::NO_RATE_VARIATION;
   use crate::gtr::get_gtr::GtrModel;
   use crate::gtr::get_gtr::{JC69Params, jc69};
@@ -43,7 +44,11 @@ mod tests {
   #[test]
   fn test_partition_timetree_edge_sub_count_matches_edge_subs_after_inference() -> Result<(), Report> {
     let (graph, seeded) = helpers::seeded_sparse()?;
-    let (updated, _) = seeded.marginal_update(&graph, &branch_lengths_or_zero(&helpers::branch_lengths()?))?;
+    let (updated, _) = seeded.marginal_update(
+      &graph,
+      &branch_lengths_or_zero(&helpers::branch_lengths()?),
+      &NoopCancel,
+    )?;
     let partition = MarginalReconstruction::Sparse(updated);
     for edge in graph.get_edges() {
       let expected = partition.view().edge_subs(&graph, edge.key())?.len();
@@ -177,7 +182,7 @@ mod tests {
       let nwk_parsed = nwk_read(TREE.as_bytes())?;
       let names = nwk_parsed.names.clone();
       let graph = nwk_parsed.graph;
-      let fitch = create_fitch_partition(&graph, alphabet, leaf_seq_inputs(&graph, &names, aln))?;
+      let fitch = create_fitch_partition(&graph, alphabet, leaf_seq_inputs(&graph, &names, aln), &NoopCancel)?;
       let (partition, node_states) = fitch.into_marginal_sparse(&graph)?;
       let gtr = jc69(JC69Params::default())?;
       Ok((graph, SparseReconstruction::seeded(partition, gtr, node_states)))
@@ -220,6 +225,7 @@ mod tests {
         Alphabet::new(AlphabetName::Nuc)?,
         leaf_seq_inputs(&graph, &names, aln),
         &branch_lengths,
+        &NoopCancel,
         &NoopProgress,
       )?;
       let (reconstruction, _) = marginal_update_reconstruction(reconstruction, &graph, &branch_lengths)?;

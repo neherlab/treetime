@@ -90,6 +90,7 @@ mod tests {
       inheritances,
       &share_groups,
       &clock_lengths,
+      &NoopCancel,
       &NoopProgress,
     )?;
     let gtrs = output
@@ -99,7 +100,7 @@ mod tests {
       .enumerate()
       .collect_vec();
     oracle.set_gtrs(gtrs)?;
-    let (_, expected) = oracle.marginal_update(&output.graph, &clock_lengths)?;
+    let (_, expected) = oracle.marginal_update(&output.graph, &clock_lengths, &NoopCancel)?;
 
     let actual: f64 = output
       .partitions

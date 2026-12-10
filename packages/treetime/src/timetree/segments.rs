@@ -3,7 +3,7 @@ use crate::clock::clock_model::ClockModel;
 use crate::clock::date_constraints::load_date_constraints;
 use crate::error::OperationError;
 use crate::optimize::indel::IndelPolicy;
-use crate::optimize::params::{BranchOptMethod, InitialGuessMode, OptimizeLoopSettings, TopologyOps};
+use crate::optimize::params::{InitialGuessMode, OptimizeLoopSettings, TopologyOps};
 use crate::optimize::partition_models::{ModelUpdate, update_partition_models};
 use crate::optimize::partition_rates::PartitionRates;
 use crate::optimize::pipeline::{OptimizeInput, OptimizeParams, OptimizedGraph, optimize_graph, optimize_results};
@@ -32,10 +32,6 @@ use treetime_ops::FftPlans;
 use treetime_primitives::LogLh;
 use treetime_primitives::date::DateConstraint;
 use treetime_utils::make_report;
-
-const OPTIMIZE_MAX_ITER: usize = 10;
-
-const OPTIMIZE_TOLERANCE: f64 = 0.1;
 
 pub fn run_segment_timetree(
   params: &SegmentTimetreeParams,
@@ -142,7 +138,7 @@ pub fn run_segment_timetree(
     );
     let round_lengths = timetree_branch_lengths(&graph, &branch_lengths, &clock_lengths);
     let BranchModel::Marginal(partitions) = branch_model
-      .marginal_update(&graph, &round_lengths)
+      .marginal_update(&graph, &round_lengths, cancel)
       .map_err(OperationError::classify)?
     else {
       return Err(OperationError::classify(make_report!(
@@ -151,7 +147,7 @@ pub fn run_segment_timetree(
     };
     progress_info!(log, "Updating the substitution models on the clock branch lengths");
     branch_model = BranchModel::Marginal(
-      update_partition_models(partitions, &graph, &round_lengths, &model_update, log)
+      update_partition_models(partitions, &graph, &round_lengths, &model_update, cancel, log)
         .map_err(OperationError::classify)?,
     );
   };
@@ -169,6 +165,7 @@ pub fn run_segment_timetree(
     .marginal_update(
       &graph,
       &timetree_branch_lengths(&graph, &branch_lengths, &clock_lengths),
+      cancel,
     )
     .map_err(OperationError::classify)?
   else {
@@ -225,13 +222,10 @@ fn segment_optimize_params(params: &SegmentTimetreeParams) -> OptimizeParams {
     initial_guess: InitialGuessMode::Auto,
     reroot_spec: None,
     loop_settings: OptimizeLoopSettings {
-      max_iter: OPTIMIZE_MAX_ITER,
-      dp: OPTIMIZE_TOLERANCE,
-      damping: 0.0,
-      opt_method: BranchOptMethod::Brent,
       indel_policy: params.indel_policy,
       topology_ops: TopologyOps::NONE,
       partition_rates: params.partition_rates,
+      ..OptimizeLoopSettings::default()
     },
   }
 }

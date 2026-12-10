@@ -1,3 +1,4 @@
+use crate::cancel::Cancel;
 use crate::gtr::get_gtr::GtrModelName;
 use crate::gtr::gtr::Mu;
 use crate::gtr::infer_gtr::common::{InferGtrOptions, InferGtrResult};
@@ -20,16 +21,17 @@ pub(crate) fn update_partition_models(
   graph: &Graph,
   clock_lengths: &EdgeMap<f64>,
   update: &ModelUpdate,
+  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<PartitionSet, Report> {
   let partitions = fit_inferred_models(partitions, graph, clock_lengths, update, log)?;
-  let partitions = partitions.estimate_gamma_shapes(graph, clock_lengths, log)?;
+  let partitions = partitions.estimate_gamma_shapes(graph, clock_lengths, cancel, log)?;
   let partitions = if update.rates.estimates(&partitions) {
-    fit_rates_at_unit_mean(graph, partitions, clock_lengths, log)?
+    fit_rates_at_unit_mean(graph, partitions, clock_lengths, cancel, log)?
   } else {
     partitions
   };
-  Ok(partitions.marginal_update(graph, clock_lengths)?.0)
+  Ok(partitions.marginal_update(graph, clock_lengths, cancel)?.0)
 }
 
 fn fit_inferred_models(

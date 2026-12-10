@@ -1,5 +1,6 @@
 use crate::branch_lengths::is_valid_branch_length_value;
 use crate::branch_lengths::one_mutation;
+use crate::cancel::Cancel;
 use crate::optimize::branch_length::validate_branch_length_value;
 use crate::optimize::gather::{EdgeContributions, InitialGuessEvidence};
 use crate::optimize::indel::{EdgeIndels, IndelTerm};
@@ -48,6 +49,7 @@ pub(crate) fn optimize_edge_lengths(
   indels: &EdgeIndels,
   method: BranchOptMethod,
   branch_lengths: &mut EdgeMap<Option<f64>>,
+  cancel: &dyn Cancel,
 ) -> Result<UnconvergedEdges, Report> {
   if total_length == 0 {
     return make_error!("Total sequence length across all partitions is zero; cannot optimize branch lengths");
@@ -81,6 +83,7 @@ pub(crate) fn optimize_edge_lengths(
     .collect::<Vec<_>>()
     .into_par_iter()
     .map(|edge_ref| -> Result<(GraphEdgeKey, EdgeSolution), Report> {
+      cancel.check()?;
       let edge_key = edge_ref.key();
       let edge_indels = chain_indels
         .get(edge_key)

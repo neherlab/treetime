@@ -1,4 +1,5 @@
 use crate::branch_lengths::branch_lengths_or_zero;
+use crate::cancel::Cancel;
 use crate::optimize::indel::EdgeIndels;
 use crate::partition::set::PartitionSet;
 use eyre::Report;
@@ -82,6 +83,7 @@ impl BestIteration {
     mut partitions: PartitionSet,
     branch_lengths: &mut EdgeMap<Option<f64>>,
     indels: &mut EdgeIndels,
+    cancel: &dyn Cancel,
   ) -> Result<PartitionSet, Report> {
     debug!(
       "Returning the branch lengths and rates of iteration {} with the highest likelihood {}",
@@ -93,7 +95,7 @@ impl BestIteration {
     *indels = self.indels;
     Ok(
       partitions
-        .marginal_update(graph, &branch_lengths_or_zero(branch_lengths))?
+        .marginal_update(graph, &branch_lengths_or_zero(branch_lengths), cancel)?
         .0,
     )
   }

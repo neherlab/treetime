@@ -2,6 +2,7 @@
 pub(super) mod tests {
   use crate::alphabet::alphabet::{Alphabet, AlphabetName};
   use crate::branch_lengths::branch_lengths_or_zero;
+  use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::partition::fitch::passes::create_fitch_partition;
   use crate::partition::marginal::dense::partition::PartitionMarginalDense;
@@ -59,7 +60,8 @@ pub(super) mod tests {
       jc69(JC69Params::default())?,
     )]);
 
-    let (reconstruction, _) = reconstruction.marginal_update(graph, &branch_lengths_or_zero(branch_lengths))?;
+    let (reconstruction, _) =
+      reconstruction.marginal_update(graph, &branch_lengths_or_zero(branch_lengths), &NoopCancel)?;
 
     Ok(reconstruction)
   }
@@ -71,14 +73,20 @@ pub(super) mod tests {
     branch_lengths: &EdgeMap<Option<f64>>,
   ) -> Result<PartitionSet, Report> {
     let alphabet = Alphabet::new(AlphabetName::Nuc)?;
-    let fitch = create_fitch_partition(graph, alphabet, leaf_seq_inputs(graph, names, aln.to_vec()))?;
+    let fitch = create_fitch_partition(
+      graph,
+      alphabet,
+      leaf_seq_inputs(graph, names, aln.to_vec()),
+      &NoopCancel,
+    )?;
     let (partition, node_states) = fitch.into_marginal_sparse(graph)?;
     let reconstruction = PartitionSet::Sparse(vec![SparseReconstruction::seeded(
       partition,
       jc69(JC69Params::default())?,
       node_states,
     )]);
-    let (reconstruction, _) = reconstruction.marginal_update(graph, &branch_lengths_or_zero(branch_lengths))?;
+    let (reconstruction, _) =
+      reconstruction.marginal_update(graph, &branch_lengths_or_zero(branch_lengths), &NoopCancel)?;
 
     Ok(reconstruction)
   }

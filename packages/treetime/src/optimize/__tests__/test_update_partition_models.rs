@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+  use crate::cancel::NoopCancel;
   use crate::gtr::gamma::NO_RATE_VARIATION;
   use crate::gtr::get_gtr::{GtrModel, GtrModelName, JC69Params};
   use crate::gtr::gtr::Mu;
@@ -45,6 +46,7 @@ mod tests {
       &cherry.graph,
       &cherry.lengths,
       &update,
+      &NoopCancel,
       &NoopProgress,
     )?;
 
@@ -89,6 +91,7 @@ mod tests {
       &fixture.graph,
       &fixture.lengths,
       &update,
+      &NoopCancel,
       &NoopProgress,
     )?;
 
@@ -121,6 +124,7 @@ mod tests {
       &fixture.graph,
       &fixture.lengths,
       &update,
+      &NoopCancel,
       &NoopProgress,
     )?;
 
@@ -136,17 +140,20 @@ mod tests {
       &GtrModel::JC69(JC69Params::default()),
       NonZeroUsize::new(4).unwrap(),
     )?;
-    let (partitions, before) = cherry.partitions.marginal_update(&cherry.graph, &cherry.lengths)?;
+    let (partitions, before) = cherry
+      .partitions
+      .marginal_update(&cherry.graph, &cherry.lengths, &NoopCancel)?;
 
     let stepped = step_partition_rates(
       &cherry.graph,
       partitions,
       PartitionRates::Estimate,
       &cherry.lengths,
+      &NoopCancel,
       &NoopProgress,
     )?;
 
-    let (_, after) = stepped.marginal_update(&cherry.graph, &cherry.lengths)?;
+    let (_, after) = stepped.marginal_update(&cherry.graph, &cherry.lengths, &NoopCancel)?;
     assert!(
       after.value() >= before.value(),
       "the step lowered the log-likelihood from {} to {}",
@@ -170,6 +177,7 @@ mod tests {
       &cherry.graph,
       &cherry.lengths,
       &update,
+      &NoopCancel,
       &NoopProgress,
     )?;
 
@@ -188,6 +196,7 @@ mod tests {
   mod helpers {
     use crate::alphabet::alphabet::Alphabet;
     use crate::branch_lengths::branch_lengths_or_zero;
+    use crate::cancel::NoopCancel;
     use crate::gtr::gamma::NO_RATE_VARIATION;
     use crate::gtr::get_gtr::{GtrModel, JC69Params};
     use crate::partition::create::Representation;
@@ -281,7 +290,7 @@ mod tests {
         NO_RATE_VARIATION,
         &lengths,
       )?
-      .marginal_update(&parsed.graph, &lengths)?
+      .marginal_update(&parsed.graph, &lengths, &NoopCancel)?
       .0;
       Ok(Cherry {
         graph: parsed.graph,

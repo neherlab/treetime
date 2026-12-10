@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
   use crate::alphabet::alphabet::Alphabet;
+  use crate::cancel::NoopCancel;
   use crate::partition::fitch::passes::create_fitch_partition;
   use crate::partition::marginal::mixture::__tests__::fixtures::tests::helpers::{MISSING_DATA, fixture};
   use crate::partition::marginal::mixture::site_log_lh::{SparseMixture, SparseSiteLogLh};
@@ -21,7 +22,7 @@ mod tests {
     let MarginalUpdate { log_lh, .. } =
       fixture
         .dense
-        .marginal_update(&gtr, &fixture.graph, &fixture.branch_lengths, &())?;
+        .marginal_update(&gtr, &fixture.graph, &fixture.branch_lengths, &(), &NoopCancel)?;
 
     let (_, site_log_lh) = indexed_backward_with_site_log_lh(
       &fixture.dense,
@@ -29,6 +30,7 @@ mod tests {
       &fixture.graph,
       &fixture.branch_lengths,
       fixture.dense.length,
+      &NoopCancel,
     )?;
     let actual = site_log_lh.sum();
 
@@ -45,9 +47,13 @@ mod tests {
       node_states,
       edges,
       log_lh,
-    } = fixture
-      .sparse
-      .marginal_update(&gtr, &fixture.graph, &fixture.branch_lengths, &fixture.sparse_nodes)?;
+    } = fixture.sparse.marginal_update(
+      &gtr,
+      &fixture.graph,
+      &fixture.branch_lengths,
+      &fixture.sparse_nodes,
+      &NoopCancel,
+    )?;
 
     let sites = SparseSiteLogLh::from_pass(&node_states[&root], &edges.backward, &fixture.sparse.alphabet);
     let composition = &fixture.sparse.obs_nodes[&root].composition;
@@ -67,13 +73,13 @@ mod tests {
       let lengths: EdgeMap<f64> = exact(&case.tree.edge_durations(), &case.model).expect("exact branch lengths");
       let records = case.sequences.leaf_records(graph, &case.tree.names);
       let alphabet = Alphabet::default();
-      let fitch = create_fitch_partition(graph, alphabet, leaf_seq_inputs(graph, &case.tree.names, records))
+      let fitch = create_fitch_partition(graph, alphabet, leaf_seq_inputs(graph, &case.tree.names, records), &NoopCancel)
         .expect("Fitch partition builds");
       let (partition, nodes) = fitch.into_marginal_sparse(graph).expect("sparse partition builds");
       let partition = partition.with_site_scales(true);
       let gtr = gtr_from_model(&case.model, 1.0).expect("model converts");
       let MarginalUpdate { node_states, edges, log_lh } =
-        partition.marginal_update(&gtr, graph, &lengths, &nodes).expect("marginal update runs");
+        partition.marginal_update(&gtr, graph, &lengths, &nodes, &NoopCancel).expect("marginal update runs");
       let root = graph.root_key().expect("tree has a root");
 
       let sites = SparseSiteLogLh::from_pass(&node_states[&root], &edges.backward, &partition.alphabet);

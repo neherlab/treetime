@@ -1,4 +1,5 @@
 use crate::branch_lengths::branch_lengths_or_zero;
+use crate::cancel::Cancel;
 use crate::partition::set::PartitionSet;
 use crate::progress::LogSink;
 use crate::progress_info;
@@ -18,10 +19,15 @@ impl BranchModel {
     matches!(self, Self::Marginal(_))
   }
 
-  pub(crate) fn marginal_update(self, graph: &Graph, branch_lengths: &EdgeMap<f64>) -> Result<Self, Report> {
+  pub(crate) fn marginal_update(
+    self,
+    graph: &Graph,
+    branch_lengths: &EdgeMap<f64>,
+    cancel: &dyn Cancel,
+  ) -> Result<Self, Report> {
     Ok(match self {
       Self::Input(model) => Self::Input(model),
-      Self::Marginal(partitions) => Self::Marginal(partitions.marginal_update(graph, branch_lengths)?.0),
+      Self::Marginal(partitions) => Self::Marginal(partitions.marginal_update(graph, branch_lengths, cancel)?.0),
     })
   }
 
@@ -37,6 +43,7 @@ impl BranchModel {
     graph: &Graph,
     branch_lengths: &EdgeMap<Option<f64>>,
     reroot: &RerootResult,
+    cancel: &dyn Cancel,
     log: &dyn LogSink,
   ) -> Result<Self, Report> {
     let Self::Marginal(partitions) = self else {
@@ -46,7 +53,7 @@ impl BranchModel {
     let partitions = partitions
       .apply_reroot(reroot)
       .wrap_err("Failed to apply reroot changes to the partitions")?
-      .marginal_update(graph, &branch_lengths_or_zero(branch_lengths))
+      .marginal_update(graph, &branch_lengths_or_zero(branch_lengths), cancel)
       .wrap_err("Failed to update marginal after reroot")?
       .0;
     Ok(Self::Marginal(partitions))

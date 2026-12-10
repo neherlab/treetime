@@ -2,6 +2,7 @@
 mod tests {
   use crate::alphabet::alphabet::{Alphabet, AlphabetName};
   use crate::branch_lengths::branch_lengths_or_zero;
+  use crate::cancel::NoopCancel;
   use crate::clock::clock_model::ClockModel;
   use crate::clock::date_constraints::load_date_constraints;
   use crate::gtr::get_gtr::{JC69Params, jc69};
@@ -163,7 +164,7 @@ mod tests {
       }]);
       let branch_model = BranchModel::Marginal(
         partition
-          .marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?
+          .marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?
           .0,
       );
 

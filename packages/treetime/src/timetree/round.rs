@@ -1,4 +1,5 @@
 use crate::branch_lengths::one_mutation;
+use crate::cancel::Cancel;
 use crate::clock::clock_model::ClockModel;
 use crate::clock::clock_regression::{ClockFit, ClockFitParams, ClockRegressionPoint, ClockTree, fit_clock_model};
 use crate::clock::clock_state::ClockInputs;
@@ -41,6 +42,7 @@ pub(crate) fn refinement_round(
   prior: Option<&CoalescentPrior>,
   state: RoundState,
   rng: &mut dyn Rng,
+  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<(RoundState, RoundOutcome), Report> {
   let total_length = inputs.context.sequence_length;
@@ -54,7 +56,7 @@ pub(crate) fn refinement_round(
     _ => None,
   };
   let prior = rebuilt.as_ref().or(prior);
-  let state = refresh_times(inputs, prior, topology.changed(), state, log)?;
+  let state = refresh_times(inputs, prior, topology.changed(), state, cancel, log)?;
 
   let current_states = capture_ancestral_states(&state.graph, &state.branch_model);
   let current_times = capture_node_times(&state.graph, &state.time_inference);
@@ -86,6 +88,7 @@ pub(crate) fn infer_final_times(
 pub(crate) fn final_marginal_round(
   time_inference: TimeInference,
   state: RoundState,
+  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<RoundState, Report> {
   RoundState {
@@ -93,7 +96,7 @@ pub(crate) fn final_marginal_round(
     ..state
   }
   .blend_clock_branch_lengths(CLOCK_BRANCH_LENGTH_UNDAMPED, log)
-  .marginal_update()
+  .marginal_update(cancel)
 }
 
 pub(crate) struct RoundOutcome {
@@ -221,12 +224,15 @@ fn refresh_times(
   prior: Option<&CoalescentPrior>,
   topology_changed: bool,
   state: RoundState,
+  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<RoundState, Report> {
   if state.branch_model.is_marginal() {
     progress_info!(log, "Updating ancestral sequences via marginal reconstruction");
   }
-  let mut state = state.marginal_update()?.update_models(inputs.model_update, log)?;
+  let mut state = state
+    .marginal_update(cancel)?
+    .update_models(inputs.model_update, cancel, log)?;
   drop(mem::take(&mut state.time_inference));
   let time_inference = infer_times(inputs, prior, topology_changed, &state, log)?;
   Ok(
@@ -396,18 +402,20 @@ impl RoundState {
     }
   }
 
-  fn marginal_update(self) -> Result<Self, Report> {
+  fn marginal_update(self, cancel: &dyn Cancel) -> Result<Self, Report> {
     let timetree_lengths = timetree_branch_lengths(&self.graph, &self.branch_lengths, &self.clock_branch_lengths);
-    let branch_model = self.branch_model.marginal_update(&self.graph, &timetree_lengths)?;
+    let branch_model = self
+      .branch_model
+      .marginal_update(&self.graph, &timetree_lengths, cancel)?;
     Ok(Self { branch_model, ..self })
   }
 
-  fn update_models(self, update: &ModelUpdate, log: &dyn LogSink) -> Result<Self, Report> {
+  fn update_models(self, update: &ModelUpdate, cancel: &dyn Cancel, log: &dyn LogSink) -> Result<Self, Report> {
     match self.branch_model {
       BranchModel::Marginal(partitions) => {
         progress_info!(log, "Updating the substitution models on the clock branch lengths");
         let clock_lengths = timetree_branch_lengths(&self.graph, &self.branch_lengths, &self.clock_branch_lengths);
-        let partitions = update_partition_models(partitions, &self.graph, &clock_lengths, update, log)?;
+        let partitions = update_partition_models(partitions, &self.graph, &clock_lengths, update, cancel, log)?;
         Ok(Self {
           branch_model: BranchModel::Marginal(partitions),
           ..self

@@ -1,3 +1,4 @@
+use crate::cancel::Cancel;
 use crate::gtr::gtr::GTR;
 use crate::gtr::infer_gtr::common::MutationCounts;
 use eyre::Report;
@@ -27,6 +28,7 @@ pub trait MarginalPasses {
     graph: &Graph,
     branch_lengths: &EdgeMap<f64>,
     input: &Self::BackwardInput,
+    cancel: &dyn Cancel,
   ) -> Result<MarginalBackward<Self::Node, Self::Backward>, Report>;
 
   fn marginal_forward(
@@ -36,6 +38,7 @@ pub trait MarginalPasses {
     branch_lengths: &EdgeMap<f64>,
     node_states: NodeMap<Self::Node>,
     backward: &EdgeMap<Self::Backward>,
+    cancel: &dyn Cancel,
   ) -> Result<MarginalForward<Self::Node, Self::Forward, Self::Estimate>, Report>;
 
   fn marginal_update(
@@ -44,14 +47,16 @@ pub trait MarginalPasses {
     graph: &Graph,
     branch_lengths: &EdgeMap<f64>,
     input: &Self::BackwardInput,
+    cancel: &dyn Cancel,
   ) -> Result<MarginalUpdate<Self::Node, Self::Backward, Self::Forward, Self::Estimate>, Report> {
-    let MarginalBackward { node_states, backward } = self.marginal_backward(gtr, graph, branch_lengths, input)?;
+    let MarginalBackward { node_states, backward } =
+      self.marginal_backward(gtr, graph, branch_lengths, input, cancel)?;
     let log_lh = self.root_log_lh(graph, &node_states)?;
     let MarginalForward {
       node_states,
       forward,
       estimates,
-    } = self.marginal_forward(gtr, graph, branch_lengths, node_states, &backward)?;
+    } = self.marginal_forward(gtr, graph, branch_lengths, node_states, &backward, cancel)?;
     Ok(MarginalUpdate {
       node_states,
       edges: MarginalEdges {

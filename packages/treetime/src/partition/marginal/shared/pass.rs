@@ -1,4 +1,5 @@
 use crate::alphabet::alphabet::Alphabet;
+use crate::cancel::Cancel;
 use crate::gtr::gtr::GTR;
 use crate::gtr::infer_gtr::common::MutationCounts;
 use crate::partition::marginal::dense::partition::assign_sequence;
@@ -52,9 +53,10 @@ impl<P: IndexedPartition> MarginalPasses for P {
     graph: &Graph,
     branch_lengths: &EdgeMap<f64>,
     (): &(),
+    cancel: &dyn Cancel,
   ) -> Result<MarginalBackward<DenseNodeState, DenseEdgeBackward>, Report> {
     let kind = self.indexed_kind();
-    indexed_backward(self.inputs(), gtr, kind, graph, branch_lengths)
+    indexed_backward(self.inputs(), gtr, kind, graph, branch_lengths, cancel)
   }
 
   fn marginal_forward(
@@ -64,9 +66,19 @@ impl<P: IndexedPartition> MarginalPasses for P {
     branch_lengths: &EdgeMap<f64>,
     node_states: NodeMap<DenseNodeState>,
     backward: &EdgeMap<DenseEdgeBackward>,
+    cancel: &dyn Cancel,
   ) -> Result<MarginalForward<DenseNodeState, DenseEdgeForward, DenseEdgeEstimate>, Report> {
     let kind = self.indexed_kind();
-    indexed_forward(self.inputs(), gtr, kind, graph, branch_lengths, node_states, backward)
+    indexed_forward(
+      self.inputs(),
+      gtr,
+      kind,
+      graph,
+      branch_lengths,
+      node_states,
+      backward,
+      cancel,
+    )
   }
 }
 
@@ -98,8 +110,9 @@ pub(crate) fn indexed_backward(
   kind: IndexedKind<'_>,
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
+  cancel: &dyn Cancel,
 ) -> Result<MarginalBackward<DenseNodeState, DenseEdgeBackward>, Report> {
-  run_indexed_backward(inputs, gtr, kind, graph, branch_lengths, None)
+  run_indexed_backward(inputs, gtr, kind, graph, branch_lengths, None, cancel)
 }
 
 pub(crate) fn indexed_backward_with_site_log_lh(
@@ -108,6 +121,7 @@ pub(crate) fn indexed_backward_with_site_log_lh(
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
   length: usize,
+  cancel: &dyn Cancel,
 ) -> Result<(MarginalBackward<DenseNodeState, DenseEdgeBackward>, Array1<f64>), Report> {
   let site_log_norms = Mutex::new(NodeMap::new());
   let backward = run_indexed_backward(
@@ -117,6 +131,7 @@ pub(crate) fn indexed_backward_with_site_log_lh(
     graph,
     branch_lengths,
     Some(&site_log_norms),
+    cancel,
   )?;
   let site_log_lh = site_log_norms
     .into_inner()
@@ -132,6 +147,7 @@ fn run_indexed_backward(
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
   site_log_norms: Option<&Mutex<NodeMap<Array1<f64>>>>,
+  cancel: &dyn Cancel,
 ) -> Result<MarginalBackward<DenseNodeState, DenseEdgeBackward>, Report> {
   let schedule = GraphSchedule::new(graph)?;
   let inheritance = &inputs.inheritance;
@@ -143,6 +159,7 @@ fn run_indexed_backward(
     branch_lengths,
     site_log_norms,
     inheritance,
+    cancel,
   };
   let outputs = match kind {
     IndexedKind::Dense {
@@ -189,6 +206,7 @@ struct IndexedBackwardPass<'a> {
   branch_lengths: &'a EdgeMap<f64>,
   site_log_norms: Option<&'a Mutex<NodeMap<Array1<f64>>>>,
   inheritance: &'a Inheritance,
+  cancel: &'a dyn Cancel,
 }
 
 impl IndexedBackwardPass<'_> {
@@ -200,6 +218,7 @@ impl IndexedBackwardPass<'_> {
     leaf_backward: impl Fn(&L) -> Result<(DenseNodeState, DenseSeqDistribution), Report>,
     internal_seq: impl Fn(&[&DenseNodeState]) -> DenseSeqInfo,
   ) -> Result<(IndexedBackwardOutput, IndexedBackwardOutput), Report> {
+    self.cancel.check()?;
     if !self.inheritance.holds(self.schedule, key) {
       return Ok((None, None));
     }
@@ -320,6 +339,10 @@ fn backward_internal_dense(children: &[&DenseNodeState], length: usize) -> Dense
   }
 }
 
+#[expect(
+  clippy::too_many_arguments,
+  reason = "the pass takes its partition inputs, model and kind, its data (graph, branch lengths, node states, backward messages) and the cancellation sink as separate values; no type holds them together"
+)]
 pub(crate) fn indexed_forward(
   inputs: &DenseInputs,
   gtr: &GTR,
@@ -328,10 +351,11 @@ pub(crate) fn indexed_forward(
   branch_lengths: &EdgeMap<f64>,
   node_states: NodeMap<DenseNodeState>,
   backward: &EdgeMap<DenseEdgeBackward>,
+  cancel: &dyn Cancel,
 ) -> Result<MarginalForward<DenseNodeState, DenseEdgeForward, DenseEdgeEstimate>, Report> {
   let IndexedForwardMessages { node_states, forward } =
-    indexed_forward_messages(inputs, gtr, graph, branch_lengths, node_states, backward)?;
-  let (node_states, estimates) = indexed_forward_sequences(inputs, kind, graph, node_states)?;
+    indexed_forward_messages(inputs, gtr, graph, branch_lengths, node_states, backward, cancel)?;
+  let (node_states, estimates) = indexed_forward_sequences(inputs, kind, graph, node_states, cancel)?;
   Ok(MarginalForward {
     node_states,
     forward,
@@ -346,6 +370,7 @@ pub(crate) fn indexed_forward_messages(
   branch_lengths: &EdgeMap<f64>,
   node_states: NodeMap<DenseNodeState>,
   backward: &EdgeMap<DenseEdgeBackward>,
+  cancel: &dyn Cancel,
 ) -> Result<IndexedForwardMessages, Report> {
   let schedule = GraphSchedule::new(graph)?;
   let inheritance = &inputs.inheritance;
@@ -356,6 +381,7 @@ pub(crate) fn indexed_forward_messages(
     min_branch_length: inputs.min_branch_length,
     branch_lengths,
     inheritance,
+    cancel,
   };
   let outputs = schedule.scan_down(
     inheritance.join_parent_edge(&schedule, node_states, backward.iter().collect()),
@@ -385,6 +411,7 @@ pub(crate) fn indexed_forward_sequences(
   kind: IndexedKind<'_>,
   graph: &Graph,
   node_states: NodeMap<DenseNodeState>,
+  cancel: &dyn Cancel,
 ) -> Result<(NodeMap<DenseNodeState>, EdgeMap<DenseEdgeEstimate>), Report> {
   let schedule = GraphSchedule::new(graph)?;
   let inheritance = &inputs.inheritance;
@@ -398,6 +425,7 @@ pub(crate) fn indexed_forward_sequences(
   let outputs = schedule.scan_down(
     node_inputs,
     |key, node: Option<DenseNodeState>, parents: PerEdge<Option<IndexedSequenceOutput>>| {
+      cancel.check()?;
       let Some(mut node) = node else {
         return Ok((None, None));
       };
@@ -428,6 +456,7 @@ struct IndexedForwardPass<'a> {
   min_branch_length: f64,
   branch_lengths: &'a EdgeMap<f64>,
   inheritance: &'a Inheritance,
+  cancel: &'a dyn Cancel,
 }
 
 impl IndexedForwardPass<'_> {
@@ -438,6 +467,7 @@ impl IndexedForwardPass<'_> {
     backward: Option<&DenseEdgeBackward>,
     parent: Option<&DenseNodeState>,
   ) -> Result<(IndexedForwardOutput, IndexedForwardOutput), Report> {
+    self.cancel.check()?;
     let msg_to_child = match (self.inheritance.parent(self.schedule, key), backward, parent) {
       (Some((_, _, edge_key)), Some(backward), Some(parent)) => {
         let mut dis = divide_out(&parent.profile.dis, &backward.msg_from_child.dis);

@@ -2,6 +2,7 @@
 mod tests {
   use crate::alphabet::alphabet::{Alphabet, AlphabetName};
   use crate::branch_lengths::branch_lengths_or_zero;
+  use crate::cancel::NoopCancel;
   use crate::gtr::gtr::GTR;
   use crate::partition::fitch::gtr_inference::infer_gtr_fitch;
   use crate::partition::fitch::passes::create_fitch_partition;
@@ -49,6 +50,7 @@ mod tests {
         &nwk.graph,
         NUC_ALPHABET.clone(),
         leaf_seq_inputs(&nwk.graph, &nwk.names, aln.clone()),
+        &NoopCancel,
       )?;
       infer_gtr_fitch(&fitch, &nwk.graph, &branch_lengths_or_zero(&nwk.branch_lengths), &NoopProgress)
     };

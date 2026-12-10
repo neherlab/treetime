@@ -1,3 +1,4 @@
+use crate::cancel::NoopCancel;
 use crate::clock::clock_model::ClockModel;
 use crate::clock::date_constraints::DateConstraints;
 use crate::coalescent::mean_field::CoalescentPrior;
@@ -151,8 +152,11 @@ fn true_rate_branches(
   let partition = PartitionMarginalDense::new(source.alphabet, graph, &source.nodes)?;
   let gtr = gtr_from_model(&case.model, 1.0)?;
   let lengths = realized(graph, &case.sequences.sequences)?;
-  let (partitions, _) =
-    PartitionSet::Dense(vec![DenseReconstruction::seeded(partition, gtr)]).marginal_update(graph, &lengths)?;
+  let (partitions, _) = PartitionSet::Dense(vec![DenseReconstruction::seeded(partition, gtr)]).marginal_update(
+    graph,
+    &lengths,
+    &NoopCancel,
+  )?;
   let branch_lengths = lengths.iter().map(|(edge, &length)| (edge, Some(length))).collect();
   let inference = run_timetree(
     &TimeInferenceInputs {

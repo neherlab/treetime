@@ -83,6 +83,7 @@ mod tests {
   mod helpers {
     use crate::alphabet::alphabet::{Alphabet, AlphabetName};
     use crate::branch_lengths::branch_lengths_or_zero;
+    use crate::cancel::NoopCancel;
     use crate::gtr::get_gtr::{JC69Params, jc69};
     use crate::partition::marginal::dense::partition::PartitionMarginalDense;
     use crate::partition::marginal::reconstruction::DenseReconstruction;
@@ -124,7 +125,8 @@ mod tests {
         jc69(JC69Params::default())?,
       )]);
 
-      let (reconstruction, _) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+      let (reconstruction, _) =
+        reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
 
       Ok((graph, reconstruction, branch_lengths))
     }

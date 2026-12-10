@@ -5,6 +5,7 @@ mod tests {
     run_dense_marginal_for_input, run_sparse_marginal_for_input,
   };
   use crate::branch_lengths::branch_lengths_or_zero;
+  use crate::cancel::NoopCancel;
   use crate::seq::composition::Composition;
   use proptest::prelude::*;
   use treetime_io::nwk::nwk_read;
@@ -19,8 +20,8 @@ mod tests {
       let branch_lengths = branch_lengths_or_zero(&nwk_parsed.branch_lengths);
       let (_, recon) = run_dense_marginal_for_input(&input).unwrap();
 
-      let (recon, log_lh_first) = recon.marginal_update(&nwk_parsed.graph, &branch_lengths).unwrap();
-      let (_, log_lh_second) = recon.marginal_update(&nwk_parsed.graph, &branch_lengths).unwrap();
+      let (recon, log_lh_first) = recon.marginal_update(&nwk_parsed.graph, &branch_lengths, &NoopCancel).unwrap();
+      let (_, log_lh_second) = recon.marginal_update(&nwk_parsed.graph, &branch_lengths, &NoopCancel).unwrap();
 
       prop_assert_abs_diff_eq!(log_lh_first.value(), log_lh_second.value(), epsilon = 1e-10);
     }
@@ -31,8 +32,8 @@ mod tests {
       let branch_lengths = branch_lengths_or_zero(&nwk_parsed.branch_lengths);
       let (_, recon) = run_sparse_marginal_for_input(&input).unwrap();
 
-      let (recon, log_lh_first) = recon.marginal_update(&nwk_parsed.graph, &branch_lengths).unwrap();
-      let (_, log_lh_second) = recon.marginal_update(&nwk_parsed.graph, &branch_lengths).unwrap();
+      let (recon, log_lh_first) = recon.marginal_update(&nwk_parsed.graph, &branch_lengths, &NoopCancel).unwrap();
+      let (_, log_lh_second) = recon.marginal_update(&nwk_parsed.graph, &branch_lengths, &NoopCancel).unwrap();
 
       prop_assert_abs_diff_eq!(log_lh_first.value(), log_lh_second.value(), epsilon = 1e-10);
     }

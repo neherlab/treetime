@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
   use super::super::test_fitch_pass_support::tests::helpers::{FitchInput, fitch_input, run_in_pool};
+  use crate::cancel::NoopCancel;
   use crate::partition::fitch::partition::PartitionFitch;
   use crate::partition::fitch::passes::compress_sequences;
   use eyre::Report;
@@ -15,7 +16,9 @@ mod tests {
         node_inputs,
         ..
       } = fitch_input()?;
-      run_in_pool(threads, || compress_sequences(&graph, partition, node_inputs))
+      run_in_pool(threads, || {
+        compress_sequences(&graph, partition, node_inputs, &NoopCancel)
+      })
     };
 
     let expected = compress(1)?;

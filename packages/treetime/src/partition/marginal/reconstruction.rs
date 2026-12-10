@@ -1,4 +1,5 @@
 use crate::alphabet::alphabet::Alphabet;
+use crate::cancel::Cancel;
 use crate::error::OperationError;
 use crate::gtr::gtr::GTR;
 use crate::gtr::infer_gtr::common::MutationCounts;
@@ -97,15 +98,18 @@ impl MarginalReconstruction {
     graph: &Graph,
     branch_lengths: &EdgeMap<f64>,
     range_edge: RateRangeEdge,
+    cancel: &dyn Cancel,
     log: &dyn LogSink,
   ) -> Result<(Self, RateChoice), Report> {
     Ok(match self {
       Self::Dense(reconstruction) => {
-        let (reconstruction, choice) = reconstruction.with_estimated_rate(graph, branch_lengths, range_edge, log)?;
+        let (reconstruction, choice) =
+          reconstruction.with_estimated_rate(graph, branch_lengths, range_edge, cancel, log)?;
         (Self::Dense(reconstruction), choice)
       },
       Self::Sparse(reconstruction) => {
-        let (reconstruction, choice) = reconstruction.with_estimated_rate(graph, branch_lengths, range_edge, log)?;
+        let (reconstruction, choice) =
+          reconstruction.with_estimated_rate(graph, branch_lengths, range_edge, cancel, log)?;
         (Self::Sparse(reconstruction), choice)
       },
     })
@@ -195,25 +199,34 @@ impl<'a> ReconstructionRef<'a> {
     model: &PartitionModel,
     graph: &Graph,
     branch_lengths: &EdgeMap<f64>,
+    cancel: &dyn Cancel,
   ) -> Result<LogLh, Report> {
     each_kind!(self, |reconstruction| reconstruction.mixture_log_lh(
       model,
       graph,
-      branch_lengths
+      branch_lengths,
+      cancel
     ))
   }
 
-  pub(crate) fn rate_log_lh(self, mu: f64, graph: &Graph, branch_lengths: &EdgeMap<f64>) -> Result<LogLh, Report> {
+  pub(crate) fn rate_log_lh(
+    self,
+    mu: f64,
+    graph: &Graph,
+    branch_lengths: &EdgeMap<f64>,
+    cancel: &dyn Cancel,
+  ) -> Result<LogLh, Report> {
     let model = self.model().clone().with_mu(mu)?;
     if model.categories() > 1 {
-      return self.mixture_log_lh(&model, graph, branch_lengths);
+      return self.mixture_log_lh(&model, graph, branch_lengths, cancel);
     }
     each_kind!(self, |reconstruction| gtr_log_lh(
       &reconstruction.partition,
       model.gtr(),
       &reconstruction.node_states,
       graph,
-      branch_lengths
+      branch_lengths,
+      cancel
     ))
   }
 
@@ -517,7 +530,12 @@ impl SparseReconstruction {
     self.layout.as_ref()
   }
 
-  pub(crate) fn marginal_update(self, graph: &Graph, branch_lengths: &EdgeMap<f64>) -> Result<(Self, LogLh), Report> {
+  pub(crate) fn marginal_update(
+    self,
+    graph: &Graph,
+    branch_lengths: &EdgeMap<f64>,
+    cancel: &dyn Cancel,
+  ) -> Result<(Self, LogLh), Report> {
     let Self {
       partition,
       model,
@@ -529,11 +547,11 @@ impl SparseReconstruction {
     drop(edges);
     drop(mixture);
     let (update, mixture) = if model.categories() > 1 {
-      let (update, state) = sparse_mixture_update(&partition, &model, graph, branch_lengths, &node_states)?;
+      let (update, state) = sparse_mixture_update(&partition, &model, graph, branch_lengths, &node_states, cancel)?;
       (update, Some(Box::new(state)))
     } else {
       (
-        partition.marginal_update(model.gtr(), graph, branch_lengths, &node_states)?,
+        partition.marginal_update(model.gtr(), graph, branch_lengths, &node_states, cancel)?,
         None,
       )
     };
@@ -568,12 +586,13 @@ impl SparseReconstruction {
     graph: &Graph,
     branch_lengths: &EdgeMap<f64>,
     range_edge: RateRangeEdge,
+    cancel: &dyn Cancel,
     log: &dyn LogSink,
   ) -> Result<(Self, RateChoice), Report> {
     let choice = if self.model.categories() > 1 {
       estimate_mixture_rate(
         &self.model,
-        |model| sparse_mixture_log_lh(&self.partition, model, graph, branch_lengths, &self.node_states),
+        |model| sparse_mixture_log_lh(&self.partition, model, graph, branch_lengths, &self.node_states, cancel),
         range_edge,
         log,
       )?
@@ -585,6 +604,7 @@ impl SparseReconstruction {
         graph,
         branch_lengths,
         range_edge,
+        cancel,
         log,
       )?
     };
@@ -629,8 +649,9 @@ impl SparseReconstruction {
     model: &PartitionModel,
     graph: &Graph,
     branch_lengths: &EdgeMap<f64>,
+    cancel: &dyn Cancel,
   ) -> Result<LogLh, Report> {
-    sparse_mixture_log_lh(&self.partition, model, graph, branch_lengths, &self.node_states)
+    sparse_mixture_log_lh(&self.partition, model, graph, branch_lengths, &self.node_states, cancel)
   }
 
   pub(crate) fn reconcile_topology(self, graph: &Graph, merges: &[EdgeMergeInfo]) -> Result<Self, Report> {
@@ -714,12 +735,13 @@ impl DenseReconstruction {
     graph: &Graph,
     branch_lengths: &EdgeMap<f64>,
     range_edge: RateRangeEdge,
+    cancel: &dyn Cancel,
     log: &dyn LogSink,
   ) -> Result<(Self, RateChoice), Report> {
     let choice = if self.model.categories() > 1 {
       estimate_mixture_rate(
         &self.model,
-        |model| dense_mixture_log_lh(&self.partition, model, graph, branch_lengths),
+        |model| dense_mixture_log_lh(&self.partition, model, graph, branch_lengths, cancel),
         range_edge,
         log,
       )?
@@ -731,6 +753,7 @@ impl DenseReconstruction {
         graph,
         branch_lengths,
         range_edge,
+        cancel,
         log,
       )?
     };
@@ -776,11 +799,17 @@ impl DenseReconstruction {
     model: &PartitionModel,
     graph: &Graph,
     branch_lengths: &EdgeMap<f64>,
+    cancel: &dyn Cancel,
   ) -> Result<LogLh, Report> {
-    dense_mixture_log_lh(&self.partition, model, graph, branch_lengths)
+    dense_mixture_log_lh(&self.partition, model, graph, branch_lengths, cancel)
   }
 
-  pub(crate) fn marginal_update(self, graph: &Graph, branch_lengths: &EdgeMap<f64>) -> Result<(Self, LogLh), Report> {
+  pub(crate) fn marginal_update(
+    self,
+    graph: &Graph,
+    branch_lengths: &EdgeMap<f64>,
+    cancel: &dyn Cancel,
+  ) -> Result<(Self, LogLh), Report> {
     let Self {
       partition,
       model,
@@ -793,11 +822,11 @@ impl DenseReconstruction {
     drop(edges);
     drop(mixture);
     let (update, mixture) = if model.categories() > 1 {
-      let (update, state) = dense_mixture_update(&partition, &model, graph, branch_lengths)?;
+      let (update, state) = dense_mixture_update(&partition, &model, graph, branch_lengths, cancel)?;
       (update, Some(Box::new(state)))
     } else {
       (
-        partition.marginal_update(model.gtr(), graph, branch_lengths, &())?,
+        partition.marginal_update(model.gtr(), graph, branch_lengths, &(), cancel)?,
         None,
       )
     };

@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+  use crate::cancel::NoopCancel;
   use crate::gtr::expanding_bracket::RangeEnd;
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::gtr::partition_model::PartitionModel;
@@ -34,10 +35,11 @@ mod tests {
       &helpers::refinement(2, sampling_bias_correction),
       &input.graph,
       &input.branch_lengths,
+      &NoopCancel,
       &NoopProgress,
     )?;
 
-    let fresh = partition.marginal_update(&gtr, &input.graph, &input.branch_lengths, &())?;
+    let fresh = partition.marginal_update(&gtr, &input.graph, &input.branch_lengths, &(), &NoopCancel)?;
     pretty_assert_abs_diff_eq!(fresh.log_lh.value(), refined.log_lh.value(), epsilon = 1e-10);
     Ok(())
   }
@@ -55,11 +57,12 @@ mod tests {
         graph,
         branch_lengths,
         RateRangeEdge::KeepStart,
+        &NoopCancel,
         &NoopProgress,
       )
     };
 
-    let start = partition.marginal_update(&input.start_gtr, graph, branch_lengths, &())?;
+    let start = partition.marginal_update(&input.start_gtr, graph, branch_lengths, &(), &NoopCancel)?;
     let first_fit = fitted_gtr(&partition.count_transitions(
       &input.start_gtr,
       graph,
@@ -68,7 +71,7 @@ mod tests {
       &start.edges.backward,
       &start.edges.forward,
     )?)?;
-    let under_first_fit = partition.marginal_update(&first_fit, graph, branch_lengths, &())?;
+    let under_first_fit = partition.marginal_update(&first_fit, graph, branch_lengths, &(), &NoopCancel)?;
     let (first_rated, rated_nodes, rated_backward) = step(first_fit, &under_first_fit.node_states)?;
     let second_fit = fitted_gtr(&partition.count_transitions(
       &first_rated,
@@ -87,6 +90,7 @@ mod tests {
       &helpers::refinement(1, None),
       graph,
       branch_lengths,
+      &NoopCancel,
       &NoopProgress,
     )?;
 
@@ -106,6 +110,7 @@ mod tests {
         &helpers::refinement(1, sampling_bias_correction),
         &input.graph,
         &input.branch_lengths,
+        &NoopCancel,
         &NoopProgress,
       )
     };
@@ -131,13 +136,15 @@ mod tests {
       &helpers::refinement(0, None),
       &input.graph,
       &input.branch_lengths,
+      &NoopCancel,
       &NoopProgress,
     )?;
 
     for factor in [0.99, 1.01] {
       let mut neighbour = gtr.clone();
       neighbour.set_mu(neighbour.mu() * factor)?;
-      let at_neighbour = partition.marginal_update(&neighbour, &input.graph, &input.branch_lengths, &())?;
+      let at_neighbour =
+        partition.marginal_update(&neighbour, &input.graph, &input.branch_lengths, &(), &NoopCancel)?;
       assert!(
         refined.log_lh.value() >= at_neighbour.log_lh.value(),
         "log likelihood at the optimized mu {} ({}) must not be lower than at mu {} ({})",
@@ -168,9 +175,10 @@ mod tests {
         &input.graph,
         &input.branch_lengths,
         RateRangeEdge::LowerCostEnd,
+        &NoopCancel,
         &NoopProgress,
       )?;
-      let fresh = partition.marginal_update(&gtr, &input.graph, &input.branch_lengths, &())?;
+      let fresh = partition.marginal_update(&gtr, &input.graph, &input.branch_lengths, &(), &NoopCancel)?;
       let log_lh = partition.root_log_lh(&input.graph, &nodes)?;
       (gtr, log_lh, fresh.log_lh)
     } else {
@@ -182,9 +190,10 @@ mod tests {
         &input.graph,
         &input.branch_lengths,
         RateRangeEdge::LowerCostEnd,
+        &NoopCancel,
         &NoopProgress,
       )?;
-      let fresh = partition.marginal_update(&gtr, &input.graph, &input.branch_lengths, &node_states)?;
+      let fresh = partition.marginal_update(&gtr, &input.graph, &input.branch_lengths, &node_states, &NoopCancel)?;
       let log_lh = partition.root_log_lh(&input.graph, &nodes)?;
       (gtr, log_lh, fresh.log_lh)
     };
@@ -211,9 +220,10 @@ mod tests {
         &input.graph,
         &input.branch_lengths,
         RateRangeEdge::KeepStart,
+        &NoopCancel,
         &NoopProgress,
       )?;
-      let fresh = partition.marginal_update(&input.start_gtr, &input.graph, &input.branch_lengths, &())?;
+      let fresh = partition.marginal_update(&input.start_gtr, &input.graph, &input.branch_lengths, &(), &NoopCancel)?;
       let log_lh = partition.root_log_lh(&input.graph, &nodes)?;
       (gtr, log_lh, fresh.log_lh)
     } else {
@@ -225,9 +235,10 @@ mod tests {
         &input.graph,
         &input.branch_lengths,
         RateRangeEdge::KeepStart,
+        &NoopCancel,
         &NoopProgress,
       )?;
-      let fresh = partition.marginal_update(&input.start_gtr, &input.graph, &input.branch_lengths, &node_states)?;
+      let fresh = partition.marginal_update(&input.start_gtr, &input.graph, &input.branch_lengths, &node_states, &NoopCancel)?;
       let log_lh = partition.root_log_lh(&input.graph, &nodes)?;
       (gtr, log_lh, fresh.log_lh)
     };
@@ -334,6 +345,7 @@ mod tests {
   mod helpers {
     use crate::alphabet::alphabet::{Alphabet, AlphabetName};
     use crate::branch_lengths::branch_lengths_or_zero;
+    use crate::cancel::NoopCancel;
     use crate::gtr::get_gtr::{JC69Params, jc69};
     use crate::gtr::gtr::GTR;
     use crate::gtr::infer_gtr::common::{InferGtrOptions, MutationCounts, infer_gtr_from_counts};
@@ -436,8 +448,13 @@ mod tests {
       }
 
       pub(super) fn sparse(&self) -> Result<(PartitionMarginalSparse, NodeMap<SparseNodeState>), Report> {
-        create_fitch_partition(&self.graph, Alphabet::new(AlphabetName::Nuc)?, self.node_inputs.clone())?
-          .into_marginal_sparse(&self.graph)
+        create_fitch_partition(
+          &self.graph,
+          Alphabet::new(AlphabetName::Nuc)?,
+          self.node_inputs.clone(),
+          &NoopCancel,
+        )?
+        .into_marginal_sparse(&self.graph)
       }
 
       pub(super) fn dense(&self) -> Result<PartitionMarginalDense, Report> {

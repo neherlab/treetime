@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+  use crate::cancel::NoopCancel;
   use crate::optimize::dispatch::optimize_edge_lengths;
   use crate::optimize::gather::gather_edge_contributions;
   use crate::optimize::indel::EdgeIndels;
@@ -49,6 +50,7 @@ mod tests {
       &EdgeIndels::Excluded,
       BranchOptMethod::Brent,
       &mut branch_lengths,
+      &NoopCancel,
     )?;
 
     let (bl0_after, bl1_after) = root_edge_branch_lengths(&graph, &branch_lengths);
@@ -79,6 +81,7 @@ mod tests {
       &EdgeIndels::Excluded,
       BranchOptMethod::Brent,
       &mut branch_lengths,
+      &NoopCancel,
     )?;
 
     let (bl0, bl1) = root_edge_branch_lengths(&graph, &branch_lengths);
@@ -131,6 +134,7 @@ mod tests {
       &EdgeIndels::Excluded,
       BranchOptMethod::Brent,
       &mut branch_lengths,
+      &NoopCancel,
     )?;
     Ok(())
   }
@@ -235,6 +239,7 @@ mod tests {
   mod helpers {
     use crate::alphabet::alphabet::{Alphabet, AlphabetName};
     use crate::branch_lengths::branch_lengths_or_zero;
+    use crate::cancel::NoopCancel;
     use crate::gtr::get_gtr::{JC69Params, jc69};
     use crate::optimize::dispatch::optimize_edge_lengths;
     use crate::optimize::gather::gather_edge_contributions;
@@ -275,7 +280,8 @@ mod tests {
         let gtr = jc69(JC69Params::default())?;
         let partition = PartitionMarginalDense::new(alphabet, &graph, &leaf_seq_inputs(&graph, &names, aln))?;
         let reconstruction = PartitionSet::Dense(vec![DenseReconstruction::seeded(partition, gtr)]);
-        let (reconstruction, _) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+        let (reconstruction, _) =
+          reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
         let edges_by_child_name = graph
           .get_edges()
           .map(|edge| (names[edge.target()].to_owned(), edge.key()))
@@ -318,6 +324,7 @@ mod tests {
         },
         BranchOptMethod::Brent,
         &mut setup.branch_lengths,
+        &NoopCancel,
       )?;
       Ok(())
     }

@@ -82,6 +82,7 @@ mod tests {
   mod helpers {
     use crate::alphabet::alphabet::Alphabet;
     use crate::branch_lengths::branch_lengths_or_zero;
+    use crate::cancel::NoopCancel;
     use crate::gtr::get_gtr::{JC69Params, jc69};
     use crate::partition::fitch::passes::create_fitch_partition;
     use crate::partition::marginal::reconstruction::{MarginalReconstruction, SparseReconstruction};
@@ -148,7 +149,12 @@ mod tests {
       let graph: Graph = nwk_parsed.graph;
       let branch_lengths = nwk_parsed.branch_lengths;
 
-      let fitch = create_fitch_partition(&graph, Alphabet::default(), leaf_seq_inputs(&graph, &names, aln))?;
+      let fitch = create_fitch_partition(
+        &graph,
+        Alphabet::default(),
+        leaf_seq_inputs(&graph, &names, aln),
+        &NoopCancel,
+      )?;
       let (partition, node_states) = fitch.into_marginal_sparse(&graph)?;
       let recon = MarginalReconstruction::Sparse(SparseReconstruction::seeded(
         partition,

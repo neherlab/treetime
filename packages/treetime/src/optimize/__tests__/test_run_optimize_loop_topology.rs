@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+  use crate::cancel::NoopCancel;
   use crate::gtr::jc_distance::jukes_cantor_distance;
   use crate::optimize::indel::IndelPolicy;
   use crate::optimize::params::{BranchOptMethod, OptimizeLoopSettings, TopologyOps};
@@ -39,6 +40,7 @@ mod tests {
       },
       branch_lengths,
       names,
+      &NoopCancel,
       &NoopProgress,
     )?;
 
@@ -56,6 +58,7 @@ mod tests {
   mod helpers {
     use crate::alphabet::alphabet::{Alphabet, AlphabetName};
     use crate::branch_lengths::branch_lengths_or_zero;
+    use crate::cancel::NoopCancel;
     use crate::gtr::get_gtr::{JC69Params, jc69};
     use crate::optimize::dispatch::guess_initial_branch_lengths;
     use crate::optimize::gather::InitialGuessEvidence;
@@ -86,14 +89,15 @@ mod tests {
       let graph = nwk_parsed.graph;
       let mut branch_lengths = nwk_parsed.branch_lengths;
 
-      let fitch = create_fitch_partition(&graph, nuc, leaf_seq_inputs(&graph, &names, aln))?;
+      let fitch = create_fitch_partition(&graph, nuc, leaf_seq_inputs(&graph, &names, aln), &NoopCancel)?;
       let (partition, node_states) = fitch.into_marginal_sparse(&graph)?;
       let partitions = PartitionSet::Sparse(vec![SparseReconstruction::seeded(
         partition,
         jc69(JC69Params::default())?,
         node_states,
       )]);
-      let (partitions, _) = partitions.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+      let (partitions, _) =
+        partitions.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
       let indels = IndelPolicy::Include.edge_indels(&graph, &partitions, &branch_lengths)?;
       let evidence = InitialGuessEvidence::gather(&graph, &partitions)?;
       guess_initial_branch_lengths(

@@ -84,6 +84,7 @@ mod tests {
   mod helpers {
     use crate::alphabet::alphabet::Alphabet;
     use crate::branch_lengths::branch_lengths_or_zero;
+    use crate::cancel::NoopCancel;
     use crate::gtr::gtr::{GTR, Mu};
     use crate::gtr::partition_model::PartitionModel;
     use crate::partition::fitch::passes::create_fitch_partition;
@@ -200,7 +201,7 @@ mod tests {
         let nodes = leaf_seq_inputs(&graph, &parsed.names, records);
         let dense = PartitionMarginalDense::new(Alphabet::default(), &graph, &nodes)?;
         let (sparse, sparse_nodes) =
-          create_fitch_partition(&graph, Alphabet::default(), nodes)?.into_marginal_sparse(&graph)?;
+          create_fitch_partition(&graph, Alphabet::default(), nodes, &NoopCancel)?.into_marginal_sparse(&graph)?;
         Ok(Self {
           graph,
           branch_lengths,
@@ -219,7 +220,7 @@ mod tests {
         let mix = |values: &mut dyn Iterator<Item = f64>| mix_site(&log_weights.view(), values).0;
         match representation {
           Representation::Dense => {
-            let (_, state) = dense_mixture_update(&self.dense, model, &self.graph, &self.branch_lengths)?;
+            let (_, state) = dense_mixture_update(&self.dense, model, &self.graph, &self.branch_lengths, &NoopCancel)?;
             Ok(
               state
                 .mixture
@@ -237,6 +238,7 @@ mod tests {
               &self.graph,
               &self.branch_lengths,
               &self.sparse_nodes,
+              &NoopCancel,
             )?;
             let root_sequence = &update.node_states[&self.graph.root_key()?].sequence;
             (0..self.sparse.length)

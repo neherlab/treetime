@@ -45,6 +45,7 @@ mod tests {
       partitions,
       &share_groups,
       &branch_lengths_or_zero(&input.branch_lengths),
+      &NoopCancel,
       &NoopProgress,
     )?;
     let expected = model_values(fitch_fit.iter().map(|partition| partition.model().gtr()));

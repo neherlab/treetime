@@ -1,4 +1,5 @@
 use crate::alphabet::alphabet::Alphabet;
+use crate::cancel::Cancel;
 use crate::gtr::gtr::GTR;
 use crate::hacks::fix_branch_length::fix_branch_length;
 use crate::partition::marginal::shared::normalize::{forward_log_lh_add_normalization, forward_log_lh_remove_child};
@@ -40,6 +41,7 @@ pub(crate) fn process_forward_indexed(
   branch_lengths: &EdgeMap<f64>,
   node_states: NodeMap<SparseNodeState>,
   backward: &EdgeMap<SparseEdgeBackward>,
+  cancel: &dyn Cancel,
 ) -> Result<MarginalForward<SparseNodeState, SparseEdgeForward, Vec<Sub>>, Report> {
   let schedule = GraphSchedule::new(graph)?;
   let inheritance = &partition.inheritance;
@@ -49,6 +51,7 @@ pub(crate) fn process_forward_indexed(
     partition,
     gtr,
     branch_lengths,
+    cancel,
   };
   let outputs = schedule.scan_down(
     inheritance.join_parent_edge(&schedule, node_states, backward.iter().collect()),
@@ -92,6 +95,7 @@ struct SparseForwardPass<'a> {
   partition: &'a PartitionMarginalSparse,
   gtr: &'a GTR,
   branch_lengths: &'a EdgeMap<f64>,
+  cancel: &'a dyn Cancel,
 }
 
 impl SparseForwardPass<'_> {
@@ -102,6 +106,7 @@ impl SparseForwardPass<'_> {
     backward: Option<&SparseEdgeBackward>,
     parent: Option<(GraphNodeKey, GraphEdgeKey, &SparseNodeState)>,
   ) -> Result<(SparseForwardOutput, SparseForwardOutput), Report> {
+    self.cancel.check()?;
     let partition = self.partition;
     let edge = match (backward, parent) {
       (Some(backward), Some((parent_key, edge_key, parent))) => {
