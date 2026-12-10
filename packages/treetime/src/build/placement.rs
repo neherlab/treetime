@@ -1,5 +1,6 @@
 use crate::build::mat::Mat;
 use crate::build::query::Query;
+use crate::make_internal_report;
 use crate::seq::mutation::Sub;
 use eyre::Report;
 use std::cmp::Reverse;
@@ -8,17 +9,17 @@ use treetime_graph::node::GraphNodeKey;
 use treetime_primitives::Seq;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Target {
+pub(crate) enum Target {
   Node(GraphNodeKey),
   Edge(GraphEdgeKey),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Placement {
-  pub target: Target,
-  pub cost: usize,
-  pub n_best: usize,
-  pub visited: usize,
+pub(crate) struct Placement {
+  pub(crate) target: Target,
+  pub(crate) cost: usize,
+  pub(crate) n_best: usize,
+  pub(crate) visited: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,7 +92,7 @@ impl Best {
   fn finish(self, visited: usize) -> Result<Placement, Report> {
     let target = self
       .target
-      .ok_or_else(|| crate::make_internal_report!("Placement search evaluated no candidate"))?;
+      .ok_or_else(|| make_internal_report!("Placement search evaluated no candidate"))?;
     Ok(Placement {
       target,
       cost: usize::try_from(self.cost)?,
@@ -122,7 +123,7 @@ fn signed(value: usize) -> isize {
   isize::try_from(value).unwrap_or(isize::MAX)
 }
 
-pub fn place_exhaustive(mat: &Mat, query: &Query, prefer: Option<Target>) -> Result<Placement, Report> {
+pub(crate) fn place_exhaustive(mat: &Mat, query: &Query, prefer: Option<Target>) -> Result<Placement, Report> {
   let reference = mat.reference();
   let mut best = Best::new(prefer);
   let bound = |node: GraphNodeKey, cost: isize| cost - signed(mat.depth_below(node));

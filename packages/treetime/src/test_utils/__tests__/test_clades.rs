@@ -1,13 +1,14 @@
 #[cfg(test)]
 mod tests {
   use self::helpers::{clades_by_name, matches_by_name, named_tree};
+  use crate::test_utils::graph_clade_keys;
   use crate::test_utils::graph_clade_names;
   use eyre::Report;
   use maplit::btreemap;
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use std::collections::BTreeMap;
-  use treetime_graph::clades::{TipIds, graph_clade_keys};
+  use treetime_graph::clades::TipIds;
   use treetime_utils::assert_error;
 
   const NODES: &[&str] = &["root", "AB", "A", "B", "C"];

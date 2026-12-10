@@ -1,42 +1,52 @@
+use crate::build::monitor::Phase;
 use crate::build::query::Query;
+use crate::cancel::Cancel;
 use crate::gtr::jc_distance::jukes_cantor_distance;
+use crate::make_internal_report;
 use eyre::Report;
-use itertools::Itertools;
-use rayon::iter::{IntoParallelIterator, IntoParallelRefIterator, ParallelIterator};
+use itertools::{Itertools, izip};
+use rayon::iter::{IntoParallelIterator, IntoParallelRefIterator, ParallelExtend, ParallelIterator};
 use std::collections::BTreeMap;
 use treetime_graph::graph::Graph;
 use treetime_graph::node::GraphNodeKey;
 use treetime_primitives::Seq;
 use treetime_utils::cast::ToF64Exact;
 
-pub(crate) fn jc_distances(queries: &[Query], reference: &Seq, n_states: usize) -> Vec<f64> {
+const DISTANCE_BLOCKS: usize = 100;
+
+pub(crate) fn jc_distances(
+  queries: &[Query],
+  reference: &Seq,
+  n_states: usize,
+  phase: &Phase<'_>,
+) -> Result<Vec<f64>, Report> {
   let n = queries.len();
   let length = reference.len();
-  (0..n * n)
-    .into_par_iter()
-    .map(|index| {
+  let block = n.div_ceil(DISTANCE_BLOCKS).max(1);
+  let mut distances = Vec::with_capacity(n * n);
+  for first_row in (0..n).step_by(block) {
+    phase.step(first_row, n)?;
+    let end_row = (first_row + block).min(n);
+    distances.par_extend((first_row * n..end_row * n).into_par_iter().map(|index| {
       let (i, j) = (index.div_euclid(n), index.rem_euclid(n));
       if i == j {
         return 0.0;
       }
       let compared = length
-        .saturating_sub(queries[i].n_missing() + queries[j].n_missing())
+        .saturating_sub(queries[i].n_missing_in_either(&queries[j]))
         .max(1);
       let p = queries[i].distance(&queries[j], reference).to_f64_exact() / compared.to_f64_exact();
       jukes_cantor_distance(p, n_states)
-    })
-    .collect()
+    }));
+  }
+  Ok(distances)
 }
 
-/// Neighbor joining on a full distance matrix. With `top_hits = Some(m)`, each node compares itself only with
-/// the `m` nodes that are best by the joining criterion when its list is made (FastTree's top hits), which replaces
-/// the cubic scan of all pairs. Each node caches its best partner from its list. A joined node inherits the lists of
-/// its children and enters the lists of its own partners, and all lists are rebuilt every `m` joins, so the search
-/// costs $O(n^3 / m)$ instead of $O(n^3)$.
 pub(crate) fn neighbor_joining(
-  distances: &[f64],
+  distances: Vec<f64>,
   n_tips: usize,
-  top_hits: Option<usize>,
+  top_hits: usize,
+  phase: &Phase<'_>,
 ) -> Result<(Graph, BTreeMap<GraphNodeKey, usize>), Report> {
   let mut graph = Graph::new();
   let mut samples = BTreeMap::new();
@@ -47,108 +57,149 @@ pub(crate) fn neighbor_joining(
       node
     })
     .collect_vec();
-  let mut dist = distances.to_vec();
-  let mut active = (0..n_tips).collect_vec();
-  let mut alive = vec![true; n_tips];
-  let mut sums = dist
-    .chunks(n_tips.max(1))
-    .map(|row| row.iter().sum::<f64>())
-    .collect_vec();
-  let mut hits = top_hits.map(|m| {
-    (0..n_tips)
-      .map(|row| best_partners(row, &active, active.len(), m, &dist, &sums))
-      .collect_vec()
-  });
-  let mut best: Vec<Option<usize>> = vec![None; n_tips];
-  while active.len() > 3 {
-    let size = active.len().to_f64_exact();
-    let q = |a: usize, b: usize| (size - 2.0) * dist[a * n_tips + b] - sums[a] - sums[b];
-    let (_, first, second) = match (&mut hits, top_hits) {
-      (Some(hits), Some(m)) => {
-        let refresh = (n_tips - active.len()).is_multiple_of(m.max(1));
-        let stale = active
-          .iter()
-          .copied()
-          .filter(|&a| refresh || !hits[a].iter().any(|&b| alive[b]))
-          .collect_vec();
-        let fresh = stale
-          .par_iter()
-          .map(|&a| best_partners(a, &active, active.len(), m, &dist, &sums))
-          .collect::<Vec<_>>();
-        for (a, list) in stale.into_iter().zip(fresh) {
-          hits[a] = list;
-          best[a] = None;
-        }
-        for &a in &active {
-          if best[a].is_none_or(|b| !alive[b]) {
-            best[a] = hits[a]
-              .iter()
-              .copied()
-              .filter(|&b| alive[b] && b != a)
-              .min_by(|&x, &y| q(a, x).total_cmp(&q(a, y)).then(x.cmp(&y)));
-          }
-        }
-        active
-          .iter()
-          .filter_map(|&a| best[a].map(|b| (q(a, b), a.min(b), a.max(b))))
-          .min_by(|x, y| x.0.total_cmp(&y.0).then((x.1, x.2).cmp(&(y.1, y.2))))
-          .ok_or_else(|| crate::make_internal_report!("Neighbor joining found no pair to join"))?
-      },
-      _ => active
-        .iter()
-        .tuple_combinations()
-        .map(|(&a, &b)| (q(a, b), a, b))
-        .min_by(|x, y| x.0.total_cmp(&y.0))
-        .ok_or_else(|| crate::make_internal_report!("Neighbor joining found no pair to join"))?,
-    };
+  let mut joining = Joining::new(distances, n_tips, top_hits);
+  while joining.active.len() > 3 {
+    phase.step(n_tips - joining.active.len(), n_tips.saturating_sub(3))?;
+    let (first, second) = joining.select_pair(phase.cancel())?;
     let joined = graph.add_node();
     graph.add_edge(joined, nodes[first])?;
     graph.add_edge(joined, nodes[second])?;
-    alive[second] = false;
-    active.retain(|&other| other != second);
-    let mut joined_sum = 0.0;
-    for &other in &active {
-      if other != first {
-        let value =
-          0.5 * (dist[first * n_tips + other] + dist[second * n_tips + other] - dist[first * n_tips + second]);
-        sums[other] += value - dist[first * n_tips + other] - dist[second * n_tips + other];
-        joined_sum += value;
-        dist[first * n_tips + other] = value;
-        dist[other * n_tips + first] = value;
-      }
-    }
-    sums[first] = joined_sum;
-    if let (Some(hits), Some(m)) = (&mut hits, top_hits) {
-      let candidates = hits[first]
-        .iter()
-        .chain(&hits[second])
-        .copied()
-        .filter(|&b| alive[b] && b != first)
-        .sorted_unstable()
-        .dedup()
-        .collect_vec();
-      hits[first] = best_partners(first, &candidates, active.len(), m, &dist, &sums);
-      for &partner in &hits[first].clone() {
-        if !hits[partner].contains(&first) {
-          hits[partner].push(first);
-        }
-        best[partner] = None;
-      }
-      for &other in &active {
-        if best[other].is_some_and(|b| b == first || b == second) {
-          best[other] = None;
-        }
-      }
-      hits[second] = vec![];
-    }
+    joining.join(first, second);
     nodes[first] = joined;
   }
   let root = graph.add_node();
-  for &remaining in &active {
+  for &remaining in &joining.active {
     graph.add_edge(root, nodes[remaining])?;
   }
   graph.build()?;
   Ok((graph, samples))
+}
+
+struct Joining {
+  n_tips: usize,
+  top_hits: usize,
+  dist: Vec<f64>,
+  sums: Vec<f64>,
+  active: Vec<usize>,
+  alive: Vec<bool>,
+  hits: Vec<Vec<usize>>,
+  best: Vec<Option<usize>>,
+}
+
+impl Joining {
+  fn new(dist: Vec<f64>, n_tips: usize, top_hits: usize) -> Self {
+    let active = (0..n_tips).collect_vec();
+    let sums = dist
+      .chunks(n_tips.max(1))
+      .map(|row| row.iter().sum::<f64>())
+      .collect_vec();
+    Self {
+      n_tips,
+      top_hits,
+      dist,
+      sums,
+      active,
+      alive: vec![true; n_tips],
+      hits: vec![vec![]; n_tips],
+      best: vec![None; n_tips],
+    }
+  }
+
+  fn q(&self, a: usize, b: usize) -> f64 {
+    let size = self.active.len().to_f64_exact();
+    (size - 2.0) * self.dist[a * self.n_tips + b] - self.sums[a] - self.sums[b]
+  }
+
+  fn select_pair(&mut self, cancel: &dyn Cancel) -> Result<(usize, usize), Report> {
+    let refresh = (self.n_tips - self.active.len()).is_multiple_of(self.top_hits);
+    let stale = self
+      .active
+      .iter()
+      .copied()
+      .filter(|&a| refresh || !self.hits[a].iter().any(|&b| self.alive[b]))
+      .collect_vec();
+    let fresh = stale
+      .par_iter()
+      .map(|&a| {
+        cancel.check()?;
+        Ok(best_partners(
+          a,
+          &self.active,
+          self.active.len(),
+          self.top_hits,
+          &self.dist,
+          &self.sums,
+        ))
+      })
+      .collect::<Result<Vec<_>, Report>>()?;
+    for (a, list) in izip!(stale, fresh) {
+      self.hits[a] = list;
+      self.best[a] = None;
+    }
+    for index in 0..self.active.len() {
+      let a = self.active[index];
+      if self.best[a].is_none_or(|b| !self.alive[b]) {
+        self.best[a] = self.hits[a]
+          .iter()
+          .copied()
+          .filter(|&b| self.alive[b] && b != a)
+          .min_by(|&x, &y| self.q(a, x).total_cmp(&self.q(a, y)).then(x.cmp(&y)));
+      }
+    }
+    let (_, first, second) = self
+      .active
+      .iter()
+      .filter_map(|&a| self.best[a].map(|b| (self.q(a, b), a.min(b), a.max(b))))
+      .min_by(|x, y| x.0.total_cmp(&y.0).then((x.1, x.2).cmp(&(y.1, y.2))))
+      .ok_or_else(|| make_internal_report!("Neighbor joining found no pair to join"))?;
+    Ok((first, second))
+  }
+
+  fn join(&mut self, first: usize, second: usize) {
+    let n = self.n_tips;
+    self.alive[second] = false;
+    self.active.retain(|&other| other != second);
+    let mut joined_sum = 0.0;
+    for &other in &self.active {
+      if other != first {
+        let value =
+          0.5 * (self.dist[first * n + other] + self.dist[second * n + other] - self.dist[first * n + second]);
+        self.sums[other] += value - self.dist[first * n + other] - self.dist[second * n + other];
+        joined_sum += value;
+        self.dist[first * n + other] = value;
+        self.dist[other * n + first] = value;
+      }
+    }
+    self.sums[first] = joined_sum;
+    let candidates = self.hits[first]
+      .iter()
+      .chain(&self.hits[second])
+      .copied()
+      .filter(|&b| self.alive[b] && b != first)
+      .sorted_unstable()
+      .dedup()
+      .collect_vec();
+    self.hits[first] = best_partners(
+      first,
+      &candidates,
+      self.active.len(),
+      self.top_hits,
+      &self.dist,
+      &self.sums,
+    );
+    for partner in self.hits[first].clone() {
+      if !self.hits[partner].contains(&first) {
+        self.hits[partner].push(first);
+      }
+      self.best[partner] = None;
+    }
+    for &other in &self.active {
+      if self.best[other].is_some_and(|b| b == first || b == second) {
+        self.best[other] = None;
+      }
+    }
+    self.hits[second] = vec![];
+  }
 }
 
 fn best_partners(

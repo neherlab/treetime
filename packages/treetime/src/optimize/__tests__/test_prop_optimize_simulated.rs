@@ -44,6 +44,7 @@ mod tests {
     use crate::optimize::partition_rates::PartitionRates;
     use crate::optimize::pipeline::{OptimizeParams, run};
     use crate::progress::{LogLevel, NoopProgress};
+    use crate::test_utils::graph_clade_keys;
     use crate::test_utils::{
       CaseSpec, ModelFamily, RecordingLog, arb_simulated_case, gtr_from_model, optimize_input, run_dense_marginal,
     };
@@ -51,7 +52,7 @@ mod tests {
     use proptest::arbitrary::any;
     use proptest::strategy::Strategy;
     use std::collections::BTreeSet;
-    use treetime_graph::clades::{TipIds, graph_clade_keys};
+    use treetime_graph::clades::TipIds;
     use treetime_graph::key_map::EdgeMap;
 
     use treetime_graph::graph::Graph;

@@ -1,26 +1,23 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::seq::find_char_ranges::find_letter_ranges_by;
-use itertools::{EitherOrBoth, Itertools};
+use itertools::{EitherOrBoth, Itertools, izip};
 use treetime_primitives::{AsciiChar, Seq, StateSet};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Query {
+pub(crate) struct Query {
   diffs: Vec<(usize, StateSet)>,
   missing: Vec<(usize, usize)>,
 }
 
 impl Query {
-  pub fn from_seq(seq: &Seq, reference: &Seq, alphabet: &Alphabet) -> Self {
+  pub(crate) fn from_seq(seq: &Seq, reference: &Seq, alphabet: &Alphabet) -> Self {
     let states = |state: AsciiChar| {
       (!alphabet.is_unknown(state) && !alphabet.is_gap(state))
         .then(|| alphabet.canonical_states(state).ok())
         .flatten()
         .filter(|states| !states.is_empty())
     };
-    let diffs = seq
-      .as_slice()
-      .iter()
-      .zip(reference.as_slice())
+    let diffs = izip!(seq.as_slice(), reference.as_slice())
       .enumerate()
       .filter(|&(_, (&state, &reff))| state != reff)
       .filter_map(|(pos, (&state, _))| Some((pos, states(state)?)))
@@ -59,8 +56,22 @@ impl Query {
     &self.diffs
   }
 
-  pub fn n_missing(&self) -> usize {
+  pub(crate) fn n_missing(&self) -> usize {
     self.missing.iter().map(|(start, end)| end - start).sum()
+  }
+
+  pub(crate) fn n_missing_in_either(&self, other: &Self) -> usize {
+    let mut shared = 0;
+    let (mut own, mut theirs) = (self.missing.iter().peekable(), other.missing.iter().peekable());
+    while let (Some(&&(own_start, own_end)), Some(&&(their_start, their_end))) = (own.peek(), theirs.peek()) {
+      shared += own_end.min(their_end).saturating_sub(own_start.max(their_start));
+      if own_end <= their_end {
+        own.next();
+      } else {
+        theirs.next();
+      }
+    }
+    self.n_missing() + other.n_missing() - shared
   }
 
   pub(crate) fn root_cost(&self, reference: &Seq) -> usize {

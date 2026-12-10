@@ -1,5 +1,6 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::build::mat::Mat;
+use crate::build::monitor::Phase;
 use crate::build::query::Query;
 use crate::make_internal_report;
 use crate::partition::fitch::passes::create_fitch_partition;
@@ -13,7 +14,13 @@ use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_primitives::Seq;
 
-pub(crate) fn fitch_refresh(mat: Mat, queries: &[Query], frame: &Seq, alphabet: &Alphabet) -> Result<Mat, Report> {
+pub(crate) fn fitch_refresh(
+  mat: Mat,
+  queries: &[Query],
+  frame: &Seq,
+  alphabet: &Alphabet,
+  phase: &Phase<'_>,
+) -> Result<Mat, Report> {
   let root = mat.root();
   let (mut graph, _, samples) = mat.into_parts();
   graph.build()?;
@@ -29,6 +36,7 @@ pub(crate) fn fitch_refresh(mat: Mat, queries: &[Query], frame: &Seq, alphabet: 
   let inputs = samples
     .iter()
     .map(|(&leaf, &sample)| {
+      phase.cancel().check()?;
       let seq = columns
         .iter()
         .map(|&pos| {
@@ -37,17 +45,17 @@ pub(crate) fn fitch_refresh(mat: Mat, queries: &[Query], frame: &Seq, alphabet: 
             .map_or_else(|| alphabet.unknown(), |states| alphabet.ambiguity_char(states))
         })
         .collect();
-      (
+      Ok((
         leaf,
         NodeSeqInput {
           name: sample.to_string(),
           seq: Some(seq),
         },
-      )
+      ))
     })
-    .collect::<NodeMap<_>>();
+    .collect::<Result<NodeMap<_>, Report>>()?;
   let frame_columns: Seq = columns.iter().map(|&pos| frame[pos]).collect();
-  let fitch = create_fitch_partition(&graph, alphabet.clone(), inputs)?;
+  let fitch = create_fitch_partition(&graph, alphabet.clone(), inputs, phase.cancel())?;
   let schedule = GraphSchedule::new(&graph)?;
   let mut subs = vec![
     vec![];
@@ -59,7 +67,9 @@ pub(crate) fn fitch_refresh(mat: Mat, queries: &[Query], frame: &Seq, alphabet: 
   ];
   let mut pending: BTreeMap<GraphNodeKey, (Seq, usize)> = BTreeMap::new();
   let mut reference = frame.clone();
-  for &node in schedule.preorder() {
+  let preorder = schedule.preorder();
+  for (done, &node) in preorder.iter().enumerate() {
+    phase.step(done, preorder.len())?;
     let fitch_seq = &fitch
       .nodes
       .get(node)
@@ -89,7 +99,7 @@ pub(crate) fn fitch_refresh(mat: Mat, queries: &[Query], frame: &Seq, alphabet: 
         pending.remove(&parent);
       }
     } else {
-      for (&pos, &state) in columns.iter().zip(seq.as_slice()) {
+      for (&pos, &state) in izip!(&columns, seq.as_slice()) {
         reference[pos] = state;
       }
     }

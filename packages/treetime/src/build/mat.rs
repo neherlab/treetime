@@ -3,14 +3,16 @@ use crate::make_internal_report;
 use crate::seq::mutation::{Sub, compose_substitutions};
 use eyre::Report;
 use itertools::{EitherOrBoth, Itertools};
+use maplit::btreemap;
 use std::collections::BTreeMap;
+use std::mem::take;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::node::GraphNodeKey;
 use treetime_primitives::{AsciiChar, Seq, StateSet};
 
 #[derive(Clone, Debug)]
-pub struct Mat {
+pub(crate) struct Mat {
   graph: Graph,
   root: GraphNodeKey,
   reference: Seq,
@@ -22,11 +24,11 @@ pub struct Mat {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Detached {
-  pub reattach_hint: [Option<GraphNodeKey>; 2],
+  pub(crate) reattach_hint: [Option<GraphNodeKey>; 2],
 }
 
 impl Mat {
-  pub fn new(reference: Seq) -> Self {
+  pub(crate) fn new(reference: Seq) -> Self {
     let mut graph = Graph::new();
     let root = graph.add_node();
     Self {
@@ -104,23 +106,19 @@ impl Mat {
     }
   }
 
-  pub fn graph(&self) -> &Graph {
-    &self.graph
-  }
-
-  pub fn root(&self) -> GraphNodeKey {
+  pub(crate) fn root(&self) -> GraphNodeKey {
     self.root
   }
 
-  pub fn reference(&self) -> &Seq {
+  pub(crate) fn reference(&self) -> &Seq {
     &self.reference
   }
 
-  pub fn parsimony(&self) -> usize {
+  pub(crate) fn parsimony(&self) -> usize {
     self.parsimony
   }
 
-  pub fn samples(&self) -> &BTreeMap<GraphNodeKey, usize> {
+  pub(crate) fn samples(&self) -> &BTreeMap<GraphNodeKey, usize> {
     &self.samples
   }
 
@@ -128,7 +126,7 @@ impl Mat {
     self.samples.get(&node).copied()
   }
 
-  pub fn edge_subs(&self, edge: GraphEdgeKey) -> &[Sub] {
+  pub(crate) fn edge_subs(&self, edge: GraphEdgeKey) -> &[Sub] {
     self.subs.get(edge.as_usize()).map_or(&[], Vec::as_slice)
   }
 
@@ -231,7 +229,7 @@ impl Mat {
     for &node in interior {
       self.graph.remove_node(node)?;
     }
-    let mut map: BTreeMap<GraphNodeKey, GraphNodeKey> = BTreeMap::from([(local.root, top)]);
+    let mut map: BTreeMap<GraphNodeKey, GraphNodeKey> = btreemap! {local.root => top};
     for (&leaf, &index) in &local.samples {
       map.insert(leaf, leaves[index]);
     }
@@ -342,11 +340,7 @@ impl Mat {
   }
 
   fn take_subs(&mut self, edge: GraphEdgeKey) -> Vec<Sub> {
-    let subs = self
-      .subs
-      .get_mut(edge.as_usize())
-      .map(std::mem::take)
-      .unwrap_or_default();
+    let subs = self.subs.get_mut(edge.as_usize()).map(take).unwrap_or_default();
     self.parsimony -= subs.len();
     subs
   }

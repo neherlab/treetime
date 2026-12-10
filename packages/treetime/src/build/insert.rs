@@ -14,9 +14,9 @@ pub(crate) enum Insertee {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Inserted {
-  pub attached_to: GraphNodeKey,
-  pub touched: SmallVec<[GraphNodeKey; 3]>,
-  pub cost: usize,
+  pub(crate) attached_to: GraphNodeKey,
+  pub(crate) touched: SmallVec<[GraphNodeKey; 3]>,
+  pub(crate) cost: usize,
 }
 
 pub(crate) fn insert(mat: &mut Mat, query: &Query, target: Target, insertee: Insertee) -> Result<Inserted, Report> {

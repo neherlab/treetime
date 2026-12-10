@@ -1,97 +1,215 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::build::insert::{Insertee, insert};
 use crate::build::mat::Mat;
+use crate::build::monitor::{FINISH, Monitor, Phase, REFINE, START};
 use crate::build::nj::{jc_distances, neighbor_joining};
+use crate::build::params::{NativeNjParams, NativeParsimonyParams};
 use crate::build::placement::{Target, place_exhaustive};
 use crate::build::query::Query;
 use crate::build::rebuild::{RebuildParams, RebuildStats, rebuild_round};
 use crate::build::refresh::fitch_refresh;
 use crate::build::spr::{SprStats, spr_round};
+use crate::cancel::Cancel;
 use crate::make_error;
+use crate::progress::{LogSink, StageSink};
+use crate::{progress_debug, progress_info};
 use eyre::Report;
 use itertools::{Itertools, izip};
 use rand::seq::SliceRandom;
 use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
-use std::collections::{BTreeMap, BTreeSet};
-use treetime_graph::graph::Graph;
-use treetime_graph::key_map::EdgeMap;
+use std::cmp::Reverse;
+use std::collections::BTreeSet;
 use treetime_graph::node::GraphNodeKey;
-use treetime_graph::node_names::NodeNames;
+use treetime_graph::node_names::{InputNodeNames, NodeNames};
 use treetime_graph::reroot::remove_stem_root;
+use treetime_io::nwk::NwkParse;
 use treetime_primitives::Seq;
 use treetime_utils::cast::ToF64Exact;
+use treetime_utils::fmt::string::counted;
 use treetime_utils::sync::random::get_random_number_generator;
 
+pub(crate) fn build_native_parsimony(
+  seqs: &[Seq],
+  names: &[String],
+  alphabet: &Alphabet,
+  params: &NativeParsimonyParams,
+  seed: u64,
+  cancel: &dyn Cancel,
+  stages: &dyn StageSink,
+) -> Result<NativeTree, Report> {
+  let built = build_mat(seqs, alphabet, &params.build_params(seed), Monitor::new(cancel, stages))?;
+  mat_to_tree(built, names)
+}
+
+pub(crate) fn build_native_nj(
+  seqs: &[Seq],
+  names: &[String],
+  alphabet: &Alphabet,
+  params: &NativeNjParams,
+  seed: u64,
+  cancel: &dyn Cancel,
+  stages: &dyn StageSink,
+) -> Result<NativeTree, Report> {
+  let built = build_mat(
+    seqs,
+    alphabet,
+    &params.build_params(seqs.len(), seed),
+    Monitor::new(cancel, stages),
+  )?;
+  mat_to_tree(built, names)
+}
+
+#[derive(Debug)]
+pub(crate) struct NativeTree {
+  pub(crate) tree: NwkParse,
+  pub(crate) stats: BuildStats,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct BuildStats {
+  pub(crate) placement_parsimony: usize,
+  pub(crate) final_parsimony: usize,
+  pub(crate) replaced_in_batch: usize,
+  pub(crate) visited: usize,
+  pub(crate) spr: Vec<SprStats>,
+  pub(crate) rebuild: Vec<RebuildStats>,
+  pub(crate) collapsed_edges: usize,
+  pub(crate) tied_placements: usize,
+  pub(crate) tied_targets: usize,
+}
+
+impl BuildStats {
+  pub(crate) fn log(&self, log: &dyn LogSink) {
+    progress_info!(
+      log,
+      "The tree search started at parsimony score {} and ended at {} after {}, with {}, {}, and {}",
+      self.placement_parsimony,
+      self.final_parsimony,
+      counted(self.spr.len(), "refinement round"),
+      counted(self.spr.iter().map(|round| round.moves).sum(), "subtree move"),
+      counted(
+        self.rebuild.iter().map(|round| round.improved).sum(),
+        "improved local rebuild"
+      ),
+      counted(self.collapsed_edges, "collapsed internal edge")
+    );
+    if self.visited > 0 {
+      progress_debug!(
+        log,
+        "Placement visited {} candidate positions; {} placed again within their batch; {} had several best positions ({} in total)",
+        self.visited,
+        counted(self.replaced_in_batch, "sample"),
+        counted(self.tied_placements, "sample"),
+        self.tied_targets
+      );
+    }
+    for (round, spr) in self.spr.iter().enumerate() {
+      progress_debug!(
+        log,
+        "Refinement round {}: parsimony score {} to {}; {} tried, {} moved with gain {}, {} with several best targets ({} in total), {} candidate positions visited",
+        round + 1,
+        spr.parsimony_before,
+        spr.parsimony_after,
+        counted(spr.tried, "subtree"),
+        spr.moves,
+        spr.gain,
+        spr.tied,
+        spr.tied_targets,
+        spr.visited
+      );
+      if let Some(rebuild) = self.rebuild.get(round) {
+        progress_debug!(
+          log,
+          "Refinement round {}: {} tried, {} improved with gain {}, {} above the leaf limit",
+          round + 1,
+          counted(rebuild.tried, "local rebuild"),
+          rebuild.improved,
+          rebuild.gain,
+          rebuild.too_large
+        );
+      }
+    }
+  }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct BuildParams {
+  pub(crate) start: Start,
+  pub(crate) refine: RefineParams,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SampleOrder {
+pub(crate) enum Start {
+  Placement { order: SampleOrder, batch_size: usize },
+  NeighborJoining { top_hits: usize },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SampleOrder {
   Input,
   FewestMissingFirst,
   Random { seed: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct BuildParams {
-  pub batch_size: usize,
-  pub order: SampleOrder,
-  pub spr_rounds: usize,
-  pub fitch_refresh: bool,
-  pub rebuild: Option<RebuildParams>,
-  pub initial: InitialTree,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum InitialTree {
-  #[default]
-  Placement,
-  NeighborJoining {
-    top_hits: Option<usize>,
-  },
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct BuildStats {
-  pub placement_parsimony: usize,
-  pub final_parsimony: usize,
-  pub replaced_in_batch: usize,
-  pub visited: usize,
-  pub spr: Vec<SprStats>,
-  pub rebuild: Vec<RebuildStats>,
-  pub collapsed_edges: usize,
-  pub tied_placements: usize,
-  pub tied_targets: usize,
+pub(crate) struct RefineParams {
+  pub(crate) spr_rounds: usize,
+  pub(crate) fitch_refresh: bool,
+  pub(crate) rebuild: Option<RebuildParams>,
 }
 
 #[derive(Debug)]
-pub struct BuiltMat {
-  pub mat: Mat,
-  pub stats: BuildStats,
+pub(crate) struct BuiltMat {
+  pub(crate) mat: Mat,
+  pub(crate) stats: BuildStats,
 }
 
-pub fn build_mat(seqs: &[Seq], alphabet: &Alphabet, params: &BuildParams) -> Result<BuiltMat, Report> {
-  if params.batch_size == 0 {
-    return make_error!("The placement batch size must be positive");
-  }
+pub(crate) fn build_mat(
+  seqs: &[Seq],
+  alphabet: &Alphabet,
+  params: &BuildParams,
+  monitor: Monitor<'_>,
+) -> Result<BuiltMat, Report> {
   let reference = consensus(seqs, alphabet)?;
-  let queries = encode_queries(seqs, &reference, alphabet);
-  let order = sample_order(&queries, params.order);
+  let queries = encode_queries(seqs, &reference, alphabet, monitor.cancel())?;
   let mut stats = BuildStats::default();
-  if let InitialTree::NeighborJoining { top_hits } = params.initial {
-    let distances = jc_distances(&queries, &reference, alphabet.n_canonical());
-    let (graph, samples) = neighbor_joining(&distances, seqs.len(), top_hits)?;
-    let mat = mat_from_tree(graph, samples, seqs, alphabet)?;
-    return refine_mat(mat, seqs, alphabet, params, stats);
-  }
-  let mut mat = Mat::new(reference);
-  place_samples(&mut mat, &queries, &order, params, &mut stats)?;
+  let mat = match params.start {
+    Start::Placement { order, batch_size } => {
+      let order = sample_order(&queries, order);
+      let mut mat = Mat::new(reference);
+      let phase = monitor.phase("Placing samples", START);
+      place_samples(&mut mat, &queries, &order, batch_size, &phase, &mut stats)?;
+      mat
+    },
+    Start::NeighborJoining { top_hits } => {
+      let distances = jc_distances(
+        &queries,
+        &reference,
+        alphabet.n_canonical(),
+        &monitor.phase("Computing distances", START.part(0, 3)),
+      )?;
+      let phase = monitor.phase("Joining neighbors", START.part(1, 3));
+      let (graph, samples) = neighbor_joining(distances, seqs.len(), top_hits, &phase)?;
+      let root = graph.root_key()?;
+      fitch_refresh(
+        Mat::from_parts(graph, root, reference.clone(), vec![], samples),
+        &queries,
+        &reference,
+        alphabet,
+        &monitor.phase("Reconstructing ancestral states", START.part(2, 3)),
+      )?
+    },
+  };
   stats.placement_parsimony = mat.parsimony();
-  refine_mat(mat, seqs, alphabet, params, stats)
+  refine_mat(mat, seqs, alphabet, &params.refine, monitor, stats)
 }
 
 pub(crate) fn place_samples(
   mat: &mut Mat,
   queries: &[Query],
   order: &[usize],
-  params: &BuildParams,
+  batch_size: usize,
+  phase: &Phase<'_>,
   stats: &mut BuildStats,
 ) -> Result<(), Report> {
   let rest = if mat.samples().is_empty() {
@@ -105,13 +223,20 @@ pub(crate) fn place_samples(
     order
   };
 
-  for batch in rest.chunks(params.batch_size) {
+  let cancel = phase.cancel();
+  let mut placed = order.len() - rest.len();
+  for batch in rest.chunks(batch_size) {
+    phase.step(placed, order.len())?;
     let placements = batch
       .par_iter()
-      .map(|&sample| place_exhaustive(mat, &queries[sample], None))
+      .map(|&sample| {
+        cancel.check()?;
+        place_exhaustive(mat, &queries[sample], None)
+      })
       .collect::<Result<Vec<_>, Report>>()?;
     let mut touched: BTreeSet<GraphNodeKey> = BTreeSet::new();
     for (&sample, placement) in izip!(batch, placements) {
+      cancel.check()?;
       let query = &queries[sample];
       let placement = if is_stale(mat, placement.target, &touched) {
         stats.replaced_in_batch += 1;
@@ -127,69 +252,74 @@ pub(crate) fn place_samples(
       let inserted = insert(mat, query, placement.target, Insertee::Sample(sample))?;
       touched.extend(inserted.touched);
     }
+    placed += batch.len();
   }
   Ok(())
 }
 
-pub fn mat_from_tree(
-  graph: Graph,
-  samples: BTreeMap<GraphNodeKey, usize>,
-  seqs: &[Seq],
-  alphabet: &Alphabet,
-) -> Result<Mat, Report> {
-  let root = graph.root_key()?;
-  let reference = consensus(seqs, alphabet)?;
-  let queries = encode_queries(seqs, &reference, alphabet);
-  fitch_refresh(
-    Mat::from_parts(graph, root, reference.clone(), vec![], samples),
-    &queries,
-    &reference,
-    alphabet,
-  )
-}
-
-pub fn refine_mat(
+fn refine_mat(
   mut mat: Mat,
   seqs: &[Seq],
   alphabet: &Alphabet,
-  params: &BuildParams,
+  params: &RefineParams,
+  monitor: Monitor<'_>,
   mut stats: BuildStats,
 ) -> Result<BuiltMat, Report> {
-  let mut queries = encode_queries(seqs, mat.reference(), alphabet);
-  if stats.placement_parsimony == 0 {
-    stats.placement_parsimony = mat.parsimony();
-  }
+  let mut queries = encode_queries(seqs, mat.reference(), alphabet, monitor.cancel())?;
   let start = mat.parsimony();
-  for _ in 0..params.spr_rounds {
+  for round in 0..params.spr_rounds {
+    let span = REFINE.part(round, params.spr_rounds);
+    let number = round + 1;
     if params.fitch_refresh {
       let frame = mat.reference().clone();
-      mat = fitch_refresh(mat, &queries, &frame, alphabet)?;
-      queries = encode_queries(seqs, mat.reference(), alphabet);
+      let phase = monitor.phase(
+        format!("Reconstructing ancestral states (round {number})"),
+        span.part(0, 3),
+      );
+      mat = fitch_refresh(mat, &queries, &frame, alphabet, &phase)?;
+      queries = encode_queries(seqs, mat.reference(), alphabet, monitor.cancel())?;
     }
-    let mut round = spr_round(&mut mat, &queries)?;
+    let phase = monitor.phase(
+      format!("Pruning and regrafting subtrees (round {number})"),
+      span.part(1, 3),
+    );
+    let mut round_stats = spr_round(&mut mat, &queries, &phase)?;
     if let Some(rebuild) = &params.rebuild {
-      stats.rebuild.push(rebuild_round(&mut mat, seqs, alphabet, rebuild)?);
+      let phase = monitor.phase(format!("Rebuilding local subtrees (round {number})"), span.part(2, 3));
+      stats
+        .rebuild
+        .push(rebuild_round(&mut mat, seqs, alphabet, rebuild, &phase)?);
     }
-    round.parsimony_before = stats.spr.last().map_or(start, |last| last.parsimony_after);
-    round.parsimony_after = mat.parsimony();
-    stats.spr.push(round);
-    if round.parsimony_after >= round.parsimony_before {
+    round_stats.parsimony_before = stats.spr.last().map_or(start, |last| last.parsimony_after);
+    round_stats.parsimony_after = mat.parsimony();
+    stats.spr.push(round_stats);
+    if round_stats.parsimony_after >= round_stats.parsimony_before {
       break;
     }
   }
   if params.fitch_refresh {
     let frame = mat.reference().clone();
-    mat = fitch_refresh(mat, &encode_queries(seqs, &frame, alphabet), &frame, alphabet)?;
+    let phase = monitor.phase("Reconstructing ancestral states", FINISH);
+    let queries = encode_queries(seqs, &frame, alphabet, phase.cancel())?;
+    mat = fitch_refresh(mat, &queries, &frame, alphabet, &phase)?;
   }
   stats.collapsed_edges = mat.collapse_empty_internal_edges()?;
   stats.final_parsimony = mat.parsimony();
   Ok(BuiltMat { mat, stats })
 }
 
-pub(crate) fn encode_queries(seqs: &[Seq], reference: &Seq, alphabet: &Alphabet) -> Vec<Query> {
+pub(crate) fn encode_queries(
+  seqs: &[Seq],
+  reference: &Seq,
+  alphabet: &Alphabet,
+  cancel: &dyn Cancel,
+) -> Result<Vec<Query>, Report> {
   seqs
     .par_iter()
-    .map(|seq| Query::from_seq(seq, reference, alphabet))
+    .map(|seq| {
+      cancel.check()?;
+      Ok(Query::from_seq(seq, reference, alphabet))
+    })
     .collect()
 }
 
@@ -219,7 +349,7 @@ fn sample_order(queries: &[Query], order: SampleOrder) -> Vec<usize> {
   }
 }
 
-pub fn consensus(seqs: &[Seq], alphabet: &Alphabet) -> Result<Seq, Report> {
+pub(crate) fn consensus(seqs: &[Seq], alphabet: &Alphabet) -> Result<Seq, Report> {
   let canonical = alphabet.canonical().collect_vec();
   let Some(length) = seqs.first().map(Seq::len) else {
     return make_error!("Cannot compute the consensus of no sequences");
@@ -241,19 +371,20 @@ pub fn consensus(seqs: &[Seq], alphabet: &Alphabet) -> Result<Seq, Report> {
   Ok(
     counts
       .chunks(canonical.len())
-      .map(|site| canonical[site.iter().position_max().unwrap_or(0)])
+      .map(|site| {
+        let index = site
+          .iter()
+          .enumerate()
+          .min_by_key(|&(index, &count)| (Reverse(count), index))
+          .map_or(0, |(index, _)| index);
+        canonical[index]
+      })
       .collect(),
   )
 }
 
-#[derive(Debug)]
-pub struct BuiltTree {
-  pub graph: Graph,
-  pub names: NodeNames,
-  pub branch_lengths: EdgeMap<Option<f64>>,
-}
-
-pub fn mat_to_tree(mat: Mat, sample_names: &[String]) -> Result<BuiltTree, Report> {
+pub(crate) fn mat_to_tree(built: BuiltMat, sample_names: &[String]) -> Result<NativeTree, Report> {
+  let BuiltMat { mat, stats } = built;
   let length = mat.reference().len().to_f64_exact();
   let root = mat.root();
   let (mut graph, subs, samples) = mat.into_parts();
@@ -263,7 +394,11 @@ pub fn mat_to_tree(mat: Mat, sample_names: &[String]) -> Result<BuiltTree, Repor
     .iter()
     .map(|(&node, &sample)| (node, sample_names.get(sample).cloned()))
     .collect();
-  let names = NodeNames::from_input(input_names, &graph)?.names;
+  let InputNodeNames {
+    names,
+    unnamed_nodes,
+    duplicate_names,
+  } = NodeNames::from_input(input_names, &graph)?;
   let branch_lengths = graph
     .get_edges()
     .map(|edge| {
@@ -271,9 +406,14 @@ pub fn mat_to_tree(mat: Mat, sample_names: &[String]) -> Result<BuiltTree, Repor
       (edge.key(), Some(count.to_f64_exact() / length))
     })
     .collect();
-  Ok(BuiltTree {
-    graph,
-    names,
-    branch_lengths,
+  Ok(NativeTree {
+    tree: NwkParse {
+      graph,
+      names,
+      unnamed_nodes,
+      branch_lengths,
+      duplicate_names,
+    },
+    stats,
   })
 }
