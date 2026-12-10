@@ -115,7 +115,7 @@ pub struct NodeSeqInput {
   pub seq: Option<Seq>,
 }
 
-pub(crate) fn common_length<'a>(seqs: impl IntoIterator<Item = (&'a str, &'a Seq)>) -> Result<usize, Report> {
+pub fn common_length<'a>(seqs: impl IntoIterator<Item = (&'a str, &'a Seq)>) -> Result<usize, Report> {
   let lengths = seqs
     .into_iter()
     .into_group_map_by(|(_, seq)| seq.len())

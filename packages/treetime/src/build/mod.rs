@@ -1,13 +1,20 @@
-pub mod evaluate;
+pub mod build_tree;
+pub mod error;
 pub(crate) mod insert;
-pub mod mat;
+pub(crate) mod library;
+pub mod library_params;
+pub(crate) mod mat;
+pub mod method;
+pub(crate) mod monitor;
 pub(crate) mod nj;
-pub mod pipeline;
-pub mod placement;
-pub mod query;
-pub mod rebuild;
+pub mod params;
+pub(crate) mod pipeline;
+pub(crate) mod placement;
+pub(crate) mod query;
+pub(crate) mod rebuild;
 pub(crate) mod refresh;
-pub mod spr;
+pub mod resolve;
+pub(crate) mod spr;
 
 #[cfg(test)]
 mod __tests__;
