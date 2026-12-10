@@ -13,6 +13,7 @@ export const COMMAND_VERBS: Record<AppCommand, string> = {
   ancestral: "Reconstruct sequences",
   optimize: "Optimize branch lengths",
   prune: "Prune tree",
+  build: "Build tree",
 };
 
 export function carryOverDraft<Source>(

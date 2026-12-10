@@ -1,6 +1,7 @@
 import { toNestErrors } from "@hookform/resolvers";
 import {
   zAncestralConfig,
+  zBuildConfig,
   zClockConfig,
   zOptimizeConfig,
   zPruneConfig,
@@ -19,6 +20,7 @@ const CONFIG_SCHEMAS = {
   prune: zPruneConfig,
   ancestral: zAncestralConfig,
   clock: zClockConfig,
+  build: zBuildConfig,
 } as const;
 
 export function configResolver(command: AppCommand): Resolver<FormConfig> {

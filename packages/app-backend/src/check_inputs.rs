@@ -37,12 +37,17 @@ const ANNOTATION_EXTENSIONS: [&str; 2] = ["gff3", "gff"];
 
 /// An input file of a command, as the form asks for it.
 #[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize)]
+#[deser(skip_serializing_optionals)]
+#[schemars(transform = skip_serializing_optionals)]
 pub struct InputSlot {
   /// Kind of the file. The setting that names it is the kind, except for an annotation, which an item of the
   /// `alignment` setting names.
   pub kind: InputKind,
   /// Whether a run of the app needs the file.
   pub need: InputNeed,
+  /// Part of the file in a run that builds its tree from the alignment (setting `build_tree`). Absent for a command
+  /// that cannot build its tree, and for a file that such a run reads as without the setting.
+  pub build_tree_role: Option<BuildTreeRole>,
   /// Name of the input, for example `Tree`.
   pub label: String,
   /// File formats the readers accept, for example `Newick`.
@@ -58,6 +63,7 @@ impl InputSlot {
     Self {
       kind: input.kind,
       need: input.need,
+      build_tree_role: input.build_tree_role,
       label: input.kind.label().to_owned(),
       formats: input.kind.formats().to_owned(),
       extensions: input.kind.extensions(),
@@ -70,11 +76,32 @@ impl InputSlot {
 pub struct CommandInput {
   pub kind: InputKind,
   pub need: InputNeed,
+  pub build_tree_role: Option<BuildTreeRole>,
 }
 
 impl CommandInput {
   pub const fn new(kind: InputKind, need: InputNeed) -> Self {
-    Self { kind, need }
+    Self {
+      kind,
+      need,
+      build_tree_role: None,
+    }
+  }
+
+  #[must_use]
+  pub const fn with_build_tree_role(self, role: BuildTreeRole) -> Self {
+    Self {
+      build_tree_role: Some(role),
+      ..self
+    }
+  }
+
+  pub fn is_required(self, build_tree: bool) -> bool {
+    match self.build_tree_role.filter(|_| build_tree) {
+      Some(BuildTreeRole::Built) => false,
+      Some(BuildTreeRole::Source) => true,
+      None => self.need == InputNeed::Required,
+    }
   }
 }
 
@@ -89,6 +116,17 @@ pub enum InputNeed {
   Recommended,
   /// The file adds information that the run can do without.
   Optional,
+}
+
+/// Part of an input file in a run that builds its tree from the alignment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, JsonSchema, Serialize)]
+#[schemars(rename_all = "kebab-case")]
+#[deser(rename_all = "kebab-case")]
+pub enum BuildTreeRole {
+  /// The run builds this input and reads no file for it.
+  Built,
+  /// The run builds the tree from this file, so it needs the file.
+  Source,
 }
 
 pub fn check_inputs(request: &CheckInputsRequest) -> Result<InputFacts, Report> {

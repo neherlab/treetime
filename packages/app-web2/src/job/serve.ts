@@ -192,9 +192,7 @@ class JobServer {
     this.#window.close();
 
     if (this.#attempt !== undefined) {
-      const lines = this.#errors.lines();
-
-      this.#post({ kind: this.#started ? "crashed" : "failed", attempt: this.#attempt, lines });
+      this.#post({ kind: this.#started ? "crashed" : "failed", attempt: this.#attempt, lines: this.#errors.lines() });
     }
   }
 

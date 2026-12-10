@@ -19,7 +19,11 @@ export function formatBytes(bytes: number): string {
     return `${(bytes / 1024).toFixed(1)} kB`;
   }
 
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  if (bytes < 1024 * 1024 * 1024) {
+    return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  }
+
+  return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`;
 }
 
 export function formatDuration(seconds: number): string {

@@ -29,16 +29,29 @@ describe("form values", () => {
     expect(fromFormConfig(toFormConfig(config))).toStrictEqual(config);
   });
 
-  test.each([["a list of lists", [["1-3"]], 'The settings form cannot hold the value [["1-3"]]']])(
-    "rejects %s",
-    (_, value, message) => {
-      expect(() => toFormValue(value)).toThrow(new Error(message));
-    },
-  );
+  test.each([
+    ["an empty method entry", { tree_builder: "native-parsimony", tree_builder_params: { "native-parsimony": {} } }],
+    [
+      "maps inside maps",
+      {
+        tree_builder: "iqtree",
+        tree_builder_params: {
+          iqtree: {
+            preset: "fast",
+            polytomies: false,
+            model: { substitution: "gtr", rates: { kind: "gamma", categories: 4 } },
+          },
+        },
+      },
+    ],
+  ])("keeps the tree-builder parameters of a draft with %s", (_, config) => {
+    expect(fromFormConfig(toFormConfig(config))).toStrictEqual(config);
+  });
 
-  test("rejects a single object", () => {
-    expect(() => toFormValue({ name: "cp1" })).toThrow(
-      new Error('The settings form cannot hold the value {"name":"cp1"}'),
-    );
+  test.each([
+    ["a list of lists", [["1-3"]], 'The settings form cannot hold the value [["1-3"]]'],
+    ["a map with a list of lists", { sites: [["1-3"]] }, 'The settings form cannot hold the value {"sites":[["1-3"]]}'],
+  ])("rejects %s", (_, value, message) => {
+    expect(() => toFormValue(value)).toThrow(new Error(message));
   });
 });

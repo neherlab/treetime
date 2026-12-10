@@ -14,12 +14,13 @@ use crate::runs::manager::{ConfigHook, RunManager};
 use crate::runs::record::{
   CancelRunResponse, CreateRunRequest, RunList, RunRecord, RunSummary, StartRunRequest, UpdateRunRequest,
 };
+use crate::version::version_info;
 use app_commands::command::AppCommand;
 use app_commands::json_value::SparseConfig;
 use eyre::Report;
 use serde_json::Value;
 use std::sync::Arc;
-use treetime_schema::{VersionInfo, version_info};
+use treetime_schema::VersionInfo;
 use treetime_utils::make_error;
 
 pub struct AppService {

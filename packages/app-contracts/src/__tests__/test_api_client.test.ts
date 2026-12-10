@@ -57,7 +57,7 @@ const FINISHED_RECORD = {
       names: ["A"],
     },
   ],
-  error: { message: "When running clock", causes: ["no dates"] },
+  error: { message: "When running clock", causes: ["no dates"], kind: "failed" },
 };
 
 const TERMINAL_EVENTS = [
@@ -71,7 +71,12 @@ const TERMINAL_EVENTS = [
       result: { command: "clock", output_files: [{ path: "out/a.nwk", kind: "nwk" }] },
     },
   },
-  { seq: 3, time: "t", type: "terminal", data: { status: "error", job_id: "r1", message: "failed", causes: ["x"] } },
+  {
+    seq: 3,
+    time: "t",
+    type: "terminal",
+    data: { status: "error", job_id: "r1", message: "failed", causes: ["x"], kind: "failed" },
+  },
   { seq: 3, time: "t", type: "terminal", data: { status: "cancelled", job_id: "r1" } },
   { seq: 3, time: "t", type: "terminal", data: { status: "interrupted", job_id: "r1" } },
 ];

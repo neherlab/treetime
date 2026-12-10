@@ -71,6 +71,7 @@ mod tests {
       ui: UiSettings {
         theme: Some(UiTheme::System),
         sidebar_width: None,
+        show_web_build_memory_warning: None,
         draft: Some(draft()),
       },
       analysis: AnalysisSettings {
@@ -91,6 +92,7 @@ mod tests {
       ui: UiSettings {
         theme: Some(UiTheme::Dark),
         sidebar_width: Some(300),
+        show_web_build_memory_warning: None,
         draft: Some(draft()),
       },
       analysis: AnalysisSettings {

@@ -112,8 +112,8 @@ pub(crate) mod tests {
   #[rustfmt::skip]
   #[rstest]
   #[case::unknown_key(  json!({ "tree": "zika/20/tree.nwk", "bogus": 1 }),      "invalid configuration: unknown field `bogus`")]
-  #[case::null_value(   json!({ "tree": null }),                                 "invalid configuration: null is not of type \"string\"")]
-  #[case::wrong_type(   json!({ "tree": 7 }),                                    "invalid configuration: 7 is not of type \"string\"")]
+  #[case::null_value(   json!({ "tree": null }),                                 "invalid configuration: tree: null is not of type \"string\"")]
+  #[case::wrong_type(   json!({ "tree": 7 }),                                    "invalid configuration: tree: 7 is not of type \"string\"")]
   #[trace]
   #[tokio::test]
   async fn test_routes_rejected_configuration_answers_an_invalid_request(
@@ -438,7 +438,7 @@ pub(crate) mod tests {
     assert_eq!(
       (
         json!("invalid"),
-        json!("invalid configuration: \"fast\" is not of type \"number\"")
+        json!("invalid configuration: collapse_short: \"fast\" is not of type \"number\"")
       ),
       (response["status"].clone(), response["message"].clone())
     );

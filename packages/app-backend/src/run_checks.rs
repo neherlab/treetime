@@ -1,7 +1,8 @@
-use crate::check_inputs::{AlignmentFacts, InputFacts, InputKind, InputNeed};
+use crate::check_inputs::{AlignmentFacts, InputFacts, InputKind};
 use crate::command::AppCommandExt;
 use crate::partition_preview::PartitionPreview;
 use app_commands::command::AppCommand;
+use app_commands::commands::shared::tree_builder::BUILD_TREE_KEY;
 use app_commands::config::settings::has_path;
 use app_commands::config::source::ConfigProblem;
 use app_commands::json_value::JsonValue;
@@ -116,11 +117,12 @@ fn missing_inputs(context: &CheckContext<'_>) -> Vec<RunCheck> {
     return vec![];
   };
   let schema = context.command.config_schema();
+  let build_tree = config.get(BUILD_TREE_KEY) == Some(&Value::Bool(true));
   context
     .command
     .inputs()
     .iter()
-    .filter(|input| input.need == InputNeed::Required)
+    .filter(|input| input.is_required(build_tree))
     .filter_map(|input| {
       let key = input.kind.setting();
       let given = config

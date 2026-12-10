@@ -83,6 +83,7 @@ pub fn results_of_record(record: &RunRecord, out_dir: &Path) -> Result<RunResult
     },
     CommandConfig::Optimize { .. } => CommandResults::Optimize(tree_summary(tree.as_ref(), node_data.as_ref())),
     CommandConfig::Prune { .. } => CommandResults::Prune(tree_summary(tree.as_ref(), None)),
+    CommandConfig::Build { .. } => CommandResults::Build(tree_summary(tree.as_ref(), None)),
   };
   Ok(RunResults {
     tree,
@@ -125,6 +126,7 @@ pub enum CommandResults {
   Mugration(MugrationResults),
   Optimize(TreeSummary),
   Prune(TreeSummary),
+  Build(TreeSummary),
 }
 
 fn tree_alignment(output_files: &[OutputFile]) -> Option<OutputAlignment> {

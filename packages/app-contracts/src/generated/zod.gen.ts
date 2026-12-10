@@ -10,8 +10,12 @@ export const zHealthStatus = z.object({
   version: z.string()
 });
 
+/**
+ * Version of TreeTime and the tree-building methods that this build provides.
+ */
 export const zVersionInfo = z.object({
-  version: z.string()
+  version: z.string(),
+  tree_builders: z.array(z.string())
 });
 
 /**
@@ -45,7 +49,8 @@ export const zAppCommand = z.enum([
   'clock',
   'ancestral',
   'optimize',
-  'prune'
+  'prune',
+  'build'
 ]);
 
 /**
@@ -671,6 +676,7 @@ export const zOutputSelection = z.enum([
   'mat-json',
   'graph-json',
   'dot',
+  'inferred-tree-nwk',
   'node-data',
   'model',
   'clock-model',
@@ -715,11 +721,20 @@ export const zAnnotationNotes = z.object({
 });
 
 /**
+ * Kind of failure that ended a job.
+ */
+export const zRunErrorKind = z.union([
+  z.literal('failed'),
+  z.literal('out-of-memory')
+]);
+
+/**
  * Error of a failed run.
  */
 export const zRunError = z.object({
   message: z.string(),
-  causes: z.array(z.string())
+  causes: z.array(z.string()),
+  kind: zRunErrorKind
 });
 
 /**
@@ -1243,6 +1258,7 @@ export const zUiDraft = z.strictObject({
 export const zUiSettings = z.strictObject({
   theme: zUiTheme.optional(),
   sidebar_width: z.int().gte(0).max(4294967295, { error: 'Invalid value: Expected uint32 to be <= 4294967295' }).optional(),
+  show_web_build_memory_warning: z.boolean().optional(),
   draft: zUiDraft.optional()
 });
 
@@ -1380,11 +1396,20 @@ export const zInputNeed = z.union([
 ]);
 
 /**
+ * Part of an input file in a run that builds its tree from the alignment.
+ */
+export const zBuildTreeRole = z.union([
+  z.literal('built'),
+  z.literal('source')
+]);
+
+/**
  * An input file of a command, as the form asks for it.
  */
 export const zInputSlot = z.object({
   kind: zInputKind,
   need: zInputNeed,
+  build_tree_role: zBuildTreeRole.optional(),
   label: z.string(),
   formats: z.string(),
   extensions: z.array(z.string()),
@@ -1433,7 +1458,10 @@ export const zSettingKind = z.union([
   z.literal('enum-list'),
   z.literal('records'),
   z.literal('alignment-items'),
-  z.literal('shared-params')
+  z.literal('shared-params'),
+  z.literal('object'),
+  z.literal('variants'),
+  z.literal('tree-builder-params')
 ]);
 
 /**
@@ -1454,46 +1482,6 @@ export const zListItemKind = z.enum([
 ]);
 
 /**
- * One field of the entries of a `records` setting.
- */
-export const zRecordFieldSpec = z.object({
-  key: z.string(),
-  label: z.string(),
-  kind: zSettingKind,
-  nullable: z.boolean(),
-  options: z.array(zSettingOption),
-  item_kind: zListItemKind,
-  documented_default: zJsonValue.optional(),
-  examples: z.array(zJsonValue),
-  help: z.string(),
-  more: z.string()
-});
-
-/**
- * One setting of a command.
- */
-export const zSettingSpec = z.object({
-  key: z.string(),
-  label: z.string(),
-  flag: z.string(),
-  group: z.string(),
-  role: zSettingRole,
-  kind: zSettingKind,
-  nullable: z.boolean(),
-  options: z.array(zSettingOption),
-  item_kind: zListItemKind,
-  fields: z.array(zRecordFieldSpec),
-  default_value: zJsonValue.optional(),
-  documented_default: zJsonValue.optional(),
-  minimum: z.number().optional(),
-  examples: z.array(zJsonValue),
-  value_names: z.array(z.string()),
-  conflicts: z.array(z.string()),
-  help: z.string(),
-  more: z.string()
-});
-
-/**
  * Key of an alignment item, spelled as in the config.
  */
 export const zAlignmentItemKey = z.enum([
@@ -1503,29 +1491,6 @@ export const zAlignmentItemKey = z.enum([
   'reading_frame',
   'partitions'
 ]);
-
-/**
- * Settings of one command.
- */
-export const zCommandSettings = z.object({
-  command: zAppCommand,
-  title: z.string(),
-  description: z.string(),
-  inputs: z.array(zInputSlot),
-  uses_dates: z.boolean(),
-  groups: z.array(z.string()),
-  main_settings: z.array(z.string()),
-  choices: z.array(zSettingChoice),
-  settings: z.array(zSettingSpec),
-  alignment_item_keys: z.array(zAlignmentItemKey)
-});
-
-/**
- * Settings of every command the app runs, as the settings form shows them.
- */
-export const zSettingCatalog = z.object({
-  commands: z.array(zCommandSettings)
-});
 
 /**
  * Name of a fixed list of partition rules
@@ -1626,6 +1591,131 @@ export const zAlignmentItem = z.union([
   zAlignmentItemMap
 ]);
 
+/**
+ * Method that builds the tree from the alignment.
+ */
+export const zTreeBuildMethod = z.union([
+  z.literal('native-parsimony'),
+  z.literal('native-nj'),
+  z.literal('cmaple'),
+  z.literal('iqtree'),
+  z.literal('fasttree')
+]);
+
+/**
+ * The settings of the builder benchmark.
+ */
+export const zNativePreset = z.literal('default');
+
+/**
+ * Order in which the samples join the tree.
+ */
+export const zPlacementOrder = z.union([
+  z.literal('random'),
+  z.literal('input'),
+  z.literal('fewest-missing-first')
+]);
+
+/**
+ * Parameters of the `native-parsimony` method. Each field left out takes its value from the preset.
+ */
+export const zNativeParsimonyArgs = z.strictObject({
+  preset: zNativePreset.optional(),
+  order: zPlacementOrder.optional(),
+  batch_size: z.int().gte(1).optional(),
+  spr_rounds: z.int().gte(0).optional(),
+  fitch_refresh: z.boolean().optional(),
+  rebuild_radius: z.int().gte(0).optional(),
+  rebuild_max_leaves: z.int().gte(3).optional(),
+  rebuild_orders: z.int().gte(1).optional()
+});
+
+/**
+ * Parameters of the `native-nj` method. Each field left out takes its value from the preset.
+ */
+export const zNativeNjArgs = z.strictObject({
+  preset: zNativePreset.optional(),
+  top_hits_factor: z.number().gte(0.1).lte(10).optional(),
+  spr_rounds: z.int().gte(0).optional(),
+  fitch_refresh: z.boolean().optional(),
+  rebuild_radius: z.int().gte(0).optional(),
+  rebuild_max_leaves: z.int().gte(3).optional(),
+  rebuild_orders: z.int().gte(1).optional()
+});
+
+/**
+ * The GTR model.
+ */
+export const zCmaplePreset = z.literal('default');
+
+/**
+ * DNA substitution model of CMAPLE.
+ */
+export const zCmapleModel = z.union([
+  z.literal('jc'),
+  z.literal('gtr'),
+  z.literal('unrest')
+]);
+
+/**
+ * Parameters of the `cmaple` method. Each field left out takes its value from the preset.
+ */
+export const zCmapleArgs = z.strictObject({
+  preset: zCmaplePreset.optional(),
+  model: zCmapleModel.optional()
+});
+
+/**
+ * Named set of parameter values of the `iqtree` method. Each preset uses the GTR model.
+ */
+export const zIqtreePreset = z.union([
+  z.literal('fast'),
+  z.literal('thorough'),
+  z.literal('full')
+]);
+
+/**
+ * DNA substitution model of IQ-TREE. The rates are those of the substitutions A-C, A-G, A-T, C-G, C-T, G-T; A-G
+ * and C-T are transitions, the others transversions.
+ */
+export const zIqtreeSubstitution = z.union([
+  z.literal('jc'),
+  z.literal('f81'),
+  z.literal('k2p'),
+  z.literal('hky'),
+  z.literal('tne'),
+  z.literal('tn'),
+  z.literal('k3p'),
+  z.literal('k3pu'),
+  z.literal('tpm2'),
+  z.literal('tpm2u'),
+  z.literal('tpm3'),
+  z.literal('tpm3u'),
+  z.literal('time'),
+  z.literal('tim'),
+  z.literal('tim2e'),
+  z.literal('tim2'),
+  z.literal('tim3e'),
+  z.literal('tim3'),
+  z.literal('tvme'),
+  z.literal('tvm'),
+  z.literal('sym'),
+  z.literal('gtr')
+]);
+
+/**
+ * The nucleotide defaults of FastTree: the Jukes-Cantor model with 20 CAT rate categories.
+ */
+export const zFasttreePreset = z.literal('default');
+
+/**
+ * Nucleotide substitution model of FastTree.
+ */
+export const zFasttreeModel = z.union([
+  z.literal('jc'),
+  z.literal('gtr')
+]);
+
 export const zAlphabetName = z.enum([
   'nuc',
   'aa',
@@ -1694,6 +1784,7 @@ export const zTimetreeOutputSelection = z.enum([
   'mat-json',
   'graph-json',
   'dot',
+  'inferred-tree-nwk',
   'divergence-nwk',
   'divergence-nexus',
   'node-data',
@@ -1729,110 +1820,6 @@ export const zTopologyOrderArg = z.enum([
 ]);
 
 export const zTopologyOrderTargetAggregateArg = z.enum(['mean', 'median']);
-
-/**
- * Infer a time-scaled tree from a tree, the sampling dates of its tips, and optionally an alignment
- */
-export const zTimetreeConfig = z.strictObject({
-  alignment: z.array(zAlignmentItem).optional(),
-  tree: z.string().optional(),
-  segment_trees: z.array(z.string()).optional(),
-  segment_alignments: z.array(zAlignmentItem).optional(),
-  newick_dialect: z.enum([
-    'classic,plain',
-    'classic,beast',
-    'classic,nhx',
-    'classic,mrbayes',
-    'enewick,plain',
-    'enewick,beast',
-    'enewick,nhx',
-    'enewick,mrbayes',
-    'rich,plain',
-    'rich,beast',
-    'rich,nhx',
-    'rich,mrbayes'
-  ]).optional(),
-  allow_missing_sequences: z.boolean().optional(),
-  metadata: z.string().optional(),
-  metadata_id_columns: z.array(z.string()).optional(),
-  metadata_delimiters: z.array(z.string().length(1)).optional(),
-  date_column: z.string().optional(),
-  date_format: z.string().optional(),
-  sequence_length: z.int().gte(0).optional(),
-  alphabet: zAlphabetName.optional(),
-  zero_based: z.boolean().optional(),
-  clock_rate: z.number().optional(),
-  clock_std_dev: z.number().optional(),
-  relax: z.array(z.number()).optional(),
-  clock_filter: z.number().optional(),
-  allow_negative_rate: z.boolean().optional(),
-  prune_filtered_tips: z.boolean().optional(),
-  prune_undated_tips: z.boolean().optional(),
-  keep_tips: z.array(z.string()).optional(),
-  keep_tips_file: z.string().optional(),
-  reroot: zRerootMethod.optional(),
-  outgroup: z.array(z.string()).optional(),
-  keep_root: z.boolean().optional(),
-  branch_length_mode: zBranchLengthMode.optional(),
-  max_iter: z.int().gte(0).optional(),
-  confidence: z.boolean().optional(),
-  max_grid_points: z.int().gte(1000).lte(9007199254740991).optional(),
-  keep_polytomies: z.boolean().optional(),
-  cross_parent_messages: z.boolean().optional(),
-  no_collapse_short_branches: z.boolean().optional(),
-  coalescent: z.union([
-    z.number().gt(0),
-    z.string().regex(/^\+?([0-9]*[1-9][0-9]*\.?[0-9]*|[0-9]*\.[0-9]*[1-9][0-9]*)([eE][+-]?[0-9]+)?[ywd]?$/),
-    z.literal('opt'),
-    z.literal('skyline')
-  ]).optional(),
-  n_skyline: z.int().gte(2).optional(),
-  skyline_stiffness: z.number().optional(),
-  coalescent_confidence: z.number().optional(),
-  gen_per_year: z.number().optional(),
-  model: zGtrModelName.optional(),
-  model_params: z.array(z.string()).optional(),
-  partition_rates: zPartitionRates.optional(),
-  gamma_categories: z.int().gte(1).optional(),
-  shared_params: z.array(zShareGroupSetting).optional(),
-  representation: zRepresentation.optional(),
-  gap_fill: zGapFill.optional(),
-  include_leaves: z.boolean().optional(),
-  reconstruct_tip_states: z.boolean().optional(),
-  report_ambiguous: z.boolean().optional(),
-  impute_missing_data: z.boolean().optional(),
-  output_all: z.string().optional(),
-  newick_annotations: zNewickAnnotationsArg.optional(),
-  branch_length_digits: z.int().gte(1).lte(17).optional(),
-  output_tree_nwk: z.string().optional(),
-  output_tree_nexus: z.string().optional(),
-  output_tree_auspice: z.string().optional(),
-  output_tree_mat_pb: z.string().optional(),
-  output_tree_mat_json: z.string().optional(),
-  output_tree_graph_json: z.string().optional(),
-  output_tree_dot: z.string().optional(),
-  output_selection: z.array(zTimetreeOutputSelection).optional(),
-  no_indels: z.boolean().optional(),
-  divergence_units: zDivergenceUnits.optional(),
-  output_divergence_tree_nwk: z.string().optional(),
-  output_divergence_tree_nexus: z.string().optional(),
-  output_node_data: z.string().optional(),
-  output_model: z.string().optional(),
-  output_sequences: z.string().optional(),
-  output_clock_model: z.string().optional(),
-  output_rtt: z.string().optional(),
-  output_dates: z.string().optional(),
-  output_tracelog: z.string().optional(),
-  output_coalescent: z.string().optional(),
-  output_coalescent_json: z.string().optional(),
-  ambiguity_threshold: z.number().gte(0).lte(1).optional(),
-  ambiguity_outputs: z.array(zTimetreeAmbiguityOutput).optional(),
-  topology_order: zTopologyOrderArg.optional(),
-  topology_order_tree: z.string().optional(),
-  topology_order_list: z.string().optional(),
-  topology_order_aggregate: zTopologyOrderTargetAggregateArg.optional(),
-  seed: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }).optional()
-});
 
 export const zClockOutputSelection = z.enum([
   'all',
@@ -1934,6 +1921,7 @@ export const zAncestralOutputSelection = z.enum([
   'mat-json',
   'graph-json',
   'dot',
+  'inferred-tree-nwk',
   'node-data',
   'model',
   'sequences',
@@ -1945,73 +1933,6 @@ export const zAncestralAmbiguityOutput = z.union([
   z.literal('translations'),
   z.literal('node-data')
 ]);
-
-/**
- * Reconstruct ancestral sequences and map the mutations to the branches of a tree
- */
-export const zAncestralConfig = z.strictObject({
-  alignment: z.array(zAlignmentItem).optional(),
-  tree: z.string().optional(),
-  segment_trees: z.array(z.string()).optional(),
-  segment_alignments: z.array(zAlignmentItem).optional(),
-  newick_dialect: z.enum([
-    'classic,plain',
-    'classic,beast',
-    'classic,nhx',
-    'classic,mrbayes',
-    'enewick,plain',
-    'enewick,beast',
-    'enewick,nhx',
-    'enewick,mrbayes',
-    'rich,plain',
-    'rich,beast',
-    'rich,nhx',
-    'rich,mrbayes'
-  ]).optional(),
-  allow_missing_sequences: z.boolean().optional(),
-  alphabet: zAlphabetName.optional(),
-  zero_based: z.boolean().optional(),
-  translations: z.string().optional(),
-  cds_selection: z.array(z.string()).optional(),
-  model: zGtrModelName.optional(),
-  model_params: z.array(z.string()).optional(),
-  gamma_categories: z.int().gte(1).optional(),
-  shared_params: z.array(zShareGroupSetting).optional(),
-  model_file: z.string().optional(),
-  branch_length_unit: zBranchLengthUnit.optional(),
-  aa_model: zAaModelName.optional(),
-  method_anc: zMethodAncestral.optional(),
-  representation: zRepresentation.optional(),
-  sample_from_profile: zSampleMode.optional(),
-  gap_fill: zGapFill.optional(),
-  include_leaves: z.boolean().optional(),
-  reconstruct_tip_states: z.boolean().optional(),
-  report_ambiguous: z.boolean().optional(),
-  impute_missing_data: z.boolean().optional(),
-  aa_root_sequence: z.string().optional(),
-  output_all: z.string().optional(),
-  newick_annotations: zNewickAnnotationsArg.optional(),
-  branch_length_digits: z.int().gte(1).lte(17).optional(),
-  output_tree_nwk: z.string().optional(),
-  output_tree_nexus: z.string().optional(),
-  output_tree_auspice: z.string().optional(),
-  output_tree_mat_pb: z.string().optional(),
-  output_tree_mat_json: z.string().optional(),
-  output_tree_graph_json: z.string().optional(),
-  output_tree_dot: z.string().optional(),
-  output_selection: z.array(zAncestralOutputSelection).optional(),
-  output_node_data: z.string().optional(),
-  output_model: z.string().optional(),
-  output_sequences: z.string().optional(),
-  output_translations: z.string().optional(),
-  ambiguity_threshold: z.number().gte(0).lte(1).optional(),
-  ambiguity_outputs: z.array(zAncestralAmbiguityOutput).optional(),
-  topology_order: zTopologyOrderArg.optional(),
-  topology_order_tree: z.string().optional(),
-  topology_order_list: z.string().optional(),
-  topology_order_aggregate: zTopologyOrderTargetAggregateArg.optional(),
-  seed: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }).optional()
-});
 
 /**
  * Reroot methods available in the optimize command.
@@ -2055,75 +1976,11 @@ export const zOptimizeOutputSelection = z.enum([
   'mat-json',
   'graph-json',
   'dot',
+  'inferred-tree-nwk',
   'node-data',
   'model',
   'tracelog'
 ]);
-
-/**
- * Optimize the branch lengths of a tree for the likelihood of an alignment
- */
-export const zOptimizeConfig = z.strictObject({
-  alignment: z.array(zAlignmentItem).optional(),
-  tree: z.string().optional(),
-  segment_trees: z.array(z.string()).optional(),
-  segment_alignments: z.array(zAlignmentItem).optional(),
-  newick_dialect: z.enum([
-    'classic,plain',
-    'classic,beast',
-    'classic,nhx',
-    'classic,mrbayes',
-    'enewick,plain',
-    'enewick,beast',
-    'enewick,nhx',
-    'enewick,mrbayes',
-    'rich,plain',
-    'rich,beast',
-    'rich,nhx',
-    'rich,mrbayes'
-  ]).optional(),
-  allow_missing_sequences: z.boolean().optional(),
-  alphabet: zAlphabetName.optional(),
-  zero_based: z.boolean().optional(),
-  reroot: zOptimizeRerootMethod.optional(),
-  outgroup: z.array(z.string()).optional(),
-  keep_root: z.boolean().optional(),
-  max_iter: z.int().gte(0).optional(),
-  tolerance: z.number().optional(),
-  damping: z.number().optional(),
-  initial_branch_lengths: zInitialGuessMode.optional(),
-  optimizer: zBranchOptMethod.optional(),
-  no_collapse_short_branches: z.boolean().optional(),
-  no_merge_shared_mutations: z.boolean().optional(),
-  no_hoist_reversions: z.boolean().optional(),
-  model: zGtrModelName.optional(),
-  model_params: z.array(z.string()).optional(),
-  partition_rates: zPartitionRates.optional(),
-  gamma_categories: z.int().gte(1).optional(),
-  shared_params: z.array(zShareGroupSetting).optional(),
-  representation: zRepresentation.optional(),
-  gap_fill: zGapFill.optional(),
-  output_all: z.string().optional(),
-  newick_annotations: zNewickAnnotationsArg.optional(),
-  branch_length_digits: z.int().gte(1).lte(17).optional(),
-  output_tree_nwk: z.string().optional(),
-  output_tree_nexus: z.string().optional(),
-  output_tree_auspice: z.string().optional(),
-  output_tree_mat_pb: z.string().optional(),
-  output_tree_mat_json: z.string().optional(),
-  output_tree_graph_json: z.string().optional(),
-  output_tree_dot: z.string().optional(),
-  output_selection: z.array(zOptimizeOutputSelection).optional(),
-  no_indels: z.boolean().optional(),
-  divergence_units: zDivergenceUnits.optional(),
-  output_node_data: z.string().optional(),
-  output_model: z.string().optional(),
-  output_tracelog: z.string().optional(),
-  topology_order: zTopologyOrderArg.optional(),
-  topology_order_tree: z.string().optional(),
-  topology_order_list: z.string().optional(),
-  topology_order_aggregate: zTopologyOrderTargetAggregateArg.optional()
-});
 
 export const zPruneOutputSelection = z.enum([
   'all',
@@ -2181,6 +2038,17 @@ export const zPruneConfig = z.strictObject({
   topology_order_list: z.string().optional(),
   topology_order_aggregate: zTopologyOrderTargetAggregateArg.optional()
 });
+
+export const zBuildOutputSelection = z.enum([
+  'all',
+  'nwk',
+  'nexus',
+  'auspice',
+  'mat-pb',
+  'mat-json',
+  'graph-json',
+  'dot'
+]);
 
 /**
  * The configuration is accepted.
@@ -2248,50 +2116,6 @@ export const zRunConfigResponse = z.discriminatedUnion('status', [
   zRunConfigResponseInvalid
 ]);
 
-export const zRunRecordTimetree = z.object({
-  id: zJobId,
-  title: z.string(),
-  status: zRunStatus,
-  pinned: z.boolean(),
-  created_at: z.string(),
-  started_at: z.string().optional(),
-  finished_at: z.string().optional(),
-  duration_seconds: z.number().optional(),
-  treetime_version: z.string(),
-  inputs: z.array(zRunInput),
-  config_hash: z.string().optional(),
-  changed_settings: z.array(z.string()),
-  headline: zRunHeadline,
-  output_files: z.array(zOutputFile),
-  warnings: z.array(zRunWarning),
-  annotation_notes: z.array(zAnnotationNotes).optional(),
-  error: zRunError.optional(),
-  config: zTimetreeConfig,
-  command: z.literal('timetree')
-});
-
-export const zRunRecordOptimize = z.object({
-  id: zJobId,
-  title: z.string(),
-  status: zRunStatus,
-  pinned: z.boolean(),
-  created_at: z.string(),
-  started_at: z.string().optional(),
-  finished_at: z.string().optional(),
-  duration_seconds: z.number().optional(),
-  treetime_version: z.string(),
-  inputs: z.array(zRunInput),
-  config_hash: z.string().optional(),
-  changed_settings: z.array(z.string()),
-  headline: zRunHeadline,
-  output_files: z.array(zOutputFile),
-  warnings: z.array(zRunWarning),
-  annotation_notes: z.array(zAnnotationNotes).optional(),
-  error: zRunError.optional(),
-  config: zOptimizeConfig,
-  command: z.literal('optimize')
-});
-
 export const zRunRecordPrune = z.object({
   id: zJobId,
   title: z.string(),
@@ -2312,28 +2136,6 @@ export const zRunRecordPrune = z.object({
   error: zRunError.optional(),
   config: zPruneConfig,
   command: z.literal('prune')
-});
-
-export const zRunRecordAncestral = z.object({
-  id: zJobId,
-  title: z.string(),
-  status: zRunStatus,
-  pinned: z.boolean(),
-  created_at: z.string(),
-  started_at: z.string().optional(),
-  finished_at: z.string().optional(),
-  duration_seconds: z.number().optional(),
-  treetime_version: z.string(),
-  inputs: z.array(zRunInput),
-  config_hash: z.string().optional(),
-  changed_settings: z.array(z.string()),
-  headline: zRunHeadline,
-  output_files: z.array(zOutputFile),
-  warnings: z.array(zRunWarning),
-  annotation_notes: z.array(zAnnotationNotes).optional(),
-  error: zRunError.optional(),
-  config: zAncestralConfig,
-  command: z.literal('ancestral')
 });
 
 export const zRunRecordClock = z.object({
@@ -2357,17 +2159,6 @@ export const zRunRecordClock = z.object({
   config: zClockConfig,
   command: z.literal('clock')
 });
-
-/**
- * Durable record of one command run, stored as `run.json` in the run's folder.
- */
-export const zRunRecord = z.discriminatedUnion('command', [
-  zRunRecordTimetree,
-  zRunRecordOptimize,
-  zRunRecordPrune,
-  zRunRecordAncestral,
-  zRunRecordClock
-]);
 
 /**
  * Model of one partition: a set of sites of one alignment file.
@@ -2413,6 +2204,11 @@ export const zCommandResultsOptimize = z.object({
 
 export const zCommandResultsPrune = z.object({
   command: z.literal('prune'),
+  data: zTreeSummary
+});
+
+export const zCommandResultsBuild = z.object({
+  command: z.literal('build'),
   data: zTreeSummary
 });
 
@@ -2515,7 +2311,8 @@ export const zCommandResults = z.discriminatedUnion('command', [
   zCommandResultsClock,
   zCommandResultsAncestral,
   zCommandResultsOptimize,
-  zCommandResultsPrune
+  zCommandResultsPrune,
+  zCommandResultsBuild
 ]);
 
 /**
@@ -2633,6 +2430,7 @@ export const zTerminalEventError = z.object({
   job_id: zJobId,
   message: z.string(),
   causes: z.array(z.string()),
+  kind: zRunErrorKind,
   status: z.literal('error')
 });
 
@@ -2789,10 +2587,584 @@ export const zAppEvent = z.discriminatedUnion('kind', [
 ]);
 
 /**
+ * One rate for all sites.
+ */
+export const zIqtreeRatesNone = z.strictObject({
+  kind: z.literal('none')
+});
+
+/**
+ * Rates of a discrete gamma distribution (`+G`).
+ */
+export const zIqtreeRatesGamma = z.strictObject({
+  categories: z.int().gte(2).lte(2147483647).optional(),
+  kind: z.literal('gamma')
+});
+
+/**
+ * Rates and weights free of a distribution, the FreeRate model (`+R`).
+ */
+export const zIqtreeRatesFreeRate = z.strictObject({
+  categories: z.int().gte(2).lte(2147483647).optional(),
+  kind: z.literal('free-rate')
+});
+
+/**
+ * Rate variation across sites in IQ-TREE.
+ */
+export const zIqtreeRates = z.discriminatedUnion('kind', [
+  zIqtreeRatesNone,
+  zIqtreeRatesGamma,
+  zIqtreeRatesFreeRate
+]);
+
+/**
+ * Substitution model of IQ-TREE with the rate variation across sites.
+ */
+export const zIqtreeModel = z.strictObject({
+  substitution: zIqtreeSubstitution.optional(),
+  empirical_frequencies: z.boolean().optional(),
+  invariable_sites: z.boolean().optional(),
+  rates: zIqtreeRates.optional()
+});
+
+/**
+ * After 100 iterations in a row that find no better tree, the rule of IQ-TREE.
+ */
+export const zIqtreeStopNoImprovement = z.strictObject({
+  kind: z.literal('no-improvement')
+});
+
+/**
+ * After a fixed number of iterations (IQ-TREE `-n`).
+ */
+export const zIqtreeStopFixed = z.strictObject({
+  iterations: z.int().gte(1).lte(2147483647),
+  kind: z.literal('fixed')
+});
+
+/**
+ * When the tree search of IQ-TREE stops.
+ */
+export const zIqtreeStop = z.discriminatedUnion('kind', [
+  zIqtreeStopNoImprovement,
+  zIqtreeStopFixed
+]);
+
+/**
+ * Parameters of the `iqtree` method. Each field left out takes its value from the preset.
+ */
+export const zIqtreeArgs = z.strictObject({
+  preset: zIqtreePreset.optional(),
+  model: zIqtreeModel.optional(),
+  initial_trees: z.int().gte(1).lte(2147483647).optional(),
+  stop: zIqtreeStop.optional(),
+  model_epsilon: z.number().gt(0).lte(1).optional(),
+  polytomies: z.boolean().optional()
+});
+
+/**
+ * One rate for all sites (FastTree `-nocat`).
+ */
+export const zFasttreeRatesNone = z.strictObject({
+  kind: z.literal('none')
+});
+
+/**
+ * CAT approximation: each site takes the rate of one of a fixed number of categories (FastTree `-cat`).
+ */
+export const zFasttreeRatesCat = z.strictObject({
+  categories: z.int().gte(2).lte(1000).optional(),
+  gamma: z.boolean().optional(),
+  kind: z.literal('cat')
+});
+
+/**
+ * Rate variation across sites in FastTree.
+ */
+export const zFasttreeRates = z.discriminatedUnion('kind', [
+  zFasttreeRatesNone,
+  zFasttreeRatesCat
+]);
+
+/**
+ * Parameters of the `fasttree` method. Each field left out takes its value from the preset.
+ */
+export const zFasttreeArgs = z.strictObject({
+  preset: zFasttreePreset.optional(),
+  model: zFasttreeModel.optional(),
+  rates: zFasttreeRates.optional()
+});
+
+/**
+ * Parameters of the tree-building methods: at most one entry, for the method of `tree_builder`, named after the
+ * method. Each entry holds an optional preset and the fields of its method; each field left out takes its value from
+ * the preset.
+ */
+export const zTreeBuilderParams = z.strictObject({
+  'native-parsimony': zNativeParsimonyArgs.optional(),
+  'native-nj': zNativeNjArgs.optional(),
+  cmaple: zCmapleArgs.optional(),
+  iqtree: zIqtreeArgs.optional(),
+  fasttree: zFasttreeArgs.optional()
+});
+
+/**
+ * Infer a time-scaled tree from a tree, the sampling dates of its tips, and optionally an alignment
+ */
+export const zTimetreeConfig = z.strictObject({
+  alignment: z.array(zAlignmentItem).optional(),
+  tree: z.string().optional(),
+  segment_trees: z.array(z.string()).optional(),
+  segment_alignments: z.array(zAlignmentItem).optional(),
+  build_tree: z.boolean().optional(),
+  tree_builder: zTreeBuildMethod.optional(),
+  tree_builder_params: zTreeBuilderParams.optional(),
+  output_inferred_tree_nwk: z.string().optional(),
+  newick_dialect: z.enum([
+    'classic,plain',
+    'classic,beast',
+    'classic,nhx',
+    'classic,mrbayes',
+    'enewick,plain',
+    'enewick,beast',
+    'enewick,nhx',
+    'enewick,mrbayes',
+    'rich,plain',
+    'rich,beast',
+    'rich,nhx',
+    'rich,mrbayes'
+  ]).optional(),
+  allow_missing_sequences: z.boolean().optional(),
+  metadata: z.string().optional(),
+  metadata_id_columns: z.array(z.string()).optional(),
+  metadata_delimiters: z.array(z.string().length(1)).optional(),
+  date_column: z.string().optional(),
+  date_format: z.string().optional(),
+  sequence_length: z.int().gte(0).optional(),
+  alphabet: zAlphabetName.optional(),
+  zero_based: z.boolean().optional(),
+  clock_rate: z.number().optional(),
+  clock_std_dev: z.number().optional(),
+  relax: z.array(z.number()).optional(),
+  clock_filter: z.number().optional(),
+  allow_negative_rate: z.boolean().optional(),
+  prune_filtered_tips: z.boolean().optional(),
+  prune_undated_tips: z.boolean().optional(),
+  keep_tips: z.array(z.string()).optional(),
+  keep_tips_file: z.string().optional(),
+  reroot: zRerootMethod.optional(),
+  outgroup: z.array(z.string()).optional(),
+  keep_root: z.boolean().optional(),
+  branch_length_mode: zBranchLengthMode.optional(),
+  max_iter: z.int().gte(0).optional(),
+  confidence: z.boolean().optional(),
+  max_grid_points: z.int().gte(1000).lte(9007199254740991).optional(),
+  keep_polytomies: z.boolean().optional(),
+  cross_parent_messages: z.boolean().optional(),
+  no_collapse_short_branches: z.boolean().optional(),
+  coalescent: z.union([
+    z.number().gt(0),
+    z.string().regex(/^\+?([0-9]*[1-9][0-9]*\.?[0-9]*|[0-9]*\.[0-9]*[1-9][0-9]*)([eE][+-]?[0-9]+)?[ywd]?$/),
+    z.literal('opt'),
+    z.literal('skyline')
+  ]).optional(),
+  n_skyline: z.int().gte(2).optional(),
+  skyline_stiffness: z.number().optional(),
+  coalescent_confidence: z.number().optional(),
+  gen_per_year: z.number().optional(),
+  model: zGtrModelName.optional(),
+  model_params: z.array(z.string()).optional(),
+  partition_rates: zPartitionRates.optional(),
+  gamma_categories: z.int().gte(1).optional(),
+  shared_params: z.array(zShareGroupSetting).optional(),
+  representation: zRepresentation.optional(),
+  gap_fill: zGapFill.optional(),
+  include_leaves: z.boolean().optional(),
+  reconstruct_tip_states: z.boolean().optional(),
+  report_ambiguous: z.boolean().optional(),
+  impute_missing_data: z.boolean().optional(),
+  output_all: z.string().optional(),
+  newick_annotations: zNewickAnnotationsArg.optional(),
+  branch_length_digits: z.int().gte(1).lte(17).optional(),
+  output_tree_nwk: z.string().optional(),
+  output_tree_nexus: z.string().optional(),
+  output_tree_auspice: z.string().optional(),
+  output_tree_mat_pb: z.string().optional(),
+  output_tree_mat_json: z.string().optional(),
+  output_tree_graph_json: z.string().optional(),
+  output_tree_dot: z.string().optional(),
+  output_selection: z.array(zTimetreeOutputSelection).optional(),
+  no_indels: z.boolean().optional(),
+  divergence_units: zDivergenceUnits.optional(),
+  output_divergence_tree_nwk: z.string().optional(),
+  output_divergence_tree_nexus: z.string().optional(),
+  output_node_data: z.string().optional(),
+  output_model: z.string().optional(),
+  output_sequences: z.string().optional(),
+  output_clock_model: z.string().optional(),
+  output_rtt: z.string().optional(),
+  output_dates: z.string().optional(),
+  output_tracelog: z.string().optional(),
+  output_coalescent: z.string().optional(),
+  output_coalescent_json: z.string().optional(),
+  ambiguity_threshold: z.number().gte(0).lte(1).optional(),
+  ambiguity_outputs: z.array(zTimetreeAmbiguityOutput).optional(),
+  topology_order: zTopologyOrderArg.optional(),
+  topology_order_tree: z.string().optional(),
+  topology_order_list: z.string().optional(),
+  topology_order_aggregate: zTopologyOrderTargetAggregateArg.optional(),
+  seed: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }).optional()
+});
+
+/**
+ * Reconstruct ancestral sequences and map the mutations to the branches of a tree
+ */
+export const zAncestralConfig = z.strictObject({
+  alignment: z.array(zAlignmentItem).optional(),
+  tree: z.string().optional(),
+  segment_trees: z.array(z.string()).optional(),
+  segment_alignments: z.array(zAlignmentItem).optional(),
+  build_tree: z.boolean().optional(),
+  tree_builder: zTreeBuildMethod.optional(),
+  tree_builder_params: zTreeBuilderParams.optional(),
+  output_inferred_tree_nwk: z.string().optional(),
+  newick_dialect: z.enum([
+    'classic,plain',
+    'classic,beast',
+    'classic,nhx',
+    'classic,mrbayes',
+    'enewick,plain',
+    'enewick,beast',
+    'enewick,nhx',
+    'enewick,mrbayes',
+    'rich,plain',
+    'rich,beast',
+    'rich,nhx',
+    'rich,mrbayes'
+  ]).optional(),
+  allow_missing_sequences: z.boolean().optional(),
+  alphabet: zAlphabetName.optional(),
+  zero_based: z.boolean().optional(),
+  translations: z.string().optional(),
+  cds_selection: z.array(z.string()).optional(),
+  model: zGtrModelName.optional(),
+  model_params: z.array(z.string()).optional(),
+  gamma_categories: z.int().gte(1).optional(),
+  shared_params: z.array(zShareGroupSetting).optional(),
+  model_file: z.string().optional(),
+  branch_length_unit: zBranchLengthUnit.optional(),
+  aa_model: zAaModelName.optional(),
+  method_anc: zMethodAncestral.optional(),
+  representation: zRepresentation.optional(),
+  sample_from_profile: zSampleMode.optional(),
+  gap_fill: zGapFill.optional(),
+  include_leaves: z.boolean().optional(),
+  reconstruct_tip_states: z.boolean().optional(),
+  report_ambiguous: z.boolean().optional(),
+  impute_missing_data: z.boolean().optional(),
+  aa_root_sequence: z.string().optional(),
+  output_all: z.string().optional(),
+  newick_annotations: zNewickAnnotationsArg.optional(),
+  branch_length_digits: z.int().gte(1).lte(17).optional(),
+  output_tree_nwk: z.string().optional(),
+  output_tree_nexus: z.string().optional(),
+  output_tree_auspice: z.string().optional(),
+  output_tree_mat_pb: z.string().optional(),
+  output_tree_mat_json: z.string().optional(),
+  output_tree_graph_json: z.string().optional(),
+  output_tree_dot: z.string().optional(),
+  output_selection: z.array(zAncestralOutputSelection).optional(),
+  output_node_data: z.string().optional(),
+  output_model: z.string().optional(),
+  output_sequences: z.string().optional(),
+  output_translations: z.string().optional(),
+  ambiguity_threshold: z.number().gte(0).lte(1).optional(),
+  ambiguity_outputs: z.array(zAncestralAmbiguityOutput).optional(),
+  topology_order: zTopologyOrderArg.optional(),
+  topology_order_tree: z.string().optional(),
+  topology_order_list: z.string().optional(),
+  topology_order_aggregate: zTopologyOrderTargetAggregateArg.optional(),
+  seed: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }).optional()
+});
+
+/**
+ * Optimize the branch lengths of a tree for the likelihood of an alignment
+ */
+export const zOptimizeConfig = z.strictObject({
+  alignment: z.array(zAlignmentItem).optional(),
+  tree: z.string().optional(),
+  segment_trees: z.array(z.string()).optional(),
+  segment_alignments: z.array(zAlignmentItem).optional(),
+  build_tree: z.boolean().optional(),
+  tree_builder: zTreeBuildMethod.optional(),
+  tree_builder_params: zTreeBuilderParams.optional(),
+  output_inferred_tree_nwk: z.string().optional(),
+  newick_dialect: z.enum([
+    'classic,plain',
+    'classic,beast',
+    'classic,nhx',
+    'classic,mrbayes',
+    'enewick,plain',
+    'enewick,beast',
+    'enewick,nhx',
+    'enewick,mrbayes',
+    'rich,plain',
+    'rich,beast',
+    'rich,nhx',
+    'rich,mrbayes'
+  ]).optional(),
+  allow_missing_sequences: z.boolean().optional(),
+  alphabet: zAlphabetName.optional(),
+  zero_based: z.boolean().optional(),
+  reroot: zOptimizeRerootMethod.optional(),
+  outgroup: z.array(z.string()).optional(),
+  keep_root: z.boolean().optional(),
+  max_iter: z.int().gte(0).optional(),
+  tolerance: z.number().optional(),
+  damping: z.number().optional(),
+  initial_branch_lengths: zInitialGuessMode.optional(),
+  optimizer: zBranchOptMethod.optional(),
+  no_collapse_short_branches: z.boolean().optional(),
+  no_merge_shared_mutations: z.boolean().optional(),
+  no_hoist_reversions: z.boolean().optional(),
+  model: zGtrModelName.optional(),
+  model_params: z.array(z.string()).optional(),
+  partition_rates: zPartitionRates.optional(),
+  gamma_categories: z.int().gte(1).optional(),
+  shared_params: z.array(zShareGroupSetting).optional(),
+  representation: zRepresentation.optional(),
+  gap_fill: zGapFill.optional(),
+  output_all: z.string().optional(),
+  newick_annotations: zNewickAnnotationsArg.optional(),
+  branch_length_digits: z.int().gte(1).lte(17).optional(),
+  output_tree_nwk: z.string().optional(),
+  output_tree_nexus: z.string().optional(),
+  output_tree_auspice: z.string().optional(),
+  output_tree_mat_pb: z.string().optional(),
+  output_tree_mat_json: z.string().optional(),
+  output_tree_graph_json: z.string().optional(),
+  output_tree_dot: z.string().optional(),
+  output_selection: z.array(zOptimizeOutputSelection).optional(),
+  no_indels: z.boolean().optional(),
+  divergence_units: zDivergenceUnits.optional(),
+  output_node_data: z.string().optional(),
+  output_model: z.string().optional(),
+  output_tracelog: z.string().optional(),
+  topology_order: zTopologyOrderArg.optional(),
+  topology_order_tree: z.string().optional(),
+  topology_order_list: z.string().optional(),
+  topology_order_aggregate: zTopologyOrderTargetAggregateArg.optional(),
+  seed: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }).optional()
+});
+
+/**
+ * Build a tree from an alignment
+ */
+export const zBuildConfig = z.strictObject({
+  alignment: z.array(zAlignmentItem).optional(),
+  alphabet: zAlphabetName.optional(),
+  tree_builder: zTreeBuildMethod.optional(),
+  tree_builder_params: zTreeBuilderParams.optional(),
+  gap_fill: zGapFill.optional(),
+  output_all: z.string().optional(),
+  newick_annotations: zNewickAnnotationsArg.optional(),
+  branch_length_digits: z.int().gte(1).lte(17).optional(),
+  output_tree_nwk: z.string().optional(),
+  output_tree_nexus: z.string().optional(),
+  output_tree_auspice: z.string().optional(),
+  output_tree_mat_pb: z.string().optional(),
+  output_tree_mat_json: z.string().optional(),
+  output_tree_graph_json: z.string().optional(),
+  output_tree_dot: z.string().optional(),
+  output_selection: z.array(zBuildOutputSelection).optional(),
+  seed: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }).optional()
+});
+
+export const zRunRecordTimetree = z.object({
+  id: zJobId,
+  title: z.string(),
+  status: zRunStatus,
+  pinned: z.boolean(),
+  created_at: z.string(),
+  started_at: z.string().optional(),
+  finished_at: z.string().optional(),
+  duration_seconds: z.number().optional(),
+  treetime_version: z.string(),
+  inputs: z.array(zRunInput),
+  config_hash: z.string().optional(),
+  changed_settings: z.array(z.string()),
+  headline: zRunHeadline,
+  output_files: z.array(zOutputFile),
+  warnings: z.array(zRunWarning),
+  annotation_notes: z.array(zAnnotationNotes).optional(),
+  error: zRunError.optional(),
+  config: zTimetreeConfig,
+  command: z.literal('timetree')
+});
+
+export const zRunRecordOptimize = z.object({
+  id: zJobId,
+  title: z.string(),
+  status: zRunStatus,
+  pinned: z.boolean(),
+  created_at: z.string(),
+  started_at: z.string().optional(),
+  finished_at: z.string().optional(),
+  duration_seconds: z.number().optional(),
+  treetime_version: z.string(),
+  inputs: z.array(zRunInput),
+  config_hash: z.string().optional(),
+  changed_settings: z.array(z.string()),
+  headline: zRunHeadline,
+  output_files: z.array(zOutputFile),
+  warnings: z.array(zRunWarning),
+  annotation_notes: z.array(zAnnotationNotes).optional(),
+  error: zRunError.optional(),
+  config: zOptimizeConfig,
+  command: z.literal('optimize')
+});
+
+export const zRunRecordAncestral = z.object({
+  id: zJobId,
+  title: z.string(),
+  status: zRunStatus,
+  pinned: z.boolean(),
+  created_at: z.string(),
+  started_at: z.string().optional(),
+  finished_at: z.string().optional(),
+  duration_seconds: z.number().optional(),
+  treetime_version: z.string(),
+  inputs: z.array(zRunInput),
+  config_hash: z.string().optional(),
+  changed_settings: z.array(z.string()),
+  headline: zRunHeadline,
+  output_files: z.array(zOutputFile),
+  warnings: z.array(zRunWarning),
+  annotation_notes: z.array(zAnnotationNotes).optional(),
+  error: zRunError.optional(),
+  config: zAncestralConfig,
+  command: z.literal('ancestral')
+});
+
+export const zRunRecordBuild = z.object({
+  id: zJobId,
+  title: z.string(),
+  status: zRunStatus,
+  pinned: z.boolean(),
+  created_at: z.string(),
+  started_at: z.string().optional(),
+  finished_at: z.string().optional(),
+  duration_seconds: z.number().optional(),
+  treetime_version: z.string(),
+  inputs: z.array(zRunInput),
+  config_hash: z.string().optional(),
+  changed_settings: z.array(z.string()),
+  headline: zRunHeadline,
+  output_files: z.array(zOutputFile),
+  warnings: z.array(zRunWarning),
+  annotation_notes: z.array(zAnnotationNotes).optional(),
+  error: zRunError.optional(),
+  config: zBuildConfig,
+  command: z.literal('build')
+});
+
+/**
+ * Durable record of one command run, stored as `run.json` in the run's folder.
+ */
+export const zRunRecord = z.discriminatedUnion('command', [
+  zRunRecordTimetree,
+  zRunRecordOptimize,
+  zRunRecordPrune,
+  zRunRecordAncestral,
+  zRunRecordClock,
+  zRunRecordBuild
+]);
+
+/**
+ * Settings of one command.
+ */
+export const zCommandSettings = z.object({
+  command: zAppCommand,
+  title: z.string(),
+  description: z.string(),
+  inputs: z.array(zInputSlot),
+  uses_dates: z.boolean(),
+  groups: z.array(z.string()),
+  main_settings: z.array(z.string()),
+  choices: z.array(zSettingChoice),
+  settings: z.array(z.lazy((): any => zSettingSpec)),
+  alignment_item_keys: z.array(zAlignmentItemKey)
+});
+
+/**
+ * One setting of a command.
+ */
+export const zSettingSpec = z.object({
+  key: z.string(),
+  label: z.string(),
+  flag: z.string(),
+  group: z.string(),
+  role: zSettingRole,
+  kind: zSettingKind,
+  nullable: z.boolean(),
+  options: z.array(zSettingOption),
+  item_kind: zListItemKind,
+  fields: z.array(z.lazy((): any => zRecordFieldSpec)),
+  variants: z.array(z.lazy((): any => zVariantSpec)),
+  default_value: zJsonValue.optional(),
+  documented_default: zJsonValue.optional(),
+  minimum: z.number().optional(),
+  examples: z.array(zJsonValue),
+  value_names: z.array(z.string()),
+  conflicts: z.array(z.string()),
+  help: z.string(),
+  more: z.string()
+});
+
+/**
+ * One field of the entries of a `records` setting.
+ */
+export const zRecordFieldSpec = z.object({
+  key: z.string(),
+  label: z.string(),
+  kind: zSettingKind,
+  nullable: z.boolean(),
+  options: z.array(zSettingOption),
+  item_kind: zListItemKind,
+  fields: z.array(z.lazy((): any => zRecordFieldSpec)),
+  variants: z.array(z.lazy((): any => zVariantSpec)),
+  tag: z.string().optional(),
+  documented_default: zJsonValue.optional(),
+  examples: z.array(zJsonValue),
+  help: z.string(),
+  more: z.string()
+});
+
+/**
+ * One form of a `variants` field, or one method entry of a `tree-builder-params` setting.
+ */
+export const zVariantSpec = z.object({
+  value: z.string(),
+  help: z.string(),
+  fields: z.array(zRecordFieldSpec)
+});
+
+/**
+ * Settings of every command the app runs, as the settings form shows them.
+ */
+export const zSettingCatalog = z.object({
+  commands: z.array(zCommandSettings)
+});
+
+/**
  * Liveness of the server.
  */
 export const zHealthResponse = zHealthStatus;
 
+/**
+ * Version of TreeTime and the tree-building methods that this build provides.
+ */
 export const zVersionResponse = zVersionInfo;
 
 /**

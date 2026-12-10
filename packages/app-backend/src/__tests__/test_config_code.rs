@@ -4,7 +4,7 @@ mod tests {
   use crate::config::catalog::{SettingRole, command_settings};
   use crate::config::code::{CodeLineKind, config_code};
   use app_commands::command::AppCommand;
-  use helpers::{changed_value, load_yaml, parse_command_line, with_output_dir};
+  use helpers::{changed_value, changed_with_requirements, load_yaml, parse_command_line, with_output_dir};
   use indoc::indoc;
   use itertools::Itertools;
   use pretty_assertions::assert_eq;
@@ -14,13 +14,14 @@ mod tests {
   fn test_config_code_command_line_of_each_setting_parses_back_to_the_same_config() {
     for command in offered_commands() {
       let defaults = command.default_config().unwrap();
-      for spec in command_settings(command).unwrap().settings {
+      let specs = command_settings(command).unwrap().settings;
+      for spec in &specs {
         if spec.role == SettingRole::Output {
           continue;
         }
         let mut config = defaults.clone();
-        let value = changed_value(&spec);
-        config.insert(spec.key.clone(), value.clone());
+        let value = changed_value(spec);
+        config.extend(changed_with_requirements(command, &specs, spec));
         let code = config_code(command, &config).unwrap();
         assert!(
           code.command_line.iter().all(|line| line.kind != CodeLineKind::Comment),
@@ -191,12 +192,13 @@ mod tests {
   fn test_config_code_yaml_of_each_setting_loads_back_to_the_same_config() {
     for command in offered_commands() {
       let defaults = command.default_config().unwrap();
-      for spec in command_settings(command).unwrap().settings {
+      let specs = command_settings(command).unwrap().settings;
+      for spec in &specs {
         if spec.role == SettingRole::Output {
           continue;
         }
         let mut config = defaults.clone();
-        config.insert(spec.key.clone(), changed_value(&spec));
+        config.extend(changed_with_requirements(command, &specs, spec));
         let code = config_code(command, &config).unwrap();
         assert_eq!(
           Value::Object(with_output_dir(config)),
@@ -234,6 +236,7 @@ mod tests {
     use crate::config::catalog::{ListItemKind, SettingKind, SettingRole, SettingSpec};
     use app_commands::command::AppCommand;
     use app_commands::commands::ancestral::args::TreetimeAncestralArgsRaw;
+    use app_commands::commands::build::args::TreetimeBuildArgsRaw;
     use app_commands::commands::clock::args::TreetimeClockArgsRaw;
     use app_commands::commands::homoplasy::args::TreetimeHomoplasyArgsRaw;
     use app_commands::commands::mugration::args::TreetimeMugrationArgsRaw;
@@ -244,6 +247,7 @@ mod tests {
     use app_commands::config::source::ConfigSource;
     use clap::FromArgMatches;
     use deser::Serialize;
+    use itertools::Itertools;
     use serde_json::{Map, Value, json};
     use treetime_utils::io::json::to_json_value;
 
@@ -292,12 +296,41 @@ mod tests {
         (_, SettingKind::Text) => json!("x"),
         (_, SettingKind::AlignmentItems) => json!(["x.fasta"]),
         (_, SettingKind::SharedParams) => json!([{"partitions": ["a", "b"], "params": ["frequencies"]}]),
+        (_, SettingKind::TreeBuilderParams) => json!({"native-parsimony": {"spr_rounds": 5}}),
+        (_, SettingKind::Object | SettingKind::Variants) => {
+          panic!("`{}` is a field kind, not a setting kind", spec.key)
+        },
         (_, SettingKind::List) => match spec.item_kind {
           ListItemKind::String => json!(["x", "y"]),
           ListItemKind::Number => json!([1.5, 2.5]),
           ListItemKind::Integer => json!([1, 2]),
         },
       }
+    }
+
+    pub(super) fn changed_with_requirements(
+      command: AppCommand,
+      specs: &[SettingSpec],
+      spec: &SettingSpec,
+    ) -> Vec<(String, Value)> {
+      let requirements = command.requirements();
+      let mut keys = vec![spec.key.as_str()];
+      let mut index = 0;
+      while let Some(key) = keys.get(index).copied() {
+        let required = requirements
+          .iter()
+          .filter(|requirement| requirement.setting == key && !keys.contains(&requirement.requires))
+          .map(|requirement| requirement.requires)
+          .collect_vec();
+        keys.extend(required);
+        index += 1;
+      }
+      keys
+        .iter()
+        .rev()
+        .filter_map(|key| specs.iter().find(|other| other.key == *key))
+        .map(|spec| (spec.key.clone(), changed_value(spec)))
+        .collect()
     }
 
     pub(super) fn with_output_dir(mut config: Map<String, Value>) -> Map<String, Value> {
@@ -317,6 +350,7 @@ mod tests {
         AppCommand::Homoplasy => settings(&TreetimeHomoplasyArgsRaw::from_arg_matches(&matches).unwrap()),
         AppCommand::Clock => settings(&TreetimeClockArgsRaw::from_arg_matches(&matches).unwrap()),
         AppCommand::Mugration => settings(&TreetimeMugrationArgsRaw::from_arg_matches(&matches).unwrap()),
+        AppCommand::Build => settings(&TreetimeBuildArgsRaw::from_arg_matches(&matches).unwrap()),
       }
     }
 
@@ -330,6 +364,7 @@ mod tests {
         AppCommand::Homoplasy => load_config_document::<TreetimeHomoplasyArgsRaw>(&source, text, None),
         AppCommand::Clock => load_config_document::<TreetimeClockArgsRaw>(&source, text, None),
         AppCommand::Mugration => load_config_document::<TreetimeMugrationArgsRaw>(&source, text, None),
+        AppCommand::Build => load_config_document::<TreetimeBuildArgsRaw>(&source, text, None),
       }
       .unwrap()
     }

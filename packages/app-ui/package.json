@@ -17,6 +17,7 @@
     "./port": "./src/port.ts",
     "./port-fetch": "./src/port-fetch.ts",
     "./chrome/*": "./src/chrome/*.tsx",
+    "./format": "./src/format.ts",
     "./fuzzy": "./src/fuzzy.ts",
     "./hotkeys": "./src/hotkeys.ts",
     "./i18n": "./src/i18n/locale.tsx",

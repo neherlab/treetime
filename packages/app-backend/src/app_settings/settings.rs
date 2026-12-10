@@ -82,6 +82,11 @@ pub struct UiSettings {
   #[deser(default)]
   pub sidebar_width: Option<u32>,
 
+  /// Whether the web app warns that a tree build can run out of browser memory. Unset shows the warning.
+  #[schemars(default)]
+  #[deser(default)]
+  pub show_web_build_memory_warning: Option<bool>,
+
   /// The unfinished analysis form.
   #[schemars(default)]
   #[deser(default)]

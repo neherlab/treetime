@@ -16,6 +16,8 @@ mod tests {
   #[rstest]
   #[case::timetree_needs_tree_and_metadata(AppCommand::Timetree,  json!({}),                  &["missing-tree", "missing-metadata"])]
   #[case::timetree_alignment_recommended( AppCommand::Timetree,  json!({ "tree": "t.nwk", "metadata": "m.tsv" }), &[])]
+  #[case::timetree_build_needs_alignment( AppCommand::Timetree,  json!({ "build_tree": true, "metadata": "m.tsv" }), &["missing-alignment"])]
+  #[case::homoplasy_build_reads_no_tree(  AppCommand::Homoplasy, json!({ "build_tree": true, "alignment": ["a.fasta"] }), &[])]
   #[case::ancestral_needs_alignment(      AppCommand::Ancestral, json!({ "tree": "t.nwk" }), &["missing-alignment"])]
   #[case::empty_alignment_list_is_missing(AppCommand::Optimize,  json!({ "tree": "t.nwk", "alignment": [] }), &["missing-alignment"])]
   #[case::empty_path_is_missing(          AppCommand::Prune,     json!({ "tree": "" }),      &["missing-tree"])]

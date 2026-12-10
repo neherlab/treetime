@@ -213,6 +213,7 @@ function spec(fields: Pick<SettingSpec, "key" | "label" | "flag" | "group"> & Pa
     options: [],
     item_kind: "string",
     fields: [],
+    variants: [],
     examples: [],
     value_names: ["VALUE"],
     conflicts: [],

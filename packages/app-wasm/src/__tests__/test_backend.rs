@@ -3,6 +3,7 @@ mod tests {
   use crate::backend::{header_list, web_router};
   use crate::exchange::PortExchange;
   use app_backend::bridge::executor::ThreadExecutor;
+  use app_backend::version::version_info;
   use app_server::port::port_request;
   use app_server::state::{DEFAULT_MAX_UPLOAD_SIZE, ServerConfig};
   use helpers::{config, fetch_json};
@@ -12,7 +13,6 @@ mod tests {
   use std::sync::Arc;
   use tempfile::tempdir;
   use tokio_util::sync::CancellationToken;
-  use treetime_schema::version_info;
   use treetime_utils::io::json::to_json_value;
   use treetime_utils::{assert_error, o, vec_of_owned};
 

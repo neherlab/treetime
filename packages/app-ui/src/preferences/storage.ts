@@ -95,8 +95,21 @@ class BrowserPreferencesStorage implements PreferencesStorage {
   }
 }
 
-function sharedPreferences({ sidebar_width: sidebarWidth }: UiSettings): UiSettings {
-  return sidebarWidth === undefined ? {} : { sidebar_width: sidebarWidth };
+function sharedPreferences({
+  sidebar_width: sidebarWidth,
+  show_web_build_memory_warning: showBuildMemoryWarning,
+}: UiSettings): UiSettings {
+  const shared: UiSettings = {};
+
+  if (sidebarWidth !== undefined) {
+    shared.sidebar_width = sidebarWidth;
+  }
+
+  if (showBuildMemoryWarning !== undefined) {
+    shared.show_web_build_memory_warning = showBuildMemoryWarning;
+  }
+
+  return shared;
 }
 
 function assertUiSettings(value: unknown): asserts value is UiSettings {

@@ -19,6 +19,7 @@ const TREE_DIALECT: SettingSpec = {
   options: [],
   item_kind: "string",
   fields: [],
+  variants: [],
   default_value: "classic,beast",
   examples: [],
   value_names: ["DIALECT"],

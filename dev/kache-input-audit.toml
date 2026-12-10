@@ -4,13 +4,14 @@
 # keep compiler caching off and fail just check until a complete audit
 # succeeds.
 
-cargo_lock_sha256 = "4ac2389d1fe43ec006cc58f7b36c18bc40c9b68b2eb49d4e5e2ae31cef30d735"
-inputs_sha256 = "a2368fba5e24eb0f48419c08530e34c2d30d743a52578811592cf941589948ff"
-audited_units = 236
+cargo_lock_sha256 = "29fbd0a9c12a5a46a990b58c988098968fb84e039c8b015a9521caa0cdb0fdc4"
+inputs_sha256 = "2e09431154ae5b0a04bcd6dd93003009a2027639be029e37a893dc04faee1ad1"
+audited_units = 237
 workspace_inputs = [
   "packages/app-commands/build.rs",
   "packages/app-napi/build.rs",
   "packages/treetime-openblas/build.rs",
+  "packages/treetime-phylo-sys/build.rs",
   "packages/util-usher-mat/build.rs",
 ]
 

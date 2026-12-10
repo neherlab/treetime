@@ -1,5 +1,5 @@
 use crate::command::OutputFile;
-use crate::job::JobId;
+use crate::job::{JobId, RunErrorKind};
 use crate::runs::headline::RunHeadline;
 use app_commands::command::AppCommand;
 use app_commands::command_config::CommandConfig;
@@ -117,6 +117,8 @@ pub struct RunError {
   pub message: String,
   /// The errors that caused `message`, outermost first.
   pub causes: Vec<String>,
+  /// What kind of failure ended the run.
+  pub kind: RunErrorKind,
 }
 
 /// Runs, newest first, and the number of runs computing now.

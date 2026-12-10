@@ -19,7 +19,7 @@ mod tests {
   use std::sync::mpsc::RecvTimeoutError;
   use std::time::Duration;
   use tempfile::tempdir;
-  use treetime_schema::version_info;
+  use treetime_schema::TREETIME_VERSION;
   use treetime_utils::io::json::to_json_value;
   use treetime_utils::{assert_error, o};
 
@@ -158,12 +158,7 @@ mod tests {
     let exchange = fetch(&service, PortScope::Renderer, "GET", "/api/version", vec![], None);
     let body: Value = serde_json::from_slice(&exchange.body).unwrap();
     assert_eq!(
-      (
-        200,
-        Some(o!("application/json")),
-        json!(version_info().version),
-        Ended::End
-      ),
+      (200, Some(o!("application/json")), json!(TREETIME_VERSION), Ended::End),
       (
         exchange.status,
         header(&exchange.headers, "content-type"),

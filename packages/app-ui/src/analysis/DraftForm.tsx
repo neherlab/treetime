@@ -9,6 +9,8 @@ import { FormProvider, useForm, useWatch } from "react-hook-form";
 import RotateCcw from "~icons/lucide/rotate-ccw";
 
 import { useApi } from "../api/hooks";
+import { draftBuildsTree } from "../buildMemory/buildMemory";
+import { BuildMemoryWarning } from "../buildMemory/BuildMemoryWarning";
 import { PageHeading, PageShell } from "../components/PageShell";
 import { RUN_HOTKEY } from "../hotkeys";
 import { commandSettings } from "../settings/catalog";
@@ -39,6 +41,7 @@ export function DraftForm({ command }: { command: AppCommand }) {
   });
 
   const setConfig = useDraftStore((state) => state.setConfig);
+  const epoch = useDraftStore((state) => state.epoch);
   const watched = useWatch({ control: form.control });
 
   const config = useMemo(() => normalizeConfig(specs, fromFormConfig(watched)), [specs, watched]);
@@ -159,6 +162,7 @@ export function DraftForm({ command }: { command: AppCommand }) {
               </Step>
             </div>
             <aside className="grid gap-4 @4xl:sticky @4xl:top-5">
+              <BuildMemoryWarning scope={`draft-${epoch}`} buildsTree={draftBuildsTree(command, config)} />
               <CodePanel command={command} code={code} />
               <ChecksPanel checks={checks} failures={failures} duplicate={duplicate} verb={COMMAND_VERBS[command]} />
             </aside>

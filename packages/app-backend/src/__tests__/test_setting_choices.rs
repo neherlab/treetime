@@ -75,6 +75,7 @@ mod tests {
         (AppCommand::Ancestral, vec![]),
         (AppCommand::Optimize, vec![ChoiceName::Root]),
         (AppCommand::Prune, vec![]),
+        (AppCommand::Build, vec![]),
       ],
       choices
     );

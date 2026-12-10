@@ -2,7 +2,7 @@ use crate::command::AppCommandExt;
 use crate::command::config_from_settings;
 use crate::command::run_command;
 use crate::command::{CommandOutcome, OutputFile};
-use crate::job::{JobEvent, JobId, JobProgress, JobStarted, TerminalEvent, run_job, run_job_step};
+use crate::job::{JobEvent, JobId, JobProgress, JobStarted, RunErrorKind, TerminalEvent, run_job, run_job_step};
 use crate::runs::errors::invalid;
 use crate::runs::headline::{RunHeadline, run_headline};
 use crate::runs::inputs::{annotation_notes, hash_inputs};
@@ -192,7 +192,7 @@ impl PreparedRun {
     ended.record(outcome)
   }
 
-  pub fn fail(self, lines: Vec<String>) -> TerminalEvent {
+  pub fn failure(&self, lines: Vec<String>, kind: RunErrorKind) -> RunOutcome {
     let job_id = self.job.id.clone();
     let terminal = if self.is_cancelled() {
       TerminalEvent::Cancelled { job_id }
@@ -203,12 +203,13 @@ impl PreparedRun {
         job_id,
         message,
         causes,
+        kind,
       }
     };
-    self.complete(RunOutcome {
+    RunOutcome {
       terminal,
       warnings: vec![],
-    })
+    }
   }
 
   fn emit(&self, event: JobEvent) {
@@ -253,11 +254,14 @@ impl RunEnd<'_> {
             RunHeadline::default()
           });
         },
-        TerminalEvent::Error { message, causes, .. } => {
+        TerminalEvent::Error {
+          message, causes, kind, ..
+        } => {
           record.status = RunStatus::Error;
           record.error = Some(RunError {
             message: message.clone(),
             causes: causes.clone(),
+            kind: *kind,
           });
         },
         TerminalEvent::Cancelled { .. } => record.status = RunStatus::Cancelled,

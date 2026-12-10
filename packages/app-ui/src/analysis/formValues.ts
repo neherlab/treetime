@@ -17,11 +17,13 @@ type FormItemMap = { [field: string]: FormBlocks | FormRule[] };
 
 type FormItem = FormScalar | FormItemMap;
 
+type FormMap = { [field: string]: FormField | FormMap };
+
 type PartialJson = FormScalar | PartialJson[] | PartialMap;
 
 type PartialMap = { [key: string]: PartialJson | undefined };
 
-export type FormValue = FormField | FormRecord[] | FormItem[];
+export type FormValue = FormField | FormRecord[] | FormItem[] | FormMap;
 
 export type FormConfig = { [key: string]: FormValue | undefined };
 
@@ -60,11 +62,19 @@ function formValue(value: JsonValue): FormValue {
     return value;
   }
 
+  if (isFormMap(value)) {
+    return value;
+  }
+
   throw new Error(`The settings form cannot hold the value ${JSON.stringify(value)}`);
 }
 
 function isFormItem(value: JsonValue): value is FormItem {
   return isFormScalar(value) || (isJsonObject(value) && Object.values(value).every(isItemField));
+}
+
+function isFormMap(value: JsonValue): value is FormMap {
+  return isJsonObject(value) && Object.values(value).every((field) => isFormField(field) || isFormMap(field));
 }
 
 function isItemField(value: JsonValue): value is FormBlocks | FormRule[] {

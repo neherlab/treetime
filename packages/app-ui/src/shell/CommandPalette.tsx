@@ -21,11 +21,14 @@ import { examplesDownloadView } from "../analysis/examplesDownloadView";
 import { settingFieldId } from "../analysis/fieldIds";
 import { useDatasetLoader, useExampleConfigLoader, useExampleIndex } from "../analysis/useExampleData";
 import { useApi } from "../api/hooks";
+import { useBrowserBackend } from "../browser-backend";
+import { MEMORY_WARNING_COMMAND } from "../buildMemory/buildMemory";
 import { nextTheme } from "../chrome/ThemeCycleButton";
 import { useHost } from "../host-context";
 import { useThemeChoice } from "../preferences/useThemeChoice";
 import { commandSettings } from "../settings/catalog";
 import { useDraftStore } from "../store/draft";
+import { usePreferencesStore } from "../store/preferences";
 import { useShellStore } from "../store/shell";
 import {
   datasetPaletteItems,
@@ -145,6 +148,9 @@ function usePaletteItems(): PaletteItem[] {
   const setWorkspaceOpen = useShellStore((state) => state.setWorkspaceOpen);
   const host = useHost();
   const { theme, chooseTheme } = useThemeChoice();
+  const inBrowser = useBrowserBackend() !== null;
+  const showMemoryWarning = usePreferencesStore((state) => state.preferences.show_web_build_memory_warning !== false);
+  const setBuildMemoryWarning = usePreferencesStore((state) => state.setBuildMemoryWarning);
   const loadExampleConfig = useExampleConfigLoader();
   const loadExampleDataset = useDatasetLoader();
   const toasts = useToastManager();
@@ -192,6 +198,18 @@ function usePaletteItems(): PaletteItem[] {
         chooseTheme(nextTheme(theme)),
       ),
     ];
+
+    if (inBrowser) {
+      items.push(
+        paletteItem(
+          "Action",
+          "action-build-memory-warning",
+          MEMORY_WARNING_COMMAND,
+          showMemoryWarning ? "On: select to turn it off" : "Off: select to turn it on",
+          () => setBuildMemoryWarning(!showMemoryWarning),
+        ),
+      );
+    }
 
     if (host !== null) {
       items.push(
@@ -280,11 +298,14 @@ function usePaletteItems(): PaletteItem[] {
     downloadStatus,
     examples,
     host,
+    inBrowser,
     loadDataset,
     loadExample,
     navigate,
     runList,
+    setBuildMemoryWarning,
     setWorkspaceOpen,
+    showMemoryWarning,
     startDownload,
     theme,
     toasts,

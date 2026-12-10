@@ -15,6 +15,8 @@ import RotateCcw from "~icons/lucide/rotate-ccw";
 
 import { useRunEvents } from "../api/events";
 import { useApi, useApiMutation } from "../api/hooks";
+import { runBuildsTree } from "../buildMemory/buildMemory";
+import { BuildMemoryWarning } from "../buildMemory/BuildMemoryWarning";
 import { LoadingState, PageShell } from "../components/PageShell";
 import { formatDuration } from "../format";
 import { countWarnings, EMPTY_PROGRESS, type RunProgress } from "../results/progress";
@@ -109,7 +111,12 @@ export function RunResultsTab() {
   const { record, progress } = useRunView();
 
   if (LIVE_STATUSES.has(record.status)) {
-    return <RunningView record={record} progress={progress} />;
+    return (
+      <div className="grid gap-4">
+        <BuildMemoryWarning scope={`run-${record.id}`} buildsTree={runBuildsTree(record)} />
+        <RunningView record={record} progress={progress} />
+      </div>
+    );
   }
 
   if (record.status !== "ok") {

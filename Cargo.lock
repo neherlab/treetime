@@ -448,7 +448,6 @@ dependencies = [
  "tokio-stream",
  "tokio-util",
  "tower",
- "treetime-schema",
  "treetime-utils",
  "wasm-bindgen",
  "wasm-bindgen-futures",
@@ -5331,6 +5330,7 @@ dependencies = [
  "treetime-grid",
  "treetime-io",
  "treetime-ops",
+ "treetime-phylo-sys",
  "treetime-primitives",
  "treetime-schema",
  "treetime-simulation",
@@ -5498,6 +5498,20 @@ dependencies = [
  "rayon",
  "realfft",
  "rstest",
+ "treetime-utils",
+]
+
+[[package]]
+name = "treetime-phylo-sys"
+version = "1.0.0"
+dependencies = [
+ "crossbeam-channel",
+ "ctor",
+ "derive_more",
+ "parking_lot",
+ "pkg-config",
+ "pretty_assertions",
+ "rayon",
  "treetime-utils",
 ]
 

@@ -5,6 +5,8 @@ import type {
   CheckInputsRequest,
   InputFacts,
   InputKind,
+  InputNeed,
+  InputSlot,
   JsonValue,
   RunInput,
   SparseConfig,
@@ -98,6 +100,16 @@ export function pointedListValue(files: readonly PointedPath[]): JsonValue[] {
 
   return [...items.entries()].toSorted(([a], [b]) => a - b).map(([, item]) => item);
 }
+
+export function slotNeed(slot: InputSlot, buildTree: JsonValue | undefined): SlotNeed {
+  if (buildTree !== true || slot.build_tree_role === undefined) {
+    return slot.need;
+  }
+
+  return slot.build_tree_role === "built" ? "built" : "required";
+}
+
+export type SlotNeed = InputNeed | "built";
 
 export interface PointedPath {
   pointer: string;

@@ -63,6 +63,7 @@ mod tests {
         "job_id": "job-2",
         "message": "invalid configuration: unknown field `no_such_setting`",
         "causes": [],
+        "kind": "failed",
       }),
       to_json_value(&terminal).unwrap()
     );
@@ -120,6 +121,7 @@ mod tests {
         "job_id": "job-5",
         "message": "internal error: the computation panicked: boom",
         "causes": [],
+        "kind": "failed",
       }),
       to_json_value(&terminal).unwrap()
     );
@@ -136,6 +138,7 @@ mod tests {
         "job_id": "job-6",
         "message": "input path is outside the examples folder",
         "causes": [],
+        "kind": "failed",
       }),
       to_json_value(&terminal).unwrap()
     );

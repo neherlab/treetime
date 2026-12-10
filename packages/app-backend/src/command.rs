@@ -1,16 +1,17 @@
-use crate::check_inputs::{CommandInput, InputKind, InputNeed};
+use crate::check_inputs::{BuildTreeRole, CommandInput, InputKind, InputNeed};
 use crate::runs::errors::invalid;
 use app_commands::command::{AppCommand, CommandArgs, RawConfig, settings_map};
 use app_commands::command_config::CommandConfig;
 use app_commands::commands::ancestral::args::TreetimeAncestralArgsRaw;
+use app_commands::commands::build::args::TreetimeBuildArgsRaw;
 use app_commands::commands::clock::args::TreetimeClockArgsRaw;
 use app_commands::commands::homoplasy::args::TreetimeHomoplasyArgsRaw;
 use app_commands::commands::mugration::args::TreetimeMugrationArgsRaw;
 use app_commands::commands::optimize::args::TreetimeOptimizeArgsRaw;
 use app_commands::commands::prune::args::TreetimePruneArgsRaw;
 use app_commands::commands::shared::output_args::{
-  AncestralOutputSelection, ClockOutputSelection, HomoplasyOutputSelection, MugrationOutputSelection,
-  OptimizeOutputSelection, PruneOutputSelection, RawOutputSettings, TimetreeOutputSelection,
+  AncestralOutputSelection, BuildOutputSelection, ClockOutputSelection, HomoplasyOutputSelection,
+  MugrationOutputSelection, OptimizeOutputSelection, PruneOutputSelection, RawOutputSettings, TimetreeOutputSelection,
 };
 use app_commands::commands::timetree::args::TreetimeTimetreeArgsRaw;
 use app_commands::config::cli_rules::cli_rule_diagnostics;
@@ -52,12 +53,16 @@ impl AppCommandExt for AppCommand {
     const ALIGNMENT_RECOMMENDED: CommandInput = CommandInput::new(InputKind::Alignment, InputNeed::Recommended);
     const ALIGNMENT_OPTIONAL: CommandInput = CommandInput::new(InputKind::Alignment, InputNeed::Optional);
     const ANNOTATION: CommandInput = CommandInput::new(InputKind::Annotation, InputNeed::Optional);
+    const BUILT_TREE: CommandInput = TREE.with_build_tree_role(BuildTreeRole::Built);
+    const BUILD_ALIGNMENT: CommandInput = ALIGNMENT.with_build_tree_role(BuildTreeRole::Source);
+    const BUILD_ALIGNMENT_RECOMMENDED: CommandInput = ALIGNMENT_RECOMMENDED.with_build_tree_role(BuildTreeRole::Source);
     match self {
-      Self::Timetree => &[TREE, METADATA, ALIGNMENT_RECOMMENDED, ANNOTATION],
+      Self::Timetree => &[BUILT_TREE, METADATA, BUILD_ALIGNMENT_RECOMMENDED, ANNOTATION],
       Self::Clock | Self::Mugration => &[TREE, METADATA],
-      Self::Ancestral | Self::Optimize => &[TREE, ALIGNMENT, ANNOTATION],
-      Self::Homoplasy => &[TREE, ALIGNMENT],
+      Self::Ancestral | Self::Optimize => &[BUILT_TREE, BUILD_ALIGNMENT, ANNOTATION],
+      Self::Homoplasy => &[BUILT_TREE, BUILD_ALIGNMENT],
       Self::Prune => &[TREE, ALIGNMENT_OPTIONAL],
+      Self::Build => &[ALIGNMENT],
     }
   }
 
@@ -82,6 +87,7 @@ impl AppCommandExt for AppCommand {
       Self::Mugration => "Discrete traits",
       Self::Optimize => "Optimize tree",
       Self::Prune => "Prune tree",
+      Self::Build => "Build tree",
     }
   }
 
@@ -94,6 +100,7 @@ impl AppCommandExt for AppCommand {
       Self::Mugration => "Ancestral states of a metadata column, such as country or host.",
       Self::Optimize => "Optimize branch lengths and local topology improvements.",
       Self::Prune => "Collapse short branches and remove listed samples.",
+      Self::Build => "Build a tree from the alignment.",
     }
   }
 
@@ -144,6 +151,7 @@ impl AppCommandExt for AppCommand {
         "max_iter",
       ],
       Self::Prune => &["collapse_short", "collapse_empty", "merge_shared_mutations", "remove"],
+      Self::Build => &["tree_builder", "tree_builder_params", "gap_fill"],
     }
   }
 
@@ -264,6 +272,7 @@ fn prepare_source(
     AppCommand::Homoplasy => prepare::<TreetimeHomoplasyArgsRaw>(command, &source, text, run_out),
     AppCommand::Clock => prepare::<TreetimeClockArgsRaw>(command, &source, text, run_out),
     AppCommand::Mugration => prepare::<TreetimeMugrationArgsRaw>(command, &source, text, run_out),
+    AppCommand::Build => prepare::<TreetimeBuildArgsRaw>(command, &source, text, run_out),
   }
 }
 
@@ -329,6 +338,7 @@ impl_run_config!(
   [OptimizeOutputSelection::Auspice, OptimizeOutputSelection::Model]
 );
 impl_run_config!(TreetimePruneArgsRaw, Prune, [PruneOutputSelection::Auspice]);
+impl_run_config!(TreetimeBuildArgsRaw, Build, [BuildOutputSelection::Auspice]);
 impl_run_config!(
   TreetimeAncestralArgsRaw,
   Ancestral,

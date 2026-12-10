@@ -116,6 +116,6 @@ pub fn result_outputs(command: AppCommand) -> &'static [OutputSelection] {
     ],
     AppCommand::Homoplasy => &[OutputSelection::Auspice, OutputSelection::HomoplasyStats],
     AppCommand::Ancestral | AppCommand::Mugration => &[OutputSelection::Auspice, OutputSelection::Model],
-    AppCommand::Prune => &[OutputSelection::Auspice],
+    AppCommand::Prune | AppCommand::Build => &[OutputSelection::Auspice],
   }
 }

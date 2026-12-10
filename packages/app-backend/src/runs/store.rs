@@ -14,7 +14,7 @@ use std::fmt::Display;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use treetime_schema::version_info;
+use treetime_schema::TREETIME_VERSION;
 use treetime_utils::error::report_to_string;
 use treetime_utils::io::fs::read_file_to_string_if_exists;
 use treetime_utils::io::json::{JsonPretty, json_read_str, json_write_str};
@@ -76,7 +76,7 @@ impl RunStore {
       started_at: None,
       finished_at: None,
       duration_seconds: None,
-      treetime_version: version_info().version.to_owned(),
+      treetime_version: TREETIME_VERSION.to_owned(),
       inputs: vec![],
       config_hash: None,
       changed_settings: vec![],

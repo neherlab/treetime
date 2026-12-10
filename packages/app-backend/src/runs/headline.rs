@@ -33,7 +33,8 @@ pub fn run_headline(record: &RunRecord, out_dir: &Path) -> Result<RunHeadline, R
     CommandResults::Ancestral(_)
     | CommandResults::Mugration(_)
     | CommandResults::Optimize(_)
-    | CommandResults::Prune(_) => RunHeadline::default(),
+    | CommandResults::Prune(_)
+    | CommandResults::Build(_) => RunHeadline::default(),
   })
 }
 

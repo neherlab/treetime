@@ -94,9 +94,29 @@ mod tests {
         json!({
           "message": "unreachable",
           "causes": ["thread 'main' panicked at src/lib.rs:1:1: index out of bounds"],
+          "kind": "failed",
         })
       ),
       (failed, record["status"].clone(), record["error"].clone())
+    );
+  }
+
+  #[tokio::test]
+  async fn test_jobs_failure_after_a_failed_allocation_leads_with_the_browser_memory_message_and_its_size() {
+    let run = started_run().await;
+    let lines = vec![
+      "memory allocation of 4294967296 bytes failed".to_owned(),
+      "Aborted()".to_owned(),
+    ];
+    run.jobs.fail(&run.id, lines).unwrap();
+    let (_, record) = call(&run.router, "GET", &format!("/api/runs/{}", run.id)).await;
+    assert_eq!(
+      json!({
+        "message": "TreeTime ran out of browser memory while allocating 4.0 GB. The TreeTime CLI and the desktop app have no browser memory limit.",
+        "causes": ["Aborted()", "memory allocation of 4294967296 bytes failed"],
+        "kind": "out-of-memory",
+      }),
+      record["error"]
     );
   }
 
@@ -106,7 +126,7 @@ mod tests {
     run.jobs.fail(&run.id, vec![]).unwrap();
     let (_, record) = call(&run.router, "GET", &format!("/api/runs/{}", run.id)).await;
     assert_eq!(
-      json!({ "message": "the run worker stopped without an error message", "causes": [] }),
+      json!({ "message": "the run worker stopped without an error message", "causes": [], "kind": "failed" }),
       record["error"]
     );
   }

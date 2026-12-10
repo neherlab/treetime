@@ -1,5 +1,5 @@
 use app_backend::bridge::executor::RunExecutor;
-use app_backend::job::{JobEvent, JobId};
+use app_backend::job::{JobEvent, JobId, RunErrorKind, TerminalEvent};
 use app_backend::runs::errors::{conflict, invalid};
 use app_backend::runs::files::{FileChunks, run_file_destination};
 use app_backend::runs::lifecycle::{Prepared, PreparedRun, RunOutcome, StartedRun};
@@ -9,14 +9,18 @@ use parking_lot::Mutex;
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
+use std::iter;
 use std::mem;
 use std::path::Path;
+use treetime_utils::cast::ToF64Exact;
 use treetime_utils::io::json::{JsonPretty, json_read_str, json_write_str};
 use wasm_bindgen::prelude::wasm_bindgen;
 
 const START_ORDER: &str = "start";
 
 const CANCEL_ORDER: &str = "cancel";
+
+const BYTE_UNITS: [(u64, &str); 3] = [(1 << 30, "GB"), (1 << 20, "MB"), (1 << 10, "kB")];
 
 #[derive(Default)]
 pub struct JobExecutor {
@@ -86,14 +90,21 @@ impl JobExecutor {
     let outcome: RunOutcome =
       json_read_str(outcome_json).wrap_err_with(|| format!("When reading the outcome of run `{run_id}`"))?;
     Ok(self.take_waiting(run_id)?.is_some_and(|prepared| {
-      prepared.complete(outcome);
+      prepared.complete(in_browser(outcome, None));
       true
     }))
   }
 
   pub fn fail(&self, run_id: &str, lines: Vec<String>) -> Result<bool, Report> {
     Ok(self.take_waiting(run_id)?.is_some_and(|prepared| {
-      prepared.fail(lines);
+      let allocation = lines.iter().find_map(|line| failed_allocation(line));
+      let kind = if allocation.is_some() {
+        RunErrorKind::OutOfMemory
+      } else {
+        RunErrorKind::Failed
+      };
+      let outcome = prepared.failure(lines, kind);
+      prepared.complete(in_browser(outcome, allocation));
       true
     }))
   }
@@ -167,4 +178,45 @@ pub struct JobOrder {
   pub job: Option<String>,
   #[wasm_bindgen(js_name = inputPaths)]
   pub input_paths: Vec<String>,
+}
+
+fn in_browser(outcome: RunOutcome, allocation: Option<u64>) -> RunOutcome {
+  let RunOutcome { terminal, warnings } = outcome;
+  let terminal = match terminal {
+    TerminalEvent::Error {
+      job_id,
+      message,
+      causes,
+      kind: RunErrorKind::OutOfMemory,
+    } => TerminalEvent::Error {
+      job_id,
+      message: browser_out_of_memory(allocation),
+      causes: iter::once(message).chain(causes).collect(),
+      kind: RunErrorKind::OutOfMemory,
+    },
+    terminal => terminal,
+  };
+  RunOutcome { terminal, warnings }
+}
+
+fn browser_out_of_memory(allocation: Option<u64>) -> String {
+  let allocating = allocation.map_or_else(String::new, |bytes| {
+    format!(" while allocating {}", format_bytes(bytes))
+  });
+  format!(
+    "TreeTime ran out of browser memory{allocating}. The TreeTime CLI and the desktop app have no browser memory limit."
+  )
+}
+
+fn format_bytes(bytes: u64) -> String {
+  BYTE_UNITS.iter().find(|(unit, _)| bytes >= *unit).map_or_else(
+    || format!("{bytes} B"),
+    |(unit, name)| format!("{:.1} {name}", bytes.to_f64_exact() / unit.to_f64_exact()),
+  )
+}
+
+fn failed_allocation(line: &str) -> Option<u64> {
+  let (_, rest) = line.split_once("memory allocation of ")?;
+  let (bytes, _) = rest.split_once(" bytes failed")?;
+  bytes.parse().ok()
 }

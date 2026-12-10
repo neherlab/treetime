@@ -26,6 +26,9 @@ mod tests {
         ("CoalescentPrior", "kind"),
         ("CommandResults", "command"),
         ("ExamplesDownload", "state"),
+        ("FasttreeRates", "kind"),
+        ("IqtreeRates", "kind"),
+        ("IqtreeStop", "kind"),
         ("RunConfigResponse", "status"),
         ("RunEvent", "type"),
         ("RunModel", "kind"),
@@ -464,7 +467,7 @@ mod tests {
   fn test_openapi_has_only_the_commands_that_the_apps_offer() {
     let doc = api_doc().unwrap();
     let schemas = &doc["components"]["schemas"];
-    let offered = json!(["timetree", "clock", "ancestral", "optimize", "prune"]);
+    let offered = json!(["timetree", "clock", "ancestral", "optimize", "prune", "build"]);
     let mapped = |union: &str| {
       schemas[union]["discriminator"]["mapping"]
         .as_object()
@@ -474,7 +477,7 @@ mod tests {
         .sorted()
         .collect::<Vec<_>>()
     };
-    let sorted = json!(["ancestral", "clock", "optimize", "prune", "timetree"]);
+    let sorted = json!(["ancestral", "build", "clock", "optimize", "prune", "timetree"]);
     let cli_only = schemas
       .as_object()
       .unwrap()

@@ -68,22 +68,6 @@ describe("job worker failures", () => {
     expect(scope.posted.at(-1)).toStrictEqual({ kind: "crashed", attempt: 3, lines: ["stack overflow"] });
   });
 
-  test("an abort after unrelated stderr lines keeps the stderr lines and the abort reason", async () => {
-    const { scope, runtime } = served();
-
-    scope.receive(START);
-    await scope.received("started");
-    runtime.options()?.printErr("warning: the tree has repeated node names");
-    runtime.options()?.printErr("memory allocation of 4294967296 bytes failed");
-    runtime.options()?.onAbort("Aborted()");
-
-    expect(scope.posted.at(-1)).toStrictEqual({
-      kind: "crashed",
-      attempt: 3,
-      lines: ["warning: the tree has repeated node names", "memory allocation of 4294967296 bytes failed", "Aborted()"],
-    });
-  });
-
   test("an error event without stderr lines reports its message and stays in the worker", async () => {
     const { scope } = served();
 

@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-  use crate::check_inputs::{InputKind, InputNeed, InputSlot};
+  use crate::check_inputs::{BuildTreeRole, InputKind, InputNeed, InputSlot};
   use crate::command::offered_commands;
   use crate::config::catalog::{
     ListItemKind, SettingKind, SettingOption, SettingRole, SettingSpec, command_settings, setting_catalog,
@@ -28,9 +28,39 @@ mod tests {
         AppCommand::Clock,
         AppCommand::Ancestral,
         AppCommand::Optimize,
-        AppCommand::Prune
+        AppCommand::Prune,
+        AppCommand::Build
       ],
       commands
+    );
+  }
+
+  #[test]
+  fn test_setting_catalog_tree_builder_params_lists_the_fields_of_each_method() {
+    let settings = command_settings(AppCommand::Build).unwrap().settings;
+    let spec = settings.iter().find(|spec| spec.key == "tree_builder_params").unwrap();
+    let methods = spec
+      .variants
+      .iter()
+      .map(|variant| {
+        (
+          variant.value.as_str(),
+          variant.fields.first().map(|field| field.key.as_str()),
+        )
+      })
+      .collect_vec();
+    assert_eq!(
+      (
+        SettingKind::TreeBuilderParams,
+        vec![
+          ("native-parsimony", Some("preset")),
+          ("native-nj", Some("preset")),
+          ("cmaple", Some("preset")),
+          ("iqtree", Some("preset")),
+          ("fasttree", Some("preset")),
+        ]
+      ),
+      (spec.kind, methods)
     );
   }
 
@@ -50,6 +80,7 @@ mod tests {
     assert_eq!(
       vec_of_owned![
         "Input data",
+        "Tree building",
         "Molecular clock",
         "Rooting",
         "Branch lengths",
@@ -108,6 +139,7 @@ mod tests {
         options: vec![],
         item_kind: ListItemKind::String,
         fields: vec![],
+        variants: vec![],
         default_value: None,
         documented_default: None,
         minimum: None,
@@ -144,6 +176,7 @@ mod tests {
         ],
         item_kind: ListItemKind::String,
         fields: vec![],
+        variants: vec![],
         default_value: None,
         documented_default: None,
         minimum: None,
@@ -367,6 +400,7 @@ mod tests {
         InputSlot {
           kind: InputKind::Tree,
           need: InputNeed::Required,
+          build_tree_role: Some(BuildTreeRole::Built),
           label: o!("Tree"),
           formats: o!("Newick or Nexus"),
           extensions: vec_of_owned!["nwk", "newick", "tree", "tre", "nex", "nexus", "bz2", "xz", "zst", "gz"],
@@ -375,6 +409,7 @@ mod tests {
         InputSlot {
           kind: InputKind::Metadata,
           need: InputNeed::Required,
+          build_tree_role: None,
           label: o!("Metadata"),
           formats: o!("CSV, TSV or SSV table"),
           extensions: vec_of_owned!["csv", "tsv", "ssv", "bz2", "xz", "zst", "gz"],
@@ -383,6 +418,7 @@ mod tests {
         InputSlot {
           kind: InputKind::Alignment,
           need: InputNeed::Recommended,
+          build_tree_role: Some(BuildTreeRole::Source),
           label: o!("Alignment"),
           formats: o!("Aligned FASTA"),
           extensions: vec_of_owned!["fasta", "fa", "fas", "aln", "bz2", "xz", "zst", "gz"],
@@ -391,6 +427,7 @@ mod tests {
         InputSlot {
           kind: InputKind::Annotation,
           need: InputNeed::Optional,
+          build_tree_role: None,
           label: o!("Annotation"),
           formats: o!("GFF3"),
           extensions: vec_of_owned!["gff3", "gff", "bz2", "xz", "zst", "gz"],

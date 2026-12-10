@@ -22,6 +22,7 @@ mod tests {
   #[case::timetree_chosen(   AppCommand::Timetree,  json!(["nwk"]),          json!(["nwk", "auspice", "tracelog", "rtt", "model"]))]
   #[case::timetree_has_one(  AppCommand::Timetree,  json!(["tracelog"]),     json!(["tracelog", "auspice", "rtt", "model"]))]
   #[case::clock_all(         AppCommand::Clock,     json!(["all"]),          json!(["all"]))]
+  #[case::build_defaults(    AppCommand::Build,     json!(null),             json!(["nwk", "nexus", "auspice"]))]
   #[trace]
   fn test_prepare_run_adds_the_outputs_the_views_need(
     #[case] command: AppCommand,
@@ -35,6 +36,7 @@ mod tests {
       AppCommand::Ancestral | AppCommand::Homoplasy | AppCommand::Optimize | AppCommand::Prune => {
         json!({ "tree": "t.nwk", "alignment": ["a.fasta"] })
       },
+      AppCommand::Build => json!({ "alignment": ["a.fasta"], "tree_builder": "native-parsimony" }),
     };
     if !chosen.is_null() {
       config["output_selection"] = chosen;

@@ -12,12 +12,14 @@ import type { Host } from "../host";
 import { useHost } from "../host-context";
 import { ALIGNMENT_SETTING, ANNOTATION_SLOT } from "../settings/alignmentItems";
 import { commandSettings } from "../settings/catalog";
-import { baseName, pathList, slotFactsText, slotProblems } from "../settings/inputs";
+import { baseName, pathList, type SlotNeed, slotFactsText, slotNeed, slotProblems } from "../settings/inputs";
 import { useDraftStore } from "../store/draft";
 import { AlignmentItemsEditor } from "./AlignmentItemsEditor";
 import { EXAMPLES_PANEL_KINDS, EXAMPLES_PANELS, ExamplesPanel, type ExamplesPanelKind } from "./ExamplesPanel";
 import type { FormConfig } from "./formValues";
 import { PathPicker, useFileDrop } from "./PathPicker";
+
+const BUILD_TREE_SETTING = "build_tree";
 
 export function InputsSection({
   command,
@@ -95,11 +97,17 @@ function InputSlotRow({
   checked: boolean;
 }) {
   const watched = useWatch<FormConfig>({ name: slot.kind });
+  const buildTree = useWatch<FormConfig>({ name: BUILD_TREE_SETTING });
   const source = useDraftStore((state) => state.draft.sources[slot.kind]);
   const { getRootProps, getInputProps, isDragActive } = useFileDrop(command, slot.kind, slot.list);
   const paths = pathList(watched);
   const factsText = slotFactsText(slot.kind, facts, commandSettings(command).uses_dates);
   const problems = slotProblems(slot.kind, facts);
+  const need = slotNeed(slot, buildTree);
+
+  if (need === "built" && paths.length === 0) {
+    return null;
+  }
 
   const row = (
     <div
@@ -116,9 +124,7 @@ function InputSlotRow({
       <input {...getInputProps({ className: "absolute" })} aria-label={`Dropped ${slot.label} files`} />
       <div className="grid gap-0.5">
         <span className="font-bold">{slot.label}</span>
-        <span className="text-muted-foreground text-xs">
-          {slot.need === "required" ? slot.formats : `${slot.formats}, ${slot.need}`}
-        </span>
+        <span className="text-muted-foreground text-xs">{needText(slot.formats, need)}</span>
       </div>
       {paths.length > 0 ? (
         <div className="grid min-w-0 gap-0.5">
@@ -166,4 +172,12 @@ function InputSlotRow({
       )}
     </div>
   );
+}
+
+function needText(formats: string, need: SlotNeed): string {
+  if (need === "required") {
+    return formats;
+  }
+
+  return need === "built" ? `${formats}, not read: TreeTime builds the tree` : `${formats}, ${need}`;
 }

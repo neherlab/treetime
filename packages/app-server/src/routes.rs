@@ -50,7 +50,7 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
-use treetime_schema::{VersionInfo, version_info};
+use treetime_schema::{TREETIME_VERSION, VersionInfo};
 
 const LAST_EVENT_ID: &str = "last-event-id";
 
@@ -331,7 +331,7 @@ fn timed_routes() -> ApiRouter<Arc<AppState>> {
 async fn health() -> ApiJson<HealthStatus> {
   ApiJson(HealthStatus {
     status: HEALTH_STATUS.to_owned(),
-    version: version_info().version.to_owned(),
+    version: TREETIME_VERSION.to_owned(),
   })
 }
 

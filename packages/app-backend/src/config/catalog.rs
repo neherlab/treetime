@@ -7,7 +7,9 @@ use app_commands::commands::shared::alignment::{AlignmentItem, AlignmentItemKeys
 use app_commands::commands::shared::share_groups::ShareGroupSetting;
 use app_commands::config::cli_flags::setting_arg;
 use app_commands::config::cli_rules::setting_conflicts;
-use app_commands::config::properties::{DEFS_PREFIX, PathRole, SettingProperty, def_pointer, setting_properties};
+use app_commands::config::properties::{
+  DEFS_PREFIX, ObjectSetting, PathRole, SettingProperty, def_pointer, object_setting, setting_properties,
+};
 use app_commands::json_value::JsonValue;
 use clap::Arg;
 use deser::Serialize;
@@ -15,6 +17,7 @@ use eyre::Report;
 use itertools::{Itertools, izip};
 use schemars::JsonSchema;
 use serde_json::{Map, Value};
+use std::iter;
 use treetime_schema::UNSET_KEY;
 use treetime_schema::skip_serializing_optionals;
 use treetime_utils::{make_error, make_report};
@@ -185,6 +188,7 @@ fn setting_spec(
     options: value.options,
     item_kind: value.item_kind,
     fields: value.fields,
+    variants: value.variants,
     default_value: defaults.get(&key).cloned().map(JsonValue),
     documented_default: documented_default(property, defaults.get(&key)),
     minimum: base.get("minimum").and_then(Value::as_f64),
@@ -240,6 +244,8 @@ pub struct SettingSpec {
   /// Fields of the entries of a `records` setting and of the groups of a `shared-params` setting, in the order of the
   /// configuration.
   pub fields: Vec<RecordFieldSpec>,
+  /// Entries of a `tree-builder-params` setting, one per tree-building method, each with the fields of that method.
+  pub variants: Vec<VariantSpec>,
   /// Value of the setting when the configuration does not set it; absent when the setting has no default.
   pub default_value: Option<JsonValue>,
   /// Value the run uses when the configuration does not set the setting, for a setting without `default_value` that
@@ -287,6 +293,13 @@ impl From<Option<PathRole>> for SettingRole {
 }
 
 pub(crate) fn value_spec(schema: &Value, property: &Value, key: &str) -> Result<ValueSpec, Report> {
+  if let Some(ObjectSetting::TreeBuilderParams) = object_setting(property) {
+    return tree_builder_params_spec(schema, property, key);
+  }
+  kind_spec(schema, property, key, Place::Setting)
+}
+
+fn kind_spec(schema: &Value, property: &Value, key: &str, place: Place) -> Result<ValueSpec, Report> {
   let nullable = is_nullable(property);
   let base = deref(schema, property)?;
   let options = enum_options(schema, base)?;
@@ -297,6 +310,8 @@ pub(crate) fn value_spec(schema: &Value, property: &Value, key: &str) -> Result<
     options,
     item_kind,
     fields: vec![],
+    variants: vec![],
+    tag: None,
   };
 
   if !options.is_empty() {
@@ -337,10 +352,25 @@ pub(crate) fn value_spec(schema: &Value, property: &Value, key: &str) -> Result<
     return Ok(value(SettingKind::EnumList, item_options, ListItemKind::String));
   }
   if types.contains(&"boolean") {
-    if nullable {
+    if nullable && place == Place::Setting {
       return make_error!("setting `{key}` is an optional on/off value, which the settings form does not render");
     }
     return Ok(value(SettingKind::Switch, vec![], ListItemKind::String));
+  }
+  if place == Place::Field {
+    if let Some((tag, variants)) = tagged_variants(schema, base, key)? {
+      return Ok(ValueSpec {
+        variants,
+        tag: Some(tag.to_owned()),
+        ..value(SettingKind::Variants, vec![], ListItemKind::String)
+      });
+    }
+    if let Some(properties) = object_properties(schema, base)?.filter(|properties| !properties.is_empty()) {
+      return Ok(ValueSpec {
+        fields: fields_of(schema, &properties, &required_fields(base), key)?,
+        ..value(SettingKind::Object, vec![], ListItemKind::String)
+      });
+    }
   }
   let kind = if types.contains(&"integer") {
     SettingKind::Integer
@@ -375,7 +405,130 @@ fn share_group_spec(schema: &Value, items: &Value, key: &str, nullable: bool) ->
     options,
     item_kind: ListItemKind::String,
     fields: record_fields(schema, group, key)?,
+    variants: vec![],
+    tag: None,
   })
+}
+
+fn tree_builder_params_spec(schema: &Value, property: &Value, key: &str) -> Result<ValueSpec, Report> {
+  let base = deref(schema, property)?;
+  let methods = base
+    .get("properties")
+    .and_then(Value::as_object)
+    .ok_or_else(|| make_report!("setting `{key}` has no methods"))?;
+  let variants = methods
+    .iter()
+    .map(|(method, entry)| {
+      let path = format!("{key}.{method}");
+      let fields = record_fields(schema, deref(schema, entry)?, &path)?;
+      Ok(VariantSpec {
+        value: method.clone(),
+        help: Description::parse(entry.get("description").and_then(Value::as_str).unwrap_or("")).help,
+        fields,
+      })
+    })
+    .collect::<Result<Vec<_>, Report>>()?;
+  Ok(ValueSpec {
+    kind: SettingKind::TreeBuilderParams,
+    nullable: is_nullable(property),
+    options: vec![],
+    item_kind: ListItemKind::String,
+    fields: vec![],
+    variants,
+    tag: None,
+  })
+}
+
+fn tagged_variants<'a>(
+  schema: &'a Value,
+  base: &'a Value,
+  key: &str,
+) -> Result<Option<(&'a str, Vec<VariantSpec>)>, Report> {
+  let Some(branches) = base.get("oneOf").and_then(Value::as_array) else {
+    return Ok(None);
+  };
+  let branches = branches
+    .iter()
+    .map(|branch| {
+      let branch = if branch.get("properties").is_some() {
+        branch
+      } else {
+        deref(schema, branch)?
+      };
+      Ok((branch, object_properties(schema, branch)?.unwrap_or_default()))
+    })
+    .collect::<Result<Vec<_>, Report>>()?;
+  let tags = branches
+    .iter()
+    .map(|(_, properties)| {
+      properties
+        .iter()
+        .filter_map(|(name, property)| Some((*name, property.get("const")?.as_str()?)))
+        .collect_vec()
+    })
+    .collect_vec();
+  let Some(tag) = tags
+    .first()
+    .into_iter()
+    .flatten()
+    .map(|(name, _)| *name)
+    .find(|name| tags.iter().all(|branch| branch.iter().any(|(other, _)| other == name)))
+  else {
+    return Ok(None);
+  };
+  izip!(&branches, &tags)
+    .map(|((branch, properties), branch_tags)| {
+      let value = branch_tags
+        .iter()
+        .find_map(|(name, value)| (*name == tag).then_some(*value))
+        .unwrap_or_default();
+      let fields = properties
+        .iter()
+        .filter(|(name, _)| *name != tag)
+        .map(|(name, property)| (*name, *property))
+        .collect_vec();
+      Ok(VariantSpec {
+        value: value.to_owned(),
+        help: Description::parse(branch.get("description").and_then(Value::as_str).unwrap_or("")).help,
+        fields: fields_of(schema, &fields, &required_fields(branch), &format!("{key}.{value}"))?,
+      })
+    })
+    .collect::<Result<Vec<_>, Report>>()
+    .map(|variants| Some((tag, variants)))
+}
+
+fn object_properties<'a>(schema: &'a Value, node: &'a Value) -> Result<Option<Vec<(&'a str, &'a Value)>>, Report> {
+  let parts = iter::once(Ok(node))
+    .chain(node.get("$ref").map(|_| deref(schema, node)))
+    .chain(
+      node
+        .get("allOf")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|part| deref(schema, part)),
+    )
+    .collect::<Result<Vec<_>, Report>>()?;
+  let properties = parts
+    .iter()
+    .filter_map(|part| part.get("properties").and_then(Value::as_object))
+    .flatten()
+    .map(|(name, property)| (name.as_str(), property))
+    .collect_vec();
+  let is_object = parts
+    .iter()
+    .any(|part| type_list(part).contains(&"object") || part.get("properties").is_some());
+  Ok(is_object.then_some(properties))
+}
+
+fn required_fields(node: &Value) -> Vec<&str> {
+  node
+    .get("required")
+    .and_then(Value::as_array)
+    .into_iter()
+    .flatten()
+    .filter_map(Value::as_str)
+    .collect_vec()
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -385,6 +538,14 @@ pub(crate) struct ValueSpec {
   pub options: Vec<SettingOption>,
   pub item_kind: ListItemKind,
   pub fields: Vec<RecordFieldSpec>,
+  pub variants: Vec<VariantSpec>,
+  pub tag: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Place {
+  Setting,
+  Field,
 }
 
 fn record_fields(schema: &Value, items: &Value, key: &str) -> Result<Vec<RecordFieldSpec>, Report> {
@@ -396,19 +557,24 @@ fn record_fields(schema: &Value, items: &Value, key: &str) -> Result<Vec<RecordF
       make_report!(
         "list setting `{key}` has objects without named fields as items, which the settings form does not render"
       )
-    })?;
-  let required = items
-    .get("required")
-    .and_then(Value::as_array)
-    .into_iter()
-    .flatten()
-    .filter_map(Value::as_str)
+    })?
+    .iter()
+    .map(|(name, field)| (name.as_str(), field))
     .collect_vec();
+  fields_of(schema, &properties, &required_fields(items), key)
+}
+
+fn fields_of(
+  schema: &Value,
+  properties: &[(&str, &Value)],
+  required: &[&str],
+  key: &str,
+) -> Result<Vec<RecordFieldSpec>, Report> {
   properties
     .iter()
     .map(|(name, field)| {
       let path = format!("{key}.{name}");
-      let value = value_spec(schema, field, &path)?;
+      let value = kind_spec(schema, field, &path, Place::Field)?;
       if value.kind == SettingKind::Records {
         return make_error!(
           "field `{path}` is a list of objects inside a list of objects, which the settings form does not render"
@@ -416,12 +582,15 @@ fn record_fields(schema: &Value, items: &Value, key: &str) -> Result<Vec<RecordF
       }
       let description = Description::parse(field.get("description").and_then(Value::as_str).unwrap_or(""));
       Ok(RecordFieldSpec {
-        key: name.clone(),
+        key: (*name).to_owned(),
         label: setting_label(name),
         kind: value.kind,
-        nullable: value.nullable || !required.contains(&name.as_str()),
+        nullable: value.nullable || !required.contains(name),
         options: value.options,
         item_kind: value.item_kind,
+        fields: value.fields,
+        variants: value.variants,
+        tag: value.tag,
         documented_default: field.get("default").cloned().map(JsonValue),
         examples: field
           .get("examples")
@@ -452,6 +621,12 @@ pub struct RecordFieldSpec {
   pub options: Vec<SettingOption>,
   /// Type of the items of a `list` field.
   pub item_kind: ListItemKind,
+  /// Fields of an `object` field, in the order of the configuration.
+  pub fields: Vec<RecordFieldSpec>,
+  /// Forms of a `variants` field.
+  pub variants: Vec<VariantSpec>,
+  /// Key of the field that names the form of a `variants` field, for example `kind`.
+  pub tag: Option<String>,
   /// Value the command uses when an entry leaves the field out, as the form shows it; absent when the field has none.
   pub documented_default: Option<JsonValue>,
   /// Typical values of the field, as the configuration spells them.
@@ -460,6 +635,17 @@ pub struct RecordFieldSpec {
   pub help: String,
   /// Remaining paragraphs of the field's description.
   pub more: String,
+}
+
+/// One form of a `variants` field, or one method entry of a `tree-builder-params` setting.
+#[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize)]
+pub struct VariantSpec {
+  /// Value of the tag field that selects the form, or the name of the method, as the configuration spells it.
+  pub value: String,
+  /// Description of the form.
+  pub help: String,
+  /// Fields of the form besides the tag, in the order of the configuration.
+  pub fields: Vec<RecordFieldSpec>,
 }
 
 /// Form of a setting's value.
@@ -490,6 +676,15 @@ pub enum SettingKind {
   AlignmentItems,
   /// A list of share groups: `none` alone, or groups, each with its member partitions and the parameters they share.
   SharedParams,
+  /// A map of named fields, each of the kinds above; only a field of a `records`, `variants`, or `tree-builder-params`
+  /// value takes this kind.
+  Object,
+  /// One of several forms, each a map whose tag field names the form, with the fields of that form; only a field takes
+  /// this kind. The tag field is the one that every form sets to its constant value, such as `kind`.
+  Variants,
+  /// A map with at most one entry, named after the tree-building method of `tree_builder`, which holds an optional
+  /// preset and the fields of that method; each field left out takes its value from the preset.
+  TreeBuilderParams,
 }
 
 fn list_item_kind(types: &[&str], key: &str) -> Result<ListItemKind, Report> {

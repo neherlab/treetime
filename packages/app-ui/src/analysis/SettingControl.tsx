@@ -7,6 +7,7 @@ import type {
   SettingSpec,
   SparseConfig,
 } from "@neherlab/app-contracts";
+import { version as getVersion } from "@neherlab/app-contracts/client";
 import { Button } from "@neherlab/design/ui/button";
 import { Input } from "@neherlab/design/ui/input";
 import { NativeSelect, NativeSelectOption } from "@neherlab/design/ui/native-select";
@@ -14,12 +15,13 @@ import { Switch } from "@neherlab/design/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@neherlab/design/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@neherlab/design/ui/tooltip";
 import { cn } from "cn";
-import { useCallback, useMemo, useState } from "react";
+import { createContext, use, useCallback, useMemo, useState } from "react";
 import { GridList, GridListItem } from "react-aria-components";
 import { useController, useWatch } from "react-hook-form";
 import Plus from "~icons/lucide/plus";
 import Trash from "~icons/lucide/trash-2";
 
+import { useApi } from "../api/hooks";
 import { baseName, pathList } from "../settings/inputs";
 import { isJsonObject, isString, sameJson, withSetting } from "../settings/json";
 import { formatList, parseList } from "../settings/lists";
@@ -36,8 +38,19 @@ import {
 import { AlignmentItemsEditor } from "./AlignmentItemsEditor";
 import { settingFieldId } from "./fieldIds";
 import { toFormValue, type FormConfig } from "./formValues";
+import { switchVariant, withField } from "./nestedValues";
 import { NumberInput } from "./NumberInput";
 import { PathPicker } from "./PathPicker";
+import {
+  foreignMethods,
+  methodParams,
+  offeredMethods,
+  unavailableMethod,
+  paramsProblems,
+  selectedOnly,
+  TREE_BUILDER_KEY,
+  withMethodField,
+} from "./treeBuilderParams";
 
 const CONTROL_HEIGHT = "h-8";
 
@@ -45,26 +58,38 @@ const NO_EXTENSIONS: readonly string[] = [];
 
 const FREE_VALUE = "#value";
 
-const NO_FIELDS: RecordFieldSpec[] = [];
+const NO_RECORD: SparseConfig = {};
+
+const SWITCH_ON = "on";
+
+const SWITCH_OFF = "off";
+
+const InvalidPaths = createContext<ReadonlySet<string>>(new Set());
 
 const SHARED_PARAMS_FIELD = "params";
 
 const NO_OPTIONS: SettingOption[] = [];
 
+interface Prompted {
+  prompt?: string | undefined;
+}
+
 interface ControlProps {
   command: AppCommand;
-  spec: SettingSpec;
+  spec: SettingSpec & Prompted;
   label: string;
   className: string | undefined;
 }
 
 type EditedSetting = Pick<
-  SettingSpec,
-  "nullable" | "options" | "item_kind" | "examples" | "documented_default" | "fields"
->;
+  RecordFieldSpec,
+  "nullable" | "options" | "item_kind" | "examples" | "documented_default" | "fields" | "variants" | "tag"
+> &
+  Prompted;
 
 interface EditorProps {
   id: string | undefined;
+  path: string;
   label: string;
   setting: EditedSetting;
   value: JsonValue | undefined;
@@ -88,6 +113,9 @@ const EDITORS: Record<SettingKind, (props: EditorProps) => React.ReactNode> = {
   records: RecordsEditor,
   "alignment-items": ListEditor,
   "shared-params": SharedParamsEditor,
+  "tree-builder-params": TreeBuilderParamsEditor,
+  object: ObjectEditor,
+  variants: VariantsEditor,
 };
 
 export function SettingControl({
@@ -127,6 +155,10 @@ export function SettingControl({
     return <PathControl command={command} spec={spec} label={label} className={className} />;
   }
 
+  if (spec.key === TREE_BUILDER_KEY) {
+    return <TreeBuilderControl command={command} spec={spec} label={label} className={className} />;
+  }
+
   return <ValueControl command={command} spec={spec} label={label} className={className} />;
 }
 
@@ -155,6 +187,33 @@ function PathControl({ command, spec, label, className }: ControlProps) {
   );
 }
 
+function TreeBuilderControl({ command, spec, label, className }: ControlProps) {
+  const { data: version } = useApi((context) => getVersion(context), { staleTime: Infinity });
+  const current = useWatch<FormConfig>({ name: spec.key });
+
+  const offered = useMemo(
+    () => ({
+      ...spec,
+      options: offeredMethods(spec.options, version?.tree_builders),
+      prompt: "Choose a method",
+    }),
+    [spec, version?.tree_builders],
+  );
+
+  const unavailable = unavailableMethod(version?.tree_builders, current);
+
+  if (unavailable === undefined) {
+    return <ValueControl command={command} spec={offered} label={label} className={className} />;
+  }
+
+  return (
+    <div className={cn("grid min-w-0 gap-1", className)}>
+      <ValueControl command={command} spec={offered} label={label} className={undefined} />
+      <p className="text-destructive text-xs">This build of TreeTime has no {unavailable}. Choose another method.</p>
+    </div>
+  );
+}
+
 function ValueControl({ spec, label, className }: ControlProps) {
   const { value, set, unset, onBlur, invalid } = useSetting(spec);
   const Editor = EDITORS[spec.kind];
@@ -162,6 +221,7 @@ function ValueControl({ spec, label, className }: ControlProps) {
   return (
     <Editor
       id={settingFieldId(spec.key)}
+      path={spec.key}
       label={label}
       setting={spec}
       value={value}
@@ -175,7 +235,13 @@ function ValueControl({ spec, label, className }: ControlProps) {
   );
 }
 
-function SwitchEditor({ id, label, value, set, onKeyDown, className }: EditorProps) {
+function SwitchEditor(props: EditorProps) {
+  const { id, label, setting, value, set, onKeyDown, className } = props;
+
+  if (setting.nullable) {
+    return <OptionalSwitchEditor {...props} />;
+  }
+
   return (
     <Switch
       id={id}
@@ -188,9 +254,10 @@ function SwitchEditor({ id, label, value, set, onKeyDown, className }: EditorPro
   );
 }
 
-function EnumEditor({ id, label, setting, value, set, unset, invalid, onKeyDown, className }: EditorProps) {
+function OptionalSwitchEditor({ id, label, setting, value, set, unset, invalid, onKeyDown, className }: EditorProps) {
   const onChange = useCallback(
-    (event: React.ChangeEvent<HTMLSelectElement>) => (event.target.value === "" ? unset() : set(event.target.value)),
+    (event: React.ChangeEvent<HTMLSelectElement>) =>
+      event.target.value === "" ? unset() : set(event.target.value === SWITCH_ON),
     [set, unset],
   );
 
@@ -200,7 +267,40 @@ function EnumEditor({ id, label, setting, value, set, unset, invalid, onKeyDown,
       size="sm"
       aria-label={label}
       aria-invalid={invalid}
-      value={value === undefined ? "" : scalarText(value)}
+      value={value === undefined ? "" : value === true ? SWITCH_ON : SWITCH_OFF}
+      onChange={onChange}
+      onKeyDown={onKeyDown}
+      className={className}
+    >
+      <NativeSelectOption value="">{switchUnsetText(setting)}</NativeSelectOption>
+      <NativeSelectOption value={SWITCH_ON}>On</NativeSelectOption>
+      <NativeSelectOption value={SWITCH_OFF}>Off</NativeSelectOption>
+    </NativeSelect>
+  );
+}
+
+function switchUnsetText(setting: EditedSetting): string {
+  return setting.documented_default === undefined
+    ? "Default"
+    : `Default: ${setting.documented_default === true ? "On" : "Off"}`;
+}
+
+function EnumEditor({ id, label, setting, value, set, unset, invalid, onKeyDown, className }: EditorProps) {
+  const onChange = useCallback(
+    (event: React.ChangeEvent<HTMLSelectElement>) => (event.target.value === "" ? unset() : set(event.target.value)),
+    [set, unset],
+  );
+
+  const text = value === undefined ? "" : scalarText(value);
+  const unoffered = text === "" || setting.options.some((option) => option.value === text) ? undefined : text;
+
+  return (
+    <NativeSelect
+      id={id}
+      size="sm"
+      aria-label={label}
+      aria-invalid={invalid}
+      value={text}
       onChange={onChange}
       onKeyDown={onKeyDown}
       className={className}
@@ -211,6 +311,11 @@ function EnumEditor({ id, label, setting, value, set, unset, invalid, onKeyDown,
           {option.value}
         </NativeSelectOption>
       ))}
+      {unoffered !== undefined && (
+        <NativeSelectOption value={unoffered} disabled>
+          {unoffered} (unavailable)
+        </NativeSelectOption>
+      )}
     </NativeSelect>
   );
 }
@@ -472,11 +577,207 @@ function SharedParamsEditor(props: EditorProps) {
   );
 }
 
+function TreeBuilderParamsEditor({ id, path, label, setting, value, set, unset, className }: EditorProps) {
+  const selected = useWatch<FormConfig>({ name: TREE_BUILDER_KEY });
+  const variant = setting.variants.find((candidate) => candidate.value === selected);
+  const method = variant?.value;
+  const record = useMemo(() => methodParams(value, method), [method, value]);
+  const foreign = useMemo(() => foreignMethods(value, method), [method, value]);
+  const problems = useMemo(() => paramsProblems(path, value), [path, value]);
+  const invalidPaths = useMemo(() => new Set(problems.map((problem) => problem.path)), [problems]);
+
+  const update = useCallback(
+    (next: SparseConfig | undefined) => (next === undefined ? unset() : set(next)),
+    [set, unset],
+  );
+
+  const setField = useCallback(
+    (key: string, next: JsonValue | undefined) => {
+      if (method !== undefined) {
+        update(withMethodField(value, method, key, next));
+      }
+    },
+    [method, update, value],
+  );
+
+  const removeForeign = useCallback(() => update(selectedOnly(value, method)), [method, update, value]);
+
+  return (
+    <div className={cn("grid min-w-0 gap-2", className)}>
+      {variant === undefined ? (
+        <span {...(id === undefined ? {} : { id })} className="text-muted-foreground text-xs">
+          Choose a tree builder to set its parameters
+        </span>
+      ) : (
+        <InvalidPaths value={invalidPaths}>
+          <FieldsEditor
+            id={id}
+            path={`${path}.${variant.value}`}
+            label={`${label}, ${variant.value}`}
+            fields={variant.fields}
+            record={record}
+            setField={setField}
+            onKeyDown={undefined}
+          />
+        </InvalidPaths>
+      )}
+      {foreign.length > 0 && (
+        <div role="alert" className="flex items-start gap-2">
+          <span className="text-destructive text-xs">
+            The run rejects the parameters of {foreign.join(", ")}, because{" "}
+            {isString(selected) ? `the tree builder is ${selected}` : "no tree builder is chosen"}
+          </span>
+          <Button type="button" variant="outline" size="sm" onClick={removeForeign}>
+            Remove
+          </Button>
+        </div>
+      )}
+      {problems.map((problem) => (
+        <p key={`${problem.path}: ${problem.text}`} className="text-destructive text-xs">
+          {problem.path}: {problem.text}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+function ObjectEditor({ id, path, label, setting, value, set, unset, onKeyDown, className }: EditorProps) {
+  const record = isJsonObject(value) ? value : NO_RECORD;
+
+  const setField = useCallback(
+    (key: string, next: JsonValue | undefined) => {
+      const updated = withField(record, key, next);
+
+      if (updated === undefined) {
+        unset();
+      } else {
+        set(updated);
+      }
+    },
+    [record, set, unset],
+  );
+
+  return (
+    <FieldsEditor
+      id={id}
+      path={path}
+      label={label}
+      fields={setting.fields}
+      record={record}
+      setField={setField}
+      onKeyDown={onKeyDown}
+      className={className}
+    />
+  );
+}
+
+function VariantsEditor({ id, path, label, setting, value, set, unset, invalid, onKeyDown, className }: EditorProps) {
+  const tag = setting.tag ?? "";
+  const record = isJsonObject(value) ? value : NO_RECORD;
+  const chosen = record[tag];
+  const variant = setting.variants.find((candidate) => candidate.value === chosen);
+
+  const onChange = useCallback(
+    (event: React.ChangeEvent<HTMLSelectElement>) => {
+      const next = setting.variants.find((candidate) => candidate.value === event.target.value);
+
+      if (next === undefined) {
+        unset();
+      } else {
+        set(switchVariant(record, tag, next));
+      }
+    },
+    [record, set, setting.variants, tag, unset],
+  );
+
+  const setField = useCallback(
+    (key: string, next: JsonValue | undefined) => set(withSetting(record, key, next)),
+    [record, set],
+  );
+
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-2", className)}>
+      <NativeSelect
+        id={id}
+        size="sm"
+        aria-label={label}
+        aria-invalid={invalid}
+        value={variant?.value ?? ""}
+        onChange={onChange}
+        onKeyDown={onKeyDown}
+        className="self-start"
+      >
+        {setting.nullable && <NativeSelectOption value="">{unsetText(setting)}</NativeSelectOption>}
+        {setting.variants.map((option) => (
+          <NativeSelectOption key={option.value} value={option.value} title={option.help}>
+            {option.value}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+      {variant !== undefined && variant.fields.length > 0 && (
+        <FieldsEditor
+          id={undefined}
+          path={path}
+          label={label}
+          fields={variant.fields}
+          record={record}
+          setField={setField}
+          onKeyDown={onKeyDown}
+        />
+      )}
+    </div>
+  );
+}
+
+function FieldsEditor({
+  id,
+  path,
+  label,
+  fields,
+  record,
+  setField,
+  onKeyDown,
+  className,
+}: {
+  id: string | undefined;
+  path: string;
+  label: string;
+  fields: RecordFieldSpec[];
+  record: SparseConfig;
+  setField: (key: string, next: JsonValue | undefined) => void;
+  onKeyDown: ((event: React.KeyboardEvent) => void) | undefined;
+  className?: string | undefined;
+}) {
+  return (
+    <fieldset
+      {...(id === undefined ? {} : { id })}
+      aria-label={label}
+      className={cn("grid min-w-0 gap-2 border-l pl-3", className)}
+    >
+      {fields.map((field) => (
+        <FieldControl
+          key={field.key}
+          field={field}
+          path={`${path}.${field.key}`}
+          owner={label}
+          value={record[field.key]}
+          setField={setField}
+          onKeyDown={onKeyDown}
+        />
+      ))}
+    </fieldset>
+  );
+}
+
 function unsetText(setting: EditedSetting): string {
+  if (setting.prompt !== undefined) {
+    return setting.prompt;
+  }
+
   return setting.documented_default === undefined ? "Not set" : `Default: ${scalarText(setting.documented_default)}`;
 }
 
-function RecordsEditor({ id, label, setting, value, set, unset, invalid, className }: EditorProps) {
+function RecordsEditor({ id, path, label, setting, value, set, unset, invalid, className }: EditorProps) {
   const records = useMemo(() => (Array.isArray(value) ? value.filter(isJsonObject) : []), [value]);
   const rows = useMemo(() => records.map((record, index) => ({ id: index, record })), [records]);
 
@@ -499,15 +800,15 @@ function RecordsEditor({ id, label, setting, value, set, unset, invalid, classNa
   const add = useCallback(() => update([...records, {}]), [records, update]);
 
   const dependencies = useMemo(
-    () => [setting.fields, label, setField, remove],
-    [setting.fields, label, setField, remove],
+    () => [setting.fields, path, label, setField, remove],
+    [setting.fields, path, label, setField, remove],
   );
 
   const renderRow = useCallback(
     (row: RecordRow) => (
-      <RecordItem row={row} fields={setting.fields} label={label} setField={setField} remove={remove} />
+      <RecordItem row={row} fields={setting.fields} path={path} label={label} setField={setField} remove={remove} />
     ),
-    [label, remove, setField, setting.fields],
+    [label, path, remove, setField, setting.fields],
   );
 
   return (
@@ -537,18 +838,25 @@ function RecordsEditor({ id, label, setting, value, set, unset, invalid, classNa
 function RecordItem({
   row,
   fields,
+  path,
   label,
   setField,
   remove,
 }: {
   row: RecordRow;
   fields: RecordFieldSpec[];
+  path: string;
   label: string;
   setField: (index: number, key: string, next: JsonValue | undefined) => void;
   remove: (index: number) => void;
 }) {
   const entry = `${label} entry ${row.id + 1}`;
   const onRemove = useCallback(() => remove(row.id), [remove, row.id]);
+
+  const setRowField = useCallback(
+    (key: string, next: JsonValue | undefined) => setField(row.id, key, next),
+    [row.id, setField],
+  );
 
   return (
     <GridListItem
@@ -557,7 +865,15 @@ function RecordItem({
       className="focus-visible:ring-ring/50 flex items-end gap-2 rounded-md outline-none focus-visible:ring-3"
     >
       {fields.map((field) => (
-        <RecordField key={field.key} field={field} entry={entry} row={row} setField={setField} />
+        <FieldControl
+          key={field.key}
+          field={field}
+          path={`${path}.${row.id}.${field.key}`}
+          owner={entry}
+          value={row.record[field.key]}
+          setField={setRowField}
+          onKeyDown={keepKeysInField}
+        />
       ))}
       <Tooltip>
         <TooltipTrigger
@@ -573,20 +889,24 @@ function RecordItem({
   );
 }
 
-function RecordField({
+function FieldControl({
   field,
-  entry,
-  row,
+  path,
+  owner,
+  value,
   setField,
+  onKeyDown,
 }: {
   field: RecordFieldSpec;
-  entry: string;
-  row: RecordRow;
-  setField: (index: number, key: string, next: JsonValue | undefined) => void;
+  path: string;
+  owner: string;
+  value: JsonValue | undefined;
+  setField: (key: string, next: JsonValue | undefined) => void;
+  onKeyDown: ((event: React.KeyboardEvent) => void) | undefined;
 }) {
-  const setting = useMemo(() => ({ ...field, fields: NO_FIELDS }), [field]);
-  const set = useCallback((next: JsonValue) => setField(row.id, field.key, next), [field.key, row.id, setField]);
-  const unset = useCallback(() => setField(row.id, field.key, undefined), [field.key, row.id, setField]);
+  const set = useCallback((next: JsonValue) => setField(field.key, next), [field.key, setField]);
+  const unset = useCallback(() => setField(field.key, undefined), [field.key, setField]);
+  const invalid = use(InvalidPaths).has(path);
   const Editor = EDITORS[field.kind];
 
   return (
@@ -596,14 +916,15 @@ function RecordField({
       </span>
       <Editor
         id={undefined}
-        label={`${field.label} of ${entry}`}
-        setting={setting}
-        value={row.record[field.key]}
+        path={path}
+        label={`${field.label} of ${owner}`}
+        setting={field}
+        value={value}
         set={set}
         unset={unset}
         onBlur={undefined}
-        onKeyDown={keepKeysInField}
-        invalid={false}
+        onKeyDown={onKeyDown}
+        invalid={invalid}
         className={undefined}
       />
     </div>

@@ -20,6 +20,7 @@ mod tests {
   #[case::mugration(AppCommand::Mugration)]
   #[case::optimize(AppCommand::Optimize)]
   #[case::prune(AppCommand::Prune)]
+  #[case::build(AppCommand::Build)]
   #[trace]
   fn test_progress_fractions_increase_and_done_comes_last(#[case] command: AppCommand) {
     let outdir = tempdir().unwrap();
@@ -125,6 +126,12 @@ mod tests {
           "tree": zika.join("tree.nwk"),
           "alignment": [zika.join("aln.fasta.xz")],
           "collapse_short": 1e-6,
+          "output_all": outdir,
+        }),
+        AppCommand::Build => json!({
+          "alignment": [zika.join("aln.fasta.xz")],
+          "tree_builder": "native-parsimony",
+          "seed": 7,
           "output_all": outdir,
         }),
       }

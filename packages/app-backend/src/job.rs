@@ -10,6 +10,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 use strum_macros::IntoStaticStr;
 use treetime::cancel::{Cancel, CancelledError};
+use treetime::error::is_out_of_memory;
 use treetime::progress::{LogEvent, LogLevel, LogSink, StageSink};
 use treetime::timetree::convergence::metrics::IterationRecord;
 use treetime_schema::ProgressEvent;
@@ -188,6 +189,8 @@ pub enum TerminalEvent {
     message: String,
     /// The errors that caused `message`, outermost first.
     causes: Vec<String>,
+    /// What kind of failure ended the job.
+    kind: RunErrorKind,
   },
   /// The job stopped because cancellation was requested.
   Cancelled { job_id: JobId },
@@ -201,10 +204,16 @@ impl TerminalEvent {
       return Self::Cancelled { job_id };
     }
     let ReportChain { message, causes } = ReportChain::of(report);
+    let kind = if is_out_of_memory(report) {
+      RunErrorKind::OutOfMemory
+    } else {
+      RunErrorKind::Failed
+    };
     Self::Error {
       job_id,
       message,
       causes,
+      kind,
     }
   }
 
@@ -214,8 +223,20 @@ impl TerminalEvent {
       job_id,
       message: format!("internal error: the computation panicked: {detail}"),
       causes: vec![],
+      kind: RunErrorKind::Failed,
     }
   }
+}
+
+/// Kind of failure that ended a job.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
+#[schemars(rename_all = "kebab-case")]
+#[deser(rename_all = "kebab-case")]
+pub enum RunErrorKind {
+  /// The command failed.
+  Failed,
+  /// The command ran out of memory.
+  OutOfMemory,
 }
 
 /// Identifier of one command run, unique among the jobs of a process.

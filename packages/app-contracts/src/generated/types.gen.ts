@@ -18,8 +18,18 @@ export type HealthStatus = {
   version: string;
 };
 
+/**
+ * Version of TreeTime and the tree-building methods that this build provides.
+ */
 export type VersionInfo = {
+  /**
+   * Version of TreeTime.
+   */
   version: string;
+  /**
+   * Values of `tree_builder` that this build of TreeTime can run, as the configuration spells them.
+   */
+  tree_builders: Array<string>;
 };
 
 /**
@@ -84,7 +94,7 @@ export type CheckConfigRequest = {
 /**
  * Analysis command that every client can run.
  */
-export type AppCommand = 'timetree' | 'clock' | 'ancestral' | 'optimize' | 'prune';
+export type AppCommand = 'timetree' | 'clock' | 'ancestral' | 'optimize' | 'prune' | 'build';
 
 /**
  * Settings of a command by key, as in a configuration file. Settings that are not listed take their defaults.
@@ -1025,7 +1035,9 @@ export type RunRecord = ({
   command: 'ancestral';
 } & RunRecordAncestral) | ({
   command: 'clock';
-} & RunRecordClock);
+} & RunRecordClock) | ({
+  command: 'build';
+} & RunRecordBuild);
 
 /**
  * One input file of a run.
@@ -1077,7 +1089,7 @@ export type OutputFile = {
  * selection enums into this type, and [`plan`] resolves each key to a path.
  * Tree variants do not encode the separately selected Newick annotations.
  */
-export type OutputSelection = 'all' | 'nwk' | 'nexus' | 'divergence-nwk' | 'divergence-nexus' | 'auspice' | 'mat-pb' | 'mat-json' | 'graph-json' | 'dot' | 'node-data' | 'model' | 'clock-model' | 'dates' | 'trait-probabilities' | 'sequences' | 'translations' | 'traits' | 'rtt' | 'tracelog' | 'coalescent' | 'coalescent-json' | 'rtt-chart' | 'homoplasy-stats' | 'homoplasy-report';
+export type OutputSelection = 'all' | 'nwk' | 'nexus' | 'divergence-nwk' | 'divergence-nexus' | 'auspice' | 'mat-pb' | 'mat-json' | 'graph-json' | 'dot' | 'inferred-tree-nwk' | 'node-data' | 'model' | 'clock-model' | 'dates' | 'trait-probabilities' | 'sequences' | 'translations' | 'traits' | 'rtt' | 'tracelog' | 'coalescent' | 'coalescent-json' | 'rtt-chart' | 'homoplasy-stats' | 'homoplasy-report';
 
 /**
  * The alignment file of an output written once per alignment file.
@@ -1123,7 +1135,16 @@ export type RunError = {
    * The errors that caused `message`, outermost first.
    */
   causes: Array<string>;
+  /**
+   * What kind of failure ended the run.
+   */
+  kind: RunErrorKind;
 };
+
+/**
+ * Kind of failure that ended a job.
+ */
+export type RunErrorKind = 'failed' | 'out-of-memory';
 
 /**
  * Changes to the presentation of a run.
@@ -1512,7 +1533,9 @@ export type CommandResults = ({
   command: 'optimize';
 } & CommandResultsOptimize) | ({
   command: 'prune';
-} & CommandResultsPrune);
+} & CommandResultsPrune) | ({
+  command: 'build';
+} & CommandResultsBuild);
 
 /**
  * Results of a `timetree` run.
@@ -2350,6 +2373,10 @@ export type UiSettings = {
    */
   sidebar_width?: number;
   /**
+   * Whether the web app warns that a tree build can run out of browser memory. Unset shows the warning.
+   */
+  show_web_build_memory_warning?: boolean;
+  /**
    * The unfinished analysis form.
    */
   draft?: UiDraft;
@@ -2722,6 +2749,11 @@ export type InputSlot = {
    */
   need: InputNeed;
   /**
+   * Part of the file in a run that builds its tree from the alignment (setting `build_tree`). Absent for a command
+   * that cannot build its tree, and for a file that such a run reads as without the setting.
+   */
+  build_tree_role?: BuildTreeRole;
+  /**
    * Name of the input, for example `Tree`.
    */
   label: string;
@@ -2743,6 +2775,11 @@ export type InputSlot = {
  * How much a run of the app needs an input file.
  */
 export type InputNeed = 'required' | 'recommended' | 'optional';
+
+/**
+ * Part of an input file in a run that builds its tree from the alignment.
+ */
+export type BuildTreeRole = 'built' | 'source';
 
 /**
  * Settings that the form shows as one choice between options, for example the clock rate.
@@ -2822,6 +2859,10 @@ export type SettingSpec = {
    */
   fields: Array<RecordFieldSpec>;
   /**
+   * Entries of a `tree-builder-params` setting, one per tree-building method, each with the fields of that method.
+   */
+  variants: Array<VariantSpec>;
+  /**
    * Value of the setting when the configuration does not set it; absent when the setting has no default.
    */
   default_value?: JsonValue;
@@ -2865,7 +2906,7 @@ export type SettingRole = 'setting' | 'input' | 'input-template' | 'output';
 /**
  * Form of a setting's value.
  */
-export type SettingKind = 'switch' | 'enum' | 'enum-or-text' | 'integer' | 'number' | 'text' | 'list' | 'enum-list' | 'records' | 'alignment-items' | 'shared-params';
+export type SettingKind = 'switch' | 'enum' | 'enum-or-text' | 'integer' | 'number' | 'text' | 'list' | 'enum-list' | 'records' | 'alignment-items' | 'shared-params' | 'object' | 'variants' | 'tree-builder-params';
 
 /**
  * One allowed value of a setting.
@@ -2915,6 +2956,18 @@ export type RecordFieldSpec = {
    */
   item_kind: ListItemKind;
   /**
+   * Fields of an `object` field, in the order of the configuration.
+   */
+  fields: Array<RecordFieldSpec>;
+  /**
+   * Forms of a `variants` field.
+   */
+  variants: Array<VariantSpec>;
+  /**
+   * Key of the field that names the form of a `variants` field, for example `kind`.
+   */
+  tag?: string;
+  /**
    * Value the command uses when an entry leaves the field out, as the form shows it; absent when the field has none.
    */
   documented_default?: JsonValue;
@@ -2930,6 +2983,24 @@ export type RecordFieldSpec = {
    * Remaining paragraphs of the field's description.
    */
   more: string;
+};
+
+/**
+ * One form of a `variants` field, or one method entry of a `tree-builder-params` setting.
+ */
+export type VariantSpec = {
+  /**
+   * Value of the tag field that selects the form, or the name of the method, as the configuration spells it.
+   */
+  value: string;
+  /**
+   * Description of the form.
+   */
+  help: string;
+  /**
+   * Fields of the form besides the tag, in the order of the configuration.
+   */
+  fields: Array<RecordFieldSpec>;
 };
 
 /**
@@ -3058,6 +3129,273 @@ export type PartitionRule = {
 
 export type GtrModelName = 'jc69' | 'k80' | 'f81' | 'hky85' | 't92' | 'tn93' | 'jtt92' | 'infer';
 
+/**
+ * Method that builds the tree from the alignment.
+ */
+export type TreeBuildMethod = 'native-parsimony' | 'native-nj' | 'cmaple' | 'iqtree' | 'fasttree';
+
+/**
+ * Parameters of the tree-building methods: at most one entry, for the method of `tree_builder`, named after the
+ * method. Each entry holds an optional preset and the fields of its method; each field left out takes its value from
+ * the preset.
+ */
+export type TreeBuilderParams = {
+  /**
+   * Parameters of `native-parsimony`.
+   */
+  'native-parsimony'?: NativeParsimonyArgs;
+  /**
+   * Parameters of `native-nj`.
+   */
+  'native-nj'?: NativeNjArgs;
+  /**
+   * Parameters of `cmaple`.
+   */
+  cmaple?: CmapleArgs;
+  /**
+   * Parameters of `iqtree`.
+   */
+  iqtree?: IqtreeArgs;
+  /**
+   * Parameters of `fasttree`.
+   */
+  fasttree?: FasttreeArgs;
+};
+
+/**
+ * Parameters of the `native-parsimony` method. Each field left out takes its value from the preset.
+ */
+export type NativeParsimonyArgs = {
+  /**
+   * Named set of parameter values that supplies each field left out.
+   */
+  preset?: NativePreset;
+  /**
+   * Order in which the samples join the tree.
+   */
+  order?: PlacementOrder;
+  /**
+   * Number of samples placed at once against the same tree. A sample whose position changed while its batch joined
+   * the tree is placed again.
+   */
+  batch_size?: number;
+  /**
+   * Maximum number of refinement rounds. The refinement stops after the first round that does not lower the
+   * parsimony score.
+   */
+  spr_rounds?: number;
+  /**
+   * Reconstruct the ancestral states with Fitch's algorithm before each refinement round and after the last.
+   */
+  fitch_refresh?: boolean;
+  /**
+   * Radius, in branches, of the subtree around each internal node that each refinement round builds again from its
+   * leaves. 0 rebuilds no subtree.
+   */
+  rebuild_radius?: number;
+  /**
+   * Largest number of leaves of a subtree that a refinement round builds again; larger subtrees stay unchanged.
+   */
+  rebuild_max_leaves?: number;
+  /**
+   * Number of leaf orders that each local rebuild tries: the order of the leaves, then random orders. The rebuild
+   * keeps the subtree with the lowest parsimony score.
+   */
+  rebuild_orders?: number;
+};
+
+/**
+ * The settings of the builder benchmark.
+ */
+export type NativePreset = 'default';
+
+/**
+ * Order in which the samples join the tree.
+ */
+export type PlacementOrder = 'random' | 'input' | 'fewest-missing-first';
+
+/**
+ * Parameters of the `native-nj` method. Each field left out takes its value from the preset.
+ */
+export type NativeNjArgs = {
+  /**
+   * Named set of parameter values that supplies each field left out.
+   */
+  preset?: NativePreset;
+  /**
+   * Size of the list of candidate partners that neighbor joining keeps for each node, as a multiple of the square
+   * root of the number of samples (the top hits of FastTree).
+   */
+  top_hits_factor?: number;
+  /**
+   * Maximum number of refinement rounds. The refinement stops after the first round that does not lower the
+   * parsimony score.
+   */
+  spr_rounds?: number;
+  /**
+   * Reconstruct the ancestral states with Fitch's algorithm before each refinement round and after the last.
+   */
+  fitch_refresh?: boolean;
+  /**
+   * Radius, in branches, of the subtree around each internal node that each refinement round builds again from its
+   * leaves. 0 rebuilds no subtree.
+   */
+  rebuild_radius?: number;
+  /**
+   * Largest number of leaves of a subtree that a refinement round builds again; larger subtrees stay unchanged.
+   */
+  rebuild_max_leaves?: number;
+  /**
+   * Number of leaf orders that each local rebuild tries: the order of the leaves, then random orders. The rebuild
+   * keeps the subtree with the lowest parsimony score.
+   */
+  rebuild_orders?: number;
+};
+
+/**
+ * Parameters of the `cmaple` method. Each field left out takes its value from the preset.
+ */
+export type CmapleArgs = {
+  /**
+   * Named set of parameter values that supplies each field left out.
+   */
+  preset?: CmaplePreset;
+  /**
+   * DNA substitution model.
+   */
+  model?: CmapleModel;
+};
+
+/**
+ * The GTR model.
+ */
+export type CmaplePreset = 'default';
+
+/**
+ * DNA substitution model of CMAPLE.
+ */
+export type CmapleModel = 'jc' | 'gtr' | 'unrest';
+
+/**
+ * Parameters of the `iqtree` method. Each field left out takes its value from the preset.
+ */
+export type IqtreeArgs = {
+  /**
+   * Named set of parameter values that supplies each field left out.
+   */
+  preset?: IqtreePreset;
+  /**
+   * Substitution model and rate variation across sites.
+   */
+  model?: IqtreeModel;
+  /**
+   * Number of parsimony trees that start the search (IQ-TREE `-ninit`).
+   */
+  initial_trees?: number;
+  /**
+   * When the search stops.
+   */
+  stop?: IqtreeStop;
+  /**
+   * Gain in log-likelihood below which IQ-TREE stops optimizing the model parameters (IQ-TREE `--epsilon`).
+   */
+  model_epsilon?: number;
+  /**
+   * Collapse the branches of near-zero length into polytomies (IQ-TREE `--polytomy`).
+   */
+  polytomies?: boolean;
+};
+
+/**
+ * Named set of parameter values of the `iqtree` method. Each preset uses the GTR model.
+ */
+export type IqtreePreset = 'fast' | 'thorough' | 'full';
+
+/**
+ * Substitution model of IQ-TREE with the rate variation across sites.
+ */
+export type IqtreeModel = {
+  /**
+   * DNA substitution model.
+   */
+  substitution?: IqtreeSubstitution;
+  /**
+   * Base frequencies counted in the alignment (`+F`), instead of the base frequencies of the substitution model.
+   */
+  empirical_frequencies?: boolean;
+  /**
+   * A share of invariable sites (`+I`).
+   */
+  invariable_sites?: boolean;
+  /**
+   * Rate variation across sites.
+   */
+  rates?: IqtreeRates;
+};
+
+/**
+ * DNA substitution model of IQ-TREE. The rates are those of the substitutions A-C, A-G, A-T, C-G, C-T, G-T; A-G
+ * and C-T are transitions, the others transversions.
+ */
+export type IqtreeSubstitution = 'jc' | 'f81' | 'k2p' | 'hky' | 'tne' | 'tn' | 'k3p' | 'k3pu' | 'tpm2' | 'tpm2u' | 'tpm3' | 'tpm3u' | 'time' | 'tim' | 'tim2e' | 'tim2' | 'tim3e' | 'tim3' | 'tvme' | 'tvm' | 'sym' | 'gtr';
+
+/**
+ * Rate variation across sites in IQ-TREE.
+ */
+export type IqtreeRates = ({
+  kind: 'none';
+} & IqtreeRatesNone) | ({
+  kind: 'gamma';
+} & IqtreeRatesGamma) | ({
+  kind: 'free-rate';
+} & IqtreeRatesFreeRate);
+
+/**
+ * When the tree search of IQ-TREE stops.
+ */
+export type IqtreeStop = ({
+  kind: 'no-improvement';
+} & IqtreeStopNoImprovement) | ({
+  kind: 'fixed';
+} & IqtreeStopFixed);
+
+/**
+ * Parameters of the `fasttree` method. Each field left out takes its value from the preset.
+ */
+export type FasttreeArgs = {
+  /**
+   * Named set of parameter values that supplies each field left out.
+   */
+  preset?: FasttreePreset;
+  /**
+   * Nucleotide substitution model.
+   */
+  model?: FasttreeModel;
+  /**
+   * Rate variation across sites.
+   */
+  rates?: FasttreeRates;
+};
+
+/**
+ * The nucleotide defaults of FastTree: the Jukes-Cantor model with 20 CAT rate categories.
+ */
+export type FasttreePreset = 'default';
+
+/**
+ * Nucleotide substitution model of FastTree.
+ */
+export type FasttreeModel = 'jc' | 'gtr';
+
+/**
+ * Rate variation across sites in FastTree.
+ */
+export type FasttreeRates = ({
+  kind: 'none';
+} & FasttreeRatesNone) | ({
+  kind: 'cat';
+} & FasttreeRatesCat);
+
 export type AlphabetName = 'nuc' | 'aa' | 'aa-no-stop';
 
 export type RerootMethod = 'least-squares' | 'min-dev' | 'oldest' | 'midpoint';
@@ -3094,7 +3432,7 @@ export type GapFill = 'only-terminal' | 'all' | 'none';
 
 export type NewickAnnotationsArg = 'plain' | 'beast' | 'nhx';
 
-export type TimetreeOutputSelection = 'all' | 'nwk' | 'nexus' | 'auspice' | 'mat-pb' | 'mat-json' | 'graph-json' | 'dot' | 'divergence-nwk' | 'divergence-nexus' | 'node-data' | 'model' | 'sequences' | 'clock-model' | 'rtt' | 'dates' | 'tracelog' | 'coalescent' | 'coalescent-json';
+export type TimetreeOutputSelection = 'all' | 'nwk' | 'nexus' | 'auspice' | 'mat-pb' | 'mat-json' | 'graph-json' | 'dot' | 'inferred-tree-nwk' | 'divergence-nwk' | 'divergence-nexus' | 'node-data' | 'model' | 'sequences' | 'clock-model' | 'rtt' | 'dates' | 'tracelog' | 'coalescent' | 'coalescent-json';
 
 export type DivergenceUnits = 'mutations-per-site' | 'mutations';
 
@@ -3146,6 +3484,38 @@ export type TimetreeConfig = {
    * `--alignment` item. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
    */
   segment_alignments?: Array<AlignmentItem>;
+  /**
+   * Build the tree from the alignment instead of reading it with `--tree`
+   *
+   * TreeTime builds the tree with the method of `--tree-builder` from the sequences of `--alignment`, joined by
+   * sample name when there are several alignment files, as `treetime build` does, and keeps the root that the method
+   * returns and the branch lengths that the method estimates. The seed of `--seed` also drives the build.
+   */
+  build_tree?: boolean;
+  /**
+   * Method that builds the tree from the alignment
+   *
+   * Every tree build requires a method.
+   */
+  tree_builder?: TreeBuildMethod;
+  /**
+   * Parameters of the tree-building method, as a JSON or YAML map
+   *
+   * The map holds one entry for the method of `--tree-builder`, named after the method, with an optional `preset` and
+   * the fields of the method, for example `--tree-builder iqtree --tree-builder-params '{"iqtree": {"preset":
+   * "thorough", "initial_trees": 20}}'`. Each field left out takes its value from the preset, and the preset left out
+   * is the default preset of the method. An entry for another method than the one of `--tree-builder` is an error. The
+   * value of the command line replaces the whole `tree_builder_params` map of a config file. Requires
+   * `--tree-builder`.
+   */
+  tree_builder_params?: TreeBuilderParams;
+  /**
+   * Path to output the tree that `--build-tree` built, in Newick format
+   *
+   * TreeTime writes the tree as soon as the build ends, with the branch lengths of the method, before the command
+   * changes it. The file holds the tree that the command then reads as its input tree. Requires `--build-tree`.
+   */
+  output_inferred_tree_nwk?: string;
   /**
    * Newick dialect of the tree inputs (the tree and the reference topology)
    *
@@ -4021,7 +4391,7 @@ export type MethodAncestral = 'marginal' | 'parsimony';
 
 export type SampleMode = 'argmax' | 'root' | 'all';
 
-export type AncestralOutputSelection = 'all' | 'nwk' | 'nexus' | 'auspice' | 'mat-pb' | 'mat-json' | 'graph-json' | 'dot' | 'node-data' | 'model' | 'sequences' | 'translations';
+export type AncestralOutputSelection = 'all' | 'nwk' | 'nexus' | 'auspice' | 'mat-pb' | 'mat-json' | 'graph-json' | 'dot' | 'inferred-tree-nwk' | 'node-data' | 'model' | 'sequences' | 'translations';
 
 export type AncestralAmbiguityOutput = 'sequences' | 'translations' | 'node-data';
 
@@ -4064,6 +4434,38 @@ export type AncestralConfig = {
    * `--alignment` item. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
    */
   segment_alignments?: Array<AlignmentItem>;
+  /**
+   * Build the tree from the alignment instead of reading it with `--tree`
+   *
+   * TreeTime builds the tree with the method of `--tree-builder` from the sequences of `--alignment`, joined by
+   * sample name when there are several alignment files, as `treetime build` does, and keeps the root that the method
+   * returns and the branch lengths that the method estimates. The seed of `--seed` also drives the build.
+   */
+  build_tree?: boolean;
+  /**
+   * Method that builds the tree from the alignment
+   *
+   * Every tree build requires a method.
+   */
+  tree_builder?: TreeBuildMethod;
+  /**
+   * Parameters of the tree-building method, as a JSON or YAML map
+   *
+   * The map holds one entry for the method of `--tree-builder`, named after the method, with an optional `preset` and
+   * the fields of the method, for example `--tree-builder iqtree --tree-builder-params '{"iqtree": {"preset":
+   * "thorough", "initial_trees": 20}}'`. Each field left out takes its value from the preset, and the preset left out
+   * is the default preset of the method. An entry for another method than the one of `--tree-builder` is an error. The
+   * value of the command line replaces the whole `tree_builder_params` map of a config file. Requires
+   * `--tree-builder`.
+   */
+  tree_builder_params?: TreeBuilderParams;
+  /**
+   * Path to output the tree that `--build-tree` built, in Newick format
+   *
+   * TreeTime writes the tree as soon as the build ends, with the branch lengths of the method, before the command
+   * changes it. The file holds the tree that the command then reads as its input tree. Requires `--build-tree`.
+   */
+  output_inferred_tree_nwk?: string;
   /**
    * Newick dialect of the tree inputs (the tree and the reference topology)
    *
@@ -4455,7 +4857,7 @@ export type InitialGuessMode = 'auto' | 'always' | 'never';
  */
 export type BranchOptMethod = 'brent' | 'newton';
 
-export type OptimizeOutputSelection = 'all' | 'nwk' | 'nexus' | 'auspice' | 'mat-pb' | 'mat-json' | 'graph-json' | 'dot' | 'node-data' | 'model' | 'tracelog';
+export type OptimizeOutputSelection = 'all' | 'nwk' | 'nexus' | 'auspice' | 'mat-pb' | 'mat-json' | 'graph-json' | 'dot' | 'inferred-tree-nwk' | 'node-data' | 'model' | 'tracelog';
 
 /**
  * Optimize the branch lengths of a tree for the likelihood of an alignment
@@ -4496,6 +4898,38 @@ export type OptimizeConfig = {
    * `--alignment` item. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
    */
   segment_alignments?: Array<AlignmentItem>;
+  /**
+   * Build the tree from the alignment instead of reading it with `--tree`
+   *
+   * TreeTime builds the tree with the method of `--tree-builder` from the sequences of `--alignment`, joined by
+   * sample name when there are several alignment files, as `treetime build` does, and keeps the root that the method
+   * returns and the branch lengths that the method estimates. The seed of `--seed` also drives the build.
+   */
+  build_tree?: boolean;
+  /**
+   * Method that builds the tree from the alignment
+   *
+   * Every tree build requires a method.
+   */
+  tree_builder?: TreeBuildMethod;
+  /**
+   * Parameters of the tree-building method, as a JSON or YAML map
+   *
+   * The map holds one entry for the method of `--tree-builder`, named after the method, with an optional `preset` and
+   * the fields of the method, for example `--tree-builder iqtree --tree-builder-params '{"iqtree": {"preset":
+   * "thorough", "initial_trees": 20}}'`. Each field left out takes its value from the preset, and the preset left out
+   * is the default preset of the method. An entry for another method than the one of `--tree-builder` is an error. The
+   * value of the command line replaces the whole `tree_builder_params` map of a config file. Requires
+   * `--tree-builder`.
+   */
+  tree_builder_params?: TreeBuilderParams;
+  /**
+   * Path to output the tree that `--build-tree` built, in Newick format
+   *
+   * TreeTime writes the tree as soon as the build ends, with the branch lengths of the method, before the command
+   * changes it. The file holds the tree that the command then reads as its input tree. Requires `--build-tree`.
+   */
+  output_inferred_tree_nwk?: string;
   /**
    * Newick dialect of the tree inputs (the tree and the reference topology)
    *
@@ -4844,6 +5278,12 @@ export type OptimizeConfig = {
    * Aggregate used to map a subtree to a target-order position.
    */
   topology_order_aggregate?: TopologyOrderTargetAggregateArg;
+  /**
+   * Random seed
+   *
+   * Without a seed, a run with a random step draws one and logs it, so the run can be reproduced.
+   */
+  seed?: number;
 };
 
 export type PruneOutputSelection = 'all' | 'nwk' | 'nexus' | 'auspice' | 'mat-pb' | 'mat-json' | 'graph-json' | 'dot';
@@ -5065,6 +5505,157 @@ export type PruneConfig = {
    * Aggregate used to map a subtree to a target-order position.
    */
   topology_order_aggregate?: TopologyOrderTargetAggregateArg;
+};
+
+export type BuildOutputSelection = 'all' | 'nwk' | 'nexus' | 'auspice' | 'mat-pb' | 'mat-json' | 'graph-json' | 'dot';
+
+/**
+ * Build a tree from an alignment
+ */
+export type BuildConfig = {
+  /**
+   * Aligned FASTA input: one alignment item per flag
+   *
+   * An item is a path, or a YAML or JSON map with the keys `path` (the FASTA file), `name` (the alignment label in
+   * partition names and messages), `annotation` (a GFF3 file with the CDSs of the alignment) or `reading_frame` (1, 2
+   * or 3), and `partitions` (a preset or a list of partition rules), for example `-a '{path: aln.fasta.xz, name:
+   * sc2}'`. Items are numbered by their position in the list (1, 2, ...); an item without `partitions` is one
+   * partition. `ancestral`, `optimize` and `timetree` read `annotation`, `reading_frame` and `partitions`; the other
+   * commands take only `path` and `name`. `--dry-run` lists the partitions that the items give. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read
+   * uncompressed input from standard input (stdin); `-` may appear at most once.
+   */
+  alignment?: Array<AlignmentItem>;
+  /**
+   * Alphabet of the sequences
+   *
+   * `nuc` (default): nucleotides A, C, G and T, with the IUPAC ambiguity codes and `N` for an unknown base. `aa`: the
+   * 20 amino acids and the stop codon `*` as a 21st state, with `X` for an unknown residue. `aa-no-stop`: the 20
+   * amino acids without a state for the stop codon.
+   */
+  alphabet?: AlphabetName;
+  /**
+   * Method that builds the tree from the alignment
+   *
+   * Every tree build requires a method.
+   */
+  tree_builder?: TreeBuildMethod;
+  /**
+   * Parameters of the tree-building method, as a JSON or YAML map
+   *
+   * The map holds one entry for the method of `--tree-builder`, named after the method, with an optional `preset` and
+   * the fields of the method, for example `--tree-builder iqtree --tree-builder-params '{"iqtree": {"preset":
+   * "thorough", "initial_trees": 20}}'`. Each field left out takes its value from the preset, and the preset left out
+   * is the default preset of the method. An entry for another method than the one of `--tree-builder` is an error. The
+   * value of the command line replaces the whole `tree_builder_params` map of a config file. Requires
+   * `--tree-builder`.
+   */
+  tree_builder_params?: TreeBuilderParams;
+  /**
+   * How to handle the gap characters of the input sequences
+   *
+   * `only-terminal` (default, as in TreeTime 0.x): replace the leading and trailing gaps of each sequence with the
+   * unknown character of the alphabet (`N` or `X`). `all`: replace every gap with the unknown character. `none`: keep
+   * every gap.
+   */
+  gap_fill?: GapFill;
+  /**
+   * Folder that receives the default outputs of the command
+   *
+   * Writes the default outputs of the command as `<dir>/<command>.<ext>`. `--output-selection` restricts the outputs
+   * that the folder receives. The per-file flags (`--output-*`) override or supplement the files of the folder.
+   *
+   * An output that the run has no data for is skipped without a message, for example the substitution model of a run
+   * that fits none. A per-file flag for such an output fails.
+   *
+   * Every output path follows these rules. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` writes a compressed
+   * file. The compression level is 2, unless the environment variable `GZ_COMPRESSION`, `BZ2_COMPRESSION`,
+   * `XZ_COMPRESSION`, or `ZST_COMPRESSION` sets another level. `.gz`, `.xz`, and `.zst` compress with all `--jobs`
+   * threads. `.bz2` compresses with one thread and is much slower to write and to read than the other formats. The
+   * path `-` of a per-file flag writes the output uncompressed to standard output. Missing parent folders are
+   * created.
+   *
+   * Table outputs choose the delimiter by the extension of their path: `.tsv` writes tabs and `.csv` commas, also
+   * before a compression suffix (`dates.tsv.gz`); `-` writes tabs to standard output. Default names use `.tsv`.
+   *
+   * With several `--alignment` files, the outputs that carry sequence positions are written once per file:
+   * reconstructed sequences, the augur node data of `ancestral`, Auspice, UShER MAT, Nexus, and Newick with
+   * `--newick-annotations` other than `plain`, also for the divergence trees of `timetree`. Files are numbered 1, 2, ... in the order of the `--alignment` list.
+   * Their default names carry the number after the command name (`<dir>/<command>.1.<ext>`), and the file name of a
+   * per-file flag for such an output must contain `{alignment}`, which is replaced by the number. Other tree outputs
+   * with `{alignment}` in their file name are also written once per file.
+   *
+   * The outputs written once per CDS, such as the reconstructed amino-acid sequences, take the placeholder `{cds}`
+   * or `%GENE` in the file name of their per-file flag, which is replaced by the name of the CDS. The placeholder is
+   * required when more than one CDS is reconstructed; folder names are used as given.
+   */
+  output_all?: string;
+  /**
+   * Node comments of the Newick outputs: `plain`, `beast`, or `nhx`.
+   *
+   * `plain` writes no comments. `beast` writes a comment such as
+   * `[&mutations="A45G,G136T",date=2016.45]` after each node, and `nhx` writes the same values as
+   * `[&&NHX:key=value]`. The comments hold the mutations on the branch above the node, its date,
+   * and its inferred trait value, as far as the command infers them. Nexus outputs always carry
+   * `beast` comments, which FigTree reads.
+   */
+  newick_annotations?: NewickAnnotationsArg;
+  /**
+   * Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.
+   *
+   * When unset, each branch length is written in full precision, as the shortest text that reads back to the same
+   * number, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller
+   * value writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals.
+   */
+  branch_length_digits?: number;
+  /**
+   * Path to output Newick tree file.
+   *
+   * `--newick-annotations` sets the node comments.
+   */
+  output_tree_nwk?: string;
+  /**
+   * Path to output Nexus tree file.
+   *
+   * The nodes carry BEAST comments (`[&mutations="A45G,G136T",date=2016.45]`).
+   */
+  output_tree_nexus?: string;
+  /**
+   * Path to output Auspice v2 JSON tree file.
+   */
+  output_tree_auspice?: string;
+  /**
+   * Path to output UShER MAT protobuf tree file.
+   */
+  output_tree_mat_pb?: string;
+  /**
+   * Path to output UShER MAT JSON tree file.
+   */
+  output_tree_mat_json?: string;
+  /**
+   * Path to output internal graph JSON tree file.
+   */
+  output_tree_graph_json?: string;
+  /**
+   * Path to output Graphviz DOT tree file.
+   */
+  output_tree_dot?: string;
+  /**
+   * List of outputs to produce with `--output-all`.
+   *
+   * Restricts which outputs `--output-all` writes. Special value `all` expands to every output available for this
+   * command. Requires `--output-all`. Per-file flags are always honored regardless of this selection.
+   *
+   * A selected output that the run has no data for is skipped without a message, for example the substitution
+   * model of a run that fits none. A per-file flag for such an output fails. An output that the settings rule
+   * out fails in both forms, for example the sequences of `timetree --branch-length-mode input`.
+   */
+  output_selection?: Array<BuildOutputSelection>;
+  /**
+   * Random seed
+   *
+   * Without a seed, a run with a random step draws one and logs it, so the run can be reproduced.
+   */
+  seed?: number;
 };
 
 /**
@@ -5559,6 +6150,80 @@ export type RunRecordClock = {
   command: 'clock';
 };
 
+export type RunRecordBuild = {
+  /**
+   * Identifier of the run, also the name of its folder.
+   */
+  id: JobId;
+  /**
+   * Title shown in run lists: `Run <local date and time of creation>` until the user renames the run.
+   */
+  title: string;
+  /**
+   * State of the run.
+   */
+  status: RunStatus;
+  /**
+   * Whether the run is pinned in run lists.
+   */
+  pinned: boolean;
+  /**
+   * Time the run was created.
+   */
+  created_at: string;
+  /**
+   * Time the computation started.
+   */
+  started_at?: string;
+  /**
+   * Time the run ended.
+   */
+  finished_at?: string;
+  /**
+   * Duration of the computation, in seconds.
+   */
+  duration_seconds?: number;
+  /**
+   * Version of TreeTime that ran the command.
+   */
+  treetime_version: string;
+  /**
+   * Input files the run read.
+   */
+  inputs: Array<RunInput>;
+  /**
+   * SHA-256 of the canonical resolved configuration, with each input path replaced by that input's SHA-256 and output
+   * paths removed. Two runs with equal hashes used the same settings on the same input contents.
+   */
+  config_hash?: string;
+  /**
+   * Setting keys whose values differ from the command defaults, as dot-separated key paths.
+   */
+  changed_settings: Array<string>;
+  /**
+   * Key results of a finished run, for run lists.
+   */
+  headline: RunHeadline;
+  /**
+   * Files the run wrote, with paths relative to the run's `out/` folder.
+   */
+  output_files: Array<OutputFile>;
+  /**
+   * Warnings of the run, in the order raised. A run that failed keeps the warnings raised before the failure.
+   */
+  warnings: Array<RunWarning>;
+  /**
+   * Notes of the annotation reader, for each alignment item that names an annotation.
+   */
+  annotation_notes?: Array<AnnotationNotes>;
+  /**
+   * The error of a failed run.
+   */
+  error?: RunError;
+  config: BuildConfig;
+  command: 'build';
+};
+
 /**
  * Model of one partition: a set of sites of one alignment file.
  */
@@ -5591,6 +6256,11 @@ export type CommandResultsOptimize = {
 
 export type CommandResultsPrune = {
   command: 'prune';
+  data: TreeSummary;
+};
+
+export type CommandResultsBuild = {
+  command: 'build';
   data: TreeSummary;
 };
 
@@ -5782,6 +6452,10 @@ export type TerminalEventError = {
    * The errors that caused `message`, outermost first.
    */
   causes: Array<string>;
+  /**
+   * What kind of failure ended the job.
+   */
+  kind: RunErrorKind;
   status: 'error';
 };
 
@@ -5943,6 +6617,76 @@ export type ExamplesDownloadFailed = {
   state: 'failed';
 };
 
+/**
+ * One rate for all sites.
+ */
+export type IqtreeRatesNone = {
+  kind: 'none';
+};
+
+/**
+ * Rates of a discrete gamma distribution (`+G`).
+ */
+export type IqtreeRatesGamma = {
+  /**
+   * Number of rate categories.
+   */
+  categories?: number;
+  kind: 'gamma';
+};
+
+/**
+ * Rates and weights free of a distribution, the FreeRate model (`+R`).
+ */
+export type IqtreeRatesFreeRate = {
+  /**
+   * Number of rate categories.
+   */
+  categories?: number;
+  kind: 'free-rate';
+};
+
+/**
+ * After 100 iterations in a row that find no better tree, the rule of IQ-TREE.
+ */
+export type IqtreeStopNoImprovement = {
+  kind: 'no-improvement';
+};
+
+/**
+ * After a fixed number of iterations (IQ-TREE `-n`).
+ */
+export type IqtreeStopFixed = {
+  /**
+   * Number of search iterations.
+   */
+  iterations: number;
+  kind: 'fixed';
+};
+
+/**
+ * One rate for all sites (FastTree `-nocat`).
+ */
+export type FasttreeRatesNone = {
+  kind: 'none';
+};
+
+/**
+ * CAT approximation: each site takes the rate of one of a fixed number of categories (FastTree `-cat`).
+ */
+export type FasttreeRatesCat = {
+  /**
+   * Number of rate categories.
+   */
+  categories?: number;
+  /**
+   * After the search, rescale the branch lengths to a discrete gamma distribution of rates with the same number of
+   * categories (FastTree `-gamma`).
+   */
+  gamma?: boolean;
+  kind: 'cat';
+};
+
 export type HealthData = {
   body?: never;
   path?: never;
@@ -6005,6 +6749,9 @@ export type VersionErrors = {
 export type VersionError = VersionErrors[keyof VersionErrors];
 
 export type VersionResponses = {
+  /**
+   * Version of TreeTime and the tree-building methods that this build provides.
+   */
   200: VersionInfo;
 };
 

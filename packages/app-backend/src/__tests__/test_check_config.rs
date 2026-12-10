@@ -219,7 +219,7 @@ pub(crate) mod tests {
     };
     assert_eq!(
       (
-        format!("invalid configuration: `{value}` is not a valid value"),
+        format!("invalid configuration: method_anc: `{value}` is not a valid value"),
         vec!["config::enum".to_owned()],
         vec![Some(expected_help.to_owned())],
       ),
@@ -351,7 +351,10 @@ pub(crate) mod tests {
     let CheckConfigResponse::Invalid { message, .. } = response else {
       panic!("expected an invalid config, got {response:?}");
     };
-    assert_eq!("invalid configuration: null is not of type \"number\"", message);
+    assert_eq!(
+      "invalid configuration: clock_rate: null is not of type \"number\"",
+      message
+    );
   }
 
   #[test]
@@ -469,7 +472,7 @@ pub(crate) mod tests {
     let result = from_json_value::<CheckConfigRequest>(&json!({ "command": "transmission", "text": "" }));
     assert_error!(
       result,
-      "When converting a JSON value: Unexpected: unknown variant `transmission` of AppCommand, expected one of `timetree`, `clock`, `ancestral`, `homoplasy`, `mugration`, `optimize`, `prune`"
+      "When converting a JSON value: Unexpected: unknown variant `transmission` of AppCommand, expected one of `timetree`, `clock`, `ancestral`, `homoplasy`, `mugration`, `optimize`, `prune`, `build`"
     );
   }
 
