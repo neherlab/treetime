@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/neherlab/treetime/rust/packages/schemas/input-config-timetree.schema.json
+
+# Time tree on a tree that CMAPLE builds from the alignment (ebola/362).
+#
+# Run from any folder; relative paths in this file resolve from its folder, and
+# `--output-all` chooses the output folder. From the repository root:
+#   treetime timetree --config data/ebola/362/timetree-cmaple.yaml --output-all tmp/examples/ebola/362/timetree-cmaple
+#
+# `timetree` builds the tree of 362 Ebola virus genomes with CMAPLE under the
+# GTR model, then estimates the clock rate, reroots the tree, and dates every
+# node. `--output-all` also writes the tree as built, `timetree.inferred.nwk`.
+
+metadata: "metadata.tsv"
+alignment:
+  - "aln.fasta.xz"
+
+build_tree: true
+tree_builder: "cmaple"
+tree_builder_params:
+  cmaple:
+    model: "gtr"
+
+seed: 42

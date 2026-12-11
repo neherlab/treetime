@@ -2,7 +2,7 @@
   "files": [
     {
       "path": "README.md",
-      "size": 48721
+      "size": 49229
     },
     {
       "path": "dengue/100/README.md",
@@ -209,6 +209,10 @@
       "size": 800
     },
     {
+      "path": "ebola/362/build-iqtree.yaml",
+      "size": 893
+    },
+    {
       "path": "ebola/362/clock.yaml",
       "size": 730
     },
@@ -239,6 +243,10 @@
     {
       "path": "ebola/362/prune-collapse.yaml",
       "size": 834
+    },
+    {
+      "path": "ebola/362/timetree-cmaple.yaml",
+      "size": 877
     },
     {
       "path": "ebola/362/timetree-dense.yaml",
@@ -3269,6 +3277,21 @@
       }
     },
     {
+      "path": "ebola/362/build-iqtree.yaml",
+      "command": "build",
+      "title": "Tree of 362 Ebola virus genomes, built by IQ-TREE (ebola/362).",
+      "folder": "ebola/362",
+      "content": "# yaml-language-server: $schema=https://raw.githubusercontent.com/neherlab/treetime/rust/packages/schemas/input-config-build.schema.json\n\n# Tree of 362 Ebola virus genomes, built by IQ-TREE (ebola/362).\n#\n# Run from any folder; relative paths in this file resolve from its folder, and\n# `--output-all` chooses the output folder. From the repository root:\n#   treetime build --config data/ebola/362/build-iqtree.yaml --output-all tmp/examples/ebola/362/build-iqtree\n#\n# `build` reads the alignment and writes the maximum-likelihood tree that\n# IQ-TREE finds with the search settings of the Nextstrain SARS-CoV-2 workflow\n# and the GTR+F+G4 model.\n\nalignment:\n  - \"aln.fasta.xz\"\n\ntree_builder: \"iqtree\"\ntree_builder_params:\n  iqtree:\n    preset: \"thorough\"\n    model:\n      substitution: \"gtr\"\n      empirical_frequencies: true\n      rates:\n        kind: \"gamma\"\n        categories: 4\n\nseed: 42\n",
+      "inputs": {
+        "alignment": [
+          {
+            "path": "ebola/362/aln.fasta.xz",
+            "pointer": "/alignment/0"
+          }
+        ]
+      }
+    },
+    {
       "path": "ebola/362/clock.yaml",
       "command": "clock",
       "title": "Root-to-tip regression with the default settings (ebola/362).",
@@ -3390,6 +3413,27 @@
           {
             "path": "ebola/362/tree.nwk",
             "pointer": "/tree"
+          }
+        ]
+      }
+    },
+    {
+      "path": "ebola/362/timetree-cmaple.yaml",
+      "command": "timetree",
+      "title": "Time tree on a tree that CMAPLE builds from the alignment (ebola/362).",
+      "folder": "ebola/362",
+      "content": "# yaml-language-server: $schema=https://raw.githubusercontent.com/neherlab/treetime/rust/packages/schemas/input-config-timetree.schema.json\n\n# Time tree on a tree that CMAPLE builds from the alignment (ebola/362).\n#\n# Run from any folder; relative paths in this file resolve from its folder, and\n# `--output-all` chooses the output folder. From the repository root:\n#   treetime timetree --config data/ebola/362/timetree-cmaple.yaml --output-all tmp/examples/ebola/362/timetree-cmaple\n#\n# `timetree` builds the tree of 362 Ebola virus genomes with CMAPLE under the\n# GTR model, then estimates the clock rate, reroots the tree, and dates every\n# node. `--output-all` also writes the tree as built, `timetree.inferred.nwk`.\n\nmetadata: \"metadata.tsv\"\nalignment:\n  - \"aln.fasta.xz\"\n\nbuild_tree: true\ntree_builder: \"cmaple\"\ntree_builder_params:\n  cmaple:\n    model: \"gtr\"\n\nseed: 42\n",
+      "inputs": {
+        "alignment": [
+          {
+            "path": "ebola/362/aln.fasta.xz",
+            "pointer": "/alignment/0"
+          }
+        ],
+        "metadata": [
+          {
+            "path": "ebola/362/metadata.tsv",
+            "pointer": "/metadata"
           }
         ]
       }

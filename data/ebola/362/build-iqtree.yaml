@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/neherlab/treetime/rust/packages/schemas/input-config-build.schema.json
+
+# Tree of 362 Ebola virus genomes, built by IQ-TREE (ebola/362).
+#
+# Run from any folder; relative paths in this file resolve from its folder, and
+# `--output-all` chooses the output folder. From the repository root:
+#   treetime build --config data/ebola/362/build-iqtree.yaml --output-all tmp/examples/ebola/362/build-iqtree
+#
+# `build` reads the alignment and writes the maximum-likelihood tree that
+# IQ-TREE finds with the search settings of the Nextstrain SARS-CoV-2 workflow
+# and the GTR+F+G4 model.
+
+alignment:
+  - "aln.fasta.xz"
+
+tree_builder: "iqtree"
+tree_builder_params:
+  iqtree:
+    preset: "thorough"
+    model:
+      substitution: "gtr"
+      empirical_frequencies: true
+      rates:
+        kind: "gamma"
+        categories: 4
+
+seed: 42
