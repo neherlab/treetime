@@ -4,7 +4,7 @@
 
 ## Location
 
-[`packages/treetime-graph/src/graph_ops.rs#L42-L60`](../../packages/treetime-graph/src/graph_ops.rs#L42-L60)
+[`packages/treetime-graph/src/graph_ops.rs#L40-L71`](../../packages/treetime-graph/src/graph_ops.rs#L40-L71)
 
 ## Impact
 

@@ -1,6 +1,6 @@
 # Tree builder has no rule to choose between a distance start and placement
 
-The prototype tree builder can start from sequential placement or from neighbor joining (`InitialTree` in [`packages/treetime/src/build/pipeline.rs#L64`](../../packages/treetime/src/build/pipeline.rs#L64)). The user picks the start. No rule chooses it from the data.
+The native tree builder starts from sequential placement (`--tree-builder native-parsimony`) or from neighbor joining (`--tree-builder native-nj`), in [`packages/treetime/src/build/pipeline.rs`](../../packages/treetime/src/build/pipeline.rs). The user picks the start. No rule chooses it from the data.
 
 ## Evidence
 
@@ -17,7 +17,7 @@ The crossover lies between 0.049 and 0.121, with only one dataset above it.
 
 ## Impact
 
-Without a rule, a default command either leaves Lassa-like data about 3% above the reference tree or pays the cubic cost of neighbor joining on low-divergence data.
+Without a rule, the user's pick either leaves Lassa-like data about 3% above the reference tree or pays the cubic cost of neighbor joining on low-divergence data.
 
 ## Fix
 

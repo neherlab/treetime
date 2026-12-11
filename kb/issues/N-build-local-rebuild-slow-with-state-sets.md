@@ -4,9 +4,15 @@ Since queries carry state sets, every local rebuild computes the plurality sets 
 
 ## Location
 
-`fn best_local_tree()`: [`packages/treetime/src/build/rebuild.rs#L130-L194`](../../packages/treetime/src/build/rebuild.rs#L130-L194), which calls `fn Mat.plurality_sets()` per pseudo-leaf.
+`fn best_local_tree()`: [`packages/treetime/src/build/rebuild.rs#L154-L211`](../../packages/treetime/src/build/rebuild.rs#L154-L211), which calls `fn Mat.plurality_sets()` per pseudo-leaf.
 
 ## Fix
 
 - Cache the plurality sets per node, and invalidate them only on splice
 - In later rounds, rebuild only the balls that contain a node changed since the previous round
+
+## One thread
+
+The SPR rounds (`packages/treetime/src/build/spr.rs`) and the local rebuilds (`fn rebuild_round()` in `packages/treetime/src/build/rebuild.rs`) run on one thread, so `-j` does not shorten the longest phase of the native methods. Each tried ball also re-encodes up to `rebuild_max_leaves` leaves from their full sequences and copies the full-length reference, and `fn refine_mat()` in `packages/treetime/src/build/pipeline.rs` encodes every query again after each Fitch refresh: work that grows with the genome length in every round.
+
+Measured with a development release build on omega with 20 threads, seed 1: the native-parsimony search takes 54.0 s on `sc2/5100` (4 refinement rounds) and 39.6 s on `mpox/clade-ii/2000` (3 rounds). A parallel refinement must keep the same tree for the same seed and thread count.

@@ -6,7 +6,7 @@ The join search itself is no longer cubic. With top hits ($m \approx \sqrt n$, F
 
 ## Location
 
-- `fn jc_distances()`: [`packages/treetime/src/build/nj.rs#L12-L29`](../../packages/treetime/src/build/nj.rs#L12-L29), which fills the full $n \times n$ matrix
+- `fn jc_distances()`: [`packages/treetime/src/build/nj.rs#L17-L43`](../../packages/treetime/src/build/nj.rs#L17-L43), which fills the full $n \times n$ matrix
 - `fn neighbor_joining()` in the same file, which updates that matrix in place
 
 ## Impact
@@ -21,3 +21,8 @@ Options from [kb/proposals/native-parsimony-tree-builder.md](../proposals/native
 - Neighbor joining on a subsample, then placement of the remaining samples. Untested
 
 Any replacement needs a test against the current implementation on an additive metric, where neighbor joining recovers the true tree.
+
+## Size check and duplicate work
+
+- Nothing checks the number of samples before the allocation: a build that cannot fit reads the alignment, encodes every sample, and then fails on the allocation of $8n^2$ bytes. In the browser the limit is 4 GiB, so the matrix alone fails at about 23,000 samples. A check of $8n^2$ against the available memory before the build gives the error at once, with the needed size
+- `fn jc_distances()` computes both $(i, j)$ and $(j, i)$, twice the work of the symmetric half

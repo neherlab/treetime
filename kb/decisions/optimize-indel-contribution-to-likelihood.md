@@ -14,6 +14,8 @@ The Poisson model adds $\log P(k \mid \mu t)$ to the edge log-likelihood, where 
 
 Low for most datasets. Indels are rare in typical viral phylogenetics. The effect is visible on branches where the only signal of divergence is an indel event, and on optimize-loop convergence diagnostics for indel-bearing runs. The contribution is a no-op only when all partitions report zero indels.
 
+On alignments of partial genomes the term counts gap runs as deletions and halved the clock rate of built `ebola/362` and `sc2/5100` trees ([kb/issues/M-optimize-indel-term-counts-gap-runs-as-deletions.md](../issues/M-optimize-indel-term-counts-gap-runs-as-deletions.md)); `--no-indels` excludes it.
+
 ## Implementation
 
 - `optimize/indel.rs`: Poisson log-likelihood, derivatives, global rate estimation

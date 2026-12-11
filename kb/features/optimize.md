@@ -4,7 +4,7 @@ v0 has no standalone optimize command. `TreeAnc.optimize_tree()` and `optimize_t
 
 ## Standalone Command (v1-only)
 
-- [x] `optimize` command with `--tree`, `--alignment`, `--output-all`
+- [x] `optimize` command with `--tree`, `--alignment`, `--output-all`; `--build-tree` builds the tree from the alignment instead of `--tree` (v1 only)
 - [x] Dense or sparse partition setup, one partition per `--alignment` item or per partition of its `partitions` rules, selected by `--representation` for the whole run
 - [x] Several partitions share the branch lengths, with one relative rate per partition (`--partition-rates`, only with two or more partitions, default `estimate`: a rate step and a site-weighted normalization after each iteration; `equal` fixes every rate at 1; all rates normalized once before the first iteration when any partition has the model `infer`) and one indel rate per file in one combined Poisson term, with the indel events of a split file counted once ([kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md))
 - [x] Short-branch floors use the total length of all files

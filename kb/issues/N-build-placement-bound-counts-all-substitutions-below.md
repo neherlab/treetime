@@ -4,7 +4,7 @@ The branch-and-bound placement prunes the subtree of $v$ when $c(v) - d(v)$ is n
 
 ## Location
 
-`fn Mat.depth_below()` and `fn Mat.raise_depth()`: [`packages/treetime/src/build/mat.rs#L84-L105`](../../packages/treetime/src/build/mat.rs#L84-L105), used by the search in [`packages/treetime/src/build/placement.rs`](../../packages/treetime/src/build/placement.rs)
+`fn Mat.depth_below()` and `fn Mat.raise_depth()`: [`packages/treetime/src/build/mat.rs#L86-L107`](../../packages/treetime/src/build/mat.rs#L86-L107), used by the search in [`packages/treetime/src/build/placement.rs`](../../packages/treetime/src/build/placement.rs)
 
 ## Impact
 

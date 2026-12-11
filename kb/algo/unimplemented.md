@@ -222,14 +222,6 @@ v1: the CLI rejects the TreeTime 0.x flag `--n-branches-posterior` as not availa
 
 ---
 
-## Tree Inference from Alignment
-
-When no input tree is provided, infer a phylogenetic tree from the alignment. v0 has no tree builder of its own: `fn tree_inference()` calls the external programs IQ-TREE, FastTree, and RAxML as subprocesses, in that order ([`packages/legacy/treetime/treetime/utils.py#L410-L452`](../../packages/legacy/treetime/treetime/utils.py#L410-L452)).
-
-v1: the `timetree` and `clock` commands declare `--tree` as optional and stop with the required-arguments error when it is missing ([`packages/app-commands/src/commands/timetree/args.rs#L285-L295`](../../packages/app-commands/src/commands/timetree/args.rs#L285-L295), [`packages/app-commands/src/commands/clock/args.rs#L85-L94`](../../packages/app-commands/src/commands/clock/args.rs#L85-L94)). Methods and open design decisions: [kb/reports/feat-tree-infer.md](../reports/feat-tree-infer.md).
-
----
-
 ## Timetree Output: Plots
 
 Diagnostic visualizations: root-to-tip regression scatter plot and time-scaled phylogenetic tree. v1 has no `--plot-rtt` and `--plot-tree` flags until the plots exist.

@@ -6,7 +6,7 @@ At the same time, large polytomies push about a third of the balls of radius 5 o
 
 ## Location
 
-`fn Ball::around()`: [`packages/treetime/src/build/rebuild.rs#L38-L71`](../../packages/treetime/src/build/rebuild.rs#L38-L71)
+`fn Ball::around()`: [`packages/treetime/src/build/rebuild.rs#L46-L79`](../../packages/treetime/src/build/rebuild.rs#L46-L79)
 
 ## Impact
 

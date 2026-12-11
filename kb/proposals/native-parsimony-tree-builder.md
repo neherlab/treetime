@@ -2,7 +2,7 @@
 
 ## Motivation
 
-Every v1 command that needs a tree requires `--tree` ([kb/issues/M-timetree-tree-inference-unimplemented.md](../issues/M-timetree-tree-inference-unimplemented.md)). [kb/reports/feat-tree-infer.md](../reports/feat-tree-infer.md) surveyed tree building and recommended a native builder for low-divergence data: parsimony placement on a mutation-annotated tree (MAT), parsimony rearrangement, and then the existing `optimize` and `timetree` steps. A research prototype now exists on the branch `tree-builder` (`packages/treetime/src/build/`, about 3900 lines). [kb/reports/feat-tree-infer-prototype.md](../reports/feat-tree-infer-prototype.md) reports its measurements.
+Every v1 command that needs a tree requires `--tree`. [kb/reports/feat-tree-infer.md](../reports/feat-tree-infer.md) surveyed tree building and recommended a native builder for low-divergence data: parsimony placement on a mutation-annotated tree (MAT), parsimony rearrangement, and then the existing `optimize` and `timetree` steps. A research prototype now exists on the branch `tree-builder` (`packages/treetime/src/build/`, about 3900 lines). [kb/reports/feat-tree-infer-prototype.md](../reports/feat-tree-infer-prototype.md) reports its measurements.
 
 This proposal turns the prototype's findings into a design for a production builder. It covers:
 
@@ -415,9 +415,15 @@ Actionable items from this proposal:
 - [M-build-no-rule-to-choose-distance-or-placement-start.md](../issues/M-build-no-rule-to-choose-distance-or-placement-start.md)
 - [M-build-rebuild-radius-in-branches-misses-ladder-errors.md](../issues/M-build-rebuild-radius-in-branches-misses-ladder-errors.md)
 - [M-build-search-stuck-above-reference-on-divergent-data.md](../issues/M-build-search-stuck-above-reference-on-divergent-data.md)
-- [M-build-least-squares-root-differs-on-built-sc2-tree.md](../issues/M-build-least-squares-root-differs-on-built-sc2-tree.md)
+- [M-build-native-parsimony-sc2-tree-gives-low-clock-rate.md](../issues/M-build-native-parsimony-sc2-tree-gives-low-clock-rate.md)
 - [N-build-local-rebuild-slow-with-state-sets.md](../issues/N-build-local-rebuild-slow-with-state-sets.md)
 - [N-build-placement-bound-counts-all-substitutions-below.md](../issues/N-build-placement-bound-counts-all-substitutions-below.md)
 - [N-graph-add-edge-linear-in-polytomy-size.md](../issues/N-graph-add-edge-linear-in-polytomy-size.md)
+- [N-build-native-placement-reports-no-support-values.md](../issues/N-build-native-placement-reports-no-support-values.md)
+- [N-build-no-incremental-placement-onto-a-saved-tree.md](../issues/N-build-no-incremental-placement-onto-a-saved-tree.md)
+- [N-build-holds-the-whole-alignment-in-memory.md](../issues/N-build-holds-the-whole-alignment-in-memory.md)
+- [N-build-moves-miss-root-states-absent-from-children.md](../issues/N-build-moves-miss-root-states-absent-from-children.md)
+- [N-build-cold-annealing-start-untested-on-simulations.md](../issues/N-build-cold-annealing-start-untested-on-simulations.md)
+- [N-build-timetree-on-built-trees-unchecked-across-datasets.md](../issues/N-build-timetree-on-built-trees-unchecked-across-datasets.md)
 
-The command, the fallback for a missing `--tree`, and the decision on the entry point are tracked in [M-timetree-tree-inference-unimplemented.md](../issues/M-timetree-tree-inference-unimplemented.md).
+The production builder resolved the command (`treetime build`), the opt-in `--build-tree` instead of a fallback for a missing `--tree`, and the entry point.
