@@ -11,6 +11,113 @@ The main difference between different workflows are whether they
 
 `homoplasy` and `mugration` are thin wrappers around ancestral reconstruction.
 
+## Tree building
+
+`timetree`, `ancestral`, `homoplasy`, and `optimize` read their tree with `--tree`. With `--build-tree` they build it
+from the sequences of `--alignment` instead, in the same process, and continue with that tree. `treetime build` builds
+a tree and writes it, without a further analysis. `clock` and `mugration` take no alignment to build from: build the
+tree with `treetime build` and give it with `--tree`.
+
+```sh
+treetime build --alignment aln.fasta --tree-builder native-parsimony --output-tree-nwk tree.nwk
+treetime timetree --build-tree --alignment aln.fasta --tree-builder iqtree --metadata metadata.tsv --output-all out/
+```
+
+Several `--alignment` files are joined by sample name for the build; each file must hold the same samples. The built
+tree passes through Newick and enters the command as an input tree would, so a run with `--build-tree` gives the same
+result as `treetime build` followed by `--tree` with the same `--seed`. The built tree keeps the branch lengths of the
+method: maximum-likelihood branch lengths for `cmaple`, `iqtree`, and `fasttree`, and for the native methods the number
+of mutations on the branch divided by the alignment length. `treetime optimize --build-tree` gives the built tree
+TreeTime's maximum-likelihood branch lengths. `--build-tree` keeps the root that the method returns, so it cannot be
+combined with `--keep-root`, and it cannot be combined with `--tree`, `--segment-trees`, `--segment-alignments`, or
+`--allow-missing-sequences`.
+
+### Methods
+
+Every tree build requires `--tree-builder` with one of these methods:
+
+| Method             | Program                     | Presets                    |
+| ------------------ | --------------------------- | -------------------------- |
+| `native-parsimony` | TreeTime                    | `default`                  |
+| `native-nj`        | TreeTime                    | `default`                  |
+| `cmaple`           | CMAPLE, maximum likelihood  | `default`                  |
+| `iqtree`           | IQ-TREE, maximum likelihood | `fast`, `thorough`, `full` |
+| `fasttree`         | FastTree, approximately ML  | `default`                  |
+
+- `native-parsimony` places the samples one by one at their most parsimonious position, then refines the tree by
+  subtree pruning and regrafting
+- `native-nj` builds a starting tree by neighbor joining on Jukes-Cantor distances, then refines it as
+  `native-parsimony` does
+- `iqtree` presets: `fast` is the default of `augur tree`, `thorough` the setting of the Nextstrain SARS-CoV-2 workflow,
+  `full` the default of IQ-TREE
+
+`cmaple`, `iqtree`, and `fasttree` are available when the build of TreeTime has the archives of these libraries;
+`native-parsimony` and `native-nj` are always available.
+
+### Choosing a method
+
+TreeTime runs the named method on every alignment. Each method built nine datasets of the TreeTime repository with seed
+1, and `timetree` dated each built tree; the table gives the relative error of the clock rate against the dated
+reference tree of the dataset:
+
+| Method             | Within 0.03 of the reference clock rate                     | Larger errors or failures                                                     |
+| ------------------ | ----------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `native-parsimony` | mpox, ebola, zika, RSV, flu, dengue, TB                     | SARS-CoV-2 (0.30), Lassa (1.84)                                               |
+| `native-nj`        | mpox, ebola, zika, RSV, flu, dengue, TB                     | SARS-CoV-2 (0.12), Lassa (0.27)                                               |
+| `cmaple`           | ebola, zika, flu                                            | RSV (0.043), SARS-CoV-2 (0.49), TB (0.24); fails on mpox; over 30 min on dengue and Lassa |
+| `iqtree`           | ebola, zika, RSV, flu, dengue, Lassa, TB                    | SARS-CoV-2 (0.13, one seed in three gives a third of the rate); over 30 min on mpox |
+| `fasttree`         | ebola, zika, flu, dengue, TB                                | RSV (0.12), Lassa (0.12); over 30 min on SARS-CoV-2                           |
+
+The datasets range from 86 to 5,100 sequences and from 216 to 197,209 sites; several reference trees are IQ-TREE trees,
+which favors `iqtree`. The root dates follow the clock rates, except on Lassa, where every method places the root 16
+years or more from the reference date. The times are from 8 threads on one workstation.
+
+### Parameters
+
+`--tree-builder-params` takes a JSON or YAML map with one entry, named after the method of `--tree-builder`. The entry
+holds an optional `preset` and the fields of the method; each field left out takes its value from the preset:
+
+```sh
+treetime build --alignment aln.fasta --tree-builder iqtree \
+  --tree-builder-params '{"iqtree": {"preset": "thorough", "initial_trees": 20}}' --output-tree-nwk tree.nwk
+```
+
+| Method             | Fields                                                                                                         |
+| ------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `native-parsimony` | `order`, `batch_size`, `spr_rounds`, `fitch_refresh`, `rebuild_radius`, `rebuild_max_leaves`, `rebuild_orders` |
+| `native-nj`        | `top_hits_factor`, `spr_rounds`, `fitch_refresh`, `rebuild_radius`, `rebuild_max_leaves`, `rebuild_orders`     |
+| `cmaple`           | `model`                                                                                                        |
+| `iqtree`           | `model`, `initial_trees`, `stop`, `model_epsilon`, `polytomies`                                                |
+| `fasttree`         | `model`, `rates`                                                                                               |
+
+The `--help` text and the JSON schema of the config file (`treetime schema write`) describe each field with its range. An
+entry for another method than the one of `--tree-builder` is an error. In a config file, the same map is the value of
+`tree_builder_params`; a value on the command line replaces the map of the file.
+
+The seed of `--seed` drives the build. With `native-parsimony`, `native-nj`, `cmaple`, and `fasttree`, the same input,
+settings, seed, and number of `--jobs` give the same tree. `iqtree` can give another tree on a rerun.
+
+### Outputs
+
+`--output-inferred-tree-nwk <path>` writes the built tree in Newick format, with the branch lengths of the method, as soon
+as the build ends, before the command changes it. `--output-all` writes it as `<command>.inferred.nwk`. The flag requires
+`--build-tree`.
+
+The node data of `timetree`, `ancestral`, and `optimize` (`--output-node-data`) holds a `tree_build` entry with the
+method, its resolved parameters, the preset, the library version, the seed, and the number of threads. Every build also
+logs the same record.
+
+### From TreeTime 0.x
+
+TreeTime 0.x built a tree with the first external program among IQ-TREE, FastTree, and RAxML that it found, whenever
+`--tree` was missing. TreeTime 1 builds the tree only when asked, with `--build-tree` or `treetime build`, and without
+an external program; a missing `--tree` without `--build-tree` is an error that names `--build-tree`.
+
+## `build`
+
+`treetime build` builds a tree from one or more alignments with the method of `--tree-builder` and writes it with the
+tree outputs (`--output-tree-nwk`, `--output-all`). It keeps the root and the branch lengths that the method returns.
+
 ## `ancestral`
 
 `ancestral` is a very fundamental workflow.

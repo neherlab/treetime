@@ -50,6 +50,20 @@ Without the mise archives, a build links the OpenBLAS of the system, which the b
 
 Remove any `[target.<target>.openblas]` table from `~/.cargo/config.toml` that an earlier host setup added: such an entry replaces the build script of `treetime-openblas` without a message.
 
+### Tree-building libraries
+
+The tree-building methods `cmaple`, `iqtree`, and `fasttree` call the static archives of [binarylandia/build_phylo](https://github.com/binarylandia/build_phylo), which `treetime-phylo-sys` links through pkg-config. Its build script (`packages/treetime-phylo-sys/build.rs`) accepts only the release that its `RELEASE` constant names, `1-2026-12-10_16-59-31`, and looks for these pkg-config modules:
+
+| Library  | Module, first choice | Module, fallback | Threads         |
+| -------- | -------------------- | ---------------- | --------------- |
+| CMAPLE   | `tt_cmaple_omp`      | `tt_cmaple`      | OpenMP, or 1    |
+| IQ-TREE  | `tt_iqtree_omp`      | `tt_iqtree`      | OpenMP, or 1    |
+| FastTree | `tt_fasttree_omp`    | `tt_fasttree`    | OpenMP, or 1    |
+
+The modules require `tt_phylo_runtime` (static libstdc++ and zlib) of the same release, and the OpenMP modules require `openmp` (the static libomp). With mise active, `mise install` installs these archives on Linux and macOS hosts, x86_64 and arm64 (the `phylo-*` entries of `.config/mise.toml`), and `HOST_PKG_CONFIG_PATH` puts their pkg-config folders on the search path. On another host, unpack the archives of your target from the release `phylo-1-2026-12-10_16-59-31` and add each `lib/pkgconfig` folder to `PKG_CONFIG_PATH`; `pkg-config --static --libs tt_iqtree_omp` then prints the link flags of a library with its runtimes.
+
+A build that finds no archive of a library, or an archive of another release, still compiles: the build script prints one cargo warning that names the release, and the methods of that library are unavailable in that build. `treetime build --tree-builder <method>` then stops with a message that lists the available methods. The build container always has every archive that the release publishes for its targets (`dev/docker/files/install-image-libraries`), and `just prebuilt-libs-check` checks that the image entries, the host entries, and `RELEASE` name the same release.
+
 Host builds link with rust-lld, the default linker of rustc. mold is optional: add `"-Clink-arg=-fuse-ld=mold"` to the `rustflags` of `[target.x86_64-unknown-linux-gnu]` in `~/.cargo/config.toml`. A relink of the CLI after a one-file edit takes about as long with mold as with rust-lld, because the compile of the changed crate dominates.
 
 ## Caches
