@@ -8,6 +8,7 @@ The work on these issues waits on a maintainer decision or a measurement.
 
 Each line names the issue and the options that a maintainer must choose from.
 
+- **[kb/issues/M-build-batch-placement-misses-positions-created-in-the-same-batch.md](issues/M-build-batch-placement-misses-positions-created-in-the-same-batch.md)**: decide whether placement must consider positions created earlier in the batch or whether batch size controls the approximation
 - **[kb/issues/M-pipeline-segment-outputs-unreachable-through-output-references.md](issues/M-pipeline-segment-outputs-unreachable-through-output-references.md)**: choose list expansion or an index for per-segment files. Reject references to skipped files even when an earlier run left a file at the path
 - **[kb/issues/M-ancestral-aa-path-ignores-method-and-include-leaves.md](issues/M-ancestral-aa-path-ignores-method-and-include-leaves.md)**: honor each of the two flags that the amino-acid path ignores, reject the combination, or document the flag as nucleotide-only
 - **[kb/issues/M-ancestral-translation-annotation-not-checked-against-alignment.md](issues/M-ancestral-translation-annotation-not-checked-against-alignment.md)**: require the `##sequence-region` line of the annotation on the translation path as on the scheme path, or skip the length check of translations when the line is absent
@@ -107,6 +108,7 @@ Each line names the issue and the options that a maintainer must choose from.
 
 Each line names the issue and the measurement or analysis that must come first.
 
+- **[kb/issues/N-ancestral-branch-length-unit-accepted-with-build-tree.md](issues/N-ancestral-branch-length-unit-accepted-with-build-tree.md)**: measure the effect of interpreting built branch lengths as years with a fixed model
 - **[kb/issues/M-gtr-fitch-fit-frequencies-do-not-improve-with-more-sites.md](issues/M-gtr-fitch-fit-frequencies-do-not-improve-with-more-sites.md)**: measure the signed error of each frequency of the Fitch fit at 1000 and at 10000 simulated sites, and compare it with the composition of the simulated root
 - **[kb/issues/M-cli-output-selection-accepts-values-the-command-rejects.md](issues/M-cli-output-selection-accepts-values-the-command-rejects.md)**: list each command and `--output-selection` value that the parser accepts and the run rejects
 - **[kb/issues/M-coalescent-lineage-grid-extends-past-the-latest-sample-with-undated-tips.md](issues/M-coalescent-lineage-grid-extends-past-the-latest-sample-with-undated-tips.md)**: measure skyline $T_c$ by depth and its band coverage on messy data at low signal, against clean data
@@ -165,6 +167,7 @@ Each line names the issue and the measurement or analysis that must come first.
 
 These issues give wrong scientific results or crashes on default settings or example data.
 
+- **[kb/issues/H-gtr-rate-search-skips-the-optimum-beyond-a-saturated-plateau.md](issues/H-gtr-rate-search-skips-the-optimum-beyond-a-saturated-plateau.md)**: check for an interior optimum when the rate search leaves a flat interval
 - **[kb/issues/H-timetree-backward-messages-lose-accuracy-along-chains-of-zero-length-branches.md](issues/H-timetree-backward-messages-lose-accuracy-along-chains-of-zero-length-branches.md)**: give the backward time messages a spacing that resolves their slope and bounds the grid, so that chains of zero-length branches lose the second-order error of 73.9 nats on a 200-tip chain
 - **[kb/issues/H-timetree-sparse-dense-node-times-differ.md](issues/H-timetree-sparse-dense-node-times-differ.md)**: compare the sparse and dense per-edge log-likelihoods on edges whose parent is not the root, where they differ at fixed branch lengths, starting with the sparse message from the parent
 - **[kb/issues/H-ancestral-sparse-dense-internal-residues-diverge.md](issues/H-ancestral-sparse-dense-internal-residues-diverge.md)**: trace `NODE_0000969` at 0-based position 43 of `sc2/2844` through both backends, and find the residues behind the indel content of `homoplasy` on `rsv/a/20`
@@ -173,6 +176,9 @@ These issues give wrong scientific results or crashes on default settings or exa
 
 These issues give wrong results or failures under specific settings, or block capabilities that users need soon.
 
+- **[kb/issues/M-gtr-gamma-shape-search-stops-on-a-flat-likelihood.md](issues/M-gtr-gamma-shape-search-stops-on-a-flat-likelihood.md)**: check for better shapes outside a flat initial bracket
+- **[kb/issues/M-io-annotation-cds-named-nuc-overwrites-nucleotide-entries.md](issues/M-io-annotation-cds-named-nuc-overwrites-nucleotide-entries.md)**: prevent a CDS named `nuc` from replacing the nucleotide reference
+- **[kb/issues/M-output-divergence-units-ignored-by-optimize-auspice-and-segment-timetree.md](issues/M-output-divergence-units-ignored-by-optimize-auspice-and-segment-timetree.md)**: honor the requested divergence units in Auspice output
 - **[kb/issues/M-timetree-clock-update-regresses-undated-tips-on-inferred-dates.md](issues/M-timetree-clock-update-regresses-undated-tips-on-inferred-dates.md)**: leave undated tips out of the in-loop clock fit
 - **[kb/issues/M-timetree-polytomy-mutation-counts-read-unconstrained-branch-length.md](issues/M-timetree-polytomy-mutation-counts-read-unconstrained-branch-length.md)**: estimate the fallback substitution count of polytomy resolution from the clock-constrained branch length
 - **[kb/issues/M-timetree-time-pass-posteriors-deviate-from-the-exact-posterior.md](issues/M-timetree-time-pass-posteriors-deviate-from-the-exact-posterior.md)**: refine the branch grid alone in the exact-posterior test to find the source of the 2.5e-4 floor on long branches
@@ -189,6 +195,9 @@ These issues give wrong results or failures under specific settings, or block ca
 
 These issues cover parity gaps, robustness, performance, tests, and tooling, and do not change results on default settings.
 
+- **[kb/issues/N-ancestral-fitch-sequence-reconstruction-ignores-cancellation.md](issues/N-ancestral-fitch-sequence-reconstruction-ignores-cancellation.md)**: check for cancellation during reconstruction
+- **[kb/issues/N-gtr-cancel-in-bracket-search-loses-its-error-type.md](issues/N-gtr-cancel-in-bracket-search-loses-its-error-type.md)**: preserve the cancellation error through the minimizer
+- **[kb/issues/N-test-property-tests-without-fixed-seed-and-above-the-case-budget.md](issues/N-test-property-tests-without-fixed-seed-and-above-the-case-budget.md)**: use reproducible seeds and limit the number of cases
 - **[kb/issues/N-timetree-indel-rate-recomputed-per-iteration.md](issues/N-timetree-indel-rate-recomputed-per-iteration.md)**: estimate the indel rates once before the timetree loop, as optimize does
 - **[kb/issues/N-app-examples-download-panic-leaves-running-state.md](issues/N-app-examples-download-panic-leaves-running-state.md)**: catch a panic of the download thread and publish an error state
 - **[kb/issues/N-io-auspice-tree-drop-overflows-stack-on-deep-trees.md](issues/N-io-auspice-tree-drop-overflows-stack-on-deep-trees.md)**: drop `AuspiceTreeNode` trees iteratively
