@@ -10,9 +10,9 @@ Numeric date is the term of v0 (`numdate`, `numeric_date()`), augur, BEAST, and 
 
 2. **`DateRange` name collision.** The identifier names two different types: `DateRange { begin: DateTime<Utc>, end: DateTime<Utc> }`, real calendar timestamps ([packages/treetime-utils/src/datetime/date_range.rs#L10-L13](../../packages/treetime-utils/src/datetime/date_range.rs#L10-L13)); and `DateRange { start: f64, end: f64 }`, a numeric-date span ([packages/treetime-primitives/src/date.rs#L58-L62](../../packages/treetime-primitives/src/date.rs#L58-L62)). The same file defines `DateExact { value: f64 }` ([packages/treetime-primitives/src/date.rs#L53-L56](../../packages/treetime-primitives/src/date.rs#L53-L56)), a further wrapper of a single numeric date. A bare `DateRange` cannot be understood without tracing the import, and the two cannot coexist in one scope without qualification.
 
-3. **Range field naming split.** Interval endpoints use three vocabularies: `start` / `end` (dominant: the `f64` `DateRange`, `StartEnd` and annotation segments in [packages/treetime-io/src/auspice_types.rs](../../packages/treetime-io/src/auspice_types.rs), GFF segments in [packages/treetime-io/src/gff.rs](../../packages/treetime-io/src/gff.rs)), `begin` / `end` (timestamp `DateRange`), and `time_min` / `time_max` (private `TimeRange`). `start` / `end` dominates by roughly ten to one.
+3. **Range field naming split.** Interval endpoints use three vocabularies: `start` / `end` (dominant: the `f64` `DateRange`, `StartEnd` and annotation segments in [packages/treetime-io/src/auspice_types.rs](../../packages/treetime-io/src/auspice_types.rs), the annotation rows in [packages/treetime-io/src/annotation/rows.rs](../../packages/treetime-io/src/annotation/rows.rs)), `begin` / `end` (timestamp `DateRange`), and `time_min` / `time_max` (the private `struct TimeRange` of [packages/treetime/src/timetree/inference/branch_length_likelihood.rs#L316-L319](../../packages/treetime/src/timetree/inference/branch_length_likelihood.rs#L316-L319), a range of branch durations in years, which `fn branch_length_grid_to_time_range()` computes as branch lengths divided by the branch rate). `start` / `end` is the most frequent.
 
-4. **Local numeric-date interval duplicates.** Two local structs reimplement a numeric-date interval that belongs in the shared datetime layer. `branch_length_likelihood.rs` defines a private `struct TimeRange { time_min: f64, time_max: f64 }` ([packages/treetime/src/timetree/inference/branch_length_likelihood.rs](../../packages/treetime/src/timetree/inference/branch_length_likelihood.rs)), a numeric-date interval with a third field convention. The coalescent output model defines `struct SegmentInterval { start: f64, end: f64 }` ([packages/treetime/src/timetree/coalescent.rs](../../packages/treetime/src/timetree/coalescent.rs)) for skyline segment spans; it follows the dominant `start` / `end` naming but is still a one-off numeric-date interval awaiting unification.
+4. **Local numeric-date interval duplicate.** A local struct reimplements a numeric-date interval that belongs in the shared datetime layer. The coalescent output model defines `struct SegmentInterval { start: f64, end: f64 }` ([packages/treetime/src/timetree/coalescent.rs](../../packages/treetime/src/timetree/coalescent.rs)) for skyline segment spans; it follows the dominant `start` / `end` naming but is still a one-off numeric-date interval awaiting unification.
 
 ## Impact
 
@@ -25,7 +25,7 @@ Consolidate onto the canonical types:
 - Add `DateNumeric` as a newtype over `f64` (a newtype struct, which deser serializes as a bare number) and `DateRangeNumeric { start: DateNumeric, end: DateNumeric }` in the `treetime-utils` datetime module. `DateNumeric` provides `value`, `max`, and `is_finite`.
 - Replace `year_fraction` (for the whole value) with `DateNumeric`. Keep functions that operate on the fractional part `F` named for the fraction.
 - Replace `DateExact` with `DateNumeric`.
-- Replace the `f64` `DateRange`, the private `TimeRange`, and the coalescent `SegmentInterval` with `DateRangeNumeric`, which also resolves the name collision (the timestamp `DateRange` keeps its name).
+- Replace the `f64` `DateRange` and the coalescent `SegmentInterval` with `DateRangeNumeric`, which also resolves the name collision (the timestamp `DateRange` keeps its name).
 - Rename the timestamp `DateRange` fields `begin` / `end` to `start` / `end`.
 - Keep `numdate` / `num_date` only as external field names in the augur/Auspice JSON schema, which is an external contract and is not renamed.
 
@@ -33,10 +33,10 @@ Nothing is shipped, so the renames and field changes are free.
 
 ## Proposed implementation plan
 
-All four inconsistencies are current: neither `DateNumeric` nor `DateRangeNumeric` exists, and `TimeRange` (`branch_length_likelihood.rs` L317) and `SegmentInterval` (`coalescent.rs` L145) are still local.
+All four inconsistencies are current: neither `DateNumeric` nor `DateRangeNumeric` exists, and `SegmentInterval` (`coalescent.rs` L145) is still local.
 
-1. Add `DateNumeric` and `DateRangeNumeric` in a new file of `packages/treetime-utils/src/datetime/`, with `derive_more` for the newtype and `serde(transparent)` so serialized output stays a bare number; list them in `docs/en/development/utilities.md`
-2. Replace `DateExact` and the `f64` `DateRange` of `packages/treetime-primitives/src/date.rs` with the new types, then `TimeRange` and `SegmentInterval`; rename the whole-value functions of `year_fraction.rs` to numeric-date names and keep only fraction-part functions under the fraction name
+1. Add `DateNumeric` and `DateRangeNumeric` in a new file of `packages/treetime-utils/src/datetime/`, with `derive_more` for the newtype and `#[deser(transparent)]` (as `struct LogLh` in `packages/treetime-primitives/src/log_lh.rs`) so serialized output stays a bare number; list them in `docs/en/development/utilities.md`
+2. Replace `DateExact` and the `f64` `DateRange` of `packages/treetime-primitives/src/date.rs` with the new types, then `SegmentInterval`; rename the whole-value functions of `year_fraction.rs` to numeric-date names and keep only fraction-part functions under the fraction name
 3. Rename the fields of the timestamp `DateRange` from `begin` to `start`
 4. Keep `numdate` / `num_date` as external field names in `packages/app-output` and `packages/treetime-io`
 5. Tests: no new behavior, so no new tests; existing tests must pass unchanged. Validate with `just lint-rs`, `just test-rs`, `just generated-check` (schemas may name the types), and `just smoke` (no output may change)

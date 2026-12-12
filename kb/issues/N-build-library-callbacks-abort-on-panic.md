@@ -1,7 +1,9 @@
-# A panic in a library callback aborts the process
+# A panic inside a library callback aborts the process
 
-The log, progress, and cancel callbacks that the tree-building libraries call are `extern "C"` functions (`fn log_line()`, `fn report_progress()`, `fn is_cancelled()` in `packages/treetime-phylo-sys/src/call.rs`) without `std::panic::catch_unwind`. A panic inside one of them, for example in a log sink, cannot unwind through the C++ frames, and Rust aborts the whole process: the desktop back end or the CLI ends without an error message.
+The tree-building libraries call `fn log_line()`, `fn report_progress()` and `fn is_cancelled()` through an `extern "C"` boundary in `packages/treetime-phylo-sys/src/call.rs`. A panic that reaches this boundary aborts the process.
 
-## Fix direction
+- **Native CLI and desktop**: the bridge sends events and reads the cancellation state. The caller runs the log and progress sinks and checks cancellation in `fn wait()` in `packages/treetime-phylo-sys/src/worker.rs`. A panic in a user sink occurs outside the C++ call
+- **Web**: the bridge calls the sinks directly in `packages/treetime-phylo-sys/src/direct.rs`. The target uses `-Cpanic=abort` in `.cargo/config.toml`, so `catch_unwind` cannot recover a panic
 
-Catch a panic in each callback, record it, ask the library to stop through the cancel callback, and return the recorded panic as the error of the build.
+> [!IMPORTANT]
+> **Investigation required.** Identify a reachable panic in the native bridge itself before adding recovery code. Check conversion of a log line, event delivery when the caller disconnects and access to the cancellation state. A panic in a user sink does not reproduce this failure on native builds.

@@ -252,7 +252,7 @@ The contract of augur node data and Auspice (checked against augur at [0dc6107](
 - **`reference` and the root's `aa_sequences`** (recommended): `reference.nuc` is the root sequence when one is given, else the reconstructed root; `reference.<cds>` is TreeTime's translation of `reference.nuc`, and the root's `aa_muts` are relative to it, so one translator serves all three
 - **`annotations`** with `segments`, strand and 1-based inclusive coordinates; `nuc` starts at 1 on `+`
 - **Per-CDS FASTA files that include internal nodes**: the ncov, seasonal-flu and RSV pipelines read them
-- **CDS names**: the augur schema for root sequences allows `^[a-zA-Z0-9*_-]+$`, while the annotation schema also allows `.`, `(` and `)`, so a name such as `ORF1a.1` passes one and fails the other. TreeTime reports such names ([kb/issues/N-io-cds-names-outside-augur-root-sequence-pattern-not-reported.md](../issues/N-io-cds-names-outside-augur-root-sequence-pattern-not-reported.md))
+- **CDS names**: the [augur root-sequence schema](../../packages/app-output/src/__tests__/schemas/auspice/schema-export-root-sequence.json) requires a string for names that match `^[a-zA-Z0-9*_-]+$`. Its nonempty object variant permits additional keys such as `ORF1a.1` alongside `nuc`
 
 ### 13. Run record (`report.json`)
 
@@ -371,7 +371,6 @@ The work items of this proposal:
 - [kb/issues/M-ancestral-codon-substitution-models-unimplemented.md](../issues/M-ancestral-codon-substitution-models-unimplemented.md): axes 8 to 11 and the benchmark of axis 15
 - [kb/issues/N-simulation-substitution-models-nucleotide-only.md](../issues/N-simulation-substitution-models-nucleotide-only.md): the simulation of axis 15
 - [kb/issues/M-ancestral-sample-from-profile-draws-nodes-independently.md](../issues/M-ancestral-sample-from-profile-draws-nodes-independently.md): axis 14.2
-- [kb/issues/N-io-cds-names-outside-augur-root-sequence-pattern-not-reported.md](../issues/N-io-cds-names-outside-augur-root-sequence-pattern-not-reported.md): axis 12
 
 Defects of the current amino-acid route that the measurement found, independent of the design:
 

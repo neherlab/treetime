@@ -8,6 +8,7 @@ The work on these issues waits on a maintainer decision or a measurement.
 
 Each line names the issue and the options that a maintainer must choose from.
 
+- **[kb/issues/M-pipeline-segment-outputs-unreachable-through-output-references.md](issues/M-pipeline-segment-outputs-unreachable-through-output-references.md)**: choose list expansion or an index for per-segment files. Reject references to skipped files even when an earlier run left a file at the path
 - **[kb/issues/M-ancestral-aa-path-ignores-method-and-include-leaves.md](issues/M-ancestral-aa-path-ignores-method-and-include-leaves.md)**: honor each of the two flags that the amino-acid path ignores, reject the combination, or document the flag as nucleotide-only
 - **[kb/issues/M-ancestral-translation-annotation-not-checked-against-alignment.md](issues/M-ancestral-translation-annotation-not-checked-against-alignment.md)**: require the `##sequence-region` line of the annotation on the translation path as on the scheme path, or skip the length check of translations when the line is absent
 - **[kb/issues/M-app-runs-folder-grows-without-retention-or-quota.md](issues/M-app-runs-folder-grows-without-retention-or-quota.md)**: choose a quota, an age-based retention, or both, their defaults for the deploy, and whether the UI warns before it removes a run
@@ -56,7 +57,7 @@ Each line names the issue and the options that a maintainer must choose from.
 - **[kb/issues/N-clock-root-search-misses-positive-rate-roots-inside-an-edge.md](issues/N-clock-root-search-misses-positive-rate-roots-inside-an-edge.md)**: keep v0 parity, or search the positive-rate part of each edge
 - **[kb/issues/N-coalescent-skyline-extrapolation-policy-undecided.md](issues/N-coalescent-skyline-extrapolation-policy-undecided.md)**: reject evaluation outside the skyline, keep constant extrapolation and record it in the outputs, or extrapolate with the terminal slope
 - **[kb/issues/N-coalescent-skyline-quadrature-contract-undecided.md](issues/N-coalescent-skyline-quadrature-contract-undecided.md)**: choose the integration method of the lineage-count integrals, its error contract, and its parity with v0
-- **[kb/issues/N-coalescent-time-scale-coordinate-not-type-enforced.md](issues/N-coalescent-time-scale-coordinate-not-type-enforced.md)**: keep the calendar-year contract of `Distribution`, or add a type for the coalescent time scale
+- **[kb/issues/N-coalescent-time-scale-coordinate-not-type-enforced.md](issues/N-coalescent-time-scale-coordinate-not-type-enforced.md)**: keep the calendar-year contract of `PiecewiseConstantFn`, or add a type for the coalescent time scale
 - **[kb/issues/N-command-output-ownership-is-scattered.md](issues/N-command-output-ownership-is-scattered.md)**: keep the outputs that a failed run already finished, or make the outputs of a run transactional
 - **[kb/issues/N-commented-out-code-obscures-test-coverage.md](issues/N-commented-out-code-obscures-test-coverage.md)**: keep disabled test cases as commented rows under `// TODO:`, move them to `#[ignore]`, or move slow cases to a slow-test tier that CI runs
 - **[kb/issues/N-comparison-harness-builds-measured-revision-with-own-tooling.md](issues/N-comparison-harness-builds-measured-revision-with-own-tooling.md)**: build the baseline with a trusted harness revision, or with the build tooling of the baseline

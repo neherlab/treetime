@@ -4,7 +4,7 @@ The native builder represents the state of a subtree at a site by the state set 
 
 ## Location
 
-`fn Mat.plurality_sets()`: [`packages/treetime/src/build/mat.rs`](../../packages/treetime/src/build/mat.rs), and the SPR in [`packages/treetime/src/build/spr.rs`](../../packages/treetime/src/build/spr.rs)
+`fn Mat.plurality_sets()`: [`packages/treetime/src/build/mat.rs#L263-L289`](../../packages/treetime/src/build/mat.rs#L263-L289), which builds the set of a site from the states of the children only, and the SPR in [`packages/treetime/src/build/spr.rs`](../../packages/treetime/src/build/spr.rs)
 
 > [!IMPORTANT]
-> **Investigation required.** Count how many improving moves the full Fitch set finds that the state sets miss, on `sc2/4500` and `lassa/L/500`, before changing the representation.
+> **Investigation required.** Count how many improving moves the full Fitch set finds that the state sets miss, on `sc2/5100` and `lassa/L/500`, before changing the representation.

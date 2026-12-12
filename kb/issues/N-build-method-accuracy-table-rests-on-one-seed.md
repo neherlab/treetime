@@ -7,7 +7,7 @@ The table of dating accuracy in [kb/decisions/tree-building-methods.md](../decis
 
 ## Protocol of the real-data table
 
-Each dataset is built with each method through `treetime build --tree-builder <method> --seed <seed> -j 8`, then dated with `treetime timetree --config data/<dataset>/timetree.yaml --tree <built tree>`. The reference tree `tree.nwk` gets the branch lengths of `treetime optimize --no-merge-shared-mutations --no-hoist-reversions --no-indels` before its dating, so that the errors compare topologies. Measures: absolute relative clock-rate error and absolute root-date error against the dated reference; a build or dating that fails or runs longer than 30 minutes is recorded as such.
+Each dataset is built with each method through `treetime build --tree-builder <method> --seed <seed> -j 8`, then dated with `treetime timetree --config data/<dataset>/timetree.yaml --tree <built tree>`. The reference tree `tree.nwk` gets the branch lengths of `treetime optimize --no-merge-shared-mutations --no-hoist-reversions --no-indels` before its dating, so that the errors compare topologies. The built trees of the table got the same branch lengths before their dating, from a development release binary that still had this step after the build; to repeat the table, give each built tree the same `treetime optimize` step. The dating with the branch lengths of the build is a separate measurement, outside of this seed study. Measures: absolute relative clock-rate error and absolute root-date error against the dated reference; a build or dating that fails or runs longer than 30 minutes is recorded as such.
 
 ## Protocol of the simulations
 

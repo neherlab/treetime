@@ -12,9 +12,9 @@ Tree `(((Y1:0.1,Y2:0.1)Y:0.1,Z:0.1)X:0.1,W:0.1,V:0.1)root;`, sequences `Y1=-CG`,
 
 | Node | Before the reroot | After the reroot |
 | ---- | ----------------- | ---------------- |
-| root | `ACG` | `GCG` |
-| W | `ACG` | `GCG` |
-| V | `ACT` | `GCT` |
+| root | `ACG`             | `GCG`            |
+| W    | `ACG`             | `GCG`            |
+| V    | `ACT`             | `GCT`            |
 
 The merged edge records the deletion with the state `G` of the intermediate node X, where the parent root has `A`; the composed edge from root to Y is a deletion of `A` without a substitution.
 
@@ -27,6 +27,15 @@ The same separation affects an insertion followed by a substitution at its site 
 - `fn compose_substitutions()` [packages/treetime/src/seq/mutation.rs#L345](../../packages/treetime/src/seq/mutation.rs#L345) and `fn compose_indels()` [packages/treetime/src/seq/indel.rs#L9](../../packages/treetime/src/seq/indel.rs#L9) each see only one event kind
 - `fn parsimony_seq()` [packages/treetime/src/partition/marginal/sparse/reconstruct.rs#L23-L48](../../packages/treetime/src/partition/marginal/sparse/reconstruct.rs#L23-L48) applies all substitutions, then all indels; `fn apply_edge_to_sequence()` in `packages/treetime/src/partition/marginal/sparse/reroot.rs` undoes them in the same order
 
+## Inversion of a deletion and an insertion
+
+For the same range, `fn compose_indels()` [packages/treetime/src/seq/indel.rs#L109-L119](../../packages/treetime/src/seq/indel.rs#L109-L119) keeps both events when their characters differ. A function-level reproduction starts with `AC`. Deleting `A` and inserting `G` at the first site gives `GC`. Both `fn invert_edge()` and `fn remove_stem_root()` [packages/treetime/src/partition/marginal/sparse/reroot.rs#L83-L120](../../packages/treetime/src/partition/marginal/sparse/reroot.rs#L83-L120) invert each event in place. The inverse inserts `A` before deleting `G`. Applying the events in that order gives `-C` instead of `AC`.
+
+The net change is `A1G`. Equal characters cancel. Validate forward and reverse application against the original child and parent sequences, including a round trip over pairs of successive edges. Cover both `fn parsimony_seq()` and `fn apply_edge_to_sequence()`.
+
+> [!IMPORTANT]
+> **Investigation required.** The function-level case does not establish production frequency. An inverted edge can introduce an insertion. Check whether `fn apply_root_at_edge()` followed by `fn collapse_edge()` or `fn merge_edge_pair()` can compose it with a deletion on the parent edge over the same range.
+
 ## Frequency
 
 `collapse_edge()` runs for `prune --collapse-short`, `--collapse-empty` and named nodes [packages/treetime/src/prune/prune.rs#L77](../../packages/treetime/src/prune/prune.rs#L77), for edges whose optimal length is zero in the optimize loop [packages/treetime/src/optimize/run_loop.rs#L329](../../packages/treetime/src/optimize/run_loop.rs#L329), and for polytomy resolution and reversion hoists [packages/treetime/src/optimize/topology/resolve_polytomy.rs#L136](../../packages/treetime/src/optimize/topology/resolve_polytomy.rs#L136), [packages/treetime/src/optimize/topology/resolve_polytomy.rs#L225](../../packages/treetime/src/optimize/topology/resolve_polytomy.rs#L225). The reproduction needs a short edge with a substitution above an edge with a deletion at the same site, followed by a reroot through the merged edge.
@@ -36,7 +45,7 @@ The same separation affects an insertion followed by a substitution at its site 
 
 ## Fix direction
 
-Compose the events of a merged edge site by site over all event kinds (substitutions, indels and the unknown ranges of the removed node), so that the merged edge holds the net change from its parent to its child. The fix belongs to one composition that every sparse topology operation (collapse, trivial root merge, reroot inversion, reversion hoist) uses; see also [N-sparse-inverted-indel-pair-rebuilds-wrong-state.md](N-sparse-inverted-indel-pair-rebuilds-wrong-state.md).
+Compose the events of a merged edge site by site over all event kinds (substitutions, indels and the unknown ranges of the removed node), so that the merged edge holds the net change from its parent to its child. The fix belongs to one composition that every sparse topology operation (collapse, trivial root merge, reroot inversion, reversion hoist) uses.
 
 ## Proposed implementation plan
 

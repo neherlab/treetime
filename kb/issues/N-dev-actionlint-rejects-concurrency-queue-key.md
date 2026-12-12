@@ -2,7 +2,7 @@
 
 ## Summary
 
-GitHub Actions accepts `queue: max` in a `concurrency` block: pending runs of the group wait in a queue, and a newer pending run no longer cancels an older one. `deploy-site.yml` (two jobs) and `preview-comment.yml` use it. actionlint 1.7.12, pinned in `.config/mise.toml` and run by the `actionlint` recipe of the `justfile`, does not know the key and reports `unexpected key "queue" for "concurrency" section. expected one of "cancel-in-progress", "group"`.
+GitHub Actions accepts `queue: max` in a `concurrency` block: pending runs of the group wait in a queue, and a newer pending run no longer cancels an older one. `deploy-site.yml` (two jobs) and `preview-comment.yml` use it. actionlint 1.7.12, pinned in `.config/mise.toml` and run by the `lint-workflows` recipe of the `justfile`, does not know the key and reports `unexpected key "queue" for "concurrency" section. expected one of "cancel-in-progress", "group"`.
 
 ## Current mitigation
 

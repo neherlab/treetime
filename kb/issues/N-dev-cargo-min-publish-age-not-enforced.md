@@ -30,7 +30,7 @@ Raise `rust-toolchain.toml` to Rust 1.100 or later once it is at least seven day
 
 ## Proposed implementation plan
 
-The state is current: `rust-toolchain.toml` pins `1.99.1`, `.cargo/config.toml` has no `global-min-publish-age`, and `cargo_min_age` is defined at `justfile` L90 and used at L721 and L729. Whether Rust 1.100 is released and at least seven days old was not checked.
+The state is current: `rust-toolchain.toml` pins `1.99.1`, `.cargo/config.toml` has no `global-min-publish-age`, and `cargo_min_age` is defined at `justfile` L116 and used at L753 and L762. Whether Rust 1.100 is released and at least seven days old was not checked.
 
 1. When Rust 1.100 is at least seven days old, raise `channel` in `rust-toolchain.toml`, and update the toolchain of the container image and `.config/mise.toml` if they pin it separately
 2. Add `[registry] global-min-publish-age = "7 days"` to `.cargo/config.toml`

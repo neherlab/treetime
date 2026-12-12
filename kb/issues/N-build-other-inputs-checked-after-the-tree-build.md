@@ -1,10 +1,12 @@
 # Some inputs are read only after the tree build
 
-`timetree` reads and checks its dates before the tree build. The partition rules of `--partition` and the model inputs of the sequence model are read after the tree exists, because the commands pair them with the tree and the sequences (`fn SequenceInputs.read_partitions()` in `packages/app-commands/src/commands/shared/sequence_inputs.rs`, called after `fn read_tree_and_records()` in `timetree`, `ancestral`, `homoplasy`, and `optimize`).
+Before the tree build, `timetree` reads and checks its dates, `ancestral` reads its `--model-file` (`fn run()` in `packages/app-commands/src/commands/ancestral/run.rs`), and the partition rules given with `--partitions` are parsed with the command-line arguments (`fn parse_partitions_value()` in `packages/app-commands/src/commands/shared/alignment_shorthands.rs`).
+
+The partition rules are resolved only after the tree exists: the annotation files of the rules are read, the CDS names are checked against them, the sites are resolved against the alignment lengths, and the partition plans of a model file are made. The commands pair them with the tree and the sequences: `fn SequenceInputs.read_partitions()` in `packages/app-commands/src/commands/shared/sequence_inputs.rs`, called after `fn read_tree_and_records()` in `timetree`, `ancestral`, and `optimize`. `homoplasy` takes no partition rules: its alignment items have only `path` and `name`.
 
 > [!IMPORTANT]
-> **Investigation required.** List each input of the four commands that a run with `--build-tree` reads after the build, and check which of them can be parsed and checked without the tree (rule syntax, CDS names against the annotation, a model file) before the build starts.
+> **Investigation required.** List each input of `timetree`, `ancestral`, and `optimize` that a run with `--build-tree` reads after the build, and check which of them can be resolved and checked without the tree (CDS names against the annotation, the sites against the alignment lengths, the plans of a model file) before the build starts.
 
 ## Impact
 
-A malformed partition rule or model file fails only after the tree search, which takes minutes to hours on large data.
+A partition rule that names a missing CDS, an unreadable annotation, or a model file whose partitions do not fit the alignments fails only after the tree search, which takes minutes to hours on large data.

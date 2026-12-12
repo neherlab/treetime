@@ -1,6 +1,6 @@
 # Division by a divisor with zero density gives non-finite values
 
-`fn distribution_division()` [packages/treetime-distribution/src/distribution_ops/divide.rs#L18-L38](../../packages/treetime-distribution/src/distribution_ops/divide.rs#L18-L38) subtracts the divisor cost from the dividend cost and takes the divisor as it is. Where the divisor has zero density ($+\infty$) at an evaluated point, three branches produce values that are not a density:
+`fn distribution_division()` [packages/treetime-distribution/src/distribution_ops/divide.rs#L18-L38](../../packages/treetime-distribution/src/distribution_ops/divide.rs#L18-L38) rejects a point or range divisor for every nonempty dividend. With a function divisor it subtracts costs. At a point where the divisor has zero density (cost $+\infty$), two cases can give non-finite results:
 
 - **Range by function** (`fn divide_range_by_function()` [packages/treetime-distribution/src/distribution_ops/divide.rs#L72-L96](../../packages/treetime-distribution/src/distribution_ops/divide.rs#L72-L96)): the finite range amplitude minus $+\infty$ gives $-\infty$, an infinite density, at every grid point where the divisor is zero; the branch checks no value
 - **Single-point intersection** of a range or a function with a function (`SupportIntersection::Point` in both functions): the dividend value minus $+\infty$ gives $-\infty$, and $+\infty - (+\infty)$ gives `NaN` when the dividend is zero there too
