@@ -1,7 +1,7 @@
 # Skyline constant extrapolation policy is unapproved
 
 > [!IMPORTANT]
-> **Decision required.** Constant boundary extrapolation is the current runtime behavior, but it is not an approved scientific policy. The options are under "Design axis: out-of-domain evaluation": reject out-of-domain evaluation, keep constant extrapolation and record it in output metadata, or extrapolate with the terminal slope.
+> **Decision required.** Choose whether to reject dates outside the fitted span or extend the first and last values. The fitted schedule stores only the interior breakpoints [packages/treetime/src/coalescent/skyline.rs#L60-L65](../../packages/treetime/src/coalescent/skyline.rs#L60-L65). The lookup [packages/treetime-grid/src/piecewise_constant_fn.rs#L25-L28](../../packages/treetime-grid/src/piecewise_constant_fn.rs#L25-L28) therefore returns the same value just inside and just outside either end. Rejecting extrapolation requires retaining both outer boundaries at evaluation time. Keeping it requires distinguishing the fitted span from its extension in the output.
 
 The skyline holds $T_c(t)$ as a step function that is constant on each equal-width segment (see [kb/decisions/coalescent-skyline-convex-log-tc.md](../decisions/coalescent-skyline-convex-log-tc.md)): the `PiecewiseConstantFn` schedule [packages/treetime/src/coalescent/skyline.rs#L62-L65](../../packages/treetime/src/coalescent/skyline.rs#L62-L65) stores only the interior segment boundaries, so `fn PiecewiseConstantFn.eval()` returns the value of the first or last segment outside the span, and $T_c$ is extrapolated as a constant. The coalescent prior and the merger rates evaluate this schedule. No output metadata records that values outside the span are extrapolated.
 

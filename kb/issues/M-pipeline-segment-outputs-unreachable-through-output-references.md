@@ -11,7 +11,7 @@ Reproduced on `data/simulated/reassortment/80` with a two-step pipeline (`optimi
 The examples chain segment steps through `{{ steps.<name>.output_all }}` and the numbered file names, which the pipeline does not check before the run: `"{{ steps.optimize.output_all }}/optimize.1.nexus"` (`data/toy/reassortment/pipeline-optimized-graph.yaml`, `data/simulated/reassortment/80/pipeline-optimized-graph.yaml`, `data/flu/h3n2/segments/<n>/pipeline-nextstrain.yaml`).
 
 > [!IMPORTANT]
-> **Decision required.** How a reference names per-segment outputs. Options:
+> **Decision required.** Choose how a reference names per-segment outputs. A list fits a step that consumes all segments. A single-tree step such as `clock` requires one file. The stale-tree case above shows why file existence cannot establish that the current step produced the file. Check membership in the outputs of the current step before applying either selection rule.
 >
 > - A whole-value reference to a per-segment output expands to the list of its files, in segment order: `segment_trees: "{{ steps.optimize.outputs.nexus }}"`. This matches how a whole-value reference to a list in `vars` keeps its type
 > - An index selects one file: `{{ steps.optimize.outputs.nexus[1] }}`

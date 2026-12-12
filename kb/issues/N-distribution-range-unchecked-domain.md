@@ -1,7 +1,7 @@
 # Distribution Range accepts invalid supports and amplitudes
 
 > [!IMPORTANT]
-> **Decision required.** The range construction contract is unapproved: fallible range construction with validated endpoints and amplitude, or a validated support type that separates positive-width intervals from points. See "Decision required" below.
+> **Decision required.** Validate endpoints and amplitude in a fallible constructor or use a support type that separates intervals from points. Both choices must cover `fn Distribution::function()`: two samples with equal costs take the range path before the ordinary grid checks [packages/treetime-distribution/src/distribution_core/distribution.rs#L44-L59](../../packages/treetime-distribution/src/distribution_core/distribution.rs#L44-L59). Equal endpoints require an explicit choice between a point and an invalid interval.
 
 `Distribution::range()` is infallible and delegates to `DistributionRange::new()`. [`packages/treetime-distribution/src/distribution_core/distribution.rs#L36-L38`](../../packages/treetime-distribution/src/distribution_core/distribution.rs#L36-L38)
 
@@ -9,7 +9,7 @@
 
 Reversed supports can flow into operations as if they were empty or partially overlapping. NaN endpoints are more dangerous: `fn f64::min()` and `fn f64::max()` return the non-NaN operand when exactly one operand is NaN [[doc](https://doc.rust-lang.org/std/primitive.f64.html#method.min)], turning an invalid support into a valid-looking intersection and concealing the original numerical failure.
 
-The production callers pass ordered, finite endpoints (date ranges, negation, overlaps, convolution of ranges), so no runtime failure has been shown.
+A reversed date range can reach inference. `fn parse_date_range()` [packages/treetime-utils/src/datetime/parse_date.rs#L56-L66](../../packages/treetime-utils/src/datetime/parse_date.rs#L56-L66) parses each endpoint independently and passes both to `fn DateRange::new()` [packages/treetime-utils/src/datetime/date_range.rs#L16-L21](../../packages/treetime-utils/src/datetime/date_range.rs#L16-L21). With the date field `2026-03-16/2026-03-15`, a three-tip run of `timetree --keep-root --sequence-length=1000 --clock-rate=0.1 --seed=42` failed while sending a backward message with spacing `-0.000342465753419674`. The parser can identify the input row. A constructor check also covers ranges that do not come from dates.
 
 ## Decision required
 

@@ -1,7 +1,7 @@
 # Mixed-NaN distribution semantics are undefined
 
 > [!IMPORTANT]
-> **Decision required.** The meaning of `NaN` in sampled values and the enforcement boundary are undecided. Whether missing samples are a required domain feature, and how to represent them, needs approval. The options are under "Decision axes".
+> **Decision required.** Reject invalid costs or define how missing samples affect each operation. For costs `[0, NaN, 2]` at positions 0, 1 and 2, v0 replaces the middle cost with `1e10` before finding the minimum [packages/legacy/treetime/treetime/distribution.py#L199-L212](../../packages/legacy/treetime/treetime/distribution.py#L199-L212). Dropping the sample and interpolating would give 1 there. Both choices give the same peak at 0 but different densities at 1. In v1 the most-likely-time search and re-peaking return errors. A peak comparison alone cannot validate a missing-sample policy.
 
 Sampled distributions can contain both finite values and `NaN`, but the distribution API does not define whether `NaN` means an invalid likelihood, a missing sample, or a value to ignore. Normalization, re-peaking and the most-likely-time search reject `NaN` with an error, while construction and the other reductions accept it, so the same distribution passes some operations and fails others.
 
