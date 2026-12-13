@@ -32,10 +32,13 @@ pub struct RaxmlNgParams {
   pub model: RaxmlNgModel,
   /// Topology search (`--opt-topology`). Default: `adaptive`.
   pub topology: Option<RaxmlNgTopology>,
-  /// Stop rule of the search (`--stop-rule`). Default: the rule of the topology search.
+  /// Stop rule of the search (`--stop-rule`). Default: the rule of the topology search. Only the `simplified` search,
+  /// and the `adaptive` and `adaptive-fast` searches with a difficulty prediction, read it; `classic`, `rbs`, `nni`,
+  /// and `none` ignore it.
   pub stop_rule: Option<RaxmlNgStopRule>,
-  /// Start trees (`--tree`). Default: `auto` with the adaptive search, else 10 random and 10 parsimony trees, and 1
-  /// parsimony tree with `fast`.
+  /// Start trees (`--tree`). Default: the count that the difficulty prediction gives, which runs unless `fast` or the
+  /// `simplified` topology search turns it off. Without it, RAxML-NG starts from 10 random and 10 parsimony trees, and
+  /// `fast` from 1 parsimony tree.
   pub start_trees: Option<RaxmlNgStartTrees>,
   /// Parsimony trees of the difficulty prediction that sets the number of start trees (`--pythia-trees`). Default:
   /// 24.
@@ -78,8 +81,9 @@ pub struct RaxmlNgParams {
   pub pattern_compression: Option<bool>,
   /// Likelihood kernel (`--site-repeats`, `--tip-inner`). Default: `site-repeats`.
   pub likelihood_kernel: Option<RaxmlNgKernel>,
-  /// Per-rate scalers of the conditional likelihood vectors (`--rate-scalers`). Default: `auto`, which turns them on
-  /// above 2,000 sequences and else off.
+  /// Per-rate scalers of the conditional likelihood vectors (`--rate-scalers`). Default: `auto`. RAxML-NG turns the
+  /// scalers on above 2,000 sequences whatever the value, so `off` has no effect there, and they apply only to models
+  /// with more than one rate category.
   pub rate_scalers: RaxmlNgRateScalers,
   /// Sequences that consist entirely of undetermined values (`--extra seq-allgap-*`). RAxML-NG fails on them by
   /// default; the default here is `keep`. With `remove`, the tree lacks the removed sequences.
@@ -194,10 +198,13 @@ pub struct RaxmlNgArgs {
   pub model: Option<RaxmlNgModel>,
   /// Topology search (`--opt-topology`). Default: `adaptive`.
   pub topology: Option<RaxmlNgTopology>,
-  /// Stop rule of the search (`--stop-rule`). Default: the rule of the topology search.
+  /// Stop rule of the search (`--stop-rule`). Default: the rule of the topology search. Only the `simplified` search,
+  /// and the `adaptive` and `adaptive-fast` searches with a difficulty prediction, read it; `classic`, `rbs`, `nni`,
+  /// and `none` ignore it.
   pub stop_rule: Option<RaxmlNgStopRule>,
-  /// Start trees (`--tree`). Default: `auto` with the adaptive search, else 10 random and 10 parsimony trees, and 1
-  /// parsimony tree with `fast`.
+  /// Start trees (`--tree`). Default: the count that the difficulty prediction gives, which runs unless `fast` or the
+  /// `simplified` topology search turns it off. Without it, RAxML-NG starts from 10 random and 10 parsimony trees, and
+  /// `fast` from 1 parsimony tree.
   pub start_trees: Option<RaxmlNgStartTrees>,
   /// Parsimony trees of the difficulty prediction that sets the number of start trees (`--pythia-trees`). Default:
   /// 24.
@@ -240,8 +247,9 @@ pub struct RaxmlNgArgs {
   pub pattern_compression: Option<bool>,
   /// Likelihood kernel (`--site-repeats`, `--tip-inner`). Default: `site-repeats`.
   pub likelihood_kernel: Option<RaxmlNgKernel>,
-  /// Per-rate scalers of the conditional likelihood vectors (`--rate-scalers`). Default: `auto`, which turns them on
-  /// above 2,000 sequences and else off.
+  /// Per-rate scalers of the conditional likelihood vectors (`--rate-scalers`). Default: `auto`. RAxML-NG turns the
+  /// scalers on above 2,000 sequences whatever the value, so `off` has no effect there, and they apply only to models
+  /// with more than one rate category.
   pub rate_scalers: Option<RaxmlNgRateScalers>,
   /// Sequences that consist entirely of undetermined values (`--extra seq-allgap-*`). RAxML-NG fails on them by
   /// default; the default here is `keep`. With `remove`, the tree lacks the removed sequences.
@@ -457,7 +465,7 @@ pub enum RaxmlNgStopRule {
 #[schemars(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 #[deser(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum RaxmlNgStartTrees {
-  /// The count that the difficulty prediction gives (`auto`).
+  /// The count that the difficulty prediction gives (`auto`), or 10 random and 10 parsimony trees without one.
   #[default]
   Auto,
   /// Given numbers of random and parsimony trees (`rand{n},pars{n}`).
@@ -658,12 +666,12 @@ impl RaxmlNgKernel {
 #[schemars(rename_all = "kebab-case")]
 #[deser(rename_all = "kebab-case")]
 pub enum RaxmlNgRateScalers {
-  /// Off up to 2,000 sequences, on above.
+  /// Off up to 2,000 sequences, and RAxML-NG turns them on above.
   #[default]
   Auto,
-  /// On at any sequence count (`--rate-scalers on`).
+  /// On (`--rate-scalers on`). They apply only to models with more than one rate category.
   On,
-  /// Off at any sequence count (`--rate-scalers off`).
+  /// Off (`--rate-scalers off`). RAxML-NG turns them on anyway above 2,000 sequences.
   Off,
 }
 

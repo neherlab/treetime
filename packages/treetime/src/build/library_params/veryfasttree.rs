@@ -33,11 +33,13 @@ pub struct VeryfasttreeParams {
   /// Floating-point precision of the search (`-double-precision`). Single precision clamps non-zero branch lengths at
   /// 5e-4.
   pub precision: VeryfasttreePrecision,
-  /// Fixed GTR rates (`-gtrrates`). Implies the GTR model. Default: the rates are optimized.
+  /// Fixed GTR rates (`-gtrrates`). Implies the GTR model, and the frequencies then stay fixed at 0.25 unless
+  /// `gtr_frequencies` is given. Default: with the GTR model, VeryFastTree estimates the rates.
   pub gtr_rates: Option<VeryfasttreeGtrRates>,
-  /// Fixed base frequencies (`-gtrfreq`). Implies the GTR model. Default: the frequencies are optimized. The parser
-  /// of VeryFastTree 4.0.5 sums the first 4 GTR rates in place of the frequencies and fails unless that sum is within
-  /// 0.01 of 1, so the option works only together with fixed GTR rates whose first 4 values sum to 1.
+  /// Fixed base frequencies (`-gtrfreq`). Implies the GTR model. Default: the frequencies are 0.25 with fixed
+  /// `gtr_rates`, and estimated with the GTR model alone. The parser of VeryFastTree 4.0.5 sums the first 4 GTR rates
+  /// in place of the frequencies and fails unless that sum is within 0.01 of 1, so the option works only together with
+  /// fixed GTR rates whose first 4 values sum to 1.
   pub gtr_frequencies: Option<VeryfasttreeFrequencies>,
   /// Neighbor joining.
   pub neighbor_joining: VeryfasttreeNeighborJoining,
@@ -56,10 +58,11 @@ pub struct VeryfasttreeParams {
   pub maximum_likelihood: VeryfasttreeMaximumLikelihood,
   /// Parallelization mode of the archive with several threads (`-threads-mode`).
   pub threads_mode: VeryfasttreeThreadsMode,
-  /// Degree of parallelization (`-threads-level`). Default: 3.
+  /// Degree of parallelization (`-threads-level`). Level 4 runs the SPR moves like level 3, because the archive leaves
+  /// out the parallel SPR pass of upstream, which never did its work. No effect with 1 thread. Default: 3.
   #[schemars(range(min = 0, max = VERYFASTTREE_THREADS_LEVEL_MAX))]
   pub threads_level: Option<usize>,
-  /// Partitioning tendency window of the threads (`-threads-ptw`). Default: 50.
+  /// Partitioning tendency window of the threads (`-threads-ptw`). No effect with 1 thread. Default: 50.
   #[schemars(range(min = VERYFASTTREE_PARTITIONING_WINDOW_MIN, max = LIBRARY_COUNT_MAX))]
   pub partitioning_window: Option<usize>,
   /// Implementation of the exponential function (`-fastexp`). Default: `libm-double`.
@@ -152,11 +155,13 @@ pub struct VeryfasttreeArgs {
   /// Floating-point precision of the search (`-double-precision`). Single precision clamps non-zero branch lengths at
   /// 5e-4.
   pub precision: Option<VeryfasttreePrecision>,
-  /// Fixed GTR rates (`-gtrrates`). Implies the GTR model. Default: the rates are optimized.
+  /// Fixed GTR rates (`-gtrrates`). Implies the GTR model, and the frequencies then stay fixed at 0.25 unless
+  /// `gtr_frequencies` is given. Default: with the GTR model, VeryFastTree estimates the rates.
   pub gtr_rates: Option<VeryfasttreeGtrRates>,
-  /// Fixed base frequencies (`-gtrfreq`). Implies the GTR model. Default: the frequencies are optimized. The parser
-  /// of VeryFastTree 4.0.5 sums the first 4 GTR rates in place of the frequencies and fails unless that sum is within
-  /// 0.01 of 1, so the option works only together with fixed GTR rates whose first 4 values sum to 1.
+  /// Fixed base frequencies (`-gtrfreq`). Implies the GTR model. Default: the frequencies are 0.25 with fixed
+  /// `gtr_rates`, and estimated with the GTR model alone. The parser of VeryFastTree 4.0.5 sums the first 4 GTR rates
+  /// in place of the frequencies and fails unless that sum is within 0.01 of 1, so the option works only together with
+  /// fixed GTR rates whose first 4 values sum to 1.
   pub gtr_frequencies: Option<VeryfasttreeFrequencies>,
   /// Neighbor joining.
   pub neighbor_joining: Option<VeryfasttreeNeighborJoining>,
@@ -175,10 +180,11 @@ pub struct VeryfasttreeArgs {
   pub maximum_likelihood: Option<VeryfasttreeMaximumLikelihood>,
   /// Parallelization mode of the archive with several threads (`-threads-mode`).
   pub threads_mode: Option<VeryfasttreeThreadsMode>,
-  /// Degree of parallelization (`-threads-level`). Default: 3.
+  /// Degree of parallelization (`-threads-level`). Level 4 runs the SPR moves like level 3, because the archive leaves
+  /// out the parallel SPR pass of upstream, which never did its work. No effect with 1 thread. Default: 3.
   #[schemars(range(min = 0, max = VERYFASTTREE_THREADS_LEVEL_MAX))]
   pub threads_level: Option<usize>,
-  /// Partitioning tendency window of the threads (`-threads-ptw`). Default: 50.
+  /// Partitioning tendency window of the threads (`-threads-ptw`). No effect with 1 thread. Default: 50.
   #[schemars(range(min = VERYFASTTREE_PARTITIONING_WINDOW_MIN, max = LIBRARY_COUNT_MAX))]
   pub partitioning_window: Option<usize>,
   /// Implementation of the exponential function (`-fastexp`). Default: `libm-double`.
