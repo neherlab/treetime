@@ -13,10 +13,10 @@
 
 ## Options that change other options
 
-The archive gives the option tokens to the RAxML-NG parser in request order (`include/tt_raxmlng.h` of `build_phylo`), and several options also set the fields of other options, so the order decides the result. `RaxmlNgParams::library_input()` emits `--fast`, then `--opt-topology` with its NNI values, `--stop-rule`, `--tree`, `--pythia-trees`, the `--extra` start-tree tokens, and then `--lh-epsilon` and the other fields.
+The archive gives the option tokens to the RAxML-NG parser in request order (`include/tt_raxmlng.h` of `build_phylo`), and several options also set the fields of other options, so the order decides the result. `RaxmlNgParams::library_input()` emits `--fast`, then `--opt-topology` with its NNI values, `--tree`, `--pythia-trees`, the `--extra` start-tree tokens, `--lh-epsilon`, `--stop-rule`, and then `--lh-epsilon-triplet` and the remaining fields.
 
 - **`--fast`** (`src/CommandLineParser.cpp#L1588-L1592`, `set_fast_options()` at `#L316-L330`): sets the `simplified` topology search, the `kh-mult` stop rule, parsimony SPR moves, EM-Brent FreeRate optimization, turns the difficulty prediction (Pythia) off, and sets one parsimony start tree when no `--tree` came before it. TreeTime emits it first, so every given field overrides it
-- **`--lh-epsilon`** (`#L875-L882`): also sets the stop rule to `off`. TreeTime emits it after `--stop-rule`, so a run with both `stop_rule` and `lh_epsilon` runs without a stop rule, and the `fast` preset with `lh_epsilon` loses its `kh-mult` rule.
+- **`--lh-epsilon`** (`#L875-L882`): also sets the stop rule to `off`. TreeTime emits `--stop-rule` after `--lh-epsilon`, so an explicit `stop_rule` takes effect alongside `lh_epsilon`, while the `fast` preset with `lh_epsilon` and no explicit `stop_rule` still loses its `kh-mult` rule
 - **`--opt-topology simplified`** (`#L1545-L1547`) turns Pythia off. **`--opt-topology adafast`** (`#L1548-L1551`) sets the `kh-mult` stop rule and turns Pythia on, also after `--fast`
 - **`adaptive` and `adafast` without a difficulty score** run the classic search (`src/Optimizer.cpp#L81-L90`). Example: the `fast` preset with `topology: adaptive` runs the classic search, because `--fast` turned Pythia off
 - **Start trees**: the archive accepts no `--adaptive` token, so the adaptive start trees stay the default of every search without `fast` (`src/CommandLineParser.cpp#L1662-L1670`). Their count follows the difficulty prediction, which runs unless Pythia is off; without a difficulty score RAxML-NG starts from 10 random and 10 parsimony trees (`src/main.cpp#L1383-L1388`)
@@ -61,7 +61,7 @@ RAxML-NG removes the sequences that `undetermined_sequences: remove` or `duplica
 
 ### Current behavior
 
-The parameter check accepts `remove`, but every build in which RAxML-NG removes a sequence fails in the shared library builder of TreeTime, before any later step such as dating. `fn library_tree()` in `packages/treetime/src/build/library.rs`, called by `fn build_with_library()`, requires one tip per sequence of the alignment and returns `OperationError::InferenceFailed`. Probe: a program linked with the RAxML-NG archive, through the library builder of the `treetime` crate (not the `treetime` CLI), on `data/zika/86` plus one copy of a sequence, with `duplicate_sequences: remove`. The archive returned a tree of 79 tips for 87 sequences, and the build failed with "The tree has 79 tips with 79 distinct sequence names, but the alignment has 87 sequences". A build with only `undetermined_sequences: remove` takes the same path when the alignment has a sequence of only undetermined values. The `--tree-builder-params` path of the CLI commands calls the same builder; it was not run.
+The parameter check accepts `remove`, but every build in which RAxML-NG removes a sequence fails in the shared library builder of TreeTime, before any later step such as dating. `fn library_tree()` in `packages/treetime/src/build/library.rs`, called by `fn build_with_library()`, requires one tip per sequence of the alignment and returns `OperationError::InferenceFailed`. Verified on `data/zika/86` plus one copy of a sequence with `duplicate_sequences: remove` through both `treetime build` and `treetime timetree --build-tree`: the archive returned a tree of 79 tips for 87 sequences, and both commands failed before dating with "The tree has 79 tips with 79 distinct sequence names, but the alignment has 87 sequences". On the same input, `duplicate_sequences: regraft` succeeded. A build with only `undetermined_sequences: remove` takes the same path when the alignment has a sequence of only undetermined values.
 
 ### Desired behavior
 
@@ -73,9 +73,3 @@ The parameter check accepts `remove`, but every build in which RAxML-NG removes 
 > - Keep `remove` and reject it before the alignment is read, with a message that names `regraft` or `keep`
 >
 > The current failure comes late, after the whole search, and its message does not name the field that caused it.
-
-## Fix direction
-
-These corrections hold for every option of the decisions above:
-
-- Emit `--stop-rule` after `--lh-epsilon`, so that a given `stop_rule` takes effect, as given fields do after `--fast`

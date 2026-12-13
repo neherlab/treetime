@@ -2,7 +2,7 @@
 
 The `iqtree` method stops within 2 s of a cancel in most phases, but some phases of the IQ-TREE archives of `binarylandia/build_phylo` check for a cancel less often. A cancel there returns late, so a run in the apps or the CLI can take longer than 2 s to stop after the user cancels it.
 
-Measured on omega with the OpenMP archives, 4 threads, and 2,000 RSV-A genomes (`data/rsv/a/2000`):
+Measured on a build host with the OpenMP archives, 4 threads, and 2,000 RSV-A genomes (`data/rsv/a/2000`):
 
 | Phase                                         | Longest gap between two cancel checks |
 | --------------------------------------------- | ------------------------------------- |
@@ -10,7 +10,7 @@ Measured on omega with the OpenMP archives, 4 threads, and 2,000 RSV-A genomes (
 | After the RapidNJ start tree, load average 40 | up to 4.5 s                           |
 | Search of the `full` preset                   | up to 2.99 s                          |
 
-Inside parallel regions, IQ-TREE checks for a cancel only in the distance matrix. The parallel regions of the start trees, the NNI search, and the likelihood of model estimation have no check, so a cancel waits for the end of the region. CMAPLE's longest gap is 1.01 s.
+Inside parallel regions, IQ-TREE checks for a cancel only in the distance matrix. The parallel regions of the start trees, the NNI search, and the likelihood of model estimation have no check, so a cancel waits for the end of the region. CMAPLE's longest gap is 1.01 s. Cancel behavior and unmeasured bounds of the RAxML-NG, RAxML 8, and VeryFastTree archives (including VeryFastTree's 3.6 to 5.7 s 4-thread gap under load and RAxML-NG's coarser model-optimization polls) are tracked in [N-build-raxml-veryfasttree-archive-checks-deferred.md](N-build-raxml-veryfasttree-archive-checks-deferred.md).
 
 The `build_phylo` README lists these gaps as a known limit of the archives.
 

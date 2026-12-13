@@ -6,11 +6,11 @@ Sequence alignment, the stage before tree building, is outside the scope of this
 
 ## Executive summary
 
-- **The pipelines use an external maximum-likelihood (ML) builder and then repair its output.** `augur tree` runs IQ-TREE with a reduced search that equals IQ-TREE's `-fast` mode. Pipelines then collapse near-zero branches into <a id="gloss-use-2"></a>polytomies <sup>[2](#gloss-2)</sup> (`--polytomy`), reroot in workflow code, or run a parsimony-based reversion and homoplasy fix that uses TreeTime v0 (mpox). Full-tree influenza builds already force IQ-TREE 3 into its CMAPLE mode. TreeTime v0 calls IQ-TREE, FastTree, or RAxML when no tree is given; TreeTime v1 requires `--tree`. See [How Nextstrain pipelines build trees](#how-nextstrain-pipelines-build-trees)
+- **The pipelines use an external maximum-likelihood (ML) builder and then repair its output.** `augur tree` runs IQ-TREE with a reduced search that equals IQ-TREE's `-fast` mode. Pipelines then collapse near-zero branches into <a id="gloss-use-2"></a>polytomies <sup>[2](#gloss-2)</sup> (`--polytomy`), reroot in workflow code, or run a parsimony-based reversion and homoplasy fix that uses TreeTime v0 (mpox). Full-tree influenza builds already force IQ-TREE 3 into its CMAPLE mode. TreeTime v0 calls IQ-TREE, FastTree, or RAxML when no tree is given; TreeTime v1 builds trees in process when asked via `--build-tree` or `treetime build` ([kb/decisions/tree-building-methods.md](../decisions/tree-building-methods.md)). See [How Nextstrain pipelines build trees](#how-nextstrain-pipelines-build-trees)
 - **Outbreak data has low divergence, and the data determines the topology only weakly.** In a 64,000-genome SARS-CoV-2 tree, more than 70% of branches carry less than one substitution; 100 independent ML searches give trees with a mean pairwise Robinson-Foulds distance of 0.78, and about three quarters of them are statistically indistinguishable; 82% of inferred ancestral nodes have an identical sampled child. Parsimony placement with parsimony rearrangement (UShER with matOptimize) gives trees with likelihoods equal to or higher than IQ-TREE 2, FastTree 2, and RAxML-NG at a small fraction of their cost, and the sparse likelihood method MAPLE is more accurate than all of them. Five of the nine dataset families in `data/` pass the CMAPLE low-divergence test; dengue, Lassa, the H3N2 HA set, and the SNP-only tuberculosis set do not. See [Properties of the data](#properties-of-the-data-that-control-method-choice)
-- **TreeTime v1 already contains most of the machinery for low-divergence data.** It has Fitch compression, a sparse marginal likelihood with inside and outside messages on every edge, mutation lists on edges, UShER mutation-annotated tree input and output, parsimony-guided polytomy moves, root-to-tip rerooting, and time-aware polytomy resolution. It has no starting-topology construction, no global rearrangement search, no incremental message update, no minimum-cost parsimony recurrence at multifurcations, and no branch support. See [TreeTime v1 building blocks and gaps](#treetime-v1-building-blocks-and-gaps)
+- **TreeTime v1 already contains most of the machinery for low-divergence data.** It has Fitch compression, a sparse marginal likelihood with inside and outside messages on every edge, mutation lists on edges, UShER mutation-annotated tree input and output, parsimony-guided polytomy moves, root-to-tip rerooting, time-aware polytomy resolution, and in-process tree building (`native-parsimony`, `native-nj`, and linked library builders). It still has no incremental message update onto a saved tree, no branch support, and no time-aware topology search. See [TreeTime v1 building blocks and gaps](#treetime-v1-building-blocks-and-gaps)
 - **The two-step pipeline has a measurable cost for dating.** When an IQ-TREE topology rooted by TreeTime or LSD was held fixed, only 62% of clock, node-age, and demographic parameters stayed within ±25% of the joint Bayesian estimate, against 93% for topologies taken from the Bayesian posterior. In 10 of 15 datasets, the ML topology contained none of the root splits of the posterior. Delphy shows that a timed tree with explicit mutations on its branches makes Bayesian joint inference feasible for 100,000 sequences. This survey found no published ML tree search that uses tip dates during the topology search; TreeTime's time-aware polytomy resolution is the closest existing mechanism. See [Time-aware topology inference](#time-aware-topology-inference)
-- **All production ML search engines have GPL or AGPL licenses.** TreeTime (MIT license) can run them only as separate processes or reimplement their published algorithms. UShER and matOptimize, Nextclade, and Delphy are MIT-licensed references for low-divergence tree building. Deep-learning tree builders do not support nucleotide outbreak data at TreeTime's scale. See [Software ecosystem and licenses](#software-ecosystem-and-licenses)
+- **All production ML search engines have GPL or AGPL licenses.** TreeTime's own Rust source is MIT-licensed, and binaries that link static library archives from `binarylandia/build_phylo` (CMAPLE, IQ-TREE, FastTree, VeryFastTree, RAxML 8, RAxML-NG) carry the combined GPL-3.0 or AGPL-3.0 terms (including AGPL-3.0 section 13 network-source obligations when linking RAxML-NG). UShER and matOptimize, Nextclade, and Delphy are MIT-licensed references for low-divergence tree building. Deep-learning tree builders do not support nucleotide outbreak data at TreeTime's scale. See [Software ecosystem and licenses](#software-ecosystem-and-licenses)
 
 ## Background
 
@@ -95,7 +95,7 @@ IQ-TREE 3 <a id="cite-5a"></a>[Wong et al. 2026](https://doi.org/10.1093/molbev/
 ### TreeTime v0 and v1
 
 - **v0** calls external programs when no tree is given. `fn tree_inference()` tries IQ-TREE, FastTree, and RAxML in that order as subprocesses ([`packages/legacy/treetime/treetime/utils.py#L410-L452`](../../packages/legacy/treetime/treetime/utils.py#L410-L452)); the IQ-TREE call uses HKY with `-ninit 2 -n 2 -me 0.05` ([`packages/legacy/treetime/treetime/utils.py#L481-L515`](../../packages/legacy/treetime/treetime/utils.py#L481-L515)). `fn assure_tree()` triggers it ([`packages/legacy/treetime/treetime/wrappers.py#L13-L22`](../../packages/legacy/treetime/treetime/wrappers.py#L13-L22))
-- **v1** requires a tree. The `timetree` arguments declare `--tree` as optional, and the conversion step returns the required-argument error when it is missing ([`packages/app-commands/src/commands/timetree/args.rs#L64-L67`](../../packages/app-commands/src/commands/timetree/args.rs#L64-L67))
+- **v1** builds trees in process when `--build-tree` is passed to `timetree`, `ancestral`, `homoplasy`, or `optimize`, or through `treetime build`, using `--tree-builder` (`native-parsimony`, `native-nj`, `cmaple`, `iqtree`, `fasttree`, `raxml-ng`, `raxml8`, `veryfasttree`). Without `--tree` or `--build-tree`, commands stop with an error naming `--build-tree` ([kb/decisions/tree-building-methods.md](../decisions/tree-building-methods.md))
 - **Stale KB premise.** The former issue `M-timetree-tree-inference-unimplemented.md` states that v0 infers a tree "using neighbor-joining or other methods". The inspected v0 code only calls external programs
 
 ### What the audit shows
@@ -294,12 +294,13 @@ None of these tools appears in the inspected Nextstrain workflows. TreeTime v1 t
 
 TreeTime is MIT-licensed. The Free Software Foundation's GPL FAQ states that a program that links a GPL library must be licensed under the GPL as a whole [[doc](https://www.gnu.org/licenses/gpl-faq.html#IfLibraryIsGPL)], and that "pipes, sockets and command-line arguments are communication mechanisms normally used between two separate programs" [[doc](https://www.gnu.org/licenses/gpl-faq.html#MereAggregation)]. The lists below group the tools by what this permits.
 
-**GPL or AGPL: separate process, or algorithm reference for a reimplementation**
+**GPL or AGPL: linking carries the combined GPL or AGPL terms**
 
-- IQ-TREE 3, v3.1.4 (2026-09-10), GPL-2.0 [[src](https://github.com/iqtree/iqtree3/blob/63c330d90dd02241dbbbaf1e9f9e9cc6dadbd1de/LICENSE)]. A static library mode exposes `build_tree`, `fit_tree`, `modelfinder`, and `build_njtree` as C functions [[src](https://github.com/iqtree/iqtree3/blob/63c330d90dd02241dbbbaf1e9f9e9cc6dadbd1de/main/libiqtree_fun.h#L73-L110)]; linking it makes the combined program GPL
+- IQ-TREE 3, v3.1.4 (2026-09-10), GPL-2.0 [[src](https://github.com/iqtree/iqtree3/blob/63c330d90dd02241dbbbaf1e9f9e9cc6dadbd1de/LICENSE)] (compiles GPL-3.0-only `lbfgsb/lbfgsb_new.cpp` with clause 7 terms). A static library mode exposes `build_tree`, `fit_tree`, `modelfinder`, and `build_njtree` as C functions [[src](https://github.com/iqtree/iqtree3/blob/63c330d90dd02241dbbbaf1e9f9e9cc6dadbd1de/main/libiqtree_fun.h#L73-L110)]; linking it makes the combined program GPL-3.0-only with those terms
 - CMAPLE, v2.0.0 (2026-05-01), GPL-2.0; MAPLE, v0.7.5 (2025-10-16), GPL-3.0
-- RAxML-NG, 2.0.3 (2026-09-03), AGPL-3.0 [[src](https://github.com/amkozlov/raxml-ng/blob/d396351ee1263b704adb135edd6a4a84522dbd5b/LICENSE.txt)], and its kernel library coraxlib, AGPL-3.0. The AGPL also covers network use, which matters for the TreeTime web server
-- FastTree 2.2.0 (2025-06-02), GPL (the repository license file is GPL-3.0); VeryFastTree v4.0.5 (2025-04-06), GPL-3.0
+- RAxML-NG, 2.0.4 (2026), AGPL-3.0-or-later [[src](https://github.com/amkozlov/raxml-ng/blob/c6e3e1f42597d9b167de1d887050df2994c9207b/LICENSE.txt)], coraxlib AGPL-3.0-or-later, and CPythia GPL-3.0-only. Linking RAxML-NG makes the combined program distributable under AGPL-3.0 (GPL-3.0 section 13 permits combination), including AGPL-3.0 section 13 network-source obligations for web or remote use
+- RAxML 8, 8.2.13 (`36ec361`), GPL-2.0-or-later [[src](https://github.com/stamatak/standard-RAxML/blob/36ec36110631c34692abcd4f24ca7b3e2fea742a/axml.c#L11-L14)] (repository ships `gpl-3.0.txt`)
+- FastTree 2.2.0 (2025-06-02), GPL (the repository license file is GPL-3.0); VeryFastTree v4.0.5 (2025-04-06), GPL-3.0-only
 - DecentTree v1.0.0 (2023-11-05), GPL-2.0; RapidNJ, GPL-2.0; FastME, GPL-3.0
 
 **Permissive: can be embedded, ported, or read as reference code**
@@ -312,9 +313,9 @@ TreeTime is MIT-licensed. The Free Software Foundation's GPL FAQ states that a p
 
 **Consequences**
 
-- No permissively licensed production ML search engine exists. A TreeTime-internal builder is a reimplementation from published algorithms, with the GPL tools as external test oracles
+- No permissively licensed production ML search engine exists. TreeTime v1 combines MIT-licensed native builders (`native-parsimony`, `native-nj`) with optional in-process static archives from `binarylandia/build_phylo` (`cmaple`, `iqtree`, `fasttree`, `raxml-ng`, `raxml8`, `veryfasttree`). Distributed builds that link those archives carry their combined GPL-3.0 or AGPL-3.0 obligations ([kb/decisions/tree-building-methods.md](../decisions/tree-building-methods.md), [tree-builder-library-integration.md](tree-builder-library-integration.md))
 - The low-divergence references (UShER, matOptimize, Nextclade, Delphy) are MIT-licensed, so their code can be read and ported
-- The TreeTime web and desktop applications need every component in-process or bundled. A GPL builder shipped next to TreeTime stays a separate program with its own license obligations
+- A source build without the `build_phylo` archives links none of the GPL/AGPL libraries and exposes only the MIT-licensed native builders ([kb/issues/N-build-source-builds-without-archives-offer-fewer-methods.md](../issues/N-build-source-builds-without-archives-offer-fewer-methods.md))
 
 ## TreeTime v1 building blocks and gaps
 
@@ -332,13 +333,12 @@ TreeTime is MIT-licensed. The Free Software Foundation's GPL FAQ states that a p
 
 ### Gaps
 
-- **No starting topology.** Every command requires `--tree` (see [TreeTime v0 and v1](#treetime-v0-and-v1)); [kb/algo/unimplemented.md](../algo/unimplemented.md) lists tree inference as unimplemented
-- **No global rearrangement search.** The topology moves are local to polytomies; there is no NNI or SPR search
-- **No incremental update.** After a topology change, the `optimize` loop rebuilds the graph and recomputes all messages (`fn prune_and_merge_in_loop()` [`packages/treetime/src/optimize/run_loop.rs#L324`](../../packages/treetime/src/optimize/run_loop.rs#L324)). A search that evaluates many moves needs either local message updates or a cheaper surrogate score
-- **Parsimony at multifurcations.** The Fitch backward pass uses the plurality recurrence at nodes with three or more children, so it keeps only minimum-cost states ([kb/decisions/ancestral-fitch-plurality-on-multifurcations.md](../decisions/ancestral-fitch-plurality-on-multifurcations.md)). A parsimony placement or SPR score can use it directly
-- **Dense-sparse agreement.** Sparse posteriors below the root differ from dense ([kb/issues/M-sparse-non-root-posterior-folds-sites-where-a-child-disagrees.md](../issues/M-sparse-non-root-posterior-folds-sites-where-a-child-disagrees.md)). A search that ranks topologies by likelihood can turn a small score difference into a different topology
-- **No branch support,** and input support values are not written ([kb/issues/M-io-branch-support-dropped-from-outputs.md](../issues/M-io-branch-support-dropped-from-outputs.md))
-- **No pairwise distances.** The only distance code is a Jukes-Cantor correction for merged branch lengths (`fn jukes_cantor_distance()` [`packages/treetime/src/gtr/jc_distance.rs#L5`](../../packages/treetime/src/gtr/jc_distance.rs#L5))
+TreeTime v1 now includes in-process starting topologies (`native-parsimony`, `native-nj` with pairwise Jukes-Cantor distances in `packages/treetime/src/build/nj.rs`, and the six linked library builders) and SPR refinement (`packages/treetime/src/build/spr.rs`, plus the linked libraries' ML and minimum-evolution searches). The gaps below remain:
+
+- **No incremental update onto a saved tree.** After a topology change, the `optimize` loop rebuilds the graph and recomputes all messages (`fn prune_and_merge_in_loop()` [`packages/treetime/src/optimize/run_loop.rs#L324`](../../packages/treetime/src/optimize/run_loop.rs#L324)), and the native builder builds from scratch rather than placing new sequences onto a saved tree ([kb/issues/N-build-no-incremental-placement-onto-a-saved-tree.md](../issues/N-build-no-incremental-placement-onto-a-saved-tree.md))
+- **Dense-sparse agreement.** Sparse posteriors below the root differ from dense ([kb/issues/M-sparse-non-root-posterior-folds-sites-where-a-child-disagrees.md](../issues/M-sparse-non-root-posterior-folds-sites-where-a-child-disagrees.md)). A native likelihood search that ranks topologies by sparse likelihood can turn a small score difference into a different topology
+- **No branch support,** and input support values are not written ([kb/issues/M-io-branch-support-dropped-from-outputs.md](../issues/M-io-branch-support-dropped-from-outputs.md), [kb/issues/N-build-native-placement-reports-no-support-values.md](../issues/N-build-native-placement-reports-no-support-values.md))
+- **No time-aware topology search.** All built-in and linked builders infer trees from the alignment alone, ignoring sample dates ([kb/issues/M-build-tree-search-ignores-sample-dates.md](../issues/M-build-tree-search-ignores-sample-dates.md))
 
 ## Applicability to TreeTime
 
@@ -393,7 +393,7 @@ A native builder changes scientific outputs, so each part needs evidence of the 
 
 ### Settled
 
-- **Embedding a GPL or AGPL engine in TreeTime is excluded.** Linking makes the whole program GPL, by the GPL FAQ (see [Software ecosystem and licenses](#software-ecosystem-and-licenses))
+- **In-process native and linked library builders.** TreeTime v1 ships MIT-licensed native builders (`native-parsimony`, `native-nj`) alongside optional in-process GPL/AGPL static library archives (`cmaple`, `iqtree`, `fasttree`, `raxml-ng`, `raxml8`, `veryfasttree`) from `binarylandia/build_phylo`, invoked explicitly via `--build-tree` or `treetime build` without a divergence-test gate ([kb/decisions/tree-building-methods.md](../decisions/tree-building-methods.md), [kb/proposals/tree-builder-next-methods.md](../proposals/tree-builder-next-methods.md))
 - **Machine-learning builders do not support TreeTime's data now.** The published builders target protein data, small trees, or GPUs (see [Machine learning](#machine-learning))
 - **Low-divergence data favors parsimony placement and sparse likelihood methods.** UShER with matOptimize equals or exceeds ML builders on SARS-CoV-2, MAPLE and CMAPLE exceed both, and the advantage decreases with divergence (see [Parsimony and placement on mutation-annotated trees](#parsimony-and-placement-on-mutation-annotated-trees) and [Pandemic-scale likelihood](#pandemic-scale-likelihood-maple-and-cmaple))
 - **The v1 sparse likelihood keeps the constant-site contribution.** The fixed-state counts enter the log-likelihood, so an ascertainment correction is needed only for inputs without invariant sites (code evidence in [Pandemic-scale likelihood](#pandemic-scale-likelihood-maple-and-cmaple))
@@ -402,38 +402,7 @@ A native builder changes scientific outputs, so each part needs evidence of the 
 
 ### Open
 
-Seven decisions remain. A native builder diverges from v0, which delegates to external programs, so each adopted option needs an approved entry in `kb/decisions/`.
-
-#### Behavior without an input tree
-
-Today every command stops with an error when `--tree` is missing. What should TreeTime do?
-
-- **Keep the error.** Example: the user runs `augur tree` first, as today
-- **Subprocess fallback.** Example: TreeTime calls `iqtree3` when it is installed, as v0 calls IQ-TREE, FastTree, or RAxML
-- **[recommended] Native builder behind a divergence test.** Example: `treetime timetree` without `--tree` builds a tree for an mpox alignment and stops with an error that names an external builder for a dengue alignment
-
-#### Initial topology
-
-Which method builds the first tree?
-
-- **NJ or BIONJ on corrected distances.** Example: a BIONJ tree from TN93 distances with pairwise deletion of gaps
-- **[recommended] Parsimony placement on the Fitch mutation representation.** Example: insert samples in date order at the edge with the fewest added substitutions, as UShER and Delphy's initializer do
-- **Likelihood placement on sparse messages.** Example: MAPLE-style placement that scores each candidate edge with the formula in [Placement and rearrangement scores](#placement-and-rearrangement-scores-from-existing-messages)
-
-#### Topology improvement (multi-select)
-
-Which rearrangement search improves the first tree? Options can be combined in sequence.
-
-- **[recommended] Parsimony SPR, then the existing `optimize` loop.** Example: matOptimize-style SPR with a growing radius, then ML branch lengths and polytomy moves
-- **Sparse-likelihood SPR.** Example: MAPLE-style SPR with local message updates. Requires resolved dense-sparse agreement
-- **Time-aware SPR.** Example: SPR scored by the sum of the sequence and temporal log-likelihoods. Research without a published reference
-
-#### Divergent data
-
-What happens for alignments that fail the divergence test?
-
-- **[recommended] Require an input tree.** Example: the error message for a Lassa alignment names IQ-TREE and the divergence values
-- **Distance tree with likelihood NNI.** Example: BIONJ start, then NNI moves scored on dense messages
+The behavior without `--tree`, initial topology, topology rearrangement, and divergent-data coverage are resolved by [kb/decisions/tree-building-methods.md](../decisions/tree-building-methods.md) and [kb/proposals/tree-builder-next-methods.md](../proposals/tree-builder-next-methods.md). The questions below remain open (alongside time-aware search in [kb/issues/M-build-tree-search-ignores-sample-dates.md](../issues/M-build-tree-search-ignores-sample-dates.md)):
 
 #### Branch support (multi-select)
 
@@ -460,7 +429,7 @@ Should the builder handle recombination?
 
 #### Recommended combination
 
-A native builder behind a divergence test, with parsimony placement in date order as the initial topology, parsimony SPR followed by the existing `optimize` loop and timetree polytomy resolution, equally parsimonious placement counts as support, incremental placement onto saved trees, an input tree required for divergent data, and recombination outside the scope. This combination reuses the Fitch representation, the topology moves, and the MAT input and output of TreeTime v1, and the evidence supports it for the low-divergence datasets. Sparse-likelihood SPR and time-aware SPR are the next steps once the scoring function and local updates exist. The Fitch multifurcation recurrence and the dense-sparse divergence need fixes before either score can rank topologies.
+For the remaining open questions: equally parsimonious placement counts as native support ([kb/issues/N-build-native-placement-reports-no-support-values.md](../issues/N-build-native-placement-reports-no-support-values.md)), incremental placement onto saved trees ([kb/issues/N-build-no-incremental-placement-onto-a-saved-tree.md](../issues/N-build-no-incremental-placement-onto-a-saved-tree.md)), and recombination outside the builder's scope. Sparse-likelihood SPR and time-aware SPR remain future options once dense-sparse agreement and local message updates exist.
 
 ## Cross-topic themes
 

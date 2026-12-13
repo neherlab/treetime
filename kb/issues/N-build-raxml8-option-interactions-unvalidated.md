@@ -40,4 +40,4 @@ From `include/tt_raxml8.h` of `build_phylo` and the RAxML 8 source:
 - **`thorough-spr`** (`-f T`): one start tree, searched with the radii 1 to 10, so `start_trees.count` and `spr_radius` have no effect
 - **`convergence_stop`** (`-D`) acts only on `rapid-hill-climbing`, `rapid-hill-climbing-no-cutoff`, and `random-order`
 
-Whether the Newick reader and the commands after the build accept a tree without branch lengths is a check of the integration work.
+Whether `treetime build` and the commands after the build accept a tree without branch lengths is not yet verified on a RAxML 8 output.
