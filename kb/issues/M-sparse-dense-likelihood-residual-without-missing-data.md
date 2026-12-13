@@ -14,11 +14,11 @@ On the same tree with the same branch lengths, the sparse marginal log-likelihoo
 The differences move `optimize` tip lengths by up to 1.3% between the two representations on `dengue/20` and leave node dates of `rsv/a/20` and `lassa/L/20` slightly apart. `rsv/a/20` and `dengue/20` still contain IUPAC ambiguity codes after the column filter.
 
 > [!WARNING]
-> **Needs review.** The backward pass, which gives the log-likelihood, now folds a site only above 1 - 1e-15 (`LIKELIHOOD_FOLD_EPS` in `packages/treetime/src/partition/marginal/sparse/message.rs`), and the dense-sparse likelihood property tests pass within a relative 1e-13. Measure the table again; the IUPAC lead below remains if a difference stays.
+> **Needs review.** Both passes now fold a site by its relative distance to the shared profile ([kb/decisions/sparse-fold-relative-tolerance.md](../decisions/sparse-fold-relative-tolerance.md)), so sparse log-likelihoods are exact only up to that tolerance. Measure the table again against the expected accuracy of the fold; the IUPAC lead below remains if a larger difference stays.
 
 > [!IMPORTANT]
-> **Investigation required.** Two causes fit the data: the folding approximation of [kb/decisions/ancestral-marginal-sparse-parsimony-chain.md](../decisions/ancestral-marginal-sparse-parsimony-chain.md) (posterior above 1 - 1e-4), and the handling of IUPAC codes in sparse messages. Compare sparse and dense per site on `rsv/a/20` after the column filter, once with the folding threshold disabled and once with the IUPAC codes replaced by `N`, to tell them apart.
+> **Investigation required.** Two causes fit the data: the folding approximation ([kb/decisions/sparse-fold-relative-tolerance.md](../decisions/sparse-fold-relative-tolerance.md)), and the handling of IUPAC codes in sparse messages. Compare sparse and dense per site on `rsv/a/20` after the column filter, once with the folding threshold disabled and once with the IUPAC codes replaced by `N`, to tell them apart.
 
 ## Related issues
 
-- [M-sparse-non-root-posterior-folds-sites-where-a-child-disagrees.md](M-sparse-non-root-posterior-folds-sites-where-a-child-disagrees.md): below the root, the forward pass also folds substitution sites; on `data/rsv/a/20`, the exact rule of that issue moves the `optimize` branch lengths by at most 3.9e-7, while sparse and dense still differ by up to 2.0e-5, so that fold does not explain the residual there
+- [kb/decisions/sparse-fold-relative-tolerance.md](../decisions/sparse-fold-relative-tolerance.md): below the root, the threshold fold also folded substitution sites; on `data/rsv/a/20`, the exact bitwise rule moved the `optimize` branch lengths by at most 3.9e-7, while sparse and dense still differ by up to 2.0e-5, so that fold does not explain the residual there
