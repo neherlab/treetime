@@ -10,7 +10,7 @@ The initial request for in-process tree building asked for five methods (`native
 
 - IQ-TREE presets `fast` (the search of v0 and `augur tree` with GTR), `thorough` (10 start trees, 4 iterations, the Nextstrain SARS-CoV-2 settings), and `full` (IQ-TREE's defaults with GTR); fields `model`, `initial_trees`, `stop`, `model_epsilon`, `polytomies`
 - FastTree: `model`, rate categories, `gamma`; support values stay off (`-nosupport` is fixed). CMAPLE: `model`. Native methods: search fields such as `order`, `spr_rounds`, `rebuild_radius`
-- RAxML-NG (`default` and `fast` presets), RAxML 8 (`default` preset matching `augur tree` and TreeTime 0.x `-f d -m GTRCAT -c 25`), and VeryFastTree (`default` preset in double precision): expose their DNA model, search, precision, and thread options directly; support values stay off
+- RAxML-NG (`default` and `fast` presets), RAxML 8 (`default` preset running the `-f d -m GTRCAT -c 25` search and model flags of `augur tree` and TreeTime 0.x with the run's `--seed`), and VeryFastTree (`default` preset in double precision): expose their DNA model, search, precision, and thread options directly; support values stay off
 - A wrong type, a value out of range, an unknown key, or the options of another method stop with exit status 2 and the field path
 
 Cost: none at run time. Without it, each method runs one fixed setting (IQ-TREE `fast`), with no model choice and no search effort. The library methods expose only this subset of their options: no IQ-TREE ModelFinder or bootstrap, no branch support values.
