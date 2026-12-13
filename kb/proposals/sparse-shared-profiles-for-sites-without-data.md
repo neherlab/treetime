@@ -4,10 +4,10 @@ Sparse marginal inference stores a message as one profile per variable site (`va
 
 This proposal stores these sites in <a id="gloss-use-1"></a>shared profiles <sup>[1](#gloss-1)</sup> again, one per pattern of children without data, and records the measurements of both designs. It also records the cost of exact posteriors below the root, which the same kind of sharing can remove.
 
-> [!WARNING]
-> **Needs review.** Since `d73d05717`, both passes fold a site by its relative distance to the shared profile ([kb/decisions/sparse-fold-relative-tolerance.md](../decisions/sparse-fold-relative-tolerance.md)). Sparse posteriors below the root keep the sites where a child disagrees, sparse matches dense within the fold tolerance, and `optimize` is faster than with the threshold fold. The measurements below of the threshold fold and the exact bitwise rule predate this rule; the case for class-keyed profiles now rests on exactness without a tolerance and on memory, not on the defect below the root.
+> [!NOTE]
+> **Status.** The shared profiles of the proposed design are implemented as partial groups (`struct PartialGroups`, [kb/algo/ancestral.md](../algo/ancestral.md), "Partial groups"), with the relative fold of [kb/decisions/sparse-fold-relative-tolerance.md](../decisions/sparse-fold-relative-tolerance.md) deciding which groups are stored, and measured in [kb/reports/2026-12-13-sparse-partial-groups-missing-data.md](../reports/2026-12-13-sparse-partial-groups-missing-data.md). The relative fold also keeps the sites where a child disagrees in the posteriors below the root, so sparse matches dense within the fold tolerance. The open part of this proposal is the exact variant without a tolerance, [Class-keyed shared profiles](#class-keyed-shared-profiles). The sections below describe the code and the measurements before both changes.
 
-## Current behavior
+## Behavior before partial groups
 
 - The backward pass adds every site in a child's no-data range that lies outside the node's own gaps and unknown sites as a candidate site of the node (`fn combine_child_messages()` [packages/treetime/src/partition/marginal/sparse/backward.rs#L146-L219](../../packages/treetime/src/partition/marginal/sparse/backward.rs#L146-L219)). Each candidate site gets its own profile in `variable`
 - The forward pass walks the same sites one by one to remove them from the per-state counts of the <a id="gloss-use-2"></a>outside message <sup>[2](#gloss-2)</sup> (`fn compute_msg_to_child()` [packages/treetime/src/partition/marginal/sparse/forward.rs#L285](../../packages/treetime/src/partition/marginal/sparse/forward.rs#L285))
@@ -83,7 +83,7 @@ The branch-length optimizer stops at its convergence tolerance, so a difference 
 
 ## Exact posteriors below the root
 
-Below the root, the forward pass folds a site into the shared profile of its state when its posterior exceeds $1 - 10^{-4}$, also where the backward pass kept the site explicit because a child disagrees with the node: the child has no data there, or a substitution on the child edge gives it another state. The exact rule keeps such a site explicit in the posterior unless it equals the shared profile bit for bit: the node's message to its parent enters the forward product under a fold rule that lets its explicit entries fold only on exact equality (commit `7b4e0ba78` on branch `fix/sparse-posterior-below-root`, not landed). With it, sparse matches dense within 2e-12 on the root-polytomy test cases.
+Below the root, the forward pass folded a site into the shared profile of its state when its posterior exceeded $1 - 10^{-4}$ (the rule before the relative fold), also where the backward pass kept the site explicit because a child disagrees with the node: the child has no data there, or a substitution on the child edge gives it another state. The exact rule keeps such a site explicit in the posterior unless it equals the shared profile bit for bit: the node's message to its parent enters the forward product under a fold rule that lets its explicit entries fold only on exact equality (commit `7b4e0ba78` on branch `fix/sparse-posterior-below-root`, not landed). With it, sparse matches dense within 2e-12 on the root-polytomy test cases.
 
 The exact rule keeps every one of these sites as a single-site entry in the posterior and in the outside message of every child. On a production mpox B.1 build (4,946 tips, 197,209 sites, a root polytomy of 657 children) it costs, in one forward pass:
 
@@ -131,15 +131,7 @@ On the mpox B.1 build, the class count bounds the profile computations at about 
 **Accuracy of the approximate fold.** The threshold fold that stays on `rust` until the decision changes sparse results below the root by up to 0.043 <a id="gloss-use-3"></a>nats <sup>[3](#gloss-3)</sup> per edge objective in the test polytomy with long branches. On a production mpox B.1 build, the exact rule raises `log_lh_seq` by 26.6 nats, moves 1,147 of 6,396 node dates (16 of them by 1 to 3 days), and moves the root date 2.54 days, out of the 90% interval of the threshold fold. A difference of $d$ nats is a likelihood ratio of $e^d$; 1.92 nats bound a 95% confidence interval of one parameter.
 
 > [!IMPORTANT]
-> **Decision required.** The options are:
->
-> - Keep single-site entries and the approximate fold below the root, the state of `rust`
-> - Keep single-site entries and take the exact rule of `7b4e0ba78`
-> - Implement class-keyed shared profiles with the exact rule, after the range-boundary count above
-> - Reintroduce the shared profiles of commit `107ec665b` with the approximate fold below the root
-> - Design a cheaper single-site representation
->
-> The measurements above are the evidence; no option is approved. Until the decision, `rust` keeps the approximate fold below the root.
+> **Decision required.** Partial groups with the relative fold are the state of the code; the earlier options (single-site entries with the threshold or the exact rule, and the groups of `107ec665b` without the relative fold) are superseded. The remaining choice is between keeping partial groups with the fold tolerance and implementing class-keyed shared profiles, exact without a tolerance, after the range-boundary count above.
 
 ## Glossary
 

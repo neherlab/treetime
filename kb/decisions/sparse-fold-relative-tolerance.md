@@ -44,6 +44,10 @@ With saturated branches, profiles approach the equilibrium and the signal of a s
 
 A folded site reads the shared profile and the parsimony state of its node. The rule no longer checks that the shared profile resolves to that state; a site folds only when it is within $\tau$ of the shared profile, so its most likely state differs from the parsimony state only where the shared profile does, as for every implicit site.
 
+## Partial groups
+
+The same tolerance decides whether a group of unlisted sites is stored as a partial group of a message or with the default profiles ([kb/algo/ancestral.md](../algo/ancestral.md), "Partial groups"): a group, whether its sites lack data in some children or it is carried up from a child's message, folds when its profile is within $\tau$ of the default profile of every state with sites in it. Its own product still enters the log-likelihood, so the likelihood at the node stays exact and the stored profile carries the error of the fold. Only the groups of a node's own backward message are kept in its posterior whatever their profile, for the division of the forward pass. Folding groups by a rule that ignores the profile, such as the number of children with data, moved the log-likelihood of `sc2/2844` by about 30 nats with the branch lengths unchanged ([kb/reports/2026-12-13-sparse-partial-groups-missing-data.md](../reports/2026-12-13-sparse-partial-groups-missing-data.md)).
+
 ## Alternatives
 
 - **Smaller $\tau$**: $10^{-6}$ costs about 25% more memory than $10^{-3}$ on `sc2/2844` for errors in the range of 1e-6

@@ -8,7 +8,7 @@ Columns without data in any tip are not part of this cost: their posterior is $\
 
 `fn compute_msg_to_child()` ([packages/treetime/src/partition/marginal/sparse/forward.rs#L284-L305](../../packages/treetime/src/partition/marginal/sparse/forward.rs#L284-L305)) collects the undivided parent posterior at every position of the child's no-data range outside the globally missing columns. For an internal child the flag `outside_at_missing` is always set ([#L138](../../packages/treetime/src/partition/marginal/sparse/forward.rs#L138)), and `fn edge()` propagates these entries along the branch and merges them into the profile of the child ([#L179-L194](../../packages/treetime/src/partition/marginal/sparse/forward.rs#L179-L194)). Commit `430a86373` added these entries so that an internal node without descendant data takes the most likely state of its posterior, as v0 does ([kb/decisions/ancestral-marginal-tip-reconstruction-and-imputation.md](../decisions/ancestral-marginal-tip-reconstruction-and-imputation.md)).
 
-Commit `2a41a522e` removed the shared profiles of sites without data below a child, which grouped such sites by their pattern of children without data, and recorded speed and memory on alignments with long runs of `N` as the cost.
+Commit `2a41a522e` removed the shared profiles of sites without data below a child, which grouped such sites by their pattern of children without data, and recorded speed and memory on alignments with long runs of `N` as the cost. Partial groups brought them back for the backward messages and the posterior groups of the forward pass ([kb/algo/ancestral.md](../algo/ancestral.md), "Partial groups"); the outside entries at a child's no-data sites that this issue counts are still per site.
 
 ## Measurement
 
