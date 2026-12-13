@@ -30,8 +30,9 @@ pub struct VeryfasttreeParams {
   pub model: FasttreeModel,
   /// Rate variation across sites.
   pub rates: FasttreeRates,
-  /// Floating-point precision of the search (`-double-precision`). Single precision clamps non-zero branch lengths at
-  /// 5e-4.
+  /// Floating-point precision of the search (`-double-precision`). Single precision sets the lower bound of
+  /// maximum-likelihood branch-length optimization to 5e-4 (5e-9 in double precision); `maximum_likelihood: off` keeps
+  /// minimum-evolution lengths, and `gamma` can rescale ML lengths afterwards.
   pub precision: VeryfasttreePrecision,
   /// Fixed GTR rates (`-gtrrates`). Implies the GTR model, and the frequencies then stay fixed at 0.25 unless
   /// `gtr_frequencies` is given. Default: with the GTR model, VeryFastTree estimates the rates.
@@ -152,8 +153,9 @@ pub struct VeryfasttreeArgs {
   pub model: Option<FasttreeModel>,
   /// Rate variation across sites.
   pub rates: Option<FasttreeRates>,
-  /// Floating-point precision of the search (`-double-precision`). Single precision clamps non-zero branch lengths at
-  /// 5e-4.
+  /// Floating-point precision of the search (`-double-precision`). Single precision sets the lower bound of
+  /// maximum-likelihood branch-length optimization to 5e-4 (5e-9 in double precision); `maximum_likelihood: off` keeps
+  /// minimum-evolution lengths, and `gamma` can rescale ML lengths afterwards.
   pub precision: Option<VeryfasttreePrecision>,
   /// Fixed GTR rates (`-gtrrates`). Implies the GTR model, and the frequencies then stay fixed at 0.25 unless
   /// `gtr_frequencies` is given. Default: with the GTR model, VeryFastTree estimates the rates.
@@ -281,7 +283,8 @@ pub enum VeryfasttreePrecision {
   /// Double precision (`-double-precision`).
   #[default]
   Double,
-  /// Single precision, which clamps non-zero branch lengths at 5e-4.
+  /// Single precision, which sets the lower bound of maximum-likelihood branch-length optimization to 5e-4
+  /// (`maximum_likelihood: off` keeps minimum-evolution lengths, and `gamma` can rescale ML lengths afterwards).
   Single,
 }
 
