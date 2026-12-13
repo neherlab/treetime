@@ -255,6 +255,22 @@ pub(crate) fn guess_initial_branch_lengths(
   Ok(())
 }
 
+/// Maximum-likelihood length of a branch without indels, whose site likelihoods are `contributions`, starting from
+/// `branch_length`, for a partition of `total_length` sites
+pub(crate) fn optimal_branch_length(
+  contributions: &[OptimizationContribution],
+  branch_length: f64,
+  total_length: usize,
+) -> Result<f64, Report> {
+  let edge = EdgeOptimization {
+    branch_length,
+    indels: IndelTerm::new(0, 0.0),
+    one_mutation: one_mutation(total_length),
+    method: BranchOptMethod::default(),
+  };
+  Ok(optimize_edge(contributions, &edge)?.branch_length)
+}
+
 fn optimize_edge(contributions: &[OptimizationContribution], edge: &EdgeOptimization) -> Result<EdgeSolution, Report> {
   let EdgeOptimization {
     branch_length,
