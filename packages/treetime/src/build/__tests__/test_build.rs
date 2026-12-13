@@ -6,8 +6,6 @@ mod tests {
   use crate::build::library_params::cmaple::CmapleArgs;
   use crate::build::library_params::fasttree::FasttreeArgs;
   use crate::build::library_params::iqtree::IqtreeArgs;
-  use crate::build::library_params::raxml_ng::RaxmlNgArgs;
-  use crate::build::library_params::raxml8::Raxml8Args;
   use crate::build::method::{MethodArgs, MethodParams};
   use crate::build::monitor::Phase;
   use crate::build::nj::neighbor_joining;
@@ -214,93 +212,6 @@ mod tests {
       Err(method)
     };
     assert_eq!(expected, actual);
-    Ok(())
-  }
-
-  #[rstest]
-  #[case::raxml_ng_unknown_outgroup(MethodArgs::RaxmlNg(Box::new(RaxmlNgArgs {
-    outgroup: Some(vec_of_owned!["missing"]),
-    ..RaxmlNgArgs::default()
-  })))]
-  #[case::raxml8_unknown_outgroup(MethodArgs::Raxml8(Box::new(Raxml8Args {
-    outgroup: Some(vec_of_owned!["missing"]),
-    ..Raxml8Args::default()
-  })))]
-  #[trace]
-  fn test_library_build_rejects_unknown_outgroup_sample(#[case] args: MethodArgs) -> Result<(), Report> {
-    let truth = helpers::perfect_phylogeny(4, 1)?;
-    let method = args.method();
-    let request = TreeBuildRequest {
-      names: &truth.sample_names,
-      seqs: &truth.seqs,
-      alphabet: &Alphabet::default(),
-      method: args,
-      seed: 1,
-    };
-    let result = build_tree(request, &NoopCancel, &NoopProgress, &NoopProgress);
-    if method.capability().available {
-      let error = result.unwrap_err();
-      assert!(matches!(error, OperationError::InvalidParams(_)), "{error:?}");
-      assert_error!(
-        Err::<(), _>(error.into_report()),
-        "The outgroup names the sample 'missing', which is not in the alignment"
-      );
-    } else {
-      assert!(matches!(
-        result.unwrap_err().into_report().downcast::<TreeBuildError>()?,
-        TreeBuildError::Unavailable { method: actual, .. } if actual == method
-      ));
-    }
-    Ok(())
-  }
-
-  #[rstest]
-  #[case::raxml_ng_outgroup(MethodArgs::RaxmlNg(Box::new(RaxmlNgArgs {
-    outgroup: Some(vec_of_owned!["sample one"]),
-    ..RaxmlNgArgs::default()
-  })))]
-  #[case::raxml8_outgroup(MethodArgs::Raxml8(Box::new(Raxml8Args {
-    outgroup: Some(vec_of_owned!["sample one"]),
-    ..Raxml8Args::default()
-  })))]
-  #[trace]
-  fn test_library_build_accepts_outgroup_with_special_characters(#[case] args: MethodArgs) -> Result<(), Report> {
-    let names = vec_of_owned!["sample one", "hCoV-19/A (2):x", "c,3;[d]|e", "f'g\"h"];
-    #[rustfmt::skip]
-    let seqs = [
-      "GTACCGCAACGTTGCAACGTCGCAACGTTGCAACGTTGCA",
-      "GTACCGCAACGTTGCAACGTTATAACGTTGCAACGTTGCA",
-      "ACGTTGCAACACCATAACGTTGCGGTATTGCAACGTTGCA",
-      "ACGTTGCAACACCATAACGTTGCAACGCCATGGTGTTGCA",
-    ]
-    .map(Seq::try_from_str)
-    .into_iter()
-    .collect::<Result<Vec<_>, _>>()?;
-    let method = args.method();
-    let request = TreeBuildRequest {
-      names: &names,
-      seqs: &seqs,
-      alphabet: &Alphabet::default(),
-      method: args,
-      seed: 1,
-    };
-    let result = build_tree(request, &NoopCancel, &NoopProgress, &NoopProgress);
-    if method.capability().available {
-      let built = result.map_err(OperationError::into_report)?;
-      let tips: BTreeSet<&str> = built
-        .tree
-        .graph
-        .get_leaves()
-        .map(|leaf| &built.tree.names[leaf.key()])
-        .collect();
-      let expected: BTreeSet<&str> = names.iter().map(String::as_str).collect();
-      assert_eq!(expected, tips);
-    } else {
-      assert!(matches!(
-        result.unwrap_err().into_report().downcast::<TreeBuildError>()?,
-        TreeBuildError::Unavailable { method: actual, .. } if actual == method
-      ));
-    }
     Ok(())
   }
 

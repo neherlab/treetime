@@ -106,7 +106,10 @@ pub(crate) struct LibraryTree {
   pub(crate) threads: usize,
 }
 
-fn outgroup_options(outgroup: Option<LibraryOutgroup>, names: &[String]) -> Result<Vec<String>, OperationError> {
+pub(crate) fn outgroup_options(
+  outgroup: Option<LibraryOutgroup>,
+  names: &[String],
+) -> Result<Vec<String>, OperationError> {
   let Some(LibraryOutgroup { flag, samples }) = outgroup else {
     return Ok(vec![]);
   };
