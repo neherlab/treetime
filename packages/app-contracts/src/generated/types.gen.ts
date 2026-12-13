@@ -3132,7 +3132,7 @@ export type GtrModelName = 'jc69' | 'k80' | 'f81' | 'hky85' | 't92' | 'tn93' | '
 /**
  * Method that builds the tree from the alignment.
  */
-export type TreeBuildMethod = 'native-parsimony' | 'native-nj' | 'cmaple' | 'iqtree' | 'fasttree';
+export type TreeBuildMethod = 'native-parsimony' | 'native-nj' | 'cmaple' | 'iqtree' | 'fasttree' | 'raxml-ng' | 'raxml8' | 'veryfasttree';
 
 /**
  * Parameters of the tree-building methods: at most one entry, for the method of `tree_builder`, named after the
@@ -3160,6 +3160,18 @@ export type TreeBuilderParams = {
    * Parameters of `fasttree`.
    */
   fasttree?: FasttreeArgs;
+  /**
+   * Parameters of `raxml-ng`.
+   */
+  'raxml-ng'?: RaxmlNgArgs;
+  /**
+   * Parameters of `raxml8`.
+   */
+  raxml8?: Raxml8Args;
+  /**
+   * Parameters of `veryfasttree`.
+   */
+  veryfasttree?: VeryfasttreeArgs;
 };
 
 /**
@@ -3396,6 +3408,636 @@ export type FasttreeRates = ({
 } & FasttreeRatesNone) | ({
   kind: 'cat';
 } & FasttreeRatesCat);
+
+/**
+ * Parameters of the `raxml-ng` method. Each field left out takes its value from the preset.
+ */
+export type RaxmlNgArgs = {
+  /**
+   * Named set of parameter values that supplies each field left out.
+   */
+  preset?: RaxmlNgPreset;
+  /**
+   * Run the fast tree search of RAxML-NG (`--fast`): one parsimony start tree, the simplified topology search, the
+   * KH-mult stop rule, parsimony SPR moves, EM-Brent FreeRate optimization, and no difficulty prediction. The other
+   * fields override its settings.
+   */
+  fast?: boolean;
+  /**
+   * Substitution model, base frequencies, invariable sites, rate variation, and ascertainment bias correction
+   * (`--model`).
+   */
+  model?: RaxmlNgModel;
+  /**
+   * Topology search (`--opt-topology`). Default: `adaptive`.
+   */
+  topology?: RaxmlNgTopology;
+  /**
+   * Stop rule of the search (`--stop-rule`). Default: the rule of the topology search. Only the `simplified` search,
+   * and the `adaptive` and `adaptive-fast` searches with a difficulty prediction, read it; `classic`, `rbs`, `nni`,
+   * and `none` ignore it.
+   */
+  stop_rule?: RaxmlNgStopRule;
+  /**
+   * Start trees (`--tree`). Default: the count that the difficulty prediction gives, which runs unless `fast` or the
+   * `simplified` topology search turns it off. Without it, RAxML-NG starts from 10 random and 10 parsimony trees, and
+   * `fast` from 1 parsimony tree.
+   */
+  start_trees?: RaxmlNgStartTrees;
+  /**
+   * Parsimony trees of the difficulty prediction that sets the number of start trees (`--pythia-trees`). Default:
+   * 24.
+   */
+  difficulty_trees?: number;
+  /**
+   * Parsimony SPR moves on the parsimony start trees (`--extra pars-spr`, `--extra pars-nospr`). Default: off.
+   */
+  parsimony_spr?: boolean;
+  /**
+   * Start branch lengths of the parsimony start trees (`--extra brlen-start-pars`, `--extra brlen-start-fixed`).
+   * Default: `parsimony`.
+   */
+  parsimony_branch_lengths?: RaxmlNgStartBranchLengths;
+  /**
+   * Gain in log-likelihood below which the search stops improving the tree (`--lh-epsilon`). Also turns the stop
+   * rule off unless `stop_rule` is given. Default: 10.
+   */
+  lh_epsilon?: number;
+  /**
+   * Gain in log-likelihood below which the optimization of branch length triplets stops (`--lh-epsilon-triplet`).
+   * Default: 1000.
+   */
+  lh_epsilon_triplet?: number;
+  /**
+   * Radius of the SPR moves (`--spr-radius`). Default: `auto`, which RAxML-NG detects.
+   */
+  spr_radius?: RaxmlNgSprRadius;
+  /**
+   * Relative likelihood below which the search stops descending into subtrees (`--spr-cutoff`). Default: 1.0.
+   */
+  spr_cutoff?: RaxmlNgSprCutoff;
+  /**
+   * Minimum branch length (`--blmin`). Also sets the decimals of the branch lengths of the tree. Default: 1e-6.
+   */
+  branch_length_min?: number;
+  /**
+   * Maximum branch length (`--blmax`). RAxML-NG rejects a value that is not above the minimum branch length. Default:
+   * 100.
+   */
+  branch_length_max?: number;
+  /**
+   * Branch length optimization (`--blopt`). Default: `nr-fast`.
+   */
+  branch_length_method?: RaxmlNgBranchLengthMethod;
+  /**
+   * Optimize the model parameters (`--opt-model`). Default: on.
+   */
+  optimize_model?: boolean;
+  /**
+   * Optimize the branch lengths (`--opt-branches`). Default: on.
+   */
+  optimize_branches?: boolean;
+  /**
+   * Optimization of the FreeRate model (`--opt-freerate`). Default: `auto`.
+   */
+  freerate_method?: RaxmlNgFreerateMethod;
+  /**
+   * Compress identical alignment columns into patterns (`--pat-comp`). The adaptive search and the difficulty
+   * prediction need it. Default: on.
+   */
+  pattern_compression?: boolean;
+  /**
+   * Likelihood kernel (`--site-repeats`, `--tip-inner`). Default: `site-repeats`.
+   */
+  likelihood_kernel?: RaxmlNgKernel;
+  /**
+   * Per-rate scalers of the conditional likelihood vectors (`--rate-scalers`). Default: `auto`. RAxML-NG turns the
+   * scalers on above 2,000 sequences whatever the value, so `off` has no effect there, and they apply only to models
+   * with more than one rate category.
+   */
+  rate_scalers?: RaxmlNgRateScalers;
+  /**
+   * Sequences that consist entirely of undetermined values (`--extra seq-allgap-*`). RAxML-NG fails on them by
+   * default; the default here is `keep`. With `remove`, the tree lacks the removed sequences.
+   */
+  undetermined_sequences?: RaxmlNgUndetermined;
+  /**
+   * Duplicate sequences (`--extra seq-dup-*`). With `remove`, the tree lacks the removed sequences.
+   */
+  duplicate_sequences?: RaxmlNgDuplicates;
+  /**
+   * Samples that RAxML-NG draws the tree from. The search ignores the outgroup (`--outgroup`). Empty: none.
+   */
+  outgroup?: Array<string>;
+};
+
+/**
+ * Named set of parameter values of the `raxml-ng` method.
+ */
+export type RaxmlNgPreset = 'default' | 'fast';
+
+/**
+ * Model of RAxML-NG (`--model`).
+ */
+export type RaxmlNgModel = ({
+  kind: 'auto';
+} & RaxmlNgModelAuto) | ({
+  kind: 'specified';
+} & RaxmlNgModelSpecified);
+
+/**
+ * Base frequencies of the substitution model in RAxML-NG.
+ */
+export type RaxmlNgFrequencies = ({
+  kind: 'default';
+} & RaxmlNgFrequenciesDefault) | ({
+  kind: 'counted';
+} & RaxmlNgFrequenciesCounted) | ({
+  kind: 'estimated';
+} & RaxmlNgFrequenciesEstimated) | ({
+  kind: 'fixed';
+} & RaxmlNgFrequenciesFixed);
+
+/**
+ * Share of invariable sites in RAxML-NG.
+ */
+export type RaxmlNgInvariableSites = ({
+  kind: 'none';
+} & RaxmlNgInvariableSitesNone) | ({
+  kind: 'estimated';
+} & RaxmlNgInvariableSitesEstimated) | ({
+  kind: 'empirical';
+} & RaxmlNgInvariableSitesEmpirical) | ({
+  kind: 'fixed';
+} & RaxmlNgInvariableSitesFixed);
+
+/**
+ * Rate variation across sites in RAxML-NG.
+ */
+export type RaxmlNgRates = ({
+  kind: 'none';
+} & RaxmlNgRatesNone) | ({
+  kind: 'gamma';
+} & RaxmlNgRatesGamma) | ({
+  kind: 'free-rate';
+} & RaxmlNgRatesFreeRate);
+
+/**
+ * Rate of each category of the discrete gamma distribution in RAxML-NG.
+ */
+export type RaxmlNgGammaMode = 'mean' | 'median';
+
+/**
+ * Ascertainment bias correction in RAxML-NG, for alignments that contain only variable sites.
+ */
+export type RaxmlNgAscertainmentBias = ({
+  kind: 'none';
+} & RaxmlNgAscertainmentBiasNone) | ({
+  kind: 'lewis';
+} & RaxmlNgAscertainmentBiasLewis) | ({
+  kind: 'felsenstein';
+} & RaxmlNgAscertainmentBiasFelsenstein) | ({
+  kind: 'stamatakis';
+} & RaxmlNgAscertainmentBiasStamatakis);
+
+/**
+ * Topology search of RAxML-NG.
+ */
+export type RaxmlNgTopology = ({
+  kind: 'adaptive';
+} & RaxmlNgTopologyAdaptive) | ({
+  kind: 'adaptive-fast';
+} & RaxmlNgTopologyAdaptiveFast) | ({
+  kind: 'simplified';
+} & RaxmlNgTopologySimplified) | ({
+  kind: 'classic';
+} & RaxmlNgTopologyClassic) | ({
+  kind: 'nni';
+} & RaxmlNgTopologyNni) | ({
+  kind: 'rbs';
+} & RaxmlNgTopologyRbs) | ({
+  kind: 'none';
+} & RaxmlNgTopologyNone);
+
+/**
+ * Stop rule of the tree search of RAxML-NG.
+ */
+export type RaxmlNgStopRule = 'off' | 'kh' | 'kh-mult' | 'sn-rell' | 'sn-normal';
+
+/**
+ * Start trees of the tree search of RAxML-NG.
+ */
+export type RaxmlNgStartTrees = ({
+  kind: 'auto';
+} & RaxmlNgStartTreesAuto) | ({
+  kind: 'counts';
+} & RaxmlNgStartTreesCounts);
+
+/**
+ * Start branch lengths of the parsimony start trees of RAxML-NG.
+ */
+export type RaxmlNgStartBranchLengths = 'parsimony' | 'fixed';
+
+/**
+ * Radius of the SPR moves of RAxML-NG.
+ */
+export type RaxmlNgSprRadius = ({
+  kind: 'auto';
+} & RaxmlNgSprRadiusAuto) | ({
+  kind: 'fixed';
+} & RaxmlNgSprRadiusFixed);
+
+/**
+ * Relative likelihood cutoff of the subtrees of the SPR moves of RAxML-NG.
+ */
+export type RaxmlNgSprCutoff = ({
+  kind: 'off';
+} & RaxmlNgSprCutoffOff) | ({
+  kind: 'fixed';
+} & RaxmlNgSprCutoffFixed);
+
+/**
+ * Branch length optimization of RAxML-NG.
+ */
+export type RaxmlNgBranchLengthMethod = 'nr-fast' | 'nr-safe' | 'nr-oldfast' | 'nr-oldsafe' | 'nr-fallback' | 'nr-global';
+
+/**
+ * Optimization of the FreeRate model of RAxML-NG.
+ */
+export type RaxmlNgFreerateMethod = 'auto' | 'em-bfgs' | 'em-brent' | 'lbfgsb';
+
+/**
+ * Likelihood kernel of RAxML-NG.
+ */
+export type RaxmlNgKernel = 'site-repeats' | 'tip-inner' | 'plain';
+
+/**
+ * Per-rate scalers of the conditional likelihood vectors of RAxML-NG.
+ */
+export type RaxmlNgRateScalers = 'auto' | 'on' | 'off';
+
+/**
+ * Sequences of RAxML-NG that consist entirely of undetermined values.
+ */
+export type RaxmlNgUndetermined = 'keep' | 'remove' | 'error';
+
+/**
+ * Duplicate sequences of RAxML-NG.
+ */
+export type RaxmlNgDuplicates = 'keep' | 'regraft' | 'remove' | 'error';
+
+/**
+ * Parameters of the `raxml8` method. Each field left out takes its value from the preset.
+ */
+export type Raxml8Args = {
+  /**
+   * Named set of parameter values that supplies each field left out.
+   */
+  preset?: Raxml8Preset;
+  /**
+   * Search algorithm (`-f`, `-y`, `-X`).
+   */
+  search?: Raxml8Search;
+  /**
+   * Substitution model (`--JC69`, `--K80`, `--HKY85`; the GTR default needs no flag).
+   */
+  model?: Raxml8Model;
+  /**
+   * Base frequencies (`X` suffix of the model).
+   */
+  frequencies?: Raxml8Frequencies;
+  /**
+   * Optimizer of the substitution rates (`--no-bfgs`).
+   */
+  rate_optimizer?: Raxml8RateOptimizer;
+  /**
+   * Rate variation across sites (`-m` with `-c`).
+   */
+  rates?: Raxml8Rates;
+  /**
+   * Run the final optimization of the search (`-F` when off). The search under CAT ends with a GAMMA optimization
+   * stage; without the final optimization the result is the tree of the run with the best CAT likelihood and has no
+   * branch lengths.
+   */
+  final_optimization?: boolean;
+  /**
+   * Rate heterogeneity of the CAT model (`-V` when off). Only the CAT rates accept it off.
+   */
+  rate_heterogeneity?: boolean;
+  /**
+   * Use the median of each category of the discrete GAMMA rates in place of the mean (`-u`).
+   */
+  gamma_median?: boolean;
+  /**
+   * A share of invariable sites (`I` suffix of the model). RAxML 8 lowers the model epsilon to 0.001 with it.
+   */
+  invariable_sites?: boolean;
+  /**
+   * Ascertainment bias correction, for alignments that contain only variable sites (`ASC_` prefix of the model with
+   * `--asc-corr`).
+   */
+  ascertainment_bias?: Raxml8AscertainmentBias;
+  /**
+   * Gain in log-likelihood below which RAxML 8 stops optimizing the model parameters (`-e`).
+   */
+  model_epsilon?: number;
+  /**
+   * Start trees of the searches (`-d`, `-N`).
+   */
+  start_trees?: Raxml8StartTrees;
+  /**
+   * Initial radius of the SPR moves (`-i`).
+   */
+  spr_radius?: Raxml8SprRadius;
+  /**
+   * Stop the search when the Robinson-Foulds distance of two SPR cycles is below 1 percent (`-D`).
+   */
+  convergence_stop?: boolean;
+  /**
+   * Compress identical alignment columns into patterns (`-H` when off).
+   */
+  pattern_compression?: boolean;
+  /**
+   * Save memory for gappy alignments (`-U`). The generic WebAssembly kernels lack it, and it does not combine with
+   * the GAMMA model with invariable sites.
+   */
+  save_memory?: boolean;
+  /**
+   * Sequences that consist entirely of undetermined values (`-O`). RAxML 8 rejects them by default; the default
+   * here is `keep`.
+   */
+  undetermined_sequences?: Raxml8Undetermined;
+  /**
+   * Samples that RAxML 8 draws the tree from (`-o`). Empty: none.
+   */
+  outgroup?: Array<string>;
+};
+
+/**
+ * The settings of `augur tree` and TreeTime 0.x: rapid hill climbing (`-f d`) under the `GTRCAT` model with 25
+ * rate categories (`-c 25`).
+ */
+export type Raxml8Preset = 'default';
+
+/**
+ * Search algorithm of RAxML 8.
+ */
+export type Raxml8Search = 'rapid-hill-climbing' | 'rapid-hill-climbing-no-cutoff' | 'random-order' | 'thorough-spr' | 'experimental-e' | 'experimental-f' | 'parsimony' | 'parsimony-stepwise-addition';
+
+/**
+ * Substitution model of RAxML 8.
+ */
+export type Raxml8Model = 'jc' | 'k80' | 'hky' | 'gtr';
+
+/**
+ * Base frequencies of the substitution model of RAxML 8.
+ */
+export type Raxml8Frequencies = 'empirical' | 'estimated';
+
+/**
+ * Optimizer of the substitution rates of RAxML 8.
+ */
+export type Raxml8RateOptimizer = 'bfgs' | 'brent';
+
+/**
+ * Rate variation across sites in RAxML 8.
+ */
+export type Raxml8Rates = ({
+  kind: 'cat';
+} & Raxml8RatesCat) | ({
+  kind: 'gamma';
+} & Raxml8RatesGamma);
+
+/**
+ * Ascertainment bias correction in RAxML 8, for alignments that contain only variable sites.
+ */
+export type Raxml8AscertainmentBias = 'none' | 'lewis';
+
+/**
+ * Start trees of the searches of RAxML 8.
+ */
+export type Raxml8StartTrees = {
+  /**
+   * Kind of the start trees.
+   */
+  kind?: Raxml8StartTreeKind;
+  /**
+   * Number of searches from different start trees. The best tree is the result (`-N`).
+   */
+  count?: number;
+};
+
+/**
+ * Kind of the start trees of RAxML 8.
+ */
+export type Raxml8StartTreeKind = 'parsimony' | 'random';
+
+/**
+ * Initial radius of the SPR moves of RAxML 8.
+ */
+export type Raxml8SprRadius = ({
+  kind: 'auto';
+} & Raxml8SprRadiusAuto) | ({
+  kind: 'fixed';
+} & Raxml8SprRadiusFixed);
+
+/**
+ * Sequences of RAxML 8 that consist entirely of undetermined values.
+ */
+export type Raxml8Undetermined = 'keep' | 'error';
+
+/**
+ * Parameters of the `veryfasttree` method. Each field left out takes its value from the preset.
+ */
+export type VeryfasttreeArgs = {
+  /**
+   * Named set of parameter values that supplies each field left out.
+   */
+  preset?: VeryfasttreePreset;
+  /**
+   * Nucleotide substitution model.
+   */
+  model?: FasttreeModel;
+  /**
+   * Rate variation across sites.
+   */
+  rates?: FasttreeRates;
+  /**
+   * Floating-point precision of the search (`-double-precision`). Single precision clamps non-zero branch lengths at
+   * 5e-4.
+   */
+  precision?: VeryfasttreePrecision;
+  /**
+   * Fixed GTR rates (`-gtrrates`). Implies the GTR model, and the frequencies then stay fixed at 0.25 unless
+   * `gtr_frequencies` is given. Default: with the GTR model, VeryFastTree estimates the rates.
+   */
+  gtr_rates?: VeryfasttreeGtrRates;
+  /**
+   * Fixed base frequencies (`-gtrfreq`). Implies the GTR model. Default: the frequencies are 0.25 with fixed
+   * `gtr_rates`, and estimated with the GTR model alone. The parser of VeryFastTree 4.0.5 sums the first 4 GTR rates
+   * in place of the frequencies and fails unless that sum is within 0.01 of 1, so the option works only together with
+   * fixed GTR rates whose first 4 values sum to 1.
+   */
+  gtr_frequencies?: VeryfasttreeFrequencies;
+  /**
+   * Neighbor joining.
+   */
+  neighbor_joining?: VeryfasttreeNeighborJoining;
+  /**
+   * Weights of the joins (`-nj`, `-bionj`). Default: the weighting of VeryFastTree.
+   */
+  join_weighting?: VeryfasttreeJoinWeighting;
+  /**
+   * Distances between sequences.
+   */
+  distance?: VeryfasttreeDistance;
+  /**
+   * Pseudocount weight for sequences with little overlap (`-pseudo`). Default: 0.
+   */
+  pseudocount_weight?: number;
+  /**
+   * Minimum-evolution NNI and SPR moves.
+   */
+  minimum_evolution?: VeryfasttreeMinimumEvolution;
+  /**
+   * Do not skip the unchanged subtrees in the NNI moves (`-slownni`).
+   */
+  slow_nni?: boolean;
+  /**
+   * Maximum-likelihood NNI moves and branch lengths.
+   */
+  maximum_likelihood?: VeryfasttreeMaximumLikelihood;
+  /**
+   * Parallelization mode of the archive with several threads (`-threads-mode`).
+   */
+  threads_mode?: VeryfasttreeThreadsMode;
+  /**
+   * Degree of parallelization (`-threads-level`). Level 4 runs the SPR moves like level 3, because the archive leaves
+   * out the parallel SPR pass of upstream, which never did its work. No effect with 1 thread. Default: 3.
+   */
+  threads_level?: number;
+  /**
+   * Partitioning tendency window of the threads (`-threads-ptw`). No effect with 1 thread. Default: 50.
+   */
+  partitioning_window?: number;
+  /**
+   * Implementation of the exponential function (`-fastexp`). Default: `libm-double`.
+   */
+  exp?: VeryfasttreeExp;
+};
+
+/**
+ * The nucleotide defaults of VeryFastTree in double precision: the Jukes-Cantor model with 20 CAT rate categories.
+ */
+export type VeryfasttreePreset = 'default';
+
+/**
+ * Floating-point precision of VeryFastTree.
+ */
+export type VeryfasttreePrecision = 'double' | 'single';
+
+/**
+ * Fixed rates of the GTR model of VeryFastTree, in the order of the substitutions A-C, A-G, A-T, C-G, C-T, G-T.
+ */
+export type VeryfasttreeGtrRates = {
+  /**
+   * Rate of A-C.
+   */
+  ac?: number;
+  /**
+   * Rate of A-G.
+   */
+  ag?: number;
+  /**
+   * Rate of A-T.
+   */
+  at?: number;
+  /**
+   * Rate of C-G.
+   */
+  cg?: number;
+  /**
+   * Rate of C-T.
+   */
+  ct?: number;
+  /**
+   * Rate of G-T.
+   */
+  gt?: number;
+};
+
+/**
+ * Fixed base frequencies of the GTR model of VeryFastTree.
+ */
+export type VeryfasttreeFrequencies = {
+  /**
+   * Frequency of A.
+   */
+  a?: number;
+  /**
+   * Frequency of C.
+   */
+  c?: number;
+  /**
+   * Frequency of G.
+   */
+  g?: number;
+  /**
+   * Frequency of T.
+   */
+  t?: number;
+};
+
+/**
+ * Neighbor joining of VeryFastTree.
+ */
+export type VeryfasttreeNeighborJoining = ({
+  kind: 'exhaustive';
+} & VeryfasttreeNeighborJoiningExhaustive) | ({
+  kind: 'visible-set';
+} & VeryfasttreeNeighborJoiningVisibleSet) | ({
+  kind: 'top-hits';
+} & VeryfasttreeNeighborJoiningTopHits);
+
+/**
+ * Weights of the joins of VeryFastTree.
+ */
+export type VeryfasttreeJoinWeighting = 'nj' | 'bionj';
+
+/**
+ * Distances between sequences in VeryFastTree.
+ */
+export type VeryfasttreeDistance = 'jukes-cantor' | 'uncorrected';
+
+/**
+ * Minimum-evolution NNI and SPR moves of VeryFastTree.
+ */
+export type VeryfasttreeMinimumEvolution = ({
+  kind: 'off';
+} & VeryfasttreeMinimumEvolutionOff) | ({
+  kind: 'on';
+} & VeryfasttreeMinimumEvolutionOn);
+
+/**
+ * Maximum-likelihood moves of VeryFastTree.
+ */
+export type VeryfasttreeMaximumLikelihood = ({
+  kind: 'off';
+} & VeryfasttreeMaximumLikelihoodOff) | ({
+  kind: 'lengths';
+} & VeryfasttreeMaximumLikelihoodLengths) | ({
+  kind: 'nni';
+} & VeryfasttreeMaximumLikelihoodNni);
+
+/**
+ * Parallelization mode of VeryFastTree with several threads.
+ */
+export type VeryfasttreeThreadsMode = 'deterministic' | 'fast';
+
+/**
+ * Implementation of the exponential function of VeryFastTree.
+ */
+export type VeryfasttreeExp = 'libm-double' | 'libm-single' | 'fast-2' | 'fast-3';
 
 export type AlphabetName = 'nuc' | 'aa' | 'aa-no-stop';
 
@@ -6686,6 +7328,484 @@ export type FasttreeRatesCat = {
    */
   gamma?: boolean;
   kind: 'cat';
+};
+
+/**
+ * The model that the model selection of RAxML-NG picks for the alignment (`--model DNA`).
+ */
+export type RaxmlNgModelAuto = {
+  kind: 'auto';
+};
+
+/**
+ * The given substitution model, base frequencies, invariable sites, rate variation, and ascertainment bias
+ * correction.
+ */
+export type RaxmlNgModelSpecified = {
+  /**
+   * DNA substitution model, under its RAxML-NG name.
+   */
+  substitution?: DnaSubstitution;
+  /**
+   * Fixed substitution rates in the order A-C, A-G, A-T, C-G, C-T, G-T, one per free rate of the substitution model
+   * (`GTR{1/2/1/1/2/1}`). Empty: RAxML-NG estimates the rates.
+   */
+  substitution_rates?: Array<number>;
+  /**
+   * Base frequencies.
+   */
+  frequencies?: RaxmlNgFrequencies;
+  /**
+   * Share of invariable sites.
+   */
+  invariable_sites?: RaxmlNgInvariableSites;
+  /**
+   * Rate variation across sites.
+   */
+  rates?: RaxmlNgRates;
+  /**
+   * Ascertainment bias correction, for alignments that contain only variable sites.
+   */
+  ascertainment_bias?: RaxmlNgAscertainmentBias;
+  kind: 'specified';
+};
+
+/**
+ * The base frequencies of the substitution model: equal for models with equal base frequencies, else estimated by
+ * maximum likelihood.
+ */
+export type RaxmlNgFrequenciesDefault = {
+  kind: 'default';
+};
+
+/**
+ * Base frequencies counted in the alignment (`+FC`).
+ */
+export type RaxmlNgFrequenciesCounted = {
+  kind: 'counted';
+};
+
+/**
+ * Base frequencies estimated by maximum likelihood (`+FO`).
+ */
+export type RaxmlNgFrequenciesEstimated = {
+  kind: 'estimated';
+};
+
+/**
+ * Fixed base frequencies (`+FU{a/c/g/t}`).
+ */
+export type RaxmlNgFrequenciesFixed = {
+  /**
+   * Value of A.
+   */
+  a?: number;
+  /**
+   * Value of C.
+   */
+  c?: number;
+  /**
+   * Value of G.
+   */
+  g?: number;
+  /**
+   * Value of T.
+   */
+  t?: number;
+  kind: 'fixed';
+};
+
+/**
+ * No invariable sites.
+ */
+export type RaxmlNgInvariableSitesNone = {
+  kind: 'none';
+};
+
+/**
+ * Share estimated by maximum likelihood (`+I`).
+ */
+export type RaxmlNgInvariableSitesEstimated = {
+  kind: 'estimated';
+};
+
+/**
+ * Share of the invariable sites of the alignment (`+IC`).
+ */
+export type RaxmlNgInvariableSitesEmpirical = {
+  kind: 'empirical';
+};
+
+/**
+ * Fixed share (`+IU{p}`).
+ */
+export type RaxmlNgInvariableSitesFixed = {
+  /**
+   * Share of invariable sites, from 0 to below 1.
+   */
+  proportion: number;
+  kind: 'fixed';
+};
+
+/**
+ * One rate for all sites.
+ */
+export type RaxmlNgRatesNone = {
+  kind: 'none';
+};
+
+/**
+ * Rates of a discrete gamma distribution (`+G<n>`).
+ */
+export type RaxmlNgRatesGamma = {
+  /**
+   * Number of rate categories.
+   */
+  categories?: number;
+  /**
+   * Rate of each category.
+   */
+  mode?: RaxmlNgGammaMode;
+  /**
+   * Fixed shape parameter alpha (`+G4m{0.5}`). Left out: RAxML-NG estimates it.
+   */
+  alpha?: number;
+  kind: 'gamma';
+};
+
+/**
+ * Rates and weights free of a distribution, the FreeRate model (`+R<n>`).
+ */
+export type RaxmlNgRatesFreeRate = {
+  /**
+   * Number of rate categories.
+   */
+  categories?: number;
+  /**
+   * Fixed rate of each category (`+R4{r1/r2/r3/r4}{...}`). Empty with empty weights: RAxML-NG estimates the rates
+   * and the weights.
+   */
+  rates?: Array<number>;
+  /**
+   * Fixed weight of each category (`+R4{...}{w1/w2/w3/w4}`).
+   */
+  weights?: Array<number>;
+  kind: 'free-rate';
+};
+
+/**
+ * No correction.
+ */
+export type RaxmlNgAscertainmentBiasNone = {
+  kind: 'none';
+};
+
+/**
+ * The correction of Lewis (`+ASC_LEWIS`).
+ */
+export type RaxmlNgAscertainmentBiasLewis = {
+  kind: 'lewis';
+};
+
+/**
+ * The correction of Felsenstein with the number of invariable sites left out of the alignment
+ * (`+ASC_FELS{w}`).
+ */
+export type RaxmlNgAscertainmentBiasFelsenstein = {
+  /**
+   * Number of invariable sites left out of the alignment.
+   */
+  weight: number;
+  kind: 'felsenstein';
+};
+
+/**
+ * The correction of Stamatakis with the number of invariable sites of each base left out of the alignment
+ * (`+ASC_STAM{a/c/g/t}`).
+ */
+export type RaxmlNgAscertainmentBiasStamatakis = {
+  /**
+   * Number of left-out invariable sites of A.
+   */
+  a?: number;
+  /**
+   * Number of left-out invariable sites of C.
+   */
+  c?: number;
+  /**
+   * Number of left-out invariable sites of G.
+   */
+  g?: number;
+  /**
+   * Number of left-out invariable sites of T.
+   */
+  t?: number;
+  kind: 'stamatakis';
+};
+
+/**
+ * Adaptive search: the number of start trees and the search depth follow the predicted difficulty of the alignment
+ * (`adaptive`).
+ */
+export type RaxmlNgTopologyAdaptive = {
+  kind: 'adaptive';
+};
+
+/**
+ * Fast adaptive search with NNI moves and the KH-mult stop rule (`adafast`).
+ */
+export type RaxmlNgTopologyAdaptiveFast = {
+  /**
+   * Relative likelihood tolerance of the NNI moves (`--nni-tolerance`). Default: 1.0.
+   */
+  nni_tolerance?: number;
+  /**
+   * Gain in log-likelihood below which the NNI rounds stop (`--nni-epsilon`). Default: 10.
+   */
+  nni_epsilon?: number;
+  kind: 'adaptive-fast';
+};
+
+/**
+ * The simplified SPR search (`simplified`).
+ */
+export type RaxmlNgTopologySimplified = {
+  kind: 'simplified';
+};
+
+/**
+ * The classic SPR search (`classic`).
+ */
+export type RaxmlNgTopologyClassic = {
+  kind: 'classic';
+};
+
+/**
+ * NNI moves only (`nni`).
+ */
+export type RaxmlNgTopologyNni = {
+  /**
+   * Relative likelihood tolerance of the NNI moves (`--nni-tolerance`). Default: 1.0.
+   */
+  tolerance?: number;
+  /**
+   * Gain in log-likelihood below which the NNI rounds stop (`--nni-epsilon`). Default: 10.
+   */
+  epsilon?: number;
+  kind: 'nni';
+};
+
+/**
+ * SPR search with a random radius (`rbs`). Upstream never creates the random state that this search reads, so
+ * the search loops forever; the archive creates it from the request seed.
+ */
+export type RaxmlNgTopologyRbs = {
+  kind: 'rbs';
+};
+
+/**
+ * No search: the start tree with optimized parameters and branch lengths (`none`).
+ */
+export type RaxmlNgTopologyNone = {
+  kind: 'none';
+};
+
+/**
+ * The count that the difficulty prediction gives (`auto`), or 10 random and 10 parsimony trees without one.
+ */
+export type RaxmlNgStartTreesAuto = {
+  kind: 'auto';
+};
+
+/**
+ * Given numbers of random and parsimony trees (`rand{n},pars{n}`).
+ */
+export type RaxmlNgStartTreesCounts = {
+  /**
+   * Number of random start trees (`rand{n}`). 0: none.
+   */
+  random?: number;
+  /**
+   * Number of parsimony start trees (`pars{n}`). 0: none.
+   */
+  parsimony?: number;
+  kind: 'counts';
+};
+
+/**
+ * The radius that RAxML-NG detects.
+ */
+export type RaxmlNgSprRadiusAuto = {
+  kind: 'auto';
+};
+
+/**
+ * A fixed radius (`--spr-radius`).
+ */
+export type RaxmlNgSprRadiusFixed = {
+  /**
+   * Radius of the SPR moves.
+   */
+  radius: number;
+  kind: 'fixed';
+};
+
+/**
+ * No cutoff (`--spr-cutoff off`).
+ */
+export type RaxmlNgSprCutoffOff = {
+  kind: 'off';
+};
+
+/**
+ * A fixed cutoff (`--spr-cutoff`).
+ */
+export type RaxmlNgSprCutoffFixed = {
+  /**
+   * Relative likelihood below which the search stops descending into a subtree.
+   */
+  cutoff: number;
+  kind: 'fixed';
+};
+
+/**
+ * CAT approximation: each site takes the rate of one of a fixed number of categories (`CAT`, `-c`).
+ */
+export type Raxml8RatesCat = {
+  /**
+   * Number of rate categories.
+   */
+  categories?: number;
+  kind: 'cat';
+};
+
+/**
+ * Discrete gamma distribution of rates with 4 categories (`GAMMA`).
+ */
+export type Raxml8RatesGamma = {
+  kind: 'gamma';
+};
+
+/**
+ * The radius that RAxML 8 determines.
+ */
+export type Raxml8SprRadiusAuto = {
+  kind: 'auto';
+};
+
+/**
+ * A fixed radius (`-i`).
+ */
+export type Raxml8SprRadiusFixed = {
+  /**
+   * Initial radius of the SPR moves.
+   */
+  radius: number;
+  kind: 'fixed';
+};
+
+/**
+ * Exhaustive search for the best join (`-slow`). VeryFastTree logs each join.
+ */
+export type VeryfasttreeNeighborJoiningExhaustive = {
+  kind: 'exhaustive';
+};
+
+/**
+ * No top-hits heuristic (`-notop`).
+ */
+export type VeryfasttreeNeighborJoiningVisibleSet = {
+  kind: 'visible-set';
+};
+
+/**
+ * The top-hits heuristic of VeryFastTree.
+ */
+export type VeryfasttreeNeighborJoiningTopHits = {
+  /**
+   * Speed up the joins and save memory, for alignments of more than 50,000 sequences (`-fastest`). It sets the
+   * refresh fraction to 0.5 and turns the second-level top hits on.
+   */
+  fastest?: boolean;
+  /**
+   * Size of the top-hit list as a multiple of the square root of the sequence count (`-topm`). A value of 0 or
+   * below turns the heuristic off. Default: 1.
+   */
+  multiplier?: number;
+  /**
+   * Close-neighbor heuristic (`-close`). VeryFastTree 4.0.5 rejects every value: its parser checks the value before
+   * it reads it.
+   */
+  close?: number;
+  /**
+   * Fraction of the top-hit list below which VeryFastTree refreshes it (`-refresh`). The parser checks the previous
+   * value, so it accepts any value unless the heuristic is off. Default: 0.8.
+   */
+  refresh?: number;
+  /**
+   * Second-level top hits (`-2nd`, `-no2nd`). Default: off; the search ignores them with more than 1 thread, and
+   * `fastest` turns them on.
+   */
+  second_level?: boolean;
+  kind: 'top-hits';
+};
+
+/**
+ * No minimum-evolution moves (`-nome`).
+ */
+export type VeryfasttreeMinimumEvolutionOff = {
+  kind: 'off';
+};
+
+/**
+ * Minimum-evolution moves.
+ */
+export type VeryfasttreeMinimumEvolutionOn = {
+  /**
+   * Rounds of NNI moves (`-nni`). -1: 4 times the base-2 logarithm of the number of unique sequences. Another value
+   * below 1: no NNI moves, and 0 also turns the SPR moves off. Default: the rounds of VeryFastTree.
+   */
+  nni_rounds?: number;
+  /**
+   * Rounds of SPR moves (`-spr`). A value below 1: no SPR moves. Default: 2.
+   */
+  spr_rounds?: number;
+  /**
+   * Longest SPR move (`-sprlength`). A value below 1: no SPR moves. The archive stops at 1000, because the memory of
+   * VeryFastTree grows with it. Default: 10.
+   */
+  spr_length?: number;
+  kind: 'on';
+};
+
+/**
+ * No maximum-likelihood moves and no maximum-likelihood branch lengths (`-noml`).
+ */
+export type VeryfasttreeMaximumLikelihoodOff = {
+  kind: 'off';
+};
+
+/**
+ * Maximum-likelihood branch lengths without NNI moves (`-mllen`).
+ */
+export type VeryfasttreeMaximumLikelihoodLengths = {
+  kind: 'lengths';
+};
+
+/**
+ * Maximum-likelihood NNI moves.
+ */
+export type VeryfasttreeMaximumLikelihoodNni = {
+  /**
+   * Rounds of NNI moves (`-mlnni`). -1: 2 times the base-2 logarithm of the number of unique sequences. Another
+   * value below 1: no NNI moves. Default: the rounds of VeryFastTree.
+   */
+  rounds?: number;
+  /**
+   * Optimization rounds of the 5 branches around each NNI (`-mlacc`). Default: 1.
+   */
+  accuracy?: number;
+  kind: 'nni';
 };
 
 export type HealthData = {

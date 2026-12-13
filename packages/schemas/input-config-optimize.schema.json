@@ -684,6 +684,21 @@
           "description": "Approximately maximum-likelihood tree search of FastTree.",
           "type": "string",
           "const": "fasttree"
+        },
+        {
+          "description": "Maximum-likelihood tree search of RAxML-NG.",
+          "type": "string",
+          "const": "raxml-ng"
+        },
+        {
+          "description": "Maximum-likelihood tree search of RAxML 8 (used by `augur tree --method raxml` and TreeTime 0.x).",
+          "type": "string",
+          "const": "raxml8"
+        },
+        {
+          "description": "Approximately maximum-likelihood tree search of VeryFastTree, a parallel reimplementation of FastTree.",
+          "type": "string",
+          "const": "veryfasttree"
         }
       ]
     },
@@ -714,6 +729,21 @@
         "fasttree": {
           "description": "Parameters of `fasttree`.",
           "$ref": "#/$defs/FasttreeArgs",
+          "x-unset": true
+        },
+        "raxml-ng": {
+          "description": "Parameters of `raxml-ng`.",
+          "$ref": "#/$defs/RaxmlNgArgs",
+          "x-unset": true
+        },
+        "raxml8": {
+          "description": "Parameters of `raxml8`.",
+          "$ref": "#/$defs/Raxml8Args",
+          "x-unset": true
+        },
+        "veryfasttree": {
+          "description": "Parameters of `veryfasttree`.",
+          "$ref": "#/$defs/VeryfasttreeArgs",
           "x-unset": true
         }
       },
@@ -1303,6 +1333,1881 @@
           "required": [
             "kind"
           ]
+        }
+      ]
+    },
+    "RaxmlNgArgs": {
+      "description": "Parameters of the `raxml-ng` method. Each field left out takes its value from the preset.",
+      "type": "object",
+      "properties": {
+        "preset": {
+          "description": "Named set of parameter values that supplies each field left out.",
+          "$ref": "#/$defs/RaxmlNgPreset",
+          "x-unset": true
+        },
+        "fast": {
+          "description": "Run the fast tree search of RAxML-NG (`--fast`): one parsimony start tree, the simplified topology search, the\nKH-mult stop rule, parsimony SPR moves, EM-Brent FreeRate optimization, and no difficulty prediction. The other\nfields override its settings.",
+          "type": "boolean",
+          "x-unset": true
+        },
+        "model": {
+          "description": "Substitution model, base frequencies, invariable sites, rate variation, and ascertainment bias correction\n(`--model`).",
+          "$ref": "#/$defs/RaxmlNgModel",
+          "x-unset": true
+        },
+        "topology": {
+          "description": "Topology search (`--opt-topology`). Default: `adaptive`.",
+          "$ref": "#/$defs/RaxmlNgTopology",
+          "x-unset": true
+        },
+        "stop_rule": {
+          "description": "Stop rule of the search (`--stop-rule`). Default: the rule of the topology search. Only the `simplified` search,\nand the `adaptive` and `adaptive-fast` searches with a difficulty prediction, read it; `classic`, `rbs`, `nni`,\nand `none` ignore it.",
+          "$ref": "#/$defs/RaxmlNgStopRule",
+          "x-unset": true
+        },
+        "start_trees": {
+          "description": "Start trees (`--tree`). Default: the count that the difficulty prediction gives, which runs unless `fast` or the\n`simplified` topology search turns it off. Without it, RAxML-NG starts from 10 random and 10 parsimony trees, and\n`fast` from 1 parsimony tree.",
+          "$ref": "#/$defs/RaxmlNgStartTrees",
+          "x-unset": true
+        },
+        "difficulty_trees": {
+          "description": "Parsimony trees of the difficulty prediction that sets the number of start trees (`--pythia-trees`). Default:\n24.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 2,
+          "maximum": 65535,
+          "x-unset": true
+        },
+        "parsimony_spr": {
+          "description": "Parsimony SPR moves on the parsimony start trees (`--extra pars-spr`, `--extra pars-nospr`). Default: off.",
+          "type": "boolean",
+          "x-unset": true
+        },
+        "parsimony_branch_lengths": {
+          "description": "Start branch lengths of the parsimony start trees (`--extra brlen-start-pars`, `--extra brlen-start-fixed`).\nDefault: `parsimony`.",
+          "$ref": "#/$defs/RaxmlNgStartBranchLengths",
+          "x-unset": true
+        },
+        "lh_epsilon": {
+          "description": "Gain in log-likelihood below which the search stops improving the tree (`--lh-epsilon`). Also turns the stop\nrule off unless `stop_rule` is given. Default: 10.",
+          "type": "number",
+          "format": "double",
+          "exclusiveMinimum": 0.0,
+          "x-unset": true
+        },
+        "lh_epsilon_triplet": {
+          "description": "Gain in log-likelihood below which the optimization of branch length triplets stops (`--lh-epsilon-triplet`).\nDefault: 1000.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0.0,
+          "x-unset": true
+        },
+        "spr_radius": {
+          "description": "Radius of the SPR moves (`--spr-radius`). Default: `auto`, which RAxML-NG detects.",
+          "$ref": "#/$defs/RaxmlNgSprRadius",
+          "x-unset": true
+        },
+        "spr_cutoff": {
+          "description": "Relative likelihood below which the search stops descending into subtrees (`--spr-cutoff`). Default: 1.0.",
+          "$ref": "#/$defs/RaxmlNgSprCutoff",
+          "x-unset": true
+        },
+        "branch_length_min": {
+          "description": "Minimum branch length (`--blmin`). Also sets the decimals of the branch lengths of the tree. Default: 1e-6.",
+          "type": "number",
+          "format": "double",
+          "minimum": 1e-300,
+          "x-unset": true
+        },
+        "branch_length_max": {
+          "description": "Maximum branch length (`--blmax`). RAxML-NG rejects a value that is not above the minimum branch length. Default:\n100.",
+          "type": "number",
+          "format": "double",
+          "exclusiveMinimum": 0.0,
+          "x-unset": true
+        },
+        "branch_length_method": {
+          "description": "Branch length optimization (`--blopt`). Default: `nr-fast`.",
+          "$ref": "#/$defs/RaxmlNgBranchLengthMethod",
+          "x-unset": true
+        },
+        "optimize_model": {
+          "description": "Optimize the model parameters (`--opt-model`). Default: on.",
+          "type": "boolean",
+          "x-unset": true
+        },
+        "optimize_branches": {
+          "description": "Optimize the branch lengths (`--opt-branches`). Default: on.",
+          "type": "boolean",
+          "x-unset": true
+        },
+        "freerate_method": {
+          "description": "Optimization of the FreeRate model (`--opt-freerate`). Default: `auto`.",
+          "$ref": "#/$defs/RaxmlNgFreerateMethod",
+          "x-unset": true
+        },
+        "pattern_compression": {
+          "description": "Compress identical alignment columns into patterns (`--pat-comp`). The adaptive search and the difficulty\nprediction need it. Default: on.",
+          "type": "boolean",
+          "x-unset": true
+        },
+        "likelihood_kernel": {
+          "description": "Likelihood kernel (`--site-repeats`, `--tip-inner`). Default: `site-repeats`.",
+          "$ref": "#/$defs/RaxmlNgKernel",
+          "x-unset": true
+        },
+        "rate_scalers": {
+          "description": "Per-rate scalers of the conditional likelihood vectors (`--rate-scalers`). Default: `auto`. RAxML-NG turns the\nscalers on above 2,000 sequences whatever the value, so `off` has no effect there, and they apply only to models\nwith more than one rate category.",
+          "$ref": "#/$defs/RaxmlNgRateScalers",
+          "x-unset": true
+        },
+        "undetermined_sequences": {
+          "description": "Sequences that consist entirely of undetermined values (`--extra seq-allgap-*`). RAxML-NG fails on them by\ndefault; the default here is `keep`. With `remove`, the tree lacks the removed sequences.",
+          "$ref": "#/$defs/RaxmlNgUndetermined",
+          "x-unset": true
+        },
+        "duplicate_sequences": {
+          "description": "Duplicate sequences (`--extra seq-dup-*`). With `remove`, the tree lacks the removed sequences.",
+          "$ref": "#/$defs/RaxmlNgDuplicates",
+          "x-unset": true
+        },
+        "outgroup": {
+          "description": "Samples that RAxML-NG draws the tree from. The search ignores the outgroup (`--outgroup`). Empty: none.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "x-unset": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "RaxmlNgPreset": {
+      "description": "Named set of parameter values of the `raxml-ng` method.",
+      "oneOf": [
+        {
+          "description": "The defaults of RAxML-NG: the adaptive search with a difficulty prediction and the `GTR+G4m` model.",
+          "type": "string",
+          "const": "default"
+        },
+        {
+          "description": "The fast tree search of RAxML-NG (`--fast`).",
+          "type": "string",
+          "const": "fast"
+        }
+      ]
+    },
+    "RaxmlNgModel": {
+      "description": "Model of RAxML-NG (`--model`).",
+      "oneOf": [
+        {
+          "description": "The model that the model selection of RAxML-NG picks for the alignment (`--model DNA`).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "auto"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "The given substitution model, base frequencies, invariable sites, rate variation, and ascertainment bias\ncorrection.",
+          "type": "object",
+          "properties": {
+            "substitution": {
+              "description": "DNA substitution model, under its RAxML-NG name.",
+              "$ref": "#/$defs/DnaSubstitution"
+            },
+            "substitution_rates": {
+              "description": "Fixed substitution rates in the order A-C, A-G, A-T, C-G, C-T, G-T, one per free rate of the substitution model\n(`GTR{1/2/1/1/2/1}`). Empty: RAxML-NG estimates the rates.",
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double",
+                "minimum": 2.2250738585072014e-308
+              },
+              "default": []
+            },
+            "frequencies": {
+              "description": "Base frequencies.",
+              "$ref": "#/$defs/RaxmlNgFrequencies"
+            },
+            "invariable_sites": {
+              "description": "Share of invariable sites.",
+              "$ref": "#/$defs/RaxmlNgInvariableSites"
+            },
+            "rates": {
+              "description": "Rate variation across sites.",
+              "$ref": "#/$defs/RaxmlNgRates"
+            },
+            "ascertainment_bias": {
+              "description": "Ascertainment bias correction, for alignments that contain only variable sites.",
+              "$ref": "#/$defs/RaxmlNgAscertainmentBias"
+            },
+            "kind": {
+              "type": "string",
+              "const": "specified"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    "RaxmlNgFrequencies": {
+      "description": "Base frequencies of the substitution model in RAxML-NG.",
+      "oneOf": [
+        {
+          "description": "The base frequencies of the substitution model: equal for models with equal base frequencies, else estimated by\nmaximum likelihood.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "default"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Base frequencies counted in the alignment (`+FC`).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "counted"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Base frequencies estimated by maximum likelihood (`+FO`).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "estimated"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Fixed base frequencies (`+FU{a/c/g/t}`).",
+          "type": "object",
+          "properties": {
+            "a": {
+              "description": "Value of A.",
+              "type": "number",
+              "format": "double",
+              "default": 0.25,
+              "exclusiveMinimum": 0.0
+            },
+            "c": {
+              "description": "Value of C.",
+              "type": "number",
+              "format": "double",
+              "default": 0.25,
+              "exclusiveMinimum": 0.0
+            },
+            "g": {
+              "description": "Value of G.",
+              "type": "number",
+              "format": "double",
+              "default": 0.25,
+              "exclusiveMinimum": 0.0
+            },
+            "t": {
+              "description": "Value of T.",
+              "type": "number",
+              "format": "double",
+              "default": 0.25,
+              "exclusiveMinimum": 0.0
+            },
+            "kind": {
+              "type": "string",
+              "const": "fixed"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    "RaxmlNgInvariableSites": {
+      "description": "Share of invariable sites in RAxML-NG.",
+      "oneOf": [
+        {
+          "description": "No invariable sites.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "none"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Share estimated by maximum likelihood (`+I`).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "estimated"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Share of the invariable sites of the alignment (`+IC`).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "empirical"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Fixed share (`+IU{p}`).",
+          "type": "object",
+          "properties": {
+            "proportion": {
+              "description": "Share of invariable sites, from 0 to below 1.",
+              "type": "number",
+              "format": "double",
+              "minimum": 0.0,
+              "exclusiveMaximum": 1.0
+            },
+            "kind": {
+              "type": "string",
+              "const": "fixed"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "proportion"
+          ]
+        }
+      ]
+    },
+    "RaxmlNgRates": {
+      "description": "Rate variation across sites in RAxML-NG.",
+      "oneOf": [
+        {
+          "description": "One rate for all sites.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "none"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Rates of a discrete gamma distribution (`+G<n>`).",
+          "type": "object",
+          "properties": {
+            "categories": {
+              "description": "Number of rate categories.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 2,
+              "maximum": 1000,
+              "default": 4
+            },
+            "mode": {
+              "description": "Rate of each category.",
+              "$ref": "#/$defs/RaxmlNgGammaMode"
+            },
+            "alpha": {
+              "description": "Fixed shape parameter alpha (`+G4m{0.5}`). Left out: RAxML-NG estimates it.",
+              "type": "number",
+              "format": "double",
+              "exclusiveMinimum": 0.0,
+              "x-unset": true
+            },
+            "kind": {
+              "type": "string",
+              "const": "gamma"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "Rates and weights free of a distribution, the FreeRate model (`+R<n>`).",
+          "type": "object",
+          "properties": {
+            "categories": {
+              "description": "Number of rate categories.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 2,
+              "maximum": 1000,
+              "default": 4
+            },
+            "rates": {
+              "description": "Fixed rate of each category (`+R4{r1/r2/r3/r4}{...}`). Empty with empty weights: RAxML-NG estimates the rates\nand the weights.",
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double",
+                "minimum": 2.2250738585072014e-308
+              },
+              "default": []
+            },
+            "weights": {
+              "description": "Fixed weight of each category (`+R4{...}{w1/w2/w3/w4}`).",
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double",
+                "minimum": 2.2250738585072014e-308
+              },
+              "default": []
+            },
+            "kind": {
+              "type": "string",
+              "const": "free-rate"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    "RaxmlNgGammaMode": {
+      "description": "Rate of each category of the discrete gamma distribution in RAxML-NG.",
+      "oneOf": [
+        {
+          "description": "Mean of the category (`+G<n>m`), the default of RAxML-NG.",
+          "type": "string",
+          "const": "mean"
+        },
+        {
+          "description": "Median of the category (`+G<n>a`).",
+          "type": "string",
+          "const": "median"
+        }
+      ]
+    },
+    "RaxmlNgAscertainmentBias": {
+      "description": "Ascertainment bias correction in RAxML-NG, for alignments that contain only variable sites.",
+      "oneOf": [
+        {
+          "description": "No correction.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "none"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "The correction of Lewis (`+ASC_LEWIS`).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "lewis"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "The correction of Felsenstein with the number of invariable sites left out of the alignment\n(`+ASC_FELS{w}`).",
+          "type": "object",
+          "properties": {
+            "weight": {
+              "description": "Number of invariable sites left out of the alignment.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "kind": {
+              "type": "string",
+              "const": "felsenstein"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "weight"
+          ]
+        },
+        {
+          "description": "The correction of Stamatakis with the number of invariable sites of each base left out of the alignment\n(`+ASC_STAM{a/c/g/t}`).",
+          "type": "object",
+          "properties": {
+            "a": {
+              "description": "Number of left-out invariable sites of A.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "maximum": 2147483647,
+              "default": 0
+            },
+            "c": {
+              "description": "Number of left-out invariable sites of C.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "maximum": 2147483647,
+              "default": 0
+            },
+            "g": {
+              "description": "Number of left-out invariable sites of G.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "maximum": 2147483647,
+              "default": 0
+            },
+            "t": {
+              "description": "Number of left-out invariable sites of T.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "maximum": 2147483647,
+              "default": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "stamatakis"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    "RaxmlNgTopology": {
+      "description": "Topology search of RAxML-NG.",
+      "oneOf": [
+        {
+          "description": "Adaptive search: the number of start trees and the search depth follow the predicted difficulty of the alignment\n(`adaptive`).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "adaptive"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Fast adaptive search with NNI moves and the KH-mult stop rule (`adafast`).",
+          "type": "object",
+          "properties": {
+            "nni_tolerance": {
+              "description": "Relative likelihood tolerance of the NNI moves (`--nni-tolerance`). Default: 1.0.",
+              "type": "number",
+              "format": "double",
+              "exclusiveMinimum": 0.0,
+              "x-unset": true
+            },
+            "nni_epsilon": {
+              "description": "Gain in log-likelihood below which the NNI rounds stop (`--nni-epsilon`). Default: 10.",
+              "type": "number",
+              "format": "double",
+              "exclusiveMinimum": 0.0,
+              "x-unset": true
+            },
+            "kind": {
+              "type": "string",
+              "const": "adaptive-fast"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "The simplified SPR search (`simplified`).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "simplified"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "The classic SPR search (`classic`).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "classic"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "NNI moves only (`nni`).",
+          "type": "object",
+          "properties": {
+            "tolerance": {
+              "description": "Relative likelihood tolerance of the NNI moves (`--nni-tolerance`). Default: 1.0.",
+              "type": "number",
+              "format": "double",
+              "exclusiveMinimum": 0.0,
+              "x-unset": true
+            },
+            "epsilon": {
+              "description": "Gain in log-likelihood below which the NNI rounds stop (`--nni-epsilon`). Default: 10.",
+              "type": "number",
+              "format": "double",
+              "exclusiveMinimum": 0.0,
+              "x-unset": true
+            },
+            "kind": {
+              "type": "string",
+              "const": "nni"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "SPR search with a random radius (`rbs`). Upstream never creates the random state that this search reads, so\nthe search loops forever; the archive creates it from the request seed.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "rbs"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "No search: the start tree with optimized parameters and branch lengths (`none`).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "none"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "RaxmlNgStopRule": {
+      "description": "Stop rule of the tree search of RAxML-NG.",
+      "oneOf": [
+        {
+          "description": "No stop rule: the search ends when it finds no better tree.",
+          "type": "string",
+          "const": "off"
+        },
+        {
+          "description": "Kishino-Hasegawa test.",
+          "type": "string",
+          "const": "kh"
+        },
+        {
+          "description": "Kishino-Hasegawa test with multiple-testing correction.",
+          "type": "string",
+          "const": "kh-mult"
+        },
+        {
+          "description": "Shimodaira-Hasegawa test with RELL resampling.",
+          "type": "string",
+          "const": "sn-rell"
+        },
+        {
+          "description": "Shimodaira-Hasegawa test with a normal approximation.",
+          "type": "string",
+          "const": "sn-normal"
+        }
+      ]
+    },
+    "RaxmlNgStartTrees": {
+      "description": "Start trees of the tree search of RAxML-NG.",
+      "oneOf": [
+        {
+          "description": "The count that the difficulty prediction gives (`auto`), or 10 random and 10 parsimony trees without one.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "auto"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Given numbers of random and parsimony trees (`rand{n},pars{n}`).",
+          "type": "object",
+          "properties": {
+            "random": {
+              "description": "Number of random start trees (`rand{n}`). 0: none.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "maximum": 1073741823,
+              "default": 10
+            },
+            "parsimony": {
+              "description": "Number of parsimony start trees (`pars{n}`). 0: none.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "maximum": 1073741823,
+              "default": 10
+            },
+            "kind": {
+              "type": "string",
+              "const": "counts"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    "RaxmlNgStartBranchLengths": {
+      "description": "Start branch lengths of the parsimony start trees of RAxML-NG.",
+      "oneOf": [
+        {
+          "description": "Lengths derived from the parsimony score (`brlen-start-pars`).",
+          "type": "string",
+          "const": "parsimony"
+        },
+        {
+          "description": "A fixed length for each branch (`brlen-start-fixed`).",
+          "type": "string",
+          "const": "fixed"
+        }
+      ]
+    },
+    "RaxmlNgSprRadius": {
+      "description": "Radius of the SPR moves of RAxML-NG.",
+      "oneOf": [
+        {
+          "description": "The radius that RAxML-NG detects.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "auto"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "A fixed radius (`--spr-radius`).",
+          "type": "object",
+          "properties": {
+            "radius": {
+              "description": "Radius of the SPR moves.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "kind": {
+              "type": "string",
+              "const": "fixed"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "radius"
+          ]
+        }
+      ]
+    },
+    "RaxmlNgSprCutoff": {
+      "description": "Relative likelihood cutoff of the subtrees of the SPR moves of RAxML-NG.",
+      "oneOf": [
+        {
+          "description": "No cutoff (`--spr-cutoff off`).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "off"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "A fixed cutoff (`--spr-cutoff`).",
+          "type": "object",
+          "properties": {
+            "cutoff": {
+              "description": "Relative likelihood below which the search stops descending into a subtree.",
+              "type": "number",
+              "format": "double",
+              "exclusiveMinimum": 0.0
+            },
+            "kind": {
+              "type": "string",
+              "const": "fixed"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "cutoff"
+          ]
+        }
+      ]
+    },
+    "RaxmlNgBranchLengthMethod": {
+      "description": "Branch length optimization of RAxML-NG.",
+      "oneOf": [
+        {
+          "description": "Newton-Raphson, fast variant.",
+          "type": "string",
+          "const": "nr-fast"
+        },
+        {
+          "description": "Newton-Raphson, safe variant.",
+          "type": "string",
+          "const": "nr-safe"
+        },
+        {
+          "description": "Newton-Raphson of RAxML-NG 0.x, fast variant.",
+          "type": "string",
+          "const": "nr-oldfast"
+        },
+        {
+          "description": "Newton-Raphson of RAxML-NG 0.x, safe variant.",
+          "type": "string",
+          "const": "nr-oldsafe"
+        },
+        {
+          "description": "Newton-Raphson with a fallback to the safe variant.",
+          "type": "string",
+          "const": "nr-fallback"
+        },
+        {
+          "description": "Newton-Raphson on all branches at once.",
+          "type": "string",
+          "const": "nr-global"
+        }
+      ]
+    },
+    "RaxmlNgFreerateMethod": {
+      "description": "Optimization of the FreeRate model of RAxML-NG.",
+      "oneOf": [
+        {
+          "description": "The method that RAxML-NG picks.",
+          "type": "string",
+          "const": "auto"
+        },
+        {
+          "description": "Expectation-maximization with BFGS.",
+          "type": "string",
+          "const": "em-bfgs"
+        },
+        {
+          "description": "Expectation-maximization with Brent.",
+          "type": "string",
+          "const": "em-brent"
+        },
+        {
+          "description": "L-BFGS-B.",
+          "type": "string",
+          "const": "lbfgsb"
+        }
+      ]
+    },
+    "RaxmlNgKernel": {
+      "description": "Likelihood kernel of RAxML-NG.",
+      "oneOf": [
+        {
+          "description": "Skip the repeated computations of identical alignment subcolumns (`--site-repeats on`).",
+          "type": "string",
+          "const": "site-repeats"
+        },
+        {
+          "description": "Kernels for tip sequences that read states instead of vectors (`--tip-inner on`).",
+          "type": "string",
+          "const": "tip-inner"
+        },
+        {
+          "description": "Neither site repeats nor tip-inner kernels.",
+          "type": "string",
+          "const": "plain"
+        }
+      ]
+    },
+    "RaxmlNgRateScalers": {
+      "description": "Per-rate scalers of the conditional likelihood vectors of RAxML-NG.",
+      "oneOf": [
+        {
+          "description": "Off up to 2,000 sequences, and RAxML-NG turns them on above.",
+          "type": "string",
+          "const": "auto"
+        },
+        {
+          "description": "On (`--rate-scalers on`). They apply only to models with more than one rate category.",
+          "type": "string",
+          "const": "on"
+        },
+        {
+          "description": "Off (`--rate-scalers off`). RAxML-NG turns them on anyway above 2,000 sequences.",
+          "type": "string",
+          "const": "off"
+        }
+      ]
+    },
+    "RaxmlNgUndetermined": {
+      "description": "Sequences of RAxML-NG that consist entirely of undetermined values.",
+      "oneOf": [
+        {
+          "description": "Keep them in the tree (`seq-allgap-keep`).",
+          "type": "string",
+          "const": "keep"
+        },
+        {
+          "description": "Remove them from the tree (`seq-allgap-remove`).",
+          "type": "string",
+          "const": "remove"
+        },
+        {
+          "description": "Fail the build (`seq-allgap-error`).",
+          "type": "string",
+          "const": "error"
+        }
+      ]
+    },
+    "RaxmlNgDuplicates": {
+      "description": "Duplicate sequences of RAxML-NG.",
+      "oneOf": [
+        {
+          "description": "Keep them in the tree (`seq-dup-keep`).",
+          "type": "string",
+          "const": "keep"
+        },
+        {
+          "description": "Search without the duplicates, then add them next to their twin (`seq-dup-regraft`).",
+          "type": "string",
+          "const": "regraft"
+        },
+        {
+          "description": "Remove them from the tree (`seq-dup-remove`).",
+          "type": "string",
+          "const": "remove"
+        },
+        {
+          "description": "Fail the build (`seq-dup-error`).",
+          "type": "string",
+          "const": "error"
+        }
+      ]
+    },
+    "Raxml8Args": {
+      "description": "Parameters of the `raxml8` method. Each field left out takes its value from the preset.",
+      "type": "object",
+      "properties": {
+        "preset": {
+          "description": "Named set of parameter values that supplies each field left out.",
+          "$ref": "#/$defs/Raxml8Preset",
+          "x-unset": true
+        },
+        "search": {
+          "description": "Search algorithm (`-f`, `-y`, `-X`).",
+          "$ref": "#/$defs/Raxml8Search",
+          "x-unset": true
+        },
+        "model": {
+          "description": "Substitution model (`--JC69`, `--K80`, `--HKY85`; the GTR default needs no flag).",
+          "$ref": "#/$defs/Raxml8Model",
+          "x-unset": true
+        },
+        "frequencies": {
+          "description": "Base frequencies (`X` suffix of the model).",
+          "$ref": "#/$defs/Raxml8Frequencies",
+          "x-unset": true
+        },
+        "rate_optimizer": {
+          "description": "Optimizer of the substitution rates (`--no-bfgs`).",
+          "$ref": "#/$defs/Raxml8RateOptimizer",
+          "x-unset": true
+        },
+        "rates": {
+          "description": "Rate variation across sites (`-m` with `-c`).",
+          "$ref": "#/$defs/Raxml8Rates",
+          "x-unset": true
+        },
+        "final_optimization": {
+          "description": "Run the final optimization of the search (`-F` when off). The search under CAT ends with a GAMMA optimization\nstage; without the final optimization the result is the tree of the run with the best CAT likelihood and has no\nbranch lengths.",
+          "type": "boolean",
+          "x-unset": true
+        },
+        "rate_heterogeneity": {
+          "description": "Rate heterogeneity of the CAT model (`-V` when off). Only the CAT rates accept it off.",
+          "type": "boolean",
+          "x-unset": true
+        },
+        "gamma_median": {
+          "description": "Use the median of each category of the discrete GAMMA rates in place of the mean (`-u`).",
+          "type": "boolean",
+          "x-unset": true
+        },
+        "invariable_sites": {
+          "description": "A share of invariable sites (`I` suffix of the model). RAxML 8 lowers the model epsilon to 0.001 with it.",
+          "type": "boolean",
+          "x-unset": true
+        },
+        "ascertainment_bias": {
+          "description": "Ascertainment bias correction, for alignments that contain only variable sites (`ASC_` prefix of the model with\n`--asc-corr`).",
+          "$ref": "#/$defs/Raxml8AscertainmentBias",
+          "x-unset": true
+        },
+        "model_epsilon": {
+          "description": "Gain in log-likelihood below which RAxML 8 stops optimizing the model parameters (`-e`).",
+          "type": "number",
+          "format": "double",
+          "minimum": 1e-6,
+          "x-unset": true
+        },
+        "start_trees": {
+          "description": "Start trees of the searches (`-d`, `-N`).",
+          "$ref": "#/$defs/Raxml8StartTrees",
+          "x-unset": true
+        },
+        "spr_radius": {
+          "description": "Initial radius of the SPR moves (`-i`).",
+          "$ref": "#/$defs/Raxml8SprRadius",
+          "x-unset": true
+        },
+        "convergence_stop": {
+          "description": "Stop the search when the Robinson-Foulds distance of two SPR cycles is below 1 percent (`-D`).",
+          "type": "boolean",
+          "x-unset": true
+        },
+        "pattern_compression": {
+          "description": "Compress identical alignment columns into patterns (`-H` when off).",
+          "type": "boolean",
+          "x-unset": true
+        },
+        "save_memory": {
+          "description": "Save memory for gappy alignments (`-U`). The generic WebAssembly kernels lack it, and it does not combine with\nthe GAMMA model with invariable sites.",
+          "type": "boolean",
+          "x-unset": true
+        },
+        "undetermined_sequences": {
+          "description": "Sequences that consist entirely of undetermined values (`-O`). RAxML 8 rejects them by default; the default\nhere is `keep`.",
+          "$ref": "#/$defs/Raxml8Undetermined",
+          "x-unset": true
+        },
+        "outgroup": {
+          "description": "Samples that RAxML 8 draws the tree from (`-o`). Empty: none.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "x-unset": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "Raxml8Preset": {
+      "description": "Named set of parameter values of the `raxml8` method.",
+      "oneOf": [
+        {
+          "description": "The settings of `augur tree` and TreeTime 0.x: rapid hill climbing (`-f d`) under the `GTRCAT` model with 25\nrate categories (`-c 25`).",
+          "type": "string",
+          "const": "default"
+        }
+      ]
+    },
+    "Raxml8Search": {
+      "description": "Search algorithm of RAxML 8.",
+      "oneOf": [
+        {
+          "description": "Rapid hill climbing from a parsimony tree (`-f d`).",
+          "type": "string",
+          "const": "rapid-hill-climbing"
+        },
+        {
+          "description": "Rapid hill climbing without its cutoff (`-f o`).",
+          "type": "string",
+          "const": "rapid-hill-climbing-no-cutoff"
+        },
+        {
+          "description": "Rapid hill climbing with the subtrees in random order (`-f t`).",
+          "type": "string",
+          "const": "random-order"
+        },
+        {
+          "description": "Thorough SPR optimization of one start tree (`-f T`).",
+          "type": "string",
+          "const": "thorough-spr"
+        },
+        {
+          "description": "Fast search (`-f E`). Experimental; the tree has no branch lengths.",
+          "type": "string",
+          "const": "experimental-e"
+        },
+        {
+          "description": "Fast search with more SPR moves (`-f F`). Experimental; the tree has no branch lengths.",
+          "type": "string",
+          "const": "experimental-f"
+        },
+        {
+          "description": "Only the randomized stepwise-addition parsimony tree with its parsimony SPR moves (`-y`). The tree has no\nbranch lengths.",
+          "type": "string",
+          "const": "parsimony"
+        },
+        {
+          "description": "Only the randomized stepwise-addition parsimony tree, without SPR moves (`-X`). The tree has no branch\nlengths.",
+          "type": "string",
+          "const": "parsimony-stepwise-addition"
+        }
+      ]
+    },
+    "Raxml8Model": {
+      "description": "Substitution model of RAxML 8.",
+      "oneOf": [
+        {
+          "description": "Jukes-Cantor: one rate, equal base frequencies (`--JC69`).",
+          "type": "string",
+          "const": "jc"
+        },
+        {
+          "description": "Kimura two-parameter: one transition rate and one transversion rate, equal base frequencies (`--K80`).",
+          "type": "string",
+          "const": "k80"
+        },
+        {
+          "description": "Hasegawa-Kishino-Yano: one transition rate and one transversion rate, unequal base frequencies (`--HKY85`).",
+          "type": "string",
+          "const": "hky"
+        },
+        {
+          "description": "Generalized time-reversible: six rates, unequal base frequencies.",
+          "type": "string",
+          "const": "gtr"
+        }
+      ]
+    },
+    "Raxml8Frequencies": {
+      "description": "Base frequencies of the substitution model of RAxML 8.",
+      "oneOf": [
+        {
+          "description": "Base frequencies counted in the alignment.",
+          "type": "string",
+          "const": "empirical"
+        },
+        {
+          "description": "Base frequencies estimated by maximum likelihood (`X` suffix of the model).",
+          "type": "string",
+          "const": "estimated"
+        }
+      ]
+    },
+    "Raxml8RateOptimizer": {
+      "description": "Optimizer of the substitution rates of RAxML 8.",
+      "oneOf": [
+        {
+          "description": "BFGS.",
+          "type": "string",
+          "const": "bfgs"
+        },
+        {
+          "description": "Brent (`--no-bfgs`).",
+          "type": "string",
+          "const": "brent"
+        }
+      ]
+    },
+    "Raxml8Rates": {
+      "description": "Rate variation across sites in RAxML 8.",
+      "oneOf": [
+        {
+          "description": "CAT approximation: each site takes the rate of one of a fixed number of categories (`CAT`, `-c`).",
+          "type": "object",
+          "properties": {
+            "categories": {
+              "description": "Number of rate categories.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 25
+            },
+            "kind": {
+              "type": "string",
+              "const": "cat"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "Discrete gamma distribution of rates with 4 categories (`GAMMA`).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "gamma"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Raxml8AscertainmentBias": {
+      "description": "Ascertainment bias correction in RAxML 8, for alignments that contain only variable sites.",
+      "oneOf": [
+        {
+          "description": "No correction.",
+          "type": "string",
+          "const": "none"
+        },
+        {
+          "description": "The correction of Lewis (`ASC_` prefix of the model, `--asc-corr lewis`).",
+          "type": "string",
+          "const": "lewis"
+        }
+      ]
+    },
+    "Raxml8StartTrees": {
+      "description": "Start trees of the searches of RAxML 8.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "description": "Kind of the start trees.",
+          "$ref": "#/$defs/Raxml8StartTreeKind"
+        },
+        "count": {
+          "description": "Number of searches from different start trees. The best tree is the result (`-N`).",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 1,
+          "maximum": 1000,
+          "default": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "Raxml8StartTreeKind": {
+      "description": "Kind of the start trees of RAxML 8.",
+      "oneOf": [
+        {
+          "description": "Randomized stepwise-addition parsimony trees.",
+          "type": "string",
+          "const": "parsimony"
+        },
+        {
+          "description": "Random trees (`-d`).",
+          "type": "string",
+          "const": "random"
+        }
+      ]
+    },
+    "Raxml8SprRadius": {
+      "description": "Initial radius of the SPR moves of RAxML 8.",
+      "oneOf": [
+        {
+          "description": "The radius that RAxML 8 determines.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "auto"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "A fixed radius (`-i`).",
+          "type": "object",
+          "properties": {
+            "radius": {
+              "description": "Initial radius of the SPR moves.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "kind": {
+              "type": "string",
+              "const": "fixed"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "radius"
+          ]
+        }
+      ]
+    },
+    "Raxml8Undetermined": {
+      "description": "Sequences of RAxML 8 that consist entirely of undetermined values.",
+      "oneOf": [
+        {
+          "description": "Keep them in the tree (`-O`).",
+          "type": "string",
+          "const": "keep"
+        },
+        {
+          "description": "Fail the build.",
+          "type": "string",
+          "const": "error"
+        }
+      ]
+    },
+    "VeryfasttreeArgs": {
+      "description": "Parameters of the `veryfasttree` method. Each field left out takes its value from the preset.",
+      "type": "object",
+      "properties": {
+        "preset": {
+          "description": "Named set of parameter values that supplies each field left out.",
+          "$ref": "#/$defs/VeryfasttreePreset",
+          "x-unset": true
+        },
+        "model": {
+          "description": "Nucleotide substitution model.",
+          "$ref": "#/$defs/FasttreeModel",
+          "x-unset": true
+        },
+        "rates": {
+          "description": "Rate variation across sites.",
+          "$ref": "#/$defs/FasttreeRates",
+          "x-unset": true
+        },
+        "precision": {
+          "description": "Floating-point precision of the search (`-double-precision`). Single precision clamps non-zero branch lengths at\n5e-4.",
+          "$ref": "#/$defs/VeryfasttreePrecision",
+          "x-unset": true
+        },
+        "gtr_rates": {
+          "description": "Fixed GTR rates (`-gtrrates`). Implies the GTR model, and the frequencies then stay fixed at 0.25 unless\n`gtr_frequencies` is given. Default: with the GTR model, VeryFastTree estimates the rates.",
+          "$ref": "#/$defs/VeryfasttreeGtrRates",
+          "x-unset": true
+        },
+        "gtr_frequencies": {
+          "description": "Fixed base frequencies (`-gtrfreq`). Implies the GTR model. Default: the frequencies are 0.25 with fixed\n`gtr_rates`, and estimated with the GTR model alone. The parser of VeryFastTree 4.0.5 sums the first 4 GTR rates\nin place of the frequencies and fails unless that sum is within 0.01 of 1, so the option works only together with\nfixed GTR rates whose first 4 values sum to 1.",
+          "$ref": "#/$defs/VeryfasttreeFrequencies",
+          "x-unset": true
+        },
+        "neighbor_joining": {
+          "description": "Neighbor joining.",
+          "$ref": "#/$defs/VeryfasttreeNeighborJoining",
+          "x-unset": true
+        },
+        "join_weighting": {
+          "description": "Weights of the joins (`-nj`, `-bionj`). Default: the weighting of VeryFastTree.",
+          "$ref": "#/$defs/VeryfasttreeJoinWeighting",
+          "x-unset": true
+        },
+        "distance": {
+          "description": "Distances between sequences.",
+          "$ref": "#/$defs/VeryfasttreeDistance",
+          "x-unset": true
+        },
+        "pseudocount_weight": {
+          "description": "Pseudocount weight for sequences with little overlap (`-pseudo`). Default: 0.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0.0,
+          "x-unset": true
+        },
+        "minimum_evolution": {
+          "description": "Minimum-evolution NNI and SPR moves.",
+          "$ref": "#/$defs/VeryfasttreeMinimumEvolution",
+          "x-unset": true
+        },
+        "slow_nni": {
+          "description": "Do not skip the unchanged subtrees in the NNI moves (`-slownni`).",
+          "type": "boolean",
+          "x-unset": true
+        },
+        "maximum_likelihood": {
+          "description": "Maximum-likelihood NNI moves and branch lengths.",
+          "$ref": "#/$defs/VeryfasttreeMaximumLikelihood",
+          "x-unset": true
+        },
+        "threads_mode": {
+          "description": "Parallelization mode of the archive with several threads (`-threads-mode`).",
+          "$ref": "#/$defs/VeryfasttreeThreadsMode",
+          "x-unset": true
+        },
+        "threads_level": {
+          "description": "Degree of parallelization (`-threads-level`). Level 4 runs the SPR moves like level 3, because the archive leaves\nout the parallel SPR pass of upstream, which never did its work. No effect with 1 thread. Default: 3.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0,
+          "maximum": 4,
+          "x-unset": true
+        },
+        "partitioning_window": {
+          "description": "Partitioning tendency window of the threads (`-threads-ptw`). No effect with 1 thread. Default: 50.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 10,
+          "maximum": 2147483647,
+          "x-unset": true
+        },
+        "exp": {
+          "description": "Implementation of the exponential function (`-fastexp`). Default: `libm-double`.",
+          "$ref": "#/$defs/VeryfasttreeExp",
+          "x-unset": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "VeryfasttreePreset": {
+      "description": "Named set of parameter values of the `veryfasttree` method.",
+      "oneOf": [
+        {
+          "description": "The nucleotide defaults of VeryFastTree in double precision: the Jukes-Cantor model with 20 CAT rate categories.",
+          "type": "string",
+          "const": "default"
+        }
+      ]
+    },
+    "VeryfasttreePrecision": {
+      "description": "Floating-point precision of VeryFastTree.",
+      "oneOf": [
+        {
+          "description": "Double precision (`-double-precision`).",
+          "type": "string",
+          "const": "double"
+        },
+        {
+          "description": "Single precision, which clamps non-zero branch lengths at 5e-4.",
+          "type": "string",
+          "const": "single"
+        }
+      ]
+    },
+    "VeryfasttreeGtrRates": {
+      "description": "Fixed rates of the GTR model of VeryFastTree, in the order of the substitutions A-C, A-G, A-T, C-G, C-T, G-T.",
+      "type": "object",
+      "properties": {
+        "ac": {
+          "description": "Rate of A-C.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0.00001,
+          "default": 1.0
+        },
+        "ag": {
+          "description": "Rate of A-G.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0.00001,
+          "default": 1.0
+        },
+        "at": {
+          "description": "Rate of A-T.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0.00001,
+          "default": 1.0
+        },
+        "cg": {
+          "description": "Rate of C-G.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0.00001,
+          "default": 1.0
+        },
+        "ct": {
+          "description": "Rate of C-T.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0.00001,
+          "default": 1.0
+        },
+        "gt": {
+          "description": "Rate of G-T.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0.00001,
+          "default": 1.0
+        }
+      },
+      "additionalProperties": false
+    },
+    "VeryfasttreeFrequencies": {
+      "description": "Fixed base frequencies of the GTR model of VeryFastTree.",
+      "type": "object",
+      "properties": {
+        "a": {
+          "description": "Frequency of A.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0.00001,
+          "default": 0.25
+        },
+        "c": {
+          "description": "Frequency of C.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0.00001,
+          "default": 0.25
+        },
+        "g": {
+          "description": "Frequency of G.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0.00001,
+          "default": 0.25
+        },
+        "t": {
+          "description": "Frequency of T.",
+          "type": "number",
+          "format": "double",
+          "minimum": 0.00001,
+          "default": 0.25
+        }
+      },
+      "additionalProperties": false
+    },
+    "VeryfasttreeNeighborJoining": {
+      "description": "Neighbor joining of VeryFastTree.",
+      "oneOf": [
+        {
+          "description": "Exhaustive search for the best join (`-slow`). VeryFastTree logs each join.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "exhaustive"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "No top-hits heuristic (`-notop`).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "visible-set"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "The top-hits heuristic of VeryFastTree.",
+          "type": "object",
+          "properties": {
+            "fastest": {
+              "description": "Speed up the joins and save memory, for alignments of more than 50,000 sequences (`-fastest`). It sets the\nrefresh fraction to 0.5 and turns the second-level top hits on.",
+              "type": "boolean",
+              "default": false
+            },
+            "multiplier": {
+              "description": "Size of the top-hit list as a multiple of the square root of the sequence count (`-topm`). A value of 0 or\nbelow turns the heuristic off. Default: 1.",
+              "type": "number",
+              "format": "double",
+              "x-unset": true
+            },
+            "close": {
+              "description": "Close-neighbor heuristic (`-close`). VeryFastTree 4.0.5 rejects every value: its parser checks the value before\nit reads it.",
+              "type": "number",
+              "format": "double",
+              "minimum": 0.0,
+              "maximum": 1.0,
+              "x-unset": true
+            },
+            "refresh": {
+              "description": "Fraction of the top-hit list below which VeryFastTree refreshes it (`-refresh`). The parser checks the previous\nvalue, so it accepts any value unless the heuristic is off. Default: 0.8.",
+              "type": "number",
+              "format": "double",
+              "x-unset": true
+            },
+            "second_level": {
+              "description": "Second-level top hits (`-2nd`, `-no2nd`). Default: off; the search ignores them with more than 1 thread, and\n`fastest` turns them on.",
+              "type": "boolean",
+              "x-unset": true
+            },
+            "kind": {
+              "type": "string",
+              "const": "top-hits"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    "VeryfasttreeJoinWeighting": {
+      "description": "Weights of the joins of VeryFastTree.",
+      "oneOf": [
+        {
+          "description": "Unweighted joins (`-nj`).",
+          "type": "string",
+          "const": "nj"
+        },
+        {
+          "description": "Weighted joins (`-bionj`).",
+          "type": "string",
+          "const": "bionj"
+        }
+      ]
+    },
+    "VeryfasttreeDistance": {
+      "description": "Distances between sequences in VeryFastTree.",
+      "oneOf": [
+        {
+          "description": "Jukes-Cantor corrected distances.",
+          "type": "string",
+          "const": "jukes-cantor"
+        },
+        {
+          "description": "Uncorrected distances: the share of differing sites (`-rawdist`).",
+          "type": "string",
+          "const": "uncorrected"
+        }
+      ]
+    },
+    "VeryfasttreeMinimumEvolution": {
+      "description": "Minimum-evolution NNI and SPR moves of VeryFastTree.",
+      "oneOf": [
+        {
+          "description": "No minimum-evolution moves (`-nome`).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "off"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Minimum-evolution moves.",
+          "type": "object",
+          "properties": {
+            "nni_rounds": {
+              "description": "Rounds of NNI moves (`-nni`). -1: 4 times the base-2 logarithm of the number of unique sequences. Another value\nbelow 1: no NNI moves, and 0 also turns the SPR moves off. Default: the rounds of VeryFastTree.",
+              "type": "integer",
+              "format": "int32",
+              "x-unset": true
+            },
+            "spr_rounds": {
+              "description": "Rounds of SPR moves (`-spr`). A value below 1: no SPR moves. Default: 2.",
+              "type": "integer",
+              "format": "int32",
+              "x-unset": true
+            },
+            "spr_length": {
+              "description": "Longest SPR move (`-sprlength`). A value below 1: no SPR moves. The archive stops at 1000, because the memory of\nVeryFastTree grows with it. Default: 10.",
+              "type": "integer",
+              "format": "int32",
+              "maximum": 1000,
+              "x-unset": true
+            },
+            "kind": {
+              "type": "string",
+              "const": "on"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    "VeryfasttreeMaximumLikelihood": {
+      "description": "Maximum-likelihood moves of VeryFastTree.",
+      "oneOf": [
+        {
+          "description": "No maximum-likelihood moves and no maximum-likelihood branch lengths (`-noml`).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "off"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Maximum-likelihood branch lengths without NNI moves (`-mllen`).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "lengths"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Maximum-likelihood NNI moves.",
+          "type": "object",
+          "properties": {
+            "rounds": {
+              "description": "Rounds of NNI moves (`-mlnni`). -1: 2 times the base-2 logarithm of the number of unique sequences. Another\nvalue below 1: no NNI moves. Default: the rounds of VeryFastTree.",
+              "type": "integer",
+              "format": "int32",
+              "x-unset": true
+            },
+            "accuracy": {
+              "description": "Optimization rounds of the 5 branches around each NNI (`-mlacc`). Default: 1.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 1,
+              "maximum": 2147483647,
+              "x-unset": true
+            },
+            "kind": {
+              "type": "string",
+              "const": "nni"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    "VeryfasttreeThreadsMode": {
+      "description": "Parallelization mode of VeryFastTree with several threads.",
+      "oneOf": [
+        {
+          "description": "The same tree for the same input, thread count, target, and CPU (`-threads-mode 1`).",
+          "type": "string",
+          "const": "deterministic"
+        },
+        {
+          "description": "Faster parallelization that can give another tree on each call (`-threads-mode 0`).",
+          "type": "string",
+          "const": "fast"
+        }
+      ]
+    },
+    "VeryfasttreeExp": {
+      "description": "Implementation of the exponential function of VeryFastTree.",
+      "oneOf": [
+        {
+          "description": "Double precision function of the math library (`-fastexp 0`).",
+          "type": "string",
+          "const": "libm-double"
+        },
+        {
+          "description": "Single precision function of the math library (`-fastexp 1`).",
+          "type": "string",
+          "const": "libm-single"
+        },
+        {
+          "description": "Fast approximation in double precision, without range clamping (`-fastexp 2`).",
+          "type": "string",
+          "const": "fast-2"
+        },
+        {
+          "description": "Fast approximation in single precision, without range clamping (`-fastexp 3`).",
+          "type": "string",
+          "const": "fast-3"
         }
       ]
     },

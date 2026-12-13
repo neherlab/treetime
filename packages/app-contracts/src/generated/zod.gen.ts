@@ -1599,7 +1599,10 @@ export const zTreeBuildMethod = z.union([
   z.literal('native-nj'),
   z.literal('cmaple'),
   z.literal('iqtree'),
-  z.literal('fasttree')
+  z.literal('fasttree'),
+  z.literal('raxml-ng'),
+  z.literal('raxml8'),
+  z.literal('veryfasttree')
 ]);
 
 /**
@@ -1714,6 +1717,247 @@ export const zFasttreePreset = z.literal('default');
 export const zFasttreeModel = z.union([
   z.literal('jc'),
   z.literal('gtr')
+]);
+
+/**
+ * Named set of parameter values of the `raxml-ng` method.
+ */
+export const zRaxmlNgPreset = z.union([
+  z.literal('default'),
+  z.literal('fast')
+]);
+
+/**
+ * Rate of each category of the discrete gamma distribution in RAxML-NG.
+ */
+export const zRaxmlNgGammaMode = z.union([
+  z.literal('mean'),
+  z.literal('median')
+]);
+
+/**
+ * Stop rule of the tree search of RAxML-NG.
+ */
+export const zRaxmlNgStopRule = z.union([
+  z.literal('off'),
+  z.literal('kh'),
+  z.literal('kh-mult'),
+  z.literal('sn-rell'),
+  z.literal('sn-normal')
+]);
+
+/**
+ * Start branch lengths of the parsimony start trees of RAxML-NG.
+ */
+export const zRaxmlNgStartBranchLengths = z.union([
+  z.literal('parsimony'),
+  z.literal('fixed')
+]);
+
+/**
+ * Branch length optimization of RAxML-NG.
+ */
+export const zRaxmlNgBranchLengthMethod = z.union([
+  z.literal('nr-fast'),
+  z.literal('nr-safe'),
+  z.literal('nr-oldfast'),
+  z.literal('nr-oldsafe'),
+  z.literal('nr-fallback'),
+  z.literal('nr-global')
+]);
+
+/**
+ * Optimization of the FreeRate model of RAxML-NG.
+ */
+export const zRaxmlNgFreerateMethod = z.union([
+  z.literal('auto'),
+  z.literal('em-bfgs'),
+  z.literal('em-brent'),
+  z.literal('lbfgsb')
+]);
+
+/**
+ * Likelihood kernel of RAxML-NG.
+ */
+export const zRaxmlNgKernel = z.union([
+  z.literal('site-repeats'),
+  z.literal('tip-inner'),
+  z.literal('plain')
+]);
+
+/**
+ * Per-rate scalers of the conditional likelihood vectors of RAxML-NG.
+ */
+export const zRaxmlNgRateScalers = z.union([
+  z.literal('auto'),
+  z.literal('on'),
+  z.literal('off')
+]);
+
+/**
+ * Sequences of RAxML-NG that consist entirely of undetermined values.
+ */
+export const zRaxmlNgUndetermined = z.union([
+  z.literal('keep'),
+  z.literal('remove'),
+  z.literal('error')
+]);
+
+/**
+ * Duplicate sequences of RAxML-NG.
+ */
+export const zRaxmlNgDuplicates = z.union([
+  z.literal('keep'),
+  z.literal('regraft'),
+  z.literal('remove'),
+  z.literal('error')
+]);
+
+/**
+ * The settings of `augur tree` and TreeTime 0.x: rapid hill climbing (`-f d`) under the `GTRCAT` model with 25
+ * rate categories (`-c 25`).
+ */
+export const zRaxml8Preset = z.literal('default');
+
+/**
+ * Search algorithm of RAxML 8.
+ */
+export const zRaxml8Search = z.union([
+  z.literal('rapid-hill-climbing'),
+  z.literal('rapid-hill-climbing-no-cutoff'),
+  z.literal('random-order'),
+  z.literal('thorough-spr'),
+  z.literal('experimental-e'),
+  z.literal('experimental-f'),
+  z.literal('parsimony'),
+  z.literal('parsimony-stepwise-addition')
+]);
+
+/**
+ * Substitution model of RAxML 8.
+ */
+export const zRaxml8Model = z.union([
+  z.literal('jc'),
+  z.literal('k80'),
+  z.literal('hky'),
+  z.literal('gtr')
+]);
+
+/**
+ * Base frequencies of the substitution model of RAxML 8.
+ */
+export const zRaxml8Frequencies = z.union([
+  z.literal('empirical'),
+  z.literal('estimated')
+]);
+
+/**
+ * Optimizer of the substitution rates of RAxML 8.
+ */
+export const zRaxml8RateOptimizer = z.union([
+  z.literal('bfgs'),
+  z.literal('brent')
+]);
+
+/**
+ * Ascertainment bias correction in RAxML 8, for alignments that contain only variable sites.
+ */
+export const zRaxml8AscertainmentBias = z.union([
+  z.literal('none'),
+  z.literal('lewis')
+]);
+
+/**
+ * Kind of the start trees of RAxML 8.
+ */
+export const zRaxml8StartTreeKind = z.union([
+  z.literal('parsimony'),
+  z.literal('random')
+]);
+
+/**
+ * Start trees of the searches of RAxML 8.
+ */
+export const zRaxml8StartTrees = z.strictObject({
+  kind: zRaxml8StartTreeKind.optional(),
+  count: z.int().gte(1).lte(1000).optional()
+});
+
+/**
+ * Sequences of RAxML 8 that consist entirely of undetermined values.
+ */
+export const zRaxml8Undetermined = z.union([
+  z.literal('keep'),
+  z.literal('error')
+]);
+
+/**
+ * The nucleotide defaults of VeryFastTree in double precision: the Jukes-Cantor model with 20 CAT rate categories.
+ */
+export const zVeryfasttreePreset = z.literal('default');
+
+/**
+ * Floating-point precision of VeryFastTree.
+ */
+export const zVeryfasttreePrecision = z.union([
+  z.literal('double'),
+  z.literal('single')
+]);
+
+/**
+ * Fixed rates of the GTR model of VeryFastTree, in the order of the substitutions A-C, A-G, A-T, C-G, C-T, G-T.
+ */
+export const zVeryfasttreeGtrRates = z.strictObject({
+  ac: z.number().gte(0.00001).optional(),
+  ag: z.number().gte(0.00001).optional(),
+  at: z.number().gte(0.00001).optional(),
+  cg: z.number().gte(0.00001).optional(),
+  ct: z.number().gte(0.00001).optional(),
+  gt: z.number().gte(0.00001).optional()
+});
+
+/**
+ * Fixed base frequencies of the GTR model of VeryFastTree.
+ */
+export const zVeryfasttreeFrequencies = z.strictObject({
+  a: z.number().gte(0.00001).optional(),
+  c: z.number().gte(0.00001).optional(),
+  g: z.number().gte(0.00001).optional(),
+  t: z.number().gte(0.00001).optional()
+});
+
+/**
+ * Weights of the joins of VeryFastTree.
+ */
+export const zVeryfasttreeJoinWeighting = z.union([
+  z.literal('nj'),
+  z.literal('bionj')
+]);
+
+/**
+ * Distances between sequences in VeryFastTree.
+ */
+export const zVeryfasttreeDistance = z.union([
+  z.literal('jukes-cantor'),
+  z.literal('uncorrected')
+]);
+
+/**
+ * Parallelization mode of VeryFastTree with several threads.
+ */
+export const zVeryfasttreeThreadsMode = z.union([
+  z.literal('deterministic'),
+  z.literal('fast')
+]);
+
+/**
+ * Implementation of the exponential function of VeryFastTree.
+ */
+export const zVeryfasttreeExp = z.union([
+  z.literal('libm-double'),
+  z.literal('libm-single'),
+  z.literal('fast-2'),
+  z.literal('fast-3')
 ]);
 
 export const zAlphabetName = z.enum([
@@ -2697,6 +2941,553 @@ export const zFasttreeArgs = z.strictObject({
 });
 
 /**
+ * The model that the model selection of RAxML-NG picks for the alignment (`--model DNA`).
+ */
+export const zRaxmlNgModelAuto = z.strictObject({
+  kind: z.literal('auto')
+});
+
+/**
+ * The base frequencies of the substitution model: equal for models with equal base frequencies, else estimated by
+ * maximum likelihood.
+ */
+export const zRaxmlNgFrequenciesDefault = z.strictObject({
+  kind: z.literal('default')
+});
+
+/**
+ * Base frequencies counted in the alignment (`+FC`).
+ */
+export const zRaxmlNgFrequenciesCounted = z.strictObject({
+  kind: z.literal('counted')
+});
+
+/**
+ * Base frequencies estimated by maximum likelihood (`+FO`).
+ */
+export const zRaxmlNgFrequenciesEstimated = z.strictObject({
+  kind: z.literal('estimated')
+});
+
+/**
+ * Fixed base frequencies (`+FU{a/c/g/t}`).
+ */
+export const zRaxmlNgFrequenciesFixed = z.strictObject({
+  a: z.number().gt(0).optional(),
+  c: z.number().gt(0).optional(),
+  g: z.number().gt(0).optional(),
+  t: z.number().gt(0).optional(),
+  kind: z.literal('fixed')
+});
+
+/**
+ * Base frequencies of the substitution model in RAxML-NG.
+ */
+export const zRaxmlNgFrequencies = z.discriminatedUnion('kind', [
+  zRaxmlNgFrequenciesDefault,
+  zRaxmlNgFrequenciesCounted,
+  zRaxmlNgFrequenciesEstimated,
+  zRaxmlNgFrequenciesFixed
+]);
+
+/**
+ * No invariable sites.
+ */
+export const zRaxmlNgInvariableSitesNone = z.strictObject({
+  kind: z.literal('none')
+});
+
+/**
+ * Share estimated by maximum likelihood (`+I`).
+ */
+export const zRaxmlNgInvariableSitesEstimated = z.strictObject({
+  kind: z.literal('estimated')
+});
+
+/**
+ * Share of the invariable sites of the alignment (`+IC`).
+ */
+export const zRaxmlNgInvariableSitesEmpirical = z.strictObject({
+  kind: z.literal('empirical')
+});
+
+/**
+ * Fixed share (`+IU{p}`).
+ */
+export const zRaxmlNgInvariableSitesFixed = z.strictObject({
+  proportion: z.number().gte(0).lt(1),
+  kind: z.literal('fixed')
+});
+
+/**
+ * Share of invariable sites in RAxML-NG.
+ */
+export const zRaxmlNgInvariableSites = z.discriminatedUnion('kind', [
+  zRaxmlNgInvariableSitesNone,
+  zRaxmlNgInvariableSitesEstimated,
+  zRaxmlNgInvariableSitesEmpirical,
+  zRaxmlNgInvariableSitesFixed
+]);
+
+/**
+ * One rate for all sites.
+ */
+export const zRaxmlNgRatesNone = z.strictObject({
+  kind: z.literal('none')
+});
+
+/**
+ * Rates of a discrete gamma distribution (`+G<n>`).
+ */
+export const zRaxmlNgRatesGamma = z.strictObject({
+  categories: z.int().gte(2).lte(1000).optional(),
+  mode: zRaxmlNgGammaMode.optional(),
+  alpha: z.number().gt(0).optional(),
+  kind: z.literal('gamma')
+});
+
+/**
+ * Rates and weights free of a distribution, the FreeRate model (`+R<n>`).
+ */
+export const zRaxmlNgRatesFreeRate = z.strictObject({
+  categories: z.int().gte(2).lte(1000).optional(),
+  rates: z.array(z.number().gte(2.2250738585072014e-308)).optional(),
+  weights: z.array(z.number().gte(2.2250738585072014e-308)).optional(),
+  kind: z.literal('free-rate')
+});
+
+/**
+ * Rate variation across sites in RAxML-NG.
+ */
+export const zRaxmlNgRates = z.discriminatedUnion('kind', [
+  zRaxmlNgRatesNone,
+  zRaxmlNgRatesGamma,
+  zRaxmlNgRatesFreeRate
+]);
+
+/**
+ * No correction.
+ */
+export const zRaxmlNgAscertainmentBiasNone = z.strictObject({
+  kind: z.literal('none')
+});
+
+/**
+ * The correction of Lewis (`+ASC_LEWIS`).
+ */
+export const zRaxmlNgAscertainmentBiasLewis = z.strictObject({
+  kind: z.literal('lewis')
+});
+
+/**
+ * The correction of Felsenstein with the number of invariable sites left out of the alignment
+ * (`+ASC_FELS{w}`).
+ */
+export const zRaxmlNgAscertainmentBiasFelsenstein = z.strictObject({
+  weight: z.int().gte(0).lte(2147483647),
+  kind: z.literal('felsenstein')
+});
+
+/**
+ * The correction of Stamatakis with the number of invariable sites of each base left out of the alignment
+ * (`+ASC_STAM{a/c/g/t}`).
+ */
+export const zRaxmlNgAscertainmentBiasStamatakis = z.strictObject({
+  a: z.int().gte(0).lte(2147483647).optional(),
+  c: z.int().gte(0).lte(2147483647).optional(),
+  g: z.int().gte(0).lte(2147483647).optional(),
+  t: z.int().gte(0).lte(2147483647).optional(),
+  kind: z.literal('stamatakis')
+});
+
+/**
+ * Ascertainment bias correction in RAxML-NG, for alignments that contain only variable sites.
+ */
+export const zRaxmlNgAscertainmentBias = z.discriminatedUnion('kind', [
+  zRaxmlNgAscertainmentBiasNone,
+  zRaxmlNgAscertainmentBiasLewis,
+  zRaxmlNgAscertainmentBiasFelsenstein,
+  zRaxmlNgAscertainmentBiasStamatakis
+]);
+
+/**
+ * The given substitution model, base frequencies, invariable sites, rate variation, and ascertainment bias
+ * correction.
+ */
+export const zRaxmlNgModelSpecified = z.strictObject({
+  substitution: zDnaSubstitution.optional(),
+  substitution_rates: z.array(z.number().gte(2.2250738585072014e-308)).optional(),
+  frequencies: zRaxmlNgFrequencies.optional(),
+  invariable_sites: zRaxmlNgInvariableSites.optional(),
+  rates: zRaxmlNgRates.optional(),
+  ascertainment_bias: zRaxmlNgAscertainmentBias.optional(),
+  kind: z.literal('specified')
+});
+
+/**
+ * Model of RAxML-NG (`--model`).
+ */
+export const zRaxmlNgModel = z.discriminatedUnion('kind', [
+  zRaxmlNgModelAuto,
+  zRaxmlNgModelSpecified
+]);
+
+/**
+ * Adaptive search: the number of start trees and the search depth follow the predicted difficulty of the alignment
+ * (`adaptive`).
+ */
+export const zRaxmlNgTopologyAdaptive = z.strictObject({
+  kind: z.literal('adaptive')
+});
+
+/**
+ * Fast adaptive search with NNI moves and the KH-mult stop rule (`adafast`).
+ */
+export const zRaxmlNgTopologyAdaptiveFast = z.strictObject({
+  nni_tolerance: z.number().gt(0).optional(),
+  nni_epsilon: z.number().gt(0).optional(),
+  kind: z.literal('adaptive-fast')
+});
+
+/**
+ * The simplified SPR search (`simplified`).
+ */
+export const zRaxmlNgTopologySimplified = z.strictObject({
+  kind: z.literal('simplified')
+});
+
+/**
+ * The classic SPR search (`classic`).
+ */
+export const zRaxmlNgTopologyClassic = z.strictObject({
+  kind: z.literal('classic')
+});
+
+/**
+ * NNI moves only (`nni`).
+ */
+export const zRaxmlNgTopologyNni = z.strictObject({
+  tolerance: z.number().gt(0).optional(),
+  epsilon: z.number().gt(0).optional(),
+  kind: z.literal('nni')
+});
+
+/**
+ * SPR search with a random radius (`rbs`). Upstream never creates the random state that this search reads, so
+ * the search loops forever; the archive creates it from the request seed.
+ */
+export const zRaxmlNgTopologyRbs = z.strictObject({
+  kind: z.literal('rbs')
+});
+
+/**
+ * No search: the start tree with optimized parameters and branch lengths (`none`).
+ */
+export const zRaxmlNgTopologyNone = z.strictObject({
+  kind: z.literal('none')
+});
+
+/**
+ * Topology search of RAxML-NG.
+ */
+export const zRaxmlNgTopology = z.discriminatedUnion('kind', [
+  zRaxmlNgTopologyAdaptive,
+  zRaxmlNgTopologyAdaptiveFast,
+  zRaxmlNgTopologySimplified,
+  zRaxmlNgTopologyClassic,
+  zRaxmlNgTopologyNni,
+  zRaxmlNgTopologyRbs,
+  zRaxmlNgTopologyNone
+]);
+
+/**
+ * The count that the difficulty prediction gives (`auto`), or 10 random and 10 parsimony trees without one.
+ */
+export const zRaxmlNgStartTreesAuto = z.strictObject({
+  kind: z.literal('auto')
+});
+
+/**
+ * Given numbers of random and parsimony trees (`rand{n},pars{n}`).
+ */
+export const zRaxmlNgStartTreesCounts = z.strictObject({
+  random: z.int().gte(0).lte(1073741823).optional(),
+  parsimony: z.int().gte(0).lte(1073741823).optional(),
+  kind: z.literal('counts')
+});
+
+/**
+ * Start trees of the tree search of RAxML-NG.
+ */
+export const zRaxmlNgStartTrees = z.discriminatedUnion('kind', [
+  zRaxmlNgStartTreesAuto,
+  zRaxmlNgStartTreesCounts
+]);
+
+/**
+ * The radius that RAxML-NG detects.
+ */
+export const zRaxmlNgSprRadiusAuto = z.strictObject({
+  kind: z.literal('auto')
+});
+
+/**
+ * A fixed radius (`--spr-radius`).
+ */
+export const zRaxmlNgSprRadiusFixed = z.strictObject({
+  radius: z.int().gte(1).lte(2147483647),
+  kind: z.literal('fixed')
+});
+
+/**
+ * Radius of the SPR moves of RAxML-NG.
+ */
+export const zRaxmlNgSprRadius = z.discriminatedUnion('kind', [
+  zRaxmlNgSprRadiusAuto,
+  zRaxmlNgSprRadiusFixed
+]);
+
+/**
+ * No cutoff (`--spr-cutoff off`).
+ */
+export const zRaxmlNgSprCutoffOff = z.strictObject({
+  kind: z.literal('off')
+});
+
+/**
+ * A fixed cutoff (`--spr-cutoff`).
+ */
+export const zRaxmlNgSprCutoffFixed = z.strictObject({
+  cutoff: z.number().gt(0),
+  kind: z.literal('fixed')
+});
+
+/**
+ * Relative likelihood cutoff of the subtrees of the SPR moves of RAxML-NG.
+ */
+export const zRaxmlNgSprCutoff = z.discriminatedUnion('kind', [
+  zRaxmlNgSprCutoffOff,
+  zRaxmlNgSprCutoffFixed
+]);
+
+/**
+ * Parameters of the `raxml-ng` method. Each field left out takes its value from the preset.
+ */
+export const zRaxmlNgArgs = z.strictObject({
+  preset: zRaxmlNgPreset.optional(),
+  fast: z.boolean().optional(),
+  model: zRaxmlNgModel.optional(),
+  topology: zRaxmlNgTopology.optional(),
+  stop_rule: zRaxmlNgStopRule.optional(),
+  start_trees: zRaxmlNgStartTrees.optional(),
+  difficulty_trees: z.int().gte(2).lte(65535).optional(),
+  parsimony_spr: z.boolean().optional(),
+  parsimony_branch_lengths: zRaxmlNgStartBranchLengths.optional(),
+  lh_epsilon: z.number().gt(0).optional(),
+  lh_epsilon_triplet: z.number().gte(0).optional(),
+  spr_radius: zRaxmlNgSprRadius.optional(),
+  spr_cutoff: zRaxmlNgSprCutoff.optional(),
+  branch_length_min: z.number().gte(1e-300).optional(),
+  branch_length_max: z.number().gt(0).optional(),
+  branch_length_method: zRaxmlNgBranchLengthMethod.optional(),
+  optimize_model: z.boolean().optional(),
+  optimize_branches: z.boolean().optional(),
+  freerate_method: zRaxmlNgFreerateMethod.optional(),
+  pattern_compression: z.boolean().optional(),
+  likelihood_kernel: zRaxmlNgKernel.optional(),
+  rate_scalers: zRaxmlNgRateScalers.optional(),
+  undetermined_sequences: zRaxmlNgUndetermined.optional(),
+  duplicate_sequences: zRaxmlNgDuplicates.optional(),
+  outgroup: z.array(z.string()).optional()
+});
+
+/**
+ * CAT approximation: each site takes the rate of one of a fixed number of categories (`CAT`, `-c`).
+ */
+export const zRaxml8RatesCat = z.strictObject({
+  categories: z.int().gte(1).lte(1000).optional(),
+  kind: z.literal('cat')
+});
+
+/**
+ * Discrete gamma distribution of rates with 4 categories (`GAMMA`).
+ */
+export const zRaxml8RatesGamma = z.strictObject({
+  kind: z.literal('gamma')
+});
+
+/**
+ * Rate variation across sites in RAxML 8.
+ */
+export const zRaxml8Rates = z.discriminatedUnion('kind', [
+  zRaxml8RatesCat,
+  zRaxml8RatesGamma
+]);
+
+/**
+ * The radius that RAxML 8 determines.
+ */
+export const zRaxml8SprRadiusAuto = z.strictObject({
+  kind: z.literal('auto')
+});
+
+/**
+ * A fixed radius (`-i`).
+ */
+export const zRaxml8SprRadiusFixed = z.strictObject({
+  radius: z.int().gte(1).lte(2147483647),
+  kind: z.literal('fixed')
+});
+
+/**
+ * Initial radius of the SPR moves of RAxML 8.
+ */
+export const zRaxml8SprRadius = z.discriminatedUnion('kind', [
+  zRaxml8SprRadiusAuto,
+  zRaxml8SprRadiusFixed
+]);
+
+/**
+ * Parameters of the `raxml8` method. Each field left out takes its value from the preset.
+ */
+export const zRaxml8Args = z.strictObject({
+  preset: zRaxml8Preset.optional(),
+  search: zRaxml8Search.optional(),
+  model: zRaxml8Model.optional(),
+  frequencies: zRaxml8Frequencies.optional(),
+  rate_optimizer: zRaxml8RateOptimizer.optional(),
+  rates: zRaxml8Rates.optional(),
+  final_optimization: z.boolean().optional(),
+  rate_heterogeneity: z.boolean().optional(),
+  gamma_median: z.boolean().optional(),
+  invariable_sites: z.boolean().optional(),
+  ascertainment_bias: zRaxml8AscertainmentBias.optional(),
+  model_epsilon: z.number().gte(0.000001).optional(),
+  start_trees: zRaxml8StartTrees.optional(),
+  spr_radius: zRaxml8SprRadius.optional(),
+  convergence_stop: z.boolean().optional(),
+  pattern_compression: z.boolean().optional(),
+  save_memory: z.boolean().optional(),
+  undetermined_sequences: zRaxml8Undetermined.optional(),
+  outgroup: z.array(z.string()).optional()
+});
+
+/**
+ * Exhaustive search for the best join (`-slow`). VeryFastTree logs each join.
+ */
+export const zVeryfasttreeNeighborJoiningExhaustive = z.strictObject({
+  kind: z.literal('exhaustive')
+});
+
+/**
+ * No top-hits heuristic (`-notop`).
+ */
+export const zVeryfasttreeNeighborJoiningVisibleSet = z.strictObject({
+  kind: z.literal('visible-set')
+});
+
+/**
+ * The top-hits heuristic of VeryFastTree.
+ */
+export const zVeryfasttreeNeighborJoiningTopHits = z.strictObject({
+  fastest: z.boolean().optional(),
+  multiplier: z.number().optional(),
+  close: z.number().gte(0).lte(1).optional(),
+  refresh: z.number().optional(),
+  second_level: z.boolean().optional(),
+  kind: z.literal('top-hits')
+});
+
+/**
+ * Neighbor joining of VeryFastTree.
+ */
+export const zVeryfasttreeNeighborJoining = z.discriminatedUnion('kind', [
+  zVeryfasttreeNeighborJoiningExhaustive,
+  zVeryfasttreeNeighborJoiningVisibleSet,
+  zVeryfasttreeNeighborJoiningTopHits
+]);
+
+/**
+ * No minimum-evolution moves (`-nome`).
+ */
+export const zVeryfasttreeMinimumEvolutionOff = z.strictObject({
+  kind: z.literal('off')
+});
+
+/**
+ * Minimum-evolution moves.
+ */
+export const zVeryfasttreeMinimumEvolutionOn = z.strictObject({
+  nni_rounds: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).optional(),
+  spr_rounds: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).optional(),
+  spr_length: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).lte(1000).optional(),
+  kind: z.literal('on')
+});
+
+/**
+ * Minimum-evolution NNI and SPR moves of VeryFastTree.
+ */
+export const zVeryfasttreeMinimumEvolution = z.discriminatedUnion('kind', [
+  zVeryfasttreeMinimumEvolutionOff,
+  zVeryfasttreeMinimumEvolutionOn
+]);
+
+/**
+ * No maximum-likelihood moves and no maximum-likelihood branch lengths (`-noml`).
+ */
+export const zVeryfasttreeMaximumLikelihoodOff = z.strictObject({
+  kind: z.literal('off')
+});
+
+/**
+ * Maximum-likelihood branch lengths without NNI moves (`-mllen`).
+ */
+export const zVeryfasttreeMaximumLikelihoodLengths = z.strictObject({
+  kind: z.literal('lengths')
+});
+
+/**
+ * Maximum-likelihood NNI moves.
+ */
+export const zVeryfasttreeMaximumLikelihoodNni = z.strictObject({
+  rounds: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).optional(),
+  accuracy: z.int().gte(1).lte(2147483647).optional(),
+  kind: z.literal('nni')
+});
+
+/**
+ * Maximum-likelihood moves of VeryFastTree.
+ */
+export const zVeryfasttreeMaximumLikelihood = z.discriminatedUnion('kind', [
+  zVeryfasttreeMaximumLikelihoodOff,
+  zVeryfasttreeMaximumLikelihoodLengths,
+  zVeryfasttreeMaximumLikelihoodNni
+]);
+
+/**
+ * Parameters of the `veryfasttree` method. Each field left out takes its value from the preset.
+ */
+export const zVeryfasttreeArgs = z.strictObject({
+  preset: zVeryfasttreePreset.optional(),
+  model: zFasttreeModel.optional(),
+  rates: zFasttreeRates.optional(),
+  precision: zVeryfasttreePrecision.optional(),
+  gtr_rates: zVeryfasttreeGtrRates.optional(),
+  gtr_frequencies: zVeryfasttreeFrequencies.optional(),
+  neighbor_joining: zVeryfasttreeNeighborJoining.optional(),
+  join_weighting: zVeryfasttreeJoinWeighting.optional(),
+  distance: zVeryfasttreeDistance.optional(),
+  pseudocount_weight: z.number().gte(0).optional(),
+  minimum_evolution: zVeryfasttreeMinimumEvolution.optional(),
+  slow_nni: z.boolean().optional(),
+  maximum_likelihood: zVeryfasttreeMaximumLikelihood.optional(),
+  threads_mode: zVeryfasttreeThreadsMode.optional(),
+  threads_level: z.int().gte(0).lte(4).optional(),
+  partitioning_window: z.int().gte(10).lte(2147483647).optional(),
+  exp: zVeryfasttreeExp.optional()
+});
+
+/**
  * Parameters of the tree-building methods: at most one entry, for the method of `tree_builder`, named after the
  * method. Each entry holds an optional preset and the fields of its method; each field left out takes its value from
  * the preset.
@@ -2706,7 +3497,10 @@ export const zTreeBuilderParams = z.strictObject({
   'native-nj': zNativeNjArgs.optional(),
   cmaple: zCmapleArgs.optional(),
   iqtree: zIqtreeArgs.optional(),
-  fasttree: zFasttreeArgs.optional()
+  fasttree: zFasttreeArgs.optional(),
+  'raxml-ng': zRaxmlNgArgs.optional(),
+  raxml8: zRaxml8Args.optional(),
+  veryfasttree: zVeryfasttreeArgs.optional()
 });
 
 /**

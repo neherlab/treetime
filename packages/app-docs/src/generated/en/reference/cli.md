@@ -483,6 +483,12 @@ treetime timetree --config timetree.yaml -O results
     Maximum-likelihood tree search of IQ-TREE
   - `fasttree`:
     Approximately maximum-likelihood tree search of FastTree
+  - `raxml-ng`:
+    Maximum-likelihood tree search of RAxML-NG
+  - `raxml8`:
+    Maximum-likelihood tree search of RAxML 8 (used by `augur tree --method raxml` and TreeTime 0.x)
+  - `veryfasttree`:
+    Approximately maximum-likelihood tree search of VeryFastTree, a parallel reimplementation of FastTree
 
 * `--build-tree` — Build the tree from the alignment instead of reading it with `--tree`
 
@@ -770,6 +776,12 @@ treetime ancestral -t tree.nwk -a '{path: aln.fasta.xz, annotation: genome.gff3}
     Maximum-likelihood tree search of IQ-TREE
   - `fasttree`:
     Approximately maximum-likelihood tree search of FastTree
+  - `raxml-ng`:
+    Maximum-likelihood tree search of RAxML-NG
+  - `raxml8`:
+    Maximum-likelihood tree search of RAxML 8 (used by `augur tree --method raxml` and TreeTime 0.x)
+  - `veryfasttree`:
+    Approximately maximum-likelihood tree search of VeryFastTree, a parallel reimplementation of FastTree
 
 * `--build-tree` — Build the tree from the alignment instead of reading it with `--tree`
 
@@ -1346,6 +1358,12 @@ treetime homoplasy -t tree.nwk -a aln.fasta.xz --drms drms.tsv --detailed --outp
     Maximum-likelihood tree search of IQ-TREE
   - `fasttree`:
     Approximately maximum-likelihood tree search of FastTree
+  - `raxml-ng`:
+    Maximum-likelihood tree search of RAxML-NG
+  - `raxml8`:
+    Maximum-likelihood tree search of RAxML 8 (used by `augur tree --method raxml` and TreeTime 0.x)
+  - `veryfasttree`:
+    Approximately maximum-likelihood tree search of VeryFastTree, a parallel reimplementation of FastTree
 
 * `--build-tree` — Build the tree from the alignment instead of reading it with `--tree`
 
@@ -1643,6 +1661,12 @@ treetime optimize -t tree.nwk -a aln.fasta.xz --model hky85 --reroot min-dev --o
     Maximum-likelihood tree search of IQ-TREE
   - `fasttree`:
     Approximately maximum-likelihood tree search of FastTree
+  - `raxml-ng`:
+    Maximum-likelihood tree search of RAxML-NG
+  - `raxml8`:
+    Maximum-likelihood tree search of RAxML 8 (used by `augur tree --method raxml` and TreeTime 0.x)
+  - `veryfasttree`:
+    Approximately maximum-likelihood tree search of VeryFastTree, a parallel reimplementation of FastTree
 
 * `--build-tree` — Build the tree from the alignment instead of reading it with `--tree`
 
@@ -1846,6 +1870,12 @@ treetime build -a aln.fasta.xz --tree-builder native-parsimony --tree-builder-pa
     Maximum-likelihood tree search of IQ-TREE
   - `fasttree`:
     Approximately maximum-likelihood tree search of FastTree
+  - `raxml-ng`:
+    Maximum-likelihood tree search of RAxML-NG
+  - `raxml8`:
+    Maximum-likelihood tree search of RAxML 8 (used by `augur tree --method raxml` and TreeTime 0.x)
+  - `veryfasttree`:
+    Approximately maximum-likelihood tree search of VeryFastTree, a parallel reimplementation of FastTree
 
 * `--tree-builder-params <MAP>` — Parameters of the tree-building method, as a JSON or YAML map
 
