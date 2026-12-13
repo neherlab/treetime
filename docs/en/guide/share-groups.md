@@ -9,13 +9,12 @@ The parameters that a group can share:
 
 - `exchange-rates`: one set of exchange rates W. Each member scales W so that its rate matrix has mean rate 1 under its own frequencies. Members need the model `infer`
 - `frequencies`: one set of equilibrium frequencies π. Members need the model `infer`
-- `gamma-shape`: one gamma shape α. Each member needs 2 or more gamma rate categories (`gamma_categories`); members can have different models
 
 `ancestral`, `optimize` and `timetree` use share groups, also with segment alignments. With `timetree --branch-length-mode input`, only the default groups apply.
 
 ## Default groups
 
-Without `--shared-params`, TreeTime groups the partitions of each alignment item by the codon positions that they hold. Partitions with the model `infer` and the same codon-position set share `exchange-rates` and `frequencies`, and also `gamma-shape` when each member has 2 or more rate categories. A group needs 2 or more members.
+Without `--shared-params`, TreeTime groups the partitions of each alignment item by the codon positions that they hold. Partitions with the model `infer` and the same codon-position set share `exchange-rates` and `frequencies`. A group needs 2 or more members.
 
 The codon-position set of a partition:
 
@@ -74,7 +73,6 @@ Each of these problems stops the run with exit code 2:
 - A group with fewer than 2 members, or groups that overlap
 - A group without parameters
 - `exchange-rates` or `frequencies` on a member whose model is not `infer`
-- `gamma-shape` on a member with fewer than 2 gamma rate categories
 - A reference that matches two different sets of partitions, such as a rule named `ORF1ab` that makes two partitions beside a CDS labelled `ORF1ab`. Rename the rule or the alignment
 
 ## Groups in the run log and the model document
@@ -82,7 +80,7 @@ Each of these problems stops the run with exit code 2:
 The run log prints one line per group with the reason for it, for example:
 
 ```text
-Partitions 'ORF1ab.cp3' and 'S.cp3' share exchange-rates, frequencies and gamma-shape (default: codon position 3 of alignment 'sc2')
+Partitions 'ORF1ab.cp3' and 'S.cp3' share exchange-rates and frequencies (default: codon position 3 of alignment 'sc2')
 ```
 
 `--dry-run` lists the groups with the partitions. The model document (`--output-model`) records the groups by partition number. `ancestral --model-file` reads them back and writes them unchanged into its own model document; it fits no parameter, because the document gives every model.

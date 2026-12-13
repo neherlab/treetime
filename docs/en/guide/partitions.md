@@ -81,7 +81,6 @@ All keys of a rule:
 | `sites`            | Site ranges `a`, `a-b` or `a-b\k` (every k-th site from a to b), numbered from 1          | No restriction                        |
 | `model`            | Substitution model of the partitions of the rule                                          | `--model`                             |
 | `model_params`     | `key=value` items, as `--model-params`                                                    | See [Models](#models-per-partition)   |
-| `gamma_categories` | Number of discrete gamma rate categories K                                                | `--gamma-categories`                  |
 
 On a coding or non-coding rule, `sites` narrows the selection to these sites. Coding and non-coding rules need the `annotation` or the `reading_frame` of the item.
 
@@ -223,9 +222,7 @@ A rule that gives no part takes its `name`, else `noncoding` for a non-coding ru
 
 - `model`: the rule's value, else `--model`
 - `model_params`: the rule's list when it has one; it replaces the run's list. Else the run's `--model-params` when the rule sets no `model`, else none. For example, with `--model hky85 --model-params kappa=4`, a rule `{model_params: ["kappa=8"]}` gives κ = 8, and a rule `{model: hky85}` gives the default κ
-- `gamma_categories`: the rule's value, else `--gamma-categories`. 1 means no rate variation
-
-Every partition of a rule gets these values. With `timetree --branch-length-mode input`, a rule-level `gamma_categories` above 1 is an error.
+Every partition of a rule gets these values.
 
 ## Reading frame
 
