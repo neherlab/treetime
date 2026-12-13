@@ -3059,14 +3059,14 @@
                     },
                     {
                       "value": "single",
-                      "help": "Single precision, which clamps non-zero branch lengths at 5e-4."
+                      "help": "Single precision, which sets the lower bound of maximum-likelihood branch-length optimization to 5e-4 (`maximum_likelihood: off` keeps minimum-evolution lengths, and `gamma` can rescale ML lengths afterwards)."
                     }
                   ],
                   "item_kind": "string",
                   "fields": [],
                   "variants": [],
                   "examples": [],
-                  "help": "Floating-point precision of the search (`-double-precision`). Single precision clamps non-zero branch lengths at 5e-4.",
+                  "help": "Floating-point precision of the search (`-double-precision`). Single precision sets the lower bound of maximum-likelihood branch-length optimization to 5e-4 (5e-9 in double precision); `maximum_likelihood: off` keeps minimum-evolution lengths, and `gamma` can rescale ML lengths afterwards.",
                   "more": ""
                 },
                 {
@@ -9241,14 +9241,14 @@
                     },
                     {
                       "value": "single",
-                      "help": "Single precision, which clamps non-zero branch lengths at 5e-4."
+                      "help": "Single precision, which sets the lower bound of maximum-likelihood branch-length optimization to 5e-4 (`maximum_likelihood: off` keeps minimum-evolution lengths, and `gamma` can rescale ML lengths afterwards)."
                     }
                   ],
                   "item_kind": "string",
                   "fields": [],
                   "variants": [],
                   "examples": [],
-                  "help": "Floating-point precision of the search (`-double-precision`). Single precision clamps non-zero branch lengths at 5e-4.",
+                  "help": "Floating-point precision of the search (`-double-precision`). Single precision sets the lower bound of maximum-likelihood branch-length optimization to 5e-4 (5e-9 in double precision); `maximum_likelihood: off` keeps minimum-evolution lengths, and `gamma` can rescale ML lengths afterwards.",
                   "more": ""
                 },
                 {
@@ -13737,14 +13737,14 @@
                     },
                     {
                       "value": "single",
-                      "help": "Single precision, which clamps non-zero branch lengths at 5e-4."
+                      "help": "Single precision, which sets the lower bound of maximum-likelihood branch-length optimization to 5e-4 (`maximum_likelihood: off` keeps minimum-evolution lengths, and `gamma` can rescale ML lengths afterwards)."
                     }
                   ],
                   "item_kind": "string",
                   "fields": [],
                   "variants": [],
                   "examples": [],
-                  "help": "Floating-point precision of the search (`-double-precision`). Single precision clamps non-zero branch lengths at 5e-4.",
+                  "help": "Floating-point precision of the search (`-double-precision`). Single precision sets the lower bound of maximum-likelihood branch-length optimization to 5e-4 (5e-9 in double precision); `maximum_likelihood: off` keeps minimum-evolution lengths, and `gamma` can rescale ML lengths afterwards.",
                   "more": ""
                 },
                 {
@@ -18755,14 +18755,14 @@
                     },
                     {
                       "value": "single",
-                      "help": "Single precision, which clamps non-zero branch lengths at 5e-4."
+                      "help": "Single precision, which sets the lower bound of maximum-likelihood branch-length optimization to 5e-4 (`maximum_likelihood: off` keeps minimum-evolution lengths, and `gamma` can rescale ML lengths afterwards)."
                     }
                   ],
                   "item_kind": "string",
                   "fields": [],
                   "variants": [],
                   "examples": [],
-                  "help": "Floating-point precision of the search (`-double-precision`). Single precision clamps non-zero branch lengths at 5e-4.",
+                  "help": "Floating-point precision of the search (`-double-precision`). Single precision sets the lower bound of maximum-likelihood branch-length optimization to 5e-4 (5e-9 in double precision); `maximum_likelihood: off` keeps minimum-evolution lengths, and `gamma` can rescale ML lengths afterwards.",
                   "more": ""
                 },
                 {

@@ -5528,7 +5528,7 @@
           "x-unset": true
         },
         "precision": {
-          "description": "Floating-point precision of the search (`-double-precision`). Single precision clamps non-zero branch lengths at\n5e-4.",
+          "description": "Floating-point precision of the search (`-double-precision`). Single precision sets the lower bound of\nmaximum-likelihood branch-length optimization to 5e-4 (5e-9 in double precision); `maximum_likelihood: off` keeps\nminimum-evolution lengths, and `gamma` can rescale ML lengths afterwards.",
           "$ref": "#/$defs/VeryfasttreePrecision",
           "x-unset": true
         },
@@ -5677,7 +5677,7 @@
         {
           "anyOf": [
             {
-              "description": "Single precision, which clamps non-zero branch lengths at 5e-4.",
+              "description": "Single precision, which sets the lower bound of maximum-likelihood branch-length optimization to 5e-4\n(`maximum_likelihood: off` keeps minimum-evolution lengths, and `gamma` can rescale ML lengths afterwards).",
               "type": "string",
               "const": "single"
             },

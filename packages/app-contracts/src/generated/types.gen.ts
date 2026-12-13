@@ -3863,8 +3863,9 @@ export type VeryfasttreeArgs = {
    */
   rates?: FasttreeRates;
   /**
-   * Floating-point precision of the search (`-double-precision`). Single precision clamps non-zero branch lengths at
-   * 5e-4.
+   * Floating-point precision of the search (`-double-precision`). Single precision sets the lower bound of
+   * maximum-likelihood branch-length optimization to 5e-4 (5e-9 in double precision); `maximum_likelihood: off` keeps
+   * minimum-evolution lengths, and `gamma` can rescale ML lengths afterwards.
    */
   precision?: VeryfasttreePrecision;
   /**
