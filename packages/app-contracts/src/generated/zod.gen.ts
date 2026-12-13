@@ -1675,10 +1675,10 @@ export const zIqtreePreset = z.union([
 ]);
 
 /**
- * DNA substitution model of IQ-TREE. The rates are those of the substitutions A-C, A-G, A-T, C-G, C-T, G-T; A-G
+ * DNA substitution model, with its IQ-TREE name and, where it differs, its RAxML-NG name. The rates are those of the substitutions A-C, A-G, A-T, C-G, C-T, G-T; A-G
  * and C-T are transitions, the others transversions.
  */
-export const zIqtreeSubstitution = z.union([
+export const zDnaSubstitution = z.union([
   z.literal('jc'),
   z.literal('f81'),
   z.literal('k2p'),
@@ -1709,7 +1709,7 @@ export const zIqtreeSubstitution = z.union([
 export const zFasttreePreset = z.literal('default');
 
 /**
- * Nucleotide substitution model of FastTree.
+ * Nucleotide substitution model of FastTree and VeryFastTree.
  */
 export const zFasttreeModel = z.union([
   z.literal('jc'),
@@ -2589,43 +2589,43 @@ export const zAppEvent = z.discriminatedUnion('kind', [
 /**
  * One rate for all sites.
  */
-export const zIqtreeRatesNone = z.strictObject({
+export const zSiteRatesNone = z.strictObject({
   kind: z.literal('none')
 });
 
 /**
  * Rates of a discrete gamma distribution (`+G`).
  */
-export const zIqtreeRatesGamma = z.strictObject({
-  categories: z.int().gte(2).lte(2147483647).optional(),
+export const zSiteRatesGamma = z.strictObject({
+  categories: z.int().gte(2).lte(1000).optional(),
   kind: z.literal('gamma')
 });
 
 /**
  * Rates and weights free of a distribution, the FreeRate model (`+R`).
  */
-export const zIqtreeRatesFreeRate = z.strictObject({
-  categories: z.int().gte(2).lte(2147483647).optional(),
+export const zSiteRatesFreeRate = z.strictObject({
+  categories: z.int().gte(2).lte(1000).optional(),
   kind: z.literal('free-rate')
 });
 
 /**
- * Rate variation across sites in IQ-TREE.
+ * Rate variation across sites of IQ-TREE.
  */
-export const zIqtreeRates = z.discriminatedUnion('kind', [
-  zIqtreeRatesNone,
-  zIqtreeRatesGamma,
-  zIqtreeRatesFreeRate
+export const zSiteRates = z.discriminatedUnion('kind', [
+  zSiteRatesNone,
+  zSiteRatesGamma,
+  zSiteRatesFreeRate
 ]);
 
 /**
  * Substitution model of IQ-TREE with the rate variation across sites.
  */
 export const zIqtreeModel = z.strictObject({
-  substitution: zIqtreeSubstitution.optional(),
+  substitution: zDnaSubstitution.optional(),
   empirical_frequencies: z.boolean().optional(),
   invariable_sites: z.boolean().optional(),
-  rates: zIqtreeRates.optional()
+  rates: zSiteRates.optional()
 });
 
 /**
@@ -2680,7 +2680,7 @@ export const zFasttreeRatesCat = z.strictObject({
 });
 
 /**
- * Rate variation across sites in FastTree.
+ * Rate variation across sites in FastTree and VeryFastTree.
  */
 export const zFasttreeRates = z.discriminatedUnion('kind', [
   zFasttreeRatesNone,

@@ -992,7 +992,7 @@
                         },
                         {
                           "value": "k2p",
-                          "help": "`K2P`: one transition rate and one transversion rate, equal base frequencies."
+                          "help": "`K2P` (RAxML-NG `K80`): one transition rate and one transversion rate, equal base frequencies."
                         },
                         {
                           "value": "hky",
@@ -1000,19 +1000,19 @@
                         },
                         {
                           "value": "tne",
-                          "help": "`TNe`: two transition rates and one transversion rate, equal base frequencies."
+                          "help": "`TNe` (RAxML-NG `TN93ef`): two transition rates and one transversion rate, equal base frequencies."
                         },
                         {
                           "value": "tn",
-                          "help": "`TN`: two transition rates and one transversion rate, unequal base frequencies."
+                          "help": "`TN` (RAxML-NG `TN93`): two transition rates and one transversion rate, unequal base frequencies."
                         },
                         {
                           "value": "k3p",
-                          "help": "`K3P`: one transition rate, transversion rates A-C = G-T and A-T = C-G, equal base frequencies."
+                          "help": "`K3P` (RAxML-NG `K81`): one transition rate, transversion rates A-C = G-T and A-T = C-G, equal base frequencies."
                         },
                         {
                           "value": "k3pu",
-                          "help": "`K3Pu`: one transition rate, transversion rates A-C = G-T and A-T = C-G, unequal base frequencies."
+                          "help": "`K3Pu` (RAxML-NG `K81uf`): one transition rate, transversion rates A-C = G-T and A-T = C-G, unequal base frequencies."
                         },
                         {
                           "value": "tpm2",
@@ -1020,7 +1020,7 @@
                         },
                         {
                           "value": "tpm2u",
-                          "help": "`TPM2u`: one transition rate, transversion rates A-C = A-T and C-G = G-T, unequal base frequencies."
+                          "help": "`TPM2u` (RAxML-NG `TPM2uf`): one transition rate, transversion rates A-C = A-T and C-G = G-T, unequal base frequencies."
                         },
                         {
                           "value": "tpm3",
@@ -1028,35 +1028,35 @@
                         },
                         {
                           "value": "tpm3u",
-                          "help": "`TPM3u`: one transition rate, transversion rates A-C = C-G and A-T = G-T, unequal base frequencies."
+                          "help": "`TPM3u` (RAxML-NG `TPM3uf`): one transition rate, transversion rates A-C = C-G and A-T = G-T, unequal base frequencies."
                         },
                         {
                           "value": "time",
-                          "help": "`TIMe`: two transition rates, transversion rates A-C = G-T and A-T = C-G, equal base frequencies."
+                          "help": "`TIMe` (RAxML-NG `TIM1`): two transition rates, transversion rates A-C = G-T and A-T = C-G, equal base frequencies."
                         },
                         {
                           "value": "tim",
-                          "help": "`TIM`: two transition rates, transversion rates A-C = G-T and A-T = C-G, unequal base frequencies."
+                          "help": "`TIM` (RAxML-NG `TIM1uf`): two transition rates, transversion rates A-C = G-T and A-T = C-G, unequal base frequencies."
                         },
                         {
                           "value": "tim2e",
-                          "help": "`TIM2e`: two transition rates, transversion rates A-C = A-T and C-G = G-T, equal base frequencies."
+                          "help": "`TIM2e` (RAxML-NG `TIM2`): two transition rates, transversion rates A-C = A-T and C-G = G-T, equal base frequencies."
                         },
                         {
                           "value": "tim2",
-                          "help": "`TIM2`: two transition rates, transversion rates A-C = A-T and C-G = G-T, unequal base frequencies."
+                          "help": "`TIM2` (RAxML-NG `TIM2uf`): two transition rates, transversion rates A-C = A-T and C-G = G-T, unequal base frequencies."
                         },
                         {
                           "value": "tim3e",
-                          "help": "`TIM3e`: two transition rates, transversion rates A-C = C-G and A-T = G-T, equal base frequencies."
+                          "help": "`TIM3e` (RAxML-NG `TIM3`): two transition rates, transversion rates A-C = C-G and A-T = G-T, equal base frequencies."
                         },
                         {
                           "value": "tim3",
-                          "help": "`TIM3`: two transition rates, transversion rates A-C = C-G and A-T = G-T, unequal base frequencies."
+                          "help": "`TIM3` (RAxML-NG `TIM3uf`): two transition rates, transversion rates A-C = C-G and A-T = G-T, unequal base frequencies."
                         },
                         {
                           "value": "tvme",
-                          "help": "`TVMe`: one transition rate and four transversion rates, equal base frequencies."
+                          "help": "`TVMe` (RAxML-NG `TVMef`): one transition rate and four transversion rates, equal base frequencies."
                         },
                         {
                           "value": "tvm",
@@ -1089,7 +1089,7 @@
                       "variants": [],
                       "documented_default": false,
                       "examples": [],
-                      "help": "Base frequencies counted in the alignment (`+F`), instead of the base frequencies of the substitution model.",
+                      "help": "Base frequencies counted in the alignment (`+F`). Without it, the substitution models with unequal base frequencies estimate them by maximum likelihood, and the others keep them equal.",
                       "more": ""
                     },
                     {
@@ -4920,7 +4920,7 @@
                         },
                         {
                           "value": "k2p",
-                          "help": "`K2P`: one transition rate and one transversion rate, equal base frequencies."
+                          "help": "`K2P` (RAxML-NG `K80`): one transition rate and one transversion rate, equal base frequencies."
                         },
                         {
                           "value": "hky",
@@ -4928,19 +4928,19 @@
                         },
                         {
                           "value": "tne",
-                          "help": "`TNe`: two transition rates and one transversion rate, equal base frequencies."
+                          "help": "`TNe` (RAxML-NG `TN93ef`): two transition rates and one transversion rate, equal base frequencies."
                         },
                         {
                           "value": "tn",
-                          "help": "`TN`: two transition rates and one transversion rate, unequal base frequencies."
+                          "help": "`TN` (RAxML-NG `TN93`): two transition rates and one transversion rate, unequal base frequencies."
                         },
                         {
                           "value": "k3p",
-                          "help": "`K3P`: one transition rate, transversion rates A-C = G-T and A-T = C-G, equal base frequencies."
+                          "help": "`K3P` (RAxML-NG `K81`): one transition rate, transversion rates A-C = G-T and A-T = C-G, equal base frequencies."
                         },
                         {
                           "value": "k3pu",
-                          "help": "`K3Pu`: one transition rate, transversion rates A-C = G-T and A-T = C-G, unequal base frequencies."
+                          "help": "`K3Pu` (RAxML-NG `K81uf`): one transition rate, transversion rates A-C = G-T and A-T = C-G, unequal base frequencies."
                         },
                         {
                           "value": "tpm2",
@@ -4948,7 +4948,7 @@
                         },
                         {
                           "value": "tpm2u",
-                          "help": "`TPM2u`: one transition rate, transversion rates A-C = A-T and C-G = G-T, unequal base frequencies."
+                          "help": "`TPM2u` (RAxML-NG `TPM2uf`): one transition rate, transversion rates A-C = A-T and C-G = G-T, unequal base frequencies."
                         },
                         {
                           "value": "tpm3",
@@ -4956,35 +4956,35 @@
                         },
                         {
                           "value": "tpm3u",
-                          "help": "`TPM3u`: one transition rate, transversion rates A-C = C-G and A-T = G-T, unequal base frequencies."
+                          "help": "`TPM3u` (RAxML-NG `TPM3uf`): one transition rate, transversion rates A-C = C-G and A-T = G-T, unequal base frequencies."
                         },
                         {
                           "value": "time",
-                          "help": "`TIMe`: two transition rates, transversion rates A-C = G-T and A-T = C-G, equal base frequencies."
+                          "help": "`TIMe` (RAxML-NG `TIM1`): two transition rates, transversion rates A-C = G-T and A-T = C-G, equal base frequencies."
                         },
                         {
                           "value": "tim",
-                          "help": "`TIM`: two transition rates, transversion rates A-C = G-T and A-T = C-G, unequal base frequencies."
+                          "help": "`TIM` (RAxML-NG `TIM1uf`): two transition rates, transversion rates A-C = G-T and A-T = C-G, unequal base frequencies."
                         },
                         {
                           "value": "tim2e",
-                          "help": "`TIM2e`: two transition rates, transversion rates A-C = A-T and C-G = G-T, equal base frequencies."
+                          "help": "`TIM2e` (RAxML-NG `TIM2`): two transition rates, transversion rates A-C = A-T and C-G = G-T, equal base frequencies."
                         },
                         {
                           "value": "tim2",
-                          "help": "`TIM2`: two transition rates, transversion rates A-C = A-T and C-G = G-T, unequal base frequencies."
+                          "help": "`TIM2` (RAxML-NG `TIM2uf`): two transition rates, transversion rates A-C = A-T and C-G = G-T, unequal base frequencies."
                         },
                         {
                           "value": "tim3e",
-                          "help": "`TIM3e`: two transition rates, transversion rates A-C = C-G and A-T = G-T, equal base frequencies."
+                          "help": "`TIM3e` (RAxML-NG `TIM3`): two transition rates, transversion rates A-C = C-G and A-T = G-T, equal base frequencies."
                         },
                         {
                           "value": "tim3",
-                          "help": "`TIM3`: two transition rates, transversion rates A-C = C-G and A-T = G-T, unequal base frequencies."
+                          "help": "`TIM3` (RAxML-NG `TIM3uf`): two transition rates, transversion rates A-C = C-G and A-T = G-T, unequal base frequencies."
                         },
                         {
                           "value": "tvme",
-                          "help": "`TVMe`: one transition rate and four transversion rates, equal base frequencies."
+                          "help": "`TVMe` (RAxML-NG `TVMef`): one transition rate and four transversion rates, equal base frequencies."
                         },
                         {
                           "value": "tvm",
@@ -5017,7 +5017,7 @@
                       "variants": [],
                       "documented_default": false,
                       "examples": [],
-                      "help": "Base frequencies counted in the alignment (`+F`), instead of the base frequencies of the substitution model.",
+                      "help": "Base frequencies counted in the alignment (`+F`). Without it, the substitution models with unequal base frequencies estimate them by maximum likelihood, and the others keep them equal.",
                       "more": ""
                     },
                     {
@@ -7162,7 +7162,7 @@
                         },
                         {
                           "value": "k2p",
-                          "help": "`K2P`: one transition rate and one transversion rate, equal base frequencies."
+                          "help": "`K2P` (RAxML-NG `K80`): one transition rate and one transversion rate, equal base frequencies."
                         },
                         {
                           "value": "hky",
@@ -7170,19 +7170,19 @@
                         },
                         {
                           "value": "tne",
-                          "help": "`TNe`: two transition rates and one transversion rate, equal base frequencies."
+                          "help": "`TNe` (RAxML-NG `TN93ef`): two transition rates and one transversion rate, equal base frequencies."
                         },
                         {
                           "value": "tn",
-                          "help": "`TN`: two transition rates and one transversion rate, unequal base frequencies."
+                          "help": "`TN` (RAxML-NG `TN93`): two transition rates and one transversion rate, unequal base frequencies."
                         },
                         {
                           "value": "k3p",
-                          "help": "`K3P`: one transition rate, transversion rates A-C = G-T and A-T = C-G, equal base frequencies."
+                          "help": "`K3P` (RAxML-NG `K81`): one transition rate, transversion rates A-C = G-T and A-T = C-G, equal base frequencies."
                         },
                         {
                           "value": "k3pu",
-                          "help": "`K3Pu`: one transition rate, transversion rates A-C = G-T and A-T = C-G, unequal base frequencies."
+                          "help": "`K3Pu` (RAxML-NG `K81uf`): one transition rate, transversion rates A-C = G-T and A-T = C-G, unequal base frequencies."
                         },
                         {
                           "value": "tpm2",
@@ -7190,7 +7190,7 @@
                         },
                         {
                           "value": "tpm2u",
-                          "help": "`TPM2u`: one transition rate, transversion rates A-C = A-T and C-G = G-T, unequal base frequencies."
+                          "help": "`TPM2u` (RAxML-NG `TPM2uf`): one transition rate, transversion rates A-C = A-T and C-G = G-T, unequal base frequencies."
                         },
                         {
                           "value": "tpm3",
@@ -7198,35 +7198,35 @@
                         },
                         {
                           "value": "tpm3u",
-                          "help": "`TPM3u`: one transition rate, transversion rates A-C = C-G and A-T = G-T, unequal base frequencies."
+                          "help": "`TPM3u` (RAxML-NG `TPM3uf`): one transition rate, transversion rates A-C = C-G and A-T = G-T, unequal base frequencies."
                         },
                         {
                           "value": "time",
-                          "help": "`TIMe`: two transition rates, transversion rates A-C = G-T and A-T = C-G, equal base frequencies."
+                          "help": "`TIMe` (RAxML-NG `TIM1`): two transition rates, transversion rates A-C = G-T and A-T = C-G, equal base frequencies."
                         },
                         {
                           "value": "tim",
-                          "help": "`TIM`: two transition rates, transversion rates A-C = G-T and A-T = C-G, unequal base frequencies."
+                          "help": "`TIM` (RAxML-NG `TIM1uf`): two transition rates, transversion rates A-C = G-T and A-T = C-G, unequal base frequencies."
                         },
                         {
                           "value": "tim2e",
-                          "help": "`TIM2e`: two transition rates, transversion rates A-C = A-T and C-G = G-T, equal base frequencies."
+                          "help": "`TIM2e` (RAxML-NG `TIM2`): two transition rates, transversion rates A-C = A-T and C-G = G-T, equal base frequencies."
                         },
                         {
                           "value": "tim2",
-                          "help": "`TIM2`: two transition rates, transversion rates A-C = A-T and C-G = G-T, unequal base frequencies."
+                          "help": "`TIM2` (RAxML-NG `TIM2uf`): two transition rates, transversion rates A-C = A-T and C-G = G-T, unequal base frequencies."
                         },
                         {
                           "value": "tim3e",
-                          "help": "`TIM3e`: two transition rates, transversion rates A-C = C-G and A-T = G-T, equal base frequencies."
+                          "help": "`TIM3e` (RAxML-NG `TIM3`): two transition rates, transversion rates A-C = C-G and A-T = G-T, equal base frequencies."
                         },
                         {
                           "value": "tim3",
-                          "help": "`TIM3`: two transition rates, transversion rates A-C = C-G and A-T = G-T, unequal base frequencies."
+                          "help": "`TIM3` (RAxML-NG `TIM3uf`): two transition rates, transversion rates A-C = C-G and A-T = G-T, unequal base frequencies."
                         },
                         {
                           "value": "tvme",
-                          "help": "`TVMe`: one transition rate and four transversion rates, equal base frequencies."
+                          "help": "`TVMe` (RAxML-NG `TVMef`): one transition rate and four transversion rates, equal base frequencies."
                         },
                         {
                           "value": "tvm",
@@ -7259,7 +7259,7 @@
                       "variants": [],
                       "documented_default": false,
                       "examples": [],
-                      "help": "Base frequencies counted in the alignment (`+F`), instead of the base frequencies of the substitution model.",
+                      "help": "Base frequencies counted in the alignment (`+F`). Without it, the substitution models with unequal base frequencies estimate them by maximum likelihood, and the others keep them equal.",
                       "more": ""
                     },
                     {
@@ -9926,7 +9926,7 @@
                         },
                         {
                           "value": "k2p",
-                          "help": "`K2P`: one transition rate and one transversion rate, equal base frequencies."
+                          "help": "`K2P` (RAxML-NG `K80`): one transition rate and one transversion rate, equal base frequencies."
                         },
                         {
                           "value": "hky",
@@ -9934,19 +9934,19 @@
                         },
                         {
                           "value": "tne",
-                          "help": "`TNe`: two transition rates and one transversion rate, equal base frequencies."
+                          "help": "`TNe` (RAxML-NG `TN93ef`): two transition rates and one transversion rate, equal base frequencies."
                         },
                         {
                           "value": "tn",
-                          "help": "`TN`: two transition rates and one transversion rate, unequal base frequencies."
+                          "help": "`TN` (RAxML-NG `TN93`): two transition rates and one transversion rate, unequal base frequencies."
                         },
                         {
                           "value": "k3p",
-                          "help": "`K3P`: one transition rate, transversion rates A-C = G-T and A-T = C-G, equal base frequencies."
+                          "help": "`K3P` (RAxML-NG `K81`): one transition rate, transversion rates A-C = G-T and A-T = C-G, equal base frequencies."
                         },
                         {
                           "value": "k3pu",
-                          "help": "`K3Pu`: one transition rate, transversion rates A-C = G-T and A-T = C-G, unequal base frequencies."
+                          "help": "`K3Pu` (RAxML-NG `K81uf`): one transition rate, transversion rates A-C = G-T and A-T = C-G, unequal base frequencies."
                         },
                         {
                           "value": "tpm2",
@@ -9954,7 +9954,7 @@
                         },
                         {
                           "value": "tpm2u",
-                          "help": "`TPM2u`: one transition rate, transversion rates A-C = A-T and C-G = G-T, unequal base frequencies."
+                          "help": "`TPM2u` (RAxML-NG `TPM2uf`): one transition rate, transversion rates A-C = A-T and C-G = G-T, unequal base frequencies."
                         },
                         {
                           "value": "tpm3",
@@ -9962,35 +9962,35 @@
                         },
                         {
                           "value": "tpm3u",
-                          "help": "`TPM3u`: one transition rate, transversion rates A-C = C-G and A-T = G-T, unequal base frequencies."
+                          "help": "`TPM3u` (RAxML-NG `TPM3uf`): one transition rate, transversion rates A-C = C-G and A-T = G-T, unequal base frequencies."
                         },
                         {
                           "value": "time",
-                          "help": "`TIMe`: two transition rates, transversion rates A-C = G-T and A-T = C-G, equal base frequencies."
+                          "help": "`TIMe` (RAxML-NG `TIM1`): two transition rates, transversion rates A-C = G-T and A-T = C-G, equal base frequencies."
                         },
                         {
                           "value": "tim",
-                          "help": "`TIM`: two transition rates, transversion rates A-C = G-T and A-T = C-G, unequal base frequencies."
+                          "help": "`TIM` (RAxML-NG `TIM1uf`): two transition rates, transversion rates A-C = G-T and A-T = C-G, unequal base frequencies."
                         },
                         {
                           "value": "tim2e",
-                          "help": "`TIM2e`: two transition rates, transversion rates A-C = A-T and C-G = G-T, equal base frequencies."
+                          "help": "`TIM2e` (RAxML-NG `TIM2`): two transition rates, transversion rates A-C = A-T and C-G = G-T, equal base frequencies."
                         },
                         {
                           "value": "tim2",
-                          "help": "`TIM2`: two transition rates, transversion rates A-C = A-T and C-G = G-T, unequal base frequencies."
+                          "help": "`TIM2` (RAxML-NG `TIM2uf`): two transition rates, transversion rates A-C = A-T and C-G = G-T, unequal base frequencies."
                         },
                         {
                           "value": "tim3e",
-                          "help": "`TIM3e`: two transition rates, transversion rates A-C = C-G and A-T = G-T, equal base frequencies."
+                          "help": "`TIM3e` (RAxML-NG `TIM3`): two transition rates, transversion rates A-C = C-G and A-T = G-T, equal base frequencies."
                         },
                         {
                           "value": "tim3",
-                          "help": "`TIM3`: two transition rates, transversion rates A-C = C-G and A-T = G-T, unequal base frequencies."
+                          "help": "`TIM3` (RAxML-NG `TIM3uf`): two transition rates, transversion rates A-C = C-G and A-T = G-T, unequal base frequencies."
                         },
                         {
                           "value": "tvme",
-                          "help": "`TVMe`: one transition rate and four transversion rates, equal base frequencies."
+                          "help": "`TVMe` (RAxML-NG `TVMef`): one transition rate and four transversion rates, equal base frequencies."
                         },
                         {
                           "value": "tvm",
@@ -10023,7 +10023,7 @@
                       "variants": [],
                       "documented_default": false,
                       "examples": [],
-                      "help": "Base frequencies counted in the alignment (`+F`), instead of the base frequencies of the substitution model.",
+                      "help": "Base frequencies counted in the alignment (`+F`). Without it, the substitution models with unequal base frequencies estimate them by maximum likelihood, and the others keep them equal.",
                       "more": ""
                     },
                     {

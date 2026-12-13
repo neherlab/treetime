@@ -3318,9 +3318,10 @@ export type IqtreeModel = {
   /**
    * DNA substitution model.
    */
-  substitution?: IqtreeSubstitution;
+  substitution?: DnaSubstitution;
   /**
-   * Base frequencies counted in the alignment (`+F`), instead of the base frequencies of the substitution model.
+   * Base frequencies counted in the alignment (`+F`). Without it, the substitution models with unequal base
+   * frequencies estimate them by maximum likelihood, and the others keep them equal.
    */
   empirical_frequencies?: boolean;
   /**
@@ -3330,25 +3331,25 @@ export type IqtreeModel = {
   /**
    * Rate variation across sites.
    */
-  rates?: IqtreeRates;
+  rates?: SiteRates;
 };
 
 /**
- * DNA substitution model of IQ-TREE. The rates are those of the substitutions A-C, A-G, A-T, C-G, C-T, G-T; A-G
+ * DNA substitution model, with its IQ-TREE name and, where it differs, its RAxML-NG name. The rates are those of the substitutions A-C, A-G, A-T, C-G, C-T, G-T; A-G
  * and C-T are transitions, the others transversions.
  */
-export type IqtreeSubstitution = 'jc' | 'f81' | 'k2p' | 'hky' | 'tne' | 'tn' | 'k3p' | 'k3pu' | 'tpm2' | 'tpm2u' | 'tpm3' | 'tpm3u' | 'time' | 'tim' | 'tim2e' | 'tim2' | 'tim3e' | 'tim3' | 'tvme' | 'tvm' | 'sym' | 'gtr';
+export type DnaSubstitution = 'jc' | 'f81' | 'k2p' | 'hky' | 'tne' | 'tn' | 'k3p' | 'k3pu' | 'tpm2' | 'tpm2u' | 'tpm3' | 'tpm3u' | 'time' | 'tim' | 'tim2e' | 'tim2' | 'tim3e' | 'tim3' | 'tvme' | 'tvm' | 'sym' | 'gtr';
 
 /**
- * Rate variation across sites in IQ-TREE.
+ * Rate variation across sites of IQ-TREE.
  */
-export type IqtreeRates = ({
+export type SiteRates = ({
   kind: 'none';
-} & IqtreeRatesNone) | ({
+} & SiteRatesNone) | ({
   kind: 'gamma';
-} & IqtreeRatesGamma) | ({
+} & SiteRatesGamma) | ({
   kind: 'free-rate';
-} & IqtreeRatesFreeRate);
+} & SiteRatesFreeRate);
 
 /**
  * When the tree search of IQ-TREE stops.
@@ -3383,12 +3384,12 @@ export type FasttreeArgs = {
 export type FasttreePreset = 'default';
 
 /**
- * Nucleotide substitution model of FastTree.
+ * Nucleotide substitution model of FastTree and VeryFastTree.
  */
 export type FasttreeModel = 'jc' | 'gtr';
 
 /**
- * Rate variation across sites in FastTree.
+ * Rate variation across sites in FastTree and VeryFastTree.
  */
 export type FasttreeRates = ({
   kind: 'none';
@@ -6620,14 +6621,14 @@ export type ExamplesDownloadFailed = {
 /**
  * One rate for all sites.
  */
-export type IqtreeRatesNone = {
+export type SiteRatesNone = {
   kind: 'none';
 };
 
 /**
  * Rates of a discrete gamma distribution (`+G`).
  */
-export type IqtreeRatesGamma = {
+export type SiteRatesGamma = {
   /**
    * Number of rate categories.
    */
@@ -6638,7 +6639,7 @@ export type IqtreeRatesGamma = {
 /**
  * Rates and weights free of a distribution, the FreeRate model (`+R`).
  */
-export type IqtreeRatesFreeRate = {
+export type SiteRatesFreeRate = {
   /**
    * Number of rate categories.
    */

@@ -728,10 +728,10 @@
       "properties": {
         "substitution": {
           "description": "DNA substitution model.",
-          "$ref": "#/$defs/IqtreeSubstitution"
+          "$ref": "#/$defs/DnaSubstitution"
         },
         "empirical_frequencies": {
-          "description": "Base frequencies counted in the alignment (`+F`), instead of the base frequencies of the substitution model.",
+          "description": "Base frequencies counted in the alignment (`+F`). Without it, the substitution models with unequal base\nfrequencies estimate them by maximum likelihood, and the others keep them equal.",
           "type": "boolean",
           "default": false
         },
@@ -742,13 +742,13 @@
         },
         "rates": {
           "description": "Rate variation across sites.",
-          "$ref": "#/$defs/IqtreeRates"
+          "$ref": "#/$defs/SiteRates"
         }
       },
       "additionalProperties": false
     },
-    "IqtreeSubstitution": {
-      "description": "DNA substitution model of IQ-TREE. The rates are those of the substitutions A-C, A-G, A-T, C-G, C-T, G-T; A-G\nand C-T are transitions, the others transversions.",
+    "DnaSubstitution": {
+      "description": "DNA substitution model, with its IQ-TREE name and, where it differs, its RAxML-NG name. The rates are those of the substitutions A-C, A-G, A-T, C-G, C-T, G-T; A-G\nand C-T are transitions, the others transversions.",
       "oneOf": [
         {
           "description": "`JC`: one rate, equal base frequencies.",
@@ -761,7 +761,7 @@
           "const": "f81"
         },
         {
-          "description": "`K2P`: one transition rate and one transversion rate, equal base frequencies.",
+          "description": "`K2P` (RAxML-NG `K80`): one transition rate and one transversion rate, equal base frequencies.",
           "type": "string",
           "const": "k2p"
         },
@@ -771,22 +771,22 @@
           "const": "hky"
         },
         {
-          "description": "`TNe`: two transition rates and one transversion rate, equal base frequencies.",
+          "description": "`TNe` (RAxML-NG `TN93ef`): two transition rates and one transversion rate, equal base frequencies.",
           "type": "string",
           "const": "tne"
         },
         {
-          "description": "`TN`: two transition rates and one transversion rate, unequal base frequencies.",
+          "description": "`TN` (RAxML-NG `TN93`): two transition rates and one transversion rate, unequal base frequencies.",
           "type": "string",
           "const": "tn"
         },
         {
-          "description": "`K3P`: one transition rate, transversion rates A-C = G-T and A-T = C-G, equal base frequencies.",
+          "description": "`K3P` (RAxML-NG `K81`): one transition rate, transversion rates A-C = G-T and A-T = C-G, equal base frequencies.",
           "type": "string",
           "const": "k3p"
         },
         {
-          "description": "`K3Pu`: one transition rate, transversion rates A-C = G-T and A-T = C-G, unequal base frequencies.",
+          "description": "`K3Pu` (RAxML-NG `K81uf`): one transition rate, transversion rates A-C = G-T and A-T = C-G, unequal base frequencies.",
           "type": "string",
           "const": "k3pu"
         },
@@ -796,7 +796,7 @@
           "const": "tpm2"
         },
         {
-          "description": "`TPM2u`: one transition rate, transversion rates A-C = A-T and C-G = G-T, unequal base frequencies.",
+          "description": "`TPM2u` (RAxML-NG `TPM2uf`): one transition rate, transversion rates A-C = A-T and C-G = G-T, unequal base frequencies.",
           "type": "string",
           "const": "tpm2u"
         },
@@ -806,42 +806,42 @@
           "const": "tpm3"
         },
         {
-          "description": "`TPM3u`: one transition rate, transversion rates A-C = C-G and A-T = G-T, unequal base frequencies.",
+          "description": "`TPM3u` (RAxML-NG `TPM3uf`): one transition rate, transversion rates A-C = C-G and A-T = G-T, unequal base frequencies.",
           "type": "string",
           "const": "tpm3u"
         },
         {
-          "description": "`TIMe`: two transition rates, transversion rates A-C = G-T and A-T = C-G, equal base frequencies.",
+          "description": "`TIMe` (RAxML-NG `TIM1`): two transition rates, transversion rates A-C = G-T and A-T = C-G, equal base frequencies.",
           "type": "string",
           "const": "time"
         },
         {
-          "description": "`TIM`: two transition rates, transversion rates A-C = G-T and A-T = C-G, unequal base frequencies.",
+          "description": "`TIM` (RAxML-NG `TIM1uf`): two transition rates, transversion rates A-C = G-T and A-T = C-G, unequal base frequencies.",
           "type": "string",
           "const": "tim"
         },
         {
-          "description": "`TIM2e`: two transition rates, transversion rates A-C = A-T and C-G = G-T, equal base frequencies.",
+          "description": "`TIM2e` (RAxML-NG `TIM2`): two transition rates, transversion rates A-C = A-T and C-G = G-T, equal base frequencies.",
           "type": "string",
           "const": "tim2e"
         },
         {
-          "description": "`TIM2`: two transition rates, transversion rates A-C = A-T and C-G = G-T, unequal base frequencies.",
+          "description": "`TIM2` (RAxML-NG `TIM2uf`): two transition rates, transversion rates A-C = A-T and C-G = G-T, unequal base frequencies.",
           "type": "string",
           "const": "tim2"
         },
         {
-          "description": "`TIM3e`: two transition rates, transversion rates A-C = C-G and A-T = G-T, equal base frequencies.",
+          "description": "`TIM3e` (RAxML-NG `TIM3`): two transition rates, transversion rates A-C = C-G and A-T = G-T, equal base frequencies.",
           "type": "string",
           "const": "tim3e"
         },
         {
-          "description": "`TIM3`: two transition rates, transversion rates A-C = C-G and A-T = G-T, unequal base frequencies.",
+          "description": "`TIM3` (RAxML-NG `TIM3uf`): two transition rates, transversion rates A-C = C-G and A-T = G-T, unequal base frequencies.",
           "type": "string",
           "const": "tim3"
         },
         {
-          "description": "`TVMe`: one transition rate and four transversion rates, equal base frequencies.",
+          "description": "`TVMe` (RAxML-NG `TVMef`): one transition rate and four transversion rates, equal base frequencies.",
           "type": "string",
           "const": "tvme"
         },
@@ -862,8 +862,8 @@
         }
       ]
     },
-    "IqtreeRates": {
-      "description": "Rate variation across sites in IQ-TREE.",
+    "SiteRates": {
+      "description": "Rate variation across sites of IQ-TREE.",
       "oneOf": [
         {
           "description": "One rate for all sites.",
@@ -888,7 +888,7 @@
               "type": "integer",
               "format": "uint",
               "minimum": 2,
-              "maximum": 2147483647,
+              "maximum": 1000,
               "default": 4
             },
             "kind": {
@@ -910,7 +910,7 @@
               "type": "integer",
               "format": "uint",
               "minimum": 2,
-              "maximum": 2147483647,
+              "maximum": 1000,
               "default": 4
             },
             "kind": {
@@ -999,7 +999,7 @@
       ]
     },
     "FasttreeModel": {
-      "description": "Nucleotide substitution model of FastTree.",
+      "description": "Nucleotide substitution model of FastTree and VeryFastTree.",
       "oneOf": [
         {
           "description": "Jukes-Cantor: one rate, equal base frequencies.",
@@ -1014,7 +1014,7 @@
       ]
     },
     "FasttreeRates": {
-      "description": "Rate variation across sites in FastTree.",
+      "description": "Rate variation across sites in FastTree and VeryFastTree.",
       "oneOf": [
         {
           "description": "One rate for all sites (FastTree `-nocat`).",
