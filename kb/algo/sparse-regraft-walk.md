@@ -18,7 +18,15 @@ The positions where the keys of two nodes can differ are the union of `fn edge_k
 - It stops beyond `max_radius` edges, and does not go past an edge that scores more than `drop` below the best score so far.
 - The `optimize` best places are scored again at the lengths that maximise their likelihood (below), after the place the subtree was pruned from, so that a move is judged against an optimised stay.
 
-The parent of the pruned subtree must not be the root and must have one other child. The walk takes one reconstruction with one substitution model.
+The parent of the pruned subtree must not be the root and must have one other child.
+
+## Partitions
+
+The walk takes the sparse reconstructions of all partitions (`PartitionSet::Sparse`), which share the tree and its branch lengths; each has its own messages, Fitch keys, key changes and substitution model. The traversal is shared: at each node the walk combines and propagates the messages of every partition with that partition's model, and scores a place by the sum of the partitions' insertion log-likelihoods, so the radius limit and the `drop` rule act on the summed score. Rate variation between sites enters only through partitions ([kb/decisions/remove-discrete-gamma-rate-variation.md](../decisions/remove-discrete-gamma-rate-variation.md)).
+
+`fn optimize_insertion()` builds one site table per partition and, for each arm, passes one edge contribution per partition to `fn optimal_branch_length()`, the per-edge solver that `optimize` uses on the contributions of all partitions to an edge, so an insertion length maximises the summed likelihood as a branch length in `optimize` does.
+
+The tests run every walk check with the sites divided by codon position, positions 1 and 2 under the non-uniform GTR and position 3 under JC69 at 2.5 times the rate, against the summed sparse log-likelihood of the recomputed tree. Divided under one model, the walk gives the scores of the undivided walk within the fold accuracy, the same best places, and equal optimised likelihoods (`test_walk_over_partitions_of_one_model_equals_the_walk_over_the_whole` in `packages/treetime/src/partition/marginal/sparse/__tests__/test_attach.rs`).
 
 `fn apply_regraft()` moves the subtree to a scored place: the edge into the parent's other child joins the grandparent and that child at the summed length, the edge into the parent moves to the parent end of the target edge, and the target edge hangs from the parent. No node or edge is created or removed.
 
@@ -26,7 +34,7 @@ The parent of the pruned subtree must not be the root and must have one other ch
 
 An insertion combines three messages at the new node: the message from the rest of the tree at the parent end of the target edge, the message of the subtree below the edge at its child end, and the message of the pruned subtree. `struct KeyedSiteTable` gathers them once into a table: a row per listed site and per state of each group of unlisted sites, with each message's profile at the row (ones where it has no data) and the number of sites of the row. The log-likelihood of the insertion at any three lengths is then a dense product of the table with the three propagation matrices, plus the messages' own log-likelihoods.
 
-`fn optimize_insertion()` maximises an insertion over its three lengths by coordinate ascent: for each arm, the propagated product of the other two rows gives, together with the arm's rows, the site coefficients of an edge (`KeyedSiteTable::contribution()`), which the per-edge optimiser of `optimize` takes (`fn optimal_branch_length()`). Two rounds converge: a third changes no score on rsv, dengue and lassa.
+`fn optimize_insertion()` maximises an insertion over its three lengths by coordinate ascent: for each arm, the propagated product of the other two rows gives, together with the arm's rows, the site coefficients of an edge (`KeyedSiteTable::arm_contribution()`), which the per-edge optimiser of `optimize` takes (`fn optimal_branch_length()`), summed over partitions ([Partitions](#partitions)). Two rounds converge: a third changes no score on rsv, dengue and lassa.
 
 ## Accuracy
 
@@ -38,5 +46,4 @@ Each combination of folded messages adds the error of the fold ([kb/decisions/sp
 - [kb/issues/M-build-regraft-walk-gains-unvalidated-under-a-fitted-model.md](../issues/M-build-regraft-walk-gains-unvalidated-under-a-fitted-model.md)
 - [kb/issues/N-build-regraft-walk-refuses-root-and-polytomy-parents.md](../issues/N-build-regraft-walk-refuses-root-and-polytomy-parents.md)
 - [kb/issues/N-build-regraft-rounds-rerun-the-marginal-passes.md](../issues/N-build-regraft-rounds-rerun-the-marginal-passes.md)
-- [kb/issues/N-build-regraft-walk-takes-one-partition.md](../issues/N-build-regraft-walk-takes-one-partition.md)
 - [kb/issues/N-build-regraft-walk-gathers-insertion-sites-anew.md](../issues/N-build-regraft-walk-gathers-insertion-sites-anew.md)

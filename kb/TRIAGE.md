@@ -189,7 +189,6 @@ These issues cover parity gaps, robustness, performance, tests, and tooling, and
 - **[kb/issues/M-build-regraft-walk-predicted-gains-unchecked-against-realised.md](issues/M-build-regraft-walk-predicted-gains-unchecked-against-realised.md)**: test that the realised gain of a regraft round matches the predicted gains of its moves
 - **[kb/issues/N-build-regraft-walk-refuses-root-and-polytomy-parents.md](issues/N-build-regraft-walk-refuses-root-and-polytomy-parents.md)**: prune subtrees whose parent is a polytomy or the root
 - **[kb/issues/N-build-regraft-rounds-rerun-the-marginal-passes.md](issues/N-build-regraft-rounds-rerun-the-marginal-passes.md)**: update the messages on the paths of the applied moves instead of rerunning the passes
-- **[kb/issues/N-build-regraft-walk-takes-one-partition.md](issues/N-build-regraft-walk-takes-one-partition.md)**: sum insertion scores and optimise insertion lengths over partitions
 - **[kb/issues/N-build-regraft-walk-gathers-insertion-sites-anew.md](issues/N-build-regraft-walk-gathers-insertion-sites-anew.md)**: derive the listed sites of an insertion from those of the carried messages
 - **[kb/issues/N-timetree-indel-rate-recomputed-per-iteration.md](issues/N-timetree-indel-rate-recomputed-per-iteration.md)**: estimate the indel rates once before the timetree loop, as optimize does
 - **[kb/issues/N-app-examples-download-panic-leaves-running-state.md](issues/N-app-examples-download-panic-leaves-running-state.md)**: catch a panic of the download thread and publish an error state

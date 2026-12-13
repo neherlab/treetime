@@ -86,6 +86,6 @@ Each is an issue:
 - Model and baseline: [kb/issues/M-build-regraft-walk-gains-unvalidated-under-a-fitted-model.md](../issues/M-build-regraft-walk-gains-unvalidated-under-a-fitted-model.md)
 - Rounds without full passes: [kb/issues/N-build-regraft-rounds-rerun-the-marginal-passes.md](../issues/N-build-regraft-rounds-rerun-the-marginal-passes.md)
 - A test of predicted against realised gains: [kb/issues/M-build-regraft-walk-predicted-gains-unchecked-against-realised.md](../issues/M-build-regraft-walk-predicted-gains-unchecked-against-realised.md)
-- Partitions: [kb/issues/N-build-regraft-walk-takes-one-partition.md](../issues/N-build-regraft-walk-takes-one-partition.md)
+- Partitions: the walk now sums over partitions ([kb/algo/sparse-regraft-walk.md](../algo/sparse-regraft-walk.md#partitions))
 
 The rounds and the return experiments ran as ignored scratch tests that are not in the repository.
