@@ -1,3 +1,4 @@
+mod test_attach;
 mod test_candidate_sites;
 mod test_globally_missing;
 mod test_missing_data;
