@@ -90,8 +90,11 @@ pub struct TreeBuildProvenance {
   /// Seed that the library received, when the library takes the seed of the run in another form.
   #[deser(skip_serializing_if = Option::is_none)]
   pub library_seed: Option<u64>,
-  /// Number of threads that built the tree. Except with `iqtree`, the same input, parameters, seed, and number of
-  /// threads give the same tree; another number of threads can give another tree.
+  /// Number of threads that built the tree. With `native-parsimony`, `native-nj`, and `cmaple`, the same input,
+  /// parameters, seed, and number of threads give the same tree; with `raxml8`, `raxml-ng`, and `veryfasttree`
+  /// (`threads_mode: deterministic`), the same tree also requires the same target and CPU kernel (and C library for
+  /// `raxml-ng`). Another number of threads can give another tree. `iqtree`, `fasttree` with more than 1 thread, and
+  /// `veryfasttree` with `threads_mode: fast` can vary across reruns.
   pub threads: usize,
 }
 
@@ -170,6 +173,9 @@ fn run_method(
     MethodParams::Cmaple { parameters } => (Library::Cmaple, parameters.library_input()),
     MethodParams::Iqtree { parameters } => (Library::Iqtree, parameters.library_input()),
     MethodParams::Fasttree { parameters } => (Library::Fasttree, parameters.library_input()),
+    MethodParams::RaxmlNg { parameters } => (Library::RaxmlNg, parameters.library_input()),
+    MethodParams::Raxml8 { parameters } => (Library::Raxml8, parameters.library_input()),
+    MethodParams::Veryfasttree { parameters } => (Library::Veryfasttree, parameters.library_input()),
   };
   let run = LibraryRun {
     method: params.method(),

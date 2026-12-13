@@ -14,6 +14,9 @@ use std::path::PathBuf;
 use treetime::build::library_params::cmaple::CmapleArgs;
 use treetime::build::library_params::fasttree::FasttreeArgs;
 use treetime::build::library_params::iqtree::IqtreeArgs;
+use treetime::build::library_params::raxml_ng::RaxmlNgArgs;
+use treetime::build::library_params::raxml8::Raxml8Args;
+use treetime::build::library_params::veryfasttree::VeryfasttreeArgs;
 use treetime::build::method::{BuildMethod, MethodArgs, TreeBuildMethod, available_methods};
 use treetime::build::params::{NativeNjArgs, NativeParsimonyArgs};
 use treetime_schema::{schema_defaults, skip_serializing_optionals};
@@ -205,6 +208,12 @@ pub struct TreeBuilderParams {
   pub iqtree: Option<IqtreeArgs>,
   /// Parameters of `fasttree`.
   pub fasttree: Option<FasttreeArgs>,
+  /// Parameters of `raxml-ng`.
+  pub raxml_ng: Option<RaxmlNgArgs>,
+  /// Parameters of `raxml8`.
+  pub raxml8: Option<Raxml8Args>,
+  /// Parameters of `veryfasttree`.
+  pub veryfasttree: Option<VeryfasttreeArgs>,
 }
 
 impl TreeBuilderParams {
@@ -215,6 +224,9 @@ impl TreeBuilderParams {
       cmaple,
       iqtree,
       fasttree,
+      raxml_ng,
+      raxml8,
+      veryfasttree,
     } = self;
     [
       (BuildMethod::NativeParsimony, native_parsimony.is_some()),
@@ -222,6 +234,9 @@ impl TreeBuilderParams {
       (BuildMethod::Cmaple, cmaple.is_some()),
       (BuildMethod::Iqtree, iqtree.is_some()),
       (BuildMethod::Fasttree, fasttree.is_some()),
+      (BuildMethod::RaxmlNg, raxml_ng.is_some()),
+      (BuildMethod::Raxml8, raxml8.is_some()),
+      (BuildMethod::Veryfasttree, veryfasttree.is_some()),
     ]
     .into_iter()
     .filter_map(|(method, given)| given.then_some(method))
@@ -235,6 +250,9 @@ impl TreeBuilderParams {
       BuildMethod::Cmaple => MethodArgs::Cmaple(self.cmaple.unwrap_or_default()),
       BuildMethod::Iqtree => MethodArgs::Iqtree(self.iqtree.unwrap_or_default()),
       BuildMethod::Fasttree => MethodArgs::Fasttree(self.fasttree.unwrap_or_default()),
+      BuildMethod::RaxmlNg => MethodArgs::RaxmlNg(Box::new(self.raxml_ng.unwrap_or_default())),
+      BuildMethod::Raxml8 => MethodArgs::Raxml8(Box::new(self.raxml8.unwrap_or_default())),
+      BuildMethod::Veryfasttree => MethodArgs::Veryfasttree(Box::new(self.veryfasttree.unwrap_or_default())),
     }
   }
 }
@@ -258,6 +276,12 @@ pub enum TreeBuilderCli {
   Iqtree,
   /// Approximately maximum-likelihood tree search of FastTree.
   Fasttree,
+  /// Maximum-likelihood tree search of RAxML-NG.
+  RaxmlNg,
+  /// Maximum-likelihood tree search of RAxML 8 (used by `augur tree --method raxml` and TreeTime 0.x).
+  Raxml8,
+  /// Approximately maximum-likelihood tree search of VeryFastTree, a parallel reimplementation of FastTree.
+  Veryfasttree,
 }
 
-impl_from_mirror!(TreeBuilderCli => TreeBuildMethod { NativeParsimony, NativeNj, Cmaple, Iqtree, Fasttree });
+impl_from_mirror!(TreeBuilderCli => TreeBuildMethod { NativeParsimony, NativeNj, Cmaple, Iqtree, Fasttree, RaxmlNg, Raxml8, Veryfasttree });

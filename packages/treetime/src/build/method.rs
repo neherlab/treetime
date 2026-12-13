@@ -1,6 +1,9 @@
 use crate::build::library_params::cmaple::{CmapleArgs, CmapleParams, CmaplePreset};
 use crate::build::library_params::fasttree::{FasttreeArgs, FasttreeParams, FasttreePreset};
 use crate::build::library_params::iqtree::{IqtreeArgs, IqtreeParams, IqtreePreset};
+use crate::build::library_params::raxml_ng::{RaxmlNgArgs, RaxmlNgParams, RaxmlNgPreset};
+use crate::build::library_params::raxml8::{Raxml8Args, Raxml8Params, Raxml8Preset};
+use crate::build::library_params::veryfasttree::{VeryfasttreeArgs, VeryfasttreeParams, VeryfasttreePreset};
 use crate::build::params::{
   InvalidBuildParam, NativeNjArgs, NativeNjParams, NativeParsimonyArgs, NativeParsimonyParams, NativePreset,
 };
@@ -11,12 +14,15 @@ use strum::VariantNames;
 use strum_macros::Display;
 use treetime_phylo_sys::Library;
 
-pub const BUILD_METHODS: [BuildMethod; 5] = [
+pub const BUILD_METHODS: [BuildMethod; 8] = [
   BuildMethod::NativeParsimony,
   BuildMethod::NativeNj,
   BuildMethod::Cmaple,
   BuildMethod::Iqtree,
   BuildMethod::Fasttree,
+  BuildMethod::RaxmlNg,
+  BuildMethod::Raxml8,
+  BuildMethod::Veryfasttree,
 ];
 
 pub fn available_methods() -> Vec<BuildMethod> {
@@ -43,6 +49,12 @@ pub enum TreeBuildMethod {
   Iqtree,
   /// Approximately maximum-likelihood tree search of FastTree.
   Fasttree,
+  /// Maximum-likelihood tree search of RAxML-NG.
+  RaxmlNg,
+  /// Maximum-likelihood tree search of RAxML 8 (used by `augur tree --method raxml` and TreeTime 0.x).
+  Raxml8,
+  /// Approximately maximum-likelihood tree search of VeryFastTree, a parallel reimplementation of FastTree.
+  Veryfasttree,
 }
 
 impl TreeBuildMethod {
@@ -53,6 +65,9 @@ impl TreeBuildMethod {
       Self::Cmaple => BuildMethod::Cmaple,
       Self::Iqtree => BuildMethod::Iqtree,
       Self::Fasttree => BuildMethod::Fasttree,
+      Self::RaxmlNg => BuildMethod::RaxmlNg,
+      Self::Raxml8 => BuildMethod::Raxml8,
+      Self::Veryfasttree => BuildMethod::Veryfasttree,
     }
   }
 }
@@ -73,6 +88,12 @@ pub enum BuildMethod {
   Iqtree,
   /// FastTree.
   Fasttree,
+  /// RAxML-NG.
+  RaxmlNg,
+  /// RAxML 8.
+  Raxml8,
+  /// VeryFastTree.
+  Veryfasttree,
 }
 
 impl BuildMethod {
@@ -98,6 +119,18 @@ impl BuildMethod {
         available: Library::Fasttree.is_available(),
         presets: FasttreePreset::VARIANTS,
       },
+      Self::RaxmlNg => Capability {
+        available: Library::RaxmlNg.is_available(),
+        presets: RaxmlNgPreset::VARIANTS,
+      },
+      Self::Raxml8 => Capability {
+        available: Library::Raxml8.is_available(),
+        presets: Raxml8Preset::VARIANTS,
+      },
+      Self::Veryfasttree => Capability {
+        available: Library::Veryfasttree.is_available(),
+        presets: VeryfasttreePreset::VARIANTS,
+      },
     }
   }
 }
@@ -115,6 +148,9 @@ pub enum MethodArgs {
   Cmaple(CmapleArgs),
   Iqtree(IqtreeArgs),
   Fasttree(FasttreeArgs),
+  RaxmlNg(Box<RaxmlNgArgs>),
+  Raxml8(Box<Raxml8Args>),
+  Veryfasttree(Box<VeryfasttreeArgs>),
 }
 
 impl MethodArgs {
@@ -125,6 +161,9 @@ impl MethodArgs {
       BuildMethod::Cmaple => Self::Cmaple(CmapleArgs::default()),
       BuildMethod::Iqtree => Self::Iqtree(IqtreeArgs::default()),
       BuildMethod::Fasttree => Self::Fasttree(FasttreeArgs::default()),
+      BuildMethod::RaxmlNg => Self::RaxmlNg(Box::default()),
+      BuildMethod::Raxml8 => Self::Raxml8(Box::default()),
+      BuildMethod::Veryfasttree => Self::Veryfasttree(Box::default()),
     }
   }
 
@@ -135,6 +174,9 @@ impl MethodArgs {
       Self::Cmaple(_) => BuildMethod::Cmaple,
       Self::Iqtree(_) => BuildMethod::Iqtree,
       Self::Fasttree(_) => BuildMethod::Fasttree,
+      Self::RaxmlNg(_) => BuildMethod::RaxmlNg,
+      Self::Raxml8(_) => BuildMethod::Raxml8,
+      Self::Veryfasttree(_) => BuildMethod::Veryfasttree,
     }
   }
 
@@ -164,6 +206,21 @@ impl MethodArgs {
         params.validate()?;
         (preset.to_string(), MethodParams::Fasttree { parameters: params })
       },
+      Self::RaxmlNg(args) => {
+        let Resolved { preset, params } = resolve_params(args.as_ref());
+        params.validate()?;
+        (preset.to_string(), MethodParams::RaxmlNg { parameters: params })
+      },
+      Self::Raxml8(args) => {
+        let Resolved { preset, params } = resolve_params(args.as_ref());
+        params.validate()?;
+        (preset.to_string(), MethodParams::Raxml8 { parameters: params })
+      },
+      Self::Veryfasttree(args) => {
+        let Resolved { preset, params } = resolve_params(args.as_ref());
+        params.validate()?;
+        (preset.to_string(), MethodParams::Veryfasttree { parameters: params })
+      },
     };
     Ok(ResolvedMethod { preset, params })
   }
@@ -190,6 +247,12 @@ pub enum MethodParams {
   Iqtree { parameters: IqtreeParams },
   /// Parameters of `fasttree`.
   Fasttree { parameters: FasttreeParams },
+  /// Parameters of `raxml-ng`.
+  RaxmlNg { parameters: RaxmlNgParams },
+  /// Parameters of `raxml8`.
+  Raxml8 { parameters: Raxml8Params },
+  /// Parameters of `veryfasttree`.
+  Veryfasttree { parameters: VeryfasttreeParams },
 }
 
 impl MethodParams {
@@ -200,6 +263,9 @@ impl MethodParams {
       Self::Cmaple { .. } => BuildMethod::Cmaple,
       Self::Iqtree { .. } => BuildMethod::Iqtree,
       Self::Fasttree { .. } => BuildMethod::Fasttree,
+      Self::RaxmlNg { .. } => BuildMethod::RaxmlNg,
+      Self::Raxml8 { .. } => BuildMethod::Raxml8,
+      Self::Veryfasttree { .. } => BuildMethod::Veryfasttree,
     }
   }
 }
