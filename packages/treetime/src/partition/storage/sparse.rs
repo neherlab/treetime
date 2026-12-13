@@ -11,9 +11,10 @@ use maplit::btreemap;
 use ndarray::aview1;
 use smallvec::SmallVec;
 use std::collections::{BTreeMap, BTreeSet};
-use std::ops::Index;
+use std::ops::{Deref, Index};
 use std::sync::Arc;
 use treetime_primitives::{AsciiChar, AsciiTable, LogLh, Seq, StateSet, seq};
+use treetime_utils::interval::range::range_position;
 use treetime_utils::interval::range_union::range_union;
 
 pub(crate) const INLINE_STATES: usize = 4;
@@ -168,6 +169,203 @@ pub struct SparseSeqDistribution {
   pub(crate) fixed: FixedProfiles,
 
   pub(crate) log_lh: LogLh,
+
+  /// Shared profiles of the unlisted sites where some children of the node have no data, one group per set of
+  /// children: their profile is the product over the children with data only. The ranges of the groups are disjoint.
+  pub(crate) partial: PartialGroups,
+}
+
+impl SparseSeqDistribution {
+  /// Index of the partial group whose ranges hold the site
+  pub(crate) fn group_at(&self, pos: usize) -> Option<usize> {
+    self.partial.group_at(pos)
+  }
+
+  /// Shared profiles of an unlisted site: those of its partial group, or else the default ones
+  pub(crate) fn fixed_profiles_at(&self, pos: usize) -> &FixedProfiles {
+    self
+      .group_at(pos)
+      .map_or(&self.fixed, |index| &self.partial[index].fixed)
+  }
+
+  /// Shared profile of an unlisted site of the state
+  pub(crate) fn fixed_at(&self, pos: usize, state: AsciiChar) -> Option<&FixedProfile> {
+    self.fixed_profiles_at(pos).get(state)
+  }
+
+  /// Profile of a site of the state: its listed entry, or else its shared profile
+  pub(crate) fn profile_at(&self, pos: usize, state: AsciiChar) -> Option<&[f64]> {
+    self
+      .variable
+      .get(pos)
+      .map(|site| site.dis)
+      .or_else(|| self.fixed_at(pos, state).map(|fixed| fixed.dis.as_slice()))
+  }
+
+  /// Shared profiles of the unlisted sites of an edge, paired by state, with the number of sites of each pair: those
+  /// of this message to the child, whose counts the pairs keep, against the default profiles of the message to the
+  /// parent. The partial groups of the message to the parent take their sites from the default sites of this message,
+  /// and overlaps of the groups of the two messages are ignored.
+  pub(crate) fn fixed_pairs<'a>(
+    &'a self,
+    subtree: &'a Self,
+    child_state: impl Fn(usize, AsciiChar) -> AsciiChar,
+  ) -> Vec<FixedPair<'a>> {
+    let mut pairs = Vec::with_capacity(self.fixed.len() * (1 + self.partial.len() + subtree.partial.len()));
+    // Sites of the subtree groups that the outside groups already hold
+    let mut taken: Vec<BTreeMap<AsciiChar, usize>> = vec![BTreeMap::new(); subtree.partial.len()];
+    for (index, group) in self.partial.iter().enumerate() {
+      let start = group.ranges.first().map(|&(start, _)| start);
+      let subtree_group = start.and_then(|start| subtree.group_at(start));
+      let subtree_fixed = start.map_or(&subtree.fixed, |start| subtree.fixed_profiles_at(start));
+      for fixed in group.fixed.iter() {
+        if let Some(child) = subtree_fixed.get(fixed.state) {
+          let count = fixed
+            .count
+            .saturating_sub(listed_by(subtree, self, &group.ranges, fixed.state, |_, label| label));
+          if let Some(subtree_group) = subtree_group {
+            *taken[subtree_group].entry(fixed.state).or_default() += count;
+          }
+          pairs.push(FixedPair {
+            state: fixed.state,
+            count,
+            outside: &fixed.dis,
+            subtree: &child.dis,
+            group: PairGroup::Outside(index),
+          });
+        }
+      }
+    }
+    for fixed in self.fixed.iter() {
+      let Some(child) = subtree.fixed.get(fixed.state) else {
+        continue;
+      };
+      let mut remaining = fixed.count;
+      for (index, group) in subtree.partial.iter().enumerate() {
+        if let Some(child_group) = group.fixed.get(fixed.state) {
+          let available =
+            (child_group
+              .count
+              .saturating_sub(listed_by(self, subtree, &group.ranges, fixed.state, &child_state)))
+            .saturating_sub(taken[index].get(&fixed.state).copied().unwrap_or(0));
+          let count = available.min(remaining);
+          remaining -= count;
+          pairs.push(FixedPair {
+            state: fixed.state,
+            count,
+            outside: &fixed.dis,
+            subtree: &child_group.dis,
+            group: PairGroup::Subtree(index),
+          });
+        }
+      }
+      pairs.push(FixedPair {
+        state: fixed.state,
+        count: remaining,
+        outside: &fixed.dis,
+        subtree: &child.dis,
+        group: PairGroup::Default,
+      });
+    }
+    pairs
+  }
+
+  /// Index in `pairs` (from `fixed_pairs` of this message and `subtree`) of the pair that holds an unlisted site
+  pub(crate) fn pair_of(
+    pairs: &[FixedPair<'_>],
+    outside: &Self,
+    subtree: &Self,
+    pos: usize,
+    state: AsciiChar,
+  ) -> Option<usize> {
+    let group = match (outside.group_at(pos), subtree.group_at(pos)) {
+      (Some(index), _) => PairGroup::Outside(index),
+      (None, Some(index)) => PairGroup::Subtree(index),
+      (None, None) => PairGroup::Default,
+    };
+    let find = |group: PairGroup| pairs.iter().position(|pair| pair.state == state && pair.group == group);
+    find(group).or_else(|| find(PairGroup::Default))
+  }
+}
+
+/// Sites in `ranges` that `other` lists and `own` does not, and whose state in `own` (from the position and the label
+/// in `other`) is `state`: the counts of the groups of `own` hold them
+fn listed_by(
+  other: &SparseSeqDistribution,
+  own: &SparseSeqDistribution,
+  ranges: &[(usize, usize)],
+  state: AsciiChar,
+  own_state: impl Fn(usize, AsciiChar) -> AsciiChar,
+) -> usize {
+  ranges
+    .iter()
+    .flat_map(|&(start, end)| other.variable.in_range(start, end))
+    .filter(|&(pos, label)| !own.variable.contains_key(pos) && own_state(pos, label) == state)
+    .count()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PairGroup {
+  Default,
+  Outside(usize),
+  Subtree(usize),
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct FixedPair<'a> {
+  pub(crate) state: AsciiChar,
+  pub(crate) count: usize,
+  pub(crate) outside: &'a [f64],
+  pub(crate) subtree: &'a [f64],
+  pub(crate) group: PairGroup,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct PartialGroup {
+  pub(crate) ranges: Vec<(usize, usize)>,
+  pub(crate) fixed: FixedProfiles,
+}
+
+/// The partial groups of a message, with their ranges sorted by start for the lookup of the group of a site
+#[derive(Clone, Debug, Default)]
+pub struct PartialGroups {
+  groups: Vec<PartialGroup>,
+  /// Start, end and group index of every range of the groups, sorted by start; the ranges are disjoint
+  index: Vec<(usize, usize, usize)>,
+}
+
+impl PartialGroups {
+  pub(crate) fn push(&mut self, group: PartialGroup) {
+    let index = self.groups.len();
+    self
+      .index
+      .extend(group.ranges.iter().map(|&(start, end)| (start, end, index)));
+    self.index.sort_unstable();
+    self.groups.push(group);
+  }
+
+  /// Index of the group whose ranges hold the site
+  pub(crate) fn group_at(&self, pos: usize) -> Option<usize> {
+    range_position(&self.index, pos, |&(start, end, _)| (start, end)).map(|i| self.index[i].2)
+  }
+}
+
+impl Deref for PartialGroups {
+  type Target = [PartialGroup];
+
+  fn deref(&self) -> &[PartialGroup] {
+    &self.groups
+  }
+}
+
+impl FromIterator<PartialGroup> for PartialGroups {
+  fn from_iter<I: IntoIterator<Item = PartialGroup>>(groups: I) -> Self {
+    let mut partial = Self::default();
+    for group in groups {
+      partial.push(group);
+    }
+    partial
+  }
 }
 
 #[derive(Clone, Debug, Default)]

@@ -5,11 +5,12 @@ use crate::hacks::fix_branch_length::fix_branch_length;
 use crate::partition::marginal::shared::update::MarginalBackward;
 use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
 use crate::partition::marginal::sparse::globally_missing::GloballyMissing;
-use crate::partition::marginal::sparse::message::{combine_messages, propagate_raw};
+use crate::partition::marginal::sparse::message::{GroupInputs, combine_messages, group_specs, propagate_raw};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::sequences::fitch_node_sequences;
 use crate::partition::storage::sparse::{
-  FixedProfiles, SparseEdgeBackward, SparseEdgeObs, SparseNodeObs, SparseNodeState, SparseSeqDistribution,
+  FixedProfiles, PartialGroups, SparseEdgeBackward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
+  SparseSeqDistribution,
 };
 use crate::partition::storage::var_pos_map::VarPosMap;
 use eyre::Report;
@@ -157,12 +158,8 @@ impl SparseBackwardPass<'_> {
       .iter()
       .map(|edge| range_difference(&edge.child_no_data, &obs.non_char))
       .collect_vec();
-    let n_events: usize = izip!(&child_keys, &child_messages, &child_missing)
-      .map(|(&(_, edge_key), message, missing)| {
-        2 * partition.obs_edges[&edge_key].fitch_subs().len()
-          + message.variable.len()
-          + missing.iter().map(|(start, end)| end - start).sum::<usize>()
-      })
+    let n_events: usize = izip!(&child_keys, &child_messages)
+      .map(|(&(_, edge_key), message)| 2 * partition.obs_edges[&edge_key].fitch_subs().len() + message.variable.len())
       .sum();
 
     let gapped = range_difference(&obs.non_char, no_data);
@@ -171,21 +168,13 @@ impl SparseBackwardPass<'_> {
     for pos in gapped.iter().flat_map(|&(start, end)| start..end) {
       events.or_insert(pos, SiteSlot::State, alphabet.gap());
     }
-    for (ci, (&(_, edge_key), child_message, missing)) in
-      izip!(&child_keys, &child_messages, &child_missing).enumerate()
-    {
+    for (ci, (&(_, edge_key), child_message)) in izip!(&child_keys, &child_messages).enumerate() {
       for mutation in partition.obs_edges[&edge_key].fitch_subs() {
         events.insert(mutation.pos(), SiteSlot::State, mutation.reff());
         events.insert(mutation.pos(), SiteSlot::Reference(ci), mutation.qry());
       }
       for (pos, profile) in &child_message.variable {
         events.or_insert(*pos, SiteSlot::State, profile.state);
-      }
-      for pos in missing.iter().flat_map(|&(start, end)| start..end) {
-        let state = sequence[pos];
-        if alphabet.is_canonical(state) {
-          events.or_insert(pos, SiteSlot::State, state);
-        }
       }
     }
     let mut sites = events.finish();
@@ -207,6 +196,9 @@ impl SparseBackwardPass<'_> {
       }
     });
 
+    let missing = child_missing.iter().map(Vec::as_slice).collect_vec();
+    let exclude = range_union(&[obs.non_char.clone(), no_data.to_vec()]);
+    let specs = group_specs(&child_messages, &missing, &vec![false; child_messages.len()], &exclude);
     combine_messages(
       &obs.composition,
       &child_messages,
@@ -217,6 +209,10 @@ impl SparseBackwardPass<'_> {
         .parent(self.schedule, key)
         .is_none()
         .then_some(self.gtr.pi()),
+      Some(GroupInputs {
+        sequence,
+        specs: &specs,
+      }),
     )
   }
 }
@@ -278,5 +274,6 @@ fn leaf_message(obs: &SparseNodeObs, alphabet: &Alphabet) -> Result<SparseSeqDis
     variable,
     fixed,
     log_lh: LogLh::ZERO,
+    partial: PartialGroups::default(),
   })
 }

@@ -27,7 +27,6 @@ Adopt multiplicity-aware aggregation if it can be represented explicitly in both
 ## Related issues
 
 - [M-marginal-normalize-neg-infinity-masks-total.md](M-marginal-normalize-neg-infinity-masks-total.md)
-- [M-sparse-marginal-zero-multiplicity-nan.md](M-sparse-marginal-zero-multiplicity-nan.md)
 
 ## Proposed implementation plan
 

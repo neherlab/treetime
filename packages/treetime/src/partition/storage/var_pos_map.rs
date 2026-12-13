@@ -90,6 +90,15 @@ impl VarPosMap {
   pub(crate) fn keys(&self) -> impl Iterator<Item = &usize> {
     self.entries.iter().map(|(pos, _, _)| pos)
   }
+
+  /// Positions and states of the entries in `start..end`
+  pub(crate) fn in_range(&self, start: usize, end: usize) -> impl Iterator<Item = (usize, AsciiChar)> + '_ {
+    let from = self.entries.partition_point(|(key, _, _)| *key < start);
+    self.entries[from..]
+      .iter()
+      .take_while(move |(key, _, _)| *key < end)
+      .map(|(pos, state, _)| (*pos, *state))
+  }
 }
 
 type Entry = (usize, AsciiChar, SiteProfile);

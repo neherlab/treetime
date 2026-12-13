@@ -27,6 +27,12 @@ $$e^{-\tau}\ell \le \sum_i q_i b_i \le e^{\tau}\ell.$$
 
 In exact arithmetic the log-likelihood changes by at most $\tau$, or zero for normalized profiles and constant $b_i$. One replacement per site at 30,000 sites gives an upper bound of 30 nats at `1e-3` or $3\cdot10^{-8}$ at `1e-12`. Multiple branches can replace the same site. This bound does not cover fitted lengths, topology or dates.
 
+## Partial groups
+
+- Share the default row only if every state with sites in the group passes the comparison. Groups can come from missing children or a child's own groups. The actual product still contributes to the local log-likelihood
+- Retain groups from the node's backward message in its posterior.
+- Grouping by child count alone moved the fixed-tree log-likelihood by about 30 nats on `sc2/2844`. See [kb/algo/ancestral.md](../algo/ancestral.md) and [kb/reports/2026-12-13-sparse-partial-groups-missing-data.md](../reports/2026-12-13-sparse-partial-groups-missing-data.md)
+
 ## Evidence
 
 <details><summary>Speed and accuracy on a synthetic tree</summary>

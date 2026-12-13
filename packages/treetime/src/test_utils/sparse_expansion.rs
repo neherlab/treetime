@@ -119,7 +119,7 @@ fn posterior_row(node: &SparseNodeState, pos: usize) -> Result<Vec<f64>, Report>
 
 fn fixed_row(message: &SparseSeqDistribution, node: &SparseNodeState, pos: usize) -> Result<Vec<f64>, Report> {
   let state = node.sequence[pos];
-  match message.fixed.get(state) {
+  match message.fixed_at(pos, state) {
     Some(fixed) => Ok(fixed.dis.to_vec()),
     None => make_error!("Site {pos} of state '{state}' has no fixed profile"),
   }
