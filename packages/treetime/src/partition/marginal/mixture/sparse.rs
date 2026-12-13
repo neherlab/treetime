@@ -8,8 +8,8 @@ use crate::partition::marginal::shared::update::{MarginalBackward, MarginalEdges
 use crate::partition::marginal::sparse::forward::compute_ml_subs_for_nodes;
 use crate::partition::marginal::sparse::partition::{PartitionMarginalSparse, SparseMarginalEdges};
 use crate::partition::storage::sparse::{
-  FixedProfiles, INLINE_STATES, SiteProfile, SiteScales, SparseEdgeBackward, SparseEdgeForward, SparseNodeState,
-  SparseSeqDistribution,
+  FixedProfiles, INLINE_STATES, PartialGroups, SiteProfile, SiteScales, SparseEdgeBackward, SparseEdgeForward,
+  SparseNodeState, SparseSeqDistribution,
 };
 use crate::partition::storage::var_pos_map::VarPosMap;
 use crate::seq::composition::Composition;
@@ -237,7 +237,7 @@ fn mix_sparse_node(
       node.profile.variable.get(pos).map(|var| var.dis).or_else(|| {
         alphabet
           .is_canonical(state)
-          .then(|| node.profile.fixed.get(state).map(|fixed| fixed.dis.as_slice()))
+          .then(|| node.profile.profile_at(pos, state))
           .flatten()
       })
     });
@@ -273,6 +273,7 @@ fn mix_sparse_node(
       fixed,
       log_lh: mixture.log_lh,
       scales: SiteScales::default(),
+      partial: PartialGroups::default(),
     },
     globally_missing: Arc::clone(&first.globally_missing),
   }

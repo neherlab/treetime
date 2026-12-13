@@ -60,25 +60,20 @@ pub(crate) fn get_coefficients(
   let mut site_contributions =
     GroupedSiteContributions::with_capacity(variable_positions.len() + msg_to_child.fixed.len());
   for (&pos, (parent_state, child_state)) in zip(&variable_positions, variable_states) {
-    let parent = if let Some(parent) = msg_to_child.variable.get(pos) {
-      parent.dis
-    } else {
-      msg_to_child.fixed[parent_state].dis.as_slice()
-    };
-
-    let child = if let Some(child) = msg_to_parent.variable.get(pos) {
-      child.dis
-    } else {
-      msg_to_parent.fixed[child_state].dis.as_slice()
-    };
+    let parent = msg_to_child
+      .profile_at(pos, parent_state)
+      .ok_or_eyre("The message to the child has no profile of a listed site")?;
+    let child = msg_to_parent
+      .profile_at(pos, child_state)
+      .ok_or_eyre("The message to the parent has no profile of a listed site")?;
     site_contributions.add(1.0, aview1(child).dot(gtr.v()) * aview1(parent).dot(&gtr.v_inv().t()));
   }
-  for parent_fixed in msg_to_child.fixed.iter() {
-    let parent = &parent_fixed.dis;
-    let child = &msg_to_parent.fixed[parent_fixed.state].dis;
+  // Away from the substitutions of the edge, the child has the state of the parent
+  let child_state = |pos: usize, parent_state| fitch_states.get(&pos).map_or(parent_state, |&(_, child)| child);
+  for pair in msg_to_child.fixed_pairs(msg_to_parent, child_state) {
     site_contributions.add(
-      parent_fixed.count.to_f64_exact(),
-      aview1(child).dot(gtr.v()) * aview1(parent).dot(&gtr.v_inv().t()),
+      pair.count.to_f64_exact(),
+      aview1(pair.subtree).dot(gtr.v()) * aview1(pair.outside).dot(&gtr.v_inv().t()),
     );
   }
   Ok(PartitionContribution::new(site_contributions.into_vec(), gtr))

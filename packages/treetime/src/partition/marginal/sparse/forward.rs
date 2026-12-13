@@ -7,18 +7,18 @@ use crate::partition::marginal::shared::update::MarginalForward;
 use crate::partition::marginal::sparse::backward::own_state;
 use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
 use crate::partition::marginal::sparse::message::{
-  combine_messages, divide_out_site, normalize_1d_inplace, propagate_raw,
+  GroupInputs, combine_messages, count_states, divide_out_site, group_specs, normalize_1d_inplace, propagate_raw,
 };
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::reconstruct::map_state;
 use crate::partition::storage::sparse::{
-  FixedProfiles, SiteScales, SparseEdgeBackward, SparseEdgeForward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
-  SparseSeqDistribution,
+  FixedProfiles, PartialGroup, PartialGroups, SiteScales, SparseEdgeBackward, SparseEdgeForward, SparseEdgeObs,
+  SparseNodeObs, SparseNodeState, SparseSeqDistribution,
 };
 use crate::partition::storage::var_pos_map::VarPosMap;
 use crate::seq::mutation::Sub;
 use eyre::Report;
-use itertools::Itertools;
+use itertools::{Itertools, izip};
 use ndarray::aview_mut1;
 use std::sync::Arc;
 use treetime_graph::edge::GraphEdgeKey;
@@ -177,13 +177,19 @@ impl SparseForwardPass<'_> {
 
     let branch_length = fix_branch_length(partition.total_length, self.branch_lengths[&edge_key]);
     let msg_from_parent = propagate_forward(gtr, branch_length, &msg_to_child);
+    let messages = [&msg_from_parent, &backward.msg_to_parent];
+    let specs = group_specs(&messages, &[&[], &[]], &[false, true], &[]);
     let profile = combine_messages(
       &obs.composition,
-      &[&msg_from_parent, &backward.msg_to_parent],
+      &messages,
       &sites,
       alphabet,
       None,
       None,
+      Some(GroupInputs {
+        sequence: &node.sequence,
+        specs: &specs,
+      }),
     )?;
     node.profile = profile;
     let mut msg_from_parent = if is_leaf {
@@ -261,20 +267,20 @@ fn compute_msg_to_child(
     fixed: FixedProfiles::default(),
     log_lh: forward_log_lh_remove_child(parent.profile.log_lh, backward.msg_from_child.log_lh),
     scales: SiteScales::default(),
+    partial: PartialGroups::default(),
   };
   let mut delta_ll = LogLh::ZERO;
   let mut removed = AsciiTable::<usize>::default();
   for (pos, parent_state, child_state) in sites.iter() {
     let child_state = child_state[0].ok_or_else(|| make_internal_report!("Position {pos} has no child state"))?;
     let child_state = canonical_or(alphabet, child_sequence[pos], child_state);
-    let divisor = child_dis.variable.get(pos).map_or_else(
-      || child_dis.fixed[child_state].dis.as_slice(),
-      |distribution| distribution.dis,
-    );
-    let numerator = parent.profile.variable.get(pos).map_or_else(
-      || parent.profile.fixed[parent_state].dis.as_slice(),
-      |distribution| distribution.dis,
-    );
+    let divisor = child_dis.profile_at(pos, child_state).ok_or_else(|| {
+      make_internal_report!("Position {pos} has no profile of state {child_state} in the child message")
+    })?;
+    let numerator = parent
+      .profile
+      .profile_at(pos, parent_state)
+      .ok_or_else(|| make_internal_report!("Position {pos} has no posterior of state {parent_state}"))?;
     let mut dis = divide_out_site(numerator, divisor);
     let normalization = normalize_1d_inplace(aview_mut1(&mut dis), 1.0);
     delta_ll = forward_log_lh_add_normalization(delta_ll, normalization);
@@ -305,15 +311,72 @@ fn compute_msg_to_child(
     let parent_state = parent.sequence[pos];
     if alphabet.is_canonical(parent_state) {
       removed[parent_state] += 1;
-      if outside_at_missing {
-        let posterior = parent.profile.variable.get(pos).map_or_else(
-          || parent.profile.fixed[parent_state].dis.as_slice(),
-          |distribution| distribution.dis,
-        );
+      if outside_at_missing && let Some(posterior) = parent.profile.profile_at(pos, parent_state) {
         child_missing.insert(pos, parent_state, posterior);
       }
     } else if outside_at_missing && let Some(posterior) = parent.profile.variable.get(pos) {
       child_missing.insert(pos, posterior.state, posterior.dis);
+    }
+  }
+  let listed = sites.iter().map(|(pos, _, _)| pos).collect_vec();
+  for group in parent.profile.partial.iter() {
+    // Sites where this child has no data are counted as removed above
+    if group
+      .ranges
+      .first()
+      .is_some_and(|&(start, _)| range_contains(&backward.child_no_data, start))
+    {
+      continue;
+    }
+    let counts = count_states(alphabet, &parent.sequence, &group.ranges, &listed);
+    // The groups of the parent are uniform in the factor of this child: divide out the one the parent took
+    let child_fixed = group
+      .ranges
+      .first()
+      .map_or(&child_dis.fixed, |&(start, _)| child_dis.fixed_profiles_at(start));
+    let mut fixed = FixedProfiles::default();
+    for (state, &count) in alphabet.canonical().zip(&counts) {
+      let (Some(numerator), Some(divisor)) = (group.fixed.get(state), child_fixed.get(state)) else {
+        continue;
+      };
+      removed[state] += count;
+      let mut dis = divide_out_site(&numerator.dis, &divisor.dis);
+      let normalization = normalize_1d_inplace(aview_mut1(&mut dis), count.to_f64_exact());
+      delta_ll = forward_log_lh_add_normalization(delta_ll, normalization);
+      fixed.insert(state, count, dis);
+    }
+    seq_dis.partial.push(PartialGroup {
+      ranges: group.ranges.clone(),
+      fixed,
+    });
+  }
+  // The backward pass folded the partial groups of this child that match the default profiles of the parent into
+  // them, but counted them with their own profiles: restore the difference that dividing out the default child
+  // profile loses
+  let kept = parent
+    .profile
+    .partial
+    .iter()
+    .flat_map(|group| group.ranges.iter().copied())
+    .sorted()
+    .collect_vec();
+  for group in child_dis.partial.iter() {
+    let folded = range_difference(&group.ranges, &kept);
+    let counts = count_states(alphabet, &parent.sequence, &folded, &listed);
+    for (state, &count) in alphabet.canonical().zip(&counts) {
+      let (Some(posterior), Some(partial), Some(default)) = (
+        parent.profile.fixed.get(state),
+        group.fixed.get(state),
+        child_dis.fixed.get(state),
+      ) else {
+        continue;
+      };
+      let ratio: f64 = izip!(&posterior.dis, &partial.dis, &default.dis)
+        .map(|(&p, &g, &d)| if d > 0.0 { p * g / d } else { 0.0 })
+        .sum();
+      if count > 0 && ratio > 0.0 {
+        delta_ll += LogLh::new(-count.to_f64_exact() * ratio.ln());
+      }
     }
   }
   for fixed in parent.profile.fixed.iter() {

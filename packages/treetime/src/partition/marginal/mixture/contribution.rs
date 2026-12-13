@@ -133,20 +133,8 @@ pub(crate) fn sparse_mixture_contribution(
     let rows = categories
       .iter()
       .map(|category| {
-        let parent = category.to_child.variable.get(pos).map(|var| var.dis).or_else(|| {
-          category
-            .to_child
-            .fixed
-            .get(parent_state)
-            .map(|fixed| fixed.dis.as_slice())
-        });
-        let child = category.to_parent.variable.get(pos).map(|var| var.dis).or_else(|| {
-          category
-            .to_parent
-            .fixed
-            .get(child_state)
-            .map(|fixed| fixed.dis.as_slice())
-        });
+        let parent = category.to_child.profile_at(pos, parent_state);
+        let child = category.to_parent.profile_at(pos, child_state);
         Some(category.row(parent?, child?))
       })
       .collect::<Option<Vec<_>>>();

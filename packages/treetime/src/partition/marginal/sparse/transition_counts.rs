@@ -7,7 +7,9 @@ use crate::partition::marginal::posterior_states::most_likely_state;
 use crate::partition::marginal::shared::update::TransitionCounts;
 use crate::partition::marginal::sparse::globally_missing::SitePosterior;
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
-use crate::partition::storage::sparse::{SparseEdgeBackward, SparseEdgeForward, SparseNodeState};
+use crate::partition::storage::sparse::{
+  SparseEdgeBackward, SparseEdgeForward, SparseNodeState, SparseSeqDistribution,
+};
 use eyre::Report;
 use itertools::{Itertools, izip};
 use ndarray::{Array1, Array2, aview1};
@@ -128,7 +130,12 @@ pub(crate) fn sparse_root_state(
       };
       add_root_profile(&mut root_state, profile, 1.0);
     }
-    for fixed in root.profile.fixed.iter() {
+    for fixed in root
+      .profile
+      .fixed
+      .iter()
+      .chain(root.profile.partial.iter().flat_map(|group| group.fixed.iter()))
+    {
       add_root_profile(&mut root_state, &fixed.dis, fixed.count.to_f64_exact());
     }
   }
@@ -165,35 +172,39 @@ impl EdgeSites<'_> {
       let parent = match msg_to_child.variable.get(pos) {
         Some(site) => site.dis,
         None if range_contains(no_data, pos) => self.parent_posterior(pos)?,
-        None => &msg_to_child.fixed[self.canonical_state(self.parent, pos)?].dis,
+        None => fixed_dis(msg_to_child, pos, self.canonical_state(self.parent, pos)?)?,
       };
       let child = match msg_to_parent.variable.get(pos) {
         Some(site) => site.dis,
         None if range_contains(no_data, pos) => &uniform,
-        None => &msg_to_parent.fixed[self.canonical_state(self.child, pos)?].dis,
+        None => fixed_dis(msg_to_parent, pos, self.canonical_state(self.child, pos)?)?,
       };
       self.add(sums, self.weights.site(pos), parent, child);
     }
 
-    let groups = msg_to_child
+    let pairs = msg_to_child.fixed_pairs(msg_to_parent, |pos, _| self.child.sequence[pos]);
+    let pairs = pairs.into_iter().filter(|pair| pair.count > 0).collect_vec();
+    if let Some(fixed) = msg_to_child
       .fixed
       .iter()
-      .filter(|fixed| fixed.count > 0)
-      .map(|fixed| (fixed.state, fixed.count))
-      .collect_vec();
+      .find(|fixed| msg_to_parent.fixed.get(fixed.state).is_none())
+    {
+      return make_internal_error!(
+        "The message to the parent has no fixed profile of state {}, which fixed sites of the message to the child hold",
+        fixed.state
+      );
+    }
+    let groups = pairs.iter().map(|pair| (pair.state, pair.count)).collect_vec();
     let mut no_data_cursor = RangeCursor::new(no_data);
     let group_weights = self.weights.fixed_groups(&groups, &mut |pos| {
       if variable.binary_search(&pos).is_ok() || no_data_cursor.contains(pos) {
         return None;
       }
       let state = self.parent.sequence[pos];
-      groups.iter().position(|&(group_state, _)| group_state == state)
+      SparseSeqDistribution::pair_of(&pairs, msg_to_child, msg_to_parent, pos, state)
     });
-    for (&(state, _), weight) in izip!(&groups, group_weights) {
-      let child = msg_to_parent.fixed.get(state).ok_or_else(|| {
-        make_internal_report!("The message to the parent has no fixed profile of state {state}, which fixed sites of the message to the child hold")
-      })?;
-      self.add(sums, weight, &msg_to_child.fixed[state].dis, &child.dis);
+    for (pair, weight) in izip!(&pairs, group_weights) {
+      self.add(sums, weight, pair.outside, pair.subtree);
     }
     let fixed_sites: usize = groups.iter().map(|&(_, count)| count).sum();
 
@@ -210,6 +221,12 @@ impl EdgeSites<'_> {
         missing_weight += weight;
       } else if let Some(site) = self.parent.profile.variable.get(pos) {
         self.add(sums, weight, site.dis, &uniform);
+      } else if let Some(group) = self.parent.profile.group_at(pos) {
+        let state = self.canonical_state(self.parent, pos)?;
+        let posterior = self.parent.profile.partial[group].fixed.get(state).ok_or_else(|| {
+          make_internal_report!("The posterior has no profile of state {state} in the group of site {pos}")
+        })?;
+        self.add(sums, weight, &posterior.dis, &uniform);
       } else {
         *fixed_posteriors
           .entry(self.canonical_state(self.parent, pos)?)
@@ -232,7 +249,7 @@ impl EdgeSites<'_> {
     }
     match self.parent.profile.variable.get(pos) {
       Some(site) => Ok(site.dis),
-      None => Ok(&self.parent.profile.fixed[self.canonical_state(self.parent, pos)?].dis),
+      None => fixed_dis(&self.parent.profile, pos, self.canonical_state(self.parent, pos)?),
     }
   }
 
@@ -272,6 +289,13 @@ impl<'a> RangeCursor<'a> {
     }
     self.ranges.get(self.index).is_some_and(|&(start, _)| start <= pos)
   }
+}
+
+fn fixed_dis(message: &SparseSeqDistribution, pos: usize, state: AsciiChar) -> Result<&[f64], Report> {
+  message
+    .fixed_at(pos, state)
+    .map(|fixed| fixed.dis.as_slice())
+    .ok_or_else(|| make_internal_report!("Site {pos} of state {state} has no shared profile"))
 }
 
 fn add_root_profile(root_state: &mut Array1<f64>, profile: &[f64], weight: f64) {
