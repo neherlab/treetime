@@ -105,7 +105,6 @@ Each line names the issue and the options that a maintainer must choose from.
 
 Each line names the issue and the measurement or analysis that must come first.
 
-- **[kb/issues/M-build-regraft-walk-gains-unvalidated-under-a-fitted-model.md](issues/M-build-regraft-walk-gains-unvalidated-under-a-fitted-model.md)**: run the regraft rounds from optimised lengths under the inferred model and rescore the end trees in treetime and IQ-TREE
 - **[kb/issues/M-gtr-fitch-fit-frequencies-do-not-improve-with-more-sites.md](issues/M-gtr-fitch-fit-frequencies-do-not-improve-with-more-sites.md)**: measure the signed error of each frequency of the Fitch fit at 1000 and at 10000 simulated sites, and compare it with the composition of the simulated root
 - **[kb/issues/M-cli-output-selection-accepts-values-the-command-rejects.md](issues/M-cli-output-selection-accepts-values-the-command-rejects.md)**: list each command and `--output-selection` value that the parser accepts and the run rejects
 - **[kb/issues/M-coalescent-lineage-grid-extends-past-the-latest-sample-with-undated-tips.md](issues/M-coalescent-lineage-grid-extends-past-the-latest-sample-with-undated-tips.md)**: measure skyline $T_c$ by depth and its band coverage on messy data at low signal, against clean data

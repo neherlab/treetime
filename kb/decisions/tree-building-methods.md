@@ -18,7 +18,7 @@ The libraries come from the archives of the `build_phylo` release `phylo-1-2026-
 - CMAPLE 2.0.0 (2026-05-01) plus four commits, at `6942674` [[src](https://github.com/iqtree/cmaple/tree/6942674807f2e3d5471360cdf0ff19aa13314293)], the merge of iqtree/cmaple#53, which orders the less informative sequences of the output by the seed
 - FastTree 2.2.0 (tag of 2025-06-02) plus three commits, at `a780aa4` [[src](https://github.com/morgannprice/fasttree/tree/a780aa4f6a18791ea76c04afaf37aafe43e51d59)]; its nucleotide defaults are set in the option globals of `FastTree.c` [[src](https://github.com/morgannprice/fasttree/blob/a780aa4f6a18791ea76c04afaf37aafe43e51d59/FastTree.c#L822-L897)]
 
-`--tree-builder-params` sets single parameters on top of a preset. The methods of the libraries exist only in builds of TreeTime that link their archives; the error messages consider only the methods that the build offers. The native methods ship as benchmarked; improvements of their search are out of scope of this decision ([kb/issues/M-build-native-parsimony-sc2-tree-gives-low-clock-rate.md](../issues/M-build-native-parsimony-sc2-tree-gives-low-clock-rate.md)).
+`--tree-builder-params` sets single parameters on top of a preset. The methods of the libraries exist only in builds of TreeTime that link their archives; the error messages consider only the methods that the build offers. The native methods ship as benchmarked; improvements of their search are out of scope of this decision.
 
 ## Dating accuracy on nine datasets
 

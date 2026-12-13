@@ -40,10 +40,13 @@ An insertion combines three messages at the new node: the message from the rest 
 
 Each combination of folded messages adds the error of the fold ([kb/decisions/sparse-fold-relative-tolerance.md](../decisions/sparse-fold-relative-tolerance.md)). The tests compare every walk score on a seven-leaf tree in seven data cases (gaps, `N` runs, subtrees without data, ambiguity codes) with the sparse log-likelihood of the recomputed regrafted tree, within $(r + 3)$ times the fold accuracy at radius $r$, and the optimised scores and applied regrafts likewise (`packages/treetime/src/partition/marginal/sparse/__tests__/test_attach.rs`).
 
+## Objective
+
+The walk optimises the topology for the sequence log-likelihood under a fixed substitution model: the model barely changes while the topology is refined, so it is fitted before the search and not during it. A search is judged by the log-likelihood differences between trees under that model, not by the clock rate or the dates of a tree dated afterwards, which depend on rooting and outliers; dating results of built trees are revisited once the search is settled.
+
 ## Open issues
 
 - [kb/issues/M-build-regraft-walk-predicted-gains-unchecked-against-realised.md](../issues/M-build-regraft-walk-predicted-gains-unchecked-against-realised.md)
-- [kb/issues/M-build-regraft-walk-gains-unvalidated-under-a-fitted-model.md](../issues/M-build-regraft-walk-gains-unvalidated-under-a-fitted-model.md)
 - [kb/issues/N-build-regraft-walk-refuses-root-and-polytomy-parents.md](../issues/N-build-regraft-walk-refuses-root-and-polytomy-parents.md)
 - [kb/issues/N-build-regraft-rounds-rerun-the-marginal-passes.md](../issues/N-build-regraft-rounds-rerun-the-marginal-passes.md)
 - [kb/issues/N-build-regraft-walk-gathers-insertion-sites-anew.md](../issues/N-build-regraft-walk-gathers-insertion-sites-anew.md)
