@@ -106,10 +106,7 @@ pub(crate) struct LibraryTree {
   pub(crate) threads: usize,
 }
 
-pub(crate) fn outgroup_options(
-  outgroup: Option<LibraryOutgroup>,
-  names: &[String],
-) -> Result<Vec<String>, OperationError> {
+fn outgroup_options(outgroup: Option<LibraryOutgroup>, names: &[String]) -> Result<Vec<String>, OperationError> {
   let Some(LibraryOutgroup { flag, samples }) = outgroup else {
     return Ok(vec![]);
   };
@@ -256,5 +253,59 @@ impl Callbacks for LibraryCallbacks<'_> {
 
   fn is_cancelled(&self) -> bool {
     self.cancel.is_cancelled()
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::outgroup_options;
+  use crate::build::library_params::input::LibraryOutgroup;
+  use crate::error::OperationError;
+  use crate::vec_of_owned;
+  use eyre::Report;
+  use pretty_assertions::assert_eq;
+  use rstest::rstest;
+  use treetime_utils::{assert_error, make_report};
+
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::none(
+    None,
+    vec![]
+  )]
+  #[case::raxml_ng_preserves_order_and_escapes_commas_via_generated_labels(
+    Some(LibraryOutgroup { flag: "--outgroup", samples: vec_of_owned!["c,3;[d]|e", "sample one"] }),
+    vec_of_owned!["--outgroup", "t2,t0"]
+  )]
+  #[case::raxml8_single_sample(
+    Some(LibraryOutgroup { flag: "-o", samples: vec_of_owned!["f'g\"h"] }),
+    vec_of_owned!["-o", "t3"]
+  )]
+  #[trace]
+  fn test_outgroup_options_maps_sample_names_to_generated_labels(
+    #[case] outgroup: Option<LibraryOutgroup>,
+    #[case] expected: Vec<String>,
+  ) -> Result<(), Report> {
+    let names = vec_of_owned!["sample one", "hCoV-19/A (2):x", "c,3;[d]|e", "f'g\"h"];
+    let actual = outgroup_options(outgroup, &names).map_err(OperationError::into_report)?;
+    assert_eq!(expected, actual);
+    Ok(())
+  }
+
+  #[test]
+  fn test_outgroup_options_rejects_unknown_sample() {
+    let names = vec_of_owned!["sample one", "hCoV-19/A (2):x", "c,3;[d]|e", "f'g\"h"];
+    let outgroup = Some(LibraryOutgroup {
+      flag: "--outgroup",
+      samples: vec_of_owned!["sample one", "missing"],
+    });
+    let actual = outgroup_options(outgroup, &names).map_err(|error| match error {
+      OperationError::InvalidParams(report) => report,
+      other => make_report!("expected OperationError::InvalidParams, got {other:?}"),
+    });
+    assert_error!(
+      actual,
+      "The outgroup names the sample 'missing', which is not in the alignment"
+    );
   }
 }
