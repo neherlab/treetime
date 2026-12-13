@@ -75,59 +75,55 @@ pub(crate) struct AttachLengths {
   pub(crate) to_subtree: f64,
 }
 
-/// Log-likelihood of `insertion` into an edge whose child end is `frame`, at the lengths of `lengths`. The
-/// messages are propagated from where they meet the edge to the new node, and combined there in the frame of the
-/// child end.
+/// Log-likelihood of an insertion into an edge whose child end is `frame`, at the lengths of `lengths`: the sum over
+/// the partitions `parts` of the log-likelihood of each partition's messages `insertions`. The messages are
+/// propagated from where they meet the edge to the new node, and combined there in the frame of the child end.
 pub(crate) fn insertion_log_lh(
-  reconstruction: &SparseReconstruction,
+  parts: &[SparseReconstruction],
   frame: GraphNodeKey,
-  insertion: &Insertion<'_>,
+  insertions: &[Insertion<'_>],
   lengths: AttachLengths,
 ) -> Result<LogLh, Report> {
-  let table = insertion_table(reconstruction, frame, insertion)?;
-  Ok(table.log_lh(&insertion_matrices(reconstruction, lengths)))
+  izip!(parts, insertions)
+    .map(|(part, insertion)| Ok(insertion_table(part, frame, insertion)?.log_lh(&insertion_matrices(part, lengths))))
+    .sum()
 }
 
 /// Rounds of the coordinate ascent over the three lengths of an insertion
 const INSERTION_ROUNDS: usize = 2;
 
-/// The lengths of `insertion` into an edge whose child end is `frame` that maximise its likelihood, starting from
-/// `lengths`, and the log-likelihood there. Each round optimises one length at a time, with the others held: the
-/// messages of the other two arms, propagated and combined at the new node, meet the message of the arm.
+/// The lengths of an insertion into an edge whose child end is `frame` that maximise its likelihood summed over the
+/// partitions `parts`, whose messages are `insertions`, starting from `lengths`, and the log-likelihood there. Each
+/// round optimises one length at a time, with the others held: in each partition, the messages of the other two arms,
+/// propagated and combined at the new node, meet the message of the arm, and the length maximises the sum of the
+/// partitions' edge likelihoods, as the branch-length step of `optimize` does.
 pub(crate) fn optimize_insertion(
-  reconstruction: &SparseReconstruction,
+  parts: &[SparseReconstruction],
   frame: GraphNodeKey,
-  insertion: &Insertion<'_>,
+  insertions: &[Insertion<'_>],
   lengths: AttachLengths,
 ) -> Result<(AttachLengths, LogLh), Report> {
-  let gtr = &reconstruction.gtr;
-  let total_length = reconstruction.partition.total_length;
-  let table = insertion_table(reconstruction, frame, insertion)?;
+  let total_length = parts.iter().map(|part| part.partition.length).sum();
+  let tables = izip!(parts, insertions)
+    .map(|(part, insertion)| insertion_table(part, frame, insertion))
+    .collect::<Result<Vec<_>, Report>>()?;
   let mut lengths = lengths;
   for _ in 0..INSERTION_ROUNDS {
     for arm in 0..3 {
-      let (mut rest, has_data) = table.product(&insertion_matrices(reconstruction, lengths), Some(arm));
-      for mut row in rest.rows_mut() {
-        normalize_1d_inplace(row.view_mut(), 1.0);
-      }
-      let rest = TableColumn {
-        profiles: rest.view(),
-        has_data: &has_data,
-      };
-      let contribution = if arm == 0 {
-        table.contribution(gtr, table.at(arm), rest)
-      } else {
-        table.contribution(gtr, rest, table.at(arm))
-      };
+      let contributions = izip!(parts, &tables)
+        .map(|(part, table)| table.arm_contribution(&part.gtr, &insertion_matrices(part, lengths), arm))
+        .collect_vec();
       let length = match arm {
         0 => &mut lengths.to_parent,
         1 => &mut lengths.to_child,
         _ => &mut lengths.to_subtree,
       };
-      *length = optimal_branch_length(&[contribution], *length, total_length)?;
+      *length = optimal_branch_length(&contributions, *length, total_length)?;
     }
   }
-  let log_lh = table.log_lh(&insertion_matrices(reconstruction, lengths));
+  let log_lh = izip!(parts, &tables)
+    .map(|(part, table)| table.log_lh(&insertion_matrices(part, lengths)))
+    .sum();
   Ok((lengths, log_lh))
 }
 
@@ -299,6 +295,25 @@ impl KeyedSiteTable {
       .map(|(row, &count)| count * row.sum().ln())
       .sum();
     self.log_lh + LogLh::new(sites)
+  }
+
+  /// Site likelihoods of the arm `arm` of an insertion as a function of its length, with the other arms propagated
+  /// by `matrices`: the product of the other two arms at the new node meets the arm's own message. The arm to the
+  /// parent end (0) has the new node at its child end; the other two have it at their parent end.
+  fn arm_contribution(&self, gtr: &GTR, matrices: &[Array2<f64>], arm: usize) -> OptimizationContribution {
+    let (mut rest, has_data) = self.product(matrices, Some(arm));
+    for mut row in rest.rows_mut() {
+      normalize_1d_inplace(row.view_mut(), 1.0);
+    }
+    let rest = TableColumn {
+      profiles: rest.view(),
+      has_data: &has_data,
+    };
+    if arm == 0 {
+      self.contribution(gtr, self.at(arm), rest)
+    } else {
+      self.contribution(gtr, rest, self.at(arm))
+    }
   }
 
   /// Site likelihoods of an edge of variable length between `parent` at its parent end and `child` at its child
