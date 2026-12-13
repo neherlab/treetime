@@ -206,7 +206,6 @@ These issues cover parity gaps, robustness, performance, tests, and tooling, and
 - **[kb/issues/N-cli-root-help-mixes-tool-and-analysis-commands.md](issues/N-cli-root-help-mixes-tool-and-analysis-commands.md)**: show the analysis commands and the tool commands as two groups in the root help
 - **[kb/issues/N-output-vocabulary-spelled-out-in-six-places.md](issues/N-output-vocabulary-spelled-out-in-six-places.md)**: derive every output list from one table of outputs
 - **[kb/issues/N-array-owned-signatures-force-projection-copies.md](issues/N-array-owned-signatures-force-projection-copies.md)**: pass transposed views to `propagate_raw()` instead of copied matrices
-- **[kb/issues/N-utils-range-contains-scans-every-range.md](issues/N-utils-range-contains-scans-every-range.md)**: look up positions in sorted, disjoint ranges by binary search
 - **[kb/issues/N-optimize-sparse-contribution-coefficients-allocate-per-site.md](issues/N-optimize-sparse-contribution-coefficients-allocate-per-site.md)**: compute sparse site coefficients without two heap arrays per site
 - **[kb/issues/N-timetree-branch-grid-evaluated-one-length-at-a-time.md](issues/N-timetree-branch-grid-evaluated-one-length-at-a-time.md)**: evaluate the 300 branch lengths of an edge in one batch, so that each site coefficient row is read once
 - **[kb/issues/N-grid-resample-collects-grow-by-reallocation.md](issues/N-grid-resample-collects-grow-by-reallocation.md)**: allocate the resampled values once at their known length
