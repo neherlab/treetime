@@ -6,7 +6,6 @@ use crate::partition::marginal::mixture::site_log_lh::{INLINE_CATEGORIES, Sparse
 use crate::partition::marginal::posterior_states::most_likely_state;
 use crate::partition::marginal::shared::update::{MarginalBackward, MarginalEdges, MarginalPasses, MarginalUpdate};
 use crate::partition::marginal::sparse::forward::compute_ml_subs_for_nodes;
-use crate::partition::marginal::sparse::message::POSTERIOR_FOLD_EPS;
 use crate::partition::marginal::sparse::partition::{PartitionMarginalSparse, SparseMarginalEdges};
 use crate::partition::storage::sparse::{
   FixedProfiles, INLINE_STATES, SiteProfile, SiteScales, SparseEdgeBackward, SparseEdgeForward, SparseNodeState,
@@ -27,7 +26,9 @@ use treetime_graph::schedule::GraphSchedule;
 use treetime_primitives::{AsciiChar, AsciiTable, LogLh};
 use treetime_utils::{make_internal_error, make_internal_report};
 
-const GROUP_SPREAD_LIMIT: f64 = POSTERIOR_FOLD_EPS / 2.0;
+/// Largest difference of a mixed profile from its group's profile that still counts as the group
+const GROUP_TOLERANCE: f64 = 1e-4;
+const GROUP_SPREAD_LIMIT: f64 = GROUP_TOLERANCE / 2.0;
 
 pub(crate) fn sparse_mixture_update(
   partition: &PartitionMarginalSparse,
@@ -244,7 +245,7 @@ fn mix_sparse_node(
       continue;
     };
     let differs =
-      group(state).is_none_or(|group| izip!(&mixed, &group.dis).any(|(a, b)| (a - b).abs() > POSTERIOR_FOLD_EPS));
+      group(state).is_none_or(|group| izip!(&mixed, &group.dis).any(|(a, b)| (a - b).abs() > GROUP_TOLERANCE));
     if !in_variable && !differs {
       continue;
     }

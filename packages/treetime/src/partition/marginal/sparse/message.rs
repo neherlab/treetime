@@ -12,12 +12,14 @@ use ndarray::linalg::general_mat_vec_mul;
 use ndarray::{Array1, Array2, ArrayViewMut1, aview_mut1, aview1};
 use smallvec::{SmallVec, smallvec};
 use treetime_primitives::{AsciiChar, LogLh, Seq};
-use treetime_utils::array::ndarray::is_max_above;
 use treetime_utils::array::softmax_with_log_norm::softmax_with_log_norm_inplace;
 use treetime_utils::cast::ToF64Exact;
 
-pub(crate) const POSTERIOR_FOLD_EPS: f64 = 1e-4;
-pub(crate) const LIKELIHOOD_FOLD_EPS: f64 = 1e-15;
+/// A site is stored implicitly when every entry of its profile matches the shared profile of its state to this
+/// relative tolerance, so that division by another message, as the forward pass does, keeps the error relative
+pub(crate) const FOLD_RELATIVE_TOL: f64 = 1e-3;
+/// Probabilities below this floor are not compared relatively: their relative error is rounding noise
+pub(crate) const FOLD_FLOOR: f64 = 1e-12;
 
 pub(crate) fn combine_messages(
   composition: &Composition,
@@ -26,7 +28,6 @@ pub(crate) fn combine_messages(
   alphabet: &Alphabet,
   gtr_weight: Option<&Array1<f64>>,
   scale_inputs: Option<ScaleInputs<'_>>,
-  fold_eps: f64,
 ) -> Result<SparseSeqDistribution, Report> {
   let n_states = alphabet.n_canonical();
   let mut seq_dis = SparseSeqDistribution {
@@ -67,7 +68,6 @@ pub(crate) fn combine_messages(
   let mut scales = scale_inputs.map(|inputs| SiteScaleBuilder::new(inputs, messages, &canonical, &shared, sites.len()));
 
   for (pos, state, references) in sites.iter() {
-    let mut all_states_equal = true;
     let mut log_vec = initial_log.clone();
     let mut child_variable = SmallVec::<[bool; 4]>::new();
 
@@ -78,15 +78,9 @@ pub(crate) fn combine_messages(
       }
       if let Some(var) = variable {
         add_log(&mut log_vec, var.dis.iter().map(|p| p.ln()));
-        if var.state != state {
-          all_states_equal = false;
-        }
       } else if let Some(ref_state) = *reference {
         if alphabet.is_canonical(ref_state) {
           add_log(&mut log_vec, log_fixed[ref_state].dis.iter().copied());
-        }
-        if ref_state != state {
-          all_states_equal = false;
         }
       } else {
         add_log(&mut log_vec, log_fixed[state].dis.iter().copied());
@@ -101,8 +95,7 @@ pub(crate) fn combine_messages(
       weights[index] -= 1.0;
     }
 
-    let is_shared = is_site_resolved(&dis, fold_eps)
-      && (all_states_equal || index.is_some_and(|index| is_shared_profile(&dis, &shared[index].dis, index)));
+    let is_shared = index.is_some_and(|index| is_close_profile(&dis, &shared[index].dis));
     if !is_shared {
       let label = if let Some(index) = index {
         kept_counts[index] = kept_counts[index].saturating_sub(1);
@@ -246,12 +239,9 @@ fn add_log(log_vec: &mut SiteProfile, log_values: impl Iterator<Item = f64>) {
   }
 }
 
-fn is_site_resolved(dis: &[f64], epsilon: f64) -> bool {
-  is_max_above(&aview1(dis), 1.0 - epsilon)
-}
-
-fn is_shared_profile(dis: &[f64], shared: &[f64], state_index: usize) -> bool {
-  dis == shared && most_likely_state(&aview1(dis)) == Some(state_index)
+fn is_close_profile(dis: &[f64], shared: &[f64]) -> bool {
+  izip!(dis, shared)
+    .all(|(&a, &b)| ((a.max(0.0) + FOLD_FLOOR) / (b.max(0.0) + FOLD_FLOOR)).ln().abs() <= FOLD_RELATIVE_TOL)
 }
 
 pub(crate) fn normalize_1d_inplace(mut dis: ArrayViewMut1<'_, f64>, weight: f64) -> f64 {

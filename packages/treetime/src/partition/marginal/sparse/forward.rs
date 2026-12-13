@@ -7,7 +7,7 @@ use crate::partition::marginal::shared::update::MarginalForward;
 use crate::partition::marginal::sparse::backward::own_state;
 use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
 use crate::partition::marginal::sparse::message::{
-  POSTERIOR_FOLD_EPS, combine_messages, divide_out_site, normalize_1d_inplace, propagate_raw,
+  combine_messages, divide_out_site, normalize_1d_inplace, propagate_raw,
 };
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::reconstruct::map_state;
@@ -184,7 +184,6 @@ impl SparseForwardPass<'_> {
       alphabet,
       None,
       None,
-      POSTERIOR_FOLD_EPS,
     )?;
     node.profile = profile;
     let mut msg_from_parent = if is_leaf {
