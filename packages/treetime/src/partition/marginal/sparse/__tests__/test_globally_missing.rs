@@ -32,12 +32,10 @@ mod tests {
       .get_nodes()
       .filter(|node| !node.is_leaf())
       .map(|node| {
-        let positions = reconstruction.node_states[&node.key()]
-          .profile
-          .variable
-          .keys()
-          .copied()
-          .filter(|pos| [1, 2, 3, 5].contains(pos))
+        let profile = &reconstruction.node_states[&node.key()].profile;
+        let positions = [1, 2, 3, 5]
+          .into_iter()
+          .filter(|&pos| profile.variable.contains_key(pos) || profile.group_at(pos).is_some())
           .collect_vec();
         (names[node.key()].to_owned(), positions)
       })
@@ -50,7 +48,7 @@ mod tests {
         o!("Y") => vec![3],
       },
       no_data_entries,
-      "columns 1, 2 and 5 hold no data in any tip; column 3, without data below X only, stays an explicit site of every internal node"
+      "columns 1, 2 and 5 hold no data in any tip; column 3, without data below X only, keeps its own profile, listed or in a partial group, at every internal node"
     );
     Ok(())
   }

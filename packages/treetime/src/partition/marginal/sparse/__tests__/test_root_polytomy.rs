@@ -349,10 +349,11 @@ mod tests {
               MarginalReconstruction::Dense(dense) => dense.node_states[&key].profile.dis.row(pos).to_vec(),
               MarginalReconstruction::Sparse(sparse) => {
                 let node = &sparse.node_states[&key];
-                node.profile.variable.get(pos).map_or_else(
-                  || node.profile.fixed[node.sequence[pos]].dis.to_vec(),
-                  |var| var.dis.to_vec(),
-                )
+                node
+                  .profile
+                  .profile_at(pos, node.sequence[pos])
+                  .map(<[f64]>::to_vec)
+                  .unwrap_or_default()
               },
             };
             Ok(
