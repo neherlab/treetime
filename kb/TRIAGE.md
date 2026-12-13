@@ -106,6 +106,7 @@ Each line names the issue and the options that a maintainer must choose from.
 
 Each line names the issue and the measurement or analysis that must come first.
 
+- **[kb/issues/M-build-regraft-walk-gains-unvalidated-under-a-fitted-model.md](issues/M-build-regraft-walk-gains-unvalidated-under-a-fitted-model.md)**: run the regraft rounds from optimised lengths under the inferred model and rescore the end trees in treetime and IQ-TREE
 - **[kb/issues/M-gtr-fitch-fit-frequencies-do-not-improve-with-more-sites.md](issues/M-gtr-fitch-fit-frequencies-do-not-improve-with-more-sites.md)**: measure the signed error of each frequency of the Fitch fit at 1000 and at 10000 simulated sites, and compare it with the composition of the simulated root
 - **[kb/issues/M-cli-output-selection-accepts-values-the-command-rejects.md](issues/M-cli-output-selection-accepts-values-the-command-rejects.md)**: list each command and `--output-selection` value that the parser accepts and the run rejects
 - **[kb/issues/M-coalescent-lineage-grid-extends-past-the-latest-sample-with-undated-tips.md](issues/M-coalescent-lineage-grid-extends-past-the-latest-sample-with-undated-tips.md)**: measure skyline $T_c$ by depth and its band coverage on messy data at low signal, against clean data
@@ -188,6 +189,11 @@ These issues give wrong results or failures under specific settings, or block ca
 
 These issues cover parity gaps, robustness, performance, tests, and tooling, and do not change results on default settings.
 
+- **[kb/issues/M-build-regraft-walk-predicted-gains-unchecked-against-realised.md](issues/M-build-regraft-walk-predicted-gains-unchecked-against-realised.md)**: test that the realised gain of a regraft round matches the predicted gains of its moves
+- **[kb/issues/N-build-regraft-walk-refuses-root-and-polytomy-parents.md](issues/N-build-regraft-walk-refuses-root-and-polytomy-parents.md)**: prune subtrees whose parent is a polytomy or the root
+- **[kb/issues/N-build-regraft-rounds-rerun-the-marginal-passes.md](issues/N-build-regraft-rounds-rerun-the-marginal-passes.md)**: update the messages on the paths of the applied moves instead of rerunning the passes
+- **[kb/issues/N-build-regraft-walk-takes-one-partition.md](issues/N-build-regraft-walk-takes-one-partition.md)**: sum insertion scores and optimise insertion lengths over partitions
+- **[kb/issues/N-build-regraft-walk-gathers-insertion-sites-anew.md](issues/N-build-regraft-walk-gathers-insertion-sites-anew.md)**: derive the listed sites of an insertion from those of the carried messages
 - **[kb/issues/N-timetree-indel-rate-recomputed-per-iteration.md](issues/N-timetree-indel-rate-recomputed-per-iteration.md)**: estimate the indel rates once before the timetree loop, as optimize does
 - **[kb/issues/N-app-examples-download-panic-leaves-running-state.md](issues/N-app-examples-download-panic-leaves-running-state.md)**: catch a panic of the download thread and publish an error state
 - **[kb/issues/N-io-auspice-tree-drop-overflows-stack-on-deep-trees.md](issues/N-io-auspice-tree-drop-overflows-stack-on-deep-trees.md)**: drop `AuspiceTreeNode` trees iteratively

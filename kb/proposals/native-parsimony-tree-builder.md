@@ -221,7 +221,7 @@ Log-likelihood under a common GTR, before and after:
 | `sc2/4500` | −300,111 | −300,595 | −300,280 |
 | `lassa/L/500`, 5 partitions | −342,972 | −344,610 | −343,484 |
 
-The losses on rsv and dengue trace to the way the prototype combined messages of nodes that are not neighbours: after a constant correction per edge, the reattachment error (6 to 8 log units) still exceeds the gain of a typical move. Under the relative fold, a combination of such messages keyed by their nodes' Fitch sequences has an error below 2e-3 log units on `lassa/L/200` under the relative fold ([kb/decisions/sparse-fold-relative-tolerance.md](../decisions/sparse-fold-relative-tolerance.md)).
+The losses on rsv and dengue trace to the way the prototype combined messages of nodes that are not neighbours: after a constant correction per edge, the reattachment error (6 to 8 log units) still exceeds the gain of a typical move. Keyed messages now combine them, with an error below 2e-3 log units on `lassa/L/200` under the relative fold ([kb/decisions/sparse-fold-relative-tolerance.md](../decisions/sparse-fold-relative-tolerance.md)), and the regraft walk scores SPR moves from them ([kb/algo/sparse-regraft-walk.md](../algo/sparse-regraft-walk.md)).
 
 ### Output
 

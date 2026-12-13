@@ -4,7 +4,7 @@ The sparse marginal passes store a site explicitly only where its profile differ
 
 $$\left|\ln\frac{\max(p_i, 0) + f}{\max(q_i, 0) + f}\right| \le \tau, \qquad \tau = 10^{-3}\ (\texttt{FOLD\_RELATIVE\_TOL}),\quad f = 10^{-12}\ (\texttt{FOLD\_FLOOR}).$$
 
-The same rule applies in the backward pass and in the forward pass. The floor keeps rounding noise in probabilities near zero from counting as a difference and guards against small negative values. The mixture grouping in [packages/treetime/src/partition/marginal/mixture/sparse.rs](../../packages/treetime/src/partition/marginal/mixture/sparse.rs) keeps its own absolute tolerance of $10^{-4}$.
+The same rule applies in the backward pass, in the forward pass, and in `fn combine_keyed()` of the subtree attachment. The floor keeps rounding noise in probabilities near zero from counting as a difference and guards against small negative values. The mixture grouping in [packages/treetime/src/partition/marginal/mixture/sparse.rs](../../packages/treetime/src/partition/marginal/mixture/sparse.rs) keeps its own absolute tolerance of $10^{-4}$.
 
 ## Replaced rule
 
@@ -14,7 +14,7 @@ A relative error survives the division by the child message, so the relative rul
 
 ## Evidence
 
-**Subtree attachment.** A prototype that attaches a subtree taken from another reconstruction to an edge of a tree without it, from the stored messages of both, against a full recomputation of the regrafted tree, 10 random prune-and-regraft moves per dataset, non-uniform GTR. Largest attachment error and largest error of the regrafted tree's log-likelihood against $\tau = 10^{-8}$:
+**Subtree attachment.** The attachment of a subtree taken from another reconstruction (`fn attachment_log_lh()`, since replaced by the scores of the regraft walk, [kb/algo/sparse-regraft-walk.md](../algo/sparse-regraft-walk.md)) against a full recomputation of the regrafted tree, 10 random prune-and-regraft moves per dataset, non-uniform GTR. Largest attachment error and largest error of the regrafted tree's log-likelihood against $\tau = 10^{-8}$:
 
 | Fold | `rsv/a/1000` | `dengue/500` | `lassa/L/200` |
 | --- | --- | --- | --- |
