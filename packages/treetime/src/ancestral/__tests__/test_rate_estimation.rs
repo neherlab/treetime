@@ -255,9 +255,8 @@ mod tests {
         log,
       )?;
       let mu = partition
-        .model()
-        .ok_or_else(|| make_internal_report!("A marginal reconstruction has no model"))?
         .gtr()
+        .ok_or_else(|| make_internal_report!("A marginal reconstruction has no model"))?
         .mu();
       let mut sink = RecordingSeqSink::default();
       let derived = partition.stream_sequences(

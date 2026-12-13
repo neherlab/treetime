@@ -130,7 +130,6 @@ mod tests {
         .model
         .as_ref()
         .ok_or_else(|| make_internal_report!("a marginal run fits a model"))?
-        .gtr()
         .mu();
       let log_lh = partition
         .log_lh

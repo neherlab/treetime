@@ -170,7 +170,7 @@ mod tests {
         .partitions
         .iter()
         .map(|partition| {
-          let gtr = partition.model.as_ref().expect("optimize fits a model").gtr();
+          let gtr = partition.model.as_ref().expect("optimize fits a model");
           (partition.sites, gtr.mu())
         })
         .collect()

@@ -48,7 +48,7 @@ mod tests {
       &NoopCancel,
       &NoopProgress,
     )?;
-    let expected = model_values(fitch_fit.iter().map(|partition| partition.model().gtr()));
+    let expected = model_values(fitch_fit.iter().map(|partition| partition.gtr()));
 
     let output = pipeline::run(&params, input, None, None, &NoopCancel, &NoopProgress, &NoopProgress)
       .map_err(OperationError::into_report)?;
@@ -58,7 +58,7 @@ mod tests {
     let gtrs = output
       .partitions
       .iter()
-      .map(|partition| partition.model.as_ref().map(|model| model.gtr().clone()))
+      .map(|partition| partition.model.clone())
       .collect::<Option<Vec<GTR>>>()
       .ok_or_else(|| make_internal_report!("Each partition of an input-mode run carries its model"))?;
     pretty_assert_ulps_eq!(expected, model_values(gtrs.iter()), max_ulps = 4);

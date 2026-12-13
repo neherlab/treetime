@@ -705,7 +705,7 @@ pub(super) mod tests {
           impute_missing_data: false,
           inheritance: Inheritance::ALL,
         },
-        model: jc69(JC69Params::default())?.into(),
+        gtr: jc69(JC69Params::default())?,
         node_states: keymap! {},
         edges: MarginalEdges::default(),
         layout: None,

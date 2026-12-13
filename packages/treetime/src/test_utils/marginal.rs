@@ -5,7 +5,6 @@ use crate::branch_lengths::branch_lengths_or_zero;
 use crate::cancel::NoopCancel;
 use crate::gtr::get_gtr::{GtrModel, JC69Params, jc69};
 use crate::gtr::gtr::{GTR, Mu};
-use crate::gtr::partition_model::PartitionModel;
 use crate::partition::create::Representation;
 use crate::partition::fitch::passes::create_fitch_partition;
 use crate::partition::marginal::dense::partition::PartitionMarginalDense;
@@ -45,7 +44,7 @@ pub(crate) fn run_dense_marginal(
   branch_lengths: &EdgeMap<Option<f64>>,
   names: &NodeNames,
   aln: &[AlignmentRecord],
-  model: impl Into<PartitionModel>,
+  model: GTR,
 ) -> Result<(f64, DenseReconstruction), Report> {
   let alphabet = Alphabet::new(AlphabetName::Nuc)?;
   let partition = PartitionMarginalDense::new(alphabet, graph, &leaf_seq_inputs(graph, names, aln.to_vec()))?;
@@ -62,7 +61,7 @@ pub(crate) fn run_sparse_marginal(
   branch_lengths: &EdgeMap<Option<f64>>,
   names: &NodeNames,
   aln: &[AlignmentRecord],
-  model: impl Into<PartitionModel>,
+  model: GTR,
 ) -> Result<(f64, SparseReconstruction), Report> {
   let alphabet = Alphabet::new(AlphabetName::Nuc)?;
   let fitch = create_fitch_partition(
@@ -224,8 +223,8 @@ pub(crate) trait SingleReconstruction {
 
   fn gtr_mut(&mut self) -> &mut GTR {
     match self.single_mut() {
-      ReconstructionMut::Dense(dense) => dense.model.gtr_mut(),
-      ReconstructionMut::Sparse(sparse) => sparse.model.gtr_mut(),
+      ReconstructionMut::Dense(dense) => &mut dense.gtr,
+      ReconstructionMut::Sparse(sparse) => &mut sparse.gtr,
     }
   }
 }

@@ -23,7 +23,7 @@ mod tests {
       let models = read_model_document(document, &alphabet).expect("the written document is valid");
 
       let model = &models.partitions[0].model;
-      prop_assert_eq!(expected, model_bits(model.gtr()));
+      prop_assert_eq!(expected, model_bits(model));
     }
   }
 

@@ -120,7 +120,7 @@ mod tests {
       };
       Ok(PartitionSet::Dense(vec![DenseReconstruction {
         partition,
-        model: jc69(JC69Params::default())?.into(),
+        gtr: jc69(JC69Params::default())?,
         node_states,
         edges: MarginalEdges::default(),
         layout: None,

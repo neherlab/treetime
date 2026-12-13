@@ -223,7 +223,6 @@ mod tests {
     use treetime::alphabet::alphabet::{Alphabet, AlphabetName};
     use treetime::gtr::get_gtr::{BranchLengthUnit, ClockOutput, GtrModelName, JC69Params, ModelOutput, jc69};
     use treetime::gtr::gtr::{GTR, Mu};
-    use treetime::gtr::partition_model::PartitionModel;
     use treetime::partition::result::{AlignmentResult, PartitionResult};
     use treetime_utils::io::json::json_value_read_file;
 
@@ -284,7 +283,7 @@ mod tests {
         } else {
           GtrModelName::Infer
         },
-        model: gtr.map(PartitionModel::from),
+        model: gtr,
         log_lh: None,
       };
       (partition, alignment(number, path, indel_rate))
@@ -313,7 +312,7 @@ mod tests {
           sites,
           site_ranges: vec![site_range.parse()?],
           model_name: GtrModelName::JC69,
-          model: Some(jc69_gtr()?.into()),
+          model: Some(jc69_gtr()?),
           log_lh: None,
         })
       };
@@ -334,13 +333,10 @@ mod tests {
         sites: 12,
         site_ranges: vec!["1-12".parse()?],
         model_name: GtrModelName::JC69,
-        model: Some(
-          jc69(JC69Params {
-            alphabet: AlphabetName::Aa,
-            ..JC69Params::default()
-          })?
-          .into(),
-        ),
+        model: Some(jc69(JC69Params {
+          alphabet: AlphabetName::Aa,
+          ..JC69Params::default()
+        })?),
         log_lh: None,
       };
       let alignment = AlignmentResult {

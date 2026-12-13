@@ -52,7 +52,7 @@ mod tests {
     let [result] = output.partitions.as_slice() else {
       panic!("one alignment gives one result");
     };
-    let gtr = result.model.as_ref().expect("optimize fits a model").gtr();
+    let gtr = result.model.as_ref().expect("optimize fits a model");
     pretty_assert_ulps_eq!(1.0, gtr.mu(), max_ulps = 4);
 
     Ok(())
