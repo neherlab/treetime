@@ -1,5 +1,5 @@
 use crate::build::library_params::input::{
-  LIBRARY_COUNT_MAX, check_below, check_count, check_range, check_values_above,
+  LIBRARY_COUNT_MAX, check_below, check_count, check_finite, check_range, check_values_above,
 };
 use crate::build::library_params::model::{DnaSubstitution, RATE_CATEGORIES_MAX, RATE_CATEGORIES_MIN};
 use crate::build::params::{InvalidBuildParam, check_above, check_min};
@@ -8,6 +8,7 @@ use deser::{Deserialize, Serialize};
 use itertools::{Itertools, chain};
 use schemars::JsonSchema;
 use smart_default::SmartDefault;
+use treetime_schema::skip_serializing_optionals;
 
 pub const RAXMLNG_MODEL_SELECTION: &str = "DNA";
 
@@ -221,7 +222,10 @@ impl RaxmlNgRates {
           RATE_CATEGORIES_MIN,
           RATE_CATEGORIES_MAX,
         )?;
-        alpha.map_or(Ok(()), |alpha| check_above("model.rates.alpha", alpha, 0.0))
+        alpha.map_or(Ok(()), |alpha| {
+          check_finite("model.rates.alpha", alpha)?;
+          check_above("model.rates.alpha", alpha, 0.0)
+        })
       },
       Self::FreeRate(RaxmlNgFreeRate {
         categories,
@@ -269,8 +273,8 @@ impl RaxmlNgRates {
 
 /// Discrete gamma distribution of rates in RAxML-NG.
 #[derive(Clone, Copy, Debug, PartialEq, SmartDefault, JsonSchema, Serialize, Deserialize)]
-#[schemars(default, deny_unknown_fields)]
-#[deser(default, deny_unknown_fields)]
+#[schemars(default, deny_unknown_fields, transform = skip_serializing_optionals)]
+#[deser(default, deny_unknown_fields, skip_serializing_optionals)]
 pub struct RaxmlNgGamma {
   /// Number of rate categories.
   #[default = 4]

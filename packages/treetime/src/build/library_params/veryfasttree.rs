@@ -23,8 +23,8 @@ pub const VERYFASTTREE_PARTITIONING_WINDOW_MIN: usize = 10;
 /// reimplementation of FastTree, without support values. Each field left out takes the default of VeryFastTree, which
 /// the field names.
 #[derive(Clone, Debug, PartialEq, SmartDefault, JsonSchema, Serialize, Deserialize)]
-#[schemars(deny_unknown_fields)]
-#[deser(deny_unknown_fields)]
+#[schemars(deny_unknown_fields, transform = skip_serializing_optionals)]
+#[deser(deny_unknown_fields, skip_serializing_optionals)]
 pub struct VeryfasttreeParams {
   /// Nucleotide substitution model.
   pub model: FasttreeModel,
@@ -411,8 +411,8 @@ impl VeryfasttreeNeighborJoining {
 
 /// Settings of the top-hits heuristic of VeryFastTree. Each field left out takes the default of VeryFastTree.
 #[derive(Clone, Copy, Debug, Default, PartialEq, JsonSchema, Serialize, Deserialize)]
-#[schemars(default, deny_unknown_fields)]
-#[deser(default, deny_unknown_fields)]
+#[schemars(default, deny_unknown_fields, transform = skip_serializing_optionals)]
+#[deser(default, deny_unknown_fields, skip_serializing_optionals)]
 pub struct VeryfasttreeTopHits {
   /// Speed up the joins and save memory, for alignments of more than 50,000 sequences (`-fastest`). It sets the
   /// refresh fraction to 0.5 and turns the second-level top hits on.
@@ -555,8 +555,8 @@ impl VeryfasttreeMinimumEvolution {
 
 /// Rounds of the minimum-evolution moves of VeryFastTree. Each field left out takes the default of VeryFastTree.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
-#[schemars(default, deny_unknown_fields)]
-#[deser(default, deny_unknown_fields)]
+#[schemars(default, deny_unknown_fields, transform = skip_serializing_optionals)]
+#[deser(default, deny_unknown_fields, skip_serializing_optionals)]
 pub struct VeryfasttreeMinimumEvolutionMoves {
   /// Rounds of NNI moves (`-nni`). -1: 4 times the base-2 logarithm of the number of unique sequences. Another value
   /// below 1: no NNI moves, and 0 also turns the SPR moves off. Default: the rounds of VeryFastTree.
@@ -606,8 +606,8 @@ impl VeryfasttreeMaximumLikelihood {
 
 /// Maximum-likelihood NNI moves of VeryFastTree. Each field left out takes the default of VeryFastTree.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
-#[schemars(default, deny_unknown_fields)]
-#[deser(default, deny_unknown_fields)]
+#[schemars(default, deny_unknown_fields, transform = skip_serializing_optionals)]
+#[deser(default, deny_unknown_fields, skip_serializing_optionals)]
 pub struct VeryfasttreeMlNni {
   /// Rounds of NNI moves (`-mlnni`). -1: 2 times the base-2 logarithm of the number of unique sequences. Another
   /// value below 1: no NNI moves. Default: the rounds of VeryFastTree.

@@ -50,7 +50,10 @@ pub(crate) fn check_below<T: PartialOrd + fmt::Display + Copy>(
 }
 
 pub(crate) fn check_values_above(field: &'static str, values: &[f64], min: f64) -> Result<(), InvalidBuildParam> {
-  values.iter().try_for_each(|&value| check_above(field, value, min))
+  values.iter().try_for_each(|&value| {
+    check_finite(field, value)?;
+    check_above(field, value, min)
+  })
 }
 
 pub(crate) fn check_unique_names(field: &'static str, names: &[String]) -> Result<(), InvalidBuildParam> {

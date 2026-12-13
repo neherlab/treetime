@@ -20,8 +20,8 @@ pub const RAXMLNG_BRANCH_LENGTH_MIN: f64 = 1e-300;
 /// Settings of the `raxml-ng` method: the maximum-likelihood tree search of RAxML-NG. Each field left out takes the
 /// default of RAxML-NG, which the field names.
 #[derive(Clone, Debug, PartialEq, Default, JsonSchema, Serialize, Deserialize)]
-#[schemars(deny_unknown_fields)]
-#[deser(deny_unknown_fields)]
+#[schemars(deny_unknown_fields, transform = skip_serializing_optionals)]
+#[deser(deny_unknown_fields, skip_serializing_optionals)]
 pub struct RaxmlNgParams {
   /// Run the fast tree search of RAxML-NG (`--fast`): one parsimony start tree, the simplified topology search, the
   /// KH-mult stop rule, parsimony SPR moves, EM-Brent FreeRate optimization, and no difficulty prediction. The other
@@ -50,7 +50,7 @@ pub struct RaxmlNgParams {
   /// Default: `parsimony`.
   pub parsimony_branch_lengths: Option<RaxmlNgStartBranchLengths>,
   /// Gain in log-likelihood below which the search stops improving the tree (`--lh-epsilon`). Also turns the stop
-  /// rule off. Default: 10.
+  /// rule off unless `stop_rule` is given. Default: 10.
   #[schemars(extend("exclusiveMinimum" = 0.0))]
   pub lh_epsilon: Option<f64>,
   /// Gain in log-likelihood below which the optimization of branch length triplets stops (`--lh-epsilon-triplet`).
@@ -153,12 +153,12 @@ impl RaxmlNgParams {
       options: chain!(
         fast.then(|| o!("--fast")),
         topology.into_iter().flat_map(RaxmlNgTopology::options),
-        flag("--stop-rule", stop_rule),
         flag("--tree", start_trees.map(RaxmlNgStartTrees::value)),
         flag("--pythia-trees", difficulty_trees),
         extra(parsimony_spr.map(|spr| if spr { "pars-spr" } else { "pars-nospr" })),
         extra(parsimony_branch_lengths.map(RaxmlNgStartBranchLengths::extra)),
         flag("--lh-epsilon", lh_epsilon),
+        flag("--stop-rule", stop_rule),
         flag("--lh-epsilon-triplet", lh_epsilon_triplet),
         spr_radius.options(),
         spr_cutoff
@@ -216,7 +216,7 @@ pub struct RaxmlNgArgs {
   /// Default: `parsimony`.
   pub parsimony_branch_lengths: Option<RaxmlNgStartBranchLengths>,
   /// Gain in log-likelihood below which the search stops improving the tree (`--lh-epsilon`). Also turns the stop
-  /// rule off. Default: 10.
+  /// rule off unless `stop_rule` is given. Default: 10.
   #[schemars(extend("exclusiveMinimum" = 0.0))]
   pub lh_epsilon: Option<f64>,
   /// Gain in log-likelihood below which the optimization of branch length triplets stops (`--lh-epsilon-triplet`).
@@ -366,7 +366,7 @@ pub enum RaxmlNgPreset {
 
 /// Topology search of RAxML-NG.
 #[derive(Clone, Copy, Debug, PartialEq, SmartDefault, JsonSchema, Serialize, Deserialize)]
-#[schemars(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
+#[schemars(tag = "kind", rename_all = "kebab-case", deny_unknown_fields, transform = skip_serializing_optionals)]
 #[deser(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum RaxmlNgTopology {
   /// Adaptive search: the number of start trees and the search depth follow the predicted difficulty of the alignment
@@ -377,9 +377,11 @@ pub enum RaxmlNgTopology {
   AdaptiveFast {
     /// Relative likelihood tolerance of the NNI moves (`--nni-tolerance`). Default: 1.0.
     #[schemars(extend("exclusiveMinimum" = 0.0))]
+    #[deser(skip_serializing_if = Option::is_none)]
     nni_tolerance: Option<f64>,
     /// Gain in log-likelihood below which the NNI rounds stop (`--nni-epsilon`). Default: 10.
     #[schemars(extend("exclusiveMinimum" = 0.0))]
+    #[deser(skip_serializing_if = Option::is_none)]
     nni_epsilon: Option<f64>,
   },
   /// The simplified SPR search (`simplified`).
@@ -390,9 +392,11 @@ pub enum RaxmlNgTopology {
   Nni {
     /// Relative likelihood tolerance of the NNI moves (`--nni-tolerance`). Default: 1.0.
     #[schemars(extend("exclusiveMinimum" = 0.0))]
+    #[deser(skip_serializing_if = Option::is_none)]
     tolerance: Option<f64>,
     /// Gain in log-likelihood below which the NNI rounds stop (`--nni-epsilon`). Default: 10.
     #[schemars(extend("exclusiveMinimum" = 0.0))]
+    #[deser(skip_serializing_if = Option::is_none)]
     epsilon: Option<f64>,
   },
   /// SPR search with a random radius (`rbs`). Upstream never creates the random state that this search reads, so
