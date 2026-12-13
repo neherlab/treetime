@@ -2,7 +2,7 @@ use std::env;
 
 const RELEASE: &str = "1-2026-12-10_16-59-31";
 
-const LIBRARIES: [Library; 3] = [
+const LIBRARIES: [Library; 6] = [
   Library {
     name: "CMAPLE",
     cfg: "tt_cmaple",
@@ -10,11 +10,11 @@ const LIBRARIES: [Library; 3] = [
     variants: &[
       Variant {
         module: "tt_cmaple_omp",
-        openmp: true,
+        threads: ThreadKind::Openmp,
       },
       Variant {
         module: "tt_cmaple",
-        openmp: false,
+        threads: ThreadKind::Single,
       },
     ],
   },
@@ -25,11 +25,11 @@ const LIBRARIES: [Library; 3] = [
     variants: &[
       Variant {
         module: "tt_iqtree_omp",
-        openmp: true,
+        threads: ThreadKind::Openmp,
       },
       Variant {
         module: "tt_iqtree",
-        openmp: false,
+        threads: ThreadKind::Single,
       },
     ],
   },
@@ -40,11 +40,56 @@ const LIBRARIES: [Library; 3] = [
     variants: &[
       Variant {
         module: "tt_fasttree_omp",
-        openmp: true,
+        threads: ThreadKind::Openmp,
       },
       Variant {
         module: "tt_fasttree",
-        openmp: false,
+        threads: ThreadKind::Single,
+      },
+    ],
+  },
+  Library {
+    name: "RAxML-NG",
+    cfg: "tt_raxmlng",
+    windows_libs: &[],
+    variants: &[
+      Variant {
+        module: "tt_raxmlng_pthreads",
+        threads: ThreadKind::Pthreads,
+      },
+      Variant {
+        module: "tt_raxmlng",
+        threads: ThreadKind::Single,
+      },
+    ],
+  },
+  Library {
+    name: "RAxML 8",
+    cfg: "tt_raxml8",
+    windows_libs: &[],
+    variants: &[
+      Variant {
+        module: "tt_raxml8_pthreads",
+        threads: ThreadKind::Pthreads,
+      },
+      Variant {
+        module: "tt_raxml8",
+        threads: ThreadKind::Single,
+      },
+    ],
+  },
+  Library {
+    name: "VeryFastTree",
+    cfg: "tt_veryfasttree",
+    windows_libs: &[],
+    variants: &[
+      Variant {
+        module: "tt_veryfasttree_omp",
+        threads: ThreadKind::Openmp,
+      },
+      Variant {
+        module: "tt_veryfasttree",
+        threads: ThreadKind::Single,
       },
     ],
   },
@@ -53,7 +98,17 @@ const LIBRARIES: [Library; 3] = [
 fn main() {
   for library in &LIBRARIES {
     println!("cargo::rustc-check-cfg=cfg({})", library.cfg);
-    println!("cargo::rustc-check-cfg=cfg({}_omp)", library.cfg);
+    for variant in library
+      .variants
+      .iter()
+      .filter(|variant| variant.threads != ThreadKind::Single)
+    {
+      println!(
+        "cargo::rustc-check-cfg=cfg({}{})",
+        library.cfg,
+        variant.threads.cfg_suffix()
+      );
+    }
   }
   let missing: Vec<&str> = LIBRARIES
     .iter()
@@ -72,8 +127,8 @@ fn link(library: &Library) -> bool {
   let linked = library.variants.iter().find(|variant| probe(variant.module));
   if let Some(variant) = linked {
     println!("cargo::rustc-cfg={}", library.cfg);
-    if variant.openmp {
-      println!("cargo::rustc-cfg={}_omp", library.cfg);
+    if variant.threads != ThreadKind::Single {
+      println!("cargo::rustc-cfg={}{}", library.cfg, variant.threads.cfg_suffix());
     }
     if env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "windows") {
       for lib in library.windows_libs {
@@ -102,5 +157,22 @@ struct Library {
 
 struct Variant {
   module: &'static str,
-  openmp: bool,
+  threads: ThreadKind,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ThreadKind {
+  Single,
+  Openmp,
+  Pthreads,
+}
+
+impl ThreadKind {
+  const fn cfg_suffix(self) -> &'static str {
+    match self {
+      Self::Single => "",
+      Self::Openmp => "_omp",
+      Self::Pthreads => "_pthreads",
+    }
+  }
 }

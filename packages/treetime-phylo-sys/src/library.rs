@@ -7,12 +7,21 @@ use crate::ffi::{tt_cmaple_build, tt_cmaple_free_result};
 use crate::ffi::{tt_fasttree_build, tt_fasttree_free_result};
 #[cfg(tt_iqtree)]
 use crate::ffi::{tt_iqtree_build, tt_iqtree_free_result};
+#[cfg(tt_raxml8)]
+use crate::ffi::{tt_raxml8_build, tt_raxml8_free_result};
+#[cfg(tt_raxmlng)]
+use crate::ffi::{tt_raxmlng_build, tt_raxmlng_free_result};
+#[cfg(tt_veryfasttree)]
+use crate::ffi::{tt_veryfasttree_build, tt_veryfasttree_free_result};
 #[cfg(not(target_os = "emscripten"))]
 use crate::worker::run;
 use derive_more::{Display, Error};
+use std::ops::RangeInclusive;
 
-const IQTREE_SEED_BOUND: u64 = 1 << 31;
-const FASTTREE_SEED_BOUND: u64 = 1 << 30;
+const IQTREE_SEEDS: RangeInclusive<u64> = 0..=(1 << 31) - 1;
+const FASTTREE_SEEDS: RangeInclusive<u64> = 0..=(1 << 30) - 1;
+const RAXMLNG_SEEDS: RangeInclusive<u64> = 0..=(1 << 31) - 1;
+const RAXML8_SEEDS: RangeInclusive<u64> = 1..=(1 << 63) - 1;
 
 pub fn build(library: Library, request: Request, callbacks: &dyn Callbacks) -> Result<Built, BuildError> {
   let Some(entry) = library.entry() else {
@@ -26,6 +35,9 @@ pub enum Library {
   Cmaple,
   Iqtree,
   Fasttree,
+  RaxmlNg,
+  Raxml8,
+  Veryfasttree,
 }
 
 impl Library {
@@ -34,6 +46,9 @@ impl Library {
       Self::Cmaple => "CMAPLE",
       Self::Iqtree => "IQ-TREE",
       Self::Fasttree => "FastTree",
+      Self::RaxmlNg => "RAxML-NG",
+      Self::Raxml8 => "RAxML 8",
+      Self::Veryfasttree => "VeryFastTree",
     }
   }
 
@@ -41,19 +56,31 @@ impl Library {
     self.entry().is_some()
   }
 
-  pub const fn seed_bound(self) -> Option<u64> {
+  pub const fn seed_range(self) -> Option<RangeInclusive<u64>> {
     match self {
-      Self::Cmaple => None,
-      Self::Iqtree => Some(IQTREE_SEED_BOUND),
-      Self::Fasttree => Some(FASTTREE_SEED_BOUND),
+      Self::Cmaple | Self::Veryfasttree => None,
+      Self::Iqtree => Some(IQTREE_SEEDS),
+      Self::Fasttree => Some(FASTTREE_SEEDS),
+      Self::RaxmlNg => Some(RAXMLNG_SEEDS),
+      Self::Raxml8 => Some(RAXML8_SEEDS),
     }
   }
 
-  pub(crate) const fn has_openmp(self) -> bool {
+  pub fn library_seed(self, seed: u64) -> u64 {
+    match self.seed_range() {
+      Some(range) if !range.contains(&seed) => range.start() + seed % (range.end() - range.start() + 1),
+      _ => seed,
+    }
+  }
+
+  pub(crate) const fn thread_kind(self) -> ThreadKind {
     match self {
-      Self::Cmaple => cfg!(tt_cmaple_omp),
-      Self::Iqtree => cfg!(tt_iqtree_omp),
-      Self::Fasttree => cfg!(tt_fasttree_omp),
+      Self::Cmaple => openmp_kind(cfg!(tt_cmaple_omp)),
+      Self::Iqtree => openmp_kind(cfg!(tt_iqtree_omp)),
+      Self::Fasttree => openmp_kind(cfg!(tt_fasttree_omp)),
+      Self::RaxmlNg => pthreads_kind(cfg!(tt_raxmlng_pthreads)),
+      Self::Raxml8 => pthreads_kind(cfg!(tt_raxml8_pthreads)),
+      Self::Veryfasttree => openmp_kind(cfg!(tt_veryfasttree_omp)),
     }
   }
 
@@ -62,6 +89,9 @@ impl Library {
       Self::Cmaple => CMAPLE,
       Self::Iqtree => IQTREE,
       Self::Fasttree => FASTTREE,
+      Self::RaxmlNg => RAXMLNG,
+      Self::Raxml8 => RAXML8,
+      Self::Veryfasttree => VERYFASTTREE,
     }
   }
 }
@@ -121,6 +151,13 @@ pub enum BuildErrorKind {
   Internal,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ThreadKind {
+  Single,
+  Openmp,
+  Pthreads,
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct Entry {
   pub(crate) build: BuildFn,
@@ -153,6 +190,45 @@ const FASTTREE: Option<Entry> = Some(Entry {
 
 #[cfg(not(tt_fasttree))]
 const FASTTREE: Option<Entry> = None;
+
+#[cfg(tt_raxmlng)]
+const RAXMLNG: Option<Entry> = Some(Entry {
+  build: tt_raxmlng_build,
+  free_result: tt_raxmlng_free_result,
+});
+
+#[cfg(not(tt_raxmlng))]
+const RAXMLNG: Option<Entry> = None;
+
+#[cfg(tt_raxml8)]
+const RAXML8: Option<Entry> = Some(Entry {
+  build: tt_raxml8_build,
+  free_result: tt_raxml8_free_result,
+});
+
+#[cfg(not(tt_raxml8))]
+const RAXML8: Option<Entry> = None;
+
+#[cfg(tt_veryfasttree)]
+const VERYFASTTREE: Option<Entry> = Some(Entry {
+  build: tt_veryfasttree_build,
+  free_result: tt_veryfasttree_free_result,
+});
+
+#[cfg(not(tt_veryfasttree))]
+const VERYFASTTREE: Option<Entry> = None;
+
+const fn openmp_kind(linked: bool) -> ThreadKind {
+  if linked { ThreadKind::Openmp } else { ThreadKind::Single }
+}
+
+const fn pthreads_kind(linked: bool) -> ThreadKind {
+  if linked {
+    ThreadKind::Pthreads
+  } else {
+    ThreadKind::Single
+  }
+}
 
 fn error_text(library: Library, kind: BuildErrorKind, message: &str) -> String {
   let name = library.name();

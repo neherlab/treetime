@@ -1,4 +1,4 @@
-#[cfg(any(tt_cmaple_omp, tt_iqtree_omp, tt_fasttree_omp))]
+#[cfg(any(tt_cmaple_omp, tt_iqtree_omp, tt_fasttree_omp, tt_veryfasttree_omp))]
 use std::ffi::c_int;
 use std::ffi::{c_char, c_void};
 use std::ptr;
@@ -107,7 +107,37 @@ unsafe extern "C" {
   pub(crate) fn tt_fasttree_free_result(result: *mut BuildResult);
 }
 
-#[cfg(any(tt_cmaple_omp, tt_iqtree_omp, tt_fasttree_omp))]
+#[cfg(tt_raxmlng)]
+#[expect(
+  unsafe_code,
+  reason = "declares the functions of tt_build.h that the archive defines"
+)]
+unsafe extern "C" {
+  pub(crate) fn tt_raxmlng_build(request: *const BuildRequest, result: *mut BuildResult) -> Status;
+  pub(crate) fn tt_raxmlng_free_result(result: *mut BuildResult);
+}
+
+#[cfg(tt_raxml8)]
+#[expect(
+  unsafe_code,
+  reason = "declares the functions of tt_build.h that the archive defines"
+)]
+unsafe extern "C" {
+  pub(crate) fn tt_raxml8_build(request: *const BuildRequest, result: *mut BuildResult) -> Status;
+  pub(crate) fn tt_raxml8_free_result(result: *mut BuildResult);
+}
+
+#[cfg(tt_veryfasttree)]
+#[expect(
+  unsafe_code,
+  reason = "declares the functions of tt_build.h that the archive defines"
+)]
+unsafe extern "C" {
+  pub(crate) fn tt_veryfasttree_build(request: *const BuildRequest, result: *mut BuildResult) -> Status;
+  pub(crate) fn tt_veryfasttree_free_result(result: *mut BuildResult);
+}
+
+#[cfg(any(tt_cmaple_omp, tt_iqtree_omp, tt_fasttree_omp, tt_veryfasttree_omp))]
 #[expect(
   unsafe_code,
   reason = "declares the function of the OpenMP runtime that reports the processor count"

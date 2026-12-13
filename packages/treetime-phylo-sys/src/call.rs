@@ -3,17 +3,18 @@
   reason = "calls the functions of tt_build.h, whose callbacks read the context pointer and the strings of the archive"
 )]
 
-#[cfg(any(tt_cmaple_omp, tt_iqtree_omp, tt_fasttree_omp))]
+#[cfg(any(tt_cmaple_omp, tt_iqtree_omp, tt_fasttree_omp, tt_veryfasttree_omp))]
 use crate::ffi::omp_get_num_procs;
 use crate::ffi::{
   BuildRequest, BuildResult, FreeResultFn, LOG_DEBUG, LOG_ERROR, LOG_INFO, LOG_WARNING, RawLogLevel, STATUS_CANCELLED,
   STATUS_INVALID_INPUT, STATUS_INVALID_PARAMETERS, STATUS_OK, STATUS_OUT_OF_MEMORY, Status, Str,
 };
-use crate::library::{BuildError, BuildErrorKind, Built, Entry, Library, LogLevel, Request};
+use crate::library::{BuildError, BuildErrorKind, Built, Entry, Library, LogLevel, Request, ThreadKind};
 use std::ffi::{c_char, c_void};
 use std::ptr;
 use std::slice;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::thread;
 
 const PROGRESS_STEP: f64 = 0.01;
 const NO_PROGRESS: f64 = -1.0;
@@ -49,13 +50,13 @@ pub(crate) fn call<B: Bridge>(
       ),
     ));
   }
-  if let Some(bound) = library.seed_bound()
-    && *seed >= bound
+  if let Some(range) = library.seed_range()
+    && !range.contains(seed)
   {
     return Err(BuildError::new(
       library,
       BuildErrorKind::InvalidParameters,
-      format!("the seed must be below {bound}, got {seed}"),
+      format!("the seed must be from {} to {}, got {seed}", range.start(), range.end()),
     ));
   }
   let threads = (*threads).clamp(1, max_threads(library));
@@ -88,17 +89,25 @@ pub(crate) fn call<B: Bridge>(
 }
 
 fn max_threads(library: Library) -> u32 {
-  if library.has_openmp() { openmp_processors() } else { 1 }
+  match library.thread_kind() {
+    ThreadKind::Single => 1,
+    ThreadKind::Openmp => openmp_processors(),
+    ThreadKind::Pthreads => hardware_threads(),
+  }
 }
 
-#[cfg(any(tt_cmaple_omp, tt_iqtree_omp, tt_fasttree_omp))]
+fn hardware_threads() -> u32 {
+  thread::available_parallelism().map_or(1, |threads| u32::try_from(threads.get()).unwrap_or(u32::MAX))
+}
+
+#[cfg(any(tt_cmaple_omp, tt_iqtree_omp, tt_fasttree_omp, tt_veryfasttree_omp))]
 fn openmp_processors() -> u32 {
   // SAFETY: omp_get_num_procs() of the OpenMP runtime takes no arguments and only reads the processor count.
   let processors = unsafe { omp_get_num_procs() };
   u32::try_from(processors).map_or(1, |processors| processors.max(1))
 }
 
-#[cfg(not(any(tt_cmaple_omp, tt_iqtree_omp, tt_fasttree_omp)))]
+#[cfg(not(any(tt_cmaple_omp, tt_iqtree_omp, tt_fasttree_omp, tt_veryfasttree_omp)))]
 const fn openmp_processors() -> u32 {
   1
 }
