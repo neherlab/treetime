@@ -58,6 +58,9 @@ mod tests {
           ("cmaple", Some("preset")),
           ("iqtree", Some("preset")),
           ("fasttree", Some("preset")),
+          ("raxml-ng", Some("preset")),
+          ("raxml8", Some("preset")),
+          ("veryfasttree", Some("preset")),
         ]
       ),
       (spec.kind, methods)

@@ -28,6 +28,17 @@ mod tests {
         ("ExamplesDownload", "state"),
         ("FasttreeRates", "kind"),
         ("IqtreeStop", "kind"),
+        ("Raxml8Rates", "kind"),
+        ("Raxml8SprRadius", "kind"),
+        ("RaxmlNgAscertainmentBias", "kind"),
+        ("RaxmlNgFrequencies", "kind"),
+        ("RaxmlNgInvariableSites", "kind"),
+        ("RaxmlNgModel", "kind"),
+        ("RaxmlNgRates", "kind"),
+        ("RaxmlNgSprCutoff", "kind"),
+        ("RaxmlNgSprRadius", "kind"),
+        ("RaxmlNgStartTrees", "kind"),
+        ("RaxmlNgTopology", "kind"),
         ("RunConfigResponse", "status"),
         ("RunEvent", "type"),
         ("RunModel", "kind"),
@@ -35,6 +46,9 @@ mod tests {
         ("SettingDifference", "kind"),
         ("SiteRates", "kind"),
         ("TerminalEvent", "status"),
+        ("VeryfasttreeMaximumLikelihood", "kind"),
+        ("VeryfasttreeMinimumEvolution", "kind"),
+        ("VeryfasttreeNeighborJoining", "kind"),
       ],
       discriminated(&doc)
     );
@@ -553,7 +567,9 @@ mod tests {
           .iter()
           .flat_map(|(key, child)| {
             let location = format!("{pointer}/{key}");
-            let here = (key == keyword && !pointer.ends_with("/properties")).then(|| location.clone());
+            let here =
+              (key == keyword && !pointer.ends_with("/properties") && !pointer.ends_with("/discriminator/mapping"))
+                .then(|| location.clone());
             here.into_iter().chain(keyword_locations(child, keyword, &location))
           })
           .collect(),
