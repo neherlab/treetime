@@ -49,7 +49,7 @@ The parents of these nodes keep explicit entries and agree with dense on the mos
 
 ## Simulated data
 
-`test_prop_marginal_dense_sparse_simulated_agree_on_states` [`packages/treetime/src/ancestral/__tests__/test_prop_marginal_dense_sparse_simulated.rs`](../../packages/treetime/src/ancestral/__tests__/test_prop_marginal_dense_sparse_simulated.rs) reconstructs data from the simulation generator (`arb_simulated_case()`: coalescent trees of 6 to 20 tips, a random GTR, 300 to 1500 sites, no gaps or unknown characters) and asserts that the most likely state of every internal node is the same in both backends at every site where the two largest dense posterior probabilities differ by more than `1e-3`. Since the backward pass folds a site only above 1 - 1e-15 (`LIKELIHOOD_FOLD_EPS`), the test passes 24 seeds of 64 cases each and the two cases of its regression file, and it runs in every test run with a fixed seed. With the backward fold at 1 - 1e-4 it fails. The test passes with the forward fold at 1 - 1e-4, so none of its cases has a checked site where the forward fold changes the state; the two-leaf case above has one.
+`test_prop_marginal_dense_sparse_simulated_agree_on_states` [`packages/treetime/src/ancestral/__tests__/test_prop_marginal_dense_sparse_simulated.rs`](../../packages/treetime/src/ancestral/__tests__/test_prop_marginal_dense_sparse_simulated.rs) reconstructs data from the simulation generator (`arb_simulated_case()`: coalescent trees of 6 to 20 tips, a random GTR, 300 to 1500 sites, no gaps or unknown characters) and asserts that the most likely state of every internal node is the same in both backends at every site where the two largest dense posterior probabilities differ by more than `1e-3`. With the backward pass folding only above 1 - 1e-15, the test passed 24 seeds of 64 cases each and the two cases of its regression file; with the fold at 1 - 1e-4 it failed. It passes with the relative fold of [kb/decisions/sparse-fold-relative-tolerance.md](../decisions/sparse-fold-relative-tolerance.md) and runs in every test run with a fixed seed.
 
 ## Impact and scope
 
@@ -73,6 +73,9 @@ Public dataset:
 
 Compare `ancestral.sequences.fasta` of the two runs position by position.
 
+- The forward pass folded a variable position into the shared profile of its state when its posterior peak exceeded 1 - 1e-4. The relative fold of [kb/decisions/sparse-fold-relative-tolerance.md](../decisions/sparse-fold-relative-tolerance.md) replaced this rule; the residues have not been compared again since
+- The sparse messages of gapped data (the node identity now holds on gapped data): position 43 of `data/sc2/2844` lies in the 5' region where many leaves carry unknown characters
+
 ## Fix approach
 
 The fix is the fix of the forward fold in [M-sparse-non-root-posterior-folds-sites-where-a-child-disagrees.md](M-sparse-non-root-posterior-folds-sites-where-a-child-disagrees.md). Validation: the two-leaf and three-leaf cases give `G` at `P` in sparse mode, and `data/sc2/2844` gives the same internal sequences in both representations.
@@ -81,6 +84,5 @@ The fix is the fix of the forward fold in [M-sparse-non-root-posterior-folds-sit
 
 The sparse backend is the default of every run ([N-representation-infer-dense-stub.md](N-representation-infer-dense-stub.md)), and the dense backend is its independent oracle.
 
-- [M-sparse-non-root-posterior-folds-sites-where-a-child-disagrees.md](M-sparse-non-root-posterior-folds-sites-where-a-child-disagrees.md): the forward fold that causes this issue; the exact rule of that issue leaves the internal residues of `ancestral --method-anc=marginal --representation=sparse` on `data/rsv/a/20` and `data/mpox/clade-ii/500` unchanged
-- [H-timetree-sparse-dense-node-times-differ.md](H-timetree-sparse-dense-node-times-differ.md): the same fold changes the sparse branch-length distributions of the time inference
-- [M-ancestral-sparse-indel-content-from-fitch-states.md](M-ancestral-sparse-indel-content-from-fitch-states.md): the indel content of sparse mutations, a separate cause
+- [H-timetree-sparse-dense-node-times-differ.md](H-timetree-sparse-dense-node-times-differ.md)
+- [kb/decisions/sparse-fold-relative-tolerance.md](../decisions/sparse-fold-relative-tolerance.md): below the root, the threshold fold folded sites where a child disagrees with the node; the exact bitwise rule left the internal residues of `ancestral --method-anc=marginal --representation=sparse` on `data/rsv/a/20` and `data/mpox/clade-ii/500` unchanged

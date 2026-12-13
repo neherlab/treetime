@@ -6,7 +6,7 @@ This is the internal-node counterpart of the tip corruption recorded in [Margina
 
 ## Background
 
-The sparse backend does not store a posterior at every position. `fn combine_messages()` (`packages/treetime/src/partition/marginal/sparse/message.rs`) keeps an explicit distribution only for positions that stay uncertain; once a position's profile concentrates on one state above `1 - POSTERIOR_FOLD_EPS` (1e-4) in the forward pass, or above `1 - LIKELIHOOD_FOLD_EPS` (1e-15) in the backward pass, and every incoming message agrees with the parsimony reference state, the position is dropped from `profile.variable` and represented by the shared per-character `fixed` vector instead.
+The sparse backend does not store a posterior at every position. `fn combine_messages()` (`packages/treetime/src/partition/marginal/sparse/message.rs`) keeps an explicit distribution only for positions whose profile differs from the shared per-character `fixed` vector of their parsimony state; a position within a relative tolerance of that vector is dropped from `profile.variable` and represented by it ([kb/decisions/sparse-fold-relative-tolerance.md](sparse-fold-relative-tolerance.md); before, the rule was a posterior peak above 1 - 1e-4 in the forward pass and 1 - 1e-15 in the backward pass with all incoming messages agreeing).
 
 Reconstruction used to rebuild each node's sequence by cloning the parent's _reconstructed_ sequence, applying the parsimony substitutions and indels on the edge, and overwriting the positions the node still held in `profile.variable`. Positions absent from `variable` were taken from the parent unchanged.
 

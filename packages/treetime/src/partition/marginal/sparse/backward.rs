@@ -5,7 +5,7 @@ use crate::hacks::fix_branch_length::fix_branch_length;
 use crate::partition::marginal::shared::update::MarginalBackward;
 use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
 use crate::partition::marginal::sparse::globally_missing::GloballyMissing;
-use crate::partition::marginal::sparse::message::{LIKELIHOOD_FOLD_EPS, combine_messages, propagate_raw};
+use crate::partition::marginal::sparse::message::{combine_messages, propagate_raw};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::sequences::fitch_node_sequences;
 use crate::partition::storage::sparse::{
@@ -216,7 +216,6 @@ impl SparseBackwardPass<'_> {
         .parent(self.schedule, key)
         .is_none()
         .then_some(self.gtr.pi()),
-      LIKELIHOOD_FOLD_EPS,
     )
   }
 }
