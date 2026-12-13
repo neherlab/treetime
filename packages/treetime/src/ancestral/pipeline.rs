@@ -97,7 +97,7 @@ fn warn_branch_lengths_beyond_substitutions(
   let rate_sites: f64 = partitions
     .iter()
     .filter(|partition| partition.alignment == alignment.number)
-    .filter_map(|partition| Some(partition.model.as_ref()?.gtr().mu() * partition.sites.to_f64_exact()))
+    .filter_map(|partition| Some(partition.model.as_ref()?.mu() * partition.sites.to_f64_exact()))
     .sum();
   let tree_length: f64 = sequences
     .edge_mutation_counts
@@ -173,7 +173,7 @@ fn ancestral_results(
         Ok(PartitionResult::new(
           &layout,
           model_name,
-          partition.model().cloned(),
+          partition.gtr().cloned(),
           log_lh,
         ))
       },

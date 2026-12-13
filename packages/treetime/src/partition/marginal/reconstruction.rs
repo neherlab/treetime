@@ -3,7 +3,6 @@ use crate::cancel::Cancel;
 use crate::error::OperationError;
 use crate::gtr::gtr::GTR;
 use crate::gtr::infer_gtr::common::MutationCounts;
-use crate::gtr::partition_model::PartitionModel;
 use crate::gtr::refinement::{RateChoice, RateRangeEdge, estimate_gtr_rate, gtr_log_lh};
 use crate::partition::marginal::dense::partition::{DenseMarginalEdges, PartitionMarginalDense};
 use crate::partition::marginal::posterior_states::AmbiguityThreshold;
@@ -58,8 +57,8 @@ impl MarginalReconstruction {
     }
   }
 
-  pub(crate) fn model(&self) -> &PartitionModel {
-    self.view().model()
+  pub(crate) fn gtr(&self) -> &GTR {
+    self.view().gtr()
   }
 
   #[must_use]
@@ -163,11 +162,7 @@ pub(crate) enum ReconstructionRef<'a> {
 
 impl<'a> ReconstructionRef<'a> {
   pub(crate) fn gtr(self) -> &'a GTR {
-    each_kind!(self, |reconstruction| reconstruction.model.gtr())
-  }
-
-  pub(crate) fn model(self) -> &'a PartitionModel {
-    each_kind!(self, |reconstruction| &reconstruction.model)
+    each_kind!(self, |reconstruction| &reconstruction.gtr)
   }
 
   pub(crate) fn transition_counts(
@@ -186,10 +181,11 @@ impl<'a> ReconstructionRef<'a> {
     branch_lengths: &EdgeMap<f64>,
     cancel: &dyn Cancel,
   ) -> Result<LogLh, Report> {
-    let model = self.model().clone().with_mu(mu)?;
+    let mut gtr = self.gtr().clone();
+    gtr.set_mu(mu)?;
     each_kind!(self, |reconstruction| gtr_log_lh(
       &reconstruction.partition,
-      model.gtr(),
+      &gtr,
       &reconstruction.node_states,
       graph,
       branch_lengths,
@@ -383,13 +379,13 @@ impl<'a> ReconstructionRef<'a> {
   pub(crate) fn create_edge_contribution(self, edge_key: GraphEdgeKey) -> Result<OptimizationContribution, Report> {
     match self {
       Self::Dense(reconstruction) => reconstruction.partition.create_edge_contribution(
-        reconstruction.model.gtr(),
+        &reconstruction.gtr,
         &reconstruction.edges.backward,
         &reconstruction.edges.forward,
         edge_key,
       ),
       Self::Sparse(reconstruction) => reconstruction.partition.create_edge_contribution(
-        reconstruction.model.gtr(),
+        &reconstruction.gtr,
         &reconstruction.edges.backward,
         &reconstruction.edges.forward,
         edge_key,
@@ -410,21 +406,17 @@ impl<'a> ReconstructionRef<'a> {
 #[derive(Clone, Debug)]
 pub struct SparseReconstruction {
   pub(crate) partition: PartitionMarginalSparse,
-  pub(crate) model: PartitionModel,
+  pub(crate) gtr: GTR,
   pub(crate) node_states: NodeMap<SparseNodeState>,
   pub(crate) edges: SparseMarginalEdges,
   pub(crate) layout: Option<PartitionLayout>,
 }
 
 impl SparseReconstruction {
-  pub(crate) fn seeded(
-    partition: PartitionMarginalSparse,
-    model: impl Into<PartitionModel>,
-    node_states: NodeMap<SparseNodeState>,
-  ) -> Self {
+  pub(crate) fn seeded(partition: PartitionMarginalSparse, gtr: GTR, node_states: NodeMap<SparseNodeState>) -> Self {
     Self {
       partition,
-      model: model.into(),
+      gtr,
       node_states,
       edges: SparseMarginalEdges::default(),
       layout: None,
@@ -479,13 +471,13 @@ impl SparseReconstruction {
   ) -> Result<(Self, LogLh), Report> {
     let Self {
       partition,
-      model,
+      gtr,
       node_states,
       edges,
       layout,
     } = self;
     drop(edges);
-    let update = partition.marginal_update(model.gtr(), graph, branch_lengths, &node_states, cancel)?;
+    let update = partition.marginal_update(&gtr, graph, branch_lengths, &node_states, cancel)?;
     let MarginalUpdate {
       node_states,
       edges,
@@ -494,7 +486,7 @@ impl SparseReconstruction {
     Ok((
       Self {
         partition,
-        model,
+        gtr,
         node_states,
         edges,
         layout,
@@ -521,7 +513,7 @@ impl SparseReconstruction {
   ) -> Result<(Self, RateChoice), Report> {
     let choice = estimate_gtr_rate(
       &self.partition,
-      self.model.gtr(),
+      &self.gtr,
       &self.node_states,
       graph,
       branch_lengths,
@@ -529,13 +521,14 @@ impl SparseReconstruction {
       cancel,
       log,
     )?;
-    let model = self.model.clone().with_mu(choice.mu)?;
-    Ok((self.with_model(model), choice))
+    let mut gtr = self.gtr.clone();
+    gtr.set_mu(choice.mu)?;
+    Ok((self.with_gtr(gtr), choice))
   }
 
   #[must_use]
-  pub(crate) fn with_model(self, model: PartitionModel) -> Self {
-    Self::seeded(self.partition, model, self.node_states).keeping_layout(self.layout)
+  pub(crate) fn with_gtr(self, gtr: GTR) -> Self {
+    Self::seeded(self.partition, gtr, self.node_states).keeping_layout(self.layout)
   }
 
   pub(crate) fn transition_counts(
@@ -544,7 +537,7 @@ impl SparseReconstruction {
     branch_lengths: &EdgeMap<f64>,
   ) -> Result<MutationCounts, Report> {
     self.partition.count_transitions(
-      self.model.gtr(),
+      &self.gtr,
       graph,
       branch_lengths,
       &self.node_states,
@@ -560,7 +553,7 @@ impl SparseReconstruction {
     Ok(
       Self::seeded(
         partition,
-        self.model,
+        self.gtr,
         reconcile_node_states(self.node_states, &live_nodes, SparseNodeState::empty),
       )
       .keeping_layout(self.layout),
@@ -571,7 +564,7 @@ impl SparseReconstruction {
   pub(crate) fn reconcile_node_states(self, graph: &Graph) -> Self {
     Self::seeded(
       self.partition,
-      self.model,
+      self.gtr,
       reconcile_node_states(self.node_states, &live_node_keys(graph), SparseNodeState::empty),
     )
     .keeping_layout(self.layout)
@@ -586,17 +579,17 @@ impl SparseReconstruction {
 #[derive(Clone, Debug)]
 pub struct DenseReconstruction {
   pub(crate) partition: PartitionMarginalDense,
-  pub(crate) model: PartitionModel,
+  pub(crate) gtr: GTR,
   pub(crate) node_states: NodeMap<DenseNodeState>,
   pub(crate) edges: DenseMarginalEdges,
   pub(crate) layout: Option<PartitionLayout>,
 }
 
 impl DenseReconstruction {
-  pub(crate) fn seeded(partition: PartitionMarginalDense, model: impl Into<PartitionModel>) -> Self {
+  pub(crate) fn seeded(partition: PartitionMarginalDense, gtr: GTR) -> Self {
     Self {
       partition,
-      model: model.into(),
+      gtr,
       node_states: NodeMap::new(),
       edges: DenseMarginalEdges::default(),
       layout: None,
@@ -623,7 +616,7 @@ impl DenseReconstruction {
   pub(crate) fn reseeded(self) -> Self {
     Self {
       layout: self.layout,
-      ..Self::seeded(self.partition, self.model)
+      ..Self::seeded(self.partition, self.gtr)
     }
   }
 
@@ -637,7 +630,7 @@ impl DenseReconstruction {
   ) -> Result<(Self, RateChoice), Report> {
     let choice = estimate_gtr_rate(
       &self.partition,
-      self.model.gtr(),
+      &self.gtr,
       &self.node_states,
       graph,
       branch_lengths,
@@ -645,15 +638,16 @@ impl DenseReconstruction {
       cancel,
       log,
     )?;
-    let model = self.model.clone().with_mu(choice.mu)?;
-    Ok((self.with_model(model), choice))
+    let mut gtr = self.gtr.clone();
+    gtr.set_mu(choice.mu)?;
+    Ok((self.with_gtr(gtr), choice))
   }
 
   #[must_use]
-  pub(crate) fn with_model(self, model: PartitionModel) -> Self {
+  pub(crate) fn with_gtr(self, gtr: GTR) -> Self {
     Self {
       layout: self.layout,
-      ..Self::seeded(self.partition, model)
+      ..Self::seeded(self.partition, gtr)
     }
   }
 
@@ -663,7 +657,7 @@ impl DenseReconstruction {
     branch_lengths: &EdgeMap<f64>,
   ) -> Result<MutationCounts, Report> {
     self.partition.count_transitions(
-      self.model.gtr(),
+      &self.gtr,
       graph,
       branch_lengths,
       &self.node_states,
@@ -680,14 +674,14 @@ impl DenseReconstruction {
   ) -> Result<(Self, LogLh), Report> {
     let Self {
       partition,
-      model,
+      gtr,
       node_states,
       edges,
       layout,
     } = self;
     drop(node_states);
     drop(edges);
-    let update = partition.marginal_update(model.gtr(), graph, branch_lengths, &(), cancel)?;
+    let update = partition.marginal_update(&gtr, graph, branch_lengths, &(), cancel)?;
     let MarginalUpdate {
       node_states,
       edges,
@@ -696,7 +690,7 @@ impl DenseReconstruction {
     Ok((
       Self {
         partition,
-        model,
+        gtr,
         node_states,
         edges,
         layout,

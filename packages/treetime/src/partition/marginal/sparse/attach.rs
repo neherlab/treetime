@@ -100,7 +100,7 @@ pub(crate) fn optimize_insertion(
   insertion: &Insertion<'_>,
   lengths: AttachLengths,
 ) -> Result<(AttachLengths, LogLh), Report> {
-  let gtr = reconstruction.model.gtr();
+  let gtr = &reconstruction.gtr;
   let total_length = reconstruction.partition.total_length;
   let table = insertion_table(reconstruction, frame, insertion)?;
   let mut lengths = lengths;
@@ -158,7 +158,7 @@ fn insertion_matrices(reconstruction: &SparseReconstruction, lengths: AttachLeng
 /// The matrix $e^{Qt}$ of a branch of `length`, clamped as the marginal passes clamp it
 pub(crate) fn propagator(reconstruction: &SparseReconstruction, length: f64) -> Array2<f64> {
   let length = fix_branch_length(reconstruction.partition.total_length, length);
-  reconstruction.model.gtr().expQt(length)
+  reconstruction.gtr.expQt(length)
 }
 
 /// The sites of keyed messages in a frame, as `fn combine_keyed()` takes them, as a table: a row per listed site and

@@ -566,7 +566,7 @@ impl<'a> Walk<'a> {
           }),
       )
       .collect_vec();
-    let gtr = self.reconstruction.model.gtr();
+    let gtr = &self.reconstruction.gtr;
     combine_keyed(
       self.sequence(node),
       &self.reconstruction.partition.obs_nodes[&node],

@@ -5,7 +5,6 @@ pub mod gtr;
 pub mod infer_gtr;
 pub(crate) mod jc_distance;
 pub mod model_document;
-pub mod partition_model;
 pub mod refinement;
 pub mod shared_params;
 

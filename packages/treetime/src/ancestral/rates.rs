@@ -25,7 +25,7 @@ pub(crate) fn estimate_rates(
       if !estimated {
         return Ok(reconstruction);
       }
-      let center = reconstruction.model().gtr().mu();
+      let center = reconstruction.gtr().mu();
       let (reconstruction, choice) =
         reconstruction.with_estimated_rate(graph, branch_lengths, RateRangeEdge::Expand { center }, cancel, log)?;
       report_rate(label, choice, log);

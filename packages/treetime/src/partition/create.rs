@@ -3,7 +3,6 @@ use crate::cancel::Cancel;
 use crate::gtr::get_gtr::{GtrModel, log_gtr};
 use crate::gtr::gtr::GTR;
 use crate::gtr::infer_gtr::common::InferGtrOptions;
-use crate::gtr::partition_model::PartitionModel;
 use crate::partition::algo::infer_dense::infer_dense;
 use crate::partition::fitch::gtr_inference::{get_mutation_counts_fitch, gtr_from_inference, infer_gtr_fitch};
 use crate::partition::fitch::partition::PartitionFitch;
@@ -65,7 +64,7 @@ pub(crate) fn build_marginal_partitions(
     .collect::<Result<Vec<_>, Report>>()?;
   let gtrs = fit_models(&prepared, share_groups, graph, branch_lengths, log)?;
   izip!(prepared, gtrs)
-    .map(|(prepared, gtr)| prepared.seed(PartitionModel::new(gtr), graph))
+    .map(|(prepared, gtr)| prepared.seed(gtr, graph))
     .collect()
 }
 
@@ -234,7 +233,7 @@ impl<'a> PreparedPartition<'a> {
     }
   }
 
-  fn seed(self, model: PartitionModel, graph: &Graph) -> Result<MarginalReconstruction, Report> {
+  fn seed(self, model: GTR, graph: &Graph) -> Result<MarginalReconstruction, Report> {
     Ok(match self.data {
       PreparedData::Sparse(fitch) => {
         let (partition, node_states) = fitch.into_marginal_sparse(graph)?;
