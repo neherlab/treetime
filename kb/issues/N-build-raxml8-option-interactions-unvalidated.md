@@ -19,7 +19,7 @@ With `final_optimization: false` (`-F`) the run stops after the CAT searches; th
 
 ## Settings that RAxML 8 changes
 
-- **`invariable_sites` lowers `model_epsilon`**: with a share of invariable sites, RAxML 8 sets the model epsilon to 0.001 when it is larger (`axml.c#L13754-L13761`). A given `model_epsilon` above 0.001 has no effect, and the default 0.1 becomes 0.001. The doc comment of `invariable_sites` states it
+- **`invariable_sites` lowers `model_epsilon`**: with a share of invariable sites, RAxML 8 sets the model epsilon to 0.001 when it is larger (`axml.c#L13754-L13761`). A given `model_epsilon` above 0.001 has no effect, and the default 0.1 becomes 0.001
 - **`rate_optimizer: brent` with `jc`, `k80`, `hky`**: BFGS optimizes only the GTR rates (`optimizeModel.c#L3462`), so `rate_optimizer` has no effect with the other models
 
 ## Combinations that fail inside the call
@@ -40,4 +40,4 @@ From `include/tt_raxml8.h` of `build_phylo` and the RAxML 8 source:
 - **`thorough-spr`** (`-f T`): one start tree, searched with the radii 1 to 10, so `start_trees.count` and `spr_radius` have no effect
 - **`convergence_stop`** (`-D`) acts only on `rapid-hill-climbing`, `rapid-hill-climbing-no-cutoff`, and `random-order`
 
-The doc comments of these searches name the missing branch lengths. Whether the Newick reader and the commands after the build accept a tree without branch lengths is a check of the integration work.
+Whether the Newick reader and the commands after the build accept a tree without branch lengths is a check of the integration work.

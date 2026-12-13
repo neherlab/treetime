@@ -1,6 +1,6 @@
 # RAxML-NG never ends an ML search with the `rbs` topology search
 
-This is a defect of upstream RAxML-NG 2.0.4. The RAxML-NG archives of `binarylandia/build_phylo` patch it, so the `raxml-ng` method of TreeTime runs `topology: rbs` to the end. These archives are on the `main` branch of `build_phylo` and are not yet in a published release.
+This is a defect of upstream RAxML-NG 2.0.4. The RAxML-NG archives of `binarylandia/build_phylo` patch it, so the `raxml-ng` method of TreeTime runs `topology: rbs` to the end.
 
 ## Upstream defect
 
@@ -20,7 +20,7 @@ The upstream program thus never ends a search with `--opt-topology rbs`. There i
 
 ## Archive patch
 
-`patches/raxmlng/0010-rbs-random-state.patch` of `build_phylo` creates the random state also for `TopologyOptMethod::rapidBS`, with the seed of the rapid bootstrap (the request seed plus the worker id), and returns `TT_STATUS_OUT_OF_MEMORY` when the allocation fails. The patch keeps the ML defaults of the SPR cutoff and of the topologies kept per round; only the rapid bootstrap search sets 0.5 and 5. The doc comment of `RaxmlNgTopology::Rbs` in `packages/treetime/src/build/library_params/raxml_ng.rs` describes the upstream loop and the archive's random state.
+`patches/raxmlng/0010-rbs-random-state.patch` of `build_phylo` creates the random state also for `TopologyOptMethod::rapidBS`, with the seed of the rapid bootstrap (the request seed plus the worker id), and returns `TT_STATUS_OUT_OF_MEMORY` when the allocation fails. The patch keeps the ML defaults of the SPR cutoff and of the topologies kept per round; only the rapid bootstrap search sets 0.5 and 5.
 
 ## Remaining work
 
