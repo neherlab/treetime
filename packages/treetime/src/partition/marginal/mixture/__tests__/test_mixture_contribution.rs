@@ -10,12 +10,14 @@ mod tests {
     GAP_FREE, LONG_BRANCHES, MISSING_DATA,
   };
   use crate::pretty_assert_abs_diff_eq;
+  use crate::test_utils::{NUC_ALPHABET, sparse_log_lh_accuracy};
   use eyre::Report;
   use helpers::{Representation, mixture_set};
   use itertools::Itertools;
   use ndarray::Array1;
   use rstest::rstest;
   use treetime_graph::key_map::EdgeMap;
+  use treetime_primitives::Seq;
 
   #[rustfmt::skip]
   #[rstest]
@@ -56,7 +58,13 @@ mod tests {
       })
       .collect::<Result<Array1<f64>, Report>>()?;
 
-    pretty_assert_abs_diff_eq!(expected, actual, epsilon = 1e-8);
+    // Two full passes and one contribution, each with the fold error of a sparse pass
+    let sequences = alignment.iter().map(|(_, seq)| Seq::try_from_str(seq)).collect::<Result<Vec<_>, _>>()?;
+    let accuracy = match representation {
+      Representation::Dense => 0.0,
+      Representation::Sparse => 3.0 * sparse_log_lh_accuracy(&sequences, &NUC_ALPHABET),
+    };
+    pretty_assert_abs_diff_eq!(expected, actual, epsilon = 1e-8 + accuracy);
     Ok(())
   }
 

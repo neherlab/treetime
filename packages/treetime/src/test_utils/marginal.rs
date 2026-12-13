@@ -12,10 +12,12 @@ use crate::partition::marginal::dense::partition::PartitionMarginalDense;
 use crate::partition::marginal::reconstruction::{
   DenseReconstruction, MarginalReconstruction, ReconstructionRef, SparseReconstruction,
 };
+use crate::partition::marginal::sparse::message::FOLD_RELATIVE_TOL;
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::set::{PartitionSet, build_partition_set};
 use crate::partition::split::{SequenceInput, SplitInput};
 use crate::partition::storage::sparse::SparseNodeState;
+use crate::partition::variable_sites::variable_site_columns;
 use crate::progress::NoopProgress;
 use crate::seq::alignment::{
   AncestralInput, EdgeSeqInput, NodeSeqInput, SequenceSource, get_common_length_of_node_inputs, pair_leaf_sequences,
@@ -34,6 +36,7 @@ use treetime_graph::node_names::NodeNames;
 use treetime_io::fasta::fasta_read;
 use treetime_io::nwk::{NwkParse, nwk_read};
 use treetime_primitives::{AlignmentRecord, LogLh, Seq, seq};
+use treetime_utils::cast::ToF64Exact;
 
 pub(crate) static NUC_ALPHABET: LazyLock<Alphabet> = LazyLock::new(Alphabet::default);
 
@@ -111,6 +114,15 @@ pub(crate) fn make_nonuniform_gtr() -> Result<GTR, Report> {
     .mu(Mu::FromMatrix(1.0))
     .pi(array![0.2, 0.3, 0.15, 0.35])
     .build()
+}
+
+/// Accuracy to expect of a sparse log-likelihood, for comparison with a dense or a recomputed one. A fold changes the
+/// log-likelihood term of a site by at most `FOLD_RELATIVE_TOL`, and only where the leaves differ do the messages
+/// disagree enough for the change to reach that bound; the measured errors stay far below it.
+pub(crate) fn sparse_log_lh_accuracy<'a>(sequences: impl IntoIterator<Item = &'a Seq>, alphabet: &Alphabet) -> f64 {
+  let sequences = sequences.into_iter().collect_vec();
+  let length = sequences.first().map_or(0, |seq| seq.len());
+  FOLD_RELATIVE_TOL * variable_site_columns(length, &sequences, alphabet).len().to_f64_exact()
 }
 
 fn nuc_records(aln_str: &str) -> Result<Vec<AlignmentRecord>, Report> {
