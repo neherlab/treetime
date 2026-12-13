@@ -1,7 +1,10 @@
 #[cfg(test)]
 mod tests {
   use crate::branch_lengths::branch_lengths_or_zero;
+  use crate::gtr::get_gtr::{JC69Params, jc69};
+  use crate::gtr::gtr::GTR;
   use crate::optimize::likelihood::evaluate_partitions_log_lh_only;
+  use crate::partition::marginal::reconstruction::SparseReconstruction;
   use crate::partition::marginal::sparse::attach::{
     AttachLengths, KeyedMessage, KeyedSiteTable, edge_key_changes, outside_message,
   };
@@ -69,12 +72,13 @@ mod tests {
   #[rstest]
   fn test_reattach_at_the_own_place_gives_the_tree_likelihood(
     #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
+    #[values(Split::Whole, Split::CodonPositions)] split: Split,
   ) -> Result<(), Report> {
     let tree = Tree::new(TREE, case)?;
-    let (expected, reconstruction) = run_sparse_marginal(&tree.graph, &tree.branch_lengths, &tree.names, &tree.aln, make_nonuniform_gtr()?)?;
+    let (expected, parts) = split.reconstruct(&tree, &tree.branch_lengths)?;
     let lengths = branch_lengths_or_zero(&tree.branch_lengths);
     // The insertion combines messages of three folded passes
-    let accuracy = 3.0 * sparse_log_lh_accuracy(tree.aln.iter().map(|record| &record.seq), &NUC_ALPHABET);
+    let accuracy = 3.0 * split.accuracy(case)?;
 
     let mut reattached = 0;
     for edge in tree.graph.get_edges().map(|edge| edge.key()) {
@@ -84,7 +88,7 @@ mod tests {
         continue;
       }
       let params = WalkParams { max_radius: 0, drop: f64::INFINITY, optimize: 0 };
-      let regrafts = regraft_scores(&reconstruction, &tree.graph, &lengths, edge, params)?.regrafts;
+      let regrafts = regraft_scores(&parts, &tree.graph, &lengths, edge, params)?.regrafts;
       assert_eq!(regrafts.len(), 1);
       let actual = regrafts[0].log_lh;
       pretty_assert_abs_diff_eq!(expected, actual, epsilon = 1e-9 + accuracy);
@@ -118,11 +122,12 @@ mod tests {
   #[rstest]
   fn test_walk_scores_equal_the_regrafted_tree_likelihood(
     #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
+    #[values(Split::Whole, Split::CodonPositions)] split: Split,
   ) -> Result<(), Report> {
     let tree = Tree::new(TREE, case)?;
-    let (_, reconstruction) = run_sparse_marginal(&tree.graph, &tree.branch_lengths, &tree.names, &tree.aln, make_nonuniform_gtr()?)?;
+    let (_, parts) = split.reconstruct(&tree, &tree.branch_lengths)?;
     let lengths = branch_lengths_or_zero(&tree.branch_lengths);
-    let accuracy = sparse_log_lh_accuracy(tree.aln.iter().map(|record| &record.seq), &NUC_ALPHABET);
+    let accuracy = split.accuracy(case)?;
     let params = WalkParams { max_radius: usize::MAX, drop: f64::INFINITY, optimize: 0 };
 
     let mut regrafted = 0;
@@ -132,12 +137,12 @@ mod tests {
       if tree.graph.is_root(parent) || tree.graph.children_of(parent_node).count() != 2 {
         continue;
       }
-      for regraft in regraft_scores(&reconstruction, &tree.graph, &lengths, pruned, params)?.regrafts {
+      for regraft in regraft_scores(&parts, &tree.graph, &lengths, pruned, params)?.regrafts {
         if regraft.radius == 0 {
           continue;
         }
         let other = Tree::new(&regrafted_newick(&tree, &lengths, pruned, &regraft)?, case)?;
-        let (expected, _) = run_sparse_marginal(&other.graph, &other.branch_lengths, &other.names, &other.aln, make_nonuniform_gtr()?)?;
+        let (expected, _) = split.reconstruct(&other, &other.branch_lengths)?;
         // Each step of the walk combines folded messages once more
         let epsilon = 1e-9 + (regraft.radius + 3).to_f64_exact() * accuracy;
         pretty_assert_abs_diff_eq!(expected, regraft.log_lh, epsilon = epsilon);
@@ -152,11 +157,12 @@ mod tests {
   #[rstest]
   fn test_optimized_regrafts_improve_and_equal_the_regrafted_tree_likelihood(
     #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
+    #[values(Split::Whole, Split::CodonPositions)] split: Split,
   ) -> Result<(), Report> {
     let tree = Tree::new(TREE, case)?;
-    let (_, reconstruction) = run_sparse_marginal(&tree.graph, &tree.branch_lengths, &tree.names, &tree.aln, make_nonuniform_gtr()?)?;
+    let (_, parts) = split.reconstruct(&tree, &tree.branch_lengths)?;
     let lengths = branch_lengths_or_zero(&tree.branch_lengths);
-    let accuracy = sparse_log_lh_accuracy(tree.aln.iter().map(|record| &record.seq), &NUC_ALPHABET);
+    let accuracy = split.accuracy(case)?;
     let params = WalkParams { max_radius: usize::MAX, drop: f64::INFINITY, optimize: 3 };
 
     let mut optimized = 0;
@@ -166,25 +172,70 @@ mod tests {
       if tree.graph.is_root(parent) || tree.graph.children_of(parent_node).count() != 2 {
         continue;
       }
-      let scores = regraft_scores(&reconstruction, &tree.graph, &lengths, pruned, params)?;
+      let scores = regraft_scores(&parts, &tree.graph, &lengths, pruned, params)?;
       assert_eq!(scores.optimized[0].radius, 0);
       for regraft in &scores.optimized {
         let start = scores.regrafts.iter().find(|start| start.edge == regraft.edge).ok_or_else(|| make_report!("No start"))?;
         assert!(regraft.log_lh >= start.log_lh - 1e-9, "{} < {}", regraft.log_lh, start.log_lh);
         let other = Tree::new(&regrafted_newick(&tree, &lengths, pruned, regraft)?, case)?;
-        let (expected, _) = run_sparse_marginal(&other.graph, &other.branch_lengths, &other.names, &other.aln, make_nonuniform_gtr()?)?;
+        let (expected, _) = split.reconstruct(&other, &other.branch_lengths)?;
         let epsilon = 1e-9 + (regraft.radius + 3).to_f64_exact() * accuracy;
         pretty_assert_abs_diff_eq!(expected, regraft.log_lh, epsilon = epsilon);
 
         let (mut graph, mut moved) = (tree.graph.clone(), lengths.clone());
         apply_regraft(&mut graph, &mut moved, pruned, regraft)?;
         let moved = moved.iter().map(|(edge, &length)| (edge, Some(length))).collect();
-        let (applied, _) = run_sparse_marginal(&graph, &moved, &tree.names, &tree.aln, make_nonuniform_gtr()?)?;
+        let applied = Tree { graph, branch_lengths: moved, ..Tree::new(TREE, case)? };
+        let (applied, _) = split.reconstruct(&applied, &applied.branch_lengths)?;
         pretty_assert_abs_diff_eq!(expected, applied, epsilon = 1e-9);
         optimized += 1;
       }
     }
     assert_eq!(optimized, 40);
+    Ok(())
+  }
+
+  #[rustfmt::skip]
+  #[rstest]
+  fn test_walk_over_partitions_of_one_model_equals_the_walk_over_the_whole(
+    #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
+  ) -> Result<(), Report> {
+    // Sites are independent, so dividing them into partitions under one model leaves every likelihood and every
+    // optimal length as it is, up to the fold of each partition
+    let tree = Tree::new(TREE, case)?;
+    let (whole_log_lh, whole) = Split::Whole.reconstruct(&tree, &tree.branch_lengths)?;
+    let (split_log_lh, split) = Split::CodonPositionsOneModel.reconstruct(&tree, &tree.branch_lengths)?;
+    let lengths = branch_lengths_or_zero(&tree.branch_lengths);
+    let accuracy = Split::Whole.accuracy(case)? + Split::CodonPositionsOneModel.accuracy(case)?;
+    pretty_assert_abs_diff_eq!(whole_log_lh, split_log_lh, epsilon = 1e-9 + accuracy);
+    let params = WalkParams { max_radius: usize::MAX, drop: f64::INFINITY, optimize: 3 };
+
+    let mut compared = 0;
+    for pruned in tree.graph.get_edges().map(|edge| edge.key()) {
+      let (parent, _) = tree.graph.edge_endpoints(pruned)?;
+      let parent_node = tree.graph.get_node(parent).ok_or_else(|| make_report!("No parent"))?;
+      if tree.graph.is_root(parent) || tree.graph.children_of(parent_node).count() != 2 {
+        continue;
+      }
+      let expected = regraft_scores(&whole, &tree.graph, &lengths, pruned, params)?;
+      let actual = regraft_scores(&split, &tree.graph, &lengths, pruned, params)?;
+      assert_eq!(expected.regrafts.len(), actual.regrafts.len());
+      for (expected, actual) in izip!(&expected.regrafts, &actual.regrafts) {
+        assert_eq!((expected.edge, expected.radius), (actual.edge, actual.radius));
+        let epsilon = 1e-9 + (expected.radius + 3).to_f64_exact() * accuracy;
+        pretty_assert_abs_diff_eq!(expected.log_lh, actual.log_lh, epsilon = epsilon);
+        compared += 1;
+      }
+      // The same best places, equally good at their optimised lengths; a length on which the likelihood is flat (near
+      // zero, or an arm without data) may differ
+      assert_eq!(expected.optimized.len(), actual.optimized.len());
+      for (expected, actual) in izip!(&expected.optimized, &actual.optimized) {
+        assert_eq!(expected.edge, actual.edge);
+        let epsilon = 1e-9 + (expected.radius + 3).to_f64_exact() * accuracy;
+        pretty_assert_abs_diff_eq!(expected.log_lh, actual.log_lh, epsilon = epsilon);
+      }
+    }
+    assert_eq!(compared, 92);
     Ok(())
   }
 
@@ -297,6 +348,84 @@ mod tests {
       }
       .node(root)
     ))
+  }
+
+  /// How the sites of a case are divided into partitions, each with its own model
+  #[derive(Clone, Copy, Debug)]
+  enum Split {
+    /// One partition under the non-uniform GTR
+    Whole,
+    /// Codon positions 1 and 2 under the non-uniform GTR, and position 3 under JC69 at 2.5 times the rate
+    CodonPositions,
+    /// Codon positions 1 and 2, and position 3, both under the non-uniform GTR
+    CodonPositionsOneModel,
+  }
+
+  impl Split {
+    /// The sites and the model of each partition
+    fn parts(self) -> Result<Vec<(fn(usize) -> bool, GTR)>, Report> {
+      Ok(match self {
+        Self::Whole => vec![(|_| true, make_nonuniform_gtr()?)],
+        Self::CodonPositions => {
+          let mut third = jc69(JC69Params::default())?;
+          third.set_mu(2.5)?;
+          vec![
+            (|pos| pos % 3 != 2, make_nonuniform_gtr()?),
+            (|pos| pos % 3 == 2, third),
+          ]
+        },
+        Self::CodonPositionsOneModel => {
+          vec![
+            (|pos| pos % 3 != 2, make_nonuniform_gtr()?),
+            (|pos| pos % 3 == 2, make_nonuniform_gtr()?),
+          ]
+        },
+      })
+    }
+
+    /// The sparse reconstruction of each partition on `tree` at `branch_lengths`, and their summed log-likelihood
+    fn reconstruct(
+      self,
+      tree: &Tree,
+      branch_lengths: &EdgeMap<Option<f64>>,
+    ) -> Result<(f64, Vec<SparseReconstruction>), Report> {
+      let mut total = 0.0;
+      let mut parts = vec![];
+      for (sites, gtr) in self.parts()? {
+        let aln = tree.aln.iter().map(|record| columns(record, sites)).collect_vec();
+        let (log_lh, part) = run_sparse_marginal(&tree.graph, branch_lengths, &tree.names, &aln, gtr)?;
+        total += log_lh;
+        parts.push(part);
+      }
+      Ok((total, parts))
+    }
+
+    /// The accuracy of the sparse log-likelihood of `case`, summed over the partitions
+    fn accuracy(self, case: Case) -> Result<f64, Report> {
+      let records = Tree::new(TREE, case)?.aln;
+      Ok(
+        self
+          .parts()?
+          .into_iter()
+          .map(|(sites, _)| {
+            let aln = records.iter().map(|record| columns(record, sites)).collect_vec();
+            sparse_log_lh_accuracy(aln.iter().map(|record| &record.seq), &NUC_ALPHABET)
+          })
+          .sum(),
+      )
+    }
+  }
+
+  /// The columns of `record` at the positions `sites` selects
+  fn columns(record: &AlignmentRecord, sites: fn(usize) -> bool) -> AlignmentRecord {
+    let seq = record
+      .seq
+      .iter()
+      .enumerate()
+      .filter(|&(pos, _)| sites(pos))
+      .map(|(_, &state)| state)
+      .collect();
+    AlignmentRecord { seq, ..record.clone() }
   }
 
   struct Tree {
