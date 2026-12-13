@@ -14,3 +14,4 @@ pub(crate) mod reconstruct;
 pub(crate) mod reroot;
 pub(crate) mod sequences;
 pub(crate) mod transition_counts;
+pub(crate) mod walk;
