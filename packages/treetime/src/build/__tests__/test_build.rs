@@ -3,7 +3,9 @@ mod tests {
   use crate::alphabet::alphabet::Alphabet;
   use crate::build::build_tree::{TreeBuildProvenance, TreeBuildRequest, build_tree};
   use crate::build::error::TreeBuildError;
-  use crate::build::library_params::{CmapleArgs, FasttreeArgs, IqtreeArgs};
+  use crate::build::library_params::cmaple::CmapleArgs;
+  use crate::build::library_params::fasttree::FasttreeArgs;
+  use crate::build::library_params::iqtree::IqtreeArgs;
   use crate::build::method::{MethodArgs, MethodParams};
   use crate::build::monitor::Phase;
   use crate::build::nj::neighbor_joining;

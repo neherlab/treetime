@@ -1,12 +1,13 @@
 use crate::build::error::TreeBuildError;
-use crate::build::library_params::LibraryInput;
+use crate::build::library_params::input::{LibraryInput, LibraryOutgroup};
 use crate::build::method::{BuildMethod, available_methods};
 use crate::cancel::Cancel;
 use crate::error::OperationError;
+use crate::o;
 use crate::progress::{LogLevel, LogSink, StageSink};
 use crate::{progress_info, progress_log};
 use eyre::Report;
-use itertools::Itertools;
+use itertools::{Itertools, chain};
 use regex::{Captures, Regex};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -37,10 +38,15 @@ pub(crate) fn build_with_library(
   let LibraryRun {
     method,
     library,
-    input: LibraryInput { model, options },
+    input: LibraryInput {
+      model,
+      options,
+      outgroup,
+    },
     seed,
   } = run;
-  let library_seed = library.seed_bound().map_or(seed, |bound| seed % bound);
+  let options = chain!(options, outgroup_options(outgroup, names)?).collect_vec();
+  let library_seed = library.library_seed(seed);
   let requested = rayon::current_num_threads();
   let request = Request {
     names: (0..names.len()).map(generated_name).collect(),
@@ -98,6 +104,27 @@ pub(crate) struct LibraryTree {
   pub(crate) version: String,
   pub(crate) library_seed: Option<u64>,
   pub(crate) threads: usize,
+}
+
+fn outgroup_options(outgroup: Option<LibraryOutgroup>, names: &[String]) -> Result<Vec<String>, OperationError> {
+  let Some(LibraryOutgroup { flag, samples }) = outgroup else {
+    return Ok(vec![]);
+  };
+  let generated = samples
+    .iter()
+    .map(|sample| {
+      names
+        .iter()
+        .position(|name| name == sample)
+        .map(generated_name)
+        .ok_or_else(|| {
+          OperationError::InvalidParams(make_report!(
+            "The outgroup names the sample '{sample}', which is not in the alignment"
+          ))
+        })
+    })
+    .collect::<Result<Vec<_>, _>>()?;
+  Ok(vec![o!(flag), generated.join(",")])
 }
 
 fn generated_name(index: usize) -> String {

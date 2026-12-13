@@ -1,9 +1,10 @@
 #[cfg(test)]
 mod tests {
-  use crate::build::library_params::{
-    CmapleArgs, FasttreeArgs, FasttreeCat, FasttreeModel, FasttreeRates, IqtreeArgs, IqtreeModel, IqtreePreset,
-    IqtreeRates, IqtreeStop, IqtreeSubstitution, LibraryInput, RateCategories,
-  };
+  use crate::build::library_params::cmaple::CmapleArgs;
+  use crate::build::library_params::fasttree::{FasttreeArgs, FasttreeCat, FasttreeModel, FasttreeRates};
+  use crate::build::library_params::input::LibraryInput;
+  use crate::build::library_params::iqtree::{IqtreeArgs, IqtreeModel, IqtreePreset, IqtreeStop};
+  use crate::build::library_params::model::{DnaSubstitution, RateCategories, SiteRates};
   use crate::build::resolve::resolve_params;
   use crate::{o, vec_of_owned};
   use pretty_assertions::assert_eq;
@@ -24,10 +25,10 @@ mod tests {
     IqtreeArgs {
       preset: Some(IqtreePreset::Full),
       model: Some(IqtreeModel {
-        substitution: IqtreeSubstitution::Tim2e,
+        substitution: DnaSubstitution::Tim2e,
         empirical_frequencies: true,
         invariable_sites: true,
-        rates: IqtreeRates::FreeRate(RateCategories { categories: 5 }),
+        rates: SiteRates::FreeRate(RateCategories { categories: 5 }),
       }),
       polytomies: Some(true),
       ..IqtreeArgs::default()
@@ -36,7 +37,7 @@ mod tests {
   )]
   #[case::gamma_rates(
     IqtreeArgs {
-      model: Some(IqtreeModel { rates: IqtreeRates::Gamma(RateCategories::default()), ..IqtreeModel::default() }),
+      model: Some(IqtreeModel { rates: SiteRates::Gamma(RateCategories::default()), ..IqtreeModel::default() }),
       ..IqtreeArgs::default()
     },
     ("GTR+G4", vec_of_owned!["-ninit", "2", "-n", "2", "--epsilon", "0.05"])
@@ -47,6 +48,7 @@ mod tests {
     let expected = LibraryInput {
       model: o!(model),
       options,
+      outgroup: None,
     };
     assert_eq!(expected, params.library_input());
   }
@@ -71,7 +73,11 @@ mod tests {
   #[trace]
   fn test_fasttree_library_input(#[case] args: FasttreeArgs, #[case] options: Vec<String>) {
     let params = resolve_params(&args).params;
-    let expected = LibraryInput { model: o!(""), options };
+    let expected = LibraryInput {
+      model: o!(""),
+      options,
+      outgroup: None,
+    };
     assert_eq!(expected, params.library_input());
   }
 
@@ -81,6 +87,7 @@ mod tests {
     let expected = LibraryInput {
       model: o!("GTR"),
       options: vec![],
+      outgroup: None,
     };
     assert_eq!(expected, params.library_input());
   }

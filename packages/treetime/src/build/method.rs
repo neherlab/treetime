@@ -1,7 +1,6 @@
-use crate::build::library_params::{
-  CmapleArgs, CmapleParams, CmaplePreset, FasttreeArgs, FasttreeParams, FasttreePreset, IqtreeArgs, IqtreeParams,
-  IqtreePreset,
-};
+use crate::build::library_params::cmaple::{CmapleArgs, CmapleParams, CmaplePreset};
+use crate::build::library_params::fasttree::{FasttreeArgs, FasttreeParams, FasttreePreset};
+use crate::build::library_params::iqtree::{IqtreeArgs, IqtreeParams, IqtreePreset};
 use crate::build::params::{
   InvalidBuildParam, NativeNjArgs, NativeNjParams, NativeParsimonyArgs, NativeParsimonyParams, NativePreset,
 };
