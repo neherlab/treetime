@@ -9,7 +9,7 @@ The marginal reconstruction raises every branch to a floor in the unit of the in
 - **Measured effect**: small on the bundled data. On the time trees of `timetree` runs with seed 42, the estimated μ reconstructs 4265 substitutions on `data/dengue/20` and 1228 on `data/ebola/362`, against 4268 and 1228 on their divergence trees ([kb/algo/gtr.md](../algo/gtr.md#rate-estimation-in-ancestral-and-homoplasy))
 
 > [!IMPORTANT]
-> **Decision required.** Apply the floor in expected substitutions, as max(b, floor / μ) per partition, so that it is the same number of substitutions at every tree scale, or keep it in the unit of the tree. The change needs a design for gamma categories (the reconstruction passes see only the category rate, not the partition μ), a rule for a given μ = 0, and approval of new values in the mugration golden masters, because many branches of their divergence trees lie below the floor.
+> **Decision required.** Apply the floor in expected substitutions, as max(b, floor / μ) per partition, so that it is the same number of substitutions at every tree scale, or keep it in the unit of the tree. The change needs a rule for a given μ = 0 and approval of new values in the mugration golden masters, because many branches of their divergence trees lie below the floor.
 
 ## Validation
 

@@ -18,7 +18,7 @@ The positions where the keys of two nodes can differ are the union of `fn edge_k
 - It stops beyond `max_radius` edges, and does not go past an edge that scores more than `drop` below the best score so far.
 - The `optimize` best places are scored again at the lengths that maximise their likelihood (below), after the place the subtree was pruned from, so that a move is judged against an optimised stay.
 
-The parent of the pruned subtree must not be the root and must have one other child. The walk takes one reconstruction with one substitution model; a rate mixture is refused.
+The parent of the pruned subtree must not be the root and must have one other child. The walk takes one reconstruction with one substitution model.
 
 `fn apply_regraft()` moves the subtree to a scored place: the edge into the parent's other child joins the grandparent and that child at the summed length, the edge into the parent moves to the parent end of the target edge, and the target edge hangs from the parent. No node or edge is created or removed.
 

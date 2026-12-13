@@ -40,7 +40,7 @@ Study v0's `treeanc.infer_gtr(site_specific=True)` path for the inference-to-tra
 
 ## Related
 
-- [kb/decisions/discrete-gamma-rate-variation.md](../decisions/discrete-gamma-rate-variation.md) - rate variation across sites with one shared rate matrix (discrete gamma)
+- [kb/decisions/remove-discrete-gamma-rate-variation.md](../decisions/remove-discrete-gamma-rate-variation.md) - no discrete gamma rate variation; partitions model rate differences between sites
 - [kb/algo/unimplemented.md](../algo/unimplemented.md) - site-specific GTR in v0
 
 ## References

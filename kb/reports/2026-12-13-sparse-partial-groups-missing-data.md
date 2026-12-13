@@ -28,7 +28,7 @@ Lassa keeps many groups (up to 126 per node, 625 ranges) and gains nothing in ti
 
 ## Bookkeeping that the groups need
 
-Counts, the pairing of the groups of the two messages of an edge, the division in the forward pass with its log-likelihood correction, and the mixture exception are described in [kb/algo/ancestral.md](../algo/ancestral.md) under "Partial groups" and "Forward pass". `fn fixed_pairs()` ignores overlaps of the groups of the two messages of an edge; the size of that approximation was not measured.
+Counts, the pairing of the groups of the two messages of an edge, and the division in the forward pass with its log-likelihood correction are described in [kb/algo/ancestral.md](../algo/ancestral.md) under "Partial groups" and "Forward pass". `fn fixed_pairs()` ignores overlaps of the groups of the two messages of an edge; the size of that approximation was not measured.
 
 ## Fold at the own node
 

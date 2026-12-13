@@ -4,7 +4,7 @@ The sparse marginal passes store a site explicitly only where its profile differ
 
 $$\left|\ln\frac{\max(p_i, 0) + f}{\max(q_i, 0) + f}\right| \le \tau, \qquad \tau = 10^{-3}\ (\texttt{FOLD\_RELATIVE\_TOL}),\quad f = 10^{-12}\ (\texttt{FOLD\_FLOOR}).$$
 
-The same rule applies in the backward pass, in the forward pass, and in `fn combine_keyed()` of the subtree attachment. The floor keeps rounding noise in probabilities near zero from counting as a difference and guards against small negative values. The mixture grouping in [packages/treetime/src/partition/marginal/mixture/sparse.rs](../../packages/treetime/src/partition/marginal/mixture/sparse.rs) keeps its own absolute tolerance of $10^{-4}$.
+The same rule applies in the backward pass, in the forward pass, and in `fn combine_keyed()` of the subtree attachment. The floor keeps rounding noise in probabilities near zero from counting as a difference and guards against small negative values.
 
 ## Replaced rule
 

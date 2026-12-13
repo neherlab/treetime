@@ -88,7 +88,7 @@ After finding optimal root position `x*`:
 
 ## Site-Specific GTR (Full)
 
-Extension of GTR where equilibrium frequencies vary per alignment site, requiring per-site eigendecomposition. Standard GTR uses `Pi[n_states]`; full site-specific GTR extends to `Pi[n_states, seq_len]`. More expensive than discrete gamma rate variation (`--gamma-categories`, [kb/decisions/discrete-gamma-rate-variation.md](../decisions/discrete-gamma-rate-variation.md)), which shares one eigendecomposition across sites, because the eigenvectors change per site.
+Extension of GTR where equilibrium frequencies vary per alignment site, requiring per-site eigendecomposition. Standard GTR uses `Pi[n_states]`; full site-specific GTR extends to `Pi[n_states, seq_len]`. More expensive than a partition with one rate matrix for all its sites, because the eigenvectors change per site.
 
 Known issue: [kb/issues/M-gtr-site-specific-model-not-implemented.md](../issues/M-gtr-site-specific-model-not-implemented.md).
 
