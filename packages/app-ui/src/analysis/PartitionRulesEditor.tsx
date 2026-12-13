@@ -21,7 +21,6 @@ import Trash from "~icons/lucide/trash-2";
 
 import { type FieldProblem, hasFieldProblem, type ItemCoding, ruleProblems } from "../settings/alignmentItems";
 import { commandSettings } from "../settings/catalog";
-import { isNumber } from "../settings/json";
 import { ruleList } from "../settings/partitionModes";
 import {
   AXIS_CHOICES,
@@ -41,7 +40,6 @@ import {
 import { CdsPicker } from "./CdsPicker";
 import { LabelListBox, LabelPopover } from "./LabelPopover";
 import { ListTextInput } from "./ListTextInput";
-import { NumberInput } from "./NumberInput";
 import { PartitionViewContext, ruleStatus } from "./partitionView";
 
 const RULE_KINDS: readonly { kind: RuleKind; label: string }[] = [
@@ -502,15 +500,6 @@ function ModelControls({
     update(rest);
   }, [rule, update]);
 
-  const onGamma = useCallback(
-    (next: number | string | undefined) => {
-      const { gamma_categories: _gamma, ...rest } = rule;
-
-      update(isNumber(next) && Number.isInteger(next) && next >= 1 ? { ...rest, gamma_categories: next } : rest);
-    },
-    [rule, update],
-  );
-
   return (
     <div className="flex items-center gap-1">
       <NativeSelect size="sm" aria-label={`Model of ${label}`} value={rule.model ?? RUN_MODEL} onChange={onModel}>
@@ -521,13 +510,6 @@ function ModelControls({
           </NativeSelectOption>
         ))}
       </NativeSelect>
-      <NumberInput
-        aria-label={`Gamma rate categories of ${label}`}
-        placeholder="Run gamma"
-        value={rule.gamma_categories}
-        onValueChange={onGamma}
-        className="h-7 w-24 font-mono text-xs"
-      />
       <ListTextInput
         aria-label={`Model parameters of ${label}`}
         placeholder={rule.model_params === undefined ? "Run model parameters" : "No model parameters"}

@@ -1,5 +1,4 @@
 use crate::alphabet::alphabet::Alphabet;
-use crate::gtr::gamma::NO_RATE_VARIATION;
 use crate::gtr::get_gtr::{GtrModel, GtrModelName};
 use crate::partition::resolve::{
   AlignmentLabel, AlignmentRules, PartitionLayout, PartitionPlan, RuleResolution, RunDefaults, resolve_rules,
@@ -9,7 +8,6 @@ use crate::seq::alignment::{NodeSeqInput, SequenceSource};
 use eyre::Report;
 use itertools::{Itertools, izip};
 use std::iter::repeat_with;
-use std::num::NonZeroUsize;
 use std::path::PathBuf;
 use treetime_graph::key_map::NodeMap;
 use treetime_utils::fmt::string::counted;
@@ -36,7 +34,6 @@ impl SequenceInput {
       &items,
       &RunDefaults {
         model: model.clone(),
-        gamma_categories: NO_RATE_VARIATION,
         alphabet: alignments.first().map(|alignment| alignment.alphabet.name()),
       },
     )?;
@@ -63,21 +60,11 @@ impl SequenceInput {
     let (layouts, models): (Vec<_>, Vec<_>) = self
       .partitions
       .into_iter()
-      .map(
-        |PartitionPlan {
-           layout,
-           model,
-           gamma_categories,
-         }| (layout, (model, gamma_categories)),
-      )
+      .map(|PartitionPlan { layout, model }| (layout, model))
       .unzip();
     let SplitAlignments { alignments, partitions } = split_alignments(self.alignments, layouts)?;
     let partitions = izip!(partitions, models)
-      .map(|(data, (model, gamma_categories))| SplitPartition {
-        data,
-        model,
-        gamma_categories,
-      })
+      .map(|(data, model)| SplitPartition { data, model })
       .collect();
     Ok(SplitInput {
       alignments,
@@ -148,7 +135,6 @@ impl SplitInput {
 pub(crate) struct SplitPartition {
   pub(crate) data: PartitionData,
   pub(crate) model: GtrModel,
-  pub(crate) gamma_categories: NonZeroUsize,
 }
 
 pub(crate) struct SplitAlignments {

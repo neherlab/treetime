@@ -12,7 +12,7 @@ use crate::partition::marginal::sparse::message::{
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::reconstruct::map_state;
 use crate::partition::storage::sparse::{
-  FixedProfiles, SiteScales, SparseEdgeBackward, SparseEdgeForward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
+  FixedProfiles, SparseEdgeBackward, SparseEdgeForward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
   SparseSeqDistribution,
 };
 use crate::partition::storage::var_pos_map::VarPosMap;
@@ -183,7 +183,6 @@ impl SparseForwardPass<'_> {
       &sites,
       alphabet,
       None,
-      None,
       POSTERIOR_FOLD_EPS,
     )?;
     node.profile = profile;
@@ -261,7 +260,6 @@ fn compute_msg_to_child(
     variable: VarPosMap::with_capacity(sites.len()),
     fixed: FixedProfiles::default(),
     log_lh: forward_log_lh_remove_child(parent.profile.log_lh, backward.msg_from_child.log_lh),
-    scales: SiteScales::default(),
   };
   let mut delta_ll = LogLh::ZERO;
   let mut removed = AsciiTable::<usize>::default();

@@ -25,9 +25,7 @@ use crate::commands::shared::required::{missing_required_args, missing_required_
 use crate::commands::shared::reroot::{RerootArgs, RerootTarget, RootingArgs};
 use crate::commands::shared::seed::SeedArgs;
 use crate::commands::shared::sequence_inputs::{MissingSequenceArgs, SequenceInputs, missing_leaf_limit};
-use crate::commands::shared::site_model::{
-  SiteModel, SiteModelArgs, has_rate_variation, site_model, site_model_marginal_only_settings,
-};
+use crate::commands::shared::site_model::{SiteModel, SiteModelArgs, site_model, site_model_marginal_only_settings};
 use crate::commands::shared::tip_sequences::{ImputeMissingDataArgs, TipSequenceArgs};
 use crate::commands::shared::topology_order_args::{TopologyOrder, TopologyOrderArgs};
 use crate::commands::shared::tree_builder::{BuildTreeArgs, MISSING_TREE_TIP};
@@ -76,8 +74,6 @@ pub const SKYLINE_STIFFNESS_DEFAULT: f64 = 2.0;
 pub const COALESCENT_CONFIDENCE_DEFAULT: f64 = 2.0;
 
 pub const GEN_PER_YEAR_DEFAULT: f64 = 50.0;
-
-const RULE_RATE_VARIATION: &str = "alignment";
 
 #[derive(Debug, Clone)]
 pub struct TreetimeTimetreeArgs {
@@ -208,13 +204,8 @@ impl TryFrom<TreetimeTimetreeArgsRaw> for TreetimeTimetreeArgs {
       )?;
     }
     let alignment_count = alignment.len();
-    let marginal_only_settings = timetree_marginal_only_settings(
-      &representation,
-      &partition_rates_args,
-      &site_model_args,
-      &ambiguity,
-      &items,
-    );
+    let marginal_only_settings =
+      timetree_marginal_only_settings(&representation, &partition_rates_args, &site_model_args, &ambiguity);
     check_marginal_only_settings(&marginal_only_settings, branch_length_mode, alignment_count > 0)?;
     let output_settings = timetree_output_settings(
       branch_length_mode,
@@ -376,18 +367,11 @@ fn timetree_marginal_only_settings(
   partition_rates: &PartitionRatesArgs,
   site_model: &SiteModelArgs,
   ambiguity: &TimetreeAmbiguityArgs,
-  items: &[PartitionItem],
 ) -> Vec<&'static str> {
-  let rule_rate_variation = items
-    .iter()
-    .filter_map(|item| item.rules.as_deref())
-    .flatten()
-    .any(|rule| has_rate_variation(rule.gamma_categories));
   [
     ("representation", representation.representation.is_some()),
     ("partition_rates", partition_rates.partition_rates.is_some()),
     ("ambiguity_threshold", ambiguity.ambiguity_threshold.is_some()),
-    (RULE_RATE_VARIATION, rule_rate_variation),
   ]
   .into_iter()
   .chain(site_model_marginal_only_settings(site_model))
@@ -514,12 +498,7 @@ pub(crate) fn check_branch_length_settings(
   resolved: &ResolvedBranchLengthMode,
 ) -> Result<(), Report> {
   for setting in marginal_only_settings {
-    let subject = if *setting == RULE_RATE_VARIATION {
-      o!("`gamma_categories` above 1 in a partition rule of --alignment")
-    } else {
-      setting_flag(setting)
-    };
-    resolved.require_marginal(&[setting], &subject)?;
+    resolved.require_marginal(&[setting], &setting_flag(setting))?;
   }
   Ok(())
 }

@@ -5,7 +5,6 @@ mod tests {
   use crate::cancel::NoopCancel;
   use crate::clock::clock_model::ClockModel;
   use crate::clock::date_constraints::DateConstraints;
-  use crate::gtr::gamma::NO_RATE_VARIATION;
   use crate::gtr::get_gtr::{GtrModel, JC69Params};
   use crate::partition::create::{Representation, build_marginal_partition};
   use crate::partition::rate_rule::RateRule;
@@ -198,7 +197,6 @@ mod tests {
           Representation::Dense,
           &GtrModel::JC69(JC69Params::default()),
           RateRule::Unit,
-          NO_RATE_VARIATION,
           &graph,
           alphabet,
           leaf_seq_inputs(&graph, &names, aln),

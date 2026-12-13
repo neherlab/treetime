@@ -1,8 +1,7 @@
 use crate::alphabet::alphabet::{Alphabet, AlphabetName};
-use crate::gtr::gamma::{GammaRates, NO_RATE_VARIATION};
 use crate::gtr::get_gtr::{
-  AlignmentModel, BranchLengthUnit, ClockOutput, GammaOutput, GivenModel, GtrModel, GtrModelName, ModelEntry,
-  ModelOutput, SequenceModel,
+  AlignmentModel, BranchLengthUnit, ClockOutput, GivenModel, GtrModel, GtrModelName, ModelEntry, ModelOutput,
+  SequenceModel,
 };
 use crate::gtr::gtr::GTR;
 use crate::gtr::partition_model::PartitionModel;
@@ -17,7 +16,6 @@ use eyre::{Report, WrapErr};
 use itertools::{Itertools, izip};
 use ndarray::Array2;
 use std::collections::BTreeSet;
-use std::num::NonZeroUsize;
 use treetime_graph::key_map::EdgeMap;
 use treetime_utils::fmt::string::counted;
 
@@ -96,7 +94,6 @@ impl DocumentModels {
       &items,
       &RunDefaults {
         model: GtrModel::Infer,
-        gamma_categories: NO_RATE_VARIATION,
         alphabet,
       },
     )
@@ -113,10 +110,6 @@ impl DocumentModels {
     let plans = izip!(1.., plans, &sources)
       .map(|(number, plan, &source)| {
         let partition = &self.partitions[source];
-        let categories = partition.model.categories();
-        let gamma_categories = NonZeroUsize::new(categories).ok_or_else(|| {
-          make_internal_report!("Partition {} has {categories} gamma rate categories", partition.number)
-        })?;
         Ok(PartitionPlan {
           layout: PartitionLayout {
             number,
@@ -124,7 +117,6 @@ impl DocumentModels {
             ..plan.layout
           },
           model: partition.given_model(),
-          gamma_categories,
         })
       })
       .collect::<Result<_, Report>>()?;
@@ -308,20 +300,18 @@ fn document_partition(model: SequenceModel, alphabet: &Alphabet) -> Result<Docum
     site_ranges,
     states,
     model,
-    gamma,
     ..
   } = model;
   check_states(&states, model.n_states, alphabet)?;
   check_exchange_rates(&model.w)?;
   let gtr = GTR::from_normalized(model.n_states, model.mu, model.w, model.pi)?;
-  let gamma = gamma_rates(gamma)?;
   Ok(DocumentPartition {
     number: partition,
     name,
     alignment,
     site_ranges,
     model_name: model.model_name,
-    model: PartitionModel::new(gtr, gamma),
+    model: PartitionModel::new(gtr),
   })
 }
 
@@ -363,7 +353,6 @@ impl DocumentPartition {
       name,
       selection: RuleSelection::Sites(self.site_ranges.clone()),
       model: None,
-      gamma_categories: None,
     })
   }
 }
@@ -418,31 +407,4 @@ fn check_exchange_rates(w: &Array2<f64>) -> Result<(), Report> {
     );
   }
   Ok(())
-}
-
-fn gamma_rates(gamma: Option<GammaOutput>) -> Result<GammaRates, Report> {
-  let Some(GammaOutput {
-    categories,
-    shape,
-    rates,
-  }) = gamma
-  else {
-    return Ok(GammaRates::default());
-  };
-  if categories < 2 {
-    return make_error!(
-      "A `gamma` entry needs at least 2 categories, got {categories}; a partition without rate variation has no `gamma` entry"
-    );
-  }
-  let expected = GammaRates::new(categories, shape).wrap_err("In the `gamma` entry")?;
-  let same_rates = rates.len() == expected.rates().len()
-    && izip!(&rates, expected.rates()).all(|(stored, computed)| stored.to_bits() == computed.to_bits());
-  if !same_rates {
-    return make_error!(
-      "The `gamma.rates` [{}] differ from the rates [{}] of {categories} categories with shape {shape}",
-      rates.iter().join(", "),
-      expected.rates().iter().join(", ")
-    );
-  }
-  Ok(expected)
 }

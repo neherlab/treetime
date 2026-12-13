@@ -3,7 +3,7 @@ use crate::make_internal_report;
 use crate::partition::marginal::posterior_states::most_likely_state;
 use crate::partition::marginal::shared::normalize::divide_out_value;
 use crate::partition::marginal::sparse::candidate_sites::CandidateSites;
-use crate::partition::storage::sparse::{FixedProfiles, INLINE_STATES, SiteProfile, SiteScales, SparseSeqDistribution};
+use crate::partition::storage::sparse::{FixedProfiles, INLINE_STATES, SiteProfile, SparseSeqDistribution};
 use crate::partition::storage::var_pos_map::VarPosMap;
 use crate::seq::composition::Composition;
 use eyre::Report;
@@ -11,7 +11,7 @@ use itertools::izip;
 use ndarray::linalg::general_mat_vec_mul;
 use ndarray::{Array1, Array2, ArrayViewMut1, aview_mut1, aview1};
 use smallvec::{SmallVec, smallvec};
-use treetime_primitives::{AsciiChar, LogLh, Seq};
+use treetime_primitives::{AsciiChar, LogLh};
 use treetime_utils::array::ndarray::is_max_above;
 use treetime_utils::array::softmax_with_log_norm::softmax_with_log_norm_inplace;
 use treetime_utils::cast::ToF64Exact;
@@ -25,7 +25,6 @@ pub(crate) fn combine_messages(
   sites: &CandidateSites,
   alphabet: &Alphabet,
   gtr_weight: Option<&Array1<f64>>,
-  scale_inputs: Option<ScaleInputs<'_>>,
   fold_eps: f64,
 ) -> Result<SparseSeqDistribution, Report> {
   let n_states = alphabet.n_canonical();
@@ -33,7 +32,6 @@ pub(crate) fn combine_messages(
     variable: VarPosMap::with_capacity(sites.len()),
     fixed: FixedProfiles::default(),
     log_lh: messages.iter().map(|m| m.log_lh).sum(),
-    scales: SiteScales::default(),
   };
 
   let canonical: SmallVec<[AsciiChar; INLINE_STATES]> = alphabet.canonical().collect();
@@ -64,18 +62,13 @@ pub(crate) fn combine_messages(
       SharedProfile { dis, log_norm }
     })
     .collect();
-  let mut scales = scale_inputs.map(|inputs| SiteScaleBuilder::new(inputs, messages, &canonical, &shared, sites.len()));
 
   for (pos, state, references) in sites.iter() {
     let mut all_states_equal = true;
     let mut log_vec = initial_log.clone();
-    let mut child_variable = SmallVec::<[bool; 4]>::new();
 
     for (msg, reference, log_fixed) in izip!(messages, references, &log_fixed) {
       let variable = msg.variable.get(pos);
-      if scales.is_some() {
-        child_variable.push(variable.is_some());
-      }
       if let Some(var) = variable {
         add_log(&mut log_vec, var.dis.iter().map(|p| p.ln()));
         if var.state != state {
@@ -112,93 +105,13 @@ pub(crate) fn combine_messages(
       };
       seq_dis.variable.insert(pos, label, &dis);
     }
-    if let Some(scales) = &mut scales {
-      scales.push(messages, alphabet, pos, log_norm, &child_variable, !is_shared);
-    }
   }
 
   for (index, (&state, SharedProfile { dis, log_norm })) in izip!(&canonical, shared).enumerate() {
     seq_dis.log_lh += LogLh::new(weights[index] * log_norm);
     seq_dis.fixed.insert(state, kept_counts[index], dis);
   }
-  if let Some(scales) = scales {
-    seq_dis.scales = scales.finish();
-  }
   Ok(seq_dis)
-}
-
-struct SiteScaleBuilder<'a> {
-  inputs: ScaleInputs<'a>,
-  groups: SmallVec<[(AsciiChar, f64); INLINE_STATES]>,
-  sites: Vec<(usize, f64)>,
-}
-
-impl<'a> SiteScaleBuilder<'a> {
-  fn new(
-    inputs: ScaleInputs<'a>,
-    messages: &[&SparseSeqDistribution],
-    canonical: &[AsciiChar],
-    shared: &[SharedProfile],
-    capacity: usize,
-  ) -> Self {
-    let groups = izip!(canonical, shared)
-      .map(|(&state, profile)| {
-        let children: f64 = messages.iter().map(|msg| msg.scales.group(state)).sum();
-        (state, children + profile.log_norm)
-      })
-      .collect();
-    Self {
-      inputs,
-      groups,
-      sites: Vec::with_capacity(capacity),
-    }
-  }
-
-  fn push(
-    &mut self,
-    messages: &[&SparseSeqDistribution],
-    alphabet: &Alphabet,
-    pos: usize,
-    log_norm: f64,
-    child_variable: &[bool],
-    own_variable: bool,
-  ) {
-    let child_scales: f64 = izip!(messages, self.inputs.child_sequences, child_variable)
-      .map(|(msg, child_sequence, &variable)| {
-        let state = child_sequence[pos];
-        if variable || !alphabet.is_canonical(state) {
-          0.0
-        } else {
-          msg.scales.group(state)
-        }
-      })
-      .sum();
-    let state = self.inputs.sequence[pos];
-    let base = if own_variable || !alphabet.is_canonical(state) {
-      0.0
-    } else {
-      self.group(state)
-    };
-    self.sites.push((pos, log_norm + child_scales - base));
-  }
-
-  fn group(&self, state: AsciiChar) -> f64 {
-    self
-      .groups
-      .iter()
-      .find(|(group_state, _)| *group_state == state)
-      .map_or(0.0, |(_, scale)| *scale)
-  }
-
-  fn finish(self) -> SiteScales {
-    SiteScales::new(self.groups, self.sites)
-  }
-}
-
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct ScaleInputs<'a> {
-  pub(crate) sequence: &'a Seq,
-  pub(crate) child_sequences: &'a [&'a Seq],
 }
 
 pub(crate) fn propagate_raw(exp_qt: &Array2<f64>, seq_dis: &SparseSeqDistribution) -> SparseSeqDistribution {
@@ -207,7 +120,6 @@ pub(crate) fn propagate_raw(exp_qt: &Array2<f64>, seq_dis: &SparseSeqDistributio
     variable: VarPosMap::with_capacity(seq_dis.variable.len()),
     fixed: FixedProfiles::default(),
     log_lh: seq_dis.log_lh,
-    scales: seq_dis.scales.groups_only(),
   };
   for (pos, var) in &seq_dis.variable {
     message

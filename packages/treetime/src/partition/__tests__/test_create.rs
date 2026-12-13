@@ -2,7 +2,6 @@
 mod tests {
   use crate::alphabet::alphabet::{Alphabet, AlphabetName};
   use crate::cancel::NoopCancel;
-  use crate::gtr::gamma::NO_RATE_VARIATION;
   use crate::gtr::get_gtr::{GtrModel, GtrModelName, JC69Params, K80Params, k80};
   use crate::gtr::shared_params::SharedParams;
   use crate::partition::create::{PartitionInput, Representation, build_marginal_partition, build_marginal_partitions};
@@ -17,7 +16,6 @@ mod tests {
   use pretty_assertions::assert_eq;
   use pretty_assertions::assert_ne;
   use rstest::rstest;
-  use std::num::NonZeroUsize;
   use treetime_graph::scope::Inheritance;
   use treetime_utils::assert_error;
 
@@ -45,7 +43,6 @@ mod tests {
       representation,
       &GtrModel::from(model),
       rate,
-      NO_RATE_VARIATION,
       &input.graph,
       Alphabet::default(),
       input.node_inputs.clone(),
@@ -83,7 +80,6 @@ mod tests {
       representation,
       &GtrModel::K80(params),
       RateRule::Fitted,
-      NO_RATE_VARIATION,
       &input.graph,
       Alphabet::default(),
       input.node_inputs.clone(),
@@ -112,7 +108,6 @@ mod tests {
       representation,
       &GtrModel::JC69(JC69Params::default()),
       RateRule::Unit,
-      NO_RATE_VARIATION,
       &input.graph,
       Alphabet::new(AlphabetName::AaNoStop)?,
       input.node_inputs.clone(),
@@ -133,7 +128,6 @@ mod tests {
       Representation::Dense,
       &GtrModel::JC69(JC69Params::default()),
       RateRule::Unit,
-      NO_RATE_VARIATION,
       &input.graph,
       Alphabet::default(),
       input.node_inputs.clone(),
@@ -157,7 +151,6 @@ mod tests {
         .map(|input| PartitionInput {
           model: &model,
           rate: RateRule::Fitted,
-          gamma_categories: NO_RATE_VARIATION,
           inheritance: Inheritance::ALL,
           alphabet: Alphabet::default(),
           nodes: input.node_inputs.clone(),
@@ -193,44 +186,6 @@ mod tests {
 
     pretty_assert_ulps_eq!(&shared[0], &shared[1], epsilon = 1e-15);
     assert_ne!(own[0], own[1]);
-    Ok(())
-  }
-
-  #[test]
-  fn test_build_marginal_partitions_give_each_partition_its_own_gamma_categories() -> Result<(), Report> {
-    let input = helpers::Input::star(&[("A", "ACGTAAAC"), ("B", "ACGTAAGC"), ("C", "ACGAAACC")])?;
-    let model = GtrModel::from(GtrModelName::Infer);
-    let inputs = [4, 1]
-      .into_iter()
-      .map(|categories| PartitionInput {
-        model: &model,
-        rate: RateRule::Fitted,
-        gamma_categories: NonZeroUsize::new(categories).unwrap(),
-        inheritance: Inheritance::ALL,
-        alphabet: Alphabet::default(),
-        nodes: input.node_inputs.clone(),
-      })
-      .collect();
-
-    let reconstructions = build_marginal_partitions(
-      Representation::Dense,
-      inputs,
-      &[],
-      &input.graph,
-      &input.branch_lengths,
-      &NoopCancel,
-      &NoopProgress,
-    )?;
-
-    let actual = reconstructions
-      .iter()
-      .map(|reconstruction| reconstruction.model().categories())
-      .collect::<Vec<_>>();
-    assert_eq!(
-      vec![4, 1],
-      actual,
-      "S5: a rule with K = 1 under a run K = 4 gives its partition no rate variation"
-    );
     Ok(())
   }
 

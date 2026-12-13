@@ -342,7 +342,6 @@ pub(crate) mod tests {
       obs_nodes: p2_obs_nodes,
       obs_edges: p2_obs_edges,
       impute_missing_data: false,
-      track_site_scales: false,
       inheritance: Inheritance::ALL,
     };
 
@@ -725,7 +724,6 @@ pub(crate) mod tests {
         obs_nodes,
         obs_edges,
         impute_missing_data: false,
-        track_site_scales: false,
         inheritance: Inheritance::ALL,
       };
 
@@ -822,7 +820,6 @@ pub(crate) mod tests {
         obs_nodes,
         obs_edges,
         impute_missing_data: false,
-        track_site_scales: false,
         inheritance: Inheritance::ALL,
       };
 

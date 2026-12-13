@@ -25,12 +25,4 @@ impl PartitionContribution {
       certified_decay_rate: gtr.certified_decay_rate(),
     }
   }
-
-  pub(crate) fn mixture(coefficients: Array2<f64>, rate_eigvals: Array1<f64>) -> Self {
-    Self {
-      coefficients,
-      rate_eigvals,
-      certified_decay_rate: None,
-    }
-  }
 }

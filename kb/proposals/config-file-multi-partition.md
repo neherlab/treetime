@@ -77,8 +77,8 @@ alignment:
 ```
 
 - **Sites**: CDSs and codon positions from a GFF3 annotation or a reading frame, or site ranges `a`, `a-b` and `a-b\k`, numbered from 1, in the syntax of RAxML-NG partition files and NEXUS charsets. A rule without a selecting key takes the sites that the other rules of its item leave, and every site belongs to one partition
-- **Models**: a rule takes its `model`, `model_params` and `gamma_categories` from the run settings unless it sets them
-- **Shared parameters**: partitions can share W, π and the gamma shape in share groups
+- **Models**: a rule takes its `model` and `model_params` from the run settings unless it sets them
+- **Shared parameters**: partitions can share W and π in share groups
 - **Shared branch lengths**: the partitions share the branch lengths, with one relative rate per partition (proportional scaling, as IQ-TREE `-p`); indel events and rates stay per file
 - **Outputs**: sequence outputs stay one file per alignment, in the coordinates of the file
 

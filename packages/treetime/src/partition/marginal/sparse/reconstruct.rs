@@ -1,6 +1,4 @@
 use crate::alphabet::alphabet::Alphabet;
-use crate::partition::marginal::mixture::site_log_lh::{INLINE_CATEGORIES, SparseMixture};
-use crate::partition::marginal::mixture::sparse::SparseCategory;
 use crate::partition::marginal::posterior_states::{AmbiguityThreshold, most_likely_state};
 use crate::partition::marginal::sample::{Resolve, resolve_profile};
 use crate::partition::marginal::sparse::globally_missing::SitePosterior;
@@ -9,9 +7,7 @@ use crate::partition::storage::sparse::{
 };
 use crate::seq::overlay::SeqOverlay;
 use crate::seq::sink::AmbiguousSites;
-use itertools::izip;
 use ndarray::{Array1, aview1};
-use smallvec::{SmallVec, smallvec};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use treetime_graph::edge::GraphEdgeKey;
@@ -213,77 +209,31 @@ fn is_gap(node: &SparseNodeState, pos: usize, alphabet: &Alphabet) -> bool {
   node.sequence[pos] == alphabet.gap()
 }
 
+/// The messages from the parents of the leaves, from which a leaf's missing sites are imputed
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum LeafDowns<'a> {
-  Single {
-    forward: &'a EdgeMap<SparseEdgeForward>,
-    node_states: &'a NodeMap<SparseNodeState>,
-  },
-  Mixture {
-    categories: &'a [SparseCategory],
-    mixture: &'a SparseMixture,
-  },
+pub(crate) struct LeafDowns<'a> {
+  pub(crate) forward: &'a EdgeMap<SparseEdgeForward>,
+  pub(crate) node_states: &'a NodeMap<SparseNodeState>,
 }
 
 impl<'a> LeafDowns<'a> {
   pub(crate) fn down(self, edge_key: GraphEdgeKey, parent_key: GraphNodeKey) -> LeafDown<'a> {
-    match self {
-      Self::Single { forward, node_states } => {
-        LeafDown::single(&forward[&edge_key].msg_from_parent, &node_states[&parent_key])
-      },
-      Self::Mixture { categories, mixture } => LeafDown::mixture(
-        categories
-          .iter()
-          .map(|category| {
-            (
-              &category.edges.forward[&edge_key].msg_from_parent,
-              &category.node_states[&parent_key],
-            )
-          })
-          .collect(),
-        mixture,
-      ),
+    LeafDown {
+      down: &self.forward[&edge_key].msg_from_parent,
+      parent: &self.node_states[&parent_key],
     }
   }
 }
 
+/// The message from the parent of a leaf, and the parent's state
 pub(crate) struct LeafDown<'a> {
-  categories: SmallVec<[(&'a SparseSeqDistribution, &'a SparseNodeState); INLINE_CATEGORIES]>,
-  mixture: Option<&'a SparseMixture>,
+  down: &'a SparseSeqDistribution,
+  parent: &'a SparseNodeState,
 }
 
-impl<'a> LeafDown<'a> {
-  pub(crate) fn single(down: &'a SparseSeqDistribution, parent: &'a SparseNodeState) -> Self {
-    Self {
-      categories: smallvec![(down, parent)],
-      mixture: None,
-    }
-  }
-
-  pub(crate) fn mixture(
-    categories: SmallVec<[(&'a SparseSeqDistribution, &'a SparseNodeState); INLINE_CATEGORIES]>,
-    mixture: &'a SparseMixture,
-  ) -> Self {
-    Self {
-      categories,
-      mixture: Some(mixture),
-    }
-  }
-
+impl LeafDown<'_> {
   pub(crate) fn posterior(&self, observed: AsciiChar, pos: usize, alphabet: &Alphabet) -> Option<Array1<f64>> {
-    let Some(mixture) = self.mixture else {
-      let &(down, parent) = self.categories.first()?;
-      return leaf_posterior(observed, pos, down, parent, alphabet);
-    };
-    let (_, parent) = self.categories.first()?;
-    let weights = mixture.posterior(pos, parent.sequence[pos]);
-    izip!(&self.categories, weights)
-      .map(|(&(down, parent), &weight)| leaf_posterior(observed, pos, down, parent, alphabet).map(|post| post * weight))
-      .reduce(|total, term| match (total, term) {
-        (Some(total), Some(term)) => Some(total + term),
-        (total, term) => total.or(term),
-      })
-      .flatten()
+    leaf_posterior(observed, pos, self.down, self.parent, alphabet)
   }
 }
 

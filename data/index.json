@@ -2,7 +2,7 @@
   "files": [
     {
       "path": "README.md",
-      "size": 49229
+      "size": 48974
     },
     {
       "path": "dengue/100/README.md",
@@ -370,7 +370,7 @@
     },
     {
       "path": "flu/h3n2/500/timetree-srd06.yaml",
-      "size": 1664
+      "size": 1540
     },
     {
       "path": "flu/h3n2/500/timetree.yaml",
@@ -1859,10 +1859,6 @@
     {
       "path": "sc2/2844/metadata.tsv.xz",
       "size": 223464
-    },
-    {
-      "path": "sc2/2844/optimize-gamma.yaml",
-      "size": 1211
     },
     {
       "path": "sc2/2844/optimize-gene-partitions.yaml",
@@ -3807,9 +3803,9 @@
     {
       "path": "flu/h3n2/500/timetree-srd06.yaml",
       "command": "timetree",
-      "title": "Time tree with SRD06-style codon partitions and gamma rate variation (flu/h3n2/500).",
+      "title": "Time tree with SRD06-style codon partitions (flu/h3n2/500).",
       "folder": "flu/h3n2/500",
-      "content": "# yaml-language-server: $schema=https://raw.githubusercontent.com/neherlab/treetime/rust/packages/schemas/input-config-timetree.schema.json\n\n# Time tree with SRD06-style codon partitions and gamma rate variation (flu/h3n2/500).\n#\n# Run from any folder; relative paths in this file resolve from its folder, and\n# `--output-all` chooses the output folder. From the repository root:\n#   treetime timetree --config data/flu/h3n2/500/timetree-srd06.yaml --output-all tmp/examples/flu/h3n2/500/timetree-srd06\n#\n# The codon grouping follows Shapiro, Rambaut and Drummond (2006),\n# https://doi.org/10.1093/molbev/msj021. Positions 1 and 2 form one partition;\n# position 3 forms the other. Both partitions share the tree. Each has its own\n# relative rate and gamma shape. TreeTime fits GTR in place of the paper's HKY\n# because the TreeTime HKY model requires a fixed transition/transversion ratio.\n# The four-rate gamma approximation follows\n# `kb/decisions/discrete-gamma-rate-variation.md`.\n#\n# On these 476 NA sequences the first two positions have a gamma shape near 0.25\n# (strong rate variation between conserved and variable amino acids), position 3 a\n# shape near 3, and position 3 evolves about 3 times as fast. Gamma lengthens the\n# branches in this example. The exported model and dates show the fitted rate\n# variation and the resulting time tree.\n\ntree: \"tree.nwk\"\nmetadata: \"metadata.tsv\"\nalignment:\n  - path: \"aln.fasta.xz\"\n    partitions:\n      - name: \"codon-12\"\n        sites: ['1-1407\\3', '2-1407\\3']\n      - name: \"codon-3\"\n        sites: ['3-1407\\3']\ngamma_categories: 4\nseed: 42\n\noutput_selection:\n  - \"nwk\"\n  - \"model\"\n  - \"clock-model\"\n  - \"dates\"\n",
+      "content": "# yaml-language-server: $schema=https://raw.githubusercontent.com/neherlab/treetime/rust/packages/schemas/input-config-timetree.schema.json\n\n# Time tree with SRD06-style codon partitions (flu/h3n2/500).\n#\n# Run from any folder; relative paths in this file resolve from its folder, and\n# `--output-all` chooses the output folder. From the repository root:\n#   treetime timetree --config data/flu/h3n2/500/timetree-srd06.yaml --output-all tmp/examples/flu/h3n2/500/timetree-srd06\n#\n# The codon grouping follows Shapiro, Rambaut and Drummond (2006),\n# https://doi.org/10.1093/molbev/msj021. Positions 1 and 2 form one partition;\n# position 3 forms the other. Both partitions share the tree. Each has its own\n# substitution model and relative rate, which take the place of the paper's gamma\n# rate variation within each partition\n# (`kb/decisions/remove-discrete-gamma-rate-variation.md`). TreeTime fits GTR in\n# place of the paper's HKY because the TreeTime HKY model requires a fixed\n# transition/transversion ratio.\n#\n# On these 476 NA sequences position 3 evolves about 3.4 times as fast as\n# positions 1 and 2 (relative rates 1.89 and 0.55 in the exported model). The\n# exported model and dates show the fitted models and the resulting time tree.\n\ntree: \"tree.nwk\"\nmetadata: \"metadata.tsv\"\nalignment:\n  - path: \"aln.fasta.xz\"\n    partitions:\n      - name: \"codon-12\"\n        sites: ['1-1407\\3', '2-1407\\3']\n      - name: \"codon-3\"\n        sites: ['3-1407\\3']\nseed: 42\n\noutput_selection:\n  - \"nwk\"\n  - \"model\"\n  - \"clock-model\"\n  - \"dates\"\n",
       "inputs": {
         "alignment": [
           {
@@ -5074,27 +5070,6 @@
       "title": "Marginal ancestral reconstruction on 2504 SARS-CoV-2 genomes (sc2/2844).",
       "folder": "sc2/2844",
       "content": "# yaml-language-server: $schema=https://raw.githubusercontent.com/neherlab/treetime/rust/packages/schemas/input-config-ancestral.schema.json\n\n# Marginal ancestral reconstruction on 2504 SARS-CoV-2 genomes (sc2/2844).\n#\n# Run from any folder; relative paths in this file resolve from its folder, and\n# `--output-all` chooses the output folder. From the repository root:\n#   treetime ancestral --config data/sc2/2844/ancestral.yaml --output-all tmp/examples/sc2/2844/ancestral\n#\n# A large single-command run: marginal reconstruction treats every site\n# independently, fits a GTR rate matrix from the data (the default\n# `model: infer`), and maps nucleotide mutations onto the tree. The sparse\n# representation (the default) stores only variable sites, which keeps a\n# genome-length SARS-CoV-2 alignment tractable.\n\ntree: \"tree.nwk\"\nalignment:\n  - \"aln.fasta.xz\"\n\nmethod_anc: \"marginal\"\n",
-      "inputs": {
-        "alignment": [
-          {
-            "path": "sc2/2844/aln.fasta.xz",
-            "pointer": "/alignment/0"
-          }
-        ],
-        "tree": [
-          {
-            "path": "sc2/2844/tree.nwk",
-            "pointer": "/tree"
-          }
-        ]
-      }
-    },
-    {
-      "path": "sc2/2844/optimize-gamma.yaml",
-      "command": "optimize",
-      "title": "Branch lengths with discrete gamma rate variation across sites (sc2/2844).",
-      "folder": "sc2/2844",
-      "content": "# yaml-language-server: $schema=https://raw.githubusercontent.com/neherlab/treetime/rust/packages/schemas/input-config-optimize.schema.json\n\n# Branch lengths with discrete gamma rate variation across sites (sc2/2844).\n#\n# Run from any folder; relative paths in this file resolve from its folder, and\n# `--output-all` chooses the output folder. From the repository root:\n#   treetime optimize --config data/sc2/2844/optimize-gamma.yaml --output-all tmp/examples/sc2/2844/optimize-gamma\n#\n# Most sites of a SARS-CoV-2 genome never change on a tree of a few years, while a\n# few sites change many times. `gamma_categories: 4` lets each site evolve in one of\n# four rate categories of equal probability, whose rates follow a gamma distribution\n# with a fitted shape (`gamma.shape` in the model output; a shape below 1 means that\n# most sites are slow and a few fast). Four categories are the default of the `+G`\n# model of IQ-TREE, whose GTR+G fit gave the branch lengths of `tree.nwk` (see\n# `README.md`). The run takes about ten minutes, many times longer than optimize\n# without rate variation (kb/decisions/discrete-gamma-rate-variation.md).\n\ntree: \"tree.nwk\"\nalignment:\n  - \"aln.fasta.xz\"\n\ngamma_categories: 4\n",
       "inputs": {
         "alignment": [
           {

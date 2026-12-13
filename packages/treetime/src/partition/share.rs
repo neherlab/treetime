@@ -34,20 +34,16 @@ pub fn default_share_groups(partitions: &[PartitionPlan]) -> Vec<ShareGroup> {
     .into_group_map()
     .into_iter()
     .filter(|(_, members)| members.len() >= MIN_MEMBERS)
-    .map(|((_, codon_positions), members)| {
-      let gamma_shape = members.iter().all(|&member| has_rate_variation(&partitions[member]));
-      ShareGroup {
-        params: SharedParams {
-          exchange_rates: true,
-          frequencies: true,
-          gamma_shape,
-        },
-        reason: ShareReason::Default {
-          alignment: partitions[members[0]].layout.alignment_label(),
-          codon_positions,
-        },
-        members,
-      }
+    .map(|((_, codon_positions), members)| ShareGroup {
+      params: SharedParams {
+        exchange_rates: true,
+        frequencies: true,
+      },
+      reason: ShareReason::Default {
+        alignment: partitions[members[0]].layout.alignment_label(),
+        codon_positions,
+      },
+      members,
     })
     .sorted_by_key(|group| group.members[0])
     .collect()
@@ -203,7 +199,6 @@ pub enum ShareErrorKind {
   AmbiguousReference,
   TooFewMembers,
   NotInferred,
-  NoRateVariation,
   Overlap,
 }
 
@@ -224,12 +219,6 @@ pub(crate) fn infer_gtr_in_groups(
     })
     .collect::<Result<Vec<_>, Report>>()?;
   Ok(fits.into_iter().flatten().sorted_by_key(|(index, _)| *index).collect())
-}
-
-pub(crate) fn shape_group_of(groups: &[ShareGroup], index: usize) -> Option<usize> {
-  groups
-    .iter()
-    .position(|group| group.params.gamma_shape && group.contains(index))
 }
 
 fn given_share_groups(specs: &[ShareGroupSpec], partitions: &[PartitionPlan]) -> Result<Vec<ShareGroup>, ShareError> {
@@ -274,7 +263,7 @@ fn given_group(number: usize, spec: &ShareGroupSpec, partitions: &[PartitionPlan
   if spec.params.is_empty() {
     return Err(error(
       ShareErrorKind::NoParams,
-      o!("has an empty `params` list: list exchange-rates, frequencies or gamma-shape"),
+      o!("has an empty `params` list: list exchange-rates or frequencies"),
     ));
   }
   let members = match &spec.partitions {
@@ -313,19 +302,6 @@ fn given_group(number: usize, spec: &ShareGroupSpec, partitions: &[PartitionPlan
         "shares exchange-rates or frequencies, which only partitions whose model is infer fit, but {} has the model {}",
         member_name(&partition.layout),
         partition.model.name().to_string().to_lowercase()
-      ),
-    ));
-  }
-  if spec.params.gamma_shape
-    && let Some(member) = members.iter().find(|&&member| !has_rate_variation(&partitions[member]))
-  {
-    let partition = &partitions[*member];
-    return Err(error(
-      ShareErrorKind::NoRateVariation,
-      format!(
-        "shares gamma-shape, which needs 2 or more gamma rate categories on every member, but {} has {}",
-        member_name(&partition.layout),
-        counted(partition.gamma_categories.get(), "category")
       ),
     ));
   }
@@ -479,10 +455,6 @@ fn rate_matrix_fits(groups: &[ShareGroup], inferred: &[usize]) -> Vec<RateMatrix
 struct RateMatrixFit {
   members: Vec<usize>,
   sharing: GtrSharing,
-}
-
-fn has_rate_variation(partition: &PartitionPlan) -> bool {
-  partition.gamma_categories.get() >= 2
 }
 
 fn member_name(layout: &PartitionLayout) -> String {

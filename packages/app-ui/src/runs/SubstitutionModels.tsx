@@ -10,7 +10,6 @@ import Download from "~icons/lucide/download";
 import { Panel } from "../components/Panel";
 import { baseName } from "../settings/inputs";
 import {
-  gammaText,
   indelText,
   modelColumnsInUse,
   modelRows,
@@ -96,14 +95,6 @@ const INDEL_COLUMN = modelColumn.accessor((row) => row.indel?.perSite ?? row.ind
   },
 });
 
-const GAMMA_COLUMN = modelColumn.accessor((row) => row.gamma?.alpha, {
-  id: "gamma",
-  header: "α",
-  meta: { width: 100, numeric: true, hint: "Gamma shape α of the rate variation across sites, with K rate categories" },
-  sortUndefined: "last",
-  cell: ({ row }) => (row.original.gamma === undefined ? "" : gammaText(row.original.gamma)),
-});
-
 const SHARED_COLUMN = modelColumn.accessor((row) => sharedParamsText(row.shared), {
   id: "shared",
   header: "Shared parameters",
@@ -175,7 +166,6 @@ function modelColumns(inUse: ModelColumnsInUse): Array<DataColumn<ModelRow>> {
     MODEL_COLUMN,
     MU_COLUMN,
     ...(inUse.indel ? [INDEL_COLUMN] : []),
-    ...(inUse.gamma ? [GAMMA_COLUMN] : []),
     ...(inUse.shared ? [SHARED_COLUMN] : []),
   ]);
 }

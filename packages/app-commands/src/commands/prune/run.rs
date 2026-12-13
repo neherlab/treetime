@@ -12,7 +12,6 @@ use itertools::Itertools;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use treetime::cancel::Cancel;
-use treetime::gtr::gamma::NO_RATE_VARIATION;
 use treetime::gtr::get_gtr::GtrModel;
 use treetime::partition::resolve::RunDefaults;
 use treetime::partition::result::AlignmentSequences;
@@ -52,7 +51,6 @@ pub fn run_prune(
   let lengths = sources.iter().map(|source| source.length).collect_vec();
   let run = RunDefaults {
     model: GtrModel::Infer,
-    gamma_categories: NO_RATE_VARIATION,
     alphabet: args.sequences.alphabet,
   };
   let layouts = resolve_items(&args.sequences.items, &lengths, &run, log)?

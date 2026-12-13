@@ -259,7 +259,6 @@ impl SequenceInputs {
     } else {
       let run = RunDefaults {
         model: model.clone(),
-        gamma_categories: self.site_model.gamma_categories,
         alphabet: self.alphabet,
       };
       let partitions = resolve_items(&self.items, &lengths, &run, log)?;

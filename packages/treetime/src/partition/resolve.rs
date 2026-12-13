@@ -11,7 +11,6 @@ use crate::progress::{RunWarning, RunWarningKind};
 use eyre::Report;
 use itertools::{Itertools, izip};
 use std::collections::BTreeSet;
-use std::num::NonZeroUsize;
 use treetime_utils::fmt::string::{counted, name_list};
 
 pub fn resolve_rules(items: &[AlignmentRules<'_>], run: &RunDefaults) -> Result<RuleResolution, Report> {
@@ -89,7 +88,6 @@ pub struct AlignmentRules<'a> {
 #[derive(Clone, Debug, PartialEq)]
 pub struct RunDefaults {
   pub model: GtrModel,
-  pub gamma_categories: NonZeroUsize,
   pub alphabet: Option<AlphabetName>,
 }
 
@@ -182,9 +180,6 @@ fn resolved_partition(
     model: rule
       .and_then(|(_, rule)| rule.model.clone())
       .unwrap_or_else(|| run.model.clone()),
-    gamma_categories: rule
-      .and_then(|(_, rule)| rule.gamma_categories)
-      .unwrap_or(run.gamma_categories),
   }
 }
 
@@ -284,7 +279,6 @@ pub fn model_alphabet(model: &GtrModel, alphabet: Option<AlphabetName>) -> Alpha
 pub struct PartitionPlan {
   pub layout: PartitionLayout,
   pub model: GtrModel,
-  pub gamma_categories: NonZeroUsize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

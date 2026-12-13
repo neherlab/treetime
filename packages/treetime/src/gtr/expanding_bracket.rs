@@ -2,7 +2,6 @@ use crate::gtr::brent_bracketed::BrentBracketed;
 use crate::{make_internal_report, make_report};
 use argmin::core::{CostFunction, Error, Executor, State, TerminationReason};
 use eyre::Report;
-use std::cell::Cell;
 use std::f64::consts::GOLDEN_RATIO;
 
 const MAX_ITER: u64 = 100;
@@ -15,19 +14,14 @@ pub(crate) fn minimize_with_expanding_bracket(
   start_cost: Option<f64>,
   cost: impl Fn(f64) -> Result<f64, Report>,
 ) -> Result<Minimum, Report> {
-  let evaluations = Cell::new(0_usize);
-  let counted = |x: f64| -> Result<f64, Report> {
-    evaluations.set(evaluations.get() + 1);
-    cost(x)
-  };
   let start = match start_cost {
     Some(f) if (range.lower..=range.upper).contains(&start) => Point { x: start, f },
-    _ => Point::at(range.clamp(start), &counted)?,
+    _ => Point::at(range.clamp(start), &cost)?,
   };
-  let (point, at, outer) = match bracket_minimum(range, start, &counted)? {
+  let (point, at, outer) = match bracket_minimum(range, start, &cost)? {
     Bracket::End(point, end) => (point, MinimumAt::End(end), None),
     Bracket::Interior { a, b, c } => (
-      minimize_in_bracket(range, a.x, b, c.x, &counted)?,
+      minimize_in_bracket(range, a.x, b, c.x, &cost)?,
       MinimumAt::Interior,
       Some(OuterCosts { a: a.f, c: c.f }),
     ),
@@ -37,7 +31,6 @@ pub(crate) fn minimize_with_expanding_bracket(
     cost: point.f,
     at,
     outer,
-    evaluations: evaluations.get(),
   })
 }
 
@@ -47,7 +40,6 @@ pub(crate) struct Minimum {
   pub(crate) cost: f64,
   pub(crate) at: MinimumAt,
   pub(crate) outer: Option<OuterCosts>,
-  pub(crate) evaluations: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

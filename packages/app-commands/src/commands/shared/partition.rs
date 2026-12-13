@@ -7,9 +7,7 @@ use deser::Deserialize;
 use eyre::Report;
 use itertools::{Itertools, izip};
 use serde_json::{Map, Value};
-use std::num::NonZeroUsize;
 use std::path::PathBuf;
-use treetime::gtr::gamma::NO_RATE_VARIATION;
 use treetime::partition::coding::{CodingView, coding_view, reading_frame_view};
 use treetime::partition::resolve::{
   AlignmentLabel, AlignmentRules, PartitionLayout, PartitionPlan, RuleResolution, RunDefaults, resolve_rules,
@@ -81,7 +79,7 @@ pub(crate) fn log_partitions(
   log: &dyn LogSink,
 ) -> Result<(), Report> {
   let mut constant = vec![];
-  for PartitionPlan { layout, model, .. } in plans {
+  for PartitionPlan { layout, model } in plans {
     let variable = partition_variable_sites(layout, sources, graph)?;
     progress_info!(
       log,
@@ -221,7 +219,6 @@ impl ConfigPartitions {
       model,
       model_params,
       alphabet,
-      gamma_categories,
       shared_params,
     } = from_json_value(&Value::Object(settings))?;
     let run = ModelArgs { model, model_params };
@@ -229,7 +226,6 @@ impl ConfigPartitions {
       items: partition_items(&alignment, &run)?,
       run: RunDefaults {
         model: resolve_model(run.model, &run.model_params)?,
-        gamma_categories: gamma_categories.unwrap_or(NO_RATE_VARIATION),
         alphabet: alphabet.map(Into::into),
       },
       shared_params: share_spec(&shared_params)?,
@@ -302,19 +298,11 @@ struct PartitionSettings {
   model: Option<GtrModelNameCli>,
   model_params: Vec<String>,
   alphabet: Option<AlphabetNameCli>,
-  gamma_categories: Option<NonZeroUsize>,
   shared_params: Vec<ShareGroupSetting>,
 }
 
 impl PartitionSettings {
-  const KEYS: [&str; 6] = [
-    "alignment",
-    "model",
-    "model_params",
-    "alphabet",
-    "gamma_categories",
-    "shared_params",
-  ];
+  const KEYS: [&str; 5] = ["alignment", "model", "model_params", "alphabet", "shared_params"];
 }
 
 fn layout_summary(layout: &PartitionLayout) -> String {

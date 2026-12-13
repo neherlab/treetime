@@ -23,20 +23,19 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::preset_cds(          Fixture::PresetCds,         vec!["[0, 1, 2, 3] exchange-rates frequencies gamma-shape (default: codon positions 1, 2 and 3 of alignment 'sc2')"])]
+  #[case::preset_cds(          Fixture::PresetCds,         vec!["[0, 1, 2, 3] exchange-rates frequencies (default: codon positions 1, 2 and 3 of alignment 'sc2')"])]
   #[case::preset_codon(        Fixture::PresetCodon,       vec![])]
-  #[case::cds_x_codon(         Fixture::CdsXCodon,         vec!["[0, 2] exchange-rates frequencies gamma-shape (default: codon positions 1 and 2 of alignment 'sc2')", "[1, 3] exchange-rates frequencies gamma-shape (default: codon position 3 of alignment 'sc2')"])]
-  #[case::one_without_k(       Fixture::KValues441,        vec!["[0, 1, 2] exchange-rates frequencies (default: codon positions 1, 2 and 3 of alignment 'sc2')"])]
+  #[case::cds_x_codon(         Fixture::CdsXCodon,         vec!["[0, 2] exchange-rates frequencies (default: codon positions 1 and 2 of alignment 'sc2')", "[1, 3] exchange-rates frequencies (default: codon position 3 of alignment 'sc2')"])]
   #[case::one_infer_partition( Fixture::OneInfer,          vec![])]
   #[case::site_rules(          Fixture::SiteRules,         vec![])]
-  #[case::per_alignment(       Fixture::TwoGenesPerFile,   vec!["[0, 1] exchange-rates frequencies gamma-shape (default: codon positions 1, 2 and 3 of alignment 'ha')", "[2, 3] exchange-rates frequencies gamma-shape (default: codon positions 1, 2 and 3 of alignment 'na')"])]
+  #[case::per_alignment(       Fixture::TwoGenesPerFile,   vec!["[0, 1] exchange-rates frequencies (default: codon positions 1, 2 and 3 of alignment 'ha')", "[2, 3] exchange-rates frequencies (default: codon positions 1, 2 and 3 of alignment 'na')"])]
   #[trace]
   fn test_share_default_groups(#[case] fixture: Fixture, #[case] expected: Vec<&str>) {
     let partitions = partitions(fixture);
     let actual = group_summaries(&default_share_groups(&partitions));
     assert_eq!(
       expected, actual,
-      "S6 default: per alignment, the infer partitions with one codon-position set share W and pi, and alpha when each member has K >= 2; a group needs 2 or more members"
+      "S6 default: per alignment, the infer partitions with one codon-position set share W and pi; a group needs 2 or more members"
     );
   }
 
@@ -44,7 +43,6 @@ mod tests {
   #[rstest]
   #[case::full_names(        &CDS_X_CODON,         given(Some(&["ORF1ab.cp3", "S.cp3"]), &[SharedParam::Frequencies]), "[1, 3] frequencies (--shared-params group 1)")]
   #[case::rule_name(         &CDS_X_CODON,         given(Some(&["ORF1ab"]), &[SharedParam::ExchangeRates]),            "[0, 1] exchange-rates (--shared-params group 1)")]
-  #[case::every_inferred(    &CDS_X_CODON,         given(None, &[SharedParam::GammaShape]),                            "[0, 1, 2, 3] gamma-shape (--shared-params group 1)")]
   #[case::alignment_label(   &TWO_GENES_PER_FILE,  given(Some(&["na"]), &[SharedParam::ExchangeRates]),               "[2, 3] exchange-rates (--shared-params group 1)")]
   #[case::rule_of_alignment( &TWO_GENES_PER_FILE,  given(Some(&["ha/genes"]), &[SharedParam::Frequencies]),           "[0, 1] frequencies (--shared-params group 1)")]
   #[trace]
@@ -64,12 +62,11 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::no_params(        vec![given(Some(&["S.cp3", "ORF1ab.cp3"]), &[])],                                                        ShareErrorKind::NoParams,              "--shared-params group 1 has an empty `params` list: list exchange-rates, frequencies or gamma-shape")]
-  #[case::inferred_not_alone(vec![given(Some(&["S.cp3", "ORF1ab.cp3"]), &[SharedParam::Frequencies]), given(None, &[SharedParam::GammaShape])], ShareErrorKind::InferredGroupNotAlone, "--shared-params group 2 leaves out `partitions`, so it holds every partition whose model is infer, but --shared-params has 2 groups: a group without `partitions` must be the only one")]
+  #[case::no_params(        vec![given(Some(&["S.cp3", "ORF1ab.cp3"]), &[])],                                                        ShareErrorKind::NoParams,              "--shared-params group 1 has an empty `params` list: list exchange-rates or frequencies")]
+  #[case::inferred_not_alone(vec![given(Some(&["S.cp3", "ORF1ab.cp3"]), &[SharedParam::Frequencies]), given(None, &[SharedParam::Frequencies])], ShareErrorKind::InferredGroupNotAlone, "--shared-params group 2 leaves out `partitions`, so it holds every partition whose model is infer, but --shared-params has 2 groups: a group without `partitions` must be the only one")]
   #[case::unknown(          vec![given(Some(&["S.cp3", "E"]), &[SharedParam::Frequencies])],                                       ShareErrorKind::UnknownReference,      "--shared-params group 1 names 'E', which is no partition name, alignment label or partition rule name of the run; the partitions are 'ORF1ab.cp12', 'ORF1ab.cp3', 'S.cp12', and 2 more")]
   #[case::too_few(          vec![given(Some(&["S.cp3", "S.cp3"]), &[SharedParam::Frequencies])],                                    ShareErrorKind::TooFewMembers,         "--shared-params group 1 holds 1 partition, but a share group needs 2 or more")]
   #[case::not_inferred(     vec![given(Some(&["S.cp3", "noncoding"]), &[SharedParam::ExchangeRates])],                              ShareErrorKind::NotInferred,           "--shared-params group 1 shares exchange-rates or frequencies, which only partitions whose model is infer fit, but 'noncoding' has the model jc69")]
-  #[case::no_rate_variation(vec![given(Some(&["S.cp3", "noncoding"]), &[SharedParam::GammaShape])],                                 ShareErrorKind::NoRateVariation,       "--shared-params group 1 shares gamma-shape, which needs 2 or more gamma rate categories on every member, but 'noncoding' has 1 category")]
   #[case::overlap(          vec![given(Some(&["ORF1ab"]), &[SharedParam::Frequencies]), given(Some(&["ORF1ab.cp3", "S.cp3"]), &[SharedParam::Frequencies])], ShareErrorKind::Overlap, "'ORF1ab.cp3' is in --shared-params groups 1 and 2, but a partition belongs to one share group at most")]
   #[trace]
   fn test_share_given_groups_reject(
@@ -84,20 +81,6 @@ mod tests {
       actual.err().map(|error| (error.kind, error.message)),
       "S6 rules of explicit groups"
     );
-  }
-
-  #[test]
-  fn test_share_given_groups_accept_a_named_model_member_that_shares_only_the_gamma_shape() -> Result<(), ShareError> {
-    let groups = share_groups(
-      &ShareSpec::Groups(vec![given(Some(&["S.cp3", "ORF1ab.cp3"]), &[SharedParam::GammaShape])]),
-      &partitions(Fixture::MixedModelsK4),
-    )?;
-    assert_eq!(
-      vec!["[1, 3] gamma-shape (--shared-params group 1)"],
-      group_summaries(&groups),
-      "S6: gamma-shape needs K >= 2 on every member and may mix models"
-    );
-    Ok(())
   }
 
   #[test]
@@ -134,13 +117,13 @@ mod tests {
   fn test_share_document_groups_pass_through() -> Result<(), Report> {
     let groups = vec![
       output(&[1, 2], &[SharedParam::ExchangeRates]),
-      output(&[4, 3], &[SharedParam::GammaShape]),
+      output(&[4, 3], &[SharedParam::Frequencies]),
     ];
     let actual = document_share_groups(&groups, 4)?;
     assert_eq!(
       vec![
         "[0, 1] exchange-rates (group 1 of the model document)",
-        "[2, 3] gamma-shape (group 2 of the model document)"
+        "[2, 3] frequencies (group 2 of the model document)"
       ],
       group_summaries(&actual),
       "S6: the groups of a model document name partitions by number and pass through unchanged"
@@ -165,7 +148,6 @@ mod tests {
     let share_all = SharedParams {
       exchange_rates: true,
       frequencies: true,
-      gamma_shape: false,
     };
     let (first, second) = (changing_counts(), changing_other_counts());
     let counts = [&first, &second, &second, &first, &second];
@@ -215,7 +197,6 @@ mod tests {
     use crate::partition::share::{ShareGroup, ShareGroupSpec};
     use itertools::Itertools;
     use ndarray::Array1;
-    use std::num::NonZeroUsize;
 
     #[derive(Clone, Copy, Debug)]
     pub(crate) struct PartitionSpec {
@@ -224,7 +205,6 @@ mod tests {
       pub(crate) rule: Option<(usize, Option<&'static str>)>,
       pub(crate) codon_positions: Option<&'static [u8]>,
       pub(crate) jc69: bool,
-      pub(crate) gamma_categories: usize,
     }
 
     const SC2: (usize, &str) = (1, "sc2");
@@ -240,7 +220,6 @@ mod tests {
         rule: Some(rule),
         codon_positions: Some(codon_positions),
         jc69: false,
-        gamma_categories: 4,
       }
     }
 
@@ -258,7 +237,6 @@ mod tests {
       coding("S.cp3", (2, None), &[3]),
       PartitionSpec {
         jc69: true,
-        gamma_categories: 1,
         ..NONCODING
       },
     ];
@@ -268,11 +246,9 @@ mod tests {
       PresetCds,
       PresetCodon,
       CdsXCodon,
-      KValues441,
       OneInfer,
       SiteRules,
       TwoGenesPerFile,
-      MixedModelsK4,
       RuleBesideCds,
       AllInfer,
       Specs(&'static [PartitionSpec]),
@@ -288,14 +264,6 @@ mod tests {
           coding("cp3", (1, None), &[3]),
         ],
         Fixture::CdsXCodon => CDS_X_CODON.to_vec(),
-        Fixture::KValues441 => vec![
-          cds("ORF1ab"),
-          cds("S"),
-          PartitionSpec {
-            gamma_categories: 1,
-            ..cds("N")
-          },
-        ],
         Fixture::OneInfer => vec![cds("S"), PartitionSpec { jc69: true, ..cds("N") }],
         Fixture::SiteRules => vec![
           PartitionSpec {
@@ -308,14 +276,6 @@ mod tests {
           },
         ],
         Fixture::TwoGenesPerFile => TWO_GENES_PER_FILE.to_vec(),
-        Fixture::MixedModelsK4 => CDS_X_CODON
-          .iter()
-          .map(|spec| PartitionSpec {
-            jc69: spec.name == "S.cp3",
-            gamma_categories: 4,
-            ..*spec
-          })
-          .collect(),
         Fixture::RuleBesideCds => vec![
           coding("ORF1ab.cp12", (1, Some("ORF1ab")), &[1, 2]),
           coding("ORF1ab.cp3", (1, Some("ORF1ab")), &[3]),
@@ -411,7 +371,6 @@ mod tests {
         } else {
           GtrModel::Infer
         },
-        gamma_categories: NonZeroUsize::new(spec.gamma_categories).unwrap(),
       }
     }
   }

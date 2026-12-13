@@ -14,7 +14,6 @@ export function modelColumnsInUse(rows: readonly ModelRow[]): ModelColumnsInUse 
     alignment: rows.some((row) => row.alignment !== undefined),
     sites: rows.some((row) => row.sites !== undefined),
     indel: rows.some((row) => row.indel !== undefined),
-    gamma: rows.some((row) => row.gamma !== undefined),
     shared: rows.some((row) => row.shared.length > 0),
   };
 }
@@ -44,10 +43,6 @@ export function indelText(indel: IndelRate): string {
     : `${indel.perSite.toPrecision(3)} per site (${rateText(indel.perAlignment)} per alignment)`;
 }
 
-export function gammaText(gamma: RateVariation): string {
-  return `${gamma.alpha.toPrecision(3)} (K = ${gamma.categories})`;
-}
-
 export interface ModelRow {
   id: string;
   order: number;
@@ -57,7 +52,6 @@ export interface ModelRow {
   model: string;
   mu: number;
   indel: IndelRate | undefined;
-  gamma: RateVariation | undefined;
   shareGroup: number | undefined;
   shared: readonly SharedParam[];
   source: RunModel;
@@ -66,11 +60,6 @@ export interface ModelRow {
 export interface IndelRate {
   perSite: number | undefined;
   perAlignment: number;
-}
-
-export interface RateVariation {
-  alpha: number;
-  categories: number;
 }
 
 export interface ParameterSharing {
@@ -83,7 +72,6 @@ export interface ModelColumnsInUse {
   alignment: boolean;
   sites: boolean;
   indel: boolean;
-  gamma: boolean;
   shared: boolean;
 }
 
@@ -92,7 +80,6 @@ export type SharedParam = RunModels["shared_params"][number]["params"][number];
 const SHARED_PARAM_LABELS: Record<SharedParam, string> = {
   "exchange-rates": "exchange rates",
   frequencies: "equilibrium frequencies",
-  "gamma-shape": "gamma shape",
 };
 
 function sequenceRow(model: SequenceModel, alignments: readonly AlignmentSummary[]): Omit<ModelRow, "order"> {
@@ -104,7 +91,6 @@ function sequenceRow(model: SequenceModel, alignments: readonly AlignmentSummary
     model: model.model,
     mu: model.mu,
     indel: indelRate(alignments.find((alignment) => alignment.alignment === model.alignment)),
-    gamma: model.gamma === undefined ? undefined : { alpha: model.gamma.shape, categories: model.gamma.categories },
     shareGroup: model.share_group,
     shared: model.shared_params,
     source: model,
@@ -120,7 +106,6 @@ function traitRow(model: TraitModel): Omit<ModelRow, "order"> {
     model: model.model,
     mu: model.mu,
     indel: undefined,
-    gamma: undefined,
     shareGroup: undefined,
     shared: [],
     source: model,

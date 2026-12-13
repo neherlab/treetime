@@ -131,7 +131,6 @@ mod tests {
         reading_frame: Some(1.try_into()?),
         partitions: Some(PartitionRules::Rules(vec![PartitionRule {
           codon_positions: Some(blocks(&[&[1, 2], &[3]])),
-          gamma_categories: Some(4.try_into()?),
           sites: Some(vec!["1-1500\\3".parse()?]),
           model_params: Some(vec!["kappa=4".to_owned()]),
           ..PartitionRule::default()
@@ -158,7 +157,7 @@ mod tests {
       - path: aln.fasta.xz
         reading_frame: 1
         partitions:
-          - { codon_positions: [[1, 2], [3]], gamma_categories: 4, sites: ['1-1500\3'], model_params: [kappa=4] }
+          - { codon_positions: [[1, 2], [3]], sites: ['1-1500\3'], model_params: [kappa=4] }
     "})?;
 
     assert_eq!(expected, actual);
@@ -192,13 +191,12 @@ mod tests {
   #[case::annotation_and_frame("[{path: a.fasta, annotation: a.gff3, reading_frame: 1}]",   r#"Unexpected: invalid value: an alignment item sets `annotation` and `reading_frame`: the annotation gives the reading frame of each CDS, so give one of them at line 1 column 54 (path: [0])"#)]
   #[case::reading_frame_four(  "[{path: a.fasta, reading_frame: 4}]",                       r#"Unexpected: invalid value: `reading_frame`: the reading frame 4 is not 1, 2 or 3 at line 1 column 34 (path: [0])"#)]
   #[case::unknown_preset(      "[{path: a.fasta, partitions: genes}]",                      r#"Unexpected: invalid value: `partitions`: give a preset (cds, codon-positions) or a list of partition rules; 'genes' is not a preset at line 1 column 35 (path: [0])"#)]
-  #[case::unknown_rule_key(    "[{path: a.fasta, partitions: [{cds: each, gene: S}]}]",     r#"Unexpected: invalid value: `partitions`: partition rule 1: `gene`: unknown field `gene`, expected one of `name`, `cds`, `peptides`, `codon_positions`, `noncoding`, `sites`, `model`, `model_params`, `gamma_categories` at line 1 column 52 (path: [0])"#)]
+  #[case::unknown_rule_key(    "[{path: a.fasta, partitions: [{cds: each, gene: S}]}]",     r#"Unexpected: invalid value: `partitions`: partition rule 1: `gene`: unknown field `gene`, expected one of `name`, `cds`, `peptides`, `codon_positions`, `noncoding`, `sites`, `model`, `model_params` at line 1 column 52 (path: [0])"#)]
   #[case::codon_position_four( "[{path: a.fasta, partitions: [{codon_positions: [4]}]}]",   r#"Unexpected: invalid value: `partitions`: partition rule 1: `codon_positions`: an axis takes all, each, rest, each-rest, a list of codon positions, or a list of lists of codon positions: codon position 4 is not 1, 2 or 3 at line 1 column 54 (path: [0])"#)]
   #[case::empty_block(         "[{path: a.fasta, partitions: [{cds: [[A], []]}]}]",         r#"Unexpected: invalid value: `partitions`: partition rule 1: `cds`: an axis list needs at least one label, and each inner list too at line 1 column 48 (path: [0])"#)]
   #[case::repeated_value(      "[{path: a.fasta, partitions: [{cds: [[A], [A]]}]}]",        r#"Unexpected: invalid value: `partitions`: partition rule 1: `cds`: the label A is listed more than once in one axis at line 1 column 49 (path: [0])"#)]
   #[case::mixed_list(          "[{path: a.fasta, partitions: [{cds: [[A], B]}]}]",          r#"Unexpected: invalid value: `partitions`: partition rule 1: `cds`: an axis takes all, each, rest, each-rest, a list of labels, or a list of lists of labels; a list holds either labels or lists, not both at line 1 column 47 (path: [0])"#)]
   #[case::rule_name_slash(     "[{path: a.fasta, partitions: [{name: a/b, cds: each}]}]",   r#"Unexpected: invalid value: `partitions`: partition rule 1: `name`: the partition rule name 'a/b' is not valid: it contains '/', which separates the alignment label from the partition name at line 1 column 54 (path: [0])"#)]
-  #[case::gamma_zero(          "[{path: a.fasta, partitions: [{gamma_categories: 0}]}]",    r#"Unexpected: invalid value: `partitions`: partition rule 1: `gamma_categories`: value must be non-zero at line 1 column 53 (path: [0])"#)]
   #[trace]
   fn test_alignment_items_invalid_item_is_an_error(#[case] text: &str, #[case] expected: &str) {
     assert_error!(yaml_read_str::<Vec<AlignmentItem>>(text), expected);

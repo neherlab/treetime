@@ -2,8 +2,7 @@ use deser::Serialize;
 use schemars::JsonSchema;
 use std::path::PathBuf;
 use treetime::gtr::get_gtr::{
-  AlignmentModel, GammaOutput, GtrModelName, GtrOutput, ModelEntry, ModelOutput, SequenceModel, ShareGroupOutput,
-  TraitModel,
+  AlignmentModel, GtrModelName, GtrOutput, ModelEntry, ModelOutput, SequenceModel, ShareGroupOutput, TraitModel,
 };
 use treetime::gtr::shared_params::SharedParam;
 use treetime_schema::skip_serializing_optionals;
@@ -106,8 +105,6 @@ pub struct SequenceModelSummary {
   /// Substitution rates between the states per unit of branch length: `rates[a][b]` is the rate from state `a` to
   /// state `b`, `mu * pi[b] * W[a][b]`, with zeros on the diagonal.
   pub rates: Vec<Vec<f64>>,
-  /// Discrete gamma rate variation across the sites of the partition; absent for runs without `--gamma-categories`.
-  pub gamma: Option<GammaOutput>,
   /// Number of the share group of the partition in `shared_params` of the run, starting at 1; absent for a partition
   /// in no share group.
   pub share_group: Option<usize>,
@@ -136,7 +133,6 @@ impl SequenceModelSummary {
       states: model.states.clone(),
       pi: model.model.pi().to_vec(),
       rates: substitution_rates(&model.model),
-      gamma: model.gamma.clone(),
       share_group: group.map(|(_, number)| number),
       shared_params: group.map_or_else(Vec::new, |(group, _)| group.params.clone()),
     }

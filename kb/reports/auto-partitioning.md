@@ -183,7 +183,7 @@ No default criterion has been approved. AIC, AICc, BIC, cross-validation, and bo
 
 Two complementary methods for assigning positions to partitions. The codon-position method is implemented as the partition rules of the alignment items, with the details below superseded by [kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md); the rate-based method is not implemented:
 
-- Rate-based: run <a id="gloss-use-10"></a>Fitch <sup>[10](#gloss-10)</sup> parsimony reconstruction on the full alignment, count mutations per site, and split the sites into $b$ quantile bins, or cluster the site rates with the iterative k-means of <a id="cite-15b"></a>[Frandsen et al. 2015](https://doi.org/10.1186/s12862-015-0283-7) [[15](#ref-15)]. Not implemented: [kb/decisions/discrete-gamma-rate-variation.md](../decisions/discrete-gamma-rate-variation.md) (section "Alternatives considered") gives the reasons, and rate variation across sites uses discrete gamma (`--gamma-categories`).
+- Rate-based: run <a id="gloss-use-10"></a>Fitch <sup>[10](#gloss-10)</sup> parsimony reconstruction on the full alignment, count mutations per site, and split the sites into $b$ quantile bins, or cluster the site rates with the iterative k-means of <a id="cite-15b"></a>[Frandsen et al. 2015](https://doi.org/10.1186/s12862-015-0283-7) [[15](#ref-15)]. Not implemented: [kb/decisions/remove-discrete-gamma-rate-variation.md](../decisions/remove-discrete-gamma-rate-variation.md) (section "Alternatives considered") gives the reasons.
 - Codon-position: parse GFF annotations to identify CDS regions, split protein-coding positions by 1st, 2nd, 3rd codon position, non-coding as 4th partition. Implemented as `codon-positions`, with `genes` as a second annotation scheme (one partition per CDS).
 
 <a id="gtr-family-inference"></a>
@@ -280,7 +280,7 @@ Built since this report was written, and no longer needed:
 | GFF/annotation parsing                     | `fn annotation_read()`, [packages/treetime-io/src/annotation/read.rs](../../packages/treetime-io/src/annotation/read.rs), on `noodles-gff` |
 | CLI integration for partition strategy     | the `partitions` of `--alignment` items, `--shared-params`, `--partition-rates`                                             |
 
-Partially built: the **partition grouping specification** is one flat set of shared parameters for the whole run (`--shared-params exchange-rates,frequencies,gamma-shape|none`), not the independent $W$, $\pi$ and $\mu$ groups of S7.2. Every `infer` partition shares the same listed parameters, so "share $W$ across all partitions, share $\pi$ within each codon position" cannot be expressed.
+Partially built: the **partition grouping specification** is one flat set of shared parameters for the whole run (`--shared-params exchange-rates,frequencies|none`), not the independent $W$, $\pi$ and $\mu$ groups of S7.2. Every `infer` partition shares the same listed parameters, so "share $W$ across all partitions, share $\pi$ within each codon position" cannot be expressed.
 
 ### 9.3 Related entries
 

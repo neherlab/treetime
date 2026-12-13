@@ -74,7 +74,6 @@ mod tests {
     use crate::ancestral::params::{AncestralParams, MethodAncestral};
     use crate::ancestral::pipeline::run;
     use crate::cancel::NoopCancel;
-    use crate::gtr::gamma::NO_RATE_VARIATION;
     use crate::gtr::get_gtr::GtrModel;
     use crate::partition::marginal::sample::SampleMode;
     use crate::partition::split::SequenceInput;
@@ -107,7 +106,7 @@ mod tests {
       let alphabet = Alphabet::default();
       let parse = nwk_read(tree.as_bytes())?;
       let source = complete_sequence_source(&parse.graph, &parse.names, alignment, &alphabet, "aln.fasta")?;
-      let partitions = site_entry_plans(&[], &[source.length], model, Some(alphabet.name()), NO_RATE_VARIATION)?;
+      let partitions = site_entry_plans(&[], &[source.length], model, Some(alphabet.name()))?;
       let input = AncestralInput {
         edges: parse
           .branch_lengths

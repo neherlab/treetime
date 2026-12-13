@@ -186,7 +186,6 @@ mod tests {
       obs_nodes: keymap! {},
       obs_edges: keymap! {},
       impute_missing_data: false,
-      track_site_scales: false,
       inheritance: Inheritance::ALL,
     };
 
@@ -267,7 +266,6 @@ mod tests {
       obs_nodes: keymap! {},
       obs_edges: keymap! {},
       impute_missing_data: false,
-      track_site_scales: false,
       inheritance: Inheritance::ALL,
     };
 
@@ -331,7 +329,6 @@ mod tests {
       obs_nodes: keymap! {},
       obs_edges: keymap! {},
       impute_missing_data: false,
-      track_site_scales: false,
       inheritance: Inheritance::ALL,
     };
 
@@ -393,7 +390,6 @@ mod tests {
       obs_nodes: keymap! {},
       obs_edges: keymap! {},
       impute_missing_data: false,
-      track_site_scales: false,
       inheritance: Inheritance::ALL,
     };
     partition1.obs_edges.insert(
@@ -416,7 +412,6 @@ mod tests {
       obs_nodes: keymap! {},
       obs_edges: keymap! {},
       impute_missing_data: false,
-      track_site_scales: false,
       inheritance: Inheritance::ALL,
     };
     partition2.obs_edges.insert(
@@ -696,7 +691,6 @@ mod tests {
       obs_nodes: keymap! {},
       obs_edges: keymap! {},
       impute_missing_data: false,
-      track_site_scales: false,
       inheritance: Inheritance::ALL,
     };
 
@@ -776,7 +770,6 @@ mod tests {
       obs_nodes: keymap! {},
       obs_edges: keymap! {},
       impute_missing_data: false,
-      track_site_scales: false,
       inheritance: Inheritance::ALL,
     };
 

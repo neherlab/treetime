@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
   use crate::cancel::NoopCancel;
-  use crate::gtr::gamma::NO_RATE_VARIATION;
   use crate::gtr::get_gtr::{GtrModel, GtrModelName, JC69Params};
   use crate::gtr::gtr::Mu;
   use crate::gtr::infer_gtr::common::{GtrSharing, InferGtrOptions, InferGtrResult, infer_gtr_group};
@@ -16,7 +15,6 @@ mod tests {
   use ndarray::Array1;
   use pretty_assertions::assert_eq;
   use rstest::rstest;
-  use std::num::NonZeroUsize;
   use treetime_utils::cast::ToF64Exact;
   use treetime_utils::{pretty_assert_abs_diff_eq, pretty_assert_relative_eq};
 
@@ -34,7 +32,6 @@ mod tests {
       &differences,
       &sites,
       &GtrModel::JC69(JC69Params::default()),
-      NO_RATE_VARIATION,
     )?;
     let update = ModelUpdate {
       model_names: vec![GtrModelName::JC69; 2],
@@ -133,13 +130,8 @@ mod tests {
   }
 
   #[test]
-  fn test_update_partition_models_rate_and_shape_step_does_not_lower_the_log_lh() -> Result<(), Report> {
-    let cherry = cherry(
-      &[10, 50],
-      &[100, 200],
-      &GtrModel::JC69(JC69Params::default()),
-      NonZeroUsize::new(4).unwrap(),
-    )?;
+  fn test_update_partition_models_rate_step_does_not_lower_the_log_lh() -> Result<(), Report> {
+    let cherry = cherry(&[10, 50], &[100, 200], &GtrModel::JC69(JC69Params::default()))?;
     let (partitions, before) = cherry
       .partitions
       .marginal_update(&cherry.graph, &cherry.lengths, &NoopCancel)?;
@@ -197,7 +189,6 @@ mod tests {
     use crate::alphabet::alphabet::Alphabet;
     use crate::branch_lengths::branch_lengths_or_zero;
     use crate::cancel::NoopCancel;
-    use crate::gtr::gamma::NO_RATE_VARIATION;
     use crate::gtr::get_gtr::{GtrModel, JC69Params};
     use crate::partition::create::Representation;
     use crate::partition::set::PartitionSet;
@@ -207,7 +198,6 @@ mod tests {
     use ordered_float::OrderedFloat;
     use rand::{Rng, RngExt};
     use std::f64::consts::GOLDEN_RATIO;
-    use std::num::NonZeroUsize;
     use treetime_graph::graph::Graph;
     use treetime_graph::key_map::EdgeMap;
     use treetime_io::nwk::nwk_read;
@@ -228,15 +218,10 @@ mod tests {
       pub(super) partitions: PartitionSet,
     }
 
-    pub(super) fn cherry(
-      differences: &[usize],
-      sites: &[usize],
-      model: &GtrModel,
-      gamma_categories: NonZeroUsize,
-    ) -> Result<Cherry, Report> {
+    pub(super) fn cherry(differences: &[usize], sites: &[usize], model: &GtrModel) -> Result<Cherry, Report> {
       let a = "A".repeat(sites.iter().sum());
       let b: String = differing_sites(differences, sites).collect();
-      cherry_with_sequences(&a, &b, sites, model, gamma_categories)
+      cherry_with_sequences(&a, &b, sites, model)
     }
 
     pub(super) fn simulated_cherry(rates: [f64; 2], sites: usize) -> Result<Cherry, Report> {
@@ -250,13 +235,7 @@ mod tests {
           b.push(char::from(BASES[evolve(&mut rng, root, rate * CHERRY_LENGTHS[1])]));
         }
       }
-      cherry_with_sequences(
-        &a,
-        &b,
-        &[sites, sites],
-        &GtrModel::JC69(JC69Params::default()),
-        NO_RATE_VARIATION,
-      )
+      cherry_with_sequences(&a, &b, &[sites, sites], &GtrModel::JC69(JC69Params::default()))
     }
 
     pub(super) fn single_partition(model: &GtrModel) -> Result<Cherry, Report> {
@@ -281,17 +260,9 @@ mod tests {
         Alphabet::default(),
         leaf_seq_inputs(&parsed.graph, &parsed.names, records),
       )?;
-      let partitions = ranged_partition_set(
-        Representation::Dense,
-        model,
-        &parsed.graph,
-        source,
-        &["1-32"],
-        NO_RATE_VARIATION,
-        &lengths,
-      )?
-      .marginal_update(&parsed.graph, &lengths, &NoopCancel)?
-      .0;
+      let partitions = ranged_partition_set(Representation::Dense, model, &parsed.graph, source, &["1-32"], &lengths)?
+        .marginal_update(&parsed.graph, &lengths, &NoopCancel)?
+        .0;
       Ok(Cherry {
         graph: parsed.graph,
         lengths,
@@ -348,13 +319,7 @@ mod tests {
       rates[1] / rates[0] * relative_variance.sqrt()
     }
 
-    fn cherry_with_sequences(
-      a: &str,
-      b: &str,
-      sites: &[usize],
-      model: &GtrModel,
-      gamma_categories: NonZeroUsize,
-    ) -> Result<Cherry, Report> {
+    fn cherry_with_sequences(a: &str, b: &str, sites: &[usize], model: &GtrModel) -> Result<Cherry, Report> {
       let parsed = nwk_read(CHERRY.as_bytes())?;
       let records = vec![
         AlignmentRecord {
@@ -376,15 +341,7 @@ mod tests {
       };
       let ranges = [format!("1-{first}"), format!("{}-{}", first + 1, first + second)];
       let ranges = [ranges[0].as_str(), ranges[1].as_str()];
-      let partitions = ranged_partition_set(
-        Representation::Dense,
-        model,
-        &parsed.graph,
-        source,
-        &ranges,
-        gamma_categories,
-        &lengths,
-      )?;
+      let partitions = ranged_partition_set(Representation::Dense, model, &parsed.graph, source, &ranges, &lengths)?;
       Ok(Cherry {
         graph: parsed.graph,
         lengths,

@@ -5,11 +5,11 @@ use crate::hacks::fix_branch_length::fix_branch_length;
 use crate::partition::marginal::shared::update::MarginalBackward;
 use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
 use crate::partition::marginal::sparse::globally_missing::GloballyMissing;
-use crate::partition::marginal::sparse::message::{LIKELIHOOD_FOLD_EPS, ScaleInputs, combine_messages, propagate_raw};
+use crate::partition::marginal::sparse::message::{LIKELIHOOD_FOLD_EPS, combine_messages, propagate_raw};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::sequences::fitch_node_sequences;
 use crate::partition::storage::sparse::{
-  FixedProfiles, SiteScales, SparseEdgeBackward, SparseEdgeObs, SparseNodeObs, SparseNodeState, SparseSeqDistribution,
+  FixedProfiles, SparseEdgeBackward, SparseEdgeObs, SparseNodeObs, SparseNodeState, SparseSeqDistribution,
 };
 use crate::partition::storage::var_pos_map::VarPosMap;
 use eyre::Report;
@@ -206,7 +206,6 @@ impl SparseBackwardPass<'_> {
       }
     });
 
-    let child_sequences = children.iter().map(|child| &*child.2.0.sequence).collect_vec();
     combine_messages(
       &obs.composition,
       &child_messages,
@@ -217,10 +216,6 @@ impl SparseBackwardPass<'_> {
         .parent(self.schedule, key)
         .is_none()
         .then_some(self.gtr.pi()),
-      partition.track_site_scales.then_some(ScaleInputs {
-        sequence,
-        child_sequences: &child_sequences,
-      }),
       LIKELIHOOD_FOLD_EPS,
     )
   }
@@ -283,6 +278,5 @@ fn leaf_message(obs: &SparseNodeObs, alphabet: &Alphabet) -> Result<SparseSeqDis
     variable,
     fixed,
     log_lh: LogLh::ZERO,
-    scales: SiteScales::default(),
   })
 }

@@ -41,10 +41,11 @@ mod tests {
     #[case] mu: f64,
   ) {
     let coefficients = array![[0.5, 0.3, 0.1, 0.1]];
-    let contribution = OptimizationContribution::Dense(optimize::dense::PartitionContribution::mixture(
+    let contribution = OptimizationContribution::Dense(optimize::dense::PartitionContribution {
       coefficients,
-      helpers::jc69_rate_spectrum(),
-    ));
+      rate_eigvals: helpers::jc69_rate_spectrum(),
+      certified_decay_rate: None,
+    });
     let contributions = vec![contribution];
 
     let s = t.sqrt();

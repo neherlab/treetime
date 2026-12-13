@@ -2,7 +2,6 @@
 mod tests {
   use crate::alphabet::alphabet::AlphabetName;
   use crate::cancel::NoopCancel;
-  use crate::gtr::gamma::NO_RATE_VARIATION;
   use crate::gtr::get_gtr::{F81Params, GtrModel, JC69Params, Jtt92Params};
   use crate::partition::create::Representation;
   use crate::partition::sites::SiteRange;
@@ -216,7 +215,7 @@ mod tests {
       },
     ];
     let source = source.expect("the cherry has an alignment");
-    let partitions = site_entry_plans(&entries, &[source.length], &GtrModel::Infer, None, NO_RATE_VARIATION)?;
+    let partitions = site_entry_plans(&entries, &[source.length], &GtrModel::Infer, None)?;
     let sequences = TimetreeSequences::Alignments(SequenceInput {
       alignments: vec![source],
       partitions,

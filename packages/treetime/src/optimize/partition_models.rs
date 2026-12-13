@@ -25,7 +25,6 @@ pub(crate) fn update_partition_models(
   log: &dyn LogSink,
 ) -> Result<PartitionSet, Report> {
   let partitions = fit_inferred_models(partitions, graph, clock_lengths, update, log)?;
-  let partitions = partitions.estimate_gamma_shapes(graph, clock_lengths, cancel, log)?;
   let partitions = if update.rates.estimates(&partitions) {
     fit_rates_at_unit_mean(graph, partitions, clock_lengths, cancel, log)?
   } else {

@@ -303,7 +303,7 @@ The remaining memory peak (0.9 GB on mpox) comes from holding the alignment. The
 
 ### Benchmark suite (outside the test suite)
 
-**Simulated data.** Use the v1 simulator with gamma rates (`examples/simulate_dataset.rs`) on this grid:
+**Simulated data.** Use the v1 simulator with gamma-distributed site rates (`fn evolve_sequences_at_site_rates()`; the `simulate_dataset` example of the prototype exists at commit `35ef4bf88`) on this grid:
 
 | Parameter | Values |
 | --- | --- |
@@ -405,7 +405,7 @@ These are general improvements and can merge independently.
 - **New scientific output.** An inferred topology. Every command that accepts `--tree` produces different results from the same alignment depending on whether the tree came from IQ-TREE or from the builder. The divergence from v0 (external programs) needs a decision file.
 - **No change for runs with `--tree`.**
 - **New dependency: none.** The prototype uses only existing crates.
-- **Simulator.** The v1 simulator gained gamma site rates (`fn gamma_site_rates()`, `fn evolve_sequences_with_rates()`). `fn evolve_sequences()` keeps its behaviour.
+- **Simulator.** The v1 simulator evolves sequences with a given rate per site (`fn evolve_sequences_at_site_rates()`, `packages/treetime-simulation/src/evolve.rs`), from which gamma-distributed site rates can be drawn. `fn evolve_sequences()` keeps its behaviour.
 
 ## Issues
 

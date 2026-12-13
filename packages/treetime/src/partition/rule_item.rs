@@ -119,7 +119,6 @@ fn cds_rest_rule() -> RuleSpec {
       sites: None,
     },
     model: None,
-    gamma_categories: None,
   }
 }
 

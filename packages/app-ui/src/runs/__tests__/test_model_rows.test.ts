@@ -1,6 +1,6 @@
 import type { RunModels } from "@neherlab/app-contracts";
 
-import { gammaText, indelText, modelColumnsInUse, modelRows, parameterSharing, type ModelRow } from "../modelRows";
+import { indelText, modelColumnsInUse, modelRows, parameterSharing, type ModelRow } from "../modelRows";
 
 const STATES = ["A", "C", "G", "T"];
 
@@ -28,10 +28,8 @@ const GENES: RunModels = {
       states: STATES,
       pi: PI,
       rates: RATES,
-      // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- `shape` is the gamma shape alpha of the generated contract
-      gamma: { categories: 4, shape: 0.512_34, rates: [0.1, 0.5, 1, 2.4] },
       share_group: 1,
-      shared_params: ["exchange-rates", "gamma-shape"],
+      shared_params: ["exchange-rates", "frequencies"],
     },
     {
       kind: "sequence",
@@ -58,7 +56,7 @@ const GENES: RunModels = {
       pi: PI,
       rates: RATES,
       share_group: 1,
-      shared_params: ["exchange-rates", "gamma-shape"],
+      shared_params: ["exchange-rates", "frequencies"],
     },
     {
       kind: "trait",
@@ -70,7 +68,7 @@ const GENES: RunModels = {
       rates: RATES,
     },
   ],
-  shared_params: [{ partitions: [1, 3], params: ["exchange-rates", "gamma-shape"] }],
+  shared_params: [{ partitions: [1, 3], params: ["exchange-rates", "frequencies"] }],
 };
 
 describe("model rows", () => {
@@ -85,9 +83,8 @@ describe("model rows", () => {
         model: "infer",
         mu: 0.001_234_56,
         indel: { perSite: 0.000_25, perAlignment: 0.5 },
-        gamma: { alpha: 0.512_34, categories: 4 },
         shareGroup: 1,
-        shared: ["exchange-rates", "gamma-shape"],
+        shared: ["exchange-rates", "frequencies"],
       },
       {
         id: "sequence-2",
@@ -98,7 +95,6 @@ describe("model rows", () => {
         model: "hky85",
         mu: 0.002,
         indel: { perSite: 0.000_25, perAlignment: 0.5 },
-        gamma: undefined,
         shareGroup: undefined,
         shared: [],
       },
@@ -111,9 +107,8 @@ describe("model rows", () => {
         model: "infer",
         mu: 0.003,
         indel: { perSite: 0.000_25, perAlignment: 0.5 },
-        gamma: undefined,
         shareGroup: 1,
-        shared: ["exchange-rates", "gamma-shape"],
+        shared: ["exchange-rates", "frequencies"],
       },
       {
         id: "trait-country",
@@ -124,7 +119,6 @@ describe("model rows", () => {
         model: "infer",
         mu: 0.5,
         indel: undefined,
-        gamma: undefined,
         shareGroup: undefined,
         shared: [],
       },
@@ -158,7 +152,6 @@ describe("model columns in use", () => {
       alignment: true,
       sites: true,
       indel: true,
-      gamma: true,
       shared: true,
     });
   });
@@ -170,7 +163,6 @@ describe("model columns in use", () => {
       alignment: false,
       sites: false,
       indel: false,
-      gamma: false,
       shared: false,
     });
   });
@@ -181,7 +173,7 @@ describe("parameter sharing", () => {
     const rows = modelRows(GENES);
 
     const expected = {
-      params: "exchange rates, gamma shape",
+      params: "exchange rates, equilibrium frequencies",
       partitions: ["Partition 1 (OPG001)", "Partition 3 (OPG003)"],
       all: false,
     };
@@ -230,10 +222,6 @@ describe("model texts", () => {
     [{ perSite: undefined, perAlignment: 0.5 }, "0.5000 per alignment"],
   ])("writes the indel rate %o as %s", (indel, expected) => {
     expect(indelText(indel)).toBe(expected);
-  });
-
-  test("writes the gamma shape with the number of categories", () => {
-    expect(gammaText({ alpha: 0.512_34, categories: 4 })).toBe("0.512 (K = 4)");
   });
 });
 
