@@ -154,3 +154,51 @@ pub(crate) fn fitch_node_sequences(
     })
     .collect()
 }
+
+pub(crate) fn profile_node_sequences(
+  partition: &PartitionMarginalSparse,
+  schedule: &GraphSchedule<'_>,
+  node_states: &NodeMap<SparseNodeState>,
+) -> Result<NodeMap<Arc<Seq>>, Report> {
+  let mut sequences = fitch_node_sequences(partition, schedule, node_states, &NoopCancel)?;
+  let alphabet = &partition.alphabet;
+  for &key in schedule.postorder() {
+    let Some(seq) = sequences.get(key) else { continue };
+    let mut updated = (**seq).clone();
+    for &(start, end) in &partition.obs_nodes[&key].non_char {
+      for pos in start..end {
+        updated[pos] = alphabet
+          .canonical()
+          .find(|&state| {
+            schedule
+              .children(key)
+              .iter()
+              .any(|&(child, _)| sequences.get(child).is_some_and(|s| s[pos] == state))
+          })
+          .unwrap_or_else(|| {
+            if schedule.parents(key).is_empty() {
+              partition.root_sequence[pos]
+            } else {
+              alphabet.unknown()
+            }
+          });
+      }
+    }
+    sequences.insert(key, Arc::new(updated));
+  }
+  for &key in schedule.preorder() {
+    if let Some((parent, _)) = partition.inheritance.sole_parent(schedule, key)? {
+      let source = Arc::clone(&sequences[&parent]);
+      let Some(target) = sequences.get_mut(key) else { continue };
+      let inherited = Arc::make_mut(target);
+      for &(start, end) in &partition.obs_nodes[&key].non_char {
+        for pos in start..end {
+          if !alphabet.is_canonical(inherited[pos]) {
+            inherited[pos] = source[pos];
+          }
+        }
+      }
+    }
+  }
+  Ok(sequences)
+}

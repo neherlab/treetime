@@ -2,17 +2,213 @@ use crate::alphabet::alphabet::Alphabet;
 use crate::make_internal_report;
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::storage::sparse::INLINE_STATES;
+use crate::seq::composition::Composition;
 use crate::seq::indel::InDel;
 use crate::seq::mutation::Sub;
 use eyre::Report;
 use smallvec::{SmallVec, smallvec};
+use std::collections::BTreeMap;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_primitives::{AsciiChar, AsciiTable, Seq};
+use treetime_utils::interval::range::range_contains;
 use treetime_utils::interval::range_difference::range_difference;
 use treetime_utils::interval::range_union::range_union;
+
+pub(super) type Change = (usize, AsciiChar, AsciiChar);
+
+pub(super) struct ProfilePath {
+  root: Seq,
+  counts: BlockCounts,
+  nodes: NodeMap<ProfileNode>,
+  changes: EdgeMap<Vec<Change>>,
+}
+
+struct ProfileNode {
+  parent: Option<(GraphNodeKey, GraphEdgeKey)>,
+  composition: Composition,
+}
+
+pub(super) struct ProfileFrame<'a> {
+  path: &'a ProfilePath,
+  key: GraphNodeKey,
+}
+
+impl ProfilePath {
+  pub(super) fn new(partition: &PartitionMarginalSparse, schedule: &GraphSchedule<'_>) -> Result<Self, Report> {
+    let raw = PathStates::new(partition, schedule)?;
+    let mut root = partition.root_sequence.clone();
+    let mut labels = profile_labels(&raw, schedule, &mut root)?;
+    let mut path = Self {
+      counts: BlockCounts::new(&root, &partition.alphabet),
+      root,
+      nodes: NodeMap::new(),
+      changes: EdgeMap::new(),
+    };
+    for &key in schedule.preorder() {
+      if !partition.obs_nodes.contains_key(key) {
+        continue;
+      }
+      let parent = raw.parents.get(key).copied();
+      let composition = if let Some((above, edge)) = parent {
+        let mut changes = raw
+          .subs(edge)
+          .iter()
+          .map(|sub| (sub.pos(), sub.reff(), sub.qry()))
+          .collect::<Vec<_>>();
+        if let Some(states) = labels.remove(key) {
+          let ranges = states.keys().map(|&pos| (pos, pos + 1)).collect::<Vec<_>>();
+          for (pos, from) in path.frame(above).sites(&ranges) {
+            let to = states[&pos];
+            if to != from {
+              changes.push((pos, from, to));
+            }
+          }
+          changes.sort_unstable_by_key(|change| change.0);
+        }
+        let mut composition = path.nodes[&above].composition.clone();
+        for &(_, a, b) in &changes {
+          composition.adjust_count(a, -1);
+          composition.adjust_count(b, 1);
+        }
+        path.changes.insert(edge, changes);
+        composition
+      } else {
+        Composition::with_seq(&path.root, &partition.alphabet)
+      };
+      path.nodes.insert(key, ProfileNode { parent, composition });
+    }
+    Ok(path)
+  }
+
+  pub(super) fn frame(&self, key: GraphNodeKey) -> ProfileFrame<'_> {
+    ProfileFrame { path: self, key }
+  }
+
+  pub(super) fn changes(&self, edge: GraphEdgeKey) -> &[Change] {
+    &self.changes[&edge]
+  }
+}
+
+fn profile_labels(
+  raw: &PathStates<'_>,
+  schedule: &GraphSchedule<'_>,
+  root: &mut Seq,
+) -> Result<NodeMap<BTreeMap<usize, AsciiChar>>, Report> {
+  let partition = raw.partition;
+  let mut labels = NodeMap::<BTreeMap<usize, AsciiChar>>::new();
+  for &key in schedule.postorder() {
+    let Some(obs) = partition.obs_nodes.get(key) else {
+      continue;
+    };
+    let Some(&(above, _)) = raw.parents.get(key) else {
+      if let Some(states) = labels.get(key) {
+        for (&pos, &state) in states {
+          root[pos] = state;
+        }
+      }
+      continue;
+    };
+    let missing = &partition.obs_nodes[&above].non_char;
+    if missing.is_empty() {
+      continue;
+    }
+    let restored = range_difference(missing, &obs.non_char);
+    let mut states = labels.remove(key).unwrap_or_default();
+    if !restored.is_empty() {
+      raw.node(key).for_each_state(&restored, &mut |pos, state| {
+        states.insert(pos, state);
+      });
+    }
+    for (&pos, &state) in &states {
+      if range_contains(missing, pos) {
+        let chosen = labels.entry(above).or_default().entry(pos).or_insert(state);
+        if partition.alphabet.index(state)? < partition.alphabet.index(*chosen)? {
+          *chosen = state;
+        }
+      }
+    }
+    if !states.is_empty() {
+      labels.insert(key, states);
+    }
+  }
+  Ok(labels)
+}
+
+impl ProfileFrame<'_> {
+  pub(super) fn composition(&self) -> &Composition {
+    &self.path.nodes[&self.key].composition
+  }
+
+  pub(super) fn sites(&self, ranges: &[(usize, usize)]) -> Vec<(usize, AsciiChar)> {
+    let mut sites = states_at(&self.path.root, ranges);
+    self.changes_in(ranges, |index, (_, _, b)| sites[index].1 = b);
+    sites
+  }
+
+  fn changes_in(&self, ranges: &[(usize, usize)], mut visit: impl FnMut(usize, Change)) {
+    let (Some(&(low, _)), Some(&(_, high))) = (ranges.first(), ranges.last()) else {
+      return;
+    };
+    let mut edges = SmallVec::<[&[Change]; 32]>::new();
+    let mut key = self.key;
+    while let Some((parent, edge)) = self.path.nodes[&key].parent {
+      let changes = self.path.changes(edge);
+      if let (Some(first), Some(last)) = (changes.first(), changes.last())
+        && first.0 < high
+        && low <= last.0
+      {
+        edges.push(changes);
+      }
+      key = parent;
+    }
+    for changes in edges.into_iter().rev() {
+      let mut offset = 0;
+      let mut ranges = ranges.iter().copied().peekable();
+      for &change in changes {
+        let pos = change.0;
+        while let Some((start, end)) = ranges.next_if(|&(_, end)| end <= pos) {
+          offset += end - start;
+        }
+        let Some(&(start, _)) = ranges.peek() else { break };
+        if start <= pos {
+          visit(offset + pos - start, change);
+        }
+      }
+    }
+  }
+}
+
+impl NodeSeq for ProfileFrame<'_> {
+  fn count_states(
+    &self,
+    _alphabet: &Alphabet,
+    ranges: &[(usize, usize)],
+    listed: &[usize],
+  ) -> SmallVec<[usize; INLINE_STATES]> {
+    let blocks = &self.path.counts;
+    let mut counts = blocks.count(&self.path.root, ranges, listed);
+    self.changes_in(ranges, |_, (pos, a, b)| {
+      if listed.binary_search(&pos).is_err() {
+        if let Some(n) = counts.get_mut(usize::from(blocks.index[a])) {
+          *n -= 1;
+        }
+        if let Some(n) = counts.get_mut(usize::from(blocks.index[b])) {
+          *n += 1;
+        }
+      }
+    });
+    counts
+  }
+
+  fn for_each_state(&self, ranges: &[(usize, usize)], visit: &mut dyn FnMut(usize, AsciiChar)) {
+    for (pos, state) in self.sites(ranges) {
+      visit(pos, state);
+    }
+  }
+}
 
 pub(crate) trait NodeSeq {
   fn count_states(
@@ -42,6 +238,12 @@ impl NodeSeq for Seq {
       }
     }
   }
+}
+
+pub(crate) fn states_at(sequence: &dyn NodeSeq, ranges: &[(usize, usize)]) -> Vec<(usize, AsciiChar)> {
+  let mut states = Vec::with_capacity(ranges.iter().map(|(start, end)| end - start).sum());
+  sequence.for_each_state(ranges, &mut |pos, state| states.push((pos, state)));
+  states
 }
 
 pub(crate) fn count_states(

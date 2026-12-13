@@ -6,7 +6,7 @@ In [message.rs](../../packages/treetime/src/partition/marginal/sparse/message.rs
 
 $$|\ln(p_i/q_i)| \le \tau = 10^{-3} \quad\text{and}\quad |p_i-q_i| \le 10^{-12}.$$
 
-`FOLD_RELATIVE_TOL` and `FOLD_ABSOLUTE_TOL` apply to both marginal passes. The Fitch state selects the row. Its most probable state can differ from that key.
+`FOLD_RELATIVE_TOL` and `FOLD_ABSOLUTE_TOL` apply to both marginal passes and to `combine_keyed()` in the regraft walk ([kb/algo/sparse-regraft-walk.md](../algo/sparse-regraft-walk.md)). The Fitch state selects the row. Its most probable state can differ from that key.
 
 **Trade-off:** On a synthetic tree, both limits together took 0.38 s and 64 MiB. A strict log ratio of `1e-12` took 0.93 s and 156 MiB. Both gave the same internal letters. The limits apply to one replacement, not the final tree.
 
@@ -73,7 +73,7 @@ Short branches on `sc2/2844` push minor probabilities far below the floor. At $1
 
 <details><summary>Attachment, branch lengths and reconstruction checks</summary>
 
-Ten random subtree moves per dataset, nonuniform GTR, subtree from a separate reconstruction. Each cell gives the largest attachment error versus recomputing the moved tree, then the largest moved-tree log-likelihood difference versus $10^{-8}$.
+Ten random subtree moves per dataset, nonuniform GTR, subtree from a separate reconstruction. Each cell gives the largest attachment error versus recomputing the moved tree, then the largest moved-tree log-likelihood difference versus $10^{-8}$. The regraft walk replaced `attachment_log_lh()`.
 
 | Fold | `rsv/a/1000` | `dengue/500` | `lassa/L/200` |
 | --- | --- | --- | --- |

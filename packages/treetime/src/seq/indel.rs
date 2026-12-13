@@ -1,7 +1,7 @@
 use itertools::Itertools;
 use std::collections::BTreeSet;
 use std::fmt;
-use treetime_primitives::Seq;
+use treetime_primitives::{AsciiChar, Seq};
 use treetime_utils::interval::range::range_contains;
 use treetime_utils::interval::range_difference::range_difference;
 use treetime_utils::interval::range_intersection::{range_intersection, range_intersection_iter};
@@ -9,6 +9,30 @@ use treetime_utils::interval::range_union::range_union_iter;
 
 pub(crate) fn sort_indels(indels: &mut [InDel]) {
   indels.sort_by_key(|i| i.range);
+}
+
+pub(crate) fn state_indels(states: impl Iterator<Item = (usize, AsciiChar, AsciiChar)>, gap: AsciiChar) -> Vec<InDel> {
+  let mut indels: Vec<InDel> = Vec::new();
+  for (pos, parent, child) in states {
+    let (kind, state) = match (parent == gap, child == gap) {
+      (false, true) => (InDelKind::Deletion, parent),
+      (true, false) => (InDelKind::Insertion, child),
+      _ => continue,
+    };
+    match indels.last_mut() {
+      Some(last) if last.kind == kind && last.range.1 == pos => {
+        last.range.1 = pos + 1;
+        last.seq.push(state);
+      },
+      _ => indels.push(InDel {
+        range: (pos, pos + 1),
+        seq: Seq::from_iter([state]),
+        kind,
+        split_from: None,
+      }),
+    }
+  }
+  indels
 }
 
 pub(crate) fn compute_node_ranges(

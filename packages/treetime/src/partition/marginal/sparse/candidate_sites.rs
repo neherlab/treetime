@@ -82,6 +82,15 @@ pub(crate) struct CandidateSites {
 }
 
 impl CandidateSites {
+  pub(super) fn from_sorted(sites: Vec<(usize, AsciiChar)>, n_messages: usize) -> Self {
+    debug_assert!(sites.is_sorted_by(|a, b| a.0 < b.0));
+    Self {
+      references: vec![None; sites.len() * n_messages],
+      sites,
+      n_messages,
+    }
+  }
+
   pub(crate) fn len(&self) -> usize {
     self.sites.len()
   }

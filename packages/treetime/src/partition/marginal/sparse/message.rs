@@ -91,9 +91,7 @@ pub(crate) fn combine_messages(
   };
 
   let mut partial = Vec::new();
-  let evaluated = sites.iter().map(|(pos, _, _)| pos).collect::<Vec<_>>();
-  for spec in specs {
-    let counts = sequence.count_states(alphabet, &spec.ranges, &evaluated);
+  for (spec, counts) in counted_groups(specs, sites, sequence, alphabet) {
     let profiles = canonical
       .iter()
       .zip(&shared)
@@ -220,6 +218,24 @@ pub(crate) struct GroupSpec {
   pub(crate) ranges: Vec<(usize, usize)>,
   pub(crate) factors: Vec<(usize, Factor)>,
   pub(crate) keep: bool,
+}
+
+pub(super) fn counted_groups<'a>(
+  specs: impl IntoIterator<Item = GroupSpec> + 'a,
+  sites: &CandidateSites,
+  sequence: &'a dyn NodeSeq,
+  alphabet: &'a Alphabet,
+) -> impl Iterator<Item = (GroupSpec, SmallVec<[usize; INLINE_STATES]>)> + 'a {
+  let mut specs = specs.into_iter().peekable();
+  let listed = if specs.peek().is_some() {
+    sites.iter().map(|(pos, _, _)| pos).collect_vec()
+  } else {
+    Vec::new()
+  };
+  specs.map(move |spec| {
+    let counts = sequence.count_states(alphabet, &spec.ranges, &listed);
+    (spec, counts)
+  })
 }
 
 impl GroupSpec {

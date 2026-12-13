@@ -136,6 +136,7 @@ Each line names the issue and the measurement or analysis that must come first.
 - **[kb/issues/N-app-concurrent-upload-test-does-not-force-the-race-order.md](issues/N-app-concurrent-upload-test-does-not-force-the-race-order.md)**: find a deterministic way to force the race order of two uploads, for example a model-checking test
 - **[kb/issues/N-app-ui-toast-checks-may-pass-without-rendered-portals.md](issues/N-app-ui-toast-checks-may-pass-without-rendered-portals.md)**: check whether a toast in a Base UI portal renders in happy-dom, with a test that forces one to appear
 - **[kb/issues/N-build-deser-derives-slow-down-rebuilds.md](issues/N-build-deser-derives-slow-down-rebuilds.md)**: find which generated deser items cost the code generation time of `app-commands`
+- **[kb/issues/N-build-regraft-walk-gathers-insertion-sites-anew.md](issues/N-build-regraft-walk-gathers-insertion-sites-anew.md)**: measure repeated candidate gathering before retaining more site lists
 - **[kb/issues/N-distribution-fft-convolution-ignores-edge-cell-law.md](issues/N-distribution-fft-convolution-ignores-edge-cell-law.md)**: measure the change of input-mode node dates and log likelihood when convolution integrates the closed-form edge-cell mass
 - **[kb/issues/N-ops-fft-round-off-bound-assumes-sin-and-cos-within-1-ulp.md](issues/N-ops-fft-round-off-bound-assumes-sin-and-cos-within-1-ulp.md)**: link correctly rounded `sin` and `cos` into every artifact, so that the FFT round-off bound holds on every platform by construction
 - **[kb/issues/N-distribution-grids-near-the-coordinate-resolution-break-mass-and-survival-invariants.md](issues/N-distribution-grids-near-the-coordinate-resolution-break-mass-and-survival-invariants.md)**: log the smallest grid spacing and the steepest tail slope relative to the coordinate resolution on the example datasets and at high fixed clock rates
@@ -191,6 +192,7 @@ These issues give wrong results or failures under specific settings, or block ca
 
 These issues cover parity gaps, robustness, performance, tests, and tooling, and do not change results on default settings.
 - **[kb/issues/M-build-native-partitioned-placement.md](issues/M-build-native-partitioned-placement.md)**: stream partitioned leaf observations into one parsimony search and reuse them for likelihood refinement
+- **[kb/issues/N-build-regraft-walk-refuses-subtrees-below-a-binary-root.md](issues/N-build-regraft-walk-refuses-subtrees-below-a-binary-root.md)**: prune subtrees whose parent is a root with two children
 
 - **[kb/issues/N-ancestral-fitch-sequence-reconstruction-ignores-cancellation.md](issues/N-ancestral-fitch-sequence-reconstruction-ignores-cancellation.md)**: check for cancellation during reconstruction
 - **[kb/issues/N-test-property-tests-without-fixed-seed-and-above-the-case-budget.md](issues/N-test-property-tests-without-fixed-seed-and-above-the-case-budget.md)**: use reproducible seeds and limit the number of cases
