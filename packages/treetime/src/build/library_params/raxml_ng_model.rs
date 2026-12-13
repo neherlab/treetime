@@ -49,7 +49,7 @@ pub struct RaxmlNgModelSpec {
   pub substitution: DnaSubstitution,
   /// Fixed substitution rates in the order A-C, A-G, A-T, C-G, C-T, G-T, one per free rate of the substitution model
   /// (`GTR{1/2/1/1/2/1}`). Empty: RAxML-NG estimates the rates.
-  #[schemars(inner(extend("exclusiveMinimum" = 0.0)))]
+  #[schemars(inner(range(min = f64::MIN_POSITIVE)))]
   pub substitution_rates: Vec<f64>,
   /// Base frequencies.
   pub frequencies: RaxmlNgFrequencies,
@@ -315,15 +315,15 @@ pub struct RaxmlNgFreeRate {
   pub categories: usize,
   /// Fixed rate of each category (`+R4{r1/r2/r3/r4}{...}`). Empty with empty weights: RAxML-NG estimates the rates
   /// and the weights.
-  #[schemars(inner(extend("exclusiveMinimum" = 0.0)))]
+  #[schemars(inner(range(min = f64::MIN_POSITIVE)))]
   pub rates: Vec<f64>,
   /// Fixed weight of each category (`+R4{...}{w1/w2/w3/w4}`).
-  #[schemars(inner(extend("exclusiveMinimum" = 0.0)))]
+  #[schemars(inner(range(min = f64::MIN_POSITIVE)))]
   pub weights: Vec<f64>,
 }
 
 /// Ascertainment bias correction in RAxML-NG, for alignments that contain only variable sites.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, SmartDefault, JsonSchema, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, SmartDefault, JsonSchema, Serialize, Deserialize)]
 #[schemars(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 #[deser(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum RaxmlNgAscertainmentBias {
@@ -341,41 +341,53 @@ pub enum RaxmlNgAscertainmentBias {
   },
   /// The correction of Stamatakis with the number of invariable sites of each base left out of the alignment
   /// (`+ASC_STAM{a/c/g/t}`).
-  Stamatakis {
-    /// Number of left-out invariable sites of A.
-    #[schemars(range(max = LIBRARY_COUNT_MAX))]
-    a: usize,
-    /// Number of left-out invariable sites of C.
-    #[schemars(range(max = LIBRARY_COUNT_MAX))]
-    c: usize,
-    /// Number of left-out invariable sites of G.
-    #[schemars(range(max = LIBRARY_COUNT_MAX))]
-    g: usize,
-    /// Number of left-out invariable sites of T.
-    #[schemars(range(max = LIBRARY_COUNT_MAX))]
-    t: usize,
-  },
+  Stamatakis(Box<RaxmlNgStamatakisCounts>),
 }
 
 impl RaxmlNgAscertainmentBias {
-  fn validate(self) -> Result<(), InvalidBuildParam> {
+  fn validate(&self) -> Result<(), InvalidBuildParam> {
     match self {
       Self::None | Self::Lewis => Ok(()),
-      Self::Felsenstein { weight } => check_count("model.ascertainment_bias.weight", weight, 0),
-      Self::Stamatakis { a, c, g, t } => [a, c, g, t]
-        .into_iter()
-        .try_for_each(|count| check_count("model.ascertainment_bias", count, 0)),
+      Self::Felsenstein { weight } => check_count("model.ascertainment_bias.weight", *weight, 0),
+      Self::Stamatakis(counts) => {
+        let RaxmlNgStamatakisCounts { a, c, g, t } = **counts;
+        [a, c, g, t]
+          .into_iter()
+          .try_for_each(|count| check_count("model.ascertainment_bias", count, 0))
+      },
     }
   }
 
-  fn component(self) -> Option<String> {
+  fn component(&self) -> Option<String> {
     match self {
       Self::None => None,
       Self::Lewis => Some(o!("+ASC_LEWIS")),
       Self::Felsenstein { weight } => Some(format!("+ASC_FELS{{{weight}}}")),
-      Self::Stamatakis { a, c, g, t } => Some(format!("+ASC_STAM{{{a}/{c}/{g}/{t}}}")),
+      Self::Stamatakis(counts) => {
+        let RaxmlNgStamatakisCounts { a, c, g, t } = **counts;
+        Some(format!("+ASC_STAM{{{a}/{c}/{g}/{t}}}"))
+      },
     }
   }
+}
+
+/// Numbers of invariable sites of each base left out of the alignment, for the correction of Stamatakis.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
+#[schemars(default, deny_unknown_fields)]
+#[deser(default, deny_unknown_fields)]
+pub struct RaxmlNgStamatakisCounts {
+  /// Number of left-out invariable sites of A.
+  #[schemars(range(max = LIBRARY_COUNT_MAX))]
+  pub a: usize,
+  /// Number of left-out invariable sites of C.
+  #[schemars(range(max = LIBRARY_COUNT_MAX))]
+  pub c: usize,
+  /// Number of left-out invariable sites of G.
+  #[schemars(range(max = LIBRARY_COUNT_MAX))]
+  pub g: usize,
+  /// Number of left-out invariable sites of T.
+  #[schemars(range(max = LIBRARY_COUNT_MAX))]
+  pub t: usize,
 }
 
 fn braced(values: &[f64]) -> Option<String> {

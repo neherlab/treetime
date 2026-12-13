@@ -13,7 +13,7 @@ use strum_macros::VariantNames;
 use treetime_schema::skip_serializing_optionals;
 
 pub const RAXMLNG_DIFFICULTY_TREES_MIN: usize = 2;
-pub const RAXMLNG_DIFFICULTY_TREES_MAX: usize = 65535;
+pub const RAXMLNG_DIFFICULTY_TREES_MAX: usize = 0xFFFF;
 pub const RAXMLNG_START_TREES_MAX: usize = 0x3FFF_FFFF;
 pub const RAXMLNG_BRANCH_LENGTH_MIN: f64 = 1e-300;
 
@@ -121,7 +121,6 @@ impl RaxmlNgParams {
   pub fn library_input(&self) -> LibraryInput {
     let &Self {
       fast,
-      ref model,
       topology,
       stop_rule,
       start_trees,
@@ -143,10 +142,10 @@ impl RaxmlNgParams {
       rate_scalers,
       undetermined_sequences,
       duplicate_sequences,
-      outgroup: ref samples,
+      ..
     } = self;
     LibraryInput {
-      model: model.model_string(),
+      model: self.model.model_string(),
       options: chain!(
         fast.then(|| o!("--fast")),
         topology.into_iter().flat_map(RaxmlNgTopology::options),
@@ -174,7 +173,7 @@ impl RaxmlNgParams {
         extra(Some(duplicate_sequences.extra())),
       )
       .collect_vec(),
-      outgroup: outgroup("--outgroup", samples),
+      outgroup: outgroup("--outgroup", &self.outgroup),
     }
   }
 }
@@ -454,7 +453,7 @@ pub enum RaxmlNgStopRule {
 }
 
 /// Start trees of the tree search of RAxML-NG.
-#[derive(Clone, Copy, Debug, PartialEq, SmartDefault, JsonSchema, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, SmartDefault, JsonSchema, Serialize, Deserialize)]
 #[schemars(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 #[deser(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum RaxmlNgStartTrees {

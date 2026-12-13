@@ -100,7 +100,7 @@ impl Raxml8Params {
       pattern_compression,
       save_memory,
       undetermined_sequences,
-      outgroup: ref samples,
+      ..
     } = self;
     let model_name = chain!(
       ascertainment_bias.prefix(),
@@ -130,7 +130,7 @@ impl Raxml8Params {
         ascertainment_bias.options(),
       )
       .collect_vec(),
-      outgroup: outgroup("-o", samples),
+      outgroup: outgroup("-o", &self.outgroup),
     }
   }
 }
