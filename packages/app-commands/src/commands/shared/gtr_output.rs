@@ -57,8 +57,7 @@ pub(crate) fn partition_models(
   let models = partitions
     .iter()
     .filter_map(|partition| Some((partition, partition.model.as_ref()?)))
-    .map(|(partition, partition_model)| {
-      let gtr = partition_model.gtr();
+    .map(|(partition, gtr)| {
       let Some(alignment) = alignments
         .iter()
         .find(|alignment| alignment.number == partition.alignment)

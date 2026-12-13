@@ -9,7 +9,7 @@ TreeTime v1 has no rate variation across the sites of one partition. Sites that 
 ## Rule
 
 - No command takes `--gamma-categories`, no partition rule takes `gamma_categories`, and `--shared-params` takes `exchange-rates` and `frequencies` only. A config file or partition rule with one of these keys is an error, because the settings deny unknown keys
-- The model of a partition is its GTR alone (`struct PartitionModel`, [packages/treetime/src/gtr/partition_model.rs#L6](../../packages/treetime/src/gtr/partition_model.rs#L6)). Every likelihood, edge contribution, rate step and posterior is that of one scalar rate per partition
+- The model of a partition is its GTR alone (`struct GTR`, [packages/treetime/src/gtr/gtr.rs#L15](../../packages/treetime/src/gtr/gtr.rs#L15)); the reconstructions hold it directly. Every likelihood, edge contribution, rate step and posterior is that of one scalar rate per partition
 - The model document (`--output-model`) has no `gamma` entry. `ancestral --model-file` ignores a `gamma` entry in a document from an earlier run: it reads that partition as its GTR, whose `mu` is the mean rate of the categories, so its reconstruction differs from the run that wrote the document
 
 ## Why

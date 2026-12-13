@@ -268,7 +268,7 @@ mod tests {
         models: output
           .partitions
           .iter()
-          .map(|partition| model_of(partition.model.as_ref().expect("a marginal run fits a model").gtr()))
+          .map(|partition| model_of(partition.model.as_ref().expect("a marginal run fits a model")))
           .collect(),
         log_lh: output
           .partitions
@@ -353,7 +353,7 @@ mod tests {
         root_sequence: mutations.root_sequence,
         edge_mutations: mutations.edge_mutations,
         edge_mutation_counts: EdgeMap::new(),
-        models: vec![model_of(partition.model().expect("a marginal run fits a model").gtr())],
+        models: vec![model_of(partition.gtr().expect("a marginal run fits a model"))],
         log_lh: vec![log_lh.value()],
       })
     }

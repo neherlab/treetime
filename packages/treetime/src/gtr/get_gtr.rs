@@ -1,6 +1,5 @@
 use crate::alphabet::alphabet::{Alphabet, AlphabetName};
 use crate::gtr::gtr::{GTR, Mu};
-use crate::gtr::partition_model::PartitionModel;
 use crate::gtr::shared_params::SharedParam;
 use crate::partition::sites::SiteRange;
 use crate::progress::LogSink;
@@ -269,7 +268,7 @@ impl GtrModel {
   pub fn given_mu(&self) -> Option<f64> {
     match self {
       Self::Infer => None,
-      Self::Given(given) => Some(given.model.gtr().mu()),
+      Self::Given(given) => Some(given.model.mu()),
       Self::JC69(JC69Params { mu, .. })
       | Self::K80(K80Params { mu, .. })
       | Self::F81(F81Params { mu, .. })
@@ -295,7 +294,7 @@ impl GtrModel {
       Self::T92(params) => t92(T92Params { alphabet, ..params }),
       Self::TN93(params) => tn93(TN93Params { alphabet, ..params }),
       Self::Jtt92(params) => jtt92(Jtt92Params { alphabet, ..params }),
-      Self::Given(given) => Ok(given.model.gtr().clone()),
+      Self::Given(given) => Ok(given.model.clone()),
     }
   }
 
@@ -327,7 +326,7 @@ impl From<GtrModelName> for GtrModel {
 #[derive(Clone, Debug, PartialEq)]
 pub struct GivenModel {
   pub name: GtrModelName,
-  pub model: PartitionModel,
+  pub model: GTR,
 }
 
 #[derive(

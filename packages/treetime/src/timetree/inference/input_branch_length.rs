@@ -1,7 +1,7 @@
 use crate::branch_lengths::{branch_lengths_or_zero, one_mutation};
 use crate::cancel::Cancel;
 use crate::gtr::get_gtr::{GtrModel, GtrModelName, JC69Params, log_gtr};
-use crate::gtr::partition_model::PartitionModel;
+use crate::gtr::gtr::GTR;
 use crate::optimize::partition_rates::scale_rates_to_unit_mean;
 use crate::partition::create::Representation;
 use crate::partition::resolve::{PartitionLayout, model_alphabet};
@@ -111,7 +111,7 @@ fn fitted_partitions(reconstruction: &PartitionSet) -> Result<Vec<FittedPartitio
         partition.length(),
         FittedPartition {
           layout: layout.into_owned(),
-          model: partition.model().clone(),
+          model: partition.gtr().clone(),
         },
       )
     })
@@ -120,7 +120,7 @@ fn fitted_partitions(reconstruction: &PartitionSet) -> Result<Vec<FittedPartitio
     scale_rates_to_unit_mean(
       &mut fitted
         .iter_mut()
-        .map(|(length, FittedPartition { model, .. })| (*length, model.gtr_mut()))
+        .map(|(length, FittedPartition { model, .. })| (*length, model))
         .collect_vec(),
     )?;
   }
@@ -129,7 +129,7 @@ fn fitted_partitions(reconstruction: &PartitionSet) -> Result<Vec<FittedPartitio
 
 pub(crate) struct FittedPartition {
   pub layout: PartitionLayout,
-  pub model: PartitionModel,
+  pub model: GTR,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

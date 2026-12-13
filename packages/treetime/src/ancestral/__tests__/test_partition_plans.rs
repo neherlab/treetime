@@ -115,8 +115,7 @@ mod tests {
     let actual = output.partitions[1]
       .model
       .as_ref()
-      .expect("a marginal run fits a model")
-      .gtr();
+      .expect("a marginal run fits a model");
     assert_eq!(
       (expected.W().clone(), expected.pi().clone(), expected.mu()),
       (actual.W().clone(), actual.pi().clone(), actual.mu())
@@ -327,8 +326,8 @@ mod tests {
         .map(|partition| {
           partition
             .partition
-            .model()
-            .map(|model| model.gtr().mu())
+            .gtr()
+            .map(|model| model.mu())
             .expect("a marginal partition has a model")
         })
         .collect()

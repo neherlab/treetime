@@ -40,7 +40,7 @@ mod tests {
     let branch_lengths = branch_lengths_or_zero(&branch_lengths);
 
     let expected = dense.partition.count_transitions(
-      dense.model.gtr(),
+      &dense.gtr,
       &graph,
       &branch_lengths,
       &dense.node_states,
@@ -48,7 +48,7 @@ mod tests {
       &dense.edges.forward,
     )?;
     let actual = sparse.partition.count_transitions(
-      sparse.model.gtr(),
+      &sparse.gtr,
       &graph,
       &branch_lengths,
       &sparse.node_states,

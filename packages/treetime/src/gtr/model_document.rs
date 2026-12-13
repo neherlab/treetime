@@ -4,7 +4,6 @@ use crate::gtr::get_gtr::{
   SequenceModel,
 };
 use crate::gtr::gtr::GTR;
-use crate::gtr::partition_model::PartitionModel;
 use crate::partition::resolve::{
   AlignmentLabel, AlignmentRules, PartitionLayout, PartitionPlan, RuleResolution, RunDefaults, resolve_rules,
 };
@@ -311,7 +310,7 @@ fn document_partition(model: SequenceModel, alphabet: &Alphabet) -> Result<Docum
     alignment,
     site_ranges,
     model_name: model.model_name,
-    model: PartitionModel::new(gtr),
+    model: gtr,
   })
 }
 
@@ -322,7 +321,7 @@ pub struct DocumentPartition {
   pub alignment: usize,
   pub site_ranges: Vec<SiteRange>,
   pub model_name: GtrModelName,
-  pub model: PartitionModel,
+  pub model: GTR,
 }
 
 impl DocumentPartition {

@@ -299,11 +299,11 @@ impl PartitionSet {
     match self {
       Self::Dense(partitions) => partitions
         .iter_mut()
-        .map(|partition| (partition.partition.length, partition.model.gtr_mut()))
+        .map(|partition| (partition.partition.length, &mut partition.gtr))
         .collect(),
       Self::Sparse(partitions) => partitions
         .iter_mut()
-        .map(|partition| (partition.partition.length, partition.model.gtr_mut()))
+        .map(|partition| (partition.partition.length, &mut partition.gtr))
         .collect(),
     }
   }

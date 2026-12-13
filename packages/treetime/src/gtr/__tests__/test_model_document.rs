@@ -27,7 +27,7 @@ mod tests {
           .iter()
           .map(ToString::to_string)
           .collect::<Vec<_>>(),
-        partition.model.gtr().mu()
+        partition.model.mu()
       )
     );
     Ok(())

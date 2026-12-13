@@ -95,7 +95,7 @@ mod tests {
       let Some(model) = partition.model.as_ref() else {
         return make_internal_error!("A marginal run gave no model");
       };
-      Ok(model.gtr().mu())
+      Ok(model.mu())
     }
   }
 }

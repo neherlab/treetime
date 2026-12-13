@@ -112,7 +112,7 @@ mod tests {
       );
       let (recon, _) = recon.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
       let counts = recon.partition.count_transitions(
-        recon.model.gtr(),
+        &recon.gtr,
         &graph,
         &branch_lengths_or_zero(&branch_lengths),
         &recon.node_states,

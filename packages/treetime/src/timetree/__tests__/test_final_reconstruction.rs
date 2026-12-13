@@ -96,7 +96,7 @@ mod tests {
     let gtrs = output
       .partitions
       .iter()
-      .map(|result| result.model.as_ref().expect("a marginal run reports its model").gtr().clone())
+      .map(|result| result.model.as_ref().expect("a marginal run reports its model").clone())
       .enumerate()
       .collect_vec();
     oracle.set_gtrs(gtrs)?;

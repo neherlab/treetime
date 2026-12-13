@@ -367,7 +367,7 @@ pub(crate) fn optimize_results(
       Ok(PartitionResult::new(
         &layout,
         model_name,
-        Some(partition.model().clone()),
+        Some(partition.gtr().clone()),
         Some(partition.graph_log_lh(graph)?),
       ))
     })

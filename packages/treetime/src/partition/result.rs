@@ -1,6 +1,6 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::gtr::get_gtr::GtrModelName;
-use crate::gtr::partition_model::PartitionModel;
+use crate::gtr::gtr::GTR;
 use crate::partition::resolve::PartitionLayout;
 use crate::partition::sites::{SiteRange, site_ranges_from_columns};
 use crate::partition::split::AlignmentInfo;
@@ -20,7 +20,7 @@ pub struct PartitionResult {
   pub sites: usize,
   pub site_ranges: Vec<SiteRange>,
   pub model_name: GtrModelName,
-  pub model: Option<PartitionModel>,
+  pub model: Option<GTR>,
   pub log_lh: Option<LogLh>,
 }
 
@@ -28,7 +28,7 @@ impl PartitionResult {
   pub(crate) fn new(
     layout: &PartitionLayout,
     model_name: GtrModelName,
-    model: Option<PartitionModel>,
+    model: Option<GTR>,
     log_lh: Option<LogLh>,
   ) -> Self {
     Self {

@@ -55,7 +55,7 @@ mod tests {
     assert_eq!(4, reconstruction.view().length());
     assert_eq!(
       format!("{:#?}", expected_gtr(&input)?),
-      format!("{:#?}", reconstruction.model().gtr())
+      format!("{:#?}", reconstruction.gtr())
     );
     let (updated, _) = marginal_update_reconstruction(reconstruction, &input.graph, &input.branch_lengths)?;
     assert_eq!("ACGT", updated.view().root_sequence(&input.graph)?.to_string());
@@ -88,10 +88,7 @@ mod tests {
       &NoopProgress,
     )?;
 
-    assert_eq!(
-      format!("{:#?}", k80(params)?),
-      format!("{:#?}", reconstruction.model().gtr())
-    );
+    assert_eq!(format!("{:#?}", k80(params)?), format!("{:#?}", reconstruction.gtr()));
     Ok(())
   }
 
@@ -116,7 +113,7 @@ mod tests {
       &NoopProgress,
     )?;
 
-    assert_eq!(20, reconstruction.model().gtr().pi().len());
+    assert_eq!(20, reconstruction.gtr().pi().len());
     Ok(())
   }
 
@@ -173,7 +170,7 @@ mod tests {
       Ok(
         reconstructions
           .iter()
-          .map(|reconstruction| reconstruction.model().gtr().pi().clone())
+          .map(|reconstruction| reconstruction.gtr().pi().clone())
           .collect(),
       )
     };
