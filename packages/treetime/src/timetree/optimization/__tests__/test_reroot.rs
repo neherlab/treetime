@@ -214,7 +214,6 @@ mod tests {
         edge_to_a_key => sparse_edge_obs(vec![sub_original], vec![indel_original]),
       },
       impute_missing_data: false,
-      track_site_scales: false,
       inheritance: Inheritance::ALL,
     };
     let node_states = keymap! {
@@ -288,7 +287,6 @@ mod tests {
         edge_to_a_key => fitch_edge_obs(vec![sub]),
       },
       impute_missing_data: false,
-      track_site_scales: false,
       inheritance: Inheritance::ALL,
     };
     let node_states = keymap! {
@@ -367,7 +365,6 @@ mod tests {
         edge_to_a_key => sparse_edge_obs(vec![], vec![indel]),
       },
       impute_missing_data: false,
-      track_site_scales: false,
       inheritance: Inheritance::ALL,
     };
     let node_states = keymap! {
@@ -440,7 +437,6 @@ mod tests {
         edge_ab_a => fitch_edge_obs(vec![sub2, sub3]),
       },
       impute_missing_data: false,
-      track_site_scales: false,
       inheritance: Inheritance::ALL,
     };
     let node_states = keymap! {

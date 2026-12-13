@@ -50,12 +50,11 @@ pub(crate) fn step_partition_rates(
   cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<PartitionSet, Report> {
-  let partitions = if mode.estimates(&partitions) {
-    partitions.estimate_rates(graph, branch_lengths, RateRangeEdge::LowerCostEnd, cancel, log)?
+  if mode.estimates(&partitions) {
+    partitions.estimate_rates(graph, branch_lengths, RateRangeEdge::LowerCostEnd, cancel, log)
   } else {
-    partitions
-  };
-  partitions.estimate_gamma_shapes(graph, branch_lengths, cancel, log)
+    Ok(partitions)
+  }
 }
 
 pub(crate) fn fix_equal_rates(

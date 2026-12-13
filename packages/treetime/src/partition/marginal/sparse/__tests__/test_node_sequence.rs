@@ -50,7 +50,7 @@ mod tests {
     let result = partition.node_sequence(
       &graph,
       &node_states,
-      LeafDowns::Single {
+      LeafDowns {
         forward: &edges.forward,
         node_states: &node_states,
       },

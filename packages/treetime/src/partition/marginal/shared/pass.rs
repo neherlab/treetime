@@ -16,8 +16,7 @@ use crate::partition::storage::dense::{
 use crate::seq::indel::{InDel, compute_node_ranges, resolve_indels_backward, resolve_indels_forward};
 use eyre::Report;
 use itertools::Itertools;
-use ndarray::{Array1, Array2};
-use parking_lot::Mutex;
+use ndarray::Array2;
 use smallvec::smallvec;
 use std::sync::Arc;
 use treetime_graph::graph::Graph;
@@ -112,43 +111,6 @@ pub(crate) fn indexed_backward(
   branch_lengths: &EdgeMap<f64>,
   cancel: &dyn Cancel,
 ) -> Result<MarginalBackward<DenseNodeState, DenseEdgeBackward>, Report> {
-  run_indexed_backward(inputs, gtr, kind, graph, branch_lengths, None, cancel)
-}
-
-pub(crate) fn indexed_backward_with_site_log_lh(
-  partition: &impl IndexedPartition,
-  gtr: &GTR,
-  graph: &Graph,
-  branch_lengths: &EdgeMap<f64>,
-  length: usize,
-  cancel: &dyn Cancel,
-) -> Result<(MarginalBackward<DenseNodeState, DenseEdgeBackward>, Array1<f64>), Report> {
-  let site_log_norms = Mutex::new(NodeMap::new());
-  let backward = run_indexed_backward(
-    partition.inputs(),
-    gtr,
-    partition.indexed_kind(),
-    graph,
-    branch_lengths,
-    Some(&site_log_norms),
-    cancel,
-  )?;
-  let site_log_lh = site_log_norms
-    .into_inner()
-    .into_values()
-    .fold(Array1::zeros(length), |total, node| total + node);
-  Ok((backward, site_log_lh))
-}
-
-fn run_indexed_backward(
-  inputs: &DenseInputs,
-  gtr: &GTR,
-  kind: IndexedKind<'_>,
-  graph: &Graph,
-  branch_lengths: &EdgeMap<f64>,
-  site_log_norms: Option<&Mutex<NodeMap<Array1<f64>>>>,
-  cancel: &dyn Cancel,
-) -> Result<MarginalBackward<DenseNodeState, DenseEdgeBackward>, Report> {
   let schedule = GraphSchedule::new(graph)?;
   let inheritance = &inputs.inheritance;
   inheritance.require_one_parent(&schedule)?;
@@ -157,7 +119,6 @@ fn run_indexed_backward(
     gtr,
     min_branch_length: inputs.min_branch_length,
     branch_lengths,
-    site_log_norms,
     inheritance,
     cancel,
   };
@@ -204,7 +165,6 @@ struct IndexedBackwardPass<'a> {
   gtr: &'a GTR,
   min_branch_length: f64,
   branch_lengths: &'a EdgeMap<f64>,
-  site_log_norms: Option<&'a Mutex<NodeMap<Array1<f64>>>>,
   inheritance: &'a Inheritance,
   cancel: &'a dyn Cancel,
 }
@@ -222,7 +182,6 @@ impl IndexedBackwardPass<'_> {
     if !self.inheritance.holds(self.schedule, key) {
       return Ok((None, None));
     }
-    let mut own_site_log_norms = None;
     let carried = self
       .inheritance
       .child_messages(self.schedule, key, children)?
@@ -253,7 +212,6 @@ impl IndexedBackwardPass<'_> {
       }
       let (dis, site_log_norms) = normalize_sites_from_log(log_dis);
       let delta_ll = site_log_norms.iter().sum();
-      own_site_log_norms = Some(site_log_norms);
       let log_lh = child_edges.iter().map(|edge| edge.msg_from_child.log_lh).sum::<LogLh>() + LogLh::new(delta_ll);
       let profile = DenseSeqDistribution { dis, log_lh };
       (
@@ -278,10 +236,6 @@ impl IndexedBackwardPass<'_> {
       let mut dis = &msg_to_parent.dis * self.gtr.pi();
       let root_log_norms = normalize_sites_inplace(&mut dis);
       let delta_ll = root_log_norms.iter().sum();
-      own_site_log_norms = Some(match own_site_log_norms {
-        Some(site_log_norms) => site_log_norms + root_log_norms,
-        None => root_log_norms,
-      });
       node.profile = DenseSeqDistribution {
         dis,
         log_lh: msg_to_parent.log_lh + LogLh::new(delta_ll),
@@ -289,9 +243,6 @@ impl IndexedBackwardPass<'_> {
       PerEdge::new()
     };
 
-    if let (Some(site_log_norms), Some(own)) = (self.site_log_norms, own_site_log_norms) {
-      site_log_norms.lock().insert(key, own);
-    }
     let output = Arc::new((node, parent_message));
     Ok((Some(Arc::clone(&output)), Some(output)))
   }

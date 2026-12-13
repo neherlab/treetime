@@ -137,11 +137,6 @@ fn insertion_table(
   frame: GraphNodeKey,
   insertion: &Insertion<'_>,
 ) -> Result<KeyedSiteTable, Report> {
-  if reconstruction.mixture.is_some() {
-    return Err(make_internal_report!(
-      "An insertion of a subtree is defined for one substitution model, not for a rate mixture"
-    ));
-  }
   KeyedSiteTable::new(
     &reconstruction.node_states[&frame].sequence,
     &reconstruction.partition.obs_nodes[&frame],
@@ -448,7 +443,6 @@ pub(crate) fn combine_keyed(
     &sites,
     alphabet,
     prior,
-    None,
     Some(GroupInputs {
       sequence: frame,
       specs: &specs,

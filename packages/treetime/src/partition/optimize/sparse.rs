@@ -93,14 +93,6 @@ impl PartitionContribution {
       certified_decay_rate: gtr.certified_decay_rate(),
     }
   }
-
-  pub(crate) fn mixture(site_contributions: Vec<SiteContribution>, rate_eigvals: Array1<f64>) -> Self {
-    Self {
-      site_contributions,
-      rate_eigvals,
-      certified_decay_rate: None,
-    }
-  }
 }
 
 pub(crate) struct GroupedSiteContributions {

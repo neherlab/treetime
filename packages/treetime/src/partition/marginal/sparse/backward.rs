@@ -5,13 +5,11 @@ use crate::hacks::fix_branch_length::fix_branch_length;
 use crate::partition::marginal::shared::update::MarginalBackward;
 use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
 use crate::partition::marginal::sparse::globally_missing::GloballyMissing;
-use crate::partition::marginal::sparse::message::{
-  GroupInputs, ScaleInputs, combine_messages, group_specs, propagate_raw,
-};
+use crate::partition::marginal::sparse::message::{GroupInputs, combine_messages, group_specs, propagate_raw};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::sequences::fitch_node_sequences;
 use crate::partition::storage::sparse::{
-  FixedProfiles, PartialGroups, SiteScales, SparseEdgeBackward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
+  FixedProfiles, PartialGroups, SparseEdgeBackward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
   SparseSeqDistribution,
 };
 use crate::partition::storage::var_pos_map::VarPosMap;
@@ -178,16 +176,6 @@ impl SparseBackwardPass<'_> {
         events.or_insert(*pos, SiteSlot::State, profile.state);
       }
     }
-    // Rate mixtures read the likelihood of every site from its scale, which a partial group does not keep: list the
-    // sites where some children have no data instead
-    if partition.track_site_scales {
-      for pos in child_missing.iter().flatten().flat_map(|&(start, end)| start..end) {
-        let state = sequence[pos];
-        if alphabet.is_canonical(state) {
-          events.or_insert(pos, SiteSlot::State, state);
-        }
-      }
-    }
     let mut sites = events.finish();
     sites.relabel(|pos, state| own_state(alphabet, obs, sequence, pos, state));
     sites.fill_missing_references(|ci, pos, parent_state| {
@@ -207,14 +195,9 @@ impl SparseBackwardPass<'_> {
       }
     });
 
-    let child_sequences = children.iter().map(|child| &*child.2.0.sequence).collect_vec();
     let missing = child_missing.iter().map(Vec::as_slice).collect_vec();
     let exclude = range_union(&[obs.non_char.clone(), no_data.to_vec()]);
-    let specs = if partition.track_site_scales {
-      vec![]
-    } else {
-      group_specs(&child_messages, &missing, &vec![false; child_messages.len()], &exclude)
-    };
+    let specs = group_specs(&child_messages, &missing, &vec![false; child_messages.len()], &exclude);
     combine_messages(
       &obs.composition,
       &child_messages,
@@ -225,10 +208,6 @@ impl SparseBackwardPass<'_> {
         .parent(self.schedule, key)
         .is_none()
         .then_some(self.gtr.pi()),
-      partition.track_site_scales.then_some(ScaleInputs {
-        sequence,
-        child_sequences: &child_sequences,
-      }),
       Some(GroupInputs {
         sequence,
         specs: &specs,
@@ -294,7 +273,6 @@ fn leaf_message(obs: &SparseNodeObs, alphabet: &Alphabet) -> Result<SparseSeqDis
     variable,
     fixed,
     log_lh: LogLh::ZERO,
-    scales: SiteScales::default(),
     partial: PartialGroups::default(),
   })
 }

@@ -67,7 +67,6 @@ fn partition_preview(
     izip!(&sequences.items, &lengths).any(|(item, length)| item.rules.is_some() && length.is_none());
   let run = RunDefaults {
     model: model.cloned().unwrap_or(GtrModel::Infer),
-    gamma_categories: sequences.site_model.gamma_categories,
     alphabet: sequences.alphabet,
   };
   let placeholder_lengths = lengths.iter().map(|length| length.unwrap_or(1)).collect_vec();

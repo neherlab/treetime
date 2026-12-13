@@ -158,8 +158,6 @@ pub struct SparseSeqDistribution {
 
   pub(crate) log_lh: LogLh,
 
-  pub(crate) scales: SiteScales,
-
   /// Shared profiles of the unlisted sites where some children of the node have no data, one group per set of
   /// children: their profile is the product over the children with data only. The ranges of the groups are disjoint.
   pub(crate) partial: PartialGroups,
@@ -355,37 +353,6 @@ impl FromIterator<PartialGroup> for PartialGroups {
       partial.push(group);
     }
     partial
-  }
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct SiteScales {
-  groups: SmallVec<[(AsciiChar, f64); INLINE_STATES]>,
-  sites: Vec<(usize, f64)>,
-}
-
-impl SiteScales {
-  pub(crate) fn new(groups: SmallVec<[(AsciiChar, f64); INLINE_STATES]>, sites: Vec<(usize, f64)>) -> Self {
-    Self { groups, sites }
-  }
-
-  pub(crate) fn group(&self, state: AsciiChar) -> f64 {
-    self
-      .groups
-      .iter()
-      .find(|(group_state, _)| *group_state == state)
-      .map_or(0.0, |(_, scale)| *scale)
-  }
-
-  pub(crate) fn groups_only(&self) -> Self {
-    Self {
-      groups: self.groups.clone(),
-      sites: vec![],
-    }
-  }
-
-  pub(crate) fn sites(&self) -> &[(usize, f64)] {
-    &self.sites
   }
 }
 

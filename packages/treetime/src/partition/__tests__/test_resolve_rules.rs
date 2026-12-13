@@ -13,7 +13,6 @@ mod tests {
   use indoc::indoc;
   use pretty_assertions::assert_eq;
   use rstest::rstest;
-  use std::num::NonZeroUsize;
 
   #[rustfmt::skip]
   #[rstest]
@@ -290,33 +289,23 @@ mod tests {
     let rules = vec![
       RuleSpec {
         model: Some(jc69.clone()),
-        gamma_categories: NonZeroUsize::new(4),
         ..cds(labels(&[&["A"]]))
       },
-      RuleSpec {
-        gamma_categories: NonZeroUsize::new(1),
-        ..cds(Axis::Rest)
-      },
+      cds(Axis::Rest),
     ];
     let RuleResolution { partitions, .. } = resolve(Fixture::Gff3(RULES_GFF3, 40), &rules).unwrap();
     let actual = partitions
       .iter()
-      .map(|partition| {
-        (
-          partition.layout.name.clone().unwrap(),
-          partition.model.clone(),
-          partition.gamma_categories.get(),
-        )
-      })
+      .map(|partition| (partition.layout.name.clone().unwrap(), partition.model.clone()))
       .collect::<Vec<_>>();
     let expected = vec![
-      ("A".to_owned(), jc69, 4),
-      ("other-cds".to_owned(), GtrModel::Infer, 1),
-      ("noncoding".to_owned(), GtrModel::Infer, 2),
+      ("A".to_owned(), jc69),
+      ("other-cds".to_owned(), GtrModel::Infer),
+      ("noncoding".to_owned(), GtrModel::Infer),
     ];
     assert_eq!(
       expected, actual,
-      "model inheritance: a rule's model and K replace the run values (infer, K = 2); the automatic noncoding takes the run values"
+      "model inheritance: a rule's model replaces the run model (infer); the automatic noncoding takes the run model"
     );
   }
 
@@ -388,7 +377,6 @@ mod tests {
     pub(crate) fn run() -> RunDefaults {
       RunDefaults {
         model: GtrModel::Infer,
-        gamma_categories: NonZeroUsize::new(2).unwrap(),
         alphabet: None,
       }
     }
@@ -490,7 +478,6 @@ mod tests {
         name: None,
         selection,
         model: None,
-        gamma_categories: None,
       }
     }
   }

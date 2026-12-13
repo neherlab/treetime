@@ -24,7 +24,6 @@ const FIELD_PROBLEMS = new Map([
   ["partitions.peptides", "Select one or more peptides"],
   ["partitions.codon_positions", "Select one or more codon positions"],
   ["partitions.sites", "A site range is a site, a range such as 1-300, or a range with a step such as 301-900\\3"],
-  ["partitions.gamma_categories", "Gamma rate categories are a whole number of 1 or more"],
 ]);
 
 export function itemForm(item: JsonValue): ItemForm | undefined {

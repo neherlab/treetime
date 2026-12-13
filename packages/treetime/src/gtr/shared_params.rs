@@ -6,7 +6,6 @@ use strum_macros::Display;
 pub struct SharedParams {
   pub exchange_rates: bool,
   pub frequencies: bool,
-  pub gamma_shape: bool,
 }
 
 impl SharedParams {
@@ -20,10 +19,6 @@ impl SharedParams {
         frequencies: true,
         ..shared
       },
-      SharedParam::GammaShape => Self {
-        gamma_shape: true,
-        ..shared
-      },
     })
   }
 
@@ -31,7 +26,6 @@ impl SharedParams {
     [
       (SharedParam::ExchangeRates, self.exchange_rates),
       (SharedParam::Frequencies, self.frequencies),
-      (SharedParam::GammaShape, self.gamma_shape),
     ]
     .into_iter()
     .filter_map(|(param, shared)| shared.then_some(param))
@@ -43,7 +37,7 @@ impl SharedParams {
   }
 
   pub const fn is_empty(self) -> bool {
-    !(self.shares_rate_matrix() || self.gamma_shape)
+    !self.shares_rate_matrix()
   }
 }
 
@@ -57,6 +51,4 @@ pub enum SharedParam {
   ExchangeRates,
   /// Equilibrium frequencies `pi`.
   Frequencies,
-  /// Shape alpha of the gamma rate categories.
-  GammaShape,
 }

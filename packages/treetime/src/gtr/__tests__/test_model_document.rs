@@ -18,7 +18,7 @@ mod tests {
 
     let partition = &models.partitions[0];
     assert_eq!(
-      (1, 1, vec!["1-12".to_owned()], 4, 2.0),
+      (1, 1, vec!["1-12".to_owned()], 2.0),
       (
         partition.number,
         partition.alignment,
@@ -27,7 +27,6 @@ mod tests {
           .iter()
           .map(ToString::to_string)
           .collect::<Vec<_>>(),
-        partition.model.gamma().categories(),
         partition.model.gtr().mu()
       )
     );
@@ -53,9 +52,6 @@ mod tests {
   #[case::w_mean_rate(           "/models/0/W",                  helpers::uniform_w(1.0),              "In partition 1 of the model document: Average substitution rate of the substitution matrix (W) under the equilibrium frequencies (pi) must be 1, got 0.75")]
   #[case::pi_sum(                "/models/0/pi",                 json!([0.25, 0.25, 0.25, 0.2]),       "In partition 1 of the model document: Equilibrium frequencies (pi) must sum to 1, got a sum of 0.95")]
   #[case::mu_negative(           "/models/0/mu",                 json!(-1.0),                          "In partition 1 of the model document: Substitution rate (mu) must be finite and non-negative, got -1")]
-  #[case::gamma_one_category(    "/models/0/gamma/categories",   json!(1),                             "In partition 1 of the model document: A `gamma` entry needs at least 2 categories, got 1; a partition without rate variation has no `gamma` entry")]
-  #[case::gamma_shape(           "/models/0/gamma/shape",        json!(200.0),                         "In partition 1 of the model document: In the `gamma` entry: Gamma shape must lie between 0.02 and 100, got 200")]
-  #[case::gamma_rates(           "/models/0/gamma/rates/0",      json!(0.1),                           "In partition 1 of the model document: The `gamma.rates` [0.1, 0.25191591759343723, 0.8202684819736481, 2.8944278470493154] differ from the rates [0.033387753383599485, 0.25191591759343723, 0.8202684819736481, 2.8944278470493154] of 4 categories with shape 0.5")]
   #[trace]
   fn test_model_document_rejects_an_invalid_field(
     #[case] pointer: &str,
@@ -70,7 +66,6 @@ mod tests {
   }
 
   mod helpers {
-    use crate::gtr::gamma::GammaRates;
     use crate::gtr::get_gtr::ModelOutput;
     use eyre::{Report, eyre};
     use serde_json::{Value, json};
@@ -79,7 +74,6 @@ mod tests {
     const JC69_EXCHANGE_RATE: f64 = 4.0 / 3.0;
 
     pub(super) fn valid_document() -> Value {
-      let gamma = GammaRates::new(4, 0.5).expect("a valid shape");
       json!({
         "branch_length_unit": "substitutions-per-site",
         "clock": { "rate": 0.002, "relaxed": false },
@@ -97,7 +91,6 @@ mod tests {
           "pi": [0.25, 0.25, 0.25, 0.25],
           "W": uniform_w(JC69_EXCHANGE_RATE),
           "n_states": 4,
-          "gamma": { "categories": 4, "shape": 0.5, "rates": gamma.rates().to_vec() },
         }],
         "shared_params": [],
       })

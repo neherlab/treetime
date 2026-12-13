@@ -1,6 +1,5 @@
 use crate::alphabet::alphabet::AlphabetName;
 use crate::cancel::NoopCancel;
-use crate::gtr::gamma::NO_RATE_VARIATION;
 use crate::gtr::get_gtr::GtrModel;
 use crate::partition::create::Representation;
 use crate::partition::resolve::{
@@ -14,7 +13,6 @@ use crate::progress::NoopProgress;
 use crate::seq::alignment::SequenceSource;
 use eyre::Report;
 use itertools::{Itertools, izip};
-use std::num::NonZeroUsize;
 use std::str::FromStr;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::EdgeMap;
@@ -35,7 +33,7 @@ pub(crate) fn codon_positions_input(
     return make_internal_error!("Codon positions need a length divisible by 3, but the alignment has {length} sites");
   }
   let ranges = (1..=3).map(|position| format!("{position}-{length}\\3")).collect_vec();
-  let partitions = site_rule_plans(&ranges, length, model, alignment.alphabet.name(), NO_RATE_VARIATION)?;
+  let partitions = site_rule_plans(&ranges, length, model, alignment.alphabet.name())?;
   Ok(SequenceInput {
     alignments,
     partitions,
@@ -72,10 +70,9 @@ pub(crate) fn ranged_partition_set(
   graph: &Graph,
   source: SequenceSource,
   ranges: &[&str],
-  gamma_categories: NonZeroUsize,
   branch_lengths: &EdgeMap<f64>,
 ) -> Result<PartitionSet, Report> {
-  let partitions = site_rule_plans(ranges, source.length, model, source.alphabet.name(), gamma_categories)?;
+  let partitions = site_rule_plans(ranges, source.length, model, source.alphabet.name())?;
   let input = SequenceInput {
     alignments: vec![source],
     partitions,
@@ -102,7 +99,6 @@ fn site_rule_plans(
   length: usize,
   model: &GtrModel,
   alphabet: AlphabetName,
-  gamma_categories: NonZeroUsize,
 ) -> Result<Vec<PartitionPlan>, Report> {
   let entries: Vec<SiteEntry> = ranges
     .iter()
@@ -114,7 +110,7 @@ fn site_rule_plans(
       ))
     })
     .try_collect::<_, _, Report>()?;
-  site_entry_plans(&entries, &[length], model, Some(alphabet), gamma_categories)
+  site_entry_plans(&entries, &[length], model, Some(alphabet))
 }
 
 pub(crate) fn site_entry_plans(
@@ -122,7 +118,6 @@ pub(crate) fn site_entry_plans(
   lengths: &[usize],
   model: &GtrModel,
   alphabet: Option<AlphabetName>,
-  gamma_categories: NonZeroUsize,
 ) -> Result<Vec<PartitionPlan>, Report> {
   let (entries, model) = match (entries, lengths) {
     ([entry], [_]) => (&[][..], &entry.model),
@@ -150,7 +145,6 @@ pub(crate) fn site_entry_plans(
     &items,
     &RunDefaults {
       model: model.clone(),
-      gamma_categories,
       alphabet,
     },
   )?;
@@ -180,14 +174,13 @@ impl SiteEntry {
       name: self.name.clone().map(RuleName::try_from).transpose()?,
       selection: self.sites.clone().map_or(RuleSelection::Fallback, RuleSelection::Sites),
       model: Some(self.model.clone()),
-      gamma_categories: None,
     })
   }
 }
 
 pub(crate) fn whole_layouts(lengths: &[usize]) -> Result<Vec<PartitionLayout>, Report> {
   Ok(
-    site_entry_plans(&[], lengths, &GtrModel::Infer, None, NO_RATE_VARIATION)?
+    site_entry_plans(&[], lengths, &GtrModel::Infer, None)?
       .into_iter()
       .map(|plan| plan.layout)
       .collect(),

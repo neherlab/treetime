@@ -90,11 +90,10 @@ mod tests {
     use crate::ancestral::params::{AncestralParams, MethodAncestral};
     use crate::ancestral::pipeline::run;
     use crate::ancestral::plan::{ReconstructionOptions, reconstruct_marginal};
-    use crate::ancestral::rates::estimate_rates_and_shapes;
+    use crate::ancestral::rates::estimate_rates;
     use crate::branch_lengths::branch_lengths_or_zero;
     use crate::cancel::NoopCancel;
     use crate::error::OperationError;
-    use crate::gtr::gamma::NO_RATE_VARIATION;
     use crate::gtr::get_gtr::{GtrModel, HKY85Params, JC69Params};
     use crate::gtr::gtr::GTR;
     use crate::partition::alignment_sequences::PartitionSequences;
@@ -224,13 +223,7 @@ mod tests {
       let names = parse.names.clone();
       let source = complete_sequence_source(&parse.graph, &names, records.to_vec(), &alphabet, "aln.fasta")?;
       let default_model = entries.first().map_or_else(unit_rate_jc69, |entry| entry.model.clone());
-      let partitions = site_entry_plans(
-        entries,
-        &[source.length],
-        &default_model,
-        Some(alphabet.name()),
-        NO_RATE_VARIATION,
-      )?;
+      let partitions = site_entry_plans(entries, &[source.length], &default_model, Some(alphabet.name()))?;
       let input = AncestralInput {
         edges: parse
           .branch_lengths
@@ -313,7 +306,6 @@ mod tests {
         representation,
         model,
         RateRule::Estimated,
-        NO_RATE_VARIATION,
         &parse.graph,
         source.alphabet,
         source.nodes,
@@ -322,7 +314,7 @@ mod tests {
         &NoopProgress,
       )?
       .with_total_length(alignment_length);
-      let reconstruction = estimate_rates_and_shapes(
+      let reconstruction = estimate_rates(
         vec![reconstruction],
         &[RateRule::Estimated.estimates(model)],
         &[o!("Partition 1")],

@@ -331,12 +331,6 @@ variant = "partitions-codon-positions"
 datasets = ["rsv/a/20"]
 args = "--method-anc=marginal --alignment='{path: {dataset}/aln.fasta.xz, annotation: {dataset}/annotation.gff3, partitions: codon-positions}'"
 
-# Discrete gamma rate variation in the marginal reconstruction, where the states are weighted by the rate posterior
-[[ancestral]]
-variant = "gamma-4"
-datasets = ["rsv/a/20"]
-args = "--method-anc=marginal --gamma-categories=4"
-
 # Ambiguity report at the RAxML-NG threshold of 0.5 per number of states (0.125 for nucleotides), with imputed tips
 [[ancestral]]
 variant = "ambiguity-threshold"
@@ -680,23 +674,6 @@ variant = "alignments-g-f-equal-rates"
 datasets = ["rsv/a/20"]
 args = "--alignment={data}/smoke/rsv-a-20-aln-G.fasta.xz --alignment={data}/smoke/rsv-a-20-aln-F.fasta.xz --partition-rates=equal"
 
-# Discrete gamma rate variation with 4 categories, in the sparse and the dense representation, and with codon-position
-# partitions that share one gamma shape
-[[optimize]]
-variant = "gamma-4"
-datasets = ["rsv/a/20"]
-args = "--gamma-categories=4"
-
-[[optimize]]
-variant = "gamma-4-dense"
-datasets = ["flu/h3n2/20"]
-args = "--gamma-categories=4 --representation=dense"
-
-[[optimize]]
-variant = "gamma-4-codon-positions-shared-shape"
-datasets = ["rsv/a/20"]
-args = "--gamma-categories=4 --alignment='{path: {dataset}/aln.fasta.xz, annotation: {dataset}/annotation.gff3, partitions: codon-positions}' --shared-params=gamma-shape"
-
 [[optimize]]
 variant = "reject-partitions-without-annotation"
 datasets = ["rsv/a/20"]
@@ -847,11 +824,6 @@ fail.'lassa/L/20' = "stops at the grid point limit: kb/issues/M-timetree-narrow-
 variant = "partitions-cds"
 datasets = ["rsv/a/20"]
 args = "--alignment='{path: {dataset}/aln.fasta.xz, annotation: {dataset}/annotation.gff3, partitions: cds}'"
-
-[[timetree]]
-variant = "gamma-4"
-datasets = ["rsv/a/20"]
-args = "--gamma-categories=4"
 
 # One partition per `--alignment` file: the G and F genes, each with its own model, relative rate and sequence output
 [[timetree]]

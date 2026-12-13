@@ -6,7 +6,6 @@ use crate::gtr::expanding_bracket::{
 use crate::gtr::get_gtr::UNIT_RATE;
 use crate::gtr::gtr::GTR;
 use crate::gtr::infer_gtr::common::{InferGtrOptions, InferGtrResult, MutationCounts, infer_gtr_from_counts};
-use crate::gtr::partition_model::PartitionModel;
 use crate::partition::marginal::shared::update::{MarginalBackward, MarginalPasses, MarginalUpdate, TransitionCounts};
 use crate::progress::LogSink;
 use crate::{make_internal_report, make_report};
@@ -183,19 +182,6 @@ pub(crate) fn gtr_log_lh<P: MarginalPasses>(
   let MarginalBackward { node_states, .. } =
     partition.marginal_backward(gtr, graph, branch_lengths, &P::fresh_backward_input(nodes), cancel)?;
   partition.root_log_lh(graph, &node_states)
-}
-
-pub(crate) fn estimate_mixture_rate(
-  model: &PartitionModel,
-  log_lh: impl Fn(&PartitionModel) -> Result<LogLh, Report>,
-  range_edge: RateRangeEdge,
-  log: &dyn LogSink,
-) -> Result<RateChoice, Report> {
-  search_rate(model.gtr().mu(), None, range_edge, log, |mu| {
-    let mut gtr = model.gtr().clone();
-    gtr.set_mu(mu)?;
-    Ok(-log_lh(&model.clone().with_gtr(gtr))?.value())
-  })
 }
 
 type RateStepResult<P> = (
@@ -411,7 +397,6 @@ fn minimize_ln_rate(
     cost: min_cost,
     at,
     outer,
-    ..
   } = minimize_with_expanding_bracket(range, from, from_cost, |ln_mu| Ok(cost(ln_mu.exp())))
     .wrap_err_with(|| format!("When searching the substitution rate from mu = {start:.6e}"))?;
   Ok(LnRateMinimum {

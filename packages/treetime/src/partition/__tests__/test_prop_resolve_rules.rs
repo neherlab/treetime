@@ -99,7 +99,6 @@ mod tests {
         name: name.map(|name| name.to_owned().try_into().unwrap()),
         selection,
         model: None,
-        gamma_categories: None,
       })
     }
 
@@ -168,7 +167,6 @@ mod tests {
     use crate::test_utils::{RULES_GFF3, gff3_coding_view};
     use eyre::Report;
     use std::collections::BTreeSet;
-    use std::num::NonZeroUsize;
 
     pub(crate) const LENGTH: usize = 40;
 
@@ -177,7 +175,6 @@ mod tests {
       let view = gff3_coding_view(RULES_GFF3, LENGTH, &alignment);
       let run = RunDefaults {
         model: GtrModel::Infer,
-        gamma_categories: NonZeroUsize::MIN,
         alphabet: None,
       };
       resolve_rules(

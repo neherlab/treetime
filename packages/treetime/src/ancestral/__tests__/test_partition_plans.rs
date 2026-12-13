@@ -134,7 +134,6 @@ mod tests {
     use crate::branch_lengths::branch_lengths_or_zero;
     use crate::cancel::NoopCancel;
     use crate::error::OperationError;
-    use crate::gtr::gamma::NO_RATE_VARIATION;
     use crate::gtr::get_gtr::GtrModel;
     use crate::partition::marginal::sample::SampleMode;
     use crate::partition::sites::SiteRange;
@@ -209,13 +208,7 @@ mod tests {
           })
           .collect::<Result<Vec<_>, Report>>()?;
         let lengths = alignments.iter().map(|alignment| alignment.length).collect_vec();
-        let partitions = site_entry_plans(
-          entries,
-          &lengths,
-          &GtrModel::Infer,
-          Some(self.alphabet.name()),
-          NO_RATE_VARIATION,
-        )?;
+        let partitions = site_entry_plans(entries, &lengths, &GtrModel::Infer, Some(self.alphabet.name()))?;
         Ok(AncestralInput {
           edges: parse
             .branch_lengths

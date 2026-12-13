@@ -468,8 +468,7 @@ export const zAlignmentPartitions = z.object({
  */
 export const zSharedParam = z.union([
   z.literal('exchange-rates'),
-  z.literal('frequencies'),
-  z.literal('gamma-shape')
+  z.literal('frequencies')
 ]);
 
 /**
@@ -837,15 +836,6 @@ export const zGtrModelName2 = z.union([
 ]);
 
 /**
- * Discrete gamma rate variation across the sites of one partition, with the mean-rate categories of Yang (1994).
- */
-export const zGammaOutput = z.object({
-  categories: z.int().gte(0),
-  shape: z.number(),
-  rates: z.array(z.number())
-});
-
-/**
  * The substitution model fitted to one partition.
  */
 export const zSequenceModelSummary = z.object({
@@ -859,7 +849,6 @@ export const zSequenceModelSummary = z.object({
   states: z.array(z.string()),
   pi: z.array(z.number()),
   rates: z.array(z.array(z.number())),
-  gamma: zGammaOutput.optional(),
   share_group: z.int().gte(0).optional(),
   shared_params: z.array(zSharedParam)
 });
@@ -1560,8 +1549,7 @@ export const zPartitionRule = z.strictObject({
   noncoding: z.literal(true).optional(),
   sites: z.array(z.string().regex(/^([0-9]+)(?:-([0-9]+)(?:\\([0-9]+))?)?$/)).optional(),
   model: zGtrModelName.optional(),
-  model_params: z.array(z.string()).optional(),
-  gamma_categories: z.int().gte(1).optional()
+  model_params: z.array(z.string()).optional()
 });
 
 /**
@@ -1753,7 +1741,7 @@ export const zShareGroupMap = z.strictObject({
  */
 export const zShareGroupSetting = z.union([
   z.literal('none'),
-  z.string().regex(/^ *(exchange-rates|frequencies|gamma-shape) *(, *(exchange-rates|frequencies|gamma-shape) *)*$/),
+  z.string().regex(/^ *(exchange-rates|frequencies) *(, *(exchange-rates|frequencies) *)*$/),
   zShareGroupMap
 ]);
 
@@ -2776,7 +2764,6 @@ export const zTimetreeConfig = z.strictObject({
   model: zGtrModelName.optional(),
   model_params: z.array(z.string()).optional(),
   partition_rates: zPartitionRates.optional(),
-  gamma_categories: z.int().gte(1).optional(),
   shared_params: z.array(zShareGroupSetting).optional(),
   representation: zRepresentation.optional(),
   gap_fill: zGapFill.optional(),
@@ -2850,7 +2837,6 @@ export const zAncestralConfig = z.strictObject({
   cds_selection: z.array(z.string()).optional(),
   model: zGtrModelName.optional(),
   model_params: z.array(z.string()).optional(),
-  gamma_categories: z.int().gte(1).optional(),
   shared_params: z.array(zShareGroupSetting).optional(),
   model_file: z.string().optional(),
   branch_length_unit: zBranchLengthUnit.optional(),
@@ -2931,7 +2917,6 @@ export const zOptimizeConfig = z.strictObject({
   model: zGtrModelName.optional(),
   model_params: z.array(z.string()).optional(),
   partition_rates: zPartitionRates.optional(),
-  gamma_categories: z.int().gte(1).optional(),
   shared_params: z.array(zShareGroupSetting).optional(),
   representation: zRepresentation.optional(),
   gap_fill: zGapFill.optional(),

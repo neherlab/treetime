@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/neherlab/treetime/rust/packages/schemas/input-config-timetree.schema.json
 
-# Time tree with SRD06-style codon partitions and gamma rate variation (flu/h3n2/500).
+# Time tree with SRD06-style codon partitions (flu/h3n2/500).
 #
 # Run from any folder; relative paths in this file resolve from its folder, and
 # `--output-all` chooses the output folder. From the repository root:
@@ -9,16 +9,15 @@
 # The codon grouping follows Shapiro, Rambaut and Drummond (2006),
 # https://doi.org/10.1093/molbev/msj021. Positions 1 and 2 form one partition;
 # position 3 forms the other. Both partitions share the tree. Each has its own
-# relative rate and gamma shape. TreeTime fits GTR in place of the paper's HKY
-# because the TreeTime HKY model requires a fixed transition/transversion ratio.
-# The four-rate gamma approximation follows
-# `kb/decisions/discrete-gamma-rate-variation.md`.
+# substitution model and relative rate, which take the place of the paper's gamma
+# rate variation within each partition
+# (`kb/decisions/remove-discrete-gamma-rate-variation.md`). TreeTime fits GTR in
+# place of the paper's HKY because the TreeTime HKY model requires a fixed
+# transition/transversion ratio.
 #
-# On these 476 NA sequences the first two positions have a gamma shape near 0.25
-# (strong rate variation between conserved and variable amino acids), position 3 a
-# shape near 3, and position 3 evolves about 3 times as fast. Gamma lengthens the
-# branches in this example. The exported model and dates show the fitted rate
-# variation and the resulting time tree.
+# On these 476 NA sequences position 3 evolves about 3.4 times as fast as
+# positions 1 and 2 (relative rates 1.89 and 0.55 in the exported model). The
+# exported model and dates show the fitted models and the resulting time tree.
 
 tree: "tree.nwk"
 metadata: "metadata.tsv"
@@ -29,7 +28,6 @@ alignment:
         sites: ['1-1407\3', '2-1407\3']
       - name: "codon-3"
         sites: ['3-1407\3']
-gamma_categories: 4
 seed: 42
 
 output_selection:

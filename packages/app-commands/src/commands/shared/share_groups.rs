@@ -19,8 +19,8 @@ use treetime_utils::error::report_to_string;
 
 const NONE: &str = "none";
 
-const VALUE_FORMS: &str = "a --shared-params value is none, a comma-separated list of exchange-rates, frequencies and \
-  gamma-shape, or a map with the keys partitions and params";
+const VALUE_FORMS: &str = "a --shared-params value is none, a comma-separated list of exchange-rates and frequencies, \
+  or a map with the keys partitions and params";
 
 pub(crate) fn share_spec(values: &[ShareGroupSetting]) -> Result<ShareSpec, Report> {
   match values {
@@ -41,7 +41,6 @@ pub(crate) fn share_spec(values: &[ShareGroupSetting]) -> Result<ShareSpec, Repo
 
 pub(crate) fn share_argument_error(error: ShareError) -> Report {
   let settings: &[&str] = match error.kind {
-    ShareErrorKind::NoRateVariation => &["shared_params", "gamma_categories"],
     ShareErrorKind::NoParams
     | ShareErrorKind::InferredGroupNotAlone
     | ShareErrorKind::UnknownReference
@@ -161,7 +160,7 @@ impl JsonSchema for ShareGroupSetting {
         { "const": NONE, "description": "No share group: every partition fits its own model." },
         {
           "type": "string",
-          "pattern": "^ *(exchange-rates|frequencies|gamma-shape) *(, *(exchange-rates|frequencies|gamma-shape) *)*$",
+          "pattern": "^ *(exchange-rates|frequencies) *(, *(exchange-rates|frequencies) *)*$",
         },
         map,
       ],
@@ -181,8 +180,7 @@ pub struct ShareGroupMap {
   /// out, every partition whose model is `infer`, and the group is then the only one
   pub partitions: Option<Vec<String>>,
 
-  /// Parameters that the members share: `exchange-rates` and `frequencies` need members whose model is `infer`,
-  /// `gamma-shape` needs 2 or more gamma rate categories on every member
+  /// Parameters that the members share: `exchange-rates` and `frequencies`, which need members whose model is `infer`
   pub params: Vec<SharedParam>,
 }
 

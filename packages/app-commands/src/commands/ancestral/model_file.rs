@@ -60,7 +60,7 @@ pub struct ModelFileArgs {
   /// uses
   ///
   /// The document defines the partitions (the site ranges of each `--alignment` item, which then takes no `partitions`)
-  /// and the substitution model of each partition (`W`, `pi`, the rate `mu` and the gamma rate categories), and names
+  /// and the substitution model of each partition (`W`, `pi` and the rate `mu`), and names
   /// the unit of branch length in which the rates apply. The reconstruction uses these models as they are and estimates
   /// no parameter. The run needs the alignment files of the run that wrote the document, in the same order and with the
   /// same numbers of sites. A model document of `timetree` also converts its time tree: give that tree with
@@ -72,7 +72,7 @@ pub struct ModelFileArgs {
       long,
       hide_short_help = true,
       value_hint = ValueHint::FilePath,
-      conflicts_with_all = ["model", "model_params", "gamma_categories", "shared_params"],
+      conflicts_with_all = ["model", "model_params", "shared_params"],
       help_heading = "Substitution model"
     )
   )]

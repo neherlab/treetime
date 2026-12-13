@@ -6,7 +6,6 @@ mod tests {
   use crate::clock::clock_model::ClockModel;
   use crate::clock::clock_regression::ClockFit;
   use crate::clock::gaussian::GaussianTree;
-  use crate::gtr::gamma::NO_RATE_VARIATION;
   use crate::gtr::get_gtr::{GtrModel, JC69Params};
   use crate::partition::create::{Representation, build_marginal_partition};
   use crate::partition::rate_rule::RateRule;
@@ -66,7 +65,6 @@ mod tests {
       Representation::Sparse,
       &GtrModel::JC69(JC69Params::default()),
       RateRule::Unit,
-      NO_RATE_VARIATION,
       &graph,
       alphabet,
       leaf_seq_inputs(&graph, &names, aln),

@@ -1,6 +1,5 @@
 use crate::alphabet::alphabet::{Alphabet, AlphabetName};
 use crate::cancel::Cancel;
-use crate::gtr::gamma::{GammaRates, INITIAL_GAMMA_SHAPE};
 use crate::gtr::get_gtr::{GtrModel, log_gtr};
 use crate::gtr::gtr::GTR;
 use crate::gtr::infer_gtr::common::InferGtrOptions;
@@ -13,12 +12,11 @@ use crate::partition::marginal::dense::partition::PartitionMarginalDense;
 use crate::partition::marginal::reconstruction::{DenseReconstruction, MarginalReconstruction, SparseReconstruction};
 use crate::partition::rate_rule::RateRule;
 use crate::partition::resolve::PartitionLayout;
-use crate::partition::share::{ShareGroup, infer_gtr_in_groups, shape_group_of};
+use crate::partition::share::{ShareGroup, infer_gtr_in_groups};
 use crate::progress::LogSink;
 use crate::seq::alignment::NodeSeqInput;
 use eyre::Report;
 use itertools::{Itertools, izip};
-use std::num::NonZeroUsize;
 use std::sync::Arc;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
@@ -27,13 +25,12 @@ use treetime_utils::{make_error, make_internal_error, make_internal_report};
 
 #[expect(
   clippy::too_many_arguments,
-  reason = "the partition takes its representation, model, rate rule and gamma category count, and its data (graph, alphabet, leaf inputs, branch lengths) and the cancellation and log sinks as separate values; no type holds them together"
+  reason = "the partition takes its representation, model and rate rule, and its data (graph, alphabet, leaf inputs, branch lengths) and the cancellation and log sinks as separate values; no type holds them together"
 )]
 pub(crate) fn build_marginal_partition(
   representation: Representation,
   model: &GtrModel,
   rate: RateRule,
-  gamma_categories: NonZeroUsize,
   graph: &Graph,
   alphabet: Alphabet,
   node_inputs: NodeMap<NodeSeqInput>,
@@ -44,7 +41,6 @@ pub(crate) fn build_marginal_partition(
   let input = PartitionInput {
     model,
     rate,
-    gamma_categories,
     inheritance: Inheritance::ALL,
     alphabet,
     nodes: node_inputs,
@@ -68,16 +64,8 @@ pub(crate) fn build_marginal_partitions(
     .map(|input| PreparedPartition::new(representation, input, graph, cancel))
     .collect::<Result<Vec<_>, Report>>()?;
   let gtrs = fit_models(&prepared, share_groups, graph, branch_lengths, log)?;
-  izip!(0.., prepared, gtrs)
-    .map(|(index, prepared, gtr)| {
-      let model = if let Some(given) = prepared.model.given_gamma() {
-        PartitionModel::new(gtr, given.clone())
-      } else {
-        let gamma = GammaRates::new(prepared.gamma_categories.get(), INITIAL_GAMMA_SHAPE)?;
-        PartitionModel::new(gtr, gamma).with_shape_group(shape_group_of(share_groups, index))
-      };
-      prepared.seed(model, graph)
-    })
+  izip!(prepared, gtrs)
+    .map(|(prepared, gtr)| prepared.seed(PartitionModel::new(gtr), graph))
     .collect()
 }
 
@@ -195,7 +183,6 @@ fn named_gtr(model: &GtrModel, alphabet: AlphabetName, log: &dyn LogSink) -> Res
 struct PreparedPartition<'a> {
   model: &'a GtrModel,
   rate: RateRule,
-  gamma_categories: NonZeroUsize,
   data: PreparedData,
 }
 
@@ -209,7 +196,6 @@ impl<'a> PreparedPartition<'a> {
     let PartitionInput {
       model,
       rate,
-      gamma_categories,
       inheritance,
       alphabet,
       nodes,
@@ -228,12 +214,7 @@ impl<'a> PreparedPartition<'a> {
       ),
       Representation::Dense => PreparedData::Dense(alphabet, nodes, inheritance),
     };
-    Ok(Self {
-      model,
-      rate,
-      gamma_categories,
-      data,
-    })
+    Ok(Self { model, rate, data })
   }
 
   fn inferred_fitch(&self) -> Option<&PartitionFitch> {
@@ -274,7 +255,6 @@ impl<'a> PreparedPartition<'a> {
 pub(crate) struct PartitionInput<'a> {
   pub(crate) model: &'a GtrModel,
   pub(crate) rate: RateRule,
-  pub(crate) gamma_categories: NonZeroUsize,
   pub(crate) inheritance: Inheritance,
   pub(crate) alphabet: Alphabet,
   pub(crate) nodes: NodeMap<NodeSeqInput>,

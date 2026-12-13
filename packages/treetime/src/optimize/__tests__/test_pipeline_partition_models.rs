@@ -69,7 +69,6 @@ mod tests {
   mod helpers {
     use crate::alphabet::alphabet::Alphabet;
     use crate::cancel::NoopCancel;
-    use crate::gtr::gamma::NO_RATE_VARIATION;
     use crate::gtr::get_gtr::GtrModel;
     use crate::optimize::indel::IndelPolicy;
     use crate::optimize::params::{BranchOptMethod, InitialGuessMode, OptimizeLoopSettings, TopologyOps};
@@ -137,7 +136,7 @@ mod tests {
         })
         .collect_vec();
       let lengths = alignments.iter().map(|alignment| alignment.length).collect_vec();
-      let partitions = site_entry_plans(&entries, &lengths, &GtrModel::Infer, None, NO_RATE_VARIATION)?;
+      let partitions = site_entry_plans(&entries, &lengths, &GtrModel::Infer, None)?;
       let params = OptimizeParams {
         dense: Some(true),
         initial_guess: InitialGuessMode::Never,

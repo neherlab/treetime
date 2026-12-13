@@ -13,7 +13,6 @@ use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde_json::Value;
 use std::borrow::Cow;
 use std::fmt::Display;
-use std::num::NonZeroUsize;
 use std::slice;
 use strum_macros::{EnumIter, EnumString};
 use treetime::gtr::get_gtr::GtrModel;
@@ -174,10 +173,6 @@ pub struct PartitionRule {
   /// Parameters of the model of the rule, as the `key=value` items of `--model-params`; they replace the run's list.
   /// Left out, the run's `--model-params` when the rule sets no `model`, else none, so every key keeps its default
   pub model_params: Option<Vec<String>>,
-
-  /// Number of discrete gamma rate categories K of the partitions of the rule; 1 means no rate variation; left out,
-  /// the value of `--gamma-categories`
-  pub gamma_categories: Option<NonZeroUsize>,
 }
 
 impl PartitionRule {
@@ -241,7 +236,6 @@ impl PartitionRule {
       name: self.name.clone(),
       selection,
       model,
-      gamma_categories: self.gamma_categories,
     })
   }
 

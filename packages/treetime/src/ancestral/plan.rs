@@ -3,10 +3,9 @@ use crate::ancestral::fitch::ancestral_reconstruction_fitch;
 use crate::ancestral::params::AncestralParams;
 use crate::ancestral::params::MethodAncestral;
 use crate::ancestral::partition::AncestralPartition;
-use crate::ancestral::rates::estimate_rates_and_shapes;
+use crate::ancestral::rates::estimate_rates;
 use crate::cancel::Cancel;
 use crate::error::OperationError;
-use crate::gtr::gamma::NO_RATE_VARIATION;
 use crate::gtr::get_gtr::{GtrModel, GtrModelName};
 use crate::partition::create::{
   PartitionInput, Representation, build_marginal_partition, build_marginal_partitions, segment_inheritances,
@@ -24,7 +23,6 @@ use crate::{progress_info, progress_warn};
 use eyre::Report;
 use itertools::{Itertools, izip};
 use rand::Rng;
-use std::num::NonZeroUsize;
 use std::sync::Arc;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
@@ -72,26 +70,20 @@ pub(crate) fn reconstruct_partitions(
   } = input;
   let (heads, inputs): (Vec<_>, Vec<_>) = partitions
     .into_iter()
-    .map(
-      |SplitPartition {
-         data,
-         model,
-         gamma_categories,
-       }| {
-        let PartitionData {
-          layout,
-          alphabet,
-          nodes,
-        } = data;
-        ((layout, model), (gamma_categories, alphabet, nodes))
-      },
-    )
+    .map(|SplitPartition { data, model }| {
+      let PartitionData {
+        layout,
+        alphabet,
+        nodes,
+      } = data;
+      ((layout, model), (alphabet, nodes))
+    })
     .unzip();
   let inheritances = segment_inheritances(scopes, alignments.len(), heads.iter().map(|(layout, _)| layout))?;
   let partitions = match method {
     ReconstructionMethod::Fitch => {
       let inputs = izip!(inheritances, inputs)
-        .map(|(inheritance, (_, alphabet, nodes))| (inheritance, alphabet, nodes))
+        .map(|(inheritance, (alphabet, nodes))| (inheritance, alphabet, nodes))
         .collect();
       reconstruct_fitch(graph, inputs, options.impute, cancel, stages, log)?
     },
@@ -146,7 +138,7 @@ fn build_alignment_partitions(
   representation: Representation,
   alignments: &[AlignmentInfo],
   heads: &[(PartitionLayout, GtrModel)],
-  inputs: Vec<(Inheritance, (NonZeroUsize, Alphabet, NodeMap<NodeSeqInput>))>,
+  inputs: Vec<(Inheritance, (Alphabet, NodeMap<NodeSeqInput>))>,
   share_groups: &[ShareGroup],
   branch_lengths: &EdgeMap<f64>,
   cancel: &dyn Cancel,
@@ -165,16 +157,13 @@ fn build_alignment_partitions(
     }
   }
   let inputs = izip!(heads, inputs)
-    .map(
-      |((_, model), (inheritance, (gamma_categories, alphabet, nodes)))| PartitionInput {
-        model,
-        rate: ANCESTRAL_RATE_RULE,
-        gamma_categories,
-        inheritance,
-        alphabet,
-        nodes,
-      },
-    )
+    .map(|((_, model), (inheritance, (alphabet, nodes)))| PartitionInput {
+      model,
+      rate: ANCESTRAL_RATE_RULE,
+      inheritance,
+      alphabet,
+      nodes,
+    })
     .collect_vec();
   Ok(
     izip!(
@@ -212,7 +201,7 @@ fn estimate_fitted_models(
     .into_iter()
     .map(|(index, _, reconstruction)| (index, reconstruction))
     .unzip();
-  let fitted = estimate_rates_and_shapes(fitted, &estimated, &labels, graph, branch_lengths, cancel, log)?;
+  let fitted = estimate_rates(fitted, &estimated, &labels, graph, branch_lengths, cancel, log)?;
   Ok(
     izip!(indices, fitted)
       .chain(
@@ -269,7 +258,6 @@ pub(crate) fn reconstruct_partition(
         representation,
         model,
         rate,
-        NO_RATE_VARIATION,
         graph,
         alphabet,
         node_inputs,
@@ -277,7 +265,7 @@ pub(crate) fn reconstruct_partition(
         cancel,
         log,
       )?;
-      let reconstruction = estimate_rates_and_shapes(
+      let reconstruction = estimate_rates(
         vec![reconstruction],
         &[rate.estimates(model)],
         &[label.to_owned()],

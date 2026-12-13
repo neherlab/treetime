@@ -5,7 +5,6 @@ use deser::adapters::TryFromInto;
 use deser::{Deserialize, Serialize};
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use std::borrow::Cow;
-use std::num::NonZeroUsize;
 
 pub const NONCODING_NAME: &str = "noncoding";
 
@@ -34,7 +33,6 @@ pub struct RuleSpec {
   pub name: Option<RuleName>,
   pub selection: RuleSelection,
   pub model: Option<GtrModel>,
-  pub gamma_categories: Option<NonZeroUsize>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -2,9 +2,7 @@
 mod tests {
   use crate::cancel::NoopCancel;
   use crate::gtr::expanding_bracket::RangeEnd;
-  use crate::gtr::get_gtr::{JC69Params, jc69};
-  use crate::gtr::partition_model::PartitionModel;
-  use crate::gtr::refinement::{RateCase, RateRangeEdge, estimate_mixture_rate, rate_step, refine_gtr};
+  use crate::gtr::refinement::{RateCase, RateRangeEdge, rate_step, refine_gtr, search_rate};
   use crate::make_error;
   use crate::partition::marginal::shared::update::{MarginalPasses, TransitionCounts};
   use crate::progress::NoopProgress;
@@ -250,20 +248,14 @@ mod tests {
   #[test]
   fn test_refinement_rate_search_continues_past_a_failed_evaluation() -> Result<(), Report> {
     let calls = Cell::new(0_usize);
-    let model = PartitionModel::without_rate_variation(jc69(JC69Params::default())?);
 
-    let choice = estimate_mixture_rate(
-      &model,
-      |candidate| {
-        calls.set(calls.get() + 1);
-        if calls.get() == 1 {
-          return make_error!("likelihood failed at the start");
-        }
-        Ok(helpers::log_lh_peaked_at_ln_mu(1.0, candidate.gtr().mu()))
-      },
-      RateRangeEdge::Expand { center: 1.0 },
-      &NoopProgress,
-    )?;
+    let choice = search_rate(1.0, None, RateRangeEdge::Expand { center: 1.0 }, &NoopProgress, |mu| {
+      calls.set(calls.get() + 1);
+      if calls.get() == 1 {
+        return make_error!("likelihood failed at the start");
+      }
+      Ok(-helpers::log_lh_peaked_at_ln_mu(1.0, mu).value())
+    })?;
 
     pretty_assert_abs_diff_eq!(1.0, choice.mu.ln(), epsilon = 1e-4);
     Ok(())
@@ -272,17 +264,11 @@ mod tests {
   #[test]
   fn test_refinement_rate_search_returns_the_first_failure_when_every_evaluation_fails() -> Result<(), Report> {
     let calls = Cell::new(0_usize);
-    let model = PartitionModel::without_rate_variation(jc69(JC69Params::default())?);
 
-    let result = estimate_mixture_rate(
-      &model,
-      |_| {
-        calls.set(calls.get() + 1);
-        make_error!("likelihood failed in call {}", calls.get())
-      },
-      RateRangeEdge::Expand { center: 1.0 },
-      &NoopProgress,
-    );
+    let result = search_rate(1.0, None, RateRangeEdge::Expand { center: 1.0 }, &NoopProgress, |_| {
+      calls.set(calls.get() + 1);
+      make_error!("likelihood failed in call {}", calls.get())
+    });
 
     assert_error!(
       result,
@@ -301,13 +287,13 @@ mod tests {
     #[case] plateau_side: f64,
     #[case] (expected_mu, expected_case): (f64, RateCase),
   ) -> Result<(), Report> {
-    let model = PartitionModel::without_rate_variation(jc69(JC69Params::default())?);
 
-    let choice = estimate_mixture_rate(
-      &model,
-      |candidate| Ok(helpers::log_lh_flat_beyond_ln_mu_5(plateau_side, candidate.gtr().mu())),
+    let choice = search_rate(
+      1.0,
+      None,
       RateRangeEdge::Expand { center: 1.0 },
       &NoopProgress,
+      |mu| Ok(-helpers::log_lh_flat_beyond_ln_mu_5(plateau_side, mu).value()),
     )?;
 
     pretty_assert_eq!(expected_case, choice.case);
@@ -317,20 +303,14 @@ mod tests {
 
   #[test]
   fn test_refinement_rate_search_skips_the_range_ends_after_a_curved_minimum() -> Result<(), Report> {
-    let model = PartitionModel::without_rate_variation(jc69(JC69Params::default())?);
     let evaluated = RefCell::new(vec![]);
     let minimum_of_exp_minus_linear = 0.3;
 
-    let choice = estimate_mixture_rate(
-      &model,
-      |candidate| {
-        let ln_mu = candidate.gtr().mu().ln();
-        evaluated.borrow_mut().push(ln_mu);
-        Ok(helpers::log_lh_exp_minus_linear(minimum_of_exp_minus_linear, ln_mu))
-      },
-      RateRangeEdge::Expand { center: 1.0 },
-      &NoopProgress,
-    )?;
+    let choice = search_rate(1.0, None, RateRangeEdge::Expand { center: 1.0 }, &NoopProgress, |mu| {
+      let ln_mu = mu.ln();
+      evaluated.borrow_mut().push(ln_mu);
+      Ok(-helpers::log_lh_exp_minus_linear(minimum_of_exp_minus_linear, ln_mu).value())
+    })?;
 
     let outside_the_bracket = evaluated
       .into_inner()

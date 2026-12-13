@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
   use crate::alphabet::alphabet::AlphabetName;
-  use crate::gtr::gamma::NO_RATE_VARIATION;
   use crate::gtr::get_gtr::{F81Params, GtrModel, GtrModelName};
   use crate::partition::sites::SiteRange;
   use crate::test_utils::{SiteEntry, site_entry_plans};
@@ -15,7 +14,7 @@ mod tests {
   #[test]
   fn test_resolve_rejects_an_alignment_without_sites() {
     assert_error!(
-      site_entry_plans(&[], &[4, 0], &GtrModel::Infer, None, NO_RATE_VARIATION),
+      site_entry_plans(&[], &[4, 0], &GtrModel::Infer, None),
       "alignment 2 has no sites"
     );
   }
@@ -34,7 +33,7 @@ mod tests {
     #[case] alphabet: AlphabetName,
     #[case] expected: &str,
   ) {
-    assert_error!(site_entry_plans(&[], &[30], &GtrModel::from(model), Some(alphabet), NO_RATE_VARIATION), expected);
+    assert_error!(site_entry_plans(&[], &[30], &GtrModel::from(model), Some(alphabet)), expected);
   }
 
   #[test]
@@ -44,13 +43,7 @@ mod tests {
       SiteEntry::new(1, None, GtrModel::from(GtrModelName::HKY85)),
     ];
     assert_error!(
-      site_entry_plans(
-        &entries,
-        &[30],
-        &GtrModel::Infer,
-        Some(AlphabetName::Aa),
-        NO_RATE_VARIATION
-      ),
+      site_entry_plans(&entries, &[30], &GtrModel::Infer, Some(AlphabetName::Aa)),
       "alignment 1, partition rule 2: partition 2 has the model hky85, which needs the alphabet nuc because it sets \
        rates between nucleotides, but the alphabet is aa"
     );
@@ -71,7 +64,7 @@ mod tests {
     #[case] alphabet: AlphabetName,
     #[case] n_states: Option<usize>,
   ) -> Result<(), Report> {
-    let plans = site_entry_plans(&[], &[30], &GtrModel::from(model), Some(alphabet), NO_RATE_VARIATION)?;
+    let plans = site_entry_plans(&[], &[30], &GtrModel::from(model), Some(alphabet))?;
     let built = plans
       .iter()
       .filter(|plan| !plan.model.is_infer())
@@ -92,13 +85,7 @@ mod tests {
       SiteEntry::new(1, None, GtrModel::Infer),
     ];
     assert_error!(
-      site_entry_plans(
-        &entries,
-        &[30],
-        &GtrModel::Infer,
-        Some(AlphabetName::Aa),
-        NO_RATE_VARIATION
-      ),
+      site_entry_plans(&entries, &[30], &GtrModel::Infer, Some(AlphabetName::Aa)),
       "alignment 1, partition rule 1: partition 1 has the model f81 with 4 values in pi, but the alphabet aa has 21 \
        states, so pi needs 21"
     );

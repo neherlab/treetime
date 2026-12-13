@@ -3,10 +3,8 @@ mod tests {
   use crate::ancestral::params::{AncestralParams, MethodAncestral};
   use crate::ancestral::pipeline;
   use crate::cancel::NoopCancel;
-  use crate::gtr::gamma::NO_RATE_VARIATION;
   use crate::gtr::get_gtr::{GtrModel, JC69Params};
   use crate::partition::marginal::sample::SampleMode;
-  use crate::partition::resolve::PartitionPlan;
   use crate::partition::sites::SiteRange;
   use crate::partition::split::SequenceInput;
   use crate::progress::NoopProgress;
@@ -20,7 +18,6 @@ mod tests {
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use std::collections::{BTreeMap, BTreeSet};
-  use std::num::NonZeroUsize;
   use std::path::PathBuf;
   use std::str::FromStr;
   use std::sync::Arc;
@@ -35,8 +32,6 @@ mod tests {
   use treetime_utils::{make_report, pretty_assert_relative_eq};
 
   const SEGMENTS: [&str; 3] = ["seg1", "seg2", "seg3"];
-
-  const GAMMA_CATEGORIES: NonZeroUsize = NonZeroUsize::new(4).unwrap();
 
   #[derive(Clone, Copy, Debug)]
   enum Case {
@@ -67,7 +62,6 @@ mod tests {
   #[derive(Clone, Copy, Debug)]
   enum SiteModel {
     Uniform,
-    GammaRates,
     OddEvenPartitions,
   }
 
@@ -77,8 +71,6 @@ mod tests {
   #[case::dense_infer(                  Case::MarginalDenseInfer,  SiteModel::Uniform)]
   #[case::sparse_jc69(                  Case::MarginalSparseJc69,  SiteModel::Uniform)]
   #[case::sparse_infer(                 Case::MarginalSparseInfer, SiteModel::Uniform)]
-  #[case::dense_gamma_rates(            Case::MarginalDenseInfer,  SiteModel::GammaRates)]
-  #[case::sparse_gamma_rates(           Case::MarginalSparseInfer, SiteModel::GammaRates)]
   #[case::dense_odd_even_partitions(    Case::MarginalDenseInfer,  SiteModel::OddEvenPartitions)]
   #[case::sparse_odd_even_partitions(   Case::MarginalSparseInfer, SiteModel::OddEvenPartitions)]
   #[case::parsimony_odd_even_partitions(Case::Parsimony,           SiteModel::OddEvenPartitions)]
@@ -314,20 +306,6 @@ mod tests {
   ) -> Result<SequenceInput, Report> {
     match site_model {
       SiteModel::Uniform => SequenceInput::whole_alignments(sources, model),
-      SiteModel::GammaRates => {
-        let input = SequenceInput::whole_alignments(sources, model)?;
-        Ok(SequenceInput {
-          partitions: input
-            .partitions
-            .into_iter()
-            .map(|plan| PartitionPlan {
-              gamma_categories: GAMMA_CATEGORIES,
-              ..plan
-            })
-            .collect(),
-          ..input
-        })
-      },
       SiteModel::OddEvenPartitions => {
         let lengths = sources.iter().map(|source| source.length).collect_vec();
         let entries: Vec<SiteEntry> = iproduct!(lengths.iter().enumerate(), [1, 2])
@@ -341,7 +319,7 @@ mod tests {
           })
           .try_collect::<_, _, Report>()?;
         let alphabet = sources.first().map(|source| source.alphabet.name());
-        let partitions = site_entry_plans(&entries, &lengths, model, alphabet, NO_RATE_VARIATION)?;
+        let partitions = site_entry_plans(&entries, &lengths, model, alphabet)?;
         Ok(SequenceInput {
           alignments: sources,
           partitions,

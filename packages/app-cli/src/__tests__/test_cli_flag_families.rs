@@ -31,7 +31,7 @@ pub(crate) mod tests {
                                                                                flags: &["--alignment", "--alphabet", "--gap-fill"] },
     Family { name: "Sequences of tree tips",   commands: &[TT, AN, HO, OP, PR], flags: &["--allow-missing-sequences", "--zero-based"] },
     Family { name: "Substitution model",       commands: &[TT, AN, HO, OP],    flags: &["--model", "--model-params", "--representation"] },
-    Family { name: "Partition models",         commands: &[TT, AN, OP],        flags: &["--annotation", "--partitions", "--gamma-categories", "--shared-params"] },
+    Family { name: "Partition models",         commands: &[TT, AN, OP],        flags: &["--annotation", "--partitions", "--shared-params"] },
     Family { name: "Reconstruction method",    commands: &[AN, HO],            flags: &["--method-anc", "--sample-from-profile"] },
     Family { name: "Tip sequences",            commands: &[TT, AN],            flags: &["--include-leaves", "--reconstruct-tip-states", "--report-ambiguous"] },
     Family { name: "Tip imputation",           commands: &[TT, AN, HO],        flags: &["--impute-missing-data"] },

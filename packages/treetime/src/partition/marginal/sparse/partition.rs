@@ -38,7 +38,6 @@ pub struct PartitionMarginalSparse {
   pub obs_nodes: NodeMap<SparseNodeObs>,
   pub obs_edges: EdgeMap<SparseEdgeObs>,
   pub impute_missing_data: bool,
-  pub track_site_scales: bool,
   pub inheritance: Inheritance,
 }
 
@@ -46,14 +45,6 @@ impl PartitionMarginalSparse {
   #[must_use]
   pub(crate) fn with_total_length(self, total_length: usize) -> Self {
     Self { total_length, ..self }
-  }
-
-  #[must_use]
-  pub(crate) fn with_site_scales(self, track_site_scales: bool) -> Self {
-    Self {
-      track_site_scales,
-      ..self
-    }
   }
 
   #[must_use]
