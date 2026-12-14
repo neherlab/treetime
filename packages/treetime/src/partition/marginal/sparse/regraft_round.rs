@@ -8,8 +8,9 @@
 
 use crate::make_internal_report;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
-use crate::partition::marginal::sparse::walk::{Regraft, WalkParams, apply_regraft, prunable, regraft_scores};
+use crate::partition::marginal::sparse::walk::{Regraft, RegraftWalker, WalkParams, apply_regraft, prunable};
 use eyre::Report;
+use rayon::iter::{IntoParallelIterator, ParallelIterator};
 use std::collections::BTreeSet;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
@@ -23,47 +24,59 @@ pub(crate) fn propose_moves(
   params: WalkParams,
   min_gain: f64,
 ) -> Result<Vec<RegraftMove>, Report> {
-  let mut moves = vec![];
-  for pruned in graph.get_edges().map(|edge| edge.key()) {
-    if !prunable(graph, pruned)? {
-      continue;
-    }
-    let scores = regraft_scores(parts, graph, branch_lengths, pruned, params)?;
-    let Some(start) = scores.regrafts.iter().find(|regraft| regraft.radius == 0) else {
-      continue;
-    };
-    let stay = scores
-      .optimized
-      .iter()
-      .filter(|regraft| regraft.radius == 0)
-      .map(|regraft| regraft.log_lh)
-      .fold(start.log_lh, f64::max);
-    let Some(best) = scores
-      .optimized
-      .iter()
-      .filter(|regraft| regraft.radius > 0)
-      .max_by(|a, b| a.log_lh.total_cmp(&b.log_lh))
-    else {
-      continue;
-    };
-    if best.log_lh <= stay + min_gain {
-      continue;
-    }
-    let (parent, subtree_root) = graph.edge_endpoints(pruned)?;
-    let (target_parent, target_child) = graph.edge_endpoints(best.edge)?;
-    let mut footprint = path_nodes(graph, parent, target_child)?;
-    footprint.extend(neighbours(graph, parent)?);
-    footprint.insert(target_parent);
-    footprint.insert(subtree_root);
-    moves.push(RegraftMove {
-      pruned,
-      regraft: *best,
-      gain: best.log_lh - start.log_lh,
-      footprint,
-      subtree_root,
-    });
+  let walker = RegraftWalker::new(parts, graph, branch_lengths)?;
+  let edges = graph.get_edges().map(|edge| edge.key()).collect::<Vec<_>>();
+  let moves = edges
+    .into_par_iter()
+    .map(|pruned| best_move(&walker, graph, pruned, params, min_gain))
+    .collect::<Result<Vec<_>, Report>>()?;
+  Ok(moves.into_iter().flatten().collect())
+}
+
+fn best_move(
+  walker: &RegraftWalker<'_>,
+  graph: &Graph,
+  pruned: GraphEdgeKey,
+  params: WalkParams,
+  min_gain: f64,
+) -> Result<Option<RegraftMove>, Report> {
+  if !prunable(graph, pruned)? {
+    return Ok(None);
   }
-  Ok(moves)
+  let scores = walker.scores(pruned, params)?;
+  let Some(start) = scores.regrafts.iter().find(|regraft| regraft.radius == 0) else {
+    return Ok(None);
+  };
+  let stay = scores
+    .optimized
+    .iter()
+    .filter(|regraft| regraft.radius == 0)
+    .map(|regraft| regraft.log_lh)
+    .fold(start.log_lh, f64::max);
+  let Some(best) = scores
+    .optimized
+    .iter()
+    .filter(|regraft| regraft.radius > 0)
+    .max_by(|a, b| a.log_lh.total_cmp(&b.log_lh))
+  else {
+    return Ok(None);
+  };
+  if best.log_lh <= stay + min_gain {
+    return Ok(None);
+  }
+  let (parent, subtree_root) = graph.edge_endpoints(pruned)?;
+  let (target_parent, target_child) = graph.edge_endpoints(best.edge)?;
+  let mut footprint = path_nodes(graph, parent, target_child)?;
+  footprint.extend(neighbours(graph, parent)?);
+  footprint.insert(target_parent);
+  footprint.insert(subtree_root);
+  Ok(Some(RegraftMove {
+    pruned,
+    regraft: *best,
+    gain: best.log_lh - start.log_lh,
+    footprint,
+    subtree_root,
+  }))
 }
 
 pub(crate) fn non_overlapping(graph: &Graph, mut moves: Vec<RegraftMove>) -> Result<Vec<RegraftMove>, Report> {

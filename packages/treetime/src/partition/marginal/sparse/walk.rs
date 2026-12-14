@@ -179,15 +179,47 @@ pub(crate) fn regraft_scores(
   pruned: GraphEdgeKey,
   params: WalkParams,
 ) -> Result<WalkScores, Report> {
-  if parts.is_empty() {
-    return Err(make_internal_report!("The regraft walk needs at least one partition"));
+  RegraftWalker::new(parts, graph, branch_lengths)?.scores(pruned, params)
+}
+
+pub(crate) struct RegraftWalker<'a> {
+  parts: &'a [SparseReconstruction],
+  states: Vec<PathStates<'a>>,
+  graph: &'a Graph,
+  branch_lengths: &'a EdgeMap<f64>,
+}
+
+impl<'a> RegraftWalker<'a> {
+  pub(crate) fn new(
+    parts: &'a [SparseReconstruction],
+    graph: &'a Graph,
+    branch_lengths: &'a EdgeMap<f64>,
+  ) -> Result<Self, Report> {
+    if parts.is_empty() {
+      return Err(make_internal_report!("The regraft walk needs at least one partition"));
+    }
+    let schedule = GraphSchedule::new(graph)?;
+    let states = parts
+      .iter()
+      .map(|part| PathStates::new(&part.partition, &schedule, &part.node_states))
+      .collect::<Result<Vec<_>, Report>>()?;
+    Ok(Self {
+      parts,
+      states,
+      graph,
+      branch_lengths,
+    })
   }
-  let schedule = GraphSchedule::new(graph)?;
-  let states = parts
-    .iter()
-    .map(|part| PathStates::new(&part.partition, &schedule, &part.node_states))
-    .collect::<Result<Vec<_>, Report>>()?;
-  let walk = Walk::new(parts, &states, graph, branch_lengths, pruned, params)?;
+
+  pub(crate) fn scores(&self, pruned: GraphEdgeKey, params: WalkParams) -> Result<WalkScores, Report> {
+    walk_scores(
+      &Walk::new(self.parts, &self.states, self.graph, self.branch_lengths, pruned, params)?,
+      params,
+    )
+  }
+}
+
+fn walk_scores(walk: &Walk<'_>, params: WalkParams) -> Result<WalkScores, Report> {
   let mut found = Found {
     regrafts: vec![],
     best: f64::NEG_INFINITY,
