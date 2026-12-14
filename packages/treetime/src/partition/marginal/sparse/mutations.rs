@@ -179,8 +179,7 @@ impl<'a> EdgeChild<'a> {
 }
 
 fn posterior_sites(node: &SparseNodeState) -> impl Iterator<Item = usize> + '_ {
-  let outside = node.outside.sorted_ranges().flat_map(|(start, end, _)| start..end);
-  node.profile.variable.keys().copied().merge(outside)
+  node.profile.variable.keys().copied().merge(node.outside.positions())
 }
 
 fn internal_state(node: &SparseNodeState, sequence: &Seq, pos: usize, alphabet: &Alphabet) -> AsciiChar {

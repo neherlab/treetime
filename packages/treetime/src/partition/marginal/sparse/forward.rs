@@ -12,8 +12,8 @@ use crate::partition::marginal::sparse::message::{
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::{NodeSeq, PathStates};
 use crate::partition::storage::sparse::{
-  FixedProfiles, PartialGroup, PartialGroups, SparseEdgeBackward, SparseEdgeForward, SparseEdgeObs, SparseNodeObs,
-  SparseNodeState, SparseSeqDistribution,
+  FixedProfiles, Outside, PartialGroup, PartialGroups, SparseEdgeBackward, SparseEdgeForward, SparseEdgeObs,
+  SparseNodeObs, SparseNodeState, SparseSeqDistribution,
 };
 use crate::partition::storage::var_pos_map::VarPosMap;
 use crate::seq::mutation::Sub;
@@ -31,7 +31,7 @@ use treetime_primitives::{AsciiTable, LogLh};
 use treetime_utils::cast::ToF64Exact;
 use treetime_utils::interval::range::range_contains;
 use treetime_utils::interval::range_difference::range_difference;
-use treetime_utils::interval::range_intersection::{range_intersection, range_intersection_iter};
+use treetime_utils::interval::range_intersection::range_intersection;
 use treetime_utils::interval::range_union::range_union;
 use treetime_utils::make_internal_report;
 
@@ -207,13 +207,14 @@ impl SparseForwardPass<'_> {
       }),
     )?;
     node.profile = profile;
-    let mut msg_from_parent = if is_leaf {
+    let msg_from_parent = if is_leaf {
       msg_from_parent
     } else {
-      node.globally_missing = Arc::clone(&parent.globally_missing);
       SparseSeqDistribution::default()
     };
-    if !child_missing.is_empty() || !child_outside.is_empty() {
+    node.outside = if child_missing.is_empty() && child_outside.is_empty() {
+      Outside::default()
+    } else {
       let carried = propagate_forward(
         gtr,
         branch_length,
@@ -223,14 +224,11 @@ impl SparseForwardPass<'_> {
           ..SparseSeqDistribution::default()
         },
       );
-      let listed = if is_leaf {
-        &mut msg_from_parent.variable
-      } else {
-        &mut node.profile.variable
-      };
-      listed.merge(carried.variable);
-      node.outside = carried.partial;
-    }
+      Outside {
+        variable: carried.variable,
+        groups: carried.partial,
+      }
+    };
 
     let subs_ml = compute_ml_subs_for_nodes(alphabet, &side, parent, parent_obs, node, edge_obs, backward)?;
 
@@ -334,24 +332,22 @@ fn compute_msg_to_child(
       seq_dis.variable.insert(pos, child_state, &dis);
     }
   }
-  let globally_missing = parent.globally_missing.ranges();
-  let missing_everywhere =
-    range_intersection_iter([&backward.child_no_data, globally_missing].into_iter()).collect_vec();
-  parent_sequence.for_each_state(&missing_everywhere, &mut |pos, parent_state| {
-    if !sites.contains(pos) && alphabet.is_canonical(parent_state) {
-      removed[parent_state] += 1;
-    }
-  });
   let mut child_missing = VarPosMap::default();
-  let missing_in_child = range_difference(&backward.child_no_data, globally_missing);
-  parent_sequence.for_each_state(&missing_in_child, &mut |pos, parent_state| {
+  let missing_in_child = &backward.child_no_data;
+  parent_sequence.for_each_state(missing_in_child, &mut |pos, parent_state| {
     if sites.contains(pos) {
       return;
     }
     if alphabet.is_canonical(parent_state) {
       removed[parent_state] += 1;
     }
-    if outside_at_missing && let Some(posterior) = parent.profile.variable.get(pos) {
+    if outside_at_missing
+      && let Some(posterior) = parent
+        .profile
+        .variable
+        .get(pos)
+        .or_else(|| parent.outside.variable.get(pos))
+    {
       child_missing.insert(pos, posterior.state, posterior.dis);
     }
   });
@@ -359,7 +355,7 @@ fn compute_msg_to_child(
     let indel_ranges = edge_obs.indels.iter().map(|indel| indel.range).collect_vec();
     let under_indels = range_intersection(&[missing_in_child.clone(), range_union(&[indel_ranges])]);
     for pos in under_indels.iter().flat_map(|&(start, end)| start..end) {
-      if sites.contains(pos) || parent.profile.variable.contains_key(pos) {
+      if sites.contains(pos) || parent.profile.variable.contains_key(pos) || parent.outside.variable.contains_key(pos) {
         continue;
       }
       let state = side.states.parent_state(side.edge, pos, alphabet.gap());
@@ -368,7 +364,7 @@ fn compute_msg_to_child(
       }
     }
     let listed = sites.iter().map(|(pos, _, _)| pos);
-    outside_groups(parent, &range_difference(&missing_in_child, &under_indels), listed)
+    outside_groups(parent, &range_difference(missing_in_child, &under_indels), listed)
   } else {
     PartialGroups::default()
   };
@@ -461,13 +457,14 @@ fn outside_groups(
 ) -> PartialGroups {
   let points = listed
     .chain(parent.profile.variable.keys().copied())
+    .chain(parent.outside.variable.keys().copied())
     .sorted_unstable()
     .dedup()
     .map(|pos| (pos, pos + 1))
     .collect_vec();
   let mut remaining = range_difference(ranges, &points);
   let mut groups = PartialGroups::default();
-  for group in parent.outside.iter().chain(parent.profile.partial.iter()) {
+  for group in parent.outside.groups.iter().chain(parent.profile.partial.iter()) {
     if remaining.is_empty() {
       break;
     }

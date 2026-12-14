@@ -5,7 +5,6 @@ use crate::gtr::infer_gtr::common::{CountSums, MutationCounts, is_profile_inform
 use crate::hacks::fix_branch_length::fix_branch_length;
 use crate::partition::marginal::posterior_states::most_likely_state;
 use crate::partition::marginal::shared::update::TransitionCounts;
-use crate::partition::marginal::sparse::globally_missing::SitePosterior;
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::sequences::fitch_sequence;
 use crate::partition::storage::sparse::{
@@ -127,13 +126,9 @@ pub(crate) fn sparse_root_state(
   let mut root_state = Array1::zeros(n_states);
   for root_key in partition.inheritance.roots(&schedule) {
     let root = &node_states[&root_key];
-    let missing = &root.globally_missing;
-    for (_, posterior) in missing.merge_into(root.profile.variable.iter().map(|(&pos, var)| (pos, var))) {
-      let profile = match posterior {
-        SitePosterior::Explicit(site) => site.dis,
-        SitePosterior::Equilibrium => missing.profile(),
-      };
-      add_root_profile(&mut root_state, profile, 1.0);
+    let sequence = fitch_sequence(partition, &schedule, node_states, root_key)?;
+    for (_, posterior) in root.posteriors(&sequence) {
+      add_root_profile(&mut root_state, posterior.dis, 1.0);
     }
     for fixed in root
       .profile
@@ -215,7 +210,6 @@ impl EdgeSites<'_> {
     let fixed_sites: usize = groups.iter().map(|&(_, count)| count).sum();
 
     let mut no_data_sites = 0;
-    let mut missing_weight = 0.0;
     let mut shared = BTreeMap::<(Option<usize>, AsciiChar), f64>::new();
     for pos in no_data.iter().flat_map(|&(start, end)| start..end) {
       if variable.binary_search(&pos).is_ok() {
@@ -223,17 +217,12 @@ impl EdgeSites<'_> {
       }
       no_data_sites += 1;
       let weight = self.weights.site(pos);
-      if self.parent.globally_missing.contains(pos) {
-        missing_weight += weight;
-      } else if let Some(posterior) = self.parent.own_posterior_at(pos, self.parent_sequence[pos]) {
+      if let Some(posterior) = self.parent.own_posterior_at(pos, self.parent_sequence[pos]) {
         self.add(sums, weight, posterior.dis, &uniform);
       } else {
         let state = self.canonical_state(self.parent_sequence, pos)?;
         *shared.entry((self.parent.profile.group_at(pos), state)).or_default() += weight;
       }
-    }
-    if missing_weight > 0.0 {
-      self.add(sums, missing_weight, self.parent.globally_missing.profile(), &uniform);
     }
     for ((group, state), weight) in shared {
       let profiles = group.map_or(&self.parent.profile.fixed, |group| {

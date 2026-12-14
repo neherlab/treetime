@@ -1,7 +1,6 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::partition::marginal::posterior_states::{AmbiguityThreshold, most_likely_state};
 use crate::partition::marginal::sample::{Resolve, resolve_profile};
-use crate::partition::marginal::sparse::globally_missing::SitePosterior;
 use crate::partition::storage::sparse::{
   FixedProfiles, SparseEdgeForward, SparseEdgeObs, SparseNodeObs, SparseNodeState, SparseSeqDistribution,
 };
@@ -59,15 +58,8 @@ pub(crate) fn map_seq_sampled(
 ) -> Seq {
   let mut seq = sequence.clone();
 
-  if matches!(resolve, Resolve::Argmax) {
-    node.globally_missing.write_most_likely(&mut seq, alphabet.gap());
-    for (pos, state) in explicit_states(node, sequence, alphabet, resolve) {
-      seq[pos] = state;
-    }
-  } else {
-    for (pos, state) in variable_states(node, sequence, alphabet, resolve) {
-      seq[pos] = state;
-    }
+  for (pos, state) in variable_states(node, sequence, alphabet, resolve) {
+    seq[pos] = state;
   }
 
   if matches!(resolve, Resolve::Sample(_)) {
@@ -94,28 +86,7 @@ fn variable_states<'a>(
   node
     .posteriors(sequence)
     .filter(|&(pos, _)| sequence[pos] != alphabet.gap())
-    .map(move |(pos, posterior)| {
-      let state = match posterior {
-        SitePosterior::Explicit(var) => alphabet.char(resolve_profile(aview1(var.dis), resolve)),
-        SitePosterior::Equilibrium => node.globally_missing.resolve(alphabet, resolve),
-      };
-      (pos, state)
-    })
-}
-
-fn explicit_states<'a>(
-  node: &'a SparseNodeState,
-  sequence: &'a Seq,
-  alphabet: &'a Alphabet,
-  resolve: &'a mut Resolve<'_>,
-) -> impl Iterator<Item = (usize, AsciiChar)> + 'a {
-  node
-    .posteriors(sequence)
-    .filter(|&(pos, _)| sequence[pos] != alphabet.gap())
-    .filter_map(move |(pos, posterior)| match posterior {
-      SitePosterior::Explicit(var) => Some((pos, alphabet.char(resolve_profile(aview1(var.dis), resolve)))),
-      SitePosterior::Equilibrium => None,
-    })
+    .map(move |(pos, posterior)| (pos, alphabet.char(resolve_profile(aview1(posterior.dis), resolve))))
 }
 
 pub(crate) fn reconstruct_leaf_sequence(
@@ -150,16 +121,13 @@ pub(crate) fn internal_ambiguity(
   alphabet: &Alphabet,
   threshold: AmbiguityThreshold,
 ) -> AmbiguousSites {
-  let equilibrium_code = threshold.ambiguity_char(&aview1(node.globally_missing.profile()), alphabet);
   let mut sites: AmbiguousSites = node
     .posteriors(sequence)
     .filter(|&(pos, _)| sequence[pos] != alphabet.gap())
     .filter_map(|(pos, posterior)| {
-      match posterior {
-        SitePosterior::Explicit(var) => threshold.ambiguity_char(&aview1(var.dis), alphabet),
-        SitePosterior::Equilibrium => equilibrium_code,
-      }
-      .map(|code| (pos, code))
+      threshold
+        .ambiguity_char(&aview1(posterior.dis), alphabet)
+        .map(|code| (pos, code))
     })
     .collect();
   let codes = |profiles: &FixedProfiles| -> BTreeMap<AsciiChar, AsciiChar> {
@@ -287,8 +255,7 @@ pub(crate) fn leaf_posterior(
   let from_parent = down
     .variable
     .get(pos)
-    .or_else(|| parent.globally_missing.get(pos))
-    .or_else(|| leaf.outside_at(pos, *parent_sequence.get(pos)?))
+    .or_else(|| leaf.outside.at(pos, *parent_sequence.get(pos)?))
     .map(|var| var.dis)
     .or_else(|| {
       let state = parent.map_state(pos, *parent_sequence.get(pos)?, alphabet);

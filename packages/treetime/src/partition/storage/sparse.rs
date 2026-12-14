@@ -1,7 +1,6 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::partition::marginal::posterior_states::most_likely_state;
 use crate::partition::marginal::shared::update::MarginalNodeState;
-use crate::partition::marginal::sparse::globally_missing::{GloballyMissing, SitePosterior};
 use crate::partition::storage::var_pos_map::VarPosMap;
 use crate::seq::composition::Composition;
 use crate::seq::indel::InDel;
@@ -9,7 +8,7 @@ use crate::seq::mutation::{Sub, compose_substitutions};
 use eyre::Report;
 use itertools::Itertools;
 use maplit::btreemap;
-use ndarray::aview1;
+use ndarray::{Array1, aview1};
 use smallvec::SmallVec;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::{Deref, Index};
@@ -70,8 +69,7 @@ impl SparseNodeObs {
 pub struct SparseNodeState {
   pub(crate) sequence: Arc<Seq>,
   pub(crate) profile: SparseSeqDistribution,
-  pub(crate) globally_missing: Arc<GloballyMissing>,
-  pub(crate) outside: PartialGroups,
+  pub(crate) outside: Outside,
 }
 
 impl SparseNodeState {
@@ -79,8 +77,7 @@ impl SparseNodeState {
     Self {
       sequence,
       profile: SparseSeqDistribution::default(),
-      globally_missing: Arc::default(),
-      outside: PartialGroups::default(),
+      outside: Outside::default(),
     }
   }
 
@@ -92,31 +89,32 @@ impl SparseNodeState {
     Self::new(Arc::new(seq.to_owned()))
   }
 
-  pub(crate) fn posteriors<'a>(&'a self, sequence: &'a Seq) -> impl Iterator<Item = (usize, SitePosterior<'a>)> + 'a {
-    let outside = self.outside.sorted_ranges().flat_map(move |(start, end, group)| {
-      (start..end).filter_map(move |pos| {
-        let fixed = group.fixed.get(sequence[pos])?;
-        Some((
-          pos,
-          VarPos {
-            dis: &fixed.dis,
-            state: fixed.state,
-          },
-        ))
-      })
-    });
+  pub(crate) fn posteriors<'a>(&'a self, sequence: &'a Seq) -> impl Iterator<Item = (usize, VarPos<'a>)> + 'a {
+    let grouped = self
+      .outside
+      .groups
+      .sorted_ranges()
+      .flat_map(move |(start, end, group)| {
+        (start..end).filter_map(move |pos| {
+          let fixed = group.fixed.get(sequence[pos])?;
+          Some((
+            pos,
+            VarPos {
+              dis: &fixed.dis,
+              state: fixed.state,
+            },
+          ))
+        })
+      });
     let listed = self.profile.variable.iter().map(|(&pos, var)| (pos, var));
-    self
-      .globally_missing
-      .merge_into(listed.merge_by(outside, |a, b| a.0 <= b.0))
+    let carried = self.outside.variable.iter().map(|(&pos, var)| (pos, var));
+    listed
+      .merge_by(carried, |a, b| a.0 <= b.0)
+      .merge_by(grouped, |a, b| a.0 <= b.0)
   }
 
   pub(crate) fn own_posterior_at(&self, pos: usize, state: AsciiChar) -> Option<VarPos<'_>> {
-    self
-      .globally_missing
-      .get(pos)
-      .or_else(|| self.profile.variable.get(pos))
-      .or_else(|| self.outside_at(pos, state))
+    self.profile.variable.get(pos).or_else(|| self.outside.at(pos, state))
   }
 
   pub(crate) fn posterior_at(&self, pos: usize, state: AsciiChar) -> Option<VarPos<'_>> {
@@ -133,13 +131,43 @@ impl SparseNodeState {
       alphabet.char(most_likely_state(&aview1(posterior.dis)).unwrap_or(0))
     })
   }
+}
 
-  pub(crate) fn outside_at(&self, pos: usize, state: AsciiChar) -> Option<VarPos<'_>> {
-    let group = self.outside.group_at(pos)?;
-    self.outside[group].fixed.get(state).map(|fixed| VarPos {
-      dis: &fixed.dis,
-      state: fixed.state,
+#[derive(Clone, Debug, Default)]
+pub struct Outside {
+  pub(crate) variable: VarPosMap,
+  pub(crate) groups: PartialGroups,
+}
+
+impl Outside {
+  pub(crate) fn equilibrium(ranges: Vec<(usize, usize)>, pi: &Array1<f64>, alphabet: &Alphabet) -> Self {
+    if ranges.is_empty() {
+      return Self::default();
+    }
+    let dis: SiteProfile = pi.iter().copied().collect();
+    let mut fixed = FixedProfiles::default();
+    for state in alphabet.canonical().chain([alphabet.unknown(), alphabet.gap()]) {
+      fixed.insert(state, 0, dis.clone());
+    }
+    Self {
+      variable: VarPosMap::default(),
+      groups: std::iter::once(PartialGroup { ranges, fixed }).collect(),
+    }
+  }
+
+  pub(crate) fn at(&self, pos: usize, state: AsciiChar) -> Option<VarPos<'_>> {
+    self.variable.get(pos).or_else(|| {
+      let group = self.groups.group_at(pos)?;
+      self.groups[group].fixed.get(state).map(|fixed| VarPos {
+        dis: &fixed.dis,
+        state: fixed.state,
+      })
     })
+  }
+
+  pub(crate) fn positions(&self) -> impl Iterator<Item = usize> + '_ {
+    let grouped = self.groups.sorted_ranges().flat_map(|(start, end, _)| start..end);
+    self.variable.keys().copied().merge(grouped)
   }
 }
 

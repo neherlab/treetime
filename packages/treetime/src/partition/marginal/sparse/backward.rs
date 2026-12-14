@@ -4,12 +4,11 @@ use crate::gtr::gtr::GTR;
 use crate::hacks::fix_branch_length::fix_branch_length;
 use crate::partition::marginal::shared::update::MarginalBackward;
 use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
-use crate::partition::marginal::sparse::globally_missing::GloballyMissing;
 use crate::partition::marginal::sparse::message::{GroupInputs, combine_messages, group_specs, propagate_raw};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::PathStates;
 use crate::partition::storage::sparse::{
-  FixedProfiles, PartialGroups, SparseEdgeBackward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
+  FixedProfiles, Outside, PartialGroups, SparseEdgeBackward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
   SparseSeqDistribution,
 };
 use crate::partition::storage::var_pos_map::VarPosMap;
@@ -106,13 +105,13 @@ impl SparseBackwardPass<'_> {
       (msg, no_data)
     };
 
-    let (profile, globally_missing, parent_message) = match (inheritance.parent(self.schedule, key), edge_obs) {
+    let (profile, outside, parent_message) = match (inheritance.parent(self.schedule, key), edge_obs) {
       (Some((_, _, edge_key)), Some(_)) => {
         let branch_length = fix_branch_length(partition.total_length, self.branch_lengths[&edge_key]);
         let msg_from_child = propagate_raw(&gtr.expQt(branch_length).t().to_owned(), &msg_to_parent);
         (
           SparseSeqDistribution::default(),
-          Arc::default(),
+          Outside::default(),
           smallvec![SparseEdgeBackward {
             msg_to_parent,
             msg_from_child,
@@ -122,7 +121,7 @@ impl SparseBackwardPass<'_> {
       },
       (None, None) => (
         msg_to_parent,
-        Arc::new(GloballyMissing::new(no_data, gtr.pi(), &partition.alphabet)),
+        Outside::equilibrium(no_data, gtr.pi(), &partition.alphabet),
         PerEdge::new(),
       ),
       _ => {
@@ -136,8 +135,7 @@ impl SparseBackwardPass<'_> {
       SparseNodeState {
         sequence,
         profile,
-        globally_missing,
-        outside: PartialGroups::default(),
+        outside,
       },
       parent_message,
     ));
