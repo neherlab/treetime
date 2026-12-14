@@ -221,7 +221,7 @@ Log-likelihood under a common GTR, before and after:
 | `sc2/4500` | −300,111 | −300,595 | −300,280 |
 | `lassa/L/500`, 5 partitions | −342,972 | −344,610 | −343,484 |
 
-The losses on rsv and dengue trace to the way the prototype combined messages of nodes that are not neighbours: after a constant correction per edge, the reattachment error (6 to 8 log units) still exceeds the gain of a typical move. Under the relative fold, a combination of such messages keyed by their nodes' Fitch sequences has an error below 2e-3 log units on `lassa/L/200` under the relative fold ([kb/decisions/sparse-fold-relative-tolerance.md](../decisions/sparse-fold-relative-tolerance.md)).
+The losses on rsv and dengue trace to the way the prototype combined messages of nodes that are not neighbours: after a constant correction per edge, the reattachment error (6 to 8 log units) still exceeds the gain of a typical move. Keyed messages now combine them, with an error below 2e-3 log units on `lassa/L/200` under the relative fold ([kb/decisions/sparse-fold-relative-tolerance.md](../decisions/sparse-fold-relative-tolerance.md)), and the regraft walk scores SPR moves from them ([kb/algo/sparse-regraft-walk.md](../algo/sparse-regraft-walk.md)).
 
 ### Output
 
@@ -415,7 +415,6 @@ Actionable items from this proposal:
 - [M-build-no-rule-to-choose-distance-or-placement-start.md](../issues/M-build-no-rule-to-choose-distance-or-placement-start.md)
 - [M-build-rebuild-radius-in-branches-misses-ladder-errors.md](../issues/M-build-rebuild-radius-in-branches-misses-ladder-errors.md)
 - [M-build-search-stuck-above-reference-on-divergent-data.md](../issues/M-build-search-stuck-above-reference-on-divergent-data.md)
-- [M-build-native-parsimony-sc2-tree-gives-low-clock-rate.md](../issues/M-build-native-parsimony-sc2-tree-gives-low-clock-rate.md)
 - [N-build-local-rebuild-slow-with-state-sets.md](../issues/N-build-local-rebuild-slow-with-state-sets.md)
 - [N-build-placement-bound-counts-all-substitutions-below.md](../issues/N-build-placement-bound-counts-all-substitutions-below.md)
 - [N-graph-add-edge-linear-in-polytomy-size.md](../issues/N-graph-add-edge-linear-in-polytomy-size.md)

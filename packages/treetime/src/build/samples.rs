@@ -3,13 +3,15 @@ use crate::build::error::TreeBuildError;
 use crate::build::pipeline::rebase_queries;
 use crate::build::query::Query;
 use crate::cancel::Cancel;
-use crate::seq::alignment::common_length;
+use crate::seq::alignment::{NodeSeqInput, common_length};
 use eyre::Report;
 use itertools::{Itertools, izip};
 use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 use std::borrow::Borrow;
 use std::cmp::Reverse;
+use std::collections::BTreeMap;
 use std::iter;
+use treetime_graph::key_map::NodeMap;
 use treetime_primitives::{AsciiChar, AsciiTable, Seq, StateSet};
 
 const CHUNK_SIZE: usize = 100;
@@ -69,7 +71,6 @@ impl Samples {
     self.reference.len()
   }
 
-  #[cfg(test)]
   pub(crate) fn sequence(&self, index: usize, alphabet: &Alphabet) -> Seq {
     let query = &self.queries[index];
     let mut seq = self.reference.clone();
@@ -129,6 +130,20 @@ impl Samples {
         Some(depth.unsigned_abs())
       })
       .collect()
+  }
+
+  pub(crate) fn fill_leaf_sequences(&self, nodes: &mut NodeMap<NodeSeqInput>, alphabet: &Alphabet) {
+    let index: BTreeMap<&str, usize> = self
+      .names
+      .iter()
+      .enumerate()
+      .map(|(index, name)| (name.as_str(), index))
+      .collect();
+    for node in nodes.values_mut().filter(|node| node.seq.is_none()) {
+      if let Some(&index) = index.get(node.name.as_str()) {
+        node.seq = Some(self.sequence(index, alphabet));
+      }
+    }
   }
 
   fn push<S: Borrow<Seq> + Sync>(

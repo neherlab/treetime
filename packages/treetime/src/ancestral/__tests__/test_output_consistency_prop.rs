@@ -156,6 +156,7 @@ mod tests {
         length,
         nodes: sequences.nodes,
         mask,
+        samples: None,
       };
       let ancestral_input = ancestral_input_for_tree(nwk_parsed, vec![source], &GtrModel::JC69(JC69Params::default()))?;
       let mut sink = RecordingSeqSink::default();

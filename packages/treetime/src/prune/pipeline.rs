@@ -56,6 +56,7 @@ pub fn run(
          layout,
          alphabet,
          nodes,
+         ..
        }| {
         let reconstruction = build_sparse_reconstruction(
           &GtrModel::JC69(JC69Params::default()),

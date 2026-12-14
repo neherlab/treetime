@@ -168,6 +168,7 @@ mod tests {
           length,
           nodes: sequences.nodes,
           mask,
+          samples: None,
         }],
         &GtrModel::default(),
       )

@@ -15,4 +15,4 @@ The log-likelihood does not mark the low trees: under IQ-TREE `-m GTR+F -te`, th
 The table of dating accuracy in [kb/decisions/tree-building-methods.md](../decisions/tree-building-methods.md) uses `iqtree` `fast` as its reference column. With one seed, that cell on sc2 can have a clock-rate error of 0.7, so the table gives the median of three seeds there.
 
 > [!IMPORTANT]
-> **Investigation required.** Find which part of the low trees moves the root-to-tip slope (the placement of the early lineages or of the 2025 and 2026 clades, as in [M-build-native-parsimony-sc2-tree-gives-low-clock-rate.md](M-build-native-parsimony-sc2-tree-gives-low-clock-rate.md)), and whether the `thorough` preset avoids them. Until then, a calibration on sc2 needs several seeds per method.
+> **Investigation required.** Find which part of the low trees moves the root-to-tip slope (the placement of the early lineages or of the 2025 and 2026 clades), and whether the `thorough` preset avoids them. Until then, a calibration on sc2 needs several seeds per method.

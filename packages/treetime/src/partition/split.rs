@@ -1,4 +1,5 @@
 use crate::alphabet::alphabet::Alphabet;
+use crate::build::samples::Samples;
 use crate::gtr::get_gtr::{GtrModel, GtrModelName};
 use crate::partition::resolve::{
   AlignmentLabel, AlignmentRules, PartitionLayout, PartitionPlan, RuleResolution, RunDefaults, resolve_rules,
@@ -9,6 +10,7 @@ use eyre::Report;
 use itertools::{Itertools, izip};
 use std::iter::repeat_with;
 use std::path::PathBuf;
+use std::sync::Arc;
 use treetime_graph::key_map::NodeMap;
 use treetime_utils::fmt::string::counted;
 use treetime_utils::{make_internal_error, make_internal_report};
@@ -100,8 +102,9 @@ pub(crate) fn split_alignments(
         length,
         nodes,
         mask,
+        samples,
       } = source;
-      for (index, data) in split_alignment(&alphabet, length, nodes, group)? {
+      for (index, data) in split_alignment(&alphabet, length, nodes, samples, group)? {
         partitions[index] = Some(data);
       }
       Ok(AlignmentInfo {
@@ -155,6 +158,7 @@ fn split_alignment(
   alphabet: &Alphabet,
   length: usize,
   nodes: NodeMap<NodeSeqInput>,
+  samples: Option<Arc<Samples>>,
   mut group: Vec<(usize, PartitionLayout)>,
 ) -> Result<Vec<(usize, PartitionData)>, Report> {
   if let Some(layout) = group
@@ -179,6 +183,7 @@ fn split_alignment(
         layout,
         alphabet,
         nodes,
+        samples,
       },
     )]);
   }
@@ -220,6 +225,7 @@ fn split_alignment(
             layout,
             alphabet,
             nodes,
+            samples: None,
           },
         )
       })
@@ -231,4 +237,5 @@ pub(crate) struct PartitionData {
   pub(crate) layout: PartitionLayout,
   pub(crate) alphabet: Alphabet,
   pub(crate) nodes: NodeMap<NodeSeqInput>,
+  pub(crate) samples: Option<Arc<Samples>>,
 }

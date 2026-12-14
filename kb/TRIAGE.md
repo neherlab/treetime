@@ -190,6 +190,7 @@ These issues give wrong results or failures under specific settings, or block ca
 ## Planned
 
 These issues cover parity gaps, robustness, performance, tests, and tooling, and do not change results on default settings.
+- **[kb/issues/M-build-native-partitioned-placement.md](issues/M-build-native-partitioned-placement.md)**: stream partitioned leaf observations into one parsimony search and reuse them for likelihood refinement
 
 - **[kb/issues/N-ancestral-fitch-sequence-reconstruction-ignores-cancellation.md](issues/N-ancestral-fitch-sequence-reconstruction-ignores-cancellation.md)**: check for cancellation during reconstruction
 - **[kb/issues/N-test-property-tests-without-fixed-seed-and-above-the-case-budget.md](issues/N-test-property-tests-without-fixed-seed-and-above-the-case-budget.md)**: use reproducible seeds and limit the number of cases

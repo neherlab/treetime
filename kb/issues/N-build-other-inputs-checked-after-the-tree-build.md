@@ -1,4 +1,4 @@
-# Some inputs are read only after the tree build
+# Validate model and layout inputs before a native tree search
 
 Before the tree build, `timetree` reads and checks its dates, `ancestral` reads its `--model-file` (`fn run()` in `packages/app-commands/src/commands/ancestral/run.rs`), and the partition rules given with `--partitions` are parsed with the command-line arguments (`fn parse_partitions_value()` in `packages/app-commands/src/commands/shared/alignment_shorthands.rs`).
 
@@ -10,3 +10,5 @@ The partition rules are resolved only after the tree exists: the annotation file
 ## Impact
 
 A partition rule that names a missing CDS, an unreadable annotation, or a model file whose partitions do not fit the alignments fails only after the tree search, which takes minutes to hours on large data.
+
+For [partitioned native builds](../proposals/partitioned-native-tree-building.md), validate graph-independent rules, annotations, model assignments and sharing groups as soon as the length is known. Test that an invalid plan fails before placement or inferred-tree output and that a valid plan emits each warning once.

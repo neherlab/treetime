@@ -295,6 +295,7 @@ pub(crate) fn complete_sequence_source(
     length: mask.len(),
     nodes,
     mask,
+    samples: None,
   })
 }
 
@@ -307,6 +308,7 @@ pub(crate) fn sequence_source(alphabet: Alphabet, nodes: NodeMap<NodeSeqInput>) 
     length,
     nodes,
     mask,
+    samples: None,
   })
 }
 

@@ -1,4 +1,6 @@
 use crate::alphabet::alphabet::{Alphabet, AlphabetName};
+use crate::build::fitch_partition::fitch_partition;
+use crate::build::samples::Samples;
 use crate::cancel::Cancel;
 use crate::gtr::get_gtr::{GtrModel, log_gtr};
 use crate::gtr::gtr::GTR;
@@ -43,6 +45,7 @@ pub(crate) fn build_marginal_partition(
     inheritance: Inheritance::ALL,
     alphabet,
     nodes: node_inputs,
+    samples: None,
   };
   build_marginal_partitions(representation, vec![input], &[], graph, branch_lengths, cancel, log)?
     .pop()
@@ -197,21 +200,42 @@ impl<'a> PreparedPartition<'a> {
       rate,
       inheritance,
       alphabet,
-      nodes,
+      mut nodes,
+      samples,
     } = input;
-    let data = match representation {
-      Representation::Sparse => PreparedData::Sparse(create_inherited_fitch_partition(
+    let data = match (representation, samples) {
+      (Representation::Sparse, Some(samples)) if inheritance.is_all() => {
+        let names = nodes.iter().map(|(key, input)| (key, input.name.as_str())).collect();
+        PreparedData::Sparse(fitch_partition(&samples, graph, &names, &alphabet, cancel)?)
+      },
+      (representation, Some(samples)) => {
+        samples.fill_leaf_sequences(&mut nodes, &alphabet);
+        return Self::new(
+          representation,
+          PartitionInput {
+            model,
+            rate,
+            inheritance,
+            alphabet,
+            nodes,
+            samples: None,
+          },
+          graph,
+          cancel,
+        );
+      },
+      (Representation::Sparse, None) => PreparedData::Sparse(create_inherited_fitch_partition(
         graph,
         inheritance,
         alphabet,
         nodes,
         cancel,
       )?),
-      Representation::Dense if model.is_infer() => PreparedData::DenseFitch(
+      (Representation::Dense, None) if model.is_infer() => PreparedData::DenseFitch(
         create_inherited_fitch_partition(graph, inheritance, alphabet, nodes.clone(), cancel)?,
         nodes,
       ),
-      Representation::Dense => PreparedData::Dense(alphabet, nodes, inheritance),
+      (Representation::Dense, None) => PreparedData::Dense(alphabet, nodes, inheritance),
     };
     Ok(Self { model, rate, data })
   }
@@ -257,6 +281,7 @@ pub(crate) struct PartitionInput<'a> {
   pub(crate) inheritance: Inheritance,
   pub(crate) alphabet: Alphabet,
   pub(crate) nodes: NodeMap<NodeSeqInput>,
+  pub(crate) samples: Option<Arc<Samples>>,
 }
 
 #[derive(Clone, Copy, Debug)]

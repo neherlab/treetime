@@ -165,6 +165,12 @@ pub(crate) fn resolve_tree_input(
           "--build-tree builds the tree from the alignment: add --alignment",
         ));
       },
+      (None, Some(_)) if alignment.len() > 1 => {
+        return Err(argument_error(
+          &["build_tree", "alignment"],
+          "--build-tree builds the tree from one alignment file: give one file with --alignment",
+        ));
+      },
       (None, Some(build)) => TreeInput::Build(build),
       (None, None) => return Err(missing_tree()),
     };

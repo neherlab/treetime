@@ -1,10 +1,12 @@
-use crate::commands::shared::build_alignment::{BuildAlignment, join_build_alignment};
-use crate::commands::shared::sequence_inputs::{AlignmentRecords, TreeSource};
+use crate::commands::shared::build_alignment::{BuildAlignment, join_build_alignment, stream_build_alignment};
+use crate::commands::shared::sequence_inputs::{AlignmentRecords, SequenceInputs, TreeSource};
 use crate::commands::shared::tree_input::TreeBuild;
 use eyre::{Report, WrapErr};
 use std::io::Write;
-use std::path::{Path, PathBuf};
-use treetime::build::build_tree::{BuiltTree, TreeBuildProvenance, TreeBuildRequest, build_tree};
+use std::path::Path;
+use std::sync::Arc;
+use treetime::alphabet::alphabet::Alphabet;
+use treetime::build::build_tree::{BuiltTree, TreeBuildProvenance, TreeBuildRequest, build_tree, build_tree_streamed};
 use treetime::cancel::Cancel;
 use treetime::error::OperationError;
 use treetime::progress::{LogSink, StageSink};
@@ -14,36 +16,70 @@ use treetime_utils::io::file::write_file_with;
 
 pub(crate) fn build_input_tree(
   build: &TreeBuild,
-  alignments: &[PathBuf],
-  records: &AlignmentRecords,
+  sequences: &SequenceInputs,
   source: &TreeSource<'_>,
   cancel: &dyn Cancel,
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<BuiltInputTree, Report> {
-  let BuildAlignment { names, seqs } = join_build_alignment(alignments, &records.files)?;
-  let BuiltTree { tree, provenance, .. } = build_tree(
-    TreeBuildRequest {
-      names: &names,
-      seqs: &seqs,
-      alphabet: &records.alphabet,
-      method: build.method.clone(),
-      seed: source.seed,
+  let (
+    BuiltTree {
+      tree,
+      provenance,
+      samples,
     },
-    cancel,
-    stages,
-    log,
-  )
-  .map_err(OperationError::into_report)?;
+    records,
+    library_input_names,
+  ) = match sequences.alignments.as_slice() {
+    [path] if build.method.method().is_native() => {
+      let alphabet = Alphabet::new(sequences.alphabet.unwrap_or_default())?;
+      let (built, descs) = stream_build_alignment(path, &alphabet, sequences.gap_fill, log, |records| {
+        build_tree_streamed(records, &alphabet, &build.method, source.seed, cancel, stages, log)
+          .map_err(OperationError::into_report)
+      })?;
+      let records = AlignmentRecords {
+        alphabet,
+        files: vec![],
+        built: true,
+        samples: None,
+        descs,
+      };
+      (built, records, vec![])
+    },
+    alignments => {
+      let mut records = sequences.read_records()?;
+      let BuildAlignment { names, seqs } = join_build_alignment(alignments, &records.files)?;
+      let built = build_tree(
+        TreeBuildRequest {
+          names: &names,
+          seqs: &seqs,
+          alphabet: &records.alphabet,
+          method: build.method.clone(),
+          seed: source.seed,
+        },
+        cancel,
+        stages,
+        log,
+      )
+      .map_err(OperationError::into_report)?;
+      records.built = true;
+      (built, records, names)
+    },
+  };
   Ok(BuiltInputTree {
-    tree: roundtrip_built_tree(&tree, &names, source.inferred_tree)?,
+    tree: roundtrip_built_tree(&tree, &library_input_names, source.inferred_tree)?,
     provenance,
+    records: AlignmentRecords {
+      samples: samples.map(Arc::new),
+      ..records
+    },
   })
 }
 
 pub(crate) struct BuiltInputTree {
   pub(crate) tree: NwkParse,
   pub(crate) provenance: TreeBuildProvenance,
+  pub(crate) records: AlignmentRecords,
 }
 
 fn roundtrip_built_tree(

@@ -1,5 +1,6 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::ancestral::mask::create_mask;
+use crate::build::samples::Samples;
 use crate::error::input_error;
 use crate::partition::split::SequenceInput;
 use eyre::{Report, WrapErr};
@@ -34,6 +35,7 @@ pub struct SequenceSource {
   pub length: usize,
   pub nodes: NodeMap<NodeSeqInput>,
   pub mask: Vec<bool>,
+  pub samples: Option<Arc<Samples>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

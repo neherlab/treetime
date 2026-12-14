@@ -65,9 +65,10 @@ pub const BUILD_TREE_RANDOM_STEP: &str = "the tree build";
 pub struct BuildTreeArgs {
   /// Build the tree from the alignment instead of reading it with `--tree`
   ///
-  /// TreeTime builds the tree with the method of `--tree-builder` from the sequences of `--alignment`, joined by
-  /// sample name when there are several alignment files, as `treetime build` does, and keeps the root that the method
-  /// returns and the branch lengths that the method estimates. The seed of `--seed` also drives the build.
+  /// TreeTime builds the tree with the method of `--tree-builder` from the sequences of one alignment file given with
+  /// `--alignment`, and keeps the root that the method returns and the branch lengths that the method estimates. The
+  /// alignment is one partition: partition rules and model files with several partitions are errors. The seed of
+  /// `--seed` also drives the build.
   #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, help_heading = "Tree building"))]
   pub build_tree: bool,
 
