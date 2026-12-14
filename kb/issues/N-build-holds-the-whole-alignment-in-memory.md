@@ -29,6 +29,10 @@ Measured on one machine (12 threads), base `3038023f4` against the streamed buil
 
 The scores differ because the seeds change the placement order. On `lassa/L/500` placement starts at a higher score (89582 against 88252), since a reference from three diverse seeds is far from most samples, and the search takes one more round. How the seeds and the reference are chosen is open.
 
+A native build returns its samples, encoded against the root of the tree, in `BuiltTree::samples`. With the tree they give the Fitch partition of the alignment without the alignment: `fn fitch_partition()` ([`packages/treetime/src/build/fitch_partition.rs`](../../packages/treetime/src/build/fitch_partition.rs)) returns it with every node sequence empty but the root's. Fitch decides the substitutions and the gap state of each column on its own, so the existing passes run on the columns where some sample differs from the reference, the columns of a refresh, with gaps as gaps. At every other column the observed leaves share the reference state, so no substitution falls there. The node ranges come from the backward range rules (`fn backward_ranges()`, taken out of the Fitch backward pass) over the ranges of the samples. The compositions and the indels, the inserted states included, come from a depth-first walk with one sequence. The search itself treats gaps as unknown; each query keeps its gap ranges for this reconstruction.
+
+The partition equals that of `fn create_fitch_partition()` on the built tree and the alignment, field by field, node sequences aside: on 200 random alignments with shared gap blocks (1807 indels, 388 insertions) and on zika, ebola, flu, RSV-A and `sc2/2844`. Its peak memory is that of a refresh. On top of the build it adds 6 MB and 1.3 s on `mpox/clade-ii/2000` (2611 nodes, 5091 indels) and 10 MB and 3.8 s on `sc2/5100`. With the alignment, `ancestral --method-anc parsimony` peaks at 2 GB on `mpox/clade-ii/2000`.
+
 Several alignment files, the library methods, and `--build-tree` of the other commands still read the whole alignment. The other commands also need the alignment after the build.
 
 ## Copies on the library path

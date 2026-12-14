@@ -101,6 +101,11 @@ Each step stands alone and is independently revertable:
 3. **Streaming emit traversal** for the reconstructed FASTA and the tree-annotation outputs.
 4. **Drop `seq.sequence` and `emitted`** once nothing random-accesses them, resolving axes 1, 2 and 4.
 
+## Progress
+
+- **Parsimony builder, done.** The native builder encodes each sample as it reads it and returns the samples with the tree. From them `fn fitch_partition()` builds the Fitch partition with no node sequence but the root's, equal to the one from the alignment otherwise. See [N-build-holds-the-whole-alignment-in-memory](../issues/N-build-holds-the-whole-alignment-in-memory.md#status).
+- **Sparse marginal, open.** Its passes still build a full sequence per node (`fn fitch_node_sequences()`) for single-site lookups and state counts over ranges. A depth-first walk with one sequence per thread would serve both; full sequences are needed only to write them.
+
 ## Validation plan
 
 - Byte-identical reconstructed FASTA, augur node-data JSON, auspice, and nexus against the current implementation on `wrong_reconstruction/subset` (676 tips, 29903 columns) and `data/sc2/5100`.
