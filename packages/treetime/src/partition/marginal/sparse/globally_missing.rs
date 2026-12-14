@@ -46,10 +46,6 @@ impl GloballyMissing {
     }
   }
 
-  pub(crate) fn most_likely_state_at(&self, pos: usize) -> Option<AsciiChar> {
-    self.contains(pos).then_some(self.state)
-  }
-
   pub(crate) fn profile(&self) -> &[f64] {
     &self.profile
   }
@@ -63,12 +59,12 @@ impl GloballyMissing {
 
   pub(crate) fn merge_into<'a>(
     &'a self,
-    explicit: impl Iterator<Item = (&'a usize, VarPos<'a>)> + 'a,
+    explicit: impl Iterator<Item = (usize, VarPos<'a>)> + 'a,
   ) -> impl Iterator<Item = (usize, SitePosterior<'a>)> + 'a {
     explicit
-      .merge_join_by(self.positions(), |&(&pos, _), &missing| pos.cmp(&missing))
+      .merge_join_by(self.positions(), |&(pos, _), &missing| pos.cmp(&missing))
       .map(|entry| match entry {
-        EitherOrBoth::Left((&pos, posterior)) => (pos, SitePosterior::Explicit(posterior)),
+        EitherOrBoth::Left((pos, posterior)) => (pos, SitePosterior::Explicit(posterior)),
         EitherOrBoth::Right(pos) | EitherOrBoth::Both(_, pos) => (pos, SitePosterior::Equilibrium),
       })
   }

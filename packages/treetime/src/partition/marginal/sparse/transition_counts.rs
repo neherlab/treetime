@@ -7,6 +7,7 @@ use crate::partition::marginal::posterior_states::most_likely_state;
 use crate::partition::marginal::shared::update::TransitionCounts;
 use crate::partition::marginal::sparse::globally_missing::SitePosterior;
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
+use crate::partition::marginal::sparse::sequences::fitch_sequence;
 use crate::partition::storage::sparse::{
   SparseEdgeBackward, SparseEdgeForward, SparseNodeState, SparseSeqDistribution,
 };
@@ -17,7 +18,7 @@ use std::collections::BTreeMap;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::schedule::GraphSchedule;
-use treetime_primitives::AsciiChar;
+use treetime_primitives::{AsciiChar, Seq};
 use treetime_utils::cast::ToF64Exact;
 use treetime_utils::interval::range::range_contains;
 use treetime_utils::{make_internal_error, make_internal_report};
@@ -79,16 +80,20 @@ pub(crate) fn add_sparse_edge_counts(
   weights: &dyn SiteWeights,
   dwell_rate: f64,
 ) -> Result<(), Report> {
+  let schedule = GraphSchedule::new(graph)?;
   for edge in graph.get_edges() {
     let edge_key = edge.key();
     if !partition.inheritance.carries(edge_key) {
       continue;
     }
     let branch_length = fix_branch_length(partition.total_length, branch_lengths[&edge_key]);
+    let parent_sequence = fitch_sequence(partition, &schedule, messages.node_states, edge.source())?;
+    let child_sequence = fitch_sequence(partition, &schedule, messages.node_states, edge.target())?;
     let edge_sites = EdgeSites {
       alphabet: &partition.alphabet,
       parent: &messages.node_states[&edge.source()],
-      child: &messages.node_states[&edge.target()],
+      parent_sequence: &parent_sequence,
+      child_sequence: &child_sequence,
       backward: &messages.backward[&edge_key],
       forward: &messages.forward[&edge_key],
       exp_qt: gtr.expQt(branch_length) + SUPERTINY_NUMBER,
@@ -123,7 +128,7 @@ pub(crate) fn sparse_root_state(
   for root_key in partition.inheritance.roots(&schedule) {
     let root = &node_states[&root_key];
     let missing = &root.globally_missing;
-    for (_, posterior) in missing.merge_into(root.profile.variable.iter()) {
+    for (_, posterior) in missing.merge_into(root.profile.variable.iter().map(|(&pos, var)| (pos, var))) {
       let profile = match posterior {
         SitePosterior::Explicit(site) => site.dis,
         SitePosterior::Equilibrium => missing.profile(),
@@ -145,7 +150,8 @@ pub(crate) fn sparse_root_state(
 struct EdgeSites<'a> {
   alphabet: &'a Alphabet,
   parent: &'a SparseNodeState,
-  child: &'a SparseNodeState,
+  parent_sequence: &'a Seq,
+  child_sequence: &'a Seq,
   backward: &'a SparseEdgeBackward,
   forward: &'a SparseEdgeForward,
   exp_qt: Array2<f64>,
@@ -172,17 +178,17 @@ impl EdgeSites<'_> {
       let parent = match msg_to_child.variable.get(pos) {
         Some(site) => site.dis,
         None if range_contains(no_data, pos) => self.parent_posterior(pos)?,
-        None => fixed_dis(msg_to_child, pos, self.canonical_state(self.parent, pos)?)?,
+        None => fixed_dis(msg_to_child, pos, self.canonical_state(self.parent_sequence, pos)?)?,
       };
       let child = match msg_to_parent.variable.get(pos) {
         Some(site) => site.dis,
         None if range_contains(no_data, pos) => &uniform,
-        None => fixed_dis(msg_to_parent, pos, self.canonical_state(self.child, pos)?)?,
+        None => fixed_dis(msg_to_parent, pos, self.canonical_state(self.child_sequence, pos)?)?,
       };
       self.add(sums, self.weights.site(pos), parent, child);
     }
 
-    let pairs = msg_to_child.fixed_pairs(msg_to_parent, |pos, _| self.child.sequence[pos])?;
+    let pairs = msg_to_child.fixed_pairs(msg_to_parent, |pos, _| self.child_sequence[pos])?;
     let pairs = pairs.into_iter().filter(|pair| pair.count > 0).collect_vec();
     if let Some(fixed) = msg_to_child
       .fixed
@@ -200,7 +206,7 @@ impl EdgeSites<'_> {
       if variable.binary_search(&pos).is_ok() || no_data_cursor.contains(pos) {
         return None;
       }
-      let state = self.parent.sequence[pos];
+      let state = self.parent_sequence[pos];
       SparseSeqDistribution::pair_of(&pairs, msg_to_child, msg_to_parent, pos, state)
     });
     for (pair, weight) in izip!(&pairs, group_weights) {
@@ -210,7 +216,9 @@ impl EdgeSites<'_> {
 
     let mut no_data_sites = 0;
     let mut missing_weight = 0.0;
-    let mut fixed_posteriors = BTreeMap::<AsciiChar, f64>::new();
+    // Sites of a shared profile of the parent add once, with the sum of their weights: by partial group (or none, for the
+    // default profiles) and state
+    let mut shared = BTreeMap::<(Option<usize>, AsciiChar), f64>::new();
     for pos in no_data.iter().flat_map(|&(start, end)| start..end) {
       if variable.binary_search(&pos).is_ok() {
         continue;
@@ -219,42 +227,42 @@ impl EdgeSites<'_> {
       let weight = self.weights.site(pos);
       if self.parent.globally_missing.contains(pos) {
         missing_weight += weight;
-      } else if let Some(site) = self.parent.profile.variable.get(pos) {
-        self.add(sums, weight, site.dis, &uniform);
-      } else if let Some(group) = self.parent.profile.group_at(pos) {
-        let state = self.canonical_state(self.parent, pos)?;
-        let posterior = self.parent.profile.partial[group].fixed.get(state).ok_or_else(|| {
-          make_internal_report!("The posterior has no profile of state {state} in the group of site {pos}")
-        })?;
-        self.add(sums, weight, &posterior.dis, &uniform);
+      } else if let Some(posterior) = self.parent.own_posterior_at(pos, self.parent_sequence[pos]) {
+        self.add(sums, weight, posterior.dis, &uniform);
       } else {
-        *fixed_posteriors
-          .entry(self.canonical_state(self.parent, pos)?)
-          .or_default() += weight;
+        let state = self.canonical_state(self.parent_sequence, pos)?;
+        *shared.entry((self.parent.profile.group_at(pos), state)).or_default() += weight;
       }
     }
     if missing_weight > 0.0 {
       self.add(sums, missing_weight, self.parent.globally_missing.profile(), &uniform);
     }
-    for (state, weight) in fixed_posteriors {
-      self.add(sums, weight, &self.parent.profile.fixed[state].dis, &uniform);
+    for ((group, state), weight) in shared {
+      let profiles = group.map_or(&self.parent.profile.fixed, |group| {
+        &self.parent.profile.partial[group].fixed
+      });
+      let posterior = profiles
+        .get(state)
+        .ok_or_else(|| make_internal_report!("The posterior has no shared profile of state {state}"))?;
+      self.add(sums, weight, &posterior.dis, &uniform);
     }
 
     Ok(variable.len() + fixed_sites + no_data_sites)
   }
 
   fn parent_posterior(&self, pos: usize) -> Result<&[f64], Report> {
-    if self.parent.globally_missing.contains(pos) {
-      return Ok(self.parent.globally_missing.profile());
-    }
-    match self.parent.profile.variable.get(pos) {
-      Some(site) => Ok(site.dis),
-      None => fixed_dis(&self.parent.profile, pos, self.canonical_state(self.parent, pos)?),
-    }
+    let state = self.parent_sequence[pos];
+    self
+      .parent
+      .posterior_at(pos, state)
+      .map(|posterior| posterior.dis)
+      .ok_or_else(|| {
+        make_internal_report!("Site {pos} of state '{state}' has neither a posterior of its own nor a shared one")
+      })
   }
 
-  fn canonical_state(&self, node: &SparseNodeState, pos: usize) -> Result<AsciiChar, Report> {
-    let state = node.sequence[pos];
+  fn canonical_state(&self, sequence: &Seq, pos: usize) -> Result<AsciiChar, Report> {
+    let state = sequence[pos];
     if self.alphabet.is_canonical(state) {
       Ok(state)
     } else {

@@ -139,6 +139,7 @@ mod tests {
     use crate::partition::marginal::posterior_states::AmbiguityThreshold;
     use crate::partition::marginal::reconstruction::MarginalReconstruction;
     use crate::partition::marginal::sparse::reconstruct::leaf_posterior;
+    use crate::partition::marginal::sparse::sequences::fitch_sequence;
     use crate::seq::sink::AmbiguousSites;
     use crate::test_utils::{
       NUC_ALPHABET, dense_reconstruction, marginal_update_reconstruction, run_dense_marginal, run_sparse_marginal,
@@ -151,6 +152,7 @@ mod tests {
     use treetime_graph::graph::Graph;
     use treetime_graph::key_map::EdgeMap;
     use treetime_graph::node_names::NodeNames;
+    use treetime_graph::schedule::GraphSchedule;
     use treetime_io::fasta::fasta_read;
     use treetime_io::nwk::{NwkParse, nwk_read};
     use treetime_primitives::AlignmentRecord;
@@ -404,13 +406,20 @@ mod tests {
                   .ok_or_else(|| make_report!("leaf {name} has no parent"))?;
                 let down = &sparse.edges.forward[&edge_key].msg_from_parent;
                 let parent = &sparse.node_states[&parent_key];
-                sparse.node_states[&key]
-                  .sequence
+                let schedule = GraphSchedule::new(&self.graph)?;
+                let parent_sequence = fitch_sequence(&sparse.partition, &schedule, &sparse.node_states, parent_key)?;
+                fitch_sequence(&sparse.partition, &schedule, &sparse.node_states, key)?
                   .iter()
                   .positions(|&c| c == unknown)
                   .map(|pos| -> Result<_, Report> {
-                    let posterior = leaf_posterior(unknown, pos, down, parent, &NUC_ALPHABET)
-                      .ok_or_else(|| make_report!("leaf {name} has no posterior at site {pos}"))?;
+                    let posterior = leaf_posterior(
+                      unknown,
+                      pos,
+                      (down, &sparse.node_states[&key]),
+                      (parent, &parent_sequence),
+                      &NUC_ALPHABET,
+                    )
+                    .ok_or_else(|| make_report!("leaf {name} has no posterior at site {pos}"))?;
                     Ok((format!("{name} {pos}"), posterior))
                   })
                   .collect::<Result<Vec<_>, Report>>()?

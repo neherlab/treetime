@@ -49,7 +49,7 @@ pub(crate) fn refinement_round(
   let state = relax_clock(&inputs.params.relax, state, total_length, log)?;
 
   let previous_times = capture_node_times(&state.graph, &state.time_inference);
-  let previous_states = capture_ancestral_states(&state.graph, &state.branch_model);
+  let previous_states = capture_ancestral_states(&state.graph, &state.branch_model)?;
   let (state, topology) = refine_topology(inputs, state, total_length, merger_rate, rng, log)?;
   let rebuilt = match (prior, &topology) {
     (Some(prior), TopologyOutcome::Changed { merger_times }) => Some(prior.with_topology(&state.graph, merger_times)?),
@@ -58,7 +58,7 @@ pub(crate) fn refinement_round(
   let prior = rebuilt.as_ref().or(prior);
   let state = refresh_times(inputs, prior, topology.changed(), state, cancel, log)?;
 
-  let current_states = capture_ancestral_states(&state.graph, &state.branch_model);
+  let current_states = capture_ancestral_states(&state.graph, &state.branch_model)?;
   let current_times = capture_node_times(&state.graph, &state.time_inference);
   let outcome = RoundOutcome {
     sequence_changes: count_sequence_changes(&previous_states, &current_states),

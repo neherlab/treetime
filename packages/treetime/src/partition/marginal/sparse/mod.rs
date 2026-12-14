@@ -9,6 +9,7 @@ pub(crate) mod globally_missing;
 pub(crate) mod message;
 pub(crate) mod mutations;
 pub mod partition;
+pub(crate) mod path_states;
 pub(crate) mod reconstruct;
 pub(crate) mod reroot;
 pub(crate) mod sequences;

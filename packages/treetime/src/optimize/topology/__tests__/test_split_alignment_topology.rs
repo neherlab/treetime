@@ -605,12 +605,12 @@ mod tests {
       partition: &PartitionMarginalSparse,
     ) -> Result<NodeMap<Seq>, Report> {
       let schedule = GraphSchedule::new(graph)?;
-      let mut sequences = NodeMap::new();
+      let mut sequences: NodeMap<Seq> = NodeMap::new();
       for &key in schedule.preorder() {
         let sequence = match schedule.parents(key) {
           [] => partition.root_sequence.clone(),
           [(parent_key, edge_key)] => parsimony_seq(
-            &sequences[parent_key],
+            sequences[parent_key].clone(),
             &partition.obs_edges[edge_key],
             &partition.obs_nodes[&key],
             &partition.alphabet,

@@ -159,9 +159,10 @@ mod tests {
     assert_eq!(expected, actual);
 
     let recon = sparse_reconstruction(&recon);
+    let sequences = recon.fitch_sequences(&graph)?;
     for name in expected.keys() {
       let node_key = find_node_key_by_name(&graph, &names, name).expect("expected internal node must exist");
-      let sequence = &recon.node_states[&node_key].sequence;
+      let sequence = &sequences[&node_key];
       let stored_composition = Composition::with_seq(&**sequence, &recon.partition.alphabet);
       assert_eq!(stored_composition, recon.partition.obs_nodes[&node_key].composition);
     }

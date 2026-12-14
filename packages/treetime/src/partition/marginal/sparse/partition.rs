@@ -8,6 +8,7 @@ use crate::partition::marginal::shared::update::{MarginalBackward, MarginalEdges
 use crate::partition::marginal::sparse::reconstruct::{
   LeafDowns, internal_ambiguity, leaf_ambiguity, map_seq, map_seq_overlay, map_seq_sampled, reconstruct_leaf_sequence,
 };
+use crate::partition::marginal::sparse::sequences::fitch_sequence;
 use crate::partition::marginal::sparse::{backward, forward};
 use crate::partition::optimize::contribution::OptimizationContribution;
 use crate::partition::storage::sparse::{
@@ -76,8 +77,10 @@ impl PartitionMarginalSparse {
   }
 
   pub(crate) fn root_sequence(&self, node_states: &NodeMap<SparseNodeState>, graph: &Graph) -> Result<Seq, Report> {
-    let root_key = self.inheritance.root(&GraphSchedule::new(graph)?)?;
-    Ok(map_seq(&node_states[&root_key], &self.alphabet))
+    let schedule = GraphSchedule::new(graph)?;
+    let root_key = self.inheritance.root(&schedule)?;
+    let sequence = fitch_sequence(self, &schedule, node_states, root_key)?;
+    Ok(map_seq(&node_states[&root_key], &sequence, &self.alphabet))
   }
 
   pub(crate) fn edge_effective_length(&self, graph: &Graph, edge_key: GraphEdgeKey) -> Result<usize, Report> {
@@ -114,13 +117,15 @@ impl PartitionMarginalSparse {
 
   pub(crate) fn extract_ancestral_sequence(
     &self,
+    graph: &Graph,
     node_states: &NodeMap<SparseNodeState>,
     node_key: GraphNodeKey,
-  ) -> SeqOverlay {
-    node_states.get(node_key).map_or_else(
-      || SeqOverlay::from(seq![]),
-      |node| map_seq_overlay(node, &self.alphabet),
-    )
+  ) -> Result<SeqOverlay, Report> {
+    let Some(node) = node_states.get(node_key) else {
+      return Ok(SeqOverlay::from(seq![]));
+    };
+    let sequence = fitch_sequence(self, &GraphSchedule::new(graph)?, node_states, node_key)?;
+    Ok(map_seq_overlay(node, &sequence, &self.alphabet))
   }
 
   pub(crate) fn reconcile_topology(&mut self, graph: &Graph, merges: &[EdgeMergeInfo]) -> Result<(), Report> {
@@ -179,20 +184,29 @@ impl PartitionMarginalSparse {
     node_key: GraphNodeKey,
   ) -> Result<Seq, Report> {
     let node_data = &node_states[&node_key];
+    let schedule = GraphSchedule::new(graph)?;
     let is_leaf = graph
       .get_node(node_key)
       .ok_or_else(|| make_internal_report!("Node {node_key} not found while reconstructing its sequence"))?
       .is_leaf();
     if !is_leaf {
-      return Ok(map_seq(node_data, &self.alphabet));
+      let sequence = fitch_sequence(self, &schedule, node_states, node_key)?;
+      return Ok(map_seq(node_data, &sequence, &self.alphabet));
     }
     let parent = self
       .inheritance
-      .sole_parent(&GraphSchedule::new(graph)?, node_key)
+      .sole_parent(&schedule, node_key)
       .wrap_err_with(|| format!("When reconstructing the sequence of node {node_key}"))?;
-    let down = parent.map(|(parent_key, edge_key)| downs.down(edge_key, parent_key));
+    let sequence = fitch_sequence(self, &schedule, node_states, node_key)?;
+    let parent_sequence = match (impute, parent) {
+      (true, Some((parent_key, _))) => Some(fitch_sequence(self, &schedule, node_states, parent_key)?),
+      _ => None,
+    };
+    let down = parent
+      .zip(parent_sequence.as_deref())
+      .map(|((parent_key, edge_key), parent_sequence)| downs.down((edge_key, node_key), parent_key, parent_sequence));
     Ok(reconstruct_leaf_sequence(
-      node_data,
+      &sequence,
       &self.obs_nodes[&node_key],
       down.as_ref(),
       impute,
@@ -210,24 +224,28 @@ impl PartitionMarginalSparse {
     threshold: AmbiguityThreshold,
   ) -> Result<AmbiguousSites, Report> {
     let node_data = &node_states[&node_key];
+    let schedule = GraphSchedule::new(graph)?;
     let is_leaf = graph
       .get_node(node_key)
       .ok_or_else(|| make_internal_report!("Node {node_key} not found while reporting its ambiguous sites"))?
       .is_leaf();
     if !is_leaf {
-      return Ok(internal_ambiguity(node_data, &self.alphabet, threshold));
+      let sequence = fitch_sequence(self, &schedule, node_states, node_key)?;
+      return Ok(internal_ambiguity(node_data, &sequence, &self.alphabet, threshold));
     }
     let parent = self
       .inheritance
-      .sole_parent(&GraphSchedule::new(graph)?, node_key)
+      .sole_parent(&schedule, node_key)
       .wrap_err_with(|| format!("When reporting the ambiguous sites of node {node_key}"))?;
     let (true, Some((parent_key, edge_key))) = (impute, parent) else {
       return Ok(AmbiguousSites::new());
     };
+    let sequence = fitch_sequence(self, &schedule, node_states, node_key)?;
+    let parent_sequence = fitch_sequence(self, &schedule, node_states, parent_key)?;
     Ok(leaf_ambiguity(
-      node_data,
+      &sequence,
       &self.obs_nodes[&node_key],
-      &downs.down(edge_key, parent_key),
+      &downs.down((edge_key, node_key), parent_key, &parent_sequence),
       &self.alphabet,
       threshold,
     ))
@@ -240,8 +258,15 @@ impl PartitionMarginalSparse {
     sample_mode: SampleMode,
     rng: &mut dyn rand::Rng,
   ) -> Result<NodeMap<Seq>, Report> {
+    let schedule = GraphSchedule::new(graph)?;
     sample_internal_sequences(graph, &self.inheritance, sample_mode, |key| {
-      map_seq_sampled(&node_states[&key], &self.alphabet, &mut Resolve::Sample(&mut *rng))
+      let sequence = fitch_sequence(self, &schedule, node_states, key)?;
+      Ok(map_seq_sampled(
+        &node_states[&key],
+        &sequence,
+        &self.alphabet,
+        &mut Resolve::Sample(&mut *rng),
+      ))
     })
   }
 }

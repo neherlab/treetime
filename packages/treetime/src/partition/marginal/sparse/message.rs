@@ -3,6 +3,7 @@ use crate::make_internal_report;
 use crate::partition::marginal::posterior_states::most_likely_state;
 use crate::partition::marginal::shared::normalize::divide_out_value;
 use crate::partition::marginal::sparse::candidate_sites::CandidateSites;
+use crate::partition::marginal::sparse::path_states::NodeSeq;
 use crate::partition::storage::sparse::{
   FixedProfiles, INLINE_STATES, PartialGroup, PartialGroups, SiteProfile, SparseSeqDistribution,
 };
@@ -85,7 +86,7 @@ pub(crate) fn combine_messages(
   let mut kept = Vec::new();
   if let Some(GroupInputs { sequence, specs }) = groups {
     for spec in specs {
-      let counts = count_states(alphabet, sequence, &spec.ranges, &evaluated);
+      let counts = sequence.count_states(alphabet, &spec.ranges, &evaluated);
       let profiles = canonical
         .iter()
         .map(|&state| {
@@ -170,7 +171,7 @@ pub(crate) fn combine_messages(
   if let Some(GroupInputs { sequence, .. }) = groups {
     let listed = seq_dis.variable.keys().copied().collect::<Vec<_>>();
     for (ranges, profiles) in kept {
-      let stored = count_states(alphabet, sequence, &ranges, &listed);
+      let stored = sequence.count_states(alphabet, &ranges, &listed);
       let mut fixed = FixedProfiles::default();
       for (index, (&state, (dis, _))) in izip!(&canonical, profiles).enumerate() {
         kept_counts[index] = kept_counts[index]
@@ -210,9 +211,10 @@ pub(crate) struct GroupSpec {
   pub(crate) keep: bool,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub(crate) struct GroupInputs<'a> {
-  pub(crate) sequence: &'a Seq,
+  /// The sequence of the node, whose states count the sites of each group
+  pub(crate) sequence: &'a dyn NodeSeq,
   pub(crate) specs: &'a [GroupSpec],
 }
 

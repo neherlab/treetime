@@ -202,7 +202,11 @@ impl PartitionMarginalDense {
     rng: &mut dyn rand::Rng,
   ) -> Result<NodeMap<Seq>, Report> {
     sample_internal_sequences(graph, &self.inputs.inheritance, sample_mode, |key| {
-      assign_sequence_sampled(&node_states[&key], &self.alphabet, &mut Resolve::Sample(&mut *rng))
+      Ok(assign_sequence_sampled(
+        &node_states[&key],
+        &self.alphabet,
+        &mut Resolve::Sample(&mut *rng),
+      ))
     })
   }
 

@@ -84,22 +84,24 @@ mod tests {
         differing_near_ties: 0,
         differing_states: vec![],
       };
+      let sequences = sparse.fitch_sequences(graph)?;
       for node in graph.get_internal_nodes().map(|node| node.key()) {
         let name = &names[node];
         let sparse_state = &sparse.node_states[&node];
+        let sparse_sequence = &sequences[&node];
         let dense_profile = &dense.node_states[&node].profile.dis;
-        if dense_profile.nrows() != length || sparse_state.sequence.len() != length {
+        if dense_profile.nrows() != length || sparse_sequence.len() != length {
           return make_error!(
             "Node {name} has a dense profile of {} sites and a sparse sequence of {} sites, but the alignment has {length}",
             dense_profile.nrows(),
-            sparse_state.sequence.len()
+            sparse_sequence.len()
           );
         }
         for (pos, dense_posterior) in dense_profile.rows().into_iter().enumerate() {
           let sparse_posterior = if let Some(var) = sparse_state.profile.variable.get(pos) {
             aview1(var.dis)
           } else {
-            let fixed_state = sparse_state.sequence[pos];
+            let fixed_state = sparse_sequence[pos];
             aview1(
               sparse_state
                 .profile

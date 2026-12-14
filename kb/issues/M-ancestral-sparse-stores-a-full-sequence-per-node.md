@@ -1,5 +1,17 @@
 # Sparse reconstruction stores a full sequence per node
 
+## Status
+
+The sparse marginal partition keeps only the root's sequence (`fn into_marginal_sparse()`). Its passes read node states along the path to the root (`struct PathStates`), and readers that need a whole sequence rebuild it from the edge events (`fn fitch_sequence()`); see "Node sequences" in [kb/algo/ancestral.md](../algo/ancestral.md#sparse-marginal-design). Peak resident memory of `ancestral`, release builds with the decay of freed pages off (`MALLOC_CONF=dirty_decay_ms:0,muzzy_decay_ms:0`), before this work (`b180bf629^`) and after: `mpox/clade-ii/2000` 1976 MB and 1043 MB, `sc2/5100` 1042 MB and 712 MB, at equal run time; outputs are byte-identical.
+
+Full sequences per node remain in:
+
+- **The node-data output**: `AncestralSeqSink` in [packages/app-commands/src/commands/ancestral/run.rs](../../packages/app-commands/src/commands/ancestral/run.rs) collects the full sequence of every node for the per-node `sequence` field of the augur node-data JSON; about 870 MB of the 1.48 GB live at the peak of `mpox/clade-ii/2000` in a jemalloc heap profile. Whether the field can be left out by default is Axis 3 of the proposal
+- **The timetree convergence snapshot**: `fn capture_ancestral_states()` keeps, per iteration, a `SeqOverlay` of every internal node over its rebuilt Fitch sequence, so one full sequence per internal node
+- **The Fitch partition from an alignment**: `FitchSeqInfo::sequence` holds a sequence per node during the Fitch passes; the native builder already builds its Fitch partition without them ([N-build-holds-the-whole-alignment-in-memory.md](N-build-holds-the-whole-alignment-in-memory.md))
+
+The text below describes the state before this change.
+
 ## Symptom
 
 The sparse backend materializes one full-length `Seq` for every node in `SparseNodeState::sequence` ([packages/treetime/src/partition/storage/sparse.rs](../../packages/treetime/src/partition/storage/sparse.rs)), and during partition construction in `FitchSeqInfo::sequence`. Storage is `O(N * L)` in node count and alignment length, which is the cost the sparse representation exists to avoid for probability vectors.
@@ -25,7 +37,3 @@ This was verified per edge on `data/sc2/5100`: across all 10198 edges there are 
 ## Fix approach
 
 See the proposal [Mutation-first sequence representation](../proposals/mutation-first-sequence-representation.md) for the design axes, staging and validation plan. The open axes are the random-access `PartitionBranchOps::node_sequence` accessor, `--sample-from-profile=all` (whose realization is not compressible), and whether the augur per-node `sequence` field can be gated behind a flag.
-
-## Related issues
-
-- [M-ancestral-sparse-marginal-stores-a-profile-per-clade-level-no-data-site.md](M-ancestral-sparse-marginal-stores-a-profile-per-clade-level-no-data-site.md): the per-site profiles of clade-level no-data sites, a cost of the sparse marginal passes that grows with the internal nodes of a clade times its no-data sites, besides the per-node sequences

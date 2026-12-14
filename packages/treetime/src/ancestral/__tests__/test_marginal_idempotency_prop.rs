@@ -6,6 +6,7 @@ mod tests {
   };
   use crate::branch_lengths::branch_lengths_or_zero;
   use crate::cancel::NoopCancel;
+  use crate::partition::marginal::sparse::reconstruct::mark_unknown;
   use crate::seq::composition::Composition;
   use proptest::prelude::*;
   use treetime_io::nwk::nwk_read;
@@ -42,9 +43,12 @@ mod tests {
     fn test_prop_marginal_sparse_map_composition_matches_sequence(input in arb_marginal_input_small()) {
       let (_, recon) = run_sparse_marginal_for_input(&input).unwrap();
 
-      let compositions_match = recon.node_states.iter().all(|(key, node)| {
-        let expected = Composition::with_seq(&**node.sequence, &recon.partition.alphabet);
-        expected == recon.partition.obs_nodes[key].composition
+      let graph = nwk_read(input.newick.as_bytes()).unwrap().graph;
+      let sequences = recon.fitch_sequences(&graph).unwrap();
+      let compositions_match = sequences.iter().all(|(key, sequence)| {
+        let alphabet = &recon.partition.alphabet;
+        let obs = &recon.partition.obs_nodes[key];
+        Composition::with_seq(mark_unknown((**sequence).clone(), obs, alphabet), alphabet) == obs.composition
       });
       prop_assert!(compositions_match);
     }

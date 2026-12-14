@@ -1,5 +1,6 @@
 use crate::seq::overlay::SeqOverlay;
 use crate::timetree::branch_model::BranchModel;
+use eyre::Report;
 use itertools::izip;
 use log::debug;
 use treetime_graph::graph::Graph;
@@ -11,16 +12,19 @@ pub(crate) fn count_sequence_changes(previous: &[AncestralStateSnapshot], curren
     .sum()
 }
 
-pub(crate) fn capture_ancestral_states(graph: &Graph, branch_model: &BranchModel) -> Vec<AncestralStateSnapshot> {
+pub(crate) fn capture_ancestral_states(
+  graph: &Graph,
+  branch_model: &BranchModel,
+) -> Result<Vec<AncestralStateSnapshot>, Report> {
   match branch_model {
-    BranchModel::Input(_) => vec![],
+    BranchModel::Input(_) => Ok(vec![]),
     BranchModel::Marginal(partitions) => partitions
       .iter()
       .map(|partition| {
         graph
           .get_nodes()
           .filter(|node| !node.is_leaf())
-          .map(|node| (node.key(), partition.extract_ancestral_sequence(node.key())))
+          .map(|node| Ok((node.key(), partition.extract_ancestral_sequence(graph, node.key())?)))
           .collect()
       })
       .collect(),
