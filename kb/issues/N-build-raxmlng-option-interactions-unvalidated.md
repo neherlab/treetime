@@ -59,17 +59,12 @@ From the readers of each field in `src/Optimizer.cpp`:
 
 RAxML-NG removes the sequences that `undetermined_sequences: remove` or `duplicate_sequences: remove` selects before the search (`src/main.cpp#L620-L627`, `#L667-L675`, `#L686-L687`), and the tree that the archive returns lacks them (`include/tt_raxmlng.h` of `build_phylo`). `duplicate_sequences: regraft` puts the duplicates back into the final tree (`regraft_duplicate_seqs()`, `src/main.cpp#L1461`).
 
-### Current behavior
+When either `remove` option is explicitly set, TreeTime accepts the non-empty subset of distinct input tips that RAxML-NG returns (`ExpectedTips::Subset` in `fn run_method()` in `packages/treetime/src/build/build_tree.rs` and `fn library_tree()` in `packages/treetime/src/build/library.rs`), while `keep`, `regraft`, `error`, and all other methods still require every input tip, and duplicate or unknown tips remain rejected in every mode. Whenever tips are removed (`leaves < names.len()`), `NodeNames::from_input_with_reserved()` (`packages/treetime-graph/src/node_names.rs`) and `roundtrip_built_tree()` (`packages/app-commands/src/commands/shared/built_tree.rs`) reserve the original input sample names so generated internal node names (such as `NODE_0000000`) do not collide with removed samples in `DateRows::pair()` or later `name_new_node()` calls during that run; metadata rows of removed samples receive the normal unmatched-names warning.
 
-The parameter check accepts `remove`, but every build in which RAxML-NG removes a sequence fails in the shared library builder of TreeTime, before any later step such as dating. `fn library_tree()` in `packages/treetime/src/build/library.rs`, called by `fn build_with_library()`, requires one tip per sequence of the alignment and returns `OperationError::InferenceFailed`. Verified on `data/zika/86` plus one copy of a sequence with `duplicate_sequences: remove` through both `treetime build` and `treetime timetree --build-tree`: the archive returned a tree of 79 tips for 87 sequences, and both commands failed before dating with "The tree has 79 tips with 79 distinct sequence names, but the alignment has 87 sequences". On the same input, `duplicate_sequences: regraft` succeeded. A build with only `undetermined_sequences: remove` takes the same path when the alignment has a sequence of only undetermined values.
+Linked Linux GNU CLI probes verified this behavior:
 
-### Desired behavior
+- **Duplicate removal (`data/zika/86` plus one interior duplicate `NODE_0000000`)**: `duplicate_sequences: remove` retained 79 of 87 tips across `treetime build`, `treetime timetree --build-tree`, and two-step `build` -> `clock`/`timetree --tree` (with `NODE_0000000` absent from built and timed nodes and 8 unmatched metadata names warned); `keep` and `regraft` retained all 87 tips, and `error` exited 1
+- **All-`N` removal (12 unique tips with special-character identifiers and FASTA descriptions plus one interior all-`N` `NODE_0000000`)**: `undetermined_sequences: remove` retained 12 of 13 tips across `build`, `timetree`, `ancestral`, `homoplasy`, and `optimize` with `--build-tree`, keeping retained identifiers, dates, descriptions, and `tree_build` provenance (with `NODE_0000000` absent); `keep` retained 13 tips, and `error` exited 1
+- **Both `remove` options with multiple alignments and four partitions**: `timetree`, `ancestral --model infer`, and `optimize` kept the 12 retained tips, all four partition models, identifiers, dates, and `tree_build` provenance
 
-> [!IMPORTANT]
-> **Decision required.** What `remove` does in TreeTime. Options:
->
-> - Drop `remove` from `undetermined_sequences` and `duplicate_sequences` and offer `keep`, `regraft` (duplicates only), and `error`. Every built tree then holds every sample, as the analyses after the build expect
-> - Accept a tree without the removed samples: the builder checks that each tip names a sequence, drops the removed samples from the later steps, and names them in a warning. The dates, metadata, and outputs of these samples are then missing
-> - Keep `remove` and reject it before the alignment is read, with a message that names `regraft` or `keep`
->
-> The current failure comes late, after the whole search, and its message does not name the field that caused it.
+Ordinary `--tree` runs do not reserve absent sample names; the separate pre-existing supplied-tree and reroot-write-reread generated-name collision is tracked in [N-io-generated-internal-node-names-match-unrelated-metadata-dates.md](N-io-generated-internal-node-names-match-unrelated-metadata-dates.md).
