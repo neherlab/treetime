@@ -7,9 +7,10 @@ use crate::partition::marginal::shared::update::MarginalForward;
 use crate::partition::marginal::sparse::backward::own_state;
 use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
 use crate::partition::marginal::sparse::message::{
-  GroupInputs, combine_messages, count_states, divide_out_site, group_specs, normalize_1d_inplace, propagate_raw,
+  GroupInputs, combine_messages, divide_out_site, group_specs, normalize_1d_inplace, propagate_raw,
 };
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
+use crate::partition::marginal::sparse::path_states::{NodeSeq, PathStates, SiteStates};
 use crate::partition::marginal::sparse::reconstruct::map_state;
 use crate::partition::storage::sparse::{
   FixedProfiles, PartialGroup, PartialGroups, SparseEdgeBackward, SparseEdgeForward, SparseEdgeObs, SparseNodeObs,
@@ -27,7 +28,7 @@ use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_graph::schedule_scan::{NodeEdgeMaps, PerEdge};
-use treetime_primitives::{AsciiChar, AsciiTable, LogLh, Seq};
+use treetime_primitives::{AsciiChar, AsciiTable, LogLh};
 use treetime_utils::cast::ToF64Exact;
 use treetime_utils::interval::range::range_contains;
 use treetime_utils::interval::range_difference::range_difference;
@@ -46,8 +47,10 @@ pub(crate) fn process_forward_indexed(
   let schedule = GraphSchedule::new(graph)?;
   let inheritance = &partition.inheritance;
   inheritance.require_one_parent(&schedule)?;
+  let states = PathStates::new(partition, &schedule, &node_states)?;
   let pass = SparseForwardPass {
     schedule: &schedule,
+    states: &states,
     partition,
     gtr,
     branch_lengths,
@@ -92,6 +95,7 @@ pub(crate) fn process_forward_indexed(
 
 struct SparseForwardPass<'a> {
   schedule: &'a GraphSchedule<'a>,
+  states: &'a PathStates<'a>,
   partition: &'a PartitionMarginalSparse,
   gtr: &'a GTR,
   branch_lengths: &'a EdgeMap<f64>,
@@ -145,8 +149,8 @@ impl SparseForwardPass<'_> {
       child_missing,
     } = compute_msg_to_child(
       alphabet,
-      &node.sequence,
-      parent,
+      &|pos| self.states.own_state(key, pos),
+      (parent, &self.states.node(parent_key)),
       parent_obs,
       edge_obs,
       backward,
@@ -173,7 +177,9 @@ impl SparseForwardPass<'_> {
       events.or_insert(*pos, SiteSlot::Reference(1), profile.state);
     }
     let mut sites = events.finish();
-    sites.relabel(|pos, state| own_state(alphabet, obs, &node.sequence, pos, state));
+    let own = self.states.node(key);
+    let site_states = SiteStates::new(&own, sites.iter().map(|(pos, _, _)| pos).collect());
+    sites.relabel(|pos, state| own_state(alphabet, obs, site_states.state(pos), pos, state));
 
     let branch_length = fix_branch_length(partition.total_length, self.branch_lengths[&edge_key]);
     let msg_from_parent = propagate_forward(gtr, branch_length, &msg_to_child);
@@ -186,7 +192,7 @@ impl SparseForwardPass<'_> {
       alphabet,
       None,
       Some(GroupInputs {
-        sequence: &node.sequence,
+        sequence: &own,
         specs: &specs,
       }),
     )?;
@@ -214,7 +220,15 @@ impl SparseForwardPass<'_> {
       outside.merge(child_missing.variable);
     }
 
-    let subs_ml = compute_ml_subs_for_nodes(alphabet, parent, parent_obs, node, obs, edge_obs, backward)?;
+    let subs_ml = compute_ml_subs_for_nodes(
+      alphabet,
+      (parent, &self.states.node(parent_key)),
+      parent_obs,
+      (node, &own),
+      obs,
+      edge_obs,
+      backward,
+    )?;
 
     Ok(SparseEdgeForwardOut {
       msg_to_child,
@@ -238,8 +252,8 @@ fn propagate_forward(gtr: &GTR, branch_length: f64, message: &SparseSeqDistribut
 
 fn compute_msg_to_child(
   alphabet: &Alphabet,
-  child_sequence: &Seq,
-  parent: &SparseNodeState,
+  child_own: &dyn Fn(usize) -> Option<AsciiChar>,
+  (parent, parent_sequence): (&SparseNodeState, &dyn NodeSeq),
   parent_obs: &SparseNodeObs,
   edge_obs: &SparseEdgeObs,
   backward: &SparseEdgeBackward,
@@ -259,7 +273,8 @@ fn compute_msg_to_child(
     }
   }
   let mut sites = events.finish();
-  sites.relabel(|pos, state| canonical_or(alphabet, parent.sequence[pos], state));
+  let parent_states = SiteStates::new(parent_sequence, sites.iter().map(|(pos, _, _)| pos).collect());
+  sites.relabel(|pos, state| canonical_or(alphabet, parent_states.state(pos), state));
 
   let mut seq_dis = SparseSeqDistribution {
     variable: VarPosMap::with_capacity(sites.len()),
@@ -271,7 +286,8 @@ fn compute_msg_to_child(
   let mut removed = AsciiTable::<usize>::default();
   for (pos, parent_state, child_state) in sites.iter() {
     let child_state = child_state[0].ok_or_else(|| make_internal_report!("Position {pos} has no child state"))?;
-    let child_state = canonical_or(alphabet, child_sequence[pos], child_state);
+    let child_own = child_own(pos).unwrap_or_else(|| parent_states.state(pos));
+    let child_state = canonical_or(alphabet, child_own, child_state);
     let divisor = child_dis.profile_at(pos, child_state).ok_or_else(|| {
       make_internal_report!("Position {pos} has no profile of state {child_state} in the child message")
     })?;
@@ -282,7 +298,7 @@ fn compute_msg_to_child(
     let mut dis = divide_out_site(numerator, divisor);
     let normalization = normalize_1d_inplace(aview_mut1(&mut dis), 1.0);
     delta_ll = forward_log_lh_add_normalization(delta_ll, normalization);
-    if alphabet.is_canonical(parent.sequence[pos]) {
+    if alphabet.is_canonical(parent_states.state(pos)) {
       seq_dis.variable.insert(pos, parent_state, &dis);
       removed[parent_state] += 1;
     } else {
@@ -290,23 +306,19 @@ fn compute_msg_to_child(
     }
   }
   let globally_missing = parent.globally_missing.ranges();
-  for pos in
-    range_intersection_iter([&backward.child_no_data, globally_missing].into_iter()).flat_map(|(start, end)| start..end)
-  {
-    let parent_state = parent.sequence[pos];
+  let missing_everywhere =
+    range_intersection_iter([&backward.child_no_data, globally_missing].into_iter()).collect_vec();
+  parent_sequence.for_each_state(&missing_everywhere, &mut |pos, parent_state| {
     if !sites.contains(pos) && alphabet.is_canonical(parent_state) {
       removed[parent_state] += 1;
     }
-  }
+  });
   let mut child_missing = VarPosMap::default();
-  for pos in range_difference(&backward.child_no_data, globally_missing)
-    .iter()
-    .flat_map(|&(start, end)| start..end)
-  {
+  let missing_in_child = range_difference(&backward.child_no_data, globally_missing);
+  parent_sequence.for_each_state(&missing_in_child, &mut |pos, parent_state| {
     if sites.contains(pos) {
-      continue;
+      return;
     }
-    let parent_state = parent.sequence[pos];
     if alphabet.is_canonical(parent_state) {
       removed[parent_state] += 1;
       if outside_at_missing && let Some(posterior) = parent.profile.profile_at(pos, parent_state) {
@@ -315,7 +327,7 @@ fn compute_msg_to_child(
     } else if outside_at_missing && let Some(posterior) = parent.profile.variable.get(pos) {
       child_missing.insert(pos, posterior.state, posterior.dis);
     }
-  }
+  });
   let listed = sites.iter().map(|(pos, _, _)| pos).collect_vec();
   for group in parent.profile.partial.iter() {
     // Sites where this child has no data are counted as removed above
@@ -326,7 +338,7 @@ fn compute_msg_to_child(
     {
       continue;
     }
-    let counts = count_states(alphabet, &parent.sequence, &group.ranges, &listed);
+    let counts = parent_sequence.count_states(alphabet, &group.ranges, &listed);
     // The groups of the parent are uniform in the factor of this child: divide out the one the parent took
     let child_fixed = group
       .ranges
@@ -360,7 +372,7 @@ fn compute_msg_to_child(
     .collect_vec();
   for group in child_dis.partial.iter() {
     let folded = range_difference(&group.ranges, &kept);
-    let counts = count_states(alphabet, &parent.sequence, &folded, &listed);
+    let counts = parent_sequence.count_states(alphabet, &folded, &listed);
     for (state, &count) in alphabet.canonical().zip(&counts) {
       let (Some(posterior), Some(partial), Some(default)) = (
         parent.profile.fixed.get(state),
@@ -411,9 +423,9 @@ struct OutsideMessage {
 
 pub(crate) fn compute_ml_subs_for_nodes(
   alphabet: &Alphabet,
-  parent: &SparseNodeState,
+  (parent, parent_sequence): (&SparseNodeState, &dyn NodeSeq),
   parent_obs: &SparseNodeObs,
-  child: &SparseNodeState,
+  (child, child_sequence): (&SparseNodeState, &dyn NodeSeq),
   child_obs: &SparseNodeObs,
   edge_obs: &SparseEdgeObs,
   backward: &SparseEdgeBackward,
@@ -425,8 +437,12 @@ pub(crate) fn compute_ml_subs_for_nodes(
     .chain(parent.profile.variable.keys().copied())
     .chain(child.profile.variable.keys().copied())
     .sorted()
-    .dedup();
+    .dedup()
+    .collect_vec();
+  let parent_states = SiteStates::new(parent_sequence, positions.clone());
+  let child_states = SiteStates::new(child_sequence, positions.clone());
   positions
+    .into_iter()
     .filter_map(|pos| {
       if range_contains(&parent_obs.non_char, pos)
         || range_contains(&child_obs.non_char, pos)
@@ -434,8 +450,8 @@ pub(crate) fn compute_ml_subs_for_nodes(
       {
         return None;
       }
-      let parent_state = map_state(parent, pos, alphabet);
-      let child_state = map_state(child, pos, alphabet);
+      let parent_state = map_state(parent, pos, alphabet, || Some(parent_states.state(pos)));
+      let child_state = map_state(child, pos, alphabet, || Some(child_states.state(pos)));
       (parent_state != child_state && alphabet.is_canonical(parent_state) && alphabet.is_canonical(child_state))
         .then(|| Sub::new(parent_state, pos, child_state))
     })

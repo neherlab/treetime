@@ -259,7 +259,7 @@ pub(crate) fn leaf_posterior(
     .or_else(|| {
       down
         .fixed
-        .get(map_state(parent, pos, alphabet))
+        .get(map_state(parent, pos, alphabet, || parent.sequence.get(pos).copied()))
         .map(|fixed| fixed.dis.as_slice())
     })?;
   let Ok(mask) = alphabet.get_profile(observed) else {
@@ -273,13 +273,19 @@ pub(crate) fn leaf_posterior(
   Some(posterior)
 }
 
-pub(crate) fn map_state(node: &SparseNodeState, pos: usize, alphabet: &Alphabet) -> AsciiChar {
+/// The most likely state of `node` at `pos`, or its own state there, which `sequence` gives, where it has no posterior
+pub(crate) fn map_state(
+  node: &SparseNodeState,
+  pos: usize,
+  alphabet: &Alphabet,
+  sequence: impl FnOnce() -> Option<AsciiChar>,
+) -> AsciiChar {
   match node.profile.variable.get(pos) {
     Some(var) => alphabet.char(most_likely_state(&aview1(var.dis)).unwrap_or(0)),
     None => node
       .globally_missing
       .most_likely_state_at(pos)
-      .or_else(|| node.sequence.get(pos).copied())
+      .or_else(sequence)
       .unwrap_or_else(|| alphabet.char(0)),
   }
 }

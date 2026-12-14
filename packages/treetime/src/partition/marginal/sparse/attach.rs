@@ -508,7 +508,7 @@ fn keyed_sites(
     }
   }
   let mut sites = events.finish();
-  sites.relabel(|pos, state| own_state(alphabet, frame_obs, frame, pos, state));
+  sites.relabel(|pos, state| own_state(alphabet, frame_obs, frame[pos], pos, state));
   sites.fill_missing_references(|index, pos, _| {
     if range_contains(messages[index].no_data, pos) {
       alphabet.unknown()
