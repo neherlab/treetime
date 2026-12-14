@@ -71,6 +71,8 @@ A built tree keeps the branch lengths that the method returns: maximum-likelihoo
 
 The built tree keeps the root that the method returns (`raxml-ng` and `raxml8` accept `outgroup` sample names to orient the returned tree without changing the search; unknown names fail before the library call). `timetree` reroots it as any input tree; `ancestral`, `homoplasy`, `optimize`, and `treetime build` use or write it as it is. `--keep-root` with `--build-tree` is an argument error.
 
+By default, every method keeps all alignment samples (`raxml-ng` keeps `undetermined_sequences: keep` and `duplicate_sequences: keep`, with no extra filtering in TreeTime). When `remove` is explicitly requested for `undetermined_sequences` (`--extra seq-allgap-remove`) or `duplicate_sequences` (`--extra seq-dup-remove`), RAxML-NG removes those sequences and chooses which tips are retained (`src/main.cpp#L622-L627`, `#L648-L652`, `#L669-L674`, `#L689-L690` [[src](https://github.com/amkozlov/raxml-ng/blob/c6e3e1f42597d9b167de1d887050df2994c9207b/src/main.cpp#L615-L690)]). TreeTime accepts that reduced tree and continues downstream inference on the retained tips, so the removed samples are absent from the built tree and downstream outputs.
+
 ## Reproducibility
 
 Reproducibility depends on the method and on thread count (varying parallelism diverged maximum-likelihood tree searches on over 31% of empirical datasets in <a id="cite-12"></a>[Stelz et al. 2026](https://doi.org/10.1093/bioinformatics/btag044) [[12](#ref-12)]):
