@@ -12,6 +12,7 @@ mod tests {
   use treetime_graph::graph::Graph;
   use treetime_graph::key_map::EdgeMap;
   use treetime_graph::node::GraphNodeKey;
+  use treetime_graph::node_names::NodeNames;
   use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_primitives::AlignmentRecord;
   use treetime_utils::cast::ToF64Exact;
@@ -23,7 +24,7 @@ mod tests {
     let NwkParse {
       mut graph,
       branch_lengths,
-      names,
+      mut names,
       ..
     } = nwk_read(TestDataset::Zika86.tree().as_bytes())?;
     let aln = TestDataset::Zika86.alignment()?;
@@ -31,13 +32,15 @@ mod tests {
       .into_iter()
       .map(|(edge, length)| (edge, length.max(1e-4)))
       .collect::<EdgeMap<f64>>();
+    let n_nodes = graph.num_nodes();
     perturb(&mut graph, &mut lengths, 15, 20_261_214)?;
+    name_new_nodes(&graph, &mut names, n_nodes);
 
-    let log_lh = |graph: &Graph, lengths: &EdgeMap<f64>| -> Result<_, Report> {
+    let log_lh = |graph: &Graph, lengths: &EdgeMap<f64>, names: &NodeNames| -> Result<_, Report> {
       let lengths = lengths.iter().map(|(edge, &length)| (edge, Some(length))).collect();
-      run_sparse_marginal(graph, &lengths, &names, &aln, make_nonuniform_gtr()?)
+      run_sparse_marginal(graph, &lengths, names, &aln, make_nonuniform_gtr()?)
     };
-    let (before, reconstruction) = log_lh(&graph, &lengths)?;
+    let (before, reconstruction) = log_lh(&graph, &lengths, &names)?;
     let params = WalkParams {
       max_radius: 6,
       drop: 10.0,
@@ -47,7 +50,8 @@ mod tests {
     let chosen = non_overlapping(&graph, proposed)?;
     let predicted: f64 = chosen.iter().map(|regraft_move| regraft_move.gain).sum();
     apply_moves(&mut graph, &mut lengths, &chosen)?;
-    let (after, _) = log_lh(&graph, &lengths)?;
+    name_new_nodes(&graph, &mut names, n_nodes);
+    let (after, _) = log_lh(&graph, &lengths, &names)?;
     let realised = after - before;
 
     let accuracy = sparse_log_lh_accuracy(aln.iter().map(|record: &AlignmentRecord| &record.seq), &NUC_ALPHABET);
@@ -59,6 +63,12 @@ mod tests {
       chosen.len()
     );
     Ok(())
+  }
+
+  fn name_new_nodes(graph: &Graph, names: &mut NodeNames, n_nodes: usize) {
+    for node in graph.get_nodes().map(|node| node.key()).filter(|node| node.as_usize() >= n_nodes) {
+      names.name_new_node(node);
+    }
   }
 
   fn perturb(graph: &mut Graph, lengths: &mut EdgeMap<f64>, n_moves: usize, seed: u64) -> Result<(), Report> {
@@ -96,7 +106,7 @@ mod tests {
         pruned,
         &Regraft {
           edge: target,
-          radius: 0,
+          radius: 1,
           lengths: AttachLengths {
             to_parent: length / 2.0,
             to_child: length / 2.0,

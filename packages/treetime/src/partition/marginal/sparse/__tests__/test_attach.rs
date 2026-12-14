@@ -9,7 +9,7 @@ mod tests {
     AttachLengths, KeyedMessage, KeyedSiteTable, edge_event_ranges, outside_message, states_at,
   };
   use crate::partition::marginal::sparse::path_states::PathStates;
-  use crate::partition::marginal::sparse::walk::{Regraft, WalkParams, apply_regraft, regraft_scores};
+  use crate::partition::marginal::sparse::walk::{Regraft, WalkParams, apply_regraft, prunable, regraft_scores};
   use crate::test_utils::{NUC_ALPHABET, make_nonuniform_gtr, run_sparse_marginal, sparse_log_lh_accuracy};
   use eyre::Report;
   use itertools::{Itertools, izip};
@@ -29,6 +29,8 @@ mod tests {
   const NAMES: [&str; 7] = ["A", "B", "C", "D", "E", "F", "G"];
 
   const TREE: &str = "(((A:0.1,B:0.2)AB:0.1,(C:0.15,(D:0.1,E:0.2)DE:0.05)CDE:0.1)X:0.05,(F:0.3,G:0.1)FG:0.2)root;";
+
+  const POLYTOMIES: &str = "((A:0.1,B:0.2,C:0.15)ABC:0.1,(D:0.1,E:0.2)DE:0.05,(F:0.3,G:0.1)FG:0.2)root;";
 
   type Case = [&'static str; 7];
 
@@ -73,27 +75,26 @@ mod tests {
   fn test_reattach_at_the_own_place_gives_the_tree_likelihood(
     #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
     #[values(Split::Whole, Split::CodonPositions)] split: Split,
+    #[values((TREE, 10), (POLYTOMIES, 10))] (newick, n_prunable): (&str, usize),
   ) -> Result<(), Report> {
-    let tree = Tree::new(TREE, case)?;
+    let tree = Tree::new(newick, case)?;
     let (expected, parts) = split.reconstruct(&tree, &tree.branch_lengths)?;
     let lengths = branch_lengths_or_zero(&tree.branch_lengths);
     let accuracy = 3.0 * split.accuracy(case)?;
 
     let mut reattached = 0;
     for edge in tree.graph.get_edges().map(|edge| edge.key()) {
-      let (parent, _) = tree.graph.edge_endpoints(edge)?;
-      let parent_node = tree.graph.get_node(parent).ok_or_else(|| make_report!("No parent"))?;
-      if tree.graph.is_root(parent) || tree.graph.children_of(parent_node).count() != 2 {
+      if !prunable(&tree.graph, edge)? {
         continue;
       }
       let params = WalkParams { max_radius: 0, drop: f64::INFINITY, optimize: 0 };
       let regrafts = regraft_scores(&parts, &tree.graph, &lengths, edge, params)?.regrafts;
-      assert_eq!(regrafts.len(), 1);
+      assert_eq!(1, regrafts.len());
       let actual = regrafts[0].log_lh;
       pretty_assert_abs_diff_eq!(expected, actual, epsilon = 1e-9 + accuracy);
       reattached += 1;
     }
-    assert_eq!(reattached, 10);
+    assert_eq!(reattached, n_prunable);
     Ok(())
   }
 
@@ -123,8 +124,9 @@ mod tests {
   fn test_walk_scores_equal_the_regrafted_tree_likelihood(
     #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
     #[values(Split::Whole, Split::CodonPositions)] split: Split,
+    #[values((TREE, 82), (POLYTOMIES, 75))] (newick, n_regrafts): (&str, usize),
   ) -> Result<(), Report> {
-    let tree = Tree::new(TREE, case)?;
+    let tree = Tree::new(newick, case)?;
     let (_, parts) = split.reconstruct(&tree, &tree.branch_lengths)?;
     let lengths = branch_lengths_or_zero(&tree.branch_lengths);
     let accuracy = split.accuracy(case)?;
@@ -132,9 +134,7 @@ mod tests {
 
     let mut regrafted = 0;
     for pruned in tree.graph.get_edges().map(|edge| edge.key()) {
-      let (parent, _) = tree.graph.edge_endpoints(pruned)?;
-      let parent_node = tree.graph.get_node(parent).ok_or_else(|| make_report!("No parent"))?;
-      if tree.graph.is_root(parent) || tree.graph.children_of(parent_node).count() != 2 {
+      if !prunable(&tree.graph, pruned)? {
         continue;
       }
       for regraft in regraft_scores(&parts, &tree.graph, &lengths, pruned, params)?.regrafts {
@@ -148,7 +148,7 @@ mod tests {
         regrafted += 1;
       }
     }
-    assert_eq!(regrafted, 82);
+    assert_eq!(regrafted, n_regrafts);
     Ok(())
   }
 
@@ -157,8 +157,9 @@ mod tests {
   fn test_optimized_regrafts_improve_and_equal_the_regrafted_tree_likelihood(
     #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
     #[values(Split::Whole, Split::CodonPositions)] split: Split,
+    #[values((TREE, 40), (POLYTOMIES, 40))] (newick, n_optimized): (&str, usize),
   ) -> Result<(), Report> {
-    let tree = Tree::new(TREE, case)?;
+    let tree = Tree::new(newick, case)?;
     let (_, parts) = split.reconstruct(&tree, &tree.branch_lengths)?;
     let lengths = branch_lengths_or_zero(&tree.branch_lengths);
     let accuracy = split.accuracy(case)?;
@@ -166,13 +167,11 @@ mod tests {
 
     let mut optimized = 0;
     for pruned in tree.graph.get_edges().map(|edge| edge.key()) {
-      let (parent, _) = tree.graph.edge_endpoints(pruned)?;
-      let parent_node = tree.graph.get_node(parent).ok_or_else(|| make_report!("No parent"))?;
-      if tree.graph.is_root(parent) || tree.graph.children_of(parent_node).count() != 2 {
+      if !prunable(&tree.graph, pruned)? {
         continue;
       }
       let scores = regraft_scores(&parts, &tree.graph, &lengths, pruned, params)?;
-      assert_eq!(scores.optimized[0].radius, 0);
+      assert_eq!(0, scores.optimized[0].radius);
       for regraft in &scores.optimized {
         let start = scores.regrafts.iter().find(|start| start.edge == regraft.edge).ok_or_else(|| make_report!("No start"))?;
         assert!(regraft.log_lh >= start.log_lh - 1e-9, "{} < {}", regraft.log_lh, start.log_lh);
@@ -183,14 +182,18 @@ mod tests {
 
         let (mut graph, mut moved) = (tree.graph.clone(), lengths.clone());
         apply_regraft(&mut graph, &mut moved, pruned, regraft)?;
+        let mut names = tree.names.clone();
+        for node in graph.get_nodes().map(|node| node.key()).filter(|node| node.as_usize() >= tree.graph.num_nodes()) {
+          names.name_new_node(node);
+        }
         let moved = moved.iter().map(|(edge, &length)| (edge, Some(length))).collect();
-        let applied = Tree { graph, branch_lengths: moved, ..Tree::new(TREE, case)? };
+        let applied = Tree { graph, names, branch_lengths: moved, ..Tree::new(newick, case)? };
         let (applied, _) = split.reconstruct(&applied, &applied.branch_lengths)?;
         pretty_assert_abs_diff_eq!(expected, applied, epsilon = 1e-9);
         optimized += 1;
       }
     }
-    assert_eq!(optimized, 40);
+    assert_eq!(optimized, n_optimized);
     Ok(())
   }
 
@@ -198,8 +201,9 @@ mod tests {
   #[rstest]
   fn test_walk_over_partitions_of_one_model_equals_the_walk_over_the_whole(
     #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
+    #[values((TREE, 92), (POLYTOMIES, 85))] (newick, n_compared): (&str, usize),
   ) -> Result<(), Report> {
-    let tree = Tree::new(TREE, case)?;
+    let tree = Tree::new(newick, case)?;
     let (whole_log_lh, whole) = Split::Whole.reconstruct(&tree, &tree.branch_lengths)?;
     let (split_log_lh, split) = Split::CodonPositionsOneModel.reconstruct(&tree, &tree.branch_lengths)?;
     let lengths = branch_lengths_or_zero(&tree.branch_lengths);
@@ -209,9 +213,7 @@ mod tests {
 
     let mut compared = 0;
     for pruned in tree.graph.get_edges().map(|edge| edge.key()) {
-      let (parent, _) = tree.graph.edge_endpoints(pruned)?;
-      let parent_node = tree.graph.get_node(parent).ok_or_else(|| make_report!("No parent"))?;
-      if tree.graph.is_root(parent) || tree.graph.children_of(parent_node).count() != 2 {
+      if !prunable(&tree.graph, pruned)? {
         continue;
       }
       let expected = regraft_scores(&whole, &tree.graph, &lengths, pruned, params)?;
@@ -230,7 +232,7 @@ mod tests {
         pretty_assert_abs_diff_eq!(expected.log_lh, actual.log_lh, epsilon = epsilon);
       }
     }
-    assert_eq!(compared, 92);
+    assert_eq!(compared, n_compared);
     Ok(())
   }
 
@@ -289,15 +291,22 @@ mod tests {
         let graph = &self.tree.graph;
         graph.children_keys_of(graph.get_node(node).unwrap()).collect_vec()
       }
+      fn binary(&self) -> bool {
+        let (parent, _) = self.tree.graph.edge_endpoints(self.pruned).unwrap();
+        self.children(parent).len() == 2
+      }
       fn edge(&self, node: GraphNodeKey, edge: GraphEdgeKey, length: f64) -> String {
         let (parent, subtree) = self.tree.graph.edge_endpoints(self.pruned).unwrap();
-        if node == parent {
+        if node == parent && self.binary() {
           let (sibling, sibling_edge) = self
             .children(parent)
             .into_iter()
             .find(|&(child, _)| child != subtree)
             .unwrap();
           return self.edge(sibling, sibling_edge, length + self.lengths[&sibling_edge]);
+        }
+        if edge == self.regraft.edge && self.regraft.radius == 0 && !self.binary() {
+          return format!("{}:{}", self.node(node), self.regraft.lengths.to_child);
         }
         if edge == self.regraft.edge {
           let AttachLengths {
@@ -318,11 +327,17 @@ mod tests {
         if children.is_empty() {
           return self.tree.names[node].to_string();
         }
-        let inner = children
+        let (parent, subtree) = self.tree.graph.edge_endpoints(self.pruned).unwrap();
+        let detached = node == parent && !self.binary();
+        let mut inner = children
           .iter()
+          .filter(|&&(child, _)| !(detached && child == subtree))
           .map(|&(child, edge)| self.edge(child, edge, self.lengths[&edge]))
-          .join(",");
-        format!("({inner})")
+          .collect_vec();
+        if detached && self.regraft.radius == 0 {
+          inner.push(format!("{}:{}", self.node(subtree), self.regraft.lengths.to_subtree));
+        }
+        format!("({})", inner.join(","))
       }
     }
     let root = tree
