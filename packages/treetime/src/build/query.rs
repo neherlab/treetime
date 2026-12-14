@@ -1,6 +1,7 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::seq::find_char_ranges::find_letter_ranges_by;
 use itertools::{EitherOrBoth, Itertools, izip};
+use std::mem;
 use treetime_primitives::{AsciiChar, Seq, StateSet};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -11,19 +12,42 @@ pub(crate) struct Query {
 
 impl Query {
   pub(crate) fn from_seq(seq: &Seq, reference: &Seq, alphabet: &Alphabet) -> Self {
-    let states = |state: AsciiChar| {
-      (!alphabet.is_unknown(state) && !alphabet.is_gap(state))
-        .then(|| alphabet.canonical_states(state).ok())
-        .flatten()
-        .filter(|states| !states.is_empty())
-    };
     let diffs = izip!(seq.as_slice(), reference.as_slice())
       .enumerate()
       .filter(|&(_, (&state, &reff))| state != reff)
-      .filter_map(|(pos, (&state, _))| Some((pos, states(state)?)))
+      .filter_map(|(pos, (&state, _))| Some((pos, observed_states(state, alphabet)?)))
       .collect_vec();
-    let missing = find_letter_ranges_by(seq, |state| states(state).is_none());
+    let missing = find_letter_ranges_by(seq, |state| observed_states(state, alphabet).is_none());
     Self { diffs, missing }
+  }
+
+  /// Number of sites of `seq` that carry no state: unknown, gaps, and characters without a canonical state
+  pub(crate) fn count_missing(seq: &Seq, alphabet: &Alphabet) -> usize {
+    seq
+      .iter()
+      .filter(|&&state| observed_states(state, alphabet).is_none())
+      .count()
+  }
+
+  /// Re-encode the query against `to` instead of `from`, two references that differ at most at `changed`, sorted
+  pub(crate) fn rebase(&mut self, from: &Seq, to: &Seq, changed: &[usize]) {
+    let changed = changed
+      .iter()
+      .copied()
+      .filter(|&pos| from[pos] != to[pos] && !self.is_missing(pos))
+      .collect_vec();
+    if changed.is_empty() {
+      return;
+    }
+    self.diffs = mem::take(&mut self.diffs)
+      .into_iter()
+      .merge_join_by(changed, |&(pos, _), &changed| pos.cmp(&changed))
+      .filter_map(|entry| match entry {
+        EitherOrBoth::Left(diff) => Some(diff),
+        EitherOrBoth::Both((pos, states), _) => (states != StateSet::from_char(to[pos])).then_some((pos, states)),
+        EitherOrBoth::Right(pos) => Some((pos, StateSet::from_char(from[pos]))),
+      })
+      .collect();
   }
 
   pub(crate) fn from_state_and_sets(state: &[(usize, AsciiChar)], sets: &[(usize, StateSet)], reference: &Seq) -> Self {
@@ -108,4 +132,13 @@ impl Query {
       })
       .count()
   }
+}
+
+/// The canonical states of an observed character, or none for an unknown or gap character or one without a canonical
+/// state
+fn observed_states(state: AsciiChar, alphabet: &Alphabet) -> Option<StateSet> {
+  (!alphabet.is_unknown(state) && !alphabet.is_gap(state))
+    .then(|| alphabet.canonical_states(state).ok())
+    .flatten()
+    .filter(|states| !states.is_empty())
 }

@@ -77,6 +77,11 @@ pub enum BuildMethod {
 }
 
 impl BuildMethod {
+  /// Whether TreeTime builds the tree itself, from encoded samples, rather than a library from the alignment
+  pub const fn is_native(self) -> bool {
+    matches!(self, Self::NativeParsimony | Self::NativeNj)
+  }
+
   pub const fn capability(self) -> Capability {
     match self {
       Self::NativeParsimony => Capability {

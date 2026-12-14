@@ -4,6 +4,7 @@ use crate::build::library::{LibraryRun, LibraryTree, build_with_library};
 use crate::build::method::{MethodArgs, MethodParams, ResolvedMethod, available_methods};
 use crate::build::params::InvalidBuildParam;
 use crate::build::pipeline::{BuildStats, NativeTree, build_native_nj, build_native_parsimony};
+use crate::build::samples::{Samples, check_names};
 use crate::cancel::Cancel;
 use crate::error::OperationError;
 use crate::o;
@@ -36,11 +37,59 @@ pub fn build_tree(
   } = request;
   check_alignment(names, seqs, alphabet)?;
   let method = resolve_method(&method)?;
+  let input = MethodInput::Alignment { names, seqs };
+  finish_build(run_method(method, input, alphabet, seed, cancel, stages, log)?, log)
+}
+
+/// Build a tree from alignment records as they arrive. The native methods keep each record only until they have
+/// encoded it; the library methods read every record first.
+pub fn build_tree_streamed(
+  records: impl IntoIterator<Item = Result<(String, Seq), Report>>,
+  alphabet: &Alphabet,
+  method: &MethodArgs,
+  seed: u64,
+  cancel: &dyn Cancel,
+  stages: &dyn StageSink,
+  log: &dyn LogSink,
+) -> Result<BuiltTree, OperationError> {
+  let method = resolve_method(method)?;
+  if !method.params.method().is_native() {
+    let (names, seqs): (Vec<String>, Vec<Seq>) = records
+      .into_iter()
+      .try_collect::<_, Vec<_>, _>()
+      .map_err(OperationError::classify)?
+      .into_iter()
+      .unzip();
+    check_alignment(&names, &seqs, alphabet)?;
+    let input = MethodInput::Alignment {
+      names: &names,
+      seqs: &seqs,
+    };
+    return finish_build(run_method(method, input, alphabet, seed, cancel, stages, log)?, log);
+  }
+  check_alphabet(alphabet)?;
+  let samples = Samples::encode(records, alphabet, cancel).map_err(OperationError::classify)?;
+  check_samples(samples.names())?;
+  finish_build(
+    run_method(
+      method,
+      MethodInput::Samples(samples),
+      alphabet,
+      seed,
+      cancel,
+      stages,
+      log,
+    )?,
+    log,
+  )
+}
+
+fn finish_build(built: MethodTree, log: &dyn LogSink) -> Result<BuiltTree, OperationError> {
   let MethodTree {
     tree,
     stats,
     provenance,
-  } = run_method(method, names, seqs, alphabet, seed, cancel, stages, log)?;
+  } = built;
   if let Some(stats) = stats {
     stats.log(log);
   }
@@ -103,27 +152,25 @@ fn check_alignment(names: &[String], seqs: &[Seq], alphabet: &Alphabet) -> Resul
       counted(seqs.len(), "sequence")
     )));
   }
+  check_alphabet(alphabet)?;
+  check_samples(names)?;
+  common_length(izip!(names, seqs).map(|(name, seq)| (name.as_str(), seq))).map_err(OperationError::InvalidInput)?;
+  Ok(())
+}
+
+fn check_alphabet(alphabet: &Alphabet) -> Result<(), OperationError> {
   let alphabet = alphabet.name();
   if alphabet != AlphabetName::Nuc {
     return Err(data_error(TreeBuildError::NonNucleotideAlphabet { alphabet }));
   }
-  if seqs.len() < MIN_SEQUENCES {
-    return Err(data_error(TreeBuildError::TooFewSequences { count: seqs.len() }));
-  }
-  let unnamed = names
-    .iter()
-    .positions(String::is_empty)
-    .map(|index| index + 1)
-    .collect_vec();
-  if !unnamed.is_empty() {
-    return Err(data_error(TreeBuildError::EmptyNames { numbers: unnamed }));
-  }
-  let duplicates = names.iter().duplicates().cloned().collect_vec();
-  if !duplicates.is_empty() {
-    return Err(data_error(TreeBuildError::DuplicateNames { names: duplicates }));
-  }
-  common_length(izip!(names, seqs).map(|(name, seq)| (name.as_str(), seq))).map_err(OperationError::InvalidInput)?;
   Ok(())
+}
+
+fn check_samples(names: &[String]) -> Result<(), OperationError> {
+  if names.len() < MIN_SEQUENCES {
+    return Err(data_error(TreeBuildError::TooFewSequences { count: names.len() }));
+  }
+  check_names(names).map_err(data_error)
 }
 
 fn data_error(error: TreeBuildError) -> OperationError {
@@ -141,14 +188,24 @@ fn resolve_method(args: &MethodArgs) -> Result<ResolvedMethod, OperationError> {
   args.resolve().map_err(invalid_params)
 }
 
-#[expect(
-  clippy::too_many_arguments,
-  reason = "the alignment, the method, the seed, and the three sinks of the build are independent inputs"
-)]
+/// The sequences of a build: the alignment itself, or its samples as the native methods encode them
+enum MethodInput<'a> {
+  Alignment { names: &'a [String], seqs: &'a [Seq] },
+  Samples(Samples),
+}
+
+impl MethodInput<'_> {
+  fn into_samples(self, alphabet: &Alphabet, cancel: &dyn Cancel) -> Result<Samples, Report> {
+    match self {
+      Self::Alignment { names, seqs } => Samples::encode(izip!(names.iter().cloned(), seqs).map(Ok), alphabet, cancel),
+      Self::Samples(samples) => Ok(samples),
+    }
+  }
+}
+
 fn run_method(
   method: ResolvedMethod,
-  names: &[String],
-  seqs: &[Seq],
+  input: MethodInput<'_>,
   alphabet: &Alphabet,
   seed: u64,
   cancel: &dyn Cancel,
@@ -156,25 +213,33 @@ fn run_method(
   log: &dyn LogSink,
 ) -> Result<MethodTree, OperationError> {
   let ResolvedMethod { preset, params } = method;
-  let (library, input) = match &params {
+  let (library, library_input) = match &params {
     MethodParams::NativeParsimony { parameters } => {
-      let NativeTree { tree, stats } = build_native_parsimony(seqs, names, alphabet, parameters, seed, cancel, stages)
+      let samples = input.into_samples(alphabet, cancel).map_err(OperationError::classify)?;
+      let NativeTree { tree, stats } = build_native_parsimony(samples, alphabet, parameters, seed, cancel, stages)
         .map_err(OperationError::classify)?;
       return Ok(native_tree(tree, stats, preset, params, seed));
     },
     MethodParams::NativeNj { parameters } => {
+      let samples = input.into_samples(alphabet, cancel).map_err(OperationError::classify)?;
       let NativeTree { tree, stats } =
-        build_native_nj(seqs, names, alphabet, parameters, seed, cancel, stages).map_err(OperationError::classify)?;
+        build_native_nj(samples, alphabet, parameters, seed, cancel, stages).map_err(OperationError::classify)?;
       return Ok(native_tree(tree, stats, preset, params, seed));
     },
     MethodParams::Cmaple { parameters } => (Library::Cmaple, parameters.library_input()),
     MethodParams::Iqtree { parameters } => (Library::Iqtree, parameters.library_input()),
     MethodParams::Fasttree { parameters } => (Library::Fasttree, parameters.library_input()),
   };
+  let MethodInput::Alignment { names, seqs } = input else {
+    return Err(OperationError::InferenceFailed(make_internal_report!(
+      "The library method {} received encoded samples instead of the alignment",
+      params.method()
+    )));
+  };
   let run = LibraryRun {
     method: params.method(),
     library,
-    input,
+    input: library_input,
     seed,
   };
   let LibraryTree {

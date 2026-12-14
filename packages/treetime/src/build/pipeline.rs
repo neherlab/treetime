@@ -8,6 +8,7 @@ use crate::build::placement::{Target, place_exhaustive};
 use crate::build::query::Query;
 use crate::build::rebuild::{RebuildParams, RebuildStats, rebuild_round};
 use crate::build::refresh::fitch_refresh;
+use crate::build::samples::Samples;
 use crate::build::spr::{SprStats, spr_round};
 use crate::cancel::Cancel;
 use crate::make_error;
@@ -16,9 +17,9 @@ use crate::{progress_debug, progress_info};
 use eyre::Report;
 use itertools::{Itertools, izip};
 use rand::seq::SliceRandom;
-use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
-use std::cmp::Reverse;
+use rayon::iter::{IntoParallelRefIterator, IntoParallelRefMutIterator, ParallelIterator};
 use std::collections::BTreeSet;
+use std::mem;
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::node_names::{InputNodeNames, NodeNames};
 use treetime_graph::reroot::remove_stem_root;
@@ -29,34 +30,35 @@ use treetime_utils::fmt::string::counted;
 use treetime_utils::sync::random::get_random_number_generator;
 
 pub(crate) fn build_native_parsimony(
-  seqs: &[Seq],
-  names: &[String],
+  mut samples: Samples,
   alphabet: &Alphabet,
   params: &NativeParsimonyParams,
   seed: u64,
   cancel: &dyn Cancel,
   stages: &dyn StageSink,
 ) -> Result<NativeTree, Report> {
-  let built = build_mat(seqs, alphabet, &params.build_params(seed), Monitor::new(cancel, stages))?;
-  mat_to_tree(built, names)
+  let names = mem::take(&mut samples.names);
+  let built = build_mat(
+    samples,
+    alphabet,
+    &params.build_params(seed),
+    Monitor::new(cancel, stages),
+  )?;
+  mat_to_tree(built, &names)
 }
 
 pub(crate) fn build_native_nj(
-  seqs: &[Seq],
-  names: &[String],
+  mut samples: Samples,
   alphabet: &Alphabet,
   params: &NativeNjParams,
   seed: u64,
   cancel: &dyn Cancel,
   stages: &dyn StageSink,
 ) -> Result<NativeTree, Report> {
-  let built = build_mat(
-    seqs,
-    alphabet,
-    &params.build_params(seqs.len(), seed),
-    Monitor::new(cancel, stages),
-  )?;
-  mat_to_tree(built, names)
+  let names = mem::take(&mut samples.names);
+  let params = params.build_params(samples.len(), seed);
+  let built = build_mat(samples, alphabet, &params, Monitor::new(cancel, stages))?;
+  mat_to_tree(built, &names)
 }
 
 #[derive(Debug)]
@@ -165,18 +167,22 @@ pub(crate) struct BuiltMat {
 }
 
 pub(crate) fn build_mat(
-  seqs: &[Seq],
+  samples: Samples,
   alphabet: &Alphabet,
   params: &BuildParams,
   monitor: Monitor<'_>,
 ) -> Result<BuiltMat, Report> {
-  let reference = consensus(seqs, alphabet)?;
-  let queries = encode_queries(seqs, &reference, alphabet, monitor.cancel())?;
+  let Samples {
+    reference,
+    mut queries,
+    seeds,
+    ..
+  } = samples;
   let mut stats = BuildStats::default();
   let mat = match params.start {
     Start::Placement { order, batch_size } => {
-      let order = sample_order(&queries, order);
-      let mut mat = Mat::new(reference);
+      let order = sample_order(&queries, order, &seeds);
+      let mut mat = Mat::new(reference.clone());
       let phase = monitor.phase("Placing samples", START);
       place_samples(&mut mat, &queries, &order, batch_size, &phase, &mut stats)?;
       mat
@@ -189,7 +195,7 @@ pub(crate) fn build_mat(
         &monitor.phase("Computing distances", START.part(0, 3)),
       )?;
       let phase = monitor.phase("Joining neighbors", START.part(1, 3));
-      let (graph, samples) = neighbor_joining(distances, seqs.len(), top_hits, &phase)?;
+      let (graph, samples) = neighbor_joining(distances, queries.len(), top_hits, &phase)?;
       let root = graph.root_key()?;
       fitch_refresh(
         Mat::from_parts(graph, root, reference.clone(), vec![], samples),
@@ -200,8 +206,9 @@ pub(crate) fn build_mat(
       )?
     },
   };
+  rebase_queries(&mut queries, &reference, mat.reference());
   stats.placement_parsimony = mat.parsimony();
-  refine_mat(mat, seqs, alphabet, &params.refine, monitor, stats)
+  refine_mat(mat, queries, alphabet, &params.refine, monitor, stats)
 }
 
 pub(crate) fn place_samples(
@@ -257,15 +264,15 @@ pub(crate) fn place_samples(
   Ok(())
 }
 
+/// Refine `mat`, with `queries` encoded against its reference
 fn refine_mat(
   mut mat: Mat,
-  seqs: &[Seq],
+  mut queries: Vec<Query>,
   alphabet: &Alphabet,
   params: &RefineParams,
   monitor: Monitor<'_>,
   mut stats: BuildStats,
 ) -> Result<BuiltMat, Report> {
-  let mut queries = encode_queries(seqs, mat.reference(), alphabet, monitor.cancel())?;
   let start = mat.parsimony();
   for round in 0..params.spr_rounds {
     let span = REFINE.part(round, params.spr_rounds);
@@ -277,7 +284,7 @@ fn refine_mat(
         span.part(0, 3),
       );
       mat = fitch_refresh(mat, &queries, &frame, alphabet, &phase)?;
-      queries = encode_queries(seqs, mat.reference(), alphabet, monitor.cancel())?;
+      rebase_queries(&mut queries, &frame, mat.reference());
     }
     let phase = monitor.phase(
       format!("Pruning and regrafting subtrees (round {number})"),
@@ -286,9 +293,7 @@ fn refine_mat(
     let mut round_stats = spr_round(&mut mat, &queries, &phase)?;
     if let Some(rebuild) = &params.rebuild {
       let phase = monitor.phase(format!("Rebuilding local subtrees (round {number})"), span.part(2, 3));
-      stats
-        .rebuild
-        .push(rebuild_round(&mut mat, seqs, alphabet, rebuild, &phase)?);
+      stats.rebuild.push(rebuild_round(&mut mat, &queries, rebuild, &phase)?);
     }
     round_stats.parsimony_before = stats.spr.last().map_or(start, |last| last.parsimony_after);
     round_stats.parsimony_after = mat.parsimony();
@@ -300,7 +305,6 @@ fn refine_mat(
   if params.fitch_refresh {
     let frame = mat.reference().clone();
     let phase = monitor.phase("Reconstructing ancestral states", FINISH);
-    let queries = encode_queries(seqs, &frame, alphabet, phase.cancel())?;
     mat = fitch_refresh(mat, &queries, &frame, alphabet, &phase)?;
   }
   stats.collapsed_edges = mat.collapse_empty_internal_edges()?;
@@ -308,19 +312,17 @@ fn refine_mat(
   Ok(BuiltMat { mat, stats })
 }
 
-pub(crate) fn encode_queries(
-  seqs: &[Seq],
-  reference: &Seq,
-  alphabet: &Alphabet,
-  cancel: &dyn Cancel,
-) -> Result<Vec<Query>, Report> {
-  seqs
-    .par_iter()
-    .map(|seq| {
-      cancel.check()?;
-      Ok(Query::from_seq(seq, reference, alphabet))
-    })
-    .collect()
+/// Re-encode `queries` against `to` instead of `from`
+pub(crate) fn rebase_queries(queries: &mut [Query], from: &Seq, to: &Seq) {
+  let changed = izip!(from.iter(), to.iter())
+    .positions(|(from, to)| from != to)
+    .collect_vec();
+  if changed.is_empty() {
+    return;
+  }
+  queries
+    .par_iter_mut()
+    .for_each(|query| query.rebase(from, to, &changed));
 }
 
 fn is_stale(mat: &Mat, target: Target, touched: &BTreeSet<GraphNodeKey>) -> bool {
@@ -334,9 +336,10 @@ fn is_stale(mat: &Mat, target: Target, touched: &BTreeSet<GraphNodeKey>) -> bool
   }
 }
 
-fn sample_order(queries: &[Query], order: SampleOrder) -> Vec<usize> {
+/// The order in which the samples are placed: the seeds, then the others in the order `order` asks for
+fn sample_order(queries: &[Query], order: SampleOrder, seeds: &[usize]) -> Vec<usize> {
   let n_samples = queries.len();
-  match order {
+  let others = match order {
     SampleOrder::Input => (0..n_samples).collect(),
     SampleOrder::FewestMissingFirst => (0..n_samples)
       .sorted_by_key(|&sample| (queries[sample].n_missing(), sample))
@@ -346,41 +349,12 @@ fn sample_order(queries: &[Query], order: SampleOrder) -> Vec<usize> {
       order.shuffle(&mut get_random_number_generator(seed));
       order
     },
-  }
-}
-
-pub(crate) fn consensus(seqs: &[Seq], alphabet: &Alphabet) -> Result<Seq, Report> {
-  let canonical = alphabet.canonical().collect_vec();
-  let Some(length) = seqs.first().map(Seq::len) else {
-    return make_error!("Cannot compute the consensus of no sequences");
   };
-  if let Some(seq) = seqs.iter().find(|seq| seq.len() != length) {
-    return make_error!(
-      "All sequences must have the same length, found {} and {length}",
-      seq.len()
-    );
-  }
-  let mut counts = vec![0_usize; length * canonical.len()];
-  for seq in seqs {
-    for (pos, state) in seq.as_slice().iter().enumerate() {
-      if let Some(index) = canonical.iter().position(|c| c == state) {
-        counts[pos * canonical.len() + index] += 1;
-      }
-    }
-  }
-  Ok(
-    counts
-      .chunks(canonical.len())
-      .map(|site| {
-        let index = site
-          .iter()
-          .enumerate()
-          .min_by_key(|&(index, &count)| (Reverse(count), index))
-          .map_or(0, |(index, _)| index);
-        canonical[index]
-      })
-      .collect(),
-  )
+  seeds
+    .iter()
+    .copied()
+    .chain(others.into_iter().filter(|sample| !seeds.contains(sample)))
+    .collect()
 }
 
 pub(crate) fn mat_to_tree(built: BuiltMat, sample_names: &[String]) -> Result<NativeTree, Report> {

@@ -14,6 +14,7 @@ pub(crate) mod query;
 pub(crate) mod rebuild;
 pub(crate) mod refresh;
 pub mod resolve;
+pub mod samples;
 pub(crate) mod spr;
 
 #[cfg(test)]

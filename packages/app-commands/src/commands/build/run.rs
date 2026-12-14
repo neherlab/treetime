@@ -1,5 +1,5 @@
 use crate::commands::build::args::TreetimeBuildArgs;
-use crate::commands::shared::build_alignment::{BuildAlignment, read_build_alignment};
+use crate::commands::shared::build_alignment::{BuildAlignment, read_build_alignment, stream_build_alignment};
 use crate::commands::shared::seed::SeedArgs;
 use crate::commands::shared::tree_builder::BUILD_TREE_RANDOM_STEP;
 use app_output::annotated_graph::{AnnotatedGraph, Divergence};
@@ -7,7 +7,7 @@ use app_output::command_outputs::CommandKind;
 use app_output::tree_output::write_run_tree_outputs;
 use eyre::Report;
 use treetime::alphabet::alphabet::Alphabet;
-use treetime::build::build_tree::{BuiltTree, TreeBuildRequest, build_tree};
+use treetime::build::build_tree::{BuiltTree, TreeBuildRequest, build_tree, build_tree_streamed};
 use treetime::cancel::Cancel;
 use treetime::error::OperationError;
 use treetime::progress::{LogSink, StageSink};
@@ -24,22 +24,28 @@ pub fn run_build(
   cancel.check()?;
   stages.report("Reading input", 0.0, "");
   let alphabet = Alphabet::new(args.alphabet)?;
-  let BuildAlignment { names, seqs } = read_build_alignment(&args.alignments, &alphabet, args.gap_fill, log)?;
   let seed = SeedArgs::resolve(args.seed, &[BUILD_TREE_RANDOM_STEP], log);
-
-  let BuiltTree { tree, .. } = build_tree(
-    TreeBuildRequest {
-      names: &names,
-      seqs: &seqs,
-      alphabet: &alphabet,
-      method: args.method.clone(),
-      seed,
-    },
-    cancel,
-    stages,
-    log,
-  )
-  .map_err(OperationError::into_report)?;
+  let BuiltTree { tree, .. } = if let [path] = args.alignments.as_slice() {
+    stream_build_alignment(path, &alphabet, args.gap_fill, log, |records| {
+      build_tree_streamed(records, &alphabet, &args.method, seed, cancel, stages, log)
+        .map_err(OperationError::into_report)
+    })?
+  } else {
+    let BuildAlignment { names, seqs } = read_build_alignment(&args.alignments, &alphabet, args.gap_fill, log)?;
+    build_tree(
+      TreeBuildRequest {
+        names: &names,
+        seqs: &seqs,
+        alphabet: &alphabet,
+        method: args.method.clone(),
+        seed,
+      },
+      cancel,
+      stages,
+      log,
+    )
+    .map_err(OperationError::into_report)?
+  };
 
   cancel.check()?;
   stages.report("Writing output", 1.0, "");

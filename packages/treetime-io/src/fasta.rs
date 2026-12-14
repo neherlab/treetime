@@ -15,7 +15,15 @@ pub fn fasta_read_file<A: AlphabetLike>(filepath: impl AsRef<Path>, alphabet: &A
 }
 
 pub fn fasta_read<A: AlphabetLike>(reader: impl BufRead, alphabet: &A) -> Result<Vec<FastaRecord>, Report> {
-  FastaRecords::new(reader, alphabet).collect()
+  fasta_records(reader, alphabet).collect()
+}
+
+/// The records of a FASTA input, read one at a time
+pub fn fasta_records<'a, R: BufRead + 'a, A: AlphabetLike>(
+  reader: R,
+  alphabet: &'a A,
+) -> impl Iterator<Item = Result<FastaRecord, Report>> + 'a {
+  FastaRecords::new(reader, alphabet)
 }
 
 pub struct FastaWriter {

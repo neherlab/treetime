@@ -9,9 +9,11 @@ use treetime::alphabet::alphabet::Alphabet;
 use treetime::progress::{LogSink, RunWarningKind};
 use treetime::seq::alignment::common_length;
 use treetime::seq::gap_fill::GapFill;
-use treetime_io::fasta::FastaRecord;
+use treetime::seq::gap_fill::apply_gap_fill;
+use treetime_io::fasta::{FastaRecord, fasta_records};
 use treetime_primitives::Seq;
 use treetime_utils::fmt::string::name_list;
+use treetime_utils::io::file::read_file_with;
 
 pub(crate) fn read_build_alignment(
   alignments: &[PathBuf],
@@ -33,6 +35,42 @@ pub(crate) fn read_build_alignment(
     );
   }
   join_build_alignment(alignments, &files)
+}
+
+/// Hand the records of one alignment to `build` as they are read: the first sequence of each name, with its gaps
+/// filled, and a warning for every later sequence of a name
+pub(crate) fn stream_build_alignment<T>(
+  path: &Path,
+  alphabet: &Alphabet,
+  gap_fill: GapFill,
+  log: &dyn LogSink,
+  build: impl FnOnce(&mut dyn Iterator<Item = Result<(String, Seq), Report>>) -> Result<T, Report>,
+) -> Result<T, Report> {
+  let mut seen = BTreeSet::new();
+  let mut duplicates = vec![];
+  let built = read_file_with(path, |reader| {
+    let mut records = fasta_records(reader, alphabet).filter_map(|record| {
+      let FastaRecord { seq_name, mut seq, .. } = match record {
+        Ok(record) => record,
+        Err(error) => return Some(Err(error)),
+      };
+      if !seen.insert(seq_name.clone()) {
+        duplicates.push(seq_name);
+        return None;
+      }
+      apply_gap_fill(&mut seq, gap_fill, alphabet.gap(), alphabet.unknown());
+      Some(Ok((seq_name, seq)))
+    });
+    build(&mut records)
+  })?;
+  warn_duplicate_names(
+    log,
+    RunWarningKind::DuplicateSequenceNames,
+    &format!("The alignment '{}' has more than one sequence named", path.display()),
+    "TreeTime uses the first sequence of each name.",
+    &duplicates,
+  );
+  Ok(built)
 }
 
 pub(crate) fn join_build_alignment(
