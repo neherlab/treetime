@@ -354,8 +354,14 @@ mod tests {
                   .iter()
                   .positions(|&c| c == unknown)
                   .map(|pos| -> Result<_, Report> {
-                    let posterior = leaf_posterior(unknown, pos, down, (parent, &parent_sequence), &NUC_ALPHABET)
-                      .ok_or_else(|| make_report!("leaf {name} has no posterior at site {pos}"))?;
+                    let posterior = leaf_posterior(
+                      unknown,
+                      pos,
+                      (down, &sparse.node_states[&key]),
+                      (parent, &parent_sequence),
+                      &NUC_ALPHABET,
+                    )
+                    .ok_or_else(|| make_report!("leaf {name} has no posterior at site {pos}"))?;
                     Ok((format!("{name} {pos}"), posterior))
                   })
                   .collect::<Result<Vec<_>, Report>>()?

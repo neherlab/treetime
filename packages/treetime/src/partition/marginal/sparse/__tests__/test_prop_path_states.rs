@@ -30,6 +30,7 @@ mod tests {
     use crate::partition::fitch::partition::PartitionFitch;
     use crate::partition::marginal::sparse::message::count_states;
     use crate::partition::marginal::sparse::path_states::{NodeSeq, PathStates};
+    use crate::partition::marginal::sparse::reconstruct::mark_unknown;
     use crate::partition::marginal::sparse::sequences::fitch_node_sequences;
     use crate::test_utils::{BuiltPartitions, built_partitions};
     use eyre::Report;
@@ -39,7 +40,6 @@ mod tests {
     use treetime_graph::schedule::GraphSchedule;
     use treetime_primitives::{AsciiChar, Seq};
     use treetime_utils::cast::{ToF64Exact, f64_to_usize_saturating};
-    use treetime_utils::interval::range_difference::range_difference;
     use treetime_utils::interval::range_union::range_union;
 
     pub(super) fn check(seqs: &[Seq], ranges: &[(f64, f64)], listed: &[f64]) -> Result<(), Report> {
@@ -79,14 +79,7 @@ mod tests {
       let states = PathStates::new(&partition, &schedule, &node_states)?;
       for (key, inherited) in &expected {
         // The passes read an internal node as unknown where none of its children has data
-        let mut sequence = (**inherited).clone();
-        if !graph.is_leaf(key) {
-          let obs = &partition.obs_nodes[&key];
-          for (start, end) in range_difference(&obs.unknown, &obs.gaps) {
-            sequence[start..end].fill(alphabet.unknown());
-          }
-        }
-        let sequence = &sequence;
+        let sequence = &mark_unknown((**inherited).clone(), &partition.obs_nodes[&key], &alphabet);
         let node = states.node(key);
         assert_eq!(
           count_states(&alphabet, sequence, ranges, listed),
