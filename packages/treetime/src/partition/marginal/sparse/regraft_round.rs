@@ -16,15 +16,6 @@ use treetime_graph::graph::Graph;
 use treetime_graph::key_map::EdgeMap;
 use treetime_graph::node::GraphNodeKey;
 
-#[derive(Clone, Debug)]
-pub(crate) struct RegraftMove {
-  pub(crate) pruned: GraphEdgeKey,
-  pub(crate) regraft: Regraft,
-  pub(crate) gain: f64,
-  footprint: BTreeSet<GraphNodeKey>,
-  subtree_root: GraphNodeKey,
-}
-
 pub(crate) fn propose_moves(
   parts: &[SparseReconstruction],
   graph: &Graph,
@@ -107,6 +98,15 @@ pub(crate) fn apply_moves(
   Ok(())
 }
 
+#[derive(Clone, Debug)]
+pub(crate) struct RegraftMove {
+  pub(crate) pruned: GraphEdgeKey,
+  pub(crate) regraft: Regraft,
+  pub(crate) gain: f64,
+  footprint: BTreeSet<GraphNodeKey>,
+  subtree_root: GraphNodeKey,
+}
+
 fn touches_subtree(graph: &Graph, nodes: &BTreeSet<GraphNodeKey>, subtree_root: GraphNodeKey) -> Result<bool, Report> {
   for &node in nodes {
     if ancestors(graph, node)?.contains(&subtree_root) {
@@ -114,16 +114,6 @@ fn touches_subtree(graph: &Graph, nodes: &BTreeSet<GraphNodeKey>, subtree_root: 
     }
   }
   Ok(false)
-}
-
-fn ancestors(graph: &Graph, node: GraphNodeKey) -> Result<Vec<GraphNodeKey>, Report> {
-  let mut path = vec![node];
-  let mut current = node;
-  while let Some((parent, _)) = graph.node_parent(current)? {
-    path.push(parent);
-    current = parent;
-  }
-  Ok(path)
 }
 
 fn path_nodes(graph: &Graph, a: GraphNodeKey, b: GraphNodeKey) -> Result<BTreeSet<GraphNodeKey>, Report> {
@@ -153,4 +143,14 @@ fn neighbours(graph: &Graph, node: GraphNodeKey) -> Result<Vec<GraphNodeKey>, Re
     nodes.push(parent);
   }
   Ok(nodes)
+}
+
+fn ancestors(graph: &Graph, node: GraphNodeKey) -> Result<Vec<GraphNodeKey>, Report> {
+  let mut path = vec![node];
+  let mut current = node;
+  while let Some((parent, _)) = graph.node_parent(current)? {
+    path.push(parent);
+    current = parent;
+  }
+  Ok(path)
 }

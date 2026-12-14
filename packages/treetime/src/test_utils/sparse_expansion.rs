@@ -3,7 +3,9 @@ use crate::cancel::NoopCancel;
 use crate::constants::MIN_BRANCH_LENGTH_FRACTION;
 use crate::partition::marginal::shared::data::DenseInputs;
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
-use crate::partition::marginal::sparse::sequences::{fitch_node_sequences, fitch_sequence};
+use crate::cancel::Cancel;
+use std::sync::Arc;
+use crate::partition::marginal::sparse::sequences::fitch_sequence;
 use crate::partition::storage::dense::{
   DenseEdgeBackward, DenseEdgeForward, DenseNodeState, DenseSeqDistribution, DenseSeqInfo,
 };
@@ -132,4 +134,19 @@ fn distribution(dis: Array2<f64>) -> DenseSeqDistribution {
     dis,
     log_lh: LogLh::ZERO,
   }
+}
+
+pub(crate) fn fitch_node_sequences(
+  partition: &PartitionMarginalSparse,
+  schedule: &GraphSchedule<'_>,
+  node_states: &NodeMap<SparseNodeState>,
+  cancel: &dyn Cancel,
+) -> Result<NodeMap<Arc<Seq>>, Report> {
+  node_states
+    .keys()
+    .map(|key| {
+      cancel.check()?;
+      Ok((key, fitch_sequence(partition, schedule, node_states, key)?))
+    })
+    .collect()
 }

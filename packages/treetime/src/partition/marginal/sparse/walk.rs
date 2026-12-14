@@ -9,20 +9,21 @@
 use crate::make_internal_report;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::sparse::attach::{
-  AttachLengths, Insertion, KeyedMessage, combine_keyed, edge_key_changes, insertion_log_lh, merge_changes,
-  optimize_insertion, outside_message, propagator,
+  AttachLengths, Insertion, KeyedMessage, combine_keyed, edge_event_ranges, extend_key, insertion_log_lh,
+  optimize_insertion, outside_message, propagator, states_at,
 };
 use crate::partition::marginal::sparse::message::propagate_raw;
+use crate::partition::marginal::sparse::path_states::{PathSeq, PathStates};
 use crate::partition::storage::sparse::SparseSeqDistribution;
 use eyre::Report;
 use itertools::{Itertools, izip};
 use ndarray::Array2;
-use std::sync::Arc;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
-use treetime_graph::key_map::{EdgeMap, NodeMap};
+use treetime_graph::key_map::EdgeMap;
 use treetime_graph::node::GraphNodeKey;
-use treetime_primitives::Seq;
+use treetime_graph::schedule::GraphSchedule;
+use treetime_primitives::AsciiChar;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct WalkParams {
@@ -44,19 +45,19 @@ pub(crate) struct WalkScores {
   pub(crate) optimized: Vec<Regraft>,
 }
 
-type Changes = Vec<Vec<usize>>;
+type Key = Vec<(usize, AsciiChar)>;
 
-fn merge_each(lists: &[&Changes]) -> Changes {
-  let n_parts = lists.first().map_or(0, |list| list.len());
-  (0..n_parts)
-    .map(|part| merge_changes(&lists.iter().map(|list| list[part].as_slice()).collect_vec()))
+type Keys = Vec<Key>;
+
+fn extend_each(keys: &Keys, crossed: &Keys) -> Keys {
+  izip!(keys, crossed)
+    .map(|(key, crossed)| extend_key(key, crossed))
     .collect()
 }
 
 struct CarriedPart {
   message: SparseSeqDistribution,
-  key: Arc<Seq>,
-  changes: Vec<usize>,
+  key: Key,
   no_data: Vec<(usize, usize)>,
 }
 
@@ -64,8 +65,7 @@ impl CarriedPart {
   fn of(keyed: KeyedMessage<'_>) -> Self {
     Self {
       message: keyed.message.clone(),
-      key: Arc::clone(keyed.key),
-      changes: keyed.changes.to_vec(),
+      key: keyed.key.to_vec(),
       no_data: keyed.no_data.to_vec(),
     }
   }
@@ -74,7 +74,6 @@ impl CarriedPart {
     KeyedMessage {
       message: &self.message,
       key: &self.key,
-      changes: &self.changes,
       no_data: &self.no_data,
     }
   }
@@ -97,7 +96,7 @@ struct Candidate {
   frame: GraphNodeKey,
   outside: Carried,
   below: Carried,
-  to_frame: Changes,
+  to_frame: Keys,
 }
 
 struct Place<'m> {
@@ -106,7 +105,7 @@ struct Place<'m> {
   frame: GraphNodeKey,
   outside: Vec<KeyedMessage<'m>>,
   below: Vec<KeyedMessage<'m>>,
-  to_frame: &'m Changes,
+  to_frame: &'m Keys,
   lengths: AttachLengths,
 }
 
@@ -158,11 +157,12 @@ pub(crate) fn regraft_scores(
   if parts.is_empty() {
     return Err(make_internal_report!("The regraft walk needs at least one partition"));
   }
-  let sequences = parts
+  let schedule = GraphSchedule::new(graph)?;
+  let states = parts
     .iter()
-    .map(|part| part.fitch_sequences(graph))
+    .map(|part| PathStates::new(&part.partition, &schedule, &part.node_states))
     .collect::<Result<Vec<_>, Report>>()?;
-  let walk = Walk::new(parts, &sequences, graph, branch_lengths, pruned, params)?;
+  let walk = Walk::new(parts, &states, graph, branch_lengths, pruned, params)?;
   let site = walk.site;
   let mut found = Found {
     regrafts: vec![],
@@ -170,24 +170,29 @@ pub(crate) fn regraft_scores(
     candidates: vec![],
     keep: params.optimize,
   };
-  let joined_changes = merge_each(&[&walk.changes(site.above_edge)?, &walk.changes(site.sibling_edge)?]);
-  let to_sibling = merge_each(&[&walk.changes(pruned)?, &walk.changes(site.sibling_edge)?]);
+  let none = walk.empty();
+  let joined = extend_each(
+    &walk.crossed(site.above_edge, site.grandparent)?,
+    &walk.crossed(site.sibling_edge, site.parent)?,
+  );
+  let to_sibling = extend_each(
+    &walk.crossed(pruned, site.subtree_root)?,
+    &walk.crossed(site.sibling_edge, site.parent)?,
+  );
   let outside_messages = walk.outside(site.above_edge)?;
-  let outside = izip!(0.., parts, &outside_messages, &joined_changes)
-    .map(|(index, part, message, changes)| KeyedMessage {
+  let outside = izip!(parts, &outside_messages, &joined)
+    .map(|(part, message, key)| KeyedMessage {
       message,
-      key: walk.sequence(index, site.grandparent),
-      changes,
+      key,
       no_data: &part.edges.backward[&site.above_edge].child_no_data,
     })
     .collect_vec();
-  let below = izip!(0.., parts)
-    .map(|(index, part)| {
+  let below = izip!(parts, &none)
+    .map(|(part, key)| {
       let sibling = &part.edges.backward[&site.sibling_edge];
       KeyedMessage {
         message: &sibling.msg_to_parent,
-        key: walk.sequence(index, site.sibling),
-        changes: &[],
+        key,
         no_data: &sibling.child_no_data,
       }
     })
@@ -207,20 +212,24 @@ pub(crate) fn regraft_scores(
     },
   };
   walk.score(&home, &mut found)?;
-  let joined = to_parent + to_child;
+  let length = to_parent + to_child;
   let down = Carried(
     izip!(0.., &home.outside)
       .map(|(index, &keyed)| CarriedPart {
-        message: propagate_raw(&walk.down(index, joined), keyed.message),
+        message: propagate_raw(&walk.down(index, length), keyed.message),
         ..CarriedPart::of(keyed)
       })
       .collect(),
   );
+  let up_key = extend_each(
+    &walk.crossed(site.sibling_edge, site.sibling)?,
+    &walk.crossed(site.above_edge, site.parent)?,
+  );
   let up = Carried(
-    izip!(0.., &home.below, &joined_changes)
-      .map(|(index, &keyed, changes)| CarriedPart {
-        message: propagate_raw(&walk.up(index, joined), keyed.message),
-        changes: changes.clone(),
+    izip!(0.., &home.below, up_key)
+      .map(|(index, &keyed, key)| CarriedPart {
+        message: propagate_raw(&walk.up(index, length), keyed.message),
+        key,
         ..CarriedPart::of(keyed)
       })
       .collect(),
@@ -234,7 +243,10 @@ pub(crate) fn regraft_scores(
   };
 
   walk.descend(site.sibling, &down, &to_sibling, 1, &mut found)?;
-  let to_grandparent = merge_each(&[&walk.changes(pruned)?, &walk.changes(site.above_edge)?]);
+  let to_grandparent = extend_each(
+    &walk.crossed(pruned, site.subtree_root)?,
+    &walk.crossed(site.above_edge, site.parent)?,
+  );
   walk.ascend(site.grandparent, site.parent, &up, &to_grandparent, 1, &mut found)?;
 
   let optimized = std::iter::once(&home)
@@ -308,7 +320,7 @@ impl Found {
 
 struct Walk<'a> {
   parts: &'a [SparseReconstruction],
-  sequences: &'a [NodeMap<Arc<Seq>>],
+  states: &'a [PathStates<'a>],
   graph: &'a Graph,
   branch_lengths: &'a EdgeMap<f64>,
   params: WalkParams,
@@ -318,7 +330,7 @@ struct Walk<'a> {
 impl<'a> Walk<'a> {
   fn new(
     parts: &'a [SparseReconstruction],
-    sequences: &'a [NodeMap<Arc<Seq>>],
+    states: &'a [PathStates<'a>],
     graph: &'a Graph,
     branch_lengths: &'a EdgeMap<f64>,
     pruned: GraphEdgeKey,
@@ -326,7 +338,7 @@ impl<'a> Walk<'a> {
   ) -> Result<Self, Report> {
     Ok(Self {
       parts,
-      sequences,
+      states,
       graph,
       branch_lengths,
       params,
@@ -338,7 +350,7 @@ impl<'a> Walk<'a> {
     &self,
     node: GraphNodeKey,
     incoming: &Carried,
-    to_node: &Changes,
+    to_node: &Keys,
     radius: usize,
     found: &mut Found,
   ) -> Result<(), Report> {
@@ -363,7 +375,7 @@ impl<'a> Walk<'a> {
     node: GraphNodeKey,
     from: GraphNodeKey,
     up: &Carried,
-    to_node: &Changes,
+    to_node: &Keys,
     radius: usize,
     found: &mut Found,
   ) -> Result<(), Report> {
@@ -376,17 +388,19 @@ impl<'a> Walk<'a> {
       .collect_vec();
     let above = self.graph.node_parent(node)?;
     let outside = above.map(|(_, edge)| self.outside(edge)).transpose()?;
+    let above_keys = above
+      .map(|(grandparent, edge)| self.crossed(edge, grandparent))
+      .transpose()?;
     let above_message = above
       .zip(outside.as_ref())
-      .map(|((grandparent, edge), outside)| -> Result<Carried, Report> {
+      .zip(above_keys.as_ref())
+      .map(|(((_, edge), outside), keys)| -> Result<Carried, Report> {
         let length = self.length(edge)?;
-        let changes = self.changes(edge)?;
         Ok(Carried(
-          izip!(0.., self.parts, outside, changes)
-            .map(|(index, part, outside, changes)| CarriedPart {
+          izip!(0.., self.parts, outside, keys)
+            .map(|(index, part, outside, key)| CarriedPart {
               message: propagate_raw(&self.down(index, length), outside),
-              key: Arc::clone(self.sequence(index, grandparent)),
-              changes,
+              key: key.clone(),
               no_data: part.edges.backward[&edge].child_no_data.clone(),
             })
             .collect(),
@@ -405,30 +419,28 @@ impl<'a> Walk<'a> {
       self.score_and_continue(node, (child, edge), &behind, to_node, radius, found)?;
     }
 
-    let (Some((grandparent, edge)), Some(outside)) = (above, outside) else {
+    let (Some((grandparent, edge)), Some(outside), Some(above_keys)) = (above, outside, above_keys) else {
       return Ok(());
     };
     let below = self.combine(node, &[up], &others, false)?;
-    let changes = self.changes(edge)?;
+    let none = self.empty();
     let length = self.length(edge)?;
     let log_lh = self.score(
       &Place {
         edge,
         radius,
         frame: node,
-        outside: izip!(0.., self.parts, &outside, &changes)
-          .map(|(index, part, message, changes)| KeyedMessage {
+        outside: izip!(self.parts, &outside, &above_keys)
+          .map(|(part, message, key)| KeyedMessage {
             message,
-            key: self.sequence(index, grandparent),
-            changes,
+            key,
             no_data: &part.edges.backward[&edge].child_no_data,
           })
           .collect(),
-        below: izip!(0.., &below)
-          .map(|(index, message)| KeyedMessage {
+        below: izip!(&below, &none)
+          .map(|(message, key)| KeyedMessage {
             message,
-            key: self.sequence(index, node),
-            changes: &[],
+            key,
             no_data: &[],
           })
           .collect(),
@@ -440,17 +452,17 @@ impl<'a> Walk<'a> {
     if log_lh < found.best - self.params.drop {
       return Ok(());
     }
+    let crossed = self.crossed(edge, node)?;
     let up = Carried(
-      izip!(0.., &below, &changes)
-        .map(|(index, below, changes)| CarriedPart {
+      izip!(0.., &below, &crossed)
+        .map(|(index, below, key)| CarriedPart {
           message: propagate_raw(&self.up(index, length), below),
-          key: Arc::clone(self.sequence(index, node)),
-          changes: changes.clone(),
+          key: key.clone(),
           no_data: vec![],
         })
         .collect(),
     );
-    let to_grandparent = merge_each(&[to_node, &changes]);
+    let to_grandparent = extend_each(to_node, &crossed);
     self.ascend(grandparent, node, &up, &to_grandparent, radius + 1, found)
   }
 
@@ -459,33 +471,32 @@ impl<'a> Walk<'a> {
     node: GraphNodeKey,
     (child, edge): (GraphNodeKey, GraphEdgeKey),
     behind: &[SparseSeqDistribution],
-    to_node: &Changes,
+    to_node: &Keys,
     radius: usize,
     found: &mut Found,
   ) -> Result<(), Report> {
-    let changes = self.changes(edge)?;
-    let to_child = merge_each(&[to_node, &changes]);
+    let crossed = self.crossed(edge, node)?;
+    let to_child = extend_each(to_node, &crossed);
+    let none = self.empty();
     let length = self.length(edge)?;
     let log_lh = self.score(
       &Place {
         edge,
         radius,
         frame: child,
-        outside: izip!(0.., behind, &changes)
-          .map(|(index, message, changes)| KeyedMessage {
+        outside: izip!(behind, &crossed)
+          .map(|(message, key)| KeyedMessage {
             message,
-            key: self.sequence(index, node),
-            changes,
+            key,
             no_data: &[],
           })
           .collect(),
-        below: izip!(0.., self.parts)
-          .map(|(index, part)| {
+        below: izip!(self.parts, &none)
+          .map(|(part, key)| {
             let backward = &part.edges.backward[&edge];
             KeyedMessage {
               message: &backward.msg_to_parent,
-              key: self.sequence(index, child),
-              changes: &[],
+              key,
               no_data: &backward.child_no_data,
             }
           })
@@ -499,11 +510,10 @@ impl<'a> Walk<'a> {
       return Ok(());
     }
     let incoming = Carried(
-      izip!(0.., behind, changes)
-        .map(|(index, behind, changes)| CarriedPart {
+      izip!(0.., behind, crossed)
+        .map(|(index, behind, key)| CarriedPart {
           message: propagate_raw(&self.down(index, length), behind),
-          key: Arc::clone(self.sequence(index, node)),
-          changes,
+          key,
           no_data: vec![],
         })
         .collect(),
@@ -512,10 +522,11 @@ impl<'a> Walk<'a> {
   }
 
   fn score(&self, place: &Place<'_>, found: &mut Found) -> Result<f64, Report> {
+    let frames = self.frames(place.frame);
     let log_lh = insertion_log_lh(
       self.parts,
       place.frame,
-      &self.insertions(place.frame, &place.outside, &place.below, place.to_frame),
+      &self.insertions(&frames, &place.outside, &place.below, place.to_frame),
       place.lengths,
     )?
     .value();
@@ -536,11 +547,12 @@ impl<'a> Walk<'a> {
   }
 
   fn optimize(&self, candidate: &Candidate) -> Result<Regraft, Report> {
+    let frames = self.frames(candidate.frame);
     let (lengths, log_lh) = optimize_insertion(
       self.parts,
       candidate.frame,
       &self.insertions(
-        candidate.frame,
+        &frames,
         &candidate.outside.keyed(),
         &candidate.below.keyed(),
         &candidate.to_frame,
@@ -556,22 +568,21 @@ impl<'a> Walk<'a> {
 
   fn insertions<'m>(
     &'m self,
-    frame: GraphNodeKey,
+    frames: &'m [PathSeq<'m, 'a>],
     outside: &[KeyedMessage<'m>],
     below: &[KeyedMessage<'m>],
-    to_frame: &'m Changes,
+    to_frame: &'m Keys,
   ) -> Vec<Insertion<'m>> {
-    izip!(0.., self.parts, outside, below, to_frame)
-      .map(|(index, part, &outside, &below, to_frame)| {
+    izip!(self.parts, frames, outside, below, to_frame)
+      .map(|(part, frame, &outside, &below, key)| {
         let backward = &part.edges.backward[&self.site.pruned];
         Insertion {
-          frame: self.sequence(index, frame),
+          frame,
           outside,
           below,
           subtree: KeyedMessage {
             message: &backward.msg_to_parent,
-            key: self.sequence(index, self.site.subtree_root),
-            changes: to_frame,
+            key,
             no_data: &backward.child_no_data,
           },
         }
@@ -586,9 +597,9 @@ impl<'a> Walk<'a> {
     children: &[(GraphNodeKey, GraphEdgeKey)],
     is_root: bool,
   ) -> Result<Vec<SparseSeqDistribution>, Report> {
-    let child_changes = children
+    let child_keys = children
       .iter()
-      .map(|&(_, edge)| self.changes(edge))
+      .map(|&(child, edge)| self.crossed(edge, child))
       .collect::<Result<Vec<_>, Report>>()?;
     izip!(0.., self.parts)
       .map(|(index, part)| {
@@ -596,20 +607,14 @@ impl<'a> Walk<'a> {
         let messages = carried
           .iter()
           .map(|carried| carried.0[index].keyed())
-          .chain(
-            children
-              .iter()
-              .zip(&child_changes)
-              .map(|(&(child, edge), changes)| KeyedMessage {
-                message: &backward[&edge].msg_from_child,
-                key: self.sequence(index, child),
-                changes: &changes[index],
-                no_data: &backward[&edge].child_no_data,
-              }),
-          )
+          .chain(children.iter().zip(&child_keys).map(|(&(_, edge), keys)| KeyedMessage {
+            message: &backward[&edge].msg_from_child,
+            key: &keys[index],
+            no_data: &backward[&edge].child_no_data,
+          }))
           .collect_vec();
         combine_keyed(
-          self.sequence(index, node),
+          &self.states[index].node(node),
           &part.partition.obs_nodes[&node],
           &messages,
           is_root.then(|| part.gtr.pi()),
@@ -621,21 +626,26 @@ impl<'a> Walk<'a> {
 
   fn outside(&self, edge: GraphEdgeKey) -> Result<Vec<SparseSeqDistribution>, Report> {
     let (parent, _) = self.graph.edge_endpoints(edge)?;
-    izip!(0.., self.parts)
-      .map(|(index, part)| outside_message(part, self.graph, edge, self.sequence(index, parent)))
+    izip!(self.parts, self.states)
+      .map(|(part, states)| outside_message(part, self.graph, edge, &states.node(parent)))
       .collect()
   }
 
-  fn sequence(&self, part: usize, node: GraphNodeKey) -> &'a Arc<Seq> {
-    &self.sequences[part][&node]
+  fn frames(&self, node: GraphNodeKey) -> Vec<PathSeq<'_, 'a>> {
+    self.states.iter().map(|states| states.node(node)).collect()
   }
 
-  fn changes(&self, edge: GraphEdgeKey) -> Result<Changes, Report> {
-    self
-      .parts
-      .iter()
-      .map(|part| edge_key_changes(&part.partition, self.graph, edge))
+  fn crossed(&self, edge: GraphEdgeKey, from: GraphNodeKey) -> Result<Keys, Report> {
+    izip!(self.parts, self.states)
+      .map(|(part, states)| {
+        let ranges = edge_event_ranges(&part.partition, self.graph, edge)?;
+        Ok(states_at(&states.node(from), &ranges))
+      })
       .collect()
+  }
+
+  fn empty(&self) -> Keys {
+    vec![vec![]; self.parts.len()]
   }
 
   fn length(&self, edge: GraphEdgeKey) -> Result<f64, Report> {

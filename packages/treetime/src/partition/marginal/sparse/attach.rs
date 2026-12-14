@@ -15,36 +15,35 @@ use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::sparse::backward::own_state;
 use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, CandidateSites, SiteSlot};
 use crate::partition::marginal::sparse::message::{
-  Factor, GroupInputs, GroupSpec, combine_messages, count_states, group_specs, normalize_1d_inplace,
+  Factor, GroupInputs, GroupSpec, combine_messages, group_specs, normalize_1d_inplace,
 };
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
+use crate::partition::marginal::sparse::path_states::NodeSeq;
 use crate::partition::optimize::contribution::OptimizationContribution;
 use crate::partition::optimize::sparse::{GroupedSiteContributions, PartitionContribution};
 use crate::partition::storage::sparse::{FixedProfiles, SparseNodeObs, SparseSeqDistribution};
 use crate::partition::storage::var_pos_map::VarPosMap;
-use crate::seq::mutation::Sub;
 use eyre::Report;
-use itertools::{Itertools, izip};
+use itertools::{EitherOrBoth, Itertools, izip};
 use ndarray::{Array1, Array2, ArrayView2};
 use std::collections::BTreeMap;
-use std::sync::Arc;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::node::GraphNodeKey;
-use treetime_primitives::{AsciiChar, LogLh, Seq};
+use treetime_primitives::{AsciiChar, LogLh};
 use treetime_utils::cast::ToF64Exact;
 use treetime_utils::interval::range::range_contains;
+use treetime_utils::interval::range_union::range_union;
 
 #[derive(Clone, Copy)]
 pub(crate) struct KeyedMessage<'a> {
   pub(crate) message: &'a SparseSeqDistribution,
-  pub(crate) key: &'a Arc<Seq>,
-  pub(crate) changes: &'a [usize],
+  pub(crate) key: &'a [(usize, AsciiChar)],
   pub(crate) no_data: &'a [(usize, usize)],
 }
 
 pub(crate) struct Insertion<'a> {
-  pub(crate) frame: &'a Seq,
+  pub(crate) frame: &'a dyn NodeSeq,
   pub(crate) outside: KeyedMessage<'a>,
   pub(crate) below: KeyedMessage<'a>,
   pub(crate) subtree: KeyedMessage<'a>,
@@ -141,7 +140,7 @@ pub(crate) struct TableColumn<'t> {
 
 impl KeyedSiteTable {
   pub(crate) fn new(
-    frame: &Seq,
+    frame: &dyn NodeSeq,
     frame_obs: &SparseNodeObs,
     messages: &[KeyedMessage<'_>],
     alphabet: &Alphabet,
@@ -177,7 +176,7 @@ impl KeyedSiteTable {
     }
     let listed = sites.iter().map(|(pos, _, _)| pos).collect_vec();
     for spec in keyed_specs(frame_obs, messages) {
-      let group_counts = count_states(alphabet, frame, &spec.ranges, &listed);
+      let group_counts = frame.count_states(alphabet, &spec.ranges, &listed);
       for (state, &count) in alphabet.canonical().zip(&group_counts) {
         if let Some(total) = remaining.get_mut(&state) {
           *total = total.saturating_sub(count);
@@ -307,42 +306,55 @@ fn factor_fixed(message: &SparseSeqDistribution, factor: Factor) -> Option<&Fixe
   }
 }
 
-pub(crate) fn edge_key_changes(
+pub(crate) fn edge_event_ranges(
   partition: &PartitionMarginalSparse,
   graph: &Graph,
   edge: GraphEdgeKey,
-) -> Result<Vec<usize>, Report> {
+) -> Result<Vec<(usize, usize)>, Report> {
   let (_, child) = graph.edge_endpoints(edge)?;
   let edge_obs = partition
     .obs_edges
     .get(edge)
     .ok_or_else(|| make_internal_report!("Edge {edge} has no observation"))?;
-  let child_obs = &partition.obs_nodes[&child];
   let ranges = edge_obs
-    .indels
-    .iter()
-    .map(|indel| indel.range)
-    .chain(child_obs.unknown.iter().copied());
-  let mut changes = edge_obs
     .fitch_subs()
     .iter()
-    .map(Sub::pos)
-    .chain(ranges.flat_map(|(start, end)| start..end))
+    .map(|sub| (sub.pos(), sub.pos() + 1))
+    .chain(edge_obs.indels.iter().map(|indel| indel.range))
+    .chain(partition.obs_nodes[&child].unknown.iter().copied())
     .collect_vec();
-  changes.sort_unstable();
-  changes.dedup();
-  Ok(changes)
+  Ok(range_union(&[ranges]))
 }
 
-pub(crate) fn merge_changes(lists: &[&[usize]]) -> Vec<usize> {
-  lists.iter().map(|list| list.iter().copied()).kmerge().dedup().collect()
+pub(crate) fn states_at(sequence: &dyn NodeSeq, ranges: &[(usize, usize)]) -> Vec<(usize, AsciiChar)> {
+  let mut states = Vec::with_capacity(ranges.iter().map(|(start, end)| end - start).sum());
+  sequence.for_each_state(ranges, &mut |pos, state| states.push((pos, state)));
+  states
+}
+
+pub(crate) fn extend_key(key: &[(usize, AsciiChar)], crossed: &[(usize, AsciiChar)]) -> Vec<(usize, AsciiChar)> {
+  key
+    .iter()
+    .merge_join_by(crossed, |a, b| a.0.cmp(&b.0))
+    .map(|entry| match entry {
+      EitherOrBoth::Both(&own, _) | EitherOrBoth::Left(&own) => own,
+      EitherOrBoth::Right(&crossed) => crossed,
+    })
+    .collect()
+}
+
+fn key_state(key: &[(usize, AsciiChar)], pos: usize) -> Option<AsciiChar> {
+  key
+    .get(key.partition_point(|&(at, _)| at < pos))
+    .filter(|&&(at, _)| at == pos)
+    .map(|&(_, state)| state)
 }
 
 pub(crate) fn outside_message(
   reconstruction: &SparseReconstruction,
   graph: &Graph,
   edge: GraphEdgeKey,
-  parent_sequence: &Seq,
+  parent_sequence: &dyn NodeSeq,
 ) -> Result<SparseSeqDistribution, Report> {
   let (parent, _) = graph.edge_endpoints(edge)?;
   let forward = reconstruction
@@ -354,21 +366,21 @@ pub(crate) fn outside_message(
   let parent = &reconstruction.node_states[&parent];
   let alphabet = &reconstruction.partition.alphabet;
   let mut fill = VarPosMap::default();
-  for pos in backward.child_no_data.iter().flat_map(|&(start, end)| start..end) {
+  parent_sequence.for_each_state(&backward.child_no_data, &mut |pos, state| {
     if forward.msg_to_child.variable.contains_key(pos) {
-      continue;
+      return;
     }
-    if let Some(posterior) = parent.posterior_at(pos, parent_sequence[pos]) {
+    if let Some(posterior) = parent.posterior_at(pos, state) {
       fill.insert(pos, posterior.state, posterior.dis);
     }
-  }
+  });
   let mut message = forward.msg_to_child.clone();
   message.variable.merge(fill);
   Ok(message)
 }
 
 pub(crate) fn combine_keyed(
-  frame: &Seq,
+  frame: &dyn NodeSeq,
   frame_obs: &SparseNodeObs,
   messages: &[KeyedMessage<'_>],
   prior: Option<&Array1<f64>>,
@@ -402,11 +414,25 @@ fn keyed_specs(frame_obs: &SparseNodeObs, messages: &[KeyedMessage<'_>]) -> Vec<
 }
 
 fn keyed_sites(
-  frame: &Seq,
+  frame: &dyn NodeSeq,
   frame_obs: &SparseNodeObs,
   messages: &[KeyedMessage<'_>],
   alphabet: &Alphabet,
 ) -> Result<CandidateSites, Report> {
+  let points = messages
+    .iter()
+    .flat_map(|keyed| {
+      keyed
+        .message
+        .variable
+        .keys()
+        .map(|&pos| (pos, pos + 1))
+        .chain(keyed.key.iter().map(|&(pos, _)| (pos, pos + 1)))
+    })
+    .chain(frame_obs.non_char.iter().copied())
+    .collect_vec();
+  let frame_states = states_at(frame, &range_union(&[points]));
+  let frame_at = |pos: usize| key_state(&frame_states, pos);
   let mut events = CandidateSiteEvents::with_capacity(messages.len(), 0);
   for &(start, end) in &frame_obs.non_char {
     for pos in start..end {
@@ -414,36 +440,32 @@ fn keyed_sites(
     }
   }
   for keyed in messages {
-    if keyed.key.len() != frame.len() {
-      return Err(make_internal_report!(
-        "A message keyed by a sequence of length {} meets a frame of length {}",
-        keyed.key.len(),
-        frame.len()
-      ));
-    }
     for (&pos, profile) in &keyed.message.variable {
       events.or_insert(pos, SiteSlot::State, profile.state);
     }
-    for &pos in keyed.changes {
-      if keyed.key[pos] != frame[pos] {
-        events.or_insert(pos, SiteSlot::State, frame[pos]);
+    for &(pos, state) in keyed.key {
+      let framed = frame_at(pos).ok_or_else(|| make_internal_report!("The frame has no state at site {pos}"))?;
+      if state != framed {
+        events.or_insert(pos, SiteSlot::State, framed);
       }
     }
   }
   let mut sites = events.finish();
   sites.relabel(|pos, state| {
-    let own = if alphabet.is_canonical(frame[pos]) {
-      frame[pos]
-    } else {
-      state
+    let own = match frame_at(pos) {
+      Some(framed) if alphabet.is_canonical(framed) => framed,
+      _ => state,
     };
     own_state(alphabet, frame_obs, pos, own)
   });
   sites.fill_missing_references(|index, pos, _| {
-    if range_contains(messages[index].no_data, pos) {
+    let keyed = &messages[index];
+    if range_contains(keyed.no_data, pos) {
       alphabet.unknown()
     } else {
-      messages[index].key[pos]
+      key_state(keyed.key, pos)
+        .or_else(|| frame_at(pos))
+        .unwrap_or_else(|| alphabet.unknown())
     }
   });
   Ok(sites)

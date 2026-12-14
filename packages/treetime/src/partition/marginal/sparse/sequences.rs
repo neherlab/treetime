@@ -1,4 +1,3 @@
-use crate::cancel::Cancel;
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::reconstruct::{apply_edge_events, mark_unknown};
 use crate::partition::storage::sparse::{SparseEdgeObs, SparseNodeState};
@@ -9,21 +8,6 @@ use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_primitives::Seq;
 use treetime_utils::make_internal_report;
-
-pub(crate) fn fitch_node_sequences(
-  partition: &PartitionMarginalSparse,
-  schedule: &GraphSchedule<'_>,
-  node_states: &NodeMap<SparseNodeState>,
-  cancel: &dyn Cancel,
-) -> Result<NodeMap<Arc<Seq>>, Report> {
-  node_states
-    .keys()
-    .map(|key| {
-      cancel.check()?;
-      Ok((key, fitch_sequence(partition, schedule, node_states, key)?))
-    })
-    .collect()
-}
 
 pub(crate) fn fitch_sequence(
   partition: &PartitionMarginalSparse,
