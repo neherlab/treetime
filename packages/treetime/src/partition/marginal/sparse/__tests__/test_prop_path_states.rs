@@ -12,7 +12,8 @@ mod tests {
     })]
 
     /// Read along the path to the root, the states of every node and their counts over ranges without listed sites are
-    /// those of the sequences `fn fitch_node_sequences()` builds, whether the leaves keep their sequences or not
+    /// those of the sequences `fn fitch_node_sequences()` builds, with internal nodes unknown where no child has data,
+    /// whether the leaves keep their sequences or not
     #[test]
     fn test_prop_path_states_match_node_sequences(
       seqs in gen_alignment_with_indels(),
@@ -38,6 +39,7 @@ mod tests {
     use treetime_graph::schedule::GraphSchedule;
     use treetime_primitives::{AsciiChar, Seq};
     use treetime_utils::cast::{ToF64Exact, f64_to_usize_saturating};
+    use treetime_utils::interval::range_difference::range_difference;
     use treetime_utils::interval::range_union::range_union;
 
     pub(super) fn check(seqs: &[Seq], ranges: &[(f64, f64)], listed: &[f64]) -> Result<(), Report> {
@@ -75,7 +77,16 @@ mod tests {
       let schedule = GraphSchedule::new(graph)?;
       let expected = fitch_node_sequences(&partition, &schedule, &node_states, &NoopCancel)?;
       let states = PathStates::new(&partition, &schedule, &node_states)?;
-      for (key, sequence) in &expected {
+      for (key, inherited) in &expected {
+        // The passes read an internal node as unknown where none of its children has data
+        let mut sequence = (**inherited).clone();
+        if !graph.is_leaf(key) {
+          let obs = &partition.obs_nodes[&key];
+          for (start, end) in range_difference(&obs.unknown, &obs.gaps) {
+            sequence[start..end].fill(alphabet.unknown());
+          }
+        }
+        let sequence = &sequence;
         let node = states.node(key);
         assert_eq!(
           count_states(&alphabet, sequence, ranges, listed),
