@@ -28,7 +28,7 @@ use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_graph::schedule_scan::{NodeEdgeMaps, PerEdge};
-use treetime_primitives::{AsciiTable, LogLh, StateSet};
+use treetime_primitives::{AsciiTable, LogLh};
 use treetime_utils::cast::ToF64Exact;
 use treetime_utils::interval::range::range_contains;
 use treetime_utils::interval::range_difference::range_difference;
@@ -148,7 +148,6 @@ impl SparseForwardPass<'_> {
       states: self.states,
       edge: edge_key,
       child_obs: obs,
-      child_is_leaf: is_leaf,
     };
     let OutsideMessage {
       msg_to_child,
@@ -258,22 +257,12 @@ struct EdgeSide<'s> {
   states: &'s PathStates<'s>,
   edge: GraphEdgeKey,
   child_obs: &'s SparseNodeObs,
-  child_is_leaf: bool,
 }
 
 impl EdgeSide<'_> {
-  /// The ambiguity code of the child at `pos`, if the child is a leaf with one there
-  fn child_ambiguity(&self, pos: usize) -> Option<StateSet> {
-    if self.child_is_leaf {
-      self.child_obs.fitch.variable.get(&pos).copied()
-    } else {
-      None
-    }
-  }
-
-  /// Whether the child has a canonical Fitch state of its own at `pos`
+  /// Whether the child has a character, and so a Fitch state, at `pos`
   fn child_has_state(&self, pos: usize) -> bool {
-    !range_contains(&self.child_obs.non_char, pos) && self.child_ambiguity(pos).is_none()
+    !range_contains(&self.child_obs.non_char, pos)
   }
 }
 
@@ -491,10 +480,7 @@ fn compute_ml_subs_for_nodes(
         Some(side.states.parent_state(side.edge, pos, label(child)))
       });
       let child_state = map_state(child, pos, alphabet, || {
-        Some(side.child_ambiguity(pos).map_or_else(
-          || side.states.child_state(side.edge, pos, label(parent)),
-          |states| alphabet.set_to_char(states),
-        ))
+        Some(side.states.child_state(side.edge, pos, label(parent)))
       });
       (parent_state != child_state && alphabet.is_canonical(parent_state) && alphabet.is_canonical(child_state))
         .then(|| Sub::new(parent_state, pos, child_state))
