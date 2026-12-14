@@ -106,10 +106,11 @@ mod tests {
     let tree = Tree::new(TREE, case)?;
     let (_, reconstruction) = run_sparse_marginal(&tree.graph, &tree.branch_lengths, &tree.names, &tree.aln, make_nonuniform_gtr()?)?;
 
+    let sequences = reconstruction.fitch_sequences(&tree.graph)?;
     for edge in tree.graph.get_edges().map(|edge| edge.key()) {
       let (parent, child) = tree.graph.edge_endpoints(edge)?;
-      let parent_sequence = &reconstruction.node_states[&parent].sequence;
-      let child_sequence = &reconstruction.node_states[&child].sequence;
+      let parent_sequence = &sequences[&parent];
+      let child_sequence = &sequences[&child];
       let expected = (0..child_sequence.len()).filter(|&pos| parent_sequence[pos] != child_sequence[pos]).collect_vec();
       let changes = edge_key_changes(&reconstruction.partition, &tree.graph, edge)?;
       let actual = expected.iter().copied().filter(|pos| changes.binary_search(pos).is_ok()).collect_vec();
@@ -248,18 +249,19 @@ mod tests {
     let (expected_at_start, reconstruction) = run_sparse_marginal(&tree.graph, &tree.branch_lengths, &tree.names, &tree.aln, make_nonuniform_gtr()?)?;
     let accuracy = sparse_log_lh_accuracy(tree.aln.iter().map(|record| &record.seq), &NUC_ALPHABET);
     let gtr = make_nonuniform_gtr()?;
+    let sequences = reconstruction.fitch_sequences(&tree.graph)?;
 
     for edge in tree.graph.get_edges().map(|edge| edge.key()) {
       let (parent, child) = tree.graph.edge_endpoints(edge)?;
       let backward = &reconstruction.edges.backward[&edge];
-      let outside = outside_message(&reconstruction, &tree.graph, edge)?;
+      let outside = outside_message(&reconstruction, &tree.graph, edge, &sequences[&parent])?;
       let changes = edge_key_changes(&reconstruction.partition, &tree.graph, edge)?;
-      let frame = &reconstruction.node_states[&child].sequence;
+      let frame = &sequences[&child];
       let table = KeyedSiteTable::new(
         frame,
         &reconstruction.partition.obs_nodes[&child],
         &[
-          KeyedMessage { message: &outside, key: &reconstruction.node_states[&parent].sequence, changes: &changes, no_data: &backward.child_no_data },
+          KeyedMessage { message: &outside, key: &sequences[&parent], changes: &changes, no_data: &backward.child_no_data },
           KeyedMessage { message: &backward.msg_to_parent, key: frame, changes: &[], no_data: &backward.child_no_data },
         ],
         &reconstruction.partition.alphabet,

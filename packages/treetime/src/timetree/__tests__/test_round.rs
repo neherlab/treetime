@@ -904,6 +904,7 @@ mod tests {
       assert_eq!(
         internal,
         capture_ancestral_states(&state.graph, &state.branch_model)
+          .expect("ancestral states")
           .iter()
           .exactly_one()
           .expect("one partition")

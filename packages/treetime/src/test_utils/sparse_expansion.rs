@@ -1,7 +1,9 @@
 use crate::branch_lengths::one_mutation;
+use crate::cancel::NoopCancel;
 use crate::constants::MIN_BRANCH_LENGTH_FRACTION;
 use crate::partition::marginal::shared::data::DenseInputs;
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
+use crate::partition::marginal::sparse::sequences::{fitch_node_sequences, fitch_sequence};
 use crate::partition::storage::dense::{
   DenseEdgeBackward, DenseEdgeForward, DenseNodeState, DenseSeqDistribution, DenseSeqInfo,
 };
@@ -13,7 +15,7 @@ use ndarray::{Array2, aview1};
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::schedule::GraphSchedule;
-use treetime_primitives::LogLh;
+use treetime_primitives::{LogLh, Seq};
 use treetime_utils::interval::range::range_contains;
 use treetime_utils::make_error;
 
@@ -43,10 +45,11 @@ pub(crate) fn expand_sparse_edges(
     backward: EdgeMap::new(),
     forward: EdgeMap::new(),
   };
+  let sequences = fitch_node_sequences(partition, &GraphSchedule::new(graph)?, node_states, &NoopCancel)?;
   for edge in graph.get_edges() {
     let edge_key = edge.key();
-    let parent = &node_states[&edge.source()];
-    let child = &node_states[&edge.target()];
+    let parent = (&node_states[&edge.source()], &*sequences[&edge.source()]);
+    let child = (&node_states[&edge.target()], &*sequences[&edge.target()]);
     let edge_backward = &backward[&edge_key];
     let msg_to_child = &forward[&edge_key].msg_to_child;
     let no_data = &edge_backward.child_no_data;
@@ -56,12 +59,12 @@ pub(crate) fn expand_sparse_edges(
       let child_row = match edge_backward.msg_to_parent.variable.get(pos) {
         Some(site) => site.dis.to_vec(),
         None if range_contains(no_data, pos) => vec![1.0; n_states],
-        None => fixed_row(&edge_backward.msg_to_parent, child, pos)?,
+        None => fixed_row(&edge_backward.msg_to_parent, child.1, pos)?,
       };
       let parent_row = match msg_to_child.variable.get(pos) {
         Some(site) => site.dis.to_vec(),
         None if range_contains(no_data, pos) => posterior_row(parent, pos)?,
-        None => fixed_row(msg_to_child, parent, pos)?,
+        None => fixed_row(msg_to_child, parent.1, pos)?,
       };
       child_rows.row_mut(pos).assign(&aview1(&child_row));
       parent_rows.row_mut(pos).assign(&aview1(&parent_row));
@@ -91,7 +94,8 @@ pub(crate) fn expand_sparse_roots(
   let schedule = GraphSchedule::new(graph)?;
   let mut roots = NodeMap::new();
   for root_key in partition.inheritance.roots(&schedule) {
-    let root = &node_states[&root_key];
+    let root_sequence = fitch_sequence(partition, &schedule, node_states, root_key)?;
+    let root = (&node_states[&root_key], &*root_sequence);
     let mut rows = Array2::zeros((partition.length, partition.alphabet.n_canonical()));
     for pos in 0..partition.length {
       rows.row_mut(pos).assign(&aview1(&posterior_row(root, pos)?));
@@ -107,18 +111,18 @@ pub(crate) fn expand_sparse_roots(
   Ok(roots)
 }
 
-fn posterior_row(node: &SparseNodeState, pos: usize) -> Result<Vec<f64>, Report> {
+fn posterior_row((node, sequence): (&SparseNodeState, &Seq), pos: usize) -> Result<Vec<f64>, Report> {
   if node.globally_missing.contains(pos) {
     return Ok(node.globally_missing.profile().to_vec());
   }
   match node.profile.variable.get(pos) {
     Some(site) => Ok(site.dis.to_vec()),
-    None => fixed_row(&node.profile, node, pos),
+    None => fixed_row(&node.profile, sequence, pos),
   }
 }
 
-fn fixed_row(message: &SparseSeqDistribution, node: &SparseNodeState, pos: usize) -> Result<Vec<f64>, Report> {
-  let state = node.sequence[pos];
+fn fixed_row(message: &SparseSeqDistribution, sequence: &Seq, pos: usize) -> Result<Vec<f64>, Report> {
+  let state = sequence[pos];
   match message.fixed_at(pos, state) {
     Some(fixed) => Ok(fixed.dis.to_vec()),
     None => make_error!("Site {pos} of state '{state}' has no fixed profile"),

@@ -84,7 +84,7 @@ mod tests {
 
     assert_eq!(
       0,
-      capture_ancestral_states(&graph, &jc69_input_branch_model(1000)).len()
+      capture_ancestral_states(&graph, &jc69_input_branch_model(1000))?.len()
     );
     Ok(())
   }
@@ -102,7 +102,7 @@ mod tests {
       TCGTACGAAC
     "})?;
 
-    let actual = helpers::single_partition(capture_ancestral_states(&graph, &branch_model));
+    let actual = helpers::single_partition(capture_ancestral_states(&graph, &branch_model)?);
 
     let internal: BTreeSet<GraphNodeKey> = graph
       .get_nodes()
@@ -129,7 +129,7 @@ mod tests {
       ACGTACGTAC
     "})?;
 
-    let actual = helpers::single_partition(capture_ancestral_states(&graph, &branch_model));
+    let actual = helpers::single_partition(capture_ancestral_states(&graph, &branch_model)?);
 
     let shared = Seq::try_from_str("ACGTACGTAC")?;
     let expected: NodeMap<Seq> = graph

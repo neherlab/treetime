@@ -42,8 +42,10 @@ mod tests {
     fn test_prop_marginal_sparse_map_composition_matches_sequence(input in arb_marginal_input_small()) {
       let (_, recon) = run_sparse_marginal_for_input(&input).unwrap();
 
-      let compositions_match = recon.node_states.iter().all(|(key, node)| {
-        let expected = Composition::with_seq(&**node.sequence, &recon.partition.alphabet);
+      let graph = nwk_read(input.newick.as_bytes()).unwrap().graph;
+      let sequences = recon.fitch_sequences(&graph).unwrap();
+      let compositions_match = sequences.iter().all(|(key, sequence)| {
+        let expected = Composition::with_seq(&**sequence, &recon.partition.alphabet);
         expected == recon.partition.obs_nodes[key].composition
       });
       prop_assert!(compositions_match);

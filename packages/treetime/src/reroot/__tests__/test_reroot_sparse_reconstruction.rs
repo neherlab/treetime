@@ -209,7 +209,7 @@ mod tests {
         let sequence = match schedule.parents(key) {
           [] => partition.root_sequence.clone(),
           [(parent_key, edge_key)] => parsimony_seq(
-            &sequences[&case.names[*parent_key]],
+            sequences[&case.names[*parent_key]].clone(),
             &partition.obs_edges[edge_key],
             &partition.obs_nodes[&key],
             &partition.alphabet,

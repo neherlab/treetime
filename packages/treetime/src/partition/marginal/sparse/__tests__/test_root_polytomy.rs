@@ -338,6 +338,10 @@ mod tests {
       }
 
       fn internal_posteriors(&self) -> Result<Vec<(String, f64)>, Report> {
+        let sequences = match &self.reconstruction {
+          MarginalReconstruction::Sparse(sparse) => sparse.fitch_sequences(&self.graph)?,
+          MarginalReconstruction::Dense(_) => treetime_graph::key_map::NodeMap::new(),
+        };
         self
           .graph
           .get_internal_nodes()
@@ -351,7 +355,7 @@ mod tests {
                 let node = &sparse.node_states[&key];
                 node
                   .profile
-                  .profile_at(pos, node.sequence[pos])
+                  .profile_at(pos, sequences[&key][pos])
                   .map(<[f64]>::to_vec)
                   .unwrap_or_default()
               },
