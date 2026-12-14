@@ -133,6 +133,12 @@ impl SparseNodeState {
   }
 }
 
+impl MarginalNodeState for SparseNodeState {
+  fn log_lh(&self) -> LogLh {
+    self.profile.log_lh
+  }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Outside {
   pub(crate) variable: VarPosMap,
@@ -168,12 +174,6 @@ impl Outside {
   pub(crate) fn positions(&self) -> impl Iterator<Item = usize> + '_ {
     let grouped = self.groups.sorted_ranges().flat_map(|(start, end, _)| start..end);
     self.variable.keys().copied().merge(grouped)
-  }
-}
-
-impl MarginalNodeState for SparseNodeState {
-  fn log_lh(&self) -> LogLh {
-    self.profile.log_lh
   }
 }
 
