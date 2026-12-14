@@ -33,7 +33,9 @@ A native build returns its samples, encoded against the root of the tree, in `Bu
 
 The partition equals that of `fn create_fitch_partition()` on the built tree and the alignment, field by field, node sequences aside: on 200 random alignments with shared gap blocks (1807 indels, 388 insertions) and on zika, ebola, flu, RSV-A and `sc2/2844`. Its peak memory is that of a refresh. On top of the build it adds 6 MB and 1.3 s on `mpox/clade-ii/2000` (2611 nodes, 5091 indels) and 10 MB and 3.8 s on `sc2/5100`. With the alignment, `ancestral --method-anc parsimony` peaks at 2 GB on `mpox/clade-ii/2000`.
 
-Several alignment files, the library methods, and `--build-tree` of the other commands still read the whole alignment. The other commands also need the alignment after the build.
+With `--build-tree` and a native method on one alignment file, `ancestral`, `optimize`, `timetree` and `homoplasy` keep the samples of the build with the alignment records (`AlignmentRecords.samples`, then `SequenceSource.samples`). A sparse partition that covers the whole alignment and every edge takes its Fitch partition from `fn fitch_partition()` instead of the leaf sequences (`PreparedPartition::new()` in [`packages/treetime/src/partition/create.rs`](../../packages/treetime/src/partition/create.rs)). `test_build_tree_samples.rs` in `packages/app-commands/src/commands/ancestral/__tests__/` checks that `ancestral` (native parsimony and NJ) and `optimize` write the same outputs as a run on the written tree. Partition rules, several alignment files, the dense representation and the parsimony method of `ancestral` still build from the leaf sequences.
+
+The commands still read the whole alignment before the build and keep the leaf sequences after it, for the partitions above and for their outputs.
 
 ## Copies on the library path
 
