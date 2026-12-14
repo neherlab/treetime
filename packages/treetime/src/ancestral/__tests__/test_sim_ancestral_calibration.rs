@@ -225,31 +225,22 @@ pub(crate) mod tests {
           gtr,
         )?;
         let alphabet = sparse.partition.alphabet.clone();
+        let sequences = sparse.fitch_sequences(&self.case.tree.graph)?;
         let nodes = self
           .internal_nodes
           .iter()
           .map(|&node| {
             let state = &sparse.node_states[&node];
+            let sequence = &sequences[&node];
             let mut posterior = Array2::zeros((CALIBRATION_LENGTH, alphabet.n_canonical()));
             for (pos, mut row) in posterior.rows_mut().into_iter().enumerate() {
-              let dis = if let Some(var) = state.profile.variable.get(pos) {
-                var.dis
-              } else {
-                let fixed_state = state.sequence[pos];
-                state
-                  .profile
-                  .fixed
-                  .get(fixed_state)
-                  .ok_or_else(|| {
-                    make_report!(
-                      "Node {} has no fixed profile of state {fixed_state} at position {pos}",
-                      &self.case.tree.names[node]
-                    )
-                  })?
-                  .dis
-                  .as_slice()
-              };
-              row.assign(&aview1(dis));
+              let dis = state.posterior_at(pos, sequence[pos]).ok_or_else(|| {
+                make_report!(
+                  "Node {} has no posterior at position {pos}",
+                  &self.case.tree.names[node]
+                )
+              })?;
+              row.assign(&aview1(dis.dis));
             }
             Ok((node, posterior))
           })

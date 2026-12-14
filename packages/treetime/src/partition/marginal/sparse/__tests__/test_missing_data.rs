@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
   use crate::partition::create::Representation;
+  use crate::partition::marginal::posterior_states::AmbiguityThreshold;
   use eyre::Report;
   use helpers::{
     ALL_N, CLADE_GAP_RUN, CLADE_N_RUN, CLEAN, Case, GAP_RUN, GAPPED_ANCESTOR, GAPPED_ROOT, MissingDataTree,
@@ -88,6 +89,30 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
+  #[case::clean(            CLEAN)]
+  #[case::leaf_n_run(       N_RUN)]
+  #[case::leaf_gap_run(     GAP_RUN)]
+  #[case::leaf_all_n(       ALL_N)]
+  #[case::clade_n_run(      CLADE_N_RUN)]
+  #[case::clade_gap_run(    CLADE_GAP_RUN)]
+  #[case::single_n(         SINGLE_N)]
+  #[case::n_at_sibling_sub( N_AT_SIBLING_SUB)]
+  #[case::gapped_ancestor(  GAPPED_ANCESTOR)]
+  #[case::gapped_root(      GAPPED_ROOT)]
+  #[trace]
+  /// The ambiguity codes of internal nodes are those of their posteriors, also at the sites of a partial group, whose
+  /// shared profile differs from the default one
+  fn test_missing_data_sparse_internal_ambiguity_matches_dense(#[case] case: Case) -> Result<(), Report> {
+    let threshold = AmbiguityThreshold::new(0.9)?;
+    let dense = MissingDataTree::new(case, Representation::Dense)?;
+    let sparse = MissingDataTree::new(case, Representation::Sparse)?;
+
+    assert_eq!(dense.internal_ambiguity(threshold)?, sparse.internal_ambiguity(threshold)?);
+    Ok(())
+  }
+
+  #[rustfmt::skip]
+  #[rstest]
   #[case::leaf_n_run(       N_RUN)]
   #[case::leaf_all_n(       ALL_N)]
   #[case::clade_n_run(      CLADE_N_RUN)]
@@ -111,9 +136,11 @@ mod tests {
     use crate::make_report;
     use crate::optimize::likelihood::evaluate_partitions_log_lh_only;
     use crate::partition::create::Representation;
+    use crate::partition::marginal::posterior_states::AmbiguityThreshold;
     use crate::partition::marginal::reconstruction::MarginalReconstruction;
     use crate::partition::marginal::sparse::reconstruct::leaf_posterior;
     use crate::partition::marginal::sparse::sequences::fitch_sequence;
+    use crate::seq::sink::AmbiguousSites;
     use crate::test_utils::{
       NUC_ALPHABET, dense_reconstruction, marginal_update_reconstruction, run_dense_marginal, run_sparse_marginal,
     };
@@ -279,6 +306,24 @@ mod tests {
           .into_iter()
           .map(|(name, log_lh)| (format!("node {name} log_lh"), log_lh));
         Ok(root.into_iter().chain(changes).chain(nodes).collect())
+      }
+
+      /// The ambiguous sites of every internal node, by name, at `threshold`
+      pub(super) fn internal_ambiguity(
+        &self,
+        threshold: AmbiguityThreshold,
+      ) -> Result<BTreeMap<String, AmbiguousSites>, Report> {
+        self
+          .graph
+          .get_nodes()
+          .filter(|node| !node.is_leaf())
+          .map(|node| {
+            let sites = self
+              .reconstruction
+              .node_ambiguity(&self.graph, false, node.key(), threshold)?;
+            Ok((self.names[node.key()].to_owned(), sites))
+          })
+          .collect()
       }
 
       pub(super) fn node_names(&self) -> impl Iterator<Item = String> + '_ {

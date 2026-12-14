@@ -112,12 +112,10 @@ pub(crate) fn expand_sparse_roots(
 }
 
 fn posterior_row((node, sequence): (&SparseNodeState, &Seq), pos: usize) -> Result<Vec<f64>, Report> {
-  if node.globally_missing.contains(pos) {
-    return Ok(node.globally_missing.profile().to_vec());
-  }
-  match node.profile.variable.get(pos) {
-    Some(site) => Ok(site.dis.to_vec()),
-    None => fixed_row(&node.profile, sequence, pos),
+  let state = sequence[pos];
+  match node.posterior_at(pos, state) {
+    Some(posterior) => Ok(posterior.dis.to_vec()),
+    None => make_error!("Site {pos} of state '{state}' has no posterior"),
   }
 }
 
