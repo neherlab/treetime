@@ -562,3 +562,148 @@ def test_cli_timetree_uses_date_of_single_child_node(tmp_path):
     numeric_dates = {row[0]: float(row[2]) for row in rows}
     assert abs(numeric_dates['U'] - 2000.0) < 1e-6
     assert 'V' not in numeric_dates
+
+
+def _make_coalescent_model(Tc=0.001):
+    from Bio import Phylo
+    from treetime.clock_tree import DateConversion
+    from treetime.merger_models import Coalescent
+
+    tree = Phylo.read(StringIO('((A:0.01,B:0.02):0.03,(C:0.015,D:0.025):0.02);'), 'newick')
+    tree.root.up = None
+    tip_times = {'A': 0.0, 'B': 0.01, 'C': 0.005, 'D': 0.015}
+    for clade in tree.find_clades(order='postorder'):
+        clade.bad_branch = False
+        for child in clade.clades:
+            child.up = clade
+        if clade.is_terminal():
+            clade.time_before_present = tip_times[clade.name]
+        else:
+            clade.time_before_present = max(c.time_before_present + c.branch_length for c in clade.clades)
+
+    d2d = DateConversion()
+    d2d.clock_rate = 0.001
+    d2d.intercept = -2.0
+    return Coalescent(tree, Tc=Tc, date2dist=d2d)
+
+
+def test_skyline_inferred_after_failed_optimization_from_const(tmp_path):
+    from unittest.mock import patch
+    import numpy as np
+    from scipy.optimize import OptimizeResult
+    from treetime.CLI_io import print_save_plot_skyline
+
+    mm = _make_coalescent_model(Tc=0.001)
+    assert len(mm.Tc.x) == 2
+
+    failed = OptimizeResult(success=False, message='Iteration limit reached', x=None)
+    with patch('scipy.optimize.minimize', return_value=failed):
+        mm.optimize_skyline(n_points=50)
+
+    # Restored Tc must remain constant without double-wrapping BIG_NUMBER endpoints.
+    assert len(mm.Tc.x) == 2
+
+    skyline, conf = mm.skyline_inferred(gen=50, confidence=2.0)
+    assert conf is None
+    assert len(skyline.x) == 2
+    assert np.all(np.isfinite(skyline.x))
+    assert np.allclose(skyline.y, 50 / mm.date2dist.clock_rate * mm.Tc.y[-1])
+
+    class _DummyTT:
+        merger_model = mm
+
+    tsv_path = tmp_path / 'skyline.tsv'
+    pdf_path = tmp_path / 'skyline.pdf'
+    print_save_plot_skyline(_DummyTT(), n_std=2.0, screen=False, save=str(tsv_path), plot=str(pdf_path), gen=50)
+    assert tsv_path.exists()
+    assert pdf_path.exists()
+    data_lines = [line for line in tsv_path.read_text().splitlines() if not line.startswith('#')]
+    assert len(data_lines) == 2
+
+
+def test_skyline_inferred_after_failed_optimization_from_prior_skyline(tmp_path):
+    from unittest.mock import patch
+    import numpy as np
+    from scipy.optimize import OptimizeResult
+    from treetime.CLI_io import print_save_plot_skyline
+
+    mm = _make_coalescent_model(Tc=0.001)
+    tvals = np.linspace(mm.tree_events[0, 0], mm.tree_events[-1, 0], 5)
+    prior_tc = np.array([0.002, 0.003, 0.004, 0.003, 0.002])
+    mm.set_Tc(prior_tc, T=tvals)
+    assert len(mm.Tc.x) == 7
+
+    failed = OptimizeResult(success=False, message='Positive directional derivative for linesearch', x=None)
+    with patch('scipy.optimize.minimize', return_value=failed):
+        mm.optimize_skyline(n_points=50)
+
+    # Restored Tc keeps exact prior knots (no extra BIG_NUMBER padding) and ndarray confidence.
+    assert len(mm.Tc.x) == 7
+    assert isinstance(mm.confidence, np.ndarray)
+    assert mm.confidence.shape == (5,)
+    assert np.all(np.isnan(mm.confidence))
+
+    skyline, conf = mm.skyline_inferred(gen=50, confidence=2.0)
+    assert len(skyline.x) == 5
+    assert conf is not None
+    assert len(conf) == 2
+    assert conf[0].shape == (5,)
+    assert conf[1].shape == (5,)
+    assert np.all(np.isnan(conf[0]))
+    assert np.all(np.isnan(conf[1]))
+
+    class _DummyTT:
+        merger_model = mm
+
+    tsv_path = tmp_path / 'skyline_prior.tsv'
+    pdf_path = tmp_path / 'skyline_prior.pdf'
+    print_save_plot_skyline(_DummyTT(), n_std=2.0, screen=False, save=str(tsv_path), plot=str(pdf_path), gen=50)
+    assert tsv_path.exists()
+    assert pdf_path.exists()
+
+
+def test_optimize_Tc_failure_restores_without_double_padding():
+    from unittest.mock import patch
+    from scipy.optimize import OptimizeResult
+
+    mm = _make_coalescent_model(Tc=0.002)
+    initial_x = mm.Tc.x.copy()
+    initial_y = mm.Tc.y.copy()
+
+    failed = OptimizeResult(success=False, message='optimization failed', x=0.0)
+    with patch('scipy.optimize.minimize_scalar', return_value=failed):
+        mm.optimize_Tc()
+
+    assert len(mm.Tc.x) == len(initial_x)
+    assert (mm.Tc.x == initial_x).all()
+    assert (mm.Tc.y == initial_y).all()
+
+
+def test_cli_skyline_handles_failed_optimization(tmp_path):
+    from unittest.mock import patch
+    from scipy.optimize import OptimizeResult
+
+    tree_file, dates_file = _write_tree_and_dates(tmp_path, INNER_SINGLE_CHILD_TREE, SINGLE_CHILD_ROOT_DATES)
+    outdir = tmp_path / 'out_skyline'
+    failed = OptimizeResult(success=False, message='Iteration limit reached', x=None)
+
+    with patch('scipy.optimize.minimize', return_value=failed):
+        _run_cli(
+            [
+                '--tree',
+                tree_file,
+                '--dates',
+                dates_file,
+                '--sequence-length',
+                1000,
+                '--coalescent',
+                'skyline',
+                '--n-skyline',
+                50,
+                '--outdir',
+                outdir,
+            ]
+        )
+
+    assert (outdir / 'skyline.tsv').exists()
+    assert (outdir / 'skyline.pdf').exists()
