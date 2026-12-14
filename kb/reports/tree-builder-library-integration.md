@@ -209,6 +209,7 @@ Consumer checks run on a 24-sequence alignment (main thread and second thread) a
 - **Tracked follow-up issues**:
   - [kb/issues/N-build-raxml-veryfasttree-archive-checks-deferred.md](../issues/N-build-raxml-veryfasttree-archive-checks-deferred.md) (cancel bounds, LTO A/B timings, parity sweeps, `pthreads` failure recovery)
   - [kb/issues/N-build-raxmlng-rbs-topology-hangs-upstream.md](../issues/N-build-raxmlng-rbs-topology-hangs-upstream.md) (upstream `rbs` hang fixed by patch `0010`)
+  - [kb/issues/N-build-raxmlng-freerate-normalization-can-overflow.md](../issues/N-build-raxmlng-freerate-normalization-can-overflow.md) (FreeRate normalization overflow to `+inf` for extreme rate/weight ratios)
   - [kb/issues/N-build-raxmlng-option-interactions-unvalidated.md](../issues/N-build-raxmlng-option-interactions-unvalidated.md) (RAxML-NG option interactions, Pythia RF overflow, `model: auto` provenance, removed sequences)
   - [kb/issues/N-build-raxml8-option-interactions-unvalidated.md](../issues/N-build-raxml8-option-interactions-unvalidated.md) (RAxML 8 option interactions and late failures)
   - [kb/issues/N-build-veryfasttree-parser-bugs-and-interactions.md](../issues/N-build-veryfasttree-parser-bugs-and-interactions.md) (VeryFastTree CLI11 parser bugs, GTR combinations, thread fields, level 4)
