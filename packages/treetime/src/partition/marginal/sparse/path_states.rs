@@ -57,11 +57,12 @@ impl NodeSeq for Seq {
 ///
 /// A node keeps an explicit sequence if it is the root of the partition, or a leaf with a sequence of its own. Any
 /// other node takes the sequence of its parent with the Fitch substitutions and then the indels of its edge applied,
-/// and its unknown sites outside its gaps set to unknown.
+/// and its unknown sites set to unknown: outside its gaps, or all of them if it is a leaf, which keeps its observation.
 pub(crate) struct PathStates<'a> {
   partition: &'a PartitionMarginalSparse,
   explicit: NodeMap<Arc<Seq>>,
   parents: NodeMap<(GraphNodeKey, GraphEdgeKey)>,
+  /// The sites each node without a sequence of its own reads as unknown
   unknown: NodeMap<Vec<(usize, usize)>>,
   /// The Fitch substitutions of the edges whose substitutions are out of order, sorted by site
   sorted_subs: EdgeMap<Vec<Sub>>,
@@ -111,6 +112,11 @@ impl<'a> PathStates<'a> {
             .obs_nodes
             .get(key)
             .ok_or_else(|| make_internal_report!("Node {key} has a state but no sequence observation"))?;
+          let unknown_sites = if is_leaf {
+            obs.unknown.clone()
+          } else {
+            range_difference(&obs.unknown, &obs.gaps)
+          };
           let edge_obs = partition
             .obs_edges
             .get(edge)
@@ -132,7 +138,7 @@ impl<'a> PathStates<'a> {
             subs.sort_by_key(Sub::pos);
             sorted_subs.insert(edge, subs);
           }
-          unknown.insert(key, range_difference(&obs.unknown, &obs.gaps));
+          unknown.insert(key, unknown_sites);
           parents.insert(key, (parent, edge));
         },
       }
