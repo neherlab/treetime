@@ -54,11 +54,12 @@ impl NodeSeq for Seq {
 }
 
 /// The node states of a partition as the marginal passes read them, along the path to the root: those of
-/// `fn fitch_node_sequences()`, except that an internal node is unknown where none of its children has data.
+/// `fn fitch_node_sequences()` with every site where the node has no data unknown, as the Fitch pass counts them in
+/// its composition.
 ///
 /// A node keeps an explicit sequence if it is the root of the partition, or a leaf with a sequence of its own. Any
 /// other node takes the sequence of its parent with the Fitch substitutions and then the indels of its edge applied,
-/// and its unknown sites set to unknown: outside its gaps, or all of them if it is a leaf, which keeps its observation.
+/// and its unknown sites set to unknown, also over its gaps.
 pub(crate) struct PathStates<'a> {
   partition: &'a PartitionMarginalSparse,
   explicit: NodeMap<Arc<Seq>>,
@@ -113,11 +114,7 @@ impl<'a> PathStates<'a> {
             .obs_nodes
             .get(key)
             .ok_or_else(|| make_internal_report!("Node {key} has a state but no sequence observation"))?;
-          let unknown_sites = if is_leaf {
-            obs.unknown.clone()
-          } else {
-            range_difference(&obs.unknown, &obs.gaps)
-          };
+          let unknown_sites = obs.unknown.clone();
           let edge_obs = partition
             .obs_edges
             .get(edge)

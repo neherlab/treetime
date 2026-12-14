@@ -1,6 +1,6 @@
 use crate::cancel::Cancel;
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
-use crate::partition::marginal::sparse::reconstruct::apply_edge_events;
+use crate::partition::marginal::sparse::reconstruct::{apply_edge_events, mark_unknown};
 use crate::partition::storage::sparse::{SparseEdgeObs, SparseNodeState};
 use eyre::Report;
 use std::sync::Arc;
@@ -60,7 +60,7 @@ pub(crate) fn fitch_sequence(
     return Ok(base);
   }
   let no_events = SparseEdgeObs::default();
-  let mut sequence = path.iter().rev().try_fold((*base).clone(), |sequence, &(key, edge)| {
+  let sequence = path.iter().rev().try_fold((*base).clone(), |sequence, &(key, edge)| {
     if !partition.obs_nodes.contains_key(key) {
       return Err(make_internal_report!("Node {key} has no sequence observation"));
     }
@@ -68,9 +68,11 @@ pub(crate) fn fitch_sequence(
     Ok::<_, Report>(apply_edge_events(sequence, edge_obs, &partition.alphabet))
   })?;
   if is_leaf(key) {
-    for &(start, end) in &partition.obs_nodes[&key].unknown {
-      sequence[start..end].fill(partition.alphabet.unknown());
-    }
+    return Ok(Arc::new(mark_unknown(
+      sequence,
+      &partition.obs_nodes[&key],
+      &partition.alphabet,
+    )));
   }
   Ok(Arc::new(sequence))
 }

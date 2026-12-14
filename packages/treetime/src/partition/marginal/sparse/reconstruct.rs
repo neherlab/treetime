@@ -15,19 +15,18 @@ use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::node::GraphNodeKey;
 use treetime_primitives::{AsciiChar, Seq};
-use treetime_utils::interval::range_difference::range_difference;
 
 /// The Fitch sequence of a node from that of its parent `seq`: the substitutions and then the indels of its edge
-/// applied, and its unknown sites outside its gaps set to unknown
+/// applied, and its unknown sites set to unknown
 pub(crate) fn parsimony_seq(seq: Seq, edge_obs: &SparseEdgeObs, node_obs: &SparseNodeObs, alphabet: &Alphabet) -> Seq {
   mark_unknown(apply_edge_events(seq, edge_obs, alphabet), node_obs, alphabet)
 }
 
-/// The sequence `seq` of a node with its unknown sites outside its gaps set to unknown: for an internal node, the sites
-/// where none of its children has data, as the marginal passes read them
+/// The sequence `seq` of a node with every site where it has no data set to unknown, also over its gaps: the
+/// observation of a leaf, and the sequence of an internal node as the Fitch pass counts it and the marginal passes read it
 pub(crate) fn mark_unknown(mut seq: Seq, node_obs: &SparseNodeObs, alphabet: &Alphabet) -> Seq {
-  for r in range_difference(&node_obs.unknown, &node_obs.gaps) {
-    seq[r.0..r.1].fill(alphabet.unknown());
+  for &(start, end) in &node_obs.unknown {
+    seq[start..end].fill(alphabet.unknown());
   }
   seq
 }
