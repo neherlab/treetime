@@ -16,7 +16,8 @@
 # - every build_phylo entry names the release that treetime-phylo-sys accepts
 #   (RELEASE in packages/treetime-phylo-sys/build.rs), and a config with any
 #   build_phylo entry of a target has all of them: CMAPLE, IQ-TREE, FastTree,
-#   their runtime, and outside WebAssembly the static libomp
+#   RAxML-NG, RAxML 8, VeryFastTree, their runtime, and outside WebAssembly the
+#   static libomp
 #
 # and that the development builds of x86_64-unknown-linux-gnu use the CPU level
 # of the shipped builds: the target-cpu and target-feature rustflags and the C
@@ -151,9 +152,9 @@ check_phylo_complete() {
   if [[ -z "${names}" ]]; then
     return
   fi
-  targets="$(sed -E 's/^phylo-(cmaple|iqtree|fasttree|runtime|openmp)//' <<<"${names}" | sort -u)"
+  targets="$(sed -E 's/^phylo-(cmaple|iqtree|fasttree|raxmlng|raxml8|veryfasttree|runtime|openmp)//' <<<"${names}" | sort -u)"
   while read -r target; do
-    for archive in cmaple iqtree fasttree runtime openmp; do
+    for archive in cmaple iqtree fasttree raxmlng raxml8 veryfasttree runtime openmp; do
       if [[ "${archive}" == openmp && "${target}" == *wasm32* ]]; then
         continue
       fi

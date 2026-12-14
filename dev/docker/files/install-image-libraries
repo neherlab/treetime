@@ -126,10 +126,11 @@ where() {
 }
 
 # The build_phylo archives of a target and variant: for a native target the
-# OpenMP archives of CMAPLE, IQ-TREE, and FastTree, their runtime archive, and
-# the static libomp; for the single-threaded WebAssembly module (plain) the
-# archives without OpenMP and their runtime archive; for the threaded module
-# (mt) the OpenMP archives, which link the libomp of Emscripten, and the
+# OpenMP archives of CMAPLE, IQ-TREE, FastTree, and VeryFastTree, the pthreads
+# archives of RAxML-NG and RAxML 8, their runtime archive, and the static
+# libomp; for the single-threaded WebAssembly module (plain) the archives
+# without OpenMP or pthreads and their runtime archive; for the threaded module
+# (mt) the OpenMP and pthreads archives (with the libomp of Emscripten) and the
 # threaded runtime archive.
 phylo_entries() {
   local target="$1" variant="$2" library
@@ -138,12 +139,12 @@ phylo_entries() {
     if [[ "${variant}" == mt ]]; then
       prefix="mt-"
     fi
-    for library in cmaple iqtree fasttree runtime; do
+    for library in cmaple iqtree fasttree raxmlng raxml8 veryfasttree runtime; do
       printf 'phylo-%s-%s%s\n' "${library}" "${prefix}" "${target}"
     done
     return
   fi
-  for library in cmaple iqtree fasttree runtime openmp; do
+  for library in cmaple iqtree fasttree raxmlng raxml8 veryfasttree runtime openmp; do
     printf 'phylo-%s-%s\n' "${library}" "${target}"
   done
 }
@@ -160,22 +161,31 @@ add_phylo_dirs() {
 }
 
 # A build_phylo archive: its pkg-config file and static library, and a build
-# record of the release, the target, the variant (omp for the library archives
-# of a native target, mt-omp for those of the threaded WebAssembly module), and
-# the toolchain and CPU
-# flags of a native target or the Emscripten of the image. The libomp archive
-# carries the build record of staticbourg.
+# record of the release, the target, the variant (omp or pthreads for the
+# library archives of a native target, mt-omp or mt-pthreads for those of the
+# threaded WebAssembly module), and the toolchain and CPU flags of a native
+# target or the Emscripten of the image. The libomp archive carries the build
+# record of staticbourg.
 check_phylo() {
   local target="$1" variant="$2" entry="$3" dir="$4" kind="${3#phylo-}"
   kind="${kind%%-*}"
   local module library record="${dir}/share/build_phylo/build.json"
   case "${kind}" in
-  cmaple | iqtree | fasttree)
+  cmaple | iqtree | fasttree | veryfasttree)
     module="tt_${kind}_omp"
     case "${target}/${variant}" in
     "${wasm}/plain") module="tt_${kind}" ;;
     "${wasm}/mt") variant="mt-omp" ;;
     *) variant="omp" ;;
+    esac
+    library="${module}"
+    ;;
+  raxmlng | raxml8)
+    module="tt_${kind}_pthreads"
+    case "${target}/${variant}" in
+    "${wasm}/plain") module="tt_${kind}" ;;
+    "${wasm}/mt") variant="mt-pthreads" ;;
+    *) variant="pthreads" ;;
     esac
     library="${module}"
     ;;

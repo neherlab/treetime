@@ -94,6 +94,28 @@ phylo-openmp-x86_64-pc-windows-gnullvm = "github:binarylandia/build_phylo"
 phylo-openmp-x86_64-unknown-linux-gnu = "github:binarylandia/build_phylo"
 phylo-openmp-x86_64-unknown-linux-musl = "github:binarylandia/build_phylo"
 phylo-openmp-x86_64-win7-windows-gnu = "github:binarylandia/build_phylo"
+phylo-raxml8-aarch64-apple-darwin = "github:binarylandia/build_phylo"
+phylo-raxml8-aarch64-pc-windows-gnullvm = "github:binarylandia/build_phylo"
+phylo-raxml8-aarch64-unknown-linux-gnu = "github:binarylandia/build_phylo"
+phylo-raxml8-aarch64-unknown-linux-musl = "github:binarylandia/build_phylo"
+phylo-raxml8-mt-wasm32-unknown-emscripten = "github:binarylandia/build_phylo"
+phylo-raxml8-wasm32-unknown-emscripten = "github:binarylandia/build_phylo"
+phylo-raxml8-x86_64-apple-darwin = "github:binarylandia/build_phylo"
+phylo-raxml8-x86_64-pc-windows-gnullvm = "github:binarylandia/build_phylo"
+phylo-raxml8-x86_64-unknown-linux-gnu = "github:binarylandia/build_phylo"
+phylo-raxml8-x86_64-unknown-linux-musl = "github:binarylandia/build_phylo"
+phylo-raxml8-x86_64-win7-windows-gnu = "github:binarylandia/build_phylo"
+phylo-raxmlng-aarch64-apple-darwin = "github:binarylandia/build_phylo"
+phylo-raxmlng-aarch64-pc-windows-gnullvm = "github:binarylandia/build_phylo"
+phylo-raxmlng-aarch64-unknown-linux-gnu = "github:binarylandia/build_phylo"
+phylo-raxmlng-aarch64-unknown-linux-musl = "github:binarylandia/build_phylo"
+phylo-raxmlng-mt-wasm32-unknown-emscripten = "github:binarylandia/build_phylo"
+phylo-raxmlng-wasm32-unknown-emscripten = "github:binarylandia/build_phylo"
+phylo-raxmlng-x86_64-apple-darwin = "github:binarylandia/build_phylo"
+phylo-raxmlng-x86_64-pc-windows-gnullvm = "github:binarylandia/build_phylo"
+phylo-raxmlng-x86_64-unknown-linux-gnu = "github:binarylandia/build_phylo"
+phylo-raxmlng-x86_64-unknown-linux-musl = "github:binarylandia/build_phylo"
+phylo-raxmlng-x86_64-win7-windows-gnu = "github:binarylandia/build_phylo"
 phylo-runtime-aarch64-apple-darwin = "github:binarylandia/build_phylo"
 phylo-runtime-aarch64-pc-windows-gnullvm = "github:binarylandia/build_phylo"
 phylo-runtime-aarch64-unknown-linux-gnu = "github:binarylandia/build_phylo"
@@ -105,6 +127,17 @@ phylo-runtime-x86_64-pc-windows-gnullvm = "github:binarylandia/build_phylo"
 phylo-runtime-x86_64-unknown-linux-gnu = "github:binarylandia/build_phylo"
 phylo-runtime-x86_64-unknown-linux-musl = "github:binarylandia/build_phylo"
 phylo-runtime-x86_64-win7-windows-gnu = "github:binarylandia/build_phylo"
+phylo-veryfasttree-aarch64-apple-darwin = "github:binarylandia/build_phylo"
+phylo-veryfasttree-aarch64-pc-windows-gnullvm = "github:binarylandia/build_phylo"
+phylo-veryfasttree-aarch64-unknown-linux-gnu = "github:binarylandia/build_phylo"
+phylo-veryfasttree-aarch64-unknown-linux-musl = "github:binarylandia/build_phylo"
+phylo-veryfasttree-mt-wasm32-unknown-emscripten = "github:binarylandia/build_phylo"
+phylo-veryfasttree-wasm32-unknown-emscripten = "github:binarylandia/build_phylo"
+phylo-veryfasttree-x86_64-apple-darwin = "github:binarylandia/build_phylo"
+phylo-veryfasttree-x86_64-pc-windows-gnullvm = "github:binarylandia/build_phylo"
+phylo-veryfasttree-x86_64-unknown-linux-gnu = "github:binarylandia/build_phylo"
+phylo-veryfasttree-x86_64-unknown-linux-musl = "github:binarylandia/build_phylo"
+phylo-veryfasttree-x86_64-win7-windows-gnu = "github:binarylandia/build_phylo"
 
 # clang, lld, and the LLVM binary tools. The pattern excludes the llvm-mingw
 # archive of the same release.
@@ -361,12 +394,13 @@ version_prefix = "openblas-"
 linux-x64 = { asset_pattern = "openblas-static-[0-9]*-x86_64-pc-windows-gnullvm-*.tar.xz" }
 
 # The tree-building libraries of binarylandia/build_phylo for every image
-# target: the OpenMP archives of CMAPLE, IQ-TREE, and FastTree, their static
-# runtimes, and the static LLVM libomp of each native target; the archives
-# without OpenMP and their runtime for the single-threaded WebAssembly module,
-# and the threaded OpenMP archives (mt-omp, with the libomp of Emscripten) and
-# the threaded runtime for the threaded module. Every entry names the
-# same release, the version that treetime-phylo-sys accepts
+# target: the OpenMP archives of CMAPLE, IQ-TREE, FastTree, and VeryFastTree,
+# the pthreads archives of RAxML-NG and RAxML 8, their static runtimes, and the
+# static LLVM libomp of each native target; the archives without OpenMP or
+# pthreads and their runtime for the single-threaded WebAssembly module, and the
+# threaded OpenMP and pthreads archives (mt-omp with the libomp of Emscripten,
+# and mt-pthreads) and the threaded runtime for the threaded module. Every entry
+# names the same release, the version that treetime-phylo-sys accepts
 # (packages/treetime-phylo-sys/build.rs).
 [tools.phylo-cmaple-aarch64-apple-darwin]
 version = "1-2026-12-10_16-59-31"
@@ -662,6 +696,160 @@ version_prefix = "phylo-"
 [tools.phylo-openmp-x86_64-win7-windows-gnu.platforms]
 linux-x64 = { asset_pattern = "openmp-static-[0-9]*-x86_64-win7-windows-gnu-*.tar.xz" }
 
+[tools.phylo-raxml8-aarch64-apple-darwin]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-raxml8-aarch64-apple-darwin.platforms]
+linux-x64 = { asset_pattern = "raxml8-static-pthreads-[0-9]*-aarch64-apple-darwin-*.tar.xz" }
+
+[tools.phylo-raxml8-aarch64-pc-windows-gnullvm]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-raxml8-aarch64-pc-windows-gnullvm.platforms]
+linux-x64 = { asset_pattern = "raxml8-static-pthreads-[0-9]*-aarch64-pc-windows-gnullvm-*.tar.xz" }
+
+[tools.phylo-raxml8-aarch64-unknown-linux-gnu]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-raxml8-aarch64-unknown-linux-gnu.platforms]
+linux-x64 = { asset_pattern = "raxml8-static-pthreads-[0-9]*-aarch64-unknown-linux-gnu-*.tar.xz" }
+
+[tools.phylo-raxml8-aarch64-unknown-linux-musl]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-raxml8-aarch64-unknown-linux-musl.platforms]
+linux-x64 = { asset_pattern = "raxml8-static-pthreads-[0-9]*-aarch64-unknown-linux-musl-*.tar.xz" }
+
+[tools.phylo-raxml8-mt-wasm32-unknown-emscripten]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-raxml8-mt-wasm32-unknown-emscripten.platforms]
+linux-x64 = { asset_pattern = "raxml8-static-mt-pthreads-[0-9]*-wasm32-unknown-emscripten.*.tar.xz" }
+
+[tools.phylo-raxml8-wasm32-unknown-emscripten]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-raxml8-wasm32-unknown-emscripten.platforms]
+linux-x64 = { asset_pattern = "raxml8-static-[0-9]*-wasm32-unknown-emscripten.*.tar.xz" }
+
+[tools.phylo-raxml8-x86_64-apple-darwin]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-raxml8-x86_64-apple-darwin.platforms]
+linux-x64 = { asset_pattern = "raxml8-static-pthreads-[0-9]*-x86_64-apple-darwin-*.tar.xz" }
+
+[tools.phylo-raxml8-x86_64-pc-windows-gnullvm]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-raxml8-x86_64-pc-windows-gnullvm.platforms]
+linux-x64 = { asset_pattern = "raxml8-static-pthreads-[0-9]*-x86_64-pc-windows-gnullvm-*.tar.xz" }
+
+[tools.phylo-raxml8-x86_64-unknown-linux-gnu]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-raxml8-x86_64-unknown-linux-gnu.platforms]
+linux-x64 = { asset_pattern = "raxml8-static-pthreads-[0-9]*-x86_64-unknown-linux-gnu-*.tar.xz" }
+
+[tools.phylo-raxml8-x86_64-unknown-linux-musl]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-raxml8-x86_64-unknown-linux-musl.platforms]
+linux-x64 = { asset_pattern = "raxml8-static-pthreads-[0-9]*-x86_64-unknown-linux-musl-*.tar.xz" }
+
+[tools.phylo-raxml8-x86_64-win7-windows-gnu]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-raxml8-x86_64-win7-windows-gnu.platforms]
+linux-x64 = { asset_pattern = "raxml8-static-pthreads-[0-9]*-x86_64-win7-windows-gnu-*.tar.xz" }
+
+[tools.phylo-raxmlng-aarch64-apple-darwin]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-raxmlng-aarch64-apple-darwin.platforms]
+linux-x64 = { asset_pattern = "raxmlng-static-pthreads-[0-9]*-aarch64-apple-darwin-*.tar.xz" }
+
+[tools.phylo-raxmlng-aarch64-pc-windows-gnullvm]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-raxmlng-aarch64-pc-windows-gnullvm.platforms]
+linux-x64 = { asset_pattern = "raxmlng-static-pthreads-[0-9]*-aarch64-pc-windows-gnullvm-*.tar.xz" }
+
+[tools.phylo-raxmlng-aarch64-unknown-linux-gnu]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-raxmlng-aarch64-unknown-linux-gnu.platforms]
+linux-x64 = { asset_pattern = "raxmlng-static-pthreads-[0-9]*-aarch64-unknown-linux-gnu-*.tar.xz" }
+
+[tools.phylo-raxmlng-aarch64-unknown-linux-musl]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-raxmlng-aarch64-unknown-linux-musl.platforms]
+linux-x64 = { asset_pattern = "raxmlng-static-pthreads-[0-9]*-aarch64-unknown-linux-musl-*.tar.xz" }
+
+[tools.phylo-raxmlng-mt-wasm32-unknown-emscripten]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-raxmlng-mt-wasm32-unknown-emscripten.platforms]
+linux-x64 = { asset_pattern = "raxmlng-static-mt-pthreads-[0-9]*-wasm32-unknown-emscripten.*.tar.xz" }
+
+[tools.phylo-raxmlng-wasm32-unknown-emscripten]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-raxmlng-wasm32-unknown-emscripten.platforms]
+linux-x64 = { asset_pattern = "raxmlng-static-[0-9]*-wasm32-unknown-emscripten.*.tar.xz" }
+
+[tools.phylo-raxmlng-x86_64-apple-darwin]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-raxmlng-x86_64-apple-darwin.platforms]
+linux-x64 = { asset_pattern = "raxmlng-static-pthreads-[0-9]*-x86_64-apple-darwin-*.tar.xz" }
+
+[tools.phylo-raxmlng-x86_64-pc-windows-gnullvm]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-raxmlng-x86_64-pc-windows-gnullvm.platforms]
+linux-x64 = { asset_pattern = "raxmlng-static-pthreads-[0-9]*-x86_64-pc-windows-gnullvm-*.tar.xz" }
+
+[tools.phylo-raxmlng-x86_64-unknown-linux-gnu]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-raxmlng-x86_64-unknown-linux-gnu.platforms]
+linux-x64 = { asset_pattern = "raxmlng-static-pthreads-[0-9]*-x86_64-unknown-linux-gnu-*.tar.xz" }
+
+[tools.phylo-raxmlng-x86_64-unknown-linux-musl]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-raxmlng-x86_64-unknown-linux-musl.platforms]
+linux-x64 = { asset_pattern = "raxmlng-static-pthreads-[0-9]*-x86_64-unknown-linux-musl-*.tar.xz" }
+
+[tools.phylo-raxmlng-x86_64-win7-windows-gnu]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-raxmlng-x86_64-win7-windows-gnu.platforms]
+linux-x64 = { asset_pattern = "raxmlng-static-pthreads-[0-9]*-x86_64-win7-windows-gnu-*.tar.xz" }
+
 [tools.phylo-runtime-aarch64-apple-darwin]
 version = "1-2026-12-10_16-59-31"
 version_prefix = "phylo-"
@@ -738,6 +926,83 @@ version_prefix = "phylo-"
 
 [tools.phylo-runtime-x86_64-win7-windows-gnu.platforms]
 linux-x64 = { asset_pattern = "phylo-runtime-static-x86_64-win7-windows-gnu-*.tar.xz" }
+
+[tools.phylo-veryfasttree-aarch64-apple-darwin]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-veryfasttree-aarch64-apple-darwin.platforms]
+linux-x64 = { asset_pattern = "veryfasttree-static-omp-[0-9]*-aarch64-apple-darwin-*.tar.xz" }
+
+[tools.phylo-veryfasttree-aarch64-pc-windows-gnullvm]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-veryfasttree-aarch64-pc-windows-gnullvm.platforms]
+linux-x64 = { asset_pattern = "veryfasttree-static-omp-[0-9]*-aarch64-pc-windows-gnullvm-*.tar.xz" }
+
+[tools.phylo-veryfasttree-aarch64-unknown-linux-gnu]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-veryfasttree-aarch64-unknown-linux-gnu.platforms]
+linux-x64 = { asset_pattern = "veryfasttree-static-omp-[0-9]*-aarch64-unknown-linux-gnu-*.tar.xz" }
+
+[tools.phylo-veryfasttree-aarch64-unknown-linux-musl]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-veryfasttree-aarch64-unknown-linux-musl.platforms]
+linux-x64 = { asset_pattern = "veryfasttree-static-omp-[0-9]*-aarch64-unknown-linux-musl-*.tar.xz" }
+
+[tools.phylo-veryfasttree-mt-wasm32-unknown-emscripten]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-veryfasttree-mt-wasm32-unknown-emscripten.platforms]
+linux-x64 = { asset_pattern = "veryfasttree-static-mt-omp-[0-9]*-wasm32-unknown-emscripten.*.tar.xz" }
+
+[tools.phylo-veryfasttree-wasm32-unknown-emscripten]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-veryfasttree-wasm32-unknown-emscripten.platforms]
+linux-x64 = { asset_pattern = "veryfasttree-static-[0-9]*-wasm32-unknown-emscripten.*.tar.xz" }
+
+[tools.phylo-veryfasttree-x86_64-apple-darwin]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-veryfasttree-x86_64-apple-darwin.platforms]
+linux-x64 = { asset_pattern = "veryfasttree-static-omp-[0-9]*-x86_64-apple-darwin-*.tar.xz" }
+
+[tools.phylo-veryfasttree-x86_64-pc-windows-gnullvm]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-veryfasttree-x86_64-pc-windows-gnullvm.platforms]
+linux-x64 = { asset_pattern = "veryfasttree-static-omp-[0-9]*-x86_64-pc-windows-gnullvm-*.tar.xz" }
+
+[tools.phylo-veryfasttree-x86_64-unknown-linux-gnu]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-veryfasttree-x86_64-unknown-linux-gnu.platforms]
+linux-x64 = { asset_pattern = "veryfasttree-static-omp-[0-9]*-x86_64-unknown-linux-gnu-*.tar.xz" }
+
+[tools.phylo-veryfasttree-x86_64-unknown-linux-musl]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-veryfasttree-x86_64-unknown-linux-musl.platforms]
+linux-x64 = { asset_pattern = "veryfasttree-static-omp-[0-9]*-x86_64-unknown-linux-musl-*.tar.xz" }
+
+[tools.phylo-veryfasttree-x86_64-win7-windows-gnu]
+version = "1-2026-12-10_16-59-31"
+version_prefix = "phylo-"
+
+[tools.phylo-veryfasttree-x86_64-win7-windows-gnu.platforms]
+linux-x64 = { asset_pattern = "veryfasttree-static-omp-[0-9]*-x86_64-win7-windows-gnu-*.tar.xz" }
 
 [tools.liblzma-x86_64-unknown-linux-gnu]
 version = "2026-10-27_19-17-50"
