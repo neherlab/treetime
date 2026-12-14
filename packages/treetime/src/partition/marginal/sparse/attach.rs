@@ -27,6 +27,7 @@ use eyre::Report;
 use itertools::{EitherOrBoth, Itertools, izip};
 use ndarray::{Array1, Array2, ArrayView2};
 use std::collections::BTreeMap;
+use std::ops::Range;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::node::GraphNodeKey;
@@ -74,6 +75,7 @@ pub(crate) fn optimize_insertion(
   frame: GraphNodeKey,
   insertions: &[Insertion<'_>],
   lengths: AttachLengths,
+  arms: Range<usize>,
 ) -> Result<(AttachLengths, LogLh), Report> {
   let total_length = parts.iter().map(|part| part.partition.length).sum();
   let tables = izip!(parts, insertions)
@@ -81,7 +83,7 @@ pub(crate) fn optimize_insertion(
     .collect::<Result<Vec<_>, Report>>()?;
   let mut lengths = lengths;
   for _ in 0..INSERTION_ROUNDS {
-    for arm in 0..3 {
+    for arm in arms.clone() {
       let contributions = izip!(parts, &tables)
         .map(|(part, table)| table.arm_contribution(&part.gtr, &insertion_matrices(part, lengths), arm))
         .collect_vec();
