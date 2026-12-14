@@ -1,6 +1,7 @@
 use crate::alphabet::alphabet::{Alphabet, AlphabetName};
 use crate::build::error::{MIN_SEQUENCES, TreeBuildError};
-use crate::build::library::{LibraryRun, LibraryTree, build_with_library};
+use crate::build::library::{ExpectedTips, LibraryRun, LibraryTree, build_with_library};
+use crate::build::library_params::raxml_ng::{RaxmlNgDuplicates, RaxmlNgUndetermined};
 use crate::build::method::{MethodArgs, MethodParams, ResolvedMethod, available_methods};
 use crate::build::params::InvalidBuildParam;
 use crate::build::pipeline::{BuildStats, NativeTree, build_native_nj, build_native_parsimony};
@@ -181,6 +182,7 @@ fn run_method(
     method: params.method(),
     library,
     input,
+    expected_tips: expected_tips(&params),
     seed,
   };
   let LibraryTree {
@@ -201,6 +203,19 @@ fn run_method(
       threads,
     },
   })
+}
+
+fn expected_tips(params: &MethodParams) -> ExpectedTips {
+  if matches!(
+    params,
+    MethodParams::RaxmlNg { parameters }
+      if parameters.undetermined_sequences == RaxmlNgUndetermined::Remove
+        || parameters.duplicate_sequences == RaxmlNgDuplicates::Remove
+  ) {
+    ExpectedTips::Subset
+  } else {
+    ExpectedTips::All
+  }
 }
 
 fn invalid_params(error: InvalidBuildParam) -> OperationError {

@@ -43,6 +43,7 @@ pub(crate) fn build_with_library(
       options,
       outgroup,
     },
+    expected_tips,
     seed,
   } = run;
   let options = chain!(options, outgroup_options(outgroup, names)?).collect_vec();
@@ -79,7 +80,7 @@ pub(crate) fn build_with_library(
       requested
     );
   }
-  let tree = library_tree(&newick, names).map_err(|report| {
+  let tree = library_tree(&newick, names, expected_tips).map_err(|report| {
     OperationError::InferenceFailed(report.wrap_err(format!("When reading the tree that {} built", library.name())))
   })?;
   Ok(LibraryTree {
@@ -95,7 +96,14 @@ pub(crate) struct LibraryRun {
   pub(crate) method: BuildMethod,
   pub(crate) library: Library,
   pub(crate) input: LibraryInput,
+  pub(crate) expected_tips: ExpectedTips,
   pub(crate) seed: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ExpectedTips {
+  All,
+  Subset,
 }
 
 #[derive(Debug)]
@@ -160,7 +168,7 @@ fn library_error(method: BuildMethod, error: BuildError, names: &[String]) -> Op
   }
 }
 
-fn library_tree(newick: &str, names: &[String]) -> Result<NwkParse, Report> {
+fn library_tree(newick: &str, names: &[String], expected_tips: ExpectedTips) -> Result<NwkParse, Report> {
   let NwkParse {
     graph,
     names: node_names,
@@ -172,11 +180,15 @@ fn library_tree(newick: &str, names: &[String]) -> Result<NwkParse, Report> {
     .get_leaves()
     .map(|leaf| {
       let key = leaf.key();
-      tip_index(&node_names[key], names.len()).map(|index| (index, key))
+      tip_index(node_names.pairing_name(key), names.len()).map(|index| (index, key))
     })
     .try_collect()?;
   let leaves = graph.get_leaves().count();
-  if tips.len() != names.len() || leaves != names.len() {
+  let invalid_tips = match expected_tips {
+    ExpectedTips::All => tips.len() != names.len() || leaves != names.len(),
+    ExpectedTips::Subset => leaves == 0 || tips.len() != leaves,
+  };
+  if invalid_tips {
     return Err(make_report!(
       "The tree has {} with {} distinct sequence names, but the alignment has {}",
       counted(leaves, "tip"),
@@ -203,7 +215,11 @@ fn library_tree(newick: &str, names: &[String]) -> Result<NwkParse, Report> {
     names,
     unnamed_nodes,
     duplicate_names,
-  } = NodeNames::from_input(input_names, &graph)?;
+  } = if leaves < names.len() {
+    NodeNames::from_input_with_reserved(input_names, &graph, names)?
+  } else {
+    NodeNames::from_input(input_names, &graph)?
+  };
   Ok(NwkParse {
     graph,
     names,
@@ -258,13 +274,15 @@ impl Callbacks for LibraryCallbacks<'_> {
 
 #[cfg(test)]
 mod tests {
-  use super::outgroup_options;
+  use super::{ExpectedTips, library_tree, outgroup_options};
   use crate::build::library_params::input::LibraryOutgroup;
   use crate::error::OperationError;
-  use crate::vec_of_owned;
+  use crate::{o, vec_of_owned};
   use eyre::Report;
+  use maplit::{btreemap, btreeset};
   use pretty_assertions::assert_eq;
   use rstest::rstest;
+  use std::collections::{BTreeMap, BTreeSet};
   use treetime_utils::{assert_error, make_report};
 
   #[rustfmt::skip]
@@ -307,5 +325,86 @@ mod tests {
       actual,
       "The outgroup names the sample 'missing', which is not in the alignment"
     );
+  }
+
+  #[test]
+  fn test_library_tree_accepts_subset_with_index_gaps_and_reserves_removed_names() -> Result<(), Report> {
+    let names = vec_of_owned![
+      "NODE_0000000",
+      "sample one",
+      "c,3;[d]|e",
+      "NODE_0000002",
+      "f'g\"h",
+      "hCoV-19/A (2):x"
+    ];
+    let parsed = library_tree(
+      "((t1:0.1,t2:0.2):0.3,(t4:0.4,t5:0.5):0.6);",
+      &names,
+      ExpectedTips::Subset,
+    )?;
+
+    let tips: BTreeMap<String, Option<f64>> = parsed
+      .graph
+      .get_leaves()
+      .map(|leaf| {
+        let key = leaf.key();
+        let edge = leaf.inbound()[0];
+        (parsed.names[key].to_owned(), parsed.branch_lengths[edge])
+      })
+      .collect();
+    let internal: BTreeSet<String> = parsed
+      .graph
+      .get_internal_nodes()
+      .map(|node| parsed.names[node.key()].to_owned())
+      .collect();
+
+    assert_eq!(
+      btreemap! {
+        o!("sample one") => Some(0.1),
+        o!("c,3;[d]|e") => Some(0.2),
+        o!("f'g\"h") => Some(0.4),
+        o!("hCoV-19/A (2):x") => Some(0.5),
+      },
+      tips
+    );
+    assert_eq!(
+      btreeset! { o!("NODE_0000001"), o!("NODE_0000003"), o!("NODE_0000004") },
+      internal
+    );
+    Ok(())
+  }
+
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::subset_rejected_when_all_expected(
+    "((t1:0.1,t2:0.2):0.3,(t4:0.4,t5:0.5):0.6);",
+    ExpectedTips::All,
+    "The tree has 4 tips with 4 distinct sequence names, but the alignment has 6 sequences"
+  )]
+  #[case::duplicate_tip_rejected_in_subset_mode(
+    "((t1:0.1,t1:0.2):0.3,(t4:0.4,t5:0.5):0.6);",
+    ExpectedTips::Subset,
+    "The tree has 4 tips with 3 distinct sequence names, but the alignment has 6 sequences"
+  )]
+  #[case::unknown_tip_rejected_in_subset_mode(
+    "((t1:0.1,t6:0.2):0.3,(t4:0.4,t5:0.5):0.6);",
+    ExpectedTips::Subset,
+    "The tree has the tip 't6', which names no sequence of the alignment"
+  )]
+  #[trace]
+  fn test_library_tree_rejects_invalid_tip_sets(
+    #[case] newick: &str,
+    #[case] expected_tips: ExpectedTips,
+    #[case] expected_error: &str,
+  ) {
+    let names = vec_of_owned![
+      "NODE_0000000",
+      "sample one",
+      "c,3;[d]|e",
+      "NODE_0000002",
+      "f'g\"h",
+      "hCoV-19/A (2):x"
+    ];
+    assert_error!(library_tree(newick, &names, expected_tips), expected_error);
   }
 }

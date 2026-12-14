@@ -142,6 +142,45 @@ mod tests {
     Ok(())
   }
 
+  #[test]
+  fn test_node_names_from_input_with_reserved_skips_reserved_names() -> Result<(), Report> {
+    let graph = tree()?;
+    let input = keymap! {
+      GraphNodeKey(2) => Some(o!("A")),
+      GraphNodeKey(3) => Some(o!("B")),
+      GraphNodeKey(5) => Some(o!("C")),
+    };
+    let reserved = vec_of_owned!["NODE_0000000", "NODE_0000002", "A", "B", "C"];
+
+    let names = NodeNames::from_input_with_reserved(input, &graph, &reserved)?.names;
+
+    assert_eq!(
+      vec_of_owned!["NODE_0000001", "NODE_0000003", "A", "B", "NODE_0000004", "C"],
+      names_by_key(&graph, &names)
+    );
+    Ok(())
+  }
+
+  #[test]
+  fn test_node_names_reserve_skips_reserved_names_for_new_nodes() -> Result<(), Report> {
+    let graph = tree()?;
+    let input = keymap! {
+      GraphNodeKey(0) => Some(o!("NODE_0000001")),
+      GraphNodeKey(1) => Some(o!("NODE_0000002")),
+      GraphNodeKey(2) => Some(o!("A")),
+      GraphNodeKey(3) => Some(o!("B")),
+      GraphNodeKey(4) => Some(o!("NODE_0000003")),
+      GraphNodeKey(5) => Some(o!("C")),
+    };
+    let mut names = NodeNames::from_input(input, &graph)?.names;
+    names.reserve(["NODE_0000000"]);
+
+    names.name_new_node(GraphNodeKey(6));
+
+    assert_eq!("NODE_0000004", &names[GraphNodeKey(6)]);
+    Ok(())
+  }
+
   mod helpers {
     use crate::__tests__::test_graph_support::tests::helpers::graph_from_parents;
     use crate::graph::Graph;

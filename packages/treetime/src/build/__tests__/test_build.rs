@@ -6,6 +6,7 @@ mod tests {
   use crate::build::library_params::cmaple::CmapleArgs;
   use crate::build::library_params::fasttree::FasttreeArgs;
   use crate::build::library_params::iqtree::IqtreeArgs;
+  use crate::build::library_params::raxml_ng::{RaxmlNgArgs, RaxmlNgDuplicates, RaxmlNgPreset, RaxmlNgUndetermined};
   use crate::build::method::{MethodArgs, MethodParams};
   use crate::build::monitor::Phase;
   use crate::build::nj::neighbor_joining;
@@ -208,6 +209,90 @@ mod tests {
     let pair = |a: usize, b: usize| btreeset! {names[a].clone(), names[b].clone()};
     let expected = if method.capability().available {
       Ok(btreeset! {pair(0, 1), pair(2, 3)})
+    } else {
+      Err(method)
+    };
+    assert_eq!(expected, actual);
+    Ok(())
+  }
+
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::undetermined_remove(
+    RaxmlNgArgs {
+      preset: Some(RaxmlNgPreset::Fast),
+      undetermined_sequences: Some(RaxmlNgUndetermined::Remove),
+      ..RaxmlNgArgs::default()
+    },
+    "NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN",
+    vec!["sample one", "hCoV-19/A (2):x", "c,3;[d]|e", "f'g\"h"]
+  )]
+  #[case::duplicate_remove(
+    RaxmlNgArgs {
+      preset: Some(RaxmlNgPreset::Fast),
+      duplicate_sequences: Some(RaxmlNgDuplicates::Remove),
+      ..RaxmlNgArgs::default()
+    },
+    "GTACCGCAACGTTGCAACGTCGCAACGTTGCAACGTTGCA",
+    vec!["sample one", "hCoV-19/A (2):x", "c,3;[d]|e", "f'g\"h"]
+  )]
+  #[case::duplicate_regraft_control(
+    RaxmlNgArgs {
+      preset: Some(RaxmlNgPreset::Fast),
+      duplicate_sequences: Some(RaxmlNgDuplicates::Regraft),
+      ..RaxmlNgArgs::default()
+    },
+    "GTACCGCAACGTTGCAACGTCGCAACGTTGCAACGTTGCA",
+    vec!["sample one", "hCoV-19/A (2):x", "NODE_0000000", "c,3;[d]|e", "f'g\"h"]
+  )]
+  #[trace]
+  fn test_raxml_ng_remove_returns_retained_tips_and_skips_removed_internal_name(
+    #[case] args: RaxmlNgArgs,
+    #[case] middle_seq: &str,
+    #[case] expected_tips: Vec<&str>,
+  ) -> Result<(), Report> {
+    let names = vec_of_owned!["sample one", "hCoV-19/A (2):x", "NODE_0000000", "c,3;[d]|e", "f'g\"h"];
+    #[rustfmt::skip]
+    let seqs = [
+      "GTACCGCAACGTTGCAACGTCGCAACGTTGCAACGTTGCA",
+      "GTACCGCAACGTTGCAACGTTATAACGTTGCAACGTTGCA",
+      middle_seq,
+      "ACGTTGCAACACCATAACGTTGCGGTATTGCAACGTTGCA",
+      "ACGTTGCAACACCATAACGTTGCAACGCCATGGTGTTGCA",
+    ]
+    .map(Seq::try_from_str)
+    .into_iter()
+    .collect::<Result<Vec<_>, _>>()?;
+    let method_args = MethodArgs::RaxmlNg(Box::new(args));
+    let method = method_args.method();
+    let request = TreeBuildRequest {
+      names: &names,
+      seqs: &seqs,
+      alphabet: &Alphabet::default(),
+      method: method_args,
+      seed: 1,
+    };
+    let actual = match build_tree(request, &NoopCancel, &NoopProgress, &NoopProgress) {
+      Ok(built) => Ok((
+        built
+          .tree
+          .graph
+          .get_leaves()
+          .map(|leaf| built.tree.names[leaf.key()].to_owned())
+          .collect::<BTreeSet<_>>(),
+        built
+          .tree
+          .graph
+          .get_internal_nodes()
+          .any(|node| &built.tree.names[node.key()] == "NODE_0000000"),
+      )),
+      Err(error) => match error.into_report().downcast::<TreeBuildError>()? {
+        TreeBuildError::Unavailable { method, .. } => Err(method),
+        other => return Err(Report::new(other)),
+      },
+    };
+    let expected = if method.capability().available {
+      Ok((expected_tips.into_iter().map(str::to_owned).collect(), false))
     } else {
       Err(method)
     };

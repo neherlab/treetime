@@ -15,7 +15,15 @@ pub struct NodeNames {
 }
 
 impl NodeNames {
-  pub fn from_input(mut input: NodeMap<Option<String>>, graph: &Graph) -> Result<InputNodeNames, Report> {
+  pub fn from_input(input: NodeMap<Option<String>>, graph: &Graph) -> Result<InputNodeNames, Report> {
+    Self::from_input_with_reserved(input, graph, &[])
+  }
+
+  pub fn from_input_with_reserved(
+    mut input: NodeMap<Option<String>>,
+    graph: &Graph,
+    reserved: &[String],
+  ) -> Result<InputNodeNames, Report> {
     let named: Vec<(GraphNodeKey, String)> = graph
       .get_nodes()
       .filter_map(|node| {
@@ -31,6 +39,7 @@ impl NodeNames {
       in_use: named.iter().map(|(_, name)| name.clone()).collect(),
       next_number: 0,
     };
+    names.reserve(reserved.iter().map(String::as_str));
     let mut next_occurrence: BTreeMap<&str, usize> = BTreeMap::new();
     for (key, name) in &named {
       let Some(occurrence) = next_occurrence.get_mut(name.as_str()) else {
@@ -66,6 +75,14 @@ impl NodeNames {
       unnamed_nodes,
       duplicate_names,
     })
+  }
+
+  pub fn reserve<'a>(&mut self, reserved: impl IntoIterator<Item = &'a str>) {
+    for name in reserved {
+      if !self.in_use.contains(name) {
+        self.in_use.insert(name.to_owned());
+      }
+    }
   }
 
   pub fn name_new_node(&mut self, key: GraphNodeKey) {
