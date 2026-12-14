@@ -18,12 +18,17 @@ use treetime_utils::interval::range_difference::range_difference;
 
 /// The Fitch sequence of a node from that of its parent `seq`: the substitutions and then the indels of its edge
 /// applied, and its unknown sites outside its gaps set to unknown
-pub(crate) fn parsimony_seq(
-  mut seq: Seq,
-  edge_obs: &SparseEdgeObs,
-  node_obs: &SparseNodeObs,
-  alphabet: &Alphabet,
-) -> Seq {
+pub(crate) fn parsimony_seq(seq: Seq, edge_obs: &SparseEdgeObs, node_obs: &SparseNodeObs, alphabet: &Alphabet) -> Seq {
+  let mut seq = apply_edge_events(seq, edge_obs, alphabet);
+  for r in range_difference(&node_obs.unknown, &node_obs.gaps) {
+    seq[r.0..r.1].fill(alphabet.unknown());
+  }
+  seq
+}
+
+/// The sequence of the child of an edge from that of its parent `seq`: the substitutions and then the indels of the
+/// edge applied
+pub(crate) fn apply_edge_events(mut seq: Seq, edge_obs: &SparseEdgeObs, alphabet: &Alphabet) -> Seq {
   for sub in edge_obs.fitch_subs() {
     seq[sub.pos()] = sub.qry();
   }
@@ -35,11 +40,6 @@ pub(crate) fn parsimony_seq(
       seq[indel.range.0..indel.range.1].copy_from_slice(&indel.seq);
     }
   }
-
-  for r in range_difference(&node_obs.unknown, &node_obs.gaps) {
-    seq[r.0..r.1].fill(alphabet.unknown());
-  }
-
   seq
 }
 

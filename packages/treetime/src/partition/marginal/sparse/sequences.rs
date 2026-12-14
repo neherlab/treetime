@@ -1,6 +1,6 @@
 use crate::cancel::Cancel;
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
-use crate::partition::marginal::sparse::reconstruct::parsimony_seq;
+use crate::partition::marginal::sparse::reconstruct::apply_edge_events;
 use crate::partition::storage::sparse::{SparseEdgeObs, SparseNodeState};
 use eyre::Report;
 use std::sync::Arc;
@@ -27,8 +27,9 @@ pub(crate) fn fitch_node_sequences(
 }
 
 /// The Fitch sequence of node `key`: its own sequence if it is a root or a leaf with a sequence of its own, and else
-/// that of its parent with the events of its edge applied, replayed from the nearest such node up its path. A leaf
-/// keeps its observation: every site it has no data at is unknown, also where its parent's gap reaches it.
+/// that of its parent with the events of its edge applied, replayed from the nearest such node up its path. An internal
+/// node so carries the state it inherits also where no child has data; a leaf keeps its observation: every site it has
+/// no data at is unknown, also where its parent's gap reaches it.
 pub(crate) fn fitch_sequence(
   partition: &PartitionMarginalSparse,
   schedule: &GraphSchedule<'_>,
@@ -60,12 +61,11 @@ pub(crate) fn fitch_sequence(
   }
   let no_events = SparseEdgeObs::default();
   let mut sequence = path.iter().rev().try_fold((*base).clone(), |sequence, &(key, edge)| {
-    let obs = partition
-      .obs_nodes
-      .get(key)
-      .ok_or_else(|| make_internal_report!("Node {key} has no sequence observation"))?;
+    if !partition.obs_nodes.contains_key(key) {
+      return Err(make_internal_report!("Node {key} has no sequence observation"));
+    }
     let edge_obs = partition.obs_edges.get(edge).unwrap_or(&no_events);
-    Ok::<_, Report>(parsimony_seq(sequence, edge_obs, obs, &partition.alphabet))
+    Ok::<_, Report>(apply_edge_events(sequence, edge_obs, &partition.alphabet))
   })?;
   if is_leaf(key) {
     for &(start, end) in &partition.obs_nodes[&key].unknown {

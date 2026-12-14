@@ -53,7 +53,8 @@ impl NodeSeq for Seq {
   }
 }
 
-/// The node states of a partition as `fn fitch_node_sequences()` builds them, read along the path to the root.
+/// The node states of a partition as the marginal passes read them, along the path to the root: those of
+/// `fn fitch_node_sequences()`, except that an internal node is unknown where none of its children has data.
 ///
 /// A node keeps an explicit sequence if it is the root of the partition, or a leaf with a sequence of its own. Any
 /// other node takes the sequence of its parent with the Fitch substitutions and then the indels of its edge applied,
