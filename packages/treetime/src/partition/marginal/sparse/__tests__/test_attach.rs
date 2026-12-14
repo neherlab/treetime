@@ -26,10 +26,8 @@ mod tests {
 
   const NAMES: [&str; 7] = ["A", "B", "C", "D", "E", "F", "G"];
 
-  /// The tree that holds the subtree at its original place
   const TREE: &str = "(((A:0.1,B:0.2)AB:0.1,(C:0.15,(D:0.1,E:0.2)DE:0.05)CDE:0.1)X:0.05,(F:0.3,G:0.1)FG:0.2)root;";
 
-  /// Sequences of A to G
   type Case = [&'static str; 7];
 
   #[rustfmt::skip]
@@ -77,7 +75,6 @@ mod tests {
     let tree = Tree::new(TREE, case)?;
     let (expected, parts) = split.reconstruct(&tree, &tree.branch_lengths)?;
     let lengths = branch_lengths_or_zero(&tree.branch_lengths);
-    // The insertion combines messages of three folded passes
     let accuracy = 3.0 * split.accuracy(case)?;
 
     let mut reattached = 0;
@@ -144,7 +141,6 @@ mod tests {
         }
         let other = Tree::new(&regrafted_newick(&tree, &lengths, pruned, &regraft)?, case)?;
         let (expected, _) = split.reconstruct(&other, &other.branch_lengths)?;
-        // Each step of the walk combines folded messages once more
         let epsilon = 1e-9 + (regraft.radius + 3).to_f64_exact() * accuracy;
         pretty_assert_abs_diff_eq!(expected, regraft.log_lh, epsilon = epsilon);
         regrafted += 1;
@@ -201,8 +197,6 @@ mod tests {
   fn test_walk_over_partitions_of_one_model_equals_the_walk_over_the_whole(
     #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
   ) -> Result<(), Report> {
-    // Sites are independent, so dividing them into partitions under one model leaves every likelihood and every
-    // optimal length as it is, up to the fold of each partition
     let tree = Tree::new(TREE, case)?;
     let (whole_log_lh, whole) = Split::Whole.reconstruct(&tree, &tree.branch_lengths)?;
     let (split_log_lh, split) = Split::CodonPositionsOneModel.reconstruct(&tree, &tree.branch_lengths)?;
@@ -227,8 +221,6 @@ mod tests {
         pretty_assert_abs_diff_eq!(expected.log_lh, actual.log_lh, epsilon = epsilon);
         compared += 1;
       }
-      // The same best places, equally good at their optimised lengths; a length on which the likelihood is flat (near
-      // zero, or an arm without data) may differ
       assert_eq!(expected.optimized.len(), actual.optimized.len());
       for (expected, actual) in izip!(&expected.optimized, &actual.optimized) {
         assert_eq!(expected.edge, actual.edge);
@@ -278,7 +270,6 @@ mod tests {
     Ok(())
   }
 
-  /// Newick of `tree` with the subtree below `pruned` moved to the place and lengths of `regraft`
   fn regrafted_newick(
     tree: &Tree,
     lengths: &EdgeMap<f64>,
@@ -296,11 +287,9 @@ mod tests {
         let graph = &self.tree.graph;
         graph.children_keys_of(graph.get_node(node).unwrap()).collect_vec()
       }
-      /// The subtree of `node`, entered by `edge` of `length`
       fn edge(&self, node: GraphNodeKey, edge: GraphEdgeKey, length: f64) -> String {
         let (parent, subtree) = self.tree.graph.edge_endpoints(self.pruned).unwrap();
         if node == parent {
-          // The pruned node's other child takes its place, joined by both edges
           let (sibling, sibling_edge) = self
             .children(parent)
             .into_iter()
@@ -352,19 +341,14 @@ mod tests {
     ))
   }
 
-  /// How the sites of a case are divided into partitions, each with its own model
   #[derive(Clone, Copy, Debug)]
   enum Split {
-    /// One partition under the non-uniform GTR
     Whole,
-    /// Codon positions 1 and 2 under the non-uniform GTR, and position 3 under JC69 at 2.5 times the rate
     CodonPositions,
-    /// Codon positions 1 and 2, and position 3, both under the non-uniform GTR
     CodonPositionsOneModel,
   }
 
   impl Split {
-    /// The sites and the model of each partition
     fn parts(self) -> Result<Vec<(fn(usize) -> bool, GTR)>, Report> {
       Ok(match self {
         Self::Whole => vec![(|_| true, make_nonuniform_gtr()?)],
@@ -385,7 +369,6 @@ mod tests {
       })
     }
 
-    /// The sparse reconstruction of each partition on `tree` at `branch_lengths`, and their summed log-likelihood
     fn reconstruct(
       self,
       tree: &Tree,
@@ -402,7 +385,6 @@ mod tests {
       Ok((total, parts))
     }
 
-    /// The accuracy of the sparse log-likelihood of `case`, summed over the partitions
     fn accuracy(self, case: Case) -> Result<f64, Report> {
       let records = Tree::new(TREE, case)?.aln;
       Ok(
@@ -418,7 +400,6 @@ mod tests {
     }
   }
 
-  /// The columns of `record` at the positions `sites` selects
   fn columns(record: &AlignmentRecord, sites: fn(usize) -> bool) -> AlignmentRecord {
     let seq = record
       .seq

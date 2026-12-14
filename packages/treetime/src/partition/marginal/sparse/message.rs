@@ -19,10 +19,7 @@ use treetime_utils::array::softmax_with_log_norm::softmax_with_log_norm_inplace;
 use treetime_utils::cast::ToF64Exact;
 use treetime_utils::interval::range::range_contains;
 
-/// A site is stored implicitly when every entry of its profile matches the shared profile of its state to this
-/// relative tolerance, so that division by another message, as the forward pass does, keeps the error relative
 pub(crate) const FOLD_RELATIVE_TOL: f64 = 1e-3;
-/// Probabilities below this floor are not compared relatively: their relative error is rounding noise
 pub(crate) const FOLD_FLOOR: f64 = 1e-12;
 
 pub(crate) fn combine_messages(
@@ -122,7 +119,6 @@ pub(crate) fn combine_messages(
   }
 
   if let Some(GroupInputs { sequence, specs }) = groups {
-    // The sites evaluated one by one count apart in the log-likelihood; only those kept as variable leave the group
     let evaluated = sites.iter().map(|(pos, _, _)| pos).collect::<Vec<_>>();
     let listed = seq_dis.variable.keys().copied().collect::<Vec<_>>();
     for spec in specs {
@@ -142,7 +138,6 @@ pub(crate) fn combine_messages(
           (dis, log_norm)
         })
         .collect_vec();
-      // A group folds into the default profiles only where it matches them, as a single site does
       let keep = spec.keep
         || izip!(&profiles, &shared, &counts)
           .any(|((dis, _), shared, &count)| count > 0 && !is_close_profile(dis, &shared.dis));
@@ -177,39 +172,26 @@ pub(crate) fn combine_messages(
   Ok(seq_dis)
 }
 
-/// Where the factor of one message at the sites of a group comes from
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Factor {
-  /// The message has no data at these sites
   Missing,
   Default,
-  /// The partial group of this index of the message
   Group(usize),
 }
 
-/// Unlisted sites that do not take the product of the default profiles of the messages
 #[derive(Clone, Debug)]
 pub(crate) struct GroupSpec {
   pub(crate) ranges: Vec<(usize, usize)>,
   pub(crate) factors: SmallVec<[Factor; 4]>,
-  /// The sites keep their own profile as a partial group of the result even where it matches the default profiles;
-  /// otherwise they do so only where it does not, and else count with their own product in the log-likelihood and
-  /// are stored with the default profile of their state
   pub(crate) keep: bool,
 }
 
 #[derive(Clone, Copy)]
 pub(crate) struct GroupInputs<'a> {
-  /// The sequence of the node, whose states count the sites of each group
   pub(crate) sequence: &'a dyn NodeSeq,
   pub(crate) specs: &'a [GroupSpec],
 }
 
-/// The groups of sites where the messages differ from their defaults: where a message has no data (the `missing`
-/// ranges of each message) or where it has a partial group. Sites in `exclude` belong to no group. A group is kept
-/// whatever its profile when it is a partial group of a message whose groups are kept; every other group, also one
-/// where a message has no data, is kept only where its profile leaves the fold tolerance of the default profiles.
-/// Where no message has data, the group takes the initial profile (the prior, or uniform).
 pub(crate) fn group_specs(
   messages: &[&SparseSeqDistribution],
   missing: &[&[(usize, usize)]],
@@ -271,7 +253,6 @@ pub(crate) fn group_specs(
   specs
 }
 
-/// Number of sites of each canonical state of the sequence in the ranges, without the listed sites
 pub(crate) fn count_states(
   alphabet: &Alphabet,
   sequence: &Seq,

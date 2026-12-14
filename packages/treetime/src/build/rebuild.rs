@@ -103,7 +103,6 @@ pub(crate) fn rebuild_round(
   Ok(stats)
 }
 
-/// Rebuild the subtree around `center`, with `queries` encoded against `reference`, the reference of `mat`
 pub(crate) fn rebuild_at(
   mat: &mut Mat,
   queries: &[Query],

@@ -16,14 +16,10 @@ use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::node::GraphNodeKey;
 use treetime_primitives::{AsciiChar, Seq};
 
-/// The Fitch sequence of a node from that of its parent `seq`: the substitutions and then the indels of its edge
-/// applied, and its unknown sites set to unknown
 pub(crate) fn parsimony_seq(seq: Seq, edge_obs: &SparseEdgeObs, node_obs: &SparseNodeObs, alphabet: &Alphabet) -> Seq {
   mark_unknown(apply_edge_events(seq, edge_obs, alphabet), node_obs, alphabet)
 }
 
-/// The sequence `seq` of a node with every site where it has no data set to unknown, also over its gaps: the
-/// observation of a leaf, and the sequence of an internal node as the Fitch pass counts it and the marginal passes read it
 pub(crate) fn mark_unknown(mut seq: Seq, node_obs: &SparseNodeObs, alphabet: &Alphabet) -> Seq {
   for &(start, end) in &node_obs.unknown {
     seq[start..end].fill(alphabet.unknown());
@@ -31,8 +27,6 @@ pub(crate) fn mark_unknown(mut seq: Seq, node_obs: &SparseNodeObs, alphabet: &Al
   seq
 }
 
-/// The sequence of the child of an edge from that of its parent `seq`: the substitutions and then the indels of the
-/// edge applied
 pub(crate) fn apply_edge_events(mut seq: Seq, edge_obs: &SparseEdgeObs, alphabet: &Alphabet) -> Seq {
   for sub in edge_obs.fitch_subs() {
     seq[sub.pos()] = sub.qry();
@@ -48,7 +42,6 @@ pub(crate) fn apply_edge_events(mut seq: Seq, edge_obs: &SparseEdgeObs, alphabet
   seq
 }
 
-/// The most likely sequence of an internal node whose Fitch sequence is `sequence`
 pub(crate) fn map_seq(node: &SparseNodeState, sequence: &Seq, alphabet: &Alphabet) -> Seq {
   map_seq_sampled(node, sequence, alphabet, &mut Resolve::Argmax)
 }
@@ -125,8 +118,6 @@ fn explicit_states<'a>(
     })
 }
 
-/// The sequence of a leaf whose Fitch sequence is `sequence`, with its ambiguous sites and, if `impute`, its missing
-/// sites imputed from the message of its parent
 pub(crate) fn reconstruct_leaf_sequence(
   sequence: &Seq,
   node_obs: &SparseNodeObs,
@@ -171,7 +162,6 @@ pub(crate) fn internal_ambiguity(
       .map(|code| (pos, code))
     })
     .collect();
-  // The codes of the shared profiles, by state: of the default profiles and of each partial group
   let codes = |profiles: &FixedProfiles| -> BTreeMap<AsciiChar, AsciiChar> {
     profiles
       .iter()
@@ -236,7 +226,6 @@ pub(crate) fn impute_state(observed: AsciiChar, pos: usize, down: &LeafDown<'_>,
     .map_or(observed, |idx| alphabet.char(idx))
 }
 
-/// The messages from the parents of the leaves, from which a leaf's missing sites are imputed
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct LeafDowns<'a> {
   pub(crate) forward: &'a EdgeMap<SparseEdgeForward>,
@@ -244,7 +233,6 @@ pub(crate) struct LeafDowns<'a> {
 }
 
 impl<'a> LeafDowns<'a> {
-  /// The message down `edge_key` from its parent `parent_key`, whose Fitch sequence is `parent_sequence`
   pub(crate) fn down<'s>(
     self,
     (edge_key, leaf_key): (GraphEdgeKey, GraphNodeKey),
@@ -263,8 +251,6 @@ impl<'a> LeafDowns<'a> {
   }
 }
 
-/// The message from the parent of a leaf, the leaf's posteriors where it has no data, and the parent's state and Fitch
-/// sequence
 pub(crate) struct LeafDown<'a> {
   down: &'a SparseSeqDistribution,
   leaf: &'a SparseNodeState,

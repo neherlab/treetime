@@ -26,14 +26,6 @@ use treetime_utils::interval::range::range_contains;
 use treetime_utils::interval::range_difference::range_difference;
 use treetime_utils::interval::range_union::range_union;
 
-/// The Fitch partition of `graph`, a tree whose leaves `names` names after `samples`, with every node sequence empty
-/// but the root's: the partition the Fitch passes build from the alignment, without its node sequences.
-///
-/// Fitch decides the substitutions and the gap state of each column on its own, so the passes run on the columns
-/// where a sample differs from the reference only. At every other column the observed leaves share the reference
-/// state, and no substitution falls there. The ranges of the nodes come from the backward pass over the ranges of
-/// the samples, and the compositions and indels from a depth-first walk with one sequence, the final states of the
-/// node it is at.
 pub fn fitch_partition(
   samples: &Samples,
   graph: &Graph,
@@ -85,7 +77,6 @@ pub fn fitch_partition(
   })
 }
 
-/// The Fitch partition of `graph` over `columns` alone
 fn compressed_fitch(
   graph: &Graph,
   leaves: &NodeMap<&Query>,
@@ -125,7 +116,6 @@ struct PartitionWalk<'a> {
 }
 
 impl PartitionWalk<'_> {
-  /// The ranges of every node: those of its sample at a leaf, and those the Fitch backward pass gives an internal node
   fn backward(&self, leaves: &NodeMap<&Query>) -> Result<NodeMap<FitchNodeData>, Report> {
     let length = self.reference.len();
     let mut nodes: NodeMap<FitchNodeData> = NodeMap::new();
@@ -175,8 +165,6 @@ impl PartitionWalk<'_> {
     Ok(nodes)
   }
 
-  /// The forward pass, depth first with one sequence: entering a node writes the states in which it differs from its
-  /// parent, and leaving it restores them
   fn forward(
     &self,
     mut nodes: NodeMap<FitchNodeData>,
@@ -251,9 +239,6 @@ impl PartitionWalk<'_> {
     Ok(())
   }
 
-  /// Turn `states` from the final states of the parent into those of the node, and return the states it overwrote and
-  /// the substitutions and indels of the edge above the node. The gaps and unknown states of the node are written only
-  /// if `fill`.
   fn enter_child(
     &self,
     key: GraphNodeKey,
@@ -299,7 +284,6 @@ impl PartitionWalk<'_> {
       seq.composition.add_sub(sub);
     }
 
-    // Outside its own gaps the node holds its own states and inside them its parent's, so one sequence serves as both
     let (indels, gaps) = resolve_indels_forward(
       &seq.fitch.variable_indel,
       &seq.gaps,
@@ -352,7 +336,6 @@ impl PartitionWalk<'_> {
     )
   }
 
-  /// A map over compressed columns, keyed by alignment positions instead
   fn expand<T: Copy>(&self, compressed: &BTreeMap<usize, T>) -> BTreeMap<usize, T> {
     compressed
       .iter()

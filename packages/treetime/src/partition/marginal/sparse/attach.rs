@@ -1,14 +1,3 @@
-//! Likelihood of a subtree attached to an edge of another tree, from the stored sparse messages.
-//!
-//! A sparse message lists explicit profiles at some sites and keys every other site to the Fitch sequence of the
-//! node that owns it: an implicit site carries the fixed profile of the owner's state there, and the sites where
-//! the owner's subtree has no data carry nothing. The marginal passes only combine messages of neighbouring nodes
-//! and reconcile their keys edge by edge. Messages of nodes that are not neighbours, as an attachment of a pruned
-//! subtree needs, must first be made explicit wherever their keys differ from the node whose sequence frames the
-//! combination, and wherever one of them has no data. The positions where two keys can differ are the changes on
-//! the path between their nodes (`fn edge_key_changes()`), so the combination costs the listed sites, not the
-//! sequence length.
-
 #![cfg_attr(
   not(test),
   expect(
@@ -46,9 +35,6 @@ use treetime_primitives::{AsciiChar, LogLh, Seq};
 use treetime_utils::cast::ToF64Exact;
 use treetime_utils::interval::range::range_contains;
 
-/// A message at the point where it is combined, with the sequence of the node that keys its implicit sites, the
-/// sorted positions outside of which that key equals the frame of the combination, and the sites where the message
-/// carries no information
 #[derive(Clone, Copy)]
 pub(crate) struct KeyedMessage<'a> {
   pub(crate) message: &'a SparseSeqDistribution,
@@ -57,19 +43,13 @@ pub(crate) struct KeyedMessage<'a> {
   pub(crate) no_data: &'a [(usize, usize)],
 }
 
-/// The messages of an insertion of a subtree into an edge, each where it meets the edge: the message from the rest
-/// of the tree at the parent end, the message of the subtree below the edge at the child end, and the message of the
-/// inserted subtree at its root. The child end frames the combination.
 pub(crate) struct Insertion<'a> {
-  /// The Fitch sequence of the edge's child end, which frames the combination
   pub(crate) frame: &'a Seq,
   pub(crate) outside: KeyedMessage<'a>,
   pub(crate) below: KeyedMessage<'a>,
   pub(crate) subtree: KeyedMessage<'a>,
 }
 
-/// Branch lengths of an attachment: the edge is split into `to_parent` and `to_child` at a new node, which the
-/// subtree joins by a branch of length `to_subtree`
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct AttachLengths {
   pub(crate) to_parent: f64,
@@ -77,9 +57,6 @@ pub(crate) struct AttachLengths {
   pub(crate) to_subtree: f64,
 }
 
-/// Log-likelihood of an insertion into an edge whose child end is `frame`, at the lengths of `lengths`: the sum over
-/// the partitions `parts` of the log-likelihood of each partition's messages `insertions`. The messages are
-/// propagated from where they meet the edge to the new node, and combined there in the frame of the child end.
 pub(crate) fn insertion_log_lh(
   parts: &[SparseReconstruction],
   frame: GraphNodeKey,
@@ -91,14 +68,8 @@ pub(crate) fn insertion_log_lh(
     .sum()
 }
 
-/// Rounds of the coordinate ascent over the three lengths of an insertion
 const INSERTION_ROUNDS: usize = 2;
 
-/// The lengths of an insertion into an edge whose child end is `frame` that maximise its likelihood summed over the
-/// partitions `parts`, whose messages are `insertions`, starting from `lengths`, and the log-likelihood there. Each
-/// round optimises one length at a time, with the others held: in each partition, the messages of the other two arms,
-/// propagated and combined at the new node, meet the message of the arm, and the length maximises the sum of the
-/// partitions' edge likelihoods, as the branch-length step of `optimize` does.
 pub(crate) fn optimize_insertion(
   parts: &[SparseReconstruction],
   frame: GraphNodeKey,
@@ -129,7 +100,6 @@ pub(crate) fn optimize_insertion(
   Ok((lengths, log_lh))
 }
 
-/// The site table of the three messages of `insertion`, in the frame of the edge's child end `frame`
 fn insertion_table(
   reconstruction: &SparseReconstruction,
   frame: GraphNodeKey,
@@ -143,8 +113,6 @@ fn insertion_table(
   )
 }
 
-/// The matrices that propagate the profiles of an insertion's messages, as rows, to the new node by multiplication
-/// from the right: down the edge from its parent end, and up from its child end and from the subtree
 fn insertion_matrices(reconstruction: &SparseReconstruction, lengths: AttachLengths) -> [Array2<f64>; 3] {
   [
     propagator(reconstruction, lengths.to_parent).reversed_axes(),
@@ -153,26 +121,18 @@ fn insertion_matrices(reconstruction: &SparseReconstruction, lengths: AttachLeng
   ]
 }
 
-/// The matrix $e^{Qt}$ of a branch of `length`, clamped as the marginal passes clamp it
 pub(crate) fn propagator(reconstruction: &SparseReconstruction, length: f64) -> Array2<f64> {
   let length = fix_branch_length(reconstruction.partition.total_length, length);
   reconstruction.gtr.expQt(length)
 }
 
-/// The sites of keyed messages in a frame, as `fn combine_keyed()` takes them, as a table: a row per listed site and
-/// per state of each group of unlisted sites, with the profile of every message there and the number of sites of
-/// the row. With the messages' own log-likelihoods, it gives the likelihood of their combination, each message
-/// propagated by any matrix, without combining the messages again.
 pub(crate) struct KeyedSiteTable {
-  /// A matrix of rows by states per message; ones where the message has no data
   profiles: Vec<Array2<f64>>,
-  /// Whether each message has data at each row
   has_data: Vec<Vec<bool>>,
   counts: Vec<f64>,
   log_lh: LogLh,
 }
 
-/// The profiles of one message at the rows of a table, and where it has data
 #[derive(Clone, Copy)]
 pub(crate) struct TableColumn<'t> {
   profiles: ArrayView2<'t, f64>,
@@ -258,7 +218,6 @@ impl KeyedSiteTable {
     })
   }
 
-  /// The profiles of message `index`
   pub(crate) fn at(&self, index: usize) -> TableColumn<'_> {
     TableColumn {
       profiles: self.profiles[index].view(),
@@ -266,8 +225,6 @@ impl KeyedSiteTable {
     }
   }
 
-  /// Product of the messages, each propagated by multiplying its profiles from the right by its matrix, leaving out
-  /// message `skip`, and the rows where any of its factors has data
   fn product(&self, matrices: &[Array2<f64>], skip: Option<usize>) -> (Array2<f64>, Vec<bool>) {
     let rows = self.counts.len();
     let mut product = Array2::ones((rows, self.profiles.first().map_or(0, Array2::ncols)));
@@ -289,8 +246,6 @@ impl KeyedSiteTable {
     (product, has_data)
   }
 
-  /// Log-likelihood of the combination of the messages, each propagated by multiplying its profiles from the right
-  /// by its matrix
   pub(crate) fn log_lh(&self, matrices: &[Array2<f64>]) -> LogLh {
     let (product, _) = self.product(matrices, None);
     let sites: f64 = izip!(product.rows(), &self.counts)
@@ -299,9 +254,6 @@ impl KeyedSiteTable {
     self.log_lh + LogLh::new(sites)
   }
 
-  /// Site likelihoods of the arm `arm` of an insertion as a function of its length, with the other arms propagated
-  /// by `matrices`: the product of the other two arms at the new node meets the arm's own message. The arm to the
-  /// parent end (0) has the new node at its child end; the other two have it at their parent end.
   fn arm_contribution(&self, gtr: &GTR, matrices: &[Array2<f64>], arm: usize) -> OptimizationContribution {
     let (mut rest, has_data) = self.product(matrices, Some(arm));
     for mut row in rest.rows_mut() {
@@ -318,9 +270,6 @@ impl KeyedSiteTable {
     }
   }
 
-  /// Site likelihoods of an edge of variable length between `parent` at its parent end and `child` at its child
-  /// end, rows of this table, as the branch-length optimisation takes them. Rows where either has no data are
-  /// constant in the length and left out.
   pub(crate) fn contribution(
     &self,
     gtr: &GTR,
@@ -340,8 +289,6 @@ impl KeyedSiteTable {
   }
 }
 
-/// The profile of `keyed` at `pos`: its explicit one, or the fixed one of the state it reads; none where it has no
-/// data
 fn site_profile(keyed: KeyedMessage<'_>, pos: usize, state: AsciiChar, reference: Option<AsciiChar>) -> Option<&[f64]> {
   if let Some(variable) = keyed.message.variable.get(pos) {
     return Some(variable.dis);
@@ -352,7 +299,6 @@ fn site_profile(keyed: KeyedMessage<'_>, pos: usize, state: AsciiChar, reference
     .map(|fixed| fixed.dis.as_slice())
 }
 
-/// The shared profiles a message gives the sites of a group: none where it has no data
 fn factor_fixed(message: &SparseSeqDistribution, factor: Factor) -> Option<&FixedProfiles> {
   match factor {
     Factor::Group(index) => Some(&message.partial[index].fixed),
@@ -361,11 +307,6 @@ fn factor_fixed(message: &SparseSeqDistribution, factor: Factor) -> Option<&Fixe
   }
 }
 
-/// Positions where the Fitch sequences of the two ends of `edge` can differ: the substitutions and indels of the
-/// edge and the sites where the child subtree has no data, which `fn parsimony_seq()` marks unknown. A leaf keeps
-/// its Fitch sequence, whose ambiguous sites take a state of the parent's set. Sorted; the ends may agree at some of
-/// them. Along a path, the union of these lists over its edges holds every position where the keys of its ends
-/// differ.
 pub(crate) fn edge_key_changes(
   partition: &PartitionMarginalSparse,
   graph: &Graph,
@@ -393,15 +334,10 @@ pub(crate) fn edge_key_changes(
   Ok(changes)
 }
 
-/// Union of sorted position lists, such as the key changes of the edges of a path
 pub(crate) fn merge_changes(lists: &[&[usize]]) -> Vec<usize> {
   lists.iter().map(|list| list.iter().copied()).kmerge().dedup().collect()
 }
 
-/// Message from the rest of the tree at the parent end of `edge`, valid at every site. `msg_to_child` of the
-/// forward pass leaves out the sites where the child subtree has no data, because the child takes the parent's
-/// posterior there; here those sites get that posterior, and the sites without data in the whole tree the
-/// equilibrium frequencies of the root prior.
 pub(crate) fn outside_message(
   reconstruction: &SparseReconstruction,
   graph: &Graph,
@@ -431,11 +367,6 @@ pub(crate) fn outside_message(
   Ok(message)
 }
 
-/// Product of messages that different nodes key, at a point framed by `frame` (the Fitch sequence of a node,
-/// with its observation `frame_obs`). A site is implicit only where every message keys it to the frame's state
-/// and has data; every other site is listed: where a message's key differs from the frame, its fixed profile of
-/// its own key applies, and where it has no data it contributes nothing. A message's key must equal the frame
-/// outside of its `changes`. At the root, `prior` holds the equilibrium frequencies.
 pub(crate) fn combine_keyed(
   frame: &Seq,
   frame_obs: &SparseNodeObs,
@@ -459,7 +390,6 @@ pub(crate) fn combine_keyed(
   )
 }
 
-/// The groups of unlisted sites of keyed messages: where a message has no data, or where it has a partial group
 fn keyed_specs(frame_obs: &SparseNodeObs, messages: &[KeyedMessage<'_>]) -> Vec<GroupSpec> {
   let distributions = messages.iter().map(|keyed| keyed.message).collect::<Vec<_>>();
   let missing = messages.iter().map(|keyed| keyed.no_data).collect::<Vec<_>>();
@@ -471,7 +401,6 @@ fn keyed_specs(frame_obs: &SparseNodeObs, messages: &[KeyedMessage<'_>]) -> Vec<
   )
 }
 
-/// The sites that `fn combine_keyed()` lists, with the state each message reads there
 fn keyed_sites(
   frame: &Seq,
   frame_obs: &SparseNodeObs,

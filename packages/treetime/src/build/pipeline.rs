@@ -62,7 +62,6 @@ pub(crate) fn build_native_nj(
 pub(crate) struct NativeTree {
   pub(crate) tree: NwkParse,
   pub(crate) stats: BuildStats,
-  /// The samples, encoded against the root of the tree
   pub(crate) samples: Samples,
 }
 
@@ -163,7 +162,6 @@ pub(crate) struct RefineParams {
 pub(crate) struct BuiltMat {
   pub(crate) mat: Mat,
   pub(crate) stats: BuildStats,
-  /// The samples, encoded against the reference of `mat`
   pub(crate) samples: Samples,
 }
 
@@ -272,7 +270,6 @@ pub(crate) fn place_samples(
   Ok(())
 }
 
-/// Refine `mat`, with `queries` encoded against its reference
 fn refine_mat(
   mut mat: Mat,
   mut queries: Vec<Query>,
@@ -321,7 +318,6 @@ fn refine_mat(
   Ok((mat, stats, queries))
 }
 
-/// Re-encode `queries` against `to` instead of `from`
 pub(crate) fn rebase_queries(queries: &mut [Query], from: &Seq, to: &Seq) {
   let changed = izip!(from.iter(), to.iter())
     .positions(|(from, to)| from != to)
@@ -345,7 +341,6 @@ fn is_stale(mat: &Mat, target: Target, touched: &BTreeSet<GraphNodeKey>) -> bool
   }
 }
 
-/// The order in which the samples are placed: the seeds, then the others in the order `order` asks for
 pub(crate) fn sample_order(queries: &[Query], order: SampleOrder, seeds: &[usize]) -> Vec<usize> {
   let n_samples = queries.len();
   let others = match order {

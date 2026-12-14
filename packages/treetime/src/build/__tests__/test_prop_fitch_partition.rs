@@ -27,9 +27,6 @@ mod tests {
       ..ProptestConfig::default()
     })]
 
-    /// The partition from the samples and the built tree is the one the Fitch passes build from the alignment, without
-    /// the sequences of the nodes other than the root, and the sparse marginal reconstruction from it has the same
-    /// log-likelihood and imputed sequences
     #[test]
     fn test_prop_fitch_partition_of_samples_matches_alignment(seqs in gen_alignment_with_indels()) {
       helpers::check_partition(&seqs).unwrap();
@@ -81,7 +78,6 @@ mod tests {
       Ok(())
     }
 
-    /// The log-likelihood of the sparse marginal reconstruction from `fitch`, and the imputed sequence of every node
     fn marginal(tree: &NwkParse, fitch: PartitionFitch) -> Result<(f64, Vec<Seq>), Report> {
       let lengths = tree
         .branch_lengths

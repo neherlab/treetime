@@ -100,8 +100,6 @@ mod tests {
   #[case::gapped_ancestor(  GAPPED_ANCESTOR)]
   #[case::gapped_root(      GAPPED_ROOT)]
   #[trace]
-  /// The ambiguity codes of internal nodes are those of their posteriors, also at the sites of a partial group, whose
-  /// shared profile differs from the default one
   fn test_missing_data_sparse_internal_ambiguity_matches_dense(#[case] case: Case) -> Result<(), Report> {
     let threshold = AmbiguityThreshold::new(0.9)?;
     let dense = MissingDataTree::new(case, Representation::Dense)?;
@@ -308,7 +306,6 @@ mod tests {
         Ok(root.into_iter().chain(changes).chain(nodes).collect())
       }
 
-      /// The ambiguous sites of every internal node, by name, at `threshold`
       pub(super) fn internal_ambiguity(
         &self,
         threshold: AmbiguityThreshold,

@@ -115,9 +115,6 @@ pub(crate) fn make_nonuniform_gtr() -> Result<GTR, Report> {
     .build()
 }
 
-/// Accuracy to expect of a sparse log-likelihood, for comparison with a dense or a recomputed one. A fold changes the
-/// log-likelihood term of a site by at most `FOLD_RELATIVE_TOL`, and only where the leaves differ do the messages
-/// disagree enough for the change to reach that bound; the measured errors stay far below it.
 pub(crate) fn sparse_log_lh_accuracy<'a>(sequences: impl IntoIterator<Item = &'a Seq>, alphabet: &Alphabet) -> f64 {
   let sequences = sequences.into_iter().collect_vec();
   let length = sequences.first().map_or(0, |seq| seq.len());

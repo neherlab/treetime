@@ -10,7 +10,6 @@ use treetime_graph::schedule::GraphSchedule;
 use treetime_primitives::Seq;
 use treetime_utils::make_internal_report;
 
-/// The Fitch sequences of all nodes with a state, as `fn fitch_sequence()` gives them
 pub(crate) fn fitch_node_sequences(
   partition: &PartitionMarginalSparse,
   schedule: &GraphSchedule<'_>,
@@ -26,10 +25,6 @@ pub(crate) fn fitch_node_sequences(
     .collect()
 }
 
-/// The Fitch sequence of node `key`: its own sequence if it is a root or a leaf with a sequence of its own, and else
-/// that of its parent with the events of its edge applied, replayed from the nearest such node up its path. An internal
-/// node so carries the state it inherits also where no child has data; a leaf keeps its observation: every site it has
-/// no data at is unknown, also where its parent's gap reaches it.
 pub(crate) fn fitch_sequence(
   partition: &PartitionMarginalSparse,
   schedule: &GraphSchedule<'_>,

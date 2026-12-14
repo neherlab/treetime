@@ -216,8 +216,6 @@ impl EdgeSites<'_> {
 
     let mut no_data_sites = 0;
     let mut missing_weight = 0.0;
-    // Sites of a shared profile of the parent add once, with the sum of their weights: by partial group (or none, for the
-    // default profiles) and state
     let mut shared = BTreeMap::<(Option<usize>, AsciiChar), f64>::new();
     for pos in no_data.iter().flat_map(|&(start, end)| start..end) {
       if variable.binary_search(&pos).is_ok() {

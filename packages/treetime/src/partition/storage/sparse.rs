@@ -71,9 +71,6 @@ pub struct SparseNodeState {
   pub(crate) sequence: Arc<Seq>,
   pub(crate) profile: SparseSeqDistribution,
   pub(crate) globally_missing: Arc<GloballyMissing>,
-  /// Posteriors at the unlisted sites where the node's subtree has no data, outside the sites without data anywhere:
-  /// the parent's posterior carried down the edge, shared by the sites of a group that inherit the same Fitch state.
-  /// The counts of the profiles are those of the parent's.
   pub(crate) outside: PartialGroups,
 }
 
@@ -95,8 +92,6 @@ impl SparseNodeState {
     Self::new(Arc::new(seq.to_owned()))
   }
 
-  /// The posteriors of the node's own sites, in order of site: its listed sites, the sites without data anywhere, and
-  /// the sites without data in its subtree, whose profile its Fitch sequence `sequence` selects
   pub(crate) fn posteriors<'a>(&'a self, sequence: &'a Seq) -> impl Iterator<Item = (usize, SitePosterior<'a>)> + 'a {
     let outside = self.outside.sorted_ranges().flat_map(move |(start, end, group)| {
       (start..end).filter_map(move |pos| {
@@ -116,8 +111,6 @@ impl SparseNodeState {
       .merge_into(listed.merge_by(outside, |a, b| a.0 <= b.0))
   }
 
-  /// The posterior of the node's own at `pos`, where its Fitch state is `state`: that of a site without data anywhere,
-  /// its listed entry, or that of a site without data in its subtree, which `state` selects
   pub(crate) fn own_posterior_at(&self, pos: usize, state: AsciiChar) -> Option<VarPos<'_>> {
     self
       .globally_missing
@@ -126,8 +119,6 @@ impl SparseNodeState {
       .or_else(|| self.outside_at(pos, state))
   }
 
-  /// The posterior of the node at `pos`, where its Fitch state is `state`: its own, or else the shared profile of
-  /// `state` in the partial group of the site or in the default profiles
   pub(crate) fn posterior_at(&self, pos: usize, state: AsciiChar) -> Option<VarPos<'_>> {
     self.own_posterior_at(pos, state).or_else(|| {
       self.profile.fixed_at(pos, state).map(|fixed| VarPos {
@@ -137,14 +128,12 @@ impl SparseNodeState {
     })
   }
 
-  /// The most likely state of the node at `pos` where it has a posterior of its own, and else its Fitch state `state`
   pub(crate) fn map_state(&self, pos: usize, state: AsciiChar, alphabet: &Alphabet) -> AsciiChar {
     self.own_posterior_at(pos, state).map_or(state, |posterior| {
       alphabet.char(most_likely_state(&aview1(posterior.dis)).unwrap_or(0))
     })
   }
 
-  /// The posterior at `pos` where the node's subtree has no data and its Fitch state is `state`
   pub(crate) fn outside_at(&self, pos: usize, state: AsciiChar) -> Option<VarPos<'_>> {
     let group = self.outside.group_at(pos)?;
     self.outside[group].fixed.get(state).map(|fixed| VarPos {
@@ -216,30 +205,24 @@ pub struct SparseSeqDistribution {
 
   pub(crate) log_lh: LogLh,
 
-  /// Shared profiles of the unlisted sites where some children of the node have no data, one group per set of
-  /// children: their profile is the product over the children with data only. The ranges of the groups are disjoint.
   pub(crate) partial: PartialGroups,
 }
 
 impl SparseSeqDistribution {
-  /// Index of the partial group whose ranges hold the site
   pub(crate) fn group_at(&self, pos: usize) -> Option<usize> {
     self.partial.group_at(pos)
   }
 
-  /// Shared profiles of an unlisted site: those of its partial group, or else the default ones
   pub(crate) fn fixed_profiles_at(&self, pos: usize) -> &FixedProfiles {
     self
       .group_at(pos)
       .map_or(&self.fixed, |index| &self.partial[index].fixed)
   }
 
-  /// Shared profile of an unlisted site of the state
   pub(crate) fn fixed_at(&self, pos: usize, state: AsciiChar) -> Option<&FixedProfile> {
     self.fixed_profiles_at(pos).get(state)
   }
 
-  /// Profile of a site of the state: its listed entry, or else its shared profile
   pub(crate) fn profile_at(&self, pos: usize, state: AsciiChar) -> Option<&[f64]> {
     self
       .variable
@@ -248,17 +231,12 @@ impl SparseSeqDistribution {
       .or_else(|| self.fixed_at(pos, state).map(|fixed| fixed.dis.as_slice()))
   }
 
-  /// Shared profiles of the unlisted sites of an edge, paired by state, with the number of sites of each pair: those
-  /// of this message to the child, whose counts the pairs keep, against the default profiles of the message to the
-  /// parent. The partial groups of the message to the parent take their sites from the default sites of this message,
-  /// and overlaps of the groups of the two messages are ignored.
   pub(crate) fn fixed_pairs<'a>(
     &'a self,
     subtree: &'a Self,
     child_state: impl Fn(usize, AsciiChar) -> AsciiChar,
   ) -> Vec<FixedPair<'a>> {
     let mut pairs = Vec::with_capacity(self.fixed.len() * (1 + self.partial.len() + subtree.partial.len()));
-    // Sites of the subtree groups that the outside groups already hold
     let mut taken: Vec<BTreeMap<AsciiChar, usize>> = vec![BTreeMap::new(); subtree.partial.len()];
     for (index, group) in self.partial.iter().enumerate() {
       let start = group.ranges.first().map(|&(start, _)| start);
@@ -316,7 +294,6 @@ impl SparseSeqDistribution {
     pairs
   }
 
-  /// Index in `pairs` (from `fixed_pairs` of this message and `subtree`) of the pair that holds an unlisted site
   pub(crate) fn pair_of(
     pairs: &[FixedPair<'_>],
     outside: &Self,
@@ -334,8 +311,6 @@ impl SparseSeqDistribution {
   }
 }
 
-/// Sites in `ranges` that `other` lists and `own` does not, and whose state in `own` (from the position and the label
-/// in `other`) is `state`: the counts of the groups of `own` hold them
 fn listed_by(
   other: &SparseSeqDistribution,
   own: &SparseSeqDistribution,
@@ -372,11 +347,9 @@ pub struct PartialGroup {
   pub(crate) fixed: FixedProfiles,
 }
 
-/// The partial groups of a message, with their ranges sorted by start for the lookup of the group of a site
 #[derive(Clone, Debug, Default)]
 pub struct PartialGroups {
   groups: Vec<PartialGroup>,
-  /// Start, end and group index of every range of the groups, sorted by start; the ranges are disjoint
   index: Vec<(usize, usize, usize)>,
 }
 
@@ -390,7 +363,6 @@ impl PartialGroups {
     self.groups.push(group);
   }
 
-  /// The ranges of all groups in order of site, with their group
   pub(crate) fn sorted_ranges(&self) -> impl Iterator<Item = (usize, usize, &PartialGroup)> {
     self
       .index
@@ -398,7 +370,6 @@ impl PartialGroups {
       .map(|&(start, end, group)| (start, end, &self.groups[group]))
   }
 
-  /// Index of the group whose ranges hold the site
   pub(crate) fn group_at(&self, pos: usize) -> Option<usize> {
     range_position(&self.index, pos, |&(start, end, _)| (start, end)).map(|i| self.index[i].2)
   }

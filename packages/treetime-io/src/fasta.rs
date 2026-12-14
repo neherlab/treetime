@@ -18,7 +18,6 @@ pub fn fasta_read<A: AlphabetLike>(reader: impl BufRead, alphabet: &A) -> Result
   fasta_records(reader, alphabet).collect()
 }
 
-/// The records of a FASTA input, read one at a time
 pub fn fasta_records<'a, R: BufRead + 'a, A: AlphabetLike>(
   reader: R,
   alphabet: &'a A,

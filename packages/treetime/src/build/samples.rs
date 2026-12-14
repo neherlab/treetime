@@ -12,14 +12,10 @@ use std::cmp::Reverse;
 use std::iter;
 use treetime_primitives::Seq;
 
-/// Number of records read before the build picks its seeds and its reference, and the number encoded at once after
 pub(crate) const SEED_POOL: usize = 100;
 
-/// Number of samples the build places first, whose Fitch root is the reference
 pub(crate) const N_SEEDS: usize = 3;
 
-/// The samples of a tree build, each encoded against one reference as it is read, so that the build keeps no
-/// sequence beyond the reference and the records of the seed pool
 #[derive(Clone, Debug)]
 pub struct Samples {
   pub(crate) names: Vec<String>,
@@ -29,10 +25,6 @@ pub struct Samples {
 }
 
 impl Samples {
-  /// Encode the records of an alignment as they arrive. The seeds are the most complete of the first records, and
-  /// the reference is their Fitch root: at each site the state most of them share, the first canonical state in a
-  /// tie. Where no seed has a canonical state, the first chunk of records that observes the site sets it to the state
-  /// most of them allow. Every query encoded before is missing at that site, so the change leaves them as they are.
   pub fn encode<S: Borrow<Seq> + Sync>(
     records: impl IntoIterator<Item = Result<(String, S), Report>>,
     alphabet: &Alphabet,
@@ -82,7 +74,6 @@ impl Samples {
     &self.names
   }
 
-  /// Encode `chunk`, after setting the reference at the sites of `unobserved` that the chunk observes
   fn push<S: Borrow<Seq> + Sync>(&mut self, chunk: Vec<(String, S)>, unobserved: &mut Vec<usize>, alphabet: &Alphabet) {
     let canonical = alphabet.canonical().collect_vec();
     unobserved.retain(|&pos| {
@@ -114,7 +105,6 @@ impl Samples {
   }
 }
 
-/// Fail unless the records of `chunk` have the length of the first record
 fn check_length<S: Borrow<Seq>>(first: &(String, Seq), chunk: &[(String, S)]) -> Result<(), Report> {
   common_length(
     iter::once((first.0.as_str(), &first.1)).chain(chunk.iter().map(|(name, seq)| (name.as_str(), seq.borrow()))),
@@ -122,7 +112,6 @@ fn check_length<S: Borrow<Seq>>(first: &(String, Seq), chunk: &[(String, S)]) ->
   Ok(())
 }
 
-/// The `N_SEEDS` records of `pool` with the fewest missing sites, the earlier record in a tie, in input order
 fn choose_seeds<S: Borrow<Seq> + Sync>(pool: &[(String, S)], alphabet: &Alphabet) -> Vec<usize> {
   let missing: Vec<usize> = pool
     .par_iter()
@@ -135,8 +124,6 @@ fn choose_seeds<S: Borrow<Seq> + Sync>(pool: &[(String, S)], alphabet: &Alphabet
     .collect()
 }
 
-/// The most common canonical state of each site of `seqs`, the first canonical state in a tie or where no sequence
-/// has a canonical state. The sequences must have one length.
 pub(crate) fn consensus<'a>(seqs: impl IntoIterator<Item = &'a Seq>, alphabet: &Alphabet) -> Result<Seq, Report> {
   let canonical = alphabet.canonical().collect_vec();
   let mut counts: Vec<usize> = vec![];
@@ -176,7 +163,6 @@ pub(crate) fn consensus<'a>(seqs: impl IntoIterator<Item = &'a Seq>, alphabet: &
   )
 }
 
-/// Fail unless every name is present and distinct
 pub(crate) fn check_names(names: &[String]) -> Result<(), TreeBuildError> {
   let unnamed = names
     .iter()

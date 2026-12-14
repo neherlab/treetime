@@ -174,7 +174,6 @@ impl SparseForwardPass<'_> {
     }
     for (pos, profile) in &msg_to_child.variable {
       if !range_contains(&backward.child_no_data, *pos) {
-        // The label is the parent's Fitch state where the parent has a character, and the child's otherwise
         let state = if range_contains(&parent_obs.non_char, *pos) {
           profile.state
         } else {
@@ -255,7 +254,6 @@ fn propagate_forward(gtr: &GTR, branch_length: f64, message: &SparseSeqDistribut
   propagate_raw(&gtr.expQt(branch_length), message)
 }
 
-/// The edge of a child, with which its states follow from its parent's
 struct EdgeSide<'s> {
   states: &'s PathStates<'s>,
   edge: GraphEdgeKey,
@@ -263,7 +261,6 @@ struct EdgeSide<'s> {
 }
 
 impl EdgeSide<'_> {
-  /// Whether the child has a character, and so a Fitch state, at `pos`
   fn child_has_state(&self, pos: usize) -> bool {
     !range_contains(&self.child_obs.non_char, pos)
   }
@@ -345,9 +342,6 @@ fn compute_msg_to_child(
       removed[parent_state] += 1;
     }
   });
-  // Where the child's subtree has no data, the child takes the parent's posterior: one by one at the sites the parent
-  // lists and those an indel of the edge covers, where the child's Fitch state no longer selects the parent's profile,
-  // and at every other site through the profile of the parent's group that its inherited Fitch state selects
   let mut child_missing = VarPosMap::default();
   let missing_in_child = range_difference(&backward.child_no_data, globally_missing);
   parent_sequence.for_each_state(&missing_in_child, &mut |pos, parent_state| {
@@ -380,7 +374,6 @@ fn compute_msg_to_child(
   };
   let listed = sites.iter().map(|(pos, _, _)| pos).collect_vec();
   for group in parent.profile.partial.iter() {
-    // Sites where this child has no data are counted as removed above
     if group
       .ranges
       .first()
@@ -389,7 +382,6 @@ fn compute_msg_to_child(
       continue;
     }
     let counts = parent_sequence.count_states(alphabet, &group.ranges, &listed);
-    // The groups of the parent are uniform in the factor of this child: divide out the one the parent took
     let child_fixed = group
       .ranges
       .first()
@@ -410,9 +402,6 @@ fn compute_msg_to_child(
       fixed,
     });
   }
-  // The backward pass folded the partial groups of this child that match the default profiles of the parent into
-  // them, but counted them with their own profiles: restore the difference that dividing out the default child
-  // profile loses
   let kept = parent
     .profile
     .partial
@@ -461,15 +450,10 @@ fn compute_msg_to_child(
 
 struct OutsideMessage {
   msg_to_child: SparseSeqDistribution,
-  /// The parent's listed posteriors at the sites where the child's subtree has no data
   child_missing: VarPosMap,
-  /// The parent's shared posteriors at the other such sites, by the parent's group that holds them
   child_outside: PartialGroups,
 }
 
-/// The parent's posteriors at the unlisted sites of `ranges`, without the sites `listed` and those the parent lists,
-/// as groups that share the profiles of the parent's: its groups without data below, its partial groups, and its
-/// default profiles
 fn outside_groups(
   parent: &SparseNodeState,
   ranges: &[(usize, usize)],
@@ -531,7 +515,6 @@ fn compute_ml_subs_for_nodes(
       {
         return None;
       }
-      // Where a node has no posterior, its Fitch state follows from the label of the other end or the edge's event
       let label = |node: &SparseNodeState| {
         node
           .profile

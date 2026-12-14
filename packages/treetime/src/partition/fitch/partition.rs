@@ -33,7 +33,6 @@ impl PartitionFitch {
     let mut obs_nodes = NodeMap::new();
     let mut node_states = NodeMap::new();
     for (key, node_data) in self.nodes {
-      // Only the root keeps its sequence: every other node follows from it and the events of the edges
       let sequence = if key == root_key {
         node_data.seq.sequence
       } else {

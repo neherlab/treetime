@@ -11,9 +11,6 @@ mod tests {
       ..ProptestConfig::default()
     })]
 
-    /// Read along the path to the root, the states of every node and their counts over ranges without listed sites are
-    /// those of the sequences `fn fitch_node_sequences()` builds, unknown wherever the node has no data, whether the
-    /// leaves keep their sequences or not
     #[test]
     fn test_prop_path_states_match_node_sequences(
       seqs in gen_alignment_with_indels(),
@@ -78,7 +75,6 @@ mod tests {
       let expected = fitch_node_sequences(&partition, &schedule, &node_states, &NoopCancel)?;
       let states = PathStates::new(&partition, &schedule, &node_states)?;
       for (key, inherited) in &expected {
-        // The passes read every site where a node has no data as unknown
         let sequence = &mark_unknown((**inherited).clone(), &partition.obs_nodes[&key], &alphabet);
         let node = states.node(key);
         assert_eq!(

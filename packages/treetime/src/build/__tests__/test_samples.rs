@@ -23,7 +23,6 @@ mod tests {
     )
   }
 
-  /// Every record of the seed pool is missing at site 2, and the first later chunk observes it
   fn late_observation(late: &[Seq]) -> Vec<Seq> {
     let mut seqs = vec![s("ACNTA"); SEED_POOL];
     seqs.extend_from_slice(late);

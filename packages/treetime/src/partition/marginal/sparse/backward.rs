@@ -43,7 +43,6 @@ pub(crate) fn process_backward_indexed(
   let inheritance = &partition.inheritance;
   inheritance.require_one_parent(&schedule)?;
   let states = PathStates::new(partition, &schedule, node_states)?;
-  // Only the roots and the leaves with sequences of their own keep them: the others follow from these
   let sequences = node_states
     .keys()
     .map(|key| (key, states.explicit(key).map_or_else(Arc::default, Arc::clone)))
@@ -248,8 +247,6 @@ type CarriedChild<'c> = (
   &'c Arc<(SparseNodeState, PerEdge<SparseEdgeBackward>)>,
 );
 
-/// The state of a site of a node: a gap where it has no character, and else its Fitch state `state`, which a
-/// substitution of an adjacent edge or the label of a message gives through the events of its edge
 pub(crate) fn own_state(alphabet: &Alphabet, obs: &SparseNodeObs, pos: usize, state: AsciiChar) -> AsciiChar {
   if range_contains(&obs.non_char, pos) {
     alphabet.gap()

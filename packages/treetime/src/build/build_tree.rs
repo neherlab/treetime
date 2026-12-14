@@ -41,8 +41,6 @@ pub fn build_tree(
   finish_build(run_method(method, input, alphabet, seed, cancel, stages, log)?, log)
 }
 
-/// Build a tree from alignment records as they arrive. The native methods keep each record only until they have
-/// encoded it; the library methods read every record first.
 pub fn build_tree_streamed(
   records: impl IntoIterator<Item = Result<(String, Seq), Report>>,
   alphabet: &Alphabet,
@@ -125,8 +123,6 @@ pub struct TreeBuildRequest<'a> {
 pub struct BuiltTree {
   pub tree: NwkParse,
   pub provenance: TreeBuildProvenance,
-  /// The samples of a native build, encoded against the root of the tree: with the tree, everything its Fitch
-  /// partition needs, without the alignment
   pub samples: Option<Samples>,
 }
 
@@ -196,7 +192,6 @@ fn resolve_method(args: &MethodArgs) -> Result<ResolvedMethod, OperationError> {
   args.resolve().map_err(invalid_params)
 }
 
-/// The sequences of a build: the alignment itself, or its samples as the native methods encode them
 enum MethodInput<'a> {
   Alignment { names: &'a [String], seqs: &'a [Seq] },
   Samples(Samples),

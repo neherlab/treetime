@@ -223,7 +223,6 @@ fn fitch_backward_internal_node(
   }
 }
 
-/// The ranges of an internal node in the Fitch backward pass, from those of its children
 pub(crate) struct BackwardRanges {
   pub(crate) unknown: Vec<(usize, usize)>,
   pub(crate) gaps: Vec<(usize, usize)>,

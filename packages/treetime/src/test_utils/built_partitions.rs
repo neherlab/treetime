@@ -15,7 +15,6 @@ use treetime_graph::key_map::NodeMap;
 use treetime_io::nwk::NwkParse;
 use treetime_primitives::{AsciiChar, Seq};
 
-/// Random states with gap blocks that random subsets of the samples share, so that a tree of them carries indels
 pub(crate) fn gen_alignment_with_indels() -> impl Strategy<Value = Vec<Seq>> {
   (4_usize..=12, 8_usize..=32)
     .prop_flat_map(|(n_samples, length)| {
@@ -53,8 +52,6 @@ fn gen_state() -> impl Strategy<Value = AsciiChar> {
   ]
 }
 
-/// A native parsimony tree of the named sequences, with the Fitch partition the passes build from the alignment and
-/// the one the build gives from its samples, whose nodes other than the root carry no sequence
 pub(crate) struct BuiltPartitions {
   pub(crate) tree: NwkParse,
   pub(crate) from_alignment: PartitionFitch,

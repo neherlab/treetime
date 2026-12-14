@@ -255,8 +255,6 @@ pub(crate) fn guess_initial_branch_lengths(
   Ok(())
 }
 
-/// Maximum-likelihood length of a branch without indels, whose site likelihoods are `contributions`, starting from
-/// `branch_length`, for a partition of `total_length` sites
 pub(crate) fn optimal_branch_length(
   contributions: &[OptimizationContribution],
   branch_length: f64,

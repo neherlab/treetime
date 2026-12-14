@@ -8,7 +8,6 @@ use treetime_primitives::{AsciiChar, Seq, StateSet};
 pub(crate) struct Query {
   diffs: Vec<(usize, StateSet)>,
   missing: Vec<(usize, usize)>,
-  /// The gaps among the missing ranges. The search treats them as unknown; the indel reconstruction reads them.
   gaps: Vec<(usize, usize)>,
 }
 
@@ -24,7 +23,6 @@ impl Query {
     Self { diffs, missing, gaps }
   }
 
-  /// Number of sites of `seq` that carry no state: unknown, gaps, and characters without a canonical state
   pub(crate) fn count_missing(seq: &Seq, alphabet: &Alphabet) -> usize {
     seq
       .iter()
@@ -32,7 +30,6 @@ impl Query {
       .count()
   }
 
-  /// Re-encode the query against `to` instead of `from`, two references that differ at most at `changed`, sorted
   pub(crate) fn rebase(&mut self, from: &Seq, to: &Seq, changed: &[usize]) {
     let changed = changed
       .iter()
@@ -149,8 +146,6 @@ impl Query {
   }
 }
 
-/// The canonical states of an observed character, or none for an unknown or gap character or one without a canonical
-/// state
 pub(crate) fn observed_states(state: AsciiChar, alphabet: &Alphabet) -> Option<StateSet> {
   (!alphabet.is_unknown(state) && !alphabet.is_gap(state))
     .then(|| alphabet.canonical_states(state).ok())

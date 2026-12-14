@@ -1,6 +1,3 @@
-//! The Fitch states of the nodes of a sparse partition, read from the explicit sequences (the root's, and those leaves
-//! keep) and the edge events on the path to them, without a sequence per node
-
 use crate::alphabet::alphabet::Alphabet;
 use crate::make_internal_report;
 use crate::partition::marginal::sparse::message::count_states;
@@ -20,9 +17,7 @@ use treetime_utils::cast::u32_to_usize;
 use treetime_utils::interval::range_difference::range_difference;
 use treetime_utils::interval::range_union::range_union;
 
-/// The sequence of one node: its state counts over ranges, and its states over ranges
 pub(crate) trait NodeSeq {
-  /// Number of sites of each canonical state in the ranges, without the listed sites
   fn count_states(
     &self,
     alphabet: &Alphabet,
@@ -30,7 +25,6 @@ pub(crate) trait NodeSeq {
     listed: &[usize],
   ) -> SmallVec<[usize; INLINE_STATES]>;
 
-  /// Call `visit` with every site of the ranges and its state, in increasing order of site
   fn for_each_state(&self, ranges: &[(usize, usize)], visit: &mut dyn FnMut(usize, AsciiChar));
 }
 
@@ -53,24 +47,13 @@ impl NodeSeq for Seq {
   }
 }
 
-/// The node states of a partition as the marginal passes read them, along the path to the root: those of
-/// `fn fitch_node_sequences()` with every site where the node has no data unknown, as the Fitch pass counts them in
-/// its composition.
-///
-/// A node keeps an explicit sequence if it is the root of the partition, or a leaf with a sequence of its own. Any
-/// other node takes the sequence of its parent with the Fitch substitutions and then the indels of its edge applied,
-/// and its unknown sites set to unknown, also over its gaps.
 pub(crate) struct PathStates<'a> {
   partition: &'a PartitionMarginalSparse,
   explicit: NodeMap<Arc<Seq>>,
   parents: NodeMap<(GraphNodeKey, GraphEdgeKey)>,
-  /// The sites each node without a sequence of its own reads as unknown
   unknown: NodeMap<Vec<(usize, usize)>>,
-  /// The Fitch substitutions of the edges whose substitutions are out of order, sorted by site
   sorted_subs: EdgeMap<Vec<Sub>>,
-  /// The sites from the first to the last event of each edge with events
   spans: EdgeMap<(usize, usize)>,
-  /// Cumulative state counts of the explicit sequences of the roots
   root_counts: NodeMap<BlockCounts>,
 }
 
@@ -152,7 +135,6 @@ impl<'a> PathStates<'a> {
     })
   }
 
-  /// The sequence of `key` if it keeps one: it is a root or a leaf with a sequence of its own
   pub(crate) fn explicit(&self, key: GraphNodeKey) -> Option<&Arc<Seq>> {
     self.explicit.get(key)
   }
@@ -168,8 +150,6 @@ impl<'a> PathStates<'a> {
       .map_or_else(|| self.partition.obs_edges[&edge].fitch_subs(), Vec::as_slice)
   }
 
-  /// The Fitch state of the child of `edge` at `pos`, from that of its parent: the inserted state, a gap where the
-  /// edge deletes, the query of a substitution, or else the parent's state
   pub(crate) fn child_state(&self, edge: GraphEdgeKey, pos: usize, parent_state: AsciiChar) -> AsciiChar {
     match self.edge_event(edge, pos) {
       Some(EdgeEvent::Indel(indel)) if indel.is_deletion() => self.partition.alphabet.gap(),
@@ -179,8 +159,6 @@ impl<'a> PathStates<'a> {
     }
   }
 
-  /// The Fitch state of the parent of `edge` at `pos`, from that of its child: the deleted state, a gap where the edge
-  /// inserts, the reference of a substitution, or else the child's state
   pub(crate) fn parent_state(&self, edge: GraphEdgeKey, pos: usize, child_state: AsciiChar) -> AsciiChar {
     match self.edge_event(edge, pos) {
       Some(EdgeEvent::Indel(indel)) if indel.is_deletion() => indel.seq[pos - indel.range.0],
@@ -190,8 +168,6 @@ impl<'a> PathStates<'a> {
     }
   }
 
-  /// The event of `edge` at `pos`: its last indel there, which the indels applied after the substitutions set, or else
-  /// its substitution
   fn edge_event(&self, edge: GraphEdgeKey, pos: usize) -> Option<EdgeEvent<'_>> {
     let edge_obs = &self.partition.obs_edges[&edge];
     if let Some(indel) = edge_obs
@@ -209,8 +185,6 @@ impl<'a> PathStates<'a> {
       .map(|index| EdgeEvent::Sub(&subs[index]))
   }
 
-  /// The parts of `ranges` that the path from `key` up to its explicit sequence sets, nearest first, and that
-  /// explicit sequence with the parts of `ranges` it gives
   fn overrides(&self, mut key: GraphNodeKey, ranges: &[(usize, usize)]) -> Overrides<'_> {
     let alphabet = &self.partition.alphabet;
     let disjoint = ranges.iter().all(|(start, end)| start < end) && ranges.is_sorted_by(|a, b| a.1 <= b.0);
@@ -294,7 +268,6 @@ impl<'a> PathStates<'a> {
   }
 }
 
-/// One node of `PathStates`
 pub(crate) struct PathSeq<'s, 'a> {
   states: &'s PathStates<'a>,
   key: GraphNodeKey,
@@ -360,7 +333,6 @@ enum EdgeEvent<'s> {
 }
 
 struct Overrides<'s> {
-  /// The node whose explicit sequence gives the remaining sites
   base: Option<GraphNodeKey>,
   remaining: Vec<(usize, usize)>,
   parts: Vec<((usize, usize), Part<'s>)>,
@@ -380,7 +352,6 @@ impl Part<'_> {
   }
 }
 
-/// Move the parts of `remaining` that `range` covers to `parts`, with the states `part` gives them
 fn claim<'s>(
   remaining: &mut Vec<(usize, usize)>,
   parts: &mut Vec<((usize, usize), Part<'s>)>,
@@ -400,13 +371,9 @@ fn claim<'s>(
   parts.extend(hits.into_iter().map(|hit| (hit, part(hit))));
 }
 
-/// Cumulative counts of the canonical states of a sequence at every `BLOCK`-th site, so that a count over a range
-/// scans at most two partial blocks
 struct BlockCounts {
   n_states: usize,
-  /// The index of each canonical state, and `u8::MAX` for any other character
   index: AsciiTable<u8>,
-  /// The counts of each state before every block boundary, `n_states` per boundary
   cumulative: Vec<u32>,
 }
 
@@ -440,7 +407,6 @@ impl BlockCounts {
     }
   }
 
-  /// Number of sites of each canonical state of `sequence` in the ranges, without the listed sites
   fn count(&self, sequence: &Seq, ranges: &[(usize, usize)], listed: &[usize]) -> SmallVec<[usize; INLINE_STATES]> {
     let n = self.n_states;
     let mut counts: SmallVec<[usize; INLINE_STATES]> = smallvec![0; n];

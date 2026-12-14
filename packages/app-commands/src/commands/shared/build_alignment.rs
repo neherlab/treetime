@@ -37,8 +37,6 @@ pub(crate) fn read_build_alignment(
   join_build_alignment(alignments, &files)
 }
 
-/// Hand the records of one alignment to `build` as they are read: the first sequence of each name, with its gaps
-/// filled, and a warning for every later sequence of a name
 pub(crate) fn stream_build_alignment<T>(
   path: &Path,
   alphabet: &Alphabet,

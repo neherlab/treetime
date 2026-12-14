@@ -1,15 +1,3 @@
-//! Scores of the places where a pruned subtree can be inserted again, walking outward from where it was pruned.
-//!
-//! Pruning the subtree below edge `e = (p → s)` removes `p` and joins its parent `g` and its other child `c` by one
-//! edge. The walk goes two ways from that joined edge: down into the subtree of `c`, and up through `g`, from where
-//! it turns down into every other subtree it passes. It carries the message of the part of the pruned tree it has
-//! left behind and combines it at each node with the stored messages of the subtrees it does not enter, so that
-//! every message it uses describes the pruned tree, never the subtree `e`. At each edge, the insertion of the subtree
-//! at the midpoint is scored by `fn insertion_log_lh()`; the subtree keeps its pendant length. The best places, and
-//! the place the subtree was pruned from, are then scored again at the lengths that maximise their likelihood.
-//! Every score is the sum over the partitions, which share the tree and its branch lengths and each have their own
-//! messages, keys and substitution model; the walk visits the same places in all of them.
-
 #![cfg_attr(
   not(test),
   expect(
@@ -36,8 +24,6 @@ use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::node::GraphNodeKey;
 use treetime_primitives::Seq;
 
-/// Limits of the walk: it enters no edge further than `max_radius` edges from the joined edge, and does not go past
-/// an edge that scores more than `drop` below the best score so far. The `optimize` best places are optimised.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct WalkParams {
   pub(crate) max_radius: usize,
@@ -45,9 +31,6 @@ pub(crate) struct WalkParams {
   pub(crate) optimize: usize,
 }
 
-/// The log-likelihood of the tree with the pruned subtree inserted into `edge`, at `radius` edges from the joined
-/// edge, at `lengths`. The joined edge is reported as the edge into the pruned node's other child, at radius 0, and
-/// is scored at the place the subtree was pruned from, so its score is the log-likelihood of the tree.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Regraft {
   pub(crate) edge: GraphEdgeKey,
@@ -56,17 +39,13 @@ pub(crate) struct Regraft {
   pub(crate) log_lh: f64,
 }
 
-/// The scores of a walk: every place at the midpoint of its edge (and the place of the pruned subtree at its own
-/// lengths), and, at optimised lengths, the place of the pruned subtree followed by the best other places
 pub(crate) struct WalkScores {
   pub(crate) regrafts: Vec<Regraft>,
   pub(crate) optimized: Vec<Regraft>,
 }
 
-/// One list of positions per partition: where the keys of two nodes can differ in each partition
 type Changes = Vec<Vec<usize>>;
 
-/// The lists of `lists` merged partition by partition
 fn merge_each(lists: &[&Changes]) -> Changes {
   let n_parts = lists.first().map_or(0, |list| list.len());
   (0..n_parts)
@@ -74,8 +53,6 @@ fn merge_each(lists: &[&Changes]) -> Changes {
     .collect()
 }
 
-/// An owned `KeyedMessage`: the message of one partition that the walk carries to the node it reaches, or keeps for
-/// a candidate place
 struct CarriedPart {
   message: SparseSeqDistribution,
   key: Arc<Seq>,
@@ -103,7 +80,6 @@ impl CarriedPart {
   }
 }
 
-/// The carried messages of all partitions, in the order of the partitions
 struct Carried(Vec<CarriedPart>);
 
 impl Carried {
@@ -116,8 +92,6 @@ impl Carried {
   }
 }
 
-/// A place to optimise: the edge's child end `frame`, the messages from both ends, and the positions where the keys
-/// of the subtree root and of `frame` can differ
 struct Candidate {
   regraft: Regraft,
   frame: GraphNodeKey,
@@ -126,7 +100,6 @@ struct Candidate {
   to_frame: Changes,
 }
 
-/// An insertion as the walk scores it, with the messages of every partition
 struct Place<'m> {
   edge: GraphEdgeKey,
   radius: usize,
@@ -137,8 +110,6 @@ struct Place<'m> {
   lengths: AttachLengths,
 }
 
-/// The neighbourhood of a pruned subtree: the edge `pruned` from `parent` into `subtree_root`, the edge `above` from
-/// `grandparent` into `parent`, and the edge from `parent` into its only other child `sibling`
 #[derive(Clone, Copy, Debug)]
 struct PrunedSite {
   pruned: GraphEdgeKey,
@@ -151,7 +122,6 @@ struct PrunedSite {
 }
 
 impl PrunedSite {
-  /// The parent of the subtree must have one other child and must not be the root
   fn new(graph: &Graph, pruned: GraphEdgeKey) -> Result<Self, Report> {
     let (parent, subtree_root) = graph.edge_endpoints(pruned)?;
     let (grandparent, above_edge) = graph
@@ -178,9 +148,6 @@ impl PrunedSite {
   }
 }
 
-/// Scores of the insertions of the subtree below `pruned` into the edges of the tree without it, within `params`,
-/// summed over the partitions `parts`, which share the tree and its branch lengths. The pruned subtree's parent must
-/// have one other child and must not be the root.
 pub(crate) fn regraft_scores(
   parts: &[SparseReconstruction],
   graph: &Graph,
@@ -280,10 +247,6 @@ pub(crate) fn regraft_scores(
   })
 }
 
-/// Move the subtree below `pruned` to the place of `regraft`, at its lengths. Its parent leaves its place: the edge
-/// into the parent's other child joins the parent's parent and that child at the summed length, the edge into the
-/// parent moves to the parent end of the target edge, and the target edge hangs from the parent. No node or edge is
-/// created or removed, and the parent's parent and other child must be as the walk found them.
 pub(crate) fn apply_regraft(
   graph: &mut Graph,
   branch_lengths: &mut EdgeMap<f64>,
@@ -314,7 +277,6 @@ pub(crate) fn apply_regraft(
   Ok(())
 }
 
-/// The scores found so far, the best of them, and the best `keep` places with their messages
 struct Found {
   regrafts: Vec<Regraft>,
   best: f64,
@@ -341,7 +303,6 @@ impl Found {
 
 struct Walk<'a> {
   parts: &'a [SparseReconstruction],
-  /// The Fitch sequences of the nodes of each partition
   sequences: &'a [NodeMap<Arc<Seq>>],
   graph: &'a Graph,
   branch_lengths: &'a EdgeMap<f64>,
@@ -368,8 +329,6 @@ impl<'a> Walk<'a> {
     })
   }
 
-  /// Walk into the subtree of `node`, carrying `incoming`: the message of the rest of the pruned tree, arrived at
-  /// `node`. `to_node` lists the positions where the keys of the subtree root and of `node` can differ.
   fn descend(
     &self,
     node: GraphNodeKey,
@@ -394,9 +353,6 @@ impl<'a> Walk<'a> {
     Ok(())
   }
 
-  /// Walk up from `node`, carrying `up`: the message of the part of the pruned tree below `node` that the walk came
-  /// from, through its child `from`, arrived at `node`. From every node it passes, the walk also descends into the
-  /// other children.
   fn ascend(
     &self,
     node: GraphNodeKey,
@@ -493,8 +449,6 @@ impl<'a> Walk<'a> {
     self.ascend(grandparent, node, &up, &to_grandparent, radius + 1, found)
   }
 
-  /// Score the insertion into `edge` from `node` to `child`, whose parent end receives `behind` from the rest of the
-  /// pruned tree in each partition, and descend into the subtree of `child`
   fn score_and_continue(
     &self,
     node: GraphNodeKey,
@@ -552,7 +506,6 @@ impl<'a> Walk<'a> {
     self.descend(child, &incoming, &to_child, radius + 1, found)
   }
 
-  /// Log-likelihood of the subtree inserted at `place`, summed over the partitions, which `found` records
   fn score(&self, place: &Place<'_>, found: &mut Found) -> Result<f64, Report> {
     let log_lh = insertion_log_lh(
       self.parts,
@@ -577,7 +530,6 @@ impl<'a> Walk<'a> {
     Ok(log_lh)
   }
 
-  /// `candidate` at the lengths that maximise its likelihood
   fn optimize(&self, candidate: &Candidate) -> Result<Regraft, Report> {
     let (lengths, log_lh) = optimize_insertion(
       self.parts,
@@ -597,7 +549,6 @@ impl<'a> Walk<'a> {
     })
   }
 
-  /// The insertion of the pruned subtree between `outside` and `below`, in each partition
   fn insertions<'m>(
     &'m self,
     frame: GraphNodeKey,
@@ -623,7 +574,6 @@ impl<'a> Walk<'a> {
       .collect()
   }
 
-  /// Product at `node`, in each partition, of the carried messages and the messages of the subtrees of `children`
   fn combine(
     &self,
     node: GraphNodeKey,
@@ -664,7 +614,6 @@ impl<'a> Walk<'a> {
       .collect()
   }
 
-  /// The message from the rest of the tree at the child end of `edge`, in each partition
   fn outside(&self, edge: GraphEdgeKey) -> Result<Vec<SparseSeqDistribution>, Report> {
     let (parent, _) = self.graph.edge_endpoints(edge)?;
     izip!(0.., self.parts)
@@ -688,7 +637,6 @@ impl<'a> Walk<'a> {
     edge_length(self.branch_lengths, edge)
   }
 
-  /// Lengths of an insertion at the midpoint of an edge of `length`, with the pendant length of the pruned subtree
   fn midpoint(&self, length: f64) -> Result<AttachLengths, Report> {
     Ok(AttachLengths {
       to_parent: length / 2.0,
@@ -697,12 +645,10 @@ impl<'a> Walk<'a> {
     })
   }
 
-  /// Propagation of a message of partition `part` down an edge of `length`
   fn down(&self, part: usize, length: f64) -> Array2<f64> {
     propagator(&self.parts[part], length)
   }
 
-  /// Propagation of a message of partition `part` up an edge of `length`
   fn up(&self, part: usize, length: f64) -> Array2<f64> {
     self.down(part, length).t().to_owned()
   }

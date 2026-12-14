@@ -443,7 +443,6 @@ impl SparseReconstruction {
     }
   }
 
-  /// The Fitch sequences of all nodes, rebuilt from those of the roots and the leaves
   pub(crate) fn fitch_sequences(&self, graph: &Graph) -> Result<NodeMap<Arc<Seq>>, Report> {
     fitch_node_sequences(
       &self.partition,
