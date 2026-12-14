@@ -429,7 +429,13 @@ fn keyed_sites(
         .variable
         .keys()
         .map(|&pos| (pos, pos + 1))
-        .chain(keyed.key.iter().map(|&(pos, _)| (pos, pos + 1)))
+        .chain(
+          keyed
+            .key
+            .iter()
+            .filter(|&&(pos, _)| !range_contains(keyed.no_data, pos))
+            .map(|&(pos, _)| (pos, pos + 1)),
+        )
     })
     .chain(frame_obs.non_char.iter().copied())
     .collect_vec();
@@ -445,7 +451,7 @@ fn keyed_sites(
     for (&pos, profile) in &keyed.message.variable {
       events.or_insert(pos, SiteSlot::State, profile.state);
     }
-    for &(pos, state) in keyed.key {
+    for &(pos, state) in keyed.key.iter().filter(|&&(pos, _)| !range_contains(keyed.no_data, pos)) {
       let framed = frame_at(pos).ok_or_else(|| make_internal_report!("The frame has no state at site {pos}"))?;
       if state != framed {
         events.or_insert(pos, SiteSlot::State, framed);
