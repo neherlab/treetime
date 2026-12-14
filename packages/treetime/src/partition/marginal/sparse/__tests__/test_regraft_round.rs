@@ -1,6 +1,8 @@
 #[cfg(test)]
 mod tests {
   use crate::branch_lengths::branch_lengths_or_zero;
+  use crate::cancel::NoopCancel;
+  use crate::optimize::topology::regraft::regraft_moves_in_partitions;
   use crate::partition::marginal::sparse::attach::AttachLengths;
   use crate::partition::marginal::sparse::regraft_round::{apply_moves, non_overlapping, propose_moves};
   use crate::partition::marginal::sparse::walk::{Regraft, WalkParams, apply_regraft, prunable};
@@ -16,7 +18,7 @@ mod tests {
   use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_primitives::AlignmentRecord;
   use treetime_utils::cast::ToF64Exact;
-  use treetime_utils::make_report;
+  use treetime_utils::{make_report, pretty_assert_abs_diff_eq};
   use treetime_utils::sync::random::{get_random_number_generator, random_choice};
 
   #[test]
@@ -49,10 +51,16 @@ mod tests {
     let proposed = propose_moves(std::slice::from_ref(&reconstruction), &graph, &lengths, params, 1e-3)?;
     let chosen = non_overlapping(&graph, proposed)?;
     let predicted: f64 = chosen.iter().map(|regraft_move| regraft_move.gain).sum();
+    let (mut local_graph, mut local_lengths, mut local) = (graph.clone(), lengths.clone(), vec![reconstruction]);
+    regraft_moves_in_partitions(&mut local_graph, &mut local, &mut local_lengths, &chosen)?;
     apply_moves(&mut graph, &mut lengths, &chosen)?;
     name_new_nodes(&graph, &mut names, n_nodes);
     let (after, _) = log_lh(&graph, &lengths, &names)?;
     let realised = after - before;
+    let local_after = local
+      .into_iter()
+      .map(|part| Ok(part.reconcile_node_states(&local_graph).marginal_update(&local_graph, &local_lengths, &NoopCancel)?.1.value()))
+      .sum::<Result<f64, Report>>()?;
 
     let accuracy = sparse_log_lh_accuracy(aln.iter().map(|record: &AlignmentRecord| &record.seq), &NUC_ALPHABET);
     let tolerance = 0.005 * predicted + (chosen.len() + 1).to_f64_exact() * 3.0 * accuracy;
@@ -62,6 +70,7 @@ mod tests {
       "{} moves: predicted {predicted:.3}, realised {realised:.3}, tolerance {tolerance:.3}",
       chosen.len()
     );
+    pretty_assert_abs_diff_eq!(after, local_after, epsilon = 1e-9 + 2.0 * accuracy);
     Ok(())
   }
 

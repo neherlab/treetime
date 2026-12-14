@@ -1,6 +1,8 @@
 #[cfg(test)]
 mod tests {
   use crate::branch_lengths::branch_lengths_or_zero;
+  use crate::cancel::NoopCancel;
+  use crate::optimize::topology::regraft::regraft_in_partitions;
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::gtr::gtr::GTR;
   use crate::optimize::likelihood::evaluate_partitions_log_lh_only;
@@ -194,6 +196,50 @@ mod tests {
       }
     }
     assert_eq!(optimized, n_optimized);
+    Ok(())
+  }
+
+  #[rustfmt::skip]
+  #[rstest]
+  fn test_regrafts_applied_to_the_partitions_give_the_likelihood_of_the_rebuilt_partitions(
+    #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
+    #[values(Split::Whole, Split::CodonPositions)] split: Split,
+    #[values((TREE, 82), (POLYTOMIES, 75))] (newick, n_regrafts): (&str, usize),
+  ) -> Result<(), Report> {
+    let tree = Tree::new(newick, case)?;
+    let (_, parts) = split.reconstruct(&tree, &tree.branch_lengths)?;
+    let lengths = branch_lengths_or_zero(&tree.branch_lengths);
+    let accuracy = split.accuracy(case)?;
+    let params = WalkParams { max_radius: usize::MAX, drop: f64::INFINITY, optimize: 0 };
+
+    let mut applied = 0;
+    for pruned in tree.graph.get_edges().map(|edge| edge.key()) {
+      if !prunable(&tree.graph, pruned)? {
+        continue;
+      }
+      for regraft in regraft_scores(&parts, &tree.graph, &lengths, pruned, params)?.regrafts {
+        if regraft.radius == 0 {
+          continue;
+        }
+        let (mut graph, mut moved, mut local) = (tree.graph.clone(), lengths.clone(), parts.clone());
+        regraft_in_partitions(&mut graph, &mut local, &mut moved, pruned, &regraft)?;
+        let actual: f64 = local
+          .into_iter()
+          .map(|part| Ok(part.reconcile_node_states(&graph).marginal_update(&graph, &moved, &NoopCancel)?.1.value()))
+          .sum::<Result<f64, Report>>()?;
+
+        let mut names = tree.names.clone();
+        for node in graph.get_nodes().map(|node| node.key()).filter(|node| node.as_usize() >= tree.graph.num_nodes()) {
+          names.name_new_node(node);
+        }
+        let moved = moved.iter().map(|(edge, &length)| (edge, Some(length))).collect();
+        let rebuilt = Tree { graph, names, branch_lengths: moved, ..Tree::new(newick, case)? };
+        let (expected, _) = split.reconstruct(&rebuilt, &rebuilt.branch_lengths)?;
+        pretty_assert_abs_diff_eq!(expected, actual, epsilon = 1e-9 + 2.0 * accuracy);
+        applied += 1;
+      }
+    }
+    assert_eq!(n_regrafts, applied);
     Ok(())
   }
 
