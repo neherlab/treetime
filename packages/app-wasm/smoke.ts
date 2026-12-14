@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-import { zRunList, zRunRecord, zRunsFilesResponse, zUploadedInput, zVersionInfo } from "@neherlab/app-contracts";
+import {
+  zRunList,
+  zRunRecord,
+  zRunsFilesResponse,
+  zTreeBuildMethod,
+  zUploadedInput,
+  zVersionInfo,
+} from "@neherlab/app-contracts";
 import * as z from "zod";
 
 import type createModule from "./pkg/app_wasm.js";
@@ -17,6 +24,12 @@ const JSON_HEADERS: Header[] = [["content-type", "application/json"]];
 const BYTES_HEADERS: Header[] = [["content-type", "application/octet-stream"]];
 
 const ZIP_SIGNATURE = "PK";
+
+const CONTRACT_TREE_BUILDERS = zTreeBuildMethod.options.map((option) => option.value);
+
+const NATIVE_TREE_BUILDERS = CONTRACT_TREE_BUILDERS.filter((method) => method.startsWith("native-"));
+
+const HAS_PROJECT_ARCHIVES = existsSync("/.cargo/wasm-mt-env.toml");
 
 const KEEP_ALIVE_INTERVAL_MS = 1000;
 
@@ -222,6 +235,24 @@ async function checkClockRunWithoutCharts(): Promise<void> {
 
 async function checkTreeBuilds(): Promise<void> {
   const methods = parse(zVersionInfo, await call("GET", "/api/version")).tree_builders;
+
+  if (HAS_PROJECT_ARCHIVES) {
+    assert.deepEqual(
+      methods.toSorted(),
+      CONTRACT_TREE_BUILDERS.toSorted(),
+      "archive-equipped container builds must provide every tree-building method of the contract",
+    );
+  } else {
+    assert.deepEqual(
+      [
+        methods.map((method) => zTreeBuildMethod.parse(method)).length,
+        new Set(methods).size,
+        NATIVE_TREE_BUILDERS.filter((method) => !methods.includes(method)),
+      ],
+      [methods.length, methods.length, []],
+      "every reported tree-building method must belong to the contract and include the native methods",
+    );
+  }
 
   const samples = readFileSync(join(DATASET, "metadata.tsv"), "utf8")
     .trim()
