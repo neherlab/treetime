@@ -6,6 +6,7 @@ mod tests {
   };
   use crate::branch_lengths::branch_lengths_or_zero;
   use crate::cancel::NoopCancel;
+  use crate::partition::marginal::sparse::reconstruct::mark_unknown;
   use crate::seq::composition::Composition;
   use proptest::prelude::*;
   use treetime_io::nwk::nwk_read;
@@ -44,16 +45,10 @@ mod tests {
 
       let graph = nwk_read(input.newick.as_bytes()).unwrap().graph;
       let sequences = recon.fitch_sequences(&graph).unwrap();
-      // The composition is that of the sequence of the Fitch pass, which is unknown wherever no child has data, also
-      // over gaps
       let compositions_match = sequences.iter().all(|(key, sequence)| {
         let alphabet = &recon.partition.alphabet;
         let obs = &recon.partition.obs_nodes[key];
-        let mut sequence = (**sequence).clone();
-        for &(start, end) in &obs.unknown {
-          sequence[start..end].fill(alphabet.unknown());
-        }
-        Composition::with_seq(&sequence, alphabet) == obs.composition
+        Composition::with_seq(mark_unknown((**sequence).clone(), obs, alphabet), alphabet) == obs.composition
       });
       prop_assert!(compositions_match);
     }
