@@ -7,7 +7,7 @@ use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, S
 use crate::partition::marginal::sparse::globally_missing::GloballyMissing;
 use crate::partition::marginal::sparse::message::{GroupInputs, combine_messages, group_specs, propagate_raw};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
-use crate::partition::marginal::sparse::path_states::{PathStates, SiteStates};
+use crate::partition::marginal::sparse::path_states::PathStates;
 use crate::partition::marginal::sparse::sequences::fitch_node_sequences;
 use crate::partition::storage::sparse::{
   FixedProfiles, PartialGroups, SparseEdgeBackward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
@@ -150,6 +150,7 @@ impl SparseBackwardPass<'_> {
     no_data: &[(usize, usize)],
   ) -> Result<SparseSeqDistribution, Report> {
     let sequence = self.states.node(key);
+    let states = self.states;
     let partition = self.partition;
     let alphabet = &partition.alphabet;
     let child_keys = children
@@ -177,12 +178,15 @@ impl SparseBackwardPass<'_> {
         events.insert(mutation.pos(), SiteSlot::Reference(ci), mutation.qry());
       }
       for (pos, profile) in &child_message.variable {
-        events.or_insert(*pos, SiteSlot::State, profile.state);
+        events.or_insert(
+          *pos,
+          SiteSlot::State,
+          states.parent_state(edge_key, *pos, profile.state),
+        );
       }
     }
     let mut sites = events.finish();
-    let site_states = SiteStates::new(&sequence, sites.iter().map(|(pos, _, _)| pos).collect());
-    sites.relabel(|pos, state| own_state(alphabet, obs, site_states.state(pos), pos, state));
+    sites.relabel(|pos, state| own_state(alphabet, obs, pos, state));
     sites.fill_missing_references(|ci, pos, parent_state| {
       if range_contains(&child_edges[ci].child_no_data, pos) {
         if range_contains(&partition.obs_nodes[&child_keys[ci].0].gaps, pos) {
@@ -191,10 +195,7 @@ impl SparseBackwardPass<'_> {
           alphabet.unknown()
         }
       } else {
-        let child_state = self
-          .states
-          .own_state(child_keys[ci].0, pos)
-          .unwrap_or_else(|| site_states.state(pos));
+        let child_state = states.child_state(child_keys[ci].1, pos, parent_state);
         if alphabet.is_canonical(child_state) {
           child_state
         } else {
@@ -243,19 +244,11 @@ type CarriedChild<'c> = (
   &'c Arc<(SparseNodeState, PerEdge<SparseEdgeBackward>)>,
 );
 
-/// The state a node reads at `pos`: a gap where it has no character, its own sequence state `own` where that is
-/// canonical, and the candidate `state` otherwise
-pub(crate) fn own_state(
-  alphabet: &Alphabet,
-  obs: &SparseNodeObs,
-  own: AsciiChar,
-  pos: usize,
-  state: AsciiChar,
-) -> AsciiChar {
+/// The state of a site of a node: a gap where it has no character, and else its Fitch state `state`, which a
+/// substitution of an adjacent edge or the label of a message gives through the events of its edge
+pub(crate) fn own_state(alphabet: &Alphabet, obs: &SparseNodeObs, pos: usize, state: AsciiChar) -> AsciiChar {
   if range_contains(&obs.non_char, pos) {
     alphabet.gap()
-  } else if alphabet.is_canonical(own) {
-    own
   } else {
     state
   }

@@ -6,6 +6,7 @@ use crate::make_internal_report;
 use crate::partition::marginal::sparse::message::count_states;
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::storage::sparse::{INLINE_STATES, SparseNodeState};
+use crate::seq::indel::InDel;
 use crate::seq::mutation::Sub;
 use eyre::Report;
 use smallvec::{SmallVec, smallvec};
@@ -14,18 +15,13 @@ use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule::GraphSchedule;
-use treetime_primitives::{AsciiChar, Seq};
-use treetime_utils::interval::range::range_contains;
+use treetime_primitives::{AsciiChar, AsciiTable, Seq};
+use treetime_utils::cast::u32_to_usize;
 use treetime_utils::interval::range_difference::range_difference;
 use treetime_utils::interval::range_union::range_union;
 
-/// The sequence of one node: its state at a site, its state counts over ranges, and its states over ranges
+/// The sequence of one node: its state counts over ranges, and its states over ranges
 pub(crate) trait NodeSeq {
-  fn state(&self, pos: usize) -> AsciiChar;
-
-  /// The states at the sites, which increase
-  fn states_at(&self, positions: &[usize]) -> Vec<AsciiChar>;
-
   /// Number of sites of each canonical state in the ranges, without the listed sites
   fn count_states(
     &self,
@@ -39,14 +35,6 @@ pub(crate) trait NodeSeq {
 }
 
 impl NodeSeq for Seq {
-  fn state(&self, pos: usize) -> AsciiChar {
-    self[pos]
-  }
-
-  fn states_at(&self, positions: &[usize]) -> Vec<AsciiChar> {
-    positions.iter().map(|&pos| self[pos]).collect()
-  }
-
   fn count_states(
     &self,
     alphabet: &Alphabet,
@@ -77,6 +65,10 @@ pub(crate) struct PathStates<'a> {
   unknown: NodeMap<Vec<(usize, usize)>>,
   /// The Fitch substitutions of the edges whose substitutions are out of order, sorted by site
   sorted_subs: EdgeMap<Vec<Sub>>,
+  /// The sites from the first to the last event of each edge with events
+  spans: EdgeMap<(usize, usize)>,
+  /// Cumulative state counts of the explicit sequences of the roots
+  root_counts: NodeMap<BlockCounts>,
 }
 
 impl<'a> PathStates<'a> {
@@ -90,6 +82,8 @@ impl<'a> PathStates<'a> {
     let mut parents = NodeMap::new();
     let mut unknown = NodeMap::new();
     let mut sorted_subs = EdgeMap::new();
+    let mut spans = EdgeMap::new();
+    let mut root_counts = NodeMap::new();
     for &key in schedule.preorder() {
       let Some(state) = node_states.get(key) else {
         continue;
@@ -101,6 +95,7 @@ impl<'a> PathStates<'a> {
           } else {
             Arc::clone(&state.sequence)
           };
+          root_counts.insert(key, BlockCounts::new(&sequence, &partition.alphabet));
           explicit.insert(key, sequence);
         },
         Some((_, parent, edge)) => {
@@ -121,6 +116,17 @@ impl<'a> PathStates<'a> {
             .get(edge)
             .ok_or_else(|| make_internal_report!("Edge {edge} carries sites but has no observation"))?;
           let subs = edge_obs.fitch_subs();
+          let starts = subs
+            .iter()
+            .map(Sub::pos)
+            .chain(edge_obs.indels.iter().map(|indel| indel.range.0));
+          let ends = subs
+            .iter()
+            .map(|sub| sub.pos() + 1)
+            .chain(edge_obs.indels.iter().map(|indel| indel.range.1));
+          if let (Some(start), Some(end)) = (starts.min(), ends.max()) {
+            spans.insert(edge, (start, end));
+          }
           if !subs.is_sorted_by_key(Sub::pos) {
             let mut subs = subs.to_vec();
             subs.sort_by_key(Sub::pos);
@@ -137,6 +143,8 @@ impl<'a> PathStates<'a> {
       parents,
       unknown,
       sorted_subs,
+      spans,
+      root_counts,
     })
   }
 
@@ -151,18 +159,31 @@ impl<'a> PathStates<'a> {
       .map_or_else(|| self.partition.obs_edges[&edge].fitch_subs(), Vec::as_slice)
   }
 
-  /// The state of `key` at `pos` if its own sequence, unknown sites or parent edge set it, and not its parent
-  pub(crate) fn own_state(&self, key: GraphNodeKey, pos: usize) -> Option<AsciiChar> {
-    let alphabet = &self.partition.alphabet;
-    if let Some(sequence) = self.explicit.get(key) {
-      return Some(sequence[pos]);
+  /// The Fitch state of the child of `edge` at `pos`, from that of its parent: the inserted state, a gap where the
+  /// edge deletes, the query of a substitution, or else the parent's state
+  pub(crate) fn child_state(&self, edge: GraphEdgeKey, pos: usize, parent_state: AsciiChar) -> AsciiChar {
+    match self.edge_event(edge, pos) {
+      Some(EdgeEvent::Indel(indel)) if indel.is_deletion() => self.partition.alphabet.gap(),
+      Some(EdgeEvent::Indel(indel)) => indel.seq[pos - indel.range.0],
+      Some(EdgeEvent::Sub(sub)) => sub.qry(),
+      None => parent_state,
     }
-    let Some(&(_, edge)) = self.parents.get(key) else {
-      return Some(alphabet.unknown());
-    };
-    if range_contains(&self.unknown[&key], pos) {
-      return Some(alphabet.unknown());
+  }
+
+  /// The Fitch state of the parent of `edge` at `pos`, from that of its child: the deleted state, a gap where the edge
+  /// inserts, the reference of a substitution, or else the child's state
+  pub(crate) fn parent_state(&self, edge: GraphEdgeKey, pos: usize, child_state: AsciiChar) -> AsciiChar {
+    match self.edge_event(edge, pos) {
+      Some(EdgeEvent::Indel(indel)) if indel.is_deletion() => indel.seq[pos - indel.range.0],
+      Some(EdgeEvent::Indel(_)) => self.partition.alphabet.gap(),
+      Some(EdgeEvent::Sub(sub)) => sub.reff(),
+      None => child_state,
     }
+  }
+
+  /// The event of `edge` at `pos`: its last indel there, which the indels applied after the substitutions set, or else
+  /// its substitution
+  fn edge_event(&self, edge: GraphEdgeKey, pos: usize) -> Option<EdgeEvent<'_>> {
     let edge_obs = &self.partition.obs_edges[&edge];
     if let Some(indel) = edge_obs
       .indels
@@ -170,86 +191,25 @@ impl<'a> PathStates<'a> {
       .rev()
       .find(|indel| indel.range.0 <= pos && pos < indel.range.1)
     {
-      return Some(if indel.is_deletion() {
-        alphabet.gap()
-      } else {
-        indel.seq[pos - indel.range.0]
-      });
+      return Some(EdgeEvent::Indel(indel));
     }
     let subs = self.subs(edge);
     subs
       .binary_search_by_key(&pos, Sub::pos)
       .ok()
-      .map(|index| subs[index].qry())
-  }
-
-  fn state(&self, mut key: GraphNodeKey, pos: usize) -> AsciiChar {
-    loop {
-      if let Some(state) = self.own_state(key, pos) {
-        return state;
-      }
-      key = self.parents[&key].0;
-    }
-  }
-
-  /// The states of `key` at the increasing sites, with one walk up the path
-  fn states_at(&self, mut key: GraphNodeKey, positions: &[usize]) -> Vec<AsciiChar> {
-    let alphabet = &self.partition.alphabet;
-    let mut states: Vec<Option<AsciiChar>> = vec![None; positions.len()];
-    let mut open = (0..positions.len()).collect::<Vec<_>>();
-    while !open.is_empty() {
-      if let Some(sequence) = self.explicit.get(key) {
-        for &index in &open {
-          states[index] = Some(sequence[positions[index]]);
-        }
-        break;
-      }
-      let Some(&(parent, edge)) = self.parents.get(key) else {
-        for &index in &open {
-          states[index] = Some(alphabet.unknown());
-        }
-        break;
-      };
-      let mut set = |(start, end): (usize, usize), state: &dyn Fn(usize) -> AsciiChar| {
-        let first = open.partition_point(|&index| positions[index] < start);
-        for &index in open[first..].iter().take_while(|&&index| positions[index] < end) {
-          if states[index].is_none() {
-            states[index] = Some(state(positions[index]));
-          }
-        }
-      };
-      let (low, high) = (positions[open[0]], positions[open[open.len() - 1]] + 1);
-      let unknown = &self.unknown[&key];
-      let first = unknown.partition_point(|&(_, end)| end <= low);
-      for &range in unknown[first..].iter().take_while(|&&(start, _)| start < high) {
-        set(range, &|_| alphabet.unknown());
-      }
-      for indel in self.partition.obs_edges[&edge].indels.iter().rev() {
-        if indel.is_deletion() {
-          set(indel.range, &|_| alphabet.gap());
-        } else {
-          set(indel.range, &|pos| indel.seq[pos - indel.range.0]);
-        }
-      }
-      let subs = self.subs(edge);
-      let first = subs.partition_point(|sub| sub.pos() < low);
-      for sub in subs[first..].iter().take_while(|sub| sub.pos() < high) {
-        set((sub.pos(), sub.pos() + 1), &|_| sub.qry());
-      }
-      open.retain(|&index| states[index].is_none());
-      key = parent;
-    }
-    states
-      .into_iter()
-      .map(|state| state.unwrap_or_else(|| alphabet.unknown()))
-      .collect()
+      .map(|index| EdgeEvent::Sub(&subs[index]))
   }
 
   /// The parts of `ranges` that the path from `key` up to its explicit sequence sets, nearest first, and that
   /// explicit sequence with the parts of `ranges` it gives
   fn overrides(&self, mut key: GraphNodeKey, ranges: &[(usize, usize)]) -> Overrides<'_> {
     let alphabet = &self.partition.alphabet;
-    let mut remaining = range_union(&[ranges.to_vec()]);
+    let disjoint = ranges.iter().all(|(start, end)| start < end) && ranges.is_sorted_by(|a, b| a.1 <= b.0);
+    let mut remaining = if disjoint {
+      ranges.to_vec()
+    } else {
+      range_union(&[ranges.to_vec()])
+    };
     let mut parts = Vec::new();
     loop {
       if remaining.is_empty() {
@@ -259,9 +219,9 @@ impl<'a> PathStates<'a> {
           parts,
         };
       }
-      if let Some(sequence) = self.explicit.get(key) {
+      if self.explicit.contains_key(key) {
         return Overrides {
-          base: Some(sequence),
+          base: Some(key),
           remaining,
           parts,
         };
@@ -276,9 +236,25 @@ impl<'a> PathStates<'a> {
       };
       let unknown = &self.unknown[&key];
       let (low, high) = (remaining[0].0, remaining[remaining.len() - 1].1);
-      let first = unknown.partition_point(|&(_, end)| end <= low);
-      for &range in unknown[first..].iter().take_while(|&&(start, _)| start < high) {
-        claim(&mut remaining, &mut parts, range, |_| Part::Fill(alphabet.unknown()));
+      let overlaps =
+        matches!((unknown.first(), unknown.last()), (Some(first), Some(last)) if first.0 < high && low < last.1);
+      if overlaps {
+        let first = unknown.partition_point(|&(_, end)| end <= low);
+        for &range in unknown[first..].iter().take_while(|&&(start, _)| start < high) {
+          claim(&mut remaining, &mut parts, range, |_| Part::Fill(alphabet.unknown()));
+        }
+        if remaining.is_empty() {
+          continue;
+        }
+      }
+      let (low, high) = (remaining[0].0, remaining[remaining.len() - 1].1);
+      let touches = self
+        .spans
+        .get(edge)
+        .is_some_and(|&(start, end)| start < high && low < end);
+      if !touches {
+        key = parent;
+        continue;
       }
       for indel in self.partition.obs_edges[&edge].indels.iter().rev() {
         claim(&mut remaining, &mut parts, indel.range, |(start, end)| {
@@ -309,32 +285,6 @@ impl<'a> PathStates<'a> {
   }
 }
 
-/// The states of a node at a set of sites, looked up with one walk, and at any other site one by one
-pub(crate) struct SiteStates<'s> {
-  sequence: &'s dyn NodeSeq,
-  positions: Vec<usize>,
-  states: Vec<AsciiChar>,
-}
-
-impl<'s> SiteStates<'s> {
-  /// The states of `sequence` at the increasing `positions`
-  pub(crate) fn new(sequence: &'s dyn NodeSeq, positions: Vec<usize>) -> Self {
-    let states = sequence.states_at(&positions);
-    Self {
-      sequence,
-      positions,
-      states,
-    }
-  }
-
-  pub(crate) fn state(&self, pos: usize) -> AsciiChar {
-    self
-      .positions
-      .binary_search(&pos)
-      .map_or_else(|_| self.sequence.state(pos), |index| self.states[index])
-  }
-}
-
 /// One node of `PathStates`
 pub(crate) struct PathSeq<'s, 'a> {
   states: &'s PathStates<'a>,
@@ -342,14 +292,6 @@ pub(crate) struct PathSeq<'s, 'a> {
 }
 
 impl NodeSeq for PathSeq<'_, '_> {
-  fn state(&self, pos: usize) -> AsciiChar {
-    self.states.state(self.key, pos)
-  }
-
-  fn states_at(&self, positions: &[usize]) -> Vec<AsciiChar> {
-    self.states.states_at(self.key, positions)
-  }
-
   fn count_states(
     &self,
     alphabet: &Alphabet,
@@ -357,10 +299,14 @@ impl NodeSeq for PathSeq<'_, '_> {
     listed: &[usize],
   ) -> SmallVec<[usize; INLINE_STATES]> {
     let Overrides { base, remaining, parts } = self.states.overrides(self.key, ranges);
-    let mut counts = base.map_or_else(
-      || smallvec![0; alphabet.n_canonical()],
-      |base| count_states(alphabet, base, &remaining, listed),
-    );
+    let states = self.states;
+    let mut counts = match base {
+      None => smallvec![0; alphabet.n_canonical()],
+      Some(base) => match states.root_counts.get(base) {
+        Some(blocks) => blocks.count(&states.explicit[&base], &remaining, listed),
+        None => count_states(alphabet, &states.explicit[&base], &remaining, listed),
+      },
+    };
     let canonical: SmallVec<[AsciiChar; INLINE_STATES]> = alphabet.canonical().collect();
     for ((start, end), part) in parts {
       let first = listed.partition_point(|&pos| pos < start);
@@ -385,6 +331,7 @@ impl NodeSeq for PathSeq<'_, '_> {
       .chain(remaining.into_iter().map(|range| (range, None)))
       .collect::<Vec<_>>();
     pieces.sort_unstable_by_key(|&((start, _), _)| start);
+    let base = base.map(|base| &self.states.explicit[&base]);
     for ((start, end), part) in pieces {
       for pos in start..end {
         let state = match (&part, base) {
@@ -398,8 +345,14 @@ impl NodeSeq for PathSeq<'_, '_> {
   }
 }
 
+enum EdgeEvent<'s> {
+  Indel(&'s InDel),
+  Sub(&'s Sub),
+}
+
 struct Overrides<'s> {
-  base: Option<&'s Seq>,
+  /// The node whose explicit sequence gives the remaining sites
+  base: Option<GraphNodeKey>,
   remaining: Vec<(usize, usize)>,
   parts: Vec<((usize, usize), Part<'s>)>,
 }
@@ -436,4 +389,85 @@ fn claim<'s>(
   }
   *remaining = range_difference(remaining, &hits);
   parts.extend(hits.into_iter().map(|hit| (hit, part(hit))));
+}
+
+/// Cumulative counts of the canonical states of a sequence at every `BLOCK`-th site, so that a count over a range
+/// scans at most two partial blocks
+struct BlockCounts {
+  n_states: usize,
+  /// The index of each canonical state, and `u8::MAX` for any other character
+  index: AsciiTable<u8>,
+  /// The counts of each state before every block boundary, `n_states` per boundary
+  cumulative: Vec<u32>,
+}
+
+impl BlockCounts {
+  const BLOCK: usize = 64;
+
+  fn new(sequence: &Seq, alphabet: &Alphabet) -> Self {
+    let canonical: SmallVec<[AsciiChar; INLINE_STATES]> = alphabet.canonical().collect();
+    let n_states = canonical.len();
+    let index = AsciiTable::from_fn(|c| {
+      canonical
+        .iter()
+        .position(|&state| state == c)
+        .and_then(|index| u8::try_from(index).ok())
+        .unwrap_or(u8::MAX)
+    });
+    let mut cumulative = vec![0_u32; n_states];
+    let mut running = vec![0_u32; n_states];
+    for block in sequence.as_slice().chunks(Self::BLOCK) {
+      for &c in block {
+        if let Some(count) = running.get_mut(usize::from(index[c])) {
+          *count += 1;
+        }
+      }
+      cumulative.extend_from_slice(&running);
+    }
+    Self {
+      n_states,
+      index,
+      cumulative,
+    }
+  }
+
+  /// Number of sites of each canonical state of `sequence` in the ranges, without the listed sites
+  fn count(&self, sequence: &Seq, ranges: &[(usize, usize)], listed: &[usize]) -> SmallVec<[usize; INLINE_STATES]> {
+    let n = self.n_states;
+    let mut counts: SmallVec<[usize; INLINE_STATES]> = smallvec![0; n];
+    let scan = |start: usize, end: usize, counts: &mut SmallVec<[usize; INLINE_STATES]>| {
+      for &c in &sequence.as_slice()[start..end] {
+        if let Some(count) = counts.get_mut(usize::from(self.index[c])) {
+          *count += 1;
+        }
+      }
+    };
+    for &(start, end) in ranges {
+      let first_block = start.div_ceil(Self::BLOCK);
+      let last_block = end.div_euclid(Self::BLOCK);
+      if first_block >= last_block {
+        scan(start, end, &mut counts);
+        continue;
+      }
+      scan(start, first_block * Self::BLOCK, &mut counts);
+      scan(last_block * Self::BLOCK, end, &mut counts);
+      let (low, high) = (first_block * n, last_block * n);
+      for (count, (&below, &above)) in counts.iter_mut().zip(
+        self.cumulative[low..low + n]
+          .iter()
+          .zip(&self.cumulative[high..high + n]),
+      ) {
+        *count += u32_to_usize(above - below);
+      }
+    }
+    for &(start, end) in ranges {
+      let first = listed.partition_point(|&pos| pos < start);
+      for &pos in listed[first..].iter().take_while(|&&pos| pos < end) {
+        if let Some(count) = counts.get_mut(usize::from(self.index[sequence[pos]])) {
+          *count -= 1;
+        }
+      }
+    }
+    counts
+  }
 }

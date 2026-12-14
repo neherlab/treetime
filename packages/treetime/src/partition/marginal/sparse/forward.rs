@@ -10,7 +10,7 @@ use crate::partition::marginal::sparse::message::{
   GroupInputs, combine_messages, divide_out_site, group_specs, normalize_1d_inplace, propagate_raw,
 };
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
-use crate::partition::marginal::sparse::path_states::{NodeSeq, PathStates, SiteStates};
+use crate::partition::marginal::sparse::path_states::{NodeSeq, PathStates};
 use crate::partition::marginal::sparse::reconstruct::map_state;
 use crate::partition::storage::sparse::{
   FixedProfiles, PartialGroup, PartialGroups, SparseEdgeBackward, SparseEdgeForward, SparseEdgeObs, SparseNodeObs,
@@ -28,7 +28,7 @@ use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_graph::schedule_scan::{NodeEdgeMaps, PerEdge};
-use treetime_primitives::{AsciiChar, AsciiTable, LogLh};
+use treetime_primitives::{AsciiTable, LogLh, StateSet};
 use treetime_utils::cast::ToF64Exact;
 use treetime_utils::interval::range::range_contains;
 use treetime_utils::interval::range_difference::range_difference;
@@ -144,12 +144,18 @@ impl SparseForwardPass<'_> {
     let edge_obs = &partition.obs_edges[&edge_key];
     let parent_obs = &partition.obs_nodes[&parent_key];
 
+    let side = EdgeSide {
+      states: self.states,
+      edge: edge_key,
+      child_obs: obs,
+      child_is_leaf: is_leaf,
+    };
     let OutsideMessage {
       msg_to_child,
       child_missing,
     } = compute_msg_to_child(
       alphabet,
-      &|pos| self.states.own_state(key, pos),
+      &side,
       (parent, &self.states.node(parent_key)),
       parent_obs,
       edge_obs,
@@ -168,7 +174,13 @@ impl SparseForwardPass<'_> {
     }
     for (pos, profile) in &msg_to_child.variable {
       if !range_contains(&backward.child_no_data, *pos) {
-        events.or_insert(*pos, SiteSlot::State, profile.state);
+        // The label is the parent's Fitch state where the parent has a character, and the child's otherwise
+        let state = if range_contains(&parent_obs.non_char, *pos) {
+          profile.state
+        } else {
+          self.states.child_state(edge_key, *pos, profile.state)
+        };
+        events.or_insert(*pos, SiteSlot::State, state);
         events.or_insert(*pos, SiteSlot::Reference(0), profile.state);
       }
     }
@@ -177,9 +189,8 @@ impl SparseForwardPass<'_> {
       events.or_insert(*pos, SiteSlot::Reference(1), profile.state);
     }
     let mut sites = events.finish();
+    sites.relabel(|pos, state| own_state(alphabet, obs, pos, state));
     let own = self.states.node(key);
-    let site_states = SiteStates::new(&own, sites.iter().map(|(pos, _, _)| pos).collect());
-    sites.relabel(|pos, state| own_state(alphabet, obs, site_states.state(pos), pos, state));
 
     let branch_length = fix_branch_length(partition.total_length, self.branch_lengths[&edge_key]);
     let msg_from_parent = propagate_forward(gtr, branch_length, &msg_to_child);
@@ -220,15 +231,7 @@ impl SparseForwardPass<'_> {
       outside.merge(child_missing.variable);
     }
 
-    let subs_ml = compute_ml_subs_for_nodes(
-      alphabet,
-      (parent, &self.states.node(parent_key)),
-      parent_obs,
-      (node, &own),
-      obs,
-      edge_obs,
-      backward,
-    )?;
+    let subs_ml = compute_ml_subs_for_nodes(alphabet, &side, parent, parent_obs, node, edge_obs, backward)?;
 
     Ok(SparseEdgeForwardOut {
       msg_to_child,
@@ -250,9 +253,33 @@ fn propagate_forward(gtr: &GTR, branch_length: f64, message: &SparseSeqDistribut
   propagate_raw(&gtr.expQt(branch_length), message)
 }
 
+/// The edge of a child, with which its states follow from its parent's
+struct EdgeSide<'s> {
+  states: &'s PathStates<'s>,
+  edge: GraphEdgeKey,
+  child_obs: &'s SparseNodeObs,
+  child_is_leaf: bool,
+}
+
+impl EdgeSide<'_> {
+  /// The ambiguity code of the child at `pos`, if the child is a leaf with one there
+  fn child_ambiguity(&self, pos: usize) -> Option<StateSet> {
+    if self.child_is_leaf {
+      self.child_obs.fitch.variable.get(&pos).copied()
+    } else {
+      None
+    }
+  }
+
+  /// Whether the child has a canonical Fitch state of its own at `pos`
+  fn child_has_state(&self, pos: usize) -> bool {
+    !range_contains(&self.child_obs.non_char, pos) && self.child_ambiguity(pos).is_none()
+  }
+}
+
 fn compute_msg_to_child(
   alphabet: &Alphabet,
-  child_own: &dyn Fn(usize) -> Option<AsciiChar>,
+  side: &EdgeSide<'_>,
   (parent, parent_sequence): (&SparseNodeState, &dyn NodeSeq),
   parent_obs: &SparseNodeObs,
   edge_obs: &SparseEdgeObs,
@@ -266,15 +293,25 @@ fn compute_msg_to_child(
     events.insert(mutation.pos(), SiteSlot::Reference(0), mutation.qry());
     events.insert(mutation.pos(), SiteSlot::State, mutation.reff());
   }
-  for (pos, profile) in parent.profile.variable.iter().chain(&child_dis.variable) {
+  let parent_has_state = |pos: usize| !range_contains(&parent_obs.non_char, pos);
+  for (pos, profile) in &parent.profile.variable {
     if !range_contains(&backward.child_no_data, *pos) {
       events.or_insert(*pos, SiteSlot::Reference(0), profile.state);
       events.or_insert(*pos, SiteSlot::State, profile.state);
     }
   }
-  let mut sites = events.finish();
-  let parent_states = SiteStates::new(parent_sequence, sites.iter().map(|(pos, _, _)| pos).collect());
-  sites.relabel(|pos, state| canonical_or(alphabet, parent_states.state(pos), state));
+  for (pos, profile) in &child_dis.variable {
+    if !range_contains(&backward.child_no_data, *pos) {
+      events.or_insert(*pos, SiteSlot::Reference(0), profile.state);
+      let state = if parent_has_state(*pos) {
+        side.states.parent_state(side.edge, *pos, profile.state)
+      } else {
+        profile.state
+      };
+      events.or_insert(*pos, SiteSlot::State, state);
+    }
+  }
+  let sites = events.finish();
 
   let mut seq_dis = SparseSeqDistribution {
     variable: VarPosMap::with_capacity(sites.len()),
@@ -285,9 +322,12 @@ fn compute_msg_to_child(
   let mut delta_ll = LogLh::ZERO;
   let mut removed = AsciiTable::<usize>::default();
   for (pos, parent_state, child_state) in sites.iter() {
-    let child_state = child_state[0].ok_or_else(|| make_internal_report!("Position {pos} has no child state"))?;
-    let child_own = child_own(pos).unwrap_or_else(|| parent_states.state(pos));
-    let child_state = canonical_or(alphabet, child_own, child_state);
+    let reference = child_state[0].ok_or_else(|| make_internal_report!("Position {pos} has no child state"))?;
+    let child_state = if side.child_has_state(pos) {
+      side.states.child_state(side.edge, pos, parent_state)
+    } else {
+      reference
+    };
     let divisor = child_dis.profile_at(pos, child_state).ok_or_else(|| {
       make_internal_report!("Position {pos} has no profile of state {child_state} in the child message")
     })?;
@@ -298,7 +338,7 @@ fn compute_msg_to_child(
     let mut dis = divide_out_site(numerator, divisor);
     let normalization = normalize_1d_inplace(aview_mut1(&mut dis), 1.0);
     delta_ll = forward_log_lh_add_normalization(delta_ll, normalization);
-    if alphabet.is_canonical(parent_states.state(pos)) {
+    if parent_has_state(pos) {
       seq_dis.variable.insert(pos, parent_state, &dis);
       removed[parent_state] += 1;
     } else {
@@ -408,28 +448,21 @@ fn compute_msg_to_child(
   })
 }
 
-fn canonical_or(alphabet: &Alphabet, preferred: AsciiChar, fallback: AsciiChar) -> AsciiChar {
-  if alphabet.is_canonical(preferred) {
-    preferred
-  } else {
-    fallback
-  }
-}
-
 struct OutsideMessage {
   msg_to_child: SparseSeqDistribution,
   child_missing: VarPosMap,
 }
 
-pub(crate) fn compute_ml_subs_for_nodes(
+fn compute_ml_subs_for_nodes(
   alphabet: &Alphabet,
-  (parent, parent_sequence): (&SparseNodeState, &dyn NodeSeq),
+  side: &EdgeSide<'_>,
+  parent: &SparseNodeState,
   parent_obs: &SparseNodeObs,
-  (child, child_sequence): (&SparseNodeState, &dyn NodeSeq),
-  child_obs: &SparseNodeObs,
+  child: &SparseNodeState,
   edge_obs: &SparseEdgeObs,
   backward: &SparseEdgeBackward,
 ) -> Result<Vec<Sub>, Report> {
+  let child_obs = side.child_obs;
   let positions = edge_obs
     .fitch_subs()
     .iter()
@@ -437,12 +470,8 @@ pub(crate) fn compute_ml_subs_for_nodes(
     .chain(parent.profile.variable.keys().copied())
     .chain(child.profile.variable.keys().copied())
     .sorted()
-    .dedup()
-    .collect_vec();
-  let parent_states = SiteStates::new(parent_sequence, positions.clone());
-  let child_states = SiteStates::new(child_sequence, positions.clone());
+    .dedup();
   positions
-    .into_iter()
     .filter_map(|pos| {
       if range_contains(&parent_obs.non_char, pos)
         || range_contains(&child_obs.non_char, pos)
@@ -450,8 +479,23 @@ pub(crate) fn compute_ml_subs_for_nodes(
       {
         return None;
       }
-      let parent_state = map_state(parent, pos, alphabet, || Some(parent_states.state(pos)));
-      let child_state = map_state(child, pos, alphabet, || Some(child_states.state(pos)));
+      // Where a node has no posterior, its Fitch state follows from the label of the other end or the edge's event
+      let label = |node: &SparseNodeState| {
+        node
+          .profile
+          .variable
+          .get(pos)
+          .map_or_else(|| alphabet.unknown(), |var| var.state)
+      };
+      let parent_state = map_state(parent, pos, alphabet, || {
+        Some(side.states.parent_state(side.edge, pos, label(child)))
+      });
+      let child_state = map_state(child, pos, alphabet, || {
+        Some(side.child_ambiguity(pos).map_or_else(
+          || side.states.child_state(side.edge, pos, label(parent)),
+          |states| alphabet.set_to_char(states),
+        ))
+      });
       (parent_state != child_state && alphabet.is_canonical(parent_state) && alphabet.is_canonical(child_state))
         .then(|| Sub::new(parent_state, pos, child_state))
     })
