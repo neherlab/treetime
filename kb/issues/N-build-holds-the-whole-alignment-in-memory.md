@@ -10,8 +10,26 @@ The builder needs only the sparse query of each sample (its differences from the
 
 A streaming reader that encodes each sequence as it is read and drops the sequence text, the parsimony part of [kb/proposals/mutation-first-sequence-representation.md](../proposals/mutation-first-sequence-representation.md). The library methods need the full sequences and keep the current path.
 
-> [!IMPORTANT]
-> **Investigation required.** Measure the peak memory of `treetime build --tree-builder native-parsimony` on `mpox/clade-ii/2000` and `sc2/4500` with the production builder; the 0.9 GB comes from the prototype.
+## Status
+
+Fixed for the native methods with one alignment file. `treetime build` hands the records to `fn build_tree_streamed()` as `fn stream_build_alignment()` reads them. `Samples::encode` ([`packages/treetime/src/build/samples.rs`](../../packages/treetime/src/build/samples.rs)) reads the first 100 records and takes the 3 with the fewest missing sites as seeds. The reference is the Fitch root of the seeds: their majority state, with the consensus of the 100 where no seed has a state. Every record is encoded against this reference in chunks of 100 and dropped. The seeds are placed first.
+
+The build then never reads a sequence again. When a Fitch refresh moves the root, `Query::rebase` re-encodes each query at the sites where the root changed. A local rebuild rebases the queries of its leaves onto the state at the top of its ball instead of encoding the sequences again. Both re-encodings were `O(L)` per sample. They set the run time of builds on long genomes: the local rebuild encoded every leaf of every ball.
+
+Measured on one machine (12 threads), base `3038023f4` against the streamed build, `--seed 1`, final parsimony score / wall time / peak RSS:
+
+| Data                         | Before                  | After                   |
+| ---------------------------- | ----------------------- | ----------------------- |
+| `mpox/clade-ii/500`          | 1848 / 17.3 s / 202 MB  | 1848 / 1.7 s / 61 MB    |
+| `mpox/clade-ii/2000`         | 5577 / 67.5 s / 791 MB  | 5582 / 8.5 s / 84 MB    |
+| `sc2/5100`                   | 26417 / 77.7 s / 362 MB | 26412 / 35.6 s / 197 MB |
+| `dengue/500`                 | 25172 / 10.2 s / 81 MB  | 25099 / 9.5 s / 65 MB   |
+| `dengue/500`, `native-nj`    | 25139 / 12.0 s / 84 MB  | 25139 / 10.8 s / 65 MB  |
+| `lassa/L/500`                | 80010 / 47.1 s / 106 MB | 79794 / 65.8 s / 100 MB |
+
+The scores differ because the seeds change the placement order. On `lassa/L/500` placement starts at a higher score (89974 against 88252), since a reference from three diverse seeds is far from most samples, and the search takes one more round. How the seeds and the reference are chosen is open.
+
+Several alignment files, the library methods, and `--build-tree` of the other commands still read the whole alignment. The other commands also need the alignment after the build.
 
 ## Copies on the library path
 
