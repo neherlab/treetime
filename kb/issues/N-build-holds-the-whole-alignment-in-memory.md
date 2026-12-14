@@ -44,7 +44,7 @@ With a native method these commands no longer read the alignment as records: `fn
 | `mpox/clade-ii/2000` | 7.0 s / 92 MB  | 55.9 s / 854 MB | 41.1 s / 411 MB |
 | `sc2/5100`           | 30.1 s / 208 MB | 42.3 s / 533 MB | 34.1 s / 217 MB |
 
-On `mpox/clade-ii/2000` the build ends at 7 s and 87 MB. The rest of the peak is the sparse marginal state: resident memory climbs to 250-380 MB during the 11 likelihood evaluations of the rate optimization (30 s) and stays there through the reconstruction. The alignment itself is 374 MB uncompressed.
+On `mpox/clade-ii/2000` the rest of the peak was not the sparse state but the group specs of the root, a polytomy of 292 children: about 10,000 specs with one factor per child, found by a linear search, 3 s and 85 MB per backward pass, freed at once and kept by jemalloc as dirty pages (the run peaked at 163 MB with `MALLOC_CONF=dirty_decay_ms:0,muzzy_decay_ms:0`). With specs that list only the factors that differ from the default (`fn group_specs()` in [`packages/treetime/src/partition/marginal/sparse/message.rs`](../../packages/treetime/src/partition/marginal/sparse/message.rs)) the run takes 13.9 s and 156 MB; the live heap peaks at 45 MB in a backward pass and holds 61 MB after the full update. None of the 10,000 root specs keeps a group: every profile is within the fold tolerance of the shared one, and the specs only account for their log-likelihood, 20.4 log units in all over 160,601 sites against the shared profiles.
 
 ## Copies on the library path
 
