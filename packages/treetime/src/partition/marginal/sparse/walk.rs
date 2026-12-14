@@ -32,7 +32,7 @@ use ndarray::Array2;
 use std::sync::Arc;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
-use treetime_graph::key_map::EdgeMap;
+use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::node::GraphNodeKey;
 use treetime_primitives::Seq;
 
@@ -191,7 +191,11 @@ pub(crate) fn regraft_scores(
   if parts.is_empty() {
     return Err(make_internal_report!("The regraft walk needs at least one partition"));
   }
-  let walk = Walk::new(parts, graph, branch_lengths, pruned, params)?;
+  let sequences = parts
+    .iter()
+    .map(|part| part.fitch_sequences(graph))
+    .collect::<Result<Vec<_>, Report>>()?;
+  let walk = Walk::new(parts, &sequences, graph, branch_lengths, pruned, params)?;
   let site = walk.site;
   let mut found = Found {
     regrafts: vec![],
@@ -337,6 +341,8 @@ impl Found {
 
 struct Walk<'a> {
   parts: &'a [SparseReconstruction],
+  /// The Fitch sequences of the nodes of each partition
+  sequences: &'a [NodeMap<Arc<Seq>>],
   graph: &'a Graph,
   branch_lengths: &'a EdgeMap<f64>,
   params: WalkParams,
@@ -346,6 +352,7 @@ struct Walk<'a> {
 impl<'a> Walk<'a> {
   fn new(
     parts: &'a [SparseReconstruction],
+    sequences: &'a [NodeMap<Arc<Seq>>],
     graph: &'a Graph,
     branch_lengths: &'a EdgeMap<f64>,
     pruned: GraphEdgeKey,
@@ -353,6 +360,7 @@ impl<'a> Walk<'a> {
   ) -> Result<Self, Report> {
     Ok(Self {
       parts,
+      sequences,
       graph,
       branch_lengths,
       params,
@@ -549,7 +557,7 @@ impl<'a> Walk<'a> {
     let log_lh = insertion_log_lh(
       self.parts,
       place.frame,
-      &self.insertions(&place.outside, &place.below, place.to_frame),
+      &self.insertions(place.frame, &place.outside, &place.below, place.to_frame),
       place.lengths,
     )?
     .value();
@@ -575,6 +583,7 @@ impl<'a> Walk<'a> {
       self.parts,
       candidate.frame,
       &self.insertions(
+        candidate.frame,
         &candidate.outside.keyed(),
         &candidate.below.keyed(),
         &candidate.to_frame,
@@ -591,6 +600,7 @@ impl<'a> Walk<'a> {
   /// The insertion of the pruned subtree between `outside` and `below`, in each partition
   fn insertions<'m>(
     &'m self,
+    frame: GraphNodeKey,
     outside: &[KeyedMessage<'m>],
     below: &[KeyedMessage<'m>],
     to_frame: &'m Changes,
@@ -599,6 +609,7 @@ impl<'a> Walk<'a> {
       .map(|(index, part, &outside, &below, to_frame)| {
         let backward = &part.edges.backward[&self.site.pruned];
         Insertion {
+          frame: self.sequence(index, frame),
           outside,
           below,
           subtree: KeyedMessage {
@@ -655,15 +666,14 @@ impl<'a> Walk<'a> {
 
   /// The message from the rest of the tree at the child end of `edge`, in each partition
   fn outside(&self, edge: GraphEdgeKey) -> Result<Vec<SparseSeqDistribution>, Report> {
-    self
-      .parts
-      .iter()
-      .map(|part| outside_message(part, self.graph, edge))
+    let (parent, _) = self.graph.edge_endpoints(edge)?;
+    izip!(0.., self.parts)
+      .map(|(index, part)| outside_message(part, self.graph, edge, self.sequence(index, parent)))
       .collect()
   }
 
   fn sequence(&self, part: usize, node: GraphNodeKey) -> &'a Arc<Seq> {
-    &self.parts[part].node_states[&node].sequence
+    &self.sequences[part][&node]
   }
 
   fn changes(&self, edge: GraphEdgeKey) -> Result<Changes, Report> {

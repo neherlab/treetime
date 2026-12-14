@@ -8,7 +8,6 @@ use crate::partition::marginal::sparse::globally_missing::GloballyMissing;
 use crate::partition::marginal::sparse::message::{GroupInputs, combine_messages, group_specs, propagate_raw};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::PathStates;
-use crate::partition::marginal::sparse::sequences::fitch_node_sequences;
 use crate::partition::storage::sparse::{
   FixedProfiles, PartialGroups, SparseEdgeBackward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
   SparseSeqDistribution,
@@ -43,8 +42,12 @@ pub(crate) fn process_backward_indexed(
   let schedule = GraphSchedule::new(graph)?;
   let inheritance = &partition.inheritance;
   inheritance.require_one_parent(&schedule)?;
-  let sequences = fitch_node_sequences(partition, &schedule, node_states, cancel)?;
   let states = PathStates::new(partition, &schedule, node_states)?;
+  // Only the roots and the leaves with sequences of their own keep them: the others follow from these
+  let sequences = node_states
+    .keys()
+    .map(|key| (key, states.explicit(key).map_or_else(Arc::default, Arc::clone)))
+    .collect();
   let pass = SparseBackwardPass {
     schedule: &schedule,
     states: &states,

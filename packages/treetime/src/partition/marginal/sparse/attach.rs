@@ -61,6 +61,8 @@ pub(crate) struct KeyedMessage<'a> {
 /// of the tree at the parent end, the message of the subtree below the edge at the child end, and the message of the
 /// inserted subtree at its root. The child end frames the combination.
 pub(crate) struct Insertion<'a> {
+  /// The Fitch sequence of the edge's child end, which frames the combination
+  pub(crate) frame: &'a Seq,
   pub(crate) outside: KeyedMessage<'a>,
   pub(crate) below: KeyedMessage<'a>,
   pub(crate) subtree: KeyedMessage<'a>,
@@ -134,7 +136,7 @@ fn insertion_table(
   insertion: &Insertion<'_>,
 ) -> Result<KeyedSiteTable, Report> {
   KeyedSiteTable::new(
-    &reconstruction.node_states[&frame].sequence,
+    insertion.frame,
     &reconstruction.partition.obs_nodes[&frame],
     &[insertion.outside, insertion.below, insertion.subtree],
     &reconstruction.partition.alphabet,
@@ -404,6 +406,7 @@ pub(crate) fn outside_message(
   reconstruction: &SparseReconstruction,
   graph: &Graph,
   edge: GraphEdgeKey,
+  parent_sequence: &Seq,
 ) -> Result<SparseSeqDistribution, Report> {
   let (parent, _) = graph.edge_endpoints(edge)?;
   let forward = reconstruction
@@ -419,7 +422,7 @@ pub(crate) fn outside_message(
     if forward.msg_to_child.variable.contains_key(pos) {
       continue;
     }
-    let state = parent.sequence[pos];
+    let state = parent_sequence[pos];
     if let Some(prior) = parent.globally_missing.get(pos) {
       fill.insert(pos, prior.state, prior.dis);
     } else if let Some(posterior) = parent.profile.variable.get(pos) {

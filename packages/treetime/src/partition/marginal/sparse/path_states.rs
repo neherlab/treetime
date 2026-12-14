@@ -148,6 +148,11 @@ impl<'a> PathStates<'a> {
     })
   }
 
+  /// The sequence of `key` if it keeps one: it is a root or a leaf with a sequence of its own
+  pub(crate) fn explicit(&self, key: GraphNodeKey) -> Option<&Arc<Seq>> {
+    self.explicit.get(key)
+  }
+
   pub(crate) fn node(&self, key: GraphNodeKey) -> PathSeq<'_, 'a> {
     PathSeq { states: self, key }
   }

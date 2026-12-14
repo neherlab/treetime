@@ -1,6 +1,7 @@
 use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::sparse::reconstruct::parsimony_seq;
-use crate::partition::storage::sparse::{SparseEdgeObs, SparseNodeObs};
+use crate::partition::marginal::sparse::sequences::fitch_sequence;
+use crate::partition::storage::sparse::SparseNodeObs;
 use crate::seq::composition::Composition;
 use crate::seq::find_char_ranges::find_letter_ranges;
 use crate::seq::indel::compute_node_ranges;
@@ -9,9 +10,8 @@ use itertools::{Itertools, izip};
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::node::GraphNodeKey;
-use treetime_primitives::Seq;
+use treetime_graph::schedule::GraphSchedule;
 use treetime_utils::interval::range_union::range_union;
-use treetime_utils::make_internal_report;
 
 pub(crate) fn insert_new_node_obs(
   graph: &Graph,
@@ -45,43 +45,20 @@ fn new_node_obs(
 
   let mut obs = SparseNodeObs::empty(alphabet);
   obs.unknown = unknown;
-  let parent_sequence = node_sequence(graph, reconstruction, graph.get_source_node_key(edge_key)?)?;
-  let sequence = parsimony_seq(&parent_sequence, &partition.obs_edges[&edge_key], &obs, alphabet);
+  let parent_sequence = fitch_sequence(
+    partition,
+    &GraphSchedule::new(graph)?,
+    &reconstruction.node_states,
+    graph.get_source_node_key(edge_key)?,
+  )?;
+  let sequence = parsimony_seq(
+    (*parent_sequence).clone(),
+    &partition.obs_edges[&edge_key],
+    &obs,
+    alphabet,
+  );
   obs.gaps = find_letter_ranges(&sequence, alphabet.gap());
   obs.non_char = range_union(&[obs.gaps.clone(), obs.unknown.clone()]);
   obs.composition = Composition::with_seq(&sequence, alphabet);
   Ok(obs)
-}
-
-fn node_sequence(graph: &Graph, reconstruction: &SparseReconstruction, node_key: GraphNodeKey) -> Result<Seq, Report> {
-  let partition = &reconstruction.partition;
-  let mut path = Vec::new();
-  let mut current = node_key;
-  let base = loop {
-    if let Some(state) = reconstruction.node_states.get(current)
-      && !state.sequence.is_empty()
-    {
-      break (*state.sequence).clone();
-    }
-    let node = graph
-      .get_node(current)
-      .ok_or_else(|| make_internal_report!("Node {current} not found"))?;
-    match node.inbound() {
-      [] => break partition.root_sequence.clone(),
-      &[edge_key] => {
-        path.push((edge_key, current));
-        current = graph.get_source_node_key(edge_key)?;
-      },
-      _ => return Err(make_internal_report!("Node {current} has more than one parent")),
-    }
-  };
-  let no_mutations = SparseEdgeObs::default();
-  Ok(path.iter().rev().fold(base, |sequence, &(edge_key, key)| {
-    parsimony_seq(
-      &sequence,
-      partition.obs_edges.get(edge_key).unwrap_or(&no_mutations),
-      &partition.obs_nodes[&key],
-      &partition.alphabet,
-    )
-  }))
 }

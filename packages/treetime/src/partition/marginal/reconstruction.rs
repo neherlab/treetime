@@ -1,5 +1,6 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::cancel::Cancel;
+use crate::cancel::NoopCancel;
 use crate::error::OperationError;
 use crate::gtr::gtr::GTR;
 use crate::gtr::infer_gtr::common::MutationCounts;
@@ -12,6 +13,7 @@ use crate::partition::marginal::shared::update::{MarginalPasses, MarginalUpdate,
 use crate::partition::marginal::sparse::mutations::sparse_edge_mutations;
 use crate::partition::marginal::sparse::partition::{PartitionMarginalSparse, SparseMarginalEdges};
 use crate::partition::marginal::sparse::reconstruct::LeafDowns;
+use crate::partition::marginal::sparse::sequences::fitch_node_sequences;
 use crate::partition::optimize::contribution::OptimizationContribution;
 use crate::partition::resolve::PartitionLayout;
 use crate::partition::storage::dense::DenseNodeState;
@@ -25,6 +27,7 @@ use crate::seq::overlay::SeqOverlay;
 use crate::seq::sink::{AmbiguousSites, SeqStream, SeqTrack};
 use eyre::Report;
 use rand::Rng;
+use std::sync::Arc;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
@@ -317,10 +320,19 @@ impl<'a> ReconstructionRef<'a> {
     })
   }
 
-  pub(crate) fn extract_ancestral_sequence(self, node_key: GraphNodeKey) -> SeqOverlay {
-    each_kind!(self, |reconstruction| reconstruction
-      .partition
-      .extract_ancestral_sequence(&reconstruction.node_states, node_key))
+  pub(crate) fn extract_ancestral_sequence(self, graph: &Graph, node_key: GraphNodeKey) -> Result<SeqOverlay, Report> {
+    match self {
+      Self::Dense(reconstruction) => Ok(
+        reconstruction
+          .partition
+          .extract_ancestral_sequence(&reconstruction.node_states, node_key),
+      ),
+      Self::Sparse(reconstruction) => {
+        reconstruction
+          .partition
+          .extract_ancestral_sequence(graph, &reconstruction.node_states, node_key)
+      },
+    }
   }
 
   pub(crate) fn root_sequence(self, graph: &Graph) -> Result<Seq, Report> {
@@ -429,6 +441,16 @@ impl SparseReconstruction {
       partition: self.partition.with_imputation(impute),
       ..self
     }
+  }
+
+  /// The Fitch sequences of all nodes, rebuilt from those of the roots and the leaves
+  pub(crate) fn fitch_sequences(&self, graph: &Graph) -> Result<NodeMap<Arc<Seq>>, Report> {
+    fitch_node_sequences(
+      &self.partition,
+      &GraphSchedule::new(graph)?,
+      &self.node_states,
+      &NoopCancel,
+    )
   }
 
   pub(crate) fn leaf_downs(&self) -> LeafDowns<'_> {

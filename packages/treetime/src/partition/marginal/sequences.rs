@@ -11,17 +11,16 @@ pub(crate) fn sample_internal_sequences(
   graph: &Graph,
   inheritance: &Inheritance,
   sample_mode: SampleMode,
-  mut sample: impl FnMut(GraphNodeKey) -> Seq,
+  mut sample: impl FnMut(GraphNodeKey) -> Result<Seq, Report>,
 ) -> Result<NodeMap<Seq>, Report> {
   let schedule = GraphSchedule::new(graph)?;
-  let sampled = schedule
+  schedule
     .preorder()
     .iter()
     .filter(|&&key| {
       inheritance.children(&schedule, key).next().is_some()
         && sample_mode.samples_node(inheritance.parent(&schedule, key).is_none())
     })
-    .map(|&key| (key, sample(key)))
-    .collect();
-  Ok(sampled)
+    .map(|&key| Ok((key, sample(key)?)))
+    .collect()
 }
