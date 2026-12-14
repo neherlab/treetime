@@ -97,6 +97,10 @@ pub enum BuildMethod {
 }
 
 impl BuildMethod {
+  pub const fn is_native(self) -> bool {
+    matches!(self, Self::NativeParsimony | Self::NativeNj)
+  }
+
   pub const fn capability(self) -> Capability {
     match self {
       Self::NativeParsimony => Capability {

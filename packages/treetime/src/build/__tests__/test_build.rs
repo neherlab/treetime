@@ -304,6 +304,7 @@ mod tests {
     use crate::alphabet::alphabet::Alphabet;
     use crate::build::params::{NativeNjParams, NativeParsimonyParams};
     use crate::build::pipeline::{NativeTree, build_native_nj, build_native_parsimony};
+    use crate::build::samples::Samples;
     use crate::cancel::NoopCancel;
     use crate::progress::NoopProgress;
     use crate::test_utils::graph_clade_keys;
@@ -335,12 +336,13 @@ mod tests {
     impl Method {
       pub(super) fn build(&self, seqs: &[Seq], names: &[String], seed: u64) -> Result<NativeTree, Report> {
         let alphabet = Alphabet::default();
+        let samples = Samples::encode(izip!(names.iter().cloned(), seqs).map(Ok), &alphabet, &NoopCancel)?;
         match self {
           Self::Parsimony(params) => {
-            build_native_parsimony(seqs, names, &alphabet, params, seed, &NoopCancel, &NoopProgress)
+            build_native_parsimony(samples, &alphabet, params, seed, &NoopCancel, &NoopProgress)
           },
           Self::NeighborJoining(params) => {
-            build_native_nj(seqs, names, &alphabet, params, seed, &NoopCancel, &NoopProgress)
+            build_native_nj(samples, &alphabet, params, seed, &NoopCancel, &NoopProgress)
           },
         }
       }

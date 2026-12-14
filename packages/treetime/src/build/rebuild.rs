@@ -1,4 +1,3 @@
-use crate::alphabet::alphabet::Alphabet;
 use crate::build::mat::Mat;
 use crate::build::monitor::Phase;
 use crate::build::pipeline::{BuildStats, place_samples};
@@ -90,24 +89,24 @@ impl Ball {
 
 pub(crate) fn rebuild_round(
   mat: &mut Mat,
-  seqs: &[Seq],
-  alphabet: &Alphabet,
+  queries: &[Query],
   params: &RebuildParams,
   phase: &Phase<'_>,
 ) -> Result<RebuildStats, Report> {
   let mut stats = RebuildStats::default();
+  let reference = mat.reference().clone();
   let centers = mat.preorder();
   for (done, &center) in centers.iter().enumerate() {
     phase.step(done, centers.len())?;
-    rebuild_at(mat, seqs, alphabet, params, center, phase.cancel(), &mut stats)?;
+    rebuild_at(mat, queries, &reference, params, center, phase.cancel(), &mut stats)?;
   }
   Ok(stats)
 }
 
 pub(crate) fn rebuild_at(
   mat: &mut Mat,
-  seqs: &[Seq],
-  alphabet: &Alphabet,
+  queries: &[Query],
+  reference: &Seq,
   params: &RebuildParams,
   center: GraphNodeKey,
   cancel: &dyn Cancel,
@@ -125,7 +124,7 @@ pub(crate) fn rebuild_at(
   }
   stats.tried += 1;
   let before = ball.cost(mat);
-  let local = best_local_tree(mat, &ball, seqs, alphabet, params, center, cancel)?;
+  let local = best_local_tree(mat, &ball, queries, params, center, cancel)?;
   if local.parsimony() < before {
     stats.improved += 1;
     stats.gain += before - local.parsimony();
@@ -137,12 +136,9 @@ pub(crate) fn rebuild_at(
       .collect_vec();
     mat.splice(ball.top, &ball.members, &ball.interior, &local, &ball.leaves)?;
     let allows = |sample: usize, pos: usize, state| {
-      let observed = seqs[sample][pos];
-      alphabet.is_unknown(observed)
-        || alphabet.is_gap(observed)
-        || alphabet
-          .canonical_states(observed)
-          .is_ok_and(|states| states.is_empty() || states.contains(state))
+      queries[sample]
+        .states(pos, reference)
+        .is_none_or(|states| states.contains(state))
     };
     for (leaf, old_state) in &old_states {
       mat.restate(*leaf, old_state, allows)?;
@@ -154,8 +150,7 @@ pub(crate) fn rebuild_at(
 fn best_local_tree(
   mat: &Mat,
   ball: &Ball,
-  seqs: &[Seq],
-  alphabet: &Alphabet,
+  queries: &[Query],
   rebuild: &RebuildParams,
   center: GraphNodeKey,
   cancel: &dyn Cancel,
@@ -165,7 +160,8 @@ fn best_local_tree(
   for &(pos, state) in &top_state {
     frame[pos] = state;
   }
-  let queries = ball
+  let changed = top_state.iter().map(|&(pos, _)| pos).collect_vec();
+  let local_queries = ball
     .leaves
     .iter()
     .map(|&leaf| {
@@ -178,27 +174,38 @@ fn best_local_tree(
             &frame,
           )
         },
-        |sample| Query::from_seq(&seqs[sample], &frame, alphabet),
+        |sample| {
+          let mut query = queries[sample].clone();
+          query.rebase(mat.reference(), &frame, &changed);
+          query
+        },
       )
     })
     .collect_vec();
   let phase = Phase::silent(cancel);
   let mut rng = get_random_number_generator(rebuild.seed ^ usize_to_u64(center.as_usize()).wrapping_mul(SEED_MIX));
-  let mut order = (0..queries.len()).collect_vec();
+  let mut order = (0..local_queries.len()).collect_vec();
   let mut starts = vec![];
   for attempt in 0..rebuild.orders.max(1) {
     if attempt > 0 {
       order.shuffle(&mut rng);
     }
     let mut local = Mat::new(frame.clone());
-    place_samples(&mut local, &queries, &order, 1, &phase, &mut BuildStats::default())?;
+    place_samples(
+      &mut local,
+      &local_queries,
+      &order,
+      1,
+      &phase,
+      &mut BuildStats::default(),
+    )?;
     starts.push(local);
   }
   let mut best: Option<Mat> = None;
   for mut local in starts {
     loop {
       let before = local.parsimony();
-      spr_round(&mut local, &queries, &phase)?;
+      spr_round(&mut local, &local_queries, &phase)?;
       if local.parsimony() >= before {
         break;
       }

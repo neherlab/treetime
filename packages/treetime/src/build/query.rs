@@ -1,29 +1,54 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::seq::find_char_ranges::find_letter_ranges_by;
 use itertools::{EitherOrBoth, Itertools, izip};
+use std::mem;
 use treetime_primitives::{AsciiChar, Seq, StateSet};
+use treetime_utils::interval::range::range_contains;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Query {
   diffs: Vec<(usize, StateSet)>,
   missing: Vec<(usize, usize)>,
+  gaps: Vec<(usize, usize)>,
 }
 
 impl Query {
   pub(crate) fn from_seq(seq: &Seq, reference: &Seq, alphabet: &Alphabet) -> Self {
-    let states = |state: AsciiChar| {
-      (!alphabet.is_unknown(state) && !alphabet.is_gap(state))
-        .then(|| alphabet.canonical_states(state).ok())
-        .flatten()
-        .filter(|states| !states.is_empty())
-    };
     let diffs = izip!(seq.as_slice(), reference.as_slice())
       .enumerate()
       .filter(|&(_, (&state, &reff))| state != reff)
-      .filter_map(|(pos, (&state, _))| Some((pos, states(state)?)))
+      .filter_map(|(pos, (&state, _))| Some((pos, observed_states(state, alphabet)?)))
       .collect_vec();
-    let missing = find_letter_ranges_by(seq, |state| states(state).is_none());
-    Self { diffs, missing }
+    let missing = find_letter_ranges_by(seq, |state| observed_states(state, alphabet).is_none());
+    let gaps = find_letter_ranges_by(seq, |state| alphabet.is_gap(state));
+    Self { diffs, missing, gaps }
+  }
+
+  pub(crate) fn count_missing(seq: &Seq, alphabet: &Alphabet) -> usize {
+    seq
+      .iter()
+      .filter(|&&state| observed_states(state, alphabet).is_none())
+      .count()
+  }
+
+  pub(crate) fn rebase(&mut self, from: &Seq, to: &Seq, changed: &[usize]) {
+    let changed = changed
+      .iter()
+      .copied()
+      .filter(|&pos| from[pos] != to[pos] && !self.is_missing(pos))
+      .collect_vec();
+    if changed.is_empty() {
+      return;
+    }
+    self.diffs = mem::take(&mut self.diffs)
+      .into_iter()
+      .merge_join_by(changed, |&(pos, _), &changed| pos.cmp(&changed))
+      .filter_map(|entry| match entry {
+        EitherOrBoth::Left(diff) => Some(diff),
+        EitherOrBoth::Both((pos, states), _) => (states != StateSet::from_char(to[pos])).then_some((pos, states)),
+        EitherOrBoth::Right(pos) => Some((pos, StateSet::from_char(from[pos]))),
+      })
+      .collect();
   }
 
   pub(crate) fn from_state_and_sets(state: &[(usize, AsciiChar)], sets: &[(usize, StateSet)], reference: &Seq) -> Self {
@@ -37,12 +62,15 @@ impl Query {
       })
       .filter(|&(pos, set)| !(set.len() == 1 && set.contains(reference[pos])))
       .collect();
-    Self { diffs, missing: vec![] }
+    Self {
+      diffs,
+      missing: vec![],
+      gaps: vec![],
+    }
   }
 
   pub(crate) fn is_missing(&self, pos: usize) -> bool {
-    let index = self.missing.partition_point(|&(_, end)| end <= pos);
-    self.missing.get(index).is_some_and(|&(start, _)| start <= pos)
+    range_contains(&self.missing, pos)
   }
 
   pub(crate) fn states(&self, pos: usize, reference: &Seq) -> Option<StateSet> {
@@ -54,6 +82,14 @@ impl Query {
 
   pub(crate) fn entries(&self) -> &[(usize, StateSet)] {
     &self.diffs
+  }
+
+  pub(crate) fn missing(&self) -> &[(usize, usize)] {
+    &self.missing
+  }
+
+  pub(crate) fn gaps(&self) -> &[(usize, usize)] {
+    &self.gaps
   }
 
   pub(crate) fn n_missing(&self) -> usize {
@@ -108,4 +144,11 @@ impl Query {
       })
       .count()
   }
+}
+
+pub(crate) fn observed_states(state: AsciiChar, alphabet: &Alphabet) -> Option<StateSet> {
+  (!alphabet.is_unknown(state) && !alphabet.is_gap(state))
+    .then(|| alphabet.canonical_states(state).ok())
+    .flatten()
+    .filter(|states| !states.is_empty())
 }

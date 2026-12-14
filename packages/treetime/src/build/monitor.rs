@@ -24,10 +24,6 @@ impl<'a> Monitor<'a> {
     }
   }
 
-  pub(crate) fn cancel(&self) -> &'a dyn Cancel {
-    self.cancel
-  }
-
   pub(crate) fn phase(&self, stage: impl Into<String>, span: Span) -> Phase<'a> {
     Phase {
       cancel: self.cancel,

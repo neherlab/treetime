@@ -22,7 +22,7 @@ pub(crate) fn build_input_tree(
   log: &dyn LogSink,
 ) -> Result<BuiltInputTree, Report> {
   let BuildAlignment { names, seqs } = join_build_alignment(alignments, &records.files)?;
-  let BuiltTree { tree, provenance } = build_tree(
+  let BuiltTree { tree, provenance, .. } = build_tree(
     TreeBuildRequest {
       names: &names,
       seqs: &seqs,

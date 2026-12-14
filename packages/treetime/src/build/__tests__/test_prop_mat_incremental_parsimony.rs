@@ -47,10 +47,11 @@ mod tests {
     use crate::alphabet::alphabet::Alphabet;
     use crate::build::mat::Mat;
     use crate::build::monitor::Phase;
-    use crate::build::pipeline::{BuildStats, BuiltMat, consensus, encode_queries, mat_to_tree, place_samples};
+    use crate::build::pipeline::{BuildStats, BuiltMat, mat_to_tree, place_samples, rebase_queries};
     use crate::build::query::Query;
     use crate::build::rebuild::{RebuildParams, RebuildStats, rebuild_at};
     use crate::build::refresh::fitch_refresh;
+    use crate::build::samples::Samples;
     use crate::build::spr::{SprStats, spr_move};
     use crate::cancel::NoopCancel;
     use crate::partition::fitch::passes::create_fitch_partition;
@@ -64,8 +65,11 @@ mod tests {
 
     pub(super) fn check_every_move(seqs: &[Seq]) -> Result<(), Report> {
       let alphabet = Alphabet::default();
-      let reference = consensus(seqs, &alphabet)?;
-      let queries = encode_queries(seqs, &reference, &alphabet, &NoopCancel)?;
+      let Samples { reference, queries, .. } = Samples::encode(
+        seqs.iter().enumerate().map(|(index, seq)| Ok((index.to_string(), seq))),
+        &alphabet,
+        &NoopCancel,
+      )?;
       let phase = Phase::silent(&NoopCancel);
       let mut mat = Mat::new(reference.clone());
       for sample in 0..seqs.len() {
@@ -85,8 +89,8 @@ mod tests {
       for center in mat.preorder() {
         rebuild_at(
           &mut mat,
-          seqs,
-          &alphabet,
+          &queries,
+          &reference,
           &rebuild,
           center,
           &NoopCancel,
@@ -95,7 +99,13 @@ mod tests {
         assert_scores(&mat, &queries, "rebuild")?;
       }
       let mat = fitch_refresh(mat, &queries, &reference, &alphabet, &phase)?;
-      let queries = encode_queries(seqs, mat.reference(), &alphabet, &NoopCancel)?;
+      let mut queries = queries;
+      rebase_queries(&mut queries, &reference, mat.reference());
+      let encoded = seqs
+        .iter()
+        .map(|seq| Query::from_seq(seq, mat.reference(), &alphabet))
+        .collect_vec();
+      assert_eq!(encoded, queries, "Fitch refresh: rebased queries");
       assert_scores(&mat, &queries, "Fitch refresh")?;
       let expected = fitch_score(&mat, seqs, &alphabet)?;
       assert_eq!(
@@ -132,8 +142,14 @@ mod tests {
       let built = BuiltMat {
         mat: mat.clone(),
         stats: BuildStats::default(),
+        samples: Samples {
+          names: names.clone(),
+          reference: mat.reference().clone(),
+          queries: vec![],
+          seeds: vec![],
+        },
       };
-      let tree = mat_to_tree(built, &names)?.tree;
+      let tree = mat_to_tree(built)?.tree;
       let inputs = tree
         .graph
         .get_leaves()
