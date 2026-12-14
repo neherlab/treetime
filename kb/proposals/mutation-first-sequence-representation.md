@@ -104,7 +104,7 @@ Each step stands alone and is independently revertable:
 ## Progress
 
 - **Parsimony builder, done.** The native builder encodes each sample as it reads it and returns the samples with the tree. From them `fn fitch_partition()` builds the Fitch partition with no node sequence but the root's, equal to the one from the alignment otherwise. See [N-build-holds-the-whole-alignment-in-memory](../issues/N-build-holds-the-whole-alignment-in-memory.md#status).
-- **Sparse marginal, open.** Its passes still build a full sequence per node (`fn fitch_node_sequences()`) for single-site lookups and state counts over ranges. A depth-first walk with one sequence per thread would serve both; full sequences are needed only to write them.
+- **Sparse marginal, done.** The partition keeps only the root's sequence. The passes read node states along the path to the root, with state counts over ranges from cumulative counts of the root sequence, and the readers rebuild a node's sequence from the edge events where they need it. The posterior of a clade without data is kept as groups by inherited Fitch state rather than per site. What remains is listed in [M-ancestral-sparse-stores-a-full-sequence-per-node](../issues/M-ancestral-sparse-stores-a-full-sequence-per-node.md#status).
 
 ## Validation plan
 

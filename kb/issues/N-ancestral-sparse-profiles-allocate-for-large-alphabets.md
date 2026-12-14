@@ -12,7 +12,3 @@ A larger inline capacity is not a remedy: a capacity of 20 makes every nucleotid
 
 > [!IMPORTANT]
 > **Investigation required.** The cost is not measured. The only protein alignments in the repository are the 20-sequence translations in `data/rsv/a/20/translations/`. Measure allocation counts and run time of sparse `ancestral` with the amino-acid alphabet on a larger protein alignment before choosing a design.
-
-## Related issues
-
-- [M-ancestral-sparse-marginal-stores-a-profile-per-clade-level-no-data-site.md](M-ancestral-sparse-marginal-stores-a-profile-per-clade-level-no-data-site.md): one per-site profile per internal node of a clade at every no-data site of the clade, each of which allocates with an amino-acid alphabet
