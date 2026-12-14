@@ -247,6 +247,11 @@ pub(crate) fn regraft_scores(
   })
 }
 
+pub(crate) fn prunable(graph: &Graph, pruned: GraphEdgeKey) -> Result<bool, Report> {
+  let (parent, _) = graph.edge_endpoints(pruned)?;
+  Ok(graph.node_parent(parent)?.is_some() && children(graph, parent)?.len() == 2)
+}
+
 pub(crate) fn apply_regraft(
   graph: &mut Graph,
   branch_lengths: &mut EdgeMap<f64>,
