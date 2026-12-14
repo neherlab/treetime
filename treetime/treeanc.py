@@ -521,7 +521,9 @@ class TreeAnc(object):
         Parameters
         ----------
         method : str
-           Method to use. Supported values are "parsimony", "fitch", "probabilistic" and "ml"
+           Method to use. Supported values are "probabilistic" (synonym: "ml")
+           for maximum-likelihood reconstruction, and "parsimony" (synonym: "fitch")
+           for Fitch parsimony reconstruction. Default is "probabilistic".
         infer_gtr : bool
            Infer a GTR model before reconstructing the sequences
         marginal : bool
@@ -1428,7 +1430,9 @@ class TreeAnc(object):
 
          method_anc: str
             Which method should be used to reconstruct ancestral sequences.
-            Supported values are "parsimony", "fitch", "probabilistic" and "ml"
+            Supported values are "probabilistic" (synonym: "ml") for maximum-likelihood
+            reconstruction, and "parsimony" (synonym: "fitch") for Fitch parsimony
+            reconstruction. Default is "probabilistic".
         """
         if branch_length_mode == 'marginal':
             self.optimize_tree_marginal(max_iter=max_iter, infer_gtr=infer_gtr, pc=pc, **kwargs)
