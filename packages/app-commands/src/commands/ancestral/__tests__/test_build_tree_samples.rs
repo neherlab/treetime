@@ -83,17 +83,17 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::two_files(       &["--alignment={dir}/aln.fasta", "--alignment={dir}/aln.fasta"],                                  "--build-tree builds the tree from one alignment file: give one file with --alignment")]
-  #[case::partition_rules( &["--alignment={path: {dir}/aln.fasta, partitions: [{codon_positions: [[1, 2], [3]]}]}"],        "--build-tree takes the whole alignment as one partition: leave out the partition rules")]
+  #[case::two_files(       &["--alignment=DIR/aln.fasta", "--alignment=DIR/aln.fasta"],                                  "--build-tree builds the tree from one alignment file: give one file with --alignment")]
+  #[case::partition_rules( &["--alignment={path: DIR/aln.fasta, partitions: [{codon_positions: [[1, 2], [3]]}]}"],        "--build-tree takes the whole alignment as one partition: leave out the partition rules")]
   #[trace]
   fn test_build_tree_takes_one_partition(#[case] alignments: &[&str], #[case] expected: &str) -> Result<(), Report> {
     let dir = tempdir().wrap_err("When creating a temporary directory")?;
     std::fs::write(dir.path().join("aln.fasta"), ALIGNMENT).wrap_err("When writing the alignment fixture")?;
     let dir = dir.path().display().to_string();
-    let args = ["ancestral", "--build-tree", "--tree-builder=native-parsimony", "--output-sequences={dir}/out.fasta"]
+    let args = ["ancestral", "--build-tree", "--tree-builder=native-parsimony", "--output-sequences=DIR/out.fasta"]
       .into_iter()
-      .map(|arg| arg.replace("{dir}", &dir))
-      .chain(alignments.iter().map(|alignment| alignment.replace("{dir}", &dir)));
+      .map(|arg| arg.replace("DIR", &dir))
+      .chain(alignments.iter().map(|alignment| alignment.replace("DIR", &dir)));
     let run = || -> Result<(), Report> {
       let args = TreetimeAncestralArgs::try_from(TreetimeAncestralArgsRaw::try_parse_from(args)?)?;
       run_ancestral_reconstruction(&args, &NoopCancel, &NoopProgress, &NoopProgress)
