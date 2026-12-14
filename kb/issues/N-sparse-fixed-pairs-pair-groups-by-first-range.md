@@ -1,0 +1,7 @@
+# Sparse `fixed_pairs()` pairs the groups of an edge by their first range
+
+`SparseSeqDistribution::fixed_pairs()` ([`packages/treetime/src/partition/storage/sparse.rs`](../../packages/treetime/src/partition/storage/sparse.rs)) gives the branch-length objective and the transition counts the shared profiles of the two messages of an edge, paired, with a count per pair. It looks up the group of the other message at the start of the first range of each group and assumes that the group's other ranges meet the same group; the counts are differences of stored counts and listed sites, floored at zero with `saturating_sub`. Where the groups of the two messages overlap in other patterns, the counts are off; the size of this was not measured ([kb/reports/2026-12-13-sparse-partial-groups-missing-data.md](../reports/2026-12-13-sparse-partial-groups-missing-data.md), "Bookkeeping that the groups need").
+
+Proposed fix: a sweep over the merged range boundaries of the group indices of both messages that counts the node's states per segment, as `group_specs()` does for the combine ([kb/proposals/sparse-missing-data-one-outside-carry.md](../proposals/sparse-missing-data-one-outside-carry.md)). It needs the node sequence, which `PathStates` provides to the passes but not yet to `get_coefficients()`.
+
+**Acceptance:** a test with groups of the two messages that overlap in more than one pattern, against the dense objective; the pair counts sum to the sites of the edge.
