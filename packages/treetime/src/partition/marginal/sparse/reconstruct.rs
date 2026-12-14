@@ -3,10 +3,11 @@ use crate::partition::marginal::posterior_states::{AmbiguityThreshold, most_like
 use crate::partition::marginal::sample::{Resolve, resolve_profile};
 use crate::partition::marginal::sparse::globally_missing::SitePosterior;
 use crate::partition::storage::sparse::{
-  SparseEdgeForward, SparseEdgeObs, SparseNodeObs, SparseNodeState, SparseSeqDistribution,
+  FixedProfiles, SparseEdgeForward, SparseEdgeObs, SparseNodeObs, SparseNodeState, SparseSeqDistribution,
 };
 use crate::seq::overlay::SeqOverlay;
 use crate::seq::sink::AmbiguousSites;
+use itertools::Itertools;
 use ndarray::{Array1, aview1};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -79,10 +80,11 @@ pub(crate) fn map_seq_sampled(
 
   if matches!(resolve, Resolve::Sample(_)) {
     for pos in 0..seq.len() {
-      if node.own_posterior_at(pos, sequence[pos]).is_some() {
+      let state = sequence[pos];
+      if node.own_posterior_at(pos, state).is_some() {
         continue;
       }
-      if let Some(fixed) = node.profile.fixed.get(seq[pos]) {
+      if let Some(fixed) = node.profile.fixed_at(pos, state) {
         seq[pos] = alphabet.char(resolve_profile(aview1(&fixed.dis), resolve));
       }
     }
@@ -170,23 +172,37 @@ pub(crate) fn internal_ambiguity(
       .map(|code| (pos, code))
     })
     .collect();
-  let fixed_codes: BTreeMap<AsciiChar, AsciiChar> = node
+  // The codes of the shared profiles, by state: of the default profiles and of each partial group
+  let codes = |profiles: &FixedProfiles| -> BTreeMap<AsciiChar, AsciiChar> {
+    profiles
+      .iter()
+      .filter_map(|fixed| {
+        threshold
+          .ambiguity_char(&aview1(&fixed.dis), alphabet)
+          .map(|code| (fixed.state, code))
+      })
+      .collect()
+  };
+  let default_codes = codes(&node.profile.fixed);
+  let group_codes = node
     .profile
-    .fixed
+    .partial
     .iter()
-    .filter_map(|fixed| {
-      threshold
-        .ambiguity_char(&aview1(&fixed.dis), alphabet)
-        .map(|code| (fixed.state, code))
-    })
-    .collect();
-  if !fixed_codes.is_empty() {
-    let fixed_sites = sequence
+    .map(|group| codes(&group.fixed))
+    .collect_vec();
+  if !default_codes.is_empty() || group_codes.iter().any(|codes| !codes.is_empty()) {
+    let shared_sites = sequence
       .iter()
       .enumerate()
       .filter(|&(pos, &state)| node.own_posterior_at(pos, state).is_none())
-      .filter_map(|(pos, state)| fixed_codes.get(state).map(|&code| (pos, code)));
-    sites.extend(fixed_sites);
+      .filter_map(|(pos, state)| {
+        let codes = node
+          .profile
+          .group_at(pos)
+          .map_or(&default_codes, |group| &group_codes[group]);
+        codes.get(state).map(|&code| (pos, code))
+      });
+    sites.extend(shared_sites);
   }
   sites
 }
