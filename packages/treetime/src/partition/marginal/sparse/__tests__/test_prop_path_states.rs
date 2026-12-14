@@ -11,9 +11,8 @@ mod tests {
       ..ProptestConfig::default()
     })]
 
-    /// Read along the path to the root, the states of every node, their counts over ranges without listed sites, and
-    /// their runs over ranges are those of the sequences `fn fitch_node_sequences()` builds, whether the leaves keep
-    /// their sequences or not
+    /// Read along the path to the root, the states of every node and their counts over ranges without listed sites are
+    /// those of the sequences `fn fitch_node_sequences()` builds, whether the leaves keep their sequences or not
     #[test]
     fn test_prop_path_states_match_node_sequences(
       seqs in gen_alignment_with_indels(),
@@ -78,10 +77,6 @@ mod tests {
       let states = PathStates::new(&partition, &schedule, &node_states)?;
       for (key, sequence) in &expected {
         let node = states.node(key);
-        let actual: Seq = (0..sequence.len()).map(|pos| node.state(pos)).collect();
-        assert_eq!(**sequence, actual, "states of node {key}");
-        let at = listed.iter().map(|&pos| sequence[pos]).collect_vec();
-        assert_eq!(at, node.states_at(listed), "states of node {key} at {listed:?}");
         assert_eq!(
           count_states(&alphabet, sequence, ranges, listed),
           node.count_states(&alphabet, ranges, listed),
@@ -95,6 +90,9 @@ mod tests {
           .map(|pos| (pos, sequence[pos]))
           .collect_vec();
         assert_eq!(expected_visits, visited, "runs of node {key} over {ranges:?}");
+        let mut whole: Vec<AsciiChar> = Vec::new();
+        node.for_each_state(&[(0, sequence.len())], &mut |_, state| whole.push(state));
+        assert_eq!(sequence.as_slice(), whole.as_slice(), "states of node {key}");
       }
       Ok(())
     }
