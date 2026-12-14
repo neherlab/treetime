@@ -11,6 +11,7 @@ mod tests {
   use crate::commands::shared::representation::{RepresentationArgs, RepresentationCli};
   use crate::commands::shared::tree_builder::{BuildTreeArgs, TreeBuilderArgs, TreeBuilderCli};
   use crate::commands::shared::tree_input::TreeArgs;
+  use clap::Parser;
   use eyre::{Report, WrapErr};
   use pretty_assertions::assert_eq;
   use rstest::rstest;
@@ -19,6 +20,7 @@ mod tests {
   use tempfile::tempdir;
   use treetime::cancel::NoopCancel;
   use treetime::progress::NoopProgress;
+  use treetime_utils::assert_error;
   use treetime_utils::io::fs::read_file_to_string;
   use treetime_utils::io::json::json_value_read_str;
 
@@ -76,6 +78,27 @@ mod tests {
       given, built,
       "the samples of the build give the optimized tree of the alignment on the same tree"
     );
+    Ok(())
+  }
+
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::two_files(       &["--alignment={dir}/aln.fasta", "--alignment={dir}/aln.fasta"],                                  "--build-tree builds the tree from one alignment file: give one file with --alignment")]
+  #[case::partition_rules( &["--alignment={path: {dir}/aln.fasta, partitions: [{codon_positions: [[1, 2], [3]]}]}"],        "--build-tree takes the whole alignment as one partition: leave out the partition rules")]
+  #[trace]
+  fn test_build_tree_takes_one_partition(#[case] alignments: &[&str], #[case] expected: &str) -> Result<(), Report> {
+    let dir = tempdir().wrap_err("When creating a temporary directory")?;
+    std::fs::write(dir.path().join("aln.fasta"), ALIGNMENT).wrap_err("When writing the alignment fixture")?;
+    let dir = dir.path().display().to_string();
+    let args = ["ancestral", "--build-tree", "--tree-builder=native-parsimony", "--output-sequences={dir}/out.fasta"]
+      .into_iter()
+      .map(|arg| arg.replace("{dir}", &dir))
+      .chain(alignments.iter().map(|alignment| alignment.replace("{dir}", &dir)));
+    let run = || -> Result<(), Report> {
+      let args = TreetimeAncestralArgs::try_from(TreetimeAncestralArgsRaw::try_parse_from(args)?)?;
+      run_ancestral_reconstruction(&args, &NoopCancel, &NoopProgress, &NoopProgress)
+    };
+    assert_error!(run(), expected);
     Ok(())
   }
 
