@@ -11,7 +11,6 @@ use crate::partition::marginal::sparse::message::{
 };
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::{NodeSeq, PathStates};
-use crate::partition::marginal::sparse::reconstruct::map_state;
 use crate::partition::storage::sparse::{
   FixedProfiles, PartialGroup, PartialGroups, SparseEdgeBackward, SparseEdgeForward, SparseEdgeObs, SparseNodeObs,
   SparseNodeState, SparseSeqDistribution,
@@ -370,14 +369,8 @@ fn compute_msg_to_child(
         continue;
       }
       let state = side.states.parent_state(side.edge, pos, alphabet.gap());
-      let posterior = parent.outside_at(pos, state).or_else(|| {
-        alphabet
-          .is_canonical(state)
-          .then(|| parent.profile.profile_at(pos, state))
-          .flatten()
-      });
-      if let Some(posterior) = posterior {
-        child_missing.insert(pos, state, posterior);
+      if let Some(posterior) = parent.posterior_at(pos, state) {
+        child_missing.insert(pos, posterior.state, posterior.dis);
       }
     }
     let listed = sites.iter().map(|(pos, _, _)| pos);
@@ -546,12 +539,8 @@ fn compute_ml_subs_for_nodes(
           .get(pos)
           .map_or_else(|| alphabet.unknown(), |var| var.state)
       };
-      let parent_state = map_state(parent, pos, alphabet, || {
-        Some(side.states.parent_state(side.edge, pos, label(child)))
-      });
-      let child_state = map_state(child, pos, alphabet, || {
-        Some(side.states.child_state(side.edge, pos, label(parent)))
-      });
+      let parent_state = parent.map_state(pos, side.states.parent_state(side.edge, pos, label(child)), alphabet);
+      let child_state = child.map_state(pos, side.states.child_state(side.edge, pos, label(parent)), alphabet);
       (parent_state != child_state && alphabet.is_canonical(parent_state) && alphabet.is_canonical(child_state))
         .then(|| Sub::new(parent_state, pos, child_state))
     })

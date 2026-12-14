@@ -1,4 +1,5 @@
 use crate::alphabet::alphabet::Alphabet;
+use crate::partition::marginal::posterior_states::most_likely_state;
 use crate::partition::marginal::shared::update::MarginalNodeState;
 use crate::partition::marginal::sparse::globally_missing::{GloballyMissing, SitePosterior};
 use crate::partition::storage::var_pos_map::VarPosMap;
@@ -8,6 +9,7 @@ use crate::seq::mutation::{Sub, compose_substitutions};
 use eyre::Report;
 use itertools::Itertools;
 use maplit::btreemap;
+use ndarray::aview1;
 use smallvec::SmallVec;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::{Deref, Index};
@@ -114,17 +116,41 @@ impl SparseNodeState {
       .merge_into(listed.merge_by(outside, |a, b| a.0 <= b.0))
   }
 
-  /// Whether the node has a posterior of its own at `pos`, where its Fitch state is `state`
-  pub(crate) fn has_posterior_at(&self, pos: usize, state: AsciiChar) -> bool {
-    self.globally_missing.contains(pos)
-      || self.profile.variable.contains_key(pos)
-      || self.outside_at(pos, state).is_some()
+  /// The posterior of the node's own at `pos`, where its Fitch state is `state`: that of a site without data anywhere,
+  /// its listed entry, or that of a site without data in its subtree, which `state` selects
+  pub(crate) fn own_posterior_at(&self, pos: usize, state: AsciiChar) -> Option<VarPos<'_>> {
+    self
+      .globally_missing
+      .get(pos)
+      .or_else(|| self.profile.variable.get(pos))
+      .or_else(|| self.outside_at(pos, state))
+  }
+
+  /// The posterior of the node at `pos`, where its Fitch state is `state`: its own, or else the shared profile of
+  /// `state` in the partial group of the site or in the default profiles
+  pub(crate) fn posterior_at(&self, pos: usize, state: AsciiChar) -> Option<VarPos<'_>> {
+    self.own_posterior_at(pos, state).or_else(|| {
+      self.profile.fixed_at(pos, state).map(|fixed| VarPos {
+        dis: &fixed.dis,
+        state: fixed.state,
+      })
+    })
+  }
+
+  /// The most likely state of the node at `pos` where it has a posterior of its own, and else its Fitch state `state`
+  pub(crate) fn map_state(&self, pos: usize, state: AsciiChar, alphabet: &Alphabet) -> AsciiChar {
+    self.own_posterior_at(pos, state).map_or(state, |posterior| {
+      alphabet.char(most_likely_state(&aview1(posterior.dis)).unwrap_or(0))
+    })
   }
 
   /// The posterior at `pos` where the node's subtree has no data and its Fitch state is `state`
-  pub(crate) fn outside_at(&self, pos: usize, state: AsciiChar) -> Option<&[f64]> {
+  pub(crate) fn outside_at(&self, pos: usize, state: AsciiChar) -> Option<VarPos<'_>> {
     let group = self.outside.group_at(pos)?;
-    self.outside[group].fixed.get(state).map(|fixed| fixed.dis.as_slice())
+    self.outside[group].fixed.get(state).map(|fixed| VarPos {
+      dis: &fixed.dis,
+      state: fixed.state,
+    })
   }
 }
 

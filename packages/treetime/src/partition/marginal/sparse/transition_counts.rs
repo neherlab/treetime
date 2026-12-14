@@ -216,7 +216,9 @@ impl EdgeSites<'_> {
 
     let mut no_data_sites = 0;
     let mut missing_weight = 0.0;
-    let mut fixed_posteriors = BTreeMap::<AsciiChar, f64>::new();
+    // Sites of a shared profile of the parent add once, with the sum of their weights: by partial group (or none, for the
+    // default profiles) and state
+    let mut shared = BTreeMap::<(Option<usize>, AsciiChar), f64>::new();
     for pos in no_data.iter().flat_map(|&(start, end)| start..end) {
       if variable.binary_search(&pos).is_ok() {
         continue;
@@ -225,47 +227,38 @@ impl EdgeSites<'_> {
       let weight = self.weights.site(pos);
       if self.parent.globally_missing.contains(pos) {
         missing_weight += weight;
-      } else if let Some(site) = self.parent.profile.variable.get(pos) {
-        self.add(sums, weight, site.dis, &uniform);
-      } else if let Some(posterior) = self.parent.outside_at(pos, self.parent_sequence[pos]) {
-        self.add(sums, weight, posterior, &uniform);
-      } else if let Some(group) = self.parent.profile.group_at(pos) {
-        let state = self.canonical_state(self.parent_sequence, pos)?;
-        let posterior = self.parent.profile.partial[group].fixed.get(state).ok_or_else(|| {
-          make_internal_report!("The posterior has no profile of state {state} in the group of site {pos}")
-        })?;
-        self.add(sums, weight, &posterior.dis, &uniform);
+      } else if let Some(posterior) = self.parent.own_posterior_at(pos, self.parent_sequence[pos]) {
+        self.add(sums, weight, posterior.dis, &uniform);
       } else {
-        *fixed_posteriors
-          .entry(self.canonical_state(self.parent_sequence, pos)?)
-          .or_default() += weight;
+        let state = self.canonical_state(self.parent_sequence, pos)?;
+        *shared.entry((self.parent.profile.group_at(pos), state)).or_default() += weight;
       }
     }
     if missing_weight > 0.0 {
       self.add(sums, missing_weight, self.parent.globally_missing.profile(), &uniform);
     }
-    for (state, weight) in fixed_posteriors {
-      self.add(sums, weight, &self.parent.profile.fixed[state].dis, &uniform);
+    for ((group, state), weight) in shared {
+      let profiles = group.map_or(&self.parent.profile.fixed, |group| {
+        &self.parent.profile.partial[group].fixed
+      });
+      let posterior = profiles
+        .get(state)
+        .ok_or_else(|| make_internal_report!("The posterior has no shared profile of state {state}"))?;
+      self.add(sums, weight, &posterior.dis, &uniform);
     }
 
     Ok(variable.len() + fixed_sites + no_data_sites)
   }
 
   fn parent_posterior(&self, pos: usize) -> Result<&[f64], Report> {
-    if self.parent.globally_missing.contains(pos) {
-      return Ok(self.parent.globally_missing.profile());
-    }
-    if let Some(posterior) = self.parent.outside_at(pos, self.parent_sequence[pos]) {
-      return Ok(posterior);
-    }
-    match self.parent.profile.variable.get(pos) {
-      Some(site) => Ok(site.dis),
-      None => fixed_dis(
-        &self.parent.profile,
-        pos,
-        self.canonical_state(self.parent_sequence, pos)?,
-      ),
-    }
+    let state = self.parent_sequence[pos];
+    self
+      .parent
+      .posterior_at(pos, state)
+      .map(|posterior| posterior.dis)
+      .ok_or_else(|| {
+        make_internal_report!("Site {pos} of state '{state}' has neither a posterior of its own nor a shared one")
+      })
   }
 
   fn canonical_state(&self, sequence: &Seq, pos: usize) -> Result<AsciiChar, Report> {

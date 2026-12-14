@@ -422,19 +422,8 @@ pub(crate) fn outside_message(
     if forward.msg_to_child.variable.contains_key(pos) {
       continue;
     }
-    let state = parent_sequence[pos];
-    if let Some(prior) = parent.globally_missing.get(pos) {
-      fill.insert(pos, prior.state, prior.dis);
-    } else if let Some(posterior) = parent.profile.variable.get(pos) {
+    if let Some(posterior) = parent.posterior_at(pos, parent_sequence[pos]) {
       fill.insert(pos, posterior.state, posterior.dis);
-    } else if let Some(posterior) = parent.outside_at(pos, state) {
-      fill.insert(pos, state, posterior);
-    } else if let Some(fixed) = alphabet
-      .is_canonical(state)
-      .then(|| parent.profile.fixed_at(pos, state))
-      .flatten()
-    {
-      fill.insert(pos, state, &fixed.dis);
     }
   }
   let mut message = forward.msg_to_child.clone();

@@ -79,7 +79,7 @@ pub(crate) fn map_seq_sampled(
 
   if matches!(resolve, Resolve::Sample(_)) {
     for pos in 0..seq.len() {
-      if node.has_posterior_at(pos, sequence[pos]) {
+      if node.own_posterior_at(pos, sequence[pos]).is_some() {
         continue;
       }
       if let Some(fixed) = node.profile.fixed.get(seq[pos]) {
@@ -184,7 +184,7 @@ pub(crate) fn internal_ambiguity(
     let fixed_sites = sequence
       .iter()
       .enumerate()
-      .filter(|&(pos, &state)| !node.has_posterior_at(pos, state))
+      .filter(|&(pos, &state)| node.own_posterior_at(pos, state).is_none())
       .filter_map(|(pos, state)| fixed_codes.get(state).map(|&code| (pos, code)));
     sites.extend(fixed_sites);
   }
@@ -287,13 +287,11 @@ pub(crate) fn leaf_posterior(
     .variable
     .get(pos)
     .or_else(|| parent.globally_missing.get(pos))
-    .map(|var| var.dis)
     .or_else(|| leaf.outside_at(pos, *parent_sequence.get(pos)?))
+    .map(|var| var.dis)
     .or_else(|| {
-      down
-        .fixed
-        .get(map_state(parent, pos, alphabet, || parent_sequence.get(pos).copied()))
-        .map(|fixed| fixed.dis.as_slice())
+      let state = parent.map_state(pos, *parent_sequence.get(pos)?, alphabet);
+      down.fixed.get(state).map(|fixed| fixed.dis.as_slice())
     })?;
   let Ok(mask) = alphabet.get_profile(observed) else {
     return None;
@@ -304,25 +302,4 @@ pub(crate) fn leaf_posterior(
     posterior /= total;
   }
   Some(posterior)
-}
-
-/// The most likely state of `node` at `pos`, or its own state there, which `sequence` gives, where it has no posterior
-pub(crate) fn map_state(
-  node: &SparseNodeState,
-  pos: usize,
-  alphabet: &Alphabet,
-  sequence: impl FnOnce() -> Option<AsciiChar>,
-) -> AsciiChar {
-  let most_likely = |dis: &[f64]| alphabet.char(most_likely_state(&aview1(dis)).unwrap_or(0));
-  match node.profile.variable.get(pos) {
-    Some(var) => most_likely(var.dis),
-    None => node
-      .globally_missing
-      .most_likely_state_at(pos)
-      .or_else(|| {
-        let state = sequence()?;
-        Some(node.outside_at(pos, state).map_or(state, most_likely))
-      })
-      .unwrap_or_else(|| alphabet.char(0)),
-  }
 }

@@ -1,5 +1,4 @@
 use crate::alphabet::alphabet::Alphabet;
-use crate::partition::marginal::sample::{Resolve, resolve_profile};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::reconstruct::{LeafDown, LeafDowns, impute_state};
 use crate::partition::marginal::sparse::sequences::fitch_sequence;
@@ -8,7 +7,6 @@ use crate::seq::mutation::{Mutation, MutationTrack, Sub, combine_edge_mutations}
 use crate::{make_internal_error, make_internal_report};
 use eyre::Report;
 use itertools::{Either, Itertools};
-use ndarray::aview1;
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
 use std::iter;
 use std::sync::Arc;
@@ -187,19 +185,13 @@ fn posterior_sites(node: &SparseNodeState) -> impl Iterator<Item = usize> + '_ {
   node.profile.variable.keys().copied().merge(outside)
 }
 
+/// The most likely state of an internal node at `pos`, which keeps its gaps
 fn internal_state(node: &SparseNodeState, sequence: &Seq, pos: usize, alphabet: &Alphabet) -> AsciiChar {
   let state = sequence[pos];
   if state == alphabet.gap() {
     return state;
   }
-  let most_likely = |dis: &[f64]| alphabet.char(resolve_profile(aview1(dis), &mut Resolve::Argmax));
-  match node.profile.variable.get(pos) {
-    Some(var) => most_likely(var.dis),
-    None => node.outside_at(pos, state).map_or_else(
-      || node.globally_missing.most_likely_state_at(pos).unwrap_or(state),
-      most_likely,
-    ),
-  }
+  node.map_state(pos, state, alphabet)
 }
 
 struct LeafImputation<'a> {

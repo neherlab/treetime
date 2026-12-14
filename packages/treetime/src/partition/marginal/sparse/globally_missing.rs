@@ -46,10 +46,6 @@ impl GloballyMissing {
     }
   }
 
-  pub(crate) fn most_likely_state_at(&self, pos: usize) -> Option<AsciiChar> {
-    self.contains(pos).then_some(self.state)
-  }
-
   pub(crate) fn profile(&self) -> &[f64] {
     &self.profile
   }
