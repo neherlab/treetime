@@ -44,9 +44,16 @@ mod tests {
 
       let graph = nwk_read(input.newick.as_bytes()).unwrap().graph;
       let sequences = recon.fitch_sequences(&graph).unwrap();
+      // The composition is that of the sequence of the Fitch pass, which is unknown wherever no child has data, also
+      // over gaps
       let compositions_match = sequences.iter().all(|(key, sequence)| {
-        let expected = Composition::with_seq(&**sequence, &recon.partition.alphabet);
-        expected == recon.partition.obs_nodes[key].composition
+        let alphabet = &recon.partition.alphabet;
+        let obs = &recon.partition.obs_nodes[key];
+        let mut sequence = (**sequence).clone();
+        for &(start, end) in &obs.unknown {
+          sequence[start..end].fill(alphabet.unknown());
+        }
+        Composition::with_seq(&sequence, alphabet) == obs.composition
       });
       prop_assert!(compositions_match);
     }
