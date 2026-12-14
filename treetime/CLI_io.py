@@ -254,7 +254,9 @@ def print_save_plot_skyline(tt, n_std=2.0, screen=True, save='', plot='', gen=50
         print('\t' + header1 + '\t' + header2)
     if save:
         fh.write('#' + header1 + '#' + header2 + '\n')
-    for x, y, y1, y2 in zip(skyline.x, skyline.y, conf[0], conf[1]):
+    lower = conf[0] if conf is not None else np.full_like(skyline.y, np.nan)
+    upper = conf[1] if conf is not None else np.full_like(skyline.y, np.nan)
+    for x, y, y1, y2 in zip(skyline.x, skyline.y, lower, upper):
         if screen:
             print('\t%1.3f\t%1.3e\t%1.3e\t%1.3e' % (x, y, y1, y2))
         if save:
@@ -266,7 +268,8 @@ def print_save_plot_skyline(tt, n_std=2.0, screen=True, save='', plot='', gen=50
 
     if plot:
         plt.figure()
-        plt.fill_between(skyline.x, conf[0], conf[1], color=(0.8, 0.8, 0.8))
+        if conf is not None:
+            plt.fill_between(skyline.x, conf[0], conf[1], color=(0.8, 0.8, 0.8))
         plt.plot(skyline.x, skyline.y, label='maximum likelihood skyline')
         plt.yscale('log')
         plt.legend()

@@ -46,7 +46,7 @@ class Coalescent(object):
         self.date2dist = date2dist
         if logger is None:
 
-            def f(*args):
+            def f(*args, **kwargs):
                 print(*args)
 
             self.logger = f
@@ -276,7 +276,8 @@ class Coalescent(object):
             self.logger(
                 'merger_models:optimize_Tc: optimization of coalescent time scale failed: ' + str(sol), 0, warn=True
             )
-            self.set_Tc(initial_Tc.y, T=initial_Tc.x)
+            self.Tc = initial_Tc
+            self.calc_integral_merger_rate()
 
     def optimize_skyline(self, n_points=20, stiffness=2.0, method='SLSQP', tol=0.03, regularization=10.0, **kwarks):
         """
@@ -333,8 +334,9 @@ class Coalescent(object):
             self.confidence = dlogTc / np.sqrt(np.abs(2 * optimal_cost - dcost[:, 0] - dcost[:, 1]))
             self.logger('Coalescent:optimize_skyline:...done. new LH: %f' % self.total_LH(), 2)
         else:
-            self.set_Tc(initial_Tc.y, T=initial_Tc.x)
-            self.confidence = [np.nan for i in initial_Tc.x]
+            self.Tc = initial_Tc
+            self.calc_integral_merger_rate()
+            self.confidence = np.full(max(len(self.Tc.x) - 2, 0), np.nan)
             self.logger('Coalescent:optimize_skyline:...failed:' + str(sol), 0, warn=True)
 
     def skyline_empirical(self, gen=1.0, n_points=20):
@@ -397,13 +399,18 @@ class Coalescent(object):
         """
         if len(self.Tc.x) <= 2:
             print('no skyline has been inferred, returning constant population size')
-            return gen / self.date2dist.clock_rate * self.Tc.y[-1]
+            skyline = interp1d(
+                self.date2dist.to_numdate(np.array([self.tree_events[0, 0], self.tree_events[-1, 0]])),
+                np.full(2, gen / self.date2dist.clock_rate * self.Tc.y[-1]),
+            )
+            return skyline, None
 
         skyline = interp1d(
             self.date2dist.to_numdate(self.Tc.x[1:-1]), gen / self.date2dist.clock_rate * self.Tc.y[1:-1]
         )
-        if confidence and hasattr(self, 'confidence'):
-            conf = [skyline.y * np.exp(-confidence * self.confidence), skyline.y * np.exp(confidence * self.confidence)]
+        if confidence and hasattr(self, 'confidence') and self.confidence is not None:
+            conf_arr = np.asarray(self.confidence, dtype=float)
+            conf = [skyline.y * np.exp(-confidence * conf_arr), skyline.y * np.exp(confidence * conf_arr)]
             return skyline, conf
         else:
             return skyline, None
