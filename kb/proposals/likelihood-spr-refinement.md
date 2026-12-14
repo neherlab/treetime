@@ -16,42 +16,37 @@ Refine a tree, built or given, by subtree prune-and-regraft moves that raise the
 
 ## Gaps
 
-1. **The walk materialises every node sequence.** `fn regraft_scores()` calls `SparseReconstruction::fitch_sequences()` once per pruned subtree: one sequence per node and partition, 2,611 × 197 kb on `mpox/clade-ii/2000`. The keys it needs are lookups of the Fitch state at listed positions, which `PathStates` and `NodeSeq` give from the root sequence and the edge events.
-2. **Polytomies and the root are excluded** ([kb/issues/N-build-regraft-walk-refuses-root-and-polytomy-parents.md](../issues/N-build-regraft-walk-refuses-root-and-polytomy-parents.md)). Built trees are mostly polytomies: the builder collapses empty internal edges, and the root of the built mpox tree has 292 children. Without them most subtrees of a built tree cannot move, and no subtree can join a polytomy.
+1. **The walk materialises every node sequence.** `fn regraft_scores()` calls `SparseReconstruction::fitch_sequences()` once per pruned subtree: one sequence per node and partition, 2,611 × 197 kb on `mpox/clade-ii/2000`, and keys each message by the sequence of its owner. A walk needs no sequence: moving from a node to a neighbour, it picks up the Fitch substitutions and indels of the edge it crosses, so the key of every message it carries is the key of the node it stands on plus the events it has collected since. The walk is to be rewritten on that basis.
+2. **The prototype refuses subtrees whose parent is the root or a polytomy** ([kb/issues/N-build-regraft-walk-refuses-root-and-polytomy-parents.md](../issues/N-build-regraft-walk-refuses-root-and-polytomy-parents.md)). This is a restriction of the prototype's pruning step, not of the method: pruning a child of a polytomy leaves the parent in place with no edge to join, and a polytomy is a target like any node. The rewrite covers it.
 3. **No test of predicted against realised gains** ([kb/issues/M-build-regraft-walk-predicted-gains-unchecked-against-realised.md](../issues/M-build-regraft-walk-predicted-gains-unchecked-against-realised.md)). A bias common to all places passes the current tests; the prototype once predicted 86 log units for 18 realised.
 4. **No driver.** The prototype rounds lived in an untracked test.
-5. **Cost at large polytomies.** Combining the 292 children of the mpox root takes 0.5 s per backward pass ([kb/proposals/sparse-fold-missing-factors.md](sparse-fold-missing-factors.md)); a walk that passes the root combines the 291 others for every subtree it carries across.
-6. **Full passes after every batch** ([kb/issues/N-build-regraft-rounds-rerun-the-marginal-passes.md](../issues/N-build-regraft-rounds-rerun-the-marginal-passes.md)).
 
 ## Plan
 
 Each step is a commit series with its own tests; the measurements go into a report.
 
-### Step 1. The walk without node sequences
+### Step 1. Predicted against realised gains
 
-Replace the per-node sequences of the walk with `PathStates` lookups (the key of a node at a position, and the positions where two keys can differ, which the walk already gathers from the edge events). Acceptance: the walk tests of `test_attach.rs` pass unchanged; no `NodeMap<Arc<Seq>>` in the walk; the memory of one walk on the mpox tree is independent of the number of nodes.
+The test of gap 3, written first so that it guards the rewrite: on a dataset of a few hundred tips, one round (walk every eligible subtree, apply the best non-overlapping moves, rerun the passes) must realise the sum of the predicted gains of the applied moves within the fold accuracy.
 
-### Step 2. Predicted against realised gains
+### Step 2. The walk on collected events
 
-The test of gap 3: on a dataset of a few hundred tips, one round (walk every eligible subtree, apply the best non-overlapping moves, rerun the passes) must realise the sum of the predicted gains of the applied moves within the fold accuracy. It guards every later step.
+Rewrite the walk so that each carried message is keyed by the node the walk stands on and the Fitch events collected along the path from the message's owner: crossing an edge appends its substitutions and indels (and, for the key changes, the unknown ranges of its child), in the direction of travel. A site is listed where any collected event or any message lists it; elsewhere every message keys it to the current node's state, which is only ever needed at listed positions and comes from `PathStates` or from the root sequence and the events. Pruning works at any edge, also below a polytomy or the root; targets are edges and nodes (a new child of a polytomy, the pendant length optimised). Acceptance: the walk tests of `test_attach.rs` pass, extended to trees with polytomies and a polytomy root; no node sequence is built; the memory of a walk is independent of the number of nodes.
 
-### Step 3. Polytomies and the root
+### Step 3. Rounds without explicit state
 
-- Prune a child of a polytomy: the parent keeps its other children, no edge is joined, and the outside message at the pruned edge is the parent's message without that child.
-- Prune below the root: the other child becomes the root, or, at a polytomy root, the root keeps its other children.
-- Regraft onto a node as well as an edge, the parsimony placement's `Target::Node`: the subtree becomes one more child, with the pendant length optimised and the node's other lengths kept.
-- Carrying a message across a polytomy combines its other children once per walk, not once per subtree: cache the combination of all children and divide out one at a time where the fold allows, or carry it as a product and accept the cost until the folding proposal lands.
-
-Acceptance: the walk tests extended to trees with polytomies and a polytomy root, against the recomputed log-likelihood.
+Applying a move rewrites the Fitch events of the edges whose ends change, from the events the walk collected, and updates the observations of the affected nodes, as `collapse_edge` and `insert_new_node_obs` already do in `optimize`. No partition is rebuilt from sequences or samples between rounds.
 
 ### Step 4. Refinement as a topology step of the `optimize` loop
 
-The loop already fits the model, optimises branch lengths over partitions, reruns the passes each iteration and applies topology operations that update the Fitch observations in place. The SPR round becomes one more topology operation after each branch-length iteration:
+The loop already fits the model, optimises branch lengths over partitions, reruns the passes each iteration and resolves topology in place: it collapses zero-length internal edges, merges siblings that share mutations and flips parent and child (`TopologyOps`, on by default for sparse partitions). The SPR round becomes one more topology operation after each branch-length iteration:
 
 1. For each eligible subtree, run the walk (radius and `drop` limits) and keep its best optimised place.
-2. Choose non-overlapping moves with a predicted gain above a threshold, best first.
-3. Apply them (`fn apply_regraft()`), and update the Fitch substitutions of the edges whose ends change, and the observations of the affected nodes, as `collapse_edge` and `insert_new_node_obs` do; reconcile the node states.
+2. Choose a large batch of non-overlapping moves with a predicted gain above a threshold, best first. Most likelihood changes stay local, so the stale messages of one round serve many moves.
+3. Apply them as in step 3.
 4. The next iteration reruns the passes and the branch lengths; stop when a round realises less than the threshold.
+
+While the topology still changes, branch lengths are optimised coarsely (a larger relative tolerance of the solver and of the loop's convergence), and to full accuracy once a round moves nothing.
 
 The model is fitted once, before the first round, and kept. `treetime build` and `--build-tree` call the loop on the built tree with the partition from the samples; `optimize` gets the step as a topology option for any input tree. The MAT is not needed after the build: the sparse partition carries the root sequence and the edge substitutions.
 
@@ -63,14 +58,15 @@ Restrict the walk to the branches that lead to candidate places: the places wher
 
 ### Step 6. Moves without full passes
 
-Update the messages on the paths between the old and new places of a move, so moves can be applied one at a time ([kb/issues/N-build-regraft-rounds-rerun-the-marginal-passes.md](../issues/N-build-regraft-rounds-rerun-the-marginal-passes.md)). Only if the step-4 measurements show the passes dominate: a backward pass takes about 0.5 s on the built mpox tree, most of it at the root polytomy.
+Not planned. Large batches with stale messages and one full update per round are the intended mode ([kb/issues/N-build-regraft-rounds-rerun-the-marginal-passes.md](../issues/N-build-regraft-rounds-rerun-the-marginal-passes.md)); revisit only if the step-4 measurements show the passes dominate. A backward pass takes about 0.5 s on the built mpox tree, most of it at the root polytomy.
 
 ### Later
 
 Rate partitions by the number of Fitch changes per site, once a partitioning step splits the samples between reading and building; the walk and the loop already sum over partitions.
 
-## Decisions for the maintainer
+## Decisions (maintainer, 2026-12-14)
 
-1. Where the refinement lives: as a topology step of the `optimize` loop (recommended: it shares the model, branch lengths, partition sum and local topology updates), or as a separate stage of the builder.
-2. Polytomies: let the search resolve them (node targets, and moves out of polytomies), or keep the builder's collapsed polytomies and only move whole subtrees between them.
-3. Moves per round: a batch of non-overlapping moves per pass (the prototype), or one at a time once step 6 exists.
+1. The refinement is a topology step of the `optimize` loop, next to its existing topology resolution.
+2. Polytomies need no special treatment; the prototype's restriction goes with the rewrite.
+3. Large batches of moves per round, then one full update; branch lengths coarse until the topology is stable.
+4. The walk collects the Fitch events along its path; it builds no sequences.
