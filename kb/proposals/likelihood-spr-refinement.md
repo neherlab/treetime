@@ -17,13 +17,15 @@ Refine a tree, built or given, by subtree prune-and-regraft moves that raise the
 ## Gaps
 
 1. **The walk materialises every node sequence.** `fn regraft_scores()` calls `SparseReconstruction::fitch_sequences()` once per pruned subtree: one sequence per node and partition, 2,611 × 197 kb on `mpox/clade-ii/2000`, and keys each message by the sequence of its owner. A walk needs no sequence: moving from a node to a neighbour, it picks up the Fitch substitutions and indels of the edge it crosses, so the key of every message it carries is the key of the node it stands on plus the events it has collected since. The walk is to be rewritten on that basis.
-2. **The prototype refuses subtrees whose parent is the root or a polytomy** ([kb/issues/N-build-regraft-walk-refuses-root-and-polytomy-parents.md](../issues/N-build-regraft-walk-refuses-root-and-polytomy-parents.md)). This is a restriction of the prototype's pruning step, not of the method: pruning a child of a polytomy leaves the parent in place with no edge to join, and a polytomy is a target like any node. The rewrite covers it.
-3. **No test of predicted against realised gains** ([kb/issues/M-build-regraft-walk-predicted-gains-unchecked-against-realised.md](../issues/M-build-regraft-walk-predicted-gains-unchecked-against-realised.md)). A bias common to all places passes the current tests; the prototype once predicted 86 log units for 18 realised.
+2. **The prototype refuses subtrees whose parent is the root or a polytomy.** This is a restriction of the prototype's pruning step, not of the method: pruning a child of a polytomy leaves the parent in place with no edge to join, and a polytomy is a target like any node. The rewrite covers it, except below a root with two children ([kb/issues/N-build-regraft-walk-refuses-subtrees-below-a-binary-root.md](../issues/N-build-regraft-walk-refuses-subtrees-below-a-binary-root.md)).
+3. **No test of predicted against realised gains.** A bias common to all places passes the current tests; the prototype once predicted 86 log units for 18 realised. Closed by step 1.
 4. **No driver.** The prototype rounds lived in an untracked test.
 
 ## Plan
 
 Each step is a commit series with its own tests; the measurements go into a report.
+
+Progress (2026-12-14): steps 1 and 2 are done, and a round (`fn propose_moves()`, `fn non_overlapping()`, `fn apply_moves()`) exists for step 4 to call ([kb/reports/2026-12-14-regraft-walk-on-collected-events.md](../reports/2026-12-14-regraft-walk-on-collected-events.md)). Node targets need no code of their own: an insertion with the arm to the node at length zero is the attachment at the node, and the `optimize` loop collapses the zero-length edge. Pruning below a root with two children remains refused.
 
 ### Step 1. Predicted against realised gains
 

@@ -82,9 +82,9 @@ Tried and dropped:
 Each is an issue:
 
 - Cost: [kb/issues/N-build-regraft-walk-gathers-insertion-sites-anew.md](../issues/N-build-regraft-walk-gathers-insertion-sites-anew.md)
-- Polytomies and the root: [kb/issues/N-build-regraft-walk-refuses-root-and-polytomy-parents.md](../issues/N-build-regraft-walk-refuses-root-and-polytomy-parents.md)
+- Polytomies and the root: pruned since 2026-12-14 except below a root with two children, [kb/issues/N-build-regraft-walk-refuses-subtrees-below-a-binary-root.md](../issues/N-build-regraft-walk-refuses-subtrees-below-a-binary-root.md)
 - Rounds without full passes: [kb/issues/N-build-regraft-rounds-rerun-the-marginal-passes.md](../issues/N-build-regraft-rounds-rerun-the-marginal-passes.md)
-- A test of predicted against realised gains: [kb/issues/M-build-regraft-walk-predicted-gains-unchecked-against-realised.md](../issues/M-build-regraft-walk-predicted-gains-unchecked-against-realised.md)
+- A test of predicted against realised gains: added 2026-12-14, [kb/reports/2026-12-14-regraft-walk-on-collected-events.md](2026-12-14-regraft-walk-on-collected-events.md)
 - Partitions: the walk now sums over partitions ([kb/algo/sparse-regraft-walk.md](../algo/sparse-regraft-walk.md#partitions))
 
 The rounds and the return experiments ran as ignored scratch tests that are not in the repository.

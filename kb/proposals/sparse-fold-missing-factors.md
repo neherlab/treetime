@@ -32,7 +32,7 @@ A is the recommended direction: it removes the enumeration, and its error is con
 ## Consequences
 
 - The sparse log-likelihood no longer equals the dense one to the fold accuracy alone: the sparse-against-dense tests (`test_missing_data.rs`, `test_root_polytomy.rs`, the walk tests of `test_attach.rs`) need tolerances that include the correction error, matched to the data ([kb/decisions/sparse-fold-relative-tolerance.md](../decisions/sparse-fold-relative-tolerance.md)).
-- The regraft walk relies on errors that cancel between the places it compares; the additive correction is local to a node, and the same at every place that does not change the node's children, so it should cancel in the same way. To be checked by the predicted-against-realised test ([kb/issues/M-build-regraft-walk-predicted-gains-unchecked-against-realised.md](../issues/M-build-regraft-walk-predicted-gains-unchecked-against-realised.md)).
+- The regraft walk relies on errors that cancel between the places it compares; the additive correction is local to a node, and the same at every place that does not change the node's children, so it should cancel in the same way. To be checked by the predicted-against-realised test (`test_regraft_round_realises_the_predicted_gains_of_its_moves` in `packages/treetime/src/partition/marginal/sparse/__tests__/test_regraft_round.rs`).
 - The forward pass (`fn group_specs()` with two messages) is not affected in cost; the attachment site tables (`fn keyed_specs()` in `attach.rs`) use the same specs and would take the folded terms.
 
 ## Acceptance
