@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+  use crate::__tests__::test_support::tests::argument_error;
   use crate::commands::shared::ambiguity::AncestralAmbiguityOutput;
   use eyre::Report;
   use helpers::{AmbiguityRun, owned, run};
@@ -38,6 +39,16 @@ mod tests {
     Ok(())
   }
 
+  #[test]
+  fn test_ambiguity_report_in_node_data_requires_its_node_sequences() -> Result<(), Report> {
+    let (message, settings) = argument_error(helpers::node_data_report_without_sequences())
+      .expect("--ambiguity-outputs node-data without --node-data-sequences is an argument error");
+
+    assert_eq!(vec!["ambiguity_outputs", "node_data_sequences"], settings);
+    assert!(message.contains("--node-data-sequences"), "{message}");
+    Ok(())
+  }
+
   mod helpers {
     use crate::commands::ancestral::args::{TreetimeAncestralArgs, TreetimeAncestralArgsRaw};
     use crate::commands::ancestral::run::run_ancestral_reconstruction;
@@ -66,6 +77,26 @@ mod tests {
       pub(crate) node_data: BTreeMap<String, String>,
     }
 
+    pub(crate) fn node_data_report_without_sequences() -> Result<TreetimeAncestralArgs, Report> {
+      let dir = tempdir().wrap_err("When creating a temporary directory")?;
+      let tree_path = dir.path().join("tree.nwk");
+      let fasta_path = dir.path().join("aln.fasta");
+      fs::write(&tree_path, TREE).wrap_err("When writing the tree fixture")?;
+      fs::write(&fasta_path, ALIGNMENT).wrap_err("When writing the alignment fixture")?;
+      TreetimeAncestralArgs::try_from(TreetimeAncestralArgsRaw {
+        alignment: AlignmentArgs {
+          alignment: vec![fasta_path.into()],
+        },
+        tree: TreeArgs { tree: Some(tree_path) },
+        output_node_data: Some(dir.path().join("node-data.json")),
+        ambiguity: AncestralAmbiguityArgs {
+          ambiguity_threshold: Some(AmbiguityThreshold::new(0.0)?),
+          ambiguity_outputs: vec![AncestralAmbiguityOutput::NodeData],
+        },
+        ..TreetimeAncestralArgsRaw::default()
+      })
+    }
+
     pub(crate) fn run(threshold: Option<f64>, outputs: Vec<AncestralAmbiguityOutput>) -> Result<AmbiguityRun, Report> {
       let dir = tempdir().wrap_err("When creating a temporary directory")?;
       let tree_path = dir.path().join("tree.nwk");
@@ -87,6 +118,7 @@ mod tests {
           output_sequences: Some(output_fasta.clone()),
         },
         output_node_data: Some(output_node_data.clone()),
+        node_data_sequences: true,
         ambiguity: AncestralAmbiguityArgs {
           ambiguity_threshold: threshold.map(AmbiguityThreshold::new).transpose()?,
           ambiguity_outputs: outputs,
