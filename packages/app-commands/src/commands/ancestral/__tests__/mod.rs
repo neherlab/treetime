@@ -3,6 +3,7 @@ mod test_alignment_input;
 mod test_alignment_partitions;
 mod test_ambiguity_report;
 mod test_augur_node_data;
+mod test_build_tree_samples;
 mod test_mat_gaps;
 mod test_mat_translations;
 mod test_model_file;
