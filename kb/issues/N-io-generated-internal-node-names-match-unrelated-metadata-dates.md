@@ -13,7 +13,7 @@ A supplied external Newick tree with unnamed internal nodes triggers the same pa
 
 ## Distinction from direct RAxML-NG sequence removal
 
-This is a pre-existing issue of supplied trees and generated internal names, separate from `raxml-ng` sequence removal (`duplicate_sequences: remove` or `undetermined_sequences: remove` under `--build-tree`, documented in [N-build-raxmlng-option-interactions-unvalidated.md](N-build-raxmlng-option-interactions-unvalidated.md)):
+This is a pre-existing issue of supplied trees and generated internal names, separate from `raxml-ng` sequence removal (`duplicate_sequences: remove` or `undetermined_sequences: remove` under `--build-tree`, documented in [kb/reports/tree-builder-library-integration.md](../reports/tree-builder-library-integration.md)):
 
 - **Supplied-tree case (this issue)**: any `--tree` run whose tree contains a TreeTime-generated `NODE_<n>` label (from unnamed internal nodes in an external Newick or from an earlier reroot or topology edit written to Newick and reread) can silently bind an unrelated metadata row with the same `NODE_<n>` name to that internal node
 - **Direct RAxML-NG removal case**: inside a `--build-tree` run where RAxML-NG drops samples from the returned tree, TreeTime reserves the original input sample names via `NodeNames::from_input_with_reserved()` (`packages/treetime-graph/src/node_names.rs`) and `roundtrip_built_tree()` (`packages/app-commands/src/commands/shared/built_tree.rs`) when tips were removed, so removed samples named `NODE_<n>` do not collide with newly generated internal nodes in that run. Ordinary `--tree` runs do not perform this reservation and remain affected by this issue
@@ -24,5 +24,5 @@ This is a pre-existing issue of supplied trees and generated internal names, sep
 ## Related
 
 - [N-io-missing-name-policy-differs-across-subsystems.md](N-io-missing-name-policy-differs-across-subsystems.md)
-- [N-build-raxmlng-option-interactions-unvalidated.md](N-build-raxmlng-option-interactions-unvalidated.md)
+- [kb/reports/tree-builder-library-integration.md](../reports/tree-builder-library-integration.md)
 - [kb/decisions/timetree-dated-internal-node-never-bad-branch.md](../decisions/timetree-dated-internal-node-never-bad-branch.md)

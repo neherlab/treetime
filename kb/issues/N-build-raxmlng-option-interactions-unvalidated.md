@@ -54,17 +54,3 @@ From the readers of each field in `src/Optimizer.cpp`:
 
 > [!IMPORTANT]
 > **Decision required.** Record the selected model in `tree_build` or keep only `auto`. A record needs a result field in the request/result ABI of `build_phylo` (`include/tt_build.h` has none) or a parse of the log line, which depends on the wording of RAxML-NG.
-
-## Removed sequences
-
-RAxML-NG removes the sequences that `undetermined_sequences: remove` or `duplicate_sequences: remove` selects before the search (`src/main.cpp#L620-L627`, `#L667-L675`, `#L686-L687`), and the tree that the archive returns lacks them (`include/tt_raxmlng.h` of `build_phylo`). `duplicate_sequences: regraft` puts the duplicates back into the final tree (`regraft_duplicate_seqs()`, `src/main.cpp#L1461`).
-
-When either `remove` option is explicitly set, TreeTime accepts the non-empty subset of distinct input tips that RAxML-NG returns (`ExpectedTips::Subset` in `fn run_method()` in `packages/treetime/src/build/build_tree.rs` and `fn library_tree()` in `packages/treetime/src/build/library.rs`), while `keep`, `regraft`, `error`, and all other methods still require every input tip, and duplicate or unknown tips remain rejected in every mode. Whenever tips are removed (`leaves < names.len()`), `NodeNames::from_input_with_reserved()` (`packages/treetime-graph/src/node_names.rs`) and `roundtrip_built_tree()` (`packages/app-commands/src/commands/shared/built_tree.rs`) reserve the original input sample names so generated internal node names (such as `NODE_0000000`) do not collide with removed samples in `DateRows::pair()` or later `name_new_node()` calls during that run; metadata rows of removed samples receive the normal unmatched-names warning.
-
-Linked Linux GNU CLI probes verified this behavior:
-
-- **Duplicate removal (`data/zika/86` plus one interior duplicate `NODE_0000000`)**: `duplicate_sequences: remove` retained 79 of 87 tips across `treetime build`, `treetime timetree --build-tree`, and two-step `build` -> `clock`/`timetree --tree` (with `NODE_0000000` absent from built and timed nodes and 8 unmatched metadata names warned); `keep` and `regraft` retained all 87 tips, and `error` exited 1
-- **All-`N` removal (12 unique tips with special-character identifiers and FASTA descriptions plus one interior all-`N` `NODE_0000000`)**: `undetermined_sequences: remove` retained 12 of 13 tips across `build`, `timetree`, `ancestral`, `homoplasy`, and `optimize` with `--build-tree`, keeping retained identifiers, dates, descriptions, and `tree_build` provenance (with `NODE_0000000` absent); `keep` retained 13 tips, and `error` exited 1
-- **Both `remove` options with multiple alignments and four partitions**: `timetree`, `ancestral --model infer`, and `optimize` kept the 12 retained tips, all four partition models, identifiers, dates, and `tree_build` provenance
-
-Ordinary `--tree` runs do not reserve absent sample names; the separate pre-existing supplied-tree and reroot-write-reread generated-name collision is tracked in [N-io-generated-internal-node-names-match-unrelated-metadata-dates.md](N-io-generated-internal-node-names-match-unrelated-metadata-dates.md).
