@@ -75,7 +75,7 @@ The natural mechanism is a preorder traversal carrying a single mutable buffer: 
 
 ### Axis 3: the augur `sequence` field
 
-`AugurNodeDataJsonAncestralNode::sequence` is already `Option<String>` in the schema. Augur pipelines consume `muts` plus the root `reference`. Gating the per-node sequence behind a flag removes the largest consumer without changing the default output contract. Needs a compatibility check against `augur export v2`.
+`AugurNodeDataJsonAncestralNode::sequence` is already `Option<String>` in the schema. Augur pipelines consume `muts` plus the root `reference`. Gating the per-node sequence behind a flag removes the largest consumer. Done the other way round: the field is left out unless `--node-data-sequences` is set ([kb/decisions/ancestral-node-data-without-node-sequences.md](../decisions/ancestral-node-data-without-node-sequences.md)); the compatibility check against augur is open there.
 
 ### Axis 4: tips
 
