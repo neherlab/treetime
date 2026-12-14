@@ -38,13 +38,14 @@ pub(crate) fn build_native_parsimony(
   stages: &dyn StageSink,
 ) -> Result<NativeTree, Report> {
   let names = mem::take(&mut samples.names);
+  let seeds = mem::take(&mut samples.seeds);
   let built = build_mat(
     samples,
     alphabet,
     &params.build_params(seed),
     Monitor::new(cancel, stages),
   )?;
-  mat_to_tree(built, &names)
+  mat_to_tree(built, names, seeds)
 }
 
 pub(crate) fn build_native_nj(
@@ -56,15 +57,18 @@ pub(crate) fn build_native_nj(
   stages: &dyn StageSink,
 ) -> Result<NativeTree, Report> {
   let names = mem::take(&mut samples.names);
+  let seeds = mem::take(&mut samples.seeds);
   let params = params.build_params(samples.len(), seed);
   let built = build_mat(samples, alphabet, &params, Monitor::new(cancel, stages))?;
-  mat_to_tree(built, &names)
+  mat_to_tree(built, names, seeds)
 }
 
 #[derive(Debug)]
 pub(crate) struct NativeTree {
   pub(crate) tree: NwkParse,
   pub(crate) stats: BuildStats,
+  /// The samples, encoded against the root of the tree
+  pub(crate) samples: Samples,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -164,6 +168,8 @@ pub(crate) struct RefineParams {
 pub(crate) struct BuiltMat {
   pub(crate) mat: Mat,
   pub(crate) stats: BuildStats,
+  /// The queries of the samples, encoded against the reference of `mat`
+  pub(crate) queries: Vec<Query>,
 }
 
 pub(crate) fn build_mat(
@@ -306,10 +312,11 @@ fn refine_mat(
     let frame = mat.reference().clone();
     let phase = monitor.phase("Reconstructing ancestral states", FINISH);
     mat = fitch_refresh(mat, &queries, &frame, alphabet, &phase)?;
+    rebase_queries(&mut queries, &frame, mat.reference());
   }
   stats.collapsed_edges = mat.collapse_empty_internal_edges()?;
   stats.final_parsimony = mat.parsimony();
-  Ok(BuiltMat { mat, stats })
+  Ok(BuiltMat { mat, stats, queries })
 }
 
 /// Re-encode `queries` against `to` instead of `from`
@@ -357,14 +364,15 @@ fn sample_order(queries: &[Query], order: SampleOrder, seeds: &[usize]) -> Vec<u
     .collect()
 }
 
-pub(crate) fn mat_to_tree(built: BuiltMat, sample_names: &[String]) -> Result<NativeTree, Report> {
-  let BuiltMat { mat, stats } = built;
+pub(crate) fn mat_to_tree(built: BuiltMat, sample_names: Vec<String>, seeds: Vec<usize>) -> Result<NativeTree, Report> {
+  let BuiltMat { mat, stats, queries } = built;
   let length = mat.reference().len().to_f64_exact();
+  let reference = mat.reference().clone();
   let root = mat.root();
-  let (mut graph, subs, samples) = mat.into_parts();
+  let (mut graph, subs, leaf_samples) = mat.into_parts();
   graph.build()?;
   remove_stem_root(&mut graph, root)?;
-  let input_names = samples
+  let input_names = leaf_samples
     .iter()
     .map(|(&node, &sample)| (node, sample_names.get(sample).cloned()))
     .collect();
@@ -389,5 +397,11 @@ pub(crate) fn mat_to_tree(built: BuiltMat, sample_names: &[String]) -> Result<Na
       duplicate_names,
     },
     stats,
+    samples: Samples {
+      names: sample_names,
+      reference,
+      queries,
+      seeds,
+    },
   })
 }

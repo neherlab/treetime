@@ -8,6 +8,8 @@ use treetime_primitives::{AsciiChar, Seq, StateSet};
 pub(crate) struct Query {
   diffs: Vec<(usize, StateSet)>,
   missing: Vec<(usize, usize)>,
+  /// The gaps among the missing ranges. The search treats them as unknown; the indel reconstruction reads them.
+  gaps: Vec<(usize, usize)>,
 }
 
 impl Query {
@@ -18,7 +20,8 @@ impl Query {
       .filter_map(|(pos, (&state, _))| Some((pos, observed_states(state, alphabet)?)))
       .collect_vec();
     let missing = find_letter_ranges_by(seq, |state| observed_states(state, alphabet).is_none());
-    Self { diffs, missing }
+    let gaps = find_letter_ranges_by(seq, |state| alphabet.is_gap(state));
+    Self { diffs, missing, gaps }
   }
 
   /// Number of sites of `seq` that carry no state: unknown, gaps, and characters without a canonical state
@@ -61,7 +64,11 @@ impl Query {
       })
       .filter(|&(pos, set)| !(set.len() == 1 && set.contains(reference[pos])))
       .collect();
-    Self { diffs, missing: vec![] }
+    Self {
+      diffs,
+      missing: vec![],
+      gaps: vec![],
+    }
   }
 
   pub(crate) fn is_missing(&self, pos: usize) -> bool {
@@ -78,6 +85,14 @@ impl Query {
 
   pub(crate) fn entries(&self) -> &[(usize, StateSet)] {
     &self.diffs
+  }
+
+  pub(crate) fn missing(&self) -> &[(usize, usize)] {
+    &self.missing
+  }
+
+  pub(crate) fn gaps(&self) -> &[(usize, usize)] {
+    &self.gaps
   }
 
   pub(crate) fn n_missing(&self) -> usize {

@@ -89,6 +89,7 @@ fn finish_build(built: MethodTree, log: &dyn LogSink) -> Result<BuiltTree, Opera
     tree,
     stats,
     provenance,
+    samples,
   } = built;
   if let Some(stats) = stats {
     stats.log(log);
@@ -104,7 +105,11 @@ fn finish_build(built: MethodTree, log: &dyn LogSink) -> Result<BuiltTree, Opera
   );
   let record = json_write_str(&provenance, JsonPretty(false)).map_err(OperationError::SinkFailed)?;
   progress_info!(log, "Tree build record: {record}");
-  Ok(BuiltTree { tree, provenance })
+  Ok(BuiltTree {
+    tree,
+    provenance,
+    samples,
+  })
 }
 
 #[derive(Clone, Debug)]
@@ -120,6 +125,9 @@ pub struct TreeBuildRequest<'a> {
 pub struct BuiltTree {
   pub tree: NwkParse,
   pub provenance: TreeBuildProvenance,
+  /// The samples of a native build, encoded against the root of the tree: with the tree, everything its Fitch
+  /// partition needs, without the alignment
+  pub samples: Option<Samples>,
 }
 
 /// How TreeTime built the tree.
@@ -216,15 +224,15 @@ fn run_method(
   let (library, library_input) = match &params {
     MethodParams::NativeParsimony { parameters } => {
       let samples = input.into_samples(alphabet, cancel).map_err(OperationError::classify)?;
-      let NativeTree { tree, stats } = build_native_parsimony(samples, alphabet, parameters, seed, cancel, stages)
+      let native = build_native_parsimony(samples, alphabet, parameters, seed, cancel, stages)
         .map_err(OperationError::classify)?;
-      return Ok(native_tree(tree, stats, preset, params, seed));
+      return Ok(native_tree(native, preset, params, seed));
     },
     MethodParams::NativeNj { parameters } => {
       let samples = input.into_samples(alphabet, cancel).map_err(OperationError::classify)?;
-      let NativeTree { tree, stats } =
+      let native =
         build_native_nj(samples, alphabet, parameters, seed, cancel, stages).map_err(OperationError::classify)?;
-      return Ok(native_tree(tree, stats, preset, params, seed));
+      return Ok(native_tree(native, preset, params, seed));
     },
     MethodParams::Cmaple { parameters } => (Library::Cmaple, parameters.library_input()),
     MethodParams::Iqtree { parameters } => (Library::Iqtree, parameters.library_input()),
@@ -251,6 +259,7 @@ fn run_method(
   Ok(MethodTree {
     tree,
     stats: None,
+    samples: None,
     provenance: TreeBuildProvenance {
       parameters: params,
       library_version: version,
@@ -266,10 +275,12 @@ fn invalid_params(error: InvalidBuildParam) -> OperationError {
   OperationError::InvalidParams(Report::new(error))
 }
 
-fn native_tree(tree: NwkParse, stats: BuildStats, preset: String, parameters: MethodParams, seed: u64) -> MethodTree {
+fn native_tree(native: NativeTree, preset: String, parameters: MethodParams, seed: u64) -> MethodTree {
+  let NativeTree { tree, stats, samples } = native;
   MethodTree {
     tree,
     stats: Some(stats),
+    samples: Some(samples),
     provenance: TreeBuildProvenance {
       library_version: o!(env!("CARGO_PKG_VERSION")),
       preset,
@@ -285,4 +296,5 @@ struct MethodTree {
   tree: NwkParse,
   stats: Option<BuildStats>,
   provenance: TreeBuildProvenance,
+  samples: Option<Samples>,
 }
