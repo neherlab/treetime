@@ -57,6 +57,25 @@ mod tests {
   }
 
   #[test]
+  fn test_augur_node_data_ancestral_leaves_out_node_sequences_by_default() {
+    let default = helpers::reconstruct_node_data(false);
+    let with_sequences = helpers::reconstruct_node_data(true);
+
+    assert!(
+      default.nodes.values().all(|node| node.sequence.is_none()),
+      "the default node data has no node sequences"
+    );
+    let reference = &default.metadata.reference.as_ref().unwrap()["nuc"];
+    let rebuilt = helpers::sequences_from_mutations(reference, &default, helpers::RECONSTRUCTED_PARENTS);
+    let written: BTreeMap<String, String> = with_sequences
+      .nodes
+      .into_iter()
+      .map(|(name, node)| (name, node.sequence.unwrap()))
+      .collect();
+    assert_eq!(written, rebuilt);
+  }
+
+  #[test]
   fn test_augur_node_data_ancestral_roundtrip() {
     let (graph, names, maps) = helpers::mutation_case();
     let json_str = helpers::write_json(&graph, &names, maps, &[false, false, false, false]);
@@ -424,7 +443,7 @@ mod tests {
         traits: None,
       };
       let sequences = AncestralNodeSequences {
-        node_sequences: maps.node_sequences,
+        node_sequences: Some(maps.node_sequences),
         alignment_length: maps.length,
         ambiguous_char: Alphabet::default().unknown(),
         mask,
@@ -466,12 +485,71 @@ mod tests {
           ..Default::default()
         },
         output_node_data: Some(node_data_path.clone()),
+        node_data_sequences: true,
         ..TreetimeAncestralArgsRaw::default()
       })
       .unwrap();
 
       run_ancestral_reconstruction(&args, &NoopCancel, &NoopProgress, &NoopProgress).unwrap();
       std::fs::read_to_string(node_data_path).unwrap()
+    }
+
+    pub(super) const RECONSTRUCTED_PARENTS: &[(&str, Option<&str>)] = &[
+      ("root", None),
+      ("AB", Some("root")),
+      ("A", Some("AB")),
+      ("B", Some("AB")),
+      ("C", Some("root")),
+    ];
+
+    pub(super) fn reconstruct_node_data(node_data_sequences: bool) -> AugurNodeDataJsonAncestral {
+      let dir = tempdir().unwrap();
+      let tree_path = dir.path().join("tree.nwk");
+      let fasta_path = dir.path().join("aln.fasta");
+      let node_data_path = dir.path().join("node-data.json");
+      std::fs::write(&tree_path, "((A:0.1,B:0.1)AB:0.1,C:0.3)root;").unwrap();
+      std::fs::write(&fasta_path, ">A\nACGTAC\n>B\nACGAAC\n>C\nTCGTAG\n").unwrap();
+
+      let args = TreetimeAncestralArgs::try_from(TreetimeAncestralArgsRaw {
+        alignment: AlignmentArgs {
+          alignment: vec![fasta_path.into()],
+        },
+        tree: TreeArgs { tree: Some(tree_path) },
+        output: OutputCoreArgs {
+          output_tree_nwk: Some(dir.path().join("tree_out.nwk")),
+          ..Default::default()
+        },
+        output_node_data: Some(node_data_path.clone()),
+        node_data_sequences,
+        ..TreetimeAncestralArgsRaw::default()
+      })
+      .unwrap();
+
+      run_ancestral_reconstruction(&args, &NoopCancel, &NoopProgress, &NoopProgress).unwrap();
+      json_read_str(std::fs::read_to_string(node_data_path).unwrap()).unwrap()
+    }
+
+    pub(super) fn sequences_from_mutations(
+      reference: &str,
+      data: &AugurNodeDataJsonAncestral,
+      parents: &[(&str, Option<&str>)],
+    ) -> BTreeMap<String, String> {
+      let mut sequences = BTreeMap::<String, Vec<u8>>::new();
+      for &(name, parent) in parents {
+        let mut sequence = parent.map_or_else(|| reference.as_bytes().to_vec(), |parent| sequences[parent].clone());
+        for mutation in &data.nodes[name].muts {
+          let (from, rest) = mutation.split_at(1);
+          let (pos, to) = rest.split_at(rest.len() - 1);
+          let pos = pos.parse::<usize>().unwrap() - 1;
+          assert_eq!(from.as_bytes()[0], sequence[pos], "mutation {mutation} of node {name}");
+          sequence[pos] = to.as_bytes()[0];
+        }
+        sequences.insert(name.to_owned(), sequence);
+      }
+      sequences
+        .into_iter()
+        .map(|(name, sequence)| (name, String::from_utf8(sequence).unwrap()))
+        .collect()
     }
 
     pub(super) fn reconstruct_node_muts(
@@ -499,6 +577,7 @@ mod tests {
           ..Default::default()
         },
         output_node_data: Some(node_data_path.clone()),
+        node_data_sequences: true,
         ..TreetimeAncestralArgsRaw::default()
       })
       .unwrap();
@@ -540,6 +619,7 @@ mod tests {
           ..Default::default()
         },
         output_node_data: Some(node_data_path.clone()),
+        node_data_sequences: true,
         ..TreetimeAncestralArgsRaw::default()
       })
       .unwrap();
@@ -584,6 +664,7 @@ mod tests {
           ..Default::default()
         },
         output_node_data: Some(node_data_path.clone()),
+        node_data_sequences: true,
         ..TreetimeAncestralArgsRaw::default()
       })
       .unwrap();

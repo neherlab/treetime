@@ -60,6 +60,7 @@
 - [x] CDS nucleotide length divisible-by-3 validation
 - [x] AA-to-annotation length invariant (`3 * aa_len == cds_nt_len`)
 - [x] Augur node-data JSON: `aa_muts`, `aa_sequences` (root-only), per-CDS annotations, per-CDS reference
+- [x] Augur node-data JSON without the per-node `sequence` field unless `--node-data-sequences` is set (new in v1, [kb/decisions/ancestral-node-data-without-node-sequences.md](../decisions/ancestral-node-data-without-node-sequences.md))
 - [x] Missing-tip handling shared with nuc (all-unknown synthesis, >1/3 threshold)
 - [ ] Golden master validation vs augur (blocked: augur not installed in dev container)
 

@@ -7,7 +7,7 @@ use crate::commands::shared::alignment::{
 };
 use crate::commands::shared::alignment_shorthands::AlignmentShorthandArgs;
 use crate::commands::shared::alphabet::AlphabetArgs;
-use crate::commands::shared::ambiguity::{AncestralAmbiguityArgs, resolve_ambiguity_outputs};
+use crate::commands::shared::ambiguity::{AncestralAmbiguityArgs, AncestralAmbiguityOutput, resolve_ambiguity_outputs};
 use crate::commands::shared::argument_error::argument_error;
 use crate::commands::shared::config::ConfigArgs;
 use crate::commands::shared::dependent_settings::check_applies;
@@ -87,6 +87,7 @@ pub struct TreetimeAncestralArgs {
   pub(crate) branch_length_unit: BranchLengthUnit,
   pub(crate) dense: Option<bool>,
   pub(crate) include_leaves: bool,
+  pub(crate) node_data_sequences: bool,
   pub(crate) report_ambiguous: bool,
   pub(crate) impute_missing_data: bool,
   pub(crate) sample_from_profile: SampleMode,
@@ -161,6 +162,7 @@ impl TryFrom<TreetimeAncestralArgsRaw> for TreetimeAncestralArgs {
         allow_missing_sequences,
       },
       output_node_data,
+      node_data_sequences,
       gtr_output,
       reconstructed_fasta_output,
       translations,
@@ -194,6 +196,13 @@ impl TryFrom<TreetimeAncestralArgsRaw> for TreetimeAncestralArgs {
       return Err(argument_error(
         &["segment_trees", "translations"],
         "--translations needs one tree, so it does not combine with --segment-trees yet",
+      ));
+    }
+    if ambiguity_outputs.contains(&AncestralAmbiguityOutput::NodeData) && !node_data_sequences {
+      return Err(argument_error(
+        &["ambiguity_outputs", "node_data_sequences"],
+        "--ambiguity-outputs node-data reports ambiguity in the node sequences of the augur node data, which only \
+         --node-data-sequences writes",
       ));
     }
     let partitions = partition_items(&alignment_items.items, &model_args)?;
@@ -258,6 +267,7 @@ impl TryFrom<TreetimeAncestralArgsRaw> for TreetimeAncestralArgs {
       branch_length_unit: resolve_branch_length_unit(branch_length_unit),
       dense: representation_dense(representation),
       include_leaves: include_leaves || reconstruct_tip_states,
+      node_data_sequences,
       report_ambiguous,
       impute_missing_data: impute_missing_data || reconstruct_tip_states,
       sample_from_profile: sample_from_profile.into(),
@@ -594,12 +604,20 @@ pub struct TreetimeAncestralArgsRaw {
 
   /// Path to output augur-compatible node data JSON.
   ///
-  /// Contains per-node nucleotide mutations, reconstructed sequences, the alignment mask, genome annotations, and the
-  /// reference (root) sequence. The output is compatible with augur export v2 --node-data for Nextstrain pipeline
-  /// integration.
+  /// Contains per-node nucleotide mutations, the alignment mask, genome annotations, and the reference (root)
+  /// sequence, from which the sequence of every node follows; `--node-data-sequences` adds the reconstructed sequence of
+  /// every node. The output is compatible with augur export v2 --node-data for Nextstrain pipeline integration.
   #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
   #[schemars(extend("x-path" = "output"))]
   pub output_node_data: Option<PathBuf>,
+
+  /// Include the reconstructed sequence of every node in the augur node data JSON (`--output-node-data`).
+  ///
+  /// The run then keeps the sequence of every node in memory until it writes the file. Without this flag the node data
+  /// holds the mutations of each branch and the root sequence; `--output-sequences` writes the sequences of the nodes
+  /// as FASTA as they are reconstructed.
+  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, help_heading = "Output"))]
+  pub node_data_sequences: bool,
 
   #[cfg_attr(feature = "clap", clap(flatten))]
   #[schemars(flatten)]

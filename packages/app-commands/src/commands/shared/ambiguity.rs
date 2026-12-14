@@ -85,7 +85,7 @@ ambiguity_args!(AncestralAmbiguityArgs, AncestralAmbiguityOutput,
   Sequences,
   /// Reconstructed amino-acid FASTA of each CDS
   Translations,
-  /// Node sequences in the augur node data
+  /// Node sequences in the augur node data, with `--node-data-sequences`
   NodeData,
 });
 

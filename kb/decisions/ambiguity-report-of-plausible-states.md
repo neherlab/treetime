@@ -16,7 +16,7 @@ The optional ambiguity report of `ancestral`, `timetree`, and `mugration` names,
 | --- | --- | --- |
 | Reconstructed nucleotide FASTA (`ancestral`, `timetree`) | `sequences` | IUPAC code of the plausible states at the position, `N` for all four |
 | Reconstructed amino-acid FASTA (`ancestral`) | `translations` | `B` for `D` and `N`, `Z` for `E` and `Q`, `J` for `I` and `L`, otherwise `X` |
-| Node sequences of the augur node data (`ancestral`) | `node-data` | the same codes as the nucleotide FASTA |
+| Node sequences of the augur node data (`ancestral --node-data-sequences`) | `node-data` | the same codes as the nucleotide FASTA |
 | Traits table (`mugration`) | `traits` | column `<attribute>_ambiguous`: the plausible state names joined by `\|` in the order of the state names, empty for an unambiguous node |
 | Augur node data (`mugration`) | `node-data` | node field `<attribute>_ambiguous` with the same text, only for ambiguous nodes |
 | Auspice JSON (`mugration`) | `auspice` | node attribute `<attribute>_ambiguous` with the same text as `value`, only for ambiguous nodes. Auspice shows every node attribute in the panel of a clicked node |
