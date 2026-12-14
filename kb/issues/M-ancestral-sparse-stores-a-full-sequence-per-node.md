@@ -6,7 +6,7 @@ The sparse marginal partition keeps only the root's sequence (`fn into_marginal_
 
 Full sequences per node remain in:
 
-- **The node-data output**: `AncestralSeqSink` in [packages/app-commands/src/commands/ancestral/run.rs](../../packages/app-commands/src/commands/ancestral/run.rs) collects the full sequence of every node for the per-node `sequence` field of the augur node-data JSON; about 870 MB of the 1.48 GB live at the peak of `mpox/clade-ii/2000` in a jemalloc heap profile. Whether the field can be left out by default is Axis 3 of the proposal
+- **The node-data output with `--node-data-sequences`**: `AncestralSeqSink` in [packages/app-commands/src/commands/ancestral/run.rs](../../packages/app-commands/src/commands/ancestral/run.rs) then collects the full sequence of every node for the per-node `sequence` field of the augur node-data JSON; about 870 MB of the 1.48 GB live at the peak of `mpox/clade-ii/2000` in a jemalloc heap profile. By default the field is left out ([kb/decisions/ancestral-node-data-without-node-sequences.md](../decisions/ancestral-node-data-without-node-sequences.md))
 - **The timetree convergence snapshot**: `fn capture_ancestral_states()` keeps, per iteration, a `SeqOverlay` of every internal node over its rebuilt Fitch sequence, so one full sequence per internal node
 - **The Fitch partition from an alignment**: `FitchSeqInfo::sequence` holds a sequence per node during the Fitch passes; the native builder already builds its Fitch partition without them ([N-build-holds-the-whole-alignment-in-memory.md](N-build-holds-the-whole-alignment-in-memory.md))
 

@@ -1,5 +1,6 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::cancel::Cancel;
+#[cfg(test)]
 use crate::cancel::NoopCancel;
 use crate::error::OperationError;
 use crate::gtr::gtr::GTR;
@@ -13,6 +14,7 @@ use crate::partition::marginal::shared::update::{MarginalPasses, MarginalUpdate,
 use crate::partition::marginal::sparse::mutations::sparse_edge_mutations;
 use crate::partition::marginal::sparse::partition::{PartitionMarginalSparse, SparseMarginalEdges};
 use crate::partition::marginal::sparse::reconstruct::LeafDowns;
+#[cfg(test)]
 use crate::partition::marginal::sparse::sequences::fitch_node_sequences;
 use crate::partition::optimize::contribution::OptimizationContribution;
 use crate::partition::resolve::PartitionLayout;
@@ -27,6 +29,7 @@ use crate::seq::overlay::SeqOverlay;
 use crate::seq::sink::{AmbiguousSites, SeqStream, SeqTrack};
 use eyre::Report;
 use rand::Rng;
+#[cfg(test)]
 use std::sync::Arc;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
@@ -443,7 +446,7 @@ impl SparseReconstruction {
     }
   }
 
-  /// The Fitch sequences of all nodes, rebuilt from those of the roots and the leaves
+  #[cfg(test)]
   pub(crate) fn fitch_sequences(&self, graph: &Graph) -> Result<NodeMap<Arc<Seq>>, Report> {
     fitch_node_sequences(
       &self.partition,

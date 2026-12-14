@@ -10,6 +10,7 @@ use crate::partition::storage::sparse::{
 use crate::partition::storage::var_pos_map::VarPosMap;
 use crate::seq::composition::Composition;
 use eyre::Report;
+use indexmap::IndexMap;
 use itertools::{Itertools, izip};
 use ndarray::linalg::general_mat_vec_mul;
 use ndarray::{Array1, Array2, ArrayViewMut1, aview_mut1, aview1};
@@ -91,8 +92,8 @@ pub(crate) fn combine_messages(
         .iter()
         .map(|&state| {
           let mut dis = initial_log.clone();
-          for (message, factor) in spec.factors.iter().enumerate() {
-            match *factor {
+          for (message, factor) in spec.factors_of(messages.len()).enumerate() {
+            match factor {
               Factor::Missing => {},
               Factor::Default => add_log(&mut dis, log_fixed[message][state].dis.iter().copied()),
               Factor::Group(group) => add_log(&mut dis, log_partial[message][group][state].dis.iter().copied()),
@@ -197,7 +198,7 @@ pub(crate) fn combine_messages(
   Ok(seq_dis)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Factor {
   Missing,
   Default,
@@ -207,13 +208,23 @@ pub(crate) enum Factor {
 #[derive(Clone, Debug)]
 pub(crate) struct GroupSpec {
   pub(crate) ranges: Vec<(usize, usize)>,
-  pub(crate) factors: SmallVec<[Factor; 4]>,
+  pub(crate) factors: Vec<(usize, Factor)>,
   pub(crate) keep: bool,
+}
+
+impl GroupSpec {
+  pub(crate) fn factors_of(&self, n_messages: usize) -> impl Iterator<Item = Factor> + '_ {
+    let mut listed = self.factors.iter().peekable();
+    (0..n_messages).map(move |message| {
+      listed
+        .next_if(|(index, _)| *index == message)
+        .map_or(Factor::Default, |&(_, factor)| factor)
+    })
+  }
 }
 
 #[derive(Clone, Copy)]
 pub(crate) struct GroupInputs<'a> {
-  /// The sequence of the node, whose states count the sites of each group
   pub(crate) sequence: &'a dyn NodeSeq,
   pub(crate) specs: &'a [GroupSpec],
 }
@@ -243,40 +254,37 @@ pub(crate) fn group_specs(
   }
   bounds.sort_unstable();
   bounds.dedup();
-  let mut specs: Vec<GroupSpec> = Vec::new();
+  let mut specs: IndexMap<(Vec<(usize, Factor)>, bool), Vec<(usize, usize)>> = IndexMap::new();
   for (&start, &end) in bounds.iter().tuple_windows() {
     if range_contains(exclude, start) {
       continue;
     }
-    let factors: SmallVec<[Factor; 4]> = izip!(messages, missing)
-      .map(|(message, missing)| {
+    let factors = izip!(messages, missing)
+      .enumerate()
+      .filter_map(|(index, (message, missing))| {
         if range_contains(missing, start) {
-          Factor::Missing
+          Some((index, Factor::Missing))
         } else {
-          message.group_at(start).map_or(Factor::Default, Factor::Group)
+          message.group_at(start).map(|group| (index, Factor::Group(group)))
         }
       })
-      .collect();
-    if factors.iter().all(|factor| *factor == Factor::Default) {
+      .collect_vec();
+    if factors.is_empty() {
       continue;
     }
-    let keep = izip!(&factors, keep_groups_of).any(|(factor, &keep)| keep && matches!(factor, Factor::Group(_)));
-    match specs
-      .iter_mut()
-      .find(|spec| spec.factors == factors && spec.keep == keep)
-    {
-      Some(spec) => match spec.ranges.last_mut() {
-        Some(last) if last.1 == start => last.1 = end,
-        _ => spec.ranges.push((start, end)),
-      },
-      None => specs.push(GroupSpec {
-        ranges: vec![(start, end)],
-        factors,
-        keep,
-      }),
+    let keep = factors
+      .iter()
+      .any(|&(index, factor)| keep_groups_of[index] && matches!(factor, Factor::Group(_)));
+    let ranges = specs.entry((factors, keep)).or_default();
+    match ranges.last_mut() {
+      Some(last) if last.1 == start => last.1 = end,
+      _ => ranges.push((start, end)),
     }
   }
   specs
+    .into_iter()
+    .map(|((factors, keep), ranges)| GroupSpec { ranges, factors, keep })
+    .collect()
 }
 
 pub(crate) fn count_states(
@@ -285,8 +293,19 @@ pub(crate) fn count_states(
   ranges: &[(usize, usize)],
   listed: &[usize],
 ) -> SmallVec<[usize; INLINE_STATES]> {
+  let mut counts: SmallVec<[usize; INLINE_STATES]> = smallvec![0; alphabet.n_canonical()];
+  add_state_counts(alphabet, &mut counts, ranges, listed, |pos| sequence[pos]);
+  counts
+}
+
+pub(crate) fn add_state_counts(
+  alphabet: &Alphabet,
+  counts: &mut [usize],
+  ranges: &[(usize, usize)],
+  listed: &[usize],
+  state_at: impl Fn(usize) -> AsciiChar,
+) {
   let canonical: SmallVec<[AsciiChar; INLINE_STATES]> = alphabet.canonical().collect();
-  let mut counts: SmallVec<[usize; INLINE_STATES]> = smallvec![0; canonical.len()];
   for &(start, end) in ranges {
     let first_listed = listed.partition_point(|&pos| pos < start);
     let mut listed = listed[first_listed..]
@@ -298,12 +317,11 @@ pub(crate) fn count_states(
       if listed.next_if_eq(&pos).is_some() {
         continue;
       }
-      if let Some(index) = canonical.iter().position(|&state| state == sequence[pos]) {
+      if let Some(index) = canonical.iter().position(|&state| state == state_at(pos)) {
         counts[index] += 1;
       }
     }
   }
-  counts
 }
 
 pub(crate) fn propagate_raw(exp_qt: &Array2<f64>, seq_dis: &SparseSeqDistribution) -> SparseSeqDistribution {

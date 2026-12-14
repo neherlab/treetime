@@ -1,15 +1,17 @@
 #[cfg(test)]
 mod tests {
+  use crate::partition::marginal::sparse::sequences::fitch_sequence;
   use crate::test_utils::{NUC_ALPHABET, make_nonuniform_gtr, run_sparse_marginal};
   use eyre::Report;
   use itertools::Itertools;
   use maplit::btreemap;
   use pretty_assertions::assert_eq;
   use std::collections::BTreeMap;
+  use treetime_graph::schedule::GraphSchedule;
   use treetime_io::fasta::fasta_read;
   use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_primitives::AlignmentRecord;
-  use treetime_utils::o;
+  use treetime_utils::{o, pretty_assert_abs_diff_eq};
 
   #[test]
   fn test_internal_profiles_keep_entries_only_at_clade_level_no_data_sites() -> Result<(), Report> {
@@ -26,34 +28,43 @@ mod tests {
     .into_iter()
     .map(AlignmentRecord::from)
     .collect_vec();
-    let (_, reconstruction) = run_sparse_marginal(&graph, &branch_lengths, &names, &alignment, make_nonuniform_gtr()?)?;
+    let model = make_nonuniform_gtr()?;
+    let pi = model.pi().to_vec();
+    let (_, reconstruction) = run_sparse_marginal(&graph, &branch_lengths, &names, &alignment, model)?;
+    let schedule = GraphSchedule::new(&graph)?;
 
-    let no_data_entries: BTreeMap<String, Vec<usize>> = graph
-      .get_nodes()
-      .filter(|node| !node.is_leaf())
-      .map(|node| {
-        let state = &reconstruction.node_states[&node.key()];
-        let profile = &state.profile;
-        let positions = [1, 2, 3, 5]
-          .into_iter()
-          .filter(|&pos| {
-            profile.variable.contains_key(pos)
-              || profile.group_at(pos).is_some()
-              || state.outside.group_at(pos).is_some()
-          })
-          .collect_vec();
-        (names[node.key()].to_owned(), positions)
-      })
-      .collect();
+    let mut entries = BTreeMap::new();
+    for node in graph.get_nodes().filter(|node| !node.is_leaf()) {
+      let state = &reconstruction.node_states[&node.key()];
+      let sequence = fitch_sequence(
+        &reconstruction.partition,
+        &schedule,
+        &reconstruction.node_states,
+        node.key(),
+      )?;
+      let mut listed = vec![];
+      for pos in [1, 2, 3, 5] {
+        if state.profile.variable.contains_key(pos) || state.outside.variable.contains_key(pos) {
+          listed.push(pos);
+        }
+      }
+      for pos in [1, 2, 5] {
+        let posterior = state
+          .posterior_at(pos, sequence[pos])
+          .ok_or_else(|| eyre::eyre!("no posterior at site {pos}"))?;
+        pretty_assert_abs_diff_eq!(pi.as_slice(), posterior.dis, epsilon = 1e-12);
+      }
+      entries.insert(names[node.key()].to_owned(), listed);
+    }
 
     assert_eq!(
       btreemap! {
-        o!("R") => vec![3],
-        o!("X") => vec![3],
-        o!("Y") => vec![3],
+        o!("R") => vec![],
+        o!("X") => vec![],
+        o!("Y") => vec![],
       },
-      no_data_entries,
-      "columns 1, 2 and 5 hold no data in any tip; column 3, without data below X only, keeps its own profile, listed, in a partial group or in a group without data below, at every internal node"
+      entries,
+      "columns 1, 2 and 5 hold no data in any tip and take the equilibrium from a group at every node; column 3, without data below X only, needs no listed entry either"
     );
     Ok(())
   }

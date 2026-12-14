@@ -16,6 +16,7 @@ use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_primitives::{AsciiChar, Seq};
+use treetime_utils::interval::range::range_contains;
 
 const COMPARED_BLOCK_LEN: usize = 64;
 
@@ -66,7 +67,6 @@ pub(crate) fn sparse_edge_mutations(
     .collect()
 }
 
-/// The state of a node and its Fitch sequence
 struct FitchNode<'a> {
   state: &'a SparseNodeState,
   sequence: Arc<Seq>,
@@ -178,20 +178,16 @@ impl<'a> EdgeChild<'a> {
   }
 }
 
-/// The sites where a node has a posterior of its own, other than those without data anywhere: its listed sites and the
-/// sites where its subtree has no data, in order
 fn posterior_sites(node: &SparseNodeState) -> impl Iterator<Item = usize> + '_ {
-  let outside = node.outside.sorted_ranges().flat_map(|(start, end, _)| start..end);
   node
     .profile
     .variable
     .keys()
     .copied()
-    .merge(outside)
+    .merge(node.outside.positions())
     .merge(node.map_changes.iter().map(Sub::pos))
 }
 
-/// The most likely state of an internal node at `pos`, which keeps its gaps
 fn internal_state(node: &SparseNodeState, sequence: &Seq, pos: usize, alphabet: &Alphabet) -> AsciiChar {
   let state = sequence[pos];
   if state == alphabet.gap() {
@@ -211,12 +207,7 @@ impl LeafImputation<'_> {
     let Some(down) = &self.impute else {
       return state;
     };
-    let visits = usize::from(sorted_ranges_contain(&node_obs.unknown, pos)) + usize::from(ambiguous.is_some());
+    let visits = usize::from(range_contains(&node_obs.unknown, pos)) + usize::from(ambiguous.is_some());
     (0..visits).fold(state, |state, _| impute_state(state, pos, down, alphabet))
   }
-}
-
-fn sorted_ranges_contain(ranges: &[(usize, usize)], pos: usize) -> bool {
-  let index = ranges.partition_point(|&(_, end)| end <= pos);
-  ranges.get(index).is_some_and(|&(start, _)| start <= pos)
 }

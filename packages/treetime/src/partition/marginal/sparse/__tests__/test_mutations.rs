@@ -42,10 +42,7 @@ mod tests {
     let (_, part) = run_sparse_marginal_with_newick(tree, alignment, &model)?;
     let graph = nwk_read(tree.as_bytes())?.graph;
     assert_eq!(part.partition.root_sequence.as_str(), "C");
-    assert_eq!(
-      part.partition.root_sequence(&part.node_states, &graph)?.as_str(),
-      "A"
-    );
+    assert_eq!(part.partition.root_sequence(&part.node_states, &graph)?.as_str(), "A");
     let mutations = sparse_edge_mutations(
       &part.partition,
       &graph,

@@ -1,7 +1,6 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::partition::marginal::posterior_states::{AmbiguityThreshold, most_likely_state};
 use crate::partition::marginal::sample::{Resolve, resolve_profile};
-use crate::partition::marginal::sparse::globally_missing::SitePosterior;
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::NodeSeq;
 use crate::partition::storage::sparse::{
@@ -20,14 +19,10 @@ use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::node::GraphNodeKey;
 use treetime_primitives::{AsciiChar, Seq};
 
-/// The Fitch sequence of a node from that of its parent `seq`: the substitutions and then the indels of its edge
-/// applied, and its unknown sites set to unknown
 pub(crate) fn parsimony_seq(seq: Seq, edge_obs: &SparseEdgeObs, node_obs: &SparseNodeObs, alphabet: &Alphabet) -> Seq {
   mark_unknown(apply_edge_events(seq, edge_obs, alphabet), node_obs, alphabet)
 }
 
-/// The sequence `seq` of a node with every site where it has no data set to unknown, also over its gaps: the
-/// observation of a leaf, and the sequence of an internal node as the Fitch pass counts it and the marginal passes read it
 pub(crate) fn mark_unknown(mut seq: Seq, node_obs: &SparseNodeObs, alphabet: &Alphabet) -> Seq {
   for &(start, end) in &node_obs.unknown {
     seq[start..end].fill(alphabet.unknown());
@@ -35,8 +30,6 @@ pub(crate) fn mark_unknown(mut seq: Seq, node_obs: &SparseNodeObs, alphabet: &Al
   seq
 }
 
-/// The sequence of the child of an edge from that of its parent `seq`: the substitutions and then the indels of the
-/// edge applied
 pub(crate) fn apply_edge_events(mut seq: Seq, edge_obs: &SparseEdgeObs, alphabet: &Alphabet) -> Seq {
   for sub in edge_obs.fitch_subs() {
     seq[sub.pos()] = sub.qry();
@@ -105,17 +98,12 @@ pub(crate) fn map_seq_sampled(
 ) -> Seq {
   let mut seq = sequence.clone();
 
+  for (pos, state) in variable_states(node, sequence, alphabet, resolve) {
+    seq[pos] = state;
+  }
   if matches!(resolve, Resolve::Argmax) {
-    node.globally_missing.write_most_likely(&mut seq, alphabet.gap());
-    for (pos, state) in explicit_states(node, sequence, alphabet, resolve) {
-      seq[pos] = state;
-    }
     for change in &node.map_changes {
       seq[change.pos()] = change.qry();
-    }
-  } else {
-    for (pos, state) in variable_states(node, sequence, alphabet, resolve) {
-      seq[pos] = state;
     }
   }
 
@@ -143,32 +131,9 @@ fn variable_states<'a>(
   node
     .posteriors(sequence)
     .filter(|&(pos, _)| sequence[pos] != alphabet.gap())
-    .map(move |(pos, posterior)| {
-      let state = match posterior {
-        SitePosterior::Explicit(var) => alphabet.char(resolve_profile(aview1(var.dis), resolve)),
-        SitePosterior::Equilibrium => node.globally_missing.resolve(alphabet, resolve),
-      };
-      (pos, state)
-    })
+    .map(move |(pos, posterior)| (pos, alphabet.char(resolve_profile(aview1(posterior.dis), resolve))))
 }
 
-fn explicit_states<'a>(
-  node: &'a SparseNodeState,
-  sequence: &'a Seq,
-  alphabet: &'a Alphabet,
-  resolve: &'a mut Resolve<'_>,
-) -> impl Iterator<Item = (usize, AsciiChar)> + 'a {
-  node
-    .posteriors(sequence)
-    .filter(|&(pos, _)| sequence[pos] != alphabet.gap())
-    .filter_map(move |(pos, posterior)| match posterior {
-      SitePosterior::Explicit(var) => Some((pos, alphabet.char(resolve_profile(aview1(var.dis), resolve)))),
-      SitePosterior::Equilibrium => None,
-    })
-}
-
-/// The sequence of a leaf whose Fitch sequence is `sequence`, with its ambiguous sites and, if `impute`, its missing
-/// sites imputed from the message of its parent
 pub(crate) fn reconstruct_leaf_sequence(
   sequence: &Seq,
   node_obs: &SparseNodeObs,
@@ -201,16 +166,13 @@ pub(crate) fn internal_ambiguity(
   alphabet: &Alphabet,
   threshold: AmbiguityThreshold,
 ) -> AmbiguousSites {
-  let equilibrium_code = threshold.ambiguity_char(&aview1(node.globally_missing.profile()), alphabet);
   let mut sites: AmbiguousSites = node
     .posteriors(sequence)
     .filter(|&(pos, _)| sequence[pos] != alphabet.gap())
     .filter_map(|(pos, posterior)| {
-      match posterior {
-        SitePosterior::Explicit(var) => threshold.ambiguity_char(&aview1(var.dis), alphabet),
-        SitePosterior::Equilibrium => equilibrium_code,
-      }
-      .map(|code| (pos, code))
+      threshold
+        .ambiguity_char(&aview1(posterior.dis), alphabet)
+        .map(|code| (pos, code))
     })
     .collect();
   let codes = |profiles: &FixedProfiles| -> BTreeMap<AsciiChar, AsciiChar> {
@@ -284,7 +246,6 @@ pub(crate) struct LeafDowns<'a> {
 }
 
 impl<'a> LeafDowns<'a> {
-  /// The message down `edge_key` from its parent `parent_key`, whose Fitch sequence is `parent_sequence`
   pub(crate) fn down<'s>(
     self,
     (edge_key, leaf_key): (GraphEdgeKey, GraphNodeKey),
@@ -339,8 +300,7 @@ pub(crate) fn leaf_posterior(
   let from_parent = down
     .variable
     .get(pos)
-    .or_else(|| parent.globally_missing.get(pos))
-    .or_else(|| leaf.outside_at(pos, *parent_sequence.get(pos)?))
+    .or_else(|| leaf.outside.at(pos, *parent_sequence.get(pos)?))
     .map(|var| var.dis)
     .or_else(|| {
       let label = *parent_sequence.get(pos)?;

@@ -4,12 +4,11 @@ use crate::gtr::gtr::GTR;
 use crate::hacks::fix_branch_length::fix_branch_length;
 use crate::partition::marginal::shared::update::MarginalBackward;
 use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
-use crate::partition::marginal::sparse::globally_missing::GloballyMissing;
 use crate::partition::marginal::sparse::message::{GroupInputs, combine_messages, group_specs, propagate_raw};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::PathStates;
 use crate::partition::storage::sparse::{
-  FixedProfiles, PartialGroups, SparseEdgeBackward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
+  FixedProfiles, Outside, PartialGroups, SparseEdgeBackward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
   SparseSeqDistribution,
 };
 use crate::partition::storage::var_pos_map::VarPosMap;
@@ -43,7 +42,6 @@ pub(crate) fn process_backward_indexed(
   let inheritance = &partition.inheritance;
   inheritance.require_one_parent(&schedule)?;
   let states = PathStates::new(partition, &schedule, node_states)?;
-  // Only the roots and the leaves with sequences of their own keep them: the others follow from these
   let sequences = node_states
     .keys()
     .map(|key| (key, states.explicit(key).map_or_else(Arc::default, Arc::clone)))
@@ -107,13 +105,13 @@ impl SparseBackwardPass<'_> {
       (msg, no_data)
     };
 
-    let (profile, globally_missing, parent_message) = match (inheritance.parent(self.schedule, key), edge_obs) {
+    let (profile, outside, parent_message) = match (inheritance.parent(self.schedule, key), edge_obs) {
       (Some((_, _, edge_key)), Some(_)) => {
         let branch_length = fix_branch_length(partition.total_length, self.branch_lengths[&edge_key]);
         let msg_from_child = propagate_raw(&gtr.expQt(branch_length).t().to_owned(), &msg_to_parent);
         (
           SparseSeqDistribution::default(),
-          Arc::default(),
+          Outside::default(),
           smallvec![SparseEdgeBackward {
             msg_to_parent,
             msg_from_child,
@@ -123,7 +121,7 @@ impl SparseBackwardPass<'_> {
       },
       (None, None) => (
         msg_to_parent,
-        Arc::new(GloballyMissing::new(no_data, gtr.pi(), &partition.alphabet)),
+        Outside::equilibrium(no_data, gtr.pi(), &partition.alphabet),
         PerEdge::new(),
       ),
       _ => {
@@ -137,8 +135,7 @@ impl SparseBackwardPass<'_> {
       SparseNodeState {
         sequence,
         profile,
-        globally_missing,
-        outside: PartialGroups::default(),
+        outside,
         map_changes: vec![],
       },
       parent_message,
@@ -249,8 +246,6 @@ type CarriedChild<'c> = (
   &'c Arc<(SparseNodeState, PerEdge<SparseEdgeBackward>)>,
 );
 
-/// The state of a site of a node: a gap where it has no character, and else its Fitch state `state`, which a
-/// substitution of an adjacent edge or the label of a message gives through the events of its edge
 pub(crate) fn own_state(alphabet: &Alphabet, obs: &SparseNodeObs, pos: usize, state: AsciiChar) -> AsciiChar {
   if range_contains(&obs.non_char, pos) {
     alphabet.gap()
