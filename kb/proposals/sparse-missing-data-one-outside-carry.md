@@ -20,19 +20,20 @@ The sparse passes hold this quantity in five places:
 
 `msg_to_child` itself leaves out the child's no-data sites: `compute_msg_to_child()` subtracts them from the counts (`removed`) and skips them in the explicit sites. Every reader that needs the outside posterior there rebuilds it from the parent, each in its own way. Leaves and internal nodes put the carried sites in different places. The forward pass splits the no-data range in three (`missing_everywhere`, `missing_in_child`, `under_indels`) to choose among them.
 
-## Proposal: the outside message covers every site
+## Decision and state (2026-12-14)
 
-Let `msg_to_child` hold the outside posterior at the child's no-data sites as well, in partial groups (ranges with one profile per state) and explicit sites, as the backward message holds the partial products. The child's no-data range enters as a `Factor::Missing` of the backward message, as it already does in `group_specs()` for the children's messages in the backward pass.
+The maintainer's rule, adopted:
 
-- The child's posterior is `combine_messages()` of `msg_from_parent` and `msg_to_parent` with `missing = [&[], child_no_data]`: `group_specs()` makes the groups where only the parent factor is present. `child_missing`, `child_outside`, `outside_groups()`, `SparseNodeState.outside` and the leaf/internal split go away; the posterior groups of a node are its `profile.partial`
-- `outside_message()` of the walk becomes `forward.msg_to_child`, without the per-site fill
-- Transition counts read the outside profile from `msg_to_child` at no-data sites, as at every other site
-- The branch-length objective (`fixed_pairs()`) and the transition counts skip the pairs whose subtree factor is `Missing`, which they already must know to skip
-- Sites without data anywhere: the root combine keeps its no-data range as a group of the prior alone, $\pi$, instead of excluding it. `GloballyMissing` and `SitePosterior::Equilibrium` go away
+1. The Fitch state of a site without data is the state of the closest ancestor with data, the parsimony solution
+2. Its probabilistic state is one profile per possible state, with the counts of each state over the stretch, taken from the parent
 
-**Open point: the state key at sites without data.** Groups look profiles up by the Fitch state of the site. Internal nodes rebuild the inherited state there, but leaves and the root read `N` (`mark_unknown()`), and the root has no state to inherit. A group of the prior alone has the same profile for every state, so it can store it under the unknown character too, or the lookup can fall back to the single profile of a group. Settle this before the implementation; it decides whether `FixedProfiles` keeps its key.
+**Done.** `SparseNodeState.outside` (`struct Outside`) holds the outside posterior of leaves and internal nodes alike: listed sites and groups, propagated from the parent's posterior over the child's no-data range and keyed by the inherited state. `GloballyMissing`, `SitePosterior` and the split of the no-data range in the forward pass are gone; the columns without data anywhere are a group of $\pi$ at the root ([kb/algo/ancestral.md](../algo/ancestral.md), "Sparse marginal design"). Outputs of sparse `ancestral` and `optimize` on `mpox/clade-ii/500` and `sc2/2844` are byte-identical, at the same time and memory. Of the five representations, two remain: `Outside`, and the per-site fill of `outside_message()` in the regraft walk.
 
-**Cost.** One group per node and range pattern, against single sites in the walk today. The forward pass no longer subtracts the no-data sites from the counts; the groups carry their own counts. Rounding: $P(t)^\top \pi$ equals $\pi$ only to rounding, so posteriors at sites without data anywhere change in the last digits.
+**Where `N` stays.** The Fitch compositions count a site without data as unknown, and `PathStates` reads it so, because the shared counts of the messages are differences of compositions and must leave these sites out. The inherited state is the key of the profile lookup only: the rebuilt sequence of an internal node carries it, and a leaf looks up with its parent's state. Making the inherited state the state everywhere needs compositions that count it, and every shared count of the messages then has to leave out the no-data sites explicitly.
+
+## Open: the outside message covers every site
+
+Let `msg_to_child` hold the outside posterior at the child's no-data sites as well, as groups, with the child's no-data range entering as a `Factor::Missing` of the backward message, as it does in `group_specs()` for the children in the backward pass. `outside_message()` of the walk then needs no per-site fill. The branch-length objective (`fixed_pairs()`) and the transition counts must then skip the pairs whose subtree factor is `Missing`, and `combine_keyed()` must find a profile for the frame state at every grouped site, which fails today for a frame that reads `N` there.
 
 ## Smaller items
 
@@ -44,7 +45,7 @@ Done on 2026-12-14: three copies of "sorted ranges contain a position" (`Globall
 
 ## Issues
 
-- [kb/issues/N-sparse-outside-posterior-held-in-five-places.md](../issues/N-sparse-outside-posterior-held-in-five-places.md)
+- [kb/issues/N-sparse-regraft-walk-fills-outside-posterior-per-site.md](../issues/N-sparse-regraft-walk-fills-outside-posterior-per-site.md)
 - [kb/issues/N-sparse-fixed-pairs-pair-groups-by-first-range.md](../issues/N-sparse-fixed-pairs-pair-groups-by-first-range.md)
 
 ## Related
