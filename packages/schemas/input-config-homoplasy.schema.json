@@ -21,7 +21,7 @@
       "x-cli-flag": "--tree"
     },
     "build_tree": {
-      "description": "Build the tree from the alignment instead of reading it with `--tree`\n\nTreeTime builds the tree with the method of `--tree-builder` from the sequences of `--alignment`, joined by\nsample name when there are several alignment files, as `treetime build` does, and keeps the root that the method\nreturns and the branch lengths that the method estimates. The seed of `--seed` also drives the build.",
+      "description": "Build the tree from the alignment instead of reading it with `--tree`\n\nTreeTime builds the tree with the method of `--tree-builder` from the sequences of one alignment file given with\n`--alignment`, and keeps the root that the method returns and the branch lengths that the method estimates. The\nalignment is one partition: partition rules and model files with several partitions are errors. The seed of\n`--seed` also drives the build.",
       "type": "boolean",
       "default": false,
       "x-cli-flag": "--build-tree"

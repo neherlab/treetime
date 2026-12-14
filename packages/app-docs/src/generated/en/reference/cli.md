@@ -483,7 +483,7 @@ treetime timetree --config timetree.yaml -O results
 
 * `--build-tree` — Build the tree from the alignment instead of reading it with `--tree`
 
-   TreeTime builds the tree with the method of `--tree-builder` from the sequences of `--alignment`, joined by sample name when there are several alignment files, as `treetime build` does, and keeps the root that the method returns and the branch lengths that the method estimates. The seed of `--seed` also drives the build.
+   TreeTime builds the tree with the method of `--tree-builder` from the sequences of one alignment file given with `--alignment`, and keeps the root that the method returns and the branch lengths that the method estimates. The alignment is one partition: partition rules and model files with several partitions are errors. The seed of `--seed` also drives the build.
 
 
 
@@ -770,7 +770,7 @@ treetime ancestral -t tree.nwk -a '{path: aln.fasta.xz, annotation: genome.gff3}
 
 * `--build-tree` — Build the tree from the alignment instead of reading it with `--tree`
 
-   TreeTime builds the tree with the method of `--tree-builder` from the sequences of `--alignment`, joined by sample name when there are several alignment files, as `treetime build` does, and keeps the root that the method returns and the branch lengths that the method estimates. The seed of `--seed` also drives the build.
+   TreeTime builds the tree with the method of `--tree-builder` from the sequences of one alignment file given with `--alignment`, and keeps the root that the method returns and the branch lengths that the method estimates. The alignment is one partition: partition rules and model files with several partitions are errors. The seed of `--seed` also drives the build.
 * `--include-leaves` — Emit reconstructed leaf (tip) sequences in addition to internal nodes
 * `--impute-missing-data` — Resolve ambiguous and unknown tip states (`N` and IUPAC codes such as `R`) to the most likely inferred state.
 
@@ -1346,7 +1346,7 @@ treetime homoplasy -t tree.nwk -a aln.fasta.xz --drms drms.tsv --detailed --outp
 
 * `--build-tree` — Build the tree from the alignment instead of reading it with `--tree`
 
-   TreeTime builds the tree with the method of `--tree-builder` from the sequences of `--alignment`, joined by sample name when there are several alignment files, as `treetime build` does, and keeps the root that the method returns and the branch lengths that the method estimates. The seed of `--seed` also drives the build.
+   TreeTime builds the tree with the method of `--tree-builder` from the sequences of one alignment file given with `--alignment`, and keeps the root that the method returns and the branch lengths that the method estimates. The alignment is one partition: partition rules and model files with several partitions are errors. The seed of `--seed` also drives the build.
 
 
 
@@ -1640,7 +1640,7 @@ treetime optimize -t tree.nwk -a aln.fasta.xz --model hky85 --reroot min-dev --o
 
 * `--build-tree` — Build the tree from the alignment instead of reading it with `--tree`
 
-   TreeTime builds the tree with the method of `--tree-builder` from the sequences of `--alignment`, joined by sample name when there are several alignment files, as `treetime build` does, and keeps the root that the method returns and the branch lengths that the method estimates. The seed of `--seed` also drives the build.
+   TreeTime builds the tree with the method of `--tree-builder` from the sequences of one alignment file given with `--alignment`, and keeps the root that the method returns and the branch lengths that the method estimates. The alignment is one partition: partition rules and model files with several partitions are errors. The seed of `--seed` also drives the build.
 
 
 

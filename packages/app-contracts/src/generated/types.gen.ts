@@ -3459,9 +3459,10 @@ export type TimetreeConfig = {
   /**
    * Build the tree from the alignment instead of reading it with `--tree`
    *
-   * TreeTime builds the tree with the method of `--tree-builder` from the sequences of `--alignment`, joined by
-   * sample name when there are several alignment files, as `treetime build` does, and keeps the root that the method
-   * returns and the branch lengths that the method estimates. The seed of `--seed` also drives the build.
+   * TreeTime builds the tree with the method of `--tree-builder` from the sequences of one alignment file given with
+   * `--alignment`, and keeps the root that the method returns and the branch lengths that the method estimates. The
+   * alignment is one partition: partition rules and model files with several partitions are errors. The seed of
+   * `--seed` also drives the build.
    */
   build_tree?: boolean;
   /**
@@ -4392,9 +4393,10 @@ export type AncestralConfig = {
   /**
    * Build the tree from the alignment instead of reading it with `--tree`
    *
-   * TreeTime builds the tree with the method of `--tree-builder` from the sequences of `--alignment`, joined by
-   * sample name when there are several alignment files, as `treetime build` does, and keeps the root that the method
-   * returns and the branch lengths that the method estimates. The seed of `--seed` also drives the build.
+   * TreeTime builds the tree with the method of `--tree-builder` from the sequences of one alignment file given with
+   * `--alignment`, and keeps the root that the method returns and the branch lengths that the method estimates. The
+   * alignment is one partition: partition rules and model files with several partitions are errors. The seed of
+   * `--seed` also drives the build.
    */
   build_tree?: boolean;
   /**
@@ -4847,9 +4849,10 @@ export type OptimizeConfig = {
   /**
    * Build the tree from the alignment instead of reading it with `--tree`
    *
-   * TreeTime builds the tree with the method of `--tree-builder` from the sequences of `--alignment`, joined by
-   * sample name when there are several alignment files, as `treetime build` does, and keeps the root that the method
-   * returns and the branch lengths that the method estimates. The seed of `--seed` also drives the build.
+   * TreeTime builds the tree with the method of `--tree-builder` from the sequences of one alignment file given with
+   * `--alignment`, and keeps the root that the method returns and the branch lengths that the method estimates. The
+   * alignment is one partition: partition rules and model files with several partitions are errors. The seed of
+   * `--seed` also drives the build.
    */
   build_tree?: boolean;
   /**

@@ -36,6 +36,7 @@ use treetime_io::nwk::{NewickDialect, NwkParse};
 use treetime_io::tree::segment_trees_read_files;
 use treetime_schema::schema_defaults;
 use treetime_utils::error::report_to_string;
+use treetime_utils::fmt::string::counted;
 use treetime_utils::make_internal_error;
 
 pub(crate) fn read_tree_input_and_sources(
@@ -89,12 +90,14 @@ pub(crate) fn read_tree_and_records(
       tree_build: None,
     }),
     TreeInput::Build(build) => {
+      sequences.check_one_partition_for_build()?;
       let mut records = sequences.read_records()?;
       let BuiltInputTree {
         tree,
         provenance,
         samples,
       } = build_input_tree(build, &sequences.alignments, &records, source, cancel, stages, log)?;
+      records.built = true;
       records.samples = samples.map(Arc::new);
       Ok(InputTree {
         tree,
@@ -217,6 +220,7 @@ impl SequenceInputs {
     Ok(AlignmentRecords {
       alphabet,
       files,
+      built: false,
       samples: None,
     })
   }
@@ -232,12 +236,12 @@ impl SequenceInputs {
       alphabet,
       files,
       samples,
+      ..
     } = records;
     let settings = SourceSettings {
       alphabet: &alphabet,
       missing_leaves: self.missing_leaves,
     };
-    let samples = samples.filter(|_| files.len() == 1);
     izip!(&self.alignments, files)
       .map(|(path, records)| {
         let mut source = read_sequence_source(path, records, &settings, graph, names, log)?;
@@ -254,6 +258,16 @@ impl SequenceInputs {
     }
   }
 
+  fn check_one_partition_for_build(&self) -> Result<(), Report> {
+    if self.has_partition_rules() {
+      return Err(argument_error(
+        &["build_tree", "alignment"],
+        "--build-tree takes the whole alignment as one partition: leave out the partition rules",
+      ));
+    }
+    Ok(())
+  }
+
   pub(crate) fn has_partition_rules(&self) -> bool {
     self.items.iter().any(|item| item.rules.is_some())
   }
@@ -266,6 +280,7 @@ impl SequenceInputs {
     names: &NodeNames,
     log: &dyn LogSink,
   ) -> Result<SequenceSources, Report> {
+    let built = records.built;
     let alignments = self.read(records, graph, names, log)?;
     let lengths = alignments.iter().map(|alignment| alignment.source.length).collect_vec();
     let (partitions, share_groups) = if let Some(document) = &self.document {
@@ -283,6 +298,15 @@ impl SequenceInputs {
       let share_groups = share_groups(&self.site_model.shared_params, &partitions).map_err(share_argument_error)?;
       (partitions, share_groups)
     };
+    if built && partitions.len() != 1 {
+      return Err(argument_error(
+        &["build_tree", "model_file"],
+        format!(
+          "--build-tree takes the whole alignment as one partition, but the model file gives {}",
+          counted(partitions.len(), "partition")
+        ),
+      ));
+    }
     let sources = alignments.iter().map(|alignment| &alignment.source).collect_vec();
     log_partitions(&partitions, &share_groups, &sources, graph, log)?;
     Ok(SequenceSources {
@@ -317,6 +341,7 @@ pub(crate) struct TreeSource<'a> {
 pub(crate) struct AlignmentRecords {
   pub(crate) alphabet: Alphabet,
   pub(crate) files: Vec<Vec<FastaRecord>>,
+  pub(crate) built: bool,
   pub(crate) samples: Option<Arc<Samples>>,
 }
 
