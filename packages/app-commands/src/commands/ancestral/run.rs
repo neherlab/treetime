@@ -125,7 +125,7 @@ pub fn run_ancestral_reconstruction(
     .topology_order
     .resolve(&input.graph, &names, None, args.newick_dialect)?;
 
-  let mut seq_sink = AncestralSeqSink::new(&resolved, descs, ambiguity)?;
+  let mut seq_sink = AncestralSeqSink::new(&resolved, descs, ambiguity, args.node_data_sequences)?;
 
   let params = ancestral_params(args, seed);
 
@@ -207,10 +207,10 @@ pub fn run_ancestral_reconstruction(
       number: result.number,
       alphabet: &result.alphabet,
       maps,
-      node_sequences: node_sequences
-        .remove(&result.number)
-        .map(|node_sequences| AncestralNodeSequences {
-          node_sequences,
+      node_sequences: resolved
+        .alignment_path(OutputSelection::NodeData, result.number)
+        .map(|_| AncestralNodeSequences {
+          node_sequences: node_sequences.remove(&result.number),
           alignment_length: result.length,
           ambiguous_char: result.alphabet.unknown(),
           mask: &result.mask,
@@ -293,6 +293,7 @@ impl AncestralSeqSink {
     resolved: &ResolvedOutputs,
     descs: BTreeMap<usize, NodeMap<Option<String>>>,
     ambiguity: &AmbiguityOutputs,
+    node_data_sequences: bool,
   ) -> Result<Self, Report> {
     let fasta_paths = resolved.alignment_paths(OutputSelection::Sequences);
     let fasta = (!fasta_paths.is_empty())
@@ -301,6 +302,7 @@ impl AncestralSeqSink {
     let node_sequences: BTreeMap<_, _> = resolved
       .alignment_paths(OutputSelection::NodeData)
       .into_keys()
+      .filter(|_| node_data_sequences)
       .map(|alignment| (alignment, NodeMap::new()))
       .collect();
     Ok(Self {

@@ -704,7 +704,10 @@ treetime ancestral -t tree.nwk -a '{path: aln.fasta.xz, annotation: genome.gff3}
 
 * `--output-node-data <FILE>` — Path to output augur-compatible node data JSON.
 
-   Contains per-node nucleotide mutations, reconstructed sequences, the alignment mask, genome annotations, and the reference (root) sequence. The output is compatible with augur export v2 --node-data for Nextstrain pipeline integration.
+   Contains per-node nucleotide mutations, the alignment mask, genome annotations, and the reference (root) sequence, from which the sequence of every node follows; `--node-data-sequences` adds the reconstructed sequence of every node. The output is compatible with augur export v2 --node-data for Nextstrain pipeline integration.
+* `--node-data-sequences` — Include the reconstructed sequence of every node in the augur node data JSON (`--output-node-data`).
+
+   The run then keeps the sequence of every node in memory until it writes the file. Without this flag the node data holds the mutations of each branch and the root sequence; `--output-sequences` writes the sequences of the nodes as FASTA as they are reconstructed.
 * `--output-model <FILE>` — Path to output the fitted substitution models as JSON
 * `--output-sequences <FILE>` — Path to output the nucleotide sequences of the nodes as FASTA.
 
@@ -727,7 +730,7 @@ treetime ancestral -t tree.nwk -a '{path: aln.fasta.xz, annotation: genome.gff3}
   - `translations`:
     Reconstructed amino-acid FASTA of each CDS
   - `node-data`:
-    Node sequences in the augur node data
+    Node sequences in the augur node data, with `--node-data-sequences`
 
 * `--topology-order <TOPOLOGY_ORDER>` — Canonical topology ordering preset
 

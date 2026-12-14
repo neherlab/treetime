@@ -8499,7 +8499,7 @@
             "const": "translations"
           },
           {
-            "description": "Node sequences in the augur node data",
+            "description": "Node sequences in the augur node data, with `--node-data-sequences`",
             "type": "string",
             "const": "node-data"
           }
@@ -8782,11 +8782,16 @@
             "x-cli-flag": "--output-selection"
           },
           "output_node_data": {
-            "description": "Path to output augur-compatible node data JSON.\n\nContains per-node nucleotide mutations, reconstructed sequences, the alignment mask, genome annotations, and the\nreference (root) sequence. The output is compatible with augur export v2 --node-data for Nextstrain pipeline\nintegration.",
+            "description": "Path to output augur-compatible node data JSON.\n\nContains per-node nucleotide mutations, the alignment mask, genome annotations, and the reference (root)\nsequence, from which the sequence of every node follows; `--node-data-sequences` adds the reconstructed sequence of\nevery node. The output is compatible with augur export v2 --node-data for Nextstrain pipeline integration.",
             "type": "string",
             "x-path": "output",
             "x-unset": true,
             "x-cli-flag": "--output-node-data"
+          },
+          "node_data_sequences": {
+            "description": "Include the reconstructed sequence of every node in the augur node data JSON (`--output-node-data`).\n\nThe run then keeps the sequence of every node in memory until it writes the file. Without this flag the node data\nholds the mutations of each branch and the root sequence; `--output-sequences` writes the sequences of the nodes\nas FASTA as they are reconstructed.",
+            "type": "boolean",
+            "x-cli-flag": "--node-data-sequences"
           },
           "output_model": {
             "description": "Path to output the fitted substitution models as JSON.",

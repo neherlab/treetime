@@ -52,13 +52,19 @@ pub fn build_augur_node_data_ancestral(
   let mut nodes = BTreeMap::new();
   for node in graph.graph.get_nodes() {
     let key = node.key();
-    let Some(mut sequence) = node_sequences.remove(key) else {
-      return make_internal_error!("Augur node data: no sequence for node {key}");
-    };
-    let length = sequence.len();
-    for &pos in masked_positions.iter().take_while(|&&pos| pos < length) {
-      sequence[pos] = ambiguous_char;
-    }
+    let sequence = node_sequences
+      .as_mut()
+      .map(|node_sequences| {
+        let Some(mut sequence) = node_sequences.remove(key) else {
+          return make_internal_error!("Augur node data: no sequence for node {key}");
+        };
+        let length = sequence.len();
+        for &pos in masked_positions.iter().take_while(|&&pos| pos < length) {
+          sequence[pos] = ambiguous_char;
+        }
+        Ok(sequence.into_string())
+      })
+      .transpose()?;
     let aa_muts = amino_acids
       .and_then(|amino_acids| amino_acids.node_data.node_aa_mutations.get(key))
       .map(aa_mutation_strings)
@@ -71,7 +77,7 @@ pub fn build_augur_node_data_ancestral(
       graph.names[key].to_owned(),
       AugurNodeDataJsonAncestralNode {
         muts: nucleotide_mutation_strings(tree, facts, mask, key)?,
-        sequence: Some(sequence.into_string()),
+        sequence,
         aa_muts,
         aa_sequences,
         other: BTreeMap::new(),
@@ -114,7 +120,7 @@ pub fn build_augur_node_data_ancestral(
 }
 
 pub struct AncestralNodeSequences<'a> {
-  pub node_sequences: NodeMap<Seq>,
+  pub node_sequences: Option<NodeMap<Seq>>,
   pub alignment_length: usize,
   pub ambiguous_char: AsciiChar,
   pub mask: &'a [bool],
