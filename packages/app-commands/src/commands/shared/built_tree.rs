@@ -5,6 +5,7 @@ use eyre::{Report, WrapErr};
 use std::io::Write;
 use std::path::PathBuf;
 use treetime::build::build_tree::{BuiltTree, TreeBuildProvenance, TreeBuildRequest, build_tree};
+use treetime::build::samples::Samples;
 use treetime::cancel::Cancel;
 use treetime::error::OperationError;
 use treetime::progress::{LogSink, StageSink};
@@ -22,7 +23,11 @@ pub(crate) fn build_input_tree(
   log: &dyn LogSink,
 ) -> Result<BuiltInputTree, Report> {
   let BuildAlignment { names, seqs } = join_build_alignment(alignments, &records.files)?;
-  let BuiltTree { tree, provenance, .. } = build_tree(
+  let BuiltTree {
+    tree,
+    provenance,
+    samples,
+  } = build_tree(
     TreeBuildRequest {
       names: &names,
       seqs: &seqs,
@@ -45,12 +50,14 @@ pub(crate) fn build_input_tree(
   Ok(BuiltInputTree {
     tree: nwk_read(text.as_bytes())?,
     provenance,
+    samples,
   })
 }
 
 pub(crate) struct BuiltInputTree {
   pub(crate) tree: NwkParse,
   pub(crate) provenance: TreeBuildProvenance,
+  pub(crate) samples: Option<Samples>,
 }
 
 fn newick_text(tree: &NwkParse) -> Result<String, Report> {

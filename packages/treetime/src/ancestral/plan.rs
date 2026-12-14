@@ -4,6 +4,7 @@ use crate::ancestral::params::AncestralParams;
 use crate::ancestral::params::MethodAncestral;
 use crate::ancestral::partition::AncestralPartition;
 use crate::ancestral::rates::estimate_rates;
+use crate::build::samples::Samples;
 use crate::cancel::Cancel;
 use crate::error::OperationError;
 use crate::gtr::get_gtr::{GtrModel, GtrModelName};
@@ -75,15 +76,16 @@ pub(crate) fn reconstruct_partitions(
         layout,
         alphabet,
         nodes,
+        samples,
       } = data;
-      ((layout, model), (alphabet, nodes))
+      ((layout, model), (alphabet, nodes, samples))
     })
     .unzip();
   let inheritances = segment_inheritances(scopes, alignments.len(), heads.iter().map(|(layout, _)| layout))?;
   let partitions = match method {
     ReconstructionMethod::Fitch => {
       let inputs = izip!(inheritances, inputs)
-        .map(|(inheritance, (alphabet, nodes))| (inheritance, alphabet, nodes))
+        .map(|(inheritance, (alphabet, nodes, _))| (inheritance, alphabet, nodes))
         .collect();
       reconstruct_fitch(graph, inputs, options.impute, cancel, stages, log)?
     },
@@ -138,7 +140,7 @@ fn build_alignment_partitions(
   representation: Representation,
   alignments: &[AlignmentInfo],
   heads: &[(PartitionLayout, GtrModel)],
-  inputs: Vec<(Inheritance, (Alphabet, NodeMap<NodeSeqInput>))>,
+  inputs: Vec<(Inheritance, (Alphabet, NodeMap<NodeSeqInput>, Option<Arc<Samples>>))>,
   share_groups: &[ShareGroup],
   branch_lengths: &EdgeMap<f64>,
   cancel: &dyn Cancel,
@@ -157,13 +159,16 @@ fn build_alignment_partitions(
     }
   }
   let inputs = izip!(heads, inputs)
-    .map(|((_, model), (inheritance, (alphabet, nodes)))| PartitionInput {
-      model,
-      rate: ANCESTRAL_RATE_RULE,
-      inheritance,
-      alphabet,
-      nodes,
-    })
+    .map(
+      |((_, model), (inheritance, (alphabet, nodes, samples)))| PartitionInput {
+        model,
+        rate: ANCESTRAL_RATE_RULE,
+        inheritance,
+        alphabet,
+        nodes,
+        samples,
+      },
+    )
     .collect_vec();
   Ok(
     izip!(

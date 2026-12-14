@@ -74,6 +74,7 @@ mod tests {
         length: 4,
         nodes: leaf_seq_inputs(&parsed.graph, &names, sequences),
         mask: vec![false; 4],
+        samples: None,
       };
       let input = PruneInput {
         graph: parsed.graph,

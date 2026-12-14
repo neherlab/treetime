@@ -15,6 +15,7 @@ use std::sync::Arc;
 use treetime::alphabet::alphabet::{Alphabet, AlphabetName};
 use treetime::ancestral::attach::{MissingLeafLimit, complete_alignment_for_leaves};
 use treetime::build::build_tree::TreeBuildProvenance;
+use treetime::build::samples::Samples;
 use treetime::cancel::Cancel;
 use treetime::gtr::get_gtr::GtrModel;
 use treetime::gtr::model_document::{DocumentModels, DocumentPlans};
@@ -88,9 +89,13 @@ pub(crate) fn read_tree_and_records(
       tree_build: None,
     }),
     TreeInput::Build(build) => {
-      let records = sequences.read_records()?;
-      let BuiltInputTree { tree, provenance } =
-        build_input_tree(build, &sequences.alignments, &records, source, cancel, stages, log)?;
+      let mut records = sequences.read_records()?;
+      let BuiltInputTree {
+        tree,
+        provenance,
+        samples,
+      } = build_input_tree(build, &sequences.alignments, &records, source, cancel, stages, log)?;
+      records.samples = samples.map(Arc::new);
       Ok(InputTree {
         tree,
         records,
@@ -209,7 +214,11 @@ impl SequenceInputs {
       .iter()
       .map(|path| read_alignment_records(path, &alphabet, Some(self.gap_fill)))
       .try_collect()?;
-    Ok(AlignmentRecords { alphabet, files })
+    Ok(AlignmentRecords {
+      alphabet,
+      files,
+      samples: None,
+    })
   }
 
   pub(crate) fn read(
@@ -219,13 +228,22 @@ impl SequenceInputs {
     names: &NodeNames,
     log: &dyn LogSink,
   ) -> Result<Vec<AlignmentSource>, Report> {
-    let AlignmentRecords { alphabet, files } = records;
+    let AlignmentRecords {
+      alphabet,
+      files,
+      samples,
+    } = records;
     let settings = SourceSettings {
       alphabet: &alphabet,
       missing_leaves: self.missing_leaves,
     };
+    let samples = samples.filter(|_| files.len() == 1);
     izip!(&self.alignments, files)
-      .map(|(path, records)| read_sequence_source(path, records, &settings, graph, names, log))
+      .map(|(path, records)| {
+        let mut source = read_sequence_source(path, records, &settings, graph, names, log)?;
+        source.source.samples.clone_from(&samples);
+        Ok(source)
+      })
       .collect()
   }
 
@@ -299,6 +317,7 @@ pub(crate) struct TreeSource<'a> {
 pub(crate) struct AlignmentRecords {
   pub(crate) alphabet: Alphabet,
   pub(crate) files: Vec<Vec<FastaRecord>>,
+  pub(crate) samples: Option<Arc<Samples>>,
 }
 
 pub(crate) struct SequenceSources {
@@ -338,6 +357,7 @@ fn read_sequence_source(
       length,
       nodes: sequences.nodes,
       mask,
+      samples: None,
     },
     descs,
     n_records,

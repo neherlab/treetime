@@ -68,17 +68,19 @@ pub(crate) fn build_inherited_partition_set(
         layout,
         alphabet,
         nodes,
+        samples,
       } = data;
-      ((layout, model), (inheritance, alphabet, nodes))
+      ((layout, model), (inheritance, alphabet, nodes, samples))
     })
     .unzip();
   let inputs = izip!(&heads, inputs)
-    .map(|((_, model), (inheritance, alphabet, nodes))| PartitionInput {
+    .map(|((_, model), (inheritance, alphabet, nodes, samples))| PartitionInput {
       model,
       rate,
       inheritance,
       alphabet,
       nodes,
+      samples,
     })
     .collect_vec();
   let reconstructions =

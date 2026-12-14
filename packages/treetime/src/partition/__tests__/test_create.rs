@@ -151,6 +151,7 @@ mod tests {
           inheritance: Inheritance::ALL,
           alphabet: Alphabet::default(),
           nodes: input.node_inputs.clone(),
+          samples: None,
         })
         .collect();
       let share_groups = vec![ShareGroup {

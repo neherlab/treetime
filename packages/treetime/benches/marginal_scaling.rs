@@ -110,6 +110,7 @@ fn setup() -> (AncestralInput, NodeNames) {
         length,
         nodes: sequences.nodes,
         mask,
+        samples: None,
       }],
       &GtrModel::JC69(JC69Params::default()),
     )

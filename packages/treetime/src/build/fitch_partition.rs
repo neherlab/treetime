@@ -18,7 +18,6 @@ use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::node::GraphNodeKey;
-use treetime_graph::node_names::NodeNames;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_graph::scope::Inheritance;
 use treetime_primitives::{AsciiChar, Seq, seq};
@@ -29,7 +28,7 @@ use treetime_utils::interval::range_union::range_union;
 pub fn fitch_partition(
   samples: &Samples,
   graph: &Graph,
-  names: &NodeNames,
+  names: &NodeMap<&str>,
   alphabet: &Alphabet,
   cancel: &dyn Cancel,
 ) -> Result<PartitionFitch, Report> {
@@ -44,7 +43,9 @@ pub fn fitch_partition(
     .leaves()
     .iter()
     .map(|&leaf| {
-      let name = &names[leaf];
+      let name = names
+        .get(leaf)
+        .ok_or_else(|| make_internal_report!("Leaf {leaf} has no name"))?;
       let sample = by_name
         .get(name)
         .ok_or_else(|| make_internal_report!("Leaf {leaf} has the name '{name}' of no sample"))?;

@@ -107,6 +107,7 @@ mod tests {
         alphabet,
         length,
         mask: vec![false; length],
+        samples: None,
       };
       let input = ancestral_input_for_tree(parse, vec![source], &GtrModel::JC69(JC69Params::default()))?;
       let params = AncestralParams {
