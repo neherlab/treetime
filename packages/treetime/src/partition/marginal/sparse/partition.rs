@@ -204,7 +204,7 @@ impl PartitionMarginalSparse {
     };
     let down = parent
       .zip(parent_sequence.as_deref())
-      .map(|((parent_key, edge_key), parent_sequence)| downs.down(edge_key, parent_key, parent_sequence));
+      .map(|((parent_key, edge_key), parent_sequence)| downs.down((edge_key, node_key), parent_key, parent_sequence));
     Ok(reconstruct_leaf_sequence(
       &sequence,
       &self.obs_nodes[&node_key],
@@ -245,7 +245,7 @@ impl PartitionMarginalSparse {
     Ok(leaf_ambiguity(
       &sequence,
       &self.obs_nodes[&node_key],
-      &downs.down(edge_key, parent_key, &parent_sequence),
+      &downs.down((edge_key, node_key), parent_key, &parent_sequence),
       &self.alphabet,
       threshold,
     ))

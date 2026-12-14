@@ -97,10 +97,10 @@ fn edge_sequence_subs(
         .copied()
         .merge(child.obs.unknown.iter().flat_map(|&(start, end)| start..end)),
     ),
-    None => Either::Right(child.state.profile.variable.keys().copied()),
+    None => Either::Right(posterior_sites(child.state)),
   };
   differing_positions(&parent.sequence, child.sequence)
-    .merge(parent.state.profile.variable.keys().copied())
+    .merge(posterior_sites(parent.state))
     .merge(child_overrides)
     .dedup()
     .filter_map(|pos| {
@@ -162,7 +162,7 @@ impl<'a> EdgeChild<'a> {
       .ok_or_else(|| make_internal_report!("Node {child_key} not found while deriving its mutations"))?
       .is_leaf();
     let leaf = is_leaf.then(|| LeafImputation {
-      impute: impute.then(|| downs.down(edge_key, parent_key, parent_sequence)),
+      impute: impute.then(|| downs.down((edge_key, child_key), parent_key, parent_sequence)),
     });
     Ok(Self {
       state: &node_states[&child_key],
@@ -180,15 +180,26 @@ impl<'a> EdgeChild<'a> {
   }
 }
 
+/// The sites where a node has a posterior of its own, other than those without data anywhere: its listed sites and the
+/// sites where its subtree has no data, in order
+fn posterior_sites(node: &SparseNodeState) -> impl Iterator<Item = usize> + '_ {
+  let outside = node.outside.sorted_ranges().flat_map(|(start, end, _)| start..end);
+  node.profile.variable.keys().copied().merge(outside)
+}
+
 fn internal_state(node: &SparseNodeState, sequence: &Seq, pos: usize, alphabet: &Alphabet) -> AsciiChar {
   let state = sequence[pos];
   if state == alphabet.gap() {
     return state;
   }
-  node.profile.variable.get(pos).map_or_else(
-    || node.globally_missing.most_likely_state_at(pos).unwrap_or(state),
-    |var| alphabet.char(resolve_profile(aview1(var.dis), &mut Resolve::Argmax)),
-  )
+  let most_likely = |dis: &[f64]| alphabet.char(resolve_profile(aview1(dis), &mut Resolve::Argmax));
+  match node.profile.variable.get(pos) {
+    Some(var) => most_likely(var.dis),
+    None => node.outside_at(pos, state).map_or_else(
+      || node.globally_missing.most_likely_state_at(pos).unwrap_or(state),
+      most_likely,
+    ),
+  }
 }
 
 struct LeafImputation<'a> {

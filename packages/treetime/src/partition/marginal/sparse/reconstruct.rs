@@ -19,7 +19,12 @@ use treetime_utils::interval::range_difference::range_difference;
 /// The Fitch sequence of a node from that of its parent `seq`: the substitutions and then the indels of its edge
 /// applied, and its unknown sites outside its gaps set to unknown
 pub(crate) fn parsimony_seq(seq: Seq, edge_obs: &SparseEdgeObs, node_obs: &SparseNodeObs, alphabet: &Alphabet) -> Seq {
-  let mut seq = apply_edge_events(seq, edge_obs, alphabet);
+  mark_unknown(apply_edge_events(seq, edge_obs, alphabet), node_obs, alphabet)
+}
+
+/// The sequence `seq` of a node with its unknown sites outside its gaps set to unknown: for an internal node, the sites
+/// where none of its children has data, as the marginal passes read them
+pub(crate) fn mark_unknown(mut seq: Seq, node_obs: &SparseNodeObs, alphabet: &Alphabet) -> Seq {
   for r in range_difference(&node_obs.unknown, &node_obs.gaps) {
     seq[r.0..r.1].fill(alphabet.unknown());
   }
@@ -74,7 +79,7 @@ pub(crate) fn map_seq_sampled(
 
   if matches!(resolve, Resolve::Sample(_)) {
     for pos in 0..seq.len() {
-      if node.has_posterior_at(pos) {
+      if node.has_posterior_at(pos, sequence[pos]) {
         continue;
       }
       if let Some(fixed) = node.profile.fixed.get(seq[pos]) {
@@ -93,7 +98,7 @@ fn variable_states<'a>(
   resolve: &'a mut Resolve<'_>,
 ) -> impl Iterator<Item = (usize, AsciiChar)> + 'a {
   node
-    .posteriors()
+    .posteriors(sequence)
     .filter(|&(pos, _)| sequence[pos] != alphabet.gap())
     .map(move |(pos, posterior)| {
       let state = match posterior {
@@ -111,11 +116,12 @@ fn explicit_states<'a>(
   resolve: &'a mut Resolve<'_>,
 ) -> impl Iterator<Item = (usize, AsciiChar)> + 'a {
   node
-    .profile
-    .variable
-    .iter()
-    .filter(|&(&pos, _)| sequence[pos] != alphabet.gap())
-    .map(move |(&pos, var)| (pos, alphabet.char(resolve_profile(aview1(var.dis), resolve))))
+    .posteriors(sequence)
+    .filter(|&(pos, _)| sequence[pos] != alphabet.gap())
+    .filter_map(move |(pos, posterior)| match posterior {
+      SitePosterior::Explicit(var) => Some((pos, alphabet.char(resolve_profile(aview1(var.dis), resolve)))),
+      SitePosterior::Equilibrium => None,
+    })
 }
 
 /// The sequence of a leaf whose Fitch sequence is `sequence`, with its ambiguous sites and, if `impute`, its missing
@@ -154,7 +160,7 @@ pub(crate) fn internal_ambiguity(
 ) -> AmbiguousSites {
   let equilibrium_code = threshold.ambiguity_char(&aview1(node.globally_missing.profile()), alphabet);
   let mut sites: AmbiguousSites = node
-    .posteriors()
+    .posteriors(sequence)
     .filter(|&(pos, _)| sequence[pos] != alphabet.gap())
     .filter_map(|(pos, posterior)| {
       match posterior {
@@ -178,7 +184,7 @@ pub(crate) fn internal_ambiguity(
     let fixed_sites = sequence
       .iter()
       .enumerate()
-      .filter(|&(pos, _)| !node.has_posterior_at(pos))
+      .filter(|&(pos, &state)| !node.has_posterior_at(pos, state))
       .filter_map(|(pos, state)| fixed_codes.get(state).map(|&code| (pos, code)));
     sites.extend(fixed_sites);
   }
@@ -226,7 +232,7 @@ impl<'a> LeafDowns<'a> {
   /// The message down `edge_key` from its parent `parent_key`, whose Fitch sequence is `parent_sequence`
   pub(crate) fn down<'s>(
     self,
-    edge_key: GraphEdgeKey,
+    (edge_key, leaf_key): (GraphEdgeKey, GraphNodeKey),
     parent_key: GraphNodeKey,
     parent_sequence: &'s Seq,
   ) -> LeafDown<'s>
@@ -235,22 +241,31 @@ impl<'a> LeafDowns<'a> {
   {
     LeafDown {
       down: &self.forward[&edge_key].msg_from_parent,
+      leaf: &self.node_states[&leaf_key],
       parent: &self.node_states[&parent_key],
       parent_sequence,
     }
   }
 }
 
-/// The message from the parent of a leaf, and the parent's state and Fitch sequence
+/// The message from the parent of a leaf, the leaf's posteriors where it has no data, and the parent's state and Fitch
+/// sequence
 pub(crate) struct LeafDown<'a> {
   down: &'a SparseSeqDistribution,
+  leaf: &'a SparseNodeState,
   parent: &'a SparseNodeState,
   parent_sequence: &'a Seq,
 }
 
 impl LeafDown<'_> {
   pub(crate) fn posterior(&self, observed: AsciiChar, pos: usize, alphabet: &Alphabet) -> Option<Array1<f64>> {
-    leaf_posterior(observed, pos, self.down, (self.parent, self.parent_sequence), alphabet)
+    leaf_posterior(
+      observed,
+      pos,
+      (self.down, self.leaf),
+      (self.parent, self.parent_sequence),
+      alphabet,
+    )
   }
 }
 
@@ -264,7 +279,7 @@ impl LeafDown<'_> {
 pub(crate) fn leaf_posterior(
   observed: AsciiChar,
   pos: usize,
-  down: &SparseSeqDistribution,
+  (down, leaf): (&SparseSeqDistribution, &SparseNodeState),
   (parent, parent_sequence): (&SparseNodeState, &Seq),
   alphabet: &Alphabet,
 ) -> Option<Array1<f64>> {
@@ -273,6 +288,7 @@ pub(crate) fn leaf_posterior(
     .get(pos)
     .or_else(|| parent.globally_missing.get(pos))
     .map(|var| var.dis)
+    .or_else(|| leaf.outside_at(pos, *parent_sequence.get(pos)?))
     .or_else(|| {
       down
         .fixed
@@ -297,12 +313,16 @@ pub(crate) fn map_state(
   alphabet: &Alphabet,
   sequence: impl FnOnce() -> Option<AsciiChar>,
 ) -> AsciiChar {
+  let most_likely = |dis: &[f64]| alphabet.char(most_likely_state(&aview1(dis)).unwrap_or(0));
   match node.profile.variable.get(pos) {
-    Some(var) => alphabet.char(most_likely_state(&aview1(var.dis)).unwrap_or(0)),
+    Some(var) => most_likely(var.dis),
     None => node
       .globally_missing
       .most_likely_state_at(pos)
-      .or_else(sequence)
+      .or_else(|| {
+        let state = sequence()?;
+        Some(node.outside_at(pos, state).map_or(state, most_likely))
+      })
       .unwrap_or_else(|| alphabet.char(0)),
   }
 }

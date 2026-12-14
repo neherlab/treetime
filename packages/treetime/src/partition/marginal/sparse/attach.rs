@@ -427,6 +427,8 @@ pub(crate) fn outside_message(
       fill.insert(pos, prior.state, prior.dis);
     } else if let Some(posterior) = parent.profile.variable.get(pos) {
       fill.insert(pos, posterior.state, posterior.dis);
+    } else if let Some(posterior) = parent.outside_at(pos, state) {
+      fill.insert(pos, state, posterior);
     } else if let Some(fixed) = alphabet
       .is_canonical(state)
       .then(|| parent.profile.fixed_at(pos, state))

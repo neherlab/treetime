@@ -32,7 +32,8 @@ use treetime_primitives::{AsciiTable, LogLh};
 use treetime_utils::cast::ToF64Exact;
 use treetime_utils::interval::range::range_contains;
 use treetime_utils::interval::range_difference::range_difference;
-use treetime_utils::interval::range_intersection::range_intersection_iter;
+use treetime_utils::interval::range_intersection::{range_intersection, range_intersection_iter};
+use treetime_utils::interval::range_union::range_union;
 use treetime_utils::make_internal_report;
 
 pub(crate) fn process_forward_indexed(
@@ -152,6 +153,7 @@ impl SparseForwardPass<'_> {
     let OutsideMessage {
       msg_to_child,
       child_missing,
+      child_outside,
     } = compute_msg_to_child(
       alphabet,
       &side,
@@ -213,21 +215,23 @@ impl SparseForwardPass<'_> {
       node.globally_missing = Arc::clone(&parent.globally_missing);
       SparseSeqDistribution::default()
     };
-    if !child_missing.is_empty() {
-      let child_missing = propagate_forward(
+    if !child_missing.is_empty() || !child_outside.is_empty() {
+      let carried = propagate_forward(
         gtr,
         branch_length,
         &SparseSeqDistribution {
           variable: child_missing,
+          partial: child_outside,
           ..SparseSeqDistribution::default()
         },
       );
-      let outside = if is_leaf {
+      let listed = if is_leaf {
         &mut msg_from_parent.variable
       } else {
         &mut node.profile.variable
       };
-      outside.merge(child_missing.variable);
+      listed.merge(carried.variable);
+      node.outside = carried.partial;
     }
 
     let subs_ml = compute_ml_subs_for_nodes(alphabet, &side, parent, parent_obs, node, edge_obs, backward)?;
@@ -342,6 +346,9 @@ fn compute_msg_to_child(
       removed[parent_state] += 1;
     }
   });
+  // Where the child's subtree has no data, the child takes the parent's posterior: one by one at the sites the parent
+  // lists and those an indel of the edge covers, where the child's Fitch state no longer selects the parent's profile,
+  // and at every other site through the profile of the parent's group that its inherited Fitch state selects
   let mut child_missing = VarPosMap::default();
   let missing_in_child = range_difference(&backward.child_no_data, globally_missing);
   parent_sequence.for_each_state(&missing_in_child, &mut |pos, parent_state| {
@@ -350,13 +357,34 @@ fn compute_msg_to_child(
     }
     if alphabet.is_canonical(parent_state) {
       removed[parent_state] += 1;
-      if outside_at_missing && let Some(posterior) = parent.profile.profile_at(pos, parent_state) {
-        child_missing.insert(pos, parent_state, posterior);
-      }
-    } else if outside_at_missing && let Some(posterior) = parent.profile.variable.get(pos) {
+    }
+    if outside_at_missing && let Some(posterior) = parent.profile.variable.get(pos) {
       child_missing.insert(pos, posterior.state, posterior.dis);
     }
   });
+  let child_outside = if outside_at_missing {
+    let indel_ranges = edge_obs.indels.iter().map(|indel| indel.range).collect_vec();
+    let under_indels = range_intersection(&[missing_in_child.clone(), range_union(&[indel_ranges])]);
+    for pos in under_indels.iter().flat_map(|&(start, end)| start..end) {
+      if sites.contains(pos) || parent.profile.variable.contains_key(pos) {
+        continue;
+      }
+      let state = side.states.parent_state(side.edge, pos, alphabet.gap());
+      let posterior = parent.outside_at(pos, state).or_else(|| {
+        alphabet
+          .is_canonical(state)
+          .then(|| parent.profile.profile_at(pos, state))
+          .flatten()
+      });
+      if let Some(posterior) = posterior {
+        child_missing.insert(pos, state, posterior);
+      }
+    }
+    let listed = sites.iter().map(|(pos, _, _)| pos);
+    outside_groups(parent, &range_difference(&missing_in_child, &under_indels), listed)
+  } else {
+    PartialGroups::default()
+  };
   let listed = sites.iter().map(|(pos, _, _)| pos).collect_vec();
   for group in parent.profile.partial.iter() {
     // Sites where this child has no data are counted as removed above
@@ -434,12 +462,54 @@ fn compute_msg_to_child(
   Ok(OutsideMessage {
     msg_to_child: seq_dis,
     child_missing,
+    child_outside,
   })
 }
 
 struct OutsideMessage {
   msg_to_child: SparseSeqDistribution,
+  /// The parent's listed posteriors at the sites where the child's subtree has no data
   child_missing: VarPosMap,
+  /// The parent's shared posteriors at the other such sites, by the parent's group that holds them
+  child_outside: PartialGroups,
+}
+
+/// The parent's posteriors at the unlisted sites of `ranges`, without the sites `listed` and those the parent lists,
+/// as groups that share the profiles of the parent's: its groups without data below, its partial groups, and its
+/// default profiles
+fn outside_groups(
+  parent: &SparseNodeState,
+  ranges: &[(usize, usize)],
+  listed: impl Iterator<Item = usize>,
+) -> PartialGroups {
+  let points = listed
+    .chain(parent.profile.variable.keys().copied())
+    .sorted_unstable()
+    .dedup()
+    .map(|pos| (pos, pos + 1))
+    .collect_vec();
+  let mut remaining = range_difference(ranges, &points);
+  let mut groups = PartialGroups::default();
+  for group in parent.outside.iter().chain(parent.profile.partial.iter()) {
+    if remaining.is_empty() {
+      break;
+    }
+    let held = range_intersection(&[remaining.clone(), group.ranges.clone()]);
+    if !held.is_empty() {
+      remaining = range_difference(&remaining, &held);
+      groups.push(PartialGroup {
+        ranges: held,
+        fixed: group.fixed.clone(),
+      });
+    }
+  }
+  if !remaining.is_empty() {
+    groups.push(PartialGroup {
+      ranges: remaining,
+      fixed: parent.profile.fixed.clone(),
+    });
+  }
+  groups
 }
 
 fn compute_ml_subs_for_nodes(

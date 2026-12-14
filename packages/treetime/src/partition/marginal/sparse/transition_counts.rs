@@ -128,7 +128,7 @@ pub(crate) fn sparse_root_state(
   for root_key in partition.inheritance.roots(&schedule) {
     let root = &node_states[&root_key];
     let missing = &root.globally_missing;
-    for (_, posterior) in missing.merge_into(root.profile.variable.iter()) {
+    for (_, posterior) in missing.merge_into(root.profile.variable.iter().map(|(&pos, var)| (pos, var))) {
       let profile = match posterior {
         SitePosterior::Explicit(site) => site.dis,
         SitePosterior::Equilibrium => missing.profile(),
@@ -227,6 +227,8 @@ impl EdgeSites<'_> {
         missing_weight += weight;
       } else if let Some(site) = self.parent.profile.variable.get(pos) {
         self.add(sums, weight, site.dis, &uniform);
+      } else if let Some(posterior) = self.parent.outside_at(pos, self.parent_sequence[pos]) {
+        self.add(sums, weight, posterior, &uniform);
       } else if let Some(group) = self.parent.profile.group_at(pos) {
         let state = self.canonical_state(self.parent_sequence, pos)?;
         let posterior = self.parent.profile.partial[group].fixed.get(state).ok_or_else(|| {
@@ -252,6 +254,9 @@ impl EdgeSites<'_> {
   fn parent_posterior(&self, pos: usize) -> Result<&[f64], Report> {
     if self.parent.globally_missing.contains(pos) {
       return Ok(self.parent.globally_missing.profile());
+    }
+    if let Some(posterior) = self.parent.outside_at(pos, self.parent_sequence[pos]) {
+      return Ok(posterior);
     }
     match self.parent.profile.variable.get(pos) {
       Some(site) => Ok(site.dis),

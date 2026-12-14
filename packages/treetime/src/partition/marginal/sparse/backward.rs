@@ -138,6 +138,7 @@ impl SparseBackwardPass<'_> {
         sequence,
         profile,
         globally_missing,
+        outside: PartialGroups::default(),
       },
       parent_message,
     ));

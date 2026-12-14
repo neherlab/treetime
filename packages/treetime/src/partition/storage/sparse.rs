@@ -6,6 +6,7 @@ use crate::seq::composition::Composition;
 use crate::seq::indel::InDel;
 use crate::seq::mutation::{Sub, compose_substitutions};
 use eyre::Report;
+use itertools::Itertools;
 use maplit::btreemap;
 use smallvec::SmallVec;
 use std::collections::{BTreeMap, BTreeSet};
@@ -68,6 +69,10 @@ pub struct SparseNodeState {
   pub(crate) sequence: Arc<Seq>,
   pub(crate) profile: SparseSeqDistribution,
   pub(crate) globally_missing: Arc<GloballyMissing>,
+  /// Posteriors at the unlisted sites where the node's subtree has no data, outside the sites without data anywhere:
+  /// the parent's posterior carried down the edge, shared by the sites of a group that inherit the same Fitch state.
+  /// The counts of the profiles are those of the parent's.
+  pub(crate) outside: PartialGroups,
 }
 
 impl SparseNodeState {
@@ -76,6 +81,7 @@ impl SparseNodeState {
       sequence,
       profile: SparseSeqDistribution::default(),
       globally_missing: Arc::default(),
+      outside: PartialGroups::default(),
     }
   }
 
@@ -87,12 +93,38 @@ impl SparseNodeState {
     Self::new(Arc::new(seq.to_owned()))
   }
 
-  pub(crate) fn posteriors(&self) -> impl Iterator<Item = (usize, SitePosterior<'_>)> {
-    self.globally_missing.merge_into(self.profile.variable.iter())
+  /// The posteriors of the node's own sites, in order of site: its listed sites, the sites without data anywhere, and
+  /// the sites without data in its subtree, whose profile its Fitch sequence `sequence` selects
+  pub(crate) fn posteriors<'a>(&'a self, sequence: &'a Seq) -> impl Iterator<Item = (usize, SitePosterior<'a>)> + 'a {
+    let outside = self.outside.sorted_ranges().flat_map(move |(start, end, group)| {
+      (start..end).filter_map(move |pos| {
+        let fixed = group.fixed.get(sequence[pos])?;
+        Some((
+          pos,
+          VarPos {
+            dis: &fixed.dis,
+            state: fixed.state,
+          },
+        ))
+      })
+    });
+    let listed = self.profile.variable.iter().map(|(&pos, var)| (pos, var));
+    self
+      .globally_missing
+      .merge_into(listed.merge_by(outside, |a, b| a.0 <= b.0))
   }
 
-  pub(crate) fn has_posterior_at(&self, pos: usize) -> bool {
-    self.globally_missing.contains(pos) || self.profile.variable.contains_key(pos)
+  /// Whether the node has a posterior of its own at `pos`, where its Fitch state is `state`
+  pub(crate) fn has_posterior_at(&self, pos: usize, state: AsciiChar) -> bool {
+    self.globally_missing.contains(pos)
+      || self.profile.variable.contains_key(pos)
+      || self.outside_at(pos, state).is_some()
+  }
+
+  /// The posterior at `pos` where the node's subtree has no data and its Fitch state is `state`
+  pub(crate) fn outside_at(&self, pos: usize, state: AsciiChar) -> Option<&[f64]> {
+    let group = self.outside.group_at(pos)?;
+    self.outside[group].fixed.get(state).map(|fixed| fixed.dis.as_slice())
   }
 }
 
@@ -330,6 +362,14 @@ impl PartialGroups {
       .extend(group.ranges.iter().map(|&(start, end)| (start, end, index)));
     self.index.sort_unstable();
     self.groups.push(group);
+  }
+
+  /// The ranges of all groups in order of site, with their group
+  pub(crate) fn sorted_ranges(&self) -> impl Iterator<Item = (usize, usize, &PartialGroup)> {
+    self
+      .index
+      .iter()
+      .map(|&(start, end, group)| (start, end, &self.groups[group]))
   }
 
   /// Index of the group whose ranges hold the site
