@@ -180,8 +180,9 @@ class TreeTime(ClockTree):
 
         method_anc: str, optional
             Which method should be used to reconstruct ancestral sequences.
-            Supported values are "parsimony", "fitch", "probabilistic" and "ml".
-            Default is "probabilistic"
+            Supported values are "probabilistic" (synonym: "ml") for maximum-likelihood
+            reconstruction, and "parsimony" (synonym: "fitch") for Fitch parsimony
+            reconstruction. Default is "probabilistic".
 
         assign_gamma: callable, optional
             function to specify gamma (branch length scaling, local clock rate modifier)

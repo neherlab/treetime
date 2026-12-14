@@ -225,7 +225,9 @@ def add_anc_arguments(parser):
         default='probabilistic',
         type=str,
         choices=['parsimony', 'fitch', 'probabilistic', 'ml'],
-        help="method used for reconstructing ancestral sequences, default is 'probabilistic'",
+        help="method used for reconstructing ancestral sequences: 'probabilistic' (synonym: 'ml') "
+        "for maximum-likelihood reconstruction or 'parsimony' (synonym: 'fitch') for Fitch parsimony; "
+        "default is 'probabilistic'",
     )
 
 

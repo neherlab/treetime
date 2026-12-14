@@ -562,3 +562,22 @@ def test_cli_timetree_uses_date_of_single_child_node(tmp_path):
     numeric_dates = {row[0]: float(row[2]) for row in rows}
     assert abs(numeric_dates['U'] - 2000.0) < 1e-6
     assert 'V' not in numeric_dates
+
+
+def test_ancestral_method_synonyms():
+    """Verify 'probabilistic'/'ml' and 'parsimony'/'fitch' produce identical reconstructions."""
+    from Bio import AlignIO, Phylo
+    from treetime import TreeAnc
+
+    tree_str = '((A:0.1,B:0.1):0.1,(C:0.1,D:0.1):0.1):0.0;'
+    aln_str = '>A\nAAACCCGGGTTT\n>B\nAAACCCGGGTTA\n>C\nAAACCCGGTTTT\n>D\nAAACCCTGGTTT\n'
+
+    def reconstruct(method):
+        tree = Phylo.read(StringIO(tree_str), 'newick')
+        aln = AlignIO.read(StringIO(aln_str), 'fasta')
+        ta = TreeAnc(gtr='Jukes-Cantor', tree=tree, aln=aln, verbose=0, rng_seed=1234)
+        ta.infer_ancestral_sequences(method=method)
+        return {n.name: ta.data.compressed_to_full_sequence(n.cseq, as_string=True) for n in ta.tree.find_clades()}
+
+    assert reconstruct('probabilistic') == reconstruct('ml')
+    assert reconstruct('parsimony') == reconstruct('fitch')
