@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
   use crate::alphabet::alphabet::Alphabet;
+  use crate::build::pipeline::{SampleOrder, sample_order};
   use crate::build::samples::{SEED_POOL, Samples};
   use crate::cancel::NoopCancel;
   use eyre::Report;
@@ -94,6 +95,16 @@ mod tests {
         .filter(|&pos| pos != 2)
         .collect::<Vec<_>>()
     );
+    Ok(())
+  }
+
+  #[test]
+  fn test_samples_seeds_are_placed_first() -> Result<(), Report> {
+    let samples = encode(&[s("ANNA"), s("ACGA"), s("NCGN"), s("ACGT"), s("A-GA")])?;
+    let order = sample_order(&samples.queries, SampleOrder::Input, &samples.seeds);
+    assert_eq!(vec![1, 3, 4, 0, 2], order);
+    let order = sample_order(&samples.queries, SampleOrder::FewestMissingFirst, &samples.seeds);
+    assert_eq!(vec![1, 3, 4, 0, 2], order);
     Ok(())
   }
 

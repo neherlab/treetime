@@ -142,9 +142,14 @@ mod tests {
       let built = BuiltMat {
         mat: mat.clone(),
         stats: BuildStats::default(),
-        queries: vec![],
+        samples: Samples {
+          names: names.clone(),
+          reference: mat.reference().clone(),
+          queries: vec![],
+          seeds: vec![],
+        },
       };
-      let tree = mat_to_tree(built, names.clone(), vec![])?.tree;
+      let tree = mat_to_tree(built)?.tree;
       let inputs = tree
         .graph
         .get_leaves()
