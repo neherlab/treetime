@@ -185,7 +185,7 @@ impl KeyedSiteTable {
         if count > 0 {
           push(
             count,
-            &mut izip!(messages, &spec.factors).map(|(keyed, &factor)| {
+            &mut izip!(messages, spec.factors_of(messages.len())).map(|(keyed, factor)| {
               factor_fixed(keyed.message, factor)
                 .and_then(|fixed| fixed.get(state))
                 .map(|fixed| fixed.dis.as_slice())
