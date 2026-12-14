@@ -9,7 +9,7 @@ use deser::{Deserialize, Serialize};
 use eyre::{Report, WrapErr};
 use itertools::{Itertools, izip};
 use schemars::JsonSchema;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use treetime::alphabet::alphabet::{Alphabet, AlphabetName};
@@ -24,7 +24,7 @@ use treetime::partition::share::{ShareGroup, share_groups};
 use treetime::partition::split::SequenceInput;
 use treetime::progress::{LogSink, StageSink};
 use treetime::progress_info;
-use treetime::seq::alignment::{AncestralInput, EdgeSeqInput, SequenceSource};
+use treetime::seq::alignment::{AncestralInput, EdgeSeqInput, LeafSequences, SequenceSource};
 use treetime::seq::gap_fill::{GapFill, apply_gap_fill};
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
@@ -91,14 +91,11 @@ pub(crate) fn read_tree_and_records(
     }),
     TreeInput::Build(build) => {
       sequences.check_one_partition_for_build()?;
-      let mut records = sequences.read_records()?;
       let BuiltInputTree {
         tree,
         provenance,
-        samples,
-      } = build_input_tree(build, &sequences.alignments, &records, source, cancel, stages, log)?;
-      records.built = true;
-      records.samples = samples.map(Arc::new);
+        records,
+      } = build_input_tree(build, sequences, source, cancel, stages, log)?;
       Ok(InputTree {
         tree,
         records,
@@ -222,6 +219,7 @@ impl SequenceInputs {
       files,
       built: false,
       samples: None,
+      descs: BTreeMap::new(),
     })
   }
 
@@ -236,18 +234,24 @@ impl SequenceInputs {
       alphabet,
       files,
       samples,
+      descs,
       ..
     } = records;
+    if let Some(samples) = samples {
+      return Ok(
+        self
+          .alignments
+          .iter()
+          .map(|path| sampled_source(path, &samples, &descs, &alphabet, graph, names))
+          .collect(),
+      );
+    }
     let settings = SourceSettings {
       alphabet: &alphabet,
       missing_leaves: self.missing_leaves,
     };
     izip!(&self.alignments, files)
-      .map(|(path, records)| {
-        let mut source = read_sequence_source(path, records, &settings, graph, names, log)?;
-        source.source.samples.clone_from(&samples);
-        Ok(source)
-      })
+      .map(|(path, records)| read_sequence_source(path, records, &settings, graph, names, log))
       .collect()
   }
 
@@ -343,6 +347,7 @@ pub(crate) struct AlignmentRecords {
   pub(crate) files: Vec<Vec<FastaRecord>>,
   pub(crate) built: bool,
   pub(crate) samples: Option<Arc<Samples>>,
+  pub(crate) descs: BTreeMap<String, String>,
 }
 
 pub(crate) struct SequenceSources {
@@ -387,6 +392,32 @@ fn read_sequence_source(
     descs,
     n_records,
   })
+}
+
+fn sampled_source(
+  path: &Path,
+  samples: &Arc<Samples>,
+  descs: &BTreeMap<String, String>,
+  alphabet: &Alphabet,
+  graph: &Graph,
+  names: &NodeNames,
+) -> AlignmentSource {
+  let descs = graph
+    .get_leaves()
+    .map(|leaf| (leaf.key(), descs.get(&names[leaf.key()]).cloned()))
+    .collect();
+  AlignmentSource {
+    source: SequenceSource {
+      path: path.to_path_buf(),
+      alphabet: alphabet.clone(),
+      length: samples.length(),
+      nodes: LeafSequences::new(graph, names, NodeMap::new(), vec![]).nodes,
+      mask: samples.mask(),
+      samples: Some(Arc::clone(samples)),
+    },
+    descs,
+    n_records: samples.len(),
+  }
 }
 
 pub(crate) fn read_alignment_records(

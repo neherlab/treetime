@@ -43,18 +43,26 @@ pub(crate) fn stream_build_alignment<T>(
   gap_fill: GapFill,
   log: &dyn LogSink,
   build: impl FnOnce(&mut dyn Iterator<Item = Result<(String, Seq), Report>>) -> Result<T, Report>,
-) -> Result<T, Report> {
+) -> Result<(T, BTreeMap<String, String>), Report> {
   let mut seen = BTreeSet::new();
   let mut duplicates = vec![];
+  let mut descs = BTreeMap::new();
   let built = read_file_with(path, |reader| {
     let mut records = fasta_records(reader, alphabet).filter_map(|record| {
-      let FastaRecord { seq_name, mut seq, .. } = match record {
+      let FastaRecord {
+        seq_name,
+        desc,
+        mut seq,
+      } = match record {
         Ok(record) => record,
         Err(error) => return Some(Err(error)),
       };
       if !seen.insert(seq_name.clone()) {
         duplicates.push(seq_name);
         return None;
+      }
+      if let Some(desc) = desc {
+        descs.insert(seq_name.clone(), desc);
       }
       apply_gap_fill(&mut seq, gap_fill, alphabet.gap(), alphabet.unknown());
       Some(Ok((seq_name, seq)))
@@ -68,7 +76,7 @@ pub(crate) fn stream_build_alignment<T>(
     "TreeTime uses the first sequence of each name.",
     &duplicates,
   );
-  Ok(built)
+  Ok((built, descs))
 }
 
 pub(crate) fn join_build_alignment(

@@ -3,14 +3,16 @@ use crate::build::error::TreeBuildError;
 use crate::build::query::{Query, observed_states};
 use crate::cancel::Cancel;
 use crate::make_error;
-use crate::seq::alignment::common_length;
+use crate::seq::alignment::{NodeSeqInput, common_length};
 use eyre::Report;
 use itertools::{Itertools, izip};
 use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 use std::borrow::Borrow;
 use std::cmp::Reverse;
+use std::collections::BTreeMap;
 use std::iter;
-use treetime_primitives::Seq;
+use treetime_graph::key_map::NodeMap;
+use treetime_primitives::{Seq, StateSet};
 
 pub(crate) const SEED_POOL: usize = 100;
 
@@ -72,6 +74,85 @@ impl Samples {
 
   pub fn names(&self) -> &[String] {
     &self.names
+  }
+
+  pub fn length(&self) -> usize {
+    self.reference.len()
+  }
+
+  pub(crate) fn sequence(&self, index: usize, alphabet: &Alphabet) -> Seq {
+    let query = &self.queries[index];
+    let mut seq = self.reference.clone();
+    for &(start, end) in query.missing() {
+      seq[start..end].fill(alphabet.unknown());
+    }
+    for &(start, end) in query.gaps() {
+      seq[start..end].fill(alphabet.gap());
+    }
+    for &(pos, states) in query.entries() {
+      seq[pos] = alphabet.set_to_char(states);
+    }
+    seq
+  }
+
+  pub fn mask(&self) -> Vec<bool> {
+    let missing = self.coverage(Query::missing);
+    let gaps = self.coverage(Query::gaps);
+    izip!(missing, gaps)
+      .map(|(missing, gaps)| missing - gaps == self.queries.len())
+      .collect()
+  }
+
+  pub fn variable_columns(&self, alphabet: &Alphabet) -> Vec<bool> {
+    let mut shared: Vec<Option<StateSet>> = vec![None; self.length()];
+    let mut differing = vec![0_usize; self.length()];
+    for &(pos, states) in self.queries.iter().flat_map(Query::entries) {
+      differing[pos] += 1;
+      shared[pos] = Some(shared[pos].map_or(states, |shared| shared.intersection(&states)));
+    }
+    izip!(self.coverage(Query::missing), differing, shared, self.reference.iter())
+      .map(|(missing, differing, shared, &reference)| {
+        let Some(shared) = shared else {
+          return false;
+        };
+        let shared = if missing + differing < self.queries.len() {
+          shared.intersection(&alphabet.char_to_set(reference))
+        } else {
+          shared
+        };
+        shared.is_empty()
+      })
+      .collect()
+  }
+
+  fn coverage(&self, ranges: impl Fn(&Query) -> &[(usize, usize)]) -> Vec<usize> {
+    let mut steps = vec![0_isize; self.length() + 1];
+    for &(start, end) in self.queries.iter().flat_map(ranges) {
+      steps[start] += 1;
+      steps[end] -= 1;
+    }
+    steps
+      .iter()
+      .take(self.length())
+      .scan(0_isize, |depth, step| {
+        *depth += step;
+        Some(depth.unsigned_abs())
+      })
+      .collect()
+  }
+
+  pub(crate) fn fill_leaf_sequences(&self, nodes: &mut NodeMap<NodeSeqInput>, alphabet: &Alphabet) {
+    let index: BTreeMap<&str, usize> = self
+      .names
+      .iter()
+      .enumerate()
+      .map(|(index, name)| (name.as_str(), index))
+      .collect();
+    for node in nodes.values_mut().filter(|node| node.seq.is_none()) {
+      if let Some(&index) = index.get(node.name.as_str()) {
+        node.seq = Some(self.sequence(index, alphabet));
+      }
+    }
   }
 
   fn push<S: Borrow<Seq> + Sync>(&mut self, chunk: Vec<(String, S)>, unobserved: &mut Vec<usize>, alphabet: &Alphabet) {

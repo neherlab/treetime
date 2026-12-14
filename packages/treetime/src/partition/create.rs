@@ -200,7 +200,7 @@ impl<'a> PreparedPartition<'a> {
       rate,
       inheritance,
       alphabet,
-      nodes,
+      mut nodes,
       samples,
     } = input;
     let data = match (representation, samples) {
@@ -208,18 +208,34 @@ impl<'a> PreparedPartition<'a> {
         let names = nodes.iter().map(|(key, input)| (key, input.name.as_str())).collect();
         PreparedData::Sparse(fitch_partition(&samples, graph, &names, &alphabet, cancel)?)
       },
-      (Representation::Sparse, _) => PreparedData::Sparse(create_inherited_fitch_partition(
+      (representation, Some(samples)) => {
+        samples.fill_leaf_sequences(&mut nodes, &alphabet);
+        return Self::new(
+          representation,
+          PartitionInput {
+            model,
+            rate,
+            inheritance,
+            alphabet,
+            nodes,
+            samples: None,
+          },
+          graph,
+          cancel,
+        );
+      },
+      (Representation::Sparse, None) => PreparedData::Sparse(create_inherited_fitch_partition(
         graph,
         inheritance,
         alphabet,
         nodes,
         cancel,
       )?),
-      (Representation::Dense, _) if model.is_infer() => PreparedData::DenseFitch(
+      (Representation::Dense, None) if model.is_infer() => PreparedData::DenseFitch(
         create_inherited_fitch_partition(graph, inheritance, alphabet, nodes.clone(), cancel)?,
         nodes,
       ),
-      (Representation::Dense, _) => PreparedData::Dense(alphabet, nodes, inheritance),
+      (Representation::Dense, None) => PreparedData::Dense(alphabet, nodes, inheritance),
     };
     Ok(Self { model, rate, data })
   }

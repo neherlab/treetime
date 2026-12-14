@@ -85,7 +85,12 @@ pub(crate) fn reconstruct_partitions(
   let partitions = match method {
     ReconstructionMethod::Fitch => {
       let inputs = izip!(inheritances, inputs)
-        .map(|(inheritance, (alphabet, nodes, _))| (inheritance, alphabet, nodes))
+        .map(|(inheritance, (alphabet, mut nodes, samples))| {
+          if let Some(samples) = samples {
+            samples.fill_leaf_sequences(&mut nodes, &alphabet);
+          }
+          (inheritance, alphabet, nodes)
+        })
         .collect();
       reconstruct_fitch(graph, inputs, options.impute, cancel, stages, log)?
     },

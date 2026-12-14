@@ -323,6 +323,10 @@ fn partition_variable_sites(
     .checked_sub(1)
     .and_then(|index| sources.get(index))
     .ok_or_else(|| make_internal_report!("{} refers to a missing alignment {}", layout.label(), layout.alignment))?;
+  if let Some(samples) = &source.samples {
+    let variable = samples.variable_columns(&source.alphabet);
+    return Ok(layout.columns.iter().filter(|&&column| variable[column]).count());
+  }
   let tips = source
     .nodes
     .iter()
