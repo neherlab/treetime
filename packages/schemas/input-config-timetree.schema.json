@@ -1650,7 +1650,7 @@
           "x-unset": true
         },
         "start_trees": {
-          "description": "Start trees (`--tree`). Default: the count that the difficulty prediction gives, which runs unless `fast` or the\n`simplified` topology search turns it off. Without it, RAxML-NG starts from 10 random and 10 parsimony trees, and\n`fast` from 1 parsimony tree.",
+          "description": "Start trees (`--tree`). Default when omitted: the count that the difficulty prediction gives, or 10 random and\n10 parsimony trees without prediction; when `fast` is on and `start_trees` is omitted, RAxML-NG starts from 1\nparsimony tree (`pars{1}`). Passing `auto` explicitly with `fast` overrides `pars{1}` with `--tree auto` and\nfalls back to 10 random and 10 parsimony trees unless `topology` is `adaptive-fast`.",
           "$ref": "#/$defs/RaxmlNgStartTrees",
           "x-unset": true
         },
@@ -1692,7 +1692,7 @@
           "x-unset": true
         },
         "spr_cutoff": {
-          "description": "Relative likelihood below which the search stops descending into subtrees (`--spr-cutoff`). Default: 1.0.",
+          "description": "Multiplier of the mean log-likelihood decrease for stopping SPR descent into subtrees (`--spr-cutoff`).\nDefault: 1.0.",
           "$ref": "#/$defs/RaxmlNgSprCutoff",
           "x-unset": true
         },
@@ -2065,7 +2065,7 @@
               "default": 4
             },
             "rates": {
-              "description": "Fixed rate of each category (`+R4{r1/r2/r3/r4}{...}`). Empty with empty weights: RAxML-NG estimates the rates\nand the weights.",
+              "description": "Fixed rate of each category (`+R4{r1/r2/r3/r4}`). Empty with empty weights: RAxML-NG estimates both.",
               "type": "array",
               "items": {
                 "type": "number",
@@ -2075,7 +2075,7 @@
               "default": []
             },
             "weights": {
-              "description": "Fixed weight of each category (`+R4{...}{w1/w2/w3/w4}`).",
+              "description": "Fixed weight of each category (`+R4{...}{w1/w2/w3/w4}`). Empty with fixed rates: RAxML-NG uses equal weights;\nrequires `rates`.",
               "type": "array",
               "items": {
                 "type": "number",
@@ -2234,14 +2234,14 @@
           "type": "object",
           "properties": {
             "nni_tolerance": {
-              "description": "Relative likelihood tolerance of the NNI moves (`--nni-tolerance`). Default: 1.0.",
+              "description": "Log-likelihood gain threshold for continuing NNI rounds after the first 10 rounds, while interchanges continue\n(`--nni-tolerance`). Default: 1.0.",
               "type": "number",
               "format": "double",
               "exclusiveMinimum": 0.0,
               "x-unset": true
             },
             "nni_epsilon": {
-              "description": "Gain in log-likelihood below which the NNI rounds stop (`--nni-epsilon`). Default: 10.",
+              "description": "Log-likelihood epsilon for local branch-length optimization during NNI moves (`--nni-epsilon`). Default: 10.",
               "type": "number",
               "format": "double",
               "exclusiveMinimum": 0.0,
@@ -2290,14 +2290,14 @@
           "type": "object",
           "properties": {
             "tolerance": {
-              "description": "Relative likelihood tolerance of the NNI moves (`--nni-tolerance`). Default: 1.0.",
+              "description": "Log-likelihood gain threshold for continuing NNI rounds after the first 10 rounds, while interchanges continue\n(`--nni-tolerance`). Default: 1.0.",
               "type": "number",
               "format": "double",
               "exclusiveMinimum": 0.0,
               "x-unset": true
             },
             "epsilon": {
-              "description": "Gain in log-likelihood below which the NNI rounds stop (`--nni-epsilon`). Default: 10.",
+              "description": "Log-likelihood epsilon for local branch-length optimization during NNI moves (`--nni-epsilon`). Default: 10.",
               "type": "number",
               "format": "double",
               "exclusiveMinimum": 0.0,
@@ -2362,12 +2362,12 @@
           "const": "kh-mult"
         },
         {
-          "description": "Shimodaira-Hasegawa test with RELL resampling.",
+          "description": "Sampling-noise stopping criterion with RELL resampling.",
           "type": "string",
           "const": "sn-rell"
         },
         {
-          "description": "Shimodaira-Hasegawa test with a normal approximation.",
+          "description": "Sampling-noise stopping criterion with a normal approximation.",
           "type": "string",
           "const": "sn-normal"
         }
@@ -2377,7 +2377,7 @@
       "description": "Start trees of the tree search of RAxML-NG.",
       "oneOf": [
         {
-          "description": "The count that the difficulty prediction gives (`auto`), or 10 random and 10 parsimony trees without one.",
+          "description": "The count that the difficulty prediction gives (`auto`), or 10 random and 10 parsimony trees without prediction\n(including when combined explicitly with `fast` unless `topology` is `adaptive-fast`).",
           "type": "object",
           "properties": {
             "kind": {
@@ -2479,7 +2479,7 @@
       ]
     },
     "RaxmlNgSprCutoff": {
-      "description": "Relative likelihood cutoff of the subtrees of the SPR moves of RAxML-NG.",
+      "description": "Subtree descent cutoff of the SPR moves of RAxML-NG.",
       "oneOf": [
         {
           "description": "No cutoff (`--spr-cutoff off`).",
@@ -2496,11 +2496,11 @@
           "additionalProperties": false
         },
         {
-          "description": "A fixed cutoff (`--spr-cutoff`).",
+          "description": "Cutoff multiplier (`--spr-cutoff`).",
           "type": "object",
           "properties": {
             "cutoff": {
-              "description": "Relative likelihood below which the search stops descending into a subtree.",
+              "description": "Multiplier of the mean log-likelihood decrease beyond which SPR stops descending into a subtree.",
               "type": "number",
               "format": "double",
               "exclusiveMinimum": 0.0
@@ -2698,7 +2698,7 @@
           "x-unset": true
         },
         "final_optimization": {
-          "description": "Run the final optimization of the search (`-F` when off). The search under CAT ends with a GAMMA optimization\nstage; without the final optimization the result is the tree of the run with the best CAT likelihood and has no\nbranch lengths.",
+          "description": "Run the final optimization of the search (`-F` when off). In `rapid-hill-climbing`,\n`rapid-hill-climbing-no-cutoff`, and `random-order`, CAT searches end with a GAMMA optimization stage unless\nthis is off; when off, the result is the best run's tree without branch lengths and without `outgroup`\norientation. `thorough-spr` and `experimental-e`/`experimental-f` have no CAT-to-GAMMA stage.",
           "type": "boolean",
           "x-unset": true
         },
@@ -2760,7 +2760,7 @@
           "x-unset": true
         },
         "outgroup": {
-          "description": "Samples that RAxML 8 draws the tree from (`-o`). Empty: none.",
+          "description": "Samples that RAxML 8 draws the tree from (`-o`). Ignored by `experimental-e`, `experimental-f`, and when\n`final_optimization` is off in `rapid-hill-climbing`, `rapid-hill-climbing-no-cutoff`, or `random-order`. Empty:\nnone.",
           "type": "array",
           "items": {
             "type": "string"
@@ -2799,17 +2799,17 @@
           "const": "random-order"
         },
         {
-          "description": "Thorough SPR optimization of one start tree (`-f T`).",
+          "description": "Thorough SPR optimization of one start tree (`-f T`). Optimizes directly in the selected rate model with no\nCAT-to-GAMMA stage.",
           "type": "string",
           "const": "thorough-spr"
         },
         {
-          "description": "Fast search (`-f E`). Experimental; the tree has no branch lengths.",
+          "description": "Fast search (`-f E`). Experimental; no CAT-to-GAMMA stage, no branch lengths, and ignores `outgroup`.",
           "type": "string",
           "const": "experimental-e"
         },
         {
-          "description": "Fast search with more SPR moves (`-f F`). Experimental; the tree has no branch lengths.",
+          "description": "Fast search with more SPR moves (`-f F`). Experimental; no CAT-to-GAMMA stage, no branch lengths, and ignores\n`outgroup`.",
           "type": "string",
           "const": "experimental-f"
         },

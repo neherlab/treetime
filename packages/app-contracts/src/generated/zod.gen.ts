@@ -3201,7 +3201,8 @@ export const zRaxmlNgTopology = z.discriminatedUnion('kind', [
 ]);
 
 /**
- * The count that the difficulty prediction gives (`auto`), or 10 random and 10 parsimony trees without one.
+ * The count that the difficulty prediction gives (`auto`), or 10 random and 10 parsimony trees without prediction
+ * (including when combined explicitly with `fast` unless `topology` is `adaptive-fast`).
  */
 export const zRaxmlNgStartTreesAuto = z.strictObject({
   kind: z.literal('auto')
@@ -3255,7 +3256,7 @@ export const zRaxmlNgSprCutoffOff = z.strictObject({
 });
 
 /**
- * A fixed cutoff (`--spr-cutoff`).
+ * Cutoff multiplier (`--spr-cutoff`).
  */
 export const zRaxmlNgSprCutoffFixed = z.strictObject({
   cutoff: z.number().gt(0),
@@ -3263,7 +3264,7 @@ export const zRaxmlNgSprCutoffFixed = z.strictObject({
 });
 
 /**
- * Relative likelihood cutoff of the subtrees of the SPR moves of RAxML-NG.
+ * Subtree descent cutoff of the SPR moves of RAxML-NG.
  */
 export const zRaxmlNgSprCutoff = z.discriminatedUnion('kind', [
   zRaxmlNgSprCutoffOff,

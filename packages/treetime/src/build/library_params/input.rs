@@ -86,6 +86,21 @@ pub(crate) fn check_finite(field: &'static str, value: f64) -> Result<(), Invali
   }
 }
 
+pub(crate) fn format_real(value: f64) -> String {
+  let value = if value == 0.0 { 0.0 } else { value };
+  let plain = value.to_string();
+  let scientific = format!("{value:e}");
+  if scientific.len() < plain.len() {
+    scientific
+  } else {
+    plain
+  }
+}
+
+pub(crate) fn format_reals(values: &[f64]) -> String {
+  values.iter().map(|&value| format_real(value)).join("/")
+}
+
 pub(crate) fn flag(name: &'static str, value: Option<impl ToString>) -> Vec<String> {
   value.map_or_else(Vec::new, |value| vec![o!(name), value.to_string()])
 }

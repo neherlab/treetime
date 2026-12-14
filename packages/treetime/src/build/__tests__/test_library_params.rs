@@ -218,6 +218,39 @@ mod tests {
     }),
     "K81uf+FO+I+R4+ASC_STAM{10/20/30/40}"
   )]
+  #[case::freerate_rates_without_weights_omits_empty_weights(
+    RaxmlNgModel::Specified(RaxmlNgModelSpec {
+      substitution: DnaSubstitution::Gtr,
+      rates: RaxmlNgRates::FreeRate(RaxmlNgFreeRate {
+        categories: 2,
+        rates: vec![1.0, 2.0],
+        weights: vec![],
+      }),
+      ..RaxmlNgModelSpec::default()
+    }),
+    "GTR+R2{1/2}"
+  )]
+  #[case::freerate_weights_without_rates_preserves_empty_rates(
+    RaxmlNgModel::Specified(RaxmlNgModelSpec {
+      substitution: DnaSubstitution::Gtr,
+      rates: RaxmlNgRates::FreeRate(RaxmlNgFreeRate {
+        categories: 2,
+        rates: vec![],
+        weights: vec![0.3, 0.7],
+      }),
+      ..RaxmlNgModelSpec::default()
+    }),
+    "GTR+R2{}{0.3/0.7}"
+  )]
+  #[case::negative_zero_invariable_proportion_is_unsigned(
+    RaxmlNgModel::Specified(RaxmlNgModelSpec {
+      substitution: DnaSubstitution::Gtr,
+      invariable_sites: RaxmlNgInvariableSites::Fixed { proportion: -0.0 },
+      rates: RaxmlNgRates::None,
+      ..RaxmlNgModelSpec::default()
+    }),
+    "GTR+IU{0}"
+  )]
   #[case::no_rates(
     RaxmlNgModel::Specified(RaxmlNgModelSpec {
       substitution: DnaSubstitution::Hky,
@@ -314,7 +347,7 @@ mod tests {
         "--spr-cutoff",
         "off",
         "--blmin",
-        "0.00000001",
+        "1e-8",
         "--blmax",
         "50",
         "--blopt",
@@ -342,6 +375,46 @@ mod tests {
         flag: "--outgroup",
         samples: vec_of_owned!["s1", "s2"],
       }),
+    }
+  )]
+  #[case::compact_reals_and_unsigned_zero(
+    RaxmlNgArgs {
+      topology: Some(RaxmlNgTopology::Nni {
+        tolerance: Some(1e-100),
+        epsilon: Some(1e100),
+      }),
+      lh_epsilon: Some(1e-200),
+      lh_epsilon_triplet: Some(-0.0),
+      spr_cutoff: Some(RaxmlNgSprCutoff::Fixed { cutoff: 1e-150 }),
+      branch_length_min: Some(1e-300),
+      branch_length_max: Some(1e300),
+      ..RaxmlNgArgs::default()
+    },
+    LibraryInput {
+      model: o!("GTR+G4m"),
+      options: vec_of_owned![
+        "--opt-topology",
+        "nni",
+        "--nni-tolerance",
+        "1e-100",
+        "--nni-epsilon",
+        "1e100",
+        "--lh-epsilon",
+        "1e-200",
+        "--lh-epsilon-triplet",
+        "0",
+        "--spr-cutoff",
+        "1e-150",
+        "--blmin",
+        "1e-300",
+        "--blmax",
+        "1e300",
+        "--extra",
+        "seq-allgap-keep",
+        "--extra",
+        "seq-dup-keep",
+      ],
+      outgroup: None,
     }
   )]
   #[trace]

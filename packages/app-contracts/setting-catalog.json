@@ -1776,7 +1776,7 @@
                                   "variants": [],
                                   "documented_default": [],
                                   "examples": [],
-                                  "help": "Fixed rate of each category (`+R4{r1/r2/r3/r4}{...}`). Empty with empty weights: RAxML-NG estimates the rates and the weights.",
+                                  "help": "Fixed rate of each category (`+R4{r1/r2/r3/r4}`). Empty with empty weights: RAxML-NG estimates both.",
                                   "more": ""
                                 },
                                 {
@@ -1790,7 +1790,7 @@
                                   "variants": [],
                                   "documented_default": [],
                                   "examples": [],
-                                  "help": "Fixed weight of each category (`+R4{...}{w1/w2/w3/w4}`).",
+                                  "help": "Fixed weight of each category (`+R4{...}{w1/w2/w3/w4}`). Empty with fixed rates: RAxML-NG uses equal weights; requires `rates`.",
                                   "more": ""
                                 }
                               ]
@@ -1943,7 +1943,7 @@
                           "fields": [],
                           "variants": [],
                           "examples": [],
-                          "help": "Relative likelihood tolerance of the NNI moves (`--nni-tolerance`). Default: 1.0.",
+                          "help": "Log-likelihood gain threshold for continuing NNI rounds after the first 10 rounds, while interchanges continue (`--nni-tolerance`). Default: 1.0.",
                           "more": ""
                         },
                         {
@@ -1956,7 +1956,7 @@
                           "fields": [],
                           "variants": [],
                           "examples": [],
-                          "help": "Gain in log-likelihood below which the NNI rounds stop (`--nni-epsilon`). Default: 10.",
+                          "help": "Log-likelihood epsilon for local branch-length optimization during NNI moves (`--nni-epsilon`). Default: 10.",
                           "more": ""
                         }
                       ]
@@ -1985,7 +1985,7 @@
                           "fields": [],
                           "variants": [],
                           "examples": [],
-                          "help": "Relative likelihood tolerance of the NNI moves (`--nni-tolerance`). Default: 1.0.",
+                          "help": "Log-likelihood gain threshold for continuing NNI rounds after the first 10 rounds, while interchanges continue (`--nni-tolerance`). Default: 1.0.",
                           "more": ""
                         },
                         {
@@ -1998,7 +1998,7 @@
                           "fields": [],
                           "variants": [],
                           "examples": [],
-                          "help": "Gain in log-likelihood below which the NNI rounds stop (`--nni-epsilon`). Default: 10.",
+                          "help": "Log-likelihood epsilon for local branch-length optimization during NNI moves (`--nni-epsilon`). Default: 10.",
                           "more": ""
                         }
                       ]
@@ -2039,11 +2039,11 @@
                     },
                     {
                       "value": "sn-rell",
-                      "help": "Shimodaira-Hasegawa test with RELL resampling."
+                      "help": "Sampling-noise stopping criterion with RELL resampling."
                     },
                     {
                       "value": "sn-normal",
-                      "help": "Shimodaira-Hasegawa test with a normal approximation."
+                      "help": "Sampling-noise stopping criterion with a normal approximation."
                     }
                   ],
                   "item_kind": "string",
@@ -2064,7 +2064,7 @@
                   "variants": [
                     {
                       "value": "auto",
-                      "help": "The count that the difficulty prediction gives (`auto`), or 10 random and 10 parsimony trees without one.",
+                      "help": "The count that the difficulty prediction gives (`auto`), or 10 random and 10 parsimony trees without prediction (including when combined explicitly with `fast` unless `topology` is `adaptive-fast`).",
                       "fields": []
                     },
                     {
@@ -2104,7 +2104,7 @@
                   ],
                   "tag": "kind",
                   "examples": [],
-                  "help": "Start trees (`--tree`). Default: the count that the difficulty prediction gives, which runs unless `fast` or the `simplified` topology search turns it off. Without it, RAxML-NG starts from 10 random and 10 parsimony trees, and `fast` from 1 parsimony tree.",
+                  "help": "Start trees (`--tree`). Default when omitted: the count that the difficulty prediction gives, or 10 random and 10 parsimony trees without prediction; when `fast` is on and `start_trees` is omitted, RAxML-NG starts from 1 parsimony tree (`pars{1}`). Passing `auto` explicitly with `fast` overrides `pars{1}` with `--tree auto` and falls back to 10 random and 10 parsimony trees unless `topology` is `adaptive-fast`.",
                   "more": ""
                 },
                 {
@@ -2236,7 +2236,7 @@
                     },
                     {
                       "value": "fixed",
-                      "help": "A fixed cutoff (`--spr-cutoff`).",
+                      "help": "Cutoff multiplier (`--spr-cutoff`).",
                       "fields": [
                         {
                           "key": "cutoff",
@@ -2248,7 +2248,7 @@
                           "fields": [],
                           "variants": [],
                           "examples": [],
-                          "help": "Relative likelihood below which the search stops descending into a subtree.",
+                          "help": "Multiplier of the mean log-likelihood decrease beyond which SPR stops descending into a subtree.",
                           "more": ""
                         }
                       ]
@@ -2256,7 +2256,7 @@
                   ],
                   "tag": "kind",
                   "examples": [],
-                  "help": "Relative likelihood below which the search stops descending into subtrees (`--spr-cutoff`). Default: 1.0.",
+                  "help": "Multiplier of the mean log-likelihood decrease for stopping SPR descent into subtrees (`--spr-cutoff`). Default: 1.0.",
                   "more": ""
                 },
                 {
@@ -2557,15 +2557,15 @@
                     },
                     {
                       "value": "thorough-spr",
-                      "help": "Thorough SPR optimization of one start tree (`-f T`)."
+                      "help": "Thorough SPR optimization of one start tree (`-f T`). Optimizes directly in the selected rate model with no CAT-to-GAMMA stage."
                     },
                     {
                       "value": "experimental-e",
-                      "help": "Fast search (`-f E`). Experimental; the tree has no branch lengths."
+                      "help": "Fast search (`-f E`). Experimental; no CAT-to-GAMMA stage, no branch lengths, and ignores `outgroup`."
                     },
                     {
                       "value": "experimental-f",
-                      "help": "Fast search with more SPR moves (`-f F`). Experimental; the tree has no branch lengths."
+                      "help": "Fast search with more SPR moves (`-f F`). Experimental; no CAT-to-GAMMA stage, no branch lengths, and ignores `outgroup`."
                     },
                     {
                       "value": "parsimony",
@@ -2707,7 +2707,7 @@
                   "fields": [],
                   "variants": [],
                   "examples": [],
-                  "help": "Run the final optimization of the search (`-F` when off). The search under CAT ends with a GAMMA optimization stage; without the final optimization the result is the tree of the run with the best CAT likelihood and has no branch lengths.",
+                  "help": "Run the final optimization of the search (`-F` when off). In `rapid-hill-climbing`, `rapid-hill-climbing-no-cutoff`, and `random-order`, CAT searches end with a GAMMA optimization stage unless this is off; when off, the result is the best run's tree without branch lengths and without `outgroup` orientation. `thorough-spr` and `experimental-e`/`experimental-f` have no CAT-to-GAMMA stage.",
                   "more": ""
                 },
                 {
@@ -2944,7 +2944,7 @@
                   "fields": [],
                   "variants": [],
                   "examples": [],
-                  "help": "Samples that RAxML 8 draws the tree from (`-o`). Empty: none.",
+                  "help": "Samples that RAxML 8 draws the tree from (`-o`). Ignored by `experimental-e`, `experimental-f`, and when `final_optimization` is off in `rapid-hill-climbing`, `rapid-hill-climbing-no-cutoff`, or `random-order`. Empty: none.",
                   "more": ""
                 }
               ]
@@ -7958,7 +7958,7 @@
                                   "variants": [],
                                   "documented_default": [],
                                   "examples": [],
-                                  "help": "Fixed rate of each category (`+R4{r1/r2/r3/r4}{...}`). Empty with empty weights: RAxML-NG estimates the rates and the weights.",
+                                  "help": "Fixed rate of each category (`+R4{r1/r2/r3/r4}`). Empty with empty weights: RAxML-NG estimates both.",
                                   "more": ""
                                 },
                                 {
@@ -7972,7 +7972,7 @@
                                   "variants": [],
                                   "documented_default": [],
                                   "examples": [],
-                                  "help": "Fixed weight of each category (`+R4{...}{w1/w2/w3/w4}`).",
+                                  "help": "Fixed weight of each category (`+R4{...}{w1/w2/w3/w4}`). Empty with fixed rates: RAxML-NG uses equal weights; requires `rates`.",
                                   "more": ""
                                 }
                               ]
@@ -8125,7 +8125,7 @@
                           "fields": [],
                           "variants": [],
                           "examples": [],
-                          "help": "Relative likelihood tolerance of the NNI moves (`--nni-tolerance`). Default: 1.0.",
+                          "help": "Log-likelihood gain threshold for continuing NNI rounds after the first 10 rounds, while interchanges continue (`--nni-tolerance`). Default: 1.0.",
                           "more": ""
                         },
                         {
@@ -8138,7 +8138,7 @@
                           "fields": [],
                           "variants": [],
                           "examples": [],
-                          "help": "Gain in log-likelihood below which the NNI rounds stop (`--nni-epsilon`). Default: 10.",
+                          "help": "Log-likelihood epsilon for local branch-length optimization during NNI moves (`--nni-epsilon`). Default: 10.",
                           "more": ""
                         }
                       ]
@@ -8167,7 +8167,7 @@
                           "fields": [],
                           "variants": [],
                           "examples": [],
-                          "help": "Relative likelihood tolerance of the NNI moves (`--nni-tolerance`). Default: 1.0.",
+                          "help": "Log-likelihood gain threshold for continuing NNI rounds after the first 10 rounds, while interchanges continue (`--nni-tolerance`). Default: 1.0.",
                           "more": ""
                         },
                         {
@@ -8180,7 +8180,7 @@
                           "fields": [],
                           "variants": [],
                           "examples": [],
-                          "help": "Gain in log-likelihood below which the NNI rounds stop (`--nni-epsilon`). Default: 10.",
+                          "help": "Log-likelihood epsilon for local branch-length optimization during NNI moves (`--nni-epsilon`). Default: 10.",
                           "more": ""
                         }
                       ]
@@ -8221,11 +8221,11 @@
                     },
                     {
                       "value": "sn-rell",
-                      "help": "Shimodaira-Hasegawa test with RELL resampling."
+                      "help": "Sampling-noise stopping criterion with RELL resampling."
                     },
                     {
                       "value": "sn-normal",
-                      "help": "Shimodaira-Hasegawa test with a normal approximation."
+                      "help": "Sampling-noise stopping criterion with a normal approximation."
                     }
                   ],
                   "item_kind": "string",
@@ -8246,7 +8246,7 @@
                   "variants": [
                     {
                       "value": "auto",
-                      "help": "The count that the difficulty prediction gives (`auto`), or 10 random and 10 parsimony trees without one.",
+                      "help": "The count that the difficulty prediction gives (`auto`), or 10 random and 10 parsimony trees without prediction (including when combined explicitly with `fast` unless `topology` is `adaptive-fast`).",
                       "fields": []
                     },
                     {
@@ -8286,7 +8286,7 @@
                   ],
                   "tag": "kind",
                   "examples": [],
-                  "help": "Start trees (`--tree`). Default: the count that the difficulty prediction gives, which runs unless `fast` or the `simplified` topology search turns it off. Without it, RAxML-NG starts from 10 random and 10 parsimony trees, and `fast` from 1 parsimony tree.",
+                  "help": "Start trees (`--tree`). Default when omitted: the count that the difficulty prediction gives, or 10 random and 10 parsimony trees without prediction; when `fast` is on and `start_trees` is omitted, RAxML-NG starts from 1 parsimony tree (`pars{1}`). Passing `auto` explicitly with `fast` overrides `pars{1}` with `--tree auto` and falls back to 10 random and 10 parsimony trees unless `topology` is `adaptive-fast`.",
                   "more": ""
                 },
                 {
@@ -8418,7 +8418,7 @@
                     },
                     {
                       "value": "fixed",
-                      "help": "A fixed cutoff (`--spr-cutoff`).",
+                      "help": "Cutoff multiplier (`--spr-cutoff`).",
                       "fields": [
                         {
                           "key": "cutoff",
@@ -8430,7 +8430,7 @@
                           "fields": [],
                           "variants": [],
                           "examples": [],
-                          "help": "Relative likelihood below which the search stops descending into a subtree.",
+                          "help": "Multiplier of the mean log-likelihood decrease beyond which SPR stops descending into a subtree.",
                           "more": ""
                         }
                       ]
@@ -8438,7 +8438,7 @@
                   ],
                   "tag": "kind",
                   "examples": [],
-                  "help": "Relative likelihood below which the search stops descending into subtrees (`--spr-cutoff`). Default: 1.0.",
+                  "help": "Multiplier of the mean log-likelihood decrease for stopping SPR descent into subtrees (`--spr-cutoff`). Default: 1.0.",
                   "more": ""
                 },
                 {
@@ -8739,15 +8739,15 @@
                     },
                     {
                       "value": "thorough-spr",
-                      "help": "Thorough SPR optimization of one start tree (`-f T`)."
+                      "help": "Thorough SPR optimization of one start tree (`-f T`). Optimizes directly in the selected rate model with no CAT-to-GAMMA stage."
                     },
                     {
                       "value": "experimental-e",
-                      "help": "Fast search (`-f E`). Experimental; the tree has no branch lengths."
+                      "help": "Fast search (`-f E`). Experimental; no CAT-to-GAMMA stage, no branch lengths, and ignores `outgroup`."
                     },
                     {
                       "value": "experimental-f",
-                      "help": "Fast search with more SPR moves (`-f F`). Experimental; the tree has no branch lengths."
+                      "help": "Fast search with more SPR moves (`-f F`). Experimental; no CAT-to-GAMMA stage, no branch lengths, and ignores `outgroup`."
                     },
                     {
                       "value": "parsimony",
@@ -8889,7 +8889,7 @@
                   "fields": [],
                   "variants": [],
                   "examples": [],
-                  "help": "Run the final optimization of the search (`-F` when off). The search under CAT ends with a GAMMA optimization stage; without the final optimization the result is the tree of the run with the best CAT likelihood and has no branch lengths.",
+                  "help": "Run the final optimization of the search (`-F` when off). In `rapid-hill-climbing`, `rapid-hill-climbing-no-cutoff`, and `random-order`, CAT searches end with a GAMMA optimization stage unless this is off; when off, the result is the best run's tree without branch lengths and without `outgroup` orientation. `thorough-spr` and `experimental-e`/`experimental-f` have no CAT-to-GAMMA stage.",
                   "more": ""
                 },
                 {
@@ -9126,7 +9126,7 @@
                   "fields": [],
                   "variants": [],
                   "examples": [],
-                  "help": "Samples that RAxML 8 draws the tree from (`-o`). Empty: none.",
+                  "help": "Samples that RAxML 8 draws the tree from (`-o`). Ignored by `experimental-e`, `experimental-f`, and when `final_optimization` is off in `rapid-hill-climbing`, `rapid-hill-climbing-no-cutoff`, or `random-order`. Empty: none.",
                   "more": ""
                 }
               ]
@@ -12454,7 +12454,7 @@
                                   "variants": [],
                                   "documented_default": [],
                                   "examples": [],
-                                  "help": "Fixed rate of each category (`+R4{r1/r2/r3/r4}{...}`). Empty with empty weights: RAxML-NG estimates the rates and the weights.",
+                                  "help": "Fixed rate of each category (`+R4{r1/r2/r3/r4}`). Empty with empty weights: RAxML-NG estimates both.",
                                   "more": ""
                                 },
                                 {
@@ -12468,7 +12468,7 @@
                                   "variants": [],
                                   "documented_default": [],
                                   "examples": [],
-                                  "help": "Fixed weight of each category (`+R4{...}{w1/w2/w3/w4}`).",
+                                  "help": "Fixed weight of each category (`+R4{...}{w1/w2/w3/w4}`). Empty with fixed rates: RAxML-NG uses equal weights; requires `rates`.",
                                   "more": ""
                                 }
                               ]
@@ -12621,7 +12621,7 @@
                           "fields": [],
                           "variants": [],
                           "examples": [],
-                          "help": "Relative likelihood tolerance of the NNI moves (`--nni-tolerance`). Default: 1.0.",
+                          "help": "Log-likelihood gain threshold for continuing NNI rounds after the first 10 rounds, while interchanges continue (`--nni-tolerance`). Default: 1.0.",
                           "more": ""
                         },
                         {
@@ -12634,7 +12634,7 @@
                           "fields": [],
                           "variants": [],
                           "examples": [],
-                          "help": "Gain in log-likelihood below which the NNI rounds stop (`--nni-epsilon`). Default: 10.",
+                          "help": "Log-likelihood epsilon for local branch-length optimization during NNI moves (`--nni-epsilon`). Default: 10.",
                           "more": ""
                         }
                       ]
@@ -12663,7 +12663,7 @@
                           "fields": [],
                           "variants": [],
                           "examples": [],
-                          "help": "Relative likelihood tolerance of the NNI moves (`--nni-tolerance`). Default: 1.0.",
+                          "help": "Log-likelihood gain threshold for continuing NNI rounds after the first 10 rounds, while interchanges continue (`--nni-tolerance`). Default: 1.0.",
                           "more": ""
                         },
                         {
@@ -12676,7 +12676,7 @@
                           "fields": [],
                           "variants": [],
                           "examples": [],
-                          "help": "Gain in log-likelihood below which the NNI rounds stop (`--nni-epsilon`). Default: 10.",
+                          "help": "Log-likelihood epsilon for local branch-length optimization during NNI moves (`--nni-epsilon`). Default: 10.",
                           "more": ""
                         }
                       ]
@@ -12717,11 +12717,11 @@
                     },
                     {
                       "value": "sn-rell",
-                      "help": "Shimodaira-Hasegawa test with RELL resampling."
+                      "help": "Sampling-noise stopping criterion with RELL resampling."
                     },
                     {
                       "value": "sn-normal",
-                      "help": "Shimodaira-Hasegawa test with a normal approximation."
+                      "help": "Sampling-noise stopping criterion with a normal approximation."
                     }
                   ],
                   "item_kind": "string",
@@ -12742,7 +12742,7 @@
                   "variants": [
                     {
                       "value": "auto",
-                      "help": "The count that the difficulty prediction gives (`auto`), or 10 random and 10 parsimony trees without one.",
+                      "help": "The count that the difficulty prediction gives (`auto`), or 10 random and 10 parsimony trees without prediction (including when combined explicitly with `fast` unless `topology` is `adaptive-fast`).",
                       "fields": []
                     },
                     {
@@ -12782,7 +12782,7 @@
                   ],
                   "tag": "kind",
                   "examples": [],
-                  "help": "Start trees (`--tree`). Default: the count that the difficulty prediction gives, which runs unless `fast` or the `simplified` topology search turns it off. Without it, RAxML-NG starts from 10 random and 10 parsimony trees, and `fast` from 1 parsimony tree.",
+                  "help": "Start trees (`--tree`). Default when omitted: the count that the difficulty prediction gives, or 10 random and 10 parsimony trees without prediction; when `fast` is on and `start_trees` is omitted, RAxML-NG starts from 1 parsimony tree (`pars{1}`). Passing `auto` explicitly with `fast` overrides `pars{1}` with `--tree auto` and falls back to 10 random and 10 parsimony trees unless `topology` is `adaptive-fast`.",
                   "more": ""
                 },
                 {
@@ -12914,7 +12914,7 @@
                     },
                     {
                       "value": "fixed",
-                      "help": "A fixed cutoff (`--spr-cutoff`).",
+                      "help": "Cutoff multiplier (`--spr-cutoff`).",
                       "fields": [
                         {
                           "key": "cutoff",
@@ -12926,7 +12926,7 @@
                           "fields": [],
                           "variants": [],
                           "examples": [],
-                          "help": "Relative likelihood below which the search stops descending into a subtree.",
+                          "help": "Multiplier of the mean log-likelihood decrease beyond which SPR stops descending into a subtree.",
                           "more": ""
                         }
                       ]
@@ -12934,7 +12934,7 @@
                   ],
                   "tag": "kind",
                   "examples": [],
-                  "help": "Relative likelihood below which the search stops descending into subtrees (`--spr-cutoff`). Default: 1.0.",
+                  "help": "Multiplier of the mean log-likelihood decrease for stopping SPR descent into subtrees (`--spr-cutoff`). Default: 1.0.",
                   "more": ""
                 },
                 {
@@ -13235,15 +13235,15 @@
                     },
                     {
                       "value": "thorough-spr",
-                      "help": "Thorough SPR optimization of one start tree (`-f T`)."
+                      "help": "Thorough SPR optimization of one start tree (`-f T`). Optimizes directly in the selected rate model with no CAT-to-GAMMA stage."
                     },
                     {
                       "value": "experimental-e",
-                      "help": "Fast search (`-f E`). Experimental; the tree has no branch lengths."
+                      "help": "Fast search (`-f E`). Experimental; no CAT-to-GAMMA stage, no branch lengths, and ignores `outgroup`."
                     },
                     {
                       "value": "experimental-f",
-                      "help": "Fast search with more SPR moves (`-f F`). Experimental; the tree has no branch lengths."
+                      "help": "Fast search with more SPR moves (`-f F`). Experimental; no CAT-to-GAMMA stage, no branch lengths, and ignores `outgroup`."
                     },
                     {
                       "value": "parsimony",
@@ -13385,7 +13385,7 @@
                   "fields": [],
                   "variants": [],
                   "examples": [],
-                  "help": "Run the final optimization of the search (`-F` when off). The search under CAT ends with a GAMMA optimization stage; without the final optimization the result is the tree of the run with the best CAT likelihood and has no branch lengths.",
+                  "help": "Run the final optimization of the search (`-F` when off). In `rapid-hill-climbing`, `rapid-hill-climbing-no-cutoff`, and `random-order`, CAT searches end with a GAMMA optimization stage unless this is off; when off, the result is the best run's tree without branch lengths and without `outgroup` orientation. `thorough-spr` and `experimental-e`/`experimental-f` have no CAT-to-GAMMA stage.",
                   "more": ""
                 },
                 {
@@ -13622,7 +13622,7 @@
                   "fields": [],
                   "variants": [],
                   "examples": [],
-                  "help": "Samples that RAxML 8 draws the tree from (`-o`). Empty: none.",
+                  "help": "Samples that RAxML 8 draws the tree from (`-o`). Ignored by `experimental-e`, `experimental-f`, and when `final_optimization` is off in `rapid-hill-climbing`, `rapid-hill-climbing-no-cutoff`, or `random-order`. Empty: none.",
                   "more": ""
                 }
               ]
@@ -17472,7 +17472,7 @@
                                   "variants": [],
                                   "documented_default": [],
                                   "examples": [],
-                                  "help": "Fixed rate of each category (`+R4{r1/r2/r3/r4}{...}`). Empty with empty weights: RAxML-NG estimates the rates and the weights.",
+                                  "help": "Fixed rate of each category (`+R4{r1/r2/r3/r4}`). Empty with empty weights: RAxML-NG estimates both.",
                                   "more": ""
                                 },
                                 {
@@ -17486,7 +17486,7 @@
                                   "variants": [],
                                   "documented_default": [],
                                   "examples": [],
-                                  "help": "Fixed weight of each category (`+R4{...}{w1/w2/w3/w4}`).",
+                                  "help": "Fixed weight of each category (`+R4{...}{w1/w2/w3/w4}`). Empty with fixed rates: RAxML-NG uses equal weights; requires `rates`.",
                                   "more": ""
                                 }
                               ]
@@ -17639,7 +17639,7 @@
                           "fields": [],
                           "variants": [],
                           "examples": [],
-                          "help": "Relative likelihood tolerance of the NNI moves (`--nni-tolerance`). Default: 1.0.",
+                          "help": "Log-likelihood gain threshold for continuing NNI rounds after the first 10 rounds, while interchanges continue (`--nni-tolerance`). Default: 1.0.",
                           "more": ""
                         },
                         {
@@ -17652,7 +17652,7 @@
                           "fields": [],
                           "variants": [],
                           "examples": [],
-                          "help": "Gain in log-likelihood below which the NNI rounds stop (`--nni-epsilon`). Default: 10.",
+                          "help": "Log-likelihood epsilon for local branch-length optimization during NNI moves (`--nni-epsilon`). Default: 10.",
                           "more": ""
                         }
                       ]
@@ -17681,7 +17681,7 @@
                           "fields": [],
                           "variants": [],
                           "examples": [],
-                          "help": "Relative likelihood tolerance of the NNI moves (`--nni-tolerance`). Default: 1.0.",
+                          "help": "Log-likelihood gain threshold for continuing NNI rounds after the first 10 rounds, while interchanges continue (`--nni-tolerance`). Default: 1.0.",
                           "more": ""
                         },
                         {
@@ -17694,7 +17694,7 @@
                           "fields": [],
                           "variants": [],
                           "examples": [],
-                          "help": "Gain in log-likelihood below which the NNI rounds stop (`--nni-epsilon`). Default: 10.",
+                          "help": "Log-likelihood epsilon for local branch-length optimization during NNI moves (`--nni-epsilon`). Default: 10.",
                           "more": ""
                         }
                       ]
@@ -17735,11 +17735,11 @@
                     },
                     {
                       "value": "sn-rell",
-                      "help": "Shimodaira-Hasegawa test with RELL resampling."
+                      "help": "Sampling-noise stopping criterion with RELL resampling."
                     },
                     {
                       "value": "sn-normal",
-                      "help": "Shimodaira-Hasegawa test with a normal approximation."
+                      "help": "Sampling-noise stopping criterion with a normal approximation."
                     }
                   ],
                   "item_kind": "string",
@@ -17760,7 +17760,7 @@
                   "variants": [
                     {
                       "value": "auto",
-                      "help": "The count that the difficulty prediction gives (`auto`), or 10 random and 10 parsimony trees without one.",
+                      "help": "The count that the difficulty prediction gives (`auto`), or 10 random and 10 parsimony trees without prediction (including when combined explicitly with `fast` unless `topology` is `adaptive-fast`).",
                       "fields": []
                     },
                     {
@@ -17800,7 +17800,7 @@
                   ],
                   "tag": "kind",
                   "examples": [],
-                  "help": "Start trees (`--tree`). Default: the count that the difficulty prediction gives, which runs unless `fast` or the `simplified` topology search turns it off. Without it, RAxML-NG starts from 10 random and 10 parsimony trees, and `fast` from 1 parsimony tree.",
+                  "help": "Start trees (`--tree`). Default when omitted: the count that the difficulty prediction gives, or 10 random and 10 parsimony trees without prediction; when `fast` is on and `start_trees` is omitted, RAxML-NG starts from 1 parsimony tree (`pars{1}`). Passing `auto` explicitly with `fast` overrides `pars{1}` with `--tree auto` and falls back to 10 random and 10 parsimony trees unless `topology` is `adaptive-fast`.",
                   "more": ""
                 },
                 {
@@ -17932,7 +17932,7 @@
                     },
                     {
                       "value": "fixed",
-                      "help": "A fixed cutoff (`--spr-cutoff`).",
+                      "help": "Cutoff multiplier (`--spr-cutoff`).",
                       "fields": [
                         {
                           "key": "cutoff",
@@ -17944,7 +17944,7 @@
                           "fields": [],
                           "variants": [],
                           "examples": [],
-                          "help": "Relative likelihood below which the search stops descending into a subtree.",
+                          "help": "Multiplier of the mean log-likelihood decrease beyond which SPR stops descending into a subtree.",
                           "more": ""
                         }
                       ]
@@ -17952,7 +17952,7 @@
                   ],
                   "tag": "kind",
                   "examples": [],
-                  "help": "Relative likelihood below which the search stops descending into subtrees (`--spr-cutoff`). Default: 1.0.",
+                  "help": "Multiplier of the mean log-likelihood decrease for stopping SPR descent into subtrees (`--spr-cutoff`). Default: 1.0.",
                   "more": ""
                 },
                 {
@@ -18253,15 +18253,15 @@
                     },
                     {
                       "value": "thorough-spr",
-                      "help": "Thorough SPR optimization of one start tree (`-f T`)."
+                      "help": "Thorough SPR optimization of one start tree (`-f T`). Optimizes directly in the selected rate model with no CAT-to-GAMMA stage."
                     },
                     {
                       "value": "experimental-e",
-                      "help": "Fast search (`-f E`). Experimental; the tree has no branch lengths."
+                      "help": "Fast search (`-f E`). Experimental; no CAT-to-GAMMA stage, no branch lengths, and ignores `outgroup`."
                     },
                     {
                       "value": "experimental-f",
-                      "help": "Fast search with more SPR moves (`-f F`). Experimental; the tree has no branch lengths."
+                      "help": "Fast search with more SPR moves (`-f F`). Experimental; no CAT-to-GAMMA stage, no branch lengths, and ignores `outgroup`."
                     },
                     {
                       "value": "parsimony",
@@ -18403,7 +18403,7 @@
                   "fields": [],
                   "variants": [],
                   "examples": [],
-                  "help": "Run the final optimization of the search (`-F` when off). The search under CAT ends with a GAMMA optimization stage; without the final optimization the result is the tree of the run with the best CAT likelihood and has no branch lengths.",
+                  "help": "Run the final optimization of the search (`-F` when off). In `rapid-hill-climbing`, `rapid-hill-climbing-no-cutoff`, and `random-order`, CAT searches end with a GAMMA optimization stage unless this is off; when off, the result is the best run's tree without branch lengths and without `outgroup` orientation. `thorough-spr` and `experimental-e`/`experimental-f` have no CAT-to-GAMMA stage.",
                   "more": ""
                 },
                 {
@@ -18640,7 +18640,7 @@
                   "fields": [],
                   "variants": [],
                   "examples": [],
-                  "help": "Samples that RAxML 8 draws the tree from (`-o`). Empty: none.",
+                  "help": "Samples that RAxML 8 draws the tree from (`-o`). Ignored by `experimental-e`, `experimental-f`, and when `final_optimization` is off in `rapid-hill-climbing`, `rapid-hill-climbing-no-cutoff`, or `random-order`. Empty: none.",
                   "more": ""
                 }
               ]

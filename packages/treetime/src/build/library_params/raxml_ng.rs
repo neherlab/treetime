@@ -1,5 +1,6 @@
 use crate::build::library_params::input::{
-  LIBRARY_COUNT_MAX, LibraryInput, check_count, check_finite, check_range, check_unique_names, flag, outgroup,
+  LIBRARY_COUNT_MAX, LibraryInput, check_count, check_finite, check_range, check_unique_names, flag, format_real,
+  outgroup,
 };
 use crate::build::library_params::raxml_ng_model::RaxmlNgModel;
 use crate::build::params::{InvalidBuildParam, check_above, check_min};
@@ -36,9 +37,10 @@ pub struct RaxmlNgParams {
   /// and the `adaptive` and `adaptive-fast` searches with a difficulty prediction, read it; `classic`, `rbs`, `nni`,
   /// and `none` ignore it.
   pub stop_rule: Option<RaxmlNgStopRule>,
-  /// Start trees (`--tree`). Default: the count that the difficulty prediction gives, which runs unless `fast` or the
-  /// `simplified` topology search turns it off. Without it, RAxML-NG starts from 10 random and 10 parsimony trees, and
-  /// `fast` from 1 parsimony tree.
+  /// Start trees (`--tree`). Default when omitted: the count that the difficulty prediction gives, or 10 random and
+  /// 10 parsimony trees without prediction; when `fast` is on and `start_trees` is omitted, RAxML-NG starts from 1
+  /// parsimony tree (`pars{1}`). Passing `auto` explicitly with `fast` overrides `pars{1}` with `--tree auto` and
+  /// falls back to 10 random and 10 parsimony trees unless `topology` is `adaptive-fast`.
   pub start_trees: Option<RaxmlNgStartTrees>,
   /// Parsimony trees of the difficulty prediction that sets the number of start trees (`--pythia-trees`). Default:
   /// 24.
@@ -59,7 +61,8 @@ pub struct RaxmlNgParams {
   pub lh_epsilon_triplet: Option<f64>,
   /// Radius of the SPR moves (`--spr-radius`). Default: `auto`, which RAxML-NG detects.
   pub spr_radius: RaxmlNgSprRadius,
-  /// Relative likelihood below which the search stops descending into subtrees (`--spr-cutoff`). Default: 1.0.
+  /// Multiplier of the mean log-likelihood decrease for stopping SPR descent into subtrees (`--spr-cutoff`).
+  /// Default: 1.0.
   pub spr_cutoff: Option<RaxmlNgSprCutoff>,
   /// Minimum branch length (`--blmin`). Also sets the decimals of the branch lengths of the tree. Default: 1e-6.
   #[schemars(range(min = RAXMLNG_BRANCH_LENGTH_MIN))]
@@ -157,15 +160,15 @@ impl RaxmlNgParams {
         flag("--pythia-trees", difficulty_trees),
         extra(parsimony_spr.map(|spr| if spr { "pars-spr" } else { "pars-nospr" })),
         extra(parsimony_branch_lengths.map(RaxmlNgStartBranchLengths::extra)),
-        flag("--lh-epsilon", lh_epsilon),
+        flag("--lh-epsilon", lh_epsilon.map(format_real)),
         flag("--stop-rule", stop_rule),
-        flag("--lh-epsilon-triplet", lh_epsilon_triplet),
+        flag("--lh-epsilon-triplet", lh_epsilon_triplet.map(format_real)),
         spr_radius.options(),
         spr_cutoff
           .into_iter()
           .flat_map(|cutoff| flag("--spr-cutoff", Some(cutoff.value()))),
-        flag("--blmin", branch_length_min),
-        flag("--blmax", branch_length_max),
+        flag("--blmin", branch_length_min.map(format_real)),
+        flag("--blmax", branch_length_max.map(format_real)),
         flag("--blopt", branch_length_method),
         flag("--opt-model", optimize_model.map(switch)),
         flag("--opt-branches", optimize_branches.map(switch)),
@@ -202,9 +205,10 @@ pub struct RaxmlNgArgs {
   /// and the `adaptive` and `adaptive-fast` searches with a difficulty prediction, read it; `classic`, `rbs`, `nni`,
   /// and `none` ignore it.
   pub stop_rule: Option<RaxmlNgStopRule>,
-  /// Start trees (`--tree`). Default: the count that the difficulty prediction gives, which runs unless `fast` or the
-  /// `simplified` topology search turns it off. Without it, RAxML-NG starts from 10 random and 10 parsimony trees, and
-  /// `fast` from 1 parsimony tree.
+  /// Start trees (`--tree`). Default when omitted: the count that the difficulty prediction gives, or 10 random and
+  /// 10 parsimony trees without prediction; when `fast` is on and `start_trees` is omitted, RAxML-NG starts from 1
+  /// parsimony tree (`pars{1}`). Passing `auto` explicitly with `fast` overrides `pars{1}` with `--tree auto` and
+  /// falls back to 10 random and 10 parsimony trees unless `topology` is `adaptive-fast`.
   pub start_trees: Option<RaxmlNgStartTrees>,
   /// Parsimony trees of the difficulty prediction that sets the number of start trees (`--pythia-trees`). Default:
   /// 24.
@@ -225,7 +229,8 @@ pub struct RaxmlNgArgs {
   pub lh_epsilon_triplet: Option<f64>,
   /// Radius of the SPR moves (`--spr-radius`). Default: `auto`, which RAxML-NG detects.
   pub spr_radius: Option<RaxmlNgSprRadius>,
-  /// Relative likelihood below which the search stops descending into subtrees (`--spr-cutoff`). Default: 1.0.
+  /// Multiplier of the mean log-likelihood decrease for stopping SPR descent into subtrees (`--spr-cutoff`).
+  /// Default: 1.0.
   pub spr_cutoff: Option<RaxmlNgSprCutoff>,
   /// Minimum branch length (`--blmin`). Also sets the decimals of the branch lengths of the tree. Default: 1e-6.
   #[schemars(range(min = RAXMLNG_BRANCH_LENGTH_MIN))]
@@ -375,11 +380,12 @@ pub enum RaxmlNgTopology {
   Adaptive,
   /// Fast adaptive search with NNI moves and the KH-mult stop rule (`adafast`).
   AdaptiveFast {
-    /// Relative likelihood tolerance of the NNI moves (`--nni-tolerance`). Default: 1.0.
+    /// Log-likelihood gain threshold for continuing NNI rounds after the first 10 rounds, while interchanges continue
+    /// (`--nni-tolerance`). Default: 1.0.
     #[schemars(extend("exclusiveMinimum" = 0.0))]
     #[deser(skip_serializing_if = Option::is_none)]
     nni_tolerance: Option<f64>,
-    /// Gain in log-likelihood below which the NNI rounds stop (`--nni-epsilon`). Default: 10.
+    /// Log-likelihood epsilon for local branch-length optimization during NNI moves (`--nni-epsilon`). Default: 10.
     #[schemars(extend("exclusiveMinimum" = 0.0))]
     #[deser(skip_serializing_if = Option::is_none)]
     nni_epsilon: Option<f64>,
@@ -390,11 +396,12 @@ pub enum RaxmlNgTopology {
   Classic,
   /// NNI moves only (`nni`).
   Nni {
-    /// Relative likelihood tolerance of the NNI moves (`--nni-tolerance`). Default: 1.0.
+    /// Log-likelihood gain threshold for continuing NNI rounds after the first 10 rounds, while interchanges continue
+    /// (`--nni-tolerance`). Default: 1.0.
     #[schemars(extend("exclusiveMinimum" = 0.0))]
     #[deser(skip_serializing_if = Option::is_none)]
     tolerance: Option<f64>,
-    /// Gain in log-likelihood below which the NNI rounds stop (`--nni-epsilon`). Default: 10.
+    /// Log-likelihood epsilon for local branch-length optimization during NNI moves (`--nni-epsilon`). Default: 10.
     #[schemars(extend("exclusiveMinimum" = 0.0))]
     #[deser(skip_serializing_if = Option::is_none)]
     epsilon: Option<f64>,
@@ -439,8 +446,8 @@ impl RaxmlNgTopology {
     };
     chain!(
       flag("--opt-topology", Some(keyword)),
-      flag("--nni-tolerance", tolerance),
-      flag("--nni-epsilon", epsilon),
+      flag("--nni-tolerance", tolerance.map(format_real)),
+      flag("--nni-epsilon", epsilon.map(format_real)),
     )
     .collect_vec()
   }
@@ -458,9 +465,9 @@ pub enum RaxmlNgStopRule {
   Kh,
   /// Kishino-Hasegawa test with multiple-testing correction.
   KhMult,
-  /// Shimodaira-Hasegawa test with RELL resampling.
+  /// Sampling-noise stopping criterion with RELL resampling.
   SnRell,
-  /// Shimodaira-Hasegawa test with a normal approximation.
+  /// Sampling-noise stopping criterion with a normal approximation.
   SnNormal,
 }
 
@@ -469,7 +476,8 @@ pub enum RaxmlNgStopRule {
 #[schemars(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 #[deser(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum RaxmlNgStartTrees {
-  /// The count that the difficulty prediction gives (`auto`), or 10 random and 10 parsimony trees without one.
+  /// The count that the difficulty prediction gives (`auto`), or 10 random and 10 parsimony trees without prediction
+  /// (including when combined explicitly with `fast` unless `topology` is `adaptive-fast`).
   #[default]
   Auto,
   /// Given numbers of random and parsimony trees (`rand{n},pars{n}`).
@@ -567,16 +575,16 @@ impl RaxmlNgSprRadius {
   }
 }
 
-/// Relative likelihood cutoff of the subtrees of the SPR moves of RAxML-NG.
+/// Subtree descent cutoff of the SPR moves of RAxML-NG.
 #[derive(Clone, Copy, Debug, PartialEq, JsonSchema, Serialize, Deserialize)]
 #[schemars(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 #[deser(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum RaxmlNgSprCutoff {
   /// No cutoff (`--spr-cutoff off`).
   Off,
-  /// A fixed cutoff (`--spr-cutoff`).
+  /// Cutoff multiplier (`--spr-cutoff`).
   Fixed {
-    /// Relative likelihood below which the search stops descending into a subtree.
+    /// Multiplier of the mean log-likelihood decrease beyond which SPR stops descending into a subtree.
     #[schemars(extend("exclusiveMinimum" = 0.0))]
     cutoff: f64,
   },
@@ -593,7 +601,7 @@ impl RaxmlNgSprCutoff {
   fn value(self) -> String {
     match self {
       Self::Off => o!("off"),
-      Self::Fixed { cutoff } => cutoff.to_string(),
+      Self::Fixed { cutoff } => format_real(cutoff),
     }
   }
 }

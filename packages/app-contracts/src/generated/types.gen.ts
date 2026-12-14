@@ -3439,9 +3439,10 @@ export type RaxmlNgArgs = {
    */
   stop_rule?: RaxmlNgStopRule;
   /**
-   * Start trees (`--tree`). Default: the count that the difficulty prediction gives, which runs unless `fast` or the
-   * `simplified` topology search turns it off. Without it, RAxML-NG starts from 10 random and 10 parsimony trees, and
-   * `fast` from 1 parsimony tree.
+   * Start trees (`--tree`). Default when omitted: the count that the difficulty prediction gives, or 10 random and
+   * 10 parsimony trees without prediction; when `fast` is on and `start_trees` is omitted, RAxML-NG starts from 1
+   * parsimony tree (`pars{1}`). Passing `auto` explicitly with `fast` overrides `pars{1}` with `--tree auto` and
+   * falls back to 10 random and 10 parsimony trees unless `topology` is `adaptive-fast`.
    */
   start_trees?: RaxmlNgStartTrees;
   /**
@@ -3473,7 +3474,8 @@ export type RaxmlNgArgs = {
    */
   spr_radius?: RaxmlNgSprRadius;
   /**
-   * Relative likelihood below which the search stops descending into subtrees (`--spr-cutoff`). Default: 1.0.
+   * Multiplier of the mean log-likelihood decrease for stopping SPR descent into subtrees (`--spr-cutoff`).
+   * Default: 1.0.
    */
   spr_cutoff?: RaxmlNgSprCutoff;
   /**
@@ -3648,7 +3650,7 @@ export type RaxmlNgSprRadius = ({
 } & RaxmlNgSprRadiusFixed);
 
 /**
- * Relative likelihood cutoff of the subtrees of the SPR moves of RAxML-NG.
+ * Subtree descent cutoff of the SPR moves of RAxML-NG.
  */
 export type RaxmlNgSprCutoff = ({
   kind: 'off';
@@ -3715,9 +3717,10 @@ export type Raxml8Args = {
    */
   rates?: Raxml8Rates;
   /**
-   * Run the final optimization of the search (`-F` when off). The search under CAT ends with a GAMMA optimization
-   * stage; without the final optimization the result is the tree of the run with the best CAT likelihood and has no
-   * branch lengths.
+   * Run the final optimization of the search (`-F` when off). In `rapid-hill-climbing`,
+   * `rapid-hill-climbing-no-cutoff`, and `random-order`, CAT searches end with a GAMMA optimization stage unless
+   * this is off; when off, the result is the best run's tree without branch lengths and without `outgroup`
+   * orientation. `thorough-spr` and `experimental-e`/`experimental-f` have no CAT-to-GAMMA stage.
    */
   final_optimization?: boolean;
   /**
@@ -3768,7 +3771,9 @@ export type Raxml8Args = {
    */
   undetermined_sequences?: Raxml8Undetermined;
   /**
-   * Samples that RAxML 8 draws the tree from (`-o`). Empty: none.
+   * Samples that RAxML 8 draws the tree from (`-o`). Ignored by `experimental-e`, `experimental-f`, and when
+   * `final_optimization` is off in `rapid-hill-climbing`, `rapid-hill-climbing-no-cutoff`, or `random-order`. Empty:
+   * none.
    */
   outgroup?: Array<string>;
 };
@@ -7483,12 +7488,12 @@ export type RaxmlNgRatesFreeRate = {
    */
   categories?: number;
   /**
-   * Fixed rate of each category (`+R4{r1/r2/r3/r4}{...}`). Empty with empty weights: RAxML-NG estimates the rates
-   * and the weights.
+   * Fixed rate of each category (`+R4{r1/r2/r3/r4}`). Empty with empty weights: RAxML-NG estimates both.
    */
   rates?: Array<number>;
   /**
-   * Fixed weight of each category (`+R4{...}{w1/w2/w3/w4}`).
+   * Fixed weight of each category (`+R4{...}{w1/w2/w3/w4}`). Empty with fixed rates: RAxML-NG uses equal weights;
+   * requires `rates`.
    */
   weights?: Array<number>;
   kind: 'free-rate';
@@ -7557,11 +7562,12 @@ export type RaxmlNgTopologyAdaptive = {
  */
 export type RaxmlNgTopologyAdaptiveFast = {
   /**
-   * Relative likelihood tolerance of the NNI moves (`--nni-tolerance`). Default: 1.0.
+   * Log-likelihood gain threshold for continuing NNI rounds after the first 10 rounds, while interchanges continue
+   * (`--nni-tolerance`). Default: 1.0.
    */
   nni_tolerance?: number;
   /**
-   * Gain in log-likelihood below which the NNI rounds stop (`--nni-epsilon`). Default: 10.
+   * Log-likelihood epsilon for local branch-length optimization during NNI moves (`--nni-epsilon`). Default: 10.
    */
   nni_epsilon?: number;
   kind: 'adaptive-fast';
@@ -7586,11 +7592,12 @@ export type RaxmlNgTopologyClassic = {
  */
 export type RaxmlNgTopologyNni = {
   /**
-   * Relative likelihood tolerance of the NNI moves (`--nni-tolerance`). Default: 1.0.
+   * Log-likelihood gain threshold for continuing NNI rounds after the first 10 rounds, while interchanges continue
+   * (`--nni-tolerance`). Default: 1.0.
    */
   tolerance?: number;
   /**
-   * Gain in log-likelihood below which the NNI rounds stop (`--nni-epsilon`). Default: 10.
+   * Log-likelihood epsilon for local branch-length optimization during NNI moves (`--nni-epsilon`). Default: 10.
    */
   epsilon?: number;
   kind: 'nni';
@@ -7612,7 +7619,8 @@ export type RaxmlNgTopologyNone = {
 };
 
 /**
- * The count that the difficulty prediction gives (`auto`), or 10 random and 10 parsimony trees without one.
+ * The count that the difficulty prediction gives (`auto`), or 10 random and 10 parsimony trees without prediction
+ * (including when combined explicitly with `fast` unless `topology` is `adaptive-fast`).
  */
 export type RaxmlNgStartTreesAuto = {
   kind: 'auto';
@@ -7659,11 +7667,11 @@ export type RaxmlNgSprCutoffOff = {
 };
 
 /**
- * A fixed cutoff (`--spr-cutoff`).
+ * Cutoff multiplier (`--spr-cutoff`).
  */
 export type RaxmlNgSprCutoffFixed = {
   /**
-   * Relative likelihood below which the search stops descending into a subtree.
+   * Multiplier of the mean log-likelihood decrease beyond which SPR stops descending into a subtree.
    */
   cutoff: number;
   kind: 'fixed';

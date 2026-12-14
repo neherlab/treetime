@@ -1,5 +1,5 @@
 use crate::build::library_params::input::{
-  LIBRARY_COUNT_MAX, check_below, check_count, check_finite, check_range, check_values_above,
+  LIBRARY_COUNT_MAX, check_below, check_count, check_finite, check_range, check_values_above, format_real, format_reals,
 };
 use crate::build::library_params::model::{DnaSubstitution, RATE_CATEGORIES_MAX, RATE_CATEGORIES_MIN};
 use crate::build::params::{InvalidBuildParam, check_above, check_min};
@@ -122,7 +122,7 @@ impl RaxmlNgFrequencies {
       Self::Default => None,
       Self::Counted => Some(o!("+FC")),
       Self::Estimated => Some(o!("+FO")),
-      Self::Fixed(values) => Some(format!("+FU{{{}}}", values.to_vec().iter().join("/"))),
+      Self::Fixed(values) => Some(format!("+FU{{{}}}", format_reals(&values.to_vec()))),
     }
   }
 }
@@ -192,7 +192,7 @@ impl RaxmlNgInvariableSites {
       Self::None => None,
       Self::Estimated => Some(o!("+I")),
       Self::Empirical => Some(o!("+IC")),
-      Self::Fixed { proportion } => Some(format!("+IU{{{proportion}}}")),
+      Self::Fixed { proportion } => Some(format!("+IU{{{}}}", format_real(proportion))),
     }
   }
 }
@@ -254,7 +254,7 @@ impl RaxmlNgRates {
       }) => Some(
         chain!(
           [format!("+G{categories}{}", mode.suffix())],
-          alpha.map(|alpha| format!("{{{alpha}}}"))
+          alpha.map(|alpha| format!("{{{}}}", format_real(alpha)))
         )
         .join(""),
       ),
@@ -263,8 +263,12 @@ impl RaxmlNgRates {
         rates,
         weights,
       }) => {
-        let values = (!rates.is_empty() || !weights.is_empty())
-          .then(|| format!("{{{}}}{{{}}}", rates.iter().join("/"), weights.iter().join("/")));
+        let values = match (rates.is_empty(), weights.is_empty()) {
+          (true, true) => None,
+          (false, true) => Some(format!("{{{}}}", format_reals(rates))),
+          (false, false) => Some(format!("{{{}}}{{{}}}", format_reals(rates), format_reals(weights))),
+          (true, false) => Some(format!("{{}}{{{}}}", format_reals(weights))),
+        };
         Some(chain!([format!("+R{categories}")], values).join(""))
       },
     }
@@ -317,11 +321,11 @@ pub struct RaxmlNgFreeRate {
   #[default = 4]
   #[schemars(range(min = RATE_CATEGORIES_MIN, max = RATE_CATEGORIES_MAX))]
   pub categories: usize,
-  /// Fixed rate of each category (`+R4{r1/r2/r3/r4}{...}`). Empty with empty weights: RAxML-NG estimates the rates
-  /// and the weights.
+  /// Fixed rate of each category (`+R4{r1/r2/r3/r4}`). Empty with empty weights: RAxML-NG estimates both.
   #[schemars(inner(range(min = f64::MIN_POSITIVE)))]
   pub rates: Vec<f64>,
-  /// Fixed weight of each category (`+R4{...}{w1/w2/w3/w4}`).
+  /// Fixed weight of each category (`+R4{...}{w1/w2/w3/w4}`). Empty with fixed rates: RAxML-NG uses equal weights;
+  /// requires `rates`.
   #[schemars(inner(range(min = f64::MIN_POSITIVE)))]
   pub weights: Vec<f64>,
 }
@@ -395,5 +399,5 @@ pub struct RaxmlNgStamatakisCounts {
 }
 
 fn braced(values: &[f64]) -> Option<String> {
-  (!values.is_empty()).then(|| format!("{{{}}}", values.iter().join("/")))
+  (!values.is_empty()).then(|| format!("{{{}}}", format_reals(values)))
 }

@@ -33,9 +33,10 @@ pub struct Raxml8Params {
   pub rate_optimizer: Raxml8RateOptimizer,
   /// Rate variation across sites (`-m` with `-c`).
   pub rates: Raxml8Rates,
-  /// Run the final optimization of the search (`-F` when off). The search under CAT ends with a GAMMA optimization
-  /// stage; without the final optimization the result is the tree of the run with the best CAT likelihood and has no
-  /// branch lengths.
+  /// Run the final optimization of the search (`-F` when off). In `rapid-hill-climbing`,
+  /// `rapid-hill-climbing-no-cutoff`, and `random-order`, CAT searches end with a GAMMA optimization stage unless
+  /// this is off; when off, the result is the best run's tree without branch lengths and without `outgroup`
+  /// orientation. `thorough-spr` and `experimental-e`/`experimental-f` have no CAT-to-GAMMA stage.
   #[default = true]
   pub final_optimization: bool,
   /// Rate heterogeneity of the CAT model (`-V` when off). Only the CAT rates accept it off.
@@ -67,7 +68,9 @@ pub struct Raxml8Params {
   /// Sequences that consist entirely of undetermined values (`-O`). RAxML 8 rejects them by default; the default
   /// here is `keep`.
   pub undetermined_sequences: Raxml8Undetermined,
-  /// Samples that RAxML 8 draws the tree from (`-o`). Empty: none.
+  /// Samples that RAxML 8 draws the tree from (`-o`). Ignored by `experimental-e`, `experimental-f`, and when
+  /// `final_optimization` is off in `rapid-hill-climbing`, `rapid-hill-climbing-no-cutoff`, or `random-order`. Empty:
+  /// none.
   pub outgroup: Vec<String>,
 }
 
@@ -152,9 +155,10 @@ pub struct Raxml8Args {
   pub rate_optimizer: Option<Raxml8RateOptimizer>,
   /// Rate variation across sites (`-m` with `-c`).
   pub rates: Option<Raxml8Rates>,
-  /// Run the final optimization of the search (`-F` when off). The search under CAT ends with a GAMMA optimization
-  /// stage; without the final optimization the result is the tree of the run with the best CAT likelihood and has no
-  /// branch lengths.
+  /// Run the final optimization of the search (`-F` when off). In `rapid-hill-climbing`,
+  /// `rapid-hill-climbing-no-cutoff`, and `random-order`, CAT searches end with a GAMMA optimization stage unless
+  /// this is off; when off, the result is the best run's tree without branch lengths and without `outgroup`
+  /// orientation. `thorough-spr` and `experimental-e`/`experimental-f` have no CAT-to-GAMMA stage.
   pub final_optimization: Option<bool>,
   /// Rate heterogeneity of the CAT model (`-V` when off). Only the CAT rates accept it off.
   pub rate_heterogeneity: Option<bool>,
@@ -182,7 +186,9 @@ pub struct Raxml8Args {
   /// Sequences that consist entirely of undetermined values (`-O`). RAxML 8 rejects them by default; the default
   /// here is `keep`.
   pub undetermined_sequences: Option<Raxml8Undetermined>,
-  /// Samples that RAxML 8 draws the tree from (`-o`). Empty: none.
+  /// Samples that RAxML 8 draws the tree from (`-o`). Ignored by `experimental-e`, `experimental-f`, and when
+  /// `final_optimization` is off in `rapid-hill-climbing`, `rapid-hill-climbing-no-cutoff`, or `random-order`. Empty:
+  /// none.
   pub outgroup: Option<Vec<String>>,
 }
 
@@ -285,11 +291,13 @@ pub enum Raxml8Search {
   RapidHillClimbingNoCutoff,
   /// Rapid hill climbing with the subtrees in random order (`-f t`).
   RandomOrder,
-  /// Thorough SPR optimization of one start tree (`-f T`).
+  /// Thorough SPR optimization of one start tree (`-f T`). Optimizes directly in the selected rate model with no
+  /// CAT-to-GAMMA stage.
   ThoroughSpr,
-  /// Fast search (`-f E`). Experimental; the tree has no branch lengths.
+  /// Fast search (`-f E`). Experimental; no CAT-to-GAMMA stage, no branch lengths, and ignores `outgroup`.
   ExperimentalE,
-  /// Fast search with more SPR moves (`-f F`). Experimental; the tree has no branch lengths.
+  /// Fast search with more SPR moves (`-f F`). Experimental; no CAT-to-GAMMA stage, no branch lengths, and ignores
+  /// `outgroup`.
   ExperimentalF,
   /// Only the randomized stepwise-addition parsimony tree with its parsimony SPR moves (`-y`). The tree has no
   /// branch lengths.
