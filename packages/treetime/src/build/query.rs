@@ -136,7 +136,7 @@ impl Query {
 
 /// The canonical states of an observed character, or none for an unknown or gap character or one without a canonical
 /// state
-fn observed_states(state: AsciiChar, alphabet: &Alphabet) -> Option<StateSet> {
+pub(crate) fn observed_states(state: AsciiChar, alphabet: &Alphabet) -> Option<StateSet> {
   (!alphabet.is_unknown(state) && !alphabet.is_gap(state))
     .then(|| alphabet.canonical_states(state).ok())
     .flatten()

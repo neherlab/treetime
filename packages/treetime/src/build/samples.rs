@@ -1,11 +1,11 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::build::error::TreeBuildError;
-use crate::build::query::Query;
+use crate::build::query::{Query, observed_states};
 use crate::cancel::Cancel;
 use crate::make_error;
 use crate::seq::alignment::common_length;
 use eyre::Report;
-use itertools::Itertools;
+use itertools::{Itertools, izip};
 use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 use std::borrow::Borrow;
 use std::cmp::Reverse;
@@ -31,7 +31,8 @@ pub struct Samples {
 impl Samples {
   /// Encode the records of an alignment as they arrive. The seeds are the most complete of the first records, and
   /// the reference is their Fitch root: at each site the state most of them share, the first canonical state in a
-  /// tie, and the consensus of the first records where no seed has a canonical state.
+  /// tie. Where no seed has a canonical state, the first chunk of records that observes the site sets it to the state
+  /// most of them allow. Every query encoded before is missing at that site, so the change leaves them as they are.
   pub fn encode<S: Borrow<Seq> + Sync>(
     records: impl IntoIterator<Item = Result<(String, S), Report>>,
     alphabet: &Alphabet,
@@ -45,14 +46,18 @@ impl Samples {
     let first = (first_name.clone(), first_seq.borrow().clone());
     check_length(&first, &pool)?;
     let seeds = choose_seeds(&pool, alphabet);
-    let reference = seed_reference(&pool, &seeds, alphabet)?;
+    let seed_seqs = seeds.iter().map(|&index| pool[index].1.borrow()).collect_vec();
+    let reference = consensus(seed_seqs.iter().copied(), alphabet)?;
+    let mut unobserved = (0..reference.len())
+      .filter(|&pos| !seed_seqs.iter().any(|seq| alphabet.is_canonical(seq[pos])))
+      .collect_vec();
     let mut samples = Self {
       names: vec![],
       reference,
       queries: vec![],
       seeds,
     };
-    samples.push(pool, alphabet);
+    samples.push(pool, &mut unobserved, alphabet);
     loop {
       cancel.check()?;
       let chunk: Vec<(String, S)> = records.by_ref().take(SEED_POOL).try_collect()?;
@@ -60,7 +65,7 @@ impl Samples {
         break;
       }
       check_length(&first, &chunk)?;
-      samples.push(chunk, alphabet);
+      samples.push(chunk, &mut unobserved, alphabet);
     }
     Ok(samples)
   }
@@ -77,7 +82,29 @@ impl Samples {
     &self.names
   }
 
-  fn push<S: Borrow<Seq> + Sync>(&mut self, chunk: Vec<(String, S)>, alphabet: &Alphabet) {
+  /// Encode `chunk`, after setting the reference at the sites of `unobserved` that the chunk observes
+  fn push<S: Borrow<Seq> + Sync>(&mut self, chunk: Vec<(String, S)>, unobserved: &mut Vec<usize>, alphabet: &Alphabet) {
+    let canonical = alphabet.canonical().collect_vec();
+    unobserved.retain(|&pos| {
+      let mut counts = vec![0_usize; canonical.len()];
+      for (_, seq) in &chunk {
+        if let Some(states) = observed_states(seq.borrow()[pos], alphabet) {
+          for (count, &state) in izip!(&mut counts, &canonical) {
+            *count += usize::from(states.contains(state));
+          }
+        }
+      }
+      let Some((index, _)) = counts
+        .iter()
+        .enumerate()
+        .filter(|&(_, &count)| count > 0)
+        .min_by_key(|&(index, &count)| (Reverse(count), index))
+      else {
+        return true;
+      };
+      self.reference[pos] = canonical[index];
+      false
+    });
     let queries: Vec<Query> = chunk
       .par_iter()
       .map(|(_, seq)| Query::from_seq(seq.borrow(), &self.reference, alphabet))
@@ -106,18 +133,6 @@ fn choose_seeds<S: Borrow<Seq> + Sync>(pool: &[(String, S)], alphabet: &Alphabet
     .take(N_SEEDS)
     .sorted()
     .collect()
-}
-
-fn seed_reference<S: Borrow<Seq>>(pool: &[(String, S)], seeds: &[usize], alphabet: &Alphabet) -> Result<Seq, Report> {
-  let seed_seqs = seeds.iter().map(|&index| pool[index].1.borrow()).collect_vec();
-  let mut reference = consensus(seed_seqs.iter().copied(), alphabet)?;
-  let fallback = consensus(pool.iter().map(|(_, seq)| seq.borrow()), alphabet)?;
-  for (pos, state) in reference.iter_mut().enumerate() {
-    if !seed_seqs.iter().any(|seq| alphabet.is_canonical(seq[pos])) {
-      *state = fallback[pos];
-    }
-  }
-  Ok(reference)
 }
 
 /// The most common canonical state of each site of `seqs`, the first canonical state in a tie or where no sequence
