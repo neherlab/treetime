@@ -350,8 +350,7 @@ mod tests {
                 let parent = &sparse.node_states[&parent_key];
                 let schedule = GraphSchedule::new(&self.graph)?;
                 let parent_sequence = fitch_sequence(&sparse.partition, &schedule, &sparse.node_states, parent_key)?;
-                sparse.node_states[&key]
-                  .sequence
+                fitch_sequence(&sparse.partition, &schedule, &sparse.node_states, key)?
                   .iter()
                   .positions(|&c| c == unknown)
                   .map(|pos| -> Result<_, Report> {
