@@ -15,7 +15,7 @@ use eyre::Report;
 use itertools::Itertools;
 use maplit::btreemap;
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
@@ -192,18 +192,12 @@ fn fitch_backward_internal_node(
   length: usize,
   children: &[(&FitchSeqInfo, &SparseEdgeObs)],
 ) -> FitchNodeData {
-  let child_non_chars: Vec<&Vec<(usize, usize)>> = children.iter().map(|(c, _)| &c.non_char).collect_vec();
-  let child_gaps: Vec<&Vec<(usize, usize)>> = children.iter().map(|(c, _)| &c.gaps).collect_vec();
-
-  let ranges = compute_node_ranges(&child_non_chars, &child_gaps);
-  let unknown = ranges.unknown;
-
-  let child_unknown: Vec<&Vec<(usize, usize)>> = children.iter().map(|(c, _)| &c.unknown).collect_vec();
-  let child_variable_indels: Vec<&_> = children.iter().map(|(c, _)| &c.fitch.variable_indel).collect_vec();
-
-  let indels_bw = resolve_indels_backward(&child_gaps, &child_unknown, &child_variable_indels, length);
-
-  let non_char = range_union(&[ranges.non_char, indels_bw.resolved_gaps.clone()]);
+  let BackwardRanges {
+    unknown,
+    gaps,
+    non_char,
+    variable_indel,
+  } = backward_ranges(&children.iter().map(|(child, _)| *child).collect_vec(), length);
 
   let mut sequence = seq![FILL_CHAR; length];
   for r in &non_char {
@@ -215,17 +209,39 @@ fn fitch_backward_internal_node(
 
   FitchNodeData {
     seq: FitchSeqInfo {
-      gaps: indels_bw.resolved_gaps,
+      gaps,
       unknown,
       non_char,
       fitch: FitchSeqDistribution {
         variable,
-        variable_indel: indels_bw.variable_indel,
+        variable_indel,
         chosen_state: btreemap! {},
       },
       sequence,
       composition: Composition::new(alphabet),
     },
+  }
+}
+
+pub(crate) struct BackwardRanges {
+  pub(crate) unknown: Vec<(usize, usize)>,
+  pub(crate) gaps: Vec<(usize, usize)>,
+  pub(crate) non_char: Vec<(usize, usize)>,
+  pub(crate) variable_indel: BTreeSet<(usize, usize)>,
+}
+
+pub(crate) fn backward_ranges(children: &[&FitchSeqInfo], length: usize) -> BackwardRanges {
+  let child_non_chars = children.iter().map(|child| &child.non_char).collect_vec();
+  let child_gaps = children.iter().map(|child| &child.gaps).collect_vec();
+  let child_unknown = children.iter().map(|child| &child.unknown).collect_vec();
+  let child_variable_indels = children.iter().map(|child| &child.fitch.variable_indel).collect_vec();
+  let ranges = compute_node_ranges(&child_non_chars, &child_gaps);
+  let indels = resolve_indels_backward(&child_gaps, &child_unknown, &child_variable_indels, length);
+  BackwardRanges {
+    unknown: ranges.unknown,
+    non_char: range_union(&[ranges.non_char, indels.resolved_gaps.clone()]),
+    gaps: indels.resolved_gaps,
+    variable_indel: indels.variable_indel,
   }
 }
 
