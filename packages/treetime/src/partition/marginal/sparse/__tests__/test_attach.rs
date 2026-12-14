@@ -6,8 +6,9 @@ mod tests {
   use crate::optimize::likelihood::evaluate_partitions_log_lh_only;
   use crate::partition::marginal::reconstruction::SparseReconstruction;
   use crate::partition::marginal::sparse::attach::{
-    AttachLengths, KeyedMessage, KeyedSiteTable, edge_key_changes, outside_message,
+    AttachLengths, KeyedMessage, KeyedSiteTable, edge_event_ranges, outside_message, states_at,
   };
+  use crate::partition::marginal::sparse::path_states::PathStates;
   use crate::partition::marginal::sparse::walk::{Regraft, WalkParams, apply_regraft, regraft_scores};
   use crate::test_utils::{NUC_ALPHABET, make_nonuniform_gtr, run_sparse_marginal, sparse_log_lh_accuracy};
   use eyre::Report;
@@ -18,6 +19,7 @@ mod tests {
   use treetime_graph::key_map::EdgeMap;
   use treetime_graph::node::GraphNodeKey;
   use treetime_graph::node_names::NodeNames;
+  use treetime_graph::schedule::GraphSchedule;
   use treetime_io::fasta::fasta_read;
   use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_primitives::AlignmentRecord;
@@ -97,7 +99,7 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
-  fn test_edge_key_changes_hold_every_difference_of_the_end_sequences(
+  fn test_edge_event_ranges_hold_every_difference_of_the_end_sequences(
     #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
   ) -> Result<(), Report> {
     let tree = Tree::new(TREE, case)?;
@@ -109,8 +111,8 @@ mod tests {
       let parent_sequence = &sequences[&parent];
       let child_sequence = &sequences[&child];
       let expected = (0..child_sequence.len()).filter(|&pos| parent_sequence[pos] != child_sequence[pos]).collect_vec();
-      let changes = edge_key_changes(&reconstruction.partition, &tree.graph, edge)?;
-      let actual = expected.iter().copied().filter(|pos| changes.binary_search(pos).is_ok()).collect_vec();
+      let ranges = edge_event_ranges(&reconstruction.partition, &tree.graph, edge)?;
+      let actual = expected.iter().copied().filter(|&pos| ranges.iter().any(|&(start, end)| (start..end).contains(&pos))).collect_vec();
       assert_eq!(expected, actual, "edge into {}", &tree.names[child]);
     }
     Ok(())
@@ -241,20 +243,20 @@ mod tests {
     let (expected_at_start, reconstruction) = run_sparse_marginal(&tree.graph, &tree.branch_lengths, &tree.names, &tree.aln, make_nonuniform_gtr()?)?;
     let accuracy = sparse_log_lh_accuracy(tree.aln.iter().map(|record| &record.seq), &NUC_ALPHABET);
     let gtr = make_nonuniform_gtr()?;
-    let sequences = reconstruction.fitch_sequences(&tree.graph)?;
+    let schedule = GraphSchedule::new(&tree.graph)?;
+    let states = PathStates::new(&reconstruction.partition, &schedule, &reconstruction.node_states)?;
 
     for edge in tree.graph.get_edges().map(|edge| edge.key()) {
       let (parent, child) = tree.graph.edge_endpoints(edge)?;
       let backward = &reconstruction.edges.backward[&edge];
-      let outside = outside_message(&reconstruction, &tree.graph, edge, &sequences[&parent])?;
-      let changes = edge_key_changes(&reconstruction.partition, &tree.graph, edge)?;
-      let frame = &sequences[&child];
+      let outside = outside_message(&reconstruction, &tree.graph, edge, &states.node(parent))?;
+      let key = states_at(&states.node(parent), &edge_event_ranges(&reconstruction.partition, &tree.graph, edge)?);
       let table = KeyedSiteTable::new(
-        frame,
+        &states.node(child),
         &reconstruction.partition.obs_nodes[&child],
         &[
-          KeyedMessage { message: &outside, key: &sequences[&parent], changes: &changes, no_data: &backward.child_no_data },
-          KeyedMessage { message: &backward.msg_to_parent, key: frame, changes: &[], no_data: &backward.child_no_data },
+          KeyedMessage { message: &outside, key: &key, no_data: &backward.child_no_data },
+          KeyedMessage { message: &backward.msg_to_parent, key: &[], no_data: &backward.child_no_data },
         ],
         &reconstruction.partition.alphabet,
       )?;

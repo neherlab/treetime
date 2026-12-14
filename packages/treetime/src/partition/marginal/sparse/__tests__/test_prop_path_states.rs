@@ -28,7 +28,7 @@ mod tests {
     use crate::partition::marginal::sparse::message::count_states;
     use crate::partition::marginal::sparse::path_states::{NodeSeq, PathStates};
     use crate::partition::marginal::sparse::reconstruct::mark_unknown;
-    use crate::partition::marginal::sparse::sequences::fitch_node_sequences;
+    use crate::test_utils::fitch_node_sequences;
     use crate::test_utils::{BuiltPartitions, built_partitions};
     use eyre::Report;
     use itertools::Itertools;
