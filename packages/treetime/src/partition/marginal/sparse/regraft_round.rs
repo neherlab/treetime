@@ -66,7 +66,7 @@ fn best_move(
   }
   let (parent, subtree_root) = graph.edge_endpoints(pruned)?;
   let (target_parent, target_child) = graph.edge_endpoints(best.edge)?;
-  let mut footprint = path_nodes(graph, parent, target_child)?;
+  let (mut footprint, _) = path_nodes(graph, parent, target_child)?;
   footprint.extend(neighbours(graph, parent)?);
   footprint.insert(target_parent);
   footprint.insert(subtree_root);
@@ -129,7 +129,11 @@ fn touches_subtree(graph: &Graph, nodes: &BTreeSet<GraphNodeKey>, subtree_root: 
   Ok(false)
 }
 
-fn path_nodes(graph: &Graph, a: GraphNodeKey, b: GraphNodeKey) -> Result<BTreeSet<GraphNodeKey>, Report> {
+pub(crate) fn path_nodes(
+  graph: &Graph,
+  a: GraphNodeKey,
+  b: GraphNodeKey,
+) -> Result<(BTreeSet<GraphNodeKey>, GraphNodeKey), Report> {
   let from_a = ancestors(graph, a)?;
   let from_b = ancestors(graph, b)?;
   let shared: BTreeSet<GraphNodeKey> = from_a.iter().copied().collect::<BTreeSet<_>>();
@@ -140,7 +144,7 @@ fn path_nodes(graph: &Graph, a: GraphNodeKey, b: GraphNodeKey) -> Result<BTreeSe
   let top = from_b[meet];
   let mut path: BTreeSet<GraphNodeKey> = from_b[..=meet].iter().copied().collect();
   path.extend(from_a.iter().copied().take_while(|&node| node != top));
-  Ok(path)
+  Ok((path, top))
 }
 
 fn neighbours(graph: &Graph, node: GraphNodeKey) -> Result<Vec<GraphNodeKey>, Report> {
