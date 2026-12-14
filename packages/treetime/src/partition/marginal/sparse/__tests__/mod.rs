@@ -5,5 +5,6 @@ mod test_missing_data;
 mod test_mutations;
 mod test_node_sequence;
 mod test_partition_marginal_sparse;
+mod test_prop_path_states;
 mod test_reroot;
 mod test_root_polytomy;
