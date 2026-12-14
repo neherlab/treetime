@@ -259,8 +259,19 @@ pub(crate) fn count_states(
   ranges: &[(usize, usize)],
   listed: &[usize],
 ) -> SmallVec<[usize; INLINE_STATES]> {
+  let mut counts: SmallVec<[usize; INLINE_STATES]> = smallvec![0; alphabet.n_canonical()];
+  add_state_counts(alphabet, &mut counts, ranges, listed, |pos| sequence[pos]);
+  counts
+}
+
+pub(crate) fn add_state_counts(
+  alphabet: &Alphabet,
+  counts: &mut [usize],
+  ranges: &[(usize, usize)],
+  listed: &[usize],
+  state_at: impl Fn(usize) -> AsciiChar,
+) {
   let canonical: SmallVec<[AsciiChar; INLINE_STATES]> = alphabet.canonical().collect();
-  let mut counts: SmallVec<[usize; INLINE_STATES]> = smallvec![0; canonical.len()];
   for &(start, end) in ranges {
     let first_listed = listed.partition_point(|&pos| pos < start);
     let mut listed = listed[first_listed..]
@@ -272,12 +283,11 @@ pub(crate) fn count_states(
       if listed.next_if_eq(&pos).is_some() {
         continue;
       }
-      if let Some(index) = canonical.iter().position(|&state| state == sequence[pos]) {
+      if let Some(index) = canonical.iter().position(|&state| state == state_at(pos)) {
         counts[index] += 1;
       }
     }
   }
-  counts
 }
 
 pub(crate) fn propagate_raw(exp_qt: &Array2<f64>, seq_dis: &SparseSeqDistribution) -> SparseSeqDistribution {

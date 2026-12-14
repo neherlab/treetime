@@ -5,6 +5,7 @@ use crate::partition::storage::sparse::{SiteProfile, VarPos};
 use itertools::{EitherOrBoth, Itertools};
 use ndarray::{Array1, aview1};
 use treetime_primitives::{AsciiChar, Seq};
+use treetime_utils::interval::range::range_contains;
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct GloballyMissing {
@@ -23,8 +24,7 @@ impl GloballyMissing {
   }
 
   pub(crate) fn contains(&self, pos: usize) -> bool {
-    let index = self.ranges.partition_point(|&(_, end)| end <= pos);
-    self.ranges.get(index).is_some_and(|&(start, _)| start <= pos)
+    range_contains(&self.ranges, pos)
   }
 
   pub(crate) fn get(&self, pos: usize) -> Option<VarPos<'_>> {

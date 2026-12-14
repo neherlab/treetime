@@ -3,6 +3,7 @@ use crate::seq::find_char_ranges::find_letter_ranges_by;
 use itertools::{EitherOrBoth, Itertools, izip};
 use std::mem;
 use treetime_primitives::{AsciiChar, Seq, StateSet};
+use treetime_utils::interval::range::range_contains;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Query {
@@ -69,8 +70,7 @@ impl Query {
   }
 
   pub(crate) fn is_missing(&self, pos: usize) -> bool {
-    let index = self.missing.partition_point(|&(_, end)| end <= pos);
-    self.missing.get(index).is_some_and(|&(start, _)| start <= pos)
+    range_contains(&self.missing, pos)
   }
 
   pub(crate) fn states(&self, pos: usize, reference: &Seq) -> Option<StateSet> {

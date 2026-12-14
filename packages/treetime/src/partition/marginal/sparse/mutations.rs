@@ -16,6 +16,7 @@ use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_primitives::{AsciiChar, Seq};
+use treetime_utils::interval::range::range_contains;
 
 const COMPARED_BLOCK_LEN: usize = 64;
 
@@ -201,12 +202,7 @@ impl LeafImputation<'_> {
     let Some(down) = &self.impute else {
       return state;
     };
-    let visits = usize::from(sorted_ranges_contain(&node_obs.unknown, pos)) + usize::from(ambiguous.is_some());
+    let visits = usize::from(range_contains(&node_obs.unknown, pos)) + usize::from(ambiguous.is_some());
     (0..visits).fold(state, |state, _| impute_state(state, pos, down, alphabet))
   }
-}
-
-fn sorted_ranges_contain(ranges: &[(usize, usize)], pos: usize) -> bool {
-  let index = ranges.partition_point(|&(_, end)| end <= pos);
-  ranges.get(index).is_some_and(|&(start, _)| start <= pos)
 }

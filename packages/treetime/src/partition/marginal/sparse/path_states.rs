@@ -1,6 +1,6 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::make_internal_report;
-use crate::partition::marginal::sparse::message::count_states;
+use crate::partition::marginal::sparse::message::{add_state_counts, count_states};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::storage::sparse::{INLINE_STATES, SparseNodeState};
 use crate::seq::indel::InDel;
@@ -289,18 +289,10 @@ impl NodeSeq for PathSeq<'_, '_> {
         None => count_states(alphabet, &states.explicit[&base], &remaining, listed),
       },
     };
-    let canonical: SmallVec<[AsciiChar; INLINE_STATES]> = alphabet.canonical().collect();
     for ((start, end), part) in parts {
-      let first = listed.partition_point(|&pos| pos < start);
-      let mut listed = listed[first..].iter().copied().take_while(|&pos| pos < end).peekable();
-      for pos in start..end {
-        if listed.next_if_eq(&pos).is_some() {
-          continue;
-        }
-        if let Some(index) = canonical.iter().position(|&state| state == part.state(pos - start)) {
-          counts[index] += 1;
-        }
-      }
+      add_state_counts(alphabet, &mut counts, &[(start, end)], listed, |pos| {
+        part.state(pos - start)
+      });
     }
     counts
   }
