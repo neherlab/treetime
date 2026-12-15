@@ -60,19 +60,38 @@ pub(crate) fn run_optimize_loop(
     history: TopologyHistory::new(dp),
   };
 
-  let mut stopped_at = None;
-  let mut topology_changed = false;
-  for i in 0..max_iter {
-    cancel.check()?;
-    let stop;
-    (partitions, stop) = evaluate(graph, partitions, &mut state)?;
-    if let Some(reason) = stop {
-      stopped_at = Some((i, reason));
-      break;
-    }
-    cancel.check()?;
-    (partitions, topology_changed) = optimize_iteration(graph, partitions, i, settings, topology_ops, &mut state, log)?;
+  if topology_ops.regraft.is_some() {
+    let indels = std::mem::replace(&mut state.indels, EdgeIndels::Excluded);
+    let (regrafted, stopped_at, _) = iterate(graph, partitions, settings, topology_ops, &mut state, log)?;
+    partitions = regrafted;
+    log_stop(log, stopped_at, max_iter, dp);
+    progress_info!(
+      log,
+      "Regraft rounds done; optimizing branch lengths with the indel term on the regrafted topology"
+    );
+    let evidence = InitialGuessEvidence::gather(graph, &partitions)?;
+    let recounted = indels.recount(graph, &partitions)?;
+    guess_initial_branch_lengths(
+      graph,
+      &recounted,
+      &evidence,
+      ExistingBranchLengths::Keep,
+      &mut state.branch_lengths,
+    )?;
+    state.indels = indels;
+    state.history = TopologyHistory::new(dp);
   }
+  let topology_ops = match topology_ops.regraft {
+    Some(_) => TopologyOps {
+      merge_siblings: false,
+      flip_parent_child: false,
+      regraft: None,
+      ..topology_ops
+    },
+    None => topology_ops,
+  };
+  let (iterated, stopped_at, topology_changed) = iterate(graph, partitions, settings, topology_ops, &mut state, log)?;
+  partitions = iterated;
 
   cancel.check()?;
   if stopped_at.is_none() && max_iter > 0 {
@@ -122,6 +141,28 @@ pub(crate) fn run_optimize_loop(
     stopped_at,
     convergence,
   })
+}
+
+fn iterate(
+  graph: &mut Graph,
+  mut partitions: PartitionSet,
+  settings: &OptimizeLoopSettings,
+  topology_ops: TopologyOps,
+  state: &mut LoopState<'_>,
+  log: &dyn LogSink,
+) -> Result<(PartitionSet, Option<(usize, ConvergenceReason)>, bool), Report> {
+  let mut topology_changed = false;
+  for i in 0..settings.max_iter {
+    state.cancel.check()?;
+    let stop;
+    (partitions, stop) = evaluate(graph, partitions, state)?;
+    if let Some(reason) = stop {
+      return Ok((partitions, Some((i, reason)), topology_changed));
+    }
+    state.cancel.check()?;
+    (partitions, topology_changed) = optimize_iteration(graph, partitions, i, settings, topology_ops, state, log)?;
+  }
+  Ok((partitions, None, topology_changed))
 }
 
 #[derive(Clone, Debug)]
@@ -224,7 +265,7 @@ fn optimize_iteration(
     unconverged
   };
   state.convergence.record(&unconverged, graph, &state.names);
-  let zero_optimal_edges = if topology_ops.collapse_short_branches {
+  let zero_optimal_edges = if topology_ops.collapse_short_branches && topology_ops.regraft.is_none() {
     find_zero_optimal_internal_edges(graph, &indels, &state.branch_lengths)
   } else {
     vec![]
@@ -270,17 +311,15 @@ fn regraft_in_loop(
   let Some(settings) = topology_ops.regraft else {
     return Ok((partitions, false));
   };
-  let indels = state.indels.recount(graph, &partitions)?;
   let round = regraft_round_in_partitions(
     graph,
-    &mut partitions,
-    &indels,
+    partitions.sparse_mut(),
     settings,
     &mut state.branch_lengths,
     &mut state.names,
   )?;
   if round.moves == 0 {
-    progress_info!(log, "Regraft round: no subtree moved ({} proposed)", round.proposed);
+    progress_info!(log, "Regraft round: no subtree moved");
     return Ok((partitions, false));
   }
   state.history.topology_changed();
@@ -292,9 +331,8 @@ fn regraft_in_loop(
   let before = state.trace.last().map_or(log_lh_seq, |row| row.log_lh_seq);
   progress_info!(
     log,
-    "Regraft round: {} of {} proposed subtrees moved, sequence log-likelihood gain {} (predicted with indels {})",
+    "Regraft round: {} subtrees moved, sequence log-likelihood gain {} (predicted {})",
     round.moves,
-    round.proposed,
     float_to_significant_digits(log_lh_seq.value() - before.value(), 4),
     float_to_significant_digits(round.gain, 4)
   );

@@ -1,18 +1,15 @@
 use crate::branch_lengths::branch_lengths_or_zero;
-use crate::optimize::indel::EdgeIndels;
 use crate::optimize::params::RegraftSettings;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::sparse::attach::{edge_event_ranges, states_at};
 use crate::partition::marginal::sparse::path_states::PathStates;
-use crate::partition::marginal::sparse::regraft_round::{non_overlapping, path_nodes, propose_moves};
+use crate::partition::marginal::sparse::regraft_round::{RegraftMove, non_overlapping, path_nodes, propose_moves};
 use crate::partition::marginal::sparse::walk::{Regraft, WalkParams, apply_regraft};
-use crate::partition::set::PartitionSet;
-use crate::partition::storage::sparse::{SparseEdgeObs, SparseNodeObs, SparseNodeState};
+use crate::partition::storage::sparse::{SparseNodeObs, SparseNodeState};
 use crate::seq::indel::{InDel, compute_node_ranges, state_indels};
 use crate::seq::mutation::state_subs;
 use eyre::Report;
 use itertools::{Itertools, izip};
-use log::debug;
 use std::collections::{BTreeMap, BTreeSet};
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
@@ -21,7 +18,6 @@ use treetime_graph::node::GraphNodeKey;
 use treetime_graph::node_names::NodeNames;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_primitives::AsciiChar;
-use treetime_utils::cast::ToF64Exact;
 use treetime_utils::interval::range::range_contains;
 use treetime_utils::interval::range_difference::range_difference;
 use treetime_utils::interval::range_union::range_union;
@@ -29,8 +25,7 @@ use treetime_utils::make_internal_report;
 
 pub(crate) fn regraft_round_in_partitions(
   graph: &mut Graph,
-  partitions: &mut PartitionSet,
-  indels: &EdgeIndels,
+  sparse: &mut [SparseReconstruction],
   settings: RegraftSettings,
   branch_lengths: &mut EdgeMap<Option<f64>>,
   names: &mut NodeNames,
@@ -47,43 +42,9 @@ pub(crate) fn regraft_round_in_partitions(
     drop,
     optimize,
   };
-  let chosen = non_overlapping(
-    graph,
-    propose_moves(partitions.sparse_mut(), graph, &lengths, params, min_gain)?,
-  )?;
+  let chosen = non_overlapping(graph, propose_moves(sparse, graph, &lengths, params, min_gain)?)?;
   let n_nodes = graph.num_nodes();
-  let sites = partitions.total_length().to_f64_exact();
-  let mut changed = BTreeSet::new();
-  let mut round = RegraftRound {
-    proposed: chosen.len(),
-    moves: 0,
-    gain: 0.0,
-  };
-  for regraft_move in &chosen {
-    let near = incident_edges(graph, &regraft_move.footprint)?;
-    let indel_before = indels.edges_log_lh(partitions, &near, |edge| lengths.get(edge).copied(), sites)?;
-    let undo = regraft_in_partitions(
-      graph,
-      partitions.sparse_mut(),
-      &mut lengths,
-      regraft_move.pruned,
-      &regraft_move.regraft,
-    )?;
-    let near = near.into_iter().chain(undo.edges()).unique().collect_vec();
-    let indel_after = indels.edges_log_lh(partitions, &near, |edge| lengths.get(edge).copied(), sites)?;
-    let gain = regraft_move.gain + indel_after - indel_before;
-    debug!(
-      "Regraft below edge {}: sequence gain {}, indel log-likelihood {indel_before} -> {indel_after}",
-      regraft_move.pruned, regraft_move.gain
-    );
-    if gain > min_gain {
-      round.moves += 1;
-      round.gain += gain;
-      changed.extend(undo.edges());
-    } else {
-      undo.restore(graph, partitions.sparse_mut(), &mut lengths);
-    }
-  }
+  let changed = regraft_moves_in_partitions(graph, sparse, &mut lengths, &chosen)?;
   for node in graph
     .get_nodes()
     .map(|node| node.key())
@@ -94,32 +55,34 @@ pub(crate) fn regraft_round_in_partitions(
   for edge in changed {
     branch_lengths.insert(edge, lengths.get(edge).copied());
   }
-  Ok(round)
+  Ok(RegraftRound {
+    moves: chosen.len(),
+    gain: chosen.iter().map(|regraft_move| regraft_move.gain).sum(),
+  })
 }
 
 pub(crate) struct RegraftRound {
-  pub(crate) proposed: usize,
   pub(crate) moves: usize,
   pub(crate) gain: f64,
 }
 
-#[cfg(test)]
 pub(crate) fn regraft_moves_in_partitions(
   graph: &mut Graph,
   sparse: &mut [SparseReconstruction],
   branch_lengths: &mut EdgeMap<f64>,
-  moves: &[crate::partition::marginal::sparse::regraft_round::RegraftMove],
-) -> Result<(), Report> {
+  moves: &[RegraftMove],
+) -> Result<BTreeSet<GraphEdgeKey>, Report> {
+  let mut changed = BTreeSet::new();
   for regraft_move in moves {
-    regraft_in_partitions(
+    changed.extend(regraft_in_partitions(
       graph,
       sparse,
       branch_lengths,
       regraft_move.pruned,
       &regraft_move.regraft,
-    )?;
+    )?);
   }
-  Ok(())
+  Ok(changed)
 }
 
 pub(crate) fn regraft_in_partitions(
@@ -128,14 +91,7 @@ pub(crate) fn regraft_in_partitions(
   branch_lengths: &mut EdgeMap<f64>,
   pruned: GraphEdgeKey,
   regraft: &Regraft,
-) -> Result<RegraftUndo, Report> {
-  let mut undo = RegraftUndo {
-    graph: graph.clone(),
-    lengths: branch_lengths.clone(),
-    nodes: vec![],
-    edges: vec![],
-    states: vec![],
-  };
+) -> Result<Vec<GraphEdgeKey>, Report> {
   let (parent, subtree_root) = graph.edge_endpoints(pruned)?;
   let (target_parent, target_child) = graph.edge_endpoints(regraft.edge)?;
   let (mut path, _) = path_nodes(graph, parent, target_child)?;
@@ -227,10 +183,9 @@ pub(crate) fn regraft_in_partitions(
   };
   let edges = incident_edges(graph, &affected)?;
 
-  for (index, (part, Before { candidates, old })) in izip!(sparse.iter_mut(), before).enumerate() {
+  for (part, Before { candidates, old }) in izip!(sparse.iter_mut(), before) {
     if !part.node_states.contains_key(moved) {
       part.node_states.insert(moved, SparseNodeState::empty());
-      undo.states.push((index, moved));
     }
     let positions = candidates.iter().flat_map(|&(start, end)| start..end).collect_vec();
     let alphabet = part.partition.alphabet.clone();
@@ -312,7 +267,7 @@ pub(crate) fn regraft_in_partitions(
       let gaps = range_union(&[range_difference(&base_obs.gaps, &candidates), gap_positions]);
       let non_char = range_union(&[gaps.clone(), unknown.clone()]);
       let fitch = base_obs.fitch.clone();
-      let previous = part.partition.obs_nodes.insert(
+      part.partition.obs_nodes.insert(
         node,
         SparseNodeObs {
           unknown,
@@ -322,7 +277,6 @@ pub(crate) fn regraft_in_partitions(
           fitch,
         },
       );
-      undo.nodes.push((index, node, previous));
       new_states.insert(node, states);
     }
 
@@ -335,9 +289,7 @@ pub(crate) fn regraft_in_partitions(
         ));
       };
       let triples = || izip!(&positions, above_states, below_states).map(|(&pos, &from, &to)| (pos, from, to));
-      let kept = part.partition.obs_edges.get(edge).cloned();
-      let previous = kept.clone().unwrap_or_default();
-      undo.edges.push((index, edge, kept));
+      let previous = part.partition.obs_edges.get(edge).cloned().unwrap_or_default();
       let subs = previous
         .fitch_subs()
         .iter()
@@ -360,49 +312,7 @@ pub(crate) fn regraft_in_partitions(
       part.edges.estimates.remove(edge);
     }
   }
-  Ok(undo)
-}
-
-pub(crate) struct RegraftUndo {
-  graph: Graph,
-  lengths: EdgeMap<f64>,
-  nodes: Vec<(usize, GraphNodeKey, Option<SparseNodeObs>)>,
-  edges: Vec<(usize, GraphEdgeKey, Option<SparseEdgeObs>)>,
-  states: Vec<(usize, GraphNodeKey)>,
-}
-
-impl RegraftUndo {
-  fn edges(&self) -> impl Iterator<Item = GraphEdgeKey> + '_ {
-    self.edges.iter().map(|&(_, edge, _)| edge)
-  }
-
-  pub(crate) fn restore(
-    self,
-    graph: &mut Graph,
-    sparse: &mut [SparseReconstruction],
-    branch_lengths: &mut EdgeMap<f64>,
-  ) {
-    *graph = self.graph;
-    *branch_lengths = self.lengths;
-    for (index, node, previous) in self.nodes {
-      let obs = &mut sparse[index].partition.obs_nodes;
-      match previous {
-        Some(previous) => obs.insert(node, previous),
-        None => obs.remove(node),
-      };
-    }
-    for (index, edge, previous) in self.edges {
-      let part = &mut sparse[index];
-      part.edges.estimates.remove(edge);
-      match previous {
-        Some(previous) => part.partition.obs_edges.insert(edge, previous),
-        None => part.partition.obs_edges.remove(edge),
-      };
-    }
-    for (index, node) in self.states {
-      sparse[index].node_states.remove(node);
-    }
-  }
+  Ok(edges)
 }
 
 struct Before {

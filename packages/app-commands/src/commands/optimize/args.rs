@@ -453,7 +453,10 @@ pub struct TreetimeOptimizeArgsRaw {
   /// When set, every iteration of the optimize loop prunes each subtree in turn, walks it to the
   /// branches up to this many nodes away, and scores it there from the messages of the last
   /// likelihood pass. The best moves that do not touch the same nodes are applied together
-  /// before the branch lengths are optimized. The step applies only to the sparse representation.
+  /// before the branch lengths are optimized. The rounds judge the sequence likelihood alone and
+  /// keep zero-length branches; once a round moves nothing, the loop fits the branch lengths with
+  /// the indel term (unless `--no-indels`) on the regrafted topology and collapses zero-length
+  /// branches. The step applies only to the sparse representation.
   #[cfg_attr(
     feature = "clap",
     clap(long, hide_short_help = true, help_heading = "Branch lengths")

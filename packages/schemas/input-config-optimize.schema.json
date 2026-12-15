@@ -181,7 +181,7 @@
       "x-cli-flag": "--no-hoist-reversions"
     },
     "regraft_radius": {
-      "description": "Regraft subtrees to where the sequence likelihood is higher (subtree prune and regraft).\n\nWhen set, every iteration of the optimize loop prunes each subtree in turn, walks it to the\nbranches up to this many nodes away, and scores it there from the messages of the last\nlikelihood pass. The best moves that do not touch the same nodes are applied together\nbefore the branch lengths are optimized. The step applies only to the sparse representation.",
+      "description": "Regraft subtrees to where the sequence likelihood is higher (subtree prune and regraft).\n\nWhen set, every iteration of the optimize loop prunes each subtree in turn, walks it to the\nbranches up to this many nodes away, and scores it there from the messages of the last\nlikelihood pass. The best moves that do not touch the same nodes are applied together\nbefore the branch lengths are optimized. The rounds judge the sequence likelihood alone and\nkeep zero-length branches; once a round moves nothing, the loop fits the branch lengths with\nthe indel term (unless `--no-indels`) on the regrafted topology and collapses zero-length\nbranches. The step applies only to the sparse representation.",
       "type": "integer",
       "format": "uint",
       "minimum": 0,
