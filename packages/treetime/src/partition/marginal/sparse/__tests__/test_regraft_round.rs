@@ -119,6 +119,58 @@ mod tests {
     Ok(())
   }
 
+  #[test]
+  fn test_the_optimize_loop_fits_the_regrafted_tree_when_the_regraft_phase_reaches_the_iteration_limit()
+  -> Result<(), Report> {
+    let Perturbed {
+      mut graph,
+      mut lengths,
+      names,
+      aln,
+    } = perturbed_zika()?;
+    let internal = graph
+      .get_edges()
+      .map(|edge| edge.key())
+      .filter(|&edge| graph.edge_endpoints(edge).is_ok_and(|(_, child)| !graph.is_leaf(child)))
+      .step_by(3)
+      .collect_vec();
+    for edge in internal {
+      graph.collapse_edge(edge)?;
+      lengths.remove(edge);
+    }
+    graph.build()?;
+    let branch_lengths: EdgeMap<Option<f64>> = lengths.iter().map(|(edge, &length)| (edge, Some(length))).collect();
+    let (_, reconstruction) = run_sparse_marginal(&graph, &branch_lengths, &names, &aln, make_nonuniform_gtr()?)?;
+    for max_iter in 1..=3 {
+      let mut graph = graph.clone();
+      let settings = OptimizeLoopSettings {
+        max_iter,
+        indel_policy: IndelPolicy::Include,
+        topology_ops: TopologyOps {
+          regraft: Some(RegraftSettings::default()),
+          ..TopologyOps::default()
+        },
+        ..OptimizeLoopSettings::default()
+      };
+      let result = run_optimize_loop(
+        &mut graph,
+        PartitionSet::Sparse(vec![reconstruction.clone()]),
+        &settings,
+        branch_lengths.clone(),
+        names.clone(),
+        &NoopCancel,
+        &NoopProgress,
+      )?;
+      let last = result.trace.last().ok_or_else(|| make_report!("empty trace"))?;
+      assert!(
+        last.log_lh.value().is_finite(),
+        "max_iter {max_iter}: {}",
+        last.log_lh.value()
+      );
+    }
+    Ok(())
+  }
+
   struct Perturbed {
     graph: Graph,
     lengths: EdgeMap<f64>,
