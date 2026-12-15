@@ -32,7 +32,6 @@ use treetime_utils::cast::ToF64Exact;
 use treetime_utils::interval::range::range_contains;
 use treetime_utils::interval::range_difference::range_difference;
 use treetime_utils::interval::range_intersection::range_intersection;
-use treetime_utils::interval::range_union::range_union;
 use treetime_utils::make_internal_report;
 
 pub(crate) fn process_forward_indexed(
@@ -352,19 +351,7 @@ fn compute_msg_to_child(
     }
   });
   let child_outside = if outside_at_missing {
-    let indel_ranges = edge_obs.indels.iter().map(|indel| indel.range).collect_vec();
-    let under_indels = range_intersection(&[missing_in_child.clone(), range_union(&[indel_ranges])]);
-    for pos in under_indels.iter().flat_map(|&(start, end)| start..end) {
-      if sites.contains(pos) || parent.profile.variable.contains_key(pos) || parent.outside.variable.contains_key(pos) {
-        continue;
-      }
-      let state = side.states.parent_state(side.edge, pos, alphabet.gap());
-      if let Some(posterior) = parent.posterior_at(pos, state) {
-        child_missing.insert(pos, posterior.state, posterior.dis);
-      }
-    }
-    let listed = sites.iter().map(|(pos, _, _)| pos);
-    outside_groups(parent, &range_difference(missing_in_child, &under_indels), listed)
+    outside_groups(parent, missing_in_child, sites.iter().map(|(pos, _, _)| pos))
   } else {
     PartialGroups::default()
   };

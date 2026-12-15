@@ -117,6 +117,7 @@ impl SparseNodeState {
     self.profile.variable.get(pos).or_else(|| self.outside.at(pos, state))
   }
 
+  #[cfg(test)]
   pub(crate) fn posterior_at(&self, pos: usize, state: AsciiChar) -> Option<VarPos<'_>> {
     self.own_posterior_at(pos, state).or_else(|| {
       self.profile.fixed_at(pos, state).map(|fixed| VarPos {
