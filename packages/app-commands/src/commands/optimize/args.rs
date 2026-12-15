@@ -1,5 +1,4 @@
 use crate::command::AppCommand;
-use crate::config::requirements::Requirement;
 use crate::commands::shared::alignment::{AlignmentArgs, alignment_item_paths, check_required_alignment_paths};
 use crate::commands::shared::alignment_shorthands::AlignmentShorthandArgs;
 use crate::commands::shared::alphabet::AlphabetArgs;
@@ -29,6 +28,7 @@ use crate::commands::shared::tree_input::{SegmentArgs, TreeArgs, TreeDialectArgs
 #[cfg(feature = "clap")]
 use crate::commands::shared::value_names::value_name_from_hint;
 use crate::commands::shared::zero_based::ZeroBasedArgs;
+use crate::config::requirements::Requirement;
 use app_output::command_outputs::CommandKind;
 use app_output::output_conditions::OutputSettings;
 use app_output::output_plan::OutputSelection;
@@ -479,7 +479,12 @@ pub struct TreetimeOptimizeArgsRaw {
   /// within the radius is scored.
   #[cfg_attr(
     feature = "clap",
-    clap(long, hide_short_help = true, help_heading = "Branch lengths", requires = "regraft_radius")
+    clap(
+      long,
+      hide_short_help = true,
+      help_heading = "Branch lengths",
+      requires = "regraft_radius"
+    )
   )]
   pub regraft_slack: Option<usize>,
 

@@ -393,12 +393,18 @@ mod tests {
     Ok(())
   }
 
-  fn substituted_sequences(part: &SparseReconstruction, graph: &Graph) -> Result<BTreeMap<GraphNodeKey, Vec<AsciiChar>>, Report> {
+  fn substituted_sequences(
+    part: &SparseReconstruction,
+    graph: &Graph,
+  ) -> Result<BTreeMap<GraphNodeKey, Vec<AsciiChar>>, Report> {
     let schedule = GraphSchedule::new(graph)?;
     let mut sequences = BTreeMap::new();
     for &node in schedule.preorder() {
       let mut sequence = match graph.node_parent(node)? {
-        Some((parent, _)) => sequences.get(&parent).cloned().ok_or_else(|| make_report!("Parent before child"))?,
+        Some((parent, _)) => sequences
+          .get(&parent)
+          .cloned()
+          .ok_or_else(|| make_report!("Parent before child"))?,
         None => part.partition.root_sequence.iter().copied().collect_vec(),
       };
       if let Some((_, edge)) = graph.node_parent(node)? {

@@ -187,11 +187,17 @@ impl<'a> Walk<'a> {
   }
 
   fn targets_edge(&self, edge: GraphEdgeKey) -> bool {
-    self.targets.as_ref().is_none_or(|targets| targets.edges.contains(&edge))
+    self
+      .targets
+      .as_ref()
+      .is_none_or(|targets| targets.edges.contains(&edge))
   }
 
   fn leads_to(&self, node: GraphNodeKey) -> bool {
-    self.targets.as_ref().is_none_or(|targets| targets.leads.contains(&node))
+    self
+      .targets
+      .as_ref()
+      .is_none_or(|targets| targets.leads.contains(&node))
   }
 
   fn parsimony_targets(&self, slack: usize) -> Result<Targets, Report> {
@@ -272,7 +278,10 @@ impl<'a> Walk<'a> {
     if radius > self.params.max_radius {
       return Ok(());
     }
-    for child in children(self.graph, node)?.into_iter().filter(|&(_, edge)| edge != from) {
+    for child in children(self.graph, node)?
+      .into_iter()
+      .filter(|&(_, edge)| edge != from)
+    {
       self.reach_child(child, at_node, radius, path, reached)?;
     }
     let Some((grandparent, edge)) = self.graph.node_parent(node)? else {
@@ -589,29 +598,29 @@ impl<'a> Walk<'a> {
     let log_lh = scored
       .then(|| {
         self.score(
-        &Place {
-          edge,
-          radius,
-          frame: node,
-          outside: izip!(self.parts, &outside, &keys)
-            .map(|(part, message, key)| KeyedMessage {
-              message,
-              key,
-              no_data: &part.edges.backward[&edge].child_no_data,
-            })
-            .collect(),
-          below: izip!(&below, &none)
-            .map(|(message, key)| KeyedMessage {
-              message,
-              key,
-              no_data: &[],
-            })
-            .collect(),
-          to_frame: to_node,
-          lengths: self.midpoint(length)?,
-        },
-        found,
-      )
+          &Place {
+            edge,
+            radius,
+            frame: node,
+            outside: izip!(self.parts, &outside, &keys)
+              .map(|(part, message, key)| KeyedMessage {
+                message,
+                key,
+                no_data: &part.edges.backward[&edge].child_no_data,
+              })
+              .collect(),
+            below: izip!(&below, &none)
+              .map(|(message, key)| KeyedMessage {
+                message,
+                key,
+                no_data: &[],
+              })
+              .collect(),
+            to_frame: to_node,
+            lengths: self.midpoint(length)?,
+          },
+          found,
+        )
       })
       .transpose()?
       .map(|regraft| regraft.log_lh);
@@ -649,32 +658,32 @@ impl<'a> Walk<'a> {
       .targets_edge(edge)
       .then(|| {
         self.score(
-        &Place {
-          edge,
-          radius,
-          frame: child,
-          outside: izip!(behind, &crossed)
-            .map(|(message, key)| KeyedMessage {
-              message,
-              key,
-              no_data: &[],
-            })
-            .collect(),
-          below: izip!(self.parts, &none)
-            .map(|(part, key)| {
-              let backward = &part.edges.backward[&edge];
-              KeyedMessage {
-                message: &backward.msg_to_parent,
+          &Place {
+            edge,
+            radius,
+            frame: child,
+            outside: izip!(behind, &crossed)
+              .map(|(message, key)| KeyedMessage {
+                message,
                 key,
-                no_data: &backward.child_no_data,
-              }
-            })
-            .collect(),
-          to_frame: &to_child,
-          lengths: self.midpoint(length)?,
-        },
-        found,
-      )
+                no_data: &[],
+              })
+              .collect(),
+            below: izip!(self.parts, &none)
+              .map(|(part, key)| {
+                let backward = &part.edges.backward[&edge];
+                KeyedMessage {
+                  message: &backward.msg_to_parent,
+                  key,
+                  no_data: &backward.child_no_data,
+                }
+              })
+              .collect(),
+            to_frame: &to_child,
+            lengths: self.midpoint(length)?,
+          },
+          found,
+        )
       })
       .transpose()?
       .map(|regraft| regraft.log_lh);
