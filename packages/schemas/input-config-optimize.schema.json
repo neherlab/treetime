@@ -188,6 +188,14 @@
       "x-unset": true,
       "x-cli-flag": "--regraft-radius"
     },
+    "regraft_slack": {
+      "description": "Restrict the regraft walk to places that parsimony supports.\n\nWith `--regraft-radius`, scores a subtree's likelihood only on the branches where attaching\nit costs at most this many substitutions more than the best place within the radius (the\ncurrent place included), and walks only toward those branches. Without it, every branch\nwithin the radius is scored.",
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "x-unset": true,
+      "x-cli-flag": "--regraft-slack"
+    },
     "model": {
       "description": "Substitution model to use\n\n`infer` infers a model from the data of each partition. Alternatively, name the model type. If the named model\ntakes parameters, use `--model-params` to set them. The model applies to every partition whose partition rule\nsets no `model` of its own.",
       "default": "infer",

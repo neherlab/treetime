@@ -60,6 +60,7 @@ pub struct RegraftSettings {
   pub optimize: usize,
   #[default = 0.1]
   pub min_gain: f64,
+  pub slack: Option<usize>,
 }
 
 #[derive(Copy, Clone, Debug, Display, PartialEq, Eq, SmartDefault)]

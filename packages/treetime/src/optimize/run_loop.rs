@@ -319,7 +319,7 @@ fn regraft_in_loop(
     &mut state.names,
   )?;
   if round.moves == 0 {
-    progress_info!(log, "Regraft round: no subtree moved");
+    progress_info!(log, "Regraft round: no subtree moved ({} places scored)", round.places);
     return Ok((partitions, false));
   }
   state.history.topology_changed();
@@ -331,10 +331,11 @@ fn regraft_in_loop(
   let before = state.trace.last().map_or(log_lh_seq, |row| row.log_lh_seq);
   progress_info!(
     log,
-    "Regraft round: {} subtrees moved, sequence log-likelihood gain {} (predicted {})",
+    "Regraft round: {} subtrees moved, sequence log-likelihood gain {} (predicted {}, {} places scored)",
     round.moves,
     float_to_significant_digits(log_lh_seq.value() - before.value(), 4),
-    float_to_significant_digits(round.gain, 4)
+    float_to_significant_digits(round.gain, 4),
+    round.places
   );
   Ok((partitions, true))
 }

@@ -1,6 +1,6 @@
 use crate::make_internal_report;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
-use crate::partition::marginal::sparse::walk::{Regraft, RegraftWalker, WalkParams, prunable};
+use crate::partition::marginal::sparse::walk::{Regraft, RegraftWalker, WalkParams, WalkScores, prunable};
 use eyre::Report;
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
 use std::collections::BTreeSet;
@@ -15,14 +15,22 @@ pub(crate) fn propose_moves(
   branch_lengths: &EdgeMap<f64>,
   params: WalkParams,
   min_gain: f64,
-) -> Result<Vec<RegraftMove>, Report> {
+) -> Result<Proposed, Report> {
   let walker = RegraftWalker::new(parts, graph, branch_lengths)?;
   let edges = graph.get_edges().map(|edge| edge.key()).collect::<Vec<_>>();
-  let moves = edges
+  let walks = edges
     .into_par_iter()
     .map(|pruned| best_move(&walker, graph, pruned, params, min_gain))
     .collect::<Result<Vec<_>, Report>>()?;
-  Ok(moves.into_iter().flatten().collect())
+  Ok(Proposed {
+    places: walks.iter().map(|&(places, _)| places).sum(),
+    moves: walks.into_iter().filter_map(|(_, regraft_move)| regraft_move).collect(),
+  })
+}
+
+pub(crate) struct Proposed {
+  pub(crate) moves: Vec<RegraftMove>,
+  pub(crate) places: usize,
 }
 
 fn best_move(
@@ -31,11 +39,21 @@ fn best_move(
   pruned: GraphEdgeKey,
   params: WalkParams,
   min_gain: f64,
-) -> Result<Option<RegraftMove>, Report> {
+) -> Result<(usize, Option<RegraftMove>), Report> {
   if !prunable(graph, pruned)? {
-    return Ok(None);
+    return Ok((0, None));
   }
   let scores = walker.scores(pruned, params)?;
+  let places = scores.regrafts.len();
+  Ok((places, best_of(graph, pruned, &scores, min_gain)?))
+}
+
+fn best_of(
+  graph: &Graph,
+  pruned: GraphEdgeKey,
+  scores: &WalkScores,
+  min_gain: f64,
+) -> Result<Option<RegraftMove>, Report> {
   let Some(start) = scores.regrafts.iter().find(|regraft| regraft.radius == 0) else {
     return Ok(None);
   };

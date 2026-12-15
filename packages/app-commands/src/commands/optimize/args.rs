@@ -120,6 +120,7 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
       no_merge_shared_mutations,
       no_hoist_reversions,
       regraft_radius,
+      regraft_slack,
       gap_fill_args: GapFillArgs { gap_fill },
       seed_args: SeedArgs { seed },
       jobs_args: _,
@@ -181,6 +182,7 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
           flip_parent_child: !no_hoist_reversions,
           regraft: regraft_radius.map(|max_radius| RegraftSettings {
             max_radius,
+            slack: regraft_slack,
             ..RegraftSettings::default()
           }),
         },
@@ -462,6 +464,18 @@ pub struct TreetimeOptimizeArgsRaw {
     clap(long, hide_short_help = true, help_heading = "Branch lengths")
   )]
   pub regraft_radius: Option<usize>,
+
+  /// Restrict the regraft walk to places that parsimony supports.
+  ///
+  /// With `--regraft-radius`, scores a subtree's likelihood only on the branches where attaching
+  /// it costs at most this many substitutions more than the best place within the radius (the
+  /// current place included), and walks only toward those branches. Without it, every branch
+  /// within the radius is scored.
+  #[cfg_attr(
+    feature = "clap",
+    clap(long, hide_short_help = true, help_heading = "Branch lengths", requires = "regraft_radius")
+  )]
+  pub regraft_slack: Option<usize>,
 
   #[cfg_attr(feature = "clap", clap(flatten))]
   #[schemars(flatten)]

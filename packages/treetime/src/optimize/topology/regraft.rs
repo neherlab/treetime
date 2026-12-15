@@ -35,14 +35,17 @@ pub(crate) fn regraft_round_in_partitions(
     drop,
     optimize,
     min_gain,
+    slack,
   } = settings;
   let mut lengths = branch_lengths_or_zero(branch_lengths);
   let params = WalkParams {
     max_radius,
     drop,
     optimize,
+    slack,
   };
-  let chosen = non_overlapping(graph, propose_moves(sparse, graph, &lengths, params, min_gain)?)?;
+  let proposed = propose_moves(sparse, graph, &lengths, params, min_gain)?;
+  let chosen = non_overlapping(graph, proposed.moves)?;
   let n_nodes = graph.num_nodes();
   let changed = regraft_moves_in_partitions(graph, sparse, &mut lengths, &chosen)?;
   for node in graph
@@ -56,12 +59,14 @@ pub(crate) fn regraft_round_in_partitions(
     branch_lengths.insert(edge, lengths.get(edge).copied());
   }
   Ok(RegraftRound {
+    places: proposed.places,
     moves: chosen.len(),
     gain: chosen.iter().map(|regraft_move| regraft_move.gain).sum(),
   })
 }
 
 pub(crate) struct RegraftRound {
+  pub(crate) places: usize,
   pub(crate) moves: usize,
   pub(crate) gain: f64,
 }
