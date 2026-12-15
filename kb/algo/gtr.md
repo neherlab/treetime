@@ -165,6 +165,7 @@ Key functions:
 - `get_branch_mutation_matrix()` (`#get_branch_mutation_matrix`) at [`packages/treetime/src/gtr/infer_gtr/common.rs#L132-L161`](../../packages/treetime/src/gtr/infer_gtr/common.rs#L132-L161): computes posterior `P(child=i, parent=j | site)` from edge messages and transition matrix.
 - `accumulate_mutation_counts()` (`#accumulate_mutation_counts`) at [`packages/treetime/src/gtr/infer_gtr/common.rs#L163-L194`](../../packages/treetime/src/gtr/infer_gtr/common.rs#L163-L194): sums `nij` and `Ti` from branch joint distributions.
 - `count_transitions_dense()` (`#count_transitions_dense`) at [`packages/treetime/src/partition/marginal/shared/data.rs#L16-L57`](../../packages/treetime/src/partition/marginal/shared/data.rs#L16-L57): iterates edges to build `MutationCounts` with `SUPERTINY_NUMBER` floor on expQt and the effective branch length of each edge.
+- Sites where the child's subtree of an edge has no data add nothing for that edge, unlike v0: [kb/decisions/gtr-transition-counts-skip-subtrees-without-data.md](../decisions/gtr-transition-counts-skip-subtrees-without-data.md).
 
 ### GTR Refinement
 

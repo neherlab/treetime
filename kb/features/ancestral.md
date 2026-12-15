@@ -73,6 +73,7 @@
 
 - [x] GTR inference from data (sparse and dense paths)
 - [x] Uninformative root state filtering in dense path ([kb/decisions/gtr-uninformative-root-state-filtering.md](../decisions/gtr-uninformative-root-state-filtering.md))
+- [x] Transition counts leave out edges into subtrees without data ([kb/decisions/gtr-transition-counts-skip-subtrees-without-data.md](../decisions/gtr-transition-counts-skip-subtrees-without-data.md))
 - [x] GTR bootstrapped through temporary JC69 model before replacement
 - [ ] Iterative GTR inference (`infer_gtr_iterative()` in v0)
 
