@@ -202,15 +202,36 @@ fix: lint-fix fmt
 [group("check")]
 fix-all: lint-fix dylint-fix fmt
 
-# Install the pinned tools and lint toolchains (on the host) and the JavaScript dependencies
+# Install development tools and JavaScript dependencies. Use `just setup cli` for the CLI alone
+[arg("scope", pattern="cli|all")]
+[env("MISE_EXEC_AUTO_INSTALL", "0")]
 [group("setup")]
-setup:
-    if [[ -z "${TREETIME_CONTAINER:-}" ]]; then mise install; for dir in dev/lints/*/; do (cd "${dir}" && rustup toolchain install); done; rustup toolchain install {{ hawk_toolchain }} --profile minimal --component rustc-dev,llvm-tools-preview,rust-src; fi
+[script]
+setup scope="all":
+    if [[ -z "${TREETIME_CONTAINER:-}" ]]; then
+      rustup toolchain install
+    fi
+    if [[ "$1" == cli ]]; then
+      if [[ -z "${TREETIME_CONTAINER:-}" ]]; then
+        mise install just protoc openblas liblzma {{ if env("DEV_KACHE", "") == "1" { "github:kunobi-ninja/kache" } else { "" } }} \
+          phylo-runtime phylo-openmp phylo-cmaple phylo-fasttree phylo-iqtree \
+          phylo-raxml8 phylo-raxmlng phylo-veryfasttree
+      fi
+      exit 0
+    fi
+    if [[ -z "${TREETIME_CONTAINER:-}" ]]; then
+      RUSTUP_TOOLCHAIN={{ quote(rust_toolchain) }} mise install
+      for dir in dev/lints/*/; do
+        (cd "${dir}" && rustup toolchain install)
+      done
+      rustup toolchain install {{ hawk_toolchain }} --profile minimal --component rustc-dev,llvm-tools-preview,rust-src
+    fi
     just _js
 
-# Build the workspace (dev profile)
+# Build the CLI (dev profile). Pass --workspace to build all crates
+[env("MISE_EXEC_AUTO_INSTALL", "0")]
 [group("build")]
-build *args:
+build +args="--bin=treetime":
     cargo build --locked "$@"
 
 # Build a binary (release profile: optimized, fast to rebuild) and copy it to .out/: just build-release treetime
@@ -275,6 +296,7 @@ cross-napi *args:
     dev/cross/all --lib "$@" app-napi
 
 # Run a binary (dev profile): just run treetime ancestral --help
+[env("MISE_EXEC_AUTO_INSTALL", "0")]
 [group("run")]
 run bin *args:
     args=("${@:2}"); [[ "${args[0]:-}" != "--" ]] || args=("${args[@]:1}"); cargo run --locked --bin {{ quote(bin) }} -- ${args[@]+"${args[@]}"}

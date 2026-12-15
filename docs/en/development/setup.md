@@ -1,54 +1,49 @@
 ---
-title: Setup
-description: Build TreeTime in the build container or on the host, and the optional settings of a machine.
+title: Build environment
+description: Where the build finds tools and native libraries, where it writes files and how to configure caches.
 ---
 
-TreeTime builds in two ways: in the build container (recommended), or directly on the host. Both run the same `just` recipes with the same tool versions, which `.config/mise.toml` pins and `.config/mise.lock` locks by URL and checksum.
+For your first build, follow the [developer guide](/development). Use this page to check which tools and libraries a build uses.
+
+| Command                               | Tools                        | Default output directory        |
+| ------------------------------------- | ---------------------------- | ------------------------------- |
+| `./dev/docker/run just build`         | Development image            | `.build/container/cargo/debug/` |
+| `just build`                          | Host Rust toolchain and mise | `.build/host/cargo/debug/`      |
+| `cargo build --locked --bin treetime` | Current shell                | `target/debug/`                 |
 
 ## Build container (recommended)
 
-Requirements: Docker with buildx, git, and bash (the stock bash 3.2 of macOS works).
+`./dev/docker/run` opens a shell in the image. Add a command to run it in a fresh container. Each container runs as your user with Linux capabilities dropped. Git metadata is read-only. The container can write to the checkout, including `.build/container/`. It shares the [container caches](#caches) with other worktrees.
 
-```bash
-git clone https://github.com/neherlab/treetime
-cd treetime
-./dev/docker/run just setup
-./dev/docker/run just check
-```
+- **Image selection**: The wrapper computes the image tag from the build inputs. It reuses a local image, tries to pull a missing image, then builds it if the pull fails. Set `BUILDKIT_PROGRESS=plain` to see the build log as it runs
+- **Resources**: `docker ps` shows containers named `treetime-<image>-<start time>-<process id>`. Set `TREETIME_DOCKER_CPUS` to limit CPU use (see [Machine settings](#machine-settings))
+- **Network**: Development servers use host networking. Enable it in Docker Desktop. To check an offline build after filling the caches, run `TREETIME_DOCKER_NETWORK=none MISE_OFFLINE=1 ./dev/docker/run just build`
 
-`./dev/docker/run <command>` runs a command in the container, and without a command it opens a shell. The first run builds the image, which takes a while; later runs reuse it until one of its build inputs changes. The build prints nothing unless it fails, and a failed build prints its whole log; to watch a long build, set `BUILDKIT_PROGRESS=plain`. Notes:
+### Compilers and archives
 
-- The checkout is mounted at its host path, and the git metadata is mounted read-only. Commit on the host
-- Build output goes to `.build/container/`, and the caches of the container to `.cache/container/` of the main checkout (see [Caches](#caches))
-- The images link OpenBLAS, liblzma, and libzstd as static prebuilt archives instead of compiling them in every new target directory: OpenBLAS of [binarylandia/build_openblas](https://github.com/binarylandia/build_openblas), built from one OpenBLAS develop commit with clang and flang of LLVM 23, with the Fortran runtime of flang (`libflang_rt.runtime.a`) that its LAPACK calls, and liblzma and libzstd of [binarylandia/staticbourg](https://github.com/binarylandia/staticbourg). `.config/mise.image.toml` pins one archive of each library per target, and `.config/mise.image.lock` locks them by URL and checksum. `dev/docker/files/install-image-libraries` installs the archives of the image's targets, the Windows targets included, and writes their pkg-config folders into the `[env]` table of `/.cargo/config.toml`, so the build scripts of `treetime-openblas`, `liblzma-sys`, and `zstd-sys` link the archives through pkg-config; the threaded WebAssembly build takes its own OpenBLAS, liblzma, and libzstd from `/.cargo/wasm-mt-env.toml`. The folders are named after the archive versions, so a new archive changes the environment of the build scripts, and cargo reruns them and relinks every binary, test, and addon
-- The image build stops when the build record of an archive names another LLVM release, target toolchain, or Emscripten version than the image's entries, or other CPU flags than `export_dist_flags` of `dev/lib/dist-flags.sh`. `just prebuilt-libs-check` fails when the liblzma and libzstd archives have other C versions than `liblzma-sys` and `zstd-sys` of `Cargo.lock` bundle (a crate update then needs a new staticbourg release first), when the entries of one library name different releases, and when the CPU level of the development builds in `.cargo/config.toml` differs from that of `export_dist_flags`
-- The native image compiles and links x86_64 code with clang of LLVM 23 on the sysroot, crt files, libgcc, and libstdc++ of the GCC 16.2.0 toolchain of the shipped Linux build, so the binaries built there need glibc 2.17 or later and also run on the host. Its `/.cargo/config.toml` adds mold as the linker of development builds
-- Commands run as your user, with all Linux capabilities dropped
-- Each container is named `treetime-<image>-<start time>-<process id>`, such as `treetime-native-20261022-011500-4242` or `treetime-aarch64-apple-darwin-20261022-011500-4250`, so `docker ps` shows what it runs. It uses at most `TREETIME_DOCKER_CPUS` CPUs (see [Machine settings](#machine-settings))
-- On Apple Silicon and other arm64 hosts the image runs under x86_64 emulation, which is slower
-- The container uses host networking, so the dev servers are reachable from the host browser. On Docker Desktop, turn on host networking in the settings. `TREETIME_DOCKER_NETWORK=none` runs a container without network, and `MISE_OFFLINE=1` keeps mise from asking the network, for example to prove that a build needs nothing beyond its caches: `TREETIME_DOCKER_NETWORK=none MISE_OFFLINE=1 ./dev/docker/run just build-dist`
+The native image uses Clang from LLVM 23 with the GCC 16.2.0 sysroot, startup files, libgcc and libstdc++ for x86_64. The binaries require glibc 2.17 or later. The image selects mold in `/.cargo/config.toml` for development builds.
+
+The image locks its toolchains and libraries in `.config/mise.image.toml` and `.config/mise.image.lock`. It links static archives of [OpenBLAS](https://github.com/binarylandia/build_openblas) with the Flang runtime, and [liblzma and libzstd](https://github.com/binarylandia/staticbourg). The host and image share the tool pins in `.config/mise.toml` and `.config/mise.lock`. To check the image's mise version, read `dev/docker/files/mise-version`.
+
+`dev/docker/files/install-image-libraries` checks the compiler, target and CPU flags recorded in each archive against the image and `dev/lib/dist-flags.sh`. It writes target-specific pkg-config paths to `/.cargo/config.toml` and the threaded WebAssembly paths to `/.cargo/wasm-mt-env.toml`. A version change changes these paths so Cargo runs the affected build scripts again.
+
+Run `just prebuilt-libs-check` to compare the compression library versions with `Cargo.lock`, the archive releases across targets and the CPU flags with `.cargo/config.toml`.
 
 ## Host
 
-Requirements: [mise](https://mise.jdx.dev), [rustup](https://rustup.rs), bash 4 or later (on macOS: `brew install bash`), and a C toolchain with pkg-config. On Debian and Ubuntu:
+Use Docker on macOS for the same environment as CI. The native build instructions cover Linux x86_64.
 
-```bash
-sudo apt-get install build-essential pkg-config
-mise install
-just setup
-just check
-```
+### Which libraries did Cargo find?
 
-Host builds go to `.build/host/`. Host builds of the Rust code are tested on Linux x86_64 only; on macOS, build in the container. The dylint and IQ-TREE tools are available on Linux only; run the recipes that need them in the container on other hosts.
+`just setup cli` installs the pinned OpenBLAS and liblzma archives. With mise active, `HOST_PKG_CONFIG_PATH` puts their pkg-config directories before the ones in `PKG_CONFIG_PATH`. The native build compiles libzstd from the sources in `zstd-sys`. Rust uses rust-lld by default. To select mold on Linux x86_64, add `"-Clink-arg=-fuse-ld=mold"` to the rustflags for `[target.x86_64-unknown-linux-gnu]` in `~/.cargo/config.toml`.
 
-With mise active, `mise install` also installs the static OpenBLAS and liblzma archives of the shipped Linux and macOS builds (the `openblas` and `liblzma` entries of `.config/mise.toml`), and `HOST_PKG_CONFIG_PATH` puts their pkg-config folders before your own `PKG_CONFIG_PATH`, so native builds link these archives statically, as the release does. libzstd compiles from the bundled C sources of `zstd-sys`.
+Without the mise archives, Cargo looks for the system OpenBLAS. A threaded OpenBLAS can compete with TreeTime for CPU time. Set `OPENBLAS_NUM_THREADS=1` to limit it to one thread. A different OpenBLAS build can change the last digits of a result.
 
-Without the mise archives, a build links the OpenBLAS of the system, which the build script of `treetime-openblas` finds through pkg-config; when it finds none, the build stops with the install commands of each platform (`packages/treetime-openblas/build.rs`). On Debian and Ubuntu, install `libopenblas-dev`; pkg-config finds it without further settings. Such a build also needs `protoc` for the UShER schemas (`protobuf-compiler` on Debian and Ubuntu), which mise otherwise provides. A system OpenBLAS differs from the project builds:
-
-- A multi-threaded OpenBLAS, such as the default `libopenblas-pthread-dev` of Debian and Ubuntu, starts its own threads next to the threads of TreeTime, which compete for the CPUs. `OPENBLAS_NUM_THREADS=1` avoids this
-- Its results can differ in the last digits from those of the project builds
-
-Remove any `[target.<target>.openblas]` table from `~/.cargo/config.toml` that an earlier host setup added: such an entry replaces the build script of `treetime-openblas` without a message.
+| Symptom                           | What to check                                                                                                                                   |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cargo cannot find OpenBLAS        | Run `pkg-config --modversion openblas` in the shell you use for a system build. On Debian or Ubuntu, install `libopenblas-dev` and `pkg-config` |
+| Cargo uses an unexpected OpenBLAS | Check `~/.cargo/config.toml` for a `[target.<target>.openblas]` table. It overrides the library's build script                                  |
+| Cargo cannot find `protoc`        | Run `protoc --version`. Install `protobuf-compiler` on Debian or Ubuntu, or run `just setup cli` with mise                                      |
 
 ### Tree-building libraries
 
@@ -63,7 +58,7 @@ The tree-building methods `cmaple`, `iqtree`, `fasttree`, `raxml-ng`, `raxml8`, 
 | RAxML 8      | `tt_raxml8_pthreads`  | `tt_raxml8`       | pthreads, or 1 |
 | VeryFastTree | `tt_veryfasttree_omp` | `tt_veryfasttree` | OpenMP, or 1   |
 
-The modules require `tt_phylo_runtime` (static libstdc++ and zlib) of the same release, and the OpenMP modules require `openmp` (the static libomp). With mise active, `mise install` installs these archives on Linux and macOS hosts, x86_64 and arm64 (the `phylo-*` entries of `.config/mise.toml`), and `HOST_PKG_CONFIG_PATH` puts their pkg-config folders on the search path. On another host, unpack the archives of your target from the release `phylo-1-2026-12-10_16-59-31` and add each `lib/pkgconfig` folder to `PKG_CONFIG_PATH`; `pkg-config --static --libs tt_iqtree_omp` then prints the link flags of a library with its runtimes.
+The modules require `tt_phylo_runtime` (static libstdc++ and zlib) of the same release, and the OpenMP modules require `openmp` (the static libomp). With mise active, `just setup cli` installs these archives on Linux and macOS hosts, x86_64 and arm64 (the `phylo-*` entries of `.config/mise.toml`), and `HOST_PKG_CONFIG_PATH` puts their pkg-config folders on the search path. On another host, unpack the archives of your target from the release `phylo-1-2026-12-10_16-59-31` and add each `lib/pkgconfig` folder to `PKG_CONFIG_PATH`; `pkg-config --static --libs tt_iqtree_omp` then prints the link flags of a library with its runtimes.
 
 A build that finds no archive of a library, or an archive of another release, still compiles: the build script prints one cargo warning that names the release, and the methods of that library are unavailable in that build. `treetime build --tree-builder <method>` then stops with a message that lists the available methods. The build container always has every archive that the release publishes for its targets (`dev/docker/files/install-image-libraries`), and `just prebuilt-libs-check` checks that the image entries, the host entries, and `RELEASE` name the same release.
 
@@ -81,7 +76,7 @@ The dev scripts keep project-owned caches in `.cache/` of the main checkout, sha
 
 ### Optional: compiler caching
 
-Set `DEV_KACHE=1` to enable [kache](https://github.com/kunobi-ninja/kache). Every other value, including `DEV_KACHE=`, uses normal builds without a kache daemon, store, or audit step. Kache builds use `<target>/kache`; plain builds keep their original target folders. A custom `RUSTC_WRAPPER` stays active and disables kache with a message. Direct Cargo commands keep their own target settings.
+Set `DEV_KACHE=1` to enable [kache](https://github.com/kunobi-ninja/kache). If you use the CLI setup on the host, run `just setup cli` with this setting to install kache. Every other value, including `DEV_KACHE=`, uses normal builds without a kache daemon, store, or audit step. Kache builds use `<target>/kache`; plain builds keep their original target folders. A custom `RUSTC_WRAPPER` stays active and disables kache with a message. Direct Cargo commands keep their own target settings.
 
 Kache can return stale output for undeclared build-script or proc-macro inputs. `dev/kache-input-audit.toml` records the code that runs during the build and reads such inputs, with a review of each finding. It also records fingerprints of `Cargo.lock`, the Cargo manifests, `rust-toolchain.toml`, the tool pins in `.config/mise.*`, the Cargo and kache configuration, the auditor, and the build scripts and proc macros of the workspace. When a fingerprint differs or a finding has no review, builds run without kache after one warning, and `just check` fails (`just kache-input-audit-check`). A change of these files, such as a new dependency, therefore carries the refreshed record: run `just kache-input-audit` (it needs the network to fetch crates), write a review into the record for each new finding that it prints, and commit the record with the change. `just deps-update` and `just deps-upgrade` run the audit themselves. Dylint, hawk, and coverage compile without kache.
 

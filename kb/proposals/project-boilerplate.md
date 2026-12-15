@@ -258,7 +258,7 @@ Use the same tool for the same task in every project. A matching command name al
 
 #### Setup and builds
 
-- **CLI**: Split `just setup cli` from the full setup. Test the `rust` branch clone on a host without Docker or Bun. Make `just build` build the primary CLI. Map `just build-release treetime` to `just build release` and `just build-dist treetime` to `just build dist`
+- **CLI**: Map `just build-release treetime` to `just build release` and `just build-dist treetime` to `just build dist`
 - **Tools**: Use the same Bun version in `package.json` and `.config/mise.toml`. The full setup must also install the threaded WebAssembly toolchain, Emscripten and the target archives
 - **Native libraries**: Check all six tree-building libraries and their runtimes against the target manifests with [dev/prebuilt-libs-check](../../dev/prebuilt-libs-check). Compare the libraries the build finds with the features the distribution promises
 - **Compiler cache**: Give plain and cached builds sibling directories. Alternate cached, plain and cached builds for one cross target. Verify that cleaning one directory leaves the other intact and that profiling selects the binary just built
