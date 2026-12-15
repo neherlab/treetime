@@ -383,13 +383,13 @@ mod tests {
     for edge in tree.graph.get_edges().map(|edge| edge.key()) {
       let (parent, child) = tree.graph.edge_endpoints(edge)?;
       let backward = &reconstruction.edges.backward[&edge];
-      let outside = outside_message(&reconstruction, &tree.graph, edge, &states.inherited(parent))?;
+      let outside = outside_message(&reconstruction, &tree.graph, edge)?;
       let key = states_at(&states.inherited(parent), &edge_event_ranges(&reconstruction.partition, &tree.graph, edge, ChildStates::Inherited)?);
       let table = KeyedSiteTable::new(
         &states.inherited(child),
         &reconstruction.partition.obs_nodes[&child],
         &[
-          KeyedMessage { message: &outside, key: &key, no_data: &backward.child_no_data },
+          KeyedMessage { message: &outside, key: &key, no_data: &[] },
           KeyedMessage { message: &backward.msg_to_parent, key: &[], no_data: &backward.child_no_data },
         ],
         &reconstruction.partition.alphabet,

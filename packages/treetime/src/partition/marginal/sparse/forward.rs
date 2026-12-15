@@ -450,7 +450,7 @@ struct OutsideMessage {
   child_outside: PartialGroups,
 }
 
-fn outside_groups(
+pub(crate) fn outside_groups(
   parent: &SparseNodeState,
   ranges: &[(usize, usize)],
   listed: impl Iterator<Item = usize>,

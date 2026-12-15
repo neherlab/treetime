@@ -5,6 +5,7 @@ use crate::make_internal_report;
 use crate::optimize::dispatch::optimal_branch_length;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, CandidateSites, SiteSlot};
+use crate::partition::marginal::sparse::forward::outside_groups;
 use crate::partition::marginal::sparse::message::{
   Factor, GroupInputs, GroupSpec, combine_messages, group_specs, normalize_1d_inplace,
 };
@@ -12,7 +13,7 @@ use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::NodeSeq;
 use crate::partition::optimize::contribution::OptimizationContribution;
 use crate::partition::optimize::sparse::{GroupedSiteContributions, PartitionContribution};
-use crate::partition::storage::sparse::{FixedProfiles, SparseNodeObs, SparseSeqDistribution};
+use crate::partition::storage::sparse::{FixedProfiles, PartialGroup, SparseNodeObs, SparseSeqDistribution};
 use crate::partition::storage::var_pos_map::VarPosMap;
 use crate::seq::composition::Composition;
 use eyre::Report;
@@ -342,7 +343,6 @@ pub(crate) fn outside_message(
   reconstruction: &SparseReconstruction,
   graph: &Graph,
   edge: GraphEdgeKey,
-  parent_sequence: &dyn NodeSeq,
 ) -> Result<SparseSeqDistribution, Report> {
   let (parent, _) = graph.edge_endpoints(edge)?;
   let forward = reconstruction
@@ -350,21 +350,41 @@ pub(crate) fn outside_message(
     .forward
     .get(edge)
     .ok_or_else(|| make_internal_report!("Edge {edge} has no forward message"))?;
-  let backward = &reconstruction.edges.backward[&edge];
+  let no_data = &reconstruction.edges.backward[&edge].child_no_data;
   let parent = &reconstruction.node_states[&parent];
-  let alphabet = &reconstruction.partition.alphabet;
+  let message = &forward.msg_to_child;
   let mut fill = VarPosMap::default();
-  parent_sequence.for_each_state(&backward.child_no_data, &mut |pos, state| {
-    if forward.msg_to_child.variable.contains_key(pos) {
-      return;
+  for &(start, end) in no_data {
+    for posteriors in [&parent.profile.variable, &parent.outside.variable] {
+      for (pos, _) in posteriors.in_range(start, end) {
+        if let Some(posterior) = posteriors.get(pos)
+          && !message.variable.contains_key(pos)
+          && !fill.contains_key(pos)
+        {
+          fill.insert(pos, posterior.state, posterior.dis);
+        }
+      }
     }
-    if let Some(posterior) = parent.posterior_at(pos, state) {
-      fill.insert(pos, posterior.state, posterior.dis);
-    }
-  });
-  let mut message = forward.msg_to_child.clone();
-  message.variable.merge(fill);
-  Ok(message)
+  }
+  let groups = outside_groups(parent, no_data, message.variable.keys().copied());
+  let mut variable = message.variable.clone();
+  variable.merge(fill);
+  Ok(SparseSeqDistribution {
+    variable,
+    partial: message
+      .partial
+      .iter()
+      .filter_map(|group| {
+        let ranges = range_difference(&group.ranges, no_data);
+        (!ranges.is_empty()).then(|| PartialGroup {
+          ranges,
+          fixed: group.fixed.clone(),
+        })
+      })
+      .chain(groups.iter().cloned())
+      .collect(),
+    ..message.clone()
+  })
 }
 
 pub(crate) fn combine_keyed(

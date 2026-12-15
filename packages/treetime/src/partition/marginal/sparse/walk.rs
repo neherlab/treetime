@@ -398,11 +398,11 @@ impl<'a> Walk<'a> {
       &self.crossed(site.sibling_edge, site.parent)?,
     );
     let outside_messages = self.outside(above_edge)?;
-    let outside = izip!(self.parts, &outside_messages, &joined)
-      .map(|(part, message, key)| KeyedMessage {
+    let outside = izip!(&outside_messages, &joined)
+      .map(|(message, key)| KeyedMessage {
         message,
         key,
-        no_data: &part.edges.backward[&above_edge].child_no_data,
+        no_data: &[],
       })
       .collect_vec();
     let (to_parent, to_child) = (self.length(above_edge)?, self.length(site.sibling_edge)?);
@@ -512,11 +512,11 @@ impl<'a> Walk<'a> {
     let keys = self.crossed(edge, grandparent)?;
     let length = self.length(edge)?;
     let carried = Carried(
-      izip!(0.., self.parts, &outside, &keys)
-        .map(|(index, part, outside, key)| CarriedPart {
+      izip!(0.., &outside, &keys)
+        .map(|(index, outside, key)| CarriedPart {
           message: propagate_raw(&self.down(index, length), outside),
           key: key.clone(),
-          no_data: part.edges.backward[&edge].child_no_data.clone(),
+          no_data: vec![],
         })
         .collect(),
     );
@@ -602,11 +602,11 @@ impl<'a> Walk<'a> {
             edge,
             radius,
             frame: node,
-            outside: izip!(self.parts, &outside, &keys)
-              .map(|(part, message, key)| KeyedMessage {
+            outside: izip!(&outside, &keys)
+              .map(|(message, key)| KeyedMessage {
                 message,
                 key,
-                no_data: &part.edges.backward[&edge].child_no_data,
+                no_data: &[],
               })
               .collect(),
             below: izip!(&below, &none)
@@ -870,9 +870,10 @@ impl<'a> Walk<'a> {
   }
 
   fn outside(&self, edge: GraphEdgeKey) -> Result<Vec<SparseSeqDistribution>, Report> {
-    let (parent, _) = self.graph.edge_endpoints(edge)?;
-    izip!(self.parts, self.states)
-      .map(|(part, states)| outside_message(part, self.graph, edge, &states.inherited(parent)))
+    self
+      .parts
+      .iter()
+      .map(|part| outside_message(part, self.graph, edge))
       .collect()
   }
 
