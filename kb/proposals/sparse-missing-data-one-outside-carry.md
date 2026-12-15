@@ -27,13 +27,15 @@ The maintainer's rule, adopted:
 1. The Fitch state of a site without data is the state of the closest ancestor with data, the parsimony solution
 2. Its probabilistic state is one profile per possible state, with the counts of each state over the stretch, taken from the parent
 
-**Done.** `SparseNodeState.outside` (`struct Outside`) holds the outside posterior of leaves and internal nodes alike: listed sites and groups, propagated from the parent's posterior over the child's no-data range and keyed by the inherited state. `GloballyMissing`, `SitePosterior` and the split of the no-data range in the forward pass are gone; the columns without data anywhere are a group of $\pi$ at the root ([kb/algo/ancestral.md](../algo/ancestral.md), "Sparse marginal design"). Outputs of sparse `ancestral` and `optimize` on `mpox/clade-ii/500` and `sc2/2844` are byte-identical, at the same time and memory. Of the five representations, two remain: `Outside`, and the per-site fill of `outside_message()` in the regraft walk.
+**Done.** `SparseNodeState.outside` (`struct Outside`) holds the outside posterior of leaves and internal nodes alike: listed sites and groups, propagated from the parent's posterior over the child's no-data range and keyed by the inherited state. `GloballyMissing`, `SitePosterior` and the split of the no-data range in the forward pass are gone; the columns without data anywhere are a group of $\pi$ at the root ([kb/algo/ancestral.md](../algo/ancestral.md), "Sparse marginal design"). Outputs of sparse `ancestral` and `optimize` on `mpox/clade-ii/500` and `sc2/2844` are byte-identical, at the same time and memory. Of the five representations, two remained: `Outside`, and the per-site fill of `outside_message()` in the regraft walk; the fill became groups on 2026-12-15 (below).
 
 **Where `N` stays.** The Fitch compositions count a site without data as unknown, and `PathStates` reads it so, because the shared counts of the messages are differences of compositions and must leave these sites out. The inherited state is the key of the profile lookup only: the rebuilt sequence of an internal node carries it, and a leaf looks up with its parent's state. Making the inherited state the state everywhere needs compositions that count it, and every shared count of the messages then has to leave out the no-data sites explicitly.
 
-## Open: the outside message covers every site
+## The outside message of the regraft walk (done 2026-12-15)
 
-Let `msg_to_child` hold the outside posterior at the child's no-data sites as well, as groups, with the child's no-data range entering as a `Factor::Missing` of the backward message, as it does in `group_specs()` for the children in the backward pass. `outside_message()` of the walk then needs no per-site fill. The branch-length objective (`fixed_pairs()`) and the transition counts must then skip the pairs whose subtree factor is `Missing`, and `combine_keyed()` must find a profile for the frame state at every grouped site, which fails today for a frame that reads `N` there.
+`fn outside_message()` of the walk no longer fills the parent's posterior site by site over the child's no-data range: it adds the parent's listed posteriors as explicit sites and the groups of `fn outside_groups()` over the rest, the same groups the forward pass builds for the child's `Outside`, and the walk keys the outside message without no-data ranges. The walk reads node states in an inherited view (`PathStates::inherited()`), so the profile lookups of these groups use the inherited state; `msg_to_child` of the passes still leaves out the no-data range. Measurements: [kb/reports/2026-12-15-regraft-walk-sites-without-data-as-ranges.md](../reports/2026-12-15-regraft-walk-sites-without-data-as-ranges.md).
+
+Still open: under an indel of the edge, `fn compute_msg_to_child()` lists the outside posterior site by site (`under_indels`), because the Fitch state there is the gap and not the inherited state, and the entries reach the `Outside` of every node below. On sc2/5100 these entries keep 10.5 million sites per regraft round listed once the walk treats gaps by the inherited state too. Grouping them needs the passes to key the outside posterior across gaps by the inherited state, which is the change of "Where `N` stays" above extended to gaps.
 
 ## Smaller items
 
@@ -45,7 +47,6 @@ Done on 2026-12-14: three copies of "sorted ranges contain a position" (`Globall
 
 ## Issues
 
-- [kb/issues/N-sparse-regraft-walk-fills-outside-posterior-per-site.md](../issues/N-sparse-regraft-walk-fills-outside-posterior-per-site.md)
 - [kb/issues/N-sparse-fixed-pairs-pair-groups-by-first-range.md](../issues/N-sparse-fixed-pairs-pair-groups-by-first-range.md)
 
 ## Related
