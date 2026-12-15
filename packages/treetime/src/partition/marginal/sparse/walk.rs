@@ -260,7 +260,7 @@ impl<'a> Walk<'a> {
       .collect_vec();
     let above = self.above(site.parent)?;
     let carried = above.iter().map(|above| &above.carried).collect_vec();
-    let behind = self.combine(site.parent, &carried, &others, above.is_none())?;
+    let behind = self.combine(site.parent, &carried, &[], &others, above.is_none())?;
     let home = Place {
       edge: site.sibling_edge,
       radius: 0,
@@ -336,14 +336,9 @@ impl<'a> Walk<'a> {
       return Ok(());
     }
     let children = children(self.graph, node)?;
-    for &(child, edge) in &children {
-      let others = children
-        .iter()
-        .filter(|&&(other, _)| other != child)
-        .copied()
-        .collect_vec();
-      let behind = self.combine(node, &[incoming], &others, false)?;
-      self.score_and_continue(node, (child, edge), &behind, to_node, radius, found)?;
+    let behinds = self.behind_each(node, &[incoming], &children, false)?;
+    for (&(child, edge), behind) in izip!(&children, &behinds) {
+      self.score_and_continue(node, (child, edge), behind, to_node, radius, found)?;
     }
     Ok(())
   }
@@ -369,14 +364,9 @@ impl<'a> Walk<'a> {
       .into_iter()
       .chain(above.as_ref().map(|above| &above.carried))
       .collect_vec();
-    for &(child, edge) in &others {
-      let siblings = others
-        .iter()
-        .filter(|&&(other, _)| other != child)
-        .copied()
-        .collect_vec();
-      let behind = self.combine(node, &carried, &siblings, above.is_none())?;
-      self.score_and_continue(node, (child, edge), &behind, to_node, radius, found)?;
+    let behinds = self.behind_each(node, &carried, &others, above.is_none())?;
+    for (&(child, edge), behind) in izip!(&others, &behinds) {
+      self.score_and_continue(node, (child, edge), behind, to_node, radius, found)?;
     }
 
     let Some(Above {
@@ -389,7 +379,7 @@ impl<'a> Walk<'a> {
     else {
       return Ok(());
     };
-    let below = self.combine(node, &up.into_iter().collect_vec(), &others, false)?;
+    let below = self.combine(node, &up.into_iter().collect_vec(), &[], &others, false)?;
     let none = self.empty();
     let length = self.length(edge)?;
     let log_lh = self
@@ -556,10 +546,52 @@ impl<'a> Walk<'a> {
       .collect()
   }
 
+  fn behind_each(
+    &self,
+    node: GraphNodeKey,
+    carried: &[&Carried],
+    children: &[(GraphNodeKey, GraphEdgeKey)],
+    is_root: bool,
+  ) -> Result<Vec<Vec<SparseSeqDistribution>>, Report> {
+    if children.len() <= 3 {
+      return children
+        .iter()
+        .map(|&(child, _)| {
+          let others = children
+            .iter()
+            .filter(|&&(other, _)| other != child)
+            .copied()
+            .collect_vec();
+          self.combine(node, carried, &[], &others, is_root)
+        })
+        .collect();
+    }
+    let products = |order: &mut dyn Iterator<Item = &(GraphNodeKey, GraphEdgeKey)>| {
+      let mut products: Vec<Vec<SparseSeqDistribution>> = Vec::with_capacity(children.len());
+      for &child in order {
+        let next = self.combine(node, &[], &products.last().into_iter().collect_vec(), &[child], false)?;
+        products.push(next);
+      }
+      Ok::<_, Report>(products)
+    };
+    let prefix = products(&mut children.iter())?;
+    let mut suffix = products(&mut children.iter().rev())?;
+    suffix.reverse();
+    (0..children.len())
+      .map(|index| {
+        let before = index.checked_sub(1).map(|before| &prefix[before]);
+        let after = suffix.get(index + 1);
+        let combined = before.into_iter().chain(after).collect_vec();
+        self.combine(node, carried, &combined, &[], is_root)
+      })
+      .collect()
+  }
+
   fn combine(
     &self,
     node: GraphNodeKey,
     carried: &[&Carried],
+    combined: &[&Vec<SparseSeqDistribution>],
     children: &[(GraphNodeKey, GraphEdgeKey)],
     is_root: bool,
   ) -> Result<Vec<SparseSeqDistribution>, Report> {
@@ -573,6 +605,11 @@ impl<'a> Walk<'a> {
         let messages = carried
           .iter()
           .map(|carried| carried.0[index].keyed())
+          .chain(combined.iter().map(|combined| KeyedMessage {
+            message: &combined[index],
+            key: &[],
+            no_data: &[],
+          }))
           .chain(children.iter().zip(&child_keys).map(|(&(_, edge), keys)| KeyedMessage {
             message: &backward[&edge].msg_from_child,
             key: &keys[index],
