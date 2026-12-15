@@ -1,4 +1,5 @@
 use crate::command::AppCommand;
+use crate::config::requirements::Requirement;
 use crate::commands::shared::alignment::{AlignmentArgs, alignment_item_paths, check_required_alignment_paths};
 use crate::commands::shared::alignment_shorthands::AlignmentShorthandArgs;
 use crate::commands::shared::alphabet::AlphabetArgs;
@@ -194,6 +195,11 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
     })
   }
 }
+
+pub const REGRAFT_REQUIREMENTS: &[Requirement] = &[Requirement {
+  setting: "regraft_slack",
+  requires: "regraft_radius",
+}];
 
 #[deny(unused_variables)]
 fn optimize_outputs(
