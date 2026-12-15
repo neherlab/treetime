@@ -6,7 +6,7 @@ use eyre::Report;
 use itertools::{Itertools, izip};
 use ndarray::{Array1, Array2, Array3, ArrayView1, Axis, aview1};
 use smart_default::SmartDefault;
-use treetime_utils::array::ndarray::{is_max_above, outer};
+use treetime_utils::array::ndarray::{is_max_above, min_or, outer};
 use treetime_utils::cast::ToF64Exact;
 
 pub const DEFAULT_PSEUDO_COUNT: f64 = 1.0;
@@ -247,6 +247,9 @@ pub(crate) fn get_branch_mutation_matrix(
   let mut result = Array3::zeros((n_sites, n_states, n_states));
 
   for a in 0..n_sites {
+    if is_profile_flat(&msg_to_parent.row(a)) {
+      continue;
+    }
     let mut site_sum = 0.0;
 
     for i in 0..n_states {
@@ -269,6 +272,11 @@ pub(crate) fn get_branch_mutation_matrix(
   result
 }
 
+fn is_profile_flat(profile: &ArrayView1<'_, f64>) -> bool {
+  let lowest = min_or(profile, 0.0);
+  lowest > 0.0 && !is_max_above(profile, lowest * (1.0 + 1e-10))
+}
+
 pub(crate) struct CountSums {
   nij: Array2<f64>,
   Ti: Array1<f64>,
@@ -280,10 +288,6 @@ impl CountSums {
       nij: Array2::zeros((n_states, n_states)),
       Ti: Array1::zeros(n_states),
     }
-  }
-
-  pub(crate) fn n_states(&self) -> usize {
-    self.Ti.len()
   }
 
   pub(crate) fn add_stack(&mut self, mut_stack: &Array3<f64>, branch_length: f64) {
