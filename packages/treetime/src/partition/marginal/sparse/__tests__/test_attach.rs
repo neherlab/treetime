@@ -11,8 +11,11 @@ mod tests {
     AttachLengths, ChildStates, KeyedMessage, KeyedSiteTable, edge_event_ranges, outside_message, states_at,
   };
   use crate::partition::marginal::sparse::path_states::PathStates;
+  use crate::partition::marginal::sparse::reconstruct::mark_unknown;
   use crate::partition::marginal::sparse::walk::{Regraft, WalkParams, apply_regraft, prunable, regraft_scores};
-  use crate::test_utils::{NUC_ALPHABET, make_nonuniform_gtr, run_sparse_marginal, sparse_log_lh_accuracy};
+  use crate::test_utils::{
+    NUC_ALPHABET, inherited_node_sequences, make_nonuniform_gtr, run_sparse_marginal, sparse_log_lh_accuracy,
+  };
   use eyre::Report;
   use itertools::{Itertools, izip};
   use rstest::rstest;
@@ -107,17 +110,27 @@ mod tests {
   #[rstest]
   fn test_edge_event_ranges_hold_every_difference_of_the_end_sequences(
     #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
+    #[values(ChildStates::Unknown, ChildStates::Inherited)] states: ChildStates,
   ) -> Result<(), Report> {
     let tree = Tree::new(TREE, case)?;
     let (_, reconstruction) = run_sparse_marginal(&tree.graph, &tree.branch_lengths, &tree.names, &tree.aln, make_nonuniform_gtr()?)?;
 
-    let sequences = reconstruction.fitch_sequences(&tree.graph)?;
+    let alphabet = &reconstruction.partition.alphabet;
+    let schedule = GraphSchedule::new(&tree.graph)?;
+    let sequences = match states {
+      ChildStates::Inherited => inherited_node_sequences(&reconstruction.partition, &schedule, &reconstruction.node_states)?,
+      ChildStates::Unknown => reconstruction.fitch_sequences(&tree.graph)?,
+    };
+    let sequence_of = |node| match states {
+      ChildStates::Inherited => (*sequences[&node]).clone(),
+      ChildStates::Unknown => mark_unknown((*sequences[&node]).clone(), &reconstruction.partition.obs_nodes[&node], alphabet),
+    };
     for edge in tree.graph.get_edges().map(|edge| edge.key()) {
       let (parent, child) = tree.graph.edge_endpoints(edge)?;
-      let parent_sequence = &sequences[&parent];
-      let child_sequence = &sequences[&child];
+      let parent_sequence = &sequence_of(parent);
+      let child_sequence = &sequence_of(child);
       let expected = (0..child_sequence.len()).filter(|&pos| parent_sequence[pos] != child_sequence[pos]).collect_vec();
-      let ranges = edge_event_ranges(&reconstruction.partition, &tree.graph, edge, ChildStates::Unknown)?;
+      let ranges = edge_event_ranges(&reconstruction.partition, &tree.graph, edge, states)?;
       let actual = expected.iter().copied().filter(|&pos| ranges.iter().any(|&(start, end)| (start..end).contains(&pos))).collect_vec();
       assert_eq!(expected, actual, "edge into {}", &tree.names[child]);
     }

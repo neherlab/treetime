@@ -12,7 +12,7 @@ mod tests {
     })]
 
     #[test]
-    fn test_prop_path_states_match_node_sequences(
+    fn test_prop_path_states_match_node_sequences_and_inherited_states(
       seqs in gen_alignment_with_indels(),
       ranges in prop::collection::vec((0.0..1.0_f64, 0.0..1.0_f64), 0..4),
       listed in prop::collection::vec(0.0..1.0_f64, 0..6),
@@ -28,8 +28,8 @@ mod tests {
     use crate::partition::marginal::sparse::message::count_states;
     use crate::partition::marginal::sparse::path_states::{NodeSeq, PathStates};
     use crate::partition::marginal::sparse::reconstruct::mark_unknown;
-    use crate::test_utils::fitch_node_sequences;
     use crate::test_utils::{BuiltPartitions, built_partitions};
+    use crate::test_utils::{fitch_node_sequences, inherited_node_sequences};
     use eyre::Report;
     use itertools::Itertools;
     use pretty_assertions::assert_eq;
@@ -73,28 +73,40 @@ mod tests {
       let (partition, node_states) = fitch.into_marginal_sparse(graph)?;
       let schedule = GraphSchedule::new(graph)?;
       let expected = fitch_node_sequences(&partition, &schedule, &node_states, &NoopCancel)?;
+      let inherited = inherited_node_sequences(&partition, &schedule, &node_states)?;
       let states = PathStates::new(&partition, &schedule, &node_states)?;
-      for (key, inherited) in &expected {
-        let sequence = &mark_unknown((**inherited).clone(), &partition.obs_nodes[&key], &alphabet);
-        let node = states.node(key);
-        assert_eq!(
-          count_states(&alphabet, sequence, ranges, listed),
-          node.count_states(&alphabet, ranges, listed),
-          "counts of node {key} over {ranges:?} without {listed:?}"
+      for (key, fitch) in &expected {
+        let sequence = &mark_unknown((**fitch).clone(), &partition.obs_nodes[&key], &alphabet);
+        check_view(&states.node(key), sequence, ranges, listed, &format!("node {key}"));
+        check_view(
+          &states.inherited(key),
+          &inherited[&key],
+          ranges,
+          listed,
+          &format!("inherited states of node {key}"),
         );
-        let mut visited: Vec<(usize, AsciiChar)> = Vec::new();
-        node.for_each_state(ranges, &mut |pos, state| visited.push((pos, state)));
-        let expected_visits = ranges
-          .iter()
-          .flat_map(|&(start, end)| start..end)
-          .map(|pos| (pos, sequence[pos]))
-          .collect_vec();
-        assert_eq!(expected_visits, visited, "runs of node {key} over {ranges:?}");
-        let mut whole: Vec<AsciiChar> = Vec::new();
-        node.for_each_state(&[(0, sequence.len())], &mut |_, state| whole.push(state));
-        assert_eq!(sequence.as_slice(), whole.as_slice(), "states of node {key}");
       }
       Ok(())
+    }
+
+    fn check_view(node: &dyn NodeSeq, sequence: &Seq, ranges: &[(usize, usize)], listed: &[usize], name: &str) {
+      let alphabet = Alphabet::default();
+      assert_eq!(
+        count_states(&alphabet, sequence, ranges, listed),
+        node.count_states(&alphabet, ranges, listed),
+        "counts of {name} over {ranges:?} without {listed:?}"
+      );
+      let mut visited: Vec<(usize, AsciiChar)> = Vec::new();
+      node.for_each_state(ranges, &mut |pos, state| visited.push((pos, state)));
+      let expected_visits = ranges
+        .iter()
+        .flat_map(|&(start, end)| start..end)
+        .map(|pos| (pos, sequence[pos]))
+        .collect_vec();
+      assert_eq!(expected_visits, visited, "runs of {name} over {ranges:?}");
+      let mut whole: Vec<AsciiChar> = Vec::new();
+      node.for_each_state(&[(0, sequence.len())], &mut |_, state| whole.push(state));
+      assert_eq!(sequence.as_slice(), whole.as_slice(), "states of {name}");
     }
   }
 }
