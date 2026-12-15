@@ -9,7 +9,7 @@ use crate::commands::homoplasy::args::{TreetimeHomoplasyArgs, TreetimeHomoplasyA
 use crate::commands::homoplasy::run::run_homoplasy;
 use crate::commands::mugration::args::{TreetimeMugrationArgs, TreetimeMugrationArgsRaw};
 use crate::commands::mugration::run::run_mugration;
-use crate::commands::optimize::args::{TreetimeOptimizeArgs, TreetimeOptimizeArgsRaw};
+use crate::commands::optimize::args::{REGRAFT_REQUIREMENTS, TreetimeOptimizeArgs, TreetimeOptimizeArgsRaw};
 use crate::commands::optimize::run::run_optimize;
 use crate::commands::prune::args::{TreetimePruneArgs, TreetimePruneArgsRaw};
 use crate::commands::prune::run::run_prune;
@@ -104,6 +104,7 @@ impl AppCommand {
         TREE_BUILDER_REQUIREMENTS,
         BUILD_TREE_REQUIREMENTS,
         BUILD_TREE_SEED_REQUIREMENTS,
+        REGRAFT_REQUIREMENTS,
       ],
       Self::Clock | Self::Mugration | Self::Prune => &[],
     };

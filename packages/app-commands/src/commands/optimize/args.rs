@@ -28,6 +28,7 @@ use crate::commands::shared::tree_input::{SegmentArgs, TreeArgs, TreeDialectArgs
 #[cfg(feature = "clap")]
 use crate::commands::shared::value_names::value_name_from_hint;
 use crate::commands::shared::zero_based::ZeroBasedArgs;
+use crate::config::requirements::Requirement;
 use app_output::command_outputs::CommandKind;
 use app_output::output_conditions::OutputSettings;
 use app_output::output_plan::OutputSelection;
@@ -39,7 +40,9 @@ use schemars::JsonSchema;
 use smart_default::SmartDefault;
 use std::path::PathBuf;
 use treetime::gtr::get_gtr::GtrModel;
-use treetime::optimize::params::{BranchOptMethod, InitialGuessMode, OptimizeLoopSettings, TopologyOps};
+use treetime::optimize::params::{
+  BranchOptMethod, InitialGuessMode, OptimizeLoopSettings, RegraftSettings, TopologyOps,
+};
 use treetime::reroot::params::RerootMethod;
 use treetime::seq::mutation::PositionBase;
 use treetime_io::nwk::NewickDialect;
@@ -117,6 +120,8 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
       no_collapse_short_branches,
       no_merge_shared_mutations,
       no_hoist_reversions,
+      regraft_radius,
+      regraft_slack,
       gap_fill_args: GapFillArgs { gap_fill },
       seed_args: SeedArgs { seed },
       jobs_args: _,
@@ -176,7 +181,11 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
           collapse_short_branches: !no_collapse_short_branches,
           merge_siblings: !no_merge_shared_mutations,
           flip_parent_child: !no_hoist_reversions,
-          regraft: None,
+          regraft: regraft_radius.map(|max_radius| RegraftSettings {
+            max_radius,
+            slack: regraft_slack,
+            ..RegraftSettings::default()
+          }),
         },
         partition_rates: resolve_partition_rates(partition_rates),
       },
@@ -186,6 +195,11 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
     })
   }
 }
+
+pub const REGRAFT_REQUIREMENTS: &[Requirement] = &[Requirement {
+  setting: "regraft_slack",
+  requires: "regraft_radius",
+}];
 
 #[deny(unused_variables)]
 fn optimize_outputs(
@@ -441,6 +455,38 @@ pub struct TreetimeOptimizeArgsRaw {
     clap(long, hide_short_help = true, help_heading = "Branch lengths")
   )]
   pub no_hoist_reversions: bool,
+
+  /// Regraft subtrees to where the sequence likelihood is higher (subtree prune and regraft).
+  ///
+  /// When set, every iteration of the optimize loop prunes each subtree in turn, walks it to the
+  /// branches up to this many nodes away, and scores it there from the messages of the last
+  /// likelihood pass. The best moves that do not touch the same nodes are applied together
+  /// before the branch lengths are optimized. The rounds judge the sequence likelihood alone and
+  /// keep zero-length branches; once a round moves nothing, the loop fits the branch lengths with
+  /// the indel term (unless `--no-indels`) on the regrafted topology and collapses zero-length
+  /// branches. The step applies only to the sparse representation.
+  #[cfg_attr(
+    feature = "clap",
+    clap(long, hide_short_help = true, help_heading = "Branch lengths")
+  )]
+  pub regraft_radius: Option<usize>,
+
+  /// Restrict the regraft walk to places that parsimony supports.
+  ///
+  /// With `--regraft-radius`, scores a subtree's likelihood only on the branches where attaching
+  /// it costs at most this many substitutions more than the best place within the radius (the
+  /// current place included), and walks only toward those branches. Without it, every branch
+  /// within the radius is scored.
+  #[cfg_attr(
+    feature = "clap",
+    clap(
+      long,
+      hide_short_help = true,
+      help_heading = "Branch lengths",
+      requires = "regraft_radius"
+    )
+  )]
+  pub regraft_slack: Option<usize>,
 
   #[cfg_attr(feature = "clap", clap(flatten))]
   #[schemars(flatten)]

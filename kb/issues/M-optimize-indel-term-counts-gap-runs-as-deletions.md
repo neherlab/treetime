@@ -16,6 +16,8 @@ Settings: a development release binary, 8 threads; `treetime optimize --no-merge
 
 On the FastTree tree, the term changes no split. It lengthens 46 branches from below 1e-7 to above 1e-5, and the tips with many gap characters most: `0106_C2_PL7375` (555 gap characters in 19006 columns) from 1.1e-4 to 8.5e-4, `1507_C1_18636_EMLH` (128) from 5.3e-5 to 3.1e-4. The root-to-tip correlation of `timetree` falls from 0.89 to 0.59. Without the term, no branch that both trees share moves by more than 2.5e-5. The term changes `flu/h3n2/500` by less than 0.1% and the `sc2/5100` reference tree by 0.4%, but halves the clock rate of one `sc2/5100` IQ-TREE tree (seed 3: 8.49e-4 without the term, 4.16e-4 with it), so its effect depends on where a topology places the gapped sequences.
 
+On `mpox/clade-ii/2000` the term also changes the topology that the sequences support (2026-12-15, [kb/reports/2026-12-15-tree-builders-benchmark.md](../reports/2026-12-15-tree-builders-benchmark.md)): from one native parsimony tree with 622 internal nodes, `treetime optimize` ends with 972 internal nodes and an IQ-TREE log-likelihood under a fixed GTR+F model 225 below that of `--no-indels` (621 nodes), and with `--regraft-radius 2 --regraft-slack 1` with 1,024 nodes and 440 below (624 nodes), where the regraft rounds without the term gain 153. treetime's own sequence log-likelihood of the same tree is about 1,860 lower when the run includes the term. On ebola/362, rsv/a/1000 and sc2/5100 the term costs 2 to 26 log units.
+
 > [!IMPORTANT]
 > **Decision required.** How `optimize` and `timetree` should treat gap runs. Options:
 >
