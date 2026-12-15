@@ -25,7 +25,7 @@ Refine a tree, built or given, by subtree prune-and-regraft moves that raise the
 
 Each step is a commit series with its own tests; the measurements go into a report.
 
-Progress (2026-12-15): steps 1 to 4 are done. `treetime optimize --regraft-radius N` runs regraft rounds under the sequence likelihood, applies the moves in place, and fits the branch lengths with the indel term only in a final phase without topology moves; measurements against the parsimony and reference trees, validated by IQ-TREE under a fixed model: [kb/reports/2026-12-15-regraft-rounds-in-the-optimize-loop.md](../reports/2026-12-15-regraft-rounds-in-the-optimize-loop.md). The coarse branch-length tolerance was not implemented: branch lengths cost 1 to 2 s of a 20 s round on mpox, the walk the rest, so step 5 is the next lever. Earlier progress: [kb/reports/2026-12-14-regraft-walk-on-collected-events.md](../reports/2026-12-14-regraft-walk-on-collected-events.md).
+Progress (2026-12-15): steps 1 to 5 are done. `treetime optimize --regraft-radius N` runs regraft rounds under the sequence likelihood, applies the moves in place, and fits the branch lengths with the indel term only in a final phase without topology moves; measurements against the parsimony and reference trees, validated by IQ-TREE under a fixed model: [kb/reports/2026-12-15-regraft-rounds-in-the-optimize-loop.md](../reports/2026-12-15-regraft-rounds-in-the-optimize-loop.md). The coarse branch-length tolerance was not implemented: branch lengths cost 1 to 2 s of a 20 s round on mpox, the walk the rest, so step 5 was the next lever. Earlier progress: [kb/reports/2026-12-14-regraft-walk-on-collected-events.md](../reports/2026-12-14-regraft-walk-on-collected-events.md).
 
 ### Step 1. Predicted against realised gains
 
@@ -55,6 +55,8 @@ The model is fitted once, before the first round, and kept. `treetime build` and
 Acceptance and measurements, against the parsimony tree, under one fixed model, scored after full branch-length optimisation by `treetime optimize` and by IQ-TREE with the topology fixed: `mpox/clade-ii/2000` and `sc2/5100` (the target, low diversity), `ebola/362` and `rsv/a/1000` (the prototype's cases). Time and peak memory per round; the memory of the build-then-refine pass stays within a small factor of the build's.
 
 ### Step 5. Parsimony as the candidate filter
+
+Done (2026-12-15): `--regraft-slack K` restricts the walk to the branches whose parsimony cost is within `K` of the best place in the radius, found by a pre-walk over the edge substitutions alone ([kb/algo/sparse-regraft-walk.md](../algo/sparse-regraft-walk.md#the-parsimony-candidate-filter)). At slack 1 mpox keeps all of the full walk's gain at 79 % of the time and sc2 98 % at 68 %; rsv loses 15 to 20 % at every slack. Measurements: [kb/reports/2026-12-15-parsimony-candidate-filter.md](../reports/2026-12-15-parsimony-candidate-filter.md).
 
 Restrict the walk to the branches that lead to candidate places: the places where the pruned subtree's state sets cost at most a few substitutions more than the best parsimony place, found by the placement search over the edge substitutions, with the `drop` limit still applied. Compute the likelihood only there. Measure the share of the full walk's gain the filter keeps, and the time saved, on the step-4 datasets.
 

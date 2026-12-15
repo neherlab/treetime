@@ -25,6 +25,20 @@ A subtree whose parent is a root with two children is not pruned (`fn prunable()
 
 Targets are edges. An attachment at an existing node is an insertion on one of its edges with the arm to the node at length zero: the optimised insertion reaches it when the solver drives that arm to its lower bound, and the `optimize` loop then collapses the zero-length edge into a polytomy.
 
+## The parsimony candidate filter
+
+`--regraft-slack K` (`RegraftSettings::slack`) scores the likelihood only where parsimony supports an attachment. Before the likelihood walk, `fn parsimony_targets()` runs the same traversal over the same radius on the Fitch substitutions alone.
+
+- The state of the walk is the pruned subtree's difference list against the node it stands at: the positions where the subtree root's Fitch state differs from that node's, with the subtree's state. It starts as the substitutions of the pruned edge, minus the positions where the subtree has no data; its length is the parsimony cost of attaching the subtree at the node.
+- Crossing an edge (`fn cross()`) updates the list from that edge's substitutions in the direction of travel: a substitution to the state the subtree already has cancels an entry, a substitution away from it adds one. No sequence and no `PathStates` lookup is needed, so the pre-walk costs the substitutions of the edges it crosses.
+- The cost of attaching into an edge (`fn edge_cost()`) is the difference list at the edge's near end, less the entries the edge's own substitutions resolve: a site where the edge already carries a substitution to the subtree's state is free, because the insertion point can sit on either side of it. The cost of the place the subtree was pruned from is the list at the parent.
+- A branch is a candidate where its cost is at most `K` above the best cost found in the radius, the pruned place included. The likelihood walk then scores only the candidate branches, and carries messages only along the paths that reach one (`Targets`: the candidate edges and the nodes on the paths to them). The `drop` limit still applies to the scores it computes.
+- At a node that the filter leaves with three or fewer wanted children, the leave-one-out combinations of `fn behind_each()` take the unwanted children as one product, so a polytomy whose candidates are few costs a few combinations rather than $3k$.
+
+The filter is a restriction of the search, not an approximation of a score: every place it scores gets the likelihood the unfiltered walk gives it (`test_parsimony_filter_scores_the_places_within_the_slack_of_the_best` in `__tests__/test_attach.rs`, which checks against costs recomputed from sequences built by applying the Fitch substitutions from the root, over seven data cases, two site divisions, three trees and slacks 0, 1, 2 and unbounded). Without the option the walk is unchanged.
+
+Measurements: [kb/reports/2026-12-15-parsimony-candidate-filter.md](../reports/2026-12-15-parsimony-candidate-filter.md).
+
 ## Partitions
 
 The walk takes the sparse reconstructions of all partitions (`PartitionSet::Sparse`), which share the tree and its branch lengths; each has its own messages, Fitch keys, key changes and substitution model. The traversal is shared: at each node the walk combines and propagates the messages of every partition with that partition's model, and scores a place by the sum of the partitions' insertion log-likelihoods, so the radius limit and the `drop` rule act on the summed score. Rate variation between sites enters only through partitions ([kb/decisions/remove-discrete-gamma-rate-variation.md](../decisions/remove-discrete-gamma-rate-variation.md)).
