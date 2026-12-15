@@ -80,8 +80,8 @@ mod tests {
     use crate::partition::marginal::shared::update::{MarginalPasses, MarginalUpdate, TransitionCounts};
     use crate::test_utils::find_node_key_by_name;
     use eyre::Report;
-    use itertools::{iproduct, izip};
-    use ndarray::{Array1, Array2, Array3, Axis, aview1};
+    use itertools::{Itertools, iproduct, izip};
+    use ndarray::{Array1, Array2, Array3, aview1};
     use std::collections::BTreeMap;
     use treetime_graph::node::GraphNodeKey;
     use treetime_io::nwk::nwk_read;
@@ -133,10 +133,22 @@ mod tests {
       node_marginals /= total;
       edge_child_parent_marginals /= total;
 
-      let mut nij = edge_child_parent_marginals.sum_axis(Axis(0));
+      let subtree_has_data = [
+        true,
+        leaf_a.is_some() || leaf_b.is_some(),
+        leaf_a.is_some(),
+        leaf_b.is_some(),
+        leaf_c.is_some(),
+      ];
+      let counted = izip!(&edges, edge_child_parent_marginals.outer_iter())
+        .filter(|((_, child, _), _)| subtree_has_data[*child])
+        .collect_vec();
+      let mut nij = counted
+        .iter()
+        .fold(Array2::zeros((n, n)), |nij, (_, marginal)| nij + marginal);
       nij.diag_mut().fill(0.0);
-      let dwell_times = edges.iter().fold(Array1::zeros(n), |dwell, &(parent, child, t)| {
-        dwell + 0.5 * t * (&node_marginals.row(parent) + &node_marginals.row(child))
+      let dwell_times = counted.iter().fold(Array1::zeros(n), |dwell, ((parent, child, t), _)| {
+        dwell + 0.5 * *t * (&node_marginals.row(*parent) + &node_marginals.row(*child))
       });
       let posteriors = izip!(NODES, node_marginals.outer_iter())
         .map(|(name, row)| (name, row.to_owned()))
