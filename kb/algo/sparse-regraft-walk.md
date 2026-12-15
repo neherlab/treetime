@@ -1,6 +1,6 @@
 # Sparse regraft walk
 
-Likelihood scores of subtree prune-and-regraft (SPR) moves from the stored messages of one sparse marginal reconstruction, without rerunning the marginal passes per move. The code is a prototype: no command calls it yet, and the native tree builder ([kb/proposals/native-parsimony-tree-builder.md](../proposals/native-parsimony-tree-builder.md)) is the intended caller. Measurements and validation against IQ-TREE: [kb/reports/2026-12-12-sparse-regraft-walk-prototype.md](../reports/2026-12-12-sparse-regraft-walk-prototype.md).
+Likelihood scores of subtree prune-and-regraft (SPR) moves from the stored messages of one sparse marginal reconstruction, without rerunning the marginal passes per move. `treetime optimize --regraft-radius N` runs rounds of the walk as a topology step of its loop ([In the optimize loop](#in-the-optimize-loop)); the native tree builder ([kb/proposals/native-parsimony-tree-builder.md](../proposals/native-parsimony-tree-builder.md)) is meant to call the loop on the built tree. Measurements and validation against IQ-TREE: [kb/reports/2026-12-12-sparse-regraft-walk-prototype.md](../reports/2026-12-12-sparse-regraft-walk-prototype.md).
 
 ## Keyed messages
 
@@ -18,6 +18,7 @@ The positions where two nodes can differ are the union of `fn edge_event_ranges(
 - Down from `c`, and up through `g` and from every node it passes into the other subtrees, the walk carries the message of the part of the pruned tree it has left behind, propagated along each edge, and combines it with the stored messages of the subtrees it does not enter (with the root prior where it passes the root). No message it uses contains the pruned subtree, so no marginal pass is rerun.
 - At each edge it scores the insertion at the midpoint, with the subtree's pendant length kept (`fn insertion_log_lh()`).
 - It stops beyond `max_radius` edges, and does not go past an edge that scores more than `drop` below the best score so far.
+- At a node it passes, each child edge it scores needs the combination of the message it carries with the messages of the node's other children. For a node with more than three children, these come from running products of the children's messages in both directions (`fn behind_each()`), $3k$ combinations of two messages, not $k$ combinations of $k - 1$; on a built tree with polytomies of up to 48 children this saves a third of a round.
 - The `optimize` best places are scored again at the lengths that maximise their likelihood (below), after the place the subtree was pruned from, so that a move is judged against an optimised stay.
 
 A subtree whose parent is a root with two children is not pruned (`fn prunable()`).
@@ -36,7 +37,29 @@ The tests run every walk check with the sites divided by codon position, positio
 
 ## Rounds
 
-`fn propose_moves()` ([packages/treetime/src/partition/marginal/sparse/regraft_round.rs](../../packages/treetime/src/partition/marginal/sparse/regraft_round.rs)) walks every prunable subtree and keeps its best optimised place if it beats the optimised stay by a threshold; the predicted gain is that place's score minus the stay at the tree's lengths. `fn non_overlapping()` takes the moves by gain, skipping a move whose footprint (the path from the pruned parent to the target, the parent's neighbours and the target's ends) meets that of a chosen move or lies in its subtree. `fn apply_moves()` applies them; the next round reruns the passes. The `optimize` loop is the intended caller ([kb/proposals/likelihood-spr-refinement.md](../proposals/likelihood-spr-refinement.md), step 4).
+`fn propose_moves()` ([packages/treetime/src/partition/marginal/sparse/regraft_round.rs](../../packages/treetime/src/partition/marginal/sparse/regraft_round.rs)) walks every prunable subtree and keeps its best optimised place if it beats the optimised stay by a threshold; the predicted gain is that place's score minus the stay at the tree's lengths. `fn non_overlapping()` takes the moves by gain, skipping a move whose footprint (the path from the pruned parent to the target, the parent's neighbours and the target's ends) meets that of a chosen move or lies in its subtree. The `optimize` loop applies them in place ([Applying a move in place](#applying-a-move-in-place)) and reruns the passes once per round ([In the optimize loop](#in-the-optimize-loop)).
+
+## Applying a move in place
+
+`fn regraft_in_partitions()` ([packages/treetime/src/optimize/topology/regraft.rs](../../packages/treetime/src/optimize/topology/regraft.rs)) applies one move to the graph (`fn apply_regraft()`) and rewrites the Fitch observations of the sparse partitions that the move changes, from the node states before the move; no sequence is built and no partition is rebuilt.
+
+- The nodes whose children change are the nodes of the path from the pruned parent to the target edge, the target's parent, the grandparent when the pruned parent has one other child (it loses a child edge), and the node the subtree hangs from after the move (the reused parent, or the new node that splits the target edge below a polytomy).
+- States can change only where an edge of that path has an event: the union of `fn edge_event_ranges()` over the path's edges and the pruned parent's child edges. Before the move, `PathStates` gives every involved node's states there (path nodes, their children, the parent of the path's top).
+- After the move, the changed internal nodes are visited children first. At each listed position a node is unknown where its children's ranges say so (`fn compute_node_ranges()`), a gap where all children with data have a gap, keeps its own old state where it had data, and otherwise takes the state of one of its children, the parent's old state if a child has it, else the most frequent. Its composition is the old composition (of the target's child, for a new node) adjusted from the old to the new states, its gaps the old gaps outside the listed positions plus the new ones, and its Fitch profiles are kept.
+- Each edge at a changed node gets the old substitutions and indels outside the listed positions, and those of the state differences at them (`fn state_subs()`, `fn state_indels()`); indels that touch are merged, so a deletion split at a listed position is one event again. Cached branch-length estimates of those edges are dropped.
+
+The function returns the edges whose events it rewrote, whose lengths the loop takes over. The tests apply every move of the walk tests to the partitions and compare the passes on them with the passes on partitions rebuilt from the regrafted tree, in seven data cases (gaps, `N` runs, subtrees without data, ambiguity codes), two site divisions, and three trees (binary, internal and root polytomies, a node with five children), within twice the fold accuracy; a round of eight moves on Zika86 applied one after another gives the likelihood of the rebuilt tree (`test_regrafts_applied_to_the_partitions_give_the_likelihood_of_the_rebuilt_partitions` in `__tests__/test_attach.rs`, `__tests__/test_regraft_round.rs`).
+
+## In the optimize loop
+
+With `--regraft-radius N` (`TopologyOps::regraft`, `struct RegraftSettings`: `drop` 10, `optimize` 3, `min_gain` 0.1), the `optimize` loop runs in two phases (`fn run_optimize_loop()`, [packages/treetime/src/optimize/run_loop.rs](../../packages/treetime/src/optimize/run_loop.rs)):
+
+1. **Regraft phase**, under the sequence likelihood alone (the indel term is left out). Each iteration starts with a round (`fn regraft_round_in_partitions()`) on the messages of the evaluation pass that ended the previous iteration, so the walk sees messages that match the tree's lengths: it proposes and chooses moves as in [Rounds](#rounds), applies them in place one after another, and reruns the passes once. The iteration then optimises the branch lengths and merges and hoists in polytomies as before, but does not collapse zero-length internal edges. The phase ends when an iteration changes the log-likelihood by less than the loop's tolerance, or at the iteration limit.
+2. **Final phase**, with the indel term when the run includes it, on the regrafted topology: the ordinary loop without regraft rounds, merges or hoists, so it fits the branch lengths and collapses zero-length edges, followed by the collapse of short edges after the loop. Edges that carry indels but have length zero get a positive starting length first (`fn guess_initial_branch_lengths()`).
+
+The observed sequences take precedence over the indels in the topology search: the indel term is a count of gap runs per edge, and in data that code missing stretches as gaps (ebola/362 has about 39 internal gap runs per sequence and no `N`) it rewards keeping such stretches together. Judged together with the indel term, the moves of a round on sc2/5100 gained 146 in the sequence log-likelihood and lost 145 in the indel term, and IQ-TREE confirmed the sequence gain on the fixed topologies ([kb/reports/2026-12-15-regraft-rounds-in-the-optimize-loop.md](../reports/2026-12-15-regraft-rounds-in-the-optimize-loop.md)).
+
+Zero-length edges are not collapsed during the regraft phase because a move whose optimised arm to a node is zero becomes, after the collapse, a polytomy that merging resolves again, and the next round repeats the move: on mpox/clade-ii/2000 and sc2/5100 the loop alternated between two trees until the iteration limit.
 
 ## Insertion site table
 
@@ -62,3 +85,4 @@ Plan for a refinement driver and the remaining gaps: [kb/proposals/likelihood-sp
 - [kb/issues/N-build-regraft-walk-refuses-subtrees-below-a-binary-root.md](../issues/N-build-regraft-walk-refuses-subtrees-below-a-binary-root.md)
 - [kb/issues/N-build-regraft-rounds-rerun-the-marginal-passes.md](../issues/N-build-regraft-rounds-rerun-the-marginal-passes.md)
 - [kb/issues/N-build-regraft-walk-gathers-insertion-sites-anew.md](../issues/N-build-regraft-walk-gathers-insertion-sites-anew.md)
+- [kb/issues/N-optimize-regraft-walk-dominates-a-round.md](../issues/N-optimize-regraft-walk-dominates-a-round.md)

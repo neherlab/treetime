@@ -188,6 +188,7 @@ These issues cover parity gaps, robustness, performance, tests, and tooling, and
 - **[kb/issues/N-build-regraft-walk-refuses-subtrees-below-a-binary-root.md](issues/N-build-regraft-walk-refuses-subtrees-below-a-binary-root.md)**: prune subtrees whose parent is a root with two children
 - **[kb/issues/N-build-regraft-rounds-rerun-the-marginal-passes.md](issues/N-build-regraft-rounds-rerun-the-marginal-passes.md)**: update the messages on the paths of the applied moves instead of rerunning the passes
 - **[kb/issues/N-build-regraft-walk-gathers-insertion-sites-anew.md](issues/N-build-regraft-walk-gathers-insertion-sites-anew.md)**: derive the listed sites of an insertion from those of the carried messages
+- **[kb/issues/N-optimize-regraft-walk-dominates-a-round.md](issues/N-optimize-regraft-walk-dominates-a-round.md)**: walk only toward places that parsimony supports (step 5 of the likelihood SPR plan)
 - **[kb/issues/N-timetree-indel-rate-recomputed-per-iteration.md](issues/N-timetree-indel-rate-recomputed-per-iteration.md)**: estimate the indel rates once before the timetree loop, as optimize does
 - **[kb/issues/N-app-examples-download-panic-leaves-running-state.md](issues/N-app-examples-download-panic-leaves-running-state.md)**: catch a panic of the download thread and publish an error state
 - **[kb/issues/N-io-auspice-tree-drop-overflows-stack-on-deep-trees.md](issues/N-io-auspice-tree-drop-overflows-stack-on-deep-trees.md)**: drop `AuspiceTreeNode` trees iteratively

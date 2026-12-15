@@ -25,7 +25,7 @@ Refine a tree, built or given, by subtree prune-and-regraft moves that raise the
 
 Each step is a commit series with its own tests; the measurements go into a report.
 
-Progress (2026-12-14): steps 1 and 2 are done, and a round (`fn propose_moves()`, `fn non_overlapping()`, `fn apply_moves()`) exists for step 4 to call ([kb/reports/2026-12-14-regraft-walk-on-collected-events.md](../reports/2026-12-14-regraft-walk-on-collected-events.md)). Node targets need no code of their own: an insertion with the arm to the node at length zero is the attachment at the node, and the `optimize` loop collapses the zero-length edge. Pruning below a root with two children remains refused.
+Progress (2026-12-15): steps 1 to 4 are done. `treetime optimize --regraft-radius N` runs regraft rounds under the sequence likelihood, applies the moves in place, and fits the branch lengths with the indel term only in a final phase without topology moves; measurements against the parsimony and reference trees, validated by IQ-TREE under a fixed model: [kb/reports/2026-12-15-regraft-rounds-in-the-optimize-loop.md](../reports/2026-12-15-regraft-rounds-in-the-optimize-loop.md). The coarse branch-length tolerance was not implemented: branch lengths cost 1 to 2 s of a 20 s round on mpox, the walk the rest, so step 5 is the next lever. Earlier progress: [kb/reports/2026-12-14-regraft-walk-on-collected-events.md](../reports/2026-12-14-regraft-walk-on-collected-events.md).
 
 ### Step 1. Predicted against realised gains
 
@@ -72,3 +72,4 @@ Rate partitions by the number of Fitch changes per site, once a partitioning ste
 2. Polytomies need no special treatment; the prototype's restriction goes with the rewrite.
 3. Large batches of moves per round, then one full update; branch lengths coarse until the topology is stable.
 4. The walk collects the Fitch events along its path; it builds no sequences.
+5. (2026-12-15) The observed sequences take precedence over the indels: regraft rounds judge the sequence likelihood alone, and the indel term enters only in a final fit without further moves; `--no-indels` is the recommended setting with regraft rounds.
