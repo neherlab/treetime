@@ -63,6 +63,11 @@ mod tests {
     "ACGTTCGTACGTAGGTACCTACGA", "ACGTTCGTACGTAGGTACCTACGA", "TCGTACGT------GTACGTGCGT", "TCGTACGTAC-----TACGTGCGA",
   ];
   #[rustfmt::skip]
+  const CLADE_N_RUN: Case = [
+    "ACGTACGTACGTACGTACGTACGT", "ACGTACGTACGAACGTACGTACGT", "ACGTNNNNNNGTACGTACCTACGT",
+    "ACGTNNNNNNGTAGGTACCTACGT", "ACGTNNNNNNGTAGGTACCTACGA", "TCGTACGTACGTACGTACGTGCGT", "TCGTACGTACGTACGTACGTGCGA",
+  ];
+  #[rustfmt::skip]
   const DATA_ONLY_IN_SUBTREE: Case = [
     "ACGTACGTACGTACGTACGTNNNN", "ACGTACGTACGAACGTACGTNNNN", "ACGTTCGTACGTACGTACCTACGT",
     "ACGTTCGTACGTAGGTACCTACGA", "ACGTTCGTACGTAGGTACCTACTA", "TCGTACGTACGTACGTACGT----", "TCGTACGTACGTACGTACGTNN--",
@@ -81,7 +86,7 @@ mod tests {
   #[rustfmt::skip]
   #[rstest]
   fn test_reattach_at_the_own_place_gives_the_tree_likelihood(
-    #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
+    #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, CLADE_N_RUN, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
     #[values(Split::Whole, Split::CodonPositions)] split: Split,
     #[values((TREE, 10), (POLYTOMIES, 10), (WIDE, 7))] (newick, n_prunable): (&str, usize),
   ) -> Result<(), Report> {
@@ -109,7 +114,7 @@ mod tests {
   #[rustfmt::skip]
   #[rstest]
   fn test_edge_event_ranges_hold_every_difference_of_the_end_sequences(
-    #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
+    #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, CLADE_N_RUN, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
     #[values(ChildStates::Unknown, ChildStates::Inherited)] states: ChildStates,
   ) -> Result<(), Report> {
     let tree = Tree::new(TREE, case)?;
@@ -140,7 +145,7 @@ mod tests {
   #[rustfmt::skip]
   #[rstest]
   fn test_walk_scores_equal_the_regrafted_tree_likelihood(
-    #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
+    #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, CLADE_N_RUN, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
     #[values(Split::Whole, Split::CodonPositions)] split: Split,
     #[values((TREE, 82), (POLYTOMIES, 75), (WIDE, 52))] (newick, n_regrafts): (&str, usize),
   ) -> Result<(), Report> {
@@ -173,7 +178,7 @@ mod tests {
   #[rustfmt::skip]
   #[rstest]
   fn test_optimized_regrafts_improve_and_equal_the_regrafted_tree_likelihood(
-    #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
+    #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, CLADE_N_RUN, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
     #[values(Split::Whole, Split::CodonPositions)] split: Split,
     #[values((TREE, 40), (POLYTOMIES, 40), (WIDE, 28))] (newick, n_optimized): (&str, usize),
   ) -> Result<(), Report> {
@@ -218,7 +223,7 @@ mod tests {
   #[rustfmt::skip]
   #[rstest]
   fn test_regrafts_applied_to_the_partitions_give_the_likelihood_of_the_rebuilt_partitions(
-    #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
+    #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, CLADE_N_RUN, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
     #[values(Split::Whole, Split::CodonPositions)] split: Split,
     #[values((TREE, 82), (POLYTOMIES, 75), (WIDE, 52))] (newick, n_regrafts): (&str, usize),
   ) -> Result<(), Report> {
@@ -262,7 +267,7 @@ mod tests {
   #[rustfmt::skip]
   #[rstest]
   fn test_walk_over_partitions_of_one_model_equals_the_walk_over_the_whole(
-    #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
+    #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, CLADE_N_RUN, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
     #[values((TREE, 92), (POLYTOMIES, 85), (WIDE, 59))] (newick, n_compared): (&str, usize),
   ) -> Result<(), Report> {
     let tree = Tree::new(newick, case)?;
@@ -301,7 +306,7 @@ mod tests {
   #[rustfmt::skip]
   #[rstest]
   fn test_parsimony_filter_scores_the_places_within_the_slack_of_the_best(
-    #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
+    #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, CLADE_N_RUN, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
     #[values(Split::Whole, Split::CodonPositions)] split: Split,
     #[values(TREE, POLYTOMIES, WIDE)] newick: &str,
     #[values(0, 1, 2, usize::MAX)] slack: usize,
@@ -371,7 +376,7 @@ mod tests {
   #[rustfmt::skip]
   #[rstest]
   fn test_outside_message_holds_the_parent_posterior_at_every_site_without_data_below(
-    #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
+    #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, CLADE_N_RUN, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
     #[values(TREE, POLYTOMIES, WIDE)] newick: &str,
   ) -> Result<(), Report> {
     let tree = Tree::new(newick, case)?;
@@ -399,7 +404,7 @@ mod tests {
   #[rustfmt::skip]
   #[rstest]
   fn test_keyed_site_table_contribution_follows_the_tree_likelihood_in_the_edge_length(
-    #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
+    #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, CLADE_N_RUN, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
   ) -> Result<(), Report> {
     let tree = Tree::new(TREE, case)?;
     let (expected_at_start, reconstruction) = run_sparse_marginal(&tree.graph, &tree.branch_lengths, &tree.names, &tree.aln, make_nonuniform_gtr()?)?;
