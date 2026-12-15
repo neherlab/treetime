@@ -1,8 +1,10 @@
+use crate::branch_lengths::branch_lengths_or_zero;
+use crate::optimize::params::RegraftSettings;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::sparse::attach::edge_event_ranges;
 use crate::partition::marginal::sparse::path_states::{PathStates, states_at};
-use crate::partition::marginal::sparse::regraft_round::{RegraftMove, path_nodes};
-use crate::partition::marginal::sparse::walk::{Regraft, apply_regraft};
+use crate::partition::marginal::sparse::regraft_round::{RegraftMove, non_overlapping, path_nodes, propose_moves};
+use crate::partition::marginal::sparse::walk::{Regraft, WalkParams, apply_regraft};
 use crate::partition::storage::sparse::{FitchSeqDistribution, SparseNodeObs, SparseNodeState};
 use crate::seq::indel::{InDel, compute_node_ranges, state_indels};
 use crate::seq::mutation::state_subs;
@@ -13,12 +15,61 @@ use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::EdgeMap;
 use treetime_graph::node::GraphNodeKey;
+use treetime_graph::node_names::NodeNames;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_primitives::AsciiChar;
 use treetime_utils::interval::range::range_contains;
 use treetime_utils::interval::range_difference::range_difference;
 use treetime_utils::interval::range_union::range_union;
 use treetime_utils::make_internal_report;
+
+pub(crate) fn regraft_round_in_partitions(
+  graph: &mut Graph,
+  sparse: &mut [SparseReconstruction],
+  settings: RegraftSettings,
+  branch_lengths: &mut EdgeMap<Option<f64>>,
+  names: &mut NodeNames,
+) -> Result<RegraftRound, Report> {
+  let RegraftSettings {
+    max_radius,
+    drop,
+    optimize,
+    min_gain,
+    slack,
+  } = settings;
+  let mut lengths = branch_lengths_or_zero(branch_lengths);
+  let params = WalkParams {
+    max_radius,
+    drop,
+    optimize,
+    slack,
+  };
+  let proposed = propose_moves(sparse, graph, &lengths, params, min_gain)?;
+  let chosen = non_overlapping(graph, proposed.moves)?;
+  let n_nodes = graph.num_nodes();
+  let changed = regraft_moves_in_partitions(graph, sparse, &mut lengths, &chosen)?;
+  for node in graph
+    .get_nodes()
+    .map(|node| node.key())
+    .filter(|node| node.as_usize() >= n_nodes)
+  {
+    names.name_new_node(node);
+  }
+  for edge in changed {
+    branch_lengths.insert(edge, lengths.get(edge).copied());
+  }
+  Ok(RegraftRound {
+    places: proposed.places,
+    moves: chosen.len(),
+    gain: chosen.iter().map(|regraft_move| regraft_move.gain).sum(),
+  })
+}
+
+pub(crate) struct RegraftRound {
+  pub(crate) places: usize,
+  pub(crate) moves: usize,
+  pub(crate) gain: f64,
+}
 
 pub(crate) fn regraft_moves_in_partitions(
   graph: &mut Graph,

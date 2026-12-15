@@ -7,6 +7,7 @@ mod test_mutations;
 mod test_node_sequence;
 mod test_partition_marginal_sparse;
 mod test_prop_path_states;
+mod test_regraft_round;
 mod test_reroot;
 mod test_resolved_history;
 mod test_root_polytomy;

@@ -176,6 +176,7 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
           collapse_short_branches: !no_collapse_short_branches,
           merge_siblings: !no_merge_shared_mutations,
           flip_parent_child: !no_hoist_reversions,
+          regraft: None,
         },
         partition_rates: resolve_partition_rates(partition_rates),
       },

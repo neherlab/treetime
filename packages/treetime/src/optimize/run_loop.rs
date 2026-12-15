@@ -12,6 +12,7 @@ use crate::optimize::partition_rates::update_partition_rates;
 use crate::optimize::solver_outcome::{ConvergenceSummary, UnconvergedEdges};
 use crate::optimize::topology::collapse::{collapse_edge, collapse_short_internal_edges};
 use crate::optimize::topology::merge_shared_mutations::MergeLedger;
+use crate::optimize::topology::regraft::regraft_round_in_partitions;
 use crate::optimize::topology::resolve_polytomy::resolve_polytomies;
 use crate::optimize::trace::OptimizeTraceRow;
 use crate::partition::marginal::sparse::alignment_indels::sparse_alignment_groups;
@@ -59,19 +60,41 @@ pub(crate) fn run_optimize_loop(
     history: TopologyHistory::new(dp),
   };
 
-  let mut stopped_at = None;
-  let mut topology_changed = false;
-  for i in 0..max_iter {
-    cancel.check()?;
-    let stop;
-    (partitions, stop) = evaluate(graph, partitions, &mut state)?;
-    if let Some(reason) = stop {
-      stopped_at = Some((i, reason));
-      break;
+  if topology_ops.regraft.is_some() {
+    let indels = std::mem::replace(&mut state.indels, EdgeIndels::Excluded);
+    let (regrafted, stopped_at, _) = iterate(graph, partitions, settings, topology_ops, &mut state, log)?;
+    partitions = regrafted;
+    if stopped_at.is_none() && max_iter > 0 {
+      (partitions, _) = evaluate(graph, partitions, &mut state)?;
     }
-    cancel.check()?;
-    (partitions, topology_changed) = optimize_iteration(graph, partitions, i, settings, topology_ops, &mut state, log)?;
+    log_stop(log, stopped_at, max_iter, dp);
+    progress_info!(
+      log,
+      "Regraft rounds done; optimizing branch lengths with the indel term on the regrafted topology"
+    );
+    let evidence = InitialGuessEvidence::gather(graph, &partitions)?;
+    let recounted = indels.recount(graph, &partitions)?;
+    guess_initial_branch_lengths(
+      graph,
+      &recounted,
+      &evidence,
+      ExistingBranchLengths::Keep,
+      &mut state.branch_lengths,
+    )?;
+    state.indels = indels;
+    state.history = TopologyHistory::new(dp);
   }
+  let topology_ops = match topology_ops.regraft {
+    Some(_) => TopologyOps {
+      merge_siblings: false,
+      flip_parent_child: false,
+      regraft: None,
+      ..topology_ops
+    },
+    None => topology_ops,
+  };
+  let (iterated, stopped_at, topology_changed) = iterate(graph, partitions, settings, topology_ops, &mut state, log)?;
+  partitions = iterated;
 
   cancel.check()?;
   if stopped_at.is_none() && max_iter > 0 {
@@ -121,6 +144,28 @@ pub(crate) fn run_optimize_loop(
     stopped_at,
     convergence,
   })
+}
+
+fn iterate(
+  graph: &mut Graph,
+  mut partitions: PartitionSet,
+  settings: &OptimizeLoopSettings,
+  topology_ops: TopologyOps,
+  state: &mut LoopState<'_>,
+  log: &dyn LogSink,
+) -> Result<(PartitionSet, Option<(usize, ConvergenceReason)>, bool), Report> {
+  let mut topology_changed = false;
+  for i in 0..settings.max_iter {
+    state.cancel.check()?;
+    let stop;
+    (partitions, stop) = evaluate(graph, partitions, state)?;
+    if let Some(reason) = stop {
+      return Ok((partitions, Some((i, reason)), topology_changed));
+    }
+    state.cancel.check()?;
+    (partitions, topology_changed) = optimize_iteration(graph, partitions, i, settings, topology_ops, state, log)?;
+  }
+  Ok((partitions, None, topology_changed))
 }
 
 #[derive(Clone, Debug)]
@@ -184,10 +229,10 @@ fn optimize_iteration(
   state: &mut LoopState<'_>,
   log: &dyn LogSink,
 ) -> Result<(PartitionSet, bool), Report> {
+  let (mut partitions, regrafted) = regraft_in_loop(graph, partitions, topology_ops, state, log)?;
   let old_branch_lengths = state.branch_lengths.clone();
   let indels = state.indels.recount(graph, &partitions)?;
   let groups = series_groups(graph, &partitions)?;
-  let mut partitions = partitions;
   let unconverged = if let [_] = groups.as_slice() {
     optimize_edge_lengths(
       graph,
@@ -223,7 +268,7 @@ fn optimize_iteration(
     unconverged
   };
   state.convergence.record(&unconverged, graph, &state.names);
-  let zero_optimal_edges = if topology_ops.collapse_short_branches {
+  let zero_optimal_edges = if topology_ops.collapse_short_branches && topology_ops.regraft.is_none() {
     find_zero_optimal_internal_edges(graph, &indels, &state.branch_lengths)
   } else {
     vec![]
@@ -256,7 +301,46 @@ fn optimize_iteration(
     state.cancel,
     log,
   )?;
-  Ok((partitions, cleanup.topology_changed))
+  Ok((partitions, regrafted || cleanup.topology_changed))
+}
+
+fn regraft_in_loop(
+  graph: &mut Graph,
+  mut partitions: PartitionSet,
+  topology_ops: TopologyOps,
+  state: &mut LoopState<'_>,
+  log: &dyn LogSink,
+) -> Result<(PartitionSet, bool), Report> {
+  let Some(settings) = topology_ops.regraft else {
+    return Ok((partitions, false));
+  };
+  let round = regraft_round_in_partitions(
+    graph,
+    partitions.sparse_mut(),
+    settings,
+    &mut state.branch_lengths,
+    &mut state.names,
+  )?;
+  if round.moves == 0 {
+    progress_info!(log, "Regraft round: no subtree moved ({} places scored)", round.places);
+    return Ok((partitions, false));
+  }
+  state.history.topology_changed();
+  let lengths = branch_lengths_or_zero(&state.branch_lengths);
+  let log_lh_seq;
+  (partitions, log_lh_seq) = partitions
+    .reconcile_node_states(graph)
+    .marginal_update(graph, &lengths, state.cancel)?;
+  let before = state.trace.last().map_or(log_lh_seq, |row| row.log_lh_seq);
+  progress_info!(
+    log,
+    "Regraft round: {} subtrees moved, sequence log-likelihood gain {} (predicted {}, {} places scored)",
+    round.moves,
+    float_to_significant_digits(log_lh_seq.value() - before.value(), 4),
+    float_to_significant_digits(round.gain, 4),
+    round.places
+  );
+  Ok((partitions, true))
 }
 
 struct LoopState<'a> {

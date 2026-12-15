@@ -372,11 +372,7 @@ mod tests {
     let reconstruction = PartitionSet::Sparse(vec![partition]);
 
     let node_count_before = graph.get_nodes().count();
-    let ops = TopologyOps {
-      collapse_short_branches: false,
-      merge_siblings: false,
-      flip_parent_child: false,
-    };
+    let ops = TopologyOps::NONE;
     let mut names_tt_3 = names;
     let cleanup = prune_and_merge_in_loop(
       &mut graph,
