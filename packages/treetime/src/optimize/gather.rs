@@ -4,7 +4,7 @@ use crate::partition::optimize::contribution::OptimizationContribution;
 use crate::partition::set::PartitionSet;
 use eyre::Report;
 use itertools::Itertools;
-use rayon::iter::{IntoParallelIterator, ParallelIterator};
+use rayon::iter::{IntoParallelIterator, IntoParallelRefIterator, ParallelIterator};
 use smallvec::SmallVec;
 use std::collections::{BTreeMap, BTreeSet};
 use treetime_graph::edge::GraphEdgeKey;
@@ -204,14 +204,15 @@ impl InitialGuessEvidence {
 }
 
 pub(crate) fn gather_edge_indel_counts(graph: &Graph, partitions: &PartitionSet) -> Result<EdgeMap<usize>, Report> {
+  let edges = graph.get_edges().map(|edge| edge.key()).collect_vec();
   Ok(sum_alignment_counts(
-    graph,
-    &gather_alignment_edge_indel_counts(graph, partitions)?,
+    &edges,
+    &gather_alignment_edge_indel_counts(&edges, partitions)?,
   ))
 }
 
 pub(crate) fn gather_alignment_edge_indel_counts(
-  graph: &Graph,
+  edges: &[GraphEdgeKey],
   partitions: &PartitionSet,
 ) -> Result<BTreeMap<usize, EdgeMap<usize>>, Report> {
   let reconstructions = partitions.iter().collect_vec();
@@ -220,27 +221,19 @@ pub(crate) fn gather_alignment_edge_indel_counts(
     .iter()
     .map(|group| {
       let members = group.members(&reconstructions);
-      let counts = graph
-        .get_edges()
-        .collect::<Vec<_>>()
-        .into_par_iter()
-        .map(|edge_ref| {
-          let edge_key = edge_ref.key();
-          Ok((edge_key, alignment_edge_indel_count(group, &members, edge_key)?))
-        })
+      let counts = edges
+        .par_iter()
+        .map(|&edge_key| Ok((edge_key, alignment_edge_indel_count(group, &members, edge_key)?)))
         .collect::<Result<_, Report>>()?;
       Ok((group.alignment(), counts))
     })
     .collect()
 }
 
-pub(crate) fn sum_alignment_counts(graph: &Graph, counts: &BTreeMap<usize, EdgeMap<usize>>) -> EdgeMap<usize> {
-  graph
-    .get_edges()
-    .map(|edge_ref| {
-      let edge_key = edge_ref.key();
-      (edge_key, counts.values().map(|counts| counts[&edge_key]).sum())
-    })
+pub(crate) fn sum_alignment_counts(edges: &[GraphEdgeKey], counts: &BTreeMap<usize, EdgeMap<usize>>) -> EdgeMap<usize> {
+  edges
+    .iter()
+    .map(|&edge_key| (edge_key, counts.values().map(|counts| counts[&edge_key]).sum()))
     .collect()
 }
 

@@ -31,7 +31,8 @@ impl IndelPolicy {
   ) -> Result<EdgeIndels, Report> {
     match self {
       Self::Include => {
-        let alignment_counts = gather_alignment_edge_indel_counts(graph, partitions)?;
+        let edges = graph.get_edges().map(|edge| edge.key()).collect_vec();
+        let alignment_counts = gather_alignment_edge_indel_counts(&edges, partitions)?;
         let uncarried = alignment_uncarried_edges(graph, partitions)?;
         let alignment_rates = alignment_counts
           .iter()
@@ -44,7 +45,7 @@ impl IndelPolicy {
           })
           .collect();
         Ok(EdgeIndels::Included {
-          counts: sum_alignment_counts(graph, &alignment_counts),
+          counts: sum_alignment_counts(&edges, &alignment_counts),
           alignment_rates,
           uncarried,
         })
@@ -139,6 +140,38 @@ impl EdgeIndels {
       },
       Self::Excluded => Ok(LogLh::ZERO),
     }
+  }
+
+  pub(crate) fn edges_log_lh(
+    &self,
+    partitions: &PartitionSet,
+    edges: &[GraphEdgeKey],
+    branch_length: impl Fn(GraphEdgeKey) -> Option<f64>,
+    sites: f64,
+  ) -> Result<f64, Report> {
+    if let Self::Excluded = self {
+      return Ok(0.0);
+    }
+    let counts = sum_alignment_counts(edges, &gather_alignment_edge_indel_counts(edges, partitions)?);
+    edges
+      .iter()
+      .map(|&edge_key| {
+        let count = counts[&edge_key];
+        let rate = self.edge_rate(edge_key);
+        let length = branch_length(edge_key).ok_or_else(|| {
+          make_report!("Cannot evaluate indel likelihood for edge {edge_key} without a branch length")
+        })?;
+        let held = if count > 0 {
+          length.max(count.to_f64_exact() / (rate + sites))
+        } else {
+          length
+        };
+        if count > 0 && held <= 0.0 {
+          return Ok(f64::NEG_INFINITY);
+        }
+        Ok(poisson_indel_log_lh(count, rate, held)?.log_lh.value() - sites * (held - length))
+      })
+      .sum()
   }
 
   pub(crate) fn has_indel_edge_with_zero_length(&self, graph: &Graph, branch_lengths: &EdgeMap<Option<f64>>) -> bool {

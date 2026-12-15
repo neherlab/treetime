@@ -39,7 +39,9 @@ use schemars::JsonSchema;
 use smart_default::SmartDefault;
 use std::path::PathBuf;
 use treetime::gtr::get_gtr::GtrModel;
-use treetime::optimize::params::{BranchOptMethod, InitialGuessMode, OptimizeLoopSettings, TopologyOps};
+use treetime::optimize::params::{
+  BranchOptMethod, InitialGuessMode, OptimizeLoopSettings, RegraftSettings, TopologyOps,
+};
 use treetime::reroot::params::RerootMethod;
 use treetime::seq::mutation::PositionBase;
 use treetime_io::nwk::NewickDialect;
@@ -117,6 +119,7 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
       no_collapse_short_branches,
       no_merge_shared_mutations,
       no_hoist_reversions,
+      regraft_radius,
       gap_fill_args: GapFillArgs { gap_fill },
       seed_args: SeedArgs { seed },
       jobs_args: _,
@@ -176,6 +179,10 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
           collapse_short_branches: !no_collapse_short_branches,
           merge_siblings: !no_merge_shared_mutations,
           flip_parent_child: !no_hoist_reversions,
+          regraft: regraft_radius.map(|max_radius| RegraftSettings {
+            max_radius,
+            ..RegraftSettings::default()
+          }),
         },
         partition_rates: resolve_partition_rates(partition_rates),
       },
@@ -440,6 +447,18 @@ pub struct TreetimeOptimizeArgsRaw {
     clap(long, hide_short_help = true, help_heading = "Branch lengths")
   )]
   pub no_hoist_reversions: bool,
+
+  /// Regraft subtrees to where the sequence likelihood is higher (subtree prune and regraft).
+  ///
+  /// When set, every iteration of the optimize loop prunes each subtree in turn, walks it to the
+  /// branches up to this many nodes away, and scores it there from the messages of the last
+  /// likelihood pass. The best moves that do not touch the same nodes are applied together
+  /// before the branch lengths are optimized. The step applies only to the sparse representation.
+  #[cfg_attr(
+    feature = "clap",
+    clap(long, hide_short_help = true, help_heading = "Branch lengths")
+  )]
+  pub regraft_radius: Option<usize>,
 
   #[cfg_attr(feature = "clap", clap(flatten))]
   #[schemars(flatten)]

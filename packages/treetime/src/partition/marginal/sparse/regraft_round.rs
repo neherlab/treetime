@@ -1,14 +1,6 @@
-#![cfg_attr(
-  not(test),
-  expect(
-    dead_code,
-    reason = "the optimize loop is the intended caller; until then only the tests use it"
-  )
-)]
-
 use crate::make_internal_report;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
-use crate::partition::marginal::sparse::walk::{Regraft, RegraftWalker, WalkParams, apply_regraft, prunable};
+use crate::partition::marginal::sparse::walk::{Regraft, RegraftWalker, WalkParams, prunable};
 use eyre::Report;
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
 use std::collections::BTreeSet;
@@ -100,13 +92,19 @@ pub(crate) fn non_overlapping(graph: &Graph, mut moves: Vec<RegraftMove>) -> Res
   Ok(chosen)
 }
 
+#[cfg(test)]
 pub(crate) fn apply_moves(
   graph: &mut Graph,
   branch_lengths: &mut EdgeMap<f64>,
   moves: &[RegraftMove],
 ) -> Result<(), Report> {
   for regraft_move in moves {
-    apply_regraft(graph, branch_lengths, regraft_move.pruned, &regraft_move.regraft)?;
+    crate::partition::marginal::sparse::walk::apply_regraft(
+      graph,
+      branch_lengths,
+      regraft_move.pruned,
+      &regraft_move.regraft,
+    )?;
   }
   Ok(())
 }
@@ -116,7 +114,7 @@ pub(crate) struct RegraftMove {
   pub(crate) pruned: GraphEdgeKey,
   pub(crate) regraft: Regraft,
   pub(crate) gain: f64,
-  footprint: BTreeSet<GraphNodeKey>,
+  pub(crate) footprint: BTreeSet<GraphNodeKey>,
   subtree_root: GraphNodeKey,
 }
 

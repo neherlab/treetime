@@ -12,6 +12,7 @@ use crate::optimize::partition_rates::update_partition_rates;
 use crate::optimize::solver_outcome::{ConvergenceSummary, UnconvergedEdges};
 use crate::optimize::topology::collapse::{collapse_edge, collapse_short_internal_edges};
 use crate::optimize::topology::merge_shared_mutations::MergeLedger;
+use crate::optimize::topology::regraft::regraft_round_in_partitions;
 use crate::optimize::topology::resolve_polytomy::resolve_polytomies;
 use crate::optimize::trace::OptimizeTraceRow;
 use crate::partition::marginal::sparse::alignment_indels::sparse_alignment_groups;
@@ -184,10 +185,10 @@ fn optimize_iteration(
   state: &mut LoopState<'_>,
   log: &dyn LogSink,
 ) -> Result<(PartitionSet, bool), Report> {
+  let (mut partitions, regrafted) = regraft_in_loop(graph, partitions, topology_ops, state, log)?;
   let old_branch_lengths = state.branch_lengths.clone();
   let indels = state.indels.recount(graph, &partitions)?;
   let groups = series_groups(graph, &partitions)?;
-  let mut partitions = partitions;
   let unconverged = if let [_] = groups.as_slice() {
     optimize_edge_lengths(
       graph,
@@ -256,7 +257,48 @@ fn optimize_iteration(
     state.cancel,
     log,
   )?;
-  Ok((partitions, cleanup.topology_changed))
+  Ok((partitions, regrafted || cleanup.topology_changed))
+}
+
+fn regraft_in_loop(
+  graph: &mut Graph,
+  mut partitions: PartitionSet,
+  topology_ops: TopologyOps,
+  state: &mut LoopState<'_>,
+  log: &dyn LogSink,
+) -> Result<(PartitionSet, bool), Report> {
+  let Some(settings) = topology_ops.regraft else {
+    return Ok((partitions, false));
+  };
+  let indels = state.indels.recount(graph, &partitions)?;
+  let round = regraft_round_in_partitions(
+    graph,
+    &mut partitions,
+    &indels,
+    settings,
+    &mut state.branch_lengths,
+    &mut state.names,
+  )?;
+  if round.moves == 0 {
+    progress_info!(log, "Regraft round: no subtree moved ({} proposed)", round.proposed);
+    return Ok((partitions, false));
+  }
+  state.history.topology_changed();
+  let lengths = branch_lengths_or_zero(&state.branch_lengths);
+  let log_lh_seq;
+  (partitions, log_lh_seq) = partitions
+    .reconcile_node_states(graph)
+    .marginal_update(graph, &lengths, state.cancel)?;
+  let before = state.trace.last().map_or(log_lh_seq, |row| row.log_lh_seq);
+  progress_info!(
+    log,
+    "Regraft round: {} of {} proposed subtrees moved, sequence log-likelihood gain {} (predicted with indels {})",
+    round.moves,
+    round.proposed,
+    float_to_significant_digits(log_lh_seq.value() - before.value(), 4),
+    float_to_significant_digits(round.gain, 4)
+  );
+  Ok((partitions, true))
 }
 
 struct LoopState<'a> {
