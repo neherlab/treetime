@@ -2,10 +2,15 @@
 mod tests {
   use crate::branch_lengths::branch_lengths_or_zero;
   use crate::cancel::NoopCancel;
-  use crate::optimize::topology::regraft::regraft_moves_in_partitions;
+  use crate::optimize::indel::IndelPolicy;
+  use crate::optimize::params::{OptimizeLoopSettings, RegraftSettings, TopologyOps};
+  use crate::optimize::run_loop::run_optimize_loop;
+  use crate::optimize::topology::regraft::{regraft_in_partitions, regraft_moves_in_partitions};
   use crate::partition::marginal::sparse::attach::AttachLengths;
   use crate::partition::marginal::sparse::regraft_round::{apply_moves, non_overlapping, propose_moves};
   use crate::partition::marginal::sparse::walk::{Regraft, WalkParams, apply_regraft, prunable};
+  use crate::partition::set::PartitionSet;
+  use crate::progress::NoopProgress;
   use crate::test_utils::{
     NUC_ALPHABET, TestDataset, make_nonuniform_gtr, run_sparse_marginal, sparse_log_lh_accuracy,
   };
@@ -18,25 +23,18 @@ mod tests {
   use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_primitives::AlignmentRecord;
   use treetime_utils::cast::ToF64Exact;
-  use treetime_utils::{make_report, pretty_assert_abs_diff_eq};
   use treetime_utils::sync::random::{get_random_number_generator, random_choice};
+  use treetime_utils::{make_report, pretty_assert_abs_diff_eq};
 
   #[test]
   fn test_regraft_round_realises_the_predicted_gains_of_its_moves() -> Result<(), Report> {
-    let NwkParse {
+    let Perturbed {
       mut graph,
-      branch_lengths,
+      mut lengths,
       mut names,
-      ..
-    } = nwk_read(TestDataset::Zika86.tree().as_bytes())?;
-    let aln = TestDataset::Zika86.alignment()?;
-    let mut lengths = branch_lengths_or_zero(&branch_lengths)
-      .into_iter()
-      .map(|(edge, length)| (edge, length.max(1e-4)))
-      .collect::<EdgeMap<f64>>();
+      aln,
+    } = perturbed_zika()?;
     let n_nodes = graph.num_nodes();
-    perturb(&mut graph, &mut lengths, 15, 20_261_214)?;
-    name_new_nodes(&graph, &mut names, n_nodes);
 
     let log_lh = |graph: &Graph, lengths: &EdgeMap<f64>, names: &NodeNames| -> Result<_, Report> {
       let lengths = lengths.iter().map(|(edge, &length)| (edge, Some(length))).collect();
@@ -59,7 +57,15 @@ mod tests {
     let realised = after - before;
     let local_after = local
       .into_iter()
-      .map(|part| Ok(part.reconcile_node_states(&local_graph).marginal_update(&local_graph, &local_lengths, &NoopCancel)?.1.value()))
+      .map(|part| {
+        Ok(
+          part
+            .reconcile_node_states(&local_graph)
+            .marginal_update(&local_graph, &local_lengths, &NoopCancel)?
+            .1
+            .value(),
+        )
+      })
       .sum::<Result<f64, Report>>()?;
 
     let accuracy = sparse_log_lh_accuracy(aln.iter().map(|record: &AlignmentRecord| &record.seq), &NUC_ALPHABET);
@@ -74,8 +80,128 @@ mod tests {
     Ok(())
   }
 
+  #[test]
+  fn test_a_regraft_undone_leaves_graph_and_partitions_as_they_were() -> Result<(), Report> {
+    let Perturbed {
+      graph,
+      lengths,
+      names,
+      aln,
+    } = perturbed_zika()?;
+    let with_lengths = |lengths: &EdgeMap<f64>| lengths.iter().map(|(edge, &length)| (edge, Some(length))).collect();
+    let (before, reconstruction) =
+      run_sparse_marginal(&graph, &with_lengths(&lengths), &names, &aln, make_nonuniform_gtr()?)?;
+    let params = WalkParams {
+      max_radius: 4,
+      drop: 10.0,
+      optimize: 3,
+    };
+    let proposed = propose_moves(std::slice::from_ref(&reconstruction), &graph, &lengths, params, 1e-3)?;
+    assert!(proposed.len() >= 5, "{} moves proposed", proposed.len());
+    for regraft_move in &proposed {
+      let (mut moved_graph, mut moved_lengths, mut parts) =
+        (graph.clone(), lengths.clone(), vec![reconstruction.clone()]);
+      let undo = regraft_in_partitions(
+        &mut moved_graph,
+        &mut parts,
+        &mut moved_lengths,
+        regraft_move.pruned,
+        &regraft_move.regraft,
+      )?;
+      undo.restore(&mut moved_graph, &mut parts, &mut moved_lengths);
+      let edges = |graph: &Graph| {
+        graph
+          .get_edges()
+          .map(|edge| (edge.key(), edge.source(), edge.target()))
+          .collect_vec()
+      };
+      assert_eq!(edges(&graph), edges(&moved_graph));
+      let sorted = |lengths: &EdgeMap<f64>| lengths.iter().map(|(edge, &length)| (edge, length)).collect_vec();
+      assert_eq!(sorted(&lengths), sorted(&moved_lengths));
+      let [part] = <[_; 1]>::try_from(parts).map_err(|parts| make_report!("{} partitions", parts.len()))?;
+      let (_, after) =
+        part
+          .reconcile_node_states(&moved_graph)
+          .marginal_update(&moved_graph, &moved_lengths, &NoopCancel)?;
+      pretty_assert_abs_diff_eq!(before, after.value(), epsilon = 1e-9);
+    }
+    Ok(())
+  }
+
+  #[test]
+  fn test_the_optimize_loop_with_regrafts_ends_above_the_loop_without() -> Result<(), Report> {
+    let Perturbed {
+      graph,
+      lengths,
+      names,
+      aln,
+    } = perturbed_zika()?;
+    let branch_lengths: EdgeMap<Option<f64>> = lengths.iter().map(|(edge, &length)| (edge, Some(length))).collect();
+    let (_, reconstruction) = run_sparse_marginal(&graph, &branch_lengths, &names, &aln, make_nonuniform_gtr()?)?;
+    let run = |regraft: Option<RegraftSettings>| -> Result<f64, Report> {
+      let mut graph = graph.clone();
+      let settings = OptimizeLoopSettings {
+        indel_policy: IndelPolicy::Exclude,
+        topology_ops: TopologyOps {
+          regraft,
+          ..TopologyOps::default()
+        },
+        ..OptimizeLoopSettings::default()
+      };
+      let result = run_optimize_loop(
+        &mut graph,
+        PartitionSet::Sparse(vec![reconstruction.clone()]),
+        &settings,
+        branch_lengths.clone(),
+        names.clone(),
+        &NoopCancel,
+        &NoopProgress,
+      )?;
+      let last = result.trace.last().ok_or_else(|| make_report!("empty trace"))?;
+      Ok(last.log_lh.value())
+    };
+    let without = run(None)?;
+    let with = run(Some(RegraftSettings::default()))?;
+    assert!(with > without + 100.0, "with regrafts {with:.3}, without {without:.3}");
+    Ok(())
+  }
+
+  struct Perturbed {
+    graph: Graph,
+    lengths: EdgeMap<f64>,
+    names: NodeNames,
+    aln: Vec<AlignmentRecord>,
+  }
+
+  fn perturbed_zika() -> Result<Perturbed, Report> {
+    let NwkParse {
+      mut graph,
+      branch_lengths,
+      mut names,
+      ..
+    } = nwk_read(TestDataset::Zika86.tree().as_bytes())?;
+    let aln = TestDataset::Zika86.alignment()?;
+    let mut lengths = branch_lengths_or_zero(&branch_lengths)
+      .into_iter()
+      .map(|(edge, length)| (edge, length.max(1e-4)))
+      .collect::<EdgeMap<f64>>();
+    let n_nodes = graph.num_nodes();
+    perturb(&mut graph, &mut lengths, 15, 20_261_214)?;
+    name_new_nodes(&graph, &mut names, n_nodes);
+    Ok(Perturbed {
+      graph,
+      lengths,
+      names,
+      aln,
+    })
+  }
+
   fn name_new_nodes(graph: &Graph, names: &mut NodeNames, n_nodes: usize) {
-    for node in graph.get_nodes().map(|node| node.key()).filter(|node| node.as_usize() >= n_nodes) {
+    for node in graph
+      .get_nodes()
+      .map(|node| node.key())
+      .filter(|node| node.as_usize() >= n_nodes)
+    {
       names.name_new_node(node);
     }
   }

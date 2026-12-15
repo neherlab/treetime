@@ -2,10 +2,10 @@
 mod tests {
   use crate::branch_lengths::branch_lengths_or_zero;
   use crate::cancel::NoopCancel;
-  use crate::optimize::topology::regraft::regraft_in_partitions;
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::gtr::gtr::GTR;
   use crate::optimize::likelihood::evaluate_partitions_log_lh_only;
+  use crate::optimize::topology::regraft::regraft_in_partitions;
   use crate::partition::marginal::reconstruction::SparseReconstruction;
   use crate::partition::marginal::sparse::attach::{
     AttachLengths, KeyedMessage, KeyedSiteTable, edge_event_ranges, outside_message, states_at,
@@ -33,6 +33,8 @@ mod tests {
   const TREE: &str = "(((A:0.1,B:0.2)AB:0.1,(C:0.15,(D:0.1,E:0.2)DE:0.05)CDE:0.1)X:0.05,(F:0.3,G:0.1)FG:0.2)root;";
 
   const POLYTOMIES: &str = "((A:0.1,B:0.2,C:0.15)ABC:0.1,(D:0.1,E:0.2)DE:0.05,(F:0.3,G:0.1)FG:0.2)root;";
+
+  const WIDE: &str = "((A:0.1,B:0.2,C:0.15,D:0.1,E:0.2)ABCDE:0.1,(F:0.3,G:0.1)FG:0.2)root;";
 
   type Case = [&'static str; 7];
 
@@ -77,7 +79,7 @@ mod tests {
   fn test_reattach_at_the_own_place_gives_the_tree_likelihood(
     #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
     #[values(Split::Whole, Split::CodonPositions)] split: Split,
-    #[values((TREE, 10), (POLYTOMIES, 10))] (newick, n_prunable): (&str, usize),
+    #[values((TREE, 10), (POLYTOMIES, 10), (WIDE, 7))] (newick, n_prunable): (&str, usize),
   ) -> Result<(), Report> {
     let tree = Tree::new(newick, case)?;
     let (expected, parts) = split.reconstruct(&tree, &tree.branch_lengths)?;
@@ -126,7 +128,7 @@ mod tests {
   fn test_walk_scores_equal_the_regrafted_tree_likelihood(
     #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
     #[values(Split::Whole, Split::CodonPositions)] split: Split,
-    #[values((TREE, 82), (POLYTOMIES, 75))] (newick, n_regrafts): (&str, usize),
+    #[values((TREE, 82), (POLYTOMIES, 75), (WIDE, 52))] (newick, n_regrafts): (&str, usize),
   ) -> Result<(), Report> {
     let tree = Tree::new(newick, case)?;
     let (_, parts) = split.reconstruct(&tree, &tree.branch_lengths)?;
@@ -159,7 +161,7 @@ mod tests {
   fn test_optimized_regrafts_improve_and_equal_the_regrafted_tree_likelihood(
     #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
     #[values(Split::Whole, Split::CodonPositions)] split: Split,
-    #[values((TREE, 40), (POLYTOMIES, 40))] (newick, n_optimized): (&str, usize),
+    #[values((TREE, 40), (POLYTOMIES, 40), (WIDE, 28))] (newick, n_optimized): (&str, usize),
   ) -> Result<(), Report> {
     let tree = Tree::new(newick, case)?;
     let (_, parts) = split.reconstruct(&tree, &tree.branch_lengths)?;
@@ -204,7 +206,7 @@ mod tests {
   fn test_regrafts_applied_to_the_partitions_give_the_likelihood_of_the_rebuilt_partitions(
     #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
     #[values(Split::Whole, Split::CodonPositions)] split: Split,
-    #[values((TREE, 82), (POLYTOMIES, 75))] (newick, n_regrafts): (&str, usize),
+    #[values((TREE, 82), (POLYTOMIES, 75), (WIDE, 52))] (newick, n_regrafts): (&str, usize),
   ) -> Result<(), Report> {
     let tree = Tree::new(newick, case)?;
     let (_, parts) = split.reconstruct(&tree, &tree.branch_lengths)?;
@@ -247,7 +249,7 @@ mod tests {
   #[rstest]
   fn test_walk_over_partitions_of_one_model_equals_the_walk_over_the_whole(
     #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
-    #[values((TREE, 92), (POLYTOMIES, 85))] (newick, n_compared): (&str, usize),
+    #[values((TREE, 92), (POLYTOMIES, 85), (WIDE, 59))] (newick, n_compared): (&str, usize),
   ) -> Result<(), Report> {
     let tree = Tree::new(newick, case)?;
     let (whole_log_lh, whole) = Split::Whole.reconstruct(&tree, &tree.branch_lengths)?;
