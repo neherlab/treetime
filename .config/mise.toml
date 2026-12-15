@@ -49,7 +49,7 @@ yq = "4.53.6"
 "aqua:taiki-e/cargo-llvm-cov" = "0.9.1"
 "cargo:cargo-edit" = "0.13.13"
 "github:Boshen/cargo-shear" = "1.13.4"
-"github:astral-sh/hawk" = { version = "0.1.14", exe = "cargo-hawk" }
+"github:astral-sh/hawk" = "0.1.14"
 "github:kucherenko/jscpd" = "5.2.1"
 "github:kunobi-ninja/kache" = "2.5.1"
 "github:shenwei356/seqkit" = "2.13.0"

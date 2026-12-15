@@ -3,24 +3,27 @@ title: Everyday commands
 description: The just recipes for routine work, and how their names are formed.
 ---
 
-| Task                                             | Command                              |
-| ------------------------------------------------ | ------------------------------------ |
-| List the recipes                                 | `just`                               |
-| Fast checks (format, lint, TypeScript, fixtures) | `just check`                         |
-| Every check; must pass before merging            | `just check-all`                     |
-| Fast lint fixes and format (stage changes first) | `just fix`                           |
-| Every lint fix, dylint included, and format      | `just fix-all`                       |
-| Build                                            | `just build` (`just b`)              |
-| Run the CLI                                      | `just run treetime ancestral --help` |
-| Rust tests, optionally filtered                  | `just test-rs [filter]` (`just t`)   |
-| TypeScript tests                                 | `just test-ts`                       |
-| Clippy                                           | `just lint-rs` (`just l`)            |
+| Task                                             | Command                               |
+| ------------------------------------------------ | ------------------------------------- |
+| List the recipes                                 | `just`                                |
+| Install native CLI prerequisites                 | `just setup cli`                      |
+| Install all development tools and JS packages    | `just setup`                          |
+| Fast checks (format, lint, TypeScript, fixtures) | `just check`                          |
+| Every check; must pass before merging            | `just check-all`                      |
+| Fast lint fixes and format (stage changes first) | `just fix`                            |
+| Every lint fix, dylint included, and format      | `just fix-all`                        |
+| Build the CLI                                    | `just build` (`just b`)               |
+| Build the Rust workspace                         | `just build --workspace`              |
+| Run the CLI                                      | `just run treetime ancestral --help`  |
+| Rust tests, optionally filtered                  | `just test-rs [filter]` (`just t`)    |
+| TypeScript tests                                 | `just test-ts`                        |
+| Clippy                                           | `just lint-rs` (`just l`)             |
 | Clippy of the WebAssembly back end               | `just lint-wasm`, `just lint-wasm-mt` |
-| Smoke test of the WebAssembly back end, in Bun   | `just test-wasm`                     |
-| Smoke test of the threaded WebAssembly back end  | `just test-wasm-mt`                  |
-| TypeScript lints                                 | `just lint-ts`                       |
-| Format one toolchain                             | `just fmt-rs`, `fmt-ts`, `fmt-other` |
-| Lints and tests of the tools in `dev/`           | `just check-dev`                     |
+| Smoke test of the WebAssembly back end, in Bun   | `just test-wasm`                      |
+| Smoke test of the threaded WebAssembly back end  | `just test-wasm-mt`                   |
+| TypeScript lints                                 | `just lint-ts`                        |
+| Format one toolchain                             | `just fmt-rs`, `fmt-ts`, `fmt-other`  |
+| Lints and tests of the tools in `dev/`           | `just check-dev`                      |
 
 In the container, prefix each command with `./dev/docker/run`.
 
