@@ -64,10 +64,10 @@ mod tests {
       inheritance: Inheritance::ALL,
     };
     let node_states = keymap! {
-      stem_key => SparseNodeState::leaf(&stem_seq),
-      r_key => SparseNodeState::leaf(&r_seq),
-      a_key => SparseNodeState::leaf(&r_seq),
-      b_key => SparseNodeState::leaf(&r_seq),
+      stem_key => SparseNodeState::default(),
+      r_key => SparseNodeState::default(),
+      a_key => SparseNodeState::default(),
+      b_key => SparseNodeState::default(),
     };
     let stem = remove_stem_root(&mut graph, stem_key)?.expect("STEM has one child");
     let changes = RerootResult {

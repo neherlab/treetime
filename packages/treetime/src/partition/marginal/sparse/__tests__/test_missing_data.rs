@@ -405,10 +405,9 @@ mod tests {
                   .node_parent(key)?
                   .ok_or_else(|| make_report!("leaf {name} has no parent"))?;
                 let down = &sparse.edges.forward[&edge_key].msg_from_parent;
-                let parent = &sparse.node_states[&parent_key];
                 let schedule = GraphSchedule::new(&self.graph)?;
-                let parent_sequence = fitch_sequence(&sparse.partition, &schedule, &sparse.node_states, parent_key)?;
-                fitch_sequence(&sparse.partition, &schedule, &sparse.node_states, key)?
+                let parent_sequence = fitch_sequence(&sparse.partition, &schedule, parent_key)?;
+                fitch_sequence(&sparse.partition, &schedule, key)?
                   .iter()
                   .positions(|&c| c == unknown)
                   .map(|pos| -> Result<_, Report> {
@@ -416,7 +415,7 @@ mod tests {
                       unknown,
                       pos,
                       (down, &sparse.node_states[&key]),
-                      (parent, &parent_sequence),
+                      parent_sequence[pos],
                       &NUC_ALPHABET,
                     )
                     .ok_or_else(|| make_report!("leaf {name} has no posterior at site {pos}"))?;

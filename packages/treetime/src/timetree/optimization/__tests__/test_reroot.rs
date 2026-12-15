@@ -219,8 +219,8 @@ mod tests {
       inheritance: Inheritance::ALL,
     };
     let node_states = keymap! {
-      root_key => SparseNodeState::leaf(&seq![AsciiChar::from_byte_unchecked(b'A'); 16]),
-      a_key => SparseNodeState::leaf(&seq![AsciiChar::from_byte_unchecked(b'A'); 16]),
+      root_key => SparseNodeState::default(),
+      a_key => SparseNodeState::default(),
     };
 
     let changes = RerootResult {
@@ -295,8 +295,8 @@ mod tests {
       inheritance: Inheritance::ALL,
     };
     let node_states = keymap! {
-      root_key => SparseNodeState::leaf(&root_seq),
-      a_key => SparseNodeState::leaf(&seq![AsciiChar::from_byte_unchecked(b'A'); 8]),
+      root_key => SparseNodeState::default(),
+      a_key => SparseNodeState::default(),
     };
 
     let changes = RerootResult {
@@ -376,8 +376,8 @@ mod tests {
       inheritance: Inheritance::ALL,
     };
     let node_states = keymap! {
-      root_key => SparseNodeState::leaf(&root_seq),
-      a_key => SparseNodeState::leaf(&seq![c(b'A'); 8]),
+      root_key => SparseNodeState::default(),
+      a_key => SparseNodeState::default(),
     };
 
     let changes = RerootResult {
@@ -453,9 +453,9 @@ mod tests {
       inheritance: Inheritance::ALL,
     };
     let node_states = keymap! {
-      root_key => SparseNodeState::leaf(&root_seq),
-      ab_key => SparseNodeState::leaf(&seq![c(b'A'); 8]),
-      a_key => SparseNodeState::leaf(&seq![c(b'A'); 8]),
+      root_key => SparseNodeState::default(),
+      ab_key => SparseNodeState::default(),
+      a_key => SparseNodeState::default(),
     };
 
     let changes = RerootResult {

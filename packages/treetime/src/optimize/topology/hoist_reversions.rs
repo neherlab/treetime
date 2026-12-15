@@ -10,7 +10,6 @@ use eyre::Report;
 use itertools::{Itertools, izip};
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::EdgeMap;
@@ -66,13 +65,7 @@ pub(crate) fn slide_bifurcating_root_for_child(
   sibling_edge_key: GraphEdgeKey,
   child_edge_key: GraphEdgeKey,
 ) -> Result<(), Report> {
-  for SparseReconstruction {
-    partition,
-    node_states,
-    edges,
-    ..
-  } in sparse.iter_mut()
-  {
+  for SparseReconstruction { partition, edges, .. } in sparse.iter_mut() {
     let parent_subs = partition
       .obs_edges
       .get(parent_edge_key)
@@ -102,11 +95,6 @@ pub(crate) fn slide_bifurcating_root_for_child(
         partition.root_sequence[pos] = sibling_sub.qry();
         if let Some(root_obs) = partition.obs_nodes.get_mut(root_key) {
           root_obs.composition.add_sub(&sibling_sub);
-        }
-        if let Some(root_node) = node_states.get_mut(root_key) {
-          if pos < root_node.sequence.len() {
-            Arc::make_mut(&mut root_node.sequence)[pos] = sibling_sub.qry();
-          }
         }
         let mut inverted = sibling_sub.clone();
         inverted.invert();

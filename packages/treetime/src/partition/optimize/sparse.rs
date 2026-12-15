@@ -1,14 +1,11 @@
 use crate::gtr::gtr::GTR;
+use crate::partition::marginal::sparse::edge_profiles::visit_edge_profiles;
 use crate::partition::storage::sparse::INLINE_STATES;
 use crate::partition::storage::sparse::{SparseEdgeBackward, SparseEdgeForward, SparseEdgeObs};
-use crate::seq::mutation::Sub;
-use eyre::{OptionExt, Report};
+use eyre::Report;
 use indexmap::IndexMap;
-use itertools::Itertools;
 use ndarray::{Array1, aview1};
 use smallvec::SmallVec;
-use std::collections::BTreeMap;
-use std::iter::zip;
 use treetime_utils::cast::ToF64Exact;
 
 pub(crate) fn get_coefficients(
@@ -17,64 +14,15 @@ pub(crate) fn get_coefficients(
   forward: &SparseEdgeForward,
   edge_obs: &SparseEdgeObs,
 ) -> Result<PartitionContribution, Report> {
-  let msg_to_child = &forward.msg_to_child;
-  let msg_to_parent = &backward.msg_to_parent;
-
-  let variable_positions: Vec<usize> = msg_to_child
-    .variable
-    .keys()
-    .copied()
-    .chain(msg_to_parent.variable.keys().copied())
-    .chain(edge_obs.fitch_subs().iter().map(Sub::pos))
-    .unique()
-    .collect();
-
-  let mut fitch_states = BTreeMap::new();
-  for sub in edge_obs.fitch_subs() {
-    fitch_states.entry(sub.pos()).or_insert_with(|| (sub.reff(), sub.qry()));
-  }
-
-  let variable_states = variable_positions
-    .iter()
-    .map(|pos| -> Result<_, Report> {
-      if let Some(&states) = fitch_states.get(pos) {
-        Ok(states)
-      } else {
-        let parent = msg_to_child
-          .variable
-          .get(*pos)
-          .or_else(|| msg_to_parent.variable.get(*pos))
-          .ok_or_eyre("Unable to find msg_to_parent")?
-          .state;
-        let child = msg_to_parent
-          .variable
-          .get(*pos)
-          .or_else(|| msg_to_child.variable.get(*pos))
-          .ok_or_eyre("Unable to find msg_to_child")?
-          .state;
-        Ok((parent, child))
-      }
-    })
-    .collect::<Result<Vec<_>, Report>>()?;
-
-  let mut site_contributions =
-    GroupedSiteContributions::with_capacity(variable_positions.len() + msg_to_child.fixed.len());
-  for (&pos, (parent_state, child_state)) in zip(&variable_positions, variable_states) {
-    let parent = msg_to_child
-      .profile_at(pos, parent_state)
-      .ok_or_eyre("The message to the child has no profile of a listed site")?;
-    let child = msg_to_parent
-      .profile_at(pos, child_state)
-      .ok_or_eyre("The message to the parent has no profile of a listed site")?;
-    site_contributions.add(1.0, aview1(child).dot(gtr.v()) * aview1(parent).dot(&gtr.v_inv().t()));
-  }
-  let child_state = |pos: usize, parent_state| fitch_states.get(&pos).map_or(parent_state, |&(_, child)| child);
-  for pair in msg_to_child.fixed_pairs(msg_to_parent, child_state)? {
+  let mut site_contributions = GroupedSiteContributions::with_capacity(
+    forward.msg_to_child.variable.len() + backward.msg_to_parent.variable.len() + forward.msg_to_child.fixed.len(),
+  );
+  visit_edge_profiles(backward, forward, edge_obs, |pair| {
     site_contributions.add(
       pair.count.to_f64_exact(),
       aview1(pair.subtree).dot(gtr.v()) * aview1(pair.outside).dot(&gtr.v_inv().t()),
     );
-  }
+  })?;
   Ok(PartitionContribution::new(site_contributions.into_vec(), gtr))
 }
 

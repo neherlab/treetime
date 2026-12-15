@@ -35,14 +35,9 @@ mod tests {
       leaf_seq_inputs(&graph, &names, aln),
       &NoopCancel,
     )?;
-    let (partition, node_states) = fitch.into_marginal_sparse(&graph)?;
-    let MarginalUpdate { node_states, edges, .. } = partition.marginal_update(
-      &jc69(JC69Params::default())?,
-      &graph,
-      &branch_lengths,
-      &node_states,
-      &NoopCancel,
-    )?;
+    let (partition, _) = fitch.into_marginal_sparse(&graph)?;
+    let MarginalUpdate { node_states, edges, .. } =
+      partition.marginal_update(&jc69(JC69Params::default())?, &graph, &branch_lengths, &NoopCancel)?;
     let x_key = find_node_key_by_name(&graph, &names, "X").expect("node X must exist");
     let c_key = find_node_key_by_name(&graph, &names, "C").expect("leaf C must exist");
     graph.add_edge(x_key, c_key)?;

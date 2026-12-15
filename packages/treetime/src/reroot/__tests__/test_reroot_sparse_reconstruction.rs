@@ -210,7 +210,7 @@ mod tests {
         .map(|&key| {
           Ok((
             case.names[key].to_owned(),
-            (*fitch_sequence(partition, &schedule, &case.sparse().node_states, key)?).clone(),
+            (*fitch_sequence(partition, &schedule, key)?).clone(),
           ))
         })
         .collect()

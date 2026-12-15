@@ -46,6 +46,7 @@ impl DenseLeafObs {
 
   pub(crate) fn seq_info(&self) -> DenseSeqInfo {
     DenseSeqInfo {
+      root_no_data: vec![],
       gaps: self.gaps.clone(),
       unknown: self.unknown.clone(),
       non_char: self.non_char.clone(),
@@ -57,6 +58,7 @@ impl DenseLeafObs {
 
 #[derive(Clone, Default, Debug)]
 pub struct DenseSeqInfo {
+  pub(crate) root_no_data: Vec<(usize, usize)>,
   pub(crate) gaps: Vec<(usize, usize)>,
   pub(crate) unknown: Vec<(usize, usize)>,
   pub(crate) non_char: Vec<(usize, usize)>,
@@ -66,6 +68,7 @@ pub struct DenseSeqInfo {
 
 #[derive(Clone, Default, Debug)]
 pub struct DenseEdgeBackward {
+  pub(crate) child_no_data: Vec<(usize, usize)>,
   pub(crate) msg_to_parent: DenseSeqDistribution,
   pub(crate) msg_from_child: DenseSeqDistribution,
 }

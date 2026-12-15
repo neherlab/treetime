@@ -31,7 +31,6 @@ use treetime_utils::{make_internal_error, make_internal_report};
 
 impl<P: IndexedPartition> MarginalPasses for P {
   type Node = DenseNodeState;
-  type BackwardInput = ();
   type Backward = DenseEdgeBackward;
   type Forward = DenseEdgeForward;
   type Estimate = DenseEdgeEstimate;
@@ -40,18 +39,11 @@ impl<P: IndexedPartition> MarginalPasses for P {
     &self.inputs().inheritance
   }
 
-  fn backward_input(_node_states: &NodeMap<DenseNodeState>) -> &Self::BackwardInput {
-    &()
-  }
-
-  fn fresh_backward_input(_node_states: &NodeMap<DenseNodeState>) -> Self::BackwardInput {}
-
   fn marginal_backward(
     &self,
     gtr: &GTR,
     graph: &Graph,
     branch_lengths: &EdgeMap<f64>,
-    (): &(),
     cancel: &dyn Cancel,
   ) -> Result<MarginalBackward<DenseNodeState, DenseEdgeBackward>, Report> {
     let kind = self.indexed_kind();
@@ -142,7 +134,13 @@ pub(crate) fn indexed_backward(
         leaf,
         &children,
         |obs| Ok(discrete_leaf_backward(obs)),
-        |_| DenseSeqInfo::default(),
+        |children| DenseSeqInfo {
+          non_char: treetime_utils::interval::range_intersection::range_intersection_iter(
+            children.iter().map(|child| &child.seq.non_char),
+          )
+          .collect(),
+          ..DenseSeqInfo::default()
+        },
       )
     })?,
   };
@@ -226,6 +224,7 @@ impl IndexedBackwardPass<'_> {
     let parent_message = if let Some((_, _, edge_key)) = self.inheritance.parent(self.schedule, key) {
       let branch_length = self.branch_lengths[&edge_key].max(self.min_branch_length);
       smallvec![DenseEdgeBackward {
+        child_no_data: node.seq.non_char.clone(),
         msg_from_child: DenseSeqDistribution {
           dis: self.gtr.propagate_profile(&msg_to_parent.dis, branch_length, false),
           log_lh: msg_to_parent.log_lh,
@@ -233,6 +232,7 @@ impl IndexedBackwardPass<'_> {
         msg_to_parent,
       }]
     } else {
+      node.seq.root_no_data = node.seq.non_char.clone();
       let mut dis = &msg_to_parent.dis * self.gtr.pi();
       let root_log_norms = normalize_sites_inplace(&mut dis);
       let delta_ll = root_log_norms.iter().sum();
@@ -268,7 +268,14 @@ fn dense_leaf_backward(
 fn discrete_leaf_backward(obs: &Array2<f64>) -> (DenseNodeState, DenseSeqDistribution) {
   let profile = DenseSeqDistribution::new(obs.clone(), LogLh::ZERO);
   let node = DenseNodeState {
-    seq: DenseSeqInfo::default(),
+    seq: DenseSeqInfo {
+      non_char: if obs.ncols() > 1 && obs.iter().all(|&v| v.to_bits() == 1.0_f64.to_bits()) {
+        vec![(0, 1)]
+      } else {
+        vec![]
+      },
+      ..DenseSeqInfo::default()
+    },
     profile: profile.clone(),
   };
   (node, profile)

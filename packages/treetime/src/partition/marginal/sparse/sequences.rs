@@ -1,62 +1,31 @@
-#[cfg(test)]
-use crate::cancel::Cancel;
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::reconstruct::{apply_edge_events, mark_unknown};
-use crate::partition::storage::sparse::SparseNodeState;
 use eyre::Report;
 use std::sync::Arc;
-use treetime_graph::key_map::NodeMap;
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_primitives::Seq;
 use treetime_utils::make_internal_report;
 
-#[cfg(test)]
-pub(crate) fn fitch_node_sequences(
-  partition: &PartitionMarginalSparse,
-  schedule: &GraphSchedule<'_>,
-  node_states: &NodeMap<SparseNodeState>,
-  cancel: &dyn Cancel,
-) -> Result<NodeMap<Arc<Seq>>, Report> {
-  node_states
-    .keys()
-    .map(|key| {
-      cancel.check()?;
-      Ok((key, fitch_sequence(partition, schedule, node_states, key)?))
-    })
-    .collect()
-}
-
 pub(crate) fn fitch_sequence(
   partition: &PartitionMarginalSparse,
   schedule: &GraphSchedule<'_>,
-  node_states: &NodeMap<SparseNodeState>,
   key: GraphNodeKey,
 ) -> Result<Arc<Seq>, Report> {
   let inheritance = &partition.inheritance;
   let is_leaf = |key: GraphNodeKey| inheritance.children(schedule, key).next().is_none();
-  let own = |key: GraphNodeKey| {
-    node_states
-      .get(key)
-      .map(|state| &state.sequence)
-      .filter(|sequence| !sequence.is_empty())
-  };
   let mut path = Vec::new();
   let mut current = key;
   let base = loop {
     match inheritance.sole_parent(schedule, current)? {
-      None => break own(current).map_or_else(|| Arc::new(partition.root_sequence.clone()), Arc::clone),
-      Some(_) if let Some(sequence) = own(current).filter(|_| is_leaf(current)) => break Arc::clone(sequence),
+      None => break partition.root_sequence.clone(),
       Some((parent, edge)) => {
         path.push((current, edge));
         current = parent;
       },
     }
   };
-  if path.is_empty() {
-    return Ok(base);
-  }
-  let sequence = path.iter().rev().try_fold((*base).clone(), |sequence, &(key, edge)| {
+  let sequence = path.iter().rev().try_fold(base, |sequence, &(key, edge)| {
     if !partition.obs_nodes.contains_key(key) {
       return Err(make_internal_report!("Node {key} has no sequence observation"));
     }

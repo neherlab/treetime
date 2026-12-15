@@ -11,7 +11,6 @@ mod tests {
   use itertools::Itertools;
   use rstest::rstest;
   use std::cell::{Cell, RefCell};
-  use treetime_graph::key_map::NodeMap;
 
   use treetime_utils::{assert_error, pretty_assert_abs_diff_eq, pretty_assert_eq, pretty_assert_ulps_eq};
 
@@ -29,7 +28,6 @@ mod tests {
     let (gtr, refined) = refine_gtr(
       &partition,
       input.start_gtr.clone(),
-      &(),
       &helpers::refinement(2, sampling_bias_correction),
       &input.graph,
       &input.branch_lengths,
@@ -37,7 +35,7 @@ mod tests {
       &NoopProgress,
     )?;
 
-    let fresh = partition.marginal_update(&gtr, &input.graph, &input.branch_lengths, &(), &NoopCancel)?;
+    let fresh = partition.marginal_update(&gtr, &input.graph, &input.branch_lengths, &NoopCancel)?;
     pretty_assert_abs_diff_eq!(fresh.log_lh.value(), refined.log_lh.value(), epsilon = 1e-10);
     Ok(())
   }
@@ -47,11 +45,10 @@ mod tests {
     let input = helpers::Input::new()?;
     let partition = input.dense()?;
     let (graph, branch_lengths) = (&input.graph, &input.branch_lengths);
-    let step = |gtr, nodes| {
+    let step = |gtr| {
       rate_step(
         &partition,
         gtr,
-        nodes,
         graph,
         branch_lengths,
         RateRangeEdge::KeepStart,
@@ -60,7 +57,7 @@ mod tests {
       )
     };
 
-    let start = partition.marginal_update(&input.start_gtr, graph, branch_lengths, &(), &NoopCancel)?;
+    let start = partition.marginal_update(&input.start_gtr, graph, branch_lengths, &NoopCancel)?;
     let first_fit = fitted_gtr(&partition.count_transitions(
       &input.start_gtr,
       graph,
@@ -69,8 +66,8 @@ mod tests {
       &start.edges.backward,
       &start.edges.forward,
     )?)?;
-    let under_first_fit = partition.marginal_update(&first_fit, graph, branch_lengths, &(), &NoopCancel)?;
-    let (first_rated, rated_nodes, rated_backward) = step(first_fit, &under_first_fit.node_states)?;
+    let under_first_fit = partition.marginal_update(&first_fit, graph, branch_lengths, &NoopCancel)?;
+    let (first_rated, _, rated_backward) = step(first_fit)?;
     let second_fit = fitted_gtr(&partition.count_transitions(
       &first_rated,
       graph,
@@ -79,12 +76,11 @@ mod tests {
       &rated_backward,
       &under_first_fit.edges.forward,
     )?)?;
-    let (expected, _, _) = step(second_fit, &rated_nodes)?;
+    let (expected, _, _) = step(second_fit)?;
 
     let (actual, _) = refine_gtr(
       &partition,
       input.start_gtr.clone(),
-      &(),
       &helpers::refinement(1, None),
       graph,
       branch_lengths,
@@ -104,7 +100,6 @@ mod tests {
       refine_gtr(
         &partition,
         input.start_gtr.clone(),
-        &(),
         &helpers::refinement(1, sampling_bias_correction),
         &input.graph,
         &input.branch_lengths,
@@ -130,7 +125,6 @@ mod tests {
     let (gtr, refined) = refine_gtr(
       &partition,
       input.start_gtr.clone(),
-      &(),
       &helpers::refinement(0, None),
       &input.graph,
       &input.branch_lengths,
@@ -141,8 +135,7 @@ mod tests {
     for factor in [0.99, 1.01] {
       let mut neighbour = gtr.clone();
       neighbour.set_mu(neighbour.mu() * factor)?;
-      let at_neighbour =
-        partition.marginal_update(&neighbour, &input.graph, &input.branch_lengths, &(), &NoopCancel)?;
+      let at_neighbour = partition.marginal_update(&neighbour, &input.graph, &input.branch_lengths, &NoopCancel)?;
       assert!(
         refined.log_lh.value() >= at_neighbour.log_lh.value(),
         "log likelihood at the optimized mu {} ({}) must not be lower than at mu {} ({})",
@@ -169,29 +162,27 @@ mod tests {
       let (gtr, nodes, _) = rate_step(
         &partition,
         input.start_gtr.clone(),
-        &NodeMap::new(),
         &input.graph,
         &input.branch_lengths,
         RateRangeEdge::LowerCostEnd,
         &NoopCancel,
         &NoopProgress,
       )?;
-      let fresh = partition.marginal_update(&gtr, &input.graph, &input.branch_lengths, &(), &NoopCancel)?;
+      let fresh = partition.marginal_update(&gtr, &input.graph, &input.branch_lengths, &NoopCancel)?;
       let log_lh = partition.root_log_lh(&input.graph, &nodes)?;
       (gtr, log_lh, fresh.log_lh)
     } else {
-      let (partition, node_states) = input.sparse()?;
+      let (partition, _) = input.sparse()?;
       let (gtr, nodes, _) = rate_step(
         &partition,
         input.start_gtr.clone(),
-        &node_states,
         &input.graph,
         &input.branch_lengths,
         RateRangeEdge::LowerCostEnd,
         &NoopCancel,
         &NoopProgress,
       )?;
-      let fresh = partition.marginal_update(&gtr, &input.graph, &input.branch_lengths, &node_states, &NoopCancel)?;
+      let fresh = partition.marginal_update(&gtr, &input.graph, &input.branch_lengths, &NoopCancel)?;
       let log_lh = partition.root_log_lh(&input.graph, &nodes)?;
       (gtr, log_lh, fresh.log_lh)
     };
@@ -214,29 +205,27 @@ mod tests {
       let (gtr, nodes, _) = rate_step(
         &partition,
         input.start_gtr.clone(),
-        &NodeMap::new(),
         &input.graph,
         &input.branch_lengths,
         RateRangeEdge::KeepStart,
         &NoopCancel,
         &NoopProgress,
       )?;
-      let fresh = partition.marginal_update(&input.start_gtr, &input.graph, &input.branch_lengths, &(), &NoopCancel)?;
+      let fresh = partition.marginal_update(&input.start_gtr, &input.graph, &input.branch_lengths, &NoopCancel)?;
       let log_lh = partition.root_log_lh(&input.graph, &nodes)?;
       (gtr, log_lh, fresh.log_lh)
     } else {
-      let (partition, node_states) = input.sparse()?;
+      let (partition, _) = input.sparse()?;
       let (gtr, nodes, _) = rate_step(
         &partition,
         input.start_gtr.clone(),
-        &node_states,
         &input.graph,
         &input.branch_lengths,
         RateRangeEdge::KeepStart,
         &NoopCancel,
         &NoopProgress,
       )?;
-      let fresh = partition.marginal_update(&input.start_gtr, &input.graph, &input.branch_lengths, &node_states, &NoopCancel)?;
+      let fresh = partition.marginal_update(&input.start_gtr, &input.graph, &input.branch_lengths, &NoopCancel)?;
       let log_lh = partition.root_log_lh(&input.graph, &nodes)?;
       (gtr, log_lh, fresh.log_lh)
     };

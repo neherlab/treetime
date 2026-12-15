@@ -52,7 +52,7 @@ pub(crate) fn reroot_sparse(
         info.new_node_key,
         SparseNodeObs::new(&partition.root_sequence, &partition.alphabet),
       );
-      node_states.insert(info.new_node_key, SparseNodeState::leaf(&partition.root_sequence));
+      node_states.insert(info.new_node_key, SparseNodeState::default());
     }
   }
   if let Some(info) = &changes.edge_merge {
@@ -122,7 +122,7 @@ fn refresh_internal_obs(
     if unknown == partition.obs_nodes[&key].unknown {
       continue;
     }
-    let mut sequence = (*fitch_sequence(partition, schedule, &NodeMap::new(), key)?).clone();
+    let mut sequence = (*fitch_sequence(partition, schedule, key)?).clone();
     for &(start, end) in &unknown {
       sequence[start..end].fill(partition.alphabet.unknown());
     }
@@ -245,7 +245,7 @@ fn reconcile_node_states(
 ) -> NodeMap<SparseNodeState> {
   let mut node_states = node_states;
   for key in partition.obs_nodes.keys() {
-    node_states.entry(key).or_insert_with(SparseNodeState::empty);
+    node_states.entry(key).or_default();
   }
   node_states.retain(|key, _| partition.obs_nodes.contains_key(key));
   node_states

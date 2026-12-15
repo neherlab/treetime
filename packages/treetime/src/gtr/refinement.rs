@@ -41,33 +41,25 @@ const CURVED_COST_REL_TOL: f64 = 1e-4;
 
 const MAX_RATE_SEARCHES: usize = 3;
 
-#[expect(
-  clippy::too_many_arguments,
-  reason = "the partition, model and data come from the caller, and the cancellation and log sinks are run services of the caller; no type holds both groups"
-)]
 pub(crate) fn refine_gtr<P: TransitionCounts>(
   partition: &P,
   gtr: GTR,
-  input: &P::BackwardInput,
   refinement: &GtrRefinement,
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
   cancel: &dyn Cancel,
   log: &dyn LogSink,
-) -> Result<(GTR, MarginalUpdate<P::Node, P::Backward, P::Forward, P::Estimate>), Report>
-where
-  P::Node: Clone,
-{
-  let mut counted = partition.marginal_update(&gtr, graph, branch_lengths, input, cancel)?;
+) -> Result<(GTR, MarginalUpdate<P::Node, P::Backward, P::Forward, P::Estimate>), Report> {
+  let mut counted = partition.marginal_update(&gtr, graph, branch_lengths, cancel)?;
   progress_info!(
     log,
     "GTR refinement: initial log likelihood = {:.4}",
     counted.log_lh.value()
   );
   let mut gtr = gtr;
-  let mut rated: Option<RatedMessages<P>> = None;
+  let mut rated = None;
   for i in 0..=refinement.iterations {
-    let backward = rated.as_ref().map_or(&counted.edges.backward, |rated| &rated.backward);
+    let backward = rated.as_ref().unwrap_or(&counted.edges.backward);
     let counts = partition.count_transitions(
       &gtr,
       graph,
@@ -78,23 +70,15 @@ where
     )?;
     gtr = infer_gtr(&counts, &refinement.inference, gtr.pi().len(), log)?;
     if rated.is_none() {
-      counted = partition.marginal_update(
-        &gtr,
-        graph,
-        branch_lengths,
-        P::backward_input(&counted.node_states),
-        cancel,
-      )?;
+      counted = partition.marginal_update(&gtr, graph, branch_lengths, cancel)?;
       debug!(
         "GTR refinement: log likelihood under the first fitted model = {:.4}",
         counted.log_lh.value()
       );
     }
-    let nodes = rated.as_ref().map_or(&counted.node_states, |rated| &rated.nodes);
-    let (rated_gtr, nodes, backward) = rate_step(
+    let (rated_gtr, _, backward) = rate_step(
       partition,
       gtr,
-      nodes,
       graph,
       branch_lengths,
       RateRangeEdge::KeepStart,
@@ -102,7 +86,7 @@ where
       log,
     )?;
     gtr = rated_gtr;
-    rated = Some(RatedMessages { nodes, backward });
+    rated = Some(backward);
     debug!("GTR refinement: iteration {i}, mu = {:.6}", gtr.mu());
   }
 
@@ -115,8 +99,7 @@ where
     );
   }
 
-  let nodes = rated.as_ref().map_or(&counted.node_states, |rated| &rated.nodes);
-  let update = partition.marginal_update(&gtr, graph, branch_lengths, P::backward_input(nodes), cancel)?;
+  let update = partition.marginal_update(&gtr, graph, branch_lengths, cancel)?;
   log_final(&gtr, update.log_lh, log);
   Ok((gtr, update))
 }
@@ -128,36 +111,25 @@ pub(crate) struct GtrRefinement {
   pub(crate) sampling_bias_correction: Option<f64>,
 }
 
-#[expect(
-  clippy::too_many_arguments,
-  reason = "the partition, model and data come from the caller, and the cancellation and log sinks are run services of the caller; no type holds both groups"
-)]
 pub(crate) fn rate_step<P: MarginalPasses>(
   partition: &P,
   gtr: GTR,
-  nodes: &NodeMap<P::Node>,
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
   range_edge: RateRangeEdge,
   cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<RateStepResult<P>, Report> {
-  let choice = estimate_gtr_rate(partition, &gtr, nodes, graph, branch_lengths, range_edge, cancel, log)?;
+  let choice = estimate_gtr_rate(partition, &gtr, graph, branch_lengths, range_edge, cancel, log)?;
   let mut gtr = gtr;
   gtr.set_mu(choice.mu)?;
-  let MarginalBackward { node_states, backward } =
-    partition.marginal_backward(&gtr, graph, branch_lengths, &P::fresh_backward_input(nodes), cancel)?;
+  let MarginalBackward { node_states, backward } = partition.marginal_backward(&gtr, graph, branch_lengths, cancel)?;
   Ok((gtr, node_states, backward))
 }
 
-#[expect(
-  clippy::too_many_arguments,
-  reason = "the partition, model and data come from the caller, and the cancellation and log sinks are run services of the caller; no type holds both groups"
-)]
 pub(crate) fn estimate_gtr_rate<P: MarginalPasses>(
   partition: &P,
   gtr: &GTR,
-  nodes: &NodeMap<P::Node>,
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
   range_edge: RateRangeEdge,
@@ -167,20 +139,18 @@ pub(crate) fn estimate_gtr_rate<P: MarginalPasses>(
   search_rate(gtr.mu(), range_edge, log, |mu| {
     let mut candidate = gtr.clone();
     candidate.set_mu(mu)?;
-    Ok(-gtr_log_lh(partition, &candidate, nodes, graph, branch_lengths, cancel)?.value())
+    Ok(-gtr_log_lh(partition, &candidate, graph, branch_lengths, cancel)?.value())
   })
 }
 
 pub(crate) fn gtr_log_lh<P: MarginalPasses>(
   partition: &P,
   gtr: &GTR,
-  nodes: &NodeMap<P::Node>,
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
   cancel: &dyn Cancel,
 ) -> Result<LogLh, Report> {
-  let MarginalBackward { node_states, .. } =
-    partition.marginal_backward(gtr, graph, branch_lengths, &P::fresh_backward_input(nodes), cancel)?;
+  let MarginalBackward { node_states, .. } = partition.marginal_backward(gtr, graph, branch_lengths, cancel)?;
   partition.root_log_lh(graph, &node_states)
 }
 
@@ -189,11 +159,6 @@ type RateStepResult<P> = (
   NodeMap<<P as MarginalPasses>::Node>,
   EdgeMap<<P as MarginalPasses>::Backward>,
 );
-
-struct RatedMessages<P: MarginalPasses> {
-  nodes: NodeMap<P::Node>,
-  backward: EdgeMap<P::Backward>,
-}
 
 fn infer_gtr(
   counts: &MutationCounts,

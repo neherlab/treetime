@@ -45,6 +45,8 @@ pub(crate) fn apply_edge_events(mut seq: Seq, edge_obs: &SparseEdgeObs, alphabet
   seq
 }
 
+/// A fixed profile shares a reference label, which need not be its mode.
+/// The usual identity mapping needs no traversal of the underlying sequence.
 pub(crate) fn fixed_map_changes(
   node: &SparseNodeState,
   sequence: &dyn NodeSeq,
@@ -105,9 +107,7 @@ pub(crate) fn map_seq_sampled(
     for change in &node.map_changes {
       seq[change.pos()] = change.qry();
     }
-  }
-
-  if matches!(resolve, Resolve::Sample(_)) {
+  } else {
     for pos in 0..seq.len() {
       let state = sequence[pos];
       if node.own_posterior_at(pos, state).is_some() {
@@ -233,8 +233,11 @@ pub(crate) fn leaf_ambiguity(
 }
 
 pub(crate) fn impute_state(observed: AsciiChar, pos: usize, down: &LeafDown<'_>, alphabet: &Alphabet) -> AsciiChar {
-  down
-    .posterior(observed, pos, alphabet)
+  imputed_mode(observed, down.posterior(observed, pos, alphabet), alphabet)
+}
+
+pub(crate) fn imputed_mode(observed: AsciiChar, posterior: Option<Array1<f64>>, alphabet: &Alphabet) -> AsciiChar {
+  posterior
     .and_then(|posterior| most_likely_state(&posterior))
     .map_or(observed, |idx| alphabet.char(idx))
 }
@@ -249,7 +252,6 @@ impl<'a> LeafDowns<'a> {
   pub(crate) fn down<'s>(
     self,
     (edge_key, leaf_key): (GraphEdgeKey, GraphNodeKey),
-    parent_key: GraphNodeKey,
     parent_sequence: &'s Seq,
   ) -> LeafDown<'s>
   where
@@ -258,7 +260,6 @@ impl<'a> LeafDowns<'a> {
     LeafDown {
       down: &self.forward[&edge_key].msg_from_parent,
       leaf: &self.node_states[&leaf_key],
-      parent: &self.node_states[&parent_key],
       parent_sequence,
     }
   }
@@ -267,7 +268,6 @@ impl<'a> LeafDowns<'a> {
 pub(crate) struct LeafDown<'a> {
   down: &'a SparseSeqDistribution,
   leaf: &'a SparseNodeState,
-  parent: &'a SparseNodeState,
   parent_sequence: &'a Seq,
 }
 
@@ -277,7 +277,7 @@ impl LeafDown<'_> {
       observed,
       pos,
       (self.down, self.leaf),
-      (self.parent, self.parent_sequence),
+      self.parent_sequence[pos],
       alphabet,
     )
   }
@@ -294,21 +294,15 @@ pub(crate) fn leaf_posterior(
   observed: AsciiChar,
   pos: usize,
   (down, leaf): (&SparseSeqDistribution, &SparseNodeState),
-  (parent, parent_sequence): (&SparseNodeState, &Seq),
+  parent_state: AsciiChar,
   alphabet: &Alphabet,
 ) -> Option<Array1<f64>> {
   let from_parent = down
     .variable
     .get(pos)
-    .or_else(|| leaf.outside.at(pos, *parent_sequence.get(pos)?))
+    .or_else(|| leaf.outside.at(pos, parent_state))
     .map(|var| var.dis)
-    .or_else(|| {
-      let label = *parent_sequence.get(pos)?;
-      let state = parent
-        .fixed_change(pos)
-        .map_or_else(|| parent.map_state(pos, label, alphabet), |_| label);
-      down.fixed_at(pos, state).map(|fixed| fixed.dis.as_slice())
-    })?;
+    .or_else(|| down.fixed_at(pos, parent_state).map(|fixed| fixed.dis.as_slice()))?;
   let Ok(mask) = alphabet.get_profile(observed) else {
     return None;
   };

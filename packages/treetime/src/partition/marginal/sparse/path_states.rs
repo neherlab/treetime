@@ -1,20 +1,63 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::make_internal_report;
-use crate::partition::marginal::sparse::message::{add_state_counts, count_states};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
-use crate::partition::storage::sparse::{INLINE_STATES, SparseNodeState};
+use crate::partition::storage::sparse::INLINE_STATES;
 use crate::seq::indel::InDel;
 use crate::seq::mutation::Sub;
 use eyre::Report;
 use smallvec::{SmallVec, smallvec};
-use std::sync::Arc;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_primitives::{AsciiChar, AsciiTable, Seq};
 use treetime_utils::interval::range_difference::range_difference;
+use treetime_utils::interval::range_intersection::range_intersection_iter;
 use treetime_utils::interval::range_union::range_union;
+
+pub(crate) struct InheritedSeq<'s, 'a> {
+  states: &'s PathStates<'a>,
+  key: GraphNodeKey,
+}
+
+impl NodeSeq for InheritedSeq<'_, '_> {
+  fn count_states(
+    &self,
+    alphabet: &Alphabet,
+    ranges: &[(usize, usize)],
+    listed: &[usize],
+  ) -> SmallVec<[usize; INLINE_STATES]> {
+    let mut counts: SmallVec<[usize; INLINE_STATES]> = smallvec![0; alphabet.n_canonical()];
+    for (key, piece) in self.states.inherited_pieces(self.key, ranges) {
+      for (count, added) in counts
+        .iter_mut()
+        .zip(self.states.node(key).count_states(alphabet, &piece, listed))
+      {
+        *count += added;
+      }
+    }
+    counts
+  }
+
+  fn for_each_state(&self, ranges: &[(usize, usize)], visit: &mut dyn FnMut(usize, AsciiChar)) {
+    let pieces = self.states.inherited_pieces(self.key, ranges);
+    if let [(key, piece)] = pieces.as_slice() {
+      self.states.node(*key).for_each_state(piece, visit);
+      return;
+    }
+    let mut states = Vec::new();
+    for (key, piece) in pieces {
+      self
+        .states
+        .node(key)
+        .for_each_state(&piece, &mut |pos, state| states.push((pos, state)));
+    }
+    states.sort_unstable_by_key(|&(pos, _)| pos);
+    for (pos, state) in states {
+      visit(pos, state);
+    }
+  }
+}
 
 pub(crate) trait NodeSeq {
   fn count_states(
@@ -46,57 +89,72 @@ impl NodeSeq for Seq {
   }
 }
 
+pub(crate) fn count_states(
+  alphabet: &Alphabet,
+  sequence: &Seq,
+  ranges: &[(usize, usize)],
+  listed: &[usize],
+) -> SmallVec<[usize; INLINE_STATES]> {
+  let mut counts: SmallVec<[usize; INLINE_STATES]> = smallvec![0; alphabet.n_canonical()];
+  add_state_counts(alphabet, &mut counts, ranges, listed, |pos| sequence[pos]);
+  counts
+}
+
+fn add_state_counts(
+  alphabet: &Alphabet,
+  counts: &mut [usize],
+  ranges: &[(usize, usize)],
+  listed: &[usize],
+  state_at: impl Fn(usize) -> AsciiChar,
+) {
+  let canonical: SmallVec<[AsciiChar; INLINE_STATES]> = alphabet.canonical().collect();
+  for &(start, end) in ranges {
+    let first_listed = listed.partition_point(|&pos| pos < start);
+    let mut listed = listed[first_listed..]
+      .iter()
+      .copied()
+      .take_while(|&pos| pos < end)
+      .peekable();
+    for pos in start..end {
+      if listed.next_if_eq(&pos).is_some() {
+        continue;
+      }
+      if let Some(index) = canonical.iter().position(|&state| state == state_at(pos)) {
+        counts[index] += 1;
+      }
+    }
+  }
+}
+
 pub(crate) struct PathStates<'a> {
   partition: &'a PartitionMarginalSparse,
-  explicit: NodeMap<Arc<Seq>>,
   parents: NodeMap<(GraphNodeKey, GraphEdgeKey)>,
-  unknown: NodeMap<Vec<(usize, usize)>>,
   sorted_subs: EdgeMap<Vec<Sub>>,
   spans: EdgeMap<(usize, usize)>,
   root_counts: NodeMap<BlockCounts>,
 }
 
 impl<'a> PathStates<'a> {
-  pub(crate) fn new(
-    partition: &'a PartitionMarginalSparse,
-    schedule: &GraphSchedule<'_>,
-    node_states: &NodeMap<SparseNodeState>,
-  ) -> Result<Self, Report> {
+  pub(crate) fn new(partition: &'a PartitionMarginalSparse, schedule: &GraphSchedule<'_>) -> Result<Self, Report> {
     let inheritance = &partition.inheritance;
-    let mut explicit = NodeMap::new();
     let mut parents = NodeMap::new();
-    let mut unknown = NodeMap::new();
     let mut sorted_subs = EdgeMap::new();
     let mut spans = EdgeMap::new();
     let mut root_counts = NodeMap::new();
     for &key in schedule.preorder() {
-      let Some(state) = node_states.get(key) else {
+      if !partition.obs_nodes.contains_key(key) {
         continue;
-      };
+      }
       match inheritance.parent(schedule, key) {
         None => {
-          let sequence = if state.sequence.is_empty() {
-            Arc::new(partition.root_sequence.clone())
-          } else {
-            Arc::clone(&state.sequence)
-          };
-          root_counts.insert(key, BlockCounts::new(&sequence, &partition.alphabet));
-          explicit.insert(key, sequence);
+          root_counts.insert(key, BlockCounts::new(&partition.root_sequence, &partition.alphabet));
         },
         Some((_, parent, edge)) => {
-          let is_leaf = inheritance.children(schedule, key).next().is_none();
-          if is_leaf && !state.sequence.is_empty() {
-            explicit.insert(key, Arc::clone(&state.sequence));
-          } else if !explicit.contains_key(parent) && !parents.contains_key(parent) {
+          if !root_counts.contains_key(parent) && !parents.contains_key(parent) {
             return Err(make_internal_report!(
               "Node {key} has no sequence of its own and its parent {parent} has no state to inherit"
             ));
           }
-          let obs = partition
-            .obs_nodes
-            .get(key)
-            .ok_or_else(|| make_internal_report!("Node {key} has a state but no sequence observation"))?;
-          let unknown_sites = obs.unknown.clone();
           let edge_obs = partition
             .obs_edges
             .get(edge)
@@ -118,28 +176,53 @@ impl<'a> PathStates<'a> {
             subs.sort_by_key(Sub::pos);
             sorted_subs.insert(edge, subs);
           }
-          unknown.insert(key, unknown_sites);
           parents.insert(key, (parent, edge));
         },
       }
     }
     Ok(Self {
       partition,
-      explicit,
       parents,
-      unknown,
       sorted_subs,
       spans,
       root_counts,
     })
   }
 
-  pub(crate) fn explicit(&self, key: GraphNodeKey) -> Option<&Arc<Seq>> {
-    self.explicit.get(key)
-  }
-
   pub(crate) fn node(&self, key: GraphNodeKey) -> PathSeq<'_, 'a> {
     PathSeq { states: self, key }
+  }
+
+  pub(crate) fn inherited(&self, key: GraphNodeKey) -> InheritedSeq<'_, 'a> {
+    InheritedSeq { states: self, key }
+  }
+
+  fn inherited_pieces(
+    &self,
+    mut key: GraphNodeKey,
+    ranges: &[(usize, usize)],
+  ) -> Vec<(GraphNodeKey, Vec<(usize, usize)>)> {
+    let mut pieces = Vec::new();
+    let mut remaining = ranges.to_vec();
+    while !remaining.is_empty() {
+      let Some(&(parent, _)) = self.parents.get(key) else {
+        pieces.push((key, remaining));
+        break;
+      };
+      let unknown = &self.partition.obs_nodes[&key].unknown;
+      let missing = range_intersection_iter([&remaining, unknown].into_iter()).collect::<Vec<_>>();
+      if missing.is_empty() {
+        pieces.push((key, remaining));
+        break;
+      }
+      let known = range_difference(&remaining, &missing);
+      if !known.is_empty() {
+        pieces.push((key, known));
+      }
+      remaining = missing;
+      key = parent;
+    }
+    pieces
   }
 
   fn subs(&self, edge: GraphEdgeKey) -> &[Sub] {
@@ -201,7 +284,7 @@ impl<'a> PathStates<'a> {
           parts,
         };
       }
-      if self.explicit.contains_key(key) {
+      if self.root_counts.contains_key(key) {
         return Overrides {
           base: Some(key),
           remaining,
@@ -216,7 +299,7 @@ impl<'a> PathStates<'a> {
         );
         continue;
       };
-      let unknown = &self.unknown[&key];
+      let unknown = &self.partition.obs_nodes[&key].unknown;
       let (low, high) = (remaining[0].0, remaining[remaining.len() - 1].1);
       let overlaps =
         matches!((unknown.first(), unknown.last()), (Some(first), Some(last)) if first.0 < high && low < last.1);
@@ -283,12 +366,15 @@ impl NodeSeq for PathSeq<'_, '_> {
     let states = self.states;
     let mut counts = match base {
       None => smallvec![0; alphabet.n_canonical()],
-      Some(base) => match states.root_counts.get(base) {
-        Some(blocks) => blocks.count(&states.explicit[&base], &remaining, listed),
-        None => count_states(alphabet, &states.explicit[&base], &remaining, listed),
-      },
+      Some(base) => states.root_counts[&base].count(&states.partition.root_sequence, &remaining, listed),
     };
     for ((start, end), part) in parts {
+      // A deletion or an unknown run contributes no canonical states.
+      if let Part::Fill(state) = &part
+        && !alphabet.is_canonical(*state)
+      {
+        continue;
+      }
       add_state_counts(alphabet, &mut counts, &[(start, end)], listed, |pos| {
         part.state(pos - start)
       });
@@ -304,7 +390,7 @@ impl NodeSeq for PathSeq<'_, '_> {
       .chain(remaining.into_iter().map(|range| (range, None)))
       .collect::<Vec<_>>();
     pieces.sort_unstable_by_key(|&((start, _), _)| start);
-    let base = base.map(|base| &self.states.explicit[&base]);
+    let base = base.map(|_| &self.states.partition.root_sequence);
     for ((start, end), part) in pieces {
       for pos in start..end {
         let state = match (&part, base) {

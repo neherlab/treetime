@@ -1,7 +1,5 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::cancel::Cancel;
-#[cfg(test)]
-use crate::cancel::NoopCancel;
 use crate::error::OperationError;
 use crate::gtr::gtr::GTR;
 use crate::gtr::infer_gtr::common::MutationCounts;
@@ -14,8 +12,6 @@ use crate::partition::marginal::shared::update::{MarginalPasses, MarginalUpdate,
 use crate::partition::marginal::sparse::mutations::sparse_edge_mutations;
 use crate::partition::marginal::sparse::partition::{PartitionMarginalSparse, SparseMarginalEdges};
 use crate::partition::marginal::sparse::reconstruct::LeafDowns;
-#[cfg(test)]
-use crate::partition::marginal::sparse::sequences::fitch_node_sequences;
 use crate::partition::optimize::contribution::OptimizationContribution;
 use crate::partition::resolve::PartitionLayout;
 use crate::partition::storage::dense::DenseNodeState;
@@ -29,8 +25,6 @@ use crate::seq::overlay::SeqOverlay;
 use crate::seq::sink::{AmbiguousSites, SeqStream, SeqTrack};
 use eyre::Report;
 use rand::Rng;
-#[cfg(test)]
-use std::sync::Arc;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
@@ -192,7 +186,6 @@ impl<'a> ReconstructionRef<'a> {
     each_kind!(self, |reconstruction| gtr_log_lh(
       &reconstruction.partition,
       &gtr,
-      &reconstruction.node_states,
       graph,
       branch_lengths,
       cancel
@@ -310,7 +303,6 @@ impl<'a> ReconstructionRef<'a> {
     let edge_mutations = sparse_edge_mutations(
       &reconstruction.partition,
       graph,
-      &reconstruction.node_states,
       reconstruction.leaf_downs(),
       impute,
       report_unknown,
@@ -447,12 +439,12 @@ impl SparseReconstruction {
   }
 
   #[cfg(test)]
-  pub(crate) fn fitch_sequences(&self, graph: &Graph) -> Result<NodeMap<Arc<Seq>>, Report> {
-    fitch_node_sequences(
+  pub(crate) fn fitch_sequences(&self, graph: &Graph) -> Result<NodeMap<std::sync::Arc<Seq>>, Report> {
+    crate::test_utils::fitch_node_sequences(
       &self.partition,
       &GraphSchedule::new(graph)?,
       &self.node_states,
-      &NoopCancel,
+      &crate::cancel::NoopCancel,
     )
   }
 
@@ -502,7 +494,8 @@ impl SparseReconstruction {
       layout,
     } = self;
     drop(edges);
-    let update = partition.marginal_update(&gtr, graph, branch_lengths, &node_states, cancel)?;
+    drop(node_states);
+    let update = partition.marginal_update(&gtr, graph, branch_lengths, cancel)?;
     let MarginalUpdate {
       node_states,
       edges,
@@ -539,7 +532,6 @@ impl SparseReconstruction {
     let choice = estimate_gtr_rate(
       &self.partition,
       &self.gtr,
-      &self.node_states,
       graph,
       branch_lengths,
       range_edge,
@@ -579,7 +571,7 @@ impl SparseReconstruction {
       Self::seeded(
         partition,
         self.gtr,
-        reconcile_node_states(self.node_states, &live_nodes, SparseNodeState::empty),
+        reconcile_node_states(self.node_states, &live_nodes, SparseNodeState::default),
       )
       .keeping_layout(self.layout),
     )
@@ -590,7 +582,7 @@ impl SparseReconstruction {
     Self::seeded(
       self.partition,
       self.gtr,
-      reconcile_node_states(self.node_states, &live_node_keys(graph), SparseNodeState::empty),
+      reconcile_node_states(self.node_states, &live_node_keys(graph), SparseNodeState::default),
     )
     .keeping_layout(self.layout)
   }
@@ -656,7 +648,6 @@ impl DenseReconstruction {
     let choice = estimate_gtr_rate(
       &self.partition,
       &self.gtr,
-      &self.node_states,
       graph,
       branch_lengths,
       range_edge,
@@ -706,7 +697,7 @@ impl DenseReconstruction {
     } = self;
     drop(node_states);
     drop(edges);
-    let update = partition.marginal_update(&gtr, graph, branch_lengths, &(), cancel)?;
+    let update = partition.marginal_update(&gtr, graph, branch_lengths, cancel)?;
     let MarginalUpdate {
       node_states,
       edges,

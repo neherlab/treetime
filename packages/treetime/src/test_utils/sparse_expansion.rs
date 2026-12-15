@@ -1,9 +1,10 @@
 use crate::branch_lengths::one_mutation;
+use crate::cancel::Cancel;
 use crate::cancel::NoopCancel;
 use crate::constants::MIN_BRANCH_LENGTH_FRACTION;
 use crate::partition::marginal::shared::data::DenseInputs;
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
-use crate::partition::marginal::sparse::sequences::{fitch_node_sequences, fitch_sequence};
+use crate::partition::marginal::sparse::sequences::fitch_sequence;
 use crate::partition::storage::dense::{
   DenseEdgeBackward, DenseEdgeForward, DenseNodeState, DenseSeqDistribution, DenseSeqInfo,
 };
@@ -12,6 +13,7 @@ use crate::partition::storage::sparse::{
 };
 use eyre::Report;
 use ndarray::{Array2, aview1};
+use std::sync::Arc;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::schedule::GraphSchedule;
@@ -72,6 +74,7 @@ pub(crate) fn expand_sparse_edges(
     expanded.backward.insert(
       edge_key,
       DenseEdgeBackward {
+        child_no_data: no_data.clone(),
         msg_to_parent: distribution(child_rows),
         msg_from_child: DenseSeqDistribution::default(),
       },
@@ -94,7 +97,7 @@ pub(crate) fn expand_sparse_roots(
   let schedule = GraphSchedule::new(graph)?;
   let mut roots = NodeMap::new();
   for root_key in partition.inheritance.roots(&schedule) {
-    let root_sequence = fitch_sequence(partition, &schedule, node_states, root_key)?;
+    let root_sequence = fitch_sequence(partition, &schedule, root_key)?;
     let root = (&node_states[&root_key], &*root_sequence);
     let mut rows = Array2::zeros((partition.length, partition.alphabet.n_canonical()));
     for pos in 0..partition.length {
@@ -103,7 +106,10 @@ pub(crate) fn expand_sparse_roots(
     roots.insert(
       root_key,
       DenseNodeState {
-        seq: DenseSeqInfo::default(),
+        seq: DenseSeqInfo {
+          root_no_data: root.0.outside.groups.sorted_ranges().map(|(a, b, _)| (a, b)).collect(),
+          ..DenseSeqInfo::default()
+        },
         profile: distribution(rows),
       },
     );
@@ -132,4 +138,19 @@ fn distribution(dis: Array2<f64>) -> DenseSeqDistribution {
     dis,
     log_lh: LogLh::ZERO,
   }
+}
+
+pub(crate) fn fitch_node_sequences(
+  partition: &PartitionMarginalSparse,
+  schedule: &GraphSchedule<'_>,
+  node_states: &NodeMap<SparseNodeState>,
+  cancel: &dyn Cancel,
+) -> Result<NodeMap<Arc<Seq>>, Report> {
+  node_states
+    .keys()
+    .map(|key| {
+      cancel.check()?;
+      Ok((key, fitch_sequence(partition, schedule, key)?))
+    })
+    .collect()
 }

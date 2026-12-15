@@ -203,7 +203,7 @@ mod tests {
 
     let messages = Array2::eye(n_states);
 
-    let mut_stack = get_branch_mutation_matrix(&messages, &messages, &exp_qt);
+    let mut_stack = get_branch_mutation_matrix(&messages, &messages, &exp_qt, &[]);
 
     let mut nij = Array2::zeros((n_states, n_states));
     let mut ti = Array1::zeros(n_states);

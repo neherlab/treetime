@@ -1,35 +1,14 @@
 #[cfg(test)]
 mod tests {
-  use self::helpers::seq_with_changes;
-  use crate::gtr::get_gtr::{F81Params, f81};
-  use crate::partition::marginal::sparse::mutations::{differing_positions, sparse_edge_mutations};
+  use crate::partition::marginal::sparse::mutations::sparse_edge_mutations;
   use crate::seq::mutation::MutationTrack;
   use crate::test_utils::{make_nonuniform_gtr, run_sparse_marginal_with_newick};
   use eyre::Report;
-  use itertools::Itertools;
-  use ndarray::array;
-  use pretty_assertions::assert_eq;
-  use rstest::rstest;
-  use std::sync::Arc;
   use treetime_io::nwk::nwk_read;
 
-  #[rustfmt::skip]
-  #[rstest]
-  #[case::empty(              0, vec![])]
-  #[case::identical(        130, vec![])]
-  #[case::single_block(      20, vec![0, 7, 19])]
-  #[case::block_edges(      130, vec![0, 63, 64, 127, 128, 129])]
-  #[case::exact_blocks(     128, vec![62, 63, 64, 65, 127])]
-  #[case::every_position(    70, (0..70).collect_vec())]
-  #[trace]
-  fn test_mutations_differing_positions(#[case] len: usize, #[case] changes: Vec<usize>) {
-    let parent = Arc::new(seq_with_changes(len, &[]));
-    let child = Arc::new(seq_with_changes(len, &changes));
-
-    let actual = differing_positions(&parent, &child).collect_vec();
-
-    assert_eq!(changes, actual);
-  }
+  use crate::gtr::get_gtr::{F81Params, f81};
+  use ndarray::array;
+  use pretty_assertions::assert_eq;
 
   #[test]
   fn test_default_fixed_mode_is_reported_without_a_fitch_substitution() -> Result<(), Report> {
@@ -46,7 +25,6 @@ mod tests {
     let mutations = sparse_edge_mutations(
       &part.partition,
       &graph,
-      &part.node_states,
       part.leaf_downs(),
       false,
       false,
@@ -70,7 +48,6 @@ mod tests {
     let mutations = sparse_edge_mutations(
       &part.partition,
       &graph,
-      &part.node_states,
       part.leaf_downs(),
       false,
       false,
@@ -78,16 +55,5 @@ mod tests {
     )?;
     assert_eq!(mutations.values().map(Vec::len).sum::<usize>(), 1);
     Ok(())
-  }
-
-  mod helpers {
-    use treetime_primitives::Seq;
-
-    pub(crate) fn seq_with_changes(len: usize, changes: &[usize]) -> Seq {
-      let text: String = (0..len)
-        .map(|pos| if changes.contains(&pos) { 'C' } else { 'A' })
-        .collect();
-      Seq::try_from_str(&text).expect("an ACGT text is a valid sequence")
-    }
   }
 }

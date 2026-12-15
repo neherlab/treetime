@@ -242,11 +242,15 @@ pub(crate) fn get_branch_mutation_matrix(
   msg_to_child: &Array2<f64>,
   msg_to_parent: &Array2<f64>,
   exp_qt: &Array2<f64>,
+  no_data: &[(usize, usize)],
 ) -> Array3<f64> {
   let (n_sites, n_states) = msg_to_parent.dim();
   let mut result = Array3::zeros((n_sites, n_states, n_states));
 
   for a in 0..n_sites {
+    if treetime_utils::interval::range::range_contains(no_data, a) {
+      continue;
+    }
     let mut site_sum = 0.0;
 
     for i in 0..n_states {
@@ -280,10 +284,6 @@ impl CountSums {
       nij: Array2::zeros((n_states, n_states)),
       Ti: Array1::zeros(n_states),
     }
-  }
-
-  pub(crate) fn n_states(&self) -> usize {
-    self.Ti.len()
   }
 
   pub(crate) fn add_stack(&mut self, mut_stack: &Array3<f64>, branch_length: f64) {
