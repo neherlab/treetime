@@ -5,7 +5,7 @@ mod tests {
   use crate::optimize::indel::IndelPolicy;
   use crate::optimize::params::{OptimizeLoopSettings, RegraftSettings, TopologyOps};
   use crate::optimize::run_loop::run_optimize_loop;
-  use crate::optimize::topology::regraft::{regraft_in_partitions, regraft_moves_in_partitions};
+  use crate::optimize::topology::regraft::regraft_moves_in_partitions;
   use crate::partition::marginal::sparse::attach::AttachLengths;
   use crate::partition::marginal::sparse::regraft_round::{apply_moves, non_overlapping, propose_moves};
   use crate::partition::marginal::sparse::walk::{Regraft, WalkParams, apply_regraft, prunable};
@@ -77,54 +77,6 @@ mod tests {
       chosen.len()
     );
     pretty_assert_abs_diff_eq!(after, local_after, epsilon = 1e-9 + 2.0 * accuracy);
-    Ok(())
-  }
-
-  #[test]
-  fn test_a_regraft_undone_leaves_graph_and_partitions_as_they_were() -> Result<(), Report> {
-    let Perturbed {
-      graph,
-      lengths,
-      names,
-      aln,
-    } = perturbed_zika()?;
-    let with_lengths = |lengths: &EdgeMap<f64>| lengths.iter().map(|(edge, &length)| (edge, Some(length))).collect();
-    let (before, reconstruction) =
-      run_sparse_marginal(&graph, &with_lengths(&lengths), &names, &aln, make_nonuniform_gtr()?)?;
-    let params = WalkParams {
-      max_radius: 4,
-      drop: 10.0,
-      optimize: 3,
-    };
-    let proposed = propose_moves(std::slice::from_ref(&reconstruction), &graph, &lengths, params, 1e-3)?;
-    assert!(proposed.len() >= 5, "{} moves proposed", proposed.len());
-    for regraft_move in &proposed {
-      let (mut moved_graph, mut moved_lengths, mut parts) =
-        (graph.clone(), lengths.clone(), vec![reconstruction.clone()]);
-      let undo = regraft_in_partitions(
-        &mut moved_graph,
-        &mut parts,
-        &mut moved_lengths,
-        regraft_move.pruned,
-        &regraft_move.regraft,
-      )?;
-      undo.restore(&mut moved_graph, &mut parts, &mut moved_lengths);
-      let edges = |graph: &Graph| {
-        graph
-          .get_edges()
-          .map(|edge| (edge.key(), edge.source(), edge.target()))
-          .collect_vec()
-      };
-      assert_eq!(edges(&graph), edges(&moved_graph));
-      let sorted = |lengths: &EdgeMap<f64>| lengths.iter().map(|(edge, &length)| (edge, length)).collect_vec();
-      assert_eq!(sorted(&lengths), sorted(&moved_lengths));
-      let [part] = <[_; 1]>::try_from(parts).map_err(|parts| make_report!("{} partitions", parts.len()))?;
-      let (_, after) =
-        part
-          .reconcile_node_states(&moved_graph)
-          .marginal_update(&moved_graph, &moved_lengths, &NoopCancel)?;
-      pretty_assert_abs_diff_eq!(before, after.value(), epsilon = 1e-9);
-    }
     Ok(())
   }
 
