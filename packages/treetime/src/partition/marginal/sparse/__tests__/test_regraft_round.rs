@@ -45,9 +45,10 @@ mod tests {
       max_radius: 6,
       drop: 10.0,
       optimize: 3,
+      slack: None,
     };
     let proposed = propose_moves(std::slice::from_ref(&reconstruction), &graph, &lengths, params, 1e-3)?;
-    let chosen = non_overlapping(&graph, proposed)?;
+    let chosen = non_overlapping(&graph, proposed.moves)?;
     let predicted: f64 = chosen.iter().map(|regraft_move| regraft_move.gain).sum();
     let (mut local_graph, mut local_lengths, mut local) = (graph.clone(), lengths.clone(), vec![reconstruction]);
     regraft_moves_in_partitions(&mut local_graph, &mut local, &mut local_lengths, &chosen)?;

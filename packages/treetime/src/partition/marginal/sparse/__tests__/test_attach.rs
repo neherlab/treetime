@@ -16,6 +16,7 @@ mod tests {
   use eyre::Report;
   use itertools::{Itertools, izip};
   use rstest::rstest;
+  use std::collections::BTreeMap;
   use treetime_graph::edge::GraphEdgeKey;
   use treetime_graph::graph::Graph;
   use treetime_graph::key_map::EdgeMap;
@@ -24,7 +25,7 @@ mod tests {
   use treetime_graph::schedule::GraphSchedule;
   use treetime_io::fasta::fasta_read;
   use treetime_io::nwk::{NwkParse, nwk_read};
-  use treetime_primitives::AlignmentRecord;
+  use treetime_primitives::{AlignmentRecord, AsciiChar};
   use treetime_utils::cast::ToF64Exact;
   use treetime_utils::{make_report, pretty_assert_abs_diff_eq};
 
@@ -91,7 +92,7 @@ mod tests {
       if !prunable(&tree.graph, edge)? {
         continue;
       }
-      let params = WalkParams { max_radius: 0, drop: f64::INFINITY, optimize: 0 };
+      let params = WalkParams { max_radius: 0, drop: f64::INFINITY, optimize: 0, slack: None };
       let regrafts = regraft_scores(&parts, &tree.graph, &lengths, edge, params)?.regrafts;
       assert_eq!(1, regrafts.len());
       let actual = regrafts[0].log_lh;
@@ -134,7 +135,7 @@ mod tests {
     let (_, parts) = split.reconstruct(&tree, &tree.branch_lengths)?;
     let lengths = branch_lengths_or_zero(&tree.branch_lengths);
     let accuracy = split.accuracy(case)?;
-    let params = WalkParams { max_radius: usize::MAX, drop: f64::INFINITY, optimize: 0 };
+    let params = WalkParams { max_radius: usize::MAX, drop: f64::INFINITY, optimize: 0, slack: None };
 
     let mut regrafted = 0;
     for pruned in tree.graph.get_edges().map(|edge| edge.key()) {
@@ -167,7 +168,7 @@ mod tests {
     let (_, parts) = split.reconstruct(&tree, &tree.branch_lengths)?;
     let lengths = branch_lengths_or_zero(&tree.branch_lengths);
     let accuracy = split.accuracy(case)?;
-    let params = WalkParams { max_radius: usize::MAX, drop: f64::INFINITY, optimize: 3 };
+    let params = WalkParams { max_radius: usize::MAX, drop: f64::INFINITY, optimize: 3, slack: None };
 
     let mut optimized = 0;
     for pruned in tree.graph.get_edges().map(|edge| edge.key()) {
@@ -212,7 +213,7 @@ mod tests {
     let (_, parts) = split.reconstruct(&tree, &tree.branch_lengths)?;
     let lengths = branch_lengths_or_zero(&tree.branch_lengths);
     let accuracy = split.accuracy(case)?;
-    let params = WalkParams { max_radius: usize::MAX, drop: f64::INFINITY, optimize: 0 };
+    let params = WalkParams { max_radius: usize::MAX, drop: f64::INFINITY, optimize: 0, slack: None };
 
     let mut applied = 0;
     for pruned in tree.graph.get_edges().map(|edge| edge.key()) {
@@ -257,7 +258,7 @@ mod tests {
     let lengths = branch_lengths_or_zero(&tree.branch_lengths);
     let accuracy = Split::Whole.accuracy(case)? + Split::CodonPositionsOneModel.accuracy(case)?;
     pretty_assert_abs_diff_eq!(whole_log_lh, split_log_lh, epsilon = 1e-9 + accuracy);
-    let params = WalkParams { max_radius: usize::MAX, drop: f64::INFINITY, optimize: 3 };
+    let params = WalkParams { max_radius: usize::MAX, drop: f64::INFINITY, optimize: 3, slack: None };
 
     let mut compared = 0;
     for pruned in tree.graph.get_edges().map(|edge| edge.key()) {
@@ -281,6 +282,76 @@ mod tests {
       }
     }
     assert_eq!(compared, n_compared);
+    Ok(())
+  }
+
+  #[rustfmt::skip]
+  #[rstest]
+  fn test_parsimony_filter_scores_the_places_within_the_slack_of_the_best(
+    #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
+    #[values(Split::Whole, Split::CodonPositions)] split: Split,
+    #[values(TREE, POLYTOMIES, WIDE)] newick: &str,
+    #[values(0, 1, 2, usize::MAX)] slack: usize,
+  ) -> Result<(), Report> {
+    let tree = Tree::new(newick, case)?;
+    let (_, parts) = split.reconstruct(&tree, &tree.branch_lengths)?;
+    let lengths = branch_lengths_or_zero(&tree.branch_lengths);
+    let sequences = parts.iter().map(|part| substituted_sequences(part, &tree.graph)).collect::<Result<Vec<_>, Report>>()?;
+    let full = WalkParams { max_radius: usize::MAX, drop: f64::INFINITY, optimize: 0, slack: None };
+
+    let (mut kept, mut walked) = (0, 0);
+    for pruned in tree.graph.get_edges().map(|edge| edge.key()) {
+      if !prunable(&tree.graph, pruned)? {
+        continue;
+      }
+      let (parent, subtree) = tree.graph.edge_endpoints(pruned)?;
+      let cost = |above: GraphNodeKey, below: Option<GraphNodeKey>| -> usize {
+        izip!(&parts, &sequences)
+          .map(|(part, sequences)| {
+            let no_data = &part.edges.backward[&pruned].child_no_data;
+            let own = &sequences[&subtree];
+            (0..own.len())
+              .filter(|&pos| {
+                own[pos] != sequences[&above][pos]
+                  && own[pos] != sequences[&below.unwrap_or(above)][pos]
+                  && !no_data.iter().any(|&(start, end)| (start..end).contains(&pos))
+              })
+              .count()
+          })
+          .sum()
+      };
+      let all = regraft_scores(&parts, &tree.graph, &lengths, pruned, full)?.regrafts;
+      let costs = all
+        .iter()
+        .filter(|regraft| regraft.radius > 0)
+        .map(|regraft| {
+          let (above, below) = tree.graph.edge_endpoints(regraft.edge)?;
+          Ok((regraft, cost(above, Some(below))))
+        })
+        .collect::<Result<Vec<_>, Report>>()?;
+      let best = costs.iter().map(|&(_, cost)| cost).fold(cost(parent, None), usize::min);
+      let expected = all
+        .iter()
+        .filter(|regraft| regraft.radius == 0)
+        .chain(costs.iter().filter(|&&(_, cost)| cost <= best.saturating_add(slack)).map(|&(regraft, _)| regraft))
+        .map(|regraft| (regraft.edge, regraft.radius, regraft.log_lh))
+        .sorted_by_key(|&(edge, radius, _)| (radius, edge))
+        .collect_vec();
+      let actual = regraft_scores(&parts, &tree.graph, &lengths, pruned, WalkParams { slack: Some(slack), ..full })?
+        .regrafts
+        .iter()
+        .map(|regraft| (regraft.edge, regraft.radius, regraft.log_lh))
+        .sorted_by_key(|&(edge, radius, _)| (radius, edge))
+        .collect_vec();
+      assert_eq!(expected.len(), actual.len(), "pruned {}", &tree.names[subtree]);
+      for (expected, actual) in izip!(&expected, &actual) {
+        assert_eq!((expected.0, expected.1), (actual.0, actual.1));
+        pretty_assert_abs_diff_eq!(expected.2, actual.2, epsilon = 1e-9);
+      }
+      kept += actual.len();
+      walked += all.len();
+    }
+    assert_eq!(slack == usize::MAX, kept == walked);
     Ok(())
   }
 
@@ -320,6 +391,24 @@ mod tests {
       pretty_assert_abs_diff_eq!(expected_longer - expected_at_start, actual, epsilon = 1e-9 + 2.0 * accuracy);
     }
     Ok(())
+  }
+
+  fn substituted_sequences(part: &SparseReconstruction, graph: &Graph) -> Result<BTreeMap<GraphNodeKey, Vec<AsciiChar>>, Report> {
+    let schedule = GraphSchedule::new(graph)?;
+    let mut sequences = BTreeMap::new();
+    for &node in schedule.preorder() {
+      let mut sequence = match graph.node_parent(node)? {
+        Some((parent, _)) => sequences.get(&parent).cloned().ok_or_else(|| make_report!("Parent before child"))?,
+        None => part.partition.root_sequence.iter().copied().collect_vec(),
+      };
+      if let Some((_, edge)) = graph.node_parent(node)? {
+        for sub in part.partition.obs_edges[&edge].fitch_subs() {
+          sequence[sub.pos()] = sub.qry();
+        }
+      }
+      sequences.insert(node, sequence);
+    }
+    Ok(sequences)
   }
 
   fn regrafted_newick(
