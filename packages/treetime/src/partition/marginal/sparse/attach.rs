@@ -4,7 +4,6 @@ use crate::hacks::fix_branch_length::fix_branch_length;
 use crate::make_internal_report;
 use crate::optimize::dispatch::optimal_branch_length;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
-use crate::partition::marginal::sparse::backward::own_state;
 use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, CandidateSites, SiteSlot};
 use crate::partition::marginal::sparse::message::{
   Factor, GroupInputs, GroupSpec, combine_messages, group_specs, normalize_1d_inplace,
@@ -15,6 +14,7 @@ use crate::partition::optimize::contribution::OptimizationContribution;
 use crate::partition::optimize::sparse::{GroupedSiteContributions, PartitionContribution};
 use crate::partition::storage::sparse::{FixedProfiles, SparseNodeObs, SparseSeqDistribution};
 use crate::partition::storage::var_pos_map::VarPosMap;
+use crate::seq::composition::Composition;
 use eyre::Report;
 use itertools::{EitherOrBoth, Itertools, izip};
 use ndarray::{Array1, Array2, ArrayView2};
@@ -26,6 +26,7 @@ use treetime_graph::node::GraphNodeKey;
 use treetime_primitives::{AsciiChar, LogLh};
 use treetime_utils::cast::ToF64Exact;
 use treetime_utils::interval::range::range_contains;
+use treetime_utils::interval::range_difference::range_difference;
 use treetime_utils::interval::range_union::range_union;
 
 pub(crate) fn insertion_log_lh(
@@ -127,7 +128,8 @@ impl KeyedSiteTable {
     alphabet: &Alphabet,
   ) -> Result<Self, Report> {
     let n_states = alphabet.n_canonical();
-    let sites = keyed_sites(frame, frame_obs, messages, alphabet)?;
+    let frame = Frame::new(frame, frame_obs, alphabet)?;
+    let sites = keyed_sites(&frame, messages, alphabet)?;
     let mut flat = vec![Vec::with_capacity(sites.len() * n_states); messages.len()];
     let mut has_data = vec![Vec::with_capacity(sites.len()); messages.len()];
     let mut counts = Vec::with_capacity(sites.len());
@@ -144,7 +146,7 @@ impl KeyedSiteTable {
 
     let mut remaining = alphabet
       .canonical()
-      .map(|state| (state, frame_obs.composition.get(state).unwrap_or(0)))
+      .map(|state| (state, frame.composition.get(state).unwrap_or(0)))
       .collect::<BTreeMap<_, _>>();
     for (pos, state, references) in sites.iter() {
       if let Some(count) = remaining.get_mut(&state) {
@@ -156,8 +158,8 @@ impl KeyedSiteTable {
       );
     }
     let listed = sites.iter().map(|(pos, _, _)| pos).collect_vec();
-    for spec in keyed_specs(frame_obs, messages) {
-      let group_counts = frame.count_states(alphabet, &spec.ranges, &listed);
+    for spec in keyed_specs(&frame, messages) {
+      let group_counts = frame.sequence.count_states(alphabet, &spec.ranges, &listed);
       for (state, &count) in alphabet.canonical().zip(&group_counts) {
         if let Some(total) = remaining.get_mut(&state) {
           *total = total.saturating_sub(count);
@@ -297,6 +299,7 @@ pub(crate) fn edge_event_ranges(
   partition: &PartitionMarginalSparse,
   graph: &Graph,
   edge: GraphEdgeKey,
+  states: ChildStates,
 ) -> Result<Vec<(usize, usize)>, Report> {
   let (_, child) = graph.edge_endpoints(edge)?;
   let edge_obs = partition
@@ -308,9 +311,20 @@ pub(crate) fn edge_event_ranges(
     .iter()
     .map(|sub| (sub.pos(), sub.pos() + 1))
     .chain(edge_obs.indels.iter().map(|indel| indel.range))
-    .chain(partition.obs_nodes[&child].unknown.iter().copied())
+    .chain(
+      matches!(states, ChildStates::Unknown)
+        .then(|| partition.obs_nodes[&child].unknown.iter().copied())
+        .into_iter()
+        .flatten(),
+    )
     .collect_vec();
   Ok(range_union(&[ranges]))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ChildStates {
+  Unknown,
+  Inherited,
 }
 
 pub(crate) fn extend_key(key: &[(usize, AsciiChar)], crossed: &[(usize, AsciiChar)]) -> Vec<(usize, AsciiChar)> {
@@ -360,36 +374,31 @@ pub(crate) fn combine_keyed(
   prior: Option<&Array1<f64>>,
   alphabet: &Alphabet,
 ) -> Result<SparseSeqDistribution, Report> {
-  let sites = keyed_sites(frame, frame_obs, messages, alphabet)?;
+  let frame = Frame::new(frame, frame_obs, alphabet)?;
+  let sites = keyed_sites(&frame, messages, alphabet)?;
   let distributions = messages.iter().map(|keyed| keyed.message).collect::<Vec<_>>();
-  let specs = keyed_specs(frame_obs, messages);
+  let specs = keyed_specs(&frame, messages);
   combine_messages(
-    &frame_obs.composition,
+    &frame.composition,
     &distributions,
     &sites,
     alphabet,
     prior,
     Some(GroupInputs {
-      sequence: frame,
+      sequence: frame.sequence,
       specs: &specs,
     }),
   )
 }
 
-fn keyed_specs(frame_obs: &SparseNodeObs, messages: &[KeyedMessage<'_>]) -> Vec<GroupSpec> {
+fn keyed_specs(frame: &Frame<'_>, messages: &[KeyedMessage<'_>]) -> Vec<GroupSpec> {
   let distributions = messages.iter().map(|keyed| keyed.message).collect::<Vec<_>>();
   let missing = messages.iter().map(|keyed| keyed.no_data).collect::<Vec<_>>();
-  group_specs(
-    &distributions,
-    &missing,
-    &vec![false; messages.len()],
-    &frame_obs.non_char,
-  )
+  group_specs(&distributions, &missing, &vec![false; messages.len()], &frame.gaps)
 }
 
 fn keyed_sites(
-  frame: &dyn NodeSeq,
-  frame_obs: &SparseNodeObs,
+  frame: &Frame<'_>,
   messages: &[KeyedMessage<'_>],
   alphabet: &Alphabet,
 ) -> Result<CandidateSites, Report> {
@@ -404,12 +413,12 @@ fn keyed_sites(
           .map(|&(pos, _)| (pos, pos + 1)),
       )
     })
-    .chain(frame_obs.non_char.iter().copied())
+    .chain(frame.gaps.iter().copied())
     .collect_vec();
-  let frame_states = states_at(frame, &range_union(&[points]));
+  let frame_states = states_at(frame.sequence, &range_union(&[points]));
   let frame_at = |pos: usize| key_state(&frame_states, pos);
   let mut events = CandidateSiteEvents::with_capacity(messages.len(), 0);
-  for &(start, end) in &frame_obs.non_char {
+  for &(start, end) in &frame.gaps {
     for pos in start..end {
       events.or_insert(pos, SiteSlot::State, alphabet.gap());
     }
@@ -430,12 +439,10 @@ fn keyed_sites(
     }
   }
   let mut sites = events.finish();
-  sites.relabel(|pos, state| {
-    let own = match frame_at(pos) {
-      Some(framed) if alphabet.is_canonical(framed) => framed,
-      _ => state,
-    };
-    own_state(alphabet, frame_obs, pos, own)
+  sites.relabel(|pos, state| match frame_at(pos) {
+    _ if range_contains(&frame.gaps, pos) => alphabet.gap(),
+    Some(framed) if alphabet.is_canonical(framed) || range_contains(frame.unknown, pos) => framed,
+    _ => state,
   });
   sites.fill_missing_references(|index, pos, _| {
     let keyed = &messages[index];
@@ -448,6 +455,31 @@ fn keyed_sites(
     }
   });
   Ok(sites)
+}
+
+struct Frame<'f> {
+  sequence: &'f dyn NodeSeq,
+  unknown: &'f [(usize, usize)],
+  gaps: Vec<(usize, usize)>,
+  composition: Composition,
+}
+
+impl<'f> Frame<'f> {
+  fn new(sequence: &'f dyn NodeSeq, obs: &'f SparseNodeObs, alphabet: &Alphabet) -> Result<Self, Report> {
+    let mut composition = obs.composition.clone();
+    for (state, count) in alphabet
+      .canonical()
+      .zip(sequence.count_states(alphabet, &obs.unknown, &[]))
+    {
+      composition.adjust_count(state, isize::try_from(count)?);
+    }
+    Ok(Self {
+      sequence,
+      unknown: &obs.unknown,
+      gaps: range_difference(&obs.non_char, &obs.unknown),
+      composition,
+    })
+  }
 }
 
 #[derive(Clone, Copy)]

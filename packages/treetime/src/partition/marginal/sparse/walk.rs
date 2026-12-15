@@ -1,11 +1,11 @@
 use crate::make_internal_report;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::sparse::attach::{
-  AttachLengths, Insertion, KeyedMessage, combine_keyed, edge_event_ranges, extend_key, insertion_log_lh,
+  AttachLengths, ChildStates, Insertion, KeyedMessage, combine_keyed, edge_event_ranges, extend_key, insertion_log_lh,
   optimize_insertion, outside_message, propagator, states_at,
 };
 use crate::partition::marginal::sparse::message::propagate_raw;
-use crate::partition::marginal::sparse::path_states::{PathSeq, PathStates};
+use crate::partition::marginal::sparse::path_states::{InheritedSeq, PathStates};
 use crate::partition::storage::sparse::SparseSeqDistribution;
 use crate::seq::mutation::Sub;
 use eyre::Report;
@@ -747,7 +747,7 @@ impl<'a> Walk<'a> {
 
   fn insertions<'m>(
     &'m self,
-    frames: &'m [PathSeq<'m, 'a>],
+    frames: &'m [InheritedSeq<'m, 'a>],
     outside: &[KeyedMessage<'m>],
     below: &[KeyedMessage<'m>],
     to_frame: &'m Keys,
@@ -859,7 +859,7 @@ impl<'a> Walk<'a> {
           }))
           .collect_vec();
         combine_keyed(
-          &self.states[index].node(node),
+          &self.states[index].inherited(node),
           &part.partition.obs_nodes[&node],
           &messages,
           is_root.then(|| part.gtr.pi()),
@@ -872,19 +872,19 @@ impl<'a> Walk<'a> {
   fn outside(&self, edge: GraphEdgeKey) -> Result<Vec<SparseSeqDistribution>, Report> {
     let (parent, _) = self.graph.edge_endpoints(edge)?;
     izip!(self.parts, self.states)
-      .map(|(part, states)| outside_message(part, self.graph, edge, &states.node(parent)))
+      .map(|(part, states)| outside_message(part, self.graph, edge, &states.inherited(parent)))
       .collect()
   }
 
-  fn frames(&self, node: GraphNodeKey) -> Vec<PathSeq<'_, 'a>> {
-    self.states.iter().map(|states| states.node(node)).collect()
+  fn frames(&self, node: GraphNodeKey) -> Vec<InheritedSeq<'_, 'a>> {
+    self.states.iter().map(|states| states.inherited(node)).collect()
   }
 
   fn crossed(&self, edge: GraphEdgeKey, from: GraphNodeKey) -> Result<Keys, Report> {
     izip!(self.parts, self.states)
       .map(|(part, states)| {
-        let ranges = edge_event_ranges(&part.partition, self.graph, edge)?;
-        Ok(states_at(&states.node(from), &ranges))
+        let ranges = edge_event_ranges(&part.partition, self.graph, edge, ChildStates::Inherited)?;
+        Ok(states_at(&states.inherited(from), &ranges))
       })
       .collect()
   }

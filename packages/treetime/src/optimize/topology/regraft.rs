@@ -1,7 +1,7 @@
 use crate::branch_lengths::branch_lengths_or_zero;
 use crate::optimize::params::RegraftSettings;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
-use crate::partition::marginal::sparse::attach::{edge_event_ranges, states_at};
+use crate::partition::marginal::sparse::attach::{ChildStates, edge_event_ranges, states_at};
 use crate::partition::marginal::sparse::path_states::PathStates;
 use crate::partition::marginal::sparse::regraft_round::{RegraftMove, non_overlapping, path_nodes, propose_moves};
 use crate::partition::marginal::sparse::walk::{Regraft, WalkParams, apply_regraft};
@@ -143,7 +143,7 @@ pub(crate) fn regraft_in_partitions(
       let states = PathStates::new(&part.partition, &schedule, &part.node_states)?;
       let candidates = range_union(&[path_edges
         .iter()
-        .map(|&edge| edge_event_ranges(&part.partition, graph, edge))
+        .map(|&edge| edge_event_ranges(&part.partition, graph, edge, ChildStates::Unknown))
         .flatten_ok()
         .collect::<Result<Vec<_>, Report>>()?]);
       let old = involved

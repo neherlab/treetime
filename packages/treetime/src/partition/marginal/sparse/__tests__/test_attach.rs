@@ -8,7 +8,7 @@ mod tests {
   use crate::optimize::topology::regraft::regraft_in_partitions;
   use crate::partition::marginal::reconstruction::SparseReconstruction;
   use crate::partition::marginal::sparse::attach::{
-    AttachLengths, KeyedMessage, KeyedSiteTable, edge_event_ranges, outside_message, states_at,
+    AttachLengths, ChildStates, KeyedMessage, KeyedSiteTable, edge_event_ranges, outside_message, states_at,
   };
   use crate::partition::marginal::sparse::path_states::PathStates;
   use crate::partition::marginal::sparse::walk::{Regraft, WalkParams, apply_regraft, prunable, regraft_scores};
@@ -117,7 +117,7 @@ mod tests {
       let parent_sequence = &sequences[&parent];
       let child_sequence = &sequences[&child];
       let expected = (0..child_sequence.len()).filter(|&pos| parent_sequence[pos] != child_sequence[pos]).collect_vec();
-      let ranges = edge_event_ranges(&reconstruction.partition, &tree.graph, edge)?;
+      let ranges = edge_event_ranges(&reconstruction.partition, &tree.graph, edge, ChildStates::Unknown)?;
       let actual = expected.iter().copied().filter(|&pos| ranges.iter().any(|&(start, end)| (start..end).contains(&pos))).collect_vec();
       assert_eq!(expected, actual, "edge into {}", &tree.names[child]);
     }
@@ -370,10 +370,10 @@ mod tests {
     for edge in tree.graph.get_edges().map(|edge| edge.key()) {
       let (parent, child) = tree.graph.edge_endpoints(edge)?;
       let backward = &reconstruction.edges.backward[&edge];
-      let outside = outside_message(&reconstruction, &tree.graph, edge, &states.node(parent))?;
-      let key = states_at(&states.node(parent), &edge_event_ranges(&reconstruction.partition, &tree.graph, edge)?);
+      let outside = outside_message(&reconstruction, &tree.graph, edge, &states.inherited(parent))?;
+      let key = states_at(&states.inherited(parent), &edge_event_ranges(&reconstruction.partition, &tree.graph, edge, ChildStates::Inherited)?);
       let table = KeyedSiteTable::new(
-        &states.node(child),
+        &states.inherited(child),
         &reconstruction.partition.obs_nodes[&child],
         &[
           KeyedMessage { message: &outside, key: &key, no_data: &backward.child_no_data },

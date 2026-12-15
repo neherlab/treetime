@@ -15,6 +15,7 @@ use treetime_graph::schedule::GraphSchedule;
 use treetime_primitives::{AsciiChar, AsciiTable, Seq};
 use treetime_utils::cast::u32_to_usize;
 use treetime_utils::interval::range_difference::range_difference;
+use treetime_utils::interval::range_intersection::range_intersection_iter;
 use treetime_utils::interval::range_union::range_union;
 
 pub(crate) trait NodeSeq {
@@ -141,6 +142,37 @@ impl<'a> PathStates<'a> {
 
   pub(crate) fn node(&self, key: GraphNodeKey) -> PathSeq<'_, 'a> {
     PathSeq { states: self, key }
+  }
+
+  pub(crate) fn inherited(&self, key: GraphNodeKey) -> InheritedSeq<'_, 'a> {
+    InheritedSeq { states: self, key }
+  }
+
+  fn inherited_pieces(
+    &self,
+    mut key: GraphNodeKey,
+    ranges: &[(usize, usize)],
+  ) -> Vec<(GraphNodeKey, Vec<(usize, usize)>)> {
+    let mut pieces = Vec::new();
+    let mut remaining = ranges.to_vec();
+    while !remaining.is_empty() {
+      let (Some(unknown), Some(&(parent, _))) = (self.unknown.get(key), self.parents.get(key)) else {
+        pieces.push((key, remaining));
+        break;
+      };
+      let missing = range_intersection_iter([&remaining, unknown].into_iter()).collect::<Vec<_>>();
+      if missing.is_empty() {
+        pieces.push((key, remaining));
+        break;
+      }
+      let known = range_difference(&remaining, &missing);
+      if !known.is_empty() {
+        pieces.push((key, known));
+      }
+      remaining = missing;
+      key = parent;
+    }
+    pieces
   }
 
   fn subs(&self, edge: GraphEdgeKey) -> &[Sub] {
@@ -315,6 +347,50 @@ impl NodeSeq for PathSeq<'_, '_> {
         };
         visit(pos, state);
       }
+    }
+  }
+}
+
+pub(crate) struct InheritedSeq<'s, 'a> {
+  states: &'s PathStates<'a>,
+  key: GraphNodeKey,
+}
+
+impl NodeSeq for InheritedSeq<'_, '_> {
+  fn count_states(
+    &self,
+    alphabet: &Alphabet,
+    ranges: &[(usize, usize)],
+    listed: &[usize],
+  ) -> SmallVec<[usize; INLINE_STATES]> {
+    let mut counts: SmallVec<[usize; INLINE_STATES]> = smallvec![0; alphabet.n_canonical()];
+    for (key, piece) in self.states.inherited_pieces(self.key, ranges) {
+      for (count, added) in counts
+        .iter_mut()
+        .zip(self.states.node(key).count_states(alphabet, &piece, listed))
+      {
+        *count += added;
+      }
+    }
+    counts
+  }
+
+  fn for_each_state(&self, ranges: &[(usize, usize)], visit: &mut dyn FnMut(usize, AsciiChar)) {
+    let pieces = self.states.inherited_pieces(self.key, ranges);
+    if let [(key, piece)] = pieces.as_slice() {
+      self.states.node(*key).for_each_state(piece, visit);
+      return;
+    }
+    let mut states = Vec::new();
+    for (key, piece) in pieces {
+      self
+        .states
+        .node(key)
+        .for_each_state(&piece, &mut |pos, state| states.push((pos, state)));
+    }
+    states.sort_unstable_by_key(|&(pos, _)| pos);
+    for (pos, state) in states {
+      visit(pos, state);
     }
   }
 }
