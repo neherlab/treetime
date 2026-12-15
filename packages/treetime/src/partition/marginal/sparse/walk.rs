@@ -1,11 +1,3 @@
-#![cfg_attr(
-  not(test),
-  expect(
-    dead_code,
-    reason = "the native tree search is the intended caller; until then only the tests use it"
-  )
-)]
-
 use crate::make_internal_report;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::sparse::attach::{
@@ -17,8 +9,8 @@ use crate::partition::marginal::sparse::path_states::{PathSeq, PathStates};
 use crate::partition::storage::sparse::SparseSeqDistribution;
 use eyre::Report;
 use itertools::{Itertools, izip};
-use std::ops::Range;
 use ndarray::Array2;
+use std::ops::Range;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::EdgeMap;
@@ -26,152 +18,7 @@ use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_primitives::AsciiChar;
 
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct WalkParams {
-  pub(crate) max_radius: usize,
-  pub(crate) drop: f64,
-  pub(crate) optimize: usize,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Regraft {
-  pub(crate) edge: GraphEdgeKey,
-  pub(crate) radius: usize,
-  pub(crate) lengths: AttachLengths,
-  pub(crate) log_lh: f64,
-}
-
-pub(crate) struct WalkScores {
-  pub(crate) regrafts: Vec<Regraft>,
-  pub(crate) optimized: Vec<Regraft>,
-}
-
-type Key = Vec<(usize, AsciiChar)>;
-
-type Keys = Vec<Key>;
-
-fn extend_each(keys: &Keys, crossed: &Keys) -> Keys {
-  izip!(keys, crossed)
-    .map(|(key, crossed)| extend_key(key, crossed))
-    .collect()
-}
-
-struct CarriedPart {
-  message: SparseSeqDistribution,
-  key: Key,
-  no_data: Vec<(usize, usize)>,
-}
-
-impl CarriedPart {
-  fn of(keyed: KeyedMessage<'_>) -> Self {
-    Self {
-      message: keyed.message.clone(),
-      key: keyed.key.to_vec(),
-      no_data: keyed.no_data.to_vec(),
-    }
-  }
-
-  fn keyed(&self) -> KeyedMessage<'_> {
-    KeyedMessage {
-      message: &self.message,
-      key: &self.key,
-      no_data: &self.no_data,
-    }
-  }
-}
-
-struct Carried(Vec<CarriedPart>);
-
-impl Carried {
-  fn of(keyed: &[KeyedMessage<'_>]) -> Self {
-    Self(keyed.iter().map(|&keyed| CarriedPart::of(keyed)).collect())
-  }
-
-  fn keyed(&self) -> Vec<KeyedMessage<'_>> {
-    self.0.iter().map(CarriedPart::keyed).collect()
-  }
-}
-
-struct Candidate {
-  regraft: Regraft,
-  frame: GraphNodeKey,
-  outside: Carried,
-  below: Carried,
-  to_frame: Keys,
-  arms: Range<usize>,
-}
-
-impl Candidate {
-  fn of(place: &Place<'_>, regraft: Regraft, arms: Range<usize>) -> Self {
-    Self {
-      regraft,
-      frame: place.frame,
-      outside: Carried::of(&place.outside),
-      below: Carried::of(&place.below),
-      to_frame: place.to_frame.clone(),
-      arms,
-    }
-  }
-}
-
-struct Above {
-  grandparent: GraphNodeKey,
-  edge: GraphEdgeKey,
-  outside: Vec<SparseSeqDistribution>,
-  keys: Keys,
-  carried: Carried,
-}
-
-struct Place<'m> {
-  edge: GraphEdgeKey,
-  radius: usize,
-  frame: GraphNodeKey,
-  outside: Vec<KeyedMessage<'m>>,
-  below: Vec<KeyedMessage<'m>>,
-  to_frame: &'m Keys,
-  lengths: AttachLengths,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct PrunedSite {
-  pruned: GraphEdgeKey,
-  subtree_root: GraphNodeKey,
-  parent: GraphNodeKey,
-  above: Option<(GraphNodeKey, GraphEdgeKey)>,
-  sibling: GraphNodeKey,
-  sibling_edge: GraphEdgeKey,
-  binary: bool,
-}
-
-impl PrunedSite {
-  fn new(graph: &Graph, pruned: GraphEdgeKey) -> Result<Self, Report> {
-    let (parent, subtree_root) = graph.edge_endpoints(pruned)?;
-    let above = graph.node_parent(parent)?;
-    let others = children(graph, parent)?
-      .into_iter()
-      .filter(|&(child, _)| child != subtree_root)
-      .collect_vec();
-    let &(sibling, sibling_edge) = others
-      .first()
-      .ok_or_else(|| make_internal_report!("The parent of the subtree below edge {pruned} has no other child"))?;
-    let binary = others.len() == 1;
-    if binary && above.is_none() {
-      return Err(make_internal_report!(
-        "The subtree below edge {pruned} hangs from a root with two children"
-      ));
-    }
-    Ok(Self {
-      pruned,
-      subtree_root,
-      parent,
-      above,
-      sibling,
-      sibling_edge,
-      binary,
-    })
-  }
-}
-
+#[cfg(test)]
 pub(crate) fn regraft_scores(
   parts: &[SparseReconstruction],
   graph: &Graph,
@@ -213,7 +60,14 @@ impl<'a> RegraftWalker<'a> {
 
   pub(crate) fn scores(&self, pruned: GraphEdgeKey, params: WalkParams) -> Result<WalkScores, Report> {
     walk_scores(
-      &Walk::new(self.parts, &self.states, self.graph, self.branch_lengths, pruned, params)?,
+      &Walk::new(
+        self.parts,
+        &self.states,
+        self.graph,
+        self.branch_lengths,
+        pruned,
+        params,
+      )?,
       params,
     )
   }
@@ -239,6 +93,11 @@ fn walk_scores(walk: &Walk<'_>, params: WalkParams) -> Result<WalkScores, Report
     regrafts: found.regrafts,
     optimized,
   })
+}
+
+pub(crate) struct WalkScores {
+  pub(crate) regrafts: Vec<Regraft>,
+  pub(crate) optimized: Vec<Regraft>,
 }
 
 pub(crate) fn prunable(graph: &Graph, pruned: GraphEdgeKey) -> Result<bool, Report> {
@@ -288,30 +147,6 @@ pub(crate) fn apply_regraft(
   }
   branch_lengths.insert(pruned, to_subtree);
   Ok(())
-}
-
-struct Found {
-  regrafts: Vec<Regraft>,
-  best: f64,
-  candidates: Vec<Candidate>,
-  keep: usize,
-}
-
-impl Found {
-  fn push(&mut self, place: &Place<'_>, regraft: Regraft, carry: impl FnOnce() -> Candidate) {
-    self.best = self.best.max(regraft.log_lh);
-    self.regrafts.push(regraft);
-    if place.radius == 0 || self.keep == 0 {
-      return;
-    }
-    let rank = self
-      .candidates
-      .partition_point(|candidate| candidate.regraft.log_lh >= regraft.log_lh);
-    if rank < self.keep {
-      self.candidates.insert(rank, carry());
-      self.candidates.truncate(self.keep);
-    }
-  }
 }
 
 struct Walk<'a> {
@@ -530,7 +365,10 @@ impl<'a> Walk<'a> {
       .filter(|&(_, edge)| edge != from)
       .collect_vec();
     let above = self.above(node)?;
-    let carried = up.into_iter().chain(above.as_ref().map(|above| &above.carried)).collect_vec();
+    let carried = up
+      .into_iter()
+      .chain(above.as_ref().map(|above| &above.carried))
+      .collect_vec();
     for &(child, edge) in &others {
       let siblings = others
         .iter()
@@ -612,33 +450,33 @@ impl<'a> Walk<'a> {
     let length = self.length(edge)?;
     let log_lh = self
       .score(
-      &Place {
-        edge,
-        radius,
-        frame: child,
-        outside: izip!(behind, &crossed)
-          .map(|(message, key)| KeyedMessage {
-            message,
-            key,
-            no_data: &[],
-          })
-          .collect(),
-        below: izip!(self.parts, &none)
-          .map(|(part, key)| {
-            let backward = &part.edges.backward[&edge];
-            KeyedMessage {
-              message: &backward.msg_to_parent,
+        &Place {
+          edge,
+          radius,
+          frame: child,
+          outside: izip!(behind, &crossed)
+            .map(|(message, key)| KeyedMessage {
+              message,
               key,
-              no_data: &backward.child_no_data,
-            }
-          })
-          .collect(),
-        to_frame: &to_child,
-        lengths: self.midpoint(length)?,
-      },
-      found,
-    )?
-    .log_lh;
+              no_data: &[],
+            })
+            .collect(),
+          below: izip!(self.parts, &none)
+            .map(|(part, key)| {
+              let backward = &part.edges.backward[&edge];
+              KeyedMessage {
+                message: &backward.msg_to_parent,
+                key,
+                no_data: &backward.child_no_data,
+              }
+            })
+            .collect(),
+          to_frame: &to_child,
+          lengths: self.midpoint(length)?,
+        },
+        found,
+      )?
+      .log_lh;
     if self.graph.is_leaf(child) || log_lh < found.best - self.params.drop {
       return Ok(());
     }
@@ -796,6 +634,171 @@ impl<'a> Walk<'a> {
     self.down(part, length).t().to_owned()
   }
 }
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct WalkParams {
+  pub(crate) max_radius: usize,
+  pub(crate) drop: f64,
+  pub(crate) optimize: usize,
+}
+
+fn extend_each(keys: &Keys, crossed: &Keys) -> Keys {
+  izip!(keys, crossed)
+    .map(|(key, crossed)| extend_key(key, crossed))
+    .collect()
+}
+
+struct Above {
+  grandparent: GraphNodeKey,
+  edge: GraphEdgeKey,
+  outside: Vec<SparseSeqDistribution>,
+  keys: Keys,
+  carried: Carried,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct PrunedSite {
+  pruned: GraphEdgeKey,
+  subtree_root: GraphNodeKey,
+  parent: GraphNodeKey,
+  above: Option<(GraphNodeKey, GraphEdgeKey)>,
+  sibling: GraphNodeKey,
+  sibling_edge: GraphEdgeKey,
+  binary: bool,
+}
+
+impl PrunedSite {
+  fn new(graph: &Graph, pruned: GraphEdgeKey) -> Result<Self, Report> {
+    let (parent, subtree_root) = graph.edge_endpoints(pruned)?;
+    let above = graph.node_parent(parent)?;
+    let others = children(graph, parent)?
+      .into_iter()
+      .filter(|&(child, _)| child != subtree_root)
+      .collect_vec();
+    let &(sibling, sibling_edge) = others
+      .first()
+      .ok_or_else(|| make_internal_report!("The parent of the subtree below edge {pruned} has no other child"))?;
+    let binary = others.len() == 1;
+    if binary && above.is_none() {
+      return Err(make_internal_report!(
+        "The subtree below edge {pruned} hangs from a root with two children"
+      ));
+    }
+    Ok(Self {
+      pruned,
+      subtree_root,
+      parent,
+      above,
+      sibling,
+      sibling_edge,
+      binary,
+    })
+  }
+}
+
+struct Found {
+  regrafts: Vec<Regraft>,
+  best: f64,
+  candidates: Vec<Candidate>,
+  keep: usize,
+}
+
+impl Found {
+  fn push(&mut self, place: &Place<'_>, regraft: Regraft, carry: impl FnOnce() -> Candidate) {
+    self.best = self.best.max(regraft.log_lh);
+    self.regrafts.push(regraft);
+    if place.radius == 0 || self.keep == 0 {
+      return;
+    }
+    let rank = self
+      .candidates
+      .partition_point(|candidate| candidate.regraft.log_lh >= regraft.log_lh);
+    if rank < self.keep {
+      self.candidates.insert(rank, carry());
+      self.candidates.truncate(self.keep);
+    }
+  }
+}
+
+struct Candidate {
+  regraft: Regraft,
+  frame: GraphNodeKey,
+  outside: Carried,
+  below: Carried,
+  to_frame: Keys,
+  arms: Range<usize>,
+}
+
+impl Candidate {
+  fn of(place: &Place<'_>, regraft: Regraft, arms: Range<usize>) -> Self {
+    Self {
+      regraft,
+      frame: place.frame,
+      outside: Carried::of(&place.outside),
+      below: Carried::of(&place.below),
+      to_frame: place.to_frame.clone(),
+      arms,
+    }
+  }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Regraft {
+  pub(crate) edge: GraphEdgeKey,
+  pub(crate) radius: usize,
+  pub(crate) lengths: AttachLengths,
+  pub(crate) log_lh: f64,
+}
+
+struct Carried(Vec<CarriedPart>);
+
+impl Carried {
+  fn of(keyed: &[KeyedMessage<'_>]) -> Self {
+    Self(keyed.iter().map(|&keyed| CarriedPart::of(keyed)).collect())
+  }
+
+  fn keyed(&self) -> Vec<KeyedMessage<'_>> {
+    self.0.iter().map(CarriedPart::keyed).collect()
+  }
+}
+
+struct CarriedPart {
+  message: SparseSeqDistribution,
+  key: Key,
+  no_data: Vec<(usize, usize)>,
+}
+
+impl CarriedPart {
+  fn of(keyed: KeyedMessage<'_>) -> Self {
+    Self {
+      message: keyed.message.clone(),
+      key: keyed.key.to_vec(),
+      no_data: keyed.no_data.to_vec(),
+    }
+  }
+
+  fn keyed(&self) -> KeyedMessage<'_> {
+    KeyedMessage {
+      message: &self.message,
+      key: &self.key,
+      no_data: &self.no_data,
+    }
+  }
+}
+
+struct Place<'m> {
+  edge: GraphEdgeKey,
+  radius: usize,
+  frame: GraphNodeKey,
+  outside: Vec<KeyedMessage<'m>>,
+  below: Vec<KeyedMessage<'m>>,
+  to_frame: &'m Keys,
+  lengths: AttachLengths,
+}
+
+type Keys = Vec<Key>;
+
+type Key = Vec<(usize, AsciiChar)>;
 
 fn edge_length(branch_lengths: &EdgeMap<f64>, edge: GraphEdgeKey) -> Result<f64, Report> {
   branch_lengths

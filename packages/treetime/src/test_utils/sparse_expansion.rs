@@ -1,10 +1,9 @@
 use crate::branch_lengths::one_mutation;
+use crate::cancel::Cancel;
 use crate::cancel::NoopCancel;
 use crate::constants::MIN_BRANCH_LENGTH_FRACTION;
 use crate::partition::marginal::shared::data::DenseInputs;
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
-use crate::cancel::Cancel;
-use std::sync::Arc;
 use crate::partition::marginal::sparse::sequences::fitch_sequence;
 use crate::partition::storage::dense::{
   DenseEdgeBackward, DenseEdgeForward, DenseNodeState, DenseSeqDistribution, DenseSeqInfo,
@@ -14,6 +13,7 @@ use crate::partition::storage::sparse::{
 };
 use eyre::Report;
 use ndarray::{Array2, aview1};
+use std::sync::Arc;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::schedule::GraphSchedule;

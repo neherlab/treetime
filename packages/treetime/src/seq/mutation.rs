@@ -171,10 +171,7 @@ pub(crate) fn state_subs(
 ) -> Result<Vec<Sub>, Report> {
   states
     .filter(|&(_, reff, qry)| {
-      reff != qry
-        && !alphabet.is_gap(reff)
-        && !alphabet.is_gap(qry)
-        && (!skip_unknown || qry != alphabet.unknown())
+      reff != qry && !alphabet.is_gap(reff) && !alphabet.is_gap(qry) && (!skip_unknown || qry != alphabet.unknown())
     })
     .map(|(pos, reff, qry)| Sub::new(reff, pos, qry))
     .collect()

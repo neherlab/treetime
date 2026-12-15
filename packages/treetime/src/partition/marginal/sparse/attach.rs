@@ -1,11 +1,3 @@
-#![cfg_attr(
-  not(test),
-  expect(
-    dead_code,
-    reason = "the native tree search is the intended caller; until then only the tests use it"
-  )
-)]
-
 use crate::alphabet::alphabet::Alphabet;
 use crate::gtr::gtr::GTR;
 use crate::hacks::fix_branch_length::fix_branch_length;
@@ -35,27 +27,6 @@ use treetime_primitives::{AsciiChar, LogLh};
 use treetime_utils::cast::ToF64Exact;
 use treetime_utils::interval::range::range_contains;
 use treetime_utils::interval::range_union::range_union;
-
-#[derive(Clone, Copy)]
-pub(crate) struct KeyedMessage<'a> {
-  pub(crate) message: &'a SparseSeqDistribution,
-  pub(crate) key: &'a [(usize, AsciiChar)],
-  pub(crate) no_data: &'a [(usize, usize)],
-}
-
-pub(crate) struct Insertion<'a> {
-  pub(crate) frame: &'a dyn NodeSeq,
-  pub(crate) outside: KeyedMessage<'a>,
-  pub(crate) below: KeyedMessage<'a>,
-  pub(crate) subtree: KeyedMessage<'a>,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct AttachLengths {
-  pub(crate) to_parent: f64,
-  pub(crate) to_child: f64,
-  pub(crate) to_subtree: f64,
-}
 
 pub(crate) fn insertion_log_lh(
   parts: &[SparseReconstruction],
@@ -114,12 +85,26 @@ fn insertion_table(
   )
 }
 
+pub(crate) struct Insertion<'a> {
+  pub(crate) frame: &'a dyn NodeSeq,
+  pub(crate) outside: KeyedMessage<'a>,
+  pub(crate) below: KeyedMessage<'a>,
+  pub(crate) subtree: KeyedMessage<'a>,
+}
+
 fn insertion_matrices(reconstruction: &SparseReconstruction, lengths: AttachLengths) -> [Array2<f64>; 3] {
   [
     propagator(reconstruction, lengths.to_parent).reversed_axes(),
     propagator(reconstruction, lengths.to_child),
     propagator(reconstruction, lengths.to_subtree),
   ]
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct AttachLengths {
+  pub(crate) to_parent: f64,
+  pub(crate) to_child: f64,
+  pub(crate) to_subtree: f64,
 }
 
 pub(crate) fn propagator(reconstruction: &SparseReconstruction, length: f64) -> Array2<f64> {
@@ -132,12 +117,6 @@ pub(crate) struct KeyedSiteTable {
   has_data: Vec<Vec<bool>>,
   counts: Vec<f64>,
   log_lh: LogLh,
-}
-
-#[derive(Clone, Copy)]
-pub(crate) struct TableColumn<'t> {
-  profiles: ArrayView2<'t, f64>,
-  has_data: &'t [bool],
 }
 
 impl KeyedSiteTable {
@@ -187,7 +166,7 @@ impl KeyedSiteTable {
           push(
             count,
             &mut izip!(messages, spec.factors_of(messages.len())).map(|(keyed, factor)| {
-              factor_fixed(keyed.message, factor)
+              fixed_profiles(keyed.message, factor)
                 .and_then(|fixed| fixed.get(state))
                 .map(|fixed| fixed.dis.as_slice())
             }),
@@ -290,6 +269,12 @@ impl KeyedSiteTable {
   }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct TableColumn<'t> {
+  profiles: ArrayView2<'t, f64>,
+  has_data: &'t [bool],
+}
+
 fn site_profile(keyed: KeyedMessage<'_>, pos: usize, state: AsciiChar, reference: Option<AsciiChar>) -> Option<&[f64]> {
   if let Some(variable) = keyed.message.variable.get(pos) {
     return Some(variable.dis);
@@ -300,7 +285,7 @@ fn site_profile(keyed: KeyedMessage<'_>, pos: usize, state: AsciiChar, reference
     .map(|fixed| fixed.dis.as_slice())
 }
 
-fn factor_fixed(message: &SparseSeqDistribution, factor: Factor) -> Option<&FixedProfiles> {
+fn fixed_profiles(message: &SparseSeqDistribution, factor: Factor) -> Option<&FixedProfiles> {
   match factor {
     Factor::Group(index) => Some(&message.partial[index].fixed),
     Factor::Default => Some(&message.fixed),
@@ -328,12 +313,6 @@ pub(crate) fn edge_event_ranges(
   Ok(range_union(&[ranges]))
 }
 
-pub(crate) fn states_at(sequence: &dyn NodeSeq, ranges: &[(usize, usize)]) -> Vec<(usize, AsciiChar)> {
-  let mut states = Vec::with_capacity(ranges.iter().map(|(start, end)| end - start).sum());
-  sequence.for_each_state(ranges, &mut |pos, state| states.push((pos, state)));
-  states
-}
-
 pub(crate) fn extend_key(key: &[(usize, AsciiChar)], crossed: &[(usize, AsciiChar)]) -> Vec<(usize, AsciiChar)> {
   key
     .iter()
@@ -343,13 +322,6 @@ pub(crate) fn extend_key(key: &[(usize, AsciiChar)], crossed: &[(usize, AsciiCha
       EitherOrBoth::Right(&crossed) => crossed,
     })
     .collect()
-}
-
-fn key_state(key: &[(usize, AsciiChar)], pos: usize) -> Option<AsciiChar> {
-  key
-    .get(key.partition_point(|&(at, _)| at < pos))
-    .filter(|&&(at, _)| at == pos)
-    .map(|&(_, state)| state)
 }
 
 pub(crate) fn outside_message(
@@ -424,18 +396,13 @@ fn keyed_sites(
   let points = messages
     .iter()
     .flat_map(|keyed| {
-      keyed
-        .message
-        .variable
-        .keys()
-        .map(|&pos| (pos, pos + 1))
-        .chain(
-          keyed
-            .key
-            .iter()
-            .filter(|&&(pos, _)| !range_contains(keyed.no_data, pos))
-            .map(|&(pos, _)| (pos, pos + 1)),
-        )
+      keyed.message.variable.keys().map(|&pos| (pos, pos + 1)).chain(
+        keyed
+          .key
+          .iter()
+          .filter(|&&(pos, _)| !range_contains(keyed.no_data, pos))
+          .map(|&(pos, _)| (pos, pos + 1)),
+      )
     })
     .chain(frame_obs.non_char.iter().copied())
     .collect_vec();
@@ -451,7 +418,11 @@ fn keyed_sites(
     for (&pos, profile) in &keyed.message.variable {
       events.or_insert(pos, SiteSlot::State, profile.state);
     }
-    for &(pos, state) in keyed.key.iter().filter(|&&(pos, _)| !range_contains(keyed.no_data, pos)) {
+    for &(pos, state) in keyed
+      .key
+      .iter()
+      .filter(|&&(pos, _)| !range_contains(keyed.no_data, pos))
+    {
       let framed = frame_at(pos).ok_or_else(|| make_internal_report!("The frame has no state at site {pos}"))?;
       if state != framed {
         events.or_insert(pos, SiteSlot::State, framed);
@@ -477,4 +448,24 @@ fn keyed_sites(
     }
   });
   Ok(sites)
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct KeyedMessage<'a> {
+  pub(crate) message: &'a SparseSeqDistribution,
+  pub(crate) key: &'a [(usize, AsciiChar)],
+  pub(crate) no_data: &'a [(usize, usize)],
+}
+
+pub(crate) fn states_at(sequence: &dyn NodeSeq, ranges: &[(usize, usize)]) -> Vec<(usize, AsciiChar)> {
+  let mut states = Vec::with_capacity(ranges.iter().map(|(start, end)| end - start).sum());
+  sequence.for_each_state(ranges, &mut |pos, state| states.push((pos, state)));
+  states
+}
+
+fn key_state(key: &[(usize, AsciiChar)], pos: usize) -> Option<AsciiChar> {
+  key
+    .get(key.partition_point(|&(at, _)| at < pos))
+    .filter(|&&(at, _)| at == pos)
+    .map(|&(_, state)| state)
 }
