@@ -370,6 +370,34 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
+  fn test_outside_message_holds_the_parent_posterior_at_every_site_without_data_below(
+    #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
+    #[values(TREE, POLYTOMIES, WIDE)] newick: &str,
+  ) -> Result<(), Report> {
+    let tree = Tree::new(newick, case)?;
+    let (_, reconstruction) = run_sparse_marginal(&tree.graph, &tree.branch_lengths, &tree.names, &tree.aln, make_nonuniform_gtr()?)?;
+    let schedule = GraphSchedule::new(&tree.graph)?;
+    let states = PathStates::new(&reconstruction.partition, &schedule, &reconstruction.node_states)?;
+
+    let mut checked = 0;
+    for edge in tree.graph.get_edges().map(|edge| edge.key()) {
+      let (parent, child) = tree.graph.edge_endpoints(edge)?;
+      let outside = outside_message(&reconstruction, &tree.graph, edge)?;
+      let no_data = &reconstruction.edges.backward[&edge].child_no_data;
+      let parent_state = &reconstruction.node_states[&parent];
+      for (pos, state) in states_at(&states.inherited(parent), no_data) {
+        let expected = parent_state.posterior_at(pos, state).map(|posterior| posterior.dis.to_vec());
+        let actual = outside.profile_at(pos, state).map(<[f64]>::to_vec);
+        assert_eq!(expected, actual, "site {pos} below {} in state {state}", &tree.names[child]);
+        checked += 1;
+      }
+    }
+    assert_eq!(case == CLEAN || case == AMBIGUOUS, checked == 0);
+    Ok(())
+  }
+
+  #[rustfmt::skip]
+  #[rstest]
   fn test_keyed_site_table_contribution_follows_the_tree_likelihood_in_the_edge_length(
     #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
   ) -> Result<(), Report> {
