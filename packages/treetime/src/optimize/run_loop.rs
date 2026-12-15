@@ -64,6 +64,9 @@ pub(crate) fn run_optimize_loop(
     let indels = std::mem::replace(&mut state.indels, EdgeIndels::Excluded);
     let (regrafted, stopped_at, _) = iterate(graph, partitions, settings, topology_ops, &mut state, log)?;
     partitions = regrafted;
+    if stopped_at.is_none() && max_iter > 0 {
+      (partitions, _) = evaluate(graph, partitions, &mut state)?;
+    }
     log_stop(log, stopped_at, max_iter, dp);
     progress_info!(
       log,
