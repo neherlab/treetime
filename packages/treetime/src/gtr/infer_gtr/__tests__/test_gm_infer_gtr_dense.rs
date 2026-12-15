@@ -69,7 +69,11 @@ mod tests {
   }
 
   #[rstest]
+  #[case::dengue_20("dengue_20")]
+  #[case::ebola_20("ebola_20")]
   #[case::flu_h3n2_20("flu_h3n2_20")]
+  #[case::rsv_a_20("rsv_a_20")]
+  #[case::lassa_L_50("lassa_L_50")]
   #[case::tb_20("tb_20")]
   // TODO: slow dataset, disabled to keep the test run short
   // #[case::mpox_clade_ii_20("mpox_clade_ii_20")] // Slow

@@ -20,6 +20,11 @@ of the last cost evaluation in place, which after a failed bracket belong to 100
 times the start rate; v1 counts the next fit with messages at the kept rate
 (kb/decisions/mugration-rate-step-without-bracket-keeps-start-messages.md).
 
+The transition counts of v0 include, at a site where the child's subtree has no
+data (a leaf with a missing trait, or a clade of them), the parent posterior
+propagated along the edge. v1 leaves these edges out of the counts, and so does
+the capture (see branch_mutation_matrix_with_data_below).
+
 This capture script matches the canonical v0 mugration behavior from wrappers.py.
 It does not reimplement metadata parsing or taxon-name resolution locally.
 
@@ -44,6 +49,7 @@ SEED = 1010336213
 
 
 V0_OPTIMIZE_GTR_RATE = TreeAnc.optimize_gtr_rate
+V0_BRANCH_MUTATION_MATRIX = TreeAnc.get_branch_mutation_matrix
 
 
 class CaptureError(Exception):
@@ -55,6 +61,16 @@ def optimize_gtr_rate_with_messages_at_kept_rate(treeanc: TreeAnc) -> None:
     V0_OPTIMIZE_GTR_RATE(treeanc)
     treeanc.postorder_traversal_marginal()
     treeanc.total_LH_and_root_sequence(sample_from_profile=False, assign_sequence=False)
+
+
+def branch_mutation_matrix_with_data_below(treeanc: TreeAnc, node, full_sequence=False):
+    """Run the v0 joint distribution of the edge, without the sites where the child's subtree has no data."""
+    stack = V0_BRANCH_MUTATION_MATRIX(treeanc, node, full_sequence=full_sequence)
+    subtree = node.marginal_subtree_LH
+    lowest = subtree.min(axis=1)
+    flat = (lowest > 0) & (subtree.max(axis=1) <= lowest * (1 + 1e-10))
+    stack[flat] = 0.0
+    return stack
 
 
 def resolve_taxon_column(
@@ -209,6 +225,7 @@ def capture_dataset(name: str, config: dict) -> dict:
 
 def main() -> int:
     TreeAnc.optimize_gtr_rate = optimize_gtr_rate_with_messages_at_kept_rate
+    TreeAnc.get_branch_mutation_matrix = branch_mutation_matrix_with_data_below
     random.seed(SEED)
     np.random.seed(SEED)
 

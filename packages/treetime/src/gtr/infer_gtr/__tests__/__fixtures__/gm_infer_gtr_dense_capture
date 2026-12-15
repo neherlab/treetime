@@ -9,8 +9,9 @@ infer_gtr_dense golden master tests.
 Deviation from v0
 -----------------
 This script does NOT call v0's ``TreeAnc.infer_gtr(marginal=True)`` directly.
-Instead it replicates v0's internal computation with one correction to
-root_state, described below.
+Instead it replicates v0's internal computation with two corrections: to
+root_state, and to the transition counts at sites where the child's subtree has
+no data, both described below.
 
 v0's ``infer_gtr(marginal=True)`` (``treeanc.py:1500-1632``) performs four steps:
 
@@ -42,6 +43,11 @@ is uniform ``[1/n, ..., 1/n]``. Argmax on a uniform row picks an arbitrary state
 For lassa_L_50, 557 gap-only positions out of ~10k bias pi toward state 0.
 
 The corrected root_state skips positions where ``max(profile_row) <= 1/n + 1e-10``.
+
+v0 also counts, at a site where the child's subtree has no data (its subtree
+message is flat), the parent posterior propagated along the edge: expected
+substitutions and dwell time of the current model. The corrected counts leave
+these sites of the edge out, as v1 does.
 These positions carry zero phylogenetic signal and should not influence
 equilibrium frequency estimates. The threshold ``1/n + 1e-10`` distinguishes
 truly uniform rows (gap-only) from rows with a clear peak.
@@ -139,6 +145,10 @@ def capture_infer_gtr(tree_nwk: str, alignment_fasta: str, case_name: str) -> di
             mut_stack = np.transpose(
                 tt.get_branch_mutation_matrix(c, full_sequence=False), (1, 2, 0)
             )
+            subtree = c.marginal_subtree_LH
+            lowest = subtree.min(axis=1)
+            flat = (lowest > 0) & (subtree.max(axis=1) <= lowest * (1 + 1e-10))
+            mut_stack[:, :, flat] = 0.0
             bl = tt._branch_length_to_gtr(c)
             mult = tt.data.multiplicity(mask=c.mask)
             T_ia += 0.5 * bl * mut_stack.sum(axis=0) * mult
