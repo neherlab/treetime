@@ -2,10 +2,10 @@ use crate::make_internal_report;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::sparse::attach::{
   AttachLengths, ChildStates, Insertion, KeyedMessage, combine_keyed, edge_event_ranges, extend_key, insertion_log_lh,
-  optimize_insertion, outside_message, propagator, states_at,
+  optimize_insertion, outside_message, propagator,
 };
 use crate::partition::marginal::sparse::message::propagate_raw;
-use crate::partition::marginal::sparse::path_states::{InheritedSeq, PathStates};
+use crate::partition::marginal::sparse::path_states::{InheritedSeq, PathStates, states_at};
 use crate::partition::storage::sparse::SparseSeqDistribution;
 use crate::seq::mutation::Sub;
 use eyre::Report;
@@ -51,7 +51,7 @@ impl<'a> RegraftWalker<'a> {
     let schedule = GraphSchedule::new(graph)?;
     let states = parts
       .iter()
-      .map(|part| PathStates::new(&part.partition, &schedule, &part.node_states))
+      .map(|part| PathStates::new(&part.partition, &schedule))
       .collect::<Result<Vec<_>, Report>>()?;
     Ok(Self {
       parts,

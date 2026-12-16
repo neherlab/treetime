@@ -48,7 +48,6 @@ fn new_node_obs(
   let parent_sequence = fitch_sequence(
     partition,
     &GraphSchedule::new(graph)?,
-    &reconstruction.node_states,
     graph.get_source_node_key(edge_key)?,
   )?;
   let sequence = parsimony_seq(

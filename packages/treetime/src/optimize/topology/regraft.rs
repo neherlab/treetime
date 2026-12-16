@@ -1,8 +1,8 @@
 use crate::branch_lengths::branch_lengths_or_zero;
 use crate::optimize::params::RegraftSettings;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
-use crate::partition::marginal::sparse::attach::{ChildStates, edge_event_ranges, states_at};
-use crate::partition::marginal::sparse::path_states::PathStates;
+use crate::partition::marginal::sparse::attach::{ChildStates, edge_event_ranges};
+use crate::partition::marginal::sparse::path_states::{PathStates, states_at};
 use crate::partition::marginal::sparse::regraft_round::{RegraftMove, non_overlapping, path_nodes, propose_moves};
 use crate::partition::marginal::sparse::walk::{Regraft, WalkParams, apply_regraft};
 use crate::partition::storage::sparse::{SparseNodeObs, SparseNodeState};
@@ -140,7 +140,7 @@ pub(crate) fn regraft_in_partitions(
   let before = sparse
     .iter()
     .map(|part| {
-      let states = PathStates::new(&part.partition, &schedule, &part.node_states)?;
+      let states = PathStates::new(&part.partition, &schedule)?;
       let candidates = range_union(&[path_edges
         .iter()
         .map(|&edge| edge_event_ranges(&part.partition, graph, edge, ChildStates::Unknown))
@@ -190,7 +190,7 @@ pub(crate) fn regraft_in_partitions(
 
   for (part, Before { candidates, old }) in izip!(sparse.iter_mut(), before) {
     if !part.node_states.contains_key(moved) {
-      part.node_states.insert(moved, SparseNodeState::empty());
+      part.node_states.insert(moved, SparseNodeState::default());
     }
     let positions = candidates.iter().flat_map(|&(start, end)| start..end).collect_vec();
     let alphabet = part.partition.alphabet.clone();
@@ -282,6 +282,12 @@ pub(crate) fn regraft_in_partitions(
           fitch,
         },
       );
+      // Edge events are relative to the updated parsimony reference.
+      if graph.node_parent(node)?.is_none() {
+        for (&pos, &state) in izip!(&positions, &states) {
+          part.partition.root_sequence[pos] = state;
+        }
+      }
       new_states.insert(node, states);
     }
 

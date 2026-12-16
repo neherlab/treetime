@@ -41,7 +41,12 @@ pub(crate) fn dense_mutation_stack(
   forward: &DenseEdgeForward,
 ) -> Array3<f64> {
   let exp_qt = gtr.expQt(branch_length) + SUPERTINY_NUMBER;
-  get_branch_mutation_matrix(&forward.msg_to_child.dis, &backward.msg_to_parent.dis, &exp_qt)
+  get_branch_mutation_matrix(
+    &forward.msg_to_child.dis,
+    &backward.msg_to_parent.dis,
+    &exp_qt,
+    &backward.child_no_data,
+  )
 }
 
 pub(crate) fn dense_root_state(
@@ -53,7 +58,11 @@ pub(crate) fn dense_root_state(
   let schedule = GraphSchedule::new(graph)?;
   let mut root_state = Array1::zeros(n_states);
   for root_key in inputs.inheritance.roots(&schedule) {
-    for row in node_states[&root_key].profile.dis.rows() {
+    let root = &node_states[&root_key];
+    for (pos, row) in root.profile.dis.rows().into_iter().enumerate() {
+      if treetime_utils::interval::range::range_contains(&root.seq.root_no_data, pos) {
+        continue;
+      }
       if !inputs.filter_uninformative_root || is_profile_informative(row, n_states) {
         if let Some(root_idx) = most_likely_state(&row) {
           root_state[root_idx] += 1.0;

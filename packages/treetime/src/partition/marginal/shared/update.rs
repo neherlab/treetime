@@ -11,23 +11,17 @@ use treetime_primitives::LogLh;
 
 pub trait MarginalPasses {
   type Node: MarginalNodeState;
-  type BackwardInput;
   type Backward;
   type Forward;
   type Estimate;
 
   fn inheritance(&self) -> &Inheritance;
 
-  fn backward_input(node_states: &NodeMap<Self::Node>) -> &Self::BackwardInput;
-
-  fn fresh_backward_input(node_states: &NodeMap<Self::Node>) -> Self::BackwardInput;
-
   fn marginal_backward(
     &self,
     gtr: &GTR,
     graph: &Graph,
     branch_lengths: &EdgeMap<f64>,
-    input: &Self::BackwardInput,
     cancel: &dyn Cancel,
   ) -> Result<MarginalBackward<Self::Node, Self::Backward>, Report>;
 
@@ -46,11 +40,9 @@ pub trait MarginalPasses {
     gtr: &GTR,
     graph: &Graph,
     branch_lengths: &EdgeMap<f64>,
-    input: &Self::BackwardInput,
     cancel: &dyn Cancel,
   ) -> Result<MarginalUpdate<Self::Node, Self::Backward, Self::Forward, Self::Estimate>, Report> {
-    let MarginalBackward { node_states, backward } =
-      self.marginal_backward(gtr, graph, branch_lengths, input, cancel)?;
+    let MarginalBackward { node_states, backward } = self.marginal_backward(gtr, graph, branch_lengths, cancel)?;
     let log_lh = self.root_log_lh(graph, &node_states)?;
     let MarginalForward {
       node_states,

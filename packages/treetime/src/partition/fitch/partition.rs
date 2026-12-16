@@ -4,14 +4,13 @@ use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::storage::sparse::{FitchNodeData, SparseEdgeObs, SparseNodeObs, SparseNodeState};
 use crate::seq::alignment::NodeSeqInput;
 use eyre::Report;
-use std::sync::Arc;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_graph::scope::Inheritance;
-use treetime_primitives::{Seq, seq};
+use treetime_primitives::Seq;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PartitionFitch {
@@ -33,12 +32,7 @@ impl PartitionFitch {
     let mut obs_nodes = NodeMap::new();
     let mut node_states = NodeMap::new();
     for (key, node_data) in self.nodes {
-      let sequence = if key == root_key {
-        node_data.seq.sequence
-      } else {
-        seq![]
-      };
-      node_states.insert(key, SparseNodeState::new(Arc::new(sequence)));
+      node_states.insert(key, SparseNodeState::default());
       obs_nodes.insert(
         key,
         SparseNodeObs {

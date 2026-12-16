@@ -27,7 +27,7 @@ use treetime_graph::node::GraphNodeKey;
 use treetime_graph::reroot::EdgeMergeInfo;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_graph::scope::Inheritance;
-use treetime_primitives::{LogLh, Seq, seq};
+use treetime_primitives::{Seq, seq};
 use treetime_utils::interval::range_union::range_union;
 
 #[derive(Clone, Debug)]
@@ -79,7 +79,7 @@ impl PartitionMarginalSparse {
   pub(crate) fn root_sequence(&self, node_states: &NodeMap<SparseNodeState>, graph: &Graph) -> Result<Seq, Report> {
     let schedule = GraphSchedule::new(graph)?;
     let root_key = self.inheritance.root(&schedule)?;
-    let sequence = fitch_sequence(self, &schedule, node_states, root_key)?;
+    let sequence = fitch_sequence(self, &schedule, root_key)?;
     Ok(map_seq(&node_states[&root_key], &sequence, &self.alphabet))
   }
 
@@ -124,7 +124,7 @@ impl PartitionMarginalSparse {
     let Some(node) = node_states.get(node_key) else {
       return Ok(SeqOverlay::from(seq![]));
     };
-    let sequence = fitch_sequence(self, &GraphSchedule::new(graph)?, node_states, node_key)?;
+    let sequence = fitch_sequence(self, &GraphSchedule::new(graph)?, node_key)?;
     Ok(map_seq_overlay(node, &sequence, &self.alphabet))
   }
 
@@ -190,21 +190,21 @@ impl PartitionMarginalSparse {
       .ok_or_else(|| make_internal_report!("Node {node_key} not found while reconstructing its sequence"))?
       .is_leaf();
     if !is_leaf {
-      let sequence = fitch_sequence(self, &schedule, node_states, node_key)?;
+      let sequence = fitch_sequence(self, &schedule, node_key)?;
       return Ok(map_seq(node_data, &sequence, &self.alphabet));
     }
     let parent = self
       .inheritance
       .sole_parent(&schedule, node_key)
       .wrap_err_with(|| format!("When reconstructing the sequence of node {node_key}"))?;
-    let sequence = fitch_sequence(self, &schedule, node_states, node_key)?;
+    let sequence = fitch_sequence(self, &schedule, node_key)?;
     let parent_sequence = match (impute, parent) {
-      (true, Some((parent_key, _))) => Some(fitch_sequence(self, &schedule, node_states, parent_key)?),
+      (true, Some((parent_key, _))) => Some(fitch_sequence(self, &schedule, parent_key)?),
       _ => None,
     };
     let down = parent
       .zip(parent_sequence.as_deref())
-      .map(|((parent_key, edge_key), parent_sequence)| downs.down((edge_key, node_key), parent_key, parent_sequence));
+      .map(|((_, edge_key), parent_sequence)| downs.down((edge_key, node_key), parent_sequence));
     Ok(reconstruct_leaf_sequence(
       &sequence,
       &self.obs_nodes[&node_key],
@@ -230,7 +230,7 @@ impl PartitionMarginalSparse {
       .ok_or_else(|| make_internal_report!("Node {node_key} not found while reporting its ambiguous sites"))?
       .is_leaf();
     if !is_leaf {
-      let sequence = fitch_sequence(self, &schedule, node_states, node_key)?;
+      let sequence = fitch_sequence(self, &schedule, node_key)?;
       return Ok(internal_ambiguity(node_data, &sequence, &self.alphabet, threshold));
     }
     let parent = self
@@ -240,12 +240,12 @@ impl PartitionMarginalSparse {
     let (true, Some((parent_key, edge_key))) = (impute, parent) else {
       return Ok(AmbiguousSites::new());
     };
-    let sequence = fitch_sequence(self, &schedule, node_states, node_key)?;
-    let parent_sequence = fitch_sequence(self, &schedule, node_states, parent_key)?;
+    let sequence = fitch_sequence(self, &schedule, node_key)?;
+    let parent_sequence = fitch_sequence(self, &schedule, parent_key)?;
     Ok(leaf_ambiguity(
       &sequence,
       &self.obs_nodes[&node_key],
-      &downs.down((edge_key, node_key), parent_key, &parent_sequence),
+      &downs.down((edge_key, node_key), &parent_sequence),
       &self.alphabet,
       threshold,
     ))
@@ -260,7 +260,7 @@ impl PartitionMarginalSparse {
   ) -> Result<NodeMap<Seq>, Report> {
     let schedule = GraphSchedule::new(graph)?;
     sample_internal_sequences(graph, &self.inheritance, sample_mode, |key| {
-      let sequence = fitch_sequence(self, &schedule, node_states, key)?;
+      let sequence = fitch_sequence(self, &schedule, key)?;
       Ok(map_seq_sampled(
         &node_states[&key],
         &sequence,
@@ -277,32 +277,18 @@ impl MarginalPasses for PartitionMarginalSparse {
   }
 
   type Node = SparseNodeState;
-  type BackwardInput = NodeMap<SparseNodeState>;
   type Backward = SparseEdgeBackward;
   type Forward = SparseEdgeForward;
   type Estimate = Vec<Sub>;
-
-  fn backward_input(node_states: &NodeMap<SparseNodeState>) -> &Self::BackwardInput {
-    node_states
-  }
-
-  fn fresh_backward_input(node_states: &NodeMap<SparseNodeState>) -> Self::BackwardInput {
-    let mut input = node_states.clone();
-    for node in input.values_mut() {
-      node.profile.log_lh = LogLh::ZERO;
-    }
-    input
-  }
 
   fn marginal_backward(
     &self,
     gtr: &GTR,
     graph: &Graph,
     branch_lengths: &EdgeMap<f64>,
-    input: &Self::BackwardInput,
     cancel: &dyn Cancel,
   ) -> Result<MarginalBackward<SparseNodeState, SparseEdgeBackward>, Report> {
-    backward::process_backward_indexed(self, gtr, graph, branch_lengths, input, cancel)
+    backward::process_backward_indexed(self, gtr, graph, branch_lengths, cancel)
   }
 
   fn marginal_forward(

@@ -1,29 +1,20 @@
-use crate::alphabet::alphabet::Alphabet;
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
-use crate::partition::marginal::sparse::reconstruct::{LeafDown, LeafDowns, impute_state};
-use crate::partition::marginal::sparse::sequences::fitch_sequence;
-use crate::partition::storage::sparse::{SparseNodeObs, SparseNodeState};
+use crate::partition::marginal::sparse::path_states::{NodeSeq, PathStates};
+use crate::partition::marginal::sparse::reconstruct::{LeafDowns, imputed_mode, leaf_posterior};
+use crate::partition::storage::sparse::SparseNodeState;
 use crate::seq::mutation::{Mutation, MutationTrack, Sub, combine_edge_mutations};
-use crate::{make_internal_error, make_internal_report};
 use eyre::Report;
-use itertools::{Either, Itertools};
+use itertools::Itertools;
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
-use std::iter;
-use std::sync::Arc;
-use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
-use treetime_graph::key_map::{EdgeMap, NodeMap};
-use treetime_graph::node::GraphNodeKey;
+use treetime_graph::key_map::EdgeMap;
 use treetime_graph::schedule::GraphSchedule;
-use treetime_primitives::{AsciiChar, Seq};
 use treetime_utils::interval::range::range_contains;
-
-const COMPARED_BLOCK_LEN: usize = 64;
+use treetime_utils::interval::range_union::range_union;
 
 pub(crate) fn sparse_edge_mutations(
   partition: &PartitionMarginalSparse,
   graph: &Graph,
-  node_states: &NodeMap<SparseNodeState>,
   downs: LeafDowns<'_>,
   impute: bool,
   report_unknown: bool,
@@ -32,6 +23,8 @@ pub(crate) fn sparse_edge_mutations(
   let schedule = GraphSchedule::new(graph)?;
   let inheritance = &partition.inheritance;
   inheritance.require_one_parent(&schedule)?;
+  let states = PathStates::new(partition, &schedule)?;
+  let alphabet = &partition.alphabet;
   let edges = schedule
     .preorder()
     .iter()
@@ -44,164 +37,84 @@ pub(crate) fn sparse_edge_mutations(
   edges
     .into_par_iter()
     .map(|(child_key, (parent_key, edge_key))| {
-      let parent = FitchNode {
-        state: &node_states[&parent_key],
-        sequence: fitch_sequence(partition, &schedule, node_states, parent_key)?,
-      };
-      let child_sequence = fitch_sequence(partition, &schedule, node_states, child_key)?;
-      let child = EdgeChild::new(
-        partition,
-        graph,
-        (node_states, &child_sequence),
-        downs,
-        impute,
-        child_key,
-        (parent_key, &parent.sequence),
-        edge_key,
-      )?;
-      let skip_unknown = !report_unknown && child.leaf.is_some();
-      let subs = edge_sequence_subs(&parent, &child, &partition.alphabet, skip_unknown)?;
-      let mutations = combine_edge_mutations(subs, &partition.obs_edges[&edge_key].indels, track)?;
+      let parent = &downs.node_states[&parent_key];
+      let child = &downs.node_states[&child_key];
+      let obs = &partition.obs_nodes[&child_key];
+      let edge = &partition.obs_edges[&edge_key];
+      let leaf = graph.get_node(child_key).is_some_and(|node| node.is_leaf());
+
+      // Only edge events and posterior overrides can separate the two sequences.
+      // Insertions and deletions are reported independently of substitutions.
+      let mut ranges = edge.fitch_subs().iter().map(|s| (s.pos(), s.pos() + 1)).collect_vec();
+      append_overrides(parent, &mut ranges, alphabet);
+      if leaf {
+        ranges.extend(obs.fitch.variable.keys().map(|&pos| (pos, pos + 1)));
+        if report_unknown || impute {
+          ranges.extend_from_slice(&obs.unknown);
+        }
+      } else {
+        append_overrides(child, &mut ranges, alphabet);
+      }
+      let ranges = range_union(&[ranges]);
+      let mut subs = Vec::new();
+      states
+        .inherited(parent_key)
+        .for_each_state(&ranges, &mut |pos, reference| {
+          if reference == alphabet.gap() {
+            return;
+          }
+          let state = states.child_state(edge_key, pos, reference);
+          if state == alphabet.gap() {
+            return;
+          }
+          let from = parent.map_state(pos, reference, alphabet);
+          let to = if leaf {
+            let ambiguous = obs.fitch.variable.get(&pos);
+            let unknown = range_contains(&obs.unknown, pos);
+            let observed = ambiguous.map_or_else(
+              || if unknown { alphabet.unknown() } else { state },
+              |&set| alphabet.set_to_char(set),
+            );
+            if impute && (unknown || ambiguous.is_some()) {
+              let down = &downs.forward[&edge_key].msg_from_parent;
+              imputed_mode(
+                observed,
+                leaf_posterior(observed, pos, (down, child), reference, alphabet),
+                alphabet,
+              )
+            } else {
+              observed
+            }
+          } else {
+            child.map_state(pos, state, alphabet)
+          };
+          if from != to && !(leaf && !report_unknown && to == alphabet.unknown()) {
+            subs.push(Sub::new(from, pos, to));
+          }
+        });
+      let mutations = combine_edge_mutations(subs.into_iter().collect::<Result<Vec<_>, _>>()?, &edge.indels, track)?;
       Ok((edge_key, mutations))
     })
     .collect()
 }
 
-struct FitchNode<'a> {
-  state: &'a SparseNodeState,
-  sequence: Arc<Seq>,
-}
-
-fn edge_sequence_subs(
-  parent: &FitchNode<'_>,
-  child: &EdgeChild<'_>,
-  alphabet: &Alphabet,
-  skip_unknown: bool,
-) -> Result<Vec<Sub>, Report> {
-  if parent.sequence.len() != child.sequence.len() {
-    return make_internal_error!(
-      "Parent sequence has length {}, but child sequence has length {}",
-      parent.sequence.len(),
-      child.sequence.len()
-    );
-  }
-  let child_overrides = match &child.leaf {
-    Some(_) => Either::Left(
-      child
-        .obs
-        .fitch
-        .variable
-        .keys()
-        .copied()
-        .merge(child.obs.unknown.iter().flat_map(|&(start, end)| start..end)),
-    ),
-    None => Either::Right(posterior_sites(child.state)),
-  };
-  differing_positions(&parent.sequence, child.sequence)
-    .merge(posterior_sites(parent.state))
-    .merge(child_overrides)
-    .dedup()
-    .filter_map(|pos| {
-      let qry = child.state_at(pos, alphabet);
-      if alphabet.is_gap(qry) || (skip_unknown && qry == alphabet.unknown()) {
-        return None;
-      }
-      let reff = internal_state(parent.state, &parent.sequence, pos, alphabet);
-      (reff != qry && !alphabet.is_gap(reff)).then(|| Sub::new(reff, pos, qry))
-    })
-    .collect()
-}
-
-pub(crate) fn differing_positions<'a>(parent: &'a Arc<Seq>, child: &'a Arc<Seq>) -> impl Iterator<Item = usize> + 'a {
-  if Arc::ptr_eq(parent, child) {
-    return Either::Left(iter::empty());
-  }
-  let positions = parent
-    .as_str()
-    .as_bytes()
-    .chunks(COMPARED_BLOCK_LEN)
-    .zip(child.as_str().as_bytes().chunks(COMPARED_BLOCK_LEN))
-    .enumerate()
-    .filter(|(_, (parent, child))| parent != child)
-    .flat_map(|(block, (parent, child))| {
-      parent
-        .iter()
-        .zip(child.iter())
-        .positions(|(parent, child)| parent != child)
-        .map(move |offset| block * COMPARED_BLOCK_LEN + offset)
-    });
-  Either::Right(positions)
-}
-
-struct EdgeChild<'a> {
-  state: &'a SparseNodeState,
-  sequence: &'a Arc<Seq>,
-  obs: &'a SparseNodeObs,
-  leaf: Option<LeafImputation<'a>>,
-}
-
-impl<'a> EdgeChild<'a> {
-  #[expect(
-    clippy::too_many_arguments,
-    reason = "the child of an edge is located by its graph, its partition and its pass results"
-  )]
-  fn new(
-    partition: &'a PartitionMarginalSparse,
-    graph: &Graph,
-    (node_states, sequence): (&'a NodeMap<SparseNodeState>, &'a Arc<Seq>),
-    downs: LeafDowns<'a>,
-    impute: bool,
-    child_key: GraphNodeKey,
-    (parent_key, parent_sequence): (GraphNodeKey, &'a Seq),
-    edge_key: GraphEdgeKey,
-  ) -> Result<Self, Report> {
-    let is_leaf = graph
-      .get_node(child_key)
-      .ok_or_else(|| make_internal_report!("Node {child_key} not found while deriving its mutations"))?
-      .is_leaf();
-    let leaf = is_leaf.then(|| LeafImputation {
-      impute: impute.then(|| downs.down((edge_key, child_key), parent_key, parent_sequence)),
-    });
-    Ok(Self {
-      state: &node_states[&child_key],
-      sequence,
-      obs: &partition.obs_nodes[&child_key],
-      leaf,
-    })
-  }
-
-  fn state_at(&self, pos: usize, alphabet: &Alphabet) -> AsciiChar {
-    match &self.leaf {
-      None => internal_state(self.state, self.sequence, pos, alphabet),
-      Some(leaf) => leaf.state_at(self.sequence, self.obs, pos, alphabet),
+fn append_overrides(
+  node: &SparseNodeState,
+  ranges: &mut Vec<(usize, usize)>,
+  alphabet: &crate::alphabet::alphabet::Alphabet,
+) {
+  ranges.extend(
+    node
+      .profile
+      .variable
+      .keys()
+      .chain(node.outside.variable.keys())
+      .map(|&pos| (pos, pos + 1)),
+  );
+  ranges.extend(node.map_changes.iter().map(|s| (s.pos(), s.pos() + 1)));
+  for group in node.outside.groups.iter() {
+    if group.fixed.iter().any(|p| p.mode(alphabet) != p.state) {
+      ranges.extend_from_slice(&group.ranges);
     }
-  }
-}
-
-fn posterior_sites(node: &SparseNodeState) -> impl Iterator<Item = usize> + '_ {
-  node.profile.variable.keys().copied().merge(node.outside.positions())
-}
-
-fn internal_state(node: &SparseNodeState, sequence: &Seq, pos: usize, alphabet: &Alphabet) -> AsciiChar {
-  let state = sequence[pos];
-  if state == alphabet.gap() {
-    return state;
-  }
-  node.map_state(pos, state, alphabet)
-}
-
-struct LeafImputation<'a> {
-  impute: Option<LeafDown<'a>>,
-}
-
-impl LeafImputation<'_> {
-  fn state_at(&self, sequence: &Seq, node_obs: &SparseNodeObs, pos: usize, alphabet: &Alphabet) -> AsciiChar {
-    let ambiguous = node_obs.fitch.variable.get(&pos);
-    let state = ambiguous.map_or(sequence[pos], |states| alphabet.set_to_char(*states));
-    let Some(down) = &self.impute else {
-      return state;
-    };
-    let visits = usize::from(range_contains(&node_obs.unknown, pos)) + usize::from(ambiguous.is_some());
-    (0..visits).fold(state, |state, _| impute_state(state, pos, down, alphabet))
   }
 }

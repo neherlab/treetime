@@ -12,8 +12,7 @@ use ndarray::{Array1, aview1};
 use smallvec::SmallVec;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::{Deref, Index};
-use std::sync::Arc;
-use treetime_primitives::{AsciiChar, AsciiTable, LogLh, Seq, StateSet, seq};
+use treetime_primitives::{AsciiChar, AsciiTable, LogLh, Seq, StateSet};
 use treetime_utils::interval::range::range_position;
 use treetime_utils::interval::range_union::range_union;
 
@@ -65,30 +64,15 @@ impl SparseNodeObs {
   }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct SparseNodeState {
-  pub(crate) sequence: Arc<Seq>,
   pub(crate) profile: SparseSeqDistribution,
   pub(crate) outside: Outside,
+  // Fixed sites whose posterior mode differs from their parsimony label.
+  pub(crate) map_changes: Vec<Sub>,
 }
 
 impl SparseNodeState {
-  pub(crate) fn new(sequence: Arc<Seq>) -> Self {
-    Self {
-      sequence,
-      profile: SparseSeqDistribution::default(),
-      outside: Outside::default(),
-    }
-  }
-
-  pub(crate) fn empty() -> Self {
-    Self::new(Arc::new(seq![]))
-  }
-
-  pub fn leaf(seq: &Seq) -> Self {
-    Self::new(Arc::new(seq.to_owned()))
-  }
-
   pub(crate) fn posteriors<'a>(&'a self, sequence: &'a Seq) -> impl Iterator<Item = (usize, VarPos<'a>)> + 'a {
     let grouped = self
       .outside
@@ -100,8 +84,8 @@ impl SparseNodeState {
           Some((
             pos,
             VarPos {
-              dis: &fixed.dis,
               state: fixed.state,
+              dis: &fixed.dis,
             },
           ))
         })
@@ -121,13 +105,24 @@ impl SparseNodeState {
   pub(crate) fn posterior_at(&self, pos: usize, state: AsciiChar) -> Option<VarPos<'_>> {
     self.own_posterior_at(pos, state).or_else(|| {
       self.profile.fixed_at(pos, state).map(|fixed| VarPos {
-        dis: &fixed.dis,
         state: fixed.state,
+        dis: &fixed.dis,
       })
     })
   }
 
+  pub(crate) fn fixed_change(&self, pos: usize) -> Option<&Sub> {
+    self
+      .map_changes
+      .binary_search_by_key(&pos, Sub::pos)
+      .ok()
+      .map(|index| &self.map_changes[index])
+  }
+
   pub(crate) fn map_state(&self, pos: usize, state: AsciiChar, alphabet: &Alphabet) -> AsciiChar {
+    if let Some(change) = self.fixed_change(pos) {
+      return change.qry();
+    }
     self.own_posterior_at(pos, state).map_or(state, |posterior| {
       alphabet.char(most_likely_state(&aview1(posterior.dis)).unwrap_or(0))
     })
@@ -166,15 +161,10 @@ impl Outside {
     self.variable.get(pos).or_else(|| {
       let group = self.groups.group_at(pos)?;
       self.groups[group].fixed.get(state).map(|fixed| VarPos {
-        dis: &fixed.dis,
         state: fixed.state,
+        dis: &fixed.dis,
       })
     })
-  }
-
-  pub(crate) fn positions(&self) -> impl Iterator<Item = usize> + '_ {
-    let grouped = self.groups.sorted_ranges().flat_map(|(start, end, _)| start..end);
-    self.variable.keys().copied().merge(grouped)
   }
 }
 
@@ -259,115 +249,6 @@ impl SparseSeqDistribution {
       .map(|site| site.dis)
       .or_else(|| self.fixed_at(pos, state).map(|fixed| fixed.dis.as_slice()))
   }
-
-  pub(crate) fn fixed_pairs<'a>(
-    &'a self,
-    subtree: &'a Self,
-    child_state: impl Fn(usize, AsciiChar) -> AsciiChar,
-  ) -> Vec<FixedPair<'a>> {
-    let mut pairs = Vec::with_capacity(self.fixed.len() * (1 + self.partial.len() + subtree.partial.len()));
-    let mut taken: Vec<BTreeMap<AsciiChar, usize>> = vec![BTreeMap::new(); subtree.partial.len()];
-    for (index, group) in self.partial.iter().enumerate() {
-      let start = group.ranges.first().map(|&(start, _)| start);
-      let subtree_group = start.and_then(|start| subtree.group_at(start));
-      let subtree_fixed = start.map_or(&subtree.fixed, |start| subtree.fixed_profiles_at(start));
-      for fixed in group.fixed.iter() {
-        if let Some(child) = subtree_fixed.get(fixed.state) {
-          let count = fixed
-            .count
-            .saturating_sub(listed_by(subtree, self, &group.ranges, fixed.state, |_, label| label));
-          if let Some(subtree_group) = subtree_group {
-            *taken[subtree_group].entry(fixed.state).or_default() += count;
-          }
-          pairs.push(FixedPair {
-            state: fixed.state,
-            count,
-            outside: &fixed.dis,
-            subtree: &child.dis,
-            group: PairGroup::Outside(index),
-          });
-        }
-      }
-    }
-    for fixed in self.fixed.iter() {
-      let Some(child) = subtree.fixed.get(fixed.state) else {
-        continue;
-      };
-      let mut remaining = fixed.count;
-      for (index, group) in subtree.partial.iter().enumerate() {
-        if let Some(child_group) = group.fixed.get(fixed.state) {
-          let available =
-            (child_group
-              .count
-              .saturating_sub(listed_by(self, subtree, &group.ranges, fixed.state, &child_state)))
-            .saturating_sub(taken[index].get(&fixed.state).copied().unwrap_or(0));
-          let count = available.min(remaining);
-          remaining -= count;
-          pairs.push(FixedPair {
-            state: fixed.state,
-            count,
-            outside: &fixed.dis,
-            subtree: &child_group.dis,
-            group: PairGroup::Subtree(index),
-          });
-        }
-      }
-      pairs.push(FixedPair {
-        state: fixed.state,
-        count: remaining,
-        outside: &fixed.dis,
-        subtree: &child.dis,
-        group: PairGroup::Default,
-      });
-    }
-    pairs
-  }
-
-  pub(crate) fn pair_of(
-    pairs: &[FixedPair<'_>],
-    outside: &Self,
-    subtree: &Self,
-    pos: usize,
-    state: AsciiChar,
-  ) -> Option<usize> {
-    let group = match (outside.group_at(pos), subtree.group_at(pos)) {
-      (Some(index), _) => PairGroup::Outside(index),
-      (None, Some(index)) => PairGroup::Subtree(index),
-      (None, None) => PairGroup::Default,
-    };
-    let find = |group: PairGroup| pairs.iter().position(|pair| pair.state == state && pair.group == group);
-    find(group).or_else(|| find(PairGroup::Default))
-  }
-}
-
-fn listed_by(
-  other: &SparseSeqDistribution,
-  own: &SparseSeqDistribution,
-  ranges: &[(usize, usize)],
-  state: AsciiChar,
-  own_state: impl Fn(usize, AsciiChar) -> AsciiChar,
-) -> usize {
-  ranges
-    .iter()
-    .flat_map(|&(start, end)| other.variable.in_range(start, end))
-    .filter(|&(pos, label)| !own.variable.contains_key(pos) && own_state(pos, label) == state)
-    .count()
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum PairGroup {
-  Default,
-  Outside(usize),
-  Subtree(usize),
-}
-
-#[derive(Clone, Debug)]
-pub(crate) struct FixedPair<'a> {
-  pub(crate) state: AsciiChar,
-  pub(crate) count: usize,
-  pub(crate) outside: &'a [f64],
-  pub(crate) subtree: &'a [f64],
-  pub(crate) group: PairGroup,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -383,13 +264,12 @@ pub struct PartialGroups {
 }
 
 impl PartialGroups {
-  pub(crate) fn push(&mut self, group: PartialGroup) {
-    let index = self.groups.len();
-    self
-      .index
-      .extend(group.ranges.iter().map(|&(start, end)| (start, end, index)));
-    self.index.sort_unstable();
-    self.groups.push(group);
+  pub(crate) fn fixed_mut(&mut self, group: usize, state: AsciiChar) -> Option<&mut FixedProfile> {
+    self.groups[group]
+      .fixed
+      .entries
+      .iter_mut()
+      .find(|profile| profile.state == state)
   }
 
   pub(crate) fn sorted_ranges(&self) -> impl Iterator<Item = (usize, usize, &PartialGroup)> {
@@ -414,11 +294,15 @@ impl Deref for PartialGroups {
 
 impl FromIterator<PartialGroup> for PartialGroups {
   fn from_iter<I: IntoIterator<Item = PartialGroup>>(groups: I) -> Self {
-    let mut partial = Self::default();
-    for group in groups {
-      partial.push(group);
-    }
-    partial
+    let groups = groups.into_iter().collect_vec();
+    let mut index = groups
+      .iter()
+      .enumerate()
+      .flat_map(|(i, g)| g.ranges.iter().map(move |&(a, b)| (a, b, i)))
+      .collect_vec();
+    index.sort_unstable();
+    debug_assert!(index.is_sorted_by(|a, b| a.1 <= b.0));
+    Self { groups, index }
   }
 }
 
@@ -485,6 +369,12 @@ pub struct FixedProfile {
   pub(crate) state: AsciiChar,
   pub(crate) count: usize,
   pub(crate) dis: SiteProfile,
+}
+
+impl FixedProfile {
+  pub(crate) fn mode(&self, alphabet: &Alphabet) -> AsciiChar {
+    most_likely_state(&aview1(&self.dis)).map_or(self.state, |index| alphabet.char(index))
+  }
 }
 
 pub(crate) type SiteProfile = SmallVec<[f64; INLINE_STATES]>;

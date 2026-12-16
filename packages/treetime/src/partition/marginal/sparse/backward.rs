@@ -4,7 +4,7 @@ use crate::gtr::gtr::GTR;
 use crate::hacks::fix_branch_length::fix_branch_length;
 use crate::partition::marginal::shared::update::MarginalBackward;
 use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
-use crate::partition::marginal::sparse::message::{GroupInputs, combine_messages, group_specs, propagate_raw};
+use crate::partition::marginal::sparse::message::{combine_messages, group_specs, propagate_raw};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::PathStates;
 use crate::partition::storage::sparse::{
@@ -19,11 +19,11 @@ use smallvec::smallvec;
 use std::sync::Arc;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
-use treetime_graph::key_map::{EdgeMap, NodeMap};
+use treetime_graph::key_map::EdgeMap;
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_graph::schedule_scan::{NodeEdgeMaps, PerEdge};
-use treetime_primitives::{AsciiChar, LogLh, Seq};
+use treetime_primitives::{AsciiChar, LogLh};
 use treetime_utils::interval::range::range_contains;
 use treetime_utils::interval::range_difference::range_difference;
 use treetime_utils::interval::range_intersection::range_intersection_iter;
@@ -35,17 +35,13 @@ pub(crate) fn process_backward_indexed(
   gtr: &GTR,
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
-  node_states: &NodeMap<SparseNodeState>,
   cancel: &dyn Cancel,
 ) -> Result<MarginalBackward<SparseNodeState, SparseEdgeBackward>, Report> {
   let schedule = GraphSchedule::new(graph)?;
   let inheritance = &partition.inheritance;
   inheritance.require_one_parent(&schedule)?;
-  let states = PathStates::new(partition, &schedule, node_states)?;
-  let sequences = node_states
-    .keys()
-    .map(|key| (key, states.explicit(key).map_or_else(Arc::default, Arc::clone)))
-    .collect();
+  let states = PathStates::new(partition, &schedule)?;
+  let nodes = partition.obs_nodes.iter().collect();
   let pass = SparseBackwardPass {
     schedule: &schedule,
     states: &states,
@@ -56,9 +52,9 @@ pub(crate) fn process_backward_indexed(
   };
   let edges = partition.obs_edges.iter().collect();
   let outputs = schedule.scan_up(
-    inheritance.join_parent_edge(&schedule, sequences, edges),
-    |key, (sequence, edge_obs), children| match sequence {
-      Some(sequence) => pass.node(key, sequence, edge_obs, &children),
+    inheritance.join_parent_edge(&schedule, nodes, edges),
+    |key, (obs, edge_obs), children| match obs {
+      Some(obs) => pass.node(key, obs, edge_obs, &children),
       None => Ok((None, None)),
     },
   )?;
@@ -82,14 +78,13 @@ impl SparseBackwardPass<'_> {
   fn node(
     &self,
     key: GraphNodeKey,
-    sequence: Arc<Seq>,
+    obs: &SparseNodeObs,
     edge_obs: Option<&SparseEdgeObs>,
     children: &[SparseBackwardOutput],
   ) -> Result<(SparseBackwardOutput, SparseBackwardOutput), Report> {
     self.cancel.check()?;
     let partition = self.partition;
     let gtr = self.gtr;
-    let obs = &partition.obs_nodes[&key];
 
     let inheritance = &partition.inheritance;
     let children = inheritance.child_messages(self.schedule, key, children)?;
@@ -133,9 +128,9 @@ impl SparseBackwardPass<'_> {
 
     let output = Arc::new((
       SparseNodeState {
-        sequence,
         profile,
         outside,
+        map_changes: vec![],
       },
       parent_message,
     ));
@@ -207,7 +202,7 @@ impl SparseBackwardPass<'_> {
 
     let missing = child_missing.iter().map(Vec::as_slice).collect_vec();
     let exclude = range_union(&[obs.non_char.clone(), no_data.to_vec()]);
-    let specs = group_specs(&child_messages, &missing, &vec![false; child_messages.len()], &exclude);
+    let specs = group_specs(&child_messages, &missing, None, &exclude);
     combine_messages(
       &obs.composition,
       &child_messages,
@@ -218,10 +213,8 @@ impl SparseBackwardPass<'_> {
         .parent(self.schedule, key)
         .is_none()
         .then_some(self.gtr.pi()),
-      Some(GroupInputs {
-        sequence: &sequence,
-        specs: &specs,
-      }),
+      &sequence,
+      specs,
     )
   }
 }

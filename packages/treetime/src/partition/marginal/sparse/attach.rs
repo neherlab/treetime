@@ -5,16 +5,15 @@ use crate::make_internal_report;
 use crate::optimize::dispatch::optimal_branch_length;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, CandidateSites, SiteSlot};
-use crate::partition::marginal::sparse::forward::outside_groups;
+use crate::partition::marginal::sparse::forward::{outside_groups, outside_variables};
 use crate::partition::marginal::sparse::message::{
-  Factor, GroupInputs, GroupSpec, combine_messages, group_specs, normalize_1d_inplace,
+  Factor, GroupSpec, combine_messages, group_specs, normalize_1d_inplace,
 };
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
-use crate::partition::marginal::sparse::path_states::NodeSeq;
+use crate::partition::marginal::sparse::path_states::{NodeSeq, states_at};
 use crate::partition::optimize::contribution::OptimizationContribution;
 use crate::partition::optimize::sparse::{GroupedSiteContributions, PartitionContribution};
 use crate::partition::storage::sparse::{FixedProfiles, PartialGroup, SparseNodeObs, SparseSeqDistribution};
-use crate::partition::storage::var_pos_map::VarPosMap;
 use crate::seq::composition::Composition;
 use eyre::Report;
 use itertools::{EitherOrBoth, Itertools, izip};
@@ -151,7 +150,9 @@ impl KeyedSiteTable {
       .collect::<BTreeMap<_, _>>();
     for (pos, state, references) in sites.iter() {
       if let Some(count) = remaining.get_mut(&state) {
-        *count = count.saturating_sub(1);
+        *count = count
+          .checked_sub(1)
+          .ok_or_else(|| make_internal_report!("Explicit sites exceed frame composition for {state}"))?;
       }
       push(
         1,
@@ -163,7 +164,9 @@ impl KeyedSiteTable {
       let group_counts = frame.sequence.count_states(alphabet, &spec.ranges, &listed);
       for (state, &count) in alphabet.canonical().zip(&group_counts) {
         if let Some(total) = remaining.get_mut(&state) {
-          *total = total.saturating_sub(count);
+          *total = total
+            .checked_sub(count)
+            .ok_or_else(|| make_internal_report!("Grouped sites exceed frame composition for {state}"))?;
         }
         if count > 0 {
           push(
@@ -353,19 +356,7 @@ pub(crate) fn outside_message(
   let no_data = &reconstruction.edges.backward[&edge].child_no_data;
   let parent = &reconstruction.node_states[&parent];
   let message = &forward.msg_to_child;
-  let mut fill = VarPosMap::default();
-  for &(start, end) in no_data {
-    for posteriors in [&parent.profile.variable, &parent.outside.variable] {
-      for (pos, _) in posteriors.in_range(start, end) {
-        if let Some(posterior) = posteriors.get(pos)
-          && !message.variable.contains_key(pos)
-          && !fill.contains_key(pos)
-        {
-          fill.insert(pos, posterior.state, posterior.dis);
-        }
-      }
-    }
-  }
+  let fill = outside_variables(parent, no_data, |pos| message.variable.contains_key(pos));
   let groups = outside_groups(parent, no_data, message.variable.keys().copied());
   let mut variable = message.variable.clone();
   variable.merge(fill);
@@ -404,17 +395,15 @@ pub(crate) fn combine_keyed(
     &sites,
     alphabet,
     prior,
-    Some(GroupInputs {
-      sequence: frame.sequence,
-      specs: &specs,
-    }),
+    frame.sequence,
+    specs,
   )
 }
 
 fn keyed_specs(frame: &Frame<'_>, messages: &[KeyedMessage<'_>]) -> Vec<GroupSpec> {
   let distributions = messages.iter().map(|keyed| keyed.message).collect::<Vec<_>>();
   let missing = messages.iter().map(|keyed| keyed.no_data).collect::<Vec<_>>();
-  group_specs(&distributions, &missing, &vec![false; messages.len()], &frame.gaps)
+  group_specs(&distributions, &missing, None, &frame.gaps).collect()
 }
 
 fn keyed_sites(
@@ -507,12 +496,6 @@ pub(crate) struct KeyedMessage<'a> {
   pub(crate) message: &'a SparseSeqDistribution,
   pub(crate) key: &'a [(usize, AsciiChar)],
   pub(crate) no_data: &'a [(usize, usize)],
-}
-
-pub(crate) fn states_at(sequence: &dyn NodeSeq, ranges: &[(usize, usize)]) -> Vec<(usize, AsciiChar)> {
-  let mut states = Vec::with_capacity(ranges.iter().map(|(start, end)| end - start).sum());
-  sequence.for_each_state(ranges, &mut |pos, state| states.push((pos, state)));
-  states
 }
 
 fn key_state(key: &[(usize, AsciiChar)], pos: usize) -> Option<AsciiChar> {

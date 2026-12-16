@@ -1,11 +1,15 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::partition::marginal::posterior_states::{AmbiguityThreshold, most_likely_state};
 use crate::partition::marginal::sample::{Resolve, resolve_profile};
+use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
+use crate::partition::marginal::sparse::path_states::NodeSeq;
 use crate::partition::storage::sparse::{
   FixedProfiles, SparseEdgeForward, SparseEdgeObs, SparseNodeObs, SparseNodeState, SparseSeqDistribution,
 };
+use crate::seq::mutation::Sub;
 use crate::seq::overlay::SeqOverlay;
 use crate::seq::sink::AmbiguousSites;
+use eyre::Report;
 use itertools::Itertools;
 use ndarray::{Array1, aview1};
 use std::collections::BTreeMap;
@@ -41,12 +45,50 @@ pub(crate) fn apply_edge_events(mut seq: Seq, edge_obs: &SparseEdgeObs, alphabet
   seq
 }
 
+/// A fixed profile shares a reference label, which need not be its mode.
+/// The usual identity mapping needs no traversal of the underlying sequence.
+pub(crate) fn fixed_map_changes(
+  node: &SparseNodeState,
+  sequence: &dyn NodeSeq,
+  partition: &PartitionMarginalSparse,
+) -> Result<Vec<Sub>, Report> {
+  let alphabet = &partition.alphabet;
+  let changes = |profiles: &FixedProfiles| profiles.iter().any(|p| p.count > 0 && p.mode(alphabet) != p.state);
+  let ranges = if changes(&node.profile.fixed) {
+    vec![(0, partition.length)]
+  } else {
+    node
+      .profile
+      .partial
+      .iter()
+      .filter(|group| changes(&group.fixed))
+      .flat_map(|group| group.ranges.iter().copied())
+      .sorted_unstable()
+      .collect_vec()
+  };
+  let mut result = vec![];
+  if !ranges.is_empty() {
+    sequence.for_each_state(&ranges, &mut |pos, state| {
+      if alphabet.is_canonical(state)
+        && node.own_posterior_at(pos, state).is_none()
+        && let Some(fixed) = node.profile.fixed_at(pos, state)
+        && fixed.mode(alphabet) != state
+      {
+        result.push(Sub::new(state, pos, fixed.mode(alphabet)));
+      }
+    });
+  }
+  result.into_iter().collect()
+}
+
 pub(crate) fn map_seq(node: &SparseNodeState, sequence: &Seq, alphabet: &Alphabet) -> Seq {
   map_seq_sampled(node, sequence, alphabet, &mut Resolve::Argmax)
 }
 
 pub(crate) fn map_seq_overlay(node: &SparseNodeState, sequence: &Arc<Seq>, alphabet: &Alphabet) -> SeqOverlay {
-  let overrides = variable_states(node, sequence, alphabet, &mut Resolve::Argmax).collect();
+  let overrides = variable_states(node, sequence, alphabet, &mut Resolve::Argmax)
+    .merge_by(node.map_changes.iter().map(|s| (s.pos(), s.qry())), |a, b| a.0 < b.0)
+    .collect();
   SeqOverlay::new(Arc::clone(sequence), overrides)
 }
 
@@ -62,7 +104,11 @@ pub(crate) fn map_seq_sampled(
     seq[pos] = state;
   }
 
-  if matches!(resolve, Resolve::Sample(_)) {
+  if matches!(resolve, Resolve::Argmax) {
+    for change in &node.map_changes {
+      seq[change.pos()] = change.qry();
+    }
+  } else {
     for pos in 0..seq.len() {
       let state = sequence[pos];
       if node.own_posterior_at(pos, state).is_some() {
@@ -188,8 +234,11 @@ pub(crate) fn leaf_ambiguity(
 }
 
 pub(crate) fn impute_state(observed: AsciiChar, pos: usize, down: &LeafDown<'_>, alphabet: &Alphabet) -> AsciiChar {
-  down
-    .posterior(observed, pos, alphabet)
+  imputed_mode(observed, down.posterior(observed, pos, alphabet), alphabet)
+}
+
+pub(crate) fn imputed_mode(observed: AsciiChar, posterior: Option<Array1<f64>>, alphabet: &Alphabet) -> AsciiChar {
+  posterior
     .and_then(|posterior| most_likely_state(&posterior))
     .map_or(observed, |idx| alphabet.char(idx))
 }
@@ -204,7 +253,6 @@ impl<'a> LeafDowns<'a> {
   pub(crate) fn down<'s>(
     self,
     (edge_key, leaf_key): (GraphEdgeKey, GraphNodeKey),
-    parent_key: GraphNodeKey,
     parent_sequence: &'s Seq,
   ) -> LeafDown<'s>
   where
@@ -213,7 +261,6 @@ impl<'a> LeafDowns<'a> {
     LeafDown {
       down: &self.forward[&edge_key].msg_from_parent,
       leaf: &self.node_states[&leaf_key],
-      parent: &self.node_states[&parent_key],
       parent_sequence,
     }
   }
@@ -222,7 +269,6 @@ impl<'a> LeafDowns<'a> {
 pub(crate) struct LeafDown<'a> {
   down: &'a SparseSeqDistribution,
   leaf: &'a SparseNodeState,
-  parent: &'a SparseNodeState,
   parent_sequence: &'a Seq,
 }
 
@@ -232,7 +278,7 @@ impl LeafDown<'_> {
       observed,
       pos,
       (self.down, self.leaf),
-      (self.parent, self.parent_sequence),
+      self.parent_sequence[pos],
       alphabet,
     )
   }
@@ -249,18 +295,15 @@ pub(crate) fn leaf_posterior(
   observed: AsciiChar,
   pos: usize,
   (down, leaf): (&SparseSeqDistribution, &SparseNodeState),
-  (parent, parent_sequence): (&SparseNodeState, &Seq),
+  parent_state: AsciiChar,
   alphabet: &Alphabet,
 ) -> Option<Array1<f64>> {
   let from_parent = down
     .variable
     .get(pos)
-    .or_else(|| leaf.outside.at(pos, *parent_sequence.get(pos)?))
+    .or_else(|| leaf.outside.at(pos, parent_state))
     .map(|var| var.dis)
-    .or_else(|| {
-      let state = parent.map_state(pos, *parent_sequence.get(pos)?, alphabet);
-      down.fixed.get(state).map(|fixed| fixed.dis.as_slice())
-    })?;
+    .or_else(|| down.fixed_at(pos, parent_state).map(|fixed| fixed.dis.as_slice()))?;
   let Ok(mask) = alphabet.get_profile(observed) else {
     return None;
   };

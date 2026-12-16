@@ -186,7 +186,6 @@ impl<'a> ReconstructionRef<'a> {
     each_kind!(self, |reconstruction| gtr_log_lh(
       &reconstruction.partition,
       &gtr,
-      &reconstruction.node_states,
       graph,
       branch_lengths,
       cancel
@@ -304,7 +303,6 @@ impl<'a> ReconstructionRef<'a> {
     let edge_mutations = sparse_edge_mutations(
       &reconstruction.partition,
       graph,
-      &reconstruction.node_states,
       reconstruction.leaf_downs(),
       impute,
       report_unknown,
@@ -496,7 +494,8 @@ impl SparseReconstruction {
       layout,
     } = self;
     drop(edges);
-    let update = partition.marginal_update(&gtr, graph, branch_lengths, &node_states, cancel)?;
+    drop(node_states);
+    let update = partition.marginal_update(&gtr, graph, branch_lengths, cancel)?;
     let MarginalUpdate {
       node_states,
       edges,
@@ -533,7 +532,6 @@ impl SparseReconstruction {
     let choice = estimate_gtr_rate(
       &self.partition,
       &self.gtr,
-      &self.node_states,
       graph,
       branch_lengths,
       range_edge,
@@ -573,7 +571,7 @@ impl SparseReconstruction {
       Self::seeded(
         partition,
         self.gtr,
-        reconcile_node_states(self.node_states, &live_nodes, SparseNodeState::empty),
+        reconcile_node_states(self.node_states, &live_nodes, SparseNodeState::default),
       )
       .keeping_layout(self.layout),
     )
@@ -584,7 +582,7 @@ impl SparseReconstruction {
     Self::seeded(
       self.partition,
       self.gtr,
-      reconcile_node_states(self.node_states, &live_node_keys(graph), SparseNodeState::empty),
+      reconcile_node_states(self.node_states, &live_node_keys(graph), SparseNodeState::default),
     )
     .keeping_layout(self.layout)
   }
@@ -650,7 +648,6 @@ impl DenseReconstruction {
     let choice = estimate_gtr_rate(
       &self.partition,
       &self.gtr,
-      &self.node_states,
       graph,
       branch_lengths,
       range_edge,
@@ -700,7 +697,7 @@ impl DenseReconstruction {
     } = self;
     drop(node_states);
     drop(edges);
-    let update = partition.marginal_update(&gtr, graph, branch_lengths, &(), cancel)?;
+    let update = partition.marginal_update(&gtr, graph, branch_lengths, cancel)?;
     let MarginalUpdate {
       node_states,
       edges,
