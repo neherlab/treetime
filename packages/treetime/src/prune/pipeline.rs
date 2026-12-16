@@ -145,6 +145,7 @@ fn prune_results(
         mutations,
         |member, edge_key| members[member].partition.edge_indels(edge_key),
         &track,
+        None,
       )?;
       Ok(AlignmentOutcome {
         alignment: group.alignment(),

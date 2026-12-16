@@ -79,8 +79,13 @@ pub(crate) fn stream_sequence_mutations(
         if *pending_children == 0 {
           pending_parents.remove(parent_key);
         }
-        let mutations =
-          combine_edge_mutations(subs, &edge_indels(edge_key), &track).map_err(OperationError::classify)?;
+        let mutations = reported_mutations(
+          subs,
+          &edge_indels(edge_key),
+          &track,
+          (child_count == 0).then(|| alphabet.unknown()),
+        )
+        .map_err(OperationError::classify)?;
         edge_mutations.insert(edge_key, mutations);
       },
     }
@@ -188,7 +193,7 @@ pub fn edge_state_change_counts(
         .iter()
         .map(|mutation| match &mutation.event {
           MutationEvent::Substitution(substitution) => substitution.changes_state(alphabet),
-          MutationEvent::Insertion(_) | MutationEvent::Deletion(_) => Ok(false),
+          MutationEvent::UnknownRun(_) | MutationEvent::Insertion(_) | MutationEvent::Deletion(_) => Ok(false),
         })
         .process_results(|changes| changes.filter(|&changed| changed).count())?;
       Ok((edge_key, changes))
@@ -201,11 +206,70 @@ pub(crate) fn combine_edge_mutations(
   indels: &[InDel],
   track: &MutationTrack,
 ) -> Result<Vec<Mutation>, Report> {
-  subs
-    .into_iter()
-    .map(|substitution| Ok(Mutation::substitution(track.clone(), substitution)))
-    .chain(indels.iter().map(|indel| Mutation::indel(track.clone(), indel)))
-    .collect()
+  reported_mutations(subs, indels, track, None)
+}
+
+/// Pack consecutive calls to the unknown symbol only on terminal edges.
+/// Each parent letter is needed for output, but the track and positions are shared.
+pub(crate) fn reported_mutations(
+  subs: Vec<Sub>,
+  indels: &[InDel],
+  track: &MutationTrack,
+  leaf_unknown: Option<AsciiChar>,
+) -> Result<Vec<Mutation>, Report> {
+  let mut output = EdgeCalls::new(track, leaf_unknown);
+  for sub in subs {
+    output.push(sub);
+  }
+  output.finish(indels)
+}
+
+/// Accept substitutions in position order so the sparse traversal never has to
+/// buffer one substitution per missing site.
+pub(crate) struct EdgeCalls<'a> {
+  track: &'a MutationTrack,
+  leaf_unknown: Option<AsciiChar>,
+  calls: Vec<Mutation>,
+}
+
+impl<'a> EdgeCalls<'a> {
+  pub(crate) fn new(track: &'a MutationTrack, leaf_unknown: Option<AsciiChar>) -> Self {
+    Self {
+      track,
+      leaf_unknown,
+      calls: Vec::new(),
+    }
+  }
+
+  pub(crate) fn push(&mut self, sub: Sub) {
+    if self.leaf_unknown == Some(sub.qry)
+      && let Some(last) = self.calls.last_mut()
+    {
+      match &mut last.event {
+        MutationEvent::UnknownRun(run) if run.start.checked_add(run.parents.len()) == Some(sub.pos) => {
+          run.parents.push(sub.reff);
+          return;
+        },
+        MutationEvent::Substitution(prev) if prev.qry == sub.qry && prev.pos.checked_add(1) == Some(sub.pos) => {
+          last.event = MutationEvent::UnknownRun(UnknownRun {
+            start: prev.pos,
+            parents: [prev.reff, sub.reff].into_iter().collect(),
+            unknown: sub.qry,
+          });
+          return;
+        },
+        _ => {},
+      }
+    }
+    self.calls.push(Mutation::substitution(self.track.clone(), sub));
+  }
+
+  pub(crate) fn finish(mut self, indels: &[InDel]) -> Result<Vec<Mutation>, Report> {
+    for indel in indels {
+      self.calls.push(Mutation::indel(self.track.clone(), indel)?);
+    }
+    Ok(self.calls)
+  }
 }
 
 #[derive(Clone, Debug, Ord, PartialOrd, Eq, PartialEq)]
@@ -259,19 +323,47 @@ pub fn site_mutations<'a>(events: impl IntoIterator<Item = &'a MutationEvent>) -
 #[derive(Clone, Debug, Ord, PartialOrd, Eq, PartialEq)]
 pub enum MutationEvent {
   Substitution(Sub),
+  UnknownRun(UnknownRun),
   Insertion(AlignedMutation),
   Deletion(AlignedMutation),
 }
 
+/// Consecutive unknown observations on a leaf, stored in alignment order.
+#[derive(Clone, Debug, Ord, PartialOrd, Eq, PartialEq)]
+pub struct UnknownRun {
+  start: usize,
+  parents: Seq,
+  unknown: AsciiChar,
+}
+
 impl MutationEvent {
+  /// Expand a terminal unknown run only for consumers that need individual calls.
+  pub fn substitutions(&self) -> impl Iterator<Item = Sub> + '_ {
+    let (single, run) = match self {
+      Self::Substitution(sub) => (Some(sub.clone()), None),
+      Self::UnknownRun(run) => (None, Some(run)),
+      Self::Insertion(_) | Self::Deletion(_) => (None, None),
+    };
+    single.into_iter().chain(run.into_iter().flat_map(|run| {
+      run.parents.iter().enumerate().map(|(offset, &reff)| Sub {
+        pos: run.start + offset,
+        reff,
+        qry: run.unknown,
+      })
+    }))
+  }
+
   fn sites(&self) -> Vec<SiteMutation> {
     let gap = AsciiChar::from_byte_unchecked(b'-');
     match self {
-      Self::Substitution(substitution) => vec![SiteMutation {
-        pos: substitution.pos(),
-        reff: substitution.reff(),
-        qry: substitution.qry(),
-      }],
+      Self::Substitution(_) | Self::UnknownRun(_) => self
+        .substitutions()
+        .map(|substitution| SiteMutation {
+          pos: substitution.pos(),
+          reff: substitution.reff(),
+          qry: substitution.qry(),
+        })
+        .collect(),
       Self::Insertion(segment) => segment
         .sites()
         .map(|(pos, state)| SiteMutation {

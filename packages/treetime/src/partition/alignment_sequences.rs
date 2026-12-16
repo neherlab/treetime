@@ -5,7 +5,7 @@ use crate::partition::marginal::posterior_states::AmbiguityThreshold;
 use crate::partition::marginal::reconstruction::ReconstructionRef;
 use crate::partition::result::AlignmentSequences;
 use crate::seq::indel::InDel;
-use crate::seq::mutation::{MutationEvent, MutationTrack, SequenceMutations, Sub, emit_sequences};
+use crate::seq::mutation::{MutationTrack, SequenceMutations, Sub, emit_sequences};
 use crate::seq::sink::{AmbiguousSites, SeqStream, SeqTrack};
 use eyre::Report;
 use itertools::Itertools;
@@ -13,7 +13,7 @@ use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::scope::Inheritance;
-use treetime_primitives::Seq;
+use treetime_primitives::{AsciiChar, Seq};
 use treetime_utils::{make_internal_error, make_internal_report};
 
 pub(crate) fn stream_alignment_sequences<P: PartitionSequences>(
@@ -46,6 +46,7 @@ pub(crate) fn stream_alignment_sequences<P: PartitionSequences>(
     mutations,
     |member, edge_key| partitions[member].edge_indels(edge_key),
     &track.mutation_track(),
+    Some((graph, alphabet.unknown())),
   )
   .map_err(OperationError::classify)?;
   if let Some(sink) = sink {
@@ -79,6 +80,7 @@ pub(crate) fn assemble_sequence_mutations(
   mutations: Vec<SequenceMutations>,
   edge_indels: impl Fn(usize, GraphEdgeKey) -> Vec<InDel>,
   track: &MutationTrack,
+  leaf_calls: Option<(&Graph, AsciiChar)>,
 ) -> Result<SequenceMutations, Report> {
   if layout.is_whole() {
     let [mutations] = <[SequenceMutations; 1]>::try_from(mutations)
@@ -103,9 +105,14 @@ pub(crate) fn assemble_sequence_mutations(
       let indels = (0..mutations.len())
         .map(|member| edge_indels(member, edge_key))
         .collect_vec();
+      // Calls adjacent in alignment coordinates may come from different partitions.
+      let unknown = match leaf_calls {
+        Some((graph, unknown)) if graph.is_leaf(graph.edge_endpoints(edge_key)?.1) => Some(unknown),
+        _ => None,
+      };
       Ok((
         edge_key,
-        layout.assemble_edge_mutations(&substitutions, &indels, track)?,
+        layout.assemble_reported_mutations(&substitutions, &indels, track, unknown)?,
       ))
     })
     .try_collect::<_, _, Report>()?;
@@ -244,10 +251,7 @@ fn edge_substitutions(mutations: &SequenceMutations, edge_key: GraphEdgeKey) -> 
   Ok(
     edge_mutations
       .iter()
-      .filter_map(|mutation| match &mutation.event {
-        MutationEvent::Substitution(substitution) => Some(substitution.clone()),
-        MutationEvent::Insertion(_) | MutationEvent::Deletion(_) => None,
-      })
+      .flat_map(|mutation| mutation.event.substitutions())
       .collect(),
   )
 }

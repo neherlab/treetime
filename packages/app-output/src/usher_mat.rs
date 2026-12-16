@@ -119,6 +119,13 @@ impl MatGapCounts {
             self.insertions += 1;
           }
         },
+        MutationEvent::UnknownRun(_) => {
+          self.substitutions += mutation
+            .event
+            .substitutions()
+            .filter(|sub| reference_gaps.contains(&sub.pos()))
+            .count();
+        },
         MutationEvent::Substitution(substitution) => {
           if reference_gaps.contains(&substitution.pos()) {
             self.substitutions += 1;

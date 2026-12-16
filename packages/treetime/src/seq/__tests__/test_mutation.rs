@@ -3,7 +3,7 @@ mod tests {
   use crate::alphabet::alphabet::Alphabet;
   use crate::seq::mutation::{
     AlignedMutation, Mutation, MutationEvent, MutationTrack, PositionBase, Sub, compose_substitutions,
-    edge_state_change_counts, mutation_strings,
+    edge_state_change_counts, mutation_strings, reported_mutations,
   };
   use eyre::Report;
   use helpers::sub;
@@ -16,6 +16,32 @@ mod tests {
   use treetime_primitives::AsciiChar;
   use treetime_primitives::seq;
   use treetime_utils::assert_error;
+
+  #[test]
+  fn test_mutation_unknown_run_preserves_parent_letters_and_boundaries() -> Result<(), Report> {
+    let calls = vec![
+      sub(b'A', 0, b'N'),
+      sub(b'C', 1, b'N'),
+      sub(b'T', 2, b'N'),
+      sub(b'G', 4, b'N'),
+      sub(b'T', 5, b'A'),
+    ];
+    let track = MutationTrack::Nucleotide;
+    let packed = reported_mutations(calls.clone(), &[], &track, Some(helpers::c(b'N')))?;
+    assert_eq!(packed.len(), 3);
+    assert!(matches!(packed[0].event, MutationEvent::UnknownRun(_)));
+    assert_eq!(
+      calls,
+      packed.iter().flat_map(|m| m.event.substitutions()).collect::<Vec<_>>()
+    );
+    assert_eq!(
+      vec!["A1N", "C2N", "T3N", "G5N", "T6A"],
+      mutation_strings(packed.iter().map(|m| &m.event), PositionBase::One)?
+    );
+    let internal = reported_mutations(calls, &[], &track, None)?;
+    assert_eq!(internal.len(), 5);
+    Ok(())
+  }
 
   #[test]
   fn test_mutation_sub_display_uses_one_based_position() -> Result<(), Report> {

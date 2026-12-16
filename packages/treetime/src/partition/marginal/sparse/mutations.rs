@@ -2,7 +2,7 @@ use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::{NodeSeq, PathStates};
 use crate::partition::marginal::sparse::reconstruct::{LeafDowns, imputed_mode, leaf_posterior};
 use crate::partition::storage::sparse::SparseNodeState;
-use crate::seq::mutation::{Mutation, MutationTrack, Sub, combine_edge_mutations};
+use crate::seq::mutation::{EdgeCalls, Mutation, MutationTrack, Sub};
 use eyre::Report;
 use itertools::Itertools;
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
@@ -56,7 +56,8 @@ pub(crate) fn sparse_edge_mutations(
         append_overrides(child, &mut ranges, alphabet);
       }
       let ranges = range_union(&[ranges]);
-      let mut subs = Vec::new();
+      let mut calls = EdgeCalls::new(track, leaf.then(|| alphabet.unknown()));
+      let mut status = Ok(());
       states
         .inherited(parent_key)
         .for_each_state(&ranges, &mut |pos, reference| {
@@ -89,10 +90,14 @@ pub(crate) fn sparse_edge_mutations(
             child.map_state(pos, state, alphabet)
           };
           if from != to && !(leaf && !report_unknown && to == alphabet.unknown()) {
-            subs.push(Sub::new(from, pos, to));
+            match Sub::new(from, pos, to) {
+              Ok(sub) => calls.push(sub),
+              Err(err) => status = Err(err),
+            }
           }
         });
-      let mutations = combine_edge_mutations(subs.into_iter().collect::<Result<Vec<_>, _>>()?, &edge.indels, track)?;
+      status?;
+      let mutations = calls.finish(&edge.indels)?;
       Ok((edge_key, mutations))
     })
     .collect()

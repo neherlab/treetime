@@ -1,6 +1,6 @@
 use crate::partition::resolve::{PartitionLayout, partition_label};
 use crate::seq::indel::{InDel, InDelKind, SplitFrom, compose_indels, sort_indels};
-use crate::seq::mutation::{Mutation, MutationTrack, Sub, combine_edge_mutations};
+use crate::seq::mutation::{Mutation, MutationTrack, Sub, reported_mutations};
 use crate::seq::sink::AmbiguousSites;
 use crate::{make_internal_error, make_internal_report};
 use eyre::Report;
@@ -215,10 +215,21 @@ impl AlignmentLayout {
     indels: &[Vec<InDel>],
     track: &MutationTrack,
   ) -> Result<Vec<Mutation>, Report> {
-    combine_edge_mutations(
+    self.assemble_reported_mutations(substitutions, indels, track, None)
+  }
+
+  pub(crate) fn assemble_reported_mutations(
+    &self,
+    substitutions: &[Vec<Sub>],
+    indels: &[Vec<InDel>],
+    track: &MutationTrack,
+    leaf_unknown: Option<AsciiChar>,
+  ) -> Result<Vec<Mutation>, Report> {
+    reported_mutations(
       self.assemble_substitutions(substitutions)?,
       &self.assemble_indels(indels)?,
       track,
+      leaf_unknown,
     )
   }
 

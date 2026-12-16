@@ -58,7 +58,7 @@ fn substitution_stats(
   let events = || {
     branches
       .iter()
-      .flat_map(move |branch| substitutions(input, mutations, branch, class).map(move |sub| (sub.clone(), branch)))
+      .flat_map(move |branch| substitutions(input, mutations, branch, class).map(move |sub| (sub, branch)))
   };
   let all = RecurrenceTable::new(events().map(|(sub, branch)| (sub, branch.node)), substitution_order);
   let terminal = RecurrenceTable::new(
@@ -116,7 +116,7 @@ fn ambiguous_stats(input: &HomoplasyInput<'_>, branches: &[Branch]) -> Ambiguous
   let events = || {
     branches
       .iter()
-      .flat_map(move |branch| substitutions(input, mutations, branch, class).map(move |sub| (sub.clone(), branch)))
+      .flat_map(move |branch| substitutions(input, mutations, branch, class).map(move |sub| (sub, branch)))
   };
   let all = RecurrenceTable::new(events().map(|(sub, branch)| (sub, branch.node)), substitution_order);
 
@@ -147,11 +147,8 @@ fn substitutions<'a>(
   mutations: &'a EdgeMap<Vec<Mutation>>,
   branch: &'a Branch,
   class: MutationClass,
-) -> impl Iterator<Item = &'a Sub> + 'a {
-  events_of_class(input, mutations, branch, class).filter_map(|event| match event {
-    MutationEvent::Substitution(sub) => Some(sub),
-    MutationEvent::Insertion(_) | MutationEvent::Deletion(_) => None,
-  })
+) -> impl Iterator<Item = Sub> + 'a {
+  events_of_class(input, mutations, branch, class).flat_map(MutationEvent::substitutions)
 }
 
 fn substitution_order(a: &Sub, b: &Sub) -> Ordering {
@@ -236,7 +233,7 @@ impl IndelKey {
     let (kind, AlignedMutation { range, sequence }) = match event {
       MutationEvent::Insertion(segment) => (InDelKind::Insertion, segment),
       MutationEvent::Deletion(segment) => (InDelKind::Deletion, segment),
-      MutationEvent::Substitution(_) => return None,
+      MutationEvent::Substitution(_) | MutationEvent::UnknownRun(_) => return None,
     };
     Some(Self {
       kind,

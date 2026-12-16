@@ -368,7 +368,7 @@ pub(crate) fn outside_message(
       .filter_map(|group| {
         let ranges = range_difference(&group.ranges, no_data);
         (!ranges.is_empty()).then(|| PartialGroup {
-          ranges,
+          ranges: ranges.into(),
           fixed: group.fixed.clone(),
         })
       })

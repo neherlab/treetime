@@ -17,12 +17,29 @@ mod tests {
   use treetime_utils::pretty_assert_abs_diff_eq;
 
   #[test]
+  fn test_group_profiles_share_ranges_but_keep_independent_probabilities() {
+    let state = NUC_ALPHABET.unknown();
+    let mut group = PartialGroup {
+      ranges: [(1, 3), (5, 8)].into(),
+      ..PartialGroup::default()
+    };
+    group.fixed.insert(state, 5, [0.25, 0.75].into_iter().collect());
+    let groups: crate::partition::storage::sparse::PartialGroups = std::iter::once(group).collect();
+    let mapped = groups.map_dis(|p| p.iter().rev().copied().collect());
+    assert!(std::sync::Arc::ptr_eq(&groups[0].ranges, &mapped[0].ranges));
+    assert_eq!(mapped.group_at(4), None);
+    assert_eq!(mapped.group_at(6), Some(0));
+    assert_eq!(groups[0].fixed[state].dis.as_slice(), &[0.25, 0.75]);
+    assert_eq!(mapped[0].fixed[state].dis.as_slice(), &[0.75, 0.25]);
+  }
+
+  #[test]
   fn test_folding_uses_the_retained_group_profile() -> Result<(), Report> {
     let alphabet = &*NUC_ALPHABET;
     let sequence = Seq::try_from_str("AAA")?;
     let mut message = SparseSeqDistribution::default();
     let mut group = PartialGroup {
-      ranges: vec![(0, 3)],
+      ranges: [(0, 3)].into(),
       ..PartialGroup::default()
     };
     let default = [0.7, 0.1, 0.1, 0.1];

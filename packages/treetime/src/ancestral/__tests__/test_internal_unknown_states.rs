@@ -203,7 +203,7 @@ mod tests {
     use crate::partition::marginal::sample::SampleMode;
     use crate::partition::rate_rule::RateRule;
     use crate::progress::NoopProgress;
-    use crate::seq::mutation::{Mutation, MutationEvent, Sub};
+    use crate::seq::mutation::{Mutation, Sub};
     use crate::seq::sink::{SeqStream, SeqTrack};
     use crate::test_utils::{RecordingSeqSink, TestDataset, fasta_xz_records, leaf_seq_inputs};
     use eyre::Report;
@@ -331,10 +331,7 @@ mod tests {
     fn substitutions(mutations: &[Mutation]) -> Vec<Sub> {
       mutations
         .iter()
-        .filter_map(|mutation| match &mutation.event {
-          MutationEvent::Substitution(sub) => Some(sub.clone()),
-          MutationEvent::Insertion(_) | MutationEvent::Deletion(_) => None,
-        })
+        .flat_map(|mutation| mutation.event.substitutions())
         .collect()
     }
 

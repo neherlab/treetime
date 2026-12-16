@@ -11,7 +11,7 @@ mod tests {
   use crate::partition::marginal::sample::SampleMode;
   use crate::partition::rate_rule::RateRule;
   use crate::progress::NoopProgress;
-  use crate::seq::mutation::{Mutation, MutationEvent, Sub};
+  use crate::seq::mutation::{Mutation, Sub};
   use crate::seq::sink::SeqTrack;
   use crate::test_utils::RecordingSeqSink;
   use crate::test_utils::complete_leaf_sequences;
@@ -216,7 +216,7 @@ mod tests {
       let actual: EdgeSubs = derived
         .edge_mutations
         .into_iter()
-        .map(|(edge_key, mutations)| (edge_key, substitutions(mutations)))
+        .map(|(edge_key, mutations)| (edge_key, substitutions(&mutations)))
         .collect();
       let streamed: NodeMap<Seq> = sink.items.into_iter().map(|(key, _, seq)| (key, seq)).collect();
       let alphabet = partition.alphabet();
@@ -333,7 +333,7 @@ mod tests {
       let name = |key: GraphNodeKey| names[key].to_owned();
       let mut mutations = BTreeMap::new();
       for edge in graph.get_edges() {
-        let subs = substitutions(derived.edge_mutations[&edge.key()].clone());
+        let subs = substitutions(&derived.edge_mutations[&edge.key()]);
         let mut applied = node_sequences[&edge.source()].clone();
         for sub in &subs {
           applied[sub.pos()] = sub.qry();
@@ -353,13 +353,10 @@ mod tests {
       Ok((mutations, sequences))
     }
 
-    fn substitutions(mutations: Vec<Mutation>) -> Vec<Sub> {
+    fn substitutions(mutations: &[Mutation]) -> Vec<Sub> {
       mutations
-        .into_iter()
-        .filter_map(|mutation| match mutation.event {
-          MutationEvent::Substitution(sub) => Some(sub),
-          MutationEvent::Insertion(_) | MutationEvent::Deletion(_) => None,
-        })
+        .iter()
+        .flat_map(|mutation| mutation.event.substitutions())
         .collect()
     }
   }

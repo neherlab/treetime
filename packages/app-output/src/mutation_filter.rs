@@ -164,6 +164,9 @@ impl UnknownBridge {
     let parent_states = self.hidden.get(&parent_key).map(|parent| &parent.states);
     let mut reported = Vec::with_capacity(mutations.len());
     for mutation in mutations {
+      if matches!(mutation.event, MutationEvent::UnknownRun(_)) {
+        continue;
+      }
       let MutationEvent::Substitution(sub) = &mutation.event else {
         reported.push(mutation);
         continue;
