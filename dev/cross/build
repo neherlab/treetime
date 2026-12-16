@@ -51,8 +51,11 @@ case "${target}" in
     printf 'Cannot build a shared library for %s\n' "${target}" >&2
     exit 1
   fi
-  # The musl toolchains do not find these libraries on their own.
-  rustflags="${RUSTFLAGS} -C link-args=-lpthread -C link-args=-lm -C link-args=-lc ${static}"
+  # The musl toolchains do not find these libraries on their own. rustc links
+  # with -nodefaultlibs, so libgcc, the compiler runtime of the C code (such as
+  # __cpu_model of __builtin_cpu_supports in RAxML-NG), comes in explicitly, as
+  # the glibc builds get it through dev/cross/static-unwinder.
+  rustflags="${RUSTFLAGS} -C link-args=-lpthread -C link-args=-lm -C link-args=-lc -C link-args=-lgcc ${static}"
   ;;
 *-win7-windows-gnu)
   if [[ -n "${lib}" ]]; then
