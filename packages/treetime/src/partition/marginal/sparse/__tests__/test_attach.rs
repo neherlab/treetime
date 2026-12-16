@@ -176,6 +176,38 @@ mod tests {
     "ACGTTCGTACGTAGGTACCTACGT", "ACGTTCGTACGTAGGTASCTACGA", "TCGTACGTACGTACGTACGTGCGT", "TCGTACGTACGTACGTACGTKCGA",
   ];
 
+  #[rstest]
+  fn test_gap_and_unknown_scores_at_identical_placements(
+    #[values(TREE, POLYTOMIES, WIDE)] newick: &str,
+    #[values(Split::Whole, Split::CodonPositions)] split: Split,
+  ) -> Result<(), Report> {
+    let gaps = Tree::new(newick, SUBTREE_GAP_RUN)?;
+    let unknown = Tree::new(newick, SUBTREE_N_RUN)?;
+    let (_, g) = split.reconstruct(&gaps, &gaps.branch_lengths)?;
+    let (_, n) = split.reconstruct(&unknown, &unknown.branch_lengths)?;
+    let lengths = branch_lengths_or_zero(&gaps.branch_lengths);
+    let params = WalkParams {
+      max_radius: usize::MAX,
+      drop: f64::INFINITY,
+      optimize: 0,
+      slack: None,
+    };
+    let epsilon = 1e-9 + split.accuracy(SUBTREE_GAP_RUN)? + split.accuracy(SUBTREE_N_RUN)?;
+    for edge in gaps.graph.get_edges().map(|edge| edge.key()) {
+      if !prunable(&gaps.graph, edge)? {
+        continue;
+      }
+      let a = regraft_scores(&g, &gaps.graph, &lengths, edge, params)?;
+      let b = regraft_scores(&n, &unknown.graph, &lengths, edge, params)?;
+      assert_eq!(a.regrafts.len(), b.regrafts.len());
+      for (x, y) in izip!(a.regrafts, b.regrafts) {
+        assert_eq!((x.edge, x.radius), (y.edge, y.radius));
+        pretty_assert_abs_diff_eq!(x.log_lh, y.log_lh, epsilon = epsilon);
+      }
+    }
+    Ok(())
+  }
+
   #[rustfmt::skip]
   #[rstest]
   fn test_reattach_at_the_own_place_gives_the_tree_likelihood(

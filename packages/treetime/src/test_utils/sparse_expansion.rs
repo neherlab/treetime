@@ -160,18 +160,19 @@ pub(crate) fn inherited_node_sequences(
   schedule: &GraphSchedule<'_>,
   node_states: &NodeMap<SparseNodeState>,
 ) -> Result<NodeMap<Arc<Seq>>, Report> {
-  let sequences = fitch_node_sequences(partition, schedule, node_states, &NoopCancel)?;
-  sequences
-    .iter()
-    .map(|(key, sequence)| {
-      let Some((parent, _)) = partition.inheritance.sole_parent(schedule, key)? else {
-        return Ok((key, Arc::clone(sequence)));
-      };
-      let mut inherited = (**sequence).clone();
-      for &(start, end) in &partition.obs_nodes[&key].unknown {
-        inherited[start..end].copy_from_slice(&sequences[&parent][start..end]);
+  let mut sequences = fitch_node_sequences(partition, schedule, node_states, &NoopCancel)?;
+  for &key in schedule.preorder() {
+    if !sequences.contains_key(key) {
+      continue;
+    }
+    if let Some((parent, _)) = partition.inheritance.sole_parent(schedule, key)? {
+      let source = Arc::clone(&sequences[&parent]);
+      let Some(target) = sequences.get_mut(key) else { continue };
+      let inherited = Arc::make_mut(target);
+      for &(start, end) in &partition.obs_nodes[&key].non_char {
+        inherited[start..end].copy_from_slice(&source[start..end]);
       }
-      Ok((key, Arc::new(inherited)))
-    })
-    .collect()
+    }
+  }
+  Ok(sequences)
 }
