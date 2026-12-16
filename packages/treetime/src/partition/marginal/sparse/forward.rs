@@ -7,7 +7,7 @@ use crate::partition::marginal::shared::update::MarginalForward;
 use crate::partition::marginal::sparse::backward::own_state;
 use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
 use crate::partition::marginal::sparse::message::{
-  combine_messages, divide_out_site, group_specs, normalize_1d_inplace, propagate_raw,
+  combine_messages, divide_out_site, group_specs, normalize_1d_inplace, propagate_outside, propagate_raw,
 };
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::{NodeSeq, PathStates};
@@ -147,18 +147,13 @@ impl SparseForwardPass<'_> {
       edge: edge_key,
       child_obs: obs,
     };
-    let OutsideMessage {
-      msg_to_child,
-      child_missing,
-      child_outside,
-    } = compute_msg_to_child(
+    let msg_to_child = compute_msg_to_child(
       alphabet,
       &side,
       (parent, &self.states.node(parent_key)),
       parent_obs,
       edge_obs,
       backward,
-      !is_leaf,
     )?;
 
     let n_events =
@@ -190,27 +185,17 @@ impl SparseForwardPass<'_> {
     let own = self.states.node(key);
 
     let branch_length = fix_branch_length(partition.total_length, self.branch_lengths[&edge_key]);
-    let msg_from_parent = propagate_forward(gtr, branch_length, &msg_to_child);
+    let transition = gtr.expQt(branch_length);
+    let msg_from_parent = propagate_raw(&transition, &msg_to_child);
     let messages = [&msg_from_parent, &backward.msg_to_parent];
     let specs = group_specs(&messages, &[&[], &[]], Some(1), &[]);
     let profile = combine_messages(&obs.composition, &messages, &sites, alphabet, None, &own, specs)?;
     node.profile = profile;
-    node.outside = if child_missing.is_empty() && child_outside.is_empty() {
+    node.outside = if is_leaf || backward.child_no_data.is_empty() {
       Outside::default()
     } else {
-      let carried = propagate_forward(
-        gtr,
-        branch_length,
-        &SparseSeqDistribution {
-          variable: child_missing,
-          partial: child_outside,
-          ..SparseSeqDistribution::default()
-        },
-      );
-      Outside {
-        variable: carried.variable,
-        groups: carried.partial,
-      }
+      let outside = outside_at_missing(parent, &backward.child_no_data, &msg_to_child.variable);
+      propagate_outside(&transition, &outside)
     };
 
     node.map_changes = fixed_map_changes(node, &own, partition)?;
@@ -232,10 +217,6 @@ struct SparseEdgeForwardOut {
   subs_ml: Vec<Sub>,
 }
 
-fn propagate_forward(gtr: &GTR, branch_length: f64, message: &SparseSeqDistribution) -> SparseSeqDistribution {
-  propagate_raw(&gtr.expQt(branch_length), message)
-}
-
 struct EdgeSide<'s> {
   states: &'s PathStates<'s>,
   edge: GraphEdgeKey,
@@ -255,8 +236,7 @@ fn compute_msg_to_child(
   parent_obs: &SparseNodeObs,
   edge_obs: &SparseEdgeObs,
   backward: &SparseEdgeBackward,
-  outside_at_missing: bool,
-) -> Result<OutsideMessage, Report> {
+) -> Result<SparseSeqDistribution, Report> {
   let child_dis = &backward.msg_from_child;
   let n_events = 2 * (edge_obs.fitch_subs().len() + parent.profile.variable.len() + child_dis.variable.len());
   let mut events = CandidateSiteEvents::with_capacity(1, n_events);
@@ -316,19 +296,14 @@ fn compute_msg_to_child(
       seq_dis.variable.insert(pos, child_state, &dis);
     }
   }
-  let mut child_missing = VarPosMap::default();
   let missing_in_child = &backward.child_no_data;
-  let listed = sites.iter().map(|(pos, _, _)| pos).collect_vec();
-  let counts = parent_sequence.count_states(alphabet, missing_in_child, &listed);
-  for (state, count) in alphabet.canonical().zip(counts) {
-    removed[state] += count;
+  let listed = seq_dis.variable.keys().copied().collect_vec();
+  if !missing_in_child.is_empty() {
+    let counts = parent_sequence.count_states(alphabet, missing_in_child, &listed);
+    for (state, count) in alphabet.canonical().zip(counts) {
+      removed[state] += count;
+    }
   }
-  let child_outside = if outside_at_missing {
-    child_missing = outside_variables(parent, missing_in_child, |pos| sites.contains(pos));
-    outside_groups(parent, missing_in_child, listed.iter().copied())
-  } else {
-    PartialGroups::default()
-  };
   let mut partial = Vec::new();
   // A posterior group can span different child factors, including missing
   // intervals. Divide only after refining both layouts and excluding no-data sites.
@@ -388,52 +363,27 @@ fn compute_msg_to_child(
     seq_dis.fixed.insert(state, count, dis);
   }
   seq_dis.log_lh += delta_ll;
-  Ok(OutsideMessage {
-    msg_to_child: seq_dis,
-    child_missing,
-    child_outside,
-  })
+  Ok(seq_dis)
 }
 
-struct OutsideMessage {
-  msg_to_child: SparseSeqDistribution,
-  child_missing: VarPosMap,
-  child_outside: PartialGroups,
-}
-
-pub(crate) fn outside_variables(
-  parent: &SparseNodeState,
-  ranges: &[(usize, usize)],
-  listed: impl Fn(usize) -> bool,
-) -> VarPosMap {
-  let mut fill = VarPosMap::default();
+pub(super) fn outside_at_missing(parent: &SparseNodeState, ranges: &[(usize, usize)], listed: &VarPosMap) -> Outside {
+  let mut variable = VarPosMap::default();
+  let mut points = Vec::new();
   for &(start, end) in ranges {
-    for posteriors in [&parent.profile.variable, &parent.outside.variable] {
-      for (pos, _) in posteriors.in_range(start, end) {
-        if !listed(pos)
-          && !fill.contains_key(pos)
-          && let Some(posterior) = posteriors.get(pos)
-        {
-          fill.insert(pos, posterior.state, posterior.dis);
-        }
+    let inherited = parent
+      .profile
+      .variable
+      .profiles_in_range(start, end)
+      .merge_by(parent.outside.variable.profiles_in_range(start, end), |a, b| a.0 <= b.0);
+    let covered = listed.in_range(start, end).map(|(pos, _)| (pos, None));
+    let carried = inherited.map(|(pos, profile)| (pos, Some(profile)));
+    for (pos, profile) in covered.merge_by(carried, |a, b| a.0 <= b.0).dedup_by(|a, b| a.0 == b.0) {
+      points.push((pos, pos + 1));
+      if let Some(profile) = profile {
+        variable.insert(pos, profile.state, profile.dis);
       }
     }
   }
-  fill
-}
-
-pub(crate) fn outside_groups(
-  parent: &SparseNodeState,
-  ranges: &[(usize, usize)],
-  listed: impl Iterator<Item = usize>,
-) -> PartialGroups {
-  let points = listed
-    .chain(parent.profile.variable.keys().copied())
-    .chain(parent.outside.variable.keys().copied())
-    .sorted_unstable()
-    .dedup()
-    .map(|pos| (pos, pos + 1))
-    .collect_vec();
   let mut remaining = range_difference(ranges, &points);
   let mut groups = Vec::new();
   for group in parent.outside.groups.iter().chain(parent.profile.partial.iter()) {
@@ -455,7 +405,10 @@ pub(crate) fn outside_groups(
       fixed: parent.profile.fixed.clone(),
     });
   }
-  groups.into_iter().collect()
+  Outside {
+    variable,
+    groups: groups.into_iter().collect(),
+  }
 }
 
 // Insertions carry the child's resolved letters, deletions the parent's.

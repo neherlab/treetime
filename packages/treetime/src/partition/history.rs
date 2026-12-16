@@ -9,6 +9,7 @@ use crate::seq::indel::InDel;
 use crate::seq::mutation::Sub;
 use eyre::{Report, WrapErr};
 pub(crate) use output::{stream_preorder, tip_observations};
+use std::borrow::Cow;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule::GraphSchedule;
@@ -92,35 +93,18 @@ impl<'a> History<'a> {
     }
   }
 
-  pub(crate) fn path(
-    self,
-    schedule: &GraphSchedule<'_>,
-    key: GraphNodeKey,
-  ) -> Result<(GraphNodeKey, Vec<EdgeEdits<'a>>), Report> {
-    let mut path = Vec::new();
-    let mut current = key;
-    while let Some((parent, edge)) = self
-      .inheritance()
-      .sole_parent(schedule, current)
-      .wrap_err_with(|| format!("When reconstructing the sequence of node {key}"))?
-    {
-      path.push(self.edge(edge)?);
-      current = parent;
-    }
-    path.reverse();
-    Ok((current, path))
+  fn path(self, schedule: &GraphSchedule<'_>, key: GraphNodeKey) -> Result<EditPath<'a>, Report> {
+    EditPath::new(self.inheritance(), schedule, key, |_, edge| self.edge(edge))
   }
 
   pub(crate) fn sequence(self, schedule: &GraphSchedule<'_>, key: GraphNodeKey, impute: bool) -> Result<Seq, Report> {
-    let (root, path) = self.path(schedule, key)?;
+    let path = self.path(schedule, key)?;
+    let root = path.root;
     #[cfg(test)]
-    if !path.is_empty() {
+    if key != root {
       DESCENDANT_SEQUENCES.set(DESCENDANT_SEQUENCES.get() + 1);
     }
-    let mut seq = self.root(root);
-    for edge in path {
-      edge.apply(&mut seq);
-    }
+    let mut seq = path.replay(self.root(root));
     if self.inheritance().children(schedule, key).next().is_none() {
       self.finish_leaf(root, key, &mut seq, impute);
     }
@@ -148,6 +132,55 @@ impl<'a> History<'a> {
   }
 }
 
+pub(crate) struct EditPath<'a> {
+  root: GraphNodeKey,
+  edits: Vec<EdgeEdits<'a>>,
+}
+
+impl<'a> EditPath<'a> {
+  pub(crate) fn new(
+    inheritance: &Inheritance,
+    schedule: &GraphSchedule<'_>,
+    key: GraphNodeKey,
+    edge: impl Fn(GraphNodeKey, GraphEdgeKey) -> Result<EdgeEdits<'a>, Report>,
+  ) -> Result<Self, Report> {
+    let mut edits = Vec::new();
+    let mut current = key;
+    while let Some((parent, id)) = inheritance
+      .sole_parent(schedule, current)
+      .wrap_err_with(|| format!("When reconstructing the sequence of node {key}"))?
+    {
+      let edit = edge(current, id)?;
+      if !edit.subs.is_empty() || !edit.indels.is_empty() {
+        edits.push(edit);
+      }
+      current = parent;
+    }
+    edits.reverse();
+    Ok(Self { root: current, edits })
+  }
+
+  pub(crate) fn replay(&self, mut sequence: Seq) -> Seq {
+    for edit in &self.edits {
+      edit.apply(&mut sequence);
+    }
+    sequence
+  }
+
+  fn window<'s>(&self, root: &'s Seq, start: usize, end: usize) -> Cow<'s, [AsciiChar]> {
+    let mut letters = Cow::Borrowed(&root[start..end]);
+    for edit in &self.edits {
+      let first = edit.subs.partition_point(|s| s.pos() < start);
+      if edit.subs.get(first).is_some_and(|s| s.pos() < end)
+        || edit.indels.iter().any(|i| i.range.0 < end && i.range.1 > start)
+      {
+        edit.apply_window(start, letters.to_mut(), first);
+      }
+    }
+    letters
+  }
+}
+
 struct Observations<'a> {
   fitch: &'a FitchSeqDistribution,
   unknown: &'a [(usize, usize)],
@@ -170,17 +203,12 @@ impl<'a> EdgeEdits<'a> {
   }
 
   pub(crate) fn apply(&self, sequence: &mut Seq) {
-    self.apply_window(0, sequence.as_mut_slice());
+    self.apply_window(0, sequence.as_mut_slice(), 0);
   }
 
   /// Apply only the part of the edits intersecting a requested output range.
-  pub(super) fn apply_window(&self, offset: usize, letters: &mut [AsciiChar]) {
+  fn apply_window(&self, offset: usize, letters: &mut [AsciiChar], first: usize) {
     let end = offset + letters.len();
-    let first = if offset == 0 {
-      0
-    } else {
-      self.subs.partition_point(|s| s.pos() < offset)
-    };
     for sub in &self.subs[first..] {
       if sub.pos() >= end {
         break;

@@ -5,7 +5,7 @@ use crate::make_internal_report;
 use crate::optimize::dispatch::optimal_branch_length;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, CandidateSites, SiteSlot};
-use crate::partition::marginal::sparse::forward::{outside_groups, outside_variables};
+use crate::partition::marginal::sparse::forward::outside_at_missing;
 use crate::partition::marginal::sparse::message::{
   Factor, GroupSpec, combine_messages, group_specs, normalize_1d_inplace,
 };
@@ -356,10 +356,12 @@ pub(crate) fn outside_message(
   let no_data = &reconstruction.edges.backward[&edge].child_no_data;
   let parent = &reconstruction.node_states[&parent];
   let message = &forward.msg_to_child;
-  let fill = outside_variables(parent, no_data, |pos| message.variable.contains_key(pos));
-  let groups = outside_groups(parent, no_data, message.variable.keys().copied());
+  if no_data.is_empty() {
+    return Ok(message.clone());
+  }
+  let outside = outside_at_missing(parent, no_data, &message.variable);
   let mut variable = message.variable.clone();
-  variable.merge(fill);
+  variable.merge(outside.variable);
   Ok(SparseSeqDistribution {
     variable,
     partial: message
@@ -372,9 +374,10 @@ pub(crate) fn outside_message(
           fixed: group.fixed.clone(),
         })
       })
-      .chain(groups.iter().cloned())
+      .chain(outside.groups.iter().cloned())
       .collect(),
-    ..message.clone()
+    fixed: message.fixed.clone(),
+    log_lh: message.log_lh,
   })
 }
 

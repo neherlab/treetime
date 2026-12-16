@@ -505,12 +505,19 @@ pub struct FitchSeqDistribution {
 }
 
 impl FitchSeqDistribution {
+  pub(crate) fn ambiguous_calls<'a>(&'a self, alphabet: &'a Alphabet) -> impl Iterator<Item = (usize, AsciiChar)> + 'a {
+    self
+      .variable
+      .iter()
+      .map(|(&pos, &set)| (pos, alphabet.set_to_char(set)))
+  }
+
   pub(crate) fn restore_observations(&self, sequence: &mut Seq, unknown: &[(usize, usize)], alphabet: &Alphabet) {
     for &(start, end) in unknown {
       sequence[start..end].fill(alphabet.unknown());
     }
-    for (&pos, &states) in &self.variable {
-      sequence[pos] = alphabet.set_to_char(states);
+    for (pos, symbol) in self.ambiguous_calls(alphabet) {
+      sequence[pos] = symbol;
     }
   }
 }

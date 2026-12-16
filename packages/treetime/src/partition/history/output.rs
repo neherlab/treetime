@@ -77,16 +77,11 @@ impl History<'_> {
         let leaf = inheritance.children(&schedule, child).next().is_none();
         let mut path = None;
         let calls = reporting.calls(child, leaf, &edge, |start, end| {
-          if path.is_none() {
-            path = Some(self.path(&schedule, parent)?.1);
-          }
-          let mut letters = Cow::Borrowed(&root_sequence[start..end]);
-          for edit in path.as_deref().unwrap_or_default() {
-            if !edit.subs.is_empty() || !edit.indels.is_empty() {
-              edit.apply_window(start, letters.to_mut());
-            }
-          }
-          Ok(letters)
+          let path = match &path {
+            Some(path) => path,
+            None => path.insert(self.path(&schedule, parent)?),
+          };
+          Ok(path.window(&root_sequence, start, end))
         })?;
         Ok((key, calls))
       })
@@ -252,9 +247,8 @@ impl Observations<'_> {
       .map(|&(start, end)| (start, end, None));
     let ambiguous = self
       .fitch
-      .variable
-      .iter()
-      .map(|(&pos, &states)| (pos, pos + 1, Some(alphabet.set_to_char(states))));
+      .ambiguous_calls(alphabet)
+      .map(|(pos, symbol)| (pos, pos + 1, Some(symbol)));
     let mut subs = edge.subs.iter().peekable();
     for (start, end, symbol) in ambiguous.merge_by(unknown, |a, b| a.0 < b.0) {
       while let Some(sub) = subs.next_if(|s| s.pos() < start) {
@@ -314,10 +308,8 @@ pub(crate) fn tip_observations(
       ..TipObservations::default()
     };
     for (i, (obs, &(history, impute))) in observations.iter().zip(histories).enumerate() {
-      for (&pos, &set) in &obs.fitch.variable {
-        tip
-          .ambiguous
-          .insert(layout.column(i, pos)?, history.alphabet().set_to_char(set));
+      for (pos, symbol) in obs.fitch.ambiguous_calls(history.alphabet()) {
+        tip.ambiguous.insert(layout.column(i, pos)?, symbol);
       }
       if !impute
         && !obs.fitch.variable.is_empty()

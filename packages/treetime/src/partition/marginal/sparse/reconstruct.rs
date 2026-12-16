@@ -17,19 +17,20 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use treetime_primitives::{AsciiChar, Seq};
 
-pub(crate) fn parsimony_seq(seq: Seq, edge_obs: &SparseEdgeObs, node_obs: &SparseNodeObs, alphabet: &Alphabet) -> Seq {
-  mark_unknown(apply_edge_events(seq, edge_obs, alphabet), node_obs, alphabet)
+pub(crate) fn parsimony_seq(
+  mut seq: Seq,
+  edge_obs: &SparseEdgeObs,
+  node_obs: &SparseNodeObs,
+  alphabet: &Alphabet,
+) -> Seq {
+  EdgeEdits::fitch(edge_obs, alphabet).apply(&mut seq);
+  mark_unknown(seq, node_obs, alphabet)
 }
 
 pub(crate) fn mark_unknown(mut seq: Seq, node_obs: &SparseNodeObs, alphabet: &Alphabet) -> Seq {
   for &(start, end) in &node_obs.unknown {
     seq[start..end].fill(alphabet.unknown());
   }
-  seq
-}
-
-pub(crate) fn apply_edge_events(mut seq: Seq, edge_obs: &SparseEdgeObs, alphabet: &Alphabet) -> Seq {
-  EdgeEdits::fitch(edge_obs, alphabet).apply(&mut seq);
   seq
 }
 
@@ -210,13 +211,8 @@ impl LeafPosterior<'_> {
       .iter()
       .flat_map(|&(start, end)| start..end)
       .map(|pos| (pos, self.alphabet.unknown()));
-    let ambiguous = obs
-      .fitch
-      .variable
-      .iter()
-      .map(|(&pos, &set)| (pos, self.alphabet.set_to_char(set)));
     unknown
-      .chain(ambiguous)
+      .chain(obs.fitch.ambiguous_calls(self.alphabet))
       .filter_map(|(pos, observed)| {
         let posterior = self.at(observed, pos)?;
         threshold
