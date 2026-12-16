@@ -315,7 +315,7 @@ impl AlignmentLayout {
     }
   }
 
-  fn column(&self, partition: usize, local: usize) -> Result<usize, Report> {
+  pub(crate) fn column(&self, partition: usize, local: usize) -> Result<usize, Report> {
     match &self.columns {
       AlignmentColumns::Whole(whole) if local < whole.length => Ok(local),
       AlignmentColumns::Whole(whole) => Err(make_internal_report!(

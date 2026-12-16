@@ -1,26 +1,30 @@
 use crate::alphabet::alphabet::Alphabet;
-use crate::partition::marginal::posterior_states::{AmbiguityThreshold, most_likely_state};
+use crate::partition::history::EdgeEdits;
+use crate::partition::marginal::posterior_states::AmbiguityThreshold;
 use crate::partition::marginal::sample::{Resolve, resolve_profile};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::NodeSeq;
 use crate::partition::storage::sparse::{
-  FixedProfiles, SparseEdgeForward, SparseEdgeObs, SparseNodeObs, SparseNodeState, SparseSeqDistribution,
+  FixedProfiles, SparseEdgeForward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
 };
 use crate::seq::mutation::Sub;
 use crate::seq::overlay::SeqOverlay;
 use crate::seq::sink::AmbiguousSites;
 use eyre::Report;
 use itertools::Itertools;
-use ndarray::{Array1, aview1};
+use ndarray::{Array1, Array2, aview1};
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use treetime_graph::edge::GraphEdgeKey;
-use treetime_graph::key_map::{EdgeMap, NodeMap};
-use treetime_graph::node::GraphNodeKey;
 use treetime_primitives::{AsciiChar, Seq};
 
-pub(crate) fn parsimony_seq(seq: Seq, edge_obs: &SparseEdgeObs, node_obs: &SparseNodeObs, alphabet: &Alphabet) -> Seq {
-  mark_unknown(apply_edge_events(seq, edge_obs, alphabet), node_obs, alphabet)
+pub(crate) fn parsimony_seq(
+  mut seq: Seq,
+  edge_obs: &SparseEdgeObs,
+  node_obs: &SparseNodeObs,
+  alphabet: &Alphabet,
+) -> Seq {
+  EdgeEdits::fitch(edge_obs, alphabet).apply(&mut seq);
+  mark_unknown(seq, node_obs, alphabet)
 }
 
 pub(crate) fn mark_unknown(mut seq: Seq, node_obs: &SparseNodeObs, alphabet: &Alphabet) -> Seq {
@@ -30,21 +34,8 @@ pub(crate) fn mark_unknown(mut seq: Seq, node_obs: &SparseNodeObs, alphabet: &Al
   seq
 }
 
-pub(crate) fn apply_edge_events(mut seq: Seq, edge_obs: &SparseEdgeObs, alphabet: &Alphabet) -> Seq {
-  for sub in edge_obs.fitch_subs() {
-    seq[sub.pos()] = sub.qry();
-  }
-
-  for indel in &edge_obs.indels {
-    if indel.is_deletion() {
-      seq[indel.range.0..indel.range.1].fill(alphabet.gap());
-    } else {
-      seq[indel.range.0..indel.range.1].copy_from_slice(&indel.seq);
-    }
-  }
-  seq
-}
-
+/// A fixed profile shares a reference label, which need not be its mode.
+/// The usual identity mapping needs no traversal of the underlying sequence.
 pub(crate) fn fixed_map_changes(
   node: &SparseNodeState,
   sequence: &dyn NodeSeq,
@@ -132,32 +123,6 @@ fn variable_states<'a>(
     .map(move |(pos, posterior)| (pos, alphabet.char(resolve_profile(aview1(posterior.dis), resolve))))
 }
 
-pub(crate) fn reconstruct_leaf_sequence(
-  sequence: &Seq,
-  node_obs: &SparseNodeObs,
-  down: Option<&LeafDown<'_>>,
-  impute: bool,
-  alphabet: &Alphabet,
-) -> Seq {
-  let mut seq = sequence.clone();
-
-  for (&pos, states) in &node_obs.fitch.variable {
-    seq[pos] = alphabet.set_to_char(*states);
-  }
-
-  let (true, Some(down)) = (impute, down) else {
-    return seq;
-  };
-
-  let unknown_positions = node_obs.unknown.iter().flat_map(|&(start, end)| start..end);
-  let ambiguous_positions = node_obs.fitch.variable.keys().copied();
-  for pos in unknown_positions.chain(ambiguous_positions) {
-    seq[pos] = impute_state(seq[pos], pos, down, alphabet);
-  }
-
-  seq
-}
-
 pub(crate) fn internal_ambiguity(
   node: &SparseNodeState,
   sequence: &Seq,
@@ -207,110 +172,52 @@ pub(crate) fn internal_ambiguity(
   sites
 }
 
-pub(crate) fn leaf_ambiguity(
-  sequence: &Seq,
-  node_obs: &SparseNodeObs,
-  down: &LeafDown<'_>,
-  alphabet: &Alphabet,
-  threshold: AmbiguityThreshold,
-) -> AmbiguousSites {
-  let unknown_positions = node_obs.unknown.iter().flat_map(|&(start, end)| start..end);
-  let ambiguous_positions = node_obs.fitch.variable.keys().copied();
-  unknown_positions
-    .chain(ambiguous_positions)
-    .filter_map(|pos| {
-      let observed = node_obs
-        .fitch
+/// Only needed for explicit posterior queries. At unknown sites the subtree
+/// contributes no evidence, so propagate the parent's posterior directly.
+pub(crate) struct LeafPosterior<'a> {
+  pub(crate) edge: &'a SparseEdgeForward,
+  pub(crate) parent: &'a SparseNodeState,
+  pub(crate) parent_sequence: &'a Seq,
+  pub(crate) transition: Array2<f64>,
+  pub(crate) alphabet: &'a Alphabet,
+}
+
+impl LeafPosterior<'_> {
+  pub(crate) fn at(&self, observed: AsciiChar, pos: usize) -> Option<Array1<f64>> {
+    let state = self.parent_sequence[pos];
+    let message = &self.edge.msg_to_child;
+    let distribution = if observed == self.alphabet.unknown() {
+      self.parent.posterior_at(pos, state)?.dis
+    } else {
+      message
         .variable
-        .get(&pos)
-        .map_or(sequence[pos], |&states| alphabet.set_to_char(states));
-      let posterior = down.posterior(observed, pos, alphabet)?;
-      threshold.ambiguity_char(&posterior, alphabet).map(|code| (pos, code))
-    })
-    .collect()
-}
-
-pub(crate) fn impute_state(observed: AsciiChar, pos: usize, down: &LeafDown<'_>, alphabet: &Alphabet) -> AsciiChar {
-  if observed == alphabet.unknown() && down.parent_sequence[pos] == alphabet.gap() {
-    return alphabet.gap();
-  }
-  imputed_mode(observed, down.posterior(observed, pos, alphabet), alphabet)
-}
-
-pub(crate) fn imputed_mode(observed: AsciiChar, posterior: Option<Array1<f64>>, alphabet: &Alphabet) -> AsciiChar {
-  posterior
-    .and_then(|posterior| most_likely_state(&posterior))
-    .map_or(observed, |idx| alphabet.char(idx))
-}
-
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct LeafDowns<'a> {
-  pub(crate) forward: &'a EdgeMap<SparseEdgeForward>,
-  pub(crate) node_states: &'a NodeMap<SparseNodeState>,
-}
-
-impl<'a> LeafDowns<'a> {
-  pub(crate) fn down<'s>(
-    self,
-    (edge_key, leaf_key): (GraphEdgeKey, GraphNodeKey),
-    parent_sequence: &'s Seq,
-  ) -> LeafDown<'s>
-  where
-    'a: 's,
-  {
-    LeafDown {
-      down: &self.forward[&edge_key].msg_from_parent,
-      leaf: &self.node_states[&leaf_key],
-      parent_sequence,
+        .get(pos)
+        .map(|v| v.dis)
+        .or_else(|| message.fixed_at(pos, state).map(|fixed| fixed.dis.as_slice()))?
+    };
+    let mut posterior = self.transition.dot(&aview1(distribution));
+    posterior *= self.alphabet.get_profile(observed).ok()?;
+    let total = posterior.sum();
+    if total > 0.0 && total.is_finite() {
+      posterior /= total;
     }
+    Some(posterior)
   }
-}
 
-pub(crate) struct LeafDown<'a> {
-  down: &'a SparseSeqDistribution,
-  leaf: &'a SparseNodeState,
-  parent_sequence: &'a Seq,
-}
-
-impl LeafDown<'_> {
-  pub(crate) fn posterior(&self, observed: AsciiChar, pos: usize, alphabet: &Alphabet) -> Option<Array1<f64>> {
-    leaf_posterior(
-      observed,
-      pos,
-      (self.down, self.leaf),
-      self.parent_sequence[pos],
-      alphabet,
-    )
+  pub(crate) fn ambiguity(&self, obs: &SparseNodeObs, threshold: AmbiguityThreshold) -> AmbiguousSites {
+    let unknown = obs
+      .unknown
+      .iter()
+      .flat_map(|&(start, end)| start..end)
+      .map(|pos| (pos, self.alphabet.unknown()));
+    unknown
+      .chain(obs.fitch.ambiguous_calls(self.alphabet))
+      .filter_map(|(pos, observed)| {
+        let posterior = self.at(observed, pos)?;
+        threshold
+          .ambiguity_char(&posterior, self.alphabet)
+          .map(|code| (pos, code))
+      })
+      .collect()
   }
-}
-
-#[cfg_attr(
-  dylint_lib = "custom",
-  expect(
-    error_dropped_by_pattern,
-    reason = "a character without a profile in the alphabet has no posterior, so imputation keeps the observed character"
-  )
-)]
-pub(crate) fn leaf_posterior(
-  observed: AsciiChar,
-  pos: usize,
-  (down, leaf): (&SparseSeqDistribution, &SparseNodeState),
-  parent_state: AsciiChar,
-  alphabet: &Alphabet,
-) -> Option<Array1<f64>> {
-  let from_parent = down
-    .variable
-    .get(pos)
-    .or_else(|| leaf.outside.at(pos, parent_state))
-    .map(|var| var.dis)
-    .or_else(|| down.fixed_at(pos, parent_state).map(|fixed| fixed.dis.as_slice()))?;
-  let Ok(mask) = alphabet.get_profile(observed) else {
-    return None;
-  };
-  let mut posterior = &aview1(from_parent) * mask;
-  let total = posterior.sum();
-  if total > 0.0 && total.is_finite() {
-    posterior /= total;
-  }
-  Some(posterior)
 }

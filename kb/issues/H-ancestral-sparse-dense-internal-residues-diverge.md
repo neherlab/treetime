@@ -1,5 +1,8 @@
 # Sparse and dense marginal reconstruction disagree on some internal-node residues
 
+> [!WARNING]
+> **Needs review.** These comparisons predate the [resolved history](../reports/sparse-resolved-history.md) and the use of inferred letters for indel output. Repeat both comparisons on the current revision. At each differing internal site first check for residue evidence below the node. Where none exists, sparse reconstruction inherits the resolved parent letter even if propagation alone would change the marginal mode. Compare profiles separately from emitted letters there. At sites with data, trace any unexplained differences as described below.
+
 ## Symptom
 
 For the same tree and alignment, the sparse and dense marginal backends reconstruct different residues at a few positions of internal nodes. On the example datasets, every known difference lies at a position or in a stretch where many leaves carry gaps or unknown characters, but gaps and unknown characters are not necessary: the two-leaf reproduction below has neither.
@@ -16,7 +19,7 @@ On `data/sc2/2844`, 0-based position 43 is `T` in sparse and `C` in dense on 40 
 
 The sparse backend also writes indel content that differs from dense (`homoplasy` on `data/rsv/a/20`). That difference has a separate cause, the Fitch states as the source of the indel content: [M-ancestral-sparse-indel-content-from-fitch-states.md](M-ancestral-sparse-indel-content-from-fitch-states.md).
 
-## Root cause
+## Root cause before the profile comparison changed
 
 The sparse forward pass replaces the posterior of a non-root node by the shared profile of the node's Fitch state, also when the posterior peaks at another state. The marginal sequence then keeps the Fitch state at that position.
 
@@ -76,9 +79,9 @@ Compare `ancestral.sequences.fasta` of the two runs position by position.
 - The forward pass folded a variable position into the shared profile of its state when its posterior peak exceeded 1 - 1e-4. The relative fold of [kb/decisions/sparse-fold-relative-tolerance.md](../decisions/sparse-fold-relative-tolerance.md) replaced this rule; the residues have not been compared again since
 - The sparse messages of gapped data (the node identity now holds on gapped data): position 43 of `data/sc2/2844` lies in the 5' region where many leaves carry unknown characters
 
-## Fix approach
+## Check the remaining differences
 
-The fix is the fix of the forward fold in [M-sparse-non-root-posterior-folds-sites-where-a-child-disagrees.md](M-sparse-non-root-posterior-folds-sites-where-a-child-disagrees.md). Validation: the two-leaf and three-leaf cases give `G` at `P` in sparse mode, and `data/sc2/2844` gives the same internal sequences in both representations.
+Repeat the comparisons with the [relative profile comparison](../decisions/sparse-fold-relative-tolerance.md) and the [resolved history](../reports/sparse-resolved-history.md). The results above describe the threshold rule.
 
 ## Related issues
 

@@ -1,13 +1,10 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::cancel::Cancel;
 use crate::gtr::gtr::GTR;
-use crate::partition::marginal::posterior_states::AmbiguityThreshold;
 use crate::partition::marginal::sample::{Resolve, SampleMode};
 use crate::partition::marginal::sequences::sample_internal_sequences;
 use crate::partition::marginal::shared::update::{MarginalBackward, MarginalEdges, MarginalForward, MarginalPasses};
-use crate::partition::marginal::sparse::reconstruct::{
-  LeafDowns, internal_ambiguity, leaf_ambiguity, map_seq, map_seq_overlay, map_seq_sampled, reconstruct_leaf_sequence,
-};
+use crate::partition::marginal::sparse::reconstruct::{map_seq, map_seq_overlay, map_seq_sampled};
 use crate::partition::marginal::sparse::sequences::fitch_sequence;
 use crate::partition::marginal::sparse::{backward, forward};
 use crate::partition::optimize::contribution::OptimizationContribution;
@@ -16,9 +13,8 @@ use crate::partition::storage::sparse::{
 };
 use crate::seq::mutation::{Mutation, MutationTrack, Sub, combine_edge_mutations};
 use crate::seq::overlay::SeqOverlay;
-use crate::seq::sink::AmbiguousSites;
 use crate::{make_error, make_internal_report};
-use eyre::{Report, WrapErr};
+use eyre::Report;
 use std::collections::BTreeSet;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
@@ -38,7 +34,6 @@ pub struct PartitionMarginalSparse {
   pub root_sequence: Seq,
   pub obs_nodes: NodeMap<SparseNodeObs>,
   pub obs_edges: EdgeMap<SparseEdgeObs>,
-  pub impute_missing_data: bool,
   pub inheritance: Inheritance,
 }
 
@@ -46,14 +41,6 @@ impl PartitionMarginalSparse {
   #[must_use]
   pub(crate) fn with_total_length(self, total_length: usize) -> Self {
     Self { total_length, ..self }
-  }
-
-  #[must_use]
-  pub(crate) fn with_imputation(self, impute_missing_data: bool) -> Self {
-    Self {
-      impute_missing_data,
-      ..self
-    }
   }
 
   pub(crate) fn edge_subs(&self, estimates: &EdgeMap<Vec<Sub>>, edge_key: GraphEdgeKey) -> Result<Vec<Sub>, Report> {
@@ -172,82 +159,6 @@ impl PartitionMarginalSparse {
     }
     Err(make_internal_report!(
       "Node {node_key} is new after a topology change, but no ancestor carries a sequence observation"
-    ))
-  }
-
-  pub(crate) fn node_sequence(
-    &self,
-    graph: &Graph,
-    node_states: &NodeMap<SparseNodeState>,
-    downs: LeafDowns<'_>,
-    impute: bool,
-    node_key: GraphNodeKey,
-  ) -> Result<Seq, Report> {
-    let node_data = &node_states[&node_key];
-    let schedule = GraphSchedule::new(graph)?;
-    let is_leaf = graph
-      .get_node(node_key)
-      .ok_or_else(|| make_internal_report!("Node {node_key} not found while reconstructing its sequence"))?
-      .is_leaf();
-    if !is_leaf {
-      let sequence = fitch_sequence(self, &schedule, node_key)?;
-      return Ok(map_seq(node_data, &sequence, &self.alphabet));
-    }
-    let parent = self
-      .inheritance
-      .sole_parent(&schedule, node_key)
-      .wrap_err_with(|| format!("When reconstructing the sequence of node {node_key}"))?;
-    let sequence = fitch_sequence(self, &schedule, node_key)?;
-    let parent_sequence = match (impute, parent) {
-      (true, Some((parent_key, _))) => Some(fitch_sequence(self, &schedule, parent_key)?),
-      _ => None,
-    };
-    let down = parent
-      .zip(parent_sequence.as_deref())
-      .map(|((_, edge_key), parent_sequence)| downs.down((edge_key, node_key), parent_sequence));
-    Ok(reconstruct_leaf_sequence(
-      &sequence,
-      &self.obs_nodes[&node_key],
-      down.as_ref(),
-      impute,
-      &self.alphabet,
-    ))
-  }
-
-  pub(crate) fn node_ambiguity(
-    &self,
-    graph: &Graph,
-    node_states: &NodeMap<SparseNodeState>,
-    downs: LeafDowns<'_>,
-    impute: bool,
-    node_key: GraphNodeKey,
-    threshold: AmbiguityThreshold,
-  ) -> Result<AmbiguousSites, Report> {
-    let node_data = &node_states[&node_key];
-    let schedule = GraphSchedule::new(graph)?;
-    let is_leaf = graph
-      .get_node(node_key)
-      .ok_or_else(|| make_internal_report!("Node {node_key} not found while reporting its ambiguous sites"))?
-      .is_leaf();
-    if !is_leaf {
-      let sequence = fitch_sequence(self, &schedule, node_key)?;
-      return Ok(internal_ambiguity(node_data, &sequence, &self.alphabet, threshold));
-    }
-    let parent = self
-      .inheritance
-      .sole_parent(&schedule, node_key)
-      .wrap_err_with(|| format!("When reporting the ambiguous sites of node {node_key}"))?;
-    let (true, Some((parent_key, edge_key))) = (impute, parent) else {
-      return Ok(AmbiguousSites::new());
-    };
-    let sequence = fitch_sequence(self, &schedule, node_key)?;
-    let parent_sequence = fitch_sequence(self, &schedule, parent_key)?;
-    Ok(leaf_ambiguity(
-      &sequence,
-      &self.obs_nodes[&node_key],
-      &downs.down((edge_key, node_key), &parent_sequence),
-      &self.alphabet,
-      threshold,
     ))
   }
 

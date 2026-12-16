@@ -5,8 +5,8 @@ mod tests {
   use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::partition::fitch::passes::create_fitch_partition;
+  use crate::partition::marginal::reconstruction::{ReconstructionRef, SparseReconstruction};
   use crate::partition::marginal::shared::update::{MarginalPasses, MarginalUpdate};
-  use crate::partition::marginal::sparse::reconstruct::LeafDowns;
   use crate::test_utils::find_node_key_by_name;
   use crate::test_utils::leaf_seq_inputs;
   use eyre::Report;
@@ -42,16 +42,14 @@ mod tests {
     let c_key = find_node_key_by_name(&graph, &names, "C").expect("leaf C must exist");
     graph.add_edge(x_key, c_key)?;
 
-    let result = partition.node_sequence(
-      &graph,
-      &node_states,
-      LeafDowns {
-        forward: &edges.forward,
-        node_states: &node_states,
-      },
-      false,
-      c_key,
-    );
+    let reconstruction = SparseReconstruction {
+      partition,
+      node_states,
+      edges,
+      gtr: jc69(JC69Params::default())?,
+      layout: None,
+    };
+    let result = ReconstructionRef::Sparse(&reconstruction).node_sequence(&graph, false, c_key);
 
     assert_error!(
       result,

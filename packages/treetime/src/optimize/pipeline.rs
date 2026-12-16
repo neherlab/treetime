@@ -354,6 +354,7 @@ pub(crate) fn optimize_results(
         mutations,
         |member, edge_key| members[member].edge_indels(edge_key),
         &track,
+        None,
       )?;
       Ok(AlignmentOutcome {
         alignment: group.alignment(),

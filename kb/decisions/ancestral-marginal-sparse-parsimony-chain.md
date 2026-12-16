@@ -1,4 +1,4 @@
-# The sparse stored sequence is the parsimony chain
+# Keep the parsimony reference separate from inferred sequences
 
 This document records two correctness fixes in the v1 sparse marginal ancestral reconstruction and the representation choice that resolves both. They affect internal-node sequences emitted by `treetime ancestral --method-anc=marginal` and `treetime timetree` under the default sparse backend. Posteriors, log-likelihoods, and the dense backend are unchanged.
 
@@ -6,7 +6,7 @@ This is the internal-node counterpart of the tip corruption recorded in [Margina
 
 ## Background
 
-The sparse backend does not store a posterior at every position. `fn combine_messages()` (`packages/treetime/src/partition/marginal/sparse/message.rs`) keeps an explicit distribution only for positions whose profile differs from the shared per-character `fixed` vector of their parsimony state; a position within a relative tolerance of that vector is dropped from `profile.variable` and represented by it ([kb/decisions/sparse-fold-relative-tolerance.md](sparse-fold-relative-tolerance.md); before, the rule was a posterior peak above 1 - 1e-4 in the forward pass and 1 - 1e-15 in the backward pass with all incoming messages agreeing).
+The [sparse representation](sequence-representation-dense-sparse.md) gives each site a parsimony reference and a probability profile. The profile may be explicit or shared with sites that have the same reference and child factors. The [relative folding rule](sparse-fold-relative-tolerance.md) controls when a shared vector can represent a site.
 
 Reconstruction used to rebuild each node's sequence by cloning the parent's _reconstructed_ sequence, applying the parsimony substitutions and indels on the edge, and overwriting the positions the node still held in `profile.variable`. Positions absent from `variable` were taken from the parent unchanged.
 
@@ -38,28 +38,19 @@ Parsimony reconstruction and `--representation dense` were never affected by eit
 
 ## Decision
 
-`SparseSeqInfo::sequence` always holds the **parsimony sequence**: the root sequence with each edge's Fitch substitutions and indels applied, masked by the node's own missing data. `parsimony_seq` (`packages/treetime/src/partition/marginal/sparse/reconstruct.rs:23`) builds it once in the marginal forward pass, and nothing rewrites it afterwards.
+Keep the Fitch history independent of posterior estimates. The original fix stored a parsimony sequence at each node. The current sparse marginal partition stores one root sequence and the Fitch edits on the edges. [PathStates](../../packages/treetime/src/partition/marginal/sparse/path_states.rs) supplies reference letters during inference. [Fitch replay](../../packages/treetime/src/partition/marginal/sparse/sequences.rs) reconstructs a requested sequence.
 
-The MAP sequence is a derived view: `map_seq` (`reconstruct.rs:50`) takes the parsimony sequence and resolves each position in `profile.variable` from its posterior. Positions absent from `variable` resolved to a single state during message combination, and that state is by construction the parsimony state, so taking them from the chain is exact.
+A site can leave the explicit list while its shared profile still favours a letter different from the reference. [Reconstruction](../../packages/treetime/src/partition/marginal/sparse/reconstruct.rs) combines explicit calls with the fixed-profile corrections in `SparseNodeState::map_changes`. Neither changes the Fitch composition.
 
-Both defects follow from the separation rather than being patched:
+When a child has data, compare its inferred state with its parent's inferred state. If the parent favours T and the child returns to the shared C profile, the resolved history must include the change back to C even if the Fitch edge has no substitution. Where the child subtree has no data, inherit the resolved parent residue wherever present. Preserve inherited deletions until an insertion restores a residue.
 
-- The chain never carries a MAP state, so a node whose argmax disagrees with Fitch has nothing to propagate.
-- A variable position whose parsimony character is already a gap is skipped, which covers the node's full inherited gap set rather than just its own edge's deletions.
+[Sequence output](../algo/ancestral.md#sparse-derivation) can copy the resolved parent and apply the resolved edge edits. The original bug arose from applying Fitch edits to a resolved parent. Keep each root with its own set of edits. Restore leaf observations according to the imputation options at output. Posterior draws follow the sampling path.
 
-Two things are not derivable and are recorded in `SparseNodePartition::emitted` (`packages/treetime/src/partition/storage/sparse.rs:21`) so that every output path reports the same sequence: a `--sample-from-profile` draw, which is random and cannot be recomputed, and a tip, whose observed ambiguity and optional imputation depend on flags. Under the defaults, tips aside, nothing is stored and every accessor derives.
+## Numerical impact of the original fix
 
-`seq.composition` is likewise no longer rewritten at output time. It describes the stored parsimony sequence, which is the accounting both `combine_messages` (which subtracts one count per variable position, keyed by that position's parsimony state) and `infer_gtr` (which pairs the counts with the edges' Fitch substitutions) assume.
+Internal-node sequences change at two classes of position: where an ancestor's most likely state deviates from parsimony and the node itself resolved the position, and where a node inherited a deletion. The corrected edge substitutions reconstruct each child from its resolved parent. Posteriors, the marginal log-likelihood, the inferred GTR, tip sequences, and the dense backend are unchanged.
 
-### Consequence for accessors
-
-Because the stored sequence is no longer the emitted one, every reader must go through an accessor that resolves it. There are two `node_sequence` methods - `PartitionBranchOps::node_sequence` and `AugurNodeDataJsonAncestralPartition::node_sequence` (`packages/treetime/src/partition/io/augur.rs:72`) - and both must derive. Reading the field directly emits parsimony states into the node-data JSON while the reconstructed FASTA carries MAP states.
-
-## Numerical impact
-
-Internal-node sequences change at two classes of position: where an ancestor's most likely state deviates from parsimony and the node itself resolved the position, and where a node inherited a deletion. Per-edge `ml_subs` follow, since they are derived from the corrected sequences, and the `parent + mutations == child` invariant continues to hold. Posteriors, the marginal log-likelihood, the inferred GTR, tip sequences, and the dense backend are unchanged.
-
-Sparse and dense now agree byte-for-byte on the 676-tip dataset at 1000, 1500, 3000, and the full 29903 columns (950 nodes each). On `data/sc2/5100` the two backends place every gap and unknown character at the same positions since [kb/decisions/ancestral-dense-gap-rule-observed-leaf-gaps.md](ancestral-dense-gap-rule-observed-leaf-gaps.md); the remaining differences in reconstructed residues are tracked in [kb/issues/H-ancestral-sparse-dense-internal-residues-diverge.md](../issues/H-ancestral-sparse-dense-internal-residues-diverge.md).
+At the time of the fix, sparse and dense agreed byte-for-byte on the 676-tip dataset at 1000, 1500, 3000, and the full 29903 columns (950 nodes each). On `data/sc2/5100` the two backends place every gap and unknown character at the same positions since [kb/decisions/ancestral-dense-gap-rule-observed-leaf-gaps.md](ancestral-dense-gap-rule-observed-leaf-gaps.md); the remaining differences in reconstructed residues are tracked in [kb/issues/H-ancestral-sparse-dense-internal-residues-diverge.md](../issues/H-ancestral-sparse-dense-internal-residues-diverge.md).
 
 ## Test coverage
 

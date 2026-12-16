@@ -5,7 +5,7 @@ use crate::partition::marginal::shared::normalize::divide_out_value;
 use crate::partition::marginal::sparse::candidate_sites::CandidateSites;
 use crate::partition::marginal::sparse::path_states::NodeSeq;
 use crate::partition::storage::sparse::{
-  FixedProfiles, INLINE_STATES, PartialGroup, PartialGroups, SiteProfile, SparseSeqDistribution,
+  FixedProfiles, INLINE_STATES, Outside, PartialGroup, PartialGroups, SiteProfile, SparseSeqDistribution,
 };
 use crate::partition::storage::var_pos_map::VarPosMap;
 use crate::seq::composition::Composition;
@@ -143,7 +143,7 @@ pub(crate) fn combine_messages(
     }
     if keep {
       partial.push(PartialGroup {
-        ranges: spec.ranges,
+        ranges: spec.ranges.into(),
         fixed,
       });
     }
@@ -242,7 +242,10 @@ pub(crate) fn group_specs<'a>(
   debug_assert_eq!(messages.len(), missing.len());
   let mut events = Vec::new();
   for (index, (message, ranges)) in izip!(messages, missing).enumerate() {
-    for &(start, end) in ranges.iter().chain(message.partial.iter().flat_map(|g| &g.ranges)) {
+    for &(start, end) in ranges
+      .iter()
+      .chain(message.partial.iter().flat_map(|g| g.ranges.iter()))
+    {
       events.extend([(start, index), (end, index)]);
     }
   }
@@ -303,33 +306,29 @@ pub(crate) fn group_specs<'a>(
 }
 
 pub(crate) fn propagate_raw(exp_qt: &Array2<f64>, seq_dis: &SparseSeqDistribution) -> SparseSeqDistribution {
-  let n_states = exp_qt.nrows();
-  let mut message = SparseSeqDistribution {
-    variable: VarPosMap::with_capacity(seq_dis.variable.len()),
-    fixed: FixedProfiles::default(),
+  SparseSeqDistribution {
+    variable: propagate_variables(exp_qt, &seq_dis.variable),
+    fixed: seq_dis.fixed.map_dis(|dis| propagate_site(exp_qt, dis)),
     log_lh: seq_dis.log_lh,
-    partial: seq_dis
-      .partial
-      .iter()
-      .map(|group| PartialGroup {
-        ranges: group.ranges.clone(),
-        fixed: group.fixed.map_dis(|dis| propagate_site(exp_qt, dis)),
-      })
-      .collect(),
-  };
-  for (pos, var) in &seq_dis.variable {
-    message
-      .variable
-      .insert_with(*pos, var.state, n_states, |row| propagate_into(exp_qt, var.dis, row));
+    partial: seq_dis.partial.map_dis(|dis| propagate_site(exp_qt, dis)),
   }
+}
 
-  for fixed in seq_dis.fixed.iter() {
-    message
-      .fixed
-      .insert(fixed.state, fixed.count, propagate_site(exp_qt, &fixed.dis));
+pub(super) fn propagate_outside(transition: &Array2<f64>, outside: &Outside) -> Outside {
+  Outside {
+    variable: propagate_variables(transition, &outside.variable),
+    groups: outside.groups.map_dis(|dis| propagate_site(transition, dis)),
   }
+}
 
-  message
+fn propagate_variables(exp_qt: &Array2<f64>, variables: &VarPosMap) -> VarPosMap {
+  let mut result = VarPosMap::with_capacity(variables.len());
+  for (pos, var) in variables {
+    result.insert_with(*pos, var.state, exp_qt.nrows(), |row| {
+      propagate_into(exp_qt, var.dis, row);
+    });
+  }
+  result
 }
 
 pub(crate) fn divide_out_site(profile: &[f64], message: &[f64]) -> SiteProfile {

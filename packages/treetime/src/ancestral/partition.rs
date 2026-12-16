@@ -3,6 +3,7 @@ use crate::error::OperationError;
 use crate::gtr::gtr::GTR;
 use crate::partition::alignment_sequences::PartitionSequences;
 use crate::partition::fitch::partition::PartitionFitch;
+use crate::partition::history::History;
 use crate::partition::marginal::posterior_states::AmbiguityThreshold;
 use crate::partition::marginal::reconstruction::MarginalReconstruction;
 use crate::seq::indel::InDel;
@@ -13,6 +14,7 @@ use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::NodeMap;
 use treetime_graph::node::GraphNodeKey;
+use treetime_graph::schedule::GraphSchedule;
 use treetime_graph::scope::Inheritance;
 use treetime_primitives::{LogLh, Seq};
 
@@ -21,7 +23,10 @@ use treetime_primitives::{LogLh, Seq};
   reason = "a run holds one value per alignment file, a handful at most, so boxing the large variant saves no meaningful memory"
 )]
 pub(crate) enum AncestralPartition {
-  Fitch(PartitionFitch),
+  Fitch {
+    partition: PartitionFitch,
+    impute: bool,
+  },
   Marginal {
     reconstruction: MarginalReconstruction,
     sampled: NodeMap<Seq>,
@@ -32,30 +37,42 @@ pub(crate) enum AncestralPartition {
 impl AncestralPartition {
   pub(crate) fn gtr(&self) -> Option<&GTR> {
     match self {
-      Self::Fitch(_) => None,
+      Self::Fitch { .. } => None,
       Self::Marginal { reconstruction, .. } => Some(reconstruction.gtr()),
     }
   }
 
   pub(crate) fn log_lh(&self, graph: &Graph) -> Result<Option<LogLh>, Report> {
     match self {
-      Self::Fitch(_) => Ok(None),
+      Self::Fitch { .. } => Ok(None),
       Self::Marginal { reconstruction, .. } => reconstruction.graph_log_lh(graph).map(Some),
     }
   }
 }
 
 impl PartitionSequences for AncestralPartition {
+  fn history(&self) -> Option<(History<'_>, bool)> {
+    match self {
+      Self::Fitch { partition, impute } => Some((History::Fitch(partition), *impute)),
+      Self::Marginal {
+        reconstruction: MarginalReconstruction::Sparse(part),
+        sampled,
+        impute,
+      } if sampled.is_empty() => Some((History::Marginal(part), *impute)),
+      Self::Marginal { .. } => None,
+    }
+  }
+
   fn inheritance(&self) -> &Inheritance {
     match self {
-      Self::Fitch(partition) => &partition.inheritance,
+      Self::Fitch { partition, .. } => &partition.inheritance,
       Self::Marginal { reconstruction, .. } => reconstruction.view().inheritance(),
     }
   }
 
   fn alphabet(&self) -> &Alphabet {
     match self {
-      Self::Fitch(partition) => &partition.alphabet,
+      Self::Fitch { partition, .. } => &partition.alphabet,
       Self::Marginal { reconstruction, .. } => reconstruction.alphabet(),
     }
   }
@@ -68,6 +85,9 @@ impl PartitionSequences for AncestralPartition {
     report_unknown: bool,
     sink: Option<SeqStream<'_>>,
   ) -> Result<SequenceMutations, OperationError> {
+    if let Self::Fitch { partition, impute } = self {
+      return History::Fitch(partition).stream(graph, *impute, track, include_leaves, report_unknown, sink);
+    }
     if let Self::Marginal {
       reconstruction,
       sampled,
@@ -103,13 +123,15 @@ impl PartitionSequences for AncestralPartition {
         sampled,
         impute,
       } if !sampled.contains_key(node_key) => reconstruction.node_ambiguity(graph, *impute, node_key, threshold),
-      Self::Fitch(_) | Self::Marginal { .. } => Ok(AmbiguousSites::new()),
+      Self::Fitch { .. } | Self::Marginal { .. } => Ok(AmbiguousSites::new()),
     }
   }
 
   fn node_sequence(&self, graph: &Graph, node_key: GraphNodeKey) -> Result<Seq, Report> {
     match self {
-      Self::Fitch(partition) => Ok(partition.node_sequence(node_key)),
+      Self::Fitch { partition, impute } => {
+        History::Fitch(partition).sequence(&GraphSchedule::new(graph)?, node_key, *impute)
+      },
       Self::Marginal {
         reconstruction,
         sampled,
@@ -123,7 +145,7 @@ impl PartitionSequences for AncestralPartition {
 
   fn edge_indels(&self, edge_key: GraphEdgeKey) -> Vec<InDel> {
     match self {
-      Self::Fitch(partition) => partition.edge_indels(edge_key),
+      Self::Fitch { partition, .. } => partition.edge_indels(edge_key),
       Self::Marginal { reconstruction, .. } => reconstruction.edge_indels(edge_key),
     }
   }

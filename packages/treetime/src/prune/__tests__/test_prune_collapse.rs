@@ -185,7 +185,6 @@ mod tests {
       root_sequence: seq![],
       obs_nodes: keymap! {},
       obs_edges: keymap! {},
-      impute_missing_data: false,
       inheritance: Inheritance::ALL,
     };
     populate_test_nodes(&mut partition, &graph);
@@ -266,7 +265,6 @@ mod tests {
       root_sequence: seq![],
       obs_nodes: keymap! {},
       obs_edges: keymap! {},
-      impute_missing_data: false,
       inheritance: Inheritance::ALL,
     };
     populate_test_nodes(&mut partition, &graph);
@@ -330,7 +328,6 @@ mod tests {
       root_sequence: seq![],
       obs_nodes: keymap! {},
       obs_edges: keymap! {},
-      impute_missing_data: false,
       inheritance: Inheritance::ALL,
     };
     populate_test_nodes(&mut partition, &graph);
@@ -392,7 +389,6 @@ mod tests {
       root_sequence: seq![],
       obs_nodes: keymap! {},
       obs_edges: keymap! {},
-      impute_missing_data: false,
       inheritance: Inheritance::ALL,
     };
     populate_test_nodes(&mut partition1, &graph);
@@ -415,7 +411,6 @@ mod tests {
       root_sequence: seq![],
       obs_nodes: keymap! {},
       obs_edges: keymap! {},
-      impute_missing_data: false,
       inheritance: Inheritance::ALL,
     };
     populate_test_nodes(&mut partition2, &graph);
@@ -695,7 +690,6 @@ mod tests {
       root_sequence: seq![],
       obs_nodes: keymap! {},
       obs_edges: keymap! {},
-      impute_missing_data: false,
       inheritance: Inheritance::ALL,
     };
 
@@ -774,7 +768,6 @@ mod tests {
       root_sequence: seq![],
       obs_nodes: keymap! {},
       obs_edges: keymap! {},
-      impute_missing_data: false,
       inheritance: Inheritance::ALL,
     };
 

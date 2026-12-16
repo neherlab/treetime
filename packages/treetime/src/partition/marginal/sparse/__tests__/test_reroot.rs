@@ -60,7 +60,6 @@ mod tests {
         r_a_edge => SparseEdgeObs::default(),
         r_b_edge => SparseEdgeObs::default(),
       },
-      impute_missing_data: false,
       inheritance: Inheritance::ALL,
     };
     let node_states = keymap! {

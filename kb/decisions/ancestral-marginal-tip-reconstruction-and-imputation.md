@@ -1,5 +1,7 @@
 # Marginal Tip Reconstruction and Missing-Data Imputation
 
+> **Update for deterministic sparse reconstruction.** [Resolved histories](../algo/ancestral.md#sparse-derivation) supersede the independent marginal mode rule below for sites with no evidence in the descendant subtree. Those sites inherit the resolved parent residue. Imputation also applies to Fitch output. The historical behavior below explains the original bug and the dense reference.
+
 This document records a correctness fix and a restored v0 behavior in the v1 Rust marginal ancestral reconstruction, together with the flag surface that controls tip output. The changes affect how leaf (tip) sequences are emitted by `treetime ancestral --method-anc=marginal` and `treetime timetree`, and how internal nodes without descendant data are reconstructed.
 
 ## Background

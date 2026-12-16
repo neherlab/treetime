@@ -16,13 +16,13 @@ where
 {
   let mut branches_per_site: BTreeMap<usize, usize> = BTreeMap::new();
   for branch in branches {
-    let positions: BTreeSet<usize> = branch
-      .into_iter()
-      .filter_map(|event| match event.borrow() {
-        MutationEvent::Substitution(sub) if classify_mutation(event.borrow(), alphabet) == class => Some(sub.pos()),
-        MutationEvent::Substitution(_) | MutationEvent::Insertion(_) | MutationEvent::Deletion(_) => None,
-      })
-      .collect();
+    let mut positions = BTreeSet::new();
+    for event in branch {
+      let event = event.borrow();
+      if classify_mutation(event, alphabet) == class {
+        positions.extend(event.substitutions().map(|sub| sub.pos()));
+      }
+    }
     for position in positions {
       *branches_per_site.entry(position).or_default() += 1;
     }

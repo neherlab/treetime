@@ -1,6 +1,6 @@
 # Knowledge base contains internal links with missing targets
 
-A check of every relative Markdown link target in `kb/` (outside `kb/_raw/`) finds links whose target file does not exist. The missing targets prevent readers and automated checks from following the KB's evidence graph. Most of them point to source files that moved during refactors.
+A scan on 2026-12-17 found 54 relative Markdown links to missing files across eight reports in `kb/`, excluding `kb/_raw/`. The missing targets prevent readers and automated checks from following the KB's evidence graph. Most of them point to source files that moved during refactors.
 
 ## Removed flat `packages/treetime/src/partition/` modules
 
@@ -16,7 +16,8 @@ The partition code moved into the `fitch/`, `marginal/`, `optimize/`, and `stora
 - `kb/reports/optimization-methods/7-audit.md`: `packages/treetime/src/coalescent/optimize_tc.rs`
 - `kb/reports/sparse-subs-accessors.md`: `packages/treetime/src/payload/ancestral.rs`
 - `kb/reports/stochastic.simulation.md`: `packages/treetime/src/coalescent/edge_data.rs`, `packages/treetime/src/coalescent/events.rs`, `packages/treetime/src/coalescent/integration.rs`
-- `kb/issues/N-test-quality-deficiencies.md`: `packages/treetime/src/partition/marginal/sparse/__tests__/test_message.rs`
+- `kb/reports/sparse-subs-accessors.md` and `kb/reports/iterative-tree-refinement/4-ancestral-reconstruction.md` reference `packages/treetime/src/ancestral/fitch.rs`
+- `kb/reports/codon-aware-ancestral-reconstruction.md` and `kb/reports/feat-aln.md` reference `packages/treetime-io/src/gff.rs`
 - `kb/reports/dense-openblas-profiling.md`: `dev/dev`. The script no longer exists, so the report's `./dev/dev bp`, `br`, and `t` commands are stale as well
 
 ## Fix

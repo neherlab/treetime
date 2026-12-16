@@ -1,20 +1,22 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::error::OperationError;
 use crate::partition::assembly::{AlignmentGroup, AlignmentLayout};
+use crate::partition::history::{History, stream_preorder};
 use crate::partition::marginal::posterior_states::AmbiguityThreshold;
 use crate::partition::marginal::reconstruction::ReconstructionRef;
 use crate::partition::result::AlignmentSequences;
 use crate::seq::indel::InDel;
-use crate::seq::mutation::{MutationEvent, MutationTrack, SequenceMutations, Sub, emit_sequences};
+use crate::seq::mutation::{EdgeCalls, MutationTrack, SequenceMutations, Sub, emit_sequences};
 use crate::seq::sink::{AmbiguousSites, SeqStream, SeqTrack};
 use eyre::Report;
 use itertools::Itertools;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::node::GraphNodeKey;
+use treetime_graph::schedule::GraphSchedule;
 use treetime_graph::scope::Inheritance;
-use treetime_primitives::Seq;
-use treetime_utils::{make_internal_error, make_internal_report};
+use treetime_primitives::{AsciiChar, Seq};
+use treetime_utils::make_internal_report;
 
 pub(crate) fn stream_alignment_sequences<P: PartitionSequences>(
   graph: &Graph,
@@ -33,19 +35,57 @@ pub(crate) fn stream_alignment_sequences<P: PartitionSequences>(
     .ok_or_else(no_partitions)
     .map_err(OperationError::InferenceFailed)?
     .alphabet();
+  let histories = partitions
+    .iter()
+    .map(PartitionSequences::history)
+    .collect::<Option<Vec<_>>>();
+  let finish = |mutations| {
+    let mut result = AlignmentSequences::new(mutations, alphabet)?;
+    if let Some(histories) = histories.as_deref() {
+      result.tip_observations = Some(crate::partition::history::tip_observations(
+        graph,
+        &group.layout,
+        histories,
+      )?);
+    }
+    Ok::<_, Report>(result)
+  };
   if group.layout.is_whole() {
     let mutations = partitions[0].stream_sequences(graph, track, include_leaves, report_unknown, sink)?;
-    return AlignmentSequences::new(mutations, alphabet).map_err(OperationError::InferenceFailed);
+    return finish(mutations).map_err(OperationError::InferenceFailed);
   }
-  let mutations = partitions
-    .iter()
-    .map(|partition| partition.stream_sequences(graph, track, include_leaves, report_unknown, None))
-    .try_collect()?;
+  let mut sink = sink;
+  let mutations = if let (Some(histories), Some(stream)) = (&histories, sink.as_mut()) {
+    let schedule = GraphSchedule::new(graph).map_err(OperationError::classify)?;
+    for (history, _) in histories {
+      history
+        .inheritance()
+        .require_one_parent(&schedule)
+        .map_err(OperationError::classify)?;
+    }
+    let output = stream_preorder(
+      graph,
+      &schedule,
+      histories,
+      Some(&group.layout),
+      track,
+      (include_leaves, report_unknown),
+      stream.reborrow(),
+    )?;
+    sink = None;
+    output
+  } else {
+    partitions
+      .iter()
+      .map(|partition| partition.stream_sequences(graph, track, include_leaves, report_unknown, None))
+      .try_collect()?
+  };
   let mutations = assemble_sequence_mutations(
     &group.layout,
     mutations,
     |member, edge_key| partitions[member].edge_indels(edge_key),
     &track.mutation_track(),
+    Some((graph, alphabet.unknown())),
   )
   .map_err(OperationError::classify)?;
   if let Some(sink) = sink {
@@ -71,7 +111,7 @@ pub(crate) fn stream_alignment_sequences<P: PartitionSequences>(
       sink,
     )?;
   }
-  AlignmentSequences::new(mutations, alphabet).map_err(OperationError::InferenceFailed)
+  finish(mutations).map_err(OperationError::InferenceFailed)
 }
 
 pub(crate) fn assemble_sequence_mutations(
@@ -79,6 +119,7 @@ pub(crate) fn assemble_sequence_mutations(
   mutations: Vec<SequenceMutations>,
   edge_indels: impl Fn(usize, GraphEdgeKey) -> Vec<InDel>,
   track: &MutationTrack,
+  leaf_calls: Option<(&Graph, AsciiChar)>,
 ) -> Result<SequenceMutations, Report> {
   if layout.is_whole() {
     let [mutations] = <[SequenceMutations; 1]>::try_from(mutations)
@@ -96,17 +137,40 @@ pub(crate) fn assemble_sequence_mutations(
     .edge_mutations
     .keys()
     .map(|edge_key| -> Result<_, Report> {
-      let substitutions = mutations
+      let streams = mutations
         .iter()
-        .map(|mutations| edge_substitutions(mutations, edge_key))
-        .try_collect::<_, Vec<_>, Report>()?;
+        .enumerate()
+        .map(|(member, part)| {
+          let calls = part
+            .edge_mutations
+            .get(edge_key)
+            .ok_or_else(|| make_internal_report!("A partition has no mutations on edge {edge_key}"))?;
+          Ok(
+            calls
+              .iter()
+              .flat_map(|m| m.event.substitutions())
+              .map(move |sub| Sub::new(sub.reff(), layout.column(member, sub.pos())?, sub.qry())),
+          )
+        })
+        .collect::<Result<Vec<_>, Report>>()?;
       let indels = (0..mutations.len())
         .map(|member| edge_indels(member, edge_key))
         .collect_vec();
-      Ok((
-        edge_key,
-        layout.assemble_edge_mutations(&substitutions, &indels, track)?,
-      ))
+      // Calls adjacent in alignment coordinates may come from different partitions.
+      let unknown = match leaf_calls {
+        Some((graph, unknown)) if graph.is_leaf(graph.edge_endpoints(edge_key)?.1) => Some(unknown),
+        _ => None,
+      };
+      // Partition columns and local calls are sorted. Merge their iterators
+      // directly so a long unknown run never becomes a temporary Vec<Sub>.
+      let mut calls = EdgeCalls::new(track, unknown);
+      for sub in streams
+        .into_iter()
+        .kmerge_by(|a, b| a.as_ref().ok().map(Sub::pos) < b.as_ref().ok().map(Sub::pos))
+      {
+        calls.push(sub?);
+      }
+      Ok((edge_key, calls.finish(&layout.assemble_indels(&indels)?)?))
     })
     .try_collect::<_, _, Report>()?;
   Ok(SequenceMutations {
@@ -122,6 +186,9 @@ pub(crate) struct StreamOptions {
 }
 
 impl<P: PartitionSequences + ?Sized> PartitionSequences for &P {
+  fn history(&self) -> Option<(History<'_>, bool)> {
+    (**self).history()
+  }
   fn inheritance(&self) -> &Inheritance {
     (**self).inheritance()
   }
@@ -160,6 +227,8 @@ impl<P: PartitionSequences + ?Sized> PartitionSequences for &P {
 }
 
 pub(crate) trait PartitionSequences {
+  fn history(&self) -> Option<(History<'_>, bool)>;
+
   fn inheritance(&self) -> &Inheritance;
 
   fn alphabet(&self) -> &Alphabet;
@@ -192,6 +261,13 @@ pub(crate) struct ImputedReconstruction<'a> {
 }
 
 impl PartitionSequences for ImputedReconstruction<'_> {
+  fn history(&self) -> Option<(History<'_>, bool)> {
+    match self.reconstruction {
+      ReconstructionRef::Sparse(part) => Some((History::Marginal(part), self.impute)),
+      ReconstructionRef::Dense(_) => None,
+    }
+  }
+
   fn inheritance(&self) -> &Inheritance {
     self.reconstruction.inheritance()
   }
@@ -235,19 +311,4 @@ impl PartitionSequences for ImputedReconstruction<'_> {
 
 fn no_partitions() -> Report {
   make_internal_report!("An alignment has no partition results to assemble")
-}
-
-fn edge_substitutions(mutations: &SequenceMutations, edge_key: GraphEdgeKey) -> Result<Vec<Sub>, Report> {
-  let Some(edge_mutations) = mutations.edge_mutations.get(edge_key) else {
-    return make_internal_error!("A partition of the alignment has no mutations on edge {edge_key}");
-  };
-  Ok(
-    edge_mutations
-      .iter()
-      .filter_map(|mutation| match &mutation.event {
-        MutationEvent::Substitution(substitution) => Some(substitution.clone()),
-        MutationEvent::Insertion(_) | MutationEvent::Deletion(_) => None,
-      })
-      .collect(),
-  )
 }

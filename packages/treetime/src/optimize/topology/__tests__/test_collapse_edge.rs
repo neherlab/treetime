@@ -51,7 +51,6 @@ mod tests {
       obs_nodes: keymap! {},
       obs_edges: keymap! {},
       root_sequence: seq![],
-      impute_missing_data: false,
       inheritance: Inheritance::ALL,
     };
     Ok(partition)

@@ -446,6 +446,10 @@ struct ReconstructedNucSink {
 }
 
 impl SeqSink for ReconstructedNucSink {
+  fn needs_unemitted(&self, _track: SeqTrack<'_>) -> bool {
+    false
+  }
+
   fn emit(&mut self, item: SeqItem<'_>) -> Result<(), Report> {
     match item.track {
       SeqTrack::Nuc(_) if !item.emitted => Ok(()),
@@ -473,6 +477,7 @@ fn timetree_output_maps(
     root_sequence,
     edge_mutations,
     edge_mutation_counts,
+    ..
   } = sequences;
   Ok(TimetreeOutputMaps {
     root_sequence,

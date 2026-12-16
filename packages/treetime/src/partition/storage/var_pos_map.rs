@@ -32,10 +32,6 @@ impl VarPosMap {
     self.entries.len()
   }
 
-  pub(crate) fn is_empty(&self) -> bool {
-    self.entries.is_empty()
-  }
-
   pub(crate) fn get(&self, pos: usize) -> Option<VarPos<'_>> {
     let index = self.entries.partition_point(|(key, _, _)| *key < pos);
     self
@@ -76,11 +72,17 @@ impl VarPosMap {
   }
 
   pub(crate) fn in_range(&self, start: usize, end: usize) -> impl Iterator<Item = (usize, AsciiChar)> + '_ {
+    self
+      .profiles_in_range(start, end)
+      .map(|(pos, profile)| (pos, profile.state))
+  }
+
+  pub(crate) fn profiles_in_range(&self, start: usize, end: usize) -> impl Iterator<Item = (usize, VarPos<'_>)> {
     let from = self.entries.partition_point(|(key, _, _)| *key < start);
     self.entries[from..]
       .iter()
       .take_while(move |(key, _, _)| *key < end)
-      .map(|(pos, state, _)| (*pos, *state))
+      .map(|(pos, state, dis)| (*pos, VarPos { state: *state, dis }))
   }
 }
 

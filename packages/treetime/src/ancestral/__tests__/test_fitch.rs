@@ -1,11 +1,11 @@
 #[cfg(test)]
 pub(super) mod tests {
   use crate::alphabet::alphabet::Alphabet;
-  use crate::ancestral::fitch::ancestral_reconstruction_fitch;
   use crate::cancel::NoopCancel;
   use crate::o;
   use crate::partition::fitch::partition::PartitionFitch;
   use crate::partition::fitch::passes::{attach_seqs_to_graph, compress_sequences, fitch_backward, fitch_forward};
+  use crate::partition::history::History;
   use crate::test_utils::get_common_length;
   use crate::test_utils::leaf_seq_inputs;
   use crate::test_utils::{internal_node_keys, node_keys};
@@ -21,6 +21,7 @@ pub(super) mod tests {
   use treetime_graph::keymap;
   use treetime_graph::node::GraphNodeKey;
   use treetime_graph::node_names::NodeNames;
+  use treetime_graph::schedule::GraphSchedule;
   use treetime_graph::scope::Inheritance;
   use treetime_io::fasta::fasta_read;
   use treetime_io::nwk::nwk_read;
@@ -79,14 +80,13 @@ pub(super) mod tests {
       inheritance: Inheritance::ALL,
     };
     let partition = compress_sequences(&graph, partition, leaf_seq_inputs(&graph, &names, aln), &NoopCancel)?;
-    let mut partitions_parsimony = [partition];
+    let schedule = GraphSchedule::new(&graph)?;
 
     let mut actual = BTreeMap::new();
-    ancestral_reconstruction_fitch(&graph, &mut partitions_parsimony)?;
     for key in internal_node_keys(&graph) {
       actual.insert(
         names[key].to_owned(),
-        partitions_parsimony[0].node_sequence(key).to_string(),
+        History::Fitch(&partition).sequence(&schedule, key, false)?.to_string(),
       );
     }
 
@@ -155,14 +155,13 @@ pub(super) mod tests {
       inheritance: Inheritance::ALL,
     };
     let partition = compress_sequences(&graph, partition, leaf_seq_inputs(&graph, &names, aln), &NoopCancel)?;
-    let mut partitions_parsimony = [partition];
+    let schedule = GraphSchedule::new(&graph)?;
 
     let mut actual = BTreeMap::new();
-    ancestral_reconstruction_fitch(&graph, &mut partitions_parsimony)?;
     for key in node_keys(&graph) {
       actual.insert(
         names[key].to_owned(),
-        partitions_parsimony[0].node_sequence(key).to_string(),
+        History::Fitch(&partition).sequence(&schedule, key, false)?.to_string(),
       );
     }
 

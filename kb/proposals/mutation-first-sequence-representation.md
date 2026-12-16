@@ -75,7 +75,7 @@ The natural mechanism is a preorder traversal carrying a single mutable buffer: 
 
 ### Axis 3: the augur `sequence` field
 
-`AugurNodeDataJsonAncestralNode::sequence` is already `Option<String>` in the schema. Augur pipelines consume `muts` plus the root `reference`. Gating the per-node sequence behind a flag removes the largest consumer without changing the default output contract. Needs a compatibility check against `augur export v2`.
+`AugurNodeDataJsonAncestralNode::sequence` is already `Option<String>` in the schema. Augur pipelines consume `muts` plus the root `reference`. Gating the per-node sequence behind a flag removes the largest consumer. Done the other way round: the field is left out unless `--node-data-sequences` is set ([kb/decisions/ancestral-node-data-without-node-sequences.md](../decisions/ancestral-node-data-without-node-sequences.md)); the compatibility check against augur is open there.
 
 ### Axis 4: tips
 
@@ -100,6 +100,11 @@ Each step stands alone and is independently revertable:
 2. **Gate the augur per-node `sequence`** behind a flag, after checking `augur export v2` compatibility.
 3. **Streaming emit traversal** for the reconstructed FASTA and the tree-annotation outputs.
 4. **Drop `seq.sequence` and `emitted`** once nothing random-accesses them, resolving axes 1, 2 and 4.
+
+## Progress
+
+- **Parsimony builder, done.** The native builder encodes each sample as it reads it and returns the samples with the tree. From them `fn fitch_partition()` builds the Fitch partition with no node sequence but the root's, equal to the one from the alignment otherwise. See [N-build-holds-the-whole-alignment-in-memory](../issues/N-build-holds-the-whole-alignment-in-memory.md#status).
+- **Sparse marginal, done.** The partition keeps only the root's sequence. The passes read node states along the path to the root, with state counts over ranges from cumulative counts of the root sequence, and the readers rebuild a node's sequence from the edge events where they need it. The posterior of a clade without data is kept as groups by inherited Fitch state rather than per site. What remains is listed in [M-ancestral-sparse-stores-a-full-sequence-per-node](../issues/M-ancestral-sparse-stores-a-full-sequence-per-node.md#status).
 
 ## Validation plan
 

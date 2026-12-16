@@ -121,7 +121,7 @@ mod tests {
   #[trace]
   fn test_missing_data_sparse_leaf_posteriors_at_n_sites_match_dense(#[case] case: Case) -> Result<(), Report> {
     let dense = MissingDataTree::new(case, Representation::Dense)?;
-    let sparse = MissingDataTree::new(case, Representation::Sparse)?.with_imputation()?;
+    let sparse = MissingDataTree::new(case, Representation::Sparse)?;
 
     let expected = dense.leaf_posteriors_at_n_sites()?;
     let actual = sparse.leaf_posteriors_at_n_sites()?;
@@ -138,7 +138,6 @@ mod tests {
     use crate::partition::create::Representation;
     use crate::partition::marginal::posterior_states::AmbiguityThreshold;
     use crate::partition::marginal::reconstruction::MarginalReconstruction;
-    use crate::partition::marginal::sparse::reconstruct::leaf_posterior;
     use crate::partition::marginal::sparse::sequences::fitch_sequence;
     use crate::seq::sink::AmbiguousSites;
     use crate::test_utils::{
@@ -278,21 +277,6 @@ mod tests {
         })
       }
 
-      pub(super) fn with_imputation(self) -> Result<Self, Report> {
-        let MarginalReconstruction::Sparse(mut sparse) = self.reconstruction else {
-          return Err(make_report!(
-            "only sparse reconstructions impute missing data in the forward pass"
-          ));
-        };
-        sparse.partition.impute_missing_data = true;
-        let (reconstruction, _) = marginal_update_reconstruction(
-          MarginalReconstruction::Sparse(sparse),
-          &self.graph,
-          &self.branch_lengths,
-        )?;
-        Ok(Self { reconstruction, ..self })
-      }
-
       pub(super) fn summary(&self) -> Result<BTreeMap<String, f64>, Report> {
         let root = [(String::from("root log_lh"), self.log_lh)];
         let changes = self
@@ -404,21 +388,16 @@ mod tests {
                   .graph
                   .node_parent(key)?
                   .ok_or_else(|| make_report!("leaf {name} has no parent"))?;
-                let down = &sparse.edges.forward[&edge_key].msg_from_parent;
                 let schedule = GraphSchedule::new(&self.graph)?;
                 let parent_sequence = fitch_sequence(&sparse.partition, &schedule, parent_key)?;
+                let down = sparse.leaf_posterior(parent_key, edge_key, &parent_sequence);
                 fitch_sequence(&sparse.partition, &schedule, key)?
                   .iter()
                   .positions(|&c| c == unknown)
                   .map(|pos| -> Result<_, Report> {
-                    let posterior = leaf_posterior(
-                      unknown,
-                      pos,
-                      (down, &sparse.node_states[&key]),
-                      parent_sequence[pos],
-                      &NUC_ALPHABET,
-                    )
-                    .ok_or_else(|| make_report!("leaf {name} has no posterior at site {pos}"))?;
+                    let posterior = down
+                      .at(unknown, pos)
+                      .ok_or_else(|| make_report!("leaf {name} has no posterior at site {pos}"))?;
                     Ok((format!("{name} {pos}"), posterior))
                   })
                   .collect::<Result<Vec<_>, Report>>()?

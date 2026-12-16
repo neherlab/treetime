@@ -11,6 +11,7 @@ use ndarray::{Array1, aview1};
 use smallvec::SmallVec;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::{Deref, Index};
+use std::sync::Arc;
 use treetime_primitives::{AsciiChar, AsciiTable, LogLh, Seq, StateSet};
 use treetime_utils::interval::range::range_position;
 use treetime_utils::interval::range_union::range_union;
@@ -99,7 +100,6 @@ impl SparseNodeState {
     self.profile.variable.get(pos).or_else(|| self.outside.at(pos, state))
   }
 
-  #[cfg(test)]
   pub(crate) fn posterior_at(&self, pos: usize, state: AsciiChar) -> Option<VarPos<'_>> {
     self.own_posterior_at(pos, state).or_else(|| {
       self.profile.fixed_at(pos, state).map(|fixed| VarPos {
@@ -151,7 +151,11 @@ impl Outside {
     }
     Self {
       variable: VarPosMap::default(),
-      groups: std::iter::once(PartialGroup { ranges, fixed }).collect(),
+      groups: std::iter::once(PartialGroup {
+        ranges: ranges.into(),
+        fixed,
+      })
+      .collect(),
     }
   }
 
@@ -208,14 +212,19 @@ impl SparseEdgeObs {
 pub struct SparseEdgeBackward {
   pub(crate) msg_to_parent: SparseSeqDistribution,
   pub(crate) msg_from_child: SparseSeqDistribution,
+  // Coverage of the child subtree in the current partition. Internal Fitch gaps
+  // can have observed descendants, so only tips can use non_char directly.
   pub(crate) child_no_data: Vec<(usize, usize)>,
 }
 
 #[derive(Clone, Default, Debug)]
 pub struct SparseEdgeForward {
+  // Only present if an inferred letter differs from an indel's Fitch payload.
+  pub(crate) resolved_indels: Option<Box<[InDel]>>,
   pub(crate) msg_to_child: SparseSeqDistribution,
 
-  pub(crate) msg_from_parent: SparseSeqDistribution,
+  // Recreate the transition matrix only if a tip posterior is requested.
+  pub(crate) branch_length: f64,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -255,17 +264,34 @@ impl SparseSeqDistribution {
 
 #[derive(Clone, Debug, Default)]
 pub struct PartialGroup {
-  pub(crate) ranges: Vec<(usize, usize)>,
+  pub(crate) ranges: Arc<[(usize, usize)]>,
   pub(crate) fixed: FixedProfiles,
 }
+
+// Sorted (start, end, group) entries shared across propagation.
+type GroupIndex = Arc<[(usize, usize, usize)]>;
 
 #[derive(Clone, Debug, Default)]
 pub struct PartialGroups {
   groups: Vec<PartialGroup>,
-  index: Vec<(usize, usize, usize)>,
+  index: Option<GroupIndex>,
 }
 
 impl PartialGroups {
+  /// Propagation changes the distributions but preserves range membership and order.
+  pub(crate) fn map_dis(&self, transform: impl Fn(&SiteProfile) -> SiteProfile) -> Self {
+    Self {
+      groups: self
+        .iter()
+        .map(|group| PartialGroup {
+          ranges: Arc::clone(&group.ranges),
+          fixed: group.fixed.map_dis(&transform),
+        })
+        .collect(),
+      index: self.index.clone(),
+    }
+  }
+
   pub(crate) fn fixed_mut(&mut self, group: usize, state: AsciiChar) -> Option<&mut FixedProfile> {
     self.groups[group]
       .fixed
@@ -277,12 +303,15 @@ impl PartialGroups {
   pub(crate) fn sorted_ranges(&self) -> impl Iterator<Item = (usize, usize, &PartialGroup)> {
     self
       .index
+      .as_deref()
+      .unwrap_or_default()
       .iter()
       .map(|&(start, end, group)| (start, end, &self.groups[group]))
   }
 
   pub(crate) fn group_at(&self, pos: usize) -> Option<usize> {
-    range_position(&self.index, pos, |&(start, end, _)| (start, end)).map(|i| self.index[i].2)
+    let index = self.index.as_deref()?;
+    range_position(index, pos, |&(start, end, _)| (start, end)).map(|i| index[i].2)
   }
 }
 
@@ -304,7 +333,10 @@ impl FromIterator<PartialGroup> for PartialGroups {
       .collect_vec();
     index.sort_unstable();
     debug_assert!(index.is_sorted_by(|a, b| a.1 <= b.0));
-    Self { groups, index }
+    Self {
+      groups,
+      index: (!index.is_empty()).then(|| index.into()),
+    }
   }
 }
 
@@ -472,6 +504,24 @@ pub struct FitchSeqDistribution {
   pub(crate) variable_indel: BTreeSet<(usize, usize)>,
 
   pub(crate) chosen_state: BTreeMap<usize, AsciiChar>,
+}
+
+impl FitchSeqDistribution {
+  pub(crate) fn ambiguous_calls<'a>(&'a self, alphabet: &'a Alphabet) -> impl Iterator<Item = (usize, AsciiChar)> + 'a {
+    self
+      .variable
+      .iter()
+      .map(|(&pos, &set)| (pos, alphabet.set_to_char(set)))
+  }
+
+  pub(crate) fn restore_observations(&self, sequence: &mut Seq, unknown: &[(usize, usize)], alphabet: &Alphabet) {
+    for &(start, end) in unknown {
+      sequence[start..end].fill(alphabet.unknown());
+    }
+    for (pos, symbol) in self.ambiguous_calls(alphabet) {
+      sequence[pos] = symbol;
+    }
+  }
 }
 
 fn char_flags(alphabet: &Alphabet) -> AsciiTable<u8> {

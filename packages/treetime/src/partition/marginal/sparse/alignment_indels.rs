@@ -94,9 +94,12 @@ pub(crate) fn chain_into_child(
   if estimated {
     let estimates = compose_edges(group, partitions, parent, child, &unknown, Source::Marginal)?;
     for (&index, estimate) in izip!(&group.partitions, estimates) {
-      let (subs, _) = estimate.into_parts();
+      let (subs, indels) = estimate.into_parts();
       let edges = &mut partitions[index].edges;
       edges.estimates.insert(child, subs);
+      if let Some(forward) = edges.forward.get_mut(child) {
+        forward.resolved_indels = Some(indels.into_boxed_slice());
+      }
     }
   }
   for (&index, edge) in izip!(&group.partitions, merged) {
@@ -136,10 +139,7 @@ fn compose_edges(
             let obs = part.partition.obs_edges.get(key).unwrap_or(&empty);
             (obs.fitch_subs().to_vec(), obs.indels.clone())
           },
-          Source::Marginal => (
-            part.edges.estimates[&key].clone(),
-            part.partition.obs_edges[&key].indels.clone(),
-          ),
+          Source::Marginal => (part.edges.estimates[&key].clone(), part.resolved_indels(key).to_vec()),
         }
       })
       .unzip();

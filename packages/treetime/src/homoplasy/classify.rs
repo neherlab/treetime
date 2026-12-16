@@ -6,7 +6,7 @@ pub fn classify_mutation(event: &MutationEvent, alphabet: &Alphabet) -> Mutation
     MutationEvent::Substitution(sub) if alphabet.is_canonical(sub.reff()) && alphabet.is_canonical(sub.qry()) => {
       MutationClass::Substitution
     },
-    MutationEvent::Substitution(_) => MutationClass::Ambiguous,
+    MutationEvent::Substitution(_) | MutationEvent::UnknownRun(_) => MutationClass::Ambiguous,
     MutationEvent::Insertion(_) | MutationEvent::Deletion(_) => MutationClass::Indel,
   }
 }

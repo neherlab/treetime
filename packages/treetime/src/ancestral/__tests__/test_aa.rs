@@ -378,7 +378,10 @@ mod tests {
         .collect();
       let partition =
         create_fitch_partition(graph, alphabet, leaf_seq_inputs(graph, names, sequences), &NoopCancel).unwrap();
-      AncestralPartition::Fitch(partition)
+      AncestralPartition::Fitch {
+        partition,
+        impute: false,
+      }
     }
 
     pub(super) fn cds_input(

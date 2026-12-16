@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 5dac738b2642ae8758213648a103f19ae4fefb7ccfbd9a0ad26f0210e1ee0a51 # MAP overrides after removing edge substitutions
+cc c0806627d93901a7901d5b903f6ed6ed5375aa9be372f22b2e1b4c45160a7782 # A posterior group overlaps missing data in only one of its ranges.

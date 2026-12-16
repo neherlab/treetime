@@ -72,13 +72,14 @@
 
 - [x] GTR inference from data (sparse and dense paths)
 - [x] Uninformative root state filtering in dense path ([kb/decisions/gtr-uninformative-root-state-filtering.md](../decisions/gtr-uninformative-root-state-filtering.md))
+- [x] Transition counts leave out edges into subtrees without data ([kb/decisions/gtr-transition-counts-skip-subtrees-without-data.md](../decisions/gtr-transition-counts-skip-subtrees-without-data.md))
 - [x] GTR bootstrapped through temporary JC69 model before replacement
 - [ ] Iterative GTR inference (`infer_gtr_iterative()` in v0)
 
 ## CLI Options
 
 - [x] `--include-leaves` (emit reconstructed tip sequences)
-- [x] `--impute-missing-data` (resolve ambiguous/unknown tips to the marginal argmax, leaving gaps; no-op under parsimony). See [kb/decisions/ancestral-marginal-tip-reconstruction-and-imputation.md](../decisions/ancestral-marginal-tip-reconstruction-and-imputation.md)
+- [x] `--impute-missing-data` (resolve compatible tip states with Fitch or marginal inference, inherit missing residues in sparse output and preserve gaps). See [kb/decisions/ancestral-marginal-tip-reconstruction-and-imputation.md](../decisions/ancestral-marginal-tip-reconstruction-and-imputation.md)
 - [x] `--reconstruct-tip-states` (v0-compatible alias enabling both `--include-leaves` and `--impute-missing-data`)
 - [x] `--model` and `--model-params` apply only with `--method-anc marginal`; with parsimony they stop the run with an argument error (parsimony uses no model)
 - [x] `--zero-based` (mutation positions in the comments of Newick and Nexus trees)

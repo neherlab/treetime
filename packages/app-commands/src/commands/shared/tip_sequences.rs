@@ -8,11 +8,11 @@ use treetime_schema::schema_defaults;
 #[deser(default, deny_unknown_fields)]
 #[cfg_attr(feature = "clap", derive(clap::Args))]
 pub struct ImputeMissingDataArgs {
-  /// Resolve ambiguous and unknown tip states (`N` and IUPAC codes such as `R`) to the most likely inferred state.
+  /// Resolve ambiguous and unknown tip states while preserving gaps.
   ///
-  /// Gaps are left as deletions, because they are inferred structure, not missing data. Changes that involve ambiguous
-  /// characters on terminal branches then disappear from the branch mutations. Only defined for marginal
-  /// reconstruction; a no-op with a warning under `--method-anc=parsimony`.
+  /// Parsimony uses the chosen Fitch state. Sparse marginal reconstruction chooses a compatible state for an
+  /// ambiguous call. Both inherit the parent residue when a tip has no data and a parent residue is available.
+  /// Dense marginal reconstruction uses the tip posterior.
   #[cfg_attr(
     feature = "clap",
     clap(long, hide_short_help = true, help_heading = "Ancestral reconstruction")
@@ -33,8 +33,7 @@ pub struct TipSequenceArgs {
   )]
   pub include_leaves: bool,
 
-  /// Same as `--include-leaves --impute-missing-data`: emit tip sequences with ambiguous and unknown states resolved to
-  /// the most likely inferred state.
+  /// Enable both `--include-leaves` and `--impute-missing-data` to emit reconstructed tips.
   #[cfg_attr(
     feature = "clap",
     clap(long, hide_short_help = true, help_heading = "Ancestral reconstruction")

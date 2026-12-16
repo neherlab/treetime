@@ -1,8 +1,8 @@
 # Sparse ML substitution extraction sorts positions per edge
 
-`fn compute_ml_subs_for_nodes()` [packages/treetime/src/partition/marginal/sparse/forward.rs#L332-L362](../../packages/treetime/src/partition/marginal/sparse/forward.rs#L332-L362) finds the substitutions between the reconstructed parent and child sequences of one edge. It chains the positions of the Fitch substitutions of the edge with the explicit positions of both node profiles, sorts and deduplicates them, and calls `fn map_state()` twice per position, once for the parent and once for the child. Each call searches the explicit positions of a node profile.
+[compute_ml_subs_for_nodes](../../packages/treetime/src/partition/marginal/sparse/forward.rs) gathers Fitch substitutions, variable positions at both endpoints and fixed-profile MAP changes at both endpoints. It sorts and deduplicates these positions, skips sites excluded by endpoint masks or the child's no-data ranges, then looks up reference labels and MAP states.
 
-On `lassa/L/500`, sparse `ancestral` with one thread spends 10.8 % of all CPU samples in this function.
+An earlier single-threaded profile of sparse `ancestral` on `lassa/L/500` attributed 10.8% of CPU samples to this function. The candidate lists and reference lookups have changed since that measurement.
 
 > [!IMPORTANT]
-> **Investigation required.** The explicit positions of both profiles are sorted by position, so a merge of the sorted lists could replace the sort, and the same walk could read both node states without the searches of `map_state()`. The gain is not measured.
+> **Investigation required.** Profile the current implementation. Check the order of all five inputs before trying a sorted merge. Measure the cost of merging and looking up states separately. Compare ordered substitutions with the current implementation, including sites with fixed MAP changes, masked descendants and overlapping candidates.
