@@ -34,8 +34,8 @@ jobs:
     name: "Build CLI (${{ matrix.target }})"
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    # A nightly publishes every target that builds.
-    continue-on-error: ${{ inputs.build_mode == 'nightly' }}
+    # A target without a binary fails the run. The other targets still build,
+    # and a nightly publishes every binary that builds.
     strategy:
       fail-fast: false
       matrix:
@@ -78,9 +78,10 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
-      # After the upload, so a binary with a linkage problem is still deployed and
-      # the check reports the problem.
+      # After the upload, so a binary with a linkage problem is still deployed. In
+      # a nightly the check reports the problem without failing the run.
       - name: "Check linkage"
+        continue-on-error: ${{ inputs.build_mode == 'nightly' }}
         env:
           CROSS_COMPILE: ${{ matrix.target }}
         run: dev/docker/run dev/cross/check treetime

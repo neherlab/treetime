@@ -70,8 +70,9 @@ jobs:
           printf "should_build=%s\nsource_sha=%s\nversion_suffix=%s\n" \
             "${should_build}" "${source_sha}" "${version_suffix}" >> "${GITHUB_OUTPUT}"
 
-  # The build jobs continue on error in nightly mode, so a failed target never
-  # blocks the others: the release contains every CLI binary that builds.
+  # A failed target does not stop the others, and the jobs below run after a
+  # failed build: the release contains every CLI binary that builds, and the run
+  # fails when a target has no binary.
   build:
     name: "Build"
     needs: prepare
