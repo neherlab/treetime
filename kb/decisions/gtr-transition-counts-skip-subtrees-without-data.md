@@ -8,8 +8,11 @@ A subtree without data at a site sends a flat message, so the joint distribution
 
 ## Implementation
 
-- Sparse (`struct EdgeSites` in [packages/treetime/src/partition/marginal/sparse/transition_counts.rs](../../packages/treetime/src/partition/marginal/sparse/transition_counts.rs)): the sites of the edge's `child_no_data` add nothing; they still count toward the coverage check of the edge.
-- Dense and discrete (`fn get_branch_mutation_matrix()` in [packages/treetime/src/gtr/infer_gtr/common.rs](../../packages/treetime/src/gtr/infer_gtr/common.rs)): a site whose message from the child is flat (every entry within a relative 1e-10 of the smallest, which is positive) has a zero joint distribution. A leaf `N`, a gap and a missing trait give flat messages, and so does an internal node whose children all have no data.
+The backward pass intersects the children's unobserved ranges. A missing nucleotide or trait contributes no evidence. A balanced set of observed states can also give a flat likelihood, so the likelihood vector alone cannot identify missing observations.
+
+- [Sparse counting](../../packages/treetime/src/partition/marginal/sparse/transition_counts.rs) and branch optimization share the [edge profile visitor](../../packages/treetime/src/partition/marginal/sparse/edge_profiles.rs). It visits explicit sites and fixed profile pairs with their multiplicities. The counted sites plus the child's unobserved ranges must cover the partition.
+- [Dense and discrete counting](../../packages/treetime/src/partition/marginal/shared/data.rs) uses observation coverage recorded before the forward pass resolves indels.
+- A globally unobserved position retains its equilibrium posterior for reconstruction. It contributes no root count, even when the prior is nonuniform.
 
 ## Measured effect
 
