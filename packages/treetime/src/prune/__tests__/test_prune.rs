@@ -579,7 +579,6 @@ pub(super) mod tests {
           root_sequence: seq![],
           obs_nodes: keymap! {},
           obs_edges: keymap! {},
-          impute_missing_data: false,
           inheritance: Inheritance::ALL,
         };
 
@@ -627,7 +626,6 @@ pub(super) mod tests {
           root_sequence: seq![],
           obs_nodes: keymap! {},
           obs_edges: keymap! {},
-          impute_missing_data: false,
           inheritance: Inheritance::ALL,
         };
 

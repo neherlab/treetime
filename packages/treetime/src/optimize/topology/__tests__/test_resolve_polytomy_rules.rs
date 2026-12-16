@@ -183,7 +183,6 @@ mod tests {
           root_sequence,
           obs_nodes,
           obs_edges,
-          impute_missing_data: false,
           inheritance: Inheritance::ALL,
         };
 

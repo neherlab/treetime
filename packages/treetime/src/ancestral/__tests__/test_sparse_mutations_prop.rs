@@ -2,9 +2,9 @@
 mod tests {
   use crate::ancestral::__tests__::prop_generators::input::arb_marginal_input;
   use crate::ancestral::__tests__::prop_marginal_support::tests::run_sparse_marginal_for_input;
+  use crate::partition::history::History;
   use crate::partition::marginal::reconstruction::MarginalReconstruction;
-  use crate::partition::marginal::sparse::mutations::sparse_edge_mutations;
-  use crate::seq::mutation::{MutationTrack, stream_sequence_mutations};
+  use crate::seq::mutation::stream_sequence_mutations;
   use crate::seq::sink::SeqTrack;
   use proptest::prelude::*;
   use treetime_graph::scope::Inheritance;
@@ -25,18 +25,7 @@ mod tests {
       if without_edge_fitch_subs {
         sparse.partition.obs_edges.values_mut().for_each(|edge| edge.set_fitch_subs(vec![]));
       }
-      let track = MutationTrack::Nucleotide;
-
-      let actual =
-        sparse_edge_mutations(
-          &sparse.partition,
-          &graph,
-          sparse.leaf_downs(),
-          impute,
-          report_unknown,
-          &track,
-        )
-          .unwrap();
+      let actual=History::Marginal(&sparse).stream(&graph,impute,SeqTrack::Nuc(1),false,report_unknown,None).unwrap().edge_mutations;
 
       let reconstruction = MarginalReconstruction::Sparse(sparse);
       let expected = stream_sequence_mutations(

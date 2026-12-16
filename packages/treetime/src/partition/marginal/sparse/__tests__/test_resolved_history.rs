@@ -1,0 +1,378 @@
+use crate::partition::history::{DESCENDANT_SEQUENCES, History};
+use crate::partition::marginal::reconstruction::{MarginalReconstruction, SparseReconstruction};
+use crate::seq::sink::{SeqStream, SeqTrack};
+use crate::test_utils::RecordingSeqSink;
+use crate::test_utils::{make_nonuniform_gtr, run_dense_marginal_with_newick, run_sparse_marginal_with_newick};
+use eyre::Report;
+use treetime_graph::key_map::NodeMap;
+use treetime_graph::schedule::GraphSchedule;
+use treetime_io::nwk::nwk_read;
+use treetime_utils::interval::range::range_contains;
+
+const TREE: &str = "(((A:0.01,B:0.01)X:10,C:0.001)Y:0.001,D:0.001)R;";
+const DATA: &str = ">A\nNNR-N\n>B\nNNGNN\n>C\nACGAN\n>D\nACGAN\n";
+
+// Test-only expansion. Compare only residues supported in the subtree so that
+// inherited calls across a long missing run cannot inflate the distance.
+fn fitch_distance(sparse: &SparseReconstruction, schedule: &GraphSchedule<'_>) -> Result<(usize, usize), Report> {
+  let alphabet = &sparse.partition.alphabet;
+  let history = History::Marginal(sparse);
+  let mut differences = 0;
+  let mut compared = 0;
+  for &key in schedule.preorder() {
+    if !sparse.node_states.contains_key(key) {
+      continue;
+    }
+    let missing = history
+      .inheritance()
+      .sole_parent(schedule, key)?
+      .map(|(_, edge)| sparse.edges.backward[&edge].child_no_data.as_slice())
+      .unwrap_or_default();
+    let reference = crate::partition::marginal::sparse::sequences::fitch_sequence(&sparse.partition, schedule, key)?;
+    let resolved = history.sequence(schedule, key, true)?;
+    for (pos, (&a, &b)) in reference.iter().zip(resolved.iter()).enumerate() {
+      if alphabet.is_canonical(a) && alphabet.is_canonical(b) && !range_contains(missing, pos) {
+        compared += 1;
+        differences += usize::from(a != b);
+      }
+    }
+  }
+  Ok((differences, compared))
+}
+
+#[test]
+fn test_resolved_history_inherits_across_long_unobserved_edges() -> Result<(), Report> {
+  let parsed = nwk_read(TREE.as_bytes())?;
+  let graph = &parsed.graph;
+  let (_, sparse) = run_sparse_marginal_with_newick(TREE, DATA, &make_nonuniform_gtr()?)?;
+  let reconstruction = MarginalReconstruction::Sparse(sparse);
+  for node in graph.get_nodes() {
+    let key = node.key();
+    let name = &parsed.names[key];
+    let calls = reconstruction.node_sequence(graph, true, key)?;
+    let observed = reconstruction.node_sequence(graph, false, key)?;
+    if let Some((parent, _)) = graph.node_parent(key)? {
+      let from = reconstruction.node_sequence(graph, true, parent)?;
+      for pos in [0, 1, 4] {
+        assert_eq!(calls[pos], from[pos], "{name} at {pos}");
+      }
+    }
+    if name == "A" {
+      assert_eq!(observed.as_str(), "NNR-N");
+      assert_eq!(calls.as_str(), "ACG-T");
+    } else if !node.is_leaf() {
+      assert_eq!(calls, observed);
+    }
+  }
+  Ok(())
+}
+
+#[test]
+fn test_resolved_history_coverage_matches_descendant_observations() -> Result<(), Report> {
+  let parsed = nwk_read(TREE.as_bytes())?;
+  let graph = &parsed.graph;
+  let (_, sparse) = run_sparse_marginal_with_newick(TREE, DATA, &make_nonuniform_gtr()?)?;
+  let schedule = GraphSchedule::new(graph)?;
+  let mut covered = NodeMap::<Vec<bool>>::new();
+  for &key in schedule.postorder() {
+    let mask = match &parsed.names[key] {
+      "A" | "B" => vec![false, false, true, false, false],
+      "C" | "D" => vec![true, true, true, true, false],
+      _ => (0..5)
+        .map(|p| schedule.children(key).iter().any(|&(child, _)| covered[&child][p]))
+        .collect(),
+    };
+    if let Some((_, edge)) = graph.node_parent(key)? {
+      let missing = &sparse.edges.backward[&edge].child_no_data;
+      for (pos, &has_data) in mask.iter().enumerate() {
+        assert_ne!(range_contains(missing, pos), has_data);
+      }
+      assert!(sparse.edges.estimates[&edge].iter().all(|s| mask[s.pos()]));
+    }
+    covered.insert(key, mask);
+  }
+  Ok(())
+}
+
+#[test]
+fn test_resolved_history_missing_length_does_not_increase_explicit_sites() -> Result<(), Report> {
+  let mut sizes = Vec::new();
+  for n in [16, 16_000] {
+    let missing = "N".repeat(n);
+    let known = "A".repeat(n);
+    let data = format!(">A\n{missing}G\n>B\n{missing}G\n>C\n{known}A\n>D\n{known}A\n");
+    let (_, part) = run_sparse_marginal_with_newick(TREE, &data, &make_nonuniform_gtr()?)?;
+    sizes.push((
+      part
+        .node_states
+        .values()
+        .map(|s| s.profile.variable.len() + s.map_changes.len())
+        .sum::<usize>(),
+      part.edges.estimates.values().map(Vec::len).sum::<usize>(),
+    ));
+  }
+  assert_eq!(sizes[0], sizes[1]);
+  Ok(())
+}
+
+#[test]
+fn test_resolved_history_dense_oracle_with_parent_correction() -> Result<(), Report> {
+  // Site zero has a fixed Fitch A, but only a very distant A observation.
+  // Site one has close C evidence, and the long missing edge would otherwise
+  // move it towards equilibrium. Site two constrains A to a purine.
+  let tree = "((A:0.01,B:0.01)X:10,C:0.001,D:0.001,E:8)R;";
+  let data = ">A\nNNRAN\n>B\nNNGAN\n>C\nNCGAN\n>D\nNCGAN\n>E\nACGAN\n";
+  let model = make_nonuniform_gtr()?;
+  let parsed = nwk_read(tree.as_bytes())?;
+  let graph = &parsed.graph;
+  let schedule = GraphSchedule::new(graph)?;
+  let (ll, sparse) = run_sparse_marginal_with_newick(tree, data, &model)?;
+  let (expected_ll, dense) = run_dense_marginal_with_newick(tree, data, &model)?;
+  treetime_utils::pretty_assert_abs_diff_eq!(ll, expected_ll, epsilon = 1e-8);
+  let (differences, compared) = fitch_distance(&sparse, &schedule)?;
+  assert_eq!(differences, 1, "among {compared} comparable residues");
+  let mut oracle = NodeMap::<treetime_primitives::Seq>::new();
+  for &key in schedule.preorder() {
+    let mut seq = dense.partition.node_sequence(graph, &dense.node_states, true, key)?;
+    if let Some((parent, edge)) = graph.node_parent(key)? {
+      let missing: &[usize] = match &parsed.names[key] {
+        "X" | "A" | "B" => &[0, 1, 4],
+        "C" | "D" => &[0, 4],
+        _ => &[4],
+      };
+      for &pos in missing {
+        seq[pos] = oracle[&parent][pos];
+      }
+      let expected = crate::seq::mutation::sequence_subs(&oracle[&parent], &seq, &sparse.partition.alphabet, false)?;
+      assert_eq!(
+        expected, sparse.edges.estimates[&edge],
+        "edge to {}",
+        &parsed.names[key]
+      );
+    } else {
+      assert_eq!(sparse.partition.root_sequence[0].to_string(), "A");
+      assert_eq!(seq[0].to_string(), "T");
+    }
+    let replayed = History::Marginal(&sparse).sequence(&schedule, key, true)?;
+    assert_eq!(replayed, seq, "node {}", &parsed.names[key]);
+    oracle.insert(key, seq);
+  }
+  Ok(())
+}
+
+#[test]
+fn test_resolved_history_output_modes_use_the_same_estimates() -> Result<(), Report> {
+  let parsed = nwk_read(TREE.as_bytes())?;
+  let graph = &parsed.graph;
+  let (_, sparse) = run_sparse_marginal_with_newick(TREE, DATA, &make_nonuniform_gtr()?)?;
+  let part = MarginalReconstruction::Sparse(sparse);
+  for impute in [true, false] {
+    for report in [true, false] {
+      DESCENDANT_SEQUENCES.set(0);
+      let only = part.stream_sequences(graph, impute, SeqTrack::Nuc(1), false, report, None)?;
+      assert_eq!(DESCENDANT_SEQUENCES.get(), 0);
+      for leaves in [true, false] {
+        let mut sink = RecordingSeqSink::default();
+        let both = part.stream_sequences(
+          graph,
+          impute,
+          SeqTrack::Nuc(1),
+          leaves,
+          report,
+          Some(SeqStream::new(&mut sink, &parsed.names)),
+        )?;
+        assert_eq!(only.root_sequence, both.root_sequence);
+        assert_eq!(only.edge_mutations, both.edge_mutations);
+        assert!(DESCENDANT_SEQUENCES.get() > 0);
+        for (key, emitted, seq) in sink.items {
+          assert_eq!(emitted, leaves || !graph.is_leaf(key));
+          if &parsed.names[key] == "A" {
+            assert_eq!(seq.as_str(), if impute { "ACG-T" } else { "NNR-N" });
+          }
+        }
+      }
+    }
+  }
+  Ok(())
+}
+
+#[test]
+fn test_resolved_history_fitch_replays_parent_before_restoring_observations() -> Result<(), Report> {
+  use crate::cancel::NoopCancel;
+  use crate::partition::fitch::passes::create_fitch_partition;
+  use crate::test_utils::{NUC_ALPHABET, leaf_seq_inputs};
+  use treetime_io::fasta::fasta_read;
+  use treetime_primitives::AlignmentRecord;
+  let parsed = nwk_read(TREE.as_bytes())?;
+  let graph = &parsed.graph;
+  let schedule = GraphSchedule::new(graph)?;
+  let aln = fasta_read(DATA.as_bytes(), &*NUC_ALPHABET)?
+    .into_iter()
+    .map(AlignmentRecord::from)
+    .collect();
+  let part = create_fitch_partition(
+    graph,
+    NUC_ALPHABET.clone(),
+    leaf_seq_inputs(graph, &parsed.names, aln),
+    &NoopCancel,
+  )?;
+  let history = History::Fitch(&part);
+  for &key in schedule.preorder() {
+    let calls = history.sequence(&schedule, key, true)?;
+    if &parsed.names[key] == "A" {
+      assert_eq!(calls.as_str(), "ACG-N");
+    }
+    if let Some((parent, edge)) = graph.node_parent(key)? {
+      let from = history.sequence(&schedule, parent, true)?;
+      assert_eq!(
+        crate::seq::mutation::sequence_subs(&from, &calls, &part.alphabet, false)?,
+        history.edge(edge)?.subs
+      );
+    }
+  }
+  for &key in schedule.preorder() {
+    if &parsed.names[key] == "A" {
+      assert_eq!(history.sequence(&schedule, key, false)?.as_str(), "NNR-N");
+    }
+    if &parsed.names[key] == "X" {
+      assert!(history.sequence(&schedule, key, false)?.as_str().starts_with("AC"));
+    }
+  }
+  Ok(())
+}
+
+#[rstest::rstest]
+#[case::deletions("((A:1.0,B:0.001)X:0.1,C:0.1,D:0.1,E:0.1)R;", 3)]
+#[case::insertion("(((A:1.0,B:0.001)X:0.1,C:0.1)Y:0.1,D:0.1,E:0.1)R;", 1)]
+fn test_resolved_history_indels_use_inferred_letters(
+  #[case] tree: &str,
+  #[case] expected: usize,
+) -> Result<(), Report> {
+  let data = ">A\nAAA\n>B\nAGA\n>C\nA-A\n>D\nA-A\n>E\nA-A\n";
+  let graph = nwk_read(tree.as_bytes())?.graph;
+  let schedule = GraphSchedule::new(&graph)?;
+  let (_, part) = run_sparse_marginal_with_newick(tree, data, &make_nonuniform_gtr()?)?;
+  let history = History::Marginal(&part);
+  let mut corrected = 0;
+  for edge in graph.get_edges() {
+    let edits = history.edge(edge.key())?;
+    let parent = history.sequence(&schedule, edge.source(), true)?;
+    let child = history.sequence(&schedule, edge.target(), true)?;
+    for (indel, original) in edits.indels.iter().zip(&part.partition.obs_edges[&edge.key()].indels) {
+      let sequence = if indel.is_deletion() { &parent } else { &child };
+      let (start, end) = indel.range;
+      assert_eq!(indel.seq.as_slice(), &sequence[start..end]);
+      corrected += usize::from(indel.seq != original.seq);
+    }
+  }
+  assert_eq!(corrected, expected);
+  Ok(())
+}
+
+#[test]
+fn test_resolved_history_single_tip_has_no_edges() -> Result<(), Report> {
+  let tree = "A;";
+  let graph = nwk_read(tree.as_bytes())?.graph;
+  let (_, part) = run_sparse_marginal_with_newick(tree, ">A\nACGT\n", &make_nonuniform_gtr()?)?;
+  let result =
+    MarginalReconstruction::Sparse(part).stream_sequences(&graph, false, SeqTrack::Nuc(1), false, true, None)?;
+  assert!(result.edge_mutations.is_empty());
+  assert_eq!(result.root_sequence.as_str(), "ACGT");
+  Ok(())
+}
+
+#[test]
+fn test_resolved_history_split_observations_and_masked_edits() -> Result<(), Report> {
+  use crate::partition::alignment_sequences::{ImputedReconstruction, StreamOptions, stream_alignment_sequences};
+  use crate::partition::assembly::alignment_groups;
+  use crate::partition::marginal::reconstruction::ReconstructionRef;
+  use crate::partition::resolve::PartitionLayout;
+  use crate::seq::mutation::{MutationEvent, PositionBase, mutation_strings};
+  use crate::seq::sink::{SeqItem, SeqSink};
+  struct InternalOnly(usize);
+  impl SeqSink for InternalOnly {
+    fn needs_unemitted(&self, _: SeqTrack<'_>) -> bool {
+      false
+    }
+    fn emit(&mut self, item: SeqItem<'_>) -> Result<(), Report> {
+      assert!(item.emitted);
+      assert_eq!(item.seq.as_str(), "CCCC");
+      self.0 += 1;
+      Ok(())
+    }
+  }
+
+  let tree = "(A:0.01,B:0.001,C:0.001)R;";
+  let parsed = nwk_read(tree.as_bytes())?;
+  let graph = &parsed.graph;
+  let key = graph
+    .get_leaves()
+    .find(|n| &parsed.names[n.key()] == "A")
+    .unwrap()
+    .key();
+  let (_, edge) = graph.node_parent(key)?.unwrap();
+  let model = make_nonuniform_gtr()?;
+  let (_, odd) = run_sparse_marginal_with_newick(tree, ">A\nRN\n>B\nCC\n>C\nCC\n", &model)?;
+  let (_, even) = run_sparse_marginal_with_newick(tree, ">A\nNT\n>B\nCC\n>C\nCC\n", &model)?;
+  let layouts = [
+    PartitionLayout {
+      columns: vec![0, 2],
+      ..PartitionLayout::whole(1, 2)
+    },
+    PartitionLayout {
+      number: 2,
+      columns: vec![1, 3],
+      ..PartitionLayout::whole(1, 2)
+    },
+  ];
+  let group = &alignment_groups(layouts.iter().map(|layout| (Some(layout), 2)))?[0];
+  let expected = group
+    .layout
+    .assemble_substitutions(&[odd.edges.estimates[&edge].clone(), even.edges.estimates[&edge].clone()])?;
+  assert_eq!(expected.len(), 2);
+  for impute in [false, true] {
+    let parts = [&odd, &even].map(|part| ImputedReconstruction {
+      reconstruction: ReconstructionRef::Sparse(part),
+      impute,
+    });
+    for report_unknown in [false, true] {
+      let options = StreamOptions {
+        include_leaves: false,
+        report_unknown,
+      };
+      let mut sink = InternalOnly(0);
+      DESCENDANT_SEQUENCES.set(0);
+      let result = stream_alignment_sequences(
+        graph,
+        group,
+        &parts,
+        options,
+        Some(SeqStream::new(&mut sink, &parsed.names)),
+      )?;
+      let only = stream_alignment_sequences(graph, group, &parts, options, None)?;
+      assert_eq!(sink.0, 1);
+      assert_eq!(DESCENDANT_SEQUENCES.get(), 0);
+      assert_eq!(result.edge_mutations, only.edge_mutations);
+      let calls = &result.edge_mutations[&edge];
+      let obs = &result.tip_observations.as_ref().unwrap()[&key];
+      assert_eq!(obs.unknown, [(1, 3)]);
+      assert_eq!(obs.ambiguous[&0].to_string(), "R");
+      assert_eq!(obs.masked_substitutions.len(), usize::from(!impute));
+      assert_eq!(
+        result.inferred_substitutions(graph, edge)?.cloned().collect::<Vec<_>>(),
+        expected
+      );
+      assert_eq!(result.edge_mutation_counts[&edge], 2);
+      if !impute {
+        let labels = mutation_strings(calls.iter().map(|m| &m.event), PositionBase::One)?;
+        if report_unknown {
+          assert_eq!(labels, ["C1R", "C2N", "C3N", "C4T"]);
+          assert!(matches!(calls[1].event, MutationEvent::UnknownRun(_)));
+        } else {
+          assert_eq!(labels, ["C1R", "C4T"]);
+        }
+      }
+    }
+  }
+  Ok(())
+}

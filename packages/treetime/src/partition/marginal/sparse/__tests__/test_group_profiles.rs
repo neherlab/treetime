@@ -2,6 +2,7 @@
 mod tests {
   use crate::branch_lengths::branch_lengths_or_zero;
   use crate::cancel::NoopCancel;
+  use crate::partition::history::History;
   use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
   use crate::partition::marginal::sparse::message::{combine_messages, group_specs};
   use crate::partition::storage::sparse::{PartialGroup, SparseSeqDistribution};
@@ -12,6 +13,7 @@ mod tests {
   };
   use eyre::Report;
   use itertools::Itertools;
+  use treetime_graph::schedule::GraphSchedule;
   use treetime_io::nwk::nwk_read;
   use treetime_primitives::Seq;
   use treetime_utils::pretty_assert_abs_diff_eq;
@@ -74,14 +76,23 @@ mod tests {
   }
 
   #[test]
-  fn test_reference_change_preserves_likelihood_and_root_mode() -> Result<(), Report> {
+  fn test_reference_change_preserves_likelihood_and_resolved_history() -> Result<(), Report> {
     let tree = "(A:0.12,B:0.1,C:0.09)root;";
     let data = ">A\nAANNAA\n>B\nAAAANA\n>C\nAAANAA\n";
     let parsed = nwk_read(tree.as_bytes())?;
     let graph = &parsed.graph;
     let (expected, mut sparse) = run_sparse_marginal_with_newick(tree, data, &make_nonuniform_gtr()?)?;
     let root = graph.get_edges().next().unwrap().source();
-    let mode = sparse.partition.root_sequence(&sparse.node_states, graph)?;
+    let schedule = GraphSchedule::new(graph)?;
+    let history = History::Marginal(&sparse);
+    let calls = schedule
+      .preorder()
+      .iter()
+      .map(|&key| history.sequence(&schedule, key, true))
+      .collect::<Result<Vec<_>, _>>()?;
+    let estimates = sparse.edges.estimates.clone();
+    let lengths = branch_lengths_or_zero(&parsed.branch_lengths);
+    let counts = sparse.transition_counts(graph, &lengths)?;
     let a = sparse.partition.root_sequence[0];
     let c = Seq::try_from_str("C")?[0];
     sparse.partition.root_sequence[0] = c;
@@ -95,10 +106,21 @@ mod tests {
     for edge in sparse.partition.obs_edges.values_mut() {
       edge.set_fitch_subs(vec![Sub::new(c, 0_usize, a)?]);
     }
-    let (updated, actual) =
-      sparse.marginal_update(graph, &branch_lengths_or_zero(&parsed.branch_lengths), &NoopCancel)?;
+    let (updated, actual) = sparse.marginal_update(graph, &lengths, &NoopCancel)?;
     pretty_assert_abs_diff_eq!(expected, actual.value(), epsilon = 1e-10);
-    assert_eq!(mode, updated.partition.root_sequence(&updated.node_states, graph)?);
+    let history = History::Marginal(&updated);
+    for (&key, expected) in schedule.preorder().iter().zip(calls) {
+      assert_eq!(expected, history.sequence(&schedule, key, true)?);
+    }
+    for (key, subs) in &estimates {
+      assert_eq!(subs.as_slice(), history.edge(key)?.subs);
+    }
+    let changed = updated.transition_counts(graph, &lengths)?;
+    let before = counts.nij.iter().chain(&counts.Ti).chain(&counts.root_state);
+    let after = changed.nij.iter().chain(&changed.Ti).chain(&changed.root_state);
+    for (&a, &b) in before.zip_eq(after) {
+      pretty_assert_abs_diff_eq!(a, b, epsilon = 1e-10);
+    }
     Ok(())
   }
 

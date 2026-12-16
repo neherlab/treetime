@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
-  use crate::partition::marginal::sparse::mutations::sparse_edge_mutations;
-  use crate::seq::mutation::MutationTrack;
+  use crate::partition::history::History;
+  use crate::seq::sink::SeqTrack;
   use crate::test_utils::{make_nonuniform_gtr, run_sparse_marginal_with_newick};
   use eyre::Report;
   use treetime_io::nwk::nwk_read;
@@ -17,14 +17,9 @@ mod tests {
       part.partition.root_sequence(&part.node_states, &graph)?.as_str(),
       "TAAA"
     );
-    let mutations = sparse_edge_mutations(
-      &part.partition,
-      &graph,
-      part.leaf_downs(),
-      false,
-      false,
-      &MutationTrack::Nucleotide,
-    )?;
+    let mutations = History::Marginal(&part)
+      .stream(&graph, false, SeqTrack::Nuc(1), false, false, None)?
+      .edge_mutations;
     assert_eq!(mutations.values().map(Vec::len).sum::<usize>(), 1);
     Ok(())
   }

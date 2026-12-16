@@ -244,10 +244,11 @@ mod tests {
         }
         let (mut graph, mut moved, mut local) = (tree.graph.clone(), lengths.clone(), parts.clone());
         regraft_in_partitions(&mut graph, &mut local, &mut moved, pruned, &regraft)?;
-        let actual: f64 = local
+        let updated = local
           .into_iter()
-          .map(|part| Ok(part.reconcile_node_states(&graph).marginal_update(&graph, &moved, &NoopCancel)?.1.value()))
-          .sum::<Result<f64, Report>>()?;
+          .map(|part| part.reconcile_node_states(&graph).marginal_update(&graph, &moved, &NoopCancel))
+          .collect::<Result<Vec<_>, Report>>()?;
+        let actual: f64 = updated.iter().map(|(_, lh)| lh.value()).sum();
 
         let mut names = tree.names.clone();
         for node in graph.get_nodes().map(|node| node.key()).filter(|node| node.as_usize() >= tree.graph.num_nodes()) {
@@ -255,7 +256,12 @@ mod tests {
         }
         let moved = moved.iter().map(|(edge, &length)| (edge, Some(length))).collect();
         let rebuilt = Tree { graph, names, branch_lengths: moved, ..Tree::new(newick, case)? };
-        let (expected, _) = split.reconstruct(&rebuilt, &rebuilt.branch_lengths)?;
+        let (expected, fresh) = split.reconstruct(&rebuilt, &rebuilt.branch_lengths)?;
+        for ((part, _), reference) in izip!(&updated, &fresh) {
+          for (edge, message) in &part.edges.backward {
+            assert_eq!(message.child_no_data, reference.edges.backward[&edge].child_no_data);
+          }
+        }
         pretty_assert_abs_diff_eq!(expected, actual, epsilon = 1e-9 + 2.0 * accuracy);
         applied += 1;
       }

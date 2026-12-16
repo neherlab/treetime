@@ -100,18 +100,15 @@ mod tests {
   }
 
   #[rstest]
-  #[case::dense(Representation::Dense)]
-  #[case::sparse(Representation::Sparse)]
+  #[case::fitch(helpers::fitch())]
+  #[case::dense(helpers::marginal(Representation::Dense, GtrModelName::JC69))]
+  #[case::sparse(helpers::marginal(Representation::Sparse, GtrModelName::JC69))]
   #[trace]
   fn test_derived_mutations_report_imputed_leaf_states(
-    #[case] representation: Representation,
+    #[case] plan: Plan,
     #[values(false, true)] include_leaves: bool,
   ) -> Result<(), Report> {
-    let (mutations, sequences) = helpers::ambiguous_leaf_mutations(
-      &helpers::marginal(representation, GtrModelName::JC69),
-      include_leaves,
-      true,
-    )?;
+    let (mutations, sequences) = helpers::ambiguous_leaf_mutations(&plan, include_leaves, true)?;
     assert_eq!(
       btreemap! {
         o!("A") => vec_of_owned!["T4A"],
@@ -197,7 +194,7 @@ mod tests {
         .get_edges()
         .map(|edge| {
           let subs = match &partition {
-            AncestralPartition::Fitch(fitch) => fitch.edges[&edge.key()].fitch_subs().to_vec(),
+            AncestralPartition::Fitch { partition: fitch, .. } => fitch.edges[&edge.key()].fitch_subs().to_vec(),
             AncestralPartition::Marginal { reconstruction, .. } => {
               reconstruction.view().edge_subs(graph, edge.key())?
             },
@@ -321,6 +318,18 @@ mod tests {
         &NoopProgress,
         &NoopProgress,
       )?;
+      if let AncestralPartition::Fitch { partition: fitch, .. } = &partition {
+        let root = graph.root_key()?;
+        assert!(
+          fitch
+            .nodes
+            .iter()
+            .all(|(key, node)| node.seq.sequence.is_empty() == (key != root))
+        );
+      }
+      crate::partition::history::DESCENDANT_SEQUENCES.set(0);
+      let only = partition.stream_sequences(graph, SeqTrack::Nuc(1), include_leaves, true, None)?;
+      assert_eq!(crate::partition::history::DESCENDANT_SEQUENCES.get(), 0);
       let mut sink = RecordingSeqSink::default();
       let derived = partition.stream_sequences(
         graph,
@@ -329,6 +338,8 @@ mod tests {
         true,
         Some(SeqStream::new(&mut sink, &names)),
       )?;
+      assert_eq!(only.edge_mutations, derived.edge_mutations);
+      assert_eq!(only.root_sequence, derived.root_sequence);
       let node_sequences: NodeMap<Seq> = sink.items.into_iter().map(|(key, _, seq)| (key, seq)).collect();
       let name = |key: GraphNodeKey| names[key].to_owned();
       let mut mutations = BTreeMap::new();
