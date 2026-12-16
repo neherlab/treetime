@@ -34,3 +34,58 @@ Separate scratch builds timed each phase on a balanced binary tree of 128 tips a
 | Marginal update | 22.8 | 23.2 |
 
 Both builds scored 5,862 places, chose 16 moves and reached a sequence log-likelihood of −10600.036794874657. Peak process RSS was 34.29 and 34.16 MiB respectively. This is a single process per build. The small RSS difference gives little evidence for a memory change. Retaining the tables may cost more for larger shortlists, more partitions or more variable sites. Traversal and initial scoring account for roughly three quarters of proposal time after the change.
+
+## Stage 5 — Traversal and conflict selection
+
+Compared with `d817d304e` using the same release settings. The larger workload also ran with a 16-way root over 16 balanced groups of eight tips. Times below are median milliseconds for five rounds after warm-up. Each build ran in one process per tree. The traversal column is included in proposal time.
+
+| Root degree | Places | Traversal before → after | Proposals before → after | Conflict selection before → after |
+|---|---:|---:|---:|---:|
+| 2 | 5,862 | 524.1 → 510.0 | 697.8 → 690.9 | 0.996 → 0.074 |
+| 16 | 6,810 | 856.5 → 830.4 | 1,037.3 → 1,018.7 | 0.538 → 0.068 |
+
+Both trees selected 16 moves in each build. Before and after, the final sequence log-likelihood was −10600.036794874657 for the binary tree and −10591.637867048052 for the 16-way root. A scratch diagnostic compared the selected edges in order against the original pairwise conflict check under 20 gain assignments per tree. All matched. This extra check ran during warm-up only and cloned proposals. Process peak RSS includes that work and rose from 34.1 to 35.3 MiB and from 33.5 to 34.8 MiB respectively. These runs cannot establish a memory saving.
+
+With three alternatives on the small fixtures, median proposal time went from 2.391 to 2.402 ms for the binary tree, 2.917 to 2.785 ms for the wide tree and 3.332 to 3.335 ms for the gapped polytomy. The main measurable improvement is in conflict selection. It accounts for a small fraction of the full round.
+
+## Initial likelihood scoring within the stage 5 walk
+
+A scratch release build timed table construction, initial propagation and likelihood evaluation, and message combination separately. The 128-tip workload above used four runs per tip with fixed start coordinates and either unknowns or gaps. The table reports median milliseconds over five rounds following a warm-up, with one worker. Traversal includes the next three timing columns plus crossing edges, propagating carried messages, maintaining the shortlist and other walk overhead. It excludes parsimony screening and subsequent branch optimisation. Timers add overhead, so compare columns within this run.
+
+| Root degree | Runs | Places | Traversal | Build tables | Propagate and score | Combine messages in combine_keyed | Rows per table |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 2 | Complete | 6,616 | 254 | 106 | 27 | 89 | 43.8 |
+| 2 | 10 unknowns | 6,470 | 384 | 180 | 32 | 137 | 62.2 |
+| 2 | 10 gaps | 6,470 | 406 | 196 | 33 | 138 | 69.5 |
+| 2 | 100 unknowns | 5,862 | 540 | 276 | 39 | 189 | 108.8 |
+| 2 | 100 gaps | 5,846 | 768 | 417 | 59 | 241 | 190.7 |
+| 16 | 100 unknowns | 6,810 | 851 | 352 | 49 | 408 | 127.4 |
+
+For 100 unknowns on the binary tree, 166 ms of table construction went to forming groups, counting their states and adding their rows. State counting alone took 62 ms over about 98,000 groups. For 100 gaps, explicit site selection and filling explicit rows took 258 ms, compared with 97 ms for unknowns. Both table construction and message combination use `keyed_sites`, which expands frame gaps. The walk also materialises indel ranges as individual reference differences in `crossed`.
+
+The two long-run cases selected 16 moves each and ended within 6e-9 log-likelihood units, but scored different numbers of placements. This is a comparison of separate searches. The timing experiment did not isolate the source of the difference. Compare the same targets with parsimony screening and likelihood pruning disabled before changing gap handling.
+
+## Shared layout and inherited gap references
+
+The baseline is the stage 5 working tree. The revised walk uses the nearest ancestral reference over noncanonical runs, retains insertions and unresolved gaps, and shares the layout of explicit sites and grouped counts between message combination and scoring. It no longer constructs and sorts a second set of site events. The numerical likelihood kernel is unchanged.
+
+The small release benchmark above, with three alternatives and ten alternating measurements per build, took 2.385 → 2.265 ms on the binary fixture, 2.805 → 2.663 ms on the wide fixture and 3.320 → 3.120 ms on the gapped polytomy. Predicted gains matched. Median process peak RSS went from 21.9 to 20.5 MiB.
+
+The larger synthetic workload used one process per case and build, alternating build order between cases. Times are medians of five measured rounds after warm-up, in milliseconds. Proposal time includes table construction. The layout refactor changed the internal timing probes, so these are approximate comparisons. Peak RSS includes the test harness and scratch diagnostics.
+
+| Root degree | Runs | Table construction | Proposal total | Mean rows per table | Peak RSS (MiB) |
+|---|---|---:|---:|---:|---:|
+| 2 | Complete | 107.9 → 82.6 | 345.6 → 294.1 | 43.8 → 43.8 | 26.4 → 30.1 |
+| 2 | 10 unknowns | 179.4 → 153.8 | 509.0 → 455.2 | 62.2 → 62.2 | 28.8 → 32.4 |
+| 2 | 10 gaps | 199.2 → 155.1 | 543.6 → 456.9 | 69.5 → 62.3 | 29.3 → 32.5 |
+| 2 | 100 unknowns | 278.0 → 249.7 | 748.7 → 678.7 | 108.8 → 108.8 | 32.5 → 34.6 |
+| 2 | 100 gaps | 423.4 → 286.7 | 1044.2 → 777.4 | 190.6 → 130.9 | 34.5 → 38.3 |
+| 16 | 100 unknowns | 356.7 → 322.2 | 1076.7 → 997.3 | 127.4 → 127.4 | 32.3 → 35.3 |
+
+Each workload ended with the same move count and final sequence log-likelihood as its own baseline. On the 100-gap workload the number of scored placements changed from 5,846 to 5,886. The profile comparison does not establish identical search paths or lower process memory.
+
+### Separating screening and score differences
+
+The revised walk compared the 100-gap and 100-unknown inputs at radius six, matching placements by pruned edge, target edge and radius. With both filters disabled all 14,344 placements matched. The maximum absolute score difference was 3.46 × 10⁻⁵. A scratch build setting `FOLD_RELATIVE_TOL` to zero reduced it to 2.62 × 10⁻¹⁰. Production keeps the existing tolerance.
+
+Parsimony slack two alone retained 8,938 placements for unknowns and 9,037 for gaps. Adding the likelihood drop threshold of ten retained 5,862 and 5,886 respectively. Both runs of the diagnostic gave the same counts at both tolerance settings. The first divergence is in screening, which uses Fitch substitutions. The test does not establish which search is preferable.
