@@ -201,7 +201,7 @@ linux-x64 = { asset_pattern = "gcc-16.2.0-x86_64-w64-mingw32-*.tar.xz" }
 # osxcross (llvm flavor) with the macOS 11.1 SDK and compiler-rt. Its
 # <apple-triple>-clang wrappers run the clang, ld64.lld, and LLVM tools on PATH.
 [tools.osxcross]
-version = "27d21e4-sdk11.1-2026-10-27_18-18-20"
+version = "27d21e4-sdk11.1-2026-12-16_05-42-24"
 version_prefix = "osxcross-"
 
 [tools.osxcross.platforms]

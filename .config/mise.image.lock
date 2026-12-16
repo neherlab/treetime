@@ -553,18 +553,19 @@ url = "https://github.com/binarylandia/build_openblas/releases/download/openblas
 url_api = "https://api.github.com/repos/binarylandia/build_openblas/releases/assets/683143134"
 
 [[tools.osxcross]]
-version = "27d21e4-sdk11.1-2026-10-27_18-18-20"
+version = "27d21e4-sdk11.1-2026-12-16_05-42-24"
 backend = "github:binarylandia/build_osxcross"
-specifiers = ["27d21e4-sdk11.1-2026-10-27_18-18-20"]
+specifiers = ["27d21e4-sdk11.1-2026-12-16_05-42-24"]
 
 [tools.osxcross.options]
 asset_pattern = "osxcross-*.tar.zst"
 version_prefix = "osxcross-"
 
 [tools.osxcross."platforms.linux-x64"]
-checksum = "sha256:6f9a81ad467ac3b76aa726ffceabf6ab42cad0a49963b8c42e95090cf254406f"
-url = "https://github.com/binarylandia/build_osxcross/releases/download/osxcross-27d21e4-sdk11.1-2026-10-27_18-18-20/osxcross-27d21e4-2026-10-27_18-18-20.tar.zst"
-url_api = "https://api.github.com/repos/binarylandia/build_osxcross/releases/assets/682473196"
+checksum = "sha256:d1e2d6a00b0e82fb57b6810c8e41726b2b661f38542330d9ddd1f68655976d43"
+checksum_source = "mise-versions"
+url = "https://github.com/binarylandia/build_osxcross/releases/download/osxcross-27d21e4-sdk11.1-2026-12-16_05-42-24/osxcross-27d21e4-2026-12-16_05-42-24.tar.zst"
+url_api = "https://api.github.com/repos/binarylandia/build_osxcross/releases/assets/888905176"
 
 [[tools.phylo-cmaple-aarch64-apple-darwin]]
 version = "1-2026-12-10_16-59-31"
