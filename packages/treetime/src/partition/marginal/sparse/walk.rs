@@ -11,6 +11,7 @@ use crate::seq::mutation::Sub;
 use eyre::Report;
 use itertools::{Itertools, izip};
 use ndarray::Array2;
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use treetime_graph::edge::GraphEdgeKey;
@@ -504,7 +505,7 @@ impl<'a> Walk<'a> {
       .collect()
   }
 
-  fn above(&self, node: GraphNodeKey) -> Result<Option<Above>, Report> {
+  fn above(&self, node: GraphNodeKey) -> Result<Option<Above<'a>>, Report> {
     let Some((grandparent, edge)) = self.graph.node_parent(node)? else {
       return Ok(None);
     };
@@ -512,10 +513,10 @@ impl<'a> Walk<'a> {
     let keys = self.crossed(edge, grandparent)?;
     let length = self.length(edge)?;
     let carried = Carried(
-      izip!(0.., &outside, &keys)
+      izip!(0.., &outside, keys)
         .map(|(index, outside, key)| CarriedPart {
           message: propagate_raw(&self.down(index, length), outside),
-          key: key.clone(),
+          key,
           no_data: vec![],
         })
         .collect(),
@@ -524,7 +525,6 @@ impl<'a> Walk<'a> {
       grandparent,
       edge,
       outside,
-      keys,
       carried,
     }))
   }
@@ -542,9 +542,9 @@ impl<'a> Walk<'a> {
     }
     let children = children(self.graph, node)?;
     let behinds = self.behind_each(node, &[incoming], &children, false)?;
-    for (&(child, edge), behind) in izip!(&children, &behinds) {
+    for (&(child, edge), behind) in izip!(&children, behinds) {
       if let Some(behind) = behind {
-        self.score_and_continue(node, (child, edge), behind, to_node, radius, found)?;
+        self.score_and_continue(node, (child, edge), &behind, to_node, radius, found)?;
       }
     }
     Ok(())
@@ -572,9 +572,9 @@ impl<'a> Walk<'a> {
       .chain(above.as_ref().map(|above| &above.carried))
       .collect_vec();
     let behinds = self.behind_each(node, &carried, &others, above.is_none())?;
-    for (&(child, edge), behind) in izip!(&others, &behinds) {
+    for (&(child, edge), behind) in izip!(&others, behinds) {
       if let Some(behind) = behind {
-        self.score_and_continue(node, (child, edge), behind, to_node, radius, found)?;
+        self.score_and_continue(node, (child, edge), &behind, to_node, radius, found)?;
       }
     }
 
@@ -582,8 +582,7 @@ impl<'a> Walk<'a> {
       grandparent,
       edge,
       outside,
-      keys,
-      ..
+      carried,
     }) = above
     else {
       return Ok(());
@@ -592,8 +591,7 @@ impl<'a> Walk<'a> {
     if !scored && !leads {
       return Ok(());
     }
-    let below = self.combine(node, &up.into_iter().collect_vec(), &[], &others, false)?;
-    let none = self.empty();
+    let below = self.combine(node, up.as_slice(), &[], &others, false)?;
     let length = self.length(edge)?;
     let log_lh = scored
       .then(|| {
@@ -602,17 +600,18 @@ impl<'a> Walk<'a> {
             edge,
             radius,
             frame: node,
-            outside: izip!(&outside, &keys)
-              .map(|(message, key)| KeyedMessage {
+            outside: izip!(&outside, &carried.0)
+              .map(|(message, part)| KeyedMessage {
                 message,
-                key,
+                key: &part.key,
                 no_data: &[],
               })
               .collect(),
-            below: izip!(&below, &none)
-              .map(|(message, key)| KeyedMessage {
+            below: below
+              .iter()
+              .map(|message| KeyedMessage {
                 message,
-                key,
+                key: &[],
                 no_data: &[],
               })
               .collect(),
@@ -628,16 +627,16 @@ impl<'a> Walk<'a> {
       return Ok(());
     }
     let crossed = self.crossed(edge, node)?;
+    let to_grandparent = extend_each(to_node, &crossed);
     let up = Carried(
-      izip!(0.., &below, &crossed)
+      izip!(0.., &below, crossed)
         .map(|(index, below, key)| CarriedPart {
           message: propagate_raw(&self.up(index, length), below),
-          key: key.clone(),
+          key,
           no_data: vec![],
         })
         .collect(),
     );
-    let to_grandparent = extend_each(to_node, &crossed);
     self.ascend(grandparent, edge, Some(&up), &to_grandparent, radius + 1, found)
   }
 
@@ -771,7 +770,7 @@ impl<'a> Walk<'a> {
     if wanted == 0 {
       return Ok(vec![None; children.len()]);
     }
-    if children.len() <= 3 || wanted <= 3 {
+    if wanted <= 3 {
       let unneeded = children.iter().filter(|child| !needed(child)).copied().collect_vec();
       let rest = (unneeded.len() > 1)
         .then(|| self.combine(node, &[], &[], &unneeded, false))
@@ -788,42 +787,36 @@ impl<'a> Walk<'a> {
             .copied()
             .collect_vec();
           self
-            .combine(node, carried, &rest.iter().collect_vec(), &others, is_root)
+            .combine(node, carried, &[rest.as_deref()], &others, is_root)
             .map(Some)
         })
         .collect();
     }
-    let products = |order: &mut dyn Iterator<Item = &(GraphNodeKey, GraphEdgeKey)>| {
-      let mut products: Vec<Vec<SparseSeqDistribution>> = Vec::with_capacity(children.len());
-      for &child in order {
-        let next = self.combine(node, &[], &products.last().into_iter().collect_vec(), &[child], false)?;
-        products.push(next);
+    let mut behinds = vec![None; children.len()];
+    for index in (1..children.len()).rev() {
+      let suffix = [behinds[index].as_deref()];
+      behinds[index - 1] = Some(self.combine(node, &[], &suffix, &children[index..=index], false)?);
+    }
+    let mut prefix = None;
+    for (index, (slot, child)) in behinds.iter_mut().zip(children).enumerate() {
+      *slot = if needed(child) {
+        let combined = [prefix.as_deref(), slot.as_deref()];
+        Some(self.combine(node, carried, &combined, &[], is_root)?)
+      } else {
+        None
+      };
+      if index + 1 < children.len() {
+        prefix = Some(self.combine(node, &[], &[prefix.as_deref()], std::slice::from_ref(child), false)?);
       }
-      Ok::<_, Report>(products)
-    };
-    let prefix = products(&mut children.iter())?;
-    let mut suffix = products(&mut children.iter().rev())?;
-    suffix.reverse();
-    children
-      .iter()
-      .enumerate()
-      .map(|(index, child)| {
-        if !needed(child) {
-          return Ok(None);
-        }
-        let before = index.checked_sub(1).map(|before| &prefix[before]);
-        let after = suffix.get(index + 1);
-        let combined = before.into_iter().chain(after).collect_vec();
-        self.combine(node, carried, &combined, &[], is_root).map(Some)
-      })
-      .collect()
+    }
+    Ok(behinds)
   }
 
   fn combine(
     &self,
     node: GraphNodeKey,
     carried: &[&Carried],
-    combined: &[&Vec<SparseSeqDistribution>],
+    combined: &[Option<&[SparseSeqDistribution]>],
     children: &[(GraphNodeKey, GraphEdgeKey)],
     is_root: bool,
   ) -> Result<Vec<SparseSeqDistribution>, Report> {
@@ -837,7 +830,7 @@ impl<'a> Walk<'a> {
         let messages = carried
           .iter()
           .map(|carried| carried.0[index].keyed())
-          .chain(combined.iter().map(|combined| KeyedMessage {
+          .chain(combined.iter().flatten().map(|combined| KeyedMessage {
             message: &combined[index],
             key: &[],
             no_data: &[],
@@ -859,7 +852,7 @@ impl<'a> Walk<'a> {
       .collect()
   }
 
-  fn outside(&self, edge: GraphEdgeKey) -> Result<Vec<SparseSeqDistribution>, Report> {
+  fn outside(&self, edge: GraphEdgeKey) -> Result<Vec<Cow<'a, SparseSeqDistribution>>, Report> {
     self
       .parts
       .iter()
@@ -948,11 +941,10 @@ fn extend_each(keys: &Keys, crossed: &Keys) -> Keys {
     .collect()
 }
 
-struct Above {
+struct Above<'a> {
   grandparent: GraphNodeKey,
   edge: GraphEdgeKey,
-  outside: Vec<SparseSeqDistribution>,
-  keys: Keys,
+  outside: Vec<Cow<'a, SparseSeqDistribution>>,
   carried: Carried,
 }
 

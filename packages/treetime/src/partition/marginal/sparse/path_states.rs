@@ -21,6 +21,22 @@ pub(crate) struct InheritedSeq<'s, 'a> {
   key: GraphNodeKey,
 }
 
+impl InheritedSeq<'_, '_> {
+  pub(super) fn unresolved_gaps(&self) -> Vec<(usize, usize)> {
+    let mut key = self.key;
+    let obs = &self.states.partition.obs_nodes;
+    let mut ranges = obs[&key].non_char.clone();
+    while !ranges.is_empty() {
+      let Some(&(parent, _)) = self.states.parents.get(key) else {
+        return range_difference(&ranges, &obs[&key].unknown);
+      };
+      key = parent;
+      ranges = range_intersection_iter([&ranges, &obs[&key].non_char].into_iter()).collect();
+    }
+    ranges
+  }
+}
+
 impl NodeSeq for InheritedSeq<'_, '_> {
   fn count_states(
     &self,
@@ -216,8 +232,8 @@ impl<'a> PathStates<'a> {
         pieces.push((key, remaining));
         break;
       };
-      let unknown = &self.partition.obs_nodes[&key].unknown;
-      let missing = range_intersection_iter([&remaining, unknown].into_iter()).collect::<Vec<_>>();
+      let non_char = &self.partition.obs_nodes[&key].non_char;
+      let missing = range_intersection_iter([&remaining, non_char].into_iter()).collect::<Vec<_>>();
       if missing.is_empty() {
         pieces.push((key, remaining));
         break;

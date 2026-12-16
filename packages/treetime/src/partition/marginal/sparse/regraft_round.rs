@@ -91,21 +91,22 @@ fn best_of(
 
 pub(crate) fn non_overlapping(graph: &Graph, mut moves: Vec<RegraftMove>) -> Result<Vec<RegraftMove>, Report> {
   moves.sort_by(|a, b| b.gain.total_cmp(&a.gain));
-  let mut chosen: Vec<RegraftMove> = vec![];
+  let mut chosen = vec![];
+  let mut occupied = BTreeSet::new();
+  let mut roots = BTreeSet::new();
+  let mut ancestors_of_roots = BTreeSet::new();
   for candidate in moves {
-    let mut overlaps = false;
-    for other in &chosen {
-      if !candidate.footprint.is_disjoint(&other.footprint)
-        || touches_subtree(graph, &candidate.footprint, other.subtree_root)?
-        || touches_subtree(graph, &other.footprint, candidate.subtree_root)?
-      {
-        overlaps = true;
-        break;
-      }
+    if !candidate.footprint.is_disjoint(&occupied) || ancestors_of_roots.contains(&candidate.subtree_root) {
+      continue;
     }
-    if !overlaps {
-      chosen.push(candidate);
+    let path = ancestors(graph, candidate.subtree_root)?;
+    if path.iter().any(|node| roots.contains(node)) {
+      continue;
     }
+    occupied.extend(candidate.footprint.iter().copied());
+    roots.insert(candidate.subtree_root);
+    ancestors_of_roots.extend(path);
+    chosen.push(candidate);
   }
   Ok(chosen)
 }
@@ -134,15 +135,6 @@ pub(crate) struct RegraftMove {
   pub(crate) gain: f64,
   pub(crate) footprint: BTreeSet<GraphNodeKey>,
   subtree_root: GraphNodeKey,
-}
-
-fn touches_subtree(graph: &Graph, nodes: &BTreeSet<GraphNodeKey>, subtree_root: GraphNodeKey) -> Result<bool, Report> {
-  for &node in nodes {
-    if ancestors(graph, node)?.contains(&subtree_root) {
-      return Ok(true);
-    }
-  }
-  Ok(false)
 }
 
 pub(crate) fn path_nodes(
