@@ -1,12 +1,9 @@
-use std::env;
-
 const RELEASE: &str = "1-2026-12-10_16-59-31";
 
 const LIBRARIES: [Library; 6] = [
   Library {
     name: "CMAPLE",
     cfg: "tt_cmaple",
-    windows_libs: &[],
     variants: &[
       Variant {
         module: "tt_cmaple_omp",
@@ -21,7 +18,6 @@ const LIBRARIES: [Library; 6] = [
   Library {
     name: "IQ-TREE",
     cfg: "tt_iqtree",
-    windows_libs: &["winpthread"],
     variants: &[
       Variant {
         module: "tt_iqtree_omp",
@@ -36,7 +32,6 @@ const LIBRARIES: [Library; 6] = [
   Library {
     name: "FastTree",
     cfg: "tt_fasttree",
-    windows_libs: &[],
     variants: &[
       Variant {
         module: "tt_fasttree_omp",
@@ -51,7 +46,6 @@ const LIBRARIES: [Library; 6] = [
   Library {
     name: "RAxML-NG",
     cfg: "tt_raxmlng",
-    windows_libs: &[],
     variants: &[
       Variant {
         module: "tt_raxmlng_pthreads",
@@ -66,7 +60,6 @@ const LIBRARIES: [Library; 6] = [
   Library {
     name: "RAxML 8",
     cfg: "tt_raxml8",
-    windows_libs: &[],
     variants: &[
       Variant {
         module: "tt_raxml8_pthreads",
@@ -81,7 +74,6 @@ const LIBRARIES: [Library; 6] = [
   Library {
     name: "VeryFastTree",
     cfg: "tt_veryfasttree",
-    windows_libs: &[],
     variants: &[
       Variant {
         module: "tt_veryfasttree_omp",
@@ -130,11 +122,6 @@ fn link(library: &Library) -> bool {
     if variant.threads != ThreadKind::Single {
       println!("cargo::rustc-cfg={}{}", library.cfg, variant.threads.cfg_suffix());
     }
-    if env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "windows") {
-      for lib in library.windows_libs {
-        println!("cargo::rustc-link-lib=static:-bundle={lib}");
-      }
-    }
   }
   linked.is_some()
 }
@@ -151,7 +138,6 @@ fn probe(module: &str) -> bool {
 struct Library {
   name: &'static str,
   cfg: &'static str,
-  windows_libs: &'static [&'static str],
   variants: &'static [Variant],
 }
 

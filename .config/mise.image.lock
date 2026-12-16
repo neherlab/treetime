@@ -1487,9 +1487,10 @@ asset_pattern = "phylo-runtime-static-aarch64-pc-windows-gnullvm-*.tar.xz"
 version_prefix = "phylo-"
 
 [tools.phylo-runtime-aarch64-pc-windows-gnullvm."platforms.linux-x64"]
-checksum = "sha256:cf8a943ac4d9342ac3817a3b2e2c6f5ec5de9df81c7aa99cda8b705010b5e664"
+checksum = "sha256:55faf171509448d2796220c313b8471e4316a29e600ad1edb15dd7ba8c33976e"
+checksum_source = "mise-versions"
 url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/phylo-runtime-static-aarch64-pc-windows-gnullvm-1-2026-12-10_16-59-31.tar.xz"
-url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861431840"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/889143844"
 
 [[tools.phylo-runtime-aarch64-unknown-linux-gnu]]
 version = "1-2026-12-10_16-59-31"
@@ -1571,9 +1572,10 @@ asset_pattern = "phylo-runtime-static-x86_64-pc-windows-gnullvm-*.tar.xz"
 version_prefix = "phylo-"
 
 [tools.phylo-runtime-x86_64-pc-windows-gnullvm."platforms.linux-x64"]
-checksum = "sha256:d16710d4cc5a882b110b1c7743fbfc798d30f451c05a6320b49abfd0a00527c2"
+checksum = "sha256:f17a47a0808055c69bfa7ced12a2a1ab4a8609f83175b6b2a662be6508878488"
+checksum_source = "mise-versions"
 url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/phylo-runtime-static-x86_64-pc-windows-gnullvm-1-2026-12-10_16-59-31.tar.xz"
-url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861431890"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/889143893"
 
 [[tools.phylo-runtime-x86_64-unknown-linux-gnu]]
 version = "1-2026-12-10_16-59-31"
@@ -1613,9 +1615,10 @@ asset_pattern = "phylo-runtime-static-x86_64-win7-windows-gnu-*.tar.xz"
 version_prefix = "phylo-"
 
 [tools.phylo-runtime-x86_64-win7-windows-gnu."platforms.linux-x64"]
-checksum = "sha256:021dbca1962b1e96cae4066f867643184135cfe9c17f48ef41dc7874285eb2d3"
+checksum = "sha256:b31c86e87578fec483d1472a54d547a3cd54cad17fc880a96e64bf931f1a1b75"
+checksum_source = "mise-versions"
 url = "https://github.com/binarylandia/build_phylo/releases/download/phylo-1-2026-12-10_16-59-31/phylo-runtime-static-x86_64-win7-windows-gnu-1-2026-12-10_16-59-31.tar.xz"
-url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/861470389"
+url_api = "https://api.github.com/repos/binarylandia/build_phylo/releases/assets/889143861"
 
 [[tools.phylo-veryfasttree-aarch64-apple-darwin]]
 version = "1-2026-12-10_16-59-31"
