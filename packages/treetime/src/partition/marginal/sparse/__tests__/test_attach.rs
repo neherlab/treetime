@@ -34,6 +34,99 @@ mod tests {
 
   const NAMES: [&str; 7] = ["A", "B", "C", "D", "E", "F", "G"];
 
+  #[test]
+  fn test_polytomy_home_score_is_independent_of_sibling_order() -> Result<(), Report> {
+    let score = |newick: &str| -> Result<f64, Report> {
+      let tree = Tree::new(newick, CLEAN)?;
+      let (_, parts) = Split::Whole.reconstruct(&tree, &tree.branch_lengths)?;
+      let lengths = branch_lengths_or_zero(&tree.branch_lengths);
+      let leaf = tree
+        .graph
+        .get_leaves()
+        .find(|n| &tree.names[n.key()] == "C")
+        .ok_or_else(|| make_report!("missing C"))?;
+      let (_, edge) = tree
+        .graph
+        .node_parent(leaf.key())?
+        .ok_or_else(|| make_report!("missing parent"))?;
+      let params = WalkParams {
+        max_radius: 0,
+        drop: f64::INFINITY,
+        optimize: 3,
+        slack: None,
+      };
+      Ok(regraft_scores(&parts, &tree.graph, &lengths, edge, params)?.optimized[0].log_lh)
+    };
+    let swapped = POLYTOMIES.replace("A:0.1,B:0.2", "B:0.2,A:0.1");
+    pretty_assert_abs_diff_eq!(score(POLYTOMIES)?, score(&swapped)?, epsilon = 1e-9);
+    Ok(())
+  }
+  #[test]
+  fn test_regraft_acceptance_and_reported_gain() -> Result<(), Report> {
+    use crate::partition::marginal::sparse::regraft_round::propose_moves;
+    let tree = Tree::new(TREE, CLEAN)?;
+    let (_, parts) = Split::Whole.reconstruct(&tree, &tree.branch_lengths)?;
+    let lengths = branch_lengths_or_zero(&tree.branch_lengths);
+    let params = WalkParams {
+      max_radius: 6,
+      drop: 10.0,
+      optimize: 3,
+      slack: Some(2),
+    };
+    let proposed = propose_moves(&parts, &tree.graph, &lengths, params, 0.001)?;
+    assert!(!proposed.moves.is_empty());
+    for chosen in proposed.moves {
+      let scores = regraft_scores(&parts, &tree.graph, &lengths, chosen.pruned, params)?;
+      let start = scores.regrafts[0].log_lh;
+      let home = scores.optimized[0].log_lh.max(start);
+      pretty_assert_abs_diff_eq!(chosen.gain, chosen.regraft.log_lh - start, epsilon = 1e-10);
+      let threshold = chosen.regraft.log_lh - home + 1e-9;
+      let rejected = propose_moves(&parts, &tree.graph, &lengths, params, threshold)?;
+      assert!(rejected.moves.iter().all(|other| other.pruned != chosen.pruned));
+    }
+    Ok(())
+  }
+
+  #[test]
+  #[ignore = "release benchmark for sparse regrafting"]
+  fn benchmark_regraft() -> Result<(), Report> {
+    use crate::optimize::topology::regraft::regraft_moves_in_partitions;
+    use crate::partition::marginal::sparse::regraft_round::{non_overlapping, propose_moves};
+    use std::time::Instant;
+    for (tree, case) in [(TREE, CLEAN), (WIDE, SUBTREE_N_RUN), (POLYTOMIES, SUBTREE_GAP_RUN)] {
+      let tree = Tree::new(tree, case)?;
+      let (_, parts) = Split::Whole.reconstruct(&tree, &tree.branch_lengths)?;
+      let lengths = branch_lengths_or_zero(&tree.branch_lengths);
+      for optimize in [0, 3] {
+        let params = WalkParams {
+          max_radius: 6,
+          drop: 10.0,
+          optimize,
+          slack: Some(2),
+        };
+        let start = Instant::now();
+        let mut count = 0;
+        for _ in 0..50 {
+          let proposed = propose_moves(&parts, &tree.graph, &lengths, params, 0.001)?;
+          count += proposed.places;
+          std::hint::black_box(proposed);
+        }
+        let elapsed = start.elapsed();
+        let proposed = propose_moves(&parts, &tree.graph, &lengths, params, 0.001)?;
+        let chosen = non_overlapping(&tree.graph, proposed.moves)?;
+        let (mut graph, mut moved, mut local) = (tree.graph.clone(), lengths.clone(), parts.clone());
+        regraft_moves_in_partitions(&mut graph, &mut local, &mut moved, &chosen)?;
+        eprintln!(
+          "REG {optimize} {count} {} {:?} {:?}",
+          elapsed.as_micros(),
+          chosen.len(),
+          chosen.iter().map(|m| m.gain).collect_vec()
+        );
+      }
+    }
+    Ok(())
+  }
+
   const TREE: &str = "(((A:0.1,B:0.2)AB:0.1,(C:0.15,(D:0.1,E:0.2)DE:0.05)CDE:0.1)X:0.05,(F:0.3,G:0.1)FG:0.2)root;";
 
   const POLYTOMIES: &str = "((A:0.1,B:0.2,C:0.15)ABC:0.1,(D:0.1,E:0.2)DE:0.05,(F:0.3,G:0.1)FG:0.2)root;";
@@ -244,6 +337,15 @@ mod tests {
         }
         let (mut graph, mut moved, mut local) = (tree.graph.clone(), lengths.clone(), parts.clone());
         regraft_in_partitions(&mut graph, &mut local, &mut moved, pruned, &regraft)?;
+        for (original, repaired) in izip!(&parts, &local) {
+          for (key, obs) in &repaired.partition.obs_nodes {
+            if graph.is_leaf(key) {
+              assert_eq!(obs.fitch, original.partition.obs_nodes[&key].fitch);
+            } else {
+              assert!(obs.fitch.variable.is_empty());
+            }
+          }
+        }
         let updated = local
           .into_iter()
           .map(|part| part.reconcile_node_states(&graph).marginal_update(&graph, &moved, &NoopCancel))
