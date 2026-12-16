@@ -231,3 +231,62 @@ impl<'a> EdgeEdits<'a> {
     }
   }
 }
+
+#[cfg(test)]
+mod tests {
+  use super::{EdgeEdits, EditPath};
+  use crate::seq::indel::{InDel, InDelKind};
+  use crate::seq::mutation::Sub;
+  use crate::test_utils::NUC_ALPHABET;
+  use eyre::Report;
+  use std::borrow::Cow;
+  use treetime_io::nwk::nwk_read;
+  use treetime_primitives::Seq;
+
+  #[test]
+  fn test_edit_path_clips_indels_and_borrows_untouched_ranges() -> Result<(), Report> {
+    let graph = nwk_read(b"(A:1,B:1)root;".as_slice())?.graph;
+    let root = Seq::try_from_str("AA---GGTTA")?;
+    let payload = Seq::try_from_str("CGT")?;
+    let insert = InDel {
+      range: (2, 5),
+      seq: payload.clone(),
+      kind: InDelKind::Insertion,
+      split_from: None,
+    };
+    let delete = InDel {
+      range: (6, 9),
+      seq: Seq::try_from_str("GTT")?,
+      kind: InDelKind::Deletion,
+      split_from: None,
+    };
+    let sub = Sub::new(payload[1], 3_usize, payload[0])?;
+    let path = EditPath {
+      root: graph.root_key()?,
+      edits: vec![
+        EdgeEdits {
+          subs: &[],
+          indels: std::slice::from_ref(&insert),
+          alphabet: &NUC_ALPHABET,
+        },
+        EdgeEdits {
+          subs: std::slice::from_ref(&sub),
+          indels: std::slice::from_ref(&delete),
+          alphabet: &NUC_ALPHABET,
+        },
+      ],
+    };
+    let expected = Seq::try_from_str("AACCTG---A")?;
+    assert_eq!(path.replay(root.clone()), expected);
+    for start in 0..root.len() {
+      for end in start + 1..=root.len() {
+        let letters = path.window(&root, start, end);
+        assert_eq!(letters.as_ref(), &expected[start..end]);
+        if end <= 2 || (start >= 5 && end <= 6) || start >= 9 {
+          assert!(matches!(letters, Cow::Borrowed(_)));
+        }
+      }
+    }
+    Ok(())
+  }
+}

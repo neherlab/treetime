@@ -19,6 +19,32 @@ mod tests {
   use treetime_utils::pretty_assert_abs_diff_eq;
 
   #[test]
+  fn test_outside_profiles_cover_only_unlisted_missing_sites() {
+    use crate::partition::marginal::sparse::forward::outside_at_missing;
+    use crate::partition::storage::sparse::SparseNodeState;
+    use crate::partition::storage::var_pos_map::VarPosMap;
+
+    let state = NUC_ALPHABET.unknown();
+    let mut parent = SparseNodeState::default();
+    let mut listed = VarPosMap::default();
+    for pos in [1, 2, 3, 5] {
+      parent.profile.variable.insert(pos, state, &[0.9, 0.1]);
+    }
+    for pos in [2, 3, 7] {
+      parent.outside.variable.insert(pos, state, &[0.2, 0.8]);
+    }
+    for pos in [2, 8] {
+      listed.insert(pos, state, &[0.5, 0.5]);
+    }
+    let outside = outside_at_missing(&parent, &[(1, 5), (6, 10)], &listed);
+    assert_eq!(outside.variable.keys().copied().collect_vec(), [1, 3, 7]);
+    assert_eq!(outside.variable.get(3).unwrap().dis, &[0.9, 0.1]);
+    assert_eq!(outside.variable.get(7).unwrap().dis, &[0.2, 0.8]);
+    assert_eq!(outside.groups.len(), 1);
+    assert_eq!(&*outside.groups[0].ranges, &[(4, 5), (6, 7), (9, 10)]);
+  }
+
+  #[test]
   fn test_group_profiles_share_ranges_but_keep_independent_probabilities() {
     let state = NUC_ALPHABET.unknown();
     let mut group = PartialGroup {
