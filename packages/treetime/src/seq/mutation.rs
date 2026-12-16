@@ -128,7 +128,7 @@ pub(crate) fn emit_sequences(
   Ok(())
 }
 
-fn emit_node(
+pub(crate) fn emit_node(
   sink: &mut SeqStream<'_>,
   key: GraphNodeKey,
   seq_track: SeqTrack<'_>,
@@ -262,6 +262,34 @@ impl<'a> EdgeCalls<'a> {
       }
     }
     self.calls.push(Mutation::substitution(self.track.clone(), sub));
+  }
+
+  /// Pack a maximal missing interval directly, splitting at unchanged
+  /// positions and gaps in the parent. A singleton stays a substitution.
+  pub(crate) fn push_unknown(&mut self, mut start: usize, parents: &[AsciiChar], alphabet: &Alphabet) {
+    let unknown = alphabet.unknown();
+    let report = |c: AsciiChar| c != unknown && !alphabet.is_gap(c);
+    for span in parents.chunk_by(|&a, &b| report(a) == report(b)) {
+      if report(span[0]) {
+        if let &[reff] = span {
+          self.push(Sub {
+            pos: start,
+            reff,
+            qry: unknown,
+          });
+        } else {
+          self.calls.push(Mutation {
+            track: self.track.clone(),
+            event: MutationEvent::UnknownRun(UnknownRun {
+              start,
+              parents: Seq::from(span),
+              unknown,
+            }),
+          });
+        }
+      }
+      start += span.len();
+    }
   }
 
   pub(crate) fn finish(mut self, indels: &[InDel]) -> Result<Vec<Mutation>, Report> {

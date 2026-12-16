@@ -528,11 +528,8 @@ fn initialize_branch_model(
         log,
       )
       .map_err(OperationError::classify)?;
-      let mut partitions = fix_equal_rates(graph, partitions, params.partition_rates, branch_lengths, cancel)
+      let partitions = fix_equal_rates(graph, partitions, params.partition_rates, branch_lengths, cancel)
         .map_err(OperationError::classify)?;
-      for sparse in partitions.sparse_mut() {
-        sparse.partition.impute_missing_data = params.impute_missing_data && params.sequence_outputs_requested;
-      }
       Ok(BranchModelSetup {
         alignments,
         model_names,

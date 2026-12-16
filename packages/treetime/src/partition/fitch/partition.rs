@@ -7,10 +7,8 @@ use eyre::Report;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
-use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_graph::scope::Inheritance;
-use treetime_primitives::Seq;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PartitionFitch {
@@ -52,7 +50,6 @@ impl PartitionFitch {
       root_sequence,
       obs_nodes,
       obs_edges: self.edges,
-      impute_missing_data: false,
       inheritance: self.inheritance,
     };
     Ok((partition, node_states))
@@ -68,9 +65,5 @@ impl PartitionFitch {
 
   pub(crate) fn edge_indels(&self, edge_key: GraphEdgeKey) -> Vec<crate::seq::indel::InDel> {
     self.edges[&edge_key].indels.clone()
-  }
-
-  pub(crate) fn node_sequence(&self, node_key: GraphNodeKey) -> Seq {
-    self.nodes[&node_key].seq.sequence.clone()
   }
 }

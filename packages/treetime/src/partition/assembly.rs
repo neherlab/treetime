@@ -1,6 +1,6 @@
 use crate::partition::resolve::{PartitionLayout, partition_label};
 use crate::seq::indel::{InDel, InDelKind, SplitFrom, compose_indels, sort_indels};
-use crate::seq::mutation::{Mutation, MutationTrack, Sub, reported_mutations};
+use crate::seq::mutation::{Mutation, MutationTrack, Sub, combine_edge_mutations};
 use crate::seq::sink::AmbiguousSites;
 use crate::{make_internal_error, make_internal_report};
 use eyre::Report;
@@ -215,22 +215,36 @@ impl AlignmentLayout {
     indels: &[Vec<InDel>],
     track: &MutationTrack,
   ) -> Result<Vec<Mutation>, Report> {
-    self.assemble_reported_mutations(substitutions, indels, track, None)
-  }
-
-  pub(crate) fn assemble_reported_mutations(
-    &self,
-    substitutions: &[Vec<Sub>],
-    indels: &[Vec<InDel>],
-    track: &MutationTrack,
-    leaf_unknown: Option<AsciiChar>,
-  ) -> Result<Vec<Mutation>, Report> {
-    reported_mutations(
+    combine_edge_mutations(
       self.assemble_substitutions(substitutions)?,
       &self.assemble_indels(indels)?,
       track,
-      leaf_unknown,
     )
+  }
+
+  pub(crate) fn assemble_ranges(&self, ranges: &[&[(usize, usize)]]) -> Result<Vec<(usize, usize)>, Report> {
+    self.check_count(ranges.len(), "observation ranges")?;
+    if self.is_whole() {
+      return Ok(ranges[0].to_vec());
+    }
+    let mut runs: Vec<(usize, usize)> = Vec::new();
+    let streams = ranges.iter().enumerate().map(|(member, ranges)| {
+      ranges
+        .iter()
+        .flat_map(|&(start, end)| start..end)
+        .map(move |pos| self.column(member, pos))
+    });
+    for column in streams.kmerge_by(|a, b| a.as_ref().ok() < b.as_ref().ok()) {
+      let pos = column?;
+      if let Some((_, end)) = runs.last_mut()
+        && *end == pos
+      {
+        *end += 1;
+      } else {
+        runs.push((pos, pos + 1));
+      }
+    }
+    Ok(runs)
   }
 
   pub fn compose_indels(&self, parent: &[Vec<InDel>], child: &[Vec<InDel>]) -> Result<Vec<Vec<InDel>>, Report> {
@@ -297,7 +311,7 @@ impl AlignmentLayout {
     }
   }
 
-  fn column(&self, partition: usize, local: usize) -> Result<usize, Report> {
+  pub(crate) fn column(&self, partition: usize, local: usize) -> Result<usize, Report> {
     match &self.columns {
       AlignmentColumns::Whole(whole) if local < whole.length => Ok(local),
       AlignmentColumns::Whole(whole) => Err(make_internal_report!(

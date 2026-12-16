@@ -89,10 +89,7 @@ impl SparseBackwardPass<'_> {
     let inheritance = &partition.inheritance;
     let children = inheritance.child_messages(self.schedule, key, children)?;
     let (msg_to_parent, no_data) = if children.is_empty() {
-      (
-        leaf_message(obs, &partition.alphabet)?,
-        range_union(&[obs.gaps.clone(), obs.unknown.clone()]),
-      )
+      (leaf_message(obs, &partition.alphabet)?, obs.non_char.clone())
     } else {
       let child_edges = child_edges(key, &children)?;
       let no_data = range_intersection_iter(child_edges.iter().map(|edge| &edge.child_no_data)).collect_vec();

@@ -1,5 +1,4 @@
 use crate::alphabet::alphabet::Alphabet;
-use crate::ancestral::fitch::ancestral_reconstruction_fitch;
 use crate::ancestral::params::AncestralParams;
 use crate::ancestral::params::MethodAncestral;
 use crate::ancestral::partition::AncestralPartition;
@@ -19,8 +18,8 @@ use crate::partition::resolve::PartitionLayout;
 use crate::partition::share::ShareGroup;
 use crate::partition::split::{AlignmentInfo, PartitionData, SplitInput, SplitPartition};
 use crate::progress::{LogSink, StageSink};
+use crate::progress_info;
 use crate::seq::alignment::NodeSeqInput;
-use crate::{progress_info, progress_warn};
 use eyre::Report;
 use itertools::{Itertools, izip};
 use rand::Rng;
@@ -92,7 +91,7 @@ pub(crate) fn reconstruct_partitions(
           (inheritance, alphabet, nodes)
         })
         .collect();
-      reconstruct_fitch(graph, inputs, options.impute, cancel, stages, log)?
+      reconstruct_fitch(graph, inputs, options.impute, cancel, stages)?
     },
     ReconstructionMethod::Marginal(representation) => {
       let reconstructions = build_alignment_partitions(
@@ -258,7 +257,6 @@ pub(crate) fn reconstruct_partition(
       options.impute,
       cancel,
       stages,
-      log,
     )?
     .pop()
     .ok_or_else(|| make_internal_report!("Fitch reconstruction lost its partition")),
@@ -304,26 +302,23 @@ fn reconstruct_fitch(
   impute: bool,
   cancel: &dyn Cancel,
   stages: &dyn StageSink,
-  log: &dyn LogSink,
 ) -> Result<Vec<AncestralPartition>, Report> {
   checkpoint(cancel, stages, "Fitch parsimony", 0.3)?;
-  let mut partitions = inputs
+  let schedule = treetime_graph::schedule::GraphSchedule::new(graph)?;
+  inputs
     .into_iter()
     .map(|(inheritance, alphabet, node_inputs)| {
-      create_inherited_fitch_partition(graph, inheritance, alphabet, node_inputs, cancel)
+      let mut partition = create_inherited_fitch_partition(graph, inheritance, alphabet, node_inputs, cancel)?;
+      let root = partition.inheritance.root(&schedule)?;
+      // The Fitch pass needs scratch sequences. Only the root survives into output.
+      for (key, node) in &mut partition.nodes {
+        if key != root {
+          node.seq.sequence = treetime_primitives::Seq::default();
+        }
+      }
+      Ok(AncestralPartition::Fitch { partition, impute })
     })
-    .collect::<Result<Vec<_>, Report>>()?;
-
-  if impute {
-    progress_warn!(
-      log,
-      "--impute-missing-data has no effect with --method-anc=parsimony: Fitch parsimony produces no \
-       posterior profile to impute missing tip states from. Leaf states are emitted as observed."
-    );
-  }
-
-  ancestral_reconstruction_fitch(graph, &mut partitions)?;
-  Ok(partitions.into_iter().map(AncestralPartition::Fitch).collect())
+    .collect()
 }
 
 #[expect(
@@ -340,7 +335,7 @@ pub(crate) fn reconstruct_marginal(
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<AncestralPartition, Report> {
-  let reconstruction = fit_reconstruction(reconstruction, graph, branch_lengths, options.impute, cancel)?;
+  let reconstruction = fit_reconstruction(reconstruction, graph, branch_lengths, cancel)?;
   checkpoint(cancel, stages, "Reconstructing sequences", 0.6)?;
   let sampled = reconstruction.sample_sequences(graph, options.sample_mode, rng)?;
   Ok(AncestralPartition::Marginal {
@@ -365,16 +360,12 @@ fn fit_reconstruction(
   reconstruction: MarginalReconstruction,
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
-  impute: bool,
   cancel: &dyn Cancel,
 ) -> Result<MarginalReconstruction, Report> {
   Ok(match reconstruction {
-    MarginalReconstruction::Sparse(sparse) => MarginalReconstruction::Sparse(
-      sparse
-        .with_imputation(impute)
-        .marginal_update(graph, branch_lengths, cancel)?
-        .0,
-    ),
+    MarginalReconstruction::Sparse(sparse) => {
+      MarginalReconstruction::Sparse(sparse.marginal_update(graph, branch_lengths, cancel)?.0)
+    },
     MarginalReconstruction::Dense(dense) => {
       MarginalReconstruction::Dense(dense.marginal_update(graph, branch_lengths, cancel)?.0)
     },

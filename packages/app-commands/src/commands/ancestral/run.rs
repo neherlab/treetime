@@ -319,6 +319,10 @@ impl AncestralSeqSink {
 }
 
 impl SeqSink for AncestralSeqSink {
+  fn needs_unemitted(&self, track: SeqTrack<'_>) -> bool {
+    matches!(track, SeqTrack::Nuc(n) if self.node_sequences.contains_key(&n))
+  }
+
   fn emit(&mut self, item: SeqItem<'_>) -> Result<(), Report> {
     let SeqTrack::Nuc(alignment) = item.track else {
       return make_internal_error!("Nucleotide reconstructed FASTA sink received an amino-acid track");

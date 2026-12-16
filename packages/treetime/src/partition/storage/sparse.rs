@@ -102,7 +102,6 @@ impl SparseNodeState {
     self.profile.variable.get(pos).or_else(|| self.outside.at(pos, state))
   }
 
-  #[cfg(test)]
   pub(crate) fn posterior_at(&self, pos: usize, state: AsciiChar) -> Option<VarPos<'_>> {
     self.own_posterior_at(pos, state).or_else(|| {
       self.profile.fixed_at(pos, state).map(|fixed| VarPos {
@@ -211,14 +210,19 @@ impl SparseEdgeObs {
 pub struct SparseEdgeBackward {
   pub(crate) msg_to_parent: SparseSeqDistribution,
   pub(crate) msg_from_child: SparseSeqDistribution,
+  // Coverage of the child subtree in the current partition. Internal Fitch gaps
+  // can have observed descendants, so only tips can use non_char directly.
   pub(crate) child_no_data: Vec<(usize, usize)>,
 }
 
 #[derive(Clone, Default, Debug)]
 pub struct SparseEdgeForward {
+  // Only present if an inferred letter differs from an indel's Fitch payload.
+  pub(crate) resolved_indels: Option<Box<[InDel]>>,
   pub(crate) msg_to_child: SparseSeqDistribution,
 
-  pub(crate) msg_from_parent: SparseSeqDistribution,
+  // Recreate the transition matrix only if a tip posterior is requested.
+  pub(crate) branch_length: f64,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -498,6 +502,17 @@ pub struct FitchSeqDistribution {
   pub(crate) variable_indel: BTreeSet<(usize, usize)>,
 
   pub(crate) chosen_state: BTreeMap<usize, AsciiChar>,
+}
+
+impl FitchSeqDistribution {
+  pub(crate) fn restore_observations(&self, sequence: &mut Seq, unknown: &[(usize, usize)], alphabet: &Alphabet) {
+    for &(start, end) in unknown {
+      sequence[start..end].fill(alphabet.unknown());
+    }
+    for (&pos, &states) in &self.variable {
+      sequence[pos] = alphabet.set_to_char(states);
+    }
+  }
 }
 
 fn char_flags(alphabet: &Alphabet) -> AsciiTable<u8> {

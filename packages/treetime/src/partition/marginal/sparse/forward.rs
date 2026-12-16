@@ -17,6 +17,7 @@ use crate::partition::storage::sparse::{
   SparseNodeObs, SparseNodeState, SparseSeqDistribution,
 };
 use crate::partition::storage::var_pos_map::VarPosMap;
+use crate::seq::indel::InDel;
 use crate::seq::mutation::Sub;
 use eyre::Report;
 use itertools::{Itertools, izip};
@@ -77,13 +78,7 @@ pub(crate) fn process_forward_indexed(
   let mut forward = EdgeMap::new();
   let mut estimates = EdgeMap::new();
   for (edge_key, out) in edges {
-    forward.insert(
-      edge_key,
-      SparseEdgeForward {
-        msg_to_child: out.msg_to_child,
-        msg_from_parent: out.msg_from_parent,
-      },
-    );
+    forward.insert(edge_key, out.messages);
     estimates.insert(edge_key, out.subs_ml);
   }
   Ok(MarginalForward {
@@ -163,7 +158,7 @@ impl SparseForwardPass<'_> {
       parent_obs,
       edge_obs,
       backward,
-      partition.impute_missing_data || !is_leaf,
+      !is_leaf,
     )?;
 
     let n_events =
@@ -200,12 +195,6 @@ impl SparseForwardPass<'_> {
     let specs = group_specs(&messages, &[&[], &[]], Some(1), &[]);
     let profile = combine_messages(&obs.composition, &messages, &sites, alphabet, None, &own, specs)?;
     node.profile = profile;
-    // Only unknown or ambiguous calls consult the parent distribution at output.
-    let msg_from_parent = if is_leaf && (!obs.unknown.is_empty() || !obs.fitch.variable.is_empty()) {
-      msg_from_parent
-    } else {
-      SparseSeqDistribution::default()
-    };
     node.outside = if child_missing.is_empty() && child_outside.is_empty() {
       Outside::default()
     } else {
@@ -227,19 +216,19 @@ impl SparseForwardPass<'_> {
     node.map_changes = fixed_map_changes(node, &own, partition)?;
     let subs_ml = compute_ml_subs_for_nodes(alphabet, &side, parent, parent_obs, node, edge_obs, backward)?;
 
-    Ok(SparseEdgeForwardOut {
+    let messages = SparseEdgeForward {
       msg_to_child,
-      msg_from_parent,
-      subs_ml,
-    })
+      branch_length,
+      resolved_indels: resolve_indels(&edge_obs.indels, parent, node, alphabet),
+    };
+    Ok(SparseEdgeForwardOut { messages, subs_ml })
   }
 }
 
 type SparseForwardOutput = Arc<(SparseNodeState, PerEdge<SparseEdgeForwardOut>)>;
 
 struct SparseEdgeForwardOut {
-  msg_to_child: SparseSeqDistribution,
-  msg_from_parent: SparseSeqDistribution,
+  messages: SparseEdgeForward,
   subs_ml: Vec<Sub>,
 }
 
@@ -467,6 +456,40 @@ pub(crate) fn outside_groups(
     });
   }
   groups.into_iter().collect()
+}
+
+// Insertions carry the child's resolved letters, deletions the parent's.
+// Sparse corrections leave the original parsimony events available for inference.
+fn resolve_indels(
+  indels: &[InDel],
+  parent: &SparseNodeState,
+  child: &SparseNodeState,
+  alphabet: &Alphabet,
+) -> Option<Box<[InDel]>> {
+  let mut corrected = None;
+  for (index, indel) in indels.iter().enumerate() {
+    let node = if indel.is_deletion() { parent } else { child };
+    let (start, end) = indel.range;
+    let first = node.map_changes.partition_point(|s| s.pos() < start);
+    let changes = node.map_changes[first..]
+      .iter()
+      .take_while(|s| s.pos() < end)
+      .map(Sub::pos);
+    for pos in node
+      .profile
+      .variable
+      .in_range(start, end)
+      .map(|(pos, _)| pos)
+      .chain(changes)
+    {
+      let original = indel.seq[pos - start];
+      let resolved = node.map_state(pos, original, alphabet);
+      if resolved != original {
+        corrected.get_or_insert_with(|| Box::<[InDel]>::from(indels))[index].seq[pos - start] = resolved;
+      }
+    }
+  }
+  corrected
 }
 
 fn compute_ml_subs_for_nodes(

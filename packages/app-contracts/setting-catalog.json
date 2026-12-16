@@ -2242,7 +2242,7 @@
             "RECONSTRUCT_TIP_STATES"
           ],
           "conflicts": [],
-          "help": "Same as `--include-leaves --impute-missing-data`: emit tip sequences with ambiguous and unknown states resolved to the most likely inferred state.",
+          "help": "Enable both `--include-leaves` and `--impute-missing-data` to emit reconstructed tips.",
           "more": ""
         },
         {
@@ -2284,8 +2284,8 @@
             "IMPUTE_MISSING_DATA"
           ],
           "conflicts": [],
-          "help": "Resolve ambiguous and unknown tip states (`N` and IUPAC codes such as `R`) to the most likely inferred state.",
-          "more": "Gaps are left as deletions, because they are inferred structure, not missing data. Changes that involve ambiguous characters on terminal branches then disappear from the branch mutations. Only defined for marginal reconstruction; a no-op with a warning under `--method-anc=parsimony`."
+          "help": "Resolve ambiguous and unknown tip states while preserving gaps.",
+          "more": "Parsimony uses the chosen Fitch state. Sparse marginal reconstruction chooses a compatible state for an ambiguous call. Both inherit the parent residue when a tip has no data and a parent residue is available. Dense marginal reconstruction uses the tip posterior."
         },
         {
           "key": "output_all",
@@ -5652,7 +5652,7 @@
             "RECONSTRUCT_TIP_STATES"
           ],
           "conflicts": [],
-          "help": "Same as `--include-leaves --impute-missing-data`: emit tip sequences with ambiguous and unknown states resolved to the most likely inferred state.",
+          "help": "Enable both `--include-leaves` and `--impute-missing-data` to emit reconstructed tips.",
           "more": ""
         },
         {
@@ -5694,8 +5694,8 @@
             "IMPUTE_MISSING_DATA"
           ],
           "conflicts": [],
-          "help": "Resolve ambiguous and unknown tip states (`N` and IUPAC codes such as `R`) to the most likely inferred state.",
-          "more": "Gaps are left as deletions, because they are inferred structure, not missing data. Changes that involve ambiguous characters on terminal branches then disappear from the branch mutations. Only defined for marginal reconstruction; a no-op with a warning under `--method-anc=parsimony`."
+          "help": "Resolve ambiguous and unknown tip states while preserving gaps.",
+          "more": "Parsimony uses the chosen Fitch state. Sparse marginal reconstruction chooses a compatible state for an ambiguous call. Both inherit the parent residue when a tip has no data and a parent residue is available. Dense marginal reconstruction uses the tip posterior."
         },
         {
           "key": "aa_root_sequence",

@@ -326,13 +326,13 @@ treetime timetree --config timetree.yaml -O results
   Possible values: `only-terminal`, `all`, `none`
 
 * `--include-leaves` — Emit reconstructed leaf (tip) sequences in addition to internal nodes
-* `--reconstruct-tip-states` — Same as `--include-leaves --impute-missing-data`: emit tip sequences with ambiguous and unknown states resolved to the most likely inferred state
+* `--reconstruct-tip-states` — Enable both `--include-leaves` and `--impute-missing-data` to emit reconstructed tips
 * `--report-ambiguous` — Include branch mutations from or to the fully ambiguous state (`N` for nucleotides, `X` for amino acids).
 
    By default these mutations are omitted from the branch mutations of the Newick and Nexus annotations, the Auspice JSON, and the `muts` and `aa_muts` lists of augur node data. Other ambiguity codes, such as `K` or `R`, are always reported. The flag does not affect the MAT outputs, which store `N` as missing data and never contain these mutations.
-* `--impute-missing-data` — Resolve ambiguous and unknown tip states (`N` and IUPAC codes such as `R`) to the most likely inferred state.
+* `--impute-missing-data` — Resolve ambiguous and unknown tip states while preserving gaps.
 
-   Gaps are left as deletions, because they are inferred structure, not missing data. Changes that involve ambiguous characters on terminal branches then disappear from the branch mutations. Only defined for marginal reconstruction; a no-op with a warning under `--method-anc=parsimony`.
+   Parsimony uses the chosen Fitch state. Sparse marginal reconstruction chooses a compatible state for an ambiguous call. Both inherit the parent residue when a tip has no data and a parent residue is available. Dense marginal reconstruction uses the tip posterior.
 * `-O`, `--output-all <DIR>` — Folder that receives the default outputs of the command
 
    Writes the default outputs of the command as `<dir>/<command>.<ext>`. `--output-selection` restricts the outputs that the folder receives. The per-file flags (`--output-*`) override or supplement the files of the folder.
@@ -772,10 +772,10 @@ treetime ancestral -t tree.nwk -a '{path: aln.fasta.xz, annotation: genome.gff3}
 
    TreeTime builds the tree with the method of `--tree-builder` from the sequences of one alignment file given with `--alignment`, and keeps the root that the method returns and the branch lengths that the method estimates. The alignment is one partition: partition rules and model files with several partitions are errors. The seed of `--seed` also drives the build.
 * `--include-leaves` — Emit reconstructed leaf (tip) sequences in addition to internal nodes
-* `--impute-missing-data` — Resolve ambiguous and unknown tip states (`N` and IUPAC codes such as `R`) to the most likely inferred state.
+* `--impute-missing-data` — Resolve ambiguous and unknown tip states while preserving gaps.
 
-   Gaps are left as deletions, because they are inferred structure, not missing data. Changes that involve ambiguous characters on terminal branches then disappear from the branch mutations. Only defined for marginal reconstruction; a no-op with a warning under `--method-anc=parsimony`.
-* `--reconstruct-tip-states` — Same as `--include-leaves --impute-missing-data`: emit tip sequences with ambiguous and unknown states resolved to the most likely inferred state
+   Parsimony uses the chosen Fitch state. Sparse marginal reconstruction chooses a compatible state for an ambiguous call. Both inherit the parent residue when a tip has no data and a parent residue is available. Dense marginal reconstruction uses the tip posterior.
+* `--reconstruct-tip-states` — Enable both `--include-leaves` and `--impute-missing-data` to emit reconstructed tips
 * `--report-ambiguous` — Include branch mutations from or to the fully ambiguous state (`N` for nucleotides, `X` for amino acids).
 
    By default these mutations are omitted from the branch mutations of the Newick and Nexus annotations, the Auspice JSON, and the `muts` and `aa_muts` lists of augur node data. Other ambiguity codes, such as `K` or `R`, are always reported. The flag does not affect the MAT outputs, which store `N` as missing data and never contain these mutations.
@@ -1235,9 +1235,9 @@ treetime homoplasy -t tree.nwk -a aln.fasta.xz --drms drms.tsv --detailed --outp
 
   Possible values: `only-terminal`, `all`, `none`
 
-* `--impute-missing-data` — Resolve ambiguous and unknown tip states (`N` and IUPAC codes such as `R`) to the most likely inferred state.
+* `--impute-missing-data` — Resolve ambiguous and unknown tip states while preserving gaps.
 
-   Gaps are left as deletions, because they are inferred structure, not missing data. Changes that involve ambiguous characters on terminal branches then disappear from the branch mutations. Only defined for marginal reconstruction; a no-op with a warning under `--method-anc=parsimony`.
+   Parsimony uses the chosen Fitch state. Sparse marginal reconstruction chooses a compatible state for an ambiguous call. Both inherit the parent residue when a tip has no data and a parent residue is available. Dense marginal reconstruction uses the tip posterior.
 * `--const <N>` — Number of constant sites that the alignment leaves out.
 
    Added to the alignment length to give the number of sites of the genome, which sets the number of sites without mutations and the rate of the Poisson comparison.
