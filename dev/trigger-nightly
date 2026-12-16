@@ -9,7 +9,7 @@
 #
 # Options:
 #   -h, --help                         Show this help
-#   -f, --force                        Build even when source has not changed since the latest nightly
+#   -f, --force                        Build even when source has not changed since the newest nightly
 #
 # Environment:
 #   GH_TOKEN or GITHUB_TOKEN must be set for gh authentication.

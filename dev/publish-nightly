@@ -13,8 +13,15 @@
 #   --git_sha <sha>                Source commit SHA
 #   --version_suffix <suffix>      Nightly version suffix
 #
+# The release becomes the latest release of the release repository only when it
+# holds a binary of every target of dev/cross/targets, because the Nextstrain
+# runtimes and other users download releases/latest/download/treetime-<target>.
+# Otherwise the release is published without becoming the latest. With
+# GITHUB_OUTPUT set, the script writes latest=true or latest=false to it.
+#
 # Environment:
 #   GITHUB_TOKEN    GitHub token with contents:write for the release repository.
+#   GITHUB_OUTPUT   Optional file of step outputs of GitHub Actions.
 #
 set -euo pipefail
 trap "exit" INT
@@ -27,6 +34,27 @@ MAX_LISTED_COMMITS=300
 EXAMPLES_ASSET="examples.zip"
 CHECKSUMS_ASSET="SHA256SUMS"
 DOCKER_IMAGE="neherlab/treetime"
+
+# Print true when the artifacts hold the binary of every target of the targets
+# file, else false, and each missing binary to stderr. A Windows binary carries
+# the extension .exe.
+release_is_complete() {
+  local artifacts_dir="${1}"
+  local targets_file="${2}"
+  local complete=true target
+  [[ -f "${targets_file}" ]] || {
+    printf "Target list does not exist: %s\n" "${targets_file}" >&2
+    return 1
+  }
+  while IFS= read -r target; do
+    [[ -n "${target}" ]] || continue
+    if [[ ! -f "${artifacts_dir}/treetime-${target}" && ! -f "${artifacts_dir}/treetime-${target}.exe" ]]; then
+      printf "Missing treetime-%s; the release does not become the latest release\n" "${target}" >&2
+      complete=false
+    fi
+  done <"${targets_file}"
+  printf "%s\n" "${complete}"
+}
 
 # Resolve the source commit of the most recent published nightly, used as the
 # lower bound of the changelog. Always succeeds: on a failed lookup or
@@ -393,12 +421,20 @@ main() {
   local last_sha
   last_sha=$(find_last_nightly_sha "${release_repo}")
 
+  local latest
+  latest=$(release_is_complete "${artifacts_dir}" dev/cross/targets)
+
   generate_release_notes "${source_repo}" "${release_repo}" "${version}" "${git_sha}" "${last_sha}" "${artifacts[@]}" |
     gh release create "${version}" \
       --repo "${release_repo}" \
       --title "${version}" \
+      --latest="${latest}" \
       --notes-file - \
       "${artifacts[@]}"
+
+  if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+    printf "latest=%s\n" "${latest}" >>"${GITHUB_OUTPUT}"
+  fi
 }
 
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then

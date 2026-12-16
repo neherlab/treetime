@@ -13,7 +13,7 @@ on:
   workflow_call:
     inputs:
       force:
-        description: "Build even when source has not changed since the latest nightly"
+        description: "Build even when source has not changed since the newest nightly"
         required: false
         type: boolean
         default: false
@@ -56,10 +56,10 @@ jobs:
         run: |
           source_sha=$(gh api "repos/${GITHUB_REPOSITORY}/commits/rust" --jq '.sha')
           short_sha="${source_sha:0:7}"
-          latest_tag=$(gh api "repos/${RELEASE_REPOSITORY}/releases?per_page=100" --jq '[.[] | select((.draft | not) and (.tag_name | contains("-nightly.")))][0].tag_name // ""')
+          newest_tag=$(gh api "repos/${RELEASE_REPOSITORY}/releases?per_page=100" --jq '[.[] | select((.draft | not) and (.tag_name | contains("-nightly.")))][0].tag_name // ""')
 
           should_build=true
-          if [[ "${FORCE}" != "true" && -n "${latest_tag}" && "${latest_tag}" == *"+${short_sha}" ]]; then
+          if [[ "${FORCE}" != "true" && -n "${newest_tag}" && "${newest_tag}" == *"+${short_sha}" ]]; then
             should_build=false
           fi
 
@@ -89,6 +89,8 @@ jobs:
     needs: [prepare, build]
     if: ${{ !cancelled() && needs.prepare.outputs.should_build == 'true' }}
     runs-on: ubuntu-24.04
+    outputs:
+      latest: ${{ steps.publish.outputs.latest }}
     # The attest action signs with the identity of this workflow. A called workflow can only lower the
     # permissions of its caller, so the nightly job of schedule-nightly.yml on master grants the same ones.
     # The release upload uses NEHERLAB_BOT_GITHUB_TOKEN, not this token.
@@ -132,6 +134,7 @@ jobs:
           subject-checksums: ".out/SHA256SUMS"
 
       - name: "Publish nightly release"
+        id: publish
         env:
           GITHUB_TOKEN: ${{ secrets.NEHERLAB_BOT_GITHUB_TOKEN }}
         run: |
@@ -143,11 +146,11 @@ jobs:
             --version_suffix "${{ needs.prepare.outputs.version_suffix }}"
 
   # The Nextstrain runtimes download the latest release as treetime1 when they
-  # build, so they are rebuilt once the release is published.
+  # build, so they are rebuilt once a release becomes the latest release.
   nextstrain-runtimes:
     name: "Rebuild Nextstrain runtimes"
     needs: publish
-    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.publish.outputs.latest == 'true' }}
     permissions: {}
     uses: neherlab/treetime/.github/workflows/nextstrain-runtimes.yml@rust
     secrets: inherit

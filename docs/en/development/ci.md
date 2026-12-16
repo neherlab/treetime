@@ -9,7 +9,7 @@ The workflows in `.github/workflows/` run the same `just` recipes and scripts as
 - **Push to any branch**: `web.yml` and `docs.yml` publish the preview sites of the commit, of the branch, and of each open pull request of the branch. A pull request starts a run of its own only when it is opened or reopened
 - **Push to `rust`**: the check groups, the production web app and docs site, and the nightly: `nightly.yml` builds the CLI for every target once, releases it, publishes the Docker images, and tests the binaries (see [Nightly releases](/development/releases#nightly-releases))
 - **Manual run of `CI` on a branch** (`gh workflow run cli.yml --ref <branch>`; the Actions page shows no button, because the workflow is not on `master`): the check groups, and the CLI build of every target in dev mode with the compatibility tests of `cli-compat.yml`, to test a change of the build before it lands
-- **Daily at 04:00 UTC**: `schedule-nightly.yml` on `master` calls the nightly, which skips when the latest nightly already has the tip of `rust`
+- **Daily at 04:00 UTC**: `schedule-nightly.yml` on `master` calls the nightly, which skips when the newest nightly already has the tip of `rust`
 
 `master` holds TreeTime 0.x and its own workflows. No workflow of `rust` runs on `master` or changes it; `schedule-nightly.yml` is there only because GitHub runs scheduled workflows from the default branch.
 
