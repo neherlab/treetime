@@ -25,8 +25,7 @@ mod tests {
     use crate::alphabet::alphabet::Alphabet;
     use crate::cancel::NoopCancel;
     use crate::partition::fitch::partition::PartitionFitch;
-    use crate::partition::marginal::sparse::message::count_states;
-    use crate::partition::marginal::sparse::path_states::{NodeSeq, PathStates};
+    use crate::partition::marginal::sparse::path_states::{NodeSeq, PathStates, count_states};
     use crate::partition::marginal::sparse::reconstruct::mark_unknown;
     use crate::test_utils::{BuiltPartitions, built_partitions};
     use crate::test_utils::{fitch_node_sequences, inherited_node_sequences};
@@ -74,7 +73,7 @@ mod tests {
       let schedule = GraphSchedule::new(graph)?;
       let expected = fitch_node_sequences(&partition, &schedule, &node_states, &NoopCancel)?;
       let inherited = inherited_node_sequences(&partition, &schedule, &node_states)?;
-      let states = PathStates::new(&partition, &schedule, &node_states)?;
+      let states = PathStates::new(&partition, &schedule)?;
       for (key, fitch) in &expected {
         let sequence = &mark_unknown((**fitch).clone(), &partition.obs_nodes[&key], &alphabet);
         check_view(&states.node(key), sequence, ranges, listed, &format!("node {key}"));

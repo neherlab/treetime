@@ -321,7 +321,7 @@ mod tests {
       for node in graph.get_nodes() {
         let key = node.key();
         obs_nodes.insert(key, SparseNodeObs::empty(&alphabet));
-        node_states.insert(key, SparseNodeState::leaf(&ref_seq));
+        node_states.insert(key, SparseNodeState::default());
       }
 
       let mut obs_edges = keymap! {};

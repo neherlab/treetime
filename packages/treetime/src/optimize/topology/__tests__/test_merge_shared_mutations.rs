@@ -323,7 +323,7 @@ pub(crate) mod tests {
     for node in graph.get_nodes() {
       let key = node.key();
       p2_obs_nodes.insert(key, SparseNodeObs::empty(&p2_alphabet));
-      p2_node_states.insert(key, SparseNodeState::leaf(&p2_ref_seq));
+      p2_node_states.insert(key, SparseNodeState::default());
     }
 
     let edge_a = find_edge_key(&graph, &names, "root", "A").unwrap();
@@ -706,7 +706,7 @@ pub(crate) mod tests {
       for node in graph.get_nodes() {
         let key = node.key();
         obs_nodes.insert(key, SparseNodeObs::empty(&alphabet));
-        node_states.insert(key, SparseNodeState::leaf(&ref_seq));
+        node_states.insert(key, SparseNodeState::default());
       }
 
       let mut obs_edges = keymap! {};
@@ -802,7 +802,7 @@ pub(crate) mod tests {
       for node in graph.get_nodes() {
         let key = node.key();
         obs_nodes.insert(key, SparseNodeObs::new(&ref_seq, &alphabet));
-        node_states.insert(key, SparseNodeState::leaf(&ref_seq));
+        node_states.insert(key, SparseNodeState::default());
       }
 
       let mut obs_edges = keymap! {};

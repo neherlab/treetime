@@ -1,6 +1,7 @@
 mod test_attach;
 mod test_candidate_sites;
 mod test_globally_missing;
+mod test_group_profiles;
 mod test_missing_data;
 mod test_mutations;
 mod test_node_sequence;

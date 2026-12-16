@@ -504,7 +504,6 @@ mod tests {
 
     let p = &sparse[0].partition;
     assert_eq!(p.root_sequence[3], c(b'G'));
-    assert_eq!(sparse[0].node_states[&root_key].sequence[3], c(b'G'));
     assert_eq!(edge_subs(p, root_s), Vec::<Sub>::new());
     assert_eq!(edge_subs(p, root_v), vec![sub(b'G', 3, b'A')]);
     Ok(())
@@ -636,7 +635,7 @@ mod tests {
       for node in graph.get_nodes() {
         let key = node.key();
         obs_nodes.insert(key, SparseNodeObs::empty(&alphabet));
-        node_states.insert(key, SparseNodeState::leaf(&ref_seq));
+        node_states.insert(key, SparseNodeState::default());
       }
 
       let mut obs_edges = keymap! {};

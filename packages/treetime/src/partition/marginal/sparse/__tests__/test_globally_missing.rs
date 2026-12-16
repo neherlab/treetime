@@ -36,12 +36,7 @@ mod tests {
     let mut entries = BTreeMap::new();
     for node in graph.get_nodes().filter(|node| !node.is_leaf()) {
       let state = &reconstruction.node_states[&node.key()];
-      let sequence = fitch_sequence(
-        &reconstruction.partition,
-        &schedule,
-        &reconstruction.node_states,
-        node.key(),
-      )?;
+      let sequence = fitch_sequence(&reconstruction.partition, &schedule, node.key())?;
       let mut listed = vec![];
       for pos in [1, 2, 3, 5] {
         if state.profile.variable.contains_key(pos) || state.outside.variable.contains_key(pos) {

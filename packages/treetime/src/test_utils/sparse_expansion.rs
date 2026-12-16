@@ -74,6 +74,7 @@ pub(crate) fn expand_sparse_edges(
     expanded.backward.insert(
       edge_key,
       DenseEdgeBackward {
+        child_no_data: no_data.clone(),
         msg_to_parent: distribution(child_rows),
         msg_from_child: DenseSeqDistribution::default(),
       },
@@ -96,7 +97,7 @@ pub(crate) fn expand_sparse_roots(
   let schedule = GraphSchedule::new(graph)?;
   let mut roots = NodeMap::new();
   for root_key in partition.inheritance.roots(&schedule) {
-    let root_sequence = fitch_sequence(partition, &schedule, node_states, root_key)?;
+    let root_sequence = fitch_sequence(partition, &schedule, root_key)?;
     let root = (&node_states[&root_key], &*root_sequence);
     let mut rows = Array2::zeros((partition.length, partition.alphabet.n_canonical()));
     for pos in 0..partition.length {
@@ -105,7 +106,10 @@ pub(crate) fn expand_sparse_roots(
     roots.insert(
       root_key,
       DenseNodeState {
-        seq: DenseSeqInfo::default(),
+        seq: DenseSeqInfo {
+          root_no_data: root.0.outside.groups.sorted_ranges().map(|(a, b, _)| (a, b)).collect(),
+          ..DenseSeqInfo::default()
+        },
         profile: distribution(rows),
       },
     );
@@ -146,7 +150,7 @@ pub(crate) fn fitch_node_sequences(
     .keys()
     .map(|key| {
       cancel.check()?;
-      Ok((key, fitch_sequence(partition, schedule, node_states, key)?))
+      Ok((key, fitch_sequence(partition, schedule, key)?))
     })
     .collect()
 }

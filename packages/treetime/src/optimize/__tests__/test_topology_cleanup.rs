@@ -21,7 +21,7 @@ pub(super) mod tests {
   use crate::partition::marginal::shared::update::MarginalEdges;
   use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
   use crate::partition::set::PartitionSet;
-  use crate::partition::storage::sparse::{SparseEdgeObs, SparseNodeObs, SparseNodeState};
+  use crate::partition::storage::sparse::{SparseEdgeObs, SparseNodeObs};
   use crate::progress::NoopProgress;
   use crate::seq::mutation::Sub;
   use crate::test_utils::leaf_seq_inputs;
@@ -717,7 +717,7 @@ pub(super) mod tests {
         .take(recon.partition.length)
         .collect();
       if recon.partition.root_sequence.is_empty() {
-        recon.partition.root_sequence = ref_seq.clone();
+        recon.partition.root_sequence = ref_seq;
       }
       let alphabet = recon.partition.alphabet.clone();
       for node in graph.get_nodes() {
@@ -727,10 +727,7 @@ pub(super) mod tests {
           .obs_nodes
           .entry(key)
           .or_insert_with(|| SparseNodeObs::empty(&alphabet));
-        recon
-          .node_states
-          .entry(key)
-          .or_insert_with(|| SparseNodeState::leaf(&ref_seq));
+        recon.node_states.entry(key).or_default();
       }
     }
   }

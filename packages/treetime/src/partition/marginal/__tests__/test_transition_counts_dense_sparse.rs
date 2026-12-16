@@ -62,6 +62,58 @@ mod tests {
     Ok(())
   }
 
+  #[test]
+  fn test_observation_coverage_is_independent_of_the_posterior() -> Result<(), Report> {
+    let newick = "((A:0.2,B:0.2,C:0.2,D:0.2)X:0.3,E:0.2)root;";
+    // The first site has a uniform conditional likelihood despite four observations.
+    // The second case has a nonuniform prior but no observations in column two.
+    for (alignment, gtr, dwell, root_sites) in [
+      (
+        ">A\nAAAA\n>B\nCAAA\n>C\nGAAA\n>D\nTAAA\n>E\nAAAA\n",
+        jc69(JC69Params::default())?,
+        5.2,
+        4.0,
+      ),
+      (
+        ">A\nANAA\n>B\nANAA\n>C\nANAA\n>D\nANAA\n>E\nANAA\n",
+        crate::test_utils::make_nonuniform_gtr()?,
+        3.9,
+        3.0,
+      ),
+    ] {
+      let (_, dense) = run_dense_marginal_with_newick(newick, alignment, &gtr)?;
+      let (_, sparse) = run_sparse_marginal_with_newick(newick, alignment, &gtr)?;
+      let NwkParse {
+        graph, branch_lengths, ..
+      } = nwk_read(newick.as_bytes())?;
+      let branch_lengths = branch_lengths_or_zero(&branch_lengths);
+
+      let expected = dense.partition.count_transitions(
+        &dense.gtr,
+        &graph,
+        &branch_lengths,
+        &dense.node_states,
+        &dense.edges.backward,
+        &dense.edges.forward,
+      )?;
+      let actual = sparse.partition.count_transitions(
+        &sparse.gtr,
+        &graph,
+        &branch_lengths,
+        &sparse.node_states,
+        &sparse.edges.backward,
+        &sparse.edges.forward,
+      )?;
+
+      pretty_assert_abs_diff_eq!(expected.nij, actual.nij, epsilon = 1e-10);
+      pretty_assert_abs_diff_eq!(expected.Ti, actual.Ti, epsilon = 1e-10);
+      pretty_assert_abs_diff_eq!(expected.root_state, actual.root_state, epsilon = 1e-10);
+      pretty_assert_abs_diff_eq!(dwell, actual.Ti.sum(), epsilon = 1e-10);
+      pretty_assert_abs_diff_eq!(root_sites, actual.root_state.sum(), epsilon = 1e-10);
+    }
+    Ok(())
+  }
+
   proptest! {
     #![proptest_config(ProptestConfig::with_cases(24))]
 

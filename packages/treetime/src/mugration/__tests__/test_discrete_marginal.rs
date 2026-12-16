@@ -145,7 +145,7 @@ mod tests {
 
     let branch_lengths = branch_lengths_or_zero(&raw_branch_lengths);
     let MarginalBackward { node_states, backward } =
-      partition.marginal_backward(&gtr, &graph, &branch_lengths, &(), &NoopCancel)?;
+      partition.marginal_backward(&gtr, &graph, &branch_lengths, &NoopCancel)?;
 
     let root_profile = helpers::get_node_profile(&graph, &names, &node_states, "root");
     helpers::assert_profile_normalized(&root_profile);
@@ -183,13 +183,7 @@ mod tests {
 
     let MarginalUpdate {
       node_states, log_lh, ..
-    } = partition.marginal_update(
-      &gtr,
-      &graph,
-      &branch_lengths_or_zero(&raw_branch_lengths),
-      &(),
-      &NoopCancel,
-    )?;
+    } = partition.marginal_update(&gtr, &graph, &branch_lengths_or_zero(&raw_branch_lengths), &NoopCancel)?;
     let actual_log_lh = log_lh.value();
 
     assert!(actual_log_lh.is_finite());

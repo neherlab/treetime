@@ -8,9 +8,9 @@ mod tests {
   use crate::optimize::topology::regraft::regraft_in_partitions;
   use crate::partition::marginal::reconstruction::SparseReconstruction;
   use crate::partition::marginal::sparse::attach::{
-    AttachLengths, ChildStates, KeyedMessage, KeyedSiteTable, edge_event_ranges, outside_message, states_at,
+    AttachLengths, ChildStates, KeyedMessage, KeyedSiteTable, edge_event_ranges, outside_message,
   };
-  use crate::partition::marginal::sparse::path_states::PathStates;
+  use crate::partition::marginal::sparse::path_states::{PathStates, states_at};
   use crate::partition::marginal::sparse::reconstruct::mark_unknown;
   use crate::partition::marginal::sparse::walk::{Regraft, WalkParams, apply_regraft, prunable, regraft_scores};
   use crate::test_utils::{
@@ -382,7 +382,7 @@ mod tests {
     let tree = Tree::new(newick, case)?;
     let (_, reconstruction) = run_sparse_marginal(&tree.graph, &tree.branch_lengths, &tree.names, &tree.aln, make_nonuniform_gtr()?)?;
     let schedule = GraphSchedule::new(&tree.graph)?;
-    let states = PathStates::new(&reconstruction.partition, &schedule, &reconstruction.node_states)?;
+    let states = PathStates::new(&reconstruction.partition, &schedule)?;
 
     let mut checked = 0;
     for edge in tree.graph.get_edges().map(|edge| edge.key()) {
@@ -411,7 +411,7 @@ mod tests {
     let accuracy = sparse_log_lh_accuracy(tree.aln.iter().map(|record| &record.seq), &NUC_ALPHABET);
     let gtr = make_nonuniform_gtr()?;
     let schedule = GraphSchedule::new(&tree.graph)?;
-    let states = PathStates::new(&reconstruction.partition, &schedule, &reconstruction.node_states)?;
+    let states = PathStates::new(&reconstruction.partition, &schedule)?;
 
     for edge in tree.graph.get_edges().map(|edge| edge.key()) {
       let (parent, child) = tree.graph.edge_endpoints(edge)?;

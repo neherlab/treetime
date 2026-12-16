@@ -31,7 +31,6 @@ mod tests {
         sparse_edge_mutations(
           &sparse.partition,
           &graph,
-          &sparse.node_states,
           sparse.leaf_downs(),
           impute,
           report_unknown,
