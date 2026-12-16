@@ -39,11 +39,7 @@ impl SparseNodeObs {
       gaps: vec![],
       non_char: vec![],
       composition: Composition::new(alphabet),
-      fitch: FitchSeqDistribution {
-        variable: btreemap! {},
-        variable_indel: BTreeSet::new(),
-        chosen_state: btreemap! {},
-      },
+      fitch: FitchSeqDistribution::default(),
     }
   }
 
@@ -495,7 +491,7 @@ struct SeqObservation {
   fitch: FitchSeqDistribution,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FitchSeqDistribution {
   pub(crate) variable: BTreeMap<usize, StateSet>,
 

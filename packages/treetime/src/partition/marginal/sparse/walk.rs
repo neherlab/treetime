@@ -1,24 +1,24 @@
 use crate::make_internal_report;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::sparse::attach::{
-  AttachLengths, ChildStates, Insertion, KeyedMessage, combine_keyed, edge_event_ranges, extend_key, insertion_log_lh,
-  optimize_insertion, outside_message, propagator,
+  AttachLengths, ChildStates, InsertionKind, KeyedMessage, KeyedSiteTable, combine_keyed, edge_event_ranges,
+  extend_key, optimize_insertion, outside_message, propagator,
 };
 use crate::partition::marginal::sparse::message::propagate_raw;
-use crate::partition::marginal::sparse::path_states::{InheritedSeq, PathStates, states_at};
+use crate::partition::marginal::sparse::path_states::{PathStates, states_at};
 use crate::partition::storage::sparse::SparseSeqDistribution;
 use crate::seq::mutation::Sub;
 use eyre::Report;
 use itertools::{Itertools, izip};
 use ndarray::Array2;
 use std::collections::BTreeSet;
-use std::ops::Range;
+
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::EdgeMap;
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule::GraphSchedule;
-use treetime_primitives::AsciiChar;
+use treetime_primitives::{AsciiChar, LogLh};
 use treetime_utils::interval::range::range_contains;
 
 #[cfg(test)]
@@ -89,7 +89,7 @@ fn walk_scores(walk: &Walk<'_>, params: WalkParams) -> Result<WalkScores, Report
   };
 
   let optimized = std::iter::once(&home)
-    .chain(found.candidates.iter().filter(|candidate| candidate.regraft.radius > 0))
+    .chain(&found.candidates)
     .map(|candidate| walk.optimize(candidate))
     .collect::<Result<Vec<_>, Report>>()?;
   Ok(WalkScores {
@@ -419,13 +419,14 @@ impl<'a> Walk<'a> {
         to_subtree: self.length(site.pruned)?,
       },
     };
-    let regraft = self.score(&home, found)?;
+    let candidate = self.evaluate(&home, found)?;
     let length = to_parent + to_child;
     let down = Carried(
       izip!(0.., &home.outside)
         .map(|(index, &keyed)| CarriedPart {
           message: propagate_raw(&self.down(index, length), keyed.message),
-          ..CarriedPart::of(keyed)
+          key: keyed.key.to_vec(),
+          no_data: keyed.no_data.to_vec(),
         })
         .collect(),
     );
@@ -438,11 +439,10 @@ impl<'a> Walk<'a> {
         .map(|(index, &keyed, key)| CarriedPart {
           message: propagate_raw(&self.up(index, length), keyed.message),
           key,
-          ..CarriedPart::of(keyed)
+          no_data: keyed.no_data.to_vec(),
         })
         .collect(),
     );
-    let candidate = Candidate::of(&home, regraft, 0..3);
 
     self.descend(site.sibling, &down, &to_sibling, 1, found)?;
     let to_grandparent = extend_each(
@@ -485,8 +485,8 @@ impl<'a> Walk<'a> {
         to_subtree: self.length(site.pruned)?,
       },
     };
-    let regraft = self.score(&home, found)?;
-    let candidate = Candidate::of(&home, regraft, 1..3);
+    let candidate = self.evaluate(&home, found)?;
+
     self.ascend(site.parent, site.pruned, None, &to_parent, 1, found)?;
     Ok(candidate)
   }
@@ -706,67 +706,57 @@ impl<'a> Walk<'a> {
   }
 
   fn score(&self, place: &Place<'_>, found: &mut Found) -> Result<Regraft, Report> {
-    let frames = self.frames(place.frame);
-    let log_lh = insertion_log_lh(
-      self.parts,
-      place.frame,
-      &self.insertions(&frames, &place.outside, &place.below, place.to_frame),
-      place.lengths,
-    )?
-    .value();
+    let candidate = self.evaluate(place, found)?;
+    let regraft = candidate.regraft;
+    found.retain(candidate);
+    Ok(regraft)
+  }
+
+  fn evaluate(&self, place: &Place<'_>, found: &mut Found) -> Result<Candidate, Report> {
+    let tables = izip!(self.parts, self.states, &place.outside, &place.below, place.to_frame)
+      .map(|(part, states, &outside, &below, key)| {
+        let backward = &part.edges.backward[&self.site.pruned];
+        let subtree = KeyedMessage {
+          message: &backward.msg_to_parent,
+          key,
+          no_data: &backward.child_no_data,
+        };
+        KeyedSiteTable::new(
+          &states.inherited(place.frame),
+          &part.partition.obs_nodes[&place.frame],
+          &[outside, below, subtree],
+          &part.partition.alphabet,
+        )
+      })
+      .collect::<Result<Vec<_>, Report>>()?;
+    let kind = if place.radius == 0 && !self.site.binary {
+      InsertionKind::ExistingPolytomy
+    } else {
+      InsertionKind::SplitEdge
+    };
+    let log_lh = izip!(self.parts, &tables)
+      .map(|(part, table)| table.log_lh(&table.propagated(part, place.lengths, kind)))
+      .sum::<LogLh>()
+      .value();
     let regraft = Regraft {
       edge: place.edge,
       radius: place.radius,
       lengths: place.lengths,
       log_lh,
     };
-    found.push(place, regraft, || Candidate::of(place, regraft, 0..3));
-    Ok(regraft)
+    found.best = found.best.max(log_lh);
+    found.regrafts.push(regraft);
+    Ok(Candidate { regraft, tables, kind })
   }
 
   fn optimize(&self, candidate: &Candidate) -> Result<Regraft, Report> {
-    let frames = self.frames(candidate.frame);
-    let (lengths, log_lh) = optimize_insertion(
-      self.parts,
-      candidate.frame,
-      &self.insertions(
-        &frames,
-        &candidate.outside.keyed(),
-        &candidate.below.keyed(),
-        &candidate.to_frame,
-      ),
-      candidate.regraft.lengths,
-      candidate.arms.clone(),
-    )?;
+    let (lengths, log_lh) =
+      optimize_insertion(self.parts, &candidate.tables, candidate.regraft.lengths, candidate.kind)?;
     Ok(Regraft {
       lengths,
       log_lh: log_lh.value(),
       ..candidate.regraft
     })
-  }
-
-  fn insertions<'m>(
-    &'m self,
-    frames: &'m [InheritedSeq<'m, 'a>],
-    outside: &[KeyedMessage<'m>],
-    below: &[KeyedMessage<'m>],
-    to_frame: &'m Keys,
-  ) -> Vec<Insertion<'m>> {
-    izip!(self.parts, frames, outside, below, to_frame)
-      .map(|(part, frame, &outside, &below, key)| {
-        let backward = &part.edges.backward[&self.site.pruned];
-        Insertion {
-          frame,
-          outside,
-          below,
-          subtree: KeyedMessage {
-            message: &backward.msg_to_parent,
-            key,
-            no_data: &backward.child_no_data,
-          },
-        }
-      })
-      .collect()
   }
 
   fn behind_each(
@@ -875,10 +865,6 @@ impl<'a> Walk<'a> {
       .iter()
       .map(|part| outside_message(part, self.graph, edge))
       .collect()
-  }
-
-  fn frames(&self, node: GraphNodeKey) -> Vec<InheritedSeq<'_, 'a>> {
-    self.states.iter().map(|states| states.inherited(node)).collect()
   }
 
   fn crossed(&self, edge: GraphEdgeKey, from: GraphNodeKey) -> Result<Keys, Report> {
@@ -1018,17 +1004,12 @@ struct Found {
 }
 
 impl Found {
-  fn push(&mut self, place: &Place<'_>, regraft: Regraft, carry: impl FnOnce() -> Candidate) {
-    self.best = self.best.max(regraft.log_lh);
-    self.regrafts.push(regraft);
-    if place.radius == 0 || self.keep == 0 {
-      return;
-    }
+  fn retain(&mut self, candidate: Candidate) {
     let rank = self
       .candidates
-      .partition_point(|candidate| candidate.regraft.log_lh >= regraft.log_lh);
+      .partition_point(|other| other.regraft.log_lh >= candidate.regraft.log_lh);
     if rank < self.keep {
-      self.candidates.insert(rank, carry());
+      self.candidates.insert(rank, candidate);
       self.candidates.truncate(self.keep);
     }
   }
@@ -1036,24 +1017,8 @@ impl Found {
 
 struct Candidate {
   regraft: Regraft,
-  frame: GraphNodeKey,
-  outside: Carried,
-  below: Carried,
-  to_frame: Keys,
-  arms: Range<usize>,
-}
-
-impl Candidate {
-  fn of(place: &Place<'_>, regraft: Regraft, arms: Range<usize>) -> Self {
-    Self {
-      regraft,
-      frame: place.frame,
-      outside: Carried::of(&place.outside),
-      below: Carried::of(&place.below),
-      to_frame: place.to_frame.clone(),
-      arms,
-    }
-  }
+  tables: Vec<KeyedSiteTable>,
+  kind: InsertionKind,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1066,16 +1031,6 @@ pub(crate) struct Regraft {
 
 struct Carried(Vec<CarriedPart>);
 
-impl Carried {
-  fn of(keyed: &[KeyedMessage<'_>]) -> Self {
-    Self(keyed.iter().map(|&keyed| CarriedPart::of(keyed)).collect())
-  }
-
-  fn keyed(&self) -> Vec<KeyedMessage<'_>> {
-    self.0.iter().map(CarriedPart::keyed).collect()
-  }
-}
-
 struct CarriedPart {
   message: SparseSeqDistribution,
   key: Key,
@@ -1083,14 +1038,6 @@ struct CarriedPart {
 }
 
 impl CarriedPart {
-  fn of(keyed: KeyedMessage<'_>) -> Self {
-    Self {
-      message: keyed.message.clone(),
-      key: keyed.key.to_vec(),
-      no_data: keyed.no_data.to_vec(),
-    }
-  }
-
   fn keyed(&self) -> KeyedMessage<'_> {
     KeyedMessage {
       message: &self.message,

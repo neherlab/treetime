@@ -5,7 +5,7 @@ use crate::partition::marginal::sparse::attach::{ChildStates, edge_event_ranges}
 use crate::partition::marginal::sparse::path_states::{PathStates, states_at};
 use crate::partition::marginal::sparse::regraft_round::{RegraftMove, non_overlapping, path_nodes, propose_moves};
 use crate::partition::marginal::sparse::walk::{Regraft, WalkParams, apply_regraft};
-use crate::partition::storage::sparse::{SparseNodeObs, SparseNodeState};
+use crate::partition::storage::sparse::{FitchSeqDistribution, SparseNodeObs, SparseNodeState};
 use crate::seq::indel::{InDel, compute_node_ranges, state_indels};
 use crate::seq::mutation::state_subs;
 use eyre::Report;
@@ -271,7 +271,6 @@ pub(crate) fn regraft_in_partitions(
         .collect_vec();
       let gaps = range_union(&[range_difference(&base_obs.gaps, &candidates), gap_positions]);
       let non_char = range_union(&[gaps.clone(), unknown.clone()]);
-      let fitch = base_obs.fitch.clone();
       part.partition.obs_nodes.insert(
         node,
         SparseNodeObs {
@@ -279,7 +278,7 @@ pub(crate) fn regraft_in_partitions(
           gaps,
           non_char,
           composition,
-          fitch,
+          fitch: FitchSeqDistribution::default(),
         },
       );
       // Edge events are relative to the updated parsimony reference.

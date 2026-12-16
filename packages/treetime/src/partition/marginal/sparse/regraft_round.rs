@@ -57,7 +57,7 @@ fn best_of(
   let Some(start) = scores.regrafts.iter().find(|regraft| regraft.radius == 0) else {
     return Ok(None);
   };
-  let stay = scores
+  let optimized_home = scores
     .optimized
     .iter()
     .filter(|regraft| regraft.radius == 0)
@@ -71,7 +71,7 @@ fn best_of(
   else {
     return Ok(None);
   };
-  if best.log_lh <= stay + min_gain {
+  if best.log_lh <= optimized_home + min_gain {
     return Ok(None);
   }
   let (parent, subtree_root) = graph.edge_endpoints(pruned)?;

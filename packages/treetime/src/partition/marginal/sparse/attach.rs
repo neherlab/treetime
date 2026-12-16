@@ -19,86 +19,59 @@ use eyre::Report;
 use itertools::{EitherOrBoth, Itertools, izip};
 use ndarray::{Array1, Array2, ArrayView2};
 use std::collections::BTreeMap;
-use std::ops::Range;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
-use treetime_graph::node::GraphNodeKey;
 use treetime_primitives::{AsciiChar, LogLh};
 use treetime_utils::cast::ToF64Exact;
 use treetime_utils::interval::range::range_contains;
 use treetime_utils::interval::range_difference::range_difference;
 use treetime_utils::interval::range_union::range_union;
 
-pub(crate) fn insertion_log_lh(
-  parts: &[SparseReconstruction],
-  frame: GraphNodeKey,
-  insertions: &[Insertion<'_>],
-  lengths: AttachLengths,
-) -> Result<LogLh, Report> {
-  izip!(parts, insertions)
-    .map(|(part, insertion)| Ok(insertion_table(part, frame, insertion)?.log_lh(&insertion_matrices(part, lengths))))
-    .sum()
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum InsertionKind {
+  SplitEdge,
+  ExistingPolytomy,
 }
 
 const INSERTION_ROUNDS: usize = 2;
 
-pub(crate) fn optimize_insertion(
+pub(super) fn optimize_insertion(
   parts: &[SparseReconstruction],
-  frame: GraphNodeKey,
-  insertions: &[Insertion<'_>],
-  lengths: AttachLengths,
-  arms: Range<usize>,
+  tables: &[KeyedSiteTable],
+  mut lengths: AttachLengths,
+  kind: InsertionKind,
 ) -> Result<(AttachLengths, LogLh), Report> {
   let total_length = parts.iter().map(|part| part.partition.length).sum();
-  let tables = izip!(parts, insertions)
-    .map(|(part, insertion)| insertion_table(part, frame, insertion))
-    .collect::<Result<Vec<_>, Report>>()?;
-  let mut lengths = lengths;
-  for _ in 0..INSERTION_ROUNDS {
+  let mut profiles = izip!(parts, tables)
+    .map(|(part, table)| table.propagated(part, lengths, kind))
+    .collect_vec();
+  let (rounds, arms) = match kind {
+    InsertionKind::SplitEdge => (INSERTION_ROUNDS, 0..3),
+    InsertionKind::ExistingPolytomy => (1, 2..3),
+  };
+  for _ in 0..rounds {
     for arm in arms.clone() {
-      let contributions = izip!(parts, &tables)
-        .map(|(part, table)| table.arm_contribution(&part.gtr, &insertion_matrices(part, lengths), arm))
+      let contributions = izip!(parts, tables, &profiles)
+        .map(|(part, table, columns)| table.arm_contribution(&part.gtr, columns, arm))
         .collect_vec();
       let length = match arm {
         0 => &mut lengths.to_parent,
         1 => &mut lengths.to_child,
         _ => &mut lengths.to_subtree,
       };
-      *length = optimal_branch_length(&contributions, *length, total_length)?;
+      let next = optimal_branch_length(&contributions, *length, total_length)?;
+      if next.to_bits() != length.to_bits() {
+        *length = next;
+        for (part, table, columns) in izip!(parts, tables, &mut profiles) {
+          columns[arm] = table.propagate_arm(part, arm, next);
+        }
+      }
     }
   }
-  let log_lh = izip!(parts, &tables)
-    .map(|(part, table)| table.log_lh(&insertion_matrices(part, lengths)))
+  let log_lh = izip!(tables, &profiles)
+    .map(|(table, columns)| table.log_lh(columns))
     .sum();
   Ok((lengths, log_lh))
-}
-
-fn insertion_table(
-  reconstruction: &SparseReconstruction,
-  frame: GraphNodeKey,
-  insertion: &Insertion<'_>,
-) -> Result<KeyedSiteTable, Report> {
-  KeyedSiteTable::new(
-    insertion.frame,
-    &reconstruction.partition.obs_nodes[&frame],
-    &[insertion.outside, insertion.below, insertion.subtree],
-    &reconstruction.partition.alphabet,
-  )
-}
-
-pub(crate) struct Insertion<'a> {
-  pub(crate) frame: &'a dyn NodeSeq,
-  pub(crate) outside: KeyedMessage<'a>,
-  pub(crate) below: KeyedMessage<'a>,
-  pub(crate) subtree: KeyedMessage<'a>,
-}
-
-fn insertion_matrices(reconstruction: &SparseReconstruction, lengths: AttachLengths) -> [Array2<f64>; 3] {
-  [
-    propagator(reconstruction, lengths.to_parent).reversed_axes(),
-    propagator(reconstruction, lengths.to_child),
-    propagator(reconstruction, lengths.to_subtree),
-  ]
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -211,37 +184,49 @@ impl KeyedSiteTable {
     }
   }
 
-  fn product(&self, matrices: &[Array2<f64>], skip: Option<usize>) -> (Array2<f64>, Vec<bool>) {
-    let rows = self.counts.len();
-    let mut product = Array2::ones((rows, self.profiles.first().map_or(0, Array2::ncols)));
-    let mut has_data = vec![false; rows];
-    for (index, matrix) in matrices.iter().enumerate() {
-      if Some(index) == skip {
-        continue;
+  fn propagate_arm(&self, part: &SparseReconstruction, arm: usize, length: f64) -> Array2<f64> {
+    let matrix = propagator(part, length);
+    let mut column = self.profiles[arm].dot(&if arm == 0 { matrix.reversed_axes() } else { matrix });
+    for (mut row, &present) in column.rows_mut().into_iter().zip(&self.has_data[arm]) {
+      if !present {
+        row.fill(1.0);
       }
-      let mut propagated = self.profiles[index].dot(matrix);
-      for (row, (&with_data, any)) in self.has_data[index].iter().zip(&mut has_data).enumerate() {
-        if with_data {
-          *any = true;
-        } else {
-          propagated.row_mut(row).fill(1.0);
-        }
-      }
-      product *= &propagated;
     }
-    (product, has_data)
+    column
   }
 
-  pub(crate) fn log_lh(&self, matrices: &[Array2<f64>]) -> LogLh {
-    let (product, _) = self.product(matrices, None);
+  pub(super) fn propagated(
+    &self,
+    part: &SparseReconstruction,
+    lengths: AttachLengths,
+    kind: InsertionKind,
+  ) -> [Array2<f64>; 3] {
+    let lengths = [lengths.to_parent, lengths.to_child, lengths.to_subtree];
+    std::array::from_fn(|arm| {
+      if arm == 0 && kind == InsertionKind::ExistingPolytomy {
+        self.profiles[arm].clone()
+      } else {
+        self.propagate_arm(part, arm, lengths[arm])
+      }
+    })
+  }
+
+  pub(super) fn log_lh(&self, columns: &[Array2<f64>; 3]) -> LogLh {
+    let mut product = &columns[0] * &columns[1];
+    product *= &columns[2];
     let sites: f64 = izip!(product.rows(), &self.counts)
       .map(|(row, &count)| count * row.sum().ln())
       .sum();
     self.log_lh + LogLh::new(sites)
   }
 
-  fn arm_contribution(&self, gtr: &GTR, matrices: &[Array2<f64>], arm: usize) -> OptimizationContribution {
-    let (mut rest, has_data) = self.product(matrices, Some(arm));
+  fn arm_contribution(&self, gtr: &GTR, columns: &[Array2<f64>; 3], arm: usize) -> OptimizationContribution {
+    let a = (arm + 1) % 3;
+    let b = (arm + 2) % 3;
+    let mut rest = &columns[a] * &columns[b];
+    let has_data = izip!(&self.has_data[a], &self.has_data[b])
+      .map(|(&x, &y)| x || y)
+      .collect_vec();
     for mut row in rest.rows_mut() {
       normalize_1d_inplace(row.view_mut(), 1.0);
     }
