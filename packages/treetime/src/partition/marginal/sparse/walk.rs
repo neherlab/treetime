@@ -109,40 +109,38 @@ impl<'a> RegraftWalker<'a> {
   }
 
   pub(crate) fn scores(&self, pruned: GraphEdgeKey, params: WalkParams) -> Result<WalkScores, Report> {
-    walk_scores(
-      &Walk::new(
-        self.parts,
-        &self.states,
-        self.graph,
-        self.branch_lengths,
-        pruned,
-        params,
-      )?,
+    let mut walk = Walk {
+      parts: self.parts,
+      states: &self.states,
+      graph: self.graph,
+      branch_lengths: self.branch_lengths,
       params,
-    )
+      site: PrunedSite::new(self.graph, pruned)?,
+      targets: None,
+    };
+    if let Some(slack) = params.slack {
+      walk.targets = Some(walk.parsimony_targets(slack)?);
+    }
+    let mut found = Found {
+      regrafts: vec![],
+      best: f64::NEG_INFINITY,
+      candidates: vec![],
+      keep: params.optimize,
+    };
+    let home = match walk.site.above {
+      Some(above) if walk.site.binary => walk.walk_joined_edge(above, &mut found)?,
+      _ => walk.walk_polytomy(&mut found)?,
+    };
+
+    let optimized = std::iter::once(&home)
+      .chain(&found.candidates)
+      .map(|candidate| walk.optimize(candidate))
+      .collect::<Result<Vec<_>, Report>>()?;
+    Ok(WalkScores {
+      regrafts: found.regrafts,
+      optimized,
+    })
   }
-}
-
-fn walk_scores(walk: &Walk<'_>, params: WalkParams) -> Result<WalkScores, Report> {
-  let mut found = Found {
-    regrafts: vec![],
-    best: f64::NEG_INFINITY,
-    candidates: vec![],
-    keep: params.optimize,
-  };
-  let home = match walk.site.above {
-    Some(above) if walk.site.binary => walk.walk_joined_edge(above, &mut found)?,
-    _ => walk.walk_polytomy(&mut found)?,
-  };
-
-  let optimized = std::iter::once(&home)
-    .chain(&found.candidates)
-    .map(|candidate| walk.optimize(candidate))
-    .collect::<Result<Vec<_>, Report>>()?;
-  Ok(WalkScores {
-    regrafts: found.regrafts,
-    optimized,
-  })
 }
 
 pub(crate) struct WalkScores {
@@ -210,29 +208,6 @@ struct Walk<'a> {
 }
 
 impl<'a> Walk<'a> {
-  fn new(
-    parts: &'a [SparseReconstruction],
-    states: &'a [WalkReference<'a>],
-    graph: &'a Graph,
-    branch_lengths: &'a EdgeMap<f64>,
-    pruned: GraphEdgeKey,
-    params: WalkParams,
-  ) -> Result<Self, Report> {
-    let mut walk = Self {
-      parts,
-      states,
-      graph,
-      branch_lengths,
-      params,
-      site: PrunedSite::new(graph, pruned)?,
-      targets: None,
-    };
-    if let Some(slack) = params.slack {
-      walk.targets = Some(walk.parsimony_targets(slack)?);
-    }
-    Ok(walk)
-  }
-
   fn targets_edge(&self, edge: GraphEdgeKey) -> bool {
     self
       .targets
@@ -249,7 +224,7 @@ impl<'a> Walk<'a> {
 
   fn parsimony_targets(&self, slack: usize) -> Result<Targets, Report> {
     let site = self.site;
-    let at_parent = self.cross(&self.empty(), site.pruned, Direction::Up);
+    let at_parent = self.cross(&vec![vec![]; self.parts.len()], site.pruned, Direction::Up);
     let home = cost(&at_parent);
     let mut reached = vec![];
     match site.above {
@@ -407,7 +382,6 @@ impl<'a> Walk<'a> {
     found: &mut Found,
   ) -> Result<Candidate, Report> {
     let site = self.site;
-    let none = self.empty();
     let pruned_key = self.crossed(site.pruned, Direction::Up);
     let down_key = self.crossed(site.sibling_edge, Direction::Down);
     let above_key = self.crossed(above_edge, Direction::Up);
@@ -415,11 +389,7 @@ impl<'a> Walk<'a> {
     let to_sibling = extend_each(&pruned_key, &down_key);
     let outside_messages = self.outside(above_edge)?;
     let outside = izip!(&outside_messages, &joined)
-      .map(|(message, key)| KeyedMessage {
-        message,
-        key,
-        no_data: &[],
-      })
+      .map(|(message, key)| unmasked(message, key))
       .collect_vec();
     let (to_parent, to_child) = (self.length(above_edge)?, self.length(site.sibling_edge)?);
     let home = Place {
@@ -427,7 +397,7 @@ impl<'a> Walk<'a> {
       radius: 0,
       frame: site.sibling,
       outside,
-      below: self.sibling_below(&none),
+      below: self.below(site.sibling_edge),
       to_frame: &to_sibling,
       lengths: AttachLengths {
         to_parent,
@@ -465,7 +435,6 @@ impl<'a> Walk<'a> {
 
   fn walk_polytomy(&self, found: &mut Found) -> Result<Candidate, Report> {
     let site = self.site;
-    let none = self.empty();
     let pruned_key = self.crossed(site.pruned, Direction::Up);
     let crossed = self.crossed(site.sibling_edge, Direction::Down);
     let to_sibling = extend_each(&pruned_key, &crossed);
@@ -481,13 +450,9 @@ impl<'a> Walk<'a> {
       radius: 0,
       frame: site.sibling,
       outside: izip!(&behind, &crossed)
-        .map(|(message, key)| KeyedMessage {
-          message,
-          key,
-          no_data: &[],
-        })
+        .map(|(message, key)| unmasked(message, key))
         .collect(),
-      below: self.sibling_below(&none),
+      below: self.below(site.sibling_edge),
       to_frame: &to_sibling,
       lengths: AttachLengths {
         to_parent: 0.0,
@@ -501,17 +466,8 @@ impl<'a> Walk<'a> {
     Ok(candidate)
   }
 
-  fn sibling_below<'m>(&'m self, none: &'m Keys) -> Vec<KeyedMessage<'m>> {
-    izip!(self.parts, none)
-      .map(|(part, key)| {
-        let sibling = &part.edges.backward[&self.site.sibling_edge];
-        KeyedMessage {
-          message: &sibling.msg_to_parent,
-          key,
-          no_data: &sibling.child_no_data,
-        }
-      })
-      .collect()
+  fn below(&self, edge: GraphEdgeKey) -> Vec<KeyedMessage<'_>> {
+    self.parts.iter().map(|part| subtree_message(part, edge, &[])).collect()
   }
 
   fn above(&self, node: GraphNodeKey) -> Result<Option<Above<'a>>, Report> {
@@ -610,20 +566,9 @@ impl<'a> Walk<'a> {
             radius,
             frame: node,
             outside: izip!(&outside, &carried.0)
-              .map(|(message, part)| KeyedMessage {
-                message,
-                key: &part.key,
-                no_data: &[],
-              })
+              .map(|(message, part)| unmasked(message, &part.key))
               .collect(),
-            below: below
-              .iter()
-              .map(|message| KeyedMessage {
-                message,
-                key: &[],
-                no_data: &[],
-              })
-              .collect(),
+            below: below.iter().map(|message| unmasked(message, &[])).collect(),
             to_frame: to_node,
             lengths: self.midpoint(length)?,
           },
@@ -659,7 +604,6 @@ impl<'a> Walk<'a> {
   ) -> Result<(), Report> {
     let crossed = self.crossed(edge, Direction::Down);
     let to_child = extend_each(to_node, &crossed);
-    let none = self.empty();
     let length = self.length(edge)?;
     let log_lh = self
       .targets_edge(edge)
@@ -670,22 +614,9 @@ impl<'a> Walk<'a> {
             radius,
             frame: child,
             outside: izip!(behind, &crossed)
-              .map(|(message, key)| KeyedMessage {
-                message,
-                key,
-                no_data: &[],
-              })
+              .map(|(message, key)| unmasked(message, key))
               .collect(),
-            below: izip!(self.parts, &none)
-              .map(|(part, key)| {
-                let backward = &part.edges.backward[&edge];
-                KeyedMessage {
-                  message: &backward.msg_to_parent,
-                  key,
-                  no_data: &backward.child_no_data,
-                }
-              })
-              .collect(),
+            below: self.below(edge),
             to_frame: &to_child,
             lengths: self.midpoint(length)?,
           },
@@ -722,12 +653,7 @@ impl<'a> Walk<'a> {
   fn evaluate(&self, place: &Place<'_>, found: &mut Found) -> Result<Candidate, Report> {
     let tables = izip!(self.parts, self.states, &place.outside, &place.below, place.to_frame)
       .map(|(part, states, &outside, &below, key)| {
-        let backward = &part.edges.backward[&self.site.pruned];
-        let subtree = KeyedMessage {
-          message: &backward.msg_to_parent,
-          key,
-          no_data: &backward.child_no_data,
-        };
+        let subtree = subtree_message(part, self.site.pruned, key);
         KeyedSiteTable::new(
           &states.path.inherited(place.frame),
           &part.partition.obs_nodes[&place.frame],
@@ -838,11 +764,12 @@ impl<'a> Walk<'a> {
         let messages = carried
           .iter()
           .map(|carried| carried.0[index].keyed())
-          .chain(combined.iter().flatten().map(|combined| KeyedMessage {
-            message: &combined[index],
-            key: &[],
-            no_data: &[],
-          }))
+          .chain(
+            combined
+              .iter()
+              .flatten()
+              .map(|combined| unmasked(&combined[index], &[])),
+          )
           .chain(children.iter().zip(&child_keys).map(|(&(_, edge), keys)| KeyedMessage {
             message: &backward[&edge].msg_from_child,
             key: &keys[index],
@@ -879,10 +806,6 @@ impl<'a> Walk<'a> {
           .collect()
       })
       .collect()
-  }
-
-  fn empty(&self) -> Keys {
-    vec![vec![]; self.parts.len()]
   }
 
   fn length(&self, edge: GraphEdgeKey) -> Result<f64, Report> {
@@ -1039,6 +962,27 @@ impl CarriedPart {
       key: &self.key,
       no_data: &self.no_data,
     }
+  }
+}
+
+fn unmasked<'a>(message: &'a SparseSeqDistribution, key: &'a [(usize, AsciiChar)]) -> KeyedMessage<'a> {
+  KeyedMessage {
+    message,
+    key,
+    no_data: &[],
+  }
+}
+
+fn subtree_message<'a>(
+  part: &'a SparseReconstruction,
+  edge: GraphEdgeKey,
+  key: &'a [(usize, AsciiChar)],
+) -> KeyedMessage<'a> {
+  let backward = &part.edges.backward[&edge];
+  KeyedMessage {
+    message: &backward.msg_to_parent,
+    key,
+    no_data: &backward.child_no_data,
   }
 }
 
