@@ -110,3 +110,35 @@ The following single-threaded release measurements used the same scratch instrum
 All six pairs agreed on scored placement count, number of selected moves and final log-likelihood. Five round times fell by 0.3–4.4%. The 100-gap round took 3.5% longer. Screening accounted for less than 2% of each round, and peak RSS changed by less than 1 MiB. With one process per build and fixture these timings provide limited evidence of a speed difference.
 
 The seven-tip binary `REAPPEARING` fixture gives a case where the correction matters. In the first four columns, A, B and C have gaps, D and E carry A, and F and G carry T. At radius six with slack two and no likelihood pruning, the previous filter kept four extra placements. The revised filter agrees with the costs calculated from dense inherited sequences.
+
+### Substitution profiles with gap and unknown ranges treated alike
+
+Compared the working tree with `06a033366`. The profile reference is prepared once per round. Positions with informative descendants below a gap use a descendant letter. A wholly missing child contributes no change. Both arms of a binary root use the same two child endpoints for parsimony screening. The likelihood calculation still evaluates the arms separately.
+
+The small release tests compare every unfiltered placement at the tolerance of the sparse likelihood calculation. A second check compares the screened placement identities and the non-overlapping moves chosen after branch optimisation. Both cover four gap patterns, three tree shapes and two partition layouts. The patterns include a gapped root, a residue reappearing below a gap and a clade with shared deletions. Rebuilt tree likelihood checks also cover the first two patterns.
+
+The larger synthetic comparison uses the same round settings and timing boundaries as above, without the individual phase timers. Each build and case runs in a fresh process with one Rayon and one OpenBLAS thread. The harness copies the original reconstruction before each timed round. Each time is the median of five rounds after warm-up. Peak RSS includes the test process. The three alternatives and the stay are optimised.
+
+The deep tree joins 32 balanced four-tip clades successively along a single backbone. It has 128 tips and 4,000 columns. Tips in group `i` share three 40-column runs with their group and a 42-column run starting at `800 + 87j` for each even `j` from `i` through 30. These nested runs exercise repeated lookups below long stretches of shared missing data. The paired inputs replace each gap with an unknown while keeping the tree and all observed residues fixed. This is a synthetic stress test. It does not measure the original sc2 workload.
+
+The placement comparison uses the pruned edge, target edge and radius as the identity. Both encodings produced the same set in every row. The following counts are per encoding. The last column compares unoptimised insertion log-likelihoods.
+
+| Tree | All placements | Slack 2 | Slack 2 and drop 10 | Largest absolute difference |
+|---|---:|---:|---:|---:|
+| Deep, nested runs | 13,448 | 7,276 | 5,485 | 1.84 × 10⁻⁵ |
+| Balanced, 100-column runs | 14,344 | 8,938 | 5,862 | 3.46 × 10⁻⁵ |
+
+The earlier balanced-tree discrepancies of 99 and 24 placements disappear. These tests establish agreement on the measured inputs. Profile folding still permits small differences in log-likelihood. Near a pruning or gain threshold they can change a decision.
+
+The following table gives milliseconds before and after the change, including round setup in the proposal time. The full round also includes move selection, topology repair and a marginal update. RSS is in MiB.
+
+| Tree and coverage | Proposals | Full round | Peak RSS |
+|---|---:|---:|---:|
+| Deep, shared gaps | 2249.5 → 742.8 | 2280.5 → 768.2 | 34.7 → 34.0 |
+| Deep, shared unknowns | 1948.2 → 660.4 | 1965.1 → 677.2 | 30.8 → 31.4 |
+| Balanced, 100 gaps | 771.2 → 666.9 | 798.0 → 694.0 | 37.2 → 35.9 |
+| Balanced, 100 unknowns | 676.9 → 569.7 | 700.9 → 594.0 | 34.4 → 34.4 |
+| Balanced, complete | 291.9 → 252.4 | 300.2 → 260.7 | 28.4 → 28.5 |
+| Root degree 16, 100 unknowns | 951.3 → 861.9 | 974.9 → 885.8 | 34.2 → 33.5 |
+
+The selected pairs of pruned and target edges and the final sequence log-likelihood matched the baseline in each workload. Full rounds on the deep tree were about three times as fast. Peak process memory changed by at most 1.3 MiB. The two encodings of the deep tree selected the same ten moves. Both encodings of the balanced tree with missing runs selected the same sixteen moves.
