@@ -19,7 +19,6 @@ mod tests {
   use eyre::Report;
   use itertools::{Itertools, izip};
   use rstest::rstest;
-  use std::collections::BTreeMap;
   use treetime_graph::edge::GraphEdgeKey;
   use treetime_graph::graph::Graph;
   use treetime_graph::key_map::EdgeMap;
@@ -28,7 +27,7 @@ mod tests {
   use treetime_graph::schedule::GraphSchedule;
   use treetime_io::fasta::fasta_read;
   use treetime_io::nwk::{NwkParse, nwk_read};
-  use treetime_primitives::{AlignmentRecord, AsciiChar};
+  use treetime_primitives::AlignmentRecord;
   use treetime_utils::cast::ToF64Exact;
   use treetime_utils::{make_report, pretty_assert_abs_diff_eq};
 
@@ -169,6 +168,16 @@ mod tests {
   const GAPPED_ANCESTOR: Case = [
     "ACGT----ACGTACGTACGTACGT", "ACGT----ACGAACGTACGTACGT", "ACGTTCGTACGTACGTACCTACGT",
     "ACGTTCGTACGTAGGTACCTACGT", "ACGTTCGTACGTAGGTACCTACGA", "TCGTACGTACGTACGTACGTGCGT", "TCGTACGTACGT----ACGTGCGA",
+  ];
+  #[rustfmt::skip]
+  const ROOT_GAP: Case = [
+    "----ACGTACGTACGTACGTACGT", "----ACGTACGAACGTACGTACGT", "AAAATCGTACGTACGTACCTACGT",
+    "----TCGTACGTAGGTACCTACGT", "----TCGTACGTAGGTACCTACGA", "TTTTACGTACGTACGTACGTGCGT", "----ACGTACGTACGTACGTGCGA",
+  ];
+  #[rustfmt::skip]
+  const REAPPEARING: Case = [
+    "----ACGTACGTACGTACGTACGT", "----ACGTACGAACGTACGTACGT", "----TCGTACGTACGTACCTACGT",
+    "AAAATCGTACGTAGGTACCTACGT", "AAAATCGTACGTAGGTACCTACGA", "TTTTACGTACGTACGTACGTGCGT", "TTTTACGTACGTACGTACGTGCGA",
   ];
   #[rustfmt::skip]
   const AMBIGUOUS: Case = [
@@ -446,7 +455,7 @@ mod tests {
   #[rustfmt::skip]
   #[rstest]
   fn test_parsimony_filter_scores_the_places_within_the_slack_of_the_best(
-    #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, CLADE_N_RUN, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
+    #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, CLADE_N_RUN, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, REAPPEARING, ROOT_GAP, AMBIGUOUS)] case: Case,
     #[values(Split::Whole, Split::CodonPositions)] split: Split,
     #[values(TREE, POLYTOMIES, WIDE)] newick: &str,
     #[values(0, 1, 2, usize::MAX)] slack: usize,
@@ -454,7 +463,8 @@ mod tests {
     let tree = Tree::new(newick, case)?;
     let (_, parts) = split.reconstruct(&tree, &tree.branch_lengths)?;
     let lengths = branch_lengths_or_zero(&tree.branch_lengths);
-    let sequences = parts.iter().map(|part| substituted_sequences(part, &tree.graph)).collect::<Result<Vec<_>, Report>>()?;
+    let schedule = GraphSchedule::new(&tree.graph)?;
+    let sequences = parts.iter().map(|part| inherited_node_sequences(&part.partition, &schedule, &part.node_states)).collect::<Result<Vec<_>, Report>>()?;
     let full = WalkParams { max_radius: usize::MAX, drop: f64::INFINITY, optimize: 0, slack: None };
 
     let (mut kept, mut walked) = (0, 0);
@@ -470,7 +480,8 @@ mod tests {
             let own = &sequences[&subtree];
             (0..own.len())
               .filter(|&pos| {
-                own[pos] != sequences[&above][pos]
+                part.partition.alphabet.is_canonical(part.partition.root_sequence[pos])
+                  && own[pos] != sequences[&above][pos]
                   && own[pos] != sequences[&below.unwrap_or(above)][pos]
                   && !no_data.iter().any(|&(start, end)| (start..end).contains(&pos))
               })
@@ -577,30 +588,6 @@ mod tests {
       pretty_assert_abs_diff_eq!(expected_longer - expected_at_start, actual, epsilon = 1e-9 + 2.0 * accuracy);
     }
     Ok(())
-  }
-
-  fn substituted_sequences(
-    part: &SparseReconstruction,
-    graph: &Graph,
-  ) -> Result<BTreeMap<GraphNodeKey, Vec<AsciiChar>>, Report> {
-    let schedule = GraphSchedule::new(graph)?;
-    let mut sequences = BTreeMap::new();
-    for &node in schedule.preorder() {
-      let mut sequence = match graph.node_parent(node)? {
-        Some((parent, _)) => sequences
-          .get(&parent)
-          .cloned()
-          .ok_or_else(|| make_report!("Parent before child"))?,
-        None => part.partition.root_sequence.iter().copied().collect_vec(),
-      };
-      if let Some((_, edge)) = graph.node_parent(node)? {
-        for sub in part.partition.obs_edges[&edge].fitch_subs() {
-          sequence[sub.pos()] = sub.qry();
-        }
-      }
-      sequences.insert(node, sequence);
-    }
-    Ok(sequences)
   }
 
   fn regrafted_newick(
