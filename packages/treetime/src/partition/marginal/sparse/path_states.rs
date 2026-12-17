@@ -248,7 +248,7 @@ impl<'a> PathStates<'a> {
     pieces
   }
 
-  fn subs(&self, edge: GraphEdgeKey) -> &[Sub] {
+  pub(super) fn subs(&self, edge: GraphEdgeKey) -> &[Sub] {
     self
       .sorted_subs
       .get(edge)
