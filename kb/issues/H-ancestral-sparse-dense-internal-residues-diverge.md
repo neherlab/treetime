@@ -1,5 +1,8 @@
 # Sparse and dense marginal reconstruction disagree on some internal-node residues near gaps and unknown characters
 
+> [!WARNING]
+> **Needs review.** These comparisons predate the [resolved history](../reports/sparse-resolved-history.md) and the use of inferred letters for indel output. Repeat both comparisons on the current revision. At each differing internal site first check for residue evidence below the node. Where none exists, sparse reconstruction inherits the resolved parent letter even if propagation alone would change the marginal mode. Compare profiles separately from emitted letters there. At sites with data, trace any unexplained differences as described below.
+
 ## Symptom
 
 For the same tree and alignment, the sparse and dense marginal backends reconstruct different residues at a few positions of internal nodes. Every known difference lies at a position or in a stretch where many leaves carry gaps or unknown characters. On data without gaps and unknown characters the two backends agree (see "Simulated data").

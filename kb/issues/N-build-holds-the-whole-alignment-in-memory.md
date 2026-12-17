@@ -1,14 +1,10 @@
-# Tree builder holds several copies of the whole alignment
+# Library builds and multi-file input still buffer full alignments
 
-The builder needs only the sparse query of each sample (its differences from the reference), but the commands read the whole alignment first and encode the queries afterwards. The peak memory of a build of `mpox/clade-ii/2000` is about 0.9 GB, most of it the alignment ([kb/proposals/native-parsimony-tree-builder.md](../proposals/native-parsimony-tree-builder.md), design axis B5).
+With one file, [the build command](../../packages/app-commands/src/commands/build/run.rs) streams records to [build_tree_streamed](../../packages/treetime/src/build/build_tree.rs). Native methods encode sparse samples as records arrive. Library methods collect sequences into a vector. [build_with_library](../../packages/treetime/src/build/library.rs) then copies each sequence into an owned request string. The library shim may allocate another copy.
 
-## Location
+With multiple files, [read_build_alignment and join_build_alignment](../../packages/app-commands/src/commands/shared/build_alignment.rs) retain the input records while constructing joined sequences for any method. The input records are released when the join returns. Count this peak separately from the library call.
 
-`fn read_build_alignment()`: [`packages/app-commands/src/commands/shared/build_alignment.rs`](../../packages/app-commands/src/commands/shared/build_alignment.rs), which keeps every record of every file until the build starts.
-
-## Fix direction
-
-A streaming reader that encodes each sequence as it is read and drops the sequence text, the parsimony part of [kb/proposals/mutation-first-sequence-representation.md](../proposals/mutation-first-sequence-representation.md). The library methods need the full sequences and keep the current path.
+Measure peak live bytes with one and several files. Check whether the library request can borrow the sequences and whether the join can release records earlier. Preserve sample order, duplicate handling, names and the alignment of segments across files.
 
 ## Status
 
@@ -45,9 +41,3 @@ With a native method these commands no longer read the alignment as records: `fn
 | `sc2/5100`           | 30.1 s / 208 MB | 42.3 s / 533 MB | 34.1 s / 217 MB |
 
 On `mpox/clade-ii/2000` the rest of the peak was not the sparse state but the group specs of the root, a polytomy of 292 children: about 10,000 specs with one factor per child, found by a linear search, 3 s and 85 MB per backward pass, freed at once and kept by jemalloc as dirty pages (the run peaked at 163 MB with `MALLOC_CONF=dirty_decay_ms:0,muzzy_decay_ms:0`). With specs that list only the factors that differ from the default (`fn group_specs()` in [`packages/treetime/src/partition/marginal/sparse/message.rs`](../../packages/treetime/src/partition/marginal/sparse/message.rs)) the run takes 13.9 s and 156 MB; the live heap peaks at 45 MB in a backward pass and holds 61 MB after the full update. None of the 10,000 root specs keeps a group: every profile is within the fold tolerance of the shared one, and the specs only account for their log-likelihood, 20.4 log units in all over 160,601 sites against the shared profiles.
-
-## Copies on the library path
-
-With a library method, a build holds three to four copies of the alignment at the same time, also with one input file: the records of the files, the joined copy of `fn join_build_alignment()` (made also for one file), the `Request` strings of `fn build_with_library()` in `packages/treetime/src/build/library.rs`, and the copy of the shim (`sequence_storage` for IQ-TREE, the FASTA text for CMAPLE, the sequence copies for FastTree, whose library entry copies them once more). With the 4 GiB of a web module, four copies cap a library build at about 1 GB of alignment, about 33,000 SARS-CoV-2 genomes, before the library allocates its own state.
-
-Measured peak memory of `treetime build --tree-builder native-parsimony` (a development release build, 20 threads, omega): 2.1 GB on `sc2/5100` (152 MB of alignment) and 2.7 GB on `mpox/clade-ii/2000` (392 MB of alignment). Both runs still included a branch-length step after the build that held one more copy.

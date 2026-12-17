@@ -6,7 +6,9 @@ Two items remain.
 
 ## Contribution entries at the root
 
-`test_root_polytomy_child_contributions_evaluate_the_sites_of_the_same_polytomy_below_the_root`, case `short_branches` (12 children, branch length 0.01, 60 sites, 2 `N` runs in every tip but `c0`), stays ignored. The branch-length contributions of the child edges hold 6 or 7 entries per child with the star at the root and 5 with the same star below the root. With the bitwise fold at the root the counts were 114 and 67 in total. `medium_star` and `large_star` agree. The extra entries cost memory and time in the branch-length optimization of large root polytomies but do not change results; the cause is not traced.
+`test_root_polytomy_child_contributions_evaluate_the_sites_of_the_same_polytomy_below_the_root`, case `short_branches` (12 children, branch length 0.01, 60 sites, 2 `N` runs in every tip but `c0`), stays ignored. A release rerun on 2026-12-17 counted 79 grouped coefficient entries at the root and 71 below it. Children `c1`, `c2`, `c3`, `c4`, `c6`, `c7`, `c8` and `c10` each have one extra entry. The other four agree. The `medium_star` and `large_star` cases pass.
+
+The test compares the lengths of the grouped contribution lists. The separate site-count and dense objective checks pass. Trace the first extra coefficient before attributing the difference to folding or estimating its cost on larger trees.
 
 ## Production build
 

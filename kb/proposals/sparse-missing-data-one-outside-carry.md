@@ -6,9 +6,9 @@ A review of the sparse marginal code on branch `implicit-node-seqs` (2026-12-14)
 
 At a site where the subtree of a node has no data, the node's posterior is the posterior of its nearest ancestor with data there, propagated down the path; at a site without data anywhere, it is the equilibrium $\pi$, which propagation leaves unchanged. The child contributes no factor: its backward message is 1 there, and the branch-length objective skips the site.
 
-## Representations in the code
+## Representations before consolidation
 
-The sparse passes hold this quantity in five places:
+The sparse passes originally held this quantity in five places:
 
 | Representation | Where it is made | Where it is read |
 |---|---|---|
@@ -31,15 +31,15 @@ The maintainer's rule, adopted:
 
 **Where `N` stays.** The Fitch compositions count a site without data as unknown, and `PathStates` reads it so, because the shared counts of the messages are differences of compositions and must leave these sites out. The inherited state is the key of the profile lookup only: the rebuilt sequence of an internal node carries it, and a leaf looks up with its parent's state. Making the inherited state the state everywhere needs compositions that count it, and every shared count of the messages then has to leave out the no-data sites explicitly.
 
-## The outside message of the regraft walk (done 2026-12-15)
+## The outside message of the regraft walk
 
-`fn outside_message()` of the walk no longer fills the parent's posterior site by site over the child's no-data range: it adds the parent's listed posteriors as explicit sites and the groups of `fn outside_groups()` over the rest, the same groups the forward pass builds for the child's `Outside`, and the walk keys the outside message without no-data ranges. The walk reads node states in an inherited view (`PathStates::inherited()`), so the profile lookups of these groups use the inherited state; `msg_to_child` of the passes still leaves out the no-data range. Measurements: [kb/reports/2026-12-15-regraft-walk-sites-without-data-as-ranges.md](../reports/2026-12-15-regraft-walk-sites-without-data-as-ranges.md).
+[Outside message construction](../../packages/treetime/src/partition/marginal/sparse/attach.rs) and the [forward pass](../../packages/treetime/src/partition/marginal/sparse/forward.rs) share `outside_at_missing`. The walk adds the parent's explicit sites and groups over the child's no-data ranges to the forward message. The forward message itself still excludes those ranges.
 
-Under a deletion of the edge, `fn compute_msg_to_child()` listed the outside posterior site by site, because the child's Fitch state there is the gap; the entries reached the `Outside` of every node below. Since 2026-12-15 the groups of `fn outside_groups()` cover the whole no-data range, looked up by the inherited state, the deleted base; outputs of `ancestral` are unchanged. The regraft walk still lists frame gaps site by site: reading them by the inherited state as well was slower (see the report).
+The [December 15 measurements](../reports/2026-12-15-regraft-walk-sites-without-data-as-ranges.md) predate the current [profile references](../algo/sparse-regraft-walk.md). The walk prepares these once per round. Substitution scoring treats a shared deletion like an unknown run when no descendant has residue evidence. An internal Fitch gap can still have data below it. The [gap and unknown comparison](../reports/sparse-regraft-scoring.md#substitution-profiles-with-gap-and-unknown-ranges-treated-alike) checks both encodings. Accepted moves update the Fitch indels separately.
 
 ## Smaller items
 
-- `fn fixed_pairs()` pairs the groups of the two messages of an edge by the first range of each group and subtracts listed sites with `saturating_sub`. A sweep over the merged range boundaries of both group indices, counting states per segment as `group_specs()` does, gives exact pair counts and removes `taken`, `listed_by()` and the fallback of `pair_of()`. It needs the node sequence, which `PathStates` provides
+- The forward pass now refines the parent and child layouts together. `visit_fixed_pairs` uses checked subtraction and selects the child group at the first range of each refined outside group. The remaining check is listed below.
 - `child_no_data` stays on the backward edge message: a topology change that moves a subtree (a hoist, a regraft) changes the no-data ranges of the ancestors on both sides, and `insert_new_node_obs()` sets the observations of the new node only, so the backward pass computes the no-data range itself in every update. Storing it in `SparseNodeObs` would need the same bottom-up refresh after every move
 - The internal `non_char` mixes no-data ranges and Fitch-resolved gaps with data below ([kb/algo/ancestral.md](../algo/ancestral.md), "Sparse missing data"). This is the source of the gapped-parent sites, the `exclude` ranges of `group_specs()` and the relabelling by `own_state()`. Dense treats every gap as no data, so the marginal passes could read only the no-data range and leave resolved gaps to the output
 
