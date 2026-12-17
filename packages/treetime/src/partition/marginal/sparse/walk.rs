@@ -1,18 +1,17 @@
 use crate::make_internal_report;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::sparse::attach::{
-  AttachLengths, ChildStates, InsertionKind, KeyedMessage, KeyedSiteTable, combine_keyed, edge_event_ranges,
-  extend_key, optimize_insertion, outside_message, propagator,
+  AttachLengths, InsertionKind, KeyedMessage, KeyedSiteTable, combine_keyed, extend_key, optimize_insertion,
+  outside_message, propagator,
 };
 use crate::partition::marginal::sparse::message::propagate_raw;
-use crate::partition::marginal::sparse::path_states::{PathStates, states_at};
+use crate::partition::marginal::sparse::path_states::{Change, ProfilePath};
 use crate::partition::storage::sparse::SparseSeqDistribution;
 use eyre::Report;
-use itertools::Either;
 use itertools::{Itertools, izip};
 use ndarray::Array2;
 use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
@@ -33,56 +32,11 @@ pub(crate) fn regraft_scores(
   RegraftWalker::new(parts, graph, branch_lengths)?.scores(pruned, params)
 }
 
-type Change = (usize, AsciiChar, AsciiChar);
-
-struct WalkReference<'a> {
-  path: PathStates<'a>,
-  insertions: BTreeMap<GraphEdgeKey, Vec<Change>>,
-}
-
-impl<'a> WalkReference<'a> {
-  fn new(part: &'a SparseReconstruction, graph: &Graph, schedule: &GraphSchedule<'_>) -> Result<Self, Report> {
-    let partition = &part.partition;
-    let path = PathStates::new(partition, schedule)?;
-    let mut insertions = BTreeMap::new();
-    for (edge, obs) in &partition.obs_edges {
-      if obs.indels.iter().all(|indel| indel.is_deletion()) {
-        continue;
-      }
-      let (parent, child) = graph.edge_endpoints(edge)?;
-      let ranges = edge_event_ranges(partition, graph, edge, ChildStates::Inherited)?;
-      let above = states_at(&path.inherited(parent), &ranges);
-      let below = states_at(&path.inherited(child), &ranges);
-      let changes = izip!(above, below)
-        .filter_map(|((pos, a), (_, b))| (a != b).then_some((pos, a, b)))
-        .collect();
-      insertions.insert(edge, changes);
-    }
-    Ok(Self { path, insertions })
-  }
-
-  fn changes(&self, edge: GraphEdgeKey, direction: Direction) -> impl Iterator<Item = Change> + '_ {
-    match self.insertions.get(&edge) {
-      Some(changes) => Either::Left(changes.iter().copied()),
-      None => Either::Right(
-        self
-          .path
-          .subs(edge)
-          .iter()
-          .map(|sub| (sub.pos(), sub.reff(), sub.qry())),
-      ),
-    }
-    .map(move |(pos, a, b)| match direction {
-      Direction::Down => (pos, a, b),
-      Direction::Up => (pos, b, a),
-    })
-  }
-}
-
 pub(crate) struct RegraftWalker<'a> {
   parts: &'a [SparseReconstruction],
-  states: Vec<WalkReference<'a>>,
+  states: Vec<ProfilePath>,
   graph: &'a Graph,
+  root_edges: Option<[GraphEdgeKey; 2]>,
   branch_lengths: &'a EdgeMap<f64>,
 }
 
@@ -98,12 +52,20 @@ impl<'a> RegraftWalker<'a> {
     let schedule = GraphSchedule::new(graph)?;
     let states = parts
       .iter()
-      .map(|part| WalkReference::new(part, graph, &schedule))
+      .map(|part| ProfilePath::new(&part.partition, &schedule))
       .collect::<Result<Vec<_>, Report>>()?;
+    let root_edges = match schedule.roots() {
+      &[root] => match schedule.children(root) {
+        &[(_, left), (_, right)] => Some([left, right]),
+        _ => None,
+      },
+      _ => None,
+    };
     Ok(Self {
       parts,
       states,
       graph,
+      root_edges,
       branch_lengths,
     })
   }
@@ -113,6 +75,7 @@ impl<'a> RegraftWalker<'a> {
       parts: self.parts,
       states: &self.states,
       graph: self.graph,
+      root_edges: self.root_edges,
       branch_lengths: self.branch_lengths,
       params,
       site: PrunedSite::new(self.graph, pruned)?,
@@ -199,8 +162,9 @@ pub(crate) fn apply_regraft(
 
 struct Walk<'a> {
   parts: &'a [SparseReconstruction],
-  states: &'a [WalkReference<'a>],
+  states: &'a [ProfilePath],
   graph: &'a Graph,
+  root_edges: Option<[GraphEdgeKey; 2]>,
   branch_lengths: &'a EdgeMap<f64>,
   params: WalkParams,
   site: PrunedSite,
@@ -303,7 +267,7 @@ impl<'a> Walk<'a> {
     let at_grandparent = self.cross(at_node, edge, Direction::Up);
     reached.push(Reach {
       edge,
-      cost: self.edge_cost(at_node, edge, Direction::Up),
+      cost: self.edge_cost(&at_grandparent, edge),
       path: path.clone(),
     });
     path.push(grandparent);
@@ -322,7 +286,7 @@ impl<'a> Walk<'a> {
   ) -> Result<(), Report> {
     reached.push(Reach {
       edge,
-      cost: self.edge_cost(at_node, edge, Direction::Down),
+      cost: self.edge_cost(at_node, edge),
       path: path.clone(),
     });
     if self.graph.is_leaf(child) {
@@ -340,16 +304,13 @@ impl<'a> Walk<'a> {
       .map(|(part, diff, states)| {
         let no_data = &part.edges.backward[&self.site.pruned].child_no_data;
         let mut crossed = diff.clone();
-        for (pos, from, to) in states.changes(edge, direction) {
+        for (pos, from, to) in direction.changes(states.changes(edge)) {
           match crossed.binary_search_by_key(&pos, |&(at, _)| at) {
             Ok(index) if crossed[index].1 == to => {
               crossed.remove(index);
             },
             Ok(_) => {},
-            Err(index)
-              if !range_contains(no_data, pos)
-                && part.partition.alphabet.is_canonical(part.partition.root_sequence[pos]) =>
-            {
+            Err(index) if !range_contains(no_data, pos) => {
               crossed.insert(index, (pos, from));
             },
             Err(_) => {},
@@ -360,11 +321,25 @@ impl<'a> Walk<'a> {
       .collect()
   }
 
-  fn edge_cost(&self, at_node: &Diffs, edge: GraphEdgeKey, direction: Direction) -> usize {
+  fn edge_cost(&self, at_node: &Diffs, edge: GraphEdgeKey) -> usize {
+    if let Some(edges) = self.root_edges
+      && edges.contains(&edge)
+    {
+      let [left, right] = edges.map(|e| self.cross(at_node, e, Direction::Down));
+      return izip!(left, right)
+        .map(|(a, b)| {
+          a.iter()
+            .filter(|&&(pos, _)| b.binary_search_by_key(&pos, |&(at, _)| at).is_ok())
+            .count()
+        })
+        .sum();
+    }
     izip!(at_node, self.states)
       .map(|(diff, states)| {
         let joined = states
-          .changes(edge, direction)
+          .changes(edge)
+          .iter()
+          .copied()
           .filter(|&(pos, _, to)| {
             diff
               .binary_search_by_key(&pos, |&(at, _)| at)
@@ -655,8 +630,7 @@ impl<'a> Walk<'a> {
       .map(|(part, states, &outside, &below, key)| {
         let subtree = subtree_message(part, self.site.pruned, key);
         KeyedSiteTable::new(
-          &states.path.inherited(place.frame),
-          &part.partition.obs_nodes[&place.frame],
+          &states.frame(place.frame),
           &[outside, below, subtree],
           &part.partition.alphabet,
         )
@@ -777,8 +751,7 @@ impl<'a> Walk<'a> {
           }))
           .collect_vec();
         combine_keyed(
-          &self.states[index].path.inherited(node),
-          &part.partition.obs_nodes[&node],
+          &self.states[index].frame(node),
           &messages,
           is_root.then(|| part.gtr.pi()),
           &part.partition.alphabet,
@@ -800,8 +773,8 @@ impl<'a> Walk<'a> {
       .states
       .iter()
       .map(|states| {
-        states
-          .changes(edge, direction)
+        direction
+          .changes(states.changes(edge))
           .map(|(pos, from, _)| (pos, from))
           .collect()
       })
@@ -847,6 +820,15 @@ struct Targets {
 enum Direction {
   Down,
   Up,
+}
+
+impl Direction {
+  fn changes(self, changes: &[Change]) -> impl Iterator<Item = Change> + '_ {
+    changes.iter().map(move |&(pos, a, b)| match self {
+      Self::Down => (pos, a, b),
+      Self::Up => (pos, b, a),
+    })
+  }
 }
 
 fn cost(diffs: &Diffs) -> usize {
