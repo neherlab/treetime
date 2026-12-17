@@ -1,91 +1,84 @@
 # Dense and sparse sequence representation
 
-v1 introduces a sparse sequence representation (`SparseNodeObs` and `SparseNodeState` in `packages/treetime/src/partition/storage/sparse.rs:24-70`) alongside the dense representation (`DenseNodeState` in `packages/treetime/src/partition/storage/dense.rs:11-14`). The sparse path stores probability vectors only for positions where the ancestral state is uncertain, while invariant positions share per-character vectors. This architectural change reduces memory usage proportionally to the fraction of variable sites in the alignment, which ranges from 0.1% to 5% in viral datasets.
+**TreeTime exploits low local diversity.** A site can vary across the tree and still require individual treatment in only a few messages. Fitch parsimony encodes the observations and supplies a reference at each node. Probabilistic inference describes sequence evolution in those coordinates. It evaluates every informative site, often by evaluating a shared probability vector once and counting how many sites use it.
 
-v0 uses only dense representation: `seq2array()` (`packages/legacy/treetime/treetime/seq_utils.py:152-204`) converts sequences to NumPy character arrays, and `seq2prof()` (`packages/legacy/treetime/treetime/seq_utils.py:207-229`) converts those to 2D probability matrices of shape `(L, K)` where L is the alignment length and K is the alphabet size (5 for nucleotides including gap, 22 for amino acids). The `SequenceData.make_compressed_alignment()` method (`packages/legacy/treetime/treetime/sequence_data.py:325-464`) groups identical alignment columns and tracks multiplicity, but this column deduplication still stores a full K-width probability vector for each unique column pattern.
+This distinction matters even when every column in the alignment is polymorphic. Adding distant clades can increase the number of variable columns without increasing the diversity in a particular neighbourhood.
 
-The sparse representation affects commands `ancestral`, `timetree`, and `clock`. Users can select dense mode with `--representation dense`; sparse is the default.
+## Three distinct roles
 
-## Background: why most alignment positions are invariant
+| Role | Representation | What it answers |
+|---|---|---|
+| Parsimony | One root sequence per sparse partition, Fitch substitutions and indels on edges, node compositions and observations including leaf ambiguity, gap and unknown ranges | Which reference letter indexes a profile here, and what did we observe? |
+| Probability | Subtree and outside messages, posterior profiles, shared vectors with counts and explicit exceptions | How much support does each possible state have under the substitution model? |
+| Reconstruction | A resolved root and sparse edge edits, with leaf observations restored according to the output options | Which sequence and changes should we report? |
 
-Phylogenetic alignments represent sequences from closely related organisms. Mutations accumulate at a rate proportional to evolutionary time and sequence length. For SARS-CoV-2, the estimated substitution rate is approximately 6.5 x 10^-4 substitutions per site per year [1]. A dataset spanning 5 years of evolution contains roughly 0.3% substitutions per site on average. Most alignment positions remain identical across all sequences.
+The [sparse partition](../../packages/treetime/src/partition/storage/sparse.rs) keeps the first two roles separate. The marginal passes can read the reference along a [path](../../packages/treetime/src/partition/marginal/sparse/path_states.rs) without materialising a sequence at every node. A new pass starts from the observations. An inferred change at one node must never silently relabel a shared vector or change the observations used in the next pass.
 
-This sparsity pattern differs from general sparse matrices in scientific computing. Standard sparse formats like CSR (Compressed Sparse Row) store non-zero elements and their indices. Phylogenetic sparsity instead exploits the fact that most positions are invariant (identical character across the tree), allowing those positions to share a single probability vector rather than storing one per position.
+A reference letter is a lookup key. The most probable letter can differ from it, even for a shared profile. [Reconstruction](../../packages/treetime/src/partition/marginal/sparse/reconstruct.rs) records such corrections. [Resolved history](../../packages/treetime/src/partition/history.rs) can then reconstruct a requested sequence by replaying edits from the root. The [parsimony chain decision](ancestral-marginal-sparse-parsimony-chain.md) describes what went wrong when a parent's inferred letter became a descendant's reference.
 
-Felsenstein's pruning algorithm [2] computes likelihood by traversing the tree postorder (leaves to root), computing partial likelihoods at each node. For a sequence of length L and alphabet size K, each node stores an `(L, K)` matrix of partial likelihoods. The algorithm reduces naive computation from O(4^n) to O(n) for n sequences via dynamic programming. Site pattern compression groups identical columns to avoid redundant computation, but still stores K values per unique pattern at each node.
+## Local variation on a small tree
 
-## v0 implementation
+Consider two sites in four tips. The letters beside each tip give sites 1 and 2 in order.
 
-v0 converts sequences to dense NumPy arrays. The `seq2array()` function reads BioPython sequence objects and returns a 1D `np.array` of single characters. For marginal reconstruction, `seq2prof()` converts this to a 2D profile matrix using `profile_map`, a dictionary that maps each character to a one-hot or ambiguity vector. For nucleotides, 'A' maps to `[1,0,0,0,0]`, 'N' maps to `[1,1,1,1,1]`, and IUPAC ambiguity codes map to their corresponding state sets.
+```text
+          ┌─ a   AA
+      ┌─ X┤
+      │   └─ b   AA
+root ─┤
+      │   ┌─ c   GA
+      └─ Y┤
+          └─ d   GA
+```
 
-Column deduplication in `make_compressed_alignment()` identifies identical alignment columns and tracks their multiplicity. The compressed alignment has L' unique patterns where L' <= L. For a 30,000-position alignment with 1,000 unique column patterns, the compressed length is 1,000. Each unique pattern still carries a full K-width probability vector at every tree node. The multiplicity array weights each pattern's contribution to the total likelihood.
+Assume the sites use the same model and rate. In the upward message at X, both sites see the same two A observations on the same branches. They share one A profile with count two. At Y, site 1 uses the shared G profile and site 2 the shared A profile. At the root, site 1 combines conflicting evidence and needs separate evaluation. Site 2 uses the ordinary A profile.
 
-During marginal reconstruction (`treeanc.py:840-932`), the postorder traversal computes `marginal_subtree_LH` at each node: a 2D array of shape `(compressed_L, K)`. Internal nodes multiply propagated child likelihoods. The preorder traversal computes `marginal_outgroup_LH` at each node by combining parent information with sibling subtree likelihoods. All operations use dense matrix arithmetic: `np.dot`, element-wise multiplication, and normalization.
+Evidence from Y can make site 1 explicit again in the outside message to X. A site's status belongs to a particular message and direction. There is no global list of variable sites and no fixed radius around a substitution. As evidence becomes indistinguishable from the local shared profile, the site can rejoin that group.
 
-## v1 implementation
+## Which sites need their own profiles?
 
-v1 stores sequences as `Seq` (`packages/treetime-primitives/src/seq.rs:26-28`), a `Vec<AsciiChar>` with 1 byte per character. This replaces Python's object-per-character overhead with contiguous memory.
+Within a partition, a message has a default profile per reference letter. A profile is a vector over **all** possible states. Even a site represented by a shared A profile can assign appreciable probability to G. Conversely, two sites can both favour A strongly and still require different vectors.
 
-### Dense representation
+The [marginal passes](../algo/ancestral.md#sparse-marginal-design) inspect candidate sites such as incident substitutions, ambiguous observations, explicit sites arriving from neighbouring messages and positions where a Fitch gap has informative descendants. They also combine groups of sites that share the same pattern of available evidence.
 
-`DenseNodeState` contains `DenseSeqInfo` (the sequence and gap ranges) and `DenseSeqDistribution` (an `Array2<f64>` of shape `(L, K)`). This matches v0's memory layout. The dense path in `PartitionMarginalDense` (`packages/treetime/src/partition/marginal/dense/partition.rs:32`) stores full probability matrices at every node and uses the same belief propagation algorithm as v0.
+The [combiner](../../packages/treetime/src/partition/marginal/sparse/message.rs) compares a candidate's normalised vector with the applicable shared vector. The [relative folding rule](sparse-fold-relative-tolerance.md) specifies the numerical approximation. A matching mode alone is insufficient. A folded site still contributes its normalisation to the likelihood. The same site can be explicit in one message and implicit in another.
 
-### Sparse representation
+## Missing data changes which profiles can be shared
 
-`SparseNodeObs` holds the gap and unknown ranges, the composition, and the Fitch parsimony results; `SparseNodeState` holds the sequence and the `SparseSeqDistribution` (`packages/treetime/src/partition/storage/sparse.rs:153`). The sparse distribution has:
+A child with no residue evidence contributes a factor of one to the substitution likelihood. At a leaf, gaps and unknowns both have this effect. At an internal node, a position has no evidence below it only when **all** children lack evidence there. A Fitch gap at that node can coexist with informative descendants.
 
-- `variable: VarPosMap` (`packages/treetime/src/partition/storage/var_pos_map.rs:22`) - entries sorted by position, each with its current state and an inline probability vector, for positions where parsimony is ambiguous
-- `fixed: FixedProfiles` (`packages/treetime/src/partition/storage/sparse.rs:195`) - per fixed character type, one shared K-element vector and the count of invariant positions it covers
+Suppose a parent has three children and several sites with reference A. Even when every observed letter is A, these sites can have different profiles.
 
-`SparseNodeState::sequence` holds the *parsimony* sequence, not the reconstructed one: the MAP sequence is derived from it plus `variable` on demand, so a node's inferred states are never chained into its descendants. A node also carries `emitted: Option<Seq>` for the two cases that are not derivable (a `--sample-from-profile` draw, and tips).
+| Children with evidence | Product of propagated child factors |
+|---|---|
+| 1, 2, 3 | $f_1 f_2 f_3$ |
+| 1, 3 | $f_1 f_3$ |
+| 2, 3 | $f_2 f_3$ |
+| None | Flat subtree likelihood |
 
-> [!WARNING]
-> **Needs review.** No node type in `packages/treetime/src/partition/storage/` has an `emitted: Option<Seq>` field; `emitted` is now a `bool` of a sequence sink item (`packages/treetime/src/seq/sink.rs:26`). Find where a `--sample-from-profile` draw and a tip sequence are kept now and update the sentence above. See [The sparse stored sequence is the parsimony chain](ancestral-marginal-sparse-parsimony-chain.md).
+Here each $f_i$ is a vector and multiplication is componentwise. Which child is absent matters because its branch length and subtree evidence matter. Two observed children alone do not identify a profile.
 
-The `Composition` struct (`packages/treetime/src/seq/composition.rs:9-12`) tracks how many positions have each character. For an alignment with 25,000 invariant 'A' positions, 3,000 invariant 'C' positions, etc., the fixed contribution to likelihood is computed once per character type and multiplied by its count, rather than computed 25,000 times.
+The sparse algorithm sweeps range boundaries and groups spans with the same combination of child factors, including partial groups inherited from below. Disjoint spans can share a group. Within each group it counts sites by reference letter, excluding explicit exceptions. The [forward pass](../../packages/treetime/src/partition/marginal/sparse/forward.rs) refines parent and child groups together. An [edge objective](../../packages/treetime/src/partition/marginal/sparse/edge_profiles.rs) counts each informative site once and skips sites without child evidence. A long missing run by itself should require only range bookkeeping.
 
-### Compression pipeline
+The [regraft walk](../algo/sparse-regraft-walk.md) follows the same substitution model. Gaps and unknowns are equivalent as absent evidence. It updates Fitch indels and their sequence content after a move is accepted. Optional indel scoring for branch lengths or polytomies is a separate choice.
 
-The sparse path runs `compress_sequences()` (`packages/treetime/src/partition/fitch/passes.rs:43`) before marginal reconstruction. This performs Fitch parsimony (backward and forward passes) to identify variable positions. A position is variable if parsimony cannot unambiguously assign a single state. The result populates `SparseNodeObs.fitch.variable` (`FitchSeqDistribution` in `packages/treetime/src/partition/storage/sparse.rs:346-352`) with a `BTreeMap<usize, StateSet>` containing only positions that vary across the tree.
+## What to report when evidence is absent
 
-Marginal belief propagation (`packages/treetime/src/partition/marginal/sparse/backward.rs` and `packages/treetime/src/partition/marginal/sparse/forward.rs`) operates on this compressed representation. The backward pass combines child messages, tracking only variable positions explicitly. Fixed positions contribute through the per-character shared vectors weighted by counts. The forward pass propagates parent information to children, again operating only on variable positions.
+Where the entire child subtree lacks residue evidence, its posterior can still change as the parent's distribution propagates along a long branch. Its marginal mode may eventually reflect the equilibrium frequencies. Deterministic sparse reconstruction inherits the resolved parent residue wherever present. It reports no inferred substitution into or within an unobserved subtree. Structural gaps remain separate. Without imputation, output restores observed unknown and ambiguous leaf calls.
 
-### Mutation storage
+An explicit posterior query retains the propagated uncertainty. Posterior sampling has its own semantics. At a globally unobserved site the root has no parent to inherit from and the marginal prior is the equilibrium distribution. See [missing data](../algo/ancestral.md#sparse-missing-data) and [tip imputation](ancestral-marginal-tip-reconstruction-and-imputation.md).
 
-Sparse edge observations (`SparseEdgeObs` in `packages/treetime/src/partition/storage/sparse.rs:109-112`) store explicit substitution lists (the Fitch substitutions, `Vec<Sub>`, and the indels) rather than requiring full sequence comparison. This enables efficient extraction of mutations between parent and child nodes.
+## Cost and intended regime
 
-## Memory comparison
+The [dense backend](../../packages/treetime/src/partition/storage/dense.rs) stores a vector of $K$ states at each of $L$ sites per distribution. The [v0 implementation](../../packages/legacy/treetime/treetime/sequence_data.py) groups identical alignment columns across all tips. Sparse v1 shares profiles locally, so columns with different global patterns can share work in one subtree.
 
-For a tree with N nodes, alignment length L, K alphabet states, and V variable positions:
+For a sparse message with $E$ explicit sites and $G$ groups including the default, the profile values take up to $O(KE + K^2G)$ space. Each group has at most $K$ reference letters with a vector of length $K$ each. Add the range indices, counts, reference history and observations. Sum over the actual messages to estimate tree storage. Many distinct coverage patterns can be expensive even with very few substitutions.
 
-- v0: `O(N * L' * K)` where L' is the number of unique column patterns
-- v1 dense: `O(N * L * K)` (no column deduplication)
-- v1 sparse: `O(N * V * K + N * K)` for variable positions plus per-character fixed vectors
+In the target regime, neighbouring sequences differ at few sites and the Hamming distance between the parsimony reference and the inferred sequence is small on comparable, observed positions. This makes sparse edits economical. It is a performance assumption, never a cutoff on inference. Long branches, extensive ambiguity or fragmented coverage can reduce the advantage. Measure explicit profiles, groups, ranges and inferred corrections separately. The [resolved history measurements](../reports/sparse-resolved-history.md) illustrate these diagnostics.
 
-With V << L (typically V/L < 0.05 for viral datasets), the sparse representation achieves substantial memory reduction. For a 30,000-position SARS-CoV-2 alignment with ~500 variable sites across 200 nodes and K=5:
+The sparse marginal representation has different memory costs from [initial Fitch construction, convergence snapshots and full sequence output](../issues/M-ancestral-sparse-stores-a-full-sequence-per-node.md). Where both backends are available, [automatic selection](../../packages/treetime/src/partition/algo/infer_dense.rs) currently chooses sparse. Use `--representation dense` for an independent comparison.
 
-- Dense: `200 * 30,000 * 5 * 8 bytes = 240 MB` per partition
-- Sparse: `200 * 500 * 5 * 8 + 200 * 5 * 8 = 4 MB + 8 KB` per partition
+## Correctness checks
 
-The sparse representation also reduces computation: belief propagation operations touch V positions rather than L positions.
-
-## Correctness verification
-
-Sparse and dense paths produce identical results. The test suite verifies this in `test_marginal_dense_sparse_log_lh_consistency_gap_free` and `test_marginal_sparse_varpos_matches_dense_profile_gap_free` (`packages/treetime/src/ancestral/__tests__/test_marginal_consistency.rs`). These tests run both paths on the same tree and alignment, asserting that total log-likelihoods match and that variable position probability vectors agree.
-
-## Dense mode selection
-
-The `infer_dense()` function (`packages/treetime/src/partition/algo/infer_dense.rs:1-7`) returns `false` unconditionally. A planned heuristic will select dense mode when tree branches are long enough that most positions become variable, negating the benefit of sparse representation. The threshold depends on branch lengths and mutation rates: when the expected number of mutations per branch approaches the sequence length, sparse representation loses its advantage.
-
-## Practical considerations
-
-- Default behavior uses sparse representation
-- Dense mode is available via `--representation dense` for validation or when sparse assumptions break down
-- v0's column deduplication is not replicated in v1; the sparse representation provides an alternative memory optimization based on different assumptions
-- Sparse representation requires Fitch parsimony as a preprocessing step, adding a tree traversal before marginal reconstruction
-
-## References
-
-[1] SARS-CoV-2 mutation rate estimate from early pandemic sequences. Wikipedia contributors, "Severe acute respiratory syndrome coronavirus 2," Wikipedia. https://en.wikipedia.org/wiki/SARS-CoV-2
-
-[2] Felsenstein J. Evolutionary trees from DNA sequences: a maximum likelihood approach. J Mol Evol. 1981;17(6):368-76. https://doi.org/10.1007/BF01734359. PMID: 7288891.
+- **Change the reference while preserving the data.** Change an internal label and adjust incident edits and counts consistently. Compare substitution likelihoods, transition counts and resolved calls away from ties. The [reference test](../../packages/treetime/src/partition/marginal/sparse/__tests__/test_group_profiles.rs) exercises this on a small tree.
+- **Compare against dense inference.** Check per-edge objective changes, likelihoods and posterior vectors on [overlapping missing and gap runs](../../packages/treetime/src/partition/marginal/sparse/__tests__/test_missing_data.rs). Account for folding tolerance and distinguish posterior differences from output conventions.
+- **Check reconstruction separately.** Verify that a local MAP correction stays local, an unobserved clade inherits the parent call and extending a missing interval does not create one explicit entry per site. See the [MAP deviation](../../packages/treetime/src/ancestral/__tests__/test_marginal_map_deviation.rs) and [resolved history](../../packages/treetime/src/partition/marginal/sparse/__tests__/test_resolved_history.rs) tests.
