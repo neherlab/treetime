@@ -12,7 +12,7 @@ mod tests {
     })]
 
     #[test]
-    fn test_prop_path_states_match_node_sequences_and_inherited_states(
+    fn test_prop_path_states_match_node_sequences_and_profile_references(
       seqs in gen_alignment_with_indels(),
       ranges in prop::collection::vec((0.0..1.0_f64, 0.0..1.0_f64), 0..4),
       listed in prop::collection::vec(0.0..1.0_f64, 0..6),
@@ -25,10 +25,10 @@ mod tests {
     use crate::alphabet::alphabet::Alphabet;
     use crate::cancel::NoopCancel;
     use crate::partition::fitch::partition::PartitionFitch;
-    use crate::partition::marginal::sparse::path_states::{NodeSeq, PathStates, count_states};
+    use crate::partition::marginal::sparse::path_states::{NodeSeq, PathStates, ProfilePath, count_states};
     use crate::partition::marginal::sparse::reconstruct::mark_unknown;
     use crate::test_utils::{BuiltPartitions, built_partitions};
-    use crate::test_utils::{fitch_node_sequences, inherited_node_sequences};
+    use crate::test_utils::{fitch_node_sequences, profile_node_sequences};
     use eyre::Report;
     use itertools::Itertools;
     use pretty_assertions::assert_eq;
@@ -72,17 +72,25 @@ mod tests {
       let (partition, node_states) = fitch.into_marginal_sparse(graph)?;
       let schedule = GraphSchedule::new(graph)?;
       let expected = fitch_node_sequences(&partition, &schedule, &node_states, &NoopCancel)?;
-      let inherited = inherited_node_sequences(&partition, &schedule, &node_states)?;
+      let references = profile_node_sequences(&partition, &schedule, &node_states)?;
       let states = PathStates::new(&partition, &schedule)?;
+      let profiles = ProfilePath::new(&partition, &schedule)?;
       for (key, fitch) in &expected {
         let sequence = &mark_unknown((**fitch).clone(), &partition.obs_nodes[&key], &alphabet);
         check_view(&states.node(key), sequence, ranges, listed, &format!("node {key}"));
+        let frame = profiles.frame(key);
+        for state in alphabet.canonical() {
+          assert_eq!(
+            frame.composition().get(state),
+            Some(references[&key].iter().filter(|&&c| c == state).count())
+          );
+        }
         check_view(
-          &states.inherited(key),
-          &inherited[&key],
+          &frame,
+          &references[&key],
           ranges,
           listed,
-          &format!("inherited states of node {key}"),
+          &format!("profile reference of node {key}"),
         );
       }
       Ok(())

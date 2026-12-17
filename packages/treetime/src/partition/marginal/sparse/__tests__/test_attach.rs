@@ -8,13 +8,13 @@ mod tests {
   use crate::optimize::topology::regraft::regraft_in_partitions;
   use crate::partition::marginal::reconstruction::SparseReconstruction;
   use crate::partition::marginal::sparse::attach::{
-    AttachLengths, ChildStates, KeyedMessage, KeyedSiteTable, edge_event_ranges, outside_message,
+    AttachLengths, KeyedMessage, KeyedSiteTable, edge_event_ranges, outside_message,
   };
-  use crate::partition::marginal::sparse::path_states::{PathStates, states_at};
+  use crate::partition::marginal::sparse::path_states::{ProfilePath, states_at};
   use crate::partition::marginal::sparse::reconstruct::mark_unknown;
   use crate::partition::marginal::sparse::walk::{Regraft, WalkParams, apply_regraft, prunable, regraft_scores};
   use crate::test_utils::{
-    NUC_ALPHABET, inherited_node_sequences, make_nonuniform_gtr, run_sparse_marginal, sparse_log_lh_accuracy,
+    NUC_ALPHABET, make_nonuniform_gtr, profile_node_sequences, run_sparse_marginal, sparse_log_lh_accuracy,
   };
   use eyre::Report;
   use itertools::{Itertools, izip};
@@ -187,11 +187,14 @@ mod tests {
 
   #[rstest]
   fn test_gap_and_unknown_scores_at_identical_placements(
+    #[values(SUBTREE_GAP_RUN, GAPPED_ANCESTOR, REAPPEARING, ROOT_GAP)] case: Case,
     #[values(TREE, POLYTOMIES, WIDE)] newick: &str,
     #[values(Split::Whole, Split::CodonPositions)] split: Split,
   ) -> Result<(), Report> {
-    let gaps = Tree::new(newick, SUBTREE_GAP_RUN)?;
-    let unknown = Tree::new(newick, SUBTREE_N_RUN)?;
+    let gaps = Tree::new(newick, case)?;
+    let masked = case.map(|seq| seq.replace('-', "N"));
+    let missing = masked.each_ref().map(String::as_str);
+    let unknown = Tree::new(newick, missing)?;
     let (_, g) = split.reconstruct(&gaps, &gaps.branch_lengths)?;
     let (_, n) = split.reconstruct(&unknown, &unknown.branch_lengths)?;
     let lengths = branch_lengths_or_zero(&gaps.branch_lengths);
@@ -201,7 +204,7 @@ mod tests {
       optimize: 0,
       slack: None,
     };
-    let epsilon = 1e-9 + split.accuracy(SUBTREE_GAP_RUN)? + split.accuracy(SUBTREE_N_RUN)?;
+    let epsilon = 1e-9 + split.accuracy(case)? + split.accuracy(missing)?;
     for edge in gaps.graph.get_edges().map(|edge| edge.key()) {
       if !prunable(&gaps.graph, edge)? {
         continue;
@@ -214,6 +217,45 @@ mod tests {
         pretty_assert_abs_diff_eq!(x.log_lh, y.log_lh, epsilon = epsilon);
       }
     }
+    Ok(())
+  }
+
+  #[rstest]
+  fn test_gap_and_unknown_regraft_decisions(
+    #[values(TREE, POLYTOMIES, WIDE)] newick: &str,
+    #[values(Split::Whole, Split::CodonPositions)] split: Split,
+    #[values(SUBTREE_GAP_RUN, GAPPED_ANCESTOR, REAPPEARING, ROOT_GAP)] case: Case,
+  ) -> Result<(), Report> {
+    use crate::partition::marginal::sparse::regraft_round::{non_overlapping, propose_moves};
+    let decisions = |input: [&str; 7]| -> Result<_, Report> {
+      let tree = Tree::new(newick, input)?;
+      let (_, parts) = split.reconstruct(&tree, &tree.branch_lengths)?;
+      let lengths = branch_lengths_or_zero(&tree.branch_lengths);
+      let params = WalkParams {
+        max_radius: 6,
+        drop: f64::INFINITY,
+        optimize: 3,
+        slack: Some(2),
+      };
+      let mut places = vec![];
+      for edge in tree.graph.get_edges().map(|e| e.key()) {
+        if prunable(&tree.graph, edge)? {
+          let scores = regraft_scores(&parts, &tree.graph, &lengths, edge, params)?;
+          places.extend(scores.regrafts.iter().map(|r| (edge, r.edge, r.radius)));
+        }
+      }
+      let proposed = propose_moves(&parts, &tree.graph, &lengths, params, 0.001)?;
+      let chosen = non_overlapping(&tree.graph, proposed.moves)?;
+      Ok((
+        places,
+        chosen.into_iter().map(|m| (m.pruned, m.regraft.edge)).collect_vec(),
+      ))
+    };
+    let masked = case.map(|seq| seq.replace('-', "N"));
+    let (gap_places, gap_moves) = decisions(case)?;
+    let (unknown_places, unknown_moves) = decisions(masked.each_ref().map(String::as_str))?;
+    assert_eq!(gap_places, unknown_places);
+    assert_eq!(gap_moves, unknown_moves);
     Ok(())
   }
 
@@ -249,27 +291,19 @@ mod tests {
   #[rstest]
   fn test_edge_event_ranges_hold_every_difference_of_the_end_sequences(
     #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, CLADE_N_RUN, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
-    #[values(ChildStates::Unknown, ChildStates::Inherited)] states: ChildStates,
   ) -> Result<(), Report> {
     let tree = Tree::new(TREE, case)?;
     let (_, reconstruction) = run_sparse_marginal(&tree.graph, &tree.branch_lengths, &tree.names, &tree.aln, make_nonuniform_gtr()?)?;
 
     let alphabet = &reconstruction.partition.alphabet;
-    let schedule = GraphSchedule::new(&tree.graph)?;
-    let sequences = match states {
-      ChildStates::Inherited => inherited_node_sequences(&reconstruction.partition, &schedule, &reconstruction.node_states)?,
-      ChildStates::Unknown => reconstruction.fitch_sequences(&tree.graph)?,
-    };
-    let sequence_of = |node| match states {
-      ChildStates::Inherited => (*sequences[&node]).clone(),
-      ChildStates::Unknown => mark_unknown((*sequences[&node]).clone(), &reconstruction.partition.obs_nodes[&node], alphabet),
-    };
+    let sequences = reconstruction.fitch_sequences(&tree.graph)?;
+    let sequence_of = |node| mark_unknown((*sequences[&node]).clone(), &reconstruction.partition.obs_nodes[&node], alphabet);
     for edge in tree.graph.get_edges().map(|edge| edge.key()) {
       let (parent, child) = tree.graph.edge_endpoints(edge)?;
       let parent_sequence = &sequence_of(parent);
       let child_sequence = &sequence_of(child);
       let expected = (0..child_sequence.len()).filter(|&pos| parent_sequence[pos] != child_sequence[pos]).collect_vec();
-      let ranges = edge_event_ranges(&reconstruction.partition, &tree.graph, edge, states)?;
+      let ranges = edge_event_ranges(&reconstruction.partition, &tree.graph, edge)?;
       let actual = expected.iter().copied().filter(|&pos| ranges.iter().any(|&(start, end)| (start..end).contains(&pos))).collect_vec();
       assert_eq!(expected, actual, "edge into {}", &tree.names[child]);
     }
@@ -279,7 +313,7 @@ mod tests {
   #[rustfmt::skip]
   #[rstest]
   fn test_walk_scores_equal_the_regrafted_tree_likelihood(
-    #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, CLADE_N_RUN, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, AMBIGUOUS)] case: Case,
+    #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, CLADE_N_RUN, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, REAPPEARING, ROOT_GAP, AMBIGUOUS)] case: Case,
     #[values(Split::Whole, Split::CodonPositions)] split: Split,
     #[values((TREE, 82), (POLYTOMIES, 75), (WIDE, 52))] (newick, n_regrafts): (&str, usize),
   ) -> Result<(), Report> {
@@ -464,7 +498,7 @@ mod tests {
     let (_, parts) = split.reconstruct(&tree, &tree.branch_lengths)?;
     let lengths = branch_lengths_or_zero(&tree.branch_lengths);
     let schedule = GraphSchedule::new(&tree.graph)?;
-    let sequences = parts.iter().map(|part| inherited_node_sequences(&part.partition, &schedule, &part.node_states)).collect::<Result<Vec<_>, Report>>()?;
+    let sequences = parts.iter().map(|part| profile_node_sequences(&part.partition, &schedule, &part.node_states)).collect::<Result<Vec<_>, Report>>()?;
     let full = WalkParams { max_radius: usize::MAX, drop: f64::INFINITY, optimize: 0, slack: None };
 
     let (mut kept, mut walked) = (0, 0);
@@ -480,8 +514,7 @@ mod tests {
             let own = &sequences[&subtree];
             (0..own.len())
               .filter(|&pos| {
-                part.partition.alphabet.is_canonical(part.partition.root_sequence[pos])
-                  && own[pos] != sequences[&above][pos]
+                own[pos] != sequences[&above][pos]
                   && own[pos] != sequences[&below.unwrap_or(above)][pos]
                   && !no_data.iter().any(|&(start, end)| (start..end).contains(&pos))
               })
@@ -495,7 +528,11 @@ mod tests {
         .filter(|regraft| regraft.radius > 0)
         .map(|regraft| {
           let (above, below) = tree.graph.edge_endpoints(regraft.edge)?;
-          Ok((regraft, cost(above, Some(below))))
+          let endpoints = match schedule.children(above) {
+            &[(left, _), (right, _)] if schedule.parents(above).is_empty() => (left, right),
+            _ => (above, below),
+          };
+          Ok((regraft, cost(endpoints.0, Some(endpoints.1))))
         })
         .collect::<Result<Vec<_>, Report>>()?;
       let best = costs.iter().map(|&(_, cost)| cost).fold(cost(parent, None), usize::min);
@@ -533,7 +570,7 @@ mod tests {
     let tree = Tree::new(newick, case)?;
     let (_, reconstruction) = run_sparse_marginal(&tree.graph, &tree.branch_lengths, &tree.names, &tree.aln, make_nonuniform_gtr()?)?;
     let schedule = GraphSchedule::new(&tree.graph)?;
-    let states = PathStates::new(&reconstruction.partition, &schedule)?;
+    let states = ProfilePath::new(&reconstruction.partition, &schedule)?;
 
     let mut checked = 0;
     for edge in tree.graph.get_edges().map(|edge| edge.key()) {
@@ -541,7 +578,7 @@ mod tests {
       let outside = outside_message(&reconstruction, &tree.graph, edge)?;
       let no_data = &reconstruction.edges.backward[&edge].child_no_data;
       let parent_state = &reconstruction.node_states[&parent];
-      for (pos, state) in states_at(&states.inherited(parent), no_data) {
+      for (pos, state) in states_at(&states.frame(parent), no_data) {
         let expected = parent_state.posterior_at(pos, state).map(|posterior| posterior.dis.to_vec());
         let actual = outside.profile_at(pos, state).map(<[f64]>::to_vec);
         assert_eq!(expected, actual, "site {pos} below {} in state {state}", &tree.names[child]);
@@ -562,16 +599,15 @@ mod tests {
     let accuracy = sparse_log_lh_accuracy(tree.aln.iter().map(|record| &record.seq), &NUC_ALPHABET);
     let gtr = make_nonuniform_gtr()?;
     let schedule = GraphSchedule::new(&tree.graph)?;
-    let states = PathStates::new(&reconstruction.partition, &schedule)?;
+    let states = ProfilePath::new(&reconstruction.partition, &schedule)?;
 
     for edge in tree.graph.get_edges().map(|edge| edge.key()) {
-      let (parent, child) = tree.graph.edge_endpoints(edge)?;
+      let (_, child) = tree.graph.edge_endpoints(edge)?;
       let backward = &reconstruction.edges.backward[&edge];
       let outside = outside_message(&reconstruction, &tree.graph, edge)?;
-      let key = states_at(&states.inherited(parent), &edge_event_ranges(&reconstruction.partition, &tree.graph, edge, ChildStates::Inherited)?);
+      let key = states.changes(edge).iter().map(|&(pos,from,_)| (pos,from)).collect_vec();
       let table = KeyedSiteTable::new(
-        &states.inherited(child),
-        &reconstruction.partition.obs_nodes[&child],
+        &states.frame(child),
         &[
           KeyedMessage { message: &outside, key: &key, no_data: &[] },
           KeyedMessage { message: &backward.msg_to_parent, key: &[], no_data: &backward.child_no_data },
@@ -718,7 +754,7 @@ mod tests {
       Ok((total, parts))
     }
 
-    fn accuracy(self, case: Case) -> Result<f64, Report> {
+    fn accuracy(self, case: [&str; 7]) -> Result<f64, Report> {
       let records = Tree::new(TREE, case)?.aln;
       Ok(
         self
@@ -752,7 +788,7 @@ mod tests {
   }
 
   impl Tree {
-    fn new(newick: &str, case: Case) -> Result<Self, Report> {
+    fn new(newick: &str, case: [&str; 7]) -> Result<Self, Report> {
       let NwkParse {
         graph,
         branch_lengths,
