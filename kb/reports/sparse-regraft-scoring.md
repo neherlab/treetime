@@ -89,3 +89,24 @@ Each workload ended with the same move count and final sequence log-likelihood a
 The revised walk compared the 100-gap and 100-unknown inputs at radius six, matching placements by pruned edge, target edge and radius. With both filters disabled all 14,344 placements matched. The maximum absolute score difference was 3.46 × 10⁻⁵. A scratch build setting `FOLD_RELATIVE_TOL` to zero reduced it to 2.62 × 10⁻¹⁰. Production keeps the existing tolerance.
 
 Parsimony slack two alone retained 8,938 placements for unknowns and 9,037 for gaps. Adding the likelihood drop threshold of ten retained 5,862 and 5,886 respectively. Both runs of the diagnostic gave the same counts at both tolerance settings. The first divergence is in screening, which uses Fitch substitutions. The test does not establish which search is preferable.
+
+### Sharing inherited changes with the parsimony filter
+
+The synthetic unknown input has 519 Fitch substitutions. The gap input has 518. At zero-based position 1971, three of the four tips in a clade have no data. With unknowns, Fitch assigns A to the clade and records T to A on edge 88. With gaps, A reappears through an insertion on edge 79. Comparing inherited parent and child letters recovers the change on edge 79. Both representations then have 519 changes and differ only in the placement of this one.
+
+Compared with `55cbd9aea`, the revised walk preserved every placement and score for each input separately, with both filters disabled, with slack two alone, and with slack two and a drop of ten. Between encodings, the symmetric differences in placement sets were 0, 99 and 24 respectively. The largest absolute score difference on shared placements remained 3.46 × 10⁻⁵. Thus the reference correction alone did not change the search on this workload. The two encodings can assign different letters to internal nodes with little evidence.
+
+The following single-threaded release measurements used the same scratch instrumentation in both builds. The fixtures have 128 tips, 4,000 columns, and either complete data or four runs per tip of the indicated length. Each cell gives the median of five rounds after one warm-up, in milliseconds, before and after the change. The round includes proposals, selection, topology repair and the marginal update. Each round starts from the same reconstruction. Peak RSS covers the whole process in MiB.
+
+| Root degree | Runs | Screening | Proposals | Full round | Peak RSS |
+|---|---|---:|---:|---:|---:|
+| 2 | Complete | 4.99 → 4.18 | 303.15 → 289.71 | 311.77 → 297.93 | 29.45 → 30.18 |
+| 2 | 10 unknowns | 5.17 → 4.45 | 462.51 → 452.83 | 477.25 → 467.32 | 32.59 → 32.81 |
+| 2 | 10 gaps | 5.23 → 4.63 | 472.43 → 457.44 | 487.75 → 472.4 | 32.93 → 32.9 |
+| 2 | 100 unknowns | 5.36 → 4.57 | 692.38 → 689.57 | 717.05 → 714.63 | 35.83 → 36.28 |
+| 2 | 100 gaps | 5.47 → 5.47 | 795.5 → 823.47 | 823.01 → 852.09 | 37.91 → 37.77 |
+| 16 | 100 unknowns | 14.04 → 11.54 | 990.36 → 968.41 | 1013.58 → 991.63 | 35.64 → 35.57 |
+
+All six pairs agreed on scored placement count, number of selected moves and final log-likelihood. Five round times fell by 0.3–4.4%. The 100-gap round took 3.5% longer. Screening accounted for less than 2% of each round, and peak RSS changed by less than 1 MiB. With one process per build and fixture these timings provide limited evidence of a speed difference.
+
+The seven-tip binary `REAPPEARING` fixture gives a case where the correction matters. In the first four columns, A, B and C have gaps, D and E carry A, and F and G carry T. At radius six with slack two and no likelihood pruning, the previous filter kept four extra placements. The revised filter agrees with the costs calculated from dense inherited sequences.
