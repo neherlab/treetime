@@ -4,6 +4,9 @@
 
 It also records two faults of the regraft workflow that appear only above 10,000 sequences: [kb/issues/H-optimize-regraft-sparse-edge-profile-pairing-underflows-at-scale.md](../issues/H-optimize-regraft-sparse-edge-profile-pairing-underflows-at-scale.md) and [kb/issues/H-optimize-regraft-path-states-reject-n-at-scale.md](../issues/H-optimize-regraft-path-states-reject-n-at-scale.md).
 
+> [!IMPORTANT]
+> **The regraft arm below is under-configured, and its quality findings do not stand.** A later sweep ([kb/issues/M-optimize-regraft-radius-and-iteration-cap-leave-likelihood-on-the-table.md](../issues/M-optimize-regraft-radius-and-iteration-cap-leave-likelihood-on-the-table.md)) shows that `--regraft-radius 2` and the default `--max-iter 10` both bind. On `ncov/5000`, radius 8 with 30 iterations scores −209,973.6 against the −210,161.3 reported here and against CMAPLE's −209,987.9, for 312 s instead of 140 s. Every statement below about CMAPLE building the better tree reflects those settings, not the method. The time and memory measurements, the scaling limits, and the two faults are unaffected.
+
 ## Setup
 
 Machine: 8 cores, 30 GB RAM, otherwise idle; every run used 8 threads and ran alone. Wall time and peak resident memory come from `/usr/bin/time -v`. Every job carried a one-hour limit (`timeout 3600`), and a job whose predicted time or memory exceeded the machine was not started; `>3600s` below means the limit stopped the run.

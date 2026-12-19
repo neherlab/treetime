@@ -175,6 +175,7 @@ These issues give wrong scientific results or crashes on default settings or exa
 These issues give wrong results or failures under specific settings, or block capabilities that users need soon.
 
 - **[kb/issues/M-timetree-clock-update-regresses-undated-tips-on-inferred-dates.md](issues/M-timetree-clock-update-regresses-undated-tips-on-inferred-dates.md)**: leave undated tips out of the in-loop clock fit
+- **[kb/issues/M-optimize-regraft-radius-and-iteration-cap-leave-likelihood-on-the-table.md](issues/M-optimize-regraft-radius-and-iteration-cap-leave-likelihood-on-the-table.md)**: choose defaults for the regraft radius and the regraft phase's iteration cap, which at `2` and `10` give up 130 to 190 log units on `ncov/5000`
 - **[kb/issues/M-timetree-polytomy-mutation-counts-read-unconstrained-branch-length.md](issues/M-timetree-polytomy-mutation-counts-read-unconstrained-branch-length.md)**: estimate the fallback substitution count of polytomy resolution from the clock-constrained branch length
 - **[kb/issues/M-timetree-time-pass-posteriors-deviate-from-the-exact-posterior.md](issues/M-timetree-time-pass-posteriors-deviate-from-the-exact-posterior.md)**: refine the branch grid alone in the exact-posterior test to find the source of the 2.5e-4 floor on long branches
 - **[kb/issues/M-distribution-multiply-touching-hard-domains-error-instead-of-point.md](issues/M-distribution-multiply-touching-hard-domains-error-instead-of-point.md)**: return a point when two range domains touch, in `fn multiply_range_range()`
