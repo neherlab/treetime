@@ -495,7 +495,8 @@ pub struct TreetimeOptimizeArgsRaw {
   /// The first round searches every eligible subtree. After a move, the next round searches
   /// subtrees whose last search visited a changed node, subtrees whose proposed move conflicted
   /// with another move, and subtrees not yet searched. If this partial round finds no move,
-  /// a full round follows immediately.
+  /// a full round follows immediately. This schedule is a heuristic: fitting branch lengths
+  /// can change the ranking of placements even far from a move.
   ///
   /// The final phase fits branch lengths on the resulting tree with the selected `--optimizer`.
   /// It includes indels unless `--no-indels` is set and respects `--no-collapse-short-branches`.
