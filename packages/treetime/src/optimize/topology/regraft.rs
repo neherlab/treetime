@@ -105,10 +105,11 @@ pub(crate) struct RegraftRound {
 
 /// Which subtrees a regraft round walks: after a round that moved something, only
 /// those whose last walk read a node the moves changed, and those whose proposed
-/// move was crowded out by another. Everything else would find what it found
-/// before, up to the small global shift of the message and branch-length updates,
-/// so the loop does not end on a partial round: a round that moves nothing makes
-/// the next one full.
+/// move was crowded out by another. The bet is that the rest rank their places as
+/// before; it is a heuristic, since the iteration re-optimises every branch length
+/// and not only those near the moves. The loop therefore never ends on a partial
+/// round: one that moves nothing is followed at once by a full one, which can
+/// still find what the partial rounds passed over.
 #[derive(Default)]
 pub(crate) struct RegraftMemory {
   domains: BTreeMap<GraphEdgeKey, Vec<GraphNodeKey>>,
