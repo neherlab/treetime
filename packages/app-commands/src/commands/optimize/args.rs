@@ -122,6 +122,7 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
       no_hoist_reversions,
       regraft_radius,
       regraft_slack,
+      regraft_drop,
       gap_fill_args: GapFillArgs { gap_fill },
       seed_args: SeedArgs { seed },
       jobs_args: _,
@@ -184,6 +185,7 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
           regraft: regraft_radius.map(|max_radius| RegraftSettings {
             max_radius,
             slack: regraft_slack,
+            drop: regraft_drop.unwrap_or(RegraftSettings::default().drop),
             ..RegraftSettings::default()
           }),
         },
@@ -196,10 +198,16 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
   }
 }
 
-pub const REGRAFT_REQUIREMENTS: &[Requirement] = &[Requirement {
-  setting: "regraft_slack",
-  requires: "regraft_radius",
-}];
+pub const REGRAFT_REQUIREMENTS: &[Requirement] = &[
+  Requirement {
+    setting: "regraft_slack",
+    requires: "regraft_radius",
+  },
+  Requirement {
+    setting: "regraft_drop",
+    requires: "regraft_radius",
+  },
+];
 
 #[deny(unused_variables)]
 fn optimize_outputs(
@@ -487,6 +495,23 @@ pub struct TreetimeOptimizeArgsRaw {
     )
   )]
   pub regraft_slack: Option<usize>,
+
+  /// Stop the regraft walk where the likelihood has fallen this far below the best place found.
+  ///
+  /// With `--regraft-radius`, the walk stops exploring past a branch whose score is more than this
+  /// many log units below the best place found so far in that walk (the current place included),
+  /// so the value bounds the depth of a valley the walk crosses to reach a better place. Branches
+  /// already reached are still scored. Defaults to 10.
+  #[cfg_attr(
+    feature = "clap",
+    clap(
+      long,
+      hide_short_help = true,
+      help_heading = "Branch lengths",
+      requires = "regraft_radius"
+    )
+  )]
+  pub regraft_drop: Option<f64>,
 
   #[cfg_attr(feature = "clap", clap(flatten))]
   #[schemars(flatten)]
