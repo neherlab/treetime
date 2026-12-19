@@ -167,6 +167,8 @@ These issues give wrong scientific results or crashes on default settings or exa
 - **[kb/issues/H-timetree-backward-messages-lose-accuracy-along-chains-of-zero-length-branches.md](issues/H-timetree-backward-messages-lose-accuracy-along-chains-of-zero-length-branches.md)**: give the backward time messages a spacing that resolves their slope and bounds the grid, so that chains of zero-length branches lose the second-order error of 73.9 nats on a 200-tip chain
 - **[kb/issues/H-timetree-sparse-dense-node-times-differ.md](issues/H-timetree-sparse-dense-node-times-differ.md)**: compare the sparse and dense per-edge log-likelihoods on edges whose parent is not the root, where they differ at fixed branch lengths, starting with the sparse message from the parent
 - **[kb/issues/H-ancestral-sparse-dense-internal-residues-diverge.md](issues/H-ancestral-sparse-dense-internal-residues-diverge.md)**: trace `NODE_0000969` at 0-based position 43 of `sc2/2844` through both backends, and find the residues behind the indel content of `homoplasy` on `rsv/a/20`
+- **[kb/issues/H-optimize-regraft-sparse-edge-profile-pairing-underflows-at-scale.md](issues/H-optimize-regraft-sparse-edge-profile-pairing-underflows-at-scale.md)**: find the group whose listed and paired sites overlap in `edge_profiles.rs`, which ends a 17-minute run on 20,000 SARS-CoV-2 genomes with no output
+- **[kb/issues/H-optimize-regraft-path-states-reject-n-at-scale.md](issues/H-optimize-regraft-path-states-reject-n-at-scale.md)**: rank the path-state tie-break on a key defined for `N`, which otherwise stops the regraft loop on 10,000 mpox genomes
 
 ## Next
 

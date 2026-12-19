@@ -20,3 +20,7 @@ CMAPLE stores a run of `N` or gaps as one mutation with a length of type `Length
 ## Impact
 
 CMAPLE, the method designed for large sets of closely related genomes, fails on partial genomes of long viruses such as mpox, where a missing region can exceed 32,767 sites.
+
+## The memory cost of a wider `LengthType` is nil
+
+The measurement this issue asks for is done, on the standalone binary rather than the linked library ([kb/reports/2026-12-19-large-scale-tree-building-benchmark.md](../reports/2026-12-19-large-scale-tree-building-benchmark.md)). CMAPLE 2.0.0 at `6942674`, built once with the stock `int16_t` and once with `int32_t`, matches to within 0.1 MB of peak RSS and within run-to-run noise in time on 500, 1,000 and 2,000 SARS-CoV-2 genomes, and the `int32_t` build accepts the mpox alignments (up to 13,112 genomes of 197,209 sites, 2.6 GB) that the stock build rejects. The warning of CMAPLE about memory does not show up at these sizes, so `binarylandia/build_phylo` can widen the type without a tradeoff to weigh.
