@@ -15,6 +15,17 @@ after the regraft rounds finish, in the final branch-length phase. The optimisat
 
 The guard at line 105 reports `<listed> listed and <paired> paired sites exceed the <count> sites of state <state> in subtree group <index>` in place of the message above.
 
+## Reproducer
+
+`data/lassa/L/200` (184 sequences, 8,619 sites, 55% of them variable) fails the same way in about 45 seconds, where SARS-CoV-2 needed 20,000 sequences and 17 minutes:
+
+```
+treetime optimize --build-tree --tree-builder native-parsimony --no-indels \
+  --regraft-radius 8 --max-iter 30 --regraft-slack 1 --seed 1 -j 8 -a <aln>
+```
+
+Seeds 1, 3 and 0 fail; seed 2 completes. Without `--regraft-slack`, seed 3 fails and seeds 1 and 0 complete, so the candidate filter raises the rate but does not cause the fault. Diverse data reaches it far more readily than scale does: "at scale" in the title is a property of the low-divergence datasets it was first seen on, not of the bug. See [kb/reports/2026-12-19-lassa-tree-building-benchmark.md](../reports/2026-12-19-lassa-tree-building-benchmark.md).
+
 ## Evidence
 
 - `data`: 20,000 SARS-CoV-2 genomes drawn at random from the good/mediocre-QC records of `https://data.nextstrain.org/files/ncov/open/` (2026-12-12), seed `20261218`
