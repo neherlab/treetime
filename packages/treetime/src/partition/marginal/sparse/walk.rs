@@ -22,6 +22,8 @@ use eyre::Report;
 use itertools::{Itertools, izip};
 use ndarray::Array2;
 use std::borrow::Cow;
+use std::collections::BTreeSet;
+use std::mem;
 
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
@@ -97,6 +99,7 @@ impl<'a> RegraftWalker<'a> {
   ) -> Result<Walk<'w>, Report> {
     let site = PrunedSite::new(self.graph, pruned)?;
     let mut walk = Walk {
+      graph: self.graph,
       cancel,
       parts: self.parts,
       states: &self.states,
@@ -142,7 +145,14 @@ impl<'a> RegraftWalker<'a> {
         best = Some(optimized);
       }
     }
+    let site = walk.site;
+    found.domain.extend([site.parent, site.subtree_root, site.sibling]);
+    found.domain.extend(site.above.map(|(grandparent, _)| grandparent));
+    if let Some(targets) = walk.targets {
+      found.domain.extend(targets.leads);
+    }
     Ok(WalkResult {
+      domain: mem::take(&mut found.domain).into_iter().collect_vec(),
       places: found.places,
       start: home.regraft.log_lh,
       optimized_home: optimized_home.log_lh,
@@ -152,6 +162,7 @@ impl<'a> RegraftWalker<'a> {
 }
 
 pub(super) struct WalkResult {
+  pub(super) domain: Vec<GraphNodeKey>,
   pub(super) places: usize,
   pub(super) start: f64,
   pub(super) optimized_home: f64,
@@ -212,6 +223,7 @@ pub(crate) fn apply_regraft(
 }
 
 struct Walk<'a> {
+  graph: &'a Graph,
   cancel: &'a dyn Cancel,
   parts: &'a [SparseReconstruction],
   states: &'a [ProfilePath],
@@ -539,6 +551,9 @@ impl<'a> Walk<'a> {
     })?;
     found.best = found.best.max(log_lh);
     found.places += 1;
+    found
+      .domain
+      .extend(<[GraphNodeKey; 2]>::from(self.graph.edge_endpoints(regraft.edge)?));
     #[cfg(test)]
     if let Some(trace) = &mut found.trace {
       trace.regrafts.push(regraft);
@@ -822,6 +837,7 @@ struct RootArm {
 }
 
 struct Found {
+  domain: BTreeSet<GraphNodeKey>,
   places: usize,
   #[cfg(test)]
   trace: Option<WalkScores>,
@@ -834,6 +850,7 @@ impl Found {
   fn new(keep: usize) -> Self {
     Self {
       places: 0,
+      domain: BTreeSet::new(),
       #[cfg(test)]
       trace: None,
       best: f64::NEG_INFINITY,

@@ -1,7 +1,7 @@
 use crate::cancel::Cancel;
 use crate::optimize::params::RegraftSettings;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
-use crate::partition::marginal::sparse::walk::{Regraft, RegraftWalker, prunable};
+use crate::partition::marginal::sparse::walk::{Regraft, RegraftWalker, WalkResult, prunable};
 use eyre::Report;
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
 use std::collections::BTreeSet;
@@ -10,6 +10,7 @@ use treetime_graph::graph::Graph;
 use treetime_graph::key_map::EdgeMap;
 use treetime_graph::node::GraphNodeKey;
 
+#[cfg(test)]
 pub(crate) fn propose_moves(
   parts: &[SparseReconstruction],
   graph: &Graph,
@@ -17,14 +18,26 @@ pub(crate) fn propose_moves(
   params: RegraftSettings,
   cancel: &dyn Cancel,
 ) -> Result<Proposed, Report> {
+  propose_moves_where(parts, graph, branch_lengths, params, cancel, |_| true)
+}
+
+pub(crate) fn propose_moves_where(
+  parts: &[SparseReconstruction],
+  graph: &Graph,
+  branch_lengths: &EdgeMap<f64>,
+  params: RegraftSettings,
+  cancel: &dyn Cancel,
+  due: impl Fn(GraphEdgeKey) -> bool + Sync,
+) -> Result<Proposed, Report> {
   if params.max_radius == 0 {
-    return Ok(Proposed {
-      moves: vec![],
-      places: 0,
-    });
+    return Ok(Proposed::default());
   }
   let walker = RegraftWalker::new(parts, graph, branch_lengths)?;
-  let edges = graph.get_edges().map(|edge| edge.key()).collect::<Vec<_>>();
+  let edges = graph
+    .get_edges()
+    .map(|edge| edge.key())
+    .filter(|&edge| due(edge))
+    .collect::<Vec<_>>();
   let walks = edges
     .into_par_iter()
     .map(|pruned| {
@@ -32,15 +45,22 @@ pub(crate) fn propose_moves(
       best_move(&walker, graph, pruned, params, cancel)
     })
     .collect::<Result<Vec<_>, Report>>()?;
-  Ok(Proposed {
-    places: walks.iter().map(|&(places, _)| places).sum(),
-    moves: walks.into_iter().filter_map(|(_, regraft_move)| regraft_move).collect(),
-  })
+  let mut proposed = Proposed::default();
+  for walked in walks.into_iter().flatten() {
+    proposed.walked += 1;
+    proposed.places += walked.places;
+    proposed.domains.push((walked.pruned, walked.domain));
+    proposed.moves.extend(walked.regraft_move);
+  }
+  Ok(proposed)
 }
 
+#[derive(Default)]
 pub(crate) struct Proposed {
   pub(crate) moves: Vec<RegraftMove>,
   pub(crate) places: usize,
+  pub(crate) walked: usize,
+  pub(crate) domains: Vec<(GraphEdgeKey, Vec<GraphNodeKey>)>,
 }
 
 fn best_move(
@@ -49,17 +69,40 @@ fn best_move(
   pruned: GraphEdgeKey,
   params: RegraftSettings,
   cancel: &dyn Cancel,
-) -> Result<(usize, Option<RegraftMove>), Report> {
+) -> Result<Option<Walked>, Report> {
   if !prunable(graph, pruned)? {
-    return Ok((0, None));
+    return Ok(None);
   }
   let scores = walker.scores(pruned, params, cancel)?;
+  let regraft_move = best_of(walker, graph, pruned, &scores, params.min_gain)?;
+  Ok(Some(Walked {
+    pruned,
+    places: scores.places,
+    domain: scores.domain,
+    regraft_move,
+  }))
+}
+
+struct Walked {
+  pruned: GraphEdgeKey,
+  places: usize,
+  domain: Vec<GraphNodeKey>,
+  regraft_move: Option<RegraftMove>,
+}
+
+fn best_of(
+  walker: &RegraftWalker<'_>,
+  graph: &Graph,
+  pruned: GraphEdgeKey,
+  scores: &WalkResult,
+  min_gain: f64,
+) -> Result<Option<RegraftMove>, Report> {
   let Some(best) = scores.best else {
-    return Ok((scores.places, None));
+    return Ok(None);
   };
   let home = scores.start.max(scores.optimized_home);
-  if best.log_lh <= home + params.min_gain {
-    return Ok((scores.places, None));
+  if best.log_lh <= home + min_gain {
+    return Ok(None);
   }
   let (parent, subtree_root) = graph.edge_endpoints(pruned)?;
   let (target_parent, target_child) = graph.edge_endpoints(best.edge)?;
@@ -74,15 +117,14 @@ fn best_move(
   );
   footprint.insert(target_parent);
   footprint.insert(subtree_root);
-  let proposal = RegraftMove {
+  Ok(Some(RegraftMove {
     pruned,
     regraft: best,
     gain: best.log_lh - scores.start,
     topology_gain: best.log_lh - home,
     footprint,
     subtree_root,
-  };
-  Ok((scores.places, Some(proposal)))
+  }))
 }
 
 pub(crate) fn non_overlapping(graph: &Graph, mut moves: Vec<RegraftMove>) -> Result<Vec<RegraftMove>, Report> {

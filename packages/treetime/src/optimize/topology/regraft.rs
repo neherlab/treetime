@@ -8,7 +8,9 @@ use crate::partition::marginal::sparse::alignment_indels::{
 };
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::{PathStates, states_at};
-use crate::partition::marginal::sparse::regraft_round::{RegraftMove, non_overlapping, path_nodes, propose_moves};
+use crate::partition::marginal::sparse::regraft_round::{
+  RegraftMove, non_overlapping, path_nodes, propose_moves_where,
+};
 use crate::partition::marginal::sparse::walk::{Regraft, apply_regraft};
 use crate::partition::storage::sparse::{FitchSeqDistribution, SparseEdgeObs, SparseNodeObs, SparseNodeState};
 use crate::seq::indel::{InDel, compute_node_ranges, state_indels};
@@ -34,25 +36,51 @@ pub(crate) fn regraft_round_in_partitions(
   settings: RegraftSettings,
   branch_lengths: &mut EdgeMap<Option<f64>>,
   names: &mut NodeNames,
+  memory: &mut RegraftMemory,
   cancel: &dyn Cancel,
 ) -> Result<RegraftRound, Report> {
   let mut lengths = branch_lengths_or_zero(branch_lengths);
-  let proposed = propose_moves(sparse, graph, &lengths, settings, cancel)?;
+  let full = memory.touched.is_none();
+  let proposed = propose_moves_where(sparse, graph, &lengths, settings, cancel, |edge| memory.due(edge))?;
+  let candidates = proposed
+    .moves
+    .iter()
+    .map(|regraft_move| regraft_move.pruned)
+    .collect_vec();
   let chosen = non_overlapping(graph, proposed.moves)?;
   let n_nodes = graph.num_nodes();
   let changed = regraft_moves_in_partitions(graph, sparse, &mut lengths, &chosen)?;
-  for node in graph
+  let new_nodes = graph
     .get_nodes()
     .map(|node| node.key())
     .filter(|node| node.as_usize() >= n_nodes)
-  {
+    .collect_vec();
+  for &node in &new_nodes {
     names.name_new_node(node);
   }
   for edge in changed {
     branch_lengths.insert(edge, lengths.get(edge).copied());
   }
+  let applied = chosen
+    .iter()
+    .map(|regraft_move| regraft_move.pruned)
+    .collect::<BTreeSet<_>>();
+  memory.record(
+    proposed.domains,
+    candidates
+      .into_iter()
+      .filter(|pruned| !applied.contains(pruned))
+      .collect(),
+    chosen
+      .iter()
+      .flat_map(|regraft_move| regraft_move.footprint.iter().copied())
+      .chain(new_nodes)
+      .collect(),
+  );
   Ok(RegraftRound {
     places: proposed.places,
+    walked: proposed.walked,
+    full,
     moves: chosen.len(),
     gain: chosen.iter().map(|regraft_move| regraft_move.gain).sum(),
   })
@@ -60,8 +88,56 @@ pub(crate) fn regraft_round_in_partitions(
 
 pub(crate) struct RegraftRound {
   pub(crate) places: usize,
+  pub(crate) walked: usize,
+  pub(crate) full: bool,
   pub(crate) moves: usize,
   pub(crate) gain: f64,
+}
+
+#[derive(Default)]
+pub(crate) struct RegraftMemory {
+  domains: BTreeMap<GraphEdgeKey, Vec<GraphNodeKey>>,
+  crowded: BTreeSet<GraphEdgeKey>,
+  touched: Option<BTreeSet<GraphNodeKey>>,
+}
+
+impl RegraftMemory {
+  pub(crate) fn due(&self, edge: GraphEdgeKey) -> bool {
+    let Some(touched) = &self.touched else {
+      return true;
+    };
+    self.crowded.contains(&edge)
+      || self
+        .domains
+        .get(&edge)
+        .is_none_or(|domain| domain.iter().any(|node| touched.contains(node)))
+  }
+
+  pub(crate) fn record(
+    &mut self,
+    domains: Vec<(GraphEdgeKey, Vec<GraphNodeKey>)>,
+    crowded: BTreeSet<GraphEdgeKey>,
+    touched: BTreeSet<GraphNodeKey>,
+  ) {
+    self.domains.extend(domains);
+    self.crowded = crowded;
+    self.touched = (!touched.is_empty()).then_some(touched);
+  }
+
+  pub(crate) fn touch_relinked(&mut self, before: &BTreeSet<(GraphNodeKey, GraphNodeKey)>, graph: &Graph) {
+    if let Some(touched) = &mut self.touched {
+      let after = Self::links(graph);
+      touched.extend(
+        before
+          .symmetric_difference(&after)
+          .flat_map(|&link| <[GraphNodeKey; 2]>::from(link)),
+      );
+    }
+  }
+
+  pub(crate) fn links(graph: &Graph) -> BTreeSet<(GraphNodeKey, GraphNodeKey)> {
+    graph.get_edges().map(|edge| (edge.source(), edge.target())).collect()
+  }
 }
 
 pub(crate) fn regraft_moves_in_partitions(

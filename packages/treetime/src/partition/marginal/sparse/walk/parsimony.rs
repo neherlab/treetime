@@ -211,7 +211,7 @@ impl Walk<'_> {
 #[derive(Default)]
 pub(super) struct Targets {
   edges: BTreeSet<GraphEdgeKey>,
-  leads: BTreeSet<GraphNodeKey>,
+  pub(super) leads: BTreeSet<GraphNodeKey>,
 }
 
 fn cost(diffs: &Diffs) -> usize {
