@@ -99,9 +99,11 @@ impl<'a> RegraftWalker<'a> {
       .chain(&found.candidates)
       .map(|candidate| walk.optimize(candidate))
       .collect::<Result<Vec<_>, Report>>()?;
+    let domain = walk.domain(&found.regrafts)?;
     Ok(WalkScores {
       regrafts: found.regrafts,
       optimized,
+      domain,
     })
   }
 }
@@ -109,6 +111,11 @@ impl<'a> RegraftWalker<'a> {
 pub(crate) struct WalkScores {
   pub(crate) regrafts: Vec<Regraft>,
   pub(crate) optimized: Vec<Regraft>,
+  /// The nodes whose states or messages the walk read: the ends of every scored
+  /// edge, the nodes it passed through toward parsimony targets, and the pruned
+  /// site. A move that touches none of them leaves the walk's scores unchanged up
+  /// to the global shift of the branch-length and message updates.
+  pub(crate) domain: Vec<GraphNodeKey>,
 }
 
 pub(crate) fn prunable(graph: &Graph, pruned: GraphEdgeKey) -> Result<bool, Report> {
@@ -172,6 +179,20 @@ struct Walk<'a> {
 }
 
 impl<'a> Walk<'a> {
+  fn domain(&self, regrafts: &[Regraft]) -> Result<Vec<GraphNodeKey>, Report> {
+    let site = self.site;
+    let mut domain = BTreeSet::from([site.parent, site.subtree_root, site.sibling]);
+    domain.extend(site.above.map(|(grandparent, _)| grandparent));
+    for regraft in regrafts {
+      let (parent, child) = self.graph.edge_endpoints(regraft.edge)?;
+      domain.extend(<[GraphNodeKey; 2]>::from((parent, child)));
+    }
+    if let Some(targets) = &self.targets {
+      domain.extend(targets.leads.iter().copied());
+    }
+    Ok(domain.into_iter().collect())
+  }
+
   fn targets_edge(&self, edge: GraphEdgeKey) -> bool {
     self
       .targets

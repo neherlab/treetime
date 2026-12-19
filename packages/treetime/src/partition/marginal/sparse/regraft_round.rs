@@ -9,6 +9,7 @@ use treetime_graph::graph::Graph;
 use treetime_graph::key_map::EdgeMap;
 use treetime_graph::node::GraphNodeKey;
 
+#[cfg(test)]
 pub(crate) fn propose_moves(
   parts: &[SparseReconstruction],
   graph: &Graph,
@@ -16,21 +17,53 @@ pub(crate) fn propose_moves(
   params: WalkParams,
   min_gain: f64,
 ) -> Result<Proposed, Report> {
+  propose_moves_where(parts, graph, branch_lengths, params, min_gain, |_| true)
+}
+
+/// Walks every subtree for which `due` holds and proposes its best move.
+pub(crate) fn propose_moves_where(
+  parts: &[SparseReconstruction],
+  graph: &Graph,
+  branch_lengths: &EdgeMap<f64>,
+  params: WalkParams,
+  min_gain: f64,
+  due: impl Fn(GraphEdgeKey) -> bool + Sync,
+) -> Result<Proposed, Report> {
   let walker = RegraftWalker::new(parts, graph, branch_lengths)?;
-  let edges = graph.get_edges().map(|edge| edge.key()).collect::<Vec<_>>();
+  let edges = graph
+    .get_edges()
+    .map(|edge| edge.key())
+    .filter(|&edge| due(edge))
+    .collect::<Vec<_>>();
   let walks = edges
     .into_par_iter()
     .map(|pruned| best_move(&walker, graph, pruned, params, min_gain))
     .collect::<Result<Vec<_>, Report>>()?;
-  Ok(Proposed {
-    places: walks.iter().map(|&(places, _)| places).sum(),
-    moves: walks.into_iter().filter_map(|(_, regraft_move)| regraft_move).collect(),
-  })
+  let mut proposed = Proposed::default();
+  for walked in walks.into_iter().flatten() {
+    proposed.walked += 1;
+    proposed.places += walked.places;
+    proposed.domains.push((walked.pruned, walked.domain));
+    proposed.moves.extend(walked.regraft_move);
+  }
+  Ok(proposed)
 }
 
+#[derive(Default)]
 pub(crate) struct Proposed {
   pub(crate) moves: Vec<RegraftMove>,
   pub(crate) places: usize,
+  /// The number of subtrees walked.
+  pub(crate) walked: usize,
+  /// The nodes each walk read, as [`WalkScores::domain`](crate::partition::marginal::sparse::walk::WalkScores).
+  pub(crate) domains: Vec<(GraphEdgeKey, Vec<GraphNodeKey>)>,
+}
+
+struct Walked {
+  pruned: GraphEdgeKey,
+  places: usize,
+  domain: Vec<GraphNodeKey>,
+  regraft_move: Option<RegraftMove>,
 }
 
 fn best_move(
@@ -39,13 +72,18 @@ fn best_move(
   pruned: GraphEdgeKey,
   params: WalkParams,
   min_gain: f64,
-) -> Result<(usize, Option<RegraftMove>), Report> {
+) -> Result<Option<Walked>, Report> {
   if !prunable(graph, pruned)? {
-    return Ok((0, None));
+    return Ok(None);
   }
   let scores = walker.scores(pruned, params)?;
-  let places = scores.regrafts.len();
-  Ok((places, best_of(graph, pruned, &scores, min_gain)?))
+  let regraft_move = best_of(graph, pruned, &scores, min_gain)?;
+  Ok(Some(Walked {
+    pruned,
+    places: scores.regrafts.len(),
+    domain: scores.domain,
+    regraft_move,
+  }))
 }
 
 fn best_of(

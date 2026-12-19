@@ -12,7 +12,7 @@ use crate::optimize::partition_rates::update_partition_rates;
 use crate::optimize::solver_outcome::{ConvergenceSummary, UnconvergedEdges};
 use crate::optimize::topology::collapse::{collapse_edge, collapse_short_internal_edges};
 use crate::optimize::topology::merge_shared_mutations::MergeLedger;
-use crate::optimize::topology::regraft::regraft_round_in_partitions;
+use crate::optimize::topology::regraft::{RegraftMemory, regraft_round_in_partitions};
 use crate::optimize::topology::resolve_polytomy::resolve_polytomies;
 use crate::optimize::trace::OptimizeTraceRow;
 use crate::partition::marginal::sparse::alignment_indels::sparse_alignment_groups;
@@ -58,6 +58,7 @@ pub(crate) fn run_optimize_loop(
     ledger: MergeLedger::new(indel_policy),
     trace: Vec::with_capacity(max_iter + 2),
     history: TopologyHistory::new(dp),
+    regraft_memory: RegraftMemory::default(),
   };
 
   if topology_ops.regraft.is_some() {
@@ -280,6 +281,7 @@ fn optimize_iteration(
     iteration,
   );
 
+  let links = topology_ops.regraft.map(|_| RegraftMemory::links(graph));
   let cleanup = prune_and_merge_in_loop(
     graph,
     partitions,
@@ -291,6 +293,9 @@ fn optimize_iteration(
   )?;
   if cleanup.topology_changed {
     state.history.topology_changed();
+    if let Some(links) = &links {
+      state.regraft_memory.touch_relinked(links, graph);
+    }
   }
   let partitions = update_partition_rates(
     graph,
@@ -314,15 +319,30 @@ fn regraft_in_loop(
   let Some(settings) = topology_ops.regraft else {
     return Ok((partitions, false));
   };
-  let round = regraft_round_in_partitions(
-    graph,
-    partitions.sparse_mut(),
-    settings,
-    &mut state.branch_lengths,
-    &mut state.names,
-  )?;
+  let round = loop {
+    let round = regraft_round_in_partitions(
+      graph,
+      partitions.sparse_mut(),
+      settings,
+      &mut state.branch_lengths,
+      &mut state.names,
+      &mut state.regraft_memory,
+    )?;
+    if round.moves > 0 || round.full {
+      break round;
+    }
+    debug!(
+      "Regraft round: no subtree moved near the last moves ({} subtrees walked, {} places scored); walking all",
+      round.walked, round.places
+    );
+  };
   if round.moves == 0 {
-    progress_info!(log, "Regraft round: no subtree moved ({} places scored)", round.places);
+    progress_info!(
+      log,
+      "Regraft round: no subtree moved ({} subtrees walked, {} places scored)",
+      round.walked,
+      round.places
+    );
     return Ok((partitions, false));
   }
   state.history.topology_changed();
@@ -334,10 +354,11 @@ fn regraft_in_loop(
   let before = state.trace.last().map_or(log_lh_seq, |row| row.log_lh_seq);
   progress_info!(
     log,
-    "Regraft round: {} subtrees moved, sequence log-likelihood gain {} (predicted {}, {} places scored)",
+    "Regraft round: {} subtrees moved, sequence log-likelihood gain {} (predicted {}, {} subtrees walked, {} places scored)",
     round.moves,
     float_to_significant_digits(log_lh_seq.value() - before.value(), 4),
     float_to_significant_digits(round.gain, 4),
+    round.walked,
     round.places
   );
   Ok((partitions, true))
@@ -352,6 +373,7 @@ struct LoopState<'a> {
   ledger: MergeLedger,
   trace: Vec<OptimizeTraceRow>,
   history: TopologyHistory,
+  regraft_memory: RegraftMemory,
 }
 
 fn log_iteration_likelihood(iteration_number: usize, likelihood: &OptimizeTraceRow) {
