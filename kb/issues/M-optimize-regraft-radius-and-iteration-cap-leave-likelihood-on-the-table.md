@@ -1,6 +1,6 @@
 # A regraft radius of 2 and an iteration cap of 10 leave a better tree unfound
 
-The settings used for the regraft workflow throughout [kb/reports/2026-12-15-tree-builders-benchmark.md](../reports/2026-12-15-tree-builders-benchmark.md) and [kb/reports/2026-12-19-large-scale-tree-building-benchmark.md](../reports/2026-12-19-large-scale-tree-building-benchmark.md) — `--regraft-radius 2` with the default `--max-iter 10` — stop the search well short of what it finds when both are relaxed, at a modest cost in time.
+The settings used for the regraft workflow throughout [kb/reports/2026-12-15-tree-builders-benchmark.md](https://github.com/neherlab/treetime/blob/3cba229e235a8c214ee9e22313b95f88b822dc02/kb/reports/2026-12-15-tree-builders-benchmark.md) and [kb/reports/2026-12-19-large-scale-tree-building-benchmark.md](../reports/2026-12-19-large-scale-tree-building-benchmark.md) — `--regraft-radius 2` with the default `--max-iter 10` — stop the search well short of what it finds when both are relaxed, at a modest cost in time.
 
 On `ncov/5000`, seed 1, `--regraft-slack 1`, trees scored with `optimize --max-iter 1 --no-indels`:
 
@@ -49,7 +49,8 @@ Every `--max-iter 30` arm stopped on its own, at 22 to 24 rounds. The observatio
 - Decide defaults for `--regraft-radius` (unset today; the struct default of 4 is never used because the CLI always supplies the flag) and for the regraft phase's iteration cap, which currently shares `--max-iter` with the rest of the loop. The two datasets want different values, so consider scaling the radius by genome length or by the cost of a scored place rather than fixing it.
 - Settle the mpox question at 5,000 sequences and above, which needs more than an hour per arm.
 - Consider separating the regraft phase's cap from `--max-iter`, so that raising the number of regraft rounds does not also change the branch-length phase.
-- The remaining deficit against CMAPLE after this is speed, not quality: 312 s against 15 s. That is the subject of [kb/proposals/regraft-search-schedule.md](../proposals/regraft-search-schedule.md).
+- The rounds now walk only the subtrees near the last moves, so the same `ncov/5000` tree costs 216 s rather than 312 s ([kb/reports/2026-12-19-regraft-staleness.md](../reports/2026-12-19-regraft-staleness.md)); the time that frees is best spent on the rounds this issue asks for.
+- The remaining deficit against CMAPLE after this is speed, not quality: 216 s against 15 s. That is the subject of [kb/proposals/regraft-search-schedule.md](../proposals/regraft-search-schedule.md).
 
 ## Impact
 

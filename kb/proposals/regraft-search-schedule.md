@@ -127,7 +127,10 @@ Estimated cost per round at ncov/20,000, from the throughputs above:
 
 The gated version is global and cheaper than what runs today; the ungated likelihood descent is about six times more expensive and still not global. These are estimates from two measured rates, not a measurement of the design.
 
-### D. Propose only where something changed
+### D. Propose only where something changed — implemented, measured
+
+> [!NOTE]
+> **Done**, at `ccf98105f`. The round keeps the nodes each walk read and, after a round that moved something, walks only the subtrees whose walk read a node the moves changed, those whose move the overlap check dropped, and those never walked. On `ncov/5000` at radius 8 this builds the same tree in 216 s instead of 312 s; at `ncov/10000` it is 37% faster at a fixed round count. The saving in walks is much larger than the saving in time, because the walks it skips are the cheap ones — see [kb/reports/2026-12-19-regraft-staleness.md](../reports/2026-12-19-regraft-staleness.md), which redirects the next step to caching a node's child products rather than to a better staleness rule.
 
 Mark subtrees stale when a move or a branch-length update touches their neighbourhood, and propose only for those, as CMAPLE's `isOutdated()` does, with a cap on applied moves per node per sweep. This is independent of A to C and attacks the 115,050-places-per-move figure directly.
 
@@ -140,17 +143,17 @@ Mark subtrees stale when a move or a branch-length update touches their neighbou
 - Whether a divergence budget should be calibrated per dataset (as CMAPLE scales its thresholds by `log(L)`) or fixed.
 - Whether `K` is better defined over candidate edges or over enclosed tips, and its default.
 - Whether the regraft phase should stop on a gain criterion rather than `--max-iter`, and what the criterion is, given that any applied move clears the likelihood history (`loop_history.rs#L55`).
-- Whether the parsimony generator inherits the builder's known limits at this scale: the placement bound counts all substitutions below a node rather than query-relevant ones ([kb/issues/N-build-placement-bound-counts-all-substitutions-below.md](../issues/N-build-placement-bound-counts-all-substitutions-below.md)), and the parsimony search is stuck above the reference on divergent data ([kb/issues/M-build-search-stuck-above-reference-on-divergent-data.md](../issues/M-build-search-stuck-above-reference-on-divergent-data.md)). Neither matters for SARS-CoV-2 or mpox; both would for RSV-like diversity.
+- Whether the parsimony generator inherits the builder's known limits at this scale: the placement bound counts all substitutions below a node rather than query-relevant ones ([kb/issues/N-build-placement-bound-ignores-which-sites-differ.md](../issues/N-build-placement-bound-ignores-which-sites-differ.md)), and the parsimony search is stuck above the reference on divergent data ([kb/issues/M-build-search-stuck-above-reference-on-divergent-data.md](../issues/M-build-search-stuck-above-reference-on-divergent-data.md)). Neither matters for SARS-CoV-2 or mpox; both would for RSV-like diversity.
 - Whether moving a subtree with only the plurality state set of its children ([kb/issues/N-build-moves-miss-root-states-absent-from-children.md](../issues/N-build-moves-miss-root-states-absent-from-children.md)) costs the parsimony generator candidates the likelihood tier would have taken.
 
 ## Not the difference
 
 Recorded so that they are not re-investigated:
 
-- **Rerooting.** CMAPLE seeks a better root up to three times after placement (`tree.cpp:987-1067`) because its root frequencies and mutation matrix are estimated separately and need not be mutually stationary, so its effective model is not reversible. Ours is reversible by construction ([kb/algo/gtr.md](../algo/gtr.md)), with root-invariance tests (`test_marginal_sparse_log_lh_root_invariance_reversible_model`), so root placement cannot change our likelihood. The root matters to us only in that `prunable()` refuses subtrees under a binary root ([kb/issues/N-build-regraft-walk-refuses-subtrees-below-a-binary-root.md](../issues/N-build-regraft-walk-refuses-subtrees-below-a-binary-root.md)).
+- **Rerooting.** CMAPLE seeks a better root up to three times after placement (`tree.cpp:987-1067`) because its root frequencies and mutation matrix are estimated separately and need not be mutually stationary, so its effective model is not reversible. Ours is reversible by construction ([kb/algo/gtr.md](../algo/gtr.md)), with root-invariance tests (`test_marginal_sparse_log_lh_root_invariance_reversible_model`), so root placement cannot change our likelihood. The root matters to us only in that `prunable()` refuses subtrees under a binary root ([kb/issues/M-optimize-regraft-walk-refuses-subtrees-below-a-binary-root.md](../issues/M-optimize-regraft-walk-refuses-subtrees-below-a-binary-root.md)).
 - **The move repertoire**, as above.
 - **Incremental messages**, which are the 3%. The storage would support them — messages are `EdgeMap`s keyed by edge, so entries can be replaced without reindexing — but `GraphSchedule::new` and `PathStates::new` are rebuilt per pass (`.../sparse/backward.rs#L40-43`), and our sparse distributions are relative to Fitch references, so a local change can alter which sites a subtree represents and not only their values. CMAPLE meets the same problem and answers it with `integrateMutations` plus a cheap `areDiffFrom` test that stops propagation once a recomputed vector matches the cache. Worth doing after the schedule, not before.
 
 ## Issues
 
-To extract when this proposal is read for approval: the divergence budget (A), the climb-and-descend schedule (B), the parsimony generator (C), staleness tracking (D), and the attachment-arm estimates.
+To extract when this proposal is read for approval: the divergence budget (A), the climb-and-descend schedule (B), the parsimony generator (C), and the attachment-arm estimates. Staleness tracking (D) is implemented; what it left behind is [kb/issues/N-optimize-regraft-walk-recomputes-child-products-per-walk.md](../issues/N-optimize-regraft-walk-recomputes-child-products-per-walk.md).

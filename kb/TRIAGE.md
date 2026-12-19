@@ -1,5 +1,9 @@
 # Known issues triage
 
+## Research
+
+- **[kb/issues/N-optimize-regraft-walk-recomputes-child-products-per-walk.md](issues/N-optimize-regraft-walk-recomputes-child-products-per-walk.md)**: cache a node's prefix and suffix child products for the round, since every walk that passes a polytomy hub rebuilds them
+
 ## Fix now
 
 - **[kb/issues/H-optimize-regraft-sparse-edge-profile-pairing-underflows.md](issues/H-optimize-regraft-sparse-edge-profile-pairing-underflows.md)**: find the group whose listed and paired sites overlap in `edge_profiles.rs`, reproducible in 45 seconds on `lassa/L/200` at 3 of 4 seeds
