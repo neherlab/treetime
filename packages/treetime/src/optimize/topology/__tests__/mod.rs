@@ -4,6 +4,7 @@ mod test_merge_shared_mutations;
 mod test_merge_shared_mutations_branch_lengths;
 mod test_prop_merge_shared_mutations;
 mod test_prop_resolve_polytomy;
+mod test_regraft_memory;
 mod test_reroot;
 mod test_resolve_polytomy;
 mod test_resolve_polytomy_rules;
