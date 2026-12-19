@@ -127,7 +127,10 @@ Estimated cost per round at ncov/20,000, from the throughputs above:
 
 The gated version is global and cheaper than what runs today; the ungated likelihood descent is about six times more expensive and still not global. These are estimates from two measured rates, not a measurement of the design.
 
-### D. Propose only where something changed
+### D. Propose only where something changed — implemented, measured
+
+> [!NOTE]
+> **Done**, at `ccf98105f`. The round keeps the nodes each walk read and, after a round that moved something, walks only the subtrees whose walk read a node the moves changed, those whose move the overlap check dropped, and those never walked. On `ncov/5000` at radius 8 this builds the same tree in 216 s instead of 312 s; at `ncov/10000` it is 37% faster at a fixed round count. The saving in walks is much larger than the saving in time, because the walks it skips are the cheap ones — see [kb/reports/2026-12-19-regraft-staleness.md](../reports/2026-12-19-regraft-staleness.md), which redirects the next step to caching a node's child products rather than to a better staleness rule.
 
 Mark subtrees stale when a move or a branch-length update touches their neighbourhood, and propose only for those, as CMAPLE's `isOutdated()` does, with a cap on applied moves per node per sweep. This is independent of A to C and attacks the 115,050-places-per-move figure directly.
 
@@ -153,4 +156,4 @@ Recorded so that they are not re-investigated:
 
 ## Issues
 
-To extract when this proposal is read for approval: the divergence budget (A), the climb-and-descend schedule (B), the parsimony generator (C), staleness tracking (D), and the attachment-arm estimates.
+To extract when this proposal is read for approval: the divergence budget (A), the climb-and-descend schedule (B), the parsimony generator (C), and the attachment-arm estimates. Staleness tracking (D) is implemented; what it left behind is [kb/issues/N-optimize-regraft-walk-recomputes-child-products-per-walk.md](../issues/N-optimize-regraft-walk-recomputes-child-products-per-walk.md).
