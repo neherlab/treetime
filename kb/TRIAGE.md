@@ -1,5 +1,9 @@
 # Known issues triage
 
+## Decisions
+
+- **[kb/issues/M-clock-filter-has-no-z-score-method-only-the-global-iqd-fence.md](issues/M-clock-filter-has-no-z-score-method-only-the-global-iqd-fence.md)**: choose the CLI surface of a second, z-score filter (v0's `--clock-filter-method`, a separate `--clock-filter-z`, or replacing the IQD rule), how the two rules compose, whether the z's are rescaled by a robust dispersion estimate so `clock` needs no sequence length, and whether the filter iterates ([kb/proposals/clock-filter-z-score-from-the-gaussian-timetree.md](proposals/clock-filter-z-score-from-the-gaussian-timetree.md))
+
 ## Research
 
 - **[kb/issues/N-optimize-regraft-walk-recomputes-child-products-per-walk.md](issues/N-optimize-regraft-walk-recomputes-child-products-per-walk.md)**: cache a node's prefix and suffix child products for the round, since every walk that passes a polytomy hub rebuilds them
