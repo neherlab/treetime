@@ -175,12 +175,11 @@ pub(crate) fn build_mat(
     names,
     reference,
     mut queries,
-    seeds,
   } = samples;
   let mut stats = BuildStats::default();
   let mat = match params.start {
     Start::Placement { order, batch_size } => {
-      let order = sample_order(&queries, order, &seeds);
+      let order = sample_order(&queries, order);
       let mut mat = Mat::new(reference.clone());
       let phase = monitor.phase("Placing samples", START);
       place_samples(&mut mat, &queries, &order, batch_size, &phase, &mut stats)?;
@@ -212,7 +211,6 @@ pub(crate) fn build_mat(
     names,
     reference: mat.reference().clone(),
     queries,
-    seeds,
   };
   Ok(BuiltMat { mat, stats, samples })
 }
@@ -341,9 +339,9 @@ fn is_stale(mat: &Mat, target: Target, touched: &BTreeSet<GraphNodeKey>) -> bool
   }
 }
 
-pub(crate) fn sample_order(queries: &[Query], order: SampleOrder, seeds: &[usize]) -> Vec<usize> {
+fn sample_order(queries: &[Query], order: SampleOrder) -> Vec<usize> {
   let n_samples = queries.len();
-  let others = match order {
+  match order {
     SampleOrder::Input => (0..n_samples).collect(),
     SampleOrder::FewestMissingFirst => (0..n_samples)
       .sorted_by_key(|&sample| (queries[sample].n_missing(), sample))
@@ -353,12 +351,7 @@ pub(crate) fn sample_order(queries: &[Query], order: SampleOrder, seeds: &[usize
       order.shuffle(&mut get_random_number_generator(seed));
       order
     },
-  };
-  seeds
-    .iter()
-    .copied()
-    .chain(others.into_iter().filter(|sample| !seeds.contains(sample)))
-    .collect()
+  }
 }
 
 pub(crate) fn mat_to_tree(built: BuiltMat) -> Result<NativeTree, Report> {

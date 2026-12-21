@@ -4,6 +4,7 @@ use crate::commands::shared::sequence_inputs::read_alignment_records;
 use eyre::{Report, WrapErr};
 use itertools::{Either, Itertools, izip};
 use std::collections::{BTreeMap, BTreeSet};
+use std::iter;
 use std::path::{Path, PathBuf};
 use treetime::alphabet::alphabet::Alphabet;
 use treetime::progress::{LogSink, RunWarningKind};
@@ -13,7 +14,7 @@ use treetime::seq::gap_fill::apply_gap_fill;
 use treetime_io::fasta::{FastaRecord, fasta_records};
 use treetime_primitives::Seq;
 use treetime_utils::fmt::string::name_list;
-use treetime_utils::io::file::read_file_with;
+use treetime_utils::io::file::open_file_or_stdin;
 
 pub(crate) fn read_build_alignment(
   alignments: &[PathBuf],
@@ -44,38 +45,47 @@ pub(crate) fn stream_build_alignment<T>(
   log: &dyn LogSink,
   build: impl FnOnce(&mut dyn Iterator<Item = Result<(String, Seq), Report>>) -> Result<T, Report>,
 ) -> Result<(T, BTreeMap<String, String>), Report> {
+  let reader = open_file_or_stdin(path)?;
+  let mut fasta = fasta_records(reader, alphabet);
   let mut seen = BTreeSet::new();
   let mut duplicates = vec![];
   let mut descs = BTreeMap::new();
-  let built = read_file_with(path, |reader| {
-    let mut records = fasta_records(reader, alphabet).filter_map(|record| {
-      let FastaRecord {
-        seq_name,
-        desc,
-        mut seq,
-      } = match record {
-        Ok(record) => record,
-        Err(error) => return Some(Err(error)),
-      };
-      if !seen.insert(seq_name.clone()) {
-        duplicates.push(seq_name);
-        return None;
+  let mut exhausted = false;
+  let built = {
+    let mut records = iter::from_fn(|| {
+      let next = fasta.by_ref().find_map(|record| {
+        let FastaRecord {
+          seq_name,
+          desc,
+          mut seq,
+        } = match record {
+          Ok(record) => record,
+          Err(error) => return Some(Err(error)),
+        };
+        if !first_of_name(&mut seen, &seq_name) {
+          duplicates.push(seq_name);
+          return None;
+        }
+        if let Some(desc) = desc {
+          descs.insert(seq_name.clone(), desc);
+        }
+        apply_gap_fill(&mut seq, gap_fill, alphabet.gap(), alphabet.unknown());
+        Some(Ok((seq_name, seq)))
+      });
+      if next.is_none() && !exhausted {
+        exhausted = true;
+        warn_duplicate_names(
+          log,
+          RunWarningKind::DuplicateSequenceNames,
+          &format!("The alignment '{}' has more than one sequence named", path.display()),
+          "TreeTime uses the first sequence of each name.",
+          &duplicates,
+        );
       }
-      if let Some(desc) = desc {
-        descs.insert(seq_name.clone(), desc);
-      }
-      apply_gap_fill(&mut seq, gap_fill, alphabet.gap(), alphabet.unknown());
-      Some(Ok((seq_name, seq)))
+      next
     });
-    build(&mut records)
-  })?;
-  warn_duplicate_names(
-    log,
-    RunWarningKind::DuplicateSequenceNames,
-    &format!("The alignment '{}' has more than one sequence named", path.display()),
-    "TreeTime uses the first sequence of each name.",
-    &duplicates,
-  );
+    build(&mut records).wrap_err_with(|| format!("When building a tree from the alignment '{}'", path.display()))?
+  };
   Ok((built, descs))
 }
 
@@ -131,7 +141,7 @@ struct AlignmentFile<'a> {
 fn first_sequence_of_each_name<'a>(path: &'a Path, records: &'a [FastaRecord]) -> AlignmentFile<'a> {
   let mut seen = BTreeSet::new();
   let (sequences, duplicates): (Vec<_>, Vec<_>) = records.iter().partition_map(|record| {
-    if seen.insert(record.seq_name.as_str()) {
+    if first_of_name(&mut seen, &record.seq_name) {
       Either::Left((record.seq_name.as_str(), &record.seq))
     } else {
       Either::Right(record.seq_name.clone())
@@ -142,6 +152,10 @@ fn first_sequence_of_each_name<'a>(path: &'a Path, records: &'a [FastaRecord]) -
     sequences,
     duplicates,
   }
+}
+
+fn first_of_name(seen: &mut BTreeSet<String>, name: &str) -> bool {
+  name.is_empty() || seen.insert(name.to_owned())
 }
 
 fn check_same_samples(first: &AlignmentFile<'_>, other: &AlignmentFile<'_>) -> Result<(), Report> {

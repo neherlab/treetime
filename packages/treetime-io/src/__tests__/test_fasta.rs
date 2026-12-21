@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-  use crate::fasta::{fasta_read, fasta_write_record};
+  use crate::fasta::{fasta_read, fasta_records, fasta_write_record};
   use eyre::Report;
   use indoc::indoc;
   use pretty_assertions::assert_eq;
@@ -39,6 +39,17 @@ mod tests {
       fasta_read(fasta.as_bytes(), &helpers::Nuc),
       r#"When processing sequence #2: ">b desc": FASTA input is incorrect: character "X" is not in the alphabet. Expected characters: '-', 'A', 'C', 'G', 'N', 'T'"#
     );
+  }
+
+  #[test]
+  fn test_fasta_records_end_after_an_error() {
+    let mut records = fasta_records(b"ACGT\n".as_slice(), &helpers::Nuc);
+
+    assert_error!(
+      records.next().transpose(),
+      "FASTA input is incorrectly formatted: expected at least one FASTA record starting with character '>', but none found"
+    );
+    assert!(records.next().is_none(), "a reader that failed yields no further item");
   }
 
   #[test]

@@ -146,7 +146,6 @@ mod tests {
           names: names.clone(),
           reference: mat.reference().clone(),
           queries: vec![],
-          seeds: vec![],
         },
       };
       let tree = mat_to_tree(built)?.tree;

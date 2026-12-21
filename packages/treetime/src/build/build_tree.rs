@@ -56,7 +56,7 @@ pub fn build_tree_streamed(
     let (names, seqs): (Vec<String>, Vec<Seq>) = records
       .into_iter()
       .try_collect::<_, Vec<_>, _>()
-      .map_err(OperationError::classify)?
+      .map_err(invalid_input)?
       .into_iter()
       .unzip();
     check_alignment(&names, &seqs, alphabet)?;
@@ -67,7 +67,7 @@ pub fn build_tree_streamed(
     return finish_build(run_method(method, input, alphabet, seed, cancel, stages, log)?, log);
   }
   check_alphabet(alphabet)?;
-  let samples = Samples::encode(records, alphabet, cancel).map_err(OperationError::classify)?;
+  let samples = Samples::encode(records, alphabet, cancel).map_err(invalid_input)?;
   check_samples(samples.names())?;
   finish_build(
     run_method(
@@ -183,6 +183,13 @@ fn check_samples(names: &[String]) -> Result<(), OperationError> {
 
 fn data_error(error: TreeBuildError) -> OperationError {
   OperationError::InvalidInput(Report::new(error))
+}
+
+fn invalid_input(report: Report) -> OperationError {
+  match OperationError::classify(report) {
+    OperationError::InferenceFailed(report) => OperationError::InvalidInput(report),
+    error => error,
+  }
 }
 
 fn resolve_method(args: &MethodArgs) -> Result<ResolvedMethod, OperationError> {

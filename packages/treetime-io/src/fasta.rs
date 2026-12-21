@@ -55,6 +55,7 @@ struct FastaRecords<'a, R: BufRead, A: AlphabetLike> {
   n_lines: usize,
   n_chars: usize,
   n_records: usize,
+  finished: bool,
 }
 
 impl<'a, R: BufRead, A: AlphabetLike> FastaRecords<'a, R, A> {
@@ -67,6 +68,7 @@ impl<'a, R: BufRead, A: AlphabetLike> FastaRecords<'a, R, A> {
       n_lines: 0,
       n_chars: 0,
       n_records: 0,
+      finished: false,
     }
   }
 
@@ -172,7 +174,12 @@ impl<R: BufRead, A: AlphabetLike> Iterator for FastaRecords<'_, R, A> {
   type Item = Result<FastaRecord, Report>;
 
   fn next(&mut self) -> Option<Self::Item> {
-    self.read_record().transpose()
+    if self.finished {
+      return None;
+    }
+    let record = self.read_record().transpose();
+    self.finished = !matches!(record, Some(Ok(_)));
+    record
   }
 }
 

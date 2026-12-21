@@ -1,8 +1,8 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::build::error::TreeBuildError;
-use crate::build::query::{Query, observed_states};
+use crate::build::pipeline::rebase_queries;
+use crate::build::query::Query;
 use crate::cancel::Cancel;
-use crate::make_error;
 use crate::seq::alignment::common_length;
 use eyre::Report;
 use itertools::{Itertools, izip};
@@ -10,55 +10,46 @@ use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 use std::borrow::Borrow;
 use std::cmp::Reverse;
 use std::iter;
-use treetime_primitives::{Seq, StateSet};
+use treetime_primitives::{AsciiChar, AsciiTable, Seq, StateSet};
 
-pub(crate) const SEED_POOL: usize = 100;
-
-pub(crate) const N_SEEDS: usize = 3;
+const CHUNK_SIZE: usize = 100;
 
 #[derive(Clone, Debug)]
 pub struct Samples {
   pub(crate) names: Vec<String>,
   pub(crate) reference: Seq,
   pub(crate) queries: Vec<Query>,
-  pub(crate) seeds: Vec<usize>,
 }
 
 impl Samples {
-  pub fn encode<S: Borrow<Seq> + Sync>(
+  pub(crate) fn encode<S: Borrow<Seq> + Sync>(
     records: impl IntoIterator<Item = Result<(String, S), Report>>,
     alphabet: &Alphabet,
     cancel: &dyn Cancel,
   ) -> Result<Self, Report> {
     let mut records = records.into_iter();
-    let pool: Vec<(String, S)> = records.by_ref().take(SEED_POOL).try_collect()?;
-    let Some((first_name, first_seq)) = pool.first() else {
-      return make_error!("Cannot build a tree without sequences");
+    let mut chunk: Vec<(String, S)> = records.by_ref().take(CHUNK_SIZE).try_collect()?;
+    let Some((first_name, first_seq)) = chunk.first() else {
+      return Err(Report::new(TreeBuildError::TooFewSequences { count: 0 }));
     };
+    common_length(chunk.iter().map(|(name, seq)| (name.as_str(), seq.borrow())))?;
     let first = (first_name.clone(), first_seq.borrow().clone());
-    check_length(&first, &pool)?;
-    let seeds = choose_seeds(&pool, alphabet);
-    let seed_seqs = seeds.iter().map(|&index| pool[index].1.borrow()).collect_vec();
-    let reference = consensus(seed_seqs.iter().copied(), alphabet)?;
-    let mut unobserved = (0..reference.len())
-      .filter(|&pos| !seed_seqs.iter().any(|seq| alphabet.is_canonical(seq[pos])))
-      .collect_vec();
+    let mut counts = StateCounts::new(first.1.len(), alphabet);
     let mut samples = Self {
       names: vec![],
-      reference,
+      reference: counts.consensus(),
       queries: vec![],
-      seeds,
     };
-    samples.push(pool, &mut unobserved, alphabet);
-    loop {
+    let mut unobserved = (0..first.1.len()).collect_vec();
+    while !chunk.is_empty() {
+      samples.push(chunk, &mut counts, &mut unobserved, alphabet);
       cancel.check()?;
-      let chunk: Vec<(String, S)> = records.by_ref().take(SEED_POOL).try_collect()?;
-      if chunk.is_empty() {
-        break;
-      }
+      chunk = records.by_ref().take(CHUNK_SIZE).try_collect()?;
       check_length(&first, &chunk)?;
-      samples.push(chunk, &mut unobserved, alphabet);
     }
+    let consensus = counts.consensus();
+    rebase_queries(&mut samples.queries, &samples.reference, &consensus);
+    samples.reference = consensus;
     Ok(samples)
   }
 
@@ -140,26 +131,21 @@ impl Samples {
       .collect()
   }
 
-  fn push<S: Borrow<Seq> + Sync>(&mut self, chunk: Vec<(String, S)>, unobserved: &mut Vec<usize>, alphabet: &Alphabet) {
-    let canonical = alphabet.canonical().collect_vec();
+  fn push<S: Borrow<Seq> + Sync>(
+    &mut self,
+    chunk: Vec<(String, S)>,
+    counts: &mut StateCounts,
+    unobserved: &mut Vec<usize>,
+    alphabet: &Alphabet,
+  ) {
+    for (_, seq) in &chunk {
+      counts.add(seq.borrow());
+    }
     unobserved.retain(|&pos| {
-      let mut counts = vec![0_usize; canonical.len()];
-      for (_, seq) in &chunk {
-        if let Some(states) = observed_states(seq.borrow()[pos], alphabet) {
-          for (count, &state) in izip!(&mut counts, &canonical) {
-            *count += usize::from(states.contains(state));
-          }
-        }
-      }
-      let Some((index, _)) = counts
-        .iter()
-        .enumerate()
-        .filter(|&(_, &count)| count > 0)
-        .min_by_key(|&(index, &count)| (Reverse(count), index))
-      else {
+      let Some(state) = counts.majority(pos) else {
         return true;
       };
-      self.reference[pos] = canonical[index];
+      self.reference[pos] = state;
       false
     });
     let queries: Vec<Query> = chunk
@@ -178,55 +164,53 @@ fn check_length<S: Borrow<Seq>>(first: &(String, Seq), chunk: &[(String, S)]) ->
   Ok(())
 }
 
-fn choose_seeds<S: Borrow<Seq> + Sync>(pool: &[(String, S)], alphabet: &Alphabet) -> Vec<usize> {
-  let missing: Vec<usize> = pool
-    .par_iter()
-    .map(|(_, seq)| Query::count_missing(seq.borrow(), alphabet))
-    .collect();
-  (0..pool.len())
-    .sorted_by_key(|&index| (missing[index], index))
-    .take(N_SEEDS)
-    .sorted()
-    .collect()
+struct StateCounts {
+  canonical: Vec<AsciiChar>,
+  index: AsciiTable<Option<usize>>,
+  counts: Vec<usize>,
 }
 
-pub(crate) fn consensus<'a>(seqs: impl IntoIterator<Item = &'a Seq>, alphabet: &Alphabet) -> Result<Seq, Report> {
-  let canonical = alphabet.canonical().collect_vec();
-  let mut counts: Vec<usize> = vec![];
-  let mut length = None;
-  for seq in seqs {
-    let length = *length.get_or_insert_with(|| {
-      counts = vec![0; seq.len() * canonical.len()];
-      seq.len()
-    });
-    if seq.len() != length {
-      return make_error!(
-        "All sequences must have the same length, found {} and {length}",
-        seq.len()
-      );
+impl StateCounts {
+  fn new(length: usize, alphabet: &Alphabet) -> Self {
+    let canonical = alphabet.canonical().collect_vec();
+    let index = AsciiTable::from_fn(|state| canonical.iter().position(|&c| c == state));
+    Self {
+      counts: vec![0; length * canonical.len()],
+      canonical,
+      index,
     }
-    for (pos, state) in seq.iter().enumerate() {
-      if let Some(index) = canonical.iter().position(|c| c == state) {
-        counts[pos * canonical.len() + index] += 1;
+  }
+
+  fn add(&mut self, seq: &Seq) {
+    let n_states = self.canonical.len();
+    for (pos, &state) in seq.iter().enumerate() {
+      if let Some(index) = self.index[state] {
+        self.counts[pos * n_states + index] += 1;
       }
     }
   }
-  if length.is_none() {
-    return make_error!("Cannot compute the consensus of no sequences");
+
+  fn majority(&self, pos: usize) -> Option<AsciiChar> {
+    let n_states = self.canonical.len();
+    self.site_majority(&self.counts[pos * n_states..(pos + 1) * n_states])
   }
-  Ok(
-    counts
-      .chunks(canonical.len())
-      .map(|site| {
-        let index = site
-          .iter()
-          .enumerate()
-          .min_by_key(|&(index, &count)| (Reverse(count), index))
-          .map_or(0, |(index, _)| index);
-        canonical[index]
-      })
-      .collect(),
-  )
+
+  fn consensus(&self) -> Seq {
+    self
+      .counts
+      .chunks(self.canonical.len())
+      .map(|site| self.site_majority(site).unwrap_or(self.canonical[0]))
+      .collect()
+  }
+
+  fn site_majority(&self, site: &[usize]) -> Option<AsciiChar> {
+    site
+      .iter()
+      .enumerate()
+      .filter(|&(_, &count)| count > 0)
+      .min_by_key(|&(index, &count)| (Reverse(count), index))
+      .map(|(index, _)| self.canonical[index])
+  }
 }
 
 pub(crate) fn check_names(names: &[String]) -> Result<(), TreeBuildError> {

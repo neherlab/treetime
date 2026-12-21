@@ -24,13 +24,6 @@ impl Query {
     Self { diffs, missing, gaps }
   }
 
-  pub(crate) fn count_missing(seq: &Seq, alphabet: &Alphabet) -> usize {
-    seq
-      .iter()
-      .filter(|&&state| observed_states(state, alphabet).is_none())
-      .count()
-  }
-
   pub(crate) fn rebase(&mut self, from: &Seq, to: &Seq, changed: &[usize]) {
     let changed = changed
       .iter()
