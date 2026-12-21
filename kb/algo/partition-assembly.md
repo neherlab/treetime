@@ -31,7 +31,7 @@ The marginal passes classify gaps position by position and join consecutive posi
 
 ### Pieces split from a composed indel: the identity of the indel
 
-The sparse topology operations compose the indels of two edges with `fn compose_indels()` ([packages/treetime/src/seq/indel.rs#L9](../../packages/treetime/src/seq/indel.rs#L9)). Composition merges adjacent deletions, but keeps adjacent insertions as separate events. A maximal-run join would turn a parent insertion at `[0,1)` and a child insertion at `[1,2)` into one event, and change the event counts, the indel rates and later topology decisions.
+A collapsed edge records the difference between its endpoints. [packages/treetime/src/partition/marginal/sparse/alignment_indels.rs](../../packages/treetime/src/partition/marginal/sparse/alignment_indels.rs) combines substitutions and indels in alignment coordinates before splitting the result. For example, inserting A and then changing A to C gives an insertion of C. Deleting A and inserting C at the same position gives one A to C substitution. Each site has at most one change, so reversing the edge also recovers the original letter. Composition merges adjacent deletions, but keeps adjacent insertions as separate events. A maximal-run join would turn a parent insertion at `[0,1)` and a child insertion at `[1,2)` into one event, and change the event counts, the indel rates and later topology decisions.
 
 `fn split_indels()` ([packages/treetime/src/partition/assembly.rs#L233](../../packages/treetime/src/partition/assembly.rs#L233)) splits a list of alignment indels into the pieces of each partition: each partition gets the positions of the indel in its columns, joined into runs of consecutive local positions. Every piece records the identity of its alignment indel in `InDel.split_from` (`struct SplitFrom { index, range }`, [packages/treetime/src/seq/indel.rs#L354-L357](../../packages/treetime/src/seq/indel.rs#L354-L357)): the index of the indel in the split list and its alignment range. Only `split_indels()` sets the field, and only for an alignment with two or more partitions. Assembly joins the pieces of one identity into exactly that indel (`fn join_split_pieces()`), never joins pieces of two identities, and checks that the pieces cover the recorded range.
 
@@ -52,7 +52,7 @@ The unit and property tests of `packages/treetime/src/partition/__tests__/test_a
 The writers (Newick comments, Auspice JSON, UShER MAT) emit the mutations of an edge in stored order, so assembly keeps the order of the unsplit alignment (`fn assemble_edge_mutations()`, combined with `fn combine_edge_mutations()` of [packages/treetime/src/seq/mutation.rs#L174](../../packages/treetime/src/seq/mutation.rs#L174)):
 
 1. The substitutions, by position
-2. The indels, in the order in which the unsplit alignment stores them on the same tree. Indels of the marginal passes come as all deletions, then all insertions, each by range, the order of `fn resolve_indels_forward()`. Indels that a collapse, merge or reroot composed come in the range order that `fn compose_indels()` returns, with the kinds mixed; assembly restores it from `SplitFrom.index`
+2. The indels, in the order in which the unsplit alignment stores them on the same tree. Indels of the marginal passes come as all deletions, then all insertions, each by range, the order of `fn resolve_indels_forward()`. Indels that a collapse, merge or reroot composed come in the range order that the edge composition returns, with the kinds mixed; assembly restores it from `SplitFrom.index`
 
 An edge with an insertion before a deletion in alignment coordinates therefore lists the deletion first when its indels come from the marginal passes.
 
@@ -68,7 +68,7 @@ The per-edge indel count of the branch-length objective is the number of indel e
 
 The sparse topology operations work on the assembled indels of each alignment, through the edge-indel owner of sparse reconstructions [packages/treetime/src/partition/marginal/sparse/alignment_indels.rs](../../packages/treetime/src/partition/marginal/sparse/alignment_indels.rs) (assemble the pieces of an edge, compose two edges, store a list of alignment indels as split pieces):
 
-- **Collapse, edge merge and reroot**: assemble the indels of both edges, compose them in alignment coordinates, and store the result as split pieces on the new edge
+- **Collapse, edge merge and reroot**: assemble substitutions and indels on both edges, compose them in alignment coordinates, and store the result as split pieces on the new edge
 - **Reversion hoist**: tests overlap and adjacency on the assembled indels of the parent and child edges, so the tests use alignment positions
 - **Sibling merge** (`fn build_mutation_index()` in [packages/treetime/src/optimize/topology/merge_shared_mutations.rs#L93](../../packages/treetime/src/optimize/topology/merge_shared_mutations.rs#L93)): keys indels by alignment number and assembled indel, so an indel across several partitions counts once in the shared count; substitutions keep their per-partition keys. A merge moves shared indels by splitting the assembled lists of the edges again, never by matching stored pieces. The child branch lengths of a merged group count each remaining assembled indel of an alignment once
 

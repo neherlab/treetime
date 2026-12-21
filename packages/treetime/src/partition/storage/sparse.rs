@@ -5,7 +5,7 @@ use crate::partition::marginal::shared::update::MarginalNodeState;
 use crate::partition::storage::var_pos_map::VarPosMap;
 use crate::seq::composition::Composition;
 use crate::seq::indel::InDel;
-use crate::seq::mutation::{Sub, compose_substitutions};
+use crate::seq::mutation::Sub;
 use eyre::Report;
 use itertools::Itertools;
 use maplit::btreemap;
@@ -202,6 +202,14 @@ pub struct SparseEdgeObs {
 }
 
 impl SparseEdgeObs {
+  pub(crate) const fn new(subs_fitch: Vec<Sub>, indels: Vec<InDel>) -> Self {
+    Self { subs_fitch, indels }
+  }
+
+  pub(crate) fn into_parts(self) -> (Vec<Sub>, Vec<InDel>) {
+    (self.subs_fitch, self.indels)
+  }
+
   pub(crate) fn fitch_subs(&self) -> &[Sub] {
     &self.subs_fitch
   }
@@ -218,10 +226,6 @@ impl SparseEdgeObs {
     for sub in &mut self.subs_fitch {
       sub.invert();
     }
-  }
-
-  pub(crate) fn chain_fitch_subs(&self, suffix: &[Sub]) -> Result<Vec<Sub>, Report> {
-    compose_substitutions(&self.subs_fitch, suffix)
   }
 }
 

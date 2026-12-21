@@ -110,7 +110,7 @@ mod tests {
     use crate::gtr::get_gtr::{JC69Params, jc69};
     use crate::partition::fitch::passes::create_fitch_partition;
     use crate::partition::marginal::reconstruction::SparseReconstruction;
-    use crate::partition::marginal::sparse::reconstruct::parsimony_seq;
+    use crate::partition::marginal::sparse::sequences::fitch_sequence;
     use crate::partition::set::PartitionSet;
     use crate::reroot::find_root::EdgePoint;
     use crate::reroot::orchestrate::{RerootTopologyParams, apply_root_at_edge};
@@ -180,7 +180,7 @@ mod tests {
           &mut self.names,
         )?;
         let partitions = mem::replace(&mut self.partitions, PartitionSet::Sparse(vec![]));
-        self.partitions = partitions.apply_reroot(&changes)?;
+        self.partitions = partitions.apply_reroot(&self.graph, &changes)?;
         Ok(changes)
       }
 
@@ -204,21 +204,16 @@ mod tests {
     pub(super) fn node_sequences(case: &Case) -> Result<BTreeMap<String, Seq>, Report> {
       let partition = &case.sparse().partition;
       let schedule = GraphSchedule::new(&case.graph)?;
-      let mut sequences: BTreeMap<_, Seq> = BTreeMap::new();
-      for &key in schedule.preorder() {
-        let sequence = match schedule.parents(key) {
-          [] => partition.root_sequence.clone(),
-          [(parent_key, edge_key)] => parsimony_seq(
-            sequences[&case.names[*parent_key]].clone(),
-            &partition.obs_edges[edge_key],
-            &partition.obs_nodes[&key],
-            &partition.alphabet,
-          ),
-          _ => panic!("the case is a tree"),
-        };
-        sequences.insert(case.names[key].to_owned(), sequence);
-      }
-      Ok(sequences)
+      schedule
+        .preorder()
+        .iter()
+        .map(|&key| {
+          Ok((
+            case.names[key].to_owned(),
+            (*fitch_sequence(partition, &schedule, &case.sparse().node_states, key)?).clone(),
+          ))
+        })
+        .collect()
     }
   }
 }

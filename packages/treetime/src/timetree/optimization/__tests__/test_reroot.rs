@@ -181,6 +181,7 @@ mod tests {
 
     let root_key = find_node_key_by_name(&graph, &names, "root").ok_or_else(|| make_report!("root not found"))?;
     let a_key = find_node_key_by_name(&graph, &names, "A").ok_or_else(|| make_report!("A not found"))?;
+    let b_key = find_node_key_by_name(&graph, &names, "B").ok_or_else(|| make_report!("B not found"))?;
 
     let edge_to_a_key = graph
       .get_edges()
@@ -209,6 +210,7 @@ mod tests {
       obs_nodes: keymap! {
         root_key => SparseNodeObs::new(&seq![AsciiChar::from_byte_unchecked(b'A'); 16], &alphabet),
         a_key => SparseNodeObs::new(&seq![AsciiChar::from_byte_unchecked(b'A'); 16], &alphabet),
+        b_key => SparseNodeObs::new(&seq![AsciiChar::from_byte_unchecked(b'A'); 16], &alphabet),
       },
       obs_edges: keymap! {
         edge_to_a_key => sparse_edge_obs(vec![sub_original], vec![indel_original]),
@@ -228,6 +230,7 @@ mod tests {
 
     let recon = reroot_sparse(
       vec![SparseReconstruction::seeded(partition, gtr, node_states)],
+      &graph,
       &changes,
     )?
     .remove(0);
@@ -259,6 +262,7 @@ mod tests {
 
     let root_key = find_node_key_by_name(&graph, &names, "root").ok_or_else(|| make_report!("root not found"))?;
     let a_key = find_node_key_by_name(&graph, &names, "A").ok_or_else(|| make_report!("A not found"))?;
+    let b_key = find_node_key_by_name(&graph, &names, "B").ok_or_else(|| make_report!("B not found"))?;
 
     let edge_to_a_key = graph
       .get_edges()
@@ -282,6 +286,7 @@ mod tests {
       obs_nodes: keymap! {
         root_key => SparseNodeObs::new(&root_seq, &alphabet),
         a_key => SparseNodeObs::new(&seq![AsciiChar::from_byte_unchecked(b'A'); 8], &alphabet),
+        b_key => SparseNodeObs::new(&seq![AsciiChar::from_byte_unchecked(b'A'); 8], &alphabet),
       },
       obs_edges: keymap! {
         edge_to_a_key => fitch_edge_obs(vec![sub]),
@@ -301,6 +306,7 @@ mod tests {
 
     let recon = reroot_sparse(
       vec![SparseReconstruction::seeded(partition, gtr, node_states)],
+      &graph,
       &changes,
     )?
     .remove(0);
@@ -343,6 +349,7 @@ mod tests {
 
     let root_key = find_node_key_by_name(&graph, &names, "root").ok_or_else(|| make_report!("root not found"))?;
     let a_key = find_node_key_by_name(&graph, &names, "A").ok_or_else(|| make_report!("A not found"))?;
+    let b_key = find_node_key_by_name(&graph, &names, "B").ok_or_else(|| make_report!("B not found"))?;
     let edge_to_a_key = graph
       .get_edges()
       .find(|e| e.source() == root_key && e.target() == a_key)
@@ -360,6 +367,7 @@ mod tests {
       obs_nodes: keymap! {
         root_key => SparseNodeObs::new(&root_seq, &alphabet),
         a_key => SparseNodeObs::new(&seq![c(b'A'); 8], &alphabet),
+        b_key => SparseNodeObs::new(&seq![c(b'A'); 8], &alphabet),
       },
       obs_edges: keymap! {
         edge_to_a_key => sparse_edge_obs(vec![], vec![indel]),
@@ -379,6 +387,7 @@ mod tests {
 
     let recon = reroot_sparse(
       vec![SparseReconstruction::seeded(partition, gtr, node_states)],
+      &graph,
       &changes,
     )?
     .remove(0);
@@ -405,6 +414,8 @@ mod tests {
     let root_key = find_node_key_by_name(&graph, &names, "root").ok_or_else(|| make_report!("root not found"))?;
     let ab_key = find_node_key_by_name(&graph, &names, "AB").ok_or_else(|| make_report!("AB not found"))?;
     let a_key = find_node_key_by_name(&graph, &names, "A").ok_or_else(|| make_report!("A not found"))?;
+    let b_key = find_node_key_by_name(&graph, &names, "B").ok_or_else(|| make_report!("B not found"))?;
+    let c_key = find_node_key_by_name(&graph, &names, "C").ok_or_else(|| make_report!("C not found"))?;
 
     let edge_root_ab = graph
       .get_edges()
@@ -431,6 +442,8 @@ mod tests {
         root_key => SparseNodeObs::new(&root_seq, &alphabet),
         ab_key => SparseNodeObs::new(&seq![c(b'A'); 8], &alphabet),
         a_key => SparseNodeObs::new(&seq![c(b'A'); 8], &alphabet),
+        b_key => SparseNodeObs::new(&seq![c(b'A'); 8], &alphabet),
+        c_key => SparseNodeObs::new(&seq![c(b'A'); 8], &alphabet),
       },
       obs_edges: keymap! {
         edge_root_ab => fitch_edge_obs(vec![sub1]),
@@ -452,6 +465,7 @@ mod tests {
 
     let recon = reroot_sparse(
       vec![SparseReconstruction::seeded(partition, gtr, node_states)],
+      &graph,
       &changes,
     )?
     .remove(0);

@@ -51,7 +51,7 @@ impl BranchModel {
     };
     progress_info!(log, "Applying reroot changes to the marginal reconstruction");
     let partitions = partitions
-      .apply_reroot(reroot)
+      .apply_reroot(graph, reroot)
       .wrap_err("Failed to apply reroot changes to the partitions")?
       .marginal_update(graph, &branch_lengths_or_zero(branch_lengths), cancel)
       .wrap_err("Failed to update marginal after reroot")?

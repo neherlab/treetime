@@ -58,7 +58,7 @@ pub(crate) use simulation::{
   match_internal_nodes, optimize_input, recovery_check, require_passed, run_replicates, simulated_sequence_source,
   timetree_cell, timetree_cell_params, timetree_input, upper_recovery_check,
 };
-pub(crate) use sparse::{fitch_edge_obs, sparse_edge_obs};
+pub(crate) use sparse::{fitch_edge_obs, sparse_edge_obs, unchanged_edges};
 pub(crate) use sparse_expansion::{expand_sparse_edges, expand_sparse_roots, expanded_dense_inputs};
 pub(crate) use timetree::{
   FullPosterior, JC69_NUCLEOTIDE_SATURATED_DIFFERENCE, constraint_expectation, empty_time_inference,

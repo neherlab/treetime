@@ -60,7 +60,7 @@ mod tests {
       &mut names,
       &NoopProgress,
     )?;
-    let (_, log_lh_rerooted) = reconstruction.apply_reroot(&reroot)?.marginal_update(
+    let (_, log_lh_rerooted) = reconstruction.apply_reroot(&graph, &reroot)?.marginal_update(
       &graph,
       &branch_lengths_or_zero(&branch_lengths),
       &NoopCancel,

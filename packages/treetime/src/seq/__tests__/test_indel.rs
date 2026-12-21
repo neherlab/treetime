@@ -1,6 +1,9 @@
 #[cfg(test)]
 mod tests {
-  use crate::seq::indel::{InDel, compose_indels, sort_indels};
+  use crate::partition::marginal::sparse::alignment_indels::compose_edge_edits;
+  use crate::partition::storage::sparse::SparseEdgeObs;
+  use crate::seq::indel::{InDel, sort_indels};
+  use eyre::Report;
   use helpers::{del, ins};
   use pretty_assertions::assert_eq;
   use rstest::rstest;
@@ -19,9 +22,6 @@ mod tests {
   #[case::insertions_on_the_same_range(   vec![ins(1, 4, "TTT")],                  vec![ins(1, 4, "GGG")],                  vec![ins(1, 4, "GGG")])]
   #[case::deletion_then_same_insertion(   vec![del(1, 4, "CGT")],                  vec![ins(1, 4, "CGT")],                  vec![])]
   #[case::insertion_then_same_deletion(   vec![ins(2, 5, "AAA")],                  vec![del(2, 5, "AAA")],                  vec![])]
-  #[case::deletion_then_other_insertion(  vec![del(1, 4, "CGT")],                  vec![ins(1, 4, "TTT")],                  vec![del(1, 4, "CGT"), ins(1, 4, "TTT")])]
-  #[case::insertion_then_other_deletion(  vec![ins(2, 5, "AAA")],                  vec![del(2, 5, "GGG")],                  vec![ins(2, 5, "AAA"), del(2, 5, "GGG")])]
-  #[case::overlapping_deletion_insertion( vec![del(3, 7, "ACGT")],                 vec![ins(1, 5, "TTTT")],                 vec![ins(1, 5, "TTTT"), del(3, 7, "ACGT")])]
   #[case::disjoint(                       vec![del(1, 3, "CG")],                   vec![del(6, 7, "G")],                    vec![del(1, 3, "CG"), del(6, 7, "G")])]
   #[case::disjoint_interleaved(           vec![del(1, 3, "CG"), del(10, 12, "AT")], vec![del(5, 7, "GC"), del(15, 16, "T")], vec![del(1, 3, "CG"), del(5, 7, "GC"), del(10, 12, "AT"), del(15, 16, "T")])]
   #[trace]
@@ -29,9 +29,12 @@ mod tests {
     #[case] parent: Vec<InDel>,
     #[case] child: Vec<InDel>,
     #[case] expected: Vec<InDel>,
-  ) {
-    let actual = compose_indels(&parent, &child);
-    assert_eq!(expected, actual);
+  ) -> Result<(), Report> {
+    let parent = SparseEdgeObs::new(vec![], parent);
+    let child = SparseEdgeObs::new(vec![], child);
+    let actual = compose_edge_edits(&parent, &child, &[])?;
+    assert_eq!(SparseEdgeObs::new(vec![], expected), actual);
+    Ok(())
   }
 
   #[rustfmt::skip]
@@ -42,12 +45,15 @@ mod tests {
   #[case::overlap_ins_del(vec![ins(3, 7, "TTTT")],               vec![del(1, 5, "ACGT")])]
   #[case::multi_del(      vec![del(1, 3, "CG"), del(6, 8, "AT")], vec![del(4, 5, "T")])]
   #[trace]
-  fn test_indel_compose_output_is_sorted_by_start_position(#[case] parent: Vec<InDel>, #[case] child: Vec<InDel>) {
-    let result = compose_indels(&parent, &child);
+  fn test_indel_compose_output_is_sorted_by_start_position(#[case] parent: Vec<InDel>, #[case] child: Vec<InDel>) -> Result<(), Report> {
+    let parent = SparseEdgeObs::new(vec![], parent);
+    let child = SparseEdgeObs::new(vec![], child);
+    let result = compose_edge_edits(&parent, &child, &[])?.indels;
     assert!(
       result.is_sorted_by_key(|x| x.range.0),
       "output not sorted: result={result:?}"
     );
+    Ok(())
   }
 
   #[test]

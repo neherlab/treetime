@@ -2,8 +2,10 @@
 mod tests {
   use super::helpers::{ambiguity, blocks, del, ins, interleaved, layout_result, piece, seq, seqs, sub, subs, whole};
   use crate::partition::assembly::AlignmentLayout;
+  use crate::partition::marginal::sparse::alignment_indels::compose_edge_edits;
   use crate::partition::resolve::{PartitionLayout, PartitionOrigin};
-  use crate::seq::indel::{InDel, compose_indels};
+  use crate::partition::storage::sparse::SparseEdgeObs;
+  use crate::seq::indel::InDel;
   use crate::seq::mutation::{Mutation, MutationTrack, Sub, combine_edge_mutations};
   use crate::seq::sink::AmbiguousSites;
   use eyre::Report;
@@ -123,9 +125,12 @@ mod tests {
     #[values(interleaved(6), blocks(&[3, 3]), whole(6))] layout: AlignmentLayout,
   ) -> Result<(), Report> {
     let track = MutationTrack::Nucleotide;
-    let expected = combine_edge_mutations(vec![], &compose_indels(&parent, &child), &track)?;
-    let pieces = layout.compose_indels(&layout.split_indels(&parent)?, &layout.split_indels(&child)?)?;
-    let substitutions = vec![vec![]; pieces.len()];
+    let parent = SparseEdgeObs::new(vec![], parent);
+    let child = SparseEdgeObs::new(vec![], child);
+    let (subs, indels) = compose_edge_edits(&parent, &child, &[])?.into_parts();
+    let expected = combine_edge_mutations(subs.clone(), &indels, &track)?;
+    let pieces = layout.split_indels(&indels)?;
+    let substitutions = layout.split_substitutions(subs)?;
     assert_eq!(expected, layout.assemble_edge_mutations(&substitutions, &pieces, &track)?);
     Ok(())
   }
@@ -150,7 +155,9 @@ mod tests {
       vec![piece(del(0, 1, "T"), 0, (2, 4)), piece(ins(2, 3, "C"), 1, (5, 7))],
       vec![piece(ins(0, 1, "A"), 1, (5, 7))],
     ];
-    let composed = layout.compose_indels(&parent, &child)?;
+    let parent = SparseEdgeObs::new(vec![], layout.assemble_indels(&parent)?);
+    let child = SparseEdgeObs::new(vec![], layout.assemble_indels(&child)?);
+    let composed = layout.split_indels(&compose_edge_edits(&parent, &child, &[])?.indels)?;
     assert_eq!(expected, composed);
     assert_eq!(
       vec![del(2, 4, "GT"), ins(5, 7, "CA")],
@@ -161,22 +168,27 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::adjacent_insertions(        vec![ins(0, 1, "A")],  vec![ins(1, 2, "C")],  vec![ins(0, 1, "A"), ins(1, 2, "C")]  )]
-  #[case::deletion_and_insertion(     vec![del(2, 4, "GT")], vec![ins(5, 7, "CA")], vec![del(2, 4, "GT"), ins(5, 7, "CA")] )]
-  #[case::adjacent_deletions_merge(   vec![del(1, 3, "CG")], vec![del(3, 5, "TA")], vec![del(1, 5, "CGTA")]                )]
-  #[case::insertion_inside_deletion(  vec![del(1, 6, "CGTAC")], vec![ins(3, 4, "G")], vec![del(1, 6, "CGTAC"), ins(3, 4, "G")] )]
+  #[case::adjacent_insertions(    vec![ins(0, 1, "A")],     vec![ins(1, 2, "C")], (vec![],              vec![ins(0, 1, "A"), ins(1, 2, "C")]))]
+  #[case::deletion_and_insertion( vec![del(2, 4, "GT")],    vec![ins(5, 7, "CA")],(vec![],              vec![del(2, 4, "GT"), ins(5, 7, "CA")]))]
+  #[case::adjacent_deletions_merge(vec![del(1, 3, "CG")],   vec![del(3, 5, "TA")],(vec![],              vec![del(1, 5, "CGTA")]))]
+  #[case::insertion_inside_deletion(vec![del(1, 6, "CGTAC")],vec![ins(3, 4, "G")], (subs(&["T4G"]),       vec![del(1, 3, "CG"), del(4, 6, "AC")]))]
+  #[case::replacement(            vec![del(1, 4, "CGT")],   vec![ins(1, 4, "TTT")],(subs(&["C2T", "G3T"]), vec![]))]
+  #[case::inserted_then_deleted(  vec![ins(1, 4, "ACT")],   vec![del(1, 4, "ACT")],(vec![],              vec![]))]
   #[trace]
   fn test_assembly_split_of_composed_indels_assembles_back(
     #[case] parent: Vec<InDel>,
     #[case] child: Vec<InDel>,
-    #[case] expected: Vec<InDel>,
+    #[case] (expected_subs, expected_indels): (Vec<Sub>, Vec<InDel>),
     #[values(interleaved(9), blocks(&[3, 3, 3]), blocks(&[1, 1, 7]), whole(9))] layout: AlignmentLayout,
   ) -> Result<(), Report> {
-    let composed = compose_indels(&parent, &child);
-    assert_eq!(expected, composed);
-    assert_eq!(composed, layout.assemble_indels(&layout.split_indels(&composed)?)?);
-    let composed_by_layout = layout.compose_indels(&layout.split_indels(&parent)?, &layout.split_indels(&child)?)?;
-    assert_eq!(composed, layout.assemble_indels(&composed_by_layout)?);
+    let parent = SparseEdgeObs::new(vec![], parent);
+    let child = SparseEdgeObs::new(vec![], child);
+    let (subs, indels) = compose_edge_edits(&parent, &child, &[])?.into_parts();
+    let assembled = SparseEdgeObs::new(
+      layout.assemble_substitutions(&layout.split_substitutions(subs)?)?,
+      layout.assemble_indels(&layout.split_indels(&indels)?)?,
+    );
+    assert_eq!(SparseEdgeObs::new(expected_subs, expected_indels), assembled);
     Ok(())
   }
 

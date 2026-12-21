@@ -413,7 +413,7 @@ fn reroot_optimize(
     log,
   )?;
 
-  let partitions = partitions.apply_reroot(&reroot_result)?;
+  let partitions = partitions.apply_reroot(graph, &reroot_result)?;
   Ok(
     partitions
       .marginal_update(graph, &branch_lengths_or_zero(branch_lengths), cancel)?

@@ -62,6 +62,65 @@ mod tests {
   }
 
   #[test]
+  fn test_collapsing_an_insertion_keeps_each_tip_letter() -> Result<(), Report> {
+    let records = [("A", "AAA"), ("C", "ACA"), ("W", "A-A"), ("Z", "A-A")];
+    let mut case = SplitCase::new("(((A:0.1,C:0.1)V:0.1,W:0.1)P:0.1,Z:0.1)root;", &records)?;
+    for side in case.sides_mut() {
+      let edge = find_edge_key(&side.graph, &side.names, "P", "V").unwrap();
+      let groups = sparse_alignment_groups(side.partitions.sparse_mut())?;
+      collapse_edge(
+        &mut side.graph,
+        side.partitions.sparse_mut(),
+        &groups,
+        edge,
+        &mut side.branch_lengths,
+      )?;
+      side.finish()?;
+    }
+    assert_eq!(vec![ins(1, 2, "C")], alignment_indels(&case.whole, "P", "C")?);
+    assert_eq!(case.whole.snapshot()?, case.split.snapshot()?);
+    Ok(())
+  }
+
+  #[test]
+  fn test_reroot_inverts_a_collapsed_substitution_and_deletion() -> Result<(), Report> {
+    let records = [("Y1", "-CG"), ("Y2", "-CG"), ("Z", "GCG"), ("W", "ACG"), ("V", "ACT")];
+    let mut case = SplitCase::new("(((Y1:0.1,Y2:0.1)Y:0.1,Z:0.1)X:0.1,W:0.1,V:0.1)root;", &records)?;
+    for side in case.sides_mut() {
+      let edge = find_edge_key(&side.graph, &side.names, "root", "X").unwrap();
+      let groups = sparse_alignment_groups(side.partitions.sparse_mut())?;
+      collapse_edge(
+        &mut side.graph,
+        side.partitions.sparse_mut(),
+        &groups,
+        edge,
+        &mut side.branch_lengths,
+      )?;
+      side.finish()?;
+      let edge = find_edge_key(&side.graph, &side.names, "Y", "Y1").unwrap();
+      let changes = apply_root_at_edge(
+        &mut side.graph,
+        Some(EdgePoint {
+          edge,
+          split: SplitFraction::MIDDLE,
+        }),
+        Placement::EdgeEndBand,
+        RerootTopologyParams::default(),
+        &mut side.branch_lengths,
+        None,
+        |_| true,
+        &mut side.names,
+      )?;
+      side.apply(|graph, partitions| partitions.apply_reroot(graph, &changes))?;
+    }
+    let sequences = case.whole.parsimony_sequences()?;
+    let tips = records.map(|(name, _)| sequences[name].to_string());
+    assert_eq!(records.map(|(_, seq)| seq), tips);
+    assert_eq!(case.whole.snapshot()?, case.split.snapshot()?);
+    Ok(())
+  }
+
+  #[test]
   fn test_collapse_in_a_codon_split_alignment_keeps_adjacent_insertions_of_two_edges_as_two_events()
   -> Result<(), Report> {
     let records = [
@@ -141,7 +200,7 @@ mod tests {
         &mut side.names,
       )?;
       assert!(changes.edge_split.is_some() && changes.edge_merge.is_some() && !changes.inverted_edge_keys.is_empty());
-      side.apply(|_, partitions| partitions.apply_reroot(&changes))?;
+      side.apply(|graph, partitions| partitions.apply_reroot(graph, &changes))?;
     }
 
     assert_eq!(case.whole.snapshot()?, case.split.snapshot()?);
@@ -200,7 +259,7 @@ mod tests {
         &mut side.names,
       )?;
       assert!(changes.edge_merge.is_some() && changes.inverted_edge_keys.len() == 1);
-      side.apply(|_, partitions| partitions.apply_reroot(&changes))?;
+      side.apply(|graph, partitions| partitions.apply_reroot(graph, &changes))?;
     }
 
     assert_eq!(case.whole.snapshot()?, case.split.snapshot()?);

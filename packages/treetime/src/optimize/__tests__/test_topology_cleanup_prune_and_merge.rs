@@ -7,7 +7,6 @@ mod tests {
   use crate::optimize::params::TopologyOps;
   use crate::optimize::run_loop::prune_and_merge_in_loop;
   use crate::partition::set::PartitionSet;
-  use crate::partition::storage::sparse::SparseEdgeObs;
   use crate::test_utils::{find_edge_key, find_node_key_by_name, fitch_edge_obs, sparse_reconstruction};
   use eyre::Report;
   use pretty_assertions::assert_eq;
@@ -50,8 +49,6 @@ mod tests {
     let mut partition = empty_sparse_recon()?;
 
     populate_test_nodes(&mut partition, &graph);
-
-    partition.partition.obs_edges.insert(ri_key, SparseEdgeObs::default());
 
     let ia_key = find_edge_key(&graph, &names, "I", "A").unwrap();
     let ib_key = find_edge_key(&graph, &names, "I", "B").unwrap();
@@ -116,7 +113,6 @@ mod tests {
     let uv = find_edge_key(&graph, &names, "U", "V").unwrap();
     let vc1 = find_edge_key(&graph, &names, "V", "C1").unwrap();
     let vc2 = find_edge_key(&graph, &names, "V", "C2").unwrap();
-    let vc3 = find_edge_key(&graph, &names, "V", "C3").unwrap();
     partition
       .partition
       .obs_edges
@@ -129,7 +125,6 @@ mod tests {
       .partition
       .obs_edges
       .insert(vc2, fitch_edge_obs(vec![sub(b'T', 0, b'A')]));
-    partition.partition.obs_edges.insert(vc3, SparseEdgeObs::default());
 
     let reconstruction = PartitionSet::Sparse(vec![partition]);
 
@@ -176,8 +171,6 @@ mod tests {
     let mut partition = empty_sparse_recon()?;
 
     populate_test_nodes(&mut partition, &graph);
-
-    partition.partition.obs_edges.insert(ri_key, SparseEdgeObs::default());
 
     let ia_key = find_edge_key(&graph, &names, "I", "A").unwrap();
     let ib_key = find_edge_key(&graph, &names, "I", "B").unwrap();
@@ -238,7 +231,6 @@ mod tests {
 
     let mut partition = empty_sparse_recon()?;
     populate_test_nodes(&mut partition, &graph);
-    partition.partition.obs_edges.insert(ri_key, SparseEdgeObs::default());
 
     let ia_key = find_edge_key(&graph, &names, "I", "A").unwrap();
     let ib_key = find_edge_key(&graph, &names, "I", "B").unwrap();
@@ -305,7 +297,6 @@ mod tests {
     let uv = find_edge_key(&graph, &names, "U", "V").unwrap();
     let vc1 = find_edge_key(&graph, &names, "V", "C1").unwrap();
     let vc2 = find_edge_key(&graph, &names, "V", "C2").unwrap();
-    let vc3 = find_edge_key(&graph, &names, "V", "C3").unwrap();
     partition
       .partition
       .obs_edges
@@ -318,7 +309,6 @@ mod tests {
       .partition
       .obs_edges
       .insert(vc2, fitch_edge_obs(vec![sub(b'T', 0, b'A')]));
-    partition.partition.obs_edges.insert(vc3, SparseEdgeObs::default());
 
     let reconstruction = PartitionSet::Sparse(vec![partition]);
 
@@ -366,7 +356,6 @@ mod tests {
     let uv = find_edge_key(&graph, &names, "U", "V").unwrap();
     let vc1 = find_edge_key(&graph, &names, "V", "C1").unwrap();
     let vc2 = find_edge_key(&graph, &names, "V", "C2").unwrap();
-    let vc3 = find_edge_key(&graph, &names, "V", "C3").unwrap();
     partition
       .partition
       .obs_edges
@@ -379,7 +368,6 @@ mod tests {
       .partition
       .obs_edges
       .insert(vc2, fitch_edge_obs(vec![sub(b'T', 0, b'A')]));
-    partition.partition.obs_edges.insert(vc3, SparseEdgeObs::default());
 
     let reconstruction = PartitionSet::Sparse(vec![partition]);
 

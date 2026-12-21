@@ -558,6 +558,7 @@ mod tests {
     use super::*;
     use crate::alphabet::alphabet::{Alphabet, AlphabetName};
     use crate::partition::storage::sparse::{SparseNodeObs, SparseNodeState};
+    use crate::test_utils::unchanged_edges;
     use treetime_graph::key_map::NodeMap;
     use treetime_graph::keymap;
 
@@ -639,7 +640,7 @@ mod tests {
         node_states.insert(key, SparseNodeState::leaf(&ref_seq));
       }
 
-      let mut obs_edges = keymap! {};
+      let mut obs_edges = unchanged_edges(graph);
       for (source, target, subs) in edge_mutations {
         let edge_key =
           find_edge_key(graph, names, source, target).unwrap_or_else(|| panic!("edge {source}->{target} missing"));

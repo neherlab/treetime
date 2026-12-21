@@ -1,18 +1,28 @@
 #[cfg(test)]
 mod tests {
   use crate::alphabet::alphabet::{Alphabet, AlphabetName};
+  use crate::branch_lengths::branch_lengths_or_zero;
+  use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::partition::marginal::reconstruction::SparseReconstruction;
   use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
   use crate::partition::marginal::sparse::reroot::reroot_sparse;
   use crate::partition::storage::sparse::{SparseEdgeObs, SparseNodeObs, SparseNodeState};
+  use crate::progress::NoopProgress;
+  use crate::reroot::date_free::{LengthsAdvice, reroot_date_free};
+  use crate::reroot::params::RerootSpec;
   use crate::seq::mutation::Sub;
-  use crate::test_utils::{deletion, find_edge_key, find_node_key_by_name, sparse_edge_obs};
+  use crate::test_utils::{
+    deletion, find_edge_key, find_node_key_by_name, make_nonuniform_gtr, run_sparse_marginal_with_newick,
+    sparse_edge_obs,
+  };
   use eyre::Report;
   use helpers::c;
   use itertools::Itertools;
+  use rstest::rstest;
   use treetime_graph::keymap;
   use treetime_graph::scope::Inheritance;
+  use treetime_utils::pretty_assert_abs_diff_eq;
 
   use pretty_assertions::assert_eq;
   use treetime_graph::reroot::{RerootResult, remove_stem_root};
@@ -71,6 +81,7 @@ mod tests {
         jc69(JC69Params::default())?,
         node_states,
       )],
+      &graph,
       &changes,
     )?
     .remove(0);
@@ -88,6 +99,33 @@ mod tests {
       vec![r_key, a_key, b_key].into_iter().sorted().collect_vec(),
       recon.node_states.keys().collect_vec()
     );
+    Ok(())
+  }
+
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::into_a_clade_without_data("((A:0.1,B:0.1)X:0.1,C:0.1)R;", ">A\nN\n>B\nN\n>C\nA\n")]
+  #[case::observed_below_gaps("(A:0.2,((B:0.01,C:0.01)Y:0.01,D:0.01)Z:0.01,E:0.01)R;", ">A\nAAA\n>B\nAGA\n>C\nA-A\n>D\nA-A\n>E\nA-A\n")]
+  #[case::away_from_a_gapped_root(  "(A:0.1,B:0.1,C:0.1)R;",         ">A\nAAA\n>B\nA-A\n>C\nA-A\n")]
+  #[trace]
+  fn test_sparse_reroot_keeps_log_lh(#[case] tree: &str, #[case] data: &str) -> Result<(), Report> {
+    let model = make_nonuniform_gtr()?;
+    let (expected, reconstruction) = run_sparse_marginal_with_newick(tree, data, &model)?;
+    let mut parsed = nwk_read(tree.as_bytes())?;
+    let key = find_node_key_by_name(&parsed.graph, &parsed.names, "A").expect("named node exists");
+    let changes = reroot_date_free(
+      &mut parsed.graph,
+      &mut parsed.branch_lengths,
+      &RerootSpec::Tips(vec![key]),
+      &|_| false,
+      LengthsAdvice::InitialBranchLengths,
+      &mut parsed.names,
+      &NoopProgress,
+    )?;
+    let rerooted = reroot_sparse(vec![reconstruction], &parsed.graph, &changes)?.remove(0);
+    let lengths = branch_lengths_or_zero(&parsed.branch_lengths);
+    let (_, actual) = rerooted.marginal_update(&parsed.graph, &lengths, &NoopCancel)?;
+    pretty_assert_abs_diff_eq!(expected, actual.value(), epsilon = 1e-12);
     Ok(())
   }
 

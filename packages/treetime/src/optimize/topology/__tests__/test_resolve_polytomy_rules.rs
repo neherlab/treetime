@@ -99,6 +99,7 @@ mod tests {
     use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
     use crate::partition::storage::sparse::{SparseNodeObs, SparseNodeState};
     use crate::seq::mutation::Sub;
+    use crate::test_utils::unchanged_edges;
     use crate::test_utils::{deletion, find_edge_key, sparse_edge_obs, sparse_topology_partition};
     use treetime_graph::graph::Graph;
     use treetime_graph::key_map::EdgeMap;
@@ -168,7 +169,7 @@ mod tests {
           obs_nodes.insert(node.key(), SparseNodeObs::empty(&alphabet));
           node_states.insert(node.key(), SparseNodeState::leaf(&root_sequence));
         }
-        let mut obs_edges = keymap! {};
+        let mut obs_edges = unchanged_edges(&graph);
         for edge in edges {
           let edge_key = find_edge_key(&graph, &names, edge.source, edge.target).unwrap();
           let indels = edge.deletion_start.map_or(vec![], |start| {

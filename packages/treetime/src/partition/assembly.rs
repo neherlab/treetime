@@ -1,5 +1,5 @@
 use crate::partition::resolve::{PartitionLayout, partition_label};
-use crate::seq::indel::{InDel, InDelKind, SplitFrom, compose_indels, sort_indels};
+use crate::seq::indel::{InDel, InDelKind, SplitFrom};
 use crate::seq::mutation::{Mutation, MutationTrack, Sub, combine_edge_mutations};
 use crate::seq::sink::AmbiguousSites;
 use crate::{make_internal_error, make_internal_report};
@@ -175,6 +175,18 @@ impl AlignmentLayout {
     Ok(assembled)
   }
 
+  pub(crate) fn split_substitutions(&self, substitutions: Vec<Sub>) -> Result<Vec<Vec<Sub>>, Report> {
+    let AlignmentColumns::Split(split) = &self.columns else {
+      return Ok(vec![substitutions]);
+    };
+    let mut pieces = vec![vec![]; split.partitions.len()];
+    for sub in substitutions {
+      let site = split.sites[sub.pos()];
+      pieces[site.partition].push(Sub::new(sub.reff(), site.local, sub.qry())?);
+    }
+    Ok(pieces)
+  }
+
   pub fn assemble_indels(&self, indels: &[Vec<InDel>]) -> Result<Vec<InDel>, Report> {
     self.check_count(indels.len(), "indel lists")?;
     for (partition, pieces) in indels.iter().enumerate() {
@@ -222,12 +234,29 @@ impl AlignmentLayout {
     )
   }
 
-  pub fn compose_indels(&self, parent: &[Vec<InDel>], child: &[Vec<InDel>]) -> Result<Vec<Vec<InDel>>, Report> {
-    let mut parent = self.assemble_indels(parent)?;
-    let mut child = self.assemble_indels(child)?;
-    sort_indels(&mut parent);
-    sort_indels(&mut child);
-    self.split_indels(&compose_indels(&parent, &child))
+  pub(crate) fn assemble_ranges(&self, ranges: &[&[(usize, usize)]]) -> Result<Vec<(usize, usize)>, Report> {
+    self.check_count(ranges.len(), "observation ranges")?;
+    if self.is_whole() {
+      return Ok(ranges[0].to_vec());
+    }
+    let mut runs: Vec<(usize, usize)> = Vec::new();
+    let streams = ranges.iter().enumerate().map(|(member, ranges)| {
+      ranges
+        .iter()
+        .flat_map(|&(start, end)| start..end)
+        .map(move |pos| self.column(member, pos))
+    });
+    for column in streams.kmerge_by(|a, b| a.as_ref().ok() < b.as_ref().ok()) {
+      let pos = column?;
+      if let Some((_, end)) = runs.last_mut()
+        && *end == pos
+      {
+        *end += 1;
+      } else {
+        runs.push((pos, pos + 1));
+      }
+    }
+    Ok(runs)
   }
 
   pub fn split_indels(&self, indels: &[InDel]) -> Result<Vec<Vec<InDel>>, Report> {

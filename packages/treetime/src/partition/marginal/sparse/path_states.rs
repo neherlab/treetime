@@ -13,7 +13,6 @@ use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_primitives::{AsciiChar, AsciiTable, Seq};
-use treetime_utils::cast::u32_to_usize;
 use treetime_utils::interval::range_difference::range_difference;
 use treetime_utils::interval::range_union::range_union;
 
@@ -366,7 +365,7 @@ fn claim<'s>(
 struct BlockCounts {
   n_states: usize,
   index: AsciiTable<u8>,
-  cumulative: Vec<u32>,
+  cumulative: Vec<usize>,
 }
 
 impl BlockCounts {
@@ -382,8 +381,8 @@ impl BlockCounts {
         .and_then(|index| u8::try_from(index).ok())
         .unwrap_or(u8::MAX)
     });
-    let mut cumulative = vec![0_u32; n_states];
-    let mut running = vec![0_u32; n_states];
+    let mut cumulative = vec![0_usize; n_states];
+    let mut running = vec![0_usize; n_states];
     for block in sequence.as_slice().chunks(Self::BLOCK) {
       for &c in block {
         if let Some(count) = running.get_mut(usize::from(index[c])) {
@@ -424,7 +423,7 @@ impl BlockCounts {
           .iter()
           .zip(&self.cumulative[high..high + n]),
       ) {
-        *count += u32_to_usize(above - below);
+        *count += above - below;
       }
     }
     for &(start, end) in ranges {

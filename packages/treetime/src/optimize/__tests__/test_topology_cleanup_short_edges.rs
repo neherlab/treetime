@@ -37,7 +37,7 @@ mod tests {
     use super::*;
     use crate::optimize::__tests__::test_topology_cleanup::tests::helpers::{empty_sparse_recon, populate_test_nodes};
     use crate::partition::set::PartitionSet;
-    use crate::test_utils::{deletion, find_edge_key, fitch_edge_obs, sparse_edge_obs};
+    use crate::test_utils::{deletion, find_edge_key, sparse_edge_obs};
     use treetime_graph::graph::Graph;
     use treetime_graph::key_map::EdgeMap;
     use treetime_graph::node_names::NodeNames;
@@ -65,10 +65,6 @@ mod tests {
         let mut reconstruction = empty_sparse_recon()?;
         populate_test_nodes(&mut reconstruction, &graph);
         for edge in graph.get_edges() {
-          reconstruction
-            .partition
-            .obs_edges
-            .insert(edge.key(), fitch_edge_obs(vec![]));
           reconstruction.edges.estimates.insert(edge.key(), vec![]);
         }
         let short_edge = find_edge_key(&graph, &names, "root", "P").unwrap();

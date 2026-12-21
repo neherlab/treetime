@@ -1,8 +1,10 @@
 use crate::optimize::topology::new_node_obs::insert_new_node_obs;
 use crate::partition::assembly::AlignmentGroup;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
-use crate::partition::marginal::sparse::alignment_indels::{assembled_edge_indels, store_edge_indels};
-use crate::seq::indel::{InDel, compose_indels, sort_indels};
+use crate::partition::marginal::sparse::alignment_indels::{
+  assembled_edge_indels, chain_into_child, store_edge_indels,
+};
+use crate::seq::indel::InDel;
 use crate::seq::mutation::Sub;
 use eyre::Report;
 use itertools::{Itertools, izip};
@@ -157,9 +159,8 @@ pub(crate) fn hoist_reverting_child(
       .get(child_edge_key)
       .map_or(Vec::new(), |e| e.fitch_subs().to_vec());
 
-    let sub_split = split_subs(&parent_subs, &child_subs)?;
-
     total_parent_subs += parent_subs.len();
+    let sub_split = split_subs(parent_subs, &child_subs);
     total_hoisted_subs += sub_split.hoisted.len();
 
     splits.push(sub_split);
@@ -196,12 +197,11 @@ pub(crate) fn hoist_reverting_child(
   for (SparseReconstruction { partition, edges, .. }, split) in sparse.iter_mut().zip(splits) {
     let estimates = &mut edges.estimates;
     if let (Some(parent_estimate), Some(child_estimate)) =
-      (estimates.remove(parent_edge_key), estimates.remove(child_edge_key))
+      (estimates.remove(parent_edge_key), estimates.get(child_edge_key))
     {
-      let estimate_split = split_subs(&parent_estimate, &child_estimate)?;
+      let estimate_split = split_subs(parent_estimate, child_estimate);
       estimates.insert(un_edge_key, estimate_split.hoisted);
       estimates.insert(parent_edge_key, estimate_split.kept);
-      estimates.insert(child_edge_key, estimate_split.composed);
     }
 
     let un_edge = partition.obs_edges.entry(un_edge_key).or_default();
@@ -210,13 +210,18 @@ pub(crate) fn hoist_reverting_child(
     let nv_edge = partition.obs_edges.entry(parent_edge_key).or_default();
     nv_edge.set_fitch_subs(split.kept);
 
-    let nc_edge = partition.obs_edges.entry(child_edge_key).or_default();
-    nc_edge.set_fitch_subs(split.composed);
+    edges.forward.remove(parent_edge_key);
   }
   for (alignment, split) in izip!(alignments, indel_splits) {
     store_edge_indels(alignment, sparse, un_edge_key, &split.hoisted)?;
     store_edge_indels(alignment, sparse, parent_edge_key, &split.kept)?;
-    store_edge_indels(alignment, sparse, child_edge_key, &split.composed)?;
+    chain_into_child(
+      alignment,
+      sparse,
+      parent_edge_key,
+      child_edge_key,
+      graph.get_target_node_key(child_edge_key)?,
+    )?;
   }
   let child_keys = [
     graph.get_target_node_key(parent_edge_key)?,
@@ -227,67 +232,16 @@ pub(crate) fn hoist_reverting_child(
   Ok(n_key)
 }
 
-fn split_subs(parent_subs: &[Sub], child_subs: &[Sub]) -> Result<SubSplit, Report> {
-  debug_assert!(
-    parent_subs.is_sorted_by(|a, b| a.pos() < b.pos()),
-    "parent_subs not sorted by unique position"
-  );
-  debug_assert!(
-    child_subs.is_sorted_by(|a, b| a.pos() < b.pos()),
-    "child_subs not sorted by unique position"
-  );
-
-  let mut hoisted = Vec::new();
-  let mut kept = Vec::new();
-  let mut composed = Vec::new();
-  let mut pi = 0;
-  let mut ci = 0;
-
-  while pi < parent_subs.len() && ci < child_subs.len() {
-    let ps = &parent_subs[pi];
-    let cs = &child_subs[ci];
-    match ps.pos().cmp(&cs.pos()) {
-      Ordering::Less => {
-        hoisted.push(ps.clone());
-        pi += 1;
-      },
-      Ordering::Greater => {
-        composed.push(cs.clone());
-        ci += 1;
-      },
-      Ordering::Equal => {
-        debug_assert_eq!(
-          ps.qry(),
-          cs.reff(),
-          "Substitution chain broken at position {}: parent produces {} but child expects {}",
-          ps.pos(),
-          ps.qry(),
-          cs.reff()
-        );
-        kept.push(ps.clone());
-        if ps.reff() != cs.qry() {
-          composed.push(Sub::new(ps.reff(), ps.pos(), cs.qry())?);
-        }
-        pi += 1;
-        ci += 1;
-      },
-    }
-  }
-
-  hoisted.extend_from_slice(&parent_subs[pi..]);
-  composed.extend_from_slice(&child_subs[ci..]);
-
-  Ok(SubSplit {
-    hoisted,
-    kept,
-    composed,
-  })
+fn split_subs(parent_subs: Vec<Sub>, child_subs: &[Sub]) -> SubSplit {
+  let (kept, hoisted) = parent_subs
+    .into_iter()
+    .partition(|sub| child_subs.binary_search_by_key(&sub.pos(), Sub::pos).is_ok());
+  SubSplit { hoisted, kept }
 }
 
 struct SubSplit {
   hoisted: Vec<Sub>,
   kept: Vec<Sub>,
-  composed: Vec<Sub>,
 }
 
 fn count_reversions(parent_subs: &[Sub], child_subs: &[Sub]) -> usize {
@@ -323,21 +277,14 @@ fn count_reversions(parent_subs: &[Sub], child_subs: &[Sub]) -> usize {
 
 fn split_indels(parent_indels: &[InDel], child_indels: &[InDel]) -> IndelSplit {
   if indels_interact(parent_indels, child_indels) {
-    let mut parent = parent_indels.to_vec();
-    let mut child = child_indels.to_vec();
-    sort_indels(&mut parent);
-    sort_indels(&mut child);
-    let composed = compose_indels(&parent, &child);
     IndelSplit {
       hoisted: Vec::new(),
-      kept: parent,
-      composed,
+      kept: parent_indels.to_vec(),
     }
   } else {
     IndelSplit {
       hoisted: parent_indels.to_vec(),
       kept: Vec::new(),
-      composed: child_indels.to_vec(),
     }
   }
 }
@@ -357,5 +304,4 @@ fn ranges_overlap_or_adjacent((a_lo, a_hi): (usize, usize), (b_lo, b_hi): (usize
 struct IndelSplit {
   hoisted: Vec<InDel>,
   kept: Vec<InDel>,
-  composed: Vec<InDel>,
 }

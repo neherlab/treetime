@@ -2,7 +2,7 @@
 use crate::cancel::Cancel;
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::reconstruct::{apply_edge_events, mark_unknown};
-use crate::partition::storage::sparse::{SparseEdgeObs, SparseNodeState};
+use crate::partition::storage::sparse::SparseNodeState;
 use eyre::Report;
 use std::sync::Arc;
 use treetime_graph::key_map::NodeMap;
@@ -56,12 +56,14 @@ pub(crate) fn fitch_sequence(
   if path.is_empty() {
     return Ok(base);
   }
-  let no_events = SparseEdgeObs::default();
   let sequence = path.iter().rev().try_fold((*base).clone(), |sequence, &(key, edge)| {
     if !partition.obs_nodes.contains_key(key) {
       return Err(make_internal_report!("Node {key} has no sequence observation"));
     }
-    let edge_obs = partition.obs_edges.get(edge).unwrap_or(&no_events);
+    let edge_obs = partition
+      .obs_edges
+      .get(edge)
+      .ok_or_else(|| make_internal_report!("Edge {edge} carries sites but has no observation"))?;
     Ok::<_, Report>(apply_edge_events(sequence, edge_obs, &partition.alphabet))
   })?;
   if is_leaf(key) {

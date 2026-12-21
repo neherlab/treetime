@@ -21,7 +21,7 @@ pub(super) mod tests {
   use crate::partition::marginal::shared::update::MarginalEdges;
   use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
   use crate::partition::set::PartitionSet;
-  use crate::partition::storage::sparse::{SparseEdgeObs, SparseNodeObs, SparseNodeState};
+  use crate::partition::storage::sparse::{SparseNodeObs, SparseNodeState};
   use crate::progress::NoopProgress;
   use crate::seq::mutation::Sub;
   use crate::test_utils::leaf_seq_inputs;
@@ -346,12 +346,6 @@ pub(super) mod tests {
 
     let mut partition = empty_sparse_recon()?;
     populate_test_nodes(&mut partition, &graph);
-    for edge in graph.get_edges() {
-      partition
-        .partition
-        .obs_edges
-        .insert(edge.key(), SparseEdgeObs::default());
-    }
     let reconstruction = PartitionSet::Sparse(vec![partition]);
 
     let mut names_tt_8 = names.clone();
@@ -683,6 +677,7 @@ pub(super) mod tests {
 
   pub(crate) mod helpers {
     use super::*;
+    use crate::test_utils::unchanged_edges;
     use treetime_graph::keymap;
 
     fn c(b: u8) -> AsciiChar {
@@ -713,6 +708,7 @@ pub(super) mod tests {
     }
 
     pub(crate) fn populate_test_nodes(recon: &mut SparseReconstruction, graph: &Graph) {
+      recon.partition.obs_edges = unchanged_edges(graph);
       let ref_seq: treetime_primitives::Seq = std::iter::repeat_with(|| c(b'A'))
         .take(recon.partition.length)
         .collect();

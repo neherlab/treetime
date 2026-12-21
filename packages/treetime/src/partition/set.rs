@@ -174,10 +174,10 @@ impl PartitionSet {
     })
   }
 
-  pub(crate) fn apply_reroot(self, changes: &RerootResult) -> Result<Self, Report> {
+  pub(crate) fn apply_reroot(self, graph: &Graph, changes: &RerootResult) -> Result<Self, Report> {
     Ok(match self {
       Self::Dense(partitions) => Self::Dense(partitions.into_iter().map(DenseReconstruction::reseeded).collect()),
-      Self::Sparse(partitions) => Self::Sparse(reroot_sparse(partitions, changes)?),
+      Self::Sparse(partitions) => Self::Sparse(reroot_sparse(partitions, graph, changes)?),
     })
   }
 

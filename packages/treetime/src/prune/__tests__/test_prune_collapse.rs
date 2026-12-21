@@ -188,6 +188,7 @@ mod tests {
       impute_missing_data: false,
       inheritance: Inheritance::ALL,
     };
+    populate_test_nodes(&mut partition, &graph);
 
     partition.obs_edges.insert(
       root_internal_edge_key,
@@ -268,6 +269,7 @@ mod tests {
       impute_missing_data: false,
       inheritance: Inheritance::ALL,
     };
+    populate_test_nodes(&mut partition, &graph);
 
     partition.obs_edges.insert(
       root_internal_edge_key,
@@ -331,6 +333,7 @@ mod tests {
       impute_missing_data: false,
       inheritance: Inheritance::ALL,
     };
+    populate_test_nodes(&mut partition, &graph);
 
     partition.obs_edges.insert(
       root_internal_edge_key,
@@ -392,6 +395,7 @@ mod tests {
       impute_missing_data: false,
       inheritance: Inheritance::ALL,
     };
+    populate_test_nodes(&mut partition1, &graph);
     partition1.obs_edges.insert(
       root_internal_edge_key,
       fitch_edge_obs(vec![Sub::new(c(b'A'), 0_usize, c(b'T'))?]),
@@ -414,6 +418,7 @@ mod tests {
       impute_missing_data: false,
       inheritance: Inheritance::ALL,
     };
+    populate_test_nodes(&mut partition2, &graph);
     partition2.obs_edges.insert(
       root_internal_edge_key,
       fitch_edge_obs(vec![
@@ -773,6 +778,7 @@ mod tests {
       inheritance: Inheritance::ALL,
     };
 
+    populate_test_nodes(&mut partition, &graph);
     let parent_indel = deletion((10, 15), [c(b'A'), c(b'C'), c(b'G'), c(b'T'), c(b'A')].as_slice());
     let child_indel = insertion((20, 23), [c(b'G'), c(b'G'), c(b'C')].as_slice());
 

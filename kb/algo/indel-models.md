@@ -6,7 +6,7 @@ This page covers only the algorithm implemented in v1.
 
 ## Poisson Indel Contribution
 
-Adds a Poisson indel log-likelihood term to per-edge branch length optimization. For $k$ observed indel events on a branch of length $t$ with global rate $\mu$: $\ell(t) = k \ln(\mu t) - \mu t - \ln(k!)$. Derivatives $k/t - \mu$ and $-k/t^2$ enter the Newton step alongside substitution derivatives. The rate $\hat{\mu} = \sum_e k_e / \sum_e t_e$ is estimated from the tree at each optimization round.
+Adds a Poisson indel log-likelihood term to per-edge branch length optimization. For $k$ observed indel events on a branch of length $t$ with global rate $\mu$: $\ell(t) = k \ln(\mu t) - \mu t - \ln(k!)$. Derivatives $k/t - \mu$ and $-k/t^2$ enter the Newton step alongside substitution derivatives. The rate $\hat{\mu} = \sum_e k_e / \sum_e t_e$ is estimated from the input tree when the optimization loop starts. A topology change updates the counts, not the rate estimate. Scaling the branch lengths when normalizing partition rates also rescales the indel rates.
 
 v1: [`packages/treetime/src/optimize/indel.rs`](../../packages/treetime/src/optimize/indel.rs).
 
@@ -18,7 +18,7 @@ This is a v1-only feature. See the indel models report ([kb/reports/indel-models
 
 ## Indel Composition on Consecutive Edges
 
-Substitution models are <a id="gloss-use-1"></a>continuous-time Markov chains <sup>[1](#gloss-1)</sup> (CTMCs) on a finite state space (the alphabet). The transition probability matrix $P(t) = e^{Qt}$ satisfies the <a id="gloss-use-2"></a>semigroup property <sup>[2](#gloss-2)</sup> $P(t+s) = P(t) \cdot P(s)$. This is what makes substitution composition on consecutive edges exact: the net effect of two edges equals the combined transition. `fn compose_substitutions()` ([packages/treetime/src/seq/mutation.rs#L72](../../packages/treetime/src/seq/mutation.rs#L72)) implements this with chaining (A->G + G->T = A->T) and cancellation (A->G + G->A = no change).
+Substitution models are <a id="gloss-use-1"></a>continuous-time Markov chains <sup>[1](#gloss-1)</sup> (CTMCs) on a finite state space (the alphabet). The transition probability matrix $P(t) = e^{Qt}$ satisfies the <a id="gloss-use-2"></a>semigroup property <sup>[2](#gloss-2)</sup> $P(t+s) = P(t) \cdot P(s)$. This is what makes substitution composition on consecutive edges exact: the net effect of two edges equals the combined transition. `fn compose_substitutions()` ([packages/treetime/src/seq/mutation.rs](../../packages/treetime/src/seq/mutation.rs)) implements this with chaining (A->G + G->T = A->T) and cancellation (A->G + G->A = no change).
 
 The semigroup property does not extend to indel processes. The state space for indel models is the set of all possible sequences (infinite and variable-length), making the matrix exponential intractable. The <a id="gloss-use-3"></a>TKF91 <sup>[3](#gloss-3)</sup> model (<a id="cite-1"></a>[Thorne et al. 1991](https://doi.org/10.1007/BF02193625) [[1](#ref-1)]) is the only indel model with an exact closed-form solution, restricted to single-residue indels. Multi-residue indel models (TKF92 <a id="cite-2"></a>[Thorne et al. 1992](https://doi.org/10.1007/BF00163848) [[2](#ref-2)], the general geometric indel model, the <a id="gloss-use-4"></a>Poisson Indel Process <sup>[4](#gloss-4)</sup> <a id="cite-3"></a>[Bouchard-Cote and Jordan 2013](https://www.pnas.org/doi/full/10.1073/pnas.1220450110) [[3](#ref-3)]) require approximations: pair HMMs, transducer composition, or ODE-based approaches (<a id="cite-4"></a>[Holmes 2020](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7768254/) [[4](#ref-4)]; <a id="cite-5"></a>[Redelings et al. 2024](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11385596/) [[5](#ref-5)]).
 
@@ -26,104 +26,21 @@ The key difference from substitutions: indel composition is not a simple positio
 
 For treetime's purposes, the indel representation is simpler than the general theoretical case because indels are stored as alignment-coordinate ranges (positions do not shift), the Fitch parsimony pass already resolved which positions are gapped vs present, and composition only needs to merge the observed indel annotations, not compute transition probabilities. Treetime's indel composition is a bookkeeping operation on alignment coordinates, not a probabilistic inference step.
 
-Implemented in `fn compose_indels()` ([packages/treetime/src/seq/indel.rs](../../packages/treetime/src/seq/indel.rs)).
+### Composition in alignment coordinates
 
-### Data model
+For each alignment, `fn compose_edge_edits()` in [packages/treetime/src/partition/marginal/sparse/alignment_indels.rs](../../packages/treetime/src/partition/marginal/sparse/alignment_indels.rs) merges two ordered streams of changes. It takes the initial state from the first change at each column and the final state from the last change there. An unchanged state needs no edit.
 
-`struct InDel` ([packages/treetime/src/seq/indel.rs#L6](../../packages/treetime/src/seq/indel.rs#L6)):
+| Initial | Intermediate | Final | Edit on the merged edge |
+| --- | --- | --- | --- |
+| A | Gap | T | Substitute A with T |
+| A | Gap | A | None |
+| Gap | A | Gap | None |
+| Gap | A | T | Insert T |
+| A | T | Gap | Delete A |
 
-- `range: (usize, usize)` - half-open position range `[start, end)` in the alignment
-- `seq: Seq` - the nucleotide content occupying that range (length = `end - start`)
-- `deletion: bool` - `true`: parent has `seq` at this range, child has gaps. `false` (insertion): parent has gaps, child has `seq`
+After a collapse or reversion hoist, an unobserved child site inherits the parent state. Adjacent deletions form a single run. Adjacent insertions from separate events keep their boundaries. Splitting a run across partitions keeps the identity of the event in the alignment. See [partition-assembly.md](partition-assembly.md#pieces-split-from-a-composed-indel-the-identity-of-the-indel).
 
-### Composition cases
-
-For two indels on consecutive edges (parent edge first, child edge second):
-
-**Case 1: overlapping deletions (same range)**
-
-```
-node A:    ACGTAC    root
-node B:    A--TAC    edge A-B: del (1,3) seq="CG"
-node C:    A---AC    edge B-C: del (1,4) seq="CGT"  <-- seq is WRONG
-expected:  del (1,4) seq="CGT"    from node A (actual pre-deletion content)
-```
-
-**Case 2: adjacent deletions (abutting)**
-
-```
-node A:    ACGTCG    root
-node B:    A--TCG    edge A-B: del (1,3) seq="CG"
-node C:    A----G    edge B-C: del (3,5) seq="TC"
-expected:  del (1,5) seq="CGTC"
-```
-
-**Case 3: overlapping insertions (same range)**
-
-```
-node A:    A---AC    root (gaps at 1..4)
-node B:    ATTTAC    edge A-B: ins (1,4) seq="TTT"
-node C:    AGGGAC    edge B-C: ins (1,4) seq="GGG"
-expected:  ins (1,4) seq="GGG"    child sequence wins
-```
-
-**Case 4: deletion then insertion (same range, cancellation)**
-
-```
-node A:    ACGTAC    root
-node B:    A---AC    edge A-B: del (1,4) seq="CGT"
-node C:    ACGTAC    edge B-C: ins (1,4) seq="CGT"
-expected:  (empty)                indels cancel
-```
-
-**Case 5: deletion then insertion (same range, different content)**
-
-```
-node A:    ACGTAC    root
-node B:    A---AC    edge A-B: del (1,4) seq="CGT"
-node C:    ATTTAC    edge B-C: ins (1,4) seq="TTT"
-expected:  del (1,4) seq="CGT"  + ins (1,4) seq="TTT"
-```
-
-**Case 6: partially overlapping deletions**
-
-```
-node A:    ACGTAC    root
-node B:    A--TAC    edge A-B: del (1,3) seq="CG"
-node C:    A----C    edge B-C: del (2,5) seq="TAC"  <-- seq is unreliable in overlap region
-expected:  del (1,5) seq="CGAC"   assembled from parent prefix + parent overlap + child suffix
-```
-
-The ideal result using node A's ground-truth content would be `seq="CGTA"`, but the composition algorithm has no access to the ancestor sequence. It assembles the merged seq from available data: parent's seq for the prefix and overlap region, child's seq for the non-overlapping suffix. The Fitch pass uses `range_difference()` to exclude already-gapped positions, so overlapping deletions on consecutive Fitch edges are unreachable. This case arises only from multi-step composition where intermediate seq fields are correct from prior composition steps.
-
-**Case 7: non-overlapping (no interaction)**
-
-```
-node A:    ACGTACGT    root
-node B:    A--TACGT    edge A-B: del (1,3) seq="CG"
-node C:    A--TAC-T    edge B-C: del (6,7) seq="G"
-expected:  del (1,3) seq="CG"  + del (6,7) seq="G"
-```
-
-### Composition rules summary
-
-| Case | Parent edge    | Child edge     | Result                                        |
-| ---- | -------------- | -------------- | --------------------------------------------- |
-| 1    | del at range R | del at range R | one del at R with parent's seq                |
-| 2    | del + del      | (adjacent)     | merge into one del spanning both ranges       |
-| 3    | ins at range R | ins at range R | one ins at R with child's seq                 |
-| 4    | del at range R | ins at R, same | cancel (no net indel)                         |
-| 5    | del at range R | ins at R, diff | keep both (del + ins, no replacement variant) |
-| 6    | del at range R | del at range S | decompose overlap, merge sub-ranges           |
-| 7    | any at range R | any at range S | no interaction, both pass through             |
-
-Cases 1, 2, and 7 are expected to dominate in phylogenetic data. Cases 4 and 5 require an indel event to be immediately undone on the next branch, which is biologically unusual. Case 6 requires two indel events at similar but not identical positions on adjacent branches.
-
-### Implementation
-
-- `fn compose_indels(parent: &[InDel], child: &[InDel]) -> Vec<InDel>` in [packages/treetime/src/seq/indel.rs](../../packages/treetime/src/seq/indel.rs), following the merge-sort pattern of `fn compose_substitutions()`
-- `fn composed_edge_pieces()` in [packages/treetime/src/partition/marginal/sparse/alignment_indels.rs](../../packages/treetime/src/partition/marginal/sparse/alignment_indels.rs) composes the indels of two edges of a sparse reconstruction per alignment file: it assembles the indels of the partitions of the file, composes them in file coordinates, and splits the result back to the partitions ([kb/algo/partition-assembly.md](partition-assembly.md))
-- Call sites: edge collapse (`packages/treetime/src/optimize/topology/collapse.rs`), edge merges (`fn merge_edge_pair()`) and reroot (`packages/treetime/src/partition/marginal/sparse/reroot.rs`)
+Counting net annotations can give a different Poisson statistic from counting all original events. The choice of statistic remains open in [kb/issues/M-optimize-indel-event-count-after-composition.md](../issues/M-optimize-indel-event-count-after-composition.md).
 
 ## Glossary
 

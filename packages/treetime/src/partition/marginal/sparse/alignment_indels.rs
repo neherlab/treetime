@@ -1,11 +1,15 @@
 use crate::partition::assembly::{AlignmentGroup, alignment_groups};
 use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::storage::sparse::SparseEdgeObs;
-use crate::seq::indel::InDel;
+use crate::seq::indel::{InDel, InDelKind, sort_indels};
+use crate::seq::mutation::Sub;
 use eyre::Report;
-use itertools::{Itertools, izip};
+use itertools::{EitherOrBoth, Itertools, izip};
 use treetime_graph::edge::GraphEdgeKey;
+use treetime_graph::node::GraphNodeKey;
 use treetime_graph::reroot::EdgeMergeInfo;
+use treetime_primitives::{AsciiChar, Seq};
+use treetime_utils::interval::range::range_contains;
 
 pub(crate) fn assembled_edge_indels(
   group: &AlignmentGroup,
@@ -50,36 +54,187 @@ pub(crate) fn merge_edge_pair(
   groups: &[AlignmentGroup],
   merge: &EdgeMergeInfo,
 ) -> Result<(), Report> {
-  let pieces: Vec<_> = groups
-    .iter()
-    .map(|group| composed_edge_pieces(group, partitions, merge.parent_edge_key, merge.child_edge_key))
-    .try_collect()?;
-  for SparseReconstruction { partition, .. } in partitions.iter_mut() {
-    let parent_edge = partition.obs_edges.remove(merge.parent_edge_key).unwrap_or_default();
-    let child_edge = partition.obs_edges.remove(merge.child_edge_key).unwrap_or_default();
-    let mut merged_edge = SparseEdgeObs::default();
-    merged_edge.set_fitch_subs(parent_edge.chain_fitch_subs(child_edge.fitch_subs())?);
-    partition.obs_edges.insert(merge.merged_edge_key, merged_edge);
-  }
-  for (group, pieces) in izip!(groups, pieces) {
-    store_edge_pieces(group, partitions, merge.merged_edge_key, pieces);
+  for group in groups {
+    let merged = compose_edges(
+      group,
+      partitions,
+      merge.parent_edge_key,
+      merge.child_edge_key,
+      &[],
+      Source::Fitch,
+    )?;
+    for (&index, edge) in izip!(&group.partitions, merged) {
+      let edges = &mut partitions[index].partition.obs_edges;
+      edges.remove(merge.parent_edge_key);
+      edges.remove(merge.child_edge_key);
+      edges.insert(merge.merged_edge_key, edge);
+    }
   }
   Ok(())
 }
 
-pub(crate) fn composed_edge_pieces(
+pub(crate) fn chain_into_child(
+  group: &AlignmentGroup,
+  partitions: &mut [SparseReconstruction],
+  parent: GraphEdgeKey,
+  child: GraphEdgeKey,
+  target: GraphNodeKey,
+) -> Result<(), Report> {
+  let members = group.members(partitions);
+  let unknown = group.layout.assemble_ranges(
+    &members
+      .iter()
+      .map(|part| part.partition.obs_nodes[&target].unknown.as_slice())
+      .collect_vec(),
+  )?;
+  let merged = compose_edges(group, partitions, parent, child, &unknown, Source::Fitch)?;
+  let estimated = members
+    .iter()
+    .all(|part| part.edges.estimates.contains_key(parent) && part.edges.estimates.contains_key(child));
+  if estimated {
+    let estimates = compose_edges(group, partitions, parent, child, &unknown, Source::Marginal)?;
+    for (&index, estimate) in izip!(&group.partitions, estimates) {
+      let (subs, _) = estimate.into_parts();
+      let edges = &mut partitions[index].edges;
+      edges.estimates.insert(child, subs);
+    }
+  }
+  for (&index, edge) in izip!(&group.partitions, merged) {
+    let part = &mut partitions[index];
+    if !estimated {
+      part.edges.estimates.remove(child);
+      part.edges.forward.remove(child);
+    }
+    part.partition.obs_edges.insert(child, edge);
+  }
+  Ok(())
+}
+
+#[derive(Clone, Copy)]
+enum Source {
+  Fitch,
+  Marginal,
+}
+
+fn compose_edges(
   group: &AlignmentGroup,
   partitions: &[SparseReconstruction],
-  parent_edge_key: GraphEdgeKey,
-  child_edge_key: GraphEdgeKey,
-) -> Result<Vec<Vec<InDel>>, Report> {
-  group.layout.compose_indels(
-    &edge_pieces(group, partitions, parent_edge_key),
-    &edge_pieces(group, partitions, child_edge_key),
+  parent: GraphEdgeKey,
+  child: GraphEdgeKey,
+  unknown: &[(usize, usize)],
+  source: Source,
+) -> Result<Vec<SparseEdgeObs>, Report> {
+  let assemble = |key| -> Result<SparseEdgeObs, Report> {
+    let empty = SparseEdgeObs::default();
+    let (subs, indels): (Vec<_>, Vec<_>) = group
+      .partitions
+      .iter()
+      .map(|&index| {
+        let part = &partitions[index];
+        match source {
+          Source::Fitch => {
+            let obs = part.partition.obs_edges.get(key).unwrap_or(&empty);
+            (obs.fitch_subs().to_vec(), obs.indels.clone())
+          },
+          Source::Marginal => (
+            part.edges.estimates[&key].clone(),
+            part.partition.obs_edges[&key].indels.clone(),
+          ),
+        }
+      })
+      .unzip();
+    let mut indels = group.layout.assemble_indels(&indels)?;
+    sort_indels(&mut indels);
+    Ok(SparseEdgeObs::new(group.layout.assemble_substitutions(&subs)?, indels))
+  };
+  let merged = compose_edge_edits(&assemble(parent)?, &assemble(child)?, unknown)?;
+  let (subs, indels) = merged.into_parts();
+  Ok(
+    izip!(
+      group.layout.split_substitutions(subs)?,
+      group.layout.split_indels(&indels)?
+    )
+    .map(|(subs, indels)| SparseEdgeObs::new(subs, indels))
+    .collect(),
   )
 }
 
-pub(crate) fn store_edge_pieces(
+pub(crate) fn compose_edge_edits(
+  parent: &SparseEdgeObs,
+  child: &SparseEdgeObs,
+  unknown: &[(usize, usize)],
+) -> Result<SparseEdgeObs, Report> {
+  let mut merged = SparseEdgeObs::default();
+  let mut subs = vec![];
+  let mut last_insertion = None;
+  for edits in changes(parent).merge_join_by(changes(child), |a, b| a.pos.cmp(&b.pos)) {
+    let edit = match edits {
+      EitherOrBoth::Left(edit) | EitherOrBoth::Right(edit) => edit,
+      EitherOrBoth::Both(first, last) => Change { to: last.to, ..first },
+    };
+    let Change {
+      pos,
+      from,
+      to,
+      insertion,
+    } = edit;
+    if from == to || range_contains(unknown, pos) {
+      continue;
+    }
+    let (kind, state) = match (from, to) {
+      (Some(a), Some(b)) => {
+        subs.push(Sub::new(a, pos, b)?);
+        continue;
+      },
+      (Some(a), None) => (InDelKind::Deletion, a),
+      (None, Some(b)) => (InDelKind::Insertion, b),
+      (None, None) => continue,
+    };
+    match merged.indels.last_mut() {
+      Some(last) if last.kind == kind && last.range.1 == pos && insertion == last_insertion => {
+        last.range.1 += 1;
+        last.seq.push(state);
+      },
+      _ => merged.indels.push(InDel {
+        range: (pos, pos + 1),
+        seq: Seq::from_iter([state]),
+        kind,
+        split_from: None,
+      }),
+    }
+    last_insertion = insertion;
+  }
+  merged.set_fitch_subs(subs);
+  Ok(merged)
+}
+
+struct Change {
+  pos: usize,
+  from: Option<AsciiChar>,
+  to: Option<AsciiChar>,
+  insertion: Option<usize>,
+}
+
+fn changes(edge: &SparseEdgeObs) -> impl Iterator<Item = Change> {
+  let subs = edge.fitch_subs().iter().map(|sub| Change {
+    pos: sub.pos(),
+    from: Some(sub.reff()),
+    to: Some(sub.qry()),
+    insertion: None,
+  });
+  let gaps = edge.indels.iter().flat_map(|indel| {
+    let deletion = indel.is_deletion();
+    indel.seq.iter().enumerate().map(move |(offset, &state)| Change {
+      pos: indel.range.0 + offset,
+      from: deletion.then_some(state),
+      to: (!deletion).then_some(state),
+      insertion: (!deletion).then_some(indel.range.0),
+    })
+  });
+  subs.merge_by(gaps, |a, b| a.pos < b.pos)
+}
+
+fn store_edge_pieces(
   group: &AlignmentGroup,
   partitions: &mut [SparseReconstruction],
   edge_key: GraphEdgeKey,
