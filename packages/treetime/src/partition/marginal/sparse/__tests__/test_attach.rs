@@ -7,6 +7,7 @@ mod tests {
   use crate::optimize::likelihood::evaluate_partitions_log_lh_only;
   use crate::optimize::topology::regraft::regraft_in_partitions;
   use crate::partition::marginal::reconstruction::SparseReconstruction;
+  use crate::partition::marginal::sparse::alignment_indels::sparse_alignment_groups;
   use crate::partition::marginal::sparse::attach::{
     AttachLengths, KeyedMessage, KeyedSiteTable, edge_event_ranges, outside_message,
   };
@@ -458,7 +459,8 @@ mod tests {
           continue;
         }
         let (mut graph, mut moved, mut local) = (tree.graph.clone(), lengths.clone(), parts.clone());
-        regraft_in_partitions(&mut graph, &mut local, &mut moved, pruned, &regraft)?;
+        let groups = sparse_alignment_groups(&local)?;
+    regraft_in_partitions(&mut graph, &mut local, &groups, &mut moved, pruned, &regraft)?;
         for (original, repaired) in izip!(&parts, &local) {
           for (key, obs) in &repaired.partition.obs_nodes {
             if graph.is_leaf(key) {
@@ -520,7 +522,8 @@ mod tests {
       .find(|regraft| regraft.edge == target)
       .ok_or_else(|| make_report!("C is not a place"))?;
     let (mut graph, mut moved, mut local) = (tree.graph.clone(), lengths, parts);
-    regraft_in_partitions(&mut graph, &mut local, &mut moved, pruned, &regraft)?;
+    let groups = sparse_alignment_groups(&local)?;
+    regraft_in_partitions(&mut graph, &mut local, &groups, &mut moved, pruned, &regraft)?;
 
     let deletion_of_the_site_with_data = vec![deletion((2, 3), Seq::try_from_str("A")?)];
     assert_eq!(

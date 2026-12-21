@@ -1,7 +1,11 @@
 use crate::branch_lengths::branch_lengths_or_zero;
 use crate::cancel::Cancel;
 use crate::optimize::params::RegraftSettings;
+use crate::partition::assembly::AlignmentGroup;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
+use crate::partition::marginal::sparse::alignment_indels::{
+  assembled_edge_indels, sparse_alignment_groups, store_edge_indels,
+};
 use crate::partition::marginal::sparse::attach::edge_event_ranges;
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::{PathStates, states_at};
@@ -81,10 +85,15 @@ pub(crate) fn regraft_moves_in_partitions(
   moves: &[RegraftMove],
 ) -> Result<BTreeSet<GraphEdgeKey>, Report> {
   let mut changed = BTreeSet::new();
+  if moves.is_empty() {
+    return Ok(changed);
+  }
+  let groups = sparse_alignment_groups(sparse)?;
   for regraft_move in moves {
     changed.extend(regraft_in_partitions(
       graph,
       sparse,
+      &groups,
       branch_lengths,
       regraft_move.pruned,
       &regraft_move.regraft,
@@ -96,6 +105,7 @@ pub(crate) fn regraft_moves_in_partitions(
 pub(crate) fn regraft_in_partitions(
   graph: &mut Graph,
   sparse: &mut [SparseReconstruction],
+  groups: &[AlignmentGroup],
   branch_lengths: &mut EdgeMap<f64>,
   pruned: GraphEdgeKey,
   regraft: &Regraft,
@@ -109,6 +119,31 @@ pub(crate) fn regraft_in_partitions(
 
   apply_regraft(graph, branch_lengths, pruned, regraft)?;
   let rewrite = Rewrite::new(graph, &region)?;
+  let mut boundaries = Vec::new();
+  for group in groups {
+    for &edge in &rewrite.edges {
+      let has_pieces =
+        group.partitions.iter().any(|&index| {
+          sparse[index].partition.obs_edges.get(edge).is_some_and(|obs| {
+            obs.indels.len() > 1 || obs.indels.first().is_some_and(|indel| indel.split_from.is_some())
+          })
+        });
+      if has_pieces {
+        let previous = assembled_edge_indels(group, sparse, edge)?;
+        let starts = previous
+          .iter()
+          .filter(|event| !event.is_deletion())
+          .sorted_by_key(|event| event.range)
+          .tuple_windows()
+          .filter(|(left, right)| touches(left, right))
+          .map(|(_, right)| right.range.0)
+          .collect_vec();
+        if !starts.is_empty() {
+          boundaries.push((group, edge, starts));
+        }
+      }
+    }
+  }
   for (part, before) in izip!(sparse.iter_mut(), &before) {
     if !part.node_states.contains_key(rewrite.moved) {
       part.node_states.insert(rewrite.moved, SparseNodeState::default());
@@ -117,7 +152,16 @@ pub(crate) fn regraft_in_partitions(
     rewrite.edge_events(graph, &mut part.partition, before, &states)?;
     for &edge in &rewrite.edges {
       part.edges.estimates.remove(edge);
+      part.edges.forward.remove(edge);
     }
+  }
+  for (group, edge, starts) in boundaries {
+    let indels = assembled_edge_indels(group, sparse, edge)?;
+    let events = indels
+      .into_iter()
+      .flat_map(|indel| split_insertions(indel, &starts))
+      .collect_vec();
+    store_edge_indels(group, sparse, edge, &events)?;
   }
   Ok(rewrite.edges)
 }
@@ -321,7 +365,11 @@ impl Rewrite {
     let below = children(graph, node)?;
     let obs = &partition.obs_nodes;
     let child_non_chars = below.iter().map(|&(child, _)| &obs[&child].non_char).collect_vec();
-    let child_gaps = below.iter().map(|&(child, _)| &obs[&child].gaps).collect_vec();
+    let observed_gaps = below
+      .iter()
+      .map(|&(child, _)| range_difference(&obs[&child].gaps, &obs[&child].unknown))
+      .collect_vec();
+    let child_gaps = observed_gaps.iter().collect_vec();
     let ranges = compute_node_ranges(&child_non_chars, &child_gaps);
     let consensus_gaps = range_difference(&ranges.non_char, &ranges.unknown);
     let child_states = below
@@ -479,18 +527,24 @@ fn touches(before: &InDel, after: &InDel) -> bool {
   before.range.1 == after.range.0
 }
 
+fn split_insertions(indel: InDel, starts: &[usize]) -> Vec<InDel> {
+  let (start, end) = indel.range;
+  let first = starts.partition_point(|&pos| pos <= start);
+  if indel.is_deletion() || starts.get(first).is_none_or(|&pos| pos >= end) {
+    return vec![indel];
+  }
+  std::iter::once(start)
+    .chain(starts[first..].iter().copied().take_while(|&pos| pos < end))
+    .chain([end])
+    .tuple_windows()
+    .map(|range| slice_indel(&indel, range))
+    .collect()
+}
+
 fn outside(indel: &InDel, candidates: &[(usize, usize)]) -> Vec<InDel> {
   range_difference(&[indel.range], candidates)
     .into_iter()
-    .map(|(start, end)| InDel {
-      range: (start, end),
-      seq: indel.seq[start - indel.range.0..end - indel.range.0]
-        .iter()
-        .copied()
-        .collect(),
-      kind: indel.kind,
-      split_from: None,
-    })
+    .map(|range| slice_indel(indel, range))
     .collect()
 }
 
@@ -499,4 +553,13 @@ fn children(graph: &Graph, node: GraphNodeKey) -> Result<Vec<(GraphNodeKey, Grap
     .get_node(node)
     .ok_or_else(|| make_internal_report!("Node {node} is not in the graph"))?;
   Ok(graph.children_keys_of(node).collect())
+}
+
+fn slice_indel(indel: &InDel, (start, end): (usize, usize)) -> InDel {
+  InDel {
+    range: (start, end),
+    seq: (&indel.seq[start - indel.range.0..end - indel.range.0]).into(),
+    kind: indel.kind,
+    split_from: None,
+  }
 }

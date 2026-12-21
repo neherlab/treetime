@@ -310,6 +310,51 @@ mod tests {
   }
 
   #[test]
+  fn test_regraft_does_not_convert_an_inherited_gap_into_an_observation() -> Result<(), Report> {
+    let records = [
+      ("S", "ANA"),
+      ("G", "A-A"),
+      ("T", "ANA"),
+      ("U", "AAA"),
+      ("V", "AAA"),
+      ("W", "AAA"),
+    ];
+    let mut case = SplitCase::new(
+      "((S:0.02,G:0.02)P:0.01,(T:0.02,U:0.02)Q:0.1,V:0.01,W:0.01)root;",
+      &records,
+    )?;
+    for side in case.sides_mut() {
+      side.regraft("S", "T")?;
+    }
+    assert_eq!(vec![del(1, 2, "A")], alignment_indels(&case.whole, "root", "G")?);
+    assert_eq!(Vec::<InDel>::new(), alignment_indels(&case.whole, "Q", "P")?);
+    assert_eq!(case.whole.snapshot()?, case.split.snapshot()?);
+    Ok(())
+  }
+
+  #[test]
+  fn test_regraft_keeps_separate_insertions_outside_the_move() -> Result<(), Report> {
+    let records = [
+      ("A", "ACG--CGTA"),
+      ("B", "ACG--CGTA"),
+      ("C", "ACG--CGTA"),
+      ("D", "ACG--CGTA"),
+      ("E", "ACGTACGTA"),
+      ("F", "ACG--CGTA"),
+    ];
+    let mut case = SplitCase::new("((A:0.1,B:0.1)X:0.1,(C:0.1,D:0.1,E:0.1)Q:0.1,F:0.1)root;", &records)?;
+    assert_eq!(vec![ins(3, 5, "TA")], alignment_indels(&case.whole, "Q", "E")?);
+    let separate = vec![ins(3, 4, "T"), ins(4, 5, "A")];
+    for side in case.sides_mut() {
+      side.store_composed("Q", "E", &separate)?;
+      side.regraft("B", "C")?;
+    }
+    assert_eq!(separate, alignment_indels(&case.whole, "Q", "E")?);
+    assert_eq!(case.whole.snapshot()?, case.split.snapshot()?);
+    Ok(())
+  }
+
+  #[test]
   fn test_regraft_of_a_codon_split_alignment_keeps_the_events_of_the_unsplit_alignment() -> Result<(), Report> {
     let records = [
       ("A", "-CGTACGTA"),
@@ -523,9 +568,11 @@ mod tests {
           },
           log_lh: 0.0,
         };
+        let groups = sparse_alignment_groups(self.partitions.sparse_mut())?;
         regraft_in_partitions(
           &mut self.graph,
           self.partitions.sparse_mut(),
+          &groups,
           &mut lengths,
           pruned,
           &regraft,

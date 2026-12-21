@@ -2,14 +2,19 @@
 mod tests {
   use crate::branch_lengths::branch_lengths_or_zero;
   use crate::cancel::NoopCancel;
+  use crate::optimize::topology::collapse::collapse_edge;
+  use crate::optimize::topology::regraft::regraft_in_partitions;
   use crate::partition::history::History;
+  use crate::partition::marginal::sparse::alignment_indels::sparse_alignment_groups;
+  use crate::partition::marginal::sparse::attach::AttachLengths;
   use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
   use crate::partition::marginal::sparse::message::{combine_messages, group_specs};
+  use crate::partition::marginal::sparse::walk::Regraft;
   use crate::partition::storage::sparse::{PartialGroup, SparseSeqDistribution};
   use crate::seq::composition::Composition;
   use crate::seq::mutation::Sub;
   use crate::test_utils::{
-    NUC_ALPHABET, gen_alignment_with_indels, make_nonuniform_gtr, run_dense_marginal_with_newick,
+    NUC_ALPHABET, find_edge_key, gen_alignment_with_indels, make_nonuniform_gtr, run_dense_marginal_with_newick,
     run_sparse_marginal_with_newick,
   };
   use eyre::Report;
@@ -21,6 +26,49 @@ mod tests {
   use treetime_io::nwk::nwk_read;
   use treetime_primitives::Seq;
   use treetime_utils::pretty_assert_abs_diff_eq;
+
+  #[test]
+  fn test_regraft_and_collapse_count_a_replaced_site_once() -> Result<(), Report> {
+    let tree = "(((t9:0.01,t5:0.01)X:0.01,t8:0.01)Y:0.01,t10:0.01,t11:0.01)R;";
+    let data = ">t8\nAAAA\n>t5\nANTA\n>t9\nATAA\n>t10\nAAAA\n>t11\nA-AA\n";
+    let model = make_nonuniform_gtr()?;
+    let (_, mut sparse) = run_sparse_marginal_with_newick(tree, data, &model)?;
+    let mut parsed = nwk_read(tree.as_bytes())?;
+    let graph = &mut parsed.graph;
+    let edge = |a, b| find_edge_key(graph, &parsed.names, a, b).unwrap();
+    let pruned = edge("Y", "X");
+    let collapsed = edge("R", "Y");
+    let placement = Regraft {
+      edge: edge("R", "t11"),
+      radius: 1,
+      lengths: AttachLengths {
+        to_parent: 0.005,
+        to_child: 0.005,
+        to_subtree: 0.01,
+      },
+      log_lh: 0.0,
+    };
+    let mut lengths = branch_lengths_or_zero(&parsed.branch_lengths);
+    let parts = std::slice::from_mut(&mut sparse);
+    let groups = sparse_alignment_groups(parts)?;
+    regraft_in_partitions(graph, parts, &groups, &mut lengths, pruned, &placement)?;
+    let mut lengths = lengths.iter().map(|(edge, &length)| (edge, Some(length))).collect();
+    collapse_edge(graph, parts, &groups, collapsed, &mut lengths)?;
+    graph.build()?;
+    let new_edge = find_edge_key(graph, &parsed.names, "R", "X").unwrap();
+    let merged = &sparse.partition.obs_edges[&new_edge];
+    assert!(merged.indels.is_empty());
+    let bases = Seq::try_from_str("AT")?;
+    let expected = [Sub::new(bases[0], 1_usize, bases[1])?];
+    assert_eq!(expected.as_slice(), merged.fitch_subs());
+    let (sparse, actual) = sparse.marginal_update(graph, &branch_lengths_or_zero(&lengths), &NoopCancel)?;
+    let (expanded, grouped) = helpers::edge_pairs(graph, &sparse, 0)?;
+    assert_eq!(expanded, grouped);
+    let rebuilt = "((t9:0.01,t5:0.01)X:0.015,t8:0.02,t10:0.01,t11:0.01)R;";
+    let (expected, _) = run_dense_marginal_with_newick(rebuilt, data, &model)?;
+    pretty_assert_abs_diff_eq!(expected, actual.value(), epsilon = 1e-12);
+    Ok(())
+  }
 
   #[test]
   fn test_outside_profiles_cover_only_unlisted_missing_sites() {
@@ -268,7 +316,7 @@ mod tests {
       Ok((expected, actual))
     }
 
-    fn edge_pairs(
+    pub(super) fn edge_pairs(
       graph: &Graph,
       sparse: &SparseReconstruction,
       source: usize,
