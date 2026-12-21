@@ -58,23 +58,6 @@ impl Segment {
   }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, JsonSchema, Serialize, Deserialize)]
-#[schemars(rename_all = "kebab-case")]
-#[deser(rename_all = "kebab-case")]
-pub enum Strand {
-  Forward,
-  Reverse,
-}
-
-impl Strand {
-  pub const fn symbol(self) -> &'static str {
-    match self {
-      Self::Forward => "+",
-      Self::Reverse => "-",
-    }
-  }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
 #[schemars(rename_all = "kebab-case")]
 #[deser(rename_all = "kebab-case")]
@@ -154,14 +137,6 @@ pub enum GeneLinkKind {
   GeneRow,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
-#[schemars(rename_all = "kebab-case")]
-#[deser(rename_all = "kebab-case")]
-pub enum CdsOrigin {
-  CdsRows,
-  GeneRow,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
 #[deser(skip_serializing_optionals)]
 #[schemars(transform = skip_serializing_optionals)]
@@ -201,6 +176,14 @@ pub struct RejectedCds {
   pub fix: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
+#[schemars(rename_all = "kebab-case")]
+#[deser(rename_all = "kebab-case")]
+pub enum CdsOrigin {
+  CdsRows,
+  GeneRow,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
 #[deser(skip_serializing_optionals)]
 #[schemars(transform = skip_serializing_optionals)]
@@ -214,6 +197,23 @@ pub struct Gene {
   pub biotype: Option<String>,
   pub pseudo: bool,
   pub lines: Vec<usize>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, JsonSchema, Serialize, Deserialize)]
+#[schemars(rename_all = "kebab-case")]
+#[deser(rename_all = "kebab-case")]
+pub enum Strand {
+  Forward,
+  Reverse,
+}
+
+impl Strand {
+  pub const fn symbol(self) -> &'static str {
+    match self {
+      Self::Forward => "+",
+      Self::Reverse => "-",
+    }
+  }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]

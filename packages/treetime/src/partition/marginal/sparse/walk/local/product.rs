@@ -218,7 +218,7 @@ fn test_local_exclusion_recovers_underflow_and_zero_factors() {
     assert!((a - b).abs() < 1e-12);
   }
   let masked = full.without(std::iter::once(tiny.as_slice()));
-  assert_eq!(masked.as_slice(), &[0.0, 0.0, 1.0]);
+  assert_eq!(&[0.0, 0.0, 1.0], masked.as_slice());
   let mut balanced = Product::new(2);
   for _ in 0..500 {
     balanced.add(&[0.01, 0.01]);

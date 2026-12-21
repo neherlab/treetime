@@ -19,6 +19,116 @@ pub const VERYFASTTREE_ML_ACCURACY_MIN: usize = 1;
 pub const VERYFASTTREE_THREADS_LEVEL_MAX: usize = 4;
 pub const VERYFASTTREE_PARTITIONING_WINDOW_MIN: usize = 10;
 
+/// Parameters of the `veryfasttree` method. Each field left out takes its value from the preset.
+#[derive(Clone, Debug, Default, PartialEq, JsonSchema, Serialize, Deserialize)]
+#[schemars(deny_unknown_fields, transform = skip_serializing_optionals)]
+#[deser(default, deny_unknown_fields, skip_serializing_optionals)]
+pub struct VeryfasttreeArgs {
+  /// Named set of parameter values that supplies each field left out.
+  pub preset: Option<VeryfasttreePreset>,
+  /// Nucleotide substitution model.
+  pub model: Option<FasttreeModel>,
+  /// Rate variation across sites.
+  pub rates: Option<FasttreeRates>,
+  /// Floating-point precision of the search (`-double-precision`). Single precision sets the lower bound of
+  /// maximum-likelihood branch-length optimization to 5e-4 (5e-9 in double precision); `maximum_likelihood: off` keeps
+  /// minimum-evolution lengths, and `gamma` can rescale ML lengths afterwards.
+  pub precision: Option<VeryfasttreePrecision>,
+  /// Fixed GTR rates (`-gtrrates`). Implies the GTR model, and the frequencies then stay fixed at 0.25 unless
+  /// `gtr_frequencies` is given. Default: with the GTR model, VeryFastTree estimates the rates.
+  pub gtr_rates: Option<VeryfasttreeGtrRates>,
+  /// Fixed base frequencies (`-gtrfreq`). Implies the GTR model. Default: the frequencies are 0.25 with fixed
+  /// `gtr_rates`, and estimated with the GTR model alone. The parser of VeryFastTree 4.0.5 sums the first 4 GTR rates
+  /// in place of the frequencies and fails unless that sum is within 0.01 of 1, so the option works only together with
+  /// fixed GTR rates whose first 4 values sum to 1.
+  pub gtr_frequencies: Option<VeryfasttreeFrequencies>,
+  /// Neighbor joining.
+  pub neighbor_joining: Option<VeryfasttreeNeighborJoining>,
+  /// Weights of the joins (`-nj`, `-bionj`). Default: the weighting of VeryFastTree.
+  pub join_weighting: Option<VeryfasttreeJoinWeighting>,
+  /// Distances between sequences.
+  pub distance: Option<VeryfasttreeDistance>,
+  /// Pseudocount weight for sequences with little overlap (`-pseudo`). Default: 0.
+  #[schemars(range(min = 0.0))]
+  pub pseudocount_weight: Option<f64>,
+  /// Minimum-evolution NNI and SPR moves.
+  pub minimum_evolution: Option<VeryfasttreeMinimumEvolution>,
+  /// Do not skip the unchanged subtrees in the NNI moves (`-slownni`).
+  pub slow_nni: Option<bool>,
+  /// Maximum-likelihood NNI moves and branch lengths.
+  pub maximum_likelihood: Option<VeryfasttreeMaximumLikelihood>,
+  /// Parallelization mode of the archive with several threads (`-threads-mode`).
+  pub threads_mode: Option<VeryfasttreeThreadsMode>,
+  /// Degree of parallelization (`-threads-level`). Level 4 runs the SPR moves like level 3, because the archive leaves
+  /// out the parallel SPR pass of upstream, which never did its work. No effect with 1 thread. Default: 3.
+  #[schemars(range(min = 0, max = VERYFASTTREE_THREADS_LEVEL_MAX))]
+  pub threads_level: Option<usize>,
+  /// Partitioning tendency window of the threads (`-threads-ptw`). No effect with 1 thread. Default: 50.
+  #[schemars(range(min = VERYFASTTREE_PARTITIONING_WINDOW_MIN, max = LIBRARY_COUNT_MAX))]
+  pub partitioning_window: Option<usize>,
+  /// Implementation of the exponential function (`-fastexp`). Default: `libm-double`.
+  pub exp: Option<VeryfasttreeExp>,
+}
+
+impl ParamArgs for VeryfasttreeArgs {
+  type Params = VeryfasttreeParams;
+  type Preset = VeryfasttreePreset;
+
+  fn preset(&self) -> Option<VeryfasttreePreset> {
+    self.preset
+  }
+
+  fn preset_args(preset: VeryfasttreePreset) -> Self {
+    match preset {
+      VeryfasttreePreset::Default => Self::default(),
+    }
+  }
+
+  #[expect(
+    clippy::unneeded_field_pattern,
+    reason = "listing every field makes the compiler reject an argument field that the overlay leaves out"
+  )]
+  fn overlay(&self, params: VeryfasttreeParams) -> VeryfasttreeParams {
+    let Self {
+      preset: _,
+      model,
+      rates,
+      precision,
+      gtr_rates,
+      gtr_frequencies,
+      neighbor_joining,
+      join_weighting,
+      distance,
+      pseudocount_weight,
+      minimum_evolution,
+      slow_nni,
+      maximum_likelihood,
+      threads_mode,
+      threads_level,
+      partitioning_window,
+      exp,
+    } = *self;
+    VeryfasttreeParams {
+      model: model.unwrap_or(params.model),
+      rates: rates.unwrap_or(params.rates),
+      precision: precision.unwrap_or(params.precision),
+      gtr_rates: gtr_rates.or(params.gtr_rates),
+      gtr_frequencies: gtr_frequencies.or(params.gtr_frequencies),
+      neighbor_joining: neighbor_joining.unwrap_or(params.neighbor_joining),
+      join_weighting: join_weighting.or(params.join_weighting),
+      distance: distance.unwrap_or(params.distance),
+      pseudocount_weight: pseudocount_weight.or(params.pseudocount_weight),
+      minimum_evolution: minimum_evolution.unwrap_or(params.minimum_evolution),
+      slow_nni: slow_nni.unwrap_or(params.slow_nni),
+      maximum_likelihood: maximum_likelihood.unwrap_or(params.maximum_likelihood),
+      threads_mode: threads_mode.unwrap_or(params.threads_mode),
+      threads_level: threads_level.or(params.threads_level),
+      partitioning_window: partitioning_window.or(params.partitioning_window),
+      exp: exp.or(params.exp),
+    }
+  }
+}
+
 /// Settings of the `veryfasttree` method: the approximately-maximum-likelihood tree search of VeryFastTree, a parallel
 /// reimplementation of FastTree, without support values. Each field left out takes the default of VeryFastTree, which
 /// the field names.
@@ -138,116 +248,6 @@ impl VeryfasttreeParams {
       )
       .collect_vec(),
       outgroup: None,
-    }
-  }
-}
-
-/// Parameters of the `veryfasttree` method. Each field left out takes its value from the preset.
-#[derive(Clone, Debug, Default, PartialEq, JsonSchema, Serialize, Deserialize)]
-#[schemars(deny_unknown_fields, transform = skip_serializing_optionals)]
-#[deser(default, deny_unknown_fields, skip_serializing_optionals)]
-pub struct VeryfasttreeArgs {
-  /// Named set of parameter values that supplies each field left out.
-  pub preset: Option<VeryfasttreePreset>,
-  /// Nucleotide substitution model.
-  pub model: Option<FasttreeModel>,
-  /// Rate variation across sites.
-  pub rates: Option<FasttreeRates>,
-  /// Floating-point precision of the search (`-double-precision`). Single precision sets the lower bound of
-  /// maximum-likelihood branch-length optimization to 5e-4 (5e-9 in double precision); `maximum_likelihood: off` keeps
-  /// minimum-evolution lengths, and `gamma` can rescale ML lengths afterwards.
-  pub precision: Option<VeryfasttreePrecision>,
-  /// Fixed GTR rates (`-gtrrates`). Implies the GTR model, and the frequencies then stay fixed at 0.25 unless
-  /// `gtr_frequencies` is given. Default: with the GTR model, VeryFastTree estimates the rates.
-  pub gtr_rates: Option<VeryfasttreeGtrRates>,
-  /// Fixed base frequencies (`-gtrfreq`). Implies the GTR model. Default: the frequencies are 0.25 with fixed
-  /// `gtr_rates`, and estimated with the GTR model alone. The parser of VeryFastTree 4.0.5 sums the first 4 GTR rates
-  /// in place of the frequencies and fails unless that sum is within 0.01 of 1, so the option works only together with
-  /// fixed GTR rates whose first 4 values sum to 1.
-  pub gtr_frequencies: Option<VeryfasttreeFrequencies>,
-  /// Neighbor joining.
-  pub neighbor_joining: Option<VeryfasttreeNeighborJoining>,
-  /// Weights of the joins (`-nj`, `-bionj`). Default: the weighting of VeryFastTree.
-  pub join_weighting: Option<VeryfasttreeJoinWeighting>,
-  /// Distances between sequences.
-  pub distance: Option<VeryfasttreeDistance>,
-  /// Pseudocount weight for sequences with little overlap (`-pseudo`). Default: 0.
-  #[schemars(range(min = 0.0))]
-  pub pseudocount_weight: Option<f64>,
-  /// Minimum-evolution NNI and SPR moves.
-  pub minimum_evolution: Option<VeryfasttreeMinimumEvolution>,
-  /// Do not skip the unchanged subtrees in the NNI moves (`-slownni`).
-  pub slow_nni: Option<bool>,
-  /// Maximum-likelihood NNI moves and branch lengths.
-  pub maximum_likelihood: Option<VeryfasttreeMaximumLikelihood>,
-  /// Parallelization mode of the archive with several threads (`-threads-mode`).
-  pub threads_mode: Option<VeryfasttreeThreadsMode>,
-  /// Degree of parallelization (`-threads-level`). Level 4 runs the SPR moves like level 3, because the archive leaves
-  /// out the parallel SPR pass of upstream, which never did its work. No effect with 1 thread. Default: 3.
-  #[schemars(range(min = 0, max = VERYFASTTREE_THREADS_LEVEL_MAX))]
-  pub threads_level: Option<usize>,
-  /// Partitioning tendency window of the threads (`-threads-ptw`). No effect with 1 thread. Default: 50.
-  #[schemars(range(min = VERYFASTTREE_PARTITIONING_WINDOW_MIN, max = LIBRARY_COUNT_MAX))]
-  pub partitioning_window: Option<usize>,
-  /// Implementation of the exponential function (`-fastexp`). Default: `libm-double`.
-  pub exp: Option<VeryfasttreeExp>,
-}
-
-impl ParamArgs for VeryfasttreeArgs {
-  type Params = VeryfasttreeParams;
-  type Preset = VeryfasttreePreset;
-
-  fn preset(&self) -> Option<VeryfasttreePreset> {
-    self.preset
-  }
-
-  fn preset_args(preset: VeryfasttreePreset) -> Self {
-    match preset {
-      VeryfasttreePreset::Default => Self::default(),
-    }
-  }
-
-  #[expect(
-    clippy::unneeded_field_pattern,
-    reason = "listing every field makes the compiler reject an argument field that the overlay leaves out"
-  )]
-  fn overlay(&self, params: VeryfasttreeParams) -> VeryfasttreeParams {
-    let Self {
-      preset: _,
-      model,
-      rates,
-      precision,
-      gtr_rates,
-      gtr_frequencies,
-      neighbor_joining,
-      join_weighting,
-      distance,
-      pseudocount_weight,
-      minimum_evolution,
-      slow_nni,
-      maximum_likelihood,
-      threads_mode,
-      threads_level,
-      partitioning_window,
-      exp,
-    } = *self;
-    VeryfasttreeParams {
-      model: model.unwrap_or(params.model),
-      rates: rates.unwrap_or(params.rates),
-      precision: precision.unwrap_or(params.precision),
-      gtr_rates: gtr_rates.or(params.gtr_rates),
-      gtr_frequencies: gtr_frequencies.or(params.gtr_frequencies),
-      neighbor_joining: neighbor_joining.unwrap_or(params.neighbor_joining),
-      join_weighting: join_weighting.or(params.join_weighting),
-      distance: distance.unwrap_or(params.distance),
-      pseudocount_weight: pseudocount_weight.or(params.pseudocount_weight),
-      minimum_evolution: minimum_evolution.unwrap_or(params.minimum_evolution),
-      slow_nni: slow_nni.unwrap_or(params.slow_nni),
-      maximum_likelihood: maximum_likelihood.unwrap_or(params.maximum_likelihood),
-      threads_mode: threads_mode.unwrap_or(params.threads_mode),
-      threads_level: threads_level.or(params.threads_level),
-      partitioning_window: partitioning_window.or(params.partitioning_window),
-      exp: exp.or(params.exp),
     }
   }
 }

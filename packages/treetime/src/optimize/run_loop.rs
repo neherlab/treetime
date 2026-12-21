@@ -372,40 +372,6 @@ fn regraft_in_loop(
   Ok((partitions, true))
 }
 
-struct LoopState<'a> {
-  cancel: &'a dyn Cancel,
-  branch_lengths: EdgeMap<Option<f64>>,
-  names: NodeNames,
-  convergence: ConvergenceSummary,
-  indels: EdgeIndels,
-  phase: OptimizePhase,
-  ledger: MergeLedger,
-  trace: Vec<OptimizeTraceRow>,
-  history: TopologyHistory,
-}
-
-impl LoopState<'_> {
-  fn objective_indels(&self) -> &EdgeIndels {
-    match self.phase {
-      OptimizePhase::Regraft => &EdgeIndels::Excluded,
-      OptimizePhase::Final => &self.indels,
-    }
-  }
-
-  fn restore_best(&mut self, graph: &Graph, partitions: PartitionSet, dp: f64) -> Result<PartitionSet, Report> {
-    match mem::replace(&mut self.history, TopologyHistory::new(dp)).into_best() {
-      Some(best) if best.iteration() + 1 != self.trace.len() => best.restore(
-        graph,
-        partitions,
-        &mut self.branch_lengths,
-        &mut self.indels,
-        self.cancel,
-      ),
-      _ => Ok(partitions),
-    }
-  }
-}
-
 fn log_iteration_likelihood(iteration_number: usize, likelihood: &OptimizeTraceRow) {
   debug!(
     "Iteration {iteration_number}: likelihood {} (sequences: {}, indel: {}, rate: {})",
@@ -443,6 +409,40 @@ fn compute_iteration(
       },
     },
   })
+}
+
+struct LoopState<'a> {
+  cancel: &'a dyn Cancel,
+  branch_lengths: EdgeMap<Option<f64>>,
+  names: NodeNames,
+  convergence: ConvergenceSummary,
+  indels: EdgeIndels,
+  phase: OptimizePhase,
+  ledger: MergeLedger,
+  trace: Vec<OptimizeTraceRow>,
+  history: TopologyHistory,
+}
+
+impl LoopState<'_> {
+  fn objective_indels(&self) -> &EdgeIndels {
+    match self.phase {
+      OptimizePhase::Regraft => &EdgeIndels::Excluded,
+      OptimizePhase::Final => &self.indels,
+    }
+  }
+
+  fn restore_best(&mut self, graph: &Graph, partitions: PartitionSet, dp: f64) -> Result<PartitionSet, Report> {
+    match mem::replace(&mut self.history, TopologyHistory::new(dp)).into_best() {
+      Some(best) if best.iteration() + 1 != self.trace.len() => best.restore(
+        graph,
+        partitions,
+        &mut self.branch_lengths,
+        &mut self.indels,
+        self.cancel,
+      ),
+      _ => Ok(partitions),
+    }
+  }
 }
 
 struct OptimizeIteration {

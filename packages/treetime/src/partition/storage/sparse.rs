@@ -255,14 +255,6 @@ impl SparseSeqDistribution {
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct PartialGroup {
-  pub(crate) ranges: Arc<[(usize, usize)]>,
-  pub(crate) fixed: FixedProfiles,
-}
-
-type GroupIndex = Arc<[(usize, usize, usize)]>;
-
-#[derive(Clone, Debug, Default)]
 pub struct PartialGroups {
   groups: Vec<PartialGroup>,
   index: Option<GroupIndex>,
@@ -329,6 +321,14 @@ impl FromIterator<PartialGroup> for PartialGroups {
     }
   }
 }
+
+#[derive(Clone, Debug, Default)]
+pub struct PartialGroup {
+  pub(crate) ranges: Arc<[(usize, usize)]>,
+  pub(crate) fixed: FixedProfiles,
+}
+
+type GroupIndex = Arc<[(usize, usize, usize)]>;
 
 #[derive(Clone, Debug, Default)]
 pub struct FixedProfiles {

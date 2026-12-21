@@ -137,35 +137,7 @@ pub(crate) struct NameParts {
   pub(crate) codon: Part,
 }
 
-#[derive(Clone, Debug, Default)]
-pub(crate) enum Part {
-  #[default]
-  None,
-  Labels(Vec<PartLabel>),
-  Text(String),
-}
-
-#[derive(Clone, Debug)]
-pub(crate) struct PartLabel {
-  pub(crate) label: String,
-  pub(crate) noun: &'static str,
-}
-
 const MAX_NAMED_BLOCK: usize = 3;
-
-struct Block {
-  members: Vec<Value>,
-  part: Part,
-}
-
-impl Block {
-  fn one(value: Value, part: Part) -> Self {
-    Self {
-      members: vec![value],
-      part,
-    }
-  }
-}
 
 fn cds_without_sites(view: &CodingView, axis: &Axis<String>, selection: &Selection) -> Vec<usize> {
   let reached = match axis {
@@ -344,4 +316,32 @@ impl BlockLookup {
   fn codon(&self, key: &SiteKey) -> Option<usize> {
     self.codon.get(&key.on(AxisKind::Codon)).copied()
   }
+}
+
+struct Block {
+  members: Vec<Value>,
+  part: Part,
+}
+
+impl Block {
+  fn one(value: Value, part: Part) -> Self {
+    Self {
+      members: vec![value],
+      part,
+    }
+  }
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) enum Part {
+  #[default]
+  None,
+  Labels(Vec<PartLabel>),
+  Text(String),
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct PartLabel {
+  pub(crate) label: String,
+  pub(crate) noun: &'static str,
 }

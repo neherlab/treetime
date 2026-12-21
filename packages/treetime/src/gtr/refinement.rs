@@ -245,28 +245,6 @@ pub(crate) struct RateChoice {
   pub(crate) evaluations: usize,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum RateRangeEdge {
-  KeepStart,
-  LowerCostEnd,
-  Expand { center: f64 },
-}
-
-pub(crate) fn ln_rate_range(center: f64) -> SearchRange {
-  let center = if center.is_finite() && center > 0.0 {
-    center
-  } else {
-    UNIT_RATE
-  };
-  let half_width = RATE_RANGE_FACTOR.ln();
-  SearchRange {
-    lower: center.ln() - half_width,
-    upper: center.ln() + half_width,
-    step: RATE_STEP,
-    abs_tol: RATE_ABS_TOL,
-  }
-}
-
 fn choose_rate(
   start: f64,
   range_edge: RateRangeEdge,
@@ -289,6 +267,28 @@ fn choose_rate(
     },
     RateRangeEdge::Expand { center } => search_ln_rate(start, &ln_rate_range(center), cost)?,
   })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum RateRangeEdge {
+  KeepStart,
+  LowerCostEnd,
+  Expand { center: f64 },
+}
+
+pub(crate) fn ln_rate_range(center: f64) -> SearchRange {
+  let center = if center.is_finite() && center > 0.0 {
+    center
+  } else {
+    UNIT_RATE
+  };
+  let half_width = RATE_RANGE_FACTOR.ln();
+  SearchRange {
+    lower: center.ln() - half_width,
+    upper: center.ln() + half_width,
+    step: RATE_STEP,
+    abs_tol: RATE_ABS_TOL,
+  }
 }
 
 fn search_sqrt_rate(start: f64, cost: &impl Fn(f64) -> Result<f64, Report>) -> Result<SqrtRateSearch, Report> {

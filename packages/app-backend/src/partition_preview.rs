@@ -54,182 +54,6 @@ pub fn alignment_lengths(config: &Map<String, Value>, facts: Option<&InputFacts>
     .collect()
 }
 
-/// Partitions of the alignments, as a run resolves them from the alignment items, the run's model settings and the
-/// input files.
-#[derive(Clone, Debug, Default, JsonSchema, Serialize)]
-#[deser(skip_serializing_optionals)]
-#[schemars(transform = skip_serializing_optionals)]
-pub struct PartitionPreview {
-  /// One entry per alignment item, in the order of the alignment setting; empty when the settings cannot be read, an
-  /// annotation does not fit its alignment, or the preview is unavailable.
-  pub alignments: Vec<AlignmentPartitions>,
-  /// Groups of partitions that share model parameters, by the defaults or by `shared_params`.
-  pub share_groups: Vec<ShareGroupFacts>,
-  /// Warnings of the resolution, for example a CDS that owns no site.
-  pub warnings: Vec<RunWarning>,
-  /// The first error of the resolution; the run stops with it.
-  pub error: Option<PartitionError>,
-  /// Why the preview shows no partitions although the run makes them: the run takes them from a file that the check
-  /// does not read.
-  pub unavailable: Option<String>,
-}
-
-impl PartitionPreview {
-  pub(crate) fn failed(error: PartitionError) -> Self {
-    Self {
-      error: Some(error),
-      ..Self::default()
-    }
-  }
-}
-
-/// Partitions and site coverage of one alignment item.
-#[derive(Clone, Debug, JsonSchema, Serialize)]
-#[deser(skip_serializing_optionals)]
-#[schemars(transform = skip_serializing_optionals)]
-pub struct AlignmentPartitions {
-  /// Number of the alignment item: its position in the alignment setting, from 1.
-  pub alignment: usize,
-  /// Number of sites of the alignment.
-  pub length: usize,
-  /// Coding and non-coding sites, for an item with an annotation or a reading frame and partition rules.
-  pub coverage: Option<SiteCoverage>,
-  /// Partitions of the item, in run order; empty when the rules do not resolve.
-  pub partitions: Vec<PartitionFacts>,
-}
-
-/// Sites of an alignment by whether a CDS owns them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, JsonSchema, Serialize)]
-pub struct SiteCoverage {
-  /// Sites that a CDS owns, or that the reading frame codes.
-  pub coding: usize,
-  /// Sites outside every CDS.
-  pub noncoding: usize,
-}
-
-/// One partition of a run.
-#[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize)]
-#[deser(skip_serializing_optionals)]
-#[schemars(transform = skip_serializing_optionals)]
-pub struct PartitionFacts {
-  /// Number of the partition in the run, from 1.
-  pub number: usize,
-  /// Full name of the partition, which outputs and `shared_params` use; the number for a partition without a name.
-  pub name: String,
-  /// Number of the partition rule that made the partition, within its alignment item, from 1; absent for a whole
-  /// alignment and for the automatic `noncoding` partition.
-  pub rule: Option<usize>,
-  /// Name of that rule, when it has one.
-  pub rule_name: Option<String>,
-  /// Labels of the CDSs with sites in the partition.
-  pub cds: Vec<String>,
-  /// Mature peptides with sites in the partition.
-  pub peptides: Vec<PeptideFacts>,
-  /// Codon positions of the partition's codon block, from 1; absent for partitions without a codon block.
-  #[schemars(with = "Option<Vec<u8>>")]
-  pub codon_positions: Option<Vec<CodonPosition>>,
-  /// Number of sites of the partition.
-  pub sites: usize,
-  /// Number of variable sites of the partition among the tree's tips; present when the alignment and the tree were
-  /// read.
-  pub variable_sites: Option<usize>,
-  /// Number of the share group the partition belongs to, from 1, in the order of `share_groups`.
-  pub share_group: Option<usize>,
-  /// Sites of the partition as runs, which the site map draws as the partition's lane.
-  pub runs: Vec<SiteRun>,
-}
-
-/// A mature peptide of a CDS.
-#[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize)]
-pub struct PeptideFacts {
-  /// Label of the CDS.
-  pub cds: String,
-  /// Label of the peptide within the CDS.
-  pub peptide: String,
-}
-
-/// Sites from `start` to `end`, both included and numbered from 1, at every `step`-th site.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, JsonSchema, Serialize)]
-pub struct SiteRun {
-  /// First site.
-  pub start: usize,
-  /// Last site.
-  pub end: usize,
-  /// Distance between consecutive sites of the run: 1 for a contiguous range, 3 for one codon position of a CDS.
-  pub step: usize,
-}
-
-/// Partitions that share model parameters.
-#[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize)]
-pub struct ShareGroupFacts {
-  /// Number of the group, from 1.
-  pub number: usize,
-  /// Numbers of the member partitions.
-  pub partitions: Vec<usize>,
-  /// Parameters that the members share.
-  pub params: Vec<SharedParam>,
-  /// Why the members share them, for example `default: codon position 3 of alignment 'sc2'`.
-  pub reason: String,
-}
-
-/// An error of the partition settings, as the run reports it.
-#[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize)]
-#[deser(skip_serializing_optionals)]
-#[schemars(transform = skip_serializing_optionals)]
-pub struct PartitionError {
-  /// The error, as the CLI prints it.
-  pub message: String,
-  /// Keys of the settings the error concerns.
-  pub settings: Vec<String>,
-  /// Number of the alignment item the error concerns, from 1.
-  pub alignment: Option<usize>,
-  /// Number of the partition rule the error concerns, within its alignment item, from 1.
-  pub rule: Option<usize>,
-  /// Change of the `alignment` setting that resolves the error, when there is one.
-  pub fix: Option<CheckFix>,
-}
-
-impl PartitionError {
-  fn of(report: &Report) -> Self {
-    let ReportChain { message, causes } = ReportChain::of(report);
-    Self {
-      message: iter::once(message).chain(causes).join(": "),
-      settings: settings_of(report),
-      alignment: None,
-      rule: None,
-      fix: None,
-    }
-  }
-
-  fn resolved(report: &Report, config: &Map<String, Value>) -> Result<Self, Report> {
-    let Some(error) = report.downcast_ref::<ResolveError>() else {
-      return Ok(Self::of(report));
-    };
-    Ok(Self {
-      message: error.message.clone(),
-      settings: settings_of(&resolve_argument_error(Report::new(error.clone()))),
-      alignment: Some(error.alignment),
-      rule: error.rule,
-      fix: error
-        .fix
-        .as_ref()
-        .map(|fix| resolve_fix(config, error, fix))
-        .transpose()?,
-    })
-  }
-}
-
-fn settings_of(report: &Report) -> Vec<String> {
-  report
-    .downcast_ref::<ArgumentError>()
-    .map(|error| error.settings.clone())
-    .unwrap_or_default()
-}
-
-fn alignment_facts(facts: Option<&InputFacts>, number: usize) -> Option<&AlignmentFacts> {
-  facts?.alignments.iter().find(|alignment| alignment.number == number)
-}
-
 fn preview(
   config: &Map<String, Value>,
   facts: Option<&InputFacts>,
@@ -319,12 +143,136 @@ fn preview(
   }))
 }
 
+/// Partitions of the alignments, as a run resolves them from the alignment items, the run's model settings and the
+/// input files.
+#[derive(Clone, Debug, Default, JsonSchema, Serialize)]
+#[deser(skip_serializing_optionals)]
+#[schemars(transform = skip_serializing_optionals)]
+pub struct PartitionPreview {
+  /// One entry per alignment item, in the order of the alignment setting; empty when the settings cannot be read, an
+  /// annotation does not fit its alignment, or the preview is unavailable.
+  pub alignments: Vec<AlignmentPartitions>,
+  /// Groups of partitions that share model parameters, by the defaults or by `shared_params`.
+  pub share_groups: Vec<ShareGroupFacts>,
+  /// Warnings of the resolution, for example a CDS that owns no site.
+  pub warnings: Vec<RunWarning>,
+  /// The first error of the resolution; the run stops with it.
+  pub error: Option<PartitionError>,
+  /// Why the preview shows no partitions although the run makes them: the run takes them from a file that the check
+  /// does not read.
+  pub unavailable: Option<String>,
+}
+
+impl PartitionPreview {
+  pub(crate) fn failed(error: PartitionError) -> Self {
+    Self {
+      error: Some(error),
+      ..Self::default()
+    }
+  }
+}
+
+/// Partitions and site coverage of one alignment item.
+#[derive(Clone, Debug, JsonSchema, Serialize)]
+#[deser(skip_serializing_optionals)]
+#[schemars(transform = skip_serializing_optionals)]
+pub struct AlignmentPartitions {
+  /// Number of the alignment item: its position in the alignment setting, from 1.
+  pub alignment: usize,
+  /// Number of sites of the alignment.
+  pub length: usize,
+  /// Coding and non-coding sites, for an item with an annotation or a reading frame and partition rules.
+  pub coverage: Option<SiteCoverage>,
+  /// Partitions of the item, in run order; empty when the rules do not resolve.
+  pub partitions: Vec<PartitionFacts>,
+}
+
+/// Partitions that share model parameters.
+#[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize)]
+pub struct ShareGroupFacts {
+  /// Number of the group, from 1.
+  pub number: usize,
+  /// Numbers of the member partitions.
+  pub partitions: Vec<usize>,
+  /// Parameters that the members share.
+  pub params: Vec<SharedParam>,
+  /// Why the members share them, for example `default: codon position 3 of alignment 'sc2'`.
+  pub reason: String,
+}
+
+/// An error of the partition settings, as the run reports it.
+#[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize)]
+#[deser(skip_serializing_optionals)]
+#[schemars(transform = skip_serializing_optionals)]
+pub struct PartitionError {
+  /// The error, as the CLI prints it.
+  pub message: String,
+  /// Keys of the settings the error concerns.
+  pub settings: Vec<String>,
+  /// Number of the alignment item the error concerns, from 1.
+  pub alignment: Option<usize>,
+  /// Number of the partition rule the error concerns, within its alignment item, from 1.
+  pub rule: Option<usize>,
+  /// Change of the `alignment` setting that resolves the error, when there is one.
+  pub fix: Option<CheckFix>,
+}
+
+impl PartitionError {
+  fn of(report: &Report) -> Self {
+    let ReportChain { message, causes } = ReportChain::of(report);
+    Self {
+      message: iter::once(message).chain(causes).join(": "),
+      settings: settings_of(report),
+      alignment: None,
+      rule: None,
+      fix: None,
+    }
+  }
+
+  fn resolved(report: &Report, config: &Map<String, Value>) -> Result<Self, Report> {
+    let Some(error) = report.downcast_ref::<ResolveError>() else {
+      return Ok(Self::of(report));
+    };
+    Ok(Self {
+      message: error.message.clone(),
+      settings: settings_of(&resolve_argument_error(Report::new(error.clone()))),
+      alignment: Some(error.alignment),
+      rule: error.rule,
+      fix: error
+        .fix
+        .as_ref()
+        .map(|fix| resolve_fix(config, error, fix))
+        .transpose()?,
+    })
+  }
+}
+
+fn settings_of(report: &Report) -> Vec<String> {
+  report
+    .downcast_ref::<ArgumentError>()
+    .map(|error| error.settings.clone())
+    .unwrap_or_default()
+}
+
+fn alignment_facts(facts: Option<&InputFacts>, number: usize) -> Option<&AlignmentFacts> {
+  facts?.alignments.iter().find(|alignment| alignment.number == number)
+}
+
 fn coverage(view: &CodingView, length: usize) -> SiteCoverage {
   let coding = view.sites().iter().filter(|site| site.is_some()).count();
   SiteCoverage {
     coding,
     noncoding: length - coding,
   }
+}
+
+/// Sites of an alignment by whether a CDS owns them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, JsonSchema, Serialize)]
+pub struct SiteCoverage {
+  /// Sites that a CDS owns, or that the reading frame codes.
+  pub coding: usize,
+  /// Sites outside every CDS.
+  pub noncoding: usize,
 }
 
 fn partition_facts(
@@ -370,6 +318,47 @@ fn partition_facts(
   }
 }
 
+/// One partition of a run.
+#[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize)]
+#[deser(skip_serializing_optionals)]
+#[schemars(transform = skip_serializing_optionals)]
+pub struct PartitionFacts {
+  /// Number of the partition in the run, from 1.
+  pub number: usize,
+  /// Full name of the partition, which outputs and `shared_params` use; the number for a partition without a name.
+  pub name: String,
+  /// Number of the partition rule that made the partition, within its alignment item, from 1; absent for a whole
+  /// alignment and for the automatic `noncoding` partition.
+  pub rule: Option<usize>,
+  /// Name of that rule, when it has one.
+  pub rule_name: Option<String>,
+  /// Labels of the CDSs with sites in the partition.
+  pub cds: Vec<String>,
+  /// Mature peptides with sites in the partition.
+  pub peptides: Vec<PeptideFacts>,
+  /// Codon positions of the partition's codon block, from 1; absent for partitions without a codon block.
+  #[schemars(with = "Option<Vec<u8>>")]
+  pub codon_positions: Option<Vec<CodonPosition>>,
+  /// Number of sites of the partition.
+  pub sites: usize,
+  /// Number of variable sites of the partition among the tree's tips; present when the alignment and the tree were
+  /// read.
+  pub variable_sites: Option<usize>,
+  /// Number of the share group the partition belongs to, from 1, in the order of `share_groups`.
+  pub share_group: Option<usize>,
+  /// Sites of the partition as runs, which the site map draws as the partition's lane.
+  pub runs: Vec<SiteRun>,
+}
+
+/// A mature peptide of a CDS.
+#[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize)]
+pub struct PeptideFacts {
+  /// Label of the CDS.
+  pub cds: String,
+  /// Label of the peptide within the CDS.
+  pub peptide: String,
+}
+
 fn site_runs(columns: &[usize]) -> Vec<SiteRun> {
   let (ranges, short): (Vec<SiteRun>, Vec<SiteRun>) = spaced_runs(columns.iter().map(|column| column + 1).sorted(), 1)
     .into_iter()
@@ -403,6 +392,17 @@ fn spaced_runs(sites: impl IntoIterator<Item = usize>, step: usize) -> Vec<SiteR
     }
   }
   runs
+}
+
+/// Sites from `start` to `end`, both included and numbered from 1, at every `step`-th site.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, JsonSchema, Serialize)]
+pub struct SiteRun {
+  /// First site.
+  pub start: usize,
+  /// Last site.
+  pub end: usize,
+  /// Distance between consecutive sites of the run: 1 for a contiguous range, 3 for one codon position of a CDS.
+  pub step: usize,
 }
 
 fn resolve_fix(config: &Map<String, Value>, error: &ResolveError, fix: &ResolveFix) -> Result<CheckFix, Report> {

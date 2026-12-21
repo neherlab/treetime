@@ -64,8 +64,8 @@ fn test_resolved_history_inherits_across_long_unobserved_edges() -> Result<(), R
       }
     }
     if name == "A" {
-      assert_eq!(observed.as_str(), "NNR-N");
-      assert_eq!(calls.as_str(), "ACG-T");
+      assert_eq!("NNR-N", observed.as_str());
+      assert_eq!("ACG-T", calls.as_str());
     } else if !node.is_leaf() {
       assert_eq!(calls, observed);
     }
@@ -133,7 +133,7 @@ fn test_resolved_history_dense_oracle_with_parent_correction() -> Result<(), Rep
   let (expected_ll, dense) = run_dense_marginal_with_newick(tree, data, &model)?;
   treetime_utils::pretty_assert_abs_diff_eq!(ll, expected_ll, epsilon = 1e-8);
   let (differences, compared) = fitch_distance(&sparse, &schedule)?;
-  assert_eq!(differences, 1, "among {compared} comparable residues");
+  assert_eq!(1, differences, "among {compared} comparable residues");
   let mut oracle = NodeMap::<Seq>::new();
   for &key in schedule.preorder() {
     let mut seq = dense.partition.node_sequence(graph, &dense.node_states, true, key)?;
@@ -153,8 +153,8 @@ fn test_resolved_history_dense_oracle_with_parent_correction() -> Result<(), Rep
         &parsed.names[key]
       );
     } else {
-      assert_eq!(sparse.partition.root_sequence[0].to_string(), "A");
-      assert_eq!(seq[0].to_string(), "T");
+      assert_eq!("A", sparse.partition.root_sequence[0].to_string());
+      assert_eq!("T", seq[0].to_string());
     }
     let replayed = History::Marginal(&sparse).sequence(&schedule, key, true)?;
     assert_eq!(replayed, seq, "node {}", &parsed.names[key]);
@@ -173,7 +173,7 @@ fn test_resolved_history_output_modes_use_the_same_estimates() -> Result<(), Rep
     for report in [true, false] {
       DESCENDANT_SEQUENCES.set(0);
       let only = part.stream_sequences(graph, impute, SeqTrack::Nuc(1), false, report, None)?;
-      assert_eq!(DESCENDANT_SEQUENCES.get(), 0);
+      assert_eq!(0, DESCENDANT_SEQUENCES.get());
       for leaves in [true, false] {
         let mut sink = RecordingSeqSink::default();
         let both = part.stream_sequences(
@@ -223,7 +223,7 @@ fn test_resolved_history_fitch_replays_parent_before_restoring_observations() ->
   for &key in schedule.preorder() {
     let calls = history.sequence(&schedule, key, true)?;
     if &parsed.names[key] == "A" {
-      assert_eq!(calls.as_str(), "ACG-N");
+      assert_eq!("ACG-N", calls.as_str());
     }
     if let Some((parent, edge)) = graph.node_parent(key)? {
       let from = history.sequence(&schedule, parent, true)?;
@@ -235,7 +235,7 @@ fn test_resolved_history_fitch_replays_parent_before_restoring_observations() ->
   }
   for &key in schedule.preorder() {
     if &parsed.names[key] == "A" {
-      assert_eq!(history.sequence(&schedule, key, false)?.as_str(), "NNR-N");
+      assert_eq!("NNR-N", history.sequence(&schedule, key, false)?.as_str());
     }
     if &parsed.names[key] == "X" {
       assert!(history.sequence(&schedule, key, false)?.as_str().starts_with("AC"));
@@ -346,7 +346,7 @@ fn test_resolved_history_single_tip_has_no_edges() -> Result<(), Report> {
   let result =
     MarginalReconstruction::Sparse(part).stream_sequences(&graph, false, SeqTrack::Nuc(1), false, true, None)?;
   assert!(result.edge_mutations.is_empty());
-  assert_eq!(result.root_sequence.as_str(), "ACGT");
+  assert_eq!("ACGT", result.root_sequence.as_str());
   Ok(())
 }
 
@@ -392,7 +392,7 @@ fn test_resolved_history_split_observations_and_masked_edits() -> Result<(), Rep
     }
     fn emit(&mut self, item: SeqItem<'_>) -> Result<(), Report> {
       assert!(item.emitted);
-      assert_eq!(item.seq.as_str(), "CCCC");
+      assert_eq!("CCCC", item.seq.as_str());
       self.0 += 1;
       Ok(())
     }
@@ -442,18 +442,18 @@ fn test_resolved_history_split_observations_and_masked_edits() -> Result<(), Rep
         Some(SeqStream::new(&mut sink, &parsed.names)),
       )?;
       let only = stream_alignment_sequences(graph, group, &parts, options, None)?;
-      assert_eq!(sink.0, 1);
-      assert_eq!(DESCENDANT_SEQUENCES.get(), 0);
+      assert_eq!(1, sink.0);
+      assert_eq!(0, DESCENDANT_SEQUENCES.get());
       assert_eq!(result.edge_mutations, only.edge_mutations);
       let calls = &result.edge_mutations[&edge];
-      assert_eq!(result.edge_mutation_counts[&edge], 2);
+      assert_eq!(2, result.edge_mutation_counts[&edge]);
       if !impute {
         let labels = mutation_strings(calls.iter().map(|m| &m.event), PositionBase::One)?;
         if report_unknown {
-          assert_eq!(labels, ["C1R", "C2N", "C3N", "C4T"]);
+          assert_eq!(&["C1R", "C2N", "C3N", "C4T"], labels.as_slice());
           assert!(matches!(calls[1].event, MutationEvent::UnknownRun(_)));
         } else {
-          assert_eq!(labels, ["C1R", "C4T"]);
+          assert_eq!(&["C1R", "C4T"], labels.as_slice());
         }
       }
     }

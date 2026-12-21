@@ -17,6 +17,123 @@ pub const RAXML8_START_TREES_MIN: usize = 1;
 pub const RAXML8_START_TREES_MAX: usize = 1000;
 pub const RAXML8_MODEL_EPSILON_MIN: f64 = 1e-6;
 
+/// Parameters of the `raxml8` method. Each field left out takes its value from the preset.
+#[derive(Clone, Debug, Default, PartialEq, JsonSchema, Serialize, Deserialize)]
+#[schemars(deny_unknown_fields, transform = skip_serializing_optionals)]
+#[deser(default, deny_unknown_fields, skip_serializing_optionals)]
+pub struct Raxml8Args {
+  /// Named set of parameter values that supplies each field left out.
+  pub preset: Option<Raxml8Preset>,
+  /// Search algorithm (`-f`, `-y`, `-X`).
+  pub search: Option<Raxml8Search>,
+  /// Substitution model (`--JC69`, `--K80`, `--HKY85`; the GTR default needs no flag).
+  pub model: Option<Raxml8Model>,
+  /// Base frequencies (`X` suffix of the model).
+  pub frequencies: Option<Raxml8Frequencies>,
+  /// Optimizer of the substitution rates (`--no-bfgs`).
+  pub rate_optimizer: Option<Raxml8RateOptimizer>,
+  /// Rate variation across sites (`-m` with `-c`).
+  pub rates: Option<Raxml8Rates>,
+  /// Run the final optimization of the search (`-F` when off). In `rapid-hill-climbing`,
+  /// `rapid-hill-climbing-no-cutoff`, and `random-order`, CAT searches end with a GAMMA optimization stage unless
+  /// this is off; when off, the result is the best run's tree without branch lengths and without `outgroup`
+  /// orientation. `thorough-spr` and `experimental-e`/`experimental-f` have no CAT-to-GAMMA stage.
+  pub final_optimization: Option<bool>,
+  /// Rate heterogeneity of the CAT model (`-V` when off). Only the CAT rates accept it off.
+  pub rate_heterogeneity: Option<bool>,
+  /// Use the median of each category of the discrete GAMMA rates in place of the mean (`-u`).
+  pub gamma_median: Option<bool>,
+  /// A share of invariable sites (`I` suffix of the model). RAxML 8 lowers the model epsilon to 0.001 with it.
+  pub invariable_sites: Option<bool>,
+  /// Ascertainment bias correction, for alignments that contain only variable sites (`ASC_` prefix of the model with
+  /// `--asc-corr`).
+  pub ascertainment_bias: Option<Raxml8AscertainmentBias>,
+  /// Gain in log-likelihood below which RAxML 8 stops optimizing the model parameters (`-e`).
+  #[schemars(range(min = RAXML8_MODEL_EPSILON_MIN))]
+  pub model_epsilon: Option<f64>,
+  /// Start trees of the searches (`-d`, `-N`).
+  pub start_trees: Option<Raxml8StartTrees>,
+  /// Initial radius of the SPR moves (`-i`).
+  pub spr_radius: Option<Raxml8SprRadius>,
+  /// Stop the search when the Robinson-Foulds distance of two SPR cycles is below 1 percent (`-D`).
+  pub convergence_stop: Option<bool>,
+  /// Compress identical alignment columns into patterns (`-H` when off).
+  pub pattern_compression: Option<bool>,
+  /// Save memory for gappy alignments (`-U`). The generic WebAssembly kernels lack it, and it does not combine with
+  /// the GAMMA model with invariable sites.
+  pub save_memory: Option<bool>,
+  /// Sequences that consist entirely of undetermined values (`-O`). RAxML 8 rejects them by default; the default
+  /// here is `keep`.
+  pub undetermined_sequences: Option<Raxml8Undetermined>,
+  /// Samples that RAxML 8 draws the tree from (`-o`). Ignored by `experimental-e`, `experimental-f`, and when
+  /// `final_optimization` is off in `rapid-hill-climbing`, `rapid-hill-climbing-no-cutoff`, or `random-order`. Empty:
+  /// none.
+  pub outgroup: Option<Vec<String>>,
+}
+
+impl ParamArgs for Raxml8Args {
+  type Params = Raxml8Params;
+  type Preset = Raxml8Preset;
+
+  fn preset(&self) -> Option<Raxml8Preset> {
+    self.preset
+  }
+
+  fn preset_args(preset: Raxml8Preset) -> Self {
+    match preset {
+      Raxml8Preset::Default => Self::default(),
+    }
+  }
+
+  #[expect(
+    clippy::unneeded_field_pattern,
+    reason = "listing every field makes the compiler reject an argument field that the overlay leaves out"
+  )]
+  fn overlay(&self, params: Raxml8Params) -> Raxml8Params {
+    let Self {
+      preset: _,
+      search,
+      model,
+      frequencies,
+      rate_optimizer,
+      rates,
+      final_optimization,
+      rate_heterogeneity,
+      gamma_median,
+      invariable_sites,
+      ascertainment_bias,
+      model_epsilon,
+      start_trees,
+      spr_radius,
+      convergence_stop,
+      pattern_compression,
+      save_memory,
+      undetermined_sequences,
+      outgroup,
+    } = self.clone();
+    Raxml8Params {
+      search: search.unwrap_or(params.search),
+      model: model.unwrap_or(params.model),
+      frequencies: frequencies.unwrap_or(params.frequencies),
+      rate_optimizer: rate_optimizer.unwrap_or(params.rate_optimizer),
+      rates: rates.unwrap_or(params.rates),
+      final_optimization: final_optimization.unwrap_or(params.final_optimization),
+      rate_heterogeneity: rate_heterogeneity.unwrap_or(params.rate_heterogeneity),
+      gamma_median: gamma_median.unwrap_or(params.gamma_median),
+      invariable_sites: invariable_sites.unwrap_or(params.invariable_sites),
+      ascertainment_bias: ascertainment_bias.unwrap_or(params.ascertainment_bias),
+      model_epsilon: model_epsilon.unwrap_or(params.model_epsilon),
+      start_trees: start_trees.unwrap_or(params.start_trees),
+      spr_radius: spr_radius.unwrap_or(params.spr_radius),
+      convergence_stop: convergence_stop.unwrap_or(params.convergence_stop),
+      pattern_compression: pattern_compression.unwrap_or(params.pattern_compression),
+      save_memory: save_memory.unwrap_or(params.save_memory),
+      undetermined_sequences: undetermined_sequences.unwrap_or(params.undetermined_sequences),
+      outgroup: outgroup.unwrap_or(params.outgroup),
+    }
+  }
+}
+
 /// Settings of the `raxml8` method: the maximum-likelihood tree search of RAxML 8, with the defaults of `augur tree`
 /// and TreeTime 0.x.
 #[derive(Clone, Debug, PartialEq, SmartDefault, JsonSchema, Serialize, Deserialize)]
@@ -134,123 +251,6 @@ impl Raxml8Params {
       )
       .collect_vec(),
       outgroup: outgroup("-o", &self.outgroup),
-    }
-  }
-}
-
-/// Parameters of the `raxml8` method. Each field left out takes its value from the preset.
-#[derive(Clone, Debug, Default, PartialEq, JsonSchema, Serialize, Deserialize)]
-#[schemars(deny_unknown_fields, transform = skip_serializing_optionals)]
-#[deser(default, deny_unknown_fields, skip_serializing_optionals)]
-pub struct Raxml8Args {
-  /// Named set of parameter values that supplies each field left out.
-  pub preset: Option<Raxml8Preset>,
-  /// Search algorithm (`-f`, `-y`, `-X`).
-  pub search: Option<Raxml8Search>,
-  /// Substitution model (`--JC69`, `--K80`, `--HKY85`; the GTR default needs no flag).
-  pub model: Option<Raxml8Model>,
-  /// Base frequencies (`X` suffix of the model).
-  pub frequencies: Option<Raxml8Frequencies>,
-  /// Optimizer of the substitution rates (`--no-bfgs`).
-  pub rate_optimizer: Option<Raxml8RateOptimizer>,
-  /// Rate variation across sites (`-m` with `-c`).
-  pub rates: Option<Raxml8Rates>,
-  /// Run the final optimization of the search (`-F` when off). In `rapid-hill-climbing`,
-  /// `rapid-hill-climbing-no-cutoff`, and `random-order`, CAT searches end with a GAMMA optimization stage unless
-  /// this is off; when off, the result is the best run's tree without branch lengths and without `outgroup`
-  /// orientation. `thorough-spr` and `experimental-e`/`experimental-f` have no CAT-to-GAMMA stage.
-  pub final_optimization: Option<bool>,
-  /// Rate heterogeneity of the CAT model (`-V` when off). Only the CAT rates accept it off.
-  pub rate_heterogeneity: Option<bool>,
-  /// Use the median of each category of the discrete GAMMA rates in place of the mean (`-u`).
-  pub gamma_median: Option<bool>,
-  /// A share of invariable sites (`I` suffix of the model). RAxML 8 lowers the model epsilon to 0.001 with it.
-  pub invariable_sites: Option<bool>,
-  /// Ascertainment bias correction, for alignments that contain only variable sites (`ASC_` prefix of the model with
-  /// `--asc-corr`).
-  pub ascertainment_bias: Option<Raxml8AscertainmentBias>,
-  /// Gain in log-likelihood below which RAxML 8 stops optimizing the model parameters (`-e`).
-  #[schemars(range(min = RAXML8_MODEL_EPSILON_MIN))]
-  pub model_epsilon: Option<f64>,
-  /// Start trees of the searches (`-d`, `-N`).
-  pub start_trees: Option<Raxml8StartTrees>,
-  /// Initial radius of the SPR moves (`-i`).
-  pub spr_radius: Option<Raxml8SprRadius>,
-  /// Stop the search when the Robinson-Foulds distance of two SPR cycles is below 1 percent (`-D`).
-  pub convergence_stop: Option<bool>,
-  /// Compress identical alignment columns into patterns (`-H` when off).
-  pub pattern_compression: Option<bool>,
-  /// Save memory for gappy alignments (`-U`). The generic WebAssembly kernels lack it, and it does not combine with
-  /// the GAMMA model with invariable sites.
-  pub save_memory: Option<bool>,
-  /// Sequences that consist entirely of undetermined values (`-O`). RAxML 8 rejects them by default; the default
-  /// here is `keep`.
-  pub undetermined_sequences: Option<Raxml8Undetermined>,
-  /// Samples that RAxML 8 draws the tree from (`-o`). Ignored by `experimental-e`, `experimental-f`, and when
-  /// `final_optimization` is off in `rapid-hill-climbing`, `rapid-hill-climbing-no-cutoff`, or `random-order`. Empty:
-  /// none.
-  pub outgroup: Option<Vec<String>>,
-}
-
-impl ParamArgs for Raxml8Args {
-  type Params = Raxml8Params;
-  type Preset = Raxml8Preset;
-
-  fn preset(&self) -> Option<Raxml8Preset> {
-    self.preset
-  }
-
-  fn preset_args(preset: Raxml8Preset) -> Self {
-    match preset {
-      Raxml8Preset::Default => Self::default(),
-    }
-  }
-
-  #[expect(
-    clippy::unneeded_field_pattern,
-    reason = "listing every field makes the compiler reject an argument field that the overlay leaves out"
-  )]
-  fn overlay(&self, params: Raxml8Params) -> Raxml8Params {
-    let Self {
-      preset: _,
-      search,
-      model,
-      frequencies,
-      rate_optimizer,
-      rates,
-      final_optimization,
-      rate_heterogeneity,
-      gamma_median,
-      invariable_sites,
-      ascertainment_bias,
-      model_epsilon,
-      start_trees,
-      spr_radius,
-      convergence_stop,
-      pattern_compression,
-      save_memory,
-      undetermined_sequences,
-      outgroup,
-    } = self.clone();
-    Raxml8Params {
-      search: search.unwrap_or(params.search),
-      model: model.unwrap_or(params.model),
-      frequencies: frequencies.unwrap_or(params.frequencies),
-      rate_optimizer: rate_optimizer.unwrap_or(params.rate_optimizer),
-      rates: rates.unwrap_or(params.rates),
-      final_optimization: final_optimization.unwrap_or(params.final_optimization),
-      rate_heterogeneity: rate_heterogeneity.unwrap_or(params.rate_heterogeneity),
-      gamma_median: gamma_median.unwrap_or(params.gamma_median),
-      invariable_sites: invariable_sites.unwrap_or(params.invariable_sites),
-      ascertainment_bias: ascertainment_bias.unwrap_or(params.ascertainment_bias),
-      model_epsilon: model_epsilon.unwrap_or(params.model_epsilon),
-      start_trees: start_trees.unwrap_or(params.start_trees),
-      spr_radius: spr_radius.unwrap_or(params.spr_radius),
-      convergence_stop: convergence_stop.unwrap_or(params.convergence_stop),
-      pattern_compression: pattern_compression.unwrap_or(params.pattern_compression),
-      save_memory: save_memory.unwrap_or(params.save_memory),
-      undetermined_sequences: undetermined_sequences.unwrap_or(params.undetermined_sequences),
-      outgroup: outgroup.unwrap_or(params.outgroup),
     }
   }
 }

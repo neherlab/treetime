@@ -56,12 +56,12 @@ mod tests {
     };
     let targets = [edge("C"), edge("D"), edge("G")];
     for s in screen.scores(edge("A"), &targets)? {
-      assert_eq!(s.fixed + s.explicit, 1);
+      assert_eq!(1, s.fixed + s.explicit);
       pretty_assert_abs_diff_eq!(s.conditional, model.pi()[2].ln(), epsilon = 1e-10);
     }
     for s in screen.scores(edge("B"), &targets)? {
-      assert_eq!(s.fixed + s.explicit, 0);
-      assert_eq!(s.conditional, 0.0);
+      assert_eq!(0, s.fixed + s.explicit);
+      assert_eq!(0.0, s.conditional);
     }
     Ok(())
   }
@@ -81,7 +81,7 @@ mod tests {
     let target = |name: &str| scores.iter().find(|(r, _)| r.edge == edge(name)).unwrap();
     let (near, a) = target("C");
     let (far, b) = target("E");
-    assert_eq!((a.fixed, a.explicit, b.fixed, b.explicit), (0, 1, 0, 1));
+    assert_eq!((0, 1, 0, 1), (a.fixed, a.explicit, b.fixed, b.explicit));
     assert!(b.empty_edges > a.empty_edges);
     assert!(b.conditional > a.conditional);
     for (regraft, score) in [target("C"), target("E")] {
@@ -202,8 +202,8 @@ mod tests {
       errors[errors.len().div_euclid(2)],
       errors.last().unwrap()
     );
-    assert_eq!(searches, 60);
-    assert_eq!(errors.len(), 444);
+    assert_eq!(60, searches);
+    assert_eq!(444, errors.len());
     assert_eq!(shortlist, searches);
     eprintln!("SCREEN_QUALITY shared {regret} {}", errors[errors.len().div_euclid(2)]);
     assert!(errors.iter().all(|e| e.is_finite()));

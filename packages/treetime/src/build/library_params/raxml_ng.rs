@@ -18,6 +18,165 @@ pub const RAXMLNG_DIFFICULTY_TREES_MAX: usize = 0xFFFF;
 pub const RAXMLNG_START_TREES_MAX: usize = 0x3FFF_FFFF;
 pub const RAXMLNG_BRANCH_LENGTH_MIN: f64 = 1e-300;
 
+/// Parameters of the `raxml-ng` method. Each field left out takes its value from the preset.
+#[derive(Clone, Debug, Default, PartialEq, JsonSchema, Serialize, Deserialize)]
+#[schemars(deny_unknown_fields, transform = skip_serializing_optionals)]
+#[deser(default, deny_unknown_fields, skip_serializing_optionals)]
+pub struct RaxmlNgArgs {
+  /// Named set of parameter values that supplies each field left out.
+  pub preset: Option<RaxmlNgPreset>,
+  /// Run the fast tree search of RAxML-NG (`--fast`): one parsimony start tree, the simplified topology search, the
+  /// KH-mult stop rule, parsimony SPR moves, EM-Brent FreeRate optimization, and no difficulty prediction. The other
+  /// fields override its settings.
+  pub fast: Option<bool>,
+  /// Substitution model, base frequencies, invariable sites, rate variation, and ascertainment bias correction
+  /// (`--model`).
+  pub model: Option<RaxmlNgModel>,
+  /// Topology search (`--opt-topology`). Default: `adaptive`.
+  pub topology: Option<RaxmlNgTopology>,
+  /// Stop rule of the search (`--stop-rule`). Default: the rule of the topology search. Only the `simplified` search,
+  /// and the `adaptive` and `adaptive-fast` searches with a difficulty prediction, read it; `classic`, `rbs`, `nni`,
+  /// and `none` ignore it.
+  pub stop_rule: Option<RaxmlNgStopRule>,
+  /// Start trees (`--tree`). Default when omitted: the count that the difficulty prediction gives, or 10 random and
+  /// 10 parsimony trees without prediction; when `fast` is on and `start_trees` is omitted, RAxML-NG starts from 1
+  /// parsimony tree (`pars{1}`). Passing `auto` explicitly with `fast` overrides `pars{1}` with `--tree auto` and
+  /// falls back to 10 random and 10 parsimony trees unless `topology` is `adaptive-fast`.
+  pub start_trees: Option<RaxmlNgStartTrees>,
+  /// Parsimony trees of the difficulty prediction that sets the number of start trees (`--pythia-trees`). Default:
+  /// 24.
+  #[schemars(range(min = RAXMLNG_DIFFICULTY_TREES_MIN, max = RAXMLNG_DIFFICULTY_TREES_MAX))]
+  pub difficulty_trees: Option<usize>,
+  /// Parsimony SPR moves on the parsimony start trees (`--extra pars-spr`, `--extra pars-nospr`). Default: off.
+  pub parsimony_spr: Option<bool>,
+  /// Start branch lengths of the parsimony start trees (`--extra brlen-start-pars`, `--extra brlen-start-fixed`).
+  /// Default: `parsimony`.
+  pub parsimony_branch_lengths: Option<RaxmlNgStartBranchLengths>,
+  /// Gain in log-likelihood below which the search stops improving the tree (`--lh-epsilon`). Also turns the stop
+  /// rule off unless `stop_rule` is given. Default: 10.
+  #[schemars(extend("exclusiveMinimum" = 0.0))]
+  pub lh_epsilon: Option<f64>,
+  /// Gain in log-likelihood below which the optimization of branch length triplets stops (`--lh-epsilon-triplet`).
+  /// Default: 1000.
+  #[schemars(range(min = 0.0))]
+  pub lh_epsilon_triplet: Option<f64>,
+  /// Radius of the SPR moves (`--spr-radius`). Default: `auto`, which RAxML-NG detects.
+  pub spr_radius: Option<RaxmlNgSprRadius>,
+  /// Multiplier of the mean log-likelihood decrease for stopping SPR descent into subtrees (`--spr-cutoff`).
+  /// Default: 1.0.
+  pub spr_cutoff: Option<RaxmlNgSprCutoff>,
+  /// Minimum branch length (`--blmin`). Also sets the decimals of the branch lengths of the tree. Default: 1e-6.
+  #[schemars(range(min = RAXMLNG_BRANCH_LENGTH_MIN))]
+  pub branch_length_min: Option<f64>,
+  /// Maximum branch length (`--blmax`). RAxML-NG rejects a value that is not above the minimum branch length. Default:
+  /// 100.
+  #[schemars(extend("exclusiveMinimum" = 0.0))]
+  pub branch_length_max: Option<f64>,
+  /// Branch length optimization (`--blopt`). Default: `nr-fast`.
+  pub branch_length_method: Option<RaxmlNgBranchLengthMethod>,
+  /// Optimize the model parameters (`--opt-model`). Default: on.
+  pub optimize_model: Option<bool>,
+  /// Optimize the branch lengths (`--opt-branches`). Default: on.
+  pub optimize_branches: Option<bool>,
+  /// Optimization of the FreeRate model (`--opt-freerate`). Default: `auto`.
+  pub freerate_method: Option<RaxmlNgFreerateMethod>,
+  /// Compress identical alignment columns into patterns (`--pat-comp`). The adaptive search and the difficulty
+  /// prediction need it. Default: on.
+  pub pattern_compression: Option<bool>,
+  /// Likelihood kernel (`--site-repeats`, `--tip-inner`). Default: `site-repeats`.
+  pub likelihood_kernel: Option<RaxmlNgKernel>,
+  /// Per-rate scalers of the conditional likelihood vectors (`--rate-scalers`). Default: `auto`. RAxML-NG turns the
+  /// scalers on above 2,000 sequences whatever the value, so `off` has no effect there, and they apply only to models
+  /// with more than one rate category.
+  pub rate_scalers: Option<RaxmlNgRateScalers>,
+  /// Sequences that consist entirely of undetermined values (`--extra seq-allgap-*`). RAxML-NG fails on them by
+  /// default; the default here is `keep`. With `remove`, the tree lacks the removed sequences.
+  pub undetermined_sequences: Option<RaxmlNgUndetermined>,
+  /// Duplicate sequences (`--extra seq-dup-*`). With `remove`, the tree lacks the removed sequences.
+  pub duplicate_sequences: Option<RaxmlNgDuplicates>,
+  /// Samples that RAxML-NG draws the tree from. The search ignores the outgroup (`--outgroup`). Empty: none.
+  pub outgroup: Option<Vec<String>>,
+}
+
+impl ParamArgs for RaxmlNgArgs {
+  type Params = RaxmlNgParams;
+  type Preset = RaxmlNgPreset;
+
+  fn preset(&self) -> Option<RaxmlNgPreset> {
+    self.preset
+  }
+
+  fn preset_args(preset: RaxmlNgPreset) -> Self {
+    match preset {
+      RaxmlNgPreset::Default => Self::default(),
+      RaxmlNgPreset::Fast => Self {
+        fast: Some(true),
+        ..Self::default()
+      },
+    }
+  }
+
+  #[expect(
+    clippy::unneeded_field_pattern,
+    reason = "listing every field makes the compiler reject an argument field that the overlay leaves out"
+  )]
+  fn overlay(&self, params: RaxmlNgParams) -> RaxmlNgParams {
+    let Self {
+      preset: _,
+      fast,
+      model,
+      topology,
+      stop_rule,
+      start_trees,
+      difficulty_trees,
+      parsimony_spr,
+      parsimony_branch_lengths,
+      lh_epsilon,
+      lh_epsilon_triplet,
+      spr_radius,
+      spr_cutoff,
+      branch_length_min,
+      branch_length_max,
+      branch_length_method,
+      optimize_model,
+      optimize_branches,
+      freerate_method,
+      pattern_compression,
+      likelihood_kernel,
+      rate_scalers,
+      undetermined_sequences,
+      duplicate_sequences,
+      outgroup,
+    } = self.clone();
+    RaxmlNgParams {
+      fast: fast.unwrap_or(params.fast),
+      model: model.unwrap_or(params.model),
+      topology: topology.or(params.topology),
+      stop_rule: stop_rule.or(params.stop_rule),
+      start_trees: start_trees.or(params.start_trees),
+      difficulty_trees: difficulty_trees.or(params.difficulty_trees),
+      parsimony_spr: parsimony_spr.or(params.parsimony_spr),
+      parsimony_branch_lengths: parsimony_branch_lengths.or(params.parsimony_branch_lengths),
+      lh_epsilon: lh_epsilon.or(params.lh_epsilon),
+      lh_epsilon_triplet: lh_epsilon_triplet.or(params.lh_epsilon_triplet),
+      spr_radius: spr_radius.unwrap_or(params.spr_radius),
+      spr_cutoff: spr_cutoff.or(params.spr_cutoff),
+      branch_length_min: branch_length_min.or(params.branch_length_min),
+      branch_length_max: branch_length_max.or(params.branch_length_max),
+      branch_length_method: branch_length_method.or(params.branch_length_method),
+      optimize_model: optimize_model.or(params.optimize_model),
+      optimize_branches: optimize_branches.or(params.optimize_branches),
+      freerate_method: freerate_method.or(params.freerate_method),
+      pattern_compression: pattern_compression.or(params.pattern_compression),
+      likelihood_kernel: likelihood_kernel.or(params.likelihood_kernel),
+      rate_scalers: rate_scalers.unwrap_or(params.rate_scalers),
+      undetermined_sequences: undetermined_sequences.unwrap_or(params.undetermined_sequences),
+      duplicate_sequences: duplicate_sequences.unwrap_or(params.duplicate_sequences),
+      outgroup: outgroup.unwrap_or(params.outgroup),
+    }
+  }
+}
+
 /// Settings of the `raxml-ng` method: the maximum-likelihood tree search of RAxML-NG. Each field left out takes the
 /// default of RAxML-NG, which the field names.
 #[derive(Clone, Debug, PartialEq, Default, JsonSchema, Serialize, Deserialize)]
@@ -181,165 +340,6 @@ impl RaxmlNgParams {
       )
       .collect_vec(),
       outgroup: outgroup("--outgroup", &self.outgroup),
-    }
-  }
-}
-
-/// Parameters of the `raxml-ng` method. Each field left out takes its value from the preset.
-#[derive(Clone, Debug, Default, PartialEq, JsonSchema, Serialize, Deserialize)]
-#[schemars(deny_unknown_fields, transform = skip_serializing_optionals)]
-#[deser(default, deny_unknown_fields, skip_serializing_optionals)]
-pub struct RaxmlNgArgs {
-  /// Named set of parameter values that supplies each field left out.
-  pub preset: Option<RaxmlNgPreset>,
-  /// Run the fast tree search of RAxML-NG (`--fast`): one parsimony start tree, the simplified topology search, the
-  /// KH-mult stop rule, parsimony SPR moves, EM-Brent FreeRate optimization, and no difficulty prediction. The other
-  /// fields override its settings.
-  pub fast: Option<bool>,
-  /// Substitution model, base frequencies, invariable sites, rate variation, and ascertainment bias correction
-  /// (`--model`).
-  pub model: Option<RaxmlNgModel>,
-  /// Topology search (`--opt-topology`). Default: `adaptive`.
-  pub topology: Option<RaxmlNgTopology>,
-  /// Stop rule of the search (`--stop-rule`). Default: the rule of the topology search. Only the `simplified` search,
-  /// and the `adaptive` and `adaptive-fast` searches with a difficulty prediction, read it; `classic`, `rbs`, `nni`,
-  /// and `none` ignore it.
-  pub stop_rule: Option<RaxmlNgStopRule>,
-  /// Start trees (`--tree`). Default when omitted: the count that the difficulty prediction gives, or 10 random and
-  /// 10 parsimony trees without prediction; when `fast` is on and `start_trees` is omitted, RAxML-NG starts from 1
-  /// parsimony tree (`pars{1}`). Passing `auto` explicitly with `fast` overrides `pars{1}` with `--tree auto` and
-  /// falls back to 10 random and 10 parsimony trees unless `topology` is `adaptive-fast`.
-  pub start_trees: Option<RaxmlNgStartTrees>,
-  /// Parsimony trees of the difficulty prediction that sets the number of start trees (`--pythia-trees`). Default:
-  /// 24.
-  #[schemars(range(min = RAXMLNG_DIFFICULTY_TREES_MIN, max = RAXMLNG_DIFFICULTY_TREES_MAX))]
-  pub difficulty_trees: Option<usize>,
-  /// Parsimony SPR moves on the parsimony start trees (`--extra pars-spr`, `--extra pars-nospr`). Default: off.
-  pub parsimony_spr: Option<bool>,
-  /// Start branch lengths of the parsimony start trees (`--extra brlen-start-pars`, `--extra brlen-start-fixed`).
-  /// Default: `parsimony`.
-  pub parsimony_branch_lengths: Option<RaxmlNgStartBranchLengths>,
-  /// Gain in log-likelihood below which the search stops improving the tree (`--lh-epsilon`). Also turns the stop
-  /// rule off unless `stop_rule` is given. Default: 10.
-  #[schemars(extend("exclusiveMinimum" = 0.0))]
-  pub lh_epsilon: Option<f64>,
-  /// Gain in log-likelihood below which the optimization of branch length triplets stops (`--lh-epsilon-triplet`).
-  /// Default: 1000.
-  #[schemars(range(min = 0.0))]
-  pub lh_epsilon_triplet: Option<f64>,
-  /// Radius of the SPR moves (`--spr-radius`). Default: `auto`, which RAxML-NG detects.
-  pub spr_radius: Option<RaxmlNgSprRadius>,
-  /// Multiplier of the mean log-likelihood decrease for stopping SPR descent into subtrees (`--spr-cutoff`).
-  /// Default: 1.0.
-  pub spr_cutoff: Option<RaxmlNgSprCutoff>,
-  /// Minimum branch length (`--blmin`). Also sets the decimals of the branch lengths of the tree. Default: 1e-6.
-  #[schemars(range(min = RAXMLNG_BRANCH_LENGTH_MIN))]
-  pub branch_length_min: Option<f64>,
-  /// Maximum branch length (`--blmax`). RAxML-NG rejects a value that is not above the minimum branch length. Default:
-  /// 100.
-  #[schemars(extend("exclusiveMinimum" = 0.0))]
-  pub branch_length_max: Option<f64>,
-  /// Branch length optimization (`--blopt`). Default: `nr-fast`.
-  pub branch_length_method: Option<RaxmlNgBranchLengthMethod>,
-  /// Optimize the model parameters (`--opt-model`). Default: on.
-  pub optimize_model: Option<bool>,
-  /// Optimize the branch lengths (`--opt-branches`). Default: on.
-  pub optimize_branches: Option<bool>,
-  /// Optimization of the FreeRate model (`--opt-freerate`). Default: `auto`.
-  pub freerate_method: Option<RaxmlNgFreerateMethod>,
-  /// Compress identical alignment columns into patterns (`--pat-comp`). The adaptive search and the difficulty
-  /// prediction need it. Default: on.
-  pub pattern_compression: Option<bool>,
-  /// Likelihood kernel (`--site-repeats`, `--tip-inner`). Default: `site-repeats`.
-  pub likelihood_kernel: Option<RaxmlNgKernel>,
-  /// Per-rate scalers of the conditional likelihood vectors (`--rate-scalers`). Default: `auto`. RAxML-NG turns the
-  /// scalers on above 2,000 sequences whatever the value, so `off` has no effect there, and they apply only to models
-  /// with more than one rate category.
-  pub rate_scalers: Option<RaxmlNgRateScalers>,
-  /// Sequences that consist entirely of undetermined values (`--extra seq-allgap-*`). RAxML-NG fails on them by
-  /// default; the default here is `keep`. With `remove`, the tree lacks the removed sequences.
-  pub undetermined_sequences: Option<RaxmlNgUndetermined>,
-  /// Duplicate sequences (`--extra seq-dup-*`). With `remove`, the tree lacks the removed sequences.
-  pub duplicate_sequences: Option<RaxmlNgDuplicates>,
-  /// Samples that RAxML-NG draws the tree from. The search ignores the outgroup (`--outgroup`). Empty: none.
-  pub outgroup: Option<Vec<String>>,
-}
-
-impl ParamArgs for RaxmlNgArgs {
-  type Params = RaxmlNgParams;
-  type Preset = RaxmlNgPreset;
-
-  fn preset(&self) -> Option<RaxmlNgPreset> {
-    self.preset
-  }
-
-  fn preset_args(preset: RaxmlNgPreset) -> Self {
-    match preset {
-      RaxmlNgPreset::Default => Self::default(),
-      RaxmlNgPreset::Fast => Self {
-        fast: Some(true),
-        ..Self::default()
-      },
-    }
-  }
-
-  #[expect(
-    clippy::unneeded_field_pattern,
-    reason = "listing every field makes the compiler reject an argument field that the overlay leaves out"
-  )]
-  fn overlay(&self, params: RaxmlNgParams) -> RaxmlNgParams {
-    let Self {
-      preset: _,
-      fast,
-      model,
-      topology,
-      stop_rule,
-      start_trees,
-      difficulty_trees,
-      parsimony_spr,
-      parsimony_branch_lengths,
-      lh_epsilon,
-      lh_epsilon_triplet,
-      spr_radius,
-      spr_cutoff,
-      branch_length_min,
-      branch_length_max,
-      branch_length_method,
-      optimize_model,
-      optimize_branches,
-      freerate_method,
-      pattern_compression,
-      likelihood_kernel,
-      rate_scalers,
-      undetermined_sequences,
-      duplicate_sequences,
-      outgroup,
-    } = self.clone();
-    RaxmlNgParams {
-      fast: fast.unwrap_or(params.fast),
-      model: model.unwrap_or(params.model),
-      topology: topology.or(params.topology),
-      stop_rule: stop_rule.or(params.stop_rule),
-      start_trees: start_trees.or(params.start_trees),
-      difficulty_trees: difficulty_trees.or(params.difficulty_trees),
-      parsimony_spr: parsimony_spr.or(params.parsimony_spr),
-      parsimony_branch_lengths: parsimony_branch_lengths.or(params.parsimony_branch_lengths),
-      lh_epsilon: lh_epsilon.or(params.lh_epsilon),
-      lh_epsilon_triplet: lh_epsilon_triplet.or(params.lh_epsilon_triplet),
-      spr_radius: spr_radius.unwrap_or(params.spr_radius),
-      spr_cutoff: spr_cutoff.or(params.spr_cutoff),
-      branch_length_min: branch_length_min.or(params.branch_length_min),
-      branch_length_max: branch_length_max.or(params.branch_length_max),
-      branch_length_method: branch_length_method.or(params.branch_length_method),
-      optimize_model: optimize_model.or(params.optimize_model),
-      optimize_branches: optimize_branches.or(params.optimize_branches),
-      freerate_method: freerate_method.or(params.freerate_method),
-      pattern_compression: pattern_compression.or(params.pattern_compression),
-      likelihood_kernel: likelihood_kernel.or(params.likelihood_kernel),
-      rate_scalers: rate_scalers.unwrap_or(params.rate_scalers),
-      undetermined_sequences: undetermined_sequences.unwrap_or(params.undetermined_sequences),
-      duplicate_sequences: duplicate_sequences.unwrap_or(params.duplicate_sequences),
-      outgroup: outgroup.unwrap_or(params.outgroup),
     }
   }
 }

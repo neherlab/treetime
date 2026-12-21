@@ -17,72 +17,6 @@ pub const REBUILD_ORDERS_MIN: usize = 1;
 pub const TOP_HITS_FACTOR_MIN: f64 = 0.1;
 pub const TOP_HITS_FACTOR_MAX: f64 = 10.0;
 
-/// Settings of the `native-parsimony` method: places the samples one by one at their most parsimonious position, then
-/// refines the tree by subtree pruning and regrafting (SPR) and local rebuilds.
-#[derive(Clone, Debug, PartialEq, Eq, SmartDefault, JsonSchema, Serialize, Deserialize)]
-#[schemars(deny_unknown_fields)]
-#[deser(deny_unknown_fields)]
-pub struct NativeParsimonyParams {
-  /// Order in which the samples join the tree.
-  pub order: PlacementOrder,
-  /// Number of samples placed at once against the same tree. A sample whose position changed while its batch joined
-  /// the tree is placed again.
-  #[default = 64]
-  #[schemars(range(min = BATCH_SIZE_MIN))]
-  pub batch_size: usize,
-  /// Maximum number of refinement rounds. The refinement stops after the first round that does not lower the
-  /// parsimony score.
-  #[default = 10]
-  pub spr_rounds: usize,
-  /// Reconstruct the ancestral states with Fitch's algorithm before each refinement round and after the last.
-  #[default = true]
-  pub fitch_refresh: bool,
-  /// Radius, in branches, of the subtree around each internal node that each refinement round builds again from its
-  /// leaves. 0 rebuilds no subtree.
-  #[default = 3]
-  pub rebuild_radius: usize,
-  /// Largest number of leaves of a subtree that a refinement round builds again; larger subtrees stay unchanged.
-  #[default = 24]
-  #[schemars(range(min = REBUILD_MAX_LEAVES_MIN))]
-  pub rebuild_max_leaves: usize,
-  /// Number of leaf orders that each local rebuild tries: the order of the leaves, then random orders. The rebuild
-  /// keeps the subtree with the lowest parsimony score.
-  #[default = 4]
-  #[schemars(range(min = REBUILD_ORDERS_MIN))]
-  pub rebuild_orders: usize,
-}
-
-impl NativeParsimonyParams {
-  pub fn validate(&self) -> Result<(), InvalidBuildParam> {
-    check_min("batch_size", self.batch_size, BATCH_SIZE_MIN)?;
-    check_refine(self.rebuild_max_leaves, self.rebuild_orders)
-  }
-
-  pub(crate) fn build_params(&self, seed: u64) -> BuildParams {
-    let order = match self.order {
-      PlacementOrder::Random => SampleOrder::Random { seed },
-      PlacementOrder::Input => SampleOrder::Input,
-      PlacementOrder::FewestMissingFirst => SampleOrder::FewestMissingFirst,
-    };
-    BuildParams {
-      start: Start::Placement {
-        order,
-        batch_size: self.batch_size,
-      },
-      refine: refine_params(
-        self.spr_rounds,
-        self.fitch_refresh,
-        RebuildParams {
-          radius: self.rebuild_radius,
-          max_leaves: self.rebuild_max_leaves,
-          orders: self.rebuild_orders,
-          seed,
-        },
-      ),
-    }
-  }
-}
-
 /// Parameters of the `native-parsimony` method. Each field left out takes its value from the preset.
 #[derive(Clone, Debug, Default, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
 #[schemars(deny_unknown_fields, transform = skip_serializing_optionals)]
@@ -154,17 +88,19 @@ impl ParamArgs for NativeParsimonyArgs {
   }
 }
 
-/// Settings of the `native-nj` method: builds a starting tree by neighbor joining on Jukes-Cantor distances, then
-/// refines it as `native-parsimony` does.
-#[derive(Clone, Debug, PartialEq, SmartDefault, JsonSchema, Serialize, Deserialize)]
+/// Settings of the `native-parsimony` method: places the samples one by one at their most parsimonious position, then
+/// refines the tree by subtree pruning and regrafting (SPR) and local rebuilds.
+#[derive(Clone, Debug, PartialEq, Eq, SmartDefault, JsonSchema, Serialize, Deserialize)]
 #[schemars(deny_unknown_fields)]
 #[deser(deny_unknown_fields)]
-pub struct NativeNjParams {
-  /// Size of the list of candidate partners that neighbor joining keeps for each node, as a multiple of the square
-  /// root of the number of samples (the top hits of FastTree).
-  #[default = 1.0]
-  #[schemars(range(min = TOP_HITS_FACTOR_MIN, max = TOP_HITS_FACTOR_MAX))]
-  pub top_hits_factor: f64,
+pub struct NativeParsimonyParams {
+  /// Order in which the samples join the tree.
+  pub order: PlacementOrder,
+  /// Number of samples placed at once against the same tree. A sample whose position changed while its batch joined
+  /// the tree is placed again.
+  #[default = 64]
+  #[schemars(range(min = BATCH_SIZE_MIN))]
+  pub batch_size: usize,
   /// Maximum number of refinement rounds. The refinement stops after the first round that does not lower the
   /// parsimony score.
   #[default = 10]
@@ -187,17 +123,23 @@ pub struct NativeNjParams {
   pub rebuild_orders: usize,
 }
 
-impl NativeNjParams {
+impl NativeParsimonyParams {
   pub fn validate(&self) -> Result<(), InvalidBuildParam> {
-    check_min("top_hits_factor", self.top_hits_factor, TOP_HITS_FACTOR_MIN)?;
-    check_max("top_hits_factor", self.top_hits_factor, TOP_HITS_FACTOR_MAX)?;
+    check_min("batch_size", self.batch_size, BATCH_SIZE_MIN)?;
     check_refine(self.rebuild_max_leaves, self.rebuild_orders)
   }
 
-  pub(crate) fn build_params(&self, n_samples: usize, seed: u64) -> BuildParams {
-    let top_hits = f64_to_usize_saturating((self.top_hits_factor * n_samples.to_f64_exact().sqrt()).round()).max(1);
+  pub(crate) fn build_params(&self, seed: u64) -> BuildParams {
+    let order = match self.order {
+      PlacementOrder::Random => SampleOrder::Random { seed },
+      PlacementOrder::Input => SampleOrder::Input,
+      PlacementOrder::FewestMissingFirst => SampleOrder::FewestMissingFirst,
+    };
     BuildParams {
-      start: Start::NeighborJoining { top_hits },
+      start: Start::Placement {
+        order,
+        batch_size: self.batch_size,
+      },
       refine: refine_params(
         self.spr_rounds,
         self.fitch_refresh,
@@ -279,6 +221,64 @@ impl ParamArgs for NativeNjArgs {
   }
 }
 
+/// Settings of the `native-nj` method: builds a starting tree by neighbor joining on Jukes-Cantor distances, then
+/// refines it as `native-parsimony` does.
+#[derive(Clone, Debug, PartialEq, SmartDefault, JsonSchema, Serialize, Deserialize)]
+#[schemars(deny_unknown_fields)]
+#[deser(deny_unknown_fields)]
+pub struct NativeNjParams {
+  /// Size of the list of candidate partners that neighbor joining keeps for each node, as a multiple of the square
+  /// root of the number of samples (the top hits of FastTree).
+  #[default = 1.0]
+  #[schemars(range(min = TOP_HITS_FACTOR_MIN, max = TOP_HITS_FACTOR_MAX))]
+  pub top_hits_factor: f64,
+  /// Maximum number of refinement rounds. The refinement stops after the first round that does not lower the
+  /// parsimony score.
+  #[default = 10]
+  pub spr_rounds: usize,
+  /// Reconstruct the ancestral states with Fitch's algorithm before each refinement round and after the last.
+  #[default = true]
+  pub fitch_refresh: bool,
+  /// Radius, in branches, of the subtree around each internal node that each refinement round builds again from its
+  /// leaves. 0 rebuilds no subtree.
+  #[default = 3]
+  pub rebuild_radius: usize,
+  /// Largest number of leaves of a subtree that a refinement round builds again; larger subtrees stay unchanged.
+  #[default = 24]
+  #[schemars(range(min = REBUILD_MAX_LEAVES_MIN))]
+  pub rebuild_max_leaves: usize,
+  /// Number of leaf orders that each local rebuild tries: the order of the leaves, then random orders. The rebuild
+  /// keeps the subtree with the lowest parsimony score.
+  #[default = 4]
+  #[schemars(range(min = REBUILD_ORDERS_MIN))]
+  pub rebuild_orders: usize,
+}
+
+impl NativeNjParams {
+  pub fn validate(&self) -> Result<(), InvalidBuildParam> {
+    check_min("top_hits_factor", self.top_hits_factor, TOP_HITS_FACTOR_MIN)?;
+    check_max("top_hits_factor", self.top_hits_factor, TOP_HITS_FACTOR_MAX)?;
+    check_refine(self.rebuild_max_leaves, self.rebuild_orders)
+  }
+
+  pub(crate) fn build_params(&self, n_samples: usize, seed: u64) -> BuildParams {
+    let top_hits = f64_to_usize_saturating((self.top_hits_factor * n_samples.to_f64_exact().sqrt()).round()).max(1);
+    BuildParams {
+      start: Start::NeighborJoining { top_hits },
+      refine: refine_params(
+        self.spr_rounds,
+        self.fitch_refresh,
+        RebuildParams {
+          radius: self.rebuild_radius,
+          max_leaves: self.rebuild_max_leaves,
+          orders: self.rebuild_orders,
+          seed,
+        },
+      ),
+    }
+  }
+}
+
 /// Named set of parameter values of a native method.
 #[derive(
   Clone,
@@ -314,14 +314,6 @@ pub enum PlacementOrder {
   Input,
   /// Samples with fewer missing sites first; ties keep the order of the alignment.
   FewestMissingFirst,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Display, Error)]
-#[display("{field} is {value}, but must be {bound}")]
-pub struct InvalidBuildParam {
-  pub field: &'static str,
-  pub value: String,
-  pub bound: String,
 }
 
 fn refine_params(spr_rounds: usize, fitch_refresh: bool, rebuild: RebuildParams) -> RefineParams {
@@ -383,4 +375,12 @@ pub(crate) fn check_above<T: PartialOrd + fmt::Display + Copy>(
       bound: format!("greater than {min}"),
     })
   }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Display, Error)]
+#[display("{field} is {value}, but must be {bound}")]
+pub struct InvalidBuildParam {
+  pub field: &'static str,
+  pub value: String,
+  pub bound: String,
 }

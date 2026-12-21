@@ -144,12 +144,6 @@ pub(crate) struct BuildAlignment {
   pub(crate) seqs: Vec<Seq>,
 }
 
-struct AlignmentFile<'a> {
-  path: &'a Path,
-  sequences: Vec<(&'a str, &'a Seq)>,
-  duplicates: Vec<String>,
-}
-
 fn first_sequence_of_each_name<'a>(path: &'a Path, records: &'a [FastaRecord]) -> AlignmentFile<'a> {
   let mut seen = BTreeSet::new();
   let (sequences, duplicates): (Vec<_>, Vec<_>) = records.iter().partition_map(|record| {
@@ -199,4 +193,10 @@ fn check_same_samples(first: &AlignmentFile<'_>, other: &AlignmentFile<'_>) -> R
        {differences}"
     ),
   ))
+}
+
+struct AlignmentFile<'a> {
+  path: &'a Path,
+  sequences: Vec<(&'a str, &'a Seq)>,
+  duplicates: Vec<String>,
 }

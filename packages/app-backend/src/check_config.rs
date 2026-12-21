@@ -294,12 +294,6 @@ impl TextPaths {
   }
 }
 
-struct Replaced {
-  text: String,
-  document: Value,
-  pointers: Vec<String>,
-}
-
 fn with_replaced_inputs(
   settings: &[SettingSpec],
   text: &str,
@@ -342,6 +336,12 @@ fn with_replaced_inputs(
     document,
     pointers,
   })
+}
+
+struct Replaced {
+  text: String,
+  document: Value,
+  pointers: Vec<String>,
 }
 
 fn with_replaced_paths(current: Value, replacement: &Value, pointer: &str, pointers: &mut Vec<String>) -> Value {

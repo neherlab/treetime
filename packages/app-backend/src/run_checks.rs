@@ -73,45 +73,6 @@ fn rejected_config(context: &CheckContext<'_>) -> Vec<RunCheck> {
     .collect()
 }
 
-pub fn rejection_messages(rejection: &ConfigRejection<'_>, problems_only: bool) -> Vec<String> {
-  let problems = rejection.problems.iter().map(problem_text).collect_vec();
-  if !problems.is_empty() || problems_only {
-    return problems;
-  }
-  vec![
-    iter::once(rejection.message)
-      .chain(rejection.causes.iter().map(String::as_str))
-      .join(": "),
-  ]
-}
-
-pub fn problem_text(problem: &ConfigProblem) -> String {
-  let message = match problem.pointer.as_deref().and_then(setting_place) {
-    Some(place) => format!("{place}: {}", problem.message),
-    None => problem.message.clone(),
-  };
-  match problem.help.as_deref() {
-    Some(help) if !help.is_empty() => format!("{message} ({help})"),
-    _ => message,
-  }
-}
-
-fn setting_place(pointer: &str) -> Option<String> {
-  let parts = pointer
-    .split('/')
-    .skip(1)
-    .map(|token| token.replace("~1", "/").replace("~0", "~"))
-    .fold(Vec::<String>::new(), |mut parts, token| {
-      match (token.parse::<usize>(), parts.last_mut()) {
-        (Ok(index), Some(last)) => *last = format!("{last} {}", index + 1),
-        (Ok(index), None) => parts.push(format!("item {}", index + 1)),
-        (Err(_), _) => parts.push(format!("`{token}`")),
-      }
-      parts
-    });
-  (!parts.is_empty()).then(|| parts.join(", "))
-}
-
 fn missing_inputs(context: &CheckContext<'_>) -> Vec<RunCheck> {
   let Some(config) = context.config else {
     return vec![];
@@ -207,6 +168,45 @@ fn partitions(context: &CheckContext<'_>) -> Vec<RunCheck> {
     fix: error.fix.clone(),
     ..block("partitions", sentence(&error.message))
   }]
+}
+
+pub fn rejection_messages(rejection: &ConfigRejection<'_>, problems_only: bool) -> Vec<String> {
+  let problems = rejection.problems.iter().map(problem_text).collect_vec();
+  if !problems.is_empty() || problems_only {
+    return problems;
+  }
+  vec![
+    iter::once(rejection.message)
+      .chain(rejection.causes.iter().map(String::as_str))
+      .join(": "),
+  ]
+}
+
+pub fn problem_text(problem: &ConfigProblem) -> String {
+  let message = match problem.pointer.as_deref().and_then(setting_place) {
+    Some(place) => format!("{place}: {}", problem.message),
+    None => problem.message.clone(),
+  };
+  match problem.help.as_deref() {
+    Some(help) if !help.is_empty() => format!("{message} ({help})"),
+    _ => message,
+  }
+}
+
+fn setting_place(pointer: &str) -> Option<String> {
+  let parts = pointer
+    .split('/')
+    .skip(1)
+    .map(|token| token.replace("~1", "/").replace("~0", "~"))
+    .fold(Vec::<String>::new(), |mut parts, token| {
+      match (token.parse::<usize>(), parts.last_mut()) {
+        (Ok(index), Some(last)) => *last = format!("{last} {}", index + 1),
+        (Ok(index), None) => parts.push(format!("item {}", index + 1)),
+        (Err(_), _) => parts.push(format!("`{token}`")),
+      }
+      parts
+    });
+  (!parts.is_empty()).then(|| parts.join(", "))
 }
 
 fn sentence(message: &str) -> String {

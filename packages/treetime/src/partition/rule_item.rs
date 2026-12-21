@@ -16,37 +16,25 @@ pub(crate) fn item_partitions(item: &Item<'_>) -> Result<ItemPartitions, Resolve
   item_drafts(item).map_err(|error| with_cds_rest_fix(item, error))
 }
 
-pub(crate) struct ItemPartitions {
-  pub(crate) drafts: Vec<NamedDraft>,
-  pub(crate) cds_without_sites: Vec<String>,
-}
-
-#[derive(Clone, Debug)]
-pub(crate) struct NamedDraft {
-  pub(crate) draft: Draft,
-  pub(crate) name: Option<String>,
-}
-
-impl NamedDraft {
-  pub(crate) fn whole(length: usize) -> Self {
-    Self {
-      draft: Draft {
-        rule: None,
-        kind: DraftKind::Whole,
-        order_site: 0,
-        codon_positions: None,
-        parts: NameParts::default(),
-        columns: (0..length).collect(),
-      },
-      name: None,
-    }
-  }
-}
-
 pub(crate) fn check_length_free_rules(item: &Item<'_>) -> Result<(), ResolveError> {
   check_rule_forms(item, None)?;
   check_unnamed_blocks(item)?;
   check_rule_names(item)
+}
+
+fn with_cds_rest_fix(item: &Item<'_>, error: ResolveError) -> ResolveError {
+  if error.kind != ResolveErrorKind::UncoveredSites {
+    return error;
+  }
+  let rules = item.rules.iter().cloned().chain([cds_rest_rule()]).collect_vec();
+  if item_drafts(&Item { rules: &rules, ..*item }).is_err() {
+    return error;
+  }
+  ResolveError {
+    message: format!("{}, or 'cds: rest'", error.message),
+    ..error
+  }
+  .with_fix(Some(ResolveFix::AddCdsRest))
 }
 
 fn item_drafts(item: &Item<'_>) -> Result<ItemPartitions, ResolveError> {
@@ -94,19 +82,9 @@ fn item_drafts(item: &Item<'_>) -> Result<ItemPartitions, ResolveError> {
   })
 }
 
-fn with_cds_rest_fix(item: &Item<'_>, error: ResolveError) -> ResolveError {
-  if error.kind != ResolveErrorKind::UncoveredSites {
-    return error;
-  }
-  let rules = item.rules.iter().cloned().chain([cds_rest_rule()]).collect_vec();
-  if item_drafts(&Item { rules: &rules, ..*item }).is_err() {
-    return error;
-  }
-  ResolveError {
-    message: format!("{}, or 'cds: rest'", error.message),
-    ..error
-  }
-  .with_fix(Some(ResolveFix::AddCdsRest))
+pub(crate) struct ItemPartitions {
+  pub(crate) drafts: Vec<NamedDraft>,
+  pub(crate) cds_without_sites: Vec<String>,
 }
 
 fn cds_rest_rule() -> RuleSpec {
@@ -230,18 +208,6 @@ fn mask_columns(mask: &[bool]) -> Vec<usize> {
   mask.iter().positions(|&selected| selected).collect()
 }
 
-struct Assignment {
-  remaining: Vec<usize>,
-  overlap: Option<Overlap>,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-struct Overlap {
-  column: usize,
-  first: usize,
-  second: usize,
-}
-
 fn assign_sites(length: usize, explicit: &[Vec<Draft>]) -> Assignment {
   let mut owners: Vec<Option<usize>> = vec![None; length];
   let mut overlap: Option<Overlap> = None;
@@ -264,6 +230,11 @@ fn assign_sites(length: usize, explicit: &[Vec<Draft>]) -> Assignment {
     remaining: owners.iter().positions(Option::is_none).collect(),
     overlap,
   }
+}
+
+struct Assignment {
+  remaining: Vec<usize>,
+  overlap: Option<Overlap>,
 }
 
 fn remaining_draft(item: &Item<'_>, remaining: &[usize]) -> Result<Option<Draft>, ResolveError> {
@@ -328,11 +299,11 @@ fn overlap_error(item: &Item<'_>, overlap: Overlap) -> ResolveError {
   )
 }
 
-fn rule_reference(item: &Item<'_>, index: usize) -> String {
-  match &item.rules[index].name {
-    Some(name) => format!("{} ('{name}')", index + 1),
-    None => (index + 1).to_string(),
-  }
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Overlap {
+  column: usize,
+  first: usize,
+  second: usize,
 }
 
 fn check_rules_select_sites(item: &Item<'_>, drafts: &[Draft]) -> Result<(), ResolveError> {
@@ -457,6 +428,13 @@ fn check_partition_names(item: &Item<'_>, named: &[NamedDraft]) -> Result<(), Re
   ))
 }
 
+fn rule_reference(item: &Item<'_>, index: usize) -> String {
+  match &item.rules[index].name {
+    Some(name) => format!("{} ('{name}')", index + 1),
+    None => (index + 1).to_string(),
+  }
+}
+
 fn ordered(named: Vec<NamedDraft>) -> Vec<NamedDraft> {
   let (tail, head): (Vec<NamedDraft>, Vec<NamedDraft>) =
     named.into_iter().partition(|named| named.draft.kind.is_tail());
@@ -475,6 +453,28 @@ fn ordered(named: Vec<NamedDraft>) -> Vec<NamedDraft> {
     })
     .chain(tail.into_iter().sorted_by_key(|named| named.draft.order_site))
     .collect()
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct NamedDraft {
+  pub(crate) draft: Draft,
+  pub(crate) name: Option<String>,
+}
+
+impl NamedDraft {
+  pub(crate) fn whole(length: usize) -> Self {
+    Self {
+      draft: Draft {
+        rule: None,
+        kind: DraftKind::Whole,
+        order_site: 0,
+        codon_positions: None,
+        parts: NameParts::default(),
+        columns: (0..length).collect(),
+      },
+      name: None,
+    }
+  }
 }
 
 pub(crate) fn cds_and_peptides(view: Option<&CodingView>, columns: &[usize]) -> (Vec<String>, Vec<(String, String)>) {

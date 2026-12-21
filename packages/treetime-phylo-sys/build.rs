@@ -87,6 +87,10 @@ const LIBRARIES: [Library; 6] = [
   },
 ];
 
+#[cfg_attr(
+  dylint_lib = "custom",
+  expect(debug_remnants, reason = "Cargo reads build directives from stdout")
+)]
 fn main() {
   for library in &LIBRARIES {
     println!("cargo::rustc-check-cfg=cfg({})", library.cfg);
@@ -115,6 +119,10 @@ fn main() {
   }
 }
 
+#[cfg_attr(
+  dylint_lib = "custom",
+  expect(debug_remnants, reason = "Cargo reads cfg directives from stdout")
+)]
 fn link(library: &Library) -> bool {
   let linked = library.variants.iter().find(|variant| probe(variant.module));
   if let Some(variant) = linked {
@@ -126,6 +134,10 @@ fn link(library: &Library) -> bool {
   linked.is_some()
 }
 
+#[cfg_attr(
+  dylint_lib = "custom",
+  expect(debug_remnants, reason = "Cargo captures pkg-config diagnostics on stderr")
+)]
 fn probe(module: &str) -> bool {
   pkg_config::Config::new()
     .exactly_version(RELEASE)

@@ -128,18 +128,6 @@ pub struct CommandSettings {
   pub alignment_item_keys: Vec<AlignmentItemKey>,
 }
 
-/// Key of an alignment item, spelled as in the config.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, JsonSchema, Serialize)]
-#[schemars(rename_all = "snake_case")]
-#[deser(rename_all = "snake_case")]
-pub enum AlignmentItemKey {
-  Path,
-  Name,
-  Annotation,
-  ReadingFrame,
-  Partitions,
-}
-
 fn item_keys(command: AppCommand) -> Vec<AlignmentItemKey> {
   let AlignmentItemKeys {
     partitions,
@@ -155,6 +143,18 @@ fn item_keys(command: AppCommand) -> Vec<AlignmentItemKey> {
   .into_iter()
   .filter_map(|(key, read)| read.then_some(key))
   .collect()
+}
+
+/// Key of an alignment item, spelled as in the config.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, JsonSchema, Serialize)]
+#[schemars(rename_all = "snake_case")]
+#[deser(rename_all = "snake_case")]
+pub enum AlignmentItemKey {
+  Path,
+  Name,
+  Annotation,
+  ReadingFrame,
+  Partitions,
 }
 
 fn setting_spec(
@@ -299,6 +299,35 @@ pub(crate) fn value_spec(schema: &Value, property: &Value, key: &str) -> Result<
   kind_spec(schema, property, key, Place::Setting)
 }
 
+fn tree_builder_params_spec(schema: &Value, property: &Value, key: &str) -> Result<ValueSpec, Report> {
+  let base = deref(schema, property)?;
+  let methods = base
+    .get("properties")
+    .and_then(Value::as_object)
+    .ok_or_else(|| make_report!("setting `{key}` has no methods"))?;
+  let variants = methods
+    .iter()
+    .map(|(method, entry)| {
+      let path = format!("{key}.{method}");
+      let fields = record_fields(schema, deref(schema, entry)?, &path)?;
+      Ok(VariantSpec {
+        value: method.clone(),
+        help: Description::parse(entry.get("description").and_then(Value::as_str).unwrap_or("")).help,
+        fields,
+      })
+    })
+    .collect::<Result<Vec<_>, Report>>()?;
+  Ok(ValueSpec {
+    kind: SettingKind::TreeBuilderParams,
+    nullable: is_nullable(property),
+    options: vec![],
+    item_kind: ListItemKind::String,
+    fields: vec![],
+    variants,
+    tag: None,
+  })
+}
+
 fn kind_spec(schema: &Value, property: &Value, key: &str, place: Place) -> Result<ValueSpec, Report> {
   let nullable = is_nullable(property);
   let base = deref(schema, property)?;
@@ -410,35 +439,6 @@ fn share_group_spec(schema: &Value, items: &Value, key: &str, nullable: bool) ->
   })
 }
 
-fn tree_builder_params_spec(schema: &Value, property: &Value, key: &str) -> Result<ValueSpec, Report> {
-  let base = deref(schema, property)?;
-  let methods = base
-    .get("properties")
-    .and_then(Value::as_object)
-    .ok_or_else(|| make_report!("setting `{key}` has no methods"))?;
-  let variants = methods
-    .iter()
-    .map(|(method, entry)| {
-      let path = format!("{key}.{method}");
-      let fields = record_fields(schema, deref(schema, entry)?, &path)?;
-      Ok(VariantSpec {
-        value: method.clone(),
-        help: Description::parse(entry.get("description").and_then(Value::as_str).unwrap_or("")).help,
-        fields,
-      })
-    })
-    .collect::<Result<Vec<_>, Report>>()?;
-  Ok(ValueSpec {
-    kind: SettingKind::TreeBuilderParams,
-    nullable: is_nullable(property),
-    options: vec![],
-    item_kind: ListItemKind::String,
-    fields: vec![],
-    variants,
-    tag: None,
-  })
-}
-
 fn tagged_variants<'a>(
   schema: &'a Value,
   base: &'a Value,
@@ -497,57 +497,6 @@ fn tagged_variants<'a>(
     .map(|variants| Some((tag, variants)))
 }
 
-fn object_properties<'a>(schema: &'a Value, node: &'a Value) -> Result<Option<Vec<(&'a str, &'a Value)>>, Report> {
-  let parts = iter::once(Ok(node))
-    .chain(node.get("$ref").map(|_| deref(schema, node)))
-    .chain(
-      node
-        .get("allOf")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .map(|part| deref(schema, part)),
-    )
-    .collect::<Result<Vec<_>, Report>>()?;
-  let properties = parts
-    .iter()
-    .filter_map(|part| part.get("properties").and_then(Value::as_object))
-    .flatten()
-    .map(|(name, property)| (name.as_str(), property))
-    .collect_vec();
-  let is_object = parts
-    .iter()
-    .any(|part| type_list(part).contains(&"object") || part.get("properties").is_some());
-  Ok(is_object.then_some(properties))
-}
-
-fn required_fields(node: &Value) -> Vec<&str> {
-  node
-    .get("required")
-    .and_then(Value::as_array)
-    .into_iter()
-    .flatten()
-    .filter_map(Value::as_str)
-    .collect_vec()
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct ValueSpec {
-  pub kind: SettingKind,
-  pub nullable: bool,
-  pub options: Vec<SettingOption>,
-  pub item_kind: ListItemKind,
-  pub fields: Vec<RecordFieldSpec>,
-  pub variants: Vec<VariantSpec>,
-  pub tag: Option<String>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Place {
-  Setting,
-  Field,
-}
-
 fn record_fields(schema: &Value, items: &Value, key: &str) -> Result<Vec<RecordFieldSpec>, Report> {
   let properties = items
     .get("properties")
@@ -602,6 +551,57 @@ fn fields_of(
       })
     })
     .collect()
+}
+
+fn object_properties<'a>(schema: &'a Value, node: &'a Value) -> Result<Option<Vec<(&'a str, &'a Value)>>, Report> {
+  let parts = iter::once(Ok(node))
+    .chain(node.get("$ref").map(|_| deref(schema, node)))
+    .chain(
+      node
+        .get("allOf")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|part| deref(schema, part)),
+    )
+    .collect::<Result<Vec<_>, Report>>()?;
+  let properties = parts
+    .iter()
+    .filter_map(|part| part.get("properties").and_then(Value::as_object))
+    .flatten()
+    .map(|(name, property)| (name.as_str(), property))
+    .collect_vec();
+  let is_object = parts
+    .iter()
+    .any(|part| type_list(part).contains(&"object") || part.get("properties").is_some());
+  Ok(is_object.then_some(properties))
+}
+
+fn required_fields(node: &Value) -> Vec<&str> {
+  node
+    .get("required")
+    .and_then(Value::as_array)
+    .into_iter()
+    .flatten()
+    .filter_map(Value::as_str)
+    .collect_vec()
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ValueSpec {
+  pub kind: SettingKind,
+  pub nullable: bool,
+  pub options: Vec<SettingOption>,
+  pub item_kind: ListItemKind,
+  pub fields: Vec<RecordFieldSpec>,
+  pub variants: Vec<VariantSpec>,
+  pub tag: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Place {
+  Setting,
+  Field,
 }
 
 /// One field of the entries of a `records` setting.

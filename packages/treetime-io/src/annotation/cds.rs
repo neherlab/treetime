@@ -57,23 +57,6 @@ pub(super) fn cds_sequences(rows: &[Row]) -> BTreeSet<&str> {
     .collect()
 }
 
-#[derive(Clone, Debug)]
-pub(super) struct Draft<'a> {
-  pub(super) rows: Vec<&'a Row>,
-  pub(super) origin: CdsOrigin,
-  pub(super) gene: Option<LinkedGene>,
-}
-
-impl Draft<'_> {
-  fn name(&self) -> Option<String> {
-    self.rows[0].attrs.name()
-  }
-
-  fn lines(&self) -> Vec<usize> {
-    self.rows.iter().map(|row| row.line).collect()
-  }
-}
-
 pub(super) fn assemble_cds(drafts: &[Draft<'_>], index: &Index<'_>) -> Assembled {
   let mut assembled = Assembled::default();
   for (draft, label) in drafts.iter().zip(draft_labels(drafts)) {
@@ -339,6 +322,23 @@ fn cds_segments(
     length_before += piece_length(piece);
   }
   Ok(segments)
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct Draft<'a> {
+  pub(super) rows: Vec<&'a Row>,
+  pub(super) origin: CdsOrigin,
+  pub(super) gene: Option<LinkedGene>,
+}
+
+impl Draft<'_> {
+  fn name(&self) -> Option<String> {
+    self.rows[0].attrs.name()
+  }
+
+  fn lines(&self) -> Vec<usize> {
+    self.rows.iter().map(|row| row.line).collect()
+  }
 }
 
 fn segment(piece: &Piece, phase: Phase, phase_source: PhaseSource) -> Segment {

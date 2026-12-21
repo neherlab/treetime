@@ -13,12 +13,6 @@ pub struct LibraryInput {
   pub outgroup: Option<LibraryOutgroup>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct LibraryOutgroup {
-  pub flag: &'static str,
-  pub samples: Vec<String>,
-}
-
 pub(crate) fn check_count(field: &'static str, value: usize, min: usize) -> Result<(), InvalidBuildParam> {
   check_range(field, value, min, LIBRARY_COUNT_MAX)
 }
@@ -74,6 +68,12 @@ pub(crate) fn outgroup(flag: &'static str, samples: &[String]) -> Option<Library
   })
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LibraryOutgroup {
+  pub flag: &'static str,
+  pub samples: Vec<String>,
+}
+
 pub(crate) fn check_finite(field: &'static str, value: f64) -> Result<(), InvalidBuildParam> {
   if value.is_finite() {
     Ok(())
@@ -86,6 +86,10 @@ pub(crate) fn check_finite(field: &'static str, value: f64) -> Result<(), Invali
   }
 }
 
+pub(crate) fn format_reals(values: &[f64]) -> String {
+  values.iter().map(|&value| format_real(value)).join("/")
+}
+
 pub(crate) fn format_real(value: f64) -> String {
   let value = if value == 0.0 { 0.0 } else { value };
   let plain = value.to_string();
@@ -95,10 +99,6 @@ pub(crate) fn format_real(value: f64) -> String {
   } else {
     plain
   }
-}
-
-pub(crate) fn format_reals(values: &[f64]) -> String {
-  values.iter().map(|&value| format_real(value)).join("/")
 }
 
 pub(crate) fn flag(name: &'static str, value: Option<impl ToString>) -> Vec<String> {

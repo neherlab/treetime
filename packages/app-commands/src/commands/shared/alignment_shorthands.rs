@@ -116,12 +116,6 @@ impl AlignmentShorthandArgs {
   }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PartitionsValue {
-  Preset(PartitionPreset),
-  Rule(PartitionRule),
-}
-
 #[cfg(feature = "clap")]
 pub fn parse_partitions_value(text: &str) -> Result<PartitionsValue, String> {
   if text.trim_start().starts_with('{') {
@@ -160,4 +154,10 @@ fn partition_rules(values: Vec<PartitionsValue>) -> Result<Option<PartitionRules
       .try_collect()
       .map(|rules| Some(PartitionRules::Rules(rules))),
   }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PartitionsValue {
+  Preset(PartitionPreset),
+  Rule(PartitionRule),
 }

@@ -333,12 +333,6 @@ pub(crate) enum AlignmentContent {
   Encoded(EncodedAlignment),
 }
 
-pub(crate) struct EncodedAlignment {
-  pub(crate) samples: Samples,
-  pub(crate) descs: BTreeMap<String, String>,
-  pub(crate) n_records: usize,
-}
-
 pub(crate) struct SequenceSources {
   pub(crate) alignments: Vec<AlignmentSource>,
   pub(crate) partitions: Vec<PartitionPlan>,
@@ -411,6 +405,12 @@ fn sampled_source(
     descs,
     n_records,
   }
+}
+
+pub(crate) struct EncodedAlignment {
+  pub(crate) samples: Samples,
+  pub(crate) descs: BTreeMap<String, String>,
+  pub(crate) n_records: usize,
 }
 
 pub(crate) fn read_alignment_records(

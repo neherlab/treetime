@@ -18,75 +18,6 @@ use treetime_utils::sync::random::get_random_number_generator;
 
 const SEED_MIX: u64 = 0x9E37_79B9_7F4A_7C15;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct RebuildParams {
-  pub(crate) radius: usize,
-  pub(crate) max_leaves: usize,
-  pub(crate) orders: usize,
-  pub(crate) seed: u64,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct RebuildStats {
-  pub(crate) tried: usize,
-  pub(crate) improved: usize,
-  pub(crate) gain: usize,
-  pub(crate) too_large: usize,
-}
-
-struct Ball {
-  top: GraphNodeKey,
-  members: Vec<GraphNodeKey>,
-  leaves: Vec<GraphNodeKey>,
-  interior: Vec<GraphNodeKey>,
-}
-
-impl Ball {
-  fn around(mat: &Mat, center: GraphNodeKey, params: &RebuildParams) -> Option<Self> {
-    let mut distance: BTreeMap<GraphNodeKey, usize> = btreemap! {center => 0};
-    let mut queue = VecDeque::from([center]);
-    while let Some(node) = queue.pop_front() {
-      let next = distance[&node] + 1;
-      if next > params.radius {
-        continue;
-      }
-      for (neighbor, _) in mat.children(node).chain(mat.parent(node)) {
-        if let Entry::Vacant(entry) = distance.entry(neighbor) {
-          entry.insert(next);
-          queue.push_back(neighbor);
-        }
-      }
-      if distance.len() > params.max_leaves.saturating_mul(4) {
-        return None;
-      }
-    }
-    let top = *distance.keys().find(|&&node| {
-      mat
-        .parent(node)
-        .is_none_or(|(parent, _)| !distance.contains_key(&parent))
-    })?;
-    let members = distance.keys().copied().filter(|&node| node != top).collect_vec();
-    let (leaves, interior): (Vec<_>, Vec<_>) = members
-      .iter()
-      .partition(|&&node| mat.is_leaf(node) || distance[&node] == params.radius);
-    (leaves.len() <= params.max_leaves).then_some(Self {
-      top,
-      members,
-      leaves,
-      interior,
-    })
-  }
-
-  fn cost(&self, mat: &Mat) -> usize {
-    self
-      .members
-      .iter()
-      .filter_map(|&node| mat.parent(node))
-      .map(|(_, edge)| mat.edge_subs(edge).len())
-      .sum()
-  }
-}
-
 pub(crate) fn rebuild_round(
   mat: &mut Mat,
   queries: &[Query],
@@ -145,6 +76,14 @@ pub(crate) fn rebuild_at(
     }
   }
   Ok(())
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct RebuildStats {
+  pub(crate) tried: usize,
+  pub(crate) improved: usize,
+  pub(crate) gain: usize,
+  pub(crate) too_large: usize,
 }
 
 fn best_local_tree(
@@ -215,4 +154,65 @@ fn best_local_tree(
     }
   }
   best.ok_or_else(|| make_internal_report!("Local rebuild produced no tree"))
+}
+
+struct Ball {
+  top: GraphNodeKey,
+  members: Vec<GraphNodeKey>,
+  leaves: Vec<GraphNodeKey>,
+  interior: Vec<GraphNodeKey>,
+}
+
+impl Ball {
+  fn around(mat: &Mat, center: GraphNodeKey, params: &RebuildParams) -> Option<Self> {
+    let mut distance: BTreeMap<GraphNodeKey, usize> = btreemap! {center => 0};
+    let mut queue = VecDeque::from([center]);
+    while let Some(node) = queue.pop_front() {
+      let next = distance[&node] + 1;
+      if next > params.radius {
+        continue;
+      }
+      for (neighbor, _) in mat.children(node).chain(mat.parent(node)) {
+        if let Entry::Vacant(entry) = distance.entry(neighbor) {
+          entry.insert(next);
+          queue.push_back(neighbor);
+        }
+      }
+      if distance.len() > params.max_leaves.saturating_mul(4) {
+        return None;
+      }
+    }
+    let top = *distance.keys().find(|&&node| {
+      mat
+        .parent(node)
+        .is_none_or(|(parent, _)| !distance.contains_key(&parent))
+    })?;
+    let members = distance.keys().copied().filter(|&node| node != top).collect_vec();
+    let (leaves, interior): (Vec<_>, Vec<_>) = members
+      .iter()
+      .partition(|&&node| mat.is_leaf(node) || distance[&node] == params.radius);
+    (leaves.len() <= params.max_leaves).then_some(Self {
+      top,
+      members,
+      leaves,
+      interior,
+    })
+  }
+
+  fn cost(&self, mat: &Mat) -> usize {
+    self
+      .members
+      .iter()
+      .filter_map(|&node| mat.parent(node))
+      .map(|(_, edge)| mat.edge_subs(edge).len())
+      .sum()
+  }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct RebuildParams {
+  pub(crate) radius: usize,
+  pub(crate) max_leaves: usize,
+  pub(crate) orders: usize,
+  pub(crate) seed: u64,
 }

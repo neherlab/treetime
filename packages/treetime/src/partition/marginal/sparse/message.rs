@@ -52,51 +52,6 @@ pub(crate) fn combine_messages(
   )
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Scale {
-  Probability,
-  Log,
-}
-
-impl Scale {
-  fn ln(self, value: f64) -> f64 {
-    match self {
-      Self::Probability => value.ln(),
-      Self::Log => value,
-    }
-  }
-
-  fn normalize(self, log_vec: &mut SiteProfile) -> f64 {
-    match self {
-      Self::Probability => softmax_with_log_norm_inplace(aview_mut1(log_vec)),
-      Self::Log => log_softmax_with_log_norm_inplace(aview_mut1(log_vec)),
-    }
-  }
-
-  fn is_close(self, dis: &[f64], shared: &[f64]) -> bool {
-    match self {
-      Self::Probability => is_close_profile(dis, shared),
-      Self::Log => izip!(dis, shared).all(|(&a, &b)| {
-        (a == f64::NEG_INFINITY && b == f64::NEG_INFINITY)
-          || ((a.exp() - b.exp()).abs() <= FOLD_ABSOLUTE_TOL && (a - b).abs() <= FOLD_RELATIVE_TOL)
-      }),
-    }
-  }
-
-  fn most_likely_state(self, dis: &[f64]) -> Option<usize> {
-    match self {
-      Self::Probability => most_likely_state(&aview1(dis)),
-      Self::Log => most_likely_state(&aview1(dis).mapv(f64::exp)),
-    }
-  }
-}
-
-#[derive(Clone, Copy)]
-pub(crate) struct ScaledMessage<'a> {
-  pub(crate) message: &'a SparseSeqDistribution,
-  pub(crate) scale: Scale,
-}
-
 #[expect(
   clippy::too_many_arguments,
   reason = "the scale of the result is one more independent input of the combination of combine_messages"
@@ -295,18 +250,49 @@ pub(crate) fn combine_scaled(
   Ok(seq_dis)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum Factor {
-  Missing,
-  Default,
-  Group(usize),
+#[derive(Clone, Copy)]
+pub(crate) struct ScaledMessage<'a> {
+  pub(crate) message: &'a SparseSeqDistribution,
+  pub(crate) scale: Scale,
 }
 
-#[derive(Clone, Debug)]
-pub(crate) struct GroupSpec {
-  pub(crate) ranges: Vec<(usize, usize)>,
-  pub(crate) factors: Vec<(usize, Factor)>,
-  pub(crate) keep: bool,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Scale {
+  Probability,
+  Log,
+}
+
+impl Scale {
+  fn ln(self, value: f64) -> f64 {
+    match self {
+      Self::Probability => value.ln(),
+      Self::Log => value,
+    }
+  }
+
+  fn normalize(self, log_vec: &mut SiteProfile) -> f64 {
+    match self {
+      Self::Probability => softmax_with_log_norm_inplace(aview_mut1(log_vec)),
+      Self::Log => log_softmax_with_log_norm_inplace(aview_mut1(log_vec)),
+    }
+  }
+
+  fn is_close(self, dis: &[f64], shared: &[f64]) -> bool {
+    match self {
+      Self::Probability => is_close_profile(dis, shared),
+      Self::Log => izip!(dis, shared).all(|(&a, &b)| {
+        (a == f64::NEG_INFINITY && b == f64::NEG_INFINITY)
+          || ((a.exp() - b.exp()).abs() <= FOLD_ABSOLUTE_TOL && (a - b).abs() <= FOLD_RELATIVE_TOL)
+      }),
+    }
+  }
+
+  fn most_likely_state(self, dis: &[f64]) -> Option<usize> {
+    match self {
+      Self::Probability => most_likely_state(&aview1(dis)),
+      Self::Log => most_likely_state(&aview1(dis).mapv(f64::exp)),
+    }
+  }
 }
 
 pub(super) fn counted_groups<'a>(
@@ -325,17 +311,6 @@ pub(super) fn counted_groups<'a>(
     let counts = sequence.count_states(alphabet, &spec.ranges, &listed);
     (spec, counts)
   })
-}
-
-impl GroupSpec {
-  pub(crate) fn factors_of(&self, n_messages: usize) -> impl Iterator<Item = Factor> + '_ {
-    let mut listed = self.factors.iter().peekable();
-    (0..n_messages).map(move |message| {
-      listed
-        .next_if(|(index, _)| *index == message)
-        .map_or(Factor::Default, |&(_, factor)| factor)
-    })
-  }
 }
 
 pub(crate) fn group_specs<'a>(
@@ -408,6 +383,31 @@ pub(crate) fn group_specs<'a>(
     .into_iter()
     .map(|((factors, keep), ranges)| GroupSpec { ranges, factors, keep })
     .chain(spans)
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct GroupSpec {
+  pub(crate) ranges: Vec<(usize, usize)>,
+  pub(crate) factors: Vec<(usize, Factor)>,
+  pub(crate) keep: bool,
+}
+
+impl GroupSpec {
+  pub(crate) fn factors_of(&self, n_messages: usize) -> impl Iterator<Item = Factor> + '_ {
+    let mut listed = self.factors.iter().peekable();
+    (0..n_messages).map(move |message| {
+      listed
+        .next_if(|(index, _)| *index == message)
+        .map_or(Factor::Default, |&(_, factor)| factor)
+    })
+  }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Factor {
+  Missing,
+  Default,
+  Group(usize),
 }
 
 pub(crate) fn propagate_raw(exp_qt: &Array2<f64>, seq_dis: &SparseSeqDistribution) -> SparseSeqDistribution {

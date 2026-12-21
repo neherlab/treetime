@@ -100,12 +100,6 @@ pub(crate) struct LibraryRun {
   pub(crate) seed: u64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ExpectedTips {
-  All,
-  Subset,
-}
-
 #[derive(Debug)]
 pub(crate) struct LibraryTree {
   pub(crate) tree: NwkParse,
@@ -133,20 +127,6 @@ fn outgroup_options(outgroup: Option<LibraryOutgroup>, names: &[String]) -> Resu
     })
     .collect::<Result<Vec<_>, _>>()?;
   Ok(vec![o!(flag), generated.join(",")])
-}
-
-fn generated_name(index: usize) -> String {
-  format!("t{index}")
-}
-
-fn restore_names<'a>(text: &'a str, names: &[String]) -> Cow<'a, str> {
-  GENERATED_NAME.replace_all(text, |captures: &Captures<'_>| {
-    captures
-      .get(1)
-      .and_then(|index| index.as_str().parse::<usize>().ok())
-      .and_then(|index| names.get(index))
-      .map_or_else(|| captures[0].to_owned(), |name| format!("'{name}'"))
-  })
 }
 
 fn library_error(method: BuildMethod, error: BuildError, names: &[String]) -> OperationError {
@@ -229,12 +209,22 @@ fn library_tree(newick: &str, names: &[String], expected_tips: ExpectedTips) -> 
   })
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ExpectedTips {
+  All,
+  Subset,
+}
+
 fn tip_index(name: &str, count: usize) -> Result<usize, Report> {
   name
     .strip_prefix('t')
     .and_then(|index| index.parse::<usize>().ok())
     .filter(|&index| index < count && generated_name(index) == name)
     .ok_or_else(|| make_report!("The tree has the tip '{name}', which names no sequence of the alignment"))
+}
+
+fn generated_name(index: usize) -> String {
+  format!("t{index}")
 }
 
 struct LibraryCallbacks<'a> {
@@ -270,6 +260,16 @@ impl Callbacks for LibraryCallbacks<'_> {
   fn is_cancelled(&self) -> bool {
     self.cancel.is_cancelled()
   }
+}
+
+fn restore_names<'a>(text: &'a str, names: &[String]) -> Cow<'a, str> {
+  GENERATED_NAME.replace_all(text, |captures: &Captures<'_>| {
+    captures
+      .get(1)
+      .and_then(|index| index.as_str().parse::<usize>().ok())
+      .and_then(|index| names.get(index))
+      .map_or_else(|| captures[0].to_owned(), |name| format!("'{name}'"))
+  })
 }
 
 #[cfg(test)]

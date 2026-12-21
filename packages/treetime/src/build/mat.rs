@@ -22,11 +22,6 @@ pub(crate) struct Mat {
   depth: Vec<usize>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Detached {
-  pub(crate) reattach_hint: [Option<GraphNodeKey>; 2],
-}
-
 impl Mat {
   pub(crate) fn new(reference: Seq) -> Self {
     let mut graph = Graph::new();
@@ -440,4 +435,9 @@ impl Mat {
   pub(crate) fn into_parts(self) -> (Graph, Vec<Vec<Sub>>, BTreeMap<GraphNodeKey, usize>) {
     (self.graph, self.subs, self.samples)
   }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Detached {
+  pub(crate) reattach_hint: [Option<GraphNodeKey>; 2],
 }

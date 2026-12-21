@@ -65,17 +65,6 @@ pub struct RunRecord {
   pub error: Option<RunError>,
 }
 
-/// Notes of the annotation reader for the annotation of one alignment item.
-#[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
-pub struct AnnotationNotes {
-  /// Number of the alignment item: its position in the alignment setting, from 1.
-  pub alignment: usize,
-  /// Path of the annotation file.
-  pub path: PathBuf,
-  /// Every note of the reader, in file order.
-  pub notes: Vec<Note>,
-}
-
 impl RunRecord {
   pub fn summary(&self) -> RunSummary {
     RunSummary {
@@ -92,6 +81,17 @@ impl RunRecord {
       headline: self.headline.clone(),
     }
   }
+}
+
+/// Notes of the annotation reader for the annotation of one alignment item.
+#[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
+pub struct AnnotationNotes {
+  /// Number of the alignment item: its position in the alignment setting, from 1.
+  pub alignment: usize,
+  /// Path of the annotation file.
+  pub path: PathBuf,
+  /// Every note of the reader, in file order.
+  pub notes: Vec<Note>,
 }
 
 /// One input file of a run.

@@ -113,12 +113,6 @@ pub(crate) fn chain_into_child(
   Ok(())
 }
 
-#[derive(Clone, Copy)]
-enum Source {
-  Fitch,
-  Marginal,
-}
-
 fn compose_edges(
   group: &AlignmentGroup,
   partitions: &[SparseReconstruction],
@@ -157,6 +151,12 @@ fn compose_edges(
     .map(|(subs, indels)| SparseEdgeObs::new(subs, indels))
     .collect(),
   )
+}
+
+#[derive(Clone, Copy)]
+enum Source {
+  Fitch,
+  Marginal,
 }
 
 pub(crate) fn compose_edge_edits(
@@ -208,13 +208,6 @@ pub(crate) fn compose_edge_edits(
   Ok(merged)
 }
 
-struct Change {
-  pos: usize,
-  from: Option<AsciiChar>,
-  to: Option<AsciiChar>,
-  insertion: Option<usize>,
-}
-
 fn changes(edge: &SparseEdgeObs) -> impl Iterator<Item = Change> {
   let subs = edge.fitch_subs().iter().map(|sub| Change {
     pos: sub.pos(),
@@ -232,6 +225,13 @@ fn changes(edge: &SparseEdgeObs) -> impl Iterator<Item = Change> {
     })
   });
   subs.merge_by(gaps, |a, b| a.pos < b.pos)
+}
+
+struct Change {
+  pos: usize,
+  from: Option<AsciiChar>,
+  to: Option<AsciiChar>,
+  insertion: Option<usize>,
 }
 
 fn store_edge_pieces(

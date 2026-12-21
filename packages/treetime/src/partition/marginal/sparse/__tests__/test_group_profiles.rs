@@ -89,11 +89,11 @@ mod tests {
       listed.insert(pos, state, &[0.5, 0.5]);
     }
     let outside = outside_at_missing(&parent, &[(1, 5), (6, 10)], &listed);
-    assert_eq!(outside.variable.keys().copied().collect_vec(), [1, 3, 7]);
-    assert_eq!(outside.variable.get(3).unwrap().dis, &[0.9, 0.1]);
-    assert_eq!(outside.variable.get(7).unwrap().dis, &[0.2, 0.8]);
-    assert_eq!(outside.groups.len(), 1);
-    assert_eq!(&*outside.groups[0].ranges, &[(4, 5), (6, 7), (9, 10)]);
+    assert_eq!(&[1, 3, 7], outside.variable.keys().copied().collect_vec().as_slice());
+    assert_eq!(&[0.9, 0.1], outside.variable.get(3).unwrap().dis);
+    assert_eq!(&[0.2, 0.8], outside.variable.get(7).unwrap().dis);
+    assert_eq!(1, outside.groups.len());
+    assert_eq!(&[(4, 5), (6, 7), (9, 10)], &*outside.groups[0].ranges);
   }
 
   #[test]
@@ -107,10 +107,10 @@ mod tests {
     let groups: crate::partition::storage::sparse::PartialGroups = std::iter::once(group).collect();
     let mapped = groups.map_dis(|p| p.iter().rev().copied().collect());
     assert!(std::sync::Arc::ptr_eq(&groups[0].ranges, &mapped[0].ranges));
-    assert_eq!(mapped.group_at(4), None);
-    assert_eq!(mapped.group_at(6), Some(0));
-    assert_eq!(groups[0].fixed[state].dis.as_slice(), &[0.25, 0.75]);
-    assert_eq!(mapped[0].fixed[state].dis.as_slice(), &[0.75, 0.25]);
+    assert_eq!(None, mapped.group_at(4));
+    assert_eq!(Some(0), mapped.group_at(6));
+    assert_eq!(&[0.25, 0.75], groups[0].fixed[state].dis.as_slice());
+    assert_eq!(&[0.75, 0.25], mapped[0].fixed[state].dis.as_slice());
   }
 
   #[test]
@@ -148,8 +148,8 @@ mod tests {
     )?;
     assert!(result.variable.contains_key(0));
     assert!(!result.variable.contains_key(1));
-    assert_eq!(result.fixed_at(1, sequence[1]).unwrap().count, 2);
-    assert_eq!(result.fixed[sequence[0]].count, 0);
+    assert_eq!(2, result.fixed_at(1, sequence[1]).unwrap().count);
+    assert_eq!(0, result.fixed[sequence[0]].count);
     Ok(())
   }
 

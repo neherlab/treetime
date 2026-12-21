@@ -93,26 +93,6 @@ fn partition_preview(
   })
 }
 
-struct PartitionPreview {
-  items: Vec<ItemPreview>,
-  partitions: Vec<PartitionPlan>,
-  numbered: bool,
-  shares: SharePreview,
-  warnings: Vec<RunWarning>,
-}
-
-struct ItemPreview {
-  label: AlignmentLabel,
-  has_rules: bool,
-  length: Option<usize>,
-}
-
-enum SharePreview {
-  Unused,
-  AtRunStart,
-  Groups(Vec<ShareGroup>),
-}
-
 fn item_length(
   item: &PartitionItem,
   annotation: Option<&Annotation>,
@@ -255,6 +235,26 @@ fn partition_line(
     ),
   }
   format!("{name}: {}", parts.join(", "))
+}
+
+struct PartitionPreview {
+  items: Vec<ItemPreview>,
+  partitions: Vec<PartitionPlan>,
+  numbered: bool,
+  shares: SharePreview,
+  warnings: Vec<RunWarning>,
+}
+
+struct ItemPreview {
+  label: AlignmentLabel,
+  has_rules: bool,
+  length: Option<usize>,
+}
+
+enum SharePreview {
+  Unused,
+  AtRunStart,
+  Groups(Vec<ShareGroup>),
 }
 
 fn annotation_lines(file: &str, annotation: &Annotation) -> Vec<String> {

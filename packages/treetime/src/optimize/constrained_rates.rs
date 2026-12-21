@@ -47,13 +47,6 @@ pub(crate) fn fit_rates_at_unit_mean(
   Ok(partitions)
 }
 
-struct RateFit {
-  rates: Vec<f64>,
-  multiplier: f64,
-  gain: f64,
-  iterations: usize,
-}
-
 struct RateProblem<'a> {
   partitions: Vec<ReconstructionRef<'a>>,
   sites: Vec<f64>,
@@ -179,6 +172,13 @@ impl<'a> RateProblem<'a> {
         .value(),
     )
   }
+}
+
+struct RateFit {
+  rates: Vec<f64>,
+  multiplier: f64,
+  gain: f64,
+  iterations: usize,
 }
 
 struct Point {

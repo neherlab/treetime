@@ -103,74 +103,6 @@ pub struct BuiltTree {
   pub samples: Option<Samples>,
 }
 
-/// How TreeTime built the tree.
-#[derive(Clone, Debug, PartialEq, JsonSchema, Serialize, Deserialize)]
-pub struct TreeBuildProvenance {
-  /// Method that built the tree, with its complete parameters.
-  #[deser(flatten)]
-  #[schemars(flatten)]
-  pub parameters: MethodParams,
-  /// Version of the program that built the tree: the version of TreeTime for the native methods, otherwise the
-  /// version of the library.
-  pub library_version: String,
-  /// Preset that supplied every parameter that the run did not set.
-  pub preset: String,
-  /// Seed of the run.
-  pub seed: u64,
-  /// Seed that the library received, when the library takes the seed of the run in another form.
-  #[deser(skip_serializing_if = Option::is_none)]
-  pub library_seed: Option<u64>,
-  /// Number of threads that built the tree. With `native-parsimony`, `native-nj`, and `cmaple`, the same input,
-  /// parameters, seed, and number of threads give the same tree; with `raxml8`, `raxml-ng`, and `veryfasttree`
-  /// (`threads_mode: deterministic`), the same tree also requires the same target and CPU kernel (and C library for
-  /// `raxml-ng`). Another number of threads can give another tree. `iqtree`, `fasttree` with more than 1 thread, and
-  /// `veryfasttree` with `threads_mode: fast` can vary across reruns.
-  pub threads: usize,
-}
-
-fn check_alignment(names: &[String], seqs: &[Seq], alphabet: &Alphabet) -> Result<(), OperationError> {
-  if names.len() != seqs.len() {
-    return Err(OperationError::InvalidParams(make_internal_report!(
-      "The tree build received {} and {}",
-      counted(names.len(), "name"),
-      counted(seqs.len(), "sequence")
-    )));
-  }
-  check_alphabet(alphabet)?;
-  check_samples(names)?;
-  common_length(izip!(names, seqs).map(|(name, seq)| (name.as_str(), seq))).map_err(OperationError::InvalidInput)?;
-  Ok(())
-}
-
-fn check_alphabet(alphabet: &Alphabet) -> Result<(), OperationError> {
-  let alphabet = alphabet.name();
-  if alphabet != AlphabetName::Nuc {
-    return Err(data_error(TreeBuildError::NonNucleotideAlphabet { alphabet }));
-  }
-  Ok(())
-}
-
-fn check_samples(names: &[String]) -> Result<(), OperationError> {
-  if names.len() < MIN_SEQUENCES {
-    return Err(data_error(TreeBuildError::TooFewSequences { count: names.len() }));
-  }
-  check_names(names).map_err(data_error)
-}
-
-fn data_error(error: TreeBuildError) -> OperationError {
-  OperationError::InvalidInput(Report::new(error))
-}
-
-fn record_error(report: Report) -> OperationError {
-  match OperationError::classify(report) {
-    OperationError::InferenceFailed(report) if report.downcast_ref::<io::Error>().is_some() => {
-      OperationError::SourceFailed(report)
-    },
-    OperationError::InferenceFailed(report) => OperationError::InvalidInput(report),
-    error => error,
-  }
-}
-
 fn resolve_method(args: &MethodArgs) -> Result<ResolvedMethod, OperationError> {
   let method = args.method();
   if !method.capability().available {
@@ -180,26 +112,6 @@ fn resolve_method(args: &MethodArgs) -> Result<ResolvedMethod, OperationError> {
     }));
   }
   args.resolve().map_err(invalid_params)
-}
-
-enum MethodInput<'a> {
-  Alignment { names: &'a [String], seqs: &'a [Seq] },
-  Records(&'a mut dyn Iterator<Item = Result<(String, Seq), Report>>),
-}
-
-impl MethodInput<'_> {
-  fn into_samples(self, alphabet: &Alphabet, cancel: &dyn Cancel) -> Result<Samples, OperationError> {
-    match self {
-      Self::Alignment { names, seqs } => {
-        Samples::encode(izip!(names.iter().cloned(), seqs).map(Ok), alphabet, cancel).map_err(OperationError::classify)
-      },
-      Self::Records(records) => {
-        let samples = Samples::encode(records, alphabet, cancel).map_err(record_error)?;
-        check_samples(samples.names())?;
-        Ok(samples)
-      },
-    }
-  }
 }
 
 fn run_method(
@@ -269,6 +181,73 @@ fn run_method(
   })
 }
 
+fn check_alignment(names: &[String], seqs: &[Seq], alphabet: &Alphabet) -> Result<(), OperationError> {
+  if names.len() != seqs.len() {
+    return Err(OperationError::InvalidParams(make_internal_report!(
+      "The tree build received {} and {}",
+      counted(names.len(), "name"),
+      counted(seqs.len(), "sequence")
+    )));
+  }
+  check_alphabet(alphabet)?;
+  check_samples(names)?;
+  common_length(izip!(names, seqs).map(|(name, seq)| (name.as_str(), seq))).map_err(OperationError::InvalidInput)?;
+  Ok(())
+}
+
+fn check_alphabet(alphabet: &Alphabet) -> Result<(), OperationError> {
+  let alphabet = alphabet.name();
+  if alphabet != AlphabetName::Nuc {
+    return Err(data_error(TreeBuildError::NonNucleotideAlphabet { alphabet }));
+  }
+  Ok(())
+}
+
+enum MethodInput<'a> {
+  Alignment { names: &'a [String], seqs: &'a [Seq] },
+  Records(&'a mut dyn Iterator<Item = Result<(String, Seq), Report>>),
+}
+
+impl MethodInput<'_> {
+  fn into_samples(self, alphabet: &Alphabet, cancel: &dyn Cancel) -> Result<Samples, OperationError> {
+    match self {
+      Self::Alignment { names, seqs } => {
+        Samples::encode(izip!(names.iter().cloned(), seqs).map(Ok), alphabet, cancel).map_err(OperationError::classify)
+      },
+      Self::Records(records) => {
+        let samples = Samples::encode(records, alphabet, cancel).map_err(record_error)?;
+        check_samples(samples.names())?;
+        Ok(samples)
+      },
+    }
+  }
+}
+
+fn check_samples(names: &[String]) -> Result<(), OperationError> {
+  if names.len() < MIN_SEQUENCES {
+    return Err(data_error(TreeBuildError::TooFewSequences { count: names.len() }));
+  }
+  check_names(names).map_err(data_error)
+}
+
+fn data_error(error: TreeBuildError) -> OperationError {
+  OperationError::InvalidInput(Report::new(error))
+}
+
+fn record_error(report: Report) -> OperationError {
+  match OperationError::classify(report) {
+    OperationError::InferenceFailed(report) if report.downcast_ref::<io::Error>().is_some() => {
+      OperationError::SourceFailed(report)
+    },
+    OperationError::InferenceFailed(report) => OperationError::InvalidInput(report),
+    error @ (OperationError::InvalidParams(..)
+    | OperationError::InvalidInput(..)
+    | OperationError::SourceFailed(..)
+    | OperationError::Cancelled
+    | OperationError::SinkFailed(..)) => error,
+  }
+}
+
 fn expected_tips(params: &MethodParams) -> ExpectedTips {
   if matches!(
     params,
@@ -308,4 +287,29 @@ struct MethodTree {
   stats: Option<BuildStats>,
   provenance: TreeBuildProvenance,
   samples: Option<Samples>,
+}
+
+/// How TreeTime built the tree.
+#[derive(Clone, Debug, PartialEq, JsonSchema, Serialize, Deserialize)]
+pub struct TreeBuildProvenance {
+  /// Method that built the tree, with its complete parameters.
+  #[deser(flatten)]
+  #[schemars(flatten)]
+  pub parameters: MethodParams,
+  /// Version of the program that built the tree: the version of TreeTime for the native methods, otherwise the
+  /// version of the library.
+  pub library_version: String,
+  /// Preset that supplied every parameter that the run did not set.
+  pub preset: String,
+  /// Seed of the run.
+  pub seed: u64,
+  /// Seed that the library received, when the library takes the seed of the run in another form.
+  #[deser(skip_serializing_if = Option::is_none)]
+  pub library_seed: Option<u64>,
+  /// Number of threads that built the tree. With `native-parsimony`, `native-nj`, and `cmaple`, the same input,
+  /// parameters, seed, and number of threads give the same tree; with `raxml8`, `raxml-ng`, and `veryfasttree`
+  /// (`threads_mode: deterministic`), the same tree also requires the same target and CPU kernel (and C library for
+  /// `raxml-ng`). Another number of threads can give another tree. `iqtree`, `fasttree` with more than 1 thread, and
+  /// `veryfasttree` with `threads_mode: fast` can vary across reruns.
+  pub threads: usize,
 }

@@ -178,23 +178,6 @@ impl CodingView {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CodingCds {
-  pub label: Option<String>,
-  pub gene: Option<String>,
-  pub peptides: Vec<String>,
-  pub coding_length: usize,
-  pub owned_sites: usize,
-  pub owned_by: Vec<usize>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SiteCoding {
-  pub cds: usize,
-  pub peptide: Option<usize>,
-  pub codon_position: CodonPosition,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RejectedLabel {
   pub label: String,
   pub reason: String,
@@ -216,6 +199,23 @@ fn coding_cds(index: usize, cds: &Cds, sites: &[Option<SiteCoding>]) -> CodingCd
     owned_sites: owners.get(&index).copied().unwrap_or_default(),
     owned_by: owners.into_keys().filter(|&owner| owner != index).sorted().collect(),
   }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CodingCds {
+  pub label: Option<String>,
+  pub gene: Option<String>,
+  pub peptides: Vec<String>,
+  pub coding_length: usize,
+  pub owned_sites: usize,
+  pub owned_by: Vec<usize>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SiteCoding {
+  pub cds: usize,
+  pub peptide: Option<usize>,
+  pub codon_position: CodonPosition,
 }
 
 fn ranked_cds(cds: &[Cds]) -> Vec<Ranked<'_, Cds>> {

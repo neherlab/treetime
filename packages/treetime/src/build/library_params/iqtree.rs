@@ -14,66 +14,6 @@ pub const IQTREE_INITIAL_TREES_MIN: usize = 1;
 pub const IQTREE_ITERATIONS_MIN: usize = 1;
 pub const IQTREE_MODEL_EPSILON_MAX: f64 = 1.0;
 
-/// Settings of the `iqtree` method: the maximum-likelihood tree search of IQ-TREE.
-#[derive(Clone, Debug, PartialEq, SmartDefault, JsonSchema, Serialize, Deserialize)]
-#[schemars(deny_unknown_fields)]
-#[deser(deny_unknown_fields)]
-pub struct IqtreeParams {
-  /// Substitution model and rate variation across sites.
-  pub model: IqtreeModel,
-  /// Number of parsimony trees that start the search (IQ-TREE `-ninit`).
-  #[default = 100]
-  #[schemars(range(min = IQTREE_INITIAL_TREES_MIN, max = LIBRARY_COUNT_MAX))]
-  pub initial_trees: usize,
-  /// When the search stops.
-  pub stop: IqtreeStop,
-  /// Gain in log-likelihood below which IQ-TREE stops optimizing the model parameters (IQ-TREE `--epsilon`).
-  #[default = 0.01]
-  #[schemars(range(max = IQTREE_MODEL_EPSILON_MAX), extend("exclusiveMinimum" = 0.0))]
-  pub model_epsilon: f64,
-  /// Collapse the branches of near-zero length into polytomies (IQ-TREE `--polytomy`).
-  pub polytomies: bool,
-}
-
-impl IqtreeParams {
-  pub fn validate(&self) -> Result<(), InvalidBuildParam> {
-    self.model.rates.validate("model.rates.categories")?;
-    check_count("initial_trees", self.initial_trees, IQTREE_INITIAL_TREES_MIN)?;
-    if let IqtreeStop::Fixed { iterations } = self.stop {
-      check_count("stop.iterations", iterations, IQTREE_ITERATIONS_MIN)?;
-    }
-    check_above("model_epsilon", self.model_epsilon, 0.0)?;
-    check_max("model_epsilon", self.model_epsilon, IQTREE_MODEL_EPSILON_MAX)
-  }
-
-  pub fn library_input(&self) -> LibraryInput {
-    let Self {
-      model,
-      initial_trees,
-      stop,
-      model_epsilon,
-      polytomies,
-    } = *self;
-    let iterations = match stop {
-      IqtreeStop::NoImprovement => None,
-      IqtreeStop::Fixed { iterations } => Some(iterations),
-    };
-    LibraryInput {
-      model: model.model_string(),
-      options: chain!(
-        [o!("-ninit"), initial_trees.to_string()],
-        iterations
-          .into_iter()
-          .flat_map(|iterations| [o!("-n"), iterations.to_string()]),
-        [o!("--epsilon"), model_epsilon.to_string()],
-        polytomies.then(|| o!("--polytomy")),
-      )
-      .collect_vec(),
-      outgroup: None,
-    }
-  }
-}
-
 /// Parameters of the `iqtree` method. Each field left out takes its value from the preset.
 #[derive(Clone, Debug, Default, PartialEq, JsonSchema, Serialize, Deserialize)]
 #[schemars(deny_unknown_fields, transform = skip_serializing_optionals)]
@@ -140,6 +80,66 @@ impl ParamArgs for IqtreeArgs {
       stop: stop.unwrap_or(params.stop),
       model_epsilon: model_epsilon.unwrap_or(params.model_epsilon),
       polytomies: polytomies.unwrap_or(params.polytomies),
+    }
+  }
+}
+
+/// Settings of the `iqtree` method: the maximum-likelihood tree search of IQ-TREE.
+#[derive(Clone, Debug, PartialEq, SmartDefault, JsonSchema, Serialize, Deserialize)]
+#[schemars(deny_unknown_fields)]
+#[deser(deny_unknown_fields)]
+pub struct IqtreeParams {
+  /// Substitution model and rate variation across sites.
+  pub model: IqtreeModel,
+  /// Number of parsimony trees that start the search (IQ-TREE `-ninit`).
+  #[default = 100]
+  #[schemars(range(min = IQTREE_INITIAL_TREES_MIN, max = LIBRARY_COUNT_MAX))]
+  pub initial_trees: usize,
+  /// When the search stops.
+  pub stop: IqtreeStop,
+  /// Gain in log-likelihood below which IQ-TREE stops optimizing the model parameters (IQ-TREE `--epsilon`).
+  #[default = 0.01]
+  #[schemars(range(max = IQTREE_MODEL_EPSILON_MAX), extend("exclusiveMinimum" = 0.0))]
+  pub model_epsilon: f64,
+  /// Collapse the branches of near-zero length into polytomies (IQ-TREE `--polytomy`).
+  pub polytomies: bool,
+}
+
+impl IqtreeParams {
+  pub fn validate(&self) -> Result<(), InvalidBuildParam> {
+    self.model.rates.validate("model.rates.categories")?;
+    check_count("initial_trees", self.initial_trees, IQTREE_INITIAL_TREES_MIN)?;
+    if let IqtreeStop::Fixed { iterations } = self.stop {
+      check_count("stop.iterations", iterations, IQTREE_ITERATIONS_MIN)?;
+    }
+    check_above("model_epsilon", self.model_epsilon, 0.0)?;
+    check_max("model_epsilon", self.model_epsilon, IQTREE_MODEL_EPSILON_MAX)
+  }
+
+  pub fn library_input(&self) -> LibraryInput {
+    let Self {
+      model,
+      initial_trees,
+      stop,
+      model_epsilon,
+      polytomies,
+    } = *self;
+    let iterations = match stop {
+      IqtreeStop::NoImprovement => None,
+      IqtreeStop::Fixed { iterations } => Some(iterations),
+    };
+    LibraryInput {
+      model: model.model_string(),
+      options: chain!(
+        [o!("-ninit"), initial_trees.to_string()],
+        iterations
+          .into_iter()
+          .flat_map(|iterations| [o!("-n"), iterations.to_string()]),
+        [o!("--epsilon"), model_epsilon.to_string()],
+        polytomies.then(|| o!("--polytomy")),
+      )
+      .collect_vec(),
+      outgroup: None,
     }
   }
 }

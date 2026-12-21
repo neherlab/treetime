@@ -136,15 +136,6 @@ impl TryFrom<ShareGroupValue> for ShareGroupSetting {
   }
 }
 
-impl From<ShareGroupSetting> for ShareGroupValue {
-  fn from(setting: ShareGroupSetting) -> Self {
-    match setting {
-      ShareGroupSetting::Group(map) => Self::Map(map),
-      ShareGroupSetting::None => Self::Text(NONE.to_owned()),
-    }
-  }
-}
-
 impl JsonSchema for ShareGroupSetting {
   fn schema_name() -> Cow<'static, str> {
     Cow::Borrowed("ShareGroupSetting")
@@ -165,6 +156,23 @@ impl JsonSchema for ShareGroupSetting {
         map,
       ],
     })
+  }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[deser(untagged)]
+enum ShareGroupValue {
+  Text(String),
+  Map(ShareGroupMap),
+  Other(#[deser(as = Serde)] Value),
+}
+
+impl From<ShareGroupSetting> for ShareGroupValue {
+  fn from(setting: ShareGroupSetting) -> Self {
+    match setting {
+      ShareGroupSetting::Group(map) => Self::Map(map),
+      ShareGroupSetting::None => Self::Text(NONE.to_owned()),
+    }
   }
 }
 
@@ -189,12 +197,4 @@ pub struct ShareGroupMap {
 pub struct InvalidShareGroup {
   #[error(not(source))]
   pub message: String,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[deser(untagged)]
-enum ShareGroupValue {
-  Text(String),
-  Map(ShareGroupMap),
-  Other(#[deser(as = Serde)] Value),
 }

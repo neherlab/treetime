@@ -88,85 +88,6 @@ pub(super) struct Rows {
   pub(super) rows: Vec<Row>,
 }
 
-#[derive(Clone, Debug)]
-pub(super) struct Row {
-  pub(super) line: usize,
-  pub(super) sequence: String,
-  pub(super) kind: RowKind,
-  pub(super) start: usize,
-  pub(super) end: usize,
-  pub(super) strand: Option<Strand>,
-  pub(super) phase: Option<Phase>,
-  pub(super) attrs: Attributes,
-}
-
-impl Row {
-  pub(super) const fn length(&self) -> usize {
-    self.end - self.start + 1
-  }
-
-  pub(super) fn is_circular_region(&self) -> bool {
-    self.kind == RowKind::Region && self.attrs.is_true("Is_circular")
-  }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum RowKind {
-  Region,
-  Gene,
-  Transcript,
-  Cds,
-  Peptide,
-}
-
-#[derive(Clone, Debug, Default)]
-pub(super) struct Attributes {
-  values: BTreeMap<String, Vec<String>>,
-}
-
-impl Attributes {
-  pub(super) fn text(&self, tag: &str) -> Option<&str> {
-    self
-      .values
-      .get(tag)
-      .and_then(|values| values.first())
-      .map(String::as_str)
-      .filter(|value| !value.is_empty())
-  }
-
-  pub(super) fn texts(&self, tag: &str) -> &[String] {
-    self.values.get(tag).map_or(&[], Vec::as_slice)
-  }
-
-  pub(super) fn name(&self) -> Option<String> {
-    NAME_ATTRS.iter().find_map(|tag| self.text(tag)).map(ToOwned::to_owned)
-  }
-
-  pub(super) fn id(&self) -> Option<String> {
-    self.text("ID").map(ToOwned::to_owned)
-  }
-
-  pub(super) fn parents(&self) -> Vec<String> {
-    self
-      .texts("Parent")
-      .iter()
-      .flat_map(|text| text.split(','))
-      .map(clean_text)
-      .filter(|parent| !parent.is_empty())
-      .map(ToOwned::to_owned)
-      .unique()
-      .collect()
-  }
-
-  pub(super) fn is_true(&self, tag: &str) -> bool {
-    self.texts(tag).iter().any(|value| value.eq_ignore_ascii_case("true"))
-  }
-
-  pub(super) fn has(&self, tag: &str) -> bool {
-    self.values.contains_key(tag)
-  }
-}
-
 fn check_not_genbank(contents: &str) -> Result<(), Report> {
   let first = contents
     .lines()
@@ -277,6 +198,37 @@ fn parse_row(gff_row: &Record<'_>, line_no: usize) -> Result<Option<Row>, Report
   }))
 }
 
+#[derive(Clone, Debug)]
+pub(super) struct Row {
+  pub(super) line: usize,
+  pub(super) sequence: String,
+  pub(super) kind: RowKind,
+  pub(super) start: usize,
+  pub(super) end: usize,
+  pub(super) strand: Option<Strand>,
+  pub(super) phase: Option<Phase>,
+  pub(super) attrs: Attributes,
+}
+
+impl Row {
+  pub(super) const fn length(&self) -> usize {
+    self.end - self.start + 1
+  }
+
+  pub(super) fn is_circular_region(&self) -> bool {
+    self.kind == RowKind::Region && self.attrs.is_true("Is_circular")
+  }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum RowKind {
+  Region,
+  Gene,
+  Transcript,
+  Cds,
+  Peptide,
+}
+
 fn row_phase(gff_row: &Record<'_>, line_no: usize) -> Result<Option<Phase>, Report> {
   let phase = gff_row
     .phase()
@@ -312,6 +264,54 @@ fn row_attributes(gff_row: &Record<'_>) -> Result<Attributes, Report> {
     .collect::<Result<Vec<(String, String)>, Report>>()?;
   let values = pairs.into_iter().into_group_map().into_iter().collect();
   Ok(Attributes { values })
+}
+
+#[derive(Clone, Debug, Default)]
+pub(super) struct Attributes {
+  values: BTreeMap<String, Vec<String>>,
+}
+
+impl Attributes {
+  pub(super) fn text(&self, tag: &str) -> Option<&str> {
+    self
+      .values
+      .get(tag)
+      .and_then(|values| values.first())
+      .map(String::as_str)
+      .filter(|value| !value.is_empty())
+  }
+
+  pub(super) fn texts(&self, tag: &str) -> &[String] {
+    self.values.get(tag).map_or(&[], Vec::as_slice)
+  }
+
+  pub(super) fn name(&self) -> Option<String> {
+    NAME_ATTRS.iter().find_map(|tag| self.text(tag)).map(ToOwned::to_owned)
+  }
+
+  pub(super) fn id(&self) -> Option<String> {
+    self.text("ID").map(ToOwned::to_owned)
+  }
+
+  pub(super) fn parents(&self) -> Vec<String> {
+    self
+      .texts("Parent")
+      .iter()
+      .flat_map(|text| text.split(','))
+      .map(clean_text)
+      .filter(|parent| !parent.is_empty())
+      .map(ToOwned::to_owned)
+      .unique()
+      .collect()
+  }
+
+  pub(super) fn is_true(&self, tag: &str) -> bool {
+    self.texts(tag).iter().any(|value| value.eq_ignore_ascii_case("true"))
+  }
+
+  pub(super) fn has(&self, tag: &str) -> bool {
+    self.values.contains_key(tag)
+  }
 }
 
 fn clean_text(text: &str) -> &str {

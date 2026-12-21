@@ -33,20 +33,6 @@ pub fn cli_rule_diagnostics(command: AppCommand, config: &Map<String, Value>) ->
   Ok(conflicts.chain(counts).chain(missing).collect())
 }
 
-pub fn is_given(property: &SettingProperty, arg: &Arg, value: &Value) -> bool {
-  if property.path_role == Some(PathRole::Output) {
-    return false;
-  }
-  if !arg.get_action().takes_values() {
-    return *value == Value::Bool(true);
-  }
-  match value {
-    Value::Null => false,
-    Value::Array(items) => !items.is_empty(),
-    _ => true,
-  }
-}
-
 pub fn setting_conflicts(cli: &Command, properties: &[SettingProperty], args: &[&Arg], arg: &Arg) -> Vec<String> {
   izip!(properties, args)
     .filter(|(_, other)| args_conflict(cli, arg, other))
@@ -91,6 +77,20 @@ fn missing_requirements(
       Ok(requirement_diagnostic(setting, requires, &format!("--{long}")))
     })
     .collect()
+}
+
+pub fn is_given(property: &SettingProperty, arg: &Arg, value: &Value) -> bool {
+  if property.path_role == Some(PathRole::Output) {
+    return false;
+  }
+  if !arg.get_action().takes_values() {
+    return *value == Value::Bool(true);
+  }
+  match value {
+    Value::Null => false,
+    Value::Array(items) => !items.is_empty(),
+    _ => true,
+  }
 }
 
 fn requirement_diagnostic(setting: &GivenSetting<'_>, requires: &str, requires_flag: &str) -> RawDiagnostic {

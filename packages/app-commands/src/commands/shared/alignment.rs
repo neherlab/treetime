@@ -286,6 +286,32 @@ impl TryFrom<AlignmentItemValue> for AlignmentItem {
   }
 }
 
+impl JsonSchema for AlignmentItem {
+  fn schema_name() -> Cow<'static, str> {
+    Cow::Borrowed("AlignmentItem")
+  }
+
+  fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+    let map = generator.subschema_for::<AlignmentItemMap>();
+    json_schema!({
+      "description": "An alignment: the path of its FASTA file, or a map with the path and the settings of the \
+        alignment",
+      "anyOf": [
+        { "type": "string", "x-path": "input" },
+        map,
+      ],
+    })
+  }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[deser(untagged)]
+enum AlignmentItemValue {
+  Path(PathBuf),
+  Map(AlignmentItemMap),
+  Other(#[deser(as = Serde)] Value),
+}
+
 impl From<AlignmentItem> for AlignmentItemValue {
   fn from(item: AlignmentItem) -> Self {
     if item.is_bare_path() {
@@ -308,22 +334,35 @@ impl From<AlignmentItem> for AlignmentItemValue {
   }
 }
 
-impl JsonSchema for AlignmentItem {
-  fn schema_name() -> Cow<'static, str> {
-    Cow::Borrowed("AlignmentItem")
-  }
+/// An alignment with its settings
+#[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
+#[deser(skip_serializing_optionals)]
+#[schemars(transform = skip_serializing_optionals)]
+#[schemars(deny_unknown_fields)]
+#[deser(deny_unknown_fields)]
+struct AlignmentItemMap {
+  /// Aligned FASTA file; `-` reads uncompressed FASTA from standard input
+  #[schemars(extend("x-path" = "input"))]
+  path: PathBuf,
 
-  fn json_schema(generator: &mut SchemaGenerator) -> Schema {
-    let map = generator.subschema_for::<AlignmentItemMap>();
-    json_schema!({
-      "description": "An alignment: the path of its FASTA file, or a map with the path and the settings of the \
-        alignment",
-      "anyOf": [
-        { "type": "string", "x-path": "input" },
-        map,
-      ],
-    })
-  }
+  /// Label of the alignment in partition names and messages: 1 to 64 letters, digits, `.`, `_` and `-`, starting with
+  /// a letter or a digit, not only digits, and unique ignoring letter case; left out, the number of the item
+  name: Option<AlignmentName>,
+
+  /// Genome annotation (GFF3) with the CDSs and mature peptides of the alignment, whose positions are alignment
+  /// columns; partition rules name its CDS and peptide labels, and `ancestral --translations` reads it. Needs the
+  /// alphabet `nuc`; conflicts with `reading_frame`
+  #[schemars(extend("x-path" = "input"))]
+  annotation: Option<PathBuf>,
+
+  /// Reading frame of a coding alignment without annotation: 1, 2 or 3. The site f of the frame and every later site
+  /// are coding, site f has codon position 1, and the sites before f are non-coding. Needs `partitions` and the
+  /// alphabet `nuc`; conflicts with `annotation`
+  reading_frame: Option<ReadingFrame>,
+
+  /// Partitions of the alignment: a preset (`cds`, `codon-positions`) or a list of partition rules; left out, the
+  /// alignment is one partition
+  partitions: Option<PartitionRules>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Display, Serialize, Deserialize)]
@@ -437,45 +476,6 @@ impl JsonSchema for ReadingFrame {
 pub struct InvalidAlignmentItem {
   #[error(not(source))]
   pub message: String,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[deser(untagged)]
-enum AlignmentItemValue {
-  Path(PathBuf),
-  Map(AlignmentItemMap),
-  Other(#[deser(as = Serde)] Value),
-}
-
-/// An alignment with its settings
-#[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
-#[deser(skip_serializing_optionals)]
-#[schemars(transform = skip_serializing_optionals)]
-#[schemars(deny_unknown_fields)]
-#[deser(deny_unknown_fields)]
-struct AlignmentItemMap {
-  /// Aligned FASTA file; `-` reads uncompressed FASTA from standard input
-  #[schemars(extend("x-path" = "input"))]
-  path: PathBuf,
-
-  /// Label of the alignment in partition names and messages: 1 to 64 letters, digits, `.`, `_` and `-`, starting with
-  /// a letter or a digit, not only digits, and unique ignoring letter case; left out, the number of the item
-  name: Option<AlignmentName>,
-
-  /// Genome annotation (GFF3) with the CDSs and mature peptides of the alignment, whose positions are alignment
-  /// columns; partition rules name its CDS and peptide labels, and `ancestral --translations` reads it. Needs the
-  /// alphabet `nuc`; conflicts with `reading_frame`
-  #[schemars(extend("x-path" = "input"))]
-  annotation: Option<PathBuf>,
-
-  /// Reading frame of a coding alignment without annotation: 1, 2 or 3. The site f of the frame and every later site
-  /// are coding, site f has codon position 1, and the sites before f are non-coding. Needs `partitions` and the
-  /// alphabet `nuc`; conflicts with `annotation`
-  reading_frame: Option<ReadingFrame>,
-
-  /// Partitions of the alignment: a preset (`cds`, `codon-positions`) or a list of partition rules; left out, the
-  /// alignment is one partition
-  partitions: Option<PartitionRules>,
 }
 
 pub(crate) fn pair_alignment(

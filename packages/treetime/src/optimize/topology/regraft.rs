@@ -152,113 +152,6 @@ pub(crate) fn regraft_in_partitions(
   Ok(rewrite.edges)
 }
 
-struct MoveRegion {
-  pruned: GraphEdgeKey,
-  subtree_root: GraphNodeKey,
-  target_child: GraphNodeKey,
-  path: BTreeSet<GraphNodeKey>,
-  path_edges: BTreeSet<GraphEdgeKey>,
-  involved: BTreeSet<GraphNodeKey>,
-}
-
-impl MoveRegion {
-  fn new(
-    graph: &Graph,
-    schedule: &GraphSchedule<'_>,
-    pruned: GraphEdgeKey,
-    target: GraphEdgeKey,
-  ) -> Result<Self, Report> {
-    let (parent, subtree_root) = graph.edge_endpoints(pruned)?;
-    let (target_parent, target_child) = graph.edge_endpoints(target)?;
-    let mut path = path_nodes(graph, parent, target_child)?;
-    path.insert(target_parent);
-    let parent_children = schedule.children(parent);
-    if parent_children.len() == 2
-      && let Some((grandparent, _)) = graph.node_parent(parent)?
-    {
-      path.insert(grandparent);
-    }
-    let top = path_top(graph, &path, pruned)?;
-    let mut path_edges = path
-      .iter()
-      .filter_map(|&node| graph.node_parent(node).transpose())
-      .filter_ok(|(above, _)| path.contains(above))
-      .map_ok(|(_, edge)| edge)
-      .collect::<Result<BTreeSet<_>, Report>>()?;
-    path_edges.extend(parent_children.iter().map(|&(_, edge)| edge));
-    let involved = path
-      .iter()
-      .flat_map(|&node| schedule.children(node))
-      .map(|&(child, _)| child)
-      .chain(path.iter().copied())
-      .chain(graph.node_parent(top)?.map(|(above, _)| above))
-      .collect();
-    Ok(Self {
-      pruned,
-      subtree_root,
-      target_child,
-      path,
-      path_edges,
-      involved,
-    })
-  }
-}
-
-fn path_top(graph: &Graph, path: &BTreeSet<GraphNodeKey>, pruned: GraphEdgeKey) -> Result<GraphNodeKey, Report> {
-  let tops = path
-    .iter()
-    .copied()
-    .map(|node| -> Result<_, Report> { Ok((node, graph.node_parent(node)?)) })
-    .filter_ok(|(_, above)| above.is_none_or(|(above, _)| !path.contains(&above)))
-    .map_ok(|(node, _)| node)
-    .collect::<Result<Vec<_>, Report>>()?;
-  match tops.as_slice() {
-    &[top] => Ok(top),
-    _ => Err(make_internal_report!(
-      "The path of the regraft below edge {pruned} has no single top"
-    )),
-  }
-}
-
-struct Before {
-  candidates: Vec<(usize, usize)>,
-  positions: Vec<usize>,
-  old: BTreeMap<GraphNodeKey, Vec<AsciiChar>>,
-}
-
-impl Before {
-  fn new(
-    part: &SparseReconstruction,
-    graph: &Graph,
-    schedule: &GraphSchedule<'_>,
-    region: &MoveRegion,
-  ) -> Result<Self, Report> {
-    let states = PathStates::new(&part.partition, schedule)?;
-    let candidates = range_union(&[region
-      .path_edges
-      .iter()
-      .map(|&edge| edge_event_ranges(&part.partition, graph, edge))
-      .flatten_ok()
-      .collect::<Result<Vec<_>, Report>>()?]);
-    let old = region
-      .involved
-      .iter()
-      .map(|&node| {
-        let states = states_at(&states.node(node), &candidates)
-          .into_iter()
-          .map(|(_, state)| state)
-          .collect_vec();
-        (node, states)
-      })
-      .collect();
-    Ok(Self {
-      positions: candidates.iter().flat_map(|&(start, end)| start..end).collect(),
-      candidates,
-      old,
-    })
-  }
-}
-
 struct Rewrite<'a> {
   schedule: GraphSchedule<'a>,
   moved: GraphNodeKey,
@@ -485,6 +378,113 @@ fn rewritten_obs(
     non_char,
     composition,
     fitch: FitchSeqDistribution::default(),
+  }
+}
+
+struct Before {
+  candidates: Vec<(usize, usize)>,
+  positions: Vec<usize>,
+  old: BTreeMap<GraphNodeKey, Vec<AsciiChar>>,
+}
+
+impl Before {
+  fn new(
+    part: &SparseReconstruction,
+    graph: &Graph,
+    schedule: &GraphSchedule<'_>,
+    region: &MoveRegion,
+  ) -> Result<Self, Report> {
+    let states = PathStates::new(&part.partition, schedule)?;
+    let candidates = range_union(&[region
+      .path_edges
+      .iter()
+      .map(|&edge| edge_event_ranges(&part.partition, graph, edge))
+      .flatten_ok()
+      .collect::<Result<Vec<_>, Report>>()?]);
+    let old = region
+      .involved
+      .iter()
+      .map(|&node| {
+        let states = states_at(&states.node(node), &candidates)
+          .into_iter()
+          .map(|(_, state)| state)
+          .collect_vec();
+        (node, states)
+      })
+      .collect();
+    Ok(Self {
+      positions: candidates.iter().flat_map(|&(start, end)| start..end).collect(),
+      candidates,
+      old,
+    })
+  }
+}
+
+struct MoveRegion {
+  pruned: GraphEdgeKey,
+  subtree_root: GraphNodeKey,
+  target_child: GraphNodeKey,
+  path: BTreeSet<GraphNodeKey>,
+  path_edges: BTreeSet<GraphEdgeKey>,
+  involved: BTreeSet<GraphNodeKey>,
+}
+
+impl MoveRegion {
+  fn new(
+    graph: &Graph,
+    schedule: &GraphSchedule<'_>,
+    pruned: GraphEdgeKey,
+    target: GraphEdgeKey,
+  ) -> Result<Self, Report> {
+    let (parent, subtree_root) = graph.edge_endpoints(pruned)?;
+    let (target_parent, target_child) = graph.edge_endpoints(target)?;
+    let mut path = path_nodes(graph, parent, target_child)?;
+    path.insert(target_parent);
+    let parent_children = schedule.children(parent);
+    if parent_children.len() == 2
+      && let Some((grandparent, _)) = graph.node_parent(parent)?
+    {
+      path.insert(grandparent);
+    }
+    let top = path_top(graph, &path, pruned)?;
+    let mut path_edges = path
+      .iter()
+      .filter_map(|&node| graph.node_parent(node).transpose())
+      .filter_ok(|(above, _)| path.contains(above))
+      .map_ok(|(_, edge)| edge)
+      .collect::<Result<BTreeSet<_>, Report>>()?;
+    path_edges.extend(parent_children.iter().map(|&(_, edge)| edge));
+    let involved = path
+      .iter()
+      .flat_map(|&node| schedule.children(node))
+      .map(|&(child, _)| child)
+      .chain(path.iter().copied())
+      .chain(graph.node_parent(top)?.map(|(above, _)| above))
+      .collect();
+    Ok(Self {
+      pruned,
+      subtree_root,
+      target_child,
+      path,
+      path_edges,
+      involved,
+    })
+  }
+}
+
+fn path_top(graph: &Graph, path: &BTreeSet<GraphNodeKey>, pruned: GraphEdgeKey) -> Result<GraphNodeKey, Report> {
+  let tops = path
+    .iter()
+    .copied()
+    .map(|node| -> Result<_, Report> { Ok((node, graph.node_parent(node)?)) })
+    .filter_ok(|(_, above)| above.is_none_or(|(above, _)| !path.contains(&above)))
+    .map_ok(|(node, _)| node)
+    .collect::<Result<Vec<_>, Report>>()?;
+  match tops.as_slice() {
+    &[top] => Ok(top),
+    _ => Err(make_internal_report!(
+      "The path of the regraft below edge {pruned} has no single top"
+    )),
   }
 }
 

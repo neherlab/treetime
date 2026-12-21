@@ -108,6 +108,13 @@ fn submit(job: Job) -> Result<(), BuildError> {
   Ok(())
 }
 
+#[cfg_attr(
+  dylint_lib = "custom",
+  expect(
+    spawn_handle_dropped,
+    reason = "The worker serves all jobs for the life of the process. Each caller detects worker exit through its event channel"
+  )
+)]
 fn start_worker() -> Result<Sender<Job>, io::Error> {
   let (sender, jobs) = bounded::<Job>(WAITING_BUILDS);
   Builder::new()
@@ -143,6 +150,36 @@ impl Job {
     };
     let result = call(library, entry, &request, &bridge);
     bridge.send(Event::Done(result));
+  }
+}
+
+struct EventBridge {
+  events: Sender<Event>,
+  control: Arc<JobControl>,
+  progress: ProgressGate,
+}
+
+impl EventBridge {
+  fn send(&self, event: Event) {
+    if self.events.send(event).is_err() {
+      self.control.stop();
+    }
+  }
+}
+
+impl Bridge for EventBridge {
+  fn log(&self, level: LogLevel, line: String) {
+    self.send(Event::Log(level, line));
+  }
+
+  fn progress(&self, fraction: f64) {
+    if self.progress.admit(fraction) {
+      self.send(Event::Progress(fraction));
+    }
+  }
+
+  fn is_cancelled(&self) -> bool {
+    self.control.is_stopped()
   }
 }
 
@@ -186,34 +223,4 @@ enum Event {
   Log(LogLevel, String),
   Progress(f64),
   Done(Result<Built, BuildError>),
-}
-
-struct EventBridge {
-  events: Sender<Event>,
-  control: Arc<JobControl>,
-  progress: ProgressGate,
-}
-
-impl EventBridge {
-  fn send(&self, event: Event) {
-    if self.events.send(event).is_err() {
-      self.control.stop();
-    }
-  }
-}
-
-impl Bridge for EventBridge {
-  fn log(&self, level: LogLevel, line: String) {
-    self.send(Event::Log(level, line));
-  }
-
-  fn progress(&self, fraction: f64) {
-    if self.progress.admit(fraction) {
-      self.send(Event::Progress(fraction));
-    }
-  }
-
-  fn is_cancelled(&self) -> bool {
-    self.control.is_stopped()
-  }
 }

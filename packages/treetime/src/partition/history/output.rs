@@ -20,13 +20,6 @@ use treetime_primitives::{AsciiChar, Seq};
 use treetime_utils::interval::range::range_contains;
 use treetime_utils::make_internal_report;
 
-struct Reporting<'a> {
-  history: History<'a>,
-  impute: bool,
-  report_unknown: bool,
-  track: MutationTrack,
-}
-
 impl History<'_> {
   pub(crate) fn stream(
     self,
@@ -261,6 +254,13 @@ pub(crate) fn stream_preorder(
     }
   }
   Ok(results)
+}
+
+struct Reporting<'a> {
+  history: History<'a>,
+  impute: bool,
+  report_unknown: bool,
+  track: MutationTrack,
 }
 
 impl Reporting<'_> {

@@ -6,19 +6,6 @@ use eyre::Report;
 use smallvec::{SmallVec, smallvec};
 use treetime_graph::node::GraphNodeKey;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Insertee {
-  Sample(usize),
-  Subtree(GraphNodeKey),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Inserted {
-  pub(crate) attached_to: GraphNodeKey,
-  pub(crate) touched: SmallVec<[GraphNodeKey; 3]>,
-  pub(crate) cost: usize,
-}
-
 pub(crate) fn insert(mat: &mut Mat, query: &Query, target: Target, insertee: Insertee) -> Result<Inserted, Report> {
   let (attached_to, touched, state) = match target {
     Target::Node(node) => (node, smallvec![node], mat.node_state(node)),
@@ -57,4 +44,17 @@ pub(crate) fn insert(mat: &mut Mat, query: &Query, target: Target, insertee: Ins
     touched,
     cost,
   })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Insertee {
+  Sample(usize),
+  Subtree(GraphNodeKey),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Inserted {
+  pub(crate) attached_to: GraphNodeKey,
+  pub(crate) touched: SmallVec<[GraphNodeKey; 3]>,
+  pub(crate) cost: usize,
 }

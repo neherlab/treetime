@@ -53,13 +53,6 @@ pub(super) fn attach_peptides(
   (cds, notes)
 }
 
-#[derive(Clone, Debug)]
-struct Attachment {
-  cds: usize,
-  spans: Vec<Span>,
-  link: PeptideLink,
-}
-
 fn attach(group: &[&Row], cds: &[Cds], rejected: &[RejectedCds], index: &Index<'_>) -> Result<Attachment, String> {
   let parents = group.iter().flat_map(|row| row.attrs.parents()).unique().collect_vec();
   match parents.as_slice() {
@@ -277,4 +270,11 @@ fn label_attachments(
       Ok((attachment, label))
     })
     .collect()
+}
+
+#[derive(Clone, Debug)]
+struct Attachment {
+  cds: usize,
+  spans: Vec<Span>,
+  link: PeptideLink,
 }

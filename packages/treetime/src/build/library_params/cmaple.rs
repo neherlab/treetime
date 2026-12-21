@@ -7,25 +7,6 @@ use smart_default::SmartDefault;
 use strum_macros::VariantNames;
 use treetime_schema::skip_serializing_optionals;
 
-/// Settings of the `cmaple` method: the maximum-likelihood tree search of CMAPLE.
-#[derive(Clone, Debug, PartialEq, Eq, Default, JsonSchema, Serialize, Deserialize)]
-#[schemars(deny_unknown_fields)]
-#[deser(deny_unknown_fields)]
-pub struct CmapleParams {
-  /// DNA substitution model.
-  pub model: CmapleModel,
-}
-
-impl CmapleParams {
-  pub fn library_input(&self) -> LibraryInput {
-    LibraryInput {
-      model: o!(self.model.cmaple_name()),
-      options: vec![],
-      outgroup: None,
-    }
-  }
-}
-
 /// Parameters of the `cmaple` method. Each field left out takes its value from the preset.
 #[derive(Clone, Debug, Default, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
 #[schemars(deny_unknown_fields, transform = skip_serializing_optionals)]
@@ -59,6 +40,25 @@ impl ParamArgs for CmapleArgs {
     let Self { preset: _, model } = *self;
     CmapleParams {
       model: model.unwrap_or(params.model),
+    }
+  }
+}
+
+/// Settings of the `cmaple` method: the maximum-likelihood tree search of CMAPLE.
+#[derive(Clone, Debug, PartialEq, Eq, Default, JsonSchema, Serialize, Deserialize)]
+#[schemars(deny_unknown_fields)]
+#[deser(deny_unknown_fields)]
+pub struct CmapleParams {
+  /// DNA substitution model.
+  pub model: CmapleModel,
+}
+
+impl CmapleParams {
+  pub fn library_input(&self) -> LibraryInput {
+    LibraryInput {
+      model: o!(self.model.cmaple_name()),
+      options: vec![],
+      outgroup: None,
     }
   }
 }

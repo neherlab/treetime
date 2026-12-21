@@ -9,18 +9,6 @@ use std::borrow::Cow;
 use treetime_graph::node::GraphNodeKey;
 use treetime_primitives::Seq;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct SprStats {
-  pub(crate) tried: usize,
-  pub(crate) moves: usize,
-  pub(crate) gain: usize,
-  pub(crate) tied: usize,
-  pub(crate) tied_targets: usize,
-  pub(crate) visited: usize,
-  pub(crate) parsimony_before: usize,
-  pub(crate) parsimony_after: usize,
-}
-
 pub(crate) fn spr_round(mat: &mut Mat, queries: &[Query], phase: &Phase<'_>) -> Result<SprStats, Report> {
   let mut stats = SprStats::default();
   let reference = mat.reference().clone();
@@ -98,4 +86,16 @@ pub(crate) fn spr_move(
     ));
   }
   Ok(())
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct SprStats {
+  pub(crate) tried: usize,
+  pub(crate) moves: usize,
+  pub(crate) gain: usize,
+  pub(crate) tied: usize,
+  pub(crate) tied_targets: usize,
+  pub(crate) visited: usize,
+  pub(crate) parsimony_before: usize,
+  pub(crate) parsimony_after: usize,
 }

@@ -47,14 +47,6 @@ pub(crate) fn coding_selections(item: &Item<'_>) -> Result<CodingSelections, Res
   })
 }
 
-pub(crate) struct Item<'a> {
-  pub(crate) alignment: &'a AlignmentLabel,
-  pub(crate) n_alignments: usize,
-  pub(crate) length: usize,
-  pub(crate) coding: Option<&'a CodingView>,
-  pub(crate) rules: &'a [RuleSpec],
-}
-
 #[derive(Default)]
 pub(crate) struct CodingSelections {
   pub(crate) selections: Vec<Option<Selection>>,
@@ -62,101 +54,7 @@ pub(crate) struct CodingSelections {
   pub(crate) keys: Vec<Option<SiteKey>>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum AxisKind {
-  Cds,
-  Peptides,
-  Codon,
-}
-
-impl AxisKind {
-  const fn index(self) -> usize {
-    match self {
-      Self::Cds => 0,
-      Self::Peptides => 1,
-      Self::Codon => 2,
-    }
-  }
-}
-
 const AXES: [AxisKind; 3] = [AxisKind::Cds, AxisKind::Peptides, AxisKind::Codon];
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub(crate) enum PeptideValue {
-  Label(usize),
-  Outside,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub(crate) enum Value {
-  Cds(usize),
-  Peptide(PeptideValue),
-  Codon(CodonPosition),
-}
-
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct SiteKey([Value; 3]);
-
-impl SiteKey {
-  pub(crate) const fn on(&self, axis: AxisKind) -> Value {
-    self.0[axis.index()]
-  }
-}
-
-#[derive(Clone, Debug)]
-pub(crate) struct Selection {
-  sets: [Option<BTreeSet<Value>>; 3],
-  rest: Option<AxisKind>,
-}
-
-impl Selection {
-  pub(crate) fn set(&self, axis: AxisKind) -> Option<&BTreeSet<Value>> {
-    self.sets[axis.index()].as_ref()
-  }
-
-  pub(crate) fn holds_value(&self, axis: AxisKind, value: &Value) -> bool {
-    self.set(axis).is_none_or(|set| set.contains(value))
-  }
-
-  fn holds(&self, key: &SiteKey) -> bool {
-    AXES.iter().all(|&axis| self.holds_value(axis, &key.on(axis)))
-  }
-
-  fn holds_except(&self, excluded: AxisKind, key: &SiteKey) -> bool {
-    AXES
-      .iter()
-      .filter(|&&axis| axis != excluded)
-      .all(|&axis| self.holds_value(axis, &key.on(axis)))
-  }
-
-  pub(crate) fn cds_set(&self, view: &CodingView) -> Vec<usize> {
-    (0..view.cds().len())
-      .filter(|&cds| self.holds_value(AxisKind::Cds, &Value::Cds(cds)))
-      .collect()
-  }
-}
-
-pub(crate) fn peptide_domain(view: &CodingView, peptide_ids: &[String], cds_set: &[usize]) -> Vec<Value> {
-  cds_set
-    .iter()
-    .flat_map(|&cds| view.cds()[cds].peptides.iter())
-    .filter_map(|label| peptide_ids.binary_search(label).ok())
-    .sorted()
-    .dedup()
-    .map(PeptideValue::Label)
-    .chain([PeptideValue::Outside])
-    .map(Value::Peptide)
-    .collect()
-}
-
-pub(crate) fn describe_value(view: &CodingView, peptide_ids: &[String], value: Value) -> String {
-  match value {
-    Value::Cds(cds) => format!("CDS '{}'", view.cds_label(cds)),
-    Value::Peptide(PeptideValue::Label(id)) => format!("peptide '{}'", peptide_ids[id]),
-    Value::Peptide(PeptideValue::Outside) => "the sites outside every peptide".to_owned(),
-    Value::Codon(position) => format!("codon position {position}"),
-  }
-}
 
 fn site_key(view: &CodingView, peptide_ids: &[String], coding: &SiteCoding) -> SiteKey {
   let peptide = view
@@ -262,13 +160,6 @@ fn check_listed_peptides(
   Ok(())
 }
 
-struct RestContext<'a> {
-  item: &'a Item<'a>,
-  view: &'a CodingView,
-  keys: &'a [Option<SiteKey>],
-  peptide_ids: &'a [String],
-}
-
 fn resolve_rest(
   context: &RestContext<'_>,
   selections: &mut [Option<Selection>],
@@ -344,22 +235,50 @@ fn rest_values(
   )
 }
 
-struct Tally {
-  sites: usize,
-  named: usize,
-  first: usize,
-  namers: BTreeSet<usize>,
+#[derive(Clone, Debug)]
+pub(crate) struct Selection {
+  sets: [Option<BTreeSet<Value>>; 3],
+  rest: Option<AxisKind>,
 }
 
-impl Tally {
-  const fn new(first: usize) -> Self {
-    Self {
-      sites: 0,
-      named: 0,
-      first,
-      namers: BTreeSet::new(),
-    }
+impl Selection {
+  pub(crate) fn set(&self, axis: AxisKind) -> Option<&BTreeSet<Value>> {
+    self.sets[axis.index()].as_ref()
   }
+
+  pub(crate) fn holds_value(&self, axis: AxisKind, value: &Value) -> bool {
+    self.set(axis).is_none_or(|set| set.contains(value))
+  }
+
+  fn holds(&self, key: &SiteKey) -> bool {
+    AXES.iter().all(|&axis| self.holds_value(axis, &key.on(axis)))
+  }
+
+  fn holds_except(&self, excluded: AxisKind, key: &SiteKey) -> bool {
+    AXES
+      .iter()
+      .filter(|&&axis| axis != excluded)
+      .all(|&axis| self.holds_value(axis, &key.on(axis)))
+  }
+
+  pub(crate) fn cds_set(&self, view: &CodingView) -> Vec<usize> {
+    (0..view.cds().len())
+      .filter(|&cds| self.holds_value(AxisKind::Cds, &Value::Cds(cds)))
+      .collect()
+  }
+}
+
+pub(crate) fn peptide_domain(view: &CodingView, peptide_ids: &[String], cds_set: &[usize]) -> Vec<Value> {
+  cds_set
+    .iter()
+    .flat_map(|&cds| view.cds()[cds].peptides.iter())
+    .filter_map(|label| peptide_ids.binary_search(label).ok())
+    .sorted()
+    .dedup()
+    .map(PeptideValue::Label)
+    .chain([PeptideValue::Outside])
+    .map(Value::Peptide)
+    .collect()
 }
 
 fn partial_rest_error(context: &RestContext<'_>, number: usize, value: Value, tally: &Tally) -> ResolveError {
@@ -383,4 +302,85 @@ fn partial_rest_error(context: &RestContext<'_>, number: usize, value: Value, ta
       counted(tally.sites - tally.named, "site"),
     ),
   )
+}
+
+pub(crate) fn describe_value(view: &CodingView, peptide_ids: &[String], value: Value) -> String {
+  match value {
+    Value::Cds(cds) => format!("CDS '{}'", view.cds_label(cds)),
+    Value::Peptide(PeptideValue::Label(id)) => format!("peptide '{}'", peptide_ids[id]),
+    Value::Peptide(PeptideValue::Outside) => "the sites outside every peptide".to_owned(),
+    Value::Codon(position) => format!("codon position {position}"),
+  }
+}
+
+struct RestContext<'a> {
+  item: &'a Item<'a>,
+  view: &'a CodingView,
+  keys: &'a [Option<SiteKey>],
+  peptide_ids: &'a [String],
+}
+
+pub(crate) struct Item<'a> {
+  pub(crate) alignment: &'a AlignmentLabel,
+  pub(crate) n_alignments: usize,
+  pub(crate) length: usize,
+  pub(crate) coding: Option<&'a CodingView>,
+  pub(crate) rules: &'a [RuleSpec],
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SiteKey([Value; 3]);
+
+impl SiteKey {
+  pub(crate) const fn on(&self, axis: AxisKind) -> Value {
+    self.0[axis.index()]
+  }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum AxisKind {
+  Cds,
+  Peptides,
+  Codon,
+}
+
+impl AxisKind {
+  const fn index(self) -> usize {
+    match self {
+      Self::Cds => 0,
+      Self::Peptides => 1,
+      Self::Codon => 2,
+    }
+  }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) enum Value {
+  Cds(usize),
+  Peptide(PeptideValue),
+  Codon(CodonPosition),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) enum PeptideValue {
+  Label(usize),
+  Outside,
+}
+
+struct Tally {
+  sites: usize,
+  named: usize,
+  first: usize,
+  namers: BTreeSet<usize>,
+}
+
+impl Tally {
+  const fn new(first: usize) -> Self {
+    Self {
+      sites: 0,
+      named: 0,
+      first,
+      namers: BTreeSet::new(),
+    }
+  }
 }

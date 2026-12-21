@@ -35,26 +35,6 @@ impl<'a> Monitor<'a> {
   }
 }
 
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Span {
-  start: f64,
-  end: f64,
-}
-
-impl Span {
-  pub(crate) fn part(self, index: usize, count: usize) -> Self {
-    let width = (self.end - self.start) / count.max(1).to_f64_exact();
-    Self {
-      start: self.start + width * index.to_f64_exact(),
-      end: self.start + width * (index + 1).to_f64_exact(),
-    }
-  }
-
-  fn at(self, fraction: f64) -> f64 {
-    self.start + (self.end - self.start) * fraction
-  }
-}
-
 pub(crate) struct Phase<'a> {
   cancel: &'a dyn Cancel,
   stages: Option<&'a dyn StageSink>,
@@ -91,5 +71,25 @@ impl<'a> Phase<'a> {
       stages.report(&self.stage, fraction, &format!("{done} of {total}"));
     }
     Ok(())
+  }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Span {
+  start: f64,
+  end: f64,
+}
+
+impl Span {
+  pub(crate) fn part(self, index: usize, count: usize) -> Self {
+    let width = (self.end - self.start) / count.max(1).to_f64_exact();
+    Self {
+      start: self.start + width * index.to_f64_exact(),
+      end: self.start + width * (index + 1).to_f64_exact(),
+    }
+  }
+
+  fn at(self, fraction: f64) -> f64 {
+    self.start + (self.end - self.start) * fraction
   }
 }

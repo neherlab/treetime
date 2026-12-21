@@ -223,13 +223,6 @@ fn fitch_backward_internal_node(
   }
 }
 
-pub(crate) struct BackwardRanges {
-  pub(crate) unknown: Vec<(usize, usize)>,
-  pub(crate) gaps: Vec<(usize, usize)>,
-  pub(crate) non_char: Vec<(usize, usize)>,
-  pub(crate) variable_indel: BTreeSet<(usize, usize)>,
-}
-
 pub(crate) fn backward_ranges(children: &[&FitchSeqInfo], length: usize) -> BackwardRanges {
   let child_non_chars = children.iter().map(|child| &child.non_char).collect_vec();
   let child_gaps = children.iter().map(|child| &child.gaps).collect_vec();
@@ -243,6 +236,13 @@ pub(crate) fn backward_ranges(children: &[&FitchSeqInfo], length: usize) -> Back
     gaps: indels.resolved_gaps,
     variable_indel: indels.variable_indel,
   }
+}
+
+pub(crate) struct BackwardRanges {
+  pub(crate) unknown: Vec<(usize, usize)>,
+  pub(crate) gaps: Vec<(usize, usize)>,
+  pub(crate) non_char: Vec<(usize, usize)>,
+  pub(crate) variable_indel: BTreeSet<(usize, usize)>,
 }
 
 pub(crate) fn fitch_forward(

@@ -26,12 +26,6 @@ use treetime_utils::interval::range::range_contains;
 use treetime_utils::interval::range_difference::range_difference;
 use treetime_utils::interval::range_union::range_union;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum InsertionKind {
-  SplitEdge,
-  ExistingPolytomy,
-}
-
 const INSERTION_ROUNDS: usize = 2;
 
 pub(super) fn optimize_insertion(
@@ -71,18 +65,6 @@ pub(super) fn optimize_insertion(
     .map(|(table, columns)| table.log_lh(columns))
     .sum();
   Ok((lengths, log_lh))
-}
-
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct AttachLengths {
-  pub(crate) to_parent: f64,
-  pub(crate) to_child: f64,
-  pub(crate) to_subtree: f64,
-}
-
-pub(crate) fn propagator(reconstruction: &SparseReconstruction, length: f64) -> Array2<f64> {
-  let length = fix_branch_length(reconstruction.partition.total_length, length);
-  reconstruction.gtr.expQt(length)
 }
 
 pub(crate) struct KeyedSiteTable {
@@ -258,6 +240,24 @@ impl KeyedSiteTable {
     }
     OptimizationContribution::Sparse(PartitionContribution::new(contributions.into_vec(), gtr))
   }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum InsertionKind {
+  SplitEdge,
+  ExistingPolytomy,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct AttachLengths {
+  pub(crate) to_parent: f64,
+  pub(crate) to_child: f64,
+  pub(crate) to_subtree: f64,
+}
+
+pub(crate) fn propagator(reconstruction: &SparseReconstruction, length: f64) -> Array2<f64> {
+  let length = fix_branch_length(reconstruction.partition.total_length, length);
+  reconstruction.gtr.expQt(length)
 }
 
 #[derive(Clone, Copy)]

@@ -58,113 +58,6 @@ pub(crate) fn build_native_nj(
   mat_to_tree(built)
 }
 
-#[derive(Debug)]
-pub(crate) struct NativeTree {
-  pub(crate) tree: NwkParse,
-  pub(crate) stats: BuildStats,
-  pub(crate) samples: Samples,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct BuildStats {
-  pub(crate) placement_parsimony: usize,
-  pub(crate) final_parsimony: usize,
-  pub(crate) replaced_in_batch: usize,
-  pub(crate) visited: usize,
-  pub(crate) spr: Vec<SprStats>,
-  pub(crate) rebuild: Vec<RebuildStats>,
-  pub(crate) collapsed_edges: usize,
-  pub(crate) tied_placements: usize,
-  pub(crate) tied_targets: usize,
-}
-
-impl BuildStats {
-  pub(crate) fn log(&self, log: &dyn LogSink) {
-    progress_info!(
-      log,
-      "The tree search started at parsimony score {} and ended at {} after {}, with {}, {}, and {}",
-      self.placement_parsimony,
-      self.final_parsimony,
-      counted(self.spr.len(), "refinement round"),
-      counted(self.spr.iter().map(|round| round.moves).sum(), "subtree move"),
-      counted(
-        self.rebuild.iter().map(|round| round.improved).sum(),
-        "improved local rebuild"
-      ),
-      counted(self.collapsed_edges, "collapsed internal edge")
-    );
-    if self.visited > 0 {
-      progress_debug!(
-        log,
-        "Placement visited {} candidate positions; {} placed again within their batch; {} had several best positions ({} in total)",
-        self.visited,
-        counted(self.replaced_in_batch, "sample"),
-        counted(self.tied_placements, "sample"),
-        self.tied_targets
-      );
-    }
-    for (round, spr) in self.spr.iter().enumerate() {
-      progress_debug!(
-        log,
-        "Refinement round {}: parsimony score {} to {}; {} tried, {} moved with gain {}, {} with several best targets ({} in total), {} candidate positions visited",
-        round + 1,
-        spr.parsimony_before,
-        spr.parsimony_after,
-        counted(spr.tried, "subtree"),
-        spr.moves,
-        spr.gain,
-        spr.tied,
-        spr.tied_targets,
-        spr.visited
-      );
-      if let Some(rebuild) = self.rebuild.get(round) {
-        progress_debug!(
-          log,
-          "Refinement round {}: {} tried, {} improved with gain {}, {} above the leaf limit",
-          round + 1,
-          counted(rebuild.tried, "local rebuild"),
-          rebuild.improved,
-          rebuild.gain,
-          rebuild.too_large
-        );
-      }
-    }
-  }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct BuildParams {
-  pub(crate) start: Start,
-  pub(crate) refine: RefineParams,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Start {
-  Placement { order: SampleOrder, batch_size: usize },
-  NeighborJoining { top_hits: usize },
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SampleOrder {
-  Input,
-  FewestMissingFirst,
-  Random { seed: u64 },
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct RefineParams {
-  pub(crate) spr_rounds: usize,
-  pub(crate) fitch_refresh: bool,
-  pub(crate) rebuild: Option<RebuildParams>,
-}
-
-#[derive(Debug)]
-pub(crate) struct BuiltMat {
-  pub(crate) mat: Mat,
-  pub(crate) stats: BuildStats,
-  pub(crate) samples: Samples,
-}
-
 pub(crate) fn build_mat(
   samples: Samples,
   alphabet: &Alphabet,
@@ -215,6 +108,18 @@ pub(crate) fn build_mat(
     queries,
   };
   Ok(BuiltMat { mat, stats, samples })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct BuildParams {
+  pub(crate) start: Start,
+  pub(crate) refine: RefineParams,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Start {
+  Placement { order: SampleOrder, batch_size: usize },
+  NeighborJoining { top_hits: usize },
 }
 
 pub(crate) fn place_samples(
@@ -318,6 +223,13 @@ fn refine_mat(
   Ok((mat, stats, queries))
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RefineParams {
+  pub(crate) spr_rounds: usize,
+  pub(crate) fitch_refresh: bool,
+  pub(crate) rebuild: Option<RebuildParams>,
+}
+
 pub(crate) fn rebase_queries(queries: &mut [Query], from: &Seq, to: &Seq) {
   let changed = izip!(from.iter(), to.iter())
     .positions(|(from, to)| from != to)
@@ -356,6 +268,13 @@ fn sample_order(queries: &[Query], order: SampleOrder) -> Vec<usize> {
   }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SampleOrder {
+  Input,
+  FewestMissingFirst,
+  Random { seed: u64 },
+}
+
 pub(crate) fn mat_to_tree(built: BuiltMat) -> Result<NativeTree, Report> {
   let BuiltMat { mat, stats, samples } = built;
   let length = mat.reference().len().to_f64_exact();
@@ -390,4 +309,85 @@ pub(crate) fn mat_to_tree(built: BuiltMat) -> Result<NativeTree, Report> {
     stats,
     samples,
   })
+}
+
+#[derive(Debug)]
+pub(crate) struct NativeTree {
+  pub(crate) tree: NwkParse,
+  pub(crate) stats: BuildStats,
+  pub(crate) samples: Samples,
+}
+
+#[derive(Debug)]
+pub(crate) struct BuiltMat {
+  pub(crate) mat: Mat,
+  pub(crate) stats: BuildStats,
+  pub(crate) samples: Samples,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct BuildStats {
+  pub(crate) placement_parsimony: usize,
+  pub(crate) final_parsimony: usize,
+  pub(crate) replaced_in_batch: usize,
+  pub(crate) visited: usize,
+  pub(crate) spr: Vec<SprStats>,
+  pub(crate) rebuild: Vec<RebuildStats>,
+  pub(crate) collapsed_edges: usize,
+  pub(crate) tied_placements: usize,
+  pub(crate) tied_targets: usize,
+}
+
+impl BuildStats {
+  pub(crate) fn log(&self, log: &dyn LogSink) {
+    progress_info!(
+      log,
+      "The tree search started at parsimony score {} and ended at {} after {}, with {}, {}, and {}",
+      self.placement_parsimony,
+      self.final_parsimony,
+      counted(self.spr.len(), "refinement round"),
+      counted(self.spr.iter().map(|round| round.moves).sum(), "subtree move"),
+      counted(
+        self.rebuild.iter().map(|round| round.improved).sum(),
+        "improved local rebuild"
+      ),
+      counted(self.collapsed_edges, "collapsed internal edge")
+    );
+    if self.visited > 0 {
+      progress_debug!(
+        log,
+        "Placement visited {} candidate positions; {} placed again within their batch; {} had several best positions ({} in total)",
+        self.visited,
+        counted(self.replaced_in_batch, "sample"),
+        counted(self.tied_placements, "sample"),
+        self.tied_targets
+      );
+    }
+    for (round, spr) in self.spr.iter().enumerate() {
+      progress_debug!(
+        log,
+        "Refinement round {}: parsimony score {} to {}; {} tried, {} moved with gain {}, {} with several best targets ({} in total), {} candidate positions visited",
+        round + 1,
+        spr.parsimony_before,
+        spr.parsimony_after,
+        counted(spr.tried, "subtree"),
+        spr.moves,
+        spr.gain,
+        spr.tied,
+        spr.tied_targets,
+        spr.visited
+      );
+      if let Some(rebuild) = self.rebuild.get(round) {
+        progress_debug!(
+          log,
+          "Refinement round {}: {} tried, {} improved with gain {}, {} above the leaf limit",
+          round + 1,
+          counted(rebuild.tried, "local rebuild"),
+          rebuild.improved,
+          rebuild.gain,
+          rebuild.too_large
+        );
+      }
+    }
+  }
 }

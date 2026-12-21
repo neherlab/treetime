@@ -64,15 +64,6 @@ impl TryFrom<PartitionRulesValue> for PartitionRules {
   }
 }
 
-impl From<PartitionRules> for PartitionRulesValue {
-  fn from(rules: PartitionRules) -> Self {
-    match rules {
-      PartitionRules::Preset(preset) => Self::Preset(preset),
-      PartitionRules::Rules(rules) => Self::Rules(rules),
-    }
-  }
-}
-
 impl JsonSchema for PartitionRules {
   fn schema_name() -> Cow<'static, str> {
     Cow::Borrowed("PartitionRules")
@@ -89,6 +80,23 @@ impl JsonSchema for PartitionRules {
         { "type": "array", "items": rule, "minItems": 1 },
       ],
     })
+  }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[deser(untagged)]
+enum PartitionRulesValue {
+  Preset(PartitionPreset),
+  Rules(Vec<PartitionRule>),
+  Other(#[deser(as = Serde)] Value),
+}
+
+impl From<PartitionRules> for PartitionRulesValue {
+  fn from(rules: PartitionRules) -> Self {
+    match rules {
+      PartitionRules::Preset(preset) => Self::Preset(preset),
+      PartitionRules::Rules(rules) => Self::Rules(rules),
+    }
   }
 }
 
@@ -119,6 +127,39 @@ impl PartitionPreset {
       },
     };
     vec![rule]
+  }
+}
+
+impl AxisItem for String {
+  const NOUN: &'static str = "label";
+}
+
+impl AxisItem for CodonPosition {
+  const NOUN: &'static str = "codon position";
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Display, Error)]
+#[display("{message}")]
+pub struct InvalidPartitionRules {
+  #[error(not(source))]
+  pub message: String,
+}
+
+fn invalid_rules_message(value: &Value) -> String {
+  const FORMS: &str = "give a preset (cds, codon-positions) or a list of partition rules";
+  match value {
+    Value::String(text) => format!("{FORMS}; '{text}' is not a preset"),
+    Value::Array(rules) if rules.is_empty() => format!("{FORMS}; the list is empty"),
+    Value::Array(rules) => rules
+      .iter()
+      .zip(1..)
+      .find_map(|(rule, number)| {
+        parse_nested::<PartitionRule>(rule)
+          .err()
+          .map(|message| format!("partition rule {number}: {message}"))
+      })
+      .unwrap_or_else(|| FORMS.to_owned()),
+    other => format!("{FORMS}; found {other}"),
   }
 }
 
@@ -297,19 +338,6 @@ impl<T: AxisItem + DeserializeOwned> TryFrom<AxisValueRepr<T>> for AxisValue<T> 
   }
 }
 
-impl<T: AxisItem> From<AxisValue<T>> for AxisValueRepr<T> {
-  fn from(value: AxisValue<T>) -> Self {
-    match value {
-      AxisValue::All => Self::Keyword(AxisKeyword::All),
-      AxisValue::Each => Self::Keyword(AxisKeyword::Each),
-      AxisValue::Rest => Self::Keyword(AxisKeyword::Rest),
-      AxisValue::EachRest => Self::Keyword(AxisKeyword::EachRest),
-      AxisValue::Block(block) => Self::Block(block),
-      AxisValue::Blocks(blocks) => Self::Blocks(blocks),
-    }
-  }
-}
-
 impl<T: AxisItem> JsonSchema for AxisValue<T> {
   fn inline_schema() -> bool {
     true
@@ -347,40 +375,6 @@ impl<T: AxisItem> JsonSchema for AxisValue<T> {
   }
 }
 
-pub trait AxisItem: Clone + Display + PartialEq + JsonSchema + 'static {
-  const NOUN: &'static str;
-}
-
-impl AxisItem for String {
-  const NOUN: &'static str = "label";
-}
-
-impl AxisItem for CodonPosition {
-  const NOUN: &'static str = "codon position";
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Display, Error)]
-#[display("{message}")]
-pub struct InvalidPartitionRules {
-  #[error(not(source))]
-  pub message: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Display, Error)]
-#[display("{message}")]
-pub struct InvalidAxisValue {
-  #[error(not(source))]
-  pub message: String,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[deser(untagged)]
-enum PartitionRulesValue {
-  Preset(PartitionPreset),
-  Rules(Vec<PartitionRule>),
-  Other(#[deser(as = Serde)] Value),
-}
-
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[deser(untagged)]
 enum AxisValueRepr<T> {
@@ -390,6 +384,26 @@ enum AxisValueRepr<T> {
   Other(#[deser(as = Serde)] Value),
 }
 
+impl<T: AxisItem> From<AxisValue<T>> for AxisValueRepr<T> {
+  fn from(value: AxisValue<T>) -> Self {
+    match value {
+      AxisValue::All => Self::Keyword(AxisKeyword::All),
+      AxisValue::Each => Self::Keyword(AxisKeyword::Each),
+      AxisValue::Rest => Self::Keyword(AxisKeyword::Rest),
+      AxisValue::EachRest => Self::Keyword(AxisKeyword::EachRest),
+      AxisValue::Block(block) => Self::Block(block),
+      AxisValue::Blocks(blocks) => Self::Blocks(blocks),
+    }
+  }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Display, Error)]
+#[display("{message}")]
+pub struct InvalidAxisValue {
+  #[error(not(source))]
+  pub message: String,
+}
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[deser(rename_all = "kebab-case")]
 enum AxisKeyword {
@@ -397,24 +411,6 @@ enum AxisKeyword {
   Each,
   Rest,
   EachRest,
-}
-
-fn invalid_rules_message(value: &Value) -> String {
-  const FORMS: &str = "give a preset (cds, codon-positions) or a list of partition rules";
-  match value {
-    Value::String(text) => format!("{FORMS}; '{text}' is not a preset"),
-    Value::Array(rules) if rules.is_empty() => format!("{FORMS}; the list is empty"),
-    Value::Array(rules) => rules
-      .iter()
-      .zip(1..)
-      .find_map(|(rule, number)| {
-        parse_nested::<PartitionRule>(rule)
-          .err()
-          .map(|message| format!("partition rule {number}: {message}"))
-      })
-      .unwrap_or_else(|| FORMS.to_owned()),
-    other => format!("{FORMS}; found {other}"),
-  }
 }
 
 fn invalid_axis_message<T: AxisItem + DeserializeOwned>(value: &Value) -> String {
@@ -490,4 +486,8 @@ fn check_blocks<T: AxisItem>(blocks: &[Vec<T>]) -> Result<(), String> {
     )),
     None => Ok(()),
   }
+}
+
+pub trait AxisItem: Clone + Display + PartialEq + JsonSchema + 'static {
+  const NOUN: &'static str;
 }

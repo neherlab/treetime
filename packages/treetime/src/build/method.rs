@@ -72,79 +72,6 @@ impl TreeBuildMethod {
   }
 }
 
-/// Method that built a tree.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Display, JsonSchema, Serialize, Deserialize)]
-#[strum(serialize_all = "kebab-case")]
-#[schemars(rename_all = "kebab-case")]
-#[deser(rename_all = "kebab-case")]
-pub enum BuildMethod {
-  /// Parsimony placement and refinement in TreeTime.
-  NativeParsimony,
-  /// Neighbor joining and parsimony refinement in TreeTime.
-  NativeNj,
-  /// CMAPLE.
-  Cmaple,
-  /// IQ-TREE.
-  Iqtree,
-  /// FastTree.
-  Fasttree,
-  /// RAxML-NG.
-  RaxmlNg,
-  /// RAxML 8.
-  Raxml8,
-  /// VeryFastTree.
-  Veryfasttree,
-}
-
-impl BuildMethod {
-  pub const fn is_native(self) -> bool {
-    matches!(self, Self::NativeParsimony | Self::NativeNj)
-  }
-
-  pub const fn capability(self) -> Capability {
-    match self {
-      Self::NativeParsimony => Capability {
-        available: true,
-        presets: NativePreset::VARIANTS,
-      },
-      Self::NativeNj => Capability {
-        available: true,
-        presets: NativePreset::VARIANTS,
-      },
-      Self::Cmaple => Capability {
-        available: Library::Cmaple.is_available(),
-        presets: CmaplePreset::VARIANTS,
-      },
-      Self::Iqtree => Capability {
-        available: Library::Iqtree.is_available(),
-        presets: IqtreePreset::VARIANTS,
-      },
-      Self::Fasttree => Capability {
-        available: Library::Fasttree.is_available(),
-        presets: FasttreePreset::VARIANTS,
-      },
-      Self::RaxmlNg => Capability {
-        available: Library::RaxmlNg.is_available(),
-        presets: RaxmlNgPreset::VARIANTS,
-      },
-      Self::Raxml8 => Capability {
-        available: Library::Raxml8.is_available(),
-        presets: Raxml8Preset::VARIANTS,
-      },
-      Self::Veryfasttree => Capability {
-        available: Library::Veryfasttree.is_available(),
-        presets: VeryfasttreePreset::VARIANTS,
-      },
-    }
-  }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Capability {
-  pub available: bool,
-  pub presets: &'static [&'static str],
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub enum MethodArgs {
   NativeParsimony(NativeParsimonyArgs),
@@ -272,4 +199,77 @@ impl MethodParams {
       Self::Veryfasttree { .. } => BuildMethod::Veryfasttree,
     }
   }
+}
+
+/// Method that built a tree.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Display, JsonSchema, Serialize, Deserialize)]
+#[strum(serialize_all = "kebab-case")]
+#[schemars(rename_all = "kebab-case")]
+#[deser(rename_all = "kebab-case")]
+pub enum BuildMethod {
+  /// Parsimony placement and refinement in TreeTime.
+  NativeParsimony,
+  /// Neighbor joining and parsimony refinement in TreeTime.
+  NativeNj,
+  /// CMAPLE.
+  Cmaple,
+  /// IQ-TREE.
+  Iqtree,
+  /// FastTree.
+  Fasttree,
+  /// RAxML-NG.
+  RaxmlNg,
+  /// RAxML 8.
+  Raxml8,
+  /// VeryFastTree.
+  Veryfasttree,
+}
+
+impl BuildMethod {
+  pub const fn is_native(self) -> bool {
+    matches!(self, Self::NativeParsimony | Self::NativeNj)
+  }
+
+  pub const fn capability(self) -> Capability {
+    match self {
+      Self::NativeParsimony => Capability {
+        available: true,
+        presets: NativePreset::VARIANTS,
+      },
+      Self::NativeNj => Capability {
+        available: true,
+        presets: NativePreset::VARIANTS,
+      },
+      Self::Cmaple => Capability {
+        available: Library::Cmaple.is_available(),
+        presets: CmaplePreset::VARIANTS,
+      },
+      Self::Iqtree => Capability {
+        available: Library::Iqtree.is_available(),
+        presets: IqtreePreset::VARIANTS,
+      },
+      Self::Fasttree => Capability {
+        available: Library::Fasttree.is_available(),
+        presets: FasttreePreset::VARIANTS,
+      },
+      Self::RaxmlNg => Capability {
+        available: Library::RaxmlNg.is_available(),
+        presets: RaxmlNgPreset::VARIANTS,
+      },
+      Self::Raxml8 => Capability {
+        available: Library::Raxml8.is_available(),
+        presets: Raxml8Preset::VARIANTS,
+      },
+      Self::Veryfasttree => Capability {
+        available: Library::Veryfasttree.is_available(),
+        presets: VeryfasttreePreset::VARIANTS,
+      },
+    }
+  }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Capability {
+  pub available: bool,
+  pub presets: &'static [&'static str],
 }

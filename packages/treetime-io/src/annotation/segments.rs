@@ -34,41 +34,6 @@ pub(super) fn order_pieces(
   )
 }
 
-#[derive(Clone, Debug)]
-pub(super) struct RowSpan {
-  pub(super) start: usize,
-  pub(super) end: usize,
-  pub(super) line: usize,
-}
-
-#[derive(Clone, Debug)]
-pub(super) struct Piece {
-  pub(super) start: usize,
-  pub(super) end: usize,
-  pub(super) line: usize,
-  pub(super) row: usize,
-  pub(super) first_of_row: bool,
-}
-
-#[derive(Clone, Debug)]
-pub(super) struct Rejection {
-  pub(super) reason: String,
-  pub(super) fix: String,
-}
-
-impl Rejection {
-  pub(super) fn new(reason: impl Into<String>, fix: impl Into<String>) -> Self {
-    Self {
-      reason: reason.into(),
-      fix: fix.into(),
-    }
-  }
-
-  pub(super) fn text(&self) -> String {
-    format!("{}; {}", self.reason, self.fix)
-  }
-}
-
 fn unwrap_across_origin(spans: &[RowSpan], region: &SequenceRegion) -> Result<Vec<RowSpan>, Rejection> {
   let length = region.end;
   let id = &region.id;
@@ -134,6 +99,25 @@ fn unwrap_across_origin(spans: &[RowSpan], region: &SequenceRegion) -> Result<Ve
   )
 }
 
+#[derive(Clone, Debug)]
+pub(super) struct Rejection {
+  pub(super) reason: String,
+  pub(super) fix: String,
+}
+
+impl Rejection {
+  pub(super) fn new(reason: impl Into<String>, fix: impl Into<String>) -> Self {
+    Self {
+      reason: reason.into(),
+      fix: fix.into(),
+    }
+  }
+
+  pub(super) fn text(&self) -> String {
+    format!("{}; {}", self.reason, self.fix)
+  }
+}
+
 fn split_at_origin(row: usize, span: &RowSpan, length: Option<usize>) -> Vec<Piece> {
   let piece = |start, end| Piece {
     start,
@@ -147,4 +131,20 @@ fn split_at_origin(row: usize, span: &RowSpan, length: Option<usize>) -> Vec<Pie
     Some(length) if span.end > length => vec![piece(span.start, length), piece(1, span.end - length)],
     _ => vec![piece(span.start, span.end)],
   }
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct RowSpan {
+  pub(super) start: usize,
+  pub(super) end: usize,
+  pub(super) line: usize,
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct Piece {
+  pub(super) start: usize,
+  pub(super) end: usize,
+  pub(super) line: usize,
+  pub(super) row: usize,
+  pub(super) first_of_row: bool,
 }

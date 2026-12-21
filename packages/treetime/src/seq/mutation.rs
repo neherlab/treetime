@@ -353,13 +353,6 @@ pub enum MutationEvent {
   Deletion(AlignedMutation),
 }
 
-#[derive(Clone, Debug, Ord, PartialOrd, Eq, PartialEq)]
-pub struct UnknownRun {
-  start: usize,
-  parents: Seq,
-  unknown: AsciiChar,
-}
-
 impl MutationEvent {
   pub fn substitutions(&self) -> impl Iterator<Item = Sub> + '_ {
     let (single, run) = match self {
@@ -405,6 +398,13 @@ impl MutationEvent {
         .collect(),
     }
   }
+}
+
+#[derive(Clone, Debug, Ord, PartialOrd, Eq, PartialEq)]
+pub struct UnknownRun {
+  start: usize,
+  parents: Seq,
+  unknown: AsciiChar,
 }
 
 #[derive(Clone, Copy, Debug, Ord, PartialOrd, Eq, PartialEq, CopyGetters)]

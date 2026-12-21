@@ -184,17 +184,6 @@ impl IndexedConfig {
   }
 }
 
-/// One input file of an example configuration.
-#[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
-#[schemars(deny_unknown_fields)]
-#[deser(deny_unknown_fields)]
-pub struct IndexedConfigInput {
-  /// Path of the file relative to the data folder.
-  pub path: String,
-  /// JSON pointer of the file's path in the configuration, for example `/alignment/0/annotation`.
-  pub pointer: String,
-}
-
 /// An example pipeline configuration.
 #[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
 #[schemars(deny_unknown_fields)]
@@ -314,6 +303,17 @@ fn config_inputs(
     });
   }
   Ok(files)
+}
+
+/// One input file of an example configuration.
+#[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
+#[schemars(deny_unknown_fields)]
+#[deser(deny_unknown_fields)]
+pub struct IndexedConfigInput {
+  /// Path of the file relative to the data folder.
+  pub path: String,
+  /// JSON pointer of the file's path in the configuration, for example `/alignment/0/annotation`.
+  pub pointer: String,
 }
 
 fn tracked_path(path: &str, tracked: &BTreeSet<&str>) -> Result<String, Report> {

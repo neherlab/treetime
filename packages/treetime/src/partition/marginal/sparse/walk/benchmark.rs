@@ -21,6 +21,13 @@ use treetime_io::nwk::{NwkParse, nwk_read};
 use treetime_primitives::AlignmentRecord;
 use treetime_utils::make_report;
 
+const SPR_INPUT: &str = "SPR_INPUT";
+const SPR_METHOD: &str = "SPR_METHOD";
+const SPR_OUTPUT: &str = "SPR_OUTPUT";
+const SPR_RADIUS: &str = "SPR_RADIUS";
+const SPR_SLACK: &str = "SPR_SLACK";
+const SPR_REFERENCE: &str = "SPR_REFERENCE";
+
 fn rss_kib<T>(scorer: &T) -> Result<usize, Report> {
   let status = read_to_string("/proc/self/status")?;
   let field = status
@@ -37,8 +44,8 @@ fn rss_kib<T>(scorer: &T) -> Result<usize, Report> {
 #[test]
 #[ignore = "release comparison of the local and grouped SPR screens"]
 fn benchmark_sparse_screen() -> Result<(), Report> {
-  let dir = PathBuf::from(env::var("SPR_INPUT")?);
-  let method = env::var("SPR_METHOD")?;
+  let dir = PathBuf::from(env::var(SPR_INPUT)?);
+  let method = env::var(SPR_METHOD)?;
   let NwkParse {
     graph,
     names,
@@ -58,7 +65,7 @@ fn benchmark_sparse_screen() -> Result<(), Report> {
   let fitch = create_fitch_partition(&graph, NUC_ALPHABET.clone(), inputs, &NoopCancel)?;
   let (partition, states) = fitch.into_marginal_sparse(&graph)?;
   let model = make_nonuniform_gtr()?;
-  let mut out = BufWriter::new(File::create(env::var("SPR_OUTPUT")?)?);
+  let mut out = BufWriter::new(File::create(env::var(SPR_OUTPUT)?)?);
   let ids: BTreeMap<_, _> = graph.get_edges().map(|e| (e.key().as_usize(), e.key())).collect();
   let mut search_time = Duration::ZERO;
   let mut filter_time = Duration::ZERO;
@@ -84,12 +91,12 @@ fn benchmark_sparse_screen() -> Result<(), Report> {
     let walker = RegraftWalker::new(std::slice::from_ref(&part), &graph, &lengths)?;
     setup = start.elapsed();
     let params = RegraftSettings {
-      max_radius: env::var("SPR_RADIUS")?.parse()?,
+      max_radius: env::var(SPR_RADIUS)?.parse()?,
       drop: f64::INFINITY,
       optimize: 0,
       ..RegraftSettings::default()
     };
-    let slack = env::var("SPR_SLACK")?.parse()?;
+    let slack = env::var(SPR_SLACK)?.parse()?;
     for &pruned in ids.values() {
       if !prunable(&graph, pruned)? {
         continue;
@@ -148,7 +155,7 @@ fn benchmark_sparse_screen() -> Result<(), Report> {
       Ok(())
     };
     let mut last = None;
-    for line in BufReader::new(File::open(env::var("SPR_REFERENCE")?)?).lines() {
+    for line in BufReader::new(File::open(env::var(SPR_REFERENCE)?)?).lines() {
       let line = line?;
       let mut fields = line.split_whitespace();
       let pruned = ids[&fields.next().unwrap().parse::<usize>()?];

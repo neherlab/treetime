@@ -61,23 +61,6 @@ pub struct InputPath {
   pub path: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PathPlace {
-  pub setting: String,
-  pub pointer: String,
-  pub role: PathRole,
-}
-
-impl PathPlace {
-  fn child(&self, segment: &str, role: PathRole) -> Self {
-    Self {
-      setting: self.setting.clone(),
-      pointer: format!("{}/{}", self.pointer, escape_pointer(segment)),
-      role,
-    }
-  }
-}
-
 fn walk(
   schema: &Value,
   node: &Value,
@@ -129,6 +112,23 @@ fn walk(
     _ => {},
   }
   Ok(())
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PathPlace {
+  pub setting: String,
+  pub pointer: String,
+  pub role: PathRole,
+}
+
+impl PathPlace {
+  fn child(&self, segment: &str, role: PathRole) -> Self {
+    Self {
+      setting: self.setting.clone(),
+      pointer: format!("{}/{}", self.pointer, escape_pointer(segment)),
+      role,
+    }
+  }
 }
 
 fn collect_roles(

@@ -8,6 +8,119 @@ use treetime_utils::o;
 
 const STRAND_FIX: &str = "write '+' or '-' in column 7";
 
+pub(super) fn link_gene(rows: &[&Row], index: &Index<'_>) -> Option<LinkedGene> {
+  let genes = parent_genes(rows, index);
+  if let [gene] = genes.iter().copied().collect_vec().as_slice() {
+    return Some(LinkedGene {
+      gene: *gene,
+      kind: GeneLinkKind::Parent,
+    });
+  }
+  if !genes.is_empty() {
+    return None;
+  }
+  let name = rows
+    .iter()
+    .find_map(|row| row.attrs.text("gene").or_else(|| row.attrs.text("gene_name")))?;
+  let named = index.genes.by_name.get(&GeneName {
+    sequence: rows.first()?.sequence.clone(),
+    name: name.to_owned(),
+  })?;
+  let named = named.iter().copied().collect_vec();
+  let [gene] = named.as_slice() else {
+    return None;
+  };
+  Some(LinkedGene {
+    gene: *gene,
+    kind: GeneLinkKind::Name,
+  })
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct LinkedGene {
+  pub(super) gene: usize,
+  pub(super) kind: GeneLinkKind,
+}
+
+pub(super) fn parent_genes(rows: &[&Row], index: &Index<'_>) -> BTreeSet<usize> {
+  let parents = rows.iter().flat_map(|row| row.attrs.parents()).unique().collect_vec();
+  let mut visited = BTreeSet::new();
+  parents
+    .iter()
+    .flat_map(|parent| genes_of_feature(parent, index, &mut visited))
+    .collect()
+}
+
+pub(super) fn parent_strand(rows: &[&Row], index: &Index<'_>) -> Result<ParentStrand, Rejection> {
+  let parents = rows.iter().flat_map(|row| row.attrs.parents()).unique().collect_vec();
+  match parents.as_slice() {
+    [] => Err(Rejection::new("strand '.' and no parent", STRAND_FIX)),
+    [parent] => {
+      let mut visited = BTreeSet::new();
+      feature_strand(parent, index, &mut visited).ok_or_else(|| {
+        Rejection::new(
+          format!("strand '.' and its parent '{parent}' has no strand '+' or '-'"),
+          STRAND_FIX,
+        )
+      })
+    },
+    parents => Err(Rejection::new(
+      format!(
+        "strand '.' and {} parents ({}), so no single parent gives the strand",
+        parents.len(),
+        parents.iter().map(|parent| format!("'{parent}'")).join(", ")
+      ),
+      STRAND_FIX,
+    )),
+  }
+}
+
+pub(super) fn gene_check(group: &[&Row]) -> Result<(), String> {
+  let first = group[0];
+  if group.iter().any(|row| row.attrs.is_true("pseudo")) {
+    return Err(o!("the gene has pseudo=true"));
+  }
+  if let Some(biotype) = gene_biotype(first).filter(|biotype| *biotype != "protein_coding") {
+    return Err(format!("the gene has biotype '{biotype}', not 'protein_coding'"));
+  }
+  if group.len() > 1 {
+    return Err(format!(
+      "the gene has {} rows, and only CDS rows describe a spliced coding sequence",
+      group.len()
+    ));
+  }
+  if first.strand.is_none() {
+    return Err(o!("the gene has strand '.', so its reading direction is unknown"));
+  }
+  if let Some(exception) = first.attrs.text("exception") {
+    return Err(format!("the gene has the exception '{exception}'"));
+  }
+  if !first.length().is_multiple_of(3) {
+    return Err(format!("the gene length {} is not divisible by 3", first.length()));
+  }
+  Ok(())
+}
+
+pub(super) fn genes_without_cds(
+  index: &Index<'_>,
+  linked: &BTreeSet<usize>,
+  cds_sequences: &BTreeSet<&str>,
+) -> Vec<Note> {
+  index
+    .genes
+    .groups()
+    .iter()
+    .enumerate()
+    .filter(|(gene, group)| !linked.contains(gene) && cds_sequences.contains(group[0].sequence.as_str()))
+    .map(|(gene, group)| Note {
+      kind: NoteKind::GeneWithoutCds,
+      line: group[0].line,
+      subject: index.genes.label(gene).map(ToOwned::to_owned),
+      text: gene_biotype(group[0]).map_or_else(|| o!("no biotype"), |biotype| format!("biotype '{biotype}'")),
+    })
+    .collect()
+}
+
 pub(super) struct GeneIndex<'a> {
   groups: Vec<Vec<&'a Row>>,
   labels: Vec<Option<String>>,
@@ -104,125 +217,6 @@ struct GeneName {
   name: String,
 }
 
-#[derive(Clone, Copy, Debug)]
-pub(super) struct LinkedGene {
-  pub(super) gene: usize,
-  pub(super) kind: GeneLinkKind,
-}
-
-pub(super) fn link_gene(rows: &[&Row], index: &Index<'_>) -> Option<LinkedGene> {
-  let genes = parent_genes(rows, index);
-  if let [gene] = genes.iter().copied().collect_vec().as_slice() {
-    return Some(LinkedGene {
-      gene: *gene,
-      kind: GeneLinkKind::Parent,
-    });
-  }
-  if !genes.is_empty() {
-    return None;
-  }
-  let name = rows
-    .iter()
-    .find_map(|row| row.attrs.text("gene").or_else(|| row.attrs.text("gene_name")))?;
-  let named = index.genes.by_name.get(&GeneName {
-    sequence: rows.first()?.sequence.clone(),
-    name: name.to_owned(),
-  })?;
-  let named = named.iter().copied().collect_vec();
-  let [gene] = named.as_slice() else {
-    return None;
-  };
-  Some(LinkedGene {
-    gene: *gene,
-    kind: GeneLinkKind::Name,
-  })
-}
-
-pub(super) fn parent_genes(rows: &[&Row], index: &Index<'_>) -> BTreeSet<usize> {
-  let parents = rows.iter().flat_map(|row| row.attrs.parents()).unique().collect_vec();
-  let mut visited = BTreeSet::new();
-  parents
-    .iter()
-    .flat_map(|parent| genes_of_feature(parent, index, &mut visited))
-    .collect()
-}
-
-pub(super) fn parent_strand(rows: &[&Row], index: &Index<'_>) -> Result<ParentStrand, Rejection> {
-  let parents = rows.iter().flat_map(|row| row.attrs.parents()).unique().collect_vec();
-  match parents.as_slice() {
-    [] => Err(Rejection::new("strand '.' and no parent", STRAND_FIX)),
-    [parent] => {
-      let mut visited = BTreeSet::new();
-      feature_strand(parent, index, &mut visited).ok_or_else(|| {
-        Rejection::new(
-          format!("strand '.' and its parent '{parent}' has no strand '+' or '-'"),
-          STRAND_FIX,
-        )
-      })
-    },
-    parents => Err(Rejection::new(
-      format!(
-        "strand '.' and {} parents ({}), so no single parent gives the strand",
-        parents.len(),
-        parents.iter().map(|parent| format!("'{parent}'")).join(", ")
-      ),
-      STRAND_FIX,
-    )),
-  }
-}
-
-#[derive(Clone, Debug)]
-pub(super) struct ParentStrand {
-  pub(super) strand: Strand,
-  pub(super) parent: String,
-}
-
-pub(super) fn gene_check(group: &[&Row]) -> Result<(), String> {
-  let first = group[0];
-  if group.iter().any(|row| row.attrs.is_true("pseudo")) {
-    return Err(o!("the gene has pseudo=true"));
-  }
-  if let Some(biotype) = gene_biotype(first).filter(|biotype| *biotype != "protein_coding") {
-    return Err(format!("the gene has biotype '{biotype}', not 'protein_coding'"));
-  }
-  if group.len() > 1 {
-    return Err(format!(
-      "the gene has {} rows, and only CDS rows describe a spliced coding sequence",
-      group.len()
-    ));
-  }
-  if first.strand.is_none() {
-    return Err(o!("the gene has strand '.', so its reading direction is unknown"));
-  }
-  if let Some(exception) = first.attrs.text("exception") {
-    return Err(format!("the gene has the exception '{exception}'"));
-  }
-  if !first.length().is_multiple_of(3) {
-    return Err(format!("the gene length {} is not divisible by 3", first.length()));
-  }
-  Ok(())
-}
-
-pub(super) fn genes_without_cds(
-  index: &Index<'_>,
-  linked: &BTreeSet<usize>,
-  cds_sequences: &BTreeSet<&str>,
-) -> Vec<Note> {
-  index
-    .genes
-    .groups()
-    .iter()
-    .enumerate()
-    .filter(|(gene, group)| !linked.contains(gene) && cds_sequences.contains(group[0].sequence.as_str()))
-    .map(|(gene, group)| Note {
-      kind: NoteKind::GeneWithoutCds,
-      line: group[0].line,
-      subject: index.genes.label(gene).map(ToOwned::to_owned),
-      text: gene_biotype(group[0]).map_or_else(|| o!("no biotype"), |biotype| format!("biotype '{biotype}'")),
-    })
-    .collect()
-}
-
 fn gene_biotype(row: &Row) -> Option<&str> {
   row.attrs.text("gene_biotype").or_else(|| row.attrs.text("biotype"))
 }
@@ -278,4 +272,10 @@ fn feature_strand(id: &str, index: &Index<'_>, visited: &mut BTreeSet<String>) -
     },
     _ => None,
   }
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct ParentStrand {
+  pub(super) strand: Strand,
+  pub(super) parent: String,
 }

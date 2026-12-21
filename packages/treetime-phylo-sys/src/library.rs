@@ -30,6 +30,78 @@ pub fn build(library: Library, request: Request, callbacks: &dyn Callbacks) -> R
   run(library, entry, request, callbacks)
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Request {
+  pub names: Vec<String>,
+  pub sequences: Vec<String>,
+  pub model: String,
+  pub options: Vec<String>,
+  pub seed: u64,
+  pub threads: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Built {
+  pub newick: String,
+  pub version: String,
+  pub threads: u32,
+}
+
+pub trait Callbacks: Sync {
+  fn log(&self, level: LogLevel, line: &str);
+  fn progress(&self, fraction: f64);
+  fn is_cancelled(&self) -> bool;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum LogLevel {
+  Error,
+  Warning,
+  Info,
+  Debug,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Display, Error)]
+#[display("{}", error_text(*library, *kind, message))]
+pub struct BuildError {
+  pub library: Library,
+  pub kind: BuildErrorKind,
+  pub message: String,
+}
+
+impl BuildError {
+  pub(crate) const fn new(library: Library, kind: BuildErrorKind, message: String) -> Self {
+    Self { library, kind, message }
+  }
+}
+
+fn error_text(library: Library, kind: BuildErrorKind, message: &str) -> String {
+  let name = library.name();
+  let summary = match kind {
+    BuildErrorKind::Unavailable => format!("{name} is not linked into this build of TreeTime"),
+    BuildErrorKind::InvalidInput => format!("{name} rejected the alignment"),
+    BuildErrorKind::InvalidParameters => format!("{name} rejected the parameters"),
+    BuildErrorKind::Cancelled => format!("{name} stopped because the tree build was cancelled"),
+    BuildErrorKind::OutOfMemory => format!("{name} ran out of memory"),
+    BuildErrorKind::Internal => format!("{name} failed"),
+  };
+  if message.is_empty() {
+    summary
+  } else {
+    format!("{summary}: {message}")
+  }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BuildErrorKind {
+  Unavailable,
+  InvalidInput,
+  InvalidParameters,
+  Cancelled,
+  OutOfMemory,
+  Internal,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Library {
   Cmaple,
@@ -94,74 +166,6 @@ impl Library {
       Self::Veryfasttree => VERYFASTTREE,
     }
   }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Request {
-  pub names: Vec<String>,
-  pub sequences: Vec<String>,
-  pub model: String,
-  pub options: Vec<String>,
-  pub seed: u64,
-  pub threads: u32,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Built {
-  pub newick: String,
-  pub version: String,
-  pub threads: u32,
-}
-
-pub trait Callbacks: Sync {
-  fn log(&self, level: LogLevel, line: &str);
-  fn progress(&self, fraction: f64);
-  fn is_cancelled(&self) -> bool;
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum LogLevel {
-  Error,
-  Warning,
-  Info,
-  Debug,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Display, Error)]
-#[display("{}", error_text(*library, *kind, message))]
-pub struct BuildError {
-  pub library: Library,
-  pub kind: BuildErrorKind,
-  pub message: String,
-}
-
-impl BuildError {
-  pub(crate) const fn new(library: Library, kind: BuildErrorKind, message: String) -> Self {
-    Self { library, kind, message }
-  }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BuildErrorKind {
-  Unavailable,
-  InvalidInput,
-  InvalidParameters,
-  Cancelled,
-  OutOfMemory,
-  Internal,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ThreadKind {
-  Single,
-  Openmp,
-  Pthreads,
-}
-
-#[derive(Clone, Copy)]
-pub(crate) struct Entry {
-  pub(crate) build: BuildFn,
-  pub(crate) free_result: FreeResultFn,
 }
 
 #[cfg(tt_cmaple)]
@@ -230,19 +234,15 @@ const fn pthreads_kind(linked: bool) -> ThreadKind {
   }
 }
 
-fn error_text(library: Library, kind: BuildErrorKind, message: &str) -> String {
-  let name = library.name();
-  let summary = match kind {
-    BuildErrorKind::Unavailable => format!("{name} is not linked into this build of TreeTime"),
-    BuildErrorKind::InvalidInput => format!("{name} rejected the alignment"),
-    BuildErrorKind::InvalidParameters => format!("{name} rejected the parameters"),
-    BuildErrorKind::Cancelled => format!("{name} stopped because the tree build was cancelled"),
-    BuildErrorKind::OutOfMemory => format!("{name} ran out of memory"),
-    BuildErrorKind::Internal => format!("{name} failed"),
-  };
-  if message.is_empty() {
-    summary
-  } else {
-    format!("{summary}: {message}")
-  }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ThreadKind {
+  Single,
+  Openmp,
+  Pthreads,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Entry {
+  pub(crate) build: BuildFn,
+  pub(crate) free_result: FreeResultFn,
 }

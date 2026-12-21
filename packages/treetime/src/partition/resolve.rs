@@ -69,73 +69,10 @@ pub fn check_rules_without_length(
   })
 }
 
-pub fn partition_full_name(alignment_label: &str, name: Option<&str>, n_alignments: usize) -> String {
-  match name {
-    None => alignment_label.to_owned(),
-    Some(name) if n_alignments > 1 => format!("{alignment_label}/{name}"),
-    Some(name) => name.to_owned(),
-  }
-}
-
-#[derive(Clone, Debug)]
-pub struct AlignmentRules<'a> {
-  pub alignment: AlignmentLabel,
-  pub length: usize,
-  pub coding: Option<&'a CodingView>,
-  pub rules: Option<&'a [RuleSpec]>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct RunDefaults {
-  pub model: GtrModel,
-  pub alphabet: Option<AlphabetName>,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct RuleResolution {
   pub partitions: Vec<PartitionPlan>,
   pub warnings: Vec<RunWarning>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AlignmentLabel {
-  pub number: usize,
-  pub name: Option<String>,
-}
-
-impl AlignmentLabel {
-  pub fn label(&self) -> String {
-    self.name.clone().unwrap_or_else(|| self.number.to_string())
-  }
-
-  pub fn subject(&self) -> String {
-    match &self.name {
-      Some(name) => format!("alignment {} ('{name}')", self.number),
-      None => format!("alignment {}", self.number),
-    }
-  }
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct PartitionOrigin {
-  pub alignment_name: Option<String>,
-  pub bare_name: Option<String>,
-  pub rule: Option<RuleRef>,
-  pub codon_positions: Option<BTreeSet<CodonPosition>>,
-  pub cds: Vec<String>,
-  pub peptides: Vec<PeptideRef>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RuleRef {
-  pub number: usize,
-  pub name: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PeptideRef {
-  pub cds: String,
-  pub peptide: String,
 }
 
 fn resolved_partition(
@@ -202,6 +139,14 @@ fn cds_warning(alignment: &AlignmentLabel, labels: &[String], n_alignments: usiz
     ),
     names,
   })
+}
+
+pub fn partition_full_name(alignment_label: &str, name: Option<&str>, n_alignments: usize) -> String {
+  match name {
+    None => alignment_label.to_owned(),
+    Some(name) if n_alignments > 1 => format!("{alignment_label}/{name}"),
+    Some(name) => name.to_owned(),
+  }
 }
 
 fn check_partition_count(items: &[AlignmentRules<'_>], count: usize) -> Result<(), ResolveError> {
@@ -271,6 +216,20 @@ fn check_partition_models(
   Ok(())
 }
 
+#[derive(Clone, Debug)]
+pub struct AlignmentRules<'a> {
+  pub alignment: AlignmentLabel,
+  pub length: usize,
+  pub coding: Option<&'a CodingView>,
+  pub rules: Option<&'a [RuleSpec]>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct RunDefaults {
+  pub model: GtrModel,
+  pub alphabet: Option<AlphabetName>,
+}
+
 pub fn model_alphabet(model: &GtrModel, alphabet: Option<AlphabetName>) -> AlphabetName {
   alphabet.or_else(|| model.alphabet()).unwrap_or_default()
 }
@@ -315,6 +274,47 @@ impl PartitionLayout {
   pub fn label(&self) -> String {
     partition_label(self.number, self.name.as_deref())
   }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AlignmentLabel {
+  pub number: usize,
+  pub name: Option<String>,
+}
+
+impl AlignmentLabel {
+  pub fn label(&self) -> String {
+    self.name.clone().unwrap_or_else(|| self.number.to_string())
+  }
+
+  pub fn subject(&self) -> String {
+    match &self.name {
+      Some(name) => format!("alignment {} ('{name}')", self.number),
+      None => format!("alignment {}", self.number),
+    }
+  }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PartitionOrigin {
+  pub alignment_name: Option<String>,
+  pub bare_name: Option<String>,
+  pub rule: Option<RuleRef>,
+  pub codon_positions: Option<BTreeSet<CodonPosition>>,
+  pub cds: Vec<String>,
+  pub peptides: Vec<PeptideRef>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuleRef {
+  pub number: usize,
+  pub name: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PeptideRef {
+  pub cds: String,
+  pub peptide: String,
 }
 
 pub fn partition_label(number: usize, name: Option<&str>) -> String {

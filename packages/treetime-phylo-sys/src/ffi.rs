@@ -3,43 +3,18 @@ use std::ffi::c_int;
 use std::ffi::{c_char, c_void};
 use std::ptr;
 
-pub(crate) type Status = i32;
 pub(crate) const STATUS_OK: Status = 0;
 pub(crate) const STATUS_INVALID_INPUT: Status = 1;
 pub(crate) const STATUS_INVALID_PARAMETERS: Status = 2;
 pub(crate) const STATUS_CANCELLED: Status = 3;
 pub(crate) const STATUS_OUT_OF_MEMORY: Status = 4;
-
-pub(crate) type RawLogLevel = i32;
 pub(crate) const LOG_ERROR: RawLogLevel = 0;
+
 pub(crate) const LOG_WARNING: RawLogLevel = 1;
 pub(crate) const LOG_INFO: RawLogLevel = 2;
 pub(crate) const LOG_DEBUG: RawLogLevel = 3;
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub(crate) struct Str {
-  pub(crate) ptr: *const c_char,
-  pub(crate) len: usize,
-}
-
-impl Str {
-  pub(crate) const EMPTY: Self = Self {
-    ptr: ptr::null(),
-    len: 0,
-  };
-
-  pub(crate) const fn of(text: &str) -> Self {
-    Self {
-      ptr: text.as_ptr().cast(),
-      len: text.len(),
-    }
-  }
-}
-
-pub(crate) type LogFn = unsafe extern "C" fn(ctx: *mut c_void, level: RawLogLevel, msg: *const c_char, len: usize);
-pub(crate) type ProgressFn = unsafe extern "C" fn(ctx: *mut c_void, fraction: f64);
-pub(crate) type IsCancelledFn = unsafe extern "C" fn(ctx: *mut c_void) -> i32;
+pub(crate) type BuildFn = unsafe extern "C" fn(request: *const BuildRequest, result: *mut BuildResult) -> Status;
+pub(crate) type Status = i32;
 
 #[repr(C)]
 pub(crate) struct BuildRequest {
@@ -56,6 +31,14 @@ pub(crate) struct BuildRequest {
   pub(crate) progress: Option<ProgressFn>,
   pub(crate) is_cancelled: Option<IsCancelledFn>,
 }
+
+pub(crate) type LogFn = unsafe extern "C" fn(ctx: *mut c_void, level: RawLogLevel, msg: *const c_char, len: usize);
+
+pub(crate) type RawLogLevel = i32;
+pub(crate) type ProgressFn = unsafe extern "C" fn(ctx: *mut c_void, fraction: f64);
+pub(crate) type IsCancelledFn = unsafe extern "C" fn(ctx: *mut c_void) -> i32;
+
+pub(crate) type FreeResultFn = unsafe extern "C" fn(result: *mut BuildResult);
 
 #[repr(C)]
 pub(crate) struct BuildResult {
@@ -74,8 +57,25 @@ impl BuildResult {
   };
 }
 
-pub(crate) type BuildFn = unsafe extern "C" fn(request: *const BuildRequest, result: *mut BuildResult) -> Status;
-pub(crate) type FreeResultFn = unsafe extern "C" fn(result: *mut BuildResult);
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub(crate) struct Str {
+  pub(crate) ptr: *const c_char,
+  pub(crate) len: usize,
+}
+impl Str {
+  pub(crate) const EMPTY: Self = Self {
+    ptr: ptr::null(),
+    len: 0,
+  };
+
+  pub(crate) const fn of(text: &str) -> Self {
+    Self {
+      ptr: text.as_ptr().cast(),
+      len: text.len(),
+    }
+  }
+}
 
 #[cfg(tt_cmaple)]
 #[expect(

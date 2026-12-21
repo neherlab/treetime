@@ -157,13 +157,6 @@ pub(super) struct WalkResult {
   pub(super) best: Option<Regraft>,
 }
 
-#[cfg(test)]
-#[derive(Default)]
-pub(crate) struct WalkScores {
-  pub(crate) regrafts: Vec<Regraft>,
-  pub(crate) optimized: Vec<Regraft>,
-}
-
 pub(crate) fn prunable(graph: &Graph, pruned: GraphEdgeKey) -> Result<bool, Report> {
   let (parent, _) = graph.edge_endpoints(pruned)?;
   let node = graph
@@ -768,6 +761,19 @@ struct Above<'a> {
   carried: Carried,
 }
 
+fn root_arms(tree: &TreeSchedule<'_>, site: PrunedSite) -> Option<[RootArm; 2]> {
+  let mut arms = tree
+    .children(tree.root())
+    .iter()
+    .filter(|&&(child, _)| child != site.subtree_root)
+    .map(|&(child, edge)| RootArm {
+      edge,
+      through: (site.binary && child == site.parent).then_some(site.sibling_edge),
+    });
+  let pair = [arms.next()?, arms.next()?];
+  arms.next().is_none().then_some(pair)
+}
+
 #[derive(Clone, Copy, Debug)]
 struct PrunedSite {
   pruned: GraphEdgeKey,
@@ -808,19 +814,6 @@ impl PrunedSite {
   }
 }
 
-fn root_arms(tree: &TreeSchedule<'_>, site: PrunedSite) -> Option<[RootArm; 2]> {
-  let mut arms = tree
-    .children(tree.root())
-    .iter()
-    .filter(|&&(child, _)| child != site.subtree_root)
-    .map(|&(child, edge)| RootArm {
-      edge,
-      through: (site.binary && child == site.parent).then_some(site.sibling_edge),
-    });
-  let pair = [arms.next()?, arms.next()?];
-  arms.next().is_none().then_some(pair)
-}
-
 #[derive(Clone, Copy)]
 struct RootArm {
   edge: GraphEdgeKey,
@@ -857,6 +850,13 @@ impl Found {
       self.candidates.truncate(self.keep);
     }
   }
+}
+
+#[cfg(test)]
+#[derive(Default)]
+pub(crate) struct WalkScores {
+  pub(crate) regrafts: Vec<Regraft>,
+  pub(crate) optimized: Vec<Regraft>,
 }
 
 struct Candidate {

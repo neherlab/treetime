@@ -14,20 +14,6 @@ pub const OTHER_CDS_NAME: &str = "other-cds";
 
 pub const PEPTIDE_REST_NAME: &str = "rest";
 
-pub fn bare_name_problem(name: &str) -> Option<&'static str> {
-  if name.is_empty() {
-    Some("it is empty")
-  } else if name.contains('/') {
-    Some("it contains '/', which separates the alignment label from the partition name")
-  } else if name.chars().any(char::is_control) {
-    Some("it contains a control character")
-  } else if name.trim() != name {
-    Some("it starts or ends with a space")
-  } else {
-    None
-  }
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct RuleSpec {
   pub name: Option<RuleName>,
@@ -186,6 +172,20 @@ impl JsonSchema for RuleName {
 
   fn json_schema(_generator: &mut SchemaGenerator) -> Schema {
     json_schema!({ "type": "string", "minLength": 1, "pattern": "^[^/]+$" })
+  }
+}
+
+pub fn bare_name_problem(name: &str) -> Option<&'static str> {
+  if name.is_empty() {
+    Some("it is empty")
+  } else if name.contains('/') {
+    Some("it contains '/', which separates the alignment label from the partition name")
+  } else if name.chars().any(char::is_control) {
+    Some("it contains a control character")
+  } else if name.trim() != name {
+    Some("it starts or ends with a space")
+  } else {
+    None
   }
 }
 

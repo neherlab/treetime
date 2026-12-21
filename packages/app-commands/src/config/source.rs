@@ -349,14 +349,14 @@ pub fn escape_pointer(segment: &str) -> String {
   segment.replace('~', "~0").replace('/', "~1")
 }
 
+pub fn setting_path(pointer: &str) -> String {
+  pointer_keys(pointer).join(".")
+}
+
 pub fn pointer_keys(pointer: &str) -> Vec<String> {
   pointer
     .split('/')
     .skip(1)
     .map(|segment| segment.replace("~1", "/").replace("~0", "~"))
     .collect()
-}
-
-pub fn setting_path(pointer: &str) -> String {
-  pointer_keys(pointer).join(".")
 }

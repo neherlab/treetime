@@ -17,23 +17,11 @@ use treetime_utils::interval::range::range_contains;
 use treetime_utils::interval::range_difference::range_difference;
 use treetime_utils::interval::range_union::range_union;
 
-pub(super) type Change = (usize, AsciiChar, AsciiChar);
-
 pub(super) struct ProfilePath {
   root: Seq,
   counts: BlockCounts,
   nodes: NodeMap<ProfileNode>,
   changes: EdgeMap<Vec<Change>>,
-}
-
-struct ProfileNode {
-  parent: Option<(GraphNodeKey, GraphEdgeKey)>,
-  composition: Composition,
-}
-
-pub(super) struct ProfileFrame<'a> {
-  path: &'a ProfilePath,
-  key: GraphNodeKey,
 }
 
 impl ProfilePath {
@@ -92,66 +80,9 @@ impl ProfilePath {
   }
 }
 
-fn profile_labels(
-  raw: &PathStates<'_>,
-  schedule: &GraphSchedule<'_>,
-  root: &mut Seq,
-) -> Result<NodeMap<BTreeMap<usize, AsciiChar>>, Report> {
-  let partition = raw.partition;
-  let mut labels = NodeMap::<BTreeMap<usize, AsciiChar>>::new();
-  for &key in schedule.postorder() {
-    let Some(obs) = partition.obs_nodes.get(key) else {
-      continue;
-    };
-    let Some(&(above, _)) = raw.parents.get(key) else {
-      if let Some(states) = labels.get(key) {
-        for (&pos, &state) in states {
-          root[pos] = state;
-        }
-      }
-      continue;
-    };
-    let missing = &partition.obs_nodes[&above].non_char;
-    if missing.is_empty() {
-      continue;
-    }
-    let restored = range_difference(missing, &obs.non_char);
-    let mut states = labels.remove(key).unwrap_or_default();
-    if !restored.is_empty() {
-      raw.node(key).for_each_state(&restored, &mut |pos, state| {
-        states.insert(pos, state);
-      });
-    }
-    for (&pos, &state) in &states {
-      if range_contains(missing, pos) {
-        let chosen = labels.entry(above).or_default().entry(pos).or_insert(state);
-        if label_rank(&partition.alphabet, state)? < label_rank(&partition.alphabet, *chosen)? {
-          *chosen = state;
-        }
-      }
-    }
-    if !states.is_empty() {
-      labels.insert(key, states);
-    }
-  }
-  Ok(labels)
-}
-
-fn label_rank(alphabet: &Alphabet, state: AsciiChar) -> Result<LabelRank, Report> {
-  Ok(if alphabet.is_canonical(state) {
-    LabelRank::Canonical(alphabet.index(state)?)
-  } else if alphabet.is_unknown(state) {
-    LabelRank::Unknown
-  } else {
-    LabelRank::Other(usize::from(state))
-  })
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum LabelRank {
-  Canonical(usize),
-  Other(usize),
-  Unknown,
+pub(super) struct ProfileFrame<'a> {
+  path: &'a ProfilePath,
+  key: GraphNodeKey,
 }
 
 impl ProfileFrame<'_> {
@@ -227,15 +158,73 @@ impl NodeSeq for ProfileFrame<'_> {
   }
 }
 
-pub(crate) trait NodeSeq {
-  fn count_states(
-    &self,
-    alphabet: &Alphabet,
-    ranges: &[(usize, usize)],
-    listed: &[usize],
-  ) -> SmallVec<[usize; INLINE_STATES]>;
+pub(super) type Change = (usize, AsciiChar, AsciiChar);
 
-  fn for_each_state(&self, ranges: &[(usize, usize)], visit: &mut dyn FnMut(usize, AsciiChar));
+struct ProfileNode {
+  parent: Option<(GraphNodeKey, GraphEdgeKey)>,
+  composition: Composition,
+}
+
+fn profile_labels(
+  raw: &PathStates<'_>,
+  schedule: &GraphSchedule<'_>,
+  root: &mut Seq,
+) -> Result<NodeMap<BTreeMap<usize, AsciiChar>>, Report> {
+  let partition = raw.partition;
+  let mut labels = NodeMap::<BTreeMap<usize, AsciiChar>>::new();
+  for &key in schedule.postorder() {
+    let Some(obs) = partition.obs_nodes.get(key) else {
+      continue;
+    };
+    let Some(&(above, _)) = raw.parents.get(key) else {
+      if let Some(states) = labels.get(key) {
+        for (&pos, &state) in states {
+          root[pos] = state;
+        }
+      }
+      continue;
+    };
+    let missing = &partition.obs_nodes[&above].non_char;
+    if missing.is_empty() {
+      continue;
+    }
+    let restored = range_difference(missing, &obs.non_char);
+    let mut states = labels.remove(key).unwrap_or_default();
+    if !restored.is_empty() {
+      raw.node(key).for_each_state(&restored, &mut |pos, state| {
+        states.insert(pos, state);
+      });
+    }
+    for (&pos, &state) in &states {
+      if range_contains(missing, pos) {
+        let chosen = labels.entry(above).or_default().entry(pos).or_insert(state);
+        if label_rank(&partition.alphabet, state)? < label_rank(&partition.alphabet, *chosen)? {
+          *chosen = state;
+        }
+      }
+    }
+    if !states.is_empty() {
+      labels.insert(key, states);
+    }
+  }
+  Ok(labels)
+}
+
+fn label_rank(alphabet: &Alphabet, state: AsciiChar) -> Result<LabelRank, Report> {
+  Ok(if alphabet.is_canonical(state) {
+    LabelRank::Canonical(alphabet.index(state)?)
+  } else if alphabet.is_unknown(state) {
+    LabelRank::Unknown
+  } else {
+    LabelRank::Other(usize::from(state))
+  })
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum LabelRank {
+  Canonical(usize),
+  Other(usize),
+  Unknown,
 }
 
 impl NodeSeq for Seq {
@@ -263,6 +252,17 @@ pub(crate) fn states_at(sequence: &dyn NodeSeq, ranges: &[(usize, usize)]) -> Ve
   states
 }
 
+pub(crate) trait NodeSeq {
+  fn count_states(
+    &self,
+    alphabet: &Alphabet,
+    ranges: &[(usize, usize)],
+    listed: &[usize],
+  ) -> SmallVec<[usize; INLINE_STATES]>;
+
+  fn for_each_state(&self, ranges: &[(usize, usize)], visit: &mut dyn FnMut(usize, AsciiChar));
+}
+
 pub(crate) fn count_states(
   alphabet: &Alphabet,
   sequence: &Seq,
@@ -272,32 +272,6 @@ pub(crate) fn count_states(
   let mut counts: SmallVec<[usize; INLINE_STATES]> = smallvec![0; alphabet.n_canonical()];
   add_state_counts(alphabet, &mut counts, ranges, listed, |pos| sequence[pos]);
   counts
-}
-
-fn add_state_counts(
-  alphabet: &Alphabet,
-  counts: &mut [usize],
-  ranges: &[(usize, usize)],
-  listed: &[usize],
-  state_at: impl Fn(usize) -> AsciiChar,
-) {
-  let canonical: SmallVec<[AsciiChar; INLINE_STATES]> = alphabet.canonical().collect();
-  for &(start, end) in ranges {
-    let first_listed = listed.partition_point(|&pos| pos < start);
-    let mut listed = listed[first_listed..]
-      .iter()
-      .copied()
-      .take_while(|&pos| pos < end)
-      .peekable();
-    for pos in start..end {
-      if listed.next_if_eq(&pos).is_some() {
-        continue;
-      }
-      if let Some(index) = canonical.iter().position(|&state| state == state_at(pos)) {
-        counts[index] += 1;
-      }
-    }
-  }
 }
 
 pub(crate) struct PathStates<'a> {
@@ -545,6 +519,32 @@ impl NodeSeq for PathSeq<'_, '_> {
   }
 }
 
+fn add_state_counts(
+  alphabet: &Alphabet,
+  counts: &mut [usize],
+  ranges: &[(usize, usize)],
+  listed: &[usize],
+  state_at: impl Fn(usize) -> AsciiChar,
+) {
+  let canonical: SmallVec<[AsciiChar; INLINE_STATES]> = alphabet.canonical().collect();
+  for &(start, end) in ranges {
+    let first_listed = listed.partition_point(|&pos| pos < start);
+    let mut listed = listed[first_listed..]
+      .iter()
+      .copied()
+      .take_while(|&pos| pos < end)
+      .peekable();
+    for pos in start..end {
+      if listed.next_if_eq(&pos).is_some() {
+        continue;
+      }
+      if let Some(index) = canonical.iter().position(|&state| state == state_at(pos)) {
+        counts[index] += 1;
+      }
+    }
+  }
+}
+
 enum EdgeEvent<'s> {
   Indel(&'s InDel),
   Sub(&'s Sub),
@@ -554,20 +554,6 @@ struct Overrides<'s> {
   base: Option<GraphNodeKey>,
   remaining: Vec<(usize, usize)>,
   parts: Vec<((usize, usize), Part<'s>)>,
-}
-
-enum Part<'s> {
-  Fill(AsciiChar),
-  Slice(&'s [AsciiChar]),
-}
-
-impl Part<'_> {
-  fn state(&self, offset: usize) -> AsciiChar {
-    match self {
-      Part::Fill(state) => *state,
-      Part::Slice(states) => states[offset],
-    }
-  }
 }
 
 fn claim<'s>(
@@ -587,6 +573,20 @@ fn claim<'s>(
   }
   *remaining = range_difference(remaining, &hits);
   parts.extend(hits.into_iter().map(|hit| (hit, part(hit))));
+}
+
+enum Part<'s> {
+  Fill(AsciiChar),
+  Slice(&'s [AsciiChar]),
+}
+
+impl Part<'_> {
+  fn state(&self, offset: usize) -> AsciiChar {
+    match self {
+      Part::Fill(state) => *state,
+      Part::Slice(states) => states[offset],
+    }
+  }
 }
 
 struct BlockCounts {

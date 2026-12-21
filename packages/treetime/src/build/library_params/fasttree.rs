@@ -12,37 +12,6 @@ use treetime_schema::skip_serializing_optionals;
 
 pub const FASTTREE_CATEGORIES_MAX: usize = 1000;
 
-/// Settings of the `fasttree` method: the approximately-maximum-likelihood tree search of FastTree, without support
-/// values.
-#[derive(Clone, Debug, PartialEq, Eq, Default, JsonSchema, Serialize, Deserialize)]
-#[schemars(deny_unknown_fields)]
-#[deser(deny_unknown_fields)]
-pub struct FasttreeParams {
-  /// Nucleotide substitution model.
-  pub model: FasttreeModel,
-  /// Rate variation across sites.
-  pub rates: FasttreeRates,
-}
-
-impl FasttreeParams {
-  pub fn validate(&self) -> Result<(), InvalidBuildParam> {
-    self.rates.validate("rates.categories")
-  }
-
-  pub fn library_input(&self) -> LibraryInput {
-    LibraryInput {
-      model: String::new(),
-      options: chain!(
-        [o!("-nt"), o!("-nosupport")],
-        self.model.options(),
-        self.rates.options()
-      )
-      .collect_vec(),
-      outgroup: None,
-    }
-  }
-}
-
 /// Parameters of the `fasttree` method. Each field left out takes its value from the preset.
 #[derive(Clone, Debug, Default, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
 #[schemars(deny_unknown_fields, transform = skip_serializing_optionals)]
@@ -83,6 +52,37 @@ impl ParamArgs for FasttreeArgs {
     FasttreeParams {
       model: model.unwrap_or(params.model),
       rates: rates.unwrap_or(params.rates),
+    }
+  }
+}
+
+/// Settings of the `fasttree` method: the approximately-maximum-likelihood tree search of FastTree, without support
+/// values.
+#[derive(Clone, Debug, PartialEq, Eq, Default, JsonSchema, Serialize, Deserialize)]
+#[schemars(deny_unknown_fields)]
+#[deser(deny_unknown_fields)]
+pub struct FasttreeParams {
+  /// Nucleotide substitution model.
+  pub model: FasttreeModel,
+  /// Rate variation across sites.
+  pub rates: FasttreeRates,
+}
+
+impl FasttreeParams {
+  pub fn validate(&self) -> Result<(), InvalidBuildParam> {
+    self.rates.validate("rates.categories")
+  }
+
+  pub fn library_input(&self) -> LibraryInput {
+    LibraryInput {
+      model: String::new(),
+      options: chain!(
+        [o!("-nt"), o!("-nosupport")],
+        self.model.options(),
+        self.rates.options()
+      )
+      .collect_vec(),
+      outgroup: None,
     }
   }
 }

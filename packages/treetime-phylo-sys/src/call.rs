@@ -19,12 +19,6 @@ use std::thread;
 const PROGRESS_STEP: f64 = 0.01;
 const NO_PROGRESS: f64 = -1.0;
 
-pub(crate) trait Bridge: Sync {
-  fn log(&self, level: LogLevel, line: String);
-  fn progress(&self, fraction: f64);
-  fn is_cancelled(&self) -> bool;
-}
-
 pub(crate) fn call<B: Bridge>(
   library: Library,
   entry: Entry,
@@ -190,19 +184,6 @@ impl Drop for OwnedResult {
   }
 }
 
-unsafe fn raw_bytes<'a>(ptr: *const c_char, len: usize) -> &'a [u8] {
-  if ptr.is_null() || len == 0 {
-    return &[];
-  }
-  // SAFETY: the caller guarantees that `ptr` points to `len` readable bytes for the lifetime `'a`.
-  unsafe { slice::from_raw_parts(ptr.cast::<u8>(), len) }
-}
-
-unsafe fn bridge_of<'a, B: Bridge>(ctx: *mut c_void) -> &'a B {
-  // SAFETY: `ctx` is the pointer to the bridge that `call()` passed in the request, which outlives the call.
-  unsafe { &*ctx.cast_const().cast::<B>() }
-}
-
 unsafe extern "C" fn log_line<B: Bridge>(ctx: *mut c_void, level: RawLogLevel, msg: *const c_char, len: usize) {
   // SAFETY: the archive passes the `ctx` of the request.
   let bridge = unsafe { bridge_of::<B>(ctx) };
@@ -221,6 +202,25 @@ unsafe extern "C" fn is_cancelled<B: Bridge>(ctx: *mut c_void) -> i32 {
   // SAFETY: the archive passes the `ctx` of the request.
   let bridge = unsafe { bridge_of::<B>(ctx) };
   i32::from(bridge.is_cancelled())
+}
+
+unsafe fn raw_bytes<'a>(ptr: *const c_char, len: usize) -> &'a [u8] {
+  if ptr.is_null() || len == 0 {
+    return &[];
+  }
+  // SAFETY: the caller guarantees that `ptr` points to `len` readable bytes for the lifetime `'a`.
+  unsafe { slice::from_raw_parts(ptr.cast::<u8>(), len) }
+}
+
+unsafe fn bridge_of<'a, B: Bridge>(ctx: *mut c_void) -> &'a B {
+  // SAFETY: `ctx` is the pointer to the bridge that `call()` passed in the request, which outlives the call.
+  unsafe { &*ctx.cast_const().cast::<B>() }
+}
+
+pub(crate) trait Bridge: Sync {
+  fn log(&self, level: LogLevel, line: String);
+  fn progress(&self, fraction: f64);
+  fn is_cancelled(&self) -> bool;
 }
 
 const fn log_level(level: RawLogLevel) -> LogLevel {

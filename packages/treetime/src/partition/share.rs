@@ -102,106 +102,6 @@ pub enum ShareSpec {
   Groups(Vec<ShareGroupSpec>),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ShareGroupSpec {
-  pub partitions: Option<Vec<String>>,
-  pub params: SharedParams,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ShareGroup {
-  pub members: Vec<usize>,
-  pub params: SharedParams,
-  pub reason: ShareReason,
-}
-
-impl ShareGroup {
-  pub fn contains(&self, index: usize) -> bool {
-    self.members.contains(&index)
-  }
-
-  pub fn description(&self, partitions: &[PartitionPlan]) -> String {
-    let members = self
-      .members
-      .iter()
-      .filter_map(|&member| partitions.get(member))
-      .map(|partition| {
-        partition
-          .layout
-          .name
-          .as_ref()
-          .map_or_else(|| partition.layout.number.to_string(), |name| format!("'{name}'"))
-      })
-      .collect_vec();
-    let params = self.params.params().iter().map(ToString::to_string).collect_vec();
-    format!(
-      "Partitions {} share {} ({})",
-      and_list(&members),
-      and_list(&params),
-      self.reason.text()
-    )
-  }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ShareReason {
-  Default {
-    alignment: AlignmentLabel,
-    codon_positions: BTreeSet<CodonPosition>,
-  },
-  Given {
-    group: usize,
-  },
-  Document {
-    group: usize,
-  },
-}
-
-impl ShareReason {
-  pub fn text(&self) -> String {
-    match self {
-      Self::Default {
-        alignment,
-        codon_positions,
-      } => {
-        let positions = codon_positions.iter().map(ToString::to_string).collect_vec();
-        let noun = if positions.len() == 1 {
-          "codon position"
-        } else {
-          "codon positions"
-        };
-        let alignment = alignment
-          .name
-          .as_ref()
-          .map_or_else(|| alignment.number.to_string(), |name| format!("'{name}'"));
-        format!("default: {noun} {} of alignment {alignment}", and_list(&positions))
-      },
-      Self::Given { group } => format!("--shared-params group {group}"),
-      Self::Document { group } => format!("group {group} of the model document"),
-    }
-  }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Display, Error)]
-#[display("{message}")]
-pub struct ShareError {
-  pub kind: ShareErrorKind,
-  pub group: usize,
-  #[error(not(source))]
-  pub message: String,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ShareErrorKind {
-  NoParams,
-  InferredGroupNotAlone,
-  UnknownReference,
-  AmbiguousReference,
-  TooFewMembers,
-  NotInferred,
-  Overlap,
-}
-
 pub(crate) fn infer_gtr_in_groups(
   counts: &[(usize, &MutationCounts)],
   groups: &[ShareGroup],
@@ -310,6 +210,21 @@ fn given_group(number: usize, spec: &ShareGroupSpec, partitions: &[PartitionPlan
   })
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShareGroupSpec {
+  pub partitions: Option<Vec<String>>,
+  pub params: SharedParams,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Display, Error)]
+#[display("{message}")]
+pub struct ShareError {
+  pub kind: ShareErrorKind,
+  pub group: usize,
+  #[error(not(source))]
+  pub message: String,
+}
+
 fn reference_members(reference: &str, partitions: &[PartitionPlan]) -> Result<Vec<usize>, (ShareErrorKind, String)> {
   let n_alignments = partitions
     .iter()
@@ -363,6 +278,17 @@ fn reference_members(reference: &str, partitions: &[PartitionPlan]) -> Result<Ve
       ))
     },
   }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShareErrorKind {
+  NoParams,
+  InferredGroupNotAlone,
+  UnknownReference,
+  AmbiguousReference,
+  TooFewMembers,
+  NotInferred,
+  Overlap,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -447,6 +373,80 @@ fn rate_matrix_fits(groups: &[ShareGroup], inferred: &[usize]) -> Vec<RateMatrix
     .chain(alone)
     .sorted_by_key(|fit| fit.members[0])
     .collect()
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShareGroup {
+  pub members: Vec<usize>,
+  pub params: SharedParams,
+  pub reason: ShareReason,
+}
+
+impl ShareGroup {
+  pub fn contains(&self, index: usize) -> bool {
+    self.members.contains(&index)
+  }
+
+  pub fn description(&self, partitions: &[PartitionPlan]) -> String {
+    let members = self
+      .members
+      .iter()
+      .filter_map(|&member| partitions.get(member))
+      .map(|partition| {
+        partition
+          .layout
+          .name
+          .as_ref()
+          .map_or_else(|| partition.layout.number.to_string(), |name| format!("'{name}'"))
+      })
+      .collect_vec();
+    let params = self.params.params().iter().map(ToString::to_string).collect_vec();
+    format!(
+      "Partitions {} share {} ({})",
+      and_list(&members),
+      and_list(&params),
+      self.reason.text()
+    )
+  }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ShareReason {
+  Default {
+    alignment: AlignmentLabel,
+    codon_positions: BTreeSet<CodonPosition>,
+  },
+  Given {
+    group: usize,
+  },
+  Document {
+    group: usize,
+  },
+}
+
+impl ShareReason {
+  pub fn text(&self) -> String {
+    match self {
+      Self::Default {
+        alignment,
+        codon_positions,
+      } => {
+        let positions = codon_positions.iter().map(ToString::to_string).collect_vec();
+        let noun = if positions.len() == 1 {
+          "codon position"
+        } else {
+          "codon positions"
+        };
+        let alignment = alignment
+          .name
+          .as_ref()
+          .map_or_else(|| alignment.number.to_string(), |name| format!("'{name}'"));
+        format!("default: {noun} {} of alignment {alignment}", and_list(&positions))
+      },
+      Self::Given { group } => format!("--shared-params group {group}"),
+      Self::Document { group } => format!("group {group} of the model document"),
+    }
+  }
 }
 
 struct RateMatrixFit {

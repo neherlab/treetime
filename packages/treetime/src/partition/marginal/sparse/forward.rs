@@ -217,18 +217,6 @@ struct SparseEdgeForwardOut {
   subs_ml: Vec<Sub>,
 }
 
-struct EdgeSide<'s> {
-  states: &'s PathStates<'s>,
-  edge: GraphEdgeKey,
-  child_obs: &'s SparseNodeObs,
-}
-
-impl EdgeSide<'_> {
-  fn child_has_state(&self, pos: usize) -> bool {
-    !range_contains(&self.child_obs.non_char, pos)
-  }
-}
-
 fn compute_msg_to_child(
   alphabet: &Alphabet,
   side: &EdgeSide<'_>,
@@ -470,4 +458,16 @@ fn compute_ml_subs_for_nodes(
         .then(|| Sub::new(parent_state, pos, child_state))
     })
     .collect()
+}
+
+struct EdgeSide<'s> {
+  states: &'s PathStates<'s>,
+  edge: GraphEdgeKey,
+  child_obs: &'s SparseNodeObs,
+}
+
+impl EdgeSide<'_> {
+  fn child_has_state(&self, pos: usize) -> bool {
+    !range_contains(&self.child_obs.non_char, pos)
+  }
 }
