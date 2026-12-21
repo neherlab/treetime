@@ -25,7 +25,7 @@ use treetime_utils::interval::range::range_contains;
 use treetime_utils::interval::range_difference::range_difference;
 use treetime_utils::interval::range_union::range_union;
 
-pub fn fitch_partition(
+pub(crate) fn fitch_partition(
   samples: &Samples,
   graph: &Graph,
   names: &NodeMap<&str>,

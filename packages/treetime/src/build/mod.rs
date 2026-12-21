@@ -1,6 +1,6 @@
 pub mod build_tree;
 pub mod error;
-pub mod fitch_partition;
+pub(crate) mod fitch_partition;
 pub(crate) mod insert;
 pub(crate) mod library;
 pub mod library_params;
