@@ -4,7 +4,6 @@ mod tests {
   use crate::ancestral::__tests__::prop_marginal_support::tests::{
     run_dense_marginal_for_input, run_sparse_marginal_for_input,
   };
-  use crate::test_utils::{NUC_ALPHABET, sparse_log_lh_accuracy};
   use proptest::prelude::{ProptestConfig, prop_assert, proptest};
   use proptest::test_runner::RngSeed;
 
@@ -38,13 +37,12 @@ mod tests {
     ) {
       let rerooted_newick = helpers::reroot_at_internal_node(&input.newick, node_idx).unwrap();
 
-      let accuracy = 1e-6 + 2.0 * sparse_log_lh_accuracy(input.alignment.iter().map(|record| &record.seq), &NUC_ALPHABET);
       let lh1 = run_sparse_marginal_for_input(&input).unwrap().0;
       let input2 = MarginalTestInput { newick: rerooted_newick, ..input };
       let lh2 = run_sparse_marginal_for_input(&input2).unwrap().0;
 
       let diff = (lh1 - lh2).abs();
-      prop_assert!(diff < accuracy,
+      prop_assert!(diff < 1e-6,
         "Sparse root invariance violated: lh1={lh1}, lh2={lh2}, diff={diff}");
     }
   }

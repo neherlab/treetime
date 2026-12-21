@@ -1,57 +1,92 @@
-# Sparse messages fold a site by its relative distance to the shared profile
+# When sparse sites share a probability profile
 
-The sparse marginal passes store a site explicitly only where its profile differs from the shared profile of its state. Since `d73d05717`, `fn combine_messages()` ([packages/treetime/src/partition/marginal/sparse/message.rs](../../packages/treetime/src/partition/marginal/sparse/message.rs)) folds a site into the shared profile of its state when every entry $p_i$ of the site's profile and $q_i$ of the shared profile satisfy
+**Rule:** Share a profile only if every state passes both limits: `1e-3` on the absolute log ratio and `1e-12` on the absolute probability difference. A zero matches only zero. Neither limit adds a floor.
 
-$$\left|\ln\frac{\max(p_i, 0) + f}{\max(q_i, 0) + f}\right| \le \tau, \qquad \tau = 10^{-3}\ (\texttt{FOLD\_RELATIVE\_TOL}),\quad f = 10^{-12}\ (\texttt{FOLD\_FLOOR}).$$
+In [message.rs](../../packages/treetime/src/partition/marginal/sparse/message.rs), `combine_messages()` replaces a site's profile $p$ with its shared profile $q$ when each pair is zero or both values are positive and satisfy
 
-The same rule applies in the backward pass and in the forward pass. The floor keeps rounding noise in probabilities near zero from counting as a difference and guards against small negative values. The mixture grouping in [packages/treetime/src/partition/marginal/mixture/sparse.rs](../../packages/treetime/src/partition/marginal/mixture/sparse.rs) keeps its own absolute tolerance of $10^{-4}$.
+$$|\ln(p_i/q_i)| \le \tau = 10^{-3} \quad\text{and}\quad |p_i-q_i| \le 10^{-12}.$$
 
-## Replaced rule
+`FOLD_RELATIVE_TOL` and `FOLD_ABSOLUTE_TOL` apply to both marginal passes. The Fitch state selects the row. Its most probable state can differ from that key.
 
-The previous rule folded a site once its top state exceeded $1 - \epsilon$ and all incoming messages agreed with its state, or when its profile equalled the shared profile bit for bit; $\epsilon$ was $10^{-4}$ in the forward pass (`POSTERIOR_FOLD_EPS`) and $10^{-15}$ in the backward pass (`LIKELIHOOD_FOLD_EPS`). The forward pass derives the message to each child by dividing the posterior by the child's message (`fn compute_msg_to_child()` in [packages/treetime/src/partition/marginal/sparse/forward.rs](../../packages/treetime/src/partition/marginal/sparse/forward.rs)). Where the child subtree resolves a site, the posterior is resolved even when the rest of the tree supports another state, so the absolute test folded the site and the division returned the outside message of a typical site. On `lassa/L/200`, at one site the rest of the tree gave the other state 3.1e-2 and the folded message 2.0e-3.
+**Trade-off:** On a synthetic tree, both limits together took 0.38 s and 64 MiB. A strict log ratio of `1e-12` took 0.93 s and 156 MiB. Both gave the same internal letters. The limits apply to one replacement, not the final tree.
 
-A relative error survives the division by the child message, so the relative rule keeps such sites, wherever the fold is applied.
+## Why both limits matter
+
+**Common states:** The `1e-3` log ratio alone changed a 21-letter protein result to all `M`. Rerooting also changed a log-likelihood by 2.73e-6. The absolute limit prevents both changes in these examples.
+
+**Rare states:** [forward.rs](../../packages/treetime/src/partition/marginal/sparse/forward.rs) divides the parent posterior by the child's contribution to recover the evidence outside that child. Dividing both profiles by the same positive factor preserves their ratio. Adding a floor before the comparison can hide that ratio.
+
+- **Experimental rule (`21ba4d1`):** compare $\left|\ln((p_i+f)/(q_i+f))\right|$ with $10^{-3}$, where $f=10^{-12}$. This hides differences near $10^{-15}$. On `(A:1e-5,B:1e-5,C:1e-5,D:0.1)` with D missing at one site, sharing the row that includes D changes the log odds of C versus A sent to tip A from -25.84 (dense) to -29.72. Both log-ratio limits without a floor matched dense in this example.
+- **Earlier absolute rule:** share bit-identical rows or require agreement of incoming labels and a peak above $1-\epsilon$. Forward `POSTERIOR_FOLD_EPS` was $10^{-4}$, backward `LIKELIHOOD_FOLD_EPS` was $10^{-15}$. One child could dominate the peak. On `lassa/L/200` the outside evidence for another state fell from 3.1e-2 to 2.0e-3 at one site
+
+## Accuracy
+
+For one replacement, fixed tree and model, let $\ell=\sum_i p_i b_i>0$ with outside factors $b_i\ge0$. Multiply $e^{-\tau}p_i\le q_i\le e^\tau p_i$ by $b_i$ and sum:
+
+$$e^{-\tau}\ell \le \sum_i q_i b_i \le e^{\tau}\ell.$$
+
+In exact arithmetic the log-likelihood changes by at most $\tau$, or zero for normalized profiles and constant $b_i$. One replacement per site at 30,000 sites gives an upper bound of 30 nats at `1e-3` or $3\cdot10^{-8}$ at `1e-12`. Multiple branches can replace the same site. This bound does not cover fitted lengths, topology or dates.
 
 ## Evidence
 
-**Subtree attachment.** A prototype that attaches a subtree taken from another reconstruction to an edge of a tree without it, from the stored messages of both, against a full recomputation of the regrafted tree, 10 random prune-and-regraft moves per dataset, non-uniform GTR. Largest attachment error and largest error of the regrafted tree's log-likelihood against $\tau = 10^{-8}$:
+<details><summary>Speed and accuracy on a synthetic tree</summary>
+
+| Log ratio | Absolute limit | Additive floor | Seconds | Peak MiB | Changed calls vs strict | Log-likelihood difference vs dense |
+| --------- | -------------: | -------------: | ------: | -------: | ----------------------: | ---------------------------------: |
+| `1e-3`    |        `1e-12` |              0 |   0.380 |       64 |                       0 |                            1.67e-8 |
+| `1e-3`    |        `1e-14` |              0 |   0.460 |       80 |                       0 |                            1.89e-8 |
+| `1e-12`   |           none |              0 |   0.930 |      156 |                       0 |                            2.27e-8 |
+| `1e-8`    |           none |              0 |   0.580 |       96 |                       0 |                            1.92e-8 |
+| `1e-3`    |           none |              0 |   0.375 |       61 |                      32 |                            9.72e-6 |
+| `1e-3`    |           none |        `1e-12` |   0.360 |       61 |                      32 |                            9.72e-6 |
+
+**Accuracy:** Of 4,190,208 internal letters, 32 differed at `1e-3` without an absolute limit, with or without a floor. At two sites the leading states switched places (probability gap 5.57e-8). Descendants inherited the other 30 differences.
+
+**Method:** Median of six alternating release runs for the two absolute limits and ten for the other rows of `ancestral`, one thread, Newick only. Balanced tree, 1,024 tips, 4,096 sites, 128-site missing runs, lengths 0.001, JC69 rate 1. Separate runs compared internal FASTA and the initial `optimize` score at fixed lengths.
+
+The experimental build (`21ba4d1`) took 0.370 s and 57 MiB. The table varies the sharing rule on the same code. The strict baseline is `1e-12` with no floor. Results depend on tree shape and missing data.
+
+</details>
+
+In earlier runs without an absolute limit, at $10^{-8}$, `optimize` used 10% to 35% less memory than at $10^{-12}$, with log-likelihood differences up to 3.6e-8. At $10^{-3}$ the difference reached 2.8e-3 on `dengue/500`, above 1e-6. The tolerance applies to one comparison, not to the total error.
+
+<details><summary>Time, memory and final log-likelihood by tolerance</summary>
+
+Reference tree, `optimize --keep-root`, 6 threads, release builds on one shared host. Each cell gives the shortest of 2 to 4 runs, peak memory and log-likelihood difference from $10^{-12}$. Times varied by about 30%.
+
+| Fold | `lassa/L/200` | `dengue/500` | `sc2/2844` | `mpox/clade-ii/500` |
+| --- | --- | --- | --- | --- |
+| $\tau = 10^{-3}$, floor $10^{-12}$ (`21ba4d1`) | 3.2 s, 207 MiB, 1.0e-3 | 0.8 s, 135 MiB, 2.8e-3 | 4.5 s, 196 MiB, 3.9e-7 | 3.6 s, 210 MiB, 4.3e-9 |
+| $\tau = 10^{-3}$ | 4.3 s, 210 MiB, 1.0e-3 | 1.2 s, 139 MiB, 2.8e-3 | 9.9 s, 592 MiB, 8.2e-7 | 4.1 s, 210 MiB, 4.5e-9 |
+| $\tau = 10^{-8}$ | 6.5 s, 269 MiB, 3.6e-8 | 1.8 s, 225 MiB, 3.4e-9 | 9.3 s, 683 MiB, 2e-10 | 5.5 s, 267 MiB, 3.4e-10 |
+| $\tau = 10^{-12}$ | 6.0 s, 300 MiB | 1.8 s, 285 MiB | 10.3 s, 797 MiB | 6.9 s, 408 MiB |
+
+Short branches on `sc2/2844` push minor probabilities far below the floor. At $10^{-3}$, removing the floor raised peak memory from 196 to 592 MiB in the table. The accompanying note reported 562 MiB; the discrepancy is unresolved.
+
+</details>
+
+<details><summary>Attachment, branch lengths and reconstruction checks</summary>
+
+Ten random subtree moves per dataset, nonuniform GTR, subtree from a separate reconstruction. Each cell gives the largest attachment error versus recomputing the moved tree, then the largest moved-tree log-likelihood difference versus $10^{-8}$.
 
 | Fold | `rsv/a/1000` | `dengue/500` | `lassa/L/200` |
 | --- | --- | --- | --- |
-| Absolute, $10^{-4}$ (replaced) | 0.055 / – | 15.4 / – | 55.7 / – |
+| Absolute, $10^{-4}$ (replaced) | 0.055 / - | 15.4 / - | 55.7 / - |
 | $\tau = 10^{-8}$ | 4.7e-8 / 0 | 1.8e-8 / 0 | 5.0e-8 / 0 |
 | $\tau = 10^{-6}$ | 4.5e-8 / 7e-8 | 5.7e-7 / 1.2e-7 | 9.6e-7 / 4.9e-6 |
 | $\tau = 10^{-4}$ | 2.6e-8 / 1.7e-7 | 1.3e-5 / 3.0e-5 | 8.4e-5 / 7.9e-4 |
 | $\tau = 10^{-3}$ | 1.0e-6 / 8.8e-6 | 7.4e-4 / 9.9e-4 | 2.0e-3 / 8.9e-3 |
 | $\tau = 10^{-2}$ | 6.3e-5 / 8.4e-5 | 0.012 / 0.014 | 0.040 / 0.036 |
 
-**`optimize`**, reference tree, `--keep-root`, 6 threads, time, peak memory and final log-likelihood:
+- `flu/h3n2/500`, fixed topology, 917 edges: maximum sparse versus dense length difference 3.4e-4 with the absolute rule (398 above 1e-7), 2.4e-10 with the relative rule. The below-root cases of `test_root_polytomy_sparse_matches_dense` now pass
+- Relative log-likelihood tolerances: `test_prop_marginal_dense_sparse_gap_free_consistency` uses 1e-14 on random trees; `test_prop_marginal_dense_sparse_simulated_agree_on_likelihood` uses 1e-13 on simulated alignments
+- Saturation brings profiles toward equilibrium. Sites outside tolerance stay explicit. `test_reconstruct_aa_gives_a_named_model_the_same_mutations_at_every_branch_length_scale` gives the same mutations at original and 1000-fold lengths
 
-| Fold | `lassa/L/200` | `dengue/500` | `sc2/2844` | `mpox/clade-ii/500` |
-| --- | --- | --- | --- | --- |
-| Absolute, $10^{-4}$ | 1.80 s, 260 MB, −246460.232 | 1.33 s, 225 MB, −174934.94 | 7.7 s, 1.02 GB, −134599.11 | 15.7 s, 2.05 GB, −283048.07 |
-| $\tau = 10^{-3}$ | 1.63 s, 293 MB, −246460.230 | 0.93 s, 236 MB, −174932.65 | 6.2 s, 1.03 GB, −134568.04 | 10.0 s, 1.63 GB, −283047.01 |
-
-Every $\tau$ from $10^{-8}$ to $10^{-2}$ reaches the same optimum on these datasets. Smaller $\tau$ keeps more sites explicit: at $10^{-8}$, `sc2/2844` needs 1.45 GB.
-
-**Branch lengths against dense.** `optimize` on `flu/h3n2/500` with a fixed topology, sparse against dense over 917 edges: the replaced rule differs by up to 3.4e-4 (398 edges above 1e-7), the relative rule by at most 2.4e-10. The below-root cases of `test_root_polytomy_sparse_matches_dense`, which failed with the replaced rule, pass.
-
-## Accuracy
-
-Sparse log-likelihoods are exact only up to the fold. For one site with likelihood $\ell = \sum_i a_i b_i$, where $a$ is folded with relative error $\delta_i$, $|\delta_i| \le \tau$, normalization gives $\sum_i a_i \delta_i = 0$, so the relative change $\sum_i a_i b_i \delta_i / \ell$ vanishes where $b$ is flat, stays near $\tau$ times the minor-state mass where $b$ agrees with $a$, and reaches $\tau$ only where $b$ favours a state that $a$ considers minor. The tests bound the error of a sparse log-likelihood by $\tau$ times the number of variable columns (`fn sparse_log_lh_accuracy()` in [packages/treetime/src/test_utils/marginal.rs](../../packages/treetime/src/test_utils/marginal.rs)). This bound does not count repeated folds along a path. The measured errors stay far below it: 8.9e-3 against about 7 on `lassa/L/200`, and 1e-9 to 1e-3 against about 1e-2 on the small test trees.
-
-With saturated branches, profiles approach the equilibrium and the signal of a site falls below $\tau$. At branch lengths 1000 times those of `test_reconstruct_aa_gives_a_named_model_the_same_mutations_at_every_branch_length_scale`, the root state of two columns flips. Such branches leave no information at the root, and the test compares scales 1 and 100.
-
-A folded site reads the shared profile and the parsimony state of its node. The rule no longer checks that the shared profile resolves to that state; a site folds only when it is within $\tau$ of the shared profile, so its most likely state differs from the parsimony state only where the shared profile does, as for every implicit site.
+</details>
 
 ## Alternatives
 
-- **Smaller $\tau$**: $10^{-6}$ costs about 25% more memory than $10^{-3}$ on `sc2/2844` for errors in the range of 1e-6
-- **Separate tolerances** for the backward pass ($10^{-12}$, exact likelihood) and the forward pass ($10^{-3}$): keeps the likelihood exact but needs a tolerance parameter in `fn combine_messages()`, and the branch-length objective still carries the forward error
-- **Exact bitwise rule** below the root (commit `7b4e0ba78`, not landed): doubled the run time of a production mpox build
-- **Class-keyed shared profiles** ([kb/proposals/sparse-shared-profiles-for-sites-without-data.md](../proposals/sparse-shared-profiles-for-sites-without-data.md)): exact without a tolerance, not implemented
+- Separate tolerances could keep the backward likelihood exact but would add a parameter and leave forward error in the branch objective
+- Bitwise equality below the root (`7b4e0ba78`, unmerged) doubled one production run. For exact sharing, count repeated inputs and range boundaries per node. Compare time, memory, rare-state odds, calls, likelihoods, branch lengths and dates on identical inputs. See [kb/proposals/sparse-shared-profiles-for-sites-without-data.md](../proposals/sparse-shared-profiles-for-sites-without-data.md)
 
-## Related
-
-- [kb/issues/N-sparse-root-polytomy-keeps-more-contribution-entries.md](../issues/N-sparse-root-polytomy-keeps-more-contribution-entries.md)
-- [kb/decisions/ancestral-marginal-sparse-parsimony-chain.md](ancestral-marginal-sparse-parsimony-chain.md)
+See [kb/issues/N-sparse-root-polytomy-keeps-more-contribution-entries.md](../issues/N-sparse-root-polytomy-keeps-more-contribution-entries.md) and [ancestral-marginal-sparse-parsimony-chain.md](ancestral-marginal-sparse-parsimony-chain.md).

@@ -34,9 +34,11 @@ mod tests {
         .expect("dense and sparse reconstructions run");
 
       prop_assert!(
-        (comparison.log_lh_dense - comparison.log_lh_sparse).abs() <= comparison.log_lh_accuracy,
-        "log-likelihoods differ by more than {}: dense {}, sparse {}; {} excluded near-tie sites differ in their most likely state",
-        comparison.log_lh_accuracy,
+        approx::Relative::default()
+          .epsilon(0.0)
+          .max_relative(1e-13)
+          .eq(&comparison.log_lh_dense, &comparison.log_lh_sparse),
+        "log-likelihoods differ: dense {}, sparse {}; {} excluded near-tie sites differ in their most likely state",
         comparison.log_lh_dense,
         comparison.log_lh_sparse,
         comparison.differing_near_ties,
@@ -46,9 +48,7 @@ mod tests {
 
   mod helpers {
     use crate::partition::marginal::posterior_states::most_likely_state;
-    use crate::test_utils::{
-      NUC_ALPHABET, SimulatedCase, gtr_from_model, run_dense_marginal, run_sparse_marginal, sparse_log_lh_accuracy,
-    };
+    use crate::test_utils::{SimulatedCase, gtr_from_model, run_dense_marginal, run_sparse_marginal};
     use eyre::Report;
     use itertools::Itertools;
     use ndarray::{ArrayView1, aview1};
@@ -78,8 +78,6 @@ mod tests {
       let (log_lh_sparse, sparse) = run_sparse_marginal(graph, &lengths, names, &records, gtr)?;
 
       let mut comparison = Comparison {
-        log_lh_accuracy: 1e-13 * log_lh_dense.abs()
-          + sparse_log_lh_accuracy(records.iter().map(|record| &record.seq), &NUC_ALPHABET),
         log_lh_dense,
         log_lh_sparse,
         compared_sites: 0,
@@ -137,7 +135,6 @@ mod tests {
 
     #[derive(Debug)]
     pub(super) struct Comparison {
-      pub log_lh_accuracy: f64,
       pub log_lh_dense: f64,
       pub log_lh_sparse: f64,
       pub compared_sites: usize,

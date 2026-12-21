@@ -15,11 +15,8 @@ use treetime_primitives::{AsciiChar, LogLh};
 use treetime_utils::array::softmax_with_log_norm::softmax_with_log_norm_inplace;
 use treetime_utils::cast::ToF64Exact;
 
-/// A site is stored implicitly when every entry of its profile matches the shared profile of its state to this
-/// relative tolerance, so that division by another message, as the forward pass does, keeps the error relative
-pub(crate) const FOLD_RELATIVE_TOL: f64 = 1e-3;
-/// Probabilities below this floor are not compared relatively: their relative error is rounding noise
-pub(crate) const FOLD_FLOOR: f64 = 1e-12;
+const FOLD_RELATIVE_TOL: f64 = 1e-3;
+const FOLD_ABSOLUTE_TOL: f64 = 1e-12;
 
 pub(crate) fn combine_messages(
   composition: &Composition,
@@ -152,8 +149,9 @@ fn add_log(log_vec: &mut SiteProfile, log_values: impl Iterator<Item = f64>) {
 }
 
 fn is_close_profile(dis: &[f64], shared: &[f64]) -> bool {
-  izip!(dis, shared)
-    .all(|(&a, &b)| ((a.max(0.0) + FOLD_FLOOR) / (b.max(0.0) + FOLD_FLOOR)).ln().abs() <= FOLD_RELATIVE_TOL)
+  izip!(dis, shared).all(|(&a, &b)| {
+    (a == 0.0 && b == 0.0) || ((a - b).abs() <= FOLD_ABSOLUTE_TOL && (a / b).ln().abs() <= FOLD_RELATIVE_TOL)
+  })
 }
 
 pub(crate) fn normalize_1d_inplace(mut dis: ArrayViewMut1<'_, f64>, weight: f64) -> f64 {
