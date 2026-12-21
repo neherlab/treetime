@@ -8,7 +8,7 @@ mod tests {
   use crate::optimize::topology::regraft::regraft_moves_in_partitions;
   use crate::partition::marginal::sparse::attach::AttachLengths;
   use crate::partition::marginal::sparse::regraft_round::{apply_moves, non_overlapping, propose_moves};
-  use crate::partition::marginal::sparse::walk::{Regraft, WalkParams, apply_regraft, prunable};
+  use crate::partition::marginal::sparse::walk::{Regraft, apply_regraft, prunable};
   use crate::partition::set::PartitionSet;
   use crate::progress::NoopProgress;
   use crate::test_utils::{TestDataset, make_nonuniform_gtr, run_sparse_marginal};
@@ -38,7 +38,8 @@ mod tests {
       run_sparse_marginal(graph, &lengths, names, &aln, make_nonuniform_gtr()?)
     };
     let (before, reconstruction) = log_lh(&graph, &lengths, &names)?;
-    let params = WalkParams {
+    let params = RegraftSettings {
+      min_gain: 1e-3,
       max_radius: 6,
       drop: 10.0,
       optimize: 3,
@@ -49,7 +50,6 @@ mod tests {
       &graph,
       &lengths,
       params,
-      1e-3,
       &NoopCancel,
     )?;
     let chosen = non_overlapping(&graph, proposed.moves)?;

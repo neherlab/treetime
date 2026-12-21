@@ -1,4 +1,4 @@
-use crate::partition::marginal::sparse::walk::{Direction, Key, RootArm, Walk, children};
+use crate::partition::marginal::sparse::walk::{Direction, Key, RootArm, Walk};
 use eyre::Report;
 use itertools::izip;
 use std::collections::BTreeSet;
@@ -80,7 +80,7 @@ impl Walk<'_> {
     if radius > self.params.max_radius {
       return Ok(());
     }
-    for child in children(self.graph, node)? {
+    for &child in self.tree.children(node) {
       self.reach_child(child, at_node, radius, path, reached)?;
     }
     Ok(())
@@ -98,13 +98,16 @@ impl Walk<'_> {
     if radius > self.params.max_radius {
       return Ok(());
     }
-    for child in children(self.graph, node)?
-      .into_iter()
+    for child in self
+      .tree
+      .children(node)
+      .iter()
+      .copied()
       .filter(|&(_, edge)| edge != from)
     {
       self.reach_child(child, at_node, radius, path, reached)?;
     }
-    let Some((grandparent, edge)) = self.graph.node_parent(node)? else {
+    let Some((grandparent, edge)) = self.tree.parent(node) else {
       return Ok(());
     };
     let at_grandparent = self.cross(at_node, edge, Direction::Up);
@@ -132,7 +135,7 @@ impl Walk<'_> {
       cost: self.edge_cost(at_node, edge),
       path: path.clone(),
     });
-    if self.graph.is_leaf(child) {
+    if self.tree.children(child).is_empty() {
       return Ok(());
     }
     let at_child = self.cross(at_node, edge, Direction::Down);

@@ -6,11 +6,10 @@ use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::sparse::alignment_indels::{
   assembled_edge_indels, sparse_alignment_groups, store_edge_indels,
 };
-use crate::partition::marginal::sparse::attach::edge_event_ranges;
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::{PathStates, states_at};
 use crate::partition::marginal::sparse::regraft_round::{RegraftMove, non_overlapping, path_nodes, propose_moves};
-use crate::partition::marginal::sparse::walk::{Regraft, WalkParams, apply_regraft};
+use crate::partition::marginal::sparse::walk::{Regraft, apply_regraft};
 use crate::partition::storage::sparse::{FitchSeqDistribution, SparseEdgeObs, SparseNodeObs, SparseNodeState};
 use crate::seq::indel::{InDel, compute_node_ranges, state_indels};
 use crate::seq::mutation::state_subs;
@@ -37,21 +36,8 @@ pub(crate) fn regraft_round_in_partitions(
   names: &mut NodeNames,
   cancel: &dyn Cancel,
 ) -> Result<RegraftRound, Report> {
-  let RegraftSettings {
-    max_radius,
-    drop,
-    optimize,
-    min_gain,
-    slack,
-  } = settings;
   let mut lengths = branch_lengths_or_zero(branch_lengths);
-  let params = WalkParams {
-    max_radius,
-    drop,
-    optimize,
-    slack,
-  };
-  let proposed = propose_moves(sparse, graph, &lengths, params, min_gain, cancel)?;
+  let proposed = propose_moves(sparse, graph, &lengths, settings, cancel)?;
   let chosen = non_overlapping(graph, proposed.moves)?;
   let n_nodes = graph.num_nodes();
   let changed = regraft_moves_in_partitions(graph, sparse, &mut lengths, &chosen)?;
@@ -110,8 +96,8 @@ pub(crate) fn regraft_in_partitions(
   pruned: GraphEdgeKey,
   regraft: &Regraft,
 ) -> Result<Vec<GraphEdgeKey>, Report> {
-  let region = MoveRegion::new(graph, pruned, regraft.edge)?;
   let schedule = GraphSchedule::new(graph)?;
+  let region = MoveRegion::new(graph, &schedule, pruned, regraft.edge)?;
   let before = sparse
     .iter()
     .map(|part| Before::new(part, graph, &schedule, &region))
@@ -176,12 +162,17 @@ struct MoveRegion {
 }
 
 impl MoveRegion {
-  fn new(graph: &Graph, pruned: GraphEdgeKey, target: GraphEdgeKey) -> Result<Self, Report> {
+  fn new(
+    graph: &Graph,
+    schedule: &GraphSchedule<'_>,
+    pruned: GraphEdgeKey,
+    target: GraphEdgeKey,
+  ) -> Result<Self, Report> {
     let (parent, subtree_root) = graph.edge_endpoints(pruned)?;
     let (target_parent, target_child) = graph.edge_endpoints(target)?;
-    let (mut path, _) = path_nodes(graph, parent, target_child)?;
+    let mut path = path_nodes(graph, parent, target_child)?;
     path.insert(target_parent);
-    let parent_children = children(graph, parent)?;
+    let parent_children = schedule.children(parent);
     if parent_children.len() == 2
       && let Some((grandparent, _)) = graph.node_parent(parent)?
     {
@@ -197,12 +188,11 @@ impl MoveRegion {
     path_edges.extend(parent_children.iter().map(|&(_, edge)| edge));
     let involved = path
       .iter()
-      .map(|&node| children(graph, node))
-      .flatten_ok()
-      .map_ok(|(child, _)| child)
-      .chain(path.iter().copied().map(Ok))
-      .chain(graph.node_parent(top)?.map(|(above, _)| Ok(above)))
-      .collect::<Result<BTreeSet<_>, Report>>()?;
+      .flat_map(|&node| schedule.children(node))
+      .map(|&(child, _)| child)
+      .chain(path.iter().copied())
+      .chain(graph.node_parent(top)?.map(|(above, _)| above))
+      .collect();
     Ok(Self {
       pruned,
       subtree_root,
@@ -269,15 +259,16 @@ impl Before {
   }
 }
 
-struct Rewrite {
+struct Rewrite<'a> {
+  schedule: GraphSchedule<'a>,
   moved: GraphNodeKey,
   moved_base: GraphNodeKey,
   order: Vec<GraphNodeKey>,
   edges: Vec<GraphEdgeKey>,
 }
 
-impl Rewrite {
-  fn new(graph: &Graph, region: &MoveRegion) -> Result<Self, Report> {
+impl<'a> Rewrite<'a> {
+  fn new(graph: &'a Graph, region: &MoveRegion) -> Result<Self, Report> {
     let (moved, _) = graph
       .node_parent(region.subtree_root)?
       .ok_or_else(|| make_internal_report!("The regrafted subtree below edge {} has no parent", region.pruned))?;
@@ -303,7 +294,8 @@ impl Rewrite {
         region.target_child
       },
       order,
-      edges: incident_edges(graph, &affected)?,
+      edges: incident_edges(&schedule, &affected),
+      schedule,
     })
   }
 
@@ -362,7 +354,7 @@ impl Rewrite {
     new_states: &BTreeMap<GraphNodeKey, Vec<AsciiChar>>,
   ) -> Result<NodeRewrite, Report> {
     let (unknown_state, gap) = (partition.alphabet.unknown(), partition.alphabet.gap());
-    let below = children(graph, node)?;
+    let below = self.schedule.children(node);
     let obs = &partition.obs_nodes;
     let child_non_chars = below.iter().map(|&(child, _)| &obs[&child].non_char).collect_vec();
     let observed_gaps = below
@@ -496,17 +488,34 @@ fn rewritten_obs(
   }
 }
 
-fn incident_edges(graph: &Graph, nodes: &BTreeSet<GraphNodeKey>) -> Result<Vec<GraphEdgeKey>, Report> {
+pub(crate) fn edge_event_ranges(
+  partition: &PartitionMarginalSparse,
+  graph: &Graph,
+  edge: GraphEdgeKey,
+) -> Result<Vec<(usize, usize)>, Report> {
+  let (_, child) = graph.edge_endpoints(edge)?;
+  let edge_obs = partition
+    .obs_edges
+    .get(edge)
+    .ok_or_else(|| make_internal_report!("Edge {edge} has no observation"))?;
+  let ranges = edge_obs
+    .fitch_subs()
+    .iter()
+    .map(|sub| (sub.pos(), sub.pos() + 1))
+    .chain(edge_obs.indels.iter().map(|indel| indel.range))
+    .chain(partition.obs_nodes[&child].unknown.iter().copied())
+    .collect_vec();
+  Ok(range_union(&[ranges]))
+}
+
+fn incident_edges(schedule: &GraphSchedule<'_>, nodes: &BTreeSet<GraphNodeKey>) -> Vec<GraphEdgeKey> {
   nodes
     .iter()
-    .map(|&node| {
-      let below = children(graph, node)?.into_iter().map(|(_, edge)| edge);
-      let above = graph.node_parent(node)?.map(|(_, edge)| edge);
-      Ok(below.chain(above).collect_vec())
-    })
-    .flatten_ok()
-    .collect::<Result<BTreeSet<_>, Report>>()
-    .map(|edges| edges.into_iter().collect())
+    .flat_map(|&node| schedule.children(node).iter().chain(schedule.parents(node)))
+    .map(|&(_, edge)| edge)
+    .sorted_unstable()
+    .dedup()
+    .collect()
 }
 
 fn merge_adjacent(indels: impl Iterator<Item = InDel>) -> Vec<InDel> {
@@ -546,13 +555,6 @@ fn outside(indel: &InDel, candidates: &[(usize, usize)]) -> Vec<InDel> {
     .into_iter()
     .map(|range| slice_indel(indel, range))
     .collect()
-}
-
-fn children(graph: &Graph, node: GraphNodeKey) -> Result<Vec<(GraphNodeKey, GraphEdgeKey)>, Report> {
-  let node = graph
-    .get_node(node)
-    .ok_or_else(|| make_internal_report!("Node {node} is not in the graph"))?;
-  Ok(graph.children_keys_of(node).collect())
 }
 
 fn slice_indel(indel: &InDel, (start, end): (usize, usize)) -> InDel {

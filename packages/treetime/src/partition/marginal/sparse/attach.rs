@@ -9,7 +9,6 @@ use crate::partition::marginal::sparse::forward::outside_at_missing;
 use crate::partition::marginal::sparse::message::{
   Factor, GroupSpec, Scale, ScaledMessage, combine_scaled, counted_groups, group_specs, normalize_1d_inplace,
 };
-use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::ProfileFrame;
 use crate::partition::optimize::contribution::OptimizationContribution;
 use crate::partition::optimize::sparse::{GroupedSiteContributions, PartitionContribution};
@@ -20,7 +19,7 @@ use ndarray::{Array1, Array2, ArrayView2};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use treetime_graph::edge::GraphEdgeKey;
-use treetime_graph::graph::Graph;
+use treetime_graph::node::GraphNodeKey;
 use treetime_primitives::{AsciiChar, LogLh};
 use treetime_utils::cast::ToF64Exact;
 use treetime_utils::interval::range::range_contains;
@@ -285,26 +284,6 @@ fn fixed_profiles(message: &SparseSeqDistribution, factor: Factor) -> Option<&Fi
   }
 }
 
-pub(crate) fn edge_event_ranges(
-  partition: &PartitionMarginalSparse,
-  graph: &Graph,
-  edge: GraphEdgeKey,
-) -> Result<Vec<(usize, usize)>, Report> {
-  let (_, child) = graph.edge_endpoints(edge)?;
-  let edge_obs = partition
-    .obs_edges
-    .get(edge)
-    .ok_or_else(|| make_internal_report!("Edge {edge} has no observation"))?;
-  let ranges = edge_obs
-    .fitch_subs()
-    .iter()
-    .map(|sub| (sub.pos(), sub.pos() + 1))
-    .chain(edge_obs.indels.iter().map(|indel| indel.range))
-    .chain(partition.obs_nodes[&child].unknown.iter().copied())
-    .collect_vec();
-  Ok(range_union(&[ranges]))
-}
-
 pub(crate) fn extend_key(key: &[(usize, AsciiChar)], crossed: &[(usize, AsciiChar)]) -> Vec<(usize, AsciiChar)> {
   key
     .iter()
@@ -316,12 +295,11 @@ pub(crate) fn extend_key(key: &[(usize, AsciiChar)], crossed: &[(usize, AsciiCha
     .collect()
 }
 
-pub(crate) fn outside_message<'a>(
-  reconstruction: &'a SparseReconstruction,
-  graph: &Graph,
+pub(crate) fn outside_message(
+  reconstruction: &SparseReconstruction,
+  parent: GraphNodeKey,
   edge: GraphEdgeKey,
-) -> Result<Cow<'a, SparseSeqDistribution>, Report> {
-  let (parent, _) = graph.edge_endpoints(edge)?;
+) -> Result<Cow<'_, SparseSeqDistribution>, Report> {
   let forward = reconstruction
     .edges
     .forward
@@ -399,7 +377,11 @@ impl<'a> KeyedLayout<'a> {
   }
 }
 
-fn keyed_sites(frame: &ProfileFrame<'_>, messages: &[KeyedMessage<'_>], alphabet: &Alphabet) -> CandidateSites {
+pub(super) fn keyed_sites(
+  frame: &ProfileFrame<'_>,
+  messages: &[KeyedMessage<'_>],
+  alphabet: &Alphabet,
+) -> CandidateSites {
   let points = messages
     .iter()
     .flat_map(|keyed| {

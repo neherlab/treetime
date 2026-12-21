@@ -1,19 +1,20 @@
 #[cfg(test)]
 mod tests {
+  mod local;
+
   use crate::branch_lengths::branch_lengths_or_zero;
   use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::gtr::gtr::GTR;
   use crate::optimize::likelihood::evaluate_partitions_log_lh_only;
-  use crate::optimize::topology::regraft::regraft_in_partitions;
+  use crate::optimize::params::RegraftSettings;
+  use crate::optimize::topology::regraft::{edge_event_ranges, regraft_in_partitions};
   use crate::partition::marginal::reconstruction::SparseReconstruction;
   use crate::partition::marginal::sparse::alignment_indels::sparse_alignment_groups;
-  use crate::partition::marginal::sparse::attach::{
-    AttachLengths, KeyedMessage, KeyedSiteTable, edge_event_ranges, outside_message,
-  };
+  use crate::partition::marginal::sparse::attach::{AttachLengths, KeyedMessage, KeyedSiteTable, outside_message};
   use crate::partition::marginal::sparse::path_states::{ProfilePath, states_at};
   use crate::partition::marginal::sparse::reconstruct::mark_unknown;
-  use crate::partition::marginal::sparse::walk::{Regraft, WalkParams, apply_regraft, prunable, regraft_scores};
+  use crate::partition::marginal::sparse::walk::{Regraft, RegraftWalker, apply_regraft, prunable, regraft_scores};
   use crate::test_utils::{deletion, insertion, make_nonuniform_gtr, profile_node_sequences, run_sparse_marginal};
   use eyre::Report;
   use itertools::{Itertools, izip};
@@ -29,6 +30,13 @@ mod tests {
   use treetime_primitives::{AlignmentRecord, AsciiChar, Seq};
   use treetime_utils::{make_report, o, pretty_assert_abs_diff_eq};
 
+  const FULL: RegraftSettings = RegraftSettings {
+    min_gain: 0.001,
+    max_radius: usize::MAX,
+    drop: f64::INFINITY,
+    optimize: 0,
+    slack: None,
+  };
   const NAMES: [&str; 7] = ["A", "B", "C", "D", "E", "F", "G"];
 
   #[rustfmt::skip]
@@ -98,7 +106,8 @@ mod tests {
         .graph
         .node_parent(leaf.key())?
         .ok_or_else(|| make_report!("missing parent"))?;
-      let params = WalkParams {
+      let params = RegraftSettings {
+        min_gain: 1e-3,
         max_radius: 0,
         drop: f64::INFINITY,
         optimize: 3,
@@ -110,19 +119,54 @@ mod tests {
     pretty_assert_abs_diff_eq!(score(POLYTOMIES)?, score(&swapped)?, epsilon = 1e-9);
     Ok(())
   }
+  #[rstest]
+  fn test_walk_summary_matches_all_scores(
+    #[values(TREE, POLYTOMIES, WIDE)] newick: &str,
+    #[values(0, 1, 3)] optimize: usize,
+  ) -> Result<(), Report> {
+    let tree = Tree::new(newick, SUBTREE_GAP_RUN)?;
+    let (_, parts) = Split::Whole.reconstruct(&tree, &tree.branch_lengths)?;
+    let lengths = branch_lengths_or_zero(&tree.branch_lengths);
+    let walker = RegraftWalker::new(&parts, &tree.graph, &lengths)?;
+    let params = RegraftSettings {
+      optimize,
+      slack: Some(2),
+      ..RegraftSettings::default()
+    };
+    for edge in tree.graph.get_edges().map(|edge| edge.key()) {
+      if !prunable(&tree.graph, edge)? {
+        continue;
+      }
+      let summary = walker.scores(edge, params, &NoopCancel)?;
+      let trace = regraft_scores(&parts, &tree.graph, &lengths, edge, params)?;
+      assert_eq!(summary.places, trace.regrafts.len());
+      assert_eq!(summary.start.to_bits(), trace.regrafts[0].log_lh.to_bits());
+      assert_eq!(summary.optimized_home.to_bits(), trace.optimized[0].log_lh.to_bits());
+      let best = trace
+        .optimized
+        .iter()
+        .skip(1)
+        .max_by(|a, b| a.log_lh.total_cmp(&b.log_lh));
+      let result = |r: &Regraft| (r.edge, r.radius, r.log_lh.to_bits());
+      assert_eq!(summary.best.as_ref().map(result), best.map(result));
+    }
+    Ok(())
+  }
+
   #[test]
   fn test_regraft_acceptance_and_reported_gain() -> Result<(), Report> {
     use crate::partition::marginal::sparse::regraft_round::propose_moves;
     let tree = Tree::new(TREE, CLEAN)?;
     let (_, parts) = Split::Whole.reconstruct(&tree, &tree.branch_lengths)?;
     let lengths = branch_lengths_or_zero(&tree.branch_lengths);
-    let params = WalkParams {
+    let params = RegraftSettings {
+      min_gain: 1e-3,
       max_radius: 6,
       drop: 10.0,
       optimize: 3,
       slack: Some(2),
     };
-    let proposed = propose_moves(&parts, &tree.graph, &lengths, params, 0.001, &NoopCancel)?;
+    let proposed = propose_moves(&parts, &tree.graph, &lengths, params, &NoopCancel)?;
     assert!(!proposed.moves.is_empty());
     for chosen in proposed.moves {
       let scores = regraft_scores(&parts, &tree.graph, &lengths, chosen.pruned, params)?;
@@ -130,7 +174,16 @@ mod tests {
       let home = scores.optimized[0].log_lh.max(start);
       pretty_assert_abs_diff_eq!(chosen.gain, chosen.regraft.log_lh - start, epsilon = 1e-10);
       let threshold = chosen.regraft.log_lh - home + 1e-9;
-      let rejected = propose_moves(&parts, &tree.graph, &lengths, params, threshold, &NoopCancel)?;
+      let rejected = propose_moves(
+        &parts,
+        &tree.graph,
+        &lengths,
+        RegraftSettings {
+          min_gain: threshold,
+          ..params
+        },
+        &NoopCancel,
+      )?;
       assert!(rejected.moves.iter().all(|other| other.pruned != chosen.pruned));
     }
     Ok(())
@@ -147,7 +200,8 @@ mod tests {
       let (_, parts) = Split::Whole.reconstruct(&tree, &tree.branch_lengths)?;
       let lengths = branch_lengths_or_zero(&tree.branch_lengths);
       for optimize in [0, 3] {
-        let params = WalkParams {
+        let params = RegraftSettings {
+          min_gain: 1e-3,
           max_radius: 6,
           drop: 10.0,
           optimize,
@@ -156,12 +210,12 @@ mod tests {
         let start = Instant::now();
         let mut count = 0;
         for _ in 0..50 {
-          let proposed = propose_moves(&parts, &tree.graph, &lengths, params, 0.001, &NoopCancel)?;
+          let proposed = propose_moves(&parts, &tree.graph, &lengths, params, &NoopCancel)?;
           count += proposed.places;
           std::hint::black_box(proposed);
         }
         let elapsed = start.elapsed();
-        let proposed = propose_moves(&parts, &tree.graph, &lengths, params, 0.001, &NoopCancel)?;
+        let proposed = propose_moves(&parts, &tree.graph, &lengths, params, &NoopCancel)?;
         let chosen = non_overlapping(&tree.graph, proposed.moves)?;
         let (mut graph, mut moved, mut local) = (tree.graph.clone(), lengths.clone(), parts.clone());
         regraft_moves_in_partitions(&mut graph, &mut local, &mut moved, &chosen)?;
@@ -253,7 +307,8 @@ mod tests {
     let (_, g) = split.reconstruct(&gaps, &gaps.branch_lengths)?;
     let (_, n) = split.reconstruct(&unknown, &unknown.branch_lengths)?;
     let lengths = branch_lengths_or_zero(&gaps.branch_lengths);
-    let params = WalkParams {
+    let params = RegraftSettings {
+      min_gain: 1e-3,
       max_radius: usize::MAX,
       drop: f64::INFINITY,
       optimize: 0,
@@ -285,7 +340,8 @@ mod tests {
       let tree = Tree::new(newick, input)?;
       let (_, parts) = split.reconstruct(&tree, &tree.branch_lengths)?;
       let lengths = branch_lengths_or_zero(&tree.branch_lengths);
-      let params = WalkParams {
+      let params = RegraftSettings {
+        min_gain: 1e-3,
         max_radius: 6,
         drop: f64::INFINITY,
         optimize: 3,
@@ -298,7 +354,7 @@ mod tests {
           places.extend(scores.regrafts.iter().map(|r| (edge, r.edge, r.radius)));
         }
       }
-      let proposed = propose_moves(&parts, &tree.graph, &lengths, params, 0.001, &NoopCancel)?;
+      let proposed = propose_moves(&parts, &tree.graph, &lengths, params, &NoopCancel)?;
       let chosen = non_overlapping(&tree.graph, proposed.moves)?;
       Ok((
         places,
@@ -329,7 +385,7 @@ mod tests {
       if !prunable(&tree.graph, edge)? {
         continue;
       }
-      let params = WalkParams { max_radius: 0, drop: f64::INFINITY, optimize: 0, slack: None };
+      let params = RegraftSettings { max_radius: 0, optimize: 0, ..FULL };
       let regrafts = regraft_scores(&parts, &tree.graph, &lengths, edge, params)?.regrafts;
       assert_eq!(1, regrafts.len());
       let actual = regrafts[0].log_lh;
@@ -373,7 +429,7 @@ mod tests {
     let tree = Tree::new(newick, case)?;
     let (_, parts) = split.reconstruct(&tree, &tree.branch_lengths)?;
     let lengths = branch_lengths_or_zero(&tree.branch_lengths);
-    let params = WalkParams { max_radius: usize::MAX, drop: f64::INFINITY, optimize: 0, slack: None };
+    let params = FULL;
 
     let mut regrafted = 0;
     for pruned in tree.graph.get_edges().map(|edge| edge.key()) {
@@ -467,7 +523,7 @@ mod tests {
     let tree = Tree::new(newick, case)?;
     let (_, parts) = split.reconstruct(&tree, &tree.branch_lengths)?;
     let lengths = branch_lengths_or_zero(&tree.branch_lengths);
-    let params = WalkParams { max_radius: usize::MAX, drop: f64::INFINITY, optimize: 3, slack: None };
+    let params = RegraftSettings { max_radius: usize::MAX, optimize: 3, ..FULL };
 
     let mut optimized = 0;
     for pruned in tree.graph.get_edges().map(|edge| edge.key()) {
@@ -510,7 +566,7 @@ mod tests {
     let tree = Tree::new(newick, case)?;
     let (_, parts) = split.reconstruct(&tree, &tree.branch_lengths)?;
     let lengths = branch_lengths_or_zero(&tree.branch_lengths);
-    let params = WalkParams { max_radius: usize::MAX, drop: f64::INFINITY, optimize: 0, slack: None };
+    let params = FULL;
 
     let mut applied = 0;
     for pruned in tree.graph.get_edges().map(|edge| edge.key()) {
@@ -573,7 +629,8 @@ mod tests {
     };
     let pruned = edge_into(&tree.graph, "A")?;
     let target = edge_into(&tree.graph, "C")?;
-    let params = WalkParams {
+    let params = RegraftSettings {
+      min_gain: 1e-3,
       max_radius: usize::MAX,
       drop: f64::INFINITY,
       optimize: 0,
@@ -607,7 +664,7 @@ mod tests {
     let (split_log_lh, split) = Split::CodonPositionsOneModel.reconstruct(&tree, &tree.branch_lengths)?;
     let lengths = branch_lengths_or_zero(&tree.branch_lengths);
     pretty_assert_abs_diff_eq!(whole_log_lh, split_log_lh, epsilon = 1e-9);
-    let params = WalkParams { max_radius: usize::MAX, drop: f64::INFINITY, optimize: 3, slack: None };
+    let params = RegraftSettings { max_radius: usize::MAX, optimize: 3, ..FULL };
 
     let mut compared = 0;
     for pruned in tree.graph.get_edges().map(|edge| edge.key()) {
@@ -645,7 +702,7 @@ mod tests {
     let lengths = branch_lengths_or_zero(&tree.branch_lengths);
     let schedule = GraphSchedule::new(&tree.graph)?;
     let sequences = parts.iter().map(|part| profile_node_sequences(&part.partition, &schedule, &part.node_states)).collect::<Result<Vec<_>, Report>>()?;
-    let full = WalkParams { max_radius: usize::MAX, drop: f64::INFINITY, optimize: 0, slack: None };
+    let full = FULL;
 
     let (mut kept, mut walked) = (0, 0);
     for pruned in tree.graph.get_edges().map(|edge| edge.key()) {
@@ -698,7 +755,7 @@ mod tests {
         .map(|regraft| (regraft.edge, regraft.radius, regraft.log_lh))
         .sorted_by_key(|&(edge, radius, _)| (radius, edge))
         .collect_vec();
-      let actual = regraft_scores(&parts, &tree.graph, &lengths, pruned, WalkParams { slack: Some(slack), ..full })?
+      let actual = regraft_scores(&parts, &tree.graph, &lengths, pruned, RegraftSettings { slack: Some(slack), ..full })?
         .regrafts
         .iter()
         .map(|regraft| (regraft.edge, regraft.radius, regraft.log_lh))
@@ -730,7 +787,7 @@ mod tests {
     let mut checked = 0;
     for edge in tree.graph.get_edges().map(|edge| edge.key()) {
       let (parent, child) = tree.graph.edge_endpoints(edge)?;
-      let outside = outside_message(&reconstruction, &tree.graph, edge)?;
+      let outside = outside_message(&reconstruction, parent, edge)?;
       let no_data = &reconstruction.edges.backward[&edge].child_no_data;
       let parent_state = &reconstruction.node_states[&parent];
       for (pos, state) in states_at(&states.frame(parent), no_data) {
@@ -756,9 +813,9 @@ mod tests {
     let states = ProfilePath::new(&reconstruction.partition, &schedule)?;
 
     for edge in tree.graph.get_edges().map(|edge| edge.key()) {
-      let (_, child) = tree.graph.edge_endpoints(edge)?;
+      let (parent, child) = tree.graph.edge_endpoints(edge)?;
       let backward = &reconstruction.edges.backward[&edge];
-      let outside = outside_message(&reconstruction, &tree.graph, edge)?;
+      let outside = outside_message(&reconstruction, parent, edge)?;
       let key = states.changes(edge).iter().map(|&(pos,from,_)| (pos,from)).collect_vec();
       let table = KeyedSiteTable::new(
         &states.frame(child),
