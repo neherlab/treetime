@@ -243,7 +243,7 @@ pub(crate) fn own_state(alphabet: &Alphabet, obs: &SparseNodeObs, pos: usize, st
   }
 }
 
-fn leaf_message(obs: &SparseNodeObs, alphabet: &Alphabet) -> Result<SparseSeqDistribution, Report> {
+pub(super) fn leaf_message(obs: &SparseNodeObs, alphabet: &Alphabet) -> Result<SparseSeqDistribution, Report> {
   let mut fixed = FixedProfiles::default();
   for state in alphabet.determined() {
     let count = obs.composition.get(state).unwrap_or(0);

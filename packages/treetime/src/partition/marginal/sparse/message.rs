@@ -370,7 +370,7 @@ fn add_log(log_vec: &mut SiteProfile, log_values: impl Iterator<Item = f64>) {
   }
 }
 
-fn is_close_profile(dis: &[f64], shared: &[f64]) -> bool {
+pub(super) fn is_close_profile(dis: &[f64], shared: &[f64]) -> bool {
   izip!(dis, shared)
     .all(|(&a, &b)| ((a.max(0.0) + FOLD_FLOOR) / (b.max(0.0) + FOLD_FLOOR)).ln().abs() <= FOLD_RELATIVE_TOL)
 }

@@ -8,7 +8,7 @@ mod tests {
   use crate::optimize::topology::regraft::regraft_moves_in_partitions;
   use crate::partition::marginal::sparse::attach::AttachLengths;
   use crate::partition::marginal::sparse::regraft_round::{apply_moves, non_overlapping, propose_moves};
-  use crate::partition::marginal::sparse::walk::{Regraft, WalkParams, apply_regraft, prunable};
+  use crate::partition::marginal::sparse::walk::{Regraft, apply_regraft, prunable};
   use crate::partition::set::PartitionSet;
   use crate::progress::NoopProgress;
   use crate::test_utils::{
@@ -41,13 +41,14 @@ mod tests {
       run_sparse_marginal(graph, &lengths, names, &aln, make_nonuniform_gtr()?)
     };
     let (before, reconstruction) = log_lh(&graph, &lengths, &names)?;
-    let params = WalkParams {
+    let params = RegraftSettings {
+      min_gain: 0.001,
       max_radius: 6,
       drop: 10.0,
       optimize: 3,
       slack: None,
     };
-    let proposed = propose_moves(std::slice::from_ref(&reconstruction), &graph, &lengths, params, 1e-3)?;
+    let proposed = propose_moves(std::slice::from_ref(&reconstruction), &graph, &lengths, params)?;
     let chosen = non_overlapping(&graph, proposed.moves)?;
     let predicted: f64 = chosen.iter().map(|regraft_move| regraft_move.gain).sum();
     let (mut local_graph, mut local_lengths, mut local) = (graph.clone(), lengths.clone(), vec![reconstruction]);

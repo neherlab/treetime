@@ -91,3 +91,39 @@ Compare release builds directly with `fe82c9853`. Use deterministic synthetic in
 ## First review boundary
 
 Land phases 1–3 together with tests for the inheritance rule. Review the resolved edit stream and its replay before changing public output types. Then migrate output and remove dead state in separate changes. The first review should establish whether a single sparse edit stream suffices for both methods and whether any retained outside state is used solely for deterministic calls.
+
+## Phase 8 — Leaner Fitch construction from an alignment
+
+### 8.1 Measure the available saving
+
+Start with the ordinary alignment path in `partition/fitch/passes.rs`. The caller already owns all leaf sequences. Attachment moves them out of `NodeSeqInput` and the backward pass allocates a sequence for each internal node. The forward pass uses both generations. Fitch output discards nonroot sequences in `ancestral/plan.rs`, and sparse marginal conversion keeps only the root sequence. Check other callers, especially model estimation, before changing the lifetime of a sequence. Leave the compressed sample builder and dense callers alone initially.
+
+For N leaves, I internal nodes and L bytes per row, dense sequence payload currently reaches roughly (N + I)L. With materialized input the floor is NL. Even perfect reuse can therefore save at most about half the row bytes on a binary tree and one row on a star. The fraction of process memory saved can be much smaller.
+
+Measure live sequence capacities, sparse state bytes, peak RSS and elapsed time at input completion, attachment, backward and forward peaks, and conversion. Include other live partitions and parallel workers. First check whether the process peak actually occurs during Fitch construction. Stop here if eliminating internal rows would barely move it.
+
+### 8.2 Fold completed subtrees in the existing backward pass
+
+Use the existing schedule and partition inheritance. All leaves are available by key, so alignment order is immaterial. Inspect ownership in `scan_up` first. A parent must be able to consume completed child buffers after their last read. Avoid changing the generic scheduler for this experiment.
+
+1. Compute the parent with the existing range, disagreement and state-set routines. Keep all children of a polytomy together to preserve plurality and ties.
+2. Before releasing child rows, retain the information needed to replay each child from a resolved parent. Keep existing state sets, unknown and gap ranges, indel decisions and observation metadata. At parent-variable sites retain fixed child letters that cannot be recovered from child sets. Include letters exposed by an insertion if the parent lacks a usable reference. Check these cases against the existing forward routines. Never expand unknown runs into site records.
+3. Drop the child rows as soon as the parent summary is complete. Keep one full row at each completed subtree root until its parent consumes it. Initially allow one fresh parent allocation per active merge. Only recycle a child buffer if profiling warrants the additional aliasing and initialization logic.
+
+Measure the retained edge data separately. A high-degree parent with many variable sites can make a list per child more expensive than dense rows. Prefer a shared position list and compact letters if this is material. Reject the design if it needs a second general sequence representation to break even.
+
+### 8.3 Resolve downward and release scratch space
+
+Resolve the root as today. Try a parent copy per active child, restoring fixed exceptions and resolving child state sets with the existing tie policy. Reuse the current substitution, indel and composition routines. Preserve inherited letters under missing ranges and distinguish them from observed gaps. Emit final edge edits once and release temporary exceptions. Keep the root for output.
+
+Check the maximum number of simultaneously live parent copies on deep trees and wide parallel traversals. A recursive copy per depth can lose the entire saving on a ladder. If necessary, evaluate the existing enter/leave traversal in `build/fitch_partition.rs` for replay with one mutable sequence and reversible edits. Avoid maintaining two independent Fitch resolution algorithms.
+
+### 8.4 Decide whether to keep it
+
+Compare against `8200bd6e7` on identical inputs. Require exact agreement for root sequence, chosen states, substitutions, indels including inserted letters, compositions, restored and imputed sequences, and sparse conversion. Include ambiguous ties, a fixed child under an unresolved parent, all-missing subtrees, overlapping gap and unknown ranges, and partition-specific inheritance. Shuffle input rows and reverse sibling arrival order without changing tree order.
+
+Use the phase 7 synthetic workloads plus a ladder and a star. Measure release time and peak RSS with one and four threads, including input loading. Report the row high-water mark and replay storage separately. Keep the change only if the end-to-end saving justifies the extra state and traversal cost. Retain the current implementation if savings are confined to scratch counters or require substantial duplication.
+
+### 8.5 Optional streaming experiment
+
+Only revisit ingestion if the input floor dominates and the caller can relinquish rows as they arrive. Map names to leaves and count pending inherited children per parent. On completing a subtree, propagate upward while the next parent is ready. Preserve duplicate, missing and unknown name checks. Compare tree-ordered, shuffled and deliberately interleaved input. With one leaf of each sibling pair arriving first, no pair can collapse for half the alignment. A star may retain every row. Do not require sorted input or promise a depth-only memory bound.

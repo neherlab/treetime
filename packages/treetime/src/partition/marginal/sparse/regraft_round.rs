@@ -1,6 +1,6 @@
-use crate::make_internal_report;
+use crate::optimize::params::RegraftSettings;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
-use crate::partition::marginal::sparse::walk::{Regraft, RegraftWalker, WalkParams, WalkScores, prunable};
+use crate::partition::marginal::sparse::walk::{Regraft, RegraftWalker, prunable};
 use eyre::Report;
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
 use std::collections::BTreeSet;
@@ -13,14 +13,13 @@ pub(crate) fn propose_moves(
   parts: &[SparseReconstruction],
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
-  params: WalkParams,
-  min_gain: f64,
+  params: RegraftSettings,
 ) -> Result<Proposed, Report> {
   let walker = RegraftWalker::new(parts, graph, branch_lengths)?;
   let edges = graph.get_edges().map(|edge| edge.key()).collect::<Vec<_>>();
   let walks = edges
     .into_par_iter()
-    .map(|pruned| best_move(&walker, graph, pruned, params, min_gain))
+    .map(|pruned| best_move(&walker, graph, pruned, params))
     .collect::<Result<Vec<_>, Report>>()?;
   Ok(Proposed {
     places: walks.iter().map(|&(places, _)| places).sum(),
@@ -37,56 +36,39 @@ fn best_move(
   walker: &RegraftWalker<'_>,
   graph: &Graph,
   pruned: GraphEdgeKey,
-  params: WalkParams,
-  min_gain: f64,
+  params: RegraftSettings,
 ) -> Result<(usize, Option<RegraftMove>), Report> {
   if !prunable(graph, pruned)? {
     return Ok((0, None));
   }
   let scores = walker.scores(pruned, params)?;
-  let places = scores.regrafts.len();
-  Ok((places, best_of(graph, pruned, &scores, min_gain)?))
-}
-
-fn best_of(
-  graph: &Graph,
-  pruned: GraphEdgeKey,
-  scores: &WalkScores,
-  min_gain: f64,
-) -> Result<Option<RegraftMove>, Report> {
-  let Some(start) = scores.regrafts.iter().find(|regraft| regraft.radius == 0) else {
-    return Ok(None);
+  let Some(best) = scores.best else {
+    return Ok((scores.places, None));
   };
-  let optimized_home = scores
-    .optimized
-    .iter()
-    .filter(|regraft| regraft.radius == 0)
-    .map(|regraft| regraft.log_lh)
-    .fold(start.log_lh, f64::max);
-  let Some(best) = scores
-    .optimized
-    .iter()
-    .filter(|regraft| regraft.radius > 0)
-    .max_by(|a, b| a.log_lh.total_cmp(&b.log_lh))
-  else {
-    return Ok(None);
-  };
-  if best.log_lh <= optimized_home + min_gain {
-    return Ok(None);
+  if best.log_lh <= scores.start.max(scores.optimized_home) + params.min_gain {
+    return Ok((scores.places, None));
   }
   let (parent, subtree_root) = graph.edge_endpoints(pruned)?;
   let (target_parent, target_child) = graph.edge_endpoints(best.edge)?;
-  let (mut footprint, _) = path_nodes(graph, parent, target_child)?;
-  footprint.extend(neighbours(graph, parent)?);
+  let mut footprint = path_nodes(graph, parent, target_child)?;
+  let schedule = walker.tree.schedule();
+  footprint.extend(
+    schedule
+      .children(parent)
+      .iter()
+      .chain(schedule.parents(parent))
+      .map(|&(node, _)| node),
+  );
   footprint.insert(target_parent);
   footprint.insert(subtree_root);
-  Ok(Some(RegraftMove {
+  let proposal = RegraftMove {
     pruned,
-    regraft: *best,
-    gain: best.log_lh - start.log_lh,
+    regraft: best,
+    gain: best.log_lh - scores.start,
     footprint,
     subtree_root,
-  }))
+  };
+  Ok((scores.places, Some(proposal)))
 }
 
 pub(crate) fn non_overlapping(graph: &Graph, mut moves: Vec<RegraftMove>) -> Result<Vec<RegraftMove>, Report> {
@@ -137,11 +119,7 @@ pub(crate) struct RegraftMove {
   subtree_root: GraphNodeKey,
 }
 
-pub(crate) fn path_nodes(
-  graph: &Graph,
-  a: GraphNodeKey,
-  b: GraphNodeKey,
-) -> Result<(BTreeSet<GraphNodeKey>, GraphNodeKey), Report> {
+pub(crate) fn path_nodes(graph: &Graph, a: GraphNodeKey, b: GraphNodeKey) -> Result<BTreeSet<GraphNodeKey>, Report> {
   let from_a = ancestors(graph, a)?;
   let from_b = ancestors(graph, b)?;
   let shared: BTreeSet<GraphNodeKey> = from_a.iter().copied().collect::<BTreeSet<_>>();
@@ -152,22 +130,7 @@ pub(crate) fn path_nodes(
   let top = from_b[meet];
   let mut path: BTreeSet<GraphNodeKey> = from_b[..=meet].iter().copied().collect();
   path.extend(from_a.iter().copied().take_while(|&node| node != top));
-  Ok((path, top))
-}
-
-fn neighbours(graph: &Graph, node: GraphNodeKey) -> Result<Vec<GraphNodeKey>, Report> {
-  let mut nodes = graph
-    .children_keys_of(
-      graph
-        .get_node(node)
-        .ok_or_else(|| make_internal_report!("Node {node} is not in the graph"))?,
-    )
-    .map(|(child, _)| child)
-    .collect::<Vec<_>>();
-  if let Some((parent, _)) = graph.node_parent(node)? {
-    nodes.push(parent);
-  }
-  Ok(nodes)
+  Ok(path)
 }
 
 fn ancestors(graph: &Graph, node: GraphNodeKey) -> Result<Vec<GraphNodeKey>, Report> {

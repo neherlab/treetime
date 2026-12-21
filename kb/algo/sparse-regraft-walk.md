@@ -18,16 +18,18 @@ The message from the rest of the tree at the parent end of an edge (`fn outside_
 
 ## The walk
 
-`fn regraft_scores()` ([packages/treetime/src/partition/marginal/sparse/walk.rs](../../packages/treetime/src/partition/marginal/sparse/walk.rs)) scores the insertions of the subtree below an edge `e = (p → s)` into the edges of the tree without it (`struct PrunedSite`).
+`RegraftWalker::scores` ([packages/treetime/src/partition/marginal/sparse/walk.rs](../../packages/treetime/src/partition/marginal/sparse/walk.rs)) scores the insertions of the subtree below an edge `e = (p → s)` into the edges of the tree without it (`struct PrunedSite`). Each round prepares one tree schedule and shares it across all walks. Ascending and descending walks use `visit_children` to process child edges in schedule order.
 
 - If `p` has one other child `c` and a parent `g`, pruning removes `p` and joins `g` and `c` by one edge of the summed length. The joined edge is scored at the place the subtree was pruned from, at the tree's lengths.
 - If `p` has two or more other children, `p` stays. The place the subtree was pruned from is an attachment at `p`, scored as an insertion on the edge into one of the other children with the arm to `p` at length zero. This virtual arm passes the profile through unchanged. Only the pruned branch is optimised for the stay, so the choice of sibling cannot give one branch an extra optimisation step. The walk starts at `p` with nothing coming up from the pruned side, which covers a polytomy at the root.
 - Either score equals the tree log-likelihood up to the fold, and is the baseline of the walk (radius 0).
 - Down from `c`, and up through `g` and from every node it passes into the other subtrees, the walk carries the message of the part of the pruned tree it has left behind, propagated along each edge, and combines it with the stored messages of the subtrees it does not enter (with the root prior where it passes the root). No message it uses contains the pruned subtree, so no marginal pass is rerun.
-- At each edge it scores the insertion at the midpoint, with the subtree's pendant length kept (`fn insertion_log_lh()`).
+- At each edge it scores the insertion at the midpoint, with the subtree's pendant length kept (`Walk::evaluate`).
 - It stops beyond `max_radius` edges, and does not go past an edge that scores more than `drop` below the best score so far.
 - At a node it passes, each child edge it scores needs the combination of the message it carries with the messages of the node's other children. When more than three children are wanted, `behind_each` builds suffix products in the output slots, then walks forward with one running prefix. At each child it combines the prefix and suffix with the carried messages and replaces the suffix with the result. For $k$ wanted children out of $n$, this takes $2(n-1)+k$ combinations. The walk consumes the results in child order so that likelihood pruning sees the same sequence of scores.
 - The `optimize` best places are scored again at the lengths that maximise their likelihood (below), after the place the subtree was pruned from, so that a move is judged against an optimised stay.
+
+During traversal the walker counts placements and retains the home table and up to `optimize` alternative tables. It optimises the home first, then the alternatives. Ties between optimised alternatives go to the last one visited in that order. Tests can request a full trace through `regraft_scores`.
 
 A subtree whose parent is a root with two children is not pruned (`fn prunable()`).
 
@@ -59,7 +61,7 @@ The tests run every walk check with the sites divided by codon position, positio
 
 ## Rounds
 
-`fn propose_moves()` ([packages/treetime/src/partition/marginal/sparse/regraft_round.rs](../../packages/treetime/src/partition/marginal/sparse/regraft_round.rs)) walks every prunable subtree and keeps its best optimised place if it beats the optimised stay by a threshold; the predicted gain is that place's score minus the stay at the tree's lengths. `fn non_overlapping()` takes the moves by gain, skipping a move whose footprint (the path from the pruned parent to the target, the parent's neighbours and the target's ends) meets that of a chosen move or lies in its subtree. The `optimize` loop applies them in place ([Applying a move in place](#applying-a-move-in-place)) and reruns the passes once per round ([In the optimize loop](#in-the-optimize-loop)).
+`fn propose_moves()` ([packages/treetime/src/partition/marginal/sparse/regraft_round.rs](../../packages/treetime/src/partition/marginal/sparse/regraft_round.rs)) walks every prunable subtree and keeps its best optimised place if it beats the better of the initial and optimised stays by more than `min_gain`. The predicted gain is that place's score minus the stay at the tree's lengths. `fn non_overlapping()` takes the moves by gain, skipping a move whose footprint (the path from the pruned parent to the target, the parent's neighbours and the target's ends) meets that of a chosen move or lies in its subtree. The `optimize` loop applies them in place ([Applying a move in place](#applying-a-move-in-place)) and reruns the passes once per round ([In the optimize loop](#in-the-optimize-loop)).
 
 The overlap check relies on each footprint being connected and containing its pruned subtree root. Once two footprints are disjoint, one can only reach into the other subtree if its own root is inside that subtree. Otherwise the connecting path would pass through the other root, contradicting disjointness. The selector therefore tracks occupied nodes, chosen subtree roots and their ancestors. Each candidate checks its footprint against the occupied nodes and its root against the recorded ancestors, then walks its own ancestor path once to detect a chosen root above it.
 
