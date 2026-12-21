@@ -24,7 +24,7 @@ pub(crate) fn propose_moves(
     .into_par_iter()
     .map(|pruned| {
       cancel.check()?;
-      best_move(&walker, graph, pruned, params, min_gain)
+      best_move(&walker, graph, pruned, params, min_gain, cancel)
     })
     .collect::<Result<Vec<_>, Report>>()?;
   Ok(Proposed {
@@ -44,11 +44,12 @@ fn best_move(
   pruned: GraphEdgeKey,
   params: WalkParams,
   min_gain: f64,
+  cancel: &dyn Cancel,
 ) -> Result<(usize, Option<RegraftMove>), Report> {
   if !prunable(graph, pruned)? {
     return Ok((0, None));
   }
-  let scores = walker.scores(pruned, params)?;
+  let scores = walker.scores(pruned, params, cancel)?;
   let places = scores.regrafts.len();
   Ok((places, best_of(graph, pruned, &scores, min_gain)?))
 }
@@ -89,13 +90,14 @@ fn best_of(
     pruned,
     regraft: *best,
     gain: best.log_lh - start.log_lh,
+    topology_gain: best.log_lh - optimized_home,
     footprint,
     subtree_root,
   }))
 }
 
 pub(crate) fn non_overlapping(graph: &Graph, mut moves: Vec<RegraftMove>) -> Result<Vec<RegraftMove>, Report> {
-  moves.sort_by(|a, b| b.gain.total_cmp(&a.gain));
+  moves.sort_by(|a, b| b.topology_gain.total_cmp(&a.topology_gain));
   let mut chosen = vec![];
   let mut occupied = BTreeSet::new();
   let mut roots = BTreeSet::new();
@@ -138,6 +140,7 @@ pub(crate) struct RegraftMove {
   pub(crate) pruned: GraphEdgeKey,
   pub(crate) regraft: Regraft,
   pub(crate) gain: f64,
+  pub(crate) topology_gain: f64,
   pub(crate) footprint: BTreeSet<GraphNodeKey>,
   subtree_root: GraphNodeKey,
 }

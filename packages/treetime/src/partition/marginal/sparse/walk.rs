@@ -1,12 +1,15 @@
 mod parsimony;
 
+use crate::cancel::Cancel;
+#[cfg(test)]
+use crate::cancel::NoopCancel;
 use crate::make_internal_report;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::sparse::attach::{
   AttachLengths, InsertionKind, KeyedMessage, KeyedSiteTable, combine_keyed, extend_key, optimize_insertion,
   outside_message, propagator,
 };
-use crate::partition::marginal::sparse::message::propagate_raw;
+use crate::partition::marginal::sparse::message::{Scale, propagate_raw};
 use crate::partition::marginal::sparse::path_states::{Change, ProfilePath};
 use crate::partition::marginal::sparse::walk::parsimony::Targets;
 use crate::partition::storage::sparse::SparseSeqDistribution;
@@ -30,7 +33,7 @@ pub(crate) fn regraft_scores(
   pruned: GraphEdgeKey,
   params: WalkParams,
 ) -> Result<WalkScores, Report> {
-  RegraftWalker::new(parts, graph, branch_lengths)?.scores(pruned, params)
+  RegraftWalker::new(parts, graph, branch_lengths)?.scores(pruned, params, &NoopCancel)
 }
 
 pub(crate) struct RegraftWalker<'a> {
@@ -68,9 +71,15 @@ impl<'a> RegraftWalker<'a> {
     })
   }
 
-  pub(crate) fn scores(&self, pruned: GraphEdgeKey, params: WalkParams) -> Result<WalkScores, Report> {
+  pub(crate) fn scores(
+    &self,
+    pruned: GraphEdgeKey,
+    params: WalkParams,
+    cancel: &dyn Cancel,
+  ) -> Result<WalkScores, Report> {
     let site = PrunedSite::new(self.graph, pruned)?;
     let mut walk = Walk {
+      cancel,
       parts: self.parts,
       states: &self.states,
       graph: self.graph,
@@ -166,6 +175,7 @@ pub(crate) fn apply_regraft(
 }
 
 struct Walk<'a> {
+  cancel: &'a dyn Cancel,
   parts: &'a [SparseReconstruction],
   states: &'a [ProfilePath],
   graph: &'a Graph,
@@ -452,6 +462,7 @@ impl<'a> Walk<'a> {
   }
 
   fn evaluate(&self, place: &Place<'_>, found: &mut Found) -> Result<Candidate, Report> {
+    self.cancel.check()?;
     let tables = izip!(self.parts, self.states, &place.outside, &place.below, place.to_frame)
       .map(|(part, states, &outside, &below, key)| {
         let subtree = subtree_message(part, self.site.pruned, key);
@@ -471,12 +482,12 @@ impl<'a> Walk<'a> {
       .map(|(part, table)| table.log_lh(&table.propagated(part, place.lengths, kind)))
       .sum::<LogLh>()
       .value();
-    let regraft = Regraft {
+    let regraft = self.finite(Regraft {
       edge: place.edge,
       radius: place.radius,
       lengths: place.lengths,
       log_lh,
-    };
+    })?;
     found.best = found.best.max(log_lh);
     found.regrafts.push(regraft);
     Ok(Candidate { regraft, tables, kind })
@@ -485,11 +496,24 @@ impl<'a> Walk<'a> {
   fn optimize(&self, candidate: &Candidate) -> Result<Regraft, Report> {
     let (lengths, log_lh) =
       optimize_insertion(self.parts, &candidate.tables, candidate.regraft.lengths, candidate.kind)?;
-    Ok(Regraft {
+    self.finite(Regraft {
       lengths,
       log_lh: log_lh.value(),
       ..candidate.regraft
     })
+  }
+
+  fn finite(&self, regraft: Regraft) -> Result<Regraft, Report> {
+    let Regraft {
+      edge, radius, log_lh, ..
+    } = regraft;
+    if log_lh.is_finite() {
+      return Ok(regraft);
+    }
+    let pruned = self.site.pruned;
+    Err(make_internal_report!(
+      "The log-likelihood of the subtree below edge {pruned} placed on edge {edge} (radius {radius}) is {log_lh}"
+    ))
   }
 
   fn behind_each(
@@ -507,7 +531,7 @@ impl<'a> Walk<'a> {
     if wanted <= 3 {
       let unneeded = children.iter().filter(|child| !needed(child)).copied().collect_vec();
       let rest = (unneeded.len() > 1)
-        .then(|| self.combine(node, &[], &[], &unneeded, false))
+        .then(|| self.product(node, &[], &unneeded))
         .transpose()?;
       return children
         .iter()
@@ -521,26 +545,28 @@ impl<'a> Walk<'a> {
             .copied()
             .collect_vec();
           self
-            .combine(node, carried, &[rest.as_deref()], &others, is_root)
+            .combine(node, carried, &[rest.as_ref()], &others, is_root)
             .map(Some)
         })
         .collect();
     }
-    let mut behinds = vec![None; children.len()];
-    for index in (1..children.len()).rev() {
-      let suffix = [behinds[index].as_deref()];
-      behinds[index - 1] = Some(self.combine(node, &[], &suffix, &children[index..=index], false)?);
+    let mut suffixes = vec![None];
+    for child in children.iter().skip(1).rev() {
+      let after = [suffixes.last().and_then(Option::as_ref)];
+      suffixes.push(Some(self.product(node, &after, std::slice::from_ref(child))?));
     }
+    suffixes.reverse();
     let mut prefix = None;
-    for (index, (slot, child)) in behinds.iter_mut().zip(children).enumerate() {
-      *slot = if needed(child) {
-        let combined = [prefix.as_deref(), slot.as_deref()];
+    let mut behinds = Vec::with_capacity(children.len());
+    for (index, (suffix, child)) in izip!(suffixes, children).enumerate() {
+      behinds.push(if needed(child) {
+        let combined = [prefix.as_ref(), suffix.as_ref()];
         Some(self.combine(node, carried, &combined, &[], is_root)?)
       } else {
         None
-      };
+      });
       if index + 1 < children.len() {
-        prefix = Some(self.combine(node, &[], &[prefix.as_deref()], std::slice::from_ref(child), false)?);
+        prefix = Some(self.product(node, &[prefix.as_ref()], std::slice::from_ref(child))?);
       }
     }
     Ok(behinds)
@@ -550,9 +576,32 @@ impl<'a> Walk<'a> {
     &self,
     node: GraphNodeKey,
     carried: &[&Carried],
-    combined: &[Option<&[SparseSeqDistribution]>],
+    combined: &[Option<&LogProduct>],
     children: &[(GraphNodeKey, GraphEdgeKey)],
     is_root: bool,
+  ) -> Result<Vec<SparseSeqDistribution>, Report> {
+    self.combine_scaled(node, carried, combined, children, is_root, Scale::Probability)
+  }
+
+  fn product(
+    &self,
+    node: GraphNodeKey,
+    combined: &[Option<&LogProduct>],
+    children: &[(GraphNodeKey, GraphEdgeKey)],
+  ) -> Result<LogProduct, Report> {
+    self
+      .combine_scaled(node, &[], combined, children, false, Scale::Log)
+      .map(LogProduct)
+  }
+
+  fn combine_scaled(
+    &self,
+    node: GraphNodeKey,
+    carried: &[&Carried],
+    combined: &[Option<&LogProduct>],
+    children: &[(GraphNodeKey, GraphEdgeKey)],
+    is_root: bool,
+    output: Scale,
   ) -> Result<Vec<SparseSeqDistribution>, Report> {
     let child_keys = children
       .iter()
@@ -563,17 +612,20 @@ impl<'a> Walk<'a> {
         let backward = &part.edges.backward;
         let messages = carried
           .iter()
-          .map(|carried| carried.0[index].keyed())
+          .map(|carried| (carried.0[index].keyed(), Scale::Probability))
           .chain(
             combined
               .iter()
               .flatten()
-              .map(|combined| unmasked(&combined[index], &[])),
+              .map(|combined| (unmasked(&combined.0[index], &[]), Scale::Log)),
           )
-          .chain(children.iter().zip(&child_keys).map(|(&(_, edge), keys)| KeyedMessage {
-            message: &backward[&edge].msg_from_child,
-            key: &keys[index],
-            no_data: &backward[&edge].child_no_data,
+          .chain(children.iter().zip(&child_keys).map(|(&(_, edge), keys)| {
+            let keyed = KeyedMessage {
+              message: &backward[&edge].msg_from_child,
+              key: &keys[index],
+              no_data: &backward[&edge].child_no_data,
+            };
+            (keyed, Scale::Probability)
           }))
           .collect_vec();
         combine_keyed(
@@ -581,6 +633,7 @@ impl<'a> Walk<'a> {
           &messages,
           is_root.then(|| part.gtr.pi()),
           &part.partition.alphabet,
+          output,
         )
       })
       .collect()
@@ -757,6 +810,8 @@ pub(crate) struct Regraft {
   pub(crate) lengths: AttachLengths,
   pub(crate) log_lh: f64,
 }
+
+struct LogProduct(Vec<SparseSeqDistribution>);
 
 struct Carried(Vec<CarriedPart>);
 

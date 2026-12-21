@@ -17,7 +17,7 @@ use ndarray::{Array1, Array2, ArrayViewMut1, aview_mut1, aview1};
 use smallvec::{SmallVec, smallvec};
 use std::collections::BTreeMap;
 use treetime_primitives::{AsciiChar, LogLh};
-use treetime_utils::array::softmax_with_log_norm::softmax_with_log_norm_inplace;
+use treetime_utils::array::softmax_with_log_norm::{log_softmax_with_log_norm_inplace, softmax_with_log_norm_inplace};
 use treetime_utils::cast::ToF64Exact;
 use treetime_utils::interval::range::range_contains;
 
@@ -33,11 +33,89 @@ pub(crate) fn combine_messages(
   sequence: &dyn NodeSeq,
   specs: impl IntoIterator<Item = GroupSpec>,
 ) -> Result<SparseSeqDistribution, Report> {
+  let messages = messages
+    .iter()
+    .map(|&message| ScaledMessage {
+      message,
+      scale: Scale::Probability,
+    })
+    .collect_vec();
+  combine_scaled(
+    composition,
+    &messages,
+    sites,
+    alphabet,
+    gtr_weight,
+    sequence,
+    specs,
+    Scale::Probability,
+  )
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Scale {
+  Probability,
+  Log,
+}
+
+impl Scale {
+  fn ln(self, value: f64) -> f64 {
+    match self {
+      Self::Probability => value.ln(),
+      Self::Log => value,
+    }
+  }
+
+  fn normalize(self, log_vec: &mut SiteProfile) -> f64 {
+    match self {
+      Self::Probability => softmax_with_log_norm_inplace(aview_mut1(log_vec)),
+      Self::Log => log_softmax_with_log_norm_inplace(aview_mut1(log_vec)),
+    }
+  }
+
+  fn is_close(self, dis: &[f64], shared: &[f64]) -> bool {
+    match self {
+      Self::Probability => is_close_profile(dis, shared),
+      Self::Log => izip!(dis, shared).all(|(&a, &b)| {
+        (a == f64::NEG_INFINITY && b == f64::NEG_INFINITY)
+          || ((a.exp() - b.exp()).abs() <= FOLD_ABSOLUTE_TOL && (a - b).abs() <= FOLD_RELATIVE_TOL)
+      }),
+    }
+  }
+
+  fn most_likely_state(self, dis: &[f64]) -> Option<usize> {
+    match self {
+      Self::Probability => most_likely_state(&aview1(dis)),
+      Self::Log => most_likely_state(&aview1(dis).mapv(f64::exp)),
+    }
+  }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct ScaledMessage<'a> {
+  pub(crate) message: &'a SparseSeqDistribution,
+  pub(crate) scale: Scale,
+}
+
+#[expect(
+  clippy::too_many_arguments,
+  reason = "the scale of the result is one more independent input of the combination of combine_messages"
+)]
+pub(crate) fn combine_scaled(
+  composition: &Composition,
+  messages: &[ScaledMessage<'_>],
+  sites: &CandidateSites,
+  alphabet: &Alphabet,
+  gtr_weight: Option<&Array1<f64>>,
+  sequence: &dyn NodeSeq,
+  specs: impl IntoIterator<Item = GroupSpec>,
+  output: Scale,
+) -> Result<SparseSeqDistribution, Report> {
   let n_states = alphabet.n_canonical();
   let mut seq_dis = SparseSeqDistribution {
     variable: VarPosMap::with_capacity(sites.len()),
     fixed: FixedProfiles::default(),
-    log_lh: messages.iter().map(|m| m.log_lh).sum(),
+    log_lh: messages.iter().map(|m| m.message.log_lh).sum(),
     partial: PartialGroups::default(),
   };
 
@@ -56,7 +134,12 @@ pub(crate) fn combine_messages(
     gtr_weight.map_or_else(|| smallvec![0.0; n_states], |w| w.iter().map(|p| p.ln()).collect());
   let log_fixed: SmallVec<[FixedProfiles; 2]> = messages
     .iter()
-    .map(|msg| msg.fixed.map_dis(|profile| profile.iter().map(|p| p.ln()).collect()))
+    .map(|msg| {
+      msg
+        .message
+        .fixed
+        .map_dis(|profile| profile.iter().map(|&p| msg.scale.ln(p)).collect())
+    })
     .collect();
   let shared: SmallVec<[SharedProfile; INLINE_STATES]> = canonical
     .iter()
@@ -66,7 +149,7 @@ pub(crate) fn combine_messages(
         add_log(&mut dis, log_fixed[state].dis.iter().copied());
       }
       let log_product = dis.clone();
-      let log_norm = softmax_with_log_norm_inplace(aview_mut1(&mut dis));
+      let log_norm = output.normalize(&mut dis);
       SharedProfile {
         log_product,
         dis,
@@ -78,14 +161,20 @@ pub(crate) fn combine_messages(
     .iter()
     .map(|msg| {
       msg
+        .message
         .partial
         .iter()
-        .map(|group| group.fixed.map_dis(|profile| profile.iter().map(|p| p.ln()).collect()))
+        .map(|group| {
+          group
+            .fixed
+            .map_dis(|profile| profile.iter().map(|&p| msg.scale.ln(p)).collect())
+        })
         .collect()
     })
     .collect();
   let log_fixed_at = |index: usize, pos: usize| -> &FixedProfiles {
     messages[index]
+      .message
       .group_at(pos)
       .map_or(&log_fixed[index], |group| &log_partial[index][group])
   };
@@ -118,13 +207,13 @@ pub(crate) fn combine_messages(
           }
           dis
         };
-        let log_norm = softmax_with_log_norm_inplace(aview_mut1(&mut dis));
+        let log_norm = output.normalize(&mut dis);
         (dis, log_norm)
       })
       .collect_vec();
     let keep = spec.keep
       || izip!(&profiles, &shared, &counts)
-        .any(|((dis, _), shared, &count)| count > 0 && !is_close_profile(dis, &shared.dis));
+        .any(|((dis, _), shared, &count)| count > 0 && !output.is_close(dis, &shared.dis));
     let mut fixed = FixedProfiles::default();
     for (index, (&state, (dis, log_norm))) in izip!(&canonical, profiles).enumerate() {
       let count = counts[index];
@@ -153,8 +242,8 @@ pub(crate) fn combine_messages(
 
     for (index, (msg, reference)) in izip!(messages, references).enumerate() {
       let log_fixed = log_fixed_at(index, pos);
-      if let Some(var) = msg.variable.get(pos) {
-        add_log(&mut log_vec, var.dis.iter().map(|p| p.ln()));
+      if let Some(var) = msg.message.variable.get(pos) {
+        add_log(&mut log_vec, var.dis.iter().map(|&p| msg.scale.ln(p)));
       } else if let Some(ref_state) = *reference {
         if alphabet.is_canonical(ref_state) {
           add_log(&mut log_vec, log_fixed[ref_state].dis.iter().copied());
@@ -164,7 +253,7 @@ pub(crate) fn combine_messages(
       }
     }
 
-    let log_norm = softmax_with_log_norm_inplace(aview_mut1(&mut log_vec));
+    let log_norm = output.normalize(&mut log_vec);
     let dis = log_vec;
     seq_dis.log_lh += LogLh::new(log_norm);
     let index = canonical.iter().position(|&c| c == state);
@@ -174,7 +263,7 @@ pub(crate) fn combine_messages(
 
     let label = if let Some(index) = index {
       let group = seq_dis.group_at(pos);
-      if group.is_none() && is_close_profile(&dis, &shared[index].dis) {
+      if group.is_none() && output.is_close(&dis, &shared[index].dis) {
         continue;
       }
       kept_counts[index] = kept_counts[index]
@@ -182,14 +271,14 @@ pub(crate) fn combine_messages(
         .ok_or_else(|| make_internal_report!("Candidates exceed composition for {state} at {pos}"))?;
       if let Some(group) = group
         && let Some(profile) = seq_dis.partial.fixed_mut(group, state)
-        && is_close_profile(&dis, &profile.dis)
+        && output.is_close(&dis, &profile.dis)
       {
         profile.count += 1;
         continue;
       }
       state
     } else {
-      alphabet.char(most_likely_state(&aview1(&dis)).unwrap_or(0))
+      alphabet.char(output.most_likely_state(&dis).unwrap_or(0))
     };
     seq_dis.variable.insert(pos, label, &dis);
   }

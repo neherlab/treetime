@@ -48,7 +48,7 @@ Crate root: `packages/treetime-utils/src/` (module list in `lib.rs`).
 
 Other `array` modules:
 
-- `array::softmax_with_log_norm`: `softmax_with_log_norm_inplace()` (normalizes a mutable view in place and returns the log normalization)
+- `array::softmax_with_log_norm`: `softmax_with_log_norm_inplace()` (normalizes a mutable view in place and returns the log normalization); `log_softmax_with_log_norm_inplace()` (the same in log scale, so entries far below the largest stay distinct instead of rounding to zero)
 
 ### Serialization adapters (`adapters`)
 

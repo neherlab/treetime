@@ -1,6 +1,6 @@
 # The regraft walk handles sites without data as ranges
 
-The probes of [kb/reports/2026-12-15-regraft-rounds-in-the-optimize-loop.md](2026-12-15-regraft-rounds-in-the-optimize-loop.md) found that about 90 % of the regraft walk's cost was per-site handling of sites without data: the frame of each combination listed every site of its `non_char` ranges, and every unknown range of a child entered the walk keys through `fn edge_event_ranges()`. This report records the change that replaces this enumeration with ranges, in two steps, and a third step that was not adopted. The design is in [kb/algo/sparse-regraft-walk.md](../algo/sparse-regraft-walk.md#keyed-messages).
+The probes of regraft rounds in the optimize loop found that about 90 % of the regraft walk's cost was per-site handling of sites without data: the frame of each combination listed every site of its `non_char` ranges, and every unknown range of a child entered the walk keys through `fn edge_event_ranges()`. This report records the change that replaces this enumeration with ranges, in two steps, and a third step that was not adopted. The design is in [kb/algo/sparse-regraft-walk.md](../algo/sparse-regraft-walk.md#keyed-messages).
 
 ## Setup
 

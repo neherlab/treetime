@@ -27,7 +27,7 @@ mod tests {
   use treetime_io::fasta::fasta_read;
   use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_primitives::{AlignmentRecord, AsciiChar, Seq};
-  use treetime_utils::{make_report, pretty_assert_abs_diff_eq};
+  use treetime_utils::{make_report, o, pretty_assert_abs_diff_eq};
 
   const NAMES: [&str; 7] = ["A", "B", "C", "D", "E", "F", "G"];
 
@@ -394,6 +394,69 @@ mod tests {
     Ok(())
   }
 
+  #[test]
+  fn test_sibling_score_at_a_wide_node_equals_the_regrafted_tree_likelihood() -> Result<(), Report> {
+    let per_side = 131;
+    let tips = (0..per_side)
+      .map(|i| (format!("a{i}"), "AAAAA"))
+      .chain([(o!("sx"), "ATTTT"), (o!("sy"), "ATTTT")])
+      .chain((0..per_side).map(|i| (format!("c{i}"), "CAAAA")))
+      .collect_vec();
+    let star = format!(
+      "({})root;",
+      tips.iter().map(|(name, _)| format!("{name}:0.01")).join(",")
+    );
+    let joined = star.replace("sx:0.01,sy:0.01", "(sy:0.005,sx:0.01):0.005");
+    let reconstruct = |newick: &str| -> Result<_, Report> {
+      let NwkParse {
+        graph,
+        branch_lengths,
+        names,
+        ..
+      } = nwk_read(newick.as_bytes())?;
+      let fasta = tips.iter().map(|(name, seq)| format!(">{name}\n{seq}\n")).join("");
+      let aln = fasta_read(fasta.as_bytes(), &crate::alphabet::alphabet::Alphabet::default())?
+        .into_iter()
+        .map(AlignmentRecord::from)
+        .collect_vec();
+      let (log_lh, reconstruction) =
+        run_sparse_marginal(&graph, &branch_lengths, &names, &aln, jc69(JC69Params::default())?)?;
+      Ok((log_lh, reconstruction, graph, branch_lengths, names))
+    };
+    let (_, reconstruction, graph, branch_lengths, names) = reconstruct(&star)?;
+    let edge_into = |name: &str| {
+      graph
+        .get_edges()
+        .find(|edge| &names[edge.target()] == name)
+        .map(|edge| edge.key())
+        .ok_or_else(|| make_report!("No edge into {name}"))
+    };
+    let (pruned, target) = (edge_into("sx")?, edge_into("sy")?);
+    let params = WalkParams {
+      max_radius: 1,
+      optimize: 0,
+      drop: f64::INFINITY,
+      slack: None,
+    };
+
+    let actual = regraft_scores(
+      &[reconstruction],
+      &graph,
+      &branch_lengths_or_zero(&branch_lengths),
+      pruned,
+      params,
+    )?
+    .regrafts
+    .into_iter()
+    .find(|regraft| regraft.edge == target)
+    .ok_or_else(|| make_report!("sy is not a place"))?
+    .log_lh;
+
+    let (expected, ..) = reconstruct(&joined)?;
+    pretty_assert_abs_diff_eq!(expected, actual, epsilon = 1e-9);
+    Ok(())
+  }
+
   #[rustfmt::skip]
   #[rstest]
   fn test_optimized_regrafts_improve_and_equal_the_regrafted_tree_likelihood(
@@ -620,10 +683,12 @@ mod tests {
           Ok((regraft, cost(endpoints.0, Some(endpoints.1))))
         })
         .collect::<Result<Vec<_>, Report>>()?;
-      let home_on_root_pair = parent == root || (joined && schedule.parents(parent).iter().any(|&(above, _)| above == root));
-      let home = match root_pair.filter(|_| home_on_root_pair) {
-        Some((left, right)) => cost(left, Some(right)),
-        None => cost(parent, None),
+      let grandparent = schedule.parents(parent).first().map(|&(above, _)| above);
+      let home_on_root_pair = parent == root || (joined && grandparent == Some(root));
+      let home = match (root_pair.filter(|_| home_on_root_pair), grandparent.filter(|_| joined)) {
+        (Some((left, right)), _) => cost(left, Some(right)),
+        (None, Some(grandparent)) => cost(grandparent, Some(sibling)),
+        (None, None) => cost(parent, None),
       };
       let best = costs.iter().map(|&(_, cost)| cost).fold(home, usize::min);
       let expected = all

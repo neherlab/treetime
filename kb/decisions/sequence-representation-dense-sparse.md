@@ -59,6 +59,8 @@ Here each $f_i$ is a vector and multiplication is componentwise. Which child is 
 
 The sparse algorithm sweeps range boundaries and groups spans with the same combination of child factors, including partial groups inherited from below. Disjoint spans can share a group. Within each group it counts sites by reference letter, excluding explicit exceptions. The [forward pass](../../packages/treetime/src/partition/marginal/sparse/forward.rs) refines parent and child groups together. An [edge objective](../../packages/treetime/src/partition/marginal/sparse/edge_profiles.rs) counts each informative site once and skips sites without child evidence. A long missing run by itself should require only range bookkeeping.
 
+The [regraft walk](../algo/sparse-regraft-walk.md) follows the same substitution model. Gaps and unknowns are equivalent as absent evidence. It updates Fitch indels and their sequence content after a move is accepted. Optional indel scoring for branch lengths or polytomies is a separate choice.
+
 ## What to report when evidence is absent
 
 Where the entire child subtree lacks residue evidence, its posterior can still change as the parent's distribution propagates along a long branch. Its marginal mode may eventually reflect the equilibrium frequencies. Deterministic sparse reconstruction inherits the resolved parent residue wherever present. It reports no inferred substitution into or within an unobserved subtree. Structural gaps remain separate. Without imputation, output restores observed unknown and ambiguous leaf calls.

@@ -64,7 +64,7 @@ Compare the [analysis results](../../packages/app-commands/src/commands/ancestra
 
 ### 5. Refine under partition-specific models
 
-Reuse the regraft walk and joint insertion optimiser. Initialise the partition models and relative rates on the starting tree before the first likelihood round. Honour given rates, parameter sharing and the existing estimation and scale conventions. Keep rates fixed across candidate comparisons in a round. Optimise one set of attachment lengths against the sum of partition log-likelihoods, including the stay. Apply each accepted topology change once and update all partitions.
+Reuse the [regraft walk](../algo/sparse-regraft-walk.md) and [joint insertion optimiser](../../packages/treetime/src/partition/marginal/sparse/attach.rs). Initialise the partition models and relative rates on the starting tree before the first likelihood round. Honour given rates, parameter sharing and the existing estimation and scale conventions. Keep rates fixed across candidate comparisons in a round. Optimise one set of attachment lengths against the sum of partition log-likelihoods, including the stay. Apply each accepted topology change once and update all partitions.
 
 Keep the initial parsimony tie-break deterministic. During refinement apply parsimony slack to the summed cost, allowing equal-cost candidates within the search radius. Check that no earlier per-partition filter discards a joint contender. Radius, likelihood pruning and the shortlist still limit which candidates are optimised. Local refinement cannot guarantee revisiting every initial tie. Record how often the better placement is screened out before considering changes to the search policy.
 

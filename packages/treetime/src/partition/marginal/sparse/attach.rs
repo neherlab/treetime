@@ -7,7 +7,7 @@ use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::sparse::candidate_sites::CandidateSites;
 use crate::partition::marginal::sparse::forward::outside_at_missing;
 use crate::partition::marginal::sparse::message::{
-  Factor, GroupSpec, combine_messages, counted_groups, group_specs, normalize_1d_inplace,
+  Factor, GroupSpec, Scale, ScaledMessage, combine_scaled, counted_groups, group_specs, normalize_1d_inplace,
 };
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::ProfileFrame;
@@ -357,19 +357,25 @@ pub(crate) fn outside_message<'a>(
 
 pub(super) fn combine_keyed(
   frame: &ProfileFrame<'_>,
-  messages: &[KeyedMessage<'_>],
+  messages: &[(KeyedMessage<'_>, Scale)],
   prior: Option<&Array1<f64>>,
   alphabet: &Alphabet,
+  output: Scale,
 ) -> Result<SparseSeqDistribution, Report> {
-  let layout = KeyedLayout::new(frame, messages, alphabet);
-  combine_messages(
+  let keyed = messages.iter().map(|&(keyed, _)| keyed).collect_vec();
+  let layout = KeyedLayout::new(frame, &keyed, alphabet);
+  let scaled = izip!(&layout.distributions, messages)
+    .map(|(&message, &(_, scale))| ScaledMessage { message, scale })
+    .collect_vec();
+  combine_scaled(
     frame.composition(),
-    &layout.distributions,
+    &scaled,
     &layout.sites,
     alphabet,
     prior,
     frame,
     layout.groups,
+    output,
   )
 }
 

@@ -320,7 +320,7 @@ fn optimize_iteration(
     &mut state.ledger,
   )?;
   if cleanup.topology_changed {
-    state.history.topology_changed();
+    state.history.topology_changed_after_fit();
   }
   let partitions = update_partition_rates(
     graph,
@@ -356,7 +356,7 @@ fn regraft_in_loop(
     progress_info!(log, "Regraft round: no subtree moved ({} places scored)", round.places);
     return Ok((partitions, false));
   }
-  state.history.topology_changed();
+  state.history.topology_changed_before_fit();
   let lengths = branch_lengths_or_zero(&state.branch_lengths);
   let log_lh_seq;
   (partitions, log_lh_seq) = partitions

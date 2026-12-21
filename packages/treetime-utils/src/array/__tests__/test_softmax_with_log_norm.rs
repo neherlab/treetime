@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-  use crate::array::softmax_with_log_norm::softmax_with_log_norm_inplace;
+  use crate::array::softmax_with_log_norm::{log_softmax_with_log_norm_inplace, softmax_with_log_norm_inplace};
   use crate::cast::ToF64Exact;
   use crate::pretty_assert_neg_inf;
   use crate::pretty_assert_ulps_eq;
@@ -132,6 +132,34 @@ mod tests {
     assert_eq!(expected, matrix.column(1));
     assert_eq!(Array1::<f64>::zeros(expected.len()), matrix.column(0), "other columns must stay untouched");
     pretty_assert_ulps_eq!(expected_log_norm, log_norm, max_ulps = 0);
+  }
+
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::finite(       array![-0.1, -2.3, -4.5, -6.7])]
+  #[case::with_neg_inf( array![0.0, NEG_INF, -1.0, NEG_INF])]
+  #[case::all_neg_inf(  Array1::from_elem(4, NEG_INF))]
+  #[case::pos_inf(      array![0.0, f64::INFINITY, -1.0, -2.0])]
+  #[trace]
+  fn test_log_softmax_with_log_norm_is_the_log_of_the_softmax(#[case] input: Array1<f64>) {
+    let mut expected = input.clone();
+    let expected_log_norm = softmax_with_log_norm_inplace(expected.view_mut());
+    let mut actual = input;
+
+    let actual_log_norm = log_softmax_with_log_norm_inplace(actual.view_mut());
+
+    pretty_assert_ulps_eq!(expected, actual.mapv(f64::exp), max_ulps = 4);
+    pretty_assert_ulps_eq!(expected_log_norm, actual_log_norm, max_ulps = 0);
+  }
+
+  #[test]
+  fn test_log_softmax_with_log_norm_keeps_entries_that_the_softmax_rounds_to_zero() {
+    let mut actual = array![0.0, -1000.0, -1000.0, -1000.0];
+
+    let log_norm = log_softmax_with_log_norm_inplace(actual.view_mut());
+
+    pretty_assert_ulps_eq!(array![0.0, -1000.0, -1000.0, -1000.0], actual, max_ulps = 0);
+    pretty_assert_ulps_eq!(0.0, log_norm, max_ulps = 0);
   }
 
   mod stress {

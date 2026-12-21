@@ -40,7 +40,7 @@ impl Walk<'_> {
         )?;
         self
           .root_pair_cost(&at_grandparent, above_edge)
-          .unwrap_or_else(|| cost(&at_parent))
+          .unwrap_or_else(|| differ_from_both(&at_grandparent, &at_sibling))
       },
       _ => {
         self.reach_above(
@@ -200,13 +200,7 @@ impl Walk<'_> {
         None => at_arm,
       }
     });
-    izip!(left, right)
-      .map(|(a, b)| {
-        a.iter()
-          .filter(|&&(pos, _)| b.binary_search_by_key(&pos, |&(at, _)| at).is_ok())
-          .count()
-      })
-      .sum()
+    differ_from_both(&left, &right)
   }
 }
 
@@ -218,6 +212,16 @@ pub(super) struct Targets {
 
 fn cost(diffs: &Diffs) -> usize {
   diffs.iter().map(Vec::len).sum()
+}
+
+fn differ_from_both(left: &Diffs, right: &Diffs) -> usize {
+  izip!(left, right)
+    .map(|(a, b)| {
+      a.iter()
+        .filter(|&&(pos, _)| b.binary_search_by_key(&pos, |&(at, _)| at).is_ok())
+        .count()
+    })
+    .sum()
 }
 
 type Diffs = Vec<Key>;

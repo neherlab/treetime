@@ -53,9 +53,13 @@ impl TopologyHistory {
     stop_reason(&self.log_lhs, best_lh, self.dp)
   }
 
-  pub(crate) fn topology_changed(&mut self) {
+  pub(crate) fn topology_changed_before_fit(&mut self) {
     self.log_lhs.clear();
     self.best = None;
+  }
+
+  pub(crate) fn topology_changed_after_fit(&mut self) {
+    self.topology_changed_before_fit();
     self.after_topology_change = true;
   }
 
