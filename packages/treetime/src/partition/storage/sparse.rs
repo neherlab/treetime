@@ -212,18 +212,14 @@ impl SparseEdgeObs {
 pub struct SparseEdgeBackward {
   pub(crate) msg_to_parent: SparseSeqDistribution,
   pub(crate) msg_from_child: SparseSeqDistribution,
-  // Coverage of the child subtree in the current partition. Internal Fitch gaps
-  // can have observed descendants, so only tips can use non_char directly.
   pub(crate) child_no_data: Vec<(usize, usize)>,
 }
 
 #[derive(Clone, Default, Debug)]
 pub struct SparseEdgeForward {
-  // Only present if an inferred letter differs from an indel's Fitch payload.
   pub(crate) resolved_indels: Option<Box<[InDel]>>,
   pub(crate) msg_to_child: SparseSeqDistribution,
 
-  // Recreate the transition matrix only if a tip posterior is requested.
   pub(crate) branch_length: f64,
 }
 
@@ -268,7 +264,6 @@ pub struct PartialGroup {
   pub(crate) fixed: FixedProfiles,
 }
 
-// Sorted (start, end, group) entries shared across propagation.
 type GroupIndex = Arc<[(usize, usize, usize)]>;
 
 #[derive(Clone, Debug, Default)]
@@ -278,7 +273,6 @@ pub struct PartialGroups {
 }
 
 impl PartialGroups {
-  /// Propagation changes the distributions but preserves range membership and order.
   pub(crate) fn map_dis(&self, transform: impl Fn(&SiteProfile) -> SiteProfile) -> Self {
     Self {
       groups: self

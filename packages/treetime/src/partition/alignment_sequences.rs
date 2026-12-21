@@ -156,13 +156,10 @@ pub(crate) fn assemble_sequence_mutations(
       let indels = (0..mutations.len())
         .map(|member| edge_indels(member, edge_key))
         .collect_vec();
-      // Calls adjacent in alignment coordinates may come from different partitions.
       let unknown = match leaf_calls {
         Some((graph, unknown)) if graph.is_leaf(graph.edge_endpoints(edge_key)?.1) => Some(unknown),
         _ => None,
       };
-      // Partition columns and local calls are sorted. Merge their iterators
-      // directly so a long unknown run never becomes a temporary Vec<Sub>.
       let mut calls = EdgeCalls::new(track, unknown);
       for sub in streams
         .into_iter()

@@ -16,7 +16,7 @@ $$|\ln(p_i/q_i)| \le \tau = 10^{-3} \quad\text{and}\quad |p_i-q_i| \le 10^{-12}.
 
 **Rare states:** [forward.rs](../../packages/treetime/src/partition/marginal/sparse/forward.rs) divides the parent posterior by the child's contribution to recover the evidence outside that child. Dividing both profiles by the same positive factor preserves their ratio. Adding a floor before the comparison can hide that ratio.
 
-- **Experimental rule (`21ba4d1`):** compare $\left|\ln((p_i+f)/(q_i+f))\right|$ with $10^{-3}$, where $f=10^{-12}$. This hides differences near $10^{-15}$. On `(A:1e-5,B:1e-5,C:1e-5,D:0.1)` with D missing at one site, sharing the row that includes D changes the log odds of C versus A sent to tip A from -25.84 (dense) to -29.72. Both log-ratio limits without a floor matched dense in this example.
+- **Experimental rule (`21ba4d1`):** compare $\left|\ln((p_i+f)/(q_i+f))\right|$ with $10^{-3}$, where $f=10^{-12}$. This hides differences near $10^{-15}$. On `(A:1e-5,B:1e-5,C:1e-5,D:0.1)` with D missing at one site, sharing the row that includes D changes the log odds of C versus A sent to tip A from -25.84 (dense) to -29.72. Both log-ratio limits without a floor matched dense in this example. See `test_missing_sibling_outside_odds`
 - **Earlier absolute rule:** share bit-identical rows or require agreement of incoming labels and a peak above $1-\epsilon$. Forward `POSTERIOR_FOLD_EPS` was $10^{-4}$, backward `LIKELIHOOD_FOLD_EPS` was $10^{-15}$. One child could dominate the peak. On `lassa/L/200` the outside evidence for another state fell from 3.1e-2 to 2.0e-3 at one site
 
 ## Accuracy
@@ -30,7 +30,7 @@ In exact arithmetic the log-likelihood changes by at most $\tau$, or zero for no
 ## Partial groups
 
 - Share the default row only if every state with sites in the group passes the comparison. Groups can come from missing children or a child's own groups. The actual product still contributes to the local log-likelihood
-- Retain groups from the node's backward message in its posterior.
+- Retain groups from the node's backward message in its posterior. In `compute_msg_to_child()` divide each range by the child's actual group or default row, even if the posterior folded. Equal products can have different factors, for example beside a missing sibling
 - Grouping by child count alone moved the fixed-tree log-likelihood by about 30 nats on `sc2/2844`. See [kb/algo/ancestral.md](../algo/ancestral.md) and [kb/reports/2026-12-13-sparse-partial-groups-missing-data.md](../reports/2026-12-13-sparse-partial-groups-missing-data.md)
 
 ## Evidence

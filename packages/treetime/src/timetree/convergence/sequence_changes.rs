@@ -20,13 +20,7 @@ pub(crate) fn capture_ancestral_states(
     BranchModel::Input(_) => Ok(vec![]),
     BranchModel::Marginal(partitions) => partitions
       .iter()
-      .map(|partition| {
-        graph
-          .get_nodes()
-          .filter(|node| !node.is_leaf())
-          .map(|node| Ok((node.key(), partition.extract_ancestral_sequence(graph, node.key())?)))
-          .collect()
-      })
+      .map(|partition| partition.ancestral_snapshot(graph))
       .collect(),
   }
 }

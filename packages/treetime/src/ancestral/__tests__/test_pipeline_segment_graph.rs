@@ -24,9 +24,9 @@ mod tests {
   use treetime_graph::graph::Graph;
   use treetime_graph::key_map::EdgeMap;
   use treetime_graph::node_names::NodeNames;
-  use treetime_graph::scope::EdgeScopes;
+  use treetime_graph::scope::{EdgeScopes, SiteScope};
   use treetime_io::fasta::fasta_read_file;
-  use treetime_io::nwk::TREE_DIALECT_DEFAULT;
+  use treetime_io::nwk::{TREE_DIALECT_DEFAULT, nwk_read};
   use treetime_io::tree::{segment_trees_read_files, tree_read_file};
   use treetime_primitives::{AlignmentRecord, LogLh, Seq};
   use treetime_utils::{make_report, pretty_assert_relative_eq};
@@ -140,6 +140,43 @@ mod tests {
       ],
       [internal(0), internal(1), internal(2)]
     );
+    Ok(())
+  }
+
+  #[test]
+  fn test_ancestral_parsimony_on_segment_forest_gives_each_root_its_own_sequence() -> Result<(), Report> {
+    let parsed = nwk_read(b"((A:0.1,B:0.1)X:0.1,(C:0.1,D:0.1)Y:0.1)R;".as_slice())?;
+    let mut scopes = EdgeScopes::new(1);
+    for edge in parsed.graph.get_edges() {
+      let rooted = parsed.graph.get_source_node_key(edge.key())? == parsed.graph.root_key()?;
+      scopes.set(edge.key(), 0, if rooted { SiteScope::Empty } else { SiteScope::Full })?;
+    }
+    let records = [("A", "AC"), ("B", "AC"), ("C", "GT"), ("D", "GT")]
+      .into_iter()
+      .map(|(name, seq)| {
+        Ok(AlignmentRecord {
+          name: name.to_owned(),
+          seq: Seq::try_from_str(seq)?,
+        })
+      })
+      .collect::<Result<Vec<_>, Report>>()?;
+    let result = run(
+      parsed.graph,
+      &parsed.names,
+      parsed.branch_lengths,
+      Some(Arc::new(scopes)),
+      vec![records],
+      Case::Parsimony,
+      SiteModel::Uniform,
+    )?
+    .remove(0);
+    let internal = result
+      .sequences
+      .iter()
+      .filter(|(name, _)| ["R", "X", "Y"].contains(&name.as_str()))
+      .map(|(name, seq)| (name.as_str(), seq.as_str()))
+      .collect_vec();
+    assert_eq!(vec![("X", "AC"), ("Y", "GT")], internal);
     Ok(())
   }
 

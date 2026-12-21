@@ -1,14 +1,15 @@
-//! Deterministic output for both parsimony and marginal histories.
-use super::{EdgeEdits, History, Observations};
+use crate::alphabet::alphabet::Alphabet;
 use crate::error::OperationError;
 use crate::partition::assembly::AlignmentLayout;
+use crate::partition::history::{EdgeEdits, History, Observations};
 use crate::partition::marginal::reconstruction::ReconstructionRef;
 use crate::partition::result::TipObservations;
+use crate::seq::indel::InDel;
 use crate::seq::mutation::{EdgeCalls, Mutation, MutationTrack, SequenceMutations, Sub, emit_node};
 use crate::seq::sink::{AmbiguousSites, SeqStream, SeqTrack};
 use eyre::Report;
 use itertools::Itertools;
-use rayon::prelude::*;
+use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 use std::borrow::Cow;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
@@ -55,8 +56,14 @@ impl History<'_> {
         .next()
         .ok_or_else(|| OperationError::classify(make_internal_report!("History produced no output")));
     }
-    let root = inheritance.root(&schedule).map_err(OperationError::classify)?;
-    let root_sequence = self.output_root(&schedule, root, impute);
+    let first = inheritance
+      .roots(&schedule)
+      .next()
+      .ok_or_else(|| OperationError::classify(make_internal_report!("History has no root")))?;
+    let mut root_sequences: NodeMap<Seq> = inheritance
+      .roots(&schedule)
+      .map(|root| (root, self.output_root(&schedule, root, impute)))
+      .collect();
     let reporting = Reporting {
       history: self,
       impute,
@@ -81,12 +88,15 @@ impl History<'_> {
             Some(path) => path,
             None => path.insert(self.path(&schedule, parent)?),
           };
-          Ok(path.window(&root_sequence, start, end))
+          Ok(path.window(&root_sequences[&path.root], start, end))
         })?;
         Ok((key, calls))
       })
       .collect::<Result<EdgeMap<_>, Report>>()
       .map_err(OperationError::classify)?;
+    let root_sequence = root_sequences
+      .remove(first)
+      .ok_or_else(|| OperationError::classify(make_internal_report!("History lost the sequence of root {first}")))?;
     Ok(SequenceMutations {
       root_sequence,
       edge_mutations,
@@ -112,7 +122,10 @@ pub(crate) fn stream_preorder(
   mut sink: SeqStream<'_>,
 ) -> Result<Vec<SequenceMutations>, OperationError> {
   let inheritance = histories[0].0.inheritance();
-  let root = inheritance.root(schedule).map_err(OperationError::classify)?;
+  let root = inheritance
+    .roots(schedule)
+    .next()
+    .ok_or_else(|| OperationError::classify(make_internal_report!("History has no root")))?;
   let reporting = histories
     .iter()
     .map(|&(history, impute)| Reporting {
@@ -130,21 +143,22 @@ pub(crate) fn stream_preorder(
     })
     .collect_vec();
   let need_tips = include_leaves || sink.needs_unemitted(track);
-  let mut pending = NodeMap::<(Vec<Seq>, usize)>::new();
+  let mut pending = NodeMap::<(Vec<Seq>, usize, GraphNodeKey)>::new();
   for &key in schedule.preorder() {
     if !inheritance.holds(schedule, key) {
       continue;
     }
     let count = inheritance.children(schedule, key).count();
     let leaf = count == 0;
-    let sequences = if let Some((_, parent, id)) = inheritance.parent(schedule, key) {
-      let (sources, left) = pending.get_mut(parent).ok_or_else(|| {
+    let (sequences, tree) = if let Some((_, parent, id)) = inheritance.parent(schedule, key) {
+      let (sources, left, tree) = pending.get_mut(parent).ok_or_else(|| {
         OperationError::classify(make_internal_report!(
           "Missing parent {parent} while emitting node {key}"
         ))
       })?;
       *left -= 1;
       let last = *left == 0;
+      let tree = *tree;
       let mut next = Vec::with_capacity(sources.len());
       for ((source, r), result) in sources.iter_mut().zip(&reporting).zip(&mut results) {
         let edit = r.history.edge(id).map_err(OperationError::classify)?;
@@ -155,22 +169,27 @@ pub(crate) fn stream_preorder(
         if leaf && !need_tips {
           continue;
         }
-        // Keep a copy only while siblings still need the unmasked parent.
         let mut seq = if last { std::mem::take(source) } else { source.clone() };
         #[cfg(test)]
         super::DESCENDANT_SEQUENCES.set(super::DESCENDANT_SEQUENCES.get() + 1);
         edit.apply(&mut seq);
         if leaf {
-          r.history.finish_leaf(root, key, &mut seq, r.impute);
+          r.history.finish_leaf(tree, key, &mut seq, r.impute);
         }
         next.push(seq);
       }
       if last {
         pending.remove(parent);
       }
-      next
+      (next, tree)
+    } else if key == root {
+      (results.iter().map(|m| m.root_sequence.clone()).collect_vec(), key)
     } else {
-      results.iter().map(|m| m.root_sequence.clone()).collect_vec()
+      let sequences = reporting
+        .iter()
+        .map(|r| r.history.output_root(schedule, key, r.impute))
+        .collect_vec();
+      (sequences, key)
     };
     if !leaf || need_tips {
       let assembled;
@@ -199,7 +218,7 @@ pub(crate) fn stream_preorder(
       )?;
     }
     if !leaf {
-      pending.insert(key, (sequences, count));
+      pending.insert(key, (sequences, count, tree));
     }
   }
   Ok(results)
@@ -216,22 +235,42 @@ impl Reporting<'_> {
     let alphabet = self.history.alphabet();
     let mut calls = EdgeCalls::new(&self.track, leaf.then(|| alphabet.unknown()));
     if leaf && !self.impute {
-      self
-        .history
-        .observations(child)
-        .report(&mut calls, edge, self.report_unknown, parent)?;
+      let observations = self.history.observations(child);
+      observations.report(&mut calls, edge, self.report_unknown, parent)?;
+      calls.finish(&observations.observed_insertions(edge.indels, alphabet))
     } else {
       for sub in edge.subs {
         calls.push(sub.clone());
       }
+      calls.finish(edge.indels)
     }
-    calls.finish(edge.indels)
   }
 }
 
 impl Observations<'_> {
-  // Merge in position order. An observed symbol replaces the resolved call
-  // at that position and never changes the inherited sequence.
+  fn observed_insertions<'i>(&self, indels: &'i [InDel], alphabet: &Alphabet) -> Cow<'i, [InDel]> {
+    let observed =
+      |indel: &InDel| !indel.is_deletion() && self.fitch.variable.range(indel.range.0..indel.range.1).next().is_some();
+    if !indels.iter().any(observed) {
+      return Cow::Borrowed(indels);
+    }
+    Cow::Owned(
+      indels
+        .iter()
+        .map(|indel| {
+          let mut indel = indel.clone();
+          if observed(&indel) {
+            let (start, end) = indel.range;
+            for (&pos, &set) in self.fitch.variable.range(start..end) {
+              indel.seq[pos - start] = alphabet.set_to_char(set);
+            }
+          }
+          indel
+        })
+        .collect(),
+    )
+  }
+
   fn report<'s>(
     &self,
     calls: &mut EdgeCalls<'_>,
@@ -262,7 +301,6 @@ impl Observations<'_> {
           calls.push(Sub::new(from, start, to)?);
         }
       } else {
-        // No-data spans can cross a structural gap in either sequence.
         let mut pos = start;
         let first = self.gaps.partition_point(|&(_, stop)| stop <= start);
         for &(lo, hi) in self.gaps[first..].iter().take_while(|&&(lo, _)| lo < end) {

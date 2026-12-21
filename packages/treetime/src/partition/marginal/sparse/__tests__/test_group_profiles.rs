@@ -13,6 +13,7 @@ mod tests {
   };
   use eyre::Report;
   use itertools::Itertools;
+  use ndarray::{ArrayView1, aview1};
   use treetime_graph::schedule::GraphSchedule;
   use treetime_io::nwk::nwk_read;
   use treetime_primitives::Seq;
@@ -147,6 +148,33 @@ mod tests {
     for (&a, &b) in before.zip_eq(after) {
       pretty_assert_abs_diff_eq!(a, b, epsilon = 1e-10);
     }
+    Ok(())
+  }
+
+  #[test]
+  fn test_missing_sibling_outside_odds() -> Result<(), Report> {
+    let tree = "(A:0.00001,B:0.00001,C:0.00001,D:0.1)root;";
+    let rest = "A".repeat(255);
+    let data = format!(">A\nA{rest}\n>B\nA{rest}\n>C\nA{rest}\n>D\nN{rest}\n");
+    let model = make_nonuniform_gtr()?;
+    let (_, dense) = run_dense_marginal_with_newick(tree, &data, &model)?;
+    let (_, sparse) = run_sparse_marginal_with_newick(tree, &data, &model)?;
+    let parsed = nwk_read(tree.as_bytes())?;
+    let edge = parsed
+      .graph
+      .get_edges()
+      .find(|edge| parsed.names[edge.target()] == *"A")
+      .unwrap()
+      .key();
+    let state = Seq::try_from_str("A")?[0];
+    let log_odds = |profile: ArrayView1<'_, f64>| profile.mapv(|p| (p / profile[0]).ln());
+
+    let expected = log_odds(dense.edges.forward[&edge].msg_to_child.dis.row(0));
+    let actual = log_odds(aview1(
+      sparse.edges.forward[&edge].msg_to_child.profile_at(0, state).unwrap(),
+    ));
+
+    pretty_assert_abs_diff_eq!(expected, actual, epsilon = 1e-10);
     Ok(())
   }
 

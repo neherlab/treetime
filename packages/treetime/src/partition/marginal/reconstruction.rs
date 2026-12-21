@@ -12,7 +12,7 @@ use crate::partition::marginal::shared::reconcile::{live_node_keys, reconcile_no
 use crate::partition::marginal::shared::update::{MarginalPasses, MarginalUpdate, TransitionCounts};
 use crate::partition::marginal::sparse::partition::{PartitionMarginalSparse, SparseMarginalEdges};
 use crate::partition::marginal::sparse::reconstruct::{LeafPosterior, internal_ambiguity};
-use crate::partition::marginal::sparse::sequences::fitch_sequence;
+use crate::partition::marginal::sparse::sequences::{fitch_sequence, fitch_states_through_deletions};
 use crate::partition::optimize::contribution::OptimizationContribution;
 use crate::partition::resolve::PartitionLayout;
 use crate::partition::storage::dense::DenseNodeState;
@@ -278,18 +278,20 @@ impl<'a> ReconstructionRef<'a> {
     History::Marginal(reconstruction).stream(graph, impute, track, include_leaves, report_unknown, sink)
   }
 
-  pub(crate) fn extract_ancestral_sequence(self, graph: &Graph, node_key: GraphNodeKey) -> Result<SeqOverlay, Report> {
+  pub(crate) fn ancestral_snapshot(self, graph: &Graph) -> Result<NodeMap<SeqOverlay>, Report> {
     match self {
       Self::Dense(reconstruction) => Ok(
-        reconstruction
-          .partition
-          .extract_ancestral_sequence(&reconstruction.node_states, node_key),
+        graph
+          .get_internal_nodes()
+          .map(|node| {
+            let sequence = reconstruction
+              .partition
+              .extract_ancestral_sequence(&reconstruction.node_states, node.key());
+            (node.key(), sequence)
+          })
+          .collect(),
       ),
-      Self::Sparse(reconstruction) => {
-        reconstruction
-          .partition
-          .extract_ancestral_sequence(graph, &reconstruction.node_states, node_key)
-      },
+      Self::Sparse(reconstruction) => History::Marginal(reconstruction).internal_overlays(&GraphSchedule::new(graph)?),
     }
   }
 
@@ -412,20 +414,23 @@ impl SparseReconstruction {
     )
   }
 
-  pub(crate) fn leaf_posterior<'a>(
-    &'a self,
+  pub(crate) fn leaf_posterior(
+    &self,
+    schedule: &GraphSchedule<'_>,
     parent: GraphNodeKey,
     edge: GraphEdgeKey,
-    parent_sequence: &'a Seq,
-  ) -> LeafPosterior<'a> {
+  ) -> Result<LeafPosterior<'_>, Report> {
+    let part = &self.partition;
     let edge = &self.edges.forward[&edge];
-    LeafPosterior {
+    let root = part.inheritance.root(schedule)?;
+    Ok(LeafPosterior {
       edge,
       parent: &self.node_states[&parent],
-      parent_sequence,
+      parent_states: fitch_states_through_deletions(part, schedule, parent)?,
+      unobserved: &part.obs_nodes[&root].unknown,
       transition: self.gtr.expQt(edge.branch_length),
-      alphabet: &self.partition.alphabet,
-    }
+      alphabet: &part.alphabet,
+    })
   }
 
   fn node_ambiguity(
@@ -453,8 +458,7 @@ impl SparseReconstruction {
     let Some((parent, edge)) = part.inheritance.sole_parent(&schedule, key)? else {
       return Ok(AmbiguousSites::new());
     };
-    let sequence = fitch_sequence(part, &schedule, parent)?;
-    Ok(self.leaf_posterior(parent, edge, &sequence).ambiguity(obs, threshold))
+    Ok(self.leaf_posterior(&schedule, parent, edge)?.ambiguity(obs, threshold))
   }
 
   pub(crate) fn supported_fitch_subs(&self, edge_key: GraphEdgeKey) -> impl Iterator<Item = &Sub> {

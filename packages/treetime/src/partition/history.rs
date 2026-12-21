@@ -1,4 +1,3 @@
-//! Borrow the resolved history. The Fitch reference and probability messages stay unchanged.
 mod output;
 use crate::alphabet::alphabet::Alphabet;
 use crate::partition::fitch::partition::PartitionFitch;
@@ -7,14 +6,22 @@ use crate::partition::marginal::sparse::reconstruct::map_seq;
 use crate::partition::storage::sparse::{FitchSeqDistribution, SparseEdgeObs};
 use crate::seq::indel::InDel;
 use crate::seq::mutation::Sub;
+use crate::seq::overlay::SeqOverlay;
 use eyre::{Report, WrapErr};
+use itertools::izip;
 pub(crate) use output::{stream_preorder, tip_observations};
 use std::borrow::Cow;
+use std::collections::BTreeMap;
+use std::sync::Arc;
 use treetime_graph::edge::GraphEdgeKey;
+use treetime_graph::key_map::NodeMap;
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_graph::scope::Inheritance;
 use treetime_primitives::{AsciiChar, Seq};
+use treetime_utils::interval::range_difference::range_difference;
+use treetime_utils::interval::range_intersection::range_intersection;
+use treetime_utils::interval::range_union::range_union;
 use treetime_utils::make_internal_report;
 
 #[cfg(test)]
@@ -111,21 +118,47 @@ impl<'a> History<'a> {
     Ok(seq)
   }
 
+  pub(crate) fn internal_overlays(self, schedule: &GraphSchedule<'_>) -> Result<NodeMap<SeqOverlay>, Report> {
+    let inheritance = self.inheritance();
+    let mut roots = NodeMap::new();
+    let mut nodes = NodeMap::<(GraphNodeKey, BTreeMap<usize, AsciiChar>)>::new();
+    for &key in schedule.preorder() {
+      if inheritance.children(schedule, key).next().is_none() {
+        continue;
+      }
+      let node = if let Some((_, parent, edge)) = inheritance.parent(schedule, key) {
+        let (root, mut overrides) = nodes[&parent].clone();
+        self.edge(edge)?.apply_overrides(&mut overrides);
+        (root, overrides)
+      } else {
+        roots.insert(key, Arc::new(self.root(key)));
+        (key, BTreeMap::new())
+      };
+      nodes.insert(key, node);
+    }
+    Ok(
+      nodes
+        .into_iter()
+        .map(|(key, (root, overrides))| (key, SeqOverlay::new(Arc::clone(&roots[&root]), overrides)))
+        .collect(),
+    )
+  }
+
   fn finish_leaf(self, root: GraphNodeKey, key: GraphNodeKey, seq: &mut Seq, impute: bool) {
     if !impute {
       let obs = self.observations(key);
       obs.fitch.restore_observations(seq, obs.unknown, self.alphabet());
       return;
     }
-    // A globally unobserved column can have a structural root gap and an
-    // unknown tip. There is no parent residue to inherit in that case.
     if let Self::Marginal(part) = self {
       let alphabet = &part.partition.alphabet;
-      for &(start, end) in &part.partition.obs_nodes[&key].unknown {
+      let unobserved = range_intersection(&[
+        part.partition.obs_nodes[&key].unknown.clone(),
+        part.partition.obs_nodes[&root].unknown.clone(),
+      ]);
+      for (start, end) in unobserved {
         for (offset, state) in seq[start..end].iter_mut().enumerate() {
-          if alphabet.is_gap(*state) {
-            *state = part.node_states[&root].map_state(start + offset, *state, alphabet);
-          }
+          *state = part.node_states[&root].map_state(start + offset, *state, alphabet);
         }
       }
     }
@@ -167,6 +200,28 @@ impl<'a> EditPath<'a> {
     sequence
   }
 
+  pub(crate) fn replay_through_deletions(&self, mut sequence: Seq) -> DeletedStates {
+    let mut deleted = vec![];
+    for edit in &self.edits {
+      for sub in edit.subs {
+        sequence[sub.pos()] = sub.qry();
+      }
+      for indel in edit.indels {
+        let (start, end) = indel.range;
+        if indel.is_deletion() {
+          deleted = range_union(&[deleted, vec![indel.range]]);
+        } else {
+          sequence[start..end].copy_from_slice(&indel.seq);
+          deleted = range_difference(&deleted, &[indel.range]);
+        }
+      }
+    }
+    DeletedStates {
+      states: sequence,
+      deleted,
+    }
+  }
+
   fn window<'s>(&self, root: &'s Seq, start: usize, end: usize) -> Cow<'s, [AsciiChar]> {
     let mut letters = Cow::Borrowed(&root[start..end]);
     for edit in &self.edits {
@@ -179,6 +234,11 @@ impl<'a> EditPath<'a> {
     }
     letters
   }
+}
+
+pub(crate) struct DeletedStates {
+  pub(crate) states: Seq,
+  pub(crate) deleted: Vec<(usize, usize)>,
 }
 
 struct Observations<'a> {
@@ -202,11 +262,24 @@ impl<'a> EdgeEdits<'a> {
     }
   }
 
+  fn apply_overrides(&self, overrides: &mut BTreeMap<usize, AsciiChar>) {
+    for sub in self.subs {
+      overrides.insert(sub.pos(), sub.qry());
+    }
+    for indel in self.indels {
+      let (start, end) = indel.range;
+      if indel.is_deletion() {
+        overrides.extend((start..end).map(|pos| (pos, self.alphabet.gap())));
+      } else {
+        overrides.extend(izip!(start..end, indel.seq.iter().copied()));
+      }
+    }
+  }
+
   pub(crate) fn apply(&self, sequence: &mut Seq) {
     self.apply_window(0, sequence.as_mut_slice(), 0);
   }
 
-  /// Apply only the part of the edits intersecting a requested output range.
   fn apply_window(&self, offset: usize, letters: &mut [AsciiChar], first: usize) {
     let end = offset + letters.len();
     for sub in &self.subs[first..] {

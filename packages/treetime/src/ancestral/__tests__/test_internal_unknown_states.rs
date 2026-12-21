@@ -148,10 +148,14 @@ mod tests {
     Ok(())
   }
 
+  #[rustfmt::skip]
   #[rstest]
+  #[case::f81(oracle_model(),                          'G')]
+  #[case::jc69(GtrModel::JC69(JC69Params::default()), 'A')]
   #[trace]
-  fn test_dense_and_sparse_agree_on_columns_without_data_in_any_tip(
-    #[values(oracle_model(), GtrModel::JC69(JC69Params::default()))] model: GtrModel,
+  fn test_columns_without_data_use_equilibrium_or_the_inherited_gap(
+    #[case] model: GtrModel,
+    #[case] equilibrium: char,
     #[values(false, true)] impute: bool,
     #[values(false, true)] report_unknown: bool,
   ) -> Result<(), Report> {
@@ -168,11 +172,25 @@ mod tests {
     };
     let dense = reconstruct_with(Representation::Dense)?;
     let sparse = reconstruct_with(Representation::Sparse)?;
-    assert_eq!(
-      (&dense.sequences, &dense.mutations),
-      (&sparse.sequences, &sparse.mutations),
-      "dense marginal reconstruction, which v0 cross-checks"
-    );
+    let expected = |gap_site: char| {
+      let missing = if impute { equilibrium } else { 'N' };
+      let mixed = if impute { gap_site } else { 'N' };
+      let internal = format!("{equilibrium}--T{equilibrium}");
+      btreemap! {
+        o!("A") => format!("ACGT{missing}--T{missing}"),
+        o!("B") => format!("ACGA{missing}--T{missing}"),
+        o!("C") => format!("TCGT{missing}-{mixed}A{missing}"),
+        o!("D") => format!("CCTC{missing}-{mixed}T{missing}"),
+        o!("E") => format!("CGCC{missing}-{mixed}T{missing}"),
+        o!("R") => format!("TCGT{internal}"),
+        o!("X") => format!("ACGT{internal}"),
+        o!("Y") => format!("TCGT{internal}"),
+        o!("Z") => format!("CCTC{internal}"),
+      }
+    };
+    assert_eq!(expected(equilibrium), dense.sequences, "a tip without data has the equilibrium posterior");
+    assert_eq!(expected('-'), sparse.sequences, "a missing sparse tip inherits its parent's gap");
+    assert_eq!(dense.mutations, sparse.mutations);
     Ok(())
   }
 

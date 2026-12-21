@@ -1,6 +1,8 @@
-# Sparse posterior of a non-root node folds sites where a child disagrees
+# Effect of the sparse posterior threshold
 
-Below the root, the sparse posterior of a node differs from the dense posterior at positions where a child disagrees with the node: the child subtree has no data there, or a substitution on the child edge gives the child another state. The forward pass folds such a position into the <a id="gloss-use-1"></a>shared profile <sup>[1](#gloss-1)</sup> of its state once the posterior exceeds $1 - 10^{-4}$, and the shared profile assumes that every child carries the node state. The root keeps the same positions explicit and agrees with dense. When the posterior peaks at another state than the node state, the fold also changes the reconstructed state of the node ([H-ancestral-sparse-dense-internal-residues-diverge.md](H-ancestral-sparse-dense-internal-residues-diverge.md)).
+These measurements cover the threshold rule before the [relative profile comparison](../decisions/sparse-fold-relative-tolerance.md).
+
+Below the root, the sparse posterior of a node differs from the dense posterior at positions where a child disagrees with the node: the child subtree has no data there, or a substitution on the child edge gives the child another state. The forward pass folds such a position into the <a id="gloss-use-1"></a>shared profile <sup>[1](#gloss-1)</sup> of its state once the posterior exceeds $1 - 10^{-4}$, and the shared profile assumes that every child carries the node state. The root keeps the same positions explicit and agrees with dense. When the posterior peaks at another state than the node state, the fold also changes the reconstructed state of the node ([H-ancestral-sparse-dense-internal-residues-diverge.md](../issues/H-ancestral-sparse-dense-internal-residues-diverge.md)).
 
 ## Mechanism
 
@@ -44,7 +46,7 @@ On `data/mpox/clade-ii/500`, which has short branches, the exact rule moves the 
 
 ### Reconstructed states
 
-On the two-leaf tree `((x:100,y:0.001)P:0.01)Q;` with one site, `x` = `A` and `y` = `G`, JC69 and `mu=0.01`, the dense posterior of `P` gives `G` the probability 0.9999852274709312. The Fitch state of `P` is `A`, the forward fold replaces the posterior by the shared profile of `A` (probability 0.9999958878388492 for `A`), and sparse reconstructs `A` at `P`, dense `G`. With only the forward fold disabled, sparse gives the dense posterior. On `data/sc2/2844`, the fold accounts for all 54 nodes of [H-ancestral-sparse-dense-internal-residues-diverge.md](H-ancestral-sparse-dense-internal-residues-diverge.md) in a trace of the two affected columns; that issue gives the scope of the trace.
+On the two-leaf tree `((x:100,y:0.001)P:0.01)Q;` with one site, `x` = `A` and `y` = `G`, JC69 and `mu=0.01`, the dense posterior of `P` gives `G` the probability 0.9999852274709312. The Fitch state of `P` is `A`, the forward fold replaces the posterior by the shared profile of `A` (probability 0.9999958878388492 for `A`), and sparse reconstructs `A` at `P`, dense `G`. With only the forward fold disabled, sparse gives the dense posterior. On `data/sc2/2844`, the fold accounts for all 54 nodes of [H-ancestral-sparse-dense-internal-residues-diverge.md](../issues/H-ancestral-sparse-dense-internal-residues-diverge.md) in a trace of the two affected columns; that issue gives the scope of the trace.
 
 ### Branch-length coefficients
 
@@ -57,11 +59,11 @@ A coefficient oracle compares every coefficient of `fn get_coefficients()` [pack
 | `Ebola20` |                       0.416 |                   9.7e-16 |                       2.6e-8 |                    2.3e-13 |
 | `RsvA20`  |                       0.304 |                   1.2e-15 |                       7.3e-7 |                    1.8e-11 |
 
-The bitwise fold is the exact rule applied to the forward pass only: a site folds when its profile equals the shared profile of its state bit for bit and its most likely state is that state. When a side of an edge has no explicit profile, `fn get_coefficients()` selects its fixed profile by the Fitch substitution states of the edge at that position, or else by the stored `state` of the other message's explicit entry [packages/treetime/src/partition/optimize/sparse.rs#L32-L73](../../packages/treetime/src/partition/optimize/sparse.rs#L32-L73). Coefficients recomputed with each node's own Fitch sequence as the key equal the actual sparse coefficients in every case, so the stored key is not stale; the coefficient differences come from the fold. The dense-versus-sparse equivalence tests compare only results, log-likelihoods within 0.5 and branch lengths within 0.05 ([`packages/treetime/src/optimize/__tests__/test_dense_sparse_equivalence/test_dense_sparse_equivalence_bounds.rs#L68`](../../packages/treetime/src/optimize/__tests__/test_dense_sparse_equivalence/test_dense_sparse_equivalence_bounds.rs#L68), [`packages/treetime/src/optimize/__tests__/test_dense_sparse_equivalence/test_dense_sparse_equivalence_bounds.rs#L144`](../../packages/treetime/src/optimize/__tests__/test_dense_sparse_equivalence/test_dense_sparse_equivalence_bounds.rs#L144), [N-optimize-equivalence-bounds-undocumented.md](N-optimize-equivalence-bounds-undocumented.md)), so they do not see these differences.
+The bitwise fold is the exact rule applied to the forward pass only: a site folds when its profile equals the shared profile of its state bit for bit and its most likely state is that state. When a side of an edge has no explicit profile, `fn get_coefficients()` selects its fixed profile by the Fitch substitution states of the edge at that position, or else by the stored `state` of the other message's explicit entry [packages/treetime/src/partition/optimize/sparse.rs#L32-L73](../../packages/treetime/src/partition/optimize/sparse.rs#L32-L73). Coefficients recomputed with each node's own Fitch sequence as the key equal the actual sparse coefficients in every case, so the stored key is not stale; the coefficient differences come from the fold. The dense-versus-sparse equivalence tests compare only results, log-likelihoods within 0.5 and branch lengths within 0.05 ([`packages/treetime/src/optimize/__tests__/test_dense_sparse_equivalence/test_dense_sparse_equivalence_bounds.rs#L68`](../../packages/treetime/src/optimize/__tests__/test_dense_sparse_equivalence/test_dense_sparse_equivalence_bounds.rs#L68), [`packages/treetime/src/optimize/__tests__/test_dense_sparse_equivalence/test_dense_sparse_equivalence_bounds.rs#L144`](../../packages/treetime/src/optimize/__tests__/test_dense_sparse_equivalence/test_dense_sparse_equivalence_bounds.rs#L144), [N-optimize-equivalence-bounds-undocumented.md](../issues/N-optimize-equivalence-bounds-undocumented.md)), so they do not see these differences.
 
 ### Node times
 
-The fold changes the sparse branch-length distributions of the time inference, and with it the node times: [H-timetree-sparse-dense-node-times-differ.md](H-timetree-sparse-dense-node-times-differ.md).
+The fold changes the sparse branch-length distributions of the time inference, and with it the node times: [H-timetree-sparse-dense-node-times-differ.md](../issues/H-timetree-sparse-dense-node-times-differ.md).
 
 ## Effect on a production build
 
@@ -151,21 +153,11 @@ On a public dataset, run `optimize` with a fixed topology in both representation
 ./dev/docker/run just r treetime optimize --representation=dense --tree=data/flu/h3n2/500/tree.nwk --alignment=data/flu/h3n2/500/aln.fasta.xz --no-collapse-short-branches --output-all=tmp/fold/dense
 ```
 
-## Fix direction
-
-The exact rule: the node's message to its parent enters the forward product under a fold rule that lets its explicit entries fold only when they equal the shared profile bit for bit, while the message from the parent keeps the threshold fold. The backward pass already applied the fold rule at the node with the references of all children, so the posterior of a node below the root then keeps the positions that the root keeps. Commit `7b4e0ba78` on branch `fix/sparse-posterior-below-root` implements it (not landed) and enables the ignored cases.
-
-The exact rule doubles the run time of the production mpox B.1 build: 552 s against 270 s, one thread, both runs under the same concurrent load; on a quiet build host (load 0.5 at the start, 7.9 at the end), the approximate fold of commit `204b81185` takes 260.6 s, against 230.6 s for commit `2d813264e`. In one forward pass, the explicit posterior entries grow from 15.3k to 5.02M and the outside-message entries from 5.05M to 33.0M, although only 62k and 636k of them are bit-distinct. [kb/proposals/sparse-shared-profiles-for-sites-without-data.md](../proposals/sparse-shared-profiles-for-sites-without-data.md) describes a sharing mechanism that removes these copies without a tolerance.
-
-### Decision
-
-`rust` keeps the threshold fold below the root. The exact rule with single-site entries stays unlanded on branch `fix/sparse-posterior-below-root` as the reference for the fix, because it doubles the run time of the production build. The fix is the class-keyed shared profiles of [kb/proposals/sparse-shared-profiles-for-sites-without-data.md](../proposals/sparse-shared-profiles-for-sites-without-data.md), which make sparse exact without the copies of the exact rule; the ignored below-root cases of `test_root_polytomy.rs` validate it.
-
 ## Related issues
 
-- [H-ancestral-sparse-dense-internal-residues-diverge.md](H-ancestral-sparse-dense-internal-residues-diverge.md): the internal-node residues that differ between the representations, caused by this fold
-- [H-timetree-sparse-dense-node-times-differ.md](H-timetree-sparse-dense-node-times-differ.md): the node times that differ between the representations, mainly caused by this fold
-- [M-sparse-dense-likelihood-residual-without-missing-data.md](M-sparse-dense-likelihood-residual-without-missing-data.md): a likelihood difference without missing data, where substitution sites fold below the root
+- [H-ancestral-sparse-dense-internal-residues-diverge.md](../issues/H-ancestral-sparse-dense-internal-residues-diverge.md): the internal-node residues that differ between the representations, caused by this fold
+- [H-timetree-sparse-dense-node-times-differ.md](../issues/H-timetree-sparse-dense-node-times-differ.md): the node times that differ between the representations, mainly caused by this fold
+- [M-sparse-dense-likelihood-residual-without-missing-data.md](../issues/M-sparse-dense-likelihood-residual-without-missing-data.md): a likelihood difference without missing data, where substitution sites fold below the root
 
 ## Glossary
 

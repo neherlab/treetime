@@ -25,7 +25,7 @@ Explicit cavity profiles whose probability for the stored state exceeds $1 - 10^
 | `Ebola20` |                   40,618 |      40,244 (99.1%) |      19,600 (48.3%) |       10,064 (24.8%) |                 24,237 |
 | `RsvA20`  |                   56,973 |      22,601 (39.7%) |         318 (0.56%) |                    0 |                 16,083 |
 
-With the forward pass folding only bit-equal profiles (the exact posterior of [M-sparse-non-root-posterior-folds-sites-where-a-child-disagrees.md](M-sparse-non-root-posterior-folds-sites-where-a-child-disagrees.md)), the cutoff $1 - 10^{-6}$ selects 1,435, 6,038, 68,197, and 35,826 profiles. Their cavities and coefficients differ from dense by at most 3.4e-21 and 5.2e-16. Replacing them by the fixed row raises the largest coefficient difference against dense to 8.73e-7.
+With the forward pass folding only bit-equal profiles (the exact posterior of [kb/reports/sparse-posterior-threshold.md](../reports/sparse-posterior-threshold.md)), the cutoff $1 - 10^{-6}$ selects 1,435, 6,038, 68,197, and 35,826 profiles. Their cavities and coefficients differ from dense by at most 3.4e-21 and 5.2e-16. Replacing them by the fixed row raises the largest coefficient difference against dense to 8.73e-7.
 
 ### Counterexample to a threshold
 

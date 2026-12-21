@@ -305,33 +305,12 @@ fn compute_msg_to_child(
     }
   }
   let mut partial = Vec::new();
-  // A posterior group can span different child factors, including missing
-  // intervals. Divide only after refining both layouts and excluding no-data sites.
   let messages = [&parent.profile, child_dis];
   for spec in group_specs(&messages, &[&[], &[]], None, missing_in_child) {
     let start = spec.ranges[0].0;
     let counts = parent_sequence.count_states(alphabet, &spec.ranges, &listed);
+    let posterior = parent.profile.fixed_profiles_at(start);
     let child_fixed = child_dis.fixed_profiles_at(start);
-    let Some(index) = parent.profile.group_at(start) else {
-      // A child group folded into the default posterior still affects normalization.
-      for (state, &count) in alphabet.canonical().zip(&counts) {
-        let (Some(posterior), Some(partial), Some(default)) = (
-          parent.profile.fixed.get(state),
-          child_fixed.get(state),
-          child_dis.fixed.get(state),
-        ) else {
-          continue;
-        };
-        let ratio: f64 = izip!(&posterior.dis, &partial.dis, &default.dis)
-          .map(|(&p, &g, &d)| if d > 0.0 { p * g / d } else { 0.0 })
-          .sum();
-        if count > 0 && ratio > 0.0 {
-          delta_ll += LogLh::new(-count.to_f64_exact() * ratio.ln());
-        }
-      }
-      continue;
-    };
-    let group = &parent.profile.partial[index];
     let mut fixed = FixedProfiles::default();
     for (state, &count) in alphabet.canonical().zip(&counts) {
       let (Some(numerator), Some(divisor)) = (posterior.get(state), child_fixed.get(state)) else {
@@ -413,8 +392,6 @@ pub(super) fn outside_at_missing(parent: &SparseNodeState, ranges: &[(usize, usi
   }
 }
 
-// Insertions carry the child's resolved letters, deletions the parent's.
-// Sparse corrections leave the original parsimony events available for inference.
 fn resolve_indels(
   indels: &[InDel],
   parent: &SparseNodeState,

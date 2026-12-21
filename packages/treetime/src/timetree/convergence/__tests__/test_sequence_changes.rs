@@ -5,12 +5,13 @@ mod tests {
   use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{GtrModel, JC69Params};
   use crate::partition::create::{Representation, build_marginal_partition};
+  use crate::partition::history::History;
   use crate::partition::rate_rule::RateRule;
   use crate::partition::set::PartitionSet;
   use crate::progress::NoopProgress;
   use crate::seq::overlay::SeqOverlay;
   use crate::test_utils::jc69_input_branch_model;
-  use crate::test_utils::leaf_seq_inputs;
+  use crate::test_utils::{leaf_seq_inputs, make_nonuniform_gtr, run_sparse_marginal_with_newick};
   use crate::timetree::branch_model::BranchModel;
   use crate::timetree::convergence::sequence_changes::{
     AncestralStateSnapshot, capture_ancestral_states, count_sequence_changes,
@@ -20,6 +21,7 @@ mod tests {
   use itertools::Itertools;
   use treetime_graph::key_map::NodeMap;
   use treetime_graph::keymap;
+  use treetime_graph::schedule::GraphSchedule;
 
   use pretty_assertions::assert_eq;
   use std::collections::BTreeSet;
@@ -137,6 +139,30 @@ mod tests {
       .filter(|node| !node.is_leaf())
       .map(|node| (node.key(), shared.clone()))
       .collect();
+    assert_eq!(expected, helpers::materialize(&actual));
+    Ok(())
+  }
+
+  #[test]
+  fn test_capture_ancestral_states_of_sparse_partition_is_the_emitted_history() -> Result<(), Report> {
+    let tree = "(((A:0.01,B:0.01)X:10,C:0.001)Y:0.001,D:0.001)R;";
+    let data = ">A\nNNR-N\n>B\nNNGNN\n>C\nACGAN\n>D\nACGAN\n";
+    let graph = nwk_read(tree.as_bytes())?.graph;
+    let schedule = GraphSchedule::new(&graph)?;
+    let (_, sparse) = run_sparse_marginal_with_newick(tree, data, &make_nonuniform_gtr()?)?;
+    let expected: NodeMap<Seq> = graph
+      .get_internal_nodes()
+      .map(|node| {
+        Ok((
+          node.key(),
+          History::Marginal(&sparse).sequence(&schedule, node.key(), true)?,
+        ))
+      })
+      .collect::<Result<_, Report>>()?;
+
+    let branch_model = BranchModel::Marginal(PartitionSet::Sparse(vec![sparse]));
+    let actual = helpers::single_partition(capture_ancestral_states(&graph, &branch_model)?);
+
     assert_eq!(expected, helpers::materialize(&actual));
     Ok(())
   }

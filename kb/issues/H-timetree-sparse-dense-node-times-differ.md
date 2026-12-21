@@ -1,6 +1,6 @@
 # Sparse and dense marginal timetree runs give different node times
 
-The marginal time inference gives different node times in dense and in sparse mode for the same tree, alignment, clock rate, and indel policy. With JC69 and no per-site rates, the two modes compute the same branch-length likelihood and should give the same node times. The main cause is the forward fold of non-root posteriors ([M-sparse-non-root-posterior-folds-sites-where-a-child-disagrees.md](M-sparse-non-root-posterior-folds-sites-where-a-child-disagrees.md)); two smaller residuals remain without a known cause.
+The marginal time inference gives different node times in dense and in sparse mode for the same tree, alignment, clock rate, and indel policy. With JC69 and no per-site rates, the two modes compute the same branch-length likelihood and should give the same node times. The main cause is the forward fold of non-root posteriors ([kb/reports/sparse-posterior-threshold.md](../reports/sparse-posterior-threshold.md)); two smaller residuals remain without a known cause.
 
 `test_gm_runner_marginal_sparse_dense_consistency` [`packages/treetime/src/timetree/inference/__tests__/test_gm_runner/test_gm_runner_marginal_sparse.rs#L9-L25`](../../packages/treetime/src/timetree/inference/__tests__/test_gm_runner/test_gm_runner_marginal_sparse.rs#L9-L25) runs v1 dense and v1 sparse on the same inputs and compares their node times. It holds only the `flu_h3n2_20` case, at `epsilon = 1e-2`.
 
@@ -95,11 +95,11 @@ At those commits, the time passes read the two modes only through their branch-l
 
 ## Fix direction
 
-Fix the forward fold ([M-sparse-non-root-posterior-folds-sites-where-a-child-disagrees.md](M-sparse-non-root-posterior-folds-sites-where-a-child-disagrees.md)), then find the cause of the two residuals. Validation: the node times of the table above agree between the modes, and `test_gm_runner_marginal_sparse_dense_consistency` holds the other fixture datasets.
+Fix the forward fold ([kb/reports/sparse-posterior-threshold.md](../reports/sparse-posterior-threshold.md)), then find the cause of the two residuals. Validation: the node times of the table above agree between the modes, and `test_gm_runner_marginal_sparse_dense_consistency` holds the other fixture datasets.
 
 ## Related issues
 
 The sparse backend is the default of every run ([N-representation-infer-dense-stub.md](N-representation-infer-dense-stub.md)), and the dense backend is its independent oracle.
 
-- [M-sparse-non-root-posterior-folds-sites-where-a-child-disagrees.md](M-sparse-non-root-posterior-folds-sites-where-a-child-disagrees.md): the forward fold that causes the main part of this issue
+- [kb/reports/sparse-posterior-threshold.md](../reports/sparse-posterior-threshold.md): the forward fold that causes the main part of this issue
 - [H-ancestral-sparse-dense-internal-residues-diverge.md](H-ancestral-sparse-dense-internal-residues-diverge.md): the same fold changes the reconstructed internal residues

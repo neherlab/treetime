@@ -1,5 +1,5 @@
 use crate::alphabet::alphabet::Alphabet;
-use crate::partition::history::EdgeEdits;
+use crate::partition::history::{DeletedStates, EdgeEdits};
 use crate::partition::marginal::posterior_states::AmbiguityThreshold;
 use crate::partition::marginal::sample::{Resolve, resolve_profile};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
@@ -8,14 +8,13 @@ use crate::partition::storage::sparse::{
   FixedProfiles, SparseEdgeForward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
 };
 use crate::seq::mutation::Sub;
-use crate::seq::overlay::SeqOverlay;
 use crate::seq::sink::AmbiguousSites;
 use eyre::Report;
 use itertools::Itertools;
 use ndarray::{Array1, Array2, aview1};
 use std::collections::BTreeMap;
-use std::sync::Arc;
 use treetime_primitives::{AsciiChar, Seq};
+use treetime_utils::interval::range::range_contains;
 
 pub(crate) fn parsimony_seq(
   mut seq: Seq,
@@ -34,8 +33,6 @@ pub(crate) fn mark_unknown(mut seq: Seq, node_obs: &SparseNodeObs, alphabet: &Al
   seq
 }
 
-/// A fixed profile shares a reference label, which need not be its mode.
-/// The usual identity mapping needs no traversal of the underlying sequence.
 pub(crate) fn fixed_map_changes(
   node: &SparseNodeState,
   sequence: &dyn NodeSeq,
@@ -72,13 +69,6 @@ pub(crate) fn fixed_map_changes(
 
 pub(crate) fn map_seq(node: &SparseNodeState, sequence: &Seq, alphabet: &Alphabet) -> Seq {
   map_seq_sampled(node, sequence, alphabet, &mut Resolve::Argmax)
-}
-
-pub(crate) fn map_seq_overlay(node: &SparseNodeState, sequence: &Arc<Seq>, alphabet: &Alphabet) -> SeqOverlay {
-  let overrides = variable_states(node, sequence, alphabet, &mut Resolve::Argmax)
-    .merge_by(node.map_changes.iter().map(|s| (s.pos(), s.qry())), |a, b| a.0 < b.0)
-    .collect();
-  SeqOverlay::new(Arc::clone(sequence), overrides)
 }
 
 pub(crate) fn map_seq_sampled(
@@ -172,19 +162,18 @@ pub(crate) fn internal_ambiguity(
   sites
 }
 
-/// Only needed for explicit posterior queries. At unknown sites the subtree
-/// contributes no evidence, so propagate the parent's posterior directly.
 pub(crate) struct LeafPosterior<'a> {
   pub(crate) edge: &'a SparseEdgeForward,
   pub(crate) parent: &'a SparseNodeState,
-  pub(crate) parent_sequence: &'a Seq,
+  pub(crate) parent_states: DeletedStates,
+  pub(crate) unobserved: &'a [(usize, usize)],
   pub(crate) transition: Array2<f64>,
   pub(crate) alphabet: &'a Alphabet,
 }
 
 impl LeafPosterior<'_> {
   pub(crate) fn at(&self, observed: AsciiChar, pos: usize) -> Option<Array1<f64>> {
-    let state = self.parent_sequence[pos];
+    let state = self.parent_states.states[pos];
     let message = &self.edge.msg_to_child;
     let distribution = if observed == self.alphabet.unknown() {
       self.parent.posterior_at(pos, state)?.dis
@@ -209,6 +198,7 @@ impl LeafPosterior<'_> {
       .unknown
       .iter()
       .flat_map(|&(start, end)| start..end)
+      .filter(|&pos| !self.inherits_gap(pos))
       .map(|pos| (pos, self.alphabet.unknown()));
     unknown
       .chain(obs.fitch.ambiguous_calls(self.alphabet))
@@ -219,5 +209,10 @@ impl LeafPosterior<'_> {
           .map(|code| (pos, code))
       })
       .collect()
+  }
+
+  fn inherits_gap(&self, pos: usize) -> bool {
+    range_contains(&self.parent_states.deleted, pos)
+      || (self.alphabet.is_gap(self.parent_states.states[pos]) && !range_contains(self.unobserved, pos))
   }
 }

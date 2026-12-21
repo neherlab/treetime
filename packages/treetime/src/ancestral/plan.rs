@@ -22,10 +22,14 @@ use crate::seq::alignment::NodeSeqInput;
 use eyre::Report;
 use itertools::{Itertools, izip};
 use rand::Rng;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
+use treetime_graph::node::GraphNodeKey;
+use treetime_graph::schedule::GraphSchedule;
 use treetime_graph::scope::{EdgeScopes, Inheritance};
+use treetime_primitives::Seq;
 use treetime_utils::{make_internal_report, make_report};
 
 const ANCESTRAL_RATE_RULE: RateRule = RateRule::Estimated;
@@ -294,16 +298,15 @@ fn reconstruct_fitch(
   stages: &dyn StageSink,
 ) -> Result<Vec<AncestralPartition>, Report> {
   checkpoint(cancel, stages, "Fitch parsimony", 0.3)?;
-  let schedule = treetime_graph::schedule::GraphSchedule::new(graph)?;
+  let schedule = GraphSchedule::new(graph)?;
   inputs
     .into_iter()
     .map(|(inheritance, alphabet, node_inputs)| {
       let mut partition = create_inherited_fitch_partition(graph, inheritance, alphabet, node_inputs, cancel)?;
-      let root = partition.inheritance.root(&schedule)?;
-      // The Fitch pass needs scratch sequences. Only the root survives into output.
+      let roots: BTreeSet<GraphNodeKey> = partition.inheritance.roots(&schedule).collect();
       for (key, node) in &mut partition.nodes {
-        if key != root {
-          node.seq.sequence = treetime_primitives::Seq::default();
+        if !roots.contains(&key) {
+          node.seq.sequence = Seq::default();
         }
       }
       Ok(AncestralPartition::Fitch { partition, impute })

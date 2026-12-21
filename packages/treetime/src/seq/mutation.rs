@@ -199,8 +199,6 @@ pub(crate) fn combine_edge_mutations(
   reported_mutations(subs, indels, track, None)
 }
 
-/// Pack consecutive calls to the unknown symbol only on terminal edges.
-/// Each parent letter is needed for output, but the track and positions are shared.
 pub(crate) fn reported_mutations(
   subs: Vec<Sub>,
   indels: &[InDel],
@@ -214,8 +212,6 @@ pub(crate) fn reported_mutations(
   output.finish(indels)
 }
 
-/// Accept substitutions in position order so the sparse traversal never has to
-/// buffer one substitution per missing site.
 pub(crate) struct EdgeCalls<'a> {
   track: &'a MutationTrack,
   leaf_unknown: Option<AsciiChar>,
@@ -254,8 +250,6 @@ impl<'a> EdgeCalls<'a> {
     self.calls.push(Mutation::substitution(self.track.clone(), sub));
   }
 
-  /// Pack a maximal missing interval directly, splitting at unchanged
-  /// positions and gaps in the parent. A singleton stays a substitution.
   pub(crate) fn push_unknown(&mut self, mut start: usize, parents: &[AsciiChar], alphabet: &Alphabet) {
     let unknown = alphabet.unknown();
     let report = |c: AsciiChar| c != unknown && !alphabet.is_gap(c);
@@ -346,7 +340,6 @@ pub enum MutationEvent {
   Deletion(AlignedMutation),
 }
 
-/// Consecutive unknown observations on a leaf, stored in alignment order.
 #[derive(Clone, Debug, Ord, PartialOrd, Eq, PartialEq)]
 pub struct UnknownRun {
   start: usize,
@@ -355,7 +348,6 @@ pub struct UnknownRun {
 }
 
 impl MutationEvent {
-  /// Expand a terminal unknown run only for consumers that need individual calls.
   pub fn substitutions(&self) -> impl Iterator<Item = Sub> + '_ {
     let (single, run) = match self {
       Self::Substitution(sub) => (Some(sub.clone()), None),

@@ -5,7 +5,7 @@ mod tests {
   use eyre::Report;
   use helpers::{
     ALL_N, CLADE_GAP_RUN, CLADE_N_RUN, CLEAN, Case, GAP_RUN, GAPPED_ANCESTOR, GAPPED_ROOT, MissingDataTree,
-    N_AT_SIBLING_SUB, N_RUN, OVERLAP_AT_START, OVERLAP_INSIDE, SINGLE_N,
+    N_AT_SIBLING_SUB, N_RUN, N_UNDER_DELETION, OVERLAP_AT_START, OVERLAP_INSIDE, SINGLE_N,
   };
   use pretty_assertions::assert_eq;
   use rstest::rstest;
@@ -118,6 +118,7 @@ mod tests {
   #[case::clade_n_run(      CLADE_N_RUN)]
   #[case::single_n(         SINGLE_N)]
   #[case::n_at_sibling_sub( N_AT_SIBLING_SUB)]
+  #[case::n_under_deletion( N_UNDER_DELETION)]
   #[trace]
   fn test_missing_data_sparse_leaf_posteriors_at_n_sites_match_dense(#[case] case: Case) -> Result<(), Report> {
     let dense = MissingDataTree::new(case, Representation::Dense)?;
@@ -184,6 +185,9 @@ mod tests {
     pub(super) const SINGLE_N:         Case = Case::five_tips(&["ACGTACGTANGTACGTACGT", "ACGTACGTACGTACGTACAA", "ACGAACGTACGTTCGTACGT", "ACGAACGTACCTTCGTACGT", "ACGAACGTACGTTCGTACGC"]);
     #[rustfmt::skip]
     pub(super) const N_AT_SIBLING_SUB: Case = Case::five_tips(&["ACGTACGTACGTACGTACNT", "ACGTACGTACGTACGTACAA", "ACGAACGTACGTTCGTACGT", "ACGAACGTACCTTCGTACGT", "ACGAACGTACGTTCGTACGC"]);
+
+    #[rustfmt::skip]
+    pub(super) const N_UNDER_DELETION: Case = Case::five_tips(&["ANA", "A-A", "AAA", "AAA", "AAA"]);
 
     fn gtr() -> Result<GTR, Report> {
       jc69(JC69Params::default())
@@ -389,8 +393,7 @@ mod tests {
                   .node_parent(key)?
                   .ok_or_else(|| make_report!("leaf {name} has no parent"))?;
                 let schedule = GraphSchedule::new(&self.graph)?;
-                let parent_sequence = fitch_sequence(&sparse.partition, &schedule, parent_key)?;
-                let down = sparse.leaf_posterior(parent_key, edge_key, &parent_sequence);
+                let down = sparse.leaf_posterior(&schedule, parent_key, edge_key)?;
                 fitch_sequence(&sparse.partition, &schedule, key)?
                   .iter()
                   .positions(|&c| c == unknown)

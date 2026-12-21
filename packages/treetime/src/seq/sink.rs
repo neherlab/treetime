@@ -52,8 +52,6 @@ impl<'a> SeqStream<'a> {
 }
 
 pub trait SeqSink {
-  /// Some consumers retain hidden tips to construct other outputs. Preserve
-  /// those callbacks unless a sink explicitly opts out for this track.
   fn needs_unemitted(&self, _track: SeqTrack<'_>) -> bool {
     true
   }

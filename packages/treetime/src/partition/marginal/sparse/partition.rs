@@ -4,7 +4,7 @@ use crate::gtr::gtr::GTR;
 use crate::partition::marginal::sample::{Resolve, SampleMode};
 use crate::partition::marginal::sequences::sample_internal_sequences;
 use crate::partition::marginal::shared::update::{MarginalBackward, MarginalEdges, MarginalForward, MarginalPasses};
-use crate::partition::marginal::sparse::reconstruct::{map_seq, map_seq_overlay, map_seq_sampled};
+use crate::partition::marginal::sparse::reconstruct::{map_seq, map_seq_sampled};
 use crate::partition::marginal::sparse::sequences::fitch_sequence;
 use crate::partition::marginal::sparse::{backward, forward};
 use crate::partition::optimize::contribution::OptimizationContribution;
@@ -12,7 +12,6 @@ use crate::partition::storage::sparse::{
   SparseEdgeBackward, SparseEdgeForward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
 };
 use crate::seq::mutation::{Mutation, MutationTrack, Sub, combine_edge_mutations};
-use crate::seq::overlay::SeqOverlay;
 use crate::{make_error, make_internal_report};
 use eyre::Report;
 use std::collections::BTreeSet;
@@ -23,7 +22,7 @@ use treetime_graph::node::GraphNodeKey;
 use treetime_graph::reroot::EdgeMergeInfo;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_graph::scope::Inheritance;
-use treetime_primitives::{Seq, seq};
+use treetime_primitives::Seq;
 use treetime_utils::interval::range_union::range_union;
 
 #[derive(Clone, Debug)]
@@ -100,19 +99,6 @@ impl PartitionMarginalSparse {
 
   pub(crate) fn edge_indel_count(&self, edge_key: GraphEdgeKey) -> usize {
     self.obs_edges[&edge_key].indels.len()
-  }
-
-  pub(crate) fn extract_ancestral_sequence(
-    &self,
-    graph: &Graph,
-    node_states: &NodeMap<SparseNodeState>,
-    node_key: GraphNodeKey,
-  ) -> Result<SeqOverlay, Report> {
-    let Some(node) = node_states.get(node_key) else {
-      return Ok(SeqOverlay::from(seq![]));
-    };
-    let sequence = fitch_sequence(self, &GraphSchedule::new(graph)?, node_key)?;
-    Ok(map_seq_overlay(node, &sequence, &self.alphabet))
   }
 
   pub(crate) fn reconcile_topology(&mut self, graph: &Graph, merges: &[EdgeMergeInfo]) -> Result<(), Report> {

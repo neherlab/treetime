@@ -111,23 +111,18 @@ pub struct AlignmentSequences {
   pub root_sequence: Seq,
   pub edge_mutations: EdgeMap<Vec<Mutation>>,
   pub edge_mutation_counts: EdgeMap<usize>,
-  /// Present for deterministic sparse histories. Tips with no overlays are omitted.
   pub tip_observations: Option<NodeMap<TipObservations>>,
 }
 
-/// Zero-based alignment coordinates. Ranges are half-open.
 #[derive(Clone, Debug, Default)]
 pub struct TipObservations {
   pub unknown: Vec<(usize, usize)>,
   pub gaps: Vec<(usize, usize)>,
   pub ambiguous: AmbiguousSites,
-  /// Inferred changes replaced by an observed symbol in the reported calls.
   pub masked_substitutions: Vec<Sub>,
 }
 
 impl AlignmentSequences {
-  /// Recover the deterministic history independently of the reporting flags.
-  /// Dense and sampled results do not provide a separate inferred history.
   pub fn inferred_substitutions(
     &self,
     graph: &Graph,

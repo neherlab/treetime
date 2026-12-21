@@ -12,8 +12,6 @@ use treetime_utils::interval::range::range_contains;
 const TREE: &str = "(((A:0.01,B:0.01)X:10,C:0.001)Y:0.001,D:0.001)R;";
 const DATA: &str = ">A\nNNR-N\n>B\nNNGNN\n>C\nACGAN\n>D\nACGAN\n";
 
-// Test-only expansion. Compare only residues supported in the subtree so that
-// inherited calls across a long missing run cannot inflate the distance.
 fn fitch_distance(sparse: &SparseReconstruction, schedule: &GraphSchedule<'_>) -> Result<(usize, usize), Report> {
   let alphabet = &sparse.partition.alphabet;
   let history = History::Marginal(sparse);
@@ -117,9 +115,6 @@ fn test_resolved_history_missing_length_does_not_increase_explicit_sites() -> Re
 
 #[test]
 fn test_resolved_history_dense_oracle_with_parent_correction() -> Result<(), Report> {
-  // Site zero has a fixed Fitch A, but only a very distant A observation.
-  // Site one has close C evidence, and the long missing edge would otherwise
-  // move it towards equilibrium. Site two constrains A to a purine.
   let tree = "((A:0.01,B:0.01)X:10,C:0.001,D:0.001,E:8)R;";
   let data = ">A\nNNRAN\n>B\nNNGAN\n>C\nNCGAN\n>D\nNCGAN\n>E\nACGAN\n";
   let model = make_nonuniform_gtr()?;
@@ -238,6 +233,53 @@ fn test_resolved_history_fitch_replays_parent_before_restoring_observations() ->
       assert!(history.sequence(&schedule, key, false)?.as_str().starts_with("AC"));
     }
   }
+  Ok(())
+}
+
+#[test]
+fn test_resolved_history_missing_tip_inherits_a_parent_deletion() -> Result<(), Report> {
+  let tree = "((A:0.3,B:0.4)AB:0.2,(C:0.35,(D:0.25,E:0.3)DE:0.2)CDE:0.25)root;";
+  let data = ">A\nANA\n>B\nA-A\n>C\nAAA\n>D\nAAA\n>E\nAAA\n";
+  let parsed = nwk_read(tree.as_bytes())?;
+  let schedule = GraphSchedule::new(&parsed.graph)?;
+  let (_, sparse) = run_sparse_marginal_with_newick(tree, data, &make_nonuniform_gtr()?)?;
+  let history = History::Marginal(&sparse);
+  let parent = crate::test_utils::find_node_key_by_name(&parsed.graph, &parsed.names, "AB").expect("node exists");
+  let tip = crate::test_utils::find_node_key_by_name(&parsed.graph, &parsed.names, "A").expect("node exists");
+  assert_eq!("A-A", history.sequence(&schedule, parent, true)?.as_str());
+  assert_eq!("A-A", history.sequence(&schedule, tip, true)?.as_str());
+  Ok(())
+}
+
+#[rstest::rstest]
+#[case::observed(false, "-2R")]
+#[case::imputed(true, "-2A")]
+fn test_resolved_history_tip_insertion_carries_the_reported_letters(
+  #[case] impute: bool,
+  #[case] expected: &str,
+) -> Result<(), Report> {
+  use crate::cancel::NoopCancel;
+  use crate::partition::fitch::passes::create_fitch_partition;
+  use crate::seq::mutation::{PositionBase, mutation_strings};
+  use crate::test_utils::{NUC_ALPHABET, leaf_seq_inputs};
+  use treetime_io::fasta::fasta_read;
+  use treetime_primitives::AlignmentRecord;
+  let parsed = nwk_read(b"((A:0.1,B:0.1)X:0.1,C:0.1)R;".as_slice())?;
+  let graph = &parsed.graph;
+  let aln = fasta_read(b">A\nARA\n>B\nA-A\n>C\nA-A\n".as_slice(), &*NUC_ALPHABET)?
+    .into_iter()
+    .map(AlignmentRecord::from)
+    .collect();
+  let part = create_fitch_partition(
+    graph,
+    NUC_ALPHABET.clone(),
+    leaf_seq_inputs(graph, &parsed.names, aln),
+    &NoopCancel,
+  )?;
+  let result = History::Fitch(&part).stream(graph, impute, SeqTrack::Nuc(1), true, true, None)?;
+  let edge = crate::test_utils::find_edge_key(graph, &parsed.names, "X", "A").expect("edge exists");
+  let labels = mutation_strings(result.edge_mutations[&edge].iter().map(|m| &m.event), PositionBase::One)?;
+  assert_eq!(vec![expected], labels);
   Ok(())
 }
 

@@ -16,6 +16,7 @@ use eyre::Report;
 use itertools::{Itertools, izip};
 use ndarray::aview_mut1;
 use smallvec::smallvec;
+use std::iter;
 use std::sync::Arc;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
@@ -111,11 +112,18 @@ impl SparseBackwardPass<'_> {
           }],
         )
       },
-      (None, None) => (
-        msg_to_parent,
-        Outside::equilibrium(no_data, gtr.pi(), &partition.alphabet),
-        PerEdge::new(),
-      ),
+      (None, None) => {
+        let profile = if children.is_empty() {
+          self.singleton_root(key, obs, &msg_to_parent)?
+        } else {
+          msg_to_parent
+        };
+        (
+          profile,
+          Outside::equilibrium(no_data, gtr.pi(), &partition.alphabet),
+          PerEdge::new(),
+        )
+      },
       _ => {
         return Err(make_internal_report!(
           "Sparse marginal backward pass received an inconsistent parent edge at node {key}"
@@ -212,6 +220,27 @@ impl SparseBackwardPass<'_> {
         .then_some(self.gtr.pi()),
       &sequence,
       specs,
+    )
+  }
+
+  fn singleton_root(
+    &self,
+    key: GraphNodeKey,
+    obs: &SparseNodeObs,
+    leaf: &SparseSeqDistribution,
+  ) -> Result<SparseSeqDistribution, Report> {
+    let mut events = CandidateSiteEvents::with_capacity(1, leaf.variable.len());
+    for (pos, site) in &leaf.variable {
+      events.insert(*pos, SiteSlot::State, site.state);
+    }
+    combine_messages(
+      &obs.composition,
+      &[leaf],
+      &events.finish(),
+      &self.partition.alphabet,
+      Some(self.gtr.pi()),
+      &self.states.node(key),
+      iter::empty(),
     )
   }
 }
