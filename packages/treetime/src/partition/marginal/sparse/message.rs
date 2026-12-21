@@ -11,7 +11,7 @@ use crate::partition::storage::var_pos_map::VarPosMap;
 use crate::seq::composition::Composition;
 use eyre::Report;
 use indexmap::IndexMap;
-use itertools::{Either, Itertools, izip};
+use itertools::{Itertools, izip};
 use ndarray::linalg::general_mat_vec_mul;
 use ndarray::{Array1, Array2, ArrayViewMut1, aview_mut1, aview1};
 use smallvec::{SmallVec, smallvec};
@@ -253,9 +253,10 @@ pub(crate) fn group_specs<'a>(
   }
   events.sort_unstable();
   events.dedup();
+  let mut factor_budget = events.len();
   let mut events = events.into_iter().peekable();
   let mut active = BTreeMap::new();
-  let spans = std::iter::from_fn(move || {
+  let mut spans = std::iter::from_fn(move || {
     loop {
       let (start, index) = events.next()?;
       if index < messages.len() {
@@ -279,23 +280,26 @@ pub(crate) fn group_specs<'a>(
       });
     }
   });
-  if messages.len() >= 16 {
-    return Either::Left(spans);
-  }
   let mut grouped: IndexMap<_, Vec<(usize, usize)>> = IndexMap::new();
-  for span in spans {
+  for span in spans.by_ref() {
+    let cost = span.factors.len();
     let ranges = grouped.entry((span.factors, span.keep)).or_default();
+    if ranges.is_empty() {
+      factor_budget = factor_budget.saturating_sub(cost);
+    }
     let (start, end) = span.ranges[0];
     match ranges.last_mut() {
       Some(last) if last.1 == start => last.1 = end,
       _ => ranges.push((start, end)),
     }
+    if factor_budget == 0 {
+      break;
+    }
   }
-  Either::Right(
-    grouped
-      .into_iter()
-      .map(|((factors, keep), ranges)| GroupSpec { ranges, factors, keep }),
-  )
+  grouped
+    .into_iter()
+    .map(|((factors, keep), ranges)| GroupSpec { ranges, factors, keep })
+    .chain(spans)
 }
 
 pub(crate) fn propagate_raw(exp_qt: &Array2<f64>, seq_dis: &SparseSeqDistribution) -> SparseSeqDistribution {
