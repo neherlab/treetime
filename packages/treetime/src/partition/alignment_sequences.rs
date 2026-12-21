@@ -5,18 +5,19 @@ use crate::partition::history::{History, stream_preorder};
 use crate::partition::marginal::posterior_states::AmbiguityThreshold;
 use crate::partition::marginal::reconstruction::ReconstructionRef;
 use crate::partition::result::AlignmentSequences;
-use crate::seq::indel::InDel;
-use crate::seq::mutation::{EdgeCalls, MutationTrack, SequenceMutations, Sub, emit_sequences};
+use crate::seq::indel::{InDel, InDelKind};
+use crate::seq::mutation::{EdgeCalls, MutationEvent, MutationTrack, SequenceMutations, Sub, emit_sequences};
 use crate::seq::sink::{AmbiguousSites, SeqStream, SeqTrack};
 use eyre::Report;
 use itertools::Itertools;
+use std::collections::BTreeMap;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_graph::scope::Inheritance;
 use treetime_primitives::{AsciiChar, Seq};
-use treetime_utils::make_internal_report;
+use treetime_utils::{make_internal_error, make_internal_report};
 
 pub(crate) fn stream_alignment_sequences<P: PartitionSequences>(
   graph: &Graph,
@@ -39,17 +40,7 @@ pub(crate) fn stream_alignment_sequences<P: PartitionSequences>(
     .iter()
     .map(PartitionSequences::history)
     .collect::<Option<Vec<_>>>();
-  let finish = |mutations| {
-    let mut result = AlignmentSequences::new(mutations, alphabet)?;
-    if let Some(histories) = histories.as_deref() {
-      result.tip_observations = Some(crate::partition::history::tip_observations(
-        graph,
-        &group.layout,
-        histories,
-      )?);
-    }
-    Ok::<_, Report>(result)
-  };
+  let finish = |mutations| AlignmentSequences::new(mutations, alphabet);
   if group.layout.is_whole() {
     let mutations = partitions[0].stream_sequences(graph, track, include_leaves, report_unknown, sink)?;
     return finish(mutations).map_err(OperationError::InferenceFailed);
@@ -137,6 +128,7 @@ pub(crate) fn assemble_sequence_mutations(
     .edge_mutations
     .keys()
     .map(|edge_key| -> Result<_, Report> {
+      let mut indels = Vec::with_capacity(mutations.len());
       let streams = mutations
         .iter()
         .enumerate()
@@ -145,6 +137,29 @@ pub(crate) fn assemble_sequence_mutations(
             .edge_mutations
             .get(edge_key)
             .ok_or_else(|| make_internal_report!("A partition has no mutations on edge {edge_key}"))?;
+          let mut pieces = edge_indels(member, edge_key);
+          let reported: BTreeMap<_, _> = calls
+            .iter()
+            .filter_map(|call| match &call.event {
+              MutationEvent::Insertion(segment) => Some(((InDelKind::Insertion, segment.range), segment)),
+              MutationEvent::Deletion(segment) => Some(((InDelKind::Deletion, segment.range), segment)),
+              MutationEvent::Substitution(_) | MutationEvent::UnknownRun(_) => None,
+            })
+            .collect();
+          if reported.len() != pieces.len() {
+            return make_internal_error!(
+              "A partition reports {} indels on edge {edge_key}, but the edge holds {}",
+              reported.len(),
+              pieces.len()
+            );
+          }
+          for piece in &mut pieces {
+            let segment = reported.get(&(piece.kind, piece.range)).ok_or_else(|| {
+              make_internal_report!("A partition reports no output for indel {piece} on edge {edge_key}")
+            })?;
+            piece.seq.clone_from(&segment.sequence);
+          }
+          indels.push(pieces);
           Ok(
             calls
               .iter()
@@ -153,9 +168,6 @@ pub(crate) fn assemble_sequence_mutations(
           )
         })
         .collect::<Result<Vec<_>, Report>>()?;
-      let indels = (0..mutations.len())
-        .map(|member| edge_indels(member, edge_key))
-        .collect_vec();
       let unknown = match leaf_calls {
         Some((graph, unknown)) if graph.is_leaf(graph.edge_endpoints(edge_key)?.1) => Some(unknown),
         _ => None,

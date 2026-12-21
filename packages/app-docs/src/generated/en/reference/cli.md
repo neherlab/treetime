@@ -326,13 +326,13 @@ treetime timetree --config timetree.yaml -O results
   Possible values: `only-terminal`, `all`, `none`
 
 * `--include-leaves` — Emit reconstructed leaf (tip) sequences in addition to internal nodes
-* `--reconstruct-tip-states` — Same as `--include-leaves --impute-missing-data`: emit tip sequences with ambiguous and unknown states resolved to the most likely inferred state
+* `--reconstruct-tip-states` — Enable both `--include-leaves` and `--impute-missing-data` to emit reconstructed tips
 * `--report-ambiguous` — Include branch mutations from or to the fully ambiguous state (`N` for nucleotides, `X` for amino acids).
 
    By default these mutations are omitted from the branch mutations of the Newick and Nexus annotations, the Auspice JSON, and the `muts` and `aa_muts` lists of augur node data. Other ambiguity codes, such as `K` or `R`, are always reported. The flag does not affect the MAT outputs, which store `N` as missing data and never contain these mutations.
-* `--impute-missing-data` — Resolve ambiguous and unknown tip states (`N` and IUPAC codes such as `R`) to the most likely inferred state.
+* `--impute-missing-data` — Resolve ambiguous and unknown tip states. Gaps of the input stay gaps.
 
-   Gaps are left as deletions, because they are inferred structure, not missing data. Changes that involve ambiguous characters on terminal branches then disappear from the branch mutations. Only defined for marginal reconstruction; a no-op with a warning under `--method-anc=parsimony`.
+   Parsimony uses the chosen Fitch state for an ambiguous call, sparse marginal reconstruction the most likely compatible state. Where a tip has no data, both copy the state of its parent, also a gap. Dense marginal reconstruction calls the most likely state of the tip posterior at every ambiguous or unknown site, so it writes no gap there.
 * `-O`, `--output-all <DIR>` — Folder that receives the default outputs of the command
 
    Writes the default outputs of the command as `<dir>/<command>.<ext>`. `--output-selection` restricts the outputs that the folder receives. The per-file flags (`--output-*`) override or supplement the files of the folder.
@@ -416,7 +416,7 @@ treetime timetree --config timetree.yaml -O results
 
    The value is a difference of probabilities from 0 to 1. With 0, the report names only the states that tie with the most likely state. RAxML-NG uses 0.5 divided by the number of states, for example 0.125 for nucleotides. The report is off when the value is not set.
 
-   The reconstructed FASTA writes a position with more than one reported state as the IUPAC code of these states, or `N` for all four nucleotides. Internal nodes have a report at every position, leaves only at the positions that `--impute-missing-data` imputes.
+   The reconstructed FASTA writes a position with more than one reported state as the IUPAC code of these states, or `N` for all four nucleotides. Internal nodes have a report at every position, leaves only at the positions that `--impute-missing-data` imputes. The sparse representation copies the parent state at a site where every descendant tip has `N` or a gap, but the report there reads the posterior of the node. On a long branch this posterior approaches the equilibrium frequencies, so the code can exclude the copied state.
 * `--ambiguity-outputs <AMBIGUITY_OUTPUTS>` — List of the outputs that carry the ambiguity report.
 
    Without this list, every output of the run that can carry the report carries it. Requires `--ambiguity-threshold`.
@@ -648,6 +648,8 @@ treetime ancestral -t tree.nwk -a '{path: aln.fasta.xz, annotation: genome.gff3}
 
    'argmax': most likely state at every node (deterministic, default). 'root': sample from the posterior at the root only, argmax elsewhere (as augur's `sample_from_profile='root'`). 'all': sample from the posterior at every node.
 
+   The sparse representation (`--representation`) applies these rules only at sites where a node has descendants with data. At a site where no descendant has data, the node copies the state of its parent, also when that state was drawn or is a gap. The dense representation applies the rules at every site.
+
    Only affects marginal reconstruction (`--method-anc=marginal`). Use `--seed` for reproducible draws.
 
   Default value: `argmax`
@@ -710,7 +712,12 @@ treetime ancestral -t tree.nwk -a '{path: aln.fasta.xz, annotation: genome.gff3}
 
 * `--output-node-data <FILE>` — Path to output augur-compatible node data JSON.
 
-   Contains per-node nucleotide mutations, reconstructed sequences, the alignment mask, genome annotations, and the reference (root) sequence. The output is compatible with augur export v2 --node-data for Nextstrain pipeline integration.
+   The compact file contains branch mutations (`muts`), the alignment mask, genome annotations, and the root sequence (`reference`). Use it with `augur export v2 --node-data`. Add `--node-data-sequences` for `augur translate`.
+* `--node-data-sequences` — Include the reconstructed sequence of every node in the augur node data JSON (`--output-node-data`).
+
+   `augur translate` reads every node sequence. `augur clades` needs the root node sequence to match clades defined by root states. The root reference and branch mutations alone can miss masked sites, unknown tip calls and ambiguity codes.
+
+   This option keeps all node sequences in memory until the file is written. To stream them as FASTA instead, use `--output-sequences`.
 * `--output-model <FILE>` — Path to output the fitted substitution models as JSON
 * `--output-sequences <FILE>` — Path to output the nucleotide sequences of the nodes as FASTA.
 
@@ -722,7 +729,7 @@ treetime ancestral -t tree.nwk -a '{path: aln.fasta.xz, annotation: genome.gff3}
 
    The value is a difference of probabilities from 0 to 1. With 0, the report names only the states that tie with the most likely state. RAxML-NG uses 0.5 divided by the number of states, for example 0.125 for nucleotides. The report is off when the value is not set.
 
-   A sequence output writes a position with more than one reported state as the ambiguity code of these states: an IUPAC code for nucleotides, `B`, `Z`, or `J` for amino acids, otherwise `N` or `X`. Internal nodes have a report at every position, leaves only at the positions that `--impute-missing-data` imputes. Nodes whose sequence `--sample-from-profile` draws have no report. The setting applies only when a marginal reconstruction runs (`--method-anc marginal`, or the amino-acid reconstruction of `--translations`), because Fitch parsimony computes no posterior.
+   A sequence output writes a position with more than one reported state as the ambiguity code of these states: an IUPAC code for nucleotides, `B`, `Z`, or `J` for amino acids, otherwise `N` or `X`. Internal nodes have a report at every position, leaves only at the positions that `--impute-missing-data` imputes. Nodes whose sequence `--sample-from-profile` draws have no report. The setting applies only when a marginal reconstruction runs (`--method-anc marginal`, or the amino-acid reconstruction of `--translations`), because Fitch parsimony computes no posterior. The sparse representation copies the parent state at a site where every descendant tip has `N` or a gap, but the report there reads the posterior of the node. On a long branch this posterior approaches the equilibrium frequencies, so the code can exclude the copied state.
 * `--ambiguity-outputs <AMBIGUITY_OUTPUTS>` — List of the outputs that carry the ambiguity report.
 
    Without this list, every output of the run that can carry the report carries it. Requires `--ambiguity-threshold`.
@@ -733,7 +740,7 @@ treetime ancestral -t tree.nwk -a '{path: aln.fasta.xz, annotation: genome.gff3}
   - `translations`:
     Reconstructed amino-acid FASTA of each CDS
   - `node-data`:
-    Node sequences in the augur node data
+    Node sequences in the augur node data, with `--node-data-sequences`
 
 * `--topology-order <TOPOLOGY_ORDER>` — Canonical topology ordering preset
 
@@ -781,10 +788,10 @@ treetime ancestral -t tree.nwk -a '{path: aln.fasta.xz, annotation: genome.gff3}
 
    TreeTime builds the tree with the method of `--tree-builder` from the sequences of `--alignment`, joined by sample name when there are several alignment files, as `treetime build` does, and keeps the root that the method returns and the branch lengths that the method estimates. The seed of `--seed` also drives the build.
 * `--include-leaves` — Emit reconstructed leaf (tip) sequences in addition to internal nodes
-* `--impute-missing-data` — Resolve ambiguous and unknown tip states (`N` and IUPAC codes such as `R`) to the most likely inferred state.
+* `--impute-missing-data` — Resolve ambiguous and unknown tip states. Gaps of the input stay gaps.
 
-   Gaps are left as deletions, because they are inferred structure, not missing data. Changes that involve ambiguous characters on terminal branches then disappear from the branch mutations. Only defined for marginal reconstruction; a no-op with a warning under `--method-anc=parsimony`.
-* `--reconstruct-tip-states` — Same as `--include-leaves --impute-missing-data`: emit tip sequences with ambiguous and unknown states resolved to the most likely inferred state
+   Parsimony uses the chosen Fitch state for an ambiguous call, sparse marginal reconstruction the most likely compatible state. Where a tip has no data, both copy the state of its parent, also a gap. Dense marginal reconstruction calls the most likely state of the tip posterior at every ambiguous or unknown site, so it writes no gap there.
+* `--reconstruct-tip-states` — Enable both `--include-leaves` and `--impute-missing-data` to emit reconstructed tips
 * `--report-ambiguous` — Include branch mutations from or to the fully ambiguous state (`N` for nucleotides, `X` for amino acids).
 
    By default these mutations are omitted from the branch mutations of the Newick and Nexus annotations, the Auspice JSON, and the `muts` and `aa_muts` lists of augur node data. Other ambiguity codes, such as `K` or `R`, are always reported. The flag does not affect the MAT outputs, which store `N` as missing data and never contain these mutations.
@@ -1230,6 +1237,8 @@ treetime homoplasy -t tree.nwk -a aln.fasta.xz --drms drms.tsv --detailed --outp
 
    'argmax': most likely state at every node (deterministic, default). 'root': sample from the posterior at the root only, argmax elsewhere (as augur's `sample_from_profile='root'`). 'all': sample from the posterior at every node.
 
+   The sparse representation (`--representation`) applies these rules only at sites where a node has descendants with data. At a site where no descendant has data, the node copies the state of its parent, also when that state was drawn or is a gap. The dense representation applies the rules at every site.
+
    Only affects marginal reconstruction (`--method-anc=marginal`). Use `--seed` for reproducible draws.
 
   Default value: `argmax`
@@ -1244,9 +1253,9 @@ treetime homoplasy -t tree.nwk -a aln.fasta.xz --drms drms.tsv --detailed --outp
 
   Possible values: `only-terminal`, `all`, `none`
 
-* `--impute-missing-data` — Resolve ambiguous and unknown tip states (`N` and IUPAC codes such as `R`) to the most likely inferred state.
+* `--impute-missing-data` — Resolve ambiguous and unknown tip states. Gaps of the input stay gaps.
 
-   Gaps are left as deletions, because they are inferred structure, not missing data. Changes that involve ambiguous characters on terminal branches then disappear from the branch mutations. Only defined for marginal reconstruction; a no-op with a warning under `--method-anc=parsimony`.
+   Parsimony uses the chosen Fitch state for an ambiguous call, sparse marginal reconstruction the most likely compatible state. Where a tip has no data, both copy the state of its parent, also a gap. Dense marginal reconstruction calls the most likely state of the tip posterior at every ambiguous or unknown site, so it writes no gap there.
 * `--const <N>` — Number of constant sites that the alignment leaves out.
 
    Added to the alignment length to give the number of sites of the genome, which sets the number of sites without mutations and the rate of the Poisson comparison.

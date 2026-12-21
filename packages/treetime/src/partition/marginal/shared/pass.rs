@@ -470,7 +470,9 @@ fn forward_post_dense(
 ) -> Result<Vec<InDel>, Report> {
   let Some(parent) = parent else {
     node.seq.variable_indel.clear();
-    node.seq.sequence = assign_sequence(node, alphabet);
+    if !is_leaf {
+      node.seq.sequence = assign_sequence(node, alphabet);
+    }
     node.seq.non_char = range_union(&[node.seq.gaps.clone(), node.seq.unknown.clone()]);
     return Ok(vec![]);
   };

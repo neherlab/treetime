@@ -9,7 +9,7 @@ use crate::seq::mutation::Sub;
 use crate::seq::overlay::SeqOverlay;
 use eyre::{Report, WrapErr};
 use itertools::izip;
-pub(crate) use output::{stream_preorder, tip_observations};
+pub(crate) use output::stream_preorder;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::Arc;

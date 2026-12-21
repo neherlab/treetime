@@ -1,13 +1,13 @@
 #[cfg(test)]
 mod tests {
+  use crate::gtr::get_gtr::{F81Params, f81};
   use crate::partition::history::History;
   use crate::seq::sink::SeqTrack;
   use crate::test_utils::{make_nonuniform_gtr, run_sparse_marginal_with_newick};
   use eyre::Report;
-  use treetime_io::nwk::nwk_read;
-  use crate::gtr::get_gtr::{F81Params, f81};
   use ndarray::array;
   use pretty_assertions::assert_eq;
+  use treetime_io::nwk::nwk_read;
 
   #[test]
   fn test_default_fixed_mode_is_reported_without_a_fitch_substitution() -> Result<(), Report> {

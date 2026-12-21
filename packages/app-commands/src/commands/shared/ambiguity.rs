@@ -80,7 +80,9 @@ ambiguity_args!(AncestralAmbiguityArgs, AncestralAmbiguityOutput,
    at every position, leaves only at the positions that `--impute-missing-data` imputes. Nodes whose sequence \
    `--sample-from-profile` draws have no report. The setting applies only when a marginal reconstruction runs \
    (`--method-anc marginal`, or the amino-acid reconstruction of `--translations`), because Fitch parsimony \
-   computes no posterior." {
+   computes no posterior. The sparse representation copies the parent state at a site where every descendant tip \
+   has `N` or a gap, but the report there reads the posterior of the node. On a long branch this posterior \
+   approaches the equilibrium frequencies, so the code can exclude the copied state." {
   /// Reconstructed nucleotide FASTA
   Sequences,
   /// Reconstructed amino-acid FASTA of each CDS
@@ -92,7 +94,9 @@ ambiguity_args!(AncestralAmbiguityArgs, AncestralAmbiguityOutput,
 ambiguity_args!(TimetreeAmbiguityArgs, TimetreeAmbiguityOutput,
   "The reconstructed FASTA writes a position with more than one reported state as the IUPAC code of these states, \
    or `N` for all four nucleotides. Internal nodes have a report at every position, leaves only at the positions \
-   that `--impute-missing-data` imputes." {
+   that `--impute-missing-data` imputes. The sparse representation copies the parent state at a site where every \
+   descendant tip has `N` or a gap, but the report there reads the posterior of the node. On a long branch this \
+   posterior approaches the equilibrium frequencies, so the code can exclude the copied state." {
   /// Reconstructed nucleotide FASTA
   Sequences,
 });

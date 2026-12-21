@@ -84,6 +84,10 @@ pub struct SampleFromProfileArgs {
   /// 'root': sample from the posterior at the root only, argmax elsewhere (as augur's `sample_from_profile='root'`).
   /// 'all': sample from the posterior at every node.
   ///
+  /// The sparse representation (`--representation`) applies these rules only at sites where a node has descendants
+  /// with data. At a site where no descendant has data, the node copies the state of its parent, also when that state
+  /// was drawn or is a gap. The dense representation applies the rules at every site.
+  ///
   /// Only affects marginal reconstruction (`--method-anc=marginal`). Use `--seed` for reproducible draws.
   #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_enum, default_value_t = SampleModeCli::default(), help_heading = "Ancestral reconstruction"))]
   pub sample_from_profile: SampleModeCli,

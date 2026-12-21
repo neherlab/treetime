@@ -8,11 +8,12 @@ use treetime_schema::schema_defaults;
 #[deser(default, deny_unknown_fields)]
 #[cfg_attr(feature = "clap", derive(clap::Args))]
 pub struct ImputeMissingDataArgs {
-  /// Resolve ambiguous and unknown tip states while preserving gaps.
+  /// Resolve ambiguous and unknown tip states. Gaps of the input stay gaps.
   ///
-  /// Parsimony uses the chosen Fitch state. Sparse marginal reconstruction chooses a compatible state for an
-  /// ambiguous call. Both inherit the parent residue when a tip has no data and a parent residue is available.
-  /// Dense marginal reconstruction uses the tip posterior.
+  /// Parsimony uses the chosen Fitch state for an ambiguous call, sparse marginal reconstruction the most likely
+  /// compatible state. Where a tip has no data, both copy the state of its parent, also a gap. Dense marginal
+  /// reconstruction calls the most likely state of the tip posterior at every ambiguous or unknown site, so it writes
+  /// no gap there.
   #[cfg_attr(
     feature = "clap",
     clap(long, hide_short_help = true, help_heading = "Ancestral reconstruction")

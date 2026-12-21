@@ -1,13 +1,21 @@
+use crate::ancestral::partition::AncestralPartition;
+use crate::partition::alignment_sequences::PartitionSequences;
+use crate::partition::create::Representation;
 use crate::partition::history::{DESCENDANT_SEQUENCES, History};
+use crate::partition::marginal::posterior_states::AmbiguityThreshold;
 use crate::partition::marginal::reconstruction::{MarginalReconstruction, SparseReconstruction};
 use crate::seq::sink::{SeqStream, SeqTrack};
 use crate::test_utils::RecordingSeqSink;
+use crate::test_utils::find_node_key_by_name;
 use crate::test_utils::{make_nonuniform_gtr, run_dense_marginal_with_newick, run_sparse_marginal_with_newick};
 use eyre::Report;
 use treetime_graph::key_map::NodeMap;
+use treetime_graph::keymap;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_io::nwk::nwk_read;
+use treetime_primitives::Seq;
 use treetime_utils::interval::range::range_contains;
+use treetime_utils::o;
 
 const TREE: &str = "(((A:0.01,B:0.01)X:10,C:0.001)Y:0.001,D:0.001)R;";
 const DATA: &str = ">A\nNNR-N\n>B\nNNGNN\n>C\nACGAN\n>D\nACGAN\n";
@@ -126,7 +134,7 @@ fn test_resolved_history_dense_oracle_with_parent_correction() -> Result<(), Rep
   treetime_utils::pretty_assert_abs_diff_eq!(ll, expected_ll, epsilon = 1e-8);
   let (differences, compared) = fitch_distance(&sparse, &schedule)?;
   assert_eq!(differences, 1, "among {compared} comparable residues");
-  let mut oracle = NodeMap::<treetime_primitives::Seq>::new();
+  let mut oracle = NodeMap::<Seq>::new();
   for &key in schedule.preorder() {
     let mut seq = dense.partition.node_sequence(graph, &dense.node_states, true, key)?;
     if let Some((parent, edge)) = graph.node_parent(key)? {
@@ -237,15 +245,34 @@ fn test_resolved_history_fitch_replays_parent_before_restoring_observations() ->
 }
 
 #[test]
+fn test_resolved_history_imputed_sites_inherit_a_sampled_root_through_a_missing_clade() -> Result<(), Report> {
+  let tree = "((A:1,B:1)X:1,C:1)R;";
+  let parsed = nwk_read(tree.as_bytes())?;
+  let graph = &parsed.graph;
+  let data = ">A\nANA\n>B\nANA\n>C\nAAA\n";
+  let (_, sparse) = run_sparse_marginal_with_newick(tree, data, &make_nonuniform_gtr()?)?;
+  let root = graph.root_key()?;
+  let tip = find_node_key_by_name(graph, &parsed.names, "A").expect("tip exists");
+  let sampled = keymap! { root => Seq::try_from_str("ACA")? };
+  let part = AncestralPartition::Marginal {
+    reconstruction: MarginalReconstruction::Sparse(sparse),
+    sampled,
+    impute: true,
+  };
+  assert_eq!("ACA", part.node_sequence(graph, tip)?.as_str());
+  Ok(())
+}
+
+#[test]
 fn test_resolved_history_missing_tip_inherits_a_parent_deletion() -> Result<(), Report> {
   let tree = "((A:0.3,B:0.4)AB:0.2,(C:0.35,(D:0.25,E:0.3)DE:0.2)CDE:0.25)root;";
-  let data = ">A\nANA\n>B\nA-A\n>C\nAAA\n>D\nAAA\n>E\nAAA\n";
+  let data = ">A\nANA\n>B\nA-A\n>C\nA-A\n>D\nA-A\n>E\nAAA\n";
   let parsed = nwk_read(tree.as_bytes())?;
   let schedule = GraphSchedule::new(&parsed.graph)?;
   let (_, sparse) = run_sparse_marginal_with_newick(tree, data, &make_nonuniform_gtr()?)?;
   let history = History::Marginal(&sparse);
-  let parent = crate::test_utils::find_node_key_by_name(&parsed.graph, &parsed.names, "AB").expect("node exists");
-  let tip = crate::test_utils::find_node_key_by_name(&parsed.graph, &parsed.names, "A").expect("node exists");
+  let parent = find_node_key_by_name(&parsed.graph, &parsed.names, "AB").expect("node exists");
+  let tip = find_node_key_by_name(&parsed.graph, &parsed.names, "A").expect("node exists");
   assert_eq!("A-A", history.sequence(&schedule, parent, true)?.as_str());
   assert_eq!("A-A", history.sequence(&schedule, tip, true)?.as_str());
   Ok(())
@@ -323,6 +350,33 @@ fn test_resolved_history_single_tip_has_no_edges() -> Result<(), Report> {
   Ok(())
 }
 
+#[rstest::rstest]
+#[case::sparse(Representation::Sparse)]
+#[case::dense(Representation::Dense)]
+#[trace]
+fn test_resolved_history_single_tip_reports_the_states_that_its_prior_keeps_plausible(
+  #[case] representation: Representation,
+) -> Result<(), Report> {
+  let (tree, data) = ("A;", ">A\nARA\n");
+  let graph = nwk_read(tree.as_bytes())?.graph;
+  let key = graph.root_key()?;
+  let model = make_nonuniform_gtr()?;
+  let reconstruction = match representation {
+    Representation::Sparse => MarginalReconstruction::Sparse(run_sparse_marginal_with_newick(tree, data, &model)?.1),
+    Representation::Dense => MarginalReconstruction::Dense(run_dense_marginal_with_newick(tree, data, &model)?.1),
+  };
+  let calls =
+    |impute| -> Result<String, Report> { Ok(reconstruction.node_sequence(&graph, impute, key)?.as_str().to_owned()) };
+  let codes = |threshold| -> Result<Vec<(usize, String)>, Report> {
+    let sites = reconstruction.node_ambiguity(&graph, true, key, AmbiguityThreshold::new(threshold)?)?;
+    Ok(sites.iter().map(|(&pos, code)| (pos, code.to_string())).collect())
+  };
+
+  let expected = (o!("AAA"), o!("ARA"), vec![(1, o!("R"))], vec![]);
+  assert_eq!(expected, (calls(true)?, calls(false)?, codes(0.2)?, codes(0.1)?));
+  Ok(())
+}
+
 #[test]
 fn test_resolved_history_split_observations_and_masked_edits() -> Result<(), Report> {
   use crate::partition::alignment_sequences::{ImputedReconstruction, StreamOptions, stream_alignment_sequences};
@@ -368,10 +422,6 @@ fn test_resolved_history_split_observations_and_masked_edits() -> Result<(), Rep
     },
   ];
   let group = &alignment_groups(layouts.iter().map(|layout| (Some(layout), 2)))?[0];
-  let expected = group
-    .layout
-    .assemble_substitutions(&[odd.edges.estimates[&edge].clone(), even.edges.estimates[&edge].clone()])?;
-  assert_eq!(expected.len(), 2);
   for impute in [false, true] {
     let parts = [&odd, &even].map(|part| ImputedReconstruction {
       reconstruction: ReconstructionRef::Sparse(part),
@@ -396,14 +446,6 @@ fn test_resolved_history_split_observations_and_masked_edits() -> Result<(), Rep
       assert_eq!(DESCENDANT_SEQUENCES.get(), 0);
       assert_eq!(result.edge_mutations, only.edge_mutations);
       let calls = &result.edge_mutations[&edge];
-      let obs = &result.tip_observations.as_ref().unwrap()[&key];
-      assert_eq!(obs.unknown, [(1, 3)]);
-      assert_eq!(obs.ambiguous[&0].to_string(), "R");
-      assert_eq!(obs.masked_substitutions.len(), usize::from(!impute));
-      assert_eq!(
-        result.inferred_substitutions(graph, edge)?.cloned().collect::<Vec<_>>(),
-        expected
-      );
       assert_eq!(result.edge_mutation_counts[&edge], 2);
       if !impute {
         let labels = mutation_strings(calls.iter().map(|m| &m.event), PositionBase::One)?;

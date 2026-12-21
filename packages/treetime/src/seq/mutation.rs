@@ -75,17 +75,18 @@ pub(crate) fn stream_sequence_mutations(
         })?;
         let skip_unknown = !report_unknown && child_count == 0;
         let subs = sequence_subs(parent_seq, &seq, alphabet, skip_unknown).map_err(OperationError::classify)?;
+        let mut indels = edge_indels(edge_key);
+        for indel in &mut indels {
+          let source = if indel.is_deletion() { &*parent_seq } else { &seq };
+          let (start, end) = indel.range;
+          indel.seq.as_mut_slice().copy_from_slice(&source[start..end]);
+        }
         *pending_children -= 1;
         if *pending_children == 0 {
           pending_parents.remove(parent_key);
         }
-        let mutations = reported_mutations(
-          subs,
-          &edge_indels(edge_key),
-          &track,
-          (child_count == 0).then(|| alphabet.unknown()),
-        )
-        .map_err(OperationError::classify)?;
+        let mutations = reported_mutations(subs, &indels, &track, (child_count == 0).then(|| alphabet.unknown()))
+          .map_err(OperationError::classify)?;
         edge_mutations.insert(edge_key, mutations);
       },
     }
@@ -137,7 +138,9 @@ pub(crate) fn emit_node(
   node_ambiguity: &mut impl FnMut(GraphNodeKey, AmbiguityThreshold) -> Result<AmbiguousSites, Report>,
 ) -> Result<(), OperationError> {
   let ambiguous_sites = match sink.ambiguity() {
-    Some(threshold) if emitted => node_ambiguity(key, threshold).map_err(OperationError::classify)?,
+    Some(threshold) if emitted || sink.needs_unemitted(seq_track) => {
+      node_ambiguity(key, threshold).map_err(OperationError::classify)?
+    },
     _ => AmbiguousSites::new(),
   };
   sink

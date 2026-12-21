@@ -129,15 +129,10 @@ pub fn run_ancestral_reconstruction(
 
   let params = ancestral_params(args, seed);
 
-  let output = pipeline::run(
-    &params,
-    input,
-    Some(SeqStream::new(&mut seq_sink, &names)),
-    cancel,
-    stages,
-    log,
-  )
-  .map_err(|err| err.into_report())?;
+  let seq_stream = seq_sink
+    .writes_sequences()
+    .then(|| SeqStream::new(&mut seq_sink, &names));
+  let output = pipeline::run(&params, input, seq_stream, cancel, stages, log).map_err(|err| err.into_report())?;
   let mut graph = output.graph;
   let models = partition_models(
     &output.partitions,
@@ -315,6 +310,10 @@ impl AncestralSeqSink {
         .flatten(),
       node_sequences,
     })
+  }
+
+  fn writes_sequences(&self) -> bool {
+    self.fasta.is_some() || !self.node_sequences.is_empty()
   }
 }
 

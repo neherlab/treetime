@@ -381,17 +381,9 @@ fn partition_mutations(
   reconstruction: ReconstructionRef<'_>,
   track: &MutationTrack,
 ) -> Result<SequenceMutations, Report> {
-  let edge_mutations = graph
-    .get_edges()
-    .filter(|edge| reconstruction.carries(edge.key()))
-    .map(|edge| {
-      let edge_key = edge.key();
-      Ok((edge_key, reconstruction.edge_mutations(graph, edge_key, track)?))
-    })
-    .collect::<Result<EdgeMap<_>, Report>>()?;
   Ok(SequenceMutations {
     root_sequence: reconstruction.root_sequence(graph)?,
-    edge_mutations,
+    edge_mutations: reconstruction.edge_mutations(graph, track)?,
   })
 }
 

@@ -11,7 +11,7 @@ use crate::partition::marginal::sample::SampleMode;
 use crate::partition::marginal::shared::reconcile::{live_node_keys, reconcile_node_states};
 use crate::partition::marginal::shared::update::{MarginalPasses, MarginalUpdate, TransitionCounts};
 use crate::partition::marginal::sparse::partition::{PartitionMarginalSparse, SparseMarginalEdges};
-use crate::partition::marginal::sparse::reconstruct::{LeafPosterior, internal_ambiguity};
+use crate::partition::marginal::sparse::reconstruct::{LeafPosterior, internal_ambiguity, root_tip_ambiguity};
 use crate::partition::marginal::sparse::sequences::{fitch_sequence, fitch_states_through_deletions};
 use crate::partition::optimize::contribution::OptimizationContribution;
 use crate::partition::resolve::PartitionLayout;
@@ -328,13 +328,19 @@ impl<'a> ReconstructionRef<'a> {
     }
   }
 
-  pub(crate) fn edge_mutations(
-    self,
-    graph: &Graph,
-    edge_key: GraphEdgeKey,
-    track: &MutationTrack,
-  ) -> Result<Vec<Mutation>, Report> {
-    combine_edge_mutations(self.edge_subs(graph, edge_key)?, &self.edge_indels(edge_key), track)
+  pub(crate) fn edge_mutations(self, graph: &Graph, track: &MutationTrack) -> Result<EdgeMap<Vec<Mutation>>, Report> {
+    match self {
+      Self::Dense(_) => graph
+        .get_edges()
+        .filter(|edge| self.carries(edge.key()))
+        .map(|edge| {
+          let edge_key = edge.key();
+          let mutations = combine_edge_mutations(self.edge_subs(graph, edge_key)?, &self.edge_indels(edge_key), track)?;
+          Ok((edge_key, mutations))
+        })
+        .collect(),
+      Self::Sparse(reconstruction) => History::Marginal(reconstruction).edge_mutations(graph, track),
+    }
   }
 
   pub(crate) fn edge_effective_length(self, graph: &Graph, edge_key: GraphEdgeKey) -> Result<usize, Report> {
@@ -456,7 +462,13 @@ impl SparseReconstruction {
       return Ok(AmbiguousSites::new());
     }
     let Some((parent, edge)) = part.inheritance.sole_parent(&schedule, key)? else {
-      return Ok(AmbiguousSites::new());
+      return Ok(root_tip_ambiguity(
+        &self.node_states[&key],
+        obs,
+        &part.root_sequence,
+        &part.alphabet,
+        threshold,
+      ));
     };
     Ok(self.leaf_posterior(&schedule, parent, edge)?.ambiguity(obs, threshold))
   }

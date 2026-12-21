@@ -3,9 +3,10 @@ use crate::error::OperationError;
 use crate::partition::assembly::AlignmentLayout;
 use crate::partition::history::{EdgeEdits, History, Observations};
 use crate::partition::marginal::reconstruction::ReconstructionRef;
-use crate::partition::result::TipObservations;
 use crate::seq::indel::InDel;
-use crate::seq::mutation::{EdgeCalls, Mutation, MutationTrack, SequenceMutations, Sub, emit_node};
+use crate::seq::mutation::{
+  EdgeCalls, Mutation, MutationTrack, SequenceMutations, Sub, combine_edge_mutations, emit_node,
+};
 use crate::seq::sink::{AmbiguousSites, SeqStream, SeqTrack};
 use eyre::Report;
 use itertools::Itertools;
@@ -82,14 +83,12 @@ impl History<'_> {
       .map(|(child, parent, key)| {
         let edge = self.edge(key)?;
         let leaf = inheritance.children(&schedule, child).next().is_none();
-        let mut path = None;
-        let calls = reporting.calls(child, leaf, &edge, |start, end| {
-          let path = match &path {
-            Some(path) => path,
-            None => path.insert(self.path(&schedule, parent)?),
-          };
-          Ok(path.window(&root_sequences[&path.root], start, end))
-        })?;
+        let calls = reporting.calls(
+          child,
+          leaf,
+          &edge,
+          self.parent_letters(&schedule, parent, &root_sequences),
+        )?;
         Ok((key, calls))
       })
       .collect::<Result<EdgeMap<_>, Report>>()
@@ -103,12 +102,52 @@ impl History<'_> {
     })
   }
 
+  pub(crate) fn edge_mutations(self, graph: &Graph, track: &MutationTrack) -> Result<EdgeMap<Vec<Mutation>>, Report> {
+    let schedule = GraphSchedule::new(graph)?;
+    let inheritance = self.inheritance();
+    let roots: NodeMap<Seq> = inheritance
+      .roots(&schedule)
+      .map(|root| (root, self.root(root)))
+      .collect();
+    graph
+      .get_edges()
+      .filter(|edge| inheritance.carries(edge.key()))
+      .map(|edge| {
+        let edits = self.edge(edge.key())?;
+        let indels = inherited_deletions(
+          Cow::Borrowed(edits.indels),
+          self.parent_letters(&schedule, edge.source(), &roots),
+        )?;
+        Ok((edge.key(), combine_edge_mutations(edits.subs.to_vec(), &indels, track)?))
+      })
+      .collect()
+  }
+
   fn output_root(self, schedule: &GraphSchedule<'_>, root: GraphNodeKey, impute: bool) -> Seq {
     let mut sequence = self.root(root);
     if self.inheritance().children(schedule, root).next().is_none() {
       self.finish_leaf(root, root, &mut sequence, impute);
     }
     sequence
+  }
+
+  fn parent_letters<'s>(
+    self,
+    schedule: &'s GraphSchedule<'_>,
+    parent: GraphNodeKey,
+    roots: &'s NodeMap<Seq>,
+  ) -> impl FnMut(usize, usize) -> Result<Cow<'s, [AsciiChar]>, Report> + 's
+  where
+    Self: 's,
+  {
+    let mut path = None;
+    move |start, end| {
+      let path = match &path {
+        Some(path) => path,
+        None => path.insert(self.path(schedule, parent)?),
+      };
+      Ok(path.window(&roots[&path.root], start, end))
+    }
   }
 }
 
@@ -230,21 +269,40 @@ impl Reporting<'_> {
     child: GraphNodeKey,
     leaf: bool,
     edge: &EdgeEdits<'_>,
-    parent: impl FnMut(usize, usize) -> Result<Cow<'s, [AsciiChar]>, Report>,
+    mut parent: impl FnMut(usize, usize) -> Result<Cow<'s, [AsciiChar]>, Report>,
   ) -> Result<Vec<Mutation>, Report> {
     let alphabet = self.history.alphabet();
     let mut calls = EdgeCalls::new(&self.track, leaf.then(|| alphabet.unknown()));
-    if leaf && !self.impute {
+    let indels = if leaf && !self.impute {
       let observations = self.history.observations(child);
-      observations.report(&mut calls, edge, self.report_unknown, parent)?;
-      calls.finish(&observations.observed_insertions(edge.indels, alphabet))
+      observations.report(&mut calls, edge, self.report_unknown, &mut parent)?;
+      observations.observed_insertions(edge.indels, alphabet)
     } else {
       for sub in edge.subs {
         calls.push(sub.clone());
       }
-      calls.finish(edge.indels)
+      Cow::Borrowed(edge.indels)
+    };
+    calls.finish(&inherited_deletions(indels, parent)?)
+  }
+}
+
+fn inherited_deletions<'i, 's>(
+  mut indels: Cow<'i, [InDel]>,
+  mut parent: impl FnMut(usize, usize) -> Result<Cow<'s, [AsciiChar]>, Report>,
+) -> Result<Cow<'i, [InDel]>, Report> {
+  for index in 0..indels.len() {
+    let indel = &indels[index];
+    if !indel.is_deletion() {
+      continue;
+    }
+    let (start, end) = indel.range;
+    let letters = parent(start, end)?;
+    if letters.as_ref() != indels[index].seq.as_slice() {
+      indels.to_mut()[index].seq = Seq::from(letters.as_ref());
     }
   }
+  Ok(indels)
 }
 
 impl Observations<'_> {
@@ -319,51 +377,4 @@ impl Observations<'_> {
     }
     Ok(())
   }
-}
-
-pub(crate) fn tip_observations(
-  graph: &Graph,
-  layout: &AlignmentLayout,
-  histories: &[(History<'_>, bool)],
-) -> Result<NodeMap<TipObservations>, Report> {
-  let schedule = GraphSchedule::new(graph)?;
-  let inheritance = histories[0].0.inheritance();
-  let mut tips = NodeMap::new();
-  for &key in schedule.preorder() {
-    if !inheritance.holds(&schedule, key) || inheritance.children(&schedule, key).next().is_some() {
-      continue;
-    }
-    let observations = histories.iter().map(|(h, _)| h.observations(key)).collect_vec();
-    if observations
-      .iter()
-      .all(|o| o.unknown.is_empty() && o.gaps.is_empty() && o.fitch.variable.is_empty())
-    {
-      continue;
-    }
-    let mut tip = TipObservations {
-      unknown: layout.assemble_ranges(&observations.iter().map(|o| o.unknown).collect_vec())?,
-      gaps: layout.assemble_ranges(&observations.iter().map(|o| o.gaps).collect_vec())?,
-      ..TipObservations::default()
-    };
-    for (i, (obs, &(history, impute))) in observations.iter().zip(histories).enumerate() {
-      for (pos, symbol) in obs.fitch.ambiguous_calls(history.alphabet()) {
-        tip.ambiguous.insert(layout.column(i, pos)?, symbol);
-      }
-      if !impute
-        && !obs.fitch.variable.is_empty()
-        && let Some((_, id)) = inheritance.sole_parent(&schedule, key)?
-      {
-        for sub in history.edge(id)?.subs {
-          if obs.fitch.variable.contains_key(&sub.pos()) {
-            tip
-              .masked_substitutions
-              .push(Sub::new(sub.reff(), layout.column(i, sub.pos())?, sub.qry())?);
-          }
-        }
-      }
-    }
-    tip.masked_substitutions.sort_by_key(Sub::pos);
-    tips.insert(key, tip);
-  }
-  Ok(tips)
 }

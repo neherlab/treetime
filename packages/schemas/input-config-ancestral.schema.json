@@ -177,7 +177,7 @@
       "x-cli-flag": "--representation"
     },
     "sample_from_profile": {
-      "description": "How to pick ancestral states from the marginal posterior profile.\n\n'argmax': most likely state at every node (deterministic, default).\n'root': sample from the posterior at the root only, argmax elsewhere (as augur's `sample_from_profile='root'`).\n'all': sample from the posterior at every node.\n\nOnly affects marginal reconstruction (`--method-anc=marginal`). Use `--seed` for reproducible draws.",
+      "description": "How to pick ancestral states from the marginal posterior profile.\n\n'argmax': most likely state at every node (deterministic, default).\n'root': sample from the posterior at the root only, argmax elsewhere (as augur's `sample_from_profile='root'`).\n'all': sample from the posterior at every node.\n\nThe sparse representation (`--representation`) applies these rules only at sites where a node has descendants\nwith data. At a site where no descendant has data, the node copies the state of its parent, also when that state\nwas drawn or is a gap. The dense representation applies the rules at every site.\n\nOnly affects marginal reconstruction (`--method-anc=marginal`). Use `--seed` for reproducible draws.",
       "$ref": "#/$defs/SampleMode",
       "default": "argmax",
       "x-cli-flag": "--sample-from-profile"
@@ -195,7 +195,7 @@
       "x-cli-flag": "--include-leaves"
     },
     "reconstruct_tip_states": {
-      "description": "Same as `--include-leaves --impute-missing-data`: emit tip sequences with ambiguous and unknown states resolved to\nthe most likely inferred state.",
+      "description": "Enable both `--include-leaves` and `--impute-missing-data` to emit reconstructed tips.",
       "type": "boolean",
       "default": false,
       "x-cli-flag": "--reconstruct-tip-states"
@@ -207,7 +207,7 @@
       "x-cli-flag": "--report-ambiguous"
     },
     "impute_missing_data": {
-      "description": "Resolve ambiguous and unknown tip states (`N` and IUPAC codes such as `R`) to the most likely inferred state.\n\nGaps are left as deletions, because they are inferred structure, not missing data. Changes that involve ambiguous\ncharacters on terminal branches then disappear from the branch mutations. Only defined for marginal\nreconstruction; a no-op with a warning under `--method-anc=parsimony`.",
+      "description": "Resolve ambiguous and unknown tip states. Gaps of the input stay gaps.\n\nParsimony uses the chosen Fitch state for an ambiguous call, sparse marginal reconstruction the most likely\ncompatible state. Where a tip has no data, both copy the state of its parent, also a gap. Dense marginal\nreconstruction calls the most likely state of the tip posterior at every ambiguous or unknown site, so it writes\nno gap there.",
       "type": "boolean",
       "default": false,
       "x-cli-flag": "--impute-missing-data"
@@ -300,11 +300,17 @@
       "x-cli-flag": "--output-selection"
     },
     "output_node_data": {
-      "description": "Path to output augur-compatible node data JSON.\n\nContains per-node nucleotide mutations, reconstructed sequences, the alignment mask, genome annotations, and the\nreference (root) sequence. The output is compatible with augur export v2 --node-data for Nextstrain pipeline\nintegration.",
+      "description": "Path to output augur-compatible node data JSON.\n\nThe compact file contains branch mutations (`muts`), the alignment mask, genome annotations, and the root\nsequence (`reference`). Use it with `augur export v2 --node-data`. Add `--node-data-sequences` for `augur translate`.",
       "type": "string",
       "x-path": "output",
       "x-unset": true,
       "x-cli-flag": "--output-node-data"
+    },
+    "node_data_sequences": {
+      "description": "Include the reconstructed sequence of every node in the augur node data JSON (`--output-node-data`).\n\n`augur translate` reads every node sequence. `augur clades` needs the root node sequence to match clades\ndefined by root states. The root reference and branch mutations alone can miss masked sites, unknown tip\ncalls and ambiguity codes.\n\nThis option keeps all node sequences in memory until the file is written. To stream them as FASTA instead,\nuse `--output-sequences`.",
+      "type": "boolean",
+      "default": false,
+      "x-cli-flag": "--node-data-sequences"
     },
     "output_model": {
       "description": "Path to output the fitted substitution models as JSON.",
@@ -328,7 +334,7 @@
       "x-cli-flag": "--output-translations"
     },
     "ambiguity_threshold": {
-      "description": "Report every state whose posterior probability is at most this far below the probability of the most likely\nstate.\n\nThe value is a difference of probabilities from 0 to 1. With 0, the report names only the states that tie with\nthe most likely state. RAxML-NG uses 0.5 divided by the number of states, for example 0.125 for nucleotides.\nThe report is off when the value is not set.\n\nA sequence output writes a position with more than one reported state as the ambiguity code of these states: an IUPAC code for nucleotides, `B`, `Z`, or `J` for amino acids, otherwise `N` or `X`. Internal nodes have a report at every position, leaves only at the positions that `--impute-missing-data` imputes. Nodes whose sequence `--sample-from-profile` draws have no report. The setting applies only when a marginal reconstruction runs (`--method-anc marginal`, or the amino-acid reconstruction of `--translations`), because Fitch parsimony computes no posterior.",
+      "description": "Report every state whose posterior probability is at most this far below the probability of the most likely\nstate.\n\nThe value is a difference of probabilities from 0 to 1. With 0, the report names only the states that tie with\nthe most likely state. RAxML-NG uses 0.5 divided by the number of states, for example 0.125 for nucleotides.\nThe report is off when the value is not set.\n\nA sequence output writes a position with more than one reported state as the ambiguity code of these states: an IUPAC code for nucleotides, `B`, `Z`, or `J` for amino acids, otherwise `N` or `X`. Internal nodes have a report at every position, leaves only at the positions that `--impute-missing-data` imputes. Nodes whose sequence `--sample-from-profile` draws have no report. The setting applies only when a marginal reconstruction runs (`--method-anc marginal`, or the amino-acid reconstruction of `--translations`), because Fitch parsimony computes no posterior. The sparse representation copies the parent state at a site where every descendant tip has `N` or a gap, but the report there reads the posterior of the node. On a long branch this posterior approaches the equilibrium frequencies, so the code can exclude the copied state.",
       "type": "number",
       "minimum": 0.0,
       "maximum": 1.0,
@@ -3376,7 +3382,7 @@
           "const": "translations"
         },
         {
-          "description": "Node sequences in the augur node data",
+          "description": "Node sequences in the augur node data, with `--node-data-sequences`",
           "type": "string",
           "const": "node-data"
         }

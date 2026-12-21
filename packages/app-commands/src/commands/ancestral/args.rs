@@ -604,18 +604,20 @@ pub struct TreetimeAncestralArgsRaw {
 
   /// Path to output augur-compatible node data JSON.
   ///
-  /// Contains per-node nucleotide mutations, the alignment mask, genome annotations, and the reference (root)
-  /// sequence, from which the sequence of every node follows; `--node-data-sequences` adds the reconstructed sequence of
-  /// every node. The output is compatible with augur export v2 --node-data for Nextstrain pipeline integration.
+  /// The compact file contains branch mutations (`muts`), the alignment mask, genome annotations, and the root
+  /// sequence (`reference`). Use it with `augur export v2 --node-data`. Add `--node-data-sequences` for `augur translate`.
   #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
   #[schemars(extend("x-path" = "output"))]
   pub output_node_data: Option<PathBuf>,
 
   /// Include the reconstructed sequence of every node in the augur node data JSON (`--output-node-data`).
   ///
-  /// The run then keeps the sequence of every node in memory until it writes the file. Without this flag the node data
-  /// holds the mutations of each branch and the root sequence; `--output-sequences` writes the sequences of the nodes
-  /// as FASTA as they are reconstructed.
+  /// `augur translate` reads every node sequence. `augur clades` needs the root node sequence to match clades
+  /// defined by root states. The root reference and branch mutations alone can miss masked sites, unknown tip
+  /// calls and ambiguity codes.
+  ///
+  /// This option keeps all node sequences in memory until the file is written. To stream them as FASTA instead,
+  /// use `--output-sequences`.
   #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, help_heading = "Output"))]
   pub node_data_sequences: bool,
 

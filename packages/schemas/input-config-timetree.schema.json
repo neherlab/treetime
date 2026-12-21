@@ -419,7 +419,7 @@
       "x-cli-flag": "--include-leaves"
     },
     "reconstruct_tip_states": {
-      "description": "Same as `--include-leaves --impute-missing-data`: emit tip sequences with ambiguous and unknown states resolved to\nthe most likely inferred state.",
+      "description": "Enable both `--include-leaves` and `--impute-missing-data` to emit reconstructed tips.",
       "type": "boolean",
       "default": false,
       "x-cli-flag": "--reconstruct-tip-states"
@@ -431,7 +431,7 @@
       "x-cli-flag": "--report-ambiguous"
     },
     "impute_missing_data": {
-      "description": "Resolve ambiguous and unknown tip states (`N` and IUPAC codes such as `R`) to the most likely inferred state.\n\nGaps are left as deletions, because they are inferred structure, not missing data. Changes that involve ambiguous\ncharacters on terminal branches then disappear from the branch mutations. Only defined for marginal\nreconstruction; a no-op with a warning under `--method-anc=parsimony`.",
+      "description": "Resolve ambiguous and unknown tip states. Gaps of the input stay gaps.\n\nParsimony uses the chosen Fitch state for an ambiguous call, sparse marginal reconstruction the most likely\ncompatible state. Where a tip has no data, both copy the state of its parent, also a gap. Dense marginal\nreconstruction calls the most likely state of the tip posterior at every ambiguous or unknown site, so it writes\nno gap there.",
       "type": "boolean",
       "default": false,
       "x-cli-flag": "--impute-missing-data"
@@ -606,7 +606,7 @@
       "x-cli-flag": "--output-coalescent-json"
     },
     "ambiguity_threshold": {
-      "description": "Report every state whose posterior probability is at most this far below the probability of the most likely\nstate.\n\nThe value is a difference of probabilities from 0 to 1. With 0, the report names only the states that tie with\nthe most likely state. RAxML-NG uses 0.5 divided by the number of states, for example 0.125 for nucleotides.\nThe report is off when the value is not set.\n\nThe reconstructed FASTA writes a position with more than one reported state as the IUPAC code of these states, or `N` for all four nucleotides. Internal nodes have a report at every position, leaves only at the positions that `--impute-missing-data` imputes.",
+      "description": "Report every state whose posterior probability is at most this far below the probability of the most likely\nstate.\n\nThe value is a difference of probabilities from 0 to 1. With 0, the report names only the states that tie with\nthe most likely state. RAxML-NG uses 0.5 divided by the number of states, for example 0.125 for nucleotides.\nThe report is off when the value is not set.\n\nThe reconstructed FASTA writes a position with more than one reported state as the IUPAC code of these states, or `N` for all four nucleotides. Internal nodes have a report at every position, leaves only at the positions that `--impute-missing-data` imputes. The sparse representation copies the parent state at a site where every descendant tip has `N` or a gap, but the report there reads the posterior of the node. On a long branch this posterior approaches the equilibrium frequencies, so the code can exclude the copied state.",
       "type": "number",
       "minimum": 0.0,
       "maximum": 1.0,

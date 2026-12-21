@@ -17,6 +17,7 @@ use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_graph::scope::Inheritance;
 use treetime_primitives::{LogLh, Seq};
+use treetime_utils::interval::range_intersection::range_intersection_iter;
 
 #[expect(
   clippy::large_enum_variant,
@@ -131,6 +132,36 @@ impl PartitionSequences for AncestralPartition {
     match self {
       Self::Fitch { partition, impute } => {
         History::Fitch(partition).sequence(&GraphSchedule::new(graph)?, node_key, *impute)
+      },
+      Self::Marginal {
+        reconstruction: MarginalReconstruction::Sparse(part),
+        sampled,
+        impute,
+      } if !sampled.is_empty() && !part.partition.obs_nodes[&node_key].unknown.is_empty() => {
+        let schedule = GraphSchedule::new(graph)?;
+        let history = History::Marginal(part);
+        let mut seq = sampled
+          .get(node_key)
+          .cloned()
+          .map_or_else(|| history.sequence(&schedule, node_key, *impute), Ok)?;
+        if *impute || history.inheritance().children(&schedule, node_key).next().is_some() {
+          let mut key = node_key;
+          let mut missing = part.partition.obs_nodes[&key].unknown.clone();
+          while !missing.is_empty() {
+            let Some((parent, _)) = history.inheritance().sole_parent(&schedule, key)? else {
+              break;
+            };
+            if let Some(source) = sampled.get(parent) {
+              for &(start, end) in &missing {
+                seq[start..end].copy_from_slice(&source[start..end]);
+              }
+            }
+            key = parent;
+            missing =
+              range_intersection_iter([&missing, &part.partition.obs_nodes[&key].unknown].into_iter()).collect();
+          }
+        }
+        Ok(seq)
       },
       Self::Marginal {
         reconstruction,

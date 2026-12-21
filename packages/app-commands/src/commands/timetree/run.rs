@@ -477,7 +477,6 @@ fn timetree_output_maps(
     root_sequence,
     edge_mutations,
     edge_mutation_counts,
-    ..
   } = sequences;
   Ok(TimetreeOutputMaps {
     root_sequence,

@@ -3657,6 +3657,7 @@ export const zAncestralConfig = z.strictObject({
   output_tree_dot: z.string().optional(),
   output_selection: z.array(zAncestralOutputSelection).optional(),
   output_node_data: z.string().optional(),
+  node_data_sequences: z.boolean().optional(),
   output_model: z.string().optional(),
   output_sequences: z.string().optional(),
   output_translations: z.string().optional(),

@@ -113,7 +113,7 @@
       "x-cli-flag": "--representation"
     },
     "sample_from_profile": {
-      "description": "How to pick ancestral states from the marginal posterior profile.\n\n'argmax': most likely state at every node (deterministic, default).\n'root': sample from the posterior at the root only, argmax elsewhere (as augur's `sample_from_profile='root'`).\n'all': sample from the posterior at every node.\n\nOnly affects marginal reconstruction (`--method-anc=marginal`). Use `--seed` for reproducible draws.",
+      "description": "How to pick ancestral states from the marginal posterior profile.\n\n'argmax': most likely state at every node (deterministic, default).\n'root': sample from the posterior at the root only, argmax elsewhere (as augur's `sample_from_profile='root'`).\n'all': sample from the posterior at every node.\n\nThe sparse representation (`--representation`) applies these rules only at sites where a node has descendants\nwith data. At a site where no descendant has data, the node copies the state of its parent, also when that state\nwas drawn or is a gap. The dense representation applies the rules at every site.\n\nOnly affects marginal reconstruction (`--method-anc=marginal`). Use `--seed` for reproducible draws.",
       "$ref": "#/$defs/SampleMode",
       "default": "argmax",
       "x-cli-flag": "--sample-from-profile"
@@ -125,7 +125,7 @@
       "x-cli-flag": "--gap-fill"
     },
     "impute_missing_data": {
-      "description": "Resolve ambiguous and unknown tip states (`N` and IUPAC codes such as `R`) to the most likely inferred state.\n\nGaps are left as deletions, because they are inferred structure, not missing data. Changes that involve ambiguous\ncharacters on terminal branches then disappear from the branch mutations. Only defined for marginal\nreconstruction; a no-op with a warning under `--method-anc=parsimony`.",
+      "description": "Resolve ambiguous and unknown tip states. Gaps of the input stay gaps.\n\nParsimony uses the chosen Fitch state for an ambiguous call, sparse marginal reconstruction the most likely\ncompatible state. Where a tip has no data, both copy the state of its parent, also a gap. Dense marginal\nreconstruction calls the most likely state of the tip posterior at every ambiguous or unknown site, so it writes\nno gap there.",
       "type": "boolean",
       "default": false,
       "x-cli-flag": "--impute-missing-data"

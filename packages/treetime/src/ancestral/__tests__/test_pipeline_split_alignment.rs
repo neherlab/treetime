@@ -1,11 +1,14 @@
 #[cfg(test)]
 mod tests {
   use crate::partition::create::Representation;
-  use crate::test_utils::{Columns, TestDataset};
+  use crate::seq::mutation::{PositionBase, mutation_strings};
+  use crate::test_utils::{Columns, NUC_ALPHABET, TestDataset};
   use eyre::Report;
   use helpers::{MixedModels, Reconstructed, codon_entries, columns, reconstruct, unit_rate_jc69};
   use pretty_assertions::assert_eq;
   use rstest::rstest;
+  use treetime_io::fasta::fasta_read;
+  use treetime_primitives::AlignmentRecord;
   use treetime_utils::pretty_assert_abs_diff_eq;
 
   #[rustfmt::skip]
@@ -23,8 +26,8 @@ mod tests {
   ) -> Result<(), Report> {
     let records = dataset.alignment_columns(Columns::WholeCodons)?;
     let jc69 = unit_rate_jc69();
-    let whole = reconstruct(dataset, &records, representation, &[])?;
-    let split = reconstruct(dataset, &records, representation, &codon_entries(&records, &jc69)?)?;
+    let whole = reconstruct(dataset.tree(), &records, representation, &[])?;
+    let split = reconstruct(dataset.tree(), &records, representation, &codon_entries(&records, &jc69)?)?;
 
     let Reconstructed {
       emitted,
@@ -82,6 +85,25 @@ mod tests {
       split.log_lh.iter().sum::<f64>(),
       epsilon = 1e-8
     );
+    Ok(())
+  }
+
+  #[test]
+  fn test_ancestral_split_insertion_keeps_the_observed_tip_letter() -> Result<(), Report> {
+    let records = fasta_read(b">A\nARA\n>B\nA-A\n>C\nA-A\n".as_slice(), &*NUC_ALPHABET)?
+      .into_iter()
+      .map(AlignmentRecord::from)
+      .collect::<Vec<_>>();
+    let model = unit_rate_jc69();
+    let entries = [helpers::sites_entry("1-2", &model)?, helpers::sites_entry("3", &model)?];
+    let split = reconstruct(
+      "((A:0.1,B:0.1)X:0.1,C:0.1)R;",
+      &records,
+      Representation::Sparse,
+      &entries,
+    )?;
+    let events = split.edge_mutations.values().flatten().map(|m| &m.event);
+    assert_eq!(vec!["-2R"], mutation_strings(events, PositionBase::One)?);
     Ok(())
   }
 
@@ -175,7 +197,7 @@ mod tests {
       pub(super) fn split(&self, representation: Representation) -> Result<Reconstructed, Report> {
         let [jc69, hky85] = &self.models;
         let entries = [sites_entry("1-900\\3", jc69)?, sites_entry("2-900\\3,3-900\\3", hky85)?];
-        reconstruct(self.dataset, &self.records, representation, &entries)
+        reconstruct(self.dataset.tree(), &self.records, representation, &entries)
       }
 
       pub(super) fn separate(&self, partition: usize, representation: Representation) -> Result<Reconstructed, Report> {
@@ -203,7 +225,7 @@ mod tests {
         .collect()
     }
 
-    fn sites_entry(sites: &str, model: &GtrModel) -> Result<SiteEntry, Report> {
+    pub(super) fn sites_entry(sites: &str, model: &GtrModel) -> Result<SiteEntry, Report> {
       Ok(SiteEntry {
         name: None,
         alignment: 1,
@@ -213,13 +235,13 @@ mod tests {
     }
 
     pub(super) fn reconstruct(
-      dataset: TestDataset,
+      tree: &str,
       records: &[AlignmentRecord],
       representation: Representation,
       entries: &[SiteEntry],
     ) -> Result<Reconstructed, Report> {
       let alphabet = Alphabet::default();
-      let parse = nwk_read(dataset.tree().as_bytes())?;
+      let parse = nwk_read(tree.as_bytes())?;
       let names = parse.names.clone();
       let source = complete_sequence_source(&parse.graph, &names, records.to_vec(), &alphabet, "aln.fasta")?;
       let default_model = entries.first().map_or_else(unit_rate_jc69, |entry| entry.model.clone());

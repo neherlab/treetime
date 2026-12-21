@@ -162,6 +162,27 @@ pub(crate) fn internal_ambiguity(
   sites
 }
 
+pub(crate) fn root_tip_ambiguity(
+  node: &SparseNodeState,
+  obs: &SparseNodeObs,
+  sequence: &Seq,
+  alphabet: &Alphabet,
+  threshold: AmbiguityThreshold,
+) -> AmbiguousSites {
+  obs
+    .unknown
+    .iter()
+    .flat_map(|&(start, end)| start..end)
+    .chain(obs.fitch.ambiguous_calls(alphabet).map(|(pos, _)| pos))
+    .filter_map(|pos| {
+      let posterior = node.posterior_at(pos, sequence[pos])?;
+      threshold
+        .ambiguity_char(&aview1(posterior.dis), alphabet)
+        .map(|code| (pos, code))
+    })
+    .collect()
+}
+
 pub(crate) struct LeafPosterior<'a> {
   pub(crate) edge: &'a SparseEdgeForward,
   pub(crate) parent: &'a SparseNodeState,

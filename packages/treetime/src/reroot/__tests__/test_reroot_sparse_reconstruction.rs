@@ -1,8 +1,8 @@
 #[cfg(test)]
 mod tests {
-  use crate::test_utils::find_edge_key;
+  use crate::test_utils::{find_edge_key, make_nonuniform_gtr};
   use eyre::Report;
-  use helpers::{Case, edge_subs, node_sequences};
+  use helpers::{Case, DeletionOutputs, deletion_outputs, edge_subs, node_sequences};
   use itertools::Itertools;
   use ordered_float::OrderedFloat;
   use pretty_assertions::assert_eq;
@@ -104,18 +104,45 @@ mod tests {
     Ok(())
   }
 
+  #[test]
+  fn test_reroot_sparse_reconstruction_reports_deletions_from_the_letter_that_the_parent_inherits() -> Result<(), Report>
+  {
+    let mut case = Case::with_model(
+      "(A:6,B:0.1,C:0.1)R;",
+      &[("A", "AAA"), ("B", "A-A"), ("C", "A-A")],
+      make_nonuniform_gtr()?,
+    )?;
+    case.reroot("R", "A", 0.5)?;
+
+    let outputs = deletion_outputs(&case.updated()?, &case)?;
+
+    let expected = DeletionOutputs {
+      parent: o!("ATA"),
+      labels: ["mutations", "sequences", "optimize"]
+        .into_iter()
+        .flat_map(|output| ["B", "C"].map(|child| ((output, child), vec_of_owned!["T2-"])))
+        .collect(),
+    };
+    assert_eq!(expected, outputs);
+    Ok(())
+  }
+
   mod helpers {
     use crate::alphabet::alphabet::{Alphabet, AlphabetName};
+    use crate::branch_lengths::branch_lengths_or_zero;
     use crate::cancel::NoopCancel;
     use crate::gtr::get_gtr::{JC69Params, jc69};
+    use crate::gtr::gtr::GTR;
     use crate::partition::fitch::passes::create_fitch_partition;
-    use crate::partition::marginal::reconstruction::SparseReconstruction;
+    use crate::partition::marginal::reconstruction::{ReconstructionRef, SparseReconstruction};
     use crate::partition::marginal::sparse::sequences::fitch_sequence;
     use crate::partition::set::PartitionSet;
     use crate::reroot::find_root::EdgePoint;
     use crate::reroot::orchestrate::{RerootTopologyParams, apply_root_at_edge};
     use crate::reroot::placement::Placement;
-    use crate::test_utils::{find_edge_key, leaf_seq_inputs};
+    use crate::seq::mutation::{MutationTrack, PositionBase, mutation_strings};
+    use crate::seq::sink::{SeqStream, SeqTrack};
+    use crate::test_utils::{RecordingSeqSink, find_edge_key, find_node_key_by_name, leaf_seq_inputs};
     use eyre::Report;
     use std::collections::BTreeMap;
     use std::mem;
@@ -138,6 +165,10 @@ mod tests {
 
     impl Case {
       pub(super) fn new(newick: &str, records: &[(&str, &str)]) -> Result<Self, Report> {
+        Self::with_model(newick, records, jc69(JC69Params::default())?)
+      }
+
+      pub(super) fn with_model(newick: &str, records: &[(&str, &str)], gtr: GTR) -> Result<Self, Report> {
         let parse = nwk_read(newick.as_bytes())?;
         let records = records
           .iter()
@@ -155,7 +186,7 @@ mod tests {
           &NoopCancel,
         )?;
         let (partition, node_states) = fitch.into_marginal_sparse(&parse.graph)?;
-        let reconstruction = SparseReconstruction::seeded(partition, jc69(JC69Params::default())?, node_states);
+        let reconstruction = SparseReconstruction::seeded(partition, gtr, node_states);
         Ok(Self {
           graph: parse.graph,
           names: parse.names,
@@ -190,6 +221,65 @@ mod tests {
         };
         &partitions[0]
       }
+
+      pub(super) fn updated(&self) -> Result<SparseReconstruction, Report> {
+        let (reconstruction, _) = self.sparse().clone().marginal_update(
+          &self.graph,
+          &branch_lengths_or_zero(&self.branch_lengths),
+          &NoopCancel,
+        )?;
+        Ok(reconstruction)
+      }
+    }
+
+    #[derive(Debug, PartialEq)]
+    pub(super) struct DeletionOutputs {
+      pub(super) parent: String,
+      pub(super) labels: BTreeMap<(&'static str, &'static str), Vec<String>>,
+    }
+
+    pub(super) fn deletion_outputs(sparse: &SparseReconstruction, case: &Case) -> Result<DeletionOutputs, Report> {
+      let graph = &case.graph;
+      let reconstruction = ReconstructionRef::Sparse(sparse);
+      let mut sink = RecordingSeqSink::default();
+      let outputs = [
+        (
+          "mutations",
+          reconstruction
+            .stream_sequences(graph, false, SeqTrack::Nuc(1), false, false, None)?
+            .edge_mutations,
+        ),
+        (
+          "sequences",
+          reconstruction
+            .stream_sequences(
+              graph,
+              false,
+              SeqTrack::Nuc(1),
+              true,
+              false,
+              Some(SeqStream::new(&mut sink, &case.names)),
+            )?
+            .edge_mutations,
+        ),
+        (
+          "optimize",
+          reconstruction.edge_mutations(graph, &MutationTrack::Nucleotide)?,
+        ),
+      ];
+      let mut labels = BTreeMap::new();
+      for (output, mutations) in outputs {
+        for child in ["B", "C"] {
+          let edge = find_edge_key(graph, &case.names, "R", child).expect("the tree has the edge");
+          let events = mutations[&edge].iter().map(|mutation| &mutation.event);
+          labels.insert((output, child), mutation_strings(events, PositionBase::One)?);
+        }
+      }
+      let parent = find_node_key_by_name(graph, &case.names, "R").expect("the tree has R");
+      Ok(DeletionOutputs {
+        parent: reconstruction.node_sequence(graph, false, parent)?.as_str().to_owned(),
+        labels,
+      })
     }
 
     pub(super) fn edge_subs(case: &Case, source: &str, target: &str) -> Vec<String> {
