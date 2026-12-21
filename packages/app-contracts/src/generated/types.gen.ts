@@ -760,7 +760,7 @@ export type ShareGroupFacts = {
 /**
  * Model parameter that the partitions of a share group have in common.
  */
-export type SharedParam = 'exchange-rates' | 'frequencies' | 'gamma-shape';
+export type SharedParam = 'exchange-rates' | 'frequencies';
 
 /**
  * A problem that the run found and continued past, which makes its results less reliable.
@@ -1397,24 +1397,6 @@ export type RunModel = ({
 export type GtrModelName2 = 'jc69' | 'k80' | 'f81' | 'hky85' | 't92' | 'tn93' | 'jtt92' | 'infer';
 
 /**
- * Discrete gamma rate variation across the sites of one partition, with the mean-rate categories of Yang (1994).
- */
-export type GammaOutput = {
-  /**
-   * Number of rate categories; each category holds the same share of the sites.
-   */
-  categories: number;
-  /**
-   * Shape alpha of the gamma distribution with mean 1: small values mean that few sites carry most changes.
-   */
-  shape: number;
-  /**
-   * Rate of each category relative to the partition rate `mu`, from slow to fast; the rates have mean 1.
-   */
-  rates: Array<number>;
-};
-
-/**
  * The substitution model fitted to one partition.
  */
 export type SequenceModelSummary = {
@@ -1459,10 +1441,6 @@ export type SequenceModelSummary = {
    * state `b`, `mu * pi[b] * W[a][b]`, with zeros on the diagonal.
    */
   rates: Array<Array<number>>;
-  /**
-   * Discrete gamma rate variation across the sites of the partition; absent for runs without `--gamma-categories`.
-   */
-  gamma?: GammaOutput;
   /**
    * Number of the share group of the partition in `shared_params` of the run, starting at 1; absent for a partition
    * in no share group.
@@ -3120,11 +3098,6 @@ export type PartitionRule = {
    * Left out, the run's `--model-params` when the rule sets no `model`, else none, so every key keeps its default
    */
   model_params?: Array<string>;
-  /**
-   * Number of discrete gamma rate categories K of the partitions of the rule; 1 means no rate variation; left out,
-   * the value of `--gamma-categories`
-   */
-  gamma_categories?: number;
 };
 
 export type GtrModelName = 'jc69' | 'k80' | 'f81' | 'hky85' | 't92' | 'tn93' | 'jtt92' | 'infer';
@@ -4069,8 +4042,7 @@ export type ShareGroupMap = {
    */
   partitions?: Array<string>;
   /**
-   * Parameters that the members share: `exchange-rates` and `frequencies` need members whose model is `infer`,
-   * `gamma-shape` needs 2 or more gamma rate categories on every member
+   * Parameters that the members share: `exchange-rates` and `frequencies`, which need members whose model is `infer`
    */
   params: Array<SharedParam>;
 };
@@ -4461,21 +4433,6 @@ export type TimetreeConfig = {
    */
   partition_rates?: PartitionRates;
   /**
-   * Number of discrete gamma rate categories K of each partition; 1 means no rate variation
-   *
-   * Sites of one partition evolve at different speeds. With K of 2 or more, every partition gets K rate categories of
-   * equal probability whose rates are the means of K equal-probability slices of a gamma distribution with mean 1 and
-   * shape alpha (Yang 1994). The likelihood of a site is the mean of its likelihoods under the K rates, and the
-   * ancestral states are weighted by the probability of each rate at the site. Each partition estimates its own
-   * alpha by maximum likelihood between 0.02 and 100, unless its share group shares `gamma-shape`
-   * (`--shared-params`). A partition rule sets its own K with its key `gamma_categories`. Without the setting, or
-   * with 1, all sites of a partition share one rate. Memory grows about
-   * K-fold, runtime more: with 4 categories, optimize on the example datasets takes 7 to 25 times as long, most on
-   * large trees in sparse mode. 4 categories are the common choice. Rate variation applies to marginal
-   * reconstructions only: not with `--method-anc parsimony` and not with `--branch-length-mode input`.
-   */
-  gamma_categories?: number;
-  /**
    * Share groups: partitions that fit model parameters together; one group per flag
    *
    * A value is `none` (no share group; it must be the only value), a comma-separated list of parameters that every partition whose
@@ -4485,14 +4442,12 @@ export type TimetreeConfig = {
    * `params`, for example `--shared-params '{partitions: [ORF1ab.cp3, S.cp3], params: [exchange-rates,
    * frequencies]}'`. Parameters: `exchange-rates` (one set of exchange rates W; each partition scales W so that its
    * rate matrix has mean rate 1 under its own frequencies), `frequencies` (one set of equilibrium frequencies), both
-   * for members whose model is `infer`, and `gamma-shape` (one gamma shape alpha; every member needs 2 or more gamma
-   * rate categories). The fit of the shared parameters uses the substitutions of all members together. A group needs
+   * for members whose model is `infer`. The fit of the shared parameters uses the substitutions of all members together. A group needs
    * 2 or more members, and groups do not overlap. Every partition keeps its own relative rate (`--partition-rates`),
    * and all partitions share the tree and the branch lengths.
    *
    * Default: within each alignment, the partitions whose model is `infer` and that hold the same codon positions
-   * share `exchange-rates` and `frequencies`, and `gamma-shape` when each of them has 2 or more rate categories. A
-   * partition of whole CDSs and the non-coding partition hold the codon positions 1, 2 and 3; one partition per CDS
+   * share `exchange-rates` and `frequencies`. A partition of whole CDSs and the non-coding partition hold the codon positions 1, 2 and 3; one partition per CDS
    * thus gives one group, because genes of one genome share the mutation process, and codon-position partitions give
    * no group, because codon positions differ in their pattern of change. Partitions of site ranges and whole
    * alignment files share nothing. Given share groups replace every default group. The run log prints each group with
@@ -5184,21 +5139,6 @@ export type AncestralConfig = {
    */
   model_params?: Array<string>;
   /**
-   * Number of discrete gamma rate categories K of each partition; 1 means no rate variation
-   *
-   * Sites of one partition evolve at different speeds. With K of 2 or more, every partition gets K rate categories of
-   * equal probability whose rates are the means of K equal-probability slices of a gamma distribution with mean 1 and
-   * shape alpha (Yang 1994). The likelihood of a site is the mean of its likelihoods under the K rates, and the
-   * ancestral states are weighted by the probability of each rate at the site. Each partition estimates its own
-   * alpha by maximum likelihood between 0.02 and 100, unless its share group shares `gamma-shape`
-   * (`--shared-params`). A partition rule sets its own K with its key `gamma_categories`. Without the setting, or
-   * with 1, all sites of a partition share one rate. Memory grows about
-   * K-fold, runtime more: with 4 categories, optimize on the example datasets takes 7 to 25 times as long, most on
-   * large trees in sparse mode. 4 categories are the common choice. Rate variation applies to marginal
-   * reconstructions only: not with `--method-anc parsimony` and not with `--branch-length-mode input`.
-   */
-  gamma_categories?: number;
-  /**
    * Share groups: partitions that fit model parameters together; one group per flag
    *
    * A value is `none` (no share group; it must be the only value), a comma-separated list of parameters that every partition whose
@@ -5208,14 +5148,12 @@ export type AncestralConfig = {
    * `params`, for example `--shared-params '{partitions: [ORF1ab.cp3, S.cp3], params: [exchange-rates,
    * frequencies]}'`. Parameters: `exchange-rates` (one set of exchange rates W; each partition scales W so that its
    * rate matrix has mean rate 1 under its own frequencies), `frequencies` (one set of equilibrium frequencies), both
-   * for members whose model is `infer`, and `gamma-shape` (one gamma shape alpha; every member needs 2 or more gamma
-   * rate categories). The fit of the shared parameters uses the substitutions of all members together. A group needs
+   * for members whose model is `infer`. The fit of the shared parameters uses the substitutions of all members together. A group needs
    * 2 or more members, and groups do not overlap. Every partition keeps its own relative rate (`--partition-rates`),
    * and all partitions share the tree and the branch lengths.
    *
    * Default: within each alignment, the partitions whose model is `infer` and that hold the same codon positions
-   * share `exchange-rates` and `frequencies`, and `gamma-shape` when each of them has 2 or more rate categories. A
-   * partition of whole CDSs and the non-coding partition hold the codon positions 1, 2 and 3; one partition per CDS
+   * share `exchange-rates` and `frequencies`. A partition of whole CDSs and the non-coding partition hold the codon positions 1, 2 and 3; one partition per CDS
    * thus gives one group, because genes of one genome share the mutation process, and codon-position partitions give
    * no group, because codon positions differ in their pattern of change. Partitions of site ranges and whole
    * alignment files share nothing. Given share groups replace every default group. The run log prints each group with
@@ -5227,7 +5165,7 @@ export type AncestralConfig = {
    * uses
    *
    * The document defines the partitions (the site ranges of each `--alignment` item, which then takes no `partitions`)
-   * and the substitution model of each partition (`W`, `pi`, the rate `mu` and the gamma rate categories), and names
+   * and the substitution model of each partition (`W`, `pi` and the rate `mu`), and names
    * the unit of branch length in which the rates apply. The reconstruction uses these models as they are and estimates
    * no parameter. The run needs the alignment files of the run that wrote the document, in the same order and with the
    * same numbers of sites. A model document of `timetree` also converts its time tree: give that tree with
@@ -5720,21 +5658,6 @@ export type OptimizeConfig = {
    */
   partition_rates?: PartitionRates;
   /**
-   * Number of discrete gamma rate categories K of each partition; 1 means no rate variation
-   *
-   * Sites of one partition evolve at different speeds. With K of 2 or more, every partition gets K rate categories of
-   * equal probability whose rates are the means of K equal-probability slices of a gamma distribution with mean 1 and
-   * shape alpha (Yang 1994). The likelihood of a site is the mean of its likelihoods under the K rates, and the
-   * ancestral states are weighted by the probability of each rate at the site. Each partition estimates its own
-   * alpha by maximum likelihood between 0.02 and 100, unless its share group shares `gamma-shape`
-   * (`--shared-params`). A partition rule sets its own K with its key `gamma_categories`. Without the setting, or
-   * with 1, all sites of a partition share one rate. Memory grows about
-   * K-fold, runtime more: with 4 categories, optimize on the example datasets takes 7 to 25 times as long, most on
-   * large trees in sparse mode. 4 categories are the common choice. Rate variation applies to marginal
-   * reconstructions only: not with `--method-anc parsimony` and not with `--branch-length-mode input`.
-   */
-  gamma_categories?: number;
-  /**
    * Share groups: partitions that fit model parameters together; one group per flag
    *
    * A value is `none` (no share group; it must be the only value), a comma-separated list of parameters that every partition whose
@@ -5744,14 +5667,12 @@ export type OptimizeConfig = {
    * `params`, for example `--shared-params '{partitions: [ORF1ab.cp3, S.cp3], params: [exchange-rates,
    * frequencies]}'`. Parameters: `exchange-rates` (one set of exchange rates W; each partition scales W so that its
    * rate matrix has mean rate 1 under its own frequencies), `frequencies` (one set of equilibrium frequencies), both
-   * for members whose model is `infer`, and `gamma-shape` (one gamma shape alpha; every member needs 2 or more gamma
-   * rate categories). The fit of the shared parameters uses the substitutions of all members together. A group needs
+   * for members whose model is `infer`. The fit of the shared parameters uses the substitutions of all members together. A group needs
    * 2 or more members, and groups do not overlap. Every partition keeps its own relative rate (`--partition-rates`),
    * and all partitions share the tree and the branch lengths.
    *
    * Default: within each alignment, the partitions whose model is `infer` and that hold the same codon positions
-   * share `exchange-rates` and `frequencies`, and `gamma-shape` when each of them has 2 or more rate categories. A
-   * partition of whole CDSs and the non-coding partition hold the codon positions 1, 2 and 3; one partition per CDS
+   * share `exchange-rates` and `frequencies`. A partition of whole CDSs and the non-coding partition hold the codon positions 1, 2 and 3; one partition per CDS
    * thus gives one group, because genes of one genome share the mutation process, and codon-position partitions give
    * no group, because codon positions differ in their pattern of change. Partitions of site ranges and whole
    * alignment files share nothing. Given share groups replace every default group. The run log prints each group with

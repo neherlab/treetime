@@ -164,7 +164,7 @@ pub(crate) fn estimate_gtr_rate<P: MarginalPasses>(
   cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<RateChoice, Report> {
-  search_rate(gtr.mu(), None, range_edge, log, |mu| {
+  search_rate(gtr.mu(), range_edge, log, |mu| {
     let mut candidate = gtr.clone();
     candidate.set_mu(mu)?;
     Ok(-gtr_log_lh(partition, &candidate, nodes, graph, branch_lengths, cancel)?.value())
@@ -226,7 +226,6 @@ fn log_final(gtr: &GTR, log_lh: LogLh, log: &dyn LogSink) {
 
 pub(crate) fn search_rate(
   start: f64,
-  start_cost: Option<f64>,
   range_edge: RateRangeEdge,
   log: &dyn LogSink,
   cost: impl Fn(f64) -> Result<f64, Report>,
@@ -259,7 +258,7 @@ pub(crate) fn search_rate(
         }
       },
     },
-    RateRangeEdge::Expand { center } => search_ln_rate(start, start_cost, &ln_rate_range(center), &cost)?,
+    RateRangeEdge::Expand { center } => search_ln_rate(start, &ln_rate_range(center), &cost)?,
   };
   if !chosen.cost.is_finite() {
     let context =
@@ -277,7 +276,6 @@ pub(crate) fn search_rate(
   );
   Ok(RateChoice {
     mu: chosen.mu,
-    cost: chosen.cost,
     case: chosen.case,
     evaluations: evaluations.get(),
   })
@@ -286,7 +284,6 @@ pub(crate) fn search_rate(
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct RateChoice {
   pub(crate) mu: f64,
-  pub(crate) cost: f64,
   pub(crate) case: RateCase,
   pub(crate) evaluations: usize,
 }
@@ -364,22 +361,17 @@ fn search_sqrt_rate(start: f64, cost: &impl Fn(f64) -> f64) -> Result<SqrtRateSe
   })
 }
 
-fn search_ln_rate(
-  start: f64,
-  start_cost: Option<f64>,
-  range: &SearchRange,
-  cost: &impl Fn(f64) -> f64,
-) -> Result<RateEvaluation, Report> {
-  let (from, start_cost) = if start.is_finite() && start > 0.0 {
-    (start.ln(), start_cost)
+fn search_ln_rate(start: f64, range: &SearchRange, cost: &impl Fn(f64) -> f64) -> Result<RateEvaluation, Report> {
+  let from = if start.is_finite() && start > 0.0 {
+    start.ln()
   } else {
-    (f64::midpoint(range.lower, range.upper), None)
+    f64::midpoint(range.lower, range.upper)
   };
-  let mut minimum = minimize_ln_rate(range, from, start_cost, start, cost)?;
+  let mut minimum = minimize_ln_rate(range, from, start, cost)?;
   for _ in 1..MAX_RATE_SEARCHES {
     match continuation(range, minimum, cost) {
       Continuation::Accept(chosen) => return Ok(chosen),
-      Continuation::SearchFrom(from) => minimum = minimize_ln_rate(range, from, None, start, cost)?,
+      Continuation::SearchFrom(from) => minimum = minimize_ln_rate(range, from, start, cost)?,
     }
   }
   Ok(minimum.at)
@@ -388,7 +380,6 @@ fn search_ln_rate(
 fn minimize_ln_rate(
   range: &SearchRange,
   from: f64,
-  from_cost: Option<f64>,
   start: f64,
   cost: &impl Fn(f64) -> f64,
 ) -> Result<LnRateMinimum, Report> {
@@ -397,7 +388,7 @@ fn minimize_ln_rate(
     cost: min_cost,
     at,
     outer,
-  } = minimize_with_expanding_bracket(range, from, from_cost, |ln_mu| Ok(cost(ln_mu.exp())))
+  } = minimize_with_expanding_bracket(range, from, |ln_mu| Ok(cost(ln_mu.exp())))
     .wrap_err_with(|| format!("When searching the substitution rate from mu = {start:.6e}"))?;
   Ok(LnRateMinimum {
     at: RateEvaluation {

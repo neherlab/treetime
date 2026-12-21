@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
   use crate::alphabet::alphabet::{Alphabet, AlphabetName};
+  use crate::gtr::get_gtr::ModelOutput;
   use crate::gtr::model_document::read_model_document;
   use eyre::Report;
   use helpers::{changed_document, valid_document};
@@ -63,6 +64,25 @@ mod tests {
 
     assert_error!(read_model_document(document, &alphabet), expected);
     Ok(())
+  }
+
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::gamma_of_a_partition("/models/0/gamma",   json!({ "categories": 4, "shape": 0.5, "rates": [0.03, 0.25, 0.82, 2.9] }), "When parsing JSON: Unexpected: unknown field `gamma` at line 1 column 614 (path: models[0].gamma)")]
+  #[case::document_key(        "/rate_variation",   json!("gamma"),                                                            "When parsing JSON: Unexpected: unknown field `rate_variation`, expected one of `branch_length_unit`, `clock`, `alignments`, `models`, `shared_params` at line 1 column 635 (path: rate_variation)")]
+  #[case::alignment_key(       "/alignments/0/md5", json!("0"),                                                                "When parsing JSON: Unexpected: unknown field `md5`, expected one of `alignment`, `path`, `sites`, `indel_rate` at line 1 column 146 (path: alignments[0].md5)")]
+  #[case::clock_key(           "/clock/rate_std",   json!(0.0001),                                                             "When parsing JSON: Unexpected: unknown field `rate_std`, expected `rate` or `relaxed` at line 1 column 86 (path: clock.rate_std)")]
+  #[trace]
+  fn test_model_document_rejects_an_unknown_key(
+    #[case] pointer: &str,
+    #[case] value: Value,
+    #[case] expected: &str,
+  ) {
+    let mut document = valid_document();
+    let (parent, key) = pointer.rsplit_once('/').unwrap();
+    document.pointer_mut(parent).unwrap().as_object_mut().unwrap().insert(key.to_owned(), value);
+
+    assert_error!(json_read_str::<ModelOutput>(document.to_string()), expected);
   }
 
   mod helpers {

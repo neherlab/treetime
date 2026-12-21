@@ -249,7 +249,7 @@ mod tests {
   fn test_refinement_rate_search_continues_past_a_failed_evaluation() -> Result<(), Report> {
     let calls = Cell::new(0_usize);
 
-    let choice = search_rate(1.0, None, RateRangeEdge::Expand { center: 1.0 }, &NoopProgress, |mu| {
+    let choice = search_rate(1.0, RateRangeEdge::Expand { center: 1.0 }, &NoopProgress, |mu| {
       calls.set(calls.get() + 1);
       if calls.get() == 1 {
         return make_error!("likelihood failed at the start");
@@ -265,7 +265,7 @@ mod tests {
   fn test_refinement_rate_search_returns_the_first_failure_when_every_evaluation_fails() -> Result<(), Report> {
     let calls = Cell::new(0_usize);
 
-    let result = search_rate(1.0, None, RateRangeEdge::Expand { center: 1.0 }, &NoopProgress, |_| {
+    let result = search_rate(1.0, RateRangeEdge::Expand { center: 1.0 }, &NoopProgress, |_| {
       calls.set(calls.get() + 1);
       make_error!("likelihood failed in call {}", calls.get())
     });
@@ -290,7 +290,6 @@ mod tests {
 
     let choice = search_rate(
       1.0,
-      None,
       RateRangeEdge::Expand { center: 1.0 },
       &NoopProgress,
       |mu| Ok(-helpers::log_lh_flat_beyond_ln_mu_5(plateau_side, mu).value()),
@@ -306,7 +305,7 @@ mod tests {
     let evaluated = RefCell::new(vec![]);
     let minimum_of_exp_minus_linear = 0.3;
 
-    let choice = search_rate(1.0, None, RateRangeEdge::Expand { center: 1.0 }, &NoopProgress, |mu| {
+    let choice = search_rate(1.0, RateRangeEdge::Expand { center: 1.0 }, &NoopProgress, |mu| {
       let ln_mu = mu.ln();
       evaluated.borrow_mut().push(ln_mu);
       Ok(-helpers::log_lh_exp_minus_linear(minimum_of_exp_minus_linear, ln_mu).value())

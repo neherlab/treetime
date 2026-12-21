@@ -11,13 +11,9 @@ pub(crate) const STEP_GROWTH: f64 = GOLDEN_RATIO;
 pub(crate) fn minimize_with_expanding_bracket(
   range: &SearchRange,
   start: f64,
-  start_cost: Option<f64>,
   cost: impl Fn(f64) -> Result<f64, Report>,
 ) -> Result<Minimum, Report> {
-  let start = match start_cost {
-    Some(f) if (range.lower..=range.upper).contains(&start) => Point { x: start, f },
-    _ => Point::at(range.clamp(start), &cost)?,
-  };
+  let start = Point::at(range.clamp(start), &cost)?;
   let (point, at, outer) = match bracket_minimum(range, start, &cost)? {
     Bracket::End(point, end) => (point, MinimumAt::End(end), None),
     Bracket::Interior { a, b, c } => (

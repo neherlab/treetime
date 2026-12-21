@@ -40,6 +40,8 @@ pub fn model_states(alphabet: &Alphabet, gtr: &GTR) -> Result<Vec<String>, Repor
 
 /// Substitution models of a run: the alignment files of the run, and one entry per partition that has a model, in partition order.
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[schemars(deny_unknown_fields)]
+#[deser(deny_unknown_fields)]
 pub struct ModelOutput {
   /// Unit of branch length in which the rates `mu` of the sequence models and the `indel_rate` of the alignments apply; absent for trait models.
   #[deser(skip_serializing_if = Option::is_none)]
@@ -60,6 +62,8 @@ pub struct ModelOutput {
 
 /// Partitions that share model parameters in one fit; every partition keeps its own relative rate `mu`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(deny_unknown_fields)]
+#[deser(deny_unknown_fields)]
 pub struct ShareGroupOutput {
   /// Numbers of the member partitions, as `partition` of the sequence models, in ascending order.
   pub partitions: Vec<usize>,
@@ -81,6 +85,8 @@ pub enum BranchLengthUnit {
 
 /// Molecular clock of the run that wrote the model document.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(deny_unknown_fields)]
+#[deser(deny_unknown_fields)]
 pub struct ClockOutput {
   /// Clock rate of the run: expected substitutions per site per year. The rate of a partition per year is `rate * mu`.
   pub rate: f64,
@@ -90,6 +96,8 @@ pub struct ClockOutput {
 
 /// One alignment file of a run.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(deny_unknown_fields)]
+#[deser(deny_unknown_fields)]
 pub struct AlignmentModel {
   /// Alignment number: the position of the file in the `--alignment` list, starting at 1.
   pub alignment: usize,
@@ -115,6 +123,8 @@ pub enum ModelEntry {
 
 /// Substitution model of one partition: a set of sites of one alignment file.
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[schemars(deny_unknown_fields)]
+#[deser(deny_unknown_fields)]
 pub struct SequenceModel {
   /// Partition number, starting at 1, in the order of the partitions of the run, which `--dry-run` lists.
   pub partition: usize,
@@ -137,6 +147,8 @@ pub struct SequenceModel {
 
 /// Substitution model of the states of one discrete trait.
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[schemars(deny_unknown_fields)]
+#[deser(deny_unknown_fields)]
 pub struct TraitModel {
   /// Metadata column of the trait.
   pub attribute: String,
@@ -150,6 +162,8 @@ pub struct TraitModel {
 
 /// Parameters of a GTR substitution model.
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[schemars(deny_unknown_fields)]
+#[deser(deny_unknown_fields)]
 pub struct GtrOutput {
   /// Whether the model was inferred from the data or taken by name.
   pub(crate) model_type: GtrModelType,

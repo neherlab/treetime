@@ -109,16 +109,16 @@ impl DocumentModels {
     let plans = izip!(1.., plans, &sources)
       .map(|(number, plan, &source)| {
         let partition = &self.partitions[source];
-        Ok(PartitionPlan {
+        PartitionPlan {
           layout: PartitionLayout {
             number,
             name: partition.name.clone(),
             ..plan.layout
           },
           model: partition.given_model(),
-        })
+        }
       })
-      .collect::<Result<_, Report>>()?;
+      .collect();
     let share_groups = self
       .share_groups
       .iter()

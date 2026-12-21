@@ -173,7 +173,6 @@ These issues give wrong scientific results or crashes on default settings or exa
 These issues give wrong results or failures under specific settings, or block capabilities that users need soon.
 
 - **[kb/issues/M-ancestral-sparse-indel-content-from-fitch-states.md](issues/M-ancestral-sparse-indel-content-from-fitch-states.md)**: check the source of indel content against the marginal reconstruction
-- **[kb/issues/M-gtr-gamma-shape-search-stops-on-a-flat-likelihood.md](issues/M-gtr-gamma-shape-search-stops-on-a-flat-likelihood.md)**: check for better shapes outside a flat initial bracket
 - **[kb/issues/M-io-annotation-cds-named-nuc-overwrites-nucleotide-entries.md](issues/M-io-annotation-cds-named-nuc-overwrites-nucleotide-entries.md)**: prevent a CDS named `nuc` from replacing the nucleotide reference
 - **[kb/issues/M-output-divergence-units-ignored-by-optimize-auspice-and-segment-timetree.md](issues/M-output-divergence-units-ignored-by-optimize-auspice-and-segment-timetree.md)**: honor the requested divergence units in Auspice output
 - **[kb/issues/M-timetree-clock-update-regresses-undated-tips-on-inferred-dates.md](issues/M-timetree-clock-update-regresses-undated-tips-on-inferred-dates.md)**: leave undated tips out of the in-loop clock fit
@@ -193,7 +192,6 @@ These issues give wrong results or failures under specific settings, or block ca
 These issues cover parity gaps, robustness, performance, tests, and tooling, and do not change results on default settings.
 
 - **[kb/issues/N-ancestral-fitch-sequence-reconstruction-ignores-cancellation.md](issues/N-ancestral-fitch-sequence-reconstruction-ignores-cancellation.md)**: check for cancellation during reconstruction
-- **[kb/issues/N-gtr-cancel-in-bracket-search-loses-its-error-type.md](issues/N-gtr-cancel-in-bracket-search-loses-its-error-type.md)**: preserve the cancellation error through the minimizer
 - **[kb/issues/N-test-property-tests-without-fixed-seed-and-above-the-case-budget.md](issues/N-test-property-tests-without-fixed-seed-and-above-the-case-budget.md)**: use reproducible seeds and limit the number of cases
 - **[kb/issues/N-timetree-indel-rate-recomputed-per-iteration.md](issues/N-timetree-indel-rate-recomputed-per-iteration.md)**: estimate the indel rates once before the timetree loop, as optimize does
 - **[kb/issues/N-app-examples-download-panic-leaves-running-state.md](issues/N-app-examples-download-panic-leaves-running-state.md)**: catch a panic of the download thread and publish an error state

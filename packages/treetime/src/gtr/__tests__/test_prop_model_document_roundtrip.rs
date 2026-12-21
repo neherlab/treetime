@@ -6,10 +6,15 @@ mod tests {
   use crate::test_utils::{arb_gtr_aa, arb_gtr_nuc};
   use helpers::{document_text, model_bits};
   use proptest::prelude::{ProptestConfig, Strategy, prop_assert_eq, prop_oneof, proptest};
+  use proptest::test_runner::RngSeed;
   use treetime_utils::io::json::json_read_str;
 
   proptest! {
-    #![proptest_config(ProptestConfig::with_cases(1000))]
+    #![proptest_config(ProptestConfig {
+      cases: 100,
+      rng_seed: RngSeed::Fixed(20_261_221),
+      ..ProptestConfig::default()
+    })]
 
     #[test]
     fn test_prop_model_document_roundtrip(

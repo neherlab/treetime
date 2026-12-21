@@ -527,7 +527,7 @@ impl SparseReconstruction {
   }
 
   #[must_use]
-  pub(crate) fn with_gtr(self, gtr: GTR) -> Self {
+  fn with_gtr(self, gtr: GTR) -> Self {
     Self::seeded(self.partition, gtr, self.node_states).keeping_layout(self.layout)
   }
 
@@ -644,7 +644,7 @@ impl DenseReconstruction {
   }
 
   #[must_use]
-  pub(crate) fn with_gtr(self, gtr: GTR) -> Self {
+  fn with_gtr(self, gtr: GTR) -> Self {
     Self {
       layout: self.layout,
       ..Self::seeded(self.partition, gtr)

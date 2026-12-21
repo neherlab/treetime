@@ -10,7 +10,7 @@ TreeTime v1 has no rate variation across the sites of one partition. Sites that 
 
 - No command takes `--gamma-categories`, no partition rule takes `gamma_categories`, and `--shared-params` takes `exchange-rates` and `frequencies` only. A config file or partition rule with one of these keys is an error, because the settings deny unknown keys
 - The model of a partition is its GTR alone (`struct GTR`, [packages/treetime/src/gtr/gtr.rs#L15](../../packages/treetime/src/gtr/gtr.rs#L15)); the reconstructions hold it directly. Every likelihood, edge contribution, rate step and posterior is that of one scalar rate per partition
-- The model document (`--output-model`) has no `gamma` entry. `ancestral --model-file` ignores a `gamma` entry in a document from an earlier run: it reads that partition as its GTR, whose `mu` is the mean rate of the categories, so its reconstruction differs from the run that wrote the document
+- The model document (`--output-model`) has no `gamma` entry. `ancestral --model-file` stops with an error on a document with a `gamma` entry, because the types of the document deny unknown keys ([kb/decisions/model-document-reuse.md](model-document-reuse.md#reader)); read as its GTR alone, whose `mu` is the mean rate of the categories, the partition would give a reconstruction other than that of the run that wrote the document
 
 ## Why
 
@@ -18,7 +18,7 @@ TreeTime v1 has no rate variation across the sites of one partition. Sites that 
 - **Cost**: optimize with K = 4 took 25 times as long and 3.0 times the memory on `data/mpox/clade-ii/500` in sparse mode, 12.5 times on `data/mpox/clade-ii/100`, and 7 to 9 times in dense mode on `data/flu/h3n2/500` and `data/zika/86` (measurements of 2026-11-17, release build, `-j 4`)
 - **Tree search**: the scores of subtree regrafts in sparse mode come from stored messages of one model ([kb/algo/sparse-regraft-walk.md](../algo/sparse-regraft-walk.md)); with K category passes, every pass would store and walk its own messages
 - **Accuracy**: on JC69 data simulated with continuous gamma site rates (α = 0.5, 10000 sites, 20 replicates, the tree of `data/zika/86`), the error of the total tree length as the log ratio of estimate to truth was -0.0005 ± 0.0096 without rate variation and +0.0012 ± 0.0095 with four categories; on the same tree with branch lengths times 10 it was -0.0144 ± 0.0050 and +0.0306 ± 0.0047. Four categories did not reduce the error of the tree length on either tree
-- **Partitions**: the rate differences that matter most in coding sequences are those between codon positions and between genes. Partitions capture them with one scalar rate per partition, keep sparse folding exact within each partition, and let each partition fit its own exchange rates and frequencies, which a gamma mixture on one GTR does not
+- **Partitions**: the rate differences that matter most in coding sequences are those between codon positions and between genes. Partitions capture them with one scalar rate per partition, run one sparse pass per partition, so its messages keep the partial groups and the folded profiles described above, and let each partition fit its own exchange rates and frequencies, which a gamma mixture on one GTR does not
 
 ## Alternatives considered
 
@@ -28,4 +28,4 @@ TreeTime v1 has no rate variation across the sites of one partition. Sites that 
 
 ## Verification
 
-The commit that removed gamma left the results of runs without `--gamma-categories` unchanged: the code paths of a single rate were not touched, and the test suite passed. No test compared a partitioned run with a former gamma run.
+The removal deleted the branches that only runs with categories took (the per-site scales, the mixture messages and contributions, the shape step), and the test suite passed. No comparison of outputs before and after the removal is recorded, and no test compared a partitioned run with a former gamma run. `test_model_document_rejects_an_unknown_key` (`packages/treetime/src/gtr/__tests__/test_model_document.rs`) checks that a model document with a `gamma` entry does not read.

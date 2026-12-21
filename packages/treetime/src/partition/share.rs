@@ -292,9 +292,7 @@ fn given_group(number: usize, spec: &ShareGroupSpec, partitions: &[PartitionPlan
       format!("{holds}, but a share group needs {MIN_MEMBERS} or more"),
     ));
   }
-  if spec.params.shares_rate_matrix()
-    && let Some(member) = members.iter().find(|&&member| !partitions[member].model.is_infer())
-  {
+  if let Some(member) = members.iter().find(|&&member| !partitions[member].model.is_infer()) {
     let partition = &partitions[*member];
     return Err(error(
       ShareErrorKind::NotInferred,
@@ -419,7 +417,6 @@ struct Overlap {
 fn rate_matrix_fits(groups: &[ShareGroup], inferred: &[usize]) -> Vec<RateMatrixFit> {
   let shared = groups
     .iter()
-    .filter(|group| group.params.shares_rate_matrix())
     .map(|group| RateMatrixFit {
       members: group
         .members

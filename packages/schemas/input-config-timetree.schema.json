@@ -390,16 +390,8 @@
       "x-unset": true,
       "x-cli-flag": "--partition-rates"
     },
-    "gamma_categories": {
-      "description": "Number of discrete gamma rate categories K of each partition; 1 means no rate variation\n\nSites of one partition evolve at different speeds. With K of 2 or more, every partition gets K rate categories of\nequal probability whose rates are the means of K equal-probability slices of a gamma distribution with mean 1 and\nshape alpha (Yang 1994). The likelihood of a site is the mean of its likelihoods under the K rates, and the\nancestral states are weighted by the probability of each rate at the site. Each partition estimates its own\nalpha by maximum likelihood between 0.02 and 100, unless its share group shares `gamma-shape`\n(`--shared-params`). A partition rule sets its own K with its key `gamma_categories`. Without the setting, or\nwith 1, all sites of a partition share one rate. Memory grows about\nK-fold, runtime more: with 4 categories, optimize on the example datasets takes 7 to 25 times as long, most on\nlarge trees in sparse mode. 4 categories are the common choice. Rate variation applies to marginal\nreconstructions only: not with `--method-anc parsimony` and not with `--branch-length-mode input`.",
-      "type": "integer",
-      "format": "uint",
-      "minimum": 1,
-      "x-unset": true,
-      "x-cli-flag": "--gamma-categories"
-    },
     "shared_params": {
-      "description": "Share groups: partitions that fit model parameters together; one group per flag\n\nA value is `none` (no share group; it must be the only value), a comma-separated list of parameters that every partition whose\nmodel is `infer` shares (one group, which must be the only one), or a YAML or JSON map with the keys `partitions`\n(the members: full partition names, alignment labels for every partition of an alignment, or partition rule\nnames for every partition of a rule, written `<alignment label>/<rule name>` with two or more alignments) and\n`params`, for example `--shared-params '{partitions: [ORF1ab.cp3, S.cp3], params: [exchange-rates,\nfrequencies]}'`. Parameters: `exchange-rates` (one set of exchange rates W; each partition scales W so that its\nrate matrix has mean rate 1 under its own frequencies), `frequencies` (one set of equilibrium frequencies), both\nfor members whose model is `infer`, and `gamma-shape` (one gamma shape alpha; every member needs 2 or more gamma\nrate categories). The fit of the shared parameters uses the substitutions of all members together. A group needs\n2 or more members, and groups do not overlap. Every partition keeps its own relative rate (`--partition-rates`),\nand all partitions share the tree and the branch lengths.\n\nDefault: within each alignment, the partitions whose model is `infer` and that hold the same codon positions\nshare `exchange-rates` and `frequencies`, and `gamma-shape` when each of them has 2 or more rate categories. A\npartition of whole CDSs and the non-coding partition hold the codon positions 1, 2 and 3; one partition per CDS\nthus gives one group, because genes of one genome share the mutation process, and codon-position partitions give\nno group, because codon positions differ in their pattern of change. Partitions of site ranges and whole\nalignment files share nothing. Given share groups replace every default group. The run log prints each group with\nthe reason for it, and `--dry-run` lists the groups.",
+      "description": "Share groups: partitions that fit model parameters together; one group per flag\n\nA value is `none` (no share group; it must be the only value), a comma-separated list of parameters that every partition whose\nmodel is `infer` shares (one group, which must be the only one), or a YAML or JSON map with the keys `partitions`\n(the members: full partition names, alignment labels for every partition of an alignment, or partition rule\nnames for every partition of a rule, written `<alignment label>/<rule name>` with two or more alignments) and\n`params`, for example `--shared-params '{partitions: [ORF1ab.cp3, S.cp3], params: [exchange-rates,\nfrequencies]}'`. Parameters: `exchange-rates` (one set of exchange rates W; each partition scales W so that its\nrate matrix has mean rate 1 under its own frequencies), `frequencies` (one set of equilibrium frequencies), both\nfor members whose model is `infer`. The fit of the shared parameters uses the substitutions of all members together. A group needs\n2 or more members, and groups do not overlap. Every partition keeps its own relative rate (`--partition-rates`),\nand all partitions share the tree and the branch lengths.\n\nDefault: within each alignment, the partitions whose model is `infer` and that hold the same codon positions\nshare `exchange-rates` and `frequencies`. A partition of whole CDSs and the non-coding partition hold the codon positions 1, 2 and 3; one partition per CDS\nthus gives one group, because genes of one genome share the mutation process, and codon-position partitions give\nno group, because codon positions differ in their pattern of change. Partitions of site ranges and whole\nalignment files share nothing. Given share groups replace every default group. The run log prints each group with\nthe reason for it, and `--dry-run` lists the groups.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/ShareGroupSetting"
@@ -908,13 +900,6 @@
           "items": {
             "type": "string"
           },
-          "x-unset": true
-        },
-        "gamma_categories": {
-          "description": "Number of discrete gamma rate categories K of the partitions of the rule; 1 means no rate variation; left out,\nthe value of `--gamma-categories`",
-          "type": "integer",
-          "format": "uint",
-          "minimum": 1,
           "x-unset": true
         }
       },
@@ -3569,7 +3554,7 @@
         },
         {
           "type": "string",
-          "pattern": "^ *(exchange-rates|frequencies|gamma-shape) *(, *(exchange-rates|frequencies|gamma-shape) *)*$"
+          "pattern": "^ *(exchange-rates|frequencies) *(, *(exchange-rates|frequencies) *)*$"
         },
         {
           "$ref": "#/$defs/ShareGroupMap"
@@ -3589,7 +3574,7 @@
           "x-unset": true
         },
         "params": {
-          "description": "Parameters that the members share: `exchange-rates` and `frequencies` need members whose model is `infer`,\n`gamma-shape` needs 2 or more gamma rate categories on every member",
+          "description": "Parameters that the members share: `exchange-rates` and `frequencies`, which need members whose model is `infer`",
           "type": "array",
           "items": {
             "$ref": "#/$defs/SharedParam"
@@ -3613,11 +3598,6 @@
           "description": "Equilibrium frequencies `pi`.",
           "type": "string",
           "const": "frequencies"
-        },
-        {
-          "description": "Shape alpha of the gamma rate categories.",
-          "type": "string",
-          "const": "gamma-shape"
         }
       ]
     },

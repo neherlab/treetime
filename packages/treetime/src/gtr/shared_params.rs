@@ -32,12 +32,8 @@ impl SharedParams {
     .collect()
   }
 
-  pub const fn shares_rate_matrix(self) -> bool {
-    self.exchange_rates || self.frequencies
-  }
-
   pub const fn is_empty(self) -> bool {
-    !self.shares_rate_matrix()
+    !(self.exchange_rates || self.frequencies)
   }
 }
 

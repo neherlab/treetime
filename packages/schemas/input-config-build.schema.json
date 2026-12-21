@@ -370,13 +370,6 @@
             "type": "string"
           },
           "x-unset": true
-        },
-        "gamma_categories": {
-          "description": "Number of discrete gamma rate categories K of the partitions of the rule; 1 means no rate variation; left out,\nthe value of `--gamma-categories`",
-          "type": "integer",
-          "format": "uint",
-          "minimum": 1,
-          "x-unset": true
         }
       },
       "additionalProperties": false
