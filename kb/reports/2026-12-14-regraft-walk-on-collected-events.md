@@ -1,6 +1,6 @@
 # Regraft walk on collected events: rounds and cost
 
-This report records steps 1 and 2 of the likelihood SPR refinement proposal: the test of predicted against realised gains, and the walk rewritten on keys collected from edge events instead of node sequences, with pruning below polytomies. The algorithm is described in [kb/algo/sparse-regraft-walk.md](../algo/sparse-regraft-walk.md).
+This report records steps 1 and 2 of [kb/proposals/likelihood-spr-refinement.md](../proposals/likelihood-spr-refinement.md): the test of predicted against realised gains, and the walk rewritten on keys collected from edge events instead of node sequences, with pruning below polytomies. The algorithm is described in [kb/algo/sparse-regraft-walk.md](../algo/sparse-regraft-walk.md).
 
 ## Predicted against realised gains
 

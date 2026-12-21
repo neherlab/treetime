@@ -18,6 +18,12 @@ pub(crate) fn propose_moves(
   min_gain: f64,
   cancel: &dyn Cancel,
 ) -> Result<Proposed, Report> {
+  if params.max_radius == 0 {
+    return Ok(Proposed {
+      moves: vec![],
+      places: 0,
+    });
+  }
   let walker = RegraftWalker::new(parts, graph, branch_lengths)?;
   let edges = graph.get_edges().map(|edge| edge.key()).collect::<Vec<_>>();
   let walks = edges

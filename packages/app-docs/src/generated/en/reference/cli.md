@@ -1460,7 +1460,7 @@ treetime optimize -t tree.nwk -a aln.fasta.xz --model hky85 --reroot min-dev --o
 * `--keep-root` — Keep the root of the input tree instead of rerooting it
 * `--max-iter <N>` — Maximum number of iterations of the inference loop
 
-   Polytomy resolution and coalescent models of the time inference need at least 2 iterations.
+   With `--regraft-radius`, the limit applies to the regraft phase and to the final phase separately.
 
   Default value: `10`
 * `--tolerance <TOLERANCE>` — Convergence threshold of the log-likelihood
@@ -1504,6 +1504,16 @@ treetime optimize -t tree.nwk -a aln.fasta.xz --model hky85 --reroot min-dev --o
 * `--no-hoist-reversions` — Disable the reversion hoist in polytomies.
 
    By default, when a child branch carries the exact reversion of a substitution on the node's parent branch, a new node is inserted that groups the node with that child, removing one mutation per reverted position. When set, those reversions are left in place. The step and the flag apply only to the sparse representation.
+* `--regraft-radius <REGRAFT_RADIUS>` — Search up to this many steps from each subtree for a better placement (sparse representation only).
+
+   This enables two phases, each with its own `--max-iter` limit. A radius of 0 enables both phases without moving subtrees. Omit the option to run the ordinary optimization loop. Topology edits are disabled on graphs of several segment trees.
+
+   The first phase scores placements by sequence likelihood alone. The search stops along a path when a score falls more than 10 log-likelihood units below the best found. A subtree needs a sibling to move, and at least two children must remain at the root. The search fits the local insertion lengths with Brent's method at the current placement and up to three alternatives. A move must gain more than 0.1 log-likelihood units over both the current placement and its refit. Moves on disjoint parts of the tree run together.
+
+   The final phase fits branch lengths on the resulting tree with the selected `--optimizer`. It includes indels unless `--no-indels` is set and respects `--no-collapse-short-branches`. The final cleanup can require an extra fit.
+* `--regraft-slack <REGRAFT_SLACK>` — Restrict the regraft walk to places that parsimony supports.
+
+   Consider only branches that cost at most this many extra substitutions above the best placement in the search radius, including the current placement. The two branches of a binary root count as one branch. Omit this option to search without the parsimony filter. The likelihood stopping rule still applies.
 * `--model-params <MODEL_PARAMS>` — Parameters for the model selected by `--model`, given as space-separated `key=value` items
 
    The parameters apply to the model of every partition whose partition rule sets neither `model` nor `model_params`; a rule with `model_params` replaces the list. Keys: `mu` (the overall substitution rate, every named model; when it is left out, `ancestral` and `homoplasy` estimate it from the alignment on the input branch lengths, and the commands that estimate branch lengths use 1), `kappa` (the transition to transversion ratio of `k80`, `hky85` and `t92`), `kappa1` and `kappa2` (the rate ratios of `tn93`), `pi` (the equilibrium frequencies of `f81`, `hky85` and `tn93`: comma-separated numbers, one frequency per state of the alphabet in its order, for example A, C, G and T for nucleotides, normalized to sum 1; also `pis`, `Pi`, `Pis`) and `pi_GC` (the GC content of `t92`, between 0 and 1). A key left out keeps its default. Example: `--model hky85 --model-params kappa=0.2 pis=0.25,0.25,0.25,0.25`.
@@ -1625,7 +1635,7 @@ treetime optimize -t tree.nwk -a aln.fasta.xz --model hky85 --reroot min-dev --o
 * `--output-model <FILE>` — Path to output the fitted substitution models as JSON
 * `--output-tracelog <FILE>` — Path to output the convergence values of every iteration as a table
 
-   One row per evaluation of the optimization loop, in order: the total log-likelihood that the loop maximizes (`log_lh`), its substitution part summed over all partitions (`log_lh_seq`), its indel part (`log_lh_indel`, zero with `--no-indels`), and the indel rate.
+   One row per evaluation of the optimization loop, in order: the total log-likelihood that the loop maximizes (`log_lh`), its substitution part summed over all partitions (`log_lh_seq`), its indel part (`log_lh_indel`, zero when excluded), the indel rate, the phase (`regraft` or `final`) and the objective (`sequence` or `sequence-and-indels`). Regrafting always uses the sequence objective. The final phase includes indels unless `--no-indels` is set. Compare scores only within the same objective.
 * `--topology-order <TOPOLOGY_ORDER>` — Canonical topology ordering preset
 
   Possible values: `keep`, `descendant-count`, `descendant-count-reverse`, `height`, `height-reverse`, `divergence`, `divergence-reverse`, `label`, `label-reverse`, `target-order`, `target-order-reverse`

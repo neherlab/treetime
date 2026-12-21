@@ -3710,6 +3710,8 @@ export const zOptimizeConfig = z.strictObject({
   no_collapse_short_branches: z.boolean().optional(),
   no_merge_shared_mutations: z.boolean().optional(),
   no_hoist_reversions: z.boolean().optional(),
+  regraft_radius: z.int().gte(0).optional(),
+  regraft_slack: z.int().gte(0).optional(),
   model: zGtrModelName.optional(),
   model_params: z.array(z.string()).optional(),
   partition_rates: zPartitionRates.optional(),

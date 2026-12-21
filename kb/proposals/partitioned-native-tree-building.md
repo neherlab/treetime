@@ -84,7 +84,7 @@ Use substitution evidence alone for topology scoring. In a subtree with no data 
 
 ## Release measurements and delivery
 
-Follow the canonical benchmark protocol with the same seeds, thread counts and search settings. Compare the current whole-alignment baseline, the new identity path, explicit blocks and annotation-derived partitions where annotations are available. Add a synthetic many-gene alignment with shared missing runs. Measure input and encoding, parsimony construction, Fitch handoff, model fitting and each refinement round separately. Record peak RSS, stored query bytes, missing-run counts, placement ties, proposed and accepted moves and final parsimony cost.
+Follow the [canonical benchmark protocol](../reports/2026-12-17-implicit-node-seqs-clean-benchmark.md) with the same seeds, thread counts and search settings. Compare the current whole-alignment baseline, the new identity path, explicit blocks and annotation-derived partitions where annotations are available. Add a synthetic many-gene alignment with shared missing runs. Measure input and encoding, parsimony construction, Fitch handoff, model fitting and each refinement round separately. Record peak RSS, stored query bytes, missing-run counts, placement ties, proposed and accepted moves and final parsimony cost.
 
 Compare topology quality by rescoring all candidate trees under the same fixed evaluation model and partition layout. Report fitted rates and within-model likelihood gains separately. A higher likelihood after adding model parameters alone cannot establish better placement. Check that the identity path has no material regression and investigate memory growth proportional to alignment length times tip count.
 

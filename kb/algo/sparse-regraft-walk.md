@@ -1,6 +1,6 @@
 # Sparse regraft walk
 
-Likelihood scores of subtree prune-and-regraft (SPR) moves from the stored messages of one sparse marginal reconstruction, without rerunning the marginal passes per move. `TopologyOps::regraft` enables rounds of the walk as a topology step of its loop ([In the optimize loop](#in-the-optimize-loop)); the native tree builder ([kb/proposals/native-parsimony-tree-builder.md](../proposals/native-parsimony-tree-builder.md)) is meant to call the loop on the built tree. Measurements and validation against IQ-TREE: [kb/reports/2026-12-12-sparse-regraft-walk-prototype.md](../reports/2026-12-12-sparse-regraft-walk-prototype.md).
+Likelihood scores of subtree prune-and-regraft (SPR) moves from the stored messages of one sparse marginal reconstruction, without rerunning the marginal passes per move. `treetime optimize --regraft-radius N` runs rounds of the walk as a topology step of its loop ([In the optimize loop](#in-the-optimize-loop)); the native tree builder ([kb/proposals/native-parsimony-tree-builder.md](../proposals/native-parsimony-tree-builder.md)) is meant to call the loop on the built tree. Measurements and validation against IQ-TREE: [kb/reports/2026-12-12-sparse-regraft-walk-prototype.md](../reports/2026-12-12-sparse-regraft-walk-prototype.md).
 
 ## Keyed messages
 
@@ -38,7 +38,7 @@ Targets are edges. An attachment at an existing node is an insertion on one of i
 
 ## The parsimony candidate filter
 
-With `RegraftSettings.slack` set to `Some(K)`, `parsimony_targets` first traverses the search radius using the same profile references as the likelihood walk.
+With `--regraft-slack K`, `parsimony_targets` first traverses the search radius using the same profile references as the likelihood walk.
 
 - The difference list stores the pruned subtree's reference letter wherever it differs from the current node. Crossing the pruned edge upwards from an empty list gives the initial differences at its parent. The filter skips positions with no data in the pruned subtree. A gapped root can still have a reference letter when a descendant is informative.
 - Crossing an edge (`cross`) updates the list in the direction of travel. A change to the subtree's letter cancels an entry. A change away from it adds one. The traversal needs no sequence reconstruction.
@@ -48,7 +48,7 @@ With `RegraftSettings.slack` set to `Some(K)`, `parsimony_targets` first travers
 
 The filter restricts which places get scored. Each retained place receives the same likelihood as in the unfiltered walk. The test `test_parsimony_filter_scores_the_places_within_the_slack_of_the_best` compares the retained places with costs recomputed from dense profile references on the tree without the pruned subtree, across eleven data cases (one with three letters among the children of the root), two site divisions, three trees and slacks 0, 1, 2 and unbounded.
 
-See the [inherited reference comparison](../reports/sparse-regraft-scoring.md).
+See the [initial filter measurements](../reports/2026-12-15-parsimony-candidate-filter.md) and [inherited reference comparison](../reports/sparse-regraft-scoring.md).
 
 ## Partitions
 
@@ -79,14 +79,14 @@ The function returns the edges whose events it rewrote, whose lengths the loop t
 
 ## In the optimize loop
 
-With `TopologyOps::regraft` set to `Some(RegraftSettings { .. })`, the `optimize` loop runs in two phases of up to `--max-iter` iterations each (`fn run_optimize_loop()`, [packages/treetime/src/optimize/run_loop.rs](../../packages/treetime/src/optimize/run_loop.rs)). Regrafting needs the sparse representation; `optimize` rejects it with `--representation dense`, rejects a negative or NaN `drop` or `min_gain`, and turns it off with the other topology edits on a graph of several segment trees.
+With `--regraft-radius N` (`TopologyOps::regraft`, `struct RegraftSettings`: `drop` 10, `optimize` 3, `min_gain` 0.1, `slack` from `--regraft-slack`), the `optimize` loop runs in two phases of up to `--max-iter` iterations each (`fn run_optimize_loop()`, [packages/treetime/src/optimize/run_loop.rs](../../packages/treetime/src/optimize/run_loop.rs)). Regrafting needs the sparse representation; `optimize` rejects it with `--representation dense`, rejects a negative or NaN `drop` or `min_gain`, and turns it off with the other topology edits on a graph of several segment trees.
 
 1. **Regraft phase**, under the sequence likelihood alone (the indel term is left out of the objective, and merges look at shared substitutions only). Each iteration starts with a round (`fn regraft_round_in_partitions()`) on the messages of the evaluation pass that ended the previous iteration, so the walk sees messages that match the tree's lengths: it proposes and chooses moves as in [Rounds](#rounds), applies them in place one after another, and reruns the passes once. The iteration then optimises the branch lengths and merges and hoists in polytomies as before, but does not collapse zero-length internal edges. A change of topology restarts the convergence check, so the phase ends when the log-likelihood converges on an unchanged topology (the loop's tolerance), or at the iteration limit; at the limit the regrafted tree is evaluated once more, since the merges and hoists of the last iteration have no substitution estimates yet. The moves of a round come before the iteration fits the branch lengths, so the evaluation that follows can be the best iteration of the new topology. Merges and hoists come after the fit, so their new edges still have start lengths at the next evaluation, which therefore cannot be the best iteration. The phase then returns to the branch lengths, rates and indel rates of its best iteration on the last topology, as the loop does at its end. The indel rates are kept through the phase although the objective leaves them out: when the partition rates are normalised, they are divided by the same mean as the branch lengths are multiplied by.
 2. **Final phase**, with the indel term when the run includes it, on the regrafted topology: the ordinary loop without regraft rounds, merges or hoists, so it fits the branch lengths and collapses zero-length edges, followed by the collapse of short edges after the loop. Edges that carry indels but have length zero get a positive starting length first (`fn guess_initial_branch_lengths()`).
 
 After a move, `EdgeIndels::recount` counts events on the new edges and keeps the alignment rates. It does not fit a new indel rate from the changed counts.
 
-The observed sequences take precedence over the indels in the topology search: the indel term is a count of gap runs per edge, and in data that code missing stretches as gaps (ebola/362 has about 39 internal gap runs per sequence and no `N`) it rewards keeping such stretches together. Judged together with the indel term, the moves of a round on sc2/5100 gained 146 in the sequence log-likelihood and lost 145 in the indel term, and IQ-TREE confirmed the sequence gain on the fixed topologies.
+The observed sequences take precedence over the indels in the topology search: the indel term is a count of gap runs per edge, and in data that code missing stretches as gaps (ebola/362 has about 39 internal gap runs per sequence and no `N`) it rewards keeping such stretches together. Judged together with the indel term, the moves of a round on sc2/5100 gained 146 in the sequence log-likelihood and lost 145 in the indel term, and IQ-TREE confirmed the sequence gain on the fixed topologies ([kb/reports/2026-12-15-regraft-rounds-in-the-optimize-loop.md](../reports/2026-12-15-regraft-rounds-in-the-optimize-loop.md)).
 
 Zero-length edges are not collapsed during the regraft phase because a move whose optimised arm to a node is zero becomes, after the collapse, a polytomy that merging resolves again, and the next round repeats the move: on mpox/clade-ii/2000 and sc2/5100 the loop alternated between two trees until the iteration limit.
 
@@ -108,6 +108,10 @@ The walk optimises the topology for the sequence log-likelihood under a fixed su
 
 ## Open issues
 
+Plan for a refinement driver and the remaining gaps: [kb/proposals/likelihood-spr-refinement.md](../proposals/likelihood-spr-refinement.md).
+
 
 - [kb/issues/N-build-regraft-walk-refuses-subtrees-below-a-binary-root.md](../issues/N-build-regraft-walk-refuses-subtrees-below-a-binary-root.md)
+- [kb/issues/N-build-regraft-rounds-rerun-the-marginal-passes.md](../issues/N-build-regraft-rounds-rerun-the-marginal-passes.md)
 - [kb/issues/N-build-regraft-walk-gathers-insertion-sites-anew.md](../issues/N-build-regraft-walk-gathers-insertion-sites-anew.md)
+- [kb/issues/N-optimize-regraft-walk-dominates-a-round.md](../issues/N-optimize-regraft-walk-dominates-a-round.md)

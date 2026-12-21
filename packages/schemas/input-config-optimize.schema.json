@@ -129,7 +129,7 @@
       "x-cli-flag": "--keep-root"
     },
     "max_iter": {
-      "description": "Maximum number of iterations of the inference loop\n\nPolytomy resolution and coalescent models of the time inference need at least 2 iterations.",
+      "description": "Maximum number of iterations of the inference loop\n\nWith `--regraft-radius`, the limit applies to the regraft phase and to the final phase separately.",
       "type": "integer",
       "format": "uint",
       "minimum": 0,
@@ -179,6 +179,22 @@
       "type": "boolean",
       "default": false,
       "x-cli-flag": "--no-hoist-reversions"
+    },
+    "regraft_radius": {
+      "description": "Search up to this many steps from each subtree for a better placement (sparse representation only).\n\nThis enables two phases, each with its own `--max-iter` limit. A radius of 0 enables both phases\nwithout moving subtrees. Omit the option to run the ordinary optimization loop.\nTopology edits are disabled on graphs of several segment trees.\n\nThe first phase scores placements by sequence likelihood alone. The search stops along a path\nwhen a score falls more than 10 log-likelihood units below the best found. A subtree needs a\nsibling to move, and at least two children must remain at the root. The search fits the local\ninsertion lengths with Brent's method at the current placement and up to three alternatives.\nA move must gain more than 0.1 log-likelihood units over both the current placement and its refit.\nMoves on disjoint parts of the tree run together.\n\nThe final phase fits branch lengths on the resulting tree with the selected `--optimizer`.\nIt includes indels unless `--no-indels` is set and respects `--no-collapse-short-branches`.\nThe final cleanup can require an extra fit.",
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "x-unset": true,
+      "x-cli-flag": "--regraft-radius"
+    },
+    "regraft_slack": {
+      "description": "Restrict the regraft walk to places that parsimony supports.\n\nConsider only branches that cost at most this many extra substitutions above the best placement\nin the search radius, including the current placement. The two branches of a binary root count\nas one branch. Omit this option to search without the parsimony filter. The likelihood stopping\nrule still applies.",
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "x-unset": true,
+      "x-cli-flag": "--regraft-slack"
     },
     "model": {
       "description": "Substitution model to use\n\n`infer` infers a model from the data of each partition. Alternatively, name the model type. If the named model\ntakes parameters, use `--model-params` to set them. The model applies to every partition whose partition rule\nsets no `model` of its own.",
@@ -332,7 +348,7 @@
       "x-cli-flag": "--output-model"
     },
     "output_tracelog": {
-      "description": "Path to output the convergence values of every iteration as a table\n\nOne row per evaluation of the optimization loop, in order: the total log-likelihood that the loop maximizes\n(`log_lh`), its substitution part summed over all partitions (`log_lh_seq`), its indel part (`log_lh_indel`, zero\nwith `--no-indels`), and the indel rate.",
+      "description": "Path to output the convergence values of every iteration as a table\n\nOne row per evaluation of the optimization loop, in order: the total log-likelihood that the loop maximizes\n(`log_lh`), its substitution part summed over all partitions (`log_lh_seq`), its indel part (`log_lh_indel`, zero\nwhen excluded), the indel rate, the phase (`regraft` or `final`) and the objective (`sequence` or\n`sequence-and-indels`). Regrafting always uses the sequence objective. The final phase includes indels\nunless `--no-indels` is set. Compare scores only within the same objective.",
       "type": "string",
       "x-path": "output",
       "x-unset": true,
