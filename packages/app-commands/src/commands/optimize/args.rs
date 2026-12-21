@@ -144,7 +144,12 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
     let ModelArgs { model, model_params } = model_args;
     let model = resolve_model(model, &model_params)?;
     let site_model = site_model(&site_model_args)?;
-    check_sparse_only_settings(dense, no_merge_shared_mutations, no_hoist_reversions)?;
+    check_sparse_only_settings(
+      dense,
+      no_merge_shared_mutations,
+      no_hoist_reversions,
+      regraft_radius.is_some(),
+    )?;
     Ok(Self {
       tree_input,
       newick_dialect: newick_dialect.dialect(),
@@ -269,11 +274,13 @@ fn check_sparse_only_settings(
   dense: Option<bool>,
   no_merge_shared_mutations: bool,
   no_hoist_reversions: bool,
+  regraft: bool,
 ) -> Result<(), Report> {
   let sparse = dense != Some(true);
   for (setting, given) in [
     ("no_merge_shared_mutations", no_merge_shared_mutations),
     ("no_hoist_reversions", no_hoist_reversions),
+    ("regraft_radius", regraft),
   ] {
     check_applies(setting, given, "representation", sparse, || {
       o!("applies only to the sparse representation, but --representation is dense")
@@ -382,7 +389,7 @@ pub struct TreetimeOptimizeArgsRaw {
 
   /// Maximum number of iterations of the inference loop
   ///
-  /// Polytomy resolution and coalescent models of the time inference need at least 2 iterations.
+  /// With `--regraft-radius`, the limit applies to the regraft phase and to the final phase separately.
   #[cfg_attr(
     feature = "clap",
     clap(long, value_name = "N", default_value_t = OptimizeLoopSettings::default().max_iter, help_heading = "Branch lengths")
@@ -456,15 +463,18 @@ pub struct TreetimeOptimizeArgsRaw {
   )]
   pub no_hoist_reversions: bool,
 
-  /// Regraft subtrees to where the sequence likelihood is higher (subtree prune and regraft).
+  /// Search up to this many steps from each subtree for a better placement (sparse representation only).
   ///
-  /// When set, every iteration of the optimize loop prunes each subtree in turn, walks it to the
-  /// branches up to this many nodes away, and scores it there from the messages of the last
-  /// likelihood pass. The best moves that do not touch the same nodes are applied together
-  /// before the branch lengths are optimized. The rounds judge the sequence likelihood alone and
-  /// keep zero-length branches; once a round moves nothing, the loop fits the branch lengths with
-  /// the indel term (unless `--no-indels`) on the regrafted topology and collapses zero-length
-  /// branches. The step applies only to the sparse representation.
+  /// This enables two phases, each with its own `--max-iter` limit. A radius of 0 enables both phases
+  /// but tests only the current placement. Omit the option to run the ordinary optimization loop.
+  ///
+  /// The first phase scores placements by sequence likelihood alone. The search stops along a path
+  /// when a score falls more than 10 log-likelihood units below the best found. A subtree needs a
+  /// sibling to move, and at least two children must remain at the root. The search fits the local
+  /// insertion lengths with Brent's method. It applies moves on disjoint parts of the tree together.
+  ///
+  /// The final phase fits branch lengths on the resulting tree with the selected `--optimizer`.
+  /// It includes indels unless `--no-indels` is set and respects `--no-collapse-short-branches`.
   #[cfg_attr(
     feature = "clap",
     clap(long, hide_short_help = true, help_heading = "Branch lengths")
@@ -473,10 +483,10 @@ pub struct TreetimeOptimizeArgsRaw {
 
   /// Restrict the regraft walk to places that parsimony supports.
   ///
-  /// With `--regraft-radius`, scores a subtree's likelihood only on the branches where attaching
-  /// it costs at most this many substitutions more than the best place within the radius (the
-  /// current place included), and walks only toward those branches. Without it, every branch
-  /// within the radius is scored.
+  /// Consider only branches that cost at most this many extra substitutions above the best placement
+  /// in the search radius, including the current placement. The two branches of a binary root count
+  /// as one branch. Omit this option to search without the parsimony filter. The likelihood stopping
+  /// rule still applies.
   #[cfg_attr(
     feature = "clap",
     clap(

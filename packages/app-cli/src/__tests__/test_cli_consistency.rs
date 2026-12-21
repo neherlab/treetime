@@ -9,8 +9,8 @@ mod tests {
   const ALLOWED_DIFFERENCES: &[(&str, &[Property], &str)] = &[
     (
       "--max-iter",
-      &[Property::Defaults],
-      "timetree refines in 2 rounds by default, optimize iterates up to 10 times",
+      &[Property::Defaults, Property::LongHelp],
+      "timetree defaults to 2 rounds, optimize to 10 iterations per phase when regrafting",
     ),
     (
       "--reroot",
