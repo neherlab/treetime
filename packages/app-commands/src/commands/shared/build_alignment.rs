@@ -44,12 +44,13 @@ pub(crate) fn stream_build_alignment<T>(
   gap_fill: GapFill,
   log: &dyn LogSink,
   build: impl FnOnce(&mut dyn Iterator<Item = Result<(String, Seq), Report>>) -> Result<T, Report>,
-) -> Result<(T, BTreeMap<String, String>), Report> {
+) -> Result<StreamedBuild<T>, Report> {
   let reader = open_file_or_stdin(path)?;
   let mut fasta = fasta_records(reader, alphabet);
   let mut seen = BTreeSet::new();
   let mut duplicates = vec![];
   let mut descs = BTreeMap::new();
+  let mut n_records = 0;
   let mut exhausted = false;
   let built = {
     let mut records = iter::from_fn(|| {
@@ -62,6 +63,7 @@ pub(crate) fn stream_build_alignment<T>(
           Ok(record) => record,
           Err(error) => return Some(Err(error)),
         };
+        n_records += 1;
         if !first_of_name(&mut seen, &seq_name) {
           duplicates.push(seq_name);
           return None;
@@ -86,7 +88,17 @@ pub(crate) fn stream_build_alignment<T>(
     });
     build(&mut records).wrap_err_with(|| format!("When building a tree from the alignment '{}'", path.display()))?
   };
-  Ok((built, descs))
+  Ok(StreamedBuild {
+    built,
+    descs,
+    n_records,
+  })
+}
+
+pub(crate) struct StreamedBuild<T> {
+  pub(crate) built: T,
+  pub(crate) descs: BTreeMap<String, String>,
+  pub(crate) n_records: usize,
 }
 
 pub(crate) fn join_build_alignment(

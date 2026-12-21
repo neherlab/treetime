@@ -1,6 +1,4 @@
 use crate::alphabet::alphabet::{Alphabet, AlphabetName};
-use crate::build::fitch_partition::fitch_partition;
-use crate::build::samples::Samples;
 use crate::cancel::Cancel;
 use crate::gtr::get_gtr::{GtrModel, log_gtr};
 use crate::gtr::gtr::GTR;
@@ -8,12 +6,13 @@ use crate::gtr::infer_gtr::common::InferGtrOptions;
 use crate::partition::algo::infer_dense::infer_dense;
 use crate::partition::fitch::gtr_inference::{get_mutation_counts_fitch, gtr_from_inference, infer_gtr_fitch};
 use crate::partition::fitch::partition::PartitionFitch;
-use crate::partition::fitch::passes::{create_fitch_partition, create_inherited_fitch_partition};
+use crate::partition::fitch::passes::create_inherited_fitch_partition;
 use crate::partition::marginal::dense::partition::PartitionMarginalDense;
 use crate::partition::marginal::reconstruction::{DenseReconstruction, MarginalReconstruction, SparseReconstruction};
 use crate::partition::rate_rule::RateRule;
 use crate::partition::resolve::PartitionLayout;
 use crate::partition::share::{ShareGroup, infer_gtr_in_groups};
+use crate::partition::split::LeafInput;
 use crate::progress::LogSink;
 use crate::seq::alignment::NodeSeqInput;
 use eyre::Report;
@@ -44,8 +43,7 @@ pub(crate) fn build_marginal_partition(
     rate,
     inheritance: Inheritance::ALL,
     alphabet,
-    nodes: node_inputs,
-    samples: None,
+    leaves: LeafInput::Sequences(node_inputs),
   };
   build_marginal_partitions(representation, vec![input], &[], graph, branch_lengths, cancel, log)?
     .pop()
@@ -100,12 +98,12 @@ pub(crate) fn build_sparse_reconstruction(
   rate: RateRule,
   graph: &Graph,
   alphabet: Alphabet,
-  node_inputs: NodeMap<NodeSeqInput>,
+  leaves: LeafInput,
   branch_lengths: &EdgeMap<f64>,
   cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<SparseReconstruction, Report> {
-  let fitch = create_fitch_partition(graph, alphabet, node_inputs, cancel)?;
+  let fitch = leaves.fitch(graph, Inheritance::ALL, alphabet, cancel)?;
   sparse_from_fitch(model, rate, fitch, graph, branch_lengths, log)
 }
 
@@ -200,42 +198,18 @@ impl<'a> PreparedPartition<'a> {
       rate,
       inheritance,
       alphabet,
-      mut nodes,
-      samples,
+      leaves,
     } = input;
-    let data = match (representation, samples) {
-      (Representation::Sparse, Some(samples)) if inheritance.is_all() => {
-        let names = nodes.iter().map(|(key, input)| (key, input.name.as_str())).collect();
-        PreparedData::Sparse(fitch_partition(&samples, graph, &names, &alphabet, cancel)?)
+    let data = match representation {
+      Representation::Sparse => PreparedData::Sparse(leaves.fitch(graph, inheritance, alphabet, cancel)?),
+      Representation::Dense if model.is_infer() => {
+        let nodes = leaves.sequences(graph)?;
+        PreparedData::DenseFitch(
+          create_inherited_fitch_partition(graph, inheritance, alphabet, nodes.clone(), cancel)?,
+          nodes,
+        )
       },
-      (representation, Some(samples)) => {
-        samples.fill_leaf_sequences(&mut nodes, &alphabet);
-        return Self::new(
-          representation,
-          PartitionInput {
-            model,
-            rate,
-            inheritance,
-            alphabet,
-            nodes,
-            samples: None,
-          },
-          graph,
-          cancel,
-        );
-      },
-      (Representation::Sparse, None) => PreparedData::Sparse(create_inherited_fitch_partition(
-        graph,
-        inheritance,
-        alphabet,
-        nodes,
-        cancel,
-      )?),
-      (Representation::Dense, None) if model.is_infer() => PreparedData::DenseFitch(
-        create_inherited_fitch_partition(graph, inheritance, alphabet, nodes.clone(), cancel)?,
-        nodes,
-      ),
-      (Representation::Dense, None) => PreparedData::Dense(alphabet, nodes, inheritance),
+      Representation::Dense => PreparedData::Dense(alphabet, leaves.sequences(graph)?, inheritance),
     };
     Ok(Self { model, rate, data })
   }
@@ -280,8 +254,7 @@ pub(crate) struct PartitionInput<'a> {
   pub(crate) rate: RateRule,
   pub(crate) inheritance: Inheritance,
   pub(crate) alphabet: Alphabet,
-  pub(crate) nodes: NodeMap<NodeSeqInput>,
-  pub(crate) samples: Option<Arc<Samples>>,
+  pub(crate) leaves: LeafInput,
 }
 
 #[derive(Clone, Copy, Debug)]

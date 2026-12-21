@@ -1,6 +1,11 @@
 use crate::alphabet::alphabet::Alphabet;
+use crate::build::fitch_partition::fitch_partition;
 use crate::build::samples::Samples;
+use crate::cancel::Cancel;
+use crate::error::input_error;
 use crate::gtr::get_gtr::{GtrModel, GtrModelName};
+use crate::partition::fitch::partition::PartitionFitch;
+use crate::partition::fitch::passes::create_inherited_fitch_partition;
 use crate::partition::resolve::{
   AlignmentLabel, AlignmentRules, PartitionLayout, PartitionPlan, RuleResolution, RunDefaults, resolve_rules,
 };
@@ -11,7 +16,9 @@ use itertools::{Itertools, izip};
 use std::iter::repeat_with;
 use std::path::PathBuf;
 use std::sync::Arc;
+use treetime_graph::graph::Graph;
 use treetime_graph::key_map::NodeMap;
+use treetime_graph::scope::Inheritance;
 use treetime_utils::fmt::string::counted;
 use treetime_utils::{make_internal_error, make_internal_report};
 
@@ -104,7 +111,8 @@ pub(crate) fn split_alignments(
         mask,
         samples,
       } = source;
-      for (index, data) in split_alignment(&alphabet, length, nodes, samples, group)? {
+      let leaves = leaf_input(&alphabet, length, nodes, samples)?;
+      for (index, data) in split_alignment(&alphabet, length, leaves, group)? {
         partitions[index] = Some(data);
       }
       Ok(AlignmentInfo {
@@ -154,11 +162,41 @@ pub(crate) struct AlignmentInfo {
   pub(crate) mask: Vec<bool>,
 }
 
-fn split_alignment(
+fn leaf_input(
   alphabet: &Alphabet,
   length: usize,
   nodes: NodeMap<NodeSeqInput>,
   samples: Option<Arc<Samples>>,
+) -> Result<LeafInput, Report> {
+  let Some(samples) = samples else {
+    return Ok(LeafInput::Sequences(nodes));
+  };
+  if let Some(node) = nodes.values().find(|node| node.seq.is_some()) {
+    return Err(input_error(format!(
+      "The alignment gives both encoded samples and the sequence of '{}': give each leaf one source",
+      node.name
+    )));
+  }
+  if samples.alphabet.name() != alphabet.name() || samples.length() != length {
+    return Err(input_error(format!(
+      "The encoded samples have {} of alphabet '{}', but their alignment has {} of alphabet '{}'",
+      counted(samples.length(), "site"),
+      samples.alphabet.name(),
+      counted(length, "site"),
+      alphabet.name()
+    )));
+  }
+  Ok(LeafInput::Samples(EncodedLeaves {
+    nodes,
+    samples,
+    columns: None,
+  }))
+}
+
+fn split_alignment(
+  alphabet: &Alphabet,
+  length: usize,
+  leaves: LeafInput,
   mut group: Vec<(usize, PartitionLayout)>,
 ) -> Result<Vec<(usize, PartitionData)>, Report> {
   if let Some(layout) = group
@@ -182,11 +220,36 @@ fn split_alignment(
       PartitionData {
         layout,
         alphabet,
-        nodes,
-        samples,
+        leaves,
       },
     )]);
   }
+  let nodes = match leaves {
+    LeafInput::Sequences(nodes) => nodes,
+    LeafInput::Samples(EncodedLeaves { nodes, samples, .. }) => {
+      return Ok(
+        group
+          .into_iter()
+          .map(|(index, layout)| {
+            let leaves = LeafInput::Samples(EncodedLeaves {
+              nodes: nodes.clone(),
+              samples: Arc::clone(&samples),
+              columns: Some(layout.columns.clone()),
+            });
+            let alphabet = alphabet.clone();
+            (
+              index,
+              PartitionData {
+                layout,
+                alphabet,
+                leaves,
+              },
+            )
+          })
+          .collect(),
+      );
+    },
+  };
   let mut parts = group
     .into_iter()
     .map(|(index, layout)| (index, layout, NodeMap::new()))
@@ -224,8 +287,7 @@ fn split_alignment(
           PartitionData {
             layout,
             alphabet,
-            nodes,
-            samples: None,
+            leaves: LeafInput::Sequences(nodes),
           },
         )
       })
@@ -236,6 +298,49 @@ fn split_alignment(
 pub(crate) struct PartitionData {
   pub(crate) layout: PartitionLayout,
   pub(crate) alphabet: Alphabet,
-  pub(crate) nodes: NodeMap<NodeSeqInput>,
-  pub(crate) samples: Option<Arc<Samples>>,
+  pub(crate) leaves: LeafInput,
+}
+
+pub(crate) enum LeafInput {
+  Sequences(NodeMap<NodeSeqInput>),
+  Samples(EncodedLeaves),
+}
+
+impl LeafInput {
+  pub(crate) fn sequences(self, graph: &Graph) -> Result<NodeMap<NodeSeqInput>, Report> {
+    match self {
+      Self::Sequences(nodes) => Ok(nodes),
+      Self::Samples(EncodedLeaves {
+        nodes,
+        samples,
+        columns,
+      }) => samples.leaf_sequences(graph, nodes, columns.as_deref()),
+    }
+  }
+
+  pub(crate) fn fitch(
+    self,
+    graph: &Graph,
+    inheritance: Inheritance,
+    alphabet: Alphabet,
+    cancel: &dyn Cancel,
+  ) -> Result<PartitionFitch, Report> {
+    match self {
+      Self::Samples(EncodedLeaves {
+        nodes,
+        samples,
+        columns: None,
+      }) if inheritance.is_all() => fitch_partition(&samples, graph, &nodes, cancel),
+      leaves => {
+        let nodes = leaves.sequences(graph)?;
+        create_inherited_fitch_partition(graph, inheritance, alphabet, nodes, cancel)
+      },
+    }
+  }
+}
+
+pub(crate) struct EncodedLeaves {
+  nodes: NodeMap<NodeSeqInput>,
+  samples: Arc<Samples>,
+  columns: Option<Vec<usize>>,
 }

@@ -173,6 +173,7 @@ pub(crate) fn build_mat(
 ) -> Result<BuiltMat, Report> {
   let Samples {
     names,
+    alphabet: sample_alphabet,
     reference,
     mut queries,
   } = samples;
@@ -209,6 +210,7 @@ pub(crate) fn build_mat(
   let (mat, stats, queries) = refine_mat(mat, queries, alphabet, &params.refine, monitor, stats)?;
   let samples = Samples {
     names,
+    alphabet: sample_alphabet,
     reference: mat.reference().clone(),
     queries,
   };

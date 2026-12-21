@@ -50,14 +50,12 @@ mod tests {
       &NoopCancel,
     )?;
     let length = samples.length();
-    let decoded = (0..seqs.len())
-      .map(|index| samples.sequence(index, &alphabet))
-      .collect_vec();
+    let decoded = (0..seqs.len()).map(|index| samples.sequence(index)).collect_vec();
     assert_eq!(seqs, decoded.as_slice());
     assert_eq!(create_mask(seqs, length, &alphabet), samples.mask());
     let tips = seqs.iter().collect_vec();
     let variable = samples
-      .variable_columns(&alphabet)
+      .variable_columns()
       .into_iter()
       .positions(|variable| variable)
       .collect_vec();

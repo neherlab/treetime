@@ -78,9 +78,13 @@ pub(crate) fn log_partitions(
   graph: &Graph,
   log: &dyn LogSink,
 ) -> Result<(), Report> {
+  let encoded_variable = sources
+    .iter()
+    .map(|source| source.samples.as_ref().map(|samples| samples.variable_columns()))
+    .collect_vec();
   let mut constant = vec![];
   for PartitionPlan { layout, model } in plans {
-    let variable = partition_variable_sites(layout, sources, graph)?;
+    let variable = partition_variable_sites(layout, sources, &encoded_variable, graph)?;
     progress_info!(
       log,
       "{}: {}, {} variable, model {}",
@@ -316,15 +320,17 @@ fn layout_summary(layout: &PartitionLayout) -> String {
 fn partition_variable_sites(
   layout: &PartitionLayout,
   sources: &[&SequenceSource],
+  encoded_variable: &[Option<Vec<bool>>],
   graph: &Graph,
 ) -> Result<usize, Report> {
-  let source = layout
-    .alignment
-    .checked_sub(1)
+  let index = layout.alignment.checked_sub(1);
+  let source = index
     .and_then(|index| sources.get(index))
     .ok_or_else(|| make_internal_report!("{} refers to a missing alignment {}", layout.label(), layout.alignment))?;
-  if let Some(samples) = &source.samples {
-    let variable = samples.variable_columns(&source.alphabet);
+  if let Some(variable) = index
+    .and_then(|index| encoded_variable.get(index))
+    .and_then(Option::as_ref)
+  {
     return Ok(layout.columns.iter().filter(|&&column| variable[column]).count());
   }
   let tips = source

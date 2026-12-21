@@ -73,9 +73,15 @@ pub(crate) fn built_partitions(names: &[String], seqs: &[Seq]) -> Result<BuiltPa
   let leaf_names = tree
     .graph
     .get_leaves()
-    .map(|leaf| (leaf.key(), &tree.names[leaf.key()]))
-    .collect::<NodeMap<&str>>();
-  let from_samples = fitch_partition(&native.samples, &tree.graph, &leaf_names, &alphabet, &NoopCancel)?;
+    .map(|leaf| {
+      let input = NodeSeqInput {
+        name: tree.names[leaf.key()].to_owned(),
+        seq: None,
+      };
+      (leaf.key(), input)
+    })
+    .collect::<NodeMap<_>>();
+  let from_samples = fitch_partition(&native.samples, &tree.graph, &leaf_names, &NoopCancel)?;
   let inputs = tree
     .graph
     .get_leaves()

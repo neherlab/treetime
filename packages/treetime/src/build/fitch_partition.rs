@@ -28,30 +28,16 @@ use treetime_utils::interval::range_union::range_union;
 pub(crate) fn fitch_partition(
   samples: &Samples,
   graph: &Graph,
-  names: &NodeMap<&str>,
-  alphabet: &Alphabet,
+  nodes: &NodeMap<NodeSeqInput>,
   cancel: &dyn Cancel,
 ) -> Result<PartitionFitch, Report> {
+  let alphabet: &Alphabet = &samples.alphabet;
   let schedule = GraphSchedule::new(graph)?;
-  let by_name: BTreeMap<&str, usize> = samples
-    .names
-    .iter()
-    .enumerate()
-    .map(|(sample, name)| (name.as_str(), sample))
-    .collect();
-  let leaves = schedule
-    .leaves()
-    .iter()
-    .map(|&leaf| {
-      let name = names
-        .get(leaf)
-        .ok_or_else(|| make_internal_report!("Leaf {leaf} has no name"))?;
-      let sample = by_name
-        .get(name)
-        .ok_or_else(|| make_internal_report!("Leaf {leaf} has the name '{name}' of no sample"))?;
-      Ok((leaf, &samples.queries[*sample]))
-    })
-    .collect::<Result<NodeMap<&Query>, Report>>()?;
+  let leaves = samples
+    .leaf_samples(graph, nodes)?
+    .into_iter()
+    .map(|(leaf, sample)| (leaf, &samples.queries[sample]))
+    .collect::<NodeMap<&Query>>();
   let columns = leaves
     .values()
     .flat_map(|query| query.entries().iter().map(|&(pos, _)| pos))

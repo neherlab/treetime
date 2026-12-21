@@ -144,6 +144,7 @@ mod tests {
         stats: BuildStats::default(),
         samples: Samples {
           names: names.clone(),
+          alphabet: Box::new(alphabet.clone()),
           reference: mat.reference().clone(),
           queries: vec![],
         },

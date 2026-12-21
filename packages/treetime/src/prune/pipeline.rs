@@ -55,15 +55,14 @@ pub fn run(
       |PartitionData {
          layout,
          alphabet,
-         nodes,
-         ..
+         leaves,
        }| {
         let reconstruction = build_sparse_reconstruction(
           &GtrModel::JC69(JC69Params::default()),
           rate,
           &input.graph,
           alphabet,
-          nodes,
+          leaves,
           &fitch_branch_lengths,
           cancel,
           log,

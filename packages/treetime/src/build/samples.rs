@@ -3,6 +3,7 @@ use crate::build::error::TreeBuildError;
 use crate::build::pipeline::rebase_queries;
 use crate::build::query::Query;
 use crate::cancel::Cancel;
+use crate::error::input_error;
 use crate::seq::alignment::{NodeSeqInput, common_length};
 use eyre::Report;
 use itertools::{Itertools, izip};
@@ -11,6 +12,7 @@ use std::borrow::Borrow;
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::iter;
+use treetime_graph::graph::Graph;
 use treetime_graph::key_map::NodeMap;
 use treetime_primitives::{AsciiChar, AsciiTable, Seq, StateSet};
 
@@ -19,6 +21,7 @@ const CHUNK_SIZE: usize = 100;
 #[derive(Clone, Debug)]
 pub struct Samples {
   pub(crate) names: Vec<String>,
+  pub(crate) alphabet: Box<Alphabet>,
   pub(crate) reference: Seq,
   pub(crate) queries: Vec<Query>,
 }
@@ -39,12 +42,13 @@ impl Samples {
     let mut counts = StateCounts::new(first.1.len(), alphabet);
     let mut samples = Self {
       names: vec![],
+      alphabet: Box::new(alphabet.clone()),
       reference: counts.consensus(),
       queries: vec![],
     };
     let mut unobserved = (0..first.1.len()).collect_vec();
     while !chunk.is_empty() {
-      samples.push(chunk, &mut counts, &mut unobserved, alphabet);
+      samples.push(chunk, &mut counts, &mut unobserved);
       cancel.check()?;
       chunk = records.by_ref().take(CHUNK_SIZE).try_collect()?;
       check_length(&first, &chunk)?;
@@ -71,7 +75,8 @@ impl Samples {
     self.reference.len()
   }
 
-  pub(crate) fn sequence(&self, index: usize, alphabet: &Alphabet) -> Seq {
+  pub(crate) fn sequence(&self, index: usize) -> Seq {
+    let alphabet = &self.alphabet;
     let query = &self.queries[index];
     let mut seq = self.reference.clone();
     for &(start, end) in query.missing() {
@@ -94,7 +99,7 @@ impl Samples {
       .collect()
   }
 
-  pub fn variable_columns(&self, alphabet: &Alphabet) -> Vec<bool> {
+  pub fn variable_columns(&self) -> Vec<bool> {
     let mut shared: Vec<Option<StateSet>> = vec![None; self.length()];
     let mut differing = vec![0_usize; self.length()];
     for &(pos, states) in self.queries.iter().flat_map(Query::entries) {
@@ -107,7 +112,7 @@ impl Samples {
           return false;
         };
         let shared = if missing + differing < self.queries.len() {
-          shared.intersection(&alphabet.char_to_set(reference))
+          shared.intersection(&self.alphabet.char_to_set(reference))
         } else {
           shared
         };
@@ -132,18 +137,49 @@ impl Samples {
       .collect()
   }
 
-  pub(crate) fn fill_leaf_sequences(&self, nodes: &mut NodeMap<NodeSeqInput>, alphabet: &Alphabet) {
-    let index: BTreeMap<&str, usize> = self
+  pub(crate) fn leaf_samples(&self, graph: &Graph, nodes: &NodeMap<NodeSeqInput>) -> Result<NodeMap<usize>, Report> {
+    let by_name: BTreeMap<&str, usize> = self
       .names
       .iter()
       .enumerate()
       .map(|(index, name)| (name.as_str(), index))
       .collect();
-    for node in nodes.values_mut().filter(|node| node.seq.is_none()) {
-      if let Some(&index) = index.get(node.name.as_str()) {
-        node.seq = Some(self.sequence(index, alphabet));
-      }
-    }
+    graph
+      .get_leaves()
+      .map(|leaf| {
+        let name = &nodes[leaf.key()].name;
+        let sample = by_name.get(name.as_str()).ok_or_else(|| {
+          input_error(format!(
+            "The tree has the leaf '{name}', but the encoded alignment has no sample of that name"
+          ))
+        })?;
+        Ok((leaf.key(), *sample))
+      })
+      .collect()
+  }
+
+  pub(crate) fn leaf_sequences(
+    &self,
+    graph: &Graph,
+    nodes: NodeMap<NodeSeqInput>,
+    columns: Option<&[usize]>,
+  ) -> Result<NodeMap<NodeSeqInput>, Report> {
+    let leaves = self.leaf_samples(graph, &nodes)?;
+    Ok(
+      nodes
+        .into_iter()
+        .map(|(key, NodeSeqInput { name, seq })| {
+          let seq = leaves.get(key).map_or(seq, |&sample| {
+            let seq = self.sequence(sample);
+            Some(match columns {
+              Some(columns) => columns.iter().map(|&column| seq[column]).collect(),
+              None => seq,
+            })
+          });
+          (key, NodeSeqInput { name, seq })
+        })
+        .collect(),
+    )
   }
 
   fn push<S: Borrow<Seq> + Sync>(
@@ -151,7 +187,6 @@ impl Samples {
     chunk: Vec<(String, S)>,
     counts: &mut StateCounts,
     unobserved: &mut Vec<usize>,
-    alphabet: &Alphabet,
   ) {
     for (_, seq) in &chunk {
       counts.add(seq.borrow());
@@ -165,7 +200,7 @@ impl Samples {
     });
     let queries: Vec<Query> = chunk
       .par_iter()
-      .map(|(_, seq)| Query::from_seq(seq.borrow(), &self.reference, alphabet))
+      .map(|(_, seq)| Query::from_seq(seq.borrow(), &self.reference, &self.alphabet))
       .collect();
     self.queries.extend(queries);
     self.names.extend(chunk.into_iter().map(|(name, _)| name));

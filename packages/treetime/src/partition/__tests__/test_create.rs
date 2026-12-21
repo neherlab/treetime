@@ -8,6 +8,7 @@ mod tests {
   use crate::partition::marginal::reconstruction::MarginalReconstruction;
   use crate::partition::rate_rule::RateRule;
   use crate::partition::share::{ShareGroup, ShareReason};
+  use crate::partition::split::LeafInput;
   use crate::pretty_assert_ulps_eq;
   use crate::progress::NoopProgress;
   use crate::test_utils::marginal_update_reconstruction;
@@ -150,8 +151,7 @@ mod tests {
           rate: RateRule::Fitted,
           inheritance: Inheritance::ALL,
           alphabet: Alphabet::default(),
-          nodes: input.node_inputs.clone(),
-          samples: None,
+          leaves: LeafInput::Sequences(input.node_inputs.clone()),
         })
         .collect();
       let share_groups = vec![ShareGroup {

@@ -3,7 +3,6 @@ use crate::ancestral::params::AncestralParams;
 use crate::ancestral::params::MethodAncestral;
 use crate::ancestral::partition::AncestralPartition;
 use crate::ancestral::rates::estimate_rates;
-use crate::build::samples::Samples;
 use crate::cancel::Cancel;
 use crate::error::OperationError;
 use crate::gtr::get_gtr::{GtrModel, GtrModelName};
@@ -16,7 +15,7 @@ use crate::partition::marginal::sample::SampleMode;
 use crate::partition::rate_rule::RateRule;
 use crate::partition::resolve::PartitionLayout;
 use crate::partition::share::ShareGroup;
-use crate::partition::split::{AlignmentInfo, PartitionData, SplitInput, SplitPartition};
+use crate::partition::split::{AlignmentInfo, LeafInput, PartitionData, SplitInput, SplitPartition};
 use crate::progress::{LogSink, StageSink};
 use crate::progress_info;
 use crate::seq::alignment::NodeSeqInput;
@@ -78,23 +77,17 @@ pub(crate) fn reconstruct_partitions(
       let PartitionData {
         layout,
         alphabet,
-        nodes,
-        samples,
+        leaves,
       } = data;
-      ((layout, model), (alphabet, nodes, samples))
+      ((layout, model), (alphabet, leaves))
     })
     .unzip();
   let inheritances = segment_inheritances(scopes, alignments.len(), heads.iter().map(|(layout, _)| layout))?;
   let partitions = match method {
     ReconstructionMethod::Fitch => {
       let inputs = izip!(inheritances, inputs)
-        .map(|(inheritance, (alphabet, mut nodes, samples))| {
-          if let Some(samples) = samples {
-            samples.fill_leaf_sequences(&mut nodes, &alphabet);
-          }
-          (inheritance, alphabet, nodes)
-        })
-        .collect();
+        .map(|(inheritance, (alphabet, leaves))| Ok((inheritance, alphabet, leaves.sequences(graph)?)))
+        .collect::<Result<_, Report>>()?;
       reconstruct_fitch(graph, inputs, options.impute, cancel, stages)?
     },
     ReconstructionMethod::Marginal(representation) => {
@@ -148,7 +141,7 @@ fn build_alignment_partitions(
   representation: Representation,
   alignments: &[AlignmentInfo],
   heads: &[(PartitionLayout, GtrModel)],
-  inputs: Vec<(Inheritance, (Alphabet, NodeMap<NodeSeqInput>, Option<Arc<Samples>>))>,
+  inputs: Vec<(Inheritance, (Alphabet, LeafInput))>,
   share_groups: &[ShareGroup],
   branch_lengths: &EdgeMap<f64>,
   cancel: &dyn Cancel,
@@ -167,16 +160,13 @@ fn build_alignment_partitions(
     }
   }
   let inputs = izip!(heads, inputs)
-    .map(
-      |((_, model), (inheritance, (alphabet, nodes, samples)))| PartitionInput {
-        model,
-        rate: ANCESTRAL_RATE_RULE,
-        inheritance,
-        alphabet,
-        nodes,
-        samples,
-      },
-    )
+    .map(|((_, model), (inheritance, (alphabet, leaves)))| PartitionInput {
+      model,
+      rate: ANCESTRAL_RATE_RULE,
+      inheritance,
+      alphabet,
+      leaves,
+    })
     .collect_vec();
   Ok(
     izip!(

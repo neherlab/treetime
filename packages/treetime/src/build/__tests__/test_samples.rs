@@ -32,7 +32,7 @@ mod tests {
       .iter()
       .map(|seq| Query::from_seq(seq, &majority_of_exact_states, &alphabet))
       .collect_vec();
-    let decoded = (0..seqs.len()).map(|index| samples.sequence(index, &alphabet)).collect_vec();
+    let decoded = (0..seqs.len()).map(|index| samples.sequence(index)).collect_vec();
     assert_eq!(majority_of_exact_states, samples.reference);
     assert_eq!(expected, samples.queries);
     assert_eq!(seqs, decoded);

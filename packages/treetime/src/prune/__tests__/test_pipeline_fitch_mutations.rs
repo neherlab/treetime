@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
   use crate::alphabet::alphabet::{Alphabet, AlphabetName};
+  use crate::build::samples::Samples;
   use crate::cancel::NoopCancel;
   use crate::partition::result::AlignmentSequences;
   use crate::progress::NoopProgress;
@@ -15,14 +16,22 @@ mod tests {
   use itertools::Itertools;
   use maplit::{btreemap, btreeset};
   use pretty_assertions::assert_eq;
+  use rstest::rstest;
   use std::collections::BTreeMap;
   use std::path::PathBuf;
+  use std::sync::Arc;
   use treetime_io::nwk::nwk_read;
   use treetime_primitives::{AlignmentRecord, AsciiChar, Seq};
+  use treetime_utils::assert_error;
 
-  #[test]
-  fn test_prune_pipeline_edge_mutations_are_hand_derived_fitch_substitutions() -> Result<(), Report> {
-    let output = run_prune_empty()?;
+  #[rstest]
+  #[case::sequences(Leaves::Sequences)]
+  #[case::encoded_samples(Leaves::Samples)]
+  #[trace]
+  fn test_prune_pipeline_edge_mutations_are_hand_derived_fitch_substitutions(
+    #[case] leaves: Leaves,
+  ) -> Result<(), Report> {
+    let output = run_prune_empty(leaves)?;
     let actual = edge_mutations_by_name(&output)?;
     let expected = btreemap! {
       ("root", "AB") => vec![sub(b'G', 3, b'T')?],
@@ -35,16 +44,28 @@ mod tests {
     Ok(())
   }
 
-  #[test]
-  fn test_prune_pipeline_root_sequence_is_hand_derived_fitch_root() -> Result<(), Report> {
-    let output = run_prune_empty()?;
+  #[rstest]
+  #[case::sequences(Leaves::Sequences)]
+  #[case::encoded_samples(Leaves::Samples)]
+  #[trace]
+  fn test_prune_pipeline_root_sequence_is_hand_derived_fitch_root(#[case] leaves: Leaves) -> Result<(), Report> {
+    let output = run_prune_empty(leaves)?;
     assert_eq!(Seq::try_from_str("ACGG")?, only_sequences(&output).root_sequence);
     Ok(())
   }
 
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::samples_and_sequences(Leaves::SamplesAndSequences, "The alignment gives both encoded samples and the sequence of 'A': give each leaf one source")]
+  #[case::leaf_without_sample(  Leaves::SamplesWithoutD,     "The tree has the leaf 'D', but the encoded alignment has no sample of that name")]
+  #[trace]
+  fn test_prune_pipeline_rejects_unbound_encoded_leaves(#[case] leaves: Leaves, #[case] expected: &str) {
+    assert_error!(run_prune_empty(leaves), expected);
+  }
+
   #[test]
   fn test_prune_pipeline_mutation_count_equals_fitch_parsimony_score() -> Result<(), Report> {
-    let output = run_prune_empty()?;
+    let output = run_prune_empty(Leaves::Sequences)?;
     let total: usize = edge_mutations_by_name(&output)?.values().map(Vec::len).sum();
     assert_eq!(3, total);
     Ok(())
@@ -53,7 +74,15 @@ mod tests {
   mod helpers {
     use super::*;
 
-    pub(super) fn run_prune_empty() -> Result<PruneOutput, Report> {
+    #[derive(Clone, Copy, Debug)]
+    pub(super) enum Leaves {
+      Sequences,
+      Samples,
+      SamplesAndSequences,
+      SamplesWithoutD,
+    }
+
+    pub(super) fn run_prune_empty(leaves: Leaves) -> Result<PruneOutput, Report> {
       let parsed = nwk_read(b"(((A:0.1,B:0.1)AB:0.1,C:0.1)ABC:0.1,D:0.1)root;".as_slice())?;
       let names = parsed.names.clone();
       let sequences = vec![
@@ -68,13 +97,27 @@ mod tests {
         merge_shared_mutations: false,
         node_keys: btreeset! {},
       };
+      let alphabet = Alphabet::new(AlphabetName::Nuc)?;
+      let encode = |records: &[AlignmentRecord]| -> Result<_, Report> {
+        let records = records.iter().map(|record| Ok((record.name.clone(), &record.seq)));
+        Ok(Some(Arc::new(Samples::encode(records, &alphabet, &NoopCancel)?)))
+      };
+      let (nodes, samples) = match leaves {
+        Leaves::Sequences => (leaf_seq_inputs(&parsed.graph, &names, sequences), None),
+        Leaves::Samples => (leaf_seq_inputs(&parsed.graph, &names, vec![]), encode(&sequences)?),
+        Leaves::SamplesAndSequences => {
+          let samples = encode(&sequences)?;
+          (leaf_seq_inputs(&parsed.graph, &names, sequences), samples)
+        },
+        Leaves::SamplesWithoutD => (leaf_seq_inputs(&parsed.graph, &names, vec![]), encode(&sequences[..3])?),
+      };
       let source = SequenceSource {
         path: PathBuf::from("aln.fasta"),
-        alphabet: Alphabet::new(AlphabetName::Nuc)?,
+        alphabet,
         length: 4,
-        nodes: leaf_seq_inputs(&parsed.graph, &names, sequences),
+        nodes,
         mask: vec![false; 4],
-        samples: None,
+        samples,
       };
       let input = PruneInput {
         graph: parsed.graph,

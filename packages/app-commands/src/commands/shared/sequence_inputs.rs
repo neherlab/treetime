@@ -90,7 +90,6 @@ pub(crate) fn read_tree_and_records(
       tree_build: None,
     }),
     TreeInput::Build(build) => {
-      sequences.check_one_partition_for_build()?;
       let BuiltInputTree {
         tree,
         provenance,
@@ -208,19 +207,24 @@ pub(crate) struct SequenceInputs {
 
 impl SequenceInputs {
   pub(crate) fn read_records(&self) -> Result<AlignmentRecords, Report> {
-    let alphabet = Alphabet::new(self.alphabet.unwrap_or_default())?;
-    let files = self
-      .alignments
-      .iter()
-      .map(|path| read_alignment_records(path, &alphabet, Some(self.gap_fill)))
-      .try_collect()?;
+    let alphabet = self.sequence_alphabet()?;
+    let files = self.read_files(&alphabet)?;
     Ok(AlignmentRecords {
       alphabet,
-      files,
-      built: false,
-      samples: None,
-      descs: BTreeMap::new(),
+      content: AlignmentContent::Read(files),
     })
+  }
+
+  pub(crate) fn sequence_alphabet(&self) -> Result<Alphabet, Report> {
+    Alphabet::new(self.alphabet.unwrap_or_default())
+  }
+
+  pub(crate) fn read_files(&self, alphabet: &Alphabet) -> Result<Vec<Vec<FastaRecord>>, Report> {
+    self
+      .alignments
+      .iter()
+      .map(|path| read_alignment_records(path, alphabet, Some(self.gap_fill)))
+      .try_collect()
   }
 
   pub(crate) fn read(
@@ -230,22 +234,19 @@ impl SequenceInputs {
     names: &NodeNames,
     log: &dyn LogSink,
   ) -> Result<Vec<AlignmentSource>, Report> {
-    let AlignmentRecords {
-      alphabet,
-      files,
-      samples,
-      descs,
-      ..
-    } = records;
-    if let Some(samples) = samples {
-      return Ok(
-        self
-          .alignments
-          .iter()
-          .map(|path| sampled_source(path, &samples, &descs, &alphabet, graph, names))
-          .collect(),
-      );
-    }
+    let AlignmentRecords { alphabet, content } = records;
+    let files = match content {
+      AlignmentContent::Read(files) => files,
+      AlignmentContent::Encoded(encoded) => {
+        let [path] = self.alignments.as_slice() else {
+          return make_internal_error!(
+            "The samples of one alignment file reached a run of {}",
+            counted(self.alignments.len(), "alignment file")
+          );
+        };
+        return Ok(vec![sampled_source(path, encoded, &alphabet, graph, names)]);
+      },
+    };
     let settings = SourceSettings {
       alphabet: &alphabet,
       missing_leaves: self.missing_leaves,
@@ -262,16 +263,6 @@ impl SequenceInputs {
     }
   }
 
-  fn check_one_partition_for_build(&self) -> Result<(), Report> {
-    if self.has_partition_rules() {
-      return Err(argument_error(
-        &["build_tree", "alignment"],
-        "--build-tree takes the whole alignment as one partition: leave out the partition rules",
-      ));
-    }
-    Ok(())
-  }
-
   pub(crate) fn has_partition_rules(&self) -> bool {
     self.items.iter().any(|item| item.rules.is_some())
   }
@@ -284,7 +275,6 @@ impl SequenceInputs {
     names: &NodeNames,
     log: &dyn LogSink,
   ) -> Result<SequenceSources, Report> {
-    let built = records.built;
     let alignments = self.read(records, graph, names, log)?;
     let lengths = alignments.iter().map(|alignment| alignment.source.length).collect_vec();
     let (partitions, share_groups) = if let Some(document) = &self.document {
@@ -302,15 +292,6 @@ impl SequenceInputs {
       let share_groups = share_groups(&self.site_model.shared_params, &partitions).map_err(share_argument_error)?;
       (partitions, share_groups)
     };
-    if built && partitions.len() != 1 {
-      return Err(argument_error(
-        &["build_tree", "model_file"],
-        format!(
-          "--build-tree takes the whole alignment as one partition, but the model file gives {}",
-          counted(partitions.len(), "partition")
-        ),
-      ));
-    }
     let sources = alignments.iter().map(|alignment| &alignment.source).collect_vec();
     log_partitions(&partitions, &share_groups, &sources, graph, log)?;
     Ok(SequenceSources {
@@ -344,10 +325,18 @@ pub(crate) struct TreeSource<'a> {
 
 pub(crate) struct AlignmentRecords {
   pub(crate) alphabet: Alphabet,
-  pub(crate) files: Vec<Vec<FastaRecord>>,
-  pub(crate) built: bool,
-  pub(crate) samples: Option<Arc<Samples>>,
+  pub(crate) content: AlignmentContent,
+}
+
+pub(crate) enum AlignmentContent {
+  Read(Vec<Vec<FastaRecord>>),
+  Encoded(EncodedAlignment),
+}
+
+pub(crate) struct EncodedAlignment {
+  pub(crate) samples: Samples,
   pub(crate) descs: BTreeMap<String, String>,
+  pub(crate) n_records: usize,
 }
 
 pub(crate) struct SequenceSources {
@@ -396,12 +385,16 @@ fn read_sequence_source(
 
 fn sampled_source(
   path: &Path,
-  samples: &Arc<Samples>,
-  descs: &BTreeMap<String, String>,
+  encoded: EncodedAlignment,
   alphabet: &Alphabet,
   graph: &Graph,
   names: &NodeNames,
 ) -> AlignmentSource {
+  let EncodedAlignment {
+    samples,
+    descs,
+    n_records,
+  } = encoded;
   let descs = graph
     .get_leaves()
     .map(|leaf| (leaf.key(), descs.get(&names[leaf.key()]).cloned()))
@@ -413,10 +406,10 @@ fn sampled_source(
       length: samples.length(),
       nodes: LeafSequences::new(graph, names, NodeMap::new(), vec![]).nodes,
       mask: samples.mask(),
-      samples: Some(Arc::clone(samples)),
+      samples: Some(Arc::new(samples)),
     },
     descs,
-    n_records: samples.len(),
+    n_records,
   }
 }
 

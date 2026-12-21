@@ -30,7 +30,7 @@ pub fn run_build(
       build_tree_streamed(records, &alphabet, &args.method, seed, cancel, stages, log)
         .map_err(OperationError::into_report)
     })?
-    .0
+    .built
   } else {
     let BuildAlignment { names, seqs } = read_build_alignment(&args.alignments, &alphabet, args.gap_fill, log)?;
     build_tree(
