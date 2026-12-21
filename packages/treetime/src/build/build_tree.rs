@@ -16,6 +16,7 @@ use deser::{Deserialize, Serialize};
 use eyre::Report;
 use itertools::{Itertools, izip};
 use schemars::JsonSchema;
+use std::io;
 use treetime_io::nwk::NwkParse;
 use treetime_phylo_sys::Library;
 use treetime_primitives::Seq;
@@ -52,35 +53,10 @@ pub fn build_tree_streamed(
   log: &dyn LogSink,
 ) -> Result<BuiltTree, OperationError> {
   let method = resolve_method(method)?;
-  if !method.params.method().is_native() {
-    let (names, seqs): (Vec<String>, Vec<Seq>) = records
-      .into_iter()
-      .try_collect::<_, Vec<_>, _>()
-      .map_err(invalid_input)?
-      .into_iter()
-      .unzip();
-    check_alignment(&names, &seqs, alphabet)?;
-    let input = MethodInput::Alignment {
-      names: &names,
-      seqs: &seqs,
-    };
-    return finish_build(run_method(method, input, alphabet, seed, cancel, stages, log)?, log);
-  }
   check_alphabet(alphabet)?;
-  let samples = Samples::encode(records, alphabet, cancel).map_err(invalid_input)?;
-  check_samples(samples.names())?;
-  finish_build(
-    run_method(
-      method,
-      MethodInput::Samples(samples),
-      alphabet,
-      seed,
-      cancel,
-      stages,
-      log,
-    )?,
-    log,
-  )
+  let mut records = records.into_iter();
+  let input = MethodInput::Records(&mut records);
+  finish_build(run_method(method, input, alphabet, seed, cancel, stages, log)?, log)
 }
 
 fn finish_build(built: MethodTree, log: &dyn LogSink) -> Result<BuiltTree, OperationError> {
@@ -185,8 +161,11 @@ fn data_error(error: TreeBuildError) -> OperationError {
   OperationError::InvalidInput(Report::new(error))
 }
 
-fn invalid_input(report: Report) -> OperationError {
+fn record_error(report: Report) -> OperationError {
   match OperationError::classify(report) {
+    OperationError::InferenceFailed(report) if report.downcast_ref::<io::Error>().is_some() => {
+      OperationError::SourceFailed(report)
+    },
     OperationError::InferenceFailed(report) => OperationError::InvalidInput(report),
     error => error,
   }
@@ -205,14 +184,20 @@ fn resolve_method(args: &MethodArgs) -> Result<ResolvedMethod, OperationError> {
 
 enum MethodInput<'a> {
   Alignment { names: &'a [String], seqs: &'a [Seq] },
-  Samples(Samples),
+  Records(&'a mut dyn Iterator<Item = Result<(String, Seq), Report>>),
 }
 
 impl MethodInput<'_> {
-  fn into_samples(self, alphabet: &Alphabet, cancel: &dyn Cancel) -> Result<Samples, Report> {
+  fn into_samples(self, alphabet: &Alphabet, cancel: &dyn Cancel) -> Result<Samples, OperationError> {
     match self {
-      Self::Alignment { names, seqs } => Samples::encode(izip!(names.iter().cloned(), seqs).map(Ok), alphabet, cancel),
-      Self::Samples(samples) => Ok(samples),
+      Self::Alignment { names, seqs } => {
+        Samples::encode(izip!(names.iter().cloned(), seqs).map(Ok), alphabet, cancel).map_err(OperationError::classify)
+      },
+      Self::Records(records) => {
+        let samples = Samples::encode(records, alphabet, cancel).map_err(record_error)?;
+        check_samples(samples.names())?;
+        Ok(samples)
+      },
     }
   }
 }
@@ -229,13 +214,13 @@ fn run_method(
   let ResolvedMethod { preset, params } = method;
   let (library, library_input) = match &params {
     MethodParams::NativeParsimony { parameters } => {
-      let samples = input.into_samples(alphabet, cancel).map_err(OperationError::classify)?;
+      let samples = input.into_samples(alphabet, cancel)?;
       let native = build_native_parsimony(samples, alphabet, parameters, seed, cancel, stages)
         .map_err(OperationError::classify)?;
       return Ok(native_tree(native, preset, params, seed));
     },
     MethodParams::NativeNj { parameters } => {
-      let samples = input.into_samples(alphabet, cancel).map_err(OperationError::classify)?;
+      let samples = input.into_samples(alphabet, cancel)?;
       let native =
         build_native_nj(samples, alphabet, parameters, seed, cancel, stages).map_err(OperationError::classify)?;
       return Ok(native_tree(native, preset, params, seed));
@@ -247,11 +232,14 @@ fn run_method(
     MethodParams::Raxml8 { parameters } => (Library::Raxml8, parameters.library_input()),
     MethodParams::Veryfasttree { parameters } => (Library::Veryfasttree, parameters.library_input()),
   };
-  let MethodInput::Alignment { names, seqs } = input else {
-    return Err(OperationError::InferenceFailed(make_internal_report!(
-      "The library method {} received encoded samples instead of the alignment",
-      params.method()
-    )));
+  let buffered: (Vec<String>, Vec<Seq>);
+  let (names, seqs) = match input {
+    MethodInput::Alignment { names, seqs } => (names, seqs),
+    MethodInput::Records(records) => {
+      buffered = records.process_results(|rows| rows.unzip()).map_err(record_error)?;
+      check_alignment(&buffered.0, &buffered.1, alphabet)?;
+      (buffered.0.as_slice(), buffered.1.as_slice())
+    },
   };
   let run = LibraryRun {
     method: params.method(),

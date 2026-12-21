@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
   use crate::alphabet::alphabet::Alphabet;
-  use crate::build::build_tree::{TreeBuildProvenance, TreeBuildRequest, build_tree};
+  use crate::build::build_tree::{TreeBuildProvenance, TreeBuildRequest, build_tree, build_tree_streamed};
   use crate::build::error::TreeBuildError;
   use crate::build::library_params::cmaple::CmapleArgs;
   use crate::build::library_params::fasttree::FasttreeArgs;
@@ -25,10 +25,38 @@ mod tests {
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use std::collections::BTreeSet;
+  use std::io;
   use treetime_graph::node_names::NodeNames;
   use treetime_io::nwk::nwk_read;
   use treetime_primitives::Seq;
   use treetime_utils::assert_error;
+
+  #[test]
+  fn test_build_distinguishes_a_read_failure_from_invalid_records() {
+    let build = |record| {
+      build_tree_streamed(
+        [record],
+        &Alphabet::default(),
+        &MethodArgs::NativeNj(NativeNjArgs::default()),
+        1,
+        &NoopCancel,
+        &NoopProgress,
+        &NoopProgress,
+      )
+    };
+    let read = Report::new(io::Error::other("read interrupted")).wrap_err("alignment");
+    let Err(OperationError::SourceFailed(error)) = build(Err(read)) else {
+      panic!("the stream failed while reading the alignment");
+    };
+    assert_eq!("read interrupted", error.root_cause().to_string());
+    let Err(OperationError::InvalidInput(error)) = build(Ok((o!("a"), Seq::try_from_str("AC").unwrap()))) else {
+      panic!("a single record cannot form a tree");
+    };
+    assert!(matches!(
+      error.downcast_ref::<TreeBuildError>(),
+      Some(TreeBuildError::TooFewSequences { count: 1 })
+    ));
+  }
 
   #[rstest]
   #[case::native_parsimony(Method::Parsimony(NativeParsimonyParams::default()))]

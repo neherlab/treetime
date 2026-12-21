@@ -23,6 +23,9 @@ pub enum OperationError {
   #[display("{_0}")]
   InvalidInput(Report),
 
+  #[display("{_0}")]
+  SourceFailed(Report),
+
   #[display("Operation cancelled")]
   Cancelled,
 
@@ -39,6 +42,7 @@ impl OperationError {
       Self::Cancelled => Report::new(CancelledError),
       Self::InvalidParams(report)
       | Self::InvalidInput(report)
+      | Self::SourceFailed(report)
       | Self::InferenceFailed(report)
       | Self::SinkFailed(report) => report,
     }
@@ -58,6 +62,7 @@ impl OperationError {
     match self {
       Self::InvalidParams(report)
       | Self::InvalidInput(report)
+      | Self::SourceFailed(report)
       | Self::InferenceFailed(report)
       | Self::SinkFailed(report) => Some(report),
       Self::Cancelled => None,
