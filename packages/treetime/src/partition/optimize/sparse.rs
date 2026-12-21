@@ -68,9 +68,8 @@ pub(crate) fn get_coefficients(
       .ok_or_eyre("The message to the parent has no profile of a listed site")?;
     site_contributions.add(1.0, aview1(child).dot(gtr.v()) * aview1(parent).dot(&gtr.v_inv().t()));
   }
-  // Away from the substitutions of the edge, the child has the state of the parent
   let child_state = |pos: usize, parent_state| fitch_states.get(&pos).map_or(parent_state, |&(_, child)| child);
-  for pair in msg_to_child.fixed_pairs(msg_to_parent, child_state) {
+  for pair in msg_to_child.fixed_pairs(msg_to_parent, child_state)? {
     site_contributions.add(
       pair.count.to_f64_exact(),
       aview1(pair.subtree).dot(gtr.v()) * aview1(pair.outside).dot(&gtr.v_inv().t()),

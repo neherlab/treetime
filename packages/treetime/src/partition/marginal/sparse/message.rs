@@ -81,6 +81,49 @@ pub(crate) fn combine_messages(
       .map_or(&log_fixed[index], |group| &log_partial[index][group])
   };
 
+  let evaluated = sites.iter().map(|(pos, _, _)| pos).collect::<Vec<_>>();
+  let mut kept = Vec::new();
+  if let Some(GroupInputs { sequence, specs }) = groups {
+    for spec in specs {
+      let counts = count_states(alphabet, sequence, &spec.ranges, &evaluated);
+      let profiles = canonical
+        .iter()
+        .map(|&state| {
+          let mut dis = initial_log.clone();
+          for (message, factor) in spec.factors.iter().enumerate() {
+            match *factor {
+              Factor::Missing => {},
+              Factor::Default => add_log(&mut dis, log_fixed[message][state].dis.iter().copied()),
+              Factor::Group(group) => add_log(&mut dis, log_partial[message][group][state].dis.iter().copied()),
+            }
+          }
+          let log_norm = softmax_with_log_norm_inplace(aview_mut1(&mut dis));
+          (dis, log_norm)
+        })
+        .collect_vec();
+      let keep = spec.keep
+        || izip!(&profiles, &shared, &counts)
+          .any(|((dis, _), shared, &count)| count > 0 && !is_close_profile(dis, &shared.dis));
+      for (index, (_, log_norm)) in profiles.iter().enumerate() {
+        let count = counts[index];
+        if count > 0 {
+          seq_dis.log_lh += LogLh::new(count.to_f64_exact() * log_norm);
+        }
+        weights[index] -= count.to_f64_exact();
+      }
+      if keep {
+        kept.push((spec.ranges.clone(), profiles));
+      }
+    }
+  }
+  let kept_at: PartialGroups = kept
+    .iter()
+    .map(|(ranges, _)| PartialGroup {
+      ranges: ranges.clone(),
+      fixed: FixedProfiles::default(),
+    })
+    .collect();
+
   for (pos, state, references) in sites.iter() {
     let mut log_vec = initial_log.clone();
 
@@ -105,10 +148,17 @@ pub(crate) fn combine_messages(
       weights[index] -= 1.0;
     }
 
-    let is_shared = index.is_some_and(|index| is_close_profile(&dis, &shared[index].dis));
+    let is_shared = index.is_some_and(|index| {
+      let applicable = kept_at
+        .group_at(pos)
+        .map_or(&shared[index].dis, |group| &kept[group].1[index].0);
+      is_close_profile(&dis, applicable)
+    });
     if !is_shared {
       let label = if let Some(index) = index {
-        kept_counts[index] = kept_counts[index].saturating_sub(1);
+        kept_counts[index] = kept_counts[index]
+          .checked_sub(1)
+          .ok_or_else(|| make_internal_report!("Candidates exceed composition for {state} at {pos}"))?;
         state
       } else {
         alphabet.char(most_likely_state(&aview1(&dis)).unwrap_or(0))
@@ -117,95 +167,55 @@ pub(crate) fn combine_messages(
     }
   }
 
-  if let Some(GroupInputs { sequence, specs }) = groups {
-    // The sites evaluated one by one count apart in the log-likelihood; only those kept as variable leave the group
-    let evaluated = sites.iter().map(|(pos, _, _)| pos).collect::<Vec<_>>();
+  if let Some(GroupInputs { sequence, .. }) = groups {
     let listed = seq_dis.variable.keys().copied().collect::<Vec<_>>();
-    for spec in specs {
-      let counts = count_states(alphabet, sequence, &spec.ranges, &evaluated);
-      let profiles = canonical
-        .iter()
-        .map(|&state| {
-          let mut dis = initial_log.clone();
-          for (message, factor) in spec.factors.iter().enumerate() {
-            match *factor {
-              Factor::Missing => {},
-              Factor::Default => add_log(&mut dis, log_fixed[message][state].dis.iter().copied()),
-              Factor::Group(group) => add_log(&mut dis, log_partial[message][group][state].dis.iter().copied()),
-            }
-          }
-          let log_norm = softmax_with_log_norm_inplace(aview_mut1(&mut dis));
-          (dis, log_norm)
-        })
-        .collect_vec();
-      // A group folds into the default profiles only where it matches them, as a single site does
-      let keep = spec.keep
-        || izip!(&profiles, &shared, &counts)
-          .any(|((dis, _), shared, &count)| count > 0 && !is_close_profile(dis, &shared.dis));
-      let stored = if keep {
-        count_states(alphabet, sequence, &spec.ranges, &listed)
-      } else {
-        SmallVec::new()
-      };
+    for (ranges, profiles) in kept {
+      let stored = count_states(alphabet, sequence, &ranges, &listed);
       let mut fixed = FixedProfiles::default();
-      for (index, (&state, (dis, log_norm))) in izip!(&canonical, profiles).enumerate() {
-        let count = counts[index];
-        seq_dis.log_lh += LogLh::new(count.to_f64_exact() * log_norm);
-        weights[index] -= count.to_f64_exact();
-        if keep {
-          kept_counts[index] = kept_counts[index].saturating_sub(stored[index]);
-          fixed.insert(state, stored[index], dis);
-        }
+      for (index, (&state, (dis, _))) in izip!(&canonical, profiles).enumerate() {
+        kept_counts[index] = kept_counts[index]
+          .checked_sub(stored[index])
+          .ok_or_else(|| make_internal_report!("Partial groups exceed composition for {state}"))?;
+        fixed.insert(state, stored[index], dis);
       }
-      if keep {
-        seq_dis.partial.push(PartialGroup {
-          ranges: spec.ranges.clone(),
-          fixed,
-        });
-      }
+      seq_dis.partial.push(PartialGroup { ranges, fixed });
     }
   }
 
   for (index, (&state, SharedProfile { dis, log_norm })) in izip!(&canonical, shared).enumerate() {
-    seq_dis.log_lh += LogLh::new(weights[index] * log_norm);
+    if weights[index] < 0.0 {
+      return Err(make_internal_report!(
+        "Listed and grouped sites exceed composition for {state}"
+      ));
+    }
+    if weights[index] > 0.0 {
+      seq_dis.log_lh += LogLh::new(weights[index] * log_norm);
+    }
     seq_dis.fixed.insert(state, kept_counts[index], dis);
   }
   Ok(seq_dis)
 }
 
-/// Where the factor of one message at the sites of a group comes from
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Factor {
-  /// The message has no data at these sites
   Missing,
   Default,
-  /// The partial group of this index of the message
   Group(usize),
 }
 
-/// Unlisted sites that do not take the product of the default profiles of the messages
 #[derive(Clone, Debug)]
 pub(crate) struct GroupSpec {
   pub(crate) ranges: Vec<(usize, usize)>,
   pub(crate) factors: SmallVec<[Factor; 4]>,
-  /// The sites keep their own profile as a partial group of the result even where it matches the default profiles;
-  /// otherwise they do so only where it does not, and else count with their own product in the log-likelihood and
-  /// are stored with the default profile of their state
   pub(crate) keep: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct GroupInputs<'a> {
-  /// The sequence of the node, whose states count the sites of each group
   pub(crate) sequence: &'a Seq,
   pub(crate) specs: &'a [GroupSpec],
 }
 
-/// The groups of sites where the messages differ from their defaults: where a message has no data (the `missing`
-/// ranges of each message) or where it has a partial group. Sites in `exclude` belong to no group. A group is kept
-/// whatever its profile when it is a partial group of a message whose groups are kept; every other group, also one
-/// where a message has no data, is kept only where its profile leaves the fold tolerance of the default profiles.
-/// Where no message has data, the group takes the initial profile (the prior, or uniform).
 pub(crate) fn group_specs(
   messages: &[&SparseSeqDistribution],
   missing: &[&[(usize, usize)]],
@@ -267,7 +277,6 @@ pub(crate) fn group_specs(
   specs
 }
 
-/// Number of sites of each canonical state of the sequence in the ranges, without the listed sites
 pub(crate) fn count_states(
   alphabet: &Alphabet,
   sequence: &Seq,

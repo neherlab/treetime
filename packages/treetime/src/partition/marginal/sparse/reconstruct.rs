@@ -3,7 +3,7 @@ use crate::partition::marginal::posterior_states::{AmbiguityThreshold, most_like
 use crate::partition::marginal::sample::{Resolve, resolve_profile};
 use crate::partition::marginal::sparse::globally_missing::SitePosterior;
 use crate::partition::storage::sparse::{
-  SparseEdgeForward, SparseEdgeObs, SparseNodeObs, SparseNodeState, SparseSeqDistribution,
+  FixedProfiles, SparseEdgeForward, SparseEdgeObs, SparseNodeObs, SparseNodeState, SparseSeqDistribution,
 };
 use crate::seq::mutation::Sub;
 use crate::seq::overlay::SeqOverlay;
@@ -47,23 +47,28 @@ pub(crate) fn parsimony_seq(
 }
 
 pub(crate) fn fixed_map_changes(node: &SparseNodeState, alphabet: &Alphabet) -> Result<Vec<Sub>, Report> {
-  let modes: BTreeMap<AsciiChar, AsciiChar> = node
-    .profile
-    .fixed
+  let changes = |profiles: &FixedProfiles| profiles.iter().any(|p| p.count > 0 && p.mode(alphabet) != p.state);
+  let ranges = if changes(&node.profile.fixed) {
+    vec![(0, node.sequence.len())]
+  } else {
+    node
+      .profile
+      .partial
+      .iter()
+      .filter(|group| changes(&group.fixed))
+      .flat_map(|group| group.ranges.iter().copied())
+      .sorted_unstable()
+      .collect_vec()
+  };
+  ranges
     .iter()
-    .filter(|fixed| fixed.count > 0)
-    .map(|fixed| (fixed.state, fixed.mode(alphabet)))
-    .filter(|(state, mode)| state != mode)
-    .collect();
-  if modes.is_empty() {
-    return Ok(vec![]);
-  }
-  node
-    .sequence
-    .iter()
-    .enumerate()
-    .filter(|&(pos, _)| !node.has_posterior_at(pos))
-    .filter_map(|(pos, &state)| modes.get(&state).map(|&mode| Sub::new(state, pos, mode)))
+    .flat_map(|&(start, end)| start..end)
+    .filter(|&pos| !node.has_posterior_at(pos))
+    .filter_map(|pos| {
+      let state = node.sequence[pos];
+      let mode = node.profile.fixed_at(pos, state)?.mode(alphabet);
+      (mode != state).then(|| Sub::new(state, pos, mode))
+    })
     .collect()
 }
 
@@ -100,7 +105,7 @@ pub(crate) fn map_seq_sampled(node: &SparseNodeState, alphabet: &Alphabet, resol
       if node.has_posterior_at(pos) {
         continue;
       }
-      if let Some(fixed) = node.profile.fixed.get(seq[pos]) {
+      if let Some(fixed) = node.profile.fixed_at(pos, node.sequence[pos]) {
         seq[pos] = alphabet.char(resolve_profile(aview1(&fixed.dis), resolve));
       }
     }
@@ -182,23 +187,36 @@ pub(crate) fn internal_ambiguity(
       .map(|code| (pos, code))
     })
     .collect();
-  let fixed_codes: BTreeMap<AsciiChar, AsciiChar> = node
+  let codes = |profiles: &FixedProfiles| -> BTreeMap<AsciiChar, AsciiChar> {
+    profiles
+      .iter()
+      .filter_map(|fixed| {
+        threshold
+          .ambiguity_char(&aview1(&fixed.dis), alphabet)
+          .map(|code| (fixed.state, code))
+      })
+      .collect()
+  };
+  let default_codes = codes(&node.profile.fixed);
+  let group_codes = node
     .profile
-    .fixed
+    .partial
     .iter()
-    .filter_map(|fixed| {
-      threshold
-        .ambiguity_char(&aview1(&fixed.dis), alphabet)
-        .map(|code| (fixed.state, code))
-    })
-    .collect();
-  if !fixed_codes.is_empty() {
+    .map(|group| codes(&group.fixed))
+    .collect_vec();
+  if !default_codes.is_empty() || group_codes.iter().any(|codes| !codes.is_empty()) {
     let fixed_sites = node
       .sequence
       .iter()
       .enumerate()
       .filter(|&(pos, _)| !node.has_posterior_at(pos))
-      .filter_map(|(pos, state)| fixed_codes.get(state).map(|&code| (pos, code)));
+      .filter_map(|(pos, state)| {
+        let codes = node
+          .profile
+          .group_at(pos)
+          .map_or(&default_codes, |group| &group_codes[group]);
+        codes.get(state).map(|&code| (pos, code))
+      });
     sites.extend(fixed_sites);
   }
   sites
@@ -285,8 +303,7 @@ pub(crate) fn leaf_posterior(
     .map(|var| var.dis)
     .or_else(|| {
       down
-        .fixed
-        .get(explicit_or_reference_state(parent, pos, alphabet))
+        .fixed_at(pos, explicit_or_reference_state(parent, pos, alphabet))
         .map(|fixed| fixed.dis.as_slice())
     })?;
   let Ok(mask) = alphabet.get_profile(observed) else {

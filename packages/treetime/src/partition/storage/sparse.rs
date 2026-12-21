@@ -1,4 +1,5 @@
 use crate::alphabet::alphabet::Alphabet;
+use crate::make_internal_report;
 use crate::partition::marginal::posterior_states::most_likely_state;
 use crate::partition::marginal::shared::update::MarginalNodeState;
 use crate::partition::marginal::sparse::globally_missing::{GloballyMissing, SitePosterior};
@@ -170,30 +171,24 @@ pub struct SparseSeqDistribution {
 
   pub(crate) log_lh: LogLh,
 
-  /// Shared profiles of the unlisted sites where some children of the node have no data, one group per set of
-  /// children: their profile is the product over the children with data only. The ranges of the groups are disjoint.
   pub(crate) partial: PartialGroups,
 }
 
 impl SparseSeqDistribution {
-  /// Index of the partial group whose ranges hold the site
   pub(crate) fn group_at(&self, pos: usize) -> Option<usize> {
     self.partial.group_at(pos)
   }
 
-  /// Shared profiles of an unlisted site: those of its partial group, or else the default ones
   pub(crate) fn fixed_profiles_at(&self, pos: usize) -> &FixedProfiles {
     self
       .group_at(pos)
       .map_or(&self.fixed, |index| &self.partial[index].fixed)
   }
 
-  /// Shared profile of an unlisted site of the state
   pub(crate) fn fixed_at(&self, pos: usize, state: AsciiChar) -> Option<&FixedProfile> {
     self.fixed_profiles_at(pos).get(state)
   }
 
-  /// Profile of a site of the state: its listed entry, or else its shared profile
   pub(crate) fn profile_at(&self, pos: usize, state: AsciiChar) -> Option<&[f64]> {
     self
       .variable
@@ -202,17 +197,12 @@ impl SparseSeqDistribution {
       .or_else(|| self.fixed_at(pos, state).map(|fixed| fixed.dis.as_slice()))
   }
 
-  /// Shared profiles of the unlisted sites of an edge, paired by state, with the number of sites of each pair: those
-  /// of this message to the child, whose counts the pairs keep, against the default profiles of the message to the
-  /// parent. The partial groups of the message to the parent take their sites from the default sites of this message,
-  /// and overlaps of the groups of the two messages are ignored.
   pub(crate) fn fixed_pairs<'a>(
     &'a self,
     subtree: &'a Self,
     child_state: impl Fn(usize, AsciiChar) -> AsciiChar,
-  ) -> Vec<FixedPair<'a>> {
+  ) -> Result<Vec<FixedPair<'a>>, Report> {
     let mut pairs = Vec::with_capacity(self.fixed.len() * (1 + self.partial.len() + subtree.partial.len()));
-    // Sites of the subtree groups that the outside groups already hold
     let mut taken: Vec<BTreeMap<AsciiChar, usize>> = vec![BTreeMap::new(); subtree.partial.len()];
     for (index, group) in self.partial.iter().enumerate() {
       let start = group.ranges.first().map(|&(start, _)| start);
@@ -222,7 +212,8 @@ impl SparseSeqDistribution {
         if let Some(child) = subtree_fixed.get(fixed.state) {
           let count = fixed
             .count
-            .saturating_sub(listed_by(subtree, self, &group.ranges, fixed.state, |_, label| label));
+            .checked_sub(listed_by(subtree, self, &group.ranges, fixed.state, |_, label| label))
+            .ok_or_else(|| make_internal_report!("Listed sites exceed the outside group count"))?;
           if let Some(subtree_group) = subtree_group {
             *taken[subtree_group].entry(fixed.state).or_default() += count;
           }
@@ -243,13 +234,15 @@ impl SparseSeqDistribution {
       let mut remaining = fixed.count;
       for (index, group) in subtree.partial.iter().enumerate() {
         if let Some(child_group) = group.fixed.get(fixed.state) {
-          let available =
-            (child_group
-              .count
-              .saturating_sub(listed_by(self, subtree, &group.ranges, fixed.state, &child_state)))
-            .saturating_sub(taken[index].get(&fixed.state).copied().unwrap_or(0));
-          let count = available.min(remaining);
-          remaining -= count;
+          let listed = listed_by(self, subtree, &group.ranges, fixed.state, &child_state);
+          let paired = taken[index].get(&fixed.state).copied().unwrap_or(0);
+          let count = child_group
+            .count
+            .checked_sub(listed + paired)
+            .ok_or_else(|| make_internal_report!("Listed and paired sites exceed the subtree group count"))?;
+          remaining = remaining
+            .checked_sub(count)
+            .ok_or_else(|| make_internal_report!("Subtree groups exceed the remaining outside count"))?;
           pairs.push(FixedPair {
             state: fixed.state,
             count,
@@ -267,10 +260,9 @@ impl SparseSeqDistribution {
         group: PairGroup::Default,
       });
     }
-    pairs
+    Ok(pairs)
   }
 
-  /// Index in `pairs` (from `fixed_pairs` of this message and `subtree`) of the pair that holds an unlisted site
   pub(crate) fn pair_of(
     pairs: &[FixedPair<'_>],
     outside: &Self,
@@ -288,8 +280,6 @@ impl SparseSeqDistribution {
   }
 }
 
-/// Sites in `ranges` that `other` lists and `own` does not, and whose state in `own` (from the position and the label
-/// in `other`) is `state`: the counts of the groups of `own` hold them
 fn listed_by(
   other: &SparseSeqDistribution,
   own: &SparseSeqDistribution,
@@ -326,11 +316,9 @@ pub struct PartialGroup {
   pub(crate) fixed: FixedProfiles,
 }
 
-/// The partial groups of a message, with their ranges sorted by start for the lookup of the group of a site
 #[derive(Clone, Debug, Default)]
 pub struct PartialGroups {
   groups: Vec<PartialGroup>,
-  /// Start, end and group index of every range of the groups, sorted by start; the ranges are disjoint
   index: Vec<(usize, usize, usize)>,
 }
 
@@ -344,7 +332,6 @@ impl PartialGroups {
     self.groups.push(group);
   }
 
-  /// Index of the group whose ranges hold the site
   pub(crate) fn group_at(&self, pos: usize) -> Option<usize> {
     range_position(&self.index, pos, |&(start, end, _)| (start, end)).map(|i| self.index[i].2)
   }

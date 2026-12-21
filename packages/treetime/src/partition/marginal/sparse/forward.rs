@@ -18,7 +18,7 @@ use crate::partition::storage::sparse::{
 use crate::partition::storage::var_pos_map::VarPosMap;
 use crate::seq::mutation::Sub;
 use eyre::Report;
-use itertools::{Itertools, izip};
+use itertools::Itertools;
 use ndarray::aview_mut1;
 use std::sync::Arc;
 use treetime_graph::edge::GraphEdgeKey;
@@ -321,25 +321,18 @@ fn compute_msg_to_child(
     }
   }
   let listed = sites.iter().map(|(pos, _, _)| pos).collect_vec();
-  for group in parent.profile.partial.iter() {
-    // Sites where this child has no data are counted as removed above
-    if group
-      .ranges
-      .first()
-      .is_some_and(|&(start, _)| range_contains(&backward.child_no_data, start))
-    {
-      continue;
-    }
-    let counts = count_states(alphabet, &parent.sequence, &group.ranges, &listed);
-    // The groups of the parent are uniform in the factor of this child: divide out the one the parent took
-    let child_fixed = group
-      .ranges
-      .first()
-      .map_or(&child_dis.fixed, |&(start, _)| child_dis.fixed_profiles_at(start));
+  let messages = [&parent.profile, child_dis];
+  for spec in group_specs(&messages, &[&[], &[]], &[false, false], &backward.child_no_data) {
+    let start = spec.ranges[0].0;
+    let counts = count_states(alphabet, &parent.sequence, &spec.ranges, &listed);
+    let posterior = parent.profile.fixed_profiles_at(start);
+    let child_fixed = child_dis.fixed_profiles_at(start);
     let mut fixed = FixedProfiles::default();
     for (state, &count) in alphabet.canonical().zip(&counts) {
-      let (Some(numerator), Some(divisor)) = (group.fixed.get(state), child_fixed.get(state)) else {
-        continue;
+      let (Some(numerator), Some(divisor)) = (posterior.get(state), child_fixed.get(state)) else {
+        return Err(make_internal_report!(
+          "Position {start} has no shared profile of state {state} in the posterior or in the child message"
+        ));
       };
       removed[state] += count;
       let mut dis = divide_out_site(&numerator.dis, &divisor.dis);
@@ -348,38 +341,9 @@ fn compute_msg_to_child(
       fixed.insert(state, count, dis);
     }
     seq_dis.partial.push(PartialGroup {
-      ranges: group.ranges.clone(),
+      ranges: spec.ranges,
       fixed,
     });
-  }
-  // The backward pass folded the partial groups of this child that match the default profiles of the parent into
-  // them, but counted them with their own profiles: restore the difference that dividing out the default child
-  // profile loses
-  let kept = parent
-    .profile
-    .partial
-    .iter()
-    .flat_map(|group| group.ranges.iter().copied())
-    .sorted()
-    .collect_vec();
-  for group in child_dis.partial.iter() {
-    let folded = range_difference(&group.ranges, &kept);
-    let counts = count_states(alphabet, &parent.sequence, &folded, &listed);
-    for (state, &count) in alphabet.canonical().zip(&counts) {
-      let (Some(posterior), Some(partial), Some(default)) = (
-        parent.profile.fixed.get(state),
-        group.fixed.get(state),
-        child_dis.fixed.get(state),
-      ) else {
-        continue;
-      };
-      let ratio: f64 = izip!(&posterior.dis, &partial.dis, &default.dis)
-        .map(|(&p, &g, &d)| if d > 0.0 { p * g / d } else { 0.0 })
-        .sum();
-      if count > 0 && ratio > 0.0 {
-        delta_ll += LogLh::new(-count.to_f64_exact() * ratio.ln());
-      }
-    }
   }
   for fixed in parent.profile.fixed.iter() {
     let state = fixed.state;
@@ -388,7 +352,8 @@ fn compute_msg_to_child(
       .composition
       .get(state)
       .ok_or_else(|| make_internal_report!("Fixed state {state} has no count"))?
-      .saturating_sub(removed[state]);
+      .checked_sub(removed[state])
+      .ok_or_else(|| make_internal_report!("Removed sites exceed parent composition for {state}"))?;
     let normalization = normalize_1d_inplace(aview_mut1(&mut dis), count.to_f64_exact());
     delta_ll = forward_log_lh_add_normalization(delta_ll, normalization);
     seq_dis.fixed.insert(state, count, dis);

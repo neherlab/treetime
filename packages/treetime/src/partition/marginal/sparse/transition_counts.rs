@@ -182,7 +182,7 @@ impl EdgeSites<'_> {
       self.add(sums, self.weights.site(pos), parent, child);
     }
 
-    let pairs = msg_to_child.fixed_pairs(msg_to_parent, |pos, _| self.child.sequence[pos]);
+    let pairs = msg_to_child.fixed_pairs(msg_to_parent, |pos, _| self.child.sequence[pos])?;
     let pairs = pairs.into_iter().filter(|pair| pair.count > 0).collect_vec();
     if let Some(fixed) = msg_to_child
       .fixed

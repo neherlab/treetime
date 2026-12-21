@@ -25,13 +25,9 @@ mod tests {
     let state = Seq::try_from_str("A")?[0];
     let log_odds = |profile: ArrayView1<'_, f64>| profile.mapv(|p| (p / profile[0]).ln());
 
-    let message = &sparse.edges.forward[&edge].msg_to_child;
     let expected = log_odds(dense.edges.forward[&edge].msg_to_child.dis.row(0));
     let actual = log_odds(aview1(
-      message
-        .variable
-        .get(0)
-        .map_or(message.fixed[state].dis.as_slice(), |site| site.dis),
+      sparse.edges.forward[&edge].msg_to_child.profile_at(0, state).unwrap(),
     ));
 
     pretty_assert_abs_diff_eq!(expected, actual, epsilon = 1e-10);
