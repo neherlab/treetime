@@ -43,6 +43,7 @@ mod tests {
   #[rstest]
   #[case::full_names(        &CDS_X_CODON,         given(Some(&["ORF1ab.cp3", "S.cp3"]), &[SharedParam::Frequencies]), "[1, 3] frequencies (--shared-params group 1)")]
   #[case::rule_name(         &CDS_X_CODON,         given(Some(&["ORF1ab"]), &[SharedParam::ExchangeRates]),            "[0, 1] exchange-rates (--shared-params group 1)")]
+  #[case::every_inferred(    &CDS_X_CODON,         given(None, &[SharedParam::Frequencies]),                           "[0, 1, 2, 3] frequencies (--shared-params group 1)")]
   #[case::alignment_label(   &TWO_GENES_PER_FILE,  given(Some(&["na"]), &[SharedParam::ExchangeRates]),               "[2, 3] exchange-rates (--shared-params group 1)")]
   #[case::rule_of_alignment( &TWO_GENES_PER_FILE,  given(Some(&["ha/genes"]), &[SharedParam::Frequencies]),           "[0, 1] frequencies (--shared-params group 1)")]
   #[trace]

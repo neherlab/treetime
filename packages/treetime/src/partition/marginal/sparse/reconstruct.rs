@@ -209,7 +209,6 @@ fn is_gap(node: &SparseNodeState, pos: usize, alphabet: &Alphabet) -> bool {
   node.sequence[pos] == alphabet.gap()
 }
 
-/// The messages from the parents of the leaves, from which a leaf's missing sites are imputed
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct LeafDowns<'a> {
   pub(crate) forward: &'a EdgeMap<SparseEdgeForward>,
@@ -225,7 +224,6 @@ impl<'a> LeafDowns<'a> {
   }
 }
 
-/// The message from the parent of a leaf, and the parent's state
 pub(crate) struct LeafDown<'a> {
   down: &'a SparseSeqDistribution,
   parent: &'a SparseNodeState,

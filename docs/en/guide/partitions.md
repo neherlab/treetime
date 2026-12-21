@@ -71,16 +71,16 @@ A partition rule selects sites and makes one or more partitions of them. The sel
 
 All keys of a rule:
 
-| Key                | Value                                                                                     | Left out                              |
-| ------------------ | ----------------------------------------------------------------------------------------- | ------------------------------------- |
-| `name`             | Name of the partition, or the prefix of the names of a rule that makes several partitions | Built from the rule ([Names](#names)) |
-| `cds`              | Axis value over the CDS labels of the annotation                                          | `all` on a coding rule                |
-| `peptides`         | Axis value over the mature peptide labels of the selected CDSs; only together with `cds`  | No split by peptide                   |
-| `codon_positions`  | Axis value over 1, 2 and 3                                                                | `all` on a coding rule                |
-| `noncoding`        | `true`: the sites outside every CDS                                                       | `false`                               |
-| `sites`            | Site ranges `a`, `a-b` or `a-b\k` (every k-th site from a to b), numbered from 1          | No restriction                        |
-| `model`            | Substitution model of the partitions of the rule                                          | `--model`                             |
-| `model_params`     | `key=value` items, as `--model-params`                                                    | See [Models](#models-per-partition)   |
+| Key               | Value                                                                                     | Left out                              |
+| ----------------- | ----------------------------------------------------------------------------------------- | ------------------------------------- |
+| `name`            | Name of the partition, or the prefix of the names of a rule that makes several partitions | Built from the rule ([Names](#names)) |
+| `cds`             | Axis value over the CDS labels of the annotation                                          | `all` on a coding rule                |
+| `peptides`        | Axis value over the mature peptide labels of the selected CDSs; only together with `cds`  | No split by peptide                   |
+| `codon_positions` | Axis value over 1, 2 and 3                                                                | `all` on a coding rule                |
+| `noncoding`       | `true`: the sites outside every CDS                                                       | `false`                               |
+| `sites`           | Site ranges `a`, `a-b` or `a-b\k` (every k-th site from a to b), numbered from 1          | No restriction                        |
+| `model`           | Substitution model of the partitions of the rule                                          | `--model`                             |
+| `model_params`    | `key=value` items, as `--model-params`                                                    | See [Models](#models-per-partition)   |
 
 On a coding or non-coding rule, `sites` narrows the selection to these sites. Coding and non-coding rules need the `annotation` or the `reading_frame` of the item.
 
@@ -222,6 +222,7 @@ A rule that gives no part takes its `name`, else `noncoding` for a non-coding ru
 
 - `model`: the rule's value, else `--model`
 - `model_params`: the rule's list when it has one; it replaces the run's list. Else the run's `--model-params` when the rule sets no `model`, else none. For example, with `--model hky85 --model-params kappa=4`, a rule `{model_params: ["kappa=8"]}` gives κ = 8, and a rule `{model: hky85}` gives the default κ
+
 Every partition of a rule gets these values.
 
 ## Reading frame

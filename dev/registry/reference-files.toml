@@ -82,6 +82,19 @@ files = [
 ]
 
 [[reference]]
+name = "gm_gtr_iqtree"
+kind = "golden-master"
+test = "packages/treetime/src/gtr/__tests__/test_gm_gtr_iqtree.rs"
+origin = "IQ-TREE per-site log-likelihoods of GTR{W}+FU{pi} with the branch lengths of the tree fixed (-te -blfix); the capture script documents the mapping of W, pi, mu and branch lengths"
+revision = "IQ-TREE 3.1.4 of .config/mise.toml"
+capture = "./dev/docker/run python3 packages/treetime/src/gtr/__tests__/__fixtures__/gm_gtr_iqtree_capture, which runs iqtree3 -s <aln> -st DNA -m <model> -te <tree> -blfix -keep-ident -nt 1 -seed 1 -prec 17 once per site"
+normalization = "per-site log-likelihoods read from the log-likelihood of the tree in the .iqtree report of a one-column run, printed with 17 significant digits; the owning test compares their sum with the total log-likelihood of the dense and the sparse marginal reconstruction"
+files = [
+  "packages/treetime/src/gtr/__tests__/__fixtures__/gm_gtr_iqtree_inputs.json",
+  "packages/treetime/src/gtr/__tests__/__fixtures__/gm_gtr_iqtree_outputs.json",
+]
+
+[[reference]]
 name = "gm_infer_gtr_dense"
 kind = "golden-master"
 test = "packages/treetime/src/gtr/infer_gtr/__tests__/test_gm_infer_gtr_dense.rs"

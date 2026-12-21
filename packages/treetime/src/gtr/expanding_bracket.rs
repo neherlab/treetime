@@ -263,6 +263,6 @@ where
   }
 }
 
-struct BracketCost<'a, F> {
-  cost: &'a F,
+pub(crate) struct BracketCost<'a, F> {
+  pub(crate) cost: &'a F,
 }

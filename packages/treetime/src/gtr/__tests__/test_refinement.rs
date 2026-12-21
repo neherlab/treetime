@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-  use crate::cancel::NoopCancel;
+  use crate::cancel::{CancelledError, NoopCancel};
   use crate::gtr::expanding_bracket::RangeEnd;
   use crate::gtr::refinement::{RateCase, RateRangeEdge, rate_step, refine_gtr, search_rate};
   use crate::make_error;
@@ -276,6 +276,31 @@ mod tests {
        failed in call 1"
     );
     Ok(())
+  }
+
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::start_of_the_sqrt_search(RateRangeEdge::KeepStart,                1)]
+  #[case::brent_in_the_sqrt_search(RateRangeEdge::LowerCostEnd,             4)]
+  #[case::bracket_of_the_ln_search(RateRangeEdge::Expand { center: 1.0 },   2)]
+  #[case::brent_in_the_ln_search(  RateRangeEdge::Expand { center: 1.0 },   8)]
+  #[trace]
+  fn test_refinement_rate_search_stops_at_a_cancelled_evaluation(
+    #[case] range_edge: RateRangeEdge,
+    #[case] cancelled_call: usize,
+  ) {
+    let calls = Cell::new(0_usize);
+
+    let result = search_rate(1.0, range_edge, &NoopProgress, |mu| {
+      calls.set(calls.get() + 1);
+      if calls.get() == cancelled_call {
+        return Err(Report::new(CancelledError).wrap_err("When computing the likelihood"));
+      }
+      Ok(-helpers::log_lh_peaked_at_ln_mu(1.0, mu).value())
+    });
+
+    assert_error!(result, "When computing the likelihood: Operation cancelled");
+    pretty_assert_eq!(cancelled_call, calls.get());
   }
 
   #[rustfmt::skip]

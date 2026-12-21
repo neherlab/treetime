@@ -10,7 +10,8 @@ mod tests {
   use crate::progress::NoopProgress;
   use eyre::Report;
   use helpers::{
-    CHERRY_LENGTHS, cherry, jc69_cherry_constrained_rates, ratio_standard_error, simulated_cherry, single_partition,
+    CHERRY_LENGTHS, cherry, jc69_cherry_constrained_rates, jc69_cherry_unconstrained_rates, ratio_standard_error,
+    simulated_cherry, single_partition,
   };
   use ndarray::Array1;
   use pretty_assertions::assert_eq;
@@ -130,9 +131,10 @@ mod tests {
   }
 
   #[test]
-  fn test_update_partition_models_rate_step_does_not_lower_the_log_lh() -> Result<(), Report> {
-    let cherry = cherry(&[10, 50], &[100, 200], &GtrModel::JC69(JC69Params::default()))?;
-    let (partitions, before) = cherry
+  fn test_update_partition_models_rate_step_fits_each_rate_by_maximum_likelihood() -> Result<(), Report> {
+    let (differences, sites) = ([10, 50], [100, 200]);
+    let cherry = cherry(&differences, &sites, &GtrModel::JC69(JC69Params::default()))?;
+    let (partitions, _) = cherry
       .partitions
       .marginal_update(&cherry.graph, &cherry.lengths, &NoopCancel)?;
 
@@ -145,13 +147,9 @@ mod tests {
       &NoopProgress,
     )?;
 
-    let (_, after) = stepped.marginal_update(&cherry.graph, &cherry.lengths, &NoopCancel)?;
-    assert!(
-      after.value() >= before.value(),
-      "the step lowered the log-likelihood from {} to {}",
-      before.value(),
-      after.value()
-    );
+    let expected = jc69_cherry_unconstrained_rates(differences, sites);
+    let actual: Array1<f64> = stepped.rates().into_iter().collect();
+    pretty_assert_relative_eq!(expected, actual, max_relative = 1e-7);
     Ok(())
   }
 
@@ -296,6 +294,15 @@ mod tests {
       }
       let first = f64::midpoint(lower, upper);
       array![first, second_rate(first)]
+    }
+
+    pub(super) fn jc69_cherry_unconstrained_rates(differences: [usize; 2], sites: [usize; 2]) -> Array1<f64> {
+      let total_length: f64 = CHERRY_LENGTHS.iter().sum();
+      let rate = |differences: usize, sites: usize| {
+        let p = differences.to_f64_exact() / sites.to_f64_exact();
+        -0.75 / total_length * (1.0 - 4.0 / 3.0 * p).ln()
+      };
+      array![rate(differences[0], sites[0]), rate(differences[1], sites[1])]
     }
 
     fn jc69_cherry_log_lh(differences: usize, sites: usize, rate: f64) -> f64 {

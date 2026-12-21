@@ -1,7 +1,7 @@
-use crate::cancel::Cancel;
+use crate::cancel::{Cancel, CancelledError};
 use crate::gtr::brent_bracketed::BrentBracketed;
 use crate::gtr::expanding_bracket::{
-  Minimum, MinimumAt, OuterCosts, RangeEnd, STEP_GROWTH, SearchRange, minimize_with_expanding_bracket,
+  BracketCost, Minimum, MinimumAt, OuterCosts, RangeEnd, STEP_GROWTH, SearchRange, minimize_with_expanding_bracket,
 };
 use crate::gtr::get_gtr::UNIT_RATE;
 use crate::gtr::gtr::GTR;
@@ -10,7 +10,7 @@ use crate::partition::marginal::shared::update::{MarginalBackward, MarginalPasse
 use crate::progress::LogSink;
 use crate::{make_internal_report, make_report};
 use crate::{progress_info, progress_warn};
-use argmin::core::{CostFunction, Error, Executor};
+use argmin::core::Executor;
 use eyre::{Report, WrapErr};
 use itertools::Itertools;
 use log::debug;
@@ -232,34 +232,26 @@ pub(crate) fn search_rate(
 ) -> Result<RateChoice, Report> {
   let evaluations = Cell::new(0_usize);
   let first_error = RefCell::new(None::<Report>);
-  let cost = |mu: f64| -> f64 {
+  let cancellation = RefCell::new(None::<Report>);
+  let cost = |mu: f64| -> Result<f64, Report> {
     evaluations.set(evaluations.get() + 1);
-    cost(mu).unwrap_or_else(|error| {
-      progress_warn!(
-        log,
-        "GTR rate optimization: the likelihood failed at mu = {mu:.6e}: {error:#}"
-      );
-      first_error.borrow_mut().get_or_insert(error);
-      f64::INFINITY
-    })
-  };
-  let chosen = match range_edge {
-    RateRangeEdge::KeepStart => match search_sqrt_rate(start, &cost)? {
-      SqrtRateSearch::Optimum(optimum) => optimum,
-      SqrtRateSearch::Unbracketed { start, .. } => start,
-    },
-    RateRangeEdge::LowerCostEnd => match search_sqrt_rate(start, &cost)? {
-      SqrtRateSearch::Optimum(optimum) => optimum,
-      SqrtRateSearch::Unbracketed { lower, upper, .. } => {
-        if lower.cost <= upper.cost {
-          lower
-        } else {
-          upper
-        }
+    match cost(mu) {
+      Ok(cost) => Ok(cost),
+      Err(error) if error.downcast_ref::<CancelledError>().is_some() => {
+        cancellation.borrow_mut().get_or_insert(error);
+        Err(Report::new(CancelledError))
       },
-    },
-    RateRangeEdge::Expand { center } => search_ln_rate(start, &ln_rate_range(center), &cost)?,
+      Err(error) => {
+        progress_warn!(
+          log,
+          "GTR rate optimization: the likelihood failed at mu = {mu:.6e}: {error:#}"
+        );
+        first_error.borrow_mut().get_or_insert(error);
+        Ok(f64::INFINITY)
+      },
+    }
   };
+  let chosen = choose_rate(start, range_edge, &cost).map_err(|error| cancellation.take().unwrap_or(error))?;
   if !chosen.cost.is_finite() {
     let context =
       format!("GTR rate optimization from mu = {start:.6e}: the likelihood at the chosen rate is not finite");
@@ -310,15 +302,39 @@ pub(crate) fn ln_rate_range(center: f64) -> SearchRange {
   }
 }
 
-fn search_sqrt_rate(start: f64, cost: &impl Fn(f64) -> f64) -> Result<SqrtRateSearch, Report> {
+fn choose_rate(
+  start: f64,
+  range_edge: RateRangeEdge,
+  cost: &impl Fn(f64) -> Result<f64, Report>,
+) -> Result<RateEvaluation, Report> {
+  Ok(match range_edge {
+    RateRangeEdge::KeepStart => match search_sqrt_rate(start, cost)? {
+      SqrtRateSearch::Optimum(optimum) => optimum,
+      SqrtRateSearch::Unbracketed { start, .. } => start,
+    },
+    RateRangeEdge::LowerCostEnd => match search_sqrt_rate(start, cost)? {
+      SqrtRateSearch::Optimum(optimum) => optimum,
+      SqrtRateSearch::Unbracketed { lower, upper, .. } => {
+        if lower.cost <= upper.cost {
+          lower
+        } else {
+          upper
+        }
+      },
+    },
+    RateRangeEdge::Expand { center } => search_ln_rate(start, &ln_rate_range(center), cost)?,
+  })
+}
+
+fn search_sqrt_rate(start: f64, cost: &impl Fn(f64) -> Result<f64, Report>) -> Result<SqrtRateSearch, Report> {
   let sqrt_start = start.sqrt();
   let lo = SQRT_RATE_LOWER_FACTOR * sqrt_start;
   let hi = SQRT_RATE_UPPER_FACTOR * sqrt_start;
   let sqrt_cost = |sqrt_mu: f64| cost(sqrt_mu * sqrt_mu);
 
-  let cost_lo = sqrt_cost(lo);
-  let cost_mid = sqrt_cost(sqrt_start);
-  let cost_hi = sqrt_cost(hi);
+  let cost_lo = sqrt_cost(lo)?;
+  let cost_mid = sqrt_cost(sqrt_start)?;
+  let cost_hi = sqrt_cost(hi)?;
 
   if cost_mid < cost_lo && cost_mid < cost_hi {
     let solver = BrentBracketed::builder()
@@ -327,7 +343,7 @@ fn search_sqrt_rate(start: f64, cost: &impl Fn(f64) -> f64) -> Result<SqrtRateSe
       .xc(hi)
       .fxb(cost_mid)
       .build();
-    let sqrt_rate_cost = SqrtRateCost { cost: &sqrt_cost };
+    let sqrt_rate_cost = BracketCost { cost: &sqrt_cost };
     let res = Executor::new(&sqrt_rate_cost, solver)
       .configure(|cfg| cfg.max_iters(SQRT_RATE_MAX_ITER))
       .run()
@@ -361,7 +377,11 @@ fn search_sqrt_rate(start: f64, cost: &impl Fn(f64) -> f64) -> Result<SqrtRateSe
   })
 }
 
-fn search_ln_rate(start: f64, range: &SearchRange, cost: &impl Fn(f64) -> f64) -> Result<RateEvaluation, Report> {
+fn search_ln_rate(
+  start: f64,
+  range: &SearchRange,
+  cost: &impl Fn(f64) -> Result<f64, Report>,
+) -> Result<RateEvaluation, Report> {
   let from = if start.is_finite() && start > 0.0 {
     start.ln()
   } else {
@@ -369,7 +389,7 @@ fn search_ln_rate(start: f64, range: &SearchRange, cost: &impl Fn(f64) -> f64) -
   };
   let mut minimum = minimize_ln_rate(range, from, start, cost)?;
   for _ in 1..MAX_RATE_SEARCHES {
-    match continuation(range, minimum, cost) {
+    match continuation(range, minimum, cost)? {
       Continuation::Accept(chosen) => return Ok(chosen),
       Continuation::SearchFrom(from) => minimum = minimize_ln_rate(range, from, start, cost)?,
     }
@@ -381,14 +401,14 @@ fn minimize_ln_rate(
   range: &SearchRange,
   from: f64,
   start: f64,
-  cost: &impl Fn(f64) -> f64,
+  cost: &impl Fn(f64) -> Result<f64, Report>,
 ) -> Result<LnRateMinimum, Report> {
   let Minimum {
     x,
     cost: min_cost,
     at,
     outer,
-  } = minimize_with_expanding_bracket(range, from, |ln_mu| Ok(cost(ln_mu.exp())))
+  } = minimize_with_expanding_bracket(range, from, |ln_mu| cost(ln_mu.exp()))
     .wrap_err_with(|| format!("When searching the substitution rate from mu = {start:.6e}"))?;
   Ok(LnRateMinimum {
     at: RateEvaluation {
@@ -411,12 +431,16 @@ fn is_curved(minimum: f64, outer: OuterCosts) -> bool {
       .all(|outer| outer.is_finite() && outer - minimum > rise)
 }
 
-fn continuation(range: &SearchRange, minimum: LnRateMinimum, cost: &impl Fn(f64) -> f64) -> Continuation {
+fn continuation(
+  range: &SearchRange,
+  minimum: LnRateMinimum,
+  cost: &impl Fn(f64) -> Result<f64, Report>,
+) -> Result<Continuation, Report> {
   let LnRateMinimum { at: minimum, curved } = minimum;
   if curved {
-    return Continuation::Accept(minimum);
+    return Ok(Continuation::Accept(minimum));
   }
-  let ends = match minimum.case {
+  let ends: Vec<_> = match minimum.case {
     RateCase::End(end) => vec![(end, minimum)],
     RateCase::Optimum | RateCase::Start => [RangeEnd::Lower, RangeEnd::Upper]
       .into_iter()
@@ -424,12 +448,12 @@ fn continuation(range: &SearchRange, minimum: LnRateMinimum, cost: &impl Fn(f64)
         let mu = range.end(end).exp();
         let at_end = RateEvaluation {
           mu,
-          cost: cost(mu),
+          cost: cost(mu)?,
           case: RateCase::End(end),
         };
-        (end, at_end)
+        Ok::<_, Report>((end, at_end))
       })
-      .collect(),
+      .try_collect()?,
   };
   let lowest_end = |keep: &dyn Fn(f64) -> bool| {
     ends
@@ -440,15 +464,15 @@ fn continuation(range: &SearchRange, minimum: LnRateMinimum, cost: &impl Fn(f64)
   };
   let from = minimum.mu.ln();
   if let Some((end, _)) = lowest_end(&|end_cost| end_cost < minimum.cost && !is_flat(end_cost, minimum.cost)) {
-    return Continuation::SearchFrom(
-      leave_plateau(range, from, end, minimum.cost, cost).unwrap_or_else(|| range.end(end)),
-    );
+    return Ok(Continuation::SearchFrom(
+      leave_plateau(range, from, end, minimum.cost, cost)?.unwrap_or_else(|| range.end(end)),
+    ));
   }
-  match lowest_end(&|end_cost| is_flat(end_cost, minimum.cost)) {
-    Some((end, at_end)) => leave_plateau(range, from, end.opposite(), minimum.cost, cost)
+  Ok(match lowest_end(&|end_cost| is_flat(end_cost, minimum.cost)) {
+    Some((end, at_end)) => leave_plateau(range, from, end.opposite(), minimum.cost, cost)?
       .map_or(Continuation::Accept(at_end), Continuation::SearchFrom),
     None => Continuation::Accept(minimum),
-  }
+  })
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -467,23 +491,21 @@ fn leave_plateau(
   from: f64,
   toward: RangeEnd,
   plateau_cost: f64,
-  cost: &impl Fn(f64) -> f64,
-) -> Option<f64> {
+  cost: &impl Fn(f64) -> Result<f64, Report>,
+) -> Result<Option<f64>, Report> {
   let bound = range.end(toward);
   let distance = (bound - from).abs();
   let direction = (bound - from).signum();
   successors(Some(range.step), |step| Some(step * STEP_GROWTH))
     .take_while_inclusive(|&step| step < distance)
     .map(|step| range.clamp(from + direction * step.min(distance)))
-    .find_map(|ln_mu| {
-      let at = cost(ln_mu.exp());
-      if is_flat(at, plateau_cost) {
-        None
-      } else {
-        Some((at < plateau_cost).then_some(ln_mu))
-      }
+    .find_map(|ln_mu| match cost(ln_mu.exp()) {
+      Ok(at) if is_flat(at, plateau_cost) => None,
+      Ok(at) => Some(Ok((at < plateau_cost).then_some(ln_mu))),
+      Err(error) => Some(Err(error)),
     })
-    .flatten()
+    .transpose()
+    .map(Option::flatten)
 }
 
 fn is_flat(cost: f64, plateau_cost: f64) -> bool {
@@ -511,20 +533,4 @@ pub(crate) enum RateCase {
   Optimum,
   Start,
   End(RangeEnd),
-}
-
-impl<F> CostFunction for &SqrtRateCost<'_, F>
-where
-  F: Fn(f64) -> f64,
-{
-  type Param = f64;
-  type Output = f64;
-
-  fn cost(&self, sqrt_mu: &Self::Param) -> Result<Self::Output, Error> {
-    Ok((self.cost)(*sqrt_mu))
-  }
-}
-
-struct SqrtRateCost<'a, F> {
-  cost: &'a F,
 }

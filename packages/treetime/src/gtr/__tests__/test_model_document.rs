@@ -72,6 +72,8 @@ mod tests {
   #[case::document_key(        "/rate_variation",   json!("gamma"),                                                            "When parsing JSON: Unexpected: unknown field `rate_variation`, expected one of `branch_length_unit`, `clock`, `alignments`, `models`, `shared_params` at line 1 column 635 (path: rate_variation)")]
   #[case::alignment_key(       "/alignments/0/md5", json!("0"),                                                                "When parsing JSON: Unexpected: unknown field `md5`, expected one of `alignment`, `path`, `sites`, `indel_rate` at line 1 column 146 (path: alignments[0].md5)")]
   #[case::clock_key(           "/clock/rate_std",   json!(0.0001),                                                             "When parsing JSON: Unexpected: unknown field `rate_std`, expected `rate` or `relaxed` at line 1 column 86 (path: clock.rate_std)")]
+  #[case::trait_model_key(     "/models",           json!([helpers::with_key(helpers::trait_entry(), "gamma", json!(4))]),   "When parsing JSON: Unexpected: unknown field `gamma` at line 1 column 323 (path: models[0].gamma)")]
+  #[case::share_group_key(     "/shared_params",    json!([{ "partitions": [1, 2], "params": ["frequencies"], "mu": 1.0 }]), "When parsing JSON: Unexpected: unknown field `mu`, expected `partitions` or `params` at line 1 column 678 (path: shared_params[0].mu)")]
   #[trace]
   fn test_model_document_rejects_an_unknown_key(
     #[case] pointer: &str,
@@ -81,6 +83,23 @@ mod tests {
     let mut document = valid_document();
     let (parent, key) = pointer.rsplit_once('/').unwrap();
     document.pointer_mut(parent).unwrap().as_object_mut().unwrap().insert(key.to_owned(), value);
+
+    assert_error!(json_read_str::<ModelOutput>(document.to_string()), expected);
+  }
+
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::misspelled_key(("rate", json!(2.0)), "When parsing JSON: Unexpected: unknown field `rate` at line 1 column 605 (path: models[0].rate)")]
+  #[case::invalid_value( ("mu",   json!("2")), "When parsing JSON: Unexpected: unexpected string, expected f64 at line 1 column 610 (path: models[0].mu)")]
+  #[trace]
+  fn test_model_document_tells_a_misspelled_key_from_an_invalid_value(
+    #[case] (key, value): (&str, Value),
+    #[case] expected: &str,
+  ) {
+    let mut document = valid_document();
+    let partition = document.pointer_mut("/models/0").unwrap().as_object_mut().unwrap();
+    partition.remove("mu");
+    partition.insert(key.to_owned(), value);
 
     assert_error!(json_read_str::<ModelOutput>(document.to_string()), expected);
   }
@@ -131,6 +150,11 @@ mod tests {
           .map(|i| (0..4).map(|j| if i == j { 0.0 } else { rate }).collect::<Vec<_>>())
           .collect::<Vec<_>>()
       )
+    }
+
+    pub(super) fn with_key(mut object: Value, key: &str, value: Value) -> Value {
+      object.as_object_mut().unwrap().insert(key.to_owned(), value);
+      object
     }
 
     pub(super) fn trait_entry() -> Value {

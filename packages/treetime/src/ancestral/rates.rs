@@ -9,8 +9,6 @@ use itertools::izip;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::EdgeMap;
 
-/// Estimates the substitution rate of every partition whose rate is `estimated`, by maximum likelihood on the given
-/// branch lengths, and reports each estimate
 pub(crate) fn estimate_rates(
   reconstructions: Vec<MarginalReconstruction>,
   estimated: &[bool],

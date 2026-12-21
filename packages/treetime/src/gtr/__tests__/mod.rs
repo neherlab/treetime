@@ -2,6 +2,7 @@ mod prop_support;
 mod rate_matrix;
 mod test_expanding_bracket;
 mod test_gm_gtr;
+mod test_gm_gtr_iqtree;
 mod test_gtr_construction;
 mod test_gtr_hierarchy;
 mod test_gtr_numerical_edge;
