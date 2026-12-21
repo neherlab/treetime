@@ -125,7 +125,7 @@ fn profile_labels(
     for (&pos, &state) in &states {
       if range_contains(missing, pos) {
         let chosen = labels.entry(above).or_default().entry(pos).or_insert(state);
-        if partition.alphabet.index(state)? < partition.alphabet.index(*chosen)? {
+        if label_rank(&partition.alphabet, state)? < label_rank(&partition.alphabet, *chosen)? {
           *chosen = state;
         }
       }
@@ -135,6 +135,23 @@ fn profile_labels(
     }
   }
   Ok(labels)
+}
+
+fn label_rank(alphabet: &Alphabet, state: AsciiChar) -> Result<LabelRank, Report> {
+  Ok(if alphabet.is_canonical(state) {
+    LabelRank::Canonical(alphabet.index(state)?)
+  } else if alphabet.is_unknown(state) {
+    LabelRank::Unknown
+  } else {
+    LabelRank::Other(usize::from(state))
+  })
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum LabelRank {
+  Canonical(usize),
+  Other(usize),
+  Unknown,
 }
 
 impl ProfileFrame<'_> {

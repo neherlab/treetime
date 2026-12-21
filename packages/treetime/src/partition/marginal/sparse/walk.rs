@@ -1,3 +1,5 @@
+mod parsimony;
+
 use crate::make_internal_report;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::sparse::attach::{
@@ -6,12 +8,12 @@ use crate::partition::marginal::sparse::attach::{
 };
 use crate::partition::marginal::sparse::message::propagate_raw;
 use crate::partition::marginal::sparse::path_states::{Change, ProfilePath};
+use crate::partition::marginal::sparse::walk::parsimony::Targets;
 use crate::partition::storage::sparse::SparseSeqDistribution;
 use eyre::Report;
 use itertools::{Itertools, izip};
 use ndarray::Array2;
 use std::borrow::Cow;
-use std::collections::BTreeSet;
 
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
@@ -19,7 +21,6 @@ use treetime_graph::key_map::EdgeMap;
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_primitives::{AsciiChar, LogLh};
-use treetime_utils::interval::range::range_contains;
 
 #[cfg(test)]
 pub(crate) fn regraft_scores(
@@ -36,7 +37,7 @@ pub(crate) struct RegraftWalker<'a> {
   parts: &'a [SparseReconstruction],
   states: Vec<ProfilePath>,
   graph: &'a Graph,
-  root_edges: Option<[GraphEdgeKey; 2]>,
+  root: Option<GraphNodeKey>,
   branch_lengths: &'a EdgeMap<f64>,
 }
 
@@ -54,31 +55,33 @@ impl<'a> RegraftWalker<'a> {
       .iter()
       .map(|part| ProfilePath::new(&part.partition, &schedule))
       .collect::<Result<Vec<_>, Report>>()?;
-    let root_edges = match schedule.roots() {
-      &[root] => match schedule.children(root) {
-        &[(_, left), (_, right)] => Some([left, right]),
-        _ => None,
-      },
+    let root = match schedule.roots() {
+      &[root] => Some(root),
       _ => None,
     };
     Ok(Self {
       parts,
       states,
       graph,
-      root_edges,
+      root,
       branch_lengths,
     })
   }
 
   pub(crate) fn scores(&self, pruned: GraphEdgeKey, params: WalkParams) -> Result<WalkScores, Report> {
+    let site = PrunedSite::new(self.graph, pruned)?;
     let mut walk = Walk {
       parts: self.parts,
       states: &self.states,
       graph: self.graph,
-      root_edges: self.root_edges,
+      root_arms: self
+        .root
+        .map(|root| root_arms(self.graph, root, site))
+        .transpose()?
+        .flatten(),
       branch_lengths: self.branch_lengths,
       params,
-      site: PrunedSite::new(self.graph, pruned)?,
+      site,
       targets: None,
     };
     if let Some(slack) = params.slack {
@@ -113,7 +116,9 @@ pub(crate) struct WalkScores {
 
 pub(crate) fn prunable(graph: &Graph, pruned: GraphEdgeKey) -> Result<bool, Report> {
   let (parent, _) = graph.edge_endpoints(pruned)?;
-  Ok(graph.node_parent(parent)?.is_some() || children(graph, parent)?.len() > 2)
+  let n_children = children(graph, parent)?.len();
+  let min_children = if graph.node_parent(parent)?.is_some() { 2 } else { 3 };
+  Ok(n_children >= min_children)
 }
 
 pub(crate) fn apply_regraft(
@@ -164,7 +169,7 @@ struct Walk<'a> {
   parts: &'a [SparseReconstruction],
   states: &'a [ProfilePath],
   graph: &'a Graph,
-  root_edges: Option<[GraphEdgeKey; 2]>,
+  root_arms: Option<[RootArm; 2]>,
   branch_lengths: &'a EdgeMap<f64>,
   params: WalkParams,
   site: PrunedSite,
@@ -172,185 +177,6 @@ struct Walk<'a> {
 }
 
 impl<'a> Walk<'a> {
-  fn targets_edge(&self, edge: GraphEdgeKey) -> bool {
-    self
-      .targets
-      .as_ref()
-      .is_none_or(|targets| targets.edges.contains(&edge))
-  }
-
-  fn leads_to(&self, node: GraphNodeKey) -> bool {
-    self
-      .targets
-      .as_ref()
-      .is_none_or(|targets| targets.leads.contains(&node))
-  }
-
-  fn parsimony_targets(&self, slack: usize) -> Result<Targets, Report> {
-    let site = self.site;
-    let at_parent = self.cross(&vec![vec![]; self.parts.len()], site.pruned, Direction::Up);
-    let home = cost(&at_parent);
-    let mut reached = vec![];
-    match site.above {
-      Some((grandparent, above_edge)) if site.binary => {
-        let at_sibling = self.cross(&at_parent, site.sibling_edge, Direction::Down);
-        self.reach_below(site.sibling, &at_sibling, 1, &mut vec![site.sibling], &mut reached)?;
-        let at_grandparent = self.cross(&at_parent, above_edge, Direction::Up);
-        self.reach_above(
-          grandparent,
-          above_edge,
-          &at_grandparent,
-          1,
-          &mut vec![grandparent],
-          &mut reached,
-        )?;
-      },
-      _ => self.reach_above(
-        site.parent,
-        site.pruned,
-        &at_parent,
-        1,
-        &mut vec![site.parent],
-        &mut reached,
-      )?,
-    }
-    let best = reached.iter().map(|reach| reach.cost).fold(home, usize::min);
-    let mut targets = Targets::default();
-    for reach in reached
-      .into_iter()
-      .filter(|reach| reach.cost <= best.saturating_add(slack))
-    {
-      targets.edges.insert(reach.edge);
-      targets.leads.extend(reach.path);
-    }
-    Ok(targets)
-  }
-
-  fn reach_below(
-    &self,
-    node: GraphNodeKey,
-    at_node: &Diffs,
-    radius: usize,
-    path: &mut Vec<GraphNodeKey>,
-    reached: &mut Vec<Reach>,
-  ) -> Result<(), Report> {
-    if radius > self.params.max_radius {
-      return Ok(());
-    }
-    for child in children(self.graph, node)? {
-      self.reach_child(child, at_node, radius, path, reached)?;
-    }
-    Ok(())
-  }
-
-  fn reach_above(
-    &self,
-    node: GraphNodeKey,
-    from: GraphEdgeKey,
-    at_node: &Diffs,
-    radius: usize,
-    path: &mut Vec<GraphNodeKey>,
-    reached: &mut Vec<Reach>,
-  ) -> Result<(), Report> {
-    if radius > self.params.max_radius {
-      return Ok(());
-    }
-    for child in children(self.graph, node)?
-      .into_iter()
-      .filter(|&(_, edge)| edge != from)
-    {
-      self.reach_child(child, at_node, radius, path, reached)?;
-    }
-    let Some((grandparent, edge)) = self.graph.node_parent(node)? else {
-      return Ok(());
-    };
-    let at_grandparent = self.cross(at_node, edge, Direction::Up);
-    reached.push(Reach {
-      edge,
-      cost: self.edge_cost(&at_grandparent, edge),
-      path: path.clone(),
-    });
-    path.push(grandparent);
-    self.reach_above(grandparent, edge, &at_grandparent, radius + 1, path, reached)?;
-    path.pop();
-    Ok(())
-  }
-
-  fn reach_child(
-    &self,
-    (child, edge): (GraphNodeKey, GraphEdgeKey),
-    at_node: &Diffs,
-    radius: usize,
-    path: &mut Vec<GraphNodeKey>,
-    reached: &mut Vec<Reach>,
-  ) -> Result<(), Report> {
-    reached.push(Reach {
-      edge,
-      cost: self.edge_cost(at_node, edge),
-      path: path.clone(),
-    });
-    if self.graph.is_leaf(child) {
-      return Ok(());
-    }
-    let at_child = self.cross(at_node, edge, Direction::Down);
-    path.push(child);
-    self.reach_below(child, &at_child, radius + 1, path, reached)?;
-    path.pop();
-    Ok(())
-  }
-
-  fn cross(&self, diffs: &Diffs, edge: GraphEdgeKey, direction: Direction) -> Diffs {
-    izip!(self.parts, diffs, self.states)
-      .map(|(part, diff, states)| {
-        let no_data = &part.edges.backward[&self.site.pruned].child_no_data;
-        let mut crossed = diff.clone();
-        for (pos, from, to) in direction.changes(states.changes(edge)) {
-          match crossed.binary_search_by_key(&pos, |&(at, _)| at) {
-            Ok(index) if crossed[index].1 == to => {
-              crossed.remove(index);
-            },
-            Ok(_) => {},
-            Err(index) if !range_contains(no_data, pos) => {
-              crossed.insert(index, (pos, from));
-            },
-            Err(_) => {},
-          }
-        }
-        crossed
-      })
-      .collect()
-  }
-
-  fn edge_cost(&self, at_node: &Diffs, edge: GraphEdgeKey) -> usize {
-    if let Some(edges) = self.root_edges
-      && edges.contains(&edge)
-    {
-      let [left, right] = edges.map(|e| self.cross(at_node, e, Direction::Down));
-      return izip!(left, right)
-        .map(|(a, b)| {
-          a.iter()
-            .filter(|&&(pos, _)| b.binary_search_by_key(&pos, |&(at, _)| at).is_ok())
-            .count()
-        })
-        .sum();
-    }
-    izip!(at_node, self.states)
-      .map(|(diff, states)| {
-        let joined = states
-          .changes(edge)
-          .iter()
-          .copied()
-          .filter(|&(pos, _, to)| {
-            diff
-              .binary_search_by_key(&pos, |&(at, _)| at)
-              .is_ok_and(|index| diff[index].1 == to)
-          })
-          .count();
-        diff.len() - joined
-      })
-      .sum()
-  }
-
   fn walk_joined_edge(
     &self,
     (grandparent, above_edge): (GraphNodeKey, GraphEdgeKey),
@@ -810,12 +636,6 @@ pub(crate) struct WalkParams {
   pub(crate) slack: Option<usize>,
 }
 
-#[derive(Default)]
-struct Targets {
-  edges: BTreeSet<GraphEdgeKey>,
-  leads: BTreeSet<GraphNodeKey>,
-}
-
 #[derive(Clone, Copy)]
 enum Direction {
   Down,
@@ -829,18 +649,6 @@ impl Direction {
       Self::Up => (pos, b, a),
     })
   }
-}
-
-fn cost(diffs: &Diffs) -> usize {
-  diffs.iter().map(Vec::len).sum()
-}
-
-type Diffs = Vec<Key>;
-
-struct Reach {
-  edge: GraphEdgeKey,
-  cost: usize,
-  path: Vec<GraphNodeKey>,
 }
 
 fn extend_each(keys: &Keys, crossed: &Keys) -> Keys {
@@ -894,6 +702,27 @@ impl PrunedSite {
       binary,
     })
   }
+}
+
+fn root_arms(graph: &Graph, root: GraphNodeKey, site: PrunedSite) -> Result<Option<[RootArm; 2]>, Report> {
+  let arms = children(graph, root)?
+    .into_iter()
+    .filter(|&(child, _)| child != site.subtree_root)
+    .map(|(child, edge)| RootArm {
+      edge,
+      through: (site.binary && child == site.parent).then_some(site.sibling_edge),
+    })
+    .collect_vec();
+  Ok(match arms.as_slice() {
+    &[left, right] => Some([left, right]),
+    _ => None,
+  })
+}
+
+#[derive(Clone, Copy)]
+struct RootArm {
+  edge: GraphEdgeKey,
+  through: Option<GraphEdgeKey>,
 }
 
 struct Found {

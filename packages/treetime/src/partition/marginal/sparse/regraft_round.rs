@@ -1,3 +1,4 @@
+use crate::cancel::Cancel;
 use crate::make_internal_report;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::sparse::walk::{Regraft, RegraftWalker, WalkParams, WalkScores, prunable};
@@ -15,12 +16,16 @@ pub(crate) fn propose_moves(
   branch_lengths: &EdgeMap<f64>,
   params: WalkParams,
   min_gain: f64,
+  cancel: &dyn Cancel,
 ) -> Result<Proposed, Report> {
   let walker = RegraftWalker::new(parts, graph, branch_lengths)?;
   let edges = graph.get_edges().map(|edge| edge.key()).collect::<Vec<_>>();
   let walks = edges
     .into_par_iter()
-    .map(|pruned| best_move(&walker, graph, pruned, params, min_gain))
+    .map(|pruned| {
+      cancel.check()?;
+      best_move(&walker, graph, pruned, params, min_gain)
+    })
     .collect::<Result<Vec<_>, Report>>()?;
   Ok(Proposed {
     places: walks.iter().map(|&(places, _)| places).sum(),

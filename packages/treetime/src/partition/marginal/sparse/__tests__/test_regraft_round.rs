@@ -11,31 +11,28 @@ mod tests {
   use crate::partition::marginal::sparse::walk::{Regraft, WalkParams, apply_regraft, prunable};
   use crate::partition::set::PartitionSet;
   use crate::progress::NoopProgress;
-  use crate::test_utils::{
-    NUC_ALPHABET, TestDataset, make_nonuniform_gtr, run_sparse_marginal, sparse_log_lh_accuracy,
-  };
+  use crate::test_utils::{TestDataset, make_nonuniform_gtr, run_sparse_marginal};
   use eyre::Report;
   use itertools::Itertools;
+  use ndarray::Array1;
   use treetime_graph::graph::Graph;
   use treetime_graph::key_map::EdgeMap;
   use treetime_graph::node::GraphNodeKey;
   use treetime_graph::node_names::NodeNames;
   use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_primitives::AlignmentRecord;
-  use treetime_utils::cast::ToF64Exact;
   use treetime_utils::sync::random::{get_random_number_generator, random_choice};
   use treetime_utils::{make_report, pretty_assert_abs_diff_eq};
 
   #[test]
-  fn test_regraft_round_realises_the_predicted_gains_of_its_moves() -> Result<(), Report> {
+  fn test_regraft_round_moves_realise_their_gains_alone_and_repair_the_partitions_together() -> Result<(), Report> {
     let Perturbed {
-      mut graph,
-      mut lengths,
-      mut names,
+      graph,
+      lengths,
+      names,
       aln,
     } = perturbed_zika()?;
     let n_nodes = graph.num_nodes();
-
     let log_lh = |graph: &Graph, lengths: &EdgeMap<f64>, names: &NodeNames| -> Result<_, Report> {
       let lengths = lengths.iter().map(|(edge, &length)| (edge, Some(length))).collect();
       run_sparse_marginal(graph, &lengths, names, &aln, make_nonuniform_gtr()?)
@@ -47,16 +44,39 @@ mod tests {
       optimize: 3,
       slack: None,
     };
-    let proposed = propose_moves(std::slice::from_ref(&reconstruction), &graph, &lengths, params, 1e-3)?;
+    let proposed = propose_moves(
+      std::slice::from_ref(&reconstruction),
+      &graph,
+      &lengths,
+      params,
+      1e-3,
+      &NoopCancel,
+    )?;
     let chosen = non_overlapping(&graph, proposed.moves)?;
-    let predicted: f64 = chosen.iter().map(|regraft_move| regraft_move.gain).sum();
+    assert!(chosen.len() >= 5, "{} moves chosen", chosen.len());
+
+    let predicted = chosen
+      .iter()
+      .map(|regraft_move| regraft_move.gain)
+      .collect::<Array1<f64>>();
+    let realised_alone = chosen
+      .iter()
+      .map(|regraft_move| {
+        let (mut graph, mut lengths, mut names) = (graph.clone(), lengths.clone(), names.clone());
+        apply_moves(&mut graph, &mut lengths, std::slice::from_ref(regraft_move))?;
+        name_new_nodes(&graph, &mut names, n_nodes);
+        Ok(log_lh(&graph, &lengths, &names)?.0 - before)
+      })
+      .collect::<Result<Array1<f64>, Report>>()?;
+    pretty_assert_abs_diff_eq!(predicted, realised_alone, epsilon = 1e-9);
+
     let (mut local_graph, mut local_lengths, mut local) = (graph.clone(), lengths.clone(), vec![reconstruction]);
     regraft_moves_in_partitions(&mut local_graph, &mut local, &mut local_lengths, &chosen)?;
+    let (mut graph, mut lengths, mut names) = (graph, lengths, names);
     apply_moves(&mut graph, &mut lengths, &chosen)?;
     name_new_nodes(&graph, &mut names, n_nodes);
-    let (after, _) = log_lh(&graph, &lengths, &names)?;
-    let realised = after - before;
-    let local_after = local
+    let (rebuilt, _) = log_lh(&graph, &lengths, &names)?;
+    let repaired = local
       .into_iter()
       .map(|part| {
         Ok(
@@ -68,16 +88,7 @@ mod tests {
         )
       })
       .sum::<Result<f64, Report>>()?;
-
-    let accuracy = sparse_log_lh_accuracy(aln.iter().map(|record: &AlignmentRecord| &record.seq), &NUC_ALPHABET);
-    let tolerance = 0.005 * predicted + (chosen.len() + 1).to_f64_exact() * 3.0 * accuracy;
-    assert!(chosen.len() >= 5, "{} moves chosen", chosen.len());
-    assert!(
-      (realised - predicted).abs() <= tolerance,
-      "{} moves: predicted {predicted:.3}, realised {realised:.3}, tolerance {tolerance:.3}",
-      chosen.len()
-    );
-    pretty_assert_abs_diff_eq!(after, local_after, epsilon = 1e-9 + 2.0 * accuracy);
+    pretty_assert_abs_diff_eq!(rebuilt, repaired, epsilon = 1e-9);
     Ok(())
   }
 

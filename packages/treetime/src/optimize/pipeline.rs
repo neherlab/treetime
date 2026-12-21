@@ -183,14 +183,34 @@ fn segment_loop_settings(
       "optimize cannot reroot a graph of several segment trees"
     )));
   }
-  if settings.topology_ops != TopologyOps::NONE {
+  let edits = topology_edits(settings.topology_ops);
+  if !edits.is_empty() {
     progress_warn!(
       log,
-      "Topology edits (zero-length collapse, merging of shared mutations, reversion hoisting) are off on a graph of several segment trees"
+      "Topology edits ({}) are off on a graph of several segment trees",
+      edits.join(", ")
     );
     settings.topology_ops = TopologyOps::NONE;
   }
   Ok(settings)
+}
+
+fn topology_edits(ops: TopologyOps) -> Vec<&'static str> {
+  let TopologyOps {
+    collapse_short_branches,
+    merge_siblings,
+    flip_parent_child,
+    regraft,
+  } = ops;
+  [
+    (collapse_short_branches, "zero-length collapse"),
+    (merge_siblings, "merging of shared mutations"),
+    (flip_parent_child, "reversion hoisting"),
+    (regraft.is_some(), "subtree regrafting"),
+  ]
+  .into_iter()
+  .filter_map(|(on, edit)| on.then_some(edit))
+  .collect()
 }
 
 #[derive(Debug)]
@@ -222,6 +242,14 @@ fn check_params(params: &OptimizeParams, sequences: &SequenceInput) -> Result<()
   if sequences.is_empty() {
     return Err(OperationError::InvalidInput(make_report!(
       "Branch length optimization requires at least one alignment"
+    )));
+  }
+
+  if params.loop_settings.topology_ops.regraft.is_some()
+    && matches!(Representation::resolve(params.dense), Representation::Dense)
+  {
+    return Err(OperationError::InvalidParams(make_report!(
+      "--regraft-radius requires the sparse sequence representation, but the representation is dense"
     )));
   }
   Ok(())

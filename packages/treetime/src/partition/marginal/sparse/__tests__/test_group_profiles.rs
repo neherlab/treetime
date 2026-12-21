@@ -9,11 +9,14 @@ mod tests {
   use crate::seq::composition::Composition;
   use crate::seq::mutation::Sub;
   use crate::test_utils::{
-    NUC_ALPHABET, make_nonuniform_gtr, run_dense_marginal_with_newick, run_sparse_marginal_with_newick,
+    NUC_ALPHABET, gen_alignment_with_indels, make_nonuniform_gtr, run_dense_marginal_with_newick,
+    run_sparse_marginal_with_newick,
   };
   use eyre::Report;
   use itertools::Itertools;
   use ndarray::{ArrayView1, aview1};
+  use proptest::prelude::{ProptestConfig, prop_assert_eq, proptest};
+  use proptest::test_runner::RngSeed;
   use treetime_graph::schedule::GraphSchedule;
   use treetime_io::nwk::nwk_read;
   use treetime_primitives::Seq;
@@ -207,5 +210,100 @@ mod tests {
       pretty_assert_abs_diff_eq!(*expected.get_or_insert(sparse), sparse, epsilon = 1e-8);
     }
     Ok(())
+  }
+
+  proptest! {
+    #![proptest_config(ProptestConfig {
+      cases: 64,
+      rng_seed: RngSeed::Fixed(20_261_221),
+      ..ProptestConfig::default()
+    })]
+
+    #[test]
+    fn test_prop_edge_profile_pairs_match_site_expansion(seqs in gen_alignment_with_indels()) {
+      let (expected, actual) = helpers::built_tree_edge_pairs(&seqs).unwrap();
+
+      prop_assert_eq!(expected, actual);
+    }
+  }
+
+  mod helpers {
+    use crate::branch_lengths::branch_lengths_or_zero;
+    use crate::cancel::NoopCancel;
+    use crate::partition::marginal::reconstruction::SparseReconstruction;
+    use crate::partition::marginal::sparse::edge_profiles::visit_edge_profiles;
+    use crate::partition::marginal::sparse::path_states::{PathStates, states_at};
+    use crate::test_utils::{BuiltPartitions, built_partitions, make_nonuniform_gtr};
+    use eyre::Report;
+    use itertools::{Itertools, izip};
+    use std::collections::BTreeMap;
+    use treetime_graph::edge::GraphEdgeKey;
+    use treetime_graph::graph::Graph;
+    use treetime_graph::schedule::GraphSchedule;
+    use treetime_primitives::Seq;
+    use treetime_utils::interval::range::range_contains;
+
+    pub(super) type EdgePairs = BTreeMap<(usize, GraphEdgeKey), BTreeMap<ProfilePair, usize>>;
+
+    type ProfilePair = (Option<Vec<u64>>, Option<Vec<u64>>);
+
+    pub(super) fn built_tree_edge_pairs(seqs: &[Seq]) -> Result<(EdgePairs, EdgePairs), Report> {
+      let names = (0..seqs.len()).map(|sample| format!("s{sample}")).collect_vec();
+      let BuiltPartitions {
+        tree,
+        from_alignment,
+        from_samples,
+      } = built_partitions(&names, seqs)?;
+      let lengths = branch_lengths_or_zero(&tree.branch_lengths);
+      let mut expected = EdgePairs::new();
+      let mut actual = EdgePairs::new();
+      for (source, fitch) in [from_alignment, from_samples].into_iter().enumerate() {
+        let (partition, node_states) = fitch.into_marginal_sparse(&tree.graph)?;
+        let (sparse, _) = SparseReconstruction::seeded(partition, make_nonuniform_gtr()?, node_states)
+          .marginal_update(&tree.graph, &lengths, &NoopCancel)?;
+        let (expanded, visited) = edge_pairs(&tree.graph, &sparse, source)?;
+        expected.extend(expanded);
+        actual.extend(visited);
+      }
+      Ok((expected, actual))
+    }
+
+    fn edge_pairs(
+      graph: &Graph,
+      sparse: &SparseReconstruction,
+      source: usize,
+    ) -> Result<(EdgePairs, EdgePairs), Report> {
+      let schedule = GraphSchedule::new(graph)?;
+      let states = PathStates::new(&sparse.partition, &schedule)?;
+      let whole = [(0, sparse.partition.length)];
+      let mut expanded = EdgePairs::new();
+      let mut visited = EdgePairs::new();
+      for edge in graph.get_edges() {
+        let key = edge.key();
+        let backward = &sparse.edges.backward[&key];
+        let forward = &sparse.edges.forward[&key];
+        let parent = states_at(&states.node(edge.source()), &whole);
+        let child = states_at(&states.node(edge.target()), &whole);
+        let sites = expanded.entry((source, key)).or_default();
+        for ((pos, parent_state), (_, child_state)) in izip!(parent, child) {
+          if !range_contains(&backward.child_no_data, pos) {
+            let outside = forward.msg_to_child.profile_at(pos, parent_state).map(bits);
+            let subtree = backward.msg_to_parent.profile_at(pos, child_state).map(bits);
+            *sites.entry((outside, subtree)).or_default() += 1;
+          }
+        }
+        let pairs = visited.entry((source, key)).or_default();
+        visit_edge_profiles(backward, forward, &sparse.partition.obs_edges[&key], |pair| {
+          *pairs
+            .entry((Some(bits(pair.outside)), Some(bits(pair.subtree))))
+            .or_default() += pair.count;
+        })?;
+      }
+      Ok((expanded, visited))
+    }
+
+    fn bits(profile: &[f64]) -> Vec<u64> {
+      profile.iter().map(|p| p.to_bits()).collect()
+    }
   }
 }

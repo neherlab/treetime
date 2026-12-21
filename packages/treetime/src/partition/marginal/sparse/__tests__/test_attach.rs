@@ -13,9 +13,7 @@ mod tests {
   use crate::partition::marginal::sparse::path_states::{ProfilePath, states_at};
   use crate::partition::marginal::sparse::reconstruct::mark_unknown;
   use crate::partition::marginal::sparse::walk::{Regraft, WalkParams, apply_regraft, prunable, regraft_scores};
-  use crate::test_utils::{
-    NUC_ALPHABET, make_nonuniform_gtr, profile_node_sequences, run_sparse_marginal, sparse_log_lh_accuracy,
-  };
+  use crate::test_utils::{deletion, insertion, make_nonuniform_gtr, profile_node_sequences, run_sparse_marginal};
   use eyre::Report;
   use itertools::{Itertools, izip};
   use rstest::rstest;
@@ -27,11 +25,62 @@ mod tests {
   use treetime_graph::schedule::GraphSchedule;
   use treetime_io::fasta::fasta_read;
   use treetime_io::nwk::{NwkParse, nwk_read};
-  use treetime_primitives::AlignmentRecord;
-  use treetime_utils::cast::ToF64Exact;
+  use treetime_primitives::{AlignmentRecord, AsciiChar, Seq};
   use treetime_utils::{make_report, pretty_assert_abs_diff_eq};
 
   const NAMES: [&str; 7] = ["A", "B", "C", "D", "E", "F", "G"];
+
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::below_a_unary_node(          "((A:0.1)U:0.1,B:0.1,C:0.1)root;", "A", false)]
+  #[case::unary_node_below_a_polytomy( "((A:0.1)U:0.1,B:0.1,C:0.1)root;", "U", true)]
+  #[case::below_a_root_with_two_children("((A:0.1,B:0.1)X:0.1,C:0.1)root;", "X", false)]
+  #[case::below_a_binary_node(         "((A:0.1,B:0.1)X:0.1,C:0.1)root;", "A", true)]
+  #[trace]
+  fn test_prunable_needs_a_sibling_and_two_children_left_at_the_root(
+    #[case] newick: &str,
+    #[case] subtree: &str,
+    #[case] expected: bool,
+  ) -> Result<(), Report> {
+    let NwkParse { graph, names, .. } = nwk_read(newick.as_bytes())?;
+    let edge = graph.get_edges().find(|edge| &names[edge.target()] == subtree).ok_or_else(|| make_report!("No edge into {subtree}"))?.key();
+    assert_eq!(expected, prunable(&graph, edge)?);
+    Ok(())
+  }
+
+  #[test]
+  fn test_profile_labels_of_a_missing_parent_prefer_canonical_states() -> Result<(), Report> {
+    #[rustfmt::skip]
+    let tree = Tree::new(TREE, [
+      "ACGTGCGTACGTACGTACGTACGT", "ACGT--GTACGAACGTACGTACGT", "ACGT--GTACGTACGTACCTACGT",
+      "ACGTCAGTACGTAGGTACCTACGT", "ACGT--GTACGTAGGTACCTACGA", "TCGT--GTACGTACGTACGTGCGT", "TCGT--GTACGTACGTACGTGCGA",
+    ])?;
+    let (_, mut parts) = Split::Whole.reconstruct(&tree, &tree.branch_lengths)?;
+    let node = |name: &str| {
+      tree
+        .graph
+        .get_nodes()
+        .find(|node| &tree.names[node.key()] == name)
+        .map(|node| node.key())
+        .ok_or_else(|| make_report!("No node {name}"))
+    };
+    let (_, into_a) = tree
+      .graph
+      .node_parent(node("A")?)?
+      .ok_or_else(|| make_report!("A has no parent"))?;
+    let partition = &mut parts[0].partition;
+    let insertion_into_a = partition.obs_edges.entry(into_a).or_default();
+    assert_eq!(
+      vec![insertion((4, 6), Seq::try_from_str("GC")?)],
+      insertion_into_a.indels
+    );
+    insertion_into_a.indels = vec![insertion((4, 6), Seq::try_from_str("NC")?)];
+    let path = ProfilePath::new(partition, &GraphSchedule::new(&tree.graph)?)?;
+
+    let canonical_letters_of_d_and_a = vec![(4, AsciiChar::try_from_char('C')?), (5, AsciiChar::try_from_char('A')?)];
+    assert_eq!(canonical_letters_of_d_and_a, path.frame(node("X")?).sites(&[(4, 6)]));
+    Ok(())
+  }
 
   #[test]
   fn test_polytomy_home_score_is_independent_of_sibling_order() -> Result<(), Report> {
@@ -72,7 +121,7 @@ mod tests {
       optimize: 3,
       slack: Some(2),
     };
-    let proposed = propose_moves(&parts, &tree.graph, &lengths, params, 0.001)?;
+    let proposed = propose_moves(&parts, &tree.graph, &lengths, params, 0.001, &NoopCancel)?;
     assert!(!proposed.moves.is_empty());
     for chosen in proposed.moves {
       let scores = regraft_scores(&parts, &tree.graph, &lengths, chosen.pruned, params)?;
@@ -80,7 +129,7 @@ mod tests {
       let home = scores.optimized[0].log_lh.max(start);
       pretty_assert_abs_diff_eq!(chosen.gain, chosen.regraft.log_lh - start, epsilon = 1e-10);
       let threshold = chosen.regraft.log_lh - home + 1e-9;
-      let rejected = propose_moves(&parts, &tree.graph, &lengths, params, threshold)?;
+      let rejected = propose_moves(&parts, &tree.graph, &lengths, params, threshold, &NoopCancel)?;
       assert!(rejected.moves.iter().all(|other| other.pruned != chosen.pruned));
     }
     Ok(())
@@ -106,12 +155,12 @@ mod tests {
         let start = Instant::now();
         let mut count = 0;
         for _ in 0..50 {
-          let proposed = propose_moves(&parts, &tree.graph, &lengths, params, 0.001)?;
+          let proposed = propose_moves(&parts, &tree.graph, &lengths, params, 0.001, &NoopCancel)?;
           count += proposed.places;
           std::hint::black_box(proposed);
         }
         let elapsed = start.elapsed();
-        let proposed = propose_moves(&parts, &tree.graph, &lengths, params, 0.001)?;
+        let proposed = propose_moves(&parts, &tree.graph, &lengths, params, 0.001, &NoopCancel)?;
         let chosen = non_overlapping(&tree.graph, proposed.moves)?;
         let (mut graph, mut moved, mut local) = (tree.graph.clone(), lengths.clone(), parts.clone());
         regraft_moves_in_partitions(&mut graph, &mut local, &mut moved, &chosen)?;
@@ -184,6 +233,11 @@ mod tests {
     "ACGTACGTRCGTACGTACGTACGT", "ACGTACGTACGAACGTACGTACGT", "ACGTTCGTACGTACYTACCTACGT",
     "ACGTTCGTACGTAGGTACCTACGT", "ACGTTCGTACGTAGGTASCTACGA", "TCGTACGTACGTACGTACGTGCGT", "TCGTACGTACGTACGTACGTKCGA",
   ];
+  #[rustfmt::skip]
+  const THREE_STATES_AT_THE_ROOT: Case = [
+    "CCGTACGTACGTACGTACGTACGT", "CCGTACGTACGAACGTACGTACGT", "CCGTTCGTACGTACGTACCTACGT",
+    "CCGTTCGTACGTAGGTACCTACGT", "CCGTTCGTACGTAGGTACCTACGA", "ACGTACGTACGTACGTACGTGCGT", "GCGTACGTACGTACGTACGTGCGA",
+  ];
 
   #[rstest]
   fn test_gap_and_unknown_scores_at_identical_placements(
@@ -204,7 +258,6 @@ mod tests {
       optimize: 0,
       slack: None,
     };
-    let epsilon = 1e-9 + split.accuracy(case)? + split.accuracy(missing)?;
     for edge in gaps.graph.get_edges().map(|edge| edge.key()) {
       if !prunable(&gaps.graph, edge)? {
         continue;
@@ -214,7 +267,7 @@ mod tests {
       assert_eq!(a.regrafts.len(), b.regrafts.len());
       for (x, y) in izip!(a.regrafts, b.regrafts) {
         assert_eq!((x.edge, x.radius), (y.edge, y.radius));
-        pretty_assert_abs_diff_eq!(x.log_lh, y.log_lh, epsilon = epsilon);
+        pretty_assert_abs_diff_eq!(x.log_lh, y.log_lh, epsilon = 1e-9);
       }
     }
     Ok(())
@@ -244,7 +297,7 @@ mod tests {
           places.extend(scores.regrafts.iter().map(|r| (edge, r.edge, r.radius)));
         }
       }
-      let proposed = propose_moves(&parts, &tree.graph, &lengths, params, 0.001)?;
+      let proposed = propose_moves(&parts, &tree.graph, &lengths, params, 0.001, &NoopCancel)?;
       let chosen = non_overlapping(&tree.graph, proposed.moves)?;
       Ok((
         places,
@@ -269,7 +322,6 @@ mod tests {
     let tree = Tree::new(newick, case)?;
     let (expected, parts) = split.reconstruct(&tree, &tree.branch_lengths)?;
     let lengths = branch_lengths_or_zero(&tree.branch_lengths);
-    let accuracy = 3.0 * split.accuracy(case)?;
 
     let mut reattached = 0;
     for edge in tree.graph.get_edges().map(|edge| edge.key()) {
@@ -280,7 +332,7 @@ mod tests {
       let regrafts = regraft_scores(&parts, &tree.graph, &lengths, edge, params)?.regrafts;
       assert_eq!(1, regrafts.len());
       let actual = regrafts[0].log_lh;
-      pretty_assert_abs_diff_eq!(expected, actual, epsilon = 1e-9 + accuracy);
+      pretty_assert_abs_diff_eq!(expected, actual, epsilon = 1e-9);
       reattached += 1;
     }
     assert_eq!(reattached, n_prunable);
@@ -320,7 +372,6 @@ mod tests {
     let tree = Tree::new(newick, case)?;
     let (_, parts) = split.reconstruct(&tree, &tree.branch_lengths)?;
     let lengths = branch_lengths_or_zero(&tree.branch_lengths);
-    let accuracy = split.accuracy(case)?;
     let params = WalkParams { max_radius: usize::MAX, drop: f64::INFINITY, optimize: 0, slack: None };
 
     let mut regrafted = 0;
@@ -334,8 +385,7 @@ mod tests {
         }
         let other = Tree::new(&regrafted_newick(&tree, &lengths, pruned, &regraft)?, case)?;
         let (expected, _) = split.reconstruct(&other, &other.branch_lengths)?;
-        let epsilon = 1e-9 + (regraft.radius + 3).to_f64_exact() * accuracy;
-        pretty_assert_abs_diff_eq!(expected, regraft.log_lh, epsilon = epsilon);
+        pretty_assert_abs_diff_eq!(expected, regraft.log_lh, epsilon = 1e-9);
         regrafted += 1;
       }
     }
@@ -353,7 +403,6 @@ mod tests {
     let tree = Tree::new(newick, case)?;
     let (_, parts) = split.reconstruct(&tree, &tree.branch_lengths)?;
     let lengths = branch_lengths_or_zero(&tree.branch_lengths);
-    let accuracy = split.accuracy(case)?;
     let params = WalkParams { max_radius: usize::MAX, drop: f64::INFINITY, optimize: 3, slack: None };
 
     let mut optimized = 0;
@@ -368,8 +417,7 @@ mod tests {
         assert!(regraft.log_lh >= start.log_lh - 1e-9, "{} < {}", regraft.log_lh, start.log_lh);
         let other = Tree::new(&regrafted_newick(&tree, &lengths, pruned, regraft)?, case)?;
         let (expected, _) = split.reconstruct(&other, &other.branch_lengths)?;
-        let epsilon = 1e-9 + (regraft.radius + 3).to_f64_exact() * accuracy;
-        pretty_assert_abs_diff_eq!(expected, regraft.log_lh, epsilon = epsilon);
+        pretty_assert_abs_diff_eq!(expected, regraft.log_lh, epsilon = 1e-9);
 
         let (mut graph, mut moved) = (tree.graph.clone(), lengths.clone());
         apply_regraft(&mut graph, &mut moved, pruned, regraft)?;
@@ -398,7 +446,6 @@ mod tests {
     let tree = Tree::new(newick, case)?;
     let (_, parts) = split.reconstruct(&tree, &tree.branch_lengths)?;
     let lengths = branch_lengths_or_zero(&tree.branch_lengths);
-    let accuracy = split.accuracy(case)?;
     let params = WalkParams { max_radius: usize::MAX, drop: f64::INFINITY, optimize: 0, slack: None };
 
     let mut applied = 0;
@@ -439,11 +486,47 @@ mod tests {
             assert_eq!(message.child_no_data, reference.edges.backward[&edge].child_no_data);
           }
         }
-        pretty_assert_abs_diff_eq!(expected, actual, epsilon = 1e-9 + 2.0 * accuracy);
+        pretty_assert_abs_diff_eq!(expected, actual, epsilon = 1e-9);
         applied += 1;
       }
     }
     assert_eq!(n_regrafts, applied);
+    Ok(())
+  }
+
+  #[test]
+  fn test_regraft_records_indels_only_where_both_ends_have_data() -> Result<(), Report> {
+    let tree = Tree::new(TREE, ["AN-", "AAA", "A-A", "AAA", "AAA", "AAA", "AAA"])?;
+    let (_, parts) = Split::Whole.reconstruct(&tree, &tree.branch_lengths)?;
+    let lengths = branch_lengths_or_zero(&tree.branch_lengths);
+    let edge_into = |graph: &Graph, name: &str| {
+      graph
+        .get_edges()
+        .find(|edge| &tree.names[edge.target()] == name)
+        .map(|edge| edge.key())
+        .ok_or_else(|| make_report!("No edge into {name}"))
+    };
+    let pruned = edge_into(&tree.graph, "A")?;
+    let target = edge_into(&tree.graph, "C")?;
+    let params = WalkParams {
+      max_radius: usize::MAX,
+      drop: f64::INFINITY,
+      optimize: 0,
+      slack: None,
+    };
+    let regraft = regraft_scores(&parts, &tree.graph, &lengths, pruned, params)?
+      .regrafts
+      .into_iter()
+      .find(|regraft| regraft.edge == target)
+      .ok_or_else(|| make_report!("C is not a place"))?;
+    let (mut graph, mut moved, mut local) = (tree.graph.clone(), lengths, parts);
+    regraft_in_partitions(&mut graph, &mut local, &mut moved, pruned, &regraft)?;
+
+    let deletion_of_the_site_with_data = vec![deletion((2, 3), Seq::try_from_str("A")?)];
+    assert_eq!(
+      deletion_of_the_site_with_data,
+      local[0].partition.obs_edges[&edge_into(&graph, "A")?].indels
+    );
     Ok(())
   }
 
@@ -457,8 +540,7 @@ mod tests {
     let (whole_log_lh, whole) = Split::Whole.reconstruct(&tree, &tree.branch_lengths)?;
     let (split_log_lh, split) = Split::CodonPositionsOneModel.reconstruct(&tree, &tree.branch_lengths)?;
     let lengths = branch_lengths_or_zero(&tree.branch_lengths);
-    let accuracy = Split::Whole.accuracy(case)? + Split::CodonPositionsOneModel.accuracy(case)?;
-    pretty_assert_abs_diff_eq!(whole_log_lh, split_log_lh, epsilon = 1e-9 + accuracy);
+    pretty_assert_abs_diff_eq!(whole_log_lh, split_log_lh, epsilon = 1e-9);
     let params = WalkParams { max_radius: usize::MAX, drop: f64::INFINITY, optimize: 3, slack: None };
 
     let mut compared = 0;
@@ -471,15 +553,13 @@ mod tests {
       assert_eq!(expected.regrafts.len(), actual.regrafts.len());
       for (expected, actual) in izip!(&expected.regrafts, &actual.regrafts) {
         assert_eq!((expected.edge, expected.radius), (actual.edge, actual.radius));
-        let epsilon = 1e-9 + (expected.radius + 3).to_f64_exact() * accuracy;
-        pretty_assert_abs_diff_eq!(expected.log_lh, actual.log_lh, epsilon = epsilon);
+        pretty_assert_abs_diff_eq!(expected.log_lh, actual.log_lh, epsilon = 1e-9);
         compared += 1;
       }
       assert_eq!(expected.optimized.len(), actual.optimized.len());
       for (expected, actual) in izip!(&expected.optimized, &actual.optimized) {
         assert_eq!(expected.edge, actual.edge);
-        let epsilon = 1e-9 + (expected.radius + 3).to_f64_exact() * accuracy;
-        pretty_assert_abs_diff_eq!(expected.log_lh, actual.log_lh, epsilon = epsilon);
+        pretty_assert_abs_diff_eq!(expected.log_lh, actual.log_lh, epsilon = 1e-9);
       }
     }
     assert_eq!(compared, n_compared);
@@ -489,7 +569,7 @@ mod tests {
   #[rustfmt::skip]
   #[rstest]
   fn test_parsimony_filter_scores_the_places_within_the_slack_of_the_best(
-    #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, CLADE_N_RUN, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, REAPPEARING, ROOT_GAP, AMBIGUOUS)] case: Case,
+    #[values(CLEAN, SUBTREE_N_RUN, SUBTREE_GAP_RUN, TARGET_WITHOUT_DATA, CLADE_N_RUN, DATA_ONLY_IN_SUBTREE, GAPPED_ANCESTOR, REAPPEARING, ROOT_GAP, AMBIGUOUS, THREE_STATES_AT_THE_ROOT)] case: Case,
     #[values(Split::Whole, Split::CodonPositions)] split: Split,
     #[values(TREE, POLYTOMIES, WIDE)] newick: &str,
     #[values(0, 1, 2, usize::MAX)] slack: usize,
@@ -522,20 +602,27 @@ mod tests {
           })
           .sum()
       };
+      let joined = schedule.children(parent).len() == 2;
+      let sibling = schedule.children(parent).iter().map(|&(child, _)| child).find(|&child| child != subtree).ok_or_else(|| make_report!("No sibling"))?;
+      let root = schedule.roots()[0];
+      let root_children = schedule.children(root).iter().map(|&(child, _)| if child == parent && joined { sibling } else { child }).filter(|&child| child != subtree).collect_vec();
+      let root_pair = match root_children.as_slice() { &[left, right] => Some((left, right)), _ => None };
       let all = regraft_scores(&parts, &tree.graph, &lengths, pruned, full)?.regrafts;
       let costs = all
         .iter()
         .filter(|regraft| regraft.radius > 0)
         .map(|regraft| {
           let (above, below) = tree.graph.edge_endpoints(regraft.edge)?;
-          let endpoints = match schedule.children(above) {
-            &[(left, _), (right, _)] if schedule.parents(above).is_empty() => (left, right),
-            _ => (above, below),
-          };
+          let endpoints = root_pair.filter(|_| above == root).unwrap_or((above, below));
           Ok((regraft, cost(endpoints.0, Some(endpoints.1))))
         })
         .collect::<Result<Vec<_>, Report>>()?;
-      let best = costs.iter().map(|&(_, cost)| cost).fold(cost(parent, None), usize::min);
+      let home_on_root_pair = parent == root || (joined && schedule.parents(parent).iter().any(|&(above, _)| above == root));
+      let home = match root_pair.filter(|_| home_on_root_pair) {
+        Some((left, right)) => cost(left, Some(right)),
+        None => cost(parent, None),
+      };
+      let best = costs.iter().map(|&(_, cost)| cost).fold(home, usize::min);
       let expected = all
         .iter()
         .filter(|regraft| regraft.radius == 0)
@@ -596,7 +683,6 @@ mod tests {
   ) -> Result<(), Report> {
     let tree = Tree::new(TREE, case)?;
     let (expected_at_start, reconstruction) = run_sparse_marginal(&tree.graph, &tree.branch_lengths, &tree.names, &tree.aln, make_nonuniform_gtr()?)?;
-    let accuracy = sparse_log_lh_accuracy(tree.aln.iter().map(|record| &record.seq), &NUC_ALPHABET);
     let gtr = make_nonuniform_gtr()?;
     let schedule = GraphSchedule::new(&tree.graph)?;
     let states = ProfilePath::new(&reconstruction.partition, &schedule)?;
@@ -621,7 +707,7 @@ mod tests {
       let (expected_longer, _) = run_sparse_marginal(&tree.graph, &longer, &tree.names, &tree.aln, make_nonuniform_gtr()?)?;
       let actual = evaluate_partitions_log_lh_only(std::slice::from_ref(&contribution), 3.0 * length + 0.01)?.value()
         - evaluate_partitions_log_lh_only(std::slice::from_ref(&contribution), length)?.value();
-      pretty_assert_abs_diff_eq!(expected_longer - expected_at_start, actual, epsilon = 1e-9 + 2.0 * accuracy);
+      pretty_assert_abs_diff_eq!(expected_longer - expected_at_start, actual, epsilon = 1e-9);
     }
     Ok(())
   }
@@ -743,29 +829,25 @@ mod tests {
       tree: &Tree,
       branch_lengths: &EdgeMap<Option<f64>>,
     ) -> Result<(f64, Vec<SparseReconstruction>), Report> {
-      let mut total = 0.0;
-      let mut parts = vec![];
-      for (sites, gtr) in self.parts()? {
-        let aln = tree.aln.iter().map(|record| columns(record, sites)).collect_vec();
-        let (log_lh, part) = run_sparse_marginal(&tree.graph, branch_lengths, &tree.names, &aln, gtr)?;
-        total += log_lh;
-        parts.push(part);
-      }
-      Ok((total, parts))
-    }
-
-    fn accuracy(self, case: [&str; 7]) -> Result<f64, Report> {
-      let records = Tree::new(TREE, case)?.aln;
-      Ok(
-        self
-          .parts()?
-          .into_iter()
-          .map(|(sites, _)| {
-            let aln = records.iter().map(|record| columns(record, sites)).collect_vec();
-            sparse_log_lh_accuracy(aln.iter().map(|record| &record.seq), &NUC_ALPHABET)
-          })
-          .sum(),
-      )
+      let parts = self
+        .parts()?
+        .into_iter()
+        .map(|(sites, gtr)| {
+          let aln = tree.aln.iter().map(|record| columns(record, sites)).collect_vec();
+          Ok(run_sparse_marginal(&tree.graph, branch_lengths, &tree.names, &aln, gtr)?.1)
+        })
+        .collect::<Result<Vec<_>, Report>>()?;
+      let total_length = parts.iter().map(|part| part.partition.length).sum();
+      let lengths = branch_lengths_or_zero(branch_lengths);
+      let updated = parts
+        .into_iter()
+        .map(|mut part| {
+          part.partition.total_length = total_length;
+          part.marginal_update(&tree.graph, &lengths, &NoopCancel)
+        })
+        .collect::<Result<Vec<_>, Report>>()?;
+      let total = updated.iter().map(|(_, log_lh)| log_lh.value()).sum();
+      Ok((total, updated.into_iter().map(|(part, _)| part).collect()))
     }
   }
 

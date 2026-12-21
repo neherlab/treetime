@@ -1,11 +1,13 @@
 use crate::branch_lengths::branch_lengths_or_zero;
+use crate::cancel::Cancel;
 use crate::optimize::params::RegraftSettings;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::sparse::attach::edge_event_ranges;
+use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::{PathStates, states_at};
 use crate::partition::marginal::sparse::regraft_round::{RegraftMove, non_overlapping, path_nodes, propose_moves};
 use crate::partition::marginal::sparse::walk::{Regraft, WalkParams, apply_regraft};
-use crate::partition::storage::sparse::{FitchSeqDistribution, SparseNodeObs, SparseNodeState};
+use crate::partition::storage::sparse::{FitchSeqDistribution, SparseEdgeObs, SparseNodeObs, SparseNodeState};
 use crate::seq::indel::{InDel, compute_node_ranges, state_indels};
 use crate::seq::mutation::state_subs;
 use eyre::Report;
@@ -29,6 +31,7 @@ pub(crate) fn regraft_round_in_partitions(
   settings: RegraftSettings,
   branch_lengths: &mut EdgeMap<Option<f64>>,
   names: &mut NodeNames,
+  cancel: &dyn Cancel,
 ) -> Result<RegraftRound, Report> {
   let RegraftSettings {
     max_radius,
@@ -44,7 +47,7 @@ pub(crate) fn regraft_round_in_partitions(
     optimize,
     slack,
   };
-  let proposed = propose_moves(sparse, graph, &lengths, params, min_gain)?;
+  let proposed = propose_moves(sparse, graph, &lengths, params, min_gain, cancel)?;
   let chosen = non_overlapping(graph, proposed.moves)?;
   let n_nodes = graph.num_nodes();
   let changed = regraft_moves_in_partitions(graph, sparse, &mut lengths, &chosen)?;
@@ -97,16 +100,77 @@ pub(crate) fn regraft_in_partitions(
   pruned: GraphEdgeKey,
   regraft: &Regraft,
 ) -> Result<Vec<GraphEdgeKey>, Report> {
-  let (parent, subtree_root) = graph.edge_endpoints(pruned)?;
-  let (target_parent, target_child) = graph.edge_endpoints(regraft.edge)?;
-  let (mut path, _) = path_nodes(graph, parent, target_child)?;
-  path.insert(target_parent);
-  let parent_children = children(graph, parent)?;
-  if parent_children.len() == 2
-    && let Some((grandparent, _)) = graph.node_parent(parent)?
-  {
-    path.insert(grandparent);
+  let region = MoveRegion::new(graph, pruned, regraft.edge)?;
+  let schedule = GraphSchedule::new(graph)?;
+  let before = sparse
+    .iter()
+    .map(|part| Before::new(part, graph, &schedule, &region))
+    .collect::<Result<Vec<_>, Report>>()?;
+
+  apply_regraft(graph, branch_lengths, pruned, regraft)?;
+  let rewrite = Rewrite::new(graph, &region)?;
+  for (part, before) in izip!(sparse.iter_mut(), &before) {
+    if !part.node_states.contains_key(rewrite.moved) {
+      part.node_states.insert(rewrite.moved, SparseNodeState::default());
+    }
+    let states = rewrite.node_states(graph, &mut part.partition, before)?;
+    rewrite.edge_events(graph, &mut part.partition, before, &states)?;
+    for &edge in &rewrite.edges {
+      part.edges.estimates.remove(edge);
+    }
   }
+  Ok(rewrite.edges)
+}
+
+struct MoveRegion {
+  pruned: GraphEdgeKey,
+  subtree_root: GraphNodeKey,
+  target_child: GraphNodeKey,
+  path: BTreeSet<GraphNodeKey>,
+  path_edges: BTreeSet<GraphEdgeKey>,
+  involved: BTreeSet<GraphNodeKey>,
+}
+
+impl MoveRegion {
+  fn new(graph: &Graph, pruned: GraphEdgeKey, target: GraphEdgeKey) -> Result<Self, Report> {
+    let (parent, subtree_root) = graph.edge_endpoints(pruned)?;
+    let (target_parent, target_child) = graph.edge_endpoints(target)?;
+    let (mut path, _) = path_nodes(graph, parent, target_child)?;
+    path.insert(target_parent);
+    let parent_children = children(graph, parent)?;
+    if parent_children.len() == 2
+      && let Some((grandparent, _)) = graph.node_parent(parent)?
+    {
+      path.insert(grandparent);
+    }
+    let top = path_top(graph, &path, pruned)?;
+    let mut path_edges = path
+      .iter()
+      .filter_map(|&node| graph.node_parent(node).transpose())
+      .filter_ok(|(above, _)| path.contains(above))
+      .map_ok(|(_, edge)| edge)
+      .collect::<Result<BTreeSet<_>, Report>>()?;
+    path_edges.extend(parent_children.iter().map(|&(_, edge)| edge));
+    let involved = path
+      .iter()
+      .map(|&node| children(graph, node))
+      .flatten_ok()
+      .map_ok(|(child, _)| child)
+      .chain(path.iter().copied().map(Ok))
+      .chain(graph.node_parent(top)?.map(|(above, _)| Ok(above)))
+      .collect::<Result<BTreeSet<_>, Report>>()?;
+    Ok(Self {
+      pruned,
+      subtree_root,
+      target_child,
+      path,
+      path_edges,
+      involved,
+    })
+  }
+}
+
+fn path_top(graph: &Graph, path: &BTreeSet<GraphNodeKey>, pruned: GraphEdgeKey) -> Result<GraphNodeKey, Report> {
   let tops = path
     .iter()
     .copied()
@@ -114,220 +178,274 @@ pub(crate) fn regraft_in_partitions(
     .filter_ok(|(_, above)| above.is_none_or(|(above, _)| !path.contains(&above)))
     .map_ok(|(node, _)| node)
     .collect::<Result<Vec<_>, Report>>()?;
-  let &[top] = tops.as_slice() else {
-    return Err(make_internal_report!(
+  match tops.as_slice() {
+    &[top] => Ok(top),
+    _ => Err(make_internal_report!(
       "The path of the regraft below edge {pruned} has no single top"
-    ));
-  };
-  let mut path_edges = path
-    .iter()
-    .filter_map(|&node| graph.node_parent(node).transpose())
-    .map_ok(|(above, edge)| (above, edge))
-    .filter_ok(|(above, _)| path.contains(above))
-    .map_ok(|(_, edge)| edge)
-    .collect::<Result<BTreeSet<_>, Report>>()?;
-  path_edges.extend(parent_children.iter().map(|&(_, edge)| edge));
-  let involved = path
-    .iter()
-    .map(|&node| children(graph, node))
-    .flatten_ok()
-    .map_ok(|(child, _)| child)
-    .chain(path.iter().copied().map(Ok))
-    .chain(graph.node_parent(top)?.map(|(above, _)| Ok(above)))
-    .collect::<Result<BTreeSet<_>, Report>>()?;
+    )),
+  }
+}
 
-  let schedule = GraphSchedule::new(graph)?;
-  let before = sparse
-    .iter()
-    .map(|part| {
-      let states = PathStates::new(&part.partition, &schedule)?;
-      let candidates = range_union(&[path_edges
-        .iter()
-        .map(|&edge| edge_event_ranges(&part.partition, graph, edge))
-        .flatten_ok()
-        .collect::<Result<Vec<_>, Report>>()?]);
-      let old = involved
-        .iter()
-        .map(|&node| {
-          (
-            node,
-            states_at(&states.node(node), &candidates)
-              .into_iter()
-              .map(|(_, state)| state)
-              .collect_vec(),
-          )
-        })
-        .collect::<BTreeMap<_, _>>();
-      Ok(Before { candidates, old })
-    })
-    .collect::<Result<Vec<_>, Report>>()?;
+struct Before {
+  candidates: Vec<(usize, usize)>,
+  positions: Vec<usize>,
+  old: BTreeMap<GraphNodeKey, Vec<AsciiChar>>,
+}
 
-  apply_regraft(graph, branch_lengths, pruned, regraft)?;
-  let (moved, _) = graph
-    .node_parent(subtree_root)?
-    .ok_or_else(|| make_internal_report!("The regrafted subtree below edge {pruned} has no parent"))?;
-  let schedule = GraphSchedule::new(graph)?;
-  let affected = path
-    .iter()
-    .copied()
-    .chain([moved])
-    .filter(|&node| !graph.is_leaf(node))
-    .collect::<BTreeSet<_>>();
-  let order = schedule
-    .postorder()
-    .iter()
-    .copied()
-    .filter(|node| affected.contains(node))
-    .collect_vec();
-  let base_of = |node: GraphNodeKey| {
-    if node == moved && !path.contains(&node) {
-      target_child
-    } else {
-      node
-    }
-  };
-  let edges = incident_edges(graph, &affected)?;
-
-  for (part, Before { candidates, old }) in izip!(sparse.iter_mut(), before) {
-    if !part.node_states.contains_key(moved) {
-      part.node_states.insert(moved, SparseNodeState::default());
-    }
-    let positions = candidates.iter().flat_map(|&(start, end)| start..end).collect_vec();
-    let alphabet = part.partition.alphabet.clone();
-    let (unknown_state, gap) = (alphabet.unknown(), alphabet.gap());
-    let base_obs = order
+impl Before {
+  fn new(
+    part: &SparseReconstruction,
+    graph: &Graph,
+    schedule: &GraphSchedule<'_>,
+    region: &MoveRegion,
+  ) -> Result<Self, Report> {
+    let states = PathStates::new(&part.partition, schedule)?;
+    let candidates = range_union(&[region
+      .path_edges
       .iter()
-      .map(|&node| base_of(node))
+      .map(|&edge| edge_event_ranges(&part.partition, graph, edge))
+      .flatten_ok()
+      .collect::<Result<Vec<_>, Report>>()?]);
+    let old = region
+      .involved
+      .iter()
+      .map(|&node| {
+        let states = states_at(&states.node(node), &candidates)
+          .into_iter()
+          .map(|(_, state)| state)
+          .collect_vec();
+        (node, states)
+      })
+      .collect();
+    Ok(Self {
+      positions: candidates.iter().flat_map(|&(start, end)| start..end).collect(),
+      candidates,
+      old,
+    })
+  }
+}
+
+struct Rewrite {
+  moved: GraphNodeKey,
+  moved_base: GraphNodeKey,
+  order: Vec<GraphNodeKey>,
+  edges: Vec<GraphEdgeKey>,
+}
+
+impl Rewrite {
+  fn new(graph: &Graph, region: &MoveRegion) -> Result<Self, Report> {
+    let (moved, _) = graph
+      .node_parent(region.subtree_root)?
+      .ok_or_else(|| make_internal_report!("The regrafted subtree below edge {} has no parent", region.pruned))?;
+    let affected = region
+      .path
+      .iter()
+      .copied()
+      .chain([moved])
+      .filter(|&node| !graph.is_leaf(node))
+      .collect::<BTreeSet<_>>();
+    let schedule = GraphSchedule::new(graph)?;
+    let order = schedule
+      .postorder()
+      .iter()
+      .copied()
+      .filter(|node| affected.contains(node))
+      .collect_vec();
+    Ok(Self {
+      moved,
+      moved_base: if region.path.contains(&moved) {
+        moved
+      } else {
+        region.target_child
+      },
+      order,
+      edges: incident_edges(graph, &affected)?,
+    })
+  }
+
+  fn base_of(&self, node: GraphNodeKey) -> GraphNodeKey {
+    if node == self.moved { self.moved_base } else { node }
+  }
+
+  fn node_states(
+    &self,
+    graph: &Graph,
+    partition: &mut PartitionMarginalSparse,
+    before: &Before,
+  ) -> Result<BTreeMap<GraphNodeKey, Vec<AsciiChar>>, Report> {
+    let base_obs = self
+      .order
+      .iter()
+      .map(|&node| self.base_of(node))
       .map(|base| {
-        Ok((
-          base,
-          part
-            .partition
-            .obs_nodes
-            .get(base)
-            .cloned()
-            .ok_or_else(|| make_internal_report!("Node {base} has no observation"))?,
-        ))
+        let obs = partition
+          .obs_nodes
+          .get(base)
+          .cloned()
+          .ok_or_else(|| make_internal_report!("Node {base} has no observation"))?;
+        Ok((base, obs))
       })
       .collect::<Result<BTreeMap<_, _>, Report>>()?;
-    let mut new_states: BTreeMap<GraphNodeKey, Vec<AsciiChar>> = BTreeMap::new();
-    for &node in &order {
-      let below = children(graph, node)?;
-      let obs = &part.partition.obs_nodes;
-      let child_non_chars = below.iter().map(|&(child, _)| &obs[&child].non_char).collect_vec();
-      let child_gaps = below.iter().map(|&(child, _)| &obs[&child].gaps).collect_vec();
-      let ranges = compute_node_ranges(&child_non_chars, &child_gaps);
-      let unknown = ranges.unknown;
-      let consensus_gaps = range_difference(&ranges.non_char, &unknown);
-      let child_states = below
-        .iter()
-        .map(|&(child, _)| new_states.get(&child).or_else(|| old.get(&child)))
-        .collect::<Option<Vec<_>>>()
-        .ok_or_else(|| make_internal_report!("A child of node {node} has no state at the regrafted sites"))?;
-      let own = (node != moved).then(|| &old[&node]);
-      let preferred = graph.node_parent(node)?.and_then(|(above, _)| old.get(&above));
-      let states = positions
-        .iter()
-        .enumerate()
-        .map(|(index, &pos)| {
-          if range_contains(&unknown, pos) {
-            return unknown_state;
-          }
-          if range_contains(&consensus_gaps, pos) {
-            return gap;
-          }
-          if let Some(&state) = own.map(|own| &own[index]).filter(|&&state| state != unknown_state) {
-            return state;
-          }
-          let options = child_states
-            .iter()
-            .map(|states| states[index])
-            .filter(|&state| state != unknown_state)
-            .collect_vec();
-          match preferred
-            .map(|states| states[index])
-            .filter(|state| options.contains(state))
-          {
-            Some(state) => state,
-            None => options
-              .iter()
-              .copied()
-              .max_by_key(|&state| options.iter().filter(|&&other| other == state).count())
-              .unwrap_or(unknown_state),
-          }
-        })
-        .collect_vec();
-
-      let base = &old[&base_of(node)];
-      let base_obs = &base_obs[&base_of(node)];
-      let mut composition = base_obs.composition.clone();
-      for (&from, &to) in izip!(base, &states) {
-        composition.adjust_count(from, -1);
-        composition.adjust_count(to, 1);
-      }
-      let gap_positions = izip!(&positions, &states)
-        .filter(|&(_, &state)| state == gap)
-        .map(|(&pos, _)| (pos, pos + 1))
-        .collect_vec();
-      let gaps = range_union(&[range_difference(&base_obs.gaps, &candidates), gap_positions]);
-      let non_char = range_union(&[gaps.clone(), unknown.clone()]);
-      part.partition.obs_nodes.insert(
-        node,
-        SparseNodeObs {
-          unknown,
-          gaps,
-          non_char,
-          composition,
-          fitch: FitchSeqDistribution::default(),
-        },
+    let mut new_states = BTreeMap::new();
+    for &node in &self.order {
+      let NodeRewrite { states, unknown } = self.node_rewrite(graph, partition, node, before, &new_states)?;
+      let base = self.base_of(node);
+      let obs = rewritten_obs(
+        &base_obs[&base],
+        &before.old[&base],
+        &states,
+        unknown,
+        before,
+        partition.alphabet.gap(),
       );
-      // Edge events are relative to the updated parsimony reference.
+      partition.obs_nodes.insert(node, obs);
       if graph.node_parent(node)?.is_none() {
-        for (&pos, &state) in izip!(&positions, &states) {
-          part.partition.root_sequence[pos] = state;
+        for (&pos, &state) in izip!(&before.positions, &states) {
+          partition.root_sequence[pos] = state;
         }
       }
       new_states.insert(node, states);
     }
+    Ok(new_states)
+  }
 
-    for &edge in &edges {
+  fn node_rewrite(
+    &self,
+    graph: &Graph,
+    partition: &PartitionMarginalSparse,
+    node: GraphNodeKey,
+    before: &Before,
+    new_states: &BTreeMap<GraphNodeKey, Vec<AsciiChar>>,
+  ) -> Result<NodeRewrite, Report> {
+    let (unknown_state, gap) = (partition.alphabet.unknown(), partition.alphabet.gap());
+    let below = children(graph, node)?;
+    let obs = &partition.obs_nodes;
+    let child_non_chars = below.iter().map(|&(child, _)| &obs[&child].non_char).collect_vec();
+    let child_gaps = below.iter().map(|&(child, _)| &obs[&child].gaps).collect_vec();
+    let ranges = compute_node_ranges(&child_non_chars, &child_gaps);
+    let consensus_gaps = range_difference(&ranges.non_char, &ranges.unknown);
+    let child_states = below
+      .iter()
+      .map(|&(child, _)| new_states.get(&child).or_else(|| before.old.get(&child)))
+      .collect::<Option<Vec<_>>>()
+      .ok_or_else(|| make_internal_report!("A child of node {node} has no state at the regrafted sites"))?;
+    let own = (node != self.moved).then(|| &before.old[&node]);
+    let preferred = graph.node_parent(node)?.and_then(|(above, _)| before.old.get(&above));
+    let states = before
+      .positions
+      .iter()
+      .enumerate()
+      .map(|(index, &pos)| {
+        if range_contains(&ranges.unknown, pos) {
+          return unknown_state;
+        }
+        if range_contains(&consensus_gaps, pos) {
+          return gap;
+        }
+        if let Some(&state) = own.map(|own| &own[index]).filter(|&&state| state != unknown_state) {
+          return state;
+        }
+        let options = child_states
+          .iter()
+          .map(|states| states[index])
+          .filter(|&state| state != unknown_state)
+          .collect_vec();
+        match preferred
+          .map(|states| states[index])
+          .filter(|state| options.contains(state))
+        {
+          Some(state) => state,
+          None => options
+            .iter()
+            .copied()
+            .max_by_key(|&state| options.iter().filter(|&&other| other == state).count())
+            .unwrap_or(unknown_state),
+        }
+      })
+      .collect();
+    Ok(NodeRewrite {
+      states,
+      unknown: ranges.unknown,
+    })
+  }
+
+  fn edge_events(
+    &self,
+    graph: &Graph,
+    partition: &mut PartitionMarginalSparse,
+    before: &Before,
+    new_states: &BTreeMap<GraphNodeKey, Vec<AsciiChar>>,
+  ) -> Result<(), Report> {
+    let (unknown, gap) = (partition.alphabet.unknown(), partition.alphabet.gap());
+    for &edge in &self.edges {
       let (above, below) = graph.edge_endpoints(edge)?;
-      let state_of = |node: GraphNodeKey| new_states.get(&node).or_else(|| old.get(&node));
+      let state_of = |node: GraphNodeKey| new_states.get(&node).or_else(|| before.old.get(&node));
       let (Some(above_states), Some(below_states)) = (state_of(above), state_of(below)) else {
         return Err(make_internal_report!(
           "Edge {edge} has an end without state at the regrafted sites"
         ));
       };
-      let triples = || izip!(&positions, above_states, below_states).map(|(&pos, &from, &to)| (pos, from, to));
-      let previous = part.partition.obs_edges.get(edge).cloned().unwrap_or_default();
+      let observed = || {
+        izip!(&before.positions, above_states, below_states)
+          .map(|(&pos, &from, &to)| (pos, from, to))
+          .filter(|&(_, from, to)| from != unknown && to != unknown)
+      };
+      let previous = partition.obs_edges.get(edge);
       let subs = previous
-        .fitch_subs()
+        .map_or(&[][..], SparseEdgeObs::fitch_subs)
         .iter()
-        .filter(|sub| !range_contains(&candidates, sub.pos()))
+        .filter(|sub| !range_contains(&before.candidates, sub.pos()))
         .cloned()
-        .chain(state_subs(triples(), &alphabet, true)?)
+        .chain(state_subs(observed(), &partition.alphabet, true)?)
         .sorted_by_key(|sub| sub.pos())
         .collect_vec();
       let indels = merge_adjacent(
         previous
-          .indels
+          .map_or(&[][..], |obs| obs.indels.as_slice())
           .iter()
-          .flat_map(|indel| outside(indel, &candidates))
-          .chain(state_indels(triples(), gap))
+          .flat_map(|indel| outside(indel, &before.candidates))
+          .chain(state_indels(observed(), gap))
           .sorted_by_key(|indel| indel.range),
       );
-      let edge_obs = part.partition.obs_edges.entry(edge).or_default();
+      let edge_obs = partition.obs_edges.entry(edge).or_default();
       edge_obs.set_fitch_subs(subs);
       edge_obs.indels = indels;
-      part.edges.estimates.remove(edge);
     }
+    Ok(())
   }
-  Ok(edges)
 }
 
-struct Before {
-  candidates: Vec<(usize, usize)>,
-  old: BTreeMap<GraphNodeKey, Vec<AsciiChar>>,
+struct NodeRewrite {
+  states: Vec<AsciiChar>,
+  unknown: Vec<(usize, usize)>,
+}
+
+fn rewritten_obs(
+  base_obs: &SparseNodeObs,
+  base_states: &[AsciiChar],
+  states: &[AsciiChar],
+  unknown: Vec<(usize, usize)>,
+  before: &Before,
+  gap: AsciiChar,
+) -> SparseNodeObs {
+  let mut composition = base_obs.composition.clone();
+  for (&from, &to) in izip!(base_states, states) {
+    composition.adjust_count(from, -1);
+    composition.adjust_count(to, 1);
+  }
+  let gap_positions = izip!(&before.positions, states)
+    .filter(|&(_, &state)| state == gap)
+    .map(|(&pos, _)| (pos, pos + 1))
+    .collect_vec();
+  let gaps = range_union(&[range_difference(&base_obs.gaps, &before.candidates), gap_positions]);
+  let non_char = range_union(&[gaps.clone(), unknown.clone()]);
+  SparseNodeObs {
+    unknown,
+    gaps,
+    non_char,
+    composition,
+    fitch: FitchSeqDistribution::default(),
+  }
 }
 
 fn incident_edges(graph: &Graph, nodes: &BTreeSet<GraphNodeKey>) -> Result<Vec<GraphEdgeKey>, Report> {
@@ -350,7 +468,6 @@ fn merge_adjacent(indels: impl Iterator<Item = InDel>) -> Vec<InDel> {
       Some(last) if last.kind == indel.kind && touches(last, &indel) => {
         last.range.1 = indel.range.1;
         last.seq.extend(indel.seq.iter().copied());
-        last.split_from = None;
       },
       _ => merged.push(indel),
     }
@@ -363,11 +480,7 @@ fn touches(before: &InDel, after: &InDel) -> bool {
 }
 
 fn outside(indel: &InDel, candidates: &[(usize, usize)]) -> Vec<InDel> {
-  let kept = range_difference(&[indel.range], candidates);
-  if kept == [indel.range] {
-    return vec![indel.clone()];
-  }
-  kept
+  range_difference(&[indel.range], candidates)
     .into_iter()
     .map(|(start, end)| InDel {
       range: (start, end),
