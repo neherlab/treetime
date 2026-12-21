@@ -8,9 +8,12 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::two_states(  (vec![0.3, 0.7],                  [Some(0), Some(1), Some(0)], [0.1, 0.2, 0.3, 0.4]))]
-  #[case::three_states((vec![0.2, 0.3, 0.5],             [Some(0), Some(1), Some(2)], [0.1, 0.2, 0.3, 0.4]))]
-  #[case::five_states( (vec![0.1, 0.15, 0.2, 0.25, 0.3], [Some(3), Some(4), None],    [0.1, 0.2, 0.3, 0.4]))]
+  #[case::two_states(       (vec![0.3, 0.7],                  [Some(0), Some(1), Some(0)], [0.1, 0.2, 0.3, 0.4]))]
+  #[case::three_states(     (vec![0.2, 0.3, 0.5],             [Some(0), Some(1), Some(2)], [0.1, 0.2, 0.3, 0.4]))]
+  #[case::five_states(      (vec![0.1, 0.15, 0.2, 0.25, 0.3], [Some(3), Some(4), None],    [0.1, 0.2, 0.3, 0.4]))]
+  #[case::one_observed_leaf((vec![0.3, 0.7],                  [Some(1), None,    None],    [0.1, 0.2, 0.3, 0.4]))]
+  #[case::unobserved_clade( (vec![0.3, 0.7],                  [None,    None,    Some(0)], [0.1, 0.2, 0.3, 0.4]))]
+  #[case::balanced_clade(   (vec![0.5, 0.5],                  [Some(0), Some(1), Some(0)], [0.2, 0.2, 0.3, 0.4]))]
   #[trace]
   fn test_discrete_transition_counts_match_enumerated_f81_oracle(
     #[case] (pi, leaves, lengths): (Vec<f64>, [Option<usize>; 3], [f64; 4]),

@@ -6,9 +6,6 @@ use std::collections::BTreeMap;
 use treetime_primitives::AsciiChar;
 use treetime_utils::interval::range::range_contains;
 
-/// Visit each informative column once, with a multiplicity for shared profiles.
-/// Labels on explicit sites supply the reference on both sides unless the edge
-/// changes it. No materialized endpoint sequence is needed.
 pub(crate) fn visit_edge_profiles(
   backward: &SparseEdgeBackward,
   forward: &SparseEdgeForward,
@@ -60,8 +57,6 @@ pub(crate) fn visit_edge_profiles(
   Ok(covered)
 }
 
-// An outside group refines a single subtree group. Account for this overlap
-// before pairing the remaining subtree counts with the default outside profile.
 fn visit_fixed_pairs<'a>(
   outside: &'a SparseSeqDistribution,
   subtree: &'a SparseSeqDistribution,

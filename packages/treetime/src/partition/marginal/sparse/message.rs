@@ -98,8 +98,6 @@ pub(crate) fn combine_messages(
       .iter()
       .zip(&shared)
       .map(|(&state, base)| {
-        // Start from the exact unnormalised product on wide nodes. Never
-        // divide by zero or carry rounding error across successive spans.
         let mut dis = if spec.factors.len() * 2 < messages.len() && base.log_product.iter().all(|x| x.is_finite()) {
           let mut dis = base.log_product.clone();
           for &(message, factor) in &spec.factors {
@@ -176,7 +174,6 @@ pub(crate) fn combine_messages(
       weights[index] -= 1.0;
     }
 
-    // Fold only into the profile a lookup at this position will actually use.
     let label = if let Some(index) = index {
       let group = seq_dis.group_at(pos);
       if group.is_none() && is_close_profile(&dis, &shared[index].dis) {
@@ -200,7 +197,9 @@ pub(crate) fn combine_messages(
   }
 
   for (index, (&state, SharedProfile { dis, log_norm, .. })) in izip!(&canonical, shared).enumerate() {
-    debug_assert!(weights[index] >= 0.0);
+    if weights[index] < 0.0 {
+      return Err(make_internal_report!("Shared sites exceed composition for {state}"));
+    }
     if weights[index] > 0.0 {
       seq_dis.log_lh += LogLh::new(weights[index] * log_norm);
     }
@@ -234,8 +233,6 @@ impl GroupSpec {
   }
 }
 
-/// A boundary changes only its own child's factor. Missing ranges take
-/// precedence over partial profiles, including when their endpoints coincide.
 pub(crate) fn group_specs<'a>(
   messages: &'a [&'a SparseSeqDistribution],
   missing: &'a [&'a [(usize, usize)]],
@@ -282,8 +279,6 @@ pub(crate) fn group_specs<'a>(
       });
     }
   });
-  // Wide polytomies can have thousands of distinct masks, most of which
-  // fold immediately. Stream them instead of keeping every mask alive.
   if messages.len() >= 16 {
     return Either::Left(spans);
   }

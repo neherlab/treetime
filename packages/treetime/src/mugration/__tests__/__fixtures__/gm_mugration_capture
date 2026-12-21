@@ -20,10 +20,17 @@ of the last cost evaluation in place, which after a failed bracket belong to 100
 times the start rate; v1 counts the next fit with messages at the kept rate
 (kb/decisions/mugration-rate-step-without-bracket-keeps-start-messages.md).
 
-The transition counts of v0 include, at a site where the child's subtree has no
-data (a leaf with a missing trait, or a clade of them), the parent posterior
-propagated along the edge. v1 leaves these edges out of the counts, and so does
-the capture (see branch_mutation_matrix_with_data_below).
+The transition counts of v0 include, at an edge where the child's subtree has no
+observed trait (a leaf with a missing trait, or a clade of them), the parent
+posterior propagated along the edge. v1 leaves these edges out of the counts
+(kb/decisions/gtr-transition-counts-skip-subtrees-without-data.md), and so does
+the capture (see branch_mutation_matrix_with_data_below). The coverage comes from
+the leaves: a leaf with a missing trait has a profile of all ones, and a subtree
+has data when any of its leaves has an observed trait. The shape of the subtree
+message does not decide it, because two observed traits that balance each other
+also give a flat message. The root always has data, since every case has
+observed traits. Each case records ``unobserved_edges``, the number of edges
+left out of the counts; a case where it is zero has v0's own transition counts.
 
 This capture script matches the canonical v0 mugration behavior from wrappers.py.
 It does not reimplement metadata parsing or taxon-name resolution locally.
@@ -64,13 +71,20 @@ def optimize_gtr_rate_with_messages_at_kept_rate(treeanc: TreeAnc) -> None:
 
 
 def branch_mutation_matrix_with_data_below(treeanc: TreeAnc, node, full_sequence=False):
-    """Run the v0 joint distribution of the edge, without the sites where the child's subtree has no data."""
+    """Run the v0 joint distribution of the edge, without the sites where the child's subtree has no observation."""
     stack = V0_BRANCH_MUTATION_MATRIX(treeanc, node, full_sequence=full_sequence)
-    subtree = node.marginal_subtree_LH
-    lowest = subtree.min(axis=1)
-    flat = (lowest > 0) & (subtree.max(axis=1) <= lowest * (1 + 1e-10))
-    stack[flat] = 0.0
+    unobserved = ~observed_sites(node)
+    if full_sequence:
+        unobserved = unobserved[treeanc.data.full_to_compressed_sequence_map]
+    stack[unobserved] = 0.0
     return stack
+
+
+def observed_sites(node) -> np.ndarray:
+    """Return, per compressed alignment column, whether any leaf below the node observes a state."""
+    if node.is_terminal():
+        return ~np.all(node.marginal_subtree_LH == 1.0, axis=1)
+    return np.logical_or.reduce([observed_sites(child) for child in node.clades])
 
 
 def resolve_taxon_column(
@@ -216,8 +230,17 @@ def capture_dataset(name: str, config: dict) -> dict:
     n_internal = sum(1 for n in treeanc.tree.find_clades() if not n.is_terminal())
     print(f"    {len(trait_assignments)} nodes total, {n_internal} internal")
 
+    root_observed = observed_sites(treeanc.tree.root)
+    if not root_observed.all():
+        raise CaptureError("the root has a site without an observed trait below it")
+    unobserved_edges = sum(
+        int((~observed_sites(node)).sum()) for node in treeanc.tree.find_clades() if node is not treeanc.tree.root
+    )
+    print(f"    {unobserved_edges} edges into subtrees without an observed trait")
+
     return {
         "states": sorted_states,
+        "unobserved_edges": unobserved_edges,
         "trait_assignments": trait_assignments,
         "confidence": confidence,
     }

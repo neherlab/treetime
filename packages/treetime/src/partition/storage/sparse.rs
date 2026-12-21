@@ -67,7 +67,6 @@ impl SparseNodeObs {
 pub struct SparseNodeState {
   pub(crate) profile: SparseSeqDistribution,
   pub(crate) outside: Outside,
-  // Fixed sites whose posterior mode differs from their parsimony label.
   pub(crate) map_changes: Vec<Sub>,
 }
 

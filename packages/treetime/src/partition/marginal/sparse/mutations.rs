@@ -43,8 +43,6 @@ pub(crate) fn sparse_edge_mutations(
       let edge = &partition.obs_edges[&edge_key];
       let leaf = graph.get_node(child_key).is_some_and(|node| node.is_leaf());
 
-      // Only edge events and posterior overrides can separate the two sequences.
-      // Insertions and deletions are reported independently of substitutions.
       let mut ranges = edge.fitch_subs().iter().map(|s| (s.pos(), s.pos() + 1)).collect_vec();
       append_overrides(parent, &mut ranges, alphabet);
       if leaf {

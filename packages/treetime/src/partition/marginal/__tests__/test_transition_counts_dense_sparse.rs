@@ -65,8 +65,6 @@ mod tests {
   #[test]
   fn test_observation_coverage_is_independent_of_the_posterior() -> Result<(), Report> {
     let newick = "((A:0.2,B:0.2,C:0.2,D:0.2)X:0.3,E:0.2)root;";
-    // The first site has a uniform conditional likelihood despite four observations.
-    // The second case has a nonuniform prior but no observations in column two.
     for (alignment, gtr, dwell, root_sites) in [
       (
         ">A\nAAAA\n>B\nCAAA\n>C\nGAAA\n>D\nTAAA\n>E\nAAAA\n",

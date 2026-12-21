@@ -9,7 +9,7 @@ mod tests {
   use indexmap::IndexSet;
   use itertools::Itertools;
   use maplit::btreemap;
-  use ndarray::array;
+  use ndarray::{Array2, array};
   use pretty_assertions::assert_eq;
   use std::iter::once;
   use treetime_utils::pretty_assert_abs_diff_eq;
@@ -366,6 +366,57 @@ mod tests {
       "A discrete trait needs at least 2 different states, found 1 state: usa. \
        Check that the trait column holds at least 2 different known values."
     );
+  }
+
+  #[test]
+  fn test_run_mugration_rejects_a_fit_without_observations_or_pseudo_count() {
+    let traits = btreemap! {
+      o!("X") => o!("?"),
+      o!("Y") => o!("?"),
+    };
+    let weights = btreemap! {
+      o!("x") => 1.0,
+      o!("y") => 3.0,
+    };
+    let params = MugrationParams {
+      pc: 0.0,
+      ..mugration_params()
+    };
+
+    let result = run_mugration_case("(X:0.3,Y:0.1)R;", &traits, Some(weights), &params);
+
+    assert_error!(
+      result,
+      "The substitution model cannot be fitted: no branch of positive length has an observed state in its subtree, \
+       and the pseudo-count is 0, so the data give no evidence about the rates. Provide observed states, or set a \
+       positive pseudo-count"
+    );
+  }
+
+  #[test]
+  fn test_run_mugration_without_observations_gives_the_equilibrium_at_every_node() -> Result<(), Report> {
+    let traits = btreemap! {
+      o!("X") => o!("?"),
+      o!("Y") => o!("?"),
+    };
+    let weights = btreemap! {
+      o!("x") => 1.0,
+      o!("y") => 3.0,
+    };
+
+    let (output, _) = run_mugration_case("(X:0.3,Y:0.1)R;", &traits, Some(weights), &mugration_params())?;
+
+    let actual = Array2::from_shape_vec(
+      (output.posteriors.len(), 2),
+      output
+        .posteriors
+        .values()
+        .flat_map(|posterior| posterior.profile().to_vec())
+        .collect(),
+    )?;
+    let equilibrium_of_the_weights = array![[0.25, 0.75], [0.25, 0.75], [0.25, 0.75]];
+    pretty_assert_abs_diff_eq!(equilibrium_of_the_weights, actual, epsilon = 1e-12);
+    Ok(())
   }
 
   #[test]

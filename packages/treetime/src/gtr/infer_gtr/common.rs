@@ -1,3 +1,4 @@
+use crate::error::input_error;
 use crate::gtr::gtr::{Mu, avg_transition};
 use crate::progress::LogSink;
 use crate::progress_warn;
@@ -59,6 +60,13 @@ pub(crate) fn infer_gtr_group(
       PartitionCounts { nij, Ti, root_state }
     })
     .collect_vec();
+  if *pc <= 0.0 && data.iter().any(|counts| counts.Ti.sum() <= 0.0) {
+    return Err(input_error(format!(
+      "The substitution model cannot be fitted: no branch of positive length has an observed state in its subtree, \
+       and the pseudo-count is {pc}, so the data give no evidence about the rates. Provide observed states, or set a \
+       positive pseudo-count"
+    )));
+  }
   let time_weights = time_weights(&data);
 
   let mut pi_old = vec![Array1::<f64>::zeros(N); data.len()];

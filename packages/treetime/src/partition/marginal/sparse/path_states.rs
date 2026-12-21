@@ -369,7 +369,6 @@ impl NodeSeq for PathSeq<'_, '_> {
       Some(base) => states.root_counts[&base].count(&states.partition.root_sequence, &remaining, listed),
     };
     for ((start, end), part) in parts {
-      // A deletion or an unknown run contributes no canonical states.
       if let Part::Fill(state) = &part
         && !alphabet.is_canonical(*state)
       {

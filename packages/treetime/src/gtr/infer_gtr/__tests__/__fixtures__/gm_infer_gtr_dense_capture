@@ -9,9 +9,10 @@ infer_gtr_dense golden master tests.
 Deviation from v0
 -----------------
 This script does NOT call v0's ``TreeAnc.infer_gtr(marginal=True)`` directly.
-Instead it replicates v0's internal computation with two corrections: to
-root_state, and to the transition counts at sites where the child's subtree has
-no data, both described below.
+Instead it replicates v0's internal computation with two corrections: the
+transition counts leave out the sites of an edge where the child's subtree has
+no observation, and the root state counts only informative positions that have
+an observation in the tree. Both are described below.
 
 v0's ``infer_gtr(marginal=True)`` (``treeanc.py:1500-1632``) performs four steps:
 
@@ -35,25 +36,34 @@ v0's ``infer_gtr(marginal=True)`` (``treeanc.py:1500-1632``) performs four steps
      and root_state. Root state enters the pi update as an additive prior:
      ``pi[i] = (sum_j nij[i,j] + pc + root_state[i]) / denominator``.
 
-Steps 1, 2, and 4 are replicated unchanged. Step 3 is corrected:
+Steps 1 and 4 are replicated unchanged. Steps 2 and 3 are corrected.
 
-v0 counts ALL positions, including gap-only columns where the marginal profile
-is uniform ``[1/n, ..., 1/n]``. Argmax on a uniform row picks an arbitrary state
-(index 0 in NumPy), dumping hundreds of uninformative counts into one state.
-For lassa_L_50, 557 gap-only positions out of ~10k bias pi toward state 0.
+Observation coverage: a leaf observes a position unless its profile row is all
+ones (``N`` and ``-`` under ``nuc_nogap``); an internal node observes a position
+when any child does. The coverage comes from the observations, not from the
+shape of a likelihood vector, because a balanced set of observed states can give
+a flat subtree message (four leaves with A, C, G and T at equal distances).
 
-The corrected root_state skips positions where ``max(profile_row) <= 1/n + 1e-10``.
+Step 2: v0 counts, at a site where the child's subtree has no observation, the
+parent posterior propagated along the edge: expected substitutions and dwell
+time of the current model. The corrected counts leave these sites of the edge
+out, as v1 does (kb/decisions/gtr-transition-counts-skip-subtrees-without-data.md).
 
-v0 also counts, at a site where the child's subtree has no data (its subtree
-message is flat), the parent posterior propagated along the edge: expected
-substitutions and dwell time of the current model. The corrected counts leave
-these sites of the edge out, as v1 does.
-These positions carry zero phylogenetic signal and should not influence
-equilibrium frequency estimates. The threshold ``1/n + 1e-10`` distinguishes
-truly uniform rows (gap-only) from rows with a clear peak.
+Step 3: v0 counts ALL positions, including gap-only columns where the marginal
+profile is uniform ``[1/n, ..., 1/n]``. Argmax on a uniform row picks an
+arbitrary state (index 0 in NumPy), dumping hundreds of uninformative counts
+into one state. For lassa_L_50, 557 gap-only positions out of ~10k bias pi
+toward state 0. The corrected root_state skips positions without an observation
+in the tree, and positions where ``max(profile_row) <= 1/n + 1e-10``, as v1 does
+for dense partitions (``filter_uninformative_root``).
 
-This matches the v1 Rust implementation in ``get_mutation_counts_dense()``
-(``dense.rs``).
+Each case records ``unobserved_edge_sites`` (sites left out of the edge counts,
+summed over edges) and ``unobserved_root_sites`` (positions without any
+observation). A case where both are zero has v0's own transition counts, and
+its values differ from v0 only by the root filter of uniform rows.
+
+This matches the v1 Rust implementation in ``count_transitions_dense()``
+(``packages/treetime/src/partition/marginal/shared/data.rs``).
 
 Usage:
     ./dev/docker/python python packages/treetime/src/gtr/infer_gtr/__tests__/__fixtures__/gm_infer_gtr_dense_capture
@@ -98,7 +108,7 @@ def load_real_alignment(path: Path) -> str:
 
 
 def capture_infer_gtr(tree_nwk: str, alignment_fasta: str, case_name: str) -> dict:
-    """Replicate v0 infer_gtr(marginal=True) with corrected root_state."""
+    """Replicate v0 infer_gtr(marginal=True) with corrected transition and root state counts."""
     tree = Phylo.read(StringIO(tree_nwk), "newick")
     aln = parse_alignment(alignment_fasta)
 
@@ -128,8 +138,9 @@ def capture_infer_gtr(tree_nwk: str, alignment_fasta: str, case_name: str) -> di
     n_ija = np.zeros((n, n, seq_len))
     T_ia = np.zeros((n, seq_len))
 
-    # Step 2: mutation count accumulation (unchanged from v0).
-    # Replicates treeanc.py:1556-1572 (marginal branch of infer_gtr).
+    # Step 2: mutation count accumulation (CORRECTED - differs from v0).
+    # Replicates treeanc.py:1556-1572 (marginal branch of infer_gtr), without
+    # the sites of an edge where the child's subtree has no observation.
     #
     # For each edge (parent -> child):
     #   get_branch_mutation_matrix returns (L, child, parent) joint distribution.
@@ -140,15 +151,15 @@ def capture_infer_gtr(tree_nwk: str, alignment_fasta: str, case_name: str) -> di
     #
     # mut_stack.sum(axis=0): marginal over child states -> parent marginal (n, L)
     # mut_stack.sum(axis=1): marginal over parent states -> child marginal (n, L)
+    unobserved_edge_sites = 0
     for node in tt.tree.get_nonterminals():
         for c in node:
             mut_stack = np.transpose(
                 tt.get_branch_mutation_matrix(c, full_sequence=False), (1, 2, 0)
             )
-            subtree = c.marginal_subtree_LH
-            lowest = subtree.min(axis=1)
-            flat = (lowest > 0) & (subtree.max(axis=1) <= lowest * (1 + 1e-10))
-            mut_stack[:, :, flat] = 0.0
+            unobserved = ~observed_sites(c)
+            mut_stack[:, :, unobserved] = 0.0
+            unobserved_edge_sites += int(unobserved.sum())
             bl = tt._branch_length_to_gtr(c)
             mult = tt.data.multiplicity(mask=c.mask)
             T_ia += 0.5 * bl * mut_stack.sum(axis=0) * mult
@@ -161,18 +172,20 @@ def capture_infer_gtr(tree_nwk: str, alignment_fasta: str, case_name: str) -> di
     #   root_state[k] = sum(cseq == alphabet[k]) * multiplicity
     #
     # Here we use marginal_profile directly (equivalent to cseq for informative
-    # positions, since cseq = argmax(marginal_profile)) and skip uninformative
-    # positions where max(profile_row) <= 1/n + 1e-10.
+    # positions, since cseq = argmax(marginal_profile)) and skip positions
+    # without an observation in the tree and uninformative positions where
+    # max(profile_row) <= 1/n + 1e-10.
     #
     # For n=4 (nucleotides), threshold = 0.25 + 1e-10. A gap-only column has
     # uniform profile [0.25, 0.25, 0.25, 0.25], max = 0.25 <= threshold, skipped.
     # An informative column (e.g. [0.95, 0.02, 0.02, 0.01]) has max = 0.95 > threshold.
     root_profile = tt.tree.root.marginal_profile
+    root_observed = observed_sites(tt.tree.root)
     uniform_threshold = 1.0 / n + 1e-10
     mult = tt.data.multiplicity(mask=tt.tree.root.mask)
     root_state = np.zeros(n)
     for pos in range(seq_len):
-        if root_profile[pos].max() > uniform_threshold:
+        if root_observed[pos] and root_profile[pos].max() > uniform_threshold:
             root_state[root_profile[pos].argmax()] += mult[pos]
 
     # Step 4: GTR solver (unchanged from v0).
@@ -193,7 +206,16 @@ def capture_infer_gtr(tree_nwk: str, alignment_fasta: str, case_name: str) -> di
         "W": inferred_gtr.W.tolist(),
         "pi": inferred_gtr.Pi.tolist(),
         "mu": float(inferred_gtr.mu),
+        "unobserved_edge_sites": unobserved_edge_sites,
+        "unobserved_root_sites": int((~root_observed).sum()),
     }
+
+
+def observed_sites(node) -> np.ndarray:
+    """Return, per alignment column, whether any leaf below the node observes a state."""
+    if node.is_terminal():
+        return ~np.all(node.marginal_subtree_LH == 1.0, axis=1)
+    return np.logical_or.reduce([observed_sites(child) for child in node.clades])
 
 
 def capture_synthetic_cases(cases: dict) -> dict:

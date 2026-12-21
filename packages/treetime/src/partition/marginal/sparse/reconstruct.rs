@@ -45,8 +45,6 @@ pub(crate) fn apply_edge_events(mut seq: Seq, edge_obs: &SparseEdgeObs, alphabet
   seq
 }
 
-/// A fixed profile shares a reference label, which need not be its mode.
-/// The usual identity mapping needs no traversal of the underlying sequence.
 pub(crate) fn fixed_map_changes(
   node: &SparseNodeState,
   sequence: &dyn NodeSeq,

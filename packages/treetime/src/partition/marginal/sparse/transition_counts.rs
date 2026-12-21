@@ -50,7 +50,6 @@ impl TransitionCounts for PartitionMarginalSparse {
     let mut root_state = Array1::zeros(n_states);
     for root_key in self.inheritance.roots(&schedule) {
       let root = &node_states[&root_key];
-      // Outside profiles at a root are the prior at completely unobserved sites.
       for (_, posterior) in &root.profile.variable {
         add_root_profile(&mut root_state, posterior.dis, 1.0);
       }
