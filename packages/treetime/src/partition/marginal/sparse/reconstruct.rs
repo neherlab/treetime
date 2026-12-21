@@ -231,6 +231,9 @@ pub(crate) fn leaf_ambiguity(
 }
 
 pub(crate) fn impute_state(observed: AsciiChar, pos: usize, down: &LeafDown<'_>, alphabet: &Alphabet) -> AsciiChar {
+  if observed == alphabet.unknown() && down.parent_sequence[pos] == alphabet.gap() {
+    return alphabet.gap();
+  }
   imputed_mode(observed, down.posterior(observed, pos, alphabet), alphabet)
 }
 
