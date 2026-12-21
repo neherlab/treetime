@@ -61,8 +61,12 @@ SPR gains 7, 23 and 430 to 450 log units on ebola, rsv and sc2 under either sett
 
 ## Findings
 
-- The current branch builds and optimises in 2 to 8 times less time and 3 to 16 times less memory than `rust` with the native builder (sc2: 30 s and 270 MB against 129 s and 1.8 GB; mpox: 12 s and 185 MB against 95 s and 3.0 GB). With external builders the builder dominates, and the treetime part of the memory falls (CMAPLE + optimize on sc2: 0.85 GB against 5.0 GB).
-- Native parsimony with likelihood SPR gives the best tree on ebola and the second best on rsv (after IQ-TREE + optimize) and sc2 (after CMAPLE) among the arms of the current branch, at a fraction of IQ-TREE's time and memory (sc2: 120 s and 290 MB against 349 s and 9.3 GB for IQ-TREE + optimize, and 451 log units better).
+- The current branch builds and optimises in 1.5 to 8 times less time and 2.5 to 16 times less memory than `rust` with the native builder (sc2: 30 s and 270 MB against 129 s and 1.8 GB; mpox: 12 s and 185 MB against 95 s and 3.0 GB). With external builders the builder dominates, and the treetime part of the memory falls (CMAPLE + optimize on sc2: 0.85 GB against 5.0 GB).
+- Native parsimony with likelihood SPR gives the best tree on ebola and the second best on rsv (after IQ-TREE + optimize) and sc2 (after CMAPLE) among the arms of the current branch, at a fraction of IQ-TREE's time and memory (sc2: 120 s and 290 MB against 349 s and 9.3 GB for IQ-TREE + optimize, and 333 log units better).
 - CMAPLE gives the best sc2 tree, 464 log units above native + SPR and above the reference tree, in 92 s; it is poor on the more diverse rsv (1,100 log units below the others) and cannot take mpox.
-- IQ-TREE's `fast` preset gains little over native parsimony; FastTree's default is the slowest and the worst on rsv and sc2.
-- `optimize` improves the IQ-TREE score of every built tree on ebola, rsv and sc2, but lowers it on mpox in both binaries, because of the indel term.
+- IQ-TREE's `fast` preset gains little over native parsimony; FastTree's default is the slowest, the worst on sc2, and on rsv better only than CMAPLE.
+- `optimize` improves the IQ-TREE score of every built tree on rsv and sc2, and of the IQ-TREE and CMAPLE trees on ebola. On ebola the native and FastTree `+ optimize` rows score 3.1 and 2.8 below their build rows. On mpox `optimize` lowers the score in both binaries, because of the indel term.
+
+## Corrections
+
+Mon 21 Dec 2026: the findings gave 451 log units for native + optimize + SPR over IQ-TREE + optimize on sc2, while the table gives 333.2 (-301,521.0 against -301,854.2). The time and memory ratios against `rust`, the rank of FastTree on rsv and the effect of `optimize` on ebola now follow the tables as well. The measured values are unchanged.

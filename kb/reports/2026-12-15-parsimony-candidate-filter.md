@@ -40,7 +40,7 @@ IQ-TREE under the fixed model, on the same trees:
 
 Every difference of the table above is confirmed: the arms that reach the full walk's likelihood in treetime reach it in IQ-TREE as well, and the shortfalls are of the same size in both.
 
-On mpox at slack 1 and 2 the rounds are identical to the full walk's, move for move and gain for gain; on ebola every slack gives the same tree, and slack 0 reaches it through rounds that differ (12.4 rather than 14.2 log units in the first round). Where an arm falls short, it is not that the filter mis-scores a place but that the round takes a different, slightly worse move and the search goes elsewhere: rsv at slack 2 ran six rounds against the full walk's five and still ended 2.9 below it.
+On mpox at slack 1 and 2 the rounds are identical to the full walk's, move for move and gain for gain; on ebola every slack gives the same tree, and slack 0 reaches it through rounds that differ (12.4 rather than 14.2 log units in the first round). Where an arm falls short, it is not that the filter mis-scores a place but that the round takes a different, slightly worse move and the search goes elsewhere: rsv at slack 2 ran six rounds against the full walk's five and still ended 7.1 below it (7.07 in treetime, 7.13 in IQ-TREE).
 
 ## What the filter does not save
 
@@ -51,3 +51,7 @@ The time falls more slowly than the number of places: sc2 at slack 0 scores a qu
 Slack 1 on the low-diversity targets: mpox keeps all of the gain at 79 % of the time, sc2 98 % at 68 %. Slack 0 is too tight except on ebola, which is small enough that its best places are rarely more than the best parsimony place. On rsv, the most diverse of the four, every slack loses 15 to 20 % of the gain, which matches the filter being aimed at low-diversity data: when the subtree differs from its surroundings at many sites, the parsimony cost orders the places less sharply and the likelihood optimum is further from the parsimony optimum.
 
 The option is off by default: without it the walk is unchanged, and the output on ebola/362 is byte-identical to the binary of the step-4 report.
+
+## Corrections
+
+Mon 21 Dec 2026: the shortfall of rsv at slack 2 was given as 2.9; the tables give 7.07 in treetime (-230,620.85 against -230,613.78) and 7.13 in IQ-TREE (-230,624.52 against -230,617.39). The measured values are unchanged.

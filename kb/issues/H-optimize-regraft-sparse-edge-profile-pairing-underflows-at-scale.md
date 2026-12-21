@@ -25,7 +25,11 @@ after the regraft rounds finish, in the final branch-length phase. The optimisat
 
 A long run of the flagship workflow can end with no output, and the failure is silent until the very end. It is intermittent, so a retry with another seed may hide it rather than fix it.
 
-## Small inputs pair exactly
+## A small case with the same error
+
+On `((t9:0.01,(t5:0.01,t11:0.01):0.01):0.01,t10:0.01);`, use t9 = ATAA, t5 = ANTA, t11 = A-AA and t10 = AAAA. Run `optimize` with `--keep-root --model jc69 --model-params mu=1 --no-indels --regraft-radius 2 --regraft-slack 1 --max-iter 2`. After one move and a collapse, the merged edge carried a deletion of A followed by an insertion of T. The group counts used A while the child carried T. Recording the net substitution gives a tree and keeps the count check intact. This explains the small case only. The input of the large run was unavailable.
+
+## Checks on other small inputs
 
 `fn test_prop_edge_profile_pairs_match_site_expansion()` in [packages/treetime/src/partition/marginal/sparse/__tests__/test_group_profiles.rs](../../packages/treetime/src/partition/marginal/sparse/__tests__/test_group_profiles.rs) runs the marginal passes on trees that the native builder makes from alignments with gaps, `N` and ambiguity codes, once with the Fitch partition of the alignment and once with the one of the samples. On every edge it pairs the outside and subtree profiles site by site from the node states, and compares these pairs and their counts with those of `visit_edge_profiles()`. They agree in all 64 cases, and a fault that leaves the listed sites out of the subtree group count fails the test.
 
@@ -36,4 +40,4 @@ A separate check used 64 generated alignments of 4 to 12 samples and 8 to 32 col
 ## Fix direction
 
 > [!IMPORTANT]
-> **Investigation required.** Reproduce on a regrafted tree: re-enter the final phase on the regrafted topology of the seed-1 run (`built.nwk` plus the regraft log), or apply regraft rounds to small built trees, and compare `visit_edge_profiles()` with the site-by-site pairs after each round.
+> **Investigation required.** Repeat the original run with the same input and seed. If the check fails, compare the per-site states, edge events and counts before and after each collapse at the first inconsistent edge. A different seed cannot settle this issue.
