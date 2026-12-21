@@ -4,8 +4,8 @@
 # keep compiler caching off and fail just check until a complete audit
 # succeeds.
 
-cargo_lock_sha256 = "29fbd0a9c12a5a46a990b58c988098968fb84e039c8b015a9521caa0cdb0fdc4"
-inputs_sha256 = "6bf108d7cb7be193fbd6d3f4243333f26fda1e7e996ddc2246dd36eee1638fad"
+cargo_lock_sha256 = "58373690dba4916633bb38842c3125d45b3f41c3bcd025adee9b84d5b55f31cd"
+inputs_sha256 = "7c508016a0976d1a4c6fa36a8dfd5471d7f5363d26885d9bb7f99e2b77fdcede"
 audited_units = 237
 workspace_inputs = [
   "packages/app-commands/build.rs",

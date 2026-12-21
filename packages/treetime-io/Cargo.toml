@@ -33,7 +33,6 @@ deser-value = { workspace = true }
 eyre = { workspace = true }
 itertools = { workspace = true }
 log = { workspace = true }
-maplit = { workspace = true }
 noodles-gff = { workspace = true }
 schemars = { workspace = true }
 smart-default = { workspace = true }
