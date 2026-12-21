@@ -2,7 +2,7 @@
 
 [kb/reports/2026-12-15-tree-builders-benchmark.md](2026-12-15-tree-builders-benchmark.md) compared the builders on the canonical datasets, the largest of which has 5,100 sequences. This report extends that comparison to 200,000 SARS-CoV-2 and 13,112 mpox genomes, to find where each method stops being usable. It compares the native parsimony builder with and without likelihood SPR against IQ-TREE in `--fast` mode and the standalone CMAPLE binary, which is not the library that TreeTime links.
 
-It also records two faults of the regraft workflow that appear only above 10,000 sequences: [kb/issues/H-optimize-regraft-sparse-edge-profile-pairing-underflows-at-scale.md](../issues/H-optimize-regraft-sparse-edge-profile-pairing-underflows-at-scale.md) and [kb/issues/H-optimize-regraft-path-states-reject-n-at-scale.md](../issues/H-optimize-regraft-path-states-reject-n-at-scale.md).
+The benchmark also exposed a [count underflow](../issues/H-optimize-regraft-sparse-edge-profile-pairing-underflows-at-scale.md) and a failure to rank unknown observations.
 
 ## Setup
 
@@ -98,7 +98,7 @@ Seed spread, where three seeds ran: `tt_build` parsimony varies by 3 to 7 and li
 - **On mpox the SPR arm can raise the parsimony score while raising the likelihood** (5,000 sequences: parsimony 12,358 → 12,546, likelihood −400,715 → −400,542). The walk optimises likelihood, and the polytomy resolution that accompanies it adds internal nodes that a star-scored Fitch count charges for; the same effect appears in the mpox rows of [kb/reports/2026-12-15-tree-builders-benchmark.md](2026-12-15-tree-builders-benchmark.md).
 - **IQ-TREE `--fast` is dominated at every size measured.** It is the slowest arm that ran and gives the worst tree of the four on ncov at every size, and it is the first method to run out of memory: 16.9 GB for 10,000 ncov genomes and 13.1 GB for 2,000 mpox genomes, against 0.37 GB and 0.16 GB for the native build.
 - **Widening CMAPLE's `LengthType` costs nothing measurable.** The `int32_t` build matches the stock `int16_t` build to within 0.1 MB of peak RSS and within run-to-run noise in time on every ncov size where both ran (500 to 2,000), and it accepts the mpox alignments that the stock build rejects. This answers the open question of [kb/issues/M-build-cmaple-rejects-missing-data-runs-over-32767-sites.md](../issues/M-build-cmaple-rejects-missing-data-runs-over-32767-sites.md): the stock build failed on mpox at 500 and 1,000 sequences here, as that issue predicts.
-- **Two faults of the regraft workflow appear only above 10,000 sequences**, both after long runs and both leaving no output: an underflow in the sparse edge-profile pairing at 20,000 ncov sequences, which seed 2 does not hit, and a rejection of `N` in the path-state tie-break at 10,000 mpox sequences. They are filed as the two issues linked above.
+- **Two regraft runs stopped without output.** At 20,000 ncov sequences the first seed triggered an underflow in sparse profile pairing; the second seed completed. At 10,000 mpox sequences the tie-break for inherited labels rejected `N`. The [label comparison](../../packages/treetime/src/partition/marginal/sparse/path_states.rs) now prefers canonical states and can rank `N` without looking it up as a canonical state. The original timing table records the failed run.
 
 ## Caveats
 

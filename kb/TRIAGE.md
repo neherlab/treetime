@@ -170,7 +170,6 @@ These issues give wrong scientific results or crashes on default settings or exa
 - **[kb/issues/H-timetree-sparse-dense-node-times-differ.md](issues/H-timetree-sparse-dense-node-times-differ.md)**: correct the non-root posterior fold and isolate the residual differences in `missing` and `lassa_L_20`
 - **[kb/issues/H-ancestral-sparse-dense-internal-residues-diverge.md](issues/H-ancestral-sparse-dense-internal-residues-diverge.md)**: preserve the most likely state when a non-root posterior differs from its shared profile
 - **[kb/issues/H-optimize-regraft-sparse-edge-profile-pairing-underflows-at-scale.md](issues/H-optimize-regraft-sparse-edge-profile-pairing-underflows-at-scale.md)**: find the group whose listed and paired sites overlap in `edge_profiles.rs`, which ends a 17-minute run on 20,000 SARS-CoV-2 genomes with no output
-- **[kb/issues/H-optimize-regraft-path-states-reject-n-at-scale.md](issues/H-optimize-regraft-path-states-reject-n-at-scale.md)**: rank the path-state tie-break on a key defined for `N`, which otherwise stops the regraft loop on 10,000 mpox genomes
 
 ## Next
 

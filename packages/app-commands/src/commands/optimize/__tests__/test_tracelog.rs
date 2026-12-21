@@ -28,6 +28,7 @@ mod tests {
       format!("--alignment={}", dir.path().join("aln.fasta").display()),
       format!("--output-tracelog={}", tracelog.display()),
       "--max-iter=2".to_owned(),
+      "--regraft-radius=0".to_owned(),
     ])?;
 
     run_optimize(
@@ -39,11 +40,13 @@ mod tests {
 
     let content = fs::read_to_string(&tracelog)?;
     let mut lines = content.lines();
-    assert_eq!(Some("log_lh\tlog_lh_seq\tlog_lh_indel\tindel_rate"), lines.next());
-    assert!(
-      lines.next().is_some(),
-      "the trace log has a row for the first evaluation"
-    );
+    let header = "log_lh\tlog_lh_seq\tlog_lh_indel\tindel_rate\tphase\tobjective";
+    assert_eq!(Some(header), lines.next());
+    let mut fits = lines.map(|line| line.splitn(5, '\t').nth(4).unwrap());
+    let first = fits.next();
+    let last = fits.next_back();
+    assert_eq!(Some("regraft\tsequence"), first);
+    assert_eq!(Some("final\tsequence-and-indels"), last);
     Ok(())
   }
 }

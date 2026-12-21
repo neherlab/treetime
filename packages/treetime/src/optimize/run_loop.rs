@@ -14,7 +14,7 @@ use crate::optimize::topology::collapse::{collapse_edge, collapse_short_internal
 use crate::optimize::topology::merge_shared_mutations::MergeLedger;
 use crate::optimize::topology::regraft::regraft_round_in_partitions;
 use crate::optimize::topology::resolve_polytomy::resolve_polytomies;
-use crate::optimize::trace::OptimizeTraceRow;
+use crate::optimize::trace::{OptimizeObjective, OptimizePhase, OptimizeTraceRow};
 use crate::partition::marginal::sparse::alignment_indels::sparse_alignment_groups;
 use crate::partition::set::PartitionSet;
 use crate::progress::LogSink;
@@ -54,7 +54,11 @@ pub(crate) fn run_optimize_loop(
   let mut state = LoopState {
     cancel,
     indels,
-    sequence_only: regrafting,
+    phase: if regrafting {
+      OptimizePhase::Regraft
+    } else {
+      OptimizePhase::Final
+    },
     branch_lengths,
     names,
     convergence: ConvergenceSummary::default(),
@@ -141,7 +145,7 @@ fn regraft_phase(
     ExistingBranchLengths::Keep,
     &mut state.branch_lengths,
   )?;
-  state.sequence_only = false;
+  state.phase = OptimizePhase::Final;
   state.ledger = MergeLedger::new(indel_policy);
   Ok(partitions)
 }
@@ -233,13 +237,7 @@ fn evaluate(
   partitions: PartitionSet,
   state: &mut LoopState<'_>,
 ) -> Result<(PartitionSet, Option<ConvergenceReason>), Report> {
-  let iteration = compute_iteration(
-    graph,
-    &state.branch_lengths,
-    partitions,
-    state.objective_indels(),
-    state.cancel,
-  )?;
+  let iteration = compute_iteration(graph, partitions, state)?;
   let lh = iteration.likelihood.log_lh;
   let index = state.trace.len();
   state.trace.push(iteration.likelihood);
@@ -380,7 +378,7 @@ struct LoopState<'a> {
   names: NodeNames,
   convergence: ConvergenceSummary,
   indels: EdgeIndels,
-  sequence_only: bool,
+  phase: OptimizePhase,
   ledger: MergeLedger,
   trace: Vec<OptimizeTraceRow>,
   history: TopologyHistory,
@@ -388,10 +386,9 @@ struct LoopState<'a> {
 
 impl LoopState<'_> {
   fn objective_indels(&self) -> &EdgeIndels {
-    if self.sequence_only {
-      &EdgeIndels::Excluded
-    } else {
-      &self.indels
+    match self.phase {
+      OptimizePhase::Regraft => &EdgeIndels::Excluded,
+      OptimizePhase::Final => &self.indels,
     }
   }
 
@@ -421,12 +418,13 @@ fn log_iteration_likelihood(iteration_number: usize, likelihood: &OptimizeTraceR
 
 fn compute_iteration(
   graph: &Graph,
-  branch_lengths: &EdgeMap<Option<f64>>,
   partitions: PartitionSet,
-  indels: &EdgeIndels,
-  cancel: &dyn Cancel,
+  state: &LoopState<'_>,
 ) -> Result<OptimizeIteration, Report> {
-  let (partitions, log_lh_seq) = partitions.marginal_update(graph, &branch_lengths_or_zero(branch_lengths), cancel)?;
+  let branch_lengths = &state.branch_lengths;
+  let indels = state.objective_indels();
+  let (partitions, log_lh_seq) =
+    partitions.marginal_update(graph, &branch_lengths_or_zero(branch_lengths), state.cancel)?;
   let log_lh_indel = indels
     .recount(graph, &partitions)?
     .total_log_lh(graph, branch_lengths)?;
@@ -438,6 +436,11 @@ fn compute_iteration(
       log_lh_seq,
       log_lh_indel,
       indel_rate: indels.rate(),
+      phase: state.phase,
+      objective: match indels {
+        EdgeIndels::Excluded => OptimizeObjective::Sequence,
+        EdgeIndels::Included { .. } => OptimizeObjective::SequenceAndIndels,
+      },
     },
   })
 }

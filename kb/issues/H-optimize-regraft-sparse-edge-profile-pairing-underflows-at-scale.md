@@ -25,6 +25,15 @@ after the regraft rounds finish, in the final branch-length phase. The optimisat
 
 A long run of the flagship workflow can end with no output, and the failure is silent until the very end. It is intermittent, so a retry with another seed may hide it rather than fix it.
 
+## Small inputs pair exactly
+
+`fn test_prop_edge_profile_pairs_match_site_expansion()` in [packages/treetime/src/partition/marginal/sparse/__tests__/test_group_profiles.rs](../../packages/treetime/src/partition/marginal/sparse/__tests__/test_group_profiles.rs) runs the marginal passes on trees that the native builder makes from alignments with gaps, `N` and ambiguity codes, once with the Fitch partition of the alignment and once with the one of the samples. On every edge it pairs the outside and subtree profiles site by site from the node states, and compares these pairs and their counts with those of `visit_edge_profiles()`. They agree in all 64 cases, and a fault that leaves the listed sites out of the subtree group count fails the test.
+
+`listed` and `taken` count disjoint sites: `listed` counts sites that the outside message lists, `taken` counts the unlisted sites of the outside groups. The forward pass divides the posterior by the child's own group profile on every range where the child message has a group, also where the posterior folded that group, so each outside group lies inside one subtree group. The subtraction can then underflow only when the state counts of a subtree group and of the outside groups inside it disagree. Both count the node states that `PathStates` replays from the root sequence and the edge events, so a disagreement needs edge events or message labels that differ from those states. The marginal passes alone did not produce such a disagreement on these inputs, and the failing run had regrafted the tree before the final phase.
+
+A separate check used 64 generated alignments of 4 to 12 samples and 8 to 32 columns, with seed `20261221`. It tried up to two non-home placements per eligible edge within radius 3, one move at a time. The grouped counts agreed with the individual site visits after each move. This check does not cover interacting moves in a batch or the original large tree.
+
 ## Fix direction
 
-Reduce the failing case: keep the regrafted topology of the seed-1 run (`built.nwk` plus the regraft log) and re-enter the final phase on it, then find the group whose `listed` and `paired` overlap. Check whether `listed_by` can count a site that `taken` has already counted when a subtree group's ranges overlap two outside groups.
+> [!IMPORTANT]
+> **Investigation required.** Reproduce on a regrafted tree: re-enter the final phase on the regrafted topology of the seed-1 run (`built.nwk` plus the regraft log), or apply regraft rounds to small built trees, and compare `visit_edge_profiles()` with the site-by-site pairs after each round.
