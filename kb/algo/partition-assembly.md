@@ -49,7 +49,7 @@ The unit and property tests of `packages/treetime/src/partition/__tests__/test_a
 
 ## Mutation order of an edge
 
-The writers (Newick comments, Auspice JSON, UShER MAT) emit the mutations of an edge in stored order, so assembly keeps the order of the unsplit alignment (`fn assemble_edge_mutations()`, combined with `fn combine_edge_mutations()` of [packages/treetime/src/seq/mutation.rs#L174](../../packages/treetime/src/seq/mutation.rs#L174)):
+The writers (Newick comments, Auspice JSON, UShER MAT) emit the mutations of an edge in stored order. [`fn assemble_sequence_mutations()`](../../packages/treetime/src/partition/alignment_sequences.rs#L104) merges the substitutions from each partition. [`fn EdgeCalls::finish()`](../../packages/treetime/src/seq/mutation.rs#L295-L300) appends the assembled indels. This preserves the order of the unsplit alignment:
 
 1. The substitutions, by position
 2. The indels, in the order in which the unsplit alignment stores them on the same tree. Indels of the marginal passes come as all deletions, then all insertions, each by range, the order of `fn resolve_indels_forward()`. Indels that a collapse, merge or reroot composed come in the range order that the edge composition returns, with the kinds mixed; assembly restores it from `SplitFrom.index`
@@ -58,7 +58,7 @@ An edge with an insertion before a deletion in alignment coordinates therefore l
 
 ## Streaming
 
-Ancestral and timetree emit node sequences per alignment (`fn stream_alignment_sequences()`, [packages/treetime/src/partition/alignment_sequences.rs#L18](../../packages/treetime/src/partition/alignment_sequences.rs#L18), the one owner of streaming per alignment). A whole alignment keeps the single pass in which the partition streams its sequences and computes its mutations. A split alignment computes the mutations of each partition without a sink, assembles them, and emits the assembled node sequences and ambiguity codes in preorder, so the run never holds the sequences of all nodes at once.
+Ancestral and timetree call [`fn stream_alignment_sequences()`](../../packages/treetime/src/partition/alignment_sequences.rs#L22) once per alignment. A whole alignment uses one partition directly. For a split alignment with a sequence sink and a history for each partition, [`fn stream_preorder()`](../../packages/treetime/src/partition/history/output.rs#L139) emits sequences while it collects mutations. Otherwise, each partition supplies its mutations first. If a sink is present, a separate preorder pass emits the assembled sequences and ambiguity codes.
 
 ## Indel counts
 
