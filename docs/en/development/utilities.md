@@ -75,7 +75,7 @@ Use these instead of `as` casts, which `clippy::as_conversions` rejects:
 ### Intervals (`interval`)
 
 - Types: `Range`, `RangeCollection`
-- Queries: `range_contains()`, `range_contains_iter()`
+- Queries: `range_contains()` and `range_position()` bisect, so their ranges must be sorted by start and disjoint, as the set operations return them; `range_contains_iter()` scans ranges in any order
 - Set operations: `range_union()`, `range_intersection()`, `range_difference()`, `range_complement()`, plus `_iter` variants, `interval_sets_union()`, `interval_sets_intersection()`
 - Conversion: `to_interval_set()`, `to_interval_sets()`, `from_interval_set()`
 

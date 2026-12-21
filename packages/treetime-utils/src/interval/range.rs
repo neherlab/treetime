@@ -6,14 +6,10 @@ use itertools::Itertools;
 pub type RangeCollection = Vec<Range>;
 pub type Range = (usize, usize);
 
-/// Whether one of `ranges` holds `pos`. The ranges must be sorted and disjoint, as the range operations of this
-/// module return them.
 pub fn range_contains(ranges: &[(usize, usize)], pos: usize) -> bool {
   range_position(ranges, pos, |&range| range).is_some()
 }
 
-/// Index of the entry of `items` whose range, the start and end that `bounds` reads from it, holds `pos`. The ranges
-/// must be sorted by start and disjoint.
 pub fn range_position<T>(items: &[T], pos: usize, bounds: impl Fn(&T) -> (usize, usize)) -> Option<usize> {
   let after = items.partition_point(|item| bounds(item).0 <= pos);
   after.checked_sub(1).filter(|&index| pos < bounds(&items[index]).1)

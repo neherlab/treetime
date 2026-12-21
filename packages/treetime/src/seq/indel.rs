@@ -2,6 +2,7 @@ use itertools::Itertools;
 use std::collections::BTreeSet;
 use std::fmt;
 use treetime_primitives::Seq;
+use treetime_utils::interval::range::range_contains;
 use treetime_utils::interval::range_difference::range_difference;
 use treetime_utils::interval::range_intersection::{range_intersection, range_intersection_iter};
 use treetime_utils::interval::range_union::range_union_iter;
@@ -203,11 +204,11 @@ pub(crate) fn resolve_indels_backward(
     let mut n_variable: usize = 0;
     let mut n_unknown: usize = 0;
     for i in 0..n_children {
-      if interval_in(child_gaps[i], lo, hi) {
+      if range_contains(child_gaps[i], lo) {
         n_gapped += 1;
-      } else if interval_in_vi(child_variable_indels[i], lo, hi) {
+      } else if variable_indel_at(child_variable_indels[i], lo) {
         n_variable += 1;
-      } else if interval_in(child_unknown[i], lo, hi) {
+      } else if range_contains(child_unknown[i], lo) {
         n_unknown += 1;
       }
     }
@@ -265,10 +266,10 @@ pub(crate) fn resolve_indels_forward(
   let mut insertions: Vec<InDel> = Vec::new();
 
   for (lo, hi) in breakpoints.iter().copied().tuple_windows() {
-    let in_parent = interval_in(parent_gaps, lo, hi);
-    let in_node = interval_in(node_gaps, lo, hi);
-    let in_non_char = interval_in(node_non_char, lo, hi);
-    let in_vi = interval_in_vi(variable_indel, lo, hi);
+    let in_parent = range_contains(parent_gaps, lo);
+    let in_node = range_contains(node_gaps, lo);
+    let in_non_char = range_contains(node_non_char, lo);
+    let in_vi = variable_indel_at(variable_indel, lo);
 
     if in_node && !in_parent {
       if let Some(last) = deletions.last_mut().filter(|d| d.range.1 == lo) {
@@ -369,10 +370,9 @@ fn collect_breakpoints(ranges: impl Iterator<Item = (usize, usize)>) -> Vec<usiz
   bp
 }
 
-fn interval_in(ranges: &[(usize, usize)], lo: usize, hi: usize) -> bool {
-  ranges.iter().any(|&(a, b)| a <= lo && hi <= b)
-}
-
-fn interval_in_vi(vi: &BTreeSet<(usize, usize)>, lo: usize, hi: usize) -> bool {
-  vi.iter().any(|&(a, b)| a <= lo && hi <= b)
+fn variable_indel_at(ranges: &BTreeSet<(usize, usize)>, pos: usize) -> bool {
+  ranges
+    .range(..=(pos, usize::MAX))
+    .next_back()
+    .is_some_and(|&(_, end)| pos < end)
 }
