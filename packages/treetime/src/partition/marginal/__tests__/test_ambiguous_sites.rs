@@ -107,6 +107,7 @@ mod tests {
     use crate::branch_lengths::branch_lengths_or_zero;
     use crate::cancel::NoopCancel;
     use crate::gtr::get_gtr::{GtrModel, JC69Params};
+    use crate::partition::alignment_sequences::StreamOptions;
     use crate::partition::create::{Representation, build_marginal_partition};
     use crate::partition::marginal::posterior_states::AmbiguityThreshold;
     use crate::partition::rate_rule::RateRule;
@@ -154,8 +155,10 @@ mod tests {
           &graph,
           leaves == Leaves::Imputed,
           SeqTrack::Nuc(1),
-          leaves != Leaves::Omitted,
-          true,
+          StreamOptions {
+            include_leaves: leaves != Leaves::Omitted,
+            report_unknown: true,
+          },
           Some(SeqStream::new(&mut sink, &names)),
         )
         .map_err(|err| err.into_report())?;

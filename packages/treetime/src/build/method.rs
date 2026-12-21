@@ -85,19 +85,6 @@ pub enum MethodArgs {
 }
 
 impl MethodArgs {
-  pub fn defaults(method: BuildMethod) -> Self {
-    match method {
-      BuildMethod::NativeParsimony => Self::NativeParsimony(NativeParsimonyArgs::default()),
-      BuildMethod::NativeNj => Self::NativeNj(NativeNjArgs::default()),
-      BuildMethod::Cmaple => Self::Cmaple(CmapleArgs::default()),
-      BuildMethod::Iqtree => Self::Iqtree(IqtreeArgs::default()),
-      BuildMethod::Fasttree => Self::Fasttree(FasttreeArgs::default()),
-      BuildMethod::RaxmlNg => Self::RaxmlNg(Box::default()),
-      BuildMethod::Raxml8 => Self::Raxml8(Box::default()),
-      BuildMethod::Veryfasttree => Self::Veryfasttree(Box::default()),
-    }
-  }
-
   pub const fn method(&self) -> BuildMethod {
     match self {
       Self::NativeParsimony(_) => BuildMethod::NativeParsimony,

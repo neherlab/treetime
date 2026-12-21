@@ -257,7 +257,10 @@ impl<'a> EdgeCalls<'a> {
           });
           return;
         },
-        _ => {},
+        MutationEvent::UnknownRun(_)
+        | MutationEvent::Substitution(_)
+        | MutationEvent::Insertion(_)
+        | MutationEvent::Deletion(_) => {},
       }
     }
     self.calls.push(Mutation::substitution(self.track.clone(), sub));
@@ -551,6 +554,20 @@ impl Sub {
     }
 
     Ok(Self { pos, qry, reff })
+  }
+
+  #[cfg_attr(
+    dylint_lib = "custom",
+    expect(
+      result_defaulted,
+      reason = "a search miss gives the insertion index, not a substitution"
+    )
+  )]
+  pub(crate) fn at_position(sorted: &[Self], pos: usize) -> Option<&Self> {
+    sorted
+      .binary_search_by_key(&pos, Self::pos)
+      .ok()
+      .map(|index| &sorted[index])
   }
 
   pub(crate) fn check_determined(&self, alphabet: &Alphabet) -> Result<(), Report> {

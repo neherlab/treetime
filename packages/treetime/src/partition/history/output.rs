@@ -1,5 +1,6 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::error::OperationError;
+use crate::partition::alignment_sequences::StreamOptions;
 use crate::partition::assembly::AlignmentLayout;
 use crate::partition::history::{EdgeEdits, History, Observations};
 use crate::partition::marginal::reconstruction::ReconstructionRef;
@@ -26,8 +27,7 @@ impl History<'_> {
     graph: &Graph,
     impute: bool,
     track: SeqTrack<'_>,
-    include_leaves: bool,
-    report_unknown: bool,
+    options: StreamOptions,
     sink: Option<SeqStream<'_>>,
   ) -> Result<SequenceMutations, OperationError> {
     let schedule = GraphSchedule::new(graph).map_err(OperationError::classify)?;
@@ -36,15 +36,7 @@ impl History<'_> {
       .require_one_parent(&schedule)
       .map_err(OperationError::classify)?;
     if let Some(sink) = sink {
-      let result = stream_preorder(
-        graph,
-        &schedule,
-        &[(self, impute)],
-        None,
-        track,
-        (include_leaves, report_unknown),
-        sink,
-      )?;
+      let result = stream_preorder(graph, &schedule, &[(self, impute)], None, track, options, sink)?;
       return result
         .into_iter()
         .next()
@@ -61,7 +53,7 @@ impl History<'_> {
     let reporting = Reporting {
       history: self,
       impute,
-      report_unknown,
+      report_unknown: options.report_unknown,
       track: track.mutation_track(),
     };
 
@@ -150,7 +142,10 @@ pub(crate) fn stream_preorder(
   histories: &[(History<'_>, bool)],
   layout: Option<&AlignmentLayout>,
   track: SeqTrack<'_>,
-  (include_leaves, report_unknown): (bool, bool),
+  StreamOptions {
+    include_leaves,
+    report_unknown,
+  }: StreamOptions,
   mut sink: SeqStream<'_>,
 ) -> Result<Vec<SequenceMutations>, OperationError> {
   let inheritance = histories[0].0.inheritance();

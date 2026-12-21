@@ -27,7 +27,7 @@ use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::EdgeMap;
 use treetime_graph::node::GraphNodeKey;
-use treetime_graph::schedule::{GraphSchedule, TreeSchedule};
+use treetime_graph::schedule::GraphSchedule;
 use treetime_primitives::{AsciiChar, LogLh};
 
 #[cfg(test)]
@@ -51,7 +51,7 @@ pub(crate) fn regraft_scores(
 pub(crate) struct RegraftWalker<'a> {
   parts: &'a [SparseReconstruction],
   states: Vec<ProfilePath>,
-  pub(super) tree: TreeSchedule<'a>,
+  pub(super) tree: GraphSchedule<'a>,
   graph: &'a Graph,
   branch_lengths: &'a EdgeMap<f64>,
 }
@@ -65,10 +65,11 @@ impl<'a> RegraftWalker<'a> {
     if parts.is_empty() {
       return Err(make_internal_report!("The regraft walk needs at least one partition"));
     }
-    let tree = GraphSchedule::new(graph)?.into_tree()?;
+    let tree = GraphSchedule::new(graph)?;
+    tree.require_tree()?;
     let states = parts
       .iter()
-      .map(|part| ProfilePath::new(&part.partition, tree.schedule()))
+      .map(|part| ProfilePath::new(&part.partition, &tree))
       .collect::<Result<Vec<_>, Report>>()?;
     Ok(Self {
       parts,
@@ -214,7 +215,7 @@ struct Walk<'a> {
   cancel: &'a dyn Cancel,
   parts: &'a [SparseReconstruction],
   states: &'a [ProfilePath],
-  tree: &'a TreeSchedule<'a>,
+  tree: &'a GraphSchedule<'a>,
   root_arms: Option<[RootArm; 2]>,
   branch_lengths: &'a EdgeMap<f64>,
   params: RegraftSettings,
@@ -321,7 +322,7 @@ impl<'a> Walk<'a> {
   }
 
   fn above(&self, node: GraphNodeKey) -> Result<Option<Above<'a>>, Report> {
-    let Some((grandparent, edge)) = self.tree.parent(node) else {
+    let Some((grandparent, edge)) = self.tree.parents(node).first().copied() else {
       return Ok(None);
     };
     let outside = self.outside(grandparent, edge)?;
@@ -367,7 +368,7 @@ impl<'a> Walk<'a> {
     radius: usize,
     found: &mut Found,
   ) -> Result<(), Report> {
-    let behinds = self.behind_each(node, carried, children, node == self.tree.root())?;
+    let behinds = self.behind_each(node, carried, children, node == self.tree.roots()[0])?;
     for (&child, behind) in izip!(children, behinds) {
       if let Some(behind) = behind {
         self.score_and_continue(child, &behind, to_node, radius, found)?;
@@ -761,9 +762,9 @@ struct Above<'a> {
   carried: Carried,
 }
 
-fn root_arms(tree: &TreeSchedule<'_>, site: PrunedSite) -> Option<[RootArm; 2]> {
+fn root_arms(tree: &GraphSchedule<'_>, site: PrunedSite) -> Option<[RootArm; 2]> {
   let mut arms = tree
-    .children(tree.root())
+    .children(tree.roots()[0])
     .iter()
     .filter(|&&(child, _)| child != site.subtree_root)
     .map(|&(child, edge)| RootArm {

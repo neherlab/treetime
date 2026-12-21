@@ -376,11 +376,7 @@ impl<'a> PathStates<'a> {
     {
       return Some(EdgeEvent::Indel(indel));
     }
-    let subs = self.subs(edge);
-    subs
-      .binary_search_by_key(&pos, Sub::pos)
-      .ok()
-      .map(|index| EdgeEvent::Sub(&subs[index]))
+    Sub::at_position(self.subs(edge), pos).map(EdgeEvent::Sub)
   }
 
   fn overrides(&self, mut key: GraphNodeKey, ranges: &[(usize, usize)]) -> Overrides<'_> {

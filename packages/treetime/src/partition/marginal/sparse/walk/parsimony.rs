@@ -107,7 +107,7 @@ impl Walk<'_> {
     {
       self.reach_child(child, at_node, radius, path, reached)?;
     }
-    let Some((grandparent, edge)) = self.tree.parent(node) else {
+    let Some((grandparent, edge)) = self.tree.parents(node).first().copied() else {
       return Ok(());
     };
     let at_grandparent = self.cross(at_node, edge, Direction::Up);
@@ -156,10 +156,11 @@ impl Walk<'_> {
               crossed.remove(index);
             },
             Ok(_) => {},
-            Err(index) if !range_contains(no_data, pos) => {
-              crossed.insert(index, (pos, from));
+            Err(index) => {
+              if !range_contains(no_data, pos) {
+                crossed.insert(index, (pos, from));
+              }
             },
-            Err(_) => {},
           }
         }
         crossed

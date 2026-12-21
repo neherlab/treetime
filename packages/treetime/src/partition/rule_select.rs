@@ -59,7 +59,7 @@ const AXES: [AxisKind; 3] = [AxisKind::Cds, AxisKind::Peptides, AxisKind::Codon]
 fn site_key(view: &CodingView, peptide_ids: &[String], coding: &SiteCoding) -> SiteKey {
   let peptide = view
     .peptide_label(coding)
-    .and_then(|label| peptide_ids.binary_search_by(|id| id.as_str().cmp(label)).ok())
+    .and_then(|label| peptide_index(peptide_ids, label))
     .map_or(PeptideValue::Outside, PeptideValue::Label);
   SiteKey([
     Value::Cds(coding.cds),
@@ -96,7 +96,10 @@ fn initial_selection(
     .collect::<Result<Vec<_>, ResolveError>>()?;
   if let Some(&lone) = cds_lists
     .iter()
-    .filter_map(|block| block.iter().exactly_one().ok())
+    .filter_map(|block| match block.as_slice() {
+      [only] => Some(only),
+      _ => None,
+    })
     .find(|&&lone| view.cds()[lone].owned_sites == 0)
   {
     return Err(cds_without_sites_error(item, view, number, lone));
@@ -108,7 +111,7 @@ fn initial_selection(
         .listed()
         .iter()
         .flatten()
-        .filter_map(|label| peptide_ids.binary_search(label).ok())
+        .filter_map(|label| peptide_index(peptide_ids, label))
         .map(|id| Value::Peptide(PeptideValue::Label(id)))
         .collect()
     })
@@ -272,13 +275,24 @@ pub(crate) fn peptide_domain(view: &CodingView, peptide_ids: &[String], cds_set:
   cds_set
     .iter()
     .flat_map(|&cds| view.cds()[cds].peptides.iter())
-    .filter_map(|label| peptide_ids.binary_search(label).ok())
+    .filter_map(|label| peptide_index(peptide_ids, label))
     .sorted()
     .dedup()
     .map(PeptideValue::Label)
     .chain([PeptideValue::Outside])
     .map(Value::Peptide)
     .collect()
+}
+
+#[cfg_attr(
+  dylint_lib = "custom",
+  expect(
+    result_defaulted,
+    reason = "a label outside this domain has no peptide index; binary search returns its insertion point"
+  )
+)]
+pub(crate) fn peptide_index(peptide_ids: &[String], label: &str) -> Option<usize> {
+  peptide_ids.binary_search_by(|id| id.as_str().cmp(label)).ok()
 }
 
 fn partial_rest_error(context: &RestContext<'_>, number: usize, value: Value, tally: &Tally) -> ResolveError {

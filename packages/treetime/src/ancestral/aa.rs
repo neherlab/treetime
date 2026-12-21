@@ -5,7 +5,7 @@ use crate::branch_lengths::branch_lengths_or_zero;
 use crate::cancel::Cancel;
 use crate::error::OperationError;
 use crate::gtr::get_gtr::{GtrModel, GtrModelName};
-use crate::partition::alignment_sequences::PartitionSequences;
+use crate::partition::alignment_sequences::{PartitionSequences, StreamOptions};
 use crate::partition::create::Representation;
 use crate::partition::marginal::sample::SampleMode;
 use crate::partition::rate_rule::RateRule;
@@ -80,8 +80,10 @@ pub fn reconstruct_aa(
       .stream_sequences(
         graph,
         SeqTrack::Aa(&name),
-        params.include_leaves,
-        true,
+        StreamOptions {
+          include_leaves: params.include_leaves,
+          report_unknown: true,
+        },
         seq_stream.as_mut().map(SeqStream::reborrow),
       )
       .map_err(OperationError::into_report)?;

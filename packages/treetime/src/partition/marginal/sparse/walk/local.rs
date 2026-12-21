@@ -18,7 +18,7 @@ use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::EdgeMap;
 use treetime_graph::node::GraphNodeKey;
-use treetime_graph::schedule::{GraphSchedule, TreeSchedule};
+use treetime_graph::schedule::GraphSchedule;
 use treetime_primitives::AsciiChar;
 use treetime_utils::cast::ToF64Exact;
 use treetime_utils::interval::range::range_contains;
@@ -77,7 +77,7 @@ impl Side {
 
 pub(crate) struct Screen<'a> {
   graph: &'a Graph,
-  tree: TreeSchedule<'a>,
+  tree: GraphSchedule<'a>,
   lengths: &'a EdgeMap<f64>,
   parts: Vec<Part<'a>>,
   pub(crate) share_from: usize,
@@ -97,14 +97,15 @@ impl<'a> Screen<'a> {
     lengths: &'a EdgeMap<f64>,
     partitions: impl IntoIterator<Item = (&'a PartitionMarginalSparse, &'a GTR)>,
   ) -> Result<Self, Report> {
-    let tree = GraphSchedule::new(graph)?.into_tree()?;
+    let tree = GraphSchedule::new(graph)?;
+    tree.require_tree()?;
     let parts = partitions
       .into_iter()
       .map(|(partition, gtr)| {
         Ok(Part {
           partition,
           gtr,
-          path: ProfilePath::new(partition, tree.schedule())?,
+          path: ProfilePath::new(partition, &tree)?,
           original: Cache::new(),
           products: BTreeMap::new(),
         })
@@ -124,7 +125,7 @@ impl<'a> Screen<'a> {
     let (parent, query) = self.graph.edge_endpoints(pruned)?;
     let mut ancestors = BTreeSet::new();
     let mut node = query;
-    while let Some((above, edge)) = self.tree.parent(node) {
+    while let Some((above, edge)) = self.tree.parents(node).first().copied() {
       ancestors.insert(edge);
       node = above;
     }
@@ -164,7 +165,7 @@ impl<'a> Screen<'a> {
 }
 
 struct Search<'a, 't> {
-  tree: &'a TreeSchedule<'t>,
+  tree: &'a GraphSchedule<'t>,
   lengths: &'a EdgeMap<f64>,
   part: &'a mut Part<'t>,
   pruned: GraphEdgeKey,
@@ -184,7 +185,7 @@ impl Search<'_, '_> {
   }
 
   fn changed(&self, (node, edge): Direction) -> bool {
-    let upwards = self.tree.parent(node).is_some_and(|(_, e)| e == edge);
+    let upwards = self.tree.parents(node).first().copied().is_some_and(|(_, e)| e == edge);
     edge != self.pruned && upwards == self.ancestors.contains(&edge)
   }
 
@@ -206,17 +207,17 @@ impl Search<'_, '_> {
       .children(node)
       .iter()
       .copied()
-      .chain(self.tree.parent(node))
+      .chain(self.tree.parents(node).first().copied())
       .filter(move |&(_, e)| e != exclude && e != self.pruned)
   }
 
   fn reverse(&self, (node, edge): Direction) -> Direction {
-    if let Some(parent) = self.tree.parent(node)
+    if let Some(parent) = self.tree.parents(node).first().copied()
       && parent.1 == edge
     {
       return parent;
     }
-    self.tree.children(node)[self.tree.schedule().child_slot(edge)]
+    self.tree.children(node)[self.tree.child_slot(edge)]
   }
 
   fn product(&self, d: Direction) -> Option<&Full> {
@@ -233,7 +234,7 @@ impl Search<'_, '_> {
       .children(node)
       .iter()
       .copied()
-      .chain(self.tree.parent(node))
+      .chain(self.tree.parents(node).first().copied())
       .map(|input| (input.1, self.side(input)))
       .collect_vec();
     let product = Full::new(&self.part.path.frame(node), &self.part.partition.alphabet, &sides);
@@ -295,7 +296,7 @@ impl Search<'_, '_> {
           missing,
         )
       };
-      let upwards = self.tree.parent(node).is_some_and(|(_, e)| e == edge);
+      let upwards = self.tree.parents(node).first().copied().is_some_and(|(_, e)| e == edge);
       let key = self
         .part
         .path
@@ -325,7 +326,7 @@ impl Search<'_, '_> {
 
   fn query_key(&self, query: GraphNodeKey, mut target: GraphNodeKey) -> Result<Key, Report> {
     let mut positions = BTreeSet::new();
-    while let Some((parent, edge)) = self.tree.parent(target) {
+    while let Some((parent, edge)) = self.tree.parents(target).first().copied() {
       if self.ancestors.contains(&edge) {
         break;
       }
@@ -335,7 +336,7 @@ impl Search<'_, '_> {
     ensure!(target != query, "Cannot attach inside the moved subtree");
     let mut node = query;
     while node != target {
-      let (parent, edge) = self.tree.parent(node).unwrap();
+      let (parent, edge) = self.tree.parents(node).first().copied().unwrap();
       positions.extend(self.part.path.changes(edge).iter().map(|c| c.0));
       node = parent;
     }

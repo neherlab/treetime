@@ -64,7 +64,7 @@ fn best_move(
   let (parent, subtree_root) = graph.edge_endpoints(pruned)?;
   let (target_parent, target_child) = graph.edge_endpoints(best.edge)?;
   let mut footprint = path_nodes(graph, parent, target_child)?;
-  let schedule = walker.tree.schedule();
+  let schedule = &walker.tree;
   footprint.extend(
     schedule
       .children(parent)

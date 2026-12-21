@@ -92,6 +92,13 @@ fn attach_by_containment(group: &[&Row], cds: &[Cds], index: &Index<'_>) -> Resu
       row.line
     ));
   }
+  #[cfg_attr(
+    dylint_lib = "custom",
+    expect(
+      result_defaulted,
+      reason = "a failed fit excludes one candidate; the attachment diagnostic depends on the number of matches"
+    )
+  )]
   let candidates = cds
     .iter()
     .enumerate()

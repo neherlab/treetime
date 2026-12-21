@@ -133,6 +133,7 @@ mod tests {
     use crate::cancel::NoopCancel;
     use crate::gtr::get_gtr::{JC69Params, jc69};
     use crate::gtr::gtr::GTR;
+    use crate::partition::alignment_sequences::StreamOptions;
     use crate::partition::fitch::passes::create_fitch_partition;
     use crate::partition::marginal::reconstruction::{ReconstructionRef, SparseReconstruction};
     use crate::partition::marginal::sparse::sequences::fitch_sequence;
@@ -246,7 +247,16 @@ mod tests {
         (
           "mutations",
           reconstruction
-            .stream_sequences(graph, false, SeqTrack::Nuc(1), false, false, None)?
+            .stream_sequences(
+              graph,
+              false,
+              SeqTrack::Nuc(1),
+              StreamOptions {
+                include_leaves: false,
+                report_unknown: false,
+              },
+              None,
+            )?
             .edge_mutations,
         ),
         (
@@ -256,8 +266,10 @@ mod tests {
               graph,
               false,
               SeqTrack::Nuc(1),
-              true,
-              false,
+              StreamOptions {
+                include_leaves: true,
+                report_unknown: false,
+              },
               Some(SeqStream::new(&mut sink, &case.names)),
             )?
             .edge_mutations,

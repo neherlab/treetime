@@ -4,6 +4,7 @@ use crate::error::OperationError;
 use crate::gtr::gtr::GTR;
 use crate::gtr::infer_gtr::common::MutationCounts;
 use crate::gtr::refinement::{RateChoice, RateRangeEdge, estimate_gtr_rate, gtr_log_lh};
+use crate::partition::alignment_sequences::StreamOptions;
 use crate::partition::history::History;
 use crate::partition::marginal::dense::partition::{DenseMarginalEdges, PartitionMarginalDense};
 use crate::partition::marginal::posterior_states::AmbiguityThreshold;
@@ -141,13 +142,10 @@ impl MarginalReconstruction {
     graph: &Graph,
     impute: bool,
     track: SeqTrack<'_>,
-    include_leaves: bool,
-    report_unknown: bool,
+    options: StreamOptions,
     sink: Option<SeqStream<'_>>,
   ) -> Result<SequenceMutations, OperationError> {
-    self
-      .view()
-      .stream_sequences(graph, impute, track, include_leaves, report_unknown, sink)
+    self.view().stream_sequences(graph, impute, track, options, sink)
   }
 
   pub(crate) fn edge_indels(&self, edge_key: GraphEdgeKey) -> Vec<InDel> {
@@ -255,8 +253,7 @@ impl<'a> ReconstructionRef<'a> {
     graph: &Graph,
     impute: bool,
     track: SeqTrack<'_>,
-    include_leaves: bool,
-    report_unknown: bool,
+    options: StreamOptions,
     sink: Option<SeqStream<'_>>,
   ) -> Result<SequenceMutations, OperationError> {
     let node_sequence = |node_key| self.node_sequence(graph, impute, node_key);
@@ -267,15 +264,15 @@ impl<'a> ReconstructionRef<'a> {
         self.inheritance(),
         self.alphabet(),
         track,
-        include_leaves,
-        report_unknown,
+        options.include_leaves,
+        options.report_unknown,
         node_sequence,
         node_ambiguity,
         |edge_key| self.edge_indels(edge_key),
         sink,
       );
     };
-    History::Marginal(reconstruction).stream(graph, impute, track, include_leaves, report_unknown, sink)
+    History::Marginal(reconstruction).stream(graph, impute, track, options, sink)
   }
 
   pub(crate) fn ancestral_snapshot(self, graph: &Graph) -> Result<NodeMap<SeqOverlay>, Report> {

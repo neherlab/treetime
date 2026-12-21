@@ -24,7 +24,7 @@ mod tests {
   fn test_alignment_items_bare_path_equals_map_with_path(#[case] text: &str) -> Result<(), Report> {
     let expected = AlignmentItem::from_path("aln.fasta.xz");
 
-    let from_flag = parse_alignment_item(text).map_err(Report::msg)?;
+    let from_flag = parse_alignment_item(text)?;
     let from_config: Vec<AlignmentItem> = yaml_read_str(&format!("[{text}]"))?;
 
     assert_eq!((expected.clone(), vec![expected]), (from_flag, from_config));
@@ -54,8 +54,7 @@ mod tests {
     let actual = parse_alignment_item(
       "{path: aln.fasta.xz, name: sc2, annotation: annotation.gff3, partitions: [{name: ORF1ab, cds: [ORF1a, ORF1b], \
        codon_positions: [[1, 2], [3]]}, {cds: each-rest}]}",
-    )
-    .map_err(Report::msg)?;
+    )?;
 
     assert_eq!(expected, actual);
     Ok(())

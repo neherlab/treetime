@@ -231,7 +231,10 @@ mod tests {
       ),
       Err(error) => match error.into_report().downcast::<TreeBuildError>()? {
         TreeBuildError::Unavailable { method, .. } => Err(method),
-        other => return Err(Report::new(other)),
+        other @ (TreeBuildError::NonNucleotideAlphabet { .. }
+        | TreeBuildError::TooFewSequences { .. }
+        | TreeBuildError::EmptyNames { .. }
+        | TreeBuildError::DuplicateNames { .. }) => return Err(Report::new(other)),
       },
     };
     let pair = |a: usize, b: usize| btreeset! {names[a].clone(), names[b].clone()};
@@ -316,7 +319,7 @@ mod tests {
       )),
       Err(error) => match error.into_report().downcast::<TreeBuildError>()? {
         TreeBuildError::Unavailable { method, .. } => Err(method),
-        other => return Err(Report::new(other)),
+        other @ (TreeBuildError::NonNucleotideAlphabet { .. } | TreeBuildError::TooFewSequences { .. } | TreeBuildError::EmptyNames { .. } | TreeBuildError::DuplicateNames { .. }) => return Err(Report::new(other)),
       },
     };
     let expected = if method.capability().available {

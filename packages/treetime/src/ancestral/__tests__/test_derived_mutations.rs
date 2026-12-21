@@ -124,7 +124,7 @@ mod tests {
 
   mod helpers {
     use super::*;
-    use crate::partition::alignment_sequences::PartitionSequences;
+    use crate::partition::alignment_sequences::{PartitionSequences, StreamOptions};
     use crate::seq::sink::SeqStream;
     use pretty_assertions::assert_eq;
     use treetime_graph::key_map::{EdgeMap, NodeMap};
@@ -206,8 +206,10 @@ mod tests {
       let derived = partition.stream_sequences(
         graph,
         track,
-        include_leaves,
-        true,
+        StreamOptions {
+          include_leaves,
+          report_unknown: true,
+        },
         Some(SeqStream::new(&mut sink, &names)),
       )?;
       let actual: EdgeSubs = derived
@@ -328,14 +330,24 @@ mod tests {
         );
       }
       crate::partition::history::DESCENDANT_SEQUENCES.set(0);
-      let only = partition.stream_sequences(graph, SeqTrack::Nuc(1), include_leaves, true, None)?;
+      let only = partition.stream_sequences(
+        graph,
+        SeqTrack::Nuc(1),
+        StreamOptions {
+          include_leaves,
+          report_unknown: true,
+        },
+        None,
+      )?;
       assert_eq!(crate::partition::history::DESCENDANT_SEQUENCES.get(), 0);
       let mut sink = RecordingSeqSink::default();
       let derived = partition.stream_sequences(
         graph,
         SeqTrack::Nuc(1),
-        include_leaves,
-        true,
+        StreamOptions {
+          include_leaves,
+          report_unknown: true,
+        },
         Some(SeqStream::new(&mut sink, &names)),
       )?;
       assert_eq!(only.edge_mutations, derived.edge_mutations);

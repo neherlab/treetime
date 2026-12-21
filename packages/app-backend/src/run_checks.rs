@@ -199,14 +199,25 @@ fn setting_place(pointer: &str) -> Option<String> {
     .skip(1)
     .map(|token| token.replace("~1", "/").replace("~0", "~"))
     .fold(Vec::<String>::new(), |mut parts, token| {
-      match (token.parse::<usize>(), parts.last_mut()) {
-        (Ok(index), Some(last)) => *last = format!("{last} {}", index + 1),
-        (Ok(index), None) => parts.push(format!("item {}", index + 1)),
-        (Err(_), _) => parts.push(format!("`{token}`")),
+      match (item_number(&token), parts.last_mut()) {
+        (Some(number), Some(last)) => *last = format!("{last} {number}"),
+        (Some(number), None) => parts.push(format!("item {number}")),
+        (None, _) => parts.push(format!("`{token}`")),
       }
       parts
     });
   (!parts.is_empty()).then(|| parts.join(", "))
+}
+
+#[cfg_attr(
+  dylint_lib = "custom",
+  expect(
+    result_defaulted,
+    reason = "a JSON pointer token that is not an array index names an object key"
+  )
+)]
+pub(crate) fn item_number(token: &str) -> Option<usize> {
+  token.parse::<usize>().ok()?.checked_add(1)
 }
 
 fn sentence(message: &str) -> String {

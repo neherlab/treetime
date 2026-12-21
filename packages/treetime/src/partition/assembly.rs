@@ -1,6 +1,6 @@
 use crate::partition::resolve::{PartitionLayout, partition_label};
 use crate::seq::indel::{InDel, InDelKind, SplitFrom};
-use crate::seq::mutation::{Mutation, MutationTrack, Sub, combine_edge_mutations};
+use crate::seq::mutation::Sub;
 use crate::seq::sink::AmbiguousSites;
 use crate::{make_internal_error, make_internal_report};
 use eyre::Report;
@@ -221,19 +221,6 @@ impl AlignmentLayout {
     }
   }
 
-  pub fn assemble_edge_mutations(
-    &self,
-    substitutions: &[Vec<Sub>],
-    indels: &[Vec<InDel>],
-    track: &MutationTrack,
-  ) -> Result<Vec<Mutation>, Report> {
-    combine_edge_mutations(
-      self.assemble_substitutions(substitutions)?,
-      &self.assemble_indels(indels)?,
-      track,
-    )
-  }
-
   pub(crate) fn assemble_ranges(&self, ranges: &[&[(usize, usize)]]) -> Result<Vec<(usize, usize)>, Report> {
     self.check_count(ranges.len(), "observation ranges")?;
     if self.is_whole() {
@@ -246,7 +233,15 @@ impl AlignmentLayout {
         .flat_map(|&(start, end)| start..end)
         .map(move |pos| self.column(member, pos))
     });
-    for column in streams.kmerge_by(|a, b| a.as_ref().ok() < b.as_ref().ok()) {
+    #[cfg_attr(
+      dylint_lib = "custom",
+      expect(
+        result_defaulted,
+        reason = "the comparator sorts errors first; the loop propagates them before extending a range"
+      )
+    )]
+    let ordered = streams.kmerge_by(|a, b| a.as_ref().ok() < b.as_ref().ok());
+    for column in ordered {
       let pos = column?;
       if let Some((_, end)) = runs.last_mut()
         && *end == pos

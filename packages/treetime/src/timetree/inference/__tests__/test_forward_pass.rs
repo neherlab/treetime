@@ -715,7 +715,7 @@ mod tests {
     )?;
 
     let live = posterior
-      .into_values()
+      .values()
       .map(|weak| weak.as_ref().map(Weak::strong_count))
       .collect_vec();
     assert_eq!(vec![Some(0); 5], live);

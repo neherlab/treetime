@@ -94,7 +94,11 @@ mod tests {
     ];
     assert_eq!(
       expected,
-      layout.assemble_edge_mutations(&substitutions, &indels, &track)?
+      combine_edge_mutations(
+        layout.assemble_substitutions(&substitutions)?,
+        &layout.assemble_indels(&indels)?,
+        &track
+      )?
     );
     Ok(())
   }
@@ -131,7 +135,7 @@ mod tests {
     let expected = combine_edge_mutations(subs.clone(), &indels, &track)?;
     let pieces = layout.split_indels(&indels)?;
     let substitutions = layout.split_substitutions(subs)?;
-    assert_eq!(expected, layout.assemble_edge_mutations(&substitutions, &pieces, &track)?);
+    assert_eq!(expected, combine_edge_mutations(layout.assemble_substitutions(&substitutions)?, &layout.assemble_indels(&pieces)?, &track)?);
     Ok(())
   }
 

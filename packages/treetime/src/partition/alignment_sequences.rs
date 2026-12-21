@@ -27,10 +27,6 @@ pub(crate) fn stream_alignment_sequences<P: PartitionSequences>(
   sink: Option<SeqStream<'_>>,
 ) -> Result<AlignmentSequences, OperationError> {
   let track = SeqTrack::Nuc(group.alignment());
-  let StreamOptions {
-    include_leaves,
-    report_unknown,
-  } = options;
   let alphabet = partitions
     .first()
     .ok_or_else(no_partitions)
@@ -42,7 +38,7 @@ pub(crate) fn stream_alignment_sequences<P: PartitionSequences>(
     .collect::<Option<Vec<_>>>();
   let finish = |mutations| AlignmentSequences::new(mutations, alphabet);
   if group.layout.is_whole() {
-    let mutations = partitions[0].stream_sequences(graph, track, include_leaves, report_unknown, sink)?;
+    let mutations = partitions[0].stream_sequences(graph, track, options, sink)?;
     return finish(mutations).map_err(OperationError::InferenceFailed);
   }
   let mut sink = sink;
@@ -60,7 +56,7 @@ pub(crate) fn stream_alignment_sequences<P: PartitionSequences>(
       histories,
       Some(&group.layout),
       track,
-      (include_leaves, report_unknown),
+      options,
       stream.reborrow(),
     )?;
     sink = None;
@@ -68,7 +64,7 @@ pub(crate) fn stream_alignment_sequences<P: PartitionSequences>(
   } else {
     partitions
       .iter()
-      .map(|partition| partition.stream_sequences(graph, track, include_leaves, report_unknown, None))
+      .map(|partition| partition.stream_sequences(graph, track, options, None))
       .try_collect()?
   };
   let mutations = assemble_sequence_mutations(
@@ -84,7 +80,7 @@ pub(crate) fn stream_alignment_sequences<P: PartitionSequences>(
       graph,
       partitions[0].inheritance(),
       track,
-      include_leaves,
+      options.include_leaves,
       |node_key| {
         let sequences: Vec<Seq> = partitions
           .iter()
@@ -173,10 +169,17 @@ pub(crate) fn assemble_sequence_mutations(
         _ => None,
       };
       let mut calls = EdgeCalls::new(track, unknown);
-      for sub in streams
+      #[cfg_attr(
+        dylint_lib = "custom",
+        expect(
+          result_defaulted,
+          reason = "the comparator sorts errors first; the loop propagates them before emitting a substitution"
+        )
+      )]
+      let ordered = streams
         .into_iter()
-        .kmerge_by(|a, b| a.as_ref().ok().map(Sub::pos) < b.as_ref().ok().map(Sub::pos))
-      {
+        .kmerge_by(|a, b| a.as_ref().ok().map(Sub::pos) < b.as_ref().ok().map(Sub::pos));
+      for sub in ordered {
         calls.push(sub?);
       }
       Ok((edge_key, calls.finish(&layout.assemble_indels(&indels)?)?))
@@ -186,12 +189,6 @@ pub(crate) fn assemble_sequence_mutations(
     root_sequence,
     edge_mutations,
   })
-}
-
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct StreamOptions {
-  pub(crate) include_leaves: bool,
-  pub(crate) report_unknown: bool,
 }
 
 impl<P: PartitionSequences + ?Sized> PartitionSequences for &P {
@@ -227,11 +224,10 @@ impl<P: PartitionSequences + ?Sized> PartitionSequences for &P {
     &self,
     graph: &Graph,
     track: SeqTrack<'_>,
-    include_leaves: bool,
-    report_unknown: bool,
+    options: StreamOptions,
     sink: Option<SeqStream<'_>>,
   ) -> Result<SequenceMutations, OperationError> {
-    (**self).stream_sequences(graph, track, include_leaves, report_unknown, sink)
+    (**self).stream_sequences(graph, track, options, sink)
   }
 }
 
@@ -257,8 +253,7 @@ pub(crate) trait PartitionSequences {
     &self,
     graph: &Graph,
     track: SeqTrack<'_>,
-    include_leaves: bool,
-    report_unknown: bool,
+    options: StreamOptions,
     sink: Option<SeqStream<'_>>,
   ) -> Result<SequenceMutations, OperationError>;
 }
@@ -308,14 +303,19 @@ impl PartitionSequences for ImputedReconstruction<'_> {
     &self,
     graph: &Graph,
     track: SeqTrack<'_>,
-    include_leaves: bool,
-    report_unknown: bool,
+    options: StreamOptions,
     sink: Option<SeqStream<'_>>,
   ) -> Result<SequenceMutations, OperationError> {
     self
       .reconstruction
-      .stream_sequences(graph, self.impute, track, include_leaves, report_unknown, sink)
+      .stream_sequences(graph, self.impute, track, options, sink)
   }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct StreamOptions {
+  pub(crate) include_leaves: bool,
+  pub(crate) report_unknown: bool,
 }
 
 fn no_partitions() -> Report {

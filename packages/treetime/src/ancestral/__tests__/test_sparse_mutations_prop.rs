@@ -2,6 +2,7 @@
 mod tests {
   use crate::ancestral::__tests__::prop_generators::input::arb_marginal_input;
   use crate::ancestral::__tests__::prop_marginal_support::tests::run_sparse_marginal_for_input;
+  use crate::partition::alignment_sequences::StreamOptions;
   use crate::partition::history::History;
   use crate::partition::marginal::reconstruction::MarginalReconstruction;
   use crate::seq::mutation::stream_sequence_mutations;
@@ -25,7 +26,11 @@ mod tests {
       if without_edge_fitch_subs {
         sparse.partition.obs_edges.values_mut().for_each(|edge| edge.set_fitch_subs(vec![]));
       }
-      let actual=History::Marginal(&sparse).stream(&graph,impute,SeqTrack::Nuc(1),false,report_unknown,None).unwrap().edge_mutations;
+      let options = StreamOptions { include_leaves: false, report_unknown };
+      let actual = History::Marginal(&sparse)
+        .stream(&graph, impute, SeqTrack::Nuc(1), options, None)
+        .unwrap()
+        .edge_mutations;
 
       let reconstruction = MarginalReconstruction::Sparse(sparse);
       let expected = stream_sequence_mutations(

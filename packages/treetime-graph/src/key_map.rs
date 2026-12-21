@@ -94,10 +94,6 @@ impl<K, V> KeyMap<K, V> {
     self.slots.iter_mut().flatten()
   }
 
-  pub fn into_values(self) -> impl DoubleEndedIterator<Item = V> {
-    self.slots.into_iter().flatten()
-  }
-
   pub(crate) fn from_slots(slots: Vec<Option<V>>) -> Self {
     Self {
       len: slots.iter().flatten().count(),

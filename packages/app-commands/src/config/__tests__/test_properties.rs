@@ -1,11 +1,11 @@
 #[cfg(test)]
 mod tests {
   use crate::config::properties::setting_properties;
-  use eyre::Report;
   use itertools::Itertools;
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use serde_json::{Value, json};
+  use treetime_utils::assert_error;
 
   #[rustfmt::skip]
   #[rstest]
@@ -24,12 +24,10 @@ mod tests {
     });
 
     let actual = setting_properties(&schema)
-      .map(|properties| properties.into_iter().map(|property| property.key).collect_vec())
-      .map_err(|report: Report| report.to_string());
-
-    assert_eq!(
-      expected.map(|keys| keys.into_iter().map(str::to_owned).collect_vec()).map_err(str::to_owned),
-      actual
-    );
+      .map(|properties| properties.into_iter().map(|property| property.key).collect_vec());
+    match expected {
+      Ok(keys) => assert_eq!(keys, actual.unwrap()),
+      Err(message) => assert_error!(actual, message),
+    }
   }
 }

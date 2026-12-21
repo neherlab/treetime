@@ -59,12 +59,8 @@ impl Samples {
     Ok(samples)
   }
 
-  pub fn len(&self) -> usize {
+  pub(crate) fn len(&self) -> usize {
     self.queries.len()
-  }
-
-  pub fn is_empty(&self) -> bool {
-    self.queries.is_empty()
   }
 
   pub fn names(&self) -> &[String] {

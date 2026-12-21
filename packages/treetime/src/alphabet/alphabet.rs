@@ -168,12 +168,16 @@ impl Alphabet {
 
   #[inline]
   pub(crate) fn get_profile(&self, c: AsciiChar) -> Result<&Array1<f64>, Report> {
-    self.profile_map.get(&c).ok_or_else(|| {
+    self.profile(c).ok_or_else(|| {
       make_report!(
         "When accessing profile map: Unknown character: '{c}'. Known characters: {}",
         self.profile_map.keys().join(", ")
       )
     })
+  }
+
+  pub(crate) fn profile(&self, c: AsciiChar) -> Option<&Array1<f64>> {
+    self.profile_map.get(&c)
   }
 
   pub(crate) fn construct_profile<I, T>(&self, chars: I) -> Result<Array1<f64>, Report>
@@ -250,14 +254,16 @@ impl Alphabet {
   }
 
   pub fn canonical_states(&self, c: AsciiChar) -> Result<StateSet, Report> {
-    if self.is_unknown(c) {
-      return Ok(self.canonical);
-    }
     self
-      .char_to_set
-      .get(&c)
-      .map(|set| set.intersection(&self.canonical))
+      .canonical_states_for(c)
       .ok_or_else(|| make_report!("Character '{c}' is not in the alphabet"))
+  }
+
+  pub(crate) fn canonical_states_for(&self, c: AsciiChar) -> Option<StateSet> {
+    if self.is_unknown(c) {
+      return Some(self.canonical);
+    }
+    self.char_to_set.get(&c).map(|set| set.intersection(&self.canonical))
   }
 
   pub fn is_ambiguous(&self, c: AsciiChar) -> bool {

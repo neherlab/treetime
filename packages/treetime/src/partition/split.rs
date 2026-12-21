@@ -331,7 +331,7 @@ impl LeafInput {
         samples,
         columns: None,
       }) if inheritance.is_all() => fitch_partition(&samples, graph, &nodes, cancel),
-      leaves => {
+      leaves @ (Self::Sequences(_) | Self::Samples(_)) => {
         let nodes = leaves.sequences(graph)?;
         create_inherited_fitch_partition(graph, inheritance, alphabet, nodes, cancel)
       },

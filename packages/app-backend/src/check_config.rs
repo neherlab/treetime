@@ -4,7 +4,9 @@ use crate::config::catalog::{SettingRole, SettingSpec, command_settings};
 use crate::config::choices::{ActiveChoice, active_choices};
 use crate::config::code::{ConfigCode, config_code};
 use crate::partition_preview::{PartitionError, PartitionPreview, partition_preview};
-use crate::run_checks::{CheckContext, ConfigRejection, RunCheck, problem_text, reads, rejection_messages, run_checks};
+use crate::run_checks::{
+  CheckContext, ConfigRejection, RunCheck, item_number, problem_text, reads, rejection_messages, run_checks,
+};
 use app_commands::command::AppCommand;
 use app_commands::commands::shared::alignment::ALIGNMENT_ITEM_PATH_KEY;
 use app_commands::commands::shared::argument_error::ArgumentError;
@@ -180,11 +182,10 @@ fn rejected_preview(problems: &[ConfigProblem]) -> Option<PartitionPreview> {
     if tokens.next()? != setting {
       return None;
     }
-    let alignment = tokens.next()?.parse::<usize>().ok()? + 1;
+    let alignment = item_number(tokens.next()?)?;
     let rule = (tokens.next() == Some(PARTITIONS_KEY))
-      .then(|| tokens.next()?.parse::<usize>().ok())
-      .flatten()
-      .map(|index| index + 1);
+      .then(|| item_number(tokens.next()?))
+      .flatten();
     Some(PartitionPreview::failed(PartitionError {
       message: problem_text(problem),
       settings: vec![setting.to_owned()],

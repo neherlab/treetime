@@ -185,7 +185,7 @@ impl TreeBuilderArgs {
 }
 
 #[cfg(feature = "clap")]
-pub fn parse_tree_builder_params(text: &str) -> Result<TreeBuilderParams, String> {
+pub fn parse_tree_builder_params(text: &str) -> Result<TreeBuilderParams, Report> {
   parse_setting_value(TREE_BUILDER_PARAMS_KEY, text)
 }
 

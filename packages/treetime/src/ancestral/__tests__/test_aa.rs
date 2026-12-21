@@ -5,7 +5,7 @@ mod tests {
     AaCdsNodeData, AaNodeData, annotation_cds_nuc_length, collect_aa_cds_node_data, diff_sequences, reconstruct_aa,
   };
   use crate::cancel::NoopCancel;
-  use crate::partition::alignment_sequences::PartitionSequences;
+  use crate::partition::alignment_sequences::{PartitionSequences, StreamOptions};
   use crate::progress::NoopProgress;
   use crate::seq::mutation::{MutationEvent, Sub};
   use crate::seq::sink::SeqTrack;
@@ -79,7 +79,15 @@ mod tests {
 
     let (include_leaves, report_unknown) = (false, true);
     let mutations = partition
-      .stream_sequences(&graph, SeqTrack::Aa("S"), include_leaves, report_unknown, None)
+      .stream_sequences(
+        &graph,
+        SeqTrack::Aa("S"),
+        StreamOptions {
+          include_leaves,
+          report_unknown,
+        },
+        None,
+      )
       .unwrap();
     let unknown = partition.alphabet().unknown();
 

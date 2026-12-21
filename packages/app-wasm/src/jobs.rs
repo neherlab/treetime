@@ -215,6 +215,13 @@ fn format_bytes(bytes: u64) -> String {
   )
 }
 
+#[cfg_attr(
+  dylint_lib = "custom",
+  expect(
+    result_defaulted,
+    reason = "a log line without a numeric byte count is not an allocation size diagnostic"
+  )
+)]
 fn failed_allocation(line: &str) -> Option<u64> {
   let (_, rest) = line.split_once("memory allocation of ")?;
   let (bytes, _) = rest.split_once(" bytes failed")?;

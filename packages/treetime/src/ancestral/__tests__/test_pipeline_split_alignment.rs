@@ -118,7 +118,7 @@ mod tests {
     use crate::error::OperationError;
     use crate::gtr::get_gtr::{GtrModel, HKY85Params, JC69Params};
     use crate::gtr::gtr::GTR;
-    use crate::partition::alignment_sequences::PartitionSequences;
+    use crate::partition::alignment_sequences::{PartitionSequences, StreamOptions};
     use crate::partition::create::{Representation, build_marginal_partition};
     use crate::partition::marginal::posterior_states::AmbiguityThreshold;
     use crate::partition::marginal::sample::SampleMode;
@@ -362,8 +362,10 @@ mod tests {
         .stream_sequences(
           &parse.graph,
           SeqTrack::Nuc(1),
-          true,
-          true,
+          StreamOptions {
+            include_leaves: true,
+            report_unknown: true,
+          },
           Some(SeqStream::new(&mut sink, &parse.names)),
         )
         .map_err(OperationError::into_report)?;

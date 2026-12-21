@@ -115,11 +115,7 @@ impl SparseNodeState {
   }
 
   pub(crate) fn fixed_change(&self, pos: usize) -> Option<&Sub> {
-    self
-      .map_changes
-      .binary_search_by_key(&pos, Sub::pos)
-      .ok()
-      .map(|index| &self.map_changes[index])
+    Sub::at_position(&self.map_changes, pos)
   }
 }
 

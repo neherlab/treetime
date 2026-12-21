@@ -48,7 +48,7 @@ mod tests {
   #[rstest]
   #[case::default(        &[],                                                          ShareSpec::Default)]
   #[case::none(           &["--shared-params", "none"],                                 ShareSpec::None)]
-  #[case::parameter_list( &["--shared-params", "exchange-rates,frequencies"],           every_inferred(true, true))]
+  #[case::parameter_list( &["--shared-params", "exchange-rates,frequencies"],           every_inferred())]
   #[case::map(            &["--shared-params", "{partitions: [a, b], params: [frequencies]}"], ShareSpec::Groups(vec![ShareGroupSpec { partitions: Some(vec!["a".to_owned(), "b".to_owned()]), params: SharedParams { frequencies: true, ..SharedParams::default() } }]))]
   #[trace]
   fn test_optimize_shared_params(#[case] args: &[&str], #[case] expected: ShareSpec) -> Result<(), Report> {
@@ -96,12 +96,12 @@ mod tests {
     use treetime::gtr::shared_params::SharedParams;
     use treetime::partition::share::{ShareGroupSpec, ShareSpec};
 
-    pub(super) fn every_inferred(exchange_rates: bool, frequencies: bool) -> ShareSpec {
+    pub(super) fn every_inferred() -> ShareSpec {
       ShareSpec::Groups(vec![ShareGroupSpec {
         partitions: None,
         params: SharedParams {
-          exchange_rates,
-          frequencies,
+          exchange_rates: true,
+          frequencies: true,
         },
       }])
     }

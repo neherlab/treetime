@@ -13,45 +13,35 @@ pub(crate) const FINISH: Span = Span { start: 0.95, end: 1.0 };
 #[derive(Clone, Copy)]
 pub(crate) struct Monitor<'a> {
   cancel: &'a dyn Cancel,
-  stages: Option<&'a dyn StageSink>,
+  stages: &'a dyn StageSink,
 }
 
 impl<'a> Monitor<'a> {
   pub(crate) fn new(cancel: &'a dyn Cancel, stages: &'a dyn StageSink) -> Self {
-    Self {
-      cancel,
-      stages: Some(stages),
-    }
+    Self { cancel, stages }
   }
 
   pub(crate) fn phase(&self, stage: impl Into<String>, span: Span) -> Phase<'a> {
     Phase {
       cancel: self.cancel,
-      stages: self.stages,
-      stage: stage.into(),
-      span,
-      tick: Cell::new(None),
+      progress: Some(StageProgress {
+        sink: self.stages,
+        name: stage.into(),
+        span,
+        tick: Cell::new(None),
+      }),
     }
   }
 }
 
 pub(crate) struct Phase<'a> {
   cancel: &'a dyn Cancel,
-  stages: Option<&'a dyn StageSink>,
-  stage: String,
-  span: Span,
-  tick: Cell<Option<usize>>,
+  progress: Option<StageProgress<'a>>,
 }
 
 impl<'a> Phase<'a> {
   pub(crate) fn silent(cancel: &'a dyn Cancel) -> Self {
-    Self {
-      cancel,
-      stages: None,
-      stage: String::new(),
-      span: START,
-      tick: Cell::new(None),
-    }
+    Self { cancel, progress: None }
   }
 
   pub(crate) fn cancel(&self) -> &'a dyn Cancel {
@@ -60,18 +50,27 @@ impl<'a> Phase<'a> {
 
   pub(crate) fn step(&self, done: usize, total: usize) -> Result<(), Report> {
     self.cancel.check()?;
-    let Some(stages) = self.stages else {
+    let Some(progress) = &self.progress else {
       return Ok(());
     };
     let total = total.max(1);
     let done = done.min(total);
     let tick = (done * REPORTS_PER_PHASE).div_euclid(total);
-    if self.tick.replace(Some(tick)) != Some(tick) {
-      let fraction = self.span.at(done.to_f64_exact() / total.to_f64_exact());
-      stages.report(&self.stage, fraction, &format!("{done} of {total}"));
+    if progress.tick.replace(Some(tick)) != Some(tick) {
+      let fraction = progress.span.at(done.to_f64_exact() / total.to_f64_exact());
+      progress
+        .sink
+        .report(&progress.name, fraction, &format!("{done} of {total}"));
     }
     Ok(())
   }
+}
+
+struct StageProgress<'a> {
+  sink: &'a dyn StageSink,
+  name: String,
+  span: Span,
+  tick: Cell<Option<usize>>,
 }
 
 #[derive(Clone, Copy, Debug)]

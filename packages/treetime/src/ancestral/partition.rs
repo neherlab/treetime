@@ -1,7 +1,7 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::error::OperationError;
 use crate::gtr::gtr::GTR;
-use crate::partition::alignment_sequences::PartitionSequences;
+use crate::partition::alignment_sequences::{PartitionSequences, StreamOptions};
 use crate::partition::fitch::partition::PartitionFitch;
 use crate::partition::history::History;
 use crate::partition::marginal::posterior_states::AmbiguityThreshold;
@@ -82,12 +82,11 @@ impl PartitionSequences for AncestralPartition {
     &self,
     graph: &Graph,
     track: SeqTrack<'_>,
-    include_leaves: bool,
-    report_unknown: bool,
+    options: StreamOptions,
     sink: Option<SeqStream<'_>>,
   ) -> Result<SequenceMutations, OperationError> {
     if let Self::Fitch { partition, impute } = self {
-      return History::Fitch(partition).stream(graph, *impute, track, include_leaves, report_unknown, sink);
+      return History::Fitch(partition).stream(graph, *impute, track, options, sink);
     }
     if let Self::Marginal {
       reconstruction,
@@ -96,15 +95,15 @@ impl PartitionSequences for AncestralPartition {
     } = self
       && sampled.is_empty()
     {
-      return reconstruction.stream_sequences(graph, *impute, track, include_leaves, report_unknown, sink);
+      return reconstruction.stream_sequences(graph, *impute, track, options, sink);
     }
     stream_sequence_mutations(
       graph,
       self.inheritance(),
       self.alphabet(),
       track,
-      include_leaves,
-      report_unknown,
+      options.include_leaves,
+      options.report_unknown,
       |node_key| self.node_sequence(graph, node_key),
       |node_key, threshold| self.node_ambiguity(graph, node_key, threshold),
       |edge_key| self.edge_indels(edge_key),

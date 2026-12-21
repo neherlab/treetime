@@ -8,6 +8,7 @@ use deser::adapters::TryFromInto;
 use deser::de::DeserializeOwned;
 use deser::{Deserialize, Serialize};
 use deser_serde::Serde;
+use eyre::Report;
 use itertools::Itertools;
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde_json::Value;
@@ -424,7 +425,7 @@ fn invalid_axis_message<T: AxisItem + DeserializeOwned>(value: &Value) -> String
       noun = T::NOUN,
       hint = boolean_word_hint()
     )),
-    _ => parse_nested::<T>(value).err(),
+    _ => parse_nested::<T>(value).err().map(|report| report.to_string()),
   };
   match value {
     Value::String(text) => format!("{forms}, but found '{text}'"),
@@ -448,22 +449,25 @@ fn invalid_axis_message<T: AxisItem + DeserializeOwned>(value: &Value) -> String
   }
 }
 
-pub(crate) fn parse_nested<T: DeserializeOwned>(value: &Value) -> Result<T, String> {
-  read_settings(value).map_err(|report| match report.downcast_ref::<InvalidSetting>() {
-    Some(InvalidSetting { pointer, message }) => {
-      let message = message.strip_prefix("invalid value: ").unwrap_or(message);
-      match pointer.strip_prefix('/') {
-        Some(place) if !place.is_empty() => format!("`{}`: {message}", place.replace('/', ".")),
-        _ => message.to_owned(),
-      }
-    },
-    None => report.root_cause().downcast_ref::<deser::Error>().map_or_else(
-      || report.root_cause().to_string(),
-      |error| {
-        let message = error.message();
-        message.strip_prefix("invalid value: ").unwrap_or(message).to_owned()
+pub(crate) fn parse_nested<T: DeserializeOwned>(value: &Value) -> Result<T, Report> {
+  read_settings(value).map_err(|report| {
+    let message = match report.downcast_ref::<InvalidSetting>() {
+      Some(InvalidSetting { pointer, message }) => {
+        let message = message.strip_prefix("invalid value: ").unwrap_or(message);
+        match pointer.strip_prefix('/') {
+          Some(place) if !place.is_empty() => format!("`{}`: {message}", place.replace('/', ".")),
+          _ => message.to_owned(),
+        }
       },
-    ),
+      None => report.root_cause().downcast_ref::<deser::Error>().map_or_else(
+        || report.root_cause().to_string(),
+        |error| {
+          let message = error.message();
+          message.strip_prefix("invalid value: ").unwrap_or(message).to_owned()
+        },
+      ),
+    };
+    report.wrap_err(message)
   })
 }
 

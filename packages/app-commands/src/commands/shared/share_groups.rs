@@ -14,8 +14,6 @@ use std::borrow::Cow;
 use treetime::gtr::shared_params::{SharedParam, SharedParams};
 use treetime::partition::share::{ShareError, ShareErrorKind, ShareGroupSpec, ShareSpec};
 use treetime_schema::skip_serializing_optionals;
-#[cfg(feature = "clap")]
-use treetime_utils::error::report_to_string;
 
 const NONE: &str = "none";
 
@@ -53,11 +51,11 @@ pub(crate) fn share_argument_error(error: ShareError) -> Report {
 }
 
 #[cfg(feature = "clap")]
-pub fn parse_share_group(text: &str) -> Result<ShareGroupSetting, String> {
+pub fn parse_share_group(text: &str) -> Result<ShareGroupSetting, Report> {
   if text.trim_start().starts_with('{') {
-    yaml_read_str(text).map_err(|report| report_to_string(&report))
+    yaml_read_str(text)
   } else {
-    ShareGroupSetting::from_text(text).map_err(|error| error.message)
+    ShareGroupSetting::from_text(text).map_err(Report::new)
   }
 }
 
@@ -127,7 +125,7 @@ impl TryFrom<ShareGroupValue> for ShareGroupSetting {
       ShareGroupValue::Other(value @ Value::Object(_)) => Err(InvalidShareGroup {
         message: parse_nested::<ShareGroupMap>(&value)
           .err()
-          .unwrap_or_else(|| VALUE_FORMS.to_owned()),
+          .map_or_else(|| VALUE_FORMS.to_owned(), |report| report.to_string()),
       }),
       ShareGroupValue::Other(other) => Err(InvalidShareGroup {
         message: format!("{VALUE_FORMS}, but found {other}"),

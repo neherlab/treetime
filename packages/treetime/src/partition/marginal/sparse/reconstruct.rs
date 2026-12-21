@@ -206,7 +206,7 @@ impl LeafPosterior<'_> {
         .or_else(|| message.fixed_at(pos, state).map(|fixed| fixed.dis.as_slice()))?
     };
     let mut posterior = self.transition.dot(&aview1(distribution));
-    posterior *= self.alphabet.get_profile(observed).ok()?;
+    posterior *= self.alphabet.profile(observed)?;
     let total = posterior.sum();
     if total > 0.0 && total.is_finite() {
       posterior /= total;

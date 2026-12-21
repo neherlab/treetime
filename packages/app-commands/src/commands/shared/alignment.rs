@@ -28,8 +28,6 @@ use treetime_graph::pair_by_name::pair_by_name;
 use treetime_io::fasta::FastaRecord;
 use treetime_primitives::Seq;
 use treetime_schema::{schema_defaults, skip_serializing_optionals};
-#[cfg(feature = "clap")]
-use treetime_utils::error::report_to_string;
 pub const ALIGNMENT_ITEM_PATH_KEY: &str = "path";
 
 const ALIGNMENT_NAME_MAX_LENGTH: usize = 64;
@@ -78,9 +76,9 @@ pub fn check_required_alignment_paths(paths: &[PathBuf]) -> Result<(), Report> {
 }
 
 #[cfg(feature = "clap")]
-pub fn parse_alignment_item(text: &str) -> Result<AlignmentItem, String> {
+pub fn parse_alignment_item(text: &str) -> Result<AlignmentItem, Report> {
   if text.trim_start().starts_with('{') {
-    yaml_read_str(text).map_err(|report| report_to_string(&report))
+    yaml_read_str(text)
   } else {
     Ok(AlignmentItem::from_path(text))
   }
@@ -264,7 +262,7 @@ impl TryFrom<AlignmentItemValue> for AlignmentItem {
         return Err(invalid(
           parse_nested::<AlignmentItemMap>(&value)
             .err()
-            .unwrap_or_else(|| ITEM_FORMS.to_owned()),
+            .map_or_else(|| ITEM_FORMS.to_owned(), |report| report.to_string()),
         ));
       },
       AlignmentItemValue::Other(other) => return Err(invalid(format!("{ITEM_FORMS}, but found {other}"))),
@@ -428,10 +426,6 @@ impl JsonSchema for AlignmentName {
 pub struct ReadingFrame(u8);
 
 impl ReadingFrame {
-  pub fn get(self) -> u8 {
-    self.0
-  }
-
   pub fn first_site(self) -> NonZeroUsize {
     NonZeroUsize::MIN.saturating_add(usize::from(self.0) - 1)
   }

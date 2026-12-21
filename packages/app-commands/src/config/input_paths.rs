@@ -179,25 +179,21 @@ fn alternatives(node: &Value) -> impl Iterator<Item = &Value> {
 }
 
 fn accepts(node: &Value, value: &Value) -> bool {
-  let kind = match value {
-    Value::Null => "null",
-    Value::Bool(_) => "boolean",
-    Value::Number(_) => "number",
-    Value::String(_) => "string",
-    Value::Array(_) => "array",
-    Value::Object(_) => "object",
+  let accepts_type = |kind: &str| {
+    matches!(
+      (value, kind),
+      (Value::Null, "null")
+        | (Value::Bool(_), "boolean")
+        | (Value::Number(_), "number" | "integer")
+        | (Value::String(_), "string")
+        | (Value::Array(_), "array")
+        | (Value::Object(_), "object")
+    )
   };
   match node.get("type") {
-    Some(Value::String(single)) => single == kind || (kind == "number" && single == "integer"),
-    Some(Value::Array(types)) => types
-      .iter()
-      .filter_map(Value::as_str)
-      .any(|single| single == kind || (kind == "number" && single == "integer")),
-    _ => match kind {
-      "object" => node.get("properties").is_some(),
-      "array" => node.get("items").is_some(),
-      _ => false,
-    },
+    Some(Value::String(single)) => accepts_type(single),
+    Some(Value::Array(types)) => types.iter().filter_map(Value::as_str).any(accepts_type),
+    _ => (value.is_object() && node.get("properties").is_some()) || (value.is_array() && node.get("items").is_some()),
   }
 }
 

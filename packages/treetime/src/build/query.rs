@@ -66,6 +66,13 @@ impl Query {
     range_contains(&self.missing, pos)
   }
 
+  #[cfg_attr(
+    dylint_lib = "custom",
+    expect(
+      error_dropped_by_pattern,
+      reason = "a search miss gives an insertion index, and the reference supplies the state"
+    )
+  )]
   pub(crate) fn states(&self, pos: usize, reference: &Seq) -> Option<StateSet> {
     if let Ok(index) = self.diffs.binary_search_by_key(&pos, |&(p, _)| p) {
       return Some(self.diffs[index].1);
@@ -141,7 +148,7 @@ impl Query {
 
 pub(crate) fn observed_states(state: AsciiChar, alphabet: &Alphabet) -> Option<StateSet> {
   (!alphabet.is_unknown(state) && !alphabet.is_gap(state))
-    .then(|| alphabet.canonical_states(state).ok())
+    .then(|| alphabet.canonical_states_for(state))
     .flatten()
     .filter(|states| !states.is_empty())
 }

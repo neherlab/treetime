@@ -1,6 +1,6 @@
 use crate::partition::coding::CodingView;
 use crate::partition::rule_select::{
-  AxisKind, CodingSelections, Item, PeptideValue, Selection, SiteKey, Value, peptide_domain,
+  AxisKind, CodingSelections, Item, PeptideValue, Selection, SiteKey, Value, peptide_domain, peptide_index,
 };
 use crate::partition::rules::{Axis, CodonPosition, OTHER_CDS_NAME, PEPTIDE_REST_NAME, RuleSelection};
 use crate::partition::sites::SiteRange;
@@ -223,7 +223,7 @@ fn peptide_blocks(view: &CodingView, peptide_ids: &[String], axis: &Axis<String>
       .map(|list| Block {
         members: list
           .iter()
-          .filter_map(|label| peptide_ids.binary_search(label).ok())
+          .filter_map(|label| peptide_index(peptide_ids, label))
           .map(|id| Value::Peptide(PeptideValue::Label(id)))
           .collect(),
         part: list_part(list, "peptide"),

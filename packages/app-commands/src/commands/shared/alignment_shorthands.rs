@@ -11,7 +11,7 @@ use std::path::PathBuf;
 #[cfg(feature = "clap")]
 use strum::IntoEnumIterator;
 #[cfg(feature = "clap")]
-use treetime_utils::error::report_to_string;
+use treetime_utils::make_report;
 
 const ITEM_FORM: &str = "-a '{path: aln.fasta, annotation: annotation.gff3, partitions: cds}'";
 
@@ -117,17 +117,15 @@ impl AlignmentShorthandArgs {
 }
 
 #[cfg(feature = "clap")]
-pub fn parse_partitions_value(text: &str) -> Result<PartitionsValue, String> {
+pub fn parse_partitions_value(text: &str) -> Result<PartitionsValue, Report> {
   if text.trim_start().starts_with('{') {
-    return yaml_read_str(text)
-      .map(PartitionsValue::Rule)
-      .map_err(|report| report_to_string(&report));
+    return yaml_read_str(text).map(PartitionsValue::Rule);
   }
   PartitionPreset::iter()
     .find(|preset| preset.to_string() == text.trim())
     .map(PartitionsValue::Preset)
     .ok_or_else(|| {
-      format!(
+      make_report!(
         "'{text}' is not a preset ({}): give a preset name, or one partition rule as a YAML or JSON map that starts \
          with '{{'",
         PartitionPreset::iter().join(", ")

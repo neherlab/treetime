@@ -111,7 +111,7 @@ mod tests {
             "{{path: '{}', partitions: [{{sites: ['1-20']}}, {{}}]}}",
             path("aln.fasta").display()
           );
-          Ok(vec![parse_alignment_item(&item).map_err(Report::msg)?])
+          Ok(vec![parse_alignment_item(&item)?])
         },
       }
     }

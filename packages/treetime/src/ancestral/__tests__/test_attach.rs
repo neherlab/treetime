@@ -267,8 +267,8 @@ mod tests {
       Ok(
         sequences
           .nodes
-          .into_values()
-          .filter_map(|node| Some((node.name, node.seq?)))
+          .into_iter()
+          .filter_map(|(_, node)| Some((node.name, node.seq?)))
           .collect(),
       )
     }

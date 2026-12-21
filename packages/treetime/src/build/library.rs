@@ -218,7 +218,7 @@ pub(crate) enum ExpectedTips {
 fn tip_index(name: &str, count: usize) -> Result<usize, Report> {
   name
     .strip_prefix('t')
-    .and_then(|index| index.parse::<usize>().ok())
+    .and_then(generated_index)
     .filter(|&index| index < count && generated_name(index) == name)
     .ok_or_else(|| make_report!("The tree has the tip '{name}', which names no sequence of the alignment"))
 }
@@ -266,10 +266,21 @@ fn restore_names<'a>(text: &'a str, names: &[String]) -> Cow<'a, str> {
   GENERATED_NAME.replace_all(text, |captures: &Captures<'_>| {
     captures
       .get(1)
-      .and_then(|index| index.as_str().parse::<usize>().ok())
+      .and_then(|index| generated_index(index.as_str()))
       .and_then(|index| names.get(index))
       .map_or_else(|| captures[0].to_owned(), |name| format!("'{name}'"))
   })
+}
+
+#[cfg_attr(
+  dylint_lib = "custom",
+  expect(
+    result_defaulted,
+    reason = "only a decimal index identifies a generated name; other tokens keep their text in logs and fail tip validation"
+  )
+)]
+fn generated_index(token: &str) -> Option<usize> {
+  token.parse().ok()
 }
 
 #[cfg(test)]
@@ -319,7 +330,11 @@ mod tests {
     });
     let actual = outgroup_options(outgroup, &names).map_err(|error| match error {
       OperationError::InvalidParams(report) => report,
-      other => make_report!("expected OperationError::InvalidParams, got {other:?}"),
+      other @ (OperationError::InvalidInput(..)
+      | OperationError::SourceFailed(..)
+      | OperationError::Cancelled
+      | OperationError::InferenceFailed(..)
+      | OperationError::SinkFailed(..)) => make_report!("expected OperationError::InvalidParams, got {other:?}"),
     });
     assert_error!(
       actual,

@@ -1,5 +1,5 @@
 use crate::ancestral::partition::AncestralPartition;
-use crate::partition::alignment_sequences::PartitionSequences;
+use crate::partition::alignment_sequences::{PartitionSequences, StreamOptions};
 use crate::partition::create::Representation;
 use crate::partition::history::{DESCENDANT_SEQUENCES, History};
 use crate::partition::marginal::posterior_states::AmbiguityThreshold;
@@ -172,7 +172,16 @@ fn test_resolved_history_output_modes_use_the_same_estimates() -> Result<(), Rep
   for impute in [true, false] {
     for report in [true, false] {
       DESCENDANT_SEQUENCES.set(0);
-      let only = part.stream_sequences(graph, impute, SeqTrack::Nuc(1), false, report, None)?;
+      let only = part.stream_sequences(
+        graph,
+        impute,
+        SeqTrack::Nuc(1),
+        StreamOptions {
+          include_leaves: false,
+          report_unknown: report,
+        },
+        None,
+      )?;
       assert_eq!(0, DESCENDANT_SEQUENCES.get());
       for leaves in [true, false] {
         let mut sink = RecordingSeqSink::default();
@@ -180,8 +189,10 @@ fn test_resolved_history_output_modes_use_the_same_estimates() -> Result<(), Rep
           graph,
           impute,
           SeqTrack::Nuc(1),
-          leaves,
-          report,
+          StreamOptions {
+            include_leaves: leaves,
+            report_unknown: report,
+          },
           Some(SeqStream::new(&mut sink, &parsed.names)),
         )?;
         assert_eq!(only.root_sequence, both.root_sequence);
@@ -303,7 +314,16 @@ fn test_resolved_history_tip_insertion_carries_the_reported_letters(
     leaf_seq_inputs(graph, &parsed.names, aln),
     &NoopCancel,
   )?;
-  let result = History::Fitch(&part).stream(graph, impute, SeqTrack::Nuc(1), true, true, None)?;
+  let result = History::Fitch(&part).stream(
+    graph,
+    impute,
+    SeqTrack::Nuc(1),
+    StreamOptions {
+      include_leaves: true,
+      report_unknown: true,
+    },
+    None,
+  )?;
   let edge = crate::test_utils::find_edge_key(graph, &parsed.names, "X", "A").expect("edge exists");
   let labels = mutation_strings(result.edge_mutations[&edge].iter().map(|m| &m.event), PositionBase::One)?;
   assert_eq!(vec![expected], labels);
@@ -343,8 +363,16 @@ fn test_resolved_history_single_tip_has_no_edges() -> Result<(), Report> {
   let tree = "A;";
   let graph = nwk_read(tree.as_bytes())?.graph;
   let (_, part) = run_sparse_marginal_with_newick(tree, ">A\nACGT\n", &make_nonuniform_gtr()?)?;
-  let result =
-    MarginalReconstruction::Sparse(part).stream_sequences(&graph, false, SeqTrack::Nuc(1), false, true, None)?;
+  let result = MarginalReconstruction::Sparse(part).stream_sequences(
+    &graph,
+    false,
+    SeqTrack::Nuc(1),
+    StreamOptions {
+      include_leaves: false,
+      report_unknown: true,
+    },
+    None,
+  )?;
   assert!(result.edge_mutations.is_empty());
   assert_eq!("ACGT", result.root_sequence.as_str());
   Ok(())
@@ -379,7 +407,7 @@ fn test_resolved_history_single_tip_reports_the_states_that_its_prior_keeps_plau
 
 #[test]
 fn test_resolved_history_split_observations_and_masked_edits() -> Result<(), Report> {
-  use crate::partition::alignment_sequences::{ImputedReconstruction, StreamOptions, stream_alignment_sequences};
+  use crate::partition::alignment_sequences::{ImputedReconstruction, stream_alignment_sequences};
   use crate::partition::assembly::alignment_groups;
   use crate::partition::marginal::reconstruction::ReconstructionRef;
   use crate::partition::resolve::PartitionLayout;

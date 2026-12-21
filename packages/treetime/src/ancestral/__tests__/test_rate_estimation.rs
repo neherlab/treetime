@@ -194,7 +194,7 @@ mod tests {
     use crate::branch_lengths::branch_lengths_or_zero;
     use crate::cancel::NoopCancel;
     use crate::gtr::get_gtr::GtrModel;
-    use crate::partition::alignment_sequences::PartitionSequences;
+    use crate::partition::alignment_sequences::{PartitionSequences, StreamOptions};
     use crate::partition::create::Representation;
     use crate::partition::marginal::sample::SampleMode;
     use crate::partition::rate_rule::RateRule;
@@ -262,8 +262,10 @@ mod tests {
       let derived = partition.stream_sequences(
         graph,
         SeqTrack::Nuc(1),
-        true,
-        false,
+        StreamOptions {
+          include_leaves: true,
+          report_unknown: false,
+        },
         Some(SeqStream::new(&mut sink, &names)),
       )?;
       let sequences = sink

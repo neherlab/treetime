@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
   use crate::gtr::get_gtr::{F81Params, f81};
+  use crate::partition::alignment_sequences::StreamOptions;
   use crate::partition::history::History;
   use crate::seq::sink::SeqTrack;
   use crate::test_utils::{make_nonuniform_gtr, run_sparse_marginal_with_newick};
@@ -22,7 +23,16 @@ mod tests {
     assert_eq!(part.partition.root_sequence.as_str(), "C");
     assert_eq!(part.partition.root_sequence(&part.node_states, &graph)?.as_str(), "A");
     let mutations = History::Marginal(&part)
-      .stream(&graph, false, SeqTrack::Nuc(1), false, false, None)?
+      .stream(
+        &graph,
+        false,
+        SeqTrack::Nuc(1),
+        StreamOptions {
+          include_leaves: false,
+          report_unknown: false,
+        },
+        None,
+      )?
       .edge_mutations;
     assert_eq!(mutations.values().map(Vec::len).sum::<usize>(), 3);
     Ok(())
@@ -40,7 +50,16 @@ mod tests {
       "TAAA"
     );
     let mutations = History::Marginal(&part)
-      .stream(&graph, false, SeqTrack::Nuc(1), false, false, None)?
+      .stream(
+        &graph,
+        false,
+        SeqTrack::Nuc(1),
+        StreamOptions {
+          include_leaves: false,
+          report_unknown: false,
+        },
+        None,
+      )?
       .edge_mutations;
     assert_eq!(mutations.values().map(Vec::len).sum::<usize>(), 1);
     Ok(())
