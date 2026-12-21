@@ -10,7 +10,7 @@ use crate::partition::marginal::sparse::message::{
   combine_messages, divide_out_site, normalize_1d_inplace, propagate_raw,
 };
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
-use crate::partition::marginal::sparse::reconstruct::map_state;
+use crate::partition::marginal::sparse::reconstruct::{fixed_map_changes, map_state};
 use crate::partition::storage::sparse::{
   FixedProfiles, SparseEdgeBackward, SparseEdgeForward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
   SparseSeqDistribution,
@@ -112,7 +112,10 @@ impl SparseForwardPass<'_> {
       (Some(backward), Some((parent_key, edge_key, parent))) => {
         Some(self.edge(key, parent_key, edge_key, &mut node, backward, parent)?)
       },
-      (None, None) => None,
+      (None, None) => {
+        node.map_changes = fixed_map_changes(&node, &partition.alphabet)?;
+        None
+      },
       _ => {
         return Err(make_internal_report!(
           "Sparse marginal forward pass received an inconsistent parent edge and parent message at node {key}"
@@ -208,6 +211,7 @@ impl SparseForwardPass<'_> {
       outside.merge(child_missing.variable);
     }
 
+    node.map_changes = fixed_map_changes(node, alphabet)?;
     let subs_ml = compute_ml_subs_for_nodes(alphabet, parent, parent_obs, node, obs, edge_obs, backward)?;
 
     Ok(SparseEdgeForwardOut {
@@ -361,6 +365,7 @@ pub(crate) fn compute_ml_subs_for_nodes(
     .map(Sub::pos)
     .chain(parent.profile.variable.keys().copied())
     .chain(child.profile.variable.keys().copied())
+    .chain(parent.map_changes.iter().chain(&child.map_changes).map(Sub::pos))
     .sorted()
     .dedup();
   positions

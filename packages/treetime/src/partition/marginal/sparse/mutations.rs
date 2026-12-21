@@ -85,10 +85,19 @@ fn edge_sequence_subs(
         .copied()
         .merge(child.obs.unknown.iter().flat_map(|&(start, end)| start..end)),
     ),
-    None => Either::Right(child.state.profile.variable.keys().copied()),
+    None => Either::Right(
+      child
+        .state
+        .profile
+        .variable
+        .keys()
+        .copied()
+        .merge(child.state.map_changes.iter().map(Sub::pos)),
+    ),
   };
   differing_positions(&parent.sequence, &child.state.sequence)
     .merge(parent.profile.variable.keys().copied())
+    .merge(parent.map_changes.iter().map(Sub::pos))
     .merge(child_overrides)
     .dedup()
     .filter_map(|pos| {
@@ -172,7 +181,13 @@ fn internal_state(node: &SparseNodeState, pos: usize, alphabet: &Alphabet) -> As
     return state;
   }
   node.profile.variable.get(pos).map_or_else(
-    || node.globally_missing.most_likely_state_at(pos).unwrap_or(state),
+    || {
+      node
+        .globally_missing
+        .most_likely_state_at(pos)
+        .or_else(|| node.fixed_change(pos).map(Sub::qry))
+        .unwrap_or(state)
+    },
     |var| alphabet.char(resolve_profile(aview1(var.dis), &mut Resolve::Argmax)),
   )
 }

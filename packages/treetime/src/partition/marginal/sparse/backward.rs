@@ -130,6 +130,7 @@ impl SparseBackwardPass<'_> {
         sequence,
         profile,
         globally_missing,
+        map_changes: vec![],
       },
       parent_message,
     ));

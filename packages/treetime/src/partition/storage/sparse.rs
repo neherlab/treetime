@@ -1,4 +1,5 @@
 use crate::alphabet::alphabet::Alphabet;
+use crate::partition::marginal::posterior_states::most_likely_state;
 use crate::partition::marginal::shared::update::MarginalNodeState;
 use crate::partition::marginal::sparse::globally_missing::{GloballyMissing, SitePosterior};
 use crate::partition::storage::var_pos_map::VarPosMap;
@@ -7,6 +8,7 @@ use crate::seq::indel::InDel;
 use crate::seq::mutation::{Sub, compose_substitutions};
 use eyre::Report;
 use maplit::btreemap;
+use ndarray::aview1;
 use smallvec::SmallVec;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Index;
@@ -67,6 +69,7 @@ pub struct SparseNodeState {
   pub(crate) sequence: Arc<Seq>,
   pub(crate) profile: SparseSeqDistribution,
   pub(crate) globally_missing: Arc<GloballyMissing>,
+  pub(crate) map_changes: Vec<Sub>,
 }
 
 impl SparseNodeState {
@@ -75,6 +78,7 @@ impl SparseNodeState {
       sequence,
       profile: SparseSeqDistribution::default(),
       globally_missing: Arc::default(),
+      map_changes: vec![],
     }
   }
 
@@ -92,6 +96,14 @@ impl SparseNodeState {
 
   pub(crate) fn has_posterior_at(&self, pos: usize) -> bool {
     self.globally_missing.contains(pos) || self.profile.variable.contains_key(pos)
+  }
+
+  pub(crate) fn fixed_change(&self, pos: usize) -> Option<&Sub> {
+    self
+      .map_changes
+      .binary_search_by_key(&pos, Sub::pos)
+      .ok()
+      .map(|index| &self.map_changes[index])
   }
 }
 
@@ -221,6 +233,12 @@ pub struct FixedProfile {
   pub(crate) state: AsciiChar,
   pub(crate) count: usize,
   pub(crate) dis: SiteProfile,
+}
+
+impl FixedProfile {
+  pub(crate) fn mode(&self, alphabet: &Alphabet) -> AsciiChar {
+    most_likely_state(&aview1(&self.dis)).map_or(self.state, |index| alphabet.char(index))
+  }
 }
 
 pub(crate) type SiteProfile = SmallVec<[f64; INLINE_STATES]>;

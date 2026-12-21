@@ -5,8 +5,11 @@ use crate::partition::marginal::sparse::globally_missing::SitePosterior;
 use crate::partition::storage::sparse::{
   SparseEdgeForward, SparseEdgeObs, SparseNodeObs, SparseNodeState, SparseSeqDistribution,
 };
+use crate::seq::mutation::Sub;
 use crate::seq::overlay::SeqOverlay;
 use crate::seq::sink::AmbiguousSites;
+use eyre::Report;
+use itertools::Itertools;
 use ndarray::{Array1, aview1};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -43,12 +46,35 @@ pub(crate) fn parsimony_seq(
   seq
 }
 
+pub(crate) fn fixed_map_changes(node: &SparseNodeState, alphabet: &Alphabet) -> Result<Vec<Sub>, Report> {
+  let modes: BTreeMap<AsciiChar, AsciiChar> = node
+    .profile
+    .fixed
+    .iter()
+    .filter(|fixed| fixed.count > 0)
+    .map(|fixed| (fixed.state, fixed.mode(alphabet)))
+    .filter(|(state, mode)| state != mode)
+    .collect();
+  if modes.is_empty() {
+    return Ok(vec![]);
+  }
+  node
+    .sequence
+    .iter()
+    .enumerate()
+    .filter(|&(pos, _)| !node.has_posterior_at(pos))
+    .filter_map(|(pos, &state)| modes.get(&state).map(|&mode| Sub::new(state, pos, mode)))
+    .collect()
+}
+
 pub(crate) fn map_seq(node: &SparseNodeState, alphabet: &Alphabet) -> Seq {
   map_seq_sampled(node, alphabet, &mut Resolve::Argmax)
 }
 
 pub(crate) fn map_seq_overlay(node: &SparseNodeState, alphabet: &Alphabet) -> SeqOverlay {
-  let overrides = variable_states(node, alphabet, &mut Resolve::Argmax).collect();
+  let overrides = variable_states(node, alphabet, &mut Resolve::Argmax)
+    .merge_by(node.map_changes.iter().map(|s| (s.pos(), s.qry())), |a, b| a.0 < b.0)
+    .collect();
   SeqOverlay::new(Arc::clone(&node.sequence), overrides)
 }
 
@@ -59,6 +85,9 @@ pub(crate) fn map_seq_sampled(node: &SparseNodeState, alphabet: &Alphabet, resol
     node.globally_missing.write_most_likely(&mut seq, alphabet.gap());
     for (pos, state) in explicit_states(node, alphabet, resolve) {
       seq[pos] = state;
+    }
+    for change in &node.map_changes {
+      seq[change.pos()] = change.qry();
     }
   } else {
     for (pos, state) in variable_states(node, alphabet, resolve) {
@@ -257,7 +286,7 @@ pub(crate) fn leaf_posterior(
     .or_else(|| {
       down
         .fixed
-        .get(map_state(parent, pos, alphabet))
+        .get(explicit_or_reference_state(parent, pos, alphabet))
         .map(|fixed| fixed.dis.as_slice())
     })?;
   let Ok(mask) = alphabet.get_profile(observed) else {
@@ -272,6 +301,12 @@ pub(crate) fn leaf_posterior(
 }
 
 pub(crate) fn map_state(node: &SparseNodeState, pos: usize, alphabet: &Alphabet) -> AsciiChar {
+  node
+    .fixed_change(pos)
+    .map_or_else(|| explicit_or_reference_state(node, pos, alphabet), Sub::qry)
+}
+
+fn explicit_or_reference_state(node: &SparseNodeState, pos: usize, alphabet: &Alphabet) -> AsciiChar {
   match node.profile.variable.get(pos) {
     Some(var) => alphabet.char(most_likely_state(&aview1(var.dis)).unwrap_or(0)),
     None => node
