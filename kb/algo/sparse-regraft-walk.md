@@ -62,7 +62,7 @@ The tests run every walk check with the sites divided by codon position, positio
 
 ## Experimental scoring without groups
 
-The [local screen](../../packages/treetime/src/partition/marginal/sparse/walk/local.rs) ranks candidate moves in tests only. It skips partial groups, builds messages as needed and shares products at wide nodes. It can miss the best move. See [kb/reports/2026-12-21-sparse-screen-benchmark.md](../reports/2026-12-21-sparse-screen-benchmark.md).
+The [local screen](../../packages/treetime/src/partition/marginal/sparse/walk/local.rs) ranks candidate moves in tests only. It skips partial groups, builds messages as needed and shares products at wide nodes. It can miss the best move. See [kb/issues/M-sparse-local-screen-misses-regraft-candidates.md](../issues/M-sparse-local-screen-misses-regraft-candidates.md) and [kb/reports/2026-12-21-sparse-screen-benchmark.md](../reports/2026-12-21-sparse-screen-benchmark.md).
 
 ## Rounds
 

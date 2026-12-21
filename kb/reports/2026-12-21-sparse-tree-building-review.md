@@ -1,6 +1,6 @@
 # Tree building at scale and fixed counts during regrafting
 
-Review of the [large runs](2026-12-19-large-scale-tree-building-benchmark.md) at `2da9d25ce` and the December 21 working tree. The calculations below are small analytical checks. No large run was repeated.
+Review of the [large runs](2026-12-19-large-scale-tree-building-benchmark.md) at `2da9d25ce` and the prototype at `5f7f4b5`. The calculations below are small analytical checks. No large run was repeated.
 
 ## Where to spend the next measurement
 
@@ -62,6 +62,8 @@ For matching columns, count supported query sites by letter after excluding the 
 The approximation is in the shared profile at an informative fork. Its actual uncertainty can differ when only part of a clade is covered. This also affects the implicit query profile. The tests below measure the resulting error empirically. They give no universal tolerance.
 
 ### Placement comparisons
+
+These are the original results. For the same 32-tip case with the current sharing rule and a stricter tie threshold, see [kb/issues/M-sparse-local-screen-misses-regraft-candidates.md](../issues/M-sparse-local-screen-misses-regraft-candidates.md).
 
 All scores precede arm optimisation. A placement within 0.00001 log units of the grouped maximum counts as a hit. The single-disagreement tests recover near and far gains against fresh reconstructions within that tolerance for both unknowns and gaps. A separate test starts from Fitch observations alone, removes the sole observed tip and checks the stationary prediction.
 

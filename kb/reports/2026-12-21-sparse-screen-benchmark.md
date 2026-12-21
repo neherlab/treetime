@@ -1,6 +1,6 @@
 # Release benchmark of local SPR scoring
 
-These measurements describe the experimental implementation at `5f7f4b5`. The local screen runs only in the comparison harness. The CLI uses the grouped walk.
+These measurements describe the experimental implementation at `5f7f4b5`. The local screen runs only in the comparison harness. The CLI uses the grouped walk. For the current comparison, see [kb/issues/M-sparse-local-screen-misses-regraft-candidates.md](../issues/M-sparse-local-screen-misses-regraft-candidates.md).
 
 ## Original screen before product sharing
 

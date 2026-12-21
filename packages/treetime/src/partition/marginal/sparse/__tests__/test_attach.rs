@@ -488,11 +488,10 @@ mod tests {
         .ok_or_else(|| make_report!("No edge into {name}"))
     };
     let (pruned, target) = (edge_into("sx")?, edge_into("sy")?);
-    let params = WalkParams {
+    let params = RegraftSettings {
       max_radius: 1,
       optimize: 0,
-      drop: f64::INFINITY,
-      slack: None,
+      ..FULL
     };
 
     let actual = regraft_scores(
