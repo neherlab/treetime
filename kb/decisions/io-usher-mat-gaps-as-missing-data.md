@@ -1,12 +1,12 @@
 # UShER MAT output writes gaps as missing data
 
-The UShER mutation-annotated tree writers (`mat-pb`, `mat-json`) write a deletion as missing data (`N`) and leave out insertions that the MAT reference cannot represent, with one warning per run that counts what was written as missing data or left out. A tree with insertions or deletions therefore no longer stops the whole command.
+The UShER mutation-annotated tree writers (`mat-pb`, `mat-json`) write a deletion as missing data (`N`) and leave out insertions that the MAT reference cannot represent, with one warning per run that counts what was written as missing data or left out. A tree with insertions or deletions therefore does not stop the whole command.
 
 **Type**: Behavior change in v1 (no v0 counterpart: v0 writes no MAT).
 
-**Status**: Approved by the maintainer team. The rejected alternative kept the error for every tree with an insertion or deletion and documented that MAT output requires a tree without indels. That error stopped `ancestral`, `optimize`, `prune` and `timetree` with MAT output on 10 of the 15 small datasets (`dengue`, `ebola`, `lassa`, `mpox`, `rsv`), so a user who selected all outputs got none.
+**Status**: Approved by the maintainer team. The rejected alternative is an error for every tree with an insertion or deletion, so that MAT output requires a tree without indels. That error would stop `ancestral`, `optimize`, `prune` and `timetree` with MAT output on 10 of the 15 small datasets (`dengue`, `ebola`, `lassa`, `mpox`, `rsv`), so a user who selects all outputs would get none.
 
-**v1 location**: `fn mat_tree()` [packages/app-output/src/usher_mat.rs#L70](../../packages/app-output/src/usher_mat.rs#L70) converts the indels with `fn gaps_as_missing_data()` [packages/app-output/src/usher_mat.rs#L175](../../packages/app-output/src/usher_mat.rs#L175), passes them through the missing-data bridge `UnknownBridge` [packages/app-output/src/mutation_filter.rs#L108](../../packages/app-output/src/mutation_filter.rs#L108), and counts them in `MatGapCounts` [packages/app-output/src/usher_mat.rs#L27](../../packages/app-output/src/usher_mat.rs#L27). `fn write_mat_outputs()` [packages/app-output/src/tree_output.rs#L127](../../packages/app-output/src/tree_output.rs#L127) converts the tree once for both MAT formats and emits the warning.
+**v1 location**: `fn mat_tree()` [packages/app-output/src/usher_mat.rs#L12](../../packages/app-output/src/usher_mat.rs#L12) converts the indels with `fn gaps_as_missing_data()` [packages/app-output/src/usher_mat.rs#L182](../../packages/app-output/src/usher_mat.rs#L182), passes them through the missing-data bridge `UnknownBridge` [packages/app-output/src/mutation_filter.rs#L112](../../packages/app-output/src/mutation_filter.rs#L112), and counts them in `MatGapCounts` [packages/app-output/src/usher_mat.rs#L89](../../packages/app-output/src/usher_mat.rs#L89). `fn write_mat_outputs()` [packages/app-output/src/tree_output.rs#L213](../../packages/app-output/src/tree_output.rs#L213) converts the tree once for both MAT formats and emits the warning.
 
 ## Reference behavior
 
@@ -37,16 +37,16 @@ Tree `((C,D)B,E)root`:
 | `ACGT`        | B deletes `C` at column 2, C inserts `T` there | C: `C2T`      | 1 deletion                           |
 | `A-GT`        | B inserts `C` at column 2, C substitutes `C2T` | none          | 1 insertion, 1 substitution left out |
 
-The tests `test_tree_output_mat_writes_gaps_as_missing_data` ([packages/app-output/src/**tests**/test_tree_output_mat.rs](../../packages/app-output/src/__tests__/test_tree_output_mat.rs)) check these cases. `test_mat_gaps_written_as_missing_data_with_one_warning` ([packages/app-commands/src/commands/ancestral/**tests**/test_mat_gaps.rs](../../packages/app-commands/src/commands/ancestral/__tests__/test_mat_gaps.rs)) runs `ancestral` in dense and sparse mode on an alignment with a deletion and a root-gap insertion, and checks the MAT mutations and the single warning.
+The tests `test_tree_output_mat_writes_gaps_as_missing_data` ([packages/app-output/src/__tests__/test_tree_output_mat.rs](../../packages/app-output/src/__tests__/test_tree_output_mat.rs)) check these cases. `test_mat_gaps_written_as_missing_data_with_one_warning` ([packages/app-commands/src/commands/ancestral/__tests__/test_mat_gaps.rs](../../packages/app-commands/src/commands/ancestral/__tests__/test_mat_gaps.rs)) runs `ancestral` in dense and sparse mode on an alignment with a deletion and a root-gap insertion, and checks the MAT mutations and the single warning.
 
 ## Why
 
 - UShER itself reads a gap as missing data, so a MAT that TreeTime writes reads back in UShER with the same meaning
 - The MAT writer already handles `N` with `UnknownBridge`. A deletion written as `N` goes through the same mechanism, so a base that is deleted and inserted again keeps a correct parent state
-- One output format that cannot represent indels no longer prevents every other output of the run
+- One output format that cannot represent indels does not prevent every other output of the run
 
 ## Impact
 
-- MAT output is now written for the datasets with indels. `ancestral` on `rsv/a/20` warns `wrote 25 deletion(s) as missing data (N)`
+- MAT output is written for the datasets with indels. `ancestral` on `rsv/a/20` warns `wrote 25 deletion(s) as missing data (N)`
 - MAT output loses the indels. Newick comments, Auspice JSON, augur node-data JSON and the reconstructed FASTA keep them
-- The mutations of a node are now written in position order on every dataset
+- The mutations of a node are written in position order on every dataset

@@ -2,11 +2,11 @@
 
 The optimize iteration is slow in dense mode, because each iteration runs a full dense ancestral reconstruction.
 
-Dense marginal reconstruction computes full probability profiles at every node for every alignment position. Each backward/forward pass costs $O(N \cdot s^2 \cdot L)$ where $N$ is the number of nodes, $s$ is the alphabet size, and $L$ is the alignment length -- the standard complexity of <a id="gloss-use-1"></a>Felsenstein pruning <sup>[1](#gloss-1)</sup> <a id="cite-1"></a>[Felsenstein 1981](https://doi.org/10.1007/BF01734359) [[1](#ref-1)]. For a 30,000-site SARS-CoV-2 alignment with 500 taxa and $s = 5$, each pass processes $\sim 500 \times 25 \times 30{,}000 = 375{,}000{,}000$ operations. Sparse mode avoids this by operating only on variable sites (typically 1-5% of $L$).
+Dense marginal reconstruction computes full probability profiles at every node for every alignment position. Each backward/forward pass costs $O(N \cdot s^2 \cdot L)$ where $N$ is the number of nodes, $s$ is the alphabet size, and $L$ is the alignment length -- the standard complexity of <a id="gloss-use-1"></a>Felsenstein pruning <sup>[1](#gloss-1)</sup> <a id="cite-1"></a>[Felsenstein 1981](https://doi.org/10.1007/BF01734359) [[1](#ref-1)]. For a 30,000-site SARS-CoV-2 alignment with 500 nodes and $s = 5$, each pass processes $\sim 500 \times 25 \times 30{,}000 = 375{,}000{,}000$ operations. Sparse mode avoids this by grouping fixed sites and processing variable sites individually.
 
 ## Current behavior
 
-Each optimize iteration calls `PartitionSet::marginal_update()` [packages/treetime/src/partition/set.rs#L133](../../packages/treetime/src/partition/set.rs#L133), which runs `MarginalPasses::marginal_update()` [packages/treetime/src/partition/marginal/shared/update.rs#L37](../../packages/treetime/src/partition/marginal/shared/update.rs#L37) (backward and forward pass over the full dense profile matrix) for each partition, followed by `optimize_edge_lengths()` (per-edge Brent or Newton optimization). Dense partitions run every alignment column through these passes, because dense mode has no site pattern compression. The marginal passes are expected to dominate wall time.
+Each optimize iteration calls `PartitionSet::marginal_update()` [packages/treetime/src/partition/set.rs#L155](../../packages/treetime/src/partition/set.rs#L155), which runs `MarginalPasses::marginal_update()` [packages/treetime/src/partition/marginal/shared/update.rs#L38](../../packages/treetime/src/partition/marginal/shared/update.rs#L38) (backward and forward pass over the full dense profile matrix) for each partition, followed by `optimize_edge_lengths()` (per-edge Brent or Newton optimization). Dense partitions run every alignment column through these passes, because dense mode has no site pattern compression. The marginal passes are expected to dominate wall time.
 
 > [!IMPORTANT]
 > **Investigation required.** No profile of a dense optimize run supports the claim that the marginal passes dominate wall time. Collect a `just profile` run of `treetime optimize` in dense mode on a large dataset (for example `data/mpox/clade-ii/2000`) and record the share of `indexed_backward()` and `indexed_forward()` against `optimize_edge_lengths()`.
@@ -19,11 +19,11 @@ Each optimize iteration calls `PartitionSet::marginal_update()` [packages/treeti
 
 ## v0 comparison
 
-v0 always uses dense representation. v0 mitigates the cost through column compression (grouping identical alignment columns by multiplicity). v1 dense does not compress columns, processing each individually. v1 sparse mode is the primary mitigation, reducing $L$ to variable sites only.
+v0 always uses dense representation. v0 mitigates the cost through column compression (grouping identical alignment columns by multiplicity). v1 dense does not compress columns, processing each individually. v1 sparse mode is the primary mitigation, grouping fixed sites.
 
 ## Implementation pointers
 
-Start with profiling (`just profile` on the host: it builds the binary in the container and runs `perf` on the host, because `perf` cannot read the kernel counters inside Docker) on the mpox dataset in dense mode to confirm where time is spent. The expected hotspots are the dense kernels `fn indexed_backward()` [packages/treetime/src/partition/marginal/shared/pass.rs#L90](../../packages/treetime/src/partition/marginal/shared/pass.rs#L90) and `fn indexed_forward()` [packages/treetime/src/partition/marginal/shared/pass.rs#L306](../../packages/treetime/src/partition/marginal/shared/pass.rs#L306).
+Start with profiling (`just profile` on the host: it builds the binary in the container and runs `perf` on the host, because `perf` cannot read the kernel counters inside Docker) on the mpox dataset in dense mode to confirm where time is spent. The expected hotspots are the dense kernels `fn indexed_backward()` [packages/treetime/src/partition/marginal/shared/pass.rs#L98](../../packages/treetime/src/partition/marginal/shared/pass.rs#L98) and `fn indexed_forward()` [packages/treetime/src/partition/marginal/shared/pass.rs#L304](../../packages/treetime/src/partition/marginal/shared/pass.rs#L304).
 
 Open questions for the implementer:
 
@@ -32,10 +32,6 @@ Open questions for the implementer:
 - Could `ndarray` parallelism (via `rayon` or `ndarray-parallel`) parallelize across sites within a single pass? The per-site computations are independent.
 
 The $O(N \cdot s^2 \cdot L)$ complexity is inherent -- the question is constant factors and whether $L$ can be reduced.
-
-## Related
-
-- [kb/reports/iterative-tree-refinement/10-status-and-recommendations.md](../reports/iterative-tree-refinement/10-status-and-recommendations.md)
 
 ## Glossary
 

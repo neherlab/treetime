@@ -26,7 +26,7 @@ v1 at `85b5eb96a` (exact convolution tails at hard ends). "v0 replay" reruns the
 
 ### Grid convergence of v1
 
-v1 with `GRID_POINTS` (`packages/treetime/src/timetree/inference/runner.rs`) at 300 (default) and 1200 points. This constant sets the points of the branch distributions, the backward and forward convolution outputs, and the coalescent factor:
+v1 with `GRID_POINTS` (`packages/treetime/src/timetree/inference/runner.rs`) at 300 (default) and 1200 points. This constant sets a minimum for input-mode branch grids, a target for convolution resampling and a cap for the coalescent factor:
 
 - **lassa l**: the root and the 10 oldest internal nodes move by at most 0.4 years (root 1505.6 and 1505.8)
 - **rubella E1**: at most 0.2 years (MRCA 1903.4 and 1903.6)
@@ -101,7 +101,7 @@ The cutoff enters `fn send_backward_message()` [packages/treetime/src/timetree/i
 - **norovirus all/genome**: the coalescent prior causes none of the 51 years, and the engines choose different roots
 
 > [!IMPORTANT]
-> **Investigation required.** Check the remaining builds and the effect of the prior separately. The Lassa L result without a prior does not establish historical accuracy or explain shifts in the opposite direction. Separate input differences, numerical accuracy and historical accuracy:
+> **Investigation required.** Repeat the cutoff comparison on current code and check the remaining builds and the effect of the prior separately. The Lassa L result without a prior does not establish historical accuracy or explain shifts in the opposite direction. Separate input differences, numerical accuracy and historical accuracy:
 >
 > - **Equal inputs**: for each compared build, the tips, root, branch lengths, coalescent prior, branch-length mode, and polytomy resolution that each engine uses, traced from the source of augur and of the v1 call. A date difference between runs with different inputs or models does not show an error of the time inference; known input differences are the clock filter of `augur refine` and the rooting of `--root best`
 > - **Independent numerical oracle**: the posterior of the root date on small trees by direct numerical integration of the model, in code that neither engine shares, because the model defines the correct answer
@@ -109,9 +109,9 @@ The cutoff enters `fn send_backward_message()` [packages/treetime/src/timetree/i
 > - **Tip-date cross-validation**: on the real data, hide the dates of dated tips, infer them, and compare the inferred dates with the hidden dates, which measures the accuracy of each engine without a model truth
 > - **v1 younger on the norovirus builds of all genotypes and mpox clade I**: whether far tails of the v0 convolutions, which v0 crops and bridges with straight lines, cause these differences; this explanation is an expectation, not a measurement
 > - **lassa l, clock conflict at the root**: how each engine weighs the two root sides, whose divergence differs by about 224 years at the fixed rate. A simulation with a known truth must reproduce this conflict (for example a rate that differs between the two sides, or a relaxed clock) before its replicates can show which engine is correct; in one strict-clock replicate (seed 1) the engines agree
-> - **lassa l, branch-length likelihood**: whether both engines use input-mode branch likelihoods on this tree (the root-to-tip divergence is about 0.47 substitutions per site, so many branches are longer than 0.05, where v0 uses its Gaussian cost), and the root date of v1 with the branch likelihoods of v0 evaluated on the v0 grid ([M-timetree-input-branch-likelihood-grid-diverges-from-v0.md](M-timetree-input-branch-likelihood-grid-diverges-from-v0.md))
+> - **lassa l, branch-length likelihood**: both engines select input mode for a longest branch of 0.241 substitutions per site (above 0.1). Check the root date of v1 with the branch likelihoods of v0 evaluated on the v0 grid ([M-timetree-input-branch-likelihood-grid-diverges-from-v0.md](M-timetree-input-branch-likelihood-grid-diverges-from-v0.md))
 > - **norovirus all/genome and rubella E1, rooting**: the root dates of both engines on the same rooted tree (v1 with `--keep-root` on the v0 output topology)
-> - **Stability of v1**: distinguish a change of the tip set from a change in the numerical result on matched inputs ([M-timetree-root-dates-move-years-between-v1-commits-without-a-traced-cause.md](M-timetree-root-dates-move-years-between-v1-commits-without-a-traced-cause.md))
+> - **Stability of v1**: distinguish a change of the tip set from a change in the numerical result on matched inputs ([M-timetree-root-dates-shift-with-clock-filter-and-convolution-changes.md](M-timetree-root-dates-shift-with-clock-filter-and-convolution-changes.md))
 > - **Soft ends**: test the loss of curvature on the other builds separately from round-off in the fitted slope ([M-distribution-convolution-soft-end-line-slope-carries-fft-round-off.md](M-distribution-convolution-soft-end-line-slope-carries-fft-round-off.md))
 
 ## Reproduction
@@ -129,4 +129,4 @@ GitHub deletes Actions artifacts after their retention period, so the two artifa
 - [kb/decisions/distribution-convolution-tails-by-exponential-tilting.md](../decisions/distribution-convolution-tails-by-exponential-tilting.md): the exact tails at hard ends, which changed the v1 dates of these builds
 - [kb/v0-errata/timetree-fft-convolution-rectangle-rule.md](../v0-errata/timetree-fft-convolution-rectangle-rule.md): the first-order error of v0 convolutions at hard ends
 - [M-clock-filter-kept-tips-differ-from-augur-refine-which-filters-without-the-clock-rate.md](M-clock-filter-kept-tips-differ-from-augur-refine-which-filters-without-the-clock-rate.md): the tips that `augur refine` keeps differ from the tips of the v1 filter
-- [M-timetree-root-dates-move-years-between-v1-commits-without-a-traced-cause.md](M-timetree-root-dates-move-years-between-v1-commits-without-a-traced-cause.md): v1 root dates that move between v1 commits
+- [M-timetree-root-dates-shift-with-clock-filter-and-convolution-changes.md](M-timetree-root-dates-shift-with-clock-filter-and-convolution-changes.md): v1 root dates that move between v1 commits

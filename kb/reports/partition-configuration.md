@@ -5,9 +5,9 @@
 
 ## 1. Current state
 
-Ancestral, optimize and timetree build their sequence partitions from partition plans. A plan is a set of sites (columns) of one `--alignment` file with a model description (`struct PartitionPlan`, [packages/treetime/src/partition/resolve.rs#L284](../../packages/treetime/src/partition/resolve.rs#L284)). An alignment item without `partitions` is one plan with the model of `--model` and `--model-params`; the partition rules of an item make one plan per partition, each with its own sites and model. One resolver (`fn resolve_rules()`) turns the items, their annotations, the rules and the alignment lengths into the plans for the CLI and the apps, and the pipelines split each file into the sequences of its partitions (`fn split_alignments()`, [packages/treetime/src/partition/split.rs#L57-L101](../../packages/treetime/src/partition/split.rs#L57-L101)). Prune builds one sparse JC69 partition per file from the layouts of the same resolver, and homoplasy one partition from its one file. [kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md) records the rules.
+Ancestral, optimize and timetree build their sequence partitions from partition plans. A plan is a set of sites (columns) of one `--alignment` file with a model description (`struct PartitionPlan`, [packages/treetime/src/partition/resolve.rs#L238](../../packages/treetime/src/partition/resolve.rs#L238)). An alignment item without `partitions` is one plan with the model of `--model` and `--model-params`; the partition rules of an item make one plan per partition, each with its own sites and model. One resolver (`fn resolve_rules()`) turns the items, their annotations, the rules and the alignment lengths into the plans for the CLI and the apps, and the pipelines split each file into the sequences of its partitions (`fn split_alignments()`, [packages/treetime/src/partition/split.rs#L86-L132](../../packages/treetime/src/partition/split.rs#L86-L132)). Prune builds one sparse JC69 partition per file from the layouts of the same resolver, and homoplasy one partition from its one file. [kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md) records the rules.
 
-Optimize and timetree hold their partitions in `enum PartitionSet` ([packages/treetime/src/partition/set.rs#L70](../../packages/treetime/src/partition/set.rs#L70)), all dense or all sparse as `--representation` selects; the default comes from `infer_dense()`, which always returns `false` (sparse). Results come back per alignment file (`struct AlignmentResult`) and per partition (`struct PartitionResult`) ([packages/treetime/src/partition/result.rs](../../packages/treetime/src/partition/result.rs)), and the partitions of a split file are assembled back to the coordinates of the file ([kb/algo/partition-assembly.md](../algo/partition-assembly.md)). Mugration runs one discrete trait partition alone.
+Optimize and timetree hold their partitions in `enum PartitionSet` ([packages/treetime/src/partition/set.rs#L95](../../packages/treetime/src/partition/set.rs#L95)), all dense or all sparse as `--representation` selects; the default comes from `infer_dense()`, which always returns `false` (sparse). Results come back per alignment file (`struct AlignmentResult`) and per partition (`struct PartitionResult`) ([packages/treetime/src/partition/result.rs](../../packages/treetime/src/partition/result.rs)), and the partitions of a split file are assembled back to the coordinates of the file ([kb/algo/partition-assembly.md](../algo/partition-assembly.md)). Mugration runs one discrete trait partition alone.
 
 v0 has no explicit partition concept. `TreeAnc` owns a single `self.gtr` and single `self.data`. One alignment, one model.
 
@@ -51,7 +51,7 @@ A full proposal exists for a structured config file specifying:
 - Shared parameters: tree path, clock model, coalescent settings
 - Output specification
 
-This handles all use cases: multi-segment genomes, mixed data types (nucleotide + discrete location), per-partition model assignment, model file references for two-stage estimation. The config file complements CLI flags (simple cases use CLI, complex cases use config). Per-partition models and site ranges of sequence partitions are implemented as the `partition` setting (S2.3), which a per-command config file can hold.
+This handles all use cases: multi-segment genomes, mixed data types (nucleotide + discrete location), per-partition model assignment, model file references for two-stage estimation. The config file complements CLI flags (simple cases use CLI, complex cases use config). Per-partition models and site ranges of sequence partitions are implemented as the `partitions` setting (S2.3), which a per-command config file can hold.
 
 Prior art surveyed in the proposal:
 
@@ -93,10 +93,10 @@ Measured with `treetime optimize` on `data/dengue/2000` (1954 genomes, 10723 sit
 
 Two findings:
 
-- **Codon position carries the rate signal; genes do not.** The codon positions span a factor of 13, the genes a factor of 1.3. Crossing the two (structural genes C, M and E against the non-structural NS1 to NS5, each split by codon position, as seven `--partition` entries) leaves the two gene groups within 10 % of each other at every codon position, so the gene split adds nothing on this genome. This is dengue, whose coding region is one polyprotein; a genome with a gene under episodic selection may differ, and `data/sc2/2844` is the test for that
-- **Unsharing is right for codon positions.** With `--shared-params none` the codon positions fit exchangeabilities that differ by mechanism, and the differences follow the genetic code. The ratio of the C-T to the A-G exchange rate is 7.4 at first positions, where C-T is synonymous in leucine (CUA/CUG against UUA/UUG, 2 of 13 sense codons) and A-G never is (0 of 16); 0.72 at second positions, where neither is synonymous (0 of 16 and 0 of 14) and the value reflects amino-acid constraint, with A-G including the charge-preserving Lys-Arg and His-Arg swaps; and 3.42 at third positions, where both are nearly always synonymous (16 of 16 and 13 of 14) and the value is the closest estimate of the mutational spectrum. Forcing one shared W collapses all three to 3.12. This is evidence for the implemented defaults of `fn default_shared_params()`, which share nothing for `codon-positions` and share W and pi for `genes`
+- **Codon position carries the rate signal; genes do not.** The codon positions span a factor of 13, the genes a factor of 1.3. Crossing the two (structural genes C, M and E against the non-structural NS1 to NS5, each split by codon position, as seven partition rules) leaves the two gene groups within 10 % of each other at every codon position, so the gene split adds nothing on this genome. This is dengue, whose coding region is one polyprotein; a genome with a gene under episodic selection may differ, and `data/sc2/2844` is the test for that
+- **Unsharing is right for codon positions.** With `--shared-params none` the codon positions fit exchangeabilities that differ by mechanism, and the differences follow the genetic code. The ratio of the C-T to the A-G exchange rate is 7.4 at first positions, where C-T is synonymous in leucine (CUA/CUG against UUA/UUG, 2 of 13 sense codons) and A-G never is (0 of 16); 0.72 at second positions, where neither is synonymous (0 of 16 and 0 of 14) and the value reflects amino-acid constraint, with A-G including the charge-preserving Lys-Arg and His-Arg swaps; and 3.42 at third positions, where both are nearly always synonymous (16 of 16 and 13 of 14) and the value is the closest estimate of the mutational spectrum. Forcing one shared W collapses all three to 3.12. This is evidence for the implemented defaults of `fn default_share_groups()`, which share nothing for `codon-positions` and share W and pi for coding partitions of `cds`
 
-**Recommended default for an annotated coding genome: `partitions: codon-positions` with the default sharing (none).** The partition comes from information outside the alignment being fitted, so no quantity is used twice. It captures the largest effect on this data, costs 24 free parameters over four partitions, and converged in 7 iterations and about 20 seconds on 1954 taxa. Without an annotation, only partitions by site ranges model rate differences between sites; TreeTime has no gamma rate variation ([kb/decisions/remove-discrete-gamma-rate-variation.md](../decisions/remove-discrete-gamma-rate-variation.md)).
+**Recommended default for an annotated coding genome: `partitions: codon-positions` with the default sharing (none).** The partition comes from information outside the alignment being fitted, so no quantity is used twice. It captures the largest effect on this data, costs 24 free parameters over four partitions, and converged in 7 iterations and about 20 seconds on 1954 taxa. Without an annotation, a reading frame or site ranges can define partitions with different rates; TreeTime has no gamma rate variation ([kb/decisions/remove-discrete-gamma-rate-variation.md](../decisions/remove-discrete-gamma-rate-variation.md)).
 
 Two limits of the recommendation: a nucleotide GTR per codon position absorbs selection into the exchangeabilities, so a fitted W is a mixture of mutation and selection and not a mutation model (the proper fix is a codon model, [kb/issues/M-ancestral-codon-substitution-models-unimplemented.md](../issues/M-ancestral-codon-substitution-models-unimplemented.md)); and none of the comparisons above is a fit comparison, because `optimize` reports its log-likelihood only per iteration (`--output-tracelog`), with no value per partition and no parameter count ([kb/issues/N-optimize-model-document-has-no-log-likelihood-or-parameter-count.md](../issues/N-optimize-model-document-has-no-log-likelihood-or-parameter-count.md)). The tree lengths in the table rank nothing.
 
@@ -110,7 +110,7 @@ Two limits of the recommendation: a nucleotide GTR per codon position absorbs se
 
 ### 4.1 GTR family grouping specification
 
-When multiple partitions exist, GTR parameters can be shared at three nested tiers:
+The proposed GTR grouping has three nested tiers:
 
 - W groups (exchangeability): pool substitution counts $n_{ij}$ and time-in-state $\tau_j$ across partitions, update shared exchangeability matrix. Safe to share broadly (reflects chemistry, not selection).
 - $\pi$ groups (equilibrium frequencies): pool row-summed counts and root state frequencies within groups. Share within functionally similar partitions (e.g., all 3rd codon positions).
@@ -118,9 +118,11 @@ When multiple partitions exist, GTR parameters can be shared at three nested tie
 
 Nesting: W groups contain $\pi$ groups contain $\mu$ groups. A grouping specification defines which partitions share which parameters.
 
-Default: share W broadly, $\pi$ within functionally similar groups, $\mu$ per-partition. Pseudocode for the generic inference function is in the auto-partitioning report.
+Proposed default: share W broadly, $\pi$ within functionally similar groups, $\mu$ per-partition. Pseudocode for the generic inference function is in the auto-partitioning report.
 
 **Sources:** `kb/reports/auto-partitioning.md` S7.2
+
+The [implemented share groups](../../packages/treetime/src/partition/share.rs#L25-L50) are disjoint. By default, inferred models with the same codon-position selection in one alignment share exchangeabilities and frequencies. Each partition keeps its own rate.
 
 ### 4.2 Site-specific GTR as a single dense partition
 
@@ -130,7 +132,7 @@ Proposed type: `enum GtrModel { Scalar(GTR), SiteSpecific(GTRSiteSpecific) }`.
 
 v1 has no site-specific GTR code.
 
-Design constraints: site-specific GTR is dense-only. Reject `--sparse` + `--site-specific-gtr`.
+The proposal restricts site-specific GTR to dense representation.
 
 **Sources:** `kb/issues/M-gtr-site-specific-model-not-implemented.md`, `kb/reports/auto-partitioning.md` S7.3, R1, R2
 
@@ -140,7 +142,7 @@ Following IQ-TREE's PMSF workflow: estimate per-site preferences once on a guide
 
 Two serialization proposals exist:
 
-- **Scalar GTR:** JSON with `format: "treetime-gtr"`, fields for W (symmetric matrix), $\pi$ (frequencies), $\mu$ (rate scalar). Secondary exports: PAML triangular format, RAxML-NG model string. Enables `--model-file` and `--export-model` CLI flags.
+- **Scalar GTR:** JSON with `format: "treetime-gtr"`, fields for W (symmetric matrix), $\pi$ (frequencies), $\mu$ (rate scalar). Secondary exports: PAML triangular format, RAxML-NG model string. TreeTime writes its model document with `--output-model` and reads it with `ancestral --model-file`.
 - **Site-specific GTR:** JSON with `format: "treetime-site-specific-gtr"`, fields for W (shared matrix), $\pi$ (per-site: `n_states x seq_len`), $\mu$ (per-site: `seq_len`). Secondary export: IQ-TREE `.sitefreq`. Approximately 2 MB JSON for 30K-site nucleotide alignment.
 
 **Sources:** `kb/proposals/model-serialization-scalar.md`, `kb/proposals/model-serialization-site-specific.md`, `kb/reports/auto-partitioning.md` S7.5
@@ -164,25 +166,14 @@ v1 uses the edge-proportional mode: all partitions of optimize and timetree shar
 | --- | --- | --- |
 | `PartitionFitch` | Per-node state sets | Parsimony reconstruction, compression |
 | `PartitionMarginalDense` | `Array2<f64>` (positions x states) per node and edge | Full probability matrices |
-| `PartitionMarginalSparse` | Variable positions only | Sparse marginal reconstruction |
+| `PartitionMarginalSparse` | Explicit variable sites and shared profiles | Sparse marginal reconstruction |
 | `PartitionMarginalDiscrete` | Discrete trait states | Mugration |
 
-`trait MarginalPasses` ([packages/treetime/src/partition/marginal/shared/update.rs#L10](../../packages/treetime/src/partition/marginal/shared/update.rs#L10)) holds the marginal passes that the dense, sparse and discrete partitions share. `DenseReconstruction` and `SparseReconstruction` ([packages/treetime/src/partition/marginal/reconstruction.rs](../../packages/treetime/src/partition/marginal/reconstruction.rs)) hold a partition with its GTR and its layout (alignment number and columns); `enum PartitionSet` holds the reconstructions of a run as one vector of either kind, without trait objects or locks.
+`trait MarginalPasses` ([packages/treetime/src/partition/marginal/shared/update.rs#L12](../../packages/treetime/src/partition/marginal/shared/update.rs#L12)) holds the marginal passes that the dense, sparse and discrete partitions share. `DenseReconstruction` and `SparseReconstruction` ([packages/treetime/src/partition/marginal/reconstruction.rs](../../packages/treetime/src/partition/marginal/reconstruction.rs)) hold a partition with its GTR and its layout (alignment number and columns); `enum PartitionSet` holds the reconstructions of a run as one vector of either kind, without trait objects or locks.
 
 **Sources:** `kb/decisions/partition-system-architecture.md`
 
-### 5.2 Existing branches
-
-| Branch                                     | Content                                       | Status                 |
-| ------------------------------------------ | --------------------------------------------- | ---------------------- |
-| `feat/abstract-partitions-enum`            | Partition abstraction via enum                | Historical, superseded |
-| `feat/abstract-partitions-trait-objs`      | Partition abstraction via trait objects       | Historical, superseded |
-
-## 6. Relationship to issue #2 (partition init duplication)
-
-The duplication in partition init code across four commands is a symptom. The four commands do not create duplicated identical partitions. They each create independent partitions with different models, different dense/sparse decisions, and different post-init handling. The real problem is that partition creation is entangled with command orchestration instead of being a configured, composable layer.
-
-The fix is not "extract shared init helper" but "implement partition configuration": commands receive configured partitions rather than constructing them inline. The partition entries implement this for sequence partitions:
+## 6. Sequence partition initialization
 
 1. `struct PartitionPlan` describes the partition to create (sites of one alignment and a model description)
 2. `fn build_partition_set()` and the ancestral reconstruction plan build the partitions from the plans
@@ -217,4 +208,4 @@ The fix is not "extract shared init helper" but "implement partition configurati
 
 ### Features
 
-- [representation](../features/representation.md) - automatic codon-position partitioning `[ ]`
+- [representation](../features/representation.md) - automatic codon-position partitioning `[x]`

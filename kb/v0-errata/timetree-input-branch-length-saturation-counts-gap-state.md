@@ -20,4 +20,4 @@ On long input branches, v0 overestimates `p0`, which underestimates the branch-l
 
 ## v1 status
 
-v1 computes `p0` over the states of its substitution model, which has four nucleotide states: JC69 without an alignment, the `--model` GTR with an alignment (`fn input_branch_model()` in [packages/treetime/src/timetree/inference/input_branch_length.rs](../../packages/treetime/src/timetree/inference/input_branch_length.rs)). The golden master of the input-mode likelihood captures v0 on the `nuc_nogap` alphabet, so the formula agrees with v0 and only the source of `Pi` differs.
+v1 computes `p0` over the states of its substitution model, which has four nucleotide states: the `--model` GTR, where `infer` means a fit to the alignment, or JC69 without an alignment (`fn input_branch_model()` in [packages/treetime/src/timetree/inference/input_branch_length.rs](../../packages/treetime/src/timetree/inference/input_branch_length.rs)). The golden master of the input-mode likelihood captures v0 on the `nuc_nogap` alphabet, so the formula agrees with v0 and only the source of `Pi` differs.

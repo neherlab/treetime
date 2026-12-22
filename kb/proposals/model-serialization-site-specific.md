@@ -11,7 +11,9 @@ Candidate option R5 in the [auto-partitioning report](../reports/auto-partitioni
 
 TreeTime v0 has no serialization for site-specific GTR. The scalar `GTR` class has a text-based `__str__`/`from_file` round-trip, but `GTR_site_specific` has no save or load methods.
 
-> **Status:** This proposal is not ready for implementation. Site-specific models have no production construction path, and the schema's scale normalization, invariant-safe loading, alphabet contract, and interoperability guarantees remain unapproved.
+Scalar models of v1 are already serialized: `--output-model` writes the JSON model document and `ancestral --model-file` reads it back ([kb/decisions/model-document-reuse.md](../decisions/model-document-reuse.md)). This proposal covers only the per-site parameters that the document has no fields for.
+
+> **Status:** This proposal is not ready for implementation. Site-specific models have no production construction path ([kb/issues/M-gtr-site-specific-model-not-implemented.md](../issues/M-gtr-site-specific-model-not-implemented.md)), and the schema's scale normalization, invariant-safe loading, alphabet contract, and interoperability guarantees remain unapproved.
 
 ## Prior art
 
@@ -84,21 +86,26 @@ Symmetrized rates from j->i (W_ij):
 
 ## Proposed format
 
-### Primary: JSON
+### Carrier of the per-site parameters
 
-JSON stores the full site-specific model with metadata. TreeTime v1 already has JSON helpers (`json_write_str`, `json_write_file`, `json_read_str`) and ndarray serde support (`array1_as_vec`, `array2_as_vec`).
+Two carriers are open. The model document already holds `pi`, `W` and the scalar `mu` of each partition, with `branch_length_unit`, `site_ranges` and share groups, and it rejects unknown keys, so per-site parameters need either new fields of that document or a second file:
+
+- C1. Per-site fields of the model document: one reader, one unit contract, one provenance. The per-site arrays make a document of a 30K-site alignment large, and every consumer of the document meets the new dimension
+- C2. A separate per-site file that the document points to: the document stays small and scalar readers stay unchanged. Two files can diverge, and the per-site file repeats the alphabet, the unit, and the site ranges
+
+### Per-site payload
+
+The arrays of a site-specific model, in either carrier. TreeTime v1 has JSON helpers (`json_write_str`, `json_write_file`, `json_read_str`) in [packages/treetime-utils/src/io/json.rs](../../packages/treetime-utils/src/io/json.rs).
 
 ```json
 {
-  "format": "treetime-site-specific-gtr",
-  "version": 1,
   "alphabet": ["A", "C", "G", "T"],
   "seq_len": 10000,
   "W": [[0, 1.2, 2.5, 0.8], ...],
   "pi": [[0.25, 0.30, ...], ...],
   "mu": [1.0, 0.5, 2.3, ...],
   "metadata": {
-    "source_alignment": "data/flu/h3n2/200/aln.fasta",
+    "source_alignment": "data/flu/h3n2/200/aln.fasta.xz",
     "source_tree": "data/flu/h3n2/200/tree.nwk",
     "inference_iterations": 15,
     "pseudocount": 1.0,
@@ -109,8 +116,6 @@ JSON stores the full site-specific model with metadata. TreeTime v1 already has 
 
 Fields:
 
-- `format`: format identifier for validation
-- `version`: schema version for forward compatibility
 - `alphabet`: state labels in column order
 - `seq_len`: alignment length (redundant with array dimensions, for validation)
 - `W`: shared exchangeability matrix (`n_states x n_states`, symmetric, zero diagonal)
@@ -129,45 +134,28 @@ For interoperability, export $\pi$ in IQ-TREE's format:
 
 This loses $\mu$, $W$, and metadata, but enables IQ-TREE to consume TreeTime's inferred profiles for ML tree search, and TreeTime to consume IQ-TREE's PMSF output.
 
-### Scalar GTR
-
-The same JSON format without per-site dimensions:
-
-```json
-{
-  "format": "treetime-gtr",
-  "version": 1,
-  "alphabet": ["A", "C", "G", "T"],
-  "W": [[0, 1.2, 2.5, 0.8], ...],
-  "pi": [0.25, 0.30, 0.20, 0.25],
-  "mu": 1.0
-}
-```
-
-Replaces v0's text-based `__str__`/`from_file` with a structured format that is parseable without fragile line-by-line string matching.
-
-## Design decisions
+## Design notes
 
 - JSON over binary (NPZ, HDF5): human-readable, debuggable, no additional dependencies. Per-site arrays for a 30K-site nucleotide alignment produce ~2 MB JSON (5 states x 30K sites x ~15 chars per float). Acceptable for TreeTime's typical dataset sizes
 - JSON over YAML/TOML: TreeTime already has JSON infrastructure. Arrays of arrays map naturally to JSON. YAML/TOML handle nested numeric arrays poorly
 - Separate `.sitefreq` export over embedding IQ-TREE format as primary: TreeTime needs $\mu$ and $W$ for its own reuse workflow. IQ-TREE's format is too limited as a primary format but valuable as an interoperability bridge
-- `format` and `version` fields: enable schema evolution and validation without relying on file extension
 
 ## Impact
 
 - Enables R5 (model serialization) from the auto-partitioning report
 - Enables the two-stage PMSF-like workflow (section 7.5 of the report)
 - Provides interoperability with IQ-TREE for site frequency profiles
-- Replaces v0's fragile text parsing with structured JSON
 
 ## Validation plan
 
 - Round-trip test: write a normalized model, reconstruct it through invariant-safe production constructors, and compare transition probabilities as well as fields
 - IQ-TREE interoperability test: validate against a pinned IQ-TREE version and compare parsed profiles, rather than relying on manual acceptance
-- Schema validation: reject files with wrong `format`, wrong `version`, mismatched dimensions
+- Schema validation: reject a file whose dimensions do not match the alignment and the alphabet of the run
 - Large dataset test: serialize and deserialize a 30K-site model, verify performance is acceptable
 
 ## Related
 
+- [kb/decisions/model-document-reuse.md](../decisions/model-document-reuse.md) - the model document of the scalar models, the candidate carrier C1
+- [kb/issues/M-gtr-site-specific-model-not-implemented.md](../issues/M-gtr-site-specific-model-not-implemented.md) - the model that this format would serialize
 - [Auto-partitioning report](../reports/auto-partitioning.md) - design recommendation R5
 - [Multi-partition config file proposal](config-file-multi-partition.md) - complementary I/O proposal

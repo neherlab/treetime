@@ -13,11 +13,12 @@ The server starts every run at once, and all runs share one pool of processing t
 - A configurable number of runs computing at once, with further started runs waiting in a queue, and a maximum number of waiting runs answered with HTTP 429 when full
 - The UI shows a waiting run as queued, with its position
 
-Open design questions: queue size, whether a waiting run can be cancelled like a running one, and whether the desktop app uses the same limit.
+> [!IMPORTANT]
+> **Decision required.** The limit and the queue size are not chosen, nor whether a waiting run can be cancelled like a running one, and whether the desktop app uses the same limit. Evidence: every run starts at once today, on the server and in the desktop app.
 
 ## Proposed implementation plan
 
-No code limits the number of computing runs. The open design questions above (queue size, cancel of a waiting run, desktop limit) stay open; the plan works for every answer:
+The plan works for every answer to the open choices above:
 
 1. Put the limit into the owner of run execution: a queueing `RunExecutor` in `packages/app-backend/src/bridge/` that wraps `ThreadExecutor`, holds started runs in a FIFO queue, and starts the next one when a run thread ends (the run thread signals its end on every outcome, panic included). Configure the limit and the queue size through the server settings
 2. Reject a start with HTTP 429 when the queue is full, through the existing error mapping of `packages/app-server`

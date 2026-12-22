@@ -79,12 +79,9 @@ profile(u, i)[a] = msg_to_parent(u, i)[a] * msg_to_child(u, i)[a] / normalizatio
 
 v1 code:
 
-- Backward pass: `process_node_backward()` in [`packages/treetime/src/partition/marginal_passes.rs`](../../../packages/treetime/src/partition/marginal_passes.rs)
-- Forward pass: `process_node_forward()` in the same file
-- The `update_marginal()` function in [`packages/treetime/src/ancestral/marginal.rs`](../../../packages/treetime/src/branch_lengths.rs) orchestrates both passes
-
-> [!WARNING]
-> **Needs review.** `process_node_backward()`, `update_marginal()`, and `softmax_with_log_norm()` no longer exist in `packages/treetime/src/`, and the files `partition/marginal_passes.rs`, `partition/marginal_helpers.rs`, and `ancestral/marginal.rs` are gone; the marginal passes now live under `packages/treetime/src/partition/marginal/` (`dense/`, `sparse/`, `shared/`)
+- Backward pass: `fn indexed_backward()` in [`packages/treetime/src/partition/marginal/shared/pass.rs`](../../../packages/treetime/src/partition/marginal/shared/pass.rs) (dense) and `fn process_backward_indexed()` in [`packages/treetime/src/partition/marginal/sparse/backward.rs`](../../../packages/treetime/src/partition/marginal/sparse/backward.rs) (sparse)
+- Forward pass: `fn indexed_forward()` in [`packages/treetime/src/partition/marginal/shared/pass.rs`](../../../packages/treetime/src/partition/marginal/shared/pass.rs) (dense) and `fn process_forward_indexed()` in [`packages/treetime/src/partition/marginal/sparse/forward.rs`](../../../packages/treetime/src/partition/marginal/sparse/forward.rs) (sparse)
+- `fn PartitionSet::marginal_update()` in [`packages/treetime/src/partition/set.rs`](../../../packages/treetime/src/partition/set.rs) runs both passes for each partition
 
 v0 code:
 
@@ -104,7 +101,7 @@ Each site likelihood is computed normally (it is a sum of s terms, not a product
 
 Within a single site, the conditional likelihood vector entries can also underflow for deep trees with many nodes. The remedy is **scaling**: multiply each node's conditional likelihood vector by a scaling factor to keep values in a representable range, then account for the scaling factors in the final log-likelihood. This technique was introduced by Felsenstein (1981) and is standard in all ML phylogenetic software.
 
-v1 code: The sparse representation in v1 uses log-space arithmetic with `logsumexp` normalization in [`packages/treetime/src/partition/marginal_helpers.rs`](../../../packages/treetime/src/partition/marginal_helpers.rs). The `softmax_with_log_norm()` function handles numerical stability for the backward and forward passes.
+v1 code: the sparse passes add log messages in `fn combine_messages()` ([`packages/treetime/src/partition/marginal/sparse/message.rs`](../../../packages/treetime/src/partition/marginal/sparse/message.rs)) and normalize the sum with `fn softmax_with_log_norm_inplace()` ([`packages/treetime-utils/src/array/softmax_with_log_norm.rs`](../../../packages/treetime-utils/src/array/softmax_with_log_norm.rs)), which returns the log of the norm. The dense backward pass uses the same function through `fn normalize_sites_from_log()` ([`packages/treetime/src/partition/marginal/shared/normalize.rs`](../../../packages/treetime/src/partition/marginal/shared/normalize.rs)).
 
 ### Sparse vs dense representation
 
@@ -112,7 +109,7 @@ TreeTime supports two representations of sequence data on the tree:
 
 **Dense**: stores the full probability vector at every position for every node. `O(n * L * s)` memory. Required when branches are long (many positions differ from the reference) or when the posterior profiles are needed for downstream analysis.
 
-**Sparse**: stores only positions that differ from a reference sequence. Invariant positions (same state across all taxa) carry no information for branch length optimization and can be skipped. `O(n * V * s)` memory, where V is the number of variable positions (V << L for closely related sequences like viral isolates).
+**Sparse**: stores a probability vector only for variable positions. The other positions are grouped by state: each group shares one probability vector and enters the likelihood with its number of positions. `O(n * V * s)` memory, where V is the number of variable positions (V << L for closely related sequences like viral isolates).
 
 v1 code:
 

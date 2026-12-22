@@ -1,4 +1,4 @@
-# Auspice trait reader contract is unverified after the tree I/O refactor
+# The Auspice reader drops a `confidence` that is not a map without a message
 
 The app back end reads Auspice JSON into the typed structs of [packages/treetime-io/src/auspice_types.rs](../../packages/treetime-io/src/auspice_types.rs). It reads only the Auspice output of a TreeTime run: `fn read_auspice()` and `fn RunOutputs::read_file()` load the file that the run wrote [packages/app-backend/src/results/outputs.rs#L20-L24](../../packages/app-backend/src/results/outputs.rs#L20-L24), [packages/app-backend/src/results/outputs.rs#L60-L65](../../packages/app-backend/src/results/outputs.rs#L60-L65). The consumers are `fn ResultTree::from_auspice()` and `fn result_colorings()` in [packages/app-backend/src/results/tree.rs](../../packages/app-backend/src/results/tree.rs) and the mugration summary in [packages/app-backend/src/results/mugration.rs](../../packages/app-backend/src/results/mugration.rs).
 
@@ -27,7 +27,7 @@ The reader has no stated contract for Auspice JSON that TreeTime did not write: 
 
 ## Proposed implementation plan
 
-`value` is a `String`, and `fn AuspiceTreeNodeAttr::state_confidence()` returns `Ok(None)` for a non-map `confidence`, at the cited lines. The plan stops at the open decision; one short plan per option:
+The plan stops at the open decision; one short plan per option:
 
 - **TreeTime outputs only**: in `fn state_confidence()`, return an error that names the JSON type for a present `confidence` that is not a map; keep `Ok(None)` only when the key is absent. Add a doc comment on the reader only if it feeds a schema (project comment rules). Tests in `packages/treetime-io/src/__tests__/`: rstest cases for absent, map, number, and string `confidence` with `assert_err!` messages (oracle: the stated contract).
 - **Foreign Auspice JSON**: read the shapes of `value`, `confidence`, and `entropy` from the Auspice v2 schema in `packages/app-output/src/__tests__/schemas/auspice/schema-export-v2.json`, change `value` to an enum of string and number, and type `confidence` (map for discrete, two-number interval for continuous) and `entropy`. Tests: whole-document reader tests on a small Auspice JSON written by Augur (oracle: the schema and the Augur output).

@@ -1,6 +1,6 @@
 # Regraft optimize stops with "Listed and paired sites exceed the subtree group count" on large alignments
 
-`treetime optimize --build-tree --tree-builder native-parsimony --no-indels --regraft-radius 2 --regraft-slack 1` stops with exit status 1 and
+`treetime optimize --build-tree --tree-builder native-parsimony --no-indels --regraft-radius 2 --regraft-slack 1` stopped with exit status 1 on the benchmark build and
 
 ```
 Error:
@@ -11,14 +11,16 @@ after the regraft rounds finish, in the final branch-length phase. The optimisat
 
 ## Cause
 
-`checked_sub` in `packages/treetime/src/partition/marginal/sparse/edge_profiles.rs:107` guards the pairing of fixed-state counts between an outside profile and a subtree profile: the count of a subtree group minus (`listed` + `paired`) underflows. The subtraction assumes that the sites listed for a group and the sites already paired through `taken` are disjoint subsets of that group's count. One of those assumptions fails on some trees; the companion guards at lines 83 and 110 cover the symmetric cases.
+`checked_sub` at [packages/treetime/src/partition/marginal/sparse/edge_profiles.rs#L105](../../packages/treetime/src/partition/marginal/sparse/edge_profiles.rs#L105) guards the pairing of fixed-state counts between an outside profile and a subtree profile: the count of a subtree group minus (`listed` + `paired`) underflows. The subtraction assumes that the sites listed for a group and the sites already paired through `taken` are disjoint subsets of that group's count. One of those assumptions fails on some trees; the companion guards at [edge_profiles.rs#L78](../../packages/treetime/src/partition/marginal/sparse/edge_profiles.rs#L78) and [edge_profiles.rs#L112](../../packages/treetime/src/partition/marginal/sparse/edge_profiles.rs#L112) cover the symmetric cases.
+
+The guard at line 105 reports `<listed> listed and <paired> paired sites exceed the <count> sites of state <state> in subtree group <index>` in place of the message above.
 
 ## Evidence
 
 - `data`: 20,000 SARS-CoV-2 genomes drawn at random from the good/mediocre-QC records of `https://data.nextstrain.org/files/ncov/open/` (2026-12-12), seed `20261218`
 - binary: `implicit-node-seqs-clean` at `2da9d25ce`, release build, 8 threads
 - `--seed 1` fails as above after 16:48; `--seed 2` on the same alignment completes in 19:00, so the failure depends on the tree and not on the alignment alone
-- not seen at 10,000 sequences or below, on either dataset of [kb/reports/2026-12-19-large-scale-tree-building-benchmark.md](../reports/2026-12-19-large-scale-tree-building-benchmark.md)
+- not seen at 10,000 sequences or below, on either the SARS-CoV-2 or the mpox dataset of the large-scale builder benchmark of 2026-12-19 (200,000 ncov and 13,112 mpox genomes, nested random prefixes down to 500 sequences)
 - run directory: `.out/bench-large/runs/ncov/20000/tt_spr_s1/`
 
 ## Impact

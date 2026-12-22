@@ -1,12 +1,12 @@
 # Uninformative root_state filtering in GTR inference
 
-This document describes an intentional deviation from v0 in the dense GTR inference path. v1 filters out alignment positions with uninformative marginal profiles when computing `root_state`, while v0 includes all positions regardless of signal content.
+This document describes an intentional deviation from v0 in GTR inference from marginal profiles. v1 filters out alignment positions with uninformative marginal profiles when computing `root_state`, while v0 includes all positions regardless of signal content.
 
-The change affects `root_state` computation in `MarginalData::count_transitions()` at `packages/treetime/src/partition/marginal_core.rs:243-254:`, gated by the `filter_uninformative_root` field (default `true` for the nucleotide dense path, set at `packages/treetime/src/partition/marginal_dense.rs:52:`). v0's equivalent code is at `packages/legacy/treetime/treetime/treeanc.py:1608-1613:`. Downstream, this affects equilibrium frequencies (pi), exchangeability matrix (W), and rate scalar (mu) in the GTR model.
+For dense partitions, `fn dense_root_state()` [packages/treetime/src/partition/marginal/shared/data.rs#L52-L74](../../packages/treetime/src/partition/marginal/shared/data.rs#L52-L74) computes `root_state`, gated by the field `filter_uninformative_root` (`true` for sequence partitions, [packages/treetime/src/partition/marginal/dense/partition.rs#L60](../../packages/treetime/src/partition/marginal/dense/partition.rs#L60)). Sparse partitions apply the same filter to every root profile (`fn add_root_profile()` in [packages/treetime/src/partition/marginal/sparse/transition_counts.rs](../../packages/treetime/src/partition/marginal/sparse/transition_counts.rs)). v0's equivalent code is at [packages/legacy/treetime/treetime/treeanc.py#L1608-L1613](../../packages/legacy/treetime/treetime/treeanc.py#L1608-L1613). Downstream, this affects equilibrium frequencies (pi), exchangeability matrix (W), and rate scalar (mu) in the GTR model.
 
 The mugration path carries the same field but defaults to `false` (exact v0 parity), exposing the filter via `--filter-uninformative-root` (see [mugration-root-state-filtering.md](mugration-root-state-filtering.md)).
 
-Datasets with gap-only columns are affected. Measured impact: lassa_L_50 showed ~29% shift in W matrix elements before the golden master capture script was updated to match v1's filtering. After updating the capture script, all seven real datasets pass at 1e-6 tolerance.
+Datasets with gap-only columns are affected. Measured impact: on `lassa_L_50`, the elements of W shift by about 29% against the unfiltered `root_state` of v0.
 
 ## Background: GTR model and equilibrium frequencies
 
@@ -23,7 +23,7 @@ Phylogenetic inference estimates these parameters from observed substitution pat
 2. Estimate time spent in each state (Ti vector)
 3. Use the root sequence composition as a prior on pi
 
-The iterative solver in both v0 (`packages/legacy/treetime/treetime/gtr.py:492-599:`) and v1 (`packages/treetime/src/gtr/infer_gtr/common.rs:97-158:`) updates pi according to this maximum-likelihood estimation formula:
+The iterative solver in both v0 ([packages/legacy/treetime/treetime/gtr.py#L492-L599](../../packages/legacy/treetime/treetime/gtr.py#L492-L599)) and v1 (`fn infer_gtr_group()` [packages/treetime/src/gtr/infer_gtr/common.rs#L27-L161](../../packages/treetime/src/gtr/infer_gtr/common.rs#L27-L161)) updates pi according to this maximum-likelihood estimation formula:
 
 ```
 pi[i] = (sum_j(nij[i,j]) + pc + root_state[i]) / (TINY + mu * sum_j(W[i,j]*Ti[j]) + sum(root_state) + pc)
@@ -51,7 +51,7 @@ When v0 counts gap-only columns, it assigns them all to state 0 (or whichever st
 
 ## v0: counts all positions
 
-v0 counts every position unconditionally at `packages/legacy/treetime/treetime/treeanc.py:1608-1613:`:
+v0 counts every position unconditionally at [packages/legacy/treetime/treetime/treeanc.py#L1608-L1613](../../packages/legacy/treetime/treetime/treeanc.py#L1608-L1613):
 
 ```python
 root_state = np.array([
@@ -60,7 +60,7 @@ root_state = np.array([
 ])
 ```
 
-The `cseq` property returns the argmax sequence computed by `prof2seq()` at `packages/legacy/treetime/treetime/seq_utils.py:271:`:
+The `cseq` property returns the argmax sequence computed by `prof2seq()` at [packages/legacy/treetime/treetime/seq_utils.py#L271-L272](../../packages/legacy/treetime/treetime/seq_utils.py#L271-L272):
 
 ```python
 idx = tmp_profile.argmax(axis=1)
@@ -71,18 +71,12 @@ NumPy's `argmax` returns the first index among ties, so gap-only columns contrib
 
 ## v1: skips uninformative positions
 
-v1 checks whether each profile row has a dominant state before counting, at `packages/treetime/src/gtr/infer_gtr/common.rs:158-166:`:
+v1 leaves out a position in two cases:
 
-```rust
-let uniform_threshold = 1.0 / n_states as f64 + 1e-10;
-for row in root_profile.rows() {
-    let max_val = row.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    if max_val > uniform_threshold {
-        let state = argmax_first(&row).ok_or_else(|| ...)?;
-        counts[state] += 1.0;
-    }
-}
-```
+- **No observation**: no leaf of the tree has a state at the position. `fn dense_root_state()` skips these positions by the observation coverage of the root (`root_no_data`), also with the filter off ([gtr-transition-counts-skip-subtrees-without-data.md](gtr-transition-counts-skip-subtrees-without-data.md))
+- **Uninformative profile**: the largest value of the profile row is at most `1/n + 1e-10` (`fn is_profile_informative()` [packages/treetime/src/gtr/infer_gtr/common.rs#L244-L247](../../packages/treetime/src/gtr/infer_gtr/common.rs#L244-L247)), for example because the observed states balance each other
+
+Every other position adds 1 to the count of its most likely state.
 
 For n=4, the threshold is `0.25 + 1e-10`. A gap-only column with `max = 0.25` fails the test and is excluded. An informative column (e.g., `[0.95, 0.02, 0.02, 0.01]`) has `max = 0.95 > 0.25 + 1e-10` and is included.
 
@@ -102,9 +96,9 @@ Both approaches produce valid GTR models. The difference is whether alignment ar
 
 ## Golden master tests
 
-The capture script at `packages/treetime/src/gtr/infer_gtr/__tests__/__fixtures__/gm_infer_gtr_dense_capture:` replicates v0's nij/Ti accumulation from `packages/legacy/treetime/treetime/treeanc.py:1556-1572:` but applies the same uninformative-position filter to root_state. It calls `GTR.infer()` at `packages/legacy/treetime/treetime/gtr.py:492-599:` directly rather than `tt.infer_gtr()`, which would include v0's unfiltered root_state computation.
+The capture script `packages/treetime/src/gtr/infer_gtr/__tests__/__fixtures__/gm_infer_gtr_dense_capture` replicates v0's nij/Ti accumulation from [packages/legacy/treetime/treetime/treeanc.py#L1556-L1572](../../packages/legacy/treetime/treetime/treeanc.py#L1556-L1572) without the edge sites that have no data below them, and applies both root rules of v1 to root_state. It calls `GTR.infer()` at [packages/legacy/treetime/treetime/gtr.py#L492-L599](../../packages/legacy/treetime/treetime/gtr.py#L492-L599) directly rather than `tt.infer_gtr()`, which would include v0's unfiltered root_state computation.
 
-Test cases in `packages/treetime/src/gtr/infer_gtr/__tests__/test_gm_infer_gtr_dense.rs:` compare v1 output against the modified capture. All seven real datasets pass at 1e-6 tolerance. The tolerance was widened from 1e-7 to accommodate BLAS drift on mpox_clade_ii_20 (~200k positions).
+Test cases in `packages/treetime/src/gtr/infer_gtr/__tests__/test_gm_infer_gtr_dense.rs` compare v1 output against the modified capture: the synthetic trees at 1e-8 and six real datasets at 1e-6. The case `mpox_clade_ii_20` is disabled because it is slow.
 
 Because the capture script applies v1's filter rather than capturing pure v0, this golden master validates v1 against a v1-derived expectation for `root_state`, not against v0. That oracle-integrity gap is tracked in [kb/issues/N-gtr-dense-golden-master-lacks-unfiltered-v0-case.md](../issues/N-gtr-dense-golden-master-lacks-unfiltered-v0-case.md).
 

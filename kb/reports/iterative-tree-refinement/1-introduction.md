@@ -79,7 +79,7 @@ TreeTime is a phylodynamic analysis tool used in the Nextstrain platform for rea
 
 TreeTime has three commands relevant to tree refinement:
 
-- `optimize`: branch length optimization. Takes a tree and alignment, refines branch lengths by maximum likelihood. Topology cleanup (pruning and polytomy resolution) should be integrated here but is not yet fully implemented.
+- `optimize`: branch length optimization. Takes a tree and alignment, refines branch lengths by maximum likelihood. Each iteration also collapses internal branches with an optimal length of zero and restructures polytomies by shared mutations and reversions (sparse representation only).
 - `prune`: standalone tree cleanup. Removes short branches, empty branches, or named nodes. Can merge sibling branches sharing mutations.
 - `timetree`: the main phylodynamic pipeline. Combines branch length optimization with molecular clock inference, polytomy resolution, coalescent modeling, and ancestral reconstruction in an iterative loop.
 
@@ -95,9 +95,8 @@ The remaining chapters explain each component of tree refinement:
 - [Chapter 7](7-polytomy-resolution.md): How polytomies are resolved
 - [Chapter 8](8-initial-estimation.md): How branch lengths are initialized before optimization
 - [Chapter 9](9-iteration-loop.md): How these components fit together in the iteration loop
-- [Chapter 10](10-status-and-recommendations.md): Current implementation status and recommendations
 
-Each chapter begins with an accessible introduction, then proceeds to mathematical detail, v0/v1 code references, and implementation advice.
+Each chapter begins with an accessible introduction, then proceeds to mathematical detail and v0/v1 code references.
 
 ## References
 

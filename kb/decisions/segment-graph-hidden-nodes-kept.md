@@ -4,7 +4,7 @@ A hidden node is a node with one child in every segment of a segment graph: a re
 
 **Type**: Scientific default of a new v1 input (documented limitation). Approved.
 
-Validation: [kb/reports/2026-11-15-segment-validation-timetree.md](../reports/2026-11-15-segment-validation-timetree.md) (section Hidden nodes), with `validation/segments.py`.
+Validation: `validation/segments.py`.
 
 ## Effect on results
 
@@ -32,8 +32,11 @@ Simulated reassortment graphs (CoalRe, `Tc = 10` years, 80 tips over 4 years, fo
 ## Mechanism
 
 - **No data on the hidden node**: each segment passes the hidden node with one child, so the likelihood of a segment depends only on the sum of the edges along its path from a parent to the child
-- **The edge below a hidden node is fitted at about zero**: the optimize step leaves 73 of 100 edges below hidden nodes shorter than 10^-8; the edges above them take the rest of the path. The input lengths are kept as the start (`InitialGuessMode::Auto`), so the zeros come from the optimizer. Why the optimizer ends at zero is unverified: no one traced it in the code
-- **Paths through hidden nodes stretch**: the time passes give each edge the likelihood of its path as a function of its own length, with the other edges at their fitted lengths. An edge at length zero gets a narrow likelihood at zero, which places the hidden node at its child. On paths through one hidden node, the inferred time span exceeds the fitted path length by 0.27 years on average, against 0.10 years for the same parent and child after contraction; paths through two or three hidden nodes stretch by 1 to 17 years. That the cut-off of these likelihoods at zero causes the stretch is unverified: the numbers show the stretch, and no one traced its cause in the code
+- **The edge below a hidden node is fitted at about zero**: in the simulation, 73 of 100 edges below hidden nodes were shorter than 10^-8 after optimization. In the current code, when each segment present has one parent and one child, `move_timeless_lengths()` moves the length of the single child edge to each parent edge, or that of the single parent edge to each child edge, unless the single edge has counted indels. The optimizer holds that edge at zero ([packages/treetime/src/optimize/dispatch.rs#L25-L42](../../packages/treetime/src/optimize/dispatch.rs#L25-L42))
+- **Paths through hidden nodes stretch**: the time passes give each edge the likelihood of its path as a function of its own length, with the other edges at their fitted lengths. An edge at length zero gets a narrow likelihood at zero, which places the hidden node at its child. On paths through one hidden node, the inferred time span exceeds the fitted path length by 0.27 years on average, against 0.10 years for the same parent and child after contraction; paths through two or three hidden nodes stretch by 1 to 17 years.
+
+> [!IMPORTANT]
+> **Investigation required.** Compare the path spans with and without the zero boundary in the time likelihoods to determine whether the boundary causes the stretch.
 
 ## Guidance to users
 

@@ -50,9 +50,9 @@ The final time inference and the final reconstruction use the models of the last
 
 ## Limitations
 
-- `fn ConvergenceMetrics::has_converged()` ([packages/treetime/src/timetree/convergence/metrics.rs](../../packages/treetime/src/timetree/convergence/metrics.rs)) reads only the change of the node times, so a model that changes in each round can make the loop run more rounds. On `data/flu/h3n2/200`, `data/ebola/362` and `data/dengue/2000` (codon positions), the model update changes neither the number of rounds nor whether the loop converges
+- `fn ConvergenceMetrics::has_converged()` ([packages/treetime/src/timetree/convergence/metrics.rs](../../packages/treetime/src/timetree/convergence/metrics.rs)) requires no resolved nodes and checks node-time movement (sequence changes if no movement can be measured), so a model that changes in each round can make the loop run more rounds. On `data/flu/h3n2/200`, `data/ebola/362` and `data/dengue/2000` (codon positions), the model update changes neither the number of rounds nor whether the loop converges
 - The search finds a local maximum on the plane, uphill from the rates of the previous round. Where saturation gives Σ_p ℓ_p several local maxima on the plane, it can miss the global one
-- The update takes most of the round time on datasets with several partitions ([kb/issues/N-timetree-model-update-dominates-the-round-time.md](../issues/N-timetree-model-update-dominates-the-round-time.md))
+- The update takes most of the round time on datasets with several partitions ([kb/issues/M-timetree-model-update-dominates-the-round-time.md](../issues/M-timetree-model-update-dominates-the-round-time.md))
 - On `data/dengue/2000` with codon positions, the rates alternate between the odd and the even rounds (noncoding about 1.0835 and 1.0870 in rounds 3 to 10), by less than the standard error of ln μ_p (0.020 for noncoding). That loop does not converge in 10 rounds with or without the model update
 
 ## Verification

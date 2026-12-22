@@ -18,7 +18,7 @@ kache 0.28 also recorded targets under `.build/` with the registry source of a d
 
 ## Evidence
 
-- kache 2.5.1, Thu 10 Dec 2026: after build, test, and lint runs in a clone and a worktree of it on omega, in the container and on the host, and after cross builds for `x86_64-unknown-linux-gnu`, `kache targets` printed "No tracked target directories" for each store. The same holds for container and host builds on delta
+- kache 2.5.1, Thu 10 Dec 2026: after build, test, and lint runs in a clone and a worktree of it on a build host, in the container and on the host, and after cross builds for `x86_64-unknown-linux-gnu`, `kache targets` printed "No tracked target directories" for each store. The same holds for container and host builds on a workstation
 - kache 0.28.1, earlier trial: `kache targets` showed two test targets recorded under the registry source of `tikv-jemalloc-sys`
 
 ## Resolution options

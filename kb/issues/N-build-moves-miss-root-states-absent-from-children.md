@@ -1,10 +1,10 @@
-# Tree-builder moves miss a root state that none of the children has
+# SPR scoring omits root states absent from the assigned child states
 
-The native builder represents the state of a subtree at a site by the state set of its children. A move that needs the subtree root to take a state that none of its children has is never found. matOptimize searches the full Fitch set of each node instead ([kb/proposals/native-parsimony-tree-builder.md](../proposals/native-parsimony-tree-builder.md), section "Open research questions").
+For an internal subtree, the native builder scores SPR placements with the plurality of the assigned child states at each site. A child can have other equally parsimonious states. The proposed comparison is with the full Fitch sets attributed to matOptimize ([kb/proposals/native-parsimony-tree-builder.md](../proposals/native-parsimony-tree-builder.md), section "Open research questions").
 
 ## Location
 
-`fn Mat.plurality_sets()`: [`packages/treetime/src/build/mat.rs#L263-L289`](../../packages/treetime/src/build/mat.rs#L263-L289), which builds the set of a site from the states of the children only, and the SPR in [`packages/treetime/src/build/spr.rs`](../../packages/treetime/src/build/spr.rs)
+`fn Mat.plurality_sets()`: [`packages/treetime/src/build/mat.rs#L258-L285`](../../packages/treetime/src/build/mat.rs#L258-L285), which builds the set of a site from the states of the children only, and the SPR in [`packages/treetime/src/build/spr.rs`](../../packages/treetime/src/build/spr.rs)
 
 > [!IMPORTANT]
-> **Investigation required.** Count how many improving moves the full Fitch set finds that the state sets miss, on `sc2/5100` and `lassa/L/500`, before changing the representation.
+> **Investigation required.** Verify the matOptimize comparison and count improving moves missed by the plurality of assigned states on `sc2/5100` and `lassa/L/500`, before changing the representation.

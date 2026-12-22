@@ -1,11 +1,9 @@
 # Timetree convergence is judged on node-time movement
 
-The timetree refinement loop converges when no node time moved more than
-`NODE_TIME_TOLERANCE_YEARS = 1e-2` during a round and no polytomy was resolved. The previous
-criterion, `n_diff == 0 && n_resolved == 0`, counted changes in the reconstructed ancestral
-sequences, which is not what the loop moves.
+The timetree refinement loop converges when the maximum node-time change is less than
+`NODE_TIME_TOLERANCE_YEARS = 1e-2` during a round and no polytomy was resolved.
 
-**Type**: New v1 criterion. v0's timetree loop uses `ndiff == 0 && n_resolved == 0`.
+**Type**: New v1 criterion. v0's timetree loop stops early when `ndiff == 0 and n_resolved == 0 and Tc != "skyline"` (see [treetime.py](../../packages/legacy/treetime/treetime/treetime.py#L374)).
 
 **v1 location**:
 [`ConvergenceMetrics::has_converged`](../../packages/treetime/src/timetree/convergence/metrics.rs),
@@ -47,7 +45,7 @@ solver can report:
   interpretable;
 - node times were quantized by the 300-point branch-length grid when this tolerance was set: movements came out as integer
   multiples of a per-dataset step, about 0.0026 y on `data/ebola/20` and about 0.016 y on
-  `data/mpox/clade-ii/1000`. On `rust` of 2026-10-24 that quantization is gone: on mpox (`tree_opt.nwk`,
+  `data/mpox/clade-ii/1000`. In a run on mpox without that quantization (`tree_opt.nwk`,
   `--clock-rate 5.7e-5 --keep-root --keep-polytomies --no-indels --max-iter 10`) the per-round
   `max_time_change` is 2.76, 1.73, 0.40, 0.115, 0.076, 0.029, 0.033, 0.0093, and the run converges in round 8.
 

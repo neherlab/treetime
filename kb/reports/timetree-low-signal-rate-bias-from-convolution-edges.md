@@ -2,8 +2,8 @@
 
 Date: 2026-10-21
 
-> [!WARNING]
-> **Needs review.** The convergence claim is reproduced: the rectangle sum converges at first order at hard grid ends and the trapezoid rule at second order ([kb/decisions/distribution-convolution-trapezoid-rule.md](../decisions/distribution-convolution-trapezoid-rule.md)). The numbers on 400 tips (the root log mass errors, the maximum of $\log Z$ at a quarter of the true rate, the MCMC maximum, and the final rates of the rate step) are not reproduced, and the MCMC used for them had a biased root move: [kb/issues/M-timetree-low-signal-rate-bias-claims-not-reproduced.md](../issues/M-timetree-low-signal-rate-bias-claims-not-reproduced.md).
+> [!IMPORTANT]
+> **Investigation required.** Reproduce the 400-tip measurements with a corrected root move. The convergence claim is reproduced: the rectangle sum converges at first order at hard grid ends and the trapezoid rule at second order ([kb/decisions/distribution-convolution-trapezoid-rule.md](../decisions/distribution-convolution-trapezoid-rule.md)). The numbers on 400 tips (the root log mass errors, the maximum of $\log Z$ at a quarter of the true rate, the MCMC maximum, and the final rates of the rate step) are not reproduced, and the MCMC used for them had a biased root move: [kb/issues/M-timetree-low-signal-rate-bias-claims-not-reproduced.md](../issues/M-timetree-low-signal-rate-bias-claims-not-reproduced.md).
 
 ## Problem
 
@@ -39,10 +39,9 @@ Ruled out along the way: the normalization of the mean-field prior (useful for c
 
 ## Remaining problems and options
 
-- **The rate step misses the maximum.** After the fix, the profile of $\log Z$ peaks near the true rate but has a flat top (within a few nats over a factor of 1.5). The three-probe parabola overshoots to the 2-fold bound in the first round, and the later interior window (±25%) then holds the rate away from the peak. Final rates in 7 replicates were 0.52–1.99 times the true rate, against 0.97–1.39 for the exact maximum. Following the slope every round oscillates instead. Options:
+- **The rate step misses the maximum.** After the fix, the profile of $\log Z$ peaks near the true rate but has a flat top (within a few nats over a factor of 1.5). With the fixed probe half-width of $\ln 1.25$ measured here, the three-probe parabola overshot to the 2-fold bound in the first round, and the later interior window (±25%) then held the rate away from the peak. Final rates in 7 replicates were 0.52–1.99 times the true rate, against 0.97–1.39 for the exact maximum. Following the slope every round oscillates instead. The current step halves the probe half-width after each interior maximum, down to 1/8 of the start, which removes most of the high-signal offset ([kb/decisions/timetree-clock-rate-by-marginal-likelihood.md](../decisions/timetree-clock-rate-by-marginal-likelihood.md#shrinking-probe-window), measurements in [kb/reports/timetree-rate-step-coordinate-and-guards.md](timetree-rate-step-coordinate-and-guards.md)). Options left for the flat top at low signal:
   - A least-squares quadratic fit over 5–7 probes spanning about ±60% in $\ln\mu$
   - A bounded 1D search on the profile, now that the profile no longer drifts
-  - Revisit the rate window, which was chosen while $\log Z$ was biased
 - **Residual few-nat noise in $\log Z$.** Other first-order steps may remain: coarsening of convolution results, mass-window cuts, soft-tail fits. Options:
   - Exact convolution of exponential edge segments ([M-distribution-convolution-drops-operand-tails.md](../issues/M-distribution-convolution-drops-operand-tails.md))
   - A grid spacing near a hard edge tied to the local decay scale

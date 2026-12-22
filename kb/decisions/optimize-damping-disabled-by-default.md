@@ -10,9 +10,9 @@ The outer loop of `treetime optimize` alternates marginal reconstruction and per
 
 ## Rationale
 
-Damping suppressed the 2-cycle of edges in series: two edges joined by a node without data enter the likelihood only through their sum, and optimizing them independently maps the sum $s$ to $2s^* - s$. v1 optimizes the sum of each such chain once per iteration ([optimize-series-edges-joint-sum.md](optimize-series-edges-joint-sum.md)), so the undamped loop reaches the optimal sum for fixed messages in one step. Damping then only slows convergence. `--damping` stays available for inputs where the undamped loop does not settle.
+Damping suppressed the 2-cycle of edges in series: two edges joined by a node without data enter the likelihood only through their sum, and optimizing them independently maps the sum $s$ to $2s^* - s$. v1 optimizes the sum of each such chain once per iteration ([optimize-series-edges-joint-sum.md](optimize-series-edges-joint-sum.md)), so one undamped step can reach the optimal sum for fixed messages when the held lengths do not exceed that sum. Damping then only slows convergence. `--damping` stays available for inputs where the undamped loop does not settle.
 
-With damping 0 the floor of 0.01 does not apply either. The loop keeps its protection against a non-monotone likelihood, which the sparse backend can produce: it stops on a converged, oscillating, or worsened likelihood and returns the branch lengths of the iteration with the highest likelihood.
+With damping 0 the floor of 0.01 does not apply either. The loop keeps its protection against a non-monotone likelihood, which the sparse backend can produce: it stops on a converged, oscillating, or worsened likelihood and returns the branch lengths of the fitted iteration with the highest likelihood on the retained topology.
 
 ## Evidence
 

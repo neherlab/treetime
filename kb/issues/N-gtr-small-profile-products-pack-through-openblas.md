@@ -1,6 +1,6 @@
 # Small profile products spend most of their BLAS time on OpenBLAS packing
 
-The dense passes multiply an L-by-s profile by an s-by-s matrix (s = 4 for nucleotides, 20 for amino acids). ndarray sends every matrix product with a dimension above 7 to `cblas_dgemm`, so these products run through the full OpenBLAS general matrix multiplication. OpenBLAS first copies ("packs") the profile into a work buffer, and for s = 4 this copy costs 2.5 to 3 times as much as the arithmetic.
+The dense passes multiply an L-by-s profile by an s-by-s matrix (s = 4 for nucleotides, 20 for amino acids). ndarray sends each BLAS-compatible `f64` matrix product with a dimension above 7 to `cblas_dgemm`, so these products run through the full OpenBLAS general matrix multiplication. OpenBLAS first copies ("packs") the profile into a work buffer, and on the two measured RSV runs this copy costs 2.5 to 3 times as much as the arithmetic.
 
 ## Measurement
 
@@ -18,8 +18,8 @@ Profiling build of `rust` `abad3947e`, on the build host (i9-10900K, OpenBLAS Ha
 
 ## Location
 
-- `const GEMM_BLAS_CUTOFF: usize = 7` in ndarray 0.17.2 (`src/linalg/impl_linalg.rs`): a product with any dimension above 7 goes to `cblas_dgemm`
-- The products: `fn GTR.evolve()` [packages/treetime/src/gtr/gtr.rs#L128](../../packages/treetime/src/gtr/gtr.rs#L128), `fn GTR.propagate_profile()` [packages/treetime/src/gtr/gtr.rs#L143](../../packages/treetime/src/gtr/gtr.rs#L143), `fn in_eigenbasis()` for profiles of several rows [packages/treetime/src/gtr/gtr.rs#L218-L219](../../packages/treetime/src/gtr/gtr.rs#L218-L219), and `fn get_coefficients()` [packages/treetime/src/partition/optimize/dense.rs#L5-L12](../../packages/treetime/src/partition/optimize/dense.rs#L5-L12)
+- `const GEMM_BLAS_CUTOFF: usize = 7` in ndarray 0.17.2 (`src/linalg/impl_linalg.rs`): a BLAS-compatible `f64` product with any dimension above 7 goes to `cblas_dgemm`
+- The products: `fn GTR.evolve()` [packages/treetime/src/gtr/gtr.rs#L135](../../packages/treetime/src/gtr/gtr.rs#L135), `fn GTR.propagate_profile()` [packages/treetime/src/gtr/gtr.rs#L150](../../packages/treetime/src/gtr/gtr.rs#L150), `fn in_eigenbasis()` for profiles of several rows [packages/treetime/src/gtr/gtr.rs#L239-L240](../../packages/treetime/src/gtr/gtr.rs#L239-L240), and `fn get_coefficients()` [packages/treetime/src/partition/optimize/dense.rs#L5-L12](../../packages/treetime/src/partition/optimize/dense.rs#L5-L12)
 - OpenBLAS (commit `de5d4914`) has a path without packing and without the buffer pool for small products (`M * N * K <= 1e6`), but only the SkylakeX-class AVX-512 kernels and the ARM SVE kernels enable it. The Haswell and Zen kernels use `kernel/generic/gemm_small_matrix_permit.c`, which always returns 0. The gain of a change therefore differs by CPU
 
 ## Fix direction
@@ -37,7 +37,10 @@ Compute products with a small s without OpenBLAS, so that no packing copy, buffe
 
 ## Proposed implementation plan
 
-The cited products are at the cited lines, and the workspace pins `ndarray = "=0.17.2"` with the `blas` feature. The measurements come from earlier runs and were not measured again on the current code. The plan stops at the open decision; one short plan per option:
+The workspace pins `ndarray = "=0.17.2"` with the `blas` feature.
+
+> [!IMPORTANT]
+> **Investigation required.** Measure the packing cost on the current build.
 
 1. Measure the baseline first: `just profile` (host, `dev/profile`) on the three runs of the table, at 1 and 20 threads, same host and quiet window.
 2. Per option, change only the four call sites (`fn GTR.evolve()`, `fn GTR.propagate_profile()`, `fn in_eigenbasis()`, `fn get_coefficients()`), through one shared helper in `treetime-utils` (for example `fn small_dot()`) so the choice has one owner:

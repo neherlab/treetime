@@ -6,11 +6,11 @@ Several locations substitute a default value for data that carries meaning, or c
 
 - [packages/treetime/src/optimize/topology/merge_shared_mutations.rs#L388](../../packages/treetime/src/optimize/topology/merge_shared_mutations.rs#L388): substitutions default to an empty slice (`map_or(empty_subs, ..)`) when the edge has no observation. An edge without an observation has no mutations, so this default is plausibly correct; a type that cannot be absent would make that explicit
 - [packages/treetime/src/timetree/optimization/relaxed_clock.rs#L33](../../packages/treetime/src/timetree/optimization/relaxed_clock.rs#L33): a missing branch length becomes 0.0. The denominator is `opt_len + one_mutation`, so no division by zero follows, but the edge silently enters the relaxed-clock fit as a zero-length branch
-- [packages/treetime/src/timetree/optimization/relaxed_clock.rs#L63](../../packages/treetime/src/timetree/optimization/relaxed_clock.rs#L63): missing coefficients default to zero
+- [packages/treetime/src/timetree/optimization/relaxed_clock.rs#L63](../../packages/treetime/src/timetree/optimization/relaxed_clock.rs#L63): missing coefficients default to zero, and a missing `gamma` of the parent defaults to 1.0 a few lines below. The postorder and preorder passes visit every node, so neither default is reached
 
 ## `branch_lengths[&edge_key].unwrap_or(one_mutation)` fallback
 
-[packages/treetime/src/timetree/inference/runner.rs#L347](../../packages/treetime/src/timetree/inference/runner.rs#L347): an edge without a branch length gets `one_mutation` (1 / total sites) when the Poisson branch-length distribution is built. A missing branch length can indicate a tree-loading error or an uninitialized edge, but the fallback silently assigns a plausible value.
+[packages/treetime/src/timetree/inference/runner.rs#L429](../../packages/treetime/src/timetree/inference/runner.rs#L429): an edge without a branch length gets `one_mutation` (1 / total sites) as the current length for the marginal branch likelihood grid. A missing branch length can indicate a tree-loading error or an uninitialized edge, but the fallback silently assigns a plausible value. `fn timetree_branch_lengths()` [packages/treetime/src/timetree/inference/runner.rs#L510](../../packages/treetime/src/timetree/inference/runner.rs#L510) uses 0.0 only if both the clock length and the input length are absent.
 
 ## `Composition::adjust_count` clamps negative counts
 

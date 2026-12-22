@@ -51,7 +51,7 @@ where n is the number of taxa and d is the distance matrix.
 
 NJ is guaranteed to recover the correct tree from additive distances (Studier and Keppler 1988). Atteson (1999) proved the **l-infinity safety radius**: NJ recovers the correct topology when the maximum entry-wise distance error is less than half the shortest edge length. This bound is tight -- no distance method can do better.
 
-NJ runs in O(n^3) time and is a natural fit for polytomy resolution because it starts from a star topology. Frederick Matsen proposed NJ-based resolution in [treetime issue #109](https://github.com/neherlab/treetime/issues/109) as an O(n^1.5) alternative. Not implemented in v0 or v1.
+NJ runs in O(n^3) time and is a natural fit for polytomy resolution because it starts from a star topology. Frederick Matsen proposed NJ-based resolution in [treetime issue #109](https://github.com/neherlab/treetime/issues/109) as an O(n^1.5) alternative. Neither v0 nor v1 resolves polytomies this way; v1 uses NJ only to build trees (`treetime build`).
 
 ## Strategy 2: v0 greedy likelihood-based merging
 
@@ -124,30 +124,32 @@ Before (A, B, C share G100T):      After merging:
 
 New branch length = JC69-corrected distance from `#shared_mutations / alignment_length`.
 
-The algorithm builds a mutation index mapping each (partition, mutation) to its carrier edges, finds candidate groups of k >= 2 siblings whose mutation sets share a non-empty intersection, selects a disjoint set of groups via greedy matching, and merges each group under one new internal node. Repeats until no siblings share mutations. Both substitutions and indels participate in sharing detection.
+The algorithm builds a mutation index mapping each (partition, mutation) to its carrier edges, finds candidate groups of k >= 2 siblings whose mutation sets share a non-empty intersection, selects a disjoint set of groups via greedy matching, and merges each group under one new internal node. Repeats until no siblings share mutations. A group of all children is not merged, because the node would keep a single child. Both substitutions and indels participate in sharing detection; `optimize --no-indels` leaves indels out.
 
-**Complexity:** O(n \* m) per round where n is the child count and m is the average number of mutations per edge.
+Inside the `optimize` loop, the step reads only Fitch substitutions that the marginal reconstruction also places on the edge, and it skips a group whose new edge an earlier iteration optimized to zero. The loop also moves a child that reverts a mutation of the parent edge above the node ([kb/decisions/optimize-polytomy-reversion-resolution.md](../../decisions/optimize-polytomy-reversion-resolution.md)).
 
-v0: no formal implementation. The design document describes "ad-hoc scripts" in nextstrain pipelines. See the [nextstrain ad-hoc scripts](#the-nextstrain-ad-hoc-scripts) section below for the script locations.
+**Complexity:** building the index takes O(n \* m) per round, where n is the child count and m is the average number of mutations per edge. Each candidate group then scans the index once.
+
+v0: no formal implementation. Nextstrain pipelines use [ad-hoc scripts](#the-nextstrain-ad-hoc-scripts).
 
 v1 code: `merge_shared_mutation_branches()` in [`packages/treetime/src/optimize/topology/merge_shared_mutations.rs`](../../../packages/treetime/src/optimize/topology/merge_shared_mutations.rs). Available as `--merge-shared-mutations` on the `prune` command and in the `optimize` topology-cleanup loop.
 
 ## Comparison
 
-| Aspect           | NJ                   | Greedy temporal          | Stochastic coalescent   | Shared-mutation           |
-| ---------------- | -------------------- | ------------------------ | ----------------------- | ------------------------- |
-| Input data       | Distance matrix      | Time distributions       | Mutation counts + times | Substitution + indel sets |
-| Criterion        | Minimize tree length | Maximize likelihood gain | Simulate coalescent     | Maximize shared mutations |
-| Complexity       | O(n^3)               | O(n^2)                   | O(n)                    | O(n^2 \* m)               |
-| Deterministic    | Yes                  | Yes                      | No                      | Yes                       |
-| Large polytomies | Good                 | Bad (caterpillar)        | Good                    | Acceptable                |
-| Requires time    | No                   | Yes                      | Yes                     | No                        |
-| In v0            | No                   | Yes (deprecated)         | Yes (recommended)       | No                        |
-| In v1            | No                   | Yes (timetree)           | No                      | Yes (prune only)          |
+| Aspect           | NJ                   | Greedy temporal          | Stochastic coalescent   | Shared-mutation                                           |
+| ---------------- | -------------------- | ------------------------ | ----------------------- | --------------------------------------------------------- |
+| Input data       | Distance matrix      | Time distributions       | Mutation counts + times | Substitution + indel sets                                 |
+| Criterion        | Minimize tree length | Maximize likelihood gain | Simulate coalescent     | Maximize shared mutations                                 |
+| Complexity       | O(n^3)               | O(n^2)                   | O(n)                    | Index in O(n \* m), then one index scan per candidate group |
+| Deterministic    | Yes                  | Yes                      | No                      | Yes                                                       |
+| Large polytomies | Good                 | Bad (caterpillar)        | Good                    | Acceptable                                                |
+| Requires time    | No                   | Yes                      | Yes                     | No                                                        |
+| In v0            | No                   | Yes (deprecated)         | Yes (recommended)       | No                                                        |
+| In v1            | No                   | No                       | Yes (`timetree`)        | Yes (`prune`, `optimize`)                                 |
 
 ## The star tree paradox
 
-Steel and Penny (2000) showed that ML always prefers a resolved tree over the true star tree given enough data. This means any ML-based resolution strategy must require a **minimum likelihood gain** (the resolution threshold) before accepting a merge. The default 0.05 in TreeTime is a heuristic balance between over-resolving and under-resolving.
+Steel and Penny (2000) showed that ML always prefers a resolved tree over the true star tree given enough data. This means any ML-based resolution strategy must require a **minimum likelihood gain** (the resolution threshold) before accepting a merge. The default 0.05 of v0's greedy method is a heuristic balance between over-resolving and under-resolving. The stochastic method has no threshold: it leaves a residual polytomy when the time window ends before all lineages merge.
 
 Lewis, Holder, and Holsinger (2005) showed Bayesian inference has the same bias. They proposed placing prior weight on polytomous topologies.
 

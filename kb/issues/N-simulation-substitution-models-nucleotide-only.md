@@ -1,8 +1,8 @@
 # Simulation substitution models support only nucleotides
 
-`treetime-simulation` builds substitution models over the 4 nucleotides only ([packages/treetime-simulation/src/substitution_model.rs#L28](../../packages/treetime-simulation/src/substitution_model.rs#L28)). It cannot simulate codon evolution, so no test can measure how well a codon model or codon decoding recovers known ancestral states.
+`treetime-simulation` builds substitution models over the 4 nucleotides only ([packages/treetime-simulation/src/substitution_model.rs#L28](../../packages/treetime-simulation/src/substitution_model.rs#L28)). It cannot simulate codon evolution, so tests using this simulator cannot measure how well a codon model or codon decoding recovers known ancestral states.
 
-The one published benchmark of codon against nucleotide ancestral states is a tie (98.4% against 98.3% per-site accuracy, section "Accuracy of ancestral states" of [kb/reports/codon-aware-ancestral-reconstruction.md](../reports/codon-aware-ancestral-reconstruction.md#accuracy-of-ancestral-states)), so a codon-model default needs a benchmark at viral divergence.
+A codon-model default needs a benchmark at viral divergence. [kb/reports/codon-aware-ancestral-reconstruction.md](../reports/codon-aware-ancestral-reconstruction.md#accuracy-of-ancestral-states) reports similar accuracy for nucleotide and codon models (98.4% and 98.3%, respectively) and leaves the unit of comparison open.
 
 ## Fix direction
 
@@ -22,7 +22,7 @@ Simulated codon frequencies at stationarity match the model's stationary distrib
 Tests:
 
 - Property test (`test_prop_substitution_model_normalized.rs`): for random n and random valid `pi`, `w`, the rate matrix rows sum to zero and the expected rate under `pi` is `mu`. Oracle: the GTR definition.
-- Statistical test (`test_stat_evolve.rs`, slow tier): codon frequencies at long branches match `pi`, and substitution counts per branch match `mu * t` within a stated false-fail rate. Oracle: stationarity and the Poisson count of a CTMC.
+- Statistical test (`test_stat_evolve.rs`): start sites at stationarity and check that codon frequencies remain at `pi` and the mean substitution count per site over duration `t` matches `mu * t` within a stated false-fail rate. The stationary mean exit rate is `mu`. Exit rates can vary by state, so the count need not be Poisson.
 - Unit test of the triplet expansion against the standard genetic code table.
 
 Validation: `just test-rs -E 'package(treetime-simulation)'`, `just lint-rs`, and the slow simulation tests on user request. The codon benchmark itself (proposal axis 15) is a separate step that uses this model.

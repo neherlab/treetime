@@ -1,15 +1,15 @@
 # Mugration column detection has no positional fallback
 
-v0's mugration falls back to header position when named column detection fails: [`columns[0]`](../../packages/legacy/treetime/treetime/wrappers.py#L847) for the taxon-name column and [`columns[1]`](../../packages/legacy/treetime/treetime/wrappers.py#L858) for the attribute column. v1 [`discrete_attrs_read()`](../../packages/treetime-io/src/discrete_states_csv.rs#L30-L48) hard-errors instead:
+v0's mugration falls back to header position when the option is omitted and no default name matches: [`columns[0]`](../../packages/legacy/treetime/treetime/wrappers.py#L847) for the taxon-name column and [`columns[1]`](../../packages/legacy/treetime/treetime/wrappers.py#L858) for the attribute column. v1 [`discrete_attrs_read()`](../../packages/treetime-io/src/discrete_states_csv.rs#L32-L53) hard-errors instead:
 
 ```rust
-let name_column_idx = get_col_name(&headers, name_candidates, name_column)?;
-let value_column_idx = get_col_name(&headers, &[], value_column)?;
+let name_column_idx = find_column(&written, name_rule)?;
+let value_column_idx = find_column(&written, value_rule)?;
 ```
 
-[`get_col_name()`](../../packages/treetime-io/src/csv.rs#L138) returns an error when no candidate matches. The value column is queried with an empty candidate list, so it errors unless a column name is given.
+[`find_column()`](../../packages/treetime-io/src/csv.rs#L146-L165) returns an error when no candidate matches. The value column is queried with an empty candidate list, so it errors unless a column name is given.
 
-The CLI never reaches that error for the value column: `--attribute` is a required argument, and argument validation rejects a run without it before the metadata file is read ([packages/app-commands/src/commands/mugration/args.rs#L38-L61](../../packages/app-commands/src/commands/mugration/args.rs#L38-L61)). A positional fallback for the attribute column therefore also means making `--attribute` optional.
+The CLI never passes an absent value column: `--attribute` is a required argument, and argument validation rejects a run without it before the metadata file is read ([packages/app-commands/src/commands/mugration/args.rs#L95-L105](../../packages/app-commands/src/commands/mugration/args.rs#L95-L105)). A positional fallback for the attribute column therefore also means making `--attribute` optional.
 
 ## Affected command
 

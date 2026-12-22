@@ -72,9 +72,9 @@ A branch length of 0.01 means approximately 1 [substitution](#substitution) per 
 
 ## Brent's Method
 
-A derivative-free 1D optimization algorithm combining bisection, secant, and inverse quadratic interpolation.
+A derivative-free 1D optimization algorithm combining golden-section search and parabolic interpolation.
 
-Guaranteed to converge within a bracket <a id="cite-2"></a>[Brent 1973](https://maths-people.anu.edu.au/~brent/pd/rpb011i.pdf) [[2](#ref-2)]. Used by v0 for [per-edge branch length optimization](#per-edge-optimization).
+Guaranteed to converge within a bracket <a id="cite-2"></a>[Brent 1973](https://maths-people.anu.edu.au/~brent/pd/rpb011i.pdf) [[2](#ref-2)]. Used by v0, and by default by v1, for [per-edge branch length optimization](#per-edge-optimization).
 
 ## Caterpillar Tree
 
@@ -128,7 +128,7 @@ The update formula:
 
 `bl = bl_new * (1 - f) + bl_old * f` where `f = max(d^(i+1), 0.01)`
 
-with damping factor `d` (default 0.75) and floor 0.01. Early iterations are conservative, later iterations aggressive but never fully undamped.
+with damping factor `d` (0.75 in v0, 0 by default in v1, which switches damping off) and the floor 0.01 of v1. Early iterations are conservative, later iterations aggressive.
 
 Analogous to under-relaxation in [SOR](#sor-successive-over-relaxation) <a id="cite-13"></a>[Sagulenko et al. 2018](https://doi.org/10.1093/ve/vex042) [[13](#ref-13)].
 
@@ -182,11 +182,11 @@ Characterizes when a [polytomy](#polytomy) is mathematically necessary <a id="ci
 
 ## Grid Search
 
-A fallback optimization method used when [Newton-Raphson](#newton-raphson) fails (second derivative non-negative).
+A fallback method that evaluates the likelihood at a grid of [branch length](#branch-length) values and picks the maximum.
 
-Evaluate the likelihood at a grid of [branch length](#branch-length) values and pick the maximum. v1 uses 100 logarithmically spaced points (`geomspace`) from `0.1/L` to `1.5 * current_bl + 1/L`.
+v1 runs it when the result of the per-edge optimizer has to be reconciled with zero: 100 logarithmically spaced points (`geomspace`) from `0.1/L` to `max(1.5 * current_bl + 1/L, 0.5)`.
 
-Guaranteed to find the global optimum within the grid, but slow compared to Newton-Raphson. Mitigates the risk of converging to a local optimum under multimodal likelihoods ([K2P](#k2p-kimura-2-parameter) and more complex models).
+Finds the best grid point, but is slow compared to [Newton-Raphson](#newton-raphson). Mitigates the risk of converging to a local optimum under multimodal likelihoods ([K2P](#k2p-kimura-2-parameter) and more complex models).
 
 ## GTR (General Time Reversible)
 
@@ -339,7 +339,7 @@ A root-finding/optimization method using first and second derivatives:
 
 For [branch length](#branch-length) optimization, the analytical derivatives of the log-likelihood are available via the [eigendecomposition](#eigendecomposition).
 
-Fast convergence near the optimum but can diverge if the second derivative is non-negative (the surface is not concave). Falls back to [grid search](#grid-search) in v1.
+Fast convergence near the optimum but can diverge if the second derivative is non-negative (the surface is not concave). v1 offers it as `--optimizer newton` and safeguards it with a bracket and bisection.
 
 ## NNI (Nearest Neighbor Interchange)
 
@@ -414,7 +414,7 @@ All [substitution models](#substitution-model) ([JC69](#jc69-jukes-cantor), [K2P
 
 In [polytomy](#polytomy) resolution, the minimum likelihood gain required to merge a pair of children.
 
-Default: 0.05 in both v0 and v1. Pairs below this threshold are left as part of the polytomy.
+Default: 0.05 in the greedy method of v0. Pairs below this threshold are left as part of the polytomy. v1 resolves polytomies stochastically and has no such threshold.
 
 ## Root
 

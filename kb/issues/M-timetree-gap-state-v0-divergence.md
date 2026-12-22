@@ -13,7 +13,7 @@ v0 timetree models the gap character `-` as a fifth nucleotide state for its def
 
 ## v1 behavior
 
-- The nucleotide alphabet puts the gap in the undetermined set together with the unknown character ([packages/treetime/src/alphabet/alphabet.rs#L116](../../packages/treetime/src/alphabet/alphabet.rs#L116)), and `enum AlphabetName` has no variant with a gap state ([packages/treetime/src/alphabet/alphabet.rs#L280-L285](../../packages/treetime/src/alphabet/alphabet.rs#L280-L285))
+- The nucleotide alphabet puts the gap in the undetermined set together with the unknown character ([packages/treetime/src/alphabet/alphabet.rs#L129](../../packages/treetime/src/alphabet/alphabet.rs#L129)), and `enum AlphabetName` has no variant with a gap state ([packages/treetime/src/alphabet/alphabet.rs#L314-L319](../../packages/treetime/src/alphabet/alphabet.rs#L314-L319))
 - Gaps are tracked as indel ranges outside the substitution model; [kb/decisions/ancestral-dense-gap-rule-observed-leaf-gaps.md](../decisions/ancestral-dense-gap-rule-observed-leaf-gaps.md) describes how internal nodes take their gap ranges from the leaves
 - `--gap-fill` only replaces gaps by the unknown character (`fn apply_gap_fill()` in [packages/treetime/src/seq/gap_fill.rs](../../packages/treetime/src/seq/gap_fill.rs)), so no option restores the v0 model
 

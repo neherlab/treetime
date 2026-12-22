@@ -27,7 +27,8 @@ So every spec at the root exists only for its log-likelihood term; none changes 
 
 **C. Merge specs with close profiles.** Merge specs whose profiles are within the tolerance of each other, with one log normalisation per merged spec. Bounds the number of specs by the profile resolution, not by the patterns, but still enumerates the patterns to build them.
 
-A is the recommended direction: it removes the enumeration, and its error is controlled by the same tolerance that decides whether a group is kept.
+> [!IMPORTANT]
+> **Investigation required.** Recheck the reported group counts and timings. For A, show how to identify groups that need separate profiles without enumerating all patterns. Bound the error in the log normalizations independently of the profile tolerance.
 
 ## Consequences
 

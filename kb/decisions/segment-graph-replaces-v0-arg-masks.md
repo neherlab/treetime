@@ -18,13 +18,13 @@ Consequences in v0:
 
 - **Merge by node name**: a name that occurs in several trees is one graph node, a parent-child pair that occurs in several trees is one edge, and the merge inserts the nodes that a segment only passes through ([kb/algo/graph.md](../algo/graph.md#merging-trees-by-name))
 - **Edge scopes**: each edge carries a set of segments, and each site has at most one parent at every node ([packages/treetime-graph/src/scope.rs](../../packages/treetime-graph/src/scope.rs))
-- **Exact reconstruction per segment**: the Fitch and marginal passes send each site only along the edges that carry it, so every site sees its own tree, and each segment gives the same sequences, mutations and log-likelihood as a run on its own tree, also with several partitions per segment ([`packages/treetime/src/ancestral/__tests__/test_pipeline_segment_graph.rs`](../../packages/treetime/src/ancestral/__tests__/test_pipeline_segment_graph.rs))
+- **Exact reconstruction per segment**: the Fitch and marginal passes send each site only along the edges that carry it, so every site sees its own tree, and each segment gives the same sequences, mutations and log-likelihood as a separate run on the tree induced by its scope, with the same branch lengths and model parameters, also with several partitions per segment ([`packages/treetime/src/ancestral/__tests__/test_pipeline_segment_graph.rs`](../../packages/treetime/src/ancestral/__tests__/test_pipeline_segment_graph.rs))
 - **Shared parameters**: an edge that several segments carry has one length, fitted to all of them, and a node has one date for all segments ([timetree-segment-graph-loopy-message-passing.md](timetree-segment-graph-loopy-message-passing.md))
 
 ## Consequences
 
-- **Oracles**: tests compare each segment with a run on its own tree, and dates with the truth of simulated graphs ([kb/reports/2026-11-15-segment-validation-timetree.md](../reports/2026-11-15-segment-validation-timetree.md)), not with v0
-- **Input**: named segment trees, one per segment, in place of two trees and an MCC file. Turning TreeKnit output into named trees is open ([kb/reports/2026-11-15-treeknit-output-to-named-segment-trees.md](../reports/2026-11-15-treeknit-output-to-named-segment-trees.md))
+- **Oracles**: tests compare each segment with a run on its own tree, and `validation/segments.py` compares dates with the truth of simulated graphs, not with v0
+- **Input**: named segment trees, one per segment, in place of two trees and an MCC file. TreeKnit output needs conversion to shared node names with the Python prototype ([kb/issues/M-io-treeknit-output-reaches-segment-graphs-only-through-a-python-prototype.md](../issues/M-io-treeknit-output-reaches-segment-graphs-only-through-a-python-prototype.md))
 - **Command**: the v0 command line `treetime arg` stops with a message that names `treetime timetree --segment-trees --segment-alignments --clock-rate` ([packages/app-cli/src/cli/v0_args.rs](../../packages/app-cli/src/cli/v0_args.rs))
 
 Design and alternatives: [kb/proposals/edge-scoped-inheritance.md](../proposals/edge-scoped-inheritance.md).

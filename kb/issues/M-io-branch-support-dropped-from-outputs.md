@@ -38,7 +38,7 @@ The input trees of `data/ebola/362` and `data/flu/h3n2/{20,200,500}` carry suppo
 
 ## Current state in v1
 
-- **Parsing**: `fn graph_from_newick()` ([packages/treetime-io/src/nwk.rs](../../packages/treetime-io/src/nwk.rs)) discards the support value of each node. An internal node whose label was a support value has no name, so `NodeNames::from_input()` gives it a `NODE_` name, as v0 does
+- **Parsing**: `fn graph_from_newick()` ([packages/treetime-io/src/nwk.rs](../../packages/treetime-io/src/nwk.rs)) discards the support values that `util-newick` stores on each edge (`fn NewickEdgeData::support()`). An internal node whose label was a support value has no name, so `NodeNames::from_input()` gives it a `NODE_` name, as v0 does
 - **Outputs**: no output writes support: no Auspice `confidence` node attribute or coloring, no `confidence` field in augur node data, no labels or comments in Newick and Nexus
 - **Computation**: no step of the core reads support values. They do not affect any inferred value
 
@@ -48,7 +48,7 @@ The input trees of `data/ebola/362` and `data/flu/h3n2/{20,200,500}` carry suppo
 
 - **Reading**: Biopython stores the value as `clade.confidence`. No v0 computation reads it
 - **Tree files**: the export of `ancestral`, `timetree` and `arg` sets `n.confidence = None` before it writes Newick and Nexus ([packages/legacy/treetime/treetime/CLI_io.py#L160](../../packages/legacy/treetime/treetime/CLI_io.py#L160)), and `mugration` does the same ([packages/legacy/treetime/treetime/wrappers.py#L897](../../packages/legacy/treetime/treetime/wrappers.py#L897)). Only `clock` writes the values, fused into the node names and on the wrong splits after a reroot ([kb/v0-errata/clock-newick-support-fused-into-node-names.md](../v0-errata/clock-newick-support-fused-into-node-names.md))
-- **Auspice JSON**: v0 writes a mutation-based substitute under `node_attrs.confidence`, with the coloring `{'title': 'Branch Support', 'type': 'continuous', 'key': 'confidence'}` ([packages/legacy/treetime/treetime/CLI_io.py#L300](../../packages/legacy/treetime/treetime/CLI_io.py#L300), [packages/legacy/treetime/treetime/CLI_io.py#L318-L327](../../packages/legacy/treetime/treetime/CLI_io.py#L318-L327)). For an internal node whose branch carries $m$ substitutions to `A`, `C`, `G` or `T`,
+- **Auspice JSON**: v0 writes a mutation-based substitute under `node_attrs.confidence`, with the coloring `{'title': 'Branch Support', 'type': 'continuous', 'key': 'confidence'}` ([packages/legacy/treetime/treetime/CLI_io.py#L300](../../packages/legacy/treetime/treetime/CLI_io.py#L300), [packages/legacy/treetime/treetime/CLI_io.py#L319-L327](../../packages/legacy/treetime/treetime/CLI_io.py#L319-L327)). For an internal node whose branch carries $m$ substitutions to `A`, `C`, `G` or `T`,
 
   $$c = 1 - e^{-m}$$
 
@@ -73,13 +73,13 @@ Auspice offers a node attribute in its Color By menu only when `meta.colorings` 
 
 ## Problems to solve before writing support again
 
-- **Placement**: a support value belongs to a split, but the runs edit the topology. `clock` and `timetree` reroot by default and `optimize` reroots with `--reroot`; a reroot inverts the edges between the old and the new root, splits the branch that holds the new root, and removes the old root when it is left with one child (`fn apply_reroot_topology()`, `fn split_edge()`, `fn remove_node_if_trivial()` in [packages/treetime-graph/src/reroot.rs](../../packages/treetime-graph/src/reroot.rs)). `optimize` and `prune` collapse branches, `prune` removes leaves ([packages/treetime/src/prune/prune.rs](../../packages/treetime/src/prune/prune.rs)), and `timetree` resolves polytomies ([packages/treetime/src/timetree/optimization/polytomy/apply.rs](../../packages/treetime/src/timetree/optimization/polytomy/apply.rs)). Values keyed by node, as the Newick reader produces them, end up on the wrong splits:
+- **Placement**: a support value belongs to a split, but the runs edit the topology. `clock` and `timetree` reroot by default and `optimize` reroots with `--reroot`; a reroot inverts the edges between the old and the new root, splits the branch that holds the new root, and removes the old root when it is left with one child (`fn apply_reroot_topology()`, `fn split_edge()`, `fn remove_node_if_trivial()` in [packages/treetime-graph/src/reroot.rs](../../packages/treetime-graph/src/reroot.rs)). `optimize` and `prune` collapse branches, `prune` removes leaves ([packages/treetime/src/prune/prune.rs](../../packages/treetime/src/prune/prune.rs)), and `timetree` resolves polytomies ([packages/treetime/src/timetree/optimization/polytomy/apply.rs](../../packages/treetime/src/timetree/optimization/polytomy/apply.rs)). Values keyed by node end up on the wrong splits:
   - Example: the input root has children `A`, `B` and `X = (C, (D, E)70)80`. After a reroot on the branch to `E`, the node above `{A, B, C}` would show 80, although 80 was measured for `{A, B}` against `{C, D, E}`; its correct value is 70, and the node above `{A, B}` would show nothing instead of 80
   - Measured: with values keyed by node, `treetime optimize --reroot=min-dev` on `data/flu/h3n2/20` places 7 of 14 values on the wrong split, each moved one step along the reroot path
 - **Meaning of the Auspice `confidence` attribute**: v0 writes the mutation-based value, augur writes the input support. v1 must choose what the key holds and whether both values are written
 - **Visibility in Auspice**: every written support value needs a `meta.colorings` entry
 - **Chained runs**: v1 Newick and Nexus outputs carry no support, so a run that reads the tree of an earlier run never sees the input values. `data/ebola/362/pipeline-nextstrain.yaml` passes the Newick output of `timetree` to `ancestral` and `mugration`
-- **Label traps**: combined labels such as `80.5/95` become node names, and `inf` or `nan` labels are read as support
+- **Several values per branch**: the Newick reader gives a list of values for a combined label such as `80.5/95`, and an Auspice attribute holds one value
 
 ## Decided placement rules
 
@@ -119,10 +119,10 @@ Support is stored per edge: the Newick parse keys each value by the edge above i
 > [!IMPORTANT]
 > **Decision required.** v0 writes no support in its tree files (except the defective `clock` output), and v1 names every internal node. Options: keep writing none; write support as a comment in the annotated styles (`[&support=0.95]` with `--newick-annotations beast`); or write the value as the label of internal nodes that had no name in the input, which conflicts with the `NODE_` names that the other outputs use to join on internal nodes.
 
-### Label parsing
+### Combined labels
 
 > [!IMPORTANT]
-> **Decision required.** Whether to split combined IQ-TREE labels into several values or keep them as names, and whether `inf` and `nan` labels should be read as names instead of support.
+> **Decision required.** Which value of a combined IQ-TREE label such as `80.5/95` the outputs carry: the first, all under separate keys, or none. The label does not name the methods.
 
 ## Validation
 

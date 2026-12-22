@@ -1,15 +1,15 @@
 # Seed handling: one seed per run, only on commands with a random step
 
-v1 accepts `--seed` only on the commands that draw random numbers, `ancestral` and `timetree`. A run resolves one seed in the command layer and passes it to every random step. Without `--seed`, the command draws a seed and logs it whenever the run has a random step, so any run can be reproduced from its log.
+v1 accepts `--seed` only on the commands that can draw random numbers: `timetree`, `ancestral`, `homoplasy`, `optimize`, and `build`. A run resolves one seed in the command layer and passes it to every random step. Without `--seed`, the command draws a seed and logs it whenever the run has a random step, so any run can be reproduced from its log.
 
 ## What v0 does
 
-v0 adds `--rng-seed` to every subcommand parser in `packages/legacy/treetime/treetime/argument_parser.py` (for example `mugration` at [L402](../../packages/legacy/treetime/treetime/argument_parser.py#L402) and `clock` at [L443](../../packages/legacy/treetime/treetime/argument_parser.py#L443)) and passes the value to the NumPy generator of each `TreeAnc` instance. Without a seed, the generator is seeded from entropy and the seed is not reported. v0 draws random numbers for polytomy resolution (`packages/legacy/treetime/treetime/treetime.py`), profile sampling (`prof2seq()` in `packages/legacy/treetime/treetime/seq_utils.py`), sequence simulation, random GTR models, and the Fitch root tie-break (`packages/legacy/treetime/treetime/treeanc.py`).
+v0 adds `--rng-seed` to every analysis parser in `packages/legacy/treetime/treetime/argument_parser.py` (for example `mugration` at [L402](../../packages/legacy/treetime/treetime/argument_parser.py#L402) and `clock` at [L443](../../packages/legacy/treetime/treetime/argument_parser.py#L443)) and passes the value to the NumPy generator of each `TreeAnc` instance. Without a seed, the generator is seeded from entropy and the seed is not reported. v0 draws random numbers for polytomy resolution (`packages/legacy/treetime/treetime/treetime.py`), profile sampling (`prof2seq()` in `packages/legacy/treetime/treetime/seq_utils.py`), sequence simulation, random GTR models, and the Fitch root tie-break (`packages/legacy/treetime/treetime/treeanc.py`).
 
 ## What v1 does
 
-- The random steps of v1 are profile sampling in `ancestral` (`--sample-from-profile=root|all`) and polytomy resolution in `timetree` (on by default, off with `--keep-polytomies`). The Fitch root tie-break is deterministic ([ancestral-fitch-deterministic-root-state.md](ancestral-fitch-deterministic-root-state.md)), so `clock` and `mugration` have no random step and do not accept `--seed`
-- `struct SeedArgs` in `packages/app-commands/src/commands/shared/seed.rs` owns the flag. `SeedArgs::resolve()` returns the given seed or draws one, and logs `<step> is stochastic; seed <seed> (pass --seed to reproduce this run)` when the run has a random step
+- The random steps of v1 are the tree build (`build`, and `--build-tree` of `timetree`, `ancestral`, `homoplasy`, and `optimize`), profile sampling in `ancestral` and `homoplasy` (`--sample-from-profile=root|all`), and polytomy resolution in `timetree` (on by default, off with `--keep-polytomies`). `clock`, `mugration`, and `prune` have no random step and do not accept `--seed`. The Fitch root tie-break is deterministic ([ancestral-fitch-deterministic-root-state.md](ancestral-fitch-deterministic-root-state.md))
+- `struct SeedArgs` in `packages/app-commands/src/commands/shared/seed.rs` owns the flag. `SeedArgs::resolve()` returns the given seed or draws one, and logs `<steps> is stochastic; seed <seed> (pass --seed to reproduce this run)` (`are` for several steps) when the run has a random step
 - The core takes a plain `u64` seed (`AncestralParams`, `AaParams`, `TimetreeParams`), and `get_random_number_generator()` in `packages/treetime-utils/src/sync/random.rs` takes a `u64`, so no core path reads entropy
 - The generator is Xoshiro256++ (`rand::rngs::Xoshiro256PlusPlus`), seeded from the `u64` through SplitMix64
 - In `ancestral`, the nucleotide and amino-acid reconstructions of one run share the resolved seed. Each reconstruction starts its own generator from that seed, so `--seed=N` reproduces both
@@ -31,7 +31,7 @@ One v0 random step is not ported yet and must follow this rule when it is: root 
 
 - A seed that no random step reads gives the user a false promise of reproducibility
 - Drawing one seed per run and logging it makes an unseeded stochastic run reproducible after the fact, which v0 does not offer
-- The CLI reads the v0 spelling `--rng-seed` as `--seed` in `timetree`, `ancestral` and `homoplasy`, and drops it with its value in `clock` and `mugration`, where no random step reads a seed
+- The CLI reads the v0 spelling `--rng-seed` as `--seed` in the five commands that accept it, and drops it with its value in `clock` and `mugration`, where no random step reads a seed
 - Xoshiro256++ fits scientific use: it passes the BigCrush and PractRand statistical test suites, its authors recommend it for simulation, and SplitMix64 seeding is the seeding they recommend ([Blackman and Vigna 2021](https://doi.org/10.1145/3460772)). It is fast, holds 32 bytes of state, can be copied, and gives the same numbers for a seed on every platform, WebAssembly included. `rand` ships it without a feature or an extra crate, and its output is fixed by the algorithm, so it does not change with `rand` releases the way `StdRng` may. A cryptographic generator such as ChaCha12 adds cost and gives unpredictability, which a scientific run does not need.
 
 ## Consequences

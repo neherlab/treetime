@@ -2,7 +2,7 @@
 
 Date: 2026-10-23
 
-With a coalescent prior and an estimated rate, each refinement round moves the clock rate toward the maximum of the log marginal likelihood of the node times ($\log Z$, `log_lh_time`), with a parabola through $\log Z$ at the rate and at the rate divided and multiplied by 1.25 ([kb/decisions/timetree-clock-rate-by-marginal-likelihood.md](../decisions/timetree-clock-rate-by-marginal-likelihood.md)). The parabola is fitted in log rate, and three guards bound the step: the target is capped at a factor 2, from the second round only a maximum between the probes counts (`RateWindow::InteriorMaximum`), and the rate moves 2/3 of the way to the target. The guards were chosen while $\log Z$ carried a first-order convolution error that tilted it toward slow rates ([kb/reports/timetree-low-signal-rate-bias-from-convolution-edges.md](timetree-low-signal-rate-bias-from-convolution-edges.md)). This report asks whether the guards are still needed now that the trapezoid rule removed that error, and whether a parabola in another coordinate of the rate fits $\log Z$ better.
+In the fixed-window baseline of this study, with a coalescent prior and an estimated rate, each refinement round moves the clock rate toward the maximum of the log marginal likelihood of the node times ($\log Z$, `log_lh_time`), with a parabola through $\log Z$ at the rate and at the rate divided and multiplied by 1.25 ([kb/decisions/timetree-clock-rate-by-marginal-likelihood.md](../decisions/timetree-clock-rate-by-marginal-likelihood.md)). The parabola is fitted in log rate, and three guards bound the step: the target is capped at a factor 2, from the second round only a maximum between the probes counts, and the rate moves 2/3 of the way to the target. The guards were chosen while $\log Z$ carried a first-order convolution error that tilted it toward slow rates ([kb/reports/timetree-low-signal-rate-bias-from-convolution-edges.md](timetree-low-signal-rate-bias-from-convolution-edges.md)). This report asks whether the guards are still needed now that the trapezoid rule removed that error, and whether a parabola in another coordinate of the rate fits $\log Z$ better.
 
 ## Summary
 
@@ -25,7 +25,7 @@ For one Poisson term $k \ln\lambda - \lambda$ in the coordinate $\phi = \lambda^
 
 ## Profiles of log Z
 
-Profiles from the ignored test `research_rate_profile_shape` (branch `research/rate-step`): validation layout (10 tips at each of $\tau = 0, 0.1, \ldots, 3.9$, constant $T_c = 10$, random GTR), 5 seeds per $(L, \mu)$, $\log Z$ at $x = \ln(\text{rate}/\mu) \in [-1.6, 1.6]$ in steps of 0.1, under the coalescent prior frozen at the true node times with the branch likelihoods at the true rate (`FrozenRateState`). Analysis: `test_scripts/timetree_rate_step_shape.py` (branch `research/rate-step`). Medians over seeds:
+Profiles from the research build: validation layout (10 tips at each of $\tau = 0, 0.1, \ldots, 3.9$, constant $T_c = 10$, random GTR), 5 seeds per $(L, \mu)$, $\log Z$ at $x = \ln(\text{rate}/\mu) \in [-1.6, 1.6]$ in steps of 0.1, under the coalescent prior frozen at the true node times with the branch likelihoods at the true rate (`FrozenRateState`). Medians over seeds:
 
 | $L$ | $\mu$ | $x^*$ | $f''$ in $x$ | std. $f'''$: rate | sqrt | cbrt | log |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -57,13 +57,13 @@ At $L=10^3$, $\mu=3\cdot10^{-4}$, second differences of $\log Z$ at spacing 0.1 
 
 ## Validation runs
 
-Timetree `core` set, 10 tips per sample time, clean data, the four variants with a coalescent prior and an estimated rate (`{keep,reroot}-{opt,skyline}-est`), 240 sets each, 960 runs per row; research build of branch `research/rate-step` at `0c2fe5ab5`. The base row reproduces the runs of the unmodified build exactly. "No window": `RateWindow::FollowSlope` in every round, with the 2-fold cap. Analysis: `test_scripts/timetree_rate_step_compare.py` (branch `research/rate-step`).
+Timetree `core` set, 10 tips per sample time, clean data, the four variants with a coalescent prior and an estimated rate (`{keep,reroot}-{opt,skyline}-est`), 240 sets each, 960 runs per row; research build of branch `research/rate-step` at `0c2fe5ab5`. The base row reproduces the runs of the unmodified build exactly. "No window": follow the slope in every round, with the 2-fold cap.
 
 Median $\lvert\ln(\text{rate}/\mu)\rvert$:
 
 | step | $10^3$, $3\cdot10^{-4}$ | $10^3$, $10^{-3}$ | $10^3$, $3\cdot10^{-3}$ | $10^3$, $10^{-2}$ | $10^4$, $3\cdot10^{-4}$ | $10^4$, $10^{-3}$ | $10^4$, $3\cdot10^{-3}$ | $10^4$, $10^{-2}$ | all |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| log, window, 2/3 (current) | 0.302 | 0.088 | 0.041 | 0.032 | 0.049 | 0.024 | 0.016 | 0.012 | 0.033 |
+| log, window, 2/3 (baseline) | 0.302 | 0.088 | 0.041 | 0.032 | 0.049 | 0.024 | 0.016 | 0.012 | 0.033 |
 | log, no window, 2/3 | 0.250 | 0.075 | 0.041 | 0.032 | 0.048 | 0.024 | 0.016 | 0.012 | 0.032 |
 | sqrt, no window, 2/3 | 0.253 | 0.077 | 0.034 | 0.029 | 0.049 | 0.024 | 0.012 | 0.007 | 0.029 |
 | cbrt, no window, 2/3 | 0.245 | 0.076 | 0.036 | 0.031 | 0.048 | 0.023 | 0.013 | 0.008 | 0.030 |
@@ -73,7 +73,7 @@ Mean signed $\ln(\text{rate}/\mu)$ at high signal (standard error 0.001 to 0.002
 
 | step | $10^4$, $10^{-3}$ | $10^4$, $3\cdot10^{-3}$ | $10^4$, $10^{-2}$ |
 | --- | --- | --- | --- |
-| log, window, 2/3 (current) | -0.0051 | -0.0112 | -0.0129 |
+| log, window, 2/3 (baseline) | -0.0051 | -0.0112 | -0.0129 |
 | log, no window, 2/3 | -0.0051 | -0.0112 | -0.0129 |
 | sqrt, no window, 2/3 | +0.0021 | -0.0014 | -0.0032 |
 | cbrt, no window, 2/3 | -0.0003 | -0.0046 | -0.0064 |
@@ -83,9 +83,9 @@ The cube root removes about 0.0065 of the bias, close to the predicted $h^2/6 = 
 
 Other measures, all 960 runs per row:
 
-| step | sets with smaller / larger rate error than current | within 10% of $\mu$ at $10^3$, $3\cdot10^{-3}$ | beyond 2-fold at $10^3$, $3\cdot10^{-4}$ | median date RMSE (years) | median root error (years) |
+| step | sets with smaller / larger rate error than baseline | within 10% of $\mu$ at $10^3$, $3\cdot10^{-3}$ | beyond 2-fold at $10^3$, $3\cdot10^{-4}$ | median date RMSE (years) | median root error (years) |
 | --- | --- | --- | --- | --- | --- |
-| log, window, 2/3 (current) | | 0.81 | 0.108 | 0.118 | 0.569 |
+| log, window, 2/3 (baseline) | | 0.81 | 0.108 | 0.118 | 0.569 |
 | log, no window, 2/3 | 0.06 / 0.03 | 0.81 | 0.058 | 0.118 | 0.569 |
 | sqrt, no window, 2/3 | 0.61 / 0.39 | 0.82 | 0.067 | 0.118 | 0.564 |
 | cbrt, no window, 2/3 | 0.61 / 0.39 | 0.80 | 0.058 | 0.118 | 0.570 |
@@ -95,9 +95,9 @@ No run failed in any variant. The node date RMSE barely moves: at these rate err
 
 The same comparison with 30 tips per sample time (`data_n30`, 1200 tips; no run failed):
 
-| step | median $\lvert\ln\rvert$ rate error, all | signed bias at $10^4$, $3\cdot10^{-3}$ / $10^{-2}$ | beyond 2-fold at $10^3$, $3\cdot10^{-4}$ | smaller / larger rate error than current | median date RMSE (years) |
+| step | median $\lvert\ln\rvert$ rate error, all | signed bias at $10^4$, $3\cdot10^{-3}$ / $10^{-2}$ | beyond 2-fold at $10^3$, $3\cdot10^{-4}$ | smaller / larger rate error than baseline | median date RMSE (years) |
 | --- | --- | --- | --- | --- | --- |
-| log, window, 2/3 (current) | 0.029 | -0.0130 / -0.0111 | 0.283 | | 0.076 |
+| log, window, 2/3 (baseline) | 0.029 | -0.0130 / -0.0111 | 0.283 | | 0.076 |
 | sqrt, no window, 2/3 | 0.029 | -0.0032 / -0.0009 | 0.150 | 0.57 / 0.43 | 0.077 |
 | cbrt, no window, 2/3 | 0.028 | -0.0064 / -0.0043 | 0.150 | 0.58 / 0.42 | 0.076 |
 | cbrt, no window, full step | 0.022 | -0.0041 / -0.0033 | 0.125 | 0.63 / 0.37 | 0.075 |
@@ -117,10 +117,8 @@ On messy data, `keep-opt-est` on `const/rep03` at $L=10^3$, $\mu=3\cdot10^{-3}$ 
 
 ## Reproduction
 
-Branch `research/rate-step` (local), commits `0c2fe5ab5` (research build and profile test) and `87c96797b` (scripts).
-
-- Profiles: `cargo test --release -p treetime --lib -- --ignored --nocapture --exact test_utils::__tests__::test_rate_profile::tests::research_rate_profile_shape > profile.tsv` (18 minutes on 4 threads), then keep the TSV lines and run `test_scripts/timetree_rate_step_shape.py`
-- Validation: environment of the research build, per variant: unset (current), `TREETIME_RATE_GUARD=none` (no window), with `TREETIME_RATE_COORD=sqrt` or `cbrt`, and `TREETIME_RATE_STEP=1` (full step); commands in the docstring of `test_scripts/timetree_rate_step_compare.py`
+> [!IMPORTANT]
+> **Investigation required.** The local research build (`0c2fe5ab5`) and analysis scripts (`87c96797b`) are absent from this checkout. To verify the tables, recover those revisions or repeat the profiles and validation runs above. The research build used `TREETIME_RATE_GUARD=none` for no window, `TREETIME_RATE_COORD=sqrt` or `cbrt` for the coordinate and `TREETIME_RATE_STEP=1` for a full step. The current [rate profile helper](../../packages/treetime/src/test_utils/rate_profile.rs) evaluates a frozen prior.
 
 ## Follow-up
 

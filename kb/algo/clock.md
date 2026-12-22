@@ -18,7 +18,7 @@ v0: [`packages/legacy/treetime/treetime/treeregression.py#L7-L300`](../../packag
 
 Key functions: `ClockSet::clock_rate()`, `ClockSet::chisq()`, `ClockSet::chisq_fixed_rate()`, `ClockSet::shift()`.
 
-The regression reports no covariance: OLS treats the tips as independent while they share ancestry. The rate uncertainty comes from the Gaussian timetree at the final rate (`fn gaussian_clock()`, [packages/treetime/src/clock/gaussian.rs](../../packages/treetime/src/clock/gaussian.rs)) and is reported as `rate_std` of an estimated rate when the sequence length is known.
+The regression reports no covariance: OLS treats the tips as independent while they share ancestry. In `timetree`, the rate uncertainty comes from the Gaussian timetree at the final rate (`fn GaussianTree::clock()`, [packages/treetime/src/clock/gaussian.rs](../../packages/treetime/src/clock/gaussian.rs)) and is reported as `rate_std` of an estimated rate. The `clock` command reports no `rate_std`.
 
 ### References
 
@@ -33,7 +33,7 @@ Two-pass message passing gives the regression sums for every root position in O(
 v1: `fn clock_regression()` [packages/treetime/src/clock/clock_regression.rs#L153-L161](../../packages/treetime/src/clock/clock_regression.rs#L153-L161).
 v0: [`packages/legacy/treetime/treetime/treeregression.py#L192-L283`](../../packages/legacy/treetime/treetime/treeregression.py#L192-L283).
 
-Inside the timetree refinement loop, `fn update_clock_model()` ([packages/treetime/src/timetree/round.rs#L259](../../packages/treetime/src/timetree/round.rs#L259)) regresses on the ML branch lengths of the round (`RoundState::branch_lengths`), as v0 regresses on `mutation_length` ([packages/legacy/treetime/treetime/clock_tree.py#L276](../../packages/legacy/treetime/treetime/clock_tree.py#L276)), and never on the clock branch lengths, which the clock rate itself sets. Without a coalescent prior, the regression input of a round changes only where the round changes the ML lengths or the inferred dates of undated tips: on `data/flu/h3n2/{20,200}` and `data/ebola/{20,100,362}`, every round keeps the rate of the regression before the rounds. v0 with `--branch-length-mode marginal` moves its rate by at most 0.2 % in 6 rounds on `data/flu/h3n2/20`, `data/ebola/20` and `data/ebola/100`; in joint mode, v0 optimizes the branch lengths again after each polytomy resolution, and its rate moves by up to 18 %.
+Inside the timetree refinement loop, `fn update_clock_model()` ([packages/treetime/src/timetree/round.rs#L265-L317](../../packages/treetime/src/timetree/round.rs#L265-L317)) regresses on the ML branch lengths of the round (`RoundState::branch_lengths`), as v0 regresses on `mutation_length` ([packages/legacy/treetime/treetime/clock_tree.py#L276](../../packages/legacy/treetime/treetime/clock_tree.py#L276)), and never on the clock branch lengths, which the clock rate itself sets. Without a coalescent prior, the regression input of a round changes only where the round changes the ML lengths or the inferred dates of undated tips: on `data/flu/h3n2/{20,200}` and `data/ebola/{20,100,362}`, every round keeps the rate of the regression before the rounds. v0 with `--branch-length-mode marginal` moves its rate by at most 0.2 % in 6 rounds on `data/flu/h3n2/20`, `data/ebola/20` and `data/ebola/100`; in joint mode, v0 optimizes the branch lengths again after each polytomy resolution, and its rate moves by up to 18 %.
 
 v0 can weight the regression by branch variances (`--covariation`, `--tip-slack`); v1 removed these options ([kb/decisions/clock-ordinary-least-squares-regression.md](../decisions/clock-ordinary-least-squares-regression.md)).
 
@@ -45,7 +45,7 @@ Key functions: `clock_regression()`, `fit_clock_model()`.
 
 With the root at fraction $x$ of an edge of length $\ell$, the tips below the edge are $(1 - x)\ell$ and all others $x\ell$ further from the root. The date sums do not change and the divergence sums are linear or quadratic in $x$, so the score is a quadratic in $x$ and the parabola through $x = 0, \tfrac12, 1$ is exact; its vertex clamped to $[0, 1]$ is the optimum on that edge. On a terminal edge, a vertex past the tip gives $x = 1$, and the reroot then places a new root at the tip end instead of making the tip the root ([reroot.md](reroot.md), "Root Placement"). v0 brackets the split on a grid and refines it with bounded Brent minimization (`scipy.optimize.minimize_scalar`); v1 needs no 1D optimizer.
 
-v1: `fn optimize_exact()` [packages/treetime/src/reroot/edge_search.rs#L93](../../packages/treetime/src/reroot/edge_search.rs#L93), cost function `struct BranchPointCostFunction` in the same file.
+v1: `fn optimize_exact()` [packages/treetime/src/reroot/edge_search.rs#L84-L112](../../packages/treetime/src/reroot/edge_search.rs#L84-L112), cost function `struct BranchPointCostFunction` in the same file.
 
 ---
 
@@ -72,7 +72,7 @@ v0: [`packages/legacy/treetime/treetime/clock_filter_methods.py#L5-L40`](../../p
 
 Edge inversion along the path from the old root to the new root position, with cleanup of trivial (single-child) nodes. Rerooting changes which node is the root of the tree without altering the unrooted topology. All edges along the old-root-to-new-root path are inverted (parent becomes child and vice versa), and the old root is removed if it becomes a trivial single-child node. An old root with one child would become a leaf after the inversion. When it has no date, the reroot removes it first and its child becomes the root, which is exact because a branch to a node without data contributes a factor of 1 to the likelihood and root-to-tip distances add along a path. A dated one becomes a dated leaf. `--keep-root` leaves the tree unchanged. A reroot that turns an internal node without a date into a leaf fails with an error ([packages/treetime/src/reroot/placement.rs](../../packages/treetime/src/reroot/placement.rs)). The clock fit (`fn fit_clock_model()`) only fits: every caller reroots first, then runs the backward regression pass on the new tree. The date-free methods (`min-dev`, `--outgroup`, `midpoint`) reroot once and keep the root for every later fit ([reroot.md](reroot.md), "Date-Based and Date-Free Methods").
 
-v1: `fn reroot_at_best_root()` [packages/treetime/src/reroot/driver.rs#L16](../../packages/treetime/src/reroot/driver.rs#L16), topology move `fn apply_root_at_edge()` [packages/treetime/src/reroot/orchestrate.rs#L20](../../packages/treetime/src/reroot/orchestrate.rs#L20). See [reroot.md](reroot.md).
+v1: `fn reroot_at_best_root()` [packages/treetime/src/reroot/driver.rs#L16](../../packages/treetime/src/reroot/driver.rs#L16), topology move `fn apply_root_at_edge()` [packages/treetime/src/reroot/orchestrate.rs#L19](../../packages/treetime/src/reroot/orchestrate.rs#L19). See [reroot.md](reroot.md).
 
 ---
 
@@ -84,7 +84,7 @@ The positive-rate restriction is controlled by `force_positive_rate`. `--allow-n
 
 The root search of the outlier pre-filter of the clock command always requires a positive rate, also with `--allow-negative-rate`, as in v0: `fn TreeTime.clock_filter()` reroots with the default `force_positive=True` ([packages/legacy/treetime/treetime/treetime.py#L486-L489](../../packages/legacy/treetime/treetime/treetime.py#L486-L489)), and `fn TreeRegression.find_best_root()` then accepts only roots with a non-negative slope ([packages/legacy/treetime/treetime/treeregression.py#L347-L353](../../packages/legacy/treetime/treetime/treeregression.py#L347-L353)). The flag applies to the root search after the filter only. When no root of the pre-filter has a positive rate, the error names the outlier filter and `--clock-filter=0` as the way to skip it.
 
-v1: `fn estimate_clock_model_with_prefilter()` [packages/treetime/src/clock/pipeline.rs#L93-L136](../../packages/treetime/src/clock/pipeline.rs#L93-L136). The outlier filter of timetree has no root search of its own: it uses the clock fit of the first reroot, which follows `--allow-negative-rate` ([packages/treetime/src/timetree/pre_loop.rs#L45-L53](../../packages/treetime/src/timetree/pre_loop.rs#L45-L53)); see [kb/issues/M-timetree-allow-negative-rate-has-no-v0-counterpart.md](../issues/M-timetree-allow-negative-rate-has-no-v0-counterpart.md).
+v1: `fn estimate_clock_model_with_prefilter()` [packages/treetime/src/clock/pipeline.rs#L95-L166](../../packages/treetime/src/clock/pipeline.rs#L95-L166). The outlier filter of timetree has no root search of its own: it uses the clock fit of the first reroot, which follows `--allow-negative-rate` ([packages/treetime/src/timetree/pre_loop.rs#L325-L356](../../packages/treetime/src/timetree/pre_loop.rs#L325-L356)); see [kb/issues/M-timetree-allow-negative-rate-has-no-v0-counterpart.md](../issues/M-timetree-allow-negative-rate-has-no-v0-counterpart.md).
 
 v1: `fn search_edges()` [packages/treetime/src/reroot/edge_search.rs#L19](../../packages/treetime/src/reroot/edge_search.rs#L19), positive-rate check `RootObjective::has_positive_rate()` [packages/treetime/src/reroot/params.rs](../../packages/treetime/src/reroot/params.rs).
 
@@ -93,7 +93,7 @@ v1: `fn search_edges()` [packages/treetime/src/reroot/edge_search.rs#L19](../../
 ## Additional Algorithms
 
 - Root-to-Tip Distance: [`packages/treetime/src/clock/rtt.rs`](../../packages/treetime/src/clock/rtt.rs) - Tree traversal accumulating branch lengths from root to each leaf, producing the divergence values used in clock regression.
-- Clock Model: [`packages/treetime/src/clock/clock_model.rs`](../../packages/treetime/src/clock/clock_model.rs) - Rate and intercept with `ClockModelStats::Estimated` (chi-squared, R-value and, when known, `rate_std`) or `ClockModelStats::Fixed` (from `--clock-rate`). A timetree rate from the marginal-likelihood step counts as estimated.
+- Clock Model: [`packages/treetime/src/clock/clock_model.rs`](../../packages/treetime/src/clock/clock_model.rs) - Rate and intercept with `ClockModelStats::Estimated` (chi-squared, R-value and, in `timetree`, `rate_std` when the Gaussian timetree gives one) or `ClockModelStats::Fixed` (from `--clock-rate`). A timetree rate from the marginal-likelihood step counts as estimated.
 - Gaussian timetree: [`packages/treetime/src/clock/gaussian.rs`](../../packages/treetime/src/clock/gaussian.rs) - Gaussian message passing at a given rate: node-time marginals and the rate and root-time standard deviations.
 - Date Constraints: [`packages/treetime/src/clock/date_constraints.rs`](../../packages/treetime/src/clock/date_constraints.rs) - `load_date_constraints()` (`#load_date_constraints`) assigns date distributions to tree nodes with validation.
 

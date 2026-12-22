@@ -53,11 +53,11 @@ O(n \* s) per site, where n is the number of nodes and s is the number of states
 
 Fitch reconstruction is used for:
 
-- Compression: identifying variable positions (positions where the state set at the root has more than one element). Invariant positions are skipped in subsequent ML computation.
+- Compression: identifying variable positions (positions where the state set at the root has more than one element). The other positions are grouped by state in the subsequent ML computation ([Chapter 3](3-tree-likelihood.md)).
 - Initial ancestral assignment: seeding the ML optimization with a parsimony-based starting point.
-- Mutation mapping: determining which branches carry substitutions, used by `--prune-empty` and `--merge-shared-mutations`.
+- Mutation mapping: determining which branches carry substitutions, used by `--collapse-empty` and `--merge-shared-mutations` of the `prune` command.
 
-v1 code: [`packages/treetime/src/ancestral/fitch.rs`](../../../packages/treetime/src/ancestral/fitch.rs). The `compress_sequences()` function runs Fitch reconstruction and stores variable-site data in the sparse partition structure.
+v1 code: [`packages/treetime/src/partition/fitch/passes.rs`](../../../packages/treetime/src/partition/fitch/passes.rs). The `compress_sequences()` function runs Fitch reconstruction and stores variable-site data in the sparse partition structure.
 
 v0 code: [`packages/legacy/treetime/treetime/treeanc.py#L575-L686`](../../../packages/legacy/treetime/treetime/treeanc.py#L575-L686). The `_fitch_anc()` method.
 
@@ -107,14 +107,11 @@ The MAP states define the reconstructed ancestral sequence. Branch substitutions
 
 v1 code:
 
-- Backward pass: `process_node_backward()` in [`packages/treetime/src/partition/marginal_passes.rs`](../../../packages/treetime/src/partition/marginal_passes.rs)
-- Forward pass: `process_node_forward()` in the same file
-- Marginal orchestration: `update_marginal()` in [`packages/treetime/src/ancestral/marginal.rs`](../../../packages/treetime/src/branch_lengths.rs)
+- Backward pass: `fn indexed_backward()` in [`packages/treetime/src/partition/marginal/shared/pass.rs`](../../../packages/treetime/src/partition/marginal/shared/pass.rs) (dense) and `fn process_backward_indexed()` in [`packages/treetime/src/partition/marginal/sparse/backward.rs`](../../../packages/treetime/src/partition/marginal/sparse/backward.rs) (sparse)
+- Forward pass: `fn indexed_forward()` in [`packages/treetime/src/partition/marginal/shared/pass.rs`](../../../packages/treetime/src/partition/marginal/shared/pass.rs) (dense) and `fn process_forward_indexed()` in [`packages/treetime/src/partition/marginal/sparse/forward.rs`](../../../packages/treetime/src/partition/marginal/sparse/forward.rs) (sparse)
+- Marginal orchestration: `fn PartitionSet::marginal_update()` in [`packages/treetime/src/partition/set.rs`](../../../packages/treetime/src/partition/set.rs)
 - Dense edge substitutions: `edge_subs()` on `PartitionMarginalDense` compares MAP states at parent and child node posteriors
 - Sparse edge substitutions: `edge_subs()` on `PartitionMarginalSparse` returns marginal-reconstructed substitutions
-
-> [!WARNING]
-> **Needs review.** `process_node_backward()` and `update_marginal()` no longer exist in `packages/treetime/src/`, and the files `partition/marginal_passes.rs` and `ancestral/marginal.rs` are gone; the marginal passes now live under `packages/treetime/src/partition/marginal/` (`dense/`, `sparse/`, `shared/`)
 
 v0 code: `_ml_anc_marginal()` in [`packages/legacy/treetime/treetime/treeanc.py`](../../../packages/legacy/treetime/treetime/treeanc.py).
 

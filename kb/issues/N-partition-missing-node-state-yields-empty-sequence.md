@@ -1,11 +1,8 @@
-# A node without a marginal state gets an empty ancestral sequence
+# A dense snapshot node without a marginal state gets an empty ancestral sequence
 
-The dense and the sparse `extract_ancestral_sequence()` return an empty sequence when a node has no marginal state:
+The dense `extract_ancestral_sequence()` returns an empty sequence when an internal node has no marginal state ([packages/treetime/src/partition/marginal/dense/partition.rs#L166-L176](../../packages/treetime/src/partition/marginal/dense/partition.rs#L166-L176)).
 
-- dense: [packages/treetime/src/partition/marginal/dense/partition.rs#L165-L175](../../packages/treetime/src/partition/marginal/dense/partition.rs#L165-L175)
-- sparse: [packages/treetime/src/partition/marginal/sparse/partition.rs#L107-L116](../../packages/treetime/src/partition/marginal/sparse/partition.rs#L107-L116)
-
-A missing node state is a broken invariant. The empty sequence reaches the output as if the node had no sites.
+A missing node state is a broken invariant. The empty sequence enters the dense snapshot used to check time-tree convergence (`packages/treetime/src/timetree/convergence/sequence_changes.rs#L23`). The sparse snapshot uses `internal_overlays()` instead (`packages/treetime/src/partition/marginal/reconstruction.rs#L278-L293`).
 
 ## Fix
 

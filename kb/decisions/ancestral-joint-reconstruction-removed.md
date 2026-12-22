@@ -1,6 +1,6 @@
 # Joint ML ancestral reconstruction removed
 
-v1 removes support for joint maximum likelihood ancestral reconstruction. `enum MethodAncestral` in `packages/treetime/src/ancestral/params.rs` and its command-line counterpart `enum MethodAncestralCli` in `packages/app-commands/src/commands/shared/method_anc.rs` have the variants `marginal` (the default) and `parsimony`, so `--method-anc` accepts only these two values and the parser rejects `joint` like any unknown value. The v0 implementation lives in `_ml_anc_joint()` (`#_ml_anc_joint`) at `packages/legacy/treetime/treetime/treeanc.py:934-1080:`.
+v1 removes support for joint maximum likelihood ancestral reconstruction. `enum MethodAncestral` in `packages/treetime/src/ancestral/params.rs` and its command-line counterpart `enum MethodAncestralCli` in `packages/app-commands/src/commands/shared/method_anc.rs` have the variants `marginal` (the default) and `parsimony`, so `--method-anc` accepts only these two values and the parser rejects `joint` like any unknown value. The v0 implementation lives in `_ml_anc_joint()` at `packages/legacy/treetime/treetime/treeanc.py#L934-L1080`.
 
 Only `ancestral` and `homoplasy` have `--method-anc`. `timetree` reconstructs marginally only, and `clock` reads no sequences.
 
@@ -16,7 +16,7 @@ The distinction matters because the most probable state at each position (from m
 
 ## The Pupko et al. 2000 algorithm
 
-Joint reconstruction was formalized by <a id="cite-1"></a>[Pupko et al. 2000](https://doi.org/10.1093/oxfordjournals.molbev.a026369) [[1](#ref-1)]. Their algorithm runs in O(n _ L _ k^2) time where n is the number of taxa, L is sequence length, and k is alphabet size.
+Joint reconstruction was formalized by <a id="cite-1"></a>[Pupko et al. 2000](https://doi.org/10.1093/oxfordjournals.molbev.a026369) [[1](#ref-1)]. Their algorithm runs in O(n × L × k²) time where n is the number of taxa, L is sequence length, and k is alphabet size.
 
 The algorithm has two passes over the tree:
 
@@ -31,7 +31,7 @@ At each position, for each possible parent state j, the algorithm finds the chil
 
 **Preorder pass** (root to leaves): Starting from the chosen root states, trace back through the `Cx` backpointers to recover the optimal state at each internal node. At each node, the state is `Cx[pos, parent_state]` where `parent_state` is already determined from the node's parent.
 
-The v0 implementation at `packages/legacy/treetime/treetime/treeanc.py:960-1063:` follows this structure exactly, operating entirely in log-space to avoid numerical underflow.
+The v0 implementation at `packages/legacy/treetime/treetime/treeanc.py#L958-L1063` follows this structure exactly, computing the messages in log-space and exponentiating the normalized root profile for state selection.
 
 ## Why joint reconstruction is statistically inconsistent
 
@@ -50,13 +50,13 @@ Marginal reconstruction avoids this problem by integrating over ancestral states
 v1's architecture is built around probability profiles that flow through the tree during inference. The partition system stores probability distributions at each node:
 
 - `PartitionMarginalDense`: Full probability vectors (k values per position)
-- `PartitionMarginalSparse`: Probability vectors only at variable positions
+- `PartitionMarginalSparse`: Probability vectors at variable positions, and one shared vector for each group of the other positions
 
 Downstream algorithms depend on these probability profiles:
 
-- GTR model inference uses expected state frequencies from profiles
-- Timetree optimization monitors convergence via profile changes
-- Uncertainty quantification reads probability distributions directly
+- The refinement of the substitution model uses expected transition counts from the profiles (`transition_counts()`, `packages/treetime/src/partition/marginal/reconstruction.rs`)
+- Branch length optimization and the branch length likelihoods of `timetree` combine the messages at both ends of each branch
+- The ambiguity report and posterior sampling read the distributions directly
 
 Joint reconstruction produces sequences (single states per position), not profiles. Integrating it would require either:
 

@@ -8,16 +8,16 @@ The per-edge branch length optimization is the innermost and most frequently cal
 
 | Property                 | RAxML-NG                      | IQ-TREE 2                  | PhyML                | TreeTime v0            | TreeTime v1           |
 | :----------------------- | :---------------------------- | :------------------------- | :------------------- | :--------------------- | :-------------------- |
-| **Method**               | Newton-Raphson                | Newton-Raphson + bisection | Cubic Hermite spline | Brent (scipy)          | Newton-Raphson + grid |
-| **Derivatives**          | 1st + 2nd analytical          | 1st + 2nd analytical       | 1st only analytical  | None (derivative-free) | 1st + 2nd analytical  |
-| **Non-concave fallback** | `dx = -f/\|df\|` (safe NR)    | Bisection within bracket   | None (asserts)       | N/A (bracket-based)    | Grid search (100 pts) |
-| **Max inner iterations** | 30                            | 100 (10 during NNI)        | 1000+20              | scipy default          | 10                    |
-| **Branch bounds**        | [1e-4, 100]                   | [1e-6, 10]                 | [1e-8, 100]          | [0, 4] (sqrt space)    | [0, inf)              |
-| **Convergence**          | \|f\| < 1e-4 or \|dx\| < 1e-4 | \|dx\| < min_bl            | \|dLH\| < 1e-3       | tol=1e-10              | \|dt\| < 0.001\*t     |
-| **Outer smoothings**     | Up to 32                      | Up to 100                  | Until dLH < tol      | EM loop (max_iter)     | EM loop (max_iter)    |
-| **Damping**              | None (SAFE mode reverts)      | Rollback if LH drops       | Tracks best LH       | Inline per-edge        | Exponential decay     |
-| **Precomputed per edge** | sumtable (eigenbasis)         | theta buffer               | dot_prod array       | N/A                    | coefficients matrix   |
-| **Reparameterization**   | None                          | None                       | None                 | sqrt(t)                | None                  |
+| **Method**               | Newton-Raphson                | Newton-Raphson + bisection | Cubic Hermite spline | Brent (scipy)          | Brent (default) or Newton-Raphson |
+| **Derivatives**          | 1st + 2nd analytical          | 1st + 2nd analytical       | 1st only analytical  | None (derivative-free) | None (Brent), 1st + 2nd analytical (Newton) |
+| **Non-concave fallback** | `dx = -f/\|df\|` (safe NR)    | Bisection within bracket   | None (asserts)       | N/A (bracket-based)    | N/A (Brent), uphill step or bisection (Newton) |
+| **Max inner iterations** | 30                            | 100 (10 during NNI)        | 1000+20              | 500 (scipy default)    | 50 |
+| **Branch bounds**        | [1e-6, 100]                   | [1e-6, 10]                 | [1e-8, 100]          | [0, 4] (sqrt space)    | [0, max(1.5\*t + 1/L, 0.5)] in one step |
+| **Convergence**          | tolerance 1e-7 | \|dx\| < min_bl            | \|dLH\| < 1e-3       | tol from 1e-2 down to 1e-8, relative in sqrt(t) | 1e-5 in sqrt(t) (Brent), at most 1e-6 in t (Newton) |
+| **Outer smoothings**     | Up to 32                      | Up to 100                  | Until dLH < tol      | EM loop (max_iter)     | EM loop (max_iter) |
+| **Damping**              | None (SAFE mode reverts)      | Rollback if LH drops       | Tracks best LH       | Inline per-edge        | Optional exponential decay, off by default |
+| **Precomputed per edge** | sumtable (eigenbasis)         | theta buffer               | dot_prod array       | N/A                    | coefficients matrix |
+| **Reparameterization**   | None                          | None                       | None                 | sqrt(t)                | sqrt(t) |
 
 ## Newton-Raphson
 
@@ -35,13 +35,13 @@ Newton-Raphson converges quadratically near the optimum: each iteration doubles 
 
 - RAxML-NG (coraxlib): uses `dx = -f / |df|`, preserving the NR direction but preventing sign inversion. Also has SAFE mode that recomputes likelihood and reverts if it decreased.
 - IQ-TREE: falls back to bisection within the sign-change bracket `[xl, xh]`. Adapted from Numerical Recipes `rtsafe`.
-- TreeTime v1: falls back to grid search (100 logarithmically spaced points via `geomspace`). This is the least principled fallback - BrentOpt would be more efficient (see [audit proposal P5](7-audit.md)).
+- TreeTime v1 (`--optimizer newton`): steps uphill by the slope divided by the absolute curvature, keeps a bracket from the signs of the slope, bisects when a step leaves the bracket, and returns the best evaluated point ([kb/decisions/optimize-newton-raphson-per-edge.md](../../decisions/optimize-newton-raphson-per-edge.md)).
 
 ## Brent's method
 
 A derivative-free bracket-based optimizer combining golden-section search with successive parabolic interpolation (<a id="cite-4"></a>[Brent 1973](https://maths-people.anu.edu.au/~brent/pd/rpb011i.pdf) [[4](#ref-4)]). Convergence order ~1.325 (plastic number), falling back to golden-section ratio 0.618 on difficult surfaces.
 
-TreeTime v0 is the only major phylogenetic tool using Brent for branch lengths, via `scipy.optimize.minimize_scalar(method='bounded')`. v0 adds a sqrt(t) reparameterization that spreads out the near-zero region and compresses the large-t region.
+TreeTime uses Brent for branch lengths: v0 via `scipy.optimize.minimize_scalar(method='brent')`, and v1 by default via `argmin::BrentOpt`. IQ-TREE offers it as an option (`-brent`). Both TreeTime versions use a sqrt(t) reparameterization that spreads out the near-zero region and compresses the large-t region. Their setups differ in the interval, the start, and the tolerance ([kb/issues/M-optimize-brent-setup-differs-from-v0.md](../../issues/M-optimize-brent-setup-differs-from-v0.md)).
 
 Brent requires 10-30 function evaluations (vs 3-8 NR iterations at ~2x cost each), so NR is typically faster when derivatives are available. Brent is preferred when derivatives are expensive or unavailable.
 
@@ -62,7 +62,7 @@ The choice of optimizer matters because the 1D likelihood surface can be multimo
 - JC69, F81, binary symmetric: the 1D likelihood has at most one stationary point. Any optimizer converges to the global MLE.
 - K2P and above (HKY, GTR): explicit counterexamples with two local maxima exist. The space of rescaled 1D likelihoods under K2P is dense in all non-negative continuous functions on [0, infinity). Any shape is possible.
 
-For TreeTime's common use case (JC69 on viral data), NR is provably safe. For GTR models, a grid-search or multi-start fallback is warranted. <a id="cite-7"></a>[Claywell et al. 2018](https://doi.org/10.1093/molbev/msx253) [[7](#ref-7)] developed a four-parameter surrogate function for 1D phylogenetic likelihoods that provides a theoretically grounded fast approximation.
+Under JC69, NR is provably safe. For GTR models, which TreeTime v1 fits by default (`--model infer`), a local method can stop at a local maximum, and only a grid search or several starts sample the surface. <a id="cite-7"></a>[Claywell et al. 2018](https://doi.org/10.1093/molbev/msx253) [[7](#ref-7)] developed a four-parameter surrogate function for 1D phylogenetic likelihoods that provides a theoretically grounded fast approximation.
 
 ## Code locations
 
@@ -90,7 +90,10 @@ For TreeTime's common use case (JC69 on viral data), NR is provably safe. For GT
 
 **TreeTime v1**:
 
-- Newton-Raphson + grid: [packages/treetime/src/optimize/dispatch.rs#L24-L84](../../../packages/treetime/src/optimize/dispatch.rs#L24-L84) `optimize_edge_lengths()`
+- Dispatch over all edges: [packages/treetime/src/optimize/dispatch.rs#L45-L118](../../../packages/treetime/src/optimize/dispatch.rs#L45-L118) `optimize_edge_lengths()`
+- Brent: [packages/treetime/src/optimize/method_brent.rs#L17-L28](../../../packages/treetime/src/optimize/method_brent.rs#L17-L28) `solve_brent()`
+- Newton-Raphson: [packages/treetime/src/optimize/method_newton.rs#L45-L62](../../../packages/treetime/src/optimize/method_newton.rs#L45-L62) `newton_sqrt_maximize()`
+- Comparison with zero and grid search: [packages/treetime/src/optimize/zero_boundary.rs#L57-L108](../../../packages/treetime/src/optimize/zero_boundary.rs#L57-L108) `reconcile_zero_boundary()`, `grid_search_branch_length()`
 
 ## References
 

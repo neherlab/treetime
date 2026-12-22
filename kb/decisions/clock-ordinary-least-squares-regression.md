@@ -1,14 +1,14 @@
 # Clock regression is ordinary least squares with an exact root search
 
 The root-to-tip regression of `clock`, `timetree` and the min-dev rooting of `optimize` is ordinary least squares
-(OLS) with one unit weight per dated tip, its root search is exact on every edge, and the rate uncertainty comes from
+(OLS) with one unit weight per included tip (all tips for min-dev), its root search is exact on every edge, and the rate uncertainty comes from
 a Gaussian approximation of the timetree, not from the regression.
 
 **Type**: Scientific change (v0 divergence) and removal of options (`--covariation`, `--tip-slack`, the variance and
 split-optimizer flags).
 
-**Origin**: phases 0a to 0c of
-[timetree-coalescent-prior-and-clock-rate-streamlining.md](../proposals/timetree-coalescent-prior-and-clock-rate-streamlining.md),
+**Origin**:
+[kb/proposals/timetree-coalescent-prior-and-clock-rate-streamlining.md](../proposals/timetree-coalescent-prior-and-clock-rate-streamlining.md),
 following an unpublished derivation and reference scripts of the maintainers (`rtt_ols.py` for the regression,
 `gaussian_timetree.py` for the Gaussian timetree). Section "Gaussian timetree" below states the formulas that v1 uses.
 
@@ -23,10 +23,10 @@ following an unpublished derivation and reference scripts of the maintainers (`r
 - reroot driver of every command, and its entry for the date-free methods: `fn reroot_at_best_root()`
   [packages/treetime/src/reroot/driver.rs](../../packages/treetime/src/reroot/driver.rs), `fn reroot_date_free()`
   [packages/treetime/src/reroot/date_free.rs](../../packages/treetime/src/reroot/date_free.rs)
-- Gaussian timetree: `struct GaussianTree` [packages/treetime/src/clock/gaussian.rs#L16-L29](../../packages/treetime/src/clock/gaussian.rs#L16-L29), built by `fn GaussianTree::new()`
-  [packages/treetime/src/clock/gaussian.rs#L32-L110](../../packages/treetime/src/clock/gaussian.rs#L32-L110); node marginals and rate uncertainty `fn GaussianTree::clock()` [packages/treetime/src/clock/gaussian.rs#L112-L140](../../packages/treetime/src/clock/gaussian.rs#L112-L140);
-  closed-form rate `fn GaussianTree::rate()` [packages/treetime/src/clock/gaussian.rs#L142-L149](../../packages/treetime/src/clock/gaussian.rs#L142-L149); callers `fn timetree_gaussian_clock()`
-  [packages/treetime/src/timetree/init.rs#L162-L190](../../packages/treetime/src/timetree/init.rs#L162-L190) and `fn clock_fit_or_gaussian_rate()` [packages/treetime/src/timetree/init.rs#L192-L200](../../packages/treetime/src/timetree/init.rs#L192-L200)
+- Gaussian timetree: `struct GaussianTree` [packages/treetime/src/clock/gaussian.rs#L15-L28](../../packages/treetime/src/clock/gaussian.rs#L15-L28), built by `fn GaussianTree::new()`
+  [packages/treetime/src/clock/gaussian.rs#L31-L109](../../packages/treetime/src/clock/gaussian.rs#L31-L109); node marginals and rate uncertainty `fn GaussianTree::clock()` [packages/treetime/src/clock/gaussian.rs#L111-L139](../../packages/treetime/src/clock/gaussian.rs#L111-L139);
+  closed-form rate `fn GaussianTree::rate()` [packages/treetime/src/clock/gaussian.rs#L141-L148](../../packages/treetime/src/clock/gaussian.rs#L141-L148); callers `fn timetree_gaussian_clock()`
+  [packages/treetime/src/timetree/init.rs#L165-L193](../../packages/treetime/src/timetree/init.rs#L165-L193) and `fn clock_fit_or_gaussian_rate()` [packages/treetime/src/timetree/init.rs#L195-L203](../../packages/treetime/src/timetree/init.rs#L195-L203)
 
 ## Decision
 
@@ -38,7 +38,7 @@ One backward and one forward pass give the sums on both sides of every edge. Out
 no sums.
 
 **Root search.** With the root at fraction $x$ of an edge of length $\ell$, the score
-$\chi^2(x) = \tfrac12 \mathrm{RSS}$ (estimated rate) or $\tfrac{1}{2n}\mathrm{RSS}$ at a fixed rate is a quadratic
+$\chi^2(x) = \tfrac12 \mathrm{RSS}$, with the rate estimated or fixed, is a quadratic
 in $x$: the date sums do not change and $\sum d$, $\sum td$ are linear and $\sum d^2$ quadratic in $x$. The parabola
 through $x = 0, \tfrac12, 1$ is exact, and its vertex clamped to $[0, 1]$ is the optimum on that edge. Every edge is
 searched and the minimum over the root and all edges wins. A required positive rate is checked on each edge's
@@ -48,7 +48,7 @@ at a fixed rate of zero ([clock-min-dev-fixed-zero-rate.md](clock-min-dev-fixed-
 every tip the same date for it.
 
 **Rate uncertainty.** OLS treats the tips as independent, while they share ancestry, so its covariance is no rate
-uncertainty; the unscaled inverse normal matrix that v1 used to report is not one either. The standard deviation of
+uncertainty. The standard deviation of
 the rate comes from the Gaussian timetree at the final rate: elapsed time on a branch with $d$ substitutions is
 $\mathcal N(\nu/\eta, \nu/\eta^2)$ with $\nu = d + 1$ and $\eta = \mu L (D + M + N)/D$, and the observed information
 of the likelihood with the root time free gives the rate and root-time variances (section "Gaussian timetree"). It needs the sequence length
@@ -82,7 +82,7 @@ where:
 The elapsed time on the branch is $\mathcal N(\nu_e/\eta,\ \nu_e/\eta^2)$, the
 <a id="gloss-use-2"></a>moment match <sup>[2](#gloss-2)</sup> of its $\mathrm{Gamma}(\nu_e, \eta)$ likelihood under a flat prior on
 time, where $\eta$ is the rate of the event process. The $+1$ in $\nu_e$ is the event that ends a branch: a split,
-or the sampling of a tip ([packages/treetime/src/clock/gaussian.rs#L52-L58](../../packages/treetime/src/clock/gaussian.rs#L52-L58)).
+or the sampling of a tip ([packages/treetime/src/clock/gaussian.rs#L58-L66](../../packages/treetime/src/clock/gaussian.rs#L58-L66)).
 
 **Event rate and substitution rate.** The event process counts substitutions and branch ends, so
 
@@ -95,7 +95,7 @@ where:
 - $M$, $N$ -- number of internal and terminal branches that carry a message
 
 A branch carries a message when a dated tip that is not a clock-filter outlier lies below it
-(`fn GaussianTree::eta()` and `fn GaussianTree::mu()` [packages/treetime/src/clock/gaussian.rs#L151-L157](../../packages/treetime/src/clock/gaussian.rs#L151-L157)).
+(`fn GaussianTree::eta()` and `fn GaussianTree::mu()` [packages/treetime/src/clock/gaussian.rs#L150-L156](../../packages/treetime/src/clock/gaussian.rs#L150-L156)).
 
 **Messages.** A message about the time $t$ of a node is a triple $(S, R, W)$ that does not depend on $\eta$, with
 
@@ -103,7 +103,7 @@ $$\mathbb E[t] = S - \frac{R}{\eta}, \qquad \operatorname{var}(t) = \frac{W}{\et
 
 A dated tip sends $(t_i, 0, 0)$, its date $t_i$ known exactly. A message crosses branch $e$ toward the parent as
 $(S, R + \nu_e, W + \nu_e)$ and toward the child as $(S, R - \nu_e, W + \nu_e)$ (`fn Message::toward_parent()`,
-`fn Message::toward_child()` [packages/treetime/src/clock/gaussian.rs#L252-L266](../../packages/treetime/src/clock/gaussian.rs#L252-L266)).
+`fn Message::toward_child()` [packages/treetime/src/clock/gaussian.rs#L261-L275](../../packages/treetime/src/clock/gaussian.rs#L261-L275)).
 
 **Precision-weighted combination.** Messages $k = 1, \dots, K$ about the same time combine by summing their
 <a id="gloss-use-3"></a>natural parameters <sup>[3](#gloss-3)</sup> $(1/W_k, S_k/W_k, R_k/W_k)$:
@@ -112,7 +112,7 @@ $$\frac{1}{W} = \sum_k \frac{1}{W_k}, \qquad S = W \sum_k \frac{S_k}{W_k}, \qqua
 
 One pass toward the root and one toward the tips give every internal node $v$ the combination $(S_v, R_v, W_v)$ of
 all its messages, and its marginal time $\mathcal N(S_v - R_v/\eta,\ W_v/\eta^2)$ (`struct Natural`,
-`fn combine()` [packages/treetime/src/clock/gaussian.rs#L201-L207](../../packages/treetime/src/clock/gaussian.rs#L201-L207); `fn backward()`, `fn forward()` [packages/treetime/src/clock/gaussian.rs#L166-L228](../../packages/treetime/src/clock/gaussian.rs#L166-L228)).
+`fn combine()` [packages/treetime/src/clock/gaussian.rs#L200-L206](../../packages/treetime/src/clock/gaussian.rs#L200-L206); `fn backward()`, `fn forward()` [packages/treetime/src/clock/gaussian.rs#L172-L237](../../packages/treetime/src/clock/gaussian.rs#L172-L237)).
 
 **Likelihood of the rate.** Each combination at a node leaves $-\tfrac12 (a\eta^2 - 2b\eta + c)$ in the
 log-likelihood, with
@@ -137,7 +137,7 @@ $$\eta^* = \frac{B + \sqrt{B^2 + 4 A \kappa}}{2A}$$
 
 It exists whenever $A > 0$, that is, whenever the tip dates vary along the tree, so it is positive where the
 root-to-tip regression may give a negative slope. $\mu^*$ follows from $\eta^*$ by the conversion above
-(`fn GaussianTree::rate()` [packages/treetime/src/clock/gaussian.rs#L142-L149](../../packages/treetime/src/clock/gaussian.rs#L142-L149)).
+(`fn GaussianTree::rate()` [packages/treetime/src/clock/gaussian.rs#L141-L148](../../packages/treetime/src/clock/gaussian.rs#L141-L148)).
 
 **Rate and root uncertainty.** With the root time $t_r$ fixed, the log-likelihood is
 $\kappa \ln \eta - \tfrac12 A' \eta^2 + B' \eta - \tfrac12 C'$ with $A' = A + (t_r - S_r)^2/W_r$, where
@@ -151,7 +151,7 @@ with rows and columns $(\eta, t_r)$, and
 $$\sigma_\eta = \sqrt{\frac{I_{22}}{\det I}}, \qquad \sigma_{t_r} = \sqrt{\frac{I_{11}}{\det I}}, \qquad \sigma_\mu = \sigma_\eta \frac{D}{L (D + M + N)}$$
 
 Both are undefined unless $\det I > 0$ and $I_{11} > 0$. `rate_std` is $\sigma_\mu$ at the final clock rate
-(`fn rate_and_root_std()` [packages/treetime/src/clock/gaussian.rs#L230-L236](../../packages/treetime/src/clock/gaussian.rs#L230-L236)).
+(`fn rate_and_root_std()` [packages/treetime/src/clock/gaussian.rs#L239-L245](../../packages/treetime/src/clock/gaussian.rs#L239-L245)).
 
 ## v0 divergence
 
@@ -180,9 +180,12 @@ Both are undefined unless $\det I > 0$ and $I_{11} > 0$. `rate_std` is $\sigma_\
 - The Gaussian rate standard deviation matches the inverse of a finite-difference Hessian of the likelihood. On the
   validation data, $\lvert\hat\mu - \mu\rvert < 1.645\,\sigma_\mu$ in 77-83% of the runs at $L = 10^4$,
   $\mu \ge 10^{-3}$ and in 47% at $L = 10^3$, $\mu = 10^{-2}$ (nominal 90%); at low signal the rate is biased far
-  beyond its width (proposal, phase 0b result).
+  beyond its width.
 
 ## Validation contract
+
+> [!WARNING]
+> **Needs review.** For a nearly flat score, `fn optimize_exact()` chooses the better endpoint instead of computing the vertex ([packages/treetime/src/reroot/edge_search.rs#L84-L100](../../packages/treetime/src/reroot/edge_search.rs#L84-L100)). The first condition below does not specify this exception.
 
 - On every edge the search returns the analytic optimum of the quadratic score (test: the root-CD edge of a 4-tip
   tree at split $6.18/45$).

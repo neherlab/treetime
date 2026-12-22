@@ -2,11 +2,11 @@
 
 This document records two correctness fixes in the v1 sparse marginal ancestral reconstruction and the representation choice that resolves both. They affect internal-node sequences emitted by `treetime ancestral --method-anc=marginal` and `treetime timetree` under the default sparse backend. Posteriors, log-likelihoods, and the dense backend are unchanged.
 
-This is the internal-node counterpart of the tip corruption recorded in [Marginal Tip Reconstruction and Missing-Data Imputation](ancestral-marginal-tip-reconstruction-and-imputation.md). Both come from the same source - reconstructing a node by chaining off its parent - but the tip fix removed leaves from the chain and left the internal-node case in place.
+This is the internal-node counterpart of the tip corruption recorded in [ancestral-marginal-tip-reconstruction-and-imputation.md](ancestral-marginal-tip-reconstruction-and-imputation.md). Both come from the same source - reconstructing a node by chaining off its parent - but the tip fix removed leaves from the chain and left the internal-node case in place.
 
 ## Background
 
-The [sparse representation](sequence-representation-dense-sparse.md) gives each site a parsimony reference and a probability profile. The profile may be explicit or shared with sites that have the same reference and child factors. The [relative folding rule](sparse-fold-relative-tolerance.md) controls when a shared vector can represent a site.
+The [sequence-representation-dense-sparse.md](sequence-representation-dense-sparse.md) gives each site a parsimony reference and a probability profile. The profile may be explicit or shared with sites that have the same reference and child factors. The [sparse-fold-relative-tolerance.md](sparse-fold-relative-tolerance.md) controls when a shared vector can represent a site.
 
 Reconstruction used to rebuild each node's sequence by cloning the parent's _reconstructed_ sequence, applying the parsimony substitutions and indels on the edge, and overwriting the positions the node still held in `profile.variable`. Positions absent from `variable` were taken from the parent unchanged.
 
@@ -26,7 +26,7 @@ The sparse backend computed that posterior exactly - verified against an indepen
 
 The apparent dependence on alignment length is indirect. The default `--model infer` estimates the GTR from the data, so adding alignment columns shifts the rate matrix, which moves a near-tied posterior across the 50/50 line. On this dataset the flip is caused by a single column: truncating to 985 columns reconstructs position 928 correctly, and adding column 986 (itself a `C`/`T` polymorphism) flips `NODE_0000080` and with it the whole clade. `--model jc69` never flips it. Longer alignments make the flip more likely and can move it higher in the tree, where the corrupted clade is larger.
 
-Zero-length branches are clamped to `MIN_BRANCH_LENGTH_FRACTION / seq_length` (`packages/treetime/src/constants.rs:7`, `packages/treetime/src/hacks/fix_branch_length.rs`), so the evidence a zero-branch tip contributes about its parent grows with alignment length. That affects both backends identically and is not part of this fix, but it is what makes these near-tied parent states common enough to matter.
+Zero-length branches are clamped to `MIN_BRANCH_LENGTH_FRACTION / seq_length` (`packages/treetime/src/constants.rs#L3`, `packages/treetime/src/hacks/fix_branch_length.rs`), so the evidence a zero-branch tip contributes about its parent grows with alignment length. That affects both backends identically and is not part of this fix, but it is what makes these near-tied parent states common enough to matter.
 
 ## Problem: inherited deletions were overwritten
 
@@ -38,19 +38,19 @@ Parsimony reconstruction and `--representation dense` were never affected by eit
 
 ## Decision
 
-Keep the Fitch history independent of posterior estimates. The original fix stored a parsimony sequence at each node. The current sparse marginal partition stores one root sequence and the Fitch edits on the edges. [PathStates](../../packages/treetime/src/partition/marginal/sparse/path_states.rs) supplies reference letters during inference. [Fitch replay](../../packages/treetime/src/partition/marginal/sparse/sequences.rs) reconstructs a requested sequence.
+Keep the Fitch history independent of posterior estimates. The sparse marginal partition stores one root sequence and the Fitch edits on the edges. [PathStates](../../packages/treetime/src/partition/marginal/sparse/path_states.rs) supplies reference letters during inference. [Fitch replay](../../packages/treetime/src/partition/marginal/sparse/sequences.rs) reconstructs a requested sequence.
 
 A site can leave the explicit list while its shared profile still favours a letter different from the reference. [Reconstruction](../../packages/treetime/src/partition/marginal/sparse/reconstruct.rs) combines explicit calls with the fixed-profile corrections in `SparseNodeState::map_changes`. Neither changes the Fitch composition.
 
 When a child has data, compare its inferred state with its parent's inferred state. If the parent favours T and the child returns to the shared C profile, the resolved history must include the change back to C even if the Fitch edge has no substitution. Where the child subtree has no data, inherit the resolved parent residue wherever present. Preserve inherited deletions until an insertion restores a residue. An imputed tip follows the same rule: an unknown tip site under a deletion stays a gap, and only a column without data in the whole tree takes the most likely root state. Outside posteriors in a subtree without data keep the letters of the node above it, so a posterior query below a deletion reads the profile of the letter that the deletion removed.
 
-[Sequence output](../algo/ancestral.md#sparse-derivation) can copy the resolved parent and apply the resolved edge edits. The original bug arose from applying Fitch edits to a resolved parent. Keep each root with its own set of edits. Restore leaf observations according to the imputation options at output. Posterior draws follow the sampling path.
+[kb/algo/ancestral.md](../algo/ancestral.md#sparse-derivation) can copy the resolved parent and apply the resolved edge edits. The original bug arose from applying Fitch edits to a resolved parent. Keep each root with its own set of edits. Restore leaf observations according to the imputation options at output. Posterior draws follow the sampling path.
 
 ## Numerical impact of the original fix
 
 Internal-node sequences change at two classes of position: where an ancestor's most likely state deviates from parsimony and the node itself resolved the position, and where a node inherited a deletion. The corrected edge substitutions reconstruct each child from its resolved parent. Posteriors, the marginal log-likelihood, the inferred GTR, tip sequences, and the dense backend are unchanged.
 
-At the time of the fix, sparse and dense agreed byte-for-byte on the 676-tip dataset at 1000, 1500, 3000, and the full 29903 columns (950 nodes each). On `data/sc2/5100` the two backends place every gap and unknown character at the same positions since [kb/decisions/ancestral-dense-gap-rule-observed-leaf-gaps.md](ancestral-dense-gap-rule-observed-leaf-gaps.md); the remaining differences in reconstructed residues are tracked in [kb/issues/H-ancestral-sparse-dense-internal-residues-diverge.md](../issues/H-ancestral-sparse-dense-internal-residues-diverge.md).
+At the time of the fix, sparse and dense agreed byte-for-byte on the 676-tip dataset at 1000, 1500, 3000, and the full 29903 columns (950 nodes each). On `data/sc2/5100` the two backends place every gap and unknown character at the same positions since [ancestral-dense-gap-rule-observed-leaf-gaps.md](ancestral-dense-gap-rule-observed-leaf-gaps.md); the remaining differences in reconstructed residues are tracked in [kb/issues/H-ancestral-sparse-dense-internal-residues-diverge.md](../issues/H-ancestral-sparse-dense-internal-residues-diverge.md).
 
 ## Test coverage
 

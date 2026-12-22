@@ -1,15 +1,15 @@
 # The tree search of every tree-building method ignores the sample dates
 
-`treetime build` and `--build-tree` build the topology from the alignment alone, and `timetree` then dates that fixed tree. A fixed topology biases the quantities that depend on time. <a id="cite-1"></a>[Fourment et al. 2026](https://doi.org/10.1093/sysbio/syag069) [[1](#ref-1)] compared 15 viral datasets with fully Bayesian <a id="gloss-use-1"></a>joint estimation <sup>[1](#gloss-1)</sup> as the reference (numbers from the preprint full text):
+`treetime build` and `--build-tree` build the topology from the alignment alone, and `timetree` then dates the resulting tree. Holding a topology fixed can bias the quantities that depend on time. <a id="cite-1"></a>[Fourment et al. 2026](https://doi.org/10.1093/sysbio/syag069) [[1](#ref-1)] compared 15 viral datasets with fully Bayesian <a id="gloss-use-1"></a>joint estimation <sup>[1](#gloss-1)</sup> as the reference (numbers from the preprint full text):
 
 - 93% of the clock, root-age, and demographic parameters stayed within ±25% of the joint estimate when the topology came from the Bayesian posterior, against 62% when it came from an IQ-TREE maximum-likelihood tree rooted and dated by TreeTime or LSD
 - the mean error of the population sizes of the piecewise-constant model was nearly six times larger with those trees
 - for 10 of the 15 datasets, the splits induced by the root placements of the Bayesian samples were absent from the IQ-TREE tree
 
-The substitution and site model parameters were largely robust to the fixed topology. The survey in [kb/reports/feat-tree-infer.md](../reports/feat-tree-infer.md) (section "Time-aware topology inference") found no published maximum-likelihood tree search that uses tip dates, so no method of [kb/proposals/tree-builder-next-methods.md](../proposals/tree-builder-next-methods.md) uses dates in its search. The closest mechanism of TreeTime is the time-aware polytomy resolution of `timetree`, a local step on a fixed topology.
+The substitution and site model parameters were largely robust to the fixed topology. The survey in [kb/reports/feat-tree-infer.md](../reports/feat-tree-infer.md) (section "Time-aware topology inference") found no published maximum-likelihood tree search that uses tip dates, so no method of [kb/proposals/tree-builder-next-methods.md](../proposals/tree-builder-next-methods.md) uses dates in its search. The closest mechanism of TreeTime is the time-aware polytomy resolution of `timetree`, a local change to the topology during dating.
 
 > [!IMPORTANT]
-> **Investigation required.** Measure the size of the bias on the datasets of `data/` for the existing builders, with the benchmark below. The Fourment datasets are not those of `data/`, and the dating accuracy table of [kb/decisions/tree-building-methods.md](../decisions/tree-building-methods.md) already shows large differences between builders on some datasets, so the effect on TreeTime's own datasets is open.
+> **Investigation required.** Measure the differences from joint estimates on the datasets of `data/` for the existing builders, with the benchmark below. The Fourment datasets are not those of `data/`, and the dating accuracy table of [kb/decisions/tree-building-methods.md](../decisions/tree-building-methods.md) already shows large differences between builders on some datasets, so the effect on TreeTime's own datasets is open.
 
 ## First candidate: Delphy
 
@@ -23,7 +23,7 @@ Delphy <a id="cite-2"></a>[Varilly et al. 2026](https://doi.org/10.1038/s41586-0
 ## Benchmark plan
 
 - Datasets: the nine datasets of the dating accuracy table. Expect fast runs on `sc2/5100` and `mpox/clade-ii/2000` (low diversity) and slow runs on `lassa/L/500`, `tb/149`, and `dengue/2000` (mean p-distance 0.121, 0.128, and 0.0494)
-- Inputs: the alignment and the dates of `metadata.tsv`
+- Inputs: the alignment and the dates of `metadata.tsv` (`metadata.tsv.xz` for `sc2/5100`)
 - Measures: the clock rate and root date error of the table against the dated `tree.nwk`, wall time to a convergence threshold that is fixed before the runs, and peak memory
 - Comparison: Delphy against the builders of the dating table and `tree.nwk`, each dated by `timetree`, with the same 30-minute cap, and Delphy's posterior interval against the date intervals of `timetree`
 - Check the Delphy MCC tree with a topology distance to each builder's tree to see how far the joint search moves the topology
@@ -31,7 +31,7 @@ Delphy <a id="cite-2"></a>[Varilly et al. 2026](https://doi.org/10.1038/s41586-0
 > [!IMPORTANT]
 > **Decision required.** How Delphy, or any dated tree search, enters TreeTime. Every tree-building method returns an undated topology that `timetree` dates again. Delphy returns a dated tree with a posterior, so a method that returns only its topology discards the joint estimate, which is the point of using it. The options:
 >
-> - **Tree builder method**: `--tree-builder delphy` returns the MCC topology, and `timetree` dates it again. This keeps the one interface of all methods, and it discards Delphy's dates, its posterior, and the advantage over a fixed topology that the evidence above shows
+> - **Tree builder method**: `--tree-builder delphy` returns the MCC topology, and `timetree` dates it again. This keeps the one interface of all methods, and it discards Delphy's dates, its posterior, and the joint estimate
 > - **Dated input**: Delphy's dated tree enters as input that the analysis commands accept as already dated, and `timetree` skips the dating. This keeps the joint estimate, and it adds an input kind and a rule about which commands re-date
 > - **No integration**: the documentation names Delphy as an external tool, and TreeTime reads its tree as any input tree, until an independent benchmark exists. This adds no code, and users who want joint estimation run Delphy themselves
 >

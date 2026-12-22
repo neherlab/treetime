@@ -2,15 +2,15 @@
 
 ## Motivation
 
-Analysis commands (`ancestral`, `timetree`, `optimize`, `clock`, `mugration`) currently accept only Newick trees and FASTA alignments as separate files. This two-file model requires name-based matching to reconcile sequences with tree nodes, which remains unreliable (see [kb/issues/N-io-sequence-name-matching-unreliable.md](../issues/N-io-sequence-name-matching-unreliable.md)).
+The [tree reader](../../packages/treetime-io/src/tree.rs) accepts Newick and Nexus. Commands that also take a separate alignment must match its sequences to tree nodes by name.
 
 Unified formats bind sequence data to the tree structure:
 
-- Auspice JSON: edge mutations plus root sequence
+- Auspice JSON: edge mutations plus optional root sequence
 - UShER MAT (protobuf): edge mutations in preorder traversal
 - PhyloXML: per-clade sequence elements
 
-The codebase has parsers for MAT (`packages/util-usher-mat`) and PhyloXML (`packages/util-phyloxml`), and the Auspice types in `packages/treetime-io` derive `Deserialize`. No converter from these formats to the graph exists, and no command reads them. Integrating them into analysis commands requires explicit preservation of embedded input data and construction of the command's partitions after parsing.
+TreeTime has parsers for MAT (`packages/util-usher-mat`) and PhyloXML (`packages/util-phyloxml`), and Auspice types in `packages/treetime-io`. The analysis tree reader does not use them to construct partitions.
 
 ## Proposal
 
@@ -20,22 +20,22 @@ Allow analysis commands to accept unified input formats directly. When a unified
 
 Three input paths converge to the same internal representation:
 
-1. Newick + FASTA (existing): parse tree, parse sequences, match by name, populate partitions
+1. Newick or Nexus + FASTA (existing): parse tree, parse sequences, match by name, populate partitions
 2. Unified format (proposed): parse tree with embedded data, populate partitions directly
 3. Newick + sparse alignment (proposed): parse tree, parse per-sample differences from a reference (VCF, MAPLE, Nextclade NDJSON), match by name, populate sparse partitions without a dense alignment
 
-The unified path eliminates the name-matching phase entirely. [kb/proposals/io-format-coverage.md](io-format-coverage.md) ranks the formats for each path.
+The unified path can avoid name matching for embedded observations. [kb/proposals/io-format-coverage.md](io-format-coverage.md) ranks the formats for each path.
 
 ### Format capabilities
 
 | Format         | Tree | Branch lengths | Mutations  | Full sequences | Root sequence |
 | -------------- | ---- | -------------- | ---------- | -------------- | ------------- |
 | Newick + FASTA | yes  | yes            | no         | yes (separate) | no            |
-| Auspice JSON   | yes  | via div        | partial    | no             | yes           |
-| UShER MAT      | yes  | no             | partial    | no             | implicit      |
+| Auspice JSON   | yes  | via div        | partial    | no             | optional      |
+| UShER MAT      | yes  | optional       | partial    | no             | may need a reference |
 | PhyloXML       | yes  | yes            | unresolved | yes (embedded) | no            |
 
-For mutation-based formats (Auspice, MAT), full sequences are derived from root sequence plus accumulated mutations along the path from root to each node.
+Reconstruction from mutations requires a known root and complete changes at every site of interest.
 
 ## Implementation approach
 
@@ -45,25 +45,15 @@ Add a shared `--input-format` flag to analysis commands. Auto-detect from file e
 
 ### Unified format readers
 
-Create adapter functions that read unified formats and return populated partition structures:
-
-```rust
-fn partitions_from_auspice(path: &Path, alphabet: &Alphabet)
-    -> Result<(Graph, Vec<PartitionMarginalSparse>), Report>;
-
-fn partitions_from_usher_mat(path: &Path, alphabet: &Alphabet)
-    -> Result<(Graph, Vec<PartitionMarginalSparse>), Report>;
-```
-
-These reuse existing format reading logic from `treetime-io` but produce partition structures instead of `ConverterGraph`.
+Parse embedded observations and metadata before constructing partitions. Preserve missing branch lengths separately from explicit zero lengths.
 
 ### Sequence derivation for mutation-based formats
 
 For Auspice and MAT inputs, derive full sequences by traversing from root:
 
-1. Start with root sequence (explicit in Auspice, implicit reference in MAT)
+1. Establish the root sequence from the input or a supplied reference and root changes
 2. For each node, apply accumulated mutations along path from root
-3. Store derived sequence in partition node data
+3. Populate observations only where the input establishes the sequence
 
 This allows marginal reconstruction algorithms to operate on the derived sequences.
 
@@ -73,7 +63,6 @@ For workflows that only need mutations (not full probability distributions), ope
 
 ## Interaction with existing proposals
 
-- [config-file-multi-partition.md](config-file-multi-partition.md): the config file could specify input format per partition, mixing Newick+FASTA with unified formats
 - [kb/decisions/multi-format-tree-io.md](../decisions/multi-format-tree-io.md): formats that v1 reads and writes, and the parsers that no command uses yet
 
 ## Open questions
@@ -92,24 +81,13 @@ The production design should combine all of the following:
 
 - Index Newick-plus-FASTA input by validated unique names and report duplicate or missing mappings precisely.
 - Parse each unified format into a typed representation whose preservation and unsupported-state contracts are explicit before constructing partitions.
-- Configure input format per partition through [config-file-multi-partition.md](config-file-multi-partition.md), including multi-segment datasets and explicit name mappings.
 - Support indexed or memory-mapped sequence access so the same input contract remains usable for datasets that do not fit in memory.
 
 These capabilities share the same typed partition-construction boundary. None substitutes for the others.
 
-## Orthogonal concerns
-
-The question of whether to remove payloads from graph nodes (making graph topology-only) is **orthogonal** to input format. If graph becomes topology-only:
-
-- Input still needs to populate data stores
-- Name-based matching still needed for FASTA input
-- The input format problem remains unchanged
-
-The graph payload question affects internal organization. This proposal affects input paths. They can be addressed independently.
-
 ## Related issues
 
-- [kb/issues/N-io-sequence-name-matching-unreliable.md](../issues/N-io-sequence-name-matching-unreliable.md)
+- [kb/issues/M-io-auspice-tree-input-unavailable-for-analysis.md](../issues/M-io-auspice-tree-input-unavailable-for-analysis.md)
 - [kb/issues/N-io-large-dataset-memory-constraint.md](../issues/N-io-large-dataset-memory-constraint.md)
 - [kb/issues/N-io-multi-segment-genome-input.md](../issues/N-io-multi-segment-genome-input.md)
 - [kb/issues/N-io-usher-mat-input-not-wired.md](../issues/N-io-usher-mat-input-not-wired.md)

@@ -4,10 +4,10 @@ Analysis commands pair entries of separate inputs with tree nodes by name: FASTA
 
 ## Current state
 
-- **One pairing function**: `fn pair_by_name()` [packages/treetime-graph/src/pair_by_name.rs#L8-L49](../../packages/treetime-graph/src/pair_by_name.rs#L8-L49) pairs entries with candidate nodes for every input. It builds one index of entry names while it reads the entries, looks the input name of each node up in that index, and returns the entries that match no node. The callers are `fn pair_alignment()` for FASTA records [packages/app-commands/src/commands/shared/alignment.rs#L73](../../packages/app-commands/src/commands/shared/alignment.rs#L73), `fn read_input_dates()` for dates [packages/app-commands/src/commands/shared/dates_input.rs#L17](../../packages/app-commands/src/commands/shared/dates_input.rs#L17), and `fn pair_trait_rows()` for trait values [packages/treetime/src/mugration/trait_pairing.rs#L7](../../packages/treetime/src/mugration/trait_pairing.rs#L7)
+- **One pairing function**: `fn pair_by_name()` [packages/treetime-graph/src/pair_by_name.rs#L9-L50](../../packages/treetime-graph/src/pair_by_name.rs#L9-L50) pairs entries with candidate nodes for every input. It builds one index of entry names while it reads the entries, looks the input name of each node up in that index, and returns the entries that match no node. The callers are `fn pair_alignment()` for FASTA records [packages/app-commands/src/commands/shared/alignment.rs#L475](../../packages/app-commands/src/commands/shared/alignment.rs#L475), `fn DateRows::pair()` for dates [packages/app-commands/src/commands/shared/dates_input.rs#L65](../../packages/app-commands/src/commands/shared/dates_input.rs#L65), and `fn pair_trait_rows()` for trait values [packages/treetime/src/mugration/trait_pairing.rs#L7](../../packages/treetime/src/mugration/trait_pairing.rs#L7)
 - **Repeated names**: the tree reader gives each later node of a repeated name the unique name `<name>_<k>`, and the pairing uses the input names: the first entry of a name wins, and every node with that input name receives it. Typed run warnings name the repeated names. [kb/decisions/duplicate-names-warned-ids-from-input-order.md](../decisions/duplicate-names-warned-ids-from-input-order.md) records this rule
 - **Mismatch reports**: a leaf without a sequence or a trait value gets one warning each and a count warning; dates count such leaves in the date summary. Dates and traits warn about entries without a node with up to 10 names; FASTA records without a leaf get no message. [kb/issues/N-io-missing-name-policy-differs-across-subsystems.md](../issues/N-io-missing-name-policy-differs-across-subsystems.md) tracks these differences, with an open decision
-- **No suggestions and no normalization**: the messages name the unmatched names but no near-match. The only fuzzy matching in v1 is `fn suggestion_suffix()` [packages/app-commands/src/config/suggest.rs#L4](../../packages/app-commands/src/config/suggest.rs#L4), which suggests config keys and values by Levenshtein distance through `strsim`. [kb/issues/N-io-sequence-name-matching-unreliable.md](../issues/N-io-sequence-name-matching-unreliable.md) tracks the user-facing defects
+- **No suggestions and no normalization**: the messages name the unmatched names but no near-match. Config errors use `fn suggestion_suffix()` [packages/app-commands/src/config/suggest.rs#L4](../../packages/app-commands/src/config/suggest.rs#L4), which suggests config keys and values by Levenshtein distance through `strsim`. [kb/issues/N-io-sequence-name-matching-unreliable.md](../issues/N-io-sequence-name-matching-unreliable.md) tracks the user-facing defects
 
 Inputs that carry their data inside the tree (Auspice JSON, PhyloXML) need no name pairing. UShER MAT carries mutations only, so dates and traits for it still pair by name. See [unified-input-format-support.md](unified-input-format-support.md).
 
@@ -55,20 +55,20 @@ MrBayes and gotree are the strictest: any duplicate name is a hard error. BEAST2
 | IQ-TREE 2   | bidirectional batch: all alignment-not-in-tree + all tree-not-in-alignment reported before abort | [[src](https://github.com/Cibiv/IQ-TREE/blob/6776a95f15a2eccda2aa330497291dc246575995/tree/phylotree.cpp#L349-L383)]                               |
 | augur       | batch for FASTA duplicates (sorted list); one-at-a-time elsewhere                                | [[src](https://github.com/nextstrain/augur/blob/024292af6daf1f8aae7e8d690bd2f944e1c7322d/augur/io/sequences.py#L506-L540)]                         |
 | BEAST2      | set-difference warnings (non-fatal, both directions); one-at-a-time for hard errors              | [[src](https://github.com/CompEvol/beast2/blob/9321c88df6e5e90da4db5c0fc4872576990c015c/src/beast/base/evolution/tree/TreeParser.java#L162-L181)]  |
-| v0 TreeTime | per-leaf warning + cumulative count + abort when >1/3 missing                                    | [[src](../../packages/legacy/treetime/treetime/treeanc.py#L395-L444)] |
+| v0 TreeTime | per-leaf warning + cumulative count + abort by default when >1/3 missing                                    | [[src](../../packages/legacy/treetime/treetime/treeanc.py#L395-L444)] |
 | All others  | one-at-a-time (abort on first mismatch)                                                          | see matching semantics table                                                                                                                       |
 
 IQ-TREE's `setAlignment()` is the best implementation: it iterates both directions (alignment -> tree, tree -> alignment), collects all mismatches, and reports them in a single error. This is the external model for batch reporting.
 
 ### Fuzzy suggestions
 
-No surveyed tool provides fuzzy matching suggestions for unmatched names. This would be novel in the phylogenetics ecosystem.
+No surveyed tool provides fuzzy matching suggestions for unmatched names.
 
 ### Newick underscore-space standard
 
 The Newick specification (Felsenstein, 1986) states that underscores in unquoted labels represent spaces: "it is assumed that an underscore character stands for a blank; any of these in a name will be converted to a blank when it is read in" ([source](https://phylipweb.github.io/phylip/newicktree.html)). See also [kb/decisions/multi-format-tree-io.md](../decisions/multi-format-tree-io.md).
 
-DendroPy and scikit-bio implement this conversion by default. All other surveyed tools (v0, augur, BEAST, IQ-TREE, gotree, ETE, MrBayes) keep underscores verbatim, and so does v1: the Newick reader of `util-newick` has the read option `underscores_as_spaces` ([packages/util-newick/src/read/options.rs#L11](../../packages/util-newick/src/read/options.rs#L11)), and TreeTime sets it to `false` ([packages/treetime-io/src/nwk.rs#L38](../../packages/treetime-io/src/nwk.rs#L38)).
+DendroPy and scikit-bio implement this conversion by default. All other surveyed tools (v0, augur, BEAST, IQ-TREE, gotree, ETE, MrBayes) keep underscores verbatim, and so does v1: the Newick reader of `util-newick` has the read option `underscores_as_spaces` ([packages/util-newick/src/read/options.rs#L11](../../packages/util-newick/src/read/options.rs#L11)), and TreeTime sets it to `false` ([packages/treetime-io/src/nwk.rs#L37](../../packages/treetime-io/src/nwk.rs#L37)).
 
 ## Design axes
 
@@ -88,7 +88,7 @@ Pros:
 
 - A message that names the closest names shows the cause (case, underscore, truncation) without a manual diff of the inputs
 - No risk to results, because suggestions never change the pairing
-- No new dependency: `strsim` is already a direct dependency of `app-commands`, and the config suggestions use it
+- No new dependency: `strsim` is already a direct dependency of `treetime`, and config suggestions use it through `nearest_label` in `packages/treetime/src/partition/rule_labels.rs`
 
 Cons:
 
@@ -102,27 +102,22 @@ Taxon names are short strings (10 to 100 characters, mostly ASCII). Candidate me
 
 | Metric              | Cost per pair | Properties                                                                                                                                       |
 | ------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Jaro-Winkler        | O(n)          | Weights the shared prefix. Phylogenetic names share long prefixes (`A/California/07/2009` vs `A/California/7/2009`), so this metric fits them |
+| Jaro-Winkler        | depends on implementation | Weights the shared prefix. Phylogenetic names share long prefixes (`A/California/07/2009` vs `A/California/7/2009`), so this metric fits them |
 | Levenshtein         | O(n\*m)       | Insertions, deletions, substitutions. Easy to interpret. The config suggestions use it                                                           |
 | Damerau-Levenshtein | O(n\*m)       | Adds transpositions. Finds `AB` vs `BA` swaps                                                                                                    |
 
-Jaro-Winkler costs O(n) per pair, gives a score from 0 to 1, and its prefix weight fits names whose variable part is at the end. Levenshtein keeps one metric for all suggestions of the CLI. `strsim` provides both. For more throughput, `rapidfuzz` (batch comparison with a score cutoff), `editdistancek` (bounded Levenshtein), and `triple_accel` (SIMD) exist.
+Jaro-Winkler gives a score from 0 to 1, and its prefix weight fits names whose variable part is at the end. Levenshtein keeps one metric for all suggestions of the CLI. `strsim` provides both. For more throughput, `rapidfuzz` (batch comparison with a score cutoff), `editdistancek` (bounded Levenshtein), and `triple_accel` (SIMD) exist.
 
 #### Performance at scale
 
-The search runs only for unmatched names. Its cost is U * M * c, with U unmatched names, M candidates, and c the cost per pair.
+An exhaustive search compares U unmatched names with M candidates. Five typos among a million candidates require five million comparisons. Two files of 100,000 names with no matches require ten billion.
 
-| Scenario                  | U (unmatched) | M (candidates) | Pairs          | Cost per pair | Estimated wall time |
-| ------------------------- | ------------- | -------------- | -------------- | ------------- | ------------------- |
-| Few typos, small dataset  | 5             | 1,000          | 5,000          | O(n), n~30    | <1ms                |
-| Few typos, large dataset  | 5             | 100,000        | 500,000        | O(n), n~30    | ~5ms                |
-| Few typos, pandemic scale | 5             | 1,000,000      | 5,000,000      | O(n), n~30    | ~50ms               |
-| Wrong file, all mismatch  | 100,000       | 100,000        | 10,000,000,000 | O(n), n~30    | hours               |
-| Wrong file, capped        | 20 (capped)   | 100,000        | 2,000,000      | O(n), n~30    | ~20ms               |
+> [!IMPORTANT]
+> **Investigation required.** Measure comparison cost and the fraction of candidates the length filter removes on representative names.
 
-When all names are unmatched, the cause is systematic (a wrong file), and suggestions do not help. The proposed cap: suggestions for at most 20 unmatched names. Two filters reduce M per name:
+When all names are unmatched, check for a systematic cause such as a wrong file. The proposed cap: suggestions for at most 20 unmatched names. Two filters reduce M per name:
 
-- Length filter: skip candidates whose length differs by more than `max(3, len/3)`, which removes 70% to 90% of the candidates for typical taxon names
+- Length filter: skip candidates whose length differs by more than `max(3, len/3)`
 - Score threshold: skip candidates below a Jaro-Winkler similarity of 0.7
 
 #### Suggestion quality

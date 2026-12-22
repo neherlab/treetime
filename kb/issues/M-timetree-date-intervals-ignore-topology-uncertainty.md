@@ -5,9 +5,9 @@
 
 ## Problem
 
-`--confidence` writes 90% date intervals that condition on the input topology ([packages/treetime/src/timetree/confidence.rs](../../packages/treetime/src/timetree/confidence.rs)). On a reconstructed topology at low temporal signal, the error of the topology is larger than the error of the dates, and the intervals do not cover the true date of a clade at the node that joins its tips.
+`--confidence` writes 90% date intervals that condition on the final topology ([packages/treetime/src/timetree/confidence.rs](../../packages/treetime/src/timetree/confidence.rs)). On a reconstructed topology at low temporal signal, the error of the topology is larger than the error of the dates, and the intervals do not cover the true date of a clade at the node that joins its tips.
 
-Validation, FastTree input (`run.py --set recon`), skyline prior, estimated clock rate, the 90% interval of the inferred common ancestor of the tips of each true internal node ([kb/reports/2026-11-08-timetree-short-branch-collapse-on-true-and-reconstructed-topologies.md](../reports/2026-11-08-timetree-short-branch-collapse-on-true-and-reconstructed-topologies.md#date-intervals)), coverage clean / messy:
+Validation, FastTree input (`run.py --set recon`), skyline prior, estimated clock rate, the 90% interval of the inferred common ancestor of the tips of each true internal node, coverage clean / messy:
 
 | $L\mu$ | 400 tips | 1200 tips | 4000 tips |
 | --- | --- | --- | --- |
@@ -24,7 +24,7 @@ The values are for the default run with the short-branch collapse; without it th
 
 - Proper: a sensitivity band over a set of input trees (bootstrap or near-optimal trees) or over random resolutions of the polytomies, as sketched in [kb/reports/stochastic.simulation.md](../reports/stochastic.simulation.md#66-topology-uncertainty)
 - Heuristic, untested: widen the interval of a node by a factor $(n_\text{children}+1)/3$, which is 1 for a binary node and grows with the size of a polytomy. Test against `mrca_ci90_coverage` on the `recon` set and against `ci90_coverage` on the true topology, where it must not over-cover
-- At least: state in the documentation of `--confidence` that the intervals condition on the input topology
+- At least: state in the documentation of `--confidence` that the intervals condition on the final topology
 
 ## Validation
 

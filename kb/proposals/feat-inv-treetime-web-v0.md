@@ -1,11 +1,11 @@
 # UI/UX inventory of the legacy TreeTime web application
 
-The legacy TreeTime web application ran at `https://treetime.biozentrum.unibas.ch`. It was a Flask server with a React 0.14 and D3 3 frontend around TreeTime 0.5.1. This document lists its user-facing pages, controls, visualizations, interactions, and feedback. It is input for the design of the v1 desktop and web applications ([multi-target-desktop-web-architecture.md](multi-target-desktop-web-architecture.md)).
+The legacy TreeTime web application ran at `https://treetime.biozentrum.unibas.ch`. It was a Flask server with a React 0.14 and D3 3 frontend around TreeTime 0.5.1. This document lists its user-facing pages, controls, visualizations, interactions, and feedback. It is input for the design of the v1 desktop and web applications ([kb/decisions/app-web2-wasm-worker-back-end.md](../decisions/app-web2-wasm-worker-back-end.md), [kb/decisions/app-desktop-shell-ipc-contract.md](../decisions/app-desktop-shell-ipc-contract.md)).
 
 Scope:
 
 - The inventory covers UI and UX only. It does not record the analysis behavior of TreeTime 0.5.1, because that version is older than the v0 reference and has known defects
-- The v1 application UI is a placeholder, so v1 has none of the items below. The inventory therefore has no parity markers
+- v1 has a live log, tree views for both workflows, a root-to-tip plot and result downloads (`packages/app-ui/src/runs/`). The inventory describes the legacy application only. The v1 selection panel shows node dates and intervals; the legacy hover plot shows the date distribution
 - Evidence comes from the source at commit `abcd1de` of `neherlab/treetime_web` and from runs of the containerized application with the bundled examples
 
 Source links point to [git.scicore.unibas.ch/neherlab/treetime_web](https://git.scicore.unibas.ch/neherlab/treetime_web/-/tree/abcd1dea43ea3a5668c646513c894ab22539a466).

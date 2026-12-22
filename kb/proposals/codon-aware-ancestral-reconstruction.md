@@ -91,7 +91,7 @@ The rules follow from the loss they minimize. With the loss $\lambda \cdot \math
   - (-) **Amino acid not optimal**: the same Met as 3b in the product-form example
 - **3d. Translate the per-site argmax** (the semantics of the translation route, no restriction to sense codons)
   - (+) **No change of nucleotide output**
-  - (-) **Spurious stop codons**: the per-site argmax can be a stop triplet although an amino acid is more probable (the codon-model example of the report gives TAA, a triplet with no posterior mass), and under 2a the amino-acid error is the same as for 3b. The internal stop codons measured today are real ones and stay under 4a too
+  - (-) **Spurious stop codons**: the per-site argmax can be a stop triplet although an amino acid is more probable (the codon-model example of the report gives TAA, a triplet with no posterior mass), and under 2a the amino-acid error is the same as for 3b. Option 4a permits internal stops
 - **3e. Split decoder**: nucleotides from the most probable codon, amino acid from $\arg\max q$
   - (-) **Inconsistent outputs**. Reject
 - **3f. Joint most probable codon history**, then translate (<a id="gloss-use-7"></a>joint reconstruction <sup>[7](#gloss-7)</sup>)
@@ -207,7 +207,7 @@ The coordinate contract stays: the alignment length must equal the landmark leng
 
 ### 9. Branch-length units and rates (for 2b)
 
-- **9a. Normalize the codon generator to one expected nucleotide substitution per nucleotide site, use $t = 3 \mu_c b$ with the tree branch length $b$, fit $\mu_c$ by maximum likelihood, and count 3 sites per codon** (recommended) in `fn PartitionSet.total_length()` ([packages/treetime/src/partition/set.rs#L95](../../packages/treetime/src/partition/set.rs#L95)), `fn one_mutation()` ([packages/treetime/src/branch_lengths.rs#L19](../../packages/treetime/src/branch_lengths.rs#L19)), the clock, and the normalization of partition rates (`fn scale_rates_to_unit_mean()` [packages/treetime/src/optimize/partition_rates.rs#L89](../../packages/treetime/src/optimize/partition_rates.rs#L89))
+- **9a. Normalize the codon generator to one expected nucleotide substitution per nucleotide site, use $t = 3 \mu_c b$ with the tree branch length $b$, fit $\mu_c$ by maximum likelihood, and count 3 sites per codon** (recommended) in `fn PartitionSet.total_length()` ([packages/treetime/src/partition/set.rs#L132](../../packages/treetime/src/partition/set.rs#L132)), `fn one_mutation()` ([packages/treetime/src/branch_lengths.rs#L19](../../packages/treetime/src/branch_lengths.rs#L19)), the clock, and the normalization of partition rates (`fn scale_rates_to_unit_mean()` [packages/treetime/src/optimize/partition_rates.rs#L114](../../packages/treetime/src/optimize/partition_rates.rs#L114))
   - (+) **One tree unit across partitions**, as HyPhy and IQ-TREE do; time trees work unchanged with $P(3 \mu_c \cdot \text{clock rate} \cdot \Delta t)$
   - (-) **`ancestral` must fit $\mu_c$** (a one-dimensional maximum-likelihood problem), although it keeps the input branch lengths
 - **9b. Fixed factor 3 without $\mu_c$**
@@ -225,7 +225,7 @@ A codon partition that receives branch lengths per nucleotide site without the f
   - (-) **The decoder must run before every writer**: today each partition emits its own pieces into the alignment assembly (`struct AlignmentLayout` [packages/treetime/src/partition/assembly.rs#L59](../../packages/treetime/src/partition/assembly.rs#L59)), so coding columns need one place where decoded codons replace the per-site states
 - **10b. A first-class codon partition kind (for 2b)** (recommended) beside nucleotide partitions in one `PartitionSet`, declared by a key of a partition rule (the annotation gives its CDSs), with no nucleotide reconstruction of the same columns and no overlay
   - (+) **Each coding column has exactly one model**, and `optimize` and `timetree` get codon partitions through the existing partition split
-  - (-) **Touches many parts**: the site layout (ordered and complemented triplets, `struct PartitionLayout` [packages/treetime/src/partition/resolve.rs#L136](../../packages/treetime/src/partition/resolve.rs#L136)), the alphabet (61 states and leaf state sets for ambiguous triplets, `struct Alphabet` [packages/treetime/src/alphabet/alphabet.rs#L20](../../packages/treetime/src/alphabet/alphabet.rs#L20)), the model enum, `total_length` and gap tracking; `--annotation` must reach `optimize` and `timetree`
+  - (-) **Touches many parts**: the site layout (ordered and complemented triplets, `struct PartitionLayout` [packages/treetime/src/partition/resolve.rs#L244](../../packages/treetime/src/partition/resolve.rs#L244)), the alphabet (61 states and leaf state sets for ambiguous triplets, `struct Alphabet` [packages/treetime/src/alphabet/alphabet.rs#L20](../../packages/treetime/src/alphabet/alphabet.rs#L20)), the model enum, `total_length` and gap tracking; `optimize` and `timetree` would need ordered triplets from the alignment annotation
 - **10c. A nucleotide reconstruction of the whole alignment plus a codon overlay**
   - (-) **Counts coding data in two models**, exists only in `ancestral`, and patches outputs after the fact. Reject
 
@@ -238,9 +238,9 @@ Further rules:
 
 ### 11. Representation and performance
 
-- **Decoding (2a) is cheap**: 64 products and 64 comparisons per codon per node, on site posteriors that both representations already hold. The amino-acid route that it replaces costs 2.7 to 3.0 times the nucleotide run, so option 1a should make annotated runs faster than today (decoding not measured)
+- **Decoding (2a)**: 64 products and 64 comparisons per codon per node, on site posteriors that both representations already hold. The amino-acid route that it replaces costs 2.7 to 3.0 times the nucleotide run, so option 1a should make annotated runs faster than today (decoding not measured)
 - **Codon partitions (2b) must be sparse**: dense 61-state storage needs 26 to 430 GB on the 2000-tip datasets
-- **Three sparse costs must change before a 61-state run**: the shared per-state profiles of each message, one heap allocation per stored site, and the transition counting, which allocates an array of L by n by n per edge (`fn get_branch_mutation_matrix()` [packages/treetime/src/gtr/infer_gtr/common.rs#L132-L194](../../packages/treetime/src/gtr/infer_gtr/common.rs#L132-L194)). The fixed resolved-site threshold of 1e-4 ([packages/treetime/src/partition/marginal/sparse/message.rs#L20](../../packages/treetime/src/partition/marginal/sparse/message.rs#L20)) needs a test at 61 states
+- **Sparse costs at 61 states**: shared per-state profiles and heap allocations for profiles beyond the four inline states. Sparse transition counting accumulates counts per profile pair ([packages/treetime/src/partition/marginal/sparse/transition_counts.rs#L28-L40](../../packages/treetime/src/partition/marginal/sparse/transition_counts.rs#L28-L40)). Test the absolute and relative profile fold tolerances at 61 states ([packages/treetime/src/partition/marginal/sparse/message.rs#L461-L465](../../packages/treetime/src/partition/marginal/sparse/message.rs#L461-L465))
 - **Web**: keep wasm32 (4 GiB cap) and estimate memory before a codon run starts; sparse codon runs up to about 2,000 tips should fit
 
 ### 12. Outputs and the consumer contract
@@ -258,7 +258,7 @@ The contract of augur node data and Auspice (checked against augur at [0dc6107](
 
 Warnings of CLI runs go to stderr only. The app already keeps a typed run record.
 
-- **13a. One shared typed run record for the CLI and the app** (recommended): move `struct WarningCollector` ([packages/app-backend/src/runs/warnings.rs#L4](../../packages/app-backend/src/runs/warnings.rs#L4)) to a shared crate, give the CLI a record with the fields of `struct RunRecord` (version, command, inputs with SHA-256, `config_hash`, warnings, error; [packages/app-backend/src/runs/record.rs](../../packages/app-backend/src/runs/record.rs)), and add a `diagnostics` struct with one optional named section per subsystem. The 31 untyped `progress_warn!` sites become `RunWarningKind` variants case by case
+- **13a. One shared typed run record for the CLI and the app** (recommended): move `struct WarningCollector` ([packages/app-backend/src/runs/warnings.rs#L4](../../packages/app-backend/src/runs/warnings.rs#L4)) to a shared crate, give the CLI a record with the fields of `struct RunRecord` (version, command, inputs with SHA-256, `config_hash`, warnings, error; [packages/app-backend/src/runs/record.rs](../../packages/app-backend/src/runs/record.rs)), and add a `diagnostics` struct with one optional named section per subsystem. The untyped `progress_warn!` sites become `RunWarningKind` variants case by case
   - (+) **One schema with typed, named fields**, and no second mechanism
   - (-) **Moves code between crates**: the collector leaves `app-backend`, and each untyped warning site needs its own typed kind
 - **13b. A typed payload per warning**
@@ -298,11 +298,14 @@ Warnings of CLI runs go to stderr only. The app already keeps a typed run record
 
 Together these give consistent outputs in every run with an annotation, at almost no cost and without a new model, and they add the codon model as a separately validated option instead of a precondition.
 
+> [!IMPORTANT]
+> **Investigation required.** Measure decoding cost and memory at 61 states before using the estimates of axis 11 to select a representation.
+
 ## Order of work
 
 ```mermaid
 graph TD
-  reader["<b>Annotation reader</b><br/>axis 6: one normalizer, CDS rows first,<br/>strand, phase check, coordinate contract"]
+  reader["<b>Annotation reader</b><br/>axis 6: check translation coordinates"]
   coding["<b>Coding view and translator</b><br/>axes 5 and 7: ordered codon columns,<br/>overlap map, Nextclade translation rules"]
   decoder["<b>Codon decoder</b><br/>axes 2 to 5: product posterior,<br/>stop as a symbol, overlap decoding"]
   outputs["<b>Amino-acid outputs</b><br/>axes 1 and 12: aa_muts, aa_sequences,<br/>reference, FASTA; protein-only input"]
@@ -351,7 +354,7 @@ graph TD
 
 - **Coordinate contract**: with an alignment that has insertions relative to the reference, annotations and mutations use different coordinates, without a message ([kb/issues/M-ancestral-translation-annotation-not-checked-against-alignment.md](../issues/M-ancestral-translation-annotation-not-checked-against-alignment.md)). The bundled annotated datasets (dengue, mpox, RSV and SARS-CoV-2) fit the contract and have `CDS` rows; ebola and influenza have no annotation in `data/`
 - **Frameshifted tips** (7.4): TreeTime has no detection of frameshifting indels
-- **Sparse 61-state engineering**: leaf observations as state sets, shared profiles per message, per-site allocations, and the resolved-site threshold at 61 states
+- **Sparse 61-state engineering**: leaf observations as state sets, shared profiles per message, per-site allocations, and profile fold tolerances at 61 states
 - **GenBank pipelines**: most Nextstrain pipelines read GenBank, while TreeTime reads GFF3 only ([kb/proposals/genbank-annotation-reader.md](genbank-annotation-reader.md))
 
 ### Not yet measured or checked

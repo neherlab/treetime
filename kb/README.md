@@ -19,9 +19,8 @@ Shared knowledge base (KB). AI agents and humans collaborate here: documenting p
 
 | Directory                  | Description                                                                                                                                                                                                                                               |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`_raw/`](_raw/)           | Human-produced source material (specifications, papers, notes). Read-only for AI.                                                                                                                                                                         |
 | [`algo/`](algo/)           | Algorithm documentation: scientific background, implementation status, v0/v1 locations                                                                                                                                                                    |
-| [`decisions/`](decisions/) | Approved scientific and large design choices with rationale, one file per choice. See [Decision files](#decision-files)                                                                                                                                   |
+| [`decisions/`](decisions/) | Scientific and large design choices with rationale, one file per choice. See [Decision files](#decision-files)                                                                                                                                   |
 | [`features/`](features/)   | Feature parity checklist: `[x]` done, `[/]` partial, `[ ]` not done                                                                                                                                                                                       |
 | [`issues/`](issues/)       | Concrete problems. Severity-prefixed (H/M/N). The working list agents consult before domain work. PREFER independent issues, but entangled problems may share a file when splitting would lose clarity                                                    |
 | [`proposals/`](proposals/) | Undecided design documents analyzing a problem space with options and tradeoffs. Source material for issues -- every actionable item in a proposal must be extracted into a separate issue so it is not lost when the proposal is no longer actively read |
@@ -30,11 +29,11 @@ Shared knowledge base (KB). AI agents and humans collaborate here: documenting p
 
 ## Structure
 
-[`_raw/`](_raw/) contains source material. All other directories contain AI-maintained knowledge derived from source code, the v0 reference implementation, papers, and human decisions. Source code is ground truth. KB entries are guides, not substitutes for code verification.
+[PRINCIPLES.md](PRINCIPLES.md) describes the design goals for the core and its adapters. Use the feature inventory and the source to check which parts are implemented.
+
+The directories contain AI-maintained knowledge derived from source code, the v0 reference implementation, papers, and human decisions. Check current behavior against the source and, when necessary, a run. For intent, check the specification or the approval of the decision. For scientific correctness, check the derivation and an independent reference.
 
 The knowledge base holds prose and data only -- no executable code. Scripts, notebooks, and helper programs belong in [`test_scripts/`](../test_scripts/) (Python research code) or [`dev/`](../dev/) (development scripts).
-
-When new material is added to [`_raw/`](_raw/), dependent articles in other directories should be reviewed and updated.
 
 ## Taxonomy
 
@@ -67,7 +66,7 @@ A decision file records a choice that a reader must know to trust a TreeTime res
 - Scientific choices: a change to a scientific result, model, estimator, numerical method, approximation, or scientific default, including every difference from v0, augur, or auspice in a scientific output
 - Large design choices: choices that shape many crates or the whole product and cost much to undo, such as the graph model, the partition system, dense and sparse sequences, or a new or removed command
 
-Other choices, such as code structure, names, types, library choice, output layout and number format, schema conventions, UI behavior, and performance techniques, keep their reason in the code, the tests, the commit message, or the project rules. A file for every small choice hides the few that matter. The maintainer team approves every decision file.
+Other choices, such as code structure, names, types, library choice, output layout and number format, schema conventions, UI behavior, and performance techniques, keep their reason in the code, the tests, the commit message, or the project rules. A file for every small choice hides the few that matter. A new decision file or a change to a scientific choice requires maintainer approval. The presence of a file alone does not show approval.
 
 ### Severity (issues only)
 

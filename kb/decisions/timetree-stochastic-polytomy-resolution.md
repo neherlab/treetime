@@ -8,7 +8,7 @@ not provide v0's greedy pairwise method or an exact v0 random stream.
 **v1 location**:
 [`packages/treetime/src/timetree/optimization/polytomy/`](../../packages/treetime/src/timetree/optimization/polytomy/),
 with merger-rate schedules assembled in
-[`packages/treetime/src/timetree/pipeline.rs`](../../packages/treetime/src/timetree/pipeline.rs).
+[packages/treetime/src/timetree/refinement_loop.rs#L118-L127](../../packages/treetime/src/timetree/refinement_loop.rs#L118-L127).
 
 ## Event model
 
@@ -36,12 +36,15 @@ Lineage arrivals, merger-rate breakpoints, and the parent time are deterministic
 
 Crossing a lineage arrival or rate breakpoint carries the remaining hazard into the next
 interval. Crossing the parent ends the sweep without an event. The remaining lineages stay as
-children of the polytomy parent, so a short time window can retain a residual polytomy.
+children of the polytomy parent, so a short time window can retain a residual polytomy. Passing the parent would require moving it and checking its own parent edge. If another refinement round runs, it can revisit the residual polytomy with updated node times.
 
 The active coalescent model supplies $\kappa(t)$. A skyline fit supplies its exact step schedule.
 When no coalescent prior is requested, the pipeline estimates a constant $T_c$ from the tree and
 uses its constant merger-rate schedule. This rate ownership is also defined in
 [timetree-frozen-lineage-counts-for-coalescent-prior.md](timetree-frozen-lineage-counts-for-coalescent-prior.md).
+
+> [!WARNING]
+> **Needs review.** The implementation samples the expected lineage count and the time scale at interval midpoints on a grid with a stride of ten ([packages/treetime/src/coalescent/mean_field.rs#L461-L482](../../packages/treetime/src/coalescent/mean_field.rs#L461-L482)). Its boundaries need not coincide with skyline steps. Even with a constant time scale the rate can vary with the expected count. The refinement loop builds this schedule independently of whether it applies a prior ([packages/treetime/src/timetree/refinement_loop.rs#L118-L127](../../packages/treetime/src/timetree/refinement_loop.rs#L118-L127)).
 
 ## Random generator and command behavior
 
@@ -79,6 +82,6 @@ mean $1/((k-1)\kappa)$ for constant $\kappa$.
 
 ## Related
 
-- [kb/proposals/timetree-stochastic-polytomy-resolution.md](../proposals/timetree-stochastic-polytomy-resolution.md)
+- [kb/issues/N-timetree-stochastic-resolution-comparison-with-v0-missing.md](../issues/N-timetree-stochastic-resolution-comparison-with-v0-missing.md)
 - [kb/algo/timetree.md](../algo/timetree.md)
 - [kb/features/timetree.md](../features/timetree.md)

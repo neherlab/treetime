@@ -41,7 +41,7 @@ $$
 
 Here, $J_{\mathrm{v0}}$ is the score returned by `base_regression()`, $S_t = \sum_i w_i t_i$ is the weighted date sum, $S_{tt} = \sum_i w_i t_i^2$ is the weighted squared-date sum, and $S_{dt} = \sum_i w_i d_i t_i$ is the weighted distance-date cross-product. The final subtraction is the reduction in residual obtained by estimating the clock rate. It is independent of the supplied `slope` argument [packages/legacy/treetime/treetime/treeregression.py#L38-L48](../../packages/legacy/treetime/treetime/treeregression.py#L38-L48).
 
-Consequently, `slope=0` changes the reported slope and intercept but does not change candidate ranking from estimated-rate least squares. The command-line help independently states that `min_dev` minimizes root-to-tip variance [packages/legacy/treetime/treetime/argument_parser.py#L78-L87](../../packages/legacy/treetime/treetime/argument_parser.py#L78-L87).
+Consequently, `slope=0` changes the reported slope and intercept but does not change candidate ranking from estimated-rate least squares. The command-line help independently states that `min_dev` minimizes root-to-tip variance [packages/legacy/treetime/treetime/argument_parser.py#L83](../../packages/legacy/treetime/treetime/argument_parser.py#L83).
 
 ## Scientific distinction
 

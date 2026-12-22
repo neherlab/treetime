@@ -1,6 +1,6 @@
 # A dated internal node is never a bad branch
 
-v1 derives the bad-branch flags anew for every time inference, and a node with its own date constraint is never bad. v0 applies this rule only at setup and then overwrites it: after the clock filter, reroot and polytomy resolution, v0 marks an internal node bad whenever all its children are bad, even when the node has its own date.
+v1 derives the bad-branch flags anew for every time inference, and an internal node with its own date constraint is never bad. v0 applies this rule only at setup and then overwrites it: after the clock filter, reroot and polytomy resolution, v0 marks an internal node bad whenever all its children are bad, even when the node has its own date.
 
 **Type**: Bug fix (v0 erratum correction).
 

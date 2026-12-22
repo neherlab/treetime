@@ -31,7 +31,7 @@ In exact arithmetic the log-likelihood changes by at most $\tau$, or zero for no
 
 - Share the default row only if every state with sites in the group passes the comparison. Groups can come from missing children or a child's own groups. The actual product still contributes to the local log-likelihood
 - Retain groups from the node's backward message in its posterior. In `compute_msg_to_child()` divide each range by the child's actual group or default row, even if the posterior folded. Equal products can have different factors, for example beside a missing sibling
-- Grouping by child count alone moved the fixed-tree log-likelihood by about 30 nats on `sc2/2844`. See [kb/algo/ancestral.md](../algo/ancestral.md) and [kb/reports/2026-12-13-sparse-partial-groups-missing-data.md](../reports/2026-12-13-sparse-partial-groups-missing-data.md)
+- Grouping by child count alone moved the fixed-tree log-likelihood by about 30 nats on `sc2/2844`. See [kb/algo/ancestral.md](../algo/ancestral.md)
 
 ## Evidence
 
@@ -67,13 +67,16 @@ Reference tree, `optimize --keep-root`, 6 threads, release builds on one shared 
 | $\tau = 10^{-8}$ | 6.5 s, 269 MiB, 3.6e-8 | 1.8 s, 225 MiB, 3.4e-9 | 9.3 s, 683 MiB, 2e-10 | 5.5 s, 267 MiB, 3.4e-10 |
 | $\tau = 10^{-12}$ | 6.0 s, 300 MiB | 1.8 s, 285 MiB | 10.3 s, 797 MiB | 6.9 s, 408 MiB |
 
-Short branches on `sc2/2844` push minor probabilities far below the floor. At $10^{-3}$, removing the floor raised peak memory from 196 to 592 MiB in the table. The accompanying note reported 562 MiB; the discrepancy is unresolved.
+Short branches on `sc2/2844` push minor probabilities far below the floor. At $10^{-3}$, removing the floor raised peak memory from 196 to 592 MiB in the table. A separate note reported 562 MiB.
+
+> [!IMPORTANT]
+> **Investigation required.** Check the peak memory record for this run to resolve the difference between 592 and 562 MiB.
 
 </details>
 
 <details><summary>Attachment, branch lengths and reconstruction checks</summary>
 
-Ten random subtree moves per dataset, nonuniform GTR, subtree from a separate reconstruction. Each cell gives the largest attachment error versus recomputing the moved tree, then the largest moved-tree log-likelihood difference versus $10^{-8}$. The regraft walk replaced `attachment_log_lh()`.
+Ten random subtree moves per dataset, nonuniform GTR, subtree from a separate reconstruction. Each cell gives the largest attachment error versus recomputing the moved tree, then the largest moved-tree log-likelihood difference versus $10^{-8}$.
 
 | Fold | `rsv/a/1000` | `dengue/500` | `lassa/L/200` |
 | --- | --- | --- | --- |

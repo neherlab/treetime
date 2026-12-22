@@ -1,10 +1,10 @@
 # Principles
 
-These are the guiding principles, kept as a reference to ensure consistency and prevent drift while implementing and cleaning up. Read each item as a standard to hold work against, not a status checklist: principles already satisfied in the code stay here as guardrails against regression, and the rest direct the work still in progress.
+These principles describe the intended design. They apply to new work and to the review of existing code. The current implementation can differ.
 
-## Idealistic example
+## Example
 
-Abstract example which applies all principles. Real implementation might have more nuance - to be brought forward prominently, discussed and handled explicitly.
+This Rust sketch shows how the core passes values between steps and how two adapters handle input and output. It omits imports and domain types. The CLI resolves and logs the seed once per run, as in [kb/decisions/cli-seed-on-commands-with-random-steps.md](decisions/cli-seed-on-commands-with-random-steps.md).
 
 ```rust
 mod core {
@@ -115,15 +115,13 @@ mod cli {
     pub seed: Option<u64>,
   }
 
-  impl From<&CliArgs> for core::Params {
-    fn from(a: &CliArgs) -> Self {
-      core::Params { iterations: a.iterations, tolerance: a.tolerance, seed: a.seed.unwrap_or_else(draw_seed) }
-    }
-  }
-
-  pub fn run(args: &CliArgs) -> Result<(), Error> {
+  pub fn run(args: &CliArgs, log: &dyn LogSink) -> Result<(), Error> {
     let input = format::parse(&fs::read(&args.input)?)?;
-    let params = core::Params::from(args);
+    let params = core::Params {
+      iterations: args.iterations,
+      tolerance: args.tolerance,
+      seed: SeedArgs::resolve(args.seed, &["sampling"], log),
+    };
     validation::validate(&params)?;
     let mut sink = FileSink { out: File::create(&args.output)? };
     let output = core::run(&input, &params, &mut sink)?;
@@ -207,8 +205,6 @@ One core, served unchanged from a CLI and a web backend. The CLI and web adapter
 - **P3.9. The encoding tier encodes only**: a shared output unit turns core values into bytes and nothing more. It reads no input, parses nothing, and holds no path policy. The adapter selects the destination; the writer may open the path the adapter chose.
 
 ## Principle 4: Production code is the only consumer that shapes structure.
-
-Production code is the sole consumer that shapes architecture and refactoring
 
 - **P4.1. Production call sites decide**: module boundaries, interfaces, signatures, visibility, and placement derive from production callers only
 - **P4.2. Tests do not count**: a symbol referenced solely by tests has zero consumers; exclude test files from fan-in, single-consumer chain, and unused-code counts

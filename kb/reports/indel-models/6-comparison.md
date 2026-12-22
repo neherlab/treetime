@@ -103,7 +103,7 @@ The models differ in how they affect branch length optimization:
 
 **[PRANK](https://github.com/ariloytynoja/prank-msa)** (C++, 33 stars). Phylogeny-aware progressive alignment. Does not use a formal indel model (TKF91/PIP/etc.) for gap placement. Instead uses a heuristic strategy that infers ancestral sequences and places gaps on tree branches, defaulting to inferring ancestral residues as absent when ambiguous. This reduces the "gap attraction" problem where unrelated regions get aligned. Branch lengths are taken from the input guide tree and not re-estimated. Indels influence the alignment but not the branch lengths. PRANK is a major influence on modern phylogeny-aware alignment tools but uses heuristic gap costs, not probabilistic indel models.
 
-**[Historian](https://github.com/ihh/dart)** (C++, 32 stars, part of the DART toolkit). Progressive alignment with MCMC refinement using the RS07 pair HMM. Computes a fast initial alignment via progressive application of the pair HMM forward-backward algorithm, then refines via MCMC moves. Uses phylogenetic <a id="gloss-use-4"></a>transducers <sup>[†4](#gloss-4)</sup> (composition of pair HMMs along tree edges) for multi-sequence likelihood. Branch lengths are taken from the input tree. The `ihh/trajectory-likelihood` repository (14 stars) implements the related trajectory likelihood calculations from Miklos, Lunter & Holmes 2004, De Maio 2021, and Holmes 2020.
+**[Historian](https://github.com/evoldoers/historian)** (C++, 9 stars). Progressive alignment with MCMC refinement using the RS07 pair HMM. Computes a fast initial alignment via progressive application of the pair HMM forward-backward algorithm, then refines via MCMC moves. Uses phylogenetic <a id="gloss-use-4"></a>transducers <sup>[†4](#gloss-4)</sup> (composition of pair HMMs along tree edges) for multi-sequence likelihood. Branch lengths are taken from the input tree. The `ihh/trajectory-likelihood` repository (14 stars) implements the related trajectory likelihood calculations from Miklos, Lunter & Holmes 2004, De Maio 2021, and Holmes 2020.
 
 **[ProPIP](https://github.com/acg-team/ProPIP)** (C++, 7 stars). ML progressive alignment under the Poisson Indel Process. The first polynomial-time progressive aligner with a rigorous indel model. Estimates indel rates ($\lambda$, $\mu$) from the data during alignment, unlike PRANK which uses fixed heuristic gap costs. Supports Gamma rate heterogeneity across sites. Branch lengths and alignment are jointly estimated in the progressive ML framework. ProPIP tends to infer shorter gaps than tools using multi-residue indel models because PIP assumes single-character insertions.
 
@@ -117,7 +117,7 @@ The models differ in how they affect branch length optimization:
 
 ### ML phylogenetic inference with indel models
 
-**[rust-phylo](https://github.com/acg-team/rust-phylo)** (Rust, 11 stars). ML phylogenetics library implementing TKF91, TKF92, and PIP as pluggable indel models alongside substitution models (JC69, K80, TN93, HKY, GTR, WAG, HIVB, BLOSUM). The combined TKF+substitution cost function (`TKFCost`) sums indel and substitution log-likelihoods. Branch length optimization uses Brent's method (`argmin::BrentOpt`) per edge with the combined cost function, so indels directly influence branch length estimates. Model parameter optimization ($\lambda$, $\mu$, $r$) also uses Brent's method. Caches per-node TKF intermediate values (`TKFIndelModelInfo`) and invalidates selectively for dirty nodes. Includes a reference implementation for testing (`tkf91_indel_logl_without_aggregation`). The most architecturally relevant comparison for TreeTime: same language (Rust), same per-edge optimization approach (Brent vs Newton-Raphson), similar caching strategy.
+**[rust-phylo](https://github.com/acg-team/rust-phylo)** (Rust, 11 stars). ML phylogenetics library implementing TKF91, TKF92, and PIP as pluggable indel models alongside substitution models (JC69, K80, TN93, HKY, GTR, WAG, HIVB, BLOSUM). The combined TKF+substitution cost function (`TKFCost`) sums indel and substitution log-likelihoods. Branch length optimization uses Brent's method (`argmin::BrentOpt`) per edge with the combined cost function, so indels directly influence branch length estimates. Model parameter optimization ($\lambda$, $\mu$, $r$) also uses Brent's method. Caches per-node TKF intermediate values (`TKFIndelModelInfo`) and invalidates selectively for dirty nodes. Includes a reference implementation for testing (`tkf91_indel_logl_without_aggregation`). The most architecturally relevant comparison for TreeTime: same language (Rust), same per-edge optimization approach (Brent), similar caching strategy.
 
 **[indelMaP](https://github.com/acg-team/indelMaP)** (Python, 5 stars). Indel-aware parsimony for ancestral reconstruction. Also available in Rust: [rust-indelMaP](https://github.com/acg-team/rust-indelMaP) (1 star). Uses the Dollo principle with affine gap penalties to separate insertion from deletion events on the tree. Branch lengths are not estimated (parsimony, not ML).
 
@@ -125,9 +125,9 @@ The models differ in how they affect branch length optimization:
 
 **[SpartaABC](https://github.com/gilloe/SpartaABC)** (C++ + Python, 4 stars). ABC-based estimation of indel rates and length distributions under the SIM/RIM models. Webserver: https://spartaabc.tau.ac.il/. Simulates 100,000 MSAs via Gillespie algorithm, computes 27 summary statistics, accepts closest 0.1%. Does not perform branch length optimization; estimates indel parameters conditional on a fixed tree with known branch lengths. Running time ~328 minutes per dataset.
 
-**TreeTime v0** (Python). Gaps as missing data. Branch lengths optimized by Brent's method (`scipy.optimize.minimize_scalar`) in $\sqrt{t}$ space. Indels have no effect on branch length estimates. `GTR.state_pair()` uses `ignore_gaps=True` to exclude gap positions.
+**TreeTime v0** (Python). Gaps as missing data. Branch lengths optimized by Brent's method (`scipy.optimize.minimize_scalar`) in $\sqrt{t}$ space. Indels have no effect on branch length estimates. `TreeAnc` passes `ignore_gaps=True` to `GTR.state_pair()` to exclude gap positions.
 
-**TreeTime v1** (Rust). Poisson indel count model (see [Chapter 2](2-gap-treatment.md)). Branch lengths optimized by Newton-Raphson with analytical derivatives. The Poisson indel log-likelihood and its derivatives are added to the substitution log-likelihood in the Newton step. The only ML phylogenetics tool that integrates indel likelihood into per-edge Newton-Raphson optimization without requiring joint alignment-phylogeny inference.
+**TreeTime v1** (Rust). Poisson indel count model (see [Chapter 2](2-gap-treatment.md)). Branch lengths optimized by Brent's method in $\sqrt{t}$ space (default) or by Newton-Raphson with analytical derivatives. The Poisson indel log-likelihood is added to the substitution log-likelihood, and the Newton step also adds its derivatives. Of the tools in this survey, the only one that adds an indel count term to the per-edge branch length likelihood.
 
 ## Software at a glance
 
@@ -140,7 +140,7 @@ The models differ in how they affect branch length optimization:
 | [MrBayes](https://github.com/NBISweden/MrBayes)      | 260 | C           | 2026-01-09  | Missing data         | MCMC           | No            |
 | [BAli-Phy](https://github.com/bredelings/BAli-Phy)   |  49 | C++/Haskell | 2026-03-29  | RS07 / TKF91 / TKF92 | MCMC (joint)   | Yes           |
 | [StatAlign](https://github.com/statalign/statalign)  |   5 | Java        | 2020-04-12  | TKF92                | MCMC (joint)   | Yes           |
-| [Historian](https://github.com/ihh/dart)             |  32 | C++         | 2020-06-13  | RS07                 | Fixed tree     | No            |
+| [Historian](https://github.com/evoldoers/historian)  |   9 | C++         | -           | RS07                 | Fixed tree     | No            |
 | [PRANK](https://github.com/ariloytynoja/prank-msa)   |  33 | C++         | 2026-03-19  | Heuristic            | Fixed tree     | No            |
 | [ProPIP](https://github.com/acg-team/ProPIP)         |   7 | C++         | 2021-08-04  | PIP                  | ML (joint)     | Yes           |
 | [ARPIP](https://github.com/acg-team/bpp-arpip)       |  11 | C++         | 2023-10-02  | PIP                  | Fixed tree     | No            |
@@ -148,7 +148,7 @@ The models differ in how they affect branch length optimization:
 | [indelMaP](https://github.com/acg-team/indelMaP)     |   5 | Python      | 2023-11-07  | Parsimony            | N/A            | N/A           |
 | [SpartaABC](https://github.com/gilloe/SpartaABC)     |   4 | C++/Python  | 2021-08-10  | SIM/RIM              | Fixed tree     | No            |
 | TreeTime v0                                          |   - | Python      | -           | Missing data         | Brent          | No            |
-| TreeTime v1                                          |   - | Rust        | -           | Poisson count        | Newton-Raphson | Yes           |
+| TreeTime v1                                          |   - | Rust        | -           | Poisson count        | Brent or NR    | Yes           |
 
 ## Glossary
 

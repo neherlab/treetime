@@ -1,6 +1,6 @@
 # deser derives slow down rebuilds after an edit
 
-The deser derives generate more code per type than the serde derives did: besides serialization and deserialization, every derived type gets a `describe()` implementation. A rebuild after an edit that reaches `app-commands`, the crate with most derived types and their uses, takes 4 to 5 s longer than with serde.
+The deser derives generate more code per type than the serde derives did: besides serialization and deserialization, every derived type gets a `describe()` implementation. A rebuild after an edit that reaches `app-commands`, one of the two crates with most derived types (the other is `app-backend`), takes 4 to 5 s longer than with serde.
 
 ## Evidence
 

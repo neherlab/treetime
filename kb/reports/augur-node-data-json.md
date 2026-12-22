@@ -282,7 +282,7 @@ attributes.append('num_date_confidence')
 
 #### `branch_length`
 
-Float. BioPython `node.branch_length` attribute as left by `TreeTime.run()`. In timetree mode this is NOT the divergence: `make_time_tree` overwrites `node.branch_length = node.clock_length` (`clock_tree.py:925`), so it carries the time-tree branch duration in years and is numerically identical to `clock_length`. `_run()` ends on `make_time_tree` and never calls `branch_length_to_years()`, so this is the final state augur reads. Under the default `--divergence-units=mutations-per-site` augur emits it unchanged; with `--divergence-units=mutations` augur overwrites it with the integer mutation count (`refine.py:432`).
+Float. In time-tree mode TreeTime v0 assigns `node.branch_length` and `node.clock_length` the same length in clock distance units before conversion to years (`clock_tree.py:614-615,924-925`). With `--divergence-units=mutations` augur overwrites `branch_length` with the integer mutation count (`refine.py:437`).
 
 #### `confidence`
 
@@ -298,15 +298,15 @@ Consumed by `augur export v2` as `node_attrs.num_date.value`.
 
 #### `clock_length`
 
-Float. TreeTime `node.clock_length = node.up.time_before_present - node.time_before_present` (`clock_tree.py:924`): the time-tree branch duration in years, equal to `child.numdate - parent.numdate`. Numerically identical to `branch_length` in timetree mode (line 925 assigns one from the other).
+Float. TreeTime v0 measures `time_before_present` in years multiplied by the absolute clock rate (`packages/legacy/treetime/treetime/utils.py:81-92`). Its difference between parent and child gives `clock_length` (`clock_tree.py:924`). The conversion to numeric dates divides by the absolute rate (`clock_tree.py:970-988`).
 
 Not consumed by `augur export v2` at all (excluded by `node_data_prop_is_normal_trait()`, and never read elsewhere).
 
 #### `mutation_length`
 
-Float. TreeTime `node.mutation_length`: the ML-optimized branch length in substitutions/site. TreeTime sets it to the optimized branch length during branch-length optimization (`treeanc.py:1225`, `node.mutation_length = new_len`); it is NOT a raw observed-mutation count. With `--divergence-units=mutations` augur overwrites it with the integer mutation count (`refine.py:430`).
+Float. TreeTime `node.mutation_length`: the ML-optimized branch length in substitutions/site. TreeTime sets it to the optimized branch length during branch-length optimization (`treeanc.py:1225`, `node.mutation_length = new_len`); it is NOT a raw observed-mutation count. With `--divergence-units=mutations` augur overwrites it with the integer mutation count (`refine.py:435`).
 
-Not consumed as a trait. Drives the cumulative `div` computation in `augur export v2` (`node_div()` prefers `mutation_length`), so it must be the divergence length, not a count or a time value.
+Not consumed as a trait. Drives the cumulative `div` computation in `augur export v2` (`node_div()` prefers `mutation_length`), so the unit of `div` follows the selected divergence unit.
 
 #### `raw_date` and `date`
 
@@ -541,7 +541,7 @@ Nucleotide characters: `[ATCGNYRWSKMDVHB-]` (IUPAC + gap). Amino acid: `[A-Z*-]`
 
 TreeTime v0 stores 0-based positions internally; augur converts to 1-based: `f"{a}{pos+1}{d}"`.
 
-Treetime v1 `Sub::Display` (`packages/treetime/src/seq/mutation.rs:156-159`) already produces 1-based format: `write!(f, "{}{}{}", self.reff, self.pos + 1, self.qry)`. Direct `to_string()` is augur-compatible.
+TreeTime v1 formats `Sub` with `pos + 1` (`packages/treetime/src/seq/mutation.rs:539-546`). The node data writer uses `PositionBase::One`.
 
 ## Annotations schema
 
@@ -551,7 +551,7 @@ The `nuc` entry: `start` must equal 1, `strand` must equal `"+"`. CDS entries (p
 
 ## Serialization format
 
-Augur uses `json.dump` with `indent=2`, `sort_keys=True` (unless OrderedDict), and `AugurJSONEncoder` that converts numpy types to Python primitives. For treetime v1 to produce 1:1 matching output: `serde_json` with `indent=2` and sorted keys. Treetime v1's `json_write_file()` with `JsonPretty(true)` uses `indent=2` by default (via `serde_json::to_writer_pretty`), and serde's default for `BTreeMap` produces sorted keys.
+Augur uses `json.dump` with `indent=2`, `sort_keys=True` (unless OrderedDict), and `AugurJSONEncoder` that converts numpy types to Python primitives. TreeTime v1 uses `json_write_file()` with `JsonPretty(true)` (`deser_json`, two spaces). `BTreeMap` sorts map keys.
 
 ## Rust type design
 
@@ -560,10 +560,12 @@ The format has a fixed envelope (`generated_by`, `nodes`) with command-specific 
 ```rust
 #[derive(Serialize, Deserialize)]
 pub struct AugurNodeDataJson<M, N> {
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[deser(skip_serializing_if = Option::is_none)]
     pub generated_by: Option<AugurNodeDataJsonGeneratedBy>,
+    #[deser(skip_serializing_if = Option::is_none)]
+    pub tree_build: Option<Value>,
     pub nodes: BTreeMap<String, N>,
-    #[serde(flatten)]
+    #[deser(flatten)]
     pub metadata: M,
 }
 ```
@@ -576,11 +578,9 @@ pub type AugurNodeDataJsonRefine = AugurNodeDataJson<AugurNodeDataJsonRefineMeta
 pub type AugurNodeDataJsonTraits = AugurNodeDataJson<AugurNodeDataJsonTraitsMeta, AugurNodeDataJsonTraitsNode>;
 ```
 
-All structs carry a `#[serde(flatten)] pub other: BTreeMap<String, Value>` catch-all for forward compatibility. On write, `other` is empty. On read, unknown fields land in `other` and survive round-trip. This follows the same pattern used in `packages/treetime-io/src/auspice_types.rs`.
+Command metadata and the ancestral and refine node structs collect extra fields in `#[deser(flatten)] pub other: BTreeMap<String, Value>`. `AugurNodeDataJsonTraitsNode` stores all fields in `fields`.
 
-Future extension path: promote fields from `other` into typed fields one at a time by adding `Option<T>` or `#[serde(default)]` fields to the struct. Serde deserializes matching keys into the typed field instead of `other`. No format change, no breaking changes.
-
-For generic read/merge (no typed access), `AugurNodeDataJson<BTreeMap<String, Value>, BTreeMap<String, Value>>` accepts any node data JSON. Merging replicates augur's [`deep_add_or_update()`](https://github.com/nextstrain/augur/blob/024292af6daf/augur/util_support/node_data.py#L16-L44): dict+dict merges recursively, non-dict overwrites, dict/non-dict mismatch errors. `BTreeMap<String, Value>` covers all JSON extension cases (`serde_json::Value` handles strings, numbers, bools, null, nested objects, arrays).
+Augur merges the files with [`deep_add_or_update()`](https://github.com/nextstrain/augur/blob/024292af6daf/augur/util_support/node_data.py#L16-L44): dict+dict merges recursively, non-dict overwrites, dict/non-dict mismatch errors. `BTreeMap<String, Value>` covers all JSON extension cases (`deser_value::Value` handles strings, numbers, bools, null, nested objects, arrays).
 
 ## Treetime v1 data sources
 
@@ -588,65 +588,66 @@ For generic read/merge (no typed access), `AugurNodeDataJson<BTreeMap<String, Va
 
 | Node data field        | v1 source                                                       | Status    |
 | ---------------------- | --------------------------------------------------------------- | --------- |
-| `annotations.nuc.end`  | `partition.length` or `get_sequence_length()`                   | Available |
-| `reference.nuc`        | `PartitionMarginalSparse.root_sequence` or dense root MAP       | Available |
-| `mask`                 | `LeafSequences::mask()` over the tree's leaf sequences         | Available |
-| `nodes.*.muts`         | `PartitionBranchOps::edge_subs()` -> `Vec<Sub>`, `Sub::Display` | Available |
-| `nodes.*.sequence`     | `SparseNodePartition.seq.sequence` or dense MAP state           | Available |
-| `nodes.*.aa_muts`      | Not implemented (v1 has no AA reconstruction)                   | Missing   |
-| `nodes.*.aa_sequences` | Not implemented                                                 | Missing   |
+| `annotations.nuc.end`  | `AncestralNodeSequences.alignment_length`                      | Available |
+| `reference.nuc`        | `TreeSequences.root_sequence`                                  | Available |
+| `mask`                 | `LeafSequences::mask()` over the tree's leaf sequences          | Available |
+| `nodes.*.muts`         | Unmasked sites from `TreeSequences.edge_mutations`             | Available |
+| `nodes.*.sequence`     | Optional node sequences from `AncestralNodeSequences`          | Optional  |
+| `nodes.*.aa_muts`      | `AaNodeData.node_aa_mutations` by CDS                          | Optional  |
+| `nodes.*.aa_sequences` | `AaNodeData.root_aa_sequences` at the root                     | Optional  |
 
-Partition access: inference results (mutations, sequences) live in the partition, not on graph payloads. Per-edge mutations are in `SparseEdgePartition.ml_subs`, per-node sequences in `SparseNodePartition.seq.sequence`, root sequence in `partition.root_sequence`, alignment length in `partition.length`. The partition is local to `run_ancestral_reconstruction()` but the existing output code (FASTA via `ancestral_reconstruction_marginal` callback at `run.rs:154`, Newick mutations via `MutationCommentProvider` at `run.rs:165`) already writes while the partition is in scope. Node data JSON writing goes alongside these existing writes.
+`build_augur_node_data_ancestral()` reads `TreeSequences` from the annotated graph and applies the mask to the supplied sequences and nucleotide mutations.
+
 
 ### For `timetree` command
 
-Field-to-source mapping (corrected against augur's emitted values; the units are the trap: `branch_length`/`clock_length` are time, `mutation_length` is divergence):
+The v1 writer uses years for `branch_length` and `clock_length`. See [kb/issues/M-io-augur-refine-node-data-branch-length-in-years.md](../issues/M-io-augur-refine-node-data-branch-length-in-years.md).
 
 | Node data field       | v1 source                                                    | Status                           |
 | --------------------- | ------------------------------------------------------------ | -------------------------------- |
-| `branch_length`       | `child.time - parent.time` (= `clock_length`, years)         | Available                        |
-| `confidence`          | Input tree branch support value                              | Missing (Newick reader gap)      |
-| `numdate`             | `NodeTimetree.time`                                          | Available                        |
-| `clock_length`        | `child.time - parent.time` (`NodeTimetree.time` difference)  | Available                        |
-| `mutation_length`     | `EdgeTimetree.base.branch_length` (ML divergence, subs/site) | Available                        |
-| `raw_date`            | `DateConstraint.raw` (tips, from preserved `DatesMap`)       | Available                        |
+| `branch_length`       | `child.num_date - parent.num_date` (= `clock_length`, years)         | Available                        |
+| `confidence`          | Input tree branch support value                              | Not emitted      |
+| `numdate`             | `TreeDates.num_date`                                          | Available                        |
+| `clock_length`        | `child.num_date - parent.num_date` (years)  | Available                        |
+| `mutation_length`     | Divergence in subs/site or summed mutation counts          | Available                        |
+| `raw_date`            | `DateConstraint.raw` (tips, from `TreeDates.input_dates`)       | Available                        |
 | `date`                | `year_fraction_to_datestring(numdate)`                       | Available (<=1-day rounding gap) |
-| `date_inferred`       | `!DateConstraint::is_exact` (absent/range/uncertain = true)  | Available                        |
+| `date_inferred`       | Excluded node or no exact input date                         | Available                        |
 | `num_date_confidence` | `NodeConfidenceInterval.lower/upper`                         | Available (CI composition gap)   |
 | `clock.rate`          | `ClockModel.clock_rate()`                                    | Available                        |
 | `clock.intercept`     | `ClockModel.intercept()`                                     | Available                        |
 | `clock.rtt_Tmrca`     | `-intercept / clock_rate`                                    | Available                        |
-| `clock.cov`           | `ClockModel.stats.cov`                                       | Available                        |
-| `clock.rate_std`      | `sqrt(cov[0][0])`                                            | Available                        |
+| `clock.cov`           | None                                                         | Not emitted                        |
+| `clock.rate_std`      | `ClockModel.rate_std()`                                            | Available                        |
 
-No partition access is needed: every per-node field comes from `NodeTimetree`/`EdgeTimetree` payloads, the `ClockModel`, the confidence intervals, and the parsed `DatesMap`. `mutation_length` is `EdgeTimetree.base.branch_length` (the optimized divergence) rather than a recomputed count, matching TreeTime's `node.mutation_length`. `branch_length` and `clock_length` are both `child.numdate - parent.numdate` (the node-time difference), matching `clock_tree.py:924-925` where augur reads `node.branch_length == node.clock_length`. Node data JSON writing goes alongside the existing `write_graph_files_with`, `write_clock_model`, and `write_auspice_json` calls in `write_outputs()`. The date constraints are retained from input parsing in `InputData` so `raw_date` and `date_inferred` can be emitted.
+`refine_lengths()` reads the time and divergence lengths from `AnnotatedGraph`. In mutation units `mutation_length()` reads counts from `RefineRun`.
 
-Residual parity gaps to track, not to bury under a completion claim:
+Differences from Augur:
 
 - `num_date_confidence`: the field mapping is correct (90% region), but v1's CI composition may differ numerically from augur's marginal HPD (tracked: [../issues/M-timetree-confidence-interval-widened-to-point-estimate.md](../issues/M-timetree-confidence-interval-widened-to-point-estimate.md)).
 - `date`: `year_fraction_to_datestring` can differ from augur's `datestring_from_numeric` by up to one day at floating-point day boundaries (augur adds a `1e-10` nudge before flooring days). The field is excluded by `export v2` and never reaches auspice, so the difference is immaterial downstream.
-- `--divergence-units=mutations` (integer-count mode) is not implemented in v1; the default `mutations-per-site` mode is what the writer targets.
-- Root node: augur emits placeholder `branch_length`/`clock_length`/`mutation_length` for the root (`one_mutation`, `0.001`); v1 omits them. `export v2` sets the root divergence to 0 and never consumes the root branch fields, so this is immaterial downstream but is a byte-level difference in the node data file.
+- `--divergence-units=mutations` changes `mutation_length` to a count in v1 time trees. `branch_length` stays in years.
+- Root node: augur emits placeholder `branch_length`/`clock_length`/`mutation_length` for the root (`one_mutation`, `0.001`); v1 writes zeros for all three in time trees. `export v2` sets the root divergence to 0 and never consumes the root branch fields, so this is immaterial downstream but is a byte-level difference in the node data file.
 
 ### For `mugration` command
 
 | Node data field                             | v1 source                                                        | Status                       |
 | ------------------------------------------- | ---------------------------------------------------------------- | ---------------------------- |
-| `<column>`                                  | `TreeTraits.values`                                              | Available                    |
-| `<column>_confidence`                       | `TreeTraits.profiles` + `TreeTraits.states`                      | Available (needs formatting) |
-| `<column>_entropy`                          | Compute from confidence: `-sum(p * ln(p + 1e-12))`               | Available                    |
-| `models.<column>.rate`                      | `partition.gtr().mu`                                             | Available                    |
-| `models.<column>.alphabet`                  | `partition.states` + missing data marker                         | Available                    |
-| `models.<column>.equilibrium_probabilities` | `partition.gtr().Pi` diagonal                                    | Available                    |
-| `models.<column>.transition_matrix`         | `partition.gtr().W`                                              | Available                    |
-| `branches.*.labels`                         | Compare parent/child trait assignments                           | Derivable                    |
+| `<column>`                                  | `TreeTraits.state_name()`                                              | Available                    |
+| `<column>_confidence`                       | `TreeTraits.posteriors` + `TreeTraits.states`                      | Available                    |
+| `<column>_entropy`                          | `StatePosterior::entropy()`               | Available                    |
+| `models.<column>.rate`                      | `model.mu()`                                             | Available                    |
+| `models.<column>.alphabet`                  | `traits.states` + missing data marker                         | Available                    |
+| `models.<column>.equilibrium_probabilities` | `model.pi()`                                    | Available                    |
+| `models.<column>.transition_matrix`         | `model.W()`                                              | Available                    |
+| `branches.*.labels`                         | Compare parent/child trait assignments                           | Available                    |
 
 `fn write_augur_node_data_traits()` ([packages/app-output/src/augur_node_data_traits.rs](../../packages/app-output/src/augur_node_data_traits.rs)) writes this layout from the `traits` fact group of `AnnotatedGraph` (`TreeTraits` in [packages/app-output/src/annotated_graph.rs](../../packages/app-output/src/annotated_graph.rs)) and the mugration substitution model.
 
 ### Existing utilities
 
-- `Sub::Display` (`packages/treetime/src/seq/mutation.rs:156-159`): produces `"A7G"` format directly
-- `MutationCommentProvider` (`packages/treetime/src/partition/traits.rs:119-144`): retrieves sorted per-edge subs
+- `Sub::Display` (`packages/treetime/src/seq/mutation.rs:539-546`): produces `"A7G"` format directly
+- `nucleotide_mutation_strings()` (`packages/app-output/src/augur_node_data_ancestral.rs:130-144`): filters masked sites and formats mutations
 - `json_write_file()` / `JsonPretty` (`packages/treetime-utils/src/io/json.rs`)
 - `AuspiceGenomeAnnotations` and related types (`packages/treetime-io/src/auspice_types.rs`)
 
@@ -654,11 +655,11 @@ Residual parity gaps to track, not to bury under a completion claim:
 
 ### Date metadata preservation
 
-Implemented. `DateConstraint` preserves the raw input alongside typed exact, uncertain, or ranged values [packages/treetime-io/src/dates_csv.rs#L38-L71](../../packages/treetime-io/src/dates_csv.rs#L38-L71). Node data derives `raw_date`, the resolved `"YYYY-MM-DD"` date, and `date_inferred` from that representation.
+Implemented. `DateConstraint` preserves the raw input alongside typed exact, uncertain, or ranged values [packages/treetime-primitives/src/date.rs#L2-L37](../../packages/treetime-primitives/src/date.rs#L2-L37). Node data takes `raw_date` from the tip constraint, formats `date` from the numeric date and checks exclusions and exact constraints for `date_inferred`.
 
 ### Root profile sampling
 
-Implemented. The `ancestral` command exposes `--sample-from-profile=<argmax|root|all>` (default `argmax`), threading the mode and a `--seed`-seeded RNG into marginal reconstruction. `root` matches augur's `sample_from_profile='root'` (sample the root posterior, argmax elsewhere), affecting root mutations and the reference sequence at flat-posterior positions. The default `argmax` keeps output deterministic and v0-identical; the augur-default `root` behavior is opt-in.
+Implemented. The `ancestral` command exposes `--sample-from-profile=<argmax|root|all>` (default `argmax`), threading the mode and a `--seed`-seeded RNG into marginal reconstruction. `root` matches augur's `sample_from_profile='root'` (sample the root posterior, argmax elsewhere), affecting root mutations and the reference sequence at flat-posterior positions. The default `argmax` makes state selection deterministic; the augur-default `root` behavior is opt-in.
 
 Decision: [../decisions/ancestral-sample-mode-default-argmax.md](../decisions/ancestral-sample-mode-default-argmax.md).
 
@@ -668,7 +669,7 @@ Implemented. `create_mask()` marks the positions where every leaf of the tree ha
 
 ### AA reconstruction
 
-Node data JSON from `augur ancestral --genes` includes per-gene AA mutations, root AA sequences, and gene annotations. This is not a separate algorithm: augur loops over genes, calling the same `run_ancestral()` with `alphabet='aa'` on pre-translated AA alignments. v1's reconstruction pipeline is alphabet-agnostic and supports AA alphabet + JTT92. The gap is input/output plumbing (gene annotation parsing, per-gene loop, CLI wiring). TreeTime v0 standalone does not do per-gene AA reconstruction either - this is augur-side orchestration.
+Node data JSON from `augur ancestral --genes` includes per-gene AA mutations, root AA sequences, and gene annotations. This is not a separate algorithm: augur loops over genes, calling the same `run_ancestral()` with `alphabet='aa'` on pre-translated AA alignments. v1's reconstruction pipeline is alphabet-agnostic and supports AA alphabet + JTT92. TreeTime v0 standalone does not do per-gene AA reconstruction either - this is augur-side orchestration.
 
 Per-CDS amino-acid reconstruction is implemented. See [../decisions/ancestral-aa-empirical-model-out-of-alphabet-to-unknown.md](../decisions/ancestral-aa-empirical-model-out-of-alphabet-to-unknown.md) and [../features/ancestral.md](../features/ancestral.md).
 
@@ -676,18 +677,11 @@ Per-CDS amino-acid reconstruction is implemented. See [../decisions/ancestral-aa
 
 ### Confidence formatting for mugration
 
-The `<column>_confidence` dict requires: state-to-probability map, sorted descending by probability, filtered at > 0.001. In v1, `MugrationConfidenceOutput` already has the full profile. Formatting:
-
-```
-for each state i:
-  if profile[i] > 0.001:
-    emit (states[i], profile[i])
-sort by probability descending
-```
+Augur sorts by descending probability. In v1, `build_confidence_map()` in `packages/app-output/src/trait_annotations.rs` keeps probabilities above 0.001 in a `BTreeMap` sorted by state. The writer omits an empty map.
 
 ### Entropy computation for mugration
 
-`-sum(p * ln(p + 1e-12))` over real states (exclude missing). The `1e-12` additive prevents `log(0)`.
+Augur uses `-sum(p * ln(p + 1e-12))` over real states (exclude missing). The `1e-12` additive prevents `log(0)`. TreeTime v1 calls `profile.entropy()` on the full state profile.
 
 ### Alphabet sizing asymmetry for mugration models
 
@@ -712,10 +706,7 @@ All augur links pinned to commit `024292af6daf` (2026-05-20).
 - format docs: [`docs/usage/json_format.md`](https://github.com/nextstrain/augur/blob/024292af6daf/docs/usage/json_format.md)
 - augur test fixtures: [`tests/functional/ancestral/data/`](https://github.com/nextstrain/augur/tree/024292af6daf/tests/functional/ancestral/data), [`tests/functional/refine/data/`](https://github.com/nextstrain/augur/tree/024292af6daf/tests/functional/refine/data), [`tests/functional/traits/`](https://github.com/nextstrain/augur/tree/024292af6daf/tests/functional/traits)
 - treetime v1 Sub type: `packages/treetime/src/seq/mutation.rs`
-- treetime v1 mutation access: `packages/treetime/src/partition/traits.rs`
+- treetime v1 mutation access: `packages/app-output/src/augur_node_data_ancestral.rs`
 - treetime v1 ancestral command: `packages/app-commands/src/commands/ancestral/run.rs`
-- treetime v1 payloads: `packages/treetime/src/payload/ancestral.rs`, `packages/treetime/src/payload/timetree.rs`
+- treetime v1 output data: `packages/app-output/src/annotated_graph.rs`, `packages/app-output/src/augur_node_data_refine.rs`
 - workflow repos: [`nextstrain/seasonal-flu`](https://github.com/nextstrain/seasonal-flu), [`nextstrain/ncov`](https://github.com/nextstrain/ncov)
-
-> [!WARNING]
-> **Needs review.** `packages/treetime/src/partition/traits.rs`, `packages/treetime/src/payload/`, and `MutationCommentProvider` no longer exist in `packages/`; the v1 locations cited in this report (lines 649, 715, 717) are stale

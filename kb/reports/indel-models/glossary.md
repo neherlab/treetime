@@ -22,7 +22,7 @@ First used: [Chapter 5](5-empirical.md).
 
 <a id="gloss-peeling"></a>
 
-The standard postorder tree traversal for computing phylogenetic likelihoods ([Felsenstein 1981](https://doi.org/10.1007/BF01734359) [[29](references.md#ref-29)]). At each internal node, partial likelihoods from child subtrees are combined via the transition probability matrix $P(t) = e^{Qt}$. For substitution-only models, each site is processed independently. Extending peeling to indels requires tracking which alignment columns are present at each node, which is what pair HMMs and transducers accomplish ([Rivas 2008](https://doi.org/10.1371/journal.pcbi.1000172) [[9](references.md#ref-9)]).
+The standard postorder tree traversal for computing phylogenetic likelihoods ([Felsenstein 1981](https://doi.org/10.1007/BF01734359) [[29](references.md#ref-29)]). At each internal node, partial likelihoods from child subtrees are combined via the transition probability matrix $P(t) = e^{Qt}$. For substitution-only models, each site is processed independently. Extending peeling to indels requires tracking which alignment columns are present at each node, which is what pair HMMs and transducers accomplish ([Rivas and Eddy 2008](https://doi.org/10.1371/journal.pcbi.1000172) [[9](references.md#ref-9)]).
 
 First used: [Chapter 3](3-single-residue.md).
 

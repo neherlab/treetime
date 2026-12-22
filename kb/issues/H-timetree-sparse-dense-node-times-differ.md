@@ -1,16 +1,16 @@
-# Sparse and dense marginal timetree runs give different node times
+# Sparse and dense marginal node times differed even without the forward fold
 
-The marginal time inference gives different node times in dense and in sparse mode for the same tree, alignment, clock rate, and indel policy. With JC69 and no per-site rates, the two modes compute the same branch-length likelihood and should give the same node times. The main cause is the forward fold of non-root posteriors ([kb/reports/sparse-posterior-threshold.md](../reports/sparse-posterior-threshold.md)); two smaller residuals remain without a known cause.
+At `1ae952278`, dense and sparse marginal inference gave different node times with the same inputs. With JC69 and no per-site rates, the modes should agree. Two differences remained when the forward fold was disabled.
 
 `test_gm_runner_marginal_sparse_dense_consistency` [`packages/treetime/src/timetree/inference/__tests__/test_gm_runner/test_gm_runner_marginal_sparse.rs#L9-L25`](../../packages/treetime/src/timetree/inference/__tests__/test_gm_runner/test_gm_runner_marginal_sparse.rs#L9-L25) runs v1 dense and v1 sparse on the same inputs and compares their node times. It holds only the `flu_h3n2_20` case, at `epsilon = 1e-2`.
 
 ## Severity
 
-Sparse is the default representation, because `fn infer_dense()` always returns `false` [packages/treetime/src/partition/algo/infer_dense.rs#L1-L7](../../packages/treetime/src/partition/algo/infer_dense.rs#L1-L7). Every default `timetree` run with an alignment therefore reports dates that differ from the dense result, which the project rules name as an independent oracle for sparse mode.
+Sparse is the default representation, because `fn infer_dense()` always returns `false` [packages/treetime/src/partition/algo/infer_dense.rs#L1-L7](../../packages/treetime/src/partition/algo/infer_dense.rs#L1-L7). A discrepancy can therefore affect default runs with an alignment.
 
 ## Cause
 
-The sparse forward pass replaces the posterior of a non-root node by the shared profile of its state when the posterior exceeds $1 - 10^{-4}$ and the labels of its two messages agree, also when a child carries a substitution or has no data at the site ([packages/treetime/src/partition/marginal/sparse/message.rs#L104-L105](../../packages/treetime/src/partition/marginal/sparse/message.rs#L104-L105), called from [packages/treetime/src/partition/marginal/sparse/forward.rs#L180-L188](../../packages/treetime/src/partition/marginal/sparse/forward.rs#L180-L188)). `fn compute_msg_to_child()` then divides the folded profile, instead of the posterior, by the message of each child ([packages/treetime/src/partition/marginal/sparse/forward.rs#L271-L280](../../packages/treetime/src/partition/marginal/sparse/forward.rs#L271-L280)). The outside messages of the children and the branch-length contributions built from them change, and with them the branch-length distributions that the time inference reads. Only edges whose parent is not the root change, which matches the per-edge evidence below, where the root edges agree.
+At `1ae952278` the sparse forward pass shared a non-root posterior when the labels agreed and the posterior exceeded $1 - 10^{-4}$. Dividing this profile by the child message changed the outside message and the branch-length objective. The current forward pass ([packages/treetime/src/partition/marginal/sparse/forward.rs#L192](../../packages/treetime/src/partition/marginal/sparse/forward.rs#L192)) compares full profiles before sharing ([packages/treetime/src/partition/marginal/sparse/message.rs#L461-L465](../../packages/treetime/src/partition/marginal/sparse/message.rs#L461-L465)).
 
 ## Evidence
 
@@ -52,7 +52,7 @@ On `flu_h3n2_20`, the largest difference with the fold, 0.0017 years at `NODE_00
 - **`lassa_L_20`**: with the fold off, `NODE_0000004` still differs by 1.5e-5 years (indels included) and 7.3e-6 years (indels excluded)
 
 > [!IMPORTANT]
-> **Investigation required.** Find the cause of the two residuals: compare the dense and sparse branch-length distributions of the edges above the differing nodes of `missing` and `lassa_L_20` over the whole grid, with the forward fold off.
+> **Investigation required.** Repeat the comparison on current code. If the residuals persist, compare the dense and sparse branch-length distributions of the edges above the differing nodes of `missing` and `lassa_L_20` over the whole grid.
 
 ### Per-edge log-likelihoods
 
@@ -95,11 +95,11 @@ At those commits, the time passes read the two modes only through their branch-l
 
 ## Fix direction
 
-Fix the forward fold ([kb/reports/sparse-posterior-threshold.md](../reports/sparse-posterior-threshold.md)), then find the cause of the two residuals. Validation: the node times of the table above agree between the modes, and `test_gm_runner_marginal_sparse_dense_consistency` holds the other fixture datasets.
+Trace any remaining differences from the branch objectives through the time grids. Validation: the node times of the table above agree between the modes, and `test_gm_runner_marginal_sparse_dense_consistency` holds the other fixture datasets.
 
 ## Related issues
 
-The sparse backend is the default of every run ([N-representation-infer-dense-stub.md](N-representation-infer-dense-stub.md)), and the dense backend is its independent oracle.
+Sparse is the default for automatic representation selection ([N-representation-infer-dense-stub.md](N-representation-infer-dense-stub.md)), and the dense backend is its independent oracle.
 
-- [kb/reports/sparse-posterior-threshold.md](../reports/sparse-posterior-threshold.md): the forward fold that causes the main part of this issue
-- [H-ancestral-sparse-dense-internal-residues-diverge.md](H-ancestral-sparse-dense-internal-residues-diverge.md): the same fold changes the reconstructed internal residues
+- [kb/reports/sparse-posterior-threshold.md](../reports/sparse-posterior-threshold.md): the threshold experiment
+- [H-ancestral-sparse-dense-internal-residues-diverge.md](H-ancestral-sparse-dense-internal-residues-diverge.md): the threshold experiment also affected the reconstructed internal residues

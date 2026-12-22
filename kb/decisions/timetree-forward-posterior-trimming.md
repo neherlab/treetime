@@ -52,7 +52,7 @@ A capped message can be too coarse for the posterior it forms when the subtree d
 
 The joint density of a parent time and a child time integrates over the child time to the parent's posterior. Removing the parent's posterior mass beyond its $\epsilon_\text{trim}$ quantiles therefore removes at most $\epsilon_\text{trim}$ per side of every child's mass, and along a root-to-tip path at most $2\,\epsilon_\text{trim}$ per trimmed ancestor. A child's posterior cannot become empty from the trim, because the parent's posterior holds the child's subtree evidence.
 
-This bound assumes that the backward messages and the forward joint agree. Below the FFT trust floor ($10^{-13}$ of a message's peak) the message is an extrapolated tail law, and there the bound does not hold. A posterior reaches that region only on data that contradict the tree, such as a root fixed on tips decades younger than other samples ([distribution tails](distribution-tails-and-arithmetic.md)).
+This bound assumes that the backward messages and the forward joint agree. Below the initial FFT trust floor ($10^{-13}$ of a message's peak), the convolution uses exponential tilting and fills any remaining gaps at hard ends. The bound need not hold where a message uses an extrapolated tail law, for example with a root fixed on tips decades younger than other samples ([distribution tails](distribution-tails-and-arithmetic.md)).
 
 ## Why backward messages and convolution outputs keep their support
 
@@ -136,7 +136,7 @@ Calibration (12 sets, `keep-opt-est` with `--time-marginal only-final`, mean of 
 - `fn refine_distribution_from_parent()` [packages/treetime/src/timetree/inference/forward_pass.rs#L379-L474](../../packages/treetime/src/timetree/inference/forward_pass.rs#L379-L474)
 - `fn convolve_forward_across_edge()`, `struct ForwardConvolution`, `fn ResolvedForward::trim_posterior_to_mass()` and `fn ResolvedForward::into_untrimmed()`, both returning `struct ForwardPosterior` [packages/treetime-distribution/src/distribution_ops/edge_convolution.rs](../../packages/treetime-distribution/src/distribution_ops/edge_convolution.rs)
 - `fn trim_to_mass()`, `fn trim_with_profile()`, `enum SpacingLimit` [packages/treetime-distribution/src/distribution_ops/mass_domain.rs](../../packages/treetime-distribution/src/distribution_ops/mass_domain.rs)
-- `NodePosterior.subtree_support` [packages/treetime/src/timetree/inference/result.rs#L118](../../packages/treetime/src/timetree/inference/result.rs#L118)
+- `NodePosterior.subtree_support` [packages/treetime/src/timetree/inference/result.rs#L110](../../packages/treetime/src/timetree/inference/result.rs#L110)
 
 ## Related
 

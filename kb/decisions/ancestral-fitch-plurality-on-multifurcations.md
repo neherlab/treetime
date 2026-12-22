@@ -1,9 +1,9 @@
 # Fitch reconstruction uses the plurality recurrence on multifurcations
 
 v1 resolves a node's parsimony state set by intersecting its children's state sets and, when that
-intersection is empty, retaining the states held by the greatest number of children. v0 retains
-their union instead. On nodes with three or more children the union can keep states that are not of
-minimum cost, so v1 produces different — and strictly more parsimonious — ancestral sequences and
+intersection is empty, retaining the states held by the greatest number of children. v0 concatenates
+the child lists instead, retaining their union with possible duplicates. On nodes with three or more children the union can keep states that are not of
+minimum cost, so v1 can produce different and strictly more parsimonious ancestral sequences and
 mutation placements.
 
 **Type**: Intentional scientific-correctness divergence from v0. Approved.
@@ -32,12 +32,15 @@ masks the error whenever the parent happens to be right.
 
 ## Measured effect
 
+> [!IMPORTANT]
+> **Investigation required.** Recover the 200-leaf and 967-leaf input files and run settings to verify the substitution counts and timings below.
+
 A 200-leaf root polytomy over real Ebola sequences (197,209 sites), scored over the 43,885
 positions where every leaf is canonical:
 
 | | substitutions |
 | --- | --- |
-| v0 recurrence (union + lowest byte) | 15,477 |
+| Union with lowest-byte tie-breaking (v0 uses a random index) | 15,477 |
 | plurality | 1,065 |
 
 1,065 is the true optimum, computed independently from the alignment (`Σ_pos k − max_count`), and
@@ -45,7 +48,7 @@ the committed root state is of minimum cost at every one of those positions. The
 only 77 positions, but each costs up to `k − 1` extra changes, hence the 93% reduction. Across all
 positions including gaps and ambiguity codes the totals are 58,930 against 4,364.
 
-On a tree with a bifurcating root the output is unchanged: the 967-leaf dataset in `dbg/` produces
+The 967-leaf dataset with a bifurcating root produced
 byte-identical mutation sets before and after, because its root has degree 2 and its internal
 polytomies are masked by the parent-state preference.
 
@@ -63,23 +66,23 @@ rather than `O(1)` per disagreeing child, but candidates are far too few for tha
 ## Implementation
 
 The recurrence needs each child's optimal set plus a per-state count, not Sankoff cost vectors, so
-the stored representation remains a single `StateSet` bitset and `SparseSeqInfo` is unchanged.
+the stored representation is a single `StateSet` bitset.
 `StateSet::from_plurality` counts over the union of the input sets, whose width is bounded by the
 alphabet, avoiding both a fixed-width counter array and its per-call zeroing.
 
-The backward pass was reordered into discovery followed by resolution:
+The backward pass runs discovery, then resolution:
 
 - `discover_fixed_disagreements_backward` keeps the child-major loop over whole sequences, writes
   the agreed state where children agree, and flags a position with `VARIABLE_CHAR` on the first
   disagreement. It builds no state sets and performs no map lookups.
 - `resolve_variable_positions_backward` then runs over the flagged positions merged with the
-  children's `fitch.variable` keys, recomputing each from every child.
+  children's `fitch.variable` keys, recomputing each from every child. It takes the intersection
+  when it is not empty, the union for one or two children, and the plurality for three or more.
 
-Previously these ran in the opposite order and both folded child states into the same `variable`
-map, because the second had no `VARIABLE_CHAR` guard. That double-counted children at any position
-both observed, which is idempotent under a union and wrong under a count.
+The order matters: each child must count exactly once per position. A union tolerates a child that
+is folded in twice, a count does not.
 
-Note that leaves do carry `fitch.variable` entries: `SparseNodePartition::new` populates them for
+Note that leaves do carry `fitch.variable` entries: `FitchNodeData::new` populates them for
 every position holding a true IUPAC ambiguity code. Only `N` and `-` are excluded, via
 `unknown` / `gaps` / `non_char`.
 
@@ -88,8 +91,8 @@ every position holding a true IUPAC ambiguity code. Only `N` and `-` are exclude
 Where several states remain equally parsimonious, the choice is free with respect to cost. It is
 resolved deterministically, for reproducibility and stable golden masters, by
 `Alphabet::first_canonical`, which orders by the configured alphabet rather than by byte value.
-`StateSet::get_one()` orders by byte and is retained for callers that want that; it is no longer
-used to commit a state to a sequence. For `nuc` the two coincide (`A`, `C`, `G`, `T`), so this part
+`StateSet::get_one()` orders by byte; `choose_state` uses it only for a set without a canonical
+state. For `nuc` the two coincide (`A`, `C`, `G`, `T`), so this part
 changes nothing there. For `aa` they differ: canonical order lists `*` last while its byte (42)
 sorts below `A`, so `get_one()` would commit a stop codon.
 
@@ -104,8 +107,9 @@ pushes mutations toward the tips.
   model shifts on trees with multifurcations and marginal output shifts with it.
 - Sparse marginal initialisation seeds `state` from `fitch.chosen_state` with a
   `profile.get_one()` fallback, so both of its inputs change.
-- `test_fitch_polytomy` was rebaselined. At position 4 its `CDE` polytomy has child states
-  `{T}`, `{T}`, `{C}`; the union committed `C` for three changes, the plurality commits `T` for
+- `test_fitch_polytomy` (`packages/treetime/src/ancestral/__tests__/test_fitch.rs`) shows the
+  difference. At position 4 its `CDE` polytomy has child states
+  `{T}`, `{T}`, `{C}`; the union commits `C` for three changes, the plurality commits `T` for
   two, which is minimal given that `B`, `C`/`D` and `E` hold three distinct states in separate
   subtrees.
 
@@ -113,10 +117,10 @@ pushes mutations toward the tips.
 
 - `packages/treetime-primitives/src/bitset128.rs`: `BitSet128::from_plurality`
 - `packages/treetime/src/alphabet/alphabet.rs`: `Alphabet::first_canonical`
-- `packages/treetime/src/ancestral/fitch_sub.rs`: `discover_fixed_disagreements_backward`,
+- `packages/treetime/src/partition/fitch/sub.rs`: `discover_fixed_disagreements_backward`,
   `resolve_variable_positions_backward`, `choose_state`
-- `packages/treetime/src/ancestral/fitch.rs`: discovery-then-resolution ordering
-- `packages/legacy/treetime/treetime/treeanc.py#L638-L655`: v0's intersect-or-unite recurrence
+- `packages/treetime/src/partition/fitch/passes.rs`: `fitch_backward_internal_node`, discovery-then-resolution ordering
+- `packages/legacy/treetime/treetime/treeanc.py#L639-L663`: v0's intersect-or-unite recurrence
 
 ## Related
 

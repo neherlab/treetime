@@ -7,7 +7,7 @@ the slope of the root-to-tip regression. Without a coalescent prior the regressi
 **Type**: Intentional divergence from v0, which estimates the rate by root-to-tip regression in every mode.
 
 **v1 location**: `fn step_marginal_clock_rate` in
-[`marginal_clock_rate.rs`](../../packages/treetime/src/timetree/optimization/marginal_clock_rate.rs), called from
+[`marginal_clock_rate.rs`](../../packages/treetime/src/timetree/optimization/marginal_clock_rate.rs), called by `fn marginal_clock_rate` from
 `fn update_clock_model` in [`round.rs`](../../packages/treetime/src/timetree/round.rs).
 
 ## Method
@@ -16,10 +16,10 @@ the slope of the root-to-tip regression. Without a coalescent prior the regressi
   candidate rate rescales their time axis (`fn Distribution.scale_time()`) and costs one backward pass.
 - One parabolic step in log rate: `log_lh_time` at the round's rate and at that rate times $e^{\pm h}$ gives a
   parabola. In the first round its maximum, at most 2-fold away, is the target; without a maximum the target is that
-  bound on the side of the better probe. From the second round on, only a maximum between the probes counts, and
+  bound if a probe improves the likelihood, and the current rate otherwise. From the second round on, only a maximum between the probes counts, and
   otherwise the rate stays; see [Rate window](#rate-window). The half-width $h$ starts at $\ln 1.25$ and halves after
   each step to a maximum between the probes, down to $\ln(1.25)/8$ (`struct RateWindow`
-  [packages/treetime/src/timetree/optimization/marginal_clock_rate.rs#L125-L149](../../packages/treetime/src/timetree/optimization/marginal_clock_rate.rs#L125-L149),
+  [packages/treetime/src/timetree/optimization/marginal_clock_rate.rs#L130-L150](../../packages/treetime/src/timetree/optimization/marginal_clock_rate.rs#L130-L150),
   carried from round to round by the refinement loop); see [Shrinking probe window](#shrinking-probe-window). The
   rate moves 2/3 of the way to the target in log rate (`STEP_FRACTION`), so at most by a factor of
   $2^{2/3} \approx 1.59$ in the first round and $1.25^{2/3} \approx 1.16$ after it.
@@ -32,7 +32,7 @@ the slope of the root-to-tip regression. Without a coalescent prior the regressi
 - The pre-loop and the initial round keep the regression, which supplies the starting rate and the rooting.
 - After the last round, a final time pass infers the node times at the rate the clock model reports, in every
   `--confidence` setting, so the output dates and the reported rate agree (`fn refine_final_times()`
-  [packages/treetime/src/timetree/pipeline.rs#L372](../../packages/treetime/src/timetree/pipeline.rs#L372)).
+  [packages/treetime/src/timetree/pipeline.rs#L610](../../packages/treetime/src/timetree/pipeline.rs#L610)).
 
 ## Why only with a coalescent prior
 
@@ -181,8 +181,8 @@ rounds 2-6 of that run and the rate stays. No run failed with the gate; run time
   The expectation is seeded from the Gaussian timetree (or from a time pass without a prior when the Gaussian timetree
   is not available), rebuilt once from the posteriors of the first time pass under the prior, and rebuilt again only
   after a round in which polytomy resolution changed the topology
-  ([packages/treetime/src/timetree/init.rs#L70-L93](../../packages/treetime/src/timetree/init.rs#L70-L93),
-  [packages/treetime/src/timetree/refinement_loop.rs#L71-L77](../../packages/treetime/src/timetree/refinement_loop.rs#L71-L77)).
+  ([packages/treetime/src/timetree/init.rs#L113-L142](../../packages/treetime/src/timetree/init.rs#L113-L142),
+  [packages/treetime/src/timetree/refinement_loop.rs#L59-L61](../../packages/treetime/src/timetree/refinement_loop.rs#L59-L61)).
   At low signal the tree stretches under this fixed prior, which tilts `log_lh_time` toward low rates (see
   [Rate window](#rate-window)) and biases the rate low.
 - The step gives no rate uncertainty. `rate_std` comes from `--clock-std-dev` or from the Gaussian approximation of the

@@ -1,6 +1,6 @@
 # Graph-based phylogenetic representation
 
-TreeTime v1 represents phylogenetic structure as a directed graph with explicit nodes and edges. A phylogenetic tree is the restricted case in which every non-root node has exactly one parent. The representation can also express multiple-parent ancestry, while current inference algorithms continue to require tree topology.
+TreeTime v1 represents phylogenetic structure as a directed graph with explicit nodes and edges. A phylogenetic tree is the restricted case in which every non-root node has exactly one parent. The representation can also express multiple-parent ancestry: `ancestral`, `optimize` and `timetree` run on a graph of reassorting segment trees (`--segment-trees`), and every other analysis requires tree topology.
 
 ## Requirements from biology
 
@@ -18,7 +18,7 @@ Phylogenetic-network methods distinguish explicit evolutionary histories from vi
 
 | Representation                                                                                                                                         | What it expresses                                                                                                     | Fit for TreeTime                                                                                             |
 | :----------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------- |
-| Rooted tree                                                                                                                                            | One directed ancestry path from the root to each sample                                                               | Matches current inference algorithms, but cannot represent reticulation                                      |
+| Rooted tree                                                                                                                                            | One directed ancestry path from the root to each sample                                                               | Enough for every analysis of one tree, but cannot represent reticulation                                     |
 | Collection of local or <a id="gloss-use-2"></a>displayed trees <sup>[2](#gloss-2)</sup>                                                                | A different tree for each locus, segment, or parent-edge selection                                                    | Represents locus-specific outcomes, but does not preserve reticulation events as shared entities             |
 | <a id="gloss-use-3"></a>Split network <sup>[3](#gloss-3)</sup>                                                                                         | Incompatible splits or distances in an unrooted graph                                                                 | Useful for exploratory signal visualization, but does not necessarily describe directed evolutionary history |
 | Rooted phylogenetic network                                                                                                                            | Divergence and reticulation in a rooted <a id="gloss-use-4"></a>directed acyclic graph (DAG) <sup>[4](#gloss-4)</sup> | Directly generalizes a rooted tree and preserves explicit ancestry paths                                     |
@@ -50,7 +50,7 @@ An edge is a biological entity, not an attribute of its child node. This permits
 
 ### One model for current and broader topology
 
-TreeTime's existing operations use tree topology. Representing trees as constrained graphs avoids conversion between unrelated tree and network object models, while keeping topology requirements visible in each algorithm's contract.
+Most of TreeTime's operations use tree topology. Representing trees as constrained graphs avoids conversion between unrelated tree and network object models, while keeping topology requirements visible in each algorithm's contract.
 
 ### Extensible semantics
 
@@ -81,10 +81,10 @@ TreeTime focuses on rapid phylodynamic analysis of rooted phylogenies <a id="cit
 
 ## Current support
 
-- TreeTime's inference algorithms enforce tree topology.
-- The graph model can represent nodes with multiple parents and more than one root.
+- `ancestral`, `optimize` and `timetree` with `--segment-trees` merge one tree per genome segment into one graph by node name. Its nodes can have several parents and the graph can have several roots, and each edge records which segments it carries ([segment-graph-replaces-v0-arg-masks.md](segment-graph-replaces-v0-arg-masks.md)). Dates on such a graph come from loopy message passing ([timetree-segment-graph-loopy-message-passing.md](timetree-segment-graph-loopy-message-passing.md)) and need a fixed clock rate ([kb/issues/M-timetree-segment-graphs-fixed-clock-only.md](../issues/M-timetree-segment-graphs-fixed-clock-only.md)).
+- Clock regression, rerooting, the relaxed clock and the tree output formats enforce tree topology with `GraphSchedule::require_tree()`.
 - Traversal supports both ancestry directions and processes a node only after its dependencies in that direction are complete.
-- Standard Newick input and output remain tree-oriented; network serialization requires a format that preserves reticulate node identity and edge annotations.
+- Newick and Nexus input and output hold trees only: the reader rejects a network, and a segment graph writes its tree formats per segment. The graph JSON and Graphviz DOT outputs show the whole graph.
 - Algorithm and source-code details are maintained in [kb/algo/graph.md](../algo/graph.md) and the `treetime-graph` crate rather than duplicated in this architectural decision.
 
 ## Consequences

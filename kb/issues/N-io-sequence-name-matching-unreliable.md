@@ -23,7 +23,7 @@ The name lookup of `fn pair_by_name()` [packages/treetime-graph/src/pair_by_name
 
 ## Current behavior
 
-Every sequence command reads each `--alignment` file through `fn read_sequence_source()` [packages/app-commands/src/commands/shared/sequence_inputs.rs#L310-L350](../../packages/app-commands/src/commands/shared/sequence_inputs.rs#L310-L350). It pairs records with leaves by exact name, then `fn complete_alignment_for_leaves()` [packages/treetime/src/ancestral/attach.rs#L13-L55](../../packages/treetime/src/ancestral/attach.rs#L13-L55) fills each leaf without a record with unknown characters. It writes one warning per such leaf (`No sequence found for leaf '<name>' in alignment '<path>'`) and one summary warning with the count. The run stops when more than a third of the leaves have no record. Every sequence command accepts `--allow-missing-sequences` to continue past this limit.
+Every sequence command pairs the records of each `--alignment` file through `fn read_sequence_source()` [packages/app-commands/src/commands/shared/sequence_inputs.rs#L342-L378](../../packages/app-commands/src/commands/shared/sequence_inputs.rs#L342-L378). The names must be equal, except that a leaf whose name repeats in the tree pairs by its input name. Then `fn complete_alignment_for_leaves()` [packages/treetime/src/ancestral/attach.rs#L13-L55](../../packages/treetime/src/ancestral/attach.rs#L13-L55) fills each leaf without a record with unknown characters. It writes one warning per such leaf (`No sequence found for leaf '<name>' in alignment '<path>'`) and one summary warning with the count. The run stops when more than a third of the leaves have no record. Every sequence command accepts `--allow-missing-sequences` to continue past this limit.
 
 Records whose name matches no leaf get no message. They count for the alignment length check but not for the mask.
 
@@ -42,10 +42,10 @@ Users with mismatched names must manually edit either the tree or the FASTA file
 ## Related issues
 
 - [M-mugration-column-detection-no-positional-fallback.md](M-mugration-column-detection-no-positional-fallback.md) - mugration column detection errors instead of falling back to header position
-- [N-io-multi-segment-genome-input.md](N-io-multi-segment-genome-input.md) - segments with different trees cannot share a run
+- [N-io-multi-segment-genome-input.md](N-io-multi-segment-genome-input.md) - runs over several segment trees, which also merge the trees by exact node names
 
 ## Related
 
-- [N-io-missing-name-policy-differs-across-subsystems.md](N-io-missing-name-policy-differs-across-subsystems.md) - reconciliation logic duplicated across subsystems
+- [N-io-missing-name-policy-differs-across-subsystems.md](N-io-missing-name-policy-differs-across-subsystems.md) - each subsystem handles a node without an entry differently
 - Design: [kb/proposals/input-name-matching-validation.md](../proposals/input-name-matching-validation.md) - ecosystem survey, suggestions for unmatched names, name normalization
 - [kb/proposals/config-file-multi-partition.md](../proposals/config-file-multi-partition.md) - could include explicit name mappings

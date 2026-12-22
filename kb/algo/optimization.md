@@ -4,9 +4,9 @@
 
 Per-edge branch length optimization using Newton's method with analytical first and second derivatives of the log-likelihood, in sqrt(t) space (`solve_newton`): chain rule with $s = \sqrt{t}$, update $s_{\text{new}} = s - \operatorname{clamp}(\ell'_s/\ell''_s,\ s - \sqrt{s^2 + 1},\ s)$. The lower step bound limits one step to a $t$ increase of 1. The parameterization reduces the Poisson indel Hessian singularity from $O(1/t^2)$ in $t$ space to $O(1/t)$.
 
-The search keeps a bracket $[s_{lo}, s_{hi}]$ in $s$-space that the sign of the slope narrows after each evaluation. A Newton step is taken when the curvature is negative and the step stays inside the bracket; otherwise the iteration bisects the bracket away from the current point. The iteration reports convergence only at a concave maximum within tolerance or when the bracket is narrower than the tolerance, and returns the best evaluated point. After 50 iterations it returns the best point with the status iteration limit, which raises the `branch-lengths-not-converged` run warning.
+The search keeps a bracket $[s_{lo}, s_{hi}]$ in $s$-space that the sign of the slope narrows after each evaluation. A Newton step is taken when the curvature is negative and the step stays inside the bracket; otherwise the iteration bisects the bracket away from the current point. The iteration reports convergence at a concave maximum within tolerance, at a point with zero slope and curvature and no better sampled neighbor, or when the bracket is within tolerance, provided the current point is the best so far. A positive slope at the upper search bound gives `SearchBound` when the best point is within tolerance of that bound. After 50 iterations it returns the best point with the status iteration limit, which raises the `branch-lengths-not-converged` run warning.
 
-Newton's method converges only from a start inside its basin of attraction. Input branch lengths usually satisfy this. Edges with missing or invalid lengths, or all edges with `--initial-branch-lengths=always`, start from the observed substitution count divided by the edge's effective (non-gap) length, or from the indel count over the indel rate on an edge with indels only. v1: `fn guess_initial_branch_lengths()` in [`packages/treetime/src/optimize/dispatch.rs#L207`](../../packages/treetime/src/optimize/dispatch.rs#L207).
+Newton's method converges only from a start inside its basin of attraction. Input branch lengths usually satisfy this. `--initial-branch-lengths=auto` replaces missing or invalid lengths and zero lengths where the indel term requires a positive length. `never` rejects these cases and `always` replaces all lengths. The estimates start from the observed substitution count divided by the edge's effective (non-gap) length, or from the indel count over the indel rate on an edge with indels only. If that rate is zero, the fallback is one mutation. With zero effective length the guess is one mutation for an edge with indels and 0.1 mutations otherwise. v1: `fn guess_initial_branch_lengths()` in [`packages/treetime/src/optimize/dispatch.rs#L210-L256`](../../packages/treetime/src/optimize/dispatch.rs#L210-L256).
 
 v1: [`packages/treetime/src/optimize/method_newton.rs`](../../packages/treetime/src/optimize/method_newton.rs).
 
@@ -22,7 +22,10 @@ On a graph of segment trees ([kb/proposals/edge-scoped-inheritance.md](../propos
 
 Tests: when every segment carries every edge, the result is bit-identical to the multi-partition optimization of the same tree; when no edge is shared, each segment's lengths equal a separate optimization of its tree (within the solver thresholds, which depend on the total sequence length). On the toy reassortment graph (one simulation, JC69), the mean absolute error against the true lengths falls from 0.0077 to 0.0039 on edges of two segments and from 0.0064 to 0.0047 on edges of three segments, and stays at 0.0037 on edges of one segment.
 
-The loop optimizes all edges of a tree at once from one set of messages. On a segment graph, a segment sees two edges only through their sum where it passes through a node (one carrying parent edge and one carrying child edge) and at its own root (two carrying child edges); optimized together, both edges correct the same deficit and overshoot. `series_groups()` colors such pairs into different groups, which are optimized one after another with a marginal update between them. At a node through which every segment passes (a reassortment node with one child edge, or a merge of lineages with disjoint segments with one parent edge), the node's time is not identifiable: before the loop, the length of the single edge on one side moves to the edges on the other side, which keeps the sums of every segment, and that edge is held at zero (`move_timeless_lengths()`). Trees form one group and have no such nodes. Validation on simulated reassortment graphs: [kb/reports/2026-11-15-segment-validation-optimize.md](../reports/2026-11-15-segment-validation-optimize.md).
+The loop optimizes all edges of a tree at once from one set of messages. On a segment graph, a segment sees two edges only through their sum where it passes through a node (one carrying parent edge and one carrying child edge) and at its own root (two carrying child edges); optimized together, both edges correct the same deficit and overshoot. `series_groups()` colors such pairs into different groups, which are optimized one after another with a marginal update between them. At a node through which every segment passes (a reassortment node with one child edge, or a merge of lineages with disjoint segments with one parent edge), the node's time is not identifiable: before the loop, the length of the single edge on one side moves to the edges on the other side, which keeps the sums of every segment, and that edge is held at zero (`move_timeless_lengths()`). Trees form one group and have no such nodes.
+
+> [!IMPORTANT]
+> **Investigation required.** Check the reported errors on the toy graph and the simulated segment trees with the current optimizer. On branches shared by four segments, the reported root mean square error against expected substitutions was 0.7 to 0.8 substitutions for joint fits and 1.2 to 1.5 for separate fits.
 
 Topology edits and rerooting are off on such a graph. Series chains of edges through a node with one parent and one child keep their length ratios as on a tree, also when the two edges carry different segments; the indel term of a chain uses the rate of its first edge.
 
@@ -32,7 +35,7 @@ v1: [`packages/treetime/src/optimize/gather.rs`](../../packages/treetime/src/opt
 
 ## Brent's Method for Branch Length Optimization
 
-Per-edge branch length optimization using Brent's derivative-free method (<a id="cite-3"></a>[Brent 1973](https://maths-people.anu.edu.au/brent/pub/pub011.html) [[3](#ref-3)]) via `argmin::BrentOpt`, in sqrt(t) space (`solve_brent`): bracket $[\sqrt{\text{min\_bl}}, \sqrt{\text{upper}}]$, cost function evaluates $-\ell(s^2)$. This is the default and uses v0's parameterization. Tolerance $\epsilon_s$ in $s$-space maps locally to $t$-space precision $\approx 2s^* \epsilon_s$.
+Per-edge branch length optimization using Brent's derivative-free method (<a id="cite-3"></a>[Brent 1973](https://maths-people.anu.edu.au/brent/pub/pub011.html) [[3](#ref-3)]) via `argmin::BrentOpt`, in sqrt(t) space (`solve_brent`): bracket $[\sqrt{\max(\text{min\_bl},10^{-12})}, \sqrt{\text{upper}}]$, cost function evaluates $-\ell(s^2)$. This is the default and uses v0's parameterization. Tolerance $\epsilon_s$ in $s$-space maps locally to $t$-space precision $\approx 2s^* \epsilon_s$.
 
 v1: [`packages/treetime/src/optimize/method_brent.rs`](../../packages/treetime/src/optimize/method_brent.rs).
 
@@ -67,13 +70,7 @@ The eigendecomposition approach follows <a id="cite-5"></a>[Felsenstein 1981](ht
 
 ## Poisson Indel Contribution
 
-Adds a Poisson term to branch-length optimization. Here $k$ is the current number of net contiguous indel annotation records on one edge, $t$ is that edge's branch length, $\mu$ is the global record rate, and $e$ indexes tree edges. The per-edge contribution is $\ell(t) = k \ln(\mu t) - \mu t - \ln(k!)$. Derivatives $k/t - \mu$ and $-k/t^2$ enter the Newton step alongside substitution derivatives. Annotation composition can merge or cancel records, so $k$ counts current records instead of historical indel events. The estimate $\hat{\mu} = \sum_e k_e / \sum_e t_e$ is computed before the internal iterations of one `run_optimize_loop()` invocation and then held fixed for its tree-level objective and edge updates.
-
-v1: [`packages/treetime/src/optimize/indel.rs`](../../packages/treetime/src/optimize/indel.rs).
-
-v0: not implemented; v0 ignores indels in this branch-length likelihood.
-
-This is a v1-only feature. See the indel models report ([kb/reports/indel-models/1-introduction.md](../reports/indel-models/1-introduction.md)) for the full catalog of indel modeling approaches, [intentional change](../decisions/optimize-indel-contribution-to-likelihood.md) and [alternatives proposal](../proposals/optimize-indel-model-alternatives.md).
+See [indel-models.md](indel-models.md#poisson-indel-contribution) for the count, rates, likelihood and derivatives. The regraft phase uses only the sequence likelihood. The final phase applies the selected indel policy (`LoopState::objective_indels()` in [`packages/treetime/src/optimize/run_loop.rs`](../../packages/treetime/src/optimize/run_loop.rs)).
 
 ---
 
@@ -81,7 +78,7 @@ This is a v1-only feature. See the indel models report ([kb/reports/indel-models
 
 O(1) interval lookup via `floor((x - x_min) / dx)` for uniformly spaced grids. Used throughout the distribution system for evaluating discretized probability distributions and branch length likelihoods on fixed grids.
 
-v1: `fn Grid.find_interval_index()` [`packages/treetime-grid/src/grid.rs#L210-L220`](../../packages/treetime-grid/src/grid.rs#L210-L220) finds the interval, and `fn GridFn.interp_with_extrap()` [`packages/treetime-grid/src/grid_fn.rs#L113`](../../packages/treetime-grid/src/grid_fn.rs#L113) interpolates in it.
+v1: `fn Grid.find_interval_index()` [`packages/treetime-grid/src/grid.rs#L218-L228`](../../packages/treetime-grid/src/grid.rs#L218-L228) finds the interval, and `fn GridFn.interp_with_extrap()` [`packages/treetime-grid/src/grid_fn.rs#L121`](../../packages/treetime-grid/src/grid_fn.rs#L121) interpolates in it.
 
 Standard treatment in <a id="cite-7"></a>[Burden and Faires 2010](https://doi.org/10.1007/978-3-319-07671-3) [[7](#ref-7)], Chapter 3.
 
@@ -89,7 +86,7 @@ Standard treatment in <a id="cite-7"></a>[Burden and Faires 2010](https://doi.or
 
 ## Exponential Damping for Outer-Loop Convergence
 
-Blends optimized branch lengths with previous values using iteration-dependent weights: `bl = bl_new * (1 - damping^(i+1)) + bl_old * damping^(i+1)`. Early iterations take conservative steps; later iterations approach the full update. This is intended to moderate oscillation in the alternating marginal-reconstruction and branch-length-update cycle.
+Blends optimized branch lengths with previous values using iteration-dependent weights: `bl = bl_new * (1 - d_i) + bl_old * d_i`, with the floor for nonzero damping described below. Early iterations take conservative steps; later iterations approach the full update. This is intended to moderate oscillation in the alternating marginal-reconstruction and branch-length-update cycle.
 
 v1: `fn apply_damping()` in [`packages/treetime/src/optimize/iteration.rs#L6`](../../packages/treetime/src/optimize/iteration.rs#L6).
 
@@ -101,7 +98,7 @@ Based on <a id="cite-8"></a>[Sagulenko, Puller, and Neher 2018](https://doi.org/
 
 ## Three-Condition Convergence Check
 
-The optimize outer loop uses three stopping conditions in `run_optimize_loop()` ([`packages/treetime/src/optimize/run_loop.rs`](../../packages/treetime/src/optimize/run_loop.rs)), where $L_i$ is the joint log-likelihood at iteration $i$ and $\mathit{dp}$ is the convergence threshold. In indel-bearing runs, $L_i$ includes both substitution likelihood from `update_marginal()` and the tree-level Poisson contribution evaluated with the fixed rate for that loop invocation:
+The optimize outer loop uses three stopping conditions in `run_optimize_loop()` ([`packages/treetime/src/optimize/run_loop.rs`](../../packages/treetime/src/optimize/run_loop.rs)), where $L_i$ is the joint log-likelihood at iteration $i$ and $\mathit{dp}$ is the convergence threshold. When the active objective includes indels, $L_i$ includes both substitution likelihood from `PartitionSet::marginal_update()` and the tree-level Poisson contribution evaluated with the fixed rate for that loop invocation:
 
 Aggregate likelihood results and histories use `LogLh`; per-site coefficients, derivatives, branch lengths, and solver coordinates remain `f64`. Subtraction between two `LogLh` values produces the scalar convergence delta used below.
 
@@ -109,7 +106,7 @@ Aggregate likelihood results and histories use `LogLh`; per-site coefficients, d
 - Two-cycle: $|L_i - L_{i-2}| < \mathit{dp}$ for $i\ge2$.
 - Decline after a best iteration: $i\ge2$, $L_i<L_{i-1}$, and $L_{i-1}\ge L_{\mathrm{best}}$.
 
-When the loop exhausts `max_iter`, it evaluates the branch lengths of the last update once more. Whatever the stop reason, it returns the evaluated branch lengths with the highest $L_i$ since the last topology change. Simultaneous per-edge updates need not increase the likelihood: edges whose likelihood depends almost only on their sum, such as a path through nodes whose other subtrees carry no data, overshoot together, and $L_i$ can decline from the first iteration and never trigger the decline condition. Edges joined by a node with exactly two edges are optimized as one sum and do not overshoot ([kb/decisions/optimize-series-edges-joint-sum.md](../decisions/optimize-series-edges-joint-sum.md)).
+When the final phase exhausts a positive `max_iter`, it evaluates the last update. If that update changed the topology, the loop fits the new topology once without further topology edits and evaluates it again. Before the final short-edge collapse, the loop restores the best eligible lengths and rates since the last topology change, if any. When cleanup changes the topology after a fit, the first evaluation on that topology is ineligible because the lengths still belong to the preceding topology ([`packages/treetime/src/optimize/loop_history.rs#L38-L64`](../../packages/treetime/src/optimize/loop_history.rs#L38-L64)). Simultaneous per-edge updates need not increase the likelihood: edges whose likelihood depends almost only on their sum, such as a path through nodes whose other subtrees carry no data, overshoot together, and $L_i$ can decline from the first iteration and never trigger the decline condition. Edges joined by a node with exactly two edges are optimized as one sum and do not overshoot ([kb/decisions/optimize-series-edges-joint-sum.md](../decisions/optimize-series-edges-joint-sum.md)).
 
 With `--damping` above 0, the damping schedule applies a floor: $d_i = \max(d^{i+1},\, \texttt{DAMPING\_FLOOR})$ where $\texttt{DAMPING\_FLOOR} = 0.01$, preventing fully undamped late iterations that amplify the sparse discrete jump. The default `--damping` of 0 applies no damping ([kb/decisions/optimize-damping-disabled-by-default.md](../decisions/optimize-damping-disabled-by-default.md)). A NaN/Inf guard breaks immediately on numerical instability.
 
@@ -125,7 +122,7 @@ IQ-TREE's per-round monotonicity check described in <a id="cite-9"></a>[Minh et 
 
 ## Edge Collapse (Topology Cleanup)
 
-Canonical edge-collapse operation for zero-length or near-zero-length internal edges. Reparents children to the grandparent, updates branch lengths (summing parent and child), and cleans up stale partition entries for both sparse (sub composition) and dense representations. Shared across the optimize and prune commands.
+Canonical edge-collapse operation for zero-length or near-zero-length internal edges. Reparents children to the grandparent, updates branch lengths (summing parent and child), and composes sparse edits by alignment before removing the old sparse entries. Shared across the optimize and prune commands.
 
 v1: `collapse_edge()` in [`packages/treetime/src/optimize/topology/collapse.rs`](../../packages/treetime/src/optimize/topology/collapse.rs).
 
@@ -137,15 +134,15 @@ v0: inline in `prune_short_branches()` at [`packages/legacy/treetime/treetime/tr
 
 The sparse and dense forward-pass marginal divisions floor zero divisors at `f64::MIN_POSITIVE`. This prevents NaN propagation, but also turns a structural zero into a finite contribution and therefore changes impossible-state semantics. `normalize_inplace` returns a uniform distribution for zero-sum or non-finite rows. The scientific policy for these degenerate cases remains unresolved.
 
-v1: `fn divide_out_value()` in [`packages/treetime/src/partition/marginal/shared/normalize.rs#L55-L57`](../../packages/treetime/src/partition/marginal/shared/normalize.rs#L55-L57), applied by the dense forward pass through `fn divide_out()` ([`packages/treetime/src/partition/marginal/shared/pass.rs`](../../packages/treetime/src/partition/marginal/shared/pass.rs)) and by the sparse forward pass through `fn divide_out_site()` ([`packages/treetime/src/partition/marginal/sparse/forward.rs`](../../packages/treetime/src/partition/marginal/sparse/forward.rs)).
+v1: `fn divide_out_value()` in [`packages/treetime/src/partition/marginal/shared/normalize.rs#L55-L57`](../../packages/treetime/src/partition/marginal/shared/normalize.rs#L55-L57), applied by the dense forward pass through `fn divide_out()` in the same file and by the sparse forward pass through `fn divide_out_site()` ([`packages/treetime/src/partition/marginal/sparse/message.rs`](../../packages/treetime/src/partition/marginal/sparse/message.rs)).
 
-v0: no explicit guard; relies on NumPy's inf/nan propagation behavior.
+v0 subtracts the child log message from the log of the parent profile, with a floor of `TINY_NUMBER` on the parent probabilities ([`packages/legacy/treetime/treetime/treeanc.py#L896`](../../packages/legacy/treetime/treetime/treeanc.py#L896)).
 
 ---
 
 ## Zero-Length Branch Detection (Derivative Sign)
 
-For contributions whose model is flagged as unimodal, evaluates the sign of $d\log L/dt$ at zero. With $L_i(t)=\sum_c k_{ic}\exp(\lambda_ct)$, the per-site derivative at zero is $(\sum_c k_{ic}\lambda_c)/(\sum_c k_{ic})$. A negative total derivative implies that zero is optimal only under the unimodality restriction; richer time-reversible models can have multimodal one-dimensional likelihoods.
+When zero is admissible and all contributions share one [certified decay rate](gtr.md#single-decay-rate-certificate), evaluates the sign of $d\log L/dt$ at zero. With $L_i(t)=\sum_c k_{ic}\exp(\lambda_ct)$, the per-site derivative at zero is $(\sum_c k_{ic}\lambda_c)/(\sum_c k_{ic})$. A negative total derivative implies that zero is optimal only under the unimodality restriction; richer time-reversible models can have multimodal one-dimensional likelihoods.
 
 v1: [`packages/treetime/src/optimize/zero_boundary.rs`](../../packages/treetime/src/optimize/zero_boundary.rs) `is_zero_branch_optimal()`.
 
@@ -161,15 +158,15 @@ Collapses internal edges whose optimal length is zero or near-zero, reparenting 
 
 v0: `prune_short_branches()` at [`packages/legacy/treetime/treetime/treeanc.py#L1475-L1496`](../../packages/legacy/treetime/treetime/treeanc.py#L1475-L1496).
 
-v1 collapses internal edges driven to exactly zero during optimization (`optimize` only). After the `optimize` loop and in the `timetree` pre-loop, `fn collapse_short_internal_edges()` in [`packages/treetime/src/optimize/topology/collapse.rs`](../../packages/treetime/src/optimize/topology/collapse.rs) applies v0's criterion: an internal edge shorter than $0.1/L$ whose marginal reconstruction places no substitution and no gap change on it. Because $P(0)$ is the identity matrix, v0's $P(0) > 0.1$ holds exactly when the parent and child sequences agree at every site, and v0's nucleotide alphabet has the gap as a state. The prune command separately provides `--collapse-short` and `--collapse-empty`.
+With collapse enabled, `optimize` selects internal edges driven to exactly zero before damping, outside the regraft phase, if their indel term permits zero. After the `optimize` loop and in the `timetree` pre-loop, `fn collapse_short_internal_edges()` in [`packages/treetime/src/optimize/topology/collapse.rs`](../../packages/treetime/src/optimize/topology/collapse.rs) selects eligible internal edges shorter than $0.1/L$ with no substitution or indel. The timetree pre-loop retains nodes with date constraints. In v0, `prob_t()` defaults to `ignore_gaps=True` ([`packages/legacy/treetime/treetime/gtr.py#L751`](../../packages/legacy/treetime/treetime/gtr.py#L751)), so a gap change alone does not prevent collapse. The prune command separately provides `--collapse-short` and `--collapse-empty`.
 
 ---
 
 ## Shared-Mutation Polytomy Merging
 
-Scans children of polytomy nodes for shared substitutions. When two siblings carry identical mutations, they are grouped under a new internal node whose branch length is the Jukes-Cantor 1969 correction of the pooled p-distance `#shared_mutations / alignment_length` (see [`jukes_cantor_distance()`](../../packages/treetime/src/gtr/jc_distance.rs)). Shared mutations move to the new parent edge; remaining unique mutations stay on child edges. See [the corresponding intentional change](../decisions/prune-merge-jukes-cantor-branch-length.md) for the rationale for correcting the raw ratio.
+Scans children of polytomy nodes for shared substitutions and, when included, assembled indels. When two or more siblings share mutations, they are grouped under a new internal node whose branch length is the Jukes-Cantor 1969 correction of the pooled p-distance `#shared_mutations / alignment_length` (see [`jukes_cantor_distance()`](../../packages/treetime/src/gtr/jc_distance.rs)). Shared mutations move to the new parent edge; remaining unique mutations stay on child edges. See [the corresponding intentional change](../decisions/prune-merge-jukes-cantor-branch-length.md) for the rationale for correcting the raw ratio.
 
-v1: [`packages/treetime/src/optimize/topology/merge_shared_mutations.rs`](../../packages/treetime/src/optimize/topology/merge_shared_mutations.rs) `merge_shared_mutation_branches()`. Invoked by `prune --merge-shared-mutations` and by the `optimize` topology-cleanup pre-step before each per-edge optimization round.
+v1: [`packages/treetime/src/optimize/topology/merge_shared_mutations.rs`](../../packages/treetime/src/optimize/topology/merge_shared_mutations.rs) `merge_shared_mutation_branches()`. `prune --merge-shared-mutations` calls this function. When sibling merging is enabled, `optimize` calls `merge_single_polytomy()` during cleanup after the edge updates ([`packages/treetime/src/optimize/topology/resolve_polytomy.rs#L85`](../../packages/treetime/src/optimize/topology/resolve_polytomy.rs#L85)).
 
 v0: No formal implementation. Design doc describes "ad-hoc scripts" in nextstrain pathogen pipelines.
 

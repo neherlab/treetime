@@ -1,6 +1,6 @@
 # Timetree on graphs of segment trees runs only at a fixed clock rate
 
-`timetree --segment-trees --segment-alignments --clock-rate` dates a graph of segment trees merged by node name ([kb/algo/graph.md](../algo/graph.md#merging-trees-by-name)). It optimizes the branch lengths jointly over the segments, then runs the time passes with several parents per node as loopy message passing, with refinement rounds that feed the clock branch lengths back into the marginal reconstruction ([kb/algo/timetree.md](../algo/timetree.md#graphs-with-several-parents)). Validation: [kb/reports/2026-11-15-segment-validation-timetree.md](../reports/2026-11-15-segment-validation-timetree.md).
+`timetree --segment-trees --segment-alignments --clock-rate` dates a graph of segment trees merged by node name ([kb/algo/graph.md](../algo/graph.md#merging-trees-by-name)). It optimizes the branch lengths jointly over the segments, then runs the time passes with several parents per node as loopy message passing, with refinement rounds that feed the clock branch lengths back into the marginal reconstruction ([kb/algo/timetree.md](../algo/timetree.md#graphs-with-several-parents)). Validation: `validation/segments.py`.
 
 `fn run_segment_timetree` [packages/treetime/src/timetree/segments.rs](../../packages/treetime/src/timetree/segments.rs) is a reduced pipeline. Compared to the tree pipeline it lacks:
 
@@ -8,10 +8,10 @@
 - **Coalescent prior**: rejected. The expected lineage count of a segment graph is per segment, and the prior's merger events are the branching events of each segment
 - **Rooting**: the roots of the graph are kept; `--reroot` and `--outgroup` are rejected. Rerooting inverts edges, which has no meaning at a node with several parents
 - **Polytomy resolution, short-branch collapse, clock filter, tip pruning, relaxed clock**: not run, or rejected
-- **Outputs**: reconstructed sequences, augur node data, the clock model and the root-to-tip table are not written; the node dates table covers every node of the graph
-- **Branch-length settings**: the optimize step runs Brent with the fixed values `OPTIMIZE_MAX_ITER = 10` and `OPTIMIZE_TOLERANCE = 0.1` and no damping (`fn segment_optimize_params()` [packages/treetime/src/timetree/segments.rs#L201](../../packages/treetime/src/timetree/segments.rs#L201)). On the 100-virus H3N2 set ([data/flu/h3n2/segments/100/](../../data/flu/h3n2/segments/100/)) the loop stops at this tolerance while the relative rate of HA still rises (1.06 to 1.11 over its 4 iterations); on the 1564-virus set the rates converge
+- **Outputs**: reconstructed sequence files, augur node data, the clock model and the root-to-tip table are not written; the node dates table covers every node of the graph
+- **Branch-length settings**: the optimize step runs Brent with the defaults `max_iter = 10` and `dp = 0.1` of `OptimizeLoopSettings` and no damping (`fn segment_optimize_params()` [packages/treetime/src/timetree/segments.rs#L219](../../packages/treetime/src/timetree/segments.rs#L219)). On the 100-virus H3N2 set ([data/flu/h3n2/segments/100/](../../data/flu/h3n2/segments/100/)) the loop stops at this tolerance while the relative rate of HA still rises (1.06 to 1.11 over its 4 iterations); on the 1564-virus set the rates converge
 
-Each feature of the tree pipeline (`packages/treetime/src/timetree/pipeline.rs`) needs a second implementation in `run_segment_timetree`, or the two pipelines drift apart.
+The tree pipeline (`packages/treetime/src/timetree/pipeline.rs`) and the segment pipeline call separate sets of steps.
 
 > [!IMPORTANT]
 > **Decision required.** Extend `run_segment_timetree` feature by feature, or run segment graphs through the tree pipeline, with the steps that have no meaning on a graph with several parents (rerooting) rejected there.

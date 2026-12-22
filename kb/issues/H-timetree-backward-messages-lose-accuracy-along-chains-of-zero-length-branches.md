@@ -1,6 +1,6 @@
 # Backward time messages lose accuracy along chains of zero-length branches
 
-Along a chain of internal branches without substitutions, the backward pass of the marginal time inference accumulates a second-order discretization error that grows faster than the chain length. At the default grid, the log marginal likelihood of the time tree is wrong by 74.04 nats on a 200-tip chain, and the posteriors along such chains are too narrow, which makes the forward pass request fine grids ([M-timetree-narrow-branch-distribution-forces-millions-of-grid-points.md](M-timetree-narrow-branch-distribution-forces-millions-of-grid-points.md)). Tree builders write such chains for sets of identical or nearly identical sequences. The pre-loop short-branch collapse removes the chains whose sequences agree, as v0 does, but chains remain where the input mode runs without an alignment or the collapse keeps an edge.
+Along a chain of internal branches without substitutions, the backward pass of the marginal time inference accumulates a second-order discretization error that grows faster than the chain length. At the default grid, the measured error in the log marginal likelihood was 74.04 nats on a 200-tip chain, and the posteriors along such chains are too narrow, which makes the forward pass request fine grids ([M-timetree-narrow-branch-distribution-forces-millions-of-grid-points.md](M-timetree-narrow-branch-distribution-forces-millions-of-grid-points.md)). Tree builders write such chains for sets of identical or nearly identical sequences. The pre-loop short-branch collapse removes the chains whose sequences agree, as v0 does, but chains remain where the input mode runs without an alignment or the collapse keeps an edge.
 
 ## Exact reference
 
@@ -10,7 +10,7 @@ $$\log Z = -\sum_{m=2}^{n} \ln(\lambda m)$$
 
 where:
 
-- $Z$ -- marginal likelihood of the node times, the raw root log mass `log_lh_time` of the time inference
+- $Z$ -- marginal likelihood of the node times; without a prior, `log_lh_time` is its logarithm, the raw root log mass
 - $\lambda = L \mu$ -- expected substitutions per year on one branch
 - $L$ -- sequence length in sites
 - $\mu$ -- clock rate in substitutions per site per year
@@ -27,7 +27,7 @@ With $L = 754$ and $\mu = 0.0014$ ($\lambda = 1.0556$ per year), tips at 2023.0,
 |   50 |                 1.89 |       0.129 |             |
 |  200 |                74.04 |        8.13 |       0.546 |
 
-The 200-tip value at 300 points, 74.041906 nats, comes from one probe run at commit `1ae952278`. The 200-tip case of the committed test starts at 1197 points ([packages/treetime/src/timetree/inference/**tests**/test_zero_length_ladder.rs#L49](../../packages/treetime/src/timetree/inference/__tests__/test_zero_length_ladder.rs#L49)), so no test pins the value at the default grid.
+The 200-tip value at 300 points, 74.041906 nats, comes from one probe run at commit `1ae952278`. The 200-tip case of the committed test starts at 1197 points ([`packages/treetime/src/timetree/inference/__tests__/test_zero_length_ladder.rs#L49`](../../packages/treetime/src/timetree/inference/__tests__/test_zero_length_ladder.rs#L49)), so no test pins the value at the default grid.
 
 The error falls at second order with the spacing, by 3.75 to 3.96 times per halving, and grows about as $n^3$ at a fixed spacing. The convolution tails below the FFT trust floor are exact up to this discretization error ([kb/decisions/distribution-convolution-tails-by-exponential-tilting.md](../decisions/distribution-convolution-tails-by-exponential-tilting.md)). A 400-tip caterpillar dates every node at the default grid.
 
@@ -46,7 +46,7 @@ The root age of the caterpillar is the second-largest of $n$ independent exponen
 Both engines move the whole posterior toward the tips: the quantiles and the 90% max posterior region move by the same amount as the mean, and the standard deviation is within 0.004 years of the closed form. The v1 error falls at second order once the grid resolves the chain (14 to 16 times per quartering of the spacing). In v0, the rectangle sum of `convolve_fft()` causes the error at 50 tips ([kb/v0-errata/timetree-fft-convolution-rectangle-rule.md](../v0-errata/timetree-fft-convolution-rectangle-rule.md)), but at 200 tips it causes only 0.14 of the 1.29 years.
 
 > [!IMPORTANT]
-> **Investigation required.** At 200 tips, 1.15 years of the v0 root date error remain with trapezoid weights in `convolve_fft()`, and they do not fall when $dt$ is divided by 2 or 4 (1.150, 1.189, 1.180 years). No v0 code location for this error is shown, so it is not an erratum. Evidence to collect: the error at 200 tips when each other v0 grid is refined alone, namely the branch grid of `BranchLenInterpolator` (`precision_branch`), the node grids of the backward messages (`Distribution` resampling in `NodeInterpolator.multiply()` and the `effective_support` that crops the operands of `convolve_fft()`), and the cut at `1e-13` of the peak with its straight-line tails.
+> **Investigation required.** Repeat the 200-tip comparison at the default v1 spacing. At 200 tips, 1.15 years of the v0 root date error remain with trapezoid weights in `convolve_fft()`, and they do not fall when $dt$ is divided by 2 or 4 (1.150, 1.189, 1.180 years). No v0 code location for this error is shown, so it is not an erratum. Evidence to collect: the error at 200 tips when each other v0 grid is refined alone, namely the branch grid of `BranchLenInterpolator` (`precision_branch`), the node grids of the backward messages (`Distribution` resampling in `NodeInterpolator.multiply()` and the `effective_support` that crops the operands of `convolve_fft()`), and the cut at `1e-13` of the peak with its straight-line tails.
 
 ## Mechanism
 
@@ -54,7 +54,7 @@ Near the youngest tip date, the subtree message of a node with $p$ chain nodes b
 
 ### Spacing at the bottom of the chain
 
-The spacing that the chain carries is the spacing at its bottom. The backward convolution resamples with `OutputSpacing::Fine` ([packages/treetime-distribution/src/distribution_ops/edge_convolution.rs#L23-L27](../../packages/treetime-distribution/src/distribution_ops/edge_convolution.rs#L23-L27)), the convolution uses the smaller operand spacing, `dx = dx_a.min(dx_b)` ([packages/treetime-distribution/src/distribution_ops/convolve.rs#L232-L234](../../packages/treetime-distribution/src/distribution_ops/convolve.rs#L232-L234)), and the product of the child messages also uses the smallest operand spacing ([packages/treetime-distribution/src/distribution_ops/multiply.rs#L154](../../packages/treetime-distribution/src/distribution_ops/multiply.rs#L154)). A fine grid at the bottom tip therefore carries up the chain, while a fine grid at the tip next to the root enters only the root product, after the last internal convolution.
+The spacing that the chain carries is the spacing at its bottom. The backward convolution resamples with `OutputSpacing::Fine` ([packages/treetime-distribution/src/distribution_ops/edge_convolution.rs#L23-L27](../../packages/treetime-distribution/src/distribution_ops/edge_convolution.rs#L23-L27)), the convolution uses the smaller operand spacing, `dx = dx_a.min(dx_b)` ([packages/treetime-distribution/src/distribution_ops/convolve.rs#L232-L234](../../packages/treetime-distribution/src/distribution_ops/convolve.rs#L232-L234)), and the product of the child messages also uses the smallest operand spacing ([packages/treetime-distribution/src/distribution_ops/multiply.rs#L155](../../packages/treetime-distribution/src/distribution_ops/multiply.rs#L155)). A fine grid at the bottom tip therefore carries up the chain, while a fine grid at the tip next to the root enters only the root product, after the last internal convolution.
 
 With $m$ lineages, an interval of length $t$ contributes $e^{-r t}$ with $r = \lambda m$, and its exact integral is $1/r$. A uniform grid of spacing $h$ with half weight at the end gives the geometric sum $h / (2 \tanh(r h / 2))$, which exceeds $1/r$; for small $r h$ the log excess per interval starts at $(r h)^2 / 12$, and its sum over the chain grows about as $n^3$. The single-pair weight of the trapezoid convolution is 1/4 ([packages/treetime-ops/src/convolution.rs#L16](../../packages/treetime-ops/src/convolution.rs#L16)): on the first internal edge of `((T0:0,T1:0)N1:0,T2:0)N0;` with all tips at 2023.0, the exact message at the tip date is zero, but the grid gives $h/4$. At 200 tips, the first mean interval is 0.00474 years against $h$ = 0.02408 years, $r h$ = 5.08, so the small-step approximation does not hold there. The excess raises the marginal likelihood and moves the root toward the tips.
 
@@ -71,9 +71,9 @@ A test probe at commit `1ae952278` (one run, not repeated) refines the branch gr
 |  200 | Bottom tip 4785, others 300           |               0.001505 |             0.001488 |                 0.545227 |                            0.007754 |
 |  200 | All 4785                              |               0.001505 |             0.001488 |                 0.544870 |                            0.007770 |
 
-Refining only the bottom tip gives the same error as refining every tip; refining only the tip next to the root changes nothing. The exact values follow from the closed forms above.
+Refining only the bottom tip gives nearly the same error as refining every tip; refining only the tip next to the root changes the log mass error by less than 0.0001 nats. The exact values follow from the closed forms above.
 
-The forward pass then convolves each too-narrow posterior with a long branch at the posterior's spacing, which requests the grids that exceed the limit (see the narrow-branch issue above).
+The forward pass then convolves each too-narrow posterior with a long branch at the posterior's spacing, which can request grids that exceed the limit (see the narrow-branch issue above).
 
 ## Fix direction
 
@@ -95,5 +95,5 @@ The backward messages must resolve their own slope: the spacing of a message mus
 ## Related
 
 - [M-timetree-time-pass-posteriors-deviate-from-the-exact-posterior.md](M-timetree-time-pass-posteriors-deviate-from-the-exact-posterior.md): the discretization error of the time passes on a three-tip tree, which a chain multiplies
-- [N-timetree-resampled-time-distributions-with-two-hard-ends-move-one-end-by-up-to-half-a-cell.md](N-timetree-resampled-time-distributions-with-two-hard-ends-move-one-end-by-up-to-half-a-cell.md): a resampled operand with two hard ends, such as the date range of a tip dated to a year, moves one hard end by up to half a cell
+- [M-timetree-resampled-time-distributions-with-two-hard-ends-move-one-end-by-up-to-half-a-cell.md](M-timetree-resampled-time-distributions-with-two-hard-ends-move-one-end-by-up-to-half-a-cell.md): a resampled operand with two hard ends, such as the date range of a tip dated to a year, moves one hard end by up to half a cell
 - [H-timetree-deep-node-dates-differ-from-v0-by-decades.md](H-timetree-deep-node-dates-differ-from-v0-by-decades.md): the deep-node date differences between v0 and v1 on production builds, which this error does not explain

@@ -6,7 +6,7 @@ Every dense marginal pass classifies the gaps and unknown characters of internal
 
 **Status**: Approved by the maintainer team. The rejected alternative kept the gaps that repeated passes accumulate, which depends on the number of passes.
 
-**v1 location**: `PartitionMarginalDense` holds the leaf observations in `obs_leaves` ([packages/treetime/src/partition/marginal/dense/partition.rs](../../packages/treetime/src/partition/marginal/dense/partition.rs)). The backward pass builds every leaf from its observation in `fn dense_leaf_backward()` ([packages/treetime/src/partition/marginal/shared/pass.rs#L216](../../packages/treetime/src/partition/marginal/shared/pass.rs#L216)).
+**v1 location**: `PartitionMarginalDense` holds the leaf observations in `obs_leaves` ([packages/treetime/src/partition/marginal/dense/partition.rs](../../packages/treetime/src/partition/marginal/dense/partition.rs)). The backward pass builds every leaf from its observation in `fn dense_leaf_backward()` ([packages/treetime/src/partition/marginal/shared/pass.rs#L253](../../packages/treetime/src/partition/marginal/shared/pass.rs#L253)).
 
 ## Rule
 
@@ -26,17 +26,17 @@ Tree `((L1,L2)X,L3)root`, six columns:
 
 Columns 2-3 of X have only unknown children, so X is unknown there, and the forward pass gives it the gap of the root: X reconstructs as `AC--GT`, as v0 reconstructs it (`treetime ancestral --gtr JC69`), and L1 and L2 keep their observed `N`. Sparse gives the same result.
 
-Before this rule, the forward pass copied the root gap at columns 2-3 into X and then into L1 and L2. The second backward pass read L1 and L2 as gapped, so X became `AC--GT`. The dense result depended on the number of passes: the nucleotide ancestral command ran two passes, the amino-acid path one, and timetree and optimize many. The test `test_marginal_consistency_leaf_unknown_under_gapped_ancestor_stays_unknown` ([`packages/treetime/src/ancestral/__tests__/test_marginal_consistency.rs`](../../packages/treetime/src/ancestral/__tests__/test_marginal_consistency.rs)) checks this example, and `test_prop_marginal_dense_update_idempotent` ([`packages/treetime/src/ancestral/__tests__/test_marginal_idempotency_prop.rs`](../../packages/treetime/src/ancestral/__tests__/test_marginal_idempotency_prop.rs)) checks that a second pass returns the result of the first.
+Without this rule, the forward pass copies the root gap at columns 2-3 into X and then into L1 and L2, and the next backward pass reads L1 and L2 as gapped, so the dense result depends on the number of passes, which differs between commands. The test `test_marginal_consistency_leaf_unknown_under_gapped_ancestor_stays_unknown` ([`packages/treetime/src/ancestral/__tests__/test_marginal_consistency.rs`](../../packages/treetime/src/ancestral/__tests__/test_marginal_consistency.rs)) checks this example, and `test_prop_marginal_idempotency_dense` ([`packages/treetime/src/ancestral/__tests__/test_marginal_idempotency_prop.rs`](../../packages/treetime/src/ancestral/__tests__/test_marginal_idempotency_prop.rs)) checks that a second pass returns the result of the first.
 
 ## Why
 
 - A pass that depends on the output of the previous pass is not a function of the data. Its result changes with the pass count, which differs between commands
-- The rule is the one sparse already uses, so the two representations agree on gaps. On `data/sc2/5100` and `data/rsv/a/20` the dense and sparse reconstructions now place every gap and unknown character at the same positions
+- The rule is the one sparse already uses, so the two representations agree on gaps. On `data/sc2/5100` and `data/rsv/a/20` the dense and sparse reconstructions place every gap and unknown character at the same positions
 - The alternative, the fixed point of repeated passes, would also change amino-acid and deep-tree nucleotide output, and it has no single-pass definition
 
 v0 is not a reference for this case: it models the gap as a fifth state of the `nuc` alphabet, which is a different model.
 
 ## Impact
 
-- Output changes only for dense runs (`--representation dense`) in which a leaf has an unknown character under a gapped ancestor: the result no longer depends on the number of passes
+- Output changes only for dense runs (`--representation dense`) in which a leaf has an unknown character under a gapped ancestor: the result does not depend on the number of passes
 - An internal node without data below a gapped ancestor shows the inherited gap `-`, as in v0, in dense and sparse runs; its leaves keep their observed `N`

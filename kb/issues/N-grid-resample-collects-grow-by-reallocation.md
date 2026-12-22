@@ -1,6 +1,6 @@
 # Grid resampling collects its values into a vector without its known length
 
-`fn GridFn::resample_with_extrap()` [packages/treetime-grid/src/grid_fn.rs#L370-L381](../../packages/treetime-grid/src/grid_fn.rs#L370-L381) and `fn GridFn::resample_range_dx_clamped()` [packages/treetime-grid/src/grid_fn.rs#L383-L403](../../packages/treetime-grid/src/grid_fn.rs#L383-L403) map the indices of the new grid through a fallible interpolation and collect with `collect::<Result<Vec<T>, Report>>()`, then convert with `Array1::from_vec`. The point count is known before the loop. Collecting into a `Result` passes a lower size hint of zero to the vector, so the vector can grow by repeated reallocation and hold up to twice its final capacity for a moment. The project rules also ask for `ndarray` constructors over `Array1::from(vec)`.
+`fn GridFn::resample_with_extrap()` [packages/treetime-grid/src/grid_fn.rs#L380-L391](../../packages/treetime-grid/src/grid_fn.rs#L380-L391) and `fn GridFn::resample_range_dx_clamped()` [packages/treetime-grid/src/grid_fn.rs#L393-L413](../../packages/treetime-grid/src/grid_fn.rs#L393-L413) map the indices of the new grid through a fallible interpolation and collect with `collect::<Result<Vec<T>, Report>>()`, then convert with `Array1::from_vec`. The point count is known before the loop. Collecting into a `Result` passes a lower size hint of zero to the vector, so the vector can grow by repeated reallocation. The project rules also ask for `ndarray` constructors over `Array1::from(vec)`.
 
 Resampling runs on every regrid of the time inference, with grids of up to millions of points.
 
@@ -9,7 +9,7 @@ Resampling runs on every regrid of the time inference, with grids of up to milli
 
 ## Fix direction
 
-Allocate the result once at its known length, for example with `Array1::from_shape_fn` and a fallible fill, or `Array1::zeros(n)` filled through `Zip` with an early error.
+Allocate the result once at its known length, for example with `Array1::zeros(n)` filled through `Zip` with an early error.
 
 ## Validation
 

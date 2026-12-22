@@ -4,7 +4,7 @@ The date-free rooting methods `min-dev`, `--outgroup` and `midpoint` choose the 
 
 **Type**: Scientific design choice (differs from v0). Approved by the user on 2026-10-24.
 
-**v1 location**: `fn reroot_date_free()` in `packages/treetime/src/reroot/date_free.rs`, called by `fn estimate_clock_model_with_prefilter()` (`packages/treetime/src/clock/pipeline.rs`), `fn reroot_and_fit_to_dates()` (`packages/treetime/src/timetree/optimization/reroot.rs`) and `fn reroot_optimize()` (`packages/treetime/src/optimize/pipeline.rs`). `fn RerootSpec::uses_dates()` (`packages/treetime/src/reroot/params.rs`) separates the two groups.
+**v1 location**: `fn reroot_date_free()` in `packages/treetime/src/reroot/date_free.rs`, called by `fn reroot_clock_tree_date_free()` (`packages/treetime/src/clock/pipeline.rs`), `fn reroot_and_fit_to_dates()` (`packages/treetime/src/timetree/optimization/reroot.rs`) and `fn reroot_optimize()` (`packages/treetime/src/optimize/pipeline.rs`). `fn RerootSpec::uses_dates()` (`packages/treetime/src/reroot/params.rs`) separates the two groups.
 
 ## Decision
 
@@ -28,8 +28,8 @@ TreeTime v0 reroots at several points of a run, with every method: in `TreeTime.
 
 - `min-dev` and `--outgroup` in `timetree`, and in `clock` with the outlier filter
 - `min-dev` in `clock` and `timetree` when some tips have no date
-- every `optimize` run that reroots, because the damped branch-length pass before the reroot is gone
-- `min-dev` on a tree with a missing, negative or non-finite branch length now stops with an input error; before, the root search counted a missing length as zero and used a negative length as it was
+- every `optimize` run that reroots, because the root search uses the lengths after the initial guess
+- `min-dev` on a tree with a missing, negative or non-finite branch length at the root search stops with an input error
 
 ## Related
 

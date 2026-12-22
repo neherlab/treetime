@@ -1,6 +1,6 @@
 # Prototype of a parsimony tree builder
 
-This report records what a working prototype of a native tree builder showed about the design in [feat-tree-infer.md](feat-tree-infer.md). The prototype follows the recommended combination of that report: parsimony placement on a mutation-annotated tree (MAT), parsimony SPR, then the existing TreeTime pipeline. It is a research prototype in `packages/treetime/src/build/` with an evaluation program `packages/treetime/examples/build_tree.rs`; it has no CLI command and approves no design.
+This report records what a working prototype of a native tree builder showed about the design in [feat-tree-infer.md](feat-tree-infer.md). The prototype follows the recommended combination of that report: parsimony placement on a mutation-annotated tree (MAT), parsimony SPR, then the existing TreeTime pipeline. The code references and options below refer to the research prototype at `837476f` (`packages/treetime/src/build/` and `packages/treetime/examples/build_tree.rs`). The current `treetime build` command uses [build_tree.rs](../../packages/treetime/src/build/build_tree.rs). The dataset labeled `sc2/4500` is `data/sc2/5100/`.
 
 ## Executive summary
 
@@ -104,7 +104,7 @@ Observations:
 
 - SPR on the MAT alone gains 0.1 to 0.5%. Each subtree is moved with the fixed state of its root, so moves that need a different state at the subtree root are not found; matOptimize uses the Fitch state sets of the subtree root instead
 - The Fitch refresh brings most of the gain, because placement fixes the internal states greedily and the reference sequence is the consensus, not an optimized root
-- The refresh runs Fitch on full sequences of every node, which dominates time and memory on mpox (197 kb genomes). The MAT itself is small; [kb/proposals/mutation-first-sequence-representation.md](../proposals/mutation-first-sequence-representation.md) describes the representation that would remove this cost
+- The refresh runs Fitch on full sequences of every node, which dominates time and memory on mpox (197 kb genomes). The MAT itself is small. The current [Fitch refresh](../../packages/treetime/src/build/refresh.rs#L27-L32) selects columns from the sample queries
 - The MAT treats ambiguity codes as missing data and Fitch treats them as state sets, so an SPR move that gains one substitution on the MAT can be undone by the next refresh. The loop stops when a round brings no net gain
 - The remaining excess over the reference trees, and the lower number of informative splits than the reference trees, point to missing moves of sibling groups that share substitutions. The `optimize` command's shared-mutation merge (`fn merge_shared_mutation_branches()`) does such moves on the sparse reconstruction
 
@@ -189,7 +189,7 @@ On `lassa/L/500`, 10 rounds of 10 batches reach +2.06% and smaller batches do no
 
 ## Rate variation among sites
 
-The v1 simulator now draws gamma-distributed site rates (`fn gamma_site_rates()`, `fn evolve_sequences_with_rates()`), and `examples/simulate_dataset.rs` writes datasets in the layout of `validation/`: 40 sampling times 0.1 years apart with 10 tips each, constant $T_c = 10$ years, random GTR, 10,000 sites, messy observation, 2 replicates per setting. Fitch score relative to the true tree, conflicting splits of the true tree, and recall of its informative splits:
+The prototype used gamma-distributed site rates (`fn gamma_site_rates()`). Its `examples/simulate_dataset.rs` describes datasets in the layout of `validation/`: 40 sampling times 0.1 years apart with 10 tips each, constant $T_c = 10$ years, random GTR, 10,000 sites, messy observation, 2 replicates per setting. Fitch score relative to the true tree, conflicting splits of the true tree, and recall of its informative splits:
 
 | $\mu$ | Shape $\alpha$ | Base | Rebuild $r = 3$ | Batch re-placement | Both |
 | --- | --- | --- | --- | --- | --- |
@@ -390,7 +390,7 @@ Consequences:
 
 ## Changes to the plan
 
-- **No separate initial-topology method.** Placement starts from the root and one sample, so the statement "Placement cannot build the first tree" of [feat-tree-infer.md](feat-tree-infer.md) does not hold for a MAT rooted at a reference sequence
+- **No separate initial-topology method.** Placement starts from the root and one sample, so a MAT rooted at a reference sequence needs no external backbone
 - **Exact placement first, heuristics later.** Branch-and-bound makes exact placement affordable at 10^3 to 10^4 samples. Centroid starts belong to a later stage for 10^5 samples and more, as a seed of the bound and with a fallback, not as a replacement of the exact search
 - **Fitch refresh as a pipeline step.** The existing Fitch pass improves the builder's internal states and should run between rearrangement rounds; its full-sequence memory cost makes the mutation-first representation a prerequisite for large genomes
 - **Local rebuilds.** Rebuilding balls of radius 3 reaches the score of the true tree on simulated data and closes most of the gap to the reference trees on real data
@@ -408,9 +408,12 @@ Consequences:
 
 ## Reproduction
 
+> [!IMPORTANT]
+> **Investigation required.** Verify the simulated datasets before repeating those comparisons. At `837476f`, the simulation example imports `evolve_sequences_with_rates`, but `packages/treetime-simulation/src/evolve.rs` defines `evolve_sequences_at_site_rates`.
+
 ```bash
 ./dev/docker/run cargo build --release -p treetime --example build_tree
-target/release/examples/build_tree aln=data/sc2/4500/aln.fasta.xz tree=data/sc2/4500/tree.nwk \
+target/release/examples/build_tree aln=data/sc2/5100/aln.fasta.xz tree=data/sc2/5100/tree.nwk \
   search=exhaustive spr=10 spr_slack=all refresh out=tmp/sc2_4500_built.nwk
 ```
 

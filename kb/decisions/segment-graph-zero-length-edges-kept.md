@@ -1,6 +1,9 @@
 # Zero-length edges of segment graphs are kept
 
-A segment graph keeps every zero-length edge of its input trees and does not contract it. On the H3N2 graph made from TreeKnit output, 391 of the 801 nodes with several parents have a zero-length parent edge ([kb/issues/M-timetree-segment-graphs-fixed-clock-only.md](../issues/M-timetree-segment-graphs-fixed-clock-only.md)).
+A segment graph keeps every zero-length edge of its input trees and does not contract it.
+
+> [!IMPORTANT]
+> **Investigation required.** Verify the reported count on the H3N2 graph made from TreeKnit output: 391 of the 801 nodes with several parents have a zero-length parent edge. Count these nodes after merging the named trees.
 
 **Type**: Scientific default of a new v1 input. Approved.
 

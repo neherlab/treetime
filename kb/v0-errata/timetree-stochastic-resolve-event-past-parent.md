@@ -58,7 +58,7 @@ outcome the loop condition produces one iteration later, minus the invalid node.
 
 - The loop condition at [L906](../../packages/legacy/treetime/treetime/treetime.py#L906) establishes `t < tmax` as an invariant of the algorithm, but the body at [L930](../../packages/legacy/treetime/treetime/treetime.py#L930) can violate it before the next test
 - The epilogue at [L1001](../../packages/legacy/treetime/treetime/treetime.py#L1001) computes `tmax - b.time_before_present` without a floor, so it assumes the invariant holds
-- The adjacent greedy path handles the same constraint correctly: `_poly`'s merge-time optimization is bracketed to `[max_pos, min_pos]` derived from the parent and child times ([packages/legacy/treetime/treetime/treetime.py#L744-L762](../../packages/legacy/treetime/treetime/treetime.py#L744-L762)), so no merged node can be placed outside the window
+- The adjacent greedy path handles the same constraint correctly: the merge-time optimization in `cost_gain()` of `_poly()` is bounded by the older of the two child times and the parent time ([packages/legacy/treetime/treetime/treetime.py#L744-L762](../../packages/legacy/treetime/treetime/treetime.py#L744-L762)), so no merged node can be placed outside the window
 - `branch_length` is used downstream as a non-negative quantity throughout `TreeTime`; no caller handles a negative value
 
 ## v0 impact
@@ -73,4 +73,4 @@ outcome the loop condition produces one iteration later, minus the invalid node.
 
 ## v1 status
 
-Implemented with the correction in [`simulate_subtree()`](../../packages/treetime/src/timetree/optimization/polytomy/sweep.rs). The parent time is an explicit deterministic hazard boundary. Crossing it ends the sweep without an event, and [`apply_plan()`](../../packages/treetime/src/timetree/optimization/polytomy/apply.rs) rejects any merger at or before the parent before graph mutation.
+v1 draws the events in [`simulate_subtree()`](../../packages/treetime/src/timetree/optimization/polytomy/sweep.rs). The parent time is an explicit deterministic hazard boundary. Crossing it ends the sweep without an event, and [`apply_plan()`](../../packages/treetime/src/timetree/optimization/polytomy/apply.rs) rejects any merger older than the parent before graph mutation.

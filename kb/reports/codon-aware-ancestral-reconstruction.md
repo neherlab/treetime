@@ -4,16 +4,16 @@ This report collects the evidence for one goal: TreeTime v1 must write ancestral
 
 The design options and the recommended design are in [kb/proposals/codon-aware-ancestral-reconstruction.md](../proposals/codon-aware-ancestral-reconstruction.md).
 
-Code facts describe the `rust` branch as of 2026-11-12. Links to third-party code are pinned to the revision that was read. TreeTime v0 and augur are legacy implementations here: the report describes their behavior where Nextstrain consumers depend on it, and parity with them is no argument for a design.
+Measurements describe the `rust` branch as of 2026-11-12. Links to third-party code are pinned to the revision that was read. TreeTime v0 and augur are legacy implementations here: the report describes their behavior where Nextstrain consumers depend on it, and parity with them is no argument for a design.
 
 ## Summary
 
 - **Consistent outputs come from decoding, not from a codon model.** When each node gets one codon per CDS codon, and the nucleotide and amino-acid outputs both come from that codon, the outputs agree by construction. A codon model alone does not give this: a decoder that writes the most probable codon as nucleotides and the most probable amino acid as the residue disagrees with itself (section [Theory of codon decoding](#theory-of-codon-decoding))
 - **The codon posterior is already available.** Under site-independent nucleotide models, which v1 uses today, the joint posterior of the three nucleotides of a codon at a node is exactly the product of the three site posteriors
-- **The two routes almost agree in v1 today**: 76 of 9.1 million internal-node residues differ with both sides determined on `rsv/a/2000`, and 17 of 110 million on `mpox/clade-ii/2000`. Model differences at confident codons and gap handling cause these differences, not the order of reconstruction and translation
+- **The two routes almost agreed in the measured v1 runs**: 76 of 9.1 million internal-node residues differ with both sides determined on `rsv/a/2000`, and 17 of 110 million on `mpox/clade-ii/2000`. Model differences at confident codons and gap handling cause these differences, not the order of reconstruction and translation
 - **Real ancestral stop codons exist**: SARS-CoV-2 ORF8 Q27* sits on an internal node of clade 20I, and 57 internal nodes of `rsv/a/2000` and 142 of `mpox/clade-ii/2000` carry stop codons that their tips share. A rule that forbids stop codons, and a 61-state codon model, overwrite them
-- **Overlapping reading frames are the normal case**: 46 of 120 virus annotations have them, among them every annotated dataset in `data/`. No published method reconstructs ancestral states across overlapping frames
-- **The annotation reader does not read the Nextstrain annotations correctly**: it rejects strand `.` (all RSV rows), reads no file with `gene` rows only (SARS-CoV-2), ignores phase and `Parent`, and does not check that alignment columns are reference coordinates
+- **Overlapping reading frames are the normal case**: 46 of 120 virus annotations have them, including the RSV, mpox and SARS-CoV-2 examples. No published method reconstructs ancestral states across overlapping frames
+- **The annotation reader checks CDS structure and phase.** The amino-acid route does not establish that alignment columns are reference coordinates, and node data omits phase.
 - **No study shows that codon models give better ancestral states at viral divergence**: the one direct benchmark is a tie, 98.4% (nucleotide model) against 98.3% (codon model) per-site accuracy <a id="cite-1a"></a>[Randall et al. 2016](https://doi.org/10.1038/ncomms12847) [[1](#ref-1)]
 - **The amino-acid route is expensive**: with one job it adds 3.0 times the run time of the nucleotide reconstruction on `mpox/clade-ii/2000`, and 2.7 times on `rsv/a/2000`
 - **`--aa-model jtt92` writes invented residues** at the annotated stop codon of every internal node, where every tip has `X`
@@ -43,10 +43,10 @@ Auspice derives the ancestral state of a position from the "from" letter of the 
 
 ### TreeTime v1 today
 
-- **TreeTime implements the peptide route only.** `treetime ancestral --translations <peptides> --annotation <gff3>` runs one independent amino-acid partition per CDS (`fn reconstruct_aa()` [packages/treetime/src/ancestral/aa.rs#L25](../../packages/treetime/src/ancestral/aa.rs#L25)), each with its own GTR model and fitted rate ([packages/treetime/src/ancestral/aa.rs#L39-L68](../../packages/treetime/src/ancestral/aa.rs#L39-L68)). This path ignores `--method-anc` and `--include-leaves` ([kb/issues/M-ancestral-aa-path-ignores-method-and-include-leaves.md](../issues/M-ancestral-aa-path-ignores-method-and-include-leaves.md))
+- **TreeTime implements the peptide route only.** `treetime ancestral --translations <peptides> --alignment '{path: aln.fasta, annotation: annotation.gff3}'` runs one independent amino-acid partition per CDS (`fn reconstruct_aa()` [packages/treetime/src/ancestral/aa.rs#L25](../../packages/treetime/src/ancestral/aa.rs#L25)), each with its own GTR model and fitted rate ([packages/treetime/src/ancestral/aa.rs#L39-L78](../../packages/treetime/src/ancestral/aa.rs#L39-L78)). This path ignores `--method-anc` and `--include-leaves` ([kb/issues/M-ancestral-aa-path-ignores-method-and-include-leaves.md](../issues/M-ancestral-aa-path-ignores-method-and-include-leaves.md))
 - **No codon substitution model exists**
-- **Partitions are site sets of the `--alignment` files**, including codon-position partitions such as `a-b\3` ([kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md)). `--translations` and `--annotation` accept one alignment file
-- **Annotated datasets**: `data/rsv/a/*`, `data/mpox/clade-ii/*` and `data/sc2/*` have an `annotation.gff3`. Peptide files exist for `rsv/a/20`, `rsv/a/2000` and `mpox/clade-ii/2000`, made by the `data/translate` script
+- **Partitions are site sets of the `--alignment` files**, including codon-position partitions such as `codon-positions` ([kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md)). `--translations` requires one alignment file
+- **Annotated datasets**: `data/dengue/*`, `data/rsv/a/*`, `data/mpox/clade-ii/*` and `data/sc2/*` have an `annotation.gff3`. Peptide files exist for `rsv/a/20`, `rsv/a/2000` and `mpox/clade-ii/2000`, made by the `data/translate` script
 
 ## Measured disagreement of the two routes
 
@@ -58,7 +58,7 @@ Auspice derives the ancestral state of a position from the "from" letter of the 
 - **Peptide input**: the bundled peptide files are translations of the same alignment by `data/translate`, so peptide columns match the CDS codons exactly, and the comparison contains no column misalignment from indels
 - **Annotations**: the alignment length equals the reference length (15,225 and 197,209 nucleotides), every CDS length is a multiple of 3, and each CDS is one GFF3 row with phase 0. The RSV runs used `--cds-selection`, because the RSV annotation used strand `.`. The mpox runs used `--annotation`: 179 CDS, 96 of them on the minus strand
 
-Commands, with `D=data/<dataset>` and `O=<output folder>`:
+Commands for that build, with `D=data/<dataset>` and `O=<output folder>`:
 
 ```
 treetime ancestral --tree $D/tree.nwk --alignment $D/aln.fasta.xz --output-sequences $O/nuc.nuc.fasta --output-tree-nwk $O/nuc.tree.nwk
@@ -78,20 +78,20 @@ treetime ancestral --tree $D/tree.nwk --alignment $D/aln.fasta.xz --ambiguity-th
 | `mpox/clade-ii/2000` | 109,640,673 | 17 (0.00002%) | 4,915 (0.0045%) | 142 (13 columns) |
 
 - **Model differences, not decoding, cause most both-determined differences.** 55 of the 76 RSV differences and 15 of the 17 mpox differences sit at codons that the run with `--ambiguity-threshold 0.5` does not flag: at each of their positions the most probable nucleotide leads every other nucleotide by more than 0.5. One RSV column (P codon 176, D against E, a difference at the third position) holds 34 of the 76. The nucleotide route fits one GTR model to the genome, the amino-acid route one per CDS, so the two are different estimators
-- **Gap handling causes most other differences.** `--gap-fill only-terminal` turns the leading and trailing gaps of each sequence into unknown characters. The amino-acid route applies it to each peptide (`fn read_cds_translations()` [packages/app-commands/src/commands/ancestral/run.rs#L376-L397](../../packages/app-commands/src/commands/ancestral/run.rs#L376-L397)), so a deletion that touches the start or end of a CDS becomes `X` there, while it stays an interior gap of the genome in the nucleotide route. This explains most of the 4,915 mpox differences: the CDS with many differences of this kind all have tips with such gap runs (11,413 tip codons on mpox)
+- **Gap handling causes most other differences.** `--gap-fill only-terminal` turns the leading and trailing gaps of each sequence into unknown characters. The amino-acid route applies it to each peptide (`fn read_cds_translations()` [packages/app-commands/src/commands/ancestral/run.rs#L437-L468](../../packages/app-commands/src/commands/ancestral/run.rs#L437-L468)), so a deletion that touches the start or end of a CDS becomes `X` there, while it stays an interior gap of the genome in the nucleotide route. This explains most of the 4,915 mpox differences: the CDS with many differences of this kind all have tips with such gap runs (11,413 tip codons on mpox)
 - **Internal stop codons are inherited.** Every internal stop codon sits in a column where tips of the same clade carry the same stop codon, and both routes reconstruct the same 57 and 142 internal stop codons
 - **No order effect is visible.** Only 16 internal nodes of `rsv/a/2000` and 1 of `mpox/clade-ii/2000` carry a translated residue that none of their determined children carries
-- **`--aa-model jtt92` invents residues.** Its 20-state alphabet has no stop symbol (`AlphabetName::AaNoStop`, [packages/app-commands/src/commands/ancestral/aa_model.rs#L30-L34](../../packages/app-commands/src/commands/ancestral/aa_model.rs#L30-L34)). Every tip has `X` at the annotated stop codon, but every internal node gets `M` there in F, OPG001 and OPG105, and `Q` in L: 1,997 to 1,999 nodes per CDS on RSV and 1,987 on mpox. With `jtt92` the route also reconstructs none of the internal stop codons
+- **`--aa-model jtt92` invents residues.** Its 20-state alphabet has no stop symbol (`AlphabetName::AaNoStop`, [packages/app-commands/src/commands/ancestral/aa_model.rs#L26-L37](../../packages/app-commands/src/commands/ancestral/aa_model.rs#L26-L37)). Every tip has `X` at the annotated stop codon, but every internal node gets `M` there in F, OPG001 and OPG105, and `Q` in L: 1,997 to 1,999 nodes per CDS on RSV and 1,987 on mpox. With `jtt92` the route also reconstructs none of the internal stop codons
 
 > [!IMPORTANT]
 > **Investigation required.** RSV L has 136 differences of the gap class but only 10 tip codons with CDS-terminal gaps, so the terminal-gap fill does not explain them. Their cause is not traced. The mechanism by which `jtt92` writes `M` or `Q` at the stop codon is also not traced.
 
 > [!NOTE]
-> Both trees are shallow outbreak trees. Deeper datasets (influenza, dengue, tb) can have more diffuse codons and more model-driven differences. They have no annotation in `data/`, so they were not measured.
+> Both trees are shallow outbreak trees. Deeper datasets (influenza, dengue, tb) can have more diffuse codons and more model-driven differences. The comparison did not cover these datasets.
 
 ### Share of uncertain codons
 
-No CLI output contains the site posteriors, so the share of <a id="gloss-use-1"></a>diffuse <sup>[1](#gloss-1)</sup> codons, where the decoding rules can differ, was not measured directly. `--ambiguity-threshold t` reports every state within `t` of the most probable state ([packages/treetime/src/partition/marginal/posterior_states.rs#L34-L52](../../packages/treetime/src/partition/marginal/posterior_states.rs#L34-L52)). With `t = 0.5` it flags every position whose most probable nucleotide leads the second by at most 0.5, which includes every position with a posterior below 1/2.
+No CLI output contains the site posteriors, so the share of <a id="gloss-use-1"></a>diffuse <sup>[1](#gloss-1)</sup> codons, where the decoding rules can differ, was not measured directly. `--ambiguity-threshold t` reports every state within `t` of the most probable state ([packages/treetime/src/partition/marginal/posterior_states.rs#L30-L48](../../packages/treetime/src/partition/marginal/posterior_states.rs#L30-L48)). With `t = 0.5` it flags every position whose most probable nucleotide leads the second by at most 0.5, which includes every position with a posterior below 1/2.
 
 | Dataset | Internal-node codon sites | Codon sites with a flagged position | Columns with a flagged position |
 | --- | --- | --- | --- |
@@ -142,9 +142,9 @@ When sites evolve independently given the tree, the branch lengths and the model
 $$p(c) = r_1(c_1)\, r_2(c_2)\, r_3(c_3)$$
 
 - **Checked numerically**: brute-force enumeration of all 64 triplets on a 4-tip tree matches the product to within 5.4e-15
-- **Holds** for one GTR model, for codon-position partitions (`a-b\3`), and for rate categories that are summed per site
+- **Holds** for one GTR model, for codon-position partitions (`codon-positions`), and for rate categories that are summed per site
 - **Fails** for rates that are correlated between neighboring sites, for context-dependent and overlapping-frame models <a id="cite-2a"></a>[Pedersen and Jensen 2001](https://doi.org/10.1093/oxfordjournals.molbev.a003859) [[2](#ref-2)], under full Bayesian integration over tree and parameters, and for codon models
-- **Holds in v1 today**: v1 has fixed per-site rates and no rate categories (`site_rates` in [packages/treetime/src/gtr/gtr.rs](../../packages/treetime/src/gtr/gtr.rs))
+- **Holds in v1 today**: v1 uses a scalar rate per GTR model and no rate categories (`mu` in [packages/treetime/src/gtr/gtr.rs](../../packages/treetime/src/gtr/gtr.rs))
 
 PAML builds amino-acid posteriors in the same way for coding data that its nucleotide program analyzes: it multiplies the three site posteriors of a codon, drops the stop mass and renormalizes. Its source comment calls the result "approximate" because the stop codons are ignored ([treesub.c#L6389-L6415](https://github.com/abacus-gene/paml/blob/4c7902fe972737ef5e80bb18f159a6e6acace3d3/src/treesub.c#L6389-L6415)).
 
@@ -288,18 +288,18 @@ When each site keeps one nucleotide value, an overlap region can be decoded join
 
 ### Annotation reader of TreeTime
 
-`fn parse_gff3_cds_features()` ([packages/treetime-io/src/gff.rs#L40-L136](../../packages/treetime-io/src/gff.rs#L40-L136)):
+`fn cds_drafts()` and `fn build_cds()` ([packages/treetime-io/src/annotation/cds.rs](../../packages/treetime-io/src/annotation/cds.rs)):
 
-- **Reads `CDS` rows only**, so annotations with `gene` rows only give no CDS: SARS-CoV-2 `orfs`, dengue, yellow fever, and most influenza HA and NA files (38 of the 120). `data/sc2/*/annotation.gff3` has 12 `gene` rows and no `CDS` row
-- **Groups rows by the first name attribute**, `Name` before `ID`, and ignores `Parent`. GFF3 joins the rows of one feature by a shared `ID`, and `Name` need not be unique ([GFF3 specification](https://github.com/The-Sequence-Ontology/Specifications/blob/fe73505276dd324bf6a55773f3413fe2bed47af4/gff3.md?plain=1))
-- **Rejects strand `.` and `?`**; every RSV row uses `.`
-- **Ignores the phase column** ([kb/issues/M-ancestral-node-data-annotation-drops-cds-phase.md](../issues/M-ancestral-node-data-annotation-drops-cds-phase.md)), and sorts segments by coordinate. Its only checks are that each row has $1 \le \text{start} \le \text{end}$ and that the CDS length is a multiple of 3
+- **Group CDS rows by ID** and link them to genes. On sequences without CDS rows, eligible genes supply the CDS
+- **Resolve missing strands** (`.` or `?`) from a single parent with a known strand, or reject the CDS
+- **Order segments in reading direction and check phase**. The node data writer omits phase ([kb/issues/M-ancestral-node-data-annotation-drops-cds-phase.md](../issues/M-ancestral-node-data-annotation-drops-cds-phase.md))
+
 
 Nextclade, which produces the annotations of the Nextstrain datasets, groups adjacent rows that share an `ID`, builds the hierarchy from `Parent`, uses a `gene` without `CDS` as a CDS, reads `.` and `?` as forward, computes the phase from the cumulative length, keeps segments in file order, and wraps circular genomes ([gene.rs#L42-L130](https://github.com/nextstrain/nextclade/blob/6190424cf8014d999fccf59d049c2c78a8bc28bb/packages/nextclade/src/gene/gene.rs#L42), [cds.rs#L46-L90](https://github.com/nextstrain/nextclade/blob/6190424cf8014d999fccf59d049c2c78a8bc28bb/packages/nextclade/src/gene/cds.rs#L46-L90)).
 
 ### Coordinate contract
 
-GFF3 coordinates are reference coordinates, and nucleotide mutations are positions in alignment columns. The two agree only when the alignment columns are reference coordinates, with insertions relative to the reference removed. TreeTime compares the annotation with nothing in the alignment: the amino-acid route only checks that each peptide has one third of the CDS length (`fn validate_cds_length()` [packages/treetime/src/ancestral/aa.rs#L112-L127](../../packages/treetime/src/ancestral/aa.rs#L112-L127)), and the node data carries the annotation coordinates next to mutations in alignment columns. With an alignment that has insertions relative to the reference, the annotation and the mutations of the node data then use different coordinates, and a decoder that cuts codons from alignment columns would shift every codon after the first insertion, both without a message. The bundled annotated datasets fit: on `rsv/a/2000` and `mpox/clade-ii/2000` the alignment length equals the reference length, and every CDS is one row with phase 0. User data is not checked.
+GFF3 coordinates are reference coordinates, and nucleotide mutations are positions in alignment columns. The two agree only when the alignment columns are reference coordinates, with insertions relative to the reference removed. For the peptide input, the amino-acid route checks that each peptide has one third of the CDS length (`fn validate_cds_length()` [packages/treetime/src/ancestral/aa.rs#L115-L131](../../packages/treetime/src/ancestral/aa.rs#L115-L131)), and the node data carries the annotation coordinates next to mutations in alignment columns. With an alignment that has insertions relative to the reference, the annotation and the mutations of the node data then use different coordinates, and a decoder that cuts codons from alignment columns would shift every codon after the first insertion, both without a message. The bundled annotated datasets fit: on `rsv/a/2000` and `mpox/clade-ii/2000` the alignment length equals the reference length, and every CDS is one row with phase 0. This length check cannot verify the coordinate mapping.
 
 ### Stop codons in the bundled data
 
@@ -347,18 +347,18 @@ The augur schema for root sequences allows CDS names that match `^[a-zA-Z0-9*_-]
 ## Cost and representation
 
 - **Decoding is cheap**: 64 products and 64 comparisons per codon per node, on site posteriors that the dense and the sparse representation already hold. It was not measured
-- **Dense 61-state storage does not fit.** The dense path keeps four sites-by-states arrays of 64-bit floats per edge after the passes ([packages/treetime/src/partition/storage/dense.rs#L11-L78](../../packages/treetime/src/partition/storage/dense.rs#L11-L78)). At 61 states this is about 26 GB for `dengue/2000`, 36 GB for `rsv/a/2000`, 195 GB for `sc2/5100` and 430 GB for `mpox/clade-ii/2000` (estimates from the array shapes). Sparse is the default representation ([packages/treetime/src/partition/algo/infer_dense.rs#L1-L7](../../packages/treetime/src/partition/algo/infer_dense.rs#L1-L7)). A dense codon analysis of 997 dengue genomes needed 21.5 GB on GPUs <a id="cite-34"></a>[Ayres et al. 2019](https://doi.org/10.1093/sysbio/syz020) [[34](#ref-34)]
+- **Dense 61-state storage does not fit.** The dense path keeps three sites-by-states arrays of 64-bit floats per edge and one per node after the passes ([packages/treetime/src/partition/storage/dense.rs#L11-L91](../../packages/treetime/src/partition/storage/dense.rs#L11-L91)). At 61 states this is about 26 GB for `dengue/2000`, 36 GB for `rsv/a/2000`, 195 GB for `sc2/5100` and 430 GB for `mpox/clade-ii/2000` (estimates from the array shapes). Sparse is the default representation ([packages/treetime/src/partition/algo/infer_dense.rs#L1-L7](../../packages/treetime/src/partition/algo/infer_dense.rs#L1-L7)). A dense codon analysis of 997 dengue genomes needed 21.5 GB on GPUs <a id="cite-34"></a>[Ayres et al. 2019](https://doi.org/10.1093/sysbio/syz020) [[34](#ref-34)]
 - **Sparse 61-state runs are estimated at 0.2 to 4 GB** from array shapes and the variation within subtrees (the median internal node has 8 to 53 variable codon columns in its subtree). The sparse nucleotide run of `mpox/clade-ii/2000` alone peaks at 2.59 GB, so the estimate of 1.1 GB for an mpox codon partition is doubtful. An extrapolation by the square of the state count from the 21-state route gives about 6 single-thread minutes for a 61-state mpox run
 - **Identical codon columns are rare**: 9,787 of the 9,814 codon columns of `sc2/5100` are unique, so collapsing duplicates saves almost nothing
-- **Three sparse costs grow with the state count**: the shared per-state profiles of each message (about 33 KB per message, about 1.7 GB for `sc2/5100`), one heap allocation per stored site, and the transition counting, which allocates an array of L by n by n per edge (`fn get_branch_mutation_matrix()` [packages/treetime/src/gtr/infer_gtr/common.rs#L132-L194](../../packages/treetime/src/gtr/infer_gtr/common.rs#L132-L194); 0.29 GB per edge for `sc2/5100` and 1.65 GB for `mpox/clade-ii/2000` at 61 states). The sparse threshold for resolved sites is fixed at 1e-4 ([packages/treetime/src/partition/marginal/sparse/message.rs#L20](../../packages/treetime/src/partition/marginal/sparse/message.rs#L20)) and untested at 61 states
-- **The web build is capped at 4 GiB** (wasm32, `MAXIMUM_MEMORY=4GB`, [.cargo/config.toml#L74-L75](../../.cargo/config.toml#L74-L75)). Sparse codon runs up to about 2,000 tips should fit; `sc2/5100` is at the limit. A memory64 build allows 16 GB, but it does not run in Safari and is 10% to 2 times slower
+- **Sparse costs grow with the state count**: the shared profiles of each message and heap storage for site profiles above four states. Sparse transition counting sums weighted profile pairs ([packages/treetime/src/partition/marginal/sparse/transition_counts.rs#L19-L48](../../packages/treetime/src/partition/marginal/sparse/transition_counts.rs#L19-L48)). The array of L by n by n per edge belongs to dense counting (`fn get_branch_mutation_matrix()` [packages/treetime/src/gtr/infer_gtr/common.rs#L249-L282](../../packages/treetime/src/gtr/infer_gtr/common.rs#L249-L282); 0.29 GB per edge for `sc2/5100` and 1.65 GB for `mpox/clade-ii/2000` at 61 states). Sparse profile folding uses absolute and relative tolerances ([packages/treetime/src/partition/marginal/sparse/message.rs#L24-L25](../../packages/treetime/src/partition/marginal/sparse/message.rs#L24-L25))
+- **The web build is capped at 4 GiB** (wasm32, `MAXIMUM_MEMORY=4GB`, [.cargo/config.toml#L71](../../.cargo/config.toml#L71)). Sparse codon runs up to about 2,000 tips should fit; `sc2/5100` is at the limit. A memory64 build allows 16 GB, but it does not run in Safari and is 10% to 2 times slower
 
 > [!IMPORTANT]
 > **Investigation required.** The sparse 61-state memory and time figures are estimates. Measure them on a codon partition before any design depends on them.
 
 ## Sampling
 
-`--sample-from-profile` draws the state of each node from that node's own marginal posterior (`fn sample_from_profile()` [packages/treetime/src/partition/marginal/sample.rs#L39-L55](../../packages/treetime/src/partition/marginal/sample.rs#L39-L55), called with each node's profile in the dense and the sparse partition). The draws of a parent and its child are independent, so a sampled set of node states is not a sample of a history, and the mutations between sampled nodes are not sampled mutations. This also affects nucleotide runs without an annotation. A draw from the joint posterior needs pre-order sampling, as BEAST does.
+`--sample-from-profile all` draws the state of each node from that node's own marginal posterior (`fn sample_from_profile()` [packages/treetime/src/partition/marginal/sample.rs#L39-L55](../../packages/treetime/src/partition/marginal/sample.rs#L39-L55), called with each node's profile in the dense and the sparse partition). The draws of a parent and its child are independent, so a sampled set of node states is not a sample of a history, and the mutations between sampled nodes are not sampled mutations. This also affects nucleotide runs without an annotation. A draw from the joint posterior needs pre-order sampling, as BEAST does.
 
 ## Pitfalls found in an unmerged prototype
 
@@ -366,7 +366,7 @@ An earlier prototype added GY94 and MG94 codon models, a codon partition, and an
 
 - **Branches 3 times too short**: the codon matrix was normalized to one substitution per codon but received branch lengths per nucleotide site (section [Branch-length units of codon partitions](#branch-length-units-of-codon-partitions)). Histories with $k$ extra changes then lose weight by about $3^k$, so reported confidences are too high, and the most probable codon can change where histories trade the number of changes against their kind (derived, not measured)
 - **`MG94 + F61` equal to MG94 + F3x4**: the option read the per-position marginals of F61, which are the F3x4 counts
-- **Overlapping CDS rejected**: this fails on every annotated dataset in `data/` and on 46 of the 120 virus annotations
+- **Overlapping CDS rejected**: this fails on the RSV, mpox and SARS-CoV-2 examples and on 46 of the 120 virus annotations
 - **Leaf rows of 1/k**: an ambiguous tip codon got 1/k on each of its k compatible codons, while the nucleotide path uses indicator rows (1.0). Rows of 1/k shift the log-likelihood by $\sum \log(1/k)$ per leaf codon, so codon and nucleotide likelihoods are not comparable
 - **Tip stop codons erased**: tip stop codons became missing data, so the 61-state model wrote sense codons at internal nodes whose tips share a stop codon
 - **Split decoder**: nucleotides came from the most probable codon, amino acids from the summed amino-acid posterior. Nucleotide and amino-acid outputs disagreed at 0.17% of residues on `rsv/a/20`, and the prototype's own test asserted codon F against amino acid L

@@ -10,7 +10,7 @@ The time passes convolve two sampled time functions by FFT. An FFT result has an
 
 ## Why
 
-Before this change, v1 took $-\ln$ of every sample between the first and the last trusted sample. Negative round-off samples in a valley gave NaN, and the time inference stopped ("Cannot re-peak a distribution ...: its values contain NaN"). Nextstrain norovirus builds (GII.4 genome, all genome, all RdRp, all VP1, and the example data all VP1) and `data/lassa/L/500` with the input root kept or with the clock filter off stopped this way.
+Taking $-\ln$ of every sample between the first and the last trusted sample fails: negative round-off samples in a valley give NaN, and the time inference stops ("Cannot re-peak a distribution ...: its values contain NaN"). Nextstrain norovirus builds (GII.4 genome, all genome, all RdRp, all VP1, and the example data all VP1) and `data/lassa/L/500` with the input root kept or with the clock filter off stop this way.
 
 Three treatments were measured: clamp each valley sample to the floor (the v0 behavior up to the slope between the two edge values), fill the valley in log space by continuing the slopes of both trusted edges, and direct quadrature. The valley holds less than $10^{-12}$ of the mass of the convolution in every measured case, but the valley values still change the results. In a later product, the valley of one message can lie under the peak of another factor, and the product then takes its shape from the valley values. Only direct quadrature gives correct valley values.
 

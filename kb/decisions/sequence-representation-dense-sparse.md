@@ -69,13 +69,13 @@ An explicit posterior query retains the propagated uncertainty. Posterior sampli
 
 ## Cost and intended regime
 
-The [dense backend](../../packages/treetime/src/partition/storage/dense.rs) stores a vector of $K$ states at each of $L$ sites per distribution. The [v0 implementation](../../packages/legacy/treetime/treetime/sequence_data.py) groups identical alignment columns across all tips. Sparse v1 shares profiles locally, so columns with different global patterns can share work in one subtree.
+The [dense backend](../../packages/treetime/src/partition/storage/dense.rs) stores a vector of $K$ states at each of $L$ sites per distribution. The [v0 implementation](../../packages/legacy/treetime/treetime/sequence_data.py) groups identical constant columns but keeps a separate pattern for each column that remains variable after ambiguity resolution. Sparse v1 shares profiles locally, so columns with different global patterns can share work in one subtree.
 
 For a sparse message with $E$ explicit sites and $G$ groups including the default, the profile values take up to $O(KE + K^2G)$ space. Each group has at most $K$ reference letters with a vector of length $K$ each. Add the range indices, counts, reference history and observations. Sum over the actual messages to estimate tree storage. Many distinct coverage patterns can be expensive even with very few substitutions.
 
 In the target regime, neighbouring sequences differ at few sites and the Hamming distance between the parsimony reference and the inferred sequence is small on comparable, observed positions. This makes sparse edits economical. It is a performance assumption, never a cutoff on inference. Long branches, extensive ambiguity or fragmented coverage can reduce the advantage. Measure explicit profiles, groups, ranges and inferred corrections separately. The [resolved history measurements](../reports/sparse-resolved-history.md) illustrate these diagnostics.
 
-The sparse marginal representation has different memory costs from [initial Fitch construction, convergence snapshots and full sequence output](../issues/M-ancestral-sparse-stores-a-full-sequence-per-node.md). Where both backends are available, [automatic selection](../../packages/treetime/src/partition/algo/infer_dense.rs) currently chooses sparse. Use `--representation dense` for an independent comparison.
+The sparse marginal representation has different memory costs from initial Fitch construction and optional node data ([kb/issues/M-ancestral-fitch-and-optional-node-data-store-full-sequences.md](../issues/M-ancestral-fitch-and-optional-node-data-store-full-sequences.md)). Where both backends are available, [automatic selection](../../packages/treetime/src/partition/algo/infer_dense.rs) currently chooses sparse. Use `--representation dense` for an independent comparison.
 
 ## Correctness checks
 

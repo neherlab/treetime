@@ -1,11 +1,11 @@
 # Sparse and dense marginal reconstruction disagree on some internal-node residues
 
-> [!WARNING]
-> **Needs review.** These comparisons predate the [resolved history](../reports/sparse-resolved-history.md) and the use of inferred letters for indel output. Repeat both comparisons on the current revision. At each differing internal site first check for residue evidence below the node. Where none exists, sparse reconstruction inherits the resolved parent letter even if propagation alone would change the marginal mode. Compare profiles separately from emitted letters there. At sites with data, trace any unexplained differences as described below.
+> [!IMPORTANT]
+> **Investigation required.** The measurements predate the current fold and reconstruction rules. Repeat them on the current revision and record how many internal residues still differ. At each differing site first check for residue evidence below the node: where none exists, sparse inherits the resolved parent letter by design ([kb/decisions/ancestral-marginal-sparse-parsimony-chain.md](../decisions/ancestral-marginal-sparse-parsimony-chain.md)), so compare profiles separately from emitted letters there.
 
 ## Symptom
 
-For the same tree and alignment, the sparse and dense marginal backends reconstruct different residues at a few positions of internal nodes. On the example datasets, every known difference lies at a position or in a stretch where many leaves carry gaps or unknown characters, but gaps and unknown characters are not necessary: the two-leaf reproduction below has neither.
+For the same tree and alignment, the sparse and dense marginal backends reconstructed different residues at a few positions of internal nodes. In the example datasets, each affected position or its neighbourhood carried gaps or unknown characters in many leaves, but gaps and unknown characters are not necessary: the two-leaf case below has neither.
 
 `ancestral --method-anc=marginal` with each `--representation`, release build of commit `d5c930c2c`, `ancestral.sequences.fasta` of the two runs compared position by position over the internal nodes:
 
@@ -15,19 +15,19 @@ For the same tree and alignment, the sparse and dense marginal backends reconstr
 | `data/dengue/100`                       | 98             | 0                 | 0                     |
 | `data/sc2/2844`                         | 1951           | 54                | 2                     |
 
-On `data/sc2/2844`, 0-based position 43 is `T` in sparse and `C` in dense on 40 nodes (for example `NODE_0000969` to `NODE_0000973`), and position 21986 is `A` in sparse and `G` in dense on 14 nodes. Both backends place every gap and unknown character at the same positions ([kb/decisions/ancestral-dense-gap-rule-observed-leaf-gaps.md](../decisions/ancestral-dense-gap-rule-observed-leaf-gaps.md)), so the differences are canonical states only. With `--ambiguity-threshold=0.2` ([kb/decisions/ambiguity-report-of-plausible-states.md](../decisions/ambiguity-report-of-plausible-states.md)), both backends write the same 328 ambiguity codes on `data/dengue/100`.
+On `data/sc2/2844`, 0-based position 43 was `T` in sparse and `C` in dense on 40 nodes (for example `NODE_0000969` to `NODE_0000973`), and position 21986 was `A` in sparse and `G` in dense on 14 nodes. Both backends place every gap and unknown character at the same positions ([kb/decisions/ancestral-dense-gap-rule-observed-leaf-gaps.md](../decisions/ancestral-dense-gap-rule-observed-leaf-gaps.md)), so the differences are canonical states only. With `--ambiguity-threshold=0.2` ([kb/decisions/ambiguity-report-of-plausible-states.md](../decisions/ambiguity-report-of-plausible-states.md)), both backends wrote the same 328 ambiguity codes on `data/dengue/100`.
 
-The sparse backend also writes indel content that differs from dense (`homoplasy` on `data/rsv/a/20`). That difference has a separate cause, the Fitch states as the source of the indel content: [M-ancestral-sparse-indel-content-from-fitch-states.md](M-ancestral-sparse-indel-content-from-fitch-states.md).
+## Cause
 
-## Root cause before the profile comparison changed
+The measurements above were made while two rules held together:
 
-The sparse forward pass replaces the posterior of a non-root node by the shared profile of the node's Fitch state, also when the posterior peaks at another state. The marginal sequence then keeps the Fitch state at that position.
+- `fn combine_messages()` dropped the explicit posterior of a site when the largest probability of **any** state exceeded $1 - 10^{-4}$ and the labels of all incoming messages equalled the site label, so a site whose posterior peaked at a state other than its Fitch state could still be folded into the shared profile of the Fitch state
+- Reconstruction started from the Fitch sequence and overwrote only the sites that kept an explicit posterior, so a folded site emitted the Fitch letter
 
-- `fn combine_messages()` drops the explicit posterior of a site when the largest probability of **any** state exceeds $1 - \epsilon$ and the labels of all messages equal the site label (`all_states_equal`) [packages/treetime/src/partition/marginal/sparse/message.rs#L104-L105](../../packages/treetime/src/partition/marginal/sparse/message.rs#L104-L105). Only the other branch of the condition, `fn is_shared_profile()`, checks that the most likely state is the label state. The forward pass calls it with $\epsilon$ = `POSTERIOR_FOLD_EPS` = 1e-4
-- Below the root, `fn SparseForwardPass::edge()` builds the posterior from two messages only, the message from the parent and the node's own message to its parent [packages/treetime/src/partition/marginal/sparse/forward.rs#L180-L188](../../packages/treetime/src/partition/marginal/sparse/forward.rs#L180-L188). Both carry the node's label, the state of its Fitch sequence (`fn own_state()`), so their labels agree also when a child disagrees ([kb/reports/sparse-posterior-threshold.md](../reports/sparse-posterior-threshold.md))
-- A dropped site reads the shared profile of the label state. The reconstructed sequence starts from the Fitch sequence and overwrites only explicit sites [packages/treetime/src/partition/marginal/sparse/reconstruct.rs#L59-L66](../../packages/treetime/src/partition/marginal/sparse/reconstruct.rs#L59-L66), so a posterior with peak `G` at a node whose Fitch state is `A` gives `A`
+The current sparse forward pass uses two different rules:
 
-The backward pass folds only above $1 - 10^{-15}$ (`LIKELIHOOD_FOLD_EPS`), so the forward threshold does not control the backward pass.
+- The fold now requires every state of the site profile to match the shared profile within an absolute log ratio of `1e-3` **and** an absolute probability difference of `1e-12` (`fn is_close()` [packages/treetime/src/partition/marginal/sparse/message.rs#L280-L288](../../packages/treetime/src/partition/marginal/sparse/message.rs#L280-L288), limits at [message.rs#L24-L25](../../packages/treetime/src/partition/marginal/sparse/message.rs#L24-L25), rule in [kb/decisions/sparse-fold-relative-tolerance.md](../decisions/sparse-fold-relative-tolerance.md))
+- A folded site whose shared profile favours another letter than the Fitch state now emits that letter: `fn fixed_map_changes()` [packages/treetime/src/partition/marginal/sparse/reconstruct.rs#L36-L68](../../packages/treetime/src/partition/marginal/sparse/reconstruct.rs#L36-L68) records one `Sub` per such site, the forward pass stores them in `SparseNodeState::map_changes` ([forward.rs#L115](../../packages/treetime/src/partition/marginal/sparse/forward.rs#L115), [forward.rs#L201](../../packages/treetime/src/partition/marginal/sparse/forward.rs#L201)), and `fn map_seq_sampled()` applies them after the explicit calls ([reconstruct.rs#L85-L89](../../packages/treetime/src/partition/marginal/sparse/reconstruct.rs#L85-L89))
 
 ## Evidence
 
@@ -52,11 +52,11 @@ The parents of these nodes keep explicit entries and agree with dense on the mos
 
 ## Simulated data
 
-`test_prop_marginal_dense_sparse_simulated_agree_on_states` [`packages/treetime/src/ancestral/__tests__/test_prop_marginal_dense_sparse_simulated.rs`](../../packages/treetime/src/ancestral/__tests__/test_prop_marginal_dense_sparse_simulated.rs) reconstructs data from the simulation generator (`arb_simulated_case()`: coalescent trees of 6 to 20 tips, a random GTR, 300 to 1500 sites, no gaps or unknown characters) and asserts that the most likely state of every internal node is the same in both backends at every site where the two largest dense posterior probabilities differ by more than `1e-3`. With the backward pass folding only above 1 - 1e-15, the test passed 24 seeds of 64 cases each and the two cases of its regression file; with the fold at 1 - 1e-4 it failed. It passes with the relative fold of [kb/decisions/sparse-fold-relative-tolerance.md](../decisions/sparse-fold-relative-tolerance.md) and runs in every test run with a fixed seed.
+`test_prop_marginal_dense_sparse_simulated.rs > test_prop_marginal_dense_sparse_simulated_agree_on_states` [`packages/treetime/src/ancestral/__tests__/test_prop_marginal_dense_sparse_simulated.rs`](../../packages/treetime/src/ancestral/__tests__/test_prop_marginal_dense_sparse_simulated.rs) reconstructs data from the simulation generator (`arb_simulated_case()`: coalescent trees of 6 to 20 tips, a random GTR, no gaps or unknown characters) and asserts that the most likely state of every internal node is the same in both backends at every site where the two largest dense posterior probabilities differ by more than `1e-3`. It runs 64 cases with a fixed seed. It counts disagreements at gaps of `1e-3` or less separately and excludes them from the assertion.
 
 ## Impact and scope
 
-The sparse backend is the default. Dense and sparse are independent representations of the same model; in the cases above, sparse with the forward fold disabled gives the dense posterior, and sparse with the fold writes the Fitch state instead of the most likely state of that posterior. Downstream consumers see different internal sequences and mutations depending on `--representation`. The affected positions are those where the posterior of a non-root node exceeds $1 - 10^{-4}$ in a state other than its Fitch state.
+The sparse backend is the default. Dense and sparse are independent representations of the same model, and the measured differences gave downstream consumers different internal sequences and mutations depending on `--representation`. The measured differences all sat at sites where a non-root posterior exceeded $1 - 10^{-4}$ in a state other than its Fitch state, which the current fold and `map_changes` both address.
 
 ## Reproduction
 
@@ -76,16 +76,9 @@ Public dataset:
 
 Compare `ancestral.sequences.fasta` of the two runs position by position.
 
-- The forward pass folded a variable position into the shared profile of its state when its posterior peak exceeded 1 - 1e-4. The relative fold of [kb/decisions/sparse-fold-relative-tolerance.md](../decisions/sparse-fold-relative-tolerance.md) replaced this rule; the residues have not been compared again since
-- The sparse messages of gapped data (the node identity now holds on gapped data): position 43 of `data/sc2/2844` lies in the 5' region where many leaves carry unknown characters
-
-## Check the remaining differences
-
-Repeat the comparisons with the [relative profile comparison](../decisions/sparse-fold-relative-tolerance.md) and the [resolved history](../reports/sparse-resolved-history.md). The results above describe the threshold rule.
-
 ## Related issues
 
-The sparse backend is the default of every run ([N-representation-infer-dense-stub.md](N-representation-infer-dense-stub.md)), and the dense backend is its independent oracle.
+The sparse backend is the default for marginal reconstruction ([N-representation-infer-dense-stub.md](N-representation-infer-dense-stub.md)), and the dense backend is its independent oracle.
 
 - [H-timetree-sparse-dense-node-times-differ.md](H-timetree-sparse-dense-node-times-differ.md)
-- [kb/decisions/sparse-fold-relative-tolerance.md](../decisions/sparse-fold-relative-tolerance.md): below the root, the threshold fold folded sites where a child disagrees with the node; the exact bitwise rule left the internal residues of `ancestral --method-anc=marginal --representation=sparse` on `data/rsv/a/20` and `data/mpox/clade-ii/500` unchanged
+- [kb/decisions/ancestral-marginal-sparse-parsimony-chain.md](../decisions/ancestral-marginal-sparse-parsimony-chain.md): names this issue as the tracker of the remaining residue differences on `data/sc2/5100`

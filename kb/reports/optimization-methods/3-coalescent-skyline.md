@@ -2,7 +2,7 @@
 
 Previous: [Chapter 2: Branch length optimization](2-branch-length-optimization.md) | Next: [Chapter 4: Outer loops](4-outer-loops.md)
 
-The coalescent skyline estimates how the effective population size Ne(t) (or its inverse, the coalescent time scale Tc(t)) varied over time. TreeTime parameterizes this as `log(Tc)` on a grid and minimizes a penalized negative log-likelihood. This is a multi-dimensional optimization problem.
+The coalescent skyline estimates how the effective population size Ne(t) (or its inverse, the coalescent time scale Tc(t)) varied over time. TreeTime parameterizes this as `log(Tc)`, at grid points in v0 and per time segment in v1, and minimizes a penalized negative log-likelihood. This is a multi-dimensional optimization problem.
 
 ## Model evolution
 
@@ -13,7 +13,7 @@ The coalescent skyline estimates how the effective population size Ne(t) (or its
 | BSP                 | 2005 | Multiple change-point                        | MCMC                         | <a id="cite-3"></a>[Drummond et al. 2005](https://doi.org/10.1093/molbev/msi103) [[3](#ref-3)]                    |
 | Skyride             | 2008 | GMRF on log(Ne) at coalescent times          | MCMC + block update          | <a id="cite-4"></a>[Minin et al. 2008](https://doi.org/10.1093/molbev/msn090) [[4](#ref-4)]                       |
 | Skygrid             | 2013 | GMRF on regular grid, multi-locus            | MCMC                         | <a id="cite-5"></a>[Gill et al. 2013](https://doi.org/10.1093/molbev/mss265) [[5](#ref-5)]                        |
-| TreeTime            | 2018 | Penalized likelihood, piecewise-linear Tc(t) | SLSQP (v0) / NelderMead (v1) | <a id="cite-6"></a>[Sagulenko et al. 2018](https://doi.org/10.1093/ve/vex042) [[6](#ref-6)]                       |
+| TreeTime            | 2018 | Penalized likelihood, piecewise-linear (v0) or piecewise-constant (v1) Tc(t) | SLSQP (v0) / convex Newton (v1) | <a id="cite-6"></a>[Sagulenko et al. 2018](https://doi.org/10.1093/ve/vex042) [[6](#ref-6)]                       |
 | mlesky              | 2023 | Cross-validated ML                           | ML optimization              | <a id="cite-7"></a>[Didelot et al. 2023](https://doi.org/10.1093/ve/vead028) [[7](#ref-7)]                        |
 | Horseshoe MRF       | 2020 | Locally adaptive smoothing                   | MCMC                         | <a id="cite-8"></a>[Faulkner et al. 2020](https://doi.org/10.1111/biom.13276) [[8](#ref-8)]                       |
 
@@ -30,7 +30,7 @@ where Q is a tridiagonal precision matrix. Two constructions:
 - Time-weighted (Skyride): `Q[i,i+1] = -1/dt_i`. Penalizes rate of change proportionally to time interval.
 - Uniform (Skygrid, TreeTime): `Q[i,i+1] = -1`. Equivalent to time-weighted with uniform spacing.
 
-TreeTime v1's stiffness penalty `stiffness * sum(diff(log_Tc)^2)` is the GMRF quadratic form with uniform weights. The boundary penalty (for log_Tc outside [-100, 0]) is TreeTime-specific.
+TreeTime's stiffness penalty, `stiffness * sum(diff(log_Tc)^2)` in v0 and half of this in v1, is the GMRF quadratic form with uniform weights. v0 also has a boundary penalty for log_Tc outside [-100, 0], which v1 does not need.
 
 ## Gradient availability
 
@@ -38,13 +38,13 @@ The coalescent + GMRF gradient is analytically tractable:
 
 - GMRF penalty: `d/d(theta_k) [theta^T Q theta] = 2*(Q*theta)_k` = tridiagonal Laplacian, O(n)
 - Coalescent likelihood: `d/d(theta_k) = n_coal_k - C_k * exp(-theta_k)` where n_coal_k and C_k are precomputable sufficient statistics
-- Boundary penalty: piecewise constant (subgradient)
+- Boundary penalty of v0: piecewise constant (subgradient)
 
 <a id="cite-9"></a>[Lan et al. 2015](https://doi.org/10.1093/bioinformatics/btv378) [[9](#ref-9)] demonstrated that gradient-based methods (HMC) outperform gradient-free methods for coalescent parameter estimation. <a id="cite-10"></a>[Fourment et al. 2023](https://doi.org/10.1093/gbe/evad099) [[10](#ref-10)] showed hand-coded gradients are faster than autodiff for phylogenetics.
 
-## NelderMead vs LBFGS
+## Solver comparison
 
-v1 uses a convex Newton solve in log $T_c$ for the skyline. v0 uses SLSQP via SciPy. The intentional solver and parametrization change is documented in [kb/decisions/coalescent-skyline-convex-log-tc.md](../../decisions/coalescent-skyline-convex-log-tc.md).
+v1 solves the skyline with a convex Newton method in `log(Tc)`. v0 uses SLSQP via SciPy. The change of solver and parametrization is documented in [kb/decisions/coalescent-skyline-convex-log-tc.md](../../decisions/coalescent-skyline-convex-log-tc.md). The table compares general solvers for the problem.
 
 | Property              | Nelder-Mead          | L-BFGS                    | SLSQP (v0)             |
 | :-------------------- | :------------------- | :------------------------ | :--------------------- |
@@ -59,7 +59,7 @@ Key results:
 - <a id="cite-12"></a>[Lagarias et al. 1998](https://doi.org/10.1137/S1052623496303470) [[12](#ref-12)]: NelderMead convergence proved only for 1D strictly convex.
 - <a id="cite-13"></a>[Rios and Sahinidis 2013](https://doi.org/10.1007/s10898-012-9951-y) [[13](#ref-13)]: "The ability of all [derivative-free] solvers to obtain good solutions diminishes with increasing problem size."
 
-v1's default 10 grid points means 10D optimization without convergence guarantees. Replacing NelderMead with LBFGS is well-supported (see [audit proposal P8](7-audit.md)).
+v1 needs none of these general solvers. The objective is convex in `log(Tc)`, and its Hessian is tridiagonal: the coalescent terms are diagonal, and the penalty couples neighboring segments only. Newton's method with a line search therefore finds the unique minimum, with a cost of O(n) per step. The same Hessian gives the confidence bands ([kb/decisions/coalescent-skyline-hessian-confidence-bands.md](../../decisions/coalescent-skyline-hessian-confidence-bands.md)).
 
 ## Code locations
 
@@ -79,7 +79,7 @@ v1's default 10 grid points means 10D optimization without convergence guarantee
 
 **TreeTime v1**:
 
-- Skyline: [packages/treetime/src/coalescent/skyline.rs#L64-L149](../../../packages/treetime/src/coalescent/skyline.rs#L64-L149) `optimize_skyline()` via argmin `NelderMead`
+- Skyline: [packages/treetime/src/coalescent/skyline.rs#L15-L92](../../../packages/treetime/src/coalescent/skyline.rs#L15-L92) `optimize_skyline()`, Newton solve in [packages/treetime/src/coalescent/skyline.rs#L142-L213](../../../packages/treetime/src/coalescent/skyline.rs#L142-L213) `solve_log_tc()`
 
 ## References
 

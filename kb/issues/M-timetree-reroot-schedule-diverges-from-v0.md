@@ -1,6 +1,6 @@
 # Timetree reroot and clock-filter schedule differs from v0
 
-The order of rerooting, clock filtering, branch-length optimization and time inference before the refinement loop differs between v1 and v0. In v1, `fn run()` fits the first clock model in `fn estimate_initial_clock()` [packages/treetime/src/timetree/pipeline.rs#L395-L442](../../packages/treetime/src/timetree/pipeline.rs#L395-L442), then `fn run_pre_loop()` runs the other pre-loop steps [packages/treetime/src/timetree/pre_loop.rs#L34-L71](../../packages/treetime/src/timetree/pre_loop.rs#L34-L71). In v0, `TreeTime._run` (`packages/legacy/treetime/treetime/treetime.py`) runs all steps.
+The order of rerooting, clock filtering, branch-length optimization and time inference before the refinement loop differs between v1 and v0. In v1, `fn run()` fits the first clock model in `fn estimate_initial_clock()` [packages/treetime/src/timetree/pipeline.rs#L407-L453](../../packages/treetime/src/timetree/pipeline.rs#L407-L453), then `fn run_pre_loop()` runs the other pre-loop steps [packages/treetime/src/timetree/pre_loop.rs#L34-L71](../../packages/treetime/src/timetree/pre_loop.rs#L34-L71). In v0, `TreeTime._run` (`packages/legacy/treetime/treetime/treetime.py`) runs all steps.
 
 ## Side by side
 
@@ -10,15 +10,15 @@ The order of rerooting, clock filtering, branch-length optimization and time inf
 | 2   | ML branch-length optimization, one iteration ([treetime.py#L243](../../packages/legacy/treetime/treetime/treetime.py#L243))          | ML branch-length pre-step                                       |
 | 3   | reroot, no covariation ([treetime.py#L486-L489](../../packages/legacy/treetime/treetime/treetime.py#L486-L489))                      | reroot, no covariation                                          |
 | 4   | clock filter                                                                                                                         | clock filter                                                    |
-| 5   | reroot with covariation ([treetime.py#L512-L513](../../packages/legacy/treetime/treetime/treetime.py#L512-L513))                     | - (approved, see below)                                         |
+| 5   | reroot with configured covariation ([treetime.py#L512-L513](../../packages/legacy/treetime/treetime/treetime.py#L512-L513))                     | - (approved, see below)                                         |
 | 6   | ML branch-length optimization ([treetime.py#L266](../../packages/legacy/treetime/treetime/treetime.py#L266))                         | ML branch-length post-step                                      |
 | 7   | -                                                                                                                                    | reroot, outliers excluded (v1 has no covariation)              |
-| 8   | time tree, no coalescent prior ([treetime.py#L270](../../packages/legacy/treetime/treetime/treetime.py#L270))                        | time tree, then again with the coalescent prior when one is set |
+| 8   | time tree, no coalescent prior ([treetime.py#L270](../../packages/legacy/treetime/treetime/treetime.py#L270))                        | time tree with the prior when set (prior-free seed pass if Gaussian seeding fails) |
 | 9   | reroot, ancestral reconstruction, time tree ([treetime.py#L278-L285](../../packages/legacy/treetime/treetime/treetime.py#L278-L285)) | -                                                               |
 
 Row 5 is an approved difference: [kb/decisions/clock-ordinary-least-squares-regression.md](../decisions/clock-ordinary-least-squares-regression.md) removes covariation from the clock regression. No decision records the differences in the other rows. Row 8 is tracked separately in [M-timetree-initial-round-applies-coalescent-prior.md](M-timetree-initial-round-applies-coalescent-prior.md).
 
-The table describes the date-based methods `least-squares` and `oldest`. The date-free methods (`min-dev`, `--outgroup`, `midpoint`) root once, in row 1, and the reroots of rows 3 and 7 are clock refits on that root for them ([kb/decisions/reroot-date-free-methods-root-once.md](../decisions/reroot-date-free-methods-root-once.md)).
+The table assumes ML branch lengths, an active clock filter and at least one refinement round. It describes the date-based methods `least-squares` and `oldest`. The date-free methods (`min-dev`, `--outgroup`, `midpoint`) root once, in row 1, and the reroots of rows 3 and 7 are clock refits on that root for them ([kb/decisions/reroot-date-free-methods-root-once.md](../decisions/reroot-date-free-methods-root-once.md)).
 
 ## Impact
 

@@ -22,13 +22,15 @@
 
 ## Not Implemented
 
-- [ ] Custom GTR from file (`--custom-gtr` / `GTR.from_file()` in v0): the v0 text format is not read; `ancestral --model-file` reads the JSON model document of v1 ([kb/decisions/model-document-reuse.md](../decisions/model-document-reuse.md))
-- [ ] Random GTR generation (`GTR.random()` in v0, used for testing)
-- [ ] GTR save to file (`save_to_npz()` in v0)
-- [ ] Site-specific models (multi-dimensional pi/W in v0)
-- [ ] Branch length optimization at GTR level (v0 `optimal_t()` - moved to partition layer in v1)
-- [ ] Sequence probability at GTR level (v0 `prob_t()` - moved to partition layer in v1)
-- [ ] State pair compression (v0 `state_pair()` - moved to partition layer in v1)
+- [ ] Custom GTR from file (`--custom-gtr` / `GTR.from_file()` in v0): the v0 text format is not read; `ancestral --model-file` reads the JSON model document of v1 ([kb/algo/unimplemented.md](../algo/unimplemented.md#file-based-gtr-loading))
+- [ ] Random GTR generation in the library (`GTR.random()` in v0); tests have their own generators ([kb/algo/unimplemented.md](../algo/unimplemented.md#random-gtr-generation))
+- [ ] Site-specific models (multi-dimensional pi/W in v0): [kb/issues/M-gtr-site-specific-model-not-implemented.md](../issues/M-gtr-site-specific-model-not-implemented.md)
+
+## In Another Place Than in v0
+
+- Branch length optimization (v0 `optimal_t()`): the `optimize` module ([optimize.md](optimize.md))
+- Sequence probability and state pairs (v0 `prob_t()`, `state_pair()`): the branch-length likelihood of the partitions, with eigenvalue-space coefficients per edge
+- Model saved to a file (v0 `save_to_npz()`): the model document above
 
 ## References
 

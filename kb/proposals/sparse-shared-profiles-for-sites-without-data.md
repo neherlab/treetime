@@ -1,8 +1,11 @@
 # Can sparse sites share profiles without a tolerance?
 
-**Today:** sparse mode groups sites by which children have data (`struct PartialGroups`). It also shares nearly equal profiles using [kb/decisions/sparse-fold-relative-tolerance.md](../decisions/sparse-fold-relative-tolerance.md). See [kb/algo/ancestral.md](../algo/ancestral.md) and [kb/reports/2026-12-13-sparse-partial-groups-missing-data.md](../reports/2026-12-13-sparse-partial-groups-missing-data.md).
+**Today:** sparse mode groups sites by which children have data (`struct PartialGroups`). It also shares nearly equal profiles using [kb/decisions/sparse-fold-relative-tolerance.md](../decisions/sparse-fold-relative-tolerance.md). See [kb/algo/ancestral.md](../algo/ancestral.md).
 
 **Proposal:** share identical inputs, including substitutions. In one exact run, 5.02 million posterior entries contained only 62,000 distinct state and profile pairs. The cost of finding those repeats is unknown.
+
+> [!IMPORTANT]
+> **Investigation required.** The measurements below compare earlier builds. Recheck the class counts, cost and accuracy with the current fold criteria.
 
 > [!IMPORTANT]
 > **Decision required.** Keep partial groups with a tolerance or use exact classes. First measure how many range boundaries the children contribute at each node, especially the 657-child root in the example below.
@@ -12,7 +15,7 @@
 A **profile** is a probability vector. A **class** identifies sites with the same state and the same ordered inputs. Record only the incoming messages that differ from their default, with each message's own class. Store one profile and count per state in each class. Map position ranges to classes.
 
 - **Default:** no exceptions. An explicit site forms a class of one
-- **Missing data:** a child with only gaps or `N` contributes no factor. A missing-data group records the pattern of children with default, missing or grouped input (`Fixed`, `Missing`, `Group(g)` in `segment_labels()` of `107ec665b`)
+- **Missing data:** a child with only gaps or `N` contributes no factor. A missing-data group records the pattern of children with default, missing or grouped input
 - **Substitutions:** include each differing child's class. Equal inputs in the same order give equal profiles. Include the rate for site-specific rates; unique rates prevent sharing
 - **Computation:** `combine_messages()` and `compute_msg_to_child()` merge input range boundaries and evaluate each class once. Counts weight log-likelihoods and branch objectives. [sparse.rs](../../packages/treetime/src/partition/optimize/sparse.rs) already groups equal coefficients in `GroupedSiteContributions`
 
@@ -55,18 +58,6 @@ A relative-fold comparison found 6 or 7 entries per child at the root versus 5 b
 | One copy of missing ranges per node | Could keep a single entry type | Requires closed forms by state and range length for the forward pass and objective. Untested |
 
 ## Measurements
-
-<details><summary>How the original partial groups worked</summary>
-
-Before grouping, [backward.rs](../../packages/treetime/src/partition/marginal/sparse/backward.rs) (`combine_child_messages`) stored each missing child site separately above its subtree, except where the node itself had a gap or unknown. [forward.rs](../../packages/treetime/src/partition/marginal/sparse/forward.rs) (`compute_msg_to_child`) removed these sites individually from outside counts. [SparseEdgeBackward](../../packages/treetime/src/partition/storage/sparse.rs) carried the ranges in `child_no_data`. Work grew with the sum of missing lengths over nodes.
-
-`107ec665b` (`perf(sparse): group sites without data below a child into shared profiles`) added groups (`site_groups.rs` and `site_grouping.rs`, about 260 lines; about 600 total including readers). `2a41a522e` removed that implementation.
-
-- **Storage:** `SparseSeqDistribution` used `variable` for explicit sites and `fixed` for counts by state where children agree. Partial groups added ranges, group IDs and counts by Fitch state. Readers checked explicit sites first, then groups, then defaults
-- **Construction:** group equal input patterns across ranges. Leave all-default ranges in `fixed`. Exclude explicit candidates, count states and weight each product by its count. Per-site rates disabled grouping
-- **Readers:** edge propagation, outside messages, branch objectives, sequences, mutations and ambiguity codes
-
-</details>
 
 <details><summary>Time, memory and output differences with and without grouping</summary>
 
@@ -116,8 +107,8 @@ Same host, load 13 to 60, default representation, five alternating runs per inte
 
 <details><summary>Site repeats, genome lists and outside messages</summary>
 
-- **Site repeats** (Kobert, Stamatakis, Flouri 2017, [doi:10.1093/sysbio/syw075](https://doi.org/10.1093/sysbio/syw075)). Each directed partial likelihood assigns class IDs per site. For two children, `corax_update_repeats()` in `.repos/coraxlib/src/corax/core/repeats.c` indexes the pair by `site_id_left[s] + site_id_right[s] * ids_left` and computes each class once. `corax_default_enable_repeats()` disables repeats when child classes exceed half the site count. RAxML-NG enables repeats by default (`opts.use_repeats = true` in `.repos/raxml-ng/src/CommandLineParser.cpp`), except for probabilistic alignments and tip-inner optimization
-- **CMAPLE** (`.repos/cmaple`). Genome lists store reference, nucleotide, `N` or explicit-vector regions. In `alignment/seqregions.cpp`, `merge_N_RACGT_TwoLowers()` passes the other child through exactly. Three approximations prevent exact sharing: `merge_identicalRACGT_TwoLowers()` uses a log term linear in length, `SeqRegions::simplifyO()` selects a sole state above `threshold_prob` (default 1e-8 in `utils/tools.cpp`), and region comparisons use tolerances
-- **Outside message:** the parent-state distribution given evidence outside a child's subtree. v1 divides the parent posterior by the child's message. v0 does this in log space (`node.marginal_outgroup_LH` in `packages/legacy/treetime/treetime/treeanc.py`). With positive factors, division avoids subtractive cancellation. `fix_branch_length()` bounds lengths and `divide_out_value()` guards underflow. Prefix and suffix products avoid division but still need every sibling. Different multiplication orders can prevent bitwise sharing. Division gives agreeing children identical results for identical inputs
+- **Site repeats** (Kobert, Stamatakis, Flouri 2017, [doi:10.1093/sysbio/syw075](https://doi.org/10.1093/sysbio/syw075)). Each directed partial likelihood assigns class IDs per site. For two children the ordered pair of child classes identifies the parent class. The cost of indexing pairs can exceed the savings when few sites repeat.
+- **CMAPLE**. Genome lists store reference, nucleotide, `N` or explicit-vector regions. Passing a missing region through unchanged permits sharing. Tolerance-based comparisons or simplification to a single state can instead merge distinct inputs.
+- **Outside message:** the parent-state distribution given evidence outside a child's subtree. v1 divides the parent posterior by the child's message. v0 does this in log space (`node.marginal_outgroup_LH` in `packages/legacy/treetime/treetime/treeanc.py`). With positive factors, division avoids subtractive cancellation. `fix_branch_length()` bounds lengths and `divide_out_value()` clamps the divisor to the smallest positive normal value. Prefix and suffix products avoid division but still need every sibling. Different multiplication orders can prevent bitwise sharing. Division gives agreeing children identical results for identical inputs
 
 </details>

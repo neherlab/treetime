@@ -1,31 +1,24 @@
 # Coalescent total LH uses actual multiplicity instead of fixed 2
 
-v1 uses the parent node's child count for the per-edge multiplicity parameter in the coalescent total log-likelihood formula. v0 uses a fixed default of 2.0 for all edges.
-
-> [!WARNING]
-> **Needs review.** The edge-based total likelihood this decision describes (`collect_coalescent_edges`,
-> `compute_coalescent_total_lh`, `CoalescentModel`) was removed in phase 2 of
-> [timetree-coalescent-prior-and-clock-rate-streamlining.md](../proposals/timetree-coalescent-prior-and-clock-rate-streamlining.md).
-> The reported coalescent likelihood and the convergence metric are now the expected complete-data log-likelihood
-> $-\sum_i I_i/T_{c,i} - \sum_i M_i \ln T_{c,i}$, where each node contributes its actual number of mergers $m_v$.
+v1 counts $m_v - 1$ mergers at an internal node with $m_v$ children. The expected complete-data log-likelihood is $-\sum_i (I_i/T_{c,i} + M_i \ln T_{c,i})$, where $M_i$ is the expected number of mergers in segment $i$. v0 uses the default multiplicity of 2 for every edge in the total log-likelihood.
 
 **Type**: Bug fix (v0 erratum correction).
 
-**v0 location**: `MergerModel.total_LH()` at `packages/legacy/treetime/treetime/merger_models.py#L252-L257`. Calls `self.cost(node.time_before_present, node.branch_length)` without passing `multiplicity`, getting the default `multiplicity=2.0`.
+**v0 location**: `Coalescent.total_LH()` at `packages/legacy/treetime/treetime/merger_models.py#L252-L257`. Calls `self.cost(node.time_before_present, node.branch_length)` without passing `multiplicity`, getting the default `multiplicity=2.0`.
 
-**v1 location**: `LineageExpectation::from_survivals()` at `packages/treetime/src/coalescent/mean_field.rs#L341-L357` gives each node the weight $1 - m_v$ from its child count `node.outbound().len()` (L354), so a node with $m_v$ children counts $m_v - 1$ mergers. `LineageExpectation::segment_statistics()` at `packages/treetime/src/coalescent/mean_field.rs#L486-L520` sums these merger counts per skyline segment.
+**v1 location**: `LineageExpectation::from_survivals()` at `packages/treetime/src/coalescent/mean_field.rs#L339-L355` gives each node the weight $1 - m_v$ from its child count `node.outbound().len()` (line 346), so a node with $m_v$ children counts $m_v - 1$ mergers. `LineageExpectation::segment_statistics()` at `packages/treetime/src/coalescent/mean_field.rs#L484-L518` sums these merger counts per skyline segment.
 
-**v0 erratum**: `../v0-errata/coalescent-total-lh-fixed-multiplicity.md`.
+**v0 erratum**: [kb/v0-errata/coalescent-total-lh-fixed-multiplicity.md](../v0-errata/coalescent-total-lh-fixed-multiplicity.md).
 
 ## Background
 
-The per-edge coalescent cost distributes the merger rate credit across the edges entering a parent node:
+The v0 per-edge coalescent cost distributes the merger rate credit across the edges entering a parent node:
 
 ```
 cost = I(t_merger) - I(t_node) - log(λ(t_merger)) * (m-1)/m
 ```
 
-where m is the number of children at the parent (merger) node. For binary trees (m=2 everywhere), `(m-1)/m = 0.5`. For polytomies, the correct value depends on the parent's child count. v0's `node_contribution()` at `merger_models.py:239-250` correctly uses `multiplicity = len(node.clades)` (parent's child count) for the backward pass inference. `total_LH()` omits the parameter and gets the default 2.0.
+where m is the number of children at the parent (merger) node. For binary trees (m=2 everywhere), `(m-1)/m = 0.5`. For polytomies, the correct value depends on the parent's child count. v0's `node_contribution()` at `packages/legacy/treetime/treetime/merger_models.py#L239-L250` correctly uses `multiplicity = len(node.clades)` (parent's child count) for the backward pass inference. `total_LH()` omits the parameter and gets the default 2.0.
 
 ## Impact
 
@@ -35,7 +28,7 @@ where m is the number of children at the parent (merger) node. For binary trees 
 
 ## Affected code paths
 
-- `CoalescentTimescale::expected_log_likelihood()` at `packages/treetime/src/timetree/coalescent_timescale.rs#L115` - convergence metric and reported coalescent likelihood
-- `optimize_skyline()` at `packages/treetime/src/coalescent/skyline.rs#L14` - Tc optimization objective
-- Both use the merger counts of `LineageExpectation::segment_statistics()` in `expected_log_likelihood()` at `packages/treetime/src/coalescent/skyline.rs#L93`
+- `CoalescentTimescale::expected_log_likelihood()` at `packages/treetime/src/timetree/coalescent_timescale.rs#L143-L156` - expected coalescent likelihood in the iteration log
+- `optimize_skyline()` at `packages/treetime/src/coalescent/skyline.rs#L15` - Tc optimization objective
+- Both use the merger counts of `LineageExpectation::segment_statistics()` in `expected_log_likelihood()` at `packages/treetime/src/coalescent/skyline.rs#L94`
 - `CoalescentPrior::node_contribution()` at `packages/treetime/src/coalescent/mean_field.rs#L114` takes the child count `n_children` for the per-node factor of the backward pass

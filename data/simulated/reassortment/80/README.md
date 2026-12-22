@@ -33,7 +33,7 @@ One replicate of the reassortment simulation of [validation/segments.py](../../.
 
 ## Expected accuracy
 
-[kb/reports/2026-11-15-segment-validation-timetree.md](../../../../kb/reports/2026-11-15-segment-validation-timetree.md) measures `timetree --segment-trees` on 3 replicates of this case: on collapsed trees, the dates of internal nodes have a bias below 0.14 years and an RMSE of 0.25 to 0.64 years, and their 90% regions cover 85 to 89% of the true dates. On this replicate, `timetree.yaml` gives an RMSE of about 0.3 years over the 101 internal nodes.
+On 3 replicates of this case with collapsed trees, `timetree --segment-trees` gives these results: the dates of internal nodes have a bias below 0.14 years and an RMSE of 0.25 to 0.64 years, and their 90% regions cover 85 to 89% of the true dates. On this replicate, `timetree.yaml` gives an RMSE of about 0.3 years over the 101 internal nodes.
 
 ## Regenerate
 

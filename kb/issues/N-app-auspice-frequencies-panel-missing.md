@@ -1,6 +1,6 @@
 # The web and desktop apps show no Auspice frequencies panel
 
-The results page embeds the Auspice tree, its sidebar controls, the map of a `mugration` run with coordinates (`mugration --lat-longs`), and the diversity (entropy) panel. nextstrain.org also shows the frequencies panel when a dataset provides its data.
+The results page embeds the Auspice tree, its sidebar controls, and the diversity (entropy) panel. It can also draw the map, which needs the coordinates that only `mugration --lat-longs` writes, and the apps do not offer `mugration` (`fn in_apps()` in `packages/app-backend/src/command.rs`). nextstrain.org also shows the frequencies panel when a dataset provides its data.
 
 ## Evidence
 

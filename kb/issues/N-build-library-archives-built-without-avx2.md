@@ -33,7 +33,7 @@ The AVX2 build is 1.29 times faster than the SSE3 build with 1 and with 4 thread
 
 Every form of `--force` sets `force_mode`, also the form that names one safety check to disable, such as `--force msa_dups` [[src](https://github.com/amkozlov/raxml-ng/blob/c6e3e1f42597d9b167de1d887050df2994c9207b/src/CommandLineParser.cpp#L1015-L1031)]. A caller that disables one unrelated check therefore also loses the CPU check, whenever `--simd` names a kernel above the CPU.
 
-An integration of RAxML-NG must not pass `--force` together with `--simd`, and a future `kernel` field must test the CPU itself before it names a kernel.
+The archive always passes `--force perf_threads` (`include/tt_raxmlng.h#L40` of `build_phylo`) and accepts no `--simd`, so it runs the best kernel that the CPU has. It must not pass `--simd` while it passes `--force`, and a future `kernel` field must test the CPU itself before it names a kernel.
 
 > [!IMPORTANT]
 > **Investigation required.** Time `treetime build --tree-builder fasttree` on `data/sc2/5100` and `data/dengue/2000` with today's archive and with an archive built for x86-64-v3, on one host. FastTree ran longer than 30 minutes on `sc2/5100` with 8 threads. Repeat for CMAPLE and VeryFastTree, and measure RAxML 8 from the archive build (the 1.29 times above comes from upstream builds). Run RAxML-NG with `--simd avx2 --force` on a CPU without AVX2 to confirm the illegal instruction that the source implies; no run has checked it.

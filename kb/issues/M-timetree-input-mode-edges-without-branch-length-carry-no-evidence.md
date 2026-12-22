@@ -9,8 +9,9 @@ With `--branch-length-mode=input`, the branch-length likelihood of an edge comes
 
 ## Reachability
 
-Both cases occur in every input-mode run whose input tree omits the length of a branch.
+The missing distribution affects each edge that reaches input-mode inference without a length. Loss of a dated subtree requires a non-bad branch, for example an internal edge without a length above dated children.
 
 ## Open question
 
-Decide the input-mode evidence of an edge without an input length: a fallback length (for example one mutation, as marginal mode), an uninformative branch likelihood that still forwards the subtree distribution, or an error that asks for a complete set of branch lengths. The choice also decides whether a non-bad node always sends a message to its parent.
+> [!IMPORTANT]
+> **Decision required.** Decide the input-mode evidence of an edge without an input length: a fallback length (for example one mutation, as marginal mode), an uninformative branch likelihood that still forwards the subtree distribution, or an error that asks for a complete set of branch lengths. The choice also decides whether a non-bad node always sends a message to its parent.

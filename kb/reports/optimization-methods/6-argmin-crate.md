@@ -1,24 +1,20 @@
 # Chapter 6: The argmin crate
 
-Previous: [Chapter 5: Supporting optimizations](5-supporting-optimizations.md) | Next: [Chapter 7: Audit](7-audit.md)
+Previous: [Chapter 5: Supporting optimizations](5-supporting-optimizations.md) | Next: [Glossary](glossary.md)
 
-TreeTime v1 uses [argmin](https://docs.rs/argmin/0.10.0/argmin/) as its optimization framework. This chapter documents argmin's architecture, how to write custom solvers, and practical patterns for this project.
+TreeTime v1 uses [argmin](https://docs.rs/argmin/0.11.0/argmin/) for its derivative-free 1D solvers. This chapter documents argmin's architecture, how to write custom solvers, and practical patterns for this project.
 
 ## Solver inventory
 
-| Solver                | Used in v1? | Potential use                                       |
-| :-------------------- | :---------: | :-------------------------------------------------- |
-| `BrentOpt`            | E1, E4, E6  | P5 (grid fallback replacement)                      |
-| `BrentRoot`           |     No      | P2 (HPD root-finding)                               |
-| `GoldenSectionSearch` |     E2      | Already used                                        |
-| `NelderMead`          |     E5      | Already used for skyline                            |
-| `Newton`              |     No      | P1 alt (requires ndarray vectors, not ideal for 1D) |
-| `LBFGS`               |     No      | P8 (skyline upgrade)                                |
-| `BFGS`                |     No      | Not needed (LBFGS is the limited-memory variant)    |
-| `SteepestDescent`     |     No      | Not competitive                                     |
-| `SimulatedAnnealing`  |     No      | Not needed (problems are well-behaved)              |
-| `ParticleSwarm`       |     No      | Not needed                                          |
-| `GaussNewton`         |     No      | Not applicable (not least-squares)                  |
+v1 uses three solvers of the `Solver` trait, all for 1D problems with `f64` parameters:
+
+| Solver | Origin | Use in v1 |
+| :-- | :-- | :-- |
+| `BrentOpt` | argmin | Branch length in `sqrt(t)` ([packages/treetime/src/optimize/method_brent.rs](../../../packages/treetime/src/optimize/method_brent.rs)) |
+| `BrentRoot` | argmin | Density level of the maximum posterior region ([packages/treetime/src/timetree/max_posterior_region.rs](../../../packages/treetime/src/timetree/max_posterior_region.rs)), end of the input branch-length grid ([packages/treetime/src/timetree/inference/input_branch_length.rs](../../../packages/treetime/src/timetree/inference/input_branch_length.rs)) |
+| `BrentBracketed` | v1 | Overall rate of a substitution model from a three-point bracket ([packages/treetime/src/gtr/brent_bracketed.rs](../../../packages/treetime/src/gtr/brent_bracketed.rs)) |
+
+argmin also provides `GoldenSectionSearch`, `NelderMead`, `Newton`, `BFGS`, `LBFGS`, `SteepestDescent`, `GaussNewton`, `SimulatedAnnealing`, and `ParticleSwarm`, which v1 does not use.
 
 ## Core traits
 
@@ -48,52 +44,11 @@ impl Hessian for MyProblem {
 
 `CostFunction::cost(&self)` is immutable by design. Use `RefCell` for mutable internal state.
 
-## Custom solver pattern (for P1)
+## Custom solvers
 
-The `Solver` trait enables wrapping TreeTime's Newton-Raphson as an argmin solver:
+The `Solver` trait lets a project run its own algorithm in argmin's `Executor`, with the iteration limit and the termination status of the framework. `struct BrentBracketed` ([packages/treetime/src/gtr/brent_bracketed.rs](../../../packages/treetime/src/gtr/brent_bracketed.rs)) is the example in v1. argmin's `BrentOpt` takes an interval and starts at a golden-section point. `BrentBracketed` takes a three-point bracket, starts at the middle point, and can reuse its known cost, as SciPy's Brent does. It implements `name()`, `init()`, and `next_iter()`, and ends with `terminate_with(TerminationReason::SolverConverged)`.
 
-```rust
-pub struct NewtonBranchLength {
-    max_iter: u64,
-    relative_tolerance: f64,
-}
-
-impl Solver<BranchLengthProblem, IterState<f64, (), (), (), (), f64>>
-    for NewtonBranchLength
-{
-    const NAME: &'static str = "Newton1D";
-
-    fn next_iter(
-        &mut self,
-        problem: &mut Problem<BranchLengthProblem>,
-        state: IterState<f64, (), (), (), (), f64>,
-    ) -> Result<(IterState<f64, (), (), (), (), f64>, Option<KV>), Error> {
-        let t = state.get_param().unwrap();
-        let cost = problem.cost(t)?;
-        let grad = problem.gradient(t)?;
-        let hess = problem.hessian(t)?;
-        // Newton step with clamping...
-        let new_t = t - (grad / hess).clamp(-1.0, *t);
-        Ok((state.param(new_t).cost(/* new cost */), None))
-    }
-}
-```
-
-Reference implementation: `crates/argmin/src/solver/newton/newton_method.rs` in the [argmin repo](https://github.com/argmin-rs/argmin).
-
-## LBFGS configuration (for P8)
-
-```rust
-let linesearch = MoreThuenteLineSearch::new().with_c(1e-4, 0.9)?;
-let solver = LBFGS::new(linesearch, 7)    // 7 correction pairs
-    .with_tolerance_grad(1e-8)?
-    .with_tolerance_cost(1e-12)?;
-let result = Executor::new(problem, solver)
-    .configure(|state| state.param(init_param).max_iters(200))
-    .run()?;
-```
-
-Memory parameter `m` (number of correction pairs): typical values 5-20, 7 is common. For the skyline's 10 dimensions, this is negligible overhead.
+The safeguarded Newton method for branch lengths ([packages/treetime/src/optimize/method_newton.rs](../../../packages/treetime/src/optimize/method_newton.rs)) is a plain function without argmin.
 
 ## BrentRoot vs BrentOpt
 
@@ -110,22 +65,16 @@ Both are derivative-free and work with `f64` parameters.
 
 The `Observe<I>` trait has three optional methods: `observe_init`, `observe_iter`, `observe_final`. Attach via `.add_observer(observer, ObserverMode::Every(10))`.
 
-v1 has 3 near-identical observer implementations (E1, E2, E4). A shared observer would eliminate this duplication (see [audit proposal P3](7-audit.md)):
-
-```rust
-pub struct PeriodicDebugObserver {
-    pub log_every: u64,
-    pub label: &'static str,
-}
-```
+v1 attaches no observers.
 
 ## Practical notes
 
-- ndarray feature flags must match exactly: `argmin-math = { features = ["ndarray_v0_16"] }` for ndarray 0.16
-- Timer broken by default in argmin 0.11.0 - must call `.timer(true)` explicitly
-- `ParticleSwarm` panics with scalar `Param = f64`
-- `NelderMead` can hang in edge cases
-- Disable Ctrl+C handling (`.ctrlc(false)`) for nested executors
+- Solvers with ndarray parameters need the feature of `argmin-math` for the exact ndarray version. `argmin-math` 0.5.1 supports ndarray up to 0.16, while the workspace uses 0.17, so only solvers with `f64` or `Vec` parameters fit
+- `Executor::new()` of argmin 0.11.0 leaves the timer off: call `.timer(true)` for run times
+- Ctrl+C handling needs the `ctrlc` feature, which the workspace does not enable. With it, disable the handling (`.ctrlc(false)`) for nested executors
+
+> [!IMPORTANT]
+> **Investigation required.** Before using these solvers, reproduce the reported `ParticleSwarm` panic with scalar `Param = f64` and identify an input on which `NelderMead` fails to terminate. Neither report has a reproducer for the pinned version.
 
 ## Alternatives
 
@@ -136,4 +85,4 @@ pub struct PeriodicDebugObserver {
 | cobyla              | 1          | Inequality      | No                          | libc only        |
 | optimization-engine | 3          | Projection sets | No                          | None             |
 
-argmin is the correct choice for this project: pure Rust, good ndarray integration, the `Solver` trait enables custom algorithms, and maintenance is active.
+argmin fits this project: it is pure Rust, it has the 1D solvers that v1 needs, and the `Solver` trait enables custom algorithms.

@@ -4,11 +4,11 @@ Terms used throughout this book. For phylogenetic terms not listed here, see the
 
 ## argmin
 
-A Rust crate for numerical optimization providing the `Solver` trait, `Executor` runner, and built-in solvers (BrentOpt, BrentRoot, GoldenSectionSearch, NelderMead, LBFGS, Newton). TreeTime v1's optimization framework. https://docs.rs/argmin/0.10.0/argmin/
+A Rust crate for numerical optimization providing the `Solver` trait, `Executor` runner, and built-in solvers (BrentOpt, BrentRoot, GoldenSectionSearch, NelderMead, LBFGS, Newton). TreeTime v1 uses it for derivative-free 1D solvers. https://docs.rs/argmin/0.11.0/argmin/
 
 ## Brent's method
 
-A derivative-free 1D optimization algorithm combining golden-section search with successive parabolic interpolation. Guaranteed to converge within a bracket. Convergence order ~1.325 (plastic number). Used by TreeTime v0 for branch lengths and polytomy merge times, and by v1 through argmin `BrentOpt` for branch lengths, root split, and constant Tc. Brent 1973.
+A derivative-free 1D optimization algorithm combining golden-section search with successive parabolic interpolation. Guaranteed to converge within a bracket. Convergence order ~1.325 (plastic number). Used by TreeTime v0 for branch lengths, polytomy merge times, and constant Tc, and by v1 for branch lengths (argmin `BrentOpt`) and the overall rate of a substitution model (`BrentBracketed`). Brent 1973.
 
 ## BrentOpt / BrentRoot
 
@@ -28,7 +28,7 @@ PhyML's branch length optimization method. Given function values and first deriv
 
 ## ECM (Expectation-Conditional Maximization)
 
-An extension of EM where the M-step is replaced by sequential conditional maximizations over parameter subsets. Preserves the monotone likelihood guarantee. TreeTime's alternating reconstruction + branch optimization + damping follows this pattern. Meng and Rubin 1993.
+An extension of EM where the M-step is replaced by sequential conditional maximizations over parameter subsets. Preserves the monotone likelihood guarantee. TreeTime's alternation of reconstruction and branch optimization resembles this pattern without the guarantee. Meng and Rubin 1993.
 
 ## EM (Expectation-Maximization)
 
@@ -44,7 +44,7 @@ A multivariate Gaussian distribution with a sparse (tridiagonal) precision matri
 
 ## Golden section search
 
-A derivative-free bracketed optimization method that narrows the bracket by the golden ratio (0.618) each iteration. Linear convergence. Guaranteed to find the minimum of a unimodal function within the bracket. Used by TreeTime v1 (via argmin GoldenSectionSearch) for root-split optimization.
+A derivative-free bracketed optimization method that narrows the bracket by the golden ratio (0.618) each iteration. Linear convergence. Guaranteed to find the minimum of a unimodal function within the bracket.
 
 ## LBFGS (Limited-memory BFGS)
 
@@ -52,11 +52,11 @@ A quasi-Newton optimization method that approximates the Hessian inverse using m
 
 ## Nelder-Mead
 
-A derivative-free optimization method using a simplex of n+1 vertices in n dimensions. Operations: reflection, expansion, contraction, shrink. No convergence guarantee above 2D (McKinnon 1998). Currently used by TreeTime v1 for skyline optimization. Nelder and Mead 1965.
+A derivative-free optimization method using a simplex of n+1 vertices in n dimensions. Operations: reflection, expansion, contraction, shrink. No convergence guarantee above 2D (McKinnon 1998). Nelder and Mead 1965.
 
 ## Newton-Raphson
 
-A root-finding/optimization method using first and second derivatives: `x_new = x - f'(x)/f''(x)`. Quadratic convergence near the optimum. Requires the Hessian to be negative definite (function locally concave). The standard method for phylogenetic branch length optimization (RAxML-NG, IQ-TREE, TreeTime v1).
+A root-finding/optimization method using first and second derivatives: `x_new = x - f'(x)/f''(x)`. Quadratic convergence near the optimum. Requires the Hessian to be negative definite (function locally concave). The standard method for phylogenetic branch length optimization (RAxML-NG, IQ-TREE, optional in TreeTime v1). TreeTime v1 also solves the coalescent skyline with it.
 
 ## Observer
 

@@ -1,6 +1,6 @@
 # Branch distribution grid uses uniform spacing
 
-The pilot grid of a branch distribution, `fn pilot_grid()` [packages/treetime/src/timetree/inference/branch_length_likelihood.rs#L88](../../packages/treetime/src/timetree/inference/branch_length_likelihood.rs#L88), uses `Array1::linspace` (uniform spacing) with 300 points from `min_bl` to an upper end, where `min_bl` is 0 when the likelihood has a finite value at zero length and `one_mutation * 0.01` otherwise. The upper end starts at `min(max(center * 5, one_mutation * 10), MAX_BRANCH_LENGTH)` with `MAX_BRANCH_LENGTH` = 5.0 subs/site. When the log-likelihood at that end lies less than $\ln(1/\epsilon)$ (7.6 nats at `EPS` = 5e-4) below its maximum, the grid extends at its own spacing to the branch length where it has fallen that far below its running maximum, so the grid holds the likelihood peak and its decay. A likelihood that rises past the pilot end without that decay before `MAX_BRANCH_LENGTH` gets a grid that ends there with a hard right edge, as in v0.
+The pilot grid of a branch distribution, `fn pilot_grid()` [packages/treetime/src/timetree/inference/branch_length_likelihood.rs#L88](../../packages/treetime/src/timetree/inference/branch_length_likelihood.rs#L88), uses `Array1::linspace` (uniform spacing) with 300 points from `min_bl` to an upper end, where `min_bl` is 0 when the likelihood has a finite value at zero length and `one_mutation * 0.01` otherwise. The upper end starts at `min(max(center * 5, one_mutation * 10), MAX_BRANCH_LENGTH)` with `MAX_BRANCH_LENGTH` = 5.0 subs/site. When the log-likelihood at that end lies less than $\ln(1/\epsilon)$ (7.6 nats at `EPS` = 5e-4) below its maximum, the grid extends at approximately its own spacing (at most ten times the initial point count) to the branch length where it has fallen that far below its running maximum, so the grid holds the likelihood peak and its decay. A likelihood that rises past the pilot end without that decay before `MAX_BRANCH_LENGTH` gets a grid that ends there with a hard right edge.
 
 ## Current status
 
@@ -21,15 +21,15 @@ For very short branches where `one_mutation * 10` governs the extent, the unifor
 
 ## v0 reference
 
-v0 uses a 5-segment non-uniform grid (`branch_len_interpolator.py:50-62`):
+v0 uses a linear grid to ten mutations and a quadratic tail for lengths below `min(1e-5, 0.1 * one_mutation)`. For other lengths it uses five segments ([packages/legacy/treetime/treetime/branch_len_interpolator.py#L38-L62](../../packages/legacy/treetime/treetime/branch_len_interpolator.py#L38-L62)):
 
 - Log-spaced near zero (5 points)
 - Linear near zero (8 points)
 - Quadratic from 0 to peak (n/3 points, dense near peak)
-- Quadratic from peak to 3\*sigma (n/3 points)
-- Quadratic from 3\*sigma to MAX_BRANCH_LENGTH (n/3 points, sparse tail)
+- Quadratic from the peak to four times the peak (n/3 points)
+- Quadratic from four times the peak to that length plus MAX_BRANCH_LENGTH (n/3 points, sparse tail)
 
-This concentrates ~40 of 125 points near the peak while covering up to MAX_BRANCH_LENGTH = 4.0 subs/site.
+For a nominal size of 125, the five segments contain 134 points after the two shared endpoints are removed. The tail adds 4.0 substitutions per site.
 
 ## Fix options
 

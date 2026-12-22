@@ -7,8 +7,8 @@
 - [x] Indel tracking (insertions, deletions)
 - [x] Composition tracking (character counts)
 - [x] Deterministic root state resolution ([kb/decisions/ancestral-fitch-deterministic-root-state.md](../decisions/ancestral-fitch-deterministic-root-state.md))
-- [x] Forward cleanup drops stored full sequences from non-root internal nodes
-- [/] Fitch preprocessing parallelism (the former serial site index is gone and leaf construction is parallel; site-level work and complete-command scaling remain unverified: [kb/issues/N-ancestral-fitch-site-classification-parallel-scaling-unverified.md](../issues/N-ancestral-fitch-site-classification-parallel-scaling-unverified.md))
+- [x] The parsimony reconstruction and the sparse marginal partition keep a full sequence only at the root (`fn reconstruct_fitch()`, `fn into_marginal_sparse()`); where full sequences per node remain: [kb/issues/M-ancestral-fitch-and-optional-node-data-store-full-sequences.md](../issues/M-ancestral-fitch-and-optional-node-data-store-full-sequences.md)
+- [/] Fitch preprocessing parallelism (the former serial site index is gone and leaf construction is parallel; site-level work and complete-command scaling remain unverified: [kb/issues/N-ancestral-fitch-leaf-setup-parallel-scaling-unverified.md](../issues/N-ancestral-fitch-leaf-setup-parallel-scaling-unverified.md))
 
 ## Marginal Reconstruction (Dense)
 
@@ -17,11 +17,6 @@
 - [x] Root equilibrium frequency weighting
 - [x] Log-space normalization (logsumexp)
 - [x] expQt matrix propagation
-- [x] `initialize_marginal()` bootstrap with dummy JC69
-- [x] Pre-inference marginal pass to populate profiles
-- [x] GTR selection after profiles exist
-- [x] Second marginal pass after final GTR assignment
-- [x] Profile sampling (`--sample-from-profile` with argmax/root/all modes, seeded RNG)
 
 ## Marginal Reconstruction (Sparse)
 
@@ -29,18 +24,19 @@
 - [x] Forward pass (variable positions only)
 - [x] Fixed-position per-character profiles
 - [x] Mutation composition from edge substitutions
-- [x] Message combine with variability threshold (EPS=1e-4)
-- [x] Sparse compression before GTR selection
-- [x] Per-partition GTR assignment after dummy JC69 bootstrap
-- [x] Single `update_marginal()` pass after final GTR assignment
+- [x] Sites share a profile only within a relative and an absolute limit ([kb/decisions/sparse-fold-relative-tolerance.md](../decisions/sparse-fold-relative-tolerance.md))
 
-> [!WARNING]
-> **Needs review.** No function `initialize_marginal()` or `update_marginal()` exists in the v1 source; marginal reconstruction now runs through `fn reconstruct_marginal` (`packages/treetime/src/ancestral/plan.rs#L294`). Check whether the bootstrap and the single final pass still hold.
+## Marginal Reconstruction (Both Representations)
+
+- [x] The model of each partition exists before the first marginal pass: a named model, a model document, or a fit from Fitch counts (see [GTR Model Inference](#gtr-model-inference))
+- [x] One final backward and forward pass under the final models (`fn reconstruct_marginal()`)
+- [x] Posterior sampling (`--sample-from-profile` with argmax/root/all modes, seeded RNG); `all` draws each node on its own ([kb/issues/M-ancestral-sample-from-profile-draws-nodes-independently.md](../issues/M-ancestral-sample-from-profile-draws-nodes-independently.md))
+- [/] Sparse and dense reconstruct different residues at a few positions ([kb/issues/H-ancestral-sparse-dense-internal-residues-diverge.md](../issues/H-ancestral-sparse-dense-internal-residues-diverge.md)); `--representation auto` always selects sparse ([kb/issues/N-representation-infer-dense-stub.md](../issues/N-representation-infer-dense-stub.md))
 
 ## Several Alignment Files and Partitions
 
 - [x] One partition per `--alignment` file, or one per partition of the `partitions` rules of an alignment item over a set of sites of a file, each with its own model and reconstruction ([kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md))
-- [x] In a file with two or more partitions, the inferred rates are scaled to a site-weighted mean of 1 over the inferred partitions, and named models keep their rate; the input branch lengths stay unchanged
+- [x] Each partition whose model sets no `mu` gets its maximum-likelihood rate on the input branch lengths, which stay unchanged; a given `mu` is kept (`fn estimate_rates()` in `packages/treetime/src/ancestral/rates.rs`)
 - [x] The `partitions` of an alignment item and `--shared-params` with `--method-anc parsimony` stop with an argument error (parsimony uses no model)
 - [x] For the most likely reconstruction, a run with several files equals separate single-file runs, and the log-likelihood is their sum. Posterior sampling (`--sample-from-profile` with `root` or `all`) draws from one random generator per run, partition after partition in partition order. A sampled result therefore depends on the order of the partitions, and every partition after the first draws other values than in a separate run with the same seed
 - [x] Each file keeps its own short-branch floor, shared by all partitions of the file
@@ -62,20 +58,20 @@
 - [x] Augur node-data JSON: `aa_muts`, `aa_sequences` (root-only), per-CDS annotations, per-CDS reference
 - [x] Augur node-data JSON without the per-node `sequence` field unless `--node-data-sequences` is set (new in v1, [kb/decisions/ancestral-node-data-without-node-sequences.md](../decisions/ancestral-node-data-without-node-sequences.md))
 - [x] Missing-tip handling shared with nuc (all-unknown synthesis, >1/3 threshold)
-- [ ] Golden master validation vs augur (blocked: augur not installed in dev container)
+- [ ] Golden master validation vs augur (the development container has no augur)
+- [/] The amino-acid path ignores `--method-anc` and `--include-leaves` ([kb/issues/M-ancestral-aa-path-ignores-method-and-include-leaves.md](../issues/M-ancestral-aa-path-ignores-method-and-include-leaves.md))
 
 ## Joint Reconstruction
 
-- [ ] Removed in v1 ([kb/decisions/ancestral-joint-reconstruction-removed.md](../decisions/ancestral-joint-reconstruction-removed.md))
-- [ ] Parsed and exposed in CLI but runtime path is `unimplemented!`
+- [ ] Removed in v1; `--method-anc` rejects `joint` ([kb/decisions/ancestral-joint-reconstruction-removed.md](../decisions/ancestral-joint-reconstruction-removed.md))
 
 ## GTR Model Inference
 
-- [x] GTR inference from data (sparse and dense paths)
-- [x] Uninformative root state filtering in dense path ([kb/decisions/gtr-uninformative-root-state-filtering.md](../decisions/gtr-uninformative-root-state-filtering.md))
-- [x] Transition counts leave out edges into subtrees without data ([kb/decisions/gtr-transition-counts-skip-subtrees-without-data.md](../decisions/gtr-transition-counts-skip-subtrees-without-data.md))
-- [x] GTR bootstrapped through temporary JC69 model before replacement
-- [ ] Iterative GTR inference (`infer_gtr_iterative()` in v0)
+- [x] GTR inference from Fitch parsimony counts before any marginal pass, in both representations ([kb/decisions/dense-fitch-gtr-inference.md](../decisions/dense-fitch-gtr-inference.md))
+- [x] Rate estimate by maximum likelihood after the fit (`fn estimate_rates()`)
+- [ ] Refit of W and π from marginal profiles in `ancestral` (v0 `ancestral` fits once from a reconstruction with JC69, from marginal profiles with `--marginal`; no v0 command calls its `infer_gtr_iterative()`). In v1 only `timetree` and `mugration` fit models from marginal counts, with these rules:
+  - Edges into subtrees without data leave the counts ([kb/decisions/gtr-transition-counts-skip-subtrees-without-data.md](../decisions/gtr-transition-counts-skip-subtrees-without-data.md))
+  - Dense sequence partitions leave out uninformative root states ([kb/decisions/gtr-uninformative-root-state-filtering.md](../decisions/gtr-uninformative-root-state-filtering.md))
 
 ## CLI Options
 
@@ -98,4 +94,5 @@
 - [ ] VCF input with `--vcf-reference` ([kb/issues/M-io-vcf-input-output-unimplemented.md](../issues/M-io-vcf-input-output-unimplemented.md))
 - [x] Alignment input `--alignment` (v0 `--aln`)
 - [x] TreeTime 0.x spellings: `--aln`, `--gtr`, `--gtr-params`, `--marginal`, the 0.x `--method-anc` values `probabilistic`, `ml` and `fitch`, `--aa`, `--keep-overhangs`, `--rng-seed`, `--outdir` and `--verbose <N>` run as their TreeTime 1 flags (`packages/app-cli/src/cli/v0_args.rs`)
-- [ ] Tree inference from alignment (help text mentions it, not implemented)
+- [x] Tree built from the alignment with `--build-tree` in place of `--tree` ([kb/decisions/tree-building-methods.md](../decisions/tree-building-methods.md))
+- [x] Segment trees on one graph (`--segment-trees`, `--segment-alignments`): see [arg.md](arg.md)

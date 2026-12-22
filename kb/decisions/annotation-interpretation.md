@@ -2,7 +2,7 @@
 
 TreeTime reads a GFF3 annotation to find the coding sites of an alignment. Three features use the result:
 
-- the partition rules that select sites by CDS, peptide and codon position ([kb/decisions/multi-alignment-partitions.md](multi-alignment-partitions.md#partition-rules))
+- the partition rules that select sites by CDS, peptide and codon position ([multi-alignment-partitions.md](multi-alignment-partitions.md#partition-rules))
 - the translations of `ancestral --translations`
 - the CDS annotations of the augur node data and the Auspice outputs
 
@@ -47,7 +47,7 @@ The goal: read an incomplete annotation where the file determines the missing va
 - **Sequence**: the landmark in column 1 (`seqid`)
 - **Phase**: column 8, the number of bases to remove from the 5' end of a segment to reach the first base of a codon ([GFF3 specification](https://github.com/The-Sequence-Ontology/Specifications/blob/fe73505276dd324bf6a55773f3413fe2bed47af4/gff3.md?plain=1))
 - **Partial end**: a CDS is partial at its 5' end when a row has `partial=true` and the range attribute of that end: `start_range` on the plus strand, `end_range` on the minus strand (NCBI convention); the 3' end takes the other attribute
-- **Owner**: the CDS that owns a coding site: the longest CDS that covers it, ties to the lower start, then the label ([kb/decisions/multi-alignment-partitions.md](multi-alignment-partitions.md#partition-rules))
+- **Owner**: the CDS that owns a coding site: the longest CDS that covers it, ties to the lower start, then the label ([multi-alignment-partitions.md](multi-alignment-partitions.md#partition-rules))
 - **Note**: the record of one deduction or one rejection
 
 ## Decisions
@@ -102,7 +102,7 @@ Each decision gives the rule, the reason, the options that were weighed, and the
 
 ### 4. Genes become CDSs only in sequences without CDS rows, after checks
 
-**Rule**: in a sequence that has no `CDS` rows, each gene that passes every check below becomes one CDS with phase 0 and a `cds-from-gene` note. A gene that fails a check gets a `gene-not-converted` warning that names the check (`fn gene_check()`, [packages/treetime-io/src/annotation/genes.rs#L180](../../packages/treetime-io/src/annotation/genes.rs#L180)).
+**Rule**: in a sequence that has no `CDS` rows, each gene that passes every check below becomes one CDS with phase 0 and a `cds-from-gene` note. A gene that fails a check gets a `gene-not-converted` warning that names the check (`fn gene_check()`, [packages/treetime-io/src/annotation/genes.rs#L78](../../packages/treetime-io/src/annotation/genes.rs#L78)).
 
 - no `pseudo=true`, and no biotype other than `protein_coding` (`gene_biotype`, `biotype`)
 - exactly one row
@@ -169,7 +169,7 @@ Strand and phase failures use this same rule, so one mechanism handles every fai
 
 - **Later segments**: the phase of segment i is (3 - (L mod 3)) mod 3, where L is the coding length of the segments before it, minus the phase of the first segment. A phase `.` takes this value, with a `phase-derived` note. A given phase that differs from it rejects the CDS (decision 6), because the file contradicts itself and either value could be wrong
 - **First segment**: a given phase 0, 1 or 2 is used as given. A phase `.` reads as 0, with a `phase-assumed-0` note, because a complete CDS starts with its start codon. A CDS that is partial at its 5' end with phase `.` is rejected, because the file does not fix its frame. The GFF3 specification requires a phase on every CDS row for this reason
-- **3' end**: a CDS that is partial at its 3' end is exempt from the check that its coding length is divisible by 3 (`fn check_coding_length()`, [packages/treetime-io/src/annotation/cds.rs#L358](../../packages/treetime-io/src/annotation/cds.rs#L358)). The partial ends follow the strand (`fn partial_ends()`, [cds.rs#L260](../../packages/treetime-io/src/annotation/cds.rs#L260)), because `start_range` and `end_range` give the lower and the upper coordinate, and the 5' end of a minus-strand CDS is its upper coordinate
+- **3' end**: a CDS that is partial at its 3' end is exempt from the check that its coding length is divisible by 3 (`fn check_coding_length()`, [packages/treetime-io/src/annotation/cds.rs#L358](../../packages/treetime-io/src/annotation/cds.rs#L358)). The partial ends follow the strand (`fn partial_ends()`, [packages/treetime-io/src/annotation/cds.rs#L243](../../packages/treetime-io/src/annotation/cds.rs#L243)), because `start_range` and `end_range` give the lower and the upper coordinate, and the 5' end of a minus-strand CDS is its upper coordinate
 
 **Evidence**:
 
@@ -342,11 +342,11 @@ Method: a reading script grouped the `CDS` rows by `ID`, ordered the segments 5'
 - **Unit cases** with inline GFF3 (`packages/treetime-io/src/__tests__/test_annotation_read.rs`): the layout of nextclade#1576 (a CDS with a gene parent and a bare CDS, both read); genes made into CDSs in a gene-only sequence, and the gene checks; a gene without CDS next to CDS rows; phase `.` on the first and on a later segment, and a later phase that contradicts the lengths; partial ends by strand; strand `.` with one parent and without a parent; a CDS across the origin in both forms, with and without `Is_circular=true`; the gene link by a unique gene name; quoted and space-padded attributes; nested peptides and the peptide checks; a peptide without `Parent` with one and with two candidates; a CDS of 1351 nucleotides next to valid CDSs; CDS rows without `ID`; the label rules; GenBank and GTF input
 - **Real files** (`packages/treetime-io/src/__tests__/test_annotation_ncbi.rs`): `NC_045512.2` (frameshift, peptides), `NC_003977.2` (circular), `NC_001436.1` (genes without CDS, nested peptides) and `NC_002728.1` (Nipah W). Oracle: the CDS and peptide locations and the gene links of the GenBank record of the same accession, and the given phases of later segments equal the derived phases
 - **Coding view** (`packages/treetime/src/partition/__tests__/test_coding.rs`): owners and codon positions, also for a CDS inside a longer CDS and for minus-strand and multi-segment CDSs, and the checks of the annotation against the alignment
-- **Partition rules**: a rule that names a left-out CDS is an error that repeats the reader's reason (`packages/treetime/src/partition/__tests__/test_resolve_rules.rs`); `partitions: cds` and `codon-positions` on the annotated datasets of `data/` give the partitions of the earlier CDS-only reader (the smoke cases of `dev/smoke.toml`)
+- **Partition rules**: a rule that names a left-out CDS is an error that repeats the reader's reason (`packages/treetime/src/partition/__tests__/test_resolve_rules.rs`); the smoke cases in `dev/smoke.toml` use `partitions: cds` and `partitions: codon-positions` on annotated datasets in `data/`
 
 ## Related
 
-- [kb/decisions/multi-alignment-partitions.md](multi-alignment-partitions.md#partition-rules): the partition rules that read the model
+- [multi-alignment-partitions.md](multi-alignment-partitions.md#partition-rules): the partition rules that read the model
 - [kb/proposals/genbank-annotation-reader.md](../proposals/genbank-annotation-reader.md): GenBank input
 - [kb/issues/M-ancestral-node-data-annotation-drops-cds-phase.md](../issues/M-ancestral-node-data-annotation-drops-cds-phase.md): the augur node data still writes no phase
 - [kb/issues/M-ancestral-translation-annotation-not-checked-against-alignment.md](../issues/M-ancestral-translation-annotation-not-checked-against-alignment.md): the translations do not run the check of the annotation against the alignment
