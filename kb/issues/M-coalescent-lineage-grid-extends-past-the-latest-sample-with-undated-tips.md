@@ -12,7 +12,7 @@ Clock-filter outliers extend the span the same way. A tip that the clock filter 
 
 ## Impact
 
-- `fn optimize_skyline()` [packages/treetime/src/coalescent/skyline.rs#L40-L41](../../packages/treetime/src/coalescent/skyline.rs#L40-L41) places equal-width segments over the span, so segments after the latest sample hold no lineages and the segments that hold data are wider
+- `fn optimize_skyline()` [packages/treetime/src/coalescent/skyline.rs#L40-L41](../../packages/treetime/src/coalescent/skyline.rs#L40-L41) places equal-width segments over the span, so segments after the latest sample can contain only posterior tails and the segments that hold data are wider
 - The coalescent outputs (`--output-coalescent`) report a segment end decades after the samples
 
 > [!IMPORTANT]
@@ -25,7 +25,7 @@ Clock-filter outliers extend the span the same way. A tip that the clock filter 
 
 ## Proposed implementation plan
 
-The locations above are current: `fn LineageExpectation::span()` takes `t_max` from the last grid point (`mean_field.rs` L465), and `fn optimize_skyline()` builds equal-width boundaries over that span (`skyline.rs` L40-L41). The plan depends on the open decision.
+The locations above are current: `fn LineageExpectation::span()` takes `t_max` from the last grid point (`mean_field.rs` L457), and `fn optimize_skyline()` builds equal-width boundaries over that span (`skyline.rs` L40-L41). The plan depends on the open decision.
 
 - **Option (a)**:
   1. Pass the latest kept dated leaf (the latest leaf whose date the clock model keeps) into `LineageExpectation`, and end `span()` at it, or at the latest grid time with $\bar k \ge 1$
@@ -35,4 +35,4 @@ The locations above are current: `fn LineageExpectation::span()` takes `t_max` f
   1. Record the approved choice in `kb/decisions/` next to `timetree-undated-leaves-enter-lineage-counts-by-posterior.md`
   2. In the forward pass, multiply the posterior of an undated leaf (and of a clock-filter outlier, if approved) by an indicator of the range of the observed dates, and keep the backward messages and $\log Z$ unchanged
   3. Tests: an undated leaf on a small tree whose posterior support ends at the latest observed date (oracle: the definition of the sampling window), and an unchanged $\log Z$ against the current code (oracle: $\log Z$ comes from the backward pass, which the option does not change)
-- **Validation for both**: `just check`, `just test-rs`; rerun `validation/data_n100_messy` (`keep-opt-fixed`, $L=10^3$, $\mu=3\cdot10^{-4}$, `const`) and `data/ebola/362` with `--coalescent skyline --n-skyline 50 --clock-filter 4`, and check that no segment ends after the latest kept sample and that `tc_log_bias` is finite. This also answers the Investigation required block above
+- **Validation for both**: `just check`, `just test-rs`; rerun `validation/data_n100_messy` (`keep-opt-fixed`, $L=10^3$, $\mu=3\cdot10^{-4}$, `const`) and `data/ebola/362` with `--coalescent skyline --n-skyline 50 --clock-filter 4`, and check the segment end against the chosen cutoff and whether `tc_log_bias` is finite. Compare skyline fits and band coverage on clean and messy data by depth

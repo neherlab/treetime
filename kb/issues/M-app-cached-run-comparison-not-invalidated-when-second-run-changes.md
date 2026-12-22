@@ -15,16 +15,17 @@ The UI caches the answer of `GET /api/runs/{id}/compare/{other}` and relies on t
 
 ## Impact
 
-- The comparison page shows the comparison from before the second run ended: no estimates and no ancestors
+- The comparison page shows the comparison from before the second run ended: no estimates and no ancestors. For two finished time-tree runs, it then states "One of the runs wrote no Auspice tree, so their estimates cannot be compared" (`TimetreeEstimatesComparison` in `packages/app-ui/src/runs/ComparePage.tsx`), which is false
 - Outside clients that cache answers by the stale paths of the event stream have the same gap
 
 ## Open question
 
-The server must list a path that covers the comparison. Options:
-
-- List `/api/runs/{id}/compare/{other}` for every pair that contains run `other`: the server does not know which pairs clients cache, so it would list one path per other run
-- Add a scope that matches a path segment anywhere, for example "every path that contains run `other`", and give the comparison a key that such a scope covers
-- Move the comparison to a path under both runs or to a query form, for example `/api/compare?runs=a,b`, and list `/api/compare` (exact) for every run change
+> [!IMPORTANT]
+> **Decision required.** The server must list a path that covers the comparison. Options:
+>
+> - List `/api/runs/{id}/compare/{other}` for every pair that contains run `other`: the server does not know which pairs clients cache, so it would list one path per other run
+> - Add a scope that matches a path segment anywhere, for example "every path that contains run `other`", and give the comparison a key that such a scope covers
+> - Move the comparison to a path under both runs or to a query form, for example `/api/compare?runs=a,b`, and list `/api/compare` (exact) for every run change
 
 ## Related
 

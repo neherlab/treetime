@@ -33,7 +33,10 @@ v0's `optimize_tree_marginal` operates in a regime where likelihood decreases ar
 - No indel contribution: v0 ignores indels in the likelihood. There is no per-iteration indel rate recomputation and no Poisson feedback loop.
 - Low iteration count: `max_iter=10` with `damping=0.75` keeps the damping weight at $\ge 0.056$ ($0.75^{10}$) throughout. The optimizer never reaches the fully undamped regime.
 
-Under these conditions, $\Delta\text{LH} < 0$ does not occur in normal operation. The signed check fires exclusively via condition 1 (small positive improvement). The deficient condition 2 (negative delta) is dead code.
+Under these conditions, $\Delta\text{LH} < 0$ is not expected in normal operation, and the signed check then fires only through condition 1 (small positive improvement).
+
+> [!IMPORTANT]
+> **Investigation required.** That $\Delta\text{LH} < 0$ does not occur in v0 rests on the argument above, not on a measurement. Evidence to collect: the `delta` values that `optimize_tree_marginal()` logs per iteration on several example datasets, with and without `infer_gtr`.
 
 ## Evidence
 
@@ -49,7 +52,7 @@ Under these conditions, $\Delta\text{LH} < 0$ does not occur in normal operation
 
 ## v1 status
 
-Implemented. `run_optimize_loop()` [packages/treetime/src/optimize/run_loop.rs#L31](../../packages/treetime/src/optimize/run_loop.rs#L31) uses a three-condition check via `ConvergenceReason` enum: converged (small absolute change), oscillating (small 2-step change detecting 2-cycles), or worsened (a decline after the best iteration). Every stop returns the best-observed branch lengths. See M-optimize-sparse-em-2-cycle (resolved).
+`run_optimize_loop()` [packages/treetime/src/optimize/run_loop.rs#L34](../../packages/treetime/src/optimize/run_loop.rs#L34) gives each stop its own reason in `enum ConvergenceReason` [packages/treetime/src/optimize/loop_history.rs#L130-L135](../../packages/treetime/src/optimize/loop_history.rs#L130-L135): converged (small absolute change), oscillating (small change over two iterations), worsened (the log-likelihood decreased), or a log-likelihood that is not finite. The loop then restores the best-observed branch lengths.
 
 ## References
 

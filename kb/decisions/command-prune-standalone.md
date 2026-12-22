@@ -4,47 +4,49 @@ v1 exposes tree pruning as a standalone CLI command `treetime prune` with three 
 
 ## What v0 does
 
-v0 prunes short branches inside `TreeAnc.prune_short_branches()` ([packages/legacy/treetime/treetime/treeanc.py#L1475-L1496](../../packages/legacy/treetime/treetime/treeanc.py#L1475-L1496)), called automatically during ancestral reconstruction when `prune_short=True` (the default). The method operates on internal nodes only and applies two criteria together:
+v0 prunes short branches inside `TreeAnc.prune_short_branches()` ([packages/legacy/treetime/treetime/treeanc.py#L1475-L1495](../../packages/legacy/treetime/treetime/treeanc.py#L1475-L1495)), called by `TreeAnc.optimize_tree()` when `prune_short=True` (the default). The method operates on internal nodes only and applies two criteria together:
 
 1. Branch length below `0.1 * one_mutation`, where `one_mutation = 1.0 / sequence_length` (relative threshold scaled by alignment size).
-2. Probability of identical parent-child sequences exceeds 0.1, computed via `gtr.prob_t(edge.branch_length)` (GTR transition probability at zero divergence).
+2. Probability of identical parent-child sequences exceeds 0.1, computed via `gtr.prob_t()` at time zero (GTR transition probability at zero divergence).
 
 Both conditions must hold for pruning to occur. The threshold is not user-configurable.
 
-v0 does not support pruning by mutation count or by explicit node name. There is a `--prune-outliers` flag in the timetree argument parser, but that removes temporal outliers (sequences whose dates are inconsistent with the molecular clock), not topologically short or empty branches.
+v0 does not support pruning by mutation count or by explicit node name. There is a `--prune-outliers` flag in the `clock` argument parser, but that removes temporal outliers (sequences whose dates are inconsistent with the molecular clock), not topologically short or empty branches.
 
 ## What v1 does
 
-v1 adds a dedicated `treetime prune` subcommand ([packages/app-commands/src/commands/prune/run.rs#L31-L125](../../packages/app-commands/src/commands/prune/run.rs#L31-L125)) that operates on an input tree (and optionally an alignment) and writes a pruned tree.
+v1 adds a dedicated `treetime prune` subcommand ([packages/app-commands/src/commands/prune/run.rs#L29-L131](../../packages/app-commands/src/commands/prune/run.rs#L29-L131)) that operates on an input tree (and optionally an alignment) and writes a pruned tree.
 
 ### CLI arguments
 
 | Argument              | Default    | Purpose                                                     |
 | --------------------- | ---------- | ----------------------------------------------------------- |
-| `--tree`              | (required) | Input tree in Newick/Nexus/Phylip                           |
+| `--tree`              | (required) | Input tree in Newick or Nexus                           |
 | `--alignment`         | (none)     | FASTA alignment (required if `--collapse-empty`)            |
-| `--alphabet`          | auto       | Nucleotide or amino acid alphabet                           |
+| `--alphabet`          | `nuc`      | Nucleotide or amino acid alphabet                           |
 | `--output-all` (`-O`) | (optional) | Output directory for default outputs                        |
 | `--collapse-short`    | (none)     | Threshold for short branch pruning (substitutions per site) |
 | `--collapse-empty`    | false      | Prune branches with zero mapped mutations                   |
-| `--remove`            | (none)     | Comma-separated node names to remove                        |
+| `--remove`            | (none)     | Comma- or space-separated node names to remove                        |
 | `--remove-file`       | (none)     | File with node names to remove (one per line)               |
 
 ### Algorithm
 
 The command runs two passes over the tree:
 
-Pass 1: Internal node pruning ([packages/treetime/src/prune/prune.rs#L26-L66](../../packages/treetime/src/prune/prune.rs#L26-L66)). For each edge targeting an internal node, any of three independent criteria triggers pruning:
+Pass 1: Internal node pruning ([packages/treetime/src/prune/prune.rs#L38-L79](../../packages/treetime/src/prune/prune.rs#L38-L79)). For each edge targeting an internal node, any of three independent criteria triggers pruning:
 
 - Short branch: branch length < user-specified threshold (strict less-than).
 - Empty branch: mutation data is present for the edge AND total mutation count is zero across all partitions. Edges with no partition data (`None`) are preserved: unknown is not the same as zero.
 - Named node: target node's name appears in the user-provided set.
 
-When an internal node is pruned, its children are reconnected to its parent via `Graph.collapse_edge()` ([packages/treetime-graph/src/graph_ops.rs#L146-L206](../../packages/treetime-graph/src/graph_ops.rs#L146-L206)). Branch lengths are summed when both edges have values. Substitution lists from the removed edge are merged into each reconnected edge using sorted union with deduplication.
+When an internal node is pruned, its children are reconnected to its parent via `Graph.collapse_edge()` ([packages/treetime-graph/src/graph_ops.rs#L136-L183](../../packages/treetime-graph/src/graph_ops.rs#L136-L183)). Branch lengths are summed when both edges have values. The command selects edges before any collapse and composes substitutions and indels along each reconnected path (`chain_into_child()` in `packages/treetime/src/partition/marginal/sparse/alignment_indels.rs`).
 
-Pass 2: Leaf pruning ([packages/treetime/src/prune/prune.rs#L85-L136](../../packages/treetime/src/prune/prune.rs#L85-L136)). Only the named-node criterion applies to leaves. Short-branch and empty-branch pruning do not affect leaves. When a leaf is removed, the algorithm recursively collapses parent nodes that become childless or unary (have at most one child and are not root).
+Pass 2: Leaf pruning ([packages/treetime/src/prune/prune.rs#L98-L155](../../packages/treetime/src/prune/prune.rs#L98-L155)). Only the named-node criterion applies to leaves. Short-branch and empty-branch pruning do not affect leaves. When a leaf is removed, the algorithm recursively collapses parent nodes that become childless or unary (have at most one child and are not root).
 
-Output: `pruned_tree.nwk` and `pruned_tree.nexus` in the output directory.
+With `--alignment`, `--merge-shared-mutations` can group sibling branches with shared substitutions after pruning.
+
+Output: `prune.nwk` and `prune.nexus` in the output directory.
 
 ## Scientific background
 
@@ -60,12 +62,15 @@ Collapsing short branches converts the resolved but unsupported binary splits in
 
 ### Zero-mutation branches
 
-A branch with zero mapped substitutions after Fitch parsimony compression carries no phylogenetic information beyond topology. All sequences in the subtree below such a branch are identical at variable positions. These branches arise when:
+> [!WARNING]
+> **Needs review.** `--collapse-empty` describes branches without any state transition (`packages/app-commands/src/commands/prune/args.rs#L241-L247`), but `get_edge_num_muts()` counts only Fitch substitutions (`packages/treetime/src/prune/prune.rs#L81-L96`). An edge with only indels can therefore collapse. See [kb/issues/M-prune-collapse-empty-ignores-indels.md](../issues/M-prune-collapse-empty-ignores-indels.md).
+
+Zero mapped substitutions on one branch do not imply identical sequences throughout the subtree. These branches arise when:
 
 - Multiple identical sequences exist in the alignment (common in closely related viral isolates during an outbreak).
 - The internal branching order among identical sequences was resolved arbitrarily by the tree-building algorithm.
 
-Pruning zero-mutation branches collapses these arbitrary resolutions. The resulting polytomy accurately represents the data: the sequences are indistinguishable at the resolution of the alignment, and their branching order is unknown.
+Pruning zero-mutation branches collapses these arbitrary resolutions. When the sequences are identical, their branching order cannot be inferred from the alignment.
 
 ### Taxon pruning and tree surgery
 
@@ -82,7 +87,7 @@ Removing specific taxa (leaves) from a phylogenetic tree is a standard preproces
 | Named node removal      | Not available                                         | `--remove`, `--remove-file`                                      |
 | Leaf pruning            | Not available                                         | By explicit name                                                 |
 | Branch length handling  | Children reparented without branch length summation   | Branch lengths summed when both edges have values                |
-| Mutation handling       | No mutation tracking                                  | Substitution lists merged via sorted union                       |
+| Mutation handling       | No mutation tracking                                  | Substitutions and indels composed along the path                       |
 | Recursive cleanup       | Not needed (only internal, never creates unary nodes) | Recursive collapse of childless/unary parents after leaf removal |
 
 ## Practical impact

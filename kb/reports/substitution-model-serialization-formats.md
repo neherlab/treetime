@@ -140,7 +140,7 @@ Source: [HyPhy wiki](https://hyphy.org/w/index.php/SelectTemplateModel)
 
 Custom human-readable text. `GTR.__str__()` writes, `GTR.from_file()` reads. Line-by-line string matching.
 
-Example (from `packages/legacy/treetime/treetime/gtr.py:145-170`):
+Scalar example (excerpt; [packages/legacy/treetime/treetime/gtr.py#L145-L172](../../packages/legacy/treetime/treetime/gtr.py#L145-L172)):
 
 ```
 Substitution rate (mu): 0.003421
@@ -159,7 +159,7 @@ Symmetrized rates from j->i (W_ij):
   T  0.8  3.1  0.7  0
 ```
 
-Displays $\mu$, $\pi$, and $W$ for scalar GTR only. No site-specific variant. Numeric formatting is lossy, and the parser depends on exact label text, so this is not an exact round-trip representation. Alphabet is inferred from frequency labels.
+The scalar output also includes $Q$. The multi-site path cannot return a string: it skips the assignment to `Q_str` but uses it in the return expression. Numeric formatting is lossy, and the parser depends on exact label text, so this is not an exact round-trip representation. Alphabet is inferred from frequency labels.
 
 ## Comparison
 
@@ -178,9 +178,9 @@ No surveyed format stores TreeTime's $W$, $\pi$, and overall $\mu$ with a shared
 
 ## Relevance for TreeTime v1
 
-TreeTime needs to serialize both scalar GTR (for standard analyses) and site-specific GTR (for the auto-partitioning feature). The existing ecosystem has no format that covers both. Two sibling proposals address this:
+TreeTime writes one model entry per partition in the [model document](../../packages/treetime/src/gtr/get_gtr.rs#L45-L61). `ancestral --model-file` reads [scalar models](../../packages/treetime/src/gtr/model_document.rs#L306) from this document. Automatic partitioning uses these scalar models. Site-specific GTR remains a proposal. The existing ecosystem has no format that covers both. Two sibling proposals address this:
 
 - [Scalar GTR serialization](../proposals/model-serialization-scalar.md): JSON primary format with PAML triangular and RAxML-NG model string exports for cross-tool use
 - [Site-specific GTR serialization](../proposals/model-serialization-site-specific.md): JSON primary format (same schema, per-site array dimensions) with IQ-TREE `.sitefreq` export
 
-Both use a `format` field (`"treetime-gtr"` vs `"treetime-site-specific-gtr"`) for schema dispatch.
+Both proposals use a `format` field (`"treetime-gtr"` vs `"treetime-site-specific-gtr"`) for schema dispatch.

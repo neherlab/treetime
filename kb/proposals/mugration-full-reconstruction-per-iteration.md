@@ -10,7 +10,7 @@ Convergence guarantees require that the E-step uses messages computed under a si
 
 The iterative GTR refinement in `refine_gtr()` ([packages/treetime/src/gtr/refinement.rs](../../packages/treetime/src/gtr/refinement.rs)) follows v0: after the first fit, it runs one full marginal update under the fitted model, and every later fit counts with the forward-pass messages (`msg_to_child`) of that update. Each iteration updates backward messages via rate optimization but does not refresh forward messages, because v0's `infer_gtr(marginal=True)` ([packages/legacy/treetime/treetime/treeanc.py#L1544](../../packages/legacy/treetime/treetime/treeanc.py#L1544)) skips `_ml_anc_marginal()` when `sequence_reconstruction == 'marginal'`.
 
-The mutation counting formula in `get_branch_mutation_matrix()` ([packages/treetime/src/gtr/infer_gtr/common.rs#L250](../../packages/treetime/src/gtr/infer_gtr/common.rs#L250)) computes the joint `P(child=i, parent=j | data)` from three components that may be under different GTR models:
+The mutation counting formula in `fn get_branch_mutation_matrix()` ([packages/treetime/src/gtr/infer_gtr/common.rs#L249-L254](../../packages/treetime/src/gtr/infer_gtr/common.rs#L249-L254)) computes the joint `P(child=i, parent=j | data)` from three components that may be under different GTR models:
 
 - `msg_to_parent[i]`: subtree likelihood from backward pass with current GTR (fresh)
 - `exp_qt[i,j]`: transition matrix from current GTR (fresh)
@@ -18,30 +18,25 @@ The mutation counting formula in `get_branch_mutation_matrix()` ([packages/treet
 
 ## Proposed change
 
-Insert `update_marginal_mut(graph, partition)?` before each `count_transitions()` in the iterative loop:
-
-```rust
-for i in 0..iterations {
-    update_marginal_mut(graph, partition)?;
-    let counts = count_transitions(graph, partition)?;
-    // ...
-}
-```
+Run a full marginal update under the current model before each count in the loop of `fn refine_gtr()`, in place of the single update after the first fit: call `partition.marginal_update(&gtr, graph, branch_lengths, cancel)?` at the start of every iteration and pass its forward messages, backward messages, and node states to `partition.count_transitions()`, which then drops the `rated` backward messages of the rate step as the only fresh part.
 
 ## Expected impact
 
-- Correct EM iterations: both forward and backward messages computed under the current model
-- More iterations needed for convergence (each iteration starts fresh)
-- Different fixed point from both current v1 and v0 (neither runs correct EM)
-- All golden master tests would need recapture (v0 oracles are no longer the target)
-- Computational cost: ~2x per iteration (full forward-backward vs backward-only)
+- Both passes use the current model. This alone does not establish EM monotonicity for the rate and parameter updates.
+
+> [!IMPORTANT]
+> **Investigation required.** Compare iteration counts, fixed points, differences from v0 and the cost of the extra forward pass before changing the reference behavior.
 
 ## Validation plan
 
-1. Compare v1 (current, stale forward) vs v1 (proposed, fresh forward) on all 7 datasets
-2. Check convergence: log-likelihood should monotonically increase across iterations
-3. Check stability: increasing iterations beyond 5 should not change results
+1. Compare v1 (current, stale forward) with v1 (proposed, fresh forward) on the mugration golden-master datasets
+2. Check whether log-likelihood increases at each iteration
+3. Measure how much results change beyond five iterations
 4. Independent validation against BEAST or PhyML mugration output on a test dataset
+
+## Related
+
+- [kb/issues/M-mugration-refinement-counts-with-forward-messages-of-the-first-fit.md](../issues/M-mugration-refinement-counts-with-forward-messages-of-the-first-fit.md) - the open decision between the v0 order and this proposal
 
 ## References
 

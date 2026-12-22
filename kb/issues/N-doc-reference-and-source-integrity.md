@@ -4,14 +4,11 @@ Algorithm documents and proposals in `kb/` contain orphan references, references
 
 ## Remaining work
 
-- [kb/proposals/tree-format-model-embedding.md#L11-L12](../proposals/tree-format-model-embedding.md#L11-L12) states that the Auspice v2 schema and the UShER MAT protobuf have no model field and that augur keeps the model out of the Auspice JSON, without a source link. Each claim needs a pinned link to the cloned Augur, Auspice, or UShER revision directly after it
+- [kb/proposals/tree-format-model-embedding.md#L11-L12](../proposals/tree-format-model-embedding.md#L11-L12) leaves the support for model parameters in Auspice v2, Augur export and UShER MAT open. Check each format and link each conclusion to the relevant schema or writer at the inspected revision
 - Reference entries without an inline citation (orphans): `kb/algo/ancestral.md` (`ref-2`, `ref-3`, `ref-6`), `kb/algo/mugration.md` (`ref-0`, `ref-5`, `ref-6`), `kb/algo/timetree.md` (`ref-8`, `ref-13`), `kb/proposals/config-file-multi-partition.md` (`ref-1` to `ref-7`). Each needs an inline citation where the document relies on it, or removal
-- Reference entries without a backlink to their citation: the orphans above, and `ref-1` to `ref-7` of `kb/proposals/graph-pure-transform-architecture.md`
-- References sections without anchors for inline citations: `kb/proposals/mugration-full-reconstruction-per-iteration.md`, `kb/proposals/optimize-convergence-and-robustness.md`, `kb/proposals/optimize-indel-rate-per-iteration-reestimation.md`
+- References sections without anchors for inline citations: `kb/proposals/mugration-full-reconstruction-per-iteration.md` and `kb/proposals/optimize-convergence-and-robustness.md`
 - References need stable anchors and backlinks, numbered in first-citation order
 - Truncated source references need full project paths or pinned permalinks
-
-The Pearl, Cormen, and Brent records in `kb/algo/` already point to verified sources: the Pearl DOI `10.1016/C2009-0-27609-4` (`kb/algo/timetree.md`, `kb/algo/ancestral.md`), the MIT Press fourth-edition page for Cormen (`kb/algo/graph.md`), and the author-maintained bibliography for Brent (`kb/algo/clock.md`, `kb/algo/optimization.md`).
 
 ## Potential solutions
 

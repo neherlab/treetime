@@ -16,13 +16,13 @@ The consistency debate concerns tree topology estimation, not branch length opti
 
 ### Software using this approach
 
-RAxML-NG, IQ-TREE, PhyML, BEAST (default), MrBayes, HyPhy, FastTree, TreeTime v0. In IQ-TREE, `STATE_UNKNOWN` sets the partial likelihood to `1.0` for all states (`alignment/pattern.cpp`). In libpll-2 (RAxML-NG), gap `-` maps to bitmask `1111` (all nucleotide states) in `src/maps.c`. In TreeTime v0, `GTR.state_pair()` uses `ignore_gaps=True` (default) to exclude gap positions from the compressed state-pair representation used by `optimal_t_compressed()`.
+RAxML-NG, IQ-TREE, PhyML, BEAST (default), MrBayes, HyPhy, FastTree, TreeTime v0. In IQ-TREE, `STATE_UNKNOWN` sets the partial likelihood to `1.0` for all states (`alignment/pattern.cpp`). In libpll-2 (RAxML-NG), gap `-` maps to bitmask `1111` (all nucleotide states) in `src/maps.c`. In TreeTime v0, `TreeAnc` passes `ignore_gaps=True` (its default) to `GTR.state_pair()`, which excludes gap positions from the compressed state-pair representation used by `optimal_t_compressed()`.
 
 ---
 
 ## Poisson indel count model (implemented in v1)
 
-Models the number of indel events on each edge as an independent Poisson process with a single global rate. Each indel event contributes equally regardless of length or direction (insertion vs deletion). This is a TreeTime v1 design-doc feature with no counterpart in v0 or other phylogenetic software.
+Models the number of indel events on each edge as an independent Poisson process with a single global rate per alignment file. Each indel event contributes equally regardless of length or direction (insertion vs deletion). v0 has no counterpart. `--no-indels` switches the term off.
 
 ### Mathematical formulation
 
@@ -38,11 +38,11 @@ The global rate is estimated by the Poisson MLE over all edges:
 
 $$\hat{\mu}_{\text{indel}} = \frac{\sum_e k_e}{\sum_e t_e}$$
 
-where $k_e$ is the indel count on edge $e$ and $t_e$ is the current branch length estimate. The rate is re-estimated at each optimization round as branch lengths converge.
+where $k_e$ is the indel count on edge $e$ and $t_e$ is the branch length at the start of the optimization loop. The rate stays fixed during the loop ([kb/decisions/optimize-indel-contribution-to-likelihood.md](../../decisions/optimize-indel-contribution-to-likelihood.md)).
 
 ### Properties relevant to branch length optimization
 
-The Poisson log-likelihood $\ell(t)$ is strictly concave in $t$ for $k > 0$ (the second derivative $-k/t^2 < 0$), guaranteeing a unique optimum at $t^* = k / \mu_{\text{indel}}$. At $t = 0$ with $k > 0$, $\ell \to -\infty$ and $d\ell/dt \to +\infty$, which forces the Newton optimizer away from zero. The indel contribution is additive with the substitution log-likelihood: the combined Newton step uses $\ell_{\text{sub}}(t) + \ell_{\text{indel}}(t)$ with summed derivatives. This additive structure means the Poisson term integrates into the existing eigendecomposition-based optimizer without restructuring the per-edge likelihood evaluation.
+The Poisson log-likelihood $\ell(t)$ is strictly concave in $t$ for $k > 0$ (the second derivative $-k/t^2 < 0$), guaranteeing a unique optimum at $t^* = k / \mu_{\text{indel}}$. At $t = 0$ with $k > 0$, $\ell \to -\infty$ and $d\ell/dt \to +\infty$, which forces the optimizer away from zero. The indel contribution is additive with the substitution log-likelihood: Brent's method (the default) evaluates $\ell_{\text{sub}}(t) + \ell_{\text{indel}}(t)$, and the Newton step also sums the derivatives. This additive structure means the Poisson term integrates into the existing eigendecomposition-based optimizer without restructuring the per-edge likelihood evaluation.
 
 ### Assumptions and their consequences
 
@@ -50,21 +50,21 @@ The Poisson log-likelihood $\ell(t)$ is strictly concave in $t$ for $k > 0$ (the
 
 **Symmetric ins/del.** Insertions and deletions share a single rate. Empirical data consistently shows deletion rate exceeds insertion rate (see Chapter 5, SIM/RIM section). The symmetric assumption is acceptable for the branch-length-prevents-zero use case because the Poisson optimum $t^* = k/\mu$ depends on total event count, not on the ins/del ratio.
 
-**Constant rate across tree.** No branch-specific variation. The rate is a global average, re-estimated each round.
+**Constant rate across tree.** No branch-specific variation. The rate is a global average.
 
 ### Implementation
 
-v1: [`packages/treetime/src/optimize/indel.rs`](../../../packages/treetime/src/optimize/indel.rs) (Poisson log-likelihood and rate estimation), [`packages/treetime/src/optimize/dispatch.rs`](../../../packages/treetime/src/optimize/dispatch.rs) (Newton integration), [`packages/treetime/src/timetree/inference/branch_length_likelihood.rs`](../../../packages/treetime/src/timetree/inference/branch_length_likelihood.rs) (timetree branch-length distribution grid).
+v1: [`packages/treetime/src/optimize/indel.rs`](../../../packages/treetime/src/optimize/indel.rs) (Poisson log-likelihood and rate estimation), [`packages/treetime/src/optimize/dispatch.rs`](../../../packages/treetime/src/optimize/dispatch.rs) (per-edge optimization), [`packages/treetime/src/timetree/inference/branch_length_likelihood.rs`](../../../packages/treetime/src/timetree/inference/branch_length_likelihood.rs) (timetree branch-length distribution grid).
 
 ### Related known issues
 
-- ~~Grid search zero-comparison ignores indel likelihood~~ **FIXED**
-- ~~Timetree branch length distribution ignores indels~~ **FIXED**
+- [kb/issues/M-optimize-indel-term-counts-gap-runs-as-deletions.md](../../issues/M-optimize-indel-term-counts-gap-runs-as-deletions.md)
+- [kb/issues/M-optimize-indel-event-count-after-composition.md](../../issues/M-optimize-indel-event-count-after-composition.md)
 
 ### Cross-references
 
-- [Intentional change](../../decisions/optimize-indel-contribution-to-likelihood.md)
-- [Alternatives proposal](../../proposals/optimize-indel-model-alternatives.md)
+- [kb/decisions/optimize-indel-contribution-to-likelihood.md](../../decisions/optimize-indel-contribution-to-likelihood.md)
+- [kb/proposals/optimize-indel-model-alternatives.md](../../proposals/optimize-indel-model-alternatives.md)
 
 ---
 

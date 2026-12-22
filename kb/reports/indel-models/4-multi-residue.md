@@ -64,7 +64,7 @@ RS07 is a practical approximation designed for Bayesian MCMC: it captures the es
 
 ### Software
 
-**[BAli-Phy](https://github.com/bredelings/BAli-Phy)**: default indel model. **[Historian](https://github.com/ihh/dart)**: uses RS07 for progressive alignment with MCMC refinement. Reference for Historian: <a id="cite-16"></a>[Holmes 2017](https://doi.org/10.1186/s12859-017-1665-1) [[16](#ref-16)].
+**[BAli-Phy](https://github.com/bredelings/BAli-Phy)**: default indel model. **[Historian](https://github.com/evoldoers/historian)**: uses RS07 for progressive alignment with MCMC refinement. Reference for Historian: <a id="cite-32"></a>[Holmes 2017b](https://doi.org/10.1093/bioinformatics/btw791) [[32](#ref-32)]. <a id="cite-16"></a>[Holmes 2017a](https://doi.org/10.1186/s12859-017-1665-1) [[16](#ref-16)] treats the master equation for indels.
 
 ---
 
@@ -83,7 +83,7 @@ Time-reversibility holds iff $\lambda(\bar{X} - 1) = \mu(\bar{Y} - 1)$, which co
 The intractability of exact GGI has motivated several approximation strategies:
 
 - TKF92: fragments (see above)
-- <a id="cite-25"></a>Knudsen and Miyamoto 2003 [[25](#ref-25)], Redelings and Suchard 2005/2007 (RS07): guessed pair HMM forms matching GGI moments (see above)
+- <a id="cite-31"></a>Knudsen and Miyamoto 2003 [[31](#ref-31)], Redelings and Suchard 2005/2007 (RS07): guessed pair HMM forms matching GGI moments (see above)
 - De Maio 2021: moment-matching differential equations for best-fit pair HMM. The Cumulative Indel Model approximates GGI dynamics via ODEs with adaptive banding. <a id="cite-21"></a>[De Maio 2021](https://doi.org/10.1093/sysbio/syaa050) [[21](#ref-21)].
 - Holmes 2020: refined ODEs via coarse-graining of pair HMM state spaces. <a id="cite-22"></a>[Holmes 2020](https://doi.org/10.1534/genetics.120.303630) [[22](#ref-22)]. The best known approximation to GGI.
 
@@ -115,9 +115,10 @@ The SID model and GGI describe the same underlying process. "SID" refers to the 
 15. <a id="ref-15"></a> Redelings, Benjamin D., and Marc A. Suchard. 2007. "Incorporating Indel Information into Phylogeny Estimation." _BMC Evol Biol_ 7(1):40. https://doi.org/10.1186/1471-2148-7-40
 16. <a id="ref-16"></a> Holmes, Ian. 2017. "Solving the Master Equation for Indels." _BMC Bioinformatics_ 18:255. https://doi.org/10.1186/s12859-017-1665-1
 17. <a id="ref-21"></a> De Maio, Nicola. 2021. "The Cumulative Indel Model." _Syst Biol_ 70(2):236-257. https://doi.org/10.1093/sysbio/syaa050
-18. <a id="ref-22"></a> Holmes, Ian. 2020. "A Model of Indel Evolution by Finite-State, Continuous-Time Machines." _Genetics_ 215(4):1187-1204. https://doi.org/10.1534/genetics.120.303630
+18. <a id="ref-22"></a> Holmes, Ian. 2020. "A Model of Indel Evolution by Finite-State, Continuous-Time Machines." _Genetics_ 216(4):1187-1204. https://doi.org/10.1534/genetics.120.303630
 19. <a id="ref-23"></a> Redelings, Benjamin D., Ian Holmes, Gerton Lunter, Tal Pupko, and Maria Anisimova. 2024. "Insertions and Deletions." _MBE_ 41(9):msae177. https://doi.org/10.1093/molbev/msae177
 20. <a id="ref-24"></a> Miklos, Istvan, et al. 2004. "A 'Long Indel' Model." _MBE_ 21(3):529-540. https://doi.org/10.1093/molbev/msh043
-21. <a id="ref-25"></a> Knudsen, Bjarne, and Michael M. Miyamoto. 2003. "Sequence Alignments and Pair Hidden Markov Models Using Evolutionary History." _J Mol Biol_ 333(2):453-460. https://doi.org/10.1016/j.jmb.2003.08.015
+21. <a id="ref-31"></a> Knudsen, Bjarne, and Michael M. Miyamoto. 2003. "Sequence Alignments and Pair Hidden Markov Models Using Evolutionary History." _J Mol Biol_ 333(2):453-460. https://doi.org/10.1016/j.jmb.2003.08.015
+22. <a id="ref-32"></a> Holmes, Ian. 2017. "Historian: Accurate Reconstruction of Ancestral Sequences and Evolutionary Rates." _Bioinformatics_ 33(8):1227-1229. https://doi.org/10.1093/bioinformatics/btw791
 
 See [consolidated references](references.md) for the complete bibliography.

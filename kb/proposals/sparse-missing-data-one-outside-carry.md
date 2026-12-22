@@ -4,7 +4,7 @@
 
 A review of the sparse marginal code on branch `implicit-node-seqs` (2026-12-14) for simplifications in the handling of sites without data. It lists where the same quantity has several representations, proposes one representation, and extracts each actionable item into an issue.
 
-## The quantity
+The remaining question concerns internal Fitch gaps with residue evidence below them. The [backward pass](../../packages/treetime/src/partition/marginal/sparse/backward.rs) computes no-data ranges from the children on each update because a topology move can change the ranges on both paths. The internal `non_char` mask also includes resolved gaps. Could the passes use only the no-data ranges and leave resolved gaps to output?
 
 At a site where the subtree of a node has no data, the node's posterior is the posterior of its nearest ancestor with data there, propagated down the path; at a site without data anywhere, it is the equilibrium $\pi$, which propagation leaves unchanged. The child contributes no factor: its backward message is 1 there, and the branch-length objective skips the site.
 

@@ -50,7 +50,7 @@ v0 `datestring_from_numeric()` [`packages/legacy/treetime/treetime/utils.py#L196
 
 - **Year form**: v0 writes `-1910-05-30` for $t = -1909.59$ and `-005-...` for the year -5. v1 writes `-01910-05-30` and `-00005-...`
 - **Month and day**: v1 takes them from the real year, v0 from 1900. In a leap year outside the years 1 to 9999, the month and day can differ from v0 by one day
-- **Years 1 to 9999**: no change from this decision. The one-day difference of v0 at the boundary of a day is [kb/issues/N-io-node-data-date-string-fp-boundary.md](../issues/N-io-node-data-date-string-fp-boundary.md)
+- **Years 1 to 9999**: no change from this decision. The one-day difference of v0 at the boundary of a day is [kb/issues/M-io-node-data-date-string-fp-boundary.md](../issues/M-io-node-data-date-string-fp-boundary.md)
 
 ## Numeric input dates
 

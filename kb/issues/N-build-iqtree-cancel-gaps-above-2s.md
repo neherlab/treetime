@@ -12,7 +12,7 @@ Measured on a build host with the OpenMP archives, 4 threads, and 2,000 RSV-A ge
 
 Inside parallel regions, IQ-TREE checks for a cancel only in the distance matrix. The parallel regions of the start trees, the NNI search, and the likelihood of model estimation have no check, so a cancel waits for the end of the region. CMAPLE's longest gap is 1.01 s. Cancel behavior and unmeasured bounds of the RAxML-NG, RAxML 8, and VeryFastTree archives (including VeryFastTree's 3.6 to 5.7 s 4-thread gap under load and RAxML-NG's coarser model-optimization polls) are tracked in [N-build-raxml-veryfasttree-archive-checks-deferred.md](N-build-raxml-veryfasttree-archive-checks-deferred.md).
 
-The `build_phylo` README lists these gaps as a known limit of the archives.
+The `build_phylo` README states these gaps (`README.md#L66` at `5a502a0`).
 
 ## Fix direction
 

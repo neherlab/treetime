@@ -6,11 +6,11 @@ Consolidated bibliography for all chapters. Ordered by first author surname. DOI
 
 2. Chen, Ming-Hui, and Qi-Man Shao. 1999. "Monte Carlo Estimation of Bayesian Credible and HPD Intervals." _J. Comput. Graph. Stat._ 8(1):69-92. https://doi.org/10.1080/10618600.1999.10474802
 
-3. Claywell, Bret C., Vu Dinh, Mathieu Fourment, Connor O. McCoy, and Frederick A. Matsen IV. 2018. "A Surrogate Function for One-Dimensional Phylogenetic Likelihoods." _Mol. Biol. Evol._ 35(1):242-246. https://doi.org/10.1093/molbev/msx253
+3. Claywell, Brian C., Vu Dinh, Mathieu Fourment, Connor O. McCoy, and Frederick A. Matsen IV. 2018. "A Surrogate Function for One-Dimensional Phylogenetic Likelihoods." _Mol. Biol. Evol._ 35(1):242-246. https://doi.org/10.1093/molbev/msx253
 
 4. Dempster, Arthur P., Nan M. Laird, and Donald B. Rubin. 1977. "Maximum Likelihood from Incomplete Data Via the EM Algorithm." _JRSS:B_ 39(1):1-38. https://doi.org/10.1111/j.2517-6161.1977.tb01600.x
 
-5. Didelot, Xavier, Vincenzo Franceschi, Simon D. W. Frost, Alison Dennis, and Erik M. Volz. 2023. "Model Design for Nonparametric Phylodynamic Inference and Applications to Pathogen Surveillance." _Virus Evol._ 9(1):vead028. https://doi.org/10.1093/ve/vead028
+5. Didelot, Xavier, Vinicius Franceschi, Simon D. W. Frost, Ann Dennis, and Erik M. Volz. 2023. "Model Design for Nonparametric Phylodynamic Inference and Applications to Pathogen Surveillance." _Virus Evol._ 9(1):vead028. https://doi.org/10.1093/ve/vead028
 
 6. Dinh, Vu, and Frederick A. Matsen IV. 2017. "The Shape of the One-Dimensional Phylogenetic Likelihood Function." _Ann. Appl. Prob._ 27(3):1646-1677. https://doi.org/10.1214/16-AAP1240
 
@@ -22,7 +22,7 @@ Consolidated bibliography for all chapters. Ordered by first author surname. DOI
 
 10. Felsenstein, Joseph. 1981. "Evolutionary Trees from DNA Sequences: A Maximum Likelihood Approach." _J. Mol. Evol._ 17:368-376. https://doi.org/10.1007/BF01734359
 
-11. Fourment, Mathieu, Christiaan J. Swanepoel, Jett G. Galloway, Xiang Ji, Karthik Gangavarapu, Marc A. Suchard, and Frederick A. Matsen IV. 2023. "Automatic Differentiation is no Panacea for Phylogenetic Gradient Computation." _Genome Biol. Evol._ 15(6):evad099. https://doi.org/10.1093/gbe/evad099
+11. Fourment, Mathieu, Christiaan J. Swanepoel, Jared G. Galloway, Xiang Ji, Karthik Gangavarapu, Marc A. Suchard, and Frederick A. Matsen IV. 2023. "Automatic Differentiation is no Panacea for Phylogenetic Gradient Computation." _Genome Biol. Evol._ 15(6):evad099. https://doi.org/10.1093/gbe/evad099
 
 12. Gill, Mandev S., Philippe Lemey, Nuno R. Faria, Andrew Rambaut, Beth Shapiro, and Marc A. Suchard. 2013. "Improving Bayesian Population Dynamics Inference: A Coalescent-Based Model for Multiple Loci." _Mol. Biol. Evol._ 30(3):713-724. https://doi.org/10.1093/molbev/mss265
 

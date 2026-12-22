@@ -22,6 +22,9 @@ After the move, the old root $R$ has one parent and one child, and the reroot me
 
 A root position that is computed from branch lengths is placed exactly. It moves to an edge end only when its distance from that end, $x \ell$ or $(1-x)\ell$ for an edge of length $\ell$, is zero within 4 ulps of $\ell$. The least-squares and `min-dev` root searches keep their edge-end band of $10^{-5}$ of the edge length, which keeps the root when a later search finds the same root after rounding ([kb/algo/reroot.md](../algo/reroot.md)). In both modes a leaf never becomes the root. Biopython, and so augur, also place an outgroup root exactly.
 
+> [!WARNING]
+> **Needs review.** The [exact placement test](../../packages/treetime/src/reroot/placement.rs#L84-L90) calls [`coordinates_coincide()`](../../packages/treetime-grid/src/grid.rs#L240-L242). It uses [four machine epsilons times the edge length](../../packages/treetime-utils/src/float_compare.rs#L2-L4). At length 1.5 the threshold equals six units in the last place, rather than four.
+
 ## v0 divergence
 
 TreeTime v0 places the root at half of the named node's current branch on every call of `reroot()`. When the node is a child of a two-child root, this halves its branch again and moves the root toward the node. v1 roots at the middle of the unrooted branch, which is the root v0 gives on a tree whose root is not next to the node.
@@ -31,10 +34,10 @@ TreeTime v0 places the root at half of the named node's current branch on every 
 Every reroot on a named node where the node is a child of a two-child root at that moment:
 
 - an input tree that is already rooted next to the node, as augur and IQ-TREE trees with a two-child root often are: one reroot is enough
-- a run that reroots more than once: `--reroot=oldest` or `--outgroup` in `clock` with the outlier filter, and in `timetree`
+- a run that reroots more than once: `--reroot=oldest` in `clock` with the outlier filter, and in `timetree`
 - a reroot of the output of an earlier run
 
-A named node whose branch has length zero, or no length, now roots at its parent instead of at a new node with two branches of length zero.
+Outside the two-child root case, a named node whose branch has length zero or no length roots at its parent.
 
 ## Validation contract
 

@@ -2,7 +2,7 @@
 
 ## v0 location
 
-`ClockTree.get_max_posterior_region()` (`#get_max_posterior_region`) [packages/legacy/treetime/treetime/clock_tree.py#L1183-L1211](../../packages/legacy/treetime/treetime/clock_tree.py#L1183-L1211)
+`ClockTree.get_max_posterior_region()` (`#get_max_posterior_region`) [packages/legacy/treetime/treetime/clock_tree.py#L1184-L1212](../../packages/legacy/treetime/treetime/clock_tree.py#L1184-L1212)
 
 ## Erratum
 

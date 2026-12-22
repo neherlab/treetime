@@ -12,7 +12,10 @@ The model is implemented in [`packages/treetime/src/optimize/indel.rs`](../../pa
 
 ## Limitation
 
-The equal-weight assumption means a 100-base deletion contributes the same likelihood as a 1-base deletion. For typical viral phylodynamics (TreeTime's primary use case), indels are rare and short, so this has negligible impact. For datasets with frequent, long indels (bacterial genomics, gene family evolution, recombination-prone viruses), the model underweights long indel events.
+The equal-weight assumption means a 100-base deletion contributes the same likelihood as a 1-base deletion.
+
+> [!IMPORTANT]
+> **Investigation required.** Measure the effect on branch lengths for rare short events and frequent long events.
 
 ## Candidate extensions
 
@@ -20,7 +23,7 @@ The extensions below are ordered by implementation complexity. Each preserves th
 
 ### E1. Length-weighted Poisson count
 
-Replace the indel count $k$ with a length-weighted count $k_w = \sum_i w(l_i)$ where $l_i$ is the length of the $i$-th indel and $w$ is a weighting function. The Poisson log-likelihood becomes:
+Replace the indel count $k$ with a length-weighted count $k_w = \sum_i w(l_i)$ where $l_i$ is the length of the $i$-th indel and $w$ is a weighting function. The proposed score becomes:
 
 $$\ell_{\text{indel}}(t) = k_w \ln(\mu_w t) - \mu_w t - \text{const}$$
 
@@ -32,9 +35,9 @@ Weighting options:
 - Logarithmic: $w(l) = \ln(l + 1)$. Diminishing returns for longer indels. Motivated by the observation that long indels are rarer but individually more informative.
 - Square root: $w(l) = \sqrt{l}$. Intermediate between count and linear.
 
-The factorial term $\ln(k!)$ in the exact Poisson is not well-defined for non-integer $k_w$. Use the Stirling approximation or drop it (it is $t$-independent and does not affect the Newton step).
+For non-integer weights this is a score, not a Poisson probability for the observed count. Terms independent of branch length do not affect the Newton step.
 
-**Implementation effort**: minimal. The `edge_indel_count()` trait method already returns `usize`; extend to return a weighted sum. The `InDel` struct stores position and length, so length information is available.
+The count methods return `usize`. A weighted score needs the lengths of the `InDel` events.
 
 **Tradeoff**: adds no new parameters. The choice of weighting function is a modeling decision, not a fitted parameter. Linear weighting is the simplest and most interpretable.
 
@@ -58,13 +61,13 @@ $$\ell_{\text{indel}}(t) = k \ln(\mu_o t) + L_{\text{ext}} \ln(\mu_e t) - (\mu_o
 
 where $k$ is the number of indel events, $L_{\text{ext}} = \sum_i (l_i - 1)$ is the total extension length, $\mu_o$ is the gap opening rate, and $\mu_e$ is the gap extension rate.
 
-This factorizes the indel process into "how many events" (opening) and "how long each event" (extension), matching the biological intuition that gap initiation and gap propagation have different evolutionary dynamics.
+The expression models event counts and total extension length as separate counts. It does not condition the length of an event on its occurrence.
 
-**Implementation effort**: moderate. Two rate parameters estimated from the tree. The Newton step gains two terms. Requires the `InDel` struct to store length (already available).
+**Implementation effort**: moderate. Two rate parameters estimated from the tree. The Newton step gains two terms. The event range gives its length.
 
-**Mathematical note**: the per-edge optimum $t^* = (k + L_{\text{ext}})/(\mu_o + \mu_e)$. Since $k + L_{\text{ext}} = \sum l_i$, E3 is equivalent to E1 with linear weighting $w(l) = l$ when $\mu_o = \mu_e$. The separate opening/extension rates add a degree of freedom beyond E1: they allow the model to weight short indels (dominated by opening) differently from long indels (dominated by extension). <a id="cite-2"></a>[Rivas 2005](https://doi.org/10.1186/1471-2105-6-236) [[2](#ref-2)] showed geometric instantaneous rates do not produce geometric finite-time distributions, so this is an approximation.
+**Mathematical note**: the per-edge optimum $t^* = (k + L_{\text{ext}})/(\mu_o + \mu_e)$. Since $k + L_{\text{ext}} = \sum l_i$, the branch-length terms match E1 with linear weighting whenever the sum of the opening and extension rates equals the weighted rate. This holds for estimates over the same edges. <a id="cite-2"></a>[Rivas 2005](https://doi.org/10.1186/1471-2105-6-236) [[2](#ref-2)] showed geometric instantaneous rates do not produce geometric finite-time distributions, so this is an approximation.
 
-**Tradeoff**: two parameters. More expressive than E1 (separates opening from extension dynamics). Subsumes E1-linear as a special case ($\mu_o = \mu_e$).
+**Tradeoff**: the two rates describe different counts, but their split cannot change the optimum at a fixed sum.
 
 ## Architectural alternatives
 
@@ -92,9 +95,9 @@ PIP decouples insertions from existing characters, making the marginal likelihoo
 
 Fit indel length distributions (geometric, Zipf/power-law, multi-exponential) from the observed indel data, then use the fitted distribution to weight each indel event in the branch length likelihood.
 
-**Approach**: estimate distribution parameters from the tree's indel length histogram (e.g., MLE for geometric, or ABC as in SpartaABC for Zipf). Use the fitted probability $P(l_i)$ as a weight for each indel event in the Poisson term: $\ell(t) = \sum_i \ln(P(l_i)) + k \ln(\mu t) - \mu t$.
+**Approach**: estimate distribution parameters from the tree's indel length histogram (e.g., MLE for geometric, or ABC as in SpartaABC for Zipf). Add the log probability of each length to the Poisson term: $\ell(t) = \sum_i \ln(P(l_i)) + k \ln(\mu t) - \mu t$.
 
-**Tradeoff**: 1-2 additional distribution parameters. Requires a nested optimization (fit distribution, then optimize branch lengths, iterate). More principled than E1's fixed weighting function but adds iteration complexity.
+**Tradeoff**: for a fixed event list and length distribution, the added sum is constant in branch length. It cannot change the optimum.
 
 ## Validation plan
 
@@ -104,7 +107,7 @@ Fit indel length distributions (geometric, Zipf/power-law, multi-exponential) fr
    - Synthetic: generated trees with known indel rates and lengths
 
 2. For each extension, verify:
-   - Log-likelihood at the optimum is higher than the current model
+   - Compare errors against known branch lengths, since the objectives can differ
    - The optimizer converges (no oscillation, no NaN)
    - Branch lengths on indel-only edges are proportional to indel content
    - No regression on datasets where indels are absent (the extension should be a no-op)
@@ -120,6 +123,4 @@ Fit indel length distributions (geometric, Zipf/power-law, multi-exponential) fr
 
 - [kb/reports/indel-models/1-introduction.md](../reports/indel-models/1-introduction.md) - full catalog of indel modeling approaches
 - [Indel contribution intentional change](../decisions/optimize-indel-contribution-to-likelihood.md) - current Poisson model documentation
-- ~~Grid search ignores indels~~ - **FIXED**
-- ~~Timetree ignores indels~~ - **FIXED**
 - [Convergence and robustness proposal](optimize-convergence-and-robustness.md) - related optimization proposal

@@ -24,7 +24,7 @@ Example (nucleotide GTR, 4 states):
 0.298300 0.183600 0.196300 0.321800
 ```
 
-6 exchangeability values (AC, AG, AT, CG, CT, GT as lower triangle), blank line, 4 frequencies (A, C, G, T).
+6 exchangeability values (AC, AG, CG, AT, CT, GT in lower-triangle row order), blank line, 4 frequencies (A, C, G, T).
 
 ### RAxML-NG model string
 

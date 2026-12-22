@@ -15,7 +15,7 @@
 ## Rerooting
 
 - [x] Exact least-squares root position on every edge (v0: grid and bounded Brent per edge; see [kb/decisions/clock-ordinary-least-squares-regression.md](../decisions/clock-ordinary-least-squares-regression.md))
-- [x] Reroot rejects candidates with non-positive inferred clock rate
+- [/] Reroot rejects candidates with non-positive inferred clock rate, unless `--allow-negative-rate` is set; the search can miss a root with a positive rate inside an edge ([kb/issues/M-clock-root-search-misses-positive-rate-roots-inside-an-edge.md](../issues/M-clock-root-search-misses-positive-rate-roots-inside-an-edge.md))
 - [x] `--keep-root` (disable rerooting; v0 still reroots in its clock filter, see [kb/v0-errata/clock-keep-root-ignored-by-clock-filter.md](../v0-errata/clock-keep-root-ignored-by-clock-filter.md))
 
 ## Reroot Modes (5 modes)
@@ -34,8 +34,7 @@
 
 ## Edge Operations for Rerooting
 
-- [x] Snap to source endpoint (split fraction below $10^{-5}$, as v0)
-- [x] Snap to target endpoint (split fraction above $1 - 10^{-5}$, as v0)
+- [x] Snap to the nearer endpoint for least-squares and min-dev (split fraction below $10^{-5}$ or above $1 - 10^{-5}$, as v0); the other methods place the root exactly (`enum Placement`)
 - [x] Edge split (create new node at split point)
 - [x] Invert every edge on path to new root
 - [x] Edge merge (remove trivial nodes, remove old root when it becomes trivial)
@@ -47,7 +46,8 @@
 - [x] IQD calculation (Q3-Q1), quartiles by the linear rule of `np.percentile` (fractional index q (n - 1))
 - [x] Outlier marking (threshold \* IQD)
 - [x] Leaves whose parent is a root are never marked (v0 `node.up.up is not None`)
-- [ ] Local clock filter method (`--clock-filter-method=local` in v0)
+- [ ] Local clock filter method (`--clock-filter-method=local` in v0, [kb/algo/unimplemented.md](../algo/unimplemented.md#local-outlier-filter))
+- [ ] Outliers table (v0 `outliers.tsv`); the regression table marks the outliers
 - [x] `--prune-filtered-tips` removes the flagged tips before the final clock fit, except the tips of `--keep-tips` and `--keep-tips-file` (v0 `clock --prune-outliers`, which the CLI reads as `--prune-filtered-tips`)
 - [x] `--prune-undated-tips` removes the tips without a usable date before the final clock fit, except the tips of `--keep-tips` and `--keep-tips-file` (v1 only)
 
@@ -58,16 +58,16 @@
 - [x] Rerooted Newick tree (plain node names; v0 fuses input support into them, see [kb/v0-errata/clock-newick-support-fused-into-node-names.md](../v0-errata/clock-newick-support-fused-into-node-names.md))
 - [x] Graph JSON and Graphviz DOT
 - [x] Clock model JSON
-- [x] Regression CSV (populated for all nodes, includes predicted date, clock deviation, outlier state)
+- [x] Regression table (`--output-rtt`, `clock.rtt.tsv`: all nodes, with predicted date, clock deviation, outlier state; v0 `rtt.csv`)
 - [x] SVG, PNG, and PDF RTT charts
 - [x] Terminal chart printing on TTY
 
 ## CLI Options
 
-- [x] `--clock-rate` (fixed rate bypasses estimation)
+- `--clock-rate` is a flag of `timetree` only, as in v0
 - [x] `--allow-negative-rate`
 - [ ] `--tip-slack`, `--covariation`, `--sequence-length`: removed in v1; the CLI stops at `--tip-slack` and `--covariation` with a message, and drops `--sequence-length` with its value ([kb/decisions/clock-ordinary-least-squares-regression.md](../decisions/clock-ordinary-least-squares-regression.md))
 - [x] `--reroot` / `--outgroup` / `--keep-root`
 - [ ] `--aln`, `--gtr`, `--gtr-params`, `--vcf-reference`, `--branch-length-mode`, `--method-anc`, `--prune-short`: removed in v1, because the regression uses the branch lengths of the input tree and v0 reads the alignment only for `--covariation` ([kb/decisions/clock-ordinary-least-squares-regression.md](../decisions/clock-ordinary-least-squares-regression.md)). The CLI drops the 0.x `--aln` with its value and stops at `--vcf-reference` with a message
 - [ ] `--seed` (not accepted: clock has no random step; see [kb/decisions/cli-seed-on-commands-with-random-steps.md](../decisions/cli-seed-on-commands-with-random-steps.md))
-- [ ] Tree inference from alignment (help text mentions it, not implemented)
+- `--tree` is required, as in v0; `treetime build` builds a tree from an alignment first ([kb/decisions/tree-building-methods.md](../decisions/tree-building-methods.md))

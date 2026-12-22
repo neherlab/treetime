@@ -5,9 +5,10 @@
 
 Marginal inference represents an impossible aggregate with a scalar $-\infty$ sentinel. When multiple independent factors are impossible, removing one child can turn the aggregate into a finite neutral value even though another impossible factor remains.
 
-`fn forward_log_lh_remove_child()` returns `LogLh::ZERO` whenever both the aggregate and the removed child are `LogLh::IMPOSSIBLE` [packages/treetime/src/partition/marginal/shared/normalize.rs#L33-L39](../../packages/treetime/src/partition/marginal/shared/normalize.rs#L33-L39). The scalar aggregate contains no count of other impossible factors. The dense forward pass ([packages/treetime/src/partition/marginal/shared/pass.rs#L404](../../packages/treetime/src/partition/marginal/shared/pass.rs#L404)) and the sparse forward pass ([packages/treetime/src/partition/marginal/sparse/forward.rs#L247](../../packages/treetime/src/partition/marginal/sparse/forward.rs#L247)) both call it.
+`fn forward_log_lh_remove_child()` returns `LogLh::ZERO` whenever both the aggregate and the removed child are `LogLh::IMPOSSIBLE` [packages/treetime/src/partition/marginal/shared/normalize.rs#L33-L39](../../packages/treetime/src/partition/marginal/shared/normalize.rs#L33-L39). The scalar aggregate contains no count of other impossible factors. The dense forward pass ([packages/treetime/src/partition/marginal/shared/pass.rs#L433](../../packages/treetime/src/partition/marginal/shared/pass.rs#L433)) and the sparse forward pass ([packages/treetime/src/partition/marginal/sparse/forward.rs#L258](../../packages/treetime/src/partition/marginal/sparse/forward.rs#L258)) both call it.
 
-The defect needs at least two impossible child messages at one node. Positive branch lengths do not produce an impossible child message, so no reproduction on real input is known.
+> [!IMPORTANT]
+> **Investigation required.** Check whether a real input can produce an impossible child message and another impossible factor in the parent aggregate. No reproduction on real input is known.
 
 ## Counterexample
 
@@ -18,11 +19,7 @@ Let child factors $a$ and $b$ both contribute $-\infty$. Their combined log cont
 - O1. Recompute the cavity aggregate while excluding the selected child. This directly preserves factor identity.
 - O2. Store the finite aggregate plus the count of impossible factors. Removal decrements the count and remains impossible while the count is positive.
 
-Recommendation: O2 if the representation can be made explicit and shared by dense/sparse code; O1 is the reference implementation for validation. The choice changes inference representation and requires approval before implementation.
-
-## Recommendation
-
-Adopt multiplicity-aware aggregation if it can be represented explicitly in both dense and sparse inference; use exclusion recomputation as the independent oracle. Obtain approval before implementation starts.
+Recommendation: O2 if the multiplicity-aware representation can be made explicit and shared by the dense and the sparse code; O1 is the independent oracle for validation. The choice changes the inference representation and requires approval before implementation.
 
 ## Related issues
 
@@ -32,8 +29,8 @@ Adopt multiplicity-aware aggregation if it can be represented explicitly in both
 
 The locations above are current. The plan forks at the open decision.
 
-1. Regression test first, in `packages/treetime/src/partition/marginal/shared/__tests__/test_marginal_shared.rs`: a node with two impossible child factors and one finite factor; removing one impossible child must stay `LogLh::IMPOSSIBLE` (oracle: hand calculation, the product of the remaining factors contains a zero). The existing case `test_marginal_shared_forward_log_lh_remove_child_cancels_matching_neg_infinity` asserts the single-factor cancel and stays valid only under O2 with count one
-2. O1: in the dense forward pass (`packages/treetime/src/partition/marginal/shared/pass.rs#L404`) and the sparse forward pass (`packages/treetime/src/partition/marginal/sparse/forward.rs#L247`), compute the cavity log likelihood as the sum of the other children's message log likelihoods plus the parent's incoming message, and delete `fn forward_log_lh_remove_child()`
+1. Regression test first, in `packages/treetime/src/partition/marginal/shared/__tests__/test_marginal_shared.rs`: a node with two impossible child factors and one finite factor; removing one impossible child must stay `LogLh::IMPOSSIBLE` (oracle: hand calculation, the product of the remaining factors contains a zero). The existing case `matching_neg_infinity_cancels` of `test_marginal_shared_forward_log_lh_remove_child_non_finite` asserts the single-factor cancel and stays valid only under O2 with count one
+2. O1: in the dense forward pass (`packages/treetime/src/partition/marginal/shared/pass.rs#L433`) and the sparse forward pass (`packages/treetime/src/partition/marginal/sparse/forward.rs#L258`), compute the cavity log likelihood as the sum of the other children's message log likelihoods plus the parent's incoming message, and delete `fn forward_log_lh_remove_child()`
 3. O2: replace the scalar `LogLh` of the node aggregate with a type that holds the finite sum and the count of impossible factors, built where the backward pass combines child messages; `fn forward_log_lh_remove_child()` decrements the count and returns `IMPOSSIBLE` while it stays positive. Use this type in both dense and sparse passes
 4. Under O2, add a property test on random factor lists with random impossible entries: removal of any factor equals the recomputation without it (oracle: O1 recomputation)
-5. Validate with `just lint-rs` and `just test-rs`; the marginal golden masters against v0 must not change, because no real input with positive branch lengths reaches the case
+5. Validate with `just lint-rs` and `just test-rs`; the marginal golden masters against v0 must not change

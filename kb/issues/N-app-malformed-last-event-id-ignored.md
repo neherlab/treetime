@@ -7,6 +7,7 @@ Both event streams, `GET /api/runs/{id}/events` and `GET /api/events`, resume af
 - `fn resume_from()` [packages/app-server/src/routes.rs#L512-L519](../../packages/app-server/src/routes.rs#L512-L519) reads the header with `value.to_str().ok()` and `value.parse::<u64>().ok()`, so a header that is not ASCII or not a number becomes `None`, and then takes `query.from`. The `result_defaulted` lint suppression on the function states this fallback as intended
 - `fn runs_events()` uses `resume_from(...).unwrap_or(0)`: the run stream restarts at its first event
 - `fn events()` passes `None` on: the app-wide stream sends only events from now on, without a `resync` event
+- `fn resume_from()` adds 1 to the parsed number without a check. The header `18446744073709551615` (`u64::MAX`) overflows: builds with overflow checks (`dev`, `release`) panic and answer 500, and the `dist` build wraps to 0 and streams from the start
 
 ## Impact
 
@@ -21,7 +22,7 @@ Both event streams, `GET /api/runs/{id}/events` and `GET /api/events`, resume af
 > - Reject a `Last-Event-ID` header that is not a sequence number with `400` and an `invalid_request` `ErrorResponse`, as the `from` parameter is
 > - Keep the fallback and treat the header as a hint, as an absent header is
 >
-> Either way, document the header on both operations and add route tests for a malformed header on both streams.
+> The descriptions of both operations name the header for a reconnect, but not what a malformed value does. Either way, document that case, handle the largest number, and add route tests for a malformed header on both streams.
 
 ## Related
 
@@ -29,12 +30,12 @@ Both event streams, `GET /api/runs/{id}/events` and `GET /api/events`, resume af
 
 ## Proposed implementation plan
 
-The cited lines of `fn resume_from()` and its callers (`fn runs_events()` at [packages/app-server/src/routes.rs#L494](../../packages/app-server/src/routes.rs#L494), `fn events()` at [packages/app-server/src/routes.rs#L502](../../packages/app-server/src/routes.rs#L502)) are current. The plan stops at the open decision above; one short plan per option:
+`fn resume_from()` has two callers: `fn runs_events()` ([packages/app-server/src/routes.rs#L494](../../packages/app-server/src/routes.rs#L494)) and `fn events()` ([packages/app-server/src/routes.rs#L502](../../packages/app-server/src/routes.rs#L502)). The plan stops at the open decision above; one short plan per option:
 
 - **Reject**: make `fn resume_from()` return a `Result` with the error that a malformed `from` query parameter already produces (find its producer from the `invalid_request` cases of `packages/app-server/src/__tests__/test_routes.rs`), map a header that is not ASCII or not a `u64` to `400` `invalid_request`, propagate with `?` in both handlers, and delete the `result_defaulted` expectation, because nothing is defaulted then
-- **Keep the fallback**: no code change; keep the expectation and its reason
+- **Keep the fallback**: treat the largest number as malformed too (`checked_add`); keep the expectation and its reason
 
-For both options: document `Last-Event-ID` on both operations (the route doc comments that feed `packages/app-contracts/openapi.json`, then `just gen`), and add `rstest` route tests in `packages/app-server/src/__tests__/` for a malformed header (`abc`) and a valid one on both streams, asserting the whole response (status and `ErrorResponse`) or the first event `seq`. Oracle: the chosen contract. See red with a wrong expected status.
+For both options: document the malformed `Last-Event-ID` on both operations (the operation descriptions in `fn timed_routes()`, which feed `packages/app-contracts/openapi.json`, then `just gen`), and add `rstest` route tests in `packages/app-server/src/__tests__/` for a malformed header (`abc`) and a valid one on both streams, asserting the whole response (status and `ErrorResponse`) or the first event `seq`. Oracle: the chosen contract. See red with a wrong expected status.
 
 ### Plan validation
 

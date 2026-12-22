@@ -6,8 +6,8 @@ log-likelihood with Brent's method.
 
 **Type**: Implementation change (same estimand, exact instead of iterative).
 
-**v0 location**: `MergerModel.optimize_Tc()` at
-[`packages/legacy/treetime/treetime/merger_models.py#L259-L279`](../../packages/legacy/treetime/treetime/merger_models.py). Runs
+**v0 location**: `Coalescent.optimize_Tc()` at
+[`packages/legacy/treetime/treetime/merger_models.py#L259-L279`](../../packages/legacy/treetime/treetime/merger_models.py#L259-L279). Runs
 `scipy.optimize.minimize_scalar(cost, bracket=[-20.0, 2.0], method='brent')` where
 `cost(logTc) = -total_LH()` re-evaluates the whole-tree likelihood for each
 candidate $T_c$.
@@ -39,15 +39,17 @@ $$
 T_c^{*} = I / M.
 $$
 
-$I$ and $M$ are accumulated per edge (see [features/coalescent.md](../features/coalescent.md)),
+> [!WARNING]
+> **Needs review.** The per-edge choice below conflicts with `LineageExpectation::segment_statistics()` ([packages/treetime/src/coalescent/mean_field.rs#L484-L518](../../packages/treetime/src/coalescent/mean_field.rs#L484-L518)). The one-segment solve integrates expected pairs on the lineage grid and counts mergers from node survival probabilities. See [timetree-frozen-lineage-counts-for-coalescent-prior.md](timetree-frozen-lineage-counts-for-coalescent-prior.md).
+
+$I$ and $M$ are accumulated per edge (see [kb/features/coalescent.md](../features/coalescent.md)),
 so they respect the same bad-branch exclusion as the likelihood and extend to the
 skyline case.
 
 ## Rationale
 
 - **Exact.** No bracket, tolerance, or iteration count. v0's bracket
-  `[-20, 2]` in $\log T_c$ (roughly $[2\times10^{-9}, 7.4]$ linear) silently caps
-  the estimate; the analytic form has no bounds artifact.
+  `[-20, 2]` in $\log T_c$ gives Brent two starting points, not bounds.
 - **Cheaper.** One pass over the edges versus ~dozens of full-tree likelihood
   re-evaluations, each of which rebuilds the merger-rate integral.
 - **Simpler to maintain.** Removes the `argmin` `BrentOpt` executor, the
@@ -55,15 +57,14 @@ skyline case.
   path.
 - **Result unchanged on real trees.** Within any edge's span $k \ge 2$, so the
   `max(0.5, k-1)` clamp that the likelihood path applies is never active there.
-  Reusing `compute_integral_merger_rate` at $T_c = 1$ therefore yields exactly the
+  Reusing the per-edge merger-rate integral at $T_c = 1$ therefore yields exactly the
   textbook $\int (k-1)/2\,dt$ over edge endpoints and matches what the numerical
   optimizer converged to. The clamp in v0 was a guard for numerical integration,
   not a modeling choice.
 
 ## Options considered
 
-1. **Keep Brent, port faithfully.** Rejected: retains iteration cost and bracket
-   artifact for a problem with a one-line exact solution.
+1. **Keep Brent, port faithfully.** Rejected: retains iteration cost for a problem with a one-line exact solution.
 2. **Analytic, global integral of $k(k-1)/2$.** Correct for a clean tree but
    diverges from the per-edge likelihood once bad branches are excluded, and does
    not carry over to piecewise-constant $T_c$. Rejected in favor of the per-edge
@@ -74,8 +75,7 @@ skyline case.
 ## Impact
 
 - Constant-$T_c$ estimates are numerically indistinguishable from v0 on
-  well-behaved trees, and better-behaved on degenerate/extreme-timescale trees
-  where Brent's bracket bit.
+  well-behaved trees when the two methods use the same likelihood.
 - The skyline path (piecewise-constant $T_c$) was subsequently given the same
   analytic convex treatment; see
   [coalescent-skyline-convex-log-tc.md](coalescent-skyline-convex-log-tc.md). The

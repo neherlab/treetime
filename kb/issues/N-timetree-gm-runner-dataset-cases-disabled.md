@@ -2,8 +2,8 @@
 
 The timetree runner tests run the marginal time inference on the inputs of the `gm_runner` fixtures (the v0-rerooted tree and clock rate of `gm_runner_outputs.json`). Both run only the case `flu_h3n2_20`:
 
-- `test_gm_runner_marginal_dense` compares v1 dense node times with v0 [`packages/treetime/src/timetree/inference/__tests__/test_gm_runner/test_gm_runner_marginal_dense.rs#L9-L34`](../../packages/treetime/src/timetree/inference/__tests__/test_gm_runner/test_gm_runner_marginal_dense.rs#L9-L34). It passes at `epsilon = 1e-1` (largest gap 0.070 years, [M-timetree-branch-grid-uniform-resolution.md](M-timetree-branch-grid-uniform-resolution.md)); the cases of the other seven datasets are commented out under a `// TODO:` line that cites this issue
-- `test_gm_runner_marginal_sparse_dense_consistency` compares v1 sparse with v1 dense [`packages/treetime/src/timetree/inference/__tests__/test_gm_runner/test_gm_runner_marginal_sparse.rs#L9-L25`](../../packages/treetime/src/timetree/inference/__tests__/test_gm_runner/test_gm_runner_marginal_sparse.rs#L9-L25). It passes at `epsilon = 1e-2` (largest gap $4.1 \cdot 10^{-3}$ years since e3cf3ca7a, [H-timetree-sparse-dense-node-times-differ.md](H-timetree-sparse-dense-node-times-differ.md)); the other datasets differ by 0.07 to 1.1 years and have no case
+- `test_gm_runner_marginal_dense` compares v1 dense node times with v0 [`packages/treetime/src/timetree/inference/__tests__/test_gm_runner/test_gm_runner_marginal_dense.rs#L9-L34`](../../packages/treetime/src/timetree/inference/__tests__/test_gm_runner/test_gm_runner_marginal_dense.rs#L9-L34). It uses `epsilon = 1e-1` (largest gap 0.070 years, [M-timetree-branch-grid-uniform-resolution.md](M-timetree-branch-grid-uniform-resolution.md)); the cases of the other seven datasets are commented out under a `// TODO:` line that cites this issue
+- `test_gm_runner_marginal_sparse_dense_consistency` compares v1 sparse with v1 dense [`packages/treetime/src/timetree/inference/__tests__/test_gm_runner/test_gm_runner_marginal_sparse.rs#L9-L25`](../../packages/treetime/src/timetree/inference/__tests__/test_gm_runner/test_gm_runner_marginal_sparse.rs#L9-L25). It uses `epsilon = 1e-2` (largest gap $4.1 \cdot 10^{-3}$ years, [H-timetree-sparse-dense-node-times-differ.md](H-timetree-sparse-dense-node-times-differ.md)); the other datasets differ by 0.07 to 1.1 years and have no case
 
 The fixtures still hold the expected values of all datasets.
 
@@ -16,8 +16,8 @@ The fixtures still hold the expected values of all datasets.
 | `rsv_a_20` | 1.8 and 1.7 years at `NODE_0000017` |
 | `ebola_20` | v1 dates 8 internal nodes that v0 leaves out ([N-timetree-dense-golden-master-node-mismatch.md](N-timetree-dense-golden-master-node-mismatch.md)) |
 | `tb_20` | v1 dates 6 internal nodes that v0 leaves out; 33.9 years at `NODE_0000016` |
-| `mpox_clade_ii_20` | exceeds the 300 s test timeout |
-| `zika_20` | v1 dates 3 internal nodes that v0 leaves out ([N-timetree-dense-golden-master-node-mismatch.md](N-timetree-dense-golden-master-node-mismatch.md)); 0.077 years at `NODE_0000012` |
+| `mpox_clade_ii_20` | reached the 300 s test timeout; the fixture also has 19 internal names in the rerooted tree but only 9 in the v0 dates |
+| `zika_20` | v1 dates 3 internal nodes that v0 leaves out; 0.077 years at `NODE_0000012` |
 
 The gaps on dengue, lassa and rsv are far above the 0.070 years of flu. No measurement separates a v1 defect from a fixture effect.
 

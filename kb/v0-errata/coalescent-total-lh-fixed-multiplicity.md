@@ -2,7 +2,7 @@
 
 ## v0 location
 
-`MergerModel.total_LH()` (`#MergerModel`, `#total_LH`) [packages/legacy/treetime/treetime/merger_models.py#L252-L257](../../packages/legacy/treetime/treetime/merger_models.py#L252-L257)
+`Coalescent.total_LH()` (`#Coalescent`, `#total_LH`) [packages/legacy/treetime/treetime/merger_models.py#L252-L257](../../packages/legacy/treetime/treetime/merger_models.py#L252-L257)
 
 ## Erratum
 
@@ -16,10 +16,10 @@
 
 ## Evidence
 
-- `MergerModel.cost()` (`#cost`) at [packages/legacy/treetime/treetime/merger_models.py#L215](../../packages/legacy/treetime/treetime/merger_models.py#L215) accepts a `multiplicity` parameter with docstring: "2 if merger is binary, higher if this is a polytomy"
-- `MergerModel.node_contribution()` (`#node_contribution`) at [packages/legacy/treetime/treetime/merger_models.py#L239-L250](../../packages/legacy/treetime/treetime/merger_models.py#L239-L250) correctly uses `multiplicity = len(node.clades)` (actual child count) for the backward pass inference
-- `MergerModel.total_LH()` (`#total_LH`) at [packages/legacy/treetime/treetime/merger_models.py#L256](../../packages/legacy/treetime/treetime/merger_models.py#L256) omits the third argument with no comment explaining the choice
-- `MergerModel.optimize_Tc()` (`#optimize_Tc`) at [packages/legacy/treetime/treetime/merger_models.py#L259-L279](../../packages/legacy/treetime/treetime/merger_models.py#L259-L279) calls `total_LH()`, so Tc optimization also uses the wrong multiplicity
+- `Coalescent.cost()` (`#cost`) at [packages/legacy/treetime/treetime/merger_models.py#L215](../../packages/legacy/treetime/treetime/merger_models.py#L215) accepts a `multiplicity` parameter with docstring: "2 if merger is binary, higher if this is a polytomy"
+- `Coalescent.node_contribution()` (`#node_contribution`) at [packages/legacy/treetime/treetime/merger_models.py#L239-L250](../../packages/legacy/treetime/treetime/merger_models.py#L239-L250) correctly uses `multiplicity = len(node.clades)` (actual child count) for the backward pass inference
+- `Coalescent.total_LH()` (`#total_LH`) at [packages/legacy/treetime/treetime/merger_models.py#L256](../../packages/legacy/treetime/treetime/merger_models.py#L256) omits the third argument with no comment explaining the choice
+- `Coalescent.optimize_Tc()` (`#optimize_Tc`) at [packages/legacy/treetime/treetime/merger_models.py#L259-L279](../../packages/legacy/treetime/treetime/merger_models.py#L259-L279) calls `total_LH()`, so Tc optimization also uses the wrong multiplicity
 
 ## v0 impact
 
@@ -29,9 +29,4 @@
 
 ## v1 status
 
-v1 no longer evaluates the edge-based total likelihood: since phase 2 of
-[timetree-coalescent-prior-and-clock-rate-streamlining.md](../proposals/timetree-coalescent-prior-and-clock-rate-streamlining.md)
-the reported likelihood and the $T_c$ objective are the expected complete-data log-likelihood of the expected
-lineage counts, in which each node contributes its actual number of mergers $m_v$
-([packages/treetime/src/coalescent/mean_field.rs](../../packages/treetime/src/coalescent/mean_field.rs),
-`LineageExpectation::segment_statistics`). The v0 defect therefore has no counterpart in v1.
+v1 has no edge-based total likelihood. The reported likelihood and the $T_c$ objective are the expected complete-data log-likelihood of the expected lineage counts, in which each node contributes its actual number of mergers $m_v$ (`LineageExpectation::segment_statistics` in [packages/treetime/src/coalescent/mean_field.rs](../../packages/treetime/src/coalescent/mean_field.rs)).

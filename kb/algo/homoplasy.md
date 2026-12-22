@@ -27,7 +27,7 @@ Symbols:
 
 Multiplicity histogram: the number of distinct substitutions $(a, p, d)$ that occur on $m$ branches, for all branches and for terminal branches only.
 
-Tree lengths: the total length is $\sum_b t_b$ over all branches. The terminal length corrects terminal branches for multiple hits with the probability of an odd number of substitutions on a branch,
+Tree lengths: the statistics read the rescaled branch lengths as substitutions per site, whatever the unit of the tree is ([kb/issues/M-homoplasy-statistics-read-the-tree-unit-as-substitutions.md](../issues/M-homoplasy-statistics-read-the-tree-unit-as-substitutions.md)). The total length is $\sum_b t_b$ over all branches. The terminal length corrects terminal branches for multiple hits with the probability of an odd number of substitutions on a branch,
 
 $$
 \sum_{b\ \text{terminal}} e^{-t_b} \sinh t_b = \sum_{b\ \text{terminal}} \tfrac12 \left(1 - e^{-2 t_b}\right)
@@ -45,7 +45,7 @@ $$
 \Delta = \sum_{k < K} n_k \ln p_k - L \sum_{k < 3K} p_k \ln p_k
 $$
 
-A negative $\Delta$ means that substitutions cluster at fewer sites than independent substitutions would produce. With $M = 0$, $n_0 = L$ and $\Delta = 0$.
+A negative $\Delta$ means that the observed log-likelihood is below the truncated expectation. It can indicate clustering. With $M = 0$, $n_0 = L$ and $\Delta = 0$.
 
 Per taxon: the substitutions on the terminal branch of each sample at sites hit two or more times anywhere in the tree, so a reversion or another allele at a recurrent site counts.
 
@@ -58,4 +58,17 @@ Per taxon: the substitutions on the terminal branch of each sample at sites hit 
 
 - Unit tests derive expected counts, Poisson expectations, and $\Delta$ from the formulas above: [`packages/treetime/src/homoplasy/__tests__/test_pipeline.rs`](../../packages/treetime/src/homoplasy/__tests__/test_pipeline.rs)
 - Golden master against v0 on `data/zika/86`: [`packages/app-commands/src/commands/homoplasy/__tests__/test_gm_homoplasy.rs`](../../packages/app-commands/src/commands/homoplasy/__tests__/test_gm_homoplasy.rs)
-- Dense and sparse reconstruction give equal statistics on `data/zika/86` and `data/flu/h3n2/20`: [`packages/app-commands/src/commands/homoplasy/__tests__/test_dense_sparse.rs`](../../packages/app-commands/src/commands/homoplasy/__tests__/test_dense_sparse.rs). On `data/rsv/a/20` the substitutions agree and the content of three indels differs ([kb/issues/M-ancestral-sparse-indel-content-from-fitch-states.md](../issues/M-ancestral-sparse-indel-content-from-fitch-states.md))
+- The test checks that dense and sparse reconstruction give equal statistics on `data/zika/86` and `data/flu/h3n2/20`: [`packages/app-commands/src/commands/homoplasy/__tests__/test_dense_sparse.rs`](../../packages/app-commands/src/commands/homoplasy/__tests__/test_dense_sparse.rs). The comparison on `data/rsv/a/20`, with gaps and unknown characters, is ignored ([kb/issues/N-test-coverage-gaps.md](../issues/N-test-coverage-gaps.md))
+
+> [!IMPORTANT]
+> **Investigation required.** Run the ignored `data/rsv/a/20` test to check whether the statistics agree. A comparison gave equal substitutions and a different content of three indels, because the sparse representation took the indel content from the Fitch states. It now takes the content from the reported states (`fn resolve_indels()` [`packages/treetime/src/partition/marginal/sparse/forward.rs#L383`](../../packages/treetime/src/partition/marginal/sparse/forward.rs#L383)).
+
+The regression case at `1ae952278` is the star `(x:0.5,y:0.01,z:0.2)R;` with one column: `x=A`, `y=G`, `z=-`. With marginal reconstruction, JC69, rate 1 and no gap filling, the most probable root state is `G` (0.97642), while Fitch selects `A`. Both representations should report `del:1-1:G` on the edge to `z`.
+
+The single traced comparison on `data/rsv/a/20` found the following differences despite identical ancestral FASTA output. Replacing only the indel content with the marginal endpoint residues gave identical statistics in that probe. Check all occurrences of each event before enabling the ignored comparison.
+
+| Event | Source node | Fitch to marginal change (one-based) |
+| --- | --- | --- |
+| `ins:2299-2299` | Child `NODE_0000012` | A to G at 2299 |
+| `del:5435-5506` | Parent `NODE_0000002` | C to G at 5438; C to T at 5445, 5459, 5468, 5480 and 5489 |
+| `del:5507-5543` (two branches) | Parent `NODE_0000015` on the traced branch to `KJ643565` | G to A at 5512 |

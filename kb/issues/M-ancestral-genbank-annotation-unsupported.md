@@ -4,13 +4,13 @@
 
 ## Impact
 
-Most Nextstrain workflows keep their reference as a GenBank file: 109 of the 194 annotation files in 20 Nextstrain pathogen repositories, for example `defaults/reference_seq.gb` of the ncov workflow. Their users must convert the file to GFF3 before they run TreeTime with partitions by CDS or with `--translations`.
+In 20 Nextstrain pathogen repositories, 109 of the 194 annotation files were GenBank files, for example `defaults/reference_seq.gb` of the ncov workflow. Their users must convert the file to GFF3 before they run TreeTime with partitions by CDS or with `--translations`.
 
 augur reads GenBank through Biopython's `SeqIO.read(format="genbank")`. Nextclade accepts GFF3 only.
 
 ## Workaround
 
-Use the GFF3 file of the same record, for example the GFF3 download of a RefSeq accession from NCBI, or convert the GenBank file to GFF3 (`bp_genbank2gff3` of BioPerl, or `gt convertseq` and `gt gff3` of GenomeTools).
+Use the GFF3 file of the same record, for example the GFF3 download of a RefSeq accession from NCBI, or convert the GenBank file to GFF3 (`bp_genbank2gff3` of BioPerl).
 
 ## Resolution path
 

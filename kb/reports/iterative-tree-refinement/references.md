@@ -90,7 +90,7 @@ Consolidated bibliography for all chapters. Ordered by first author surname. DOI
 
 44. Pupko, T., I. Pe'er, R. Shamir, and D. Graur. 2000. "A Fast Algorithm for Joint Reconstruction of Ancestral Amino Acid Sequences." _Mol. Biol. Evol._ 17(6):890-896. https://doi.org/10.1093/oxfordjournals.molbev.a026369
 
-45. Pybus, O. G., P. H. Harvey, and A. Rambaut. 2000. "An Integrated Framework for the Inference of Viral Population History From Reconstructed Genealogies." _Genetics_ 155(3):1429-1437. https://doi.org/10.1093/genetics/155.3.1429
+45. Pybus, O. G., A. Rambaut, and P. H. Harvey. 2000. "An Integrated Framework for the Inference of Viral Population History From Reconstructed Genealogies." _Genetics_ 155(3):1429-1437. https://doi.org/10.1093/genetics/155.3.1429
 
 46. Rambaut, A., T. T. Lam, L. M. de Carvalho, and O. G. Pybus. 2016. "Exploring the Temporal Structure of Heterochronous Sequences Using TempEst." _Virus Evol._ 2(1):vew007. https://doi.org/10.1093/ve/vew007
 
@@ -130,7 +130,7 @@ Consolidated bibliography for all chapters. Ordered by first author surname. DOI
 
 64. Volz, E., and I. Siveroni. 2018. "Bayesian Phylodynamic Inference with Complex Models." _PLoS Comp. Biol._ 14(11):e1006546. https://doi.org/10.1371/journal.pcbi.1006546
 
-65. Whelan, S. 2010. "The Prevalence of Multifurcations in Tree-space and Their Implications for Tree-search." _Mol. Biol. Evol._ 27(12):2674-2677. https://doi.org/10.1093/molbev/msq163
+65. Whelan, S., and D. Money. 2010. "The Prevalence of Multifurcations in Tree-space and Their Implications for Tree-search." _Mol. Biol. Evol._ 27(12):2674-2677. https://doi.org/10.1093/molbev/msq163
 
 66. Wright, S. J. 2015. "Coordinate Descent Algorithms." _Math. Program._ 151(1):3-34. https://doi.org/10.1007/s10107-015-0892-3
 

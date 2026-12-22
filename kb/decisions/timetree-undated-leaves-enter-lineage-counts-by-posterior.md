@@ -9,29 +9,27 @@ coalescent prior its lineage is treated like that of any other leaf:
 
 It still sends no message to its parent, so the marginal likelihood of the node times ($\log Z$, which the marginal
 clock rate step maximizes) does not depend on a prior on its sampling date. The coalescent is conditional on the
-sampling times and gives no such prior. With a flat prior, the message would be $\int L(\mu(x-t_p))\,dx =
-\frac{1}{\mu}\int L\,db$: flat in the parent time but a factor $1/\mu$ per undated leaf in $Z$, which pulls the rate step
+sampling times and gives no such prior. With a flat prior, the message would be $\int L(\mu(x-t_p))\,dx = \frac{1}{\mu}\int L\,db$: flat in the parent time but a factor $1/\mu$ per undated leaf in $Z$, which pulls the rate step
 toward slow rates unless the prior matches the real sampling window. The leaf factor would make the message depend
 weakly on the parent time through $\bar k$; that information is dropped.
 
-An internal node whose children are all undated keeps the message from its parent as its posterior, without its own
+An undated internal node whose children are all bad branches keeps the message from its parent as its posterior, without its own
 factor. With weight $1 - n_\text{children} < 0$ that factor favors a later merger, and without child messages nothing
 bounds it from the right.
 
-A leaf with a partial date (a month or a year) is not a bad branch and already entered both ways.
+A leaf with a partial date (a month or a year) enters both ways unless the clock filter excludes it.
 
 **Type**: Scientific divergence from v0. v0 leaves bad branches out of the lineage counts while their parent's merger
 term counts them ([packages/legacy/treetime/treetime/merger_models.py#L102-L105](../../packages/legacy/treetime/treetime/merger_models.py#L102-L105),
 [packages/legacy/treetime/treetime/merger_models.py#L239-L250](../../packages/legacy/treetime/treetime/merger_models.py#L239-L250)),
 and gives an undated leaf the message from its parent as its posterior, without a coalescent factor
 ([packages/legacy/treetime/treetime/clock_tree.py#L889-L891](../../packages/legacy/treetime/treetime/clock_tree.py#L889-L891)).
-Before this decision v1 counted a bad branch as surviving at every time.
 
 **v1 location**:
 
-- `fn NodePosterior::summarize()` [packages/treetime/src/timetree/inference/result.rs#L124](../../packages/treetime/src/timetree/inference/result.rs#L124) stores the survival function of every posterior, bad branches included
+- `fn NodePosterior::summarize()` [packages/treetime/src/timetree/inference/result.rs#L116](../../packages/treetime/src/timetree/inference/result.rs#L116) stores the survival function of every posterior, bad branches included, when the pass requests lineage counts
 - `fn LineageExpectation::from_posterior()` [packages/treetime/src/coalescent/mean_field.rs#L288](../../packages/treetime/src/coalescent/mean_field.rs#L288) reads it for every node; only a node without a posterior counts as surviving at all times
-- The init seed: `fn GaussianClock::clock()` [packages/treetime/src/clock/gaussian.rs#L111](../../packages/treetime/src/clock/gaussian.rs#L111) reports the Gaussian marginal of every node without an included tip date. For an undated leaf it is the parent marginal carried down the branch, mean $t_p + \nu/\eta$ and variance $\sigma_p^2 + \nu/\eta^2$. `fn LineageExpectation::from_gaussian()` [packages/treetime/src/coalescent/mean_field.rs#L301](../../packages/treetime/src/coalescent/mean_field.rs#L301) uses it, untruncated. The Gaussian model itself is unchanged; it leaves excluded tips out
+- The init seed: `fn GaussianTree::clock()` [packages/treetime/src/clock/gaussian.rs#L111](../../packages/treetime/src/clock/gaussian.rs#L111) reports the Gaussian marginal of every node without an included tip date. For an undated leaf it is the parent marginal carried down the branch, mean $t_p + \nu/\eta$ and variance $\sigma_p^2 + \nu/\eta^2$. `fn LineageExpectation::from_gaussian()` [packages/treetime/src/coalescent/mean_field.rs#L301](../../packages/treetime/src/coalescent/mean_field.rs#L301) uses it, untruncated. The Gaussian model itself is unchanged; it leaves excluded tips out
 - The leaf factor: `fn refine_distribution_from_parent()` [packages/treetime/src/timetree/inference/forward_pass.rs](../../packages/treetime/src/timetree/inference/forward_pass.rs) multiplies the posterior of a leaf without subtree distribution by `fn apply_leaf_coalescent_factor()` [packages/treetime/src/timetree/inference/coalescent_factor.rs](../../packages/treetime/src/timetree/inference/coalescent_factor.rs) and normalizes it
 
 ## Why

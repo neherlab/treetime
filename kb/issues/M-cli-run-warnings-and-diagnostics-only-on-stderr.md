@@ -1,6 +1,6 @@
 # CLI run warnings and diagnostics reach stderr only
 
-The CLI writes warnings only to the log on stderr (`fn write_log()` in [packages/app-cli/src/cli/progress.rs](../../packages/app-cli/src/cli/progress.rs)). A pipeline that keeps only the output files loses them, and no output file records which inputs, settings and version produced a result. The 31 `progress_warn!` sites outside tests are untyped text.
+The CLI writes warnings only to the log on stderr (`fn write_log()` in [packages/app-cli/src/cli/progress.rs](../../packages/app-cli/src/cli/progress.rs)). A pipeline that keeps only the output files loses them, and no output file records which inputs, settings and version produced a result. Some warnings are typed (`struct RunWarning` with `enum RunWarningKind`, [packages/treetime/src/progress.rs#L55](../../packages/treetime/src/progress.rs#L55)); the 37 `progress_warn!` sites outside tests are untyped text.
 
 The app already keeps a typed run record: `struct RunRecord` with version, command, inputs with SHA-256, `config_hash`, warnings and error ([packages/app-backend/src/runs/record.rs](../../packages/app-backend/src/runs/record.rs)), filled by `struct WarningCollector` ([packages/app-backend/src/runs/warnings.rs#L4](../../packages/app-backend/src/runs/warnings.rs#L4)).
 

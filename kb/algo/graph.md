@@ -9,7 +9,7 @@
 - **Preorder**: a stack starts with the roots in `graph.roots` order; a node is pushed when its last parent is visited, so every node comes after all its parents. On a tree this is the depth-first preorder with children in `outbound()` order
 - **Postorder**: the depth-first finish order (<a id="cite-1"></a>[Cormen et al. 2022](https://mitpress.mit.edu/9780262046305/introduction-to-algorithms/) [[1](#ref-1)], Chapter 22.3) with explicit enter and exit frames on one stack. Each node appears once, after all its children. Reversed preorder is a different order on trees (siblings come in reverse), so the schedule keeps both
 - **Sequential loops**: every serial pass iterates `schedule.preorder()` or `schedule.postorder()` and reads neighbors through `parents(key)` and `children(key)`, which are slices into the schedule, so a visit allocates nothing
-- **Tree check**: `require_tree()` checks one root and at most one parent per node. Tree-only algorithms (Fitch, marginal, clock, timetree) call it once at their start
+- **Tree check**: `require_tree()` checks one root and at most one parent per node. Tree-only algorithms (clock regression, Gaussian timetree, relaxed clock, midpoint rooting) call it once at their start. The Fitch and marginal passes need one parent per node only among the edges that carry their partition (`Inheritance::require_one_parent()`, [Edge Scopes](#edge-scopes)), and the timetree passes accept nodes with several parents
 - **Tree handle**: `into_tree()` runs the check and returns a `TreeSchedule` with `root()`, `parent()`, `children()`, and `preorder()`. Only the output formats that can hold only trees (Newick, Nexus, Auspice JSON, UShER MAT, augur node data, per-node tables) take it, through `AnnotatedTreeView`. The `forbidden_item` lint of `dev/lints/dylint-custom` (configured in `dylint.toml`) rejects `TreeSchedule` and `into_tree()` in production code of the `treetime` crate, so core algorithms stay on the graph schedule
 
 v1: [`packages/treetime-graph/src/schedule.rs`](../../packages/treetime-graph/src/schedule.rs).
@@ -20,7 +20,7 @@ v1: [`packages/treetime-graph/src/schedule.rs`](../../packages/treetime-graph/sr
 
 Two parallel scans on a `GraphSchedule` run every pass that follows the topology (<a id="cite-2"></a>[Leiserson and Schardl 2010](https://doi.org/10.1145/1810479.1810534) [[2](#ref-2)]): the Fitch, dense, discrete, and sparse marginal, clock regression, and timetree passes. `scan_down` visits each node after all its parents (forward passes). `scan_up` visits each node after all its children (backward passes).
 
-Each scan takes one input per node by value. The step of a node gets its input and a `PerEdge` list of messages, one per parent in `parents(key)` order (`scan_down`, empty at a root) or one per child in `children(key)` order (`scan_up`, empty at a leaf), and returns the output of the node and one message. The message goes to every child (`scan_down`) or every parent (`scan_up`), a clone per edge. `PerEdge` is a `SmallVec` with one inline entry, so a node with one parent or one child receives its message without a heap allocation; more entries move to the heap. A step that only reads the single parent message takes it with `first()`, and a step that consumes it takes it with `pop()`. When a pass needs the same value as output and as message, it shares the value through `Arc` and unwraps it after the scan (`unwrap_shared()`), so the scan does not clone sequence or probability-matrix state. `join_parent_edges()` pairs each node input with a `PerEdge` list of edge inputs, one per parent, and `split_parent_edges()` splits the outputs into a node map and a parent-edge map and checks one edge value per parent edge. Each result map is bulk-built in one step from its entries in key order, which fills the map nodes; inserts in key order would leave them about half full, and the allocator would keep more freed memory.
+Each scan takes one input per node by value. The step of a node gets its input and a `PerEdge` list of messages, one per parent in `parents(key)` order (`scan_down`, empty at a root) or one per child in `children(key)` order (`scan_up`, empty at a leaf), and returns the output of the node and one message. The message goes to every child (`scan_down`) or every parent (`scan_up`), a clone per edge. `PerEdge` is a `SmallVec` with one inline entry, so a node with one parent or one child receives its message without a heap allocation; more entries move to the heap. A step that only reads the single parent message takes it with `first()`, and a step that consumes it takes it with `pop()`. When a pass needs the same value as output and as message, it shares the value through `Arc` and unwraps it after the scan (`ScanOutputs::unwrap_present()`, then `SharedOutputs::into_map()`), so the scan does not clone sequence or probability-matrix state. `join_parent_edges()` pairs each node input with a `PerEdge` list of edge inputs, one per parent, and `split_parent_edges()` splits the outputs into a node map and a parent-edge map and checks one edge value per parent edge. The node results are a `NodeMap`, a vector indexed by node key, which takes over the output slots of the scan without a copy per entry.
 
 The task that makes a node ready runs that node, so no task waits on a queue or on a per-level barrier:
 
@@ -37,7 +37,7 @@ v1: [`packages/treetime-graph/src/schedule_scan.rs`](../../packages/treetime-gra
 
 ## Reachability
 
-Serial forward-reachability query: whether a directed path runs from one node to another along edge directions. A depth-first walk over outbound edges with a visited set for cycle termination.
+Serial forward-reachability query: whether a directed path runs from one node to another along edge directions. A depth-first walk over outbound edges with a visited set for cycle termination. No production code calls it.
 
 v1: [`packages/treetime-graph/src/reachability.rs`](../../packages/treetime-graph/src/reachability.rs).
 
@@ -47,10 +47,10 @@ v1: [`packages/treetime-graph/src/reachability.rs`](../../packages/treetime-grap
 
 An edge scope records which sites of each segment an edge carries, so that every site has its own tree on one graph (reassortment, crossover recombination; [kb/proposals/edge-scoped-inheritance.md](../proposals/edge-scoped-inheritance.md)). `EdgeScopes` maps each edge to one `SiteScope` per segment; an edge without an entry carries nothing. A segment is one of the inputs the scopes refer to (one per segment tree and its alignment), and site coordinates are those of the segment.
 
-- **`SiteScope`**: `Empty`, `Full`, or `Ranges` of half-open site ranges, kept sorted, disjoint, and non-adjacent. Reassortment needs only `Empty` and `Full`, which do not allocate; up to two ranges per segment (one crossover) stay inline in a `SmallVec`, and up to four segments per edge stay inline. Union, overlap, and subset tests use the interval helpers of `treetime-utils`. The segment length is not part of a scope, so ranges are never a superset of `Full`
+- **`SiteScope`**: `Empty`, `Full`, or `Ranges` of half-open site ranges, kept sorted, disjoint, and non-adjacent. The merge of segment trees creates only `Empty` and `Full`. Reassortment needs only `Empty` and `Full`, which do not allocate; up to two ranges per segment (one crossover) stay inline in a `SmallVec`, and up to four segments per edge stay inline. Union, overlap, and subset tests use the interval helpers of `treetime-utils`. The segment length is not part of a scope, so ranges are never a superset of `Full`
 - **Validation** (`EdgeScopes::validate()`), per node and segment: the scopes of the parent edges are disjoint (every site has at most one parent), and the scope of every parent edge is a subset of the union of the child edge scopes (an edge carries only sites its child holds). Leaves hold every site. Errors name the nodes
 
-- **`Inheritance`**: the view of one partition on the scopes: all edges (`Inheritance::ALL`, for trees) or one segment of an `EdgeScopes`, shared by `Arc`. It gives the carrying parent of a node with its parent slot, the carrying children with their child slots (the positions of their messages in a scan), whether a node holds the segment (a carrying parent or child edge), and `require_one_parent()`, which checks at most one carrying parent per node and allows any number of roots. A pass that runs a scan with optional outputs, `None` for nodes outside the segment, collects them with `ScanOutputs::unwrap_present()`. `subgraph()` cuts the tree of one segment out of the graph with the node and edge keys kept, for outputs in tree formats
+- **`Inheritance`**: the view of one partition on the scopes: all edges (`Inheritance::ALL`, for trees) or one segment of an `EdgeScopes`, shared by `Arc`. It gives the carrying parent of a node with its parent slot, the carrying children with their child slots (the positions of their messages in a scan), whether a node holds the segment (a carrying parent or child edge), and `require_one_parent()`, which checks at most one carrying parent per node, allows any number of roots, and rejects an edge that carries only part of a segment (`Ranges`), because the reconstruction passes do not support it. A pass that runs a scan with optional outputs, `None` for nodes outside the segment, collects them with `ScanOutputs::unwrap_present()`. `subgraph()` cuts the tree of one segment out of the graph with the node and edge keys kept, for outputs in tree formats
 
 v1: [`packages/treetime-graph/src/scope.rs`](../../packages/treetime-graph/src/scope.rs).
 
@@ -75,21 +75,21 @@ v1: [`packages/treetime-graph/src/merge_by_name.rs`](../../packages/treetime-gra
 
 O(h) parent-chain traversal for finding paths between nodes in the tree, where h is the tree height. Used by rerooting to trace the path from the current root to the new root position.
 
-v1: [`packages/treetime-graph/src/graph.rs#L161-L211`](../../packages/treetime-graph/src/graph.rs#L161-L211).
+v1: [`packages/treetime-graph/src/graph.rs#L198-L248`](../../packages/treetime-graph/src/graph.rs#L198-L248).
 
 ---
 
 ## Edge Contraction
 
-Merges a target node into its source (parent) node (<a id="cite-3"></a>[Diestel 2017](https://doi.org/10.1007/978-3-662-53622-3) [[3](#ref-3)], Chapter 1) by reparenting all of the target's children to the source and removing the contracted edge. Used to clean up single-child internal nodes after polytomy resolution and rerooting.
+Merges a target node into its source (parent) node (<a id="cite-3"></a>[Diestel 2017](https://doi.org/10.1007/978-3-662-53622-3) [[3](#ref-3)], Chapter 1) by reparenting all of the target's children to the source and removing the contracted edge. Used by the topology steps of `optimize` and `prune` and by the short-branch collapse of `timetree` (`fn collapse_edge()` in [`packages/treetime/src/optimize/topology/collapse.rs`](../../packages/treetime/src/optimize/topology/collapse.rs)). Single-child nodes left by rerooting and polytomy resolution are removed by `remove_node_if_trivial()` in [`packages/treetime-graph/src/reroot.rs`](../../packages/treetime-graph/src/reroot.rs), which joins the two edges of the node into one.
 
-v1: [`packages/treetime-graph/src/graph_ops.rs#L139-L186`](../../packages/treetime-graph/src/graph_ops.rs#L139-L186).
+v1: [`packages/treetime-graph/src/graph_ops.rs#L136-L183`](../../packages/treetime-graph/src/graph_ops.rs#L136-L183).
 
 ---
 
 ## Topology Ordering
 
-Output-boundary topology ordering computes a deterministic child order before writing graph-backed tree files. The default order matches TreeTime v0 ladderization by sorting siblings by reachable leaf count in ascending order. Additional presets preserve input order, reverse ladderization, sort by subtree height, sort by leaf labels, or sort against an explicit target leaf order. Target-order scores use mean or median target position across each subtree's descendant leaves. DAG inputs count each reachable leaf once per child and cyclic inputs fail before output with the errors of the graph schedule, whose postorder gives the order of the key computation.
+Output-boundary topology ordering computes a deterministic child order before writing graph-backed tree files. The default order matches TreeTime v0 ladderization by sorting siblings by reachable leaf count in ascending order. Additional presets preserve input order, reverse ladderization, sort by subtree height, sort by divergence, sort by leaf labels, or sort against an explicit target leaf order. Target-order scores use mean or median target position across each subtree's descendant leaves. DAG inputs count a leaf once per path that reaches it and cyclic inputs fail before output with the errors of the graph schedule, whose postorder gives the order of the key computation.
 
 v1: [`packages/treetime-graph/src/topology_order.rs`](../../packages/treetime-graph/src/topology_order.rs).
 

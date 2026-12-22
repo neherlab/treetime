@@ -2,23 +2,23 @@
 
 ## Change
 
-Dense `--model=infer` now infers GTR parameters from Fitch parsimony substitution counts (`infer_gtr_fitch`) instead of from marginal posterior fractional counts (`infer_gtr_dense`). Both dense and sparse partitions use the same Fitch-based inference path for initial GTR estimation.
+Dense `--model=infer` infers initial GTR parameters from Fitch parsimony substitution counts (`get_mutation_counts_fitch()`) instead of marginal posterior fractional counts. Both dense and sparse partitions use the same Fitch-based inference path for initial GTR estimation.
 
 ## v0 behavior
 
 v0's `TreeAnc.infer_gtr(marginal=True)` infers GTR from branch joint distributions computed during marginal ancestral reconstruction. This requires a full marginal pass before GTR inference can run, creating a chicken-and-egg problem: partitions need a GTR to compute transition probabilities, but GTR inference needs populated partitions.
 
-v0 works around this by initializing with a JC69 placeholder, running marginal reconstruction, inferring GTR from the (JC69-biased) profiles, then rerunning marginal with the inferred GTR. The second marginal pass corrects the JC69 bias but adds computational cost.
+v0 works around this by initializing with a JC69 placeholder, running marginal reconstruction, inferring GTR from the (JC69-biased) profiles, then rerunning marginal with the inferred GTR. The second marginal pass uses the fitted model, but its parameters still depend on the first pass.
 
 ## v1 behavior
 
 v1 runs Fitch parsimony compression (which does not require a GTR model) to produce integer substitution counts, then infers GTR from those counts. The inferred GTR is available before any marginal pass, eliminating the placeholder and double-pass workaround.
 
-The `PartitionFitch` typestate lifecycle enforces this ordering: `compress` -> `infer_gtr` -> `into_marginal_dense(gtr)`.
+`build_marginal_partitions()` prepares the Fitch data, calls `fit_models()` and then seeds each marginal reconstruction with its fitted model ([packages/treetime/src/partition/create.rs#L53-L70](../../packages/treetime/src/partition/create.rs#L53-L70)).
 
 ## Measured deviations
 
-Dense marginal-posterior GTR and Fitch parsimony GTR produce different parameters on real datasets (measured via `test_contract_dense_sparse_real.rs`):
+Dense marginal-posterior GTR and Fitch parsimony GTR produce different parameters on real datasets (measured via `packages/treetime/src/gtr/infer_gtr/__tests__/test_contract_dense_sparse_real.rs`):
 
 | Dataset          | pi cosine   | W rel Frobenius | mu rel diff |
 | ---------------- | ----------- | --------------- | ----------- |
@@ -35,6 +35,6 @@ Equilibrium frequencies (pi) are nearly identical (cosine > 0.997). Exchangeabil
 ## Rationale
 
 - Fitch counts are GTR-independent, eliminating the circular dependency
-- Dense and sparse initial GTR are now identical, removing a source of discrepancy between the two modes
-- Single marginal pass instead of double reduces computation
-- The dense marginal-posterior path (`infer_gtr_dense`) is retained for future iterative GTR refinement
+- Dense and sparse initial GTR use the same counts, removing a source of discrepancy between the two modes
+- The initial fit needs no preliminary marginal pass
+- Later model updates use marginal transition counts (`packages/treetime/src/optimize/partition_models.rs#L50-L66`)

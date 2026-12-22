@@ -79,7 +79,7 @@ Three cases arise when composing substitutions at the same position:
 
 Set-union produces correct results only for convergent mutations at the same position. For chains and cancellations, it produces incorrect mutation counts and incorrect ancestral state assignments.
 
-v1 implements composition via `compose_substitutions()` in [`packages/treetime/src/seq/mutation.rs`](../../../packages/treetime/src/seq/mutation.rs), called from the shared `collapse_edge()` in [`packages/treetime/src/optimize/topology/collapse.rs`](../../../packages/treetime/src/optimize/topology/collapse.rs). Both the prune and optimize commands delegate to this shared function so sparse edge collapse stays composition-correct across the codebase.
+v1 composes the substitutions and indels of the two edges in `fn compose_edge_edits()` in [`packages/treetime/src/partition/marginal/sparse/alignment_indels.rs`](../../../packages/treetime/src/partition/marginal/sparse/alignment_indels.rs), which the shared `collapse_edge()` in [`packages/treetime/src/optimize/topology/collapse.rs`](../../../packages/treetime/src/optimize/topology/collapse.rs) reaches through `fn chain_into_child()`. The prune, optimize, and timetree commands collapse edges through this function.
 
 ## The model hierarchy
 
@@ -108,7 +108,7 @@ P(t)_{ij} = 1/4 - 1/4 * exp(-4*mu*t)     (different state, i != j)
 
 The per-edge log-likelihood is guaranteed unimodal under JC69: any optimization method converges to the global optimum (Dinh and Matsen 2017).
 
-v1 code: JC69 is the default model. Constructed by `jc69()` in [`packages/treetime/src/gtr/get_gtr.rs`](../../../packages/treetime/src/gtr/get_gtr.rs).
+v1 code: constructed by `jc69()` in [`packages/treetime/src/gtr/get_gtr.rs`](../../../packages/treetime/src/gtr/get_gtr.rs).
 
 ### K2P (Kimura 1980)
 
@@ -136,7 +136,7 @@ All simpler models are special cases: JC69 constrains all exchangeabilities equa
 
 GTR was formulated independently by Lanave et al. (1984) and given its mathematical framework by Tavaré (1986).
 
-v1 code: GTR inference in [`packages/treetime/src/gtr/get_gtr.rs`](../../../packages/treetime/src/gtr/get_gtr.rs). The `Gtr` struct stores the rate matrix, eigenvectors, eigenvalues, and stationary frequencies.
+v1 code: `fn infer_gtr_group()` in [`packages/treetime/src/gtr/infer_gtr/common.rs`](../../../packages/treetime/src/gtr/infer_gtr/common.rs) fits the parameters from transition counts; `infer` is the default of `--model`. `struct GTR` in [`packages/treetime/src/gtr/gtr.rs`](../../../packages/treetime/src/gtr/gtr.rs) stores the exchangeabilities, eigenvectors, eigenvalues, stationary frequencies, and overall rate.
 
 ## The eigendecomposition
 
@@ -152,7 +152,7 @@ The per-site conditional likelihood for one edge becomes:
 L_i(t) = sum_c k_{ic} * exp(lambda_c * t)
 ```
 
-where the coefficients `k_{ic} = (msg_parent.dot(V))_c * (msg_child.dot(V_inv.T))_c` depend only on the ancestral state distributions at the endpoints, not on the branch length t. These coefficients are computed once per edge and reused across all Newton-Raphson iterations during branch length optimization ([Chapter 5](5-branch-length-optimization.md)).
+where the coefficients `k_{ic} = (msg_parent.dot(V))_c * (msg_child.dot(V_inv.T))_c` depend only on the ancestral state distributions at the endpoints, not on the branch length t. These coefficients are computed once per edge and reused across all optimizer iterations during branch length optimization ([Chapter 5](5-branch-length-optimization.md)).
 
 The analytical first and second derivatives follow by multiplying by eigenvalues:
 
@@ -163,7 +163,7 @@ L''_i(t) = sum_c k_{ic} * lambda_c^2 * exp(lambda_c * t)
 
 This makes Newton-Raphson optimization efficient: function value and derivatives computed from the same precomputed coefficients, O(s) per site (s = number of states, 4 for nucleotides).
 
-v1 code: eigendecomposition-based evaluation in [`packages/treetime/src/optimize/dense_eval.rs`](../../../packages/treetime/src/optimize/dense_eval.rs) (dense) and [`packages/treetime/src/optimize/sparse_eval.rs`](../../../packages/treetime/src/optimize/sparse_eval.rs) (sparse).
+v1 code: `fn evaluate_site_contributions()` in [`packages/treetime/src/optimize/eval.rs`](../../../packages/treetime/src/optimize/eval.rs), called for dense and sparse partitions.
 
 ### Eigenvalues and model properties
 

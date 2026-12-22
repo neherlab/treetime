@@ -3,7 +3,7 @@
 > [!IMPORTANT]
 > **Decision required.** Reject invalid costs or define how missing samples affect each operation. For costs `[0, NaN, 2]` at positions 0, 1 and 2, v0 replaces the middle cost with `1e10` before finding the minimum [packages/legacy/treetime/treetime/distribution.py#L199-L212](../../packages/legacy/treetime/treetime/distribution.py#L199-L212). Dropping the sample and interpolating would give 1 there. Both choices give the same peak at 0 but different densities at 1. In v1 the most-likely-time search and re-peaking return errors. A peak comparison alone cannot validate a missing-sample policy.
 
-Sampled distributions can contain both finite values and `NaN`, but the distribution API does not define whether `NaN` means an invalid likelihood, a missing sample, or a value to ignore. Normalization, re-peaking and the most-likely-time search reject `NaN` with an error, while construction and the other reductions accept it, so the same distribution passes some operations and fails others.
+Sampled distributions can contain both finite values and `NaN`, but the distribution API does not define whether `NaN` means an invalid likelihood, a missing sample, or a value to ignore. Mass profiling, normalization, re-peaking and the most-likely-time search reject `NaN` with an error, while construction and some reductions accept it, so the same distribution passes some operations and fails others.
 
 ## Evidence
 
@@ -14,7 +14,7 @@ Sampled distributions can contain both finite values and `NaN`, but the distribu
 
 ### NaN propagation through combined negative-log values
 
-When combining negative-log amplitude arrays, `f64::min` ignores an isolated NaN operand (returns the non-NaN value), so some `NaN` values disappear during arithmetic and others survive until normalization reports them.
+`fn GridFn::y_min()` [packages/treetime-grid/src/grid_fn.rs#L112-L119](../../packages/treetime-grid/src/grid_fn.rs#L112-L119) keeps the second operand when a comparison is unordered. For `[0, NaN, 2]` it returns 2. `fn MassProfile::new()` [packages/treetime-distribution/src/distribution_ops/mass_profile.rs#L37-L38](../../packages/treetime-distribution/src/distribution_ops/mass_profile.rs#L37-L38) rejects the same samples.
 
 ## Decision axes
 

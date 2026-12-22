@@ -86,24 +86,27 @@ d/dt log L(0) = sum_i [(sum_c k_{ic} * lambda_c) / (sum_c k_{ic})]
 
 If this sum is negative, the likelihood decreases as t increases from zero, making zero a local maximum. The function returns true when:
 
-1. Every site has positive, finite likelihood at t=0 (no degenerate coefficients)
-2. The total derivative is negative and finite
+1. Every site has positive, finite likelihood at t=0 (no degenerate coefficients), and no indel requires a positive length
+2. The model has one distinct nonzero eigenvalue (JC69, F81, and other models with equal exchangeabilities), so the per-edge likelihood is unimodal and the local maximum is the global one
+3. The total derivative is negative and finite
 
-This is the correct criterion for local optimality at the boundary. For models with unimodal per-edge likelihoods (JC69, F81), this is also the global optimum. For models with multiple local maxima (K2P, HKY, GTR), the shortcut certifies a local boundary maximum only. No heuristic thresholds needed for the detection itself.
+For models that can have multiple local maxima (K2P, HKY, GTR), the shortcut does not apply: the per-edge optimizer runs, and its result is compared with zero afterwards ([Chapter 5](5-branch-length-optimization.md)). See [kb/decisions/optimize-model-aware-zero-branch-shortcut.md](../../decisions/optimize-model-aware-zero-branch-shortcut.md).
 
-Zero-optimal edges are identified after the M-step but before damping, then collapsed via `prune_and_merge_in_loop()` after damping is applied. This ensures the optimizer's actual decision (zero) is not obscured by damping blending it with the old branch length. The collapse also merges shared mutations in resulting polytomies (sparse partitions only). See [Chapter 9](9-iteration-loop.md) Loop 4 for the full iteration sequence.
+The `optimize` loop identifies internal edges of length zero after the M-step but before damping, then collapses them via `prune_and_merge_in_loop()` after damping is applied. This ensures the optimizer's actual decision (zero) is not obscured by damping blending it with the old branch length. The same step merges shared mutations in polytomies (sparse partitions only). See [Chapter 9](9-iteration-loop.md) Loop 4 for the full iteration sequence.
 
-v1 code: [`packages/treetime/src/optimize/dispatch.rs#L328`](../../../packages/treetime/src/optimize/dispatch.rs#L328)
+After the `optimize` loop, and before the `timetree` loop, `fn collapse_short_internal_edges()` applies the criterion of v0: it collapses internal edges shorter than `0.1 / L` whose reconstruction shows no substitution and no indel. `--no-collapse-short-branches` disables both steps.
+
+v1 code: [`packages/treetime/src/optimize/zero_boundary.rs#L40-L55`](../../../packages/treetime/src/optimize/zero_boundary.rs#L40-L55) (detection), [`packages/treetime/src/optimize/run_loop.rs#L453-L523`](../../../packages/treetime/src/optimize/run_loop.rs#L453-L523) (collapse in the loop), [`packages/treetime/src/optimize/topology/collapse.rs#L17-L62`](../../../packages/treetime/src/optimize/topology/collapse.rs#L17-L62) (collapse of short edges)
 
 ### Comparison
 
-| Aspect                           | v0                                                    | v1                                                                        |
-| -------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------- |
-| Detection criterion              | Branch length < threshold AND probability > threshold | Derivative of log-likelihood at zero < 0                                  |
-| Thresholds                       | 0.1 \* one_mutation, 0.1 probability (heuristic)      | None (local optimality condition; exact for unimodal models such as JC69) |
-| Action taken                     | Collapses edge, reparents children                    | Sets branch length to 0.0, collapses edge via `prune_and_merge_in_loop()` |
-| Creates polytomies               | Yes                                                   | Yes                                                                       |
-| Requires reconstructed sequences | Yes (for prob_t)                                      | No (uses eigendecomposition coefficients)                                 |
+| Aspect                           | v0                                                    | v1 in the `optimize` loop                                                 | v1 collapse of short edges                    |
+| -------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------- | --------------------------------------------- |
+| Detection criterion              | Branch length < threshold AND probability > threshold | Optimal length is zero (derivative sign or comparison with zero)          | Branch length < threshold AND no state change |
+| Thresholds                       | 0.1 \* one_mutation, 0.1 probability (heuristic)      | None                                                                      | 0.1 \* one_mutation                           |
+| Action taken                     | Collapses edge, reparents children                    | Sets branch length to 0.0, collapses edge via `prune_and_merge_in_loop()` | Collapses edge, adds its length to children   |
+| Creates polytomies               | Yes                                                   | Yes                                                                       | Yes                                           |
+| Requires reconstructed sequences | Yes (for prob_t)                                      | No (uses eigendecomposition coefficients)                                 | Yes (counts of substitutions and indels)      |
 
 ## The composition problem when collapsing edges
 
@@ -116,7 +119,7 @@ A->G on edge1, G->A on edge2  =>  no change (cancellation)
 
 Set-union would produce `{A->G, G->T}` (two entries at one position) or `{A->G, G->A}` (false double mutation). Both are incorrect.
 
-v1 composes substitutions correctly via `compose_substitutions()` in [`packages/treetime/src/seq/mutation.rs`](../../../packages/treetime/src/seq/mutation.rs), called from the shared `collapse_edge()` in [`packages/treetime/src/optimize/topology/collapse.rs`](../../../packages/treetime/src/optimize/topology/collapse.rs). Both the prune and optimize commands delegate to this shared function.
+v1 composes the changes of both edges in `fn compose_edge_edits()` ([`packages/treetime/src/partition/marginal/sparse/alignment_indels.rs`](../../../packages/treetime/src/partition/marginal/sparse/alignment_indels.rs)), which the shared `collapse_edge()` in [`packages/treetime/src/optimize/topology/collapse.rs`](../../../packages/treetime/src/optimize/topology/collapse.rs) reaches through `fn chain_into_child()`.
 
 ## References
 

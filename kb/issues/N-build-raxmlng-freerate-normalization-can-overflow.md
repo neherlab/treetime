@@ -19,7 +19,7 @@ Whenever the largest rate divided by `sum_weightrates` exceeds IEEE 754 `double`
 ## Archive against TreeTime input rules
 
 - **Archive (`build_phylo` `db2b92a`)**: `shim/raxmlng/tt_raxmlng.cpp` passes the model string to RAxML-NG after checking only that it is non-empty and contains no `@` (`arguments_of()`), and patch `0017` allows zero entries (`v >= 0.0`) as long as at least one entry is positive. Both `GTR+R2{1e300/1e-20}{0/1}` and `GTR+R2{1e300/1e-20}{1e-160/1e150}` pass model parsing
-- **TreeTime (`packages/treetime/src/build/library_params/raxml_ng_model.rs`)**: `RaxmlNgRates::validate()` (`#L240-L241`) runs `check_values_above(..., 0.0)` (`input.rs#L52-L54`, `params.rs#L372-L386`; schema `min = f64::MIN_POSITIVE` at `raxml_ng_model.rs#L323`, `#L326`). TreeTime therefore rejects `{0/1}` before calling the archive, while positive finite inputs such as `rates: [1e300, 1e-20]` with `weights: [1e-160, 1e150]` pass TreeTime validation and reach the overflow in `Model::init_model_opts()`
+- **TreeTime (`packages/treetime/src/build/library_params/raxml_ng_model.rs`)**: `RaxmlNgRates::validate()` (`#L241-L242`) runs `check_values_above(..., 0.0)` (`packages/treetime/src/build/library_params/input.rs#L46-L51`, `packages/treetime/src/build/params.rs#L364-L378`; schema `min = f64::MIN_POSITIVE` at `raxml_ng_model.rs#L325`, `#L329`). TreeTime therefore rejects `{0/1}` before calling the archive, while positive finite inputs such as `rates: [1e300, 1e-20]` with `weights: [1e-160, 1e150]` pass TreeTime validation and reach the overflow in `Model::init_model_opts()`
 
 > [!IMPORTANT]
 > **Investigation required.** The overflow is traced from source and IEEE 754 arithmetic only; no runtime run against the archive or `treetime build` has been executed to record the resulting status and error message during likelihood setup or optimization.
@@ -33,5 +33,5 @@ Whenever the largest rate divided by `sum_weightrates` exceeds IEEE 754 `double`
 
 ## Related
 
-- [N-build-raxmlng-option-interactions-unvalidated.md](N-build-raxmlng-option-interactions-unvalidated.md)
+- [M-build-raxmlng-option-interactions-unvalidated.md](M-build-raxmlng-option-interactions-unvalidated.md)
 - [kb/reports/tree-builder-library-integration.md](../reports/tree-builder-library-integration.md)

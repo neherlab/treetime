@@ -26,7 +26,7 @@
 
 The steps below stop at the open decision above; steps 2 to 4 need its answers.
 
-1. Restore a MAT-to-graph reader in `packages/treetime-io/src/usher_mat.rs` (the writer lives there; commit `b944399c` removed the old reader from this file and from `packages/treetime/src/commands/timetree/initialization.rs`). Parse the embedded Newick with the project Newick reader so that an absent branch length stays `None`, and attach the per-node mutations of `UsherTree` (`usher_mat_pb_read()` in `packages/util-usher-mat/src/lib.rs`) to the graph edges
+1. Restore a MAT-to-graph reader in `packages/treetime-io/src/usher_mat.rs` (the writer lives there; commit `b944399c` removed the old reader from this file and its use in the `timetree` command). Parse the embedded Newick with the project Newick reader so that an absent branch length stays `None`, and attach the per-node mutations of `UsherTree` (`usher_mat_pb_read()` in `packages/util-usher-mat/src/lib.rs`) to the graph edges
 2. Build sparse partitions from the per-node mutations and the reference sequence input chosen in the decision, with the chosen representation of masked sites and missing data (see `kb/decisions/io-usher-mat-gaps-as-missing-data.md` for the writer side)
 3. Add a MAT input option to the commands chosen in the decision, through the shared input path described in `kb/proposals/unified-input-format-support.md`; regenerate schemas with `just gen` and check with `just generated-check`
 4. Tests in `packages/treetime-io/src/__tests__/test_usher_mat.rs`:

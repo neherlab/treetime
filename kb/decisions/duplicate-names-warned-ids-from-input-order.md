@@ -6,6 +6,9 @@ Sample and node names repeat in real-world input. TreeTime treats such input as 
 
 **Status**: Approved on 2026-10-06. Unique node names in the outputs approved on 2026-10-21.
 
+> [!WARNING]
+> **Needs review.** The segment-tree merge identifies shared nodes by name. It rejects a repeated name within one input tree ([packages/treetime-graph/src/merge_by_name.rs#L133-L155](../../packages/treetime-graph/src/merge_by_name.rs#L133-L155)). The general rule below does not describe this restriction. See [segment-graph-replaces-v0-arg-masks.md](segment-graph-replaces-v0-arg-masks.md).
+
 ## Rule
 
 - **Identity**: code identifies every entry by an ID derived from its input order: the order of records in a FASTA file, the order of nodes in a Newick tree. Code never identifies an entry by its name

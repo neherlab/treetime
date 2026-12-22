@@ -4,9 +4,9 @@ This document describes an intentional architectural change affecting code organ
 
 v0 source files:
 
-- `TreeAnc` (`#TreeAnc`) in `packages/legacy/treetime/treetime/treeanc.py:50-1831:1:`
-- `ClockTree` (`#ClockTree`) in `packages/legacy/treetime/treetime/clock_tree.py:11-1234:1:`
-- `TreeTime` (`#TreeTime`) in `packages/legacy/treetime/treetime/treetime.py:35-800:1:`
+- `TreeAnc` (`#TreeAnc`) in `packages/legacy/treetime/treetime/treeanc.py:50-1831`
+- `ClockTree` (`#ClockTree`) in `packages/legacy/treetime/treetime/clock_tree.py:11-1234`
+- `TreeTime` (`#TreeTime`) in `packages/legacy/treetime/treetime/treetime.py:35-1219`
 
 v1 source files:
 
@@ -39,33 +39,33 @@ The molecular clock hypothesis (Zuckerkandl & Pauling, 1962) proposes that mutat
 
 ## What v0 does
 
-v0 uses a monolithic class hierarchy where `TreeTime` extends `ClockTree` extends `TreeAnc` (4411 lines total across three files). `TreeAnc` in `packages/legacy/treetime/treetime/treeanc.py:50-1831:1:` owns:
+v0 uses a monolithic class hierarchy where `TreeTime` extends `ClockTree` extends `TreeAnc` (4411 lines total across three files). `TreeAnc` in `packages/legacy/treetime/treetime/treeanc.py:50-1831` owns:
 
-- The Biopython tree object (`self.tree`, assigned in `treeanc.py:165:1:`)
-- A single GTR model (`self.gtr`, assigned in `treeanc.py:171:1:`)
-- Sequence data (`self.data`, a `SequenceData` instance, assigned in `treeanc.py:175-184:1:`)
-- All ancestral reconstruction methods: `_fitch_anc()` (`treeanc.py:575-637:1:`), `_ml_anc_marginal()` (`treeanc.py:762-812:1:`), `_ml_anc_joint()` (`treeanc.py:934-1080:1:`)
+- The Biopython tree object (`self.tree`, assigned in `treeanc.py:165`)
+- A single GTR model (`self.gtr`, assigned in `treeanc.py:171`)
+- Sequence data (`self.data`, a `SequenceData` instance, assigned in `treeanc.py:175-184`)
+- All ancestral reconstruction methods: `_fitch_anc()` (`treeanc.py:575-637`), `_ml_anc_marginal()` (`treeanc.py:762-812`), `_ml_anc_joint()` (`treeanc.py:934-1080`)
 - GTR inference (`infer_gtr()`)
-- Branch length optimization (`optimize_branch_lengths_joint()` in `treeanc.py:1176-1242:1:`)
+- Branch length optimization (`optimize_branch_lengths_joint()` in `treeanc.py:1176-1242`)
 
-`ClockTree` in `packages/legacy/treetime/treetime/clock_tree.py:11-1234:1:` adds:
+`ClockTree` in `packages/legacy/treetime/treetime/clock_tree.py:11-1234` adds:
 
-- Date handling (`_assign_dates()` in `clock_tree.py:109-166:1:`)
+- Date handling (`_assign_dates()` in `clock_tree.py:109-166`)
 - Node time distributions (`date_constraint`, `branch_length_interpolator`)
-- Molecular clock inference (`make_time_tree()` in `clock_tree.py:401-426:1:`)
-- Joint and marginal time tree optimization (`_ml_t_joint()` in `clock_tree.py:428-619:1:`, `_ml_t_marginal()` in `clock_tree.py:641-952:1:`)
+- Molecular clock inference (`make_time_tree()` in `clock_tree.py:401-426`)
+- Joint and marginal time tree optimization (`_ml_t_joint()` in `clock_tree.py:428-619`, `_ml_t_marginal()` in `clock_tree.py:641-952`)
 
-`TreeTime` in `packages/legacy/treetime/treetime/treetime.py:35-800:1:` adds:
+`TreeTime` in `packages/legacy/treetime/treetime/treetime.py:35-1219` adds:
 
 - Rerooting (`reroot()`)
 - Outlier detection (`clock_filter()`)
 - Polytomy resolution (`resolve_polytomies()`)
 - Relaxed clock models (`relaxed_clock()`)
-- The main `run()` orchestration in `treetime.py:83-450:1:`
+- The main `run()` and `_run()` orchestration in `treetime.py:57-456`
 
 ### Dynamic attribute storage
 
-v0 stores reconstruction state directly on Biopython `Clade` nodes via dynamic attribute assignment. Module-level monkey-patching in `treeanc.py:45-47:1:` adds properties to `Clade`:
+v0 stores reconstruction state directly on Biopython `Clade` nodes via dynamic attribute assignment. Module-level monkey-patching in `treeanc.py:45-47` adds properties to `Clade`:
 
 ```python
 Clade.sequence = property(lambda x: x.tt.sequence(x, as_string=False))
@@ -75,23 +75,23 @@ Clade.mutations = property(mutations)
 
 Internal nodes accumulate attributes during reconstruction that appear and disappear at different computation stages:
 
-- `_cseq` (compressed sequence) - assigned in `_fitch_anc()` at `treeanc.py:615-617:1:` and `_ml_anc_marginal()` at `treeanc.py:838:1:`
-- `marginal_profile` - computed in `preorder_traversal_marginal()` at `treeanc.py:910-917:1:`
-- `marginal_log_Lx`, `marginal_subtree_LH_prefactor` - set during `postorder_traversal_marginal()` at `treeanc.py:863-878:1:`, deleted in cleanup at `treeanc.py:804-809:1:`
-- `joint_Lx`, `joint_Cx`, `seq_idx` - set during `_ml_anc_joint()` at `treeanc.py:995-996:1:`, deleted in cleanup at `treeanc.py:1069-1077:1:`
-- `branch_state` - set by `add_branch_state()` at `treeanc.py:1163:1:`, conditionally deleted at `treeanc.py:891:1:` and `treeanc.py:962:1:`
-- `mask`, `count`, `dist2root`, `bad_branch` - set during tree preparation at `treeanc.py:484-492:1:`
+- `_cseq` (compressed sequence) - assigned in `_fitch_anc()` at `treeanc.py:615-617` and `total_LH_and_root_sequence()` at `treeanc.py:838`
+- `marginal_profile` - computed in `preorder_traversal_marginal()` at `treeanc.py:910-917`
+- `marginal_log_Lx`, `marginal_subtree_LH_prefactor` - set during `postorder_traversal_marginal()` at `treeanc.py:863-878`, deleted in cleanup at `treeanc.py:804-809`
+- `joint_Lx`, `joint_Cx`, `seq_idx` - set during `_ml_anc_joint()` at `treeanc.py:995-996`, `treeanc.py:1039` and `treeanc.py:1055`, deleted in cleanup at `treeanc.py:1069-1077`
+- `branch_state` - set by `add_branch_state()` at `treeanc.py:1163`, conditionally deleted at `treeanc.py:891` and `treeanc.py:962`
+- `mask`, `count`, `dist2root`, `bad_branch` - set during tree preparation at `treeanc.py:484-492`, `treeanc.py:411-413` and `treeanc.py:500-503`
 
 For clock tree inference, `ClockTree` adds temporal attributes:
 
-- `raw_date_constraint`, `date_constraint` - assigned in `_assign_dates()` at `clock_tree.py:128-144:1:` and `init_date_constraints()` at `clock_tree.py:382-399:1:`
-- `branch_length_interpolator` - created in `init_date_constraints()` at `clock_tree.py:360-370:1:`
-- `time_before_present`, `clock_length` - assigned during `_ml_t_joint()` at `clock_tree.py:533-536:1:` and `clock_tree.py:614-615:1:`
-- `joint_pos_Lx`, `joint_pos_Cx` - created during joint time tree optimization, deleted in cleanup at `clock_tree.py:449-451:1:`
-- `marginal_pos_Lx`, `marginal_pos_LH`, `subtree_distribution`, `msg_from_parent` - created during marginal time tree optimization, deleted in cleanup at `clock_tree.py:669-677:1:`
-- `numdate`, `date` - assigned by `convert_dates()` at `clock_tree.py:988-989:1:`
+- `raw_date_constraint`, `date_constraint` - assigned in `_assign_dates()` at `clock_tree.py:128-144` and `init_date_constraints()` at `clock_tree.py:382-399`
+- `branch_length_interpolator` - created in `init_date_constraints()` at `clock_tree.py:360-370`
+- `time_before_present`, `clock_length` - assigned during `_ml_t_joint()` at `clock_tree.py:533-536` and `clock_tree.py:614-615`
+- `joint_pos_Lx`, `joint_pos_Cx` - created during joint time tree optimization, deleted in cleanup at `clock_tree.py:449-451`
+- `marginal_pos_Lx`, `subtree_distribution`, `msg_from_parent` - created during marginal time tree optimization, deleted in cleanup at `clock_tree.py:669-677`. Cleanup retains `marginal_pos_LH`
+- `numdate`, `date` - assigned by `convert_dates()` at `clock_tree.py:988-989`
 
-Whether an attribute exists depends on which methods have run, with no static guarantee of presence. The code uses `hasattr()` checks (e.g., `clock_tree.py:348:1:`, `clock_tree.py:350:1:`, `clock_tree.py:1003:1:`) and `__delattr__` (e.g., `treeanc.py:353:1:`) to manage this dynamic state.
+Whether an attribute exists depends on which methods have run, with no static guarantee of presence. The code uses `hasattr()` checks (e.g., `clock_tree.py:348`, `clock_tree.py:350`, `clock_tree.py:1003`) and `__delattr__` (e.g., `treeanc.py:353`) to manage this dynamic state.
 
 ### Single data type limitation
 
@@ -99,7 +99,7 @@ The class handles one alignment at a time. There is no mechanism for operating o
 
 ## What v1 does
 
-v1 separates tree structure from per-partition reconstruction state. `struct Graph` in `packages/treetime-graph/src/graph.rs` stores the topology, branch lengths are maps keyed by `GraphEdgeKey`, and partition structs store reconstruction state in `BTreeMap` collections keyed by node and edge keys. Each partition holds:
+v1 separates tree structure from per-partition reconstruction state. `struct Graph` in `packages/treetime-graph/src/graph.rs` stores the topology, branch lengths are maps keyed by `GraphEdgeKey`, and partition structs store reconstruction state in `NodeMap` and `EdgeMap` collections keyed by node and edge keys. Each partition holds:
 
 - The observations of its sites at the nodes and edges
 - Its alphabet and its number of sites
@@ -109,22 +109,22 @@ v1 separates tree structure from per-partition reconstruction state. `struct Gra
 
 The partition types in `packages/treetime/src/partition/` follow the reconstruction pipeline:
 
-- `struct PartitionFitch` ([packages/treetime/src/partition/fitch/partition.rs#L17](../../packages/treetime/src/partition/fitch/partition.rs#L17)): Fitch parsimony state of one sequence partition. Its conversions produce the marginal partitions
-- `struct PartitionMarginalDense` ([packages/treetime/src/partition/marginal/dense/partition.rs#L31](../../packages/treetime/src/partition/marginal/dense/partition.rs#L31)): leaf observations at all sites
-- `struct PartitionMarginalSparse` ([packages/treetime/src/partition/marginal/sparse/partition.rs#L28](../../packages/treetime/src/partition/marginal/sparse/partition.rs#L28)): the root sequence and the observations at variable sites, and the total length of the run for the branch-length floor
-- `struct PartitionMarginalDiscrete` ([packages/treetime/src/partition/marginal/discrete/partition.rs#L14](../../packages/treetime/src/partition/marginal/discrete/partition.rs#L14)): the non-char partition of one discrete trait (mugration). Its states are a `struct StateAlphabet` of names ([packages/treetime/src/alphabet/state_alphabet.rs#L10](../../packages/treetime/src/alphabet/state_alphabet.rs#L10)), not ASCII characters, and each leaf holds a `StateObservation` (a state index or unknown) as a one-site profile. After the final marginal update, it reads one `struct StatePosterior` (most likely state, profile, entropy) per node. It reaches the shared marginal fit `fn fit_marginal()` ([packages/treetime/src/ancestral/plan.rs#L292-L309](../../packages/treetime/src/ancestral/plan.rs#L292-L309)) directly and has no variant in `enum MarginalReconstruction` or `enum PartitionSet`
+- `struct PartitionFitch` ([packages/treetime/src/partition/fitch/partition.rs#L14](../../packages/treetime/src/partition/fitch/partition.rs#L14)): Fitch parsimony state of one sequence partition. Its conversions produce the marginal partitions
+- `struct PartitionMarginalDense` ([packages/treetime/src/partition/marginal/dense/partition.rs#L34](../../packages/treetime/src/partition/marginal/dense/partition.rs#L34)): leaf observations at all sites
+- `struct PartitionMarginalSparse` ([packages/treetime/src/partition/marginal/sparse/partition.rs#L29](../../packages/treetime/src/partition/marginal/sparse/partition.rs#L29)): the root sequence and the observations at variable sites, and the total length of the run for the branch-length floor
+- `struct PartitionMarginalDiscrete` ([packages/treetime/src/partition/marginal/discrete/partition.rs#L14](../../packages/treetime/src/partition/marginal/discrete/partition.rs#L14)): the non-char partition of one discrete trait (mugration). Its states are a `struct StateAlphabet` of names ([packages/treetime/src/alphabet/state_alphabet.rs#L10](../../packages/treetime/src/alphabet/state_alphabet.rs#L10)), not ASCII characters, and each leaf holds a `StateObservation` (a state index or unknown) as a one-site profile. After the final marginal update, it reads one `struct StatePosterior` (most likely state, profile, entropy) per node. It reaches the shared marginal fit `fn refine_gtr()` ([packages/treetime/src/mugration/pipeline.rs#L132-L137](../../packages/treetime/src/mugration/pipeline.rs#L132-L137)) directly and has no variant in `enum MarginalReconstruction` or `enum PartitionSet`
 
-`struct DenseReconstruction` and `struct SparseReconstruction` ([packages/treetime/src/partition/marginal/reconstruction.rs#L287-L464](../../packages/treetime/src/partition/marginal/reconstruction.rs#L287-L464)) join a sequence partition with its GTR model, its node states, and its edge messages. `enum MarginalReconstruction` holds one of the two for a single partition, and `enum ReconstructionRef` borrows one of them for the operations that both representations have, for example the log-likelihood, the edge substitutions, the edge indels, and the branch-length contributions.
+`struct DenseReconstruction` and `struct SparseReconstruction` ([packages/treetime/src/partition/marginal/reconstruction.rs#L382-L388](../../packages/treetime/src/partition/marginal/reconstruction.rs#L382-L388), [#L612-L618](../../packages/treetime/src/partition/marginal/reconstruction.rs#L612-L618)) join a sequence partition with its GTR model, its node states, and its edge messages. `enum MarginalReconstruction` holds one of the two for a single partition, and `enum ReconstructionRef` borrows one of them for the operations that both representations have, for example the log-likelihood, the edge substitutions, the edge indels, and the branch-length contributions.
 
 The per-node and per-edge state structs are in `packages/treetime/src/partition/storage/`: `dense.rs` (`DenseNodeState`, `DenseSeqDistribution`, edge messages), `sparse.rs` (`SparseNodeObs`, `SparseNodeState`, `SparseEdgeObs`, `SparseSeqDistribution` with the profiles of the variable sites and per-character profiles of the fixed sites). The discrete partition stores its node states in `DenseNodeState`.
 
 ### Marginal passes
 
-`trait MarginalPasses` ([packages/treetime/src/partition/marginal/shared/update.rs#L10](../../packages/treetime/src/partition/marginal/shared/update.rs#L10)) defines the backward pass and the forward pass, with associated types for the node states and the messages of each representation. `PartitionMarginalSparse` implements it directly. The dense and discrete partitions implement it through `trait IndexedPartition` ([packages/treetime/src/partition/marginal/shared/pass.rs#L405](../../packages/treetime/src/partition/marginal/shared/pass.rs#L405)), because both store a profile matrix per node; through it they also implement `trait TransitionCounts` ([packages/treetime/src/partition/marginal/shared/update.rs#L75](../../packages/treetime/src/partition/marginal/shared/update.rs#L75)), the expected transition counts of GTR refinement. The rate step (`fn optimize_gtr_rate()` in `packages/treetime/src/gtr/refinement.rs`) takes any `P: MarginalPasses`, and GTR refinement (`fn refine_gtr()`, used by mugration) any `P: TransitionCounts`, so the compiler resolves each call to one representation.
+`trait MarginalPasses` ([packages/treetime/src/partition/marginal/shared/update.rs#L12](../../packages/treetime/src/partition/marginal/shared/update.rs#L12)) defines the backward pass and the forward pass, with associated types for the node states and the messages of each representation. `PartitionMarginalSparse` implements it directly. The dense and discrete partitions implement it through `trait IndexedPartition` ([packages/treetime/src/partition/marginal/shared/pass.rs#L505](../../packages/treetime/src/partition/marginal/shared/pass.rs#L505)), because both store a profile matrix per node; through it they also implement `trait TransitionCounts` ([packages/treetime/src/partition/marginal/shared/update.rs#L79](../../packages/treetime/src/partition/marginal/shared/update.rs#L79)), the expected transition counts of GTR refinement. The rate step (`fn rate_step()` in `packages/treetime/src/gtr/refinement.rs`) takes any `P: MarginalPasses`, and GTR refinement (`fn refine_gtr()`, used by mugration) any `P: TransitionCounts`, so the compiler resolves each call to one representation.
 
 ### Multi-partition operation
 
-`enum PartitionSet` ([packages/treetime/src/partition/set.rs#L49-L52](../../packages/treetime/src/partition/set.rs#L49-L52)) holds the sequence partitions of a run in the order of the `--alignment` files:
+`enum PartitionSet` ([packages/treetime/src/partition/set.rs#L95-L98](../../packages/treetime/src/partition/set.rs#L95-L98)) holds the sequence partitions of a run in the order of the `--alignment` files:
 
 ```rust
 pub enum PartitionSet {
@@ -133,23 +133,23 @@ pub enum PartitionSet {
 }
 ```
 
-All partitions of a set use one representation, and construction rejects a mix. `fn build_partition_set()` ([packages/treetime/src/partition/set.rs#L19-L46](../../packages/treetime/src/partition/set.rs#L19-L46)) builds one reconstruction per file with `fn build_marginal_partition()` and gives every partition the total length of the set. The set owns the operations over all partitions: the marginal update returns the updated set and the summed log-likelihood, and the set sums the edge substitution counts, reconciles all partitions after a reroot or a topology change, and reads, sets, and estimates the relative rates. Optimize and timetree pass one set through their loops, so each loop step updates every partition with the same branch lengths. Ancestral reconstructs each file as its own `MarginalReconstruction`, because its partitions share no estimated parameters. [kb/decisions/multi-alignment-partitions.md](multi-alignment-partitions.md) records the rules for several files.
+All partitions of a set use one representation, and construction rejects a mix. `fn build_partition_set()` ([packages/treetime/src/partition/set.rs#L28-L92](../../packages/treetime/src/partition/set.rs#L28-L92)) builds one reconstruction per site partition with `fn build_marginal_partitions()` and gives every partition the total length of the set. The set owns the operations over all partitions: the marginal update returns the updated set and the summed log-likelihood, and the set sums the edge substitution counts, reconciles all partitions after a reroot or a topology change, and reads, sets, and estimates the relative rates. Optimize and timetree pass one set through their loops, so each loop step updates every partition with the same branch lengths. Ancestral builds one `MarginalReconstruction` per partition and passes the share groups to the same builder. [kb/decisions/multi-alignment-partitions.md](multi-alignment-partitions.md) records the rules for several files.
 
 ## Why v1 changes this
 
 **Separation of concerns.** v0's `TreeAnc` mixes tree topology management, sequence data storage, multiple reconstruction algorithms, GTR inference, and branch length optimization in a single 1800-line class. Each concern cannot be tested, replaced, or extended independently. v1 separates: `Graph` owns topology; partition structs own reconstruction state; the partition set owns the operations over all partitions.
 
-**Type safety.** v0 relies on dynamic attributes (`hasattr` checks at `clock_tree.py:348:1:`, `__delattr__` at `treeanc.py:353:1:`, monkey-patched properties at `treeanc.py:45-47:1:`). Whether `node.marginal_profile` exists depends on which method ran last. v1's partition structs make all data statically typed, and a reconstruction holds its node states and edge messages as fields, so the compiler enforces their presence.
+**Type safety.** v0 relies on dynamic attributes (`hasattr` checks at `clock_tree.py:348`, `__delattr__` at `treeanc.py:353`, monkey-patched properties at `treeanc.py:45-47`). Whether `node.marginal_profile` exists depends on which method ran last. v1's partition structs make all data statically typed, and a reconstruction holds its node states and edge messages as fields, so the compiler enforces their presence.
 
 **Multi-partition support.** v0 processes one alignment at a time with a single GTR model. v1 attaches several partitions to the same tree, each with its own alphabet, GTR model, and reconstruction state, which enables joint analysis of heterogeneous data, for example genome segments or genes with different substitution models.
 
-**Dense/sparse interchangeability.** The dense and sparse representations implement the same `trait MarginalPasses`, and `enum PartitionSet` and `enum ReconstructionRef` dispatch the operations that commands use. Commands work with either representation without conditional logic. Dense stores full probability matrices; sparse stores only variable positions. The choice is made at partition construction time, once per run.
+**Dense/sparse interchangeability.** The dense and sparse representations implement the same `trait MarginalPasses`, and `enum PartitionSet` and `enum ReconstructionRef` dispatch the operations that commands use. Dense stores full probability matrices; sparse stores variable positions and shared profiles for fixed sites. The choice is made at partition construction time, once per run.
 
-**Memory layout.** v0 scatters reconstruction data across Biopython node objects as Python attributes with arbitrary lifetimes. v1 stores partition data in `BTreeMap` collections separate from the graph nodes, and each marginal update returns new state instead of changing shared state in place.
+**Memory layout.** v0 scatters reconstruction data across Biopython node objects as Python attributes with arbitrary lifetimes. v1 stores partition data in `NodeMap` and `EdgeMap` collections separate from the graph nodes, and each marginal update returns new state instead of changing shared state in place.
 
 ## Practical impact
 
-- The partition system is an internal architectural change. Single-file runs have no user-facing behavioral difference from it
+- A single alignment can have several site partitions
 - Several alignment files give several partitions on one tree ([kb/decisions/multi-alignment-partitions.md](multi-alignment-partitions.md))
-- Adding a new reconstruction method requires a new partition struct that implements `trait MarginalPasses`, without changes to the existing partition types or the graph structure
-- Dense and sparse modes are selected at partition construction time and dispatched through `enum PartitionSet` and `enum ReconstructionRef`, transparent to command implementations
+- Adding a new representation for the marginal passes requires a new partition struct that implements `trait MarginalPasses`, without changes to the existing partition types or the graph structure
+- Dense and sparse modes are selected at partition construction time and dispatched through `enum PartitionSet` and `enum ReconstructionRef`

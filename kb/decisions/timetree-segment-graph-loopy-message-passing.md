@@ -1,9 +1,9 @@
 # Timetree on segment graphs uses loopy message passing, with the subtree alone sent to each parent by default
 
-A reassortant node of a segment graph has several parents, so the time graph has undirected cycles, and the two passes of the tree no longer give exact marginals. v1 keeps the passes node-local, as loopy belief propagation (<a id="cite-1"></a>[Koller and Friedman 2009](https://mitpress.mit.edu/9780262013192/probabilistic-graphical-models/) [[1](#ref-1)]):
+A reassortant node of a segment graph has several parents. The time graph can have undirected cycles, where the two passes of the tree need not give exact marginals. v1 keeps the passes node-local, as loopy belief propagation (<a id="cite-1"></a>[Koller and Friedman 2009](https://mitpress.mit.edu/9780262013192/probabilistic-graphical-models/) [[1](#ref-1)]):
 
 - **Backward**: a node with several parents sends each parent its subtree distribution convolved across the edge. With `--cross-parent-messages` it multiplies in the downward messages that the other parents sent in the previous sweep
-- **Forward**: a node multiplies its subtree distribution with the downward message of each parent, and its committed time is at least the latest committed time of its parents
+- **Forward**: a node multiplies its subtree distribution with the downward message of each parent, and, unless it has an exact date, its committed time is at least the latest committed time of its parents
 - **Sweeps**: backward and forward passes repeat until the largest change of a likely node time is at most 10^-4 of the date span, at most 20 sweeps. Without cross-parent messages one sweep is final, because the backward pass then reads nothing from the previous sweep
 
 All segments share one clock rate, given with `--clock-rate` ([kb/issues/M-timetree-segment-graphs-fixed-clock-only.md](../issues/M-timetree-segment-graphs-fixed-clock-only.md)).
@@ -21,14 +21,14 @@ Maximum CDF error against the exact posterior on a grid ([`packages/treetime/src
 | polytree (no cycle)    | about 10^-4, exact after two sweeps | more than 4 times larger at a parent |
 | one cycle              | 0.003 to 0.005             | 0.05 to 0.08            |
 
-On simulated segment graphs and on the H3N2 graph the two variants agree ([kb/reports/2026-11-15-segment-validation-timetree.md](../reports/2026-11-15-segment-validation-timetree.md)):
+On simulated segment graphs and on the H3N2 graph the two variants gave similar dates:
 
 - **Simulated collapsed segment trees**: RMSE within 0.01 years of each other; the 90% regions cover 85 to 91% of the true dates, at nodes with one parent and with several parents alike
 - **H3N2, 4 segments, 2839 nodes**: the dates differ by less than 0.09 years at 99% of nodes; 19 s without cross-parent messages, 43 s with them, where one refinement round reached the limit of 20 sweeps
 
 ## Why the subtree alone is the default
 
-- **No measured gain**: the cross-parent messages change no date by a measurable amount on the simulated graphs or on H3N2
+- **No measured gain**: the cross-parent messages gave no measurable improvement in date RMSE on the simulated graphs
 - **Cost**: they need up to 20 sweeps per refinement round in place of one
 - **Known error**: without them, an ancestor above a cycle receives the evidence of the subtree below the cycle once along each parent path, which gives the larger CDF error on small cycles
 

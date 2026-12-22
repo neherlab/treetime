@@ -38,22 +38,15 @@ start, not to be exact.
 
 ## Scope
 
-The floor applies to the clock fits before the refinement loop, which run on substitution lengths, where no search for
-a root with a positive slope chose the root:
+The floor applies to these clock fits before the refinement loop:
 
 - the first clock fit, for every root method (`fn estimate_initial_clock()`)
 - the two pre-loop refits, before and after the clock filter (`fn reroot()` of `pre_loop.rs`), of the date-free root
-  methods (`min-dev`, `midpoint`, `--outgroup`) and of `oldest`. These refits replace the first fit before any step
-  reads it, so the floor of the first fit alone decides nothing for these methods. Their roots come from the shape of
-  the tree or from the oldest tip, as with `--keep-root`, where the floor fires in the validation below. On these
-  refits a slope at or below zero also falls back to the Gaussian rate; `oldest` stopped the run there before. The
-  validation below covers `--keep-root` and `least-squares` only (`validation/run.py`); on these root methods the floor
-  is not validated against a known truth
+  methods (`min-dev`, `midpoint`, `--outgroup`) and of `oldest`. These refits replace the first fit. The validation below covers `--keep-root` and `least-squares` only (`validation/run.py`), so it does not check the floor against known truth for these refits
 
 The `least-squares` refits keep the regression rate and stop the run on a slope at or below zero: their root search
 keeps only roots with a positive slope, unless `--allow-negative-rate`, and the floor fired in no `--reroot` run of the
-validation below. Inside the refinement loop the regression runs on clock lengths (time times the current rate), so the
-floor would follow the current rate; the in-loop refits keep the threshold of zero.
+validation below. Inside the refinement loop, `fn update_clock_model()` in `packages/treetime/src/timetree/round.rs` uses the ML or input branch lengths and a threshold of zero for an estimated slope.
 
 The warning of a fallback and the error when the Gaussian timetree gives no rate either name the fit: `Clock
 regression`, the pre-loop step as the run log names it (for example `Clock refit on the root of the date-free method

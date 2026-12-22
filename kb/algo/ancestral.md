@@ -4,32 +4,32 @@
 
 Maximum parsimony (<a id="cite-1"></a>[Fitch 1971](https://doi.org/10.2307/2412116) [[1](#ref-1)]) reconstructs ancestral character states by minimizing the total number of state changes on the tree. The method makes no assumptions about branch lengths or substitution rates, treating all state transitions as equally costly. It remains widely used for seeding ML optimization with initial ancestral assignments due to its speed, and for compression of sequence data to variable-position-only representations.
 
-v1: `fn fitch_backward()`, `fn fitch_forward()`, and `fn fitch_cleanup()` in [`packages/treetime/src/partition/fitch/passes.rs#L90-L305`](../../packages/treetime/src/partition/fitch/passes.rs#L90-L305), driven per partition by [`packages/treetime/src/ancestral/plan.rs`](../../packages/treetime/src/ancestral/plan.rs).
+v1: `fn fitch_backward()`, `fn fitch_forward()`, and `fn fitch_cleanup()` in [`packages/treetime/src/partition/fitch/passes.rs#L111-L377`](../../packages/treetime/src/partition/fitch/passes.rs#L111-L377), driven per partition by [`packages/treetime/src/ancestral/plan.rs`](../../packages/treetime/src/ancestral/plan.rs).
 v0: [`packages/legacy/treetime/treetime/treeanc.py#L575-L686`](../../packages/legacy/treetime/treetime/treeanc.py#L575-L686).
 
 ### Algorithm
 
 Two-pass dynamic programming on a rooted tree:
 
-**Backward pass** (postorder, leaves to root): For each internal node, compute the set of possible states S from its children's state sets. If the children's sets intersect, S = intersection (no change needed). If they do not, S = union (at least one change occurred on the branches leading to this node). Each union operation increments the parsimony score by one.
+**Backward pass** (postorder, leaves to root): For each internal node, compute the set of possible states S from its children's state sets. If the children's sets intersect, S = intersection (no change needed). If they do not, S = union (at least one change occurred on the branches leading to this node). On a binary tree each union operation increments the parsimony score by one. On a node with three or more children v1 takes the states that the largest number of children hold instead of the union ([kb/decisions/ancestral-fitch-plurality-on-multifurcations.md](../decisions/ancestral-fitch-plurality-on-multifurcations.md)). v1 computes no parsimony score.
 
 **Forward pass** (preorder, root to leaves): Assign definite states top-down. At the root, pick one state from S_root. For each descendant, assign the parent's state if it appears in the child's state set; otherwise pick from the child's set.
 
 ### v1 extensions
 
-- Sparse representation: only variable positions (positions that differ from the reference) are stored and processed. Invariant positions carry no phylogenetic signal for parsimony and can be skipped.
-- Indel handling: insertions and deletions are tracked alongside substitutions, with majority rule for gap vs non-gap resolution at internal nodes.
+- Fitch stores state sets at variable positions and uses a full sequence per node during the passes. The sparse marginal partition retains the root sequence and edge edits (see [Sparse node data model](#sparse-node-data-model)).
+- Indel handling: insertions and deletions are tracked alongside substitutions. A range where the children disagree about a gap stays variable; the forward pass gives it the state of the parent, and the root keeps its sequence there ([kb/decisions/ancestral-root-variable-indel-resolution.md](../decisions/ancestral-root-variable-indel-resolution.md)).
 - `BitSet128` state sets: character state sets are represented as 128-bit bitmasks, enabling O(1) intersection and union via hardware AND/OR instructions.
-- Parallel BFS traversal: nodes at the same tree depth are processed in parallel using Rayon.
+- Parallel traversal: Rayon runs nodes as their dependencies become available.
 - Graphs of segment trees: each partition carries an `Inheritance` (`PartitionFitch::inheritance`), either all edges (a tree, the default) or one segment of the graph's edge scopes ([kb/algo/graph.md](graph.md#edge-scopes)). The passes still scan the whole graph. A node that does not hold the segment returns no output; an internal node combines only the children whose edges carry the segment, takes its message from the one parent edge that carries it, and is a root of the segment when no parent edge does, so a segment may have several roots. `require_one_parent()` replaces the tree check: at most one carrying parent per node, any number of roots. Edges that carry only part of a segment (crossover ranges) are rejected until the passes select parents per site. On the toy reassortment graph each segment gives the same sequences, mutations, and root sequence as a run on its own tree (`test_pipeline_segment_graph.rs`)
 
 ### v0 differences
 
-v1 uses deterministic `get_one()` (`#get_one`) for root state selection when the root state set has multiple elements. v0 uses random selection (`np.random.choice`). See [intentional change](../decisions/ancestral-fitch-deterministic-root-state.md).
+v1 selects the first canonical state in the order of the alphabet (`fn choose_state()` in [`packages/treetime/src/partition/fitch/sub.rs`](../../packages/treetime/src/partition/fitch/sub.rs)) when the root state set has multiple elements. v0 selects a random one (`self.rng.integers`). See [intentional change](../decisions/ancestral-fitch-deterministic-root-state.md). On multifurcations the state sets differ from v0 as well (see [Algorithm](#algorithm)).
 
 ### Key functions
 
-- `fitch_backward()` (`#fitch_backward`) and `FitchBackwardPass::node()` (`#FitchBackwardPass::node`): postorder pass computing state sets and parsimony score
+- `fitch_backward()` (`#fitch_backward`) and `FitchBackwardPass::node()` (`#FitchBackwardPass::node`): postorder pass computing state sets
 - `fitch_forward()` (`#fitch_forward`) and `fitch_forward_node()` (`#fitch_forward_node`): preorder pass resolving ambiguities
 
 ### References
@@ -56,13 +56,16 @@ The backward pass (leaf-to-root) computes partial likelihoods. The forward pass 
 
 On a graph of segment trees the dense, discrete, and sparse passes read the partition's `Inheritance` as Fitch does ([v1 extensions](#v1-extensions)): nodes outside the segment return no output, messages travel only along carrying edges, the root step applies at every root of the segment, and the log-likelihood sums over those roots. The sparse representation keeps its sequences relative to one root sequence, so a sparse partition needs a segment with one root. On the H3N2 TreeKnit data (four segments, leaves with up to four parents) each segment's marginal sequences, dense and sparse, equal a run on its own tree with the branch lengths of the merged graph; with each tree's own lengths they differ at a few sites, because a shared edge takes the mean length of its segments ([kb/algo/graph.md](graph.md#merging-trees-by-name)).
 
-Both passes run on the graph scans of [`packages/treetime-graph/src/schedule_scan.rs`](../../packages/treetime-graph/src/schedule_scan.rs): the backward pass on `GraphSchedule::scan_up`, the forward pass on `GraphSchedule::scan_down`, after `require_tree()` checks that the graph is a tree. Each scan takes the per-node inputs by value, gives each node step only its own input and the messages of its children (up) or its parent (down), and returns the per-node outputs. A node runs as soon as its dependencies complete rather than at a per-level barrier, and children are combined in edge order, so results do not depend on the thread count.
+> [!IMPORTANT]
+> **Investigation required.** Check the reported H3N2 segment comparison and the `mpox/clade-ii/2000` memory figures against runs of the current implementation.
+
+Both passes run on the graph scans of [`packages/treetime-graph/src/schedule_scan.rs`](../../packages/treetime-graph/src/schedule_scan.rs): the backward pass on `GraphSchedule::scan_up`, the forward pass on `GraphSchedule::scan_down`, after `Inheritance::require_one_parent()` checks that every node has at most one parent edge that carries the partition. Each scan takes the per-node inputs by value, gives each node step only its own input and the messages of its children (up) or its parent (down), and returns the per-node outputs. A node runs as soon as its dependencies complete rather than at a per-level barrier, and children are combined in edge order, so results do not depend on the thread count.
 
 ### v1 implementations
 
-**Dense** (all positions): `fn indexed_backward()` and `fn indexed_forward()` in [`packages/treetime/src/partition/marginal/shared/pass.rs`](../../packages/treetime/src/partition/marginal/shared/pass.rs) (shared with discrete partitions), partition in [`packages/treetime/src/partition/marginal/dense/partition.rs`](../../packages/treetime/src/partition/marginal/dense/partition.rs). Stores full probability vectors at every alignment position. Used when the full profile is needed (e.g., GTR inference from data).
+**Dense** (all positions): `fn indexed_backward()` and `fn indexed_forward()` in [`packages/treetime/src/partition/marginal/shared/pass.rs`](../../packages/treetime/src/partition/marginal/shared/pass.rs) (shared with discrete partitions), partition in [`packages/treetime/src/partition/marginal/dense/partition.rs`](../../packages/treetime/src/partition/marginal/dense/partition.rs). Stores full probability vectors at every alignment position. Selected with `--representation dense`.
 
-**Sparse** (locally shared profiles and explicit exceptions): [`packages/treetime/src/partition/marginal/sparse/`](../../packages/treetime/src/partition/marginal/sparse/) (`backward.rs`, `forward.rs`, `message.rs`). Stores explicit profiles only at positions that vary near each node; see [Sparse marginal design](#sparse-marginal-design). Much faster for conserved alignments where >90% of positions are invariant.
+**Sparse** (locally shared profiles and explicit exceptions): [`packages/treetime/src/partition/marginal/sparse/`](../../packages/treetime/src/partition/marginal/sparse/) (`backward.rs`, `forward.rs`, `message.rs`). Stores explicit profiles only at positions that vary near each node; see [Sparse marginal design](#sparse-marginal-design). The default representation (`--representation auto` selects it for every input).
 
 v0: [`packages/legacy/treetime/treetime/treeanc.py#L762-L927`](../../packages/legacy/treetime/treetime/treeanc.py#L762-L927).
 
@@ -70,7 +73,7 @@ v0: [`packages/legacy/treetime/treetime/treeanc.py#L762-L927`](../../packages/le
 
 The [dense and sparse representation decision](../decisions/sequence-representation-dense-sparse.md) explains the distinction between the parsimony reference, probabilistic messages and resolved output. Its [four-tip example](../decisions/sequence-representation-dense-sparse.md#local-variation-on-a-small-tree) shows why a column can be explicit in one message and implicit in another.
 
-Each sparse node has observations (`struct SparseNodeObs`) and a pass state (`struct SparseNodeState`), both in [`packages/treetime/src/partition/storage/sparse.rs`](../../packages/treetime/src/partition/storage/sparse.rs):
+Each sparse node has observations (`struct SparseNodeObs`) and a pass state (`struct SparseNodeState`), both in [`packages/treetime/src/partition/storage/sparse.rs`](../../packages/treetime/src/partition/storage/sparse.rs).
 
 The partition owns the parsimony encoding. It stores the root sequence once, edge substitutions and indels, and node observations (composition, ambiguous states, gaps and unknown ranges). A reference nucleotide indexes a profile. Changing the reference and compensating on incident edges preserves the observations and must preserve the likelihood to folding accuracy. Inference reads this encoding without changing it.
 
@@ -131,13 +134,13 @@ The [missing-data tests](../../packages/treetime/src/partition/marginal/sparse/_
 
 ### v0 differences
 
-v1 backward pass uses log-space arithmetic with logsumexp normalization (dense `normalize_from_log()`, sparse `softmax_with_log_norm_inplace()` in `combine_messages()`). v1 forward pass uses plain probability space (division). v0 uses neg-log space throughout. v1 dense uses deterministic `argmax_first()` (`#argmax_first`) for sequence extraction (leftmost state wins ties); v0 uses `np.argmax()` which has undefined tie-breaking.
+v1 backward pass uses log-space arithmetic with logsumexp normalization (dense `normalize_sites_from_log()`, sparse `softmax_with_log_norm_inplace()` in `combine_scaled()`), as v0 does. The v1 forward pass divides out the child message in probability space; v0 subtracts its logarithm. Both representations call the first state within `1e-10` of the largest probability (`fn most_likely_state()`, [kb/decisions/posterior-most-likely-state-tie-rule.md](../decisions/posterior-most-likely-state-tie-rule.md)); v0 takes the first exact maximum (`np.argmax()`).
 
 ### Key functions
 
 - `SparseBackwardPass::node()` (`#SparseBackwardPass::node`, sparse) and `IndexedBackwardPass::node()` (`#IndexedBackwardPass::node`, dense): compute partial likelihoods via GTR matrix multiplication
 - `SparseForwardPass::edge()` (`#SparseForwardPass::edge`, sparse) and `IndexedForwardPass::node()` (`#IndexedForwardPass::node`, dense): compute outgroup messages via cavity/division
-- `combine_messages()` (`#combine_messages`): combines child messages in log-space via logsumexp normalization
+- `combine_messages()` (`#combine_messages`): combines child messages in log-space via logsumexp normalization; `combine_scaled()` does the work and can keep the result in log scale
 - `propagate_raw()` (`#propagate_raw`): GTR matrix-vector product `P(t) * profile`
 
 ### Complexity
@@ -174,7 +177,7 @@ See [unimplemented](unimplemented.md#joint-ml) for full v0 algorithm details.
 
 The `ancestral` and `timetree` commands write the substitutions between the emitted parent and child sequences of every edge, together with the edge's indels. The `optimize` command writes the substitutions of the marginal reconstruction engine instead ([kb/issues/M-optimize-mutations-not-derived-from-emitted-sequences.md](../issues/M-optimize-mutations-not-derived-from-emitted-sequences.md)), and the `prune` command writes the Fitch substitutions of its partition.
 
-v1: `MarginalReconstruction::stream_sequences()` in [`packages/treetime/src/partition/marginal/reconstruction.rs`](../../packages/treetime/src/partition/marginal/reconstruction.rs), called by `AncestralPartition::stream_sequences()` in [`packages/treetime/src/ancestral/partition.rs`](../../packages/treetime/src/ancestral/partition.rs) and by `fn reconstruct_final_sequences()` in [`packages/treetime/src/timetree/pipeline.rs`](../../packages/treetime/src/timetree/pipeline.rs).
+v1: `MarginalReconstruction::stream_sequences()` in [`packages/treetime/src/partition/marginal/reconstruction.rs`](../../packages/treetime/src/partition/marginal/reconstruction.rs), called by `AncestralPartition::stream_sequences()` in [`packages/treetime/src/ancestral/partition.rs`](../../packages/treetime/src/ancestral/partition.rs) and, through `fn stream_alignment_sequences()`, by the final step of [`packages/treetime/src/timetree/pipeline.rs`](../../packages/treetime/src/timetree/pipeline.rs).
 
 ### Rule
 
@@ -217,13 +220,13 @@ The property test `test_prop_sparse_edge_mutations_match_full_sequence_compariso
 | File                                                                                                                                                                                                                                                                     | Algorithms                                                                       |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
 | [`packages/treetime/src/partition/fitch/passes.rs`](../../packages/treetime/src/partition/fitch/passes.rs)                                                                                                                                                               | Fitch parsimony (backward, forward, cleanup)                                     |
-| [`packages/treetime/src/ancestral/plan.rs`](../../packages/treetime/src/ancestral/plan.rs)                                                                                                                                                                             | Fitch reconstruction over all partitions                                         |
-| [`packages/treetime/src/ancestral/pipeline.rs`](../../packages/treetime/src/ancestral/pipeline.rs)                                                                                                                                                                       | Ancestral pipeline, method dispatch                                              |
+| [`packages/treetime/src/ancestral/plan.rs`](../../packages/treetime/src/ancestral/plan.rs)                                                                                                                                                                             | Method dispatch (`resolve_plan()`), Fitch and marginal reconstruction of all partitions |
+| [`packages/treetime/src/ancestral/pipeline.rs`](../../packages/treetime/src/ancestral/pipeline.rs)                                                                                                                                                                       | Ancestral pipeline, results per alignment                                         |
 | [`packages/app-commands/src/commands/ancestral/run.rs`](../../packages/app-commands/src/commands/ancestral/run.rs)                                                                                                                                                       | Ancestral command entry point                                                    |
 | [`packages/treetime/src/partition/marginal/shared/pass.rs`](../../packages/treetime/src/partition/marginal/shared/pass.rs)                                                                                                                                               | Dense and discrete marginal passes (Felsenstein pruning)                         |
 | [`packages/treetime/src/partition/marginal/sparse/backward.rs`](../../packages/treetime/src/partition/marginal/sparse/backward.rs)                                                                                                                                       | Sparse marginal backward pass                                                    |
 | [`packages/treetime/src/partition/marginal/sparse/forward.rs`](../../packages/treetime/src/partition/marginal/sparse/forward.rs)                                                                                                                                         | Sparse marginal forward pass                                                     |
-| [`packages/treetime/src/partition/marginal/sparse/sequences.rs`](../../packages/treetime/src/partition/marginal/sparse/sequences.rs)                                                                                                                                     | Node sequences before the sparse backward pass                                   |
+| [`packages/treetime/src/partition/marginal/sparse/sequences.rs`](../../packages/treetime/src/partition/marginal/sparse/sequences.rs)                                                                                                                                     | Node sequences rebuilt from the root and the edge events (`fitch_sequence()`)     |
 | [`packages/treetime-graph/src/schedule_scan.rs`](../../packages/treetime-graph/src/schedule_scan.rs)                                                                                                                                                                     | Parallel graph scans that run the Fitch and marginal passes                      |
 | [`packages/treetime/src/partition/marginal/sparse/message.rs`](../../packages/treetime/src/partition/marginal/sparse/message.rs)                                                                                                                                         | `combine_messages()` (`#combine_messages`), `propagate_raw()` (`#propagate_raw`) |
 | [`packages/treetime/src/seq/mutation.rs`](../../packages/treetime/src/seq/mutation.rs)                                                                                                                                                                                   | Branch mutations by full sequence comparison (`stream_sequence_mutations()`)     |

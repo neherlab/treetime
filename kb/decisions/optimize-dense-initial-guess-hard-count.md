@@ -1,47 +1,47 @@
 # Dense initial branch length guess uses hard substitution count
 
-v1 computes the dense initial branch length estimate as a hard substitution count divided by effective alignment length. v0 computes a soft Hamming distance using full marginal profiles evaluated at the child node. The two approaches produce the same result for sharp profiles but differ for uncertain positions.
+v1 computes the dense initial branch length estimate as a hard substitution count divided by effective alignment length. v0 computes a soft Hamming distance using profiles at opposite ends of the branch.
 
 ## What v0 does
 
-v0's `optimize_tree_marginal()` ([packages/legacy/treetime/treetime/treeanc.py#L1297-L1346](../../packages/legacy/treetime/treetime/treeanc.py#L1297-L1346)) calls `marginal_branch_profile(node)` to obtain `pp` (outgroup likelihood at child) and `pc` (subtree likelihood at child), both evaluated at the child node position. The soft Hamming distance is:
+v0's `optimize_tree_marginal()` ([packages/legacy/treetime/treetime/treeanc.py#L1297-L1346](../../packages/legacy/treetime/treetime/treeanc.py#L1297-L1346)) uses `marginal_branch_profile(node)` for ordinary branches. It returns `pp` (outgroup likelihood at the parent, before propagation to the child) and `pc` (subtree likelihood at the child). The soft Hamming distance is:
 
 ```python
 hamming_distance = 1 - sum(multiplicity * sum(pp * pc, axis=1)) / sum(multiplicity)
 ```
 
-This distance is the bracket midpoint for Brent's method. Both profiles represent state distributions at the same node (the child), viewed from two independent information sources. Their dot product approximates the posterior certainty at each position.
+The square root of this distance is the middle point of the Brent bracket in `optimal_t_compressed()` ([packages/legacy/treetime/treetime/gtr.py#L871-L887](../../packages/legacy/treetime/treetime/gtr.py#L871-L887)).
 
 ## What v1 does
 
-v1's `guess_initial_branch_lengths()` ([packages/treetime/src/optimize/dispatch.rs#L729-L806](../../packages/treetime/src/optimize/dispatch.rs#L729-L806)) computes:
+v1's `guess_initial_branch_lengths()` ([packages/treetime/src/optimize/dispatch.rs#L210-L256](../../packages/treetime/src/optimize/dispatch.rs#L210-L256)) computes, from the per-edge sums that `InitialGuessEvidence::gather()` collects ([packages/treetime/src/optimize/gather.rs#L186-L204](../../packages/treetime/src/optimize/gather.rs#L186-L204)):
 
 ```
 sub_count    = sum of edge_subs().len() across partitions
 eff_length   = sum of edge_effective_length() across partitions
-branch_length = sub_count / eff_length
+sub_estimate = sub_count / eff_length
 ```
 
-`edge_subs()` on dense partitions ([packages/treetime/src/partition/marginal/dense/partition.rs#L77-L112](../../packages/treetime/src/partition/marginal/dense/partition.rs#L77-L112)) takes the hard `argmax` of parent and child profiles and counts positions where the MAP states differ (excluding gaps, ambiguous, and non-canonical states). `edge_effective_length()` counts non-gap positions.
+`edge_subs()` on dense partitions ([packages/treetime/src/partition/marginal/dense/partition.rs#L91-L122](../../packages/treetime/src/partition/marginal/dense/partition.rs#L91-L122)) takes the hard `argmax` of parent and child profiles and counts positions where the MAP states differ (excluding non-canonical calls and sites in either endpoint's `non_char` ranges). `edge_effective_length()` ([#L134-L150](../../packages/treetime/src/partition/marginal/dense/partition.rs#L134-L150)) excludes the union of the two endpoint `non_char` ranges.
 
-This is a hard Hamming distance: each position contributes 0 (same MAP state) or 1 (different MAP state), with no fractional contributions from uncertain profiles.
+The guess uses `sub_estimate` when `eff_length` is positive, except that an edge with counted indels and no substitutions uses the indel estimate or one mutation. With zero effective length the guess is one mutation for an edge with counted indels and 0.1 mutations otherwise.
 
 ## Why v1 differs
 
-v1's partition architecture stores per-edge messages rather than per-node marginal profiles. Computing v0-equivalent dot products would require propagating messages through the transition matrix to evaluate both at the same node position.
+v1 reuses the hard calls from the node profiles instead of computing a dot product of the two branch messages.
 
 The initial guess serves only as a starting point for Newton/Brent optimization. Hard counting is adequate because:
 
-- For sharp profiles (one state dominates), hard and soft approaches agree exactly
-- For uncertain profiles, the hard count slightly overestimates distance (uncertain positions that happen to have different argmax states contribute 1.0 instead of a fractional value), but this is a conservative starting point that Newton optimization corrects
+- For the same pair of one-hot profiles, the hard and soft site contributions agree
+- For uncertain profiles, the hard count can be higher or lower: it counts 1 for different MAP states and 0 for equal MAP states
 
 ## Tradeoffs
 
-**Lost:** fractional distance contributions from uncertain positions. v0's soft Hamming gives a smoother, more accurate initial estimate when profiles are diffuse.
+**Lost:** fractional distance contributions from uncertain positions.
 
 **Gained:** simpler implementation that reuses `edge_subs()` (shared between sparse and dense partitions). No sensitivity to profile shape at uncertain positions.
 
 ## Affected commands
 
 - `optimize` (via `guess_initial_branch_lengths`)
-- `timetree` (uses `PartitionOptimizeOps` through shared optimization code)
+- `timetree` (via `optimize_graph()` for segment trees)

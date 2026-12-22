@@ -8,7 +8,7 @@ The optional ambiguity report of `ancestral`, `timetree`, and `mugration` names,
 
 ## Rule
 
-- The plausible states of a posterior $p$ with threshold $t$ are the states $k$ with $\max_j p_j - p_k \le t + 10^{-10}$, the tie tolerance of [kb/decisions/posterior-most-likely-state-tie-rule.md](posterior-most-likely-state-tie-rule.md). The set therefore always contains the most likely state, and with $t = 0$ it names the tied states only. `AmbiguityThreshold::plausible_states()` in [packages/treetime/src/partition/marginal/posterior_states.rs](../../packages/treetime/src/partition/marginal/posterior_states.rs) owns the rule for traits and sequences
+- The plausible states of a posterior $p$ with threshold $t$ are the states $k$ with $\max_j p_j - p_k \le t + 10^{-10}$, the tie tolerance of [posterior-most-likely-state-tie-rule.md](posterior-most-likely-state-tie-rule.md). The set therefore always contains the most likely state, and with $t = 0$ it names the tied states only. `AmbiguityThreshold::plausible_states()` in [packages/treetime/src/partition/marginal/posterior_states.rs](../../packages/treetime/src/partition/marginal/posterior_states.rs) owns the rule for traits and sequences
 - The threshold is a difference of probabilities from 0 to 1. There is no default value. RAxML-NG uses $0.5/n$ for $n$ states, for example 0.125 for nucleotides
 - A node with more than one plausible state is reported. The most likely state, the mutations, the branch labels, and every other output stay as without the report
 
@@ -21,7 +21,7 @@ The optional ambiguity report of `ancestral`, `timetree`, and `mugration` names,
 | Augur node data (`mugration`) | `node-data` | node field `<attribute>_ambiguous` with the same text, only for ambiguous nodes |
 | Auspice JSON (`mugration`) | `auspice` | node attribute `<attribute>_ambiguous` with the same text as `value`, only for ambiguous nodes. Auspice shows every node attribute in the panel of a clicked node |
 
-- Sequences: internal nodes have a report at every position outside gaps and unknown regions, leaves only at the positions that `--impute-missing-data` imputes. A node whose sequence `--sample-from-profile` draws has no report, and `--method-anc=parsimony` gives no report, because Fitch parsimony computes no posterior. The sparse representation reads the profile of each fixed state for the positions that carry that state. Both representations give the same report
+- Sequences: internal nodes have a report at every position outside gaps and unknown regions, leaves only at the positions that `--impute-missing-data` imputes. A node whose sequence `--sample-from-profile` draws has no report, and `--method-anc=parsimony` gives no nucleotide report (the separate amino-acid reconstruction uses marginal inference), because Fitch parsimony computes no posterior. The sparse representation reads the profile of each fixed state for the positions that carry that state. Both representations give the same report
 - A carrier that the run does not write gives a warning when `--ambiguity-outputs` names it
 
 ## Reference behavior

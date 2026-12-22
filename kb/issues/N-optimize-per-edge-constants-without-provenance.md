@@ -32,7 +32,7 @@ No reason is recorded for these constants or for the numeric value inside a reco
 - `NEWTON_REL_TOL`, `BRENT_MAX_ITER`, the Brent tolerance (`BRENT_REL_TOL` and `BRENT_ABS_TOL`, set to the argmin defaults), and the grid lower end $0.1 \cdot \text{one\_mutation}$
 - The value 50 of `NEWTON_MAX_ITER`: [kb/decisions/optimize-newton-raphson-per-edge.md](../decisions/optimize-newton-raphson-per-edge.md) calls it a budget, not a guarantee of convergence, because bisection alone needs about $\lceil \log_2(W/\varepsilon_s) \rceil$ steps for a bracket of width $W$ in $s$ and tolerance $\varepsilon_s$, and $W$ has no fixed bound. It records no reason for 50 beyond matching `BRENT_MAX_ITER`
 - The factor $1.5$ and the term $\text{one\_mutation}$ of the upper end
-- The relative term $5\cdot10^{-4}s$ of the Newton stopping rule $\varepsilon_s = \max(\min(5\cdot10^{-4}s,\ \delta_s),\ 10^{-8})$. The cap $\delta_s = 10^{-6} / (\sqrt{s^2 + 10^{-6}} + s)$ limits the error in $t$ to $10^{-6}$ ([kb/decisions/optimize-newton-raphson-per-edge.md](../decisions/optimize-newton-raphson-per-edge.md), "Accuracy"), and `test_prop_optimize_method_newton_safeguard_matches_poisson_maximum` checks this bound for $s \le 3$. The relative term decides only for $t < 10^{-3}$, where it is tighter than the cap, and no reason is recorded for its value
+- The relative term $5\cdot10^{-4}s$ of the Newton stopping rule $\varepsilon_s = \max(\min(5\cdot10^{-4}s,\ \delta_s),\ 10^{-8})$. The cap $\delta_s = 10^{-6} / (\sqrt{s^2 + 10^{-6}} + s)$ limits the change in $t$ to $10^{-6}$ while the absolute floor does not override it ([kb/decisions/optimize-newton-raphson-per-edge.md](../decisions/optimize-newton-raphson-per-edge.md), "Accuracy"), and `test_prop_optimize_method_newton_safeguard_matches_poisson_maximum` checks this bound for $s \le 3$. The relative term decides only for $t < 10^{-3}$, where it is tighter than the cap, and no reason is recorded for its value
 - The values $10^{-8}$ (`NEWTON_ABS_TOL`), $10^{-12}$ (bracket lower end), $0.01$ (indel floor), $100$ (grid points), and the step limit of one branch-length unit of the Newton clamp: the history records why each constant exists but not why it has this value. The coordinate change is not the unexplained part: the clamp $\delta_s \geq s - \sqrt{s^2 + 1}$ follows from limiting the increase of $t$ to one
 
 ### Unsupported rationale
@@ -40,7 +40,7 @@ No reason is recorded for these constants or for the numeric value inside a reco
 A recorded or implied reason that the evidence does not support:
 
 - **Bracket lower end `1e-12`**: `fa55c9d6` asks for a positive value below the grid lower bound and states no reason for positivity. argmin does not require it: it accepts a zero lower end and starts at an interior point. Zero may need exclusion where the objective is undefined at $t = 0$ (see [N-optimize-zero-boundary-handled-in-several-places.md](N-optimize-zero-boundary-handled-in-several-places.md))
-- **`MIN_SEARCH_UPPER_BOUND = 0.5` as "the biologically plausible range"**: the range excludes the global maximum $t \approx 6.37$ of the Dinh and Matsen K80 test surface for every start $t_0 \leq 2$ (a stress fixture, not real data; see [N-optimize-grid-search-upper-bound-capped.md](N-optimize-grid-search-upper-bound-capped.md))
+- **`MIN_SEARCH_UPPER_BOUND = 0.5` as "the biologically plausible range"**: the range excludes the global maximum $t \approx 6.37$ of the Dinh and Matsen K80 test surface for every start $t_0 \leq 2$ (a stress fixture, not real data; see [N-optimize-grid-search-can-miss-distant-modes.md](N-optimize-grid-search-can-miss-distant-modes.md))
 - **IQ-TREE as a source for the grid lower end**: IQ-TREE sets its minimum branch length to $0.1 / \text{sites}$ only for alignments of $10^5$ sites or more that are not supertrees and when no positive minimum was supplied (`main/phyloanalysis.cpp`, revision `63c330d9`); otherwise it uses $10^{-6}$. This is a limit of the whole optimizer, so it does not justify a fallback grid cutoff
 - **v0 as a source for the upper bound**: on the v0 path `MAX_BRANCH_LENGTH = 4` bounds the Brent bracket, so it is a hard limit of the search, not only a penalty scale. The v1 bound $\max(1.5 t + \text{one\_mutation}, 0.5)$ differs from it in both directions
 
@@ -49,12 +49,12 @@ A recorded or implied reason that the evidence does not support:
 Accuracy and coverage of the recorded choices. Measurements (below) cannot prove universal grid coverage:
 
 - Sufficiency of 100 log-spaced grid points: the grid is not refined, and the best point can be about 5% away from the maximum
-- Sufficiency of the Brent absolute tolerance on long genomes, where $\text{one\_mutation}$ is below the tolerance
+- Sufficiency of the Brent absolute tolerance on long genomes, where a fixed tolerance in $\sqrt{t}$ represents a larger fraction of the statistical error
 - Iteration budgets on datasets above 200 tips and on fixed non-unimodal models
 
 ## Evidence on current effects
 
-From the measurements in [M-optimize-brent-setup-differs-from-v0.md](M-optimize-brent-setup-differs-from-v0.md#evidence) (`flu/h3n2/{20,200}`, `ebola/{20,100}`, `zika/86`, `rsv/a/100`):
+The Brent measurements come from [M-optimize-brent-setup-differs-from-v0.md](M-optimize-brent-setup-differs-from-v0.md#evidence) (`flu/h3n2/{20,200}`, `ebola/{20,100}`, `zika/86`, `rsv/a/100`). The Newton counts below refer to the earlier solver:
 
 - `BRENT_MAX_ITER = 50` was never reached (largest count 29)
 - `NEWTON_MAX_ITER = 10` (the budget before the safeguarded Newton method) was reached on 2 of 9,544 Newton optimizations
@@ -68,6 +68,6 @@ For each constant, record one of: a derivation, a sufficiency measurement, or an
 ## Cross-references
 
 - [N-optimize-grid-search-resolution-unverified.md](N-optimize-grid-search-resolution-unverified.md): `GRID_SEARCH_POINTS`
-- [N-optimize-grid-search-upper-bound-capped.md](N-optimize-grid-search-upper-bound-capped.md): `MIN_SEARCH_UPPER_BOUND`
+- [N-optimize-grid-search-can-miss-distant-modes.md](N-optimize-grid-search-can-miss-distant-modes.md): `MIN_SEARCH_UPPER_BOUND`
 - [N-optimize-reconcile-grid-extent-unverified.md](N-optimize-reconcile-grid-extent-unverified.md): grid bounds
 - [M-optimize-brent-setup-differs-from-v0.md](M-optimize-brent-setup-differs-from-v0.md): Brent tolerance schedule (Axis 3)

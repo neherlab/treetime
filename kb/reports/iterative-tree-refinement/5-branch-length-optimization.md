@@ -20,9 +20,9 @@ log L(t) = sum_i log L_i(t)
 
 The optimizer maximizes this 1D function.
 
-## Newton-Raphson (v1)
+## Newton-Raphson (v1, `--optimizer newton`)
 
-v1 uses Newton-Raphson with analytical derivatives from the eigendecomposition:
+Newton-Raphson uses analytical derivatives from the eigendecomposition:
 
 ```
 t_new = t - f'(t) / f''(t)
@@ -35,21 +35,27 @@ f'(t)  = sum_i [sum_c k_{ic} * lambda_c * exp(lambda_c * t)] / L_i(t)
 f''(t) = sum_i {[sum_c k_{ic} * lambda_c^2 * exp(lambda_c * t)] / L_i(t) - [f'_i(t)]^2}
 ```
 
-No numerical differentiation needed. The coefficients `k_{ic}` are computed once per edge (from `msg_to_parent` and `msg_to_child`) and reused across all Newton iterations.
+No numerical differentiation needed. The coefficients `k_{ic}` are computed once per edge (from `msg_to_parent` and `msg_to_child`) and reused across all iterations.
 
-Newton-Raphson converges quadratically near the optimum (each iteration doubles the number of correct digits). The step is clamped to `[-1.0, current_bl]` to prevent negative branch lengths.
+Newton-Raphson converges quadratically near the optimum (each iteration doubles the number of correct digits). v1 iterates in `s = sqrt(t)` and limits one step to an increase of `t` by 1.
 
-**When Newton fails:** If the second derivative `f''(t) >= 0`, the surface is not concave and Newton would move toward a minimum. v1 falls back to a **grid search**: evaluate the likelihood on 100 logarithmically spaced branch lengths (`geomspace`) from `0.1 / L` to `1.5 * current_bl + 1/L`, and pick the maximum.
+**When Newton fails:** If the second derivative `f''(t) >= 0`, the surface is not concave and Newton would move toward a minimum. v1 then steps uphill by the slope divided by the absolute curvature. It keeps a bracket from the signs of the slope and bisects it when a step leaves the bracket or the curvature is zero. The method returns the best evaluated point after at most 50 iterations.
 
-v1 code: `optimize_edge_lengths()` in [`packages/treetime/src/optimize/dispatch.rs#L533`](../../../packages/treetime/src/optimize/dispatch.rs#L533). Up to 10 inner iterations per edge.
+v1 code: `fn newton_sqrt_maximize()` in [`packages/treetime/src/optimize/method_newton.rs#L45-L62`](../../../packages/treetime/src/optimize/method_newton.rs#L45-L62). The safeguards are described in [kb/decisions/optimize-newton-raphson-per-edge.md](../../decisions/optimize-newton-raphson-per-edge.md).
 
-## Brent's method (v0)
+## Brent's method (v0, and the default of v1)
 
-v0 uses Brent's method (Brent 1973) -- a derivative-free bracket-based optimizer combining bisection, secant, and inverse quadratic interpolation. Brent's method guarantees convergence within a bracket `[a, b]` without requiring derivatives.
+Brent's method (Brent 1973) is a derivative-free bracket-based optimizer. For minimization it combines golden-section search with parabolic interpolation. It converges within a bracket `[a, b]` without requiring derivatives.
 
-v0 applies Brent in **sqrt(t) space**: the variable `u = sqrt(t)` spreads out the near-zero region (where the likelihood surface is steep) and compresses the large-t region (where it is flat). This improves numerical stability for short branches.
+Both versions apply Brent in **sqrt(t) space**: the variable `u = sqrt(t)` spreads out the near-zero region (where the likelihood surface is steep) and compresses the large-t region (where it is flat). This improves numerical stability for short branches.
 
-v0 code: `optimal_marginal_branch_length()` calls `gtr.optimal_t_compressed()` which uses `scipy.optimize.minimize_scalar(method='brent')` at [`packages/legacy/treetime/treetime/gtr.py#L816-L920`](../../../packages/legacy/treetime/treetime/gtr.py#L816-L920). v0 also has an `fminbound` fallback at lines 904-910 for cases where Brent's method does not converge.
+v0 code: `optimal_marginal_branch_length()` calls `gtr.optimal_t_compressed()` which uses `scipy.optimize.minimize_scalar(method='brent')` at [`packages/legacy/treetime/treetime/gtr.py#L816-L920`](../../../packages/legacy/treetime/treetime/gtr.py#L816-L920). When SciPy reports failure, v0 returns the Hamming distance ([`packages/legacy/treetime/treetime/gtr.py#L916-L918`](../../../packages/legacy/treetime/treetime/gtr.py#L916-L918)).
+
+v1 code: `fn solve_brent()` in [`packages/treetime/src/optimize/method_brent.rs#L17-L28`](../../../packages/treetime/src/optimize/method_brent.rs#L17-L28) through `argmin::BrentOpt`, at most 50 iterations. The search interval, the start, the objective, and the tolerance differ from v0 ([kb/issues/M-optimize-brent-setup-differs-from-v0.md](../../issues/M-optimize-brent-setup-differs-from-v0.md)).
+
+## Dispatch and the zero boundary (v1)
+
+`fn optimize_edge_lengths()` in [`packages/treetime/src/optimize/dispatch.rs#L45-L118`](../../../packages/treetime/src/optimize/dispatch.rs#L45-L118) runs the selected method on all edges in parallel. Edges in series, joined by a node with exactly two edges, are optimized as one sum ([kb/decisions/optimize-series-edges-joint-sum.md](../../decisions/optimize-series-edges-joint-sum.md)). After the solver, `fn reconcile_zero_boundary()` in [`packages/treetime/src/optimize/zero_boundary.rs#L57-L77`](../../../packages/treetime/src/optimize/zero_boundary.rs#L57-L77) compares the result with `t = 0`. When zero is better, or the result is zero and zero is not certified as the maximum, it evaluates the likelihood on 100 logarithmically spaced branch lengths from `0.1 / L` to `max(1.5 * current_bl + 1/L, 0.5)` and picks the best of these points and zero.
 
 ## Unimodality and local optima
 
@@ -57,7 +63,7 @@ For JC69 and F81 (all binary symmetric models), the per-edge log-likelihood has 
 
 For K2P (Kimura 2-parameter) and more complex models (HKY, GTR), the likelihood **can have multiple local maxima**. Dinh and Matsen (2017) constructed explicit counterexamples for K2P and proved that the space of rescaled 1D likelihood functions is dense in all continuous non-negative functions on `[0, infinity)`. Any shape is possible.
 
-Practical implication: for GTR models, Newton-Raphson from a single starting point can converge to a local optimum. The grid search fallback mitigates this by sampling the surface broadly. The initial guess ([Chapter 8](8-initial-estimation.md)) provides a starting point near the global optimum.
+Practical implication: for GTR models, Newton-Raphson and Brent's method can both converge to a local optimum. The initial guess ([Chapter 8](8-initial-estimation.md)) provides a starting point near the global optimum in typical data. The grid search of v1 samples the surface broadly, but it runs only when the result has to be reconciled with zero.
 
 ## Initial branch length estimation
 
@@ -65,39 +71,39 @@ Before the optimization loop starts, each branch needs an initial length estimat
 
 ### v0: Hamming distance with Brent bracket
 
-v0 uses the Hamming distance (count of positions differing between parent and child MAP sequences) divided by the alignment length as the initial estimate:
+v0 uses the Hamming distance (fraction of positions differing between parent and child) as the middle point of the bracket for Brent's method, where the search starts:
 
 ```
-initial_bl = max(one_mutation, hamming_distance / alignment_length)
+bracket = [-sqrt(4.0), sqrt(hamming_distance), sqrt(4.0)]
 ```
 
-This seeds the bracket for Brent's method. Since Brent is bracket-based, it does not need a precise starting point -- it searches within `[0, 4.0]`.
+Since Brent is bracket-based, it does not need a precise starting point -- it searches within `t` in `[0, 4.0]`.
 
 ### v1: substitution count from marginal profiles
 
-v1 counts substitutions from the marginal reconstruction and divides by the effective alignment length (positions where both parent and child have canonical, non-gap states):
+By default (`--initial-branch-lengths auto`) v1 keeps valid input lengths and estimates only missing or invalid ones, and zero lengths on edges with indels. `always` estimates every edge. The estimate counts substitutions from the marginal reconstruction and divides by the effective alignment length (positions where both parent and child have a known, non-gap state):
 
 ```
 initial_bl = #subs / effective_length
 ```
 
-The substitution count comes from `edge_subs()` -- MAP state comparison for dense partitions, marginal-reconstructed states for sparse partitions. Gap positions are excluded from both numerator and denominator.
+The substitution count comes from `edge_subs()` -- MAP state comparison for dense partitions, marginal-reconstructed states for sparse partitions. Gap positions are excluded from both numerator and denominator. An edge with indels and no substitutions starts at the indel count divided by the indel rate.
 
-v1 code: `guess_initial_branch_lengths()` in [`packages/treetime/src/optimize/dispatch.rs#L729`](../../../packages/treetime/src/optimize/dispatch.rs#L729).
+v1 code: `guess_initial_branch_lengths()` in [`packages/treetime/src/optimize/dispatch.rs#L210-L256`](../../../packages/treetime/src/optimize/dispatch.rs#L210-L256). See [Chapter 8](8-initial-estimation.md).
 
 ## Tool comparison
 
-| Aspect               | v0                         | v1                    | RAxML-NG             | IQ-TREE              | PhyML              |
-| -------------------- | -------------------------- | --------------------- | -------------------- | -------------------- | ------------------ |
-| Per-edge method      | Brent in sqrt(t)           | Newton-Raphson        | Newton-Raphson       | NR + bisection       | Cubic spline on f' |
-| Derivatives          | None (function only)       | 1st + 2nd analytical  | 1st + 2nd analytical | 1st + 2nd analytical | 1st only           |
-| Non-concave fallback | N/A (bracket-based)        | Grid search (100 pts) | Step = -f/\|df\|     | Bisection step       | Bracket shrinking  |
-| Max inner iterations | scipy default              | 10                    | 30                   | 100                  | 1020               |
-| Branch bounds        | [0, 4.0]                   | [0, inf)              | [1e-6, 100]          | [1e-6, 10]           | [1e-8, 100]        |
-| Near-zero handling   | sqrt(t) reparameterization | Derivative-sign check | z=exp(-t) reparam    | Clamp to min         | Geometric bracket  |
-| Initial guess        | Hamming / L                | #subs / effective_L   | Tree builder value   | Tree builder value   | Tree builder value |
+| Aspect               | v0                         | v1                                                        | RAxML-NG             | IQ-TREE              | PhyML              |
+| -------------------- | -------------------------- | --------------------------------------------------------- | -------------------- | -------------------- | ------------------ |
+| Per-edge method      | Brent in sqrt(t)           | Brent (default) or Newton-Raphson, both in sqrt(t)        | Newton-Raphson       | NR + bisection       | Cubic spline on f' |
+| Derivatives          | None (function only)       | None (Brent); 1st + 2nd analytical (Newton)               | 1st + 2nd analytical | 1st + 2nd analytical | 1st only           |
+| Non-concave fallback | N/A (bracket-based)        | N/A (Brent); step = f/\|df\| uphill or bisection (Newton) | Step = -f/\|df\|     | Bisection step       | Bracket shrinking  |
+| Max inner iterations | 500 (scipy default)        | 50                                                        | 30                   | 100                  | 1020               |
+| Branch bounds        | [0, 4.0]                   | [0, max(1.5 \* current + 1/L, 0.5)] in one step           | [1e-6, 100]          | [1e-6, 10]           | [1e-8, 100]        |
+| Near-zero handling   | sqrt(t) reparameterization | sqrt(t) reparameterization + comparison with zero         | z=exp(-t) reparam    | Clamp to min         | Geometric bracket  |
+| Initial guess        | Hamming / L                | Input value, else #subs / effective_L                     | Tree builder value   | Tree builder value   | Tree builder value |
 
-The key v0/v1 difference: v0 uses a derivative-free method (Brent) that handles non-concavity via bracketing but requires more function evaluations. v1 uses Newton-Raphson which converges faster when the surface is concave, with grid search fallback for non-concave cases.
+Brent handles non-concavity through its bracket but requires more function evaluations. Newton-Raphson converges faster where the surface is concave and needs a safeguard elsewhere.
 
 RAxML, IQ-TREE, and PhyML do not compute initial guesses from sequence divergence -- they use the tree builder's branch lengths as starting points. Their reliability comes from per-branch safeguards (step clamping, bisection fallback, hard bounds), not from initial guess quality.
 

@@ -1,6 +1,6 @@
 # Units of measurement not tracked or enforced across the codebase
 
-Physical quantities are bare `f64` values with no type-level or documentation-level distinction between units, so functions accept and return values whose unit the caller must know from context. The one exception is the fixed coalescent time scale: `enum FixedTimescale { SubstitutionsPerSite(f64), Years(f64) }` [`packages/treetime/src/timetree/coalescent_timescale.rs#L209`](../../packages/treetime/src/timetree/coalescent_timescale.rs#L209) names its unit at the input.
+Many physical quantities are bare `f64` values with no type-level distinction between units, so functions accept and return values whose unit the caller must know from context. One exception is the fixed coalescent time scale: `enum FixedTimescale { SubstitutionsPerSite(f64), Years(f64) }` [`packages/treetime/src/timetree/coalescent_timescale.rs#L209`](../../packages/treetime/src/timetree/coalescent_timescale.rs#L209) names its unit at the input.
 
 ## Known quantities and their units
 
@@ -27,7 +27,7 @@ Physical quantities are bare `f64` values with no type-level or documentation-le
 
 ## Investigation scope
 
-- Audit all command pipelines (`ancestral`, `clock`, `timetree`, `mugration`, `optimize`, `prune`) for implicit unit transitions
+- Audit the command pipelines (`ancestral`, `clock`, `timetree`, `mugration`, `optimize`, `prune`) for implicit unit transitions
 - Identify function boundaries where units change without type change
 - Evaluate introducing newtype wrappers (`SubsPerSite(f64)`, `CalendarYears(f64)`, `SubsPerSitePerYear(f64)`) at high-risk boundaries
 - Document unit conventions per command if type enforcement is deferred
@@ -38,10 +38,10 @@ Physical quantities are bare `f64` values with no type-level or documentation-le
 
 ## Proposed implementation plan
 
-The cited signatures are current (`clock_deviation()` is a trait method with two implementations at `clock_model.rs` L183 and L206; `GTR::evolve()` is `pub(crate)`), and no unit newtype exists in the workspace; `FixedTimescale` names a unit only as an enum variant.
+`clock_deviation()` is a trait method with two implementations at [packages/treetime/src/clock/clock_model.rs#L183](../../packages/treetime/src/clock/clock_model.rs#L183) and [packages/treetime/src/clock/clock_model.rs#L206](../../packages/treetime/src/clock/clock_model.rs#L206). `GTR::evolve()` is `pub(crate)`.
 
 1. Audit: list every function in `packages/treetime/src/{clock,timetree,coalescent,optimize,gtr}` and `packages/app-commands/src/commands/` that takes or returns two or more `f64` values of different units, and every point where branch lengths change from subs/site to years. Record the list in this issue
 2. Add newtypes with `derive_more` (`From`, `Into`, arithmetic derives where the unit allows it) in `packages/treetime-primitives`: `SubsPerSite`, `NumericDate` (the glossary term for calendar dates as `YYYY.F`), `Years` (durations), and `SubsPerSitePerYear`. Give them `#[deser(transparent)]`, as `struct LogLh` in `packages/treetime-primitives/src/log_lh.rs`, so no output format changes
 3. Apply them first at the high-risk boundaries the audit finds, starting with `ClockLine::clock_deviation(date: NumericDate, div: SubsPerSite)` and the subs/site-to-years conversion of the clock model, then the Tc coordinate of [N-coalescent-time-scale-coordinate-not-type-enforced.md](N-coalescent-time-scale-coordinate-not-type-enforced.md). Keep `ndarray` hot loops on `f64`, and convert at function entry
-4. Tests: none for the newtypes themselves (the type checker covers them); existing tests must pass unchanged, which proves the change keeps behavior
+4. Tests: none for the newtypes themselves (the type checker covers them); existing tests must pass unchanged, to check for changes in behavior
 5. Validate: `just lint-rs`, `just test-rs`, `just smoke` (no output may change)

@@ -1,10 +1,10 @@
-# Under a coalescent prior the rate step sets the sc2/4500 clock rate 30% below the regression
+# Under a coalescent prior the rate step sets the sc2/5100 clock rate 30% below the regression
 
-With a coalescent prior and no fixed `--clock-rate`, each refinement round moves the clock rate toward the maximum of the log marginal likelihood of the node times ($\log Z$, `log_lh_time`) under the frozen prior of the round ([kb/decisions/timetree-clock-rate-by-marginal-likelihood.md](../decisions/timetree-clock-rate-by-marginal-likelihood.md), `fn step_marginal_clock_rate()` in [packages/treetime/src/timetree/optimization/marginal_clock_rate.rs](../../packages/treetime/src/timetree/optimization/marginal_clock_rate.rs)). On `data/sc2/4500` the first round targets $5.6 \cdot 10^{-4}$ substitutions per site per year, 0.61 times the rate of the root-to-tip regression, and the run ends at $6.6 \cdot 10^{-4}$. The Nextstrain ncov workflow fixes the SARS-CoV-2 rate at $8 \cdot 10^{-4}$ (`clock_rate: 0.0008` in `defaults/parameters.yaml` of `nextstrain/ncov` `8e16d94`).
+With a coalescent prior and no fixed `--clock-rate`, each refinement round moves the clock rate toward the maximum of the log marginal likelihood of the node times ($\log Z$, `log_lh_time`) under the frozen prior of the round ([kb/decisions/timetree-clock-rate-by-marginal-likelihood.md](../decisions/timetree-clock-rate-by-marginal-likelihood.md), `fn step_marginal_clock_rate()` in [packages/treetime/src/timetree/optimization/marginal_clock_rate.rs](../../packages/treetime/src/timetree/optimization/marginal_clock_rate.rs)). On `data/sc2/5100` the first round targets $5.6 \cdot 10^{-4}$ substitutions per site per year, 0.61 times the rate of the root-to-tip regression, and the run ends at $6.6 \cdot 10^{-4}$. The Nextstrain ncov workflow fixes the SARS-CoV-2 rate at $8 \cdot 10^{-4}$ (`clock_rate: 0.0008` in `defaults/parameters.yaml` of `nextstrain/ncov` `8e16d94`).
 
 ## Evidence
 
-The example config `data/sc2/4500/timetree.yaml` (`clock_filter: 3`, `coalescent: skyline`, `confidence: true`, `seed: 42`, two rounds):
+The example config `data/sc2/5100/timetree-skyline-confidence.yaml` (`clock_filter: 3`, `coalescent: skyline`, `confidence: true`, `seed: 42`, two rounds):
 
 | Step | Clock rate |
 | --- | --- |
@@ -28,7 +28,7 @@ The clock alone dates the tips that the clock filter flags and the internal node
 ## Reproduction
 
 ```bash
-./dev/docker/run just r treetime timetree --config data/sc2/4500/timetree.yaml \
+./dev/docker/run just r treetime timetree --config data/sc2/5100/timetree-skyline-confidence.yaml \
   --output-all tmp/sc2-rate-step -v
 ```
 

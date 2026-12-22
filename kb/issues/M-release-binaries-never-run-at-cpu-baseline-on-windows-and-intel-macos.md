@@ -10,13 +10,13 @@ The Windows x86_64 binaries (UCRT and Windows 7), the Windows arm64 binaries, an
 - Linux binaries run under QEMU on the oldest CPU of their baseline (Nehalem, Cortex-A53), and on x86_64 also on a CPU below it (`dev/cross/check-cpus`, CI job `cpu-baseline` in `.github/workflows/cli-compat.yml`, and `dev/cross/all --run`)
 - macOS arm64 binaries run on Apple Silicon runners (`compat-macos`), whose oldest model is the baseline, the M1
 - Windows binaries run on `windows-2022` and `windows-11-arm` (`compat-windows`), and macOS x86_64 binaries on `macos-15-intel` and `macos-26-intel` (`compat-macos`). These runners have CPUs far above x86-64-v2 and Armv8.0 with LSE
-- The Windows 7 binary (`x86_64-win7-windows-gnu`) is not in `dev/cross/targets` and runs in no CI job
+- The Windows 7 binary (`x86_64-win7-windows-gnu`) is not in `dev/cross/targets`: no workflow builds, releases, or runs it, and only `just cross --target=x86_64-win7-windows-gnu` builds it
 - The Node addons of the desktop app (`app-napi`) run on a baseline CPU on no platform; they link the same code and prebuilt archives as the CLI
 
 Existing safeguards:
 
 - `export_dist_flags` owns the CPU flags of every shipped build, Rust and C
-- The image builds check the build record of every prebuilt archive (OpenBLAS, liblzma, libzstd) against these flags (`dev/docker/files/install-image-libraries`)
+- The image builds check the build record of every prebuilt archive (OpenBLAS, liblzma, libzstd, and the tree-building libraries) against these flags (`dev/docker/files/install-image-libraries`)
 
 Neither safeguard sees code that a dependency compiles with its own flags for a newer CPU and calls without a check of the CPU at run time.
 
@@ -44,7 +44,7 @@ Steps 2 to 4 wait for the investigation above (SDE license, pinned download, mac
 
 1. **Investigate SDE.** Read the Intel SDE license for CI use, pick a release with a published checksum, test whether the current series starts on `macos-15-intel`, and time the `dev/cross/check-cpus` workload under `sde64 -nhm` on one runner. Record the outcome in this issue
 2. **Windows x86_64.** Add a job (or a step of `compat-windows` in `.github/workflows/cli-compat.yml`) on `windows-2022` that downloads the pinned SDE, checks its checksum, and runs the UCRT binary with the workload of `dev/cross/check-cpus` under `sde64 -nhm -chip_check_exe_only --`. Move the workload commands into a script that both `dev/cross/check-cpus` and the new step call, so the two stay one workload
-3. **Windows 7 binary.** Add `x86_64-win7-windows-gnu` to the matrix of the same job, so the binary runs at all, and under SDE at the baseline
+3. **Windows 7 binary.** Build `x86_64-win7-windows-gnu` in `.github/workflows/cli-build.yml` and add it to the matrix of the same job, so the binary runs at all, and under SDE at the baseline
 4. **macOS x86_64.** If SDE runs on macOS, add the same step to the `x86_64` rows of `compat-macos`; else record in this issue that Intel macOS has no baseline emulator
 5. **Desktop addons.** Run the `app-napi` addon under the same SDE step on Windows x86_64 (load it in Node and call one command), and under QEMU at the Linux baselines in `cpu-baseline`
 6. **Windows arm64.** Leave open; no user-mode emulator exists for Armv8.0 with LSE on Windows

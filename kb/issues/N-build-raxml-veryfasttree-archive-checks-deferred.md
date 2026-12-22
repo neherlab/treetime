@@ -26,10 +26,10 @@ To do: alternating runs without and with LTO under the same load, and LTO only a
 ## Run times
 
 - **RAxML 8, CPU time per call** (plain archive, 1 thread, 1,200 sequences of 240 sites): `-f d -i 5` 157.5 s, `-f d -i 5 -F` 56.9 s, `-f E -i 5` 10.4 s, `-f d -y` 0.8 s
-- **RAxML 8 with threads**: on 300 sequences of 240 sites (`-f d -i 5`, all runs at the same time on an oversubscribed build host), the upstream program took 99.8 s with 1 thread and 298 s with 4 threads, and the archive source with upstream flags took 541 s with 4 threads. The busy-spin barriers of RAxML 8 lose time when the host has more runnable threads than processors. A wait that spins and then sleeps lowered the CPU time of the 4-thread run from 926 to 133 CPU-s, but it changes the waits of upstream and is not applied
+- **RAxML 8 with threads**: on 300 sequences of 240 sites (`-f d -i 5`, all runs at the same time on an oversubscribed build host), the upstream program took 99.8 s with 1 thread and 298 s with 4 threads, and the archive source with upstream flags took 541 s with 4 threads. The busy-spin barriers of RAxML 8 lose time when the host has more runnable threads than processors. The archive yields the CPU every 1,024th turn of a wait (`patches/raxml8/0012-library-wait-yield.patch`). A wait that spins and then sleeps lowered the CPU time of the 4-thread run from 926 to 133 CPU-s, but it changes the waits of upstream and is not applied
 - **1,200-sequence consumer checks**: each check prints its seconds and the load average; no separate timing ran
 
-To do: 1-thread and 4-thread times of the three archives against the upstream programs on a quiet host, the spin-then-sleep wait of RAxML 8 against busy waiting, and a note in the TreeTime docs when threads make `raxml8` slower.
+To do: 1-thread and 4-thread times of the three archives against the upstream programs on a quiet host, the spin-then-sleep wait of RAxML 8 against the wait that yields, and a note in the TreeTime docs when threads make `raxml8` slower.
 
 ## Upstream parity
 

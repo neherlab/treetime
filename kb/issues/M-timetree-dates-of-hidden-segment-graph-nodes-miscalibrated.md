@@ -2,7 +2,7 @@
 
 A hidden node is a node with one child in every segment of a segment graph. TreeTime keeps such nodes as given ([kb/decisions/segment-graph-hidden-nodes-kept.md](../decisions/segment-graph-hidden-nodes-kept.md)). The sequences carry no information about their dates: every segment passes the node with one child, so the likelihood of a segment depends only on the sum of the edges along its path from a parent to the child. The time passes nevertheless give these nodes narrow regions, and they lengthen the paths through them.
 
-Measured on simulated reassortment graphs ([kb/reports/2026-11-15-segment-validation-timetree.md](../reports/2026-11-15-segment-validation-timetree.md), section "Hidden nodes", `kept` form):
+Measured on simulated reassortment graphs (`timetree-kept` against `timetree-full` with hidden nodes contracted, fixed clock, `--confidence`, three replicates per case):
 
 - **Hidden nodes**: the 90% regions cover about half of the true dates (high: 0.54 of 69 reassortment nodes, 0.50 of 10 mergers; low: 0.50 of 6 reassortment nodes and of 4 loop nodes), with RMSE 1.5 to 5.9 years and a bias of +0.43 years towards the child at reassortment nodes
 - **Paths**: through one hidden node, the inferred time span exceeds the fitted path length by 0.27 years on average, against 0.10 years for the same parent and child after contraction. Through two or three hidden nodes, paths stretch by 1 to 17 years
@@ -20,4 +20,4 @@ The same unidentified split occurs below a segment root, where the refinement ro
 
 ## Validation
 
-`validation/segments.py` on the `kept` form: the 90% regions of hidden nodes cover about 90% of the true dates, and the RMSE at the other nodes approaches that of the `contracted` form.
+`validation/segments.py` on the `kept` form: the 90% regions of hidden nodes cover about 90% of the true dates, and the RMSE at the other nodes approaches that of the `full` form.

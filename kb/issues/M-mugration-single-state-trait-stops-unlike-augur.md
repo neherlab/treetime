@@ -1,12 +1,12 @@
 # Mugration stops on a trait with one state, while augur assigns that state
 
-`treetime mugration` stops with an error when the trait column holds fewer than two known values:
+`treetime mugration` stops with an error when the model has fewer than two known states. Like v0, v1 includes states from the weights file as well as observed values ([packages/treetime/src/mugration/pipeline.rs#L48-L74](../../packages/treetime/src/mugration/pipeline.rs#L48-L74)) before it checks the count:
 
 ```
 A discrete trait needs at least 2 different states, found 1 state: denv2. Check that the trait column holds at least 2 different known values.
 ```
 
-The check is in `fn StateAlphabet::new()` ([packages/treetime/src/alphabet/state_alphabet.rs#L15-L25](../../packages/treetime/src/alphabet/state_alphabet.rs#L15-L25)).
+The check is in `fn StateAlphabet::new()` ([packages/treetime/src/alphabet/state_alphabet.rs#L15-L28](../../packages/treetime/src/alphabet/state_alphabet.rs#L15-L28)).
 
 ## Reference behavior
 
@@ -17,7 +17,7 @@ v1 matches TreeTime 0.x. A Nextstrain build that runs `treetime mugration` in pl
 
 ## Reproduction
 
-`data/dengue/2000/mugration-serotype.yaml` reconstructs `serotype_genbank`, a trait of the Nextstrain dengue builds. Every dengue dataset in `data/` holds only DENV2, so the column has one state. `dev/smoke.toml` declares the expected failure of this config.
+`data/dengue/2000/mugration-serotype.yaml` reconstructs `serotype_genbank`, a trait of the Nextstrain dengue builds. This dataset holds only DENV2, so the column has one state. `dev/smoke.toml` declares the expected failure of this config.
 
 > [!IMPORTANT]
 > **Decision required.** Choose the behavior for a trait with one known state:

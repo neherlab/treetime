@@ -1,6 +1,6 @@
 # Outputs agree across platforms within tolerances
 
-TreeTime run on different CPUs, with different OpenBLAS builds, natively and in the WebAssembly back end of web2, gives outputs that agree within a tolerance per output. Byte-identical outputs across platforms are not a goal.
+TreeTime outputs must agree within a tolerance per output across CPUs, OpenBLAS builds, native builds and the WebAssembly back end of web2. Byte-identical outputs across platforms are not a goal.
 
 **Type**: Design rule for v1.
 

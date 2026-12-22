@@ -4,16 +4,16 @@ Maintained Rust sources keep disabled parameterized test cases and an unused `Se
 
 - [`packages/treetime/src/timetree/inference/__tests__/test_gm_runner/test_gm_runner_marginal_dense.rs#L12`](../../packages/treetime/src/timetree/inference/__tests__/test_gm_runner/test_gm_runner_marginal_dense.rs#L12)
 - [`packages/treetime/src/optimize/__tests__/test_gm_optimize.rs#L15`](../../packages/treetime/src/optimize/__tests__/test_gm_optimize.rs#L15) and [`packages/treetime/src/optimize/__tests__/test_gm_optimize.rs#L95`](../../packages/treetime/src/optimize/__tests__/test_gm_optimize.rs#L95)
-- [`packages/treetime/src/gtr/infer_gtr/__tests__/test_gm_infer_gtr_dense.rs#L77`](../../packages/treetime/src/gtr/infer_gtr/__tests__/test_gm_infer_gtr_dense.rs#L77)
-- [`packages/treetime/src/gtr/infer_gtr/__tests__/test_contract_dense_sparse_real.rs#L33`](../../packages/treetime/src/gtr/infer_gtr/__tests__/test_contract_dense_sparse_real.rs#L33)
-- [`packages/treetime-primitives/src/seq.rs#L142`](../../packages/treetime-primitives/src/seq.rs#L142)
+- [`packages/treetime/src/gtr/infer_gtr/__tests__/test_gm_infer_gtr_dense.rs#L78`](../../packages/treetime/src/gtr/infer_gtr/__tests__/test_gm_infer_gtr_dense.rs#L78)
+- [`packages/treetime/src/gtr/infer_gtr/__tests__/test_contract_dense_sparse_real.rs#L34`](../../packages/treetime/src/gtr/infer_gtr/__tests__/test_contract_dense_sparse_real.rs#L34)
+- [`packages/treetime-primitives/src/seq.rs#L136`](../../packages/treetime-primitives/src/seq.rs#L136)
 
 The `no_comments` lint keeps these blocks because their first line starts with the `TODO` marker (`dylint.toml`, section `[no_comments]`). The project coding conventions allow this form explicitly: disabled code is kept as a marker note under a `// TODO:` line that names the reason and the blocking kb issue. The two slow-dataset blocks in `infer_gtr` name no kb issue.
 
 ## Failure mode
 
 - Commented `#[case]` rows are never collected, reported, or counted as ignored by the test runner, so test listings understate the datasets that lack coverage.
-- Cases disabled as slow have no runner tier that executes them, so they rot silently when the fixtures or the code under test change.
+- No runner executes the cases disabled as slow, so they rot silently when the fixtures or the code under test change. A slow tier exists (`just test-slow-rs`, nextest profile `slow` in `.config/nextest.toml`), but it selects only tests with a `test_sim_` or `test_slow_` path segment, and it runs only on request.
 - Commented production functions can silently become incompatible with the surrounding types while appearing to document intended capability.
 
 ## Open question
@@ -23,6 +23,6 @@ The `no_comments` lint keeps these blocks because their first line starts with t
 >
 > - **Keep the current form**: commented `#[case]` rows under `// TODO:` lines, as the conventions allow
 > - **Move disabled cases to `#[ignore]`**: the runner lists and counts them, and compilation keeps them in sync with the code; the conventions change to require this form for disabled tests
-> - **Move slow cases to a slow-test tier that CI runs**: slow datasets execute regularly; cases blocked by a kb issue stay `#[ignore]`
+> - **Move slow cases to the slow tier and run it in CI**: slow datasets execute regularly; cases blocked by a kb issue stay `#[ignore]`
 >
 > The `Seq::splice()` sketch is production code with no caller; it is outside these options and can stay as a note or be deleted.

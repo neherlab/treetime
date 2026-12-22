@@ -1,26 +1,16 @@
 # Skyline Tc solved by exact convex Newton in log Tc
 
 v1 estimates the piecewise-constant skyline $T_c(t)$ by an exact convex
-optimization in the log time scale $z_i = \ln T_{c,i}$. This replaced two earlier
-approaches: the original v1 derivative-free search over $\log T_c$ knots, and an
-intermediate exact convex solve in the inverse time scale $x_i = 1/T_{c,i}$.
+optimization in the log time scale $z_i = \ln T_{c,i}$.
 
 **Type**: Implementation change (parametrization and solver; also diverges from
 v0's optimizer, extending the constant-$T_c$ decision to the skyline).
 
-**Original v1**: `optimize_skyline()` used `argmin`'s `NelderMead` over a
-piecewise-*linear* $\log T_c$ grid with a stiffness penalty on adjacent $\log T_c$
-and a boundary penalty, plus a hand-built initial simplex.
-
-**Intermediate v1**: exact convex Newton in $x_i = 1/T_{c,i}$ minimizing
-$\sum_i (I_i x_i - M_i \ln x_i) + \frac{\gamma}{2}\sum_i (x_{i+1}-x_i)^2$, with
-positivity-preserving damped steps.
-
-**v0**: `MergerModel.optimize_skyline()` at
-[`packages/legacy/treetime/treetime/merger_models.py#L281-L318`](../../packages/legacy/treetime/treetime/merger_models.py) uses
+**v0**: `Coalescent.optimize_skyline()` at
+[`packages/legacy/treetime/treetime/merger_models.py#L281-L318`](../../packages/legacy/treetime/treetime/merger_models.py#L281-L318) defaults to
 `scipy.optimize.minimize(method='SLSQP')`.
 
-**v1 now**: `optimize_skyline()` at
+**v1**: `optimize_skyline()` at
 [`packages/treetime/src/coalescent/skyline.rs`](../../packages/treetime/src/coalescent/skyline.rs).
 
 ## Background
@@ -35,11 +25,11 @@ $$
 C(z) = \sum_i \big(I_i\,e^{-z_i} + M_i z_i\big) + \frac{\gamma}{2}\sum_i (z_{i+1}-z_i)^2,
 $$
 
-with $I_i = \int_{\text{seg }i} k(k-1)/2\,dt$ and merger count $M_i$. Each data term
+with $I_i$ the integral of the expected pair count over segment $i$ and $M_i$ its expected merger count. Each data term
 is convex ($e^{-z_i}$ convex, $M_i z_i$ linear) and the penalty is a PSD quadratic,
 so $C$ has a unique minimizer, found by Newton's method on the symmetric tridiagonal
-Hessian (Thomas algorithm, $O(n)$ per step), warm-started from the decoupled optimum
-$z_i = \ln(I_i/M_i)$ and globalized with an Armijo line search. This is a
+Hessian (`solve_tridiagonal`, $O(n)$ per step), warm-started from the decoupled optimum
+$z_i = \ln(I_i/M_i)$ (the pooled log ratio when this is not finite) and globalized with an Armijo line search. This is a
 Poisson-likelihood / Gaussian-smoothing MAP estimate — the frequentist analog of the
 Bayesian GMRF skygrid, which is likewise formulated on $\log$ effective population
 size.
@@ -49,8 +39,7 @@ size.
 - **Convex with a unique optimum.** In $z = \ln T_c$ the data term is convex and the
   penalty is a PSD quadratic, so there are no local optima and no simplex or bracket
   to tune. Optimizing $T_c$ directly is not convex.
-- **Scale-independent smoothing.** The penalty charges $(z_{i+1}-z_i)^2 =
-  \ln(T_{c,i+1}/T_{c,i})^2$, i.e. squared log-fold-changes, so the stiffness is
+- **Scale-independent smoothing.** The penalty charges $(z_{i+1}-z_i)^2 = [\ln(T_{c,i+1}/T_{c,i})]^2$, i.e. squared log-fold-changes, so the stiffness is
   dimensionless and its effect does not depend on the absolute scale of $T_c$ (or the
   time unit). In the earlier $x = 1/T_c$ parametrization the penalty
   $(x_{i+1}-x_i)^2$ carried units of time$^{-2}$, so the same stiffness meant
@@ -60,19 +49,7 @@ size.
   term is no longer quadratic in the optimization variable, so Newton is iterative).
 - **Exact and cheap.** A few $O(n)$ Newton steps versus many derivative-free
   objective evaluations, each rebuilding the merger-rate integral.
-- **Self-consistent likelihood.** $I_i$ and $M_i$ use the same interval-midpoint and
-  node-time attribution as `CoalescentModel`, so the analytic optimum is the true
-  maximizer of the model-evaluated likelihood, and the reported LH matches
-  `compute_coalescent_total_lh`.
-
-  > [!WARNING]
-  > **Needs review.** `CoalescentModel` and `compute_coalescent_total_lh` were removed in phase 2 of
-  > [timetree-coalescent-prior-and-clock-rate-streamlining.md](../proposals/timetree-coalescent-prior-and-clock-rate-streamlining.md):
-  > $I_i$ and $M_i$ are now the expected statistics of `LineageExpectation`, and the reported likelihood is the
-  > expected complete-data log-likelihood $-\sum_i I_i/T_{c,i} - \sum_i M_i \ln T_{c,i}$ that the solve maximizes,
-  > so the self-consistency holds by construction.
-- **Simpler.** Removes the Nelder-Mead executor, the initial-simplex construction,
-  the boundary penalty, and the piecewise-linear knot interpolation.
+- **Reported likelihood.** [packages/treetime/src/coalescent/mean_field.rs#L484-L518](../../packages/treetime/src/coalescent/mean_field.rs#L484-L518) integrates the expected pair count on the lineage grid and attributes mergers by node survival probability. The solve uses these same statistics as `expected_log_likelihood()`, which reports $-\sum_i (I_i/T_{c,i} + M_i \ln T_{c,i})$ without the smoothing penalty.
 
 ## Equal-width segment boundaries
 
@@ -92,8 +69,7 @@ be illusory and costly:
   adjacent quantile boundaries into degenerate zero-width segments.
 - **Variable widths make the stiffness scale-ambiguous.** On a non-uniform grid
   $\sum (z_{i+1}-z_i)^2$ penalizes fold-change per segment *index*, ignoring the time
-  gap. On a uniform grid it is a consistent discretization of
-  $\int (d\ln T_c/dt)^2\,dt$, so the stiffness has a clean, grid-independent meaning.
+  gap. On a uniform grid the gaps are equal. The penalty approximates the grid spacing times $\int (d\ln T_c/dt)^2\,dt$, so changing the segment count changes the smoothing.
 
 Equal width wins on tie-robustness, on a well-defined stiffness, and on simplicity
 (the sort/quantile/clamp/tie logic is gone), and it matches the skygrid we emulate,
@@ -104,9 +80,7 @@ data, so **`stiffness > 0` is required for `n_points > 1`** (enforced in
 `solve_log_tc`) to keep the Hessian positive-definite and every $z_i$ finite — a lone
 data term $I_i e^{-z_i}$ would otherwise drive $T_c\to\infty$. With positive stiffness
 the PD tridiagonal Hessian keeps the solve well-posed and an empty segment's $T_c$
-interpolates its neighbours instead of diverging. (The historical ebola/20 blow-up,
-$T_c\approx 3\times10^{150}$, occurred with equal-*time* boundaries under the earlier
-$x=1/T_c$ parametrization before reliable smoothing, and does not recur.)
+depends on its neighbours and on $I_i$.
 
 ## Options considered
 
@@ -132,11 +106,10 @@ $x=1/T_c$ parametrization before reliable smoothing, and does not recur.)
   positive finite `i_tot`) lives in `optimize_skyline` and is shared by both cases:
   it errors on a tree with no time span or no mergers rather than letting the
   per-segment pooled fallback silently return $T_c = 1$.
-- Skyline estimates no longer match v0 numerically; they are the exact optimum of
-  the (regularized) piecewise-constant Kingman likelihood.
+- Skyline estimates can differ from v0. The solver stops at the gradient tolerance or warns and returns the last iterate at the iteration limit.
 - The stiffness parameter penalizes adjacent $\ln T_c$ differences
   (log-fold-changes), so it is dimensionless and scale-independent. Its numeric
   scale differs from the intermediate $1/T_c$ implementation; the CLI default is
   retained at `2.0` and reinterpreted on the log scale.
 - Boundary out-of-domain evaluation still uses constant extrapolation
-  ([issues/N-coalescent-skyline-extrapolation-policy-undecided.md](../issues/N-coalescent-skyline-extrapolation-policy-undecided.md)).
+  ([kb/issues/N-coalescent-skyline-extrapolation-policy-undecided.md](../issues/N-coalescent-skyline-extrapolation-policy-undecided.md)).

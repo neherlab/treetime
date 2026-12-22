@@ -1,6 +1,6 @@
-# Dense marginal reconstruction keeps four profile arrays per node, and first-touch page faults take a fifth of its CPU time
+# Dense marginal reconstruction keeps one profile array per node and three per edge
 
-Dense marginal reconstruction stores an L-by-s array of probabilities for every node and three more for every edge, where L is the alignment length and s the number of states. Every array is a new allocation, and the first write to each of its pages is a page fault in which the kernel zeroes the page. On a large dense run, the kernel takes about 21 percent of all CPU time, mostly for these faults.
+Dense marginal reconstruction stores an L-by-s array of probabilities for every node and three more for every edge, where L is the alignment length and s the number of states. The first write to a new anonymous page can cause a page fault in which the kernel zeroes the page. On the measured dense ancestral run, the kernel took about 21 percent of all CPU time, mostly for these faults.
 
 ## Measurement
 
@@ -30,9 +30,9 @@ Huge pages remove up to 98 percent of the faults, but the runs take 16 to 90 per
 
 ## Location
 
-- `struct DenseNodeState` [packages/treetime/src/partition/storage/dense.rs#L11-L14](../../packages/treetime/src/partition/storage/dense.rs#L11-L14) holds the node profile, `struct DenseEdgeBackward` [packages/treetime/src/partition/storage/dense.rs#L68-L71](../../packages/treetime/src/partition/storage/dense.rs#L68-L71) holds `msg_to_parent` and `msg_from_child`, and `struct DenseEdgeForward` [packages/treetime/src/partition/storage/dense.rs#L74-L76](../../packages/treetime/src/partition/storage/dense.rs#L74-L76) holds `msg_to_child`. Each is an L-by-s `Array2<f64>` in a `DenseSeqDistribution`
+- `struct DenseNodeState` [packages/treetime/src/partition/storage/dense.rs#L11-L14](../../packages/treetime/src/partition/storage/dense.rs#L11-L14) holds the node profile, `struct DenseEdgeBackward` [packages/treetime/src/partition/storage/dense.rs#L70-L74](../../packages/treetime/src/partition/storage/dense.rs#L70-L74) holds `msg_to_parent` and `msg_from_child`, and `struct DenseEdgeForward` [packages/treetime/src/partition/storage/dense.rs#L77-L79](../../packages/treetime/src/partition/storage/dense.rs#L77-L79) holds `msg_to_child`. Each is an L-by-s `Array2<f64>` in a `DenseSeqDistribution`
 - For `rsv/a/2000` (3996 nodes, 3995 edges, L = 15225, s = 4), the 15981 arrays hold 7.79 GB, which accounts for almost all of the 8.02 GB peak RSS
-- The products that create these arrays return a new `Array2` from `.dot()`: `fn GTR.evolve()` [packages/treetime/src/gtr/gtr.rs#L138](../../packages/treetime/src/gtr/gtr.rs#L138), `fn GTR.propagate_profile()` [packages/treetime/src/gtr/gtr.rs#L153](../../packages/treetime/src/gtr/gtr.rs#L153), and `fn in_eigenbasis()` [packages/treetime/src/gtr/gtr.rs#L208-L222](../../packages/treetime/src/gtr/gtr.rs#L208-L222)
+- The products that create these arrays return a new `Array2` from `.dot()`: `fn GTR.evolve()` [packages/treetime/src/gtr/gtr.rs#L135](../../packages/treetime/src/gtr/gtr.rs#L135), `fn GTR.propagate_profile()` [packages/treetime/src/gtr/gtr.rs#L150](../../packages/treetime/src/gtr/gtr.rs#L150), and `fn in_eigenbasis()` [packages/treetime/src/gtr/gtr.rs#L229-L243](../../packages/treetime/src/gtr/gtr.rs#L229-L243)
 
 ## Memory of the large example datasets
 
@@ -56,7 +56,7 @@ On the build host, dense `ancestral` and `optimize` stop with an allocation fail
 Reduce the number of L-by-s arrays that a run holds at the same time, for example by dropping a message after the last pass that reads it, or by computing a node profile only when an output needs it. Fewer arrays mean fewer first-touch faults and a lower peak RSS. Column compression ([N-optimize-dense-iteration-slow.md](N-optimize-dense-iteration-slow.md)) reduces L and therefore every array.
 
 > [!IMPORTANT]
-> **Investigation required.** Find which of the four arrays per node the backward pass, the forward pass, the branch-length optimization, and the outputs read, and when each is read for the last time. Then measure peak RSS, page faults, and wall time of the change on `ancestral --representation=dense rsv/a/2000` and `optimize --representation=dense rsv/a/500` at 1 and 20 threads.
+> **Investigation required.** Find which of the node and edge arrays the backward pass, the forward pass, the branch-length optimization, and the outputs read, and when each is read for the last time. Then measure peak RSS, page faults, and wall time of the change on `ancestral --representation=dense rsv/a/2000` and `optimize --representation=dense rsv/a/500` at 1 and 20 threads.
 
 ## Related
 

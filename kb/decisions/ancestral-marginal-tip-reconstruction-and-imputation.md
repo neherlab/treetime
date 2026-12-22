@@ -6,7 +6,7 @@ This document records a correctness fix and a restored v0 behavior in the v1 Rus
 
 Marginal reconstruction runs a backward and a forward message-passing pass over the tree, producing a per-site posterior at every node. The v1 sparse backend compresses invariant sites via Fitch parsimony and stores only variable positions densely; the dense backend stores a full posterior matrix. Both backends emit a reconstructed sequence per node, read back by the node-data JSON serializer and the reconstructed-FASTA writer.
 
-## Problem: tip corruption (C3)
+## Problem: tip corruption
 
 The sparse backend reconstructed every non-root node, leaves included, by cloning the parent's reconstructed sequence and re-applying the edge's substitutions and indels, then overwriting only the node's own posterior-variable positions. A leaf that is Fitch-equal to its parent at a site carries no variable entry there, so it inherited the parent's most-likely state and lost its own observed nucleotide.
 
@@ -16,11 +16,11 @@ The same overwrite ran before the per-edge maximum-likelihood substitutions (`ml
 
 The dense backend never had this defect: it keeps each leaf's observed sequence and derives leaf mutations by comparing most-likely states.
 
-Removing leaves from the parent chain did not remove the chain itself, and the same inheritance defect remained on internal nodes wherever an ancestor's most-likely state deviates from parsimony, and wherever a node inherited a deletion. Those cases, and the representation change that resolves them, are recorded in [The sparse stored sequence is the parsimony chain](ancestral-marginal-sparse-parsimony-chain.md).
+Removing leaves from the parent chain did not remove the chain itself, and the same inheritance defect remained on internal nodes wherever an ancestor's most-likely state deviates from parsimony, and wherever a node inherited a deletion. Those cases, and the representation change that resolves them, are recorded in [ancestral-marginal-sparse-parsimony-chain.md](ancestral-marginal-sparse-parsimony-chain.md).
 
-## Problem: missing data never resolved (C1)
+## Problem: missing data never resolved
 
-Ambiguous (`N`, IUPAC) and unknown tip positions were stored as unresolved and re-filled with the unknown character. They were never resolved to an inferred state, regardless of any flag. v0 resolves them: its marginal leaf pass computes a full posterior at each tip and assigns the most-likely state, replacing ambiguous characters with the inferred value (`def TreeAnc.preorder_traversal_marginal()` in `packages/legacy/treetime/treetime/treeanc.py`).
+Ambiguous (`N`, IUPAC) and unknown tip positions were stored as unresolved and re-filled with the unknown character. They were never resolved to an inferred state, regardless of any flag. With `reconstruct_tip_states=True`, v0 resolves them: its marginal leaf pass computes a full posterior at each tip and assigns the most-likely state, replacing ambiguous characters with the inferred value (`def TreeAnc.preorder_traversal_marginal()` in `packages/legacy/treetime/treetime/treeanc.py`).
 
 ## Decision
 
@@ -29,7 +29,7 @@ Ambiguous (`N`, IUPAC) and unknown tip positions were stored as unresolved and r
 Without imputation, a tip retains its input letters, including ambiguity codes, unknowns and gaps. With imputation, a known base stays fixed, an ambiguity code restricts the possible bases, and an observed gap stays a gap.
 
 - **Dense marginal**: choose the most likely state of the tip posterior, as in v0. On a long branch this can differ from the state of the parent.
-- **Sparse marginal**: use the [resolved history](../algo/ancestral.md#sparse-derivation). Where all descendants are unknown, inherit the parent's state, including a deletion. This also applies to an imputed tip and to a parent drawn by posterior sampling. At a root with no information, the marginal model supplies the equilibrium probabilities.
+- **Sparse marginal**: use the resolved history ([kb/algo/ancestral.md](../algo/ancestral.md#sparse-derivation)). Where all descendants are unknown, inherit the parent's state, including a deletion. This also applies to an imputed tip and to a parent drawn by posterior sampling. At a root with no information, the marginal model supplies the equilibrium probabilities.
 - **Fitch**: use the states from the parsimony reconstruction when imputation is requested.
 
 For example, if a parent carries a deletion and a tip has `N`, sparse imputation keeps the gap. Dense imputation can assign a nucleotide from the tip posterior. This difference is intentional. It does not change the tip observation used in the likelihood.
@@ -57,6 +57,8 @@ The following options control output on `ancestral` and `timetree`:
 - `--include-leaves` includes tips in the FASTA output.
 - `--impute-missing-data` resolves ambiguous and unknown tip states as described above.
 - `--reconstruct-tip-states` enables both options.
+
+`homoplasy` writes no FASTA output and has only `--impute-missing-data`.
 
 ### Consistency of output paths
 

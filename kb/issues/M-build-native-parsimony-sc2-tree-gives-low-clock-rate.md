@@ -13,11 +13,11 @@
 The first four rows come from an earlier development build: each tree built by `fn build_tree()` with the given seed, 8 threads, and maximum-likelihood branch lengths, written as full-precision Newick, then `treetime timetree --tree <tree> --alignment data/sc2/5100/aln.fasta.xz --metadata data/sc2/5100/metadata.tsv.xz --seed <seed> --jobs 8` (the reference tree with seed 1). The Fitch score is the multifurcating Fitch score over all variable sites, with `N` and gaps as missing data. The IQ-TREE row comes from the builder benchmark with the dataset's `timetree.yaml` (seed 42) and an older `timetree`.
 
 > [!IMPORTANT]
-> **Investigation required.** The clock filter marks 5 to 25 outliers on the built trees and 403 on the reference tree. Find whether the built trees fit the clock better or whether the filter misses outliers on them, and whether this lowers the rate of seed 1.
+> **Investigation required.** Repeat the comparison with the current builder and its own branch lengths. In the first table the clock filter marks 5 to 25 outliers on the built trees and 403 on the reference tree. Find whether the built trees fit the clock better or whether the filter misses outliers on them, and whether this lowers the rate of seed 1.
 
 ## Mechanism
 
-The analysis below uses the seed-1 tree of a later development build (Fitch score 26,400; `timetree` gave 7.12e-4 and 2018.75 with 355 outliers, the reference tree 8.72e-4 and 2019.49 with 403). The built tree has other root-to-tip distances than the reference tree. Rerooting and the clock filter do not cause the difference:
+The analysis below uses the seed-1 tree of a later development build (Fitch score 26,400; `timetree` gave 7.12e-4 and 2018.75 with 355 outliers, the reference tree 8.72e-4 and 2019.49 with 403). The built tree has other root-to-tip distances than the reference tree. The difference is present even before least-squares rerooting and clock filtering:
 
 - **Same root split**: on both trees the least-squares root separates the clade that holds `Wuhan-Hu-1/2019` and the early lineages (538 tips on the built tree, 539 on the reference tree) from the other tips
 - **Same outliers, mostly**: of the 355 outliers on the built tree and the 403 on the reference tree, 335 are outliers on both
@@ -48,11 +48,11 @@ Collapsing the empty branches of the reference tree leaves its least-squares est
 
 ## Branch lengths of the build and maximum-likelihood branch lengths
 
-The low rate comes from the built tree, and TreeTime's maximum-likelihood branch lengths lower it only a little. A built tree keeps the branch lengths of the build. The seed-1 tree of the development release binary of the method calibration (8 threads) gives 6.35e-4 and 2018.41 with the branch lengths of the build and 5.89e-4 and 2018.32 with the maximum-likelihood branch lengths of `treetime optimize --no-indels` that `treetime build` of that binary gave every built tree, with the same splits except 32 that the maximum-likelihood step collapses (internal branches below 1e-5 left out) and IQ-TREE log-likelihoods (`-m GTR+F -te`) of -302037.4 and -302041.7. The in-process IQ-TREE tree with seed 1 reaches a similar rate, 2.70e-4, but for another reason: its rate is already low as the library returns it ([M-build-iqtree-sc2-tree-gives-low-clock-rate.md](M-build-iqtree-sc2-tree-gives-low-clock-rate.md)).
+The low rate comes from the built tree, and TreeTime's maximum-likelihood branch lengths lower it only a little. A built tree keeps the branch lengths of the build. The seed-1 tree of the development release binary of the method calibration (8 threads) gives 6.35e-4 and 2018.41 with the branch lengths of the build and 5.89e-4 and 2018.32 with the maximum-likelihood branch lengths of `treetime optimize --no-indels` that `treetime build` of that binary gave every built tree, with the same splits except 32 that the maximum-likelihood step collapses (internal branches below 1e-5 left out) and IQ-TREE log-likelihoods (`-m GTR+F -te`) of -302037.4 and -302041.7. The in-process IQ-TREE tree with seed 1 gives an even lower rate, 2.70e-4, but for another reason: its rate is already low as the library returns it ([M-build-iqtree-sc2-tree-gives-low-clock-rate.md](M-build-iqtree-sc2-tree-gives-low-clock-rate.md)).
 
 ## Impact
 
-A user who builds the sc2 tree natively and runs `timetree` with the default rerooting gets a clock rate 19% to 37% lower and a root 0.3 to 1.3 years earlier than with the reference tree, depending on the seed. The tree-independent slope of the Hamming distance to `Wuhan-Hu-1/2019` against date is 7.68e-4, below both trees, so the homoplasy on the paths raises the slope of every tree and it is unknown which estimate is closer to the truth.
+In the first table, the built trees with maximum-likelihood branch lengths give a clock rate 19% to 37% lower and a root 0.3 to 1.3 years earlier than with the reference tree, depending on the seed. The tree-independent slope of the Hamming distance to `Wuhan-Hu-1/2019` against date is 7.68e-4, below both ordinary least-squares slopes with the same root. It is unknown which estimate is closer to the truth.
 
 ## Fix
 

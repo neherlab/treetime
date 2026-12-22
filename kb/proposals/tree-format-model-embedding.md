@@ -8,8 +8,8 @@ The graph-backed output path (Auspice v2, UShER MAT) currently carries only per-
 
 ## Options
 
-- **Auspice v2**: the schema has no substitution-model field. Clock information is implicitly present through `num_date`. augur keeps the model out of the auspice JSON; embedding it would diverge from augur.
-- **UShER MAT**: the protobuf has no model field. Out of scope for the format.
+> [!IMPORTANT]
+> **Investigation required.** Check the Auspice v2 schema, the fields that augur exports, and the UShER MAT protobuf at pinned revisions. Determine whether any of them support explicit model parameters. Node dates alone do not encode the fitted clock model.
 
 ## Recommendation (open)
 

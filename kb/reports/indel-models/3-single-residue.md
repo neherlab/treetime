@@ -51,7 +51,7 @@ The pairwise alignment likelihood under TKF91 is the forward probability of this
 
 For $N$ sequences on a tree, the exact marginal likelihood (summing over all possible alignments) requires an $N$-dimensional DP hypercube: $O(L^N)$, which is exponential in the number of taxa. This is equivalent to Sankoff's <a id="cite-8"></a>[1975](https://doi.org/10.1137/0128004) [[8](#ref-8)] simultaneous alignment and phylogeny problem, which is NP-complete for the optimal-scoring path.
 
-With a fixed alignment (treating the alignment as observed data, not marginalizing over it), the likelihood computation reduces to an $O(L \cdot N)$ postorder traversal. <a id="cite-9"></a>[Rivas 2008](https://doi.org/10.1371/journal.pcbi.1000172) [[9](#ref-9)] showed how to extend <a id="gloss-use-5"></a>Felsenstein's peeling <sup>[5](#gloss-5)</sup> algorithm to handle single-residue indel events per alignment column under a non-reversible birth-death model.
+With a fixed alignment (treating the alignment as observed data, not marginalizing over it), the likelihood computation reduces to an $O(L \cdot N)$ postorder traversal. <a id="cite-9"></a>[Rivas and Eddy 2008](https://doi.org/10.1371/journal.pcbi.1000172) [[9](#ref-9)] showed how to extend <a id="gloss-use-5"></a>Felsenstein's peeling <sup>[5](#gloss-5)</sup> algorithm to handle single-residue indel events per alignment column under a non-reversible birth-death model.
 
 <a id="cite-10"></a>[Westesson et al. 2012](https://doi.org/10.1371/journal.pone.0034572) [[10](#ref-10)] showed the equivalence of TKF91 to a pair HMM and generalized Felsenstein's peeling from single sites to entire sequences via phylogenetic <a id="gloss-use-4"></a>transducers <sup>[4](#gloss-4)</sup>, reducing the multi-sequence complexity to $O(L^2 N)$ under MCMC.
 
@@ -121,14 +121,14 @@ PIP's linear-time marginal likelihood is attractive compared to TKF91's exponent
 
 7. <a id="ref-7"></a> Thorne, Jeffrey L., Hirohisa Kishino, and Joseph Felsenstein. 1991. "An Evolutionary Model for Maximum Likelihood Alignment of DNA Sequences." _J Mol Evol_ 33(2):114-124. https://doi.org/10.1007/BF02193625
 8. <a id="ref-8"></a> Sankoff, David. 1975. "Minimal Mutation Trees of Sequences." _SIAM J Appl Math_ 28(1):35-42. https://doi.org/10.1137/0128004
-9. <a id="ref-9"></a> Rivas, Elena. 2008. "Probabilistic Phylogenetic Inference with Insertions and Deletions." _PLOS Comp Biol_ 4(9):e1000172. https://doi.org/10.1371/journal.pcbi.1000172
+9. <a id="ref-9"></a> Rivas, Elena, and Sean R. Eddy. 2008. "Probabilistic Phylogenetic Inference with Insertions and Deletions." _PLOS Comp Biol_ 4(9):e1000172. https://doi.org/10.1371/journal.pcbi.1000172
 10. <a id="ref-10"></a> Westesson, Oscar, et al. 2012. "Accurate Reconstruction of Insertion-Deletion Histories." _PLOS ONE_ 7(4):e34572. https://doi.org/10.1371/journal.pone.0034572
 11. <a id="ref-11"></a> Redelings, Benjamin D., and Marc A. Suchard. 2005. "Joint Bayesian Estimation of Alignment and Phylogeny." _Syst Biol_ 54(3):401-418. https://doi.org/10.1080/10635150590947041
 12. <a id="ref-12"></a> Novak, Adam, et al. 2008. "StatAlign." _Bioinformatics_ 24(20):2403-2404. https://doi.org/10.1093/bioinformatics/btn457
 13. <a id="ref-13"></a> Holmes, Ian. 2005. "Using Evolutionary EM to Estimate Indel Rates." _Bioinformatics_ 21(10):2294-2300. https://doi.org/10.1093/bioinformatics/bti177
 14. <a id="ref-17"></a> Bouchard-Cote, Alexandre, and Michael I. Jordan. 2013. "Evolutionary Inference via the Poisson Indel Process." _PNAS_ 110(4):1160-1166. https://doi.org/10.1073/pnas.1220450110
 15. <a id="ref-18"></a> Maiolo, Massimo, et al. 2018. "Progressive Multiple Sequence Alignment with Indel Evolution." _BMC Bioinformatics_ 19:331. https://doi.org/10.1186/s12859-018-2357-1
-16. <a id="ref-19"></a> Jowkar, Gholamhossein, et al. 2022. "ARPIP." _Syst Biol_ 72(2):460-472. https://doi.org/10.1093/sysbio/syac050
+16. <a id="ref-19"></a> Jowkar, Gholamhossein, et al. 2022. "ARPIP." _Syst Biol_ 72(2):307-318. https://doi.org/10.1093/sysbio/syac050
 17. <a id="ref-20"></a> Jowkar, Gholamhossein, et al. 2024. "Single-Character Insertion-Deletion Model Preserves Long Indels." _BMC Bioinformatics_ 25:273. https://doi.org/10.1186/s12859-024-05986-1
 18. <a id="ref-28"></a> Bradley, Robert K., and Ian Holmes. 2007. "Transducers." _Bioinformatics_ 23(23):3258-3262. https://doi.org/10.1093/bioinformatics/btm402
 19. <a id="ref-29"></a> Felsenstein, Joseph. 1981. "Evolutionary Trees from DNA Sequences." _J Mol Evol_ 17(6):368-376. https://doi.org/10.1007/BF01734359

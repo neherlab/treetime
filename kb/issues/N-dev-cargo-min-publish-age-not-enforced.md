@@ -2,7 +2,7 @@
 
 ## Summary
 
-Cargo can refuse crate versions published less than seven days ago through `registry.global-min-publish-age`. The pinned toolchain, Rust 1.99.1, has this only as the unstable `-Zmin-publish-age` feature; it becomes stable in Rust 1.100, and a stable Cargo warns on every command when the key is set in `.cargo/config.toml`. A plain `cargo update`, `cargo add`, or `cargo generate-lockfile` therefore resolves to the newest compatible versions, including versions published minutes earlier.
+Cargo can refuse crate versions published less than seven days ago through `registry.global-min-publish-age`. The pinned toolchain, Rust 1.99.1, has this only as the unstable `-Zmin-publish-age` feature, and warns on every command when the key is set in `.cargo/config.toml`. The feature is stable since Rust 1.100. A plain `cargo update`, `cargo add`, or `cargo generate-lockfile` therefore resolves to the newest compatible versions, including versions published minutes earlier.
 
 The JavaScript side is enforced: Bun reads `minimumReleaseAge` in `bunfig.toml` and refuses newer packages.
 
@@ -21,18 +21,17 @@ The JavaScript side is enforced: Bun reads `minimumReleaseAge` in `bunfig.toml` 
 
 ## Resolution
 
-Raise `rust-toolchain.toml` to Rust 1.100 or later once it is at least seven days old, set `registry.global-min-publish-age = "7 days"` in `.cargo/config.toml`, and drop the flags of the dependency recipes (`cargo_min_age` in the justfile). Cargo does not check versions already in `Cargo.lock` ([rust-lang/cargo#17246](https://github.com/rust-lang/cargo/issues/17246)), so `just deps-age` keeps its value for lockfiles written by other tools.
+Raise `rust-toolchain.toml` to Rust 1.100 or later, set `registry.global-min-publish-age = "7 days"` in `.cargo/config.toml`, and drop the flags of the dependency recipes (`cargo_min_age` in the justfile). Cargo does not check versions already in `Cargo.lock` ([rust-lang/cargo#17246](https://github.com/rust-lang/cargo/issues/17246)), so `just deps-age` keeps its value for lockfiles written by other tools.
 
 ## Evidence
 
 - Cargo added the setting as the unstable `-Zmin-publish-age` flag in [rust-lang/cargo#17012](https://github.com/rust-lang/cargo/pull/17012) and stabilized it for Rust 1.100 in [rust-lang/cargo#17335](https://github.com/rust-lang/cargo/pull/17335)
+- Rust 1.100.0 is from Thu 12 Nov 2026 and 1.100.1 from Fri 27 Nov 2026 ([release notes](https://github.com/rust-lang/rust/blob/master/RELEASES.md)), so both are older than the seven-day minimum
 - Cargo treats `RUSTC_BOOTSTRAP=1` as a development channel that allows unstable features (`src/cargo/core/features.rs`, `channel()`)
 
 ## Proposed implementation plan
 
-The state is current: `rust-toolchain.toml` pins `1.99.1`, `.cargo/config.toml` has no `global-min-publish-age`, and `cargo_min_age` is defined at `justfile` L116 and used at L753 and L762. Whether Rust 1.100 is released and at least seven days old was not checked.
-
-1. When Rust 1.100 is at least seven days old, raise `channel` in `rust-toolchain.toml`, and update the toolchain of the container image and `.config/mise.toml` if they pin it separately
+1. Raise `channel` in `rust-toolchain.toml` to `1.100.1`. The container images install the toolchain from this file
 2. Add `[registry] global-min-publish-age = "7 days"` to `.cargo/config.toml`
 3. Delete `cargo_min_age` from `justfile` and call plain `cargo update` in `deps-update` and `deps-upgrade`
 4. Keep `just deps-age` and `dev/crate-age` unchanged, because Cargo does not recheck versions already in `Cargo.lock`

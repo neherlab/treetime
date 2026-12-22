@@ -4,11 +4,11 @@
 
 ## Rationale
 
-Writing the field needs the full sequence of every node in memory until the file is written, because the JSON object is serialized at the end: an `O(N L)` cost that the sparse reconstruction otherwise avoids ([kb/issues/M-ancestral-sparse-stores-a-full-sequence-per-node.md](../issues/M-ancestral-sparse-stores-a-full-sequence-per-node.md)). On `mpox/clade-ii/2000` the collected sequences were about 870 MB of the 1.48 GB live at the peak. The reconstructed FASTA (`--output-sequences`) writes the same sequences as they are reconstructed, without holding them.
+Writing the field needs the full sequence of every node in memory until the file is written, because the JSON object is serialized at the end: an `O(N L)` cost that the sparse output path otherwise avoids ([kb/issues/M-ancestral-fitch-and-optional-node-data-store-full-sequences.md](../issues/M-ancestral-fitch-and-optional-node-data-store-full-sequences.md)). On `mpox/clade-ii/2000` the collected sequences were about 870 MB of the 1.48 GB live at the peak. The reconstructed FASTA (`--output-sequences`) writes the same sequences as they are reconstructed, without holding them.
 
 ## Behavior
 
-- `--node-data-sequences` writes the field as before, with the mask applied and, when the ambiguity report reaches the node data, its codes. The report of a leaf does not depend on `--include-leaves`, which selects the leaves of the FASTA output only
+- `--node-data-sequences` writes the field, with the mask applied and, when the ambiguity report reaches the node data, its codes. The report of a leaf does not depend on `--include-leaves`, which selects the leaves of the FASTA output only
 - `--ambiguity-outputs node-data` reports ambiguity only in these sequences, so it requires `--node-data-sequences`; without the list of outputs, the report reaches the outputs that carry sequences
 - The code: `struct AncestralSeqSink` in [packages/app-commands/src/commands/ancestral/run.rs](../../packages/app-commands/src/commands/ancestral/run.rs) collects the sequences only with the flag, and `fn build_augur_node_data_ancestral()` in [packages/app-output/src/augur_node_data_ancestral.rs](../../packages/app-output/src/augur_node_data_ancestral.rs) writes the field only when it has them
 

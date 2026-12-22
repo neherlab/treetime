@@ -13,11 +13,11 @@ V0 [`ClockTree._ml_t_marginal()`](../../packages/legacy/treetime/treetime/clock_
 
 ## Inconsistent derived state
 
-The projection changes only the committed node time:
+At the time of projection, only the committed node time changes:
 
 - the node posterior still peaks at the original unconstrained mode;
 - confidence extraction computes its highest-posterior-density region from that posterior, then expands the interval to include the projected date;
-- positional likelihood evaluates branch distributions at differences between projected node dates;
+- `log_lh_time` comes from the backward pass before projection ([packages/treetime/src/timetree/inference/runner.rs#L291](../../packages/treetime/src/timetree/inference/runner.rs#L291));
 - each edge's stored `time_length` remains the mode of its independently inferred branch-length distribution.
 
 These values describe different estimators when projection occurs. Equality with the parent also introduces a zero duration without deriving that value from grid spacing, posterior resolution, or date precision.

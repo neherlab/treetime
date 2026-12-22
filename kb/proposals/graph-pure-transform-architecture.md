@@ -1,69 +1,18 @@
 # Pure transform architecture for graph traversals
 
-Separate graph topology from inference data. Each pass borrows or takes ownership of typed input and returns typed output. Topology stays read-only during a pass and can change between passes.
+Each pass borrows or takes ownership of typed input and returns typed output. Topology stays read-only during a pass and can change between passes.
 
 Status: **proposal awaiting approval**. The sections below describe the current code, proposed design choices, and required validation. They do not authorize implementation.
 
 ## Motivation
 
-The graph carries topology only, and inference stages exchange value maps keyed by node and edge identity ([kb/decisions/graph-topology-only-value-pipeline.md](../decisions/graph-topology-only-value-pipeline.md)). Some stages still return results through mutable arguments. `fn optimize_edge_lengths` [packages/treetime/src/optimize/dispatch.rs#L44-L115](../../packages/treetime/src/optimize/dispatch.rs#L44-L115) writes optimized lengths into a `&mut BTreeMap`.
+The graph carries topology only, and inference stages exchange value maps keyed by node and edge identity ([kb/decisions/graph-topology-only-value-pipeline.md](../decisions/graph-topology-only-value-pipeline.md)). Some stages still return results through mutable arguments. `fn optimize_edge_lengths` [packages/treetime/src/optimize/dispatch.rs#L45-L118](../../packages/treetime/src/optimize/dispatch.rs#L45-L118) writes optimized lengths into a `&mut EdgeMap<Option<f64>>`.
 
-Per-command result types collect the outputs of all stages. `struct TimetreeOutput` [packages/treetime/src/timetree/pipeline.rs#L299-L315](../../packages/treetime/src/timetree/pipeline.rs#L299-L315) holds the graph, the clock model, the partitions, the time inference and the derived maps in one value. Stage-specific types could express which stage produces each result.
+Per-command result types collect the outputs of all stages. `struct TimetreeOutput` [packages/treetime/src/timetree/pipeline.rs#L319-L335](../../packages/treetime/src/timetree/pipeline.rs#L319-L335) holds the graph, the clock model, the partitions, the node dates and the derived maps in one value. Stage-specific types could express which stage produces each result.
 
 The reference implementation also stores inference results as node attributes. <a id="cite-1a"></a>[Sagulenko et al. 2018](https://doi.org/10.1093/ve/vex042) [[1](#ref-1)] describes TreeTime. Reference behavior and storage details must be checked in its source before using them as implementation requirements.
 
 A pure transform API declares each pass's input and output types. Temporary inference data belongs to the pass or its returned result.
-
-## Current architecture
-
-### Graph topology and value maps
-
-`struct Graph` [packages/treetime-graph/src/graph.rs#L12-L19](../../packages/treetime-graph/src/graph.rs#L12-L19) holds `nodes: Vec<Option<Node>>`, `edges: Vec<Option<Edge>>`, and the root and leaf keys. `struct Node` [packages/treetime-graph/src/node.rs#L8-L12](../../packages/treetime-graph/src/node.rs#L8-L12) holds its key and its inbound and outbound edge keys. `struct Edge` [packages/treetime-graph/src/edge.rs#L10-L19](../../packages/treetime-graph/src/edge.rs#L10-L19) holds its key and its source and target node keys. The graph carries no payload.
-
-Inference data lives in maps keyed by `GraphNodeKey` and `GraphEdgeKey`:
-
-- Branch lengths: `BTreeMap<GraphEdgeKey, Option<f64>>`, passed to each stage as an argument
-- Marginal reconstruction: node states and edge messages in `struct MarginalUpdate` [packages/treetime/src/partition/marginal/shared/update.rs#L95-L99](../../packages/treetime/src/partition/marginal/shared/update.rs#L95-L99)
-- Fitch parsimony: node and edge maps in `struct PartitionFitch` [packages/treetime/src/partition/fitch/partition.rs#L17-L23](../../packages/treetime/src/partition/fitch/partition.rs#L17-L23), which each Fitch pass takes by value and returns rebuilt
-- Time inference: bad-branch flags, branch likelihoods and node posteriors in `struct TimeInference` [packages/treetime/src/timetree/inference/result.rs#L76-L82](../../packages/treetime/src/timetree/inference/result.rs#L76-L82)
-
-### Two traversal mechanisms
-
-Both mechanisms share one order owner. `struct GraphSchedule` [packages/treetime-graph/src/schedule.rs#L9-L12](../../packages/treetime-graph/src/schedule.rs#L9-L12) indexes the topology once: the parents and children of each node with their edge keys, the roots, the leaves, the preorder and the postorder. Serial traversals are `for` loops over `schedule.preorder()` or `schedule.postorder()` that read neighbors through `schedule.parents(key)` and `schedule.children(key)`; the loop body reads and writes caller-owned maps.
-
-Parallel traversal runs through the scans of the schedule. `fn GraphSchedule::scan_up` [packages/treetime-graph/src/schedule_scan.rs#L42](../../packages/treetime-graph/src/schedule_scan.rs#L42) visits each node after all of its children, and `fn GraphSchedule::scan_down` [packages/treetime-graph/src/schedule_scan.rs#L18](../../packages/treetime-graph/src/schedule_scan.rs#L18) visits each node after all of its parents. Both take one input per node by value and a per-node step that gets the messages of its inputs in edge order and returns the output of the node and one message. The task that makes a node ready runs it: `scan_up` starts one task per worker thread, and each task walks up from the next leaf [packages/treetime-graph/src/schedule_scan.rs#L263-L278](../../packages/treetime-graph/src/schedule_scan.rs#L263-L278); `scan_down` continues with the first ready child and spawns one task per further ready child [packages/treetime-graph/src/schedule_scan.rs#L240-L261](../../packages/treetime-graph/src/schedule_scan.rs#L240-L261). Each node output is published once through a `OnceLock`, and the scan returns all outputs as a `struct ScanOutputs` [packages/treetime-graph/src/schedule_scan.rs#L320-L323](../../packages/treetime-graph/src/schedule_scan.rs#L320-L323). The marginal passes (`fn indexed_backward` [packages/treetime/src/partition/marginal/shared/pass.rs#L95](../../packages/treetime/src/partition/marginal/shared/pass.rs#L95)), the Fitch passes, the timetree passes and clock regression run here.
-
-### Topology mutations and the refinement loop
-
-Reroot, polytomy resolution, and edge collapse restructure the graph between passes. `fn reparent_edge` [packages/treetime-graph/src/graph_ops.rs#L73](../../packages/treetime-graph/src/graph_ops.rs#L73) preserves the edge key; `fn collapse_edge` [packages/treetime-graph/src/graph_ops.rs#L136](../../packages/treetime-graph/src/graph_ops.rs#L136) removes nodes and edges. Node and edge keys are append-only and never reused: `fn add_node` [packages/treetime-graph/src/graph.rs#L56-L60](../../packages/treetime-graph/src/graph.rs#L56-L60) assigns `GraphNodeKey(self.nodes.len())`, and removal leaves a `None` hole rather than compacting. After a topology change, `fn MarginalReconstruction::reconcile_topology` [packages/treetime/src/partition/marginal/reconstruction.rs#L551](../../packages/treetime/src/partition/marginal/reconstruction.rs#L551) adds state entries for new keys and drops entries for removed ones.
-
-The timetree refinement loop `fn run_refinement_loop` [packages/treetime/src/timetree/refinement_loop.rs#L15-L78](../../packages/treetime/src/timetree/refinement_loop.rs#L15-L78) runs one `fn refinement_round` [packages/treetime/src/timetree/round.rs#L37-L67](../../packages/treetime/src/timetree/round.rs#L37-L67) per iteration: relaxed clock, polytomy resolution, marginal update, time inference and clock re-estimation, until convergence. Each round takes the round state by value and returns the next one.
-
-## Target: a pure transform pipeline
-
-The pipeline expresses inference as a chain of functions, each consuming the previous stage's output and producing the next, with intermediates created and dropped as they are consumed:
-
-```mermaid
-flowchart TD
-  topo["Topology (read-only) + fixed inputs<br/><small>leaf sequences, GTR, branch lengths</small>"]
-  in["Stage input"]
-  bwd["backward(topo, input) -&gt; BackwardOutput"]
-  fwd["forward(topo, BackwardOutput) -&gt; ForwardOutput"]
-  rec["reconstruct(topo, ForwardOutput) -&gt; Sequences"]
-  out["Final gather -&gt; per-node records -&gt; serialize"]
-  in --> bwd --> fwd --> rec --> out
-  topo -. borrowed .-> bwd
-  topo -. borrowed .-> fwd
-  topo -. borrowed .-> rec
-```
-
-The target has these properties:
-
-**Stages return intermediate results.** A stage returns a keyed collection for downstream consumers. The collection is dropped after its last use. `fn MarginalPasses::marginal_update` [packages/treetime/src/partition/marginal/shared/update.rs#L41-L64](../../packages/treetime/src/partition/marginal/shared/update.rs#L41-L64) runs the backward, log-likelihood, and forward passes and returns their results in one `struct MarginalUpdate`. Explicit per-pass return types would identify which pass produces each result.
-
-**Owned inputs can support buffer reuse.** The assignment `node.profile = DenseSeqDistribution { .. }` at [packages/treetime/src/partition/marginal/shared/pass.rs#L266](../../packages/treetime/src/partition/marginal/shared/pass.rs#L266) replaces a whole value. This does not establish the allocation cost of a transform API. A pass that takes ownership of its input can reuse compatible buffers, provided downstream consumers do not still need their contents. Measure allocations and peak memory for each proposed layout.
-
-**Passes borrow fixed inputs.** Pass signatures expose their dependencies through immutable references. Inputs can include topology, the GTR model, branch lengths, and node times. A final pass assembles retained inference results into per-node records for serialization.
 
 The functional form matches how the algorithm is defined. Marginal reconstruction is the <a id="gloss-use-3"></a>sum-product algorithm <sup>[3](#gloss-3)</sup> on a tree <a id="cite-2a"></a>[Höhna et al. 2014](https://doi.org/10.1093/sysbio/syu039) [[2](#ref-2)], and Felsenstein pruning <a id="cite-3a"></a>[Felsenstein 1981](https://doi.org/10.1007/BF01734359) [[3](#ref-3)] computes each node's <a id="gloss-use-1"></a>conditional likelihood vector <sup>[1](#gloss-1)</sup> as a pure function of its children's:
 
@@ -80,46 +29,15 @@ The backward pass computes subtree likelihoods. The forward pass combines them w
 
 ## Design dimensions
 
-### Topology and payload separation
-
-Separate the immutable topology index (adjacency, keys, root and leaf sets) from mutable payload storage. Pre-compute a static adjacency structure once per topology epoch so traversals consult it directly instead of locking nodes to read edge keys. Topology mutations produce a new index; payload storage is re-indexed to match. `trait BranchTopology` is the existing read-only view; the partition maps already relies on it.
-
-### Payload mutability model
-
-Replace `Arc<RwLock<N>>` interior mutability with either a transform pass (callback receives `&InputPayload`, returns `OutputPayload`, engine collects outputs into a new store) or exclusive ownership (engine moves payloads out, hands them to the callback as owned values, collects them back). The tree scans already implement both within a pass: each step takes its node input by value and returns an output of its own type.
-
-### Traversal callback signature
-
-Current callbacks carry write guards on the current node and neighbor edges. The transform signature reads immutable references and returns a value:
-
-```rust
-Fn(TraversalContext<'_>) -> NodeOutput
-
-struct TraversalContext<'a> {
-    key: GraphNodeKey,
-    is_root: bool,
-    is_leaf: bool,
-    node: &'a NodeInput,
-    parent_edges: &'a [(GraphNodeKey, &'a EdgeInput)],
-    child_outputs: &'a [(GraphNodeKey, &'a NodeOutput)],  // backward pass: children already computed
-}
-```
-
 ### Pipeline type staging
 
-Today one `NodeTimetree` type spans all passes with `Option` fields populated at different stages. Distinct types per stage, `FitchBackwardOutput -> FitchForwardOutput -> MarginalBackwardOutput -> MarginalForwardOutput`, give each type exactly the fields that stage produces and a compile-time guarantee that downstream code cannot read a field an upstream pass has not written.
+The marginal passes already return `MarginalBackward` and `MarginalForward` (`packages/treetime/src/partition/marginal/shared/update.rs`). Distinct node types per stage, `FitchBackwardOutput -> FitchForwardOutput -> MarginalBackwardOutput -> MarginalForwardOutput`, give each type exactly the fields that stage produces and a compile-time guarantee that downstream code cannot read a field an upstream pass has not written.
+
+An owned input can supply buffers for a stage output when no downstream consumer needs the old contents. For example, the profile assignment in [packages/treetime/src/partition/marginal/shared/pass.rs#L239](../../packages/treetime/src/partition/marginal/shared/pass.rs#L239) replaces a whole value. Measure allocations and peak memory for each proposed layout.
 
 ### Partition storage layout
 
-Node and edge data live in `NodeMap` and `EdgeMap` (`KeyMap` in `packages/treetime-graph/src/key_map.rs`): a `Vec<Option<_>>` indexed by key, with $O(1)$ lookup and empty slots for absent nodes, matching the graph's `Vec<Option<>>`. Its memory use depends on the largest allocated key, including removed nodes. A per-field <a id="gloss-use-2"></a>structure-of-arrays <sup>[2](#gloss-2)</sup> layout would store each field contiguously; compare numerical-kernel access patterns before choosing it over one map per field.
-
-### Parallel passes without payload locks
-
-A transform pass can compute each node's output without locking its input payload. The scheduler must still publish completed outputs before dependent nodes read them. The current dependency queue uses channels, atomics, and a mutex for errors. Immutable inputs alone do not make the scheduler lock-free.
-
-### Graph and partition storage
-
-Two mutable stores per node (graph payload plus partition map) could unify into one per-stage composite type, or stay separate with an explicit typed handoff. Separation preserves multiple partitions per graph (multi-gene analysis), where each partition owns its per-node data but shares graph-level topology. A middle ground keeps graph-level data as one typed layer and partition data as another, with interface types for reads between them.
+Node and edge data live in `NodeMap` and `EdgeMap` (`KeyMap` in `packages/treetime-graph/src/key_map.rs`): a `Vec<Option<_>>` indexed by key, with $O(1)$ lookup and empty slots for absent nodes, matching the graph's `Vec<Option<>>`. Its memory use depends on the largest allocated key, including removed nodes. A per-field <a id="gloss-use-2"></a>structure-of-arrays <sup>[2](#gloss-2)</sup> layout would store each field contiguously; compare numerical-kernel access patterns before choosing it over one map of records.
 
 ### Topology mutation strategy
 
@@ -127,58 +45,13 @@ Use an immutable topology index between topology changes. A topology change prod
 
 ## Traversal generalizations
 
-The inference passes share a dependency order, but their numerical operations and forward passes differ. The backward operations are:
+The inference passes share a dependency order, but their numerical operations and forward passes differ.
 
-- **Marginal**: log-space profile product; matrix propagation across the branch
-- **Dating**: distribution product [packages/treetime/src/timetree/inference/backward_pass.rs#L198-L205](../../packages/treetime/src/timetree/inference/backward_pass.rs#L198-L205); convolution across the branch
-- **Fitch**: state-set intersection with union fallback [packages/treetime/src/partition/fitch/sub.rs#L51-L63](../../packages/treetime/src/partition/fitch/sub.rs#L51-L63); identity
-- **Clock regression**: moment sum [packages/treetime/src/clock/clock_regression.rs#L243](../../packages/treetime/src/clock/clock_regression.rs#L243); affine map
-
-These operations suggest a possible shared traversal driver. Its interface must also account for:
-
-- **Leaf initializer**: the observation a leaf contributes
-- **Child-inclusion predicate**: dating skips bad branches [packages/treetime/src/timetree/inference/backward_pass.rs#L263](../../packages/treetime/src/timetree/inference/backward_pass.rs#L263)
-- **Node-finalize step**: dating multiplies a role-specific coalescent prior and the input date constraint [packages/treetime/src/timetree/inference/backward_pass.rs#L134-L138](../../packages/treetime/src/timetree/inference/backward_pass.rs#L134-L138); marginal multiplies the root by the equilibrium frequencies; regression does neither
-- **Point-estimate commit**: dating projects onto the parent time [packages/treetime/src/timetree/inference/forward_pass.rs#L206](../../packages/treetime/src/timetree/inference/forward_pass.rs#L206)
-- **Pass-level reduction**: dating counts contradicted dates [packages/treetime/src/timetree/inference/forward_pass.rs#L75](../../packages/treetime/src/timetree/inference/forward_pass.rs#L75)
-
-Message type and normalization also vary:
-
-- **Marginal**: an explicit `(profile, log-likelihood)` pair [packages/treetime/src/partition/storage/dense.rs#L84-L88](../../packages/treetime/src/partition/storage/dense.rs#L84-L88)
-- **Dating**: peak-normalized, the offset discarded by shift-invariance [packages/treetime/src/timetree/inference/backward_pass.rs#L144-L145](../../packages/treetime/src/timetree/inference/backward_pass.rs#L144-L145)
-- **Regression and Fitch**: no normalizer
-
-The forward contribution-removal diverges most:
-
-- **Regression**: subtraction [packages/treetime/src/clock/clock_regression.rs#L274](../../packages/treetime/src/clock/clock_regression.rs#L274). Numerical error requires separate validation
-- **Marginal and dating**: division, the <a id="gloss-use-4"></a>cavity distribution <sup>[4](#gloss-4)</sup> clamped away from zero [packages/treetime/src/partition/marginal/shared/pass.rs#L443](../../packages/treetime/src/partition/marginal/shared/pass.rs#L443) and guarded against disjoint support [packages/treetime/src/timetree/inference/forward_pass.rs#L86-L92](../../packages/treetime/src/timetree/inference/forward_pass.rs#L86-L92)
-- **Fitch**: a top-down resolution that removes nothing [packages/treetime/src/partition/fitch/sub.rs#L184](../../packages/treetime/src/partition/fitch/sub.rs#L184)
+A shared driver must account for how each pass removes a child's contribution. Marginal inference needs the <a id="gloss-use-4"></a>cavity distribution <sup>[4](#gloss-4)</sup>. Clock regression subtracts moments. Fitch resolves states without removing a contribution.
 
 Compare the callback requirements of clock regression and marginal inference before extracting a shared numerical driver. Keep separate callbacks if a common interface requires pass-specific conditionals. Scheduling is already separate: `fn GraphSchedule::scan_up` and `fn GraphSchedule::scan_down` accept a per-node step closure [packages/treetime-graph/src/schedule_scan.rs#L18-L68](../../packages/treetime-graph/src/schedule_scan.rs#L18-L68). Any replacement schedule must preserve dependencies and be measured on balanced and unbalanced trees.
 
 Changing payload ownership leaves the parent-child dependency chain unchanged. Deep caterpillar trees therefore retain a long serial dependency path, although reduced payload-access costs could still improve runtime. Reassociating edge operations or batching dense tensor operations would require separate algorithm analysis and approval.
-
-## Concurrency and parallelism
-
-Parallel traversal is a core requirement of the inference commands, and the transform model preserves it. The system runs two distinct kinds of parallelism, and in both the payload lock is incidental.
-
-The first kind is the **tree wavefront** of the tree scans: `scan_up` visits children before parents and `scan_down` parents before children, in tasks on the rayon pool. Marginal, Fitch, clock regression, and the timetree passes use it.
-
-The second kind is **independent map or reduce** through `par_iter` over elements with no tree dependency: edges in branch-length optimization `fn optimize_edge_lengths` [packages/treetime/src/optimize/dispatch.rs#L82](../../packages/treetime/src/optimize/dispatch.rs#L82), candidate roots in `fn search_edges` [packages/treetime/src/reroot/edge_search.rs#L45](../../packages/treetime/src/reroot/edge_search.rs#L45), and leaves in Fitch initialization [packages/treetime/src/partition/fitch/passes.rs#L91-L94](../../packages/treetime/src/partition/fitch/passes.rs#L91-L94).
-
-For independent maps, the proposed contract is that each worker reads completed inputs and returns its own result. Fitch leaf setup [packages/treetime/src/partition/fitch/passes.rs#L90-L94](../../packages/treetime/src/partition/fitch/passes.rs#L90-L94) builds a fresh `BTreeMap` with `par_iter().map(..).collect()` before extending the partition. Verify this read/write separation at each call site during conversion.
-
-Independent maps would use `par_iter().map(|e| compute(e, &immutable)).collect()` to return a result table. Dependency-ordered passes would keep scheduler synchronization and borrow fixed inputs through `&` references. Both forms require explicit output ownership and publication rules.
-
-Per command:
-
-- **ancestral and mugration**: dependency-ordered marginal and Fitch passes, with independent maps for leaf setup and GTR counts. Borrow GTR and branch lengths and publish per-node outputs once
-- **clock**: regression is a wavefront reduction (child clock sets into parent); root search and clock filter are read-only independent maps whose result collections carry no locks
-- **timetree**: a serial refinement loop contains dependency-ordered marginal passes, independent per-edge and per-partition work, and serial polytomy and reroot operations
-- **optimize**: independent per-edge branch-length and indel optimization; the iterative loop and the collapse and polytomy steps are serial
-- **prune**: mostly serial topology mutation with a wavefront marginal pass
-
-Topology changes and result application remain serial in this proposal. Their share of runtime requires measurement. Nested partition, traversal, and per-edge work also requires testing for scheduling overhead and progress when workers wait on dependencies. Use `dev/bench-graph-pass-cli` to compare runtime and outputs across thread counts.
 
 ## Prior art
 
@@ -200,11 +73,7 @@ Side tables must preserve key identity and track removal. The current graph leav
 
 ## Impact
 
-The change touches the `treetime-graph` crate (`struct Graph`, `Node`, `Edge`, the traversal methods, and the pass API), the `treetime` crate (partition types, payload types, and the traversal callbacks in every command), and the test code that constructs graphs or uses traversal callbacks.
-
-Typed stage outputs would make data dependencies explicit and restrict which results downstream code can read. Immutable inputs would permit payload access without locks. Runtime and memory benefits depend on the storage layout, buffer reuse, and scheduler.
-
-The design must account for result-application cost, stage-specific types, and peak memory while inputs and outputs coexist. Profiling must establish whether payload locks or keyed lookups limit runtime. Whole-value assignments in the current code do not predict allocation cost in the proposed design.
+The design must account for result-application cost, stage-specific types, and peak memory while inputs and outputs coexist. Profiling must establish whether allocation or keyed lookups limit runtime. Whole-value assignments in the current code do not predict allocation cost in the proposed design.
 
 ## Migration and validation plan
 
@@ -223,14 +92,13 @@ Preserving behavior is an acceptance requirement, not a consequence of calling t
 
 - Index scheme for messages: keying per node versus per directed edge. Marginal up-and-down messages fit per-directed-edge storage, as IQ-TREE does; deciding this precedes moving the message buffers
 - Buffer reuse across rerooting and optimization: a persistent index-addressed pool that recomputes only the changed path (as libpll and IQ-TREE do) versus allocate-fresh per pass. Compare reuse and invalidation costs with allocation cost
-- Graph and partition storage: resolved. The graph carries topology only; per-node, per-edge, and graph-level inference data live outside the graph in value maps keyed by node and edge identity and in per-command result values. See [kb/decisions/graph-topology-only-value-pipeline.md](../decisions/graph-topology-only-value-pipeline.md)
 
 ## Related documents
 
 - [kb/decisions/graph-based-phylogenetic-representation.md](../decisions/graph-based-phylogenetic-representation.md): the directed-graph topology model and DAG-support rationale
 - [kb/decisions/graph-topology-only-value-pipeline.md](../decisions/graph-topology-only-value-pipeline.md): topology-only graph, inference data in key-addressed value maps
 - [kb/decisions/partition-system-architecture.md](../decisions/partition-system-architecture.md): separation of topology from per-partition state and trait-based dispatch
-- [kb/decisions/sequence-representation-dense-sparse.md](../decisions/sequence-representation-dense-sparse.md): dense and sparse duality and trait-object interchangeability
+- [kb/decisions/sequence-representation-dense-sparse.md](../decisions/sequence-representation-dense-sparse.md): dense and sparse duality and representation choices
 - [kb/algo/graph.md](../algo/graph.md): traversal algorithms, path finding, edge contraction
 - [kb/issues/N-core-command-module-shared-ops-entanglement.md](../issues/N-core-command-module-shared-ops-entanglement.md): cross-command coupling that cleaner data flow would reduce
 - [kb/proposals/optimize-convergence-and-robustness.md](optimize-convergence-and-robustness.md): the refinement loop where graph and partition data flow bidirectionally

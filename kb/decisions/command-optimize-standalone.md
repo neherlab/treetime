@@ -1,12 +1,12 @@
 # Standalone branch length optimization command
 
-v1 exposes branch length optimization as a standalone CLI command `treetime optimize`. v0 performs branch length optimization only as an internal step within `optimize_tree()` during ancestral reconstruction and timetree inference, with no user-facing entry point.
+v1 exposes branch length optimization as a standalone CLI command `treetime optimize`. v0 performs branch length optimization only as an internal step within `optimize_tree()` during timetree inference, with no user-facing entry point.
 
 ## What v0 does
 
-v0 optimizes branch lengths inside `TreeAnc.optimize_tree()` ([packages/legacy/treetime/treetime/treeanc.py#L1384-L1473](../../packages/legacy/treetime/treetime/treeanc.py#L1384-L1473)), which alternates between ancestral reconstruction and per-branch optimization. Users interact with it indirectly through the `ancestral` and default timetree commands. The branch optimization method, convergence parameters, and damping factor are hardcoded or controlled by internal flags not exposed on the CLI.
+v0 optimizes branch lengths inside `TreeAnc.optimize_tree()` ([packages/legacy/treetime/treetime/treeanc.py#L1384-L1473](../../packages/legacy/treetime/treetime/treeanc.py#L1384-L1473)), which alternates between ancestral reconstruction and per-branch optimization. The default timetree command calls it. The `ancestral` command calls `infer_ancestral_sequences()` directly (`packages/legacy/treetime/treetime/wrappers.py#L619-L626`). The v0 CLI exposes `--max-iter` for timetree, but not a separate branch optimizer, convergence tolerance or damping factor.
 
-The per-branch optimizer `GTR.optimal_t_compressed()` ([packages/legacy/treetime/treetime/gtr.py#L816-L907](../../packages/legacy/treetime/treetime/gtr.py#L816-L907)) uses Brent's method via `scipy.optimize.minimize_scalar`. The outer loop applies exponential damping (factor 0.75) to branch length updates for stability.
+The per-branch optimizer `GTR.optimal_t_compressed()` ([packages/legacy/treetime/treetime/gtr.py#L816-L920](../../packages/legacy/treetime/treetime/gtr.py#L816-L920)) uses Brent's method via `scipy.optimize.minimize_scalar`. The marginal outer loop applies exponential damping (factor 0.75) to branch length updates for stability.
 
 There is no way for a v0 user to optimize branch lengths on a tree without also performing ancestral reconstruction or timetree inference.
 
@@ -18,7 +18,7 @@ v1 adds a dedicated `treetime optimize` subcommand (`fn run_optimize()` in [pack
 
 | Argument                   | Default                                     | Purpose                                                    |
 | -------------------------- | ------------------------------------------- | ---------------------------------------------------------- |
-| `--tree`                   | (required)                                  | Input tree in Newick/Nexus/Phylip                          |
+| `--tree`                   | Required unless `--build-tree` is set        | Input tree in Newick or Nexus                          |
 | `--alignment`              | (required)                                  | FASTA alignment (supports compression)                     |
 | `--model`                  | `infer`                                     | GTR model (JC69, K80, F81, HKY85, T92, TN93, JTT92, infer) |
 | `--alphabet`               | `nuc`                                       | Nucleotide or amino acid alphabet                          |
@@ -32,26 +32,26 @@ v1 adds a dedicated `treetime optimize` subcommand (`fn run_optimize()` in [pack
 
 The command runs an iterative cycle of marginal ancestral reconstruction and per-branch optimization:
 
-1. Read alignment and tree. Create one partition from the full alignment, sparse by default or dense with `--representation dense`.
+1. Read the alignments and read or build the tree. Create one partition per alignment by default or split it by its partition rules, sparse by default or dense with `--representation dense`.
 2. Run Fitch reconstruction. Initialize marginal reconstruction (backward and forward passes).
-3. Keep valid input branch lengths and fill the others with the observed substitution count divided by the effective sequence length (`--initial-branch-lengths`).
+3. Keep valid input branch lengths and fill the others with the observed substitution count divided by the effective sequence length, with fallbacks for indels and zero effective length (`--initial-branch-lengths`, `packages/treetime/src/optimize/dispatch.rs#L225-L252`).
 4. Iterate until convergence or `max-iter`:
    - Run marginal reconstruction, computing total log-likelihood.
    - Stop on the convergence conditions of `run_optimize_loop()`.
-   - Optimize each branch length independently with the method of `--optimizer`, by default Brent's method in $\sqrt{t}$ space as in v0. The Newton-Raphson method is documented separately in [optimize-newton-raphson-per-edge.md](optimize-newton-raphson-per-edge.md).
-5. Write `annotated_tree.nwk`, `annotated_tree.nexus`, `optimize.model.json`, and `optimize.node-data.json` to the output directory.
+   - Optimize free branch lengths with the method of `--optimizer`, by default Brent's method in $\sqrt{t}$ space as in v0. For edges in series, optimize one length while holding the others fixed, then redistribute the sum in the original proportions (equally for a zero initial sum). See [optimize-series-edges-joint-sum.md](optimize-series-edges-joint-sum.md). The Newton-Raphson method is documented separately in [optimize-newton-raphson-per-edge.md](optimize-newton-raphson-per-edge.md).
+5. For one input tree and alignment, `--output-all` writes `optimize.nwk`, `optimize.nexus`, `optimize.model.json`, and `optimize.node-data.json` to the output directory.
 
 ### Augur node data JSON output
 
-The command writes an augur-compatible node data JSON ([packages/app-output/src/augur_node_data_refine.rs](../../packages/app-output/src/augur_node_data_refine.rs)), consumed by `augur export v2 --node-data`. There is no augur "optimize" command, so the output contract is `augur refine` run WITHOUT `--timetree`: top-level `generated_by`, `alignment`, and `input_tree`, plus per-node `branch_length`. Augur's non-timetree path sets `attributes = ['branch_length', 'confidence']` and skips the clock, date, and `num_date_confidence` fields ([augur/refine.py](https://github.com/nextstrain/augur/blob/024292af6daf/augur/refine.py)).
+The command writes an augur-compatible node data JSON ([packages/app-output/src/augur_node_data_refine.rs](../../packages/app-output/src/augur_node_data_refine.rs)), consumed by `augur export v2 --node-data`. There is no augur "optimize" command, so the output contract is `augur refine` run WITHOUT `--timetree`: top-level `generated_by`, `alignment`, and `input_tree` for a supplied tree, plus per-node `branch_length`. Augur's non-timetree path sets `attributes = ['branch_length', 'confidence']` and skips the clock, date, and `num_date_confidence` fields ([augur/refine.py](https://github.com/nextstrain/augur/blob/024292af6daf/augur/refine.py)).
 
-The one content difference from augur's non-timetree refine: augur reads `branch_length` from the unmodified input tree (it only instantiates `TreeAnc` to name internal nodes), whereas `optimize` writes the ML-optimized branch length into the same field. The file shape is identical; the values are v1's optimized divergences (substitutions per site). `augur export v2`'s `node_div()` consumes `branch_length` for cumulative divergence when `mutation_length` is absent.
+In non-timetree refine, augur reads `branch_length` from the unmodified input tree (it only instantiates `TreeAnc` to name internal nodes), whereas `optimize` writes the ML-optimized branch length into the same field. With `--build-tree`, the file includes `tree_build` instead of an input tree path. `augur export v2`'s `node_div()` consumes `branch_length` for cumulative divergence when `mutation_length` is absent.
 
 The writer `fn write_augur_node_data_refine()` and its types (`AugurNodeDataJsonRefine` from the `util-augur-node-data-json` crate) are shared with the timetree command. The node data has no `confidence` field, because v1 writes no branch support ([kb/issues/M-io-branch-support-dropped-from-outputs.md](../issues/M-io-branch-support-dropped-from-outputs.md)). Both commands support `--divergence-units=mutations` to emit integer mutation counts instead of float subs/site values.
 
-The per-branch optimization uses the GTR eigensystem decomposition to precompute branch-length-independent coefficients `k_c = (msg_child . V)_c * (msg_parent . V_inv^T)_c` for each alignment position. These coefficients allow computing log-likelihood, first derivative, and second derivative from the same cached exponentials. Dense partitions contribute per-position coefficients; sparse partitions group invariant positions by state pair with multiplicity counts (`fn get_coefficients()` [packages/treetime/src/partition/optimize/sparse.rs#L14-L85](../../packages/treetime/src/partition/optimize/sparse.rs#L14-L85)).
+The per-branch optimization uses the GTR eigensystem decomposition to precompute branch-length-independent coefficients `k_c = (msg_child . V)_c * (msg_parent . V_inv^T)_c` for each alignment position. These coefficients allow computing log-likelihood, first derivative, and second derivative from the same cached exponentials. Dense partitions contribute per-position coefficients; sparse partitions group invariant positions by state pair with multiplicity counts (`fn get_coefficients()` [packages/treetime/src/partition/optimize/sparse.rs#L11-L27](../../packages/treetime/src/partition/optimize/sparse.rs#L11-L27)).
 
-The same optimization machinery is reused by the timetree command to compute branch length likelihood distributions on a grid ([packages/treetime/src/timetree/inference/branch_length_likelihood.rs#L30-L62](../../packages/treetime/src/timetree/inference/branch_length_likelihood.rs#L30-L62)).
+The same optimization machinery is reused by the timetree command to compute branch length likelihood distributions on a grid ([packages/treetime/src/timetree/inference/branch_length_likelihood.rs#L18-L81](../../packages/treetime/src/timetree/inference/branch_length_likelihood.rs#L18-L81)).
 
 ## Scientific background
 
@@ -92,7 +92,7 @@ Standard practice in phylogenetic ML software (RAxML, IQ-TREE, PhyML) is coordin
 
 ## Why v1 adds this command
 
-**Separation of concerns.** v0 bundles branch length optimization with ancestral reconstruction and timetree inference. Exposing optimization as a standalone command enables workflows where a user wants to refine branch lengths on an existing tree without performing temporal inference or ancestral state assignment.
+**Separation of concerns.** v0 bundles branch length optimization with ancestral reconstruction and timetree inference. Exposing optimization as a standalone command enables workflows where a user wants to refine branch lengths on an existing tree without a separate ancestral reconstruction or temporal inference command.
 
 **Alignment quality assessment.** Comparing the log-likelihood before and after optimization reveals how well the substitution model fits the data. A large likelihood improvement indicates the input tree's branch lengths are inconsistent with the alignment under the chosen model.
 
@@ -103,17 +103,17 @@ Standard practice in phylogenetic ML software (RAxML, IQ-TREE, PhyML) is coordin
 | Aspect              | v0 (internal)                            | v1 (standalone command)                                                                               |
 | ------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | Exposure            | Internal method within `optimize_tree()` | Standalone CLI subcommand                                                                             |
-| Convergence control | Hardcoded parameters                     | User-specified `--max-iter` and `--tolerance`                                                                |
-| Outer loop damping  | Exponential decay (factor 0.75)          | Exponential decay (`--damping`, default 0: no damping)                                                |
+| Convergence control | Internal marginal-loop settings                     | User-specified `--max-iter` and `--tolerance`                                                                |
+| Outer loop damping  | Marginal loop: damping factor 0.75          | Exponential decay (`--damping`, default 0: no damping)                                                |
 | Per-branch method   | Brent's method in sqrt(t) space          | `--optimizer`: Brent or Newton-Raphson in sqrt(t) space; default Brent |
 | Partition support   | Dense only                               | Dense or sparse (`--representation`)                                                                           |
-| Model selection     | GTR inferred internally                  | User-specified via `--model`                                                                          |
+| Model selection     | `--gtr` (default `infer`)                  | User-specified via `--model`                                                                          |
 
 The per-branch optimization method difference (Newton-Raphson vs Brent) is documented separately in [optimize-newton-raphson-per-edge.md](optimize-newton-raphson-per-edge.md).
 
 ## Practical impact
 
-Users can run `treetime optimize --tree=tree.nwk --alignment=aln.fasta --output-all=out/` to refine branch lengths without performing ancestral reconstruction or timetree inference. The output tree retains the input topology with updated branch lengths.
+Users can run `treetime optimize --tree=tree.nwk --alignment=aln.fasta --output-all=out/` to refine branch lengths without running a separate ancestral reconstruction or timetree command. The default sparse run can collapse short internal branches, group siblings with shared mutations and hoist reversions. To retain the input topology, add `--no-collapse-short-branches --no-merge-shared-mutations --no-hoist-reversions`.
 
 v1 offers the outer-loop exponential damping of v0 (`--damping`), but applies none by default, because optimizing edges in series as one sum removes the oscillation that damping suppressed in v0 ([optimize-damping-disabled-by-default.md](optimize-damping-disabled-by-default.md)).
 

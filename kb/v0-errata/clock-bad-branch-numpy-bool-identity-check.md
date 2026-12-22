@@ -33,4 +33,4 @@ Two more identity tests in `ClockTree` fail the same way for internal nodes: `in
 
 ## v1 status
 
-v1 stores the outlier state as a Rust `bool` ([packages/treetime/src/clock/clock_state.rs#L92](../../packages/treetime/src/clock/clock_state.rs#L92)), so the same flag cannot have two representations. `treetime clock --outgroup=255211` on the tree from the issue exits with 0; the extra leaf appears in the output (see the linked issue) but does not crash the command.
+v1 stores the outlier state as a Rust `bool` ([packages/treetime/src/clock/clock_state.rs#L65](../../packages/treetime/src/clock/clock_state.rs#L65)), so the same flag cannot have two representations. The reroot also removes an undated root with one child before it moves the root (`fn remove_undated_stem()` in [packages/treetime/src/reroot/driver.rs](../../packages/treetime/src/reroot/driver.rs)), so that root does not become a leaf.

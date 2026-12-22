@@ -1,7 +1,7 @@
 # Indel event count reduced after composition on merged edges
 
 > [!IMPORTANT]
-> **Decision required.** The Poisson indel term is a v1 addition with no v0 counterpart, so v0 cannot settle which count is correct. The options under "Possible resolutions" define different statistics (original event count, net annotation count, or sub-region count) and change the estimated indel rate. Choose one before changing the code.
+> **Decision required.** The Poisson indel term is a v1 addition with no v0 counterpart, so v0 cannot settle which count is correct. The options under "Possible resolutions" define different statistics (original event count, net annotation count, or sub-region count) and can change the initial rate estimate or the counts used after a merge. Choose one before changing the code.
 
 Sparse edge composition represents the change between the two endpoints. It combines adjacent deletions, cancels opposite edits and turns a deletion followed by insertion of a different letter into a substitution. Split and whole alignments use the same alignment coordinates. Dense partitions use the current marginal estimate of each edge.
 
@@ -18,5 +18,5 @@ If two consecutive edges have deletions in adjacent columns, collapsing the edge
 ## Possible resolutions
 
 - Track original event count separately from net annotation count during composition
-- Accept annotation count as the Poisson statistic (simpler model, minor bias)
+- Accept annotation count as the Poisson statistic (simpler model, unmeasured bias)
 - Weight the Poisson count by the number of indel sub-regions in each annotation
