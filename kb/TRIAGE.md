@@ -16,3 +16,7 @@
 
 - **[kb/issues/M-optimize-regraft-radius-and-iteration-cap-leave-likelihood-on-the-table.md](issues/M-optimize-regraft-radius-and-iteration-cap-leave-likelihood-on-the-table.md)**: choose defaults for the regraft radius and the regraft phase's iteration cap, which at `2` and `10` give up 130 to 190 log units on `ncov/5000`
 - **[kb/issues/M-optimize-regraft-slack-is-an-absolute-count-and-overfilters-diverse-data.md](issues/M-optimize-regraft-slack-is-an-absolute-count-and-overfilters-diverse-data.md)**: scale the slack with the divergence of the data; at `1` it costs 1,099 log units on `lassa/L/50` and hides the radius entirely
+
+## Planned
+
+- **[kb/issues/N-fitch-sparse-representation-cleanups.md](issues/N-fitch-sparse-representation-cleanups.md)**: remove the derived and unused fields of the Fitch and sparse node observation, and the unused edge argument of the backward helpers
