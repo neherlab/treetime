@@ -9341,7 +9341,7 @@
         "regraft_radius": {
           "anyOf": [
             {
-              "description": "Search up to this many steps from each subtree for a better placement (sparse representation only).\n\nThis enables two phases, each with its own `--max-iter` limit. A radius of 0 enables both phases\nwithout moving subtrees. Omit the option to run the ordinary optimization loop.\nTopology edits are disabled on graphs of several segment trees.\n\nThe first phase scores placements by sequence likelihood alone. The search stops along a path\nwhen a score falls more than 10 log-likelihood units below the best found. A subtree needs a\nsibling to move, and at least two children must remain at the root. The search fits the local\ninsertion lengths with Brent's method at the current placement and up to three alternatives.\nA move must gain more than 0.1 log-likelihood units over both the current placement and its refit.\nMoves on disjoint parts of the tree run together.\n\nThe final phase fits branch lengths on the resulting tree with the selected `--optimizer`.\nIt includes indels unless `--no-indels` is set and respects `--no-collapse-short-branches`.\nThe final cleanup can require an extra fit.",
+              "description": "Search up to this many steps from each subtree for a better placement (sparse representation only).\n\nThis enables two phases, each with its own `--max-iter` limit. A radius of 0 enables both phases\nwithout moving subtrees. Omit the option to run the ordinary optimization loop.\nTopology edits are disabled on graphs of several segment trees.\n\nThe first phase scores placements by sequence likelihood alone. The search stops along a path\nwhen a score falls more than `--regraft-drop` log units below the best found. A subtree needs a\nsibling to move, and at least two children must remain at the root. The search fits the local\ninsertion lengths with Brent's method at the current placement and up to three alternatives.\nA move must gain more than 0.1 log-likelihood units over both the current placement and its refit.\nMoves on disjoint parts of the tree run together.\n\nThe first round searches every eligible subtree. After a move, the next round searches\nsubtrees whose last search visited a changed node, subtrees whose proposed move conflicted\nwith another move, and subtrees not yet searched. If this partial round finds no move,\na full round follows immediately. This schedule is a heuristic: fitting branch lengths\ncan change the ranking of placements even far from a move.\n\nThe final phase fits branch lengths on the resulting tree with the selected `--optimizer`.\nIt includes indels unless `--no-indels` is set and respects `--no-collapse-short-branches`.\nThe final cleanup can require an extra fit.",
               "type": "integer",
               "format": "uint",
               "minimum": 0,
@@ -9360,6 +9360,20 @@
               "type": "integer",
               "format": "uint",
               "minimum": 0,
+              "x-unset": true
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
+        "regraft_drop": {
+          "anyOf": [
+            {
+              "description": "Stop the regraft walk where the likelihood has fallen this far below the best place found.\n\nWith `--regraft-radius`, the walk stops exploring past a branch whose score is more than this\nmany log units below the best place found so far in that walk (the current place included),\nso the value bounds the depth of a valley the walk crosses to reach a better place. Branches\nalready reached are still scored. Defaults to 10.",
+              "type": "number",
+              "format": "double",
               "x-unset": true
             },
             {

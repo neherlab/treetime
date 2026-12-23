@@ -14576,7 +14576,7 @@
           ],
           "conflicts": [],
           "help": "Search up to this many steps from each subtree for a better placement (sparse representation only).",
-          "more": "This enables two phases, each with its own `--max-iter` limit. A radius of 0 enables both phases without moving subtrees. Omit the option to run the ordinary optimization loop. Topology edits are disabled on graphs of several segment trees.\n\nThe first phase scores placements by sequence likelihood alone. The search stops along a path when a score falls more than 10 log-likelihood units below the best found. A subtree needs a sibling to move, and at least two children must remain at the root. The search fits the local insertion lengths with Brent's method at the current placement and up to three alternatives. A move must gain more than 0.1 log-likelihood units over both the current placement and its refit. Moves on disjoint parts of the tree run together.\n\nThe final phase fits branch lengths on the resulting tree with the selected `--optimizer`. It includes indels unless `--no-indels` is set and respects `--no-collapse-short-branches`. The final cleanup can require an extra fit."
+          "more": "This enables two phases, each with its own `--max-iter` limit. A radius of 0 enables both phases without moving subtrees. Omit the option to run the ordinary optimization loop. Topology edits are disabled on graphs of several segment trees.\n\nThe first phase scores placements by sequence likelihood alone. The search stops along a path when a score falls more than `--regraft-drop` log units below the best found. A subtree needs a sibling to move, and at least two children must remain at the root. The search fits the local insertion lengths with Brent's method at the current placement and up to three alternatives. A move must gain more than 0.1 log-likelihood units over both the current placement and its refit. Moves on disjoint parts of the tree run together.\n\nThe first round searches every eligible subtree. After a move, the next round searches subtrees whose last search visited a changed node, subtrees whose proposed move conflicted with another move, and subtrees not yet searched. If this partial round finds no move, a full round follows immediately. This schedule is a heuristic: fitting branch lengths can change the ranking of placements even far from a move.\n\nThe final phase fits branch lengths on the resulting tree with the selected `--optimizer`. It includes indels unless `--no-indels` is set and respects `--no-collapse-short-branches`. The final cleanup can require an extra fit."
         },
         {
           "key": "regraft_slack",
@@ -14598,6 +14598,26 @@
           "conflicts": [],
           "help": "Restrict the regraft walk to places that parsimony supports.",
           "more": "Consider only branches that cost at most this many extra substitutions above the best placement in the search radius, including the current placement. The two branches of a binary root count as one branch. Omit this option to search without the parsimony filter. The likelihood stopping rule still applies."
+        },
+        {
+          "key": "regraft_drop",
+          "label": "Regraft drop",
+          "flag": "--regraft-drop",
+          "group": "Branch lengths",
+          "role": "setting",
+          "kind": "number",
+          "nullable": true,
+          "options": [],
+          "item_kind": "string",
+          "fields": [],
+          "variants": [],
+          "examples": [],
+          "value_names": [
+            "REGRAFT_DROP"
+          ],
+          "conflicts": [],
+          "help": "Stop the regraft walk where the likelihood has fallen this far below the best place found.",
+          "more": "With `--regraft-radius`, the walk stops exploring past a branch whose score is more than this many log units below the best place found so far in that walk (the current place included), so the value bounds the depth of a valley the walk crosses to reach a better place. Branches already reached are still scored. Defaults to 10."
         },
         {
           "key": "no_indels",

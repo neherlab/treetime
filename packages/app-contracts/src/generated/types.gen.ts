@@ -5645,11 +5645,17 @@ export type OptimizeConfig = {
    * Topology edits are disabled on graphs of several segment trees.
    *
    * The first phase scores placements by sequence likelihood alone. The search stops along a path
-   * when a score falls more than 10 log-likelihood units below the best found. A subtree needs a
+   * when a score falls more than `--regraft-drop` log units below the best found. A subtree needs a
    * sibling to move, and at least two children must remain at the root. The search fits the local
    * insertion lengths with Brent's method at the current placement and up to three alternatives.
    * A move must gain more than 0.1 log-likelihood units over both the current placement and its refit.
    * Moves on disjoint parts of the tree run together.
+   *
+   * The first round searches every eligible subtree. After a move, the next round searches
+   * subtrees whose last search visited a changed node, subtrees whose proposed move conflicted
+   * with another move, and subtrees not yet searched. If this partial round finds no move,
+   * a full round follows immediately. This schedule is a heuristic: fitting branch lengths
+   * can change the ranking of placements even far from a move.
    *
    * The final phase fits branch lengths on the resulting tree with the selected `--optimizer`.
    * It includes indels unless `--no-indels` is set and respects `--no-collapse-short-branches`.
@@ -5665,6 +5671,15 @@ export type OptimizeConfig = {
    * rule still applies.
    */
   regraft_slack?: number;
+  /**
+   * Stop the regraft walk where the likelihood has fallen this far below the best place found.
+   *
+   * With `--regraft-radius`, the walk stops exploring past a branch whose score is more than this
+   * many log units below the best place found so far in that walk (the current place included),
+   * so the value bounds the depth of a valley the walk crosses to reach a better place. Branches
+   * already reached are still scored. Defaults to 10.
+   */
+  regraft_drop?: number;
   /**
    * Substitution model to use
    *
