@@ -546,7 +546,7 @@
     },
     {
       "path": "flu/h3n2/segments/README.md",
-      "size": 13702
+      "size": 13538
     },
     {
       "path": "flu/h3n2/segments/build",
@@ -1950,7 +1950,7 @@
     },
     {
       "path": "simulated/reassortment/80/README.md",
-      "size": 5934
+      "size": 5826
     },
     {
       "path": "simulated/reassortment/80/aln_s1.fasta.xz",
