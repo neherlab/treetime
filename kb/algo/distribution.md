@@ -63,9 +63,9 @@ v1: `gaussian_product_params()` (`#gaussian_product_params`), `gaussian_product(
 
 ## Lazy Normalization Multiplication
 
-Pointwise multiplication of discretized distributions with deferred normalization. It rescales when the running maximum drops below $10^{-100}$, reducing the number of normalization operations. Only `treetime-validation` runs it; the inference multiplies distributions by adding costs ([Distribution Multiplication](#distribution-multiplication)). Improved numerical accuracy has not been established. A non-finite or non-positive maximum currently produces an empty distribution, erasing the underlying numerical failure; the desired error policy is unresolved.
+Pointwise multiplication of discretized distributions with deferred normalization. It rescales when the running maximum drops below $10^{-100}$, reducing the number of normalization operations. Only `treetime-validation` runs it; the inference multiplies distributions by adding costs ([Distribution Multiplication](#distribution-multiplication)). Improved numerical accuracy has not been established. Factors of different lengths and a factor that holds NaN return an error. An infinite or non-positive maximum produces an empty distribution, erasing the underlying numerical failure; the desired error policy for these cases is unresolved.
 
-v1: `multiply_many_lazy_normalize()` (`#multiply_many_lazy_normalize`) in [`packages/treetime-ops/src/multiplication.rs#L66-L106`](../../packages/treetime-ops/src/multiplication.rs#L66-L106).
+v1: `multiply_many_lazy_normalize()` (`#multiply_many_lazy_normalize`) in [`packages/treetime-ops/src/multiplication.rs#L68-L108`](../../packages/treetime-ops/src/multiplication.rs#L68-L108).
 
 ---
 

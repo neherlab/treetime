@@ -3,6 +3,7 @@ use crate::traits::MultiplyAlgo;
 use eyre::Report;
 use ndarray::Array1;
 use treetime_utils::array::ndarray::max_or;
+use treetime_utils::make_error;
 
 const UNDERFLOW_THRESHOLD: f64 = 1e-100;
 
@@ -27,7 +28,7 @@ fn multiply_many_naive(distributions: &[&Array1<f64>]) -> Result<ScaledArray, Re
     return Ok(ScaledArray::empty(0));
   }
 
-  let n = distributions[0].len();
+  let n = common_length(distributions)?;
   let mut result = Array1::ones(n);
 
   for dist in distributions {
@@ -73,7 +74,7 @@ pub(crate) fn multiply_many_lazy_normalize(distributions: &[&Array1<f64>]) -> Re
     return normalize_and_extract_scale(distributions[0]);
   }
 
-  let n = distributions[0].len();
+  let n = common_length(distributions)?;
   let mut product = distributions[0].clone();
   let mut accumulated_log_scale = 0.0;
 
@@ -131,7 +132,7 @@ pub(crate) fn multiply_many(distributions: &[&Array1<f64>]) -> Result<ScaledArra
     return normalize_and_extract_scale(distributions[0]);
   }
 
-  let n = distributions[0].len();
+  let n = common_length(distributions)?;
   let mut accumulated_log_scale = 0.0;
   let mut normalized_result = distributions[0].clone();
 
@@ -170,4 +171,15 @@ fn normalize_and_extract_scale(arr: &Array1<f64>) -> Result<ScaledArray, Report>
     arr.clone()
   };
   Ok(ScaledArray::new(normalized, log_scale))
+}
+
+fn common_length(distributions: &[&Array1<f64>]) -> Result<usize, Report> {
+  let Some(first) = distributions.first() else {
+    return Ok(0);
+  };
+  let n = first.len();
+  if let Some((index, dist)) = distributions.iter().enumerate().find(|(_, dist)| dist.len() != n) {
+    return make_error!("Factor {index} has {} points, but factor 0 has {n}", dist.len());
+  }
+  Ok(n)
 }
