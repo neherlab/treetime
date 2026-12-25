@@ -126,7 +126,7 @@ pub(super) mod tests {
 
     prune_nodes(
       &mut graph,
-      &mut vec![],
+      &mut [],
       Some(0.0),
       false,
       &btreeset! {},

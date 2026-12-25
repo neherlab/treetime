@@ -322,7 +322,7 @@ mod tests {
     let NwkParse { names, mut graph, mut branch_lengths, .. } = nwk_read(nwk.as_bytes())?;
     let prune_keys = node_keys_named(&graph, &names, &["internal"]);
 
-    prune_nodes(&mut graph, &mut vec![], None, false, &prune_keys, &mut branch_lengths)?;
+    prune_nodes(&mut graph, &mut [], None, false, &prune_keys, &mut branch_lengths)?;
 
     assert_eq!(expected, newick(&graph, &names, &branch_lengths)?);
     Ok(())
