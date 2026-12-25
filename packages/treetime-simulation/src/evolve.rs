@@ -51,6 +51,7 @@ pub fn evolve_sequences_at_site_rates(
     return make_error!("Sequence length must be positive, got 0");
   }
   validate_rates(site_rates, "Rate of site")?;
+  let max_rate = site_rates.iter().copied().fold(0.0, f64::max);
   let schedule = GraphSchedule::new(graph)?;
   schedule.require_tree()?;
   for edge in graph.get_edges() {
@@ -59,6 +60,10 @@ pub fn evolve_sequences_at_site_rates(
       return make_error!("Edge {key} has no duration");
     };
     validate_edge_duration(key, duration)?;
+    validate_duration(
+      duration * max_rate,
+      &format!("Duration of edge {key} scaled by the largest site rate {max_rate}"),
+    )?;
   }
 
   let mut states: NodeMap<Vec<usize>> = NodeMap::new();
