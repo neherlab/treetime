@@ -42,7 +42,13 @@ impl Distribution {
     reason = "the constructor stores the arrays in the distribution it returns"
   )]
   pub fn function(x: Array1<f64>, y: Array1<f64>) -> Result<Self, Report> {
-    assert_eq!(x.shape(), y.shape());
+    if x.len() != y.len() {
+      return make_error!(
+        "Distribution function needs one cost per coordinate, got {} coordinates and {} costs",
+        x.len(),
+        y.len()
+      );
+    }
 
     if x.is_empty() {
       return Ok(Self::empty());
@@ -53,6 +59,13 @@ impl Distribution {
     }
 
     if x.len() == 2 && costs_coincide(y[0], y[1]) {
+      if !(x[0].is_finite() && x[1].is_finite() && x[1] >= x[0]) {
+        return make_error!(
+          "Distribution range needs finite coordinates in increasing order, got {:?} and {:?}",
+          x[0],
+          x[1]
+        );
+      }
       return Ok(Self::range((x[0], x[1]), y[1]));
     }
 

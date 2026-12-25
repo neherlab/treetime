@@ -1,7 +1,7 @@
 # Distribution Range accepts invalid supports and amplitudes
 
 > [!IMPORTANT]
-> **Decision required.** Validate endpoints and amplitude in a fallible constructor or use a support type that separates intervals from points. Both choices must cover `fn Distribution::function()`: two samples with equal costs take the range path before the ordinary grid checks [packages/treetime-distribution/src/distribution_core/distribution.rs#L44-L59](../../packages/treetime-distribution/src/distribution_core/distribution.rs#L44-L59). Equal endpoints require an explicit choice between a point and an invalid interval.
+> **Decision required.** Validate endpoints and amplitude in a fallible constructor or use a support type that separates intervals from points. Equal endpoints require an explicit choice between a point and an invalid interval: `fn Distribution::function()` rejects two samples with equal costs whose coordinates are not finite or not in increasing order, and passes equal coordinates to the range path [packages/treetime-distribution/src/distribution_core/distribution.rs#L44-L72](../../packages/treetime-distribution/src/distribution_core/distribution.rs#L44-L72).
 
 `Distribution::range()` is infallible and delegates to `DistributionRange::new()`. [`packages/treetime-distribution/src/distribution_core/distribution.rs#L36-L38`](../../packages/treetime-distribution/src/distribution_core/distribution.rs#L36-L38)
 
