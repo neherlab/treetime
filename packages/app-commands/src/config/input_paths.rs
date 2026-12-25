@@ -1,4 +1,4 @@
-use crate::config::properties::{DEFS_PREFIX, PATH_ROLE_KEY, PathRole, def_pointer, setting_properties};
+use crate::config::properties::{DEFS_PREFIX, PATH_ROLE_KEY, PathRole, deref, setting_properties};
 use crate::config::source::escape_pointer;
 use eyre::Report;
 use serde_json::{Map, Value};
@@ -202,18 +202,4 @@ fn reference_name(node: &Value) -> Option<&str> {
     .get("$ref")
     .and_then(Value::as_str)
     .and_then(|reference| reference.strip_prefix(DEFS_PREFIX))
-}
-
-fn deref<'a>(schema: &'a Value, node: &'a Value) -> Result<&'a Value, Report> {
-  match node.get("$ref").and_then(Value::as_str) {
-    None => Ok(node),
-    Some(reference) => {
-      let name = reference
-        .strip_prefix(DEFS_PREFIX)
-        .ok_or_else(|| make_report!("schema reference `{reference}` is not a local definition"))?;
-      schema
-        .pointer(&def_pointer(name))
-        .ok_or_else(|| make_report!("schema has no definition `{name}`"))
-    },
-  }
 }

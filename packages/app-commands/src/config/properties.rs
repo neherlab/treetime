@@ -87,6 +87,20 @@ fn is_setting_group(schema: &Value, property: &Value) -> bool {
     })
 }
 
+pub fn deref<'a>(schema: &'a Value, node: &'a Value) -> Result<&'a Value, Report> {
+  match node.get("$ref").and_then(Value::as_str) {
+    None => Ok(node),
+    Some(reference) => {
+      let name = reference
+        .strip_prefix(DEFS_PREFIX)
+        .ok_or_else(|| make_report!("schema reference `{reference}` is not a local definition"))?;
+      schema
+        .pointer(&def_pointer(name))
+        .ok_or_else(|| make_report!("schema has no definition `{name}`"))
+    },
+  }
+}
+
 pub fn def_pointer(name: &str) -> String {
   format!("/$defs/{}", escape_pointer(name))
 }

@@ -4,6 +4,7 @@ use app_backend::config::catalog::SettingCatalog;
 use app_backend::datasets::DataIndex;
 use app_commands::command::AppCommand;
 use app_commands::config::cli_flags::annotated_config_schema;
+use app_commands::config::properties::DEFS_PREFIX;
 use app_commands::config::schema::SCHEMA_KEY;
 use eyre::Report;
 use heck::ToUpperCamelCase;
@@ -16,7 +17,6 @@ use std::collections::BTreeSet;
 use strum::IntoEnumIterator;
 use treetime_utils::make_error;
 
-const DEFS_PREFIX: &str = "#/$defs/";
 const COMPONENTS_PREFIX: &str = "#/components/schemas/";
 
 const UNION_ROOT_KEYS: &[&str] = &["description", "oneOf", "type", "properties", "required"];

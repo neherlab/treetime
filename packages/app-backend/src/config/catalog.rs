@@ -8,7 +8,7 @@ use app_commands::commands::shared::share_groups::ShareGroupSetting;
 use app_commands::config::cli_flags::setting_arg;
 use app_commands::config::cli_rules::setting_conflicts;
 use app_commands::config::properties::{
-  DEFS_PREFIX, ObjectSetting, PathRole, SettingProperty, def_pointer, object_setting, setting_properties,
+  DEFS_PREFIX, ObjectSetting, PathRole, SettingProperty, deref, object_setting, setting_properties,
 };
 use app_commands::json_value::JsonValue;
 use clap::Arg;
@@ -756,20 +756,6 @@ pub struct SettingOption {
   pub value: String,
   /// Description of the value, when it has one.
   pub help: String,
-}
-
-fn deref<'a>(schema: &'a Value, node: &'a Value) -> Result<&'a Value, Report> {
-  match node.get("$ref").and_then(Value::as_str) {
-    None => Ok(node),
-    Some(reference) => {
-      let name = reference
-        .strip_prefix(DEFS_PREFIX)
-        .ok_or_else(|| make_report!("schema reference `{reference}` is not a local definition"))?;
-      schema
-        .pointer(&def_pointer(name))
-        .ok_or_else(|| make_report!("schema has no definition `{name}`"))
-    },
-  }
 }
 
 fn type_list(node: &Value) -> Vec<&str> {
