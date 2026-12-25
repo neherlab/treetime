@@ -12,7 +12,6 @@ mod tests {
   use eyre::Report;
   use maplit::btreemap;
   use pretty_assertions::assert_eq;
-  use rstest::rstest;
   use std::collections::BTreeMap;
   use treetime_graph::key_map::EdgeMap;
 

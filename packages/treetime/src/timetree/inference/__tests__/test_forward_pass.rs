@@ -702,7 +702,7 @@ mod tests {
       Arc, Array1, BoundaryBehavior, BranchLikelihood, DateConstraints, Distribution, DistributionFunction, FftPlans,
       ForwardPassInputs, FullPosterior, Graph, GraphNodeKey, GridOrigin, LogSink, MaxGridPoints, NodeBackward,
       NodeNames, NodePosterior, NoopProgress, PosteriorSummaries, Report, SoftTailLaw, find_node_key_by_name,
-      full_posterior, nwk_read, parent_edge_key, propagate_distributions_forward, unknown_branches,
+      full_posterior, NwkParse, nwk_read, parent_edge_key, propagate_distributions_forward, unknown_branches,
     };
     use treetime_graph::key_map::{EdgeMap, NodeMap};
 
