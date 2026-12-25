@@ -14,7 +14,7 @@ This distinction matters even when every column in the alignment is polymorphic.
 
 The [sparse partition](../../packages/treetime/src/partition/storage/sparse.rs) keeps the first two roles separate. The marginal passes can read the reference along a [path](../../packages/treetime/src/partition/marginal/sparse/path_states.rs) without materialising a sequence at every node. A new pass starts from the observations. An inferred change at one node must never silently relabel a shared vector or change the observations used in the next pass.
 
-A reference letter is a lookup key. The most probable letter can differ from it, even for a shared profile. [Reconstruction](../../packages/treetime/src/partition/marginal/sparse/reconstruct.rs) records such corrections. [Resolved history](../../packages/treetime/src/partition/history.rs) can then reconstruct a requested sequence by replaying edits from the root. The [parsimony chain decision](ancestral-marginal-sparse-parsimony-chain.md) describes what went wrong when a parent's inferred letter became a descendant's reference.
+A reference letter is a lookup key. The most probable letter can differ from it, even for a shared profile. [Reconstruction](../../packages/treetime/src/partition/marginal/sparse/reconstruct.rs) records such corrections. [Resolved history](../../packages/treetime/src/partition/history.rs) can then reconstruct a requested sequence by replaying edits from the root. The parsimony chain decision ([ancestral-marginal-sparse-parsimony-chain.md](ancestral-marginal-sparse-parsimony-chain.md)) describes what went wrong when a parent's inferred letter became a descendant's reference.
 
 ## Local variation on a small tree
 
@@ -38,9 +38,9 @@ Evidence from Y can make site 1 explicit again in the outside message to X. A si
 
 Within a partition, a message has a default profile per reference letter. A profile is a vector over **all** possible states. Even a site represented by a shared A profile can assign appreciable probability to G. Conversely, two sites can both favour A strongly and still require different vectors.
 
-The [marginal passes](../algo/ancestral.md#sparse-marginal-design) inspect candidate sites such as incident substitutions, ambiguous observations, explicit sites arriving from neighbouring messages and positions where a Fitch gap has informative descendants. They also combine groups of sites that share the same pattern of available evidence.
+The marginal passes ([kb/algo/ancestral.md](../algo/ancestral.md#sparse-marginal-design)) inspect candidate sites such as incident substitutions, ambiguous observations, explicit sites arriving from neighbouring messages and positions where a Fitch gap has informative descendants. They also combine groups of sites that share the same pattern of available evidence.
 
-The [combiner](../../packages/treetime/src/partition/marginal/sparse/message.rs) compares a candidate's normalised vector with the applicable shared vector. The [relative folding rule](sparse-fold-relative-tolerance.md) specifies the numerical approximation. A matching mode alone is insufficient. A folded site still contributes its normalisation to the likelihood. The same site can be explicit in one message and implicit in another.
+The [combiner](../../packages/treetime/src/partition/marginal/sparse/message.rs) compares a candidate's normalised vector with the applicable shared vector. The relative folding rule ([sparse-fold-relative-tolerance.md](sparse-fold-relative-tolerance.md)) specifies the numerical approximation. A matching mode alone is insufficient. A folded site still contributes its normalisation to the likelihood. The same site can be explicit in one message and implicit in another.
 
 ## Missing data changes which profiles can be shared
 
@@ -59,13 +59,13 @@ Here each $f_i$ is a vector and multiplication is componentwise. Which child is 
 
 The sparse algorithm sweeps range boundaries and groups spans with the same combination of child factors, including partial groups inherited from below. Disjoint spans can share a group. Within each group it counts sites by reference letter, excluding explicit exceptions. The [forward pass](../../packages/treetime/src/partition/marginal/sparse/forward.rs) refines parent and child groups together. An [edge objective](../../packages/treetime/src/partition/marginal/sparse/edge_profiles.rs) counts each informative site once and skips sites without child evidence. A long missing run by itself should require only range bookkeeping.
 
-The [regraft walk](../algo/sparse-regraft-walk.md) follows the same substitution model. Gaps and unknowns are equivalent as absent evidence. It updates Fitch indels and their sequence content after a move is accepted. Optional indel scoring for branch lengths or polytomies is a separate choice.
+The regraft walk ([kb/algo/sparse-regraft-walk.md](../algo/sparse-regraft-walk.md)) follows the same substitution model. Gaps and unknowns are equivalent as absent evidence. It updates Fitch indels and their sequence content after a move is accepted. Optional indel scoring for branch lengths or polytomies is a separate choice.
 
 ## What to report when evidence is absent
 
 Where the entire child subtree lacks residue evidence, its posterior can still change as the parent's distribution propagates along a long branch. Its marginal mode may eventually reflect the equilibrium frequencies. Deterministic sparse reconstruction inherits the resolved parent residue wherever present. It reports no inferred substitution into or within an unobserved subtree. Structural gaps remain separate. Without imputation, output restores observed unknown and ambiguous leaf calls.
 
-An explicit posterior query retains the propagated uncertainty. Posterior sampling has its own semantics. At a globally unobserved site the root has no parent to inherit from and the marginal prior is the equilibrium distribution. See [missing data](../algo/ancestral.md#sparse-missing-data) and [tip imputation](ancestral-marginal-tip-reconstruction-and-imputation.md).
+An explicit posterior query retains the propagated uncertainty. Posterior sampling has its own semantics. At a globally unobserved site the root has no parent to inherit from and the marginal prior is the equilibrium distribution. See missing data in [kb/algo/ancestral.md](../algo/ancestral.md#sparse-missing-data) and tip imputation in [ancestral-marginal-tip-reconstruction-and-imputation.md](ancestral-marginal-tip-reconstruction-and-imputation.md).
 
 ## Cost and intended regime
 
@@ -73,7 +73,7 @@ The [dense backend](../../packages/treetime/src/partition/storage/dense.rs) stor
 
 For a sparse message with $E$ explicit sites and $G$ groups including the default, the profile values take up to $O(KE + K^2G)$ space. Each group has at most $K$ reference letters with a vector of length $K$ each. Add the range indices, counts, reference history and observations. Sum over the actual messages to estimate tree storage. Many distinct coverage patterns can be expensive even with very few substitutions.
 
-In the target regime, neighbouring sequences differ at few sites and the Hamming distance between the parsimony reference and the inferred sequence is small on comparable, observed positions. This makes sparse edits economical. It is a performance assumption, never a cutoff on inference. Long branches, extensive ambiguity or fragmented coverage can reduce the advantage. Measure explicit profiles, groups, ranges and inferred corrections separately. The [resolved history measurements](../reports/sparse-resolved-history.md) illustrate these diagnostics.
+In the target regime, neighbouring sequences differ at few sites and the Hamming distance between the parsimony reference and the inferred sequence is small on comparable, observed positions. This makes sparse edits economical. It is a performance assumption, never a cutoff on inference. Long branches, extensive ambiguity or fragmented coverage can reduce the advantage. Measure explicit profiles, groups, ranges and inferred corrections separately. The resolved history measurements ([kb/reports/sparse-resolved-history.md](../reports/sparse-resolved-history.md)) illustrate these diagnostics.
 
 The sparse marginal representation has different memory costs from initial Fitch construction and optional node data ([kb/issues/M-ancestral-fitch-and-optional-node-data-store-full-sequences.md](../issues/M-ancestral-fitch-and-optional-node-data-store-full-sequences.md)). Where both backends are available, [automatic selection](../../packages/treetime/src/partition/algo/infer_dense.rs) currently chooses sparse. Use `--representation dense` for an independent comparison.
 

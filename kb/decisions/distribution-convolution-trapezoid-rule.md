@@ -99,7 +99,7 @@ With the denser-end anchor the I-to-root message converges at second order in th
 
 Other hard-edge effects measured against closed forms of two exponentials with hard ends at their maximum (aligned and misaligned grids, spacing ratios 1, 1.37 and 2, the backward layout through `fn convolve_across_edge()`):
 
-- **Steep exponential edge**: an edge whose decay length is comparable to the spacing is resolved at second order once $kh < 1$ (log-decay rate $k = 40$: observed order 1.27 at $kh = 5$, 2.00 at $kh = 0.16$); it is the accepted second-order error of the grid ([discretization error of the default grid](distribution-tails-and-arithmetic.md#discretization-error-of-the-default-grid))
+- **Steep exponential edge**: an edge whose decay length is comparable to the spacing is resolved at second order once $kh < 1$ (log-decay rate $k = 40$: observed order 1.27 at $kh = 5$, 2.00 at $kh = 0.16$); it is the accepted second-order error of the grid (discretization error of the default grid in [distribution-tails-and-arithmetic.md](distribution-tails-and-arithmetic.md#discretization-error-of-the-default-grid))
 - **Extreme outputs** $h f_0 g_0 / 4$ at the point where two hard ends meet: the mass stays second order; the log density in the first cells next to that point is off by up to order 1, because a density that vanishes linearly is stored as log-linear pieces
 - **`HardApproach` operands**: the convolution reads only grid values of the edge cell ([kb/issues/M-distribution-fft-convolution-ignores-edge-cell-law.md](../issues/M-distribution-fft-convolution-ignores-edge-cell-law.md))
 
@@ -115,7 +115,7 @@ The maintainers approved the divergence from v0 on the condition that the improv
 
 - [timetree-posterior-statistics-count-tail-mass.md](timetree-posterior-statistics-count-tail-mass.md): the mass model, whose trapezoid cells match the quadrature of the convolution
 - [kb/issues/H-timetree-sparse-dense-node-times-differ.md](../issues/H-timetree-sparse-dense-node-times-differ.md): the effect of the trapezoid rule on the dense-to-sparse difference of node times
-- [discretization error of the default grid](distribution-tails-and-arithmetic.md#discretization-error-of-the-default-grid): the log marginal likelihood at 300 grid points after this change
+- [distribution-tails-and-arithmetic.md](distribution-tails-and-arithmetic.md#discretization-error-of-the-default-grid), discretization error of the default grid: the log marginal likelihood at 300 grid points after this change
 
 ## References
 
