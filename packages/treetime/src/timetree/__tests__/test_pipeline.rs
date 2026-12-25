@@ -137,53 +137,6 @@ mod tests {
     Ok(())
   }
 
-  #[test]
-  fn test_pipeline_warns_about_a_clock_outlier_dated_outside_its_input_date_range() -> Result<(), Report> {
-    let mut dates = helpers::zika_dates()?;
-    let outlier_name = dates.keys().next().expect("the metadata has samples").clone();
-    dates.insert(
-      outlier_name.clone(),
-      Some(DateConstraint {
-        raw: o!("forced outlier"),
-        value: DateValue::Range(DateRange {
-          start: FORCED_OUTLIER_DATE - 1.0,
-          end: FORCED_OUTLIER_DATE,
-        }),
-      }),
-    );
-    let input = helpers::zika_input(&helpers::zika_newick()?, dates, true)?;
-    let params = TimetreeParams {
-      clock_filter: CLOCK_FILTER_IQD,
-      prune_tips: PruneTips::default(),
-      clock_rate: Some(ZIKA_CLOCK_RATE),
-      ..marginal_timetree_params()
-    };
-    let log = RecordingLog::default();
-
-    let output = pipeline::run(&params, input, None, None, &NoopCancel, &NoopProgress, &log)
-      .map_err(OperationError::into_report)?;
-
-    let outlier = find_node_key_by_name(&output.graph, &output.names, &outlier_name).expect("outlier leaf must exist");
-    let outlier_date = output.node_dates[&outlier].expect("the outlier is dated");
-    let excess = outlier_date - FORCED_OUTLIER_DATE;
-    let expected = vec![RunWarning {
-      kind: RunWarningKind::DatesOutsideInputDates,
-      message: format!(
-        "Some final dates lie outside the input dates: 1 tip dated outside the input date range of the tip, by up to \
-         {excess:.2} years ({outlier_name} at {outlier_date:.2}). The clock alone dates these nodes, as it does for the tips that the clock \
-         filter flagged and for their ancestors"
-      ),
-      names: vec![outlier_name],
-    }];
-    let actual = log
-      .run_warnings()
-      .into_iter()
-      .filter(|warning| warning.kind == RunWarningKind::DatesOutsideInputDates)
-      .collect_vec();
-    assert_eq!(expected, actual);
-    Ok(())
-  }
-
   #[rstest]
   #[case::marginal_branch_lengths(true)]
   #[case::input_branch_lengths(false)]

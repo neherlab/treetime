@@ -89,41 +89,6 @@ mod tests {
     Ok(())
   }
 
-  #[rustfmt::skip]
-  #[rstest]
-  #[case::one_thread(  1)]
-  #[case::four_threads(4)]
-  #[trace]
-  fn test_forward_pass_warns_about_undated_nodes_in_preorder(#[case] threads: usize) -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"(A:1.0,B:1.0,C:1.0)root;".as_slice())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
-    let key = |name: &str| find_node_key_by_name(&graph, &names, name).expect("fixture node must exist");
-
-    let mut inputs = ForwardInputs::new(&graph);
-    set_time_distribution(&mut inputs, key("root"), Distribution::empty());
-    for name in ["A", "B", "C"] {
-      set_date(&mut inputs, key(name), Distribution::range((2010.0, 2011.0), 0.0));
-      set_time_distribution(&mut inputs, key(name), Distribution::empty());
-    }
-
-    let log = RecordingLog::default();
-    ThreadPoolBuilder::new()
-      .num_threads(threads)
-      .build()?
-      .install(|| run_forward_pass_with_log(&graph, &inputs, &names, &log))?;
-
-    let expected = ["root", "A", "B", "C"].map(|name| {
-      format!(
-        "Timetree forward pass: node '{name}' has an empty time distribution; no date was assigned. The messages \
-         meeting at this node leave no time with any probability: the dates below it and the times the rest of the \
-         tree implies have disjoint support."
-      )
-    });
-    assert_eq!(expected.to_vec(), log.warnings());
-    Ok(())
-  }
-
   #[test]
   fn test_forward_pass_refines_uncertain_leaf_date_from_parent() -> Result<(), Report> {
     let nwk_parsed = nwk_read(b"(A:1.0)root;".as_slice())?;

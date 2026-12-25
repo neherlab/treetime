@@ -155,8 +155,16 @@ mod tests {
     pretty_assert_relative_eq!(intervals[0].upper, mean + half_width, epsilon = 1e-7);
   }
 
-  #[test]
-  fn test_extract_confidence_intervals_clamps_when_date_outside_rate_ci() {
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::date_above_the_rate_interval(2020.5, (2020.0, -1.0), 2020.5)]
+  #[case::date_below_the_rate_interval(2019.5, (2020.0,  1.0), 2019.5)]
+  #[trace]
+  fn test_extract_confidence_intervals_extend_the_rate_interval_to_the_date(
+    #[case] date: f64,
+    #[case] (rate_center, rate_side): (f64, f64),
+    #[case] clamped: f64,
+  ) {
     let mut graph = Graph::new();
     let mut names = NodeMap::new();
     let key = add_named(&mut graph, &mut names, Some("node_a"));
@@ -164,33 +172,14 @@ mod tests {
     let names = NodeNames::from_input(names, &graph).unwrap().names;
     let rate_map = keymap! { key => [2019.9, 2020.0, 2020.1] };
 
-    let state = helpers::state(&graph, &[(key, Some(2020.5), None)]);
+    let state = helpers::state(&graph, &[(key, Some(date), None)]);
     let intervals = extract_confidence_intervals(&graph, &state, &rate_map, &names).unwrap();
-    assert_eq!(1, intervals.len());
-    assert!(intervals[0].lower <= intervals[0].date);
-    assert!(intervals[0].date <= intervals[0].upper);
-    let z = Normal::standard().inverse_cdf(0.95);
-    pretty_assert_relative_eq!(intervals[0].upper, 2020.5);
-    pretty_assert_relative_eq!(intervals[0].lower, 2020.0 - 0.1 * z, epsilon = 1e-15);
-  }
 
-  #[test]
-  fn test_extract_confidence_intervals_clamps_when_date_below_rate_ci() {
-    let mut graph = Graph::new();
-    let mut names = NodeMap::new();
-    let key = add_named(&mut graph, &mut names, Some("node_a"));
-    graph.build().unwrap();
-    let names = NodeNames::from_input(names, &graph).unwrap().names;
-    let rate_map = keymap! { key => [2019.9, 2020.0, 2020.1] };
-
-    let state = helpers::state(&graph, &[(key, Some(2019.5), None)]);
-    let intervals = extract_confidence_intervals(&graph, &state, &rate_map, &names).unwrap();
+    let rate_bound = rate_center + rate_side * 0.1 * Normal::standard().inverse_cdf(0.95);
+    let (lower, upper) = if rate_side < 0.0 { (rate_bound, clamped) } else { (clamped, rate_bound) };
     assert_eq!(1, intervals.len());
-    assert!(intervals[0].lower <= intervals[0].date);
-    assert!(intervals[0].date <= intervals[0].upper);
-    let z = Normal::standard().inverse_cdf(0.95);
-    pretty_assert_relative_eq!(intervals[0].lower, 2019.5);
-    pretty_assert_relative_eq!(intervals[0].upper, 2020.0 + 0.1 * z, epsilon = 1e-15);
+    pretty_assert_relative_eq!(lower, intervals[0].lower, epsilon = 1e-15);
+    pretty_assert_relative_eq!(upper, intervals[0].upper, epsilon = 1e-15);
   }
 
   #[test]

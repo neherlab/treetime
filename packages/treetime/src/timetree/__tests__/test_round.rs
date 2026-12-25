@@ -108,8 +108,15 @@ mod tests {
     Ok(())
   }
 
-  #[test]
-  fn test_round_missing_time_fails_polytomy_resolution() -> Result<(), Report> {
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::missing(   None,           "requires an inferred time for node {root}, but it has none")]
+  #[case::non_finite(Some(f64::NAN), "requires a finite inferred time for node {root}, but it has NaN")]
+  #[trace]
+  fn test_round_polytomy_resolution_fails_without_a_finite_root_time(
+    #[case] root_time: Option<f64>,
+    #[case] expected: &str,
+  ) -> Result<(), Report> {
     let (mut state, context) = helpers::create_polytomy_state()?;
     let root_key = state.graph.get_exactly_one_root()?.key();
     state
@@ -117,36 +124,15 @@ mod tests {
       .posterior
       .get_mut(root_key)
       .expect("root must have a posterior")
-      .time = None;
+      .time = root_time;
 
     assert_error!(
       helpers::refine(&context, state, Some(&PiecewiseConstantFn::new(array![], array![10.0]))),
       format!(
-        "Polytomy resolution failed: Polytomy resolution requires an inferred time for node {root_key}, but it has none"
+        "Polytomy resolution failed: Polytomy resolution {}",
+        expected.replace("{root}", &root_key.to_string())
       )
     );
-
-    Ok(())
-  }
-
-  #[test]
-  fn test_round_non_finite_time_fails_polytomy_resolution() -> Result<(), Report> {
-    let (mut state, context) = helpers::create_polytomy_state()?;
-    let root_key = state.graph.get_exactly_one_root()?.key();
-    state
-      .time_inference
-      .posterior
-      .get_mut(root_key)
-      .expect("root must have a posterior")
-      .time = Some(f64::NAN);
-
-    assert_error!(
-      helpers::refine(&context, state, Some(&PiecewiseConstantFn::new(array![], array![10.0]))),
-      format!(
-        "Polytomy resolution failed: Polytomy resolution requires a finite inferred time for node {root_key}, but it has NaN"
-      )
-    );
-
     Ok(())
   }
 

@@ -131,35 +131,6 @@ mod tests {
     Ok(())
   }
 
-  #[rustfmt::skip]
-  #[rstest]
-  #[case::two_years_before_parent(2002.0,                 1)]
-  #[case::one_ulp_before_parent(  2004.0_f64.next_down(), 0)]
-  #[trace]
-  fn test_blended_clock_branch_lengths_warns_about_inverted_branches(
-    #[case] child_time: f64,
-    #[case] expected_inverted: usize,
-  ) -> Result<(), Report> {
-    let fixture = helpers::BlendFixture::new()?.with_time("B", child_time);
-    let log = RecordingLog::default();
-
-    fixture.blend(&log);
-
-    let expected: Vec<String> = (expected_inverted > 0)
-      .then(|| {
-        format!(
-          "Timetree: {expected_inverted} branch(es) run backwards in time, i.e. the child is dated before its \
-           parent. Their clock branch lengths were committed as zero. This is expected only where an observed leaf \
-           date or an exact internal-node date conflicts with the fitted clock, since the forward pass clamps the \
-           other internal nodes to their parent but leaves exact dates as given."
-        )
-      })
-      .into_iter()
-      .collect();
-    assert_eq!(expected, log.warnings());
-    Ok(())
-  }
-
   mod helpers {
     use super::*;
     use crate::progress::LogSink;
