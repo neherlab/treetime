@@ -15,7 +15,7 @@ mod tests {
 
   use treetime_grid::piecewise_constant_fn::PiecewiseConstantFn;
   use treetime_grid::{Side, SoftTailLaw};
-  use treetime_io::nwk::nwk_read;
+  use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_utils::{assert_error, pretty_assert_abs_diff_eq};
 
   #[rustfmt::skip]
@@ -26,9 +26,7 @@ mod tests {
   #[trace]
   fn test_mean_field_cherry_root_density_is_kingman(#[case] tc: f64, #[case] root_time: f64) -> Result<(), Report> {
     let tip = 2010.0;
-    let parsed = nwk_read(b"(A:1,B:1)root;".as_slice())?;
-    let names = parsed.names.clone();
-    let graph = parsed.graph;
+    let NwkParse { names, graph, .. } = nwk_read(b"(A:1,B:1)root;".as_slice())?;
     let prior = point_coalescent_prior(&graph, &names, &[("A", tip), ("B", tip), ("root", root_time)], tc)?;
     let root = find_node_key_by_name(&graph, &names, "root").expect("root must exist");
 
@@ -58,9 +56,7 @@ mod tests {
     #[case] times: &[(&str, f64)],
     #[case] kingman_neg_log_density: f64,
   ) -> Result<(), Report> {
-    let parsed = nwk_read(tree.as_bytes())?;
-    let names = parsed.names.clone();
-    let graph = parsed.graph;
+    let NwkParse { names, graph, .. } = nwk_read(tree.as_bytes())?;
     let prior = point_coalescent_prior(&graph, &names, times, 3.0)?;
 
     let mut factors = 0.0;
@@ -86,9 +82,7 @@ mod tests {
     #[case] (left, right): (f64, f64),
   ) -> Result<(), Report> {
     let tc = 2.0;
-    let parsed = nwk_read(b"(A:1,B:1)root;".as_slice())?;
-    let names = parsed.names.clone();
-    let graph = parsed.graph;
+    let NwkParse { names, graph, .. } = nwk_read(b"(A:1,B:1)root;".as_slice())?;
     let prior = point_coalescent_prior(&graph, &names, &[("A", 2010.0), ("B", 2010.0), ("root", 2000.0)], tc)?;
     let key = find_node_key_by_name(&graph, &names, name).expect("node must exist");
     let secant = |a: f64, b: f64| (prior.node_contribution(key, n_children, b) - prior.node_contribution(key, n_children, a)) / (b - a);
@@ -118,9 +112,7 @@ mod tests {
     #[case] edge: f64,
     #[case] expected: f64,
   ) -> Result<(), Report> {
-    let parsed = nwk_read(b"((A:1,B:1)I:1,C:1)root;".as_slice())?;
-    let names = parsed.names.clone();
-    let graph = parsed.graph;
+    let NwkParse { names, graph, .. } = nwk_read(b"((A:1,B:1)I:1,C:1)root;".as_slice())?;
     let times = [
       ("A", 2015.0),
       ("B", 2014.0),
@@ -139,9 +131,7 @@ mod tests {
 
   #[test]
   fn test_mean_field_internal_slope_counts_the_lineages_without_the_own_merger() -> Result<(), Report> {
-    let parsed = nwk_read(b"((A:1,B:1)I:1,C:1)root;".as_slice())?;
-    let names = parsed.names.clone();
-    let graph = parsed.graph;
+    let NwkParse { names, graph, .. } = nwk_read(b"((A:1,B:1)I:1,C:1)root;".as_slice())?;
     let times = [
       ("A", 2015.0),
       ("B", 2014.0),
@@ -163,9 +153,7 @@ mod tests {
 
   #[test]
   fn test_mean_field_segment_statistics_of_point_times_are_those_of_the_lineage_counts() -> Result<(), Report> {
-    let parsed = nwk_read(b"((A:1,B:1)I:1,C:1)root;".as_slice())?;
-    let names = parsed.names.clone();
-    let graph = parsed.graph;
+    let NwkParse { names, graph, .. } = nwk_read(b"((A:1,B:1)I:1,C:1)root;".as_slice())?;
     let times = [
       ("A", 2015.0),
       ("B", 2014.0),
@@ -184,9 +172,7 @@ mod tests {
 
   #[test]
   fn test_mean_field_segment_statistics_integrate_over_the_root_posterior() -> Result<(), Report> {
-    let parsed = nwk_read(b"(A:1,B:1)root;".as_slice())?;
-    let names = parsed.names.clone();
-    let graph = parsed.graph;
+    let NwkParse { names, graph, .. } = nwk_read(b"(A:1,B:1)root;".as_slice())?;
     let flat_root = Distribution::function(Array1::linspace(2000.0, 2004.0, 401), Array1::zeros(401))?;
     let expectation = helpers::expectation(&graph, &names, &[("A", 2010.0), ("B", 2010.0)], &[("root", flat_root)])?;
 
@@ -199,9 +185,7 @@ mod tests {
 
   #[test]
   fn test_mean_field_segment_statistics_read_the_survival_inside_a_long_earlier_tail() -> Result<(), Report> {
-    let parsed = nwk_read(b"(A:1,B:1)root;".as_slice())?;
-    let names = parsed.names.clone();
-    let graph = parsed.graph;
+    let NwkParse { names, graph, .. } = nwk_read(b"(A:1,B:1)root;".as_slice())?;
     let unit_box_with_tail_mass_one = Distribution::Function(
       DistributionFunction::from_range_values((-1.0, 0.0), array![0.0, 0.0])?
         .with_left_extrap(BoundaryBehavior::Linear(SoftTailLaw { slope: -1.0 }))
@@ -225,9 +209,7 @@ mod tests {
   #[test]
   fn test_mean_field_segment_statistics_read_the_survival_of_a_narrow_posterior_with_a_long_soft_tail()
   -> Result<(), Report> {
-    let parsed = nwk_read(b"(A:1,B:1)root;".as_slice())?;
-    let names = parsed.names.clone();
-    let graph = parsed.graph;
+    let NwkParse { names, graph, .. } = nwk_read(b"(A:1,B:1)root;".as_slice())?;
     let tent = Array1::linspace(0.0, 1.0, 11).mapv(|t: f64| 1.0 - 1.8 * (t - 0.5).abs());
     let rate = 0.2;
     let root = Distribution::Function(
@@ -263,9 +245,7 @@ mod tests {
 
   #[test]
   fn test_mean_field_own_integral_follows_a_tc_step_inside_a_knot_interval() -> Result<(), Report> {
-    let parsed = nwk_read(b"(A:1,B:1)root;".as_slice())?;
-    let names = parsed.names.clone();
-    let graph = parsed.graph;
+    let NwkParse { names, graph, .. } = nwk_read(b"(A:1,B:1)root;".as_slice())?;
     let density = [1.0, 3.0, 2.0, 4.0, 1.0];
     let root = Distribution::Function(
       DistributionFunction::from_range_values((0.0, 4.0), Array1::from_iter(density.map(|p: f64| -p.ln())))?
@@ -320,9 +300,7 @@ mod tests {
 
   #[test]
   fn test_mean_field_gaussian_seed_counts_an_undated_tip_by_its_marginal() -> Result<(), Report> {
-    let parsed = nwk_read(b"(A:1,B:1)root;".as_slice())?;
-    let names = parsed.names.clone();
-    let graph = parsed.graph;
+    let NwkParse { names, graph, .. } = nwk_read(b"(A:1,B:1)root;".as_slice())?;
     let key = |name| find_node_key_by_name(&graph, &names, name).expect("node must exist");
     let marginals = NodeMap::from([
       (key("root"), NodeTimeGaussian { mean: 2000.0, std: 0.5 }),
@@ -342,9 +320,7 @@ mod tests {
 
   #[test]
   fn test_mean_field_own_share_is_removed_at_its_weight_in_the_expectation() -> Result<(), Report> {
-    let parsed = nwk_read(b"(A:1,B:1,C:1)root;".as_slice())?;
-    let names = parsed.names.clone();
-    let graph = parsed.graph;
+    let NwkParse { names, graph, .. } = nwk_read(b"(A:1,B:1,C:1)root;".as_slice())?;
     let tc = 2.0;
     let prior = point_coalescent_prior(
       &graph,
@@ -365,9 +341,7 @@ mod tests {
 
   #[test]
   fn test_mean_field_with_topology_equals_a_fresh_expectation() -> Result<(), Report> {
-    let parsed = nwk_read(b"((A:1,B:1)N:1,C:1)root;".as_slice())?;
-    let names = parsed.names.clone();
-    let graph = parsed.graph;
+    let NwkParse { names, graph, .. } = nwk_read(b"((A:1,B:1)N:1,C:1)root;".as_slice())?;
     let key = |name| find_node_key_by_name(&graph, &names, name).expect("node must exist");
     let times = [
       ("A", 2010.0),
@@ -408,9 +382,7 @@ mod tests {
 
   #[test]
   fn test_mean_field_of_inference_counts_undated_tips_by_their_posterior() -> Result<(), Report> {
-    let parsed = nwk_read(b"(A:1,B:1,C:1,D:1)root;".as_slice())?;
-    let names = parsed.names.clone();
-    let graph = parsed.graph;
+    let NwkParse { names, graph, .. } = nwk_read(b"(A:1,B:1,C:1,D:1)root;".as_slice())?;
     let key = |name| find_node_key_by_name(&graph, &names, name).expect("node must exist");
     let dated = NodePosterior {
       time: Some(2015.0),
@@ -510,9 +482,7 @@ mod tests {
       dates: [f64; 2],
       excluded: &[&str],
     ) -> Result<(Graph, NodeNames, Arc<LineageExpectation>), Report> {
-      let parsed = nwk_read(b"(A:1,B:1)root;".as_slice())?;
-      let names = parsed.names.clone();
-      let graph = parsed.graph;
+      let NwkParse { names, graph, .. } = nwk_read(b"(A:1,B:1)root;".as_slice())?;
       let key = |name| find_node_key_by_name(&graph, &names, name).expect("node must exist");
       let marginals = NodeMap::from([(key("root"), NodeTimeGaussian { mean, std })]);
       let tip_times = NodeMap::from([
