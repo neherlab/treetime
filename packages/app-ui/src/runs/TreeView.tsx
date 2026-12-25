@@ -1,6 +1,7 @@
-import type { AuspiceDocument, ResultTree } from "@neherlab/app-contracts";
+import { type AuspiceDocument, errorMessage, type ResultTree } from "@neherlab/app-contracts";
 import { Alert, AlertDescription, AlertTitle } from "@neherlab/design/ui/alert";
 import { lazy, Suspense, type ReactNode } from "react";
+import { ErrorBoundary, type FallbackProps } from "react-error-boundary";
 import TreePine from "~icons/lucide/tree-pine";
 
 import type { FigureRun } from "../auspice/downloads";
@@ -29,9 +30,20 @@ export function TreeView({
   below?: ((link: TreeLink) => ReactNode) | undefined;
 }) {
   return (
-    <Suspense fallback={<LoadingState text="Loading the tree view" />}>
-      <TreeWorkspace data={data} colorBy={colorBy} entropy={entropy} aside={aside} below={below} />
-    </Suspense>
+    <ErrorBoundary FallbackComponent={TreeViewLoadFailure}>
+      <Suspense fallback={<LoadingState text="Loading the tree view" />}>
+        <TreeWorkspace data={data} colorBy={colorBy} entropy={entropy} aside={aside} below={below} />
+      </Suspense>
+    </ErrorBoundary>
+  );
+}
+
+export function TreeViewLoadFailure({ error }: FallbackProps) {
+  return (
+    <Alert variant="destructive">
+      <AlertTitle>The tree view cannot be loaded</AlertTitle>
+      <AlertDescription>{errorMessage(error)}</AlertDescription>
+    </Alert>
   );
 }
 

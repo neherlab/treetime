@@ -13,6 +13,7 @@ import { NativeSelect, NativeSelectOption } from "@neherlab/design/ui/native-sel
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@neherlab/design/ui/table";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useCallback, useMemo } from "react";
+import { ErrorBoundary } from "react-error-boundary";
 import ArrowLeftRight from "~icons/lucide/arrow-left-right";
 
 import { useApi, useApiQueries } from "../api/hooks";
@@ -28,6 +29,7 @@ import { baseName } from "../settings/inputs";
 import type { RunTree } from "./CompareTrees";
 import { DateIntervals } from "./DateIntervals";
 import { ShiftPlot } from "./ShiftPlot";
+import { TreeViewLoadFailure } from "./TreeView";
 
 const CompareTrees = lazy(async () => ({ default: (await import("./CompareTrees")).CompareTrees }));
 
@@ -160,9 +162,11 @@ function TreeComparison({ left, right }: { left: RunRecord; right: RunRecord }) 
 
   return (
     <Panel title="Trees" hint="Lines join the tips of the same name in the two trees">
-      <Suspense fallback={<LoadingState text="Loading the tree view" />}>
-        <CompareTrees first={trees[0]} second={trees[1]} />
-      </Suspense>
+      <ErrorBoundary FallbackComponent={TreeViewLoadFailure}>
+        <Suspense fallback={<LoadingState text="Loading the tree view" />}>
+          <CompareTrees first={trees[0]} second={trees[1]} />
+        </Suspense>
+      </ErrorBoundary>
     </Panel>
   );
 }
