@@ -39,7 +39,7 @@ Crate root: `packages/treetime-utils/src/` (module list in `lib.rs`).
 `array::ndarray`:
 
 - Deterministic argmax (Python parity): `argmax_first()`; within a tolerance of the maximum, NaN ignored: `argmax_first_within()` (first index), `argmax_all_within()` (every index)
-- Scalar reductions: `max_or()`, `min_or()`, `is_max_above()`
+- Scalar reductions: `max_or()`, `min_or()`, `is_max_above()` (default for an empty array, error for an array that holds NaN)
 - Elementwise: `minimum()`, `maximum()`, `clamp()`, `clamp_min()`, `clamp_max()`
 - Math: `exp()`, `log()`, `cumsum_axis()`
 - Creation and padding: `zeros()`

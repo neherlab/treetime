@@ -173,7 +173,7 @@ mod tests {
     }
 
     pub(super) fn scaled_to_unit_peak(values: &Array1<f64>) -> Array1<f64> {
-      values / max_or(values, f64::NAN)
+      values / max_or(values, f64::NAN).unwrap()
     }
   }
 }

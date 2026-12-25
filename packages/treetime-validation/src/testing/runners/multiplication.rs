@@ -129,7 +129,7 @@ fn run_chain_multiplication_test<S: ChainMultiplicationTestSuite>(
   let actual = if factors.is_empty() {
     ScaledArray::new(Array1::ones(input_grid.len()), 0.0)
   } else {
-    algo.multiply_many(&factor_refs)
+    algo.multiply_many(&factor_refs)?
   };
   let expected = suite.analytical_chain_multiplication(test_case, &input_grid)?;
 

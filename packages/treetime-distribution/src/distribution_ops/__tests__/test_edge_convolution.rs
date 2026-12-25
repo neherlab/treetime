@@ -390,7 +390,7 @@ pub(crate) mod tests {
     assert!(y.iter().all(|y| !y.is_nan()), "the convolution holds NaN: {y}");
     let exact = t.mapv(deep_valley_exact_neg_log);
     let quadrature = log_space_trapezoid_convolution(&a, &b, &t)?;
-    let exact_peak = min_or(&exact, f64::INFINITY);
+    let exact_peak = min_or(&exact, f64::INFINITY).unwrap();
 
     let mode_samples = t
       .iter()

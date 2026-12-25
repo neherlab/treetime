@@ -5,10 +5,10 @@ mod tests {
     reason = "expected values keep all digits of the oracle"
   )]
 
-  use crate::array::ndarray::{cumsum_axis, outer};
-  use crate::pretty_assert_ulps_eq;
+  use crate::array::ndarray::{cumsum_axis, min_or, outer};
+  use crate::{assert_error, pretty_assert_ulps_eq};
   use eyre::Report;
-  use ndarray::{Array2, Axis, array};
+  use ndarray::{Array1, Array2, Axis, array};
   use rstest::rstest;
   use std::sync::LazyLock;
 
@@ -92,5 +92,23 @@ mod tests {
     let result_outer_ti_pi = outer(&ti, &pi).unwrap();
     pretty_assert_ulps_eq!(expected_outer_pi_ti, result_outer_pi_ti, max_ulps = 4);
     pretty_assert_ulps_eq!(expected_outer_ti_pi, result_outer_ti_pi, max_ulps = 4);
+  }
+
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::finite(array![2.0, 1.0, 3.0], 1.0)]
+  #[case::empty( array![],              9.0)]
+  #[trace]
+  fn test_min_or_returns_minimum_or_default_for_empty(#[case] input: Array1<f64>, #[case] expected: f64) {
+    pretty_assert_ulps_eq!(expected, min_or(&input, 9.0).unwrap(), max_ulps = 0);
+  }
+
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::nan_first(array![f64::NAN, 1.0])]
+  #[case::nan_last( array![1.0, f64::NAN])]
+  #[trace]
+  fn test_min_or_rejects_nan(#[case] input: Array1<f64>) {
+    assert_error!(min_or(&input, 9.0), "The minimum of the array is undefined: the array holds NaN");
   }
 }

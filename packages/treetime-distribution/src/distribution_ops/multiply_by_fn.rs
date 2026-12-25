@@ -1,5 +1,5 @@
 use crate::{Distribution, DistributionFunction};
-use eyre::Report;
+use eyre::{Report, WrapErr};
 use ndarray::Array1;
 use treetime_grid::{BoundaryBehavior, Side, SoftTailLaw};
 use treetime_utils::array::ndarray::min_or;
@@ -27,7 +27,8 @@ where
   let weights: Array1<f64> = times.iter().map(|&t| weight(t)).collect::<Result<_, Report>>()?;
   let combined = ordinates + weights;
 
-  let minimum = min_or(&combined, f64::INFINITY);
+  let minimum = min_or(&combined, f64::INFINITY)
+    .wrap_err("When finding the minimum cost of the weighted distribution in distribution_multiply_by_fn")?;
   if !minimum.is_finite() {
     return make_error!("distribution_multiply_by_fn found no finite weight over the distribution grid");
   }

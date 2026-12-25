@@ -54,14 +54,14 @@ impl SubstitutionModel {
       return make_error!("Substitution rate (mu) must be finite and non-negative, got {mu}");
     }
 
-    let pi_max = max_or(&pi, 0.0);
+    let pi_max = max_or(&pi, 0.0)?;
     let pi = pi / pi_max;
     let pi_sum = pi.sum();
     let pi = pi / pi_sum;
     if !pi.iter().all(|value| value.is_finite() && *value > 0.0) {
       return make_error!("Equilibrium frequencies (pi) must be finite and positive, got {pi}");
     }
-    let w_max = max_or(&w.flatten(), 0.0);
+    let w_max = max_or(&w.flatten(), 0.0)?;
     let w = if w_max > 0.0 { w / w_max } else { w };
     let average_rate = pi.dot(&w.dot(&pi));
     if !(average_rate.is_finite() && average_rate > 0.0) {

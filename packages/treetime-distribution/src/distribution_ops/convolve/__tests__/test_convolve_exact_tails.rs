@@ -227,7 +227,10 @@ mod tests {
       let Distribution::Function(result) = result else {
         return make_error!("the convolution of two grid functions must be a grid function, got {result}");
       };
-      let (peak_a, peak_b) = (min_or(a.y(), f64::INFINITY), min_or(b.y(), f64::INFINITY));
+      let (peak_a, peak_b) = (
+        min_or(a.y(), f64::INFINITY).unwrap(),
+        min_or(b.y(), f64::INFINITY).unwrap(),
+      );
       let (a, b, dx) = (a.y().mapv(|y| y - peak_a), b.y().mapv(|y| y - peak_b), a.dx());
       let round_offs = sources
         .sources
@@ -420,7 +423,7 @@ mod tests {
       fn of(a: &Array1<f64>, b: &Array1<f64>, theta: f64, dx: f64) -> Result<Self, Report> {
         let (min_a, plain_a) = tilted_plain(a, theta, dx);
         let (min_b, plain_b) = tilted_plain(b, theta, dx);
-        let peak = dx * max_or(&direct_overlap_sums(&plain_a, &plain_b), 0.0);
+        let peak = dx * max_or(&direct_overlap_sums(&plain_a, &plain_b), 0.0).unwrap();
         let overlap_sums_bound =
           FftConvolver::new(plain_a.len(), plain_b.len(), &FftPlans::new())?.overlap_sums_round_off(&plain_a, &plain_b);
         Ok(Self {
@@ -461,7 +464,7 @@ mod tests {
 
     fn tilted_plain(neg_log: &Array1<f64>, theta: f64, dx: f64) -> (f64, Array1<f64>) {
       let tilted = Zip::indexed(neg_log).map_collect(|i, &value| value - theta * (i.to_f64_exact() * dx));
-      let min = min_or(&tilted, f64::INFINITY);
+      let min = min_or(&tilted, f64::INFINITY).unwrap();
       (min, tilted.mapv(|value| (min - value).exp()))
     }
 

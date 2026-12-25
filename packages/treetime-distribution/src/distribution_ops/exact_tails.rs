@@ -1,5 +1,5 @@
 use crate::distribution_ops::convolve::{ResolvedNegLog, SampleTrace};
-use eyre::Report;
+use eyre::{Report, WrapErr};
 use itertools::{Itertools, iproduct, izip};
 use ndarray::{Array1, ArrayView1, Zip, s};
 use ordered_float::OrderedFloat;
@@ -296,12 +296,12 @@ impl<'a> ExactTails<'a> {
     let tilted = sections
       .iter()
       .map(|section| {
-        (
-          TiltedWindow::new(a, section.a, theta, dx),
-          TiltedWindow::new(b, section.b, theta, dx),
-        )
+        Ok((
+          TiltedWindow::new(a, section.a, theta, dx)?,
+          TiltedWindow::new(b, section.b, theta, dx)?,
+        ))
       })
-      .collect_vec();
+      .collect::<Result<Vec<_>, Report>>()?;
     let reference = tilted
       .iter()
       .map(|(tilted_a, tilted_b)| tilted_a.min + tilted_b.min)
@@ -538,12 +538,17 @@ struct TiltedWindow {
 }
 
 impl TiltedWindow {
-  fn new(neg_log: &Array1<f64>, window: IndexWindow, theta: f64, dx: f64) -> Self {
+  fn new(neg_log: &Array1<f64>, window: IndexWindow, theta: f64, dx: f64) -> Result<Self, Report> {
     let tilted = Zip::indexed(neg_log.slice(s![window.first..=window.last]))
       .map_collect(|i, &value| value - theta * ((window.first + i).to_f64_exact() * dx));
-    let min = min_or(&tilted, f64::INFINITY);
+    let min = min_or(&tilted, f64::INFINITY).wrap_err_with(|| {
+      format!(
+        "Tilted convolution operand on samples {} to {}",
+        window.first, window.last
+      )
+    })?;
     let plain = tilted.mapv(|value| (min - value).exp());
-    Self { window, min, plain }
+    Ok(Self { window, min, plain })
   }
 }
 

@@ -111,7 +111,7 @@ mod tests {
         .mean()
         .ok_or_else(|| make_report!("No exchangeabilities"))?
         .sqrt();
-      let pi_max = max_or(&(gtr.pi() - case.model.pi()).mapv(f64::abs), f64::NAN);
+      let pi_max = max_or(&(gtr.pi() - case.model.pi()).mapv(f64::abs), f64::NAN).unwrap();
       Ok(GtrErrors { w_rms, pi_max })
     }
 

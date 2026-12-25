@@ -1,7 +1,9 @@
+use crate::make_error;
 use eyre::Report;
 use itertools::Itertools;
 use ndarray::{Array, Array1, Array2, ArrayBase, ArrayView, Axis, Data, Dimension, Ix1, Ix2, ShapeBuilder, Zip};
 use ndarray_stats::QuantileExt;
+use ndarray_stats::errors::MinMaxError;
 use num_traits::float::FloatCore;
 use num_traits::real::Real;
 use num_traits::{Float, Zero};
@@ -57,19 +59,20 @@ pub fn argmax_all_within<S: Data<Elem = f64>>(
     .positions(move |&value| lowest.is_some_and(|lowest| value >= lowest))
 }
 
-#[inline]
-pub fn max_or<S: Data<Elem = f64>>(arr: &ArrayBase<S, Ix1>, default: f64) -> f64 {
-  arr.max().map_or(default, |&max| max)
+pub fn max_or<S: Data<Elem = f64>>(arr: &ArrayBase<S, Ix1>, default: f64) -> Result<f64, Report> {
+  Ok(max_of(arr)?.unwrap_or(default))
 }
 
-#[inline]
-pub fn min_or<S: Data<Elem = f64>>(arr: &ArrayBase<S, Ix1>, default: f64) -> f64 {
-  arr.min().map_or(default, |&min| min)
+pub fn min_or<S: Data<Elem = f64>>(arr: &ArrayBase<S, Ix1>, default: f64) -> Result<f64, Report> {
+  match arr.min() {
+    Ok(&min) => Ok(min),
+    Err(MinMaxError::EmptyInput) => Ok(default),
+    Err(MinMaxError::UndefinedOrder) => make_error!("The minimum of the array is undefined: the array holds NaN"),
+  }
 }
 
-#[inline]
-pub fn is_max_above<S: Data<Elem = f64>>(arr: &ArrayBase<S, Ix1>, threshold: f64) -> bool {
-  arr.max().is_ok_and(|&max| max >= threshold)
+pub fn is_max_above<S: Data<Elem = f64>>(arr: &ArrayBase<S, Ix1>, threshold: f64) -> Result<bool, Report> {
+  Ok(max_of(arr)?.is_some_and(|max| max >= threshold))
 }
 
 pub fn minimum<T: Copy + PartialOrd, D: Dimension>(x: &Array<T, D>, y: &Array<T, D>) -> Array<T, D> {
@@ -152,5 +155,13 @@ pub fn sort_inplace<T: FloatCore>(arr: &mut Array1<T>) {
     values.sort_by_key(|x| OrderedFloat(*x));
   } else {
     *arr = Array1::from_iter(arr.iter().copied().sorted_by_key(|x| OrderedFloat(*x)));
+  }
+}
+
+fn max_of<S: Data<Elem = f64>>(arr: &ArrayBase<S, Ix1>) -> Result<Option<f64>, Report> {
+  match arr.max() {
+    Ok(&max) => Ok(Some(max)),
+    Err(MinMaxError::EmptyInput) => Ok(None),
+    Err(MinMaxError::UndefinedOrder) => make_error!("The maximum of the array is undefined: the array holds NaN"),
   }
 }

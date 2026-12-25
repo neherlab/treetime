@@ -6,7 +6,7 @@ use crate::distribution_ops::exact_tails::{ExactTailOperands, IndexWindow, neg_l
 use crate::distribution_ops::mass_profile::MassProfile;
 use crate::distribution_ops::multiply::{HardDomain, distribution_hard_domain, guarded_empty_result};
 use crate::distribution_ops::time_bounds::distribution_support_n_points;
-use eyre::Report;
+use eyre::{Report, WrapErr};
 use itertools::Itertools;
 use ndarray::{Array1, Zip};
 use std::borrow::Cow;
@@ -247,8 +247,8 @@ fn convolution_function_function_traced(
   let amplitude = a.amplitude() + b.amplitude();
 
   let operands = ConvOperands {
-    a: PeakNormalizedOperand::new(a.y()),
-    b: PeakNormalizedOperand::new(b.y()),
+    a: PeakNormalizedOperand::new(a.y()).wrap_err("First convolution operand")?,
+    b: PeakNormalizedOperand::new(b.y()).wrap_err("Second convolution operand")?,
     hard_left: !a.left_extrap().is_soft() && !b.left_extrap().is_soft(),
     hard_right: !a.right_extrap().is_soft() && !b.right_extrap().is_soft(),
   };
@@ -313,7 +313,7 @@ fn reconstruct_neg_log_tails(
   fft_plans: &FftPlans,
   trace: &mut impl SampleTrace,
 ) -> Result<Option<ReconstructedConv>, Report> {
-  let peak = max_or(conv, 0.0);
+  let peak = max_or(conv, 0.0).wrap_err("FFT convolution result")?;
   if peak <= 0.0 {
     return Ok(None);
   }
@@ -520,12 +520,12 @@ impl Tilting<'_> {
     let dx = self.dx;
     let za = self.operands.a.tilted(theta, dx);
     let zb = self.operands.b.tilted(theta, dx);
-    let min_a = min_or(&za, f64::INFINITY);
-    let min_b = min_or(&zb, f64::INFINITY);
+    let min_a = min_or(&za, f64::INFINITY).wrap_err("First tilted convolution operand")?;
+    let min_b = min_or(&zb, f64::INFINITY).wrap_err("Second tilted convolution operand")?;
     let pa = za.mapv(|z| (min_a - z).exp());
     let pb = zb.mapv(|z| (min_b - z).exp());
     let conv = self.convolver.convolve(dx, &pa, &pb)?;
-    let floor = max_or(&conv, 0.0) * CONV_TRUST_FRACTION;
+    let floor = max_or(&conv, 0.0).wrap_err("Tilted FFT convolution result")? * CONV_TRUST_FRACTION;
     Ok(TiltedConvolution {
       conv,
       floor,
@@ -550,22 +550,22 @@ struct PeakNormalizedOperand {
 }
 
 impl PeakNormalizedOperand {
-  fn new(neg_log: &Array1<f64>) -> Self {
-    let peak = min_or(neg_log, f64::INFINITY);
+  fn new(neg_log: &Array1<f64>) -> Result<Self, Report> {
+    let peak = min_or(neg_log, f64::INFINITY)?;
     if !peak.is_finite() {
-      return Self {
+      return Ok(Self {
         peak,
         relative_neg_log: Array1::from_elem(neg_log.len(), f64::INFINITY),
         plain: Array1::zeros(neg_log.len()),
-      };
+      });
     }
     let relative_neg_log = neg_log.mapv(|nl| nl - peak);
     let plain = relative_neg_log.mapv(|r| (-r).exp());
-    Self {
+    Ok(Self {
       peak,
       relative_neg_log,
       plain,
-    }
+    })
   }
 
   fn tilted(&self, theta: f64, dx: f64) -> Array1<f64> {

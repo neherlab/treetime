@@ -63,7 +63,7 @@ pub(crate) fn dense_root_state(
       if treetime_utils::interval::range::range_contains(&root.seq.root_no_data, pos) {
         continue;
       }
-      if !inputs.filter_uninformative_root || is_profile_informative(row, n_states) {
+      if !inputs.filter_uninformative_root || is_profile_informative(row, n_states)? {
         if let Some(root_idx) = most_likely_state(&row) {
           root_state[root_idx] += 1.0;
         }

@@ -14,5 +14,5 @@ pub trait MultiplyAlgo: Send + Sync {
 
   fn multiply(&self, f_values: &Array1<f64>, g_values: &Array1<f64>) -> Array1<f64>;
 
-  fn multiply_many(&self, distributions: &[&Array1<f64>]) -> ScaledArray;
+  fn multiply_many(&self, distributions: &[&Array1<f64>]) -> Result<ScaledArray, Report>;
 }

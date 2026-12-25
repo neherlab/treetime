@@ -1,5 +1,6 @@
 use crate::ScaledArray;
 use crate::traits::MultiplyAlgo;
+use eyre::Report;
 use ndarray::Array1;
 use treetime_utils::array::ndarray::max_or;
 
@@ -16,14 +17,14 @@ impl MultiplyAlgo for PointwiseMultiply {
     f_values * g_values
   }
 
-  fn multiply_many(&self, distributions: &[&Array1<f64>]) -> ScaledArray {
+  fn multiply_many(&self, distributions: &[&Array1<f64>]) -> Result<ScaledArray, Report> {
     multiply_many_naive(distributions)
   }
 }
 
-fn multiply_many_naive(distributions: &[&Array1<f64>]) -> ScaledArray {
+fn multiply_many_naive(distributions: &[&Array1<f64>]) -> Result<ScaledArray, Report> {
   if distributions.is_empty() {
-    return ScaledArray::empty(0);
+    return Ok(ScaledArray::empty(0));
   }
 
   let n = distributions[0].len();
@@ -33,7 +34,7 @@ fn multiply_many_naive(distributions: &[&Array1<f64>]) -> ScaledArray {
     result = &result * *dist;
   }
 
-  let max_val = max_or(&result, f64::NEG_INFINITY);
+  let max_val = max_or(&result, f64::NEG_INFINITY)?;
   let log_scale = if max_val > 0.0 && max_val.is_finite() {
     max_val.ln()
   } else {
@@ -44,7 +45,7 @@ fn multiply_many_naive(distributions: &[&Array1<f64>]) -> ScaledArray {
     result.mapv_inplace(|v| v / max_val);
   }
 
-  ScaledArray::new(result, log_scale)
+  Ok(ScaledArray::new(result, log_scale))
 }
 
 pub struct LogScaleMultiply;
@@ -58,14 +59,14 @@ impl MultiplyAlgo for LogScaleMultiply {
     f_values * g_values
   }
 
-  fn multiply_many(&self, distributions: &[&Array1<f64>]) -> ScaledArray {
+  fn multiply_many(&self, distributions: &[&Array1<f64>]) -> Result<ScaledArray, Report> {
     multiply_many_lazy_normalize(distributions)
   }
 }
 
-pub(crate) fn multiply_many_lazy_normalize(distributions: &[&Array1<f64>]) -> ScaledArray {
+pub(crate) fn multiply_many_lazy_normalize(distributions: &[&Array1<f64>]) -> Result<ScaledArray, Report> {
   if distributions.is_empty() {
-    return ScaledArray::empty(0);
+    return Ok(ScaledArray::empty(0));
   }
 
   if distributions.len() == 1 {
@@ -76,17 +77,17 @@ pub(crate) fn multiply_many_lazy_normalize(distributions: &[&Array1<f64>]) -> Sc
   let mut product = distributions[0].clone();
   let mut accumulated_log_scale = 0.0;
 
-  let max_val = max_or(&product, f64::NEG_INFINITY);
+  let max_val = max_or(&product, f64::NEG_INFINITY)?;
   if max_val <= 0.0 || !max_val.is_finite() {
-    return ScaledArray::empty(n);
+    return Ok(ScaledArray::empty(n));
   }
 
   for dist in distributions.iter().skip(1) {
     product = &product * *dist;
 
-    let max_val = max_or(&product, f64::NEG_INFINITY);
+    let max_val = max_or(&product, f64::NEG_INFINITY)?;
     if max_val <= 0.0 || !max_val.is_finite() {
-      return ScaledArray::empty(n);
+      return Ok(ScaledArray::empty(n));
     }
 
     if max_val < UNDERFLOW_THRESHOLD {
@@ -95,14 +96,14 @@ pub(crate) fn multiply_many_lazy_normalize(distributions: &[&Array1<f64>]) -> Sc
     }
   }
 
-  let max_val = max_or(&product, f64::NEG_INFINITY);
+  let max_val = max_or(&product, f64::NEG_INFINITY)?;
   if max_val <= 0.0 || !max_val.is_finite() {
-    return ScaledArray::empty(n);
+    return Ok(ScaledArray::empty(n));
   }
   accumulated_log_scale += max_val.ln();
   product.mapv_inplace(|v| v / max_val);
 
-  ScaledArray::new(product, accumulated_log_scale)
+  Ok(ScaledArray::new(product, accumulated_log_scale))
 }
 
 pub struct AggressiveMultiply;
@@ -116,14 +117,14 @@ impl MultiplyAlgo for AggressiveMultiply {
     f_values * g_values
   }
 
-  fn multiply_many(&self, distributions: &[&Array1<f64>]) -> ScaledArray {
+  fn multiply_many(&self, distributions: &[&Array1<f64>]) -> Result<ScaledArray, Report> {
     multiply_many(distributions)
   }
 }
 
-pub(crate) fn multiply_many(distributions: &[&Array1<f64>]) -> ScaledArray {
+pub(crate) fn multiply_many(distributions: &[&Array1<f64>]) -> Result<ScaledArray, Report> {
   if distributions.is_empty() {
-    return ScaledArray::empty(0);
+    return Ok(ScaledArray::empty(0));
   }
 
   if distributions.len() == 1 {
@@ -134,9 +135,9 @@ pub(crate) fn multiply_many(distributions: &[&Array1<f64>]) -> ScaledArray {
   let mut accumulated_log_scale = 0.0;
   let mut normalized_result = distributions[0].clone();
 
-  let max_val = max_or(&normalized_result, f64::NEG_INFINITY);
+  let max_val = max_or(&normalized_result, f64::NEG_INFINITY)?;
   if max_val <= 0.0 || !max_val.is_finite() {
-    return ScaledArray::empty(n);
+    return Ok(ScaledArray::empty(n));
   }
   accumulated_log_scale += max_val.ln();
   normalized_result.mapv_inplace(|v| v / max_val);
@@ -144,20 +145,20 @@ pub(crate) fn multiply_many(distributions: &[&Array1<f64>]) -> ScaledArray {
   for dist in distributions.iter().skip(1) {
     normalized_result = &normalized_result * *dist;
 
-    let max_val = max_or(&normalized_result, f64::NEG_INFINITY);
+    let max_val = max_or(&normalized_result, f64::NEG_INFINITY)?;
     if max_val <= 0.0 || !max_val.is_finite() {
-      return ScaledArray::empty(n);
+      return Ok(ScaledArray::empty(n));
     }
 
     accumulated_log_scale += max_val.ln();
     normalized_result.mapv_inplace(|v| v / max_val);
   }
 
-  ScaledArray::new(normalized_result, accumulated_log_scale)
+  Ok(ScaledArray::new(normalized_result, accumulated_log_scale))
 }
 
-fn normalize_and_extract_scale(arr: &Array1<f64>) -> ScaledArray {
-  let max_val = max_or(arr, f64::NEG_INFINITY);
+fn normalize_and_extract_scale(arr: &Array1<f64>) -> Result<ScaledArray, Report> {
+  let max_val = max_or(arr, f64::NEG_INFINITY)?;
   let log_scale = if max_val > 0.0 && max_val.is_finite() {
     max_val.ln()
   } else {
@@ -168,5 +169,5 @@ fn normalize_and_extract_scale(arr: &Array1<f64>) -> ScaledArray {
   } else {
     arr.clone()
   };
-  ScaledArray::new(normalized, log_scale)
+  Ok(ScaledArray::new(normalized, log_scale))
 }

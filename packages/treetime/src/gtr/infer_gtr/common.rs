@@ -3,7 +3,7 @@ use crate::gtr::gtr::{Mu, avg_transition};
 use crate::progress::LogSink;
 use crate::progress_warn;
 use crate::{make_internal_error, make_internal_report};
-use eyre::Report;
+use eyre::{Report, WrapErr};
 use itertools::{Itertools, izip};
 use ndarray::{Array1, Array2, Array3, ArrayView1, Axis, aview1};
 use smart_default::SmartDefault;
@@ -241,9 +241,9 @@ pub(crate) fn distance(pi_old: &Array1<f64>, pi: &Array1<f64>) -> f64 {
   clippy::needless_pass_by_value,
   reason = "array views are Copy; clippy misses the Copy impl of ndarray 0.17 views"
 )]
-pub(crate) fn is_profile_informative(profile: ArrayView1<'_, f64>, n_states: usize) -> bool {
+pub(crate) fn is_profile_informative(profile: ArrayView1<'_, f64>, n_states: usize) -> Result<bool, Report> {
   let uniform_threshold = 1.0 / n_states.to_f64_exact() + 1e-10;
-  is_max_above(&profile, uniform_threshold)
+  is_max_above(&profile, uniform_threshold).wrap_err("Root state profile")
 }
 
 pub(crate) fn get_branch_mutation_matrix(

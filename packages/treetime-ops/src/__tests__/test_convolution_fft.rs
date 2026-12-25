@@ -244,7 +244,7 @@ mod tests {
     }
 
     pub(super) fn over_peak_of(reference: &Array1<f64>, values: &Array1<f64>) -> Array1<f64> {
-      values / max_or(reference, f64::NAN)
+      values / max_or(reference, f64::NAN).unwrap()
     }
 
     pub(super) fn assert_equal_to_direct_sums(

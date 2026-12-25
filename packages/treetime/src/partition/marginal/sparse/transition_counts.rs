@@ -51,7 +51,7 @@ impl TransitionCounts for PartitionMarginalSparse {
     for root_key in self.inheritance.roots(&schedule) {
       let root = &node_states[&root_key];
       for (_, posterior) in &root.profile.variable {
-        add_root_profile(&mut root_state, posterior.dis, 1.0);
+        add_root_profile(&mut root_state, posterior.dis, 1.0)?;
       }
       for fixed in root
         .profile
@@ -59,18 +59,19 @@ impl TransitionCounts for PartitionMarginalSparse {
         .iter()
         .chain(root.profile.partial.iter().flat_map(|group| group.fixed.iter()))
       {
-        add_root_profile(&mut root_state, &fixed.dis, fixed.count.to_f64_exact());
+        add_root_profile(&mut root_state, &fixed.dis, fixed.count.to_f64_exact())?;
       }
     }
     Ok(sums.finish(root_state))
   }
 }
 
-fn add_root_profile(root_state: &mut Array1<f64>, profile: &[f64], weight: f64) {
+fn add_root_profile(root_state: &mut Array1<f64>, profile: &[f64], weight: f64) -> Result<(), Report> {
   let profile = aview1(profile);
-  if is_profile_informative(profile, root_state.len())
+  if is_profile_informative(profile, root_state.len())?
     && let Some(index) = most_likely_state(&profile)
   {
     root_state[index] += weight;
   }
+  Ok(())
 }
