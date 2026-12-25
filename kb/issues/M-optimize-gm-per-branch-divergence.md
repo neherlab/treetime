@@ -30,6 +30,6 @@ Measure the divergence again with the post-loop collapse in place. If branches s
 
 - [kb/decisions/command-prune-standalone.md](../decisions/command-prune-standalone.md) (v1 prune as a standalone command, not in the optimize loop)
 - [`packages/treetime/src/optimize/topology/collapse.rs`](../../packages/treetime/src/optimize/topology/collapse.rs) (shared `collapse_edge()`)
-- `fn find_zero_optimal_internal_edges()` [packages/treetime/src/optimize/run_loop.rs#L453-L467](../../packages/treetime/src/optimize/run_loop.rs#L453-L467)
-- `fn prune_and_merge_in_loop()` [packages/treetime/src/optimize/run_loop.rs#L469-L523](../../packages/treetime/src/optimize/run_loop.rs#L469-L523)
+- `fn find_zero_optimal_internal_edges()` [packages/treetime/src/optimize/run_loop.rs#L475-L489](../../packages/treetime/src/optimize/run_loop.rs#L475-L489)
+- `fn prune_and_merge_in_loop()` [packages/treetime/src/optimize/run_loop.rs#L491-L545](../../packages/treetime/src/optimize/run_loop.rs#L491-L545)
 - `def prune_short_branches()` [packages/legacy/treetime/treetime/treeanc.py#L1475-L1495](../../packages/legacy/treetime/treetime/treeanc.py#L1475-L1495)
