@@ -1,3 +1,4 @@
+use crate::algorithms::Selection;
 use crate::testing::framework::test_case::TestCase;
 use crate::testing::run::{
   Args, run_chain_multiplication_tests_impl, run_convolution_tests_impl, run_multiplication_tests_impl,
@@ -10,7 +11,6 @@ use crate::testing::test_suites::gaussian_pairwise_multiplication::GaussianPairw
 use clap::ValueEnum;
 use eyre::Report;
 use ndarray::Array1;
-use strum::IntoEnumIterator;
 use strum_macros::{Display, EnumIter};
 use treetime_ops::ScaledArray;
 use treetime_utils::make_error;
@@ -28,11 +28,11 @@ pub enum TestSuiteName {
   MultGaussianChain,
 }
 
-impl TestSuiteName {
-  pub(crate) fn all() -> Vec<Self> {
-    Self::iter().filter(|s| *s != Self::All).collect()
-  }
+impl Selection for TestSuiteName {
+  const ALL: Self = Self::All;
+}
 
+impl TestSuiteName {
   pub fn convolution_suites() -> Vec<Self> {
     vec![
       Self::ConvGaussianGaussian,
@@ -43,14 +43,6 @@ impl TestSuiteName {
 
   pub fn multiplication_suites() -> Vec<Self> {
     vec![Self::MultGaussianPairwise, Self::MultGaussianChain]
-  }
-
-  pub(crate) fn expand(suites: &[Self]) -> Vec<Self> {
-    if suites.contains(&Self::All) {
-      Self::all()
-    } else {
-      suites.to_vec()
-    }
   }
 
   pub fn is_convolution(&self) -> bool {

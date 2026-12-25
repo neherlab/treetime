@@ -8,6 +8,22 @@ use treetime_ops::{
 };
 use treetime_utils::make_error;
 
+pub(crate) trait Selection: IntoEnumIterator + PartialEq + Clone {
+  const ALL: Self;
+
+  fn all() -> Vec<Self> {
+    Self::iter().filter(|item| *item != Self::ALL).collect()
+  }
+
+  fn expand(items: &[Self]) -> Vec<Self> {
+    if items.contains(&Self::ALL) {
+      Self::all()
+    } else {
+      items.to_vec()
+    }
+  }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Display, EnumString, EnumIter, ValueEnum)]
 #[strum(serialize_all = "kebab-case")]
 #[clap(rename_all = "kebab-case")]
@@ -18,19 +34,11 @@ pub enum ConvolutionAlgorithm {
   Fft,
 }
 
+impl Selection for ConvolutionAlgorithm {
+  const ALL: Self = Self::All;
+}
+
 impl ConvolutionAlgorithm {
-  pub(crate) fn all() -> Vec<Self> {
-    Self::iter().filter(|a| *a != Self::All).collect()
-  }
-
-  pub(crate) fn expand(algorithms: &[Self]) -> Vec<Self> {
-    if algorithms.contains(&Self::All) {
-      Self::all()
-    } else {
-      algorithms.to_vec()
-    }
-  }
-
   pub(crate) fn instantiate(self) -> Result<Box<dyn ConvolveAlgo>, Report> {
     match self {
       Self::All => make_error!("Cannot instantiate All meta-variant; use expand() first"),
@@ -51,19 +59,11 @@ pub enum MultiplicationAlgorithm {
   Aggressive,
 }
 
+impl Selection for MultiplicationAlgorithm {
+  const ALL: Self = Self::All;
+}
+
 impl MultiplicationAlgorithm {
-  pub(crate) fn all() -> Vec<Self> {
-    Self::iter().filter(|a| *a != Self::All).collect()
-  }
-
-  pub(crate) fn expand(algorithms: &[Self]) -> Vec<Self> {
-    if algorithms.contains(&Self::All) {
-      Self::all()
-    } else {
-      algorithms.to_vec()
-    }
-  }
-
   pub(crate) fn instantiate(self) -> Result<Box<dyn MultiplyAlgo>, Report> {
     match self {
       Self::All => make_error!("Cannot instantiate All meta-variant; use expand() first"),

@@ -1,5 +1,4 @@
-use crate::algorithms::ConvolutionAlgorithm;
-use crate::algorithms::MultiplicationAlgorithm;
+use crate::algorithms::{ConvolutionAlgorithm, MultiplicationAlgorithm, Selection};
 use crate::testing::framework::test_case::TestCase;
 use crate::testing::runners::convolution::ConvolutionRunner;
 use crate::testing::runners::multiplication::ChainMultiplicationRunner;
