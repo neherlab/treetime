@@ -153,7 +153,7 @@ impl BitSet128 {
     reason = "the trailing zero count of a non-empty 128-bit set is below 128"
   )]
   fn first(&self) -> Option<AsciiChar> {
-    (!self.is_empty()).then_some(AsciiChar::from_byte_unchecked(self.bits.trailing_zeros() as u8))
+    (!self.is_empty()).then(|| AsciiChar::from_byte_unchecked(self.bits.trailing_zeros() as u8))
   }
 
   fn get_one_maybe(&self) -> Option<AsciiChar> {

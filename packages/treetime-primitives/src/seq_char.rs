@@ -60,7 +60,7 @@ impl AsciiChar {
   }
 
   pub const fn from_byte_unchecked(value: u8) -> Self {
-    debug_assert!(value.is_ascii(), "AsciiChar::from_byte_unchecked: value is not ASCII");
+    assert!(value.is_ascii(), "AsciiChar::from_byte_unchecked: value is not ASCII");
     Self(value)
   }
 
