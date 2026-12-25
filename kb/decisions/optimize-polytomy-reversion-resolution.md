@@ -8,7 +8,7 @@ v0's `TreeAnc.optimize_tree()` optionally calls `prune_short_branches()` after `
 
 ## What v1 does
 
-Once per iteration, [`prune_and_merge_in_loop()`](../../packages/treetime/src/optimize/run_loop.rs#L469) runs a single per-polytomy routine, [`resolve_polytomies()`](../../packages/treetime/src/optimize/topology/resolve_polytomy.rs#L22), after the zero-optimal edge collapse. Sparse partitions only; dense partitions carry no per-edge mutation lists. The routine applies three steps at each polytomy and iterates to a fixpoint:
+Once per iteration, [`prune_and_merge_in_loop()`](../../packages/treetime/src/optimize/run_loop.rs#L491) runs a single per-polytomy routine, [`resolve_polytomies()`](../../packages/treetime/src/optimize/topology/resolve_polytomy.rs#L22), after the zero-optimal edge collapse. Sparse partitions only; dense partitions carry no per-edge mutation lists. The routine applies three steps at each polytomy and iterates to a fixpoint:
 
 - Merge siblings that share substitutions under a helper node ([`merge_single_polytomy()`](../../packages/treetime/src/optimize/topology/merge_shared_mutations.rs#L58)). This canonicalizes several children reverting the same position into one reverting child. A group that contains every child of the node is not merged, because the node would keep a single child.
 - Hoist the reverting child with the largest reversion count ([`hoist_reverting_child()`](../../packages/treetime/src/optimize/topology/hoist_reversions.rs#L127)), ties broken by edge key. When the hoist leaves the node with a single child, the edge into the node is collapsed: its substitutions compose with those of the remaining child edge, so a reversion on that child edge cancels.
@@ -61,7 +61,7 @@ When every child of a polytomy reverts the same position, the merge does not gro
 
 ## Affected commands
 
-- [`optimize`](../../packages/treetime/src/optimize/run_loop.rs#L469) - runs the routine in its per-iteration topology-cleanup step
+- [`optimize`](../../packages/treetime/src/optimize/run_loop.rs#L491) - runs the routine in its per-iteration topology-cleanup step
 - `prune` calls the shared-mutation merge directly, with `IndelPolicy::Include` and an empty ledger, and does not adopt the reversion hoist. It shares the rule that no group of all children is merged
 
 ## Tests
