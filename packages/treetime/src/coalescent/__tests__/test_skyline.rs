@@ -60,6 +60,8 @@ mod tests {
       result.segment_boundaries.slice(ndarray::s![1..5]),
       max_ulps = 4
     );
+    assert!(result.fit.log_likelihood.value().is_finite());
+
     Ok(())
   }
 
@@ -80,6 +82,61 @@ mod tests {
     };
 
     assert_error!(optimize_skyline(&params, &expectation(&graph, &constraints), &NoopProgress), expected);
+    Ok(())
+  }
+
+  #[test]
+  fn test_optimize_skyline_tc_values_positive() -> Result<(), Report> {
+    let (graph, constraints) = graph_with_dates(SMALL_TREE_NWK, &small_tree_dates())?;
+    let params = SkylineParams {
+      n_points: 5,
+      ..SkylineParams::default()
+    };
+
+    let result = optimize_skyline(&params, &expectation(&graph, &constraints), &NoopProgress)?;
+
+    for &tc in result.tc_schedule.values() {
+      assert!(
+        tc > 0.0 && tc.is_finite(),
+        "Tc segment value must be positive and finite, got {tc}"
+      );
+    }
+
+    Ok(())
+  }
+
+  #[test]
+  fn test_optimize_skyline_larger_tree() -> Result<(), Report> {
+    const TREE_NWK: &str = "(((a:1,b:1)ab:1,(c:1,d:1)cd:1)abcd:1,((e:1,f:1)ef:1,(g:1,h:1)gh:1)efgh:1)root:1;";
+    let dates = btreemap! {
+      "root".to_owned() => Some(DateConstraint::exact(2000.0)),
+      "abcd".to_owned() => Some(DateConstraint::exact(2002.0)),
+      "efgh".to_owned() => Some(DateConstraint::exact(2002.0)),
+      "ab".to_owned() => Some(DateConstraint::exact(2004.0)),
+      "cd".to_owned() => Some(DateConstraint::exact(2004.0)),
+      "ef".to_owned() => Some(DateConstraint::exact(2004.0)),
+      "gh".to_owned() => Some(DateConstraint::exact(2004.0)),
+      "a".to_owned() => Some(DateConstraint::exact(2006.0)),
+      "b".to_owned() => Some(DateConstraint::exact(2007.0)),
+      "c".to_owned() => Some(DateConstraint::exact(2008.0)),
+      "d".to_owned() => Some(DateConstraint::exact(2009.0)),
+      "e".to_owned() => Some(DateConstraint::exact(2010.0)),
+      "f".to_owned() => Some(DateConstraint::exact(2011.0)),
+      "g".to_owned() => Some(DateConstraint::exact(2012.0)),
+      "h".to_owned() => Some(DateConstraint::exact(2013.0)),
+    };
+
+    let (graph, constraints) = graph_with_dates(TREE_NWK, &dates)?;
+    let params = SkylineParams {
+      n_points: 10,
+      ..SkylineParams::default()
+    };
+
+    let result = optimize_skyline(&params, &expectation(&graph, &constraints), &NoopProgress)?;
+
+    assert_eq!(10, result.tc_schedule.values().len());
+    assert!(result.fit.log_likelihood.value().is_finite());
+
     Ok(())
   }
 
@@ -158,11 +215,16 @@ mod tests {
     let r1 = optimize_skyline(&params, &expectation(&g1, &c1), &NoopProgress)?;
     let rs = optimize_skyline(&params, &expectation(&gs, &cs), &NoopProgress)?;
 
-    pretty_assert_relative_eq!(
-      r1.tc_schedule.values() * s,
-      *rs.tc_schedule.values(),
-      max_relative = 1e-10
-    );
+    for i in 0..params.n_points {
+      let expected = s * r1.tc_schedule.values()[i];
+      let rel = ((rs.tc_schedule.values()[i] - expected) / expected).abs();
+      assert!(
+        rel < 1e-10,
+        "segment {i}: scaled Tc {} should be s×{} = {expected} (rel err {rel:.2e})",
+        rs.tc_schedule.values()[i],
+        r1.tc_schedule.values()[i]
+      );
+    }
 
     Ok(())
   }
