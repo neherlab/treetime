@@ -6,9 +6,6 @@ Sample and node names repeat in real-world input. TreeTime treats such input as 
 
 **Status**: Approved on 2026-10-06. Unique node names in the outputs approved on 2026-10-21.
 
-> [!WARNING]
-> **Needs review.** The segment-tree merge identifies shared nodes by name. It rejects a repeated name within one input tree ([packages/treetime-graph/src/merge_by_name.rs#L133-L155](../../packages/treetime-graph/src/merge_by_name.rs#L133-L155)). The general rule below does not describe this restriction. See [segment-graph-replaces-v0-arg-masks.md](segment-graph-replaces-v0-arg-masks.md).
-
 ## Rule
 
 - **Identity**: code identifies every entry by an ID derived from its input order: the order of records in a FASTA file, the order of nodes in a Newick tree. Code never identifies an entry by its name
@@ -19,6 +16,7 @@ Sample and node names repeat in real-world input. TreeTime treats such input as 
 - **Detection cost**: TreeTime adds no search for duplicates that costs time or memory on every run. It warns only where a format, a pairing or an algorithm finds a duplicate at no or small cost, for example while it builds an index that it needs anyway
 - **Warning form**: the run result carries each warning as a typed entry, so the web and desktop apps show it as a notice next to the results, and the run log and the CLI show the same text
 - **Processing**: algorithms assume unique names, except where they can detect duplicates cheaply and avoid the corruption that duplicates cause
+- **Segment-tree merge**: the merge of several input trees into one segment graph pairs the nodes of the trees by name, so it is the one place where a name is identity. It stops with an error when a tree has a node without a name or gives one name to more than one node ([packages/treetime-graph/src/merge_by_name.rs#L133-L155](../../packages/treetime-graph/src/merge_by_name.rs#L133-L155)), because a repeated name would pair the wrong nodes. See [segment-graph-replaces-v0-arg-masks.md](segment-graph-replaces-v0-arg-masks.md)
 - **No guessing**: TreeTime does not try to find out which entry a duplicate name was meant to identify
 
 ## Why
