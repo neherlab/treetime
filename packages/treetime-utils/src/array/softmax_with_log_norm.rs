@@ -12,9 +12,9 @@ pub fn log_softmax_with_log_norm_inplace(mut log_vec: ArrayViewMut1<'_, f64>) ->
       return log_norm;
     },
   };
-  let log_norm = max_val + log_vec.iter().map(|&v| (v - max_val).exp()).sum::<f64>().ln();
-  log_vec -= log_norm;
-  log_norm
+  let log_shifted_sum = log_vec.iter().map(|&v| (v - max_val).exp()).sum::<f64>().ln();
+  log_vec.mapv_inplace(|v| (v - max_val) - log_shifted_sum);
+  max_val + log_shifted_sum
 }
 
 pub fn softmax_with_log_norm_inplace(mut log_vec: ArrayViewMut1<'_, f64>) -> f64 {

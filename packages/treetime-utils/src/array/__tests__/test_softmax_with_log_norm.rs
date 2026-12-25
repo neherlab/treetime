@@ -140,6 +140,7 @@ mod tests {
   #[case::with_neg_inf( array![0.0, NEG_INF, -1.0, NEG_INF])]
   #[case::all_neg_inf(  Array1::from_elem(4, NEG_INF))]
   #[case::pos_inf(      array![0.0, f64::INFINITY, -1.0, -2.0])]
+  #[case::large_offset( array![-1e16, -1e16])]
   #[trace]
   fn test_log_softmax_with_log_norm_is_the_log_of_the_softmax(#[case] input: Array1<f64>) {
     let mut expected = input.clone();
