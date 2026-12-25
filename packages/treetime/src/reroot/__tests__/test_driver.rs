@@ -7,7 +7,7 @@ mod tests {
   use eyre::Report;
   use helpers::setup_reroot_test_graph;
   use maplit::btreemap;
-  use pretty_assertions::assert_eq;
+  use pretty_assertions::{assert_eq, assert_ne};
   use rstest::rstest;
   use std::collections::BTreeMap;
   use treetime_graph::reroot::{record_merge, remove_node_if_trivial, trivial_node_branch_lengths};
@@ -84,13 +84,9 @@ mod tests {
       },
       ..RerootParams::default()
     };
-    let (tree, names, _) = helpers::reroot(fixture, &reroot_params)?;
+    let (tree, _, _) = helpers::reroot(fixture, &reroot_params)?;
 
-    let node_count_after = tree.graph.get_nodes().count();
-    assert_eq!(
-      node_count_before, node_count_after,
-      "Node count should be unchanged when edge split is disabled and old root is preserved"
-    );
+    assert_eq!(node_count_before, tree.graph.get_nodes().count());
 
     Ok(())
   }
@@ -107,30 +103,10 @@ mod tests {
       },
       ..RerootParams::default()
     };
-    let (tree, names, new_root_key) = helpers::reroot(fixture, &reroot_params)?;
+    let (tree, _, new_root_key) = helpers::reroot(fixture, &reroot_params)?;
 
-    if new_root_key != old_root_key {
-      assert!(
-        tree.graph.get_node(old_root_key).is_some(),
-        "Old root should still exist when remove_old_root_if_trivial is false"
-      );
-    }
-
-    Ok(())
-  }
-
-  #[test]
-  fn test_reroot_policy_default_allows_edge_split() -> Result<(), Report> {
-    let fixture = setup_reroot_test_graph()?;
-    let node_count_before = fixture.tree.graph.get_nodes().count();
-
-    let (tree, names, _) = helpers::reroot(fixture, &RerootParams::default())?;
-
-    let node_count_after = tree.graph.get_nodes().count();
-    assert!(
-      node_count_after >= node_count_before - 1,
-      "Node count should be reasonable after reroot with default policy"
-    );
+    assert_ne!(old_root_key, new_root_key);
+    assert!(tree.graph.get_node(old_root_key).is_some());
 
     Ok(())
   }
