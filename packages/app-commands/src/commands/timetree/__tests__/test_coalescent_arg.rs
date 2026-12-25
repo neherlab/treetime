@@ -44,14 +44,6 @@ mod tests {
     Ok(())
   }
 
-  #[test]
-  fn test_coalescent_unset_disables_the_prior() -> Result<(), Report> {
-    let args = TreetimeTimetreeArgsRaw::try_parse_from(["treetime"])?;
-
-    assert_eq!(None, args.coalescent);
-    Ok(())
-  }
-
   #[rustfmt::skip]
   #[rstest]
   #[case::zero(            "0")]

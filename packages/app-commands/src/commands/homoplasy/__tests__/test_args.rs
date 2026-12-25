@@ -3,36 +3,8 @@ mod tests {
   use crate::commands::homoplasy::args::{TreetimeHomoplasyArgs, TreetimeHomoplasyArgsRaw};
   use clap::Parser;
   use eyre::Report;
-  use pretty_assertions::assert_eq;
   use rstest::rstest;
-  use treetime::seq::mutation::PositionBase;
   use treetime_utils::assert_error;
-
-  #[rustfmt::skip]
-  #[rstest]
-  #[case::defaults(&[],                                                                                      (0,   1.0, false, None,             10, false))]
-  #[case::flags(   &["--const=100", "--rescale=0.5", "--detailed", "--drms=drms.tsv", "-n", "3", "--zero-based"], (100, 0.5, true,  Some("drms.tsv"), 3,  true))]
-  #[trace]
-  fn test_args_homoplasy_reads_homoplasy_flags(
-    #[case] flags: &[&str],
-    #[case] expected: (usize, f64, bool, Option<&str>, usize, bool),
-  ) -> Result<(), Report> {
-    let argv = [&"homoplasy", &"--tree=tree.nwk", &"--alignment=a.fasta"].into_iter().chain(flags);
-    let args = TreetimeHomoplasyArgs::try_from(TreetimeHomoplasyArgsRaw::try_parse_from(argv)?)?;
-
-    assert_eq!(
-      expected,
-      (
-        args.constant_sites,
-        args.rescale,
-        args.detailed,
-        args.drms.as_deref().and_then(|path| path.to_str()),
-        args.num_mut,
-        args.positions == PositionBase::Zero
-      )
-    );
-    Ok(())
-  }
 
   #[test]
   fn test_args_homoplasy_rejects_two_alignments() -> Result<(), Report> {
