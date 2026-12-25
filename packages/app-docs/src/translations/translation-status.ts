@@ -36,7 +36,7 @@ export function translationStatus(files: ReadonlyMap<string, string>): Translati
   return [...pending, ...orphans].toSorted((left, right) => left.path.localeCompare(right.path));
 }
 
-export function contentHash(content: string): string {
+function contentHash(content: string): string {
   return createHash("sha256").update(content).digest("hex").slice(0, 16);
 }
 
