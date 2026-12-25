@@ -26,7 +26,7 @@ pub struct Alphabet {
   unknown: AsciiChar,
   gap: AsciiChar,
   profile_map: ProfileMap,
-  char_to_set: IndexMap<AsciiChar, StateSet>,
+  char_to_set: AsciiTable<Option<StateSet>>,
   set_to_char: IndexMap<StateSet, AsciiChar>,
   char_to_index: AsciiTable<Option<usize>>,
   index_to_char: Vec<AsciiChar>,
@@ -140,6 +140,7 @@ impl Alphabet {
     char_to_set.insert(unknown, StateSet::from_char(unknown));
 
     let set_to_char: SetToChar = char_to_set.iter().map(|(&c, &s)| (s, c)).collect();
+    let char_to_set = AsciiTable::from_fn(|c| char_to_set.get(&c).copied());
 
     let mut char_to_index = AsciiTable::default();
     let mut index_to_char = Vec::with_capacity(canonical.len());
@@ -216,8 +217,13 @@ impl Alphabet {
     self.set_to_char.get(&states).copied().unwrap_or(self.unknown)
   }
 
+  #[expect(
+    clippy::panic,
+    reason = "callers pass characters of the alphabet, which the sequence readers check"
+  )]
   pub(crate) fn char_to_set(&self, c: impl Into<AsciiChar>) -> StateSet {
-    self.char_to_set[&c.into()]
+    let c = c.into();
+    self.char_to_set[c].unwrap_or_else(|| panic!("Character '{c}' is not in the alphabet"))
   }
 
   pub(crate) fn char(&self, index: usize) -> AsciiChar {
@@ -263,7 +269,7 @@ impl Alphabet {
     if self.is_unknown(c) {
       return Some(self.canonical);
     }
-    self.char_to_set.get(&c).map(|set| set.intersection(&self.canonical))
+    self.char_to_set[c].map(|set| set.intersection(&self.canonical))
   }
 
   pub fn is_ambiguous(&self, c: AsciiChar) -> bool {
