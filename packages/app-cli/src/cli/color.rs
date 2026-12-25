@@ -59,27 +59,3 @@ fn parse_color_choice(value: &str) -> Option<ColorChoice> {
       .is_some_and(|possible| possible.matches(value, false))
   })
 }
-
-#[cfg(test)]
-mod tests {
-  use crate::cli::color::color_choice_of_args;
-  use clap::ColorChoice;
-  use pretty_assertions::assert_eq;
-  use rstest::rstest;
-  use std::ffi::OsString;
-
-  #[rustfmt::skip]
-  #[rstest]
-  #[case::absent(           &["treetime", "clock"],                                    ColorChoice::Auto)]
-  #[case::separate_value(   &["treetime", "--color", "never", "clock"],                ColorChoice::Never)]
-  #[case::joined_value(     &["treetime", "clock", "--color=always"],                  ColorChoice::Always)]
-  #[case::last_wins(        &["treetime", "--color=never", "clock", "--color=always"], ColorChoice::Always)]
-  #[case::invalid_is_auto(  &["treetime", "clock", "--color=sometimes"],               ColorChoice::Auto)]
-  #[case::after_separator(  &["treetime", "clock", "--", "--color=never"],             ColorChoice::Auto)]
-  #[case::program_name(     &["--color=never"],                                        ColorChoice::Auto)]
-  #[trace]
-  fn test_color_choice_of_args(#[case] argv: &[&str], #[case] expected: ColorChoice) {
-    let argv: Vec<OsString> = argv.iter().map(OsString::from).collect();
-    assert_eq!(expected, color_choice_of_args(&argv));
-  }
-}

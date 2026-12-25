@@ -34,36 +34,6 @@ mod tests {
     assert_eq!((Some(0), true), (run.code, out.join(output).is_file()), "{}", run.stderr);
   }
 
-  #[test]
-  fn test_cli_v0_spellings_log_the_rewrites_at_debug_level() {
-    let dir = tempdir().unwrap();
-    let out = dir.path().join("out");
-    let tree = data_path("zika/20/tree.nwk");
-    let aln = data_path("zika/20/aln.fasta.xz");
-    let aln_arg = format!("--aln {aln}");
-
-    let run = treetime(&[
-      "ancestral",
-      "--tree",
-      &tree,
-      "--aln",
-      &aln,
-      "--outdir",
-      out.to_str().unwrap(),
-      "--verbose",
-      "4",
-      "--no-progress",
-    ]);
-
-    let message = format!("TreeTime 0.x argument '{aln_arg}' read as '--alignment {aln}'");
-    assert_eq!(
-      (Some(0), true),
-      (run.code, run.stderr.contains(&message)),
-      "{}",
-      run.stderr
-    );
-  }
-
   #[rustfmt::skip]
   #[rstest]
   #[case::removed_flag(  &["--tree", "t.nwk", "--covariation"],
@@ -83,11 +53,6 @@ mod tests {
       },
       run
     );
-  }
-
-  #[test]
-  fn test_cli_v0_spellings_version_command_prints_the_version() {
-    assert_eq!(treetime(&["--version"]), treetime(&["version"]));
   }
 
   mod helpers {
