@@ -4,11 +4,16 @@ use crate::gtr::infer_gtr::common::{CountSums, MutationCounts, get_branch_mutati
 use crate::partition::marginal::posterior_states::most_likely_state;
 use crate::partition::storage::dense::{DenseEdgeBackward, DenseEdgeForward, DenseNodeState};
 use eyre::Report;
+use itertools::{Itertools, izip};
 use ndarray::prelude::*;
+use rayon::iter::{IntoParallelIterator, IntoParallelRefIterator, ParallelIterator};
+use std::collections::BTreeMap;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::schedule::GraphSchedule;
 use treetime_graph::scope::Inheritance;
+
+const COUNT_CHUNK_BYTES: usize = 1 << 25;
 
 pub(crate) fn count_transitions_dense(
   inputs: &DenseInputs,
@@ -21,32 +26,44 @@ pub(crate) fn count_transitions_dense(
 ) -> Result<MutationCounts, Report> {
   let n_states = gtr.pi().len();
   let mut sums = CountSums::new(n_states);
-  for edge_key in graph.get_edges().map(|edge| edge.key()) {
-    if !inputs.inheritance.carries(edge_key) {
-      continue;
+  let edges = graph
+    .get_edges()
+    .map(|edge| edge.key())
+    .filter(|&edge_key| inputs.inheritance.carries(edge_key))
+    .map(|edge_key| (edge_key, inputs.effective_branch_length(branch_lengths[&edge_key])))
+    .collect_vec();
+  let n_sites = backward
+    .values()
+    .next()
+    .map_or(1, |edge| edge.msg_to_parent.dis.nrows());
+  let edge_bytes = (n_sites + 1) * n_states * n_states * size_of::<f64>();
+  let chunk_len = COUNT_CHUNK_BYTES.div_ceil(edge_bytes.max(1));
+  for chunk in edges.chunks(chunk_len) {
+    let transitions: BTreeMap<u64, Array2<f64>> = chunk
+      .iter()
+      .map(|(_, length)| length.to_bits())
+      .unique()
+      .collect_vec()
+      .into_par_iter()
+      .map(|bits| (bits, gtr.expQt(f64::from_bits(bits)) + SUPERTINY_NUMBER))
+      .collect();
+    let stacks = chunk
+      .par_iter()
+      .map(|(edge_key, length)| {
+        let edge = &backward[edge_key];
+        get_branch_mutation_matrix(
+          &forward[edge_key].msg_to_child.dis,
+          &edge.msg_to_parent.dis,
+          &transitions[&length.to_bits()],
+          &edge.child_no_data,
+        )
+      })
+      .collect::<Vec<_>>();
+    for ((_, length), stack) in izip!(chunk, &stacks) {
+      sums.add_stack(stack, *length);
     }
-    let branch_length = inputs.effective_branch_length(branch_lengths[&edge_key]);
-    sums.add_stack(
-      &dense_mutation_stack(gtr, branch_length, &backward[&edge_key], &forward[&edge_key]),
-      branch_length,
-    );
   }
   Ok(sums.finish(dense_root_state(inputs, graph, node_states, n_states)?))
-}
-
-pub(crate) fn dense_mutation_stack(
-  gtr: &GTR,
-  branch_length: f64,
-  backward: &DenseEdgeBackward,
-  forward: &DenseEdgeForward,
-) -> Array3<f64> {
-  let exp_qt = gtr.expQt(branch_length) + SUPERTINY_NUMBER;
-  get_branch_mutation_matrix(
-    &forward.msg_to_child.dis,
-    &backward.msg_to_parent.dis,
-    &exp_qt,
-    &backward.child_no_data,
-  )
 }
 
 pub(crate) fn dense_root_state(
