@@ -8,10 +8,11 @@
 # holds slot 0 (14000-14009), and a linked worktree holds one of the slots 1-99
 # (14010-14999). A worktree gets the lowest slot that no other checkout holds and
 # whose ports have no listener on 127.0.0.1, and keeps it until the worktree is
-# removed. Each claim is a file port-slots/<slot> in the git common directory,
-# created exclusively and holding the path of its worktree, so every checkout
-# sees the claims of the others and two worktrees never claim one slot. A claim
-# of a worktree that no longer exists is deleted before the next slot is chosen.
+# removed. Each claim is a file port-slots/<slot> in the git common directory
+# that holds the path of its worktree and appears with that content, so every
+# checkout sees the claims of the others and two worktrees never claim one
+# slot. A claim of a worktree that no longer exists is deleted before the next
+# slot is chosen.
 
 port_block_start=14000
 port_slot_size=10
@@ -24,7 +25,7 @@ port_slot_used=4
 # Print the slot of the checkout that contains the directory $1, and claim a free
 # slot when a linked worktree holds none yet.
 port_slot() {
-  local dir="${1:?}" git_dir common_dir slots_dir toplevel slot
+  local dir="${1:?}" git_dir common_dir slots_dir toplevel slot claim
   git_dir="$(git -C "${dir}" rev-parse --path-format=absolute --git-dir)" || return 1
   common_dir="$(git -C "${dir}" rev-parse --path-format=absolute --git-common-dir)" || return 1
   if [[ "${git_dir}" == "${common_dir}" ]]; then
@@ -42,16 +43,24 @@ port_slot() {
 
   mkdir -p "${slots_dir}" || return 1
   port_slot_release_removed "${dir}" "${slots_dir}" || return 1
+  # The claim is written to a hidden file first and then linked to its slot
+  # name: link(2) fails when the name exists, so of two worktrees that race for
+  # one slot only the first claims it, and no reader sees an empty claim.
+  claim="$(mktemp "${slots_dir}/.claim.XXXXXX")" || return 1
+  printf '%s\n' "${toplevel}" >"${claim}" || {
+    rm -f -- "${claim}"
+    return 1
+  }
   for ((slot = 1; slot < port_slot_count; slot++)); do
     [[ -e "${slots_dir}/${slot}" ]] && continue
     port_slot_listening "${slot}" && continue
-    # noclobber opens the file with O_EXCL, so of two worktrees that race for
-    # one slot only the first claims it.
-    if (set -o noclobber && printf '%s\n' "${toplevel}" >"${slots_dir}/${slot}") 2>/dev/null; then
+    if ln -- "${claim}" "${slots_dir}/${slot}" 2>/dev/null; then
+      rm -f -- "${claim}"
       port_slot_settle "${slots_dir}" "${toplevel}"
       return 0
     fi
   done
+  rm -f -- "${claim}"
   printf 'No free port slot for %s: all %s worktree slots in %s are taken or listening\n' \
     "${toplevel}" "$((port_slot_count - 1))" "${slots_dir}" >&2
   return 1
