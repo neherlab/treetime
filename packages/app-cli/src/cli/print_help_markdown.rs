@@ -112,5 +112,4 @@ mod tests {
     assert_eq!(Vec::<String>::new(), tags);
     Ok(())
   }
-
 }

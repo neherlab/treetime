@@ -1,5 +1,11 @@
 use crate::cli::color::ColorArgs;
-use crate::cli::command_help::{ANCESTRAL_EXAMPLES, ANCESTRAL_USAGE, BUILD_EXAMPLES, BUILD_USAGE, CLOCK_EXAMPLES, CLOCK_USAGE, COMPLETIONS_EXAMPLES, COMPLETIONS_USAGE, HELP_HINT, HELP_HINT_OUTPUTS, HELP_MARKDOWN_EXAMPLES, HELP_MARKDOWN_USAGE, HOMOPLASY_EXAMPLES, HOMOPLASY_USAGE, MUGRATION_EXAMPLES, MUGRATION_USAGE, OPTIMIZE_EXAMPLES, OPTIMIZE_USAGE, PIPELINE_EXAMPLES, PIPELINE_USAGE, PRUNE_EXAMPLES, PRUNE_USAGE, SCHEMA_WRITE_EXAMPLES, SCHEMA_WRITE_USAGE, TIMETREE_EXAMPLES, TIMETREE_USAGE, after_help, after_long_help};
+use crate::cli::command_help::{
+  ANCESTRAL_EXAMPLES, ANCESTRAL_USAGE, BUILD_EXAMPLES, BUILD_USAGE, CLOCK_EXAMPLES, CLOCK_USAGE, COMPLETIONS_EXAMPLES,
+  COMPLETIONS_USAGE, HELP_HINT, HELP_HINT_OUTPUTS, HELP_MARKDOWN_EXAMPLES, HELP_MARKDOWN_USAGE, HOMOPLASY_EXAMPLES,
+  HOMOPLASY_USAGE, MUGRATION_EXAMPLES, MUGRATION_USAGE, OPTIMIZE_EXAMPLES, OPTIMIZE_USAGE, PIPELINE_EXAMPLES,
+  PIPELINE_USAGE, PRUNE_EXAMPLES, PRUNE_USAGE, SCHEMA_WRITE_EXAMPLES, SCHEMA_WRITE_USAGE, TIMETREE_EXAMPLES,
+  TIMETREE_USAGE, after_help, after_long_help,
+};
 use crate::cli::config::overlay_config;
 use crate::cli::schema::SchemaTarget;
 use crate::cli::v0_args::{V0Rewrite, rewrite_v0_args};
@@ -383,8 +389,8 @@ pub(crate) struct TreetimeSchemaArgs {
 #[cfg(test)]
 mod tests {
   use app_commands::commands::timetree::args::TreetimeTimetreeArgsRaw;
-  use clap::error::ErrorKind;
   use clap::Parser;
+  use clap::error::ErrorKind;
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use treetime_utils::pretty_assert_ulps_eq;

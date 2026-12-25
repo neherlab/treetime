@@ -514,7 +514,8 @@ mod tests {
         let dir = tempdir().unwrap();
         let path = dir.path().join("config.yaml");
         fs::write(&path, text).unwrap();
-        let matches = TreetimeArgs::command().get_matches_from(["treetime", command, "--config", path.to_str().unwrap()]);
+        let matches =
+          TreetimeArgs::command().get_matches_from(["treetime", command, "--config", path.to_str().unwrap()]);
         let sub = matches.subcommand_matches(command).unwrap();
         let mut args = T::from_arg_matches(sub).unwrap();
         overlay_config(&mut args, sub, &BTreeSet::new())
