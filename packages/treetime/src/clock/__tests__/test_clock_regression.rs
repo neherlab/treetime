@@ -12,17 +12,19 @@ mod tests {
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use std::collections::BTreeMap;
-  use treetime_io::nwk::nwk_read;
+  use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_utils::cast::ToF64Exact;
 
   #[test]
   fn test_clock_naive_rate() -> Result<(), Report> {
     let dates = abcd_leaf_dates();
 
-    let nwk_parsed = nwk_read(TREE_4.as_bytes())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
-    let branch_lengths = nwk_parsed.branch_lengths;
+    let NwkParse {
+      names,
+      graph,
+      branch_lengths,
+      ..
+    } = nwk_read(TREE_4.as_bytes())?;
 
     let divergences = root_to_node_divergences(&graph, |edge_key| branch_lengths[&edge_key].unwrap_or_default())?;
     let divs: BTreeMap<String, f64> = graph
@@ -238,10 +240,12 @@ mod tests {
       outlier_names: &[&str],
       keep_root: bool,
     ) -> Result<(ClockModel, Vec<(String, Option<f64>, f64, bool)>), Report> {
-      let nwk_parsed = nwk_read(tree.as_bytes())?;
-      let mut names = nwk_parsed.names.clone();
-      let graph = nwk_parsed.graph;
-      let branch_lengths = nwk_parsed.branch_lengths;
+      let NwkParse {
+        mut names,
+        graph,
+        branch_lengths,
+        ..
+      } = nwk_read(tree.as_bytes())?;
       let times = leaf_times(&names, &graph, dates);
       let inputs = ClockInputs::from_times(&graph, &times);
       let outliers: BTreeSet<GraphNodeKey> = graph

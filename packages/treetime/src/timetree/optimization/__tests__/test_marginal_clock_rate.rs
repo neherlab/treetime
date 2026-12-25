@@ -17,7 +17,7 @@ mod tests {
   use treetime_graph::graph::Graph;
 
   use treetime_grid::MaxGridPoints;
-  use treetime_io::nwk::nwk_read;
+  use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_utils::assert_error;
   use treetime_utils::pretty_assert_abs_diff_eq;
 
@@ -265,9 +265,7 @@ mod tests {
     }
 
     pub(super) fn single_leaf(date: Distribution, branch: Distribution) -> Result<Fixture, Report> {
-      let parsed = nwk_read(b"(A:1)root;".as_slice())?;
-      let names = parsed.names.clone();
-      let graph = parsed.graph;
+      let NwkParse { names, graph, .. } = nwk_read(b"(A:1)root;".as_slice())?;
       let leaf = find_node_key_by_name(&graph, &names, "A").expect("leaf not found");
       let mut constraints = DateConstraints::default();
       constraints.by_node.insert(leaf, Some(Arc::new(date)));
@@ -300,9 +298,7 @@ mod tests {
     }
 
     pub(super) fn cherry_on(branch_grid_dx: f64) -> Result<Fixture, Report> {
-      let parsed = nwk_read(b"(A:8.0,B:5.0)root;".as_slice())?;
-      let names = parsed.names.clone();
-      let graph = parsed.graph;
+      let NwkParse { names, graph, .. } = nwk_read(b"(A:8.0,B:5.0)root;".as_slice())?;
       let mut constraints = DateConstraints::default();
       let mut branches = unknown_branches(&graph);
       for (name, date, mean) in [("A", 2015.0, 8.0_f64), ("B", 2014.0, 5.0)] {

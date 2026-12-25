@@ -29,7 +29,7 @@ mod tests {
   use treetime_grid::MaxGridPoints;
   use treetime_io::dates_csv::DateConstraint;
   use treetime_io::fasta::fasta_read;
-  use treetime_io::nwk::nwk_read;
+  use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_ops::FftPlans;
   use treetime_primitives::AlignmentRecord;
 
@@ -144,10 +144,12 @@ mod tests {
     }
 
     pub(super) fn run_once(case: &TimetreeCase) -> Result<BTreeMap<String, LeafOutcome>, Report> {
-      let nwk_parsed = nwk_read(case.newick.as_bytes())?;
-      let names = nwk_parsed.names.clone();
-      let graph = nwk_parsed.graph;
-      let branch_lengths = nwk_parsed.branch_lengths;
+      let NwkParse {
+        names,
+        graph,
+        branch_lengths,
+        ..
+      } = nwk_read(case.newick.as_bytes())?;
 
       let alphabet = Alphabet::new(AlphabetName::Nuc)?;
       let aln: Vec<AlignmentRecord> = fasta_read(case.fasta.as_bytes(), &alphabet)?

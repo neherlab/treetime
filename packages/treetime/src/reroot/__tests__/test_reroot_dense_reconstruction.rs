@@ -16,15 +16,17 @@ mod tests {
   use eyre::Report;
   use indoc::indoc;
   use treetime_io::fasta::fasta_read;
-  use treetime_io::nwk::nwk_read;
+  use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_primitives::AlignmentRecord;
 
   #[test]
   fn test_reroot_dense_reconstruction_matches_a_fresh_reconstruction_on_the_rerooted_tree() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"((A:0.1,B:0.2)AB:0.1,(C:0.2,D:0.12)CD:0.05)root;".as_slice())?;
-    let mut names = nwk_parsed.names.clone();
-    let mut graph = nwk_parsed.graph;
-    let mut branch_lengths = nwk_parsed.branch_lengths;
+    let NwkParse {
+      mut names,
+      mut graph,
+      mut branch_lengths,
+      ..
+    } = nwk_read(b"((A:0.1,B:0.2)AB:0.1,(C:0.2,D:0.12)CD:0.05)root;".as_slice())?;
     let aln: Vec<AlignmentRecord> = fasta_read(
       indoc! {"
         >A

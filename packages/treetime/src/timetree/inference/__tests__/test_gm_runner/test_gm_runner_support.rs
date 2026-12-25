@@ -37,7 +37,7 @@ pub(super) mod support {
   use treetime_grid::MaxGridPoints;
   use treetime_io::dates_csv::{DateConstraint, metadata_read_file};
   use treetime_io::fasta::{FastaRecord, fasta_read_file};
-  use treetime_io::nwk::nwk_read;
+  use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_primitives::AlignmentRecord;
   use treetime_utils::datetime::options::DateParserOptions;
   use treetime_utils::io::json::json_read_str;
@@ -178,10 +178,12 @@ pub(super) mod support {
   pub(crate) fn marginal_setup(dataset: &str, mode: SequenceMode) -> Result<MarginalSetup, Report> {
     let case = &OUTPUTS[dataset];
 
-    let nwk_parsed = nwk_read(case.rerooted_tree_nwk().as_bytes())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
-    let branch_lengths = nwk_parsed.branch_lengths;
+    let NwkParse {
+      names,
+      graph,
+      branch_lengths,
+      ..
+    } = nwk_read(case.rerooted_tree_nwk().as_bytes())?;
 
     let dates = load_dates_for_dataset(dataset)?;
     let constraints = load_date_constraints(&dates_by_node(dates, &graph, &names), &graph, &NoopProgress)?;

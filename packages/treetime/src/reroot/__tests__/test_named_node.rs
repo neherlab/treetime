@@ -41,7 +41,7 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
     use treetime_graph::key_map::NodeMap;
     use treetime_graph::schedule::GraphSchedule;
-    use treetime_io::nwk::{NwkNodeComments, NwkWriteOptions, nwk_read, nwk_write_str};
+    use treetime_io::nwk::{NwkNodeComments, NwkParse, NwkWriteOptions, nwk_read, nwk_write_str};
 
     #[derive(Clone, Debug)]
     pub(super) enum Target<'a> {
@@ -55,10 +55,12 @@ mod tests {
     }
 
     pub(super) fn reroot_repeatedly(newick: &str, target: Target<'_>, count: usize) -> Result<RerootedTree, Report> {
-      let parsed = nwk_read(newick.as_bytes())?;
-      let mut names = parsed.names;
-      let mut graph = parsed.graph;
-      let mut branch_lengths = parsed.branch_lengths;
+      let NwkParse {
+        mut names,
+        mut graph,
+        mut branch_lengths,
+        ..
+      } = nwk_read(newick.as_bytes())?;
       let spec = match target {
         Target::Outgroup(tips) => RerootSpec::Tips(
           tips

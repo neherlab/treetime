@@ -23,7 +23,7 @@ mod tests {
   use treetime_graph::graph::Graph;
   use treetime_graph::node::GraphNodeKey;
 
-  use treetime_io::nwk::nwk_read;
+  use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_primitives::LogLh;
   use treetime_utils::pretty_assert_ulps_eq;
 
@@ -128,9 +128,7 @@ mod tests {
     }
 
     pub(super) fn two_node_graph() -> Result<(Graph, NodeNames), Report> {
-      let nwk_parsed = nwk_read(b"(child:0.1)root;".as_slice())?;
-      let names = nwk_parsed.names.clone();
-      let graph = nwk_parsed.graph;
+      let NwkParse { names, graph, .. } = nwk_read(b"(child:0.1)root;".as_slice())?;
       Ok((graph, names))
     }
   }

@@ -6,14 +6,12 @@ mod tests {
   use treetime_graph::keymap;
 
   use pretty_assertions::assert_eq;
-  use treetime_io::nwk::nwk_read;
+  use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_utils::pretty_assert_ulps_eq;
 
   #[test]
   fn test_capture_node_times_keeps_only_finite_committed_times() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"((A:1.0,B:1.0)I:1.0,C:1.0)root;".as_slice())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
+    let NwkParse { names, graph, .. } = nwk_read(b"((A:1.0,B:1.0)I:1.0,C:1.0)root;".as_slice())?;
     let key = |name: &str| find_node_key_by_name(&graph, &names, name).expect("fixture node must exist");
     let mut inference = empty_time_inference(&graph);
     for (name, time) in [
@@ -42,9 +40,7 @@ mod tests {
 
   #[test]
   fn test_measure_node_time_change_compares_nodes_present_in_both_snapshots() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"((A:1.0,B:1.0)I:1.0,C:1.0)root;".as_slice())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
+    let NwkParse { names, graph, .. } = nwk_read(b"((A:1.0,B:1.0)I:1.0,C:1.0)root;".as_slice())?;
     let key = |name: &str| find_node_key_by_name(&graph, &names, name).expect("fixture node must exist");
     let previous = keymap! {
       key("A") => 2010.0,
@@ -66,9 +62,7 @@ mod tests {
 
   #[test]
   fn test_measure_node_time_change_is_empty_without_common_nodes() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"(A:1.0,B:1.0)root;".as_slice())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
+    let NwkParse { names, graph, .. } = nwk_read(b"(A:1.0,B:1.0)root;".as_slice())?;
     let key = |name: &str| find_node_key_by_name(&graph, &names, name).expect("fixture node must exist");
     let previous = keymap! { key("A") => 2010.0 };
     let current = keymap! { key("B") => 2012.0 };

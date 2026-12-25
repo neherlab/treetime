@@ -14,7 +14,7 @@ mod tests {
   use treetime_graph::graph::Graph;
   use treetime_graph::node::GraphNodeKey;
   use treetime_graph::node_names::NodeNames;
-  use treetime_io::nwk::nwk_read;
+  use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_utils::io::json::{JsonPretty, json_write_str};
   use treetime_utils::{assert_error, make_report, pretty_assert_abs_diff_eq};
 
@@ -29,10 +29,12 @@ mod tests {
     ),
     Report,
   > {
-    let nwk_parsed = nwk_read(b"((A:0.1,B:0.2,C:0.15)P:0.05)root;".as_slice())?;
-    let names = nwk_parsed.names;
-    let graph = nwk_parsed.graph;
-    let mut branch_lengths = nwk_parsed.branch_lengths;
+    let NwkParse {
+      names,
+      graph,
+      mut branch_lengths,
+      ..
+    } = nwk_read(b"((A:0.1,B:0.2,C:0.15)P:0.05)root;".as_slice())?;
 
     let parent_key = find_node_key_by_name(&graph, &names, "P").ok_or_else(|| make_report!("P not found"))?;
 

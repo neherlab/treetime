@@ -22,7 +22,7 @@ mod tests {
   use treetime_graph::graph::Graph;
   use treetime_graph::node::GraphNodeKey;
   use treetime_grid::MaxGridPoints;
-  use treetime_io::nwk::nwk_read;
+  use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_utils::pretty_assert_abs_diff_eq;
 
   #[rstest]
@@ -168,9 +168,7 @@ mod tests {
     }
 
     pub(super) fn setup(counts: &[(&str, f64)]) -> Result<Setup, Report> {
-      let parsed = nwk_read(b"((A:3,B:2)I:2,C:5)root;".as_slice())?;
-      let names = parsed.names.clone();
-      let graph = parsed.graph;
+      let NwkParse { names, graph, .. } = nwk_read(b"((A:3,B:2)I:2,C:5)root;".as_slice())?;
       let keys: BTreeMap<&'static str, GraphNodeKey> = ["A", "B", "C", "I", "root"]
         .into_iter()
         .map(|name| {

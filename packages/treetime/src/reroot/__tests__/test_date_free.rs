@@ -6,15 +6,17 @@ mod tests {
   use eyre::Report;
   use helpers::root_to_tip_distances;
   use pretty_assertions::assert_eq;
-  use treetime_io::nwk::nwk_read;
+  use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_utils::pretty_assert_abs_diff_eq;
 
   #[test]
   fn test_date_free_min_dev_roots_a_cherry_at_equal_distances() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"(A:0.1,B:0.3)root;".as_slice())?;
-    let mut names = nwk_parsed.names.clone();
-    let mut graph = nwk_parsed.graph;
-    let mut branch_lengths = nwk_parsed.branch_lengths;
+    let NwkParse {
+      mut names,
+      mut graph,
+      mut branch_lengths,
+      ..
+    } = nwk_read(b"(A:0.1,B:0.3)root;".as_slice())?;
 
     reroot_date_free(
       &mut graph,
@@ -35,10 +37,12 @@ mod tests {
 
   #[test]
   fn test_date_free_min_dev_places_the_root_at_the_analytic_minimum_of_the_variance() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"(A:1,B:2,C:6)R;".as_slice())?;
-    let mut names = nwk_parsed.names.clone();
-    let mut graph = nwk_parsed.graph;
-    let mut branch_lengths = nwk_parsed.branch_lengths;
+    let NwkParse {
+      mut names,
+      mut graph,
+      mut branch_lengths,
+      ..
+    } = nwk_read(b"(A:1,B:2,C:6)R;".as_slice())?;
 
     reroot_date_free(
       &mut graph,
@@ -57,10 +61,12 @@ mod tests {
 
   #[test]
   fn test_date_free_min_dev_keeps_the_root_when_the_optimum_is_within_the_edge_end_band() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"(A:1,B:1,C:1.000012)R;".as_slice())?;
-    let mut names = nwk_parsed.names.clone();
-    let mut graph = nwk_parsed.graph;
-    let mut branch_lengths = nwk_parsed.branch_lengths;
+    let NwkParse {
+      mut names,
+      mut graph,
+      mut branch_lengths,
+      ..
+    } = nwk_read(b"(A:1,B:1,C:1.000012)R;".as_slice())?;
 
     let result = reroot_date_free(
       &mut graph,
@@ -81,10 +87,12 @@ mod tests {
 
   #[test]
   fn test_date_free_min_dev_removes_an_undated_stem_before_the_root_search() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"(((A:0.1,B:0.3)X:0.05,C:0.4)R:0.7)STEM;".as_slice())?;
-    let mut names = nwk_parsed.names.clone();
-    let mut graph = nwk_parsed.graph;
-    let mut branch_lengths = nwk_parsed.branch_lengths;
+    let NwkParse {
+      mut names,
+      mut graph,
+      mut branch_lengths,
+      ..
+    } = nwk_read(b"(((A:0.1,B:0.3)X:0.05,C:0.4)R:0.7)STEM;".as_slice())?;
     let unstemmed = nwk_read(b"((A:0.1,B:0.3)X:0.05,C:0.4)R;".as_slice())?;
     let mut unstemmed_names = unstemmed.names.clone();
     let mut unstemmed_graph = unstemmed.graph;

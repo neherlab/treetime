@@ -24,7 +24,7 @@ mod tests {
   use treetime_graph::key_map::{EdgeMap, NodeMap};
   use treetime_graph::node_names::NodeNames;
   use treetime_grid::{BoundaryBehavior, DEFAULT_TAIL_FIT_POINTS, GridFn, MaxGridPoints, Side, SoftTailLaw};
-  use treetime_io::nwk::nwk_read;
+  use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_ops::FftPlans;
   use treetime_utils::cast::ToF64Exact;
   use treetime_utils::{make_error, make_report};
@@ -137,9 +137,7 @@ mod tests {
     impl Ladder {
       pub(super) fn new(n_tips: usize, branch_points: usize) -> Result<Self, Report> {
         let newick = caterpillar_newick(n_tips);
-        let parsed = nwk_read(newick.as_bytes())?;
-        let names = parsed.names.clone();
-        let graph = parsed.graph;
+        let NwkParse { names, graph, .. } = nwk_read(newick.as_bytes())?;
         let branch = zero_mutation_branch(branch_points)?;
         let branches = graph
           .get_nodes()

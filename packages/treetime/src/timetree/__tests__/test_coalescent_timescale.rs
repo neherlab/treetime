@@ -20,7 +20,7 @@ mod tests {
   use treetime_graph::graph::Graph;
   use treetime_grid::piecewise_constant_fn::PiecewiseConstantFn;
   use treetime_io::dates_csv::DateConstraint;
-  use treetime_io::nwk::nwk_read;
+  use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_primitives::LogLh;
   use treetime_utils::{o, pretty_assert_array_eq};
 
@@ -176,9 +176,7 @@ mod tests {
       o!("b")    => Some(DateConstraint::exact(2010.0)),
       o!("c")    => Some(DateConstraint::exact(2010.0)),
     };
-    let nwk_parsed = nwk_read(b"((a:1,b:1)x:1,c:1)root:0;".as_slice())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
+    let NwkParse { names, graph, .. } = nwk_read(b"((a:1,b:1)x:1,c:1)root:0;".as_slice())?;
     let constraints = load_date_constraints(&dates_by_node(dates, &graph, &names), &graph, &NoopProgress)?;
     Ok((graph, constraints))
   }

@@ -11,14 +11,12 @@ mod tests {
 
   use std::sync::Arc;
   use treetime_distribution::Distribution;
-  use treetime_io::nwk::nwk_read;
+  use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_utils::assert_error;
 
   #[test]
   fn test_time_inference_given_times_names_node_with_nan_date_constraint() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"((A:1.0,B:1.0)I:1.0)root;".as_slice())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
+    let NwkParse { names, graph, .. } = nwk_read(b"((A:1.0,B:1.0)I:1.0)root;".as_slice())?;
     let key = find_node_key_by_name(&graph, &names, "I").expect("internal node I not found");
     let mut constraints = DateConstraints::default();
     constraints
@@ -35,9 +33,7 @@ mod tests {
 
   #[test]
   fn test_time_inference_node_times_reads_the_committed_time_of_every_node() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"((A:1.0,B:1.0)I:1.0)root;".as_slice())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
+    let NwkParse { names, graph, .. } = nwk_read(b"((A:1.0,B:1.0)I:1.0)root;".as_slice())?;
     let key = |name: &str| find_node_key_by_name(&graph, &names, name).expect("fixture node must exist");
     let mut inference = empty_time_inference(&graph);
     for (name, time) in [

@@ -12,7 +12,7 @@ pub(crate) mod tests {
   use std::sync::Arc;
   use treetime_graph::graph::Graph;
   use treetime_io::dates_csv::DateConstraint;
-  use treetime_io::nwk::nwk_read;
+  use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_utils::o;
 
   const TREE_NWK: &str = "((leaf1:0.01,leaf2:0.01)internal1:0.01,leaf3:0.02)root:0.0;";
@@ -58,9 +58,7 @@ pub(crate) mod tests {
     tree_nwk: &str,
     dates: &BTreeMap<String, Option<DateConstraint>>,
   ) -> Result<(Graph, DateConstraints), Report> {
-    let nwk_parsed = nwk_read(tree_nwk.as_bytes())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
+    let NwkParse { names, graph, .. } = nwk_read(tree_nwk.as_bytes())?;
     let constraints = load_date_constraints(&dates_by_node(dates.clone(), &graph, &names), &graph, &NoopProgress)?;
     Ok((graph, constraints))
   }

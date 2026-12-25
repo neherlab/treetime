@@ -20,7 +20,7 @@ mod tests {
   use treetime_graph::node::GraphNodeKey;
   use treetime_graph::node_names::NodeNames;
   use treetime_grid::piecewise_constant_fn::PiecewiseConstantFn;
-  use treetime_io::nwk::nwk_read;
+  use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_utils::sync::random::get_random_number_generator;
   use treetime_utils::{assert_error, make_report};
 
@@ -134,10 +134,12 @@ mod tests {
 
   #[test]
   fn test_resolve_polytomies_without_a_time_window_is_a_noop() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"((A:0.1,B:0.2,C:0.15)ABC:0.05)root;".as_slice())?;
-    let mut names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
-    let branch_lengths = nwk_parsed.branch_lengths;
+    let NwkParse {
+      mut names,
+      graph,
+      branch_lengths,
+      ..
+    } = nwk_read(b"((A:0.1,B:0.2,C:0.15)ABC:0.05)root;".as_slice())?;
     let mut node_times = undated(&graph);
     for (name, time) in [
       ("A", 2010.0),
@@ -213,9 +215,8 @@ mod tests {
 
   #[test]
   fn test_resolve_polytomies_keeps_a_dated_single_child_node_and_removes_an_undated_one() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"(((A:0.1,B:0.1,C:0.1)P:0.05,(D:0.1)U:0.05)X:0.05,(E:0.1)S:0.05)root;".as_slice())?;
-    let mut names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
+    let NwkParse { mut names, graph, .. } =
+      nwk_read(b"(((A:0.1,B:0.1,C:0.1)P:0.05,(D:0.1)U:0.05)X:0.05,(E:0.1)S:0.05)root;".as_slice())?;
     let branch_lengths = graph.get_edges().map(|edge| (edge.key(), Some(0.0))).collect();
     let mut node_times = undated(&graph);
     for (name, time) in [
@@ -334,10 +335,12 @@ mod tests {
     }
 
     pub(super) fn polytomy_tree() -> Result<(Graph, NodeNames, NodeTimes, EdgeMap<Option<f64>>), Report> {
-      let nwk_parsed = nwk_read(b"((A:0.1,B:0.2,C:0.15)ABC:0.05)root;".as_slice())?;
-      let names = nwk_parsed.names.clone();
-      let graph = nwk_parsed.graph;
-      let mut branch_lengths = nwk_parsed.branch_lengths;
+      let NwkParse {
+        names,
+        graph,
+        mut branch_lengths,
+        ..
+      } = nwk_read(b"((A:0.1,B:0.2,C:0.15)ABC:0.05)root;".as_slice())?;
       let mut node_times = undated(&graph);
       for (name, time) in [
         ("A", 2020.0),
@@ -355,10 +358,12 @@ mod tests {
     }
 
     pub(super) fn wide_polytomy_tree() -> Result<(Graph, NodeNames, NodeTimes, EdgeMap<Option<f64>>), Report> {
-      let nwk_parsed = nwk_read(b"((A:0.1,B:0.1,C:0.1,D:0.1,E:0.1,F:0.1)P:0.05)root;".as_slice())?;
-      let names = nwk_parsed.names.clone();
-      let graph = nwk_parsed.graph;
-      let mut branch_lengths = nwk_parsed.branch_lengths;
+      let NwkParse {
+        names,
+        graph,
+        mut branch_lengths,
+        ..
+      } = nwk_read(b"((A:0.1,B:0.1,C:0.1,D:0.1,E:0.1,F:0.1)P:0.05)root;".as_slice())?;
       let mut node_times = undated(&graph);
       for (name, time) in [
         ("A", 2020.0),
@@ -379,10 +384,12 @@ mod tests {
     }
 
     pub(super) fn binary_tree() -> Result<(Graph, NodeNames, NodeTimes, EdgeMap<Option<f64>>), Report> {
-      let nwk_parsed = nwk_read(b"((A:0.1,B:0.2)AB:0.05,(C:0.15,D:0.1)CD:0.08)root;".as_slice())?;
-      let names = nwk_parsed.names.clone();
-      let graph = nwk_parsed.graph;
-      let branch_lengths = nwk_parsed.branch_lengths;
+      let NwkParse {
+        names,
+        graph,
+        branch_lengths,
+        ..
+      } = nwk_read(b"((A:0.1,B:0.2)AB:0.05,(C:0.15,D:0.1)CD:0.08)root;".as_slice())?;
       let mut node_times = undated(&graph);
       for (name, time) in [
         ("A", 2020.0),

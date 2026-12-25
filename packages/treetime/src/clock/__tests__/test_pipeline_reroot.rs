@@ -65,7 +65,7 @@ mod tests {
     use crate::clock::prune_tips::PruneTips;
     use treetime_graph::node_names::NodeNames;
     use treetime_graph::schedule::GraphSchedule;
-    use treetime_io::nwk::nwk_read;
+    use treetime_io::nwk::{NwkParse, nwk_read};
     use treetime_primitives::date::DateConstraint;
 
     pub(super) const CLOCK_FILTER_IQD: f64 = 3.0;
@@ -142,10 +142,12 @@ mod tests {
       dates: &[(&str, f64)],
       spec: &RerootSpec,
     ) -> Result<BTreeMap<String, f64>, Report> {
-      let parsed = nwk_read(newick.as_bytes())?;
-      let mut names = parsed.names;
-      let mut graph = parsed.graph;
-      let mut branch_lengths = parsed.branch_lengths;
+      let NwkParse {
+        mut names,
+        mut graph,
+        mut branch_lengths,
+        ..
+      } = nwk_read(newick.as_bytes())?;
       let dated = node_dates(dates, &graph, &names);
       reroot_date_free(
         &mut graph,

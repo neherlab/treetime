@@ -23,7 +23,7 @@ mod tests {
   use treetime_distribution::{Distribution, MassProfile, TailMass};
   use treetime_grid::MaxGridPoints;
   use treetime_grid::piecewise_constant_fn::PiecewiseConstantFn;
-  use treetime_io::nwk::nwk_read;
+  use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_ops::FftPlans;
   use treetime_utils::cast::{ToF64Exact, f64_to_usize_saturating};
 
@@ -201,9 +201,7 @@ mod tests {
       counts: [usize; 4],
       grid: &[f64],
     ) -> Result<(Vec<f64>, Vec<f64>), Report> {
-      let parsed = nwk_read(b"((A:1,B:1)X:1,C:1)R;".as_slice())?;
-      let names = parsed.names.clone();
-      let graph = parsed.graph;
+      let NwkParse { names, graph, .. } = nwk_read(b"((A:1,B:1)X:1,C:1)R;".as_slice())?;
       let key = |name: &str| find_node_key_by_name(&graph, &names, name).expect("fixture node must exist");
       let branches: EdgeMap<_> = ["A", "B", "X", "C"]
         .iter()
@@ -436,9 +434,7 @@ mod tests {
 
     impl FourTipTree {
       fn new(counts: [usize; 6]) -> Result<Self, Report> {
-        let parsed = nwk_read(b"((A:1,B:1)X:1,(C:1,D:1)Y:1)R;".as_slice())?;
-        let names = parsed.names.clone();
-        let graph = parsed.graph;
+        let NwkParse { names, graph, .. } = nwk_read(b"((A:1,B:1)X:1,(C:1,D:1)Y:1)R;".as_slice())?;
         let constraints = point_date_constraints(&graph, &names, &TIPS_4);
         let bad_branches = derive_bad_branches(
           &graph,

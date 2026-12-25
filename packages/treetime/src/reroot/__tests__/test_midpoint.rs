@@ -130,7 +130,7 @@ pub(crate) mod tests {
 
     use treetime_graph::graph::Graph;
     use treetime_graph::schedule::GraphSchedule;
-    use treetime_io::nwk::{NwkNodeComments, NwkWriteOptions, nwk_read, nwk_write_str};
+    use treetime_io::nwk::{NwkNodeComments, NwkParse, NwkWriteOptions, nwk_read, nwk_write_str};
     use treetime_utils::error::report_to_string;
 
     pub(crate) struct Rerooted {
@@ -146,10 +146,12 @@ pub(crate) mod tests {
     }
 
     pub(super) fn midpoint_with_dated(newick: &str, dated: &[&str], count: usize) -> Result<Rerooted, Report> {
-      let parsed = nwk_read(newick.as_bytes())?;
-      let mut names = parsed.names;
-      let mut graph = parsed.graph;
-      let mut branch_lengths = parsed.branch_lengths;
+      let NwkParse {
+        mut names,
+        mut graph,
+        mut branch_lengths,
+        ..
+      } = nwk_read(newick.as_bytes())?;
       let dated: BTreeSet<_> = dated
         .iter()
         .map(|name| find_node_key_by_name(&graph, &names, name).expect("the dated node exists"))

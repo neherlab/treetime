@@ -8,7 +8,7 @@ mod tests {
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use treetime_graph::split_fraction::SplitFraction;
-  use treetime_io::nwk::nwk_read;
+  use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_utils::assert_error;
 
   #[rustfmt::skip]
@@ -173,9 +173,7 @@ mod tests {
 
   #[test]
   fn test_require_dated_new_leaves_rejects_a_new_undated_leaf() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"((A:0.1,B:0.2)AB:0.3,C:0.4)root;".as_slice())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
+    let NwkParse { names, graph, .. } = nwk_read(b"((A:0.1,B:0.2)AB:0.3,C:0.4)root;".as_slice())?;
     let b_key = find_node_key_by_name(&graph, &names, "B").expect("B exists");
     let mut leaves_before = leaf_keys(&graph);
     leaves_before.remove(&b_key);
@@ -191,9 +189,7 @@ mod tests {
 
   #[test]
   fn test_require_dated_new_leaves_accepts_a_new_dated_leaf() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"((A:0.1,B:0.2)AB:0.3,C:0.4)root;".as_slice())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
+    let NwkParse { names, graph, .. } = nwk_read(b"((A:0.1,B:0.2)AB:0.3,C:0.4)root;".as_slice())?;
     let b_key = find_node_key_by_name(&graph, &names, "B").expect("B exists");
     let mut leaves_before = leaf_keys(&graph);
     leaves_before.remove(&b_key);
@@ -204,9 +200,7 @@ mod tests {
 
   #[test]
   fn test_require_dated_new_leaves_ignores_undated_leaves_that_were_leaves_before() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"((A:0.1,B:0.2)AB:0.3,C:0.4)root;".as_slice())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
+    let NwkParse { names, graph, .. } = nwk_read(b"((A:0.1,B:0.2)AB:0.3,C:0.4)root;".as_slice())?;
 
     require_dated_new_leaves(&graph, &leaf_keys(&graph), |_| false, &names)?;
     Ok(())
