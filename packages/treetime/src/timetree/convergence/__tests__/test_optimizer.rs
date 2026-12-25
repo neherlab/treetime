@@ -7,179 +7,35 @@ mod tests {
   use crate::timetree::convergence::node_times::NodeTimeChange;
   use crate::timetree::convergence::optimizer::TimetreeOptimizer;
   use eyre::Report;
+  use itertools::Itertools;
   use parking_lot::Mutex;
   use pretty_assertions::assert_eq;
-
+  use rstest::rstest;
   use std::sync::Arc;
 
-  #[test]
-  fn test_optimizer_converges_when_n_diff_zero() -> Result<(), Report> {
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::quiet_first_round(       5, &[(0, 0, None)])]
+  #[case::node_times_still_move(   5, &[(0, 0, Some(10.0)), (0, 0, Some(0.1))])]
+  #[case::resolved_polytomies(     5, &[(0, 3, None), (0, 0, None)])]
+  #[case::sequence_changes(        5, &[(10, 0, None), (3, 0, None), (0, 0, None)])]
+  #[case::max_iterations(          3, &[(10, 0, None), (10, 0, None), (10, 0, None)])]
+  #[trace]
+  fn test_optimizer_stops_after_the_first_quiet_round_or_at_max_iterations(
+    #[case] max_iter: usize,
+    #[case] rounds: &[(usize, usize, Option<f64>)],
+  ) -> Result<(), Report> {
     let graph = helpers::empty_graph();
     let inference = empty_time_inference(&graph);
-    let mut optimizer = TimetreeOptimizer::new(5);
+    let mut optimizer = TimetreeOptimizer::new(max_iter);
 
-    assert!(optimizer.next_iter(&NoopProgress).is_some());
-    optimizer.record(
-      0,
-      0,
-      NodeTimeChange::default(),
-      &graph,
-      &jc69_input_branch_model(1000),
-      &inference,
-      None,
-      helpers::fixed_clock(),
-      &NoopProgress,
-    )?;
-
-    assert!(optimizer.next_iter(&NoopProgress).is_none());
-    assert_eq!(1, optimizer.i);
-    assert_eq!(1, optimizer.trace.len());
-
-    Ok(())
-  }
-
-  #[test]
-  fn test_optimizer_continues_while_node_times_move() -> Result<(), Report> {
-    let graph = helpers::empty_graph();
-    let inference = empty_time_inference(&graph);
-    let mut optimizer = TimetreeOptimizer::new(5);
-
-    assert!(optimizer.next_iter(&NoopProgress).is_some());
-    optimizer.record(
-      0,
-      0,
-      helpers::moved_by(10.0 * NODE_TIME_TOLERANCE_YEARS),
-      &graph,
-      &jc69_input_branch_model(1000),
-      &inference,
-      None,
-      helpers::fixed_clock(),
-      &NoopProgress,
-    )?;
-
-    assert!(optimizer.next_iter(&NoopProgress).is_some());
-    optimizer.record(
-      0,
-      0,
-      helpers::moved_by(0.1 * NODE_TIME_TOLERANCE_YEARS),
-      &graph,
-      &jc69_input_branch_model(1000),
-      &inference,
-      None,
-      helpers::fixed_clock(),
-      &NoopProgress,
-    )?;
-
-    assert!(optimizer.next_iter(&NoopProgress).is_none());
-    assert_eq!(2, optimizer.i);
-
-    Ok(())
-  }
-
-  #[test]
-  fn test_optimizer_n_resolved_prevents_convergence() -> Result<(), Report> {
-    let graph = helpers::empty_graph();
-    let inference = empty_time_inference(&graph);
-    let mut optimizer = TimetreeOptimizer::new(5);
-
-    assert!(optimizer.next_iter(&NoopProgress).is_some());
-    optimizer.record(
-      0,
-      3,
-      NodeTimeChange::default(),
-      &graph,
-      &jc69_input_branch_model(1000),
-      &inference,
-      None,
-      helpers::fixed_clock(),
-      &NoopProgress,
-    )?;
-
-    assert!(optimizer.next_iter(&NoopProgress).is_some());
-    optimizer.record(
-      0,
-      0,
-      NodeTimeChange::default(),
-      &graph,
-      &jc69_input_branch_model(1000),
-      &inference,
-      None,
-      helpers::fixed_clock(),
-      &NoopProgress,
-    )?;
-
-    assert!(optimizer.next_iter(&NoopProgress).is_none());
-    assert_eq!(2, optimizer.i);
-
-    Ok(())
-  }
-
-  #[test]
-  fn test_optimizer_continues_when_n_diff_positive() -> Result<(), Report> {
-    let graph = helpers::empty_graph();
-    let inference = empty_time_inference(&graph);
-    let mut optimizer = TimetreeOptimizer::new(5);
-
-    assert!(optimizer.next_iter(&NoopProgress).is_some());
-    optimizer.record(
-      10,
-      0,
-      NodeTimeChange::default(),
-      &graph,
-      &jc69_input_branch_model(1000),
-      &inference,
-      None,
-      helpers::fixed_clock(),
-      &NoopProgress,
-    )?;
-
-    assert!(optimizer.next_iter(&NoopProgress).is_some());
-    optimizer.record(
-      3,
-      0,
-      NodeTimeChange::default(),
-      &graph,
-      &jc69_input_branch_model(1000),
-      &inference,
-      None,
-      helpers::fixed_clock(),
-      &NoopProgress,
-    )?;
-
-    assert!(optimizer.next_iter(&NoopProgress).is_some());
-    optimizer.record(
-      0,
-      0,
-      NodeTimeChange::default(),
-      &graph,
-      &jc69_input_branch_model(1000),
-      &inference,
-      None,
-      helpers::fixed_clock(),
-      &NoopProgress,
-    )?;
-
-    assert!(optimizer.next_iter(&NoopProgress).is_none());
-    assert_eq!(3, optimizer.i);
-
-    let n_diffs: Vec<usize> = optimizer.trace.iter().map(|metrics| metrics.n_diff).collect();
-    assert_eq!(vec![10, 3, 0], n_diffs);
-
-    Ok(())
-  }
-
-  #[test]
-  fn test_optimizer_stops_at_max_iterations() -> Result<(), Report> {
-    let graph = helpers::empty_graph();
-    let inference = empty_time_inference(&graph);
-    let mut optimizer = TimetreeOptimizer::new(3);
-
-    for _ in 0..3 {
+    for &(n_diff, n_resolved, moved) in rounds {
       assert!(optimizer.next_iter(&NoopProgress).is_some());
+      let change = moved.map_or_else(NodeTimeChange::default, |factor| helpers::moved_by(factor * NODE_TIME_TOLERANCE_YEARS));
       optimizer.record(
-        10,
-        0,
-        NodeTimeChange::default(),
+        n_diff,
+        n_resolved,
+        change,
         &graph,
         &jc69_input_branch_model(1000),
         &inference,
@@ -190,9 +46,11 @@ mod tests {
     }
 
     assert!(optimizer.next_iter(&NoopProgress).is_none());
-    assert_eq!(3, optimizer.i);
-    assert_eq!(3, optimizer.trace.len());
-
+    let n_diffs = rounds.iter().map(|&(n_diff, ..)| n_diff).collect_vec();
+    assert_eq!(
+      (rounds.len(), n_diffs),
+      (optimizer.i, optimizer.trace.iter().map(|metrics| metrics.n_diff).collect_vec())
+    );
     Ok(())
   }
 
