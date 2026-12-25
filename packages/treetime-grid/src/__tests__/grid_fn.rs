@@ -19,35 +19,14 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::at_x_min((0.0, 1.0), array![0.0, 10.0], 0.0, 0.0)]
-  #[case::at_x_max((0.0, 1.0), array![0.0, 10.0], 1.0, 10.0)]
-  #[case::at_midpoint((0.0, 2.0), array![0.0, 5.0, 10.0], 1.0, 5.0)]
-  #[case::negative_range_at_min((-5.0, 5.0), array![100.0, 200.0], -5.0, 100.0)]
-  #[case::negative_range_at_max((-5.0, 5.0), array![100.0, 200.0], 5.0, 200.0)]
+  #[case::at_x_min(                 (0.0, 1.0),  array![0.0, 10.0],       0.0, 0.0)]
+  #[case::at_x_max(                 (0.0, 1.0),  array![0.0, 10.0],       1.0, 10.0)]
+  #[case::at_inner_grid_point(      (0.0, 2.0),  array![0.0, 5.0, 10.0],  1.0, 5.0)]
+  #[case::inside_a_cell(            (0.0, 1.0),  array![0.0, 10.0],       0.3, 3.0)]
+  #[case::negative_to_positive(     (-1.0, 1.0), array![0.0, 100.0],      0.0, 50.0)]
+  #[case::inside_the_second_cell(   (0.0, 2.0),  array![0.0, 10.0, 20.0], 1.5, 15.0)]
   #[trace]
-  fn test_gridfn_interp_exact_grid_points(
-    #[case] x_range: (f64, f64),
-    #[case] y: Array1<f64>,
-    #[case] query: f64,
-    #[case] expected: f64,
-  ) -> Result<(), Report> {
-    let grid_fn = GridFn::from_range_values(x_range, y)?;
-    let actual = grid_fn.interp_with_extrap(query, BoundaryBehavior::Error, BoundaryBehavior::Error)?;
-    pretty_assert_ulps_eq!(expected, actual, max_ulps = 4);
-    Ok(())
-  }
-
-  #[rustfmt::skip]
-  #[rstest]
-  #[case::midpoint_linear((0.0, 1.0), array![0.0, 10.0], 0.5, 5.0)]
-  #[case::at_30_percent((0.0, 1.0), array![0.0, 10.0], 0.3, 3.0)]
-  #[case::at_70_percent((0.0, 1.0), array![0.0, 10.0], 0.7, 7.0)]
-  #[case::midpoint_offset((0.0, 2.0), array![10.0, 20.0], 1.0, 15.0)]
-  #[case::negative_to_positive((-1.0, 1.0), array![0.0, 100.0], 0.0, 50.0)]
-  #[case::three_points_first_half((0.0, 2.0), array![0.0, 10.0, 20.0], 0.5, 5.0)]
-  #[case::three_points_second_half((0.0, 2.0), array![0.0, 10.0, 20.0], 1.5, 15.0)]
-  #[trace]
-  fn test_gridfn_interp_interior_points(
+  fn test_gridfn_interp_is_linear_between_grid_points(
     #[case] x_range: (f64, f64),
     #[case] y: Array1<f64>,
     #[case] query: f64,

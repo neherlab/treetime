@@ -3,7 +3,6 @@ mod tests {
   use crate::csv::default_metadata_delimiters;
   use crate::state_weights_csv::state_weights_read;
   use eyre::Report;
-  use indoc::indoc;
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use treetime_utils::{assert_error, o};
@@ -14,25 +13,9 @@ mod tests {
   #[case::header_with_hash_marks(   "#country,weight\nusa,0.5\nuk,2\n")]
   #[case::tab_delimited(            "location\tpopulation\nusa\t0.5\nuk\t2\n")]
   #[case::extra_columns_ignored(    "state,weight,note\nusa,0.5,a\nuk,2,b\n")]
+  #[case::rows_without_weight_drop( "state,weight\nusa,0.5\nfiji,\ntonga,NaN\nuk,2\n")]
   #[trace]
   fn test_state_weights_csv_reads_state_and_weight_by_position(#[case] content: &str) -> Result<(), Report> {
-    let expected = vec![(o!("usa"), 0.5), (o!("uk"), 2.0)];
-
-    let actual = state_weights_read(content.as_bytes(), None, &default_metadata_delimiters())?;
-
-    assert_eq!(expected, actual);
-    Ok(())
-  }
-
-  #[test]
-  fn test_state_weights_csv_drops_rows_without_a_weight() -> Result<(), Report> {
-    let content = indoc! {"
-      state,weight
-      usa,0.5
-      fiji,
-      tonga,NaN
-      uk,2
-    "};
     let expected = vec![(o!("usa"), 0.5), (o!("uk"), 2.0)];
 
     let actual = state_weights_read(content.as_bytes(), None, &default_metadata_delimiters())?;

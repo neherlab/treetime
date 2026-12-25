@@ -72,10 +72,15 @@ mod tests {
     Ok(())
   }
 
-  #[test]
-  fn test_discrete_states_csv_keeps_every_row_in_file_order() -> Result<(), Report> {
-    let content = "name\tlocation\nB\teurope\nA\tusa\nB\tasia";
-
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::keeps_every_row_in_file_order("name\tlocation\nB\teurope\nA\tusa\nB\tasia",     vec![(o!("B"), o!("europe")), (o!("A"), o!("usa")), (o!("B"), o!("asia"))])]
+  #[case::trims_whitespace(             "name\tlocation\n  A  \t  usa  \n  B  \t  europe  ", vec![(o!("A"), o!("usa")), (o!("B"), o!("europe"))])]
+  #[trace]
+  fn test_discrete_states_csv_reads_the_value_of_each_row(
+    #[case] content: &str,
+    #[case] expected: Vec<(String, String)>,
+  ) -> Result<(), Report> {
     let (values, _) = discrete_attrs_read(
       content.as_bytes(),
       None,
@@ -85,10 +90,7 @@ mod tests {
       Some("location"),
       |s| Ok(s.to_owned()),
     )?;
-
-    let expected = vec![(o!("B"), o!("europe")), (o!("A"), o!("usa")), (o!("B"), o!("asia"))];
     assert_eq!(expected, values);
-
     Ok(())
   }
 
@@ -132,27 +134,6 @@ mod tests {
 
     assert_eq!(expected, values);
     assert_eq!("weight", attr_name);
-
-    Ok(())
-  }
-
-  #[test]
-  fn test_discrete_states_csv_whitespace_trimming() -> Result<(), Report> {
-    let content = "name\tlocation\n  A  \t  usa  \n  B  \t  europe  ";
-
-    let (values, _) = discrete_attrs_read(
-      content.as_bytes(),
-      None,
-      &[char::from(b'\t')],
-      &default_name_candidates(),
-      None,
-      Some("location"),
-      |s| Ok(s.to_owned()),
-    )?;
-
-    let expected = vec![(o!("A"), o!("usa")), (o!("B"), o!("europe"))];
-
-    assert_eq!(expected, values);
 
     Ok(())
   }
