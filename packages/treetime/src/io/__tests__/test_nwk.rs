@@ -1,219 +1,37 @@
 #[cfg(test)]
 mod tests {
   use eyre::Report;
+  use maplit::btreemap;
   use pretty_assertions::assert_eq;
+  use rstest::rstest;
   use std::collections::BTreeMap;
   use std::path::PathBuf;
-  use treetime_graph::graph::Graph;
   use treetime_graph::schedule::GraphSchedule;
   use treetime_io::nwk::{NwkNodeComments, NwkWriteOptions, nwk_read, nwk_read_file, nwk_write_str};
-  use treetime_utils::pretty_assert_abs_diff_eq;
 
-  #[test]
-  fn test_nwk_roundtrip_binary_tree() -> Result<(), Report> {
-    let input = "((A:0.1,B:0.2)AB:0.1,(C:0.2,D:0.12)CD:0.05)root;";
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::binary_tree(          "((A:0.1,B:0.2)AB:0.1,(C:0.2,D:0.12)CD:0.05)root;", (7, 6, 4))]
+  #[case::no_branch_lengths(    "((A,B)AB,(C,D)CD)root;",                            (7, 6, 4))]
+  #[case::single_node(          "A;",                                                (1, 0, 1))]
+  #[case::polytomy(             "(A:0.1,B:0.2,C:0.3)root;",                          (4, 3, 3))]
+  #[case::nested_polytomy(      "((A:0.1,B:0.2,C:0.3)ABC:0.4,D:0.5,E:0.6)root;",     (7, 6, 5))]
+  #[case::zero_length_branches( "((A:0,B:0.2)AB:0,(C:0.2,D:0)CD:0.05)root;",         (7, 6, 4))]
+  #[case::negative_length(      "(A:-0.001,B:0.2)root;",                             (3, 2, 2))]
+  #[trace]
+  fn test_nwk_roundtrip(#[case] input: &str, #[case] expected_counts: (usize, usize, usize)) -> Result<(), Report> {
     let nwk_parsed = nwk_read(input.as_bytes())?;
-    let names = nwk_parsed.names.clone();
     let graph = nwk_parsed.graph;
-    let branch_lengths = nwk_parsed.branch_lengths;
 
-    assert_eq!(graph.get_nodes().count(), 7, "Should have 7 nodes");
-    assert_eq!(graph.get_edges().count(), 6, "Should have 6 edges");
-    assert_eq!(graph.get_leaves().count(), 4, "Should have 4 leaves");
-
-    let root = graph.get_exactly_one_root()?;
-    assert_eq!("root", &names[root.key()]);
-
+    let counts = (graph.get_nodes().count(), graph.get_edges().count(), graph.get_leaves().count());
     let output = nwk_write_str(
       &GraphSchedule::new(&graph)?.into_tree()?,
-      &names,
-      &branch_lengths,
+      &nwk_parsed.names,
+      &nwk_parsed.branch_lengths,
       &NwkWriteOptions::default(),
       &NwkNodeComments::new(),
     )?;
-    assert_eq!(input, output);
-    Ok(())
-  }
-
-  #[test]
-  fn test_nwk_parse_no_branch_lengths() -> Result<(), Report> {
-    let input = "((A,B)AB,(C,D)CD)root;";
-    let nwk_parsed = nwk_read(input.as_bytes())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
-    let branch_lengths = nwk_parsed.branch_lengths;
-
-    assert_eq!(graph.get_nodes().count(), 7);
-    assert_eq!(graph.get_edges().count(), 6);
-    assert_eq!(graph.get_leaves().count(), 4);
-
-    for edge in graph.get_edges() {
-      let branch_len = branch_lengths[&edge.key()];
-      assert!(branch_len.is_none(), "Missing branch length should be parsed as None");
-    }
-
-    Ok(())
-  }
-
-  #[test]
-  fn test_nwk_roundtrip_single_node() -> Result<(), Report> {
-    let input = "A;";
-    let nwk_parsed = nwk_read(input.as_bytes())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
-    let branch_lengths = nwk_parsed.branch_lengths;
-
-    assert_eq!(graph.get_nodes().count(), 1, "Should have 1 node");
-    assert_eq!(graph.get_edges().count(), 0, "Should have 0 edges");
-    assert_eq!(graph.get_leaves().count(), 1, "Should have 1 leaf");
-
-    let root = graph.get_exactly_one_root()?;
-    let root_name = Some(names[root.key()].to_owned());
-    assert_eq!(root_name.as_deref(), Some("A"));
-
-    let output = nwk_write_str(
-      &GraphSchedule::new(&graph)?.into_tree()?,
-      &names,
-      &branch_lengths,
-      &NwkWriteOptions::default(),
-      &NwkNodeComments::new(),
-    )?;
-    assert_eq!(input, output);
-    Ok(())
-  }
-
-  #[test]
-  fn test_nwk_roundtrip_polytomy() -> Result<(), Report> {
-    let input = "(A:0.1,B:0.2,C:0.3)root;";
-    let nwk_parsed = nwk_read(input.as_bytes())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
-    let branch_lengths = nwk_parsed.branch_lengths;
-
-    assert_eq!(graph.get_nodes().count(), 4, "Should have 4 nodes");
-    assert_eq!(graph.get_edges().count(), 3, "Should have 3 edges");
-    assert_eq!(graph.get_leaves().count(), 3, "Should have 3 leaves");
-
-    let root = graph.get_exactly_one_root()?;
-    let root_outbound = root.outbound().len();
-    assert_eq!(root_outbound, 3, "Root should have 3 children (polytomy)");
-
-    let output = nwk_write_str(
-      &GraphSchedule::new(&graph)?.into_tree()?,
-      &names,
-      &branch_lengths,
-      &NwkWriteOptions::default(),
-      &NwkNodeComments::new(),
-    )?;
-    assert_eq!(input, output);
-    Ok(())
-  }
-
-  #[test]
-  fn test_nwk_roundtrip_nested_polytomy() -> Result<(), Report> {
-    let input = "((A:0.1,B:0.2,C:0.3)ABC:0.4,D:0.5,E:0.6)root;";
-    let nwk_parsed = nwk_read(input.as_bytes())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
-    let branch_lengths = nwk_parsed.branch_lengths;
-
-    assert_eq!(graph.get_nodes().count(), 7, "Should have 7 nodes");
-    assert_eq!(graph.get_edges().count(), 6, "Should have 6 edges");
-    assert_eq!(graph.get_leaves().count(), 5, "Should have 5 leaves");
-
-    let output = nwk_write_str(
-      &GraphSchedule::new(&graph)?.into_tree()?,
-      &names,
-      &branch_lengths,
-      &NwkWriteOptions::default(),
-      &NwkNodeComments::new(),
-    )?;
-    assert_eq!(input, output);
-    Ok(())
-  }
-
-  #[test]
-  fn test_nwk_roundtrip_zero_length_branches() -> Result<(), Report> {
-    let input = "((A:0,B:0.2)AB:0,(C:0.2,D:0)CD:0.05)root;";
-    let nwk_parsed = nwk_read(input.as_bytes())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
-    let branch_lengths = nwk_parsed.branch_lengths;
-
-    assert_eq!(graph.get_nodes().count(), 7);
-    assert_eq!(graph.get_edges().count(), 6);
-
-    let zero_branches: usize = graph
-      .get_edges()
-      .filter(|e| branch_lengths[&e.key()] == Some(0.0))
-      .count();
-    assert_eq!(zero_branches, 3, "Should have 3 zero-length branches");
-
-    let output = nwk_write_str(
-      &GraphSchedule::new(&graph)?.into_tree()?,
-      &names,
-      &branch_lengths,
-      &NwkWriteOptions::default(),
-      &NwkNodeComments::new(),
-    )?;
-    assert_eq!(input, output);
-    Ok(())
-  }
-
-  #[test]
-  fn test_nwk_parse_verifies_branch_lengths() -> Result<(), Report> {
-    let input = "((A:0.123,B:0.456)AB:0.789,C:1.5)root;";
-    let nwk_parsed = nwk_read(input.as_bytes())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
-    let edge_lengths = nwk_parsed.branch_lengths;
-
-    let mut branch_lengths = BTreeMap::new();
-    for edge in graph.get_edges() {
-      let edge_ref = edge;
-      let target_key = edge_ref.target();
-      branch_lengths.insert(names[target_key].to_owned(), edge_lengths[&edge_ref.key()]);
-    }
-
-    pretty_assert_abs_diff_eq!(
-      branch_lengths["A"].expect("A should have branch length"),
-      0.123,
-      epsilon = 1e-10
-    );
-    pretty_assert_abs_diff_eq!(
-      branch_lengths["B"].expect("B should have branch length"),
-      0.456,
-      epsilon = 1e-10
-    );
-    pretty_assert_abs_diff_eq!(
-      branch_lengths["AB"].expect("AB should have branch length"),
-      0.789,
-      epsilon = 1e-10
-    );
-    pretty_assert_abs_diff_eq!(
-      branch_lengths["C"].expect("C should have branch length"),
-      1.5,
-      epsilon = 1e-10
-    );
-
-    Ok(())
-  }
-
-  #[test]
-  fn test_nwk_parse_verifies_leaf_names() -> Result<(), Report> {
-    let input = "((leaf_A:0.1,leaf_B:0.2)internal:0.1,leaf_C:0.3)root;";
-    let nwk_parsed = nwk_read(input.as_bytes())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
-    let branch_lengths = nwk_parsed.branch_lengths;
-
-    let leaf_names: Vec<String> = graph.get_leaves().map(|n| names[n.key()].to_owned()).collect();
-
-    assert!(leaf_names.contains(&"leaf_A".to_owned()));
-    assert!(leaf_names.contains(&"leaf_B".to_owned()));
-    assert!(leaf_names.contains(&"leaf_C".to_owned()));
-    assert_eq!(leaf_names.len(), 3);
-
+    assert_eq!((expected_counts, input), (counts, output.as_str()));
     Ok(())
   }
 
@@ -236,52 +54,23 @@ mod tests {
     );
   }
 
-  #[test]
-  fn test_nwk_parse_with_beast_comment_succeeds() -> Result<(), Report> {
-    let input = "(A[&prob=0.95]:0.1,B:0.2);";
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::plain(        "((A:0.123,B:0.456)AB:0.789,C:1.5)root;", btreemap! { "A" => Some(0.123), "B" => Some(0.456), "AB" => Some(0.789), "C" => Some(1.5) })]
+  #[case::beast_comment("(A[&prob=0.95]:0.1,B:0.2);",              btreemap! { "A" => Some(0.1), "B" => Some(0.2) })]
+  #[trace]
+  fn test_nwk_parse_reads_branch_lengths(
+    #[case] input: &str,
+    #[case] expected: BTreeMap<&str, Option<f64>>,
+  ) -> Result<(), Report> {
     let nwk_parsed = nwk_read(input.as_bytes())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
-    let edge_lengths = nwk_parsed.branch_lengths;
 
-    assert_eq!(graph.get_nodes().count(), 3);
-    assert_eq!(graph.get_edges().count(), 2);
-
-    let mut branch_lengths = BTreeMap::new();
-    for edge in graph.get_edges() {
-      let edge_ref = edge;
-      branch_lengths.insert(names[edge_ref.target()].to_owned(), edge_lengths[&edge_ref.key()]);
-    }
-
-    pretty_assert_abs_diff_eq!(
-      branch_lengths["A"].expect("A should have branch length"),
-      0.1,
-      epsilon = 1e-10
-    );
-
-    Ok(())
-  }
-
-  #[test]
-  fn test_nwk_parse_negative_branch_length() -> Result<(), Report> {
-    let input = "(A:-0.001,B:0.2)root;";
-    let nwk_parsed = nwk_read(input.as_bytes())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
-    let branch_lengths = nwk_parsed.branch_lengths;
-
-    assert_eq!(graph.get_nodes().count(), 3);
-    assert_eq!(graph.get_edges().count(), 2);
-
-    let output = nwk_write_str(
-      &GraphSchedule::new(&graph)?.into_tree()?,
-      &names,
-      &branch_lengths,
-      &NwkWriteOptions::default(),
-      &NwkNodeComments::new(),
-    )?;
-    assert_eq!(input, output);
-
+    let actual: BTreeMap<&str, Option<f64>> = nwk_parsed
+      .graph
+      .get_edges()
+      .map(|edge| (&nwk_parsed.names[edge.target()], nwk_parsed.branch_lengths[&edge.key()]))
+      .collect();
+    assert_eq!(expected, actual);
     Ok(())
   }
 
@@ -293,9 +82,7 @@ mod tests {
 
     for path in &trees {
       let nwk_parsed = nwk_read_file(path)?;
-      let names = nwk_parsed.names.clone();
       let graph = nwk_parsed.graph;
-      let graph: Graph = graph;
       assert!(graph.get_nodes().next().is_some(), "Tree {path:?} should have nodes");
       assert!(graph.get_edges().next().is_some(), "Tree {path:?} should have edges");
     }
