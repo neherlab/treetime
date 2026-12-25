@@ -48,7 +48,7 @@ mod tests {
 
   use treetime_io::dates_csv::DateConstraint;
   use treetime_io::fasta::fasta_read;
-  use treetime_io::nwk::{NwkNodeComments, NwkWriteOptions, nwk_read, nwk_write_str};
+  use treetime_io::nwk::{NwkNodeComments, NwkParse, NwkWriteOptions, nwk_read, nwk_write_str};
   use treetime_primitives::AlignmentRecord;
   use treetime_utils::assert_error;
   use treetime_utils::sync::random::get_random_number_generator;
@@ -484,14 +484,14 @@ mod tests {
       AlignmentRecord, Alphabet, AlphabetName, BTreeMap, BTreeSet, BranchLengthMode, BranchModel, CLOCK_RATE, ClockFit,
       ClockFitParams, ClockInputs, ClockTree, CoalescentPrior, DateConstraint, DateConstraints, DenseReconstruction,
       FftPlans, GraphEdgeKey, GraphNodeKey, GraphSchedule, GtrModel, GtrModelName, Itertools, JC69Params,
-      LineageExpectation, MarginalEdges, MaxGridPoints, ModelUpdate, NoopProgress, NwkNodeComments, NwkWriteOptions,
-      PartitionMarginalDense, PartitionSet, PiecewiseConstantFn, PosteriorSummaries, RATE_SEQUENCE_LENGTH,
-      RATE_TEST_CLOCK_RATE, RATE_TREE, RELAX, ROUND_TEST_SEED, ROUND_TEST_TC, RateWindow, Report, Representation,
-      RoundInputs, RoundOutcome, RoundState, TIME_AFTER_EVERY_SAMPLE, TimeInferenceInputs, TimetreeContext,
-      TimetreeParams, UNARY_FASTA, UNARY_TREE, apply_relaxed_clock, array, bad_leaves, branch_lengths_or_zero,
-      btreemap, capture_ancestral_states, dates_by_node, fasta_read, find_node_key_by_name, fit_clock_model,
-      get_random_number_generator, given_times, indoc, jc69, jc69_input_branch_model, leaf_seq_inputs,
-      load_date_constraints, marginal_timetree_params, NwkParse, nwk_read, nwk_write_str, one_mutation, ranged_partition_set,
+      LineageExpectation, MarginalEdges, MaxGridPoints, ModelUpdate, NoopProgress, NwkNodeComments, NwkParse,
+      NwkWriteOptions, PartitionMarginalDense, PartitionSet, PiecewiseConstantFn, PosteriorSummaries,
+      RATE_SEQUENCE_LENGTH, RATE_TEST_CLOCK_RATE, RATE_TREE, RELAX, ROUND_TEST_SEED, ROUND_TEST_TC, RateWindow, Report,
+      Representation, RoundInputs, RoundOutcome, RoundState, TIME_AFTER_EVERY_SAMPLE, TimeInferenceInputs,
+      TimetreeContext, TimetreeParams, UNARY_FASTA, UNARY_TREE, apply_relaxed_clock, array, bad_leaves,
+      branch_lengths_or_zero, btreemap, capture_ancestral_states, dates_by_node, fasta_read, find_node_key_by_name,
+      fit_clock_model, get_random_number_generator, given_times, indoc, jc69, jc69_input_branch_model, leaf_seq_inputs,
+      load_date_constraints, marginal_timetree_params, nwk_read, nwk_write_str, one_mutation, ranged_partition_set,
       refinement_round, run_timetree, sequence_source, unit_gammas,
     };
     use crate::cancel::NoopCancel;
