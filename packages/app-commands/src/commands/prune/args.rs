@@ -7,7 +7,7 @@ use crate::commands::shared::gap_fill::GapFillArgs;
 use crate::commands::shared::jobs::JobsArgs;
 use crate::commands::shared::model::ModelArgs;
 use crate::commands::shared::output_args::{
-  OutputCoreArgs, OutputRequest, PruneOutputSelectionArgs, TreeOutputPaths, selected_outputs,
+  OutputCoreArgs, OutputRequest, PruneOutputSelectionArgs, selected_outputs,
 };
 use crate::commands::shared::partition::partition_items;
 use crate::commands::shared::required::missing_required_args;
@@ -19,7 +19,6 @@ use crate::commands::shared::tree_input::{TreeArgs, TreeDialectArgs};
 use crate::commands::shared::value_names::value_name_from_hint;
 use crate::commands::shared::zero_based::ZeroBasedArgs;
 use app_output::command_outputs::CommandKind;
-use app_output::output_conditions::OutputSettings;
 #[cfg(feature = "clap")]
 use clap::ValueHint;
 use deser::{Deserialize, Serialize};
@@ -74,19 +73,7 @@ impl TryFrom<TreetimePruneArgsRaw> for TreetimePruneArgs {
       },
       alphabet_args: AlphabetArgs { alphabet },
       zero_based: ZeroBasedArgs { zero_based },
-      output:
-        OutputCoreArgs {
-          output_all,
-          newick_annotations,
-          branch_length_digits,
-          output_tree_nwk,
-          output_tree_nexus,
-          output_tree_auspice,
-          output_tree_mat_pb,
-          output_tree_mat_json,
-          output_tree_graph_json,
-          output_tree_dot,
-        },
+      output,
       output_selection: PruneOutputSelectionArgs { output_selection },
       topology_order:
         TopologyOrderArgs {
@@ -114,27 +101,7 @@ impl TryFrom<TreetimePruneArgsRaw> for TreetimePruneArgs {
     Ok(Self {
       tree,
       newick_dialect: newick_dialect.dialect(),
-      outputs: OutputRequest {
-        command: CommandKind::Prune,
-        alignment_count: alignment.len(),
-        settings: OutputSettings::default(),
-        output_all,
-        newick_annotations,
-        branch_length_digits,
-        selection: selected_outputs(&output_selection),
-        tree_paths: TreeOutputPaths {
-          nwk: output_tree_nwk,
-          nexus: output_tree_nexus,
-          divergence_nwk: None,
-          divergence_nexus: None,
-          auspice: output_tree_auspice,
-          mat_pb: output_tree_mat_pb,
-          mat_json: output_tree_mat_json,
-          graph_json: output_tree_graph_json,
-          dot: output_tree_dot,
-        },
-        file_paths: vec![],
-      },
+      outputs: OutputRequest::new(CommandKind::Prune, output, selected_outputs(&output_selection), alignment.len(), vec![]),
       sequences: SequenceInputs {
         alignments: alignment,
         alphabet: alphabet.map(Into::into),

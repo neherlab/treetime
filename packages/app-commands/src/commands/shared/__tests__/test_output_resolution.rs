@@ -671,7 +671,7 @@ mod tests {
 
   mod helpers {
     use super::*;
-    use crate::commands::shared::output_args::{OutputRequest, TreeOutputPaths};
+    use crate::commands::shared::output_args::OutputRequest;
     use eyre::Report;
 
     pub(super) fn resolve(
@@ -682,31 +682,12 @@ mod tests {
       selection: &[OutputSelection],
       file_paths: &[(OutputSelection, Option<&Path>)],
     ) -> Result<ResolvedOutputs, Report> {
-      let args = args.clone();
-      OutputRequest {
-        command,
-        alignment_count: alignment_count.get(),
-        settings,
-        output_all: args.output_all,
-        newick_annotations: args.newick_annotations,
-        branch_length_digits: None,
-        selection: selection.to_vec(),
-        tree_paths: TreeOutputPaths {
-          nwk: args.output_tree_nwk,
-          nexus: args.output_tree_nexus,
-          divergence_nwk: None,
-          divergence_nexus: None,
-          auspice: args.output_tree_auspice,
-          mat_pb: args.output_tree_mat_pb,
-          mat_json: args.output_tree_mat_json,
-          graph_json: args.output_tree_graph_json,
-          dot: args.output_tree_dot,
-        },
-        file_paths: file_paths
-          .iter()
-          .map(|(selection, path)| (*selection, path.map(Path::to_path_buf)))
-          .collect(),
-      }
+      let file_paths = file_paths
+        .iter()
+        .map(|(selection, path)| (*selection, path.map(Path::to_path_buf)))
+        .collect();
+      OutputRequest::new(command, args.clone(), selection.to_vec(), alignment_count.get(), file_paths)
+        .with_settings(settings)
       .resolve()
     }
 

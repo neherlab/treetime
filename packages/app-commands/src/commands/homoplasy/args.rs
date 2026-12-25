@@ -10,7 +10,7 @@ use crate::commands::shared::method_anc::{
 };
 use crate::commands::shared::model::{ModelArgs, resolve_model};
 use crate::commands::shared::output_args::{
-  HomoplasyOutputSelectionArgs, OutputCoreArgs, OutputRequest, TreeOutputPaths, selected_outputs,
+  HomoplasyOutputSelectionArgs, OutputCoreArgs, OutputRequest, selected_outputs,
 };
 use crate::commands::shared::partition::partition_items;
 use crate::commands::shared::representation::{RepresentationArgs, representation_dense};
@@ -26,7 +26,6 @@ use crate::commands::shared::tree_input::{SegmentArgs, TreeArgs, TreeDialectArgs
 use crate::commands::shared::value_names::value_name_from_hint;
 use crate::commands::shared::zero_based::ZeroBasedArgs;
 use app_output::command_outputs::CommandKind;
-use app_output::output_conditions::OutputSettings;
 use app_output::output_plan::OutputSelection;
 #[cfg(feature = "clap")]
 use clap::ValueHint;
@@ -178,46 +177,15 @@ impl TryFrom<TreetimeHomoplasyArgsRaw> for TreetimeHomoplasyArgs {
 
 #[deny(unused_variables)]
 fn homoplasy_outputs(
-  OutputCoreArgs {
-    output_all,
-    newick_annotations,
-    branch_length_digits,
-    output_tree_nwk,
-    output_tree_nexus,
-    output_tree_auspice,
-    output_tree_mat_pb,
-    output_tree_mat_json,
-    output_tree_graph_json,
-    output_tree_dot,
-  }: OutputCoreArgs,
+  output: OutputCoreArgs,
   HomoplasyOutputSelectionArgs { output_selection }: HomoplasyOutputSelectionArgs,
   output_homoplasy_stats: Option<PathBuf>,
   output_homoplasy_report: Option<PathBuf>,
 ) -> OutputRequest {
-  OutputRequest {
-    command: CommandKind::Homoplasy,
-    alignment_count: 0,
-    settings: OutputSettings::default(),
-    output_all,
-    newick_annotations,
-    branch_length_digits,
-    selection: selected_outputs(&output_selection),
-    tree_paths: TreeOutputPaths {
-      nwk: output_tree_nwk,
-      nexus: output_tree_nexus,
-      divergence_nwk: None,
-      divergence_nexus: None,
-      auspice: output_tree_auspice,
-      mat_pb: output_tree_mat_pb,
-      mat_json: output_tree_mat_json,
-      graph_json: output_tree_graph_json,
-      dot: output_tree_dot,
-    },
-    file_paths: vec![
+  OutputRequest::new(CommandKind::Homoplasy, output, selected_outputs(&output_selection), 0, vec![
       (OutputSelection::HomoplasyStats, output_homoplasy_stats),
       (OutputSelection::HomoplasyReport, output_homoplasy_report),
-    ],
-  }
+    ])
 }
 
 #[deny(unused_variables)]

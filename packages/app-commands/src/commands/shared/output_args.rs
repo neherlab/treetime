@@ -322,6 +322,58 @@ pub(crate) struct OutputRequest {
 }
 
 impl OutputRequest {
+  #[deny(unused_variables)]
+  pub(crate) fn new(
+    command: CommandKind,
+    OutputCoreArgs {
+      output_all,
+      newick_annotations,
+      branch_length_digits,
+      output_tree_nwk,
+      output_tree_nexus,
+      output_tree_auspice,
+      output_tree_mat_pb,
+      output_tree_mat_json,
+      output_tree_graph_json,
+      output_tree_dot,
+    }: OutputCoreArgs,
+    selection: Vec<OutputSelection>,
+    alignment_count: usize,
+    file_paths: Vec<(OutputSelection, Option<PathBuf>)>,
+  ) -> Self {
+    Self {
+      command,
+      alignment_count,
+      settings: OutputSettings::default(),
+      output_all,
+      newick_annotations,
+      branch_length_digits,
+      selection,
+      tree_paths: TreeOutputPaths {
+        nwk: output_tree_nwk,
+        nexus: output_tree_nexus,
+        divergence_nwk: None,
+        divergence_nexus: None,
+        auspice: output_tree_auspice,
+        mat_pb: output_tree_mat_pb,
+        mat_json: output_tree_mat_json,
+        graph_json: output_tree_graph_json,
+        dot: output_tree_dot,
+      },
+      file_paths,
+    }
+  }
+
+  pub(crate) fn with_settings(self, settings: OutputSettings) -> Self {
+    Self { settings, ..self }
+  }
+
+  pub(crate) fn with_divergence_trees(mut self, nwk: Option<PathBuf>, nexus: Option<PathBuf>) -> Self {
+    self.tree_paths.divergence_nwk = nwk;
+    self.tree_paths.divergence_nexus = nexus;
+    self
+  }
+
   pub(crate) fn with_inferred_tree(mut self, built_tree: bool, path: Option<PathBuf>) -> Self {
     self.settings.built_tree = built_tree;
     self.file_paths.push((OutputSelection::InferredTreeNwk, path));

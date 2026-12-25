@@ -4,7 +4,7 @@ use crate::commands::shared::dates_input::DatesInput;
 use crate::commands::shared::jobs::JobsArgs;
 use crate::commands::shared::metadata::{DateColumnArgs, MetadataArgs, MetadataIdArgs, MetadataInput};
 use crate::commands::shared::output_args::{
-  ClockOutputArgs, ClockOutputSelectionArgs, OutputCoreArgs, OutputRequest, TreeOutputPaths, selected_outputs,
+  ClockOutputArgs, ClockOutputSelectionArgs, OutputCoreArgs, OutputRequest, selected_outputs,
 };
 use crate::commands::shared::required::{missing_required_args, missing_required_args_with_tip};
 use crate::commands::shared::reroot::{RerootArgs, RerootTarget, RootingArgs};
@@ -13,7 +13,6 @@ use crate::commands::shared::tree_input::{TreeArgs, TreeDialectArgs};
 #[cfg(feature = "clap")]
 use crate::commands::shared::value_names::value_name_from_hint;
 use app_output::command_outputs::CommandKind;
-use app_output::output_conditions::OutputSettings;
 use app_output::output_plan::OutputSelection;
 #[cfg(feature = "clap")]
 use clap::ValueHint;
@@ -137,18 +136,7 @@ impl TryFrom<TreetimeClockArgsRaw> for TreetimeClockArgs {
 
 #[deny(unused_variables)]
 fn clock_outputs(
-  OutputCoreArgs {
-    output_all,
-    newick_annotations,
-    branch_length_digits,
-    output_tree_nwk,
-    output_tree_nexus,
-    output_tree_auspice,
-    output_tree_mat_pb,
-    output_tree_mat_json,
-    output_tree_graph_json,
-    output_tree_dot,
-  }: OutputCoreArgs,
+  output: OutputCoreArgs,
   ClockOutputSelectionArgs { output_selection }: ClockOutputSelectionArgs,
   ClockOutputArgs {
     output_clock_model,
@@ -156,31 +144,11 @@ fn clock_outputs(
   }: ClockOutputArgs,
   output_rtt_chart: Option<PathBuf>,
 ) -> OutputRequest {
-  OutputRequest {
-    command: CommandKind::Clock,
-    alignment_count: 0,
-    settings: OutputSettings::default(),
-    output_all,
-    newick_annotations,
-    branch_length_digits,
-    selection: selected_outputs(&output_selection),
-    tree_paths: TreeOutputPaths {
-      nwk: output_tree_nwk,
-      nexus: output_tree_nexus,
-      divergence_nwk: None,
-      divergence_nexus: None,
-      auspice: output_tree_auspice,
-      mat_pb: output_tree_mat_pb,
-      mat_json: output_tree_mat_json,
-      graph_json: output_tree_graph_json,
-      dot: output_tree_dot,
-    },
-    file_paths: vec![
+  OutputRequest::new(CommandKind::Clock, output, selected_outputs(&output_selection), 0, vec![
       (OutputSelection::ClockModel, output_clock_model),
       (OutputSelection::Rtt, output_rtt),
       (OutputSelection::RttChart, output_rtt_chart),
-    ],
-  }
+    ])
 }
 
 #[deny(unused_variables)]

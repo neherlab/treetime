@@ -7,14 +7,13 @@ use crate::commands::shared::config::ConfigArgs;
 use crate::commands::shared::gap_fill::GapFillArgs;
 use crate::commands::shared::jobs::JobsArgs;
 use crate::commands::shared::output_args::{
-  BuildOutputSelectionArgs, OutputCoreArgs, OutputRequest, TreeOutputPaths, selected_outputs,
+  BuildOutputSelectionArgs, OutputCoreArgs, OutputRequest, selected_outputs,
 };
 use crate::commands::shared::seed::SeedArgs;
 use crate::commands::shared::tree_builder::TreeBuilderArgs;
 #[cfg(feature = "clap")]
 use crate::commands::shared::value_names::value_name_from_hint;
 use app_output::command_outputs::CommandKind;
-use app_output::output_conditions::OutputSettings;
 use deser::{Deserialize, Serialize};
 use eyre::Report;
 use schemars::JsonSchema;
@@ -59,19 +58,7 @@ impl TryFrom<TreetimeBuildArgsRaw> for TreetimeBuildArgs {
       gap_fill_args: GapFillArgs { gap_fill },
       tree_builder,
       seed_args: SeedArgs { seed },
-      output:
-        OutputCoreArgs {
-          output_all,
-          newick_annotations,
-          branch_length_digits,
-          output_tree_nwk,
-          output_tree_nexus,
-          output_tree_auspice,
-          output_tree_mat_pb,
-          output_tree_mat_json,
-          output_tree_graph_json,
-          output_tree_dot,
-        },
+      output,
       output_selection: BuildOutputSelectionArgs { output_selection },
       jobs_args: _,
     } = raw;
@@ -83,27 +70,7 @@ impl TryFrom<TreetimeBuildArgsRaw> for TreetimeBuildArgs {
     check_required_alignment_paths(&alignment)?;
     let method = tree_builder.method_args()?;
     Ok(Self {
-      outputs: OutputRequest {
-        command: CommandKind::Build,
-        alignment_count: alignment.len(),
-        settings: OutputSettings::default(),
-        output_all,
-        newick_annotations,
-        branch_length_digits,
-        selection: selected_outputs(&output_selection),
-        tree_paths: TreeOutputPaths {
-          nwk: output_tree_nwk,
-          nexus: output_tree_nexus,
-          divergence_nwk: None,
-          divergence_nexus: None,
-          auspice: output_tree_auspice,
-          mat_pb: output_tree_mat_pb,
-          mat_json: output_tree_mat_json,
-          graph_json: output_tree_graph_json,
-          dot: output_tree_dot,
-        },
-        file_paths: vec![],
-      },
+      outputs: OutputRequest::new(CommandKind::Build, output, selected_outputs(&output_selection), alignment.len(), vec![]),
       alignments: alignment,
       alphabet: alphabet.map(Into::into).unwrap_or_default(),
       gap_fill: gap_fill.into(),
