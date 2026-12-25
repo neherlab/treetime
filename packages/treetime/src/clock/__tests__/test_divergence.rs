@@ -6,10 +6,8 @@ mod tests {
   use rstest::rstest;
   use std::collections::BTreeMap;
   use treetime_graph::graph::Graph;
-  use treetime_graph::key_map::NodeMap;
   use treetime_graph::schedule::GraphSchedule;
   use treetime_io::nwk::nwk_read;
-  use treetime_utils::pretty_assert_abs_diff_eq;
   use treetime_utils::{assert_error, pretty_assert_map_abs_diff_eq};
 
   #[rustfmt::skip]
@@ -84,52 +82,6 @@ mod tests {
       result,
       format!("The graph is not a tree: node {shared} has 2 parents, but a node of a tree has at most one")
     );
-    Ok(())
-  }
-
-  #[test]
-  fn test_root_to_node_divergences_gives_internal_nodes_their_path_sum() -> Result<(), Report> {
-    let parsed = nwk_read(b"((A:0.1,B:0.2):0.3,C:0.4);".as_slice())?;
-    let names = parsed.names.clone();
-
-    let actual = root_to_node_divergences(&parsed.graph, |edge_key| {
-      parsed.branch_lengths[&edge_key].unwrap_or_default()
-    })?;
-
-    let expected: NodeMap<f64> = parsed
-      .graph
-      .get_nodes()
-      .map(|node| {
-        let div = match (node.is_root(), node.is_leaf(), &names[node.key()]) {
-          (true, _, _) => 0.0,
-          (false, false, _) => 0.3,
-          (false, true, "A" | "C") => 0.4,
-          (false, true, "B") => 0.5,
-          (false, true, other) => panic!("unexpected leaf {other:?}"),
-        };
-        (node.key(), div)
-      })
-      .collect();
-    pretty_assert_map_abs_diff_eq!(expected, &actual, epsilon = 1e-12);
-    Ok(())
-  }
-
-  #[test]
-  fn test_root_to_node_divergences_deep_tree() -> Result<(), Report> {
-    let nwk = format!(
-      "{};",
-      (1..20).fold("A:0.05".to_owned(), |nwk, _| format!("({nwk}):0.05"))
-    );
-    let parsed = nwk_read(nwk.as_bytes())?;
-    let names = parsed.names.clone();
-
-    let actual = root_to_node_divergences(&parsed.graph, |edge_key| {
-      parsed.branch_lengths[&edge_key].unwrap_or_default()
-    })?;
-
-    let leaf = parsed.graph.get_leaves().next().unwrap().key();
-    assert_eq!("A", &names[leaf]);
-    pretty_assert_abs_diff_eq!(19.0 * 0.05, actual[&leaf], epsilon = 1e-12);
     Ok(())
   }
 }

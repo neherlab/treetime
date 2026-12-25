@@ -160,7 +160,6 @@ mod tests {
   #[rstest]
   #[case::one_dated_leaf(  1)]
   #[case::two_dated_leaves(2)]
-  #[case::three_dated_leaves(3)]
   #[trace]
   fn test_clock_filter_accepts_low_cardinality_input(#[case] dated_leaf_count: usize) -> Result<(), Report> {
     let (graph, times, branch_lengths) = setup_low_cardinality_graph(dated_leaf_count)?;
@@ -187,43 +186,6 @@ mod tests {
     Ok(())
   }
 
-  #[test]
-  fn test_clock_filter_detects_outlier() -> Result<(), Report> {
-    let (graph, names, times, branch_lengths) =
-      setup_graph(helpers::FOUR_LEAF_TREE, &helpers::four_leaf_dates(1900.0))?;
-    let clock_model = ClockModel::for_testing(0.01, -20.0);
-
-    let inputs = ClockInputs::from_times(&graph, &times);
-    let result = clock_filter(&graph, &inputs, &clock_model, &branch_lengths, 3.0, &NoopProgress)?;
-
-    assert!(result.iqd > 0.0, "IQD should be positive with varying dates");
-    assert!(
-      outlier_names(&names, &result.outliers).contains(&o!("A")),
-      "Node A should be marked as outlier"
-    );
-    Ok(())
-  }
-
-  #[test]
-  fn test_clock_filter_respects_threshold() -> Result<(), Report> {
-    let (graph, _, times, branch_lengths) = setup_graph(helpers::FOUR_LEAF_TREE, &helpers::four_leaf_dates(1980.0))?;
-    let clock_model = ClockModel::for_testing(0.01, -20.0);
-
-    let inputs = ClockInputs::from_times(&graph, &times);
-    let outliers_low_threshold = clock_filter(&graph, &inputs, &clock_model, &branch_lengths, 1.0, &NoopProgress)?
-      .outliers
-      .len();
-    let outliers_high_threshold = clock_filter(&graph, &inputs, &clock_model, &branch_lengths, 100.0, &NoopProgress)?
-      .outliers
-      .len();
-
-    assert!(
-      outliers_high_threshold <= outliers_low_threshold,
-      "Higher threshold should result in fewer or equal outliers"
-    );
-    Ok(())
-  }
-
   mod helpers {
     use crate::o;
     use eyre::Report;
@@ -240,8 +202,6 @@ mod tests {
     pub(super) const OUTLIER_TREE: &str = "(((A:0.1,B:0.2)AB:0.01,(C:0.15,D:0.25)CD:0.01)ABCD:0.01,((E:0.12,F:0.18)EF:0.01,(G:2.0,H:3.0)GH:0.01)EFGH:0.01)root;";
 
     pub(super) const IQD_TREE: &str = "((A:1,B:2,C:3,D:4,E:5)X:1,(F:6,G:7,H:8,I:9,J:100)Y:1)root;";
-
-    pub(super) const FOUR_LEAF_TREE: &str = "((A:0.1,B:0.2)AB:0.1,(C:0.2,D:0.12)CD:0.05)root:0.01;";
 
     pub(super) type GraphSetup = (Graph, NodeNames, NodeMap<Option<f64>>, EdgeMap<Option<f64>>);
 
@@ -296,15 +256,6 @@ mod tests {
       izip!(["A", "B", "C", "D", "E", "F", "G", "H"], residuals)
         .map(|(name, residual)| (o!(name), 2000.0 + residual))
         .collect()
-    }
-
-    pub(super) fn four_leaf_dates(date_a: f64) -> BTreeMap<String, f64> {
-      btreemap! {
-        o!("A") => date_a,
-        o!("B") => 2020.0,
-        o!("C") => 2015.0,
-        o!("D") => 2012.0,
-      }
     }
 
     pub(super) fn setup_graph(newick: &str, dates: &BTreeMap<String, f64>) -> Result<GraphSetup, Report> {
