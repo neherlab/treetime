@@ -13,7 +13,7 @@ use crate::commands::shared::model::{
   ModelArgs, PartitionRatesArgs, check_partition_rates, resolve_model, resolve_partition_rates,
 };
 use crate::commands::shared::output_args::{
-  DivergenceUnits, OptimizeOutputSelectionArgs, OutputCoreArgs, OutputRequest, TreeOutputPaths, selected_outputs,
+  DivergenceUnits, OptimizeOutputSelectionArgs, OutputCoreArgs, OutputRequest, selected_outputs,
 };
 use crate::commands::shared::partition::partition_items;
 use crate::commands::shared::representation::{RepresentationArgs, representation_dense};
@@ -30,7 +30,6 @@ use crate::commands::shared::value_names::value_name_from_hint;
 use crate::commands::shared::zero_based::ZeroBasedArgs;
 use crate::config::requirements::Requirement;
 use app_output::command_outputs::CommandKind;
-use app_output::output_conditions::OutputSettings;
 use app_output::output_plan::OutputSelection;
 #[cfg(feature = "clap")]
 use clap::ValueHint;
@@ -224,49 +223,18 @@ pub const REGRAFT_REQUIREMENTS: &[Requirement] = &[
 
 #[deny(unused_variables)]
 fn optimize_outputs(
-  OutputCoreArgs {
-    output_all,
-    newick_annotations,
-    branch_length_digits,
-    output_tree_nwk,
-    output_tree_nexus,
-    output_tree_auspice,
-    output_tree_mat_pb,
-    output_tree_mat_json,
-    output_tree_graph_json,
-    output_tree_dot,
-  }: OutputCoreArgs,
+  output: OutputCoreArgs,
   OptimizeOutputSelectionArgs { output_selection }: OptimizeOutputSelectionArgs,
   alignment_count: usize,
   output_node_data: Option<PathBuf>,
   GtrOutputArgs { output_model }: GtrOutputArgs,
   output_tracelog: Option<PathBuf>,
 ) -> OutputRequest {
-  OutputRequest {
-    command: CommandKind::Optimize,
-    alignment_count,
-    settings: OutputSettings::default(),
-    output_all,
-    newick_annotations,
-    branch_length_digits,
-    selection: selected_outputs(&output_selection),
-    tree_paths: TreeOutputPaths {
-      nwk: output_tree_nwk,
-      nexus: output_tree_nexus,
-      divergence_nwk: None,
-      divergence_nexus: None,
-      auspice: output_tree_auspice,
-      mat_pb: output_tree_mat_pb,
-      mat_json: output_tree_mat_json,
-      graph_json: output_tree_graph_json,
-      dot: output_tree_dot,
-    },
-    file_paths: vec![
+  OutputRequest::new(CommandKind::Optimize, output, selected_outputs(&output_selection), alignment_count, vec![
       (OutputSelection::NodeData, output_node_data),
       (OutputSelection::Model, output_model),
       (OutputSelection::Tracelog, output_tracelog),
-    ],
-  }
+    ])
 }
 
 #[deny(unused_variables)]
