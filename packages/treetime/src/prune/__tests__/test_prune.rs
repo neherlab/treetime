@@ -20,7 +20,6 @@ pub(super) mod tests {
   use treetime_graph::scope::Inheritance;
 
   use treetime_graph::graph::Graph;
-  use treetime_graph::node_names::NodeNames;
 
   use treetime_graph::schedule::GraphSchedule;
   use treetime_io::nwk::{NwkNodeComments, NwkWriteOptions, nwk_read, nwk_write_str};
