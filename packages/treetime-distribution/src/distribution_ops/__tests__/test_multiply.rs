@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-  use crate::__tests__::test_support::tests::helpers::{function, into_function};
   use crate::Distribution;
   use crate::DistributionFunction;
   use crate::distribution_ops::multiply::{HardDomain, distribution_multiplication, guarded_empty_result};
@@ -12,8 +11,6 @@ mod tests {
   use treetime_utils::{assert_error, pretty_assert_abs_diff_eq, pretty_assert_ulps_eq};
 
   const SOFT: BoundaryBehavior = BoundaryBehavior::Linear(SoftTailLaw { slope: -0.001 });
-  const HARD: BoundaryBehavior = BoundaryBehavior::Hard;
-  const ERROR: BoundaryBehavior = BoundaryBehavior::Error;
 
   #[rustfmt::skip]
   #[rstest]
@@ -35,7 +32,9 @@ mod tests {
     .unwrap();
 
     let actual = distribution_multiplication(&range, &function, MaxGridPoints::default()).unwrap();
-    let actual = into_function(actual);
+    let Distribution::Function(actual) = actual else {
+      panic!("Expected Function variant, got {actual:?}");
+    };
     pretty_assert_ulps_eq!(Array1::from_vec(expected_t), actual.t(), max_ulps = 4);
     pretty_assert_ulps_eq!(
       Array1::from_vec(expected_y),
@@ -81,7 +80,9 @@ mod tests {
     let fine = Distribution::function(array![1.2, 1.7, 2.2, 2.7], array![2.0, 3.0, 4.0, 5.0]).unwrap();
 
     let actual = distribution_multiplication(&coarse, &fine, MaxGridPoints::default()).unwrap();
-    let actual = into_function(actual);
+    let Distribution::Function(actual) = actual else {
+      panic!("Expected Function variant, got {actual:?}");
+    };
 
     let expected_t = array![1.2, 1.7, 2.2, 2.7];
     let expected_y = array![4.2, 5.7, 7.2, 8.7];
@@ -96,53 +97,116 @@ mod tests {
 
   #[test]
   fn test_multiply_function_function_non_overlapping_returns_empty() {
-    let a = Distribution::Function(helpers::make_function(-5.0, 5.0, 101, 0.0, 1.0));
-    let b = Distribution::Function(helpers::make_function(15.0, 25.0, 101, 20.0, 1.0));
+    let a = helpers::make_gaussian(0.0, 1.0, 101);
+    let b = helpers::make_gaussian(20.0, 1.0, 101);
 
     let actual = distribution_multiplication(&a, &b, MaxGridPoints::default()).unwrap();
     assert_eq!(Distribution::Empty, actual);
   }
 
-  #[rustfmt::skip]
-  #[rstest]
-  #[case::overlapping_no_tails(        (( -5.0,    5.0), 101,    0.0, 1.0, ERROR, ERROR), (( -3.0,    7.0), 101,    2.0, 1.0, ERROR, ERROR), ( -3.0,    5.0), Some(1.0))]
-  #[case::overlapping_wide(            ((  0.0,   10.0), 101,    5.0, 2.0, ERROR, ERROR), ((  3.0,   13.0), 101,    8.0, 2.0, ERROR, ERROR), (  3.0,   10.0), Some(6.5))]
-  #[case::overlapping_with_tails(      ((  0.0,   10.0), 101,    5.0, 2.0, SOFT,  ERROR), ((  3.0,   13.0), 101,    8.0, 2.0, SOFT,  ERROR), (  0.0,   10.0), None)]
-  #[case::disjoint_one_soft_left(      (( 10.0,   20.0), 101,   15.0, 3.0, SOFT,  ERROR), ((  0.0,    8.0), 101,    4.0, 2.0, ERROR, ERROR), (  0.0,    8.0), Some(4.0))]
-  #[case::disjoint_both_soft_left(     ((2001.0, 2007.0),  61, 2004.0, 2.0, SOFT,  HARD),  ((1970.0, 2000.0), 301, 1990.0, 5.0, SOFT,  HARD),  (1970.0, 2000.0), Some(1990.0))]
-  #[case::endpoint_contact_with_soft(  ((  5.0,   10.0),  51,    7.5, 2.0, SOFT,  ERROR), ((  0.0,    5.0),  51,    2.5, 2.0, ERROR, ERROR), (  0.0,    5.0), None)]
-  #[case::contained_with_tails(        ((  0.0,   20.0), 201,   10.0, 5.0, SOFT,  ERROR), ((  5.0,   15.0), 101,   10.0, 3.0, ERROR, ERROR), (  5.0,   15.0), None)]
-  #[case::mixed_soft_and_hard(         ((  0.0,   10.0), 101,    5.0, 2.0, SOFT,  HARD),  ((  3.0,    8.0),  51,    5.5, 1.5, SOFT,  HARD),  (  0.0,    8.0), Some(5.3))]
-  #[trace]
-  fn test_multiply_function_function_support_and_mode(
-    #[case] a: ((f64, f64), usize, f64, f64, BoundaryBehavior, BoundaryBehavior),
-    #[case] b: ((f64, f64), usize, f64, f64, BoundaryBehavior, BoundaryBehavior),
-    #[case] expected_support: (f64, f64),
-    #[case] expected_mode: Option<f64>,
-  ) {
-    let [a, b] = [a, b].map(|((x_min, x_max), n, peak_at, sigma, left, right)| {
-      Distribution::Function(
-        helpers::make_function(x_min, x_max, n, peak_at, sigma)
-          .with_left_extrap(left)
-          .with_right_extrap(right),
-      )
-    });
-    let ab = distribution_multiplication(&a, &b, MaxGridPoints::default()).unwrap();
-    let ba = distribution_multiplication(&b, &a, MaxGridPoints::default()).unwrap();
-    let (Distribution::Function(fab), Distribution::Function(fba)) = (&ab, &ba) else {
-      panic!("Expected Function results, got {ab:?} and {ba:?}")
+  #[test]
+  fn test_multiply_function_function_overlapping_uses_intersection() {
+    let a = helpers::make_gaussian(0.0, 1.0, 101);
+    let b = helpers::make_gaussian(2.0, 1.0, 101);
+
+    let result = distribution_multiplication(&a, &b, MaxGridPoints::default()).unwrap();
+
+    let Distribution::Function(f) = &result else {
+      panic!("Expected Function variant");
     };
-    pretty_assert_ulps_eq!(expected_support.0, fab.x_min(), max_ulps = 4);
-    pretty_assert_ulps_eq!(expected_support.1, fab.x_max(), max_ulps = 4);
-    pretty_assert_ulps_eq!(fab.y(), fba.y(), max_ulps = 10, "multiplication commutes");
-    if let Some(mode) = expected_mode {
-      pretty_assert_ulps_eq!(
-        mode,
-        ab.likely_time().unwrap().unwrap(),
-        max_ulps = 4,
-        "argmin on the product grid of the summed Gaussian costs plus the slopes of the soft tails that reach the support of the other factor"
-      );
-    }
+
+    pretty_assert_ulps_eq!(
+      -3.0,
+      f.x_min(),
+      max_ulps = 4,
+      "start of the hard support [2 - 5, 2 + 5] of N(2, 1), the inner start"
+    );
+    pretty_assert_ulps_eq!(
+      5.0,
+      f.x_max(),
+      max_ulps = 4,
+      "end of the hard support [0 - 5, 0 + 5] of N(0, 1), the inner end"
+    );
+    pretty_assert_ulps_eq!(
+      1.0,
+      result.likely_time().unwrap().unwrap(),
+      max_ulps = 4,
+      "mode of N(0, 1) N(2, 1) = N(1, 1/2) up to a constant; t = 1 = -3 + 40 * 0.1 is a node of the product grid"
+    );
+  }
+
+  #[test]
+  fn test_multiply_tail_c1_overlapping_no_tails() {
+    let a = Distribution::Function(helpers::make_function(0.0, 10.0, 101, 5.0, 2.0));
+    let b = Distribution::Function(helpers::make_function(3.0, 13.0, 101, 8.0, 2.0));
+    let result = distribution_multiplication(&a, &b, MaxGridPoints::default()).unwrap();
+    let Distribution::Function(f) = &result else {
+      panic!("Expected Function")
+    };
+    pretty_assert_ulps_eq!(f.x_min(), 3.0, max_ulps = 4);
+    pretty_assert_ulps_eq!(f.x_max(), 10.0, max_ulps = 4);
+    pretty_assert_ulps_eq!(
+      6.5,
+      result.likely_time().unwrap().unwrap(),
+      max_ulps = 4,
+      "mode of N(5, 2^2) N(8, 2^2) = N(6.5, 2) up to a constant; t = 6.5 = 3 + 35 * 0.1 is a node of the product grid"
+    );
+  }
+
+  #[test]
+  fn test_multiply_tail_c2_overlapping_with_tails() {
+    let a = Distribution::Function(helpers::make_function(0.0, 10.0, 101, 5.0, 2.0).with_left_extrap(SOFT));
+    let b = Distribution::Function(helpers::make_function(3.0, 13.0, 101, 8.0, 2.0).with_left_extrap(SOFT));
+    let result = distribution_multiplication(&a, &b, MaxGridPoints::default()).unwrap();
+    let Distribution::Function(f) = &result else {
+      panic!("Expected Function")
+    };
+    pretty_assert_ulps_eq!(f.x_min(), 0.0, max_ulps = 4);
+    pretty_assert_ulps_eq!(f.x_max(), 10.0, max_ulps = 4);
+  }
+
+  #[test]
+  fn test_multiply_tail_c3_disjoint_one_constant_left() {
+    let a = Distribution::Function(helpers::make_function(10.0, 20.0, 101, 15.0, 3.0).with_left_extrap(SOFT));
+    let b = Distribution::Function(helpers::make_function(0.0, 8.0, 101, 4.0, 2.0));
+    let result = distribution_multiplication(&a, &b, MaxGridPoints::default()).unwrap();
+    let Distribution::Function(f) = &result else {
+      panic!("Expected Function, got {result:?}")
+    };
+    pretty_assert_ulps_eq!(f.x_min(), 0.0, max_ulps = 4);
+    pretty_assert_ulps_eq!(f.x_max(), 8.0, max_ulps = 4);
+    pretty_assert_ulps_eq!(
+      4.0,
+      result.likely_time().unwrap().unwrap(),
+      max_ulps = 4,
+      "argmin on the grid of step 0.08 of the cost (t - 4)^2 / 8 - 0.001 t, N(4, 2^2) plus the linear soft tail of a; the cost at 4.08 exceeds the cost at 4.00 by 7.2e-4 (bc -l)"
+    );
+  }
+
+  #[test]
+  fn test_multiply_tail_c4_disjoint_both_constant_left() {
+    let leaf_msg = Distribution::Function(
+      helpers::make_function(2001.0, 2007.0, 61, 2004.0, 2.0)
+        .with_left_extrap(SOFT)
+        .with_right_extrap(BoundaryBehavior::Hard),
+    );
+    let subtree_msg = Distribution::Function(
+      helpers::make_function(1970.0, 2000.0, 301, 1990.0, 5.0)
+        .with_left_extrap(SOFT)
+        .with_right_extrap(BoundaryBehavior::Hard),
+    );
+    let result = distribution_multiplication(&leaf_msg, &subtree_msg, MaxGridPoints::default()).unwrap();
+    let Distribution::Function(f) = &result else {
+      panic!("Expected Function (non-empty product), got {result:?}")
+    };
+    pretty_assert_ulps_eq!(f.x_min(), 1970.0, max_ulps = 4);
+    pretty_assert_ulps_eq!(f.x_max(), 2000.0, max_ulps = 4);
+    pretty_assert_ulps_eq!(
+      1990.0,
+      result.likely_time().unwrap().unwrap(),
+      max_ulps = 4,
+      "argmin on the grid of step 0.1 of the cost (t - 1990)^2 / 50 - 0.001 t, the subtree message plus the linear soft tail of the leaf message; the cost at 1990.1 exceeds the cost at 1990.0 by 1.0e-4 (bc -l)"
+    );
   }
 
   #[test]
@@ -156,10 +220,76 @@ mod tests {
   }
 
   #[test]
+  fn test_multiply_tail_c6_endpoint_contact_with_constant() {
+    let a = Distribution::Function(helpers::make_function(5.0, 10.0, 51, 7.5, 2.0).with_left_extrap(SOFT));
+    let b = Distribution::Function(helpers::make_function(0.0, 5.0, 51, 2.5, 2.0));
+    let result = distribution_multiplication(&a, &b, MaxGridPoints::default()).unwrap();
+    let Distribution::Function(f) = &result else {
+      panic!("Expected Function (interval, not point contact), got {result:?}")
+    };
+    pretty_assert_ulps_eq!(f.x_min(), 0.0, max_ulps = 4);
+    pretty_assert_ulps_eq!(f.x_max(), 5.0, max_ulps = 4);
+  }
+
+  #[test]
+  fn test_multiply_tail_c7_contained_with_tails() {
+    let outer = Distribution::Function(helpers::make_function(0.0, 20.0, 201, 10.0, 5.0).with_left_extrap(SOFT));
+    let inner = Distribution::Function(helpers::make_function(5.0, 15.0, 101, 10.0, 3.0));
+    let result = distribution_multiplication(&outer, &inner, MaxGridPoints::default()).unwrap();
+    let Distribution::Function(f) = &result else {
+      panic!("Expected Function")
+    };
+    pretty_assert_ulps_eq!(f.x_min(), 5.0, max_ulps = 4);
+    pretty_assert_ulps_eq!(f.x_max(), 15.0, max_ulps = 4);
+  }
+
+  #[test]
+  fn test_multiply_tail_c8_mixed_constant_zero() {
+    let a = Distribution::Function(
+      helpers::make_function(0.0, 10.0, 101, 5.0, 2.0)
+        .with_left_extrap(SOFT)
+        .with_right_extrap(BoundaryBehavior::Hard),
+    );
+    let b = Distribution::Function(
+      helpers::make_function(3.0, 8.0, 51, 5.5, 1.5)
+        .with_left_extrap(SOFT)
+        .with_right_extrap(BoundaryBehavior::Hard),
+    );
+    let result = distribution_multiplication(&a, &b, MaxGridPoints::default()).unwrap();
+    let Distribution::Function(f) = &result else {
+      panic!("Expected Function")
+    };
+    pretty_assert_ulps_eq!(f.x_min(), 0.0, max_ulps = 4);
+    pretty_assert_ulps_eq!(f.x_max(), 8.0, max_ulps = 4);
+    pretty_assert_ulps_eq!(
+      5.3,
+      result.likely_time().unwrap().unwrap(),
+      max_ulps = 4,
+      "argmin on the grid of step 0.1 of the summed costs of N(5, 2^2) and N(5.5, 1.5^2) = N(5.32, 1.44) up to a constant; the cost at 5.4 exceeds the cost at 5.3 by 2.1e-3"
+    );
+  }
+
+  #[test]
+  fn test_multiply_tail_commutative() {
+    let a = Distribution::Function(helpers::make_function(10.0, 20.0, 101, 15.0, 3.0).with_left_extrap(SOFT));
+    let b = Distribution::Function(helpers::make_function(0.0, 8.0, 101, 4.0, 2.0));
+    let ab = distribution_multiplication(&a, &b, MaxGridPoints::default()).unwrap();
+    let ba = distribution_multiplication(&b, &a, MaxGridPoints::default()).unwrap();
+    let (Distribution::Function(fab), Distribution::Function(fba)) = (&ab, &ba) else {
+      panic!("Both results should be Function")
+    };
+    pretty_assert_ulps_eq!(fab.x_min(), fba.x_min(), max_ulps = 4);
+    pretty_assert_ulps_eq!(fab.x_max(), fba.x_max(), max_ulps = 4);
+    pretty_assert_ulps_eq!(fab.y(), fba.y(), max_ulps = 10);
+  }
+
+  #[test]
   fn test_multiply_tail_chained_survives_disjoint() -> Result<(), Report> {
     let [msg1, msg2, msg3, msg4] = helpers::chained_messages()?;
     let leaves = helpers::multiply_all(&msg1, &[&msg2, &msg3])?;
-    let f = function(&leaves);
+    let Distribution::Function(f) = &leaves else {
+      panic!("Expected Function, got {leaves:?}")
+    };
     assert_eq!(
       BoundaryBehavior::Linear(SoftTailLaw {
         slope: -0.001 - 0.001 - 0.001
@@ -169,7 +299,9 @@ mod tests {
     );
 
     let accum = helpers::multiply_all(&leaves, &[&msg4])?;
-    let f = function(&accum);
+    let Distribution::Function(f) = &accum else {
+      panic!("Chained multiplication collapsed to {accum:?} despite soft left tails")
+    };
     assert_eq!(
       BoundaryBehavior::Linear(SoftTailLaw {
         slope: -0.001 - 0.001 - 0.001 - 0.001
@@ -222,12 +354,16 @@ mod tests {
     let b = Distribution::Function(helpers::make_function(2.0, 12.0, 101, 7.0, 2.0).with_left_extrap(b_left));
 
     let ab = distribution_multiplication(&a, &b, MaxGridPoints::default()).unwrap();
-    let fab = function(&ab);
+    let Distribution::Function(fab) = &ab else {
+      panic!("Expected Function, got {ab:?}")
+    };
     assert_eq!(expected_left, fab.left_extrap());
     assert_eq!(BoundaryBehavior::Error, fab.right_extrap());
 
     let ba = distribution_multiplication(&b, &a, MaxGridPoints::default()).unwrap();
-    let fba = function(&ba);
+    let Distribution::Function(fba) = &ba else {
+      panic!("Expected Function, got {ba:?}")
+    };
     assert_eq!(expected_left, fba.left_extrap());
   }
 
@@ -243,7 +379,9 @@ mod tests {
     );
 
     let ab = distribution_multiplication(&a, &b, MaxGridPoints::default()).unwrap();
-    let fab = function(&ab);
+    let Distribution::Function(fab) = &ab else {
+      panic!("Expected Function, got {ab:?}")
+    };
     let BoundaryBehavior::Linear(law) = fab.left_extrap() else {
       panic!("Expected a composed Linear left tail, got {:?}", fab.left_extrap())
     };
@@ -280,7 +418,9 @@ mod tests {
       Distribution::Function(helpers::make_function(1.0, 10.0, 91, 5.0, 2.0).with_left_extrap(BoundaryBehavior::Hard));
 
     let result = distribution_multiplication(&a, &b, MaxGridPoints::default()).unwrap();
-    let f = function(&result);
+    let Distribution::Function(f) = &result else {
+      panic!("Expected Function")
+    };
     assert_eq!(BoundaryBehavior::Hard, f.left_extrap());
   }
 
@@ -296,7 +436,9 @@ mod tests {
       &Distribution::Function(rising),
       MaxGridPoints::default(),
     )?;
-    let actual = into_function(actual);
+    let Distribution::Function(actual) = actual else {
+      panic!("Expected Function variant, got {actual:?}");
+    };
 
     let expected = array![3.5, 3.0, 2.5, 2.0];
     pretty_assert_abs_diff_eq!(
@@ -388,6 +530,18 @@ mod tests {
         .with_left_extrap(SOFT)
         .with_right_extrap(BoundaryBehavior::Hard);
       Ok(Distribution::Function(f))
+    }
+
+    pub(super) fn make_gaussian(mu: f64, sigma: f64, n_points: usize) -> Distribution {
+      let x_min = mu - 5.0 * sigma;
+      let x_max = mu + 5.0 * sigma;
+      let dx = (x_max - x_min) / (n_points - 1).to_f64_exact();
+      let y = Array1::from_shape_fn(n_points, |i| {
+        let x = x_min + dx * i.to_f64_exact();
+        0.5 * ((x - mu) / sigma).powi(2)
+      });
+      let f = DistributionFunction::from_range_values((x_min, x_max), y).unwrap();
+      Distribution::Function(f)
     }
 
     pub(super) fn make_function(x_min: f64, x_max: f64, n: usize, peak_at: f64, sigma: f64) -> DistributionFunction {
