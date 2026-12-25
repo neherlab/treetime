@@ -20,7 +20,7 @@ use crate::commands::shared::method_anc::{
 };
 use crate::commands::shared::model::{GtrModelNameCli, ModelArgs, resolve_model};
 use crate::commands::shared::output_args::{
-  AncestralOutputSelectionArgs, OutputCoreArgs, OutputRequest, TreeOutputPaths, selected_outputs,
+  AncestralOutputSelectionArgs, OutputCoreArgs, OutputRequest, selected_outputs,
 };
 use crate::commands::shared::partition::{PartitionItem, partition_items};
 use crate::commands::shared::reconstructed_fasta::ReconstructedFastaOutputArgs;
@@ -39,7 +39,6 @@ use crate::commands::shared::value_names::value_name_from_hint;
 use crate::commands::shared::zero_based::ZeroBasedArgs;
 use app_output::ambiguity_outputs::AmbiguityOutputs;
 use app_output::command_outputs::CommandKind;
-use app_output::output_conditions::OutputSettings;
 use app_output::output_plan::{OutputSelection, ResolvedOutputs};
 #[cfg(feature = "clap")]
 use clap::ValueHint;
@@ -286,18 +285,7 @@ impl TryFrom<TreetimeAncestralArgsRaw> for TreetimeAncestralArgs {
 
 #[deny(unused_variables)]
 fn ancestral_outputs(
-  OutputCoreArgs {
-    output_all,
-    newick_annotations,
-    branch_length_digits,
-    output_tree_nwk,
-    output_tree_nexus,
-    output_tree_auspice,
-    output_tree_mat_pb,
-    output_tree_mat_json,
-    output_tree_graph_json,
-    output_tree_dot,
-  }: OutputCoreArgs,
+  output: OutputCoreArgs,
   AncestralOutputSelectionArgs { output_selection }: AncestralOutputSelectionArgs,
   alignment_count: usize,
   output_node_data: Option<PathBuf>,
@@ -305,32 +293,12 @@ fn ancestral_outputs(
   ReconstructedFastaOutputArgs { output_sequences }: ReconstructedFastaOutputArgs,
   output_translations: Option<PathBuf>,
 ) -> OutputRequest {
-  OutputRequest {
-    command: CommandKind::Ancestral,
-    alignment_count,
-    settings: OutputSettings::default(),
-    output_all,
-    newick_annotations,
-    branch_length_digits,
-    selection: selected_outputs(&output_selection),
-    tree_paths: TreeOutputPaths {
-      nwk: output_tree_nwk,
-      nexus: output_tree_nexus,
-      divergence_nwk: None,
-      divergence_nexus: None,
-      auspice: output_tree_auspice,
-      mat_pb: output_tree_mat_pb,
-      mat_json: output_tree_mat_json,
-      graph_json: output_tree_graph_json,
-      dot: output_tree_dot,
-    },
-    file_paths: vec![
+  OutputRequest::new(CommandKind::Ancestral, output, selected_outputs(&output_selection), alignment_count, vec![
       (OutputSelection::NodeData, output_node_data),
       (OutputSelection::Model, output_model),
       (OutputSelection::Sequences, output_sequences),
       (OutputSelection::Translations, output_translations),
-    ],
-  }
+    ])
 }
 
 #[deny(unused_variables)]
