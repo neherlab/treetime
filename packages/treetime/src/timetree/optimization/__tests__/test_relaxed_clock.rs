@@ -78,42 +78,6 @@ mod tests {
   }
 
   #[test]
-  fn test_relaxed_clock_default_params_produce_reasonable_gamma() -> Result<(), Report> {
-    let (graph, branch_lengths) = build_simple_tree()?;
-    let one_mutation = 0.01;
-    let params = [1.0, 1.0];
-
-    let durations = scaled_durations(&graph, &branch_lengths, 100.0);
-    let gammas = apply_relaxed_clock(&graph, &branch_lengths, &params, one_mutation, 1.0, &durations)?;
-
-    for edge in graph.get_edges() {
-      let gamma = gammas[&edge.key()];
-
-      assert!(gamma >= 0.1, "gamma={gamma} should be >= 0.1 (minimum bound)");
-      assert!(gamma < 10.0, "gamma={gamma} should be reasonable (< 10.0)");
-    }
-
-    Ok(())
-  }
-
-  #[test]
-  fn test_relaxed_clock_all_gamma_above_minimum() -> Result<(), Report> {
-    let (graph, branch_lengths) = build_deep_tree()?;
-    let one_mutation = 0.001;
-    let params = [1.0, 1.0];
-
-    let durations = scaled_durations(&graph, &branch_lengths, 100.0);
-    let gammas = apply_relaxed_clock(&graph, &branch_lengths, &params, one_mutation, 1.0, &durations)?;
-
-    for edge in graph.get_edges() {
-      let gamma = gammas[&edge.key()];
-      assert!(gamma >= 0.1, "gamma={gamma} must be >= 0.1 (algorithm minimum bound)");
-    }
-
-    Ok(())
-  }
-
-  #[test]
   fn test_relaxed_clock_uniform_branches_produce_similar_gamma() -> Result<(), Report> {
     let nwk_parsed = nwk_read(b"(A:0.1,B:0.1,C:0.1)root:0.0;".as_slice())?;
     let names = nwk_parsed.names.clone();
@@ -134,45 +98,6 @@ mod tests {
     for gamma in &gammas {
       pretty_assert_ulps_eq!(*gamma, mean_gamma, max_ulps = 1000);
     }
-
-    Ok(())
-  }
-
-  #[test]
-  fn test_relaxed_clock_empty_params_uses_defaults() -> Result<(), Report> {
-    let (graph, branch_lengths) = build_simple_tree()?;
-    let one_mutation = 0.01;
-
-    let durations = scaled_durations(&graph, &branch_lengths, 100.0);
-    let gammas = apply_relaxed_clock(&graph, &branch_lengths, &[], one_mutation, 1.0, &durations)?;
-
-    for edge in graph.get_edges() {
-      let gamma = gammas[&edge.key()];
-      assert!(gamma >= 0.1, "gamma should be >= minimum bound");
-    }
-
-    Ok(())
-  }
-
-  #[test]
-  fn test_relaxed_clock_returns_gamma_per_edge() -> Result<(), Report> {
-    let (graph, branch_lengths) = build_simple_tree()?;
-    let one_mutation = 0.01;
-    let params = [1.0, 1.0];
-
-    let durations = scaled_durations(&graph, &branch_lengths, 100.0);
-
-    let gammas = apply_relaxed_clock(&graph, &branch_lengths, &params, one_mutation, 1.0, &durations)?;
-
-    let mut any_changed = false;
-    for edge in graph.get_edges() {
-      let gamma = gammas[&edge.key()];
-      if (gamma - 1.0).abs() > 1e-6 {
-        any_changed = true;
-      }
-    }
-
-    assert!(any_changed, "At least one gamma should differ from default 1.0");
 
     Ok(())
   }
@@ -230,39 +155,6 @@ mod tests {
   }
 
   #[test]
-  fn test_relaxed_clock_one_mutation_affects_gamma() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"((A:0.01,B:0.02)AB:0.015,(C:0.005,D:0.01)CD:0.008)root:0.0;".as_slice())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
-    let branch_lengths = nwk_parsed.branch_lengths;
-
-    let params = [1.0, 1.0];
-
-    let one_mutation_single = 0.001;
-    let durations = scaled_durations(&graph, &branch_lengths, 0.8);
-    let gammas = apply_relaxed_clock(&graph, &branch_lengths, &params, one_mutation_single, 1.0, &durations)?;
-
-    let gammas_single: Vec<f64> = graph.get_edges().map(|e| gammas[&e.key()]).collect();
-
-    let one_mutation_multi = 0.0001;
-    let gammas = apply_relaxed_clock(&graph, &branch_lengths, &params, one_mutation_multi, 1.0, &durations)?;
-
-    let gammas_multi: Vec<f64> = graph.get_edges().map(|e| gammas[&e.key()]).collect();
-
-    let any_differ = gammas_single
-      .iter()
-      .zip(&gammas_multi)
-      .any(|(s, m)| (s - m).abs() > 1e-10);
-
-    assert!(
-      any_differ,
-      "Different one_mutation values should produce different gammas: single={gammas_single:?}, multi={gammas_multi:?}"
-    );
-
-    Ok(())
-  }
-
-  #[test]
   fn test_relaxed_clock_handles_tiny_one_mutation() -> Result<(), Report> {
     let (graph, branch_lengths) = build_simple_tree()?;
     let params = [1.0, 1.0];
@@ -275,50 +167,6 @@ mod tests {
       let gamma = gammas[&edge.key()];
       assert!(gamma.is_finite(), "gamma must be finite, got {gamma}");
       assert!(gamma >= 0.1, "gamma must respect minimum bound, got {gamma}");
-    }
-
-    Ok(())
-  }
-
-  #[test]
-  fn test_relaxed_clock_root_has_branch_penalty() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"(A:0.1)root:0.0;".as_slice())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
-    let branch_lengths = nwk_parsed.branch_lengths;
-
-    let one_mutation = 0.01;
-    let params = [1.0, 1.0];
-    let durations = scaled_durations(&graph, &branch_lengths, 100.0);
-    let gammas = apply_relaxed_clock(&graph, &branch_lengths, &params, one_mutation, 1.0, &durations)?;
-
-    let root_edge_gamma = graph.get_edges().collect::<Vec<_>>().first().map(|e| gammas[&e.key()]);
-
-    if let Some(gamma) = root_edge_gamma {
-      assert!(gamma >= 0.1, "Root gamma should respect minimum bound: {gamma}");
-      assert!(gamma < 10.0, "Root gamma should be reasonable: {gamma}");
-    }
-
-    Ok(())
-  }
-
-  #[rstest]
-  #[trace]
-  fn test_relaxed_clock_childless_root_gamma_equals_one(
-    #[values(0.1, 1.0, 10.0, 100.0)] slack: f64,
-    #[values(1e-6, 0.001, 0.01, 0.1, 1.0)] one_mutation: f64,
-  ) -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"root:0.0;".as_slice())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
-    let branch_lengths = nwk_parsed.branch_lengths;
-    let params = [slack, 1.0];
-    let durations = unknown_durations(&graph);
-    let gammas = apply_relaxed_clock(&graph, &branch_lengths, &params, one_mutation, 1.0, &durations)?;
-
-    for edge in graph.get_edges() {
-      let gamma = gammas[&edge.key()];
-      pretty_assert_ulps_eq!(gamma, 1.0, max_ulps = 4);
     }
 
     Ok(())

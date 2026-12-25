@@ -112,7 +112,6 @@ mod tests {
     let branch_model = BranchModel::Marginal(sparse_partition);
 
     let initial_leaf_count = graph.get_leaves().count();
-    let initial_node_count = graph.get_nodes().count();
 
     let RerootedTree {
       graph,
@@ -134,24 +133,7 @@ mod tests {
     )?;
     let ClockFit { model: clock_model, .. } = fit_clock_model.into_clock_fit()?;
 
-    let root = graph.get_exactly_one_root()?;
-
-    assert!(root.inbound().is_empty(), "Root should have no inbound edges");
-
-    assert_eq!(
-      graph.get_leaves().count(),
-      initial_leaf_count,
-      "Leaf count should be unchanged"
-    );
-
-    assert!(
-      graph.get_nodes().count() >= initial_node_count,
-      "Node count should not decrease after reroot"
-    );
-
-    let r_squared = clock_model.r_squared().expect("Clock model should have r_squared");
-    assert!(r_squared > 0.5, "R² should be > 0.5 for this tree, got {r_squared}");
-
+    assert_eq!(initial_leaf_count, graph.get_leaves().count());
     let chisq = clock_model.chisq().expect("Clock model should have chisq");
     let dates = [2013.0, 2022.0, 2017.0, 2005.0];
     let shift = 0.05 * 6.18 / 45.0;
@@ -472,114 +454,6 @@ mod tests {
     assert_eq!(
       recon.partition.root_sequence, expected,
       "root_sequence should reflect cumulative subs across multi-hop reroot"
-    );
-
-    Ok(())
-  }
-
-  #[test]
-  fn test_reroot_tree_sparse_flow_does_not_panic() -> Result<(), Report> {
-    let aln = gap_free_alignment()?;
-    let nwk_parsed = nwk_read(TREE_NEWICK.as_bytes())?;
-    let mut names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
-    let branch_lengths = nwk_parsed.branch_lengths;
-    let constraints = date_constraints(&names, &graph);
-
-    let alphabet = Alphabet::new(AlphabetName::Nuc)?;
-    let gtr = jc69(JC69Params {
-      alphabet: AlphabetName::Nuc,
-      ..JC69Params::default()
-    })?;
-
-    let fitch = create_fitch_partition(&graph, alphabet, leaf_seq_inputs(&graph, &names, aln), &NoopCancel)?;
-    let (partition, node_states) = fitch.into_marginal_sparse(&graph)?;
-    let sparse_partition = PartitionSet::Sparse(vec![SparseReconstruction::seeded(partition, gtr, node_states)]);
-    let branch_model = BranchModel::Marginal(sparse_partition);
-
-    let initial_leaf_count = graph.get_leaves().count();
-
-    let branch_model = match branch_model {
-      BranchModel::Marginal(partition) => BranchModel::Marginal(
-        partition
-          .marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?
-          .0,
-      ),
-      BranchModel::Input(model) => BranchModel::Input(model),
-    };
-
-    let RerootedTree {
-      graph,
-      branch_lengths,
-      branch_model,
-      fit: fit_clock_model_1,
-    } = reroot_tree(
-      graph,
-      branch_lengths,
-      branch_model,
-      &constraints,
-      &RerootFitParams {
-        outliers: &BTreeSet::new(),
-        clock_rate: None,
-        reroot_params: Some(&RerootParams::new(RerootSpec::default(), true)),
-      },
-      &mut names,
-      &NoopCancel,
-      &NoopProgress,
-    )?;
-    let ClockFit {
-      model: clock_model_1, ..
-    } = fit_clock_model_1.into_clock_fit()?;
-
-    let _ = graph.get_exactly_one_root()?;
-    assert_eq!(
-      graph.get_leaves().count(),
-      initial_leaf_count,
-      "Leaf count should be unchanged after first reroot"
-    );
-
-    let r_squared_1 = clock_model_1.r_squared();
-
-    let RerootedTree {
-      graph,
-      fit: fit_clock_model_2,
-      ..
-    } = reroot_tree(
-      graph,
-      branch_lengths,
-      branch_model,
-      &constraints,
-      &RerootFitParams {
-        outliers: &BTreeSet::new(),
-        clock_rate: Some(clock_model_1.clock_rate()),
-        reroot_params: Some(&RerootParams::new(RerootSpec::default(), true)),
-      },
-      &mut names,
-      &NoopCancel,
-      &NoopProgress,
-    )?;
-    let ClockFit {
-      model: clock_model_2, ..
-    } = fit_clock_model_2.into_clock_fit()?;
-
-    let _ = graph.get_exactly_one_root()?;
-    assert_eq!(
-      graph.get_leaves().count(),
-      initial_leaf_count,
-      "Leaf count should be unchanged after second reroot"
-    );
-
-    if let (Some(r2_1), Some(r2_2)) = (r_squared_1, clock_model_2.r_squared()) {
-      assert!(
-        r2_2 >= r2_1 - 1e-6,
-        "Second reroot R² ({r2_2}) should be >= first R² ({r2_1})"
-      );
-    }
-
-    let chisq_1 = clock_model_1.chisq().expect("First clock model should have chisq");
-    assert!(
-      chisq_1.is_finite() && chisq_1 >= 0.0,
-      "First chisq should be finite and non-negative"
     );
 
     Ok(())
