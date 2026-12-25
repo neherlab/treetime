@@ -101,10 +101,15 @@ RUN set -euxo pipefail >/dev/null \
 # The build script of the driver clones the branch master of Clippy, which
 # Clippy has renamed to main; cargo dylint clones main from version 6.3.0 on.
 # For the pinned version, git takes the clone from a local copy of Clippy in
-# which master names main.
+# which master names a pinned commit of main. The build script walks the
+# history back from that commit to the commit of each lint toolchain, so the
+# pin must be newer than every lint toolchain, and it fixes the Clippy source
+# of the driver, which a moving main would otherwise change between builds.
 RUN set -euxo pipefail >/dev/null \
+&& clippy_commit="3bfbbc7297b08e9b6e8a1ee323f2d5e60314fc19" \
 && git clone --quiet --bare "https://github.com/rust-lang/rust-clippy" "/opt/rust-clippy.git" \
-&& git -C "/opt/rust-clippy.git" branch "master" "main" \
+&& git -C "/opt/rust-clippy.git" merge-base --is-ancestor "${clippy_commit}" "main" \
+&& git -C "/opt/rust-clippy.git" branch "master" "${clippy_commit}" \
 && git -C "/opt/rust-clippy.git" symbolic-ref "HEAD" "refs/heads/master" \
 && git config --global "url./opt/rust-clippy.git.insteadOf" "https://github.com/rust-lang/rust-clippy"
 
