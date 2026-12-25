@@ -12,7 +12,6 @@ use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::sparse::alignment_indels::sparse_alignment_groups;
 use eyre::Report;
 use log::debug;
-use std::collections::BTreeSet;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::EdgeMap;
@@ -77,7 +76,7 @@ fn resolve_one(
   branch_lengths: &mut EdgeMap<Option<f64>>,
   ledger: &mut MergeLedger,
 ) -> Result<bool, Report> {
-  let preexisting: BTreeSet<GraphNodeKey> = graph.get_nodes().map(|node| node.key()).collect();
+  let first_created = graph.num_nodes();
 
   let mut any_changed = false;
   loop {
@@ -85,7 +84,7 @@ fn resolve_one(
       && merge_single_polytomy(graph, names, sparse, groups, node_key, branch_lengths, ledger)? > 0;
     let hoisted = topology_ops.flip_parent_child
       && try_hoist_reverting_child(graph, names, sparse, groups, node_key, branch_lengths, ledger)?;
-    let retired = retire_created_helpers(graph, sparse, groups, &preexisting, branch_lengths, ledger)?;
+    let retired = retire_created_helpers(graph, sparse, groups, first_created, branch_lengths, ledger)?;
 
     if !(merged || hoisted || retired) {
       break;
@@ -191,7 +190,7 @@ fn retire_created_helpers(
   graph: &mut Graph,
   sparse: &mut [SparseReconstruction],
   groups: &[AlignmentGroup],
-  preexisting: &BTreeSet<GraphNodeKey>,
+  first_created: usize,
   branch_lengths: &mut EdgeMap<Option<f64>>,
   ledger: &mut MergeLedger,
 ) -> Result<bool, Report> {
@@ -199,7 +198,7 @@ fn retire_created_helpers(
   loop {
     let candidate = graph.get_edges().find_map(|edge| {
       let target_key = edge.target();
-      if preexisting.contains(&target_key) {
+      if target_key.as_usize() < first_created {
         return None;
       }
       let target_is_leaf = graph.get_node(target_key).is_some_and(|node| node.is_leaf());
