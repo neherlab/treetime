@@ -117,7 +117,7 @@ Zero-optimal edges are identified after the M-step but before damping (step 4), 
 
 With `--regraft-radius`, the loop runs twice: a regraft phase on the sequence likelihood alone, then a final phase with the indel term and without merges, hoists, or regrafts.
 
-v1 code: `fn run_optimize_loop` [packages/treetime/src/optimize/run_loop.rs#L34-L107](../../../packages/treetime/src/optimize/run_loop.rs#L34-L107), one iteration in `fn optimize_iteration` [packages/treetime/src/optimize/run_loop.rs#L251-L333](../../../packages/treetime/src/optimize/run_loop.rs#L251-L333), stop rules in `fn stop_reason` [packages/treetime/src/optimize/loop_history.rs#L108-L127](../../../packages/treetime/src/optimize/loop_history.rs#L108-L127)
+v1 code: `fn run_optimize_loop` [packages/treetime/src/optimize/run_loop.rs#L34-L107](../../../packages/treetime/src/optimize/run_loop.rs#L34-L107), one iteration in `fn optimize_iteration` [packages/treetime/src/optimize/run_loop.rs#L252-L338](../../../packages/treetime/src/optimize/run_loop.rs#L252-L338), stop rules in `fn stop_reason` [packages/treetime/src/optimize/loop_history.rs#L108-L127](../../../packages/treetime/src/optimize/loop_history.rs#L108-L127)
 
 ### Loop 5: v1 timetree refinement
 

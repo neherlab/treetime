@@ -96,7 +96,7 @@ The `optimize` loop identifies internal edges of length zero after the M-step bu
 
 After the `optimize` loop, and before the `timetree` loop, `fn collapse_short_internal_edges()` applies the criterion of v0: it collapses internal edges shorter than `0.1 / L` whose reconstruction shows no substitution and no indel. `--no-collapse-short-branches` disables both steps.
 
-v1 code: [`packages/treetime/src/optimize/zero_boundary.rs#L40-L55`](../../../packages/treetime/src/optimize/zero_boundary.rs#L40-L55) (detection), [`packages/treetime/src/optimize/run_loop.rs#L453-L523`](../../../packages/treetime/src/optimize/run_loop.rs#L453-L523) (collapse in the loop), [`packages/treetime/src/optimize/topology/collapse.rs#L17-L62`](../../../packages/treetime/src/optimize/topology/collapse.rs#L17-L62) (collapse of short edges)
+v1 code: [`packages/treetime/src/optimize/zero_boundary.rs#L40-L55`](../../../packages/treetime/src/optimize/zero_boundary.rs#L40-L55) (detection), [`packages/treetime/src/optimize/run_loop.rs#L475-L545`](../../../packages/treetime/src/optimize/run_loop.rs#L475-L545) (collapse in the loop), [`packages/treetime/src/optimize/topology/collapse.rs#L17-L62`](../../../packages/treetime/src/optimize/topology/collapse.rs#L17-L62) (collapse of short edges)
 
 ### Comparison
 
