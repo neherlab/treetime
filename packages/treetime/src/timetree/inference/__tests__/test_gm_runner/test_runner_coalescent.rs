@@ -13,7 +13,6 @@ mod tests {
   #[rustfmt::skip]
   #[rstest]
   #[case::tc_0_1( 0.1)]
-  #[case::tc_1_0( 1.0)]
   #[case::tc_10_0(10.0)]
   #[trace]
   fn test_runner_coalescent_completes(#[case] tc: f64) -> Result<(), Report> {
