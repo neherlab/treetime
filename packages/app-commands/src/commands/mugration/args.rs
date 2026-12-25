@@ -4,7 +4,7 @@ use crate::commands::shared::gtr_output::GtrOutputArgs;
 use crate::commands::shared::jobs::JobsArgs;
 use crate::commands::shared::metadata::{MetadataArgs, MetadataIdArgs, MetadataInput};
 use crate::commands::shared::output_args::{
-  MugrationOutputSelectionArgs, OutputCoreArgs, OutputRequest, TreeOutputPaths, selected_outputs,
+  MugrationOutputSelectionArgs, OutputCoreArgs, OutputRequest, selected_outputs,
 };
 use crate::commands::shared::required::missing_required_args;
 use crate::commands::shared::topology_order_args::{TopologyOrder, TopologyOrderArgs};
@@ -141,18 +141,7 @@ impl TryFrom<TreetimeMugrationArgsRaw> for TreetimeMugrationArgs {
 
 #[deny(unused_variables)]
 fn mugration_outputs(
-  OutputCoreArgs {
-    output_all,
-    newick_annotations,
-    branch_length_digits,
-    output_tree_nwk,
-    output_tree_nexus,
-    output_tree_auspice,
-    output_tree_mat_pb,
-    output_tree_mat_json,
-    output_tree_graph_json,
-    output_tree_dot,
-  }: OutputCoreArgs,
+  output: OutputCoreArgs,
   MugrationOutputSelectionArgs { output_selection }: MugrationOutputSelectionArgs,
   confidence: bool,
   output_node_data: Option<PathBuf>,
@@ -160,32 +149,12 @@ fn mugration_outputs(
   output_trait_probabilities: Option<PathBuf>,
   output_traits: Option<PathBuf>,
 ) -> OutputRequest {
-  OutputRequest {
-    command: CommandKind::Mugration,
-    alignment_count: 0,
-    settings: mugration_output_settings(confidence),
-    output_all,
-    newick_annotations,
-    branch_length_digits,
-    selection: selected_outputs(&output_selection),
-    tree_paths: TreeOutputPaths {
-      nwk: output_tree_nwk,
-      nexus: output_tree_nexus,
-      divergence_nwk: None,
-      divergence_nexus: None,
-      auspice: output_tree_auspice,
-      mat_pb: output_tree_mat_pb,
-      mat_json: output_tree_mat_json,
-      graph_json: output_tree_graph_json,
-      dot: output_tree_dot,
-    },
-    file_paths: vec![
+  OutputRequest::new(CommandKind::Mugration, output, selected_outputs(&output_selection), 0, vec![
       (OutputSelection::NodeData, output_node_data),
       (OutputSelection::Model, output_model),
       (OutputSelection::TraitProbabilities, output_trait_probabilities),
       (OutputSelection::Traits, output_traits),
-    ],
-  }
+    ]).with_settings(mugration_output_settings(confidence))
 }
 
 #[deny(unused_variables)]
