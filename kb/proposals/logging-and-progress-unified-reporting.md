@@ -121,3 +121,5 @@ Steps 3 and 4 belong together. A span added without covering the parallel bounda
 
 > [!IMPORTANT]
 > **Investigation required.** A spike wiring one command end to end would settle the routing and filter design before the migration starts. It covers one command, one span at the entry point, the bar layer, the stream layer, and two concurrent runs against the server. It answers whether routing by span field delivers each run to the right client, whether entering the span in `rayon` workers restores the fields, whether per-layer filters keep the bar under `--quiet`, and what a span closing costs on a representative pass. The spike is throwaway code and commits nothing.
+
+[kb/issues/N-core-diagnostics-lack-run-attribution.md](../issues/N-core-diagnostics-lack-run-attribution.md)

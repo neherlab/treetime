@@ -124,3 +124,4 @@ Fit indel length distributions (geometric, Zipf/power-law, multi-exponential) fr
 - [kb/reports/indel-models/1-introduction.md](../reports/indel-models/1-introduction.md) - full catalog of indel modeling approaches
 - [Indel contribution intentional change](../decisions/optimize-indel-contribution-to-likelihood.md) - current Poisson model documentation
 - [Convergence and robustness proposal](optimize-convergence-and-robustness.md) - related optimization proposal
+- [kb/issues/M-optimize-indel-model-ignores-event-length.md](../issues/M-optimize-indel-model-ignores-event-length.md) - the open work item

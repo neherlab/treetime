@@ -74,3 +74,4 @@ Rate order: AC/AG/AT/CG/CT/GT (upper triangle, row-major). The string can be pas
 - [Substitution model serialization formats report](../reports/substitution-model-serialization-formats.md) - format survey
 - [Auto-partitioning report](../reports/auto-partitioning.md) - design recommendation R5
 - [Multi-partition config file proposal](config-file-multi-partition.md) - per-partition model assignment references serialized models
+- [kb/issues/M-gtr-fitted-model-export-limited-to-json.md](../issues/M-gtr-fitted-model-export-limited-to-json.md) - the open work item

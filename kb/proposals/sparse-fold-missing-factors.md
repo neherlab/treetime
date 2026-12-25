@@ -40,3 +40,5 @@ So every spec at the root exists only for its log-likelihood term; none changes 
 
 - The root of the built `mpox/clade-ii/2000` tree combines without enumerating specs that keep no group, and its log-likelihood differs from the exact one by less than the fold accuracy times the number of sites in such specs.
 - Sparse and dense log-likelihoods agree under the existing checks in `test_missing_data.rs` and `test_root_polytomy.rs`.
+
+[kb/issues/N-sparse-missing-patterns-enumerated-before-profile-folding.md](../issues/N-sparse-missing-patterns-enumerated-before-profile-folding.md)
