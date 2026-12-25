@@ -10,7 +10,7 @@ What differs is the **schedule**: which subtrees are proposed, how far the searc
 
 ## What the two searches do
 
-Ours, per round, for every edge of the graph: walk outward from the prune site, scoring every edge within `--regraft-radius` edges in all directions ([kb/algo/sparse-regraft-walk.md](../algo/sparse-regraft-walk.md); the bound is `radius > max_radius` in `descend` and `ascend`, `packages/treetime/src/partition/marginal/sparse/walk.rs#L480` and `#L502`). Within the radius, the walk stops exploring past an edge scoring more than `drop` log units below the best place found so far in that walk (`walk.rs#L605`), with `drop` default 10.0 (`packages/treetime/src/optimize/params.rs#L57`). Candidates are scored at the target edge's midpoint with the pendant length unchanged (`midpoint()`, `walk.rs#L788`); only the best `optimize` = 3 get optimised arms.
+TreeTime selects the subtrees due in each round through `fn propose_moves_where()` and `RegraftMemory::due()` ([packages/treetime/src/partition/marginal/sparse/regraft_round.rs](../../packages/treetime/src/partition/marginal/sparse/regraft_round.rs), [packages/treetime/src/optimize/topology/regraft.rs](../../packages/treetime/src/optimize/topology/regraft.rs)). For each selected subtree, it walks outward from the prune site, scoring candidate edges within `--regraft-radius` edges in all directions ([kb/algo/sparse-regraft-walk.md](../algo/sparse-regraft-walk.md); `fn descend()` and `fn ascend()` in [packages/treetime/src/partition/marginal/sparse/walk.rs](../../packages/treetime/src/partition/marginal/sparse/walk.rs)). Within the radius, the walk stops exploring past an edge scoring more than `drop` log units below the best place found so far in that walk. The default `drop` is 10.0 and `optimize` is 3 ([packages/treetime/src/optimize/params.rs](../../packages/treetime/src/optimize/params.rs)). `fn midpoint()` scores candidates at the target edge's midpoint with the pendant length unchanged; only the best `optimize` candidates get optimised arms.
 
 CMAPLE's, per sweep, for every node marked outdated: walk outward from the prune site with **no topological bound at all**, stopping on `keepTraversing` (`tree/tree.cpp:4044`), which continues while
 
@@ -69,9 +69,9 @@ Every regraft run of the benchmark ended at `--max-iter 10` while still gaining:
 
 The mpox/5,000 gains are not even monotone (1437, 88, 47, 19, 15, 774, 54, 131, 94, 197). CMAPLE runs 2 outer rounds of 1 sweep plus up to 20 sub-rounds each, stopping when a round gains less than `thresh_entire_tree_improvement` = 1.0 (`tree.cpp:1386`). As the sweep above shows, our loop also converges when allowed to: the cap, not the search, was ending these runs.
 
-### We re-propose everything every round
+### The benchmark re-proposed every subtree each round
 
-`propose_moves` iterates every edge of the graph each round (`.../sparse/regraft_round.rs#L12`), filtered only by `prunable()`, which refuses just subtrees under a binary root. The cost does not fall as the search converges:
+The benchmark used a full round: every edge was considered, with `prunable()` excluding subtrees under a binary root. The cost did not fall as the search converged. Current production rounds use the selective schedule described under design D; the full-round `fn propose_moves()` is test-only.
 
 | run | accepted moves | places scored | places per accepted move |
 |---|---|---|---|
@@ -115,7 +115,7 @@ Bound the climb by the **number of candidate edges enclosed**, `K`, rather than 
 
 The beam prunes **continuation**, but only after the node has been scored: the likelihood evaluation is paid to learn that it should have been skipped. An admissible parsimony bound skips whole subtrees without scoring them. Since scoring is 97% of a round, the distinction compounds.
 
-So the descent of B is a parsimony branch-and-bound, as `place_exhaustive` already is, and likelihood scores only the survivors, with the beam applied among them where it compares like with like. The parsimony filter already exists over the optimize graph (`parsimony_targets`, `walk.rs#L189`); it is currently fenced inside `max_radius`.
+So the descent of B is a parsimony branch-and-bound, as `place_exhaustive` already is, and likelihood scores only the survivors, with the beam applied among them where it compares like with like. The parsimony filter already exists over the optimize graph (`fn parsimony_targets()` in [packages/treetime/src/partition/marginal/sparse/walk/parsimony.rs](../../packages/treetime/src/partition/marginal/sparse/walk/parsimony.rs)); it is currently fenced inside `max_radius`.
 
 Estimated cost per round at ncov/20,000, from the throughputs above:
 
@@ -132,11 +132,11 @@ The gated version is global and cheaper than what runs today; the ungated likeli
 > [!NOTE]
 > **Done**, at `ccf98105f`. The round keeps the nodes each walk read and, after a round that moved something, walks only the subtrees whose walk read a node the moves changed, those whose move the overlap check dropped, and those never walked. On `ncov/5000` at radius 8 this builds the same tree in 216 s instead of 312 s; at `ncov/10000` it is 37% faster at a fixed round count. The saving in walks is much larger than the saving in time, because the walks it skips are the cheap ones — see [kb/reports/2026-12-19-regraft-staleness.md](../reports/2026-12-19-regraft-staleness.md), which redirects the next step to caching a node's child products rather than to a better staleness rule.
 
-Mark subtrees stale when a move or a branch-length update touches their neighbourhood, and propose only for those, as CMAPLE's `isOutdated()` does, with a cap on applied moves per node per sweep. This is independent of A to C and attacks the 115,050-places-per-move figure directly.
+`RegraftMemory` records each walk's domain, the moves rejected by the overlap check, and the nodes touched by applied moves or topology cleanup. The next round walks unseen subtrees, subtrees with a rejected move, and subtrees whose recorded domain meets the touched nodes. Branch-length updates alone do not mark domains. This is a heuristic: distant scores can change when branch lengths are refitted. See [kb/algo/sparse-regraft-walk.md](../algo/sparse-regraft-walk.md#which-subtrees-a-round-walks) for the rule and its limits.
 
 ### Also worth fixing, cheaply
 
-`midpoint()` sets `to_subtree` to the subtree's **old pendant length at its old home**, which is simply wrong wherever the subtree lands at a different divergence, and it is the arm the likelihood is most sensitive to. The parsimony pre-walk already computes what is needed for all three arms: crossing an edge in `cross()` (`walk.rs#L302`) removes a difference exactly when the subtree carries the derived state, so the count of removals `k` over the edge's `m` substitutions places the split at `k/m` from the parent, and the residual difference count estimates the pendant. Both are free where the filter already runs; the filter would have to become unconditional, or the counts recomputed in the likelihood walk.
+`fn midpoint()` sets `to_subtree` to the subtree's old pendant length at its old home ([packages/treetime/src/partition/marginal/sparse/walk.rs](../../packages/treetime/src/partition/marginal/sparse/walk.rs)). This can affect which candidates enter the shortlist before arm optimisation; the size of that effect needs measurement. One proposed estimate uses the parsimony pre-walk: `fn cross()` in [packages/treetime/src/partition/marginal/sparse/walk/parsimony.rs](../../packages/treetime/src/partition/marginal/sparse/walk/parsimony.rs) updates differences across an edge. The proposal places the split at `k/m` from the parent, with `k` removed differences over `m` substitutions, and uses the residual difference count for the pendant. This estimate needs validation, including `m = 0`, ambiguity, missing data and multiple partitions. The filter would have to become unconditional, or the counts would need to be computed in the likelihood walk.
 
 ## Open questions
 
