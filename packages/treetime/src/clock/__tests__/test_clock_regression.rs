@@ -214,7 +214,7 @@ mod tests {
     use ndarray::Array1;
     use std::collections::{BTreeMap, BTreeSet};
     use treetime_graph::node::GraphNodeKey;
-    use treetime_io::nwk::nwk_read;
+    use treetime_io::nwk::{NwkParse, nwk_read};
 
     pub(super) fn compute_naive_rate(dates: &BTreeMap<String, f64>, div: &BTreeMap<String, f64>) -> f64 {
       let t: f64 = dates.values().sum();
