@@ -40,10 +40,10 @@ mod tests {
     actual.sort_by(|lhs, rhs| lhs.name.cmp(&rhs.name));
 
     let expected: Vec<ClockRegressionResult> = vec![
-      row("A", 2.0, Some(2005.0), 2004.0, Some(0.5), Kind::Leaf),
+      row("A", 2.0, Some(2005.0), 2004.0, Some(-0.5), Kind::Leaf),
       row("AB", 1.0, None, 2002.0, None, Kind::Internal),
       row("B", 3.0, None, 2006.0, None, Kind::Leaf),
-      row("C", 4.0, Some(2007.0), 2008.0, Some(-0.5), Kind::OutlierLeaf),
+      row("C", 4.0, Some(2007.0), 2008.0, Some(0.5), Kind::OutlierLeaf),
       row("root", 0.0, None, 2000.0, None, Kind::Internal),
     ];
     pretty_assert_eq!(expected, actual);

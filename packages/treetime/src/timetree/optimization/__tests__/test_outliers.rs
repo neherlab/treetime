@@ -50,10 +50,10 @@ mod tests {
     let expected = vec![
       "Clock filter marked 4 outliers:".to_owned(),
       header(),
-      row("D", 1990.0, 2008.0, -4.5),
-      row("E", 2018.0, 2010.0, 2.0),
-      row("A", 2010.0, 2002.0, 2.0),
-      row("B", 2000.0, 2004.0, -1.0),
+      row("D", 1990.0, 2008.0, 4.5),
+      row("E", 2018.0, 2010.0, -2.0),
+      row("A", 2010.0, 2002.0, -2.0),
+      row("B", 2000.0, 2004.0, 1.0),
     ];
     assert_eq!(expected, log.warnings());
     Ok(())

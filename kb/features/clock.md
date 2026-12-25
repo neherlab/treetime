@@ -58,7 +58,7 @@
 - [x] Rerooted Newick tree (plain node names; v0 fuses input support into them, see [kb/v0-errata/clock-newick-support-fused-into-node-names.md](../v0-errata/clock-newick-support-fused-into-node-names.md))
 - [x] Graph JSON and Graphviz DOT
 - [x] Clock model JSON
-- [x] Regression table (`--output-rtt`, `clock.rtt.tsv`: all nodes, with predicted date, clock deviation, outlier state; v0 `rtt.csv`)
+- [x] Regression table (`--output-rtt`, `clock.rtt.tsv`: all nodes, with predicted date, clock deviation as observed minus predicted root-to-tip distance, outlier state; v0 `rtt.csv`)
 - [x] SVG, PNG, and PDF RTT charts
 - [x] Terminal chart printing on TTY
 

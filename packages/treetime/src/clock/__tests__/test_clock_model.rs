@@ -46,16 +46,6 @@ mod tests {
   }
 
   #[test]
-  fn test_clock_regression_clock_deviation() -> Result<(), Report> {
-    let cs = clock_set_with_rate(0.003);
-    let reg = ClockRegression::try_from(&cs)?;
-    let dev = reg.clock_deviation(2020.0, 0.5);
-    let expected = 2020.0 * reg.clock_rate() + reg.intercept() - 0.5;
-    assert!((dev - expected).abs() < 1e-15);
-    Ok(())
-  }
-
-  #[test]
   fn test_clock_model_from_regression_positive_rate() -> Result<(), Report> {
     let cs = clock_set_with_rate(0.003);
     let reg = ClockRegression::try_from(&cs)?;

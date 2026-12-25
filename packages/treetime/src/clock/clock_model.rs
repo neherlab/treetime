@@ -11,7 +11,10 @@ use treetime_utils::io::json::{JsonPretty, json_write_str};
 pub trait ClockLine {
   fn clock_rate(&self) -> f64;
   fn intercept(&self) -> f64;
-  fn clock_deviation(&self, date: f64, div: f64) -> f64;
+
+  fn clock_deviation(&self, date: f64, div: f64) -> f64 {
+    div - (date * self.clock_rate() + self.intercept())
+  }
 }
 
 #[must_use]
@@ -186,10 +189,6 @@ impl ClockLine for ClockModel {
   fn intercept(&self) -> f64 {
     self.intercept
   }
-
-  fn clock_deviation(&self, date: f64, div: f64) -> f64 {
-    date * self.clock_rate + self.intercept - div
-  }
 }
 
 #[must_use]
@@ -208,10 +207,6 @@ impl ClockLine for ClockRegression {
 
   fn intercept(&self) -> f64 {
     self.intercept
-  }
-
-  fn clock_deviation(&self, date: f64, div: f64) -> f64 {
-    date * self.clock_rate + self.intercept - div
   }
 }
 
