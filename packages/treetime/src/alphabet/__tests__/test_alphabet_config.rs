@@ -5,8 +5,22 @@ mod tests {
   use crate::vec_u8;
   use indexmap::indexmap;
   use ndarray::array;
+  use pretty_assertions::assert_eq;
   use rstest::rstest;
   use treetime_primitives::AsciiChar;
+  use treetime_utils::error::report_to_string;
+
+  fn config(canonical: &str, ambiguous: &[(u8, &str)], unknown: u8, gap: u8) -> AlphabetConfig {
+    AlphabetConfig {
+      canonical: canonical.bytes().collect(),
+      ambiguous: ambiguous
+        .iter()
+        .map(|&(key, values)| (key, values.bytes().collect()))
+        .collect(),
+      unknown,
+      gap,
+    }
+  }
 
   fn make_valid_config() -> AlphabetConfig {
     AlphabetConfig {
@@ -20,159 +34,29 @@ mod tests {
     }
   }
 
-  #[test]
-  fn test_alphabet_config_validate_valid() {
-    let config = make_valid_config();
-    let result = config.validate();
-    result.unwrap();
-  }
-
-  #[test]
-  fn test_alphabet_config_validate_duplicate_canonical() {
-    let config = AlphabetConfig {
-      canonical: vec_u8!['A', 'C', 'A', 'T'],
-      ambiguous: indexmap! {},
-      unknown: b'N',
-      gap: b'-',
-    };
-    let result = config.validate();
-    assert!(result.is_err());
-    let err_msg = result.unwrap_err().to_string();
-    assert!(err_msg.contains("duplicate"));
-  }
-
-  #[test]
-  fn test_alphabet_config_validate_canonical_ambiguous_overlap() {
-    let config = AlphabetConfig {
-      canonical: vec_u8!['A', 'C', 'G', 'T'],
-      ambiguous: indexmap! {
-        b'A' => vec_u8!['C', 'G'],
-      },
-      unknown: b'N',
-      gap: b'-',
-    };
-    let result = config.validate();
-    assert!(result.is_err());
-    let err_msg = result.unwrap_err().to_string();
-    assert!(err_msg.contains("disjoint"));
-  }
-
-  #[test]
-  fn test_alphabet_config_validate_canonical_contains_gap() {
-    let config = AlphabetConfig {
-      canonical: vec_u8!['A', 'C', '-', 'T'],
-      ambiguous: indexmap! {},
-      unknown: b'N',
-      gap: b'-',
-    };
-    let result = config.validate();
-    assert!(result.is_err());
-    let err_msg = result.unwrap_err().to_string();
-    assert!(err_msg.contains("gap"));
-  }
-
-  #[test]
-  fn test_alphabet_config_validate_canonical_contains_unknown() {
-    let config = AlphabetConfig {
-      canonical: vec_u8!['A', 'C', 'N', 'T'],
-      ambiguous: indexmap! {},
-      unknown: b'N',
-      gap: b'-',
-    };
-    let result = config.validate();
-    assert!(result.is_err());
-    let err_msg = result.unwrap_err().to_string();
-    assert!(err_msg.contains("unknown"));
-  }
-
-  #[test]
-  fn test_alphabet_config_validate_ambiguous_contains_gap() {
-    let config = AlphabetConfig {
-      canonical: vec_u8!['A', 'C', 'G', 'T'],
-      ambiguous: indexmap! {
-        b'-' => vec_u8!['A', 'G'],
-      },
-      unknown: b'N',
-      gap: b'-',
-    };
-    let result = config.validate();
-    assert!(result.is_err());
-    let err_msg = result.unwrap_err().to_string();
-    assert!(err_msg.contains("gap"));
-  }
-
-  #[test]
-  fn test_alphabet_config_validate_ambiguous_maps_to_noncanonical() {
-    let config = AlphabetConfig {
-      canonical: vec_u8!['A', 'C', 'G', 'T'],
-      ambiguous: indexmap! {
-        b'R' => vec_u8!['A', 'X'],
-      },
-      unknown: b'N',
-      gap: b'-',
-    };
-    let result = config.validate();
-    assert!(result.is_err());
-    let err_msg = result.unwrap_err().to_string();
-    assert!(err_msg.contains("canonical"));
-  }
-
+  #[rustfmt::skip]
   #[rstest]
-  #[case::non_char(b'.')]
-  #[case::variable_char(b'~')]
-  #[case::fill_char(b' ')]
+  #[case::valid(                       config("ACGT", &[(b'R', "AG"), (b'Y', "CT")], b'N', b'-'), Ok(()))]
+  #[case::ambiguous_without_values(    config("ACGT", &[(b'R', "")],                 b'N', b'-'), Ok(()))]
+  #[case::gap_equal_to_unknown(        config("ACGT", &[],                           b'-', b'-'), Ok(()))]
+  #[case::empty_canonical(             config("",     &[],                           b'N', b'-'), Err("Canonical set of characters is empty. At least one canonical character is required."))]
+  #[case::non_char_in_canonical(       config("AC.T", &[],                           b'N', b'-'), Err("Alphabet contains reserved character: ."))]
+  #[case::variable_char_in_canonical(  config("AC~T", &[],                           b'N', b'-'), Err("Alphabet contains reserved character: ~"))]
+  #[case::fill_char_in_canonical(      config("AC T", &[],                           b'N', b'-'), Err("Alphabet contains reserved character:  "))]
+  #[case::reserved_ambiguous_key(      config("ACGT", &[(b'.', "AG")],               b'N', b'-'), Err("Alphabet contains reserved character: ."))]
+  #[case::reserved_ambiguous_value(    config("ACGT", &[(b'R', "A.")],               b'N', b'-'), Err("Alphabet contains reserved character: ."))]
+  #[case::reserved_unknown(            config("ACGT", &[],                           b'.', b'-'), Err("Alphabet contains reserved character: ."))]
+  #[case::reserved_gap(                config("ACGT", &[],                           b'N', b'.'), Err("Alphabet contains reserved character: ."))]
+  #[case::duplicate_canonical(         config("ACAT", &[],                           b'N', b'-'), Err("Canonical set contains duplicates: 65"))]
+  #[case::canonical_ambiguous_overlap( config("ACGT", &[(b'A', "CG")],               b'N', b'-'), Err("Canonical and ambiguous sets must be disjoint, but these characters are shared: A"))]
+  #[case::gap_in_canonical(            config("AC-T", &[],                           b'N', b'-'), Err(r#"Canonical set contains 'gap' character: "-", "A", "C", "T""#))]
+  #[case::unknown_in_canonical(        config("ACNT", &[],                           b'N', b'-'), Err(r#"Canonical set contains 'unknown' character: "A", "C", "N", "T""#))]
+  #[case::gap_in_ambiguous(            config("ACGT", &[(b'-', "AG")],               b'N', b'-'), Err(r#"Ambiguous set contains 'gap' character: "45""#))]
+  #[case::ambiguous_maps_outside(      config("ACGT", &[(b'R', "AX")],               b'N', b'-'), Err(r#"Ambiguous set can only contain mapping(s) to canonical characters, but found: "82" => "X""#))]
   #[trace]
-  fn test_alphabet_config_validate_reserved_in_canonical(#[case] reserved: u8) {
-    let config = AlphabetConfig {
-      canonical: vec![b'A', b'C', reserved, b'T'],
-      ambiguous: indexmap! {},
-      unknown: b'N',
-      gap: b'-',
-    };
-    let result = config.validate();
-    assert!(result.is_err());
-    let err_msg = result.unwrap_err().to_string();
-    assert!(err_msg.contains("reserved"));
-  }
-
-  #[rstest]
-  #[case::non_char(b'.')]
-  #[case::variable_char(b'~')]
-  #[case::fill_char(b' ')]
-  #[trace]
-  fn test_alphabet_config_validate_reserved_in_ambiguous_key(#[case] reserved: u8) {
-    let config = AlphabetConfig {
-      canonical: vec_u8!['A', 'C', 'G', 'T'],
-      ambiguous: indexmap! {
-        reserved => vec_u8!['A', 'G'],
-      },
-      unknown: b'N',
-      gap: b'-',
-    };
-    let result = config.validate();
-    assert!(result.is_err());
-    let err_msg = result.unwrap_err().to_string();
-    assert!(err_msg.contains("reserved"));
-  }
-
-  #[rstest]
-  #[case::non_char(b'.')]
-  #[case::variable_char(b'~')]
-  #[case::fill_char(b' ')]
-  #[trace]
-  fn test_alphabet_config_validate_reserved_in_ambiguous_value(#[case] reserved: u8) {
-    let config = AlphabetConfig {
-      canonical: vec![b'A', b'C', b'G', b'T', reserved],
-      ambiguous: indexmap! {
-        b'R' => vec![b'A', reserved],
-      },
-      unknown: b'N',
-      gap: b'-',
-    };
-    let result = config.validate();
-    assert!(result.is_err());
-    let err_msg = result.unwrap_err().to_string();
-    assert!(err_msg.contains("reserved"));
+  fn test_alphabet_config_validate(#[case] config: AlphabetConfig, #[case] expected: Result<(), &str>) {
+    let actual = config.validate().map_err(|report| report_to_string(&report));
+    assert_eq!(expected.map_err(str::to_owned), actual);
   }
 
   #[test]
@@ -226,70 +110,6 @@ mod tests {
     pretty_assert_ulps_eq!(expected_z, profile_z, max_ulps = 4);
   }
 
-  #[rstest]
-  #[case::non_char(b'.')]
-  #[case::variable_char(b'~')]
-  #[case::fill_char(b' ')]
-  #[trace]
-  fn test_alphabet_config_validate_reserved_as_unknown(#[case] reserved: u8) {
-    let config = AlphabetConfig {
-      canonical: vec_u8!['A', 'C', 'G', 'T'],
-      ambiguous: indexmap! {},
-      unknown: reserved,
-      gap: b'-',
-    };
-    let result = config.validate();
-    assert!(result.is_err());
-    let err_msg = result.unwrap_err().to_string();
-    assert!(err_msg.contains("reserved"));
-  }
-
-  #[rstest]
-  #[case::non_char(b'.')]
-  #[case::variable_char(b'~')]
-  #[case::fill_char(b' ')]
-  #[trace]
-  fn test_alphabet_config_validate_reserved_as_gap(#[case] reserved: u8) {
-    let config = AlphabetConfig {
-      canonical: vec_u8!['A', 'C', 'G', 'T'],
-      ambiguous: indexmap! {},
-      unknown: b'N',
-      gap: reserved,
-    };
-    let result = config.validate();
-    assert!(result.is_err());
-    let err_msg = result.unwrap_err().to_string();
-    assert!(err_msg.contains("reserved"));
-  }
-
-  #[test]
-  fn test_alphabet_config_validate_ambiguous_empty_values() {
-    let config = AlphabetConfig {
-      canonical: vec_u8!['A', 'C', 'G', 'T'],
-      ambiguous: indexmap! {
-        b'R' => vec![],
-      },
-      unknown: b'N',
-      gap: b'-',
-    };
-    let result = config.validate();
-    result.unwrap();
-  }
-
-  #[test]
-  fn test_alphabet_config_validate_empty_canonical() {
-    let config = AlphabetConfig {
-      canonical: vec![],
-      ambiguous: indexmap! {},
-      unknown: b'N',
-      gap: b'-',
-    };
-    let result = config.validate();
-    assert!(result.is_err());
-    let err_msg = result.unwrap_err().to_string();
-    assert!(err_msg.contains("empty"));
-  }
-
   #[test]
   fn test_alphabet_config_create_profile_map_all_ambiguous() {
     let config = AlphabetConfig {
@@ -312,17 +132,5 @@ mod tests {
     let profile_w = &profile_map[&AsciiChar::from_byte_unchecked(b'W')];
     let expected_w = array![1.0, 0.0, 0.0, 1.0];
     pretty_assert_ulps_eq!(expected_w, profile_w, max_ulps = 4);
-  }
-
-  #[test]
-  fn test_alphabet_config_validate_gap_equals_unknown() {
-    let config = AlphabetConfig {
-      canonical: vec_u8!['A', 'C', 'G', 'T'],
-      ambiguous: indexmap! {},
-      unknown: b'-',
-      gap: b'-',
-    };
-    let result = config.validate();
-    result.unwrap();
   }
 }

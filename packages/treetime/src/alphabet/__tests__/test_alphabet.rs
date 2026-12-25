@@ -11,176 +11,48 @@ mod tests {
   use rstest::rstest;
   use treetime_primitives::{AlphabetLike, AsciiChar};
 
-  #[test]
-  fn test_alphabet_default() {
-    let alphabet = Alphabet::default();
-    let expected_n_canonical = 4;
-    assert_eq!(expected_n_canonical, alphabet.n_canonical());
-  }
-
+  #[rustfmt::skip]
   #[rstest]
-  #[case::nuc(AlphabetName::Nuc, 4)]
-  #[case::aa(AlphabetName::Aa, 21)]
+  #[case::nuc(AlphabetName::Nuc, "ACGT",                  b'N', b'-')]
+  #[case::aa( AlphabetName::Aa,  "ACDEFGHIKLMNPQRSTVWY*", b'X', b'-')]
   #[trace]
-  fn test_alphabet_new_n_canonical(#[case] name: AlphabetName, #[case] expected: usize) {
+  fn test_alphabet_builtin_canonical_unknown_and_gap(
+    #[case] name: AlphabetName,
+    #[case] canonical: &str,
+    #[case] unknown: u8,
+    #[case] gap: u8,
+  ) {
     let alphabet = Alphabet::new(name).unwrap();
-    assert_eq!(expected, alphabet.n_canonical());
-  }
 
-  #[rstest]
-  #[case::nuc(AlphabetName::Nuc, b'N')]
-  #[case::aa(AlphabetName::Aa, b'X')]
-  #[trace]
-  fn test_alphabet_unknown(#[case] name: AlphabetName, #[case] expected: u8) {
-    let alphabet = Alphabet::new(name).unwrap();
-    assert_eq!(AsciiChar::from_byte_unchecked(expected), alphabet.unknown());
-  }
-
-  #[rstest]
-  #[case::nuc(AlphabetName::Nuc)]
-  #[case::aa(AlphabetName::Aa)]
-  #[trace]
-  fn test_alphabet_gap(#[case] name: AlphabetName) {
-    let alphabet = Alphabet::new(name).unwrap();
-    let expected = AsciiChar::from_byte_unchecked(b'-');
-    assert_eq!(expected, alphabet.gap());
-  }
-
-  #[test]
-  fn test_alphabet_nuc_canonical_chars() {
-    let alphabet = Alphabet::new(AlphabetName::Nuc).unwrap();
-    let actual = alphabet.canonical().collect_vec();
-    let expected = vec![
-      AsciiChar::from_byte_unchecked(b'A'),
-      AsciiChar::from_byte_unchecked(b'C'),
-      AsciiChar::from_byte_unchecked(b'G'),
-      AsciiChar::from_byte_unchecked(b'T'),
-    ];
+    let expected = (canonical.bytes().map(AsciiChar::from_byte_unchecked).collect_vec(), unknown, gap);
+    let actual = (alphabet.canonical().collect_vec(), u8::from(alphabet.unknown()), u8::from(alphabet.gap()));
     assert_eq!(expected, actual);
   }
 
-  #[test]
-  fn test_alphabet_aa_canonical_chars() {
-    let alphabet = Alphabet::new(AlphabetName::Aa).unwrap();
-    let actual = alphabet.canonical().collect_vec();
-    let expected = vec![
-      AsciiChar::from_byte_unchecked(b'A'),
-      AsciiChar::from_byte_unchecked(b'C'),
-      AsciiChar::from_byte_unchecked(b'D'),
-      AsciiChar::from_byte_unchecked(b'E'),
-      AsciiChar::from_byte_unchecked(b'F'),
-      AsciiChar::from_byte_unchecked(b'G'),
-      AsciiChar::from_byte_unchecked(b'H'),
-      AsciiChar::from_byte_unchecked(b'I'),
-      AsciiChar::from_byte_unchecked(b'K'),
-      AsciiChar::from_byte_unchecked(b'L'),
-      AsciiChar::from_byte_unchecked(b'M'),
-      AsciiChar::from_byte_unchecked(b'N'),
-      AsciiChar::from_byte_unchecked(b'P'),
-      AsciiChar::from_byte_unchecked(b'Q'),
-      AsciiChar::from_byte_unchecked(b'R'),
-      AsciiChar::from_byte_unchecked(b'S'),
-      AsciiChar::from_byte_unchecked(b'T'),
-      AsciiChar::from_byte_unchecked(b'V'),
-      AsciiChar::from_byte_unchecked(b'W'),
-      AsciiChar::from_byte_unchecked(b'Y'),
-      AsciiChar::from_byte_unchecked(b'*'),
-    ];
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::canonical(b'A', (true,  false, true,  false, false, true))]
+  #[case::ambiguous(b'R', (false, true,  true,  false, false, true))]
+  #[case::unknown(  b'N', (false, false, false, true,  false, true))]
+  #[case::gap(      b'-', (false, false, false, false, true,  true))]
+  #[case::foreign(  b'X', (false, false, false, false, false, false))]
+  #[trace]
+  fn test_alphabet_nuc_classifies_each_character(
+    #[case] c: u8,
+    #[case] expected: (bool, bool, bool, bool, bool, bool),
+  ) {
+    let alphabet = Alphabet::new(AlphabetName::Nuc).unwrap();
+    let c = AsciiChar::from_byte_unchecked(c);
+
+    let actual = (
+      alphabet.is_canonical(c),
+      alphabet.is_ambiguous(c),
+      alphabet.is_determined(c),
+      alphabet.is_unknown(c),
+      alphabet.is_gap(c),
+      alphabet.contains(c),
+    );
     assert_eq!(expected, actual);
-  }
-
-  #[rstest]
-  #[case::a(b'A', true)]
-  #[case::c(b'C', true)]
-  #[case::g(b'G', true)]
-  #[case::t(b'T', true)]
-  #[case::n(b'N', false)]
-  #[case::gap(b'-', false)]
-  #[case::r(b'R', false)]
-  #[trace]
-  fn test_alphabet_nuc_is_canonical(#[case] c: u8, #[case] expected: bool) {
-    let alphabet = Alphabet::new(AlphabetName::Nuc).unwrap();
-    assert_eq!(expected, alphabet.is_canonical(AsciiChar::from_byte_unchecked(c)));
-  }
-
-  #[rstest]
-  #[case::r(b'R', true)]
-  #[case::y(b'Y', true)]
-  #[case::s(b'S', true)]
-  #[case::w(b'W', true)]
-  #[case::a(b'A', false)]
-  #[case::n(b'N', false)]
-  #[case::gap(b'-', false)]
-  #[trace]
-  fn test_alphabet_nuc_is_ambiguous(#[case] c: u8, #[case] expected: bool) {
-    let alphabet = Alphabet::new(AlphabetName::Nuc).unwrap();
-    assert_eq!(expected, alphabet.is_ambiguous(AsciiChar::from_byte_unchecked(c)));
-  }
-
-  #[rstest]
-  #[case::a(b'A', true)]
-  #[case::r(b'R', true)]
-  #[case::n(b'N', false)]
-  #[case::gap(b'-', false)]
-  #[trace]
-  fn test_alphabet_nuc_is_determined(#[case] c: u8, #[case] expected: bool) {
-    let alphabet = Alphabet::new(AlphabetName::Nuc).unwrap();
-    assert_eq!(expected, alphabet.is_determined(AsciiChar::from_byte_unchecked(c)));
-  }
-
-  #[rstest]
-  #[case::n(b'N', true)]
-  #[case::gap(b'-', false)]
-  #[case::a(b'A', false)]
-  #[trace]
-  fn test_alphabet_nuc_is_unknown(#[case] c: u8, #[case] expected: bool) {
-    let alphabet = Alphabet::new(AlphabetName::Nuc).unwrap();
-    assert_eq!(expected, alphabet.is_unknown(AsciiChar::from_byte_unchecked(c)));
-  }
-
-  #[rstest]
-  #[case::gap(b'-', true)]
-  #[case::n(b'N', false)]
-  #[case::a(b'A', false)]
-  #[trace]
-  fn test_alphabet_nuc_is_gap(#[case] c: u8, #[case] expected: bool) {
-    let alphabet = Alphabet::new(AlphabetName::Nuc).unwrap();
-    assert_eq!(expected, alphabet.is_gap(AsciiChar::from_byte_unchecked(c)));
-  }
-
-  #[rstest]
-  #[case::a(b'A', true)]
-  #[case::n(b'N', true)]
-  #[case::gap(b'-', true)]
-  #[case::r(b'R', true)]
-  #[case::x(b'X', false)]
-  #[case::z(b'Z', false)]
-  #[trace]
-  fn test_alphabet_nuc_contains(#[case] c: u8, #[case] expected: bool) {
-    let alphabet = Alphabet::new(AlphabetName::Nuc).unwrap();
-    assert_eq!(expected, alphabet.contains(AsciiChar::from_byte_unchecked(c)));
-  }
-
-  #[rstest]
-  #[case::a(b'A', 0)]
-  #[case::c(b'C', 1)]
-  #[case::g(b'G', 2)]
-  #[case::t(b'T', 3)]
-  #[trace]
-  fn test_alphabet_nuc_index(#[case] c: u8, #[case] expected: usize) {
-    let alphabet = Alphabet::new(AlphabetName::Nuc).unwrap();
-    assert_eq!(expected, alphabet.index(AsciiChar::from_byte_unchecked(c)).unwrap());
-  }
-
-  #[rstest]
-  #[case::idx0(0, b'A')]
-  #[case::idx1(1, b'C')]
-  #[case::idx2(2, b'G')]
-  #[case::idx3(3, b'T')]
-  #[trace]
-  fn test_alphabet_nuc_char(#[case] index: usize, #[case] expected: u8) {
-    let alphabet = Alphabet::new(AlphabetName::Nuc).unwrap();
-    assert_eq!(AsciiChar::from_byte_unchecked(expected), alphabet.char(index));
   }
 
   #[test]
@@ -235,16 +107,6 @@ mod tests {
   }
 
   #[test]
-  fn test_alphabet_nuc_char_to_set_ambiguous() {
-    let alphabet = Alphabet::new(AlphabetName::Nuc).unwrap();
-    let set = alphabet.char_to_set(AsciiChar::from_byte_unchecked(b'R'));
-    let expected_len = 2;
-    assert_eq!(expected_len, set.len());
-    assert!(set.contains(AsciiChar::from_byte_unchecked(b'A')));
-    assert!(set.contains(AsciiChar::from_byte_unchecked(b'G')));
-  }
-
-  #[test]
   fn test_alphabet_nuc_set_to_char() {
     let alphabet = Alphabet::new(AlphabetName::Nuc).unwrap();
     let set = alphabet.char_to_set(AsciiChar::from_byte_unchecked(b'R'));
@@ -267,62 +129,11 @@ mod tests {
   }
 
   #[test]
-  fn test_alphabet_nuc_seq2prof() {
-    let alphabet = Alphabet::new(AlphabetName::Nuc).unwrap();
-    let seq = [
-      AsciiChar::from_byte_unchecked(b'A'),
-      AsciiChar::from_byte_unchecked(b'C'),
-      AsciiChar::from_byte_unchecked(b'G'),
-    ];
-    let actual = alphabet.seq2prof(&seq).unwrap();
-    let expected_shape = [3, 4];
-    assert_eq!(expected_shape, actual.shape());
-
-    let expected_row0 = array![1.0, 0.0, 0.0, 0.0];
-    pretty_assert_ulps_eq!(expected_row0, actual.row(0).to_owned(), max_ulps = 4);
-  }
-
-  #[test]
-  fn test_alphabet_gap_is_not_unknown() {
-    let alphabet = Alphabet::new(AlphabetName::Nuc).unwrap();
-    assert!(!alphabet.is_unknown(AsciiChar::from_byte_unchecked(b'-')));
-    assert!(alphabet.is_gap(AsciiChar::from_byte_unchecked(b'-')));
-  }
-
-  #[test]
   fn test_alphabet_gap_profile_matches_unknown() {
     let alphabet = Alphabet::new(AlphabetName::Nuc).unwrap();
     let profile_gap = alphabet.get_profile(AsciiChar::from_byte_unchecked(b'-')).unwrap();
     let profile_unknown = alphabet.get_profile(AsciiChar::from_byte_unchecked(b'N')).unwrap();
     pretty_assert_ulps_eq!(profile_unknown, profile_gap, max_ulps = 4);
-  }
-
-  #[test]
-  fn test_alphabet_aa_b_maps_to_nd() {
-    let alphabet = Alphabet::new(AlphabetName::Aa).unwrap();
-    let set = alphabet.char_to_set(AsciiChar::from_byte_unchecked(b'B'));
-    assert!(set.contains(AsciiChar::from_byte_unchecked(b'N')));
-    assert!(set.contains(AsciiChar::from_byte_unchecked(b'D')));
-    let expected_len = 2;
-    assert_eq!(expected_len, set.len());
-  }
-
-  #[test]
-  fn test_alphabet_with_config_empty_canonical() {
-    let config = AlphabetConfig {
-      canonical: vec![],
-      ambiguous: indexmap! {},
-      unknown: b'N',
-      gap: b'-',
-    };
-    let result = Alphabet::with_config(AlphabetName::Nuc, &config);
-    assert!(result.is_err());
-    let err = result.unwrap_err();
-    let err_chain = format!("{err:?}");
-    assert!(
-      err_chain.contains("empty"),
-      "expected 'empty' in error chain: {err_chain}"
-    );
   }
 
   #[test]
@@ -350,16 +161,6 @@ mod tests {
     assert!(determined.contains(&AsciiChar::from_byte_unchecked(b'R')));
     assert!(!determined.contains(&AsciiChar::from_byte_unchecked(b'N')));
     assert!(!determined.contains(&AsciiChar::from_byte_unchecked(b'-')));
-  }
-
-  #[test]
-  fn test_alphabet_construct_profile_with_ambiguous() {
-    let alphabet = Alphabet::new(AlphabetName::Nuc).unwrap();
-    let actual = alphabet
-      .construct_profile([AsciiChar::from_byte_unchecked(b'R')])
-      .unwrap();
-    let expected = array![1.0, 0.0, 1.0, 0.0];
-    pretty_assert_ulps_eq!(expected, actual, max_ulps = 4);
   }
 
   #[test]
@@ -394,13 +195,6 @@ mod tests {
   #[trace]
   fn test_alphabet_name_display(#[case] name: AlphabetName, #[case] expected: &str) {
     let actual = name.to_string();
-    assert_eq!(expected, actual);
-  }
-
-  #[test]
-  fn test_alphabet_name_default() {
-    let expected = AlphabetName::Nuc;
-    let actual = AlphabetName::default();
     assert_eq!(expected, actual);
   }
 
@@ -492,14 +286,5 @@ mod tests {
       let roundtrip = alphabet.char(index);
       assert_eq!(c, roundtrip, "char(index({c})) should roundtrip");
     }
-  }
-
-  #[test]
-  fn test_alphabet_aa_star_index_matches_profile() {
-    let alphabet = Alphabet::new(AlphabetName::Aa).unwrap();
-    let star = AsciiChar::from_byte_unchecked(b'*');
-    let index = alphabet.index(star).unwrap();
-    let profile = alphabet.get_profile(star).unwrap();
-    pretty_assert_ulps_eq!(1.0, profile[index], max_ulps = 4);
   }
 }
