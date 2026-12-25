@@ -48,7 +48,7 @@ port_slot() {
     # noclobber opens the file with O_EXCL, so of two worktrees that race for
     # one slot only the first claims it.
     if (set -o noclobber && printf '%s\n' "${toplevel}" >"${slots_dir}/${slot}") 2>/dev/null; then
-      printf '%s\n' "${slot}"
+      port_slot_settle "${slots_dir}" "${toplevel}"
       return 0
     fi
   done
@@ -73,6 +73,27 @@ port_slot_find() {
       return 0
     fi
   done
+}
+
+# Print the lowest slot that a claim file of the directory $1 assigns to the
+# checkout path $2, and delete its other claims. Two first starts of one checkout
+# can each claim a slot before either sees the other's claim; each then keeps
+# the lowest claim it sees, so both print the same slot.
+port_slot_settle() {
+  local claim slot lowest=""
+  for claim in "${1:?}"/*; do
+    [[ -f "${claim}" ]] || continue
+    [[ "$(cat "${claim}")" == "${2:?}" ]] || continue
+    slot="${claim##*/}"
+    if [[ -z "${lowest}" ]] || ((10#${slot} < 10#${lowest})); then
+      lowest="${slot}"
+    fi
+  done
+  for claim in "${1:?}"/*; do
+    [[ -f "${claim}" && "${claim##*/}" != "${lowest}" ]] || continue
+    [[ "$(cat "${claim}")" == "${2:?}" ]] && rm -f -- "${claim}"
+  done
+  printf '%s\n' "${lowest}"
 }
 
 # Delete the claims in $2 whose worktree no longer exists among the worktrees of
