@@ -152,6 +152,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import csv
 import dataclasses
 import difflib
 import fcntl
@@ -562,9 +563,12 @@ def size_class(spec: CaseSpec, sequences: int) -> Size:
 
 
 def read_tsv_header(path: Path) -> frozenset[str]:
-  with lzma.open(path, "rt") if path.suffix == ".xz" else path.open() as handle:
-    header = handle.readline()
-  return frozenset(column.strip().strip('"') for column in header.rstrip("\n").split("\t"))
+  try:
+    with lzma.open(path, "rt", newline="") if path.suffix == ".xz" else path.open(newline="") as handle:
+      header = next(csv.reader(handle, delimiter="\t"), [])
+  except (OSError, UnicodeDecodeError, lzma.LZMAError, csv.Error) as error:
+    raise SmokeError(f"Cannot read the header of {path}: {error}") from error
+  return frozenset(column.strip() for column in header)
 
 
 def row_cases(command: str, row: dict, spec: CaseSpec, datasets: dict[str, Dataset]) -> list[Case]:
