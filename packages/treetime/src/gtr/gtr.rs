@@ -2,7 +2,7 @@ use crate::make_error;
 use bon::bon;
 use eyre::Report;
 use getset::{CopyGetters, Getters};
-use ndarray::{Array1, Array2, ArrayView1, ArrayView2, Axis};
+use ndarray::{Array1, Array2, ArrayView1, ArrayView2, Axis, Zip};
 use ndarray_linalg::Eigh;
 use ndarray_linalg::UPLO::Lower;
 use num_traits::abs;
@@ -40,7 +40,7 @@ impl GTR {
         W.diag_mut().fill(0.0);
         W
       });
-      let mut W = 0.5 * (&W.view() + &W.t());
+      let mut W = Zip::from(&W).and(W.t()).map_collect(|&w, &w_t| w.midpoint(w_t));
       W.diag_mut().fill(0.0);
       W
     };
