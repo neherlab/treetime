@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
   use self::helpers::{PiecewiseLinear, convolve, exponential_box_density, function_on, neg_log};
+  use crate::__tests__::test_support::tests::helpers::{function, into_function};
   use crate::Distribution;
   use crate::distribution_core::function::DistributionFunction;
   use crate::distribution_ops::__tests__::test_mass_profile_convergence::tests::helpers::assert_second_order;
@@ -32,9 +33,7 @@ mod tests {
       epsilon = 1e-11,
       "the unit Gaussians exp(-t^2/2) convolve to sqrt(pi) exp(-t^2/4), whose cost is t^2/4 - ln(pi)/2; both operands decay below 1e-7 of their peak at the grid ends"
     );
-    let Distribution::Function(g) = &actual else {
-      panic!("expected a Function result, got {actual:?}");
-    };
+    let g = function(&actual);
     pretty_assert_ulps_eq!(Array1::linspace(-12.0, 12.0, 481), g.t(), max_ulps = 4);
     let expected = helpers::trapezoid_convolution_costs(dx, &y, &y);
     let peak = expected.iter().copied().fold(f64::INFINITY, f64::min);
@@ -113,9 +112,7 @@ mod tests {
 
     let actual = convolve(&r, &Distribution::Function(f))?;
 
-    let Distribution::Function(g) = &actual else {
-      panic!("expected a Function result, got {actual:?}");
-    };
+    let g = function(&actual);
     let overlap_length = |t: f64| ((t - 2.0).min(10.0) - (t - 6.0).max(0.0)).max(0.0);
     let rise_cell = 4.0 / 8.0;
     let t = Array1::linspace(2.0, 16.0, 1 + 14 * 2);
@@ -155,9 +152,7 @@ mod tests {
 
     let actual = convolve(&Distribution::range(range, 0.0), &Distribution::Function(f))?;
 
-    let Distribution::Function(g) = &actual else {
-      panic!("expected a Function result, got {actual:?}");
-    };
+    let g = function(&actual);
     let y = g.values();
     assert!(
       y[0].is_infinite(),
@@ -266,9 +261,7 @@ mod tests {
       .iter()
       .map(|&cells| {
         let actual = convolve(&exponential(a, cells)?, &exponential(b, cells)?)?;
-        let Distribution::Function(conv) = &actual else {
-          panic!("expected a Function result, got {actual:?}");
-        };
+        let conv = function(&actual);
         let expected_neg_log_mass = -(operand_mass(a) * operand_mass(b)).ln();
         Ok(helpers::trapezoid_neg_log_mass(conv) - expected_neg_log_mass)
       })
@@ -298,9 +291,7 @@ mod tests {
           .with_left_extrap(BoundaryBehavior::Hard)
           .with_right_extrap(BoundaryBehavior::Hard);
         let actual = convolve(&Distribution::Function(subtree), &Distribution::Function(branch).negate()?)?;
-        let Distribution::Function(conv) = &actual else {
-          panic!("expected a Function result, got {actual:?}");
-        };
+        let conv = function(&actual);
         Ok(match s {
           None => {
             let expected_neg_log_mass = -((1.0 - (-a * 4.0).exp()) * (1.0 - (-b * l_end).exp())).ln();
@@ -323,11 +314,12 @@ mod tests {
     let height = 3.0_f64;
     let f = f.with_amplitude(-2.0_f64.ln());
 
-    let actual = convolve(&Distribution::range((0.0, 1.0), -height.ln()), &Distribution::Function(f))?;
+    let actual = convolve(
+      &Distribution::range((0.0, 1.0), -height.ln()),
+      &Distribution::Function(f),
+    )?;
 
-    let Distribution::Function(g) = &actual else {
-      panic!("expected a Function result, got {actual:?}");
-    };
+    let g = function(&actual);
     let expected = g
       .t()
       .slice(s![1..])
@@ -364,9 +356,7 @@ mod tests {
 
     let actual = convolve(&Distribution::range((0.0, 0.2), 0.0), &Distribution::Function(f))?;
 
-    let Distribution::Function(g) = &actual else {
-      panic!("expected a Function result, got {actual:?}");
-    };
+    let g = function(&actual);
     pretty_assert_ulps_eq!(Array1::linspace(0.0, 3.2, 1 + 128), g.t(), max_ulps = 4);
     let expected = g.t().slice(s![1..]).mapv(|t| -model.box_mass((0.0, 0.2), t).ln());
     pretty_assert_abs_diff_eq!(expected, g.y().slice(s![1..]).to_owned(), epsilon = 1e-15);
@@ -457,9 +447,7 @@ mod tests {
 
     let actual = convolve(&Distribution::range((0.0, 0.2), 0.0), &Distribution::Function(f))?;
 
-    let Distribution::Function(g) = &actual else {
-      panic!("expected a Function result, got {actual:?}");
-    };
+    let g = function(&actual);
     let overlap = |t: f64| {
       support
         .iter()
@@ -487,9 +475,7 @@ mod tests {
 
     let actual = convolve(&r, &negated)?;
 
-    let Distribution::Function(g) = &actual else {
-      panic!("expected a Function result, got {actual:?}");
-    };
+    let g = function(&actual);
     let y = g.y();
     let last = y.len() - 1;
     pretty_assert_ulps_eq!(2001.0, g.x_max(), max_ulps = 0);
@@ -517,9 +503,7 @@ mod tests {
 
     let actual = convolve(&Distribution::point(date, 0.0), &negated)?;
 
-    let Distribution::Function(g) = &actual else {
-      panic!("expected a Function result, got {actual:?}");
-    };
+    let g = function(&actual);
     pretty_assert_ulps_eq!(date, g.x_max(), max_ulps = 0);
     Ok(())
   }
@@ -566,9 +550,7 @@ mod tests {
 
     let actual = convolve(&dist_a, &dist_b)?;
 
-    let Distribution::Function(result_fn) = actual else {
-      panic!("expected a Function result, got {actual:?}");
-    };
+    let result_fn = into_function(actual);
     assert_eq!(2 * num_points - 1, result_fn.len());
     pretty_assert_abs_diff_eq!(0.0, result_fn.x_min(), epsilon = 1e-15);
     pretty_assert_abs_diff_eq!(dx, result_fn.dx(), epsilon = 1e-15);
@@ -588,9 +570,7 @@ mod tests {
 
     let actual = convolve(&range, &func)?;
 
-    let Distribution::Function(f) = actual else {
-      panic!("expected a Function result, got {actual:?}");
-    };
+    let f = into_function(actual);
     let rise_cell = 2e-7 / 8.0;
     assert_eq!(1 + (n + 1) * 4, f.len());
     pretty_assert_abs_diff_eq!(rise_cell, f.dx(), epsilon = 1e-22);
@@ -598,6 +578,7 @@ mod tests {
   }
 
   mod helpers {
+    use crate::__tests__::test_support::tests::helpers::function;
     use crate::Distribution;
     use crate::distribution_core::function::DistributionFunction;
     use crate::distribution_ops::convolve::distribution_convolution;
@@ -620,9 +601,7 @@ mod tests {
     }
 
     pub(super) fn assert_grid_point(actual: &Distribution, t: f64) {
-      let Distribution::Function(g) = actual else {
-        panic!("expected a Function result, got {actual:?}");
-      };
+      let g = function(actual);
       assert!(
         g.t()
           .iter()

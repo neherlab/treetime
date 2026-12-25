@@ -1,6 +1,7 @@
 #[cfg(test)]
 pub(crate) mod tests {
   use self::helpers::{end_index, end_tail, hard_end, power_law_to_hard_end, power_law_values};
+  use crate::__tests__::test_support::tests::helpers::into_function;
   use crate::Distribution;
   use crate::distribution_core::function::DistributionFunction;
   use crate::distribution_ops::divide::distribution_division;
@@ -79,9 +80,7 @@ pub(crate) mod tests {
     .unwrap();
 
     let actual = distribution_division(&range, &function, MaxGridPoints::default()).unwrap();
-    let Distribution::Function(actual) = actual else {
-      panic!("Expected Function variant, got {actual:?}");
-    };
+    let actual = into_function(actual);
     pretty_assert_ulps_eq!(Array1::from_vec(expected_t), actual.t(), max_ulps = 4);
     pretty_assert_ulps_eq!(
       Array1::from_vec(expected_y),
@@ -154,9 +153,7 @@ pub(crate) mod tests {
 
     let actual = distribution_division(&dividend, &divisor, MaxGridPoints::default()).unwrap();
 
-    let Distribution::Function(function) = actual else {
-      panic!("expected Function, got {actual:?}");
-    };
+    let function = into_function(actual);
     pretty_assert_ulps_eq!(1.0, function.x_min(), max_ulps = 4);
     pretty_assert_ulps_eq!(3.0, function.x_max(), max_ulps = 4);
     assert!(
@@ -186,9 +183,7 @@ pub(crate) mod tests {
       .with_right_extrap(BoundaryBehavior::Linear(SoftTailLaw { slope: 0.5 }));
 
     let actual = distribution_division(&dividend, &divisor, MaxGridPoints::default()).unwrap();
-    let Distribution::Function(actual) = actual else {
-      panic!("expected a function, got {actual:?}");
-    };
+    let actual = into_function(actual);
     let expected = array![10.0 - 2.5, 20.0 - 2.0, 30.0 - 2.0, 40.0 - 2.0, 50.0 - 2.5];
     pretty_assert_ulps_eq!(array![0.0, 1.0, 2.0, 3.0, 4.0], actual.t(), max_ulps = 0);
     pretty_assert_ulps_eq!(
@@ -228,9 +223,7 @@ pub(crate) mod tests {
     )
     .unwrap();
 
-    let Distribution::Function(f) = actual else {
-      panic!("expected a Function quotient");
-    };
+    let f = into_function(actual);
     pretty_assert_ulps_eq!(0.0, f.x_min(), max_ulps = 4);
     pretty_assert_ulps_eq!(10.0, f.x_max(), max_ulps = 4);
     let BoundaryBehavior::Linear(left) = f.left_extrap() else {
@@ -271,9 +264,7 @@ pub(crate) mod tests {
     )
     .unwrap();
 
-    let Distribution::Function(q) = actual else {
-      panic!("expected a Function quotient, got {actual:?}");
-    };
+    let q = into_function(actual);
     assert_eq!((2.0, 3.0), (q.x_min(), q.x_max()));
     assert_eq!(expected_tails, (q.left_extrap(), q.right_extrap()));
   }
@@ -294,9 +285,7 @@ pub(crate) mod tests {
     )
     .unwrap();
 
-    let Distribution::Function(f) = actual else {
-      panic!("expected a Function quotient");
-    };
+    let f = into_function(actual);
     assert_eq!(BoundaryBehavior::Error, f.left_extrap());
     assert_eq!(BoundaryBehavior::Error, f.right_extrap());
   }
@@ -323,9 +312,7 @@ pub(crate) mod tests {
     .unwrap();
     let quotient = distribution_division(&product, &Distribution::Function(b), MaxGridPoints::default()).unwrap();
 
-    let Distribution::Function(q) = quotient else {
-      panic!("expected a Function quotient");
-    };
+    let q = into_function(quotient);
     pretty_assert_ulps_eq!(a.t(), q.t(), max_ulps = 4);
     pretty_assert_ulps_eq!(a.y().clone(), q.y().clone(), max_ulps = 8);
     assert_eq!(a.left_extrap(), q.left_extrap());
@@ -357,9 +344,7 @@ pub(crate) mod tests {
     )
     .unwrap();
 
-    let Distribution::Function(q) = actual else {
-      panic!("expected a Function quotient, got {actual:?}");
-    };
+    let q = into_function(actual);
     let exponent = dividend_exponent - divisor_exponent;
     let (end, mut expected) = (end_index(side), power_law_values(side, exponent, 0.7));
     expected[end] = expected_end;
@@ -392,9 +377,7 @@ pub(crate) mod tests {
     )
     .unwrap();
 
-    let Distribution::Function(q) = actual else {
-      panic!("expected a Function quotient, got {actual:?}");
-    };
+    let q = into_function(actual);
     let last = q.y().len() - 1;
     assert!(
       q.y().iter().take(last).all(|v| v.is_finite()),

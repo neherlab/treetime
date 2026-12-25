@@ -1,5 +1,6 @@
 #[cfg(test)]
 pub(crate) mod tests {
+  use crate::__tests__::test_support::tests::helpers::{function, into_function};
   use crate::distribution_core::function::DistributionFunction;
   use crate::distribution_ops::convolve::distribution_convolution;
   use crate::distribution_ops::mass_domain::{peak_normalized_if_mass_sizable, trim_to_mass};
@@ -52,9 +53,7 @@ pub(crate) mod tests {
         MaxGridPoints::default(),
         &FftPlans::new(),
       )?;
-      let Distribution::Function(f) = &result else {
-        panic!("expected a gridded Function message");
-      };
+      let f = function(&result);
       assert!(f.len() >= 200, "output holds at least grid_points points");
       let (soft_extrap, hard_extrap) = match soft {
         Side::Left => (f.left_extrap(), f.right_extrap()),
@@ -88,9 +87,7 @@ pub(crate) mod tests {
       &FftPlans::new(),
     )?;
 
-    let Distribution::Function(f) = &result else {
-      panic!("expected a gridded Function message");
-    };
+    let f = function(&result);
     pretty_assert_abs_diff_eq!(0.0, result.likely_time()?.unwrap(), epsilon = f.dx());
     Ok(())
   }
@@ -148,9 +145,7 @@ pub(crate) mod tests {
       &FftPlans::new(),
     )?;
 
-    let Distribution::Function(f) = &message else {
-      panic!("expected a gridded Function message, got {message:?}");
-    };
+    let f = function(&message);
     pretty_assert_ulps_eq!(2001.0, f.x_max(), max_ulps = 0);
     assert_eq!(BoundaryBehavior::Hard, f.right_extrap());
     let inside_last_cell = message.eval(2001.0 - f.dx() / 2.0)?;
@@ -183,9 +178,7 @@ pub(crate) mod tests {
       &FftPlans::new(),
     )?;
 
-    let Distribution::Function(f) = &message else {
-      panic!("expected a gridded Function message, got {message:?}");
-    };
+    let f = function(&message);
     let shortest_branch_length = 0.0;
     let support_end_of_the_sum = subtree.x_max() - shortest_branch_length;
     pretty_assert_ulps_eq!(support_end_of_the_sum, f.x_max(), max_ulps = 4);
@@ -215,9 +208,7 @@ pub(crate) mod tests {
     };
 
     for message in [&first, &second] {
-      let Distribution::Function(f) = message else {
-        panic!("expected a gridded Function message, got {message:?}");
-      };
+      let f = function(message);
       assert_eq!(BoundaryBehavior::Hard, f.right_extrap());
     }
     let product = distribution_multiplication(&first, &second, MaxGridPoints::default())?;
@@ -244,9 +235,7 @@ pub(crate) mod tests {
 
     let result = convolve_across_edge(&fine, &coarse, soft, 5e-4, 300, MaxGridPoints::default(), &FftPlans::new())?;
 
-    let Distribution::Function(f) = &result else {
-      panic!("expected a gridded Function message");
-    };
+    let f = function(&result);
     let width = f.x_max() - f.x_min();
     let expected = if width / 299.0 <= max_dx {
       300
@@ -277,9 +266,7 @@ pub(crate) mod tests {
       &FftPlans::new(),
     )?;
 
-    let Distribution::Function(f) = &result else {
-      panic!("expected a gridded Function message");
-    };
+    let f = function(&result);
     let width = f.x_max() - f.x_min();
     assert!(
       width / 299.0 > 0.02,
@@ -321,9 +308,7 @@ pub(crate) mod tests {
       .resolve_posterior(1e-9, |_| Ok(posterior.clone()))?
       .into_untrimmed();
 
-    let Distribution::Function(p) = &posterior else {
-      panic!("expected a gridded Function posterior");
-    };
+    let p = function(&posterior);
     let profile = MassProfile::new(p)?;
     let fractions = profile.fractions(TailMass::Required).expect("finite mass");
     let resolving_dx = (fractions.survival_inverse(1e-9) - fractions.quantile(1e-9)) / 299.0;
@@ -331,9 +316,7 @@ pub(crate) mod tests {
       MessageSpacing::Capped => 0.02,
       MessageSpacing::Exact | MessageSpacing::Resolving | MessageSpacing::Fine => resolving_dx,
     };
-    let Distribution::Function(f) = &resolved.message else {
-      panic!("expected a gridded Function message");
-    };
+    let f = function(&resolved.message);
     let window = f.x_max() - f.x_min();
     let intervals = (window / max_dx).ceil();
     assert_eq!(expected_spacing, resolved.spacing);
@@ -401,9 +384,7 @@ pub(crate) mod tests {
   fn test_convolution_of_bimodal_operand_with_deep_valley_matches_its_oracles() -> Result<(), Report> {
     let (a, b) = (two_gaussians(20.0, 80.0, 1.0, 1441)?, gaussian(1.0)?);
     let conv = distribution_convolution(&a, &b, MaxGridPoints::default(), &FftPlans::new())?;
-    let Distribution::Function(conv) = conv else {
-      panic!("the convolution of two grid functions must be a grid function, got {conv}");
-    };
+    let conv = into_function(conv);
     let t = conv.t();
     let y = conv.y();
     assert!(y.iter().all(|y| !y.is_nan()), "the convolution holds NaN: {y}");

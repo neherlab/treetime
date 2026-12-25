@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+  use crate::__tests__::test_support::tests::helpers::into_function;
   use crate::distribution_ops::convolve::distribution_convolution;
   use crate::distribution_ops::edge_convolution::convolve_across_edge;
   use crate::distribution_ops::mass_domain::{mass_bounded_domain, trim_to_mass};
@@ -226,9 +227,7 @@ mod tests {
       &Distribution::Function(helpers::line(&poisson, BoundaryBehavior::Hard)?),
       MaxGridPoints::default(),
     )?;
-    let Distribution::Function(product) = product else {
-      panic!("a product of functions is a function");
-    };
+    let product = into_function(product);
 
     assert_eq!(BoundaryBehavior::HardEdgeCell(poisson.law()), product.left_extrap());
     let x = 0.3 * poisson.h;

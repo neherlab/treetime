@@ -5,6 +5,7 @@
 
 #[cfg(test)]
 mod tests {
+  use crate::__tests__::test_support::tests::helpers::into_function;
   use crate::distribution_ops::mass_domain::{
     SpacingLimit, mass_bounded_domain, mass_sizable_profile, peak_normalized_if_mass_sizable, resample_to_mass_window,
     rewindow_to_mass,
@@ -60,9 +61,8 @@ mod tests {
   #[test]
   fn test_mass_domain_rewindow_conserves_mass_and_mode() {
     let f = helpers::exponential_neglog(1.0, 5.0, 4001);
-    let once = helpers::as_function(
-      rewindow_to_mass(&Distribution::Function(f), EPS, GRID_POINTS, MaxGridPoints::default()).unwrap(),
-    );
+    let once =
+      into_function(rewindow_to_mass(&Distribution::Function(f), EPS, GRID_POINTS, MaxGridPoints::default()).unwrap());
 
     let mass_once = helpers::total_mass(&once);
     let mode_once = once.likely_time().unwrap().unwrap();
@@ -70,7 +70,7 @@ mod tests {
 
     let mut current = once;
     for _ in 0..100 {
-      current = helpers::as_function(
+      current = into_function(
         rewindow_to_mass(
           &Distribution::Function(current),
           EPS,
@@ -94,9 +94,8 @@ mod tests {
   #[test]
   fn test_mass_domain_rewindow_keeps_mode_on_hard_bound() {
     let f = helpers::hard_bound_mode_neglog(1.0, 5.0, 500);
-    let rewindowed = helpers::as_function(
-      rewindow_to_mass(&Distribution::Function(f), EPS, GRID_POINTS, MaxGridPoints::default()).unwrap(),
-    );
+    let rewindowed =
+      into_function(rewindow_to_mass(&Distribution::Function(f), EPS, GRID_POINTS, MaxGridPoints::default()).unwrap());
 
     pretty_assert_abs_diff_eq!(rewindowed.x_min(), 0.0, epsilon = 1e-12);
     let mode_index =
@@ -119,9 +118,8 @@ mod tests {
   #[test]
   fn test_mass_domain_rewindow_holds_at_least_grid_points() {
     let f = helpers::exponential_neglog(1.0, 5.0, 50);
-    let rewindowed = helpers::as_function(
-      rewindow_to_mass(&Distribution::Function(f), EPS, GRID_POINTS, MaxGridPoints::default()).unwrap(),
-    );
+    let rewindowed =
+      into_function(rewindow_to_mass(&Distribution::Function(f), EPS, GRID_POINTS, MaxGridPoints::default()).unwrap());
     assert!(rewindowed.len() >= GRID_POINTS, "got {} points", rewindowed.len());
   }
 
@@ -162,7 +160,7 @@ mod tests {
     #[case] expected: usize,
   ) {
     let f = helpers::exponential_neglog(1.0, t_max, input_points);
-    let resampled = helpers::as_function(
+    let resampled = into_function(
       resample_to_mass_window(&f, lo, hi, grid_points, MaxGridPoints::default(), SpacingLimit::Input).unwrap(),
     );
     assert_eq!(expected, resampled.len());
@@ -207,7 +205,7 @@ mod tests {
       .with_right_extrap(BoundaryBehavior::Linear(SoftTailLaw { slope: 6.0 }));
     let (lo, hi) = (-3.2345, 3.2345);
 
-    let windowed = helpers::as_function(
+    let windowed = into_function(
       resample_to_mass_window(&f, lo, hi, GRID_POINTS, MaxGridPoints::default(), SpacingLimit::AtMost(0.02)).unwrap(),
     );
 
@@ -229,8 +227,7 @@ mod tests {
 
   mod helpers {
     use super::{
-      Array1, BoundaryBehavior, DEFAULT_TAIL_FIT_POINTS, Distribution, DistributionFunction, MassProfile, Side,
-      SoftTailLaw, TailMass,
+      Array1, BoundaryBehavior, DEFAULT_TAIL_FIT_POINTS, DistributionFunction, MassProfile, Side, SoftTailLaw, TailMass,
     };
 
     pub(super) fn total_mass(f: &DistributionFunction) -> f64 {
@@ -239,13 +236,6 @@ mod tests {
         .fractions(TailMass::Required)
         .unwrap()
         .total()
-    }
-
-    pub(super) fn as_function(dist: Distribution) -> DistributionFunction {
-      match dist {
-        Distribution::Function(f) => f,
-        other => panic!("expected a Function distribution, got {other:?}"),
-      }
     }
 
     pub(super) fn exponential_neglog(lambda: f64, t_max: f64, n: usize) -> DistributionFunction {

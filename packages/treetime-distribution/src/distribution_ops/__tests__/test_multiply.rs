@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+  use crate::__tests__::test_support::tests::helpers::{function, into_function};
   use crate::Distribution;
   use crate::DistributionFunction;
   use crate::distribution_ops::multiply::{HardDomain, distribution_multiplication, guarded_empty_result};
@@ -34,9 +35,7 @@ mod tests {
     .unwrap();
 
     let actual = distribution_multiplication(&range, &function, MaxGridPoints::default()).unwrap();
-    let Distribution::Function(actual) = actual else {
-      panic!("Expected Function variant, got {actual:?}");
-    };
+    let actual = into_function(actual);
     pretty_assert_ulps_eq!(Array1::from_vec(expected_t), actual.t(), max_ulps = 4);
     pretty_assert_ulps_eq!(
       Array1::from_vec(expected_y),
@@ -82,9 +81,7 @@ mod tests {
     let fine = Distribution::function(array![1.2, 1.7, 2.2, 2.7], array![2.0, 3.0, 4.0, 5.0]).unwrap();
 
     let actual = distribution_multiplication(&coarse, &fine, MaxGridPoints::default()).unwrap();
-    let Distribution::Function(actual) = actual else {
-      panic!("Expected Function variant, got {actual:?}");
-    };
+    let actual = into_function(actual);
 
     let expected_t = array![1.2, 1.7, 2.2, 2.7];
     let expected_y = array![4.2, 5.7, 7.2, 8.7];
@@ -162,9 +159,7 @@ mod tests {
   fn test_multiply_tail_chained_survives_disjoint() -> Result<(), Report> {
     let [msg1, msg2, msg3, msg4] = helpers::chained_messages()?;
     let leaves = helpers::multiply_all(&msg1, &[&msg2, &msg3])?;
-    let Distribution::Function(f) = &leaves else {
-      panic!("Expected Function, got {leaves:?}")
-    };
+    let f = function(&leaves);
     assert_eq!(
       BoundaryBehavior::Linear(SoftTailLaw {
         slope: -0.001 - 0.001 - 0.001
@@ -174,9 +169,7 @@ mod tests {
     );
 
     let accum = helpers::multiply_all(&leaves, &[&msg4])?;
-    let Distribution::Function(f) = &accum else {
-      panic!("Chained multiplication collapsed to {accum:?} despite soft left tails")
-    };
+    let f = function(&accum);
     assert_eq!(
       BoundaryBehavior::Linear(SoftTailLaw {
         slope: -0.001 - 0.001 - 0.001 - 0.001
@@ -229,16 +222,12 @@ mod tests {
     let b = Distribution::Function(helpers::make_function(2.0, 12.0, 101, 7.0, 2.0).with_left_extrap(b_left));
 
     let ab = distribution_multiplication(&a, &b, MaxGridPoints::default()).unwrap();
-    let Distribution::Function(fab) = &ab else {
-      panic!("Expected Function, got {ab:?}")
-    };
+    let fab = function(&ab);
     assert_eq!(expected_left, fab.left_extrap());
     assert_eq!(BoundaryBehavior::Error, fab.right_extrap());
 
     let ba = distribution_multiplication(&b, &a, MaxGridPoints::default()).unwrap();
-    let Distribution::Function(fba) = &ba else {
-      panic!("Expected Function, got {ba:?}")
-    };
+    let fba = function(&ba);
     assert_eq!(expected_left, fba.left_extrap());
   }
 
@@ -254,9 +243,7 @@ mod tests {
     );
 
     let ab = distribution_multiplication(&a, &b, MaxGridPoints::default()).unwrap();
-    let Distribution::Function(fab) = &ab else {
-      panic!("Expected Function, got {ab:?}")
-    };
+    let fab = function(&ab);
     let BoundaryBehavior::Linear(law) = fab.left_extrap() else {
       panic!("Expected a composed Linear left tail, got {:?}", fab.left_extrap())
     };
@@ -293,9 +280,7 @@ mod tests {
       Distribution::Function(helpers::make_function(1.0, 10.0, 91, 5.0, 2.0).with_left_extrap(BoundaryBehavior::Hard));
 
     let result = distribution_multiplication(&a, &b, MaxGridPoints::default()).unwrap();
-    let Distribution::Function(f) = &result else {
-      panic!("Expected Function")
-    };
+    let f = function(&result);
     assert_eq!(BoundaryBehavior::Hard, f.left_extrap());
   }
 
@@ -311,9 +296,7 @@ mod tests {
       &Distribution::Function(rising),
       MaxGridPoints::default(),
     )?;
-    let Distribution::Function(actual) = actual else {
-      panic!("Expected Function variant, got {actual:?}");
-    };
+    let actual = into_function(actual);
 
     let expected = array![3.5, 3.0, 2.5, 2.0];
     pretty_assert_abs_diff_eq!(

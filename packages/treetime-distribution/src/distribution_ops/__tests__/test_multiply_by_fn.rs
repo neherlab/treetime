@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
   use self::helpers::{flat, linear_with_soft_side, sides};
+  use crate::__tests__::test_support::tests::helpers::into_function;
   use crate::Distribution;
   use crate::DistributionFunction;
   use crate::distribution_ops::multiply_by_fn::distribution_multiply_by_fn;
@@ -53,9 +54,7 @@ mod tests {
     let actual = distribution_multiply_by_fn(&input, |ti: f64| Ok(weight_slope * ti), at_the_edge)?;
 
     pretty_assert_abs_diff_eq!(expected, actual.eval(t)?, epsilon = 1e-14);
-    let Distribution::Function(rf) = actual else {
-      panic!("expected a Function result, got {actual:?}");
-    };
+    let rf = into_function(actual);
     let soft = BoundaryBehavior::Linear(SoftTailLaw { slope: slope + weight_slope });
     let expected_laws = match side {
       Side::Left => (soft, BoundaryBehavior::Hard),
@@ -77,9 +76,7 @@ mod tests {
     let grid_mass = 0.2 * (p.sum() - f64::midpoint(p[0], p[20]));
     let tail_mass = 1.0 / 2.0;
     pretty_assert_abs_diff_eq!((grid_mass + tail_mass).ln(), actual.log_mass()?, epsilon = 1e-14);
-    let Distribution::Function(rf) = actual else {
-      panic!("expected a Function result, got {actual:?}");
-    };
+    let rf = into_function(actual);
     assert_eq!(BoundaryBehavior::Linear(SoftTailLaw { slope: -2.0 }), rf.left_extrap());
     Ok(())
   }
@@ -99,9 +96,7 @@ mod tests {
     let ordinate_at_edge = incoming_slope * edge + weight(edge);
     let expected = ordinate_at_edge + composed_slope * (t - edge);
     pretty_assert_abs_diff_eq!(expected, actual.eval(t)?, epsilon = 1e-15);
-    let Distribution::Function(rf) = actual else {
-      panic!("expected a Function result, got {actual:?}");
-    };
+    let rf = into_function(actual);
     assert_eq!(
       BoundaryBehavior::Linear(SoftTailLaw { slope: composed_slope }),
       rf.left_extrap()
@@ -159,9 +154,7 @@ mod tests {
     let actual =
       distribution_multiply_by_fn(&Distribution::Function(input), |ti: f64| Ok(0.5 * ti), sides(0.5, 0.5)).unwrap();
 
-    let Distribution::Function(rf) = actual else {
-      panic!("expected a Function result");
-    };
+    let rf = into_function(actual);
     assert_eq!(
       (BoundaryBehavior::Hard, BoundaryBehavior::Hard),
       (rf.left_extrap(), rf.right_extrap())

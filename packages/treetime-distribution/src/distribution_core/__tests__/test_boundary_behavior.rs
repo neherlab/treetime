@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+  use crate::__tests__::test_support::tests::helpers::function;
   use crate::Distribution;
   use crate::distribution_core::function::DistributionFunction;
   use crate::distribution_ops::multiply::distribution_multiplication;
@@ -64,12 +65,10 @@ mod tests {
 
   #[test]
   fn test_boundary_distribution_function_soft_tail_fitting() -> Result<(), Report> {
-    let function = DistributionFunction::from_range_values((0.0, 2.0), array![0.0, 1.0, 2.0])?;
-    let distribution = Distribution::Function(function).fit_soft_tail(Side::Right, 3)?;
+    let input = DistributionFunction::from_range_values((0.0, 2.0), array![0.0, 1.0, 2.0])?;
+    let distribution = Distribution::Function(input).fit_soft_tail(Side::Right, 3)?;
 
-    let Distribution::Function(fitted) = &distribution else {
-      panic!("expected a function distribution, got {distribution:?}");
-    };
+    let fitted = function(&distribution);
     assert_eq!(
       BoundaryBehavior::Linear(SoftTailLaw { slope: 1.0 }),
       fitted.right_extrap()

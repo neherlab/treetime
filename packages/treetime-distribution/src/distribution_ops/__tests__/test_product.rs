@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+  use crate::__tests__::test_support::tests::helpers::into_function;
   use crate::Distribution;
   use crate::distribution_ops::product::distribution_product;
   use itertools::Itertools;
@@ -16,9 +17,7 @@ mod tests {
     let c = Distribution::function(array![0.0, 1.0, 2.0, 3.0, 4.0], array![2.0, 2.0, 2.0, 2.0, 2.0]).unwrap();
 
     let actual = distribution_product(&[&a, &b, &c], MaxGridPoints::default()).unwrap();
-    let Distribution::Function(actual) = actual else {
-      panic!("Expected Function variant, got {actual:?}");
-    };
+    let actual = into_function(actual);
 
     let expected_y = array![
       1.0 + 5.0 + 2.0,
@@ -38,9 +37,7 @@ mod tests {
     let fine = Distribution::function(Array1::linspace(0.0, 4.0, 9), Array1::linspace(0.0, 2.0, 9)).unwrap();
 
     let actual = distribution_product(&[&bend, &range, &fine], MaxGridPoints::default()).unwrap();
-    let Distribution::Function(actual) = actual else {
-      panic!("Expected Function variant, got {actual:?}");
-    };
+    let actual = into_function(actual);
 
     pretty_assert_ulps_eq!(Array1::linspace(0.5, 3.5, 7), actual.t(), max_ulps = 4);
     pretty_assert_ulps_eq!(

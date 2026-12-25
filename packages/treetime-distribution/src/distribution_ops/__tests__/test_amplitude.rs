@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+  use crate::__tests__::test_support::tests::helpers::function;
   use crate::Distribution;
   use crate::DistributionFunction;
   use crate::distribution_ops::convolve::distribution_convolution;
@@ -15,9 +16,7 @@ mod tests {
   fn test_amplitude_repeak_keeps_values_and_moves_the_peak() -> Result<(), Report> {
     let f = Distribution::function(array![0.0, 1.0, 2.0], array![4.0, 1.0, 3.0])?;
     let repeaked = f.repeak()?;
-    let Distribution::Function(g) = &repeaked else {
-      panic!("expected a function");
-    };
+    let g = function(&repeaked);
     pretty_assert_abs_diff_eq!(&array![3.0, 0.0, 2.0], g.y(), epsilon = 1e-15);
     pretty_assert_abs_diff_eq!(1.0, g.amplitude(), epsilon = 1e-15);
     assert_eq!(f, repeaked);
