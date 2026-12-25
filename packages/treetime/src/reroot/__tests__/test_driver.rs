@@ -12,16 +12,18 @@ mod tests {
   use std::collections::BTreeMap;
   use treetime_graph::reroot::{record_merge, remove_node_if_trivial, trivial_node_branch_lengths};
   use treetime_graph::schedule::GraphSchedule;
-  use treetime_io::nwk::{NwkNodeComments, NwkWriteOptions, nwk_read, nwk_write_str};
+  use treetime_io::nwk::{NwkNodeComments, NwkParse, NwkWriteOptions, nwk_read, nwk_write_str};
   use treetime_utils::assert_error;
   use treetime_utils::pretty_assert_map_abs_diff_eq;
 
   #[test]
   fn test_remove_node_if_trivial_simple() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"((A:0.5)mid:0.3,B:0.2)root;".as_slice())?;
-    let names = nwk_parsed.names.clone();
-    let mut graph = nwk_parsed.graph;
-    let mut branch_lengths = nwk_parsed.branch_lengths;
+    let NwkParse {
+      names,
+      mut graph,
+      mut branch_lengths,
+      ..
+    } = nwk_read(b"((A:0.5)mid:0.3,B:0.2)root;".as_slice())?;
 
     let mid_key = find_node_key_by_name(&graph, &names, "mid").expect("Expected node named 'mid'");
 
