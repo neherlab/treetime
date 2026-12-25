@@ -12,67 +12,22 @@ pub fn range_difference(x: &[(usize, usize)], y: &[(usize, usize)]) -> Vec<(usiz
 mod tests {
   use super::*;
   use pretty_assertions::assert_eq;
+  use rstest::rstest;
 
-  #[test]
-  fn test_range_difference_with_no_overlap() {
-    let x = vec![(1, 6), (10, 16)];
-    let y = vec![(20, 26)];
-    let result = range_difference(&x, &y);
-    assert_eq!(result, vec![(1, 6), (10, 16)]);
-  }
-
-  #[test]
-  fn test_range_difference_with_partial_overlap() {
-    let x = vec![(1, 11)];
-    let y = vec![(5, 16)];
-    let result = range_difference(&x, &y);
-    assert_eq!(result, vec![(1, 5)]);
-  }
-
-  #[test]
-  fn test_range_difference_with_full_overlap() {
-    let x = vec![(1, 6)];
-    let y = vec![(1, 6)];
-    let result = range_difference(&x, &y);
-    assert!(result.is_empty());
-  }
-
-  #[test]
-  fn test_range_difference_with_multiple_overlaps() {
-    let x = vec![(1, 6), (6, 11)];
-    let y = vec![(2, 8)];
-    let result = range_difference(&x, &y);
-    assert_eq!(result, vec![(1, 2), (8, 11)]);
-  }
-
-  #[test]
-  fn test_range_difference_with_sub_intervals() {
-    let x = vec![(1, 21)];
-    let y = vec![(3, 6), (7, 10), (11, 14), (15, 18)];
-    let result = range_difference(&x, &y);
-    assert_eq!(result, vec![(1, 3), (6, 7), (10, 11), (14, 15), (18, 21)]);
-  }
-
-  #[test]
-  fn test_range_difference_with_adjacent_intervals() {
-    let x = vec![(1, 6), (6, 11)];
-    let y = vec![(2, 7)];
-    let result = range_difference(&x, &y);
-    assert_eq!(result, vec![(1, 2), (7, 11)]);
-  }
-
-  #[test]
-  fn test_range_difference_idempotence() {
-    let x = vec![(1, 5)];
-    let result = range_difference(&x, &x);
-    assert!(result.is_empty());
-  }
-
-  #[test]
-  fn test_range_difference_identity() {
-    let x = vec![(1, 5)];
-    let empty: Vec<(usize, usize)> = vec![];
-    let result = range_difference(&x, &empty);
-    assert_eq!(result, x);
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::no_overlap(        (vec![(1, 6), (10, 16)], vec![(20, 26)]),                         vec![(1, 6), (10, 16)])]
+  #[case::partial_overlap(   (vec![(1, 11)],          vec![(5, 16)]),                          vec![(1, 5)])]
+  #[case::full_overlap(      (vec![(1, 6)],           vec![(1, 6)]),                           vec![])]
+  #[case::multiple_overlaps( (vec![(1, 6), (6, 11)],  vec![(2, 8)]),                           vec![(1, 2), (8, 11)])]
+  #[case::sub_intervals(     (vec![(1, 21)],          vec![(3, 6), (7, 10), (11, 14), (15, 18)]), vec![(1, 3), (6, 7), (10, 11), (14, 15), (18, 21)])]
+  #[case::adjacent_intervals((vec![(1, 6), (6, 11)],  vec![(2, 7)]),                           vec![(1, 2), (7, 11)])]
+  #[case::subtract_nothing(  (vec![(1, 5)],           vec![]),                                 vec![(1, 5)])]
+  #[trace]
+  fn test_range_difference(
+    #[case] (x, y): (Vec<(usize, usize)>, Vec<(usize, usize)>),
+    #[case] expected: Vec<(usize, usize)>,
+  ) {
+    assert_eq!(expected, range_difference(&x, &y));
   }
 }

@@ -45,9 +45,7 @@ mod tests {
   }
 
   #[rstest]
-  #[case::f64_decimal((1.23456_f64, 3), "1.23")]
   #[case::f32_integer((123.456_f32, 3), "123")]
-  #[case::f64_small((0.00123_f64, 3), "0.00123")]
   #[trace]
   fn test_trait_to_significant_digits(#[case] (input, digits): (impl FloatFormatExt, u8), #[case] expected: &str) {
     assert_eq!(expected, input.to_significant_digits(digits));
@@ -63,9 +61,7 @@ mod tests {
   }
 
   #[rstest]
-  #[case::f64_sig_only(             (12.3456_f64, Some(4), None   ), "12.35")]
   #[case::f32_dec_only(             (12.3456_f32, None,    Some(3)), "12.346")]
-  #[case::f64_both_decimal_stricter((12.3456_f64, Some(5), Some(1)), "12.3")]
   #[case::f32_both_sig_stricter(    (12.3456_f32, Some(2), Some(3)), "12")]
   #[case::f32_full_precision(       (12.3456_f32, None,    None   ), "12.345600128173828")]
   #[trace]

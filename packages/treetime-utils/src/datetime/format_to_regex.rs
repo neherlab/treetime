@@ -33,42 +33,36 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::ymd_dash(  "2024-07-23", "%Y-%m-%d")]
-  #[case::ymd_slash( "2024/07/23", "%Y/%m/%d")]
-  #[case::ymd_dot(   "2024.07.23", "%Y.%m.%d")]
-  #[case::dmy_dash(  "23-07-2024", "%d-%m-%Y")]
-  #[case::dmy_slash( "23/07/2024", "%d/%m/%Y")]
-  #[case::dmy_dot(   "23.07.2024", "%d.%m.%Y")]
-  #[case::compact(   "20240723",   "%Y%m%d"  )]
+  #[case::ymd_dash(           "2024-07-23", "%Y-%m-%d", "2024-07-23")]
+  #[case::ymd_slash(          "2024/07/23", "%Y/%m/%d", "2024-07-23")]
+  #[case::ymd_dot(            "2024.07.23", "%Y.%m.%d", "2024-07-23")]
+  #[case::dmy_dash(           "23-07-2024", "%d-%m-%Y", "2024-07-23")]
+  #[case::dmy_slash(          "23/07/2024", "%d/%m/%Y", "2024-07-23")]
+  #[case::dmy_dot(            "23.07.2024", "%d.%m.%Y", "2024-07-23")]
+  #[case::compact(            "20240723",   "%Y%m%d",   "2024-07-23")]
+  #[case::uncertain_day(      "2024-07-XX", "%Y-%m-%d", "2024-07-XX")]
+  #[case::uncertain_month_day("2024-XX-XX", "%Y-%m-%d", "2024-XX-XX")]
   #[trace]
-  fn test_date_format_to_regex(#[case] example: &str, #[case] fmt: &str) {
+  fn test_date_format_to_regex_captures_year_month_and_day(
+    #[case] example: &str,
+    #[case] fmt: &str,
+    #[case] expected: &str,
+  ) {
     let regex = date_format_to_regex(fmt).unwrap();
-
-    assert!(regex.is_match(example));
-
     let caps = regex.captures(example).unwrap();
-    let year = caps.name("year").map_or("None", |s| s.as_str());
-    let month = caps.name("month").map_or("None", |s| s.as_str());
-    let day = caps.name("day").map_or("None", |s| s.as_str());
-    let actual= format!("{year}-{month}-{day}");
-    assert_eq!("2024-07-23", actual);
+    let [year, month, day] = ["year", "month", "day"].map(|name| caps.name(name).map_or("None", |m| m.as_str()));
+    assert_eq!(expected, format!("{year}-{month}-{day}"));
   }
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::uncertain_day(      "2024-07-XX", "%Y-%m-%d")]
-  #[case::uncertain_month_day("2024-XX-XX", "%Y-%m-%d")]
+  #[case::text_before(    "x2024-07-23", "%Y-%m-%d")]
+  #[case::text_after(     "2024-07-23x", "%Y-%m-%d")]
+  #[case::compact_as_year("20240723",    "%Y"      )]
+  #[case::dot_as_any_char("2024a07a23",  "%Y.%m.%d")]
   #[trace]
-  fn test_date_format_to_regex_uncertain(#[case] example: &str, #[case] fmt: &str) {
+  fn test_date_format_to_regex_rejects_text_outside_the_format(#[case] example: &str, #[case] fmt: &str) {
     let regex = date_format_to_regex(fmt).unwrap();
-
-    assert!(regex.is_match(example));
-
-    let caps = regex.captures(example).unwrap();
-    let year = caps.name("year").map_or("None", |s| s.as_str());
-    let month = caps.name("month").map_or("None", |s| s.as_str());
-    let day = caps.name("day").map_or("None", |s| s.as_str());
-    let actual= format!("{year}-{month}-{day}");
-    assert_eq!(example, actual);
+    assert!(!regex.is_match(example));
   }
 }
