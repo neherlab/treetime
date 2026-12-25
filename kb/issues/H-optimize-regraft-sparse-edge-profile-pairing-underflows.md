@@ -1,4 +1,4 @@
-# Regraft optimize stops with "Listed and paired sites exceed the subtree group count" on large alignments
+# Regraft optimize stops with "Listed and paired sites exceed the subtree group count"
 
 `treetime optimize --build-tree --tree-builder native-parsimony --no-indels --regraft-radius 2 --regraft-slack 1` stopped with exit status 1 on the benchmark build and
 
@@ -24,7 +24,7 @@ treetime optimize --build-tree --tree-builder native-parsimony --no-indels \
   --regraft-radius 8 --max-iter 30 --regraft-slack 1 --seed 1 -j 8 -a <aln>
 ```
 
-Seeds 1, 3 and 0 fail; seed 2 completes. Without `--regraft-slack`, seed 3 fails and seeds 1 and 0 complete, so the candidate filter raises the rate but does not cause the fault. Diverse data reaches it far more readily than scale does: "at scale" in the title is a property of the low-divergence datasets it was first seen on, not of the bug. See [kb/reports/2026-12-19-lassa-tree-building-benchmark.md](../reports/2026-12-19-lassa-tree-building-benchmark.md).
+Seeds 1, 3 and 0 fail; seed 2 completes. Without `--regraft-slack`, seed 3 fails and seeds 1 and 0 complete, so the candidate filter raises the rate but does not cause the fault. Diverse data reaches it far more readily than scale does; the first runs that showed it were on large low-divergence datasets. See [kb/reports/2026-12-19-lassa-tree-building-benchmark.md](../reports/2026-12-19-lassa-tree-building-benchmark.md).
 
 ## Evidence
 

@@ -21,7 +21,7 @@ Placement left `lassa/L/500` about 3% above the reference score. Neighbor joinin
 
 ## Fix
 
-Simulate datasets with $\mu$ = 0.02 to 0.03 and gamma rates (`packages/treetime/examples/simulate_dataset.rs` at commit `35ef4bf88`), add further divergent real datasets, and test whether mean p-distance predicts the better start.
+Simulate datasets with $\mu$ = 0.02 to 0.03 and gamma-distributed site rates (`fn evolve_sequences_at_site_rates()` in `packages/treetime-simulation/src/evolve.rs`), add further divergent real datasets, and test whether mean p-distance predicts the better start.
 
 > [!IMPORTANT]
 > **Decision required.** Keep manual selection, choose by a threshold, run both starts, or restrict divergent inputs. See [kb/proposals/native-parsimony-tree-builder.md](../proposals/native-parsimony-tree-builder.md), axis B2. The choice changes the inferred topology, so it needs a decision file.
