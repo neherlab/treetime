@@ -31,7 +31,7 @@ mod tests {
   use treetime_graph::node::GraphNodeKey;
   use treetime_graph::node_names::NodeNames;
   use treetime_io::dates_csv::DateConstraint;
-  use treetime_io::nwk::nwk_read;
+  use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_primitives::date::{DateRange, DateValue};
   use treetime_utils::{assert_error, o, pretty_assert_abs_diff_eq, pretty_assert_ulps_eq};
 
@@ -400,9 +400,7 @@ mod tests {
 
   #[test]
   fn test_pipeline_date_branch_lengths_need_both_end_dates() -> Result<(), Report> {
-    let parsed = nwk_read(b"((A:1,B:1)X:1,C:1)root;".as_slice())?;
-    let names = parsed.names.clone();
-    let graph = parsed.graph;
+    let NwkParse { names, graph, .. } = nwk_read(b"((A:1,B:1)X:1,C:1)root;".as_slice())?;
     let key = |name: &str| find_node_key_by_name(&graph, &names, name).expect("node must exist");
     let node_dates = keymap! {
       key("root") => Some(2000.0),

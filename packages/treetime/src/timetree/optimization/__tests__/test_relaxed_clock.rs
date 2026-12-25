@@ -12,7 +12,7 @@ mod tests {
   use std::collections::BTreeMap;
 
   use treetime_graph::graph::Graph;
-  use treetime_io::nwk::nwk_read;
+  use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_utils::cast::ToF64Exact;
   use treetime_utils::io::json::json_read_str;
   use treetime_utils::pretty_assert_map_ulps_eq;
@@ -33,10 +33,7 @@ mod tests {
       .iter()
       .find(|output| output.name == case_name)
       .ok_or_else(|| eyre::eyre!("Golden-master output case {case_name} not found"))?;
-    let nwk_parsed = nwk_read(input.newick.as_bytes())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
-    let branch_lengths = nwk_parsed.branch_lengths;
+    let NwkParse { names, graph, branch_lengths, .. } = nwk_read(input.newick.as_bytes())?;
 
     let mut durations = unknown_durations(&graph);
     for (name, branch) in &input.branches {
@@ -79,10 +76,12 @@ mod tests {
 
   #[test]
   fn test_relaxed_clock_uniform_branches_produce_similar_gamma() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"(A:0.1,B:0.1,C:0.1)root:0.0;".as_slice())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
-    let branch_lengths = nwk_parsed.branch_lengths;
+    let NwkParse {
+      names,
+      graph,
+      branch_lengths,
+      ..
+    } = nwk_read(b"(A:0.1,B:0.1,C:0.1)root:0.0;".as_slice())?;
 
     let one_mutation = 0.01;
     let params = [1.0, 1.0];
@@ -174,10 +173,12 @@ mod tests {
 
   #[test]
   fn test_relaxed_clock_childless_root_gamma_stored() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"(A:0.01)root:0.0;".as_slice())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
-    let branch_lengths = nwk_parsed.branch_lengths;
+    let NwkParse {
+      names,
+      graph,
+      branch_lengths,
+      ..
+    } = nwk_read(b"(A:0.01)root:0.0;".as_slice())?;
 
     let one_mutation = 0.01;
     let params = [1.0, 1.0];
@@ -223,16 +224,16 @@ mod tests {
     }
 
     pub(super) fn build_simple_tree() -> Result<(Graph, EdgeMap<Option<f64>>), Report> {
-      let nwk_parsed = nwk_read(b"(A:0.1,B:0.2)root:0.0;".as_slice())?;
-      let graph = nwk_parsed.graph;
-      let branch_lengths = nwk_parsed.branch_lengths;
+      let NwkParse {
+        graph, branch_lengths, ..
+      } = nwk_read(b"(A:0.1,B:0.2)root:0.0;".as_slice())?;
       Ok((graph, branch_lengths))
     }
 
     pub(super) fn build_deep_tree() -> Result<(Graph, EdgeMap<Option<f64>>), Report> {
-      let nwk_parsed = nwk_read(b"((A:0.1,B:0.2)AB:0.15,(C:0.05,D:0.1)CD:0.08)root:0.0;".as_slice())?;
-      let graph = nwk_parsed.graph;
-      let branch_lengths = nwk_parsed.branch_lengths;
+      let NwkParse {
+        graph, branch_lengths, ..
+      } = nwk_read(b"((A:0.1,B:0.2)AB:0.15,(C:0.05,D:0.1)CD:0.08)root:0.0;".as_slice())?;
       Ok((graph, branch_lengths))
     }
 

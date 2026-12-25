@@ -21,7 +21,7 @@ mod tests {
 
   use treetime_graph::schedule::GraphSchedule;
   use treetime_grid::MaxGridPoints;
-  use treetime_io::nwk::{NwkNodeComments, NwkWriteOptions, nwk_read, nwk_write_str};
+  use treetime_io::nwk::{NwkNodeComments, NwkParse, NwkWriteOptions, nwk_read, nwk_write_str};
 
   const DYADIC_CLOCK_RATE: f64 = 0.5;
 
@@ -63,10 +63,12 @@ mod tests {
 
   #[test]
   fn test_input_mode_newick_output_uses_time_lengths() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"((A:0.003,B:0.006)AB:0.009,C:0.012)root;".as_slice())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
-    let branch_lengths = nwk_parsed.branch_lengths;
+    let NwkParse {
+      names,
+      graph,
+      branch_lengths,
+      ..
+    } = nwk_read(b"((A:0.003,B:0.006)AB:0.009,C:0.012)root;".as_slice())?;
     let clock_rate = 0.001;
 
     let branches = helpers::input_mode_branches(&graph, &branch_lengths, &unit_gammas(&graph), clock_rate)?;
@@ -94,9 +96,11 @@ mod tests {
 
   #[test]
   fn test_input_mode_edge_without_branch_length_has_no_branch_likelihood() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"(A)root;".as_slice())?;
-    let graph = nwk_parsed.graph;
-    let mut branch_lengths = nwk_parsed.branch_lengths;
+    let NwkParse {
+      graph,
+      mut branch_lengths,
+      ..
+    } = nwk_read(b"(A)root;".as_slice())?;
     let edge_key = graph
       .get_edges()
       .collect::<Vec<_>>()
@@ -178,9 +182,7 @@ mod tests {
 
     impl BlendFixture {
       pub(super) fn new() -> Result<Self, Report> {
-        let nwk_parsed = nwk_read(BLEND_TREE.as_bytes())?;
-        let names = nwk_parsed.names.clone();
-        let graph = nwk_parsed.graph;
+        let NwkParse { names, graph, .. } = nwk_read(BLEND_TREE.as_bytes())?;
         let key = |name: &str| find_node_key_by_name(&graph, &names, name).expect("fixture node must exist");
         let edge = |name: &str| parent_edge_key(&graph, key(name));
         let mut other = nwk_read(BLEND_TREE.as_bytes())?.graph;

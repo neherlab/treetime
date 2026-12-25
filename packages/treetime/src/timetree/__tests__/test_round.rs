@@ -48,7 +48,7 @@ mod tests {
 
   use treetime_io::dates_csv::DateConstraint;
   use treetime_io::fasta::fasta_read;
-  use treetime_io::nwk::{NwkNodeComments, NwkWriteOptions, nwk_read, nwk_write_str};
+  use treetime_io::nwk::{NwkNodeComments, NwkParse, NwkWriteOptions, nwk_read, nwk_write_str};
   use treetime_primitives::AlignmentRecord;
   use treetime_utils::assert_error;
   use treetime_utils::sync::random::get_random_number_generator;
@@ -698,10 +698,12 @@ mod tests {
       clock_rate: f64,
       mode: BranchLengthMode,
     ) -> Result<(RoundState, TimetreeContext), Report> {
-      let nwk_parsed = nwk_read(newick.as_bytes())?;
-      let names = nwk_parsed.names.clone();
-      let graph = nwk_parsed.graph;
-      let branch_lengths = nwk_parsed.branch_lengths;
+      let NwkParse {
+        names,
+        graph,
+        branch_lengths,
+        ..
+      } = nwk_read(newick.as_bytes())?;
       let alphabet = Alphabet::new(AlphabetName::Nuc)?;
       let aln: Vec<AlignmentRecord> = fasta_read(fasta.as_bytes(), &alphabet)?
         .into_iter()
