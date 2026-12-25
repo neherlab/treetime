@@ -465,7 +465,7 @@ mod tests {
     use treetime_graph::graph::Graph;
     use treetime_graph::key_map::NodeMap;
     use treetime_graph::node_names::NodeNames;
-    use treetime_io::nwk::nwk_read;
+    use treetime_io::nwk::{NwkParse, nwk_read};
     use treetime_utils::cast::ToF64Exact;
 
     pub(super) fn gaussian_cherry(

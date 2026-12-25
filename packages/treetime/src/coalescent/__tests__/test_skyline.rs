@@ -159,8 +159,8 @@ mod tests {
     let rs = optimize_skyline(&params, &expectation(&gs, &cs), &NoopProgress)?;
 
     pretty_assert_relative_eq!(
-      s * &r1.tc_schedule.values(),
-      rs.tc_schedule.values(),
+      r1.tc_schedule.values() * s,
+      *rs.tc_schedule.values(),
       max_relative = 1e-10
     );
 
