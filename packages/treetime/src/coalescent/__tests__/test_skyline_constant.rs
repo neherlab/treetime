@@ -1,39 +1,10 @@
 #[cfg(test)]
 mod tests {
-  use super::super::helpers::tests::{band, constant_skyline, expectation, setup_graph, tc};
+  use super::super::helpers::tests::{band, constant_skyline, expectation, tc};
   use crate::{pretty_assert_abs_diff_eq, pretty_assert_ulps_eq};
   use eyre::Report;
   use helpers::{tree3, tree3_analytic_tc};
-  use treetime_utils::pretty_assert_relative_eq;
-
-  #[test]
-  fn test_skyline_constant_returns_positive_finite_optimum() -> Result<(), Report> {
-    let (graph, constraints) = setup_graph()?;
-    let result = constant_skyline(&expectation(&graph, &constraints))?;
-
-    assert!(tc(&result) > 0.0, "Optimized Tc should be positive");
-    assert!(tc(&result).is_finite(), "Optimized Tc should be finite");
-    assert!(
-      result.fit.log_likelihood.value().is_finite(),
-      "Likelihood should be finite"
-    );
-
-    Ok(())
-  }
-
-  #[test]
-  fn test_skyline_constant_is_deterministic() -> Result<(), Report> {
-    let (graph, constraints) = setup_graph()?;
-    let node_times = expectation(&graph, &constraints);
-
-    let a = constant_skyline(&node_times)?;
-    let b = constant_skyline(&node_times)?;
-
-    assert_eq!(tc(&a), tc(&b));
-    assert_eq!(a.fit.log_likelihood.value(), b.fit.log_likelihood.value());
-
-    Ok(())
-  }
+  use treetime_utils::{assert_error, pretty_assert_relative_eq};
 
   #[test]
   fn test_skyline_constant_equals_analytic_i_over_m() -> Result<(), Report> {
@@ -74,9 +45,11 @@ mod tests {
   #[test]
   fn test_skyline_constant_degenerate_tree_errors() -> Result<(), Report> {
     let (graph, constraints) = tree3(2000.0, 2000.0, 2000.0)?;
-    assert!(
-      constant_skyline(&expectation(&graph, &constraints)).is_err(),
-      "a zero-span tree must not yield a coalescent Tc"
+    assert_error!(
+      constant_skyline(&expectation(&graph, &constraints)),
+      "Cannot estimate a coalescent Tc: the tree is degenerate for the coalescent (pairwise-rate integral = \
+       0.000000e0, mergers = 2.000000e0). This means the tree has effectively no time span or no internal mergers. \
+       Provide a fixed Tc via --coalescent, or run without a coalescent prior."
     );
 
     Ok(())

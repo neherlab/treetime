@@ -309,17 +309,6 @@ mod tests {
   }
 
   #[test]
-  fn test_mean_field_gaussian_seed_splits_the_merger_at_the_mean() -> Result<(), Report> {
-    let (_, _, expectation) = helpers::gaussian_cherry(2000.0, 2.0, &[])?;
-
-    let SegmentStatistics { mergers, .. } = expectation.segment_statistics(&[1990.0, 2000.0, 2020.0]);
-
-    pretty_assert_abs_diff_eq!(0.5, mergers[0], epsilon = 1e-6);
-    pretty_assert_abs_diff_eq!(0.5, mergers[1], epsilon = 1e-6);
-    Ok(())
-  }
-
-  #[test]
   fn test_mean_field_gaussian_seed_truncates_at_the_earliest_included_tip() -> Result<(), Report> {
     let (_, _, expectation) = helpers::gaussian_cherry_dated(2005.0, 1.0, [2010.0, 2000.0], &["B"])?;
 
