@@ -37,12 +37,13 @@ mod tests {
     Ok(())
   }
 
-  #[test]
-  fn test_adapters_array2_rows_rejects_rows_of_different_lengths() {
-    assert_error!(
-      json_read_str::<Matrix>(r#"{"values":[[1,2],[3]]}"#),
-      "When parsing JSON: Unexpected: invalid value: ShapeError/OutOfBounds: out of bounds indexing at line 1 column 21 (path: values)"
-    );
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::count_differs( r#"{"values":[[1,2],[3]]}"#,         "When parsing JSON: Unexpected: invalid value: matrix row 1 has length 1, but row 0 has length 2 at line 1 column 21 (path: values)")]
+  #[case::count_matches( r#"{"values":[[1,2],[3],[4,5,6]]}"#, "When parsing JSON: Unexpected: invalid value: matrix row 1 has length 1, but row 0 has length 2 at line 1 column 29 (path: values)")]
+  #[trace]
+  fn test_adapters_array2_rows_rejects_rows_of_different_lengths(#[case] input: &str, #[case] expected: &str) {
+    assert_error!(json_read_str::<Matrix>(input), expected);
   }
 
   #[rustfmt::skip]

@@ -3,7 +3,7 @@ use deser::de::SinkHandle;
 use deser::ser::{Chunk, SeqEmitter, SerializeHandle};
 use deser::{Atom, ContainerShape, Deserialize, Error, Serialize, State};
 use ndarray::iter::Iter;
-use ndarray::{Array1, Array2, ArrayView1, Ix1, ShapeError};
+use ndarray::{Array1, Array2, ArrayView1, Ix1};
 
 pub struct ArrayVec;
 
@@ -99,11 +99,18 @@ impl<T: Serialize> SeqEmitter for Elements<'_, T> {
 struct Rows<T>(Vec<Vec<T>>);
 
 impl<T> TryFrom<Rows<T>> for Array2<T> {
-  type Error = ShapeError;
+  type Error = String;
 
-  fn try_from(Rows(rows): Rows<T>) -> Result<Self, ShapeError> {
-    let shape = (rows.len(), rows.first().map_or(0, Vec::len));
-    Array2::from_shape_vec(shape, rows.into_iter().flatten().collect())
+  fn try_from(Rows(rows): Rows<T>) -> Result<Self, String> {
+    let n_cols = rows.first().map_or(0, Vec::len);
+    if let Some((index, row)) = rows.iter().enumerate().find(|(_, row)| row.len() != n_cols) {
+      return Err(format!(
+        "matrix row {index} has length {}, but row 0 has length {n_cols}",
+        row.len()
+      ));
+    }
+    let shape = (rows.len(), n_cols);
+    Array2::from_shape_vec(shape, rows.into_iter().flatten().collect()).map_err(|error| error.to_string())
   }
 }
 
