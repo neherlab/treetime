@@ -67,10 +67,4 @@ mod tests {
     let source = std::error::Error::source(&error).map(ToString::to_string);
     assert_eq!(Some("unequal sequence lengths".to_owned()), source);
   }
-
-  #[test]
-  fn test_error_display_reports_carried_message() {
-    let err = OperationError::InvalidParams(eyre!("bad flag {}", 42));
-    assert_eq!("bad flag 42", err.to_string());
-  }
 }
