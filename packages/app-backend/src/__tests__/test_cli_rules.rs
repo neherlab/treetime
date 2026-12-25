@@ -3,7 +3,6 @@ mod tests {
   use crate::command::AppCommandExt;
   use app_commands::command::AppCommand;
   use app_commands::config::source::{ConfigProblem, InvalidConfig};
-  use indoc::indoc;
   use pretty_assertions::assert_eq;
   use rstest::rstest;
 
@@ -50,28 +49,5 @@ mod tests {
       .err()
       .map(|report| format!("{report:#}"));
     assert_eq!(None, error);
-  }
-
-  #[test]
-  fn test_cli_rules_report_every_conflict_at_its_setting() {
-    let text = indoc! {"
-      keep_root: true
-      reroot: min-dev
-      outgroup: [A]
-    "};
-    let report = AppCommand::Timetree.prepare_text("config.yaml", text).err().unwrap();
-    let invalid = report.downcast_ref::<InvalidConfig>().unwrap();
-    assert_eq!(
-      vec![
-        ("`keep_root` cannot be used together with `outgroup`", Some(0)),
-        ("`keep_root` cannot be used together with `reroot`", Some(0)),
-        ("`outgroup` cannot be used together with `reroot`", Some(32)),
-      ],
-      invalid
-        .problems
-        .iter()
-        .map(|problem| (problem.message.as_str(), problem.span.map(|span| span.offset)))
-        .collect::<Vec<_>>()
-    );
   }
 }

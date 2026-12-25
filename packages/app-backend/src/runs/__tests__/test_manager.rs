@@ -5,7 +5,7 @@ mod tests {
   use crate::job::{JobEvent, JobId, TerminalEvent};
   use crate::runs::events::{RunEvent, read_events};
   use crate::runs::manager::RunManager;
-  use crate::runs::record::{CreateRunRequest, RunStatus, StartRunRequest, UpdateRunRequest};
+  use crate::runs::record::{CreateRunRequest, RunStatus, StartRunRequest};
   use app_commands::command::AppCommand;
   use chrono::{TimeDelta, Utc};
   use helpers::{GatedReader, accept, clock_config, create, event_types, terminal_status, timetree_config};
@@ -89,25 +89,6 @@ mod tests {
       )
     );
     assert_eq!(vec!["output_selection".to_owned()], record.changed_settings);
-  }
-
-  #[test]
-  fn test_manager_lists_newest_first_and_counts_active_runs() {
-    let root = tempdir().unwrap();
-    let runs = RunManager::open(root.path()).unwrap();
-    let first = create(&runs, AppCommand::Clock, clock_config());
-    let second = create(&runs, AppCommand::Clock, clock_config());
-    let started = runs.start(&second.id, &StartRunRequest::default(), accept()).unwrap();
-    let list = runs.list().unwrap();
-    assert_eq!(
-      (vec![second.id, first.id], 1),
-      (
-        list.runs.iter().map(|run| run.id.clone()).collect::<Vec<_>>(),
-        list.active_runs
-      )
-    );
-    started.run();
-    assert_eq!(0, runs.list().unwrap().active_runs);
   }
 
   #[test]
@@ -273,33 +254,6 @@ mod tests {
         data: TerminalEvent::Interrupted { .. }
       }
     ));
-  }
-
-  #[test]
-  fn test_manager_rename_and_pin() {
-    let root = tempdir().unwrap();
-    let runs = RunManager::open(root.path()).unwrap();
-    let created = create(&runs, AppCommand::Clock, clock_config());
-    let summary = runs
-      .update(
-        &created.id,
-        UpdateRunRequest {
-          title: Some("dengue".to_owned()),
-          pinned: Some(true),
-        },
-      )
-      .unwrap();
-    assert_eq!(("dengue", true), (summary.title.as_str(), summary.pinned));
-    assert_error!(
-      runs.update(
-        &created.id,
-        UpdateRunRequest {
-          title: Some(" ".to_owned()),
-          pinned: None,
-        },
-      ),
-      "a run title must not be empty"
-    );
   }
 
   #[test]

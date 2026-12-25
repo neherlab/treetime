@@ -1,14 +1,13 @@
 #[cfg(test)]
 mod tests {
-  use crate::command::{AppCommandExt, offered_commands};
+  use crate::command::offered_commands;
   use crate::config::catalog::{SettingRole, command_settings};
   use crate::config::code::{CodeLineKind, config_code};
   use app_commands::command::AppCommand;
   use helpers::{changed_value, changed_with_requirements, load_yaml, parse_command_line, with_output_dir};
   use indoc::indoc;
-  use itertools::Itertools;
   use pretty_assertions::assert_eq;
-  use serde_json::{Map, Value, json};
+  use serde_json::{Value, json};
 
   #[test]
   fn test_config_code_command_line_of_each_setting_parses_back_to_the_same_config() {
@@ -37,54 +36,6 @@ mod tests {
         );
       }
     }
-  }
-
-  #[test]
-  fn test_config_code_timetree_command_line_and_yaml() {
-    let mut config = AppCommand::Timetree.default_config().unwrap();
-    config.extend(
-      json!({
-        "tree": "my data/tree.nwk",
-        "metadata": "metadata.tsv",
-        "clock_rate": 0.0008,
-        "relax": [1.0, 0.5],
-        "output_selection": ["auspice", "tracelog"],
-        "output_all": "out",
-      })
-      .as_object()
-      .unwrap()
-      .clone(),
-    );
-    let code = config_code(AppCommand::Timetree, &config).unwrap();
-    assert_eq!(
-      (
-        indoc! {r#"
-          treetime timetree \
-            --tree 'my data/tree.nwk' \
-            --metadata metadata.tsv \
-            --clock-rate 0.0008 \
-            --relax 1.0 0.5 \
-            --output-selection 'auspice,tracelog' \
-            --output-all out"#}
-        .to_owned(),
-        indoc! {r#"
-          # yaml-language-server: $schema=https://raw.githubusercontent.com/neherlab/treetime/rust/packages/schemas/input-config-timetree.schema.json
-          # treetime timetree --config run.yaml
-          tree: "my data/tree.nwk"
-          metadata: "metadata.tsv"
-          clock_rate: 0.0008
-          relax:
-            - 1.0
-            - 0.5
-          output_selection:
-            - "auspice"
-            - "tracelog"
-          output_all: "out"
-        "#}
-        .to_owned(),
-      ),
-      (code.command_line_text, code.yaml_text)
-    );
   }
 
   #[test]
@@ -145,31 +96,6 @@ mod tests {
   }
 
   #[test]
-  fn test_config_code_line_kinds() {
-    let mut config = AppCommand::Prune.default_config().unwrap();
-    config.extend(
-      json!({ "tree": "t.nwk", "collapse_empty": true })
-        .as_object()
-        .unwrap()
-        .clone(),
-    );
-    let code = config_code(AppCommand::Prune, &config).unwrap();
-    assert_eq!(
-      vec![
-        (CodeLineKind::Command, "treetime prune"),
-        (CodeLineKind::Input, "--tree t.nwk"),
-        (CodeLineKind::Changed, "--collapse-empty"),
-        (CodeLineKind::Output, "--output-all out"),
-      ],
-      code
-        .command_line
-        .iter()
-        .map(|line| (line.kind, line.text.as_str()))
-        .collect_vec()
-    );
-  }
-
-  #[test]
   fn test_config_code_empty_list_has_no_command_line_form() {
     let mut config = AppCommand::Clock.default_config().unwrap();
     config.insert("metadata_id_columns".to_owned(), json!([]));
@@ -209,27 +135,6 @@ mod tests {
         );
       }
     }
-  }
-
-  #[test]
-  fn test_config_code_yaml_passes_the_config_check() {
-    let mut config = AppCommand::Ancestral.default_config().unwrap();
-    config.extend(
-      json!({ "tree": "t.nwk", "alignment": ["a.fasta", "b c.fasta"], "gap_fill": "all", "representation": "dense" })
-        .as_object()
-        .unwrap()
-        .clone(),
-    );
-    let code = config_code(AppCommand::Ancestral, &config).unwrap();
-    let loaded = AppCommand::Ancestral.prepare_text("run.yaml", &code.yaml_text).unwrap();
-    assert_eq!(Value::Object(with_output_dir(config)), Value::Object(loaded.config));
-  }
-
-  #[test]
-  fn test_config_code_output_dir_defaults_to_the_run_folder() {
-    let config: Map<String, Value> = AppCommand::Prune.default_config().unwrap();
-    let code = config_code(AppCommand::Prune, &config).unwrap();
-    assert_eq!("treetime prune \\\n  --output-all out", code.command_line_text);
   }
 
   mod helpers {

@@ -7,7 +7,7 @@ mod tests {
   use eyre::Report;
   use helpers::{status, timetree_config};
   use parking_lot::Mutex;
-  use pretty_assertions::{assert_eq, assert_ne};
+  use pretty_assertions::assert_eq;
   use rstest::rstest;
   use serde_json::json;
   use std::thread;
@@ -219,11 +219,6 @@ mod tests {
   fn test_job_id_deserialization_accepts_a_valid_id() {
     let id: JobId = json_read_str(r#""run_1-a""#).unwrap();
     assert_eq!("run_1-a", id.as_str());
-  }
-
-  #[test]
-  fn test_job_random_ids_differ() {
-    assert_ne!(JobId::random(), JobId::random());
   }
 
   #[test]

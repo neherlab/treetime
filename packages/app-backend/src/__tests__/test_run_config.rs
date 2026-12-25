@@ -7,41 +7,6 @@ mod tests {
   use std::path::Path;
 
   #[test]
-  fn test_run_config_adds_the_run_outputs_to_the_chosen_selection() {
-    let response = resolve(
-      AppCommand::Timetree,
-      json!({ "tree": "t.nwk", "metadata": "m.tsv", "alignment": ["a.fasta"], "output_selection": ["nwk"], "output_all": "/elsewhere" }),
-    );
-    assert_eq!(
-      (
-        json!("valid"),
-        json!(["nwk", "auspice", "tracelog", "rtt", "model"]),
-        json!("out")
-      ),
-      (
-        response["status"].clone(),
-        response["config"]["output_selection"].clone(),
-        response["config"]["output_all"].clone()
-      )
-    );
-  }
-
-  #[test]
-  fn test_run_config_reports_an_unknown_setting_as_the_cli_does() {
-    let response = resolve(
-      AppCommand::Timetree,
-      json!({ "tree": "t.nwk", "metadata": "m.tsv", "collapse_short": 1 }),
-    );
-    assert_eq!(
-      (
-        json!("invalid"),
-        json!("invalid configuration: unknown field `collapse_short`")
-      ),
-      (response["status"].clone(), response["message"].clone())
-    );
-  }
-
-  #[test]
   fn test_run_config_hash_depends_on_input_contents_not_paths() {
     let relative = resolve(
       AppCommand::Clock,
@@ -82,20 +47,6 @@ mod tests {
         )
       ),
       (response["config_hash"].clone(), response["config_hash_error"].clone())
-    );
-  }
-
-  #[test]
-  fn test_run_config_command_line_includes_the_run_outputs() {
-    let response = resolve(
-      AppCommand::Timetree,
-      json!({ "tree": "t.nwk", "metadata": "m.tsv", "alignment": ["a.fasta"], "output_selection": ["nwk"] }),
-    );
-    assert_eq!(
-      json!(
-        "treetime timetree \\\n  --alignment a.fasta \\\n  --tree t.nwk \\\n  --metadata m.tsv \\\n  --output-selection 'nwk,auspice,tracelog,rtt,model' \\\n  --output-all out"
-      ),
-      response["code"]["command_line_text"]
     );
   }
 

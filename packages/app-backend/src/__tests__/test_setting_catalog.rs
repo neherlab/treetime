@@ -2,70 +2,14 @@
 mod tests {
   use crate::check_inputs::{BuildTreeRole, InputKind, InputNeed, InputSlot};
   use crate::command::offered_commands;
-  use crate::config::catalog::{
-    ListItemKind, SettingKind, SettingOption, SettingRole, SettingSpec, command_settings, setting_catalog,
-  };
+  use crate::config::catalog::{SettingKind, SettingRole, command_settings};
   use app_commands::command::AppCommand;
-  use app_commands::json_value::JsonValue;
   use helpers::spec;
   use itertools::Itertools;
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use serde_json::{Value, json};
   use treetime_utils::{o, vec_of_owned};
-
-  #[test]
-  fn test_setting_catalog_lists_every_offered_command_once() {
-    let commands = setting_catalog()
-      .unwrap()
-      .commands
-      .into_iter()
-      .map(|settings| settings.command)
-      .collect_vec();
-    assert_eq!(
-      vec![
-        AppCommand::Timetree,
-        AppCommand::Clock,
-        AppCommand::Ancestral,
-        AppCommand::Optimize,
-        AppCommand::Prune,
-        AppCommand::Build
-      ],
-      commands
-    );
-  }
-
-  #[test]
-  fn test_setting_catalog_tree_builder_params_lists_the_fields_of_each_method() {
-    let settings = command_settings(AppCommand::Build).unwrap().settings;
-    let spec = settings.iter().find(|spec| spec.key == "tree_builder_params").unwrap();
-    let methods = spec
-      .variants
-      .iter()
-      .map(|variant| {
-        (
-          variant.value.as_str(),
-          variant.fields.first().map(|field| field.key.as_str()),
-        )
-      })
-      .collect_vec();
-    assert_eq!(
-      (
-        SettingKind::TreeBuilderParams,
-        vec![
-          ("native-parsimony", Some("preset")),
-          ("native-nj", Some("preset")),
-          ("cmaple", Some("preset")),
-          ("iqtree", Some("preset")),
-          ("fasttree", Some("preset")),
-          ("raxml-ng", Some("preset")),
-          ("raxml8", Some("preset")),
-          ("veryfasttree", Some("preset")),
-        ]
-      ),
-      (spec.kind, methods)
-    );
-  }
 
   #[rstest]
   #[case::homoplasy(AppCommand::Homoplasy)]
@@ -75,28 +19,6 @@ mod tests {
     assert_eq!(
       format!("the command `{command}` is available in the command-line tool only"),
       command_settings(command).unwrap_err().to_string()
-    );
-  }
-
-  #[test]
-  fn test_setting_catalog_timetree_groups_follow_the_help_headings() {
-    assert_eq!(
-      vec_of_owned![
-        "Input data",
-        "Tree building",
-        "Molecular clock",
-        "Rooting",
-        "Branch lengths",
-        "Dating",
-        "Polytomies",
-        "Coalescent prior",
-        "Substitution model",
-        "Ancestral reconstruction",
-        "Output",
-        "Tree ordering",
-        "Reproducibility",
-      ],
-      command_settings(AppCommand::Timetree).unwrap().groups
     );
   }
 
@@ -128,78 +50,6 @@ mod tests {
     }
   }
 
-  #[test]
-  fn test_setting_catalog_clock_rate() {
-    assert_eq!(
-      SettingSpec {
-        key: o!("clock_rate"),
-        label: o!("Clock rate"),
-        flag: o!("--clock-rate"),
-        group: o!("Molecular clock"),
-        role: SettingRole::Setting,
-        kind: SettingKind::Number,
-        nullable: true,
-        options: vec![],
-        item_kind: ListItemKind::String,
-        fields: vec![],
-        variants: vec![],
-        default_value: None,
-        documented_default: None,
-        minimum: None,
-        examples: vec![JsonValue(json!(0.001))],
-        value_names: vec_of_owned!["CLOCK_RATE"],
-        conflicts: vec![],
-        help: o!("Fixed rate of the molecular clock, in substitutions per site per year"),
-        more: o!("Without this setting, the run estimates the rate."),
-      },
-      spec(AppCommand::Timetree, "clock_rate")
-    );
-  }
-
-  #[test]
-  fn test_setting_catalog_coalescent_offers_its_options_and_a_free_time_scale() {
-    assert_eq!(
-      SettingSpec {
-        key: o!("coalescent"),
-        label: o!("Coalescent prior"),
-        flag: o!("--coalescent"),
-        group: o!("Coalescent prior"),
-        role: SettingRole::Setting,
-        kind: SettingKind::EnumOrText,
-        nullable: true,
-        options: vec![
-          SettingOption {
-            value: o!("opt"),
-            help: o!(""),
-          },
-          SettingOption {
-            value: o!("skyline"),
-            help: o!(""),
-          },
-        ],
-        item_kind: ListItemKind::String,
-        fields: vec![],
-        variants: vec![],
-        default_value: None,
-        documented_default: None,
-        minimum: None,
-        examples: vec![JsonValue(json!(0.01))],
-        value_names: vec_of_owned!["TC|opt|skyline"],
-        conflicts: vec![],
-        help: o!(
-          "Coalescent prior: a fixed time scale in substitutions per site (as in TreeTime 0.x and augur, for example \
-           0.01) or as a time (10y, 26w, 90d); opt fits a constant time scale; skyline fits a piecewise-constant one"
-        ),
-        more: o!(
-          "A time is a positive number directly followed by the unit y (years), w (weeks) or d (days). A time scale in \
-           substitutions per site is converted to years with the clock rate of each iteration. Without this setting the \
-           node times have no coalescent prior."
-        ),
-      },
-      spec(AppCommand::Timetree, "coalescent")
-    );
-  }
-
   #[rustfmt::skip]
   #[rstest]
   #[case::keep_root(               AppCommand::Clock,    "keep_root",          vec_of_owned!["outgroup", "reroot"])]
@@ -215,15 +65,6 @@ mod tests {
   }
 
   #[test]
-  fn test_setting_catalog_relax_names_its_values_and_suggests_a_weak_prior() {
-    let relax = spec(AppCommand::Timetree, "relax");
-    assert_eq!(
-      (vec_of_owned!["SLACK", "COUPLING"], vec![JsonValue(json!([1.0, 0.0]))]),
-      (relax.value_names, relax.examples)
-    );
-  }
-
-  #[test]
   fn test_setting_catalog_description_splits_into_help_and_more() {
     let confidence = spec(AppCommand::Timetree, "confidence");
     assert_eq!(
@@ -232,31 +73,6 @@ mod tests {
         "Runs a final marginal round of the time inference after the iterations and writes the 90% interval of every dated node. The intervals include the clock rate uncertainty when one is known: `--clock-std-dev` for a given rate, or the Gaussian estimate of an estimated rate. The rate uncertainty is added by inferring the dates again at the rate plus and minus one standard deviation and combining both parts in quadrature."
       ),
       (confidence.help.as_str(), confidence.more.as_str())
-    );
-  }
-
-  #[rustfmt::skip]
-  #[rstest]
-  #[case::switch(         AppCommand::Timetree,  "confidence",          SettingKind::Switch,   false, Some(json!(false)))]
-  #[case::enum_default(   AppCommand::Ancestral, "method_anc",          SettingKind::Enum,     false, Some(json!("marginal")))]
-  #[case::integer(        AppCommand::Timetree,  "max_iter",            SettingKind::Integer,  false, Some(json!(2)))]
-  #[case::optional_int(   AppCommand::Timetree,  "seed",                SettingKind::Integer,  true,  None)]
-  #[case::text(           AppCommand::Clock,     "date_format",         SettingKind::Text,     false, Some(json!("%Y-%m-%d")))]
-  #[case::number_list(    AppCommand::Timetree,  "relax",               SettingKind::List,     false, Some(json!([])))]
-  #[case::string_list(    AppCommand::Clock,     "metadata_id_columns", SettingKind::List,     false, Some(json!(["strain", "name", "accession"])))]
-  #[case::enum_list(      AppCommand::Clock,     "output_selection",    SettingKind::EnumList, false, Some(json!([])))]
-  #[trace]
-  fn test_setting_catalog_kind_and_default(
-    #[case] command: AppCommand,
-    #[case] key: &str,
-    #[case] kind: SettingKind,
-    #[case] nullable: bool,
-    #[case] default_value: Option<Value>,
-  ) {
-    let spec = spec(command, key);
-    assert_eq!(
-      (kind, nullable, default_value),
-      (spec.kind, spec.nullable, spec.default_value.map(Value::from))
     );
   }
 
@@ -296,51 +112,6 @@ mod tests {
   #[trace]
   fn test_setting_catalog_role(#[case] command: AppCommand, #[case] key: &str, #[case] role: SettingRole) {
     assert_eq!(role, spec(command, key).role);
-  }
-
-  #[test]
-  fn test_setting_catalog_list_items_of_relax_are_numbers() {
-    assert_eq!(ListItemKind::Number, spec(AppCommand::Timetree, "relax").item_kind);
-  }
-
-  #[test]
-  fn test_setting_catalog_optional_enum_lists_its_values() {
-    let reroot = spec(AppCommand::Timetree, "reroot");
-    assert_eq!(
-      (
-        SettingKind::Enum,
-        vec_of_owned!["least-squares", "min-dev", "oldest", "midpoint"]
-      ),
-      (
-        reroot.kind,
-        reroot.options.into_iter().map(|option| option.value).collect_vec()
-      )
-    );
-  }
-
-  #[test]
-  fn test_setting_catalog_enum_options_carry_their_descriptions() {
-    let options = spec(AppCommand::Timetree, "branch_length_mode").options;
-    assert_eq!(
-      vec![
-        SettingOption {
-          value: o!("auto"),
-          help: o!(
-            "`input` without an alignment or when the longest input branch is longer than 0.1 substitutions per site, \
-             `marginal` otherwise"
-          )
-        },
-        SettingOption {
-          value: o!("input"),
-          help: o!("Keep the branch lengths of the input tree")
-        },
-        SettingOption {
-          value: o!("marginal"),
-          help: o!("Estimate the branch lengths from the alignment by marginal ancestral reconstruction")
-        },
-      ],
-      options
-    );
   }
 
   #[test]

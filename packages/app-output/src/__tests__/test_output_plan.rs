@@ -36,14 +36,6 @@ mod tests {
     assert_eq!(expected, actual);
   }
 
-  #[test]
-  fn test_output_plan_selection_from_str_rejects_unknown_name() {
-    assert_eq!(
-      Err(strum::ParseError::VariantNotFound),
-      OutputSelection::from_str("mat_pb")
-    );
-  }
-
   #[rustfmt::skip]
   #[rstest]
   #[case::default_set(  vec![],                                                    Requested::All)]

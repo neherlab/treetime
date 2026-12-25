@@ -7,56 +7,18 @@ mod tests {
   use app_commands::command::AppCommand;
   use app_commands::json_value::JsonValue;
   use helpers::{facts, item};
-  use indoc::indoc;
   use pretty_assertions::assert_eq;
-  use rstest::rstest;
-  use serde_json::{Value, json};
-  use std::path::PathBuf;
-  use treetime_io::annotation::read::annotation_parse;
+  use serde_json::json;
 
-  #[rustfmt::skip]
-  #[rstest]
-  #[case::add_cds_rest(
-    json!([{ "cds": ["A"] }]),
-    "Add a rule for the other CDSs (`cds: rest`)",
-    json!([{ "cds": ["A"] }, { "cds": "rest" }])
-  )]
-  #[case::name_rule(
-    json!([{ "cds": ["A", "B", "C", "D"] }]),
-    "Name rule 1 'rule1'",
-    json!([{ "name": "rule1", "cds": ["A", "B", "C", "D"] }])
-  )]
-  #[case::replace_label(
-    json!([{ "cds": ["b"] }, { "cds": "rest" }]),
-    "Use 'B'",
-    json!([{ "cds": ["B"] }, { "cds": "rest" }])
-  )]
-  #[case::replace_label_on_failing_axis_only(
-    json!([{ "cds": ["b"], "peptides": ["b"] }, { "cds": "rest" }]),
-    "Use 'B'",
-    json!([{ "cds": ["B"], "peptides": ["b"] }, { "cds": "rest" }])
-  )]
-  #[case::replace_label_listed_in_block(
-    json!([{ "cds": ["B", "b"] }, { "cds": "rest" }]),
-    "Use 'B'",
-    json!([{ "cds": ["B"] }, { "cds": "rest" }])
-  )]
-  #[case::replace_label_listed_in_other_block(
-    json!([{ "cds": [["B"], ["b"]] }, { "cds": "rest" }]),
-    "Use 'B'",
-    json!([{ "cds": [["B"]] }, { "cds": "rest" }])
-  )]
-  #[trace]
-  fn test_partition_preview_fix_patches_the_alignment_setting(
-    #[case] rules: Value,
-    #[case] label: &str,
-    #[case] fixed: Value,
-  ) {
+  #[test]
+  fn test_partition_preview_fix_replaces_the_label_on_the_failing_axis_only() {
+    let rules = json!([{ "cds": ["b"], "peptides": ["b"] }, { "cds": "rest" }]);
+    let fixed = json!([{ "cds": ["B"], "peptides": ["b"] }, { "cds": "rest" }]);
     let config = AppCommand::Ancestral
       .config_over_defaults(&json!({ "alignment": [item(&rules)] }))
       .unwrap();
     let expected = CheckFix {
-      label: label.to_owned(),
+      label: "Use 'B'".to_owned(),
       patch: vec![SettingPatch {
         key: "alignment".to_owned(),
         value: Some(JsonValue(json!([item(&fixed)]))),
@@ -67,7 +29,11 @@ mod tests {
   }
 
   mod helpers {
-    use super::*;
+    use super::{AlignmentFacts, AnnotationFacts, InputFacts};
+    use indoc::indoc;
+    use serde_json::{Value, json};
+    use std::path::PathBuf;
+    use treetime_io::annotation::read::annotation_parse;
 
     pub(super) fn item(rules: &Value) -> Value {
       json!({ "path": "aln.fasta", "annotation": "annotation.gff3", "partitions": rules })

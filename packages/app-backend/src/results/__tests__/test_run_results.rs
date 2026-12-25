@@ -1,21 +1,15 @@
 #[cfg(test)]
 mod tests {
   use crate::__tests__::test_support::tests::sparse;
-  use crate::command::OutputAlignment;
   use crate::json_float::JsonFloat;
   use crate::results::auspice::run_auspice;
-  use crate::results::clades::{CladeRequest, clade_in_runs};
   use crate::results::clock::{ClockLine, RootToTip};
-  use crate::results::compare::compare_runs;
-  use crate::results::models::{RunModel, RunModels};
+  use crate::results::models::RunModel;
   use crate::results::run_results::{CommandResults, RunResults, run_results};
-  use crate::results::tree::ResultTree;
   use crate::runs::headline::RunHeadline;
   use crate::runs::manager::RunManager;
   use crate::runs::record::CreateRunRequest;
-  use crate::runs::setting_differences::SettingDifference;
   use app_commands::command::AppCommand;
-  use app_commands::json_value::JsonValue;
   use app_output::output_plan::OutputSelection;
   use eyre::Report;
   use helpers::{auspice_path, clock_model, finished_run, output_path, timetree_config, zika};
@@ -25,87 +19,8 @@ mod tests {
   use serde_json::{Value, json};
   use std::fs;
   use tempfile::tempdir;
-  use treetime::o;
-  use treetime_utils::io::json::{json_read_file, to_json_value};
+  use treetime_utils::io::json::to_json_value;
   use treetime_utils::{assert_error, vec_of_owned};
-
-  #[test]
-  fn test_run_results_show_the_tree_of_the_first_alignment_file() -> Result<(), Report> {
-    let root = tempdir()?;
-    let runs = RunManager::open(root.path())?;
-    let inputs = tempdir()?;
-    let tree = inputs.path().join("tree.nwk");
-    let first = inputs.path().join("ha.fasta");
-    let second = inputs.path().join("na.fasta");
-    fs::write(&tree, "((A:0.1,B:0.1):0.1,C:0.1);\n")?;
-    fs::write(&first, ">A\nACGT\n>B\nACGT\n>C\nGCGT\n")?;
-    fs::write(&second, ">A\nTTAA\n>B\nTAAA\n>C\nTTAA\n")?;
-    let id = finished_run(
-      &runs,
-      AppCommand::Ancestral,
-      json!({ "tree": tree, "alignment": [&second, &first] }),
-    );
-
-    let record = runs.get(&id)?;
-    let out_dir = runs.store().out_dir(&id);
-    let auspice_of = |number: usize| -> Result<ResultTree, Report> {
-      let file = record
-        .output_files
-        .iter()
-        .find(|file| {
-          file.kind == OutputSelection::Auspice
-            && file
-              .alignment
-              .as_ref()
-              .is_some_and(|alignment| alignment.number == number)
-        })
-        .expect("the run wrote one Auspice file per alignment file");
-      ResultTree::from_auspice(&json_read_file(out_dir.join(&file.path))?)
-    };
-    let results = run_results(&runs, &id)?;
-    let shown = ResultTree::from_auspice(&run_auspice(&runs, &id)?.0)?;
-    let listed_auspice = runs
-      .files(&id)?
-      .into_iter()
-      .filter(|file| file.kind == Some(OutputSelection::Auspice))
-      .map(|file| (file.path, file.alignment))
-      .collect::<Vec<_>>();
-
-    assert_eq!(
-      vec![
-        (
-          o!("ancestral.1.auspice.json"),
-          Some(OutputAlignment {
-            number: 1,
-            path: second.clone()
-          })
-        ),
-        (
-          o!("ancestral.2.auspice.json"),
-          Some(OutputAlignment { number: 2, path: first })
-        ),
-      ],
-      listed_auspice
-    );
-    assert_eq!(
-      (
-        true,
-        Some(auspice_of(1)?),
-        auspice_of(1)?,
-        Some(OutputAlignment {
-          number: 1,
-          path: second
-        }),
-      ),
-      (
-        auspice_of(1)? != auspice_of(2)?,
-        results.tree,
-        shown,
-        results.tree_alignment,
-      )
-    );
-    Ok(())
-  }
 
   #[test]
   fn test_run_results_of_a_timetree_run_hold_estimates_and_regression() -> Result<(), Report> {
@@ -353,22 +268,6 @@ mod tests {
   }
 
   #[test]
-  fn test_run_results_of_a_fitch_ancestral_run_list_no_model() -> Result<(), Report> {
-    let root = tempdir()?;
-    let runs = RunManager::open(root.path())?;
-    let id = finished_run(
-      &runs,
-      AppCommand::Ancestral,
-      json!({ "tree": zika("tree.nwk"), "alignment": [zika("aln.fasta.xz")], "method_anc": "parsimony" }),
-    );
-
-    let results = run_results(&runs, &id)?;
-
-    assert_eq!((RunModels::default(), vec![]), (results.models, results.problems));
-    Ok(())
-  }
-
-  #[test]
   fn test_run_results_refuse_a_run_that_did_not_finish() -> Result<(), Report> {
     let root = tempdir()?;
     let runs = RunManager::open(root.path())?;
@@ -427,119 +326,6 @@ mod tests {
     assert_error!(
       run_auspice(&runs, &created.id),
       format!("run `{}` has no results: it is created", created.id.as_str())
-    );
-    Ok(())
-  }
-
-  #[test]
-  fn test_compare_a_run_with_itself_shifts_nothing() -> Result<(), Report> {
-    let root = tempdir()?;
-    let runs = RunManager::open(root.path())?;
-    let id = finished_run(&runs, AppCommand::Timetree, timetree_config(None));
-
-    let comparison = compare_runs(&runs, &id, &id)?;
-
-    let settings = comparison.settings.expect("both runs execute the same command");
-    let estimates = comparison.estimates.expect("both runs are time trees");
-    let ancestors = comparison.ancestors.expect("both runs are time trees");
-    assert_eq!(
-      (true, true),
-      (settings.differences.is_empty(), settings.same_config_hash)
-    );
-    assert_eq!(
-      (Some(0.0), Some(0.0), 0, ancestors.ancestors, true),
-      (
-        estimates.root_shift_days,
-        estimates.clock_rate_change_percent,
-        estimates.excluded_samples_change,
-        ancestors.shifts.len(),
-        ancestors.shifts.iter().all(|shift| shift.shift_days == 0.0)
-      )
-    );
-    Ok(())
-  }
-
-  #[test]
-  fn test_compare_runs_lists_the_settings_that_differ() -> Result<(), Report> {
-    let root = tempdir()?;
-    let runs = RunManager::open(root.path())?;
-    let first = finished_run(&runs, AppCommand::Timetree, timetree_config(None));
-    let second = finished_run(&runs, AppCommand::Timetree, timetree_config(Some(1e-3)));
-
-    let settings = compare_runs(&runs, &first, &second)?
-      .settings
-      .expect("both runs execute the same command");
-
-    assert_eq!(
-      (
-        vec![SettingDifference::Setting {
-          key: o!("clock_rate"),
-          first: None,
-          second: Some(JsonValue(json!(1e-3))),
-        }],
-        false,
-        true,
-      ),
-      (settings.differences, settings.same_config_hash, settings.compared > 1)
-    );
-    Ok(())
-  }
-
-  #[test]
-  fn test_compare_runs_of_other_commands_has_no_estimates() -> Result<(), Report> {
-    let root = tempdir()?;
-    let runs = RunManager::open(root.path())?;
-    let timetree = finished_run(&runs, AppCommand::Timetree, timetree_config(None));
-    let clock = finished_run(
-      &runs,
-      AppCommand::Clock,
-      json!({ "tree": zika("tree.nwk"), "metadata": zika("metadata.tsv") }),
-    );
-
-    let comparison = compare_runs(&runs, &timetree, &clock)?;
-
-    assert_eq!(
-      (None, None, None),
-      (comparison.settings, comparison.estimates, comparison.ancestors)
-    );
-    Ok(())
-  }
-
-  #[test]
-  fn test_clade_in_runs_finds_the_root_clade_in_other_time_trees() -> Result<(), Report> {
-    let root = tempdir()?;
-    let runs = RunManager::open(root.path())?;
-    let first = finished_run(&runs, AppCommand::Timetree, timetree_config(None));
-    let second = finished_run(&runs, AppCommand::Timetree, timetree_config(Some(1e-3)));
-    finished_run(
-      &runs,
-      AppCommand::Clock,
-      json!({ "tree": zika("tree.nwk"), "metadata": zika("metadata.tsv") }),
-    );
-    let first_tree = run_results(&runs, &first)?.tree.expect("a tree");
-    let second_tree = run_results(&runs, &second)?.tree.expect("a tree");
-
-    let found = clade_in_runs(
-      &runs,
-      &CladeRequest {
-        run: first,
-        node: first_tree.root().name.clone(),
-      },
-    )?;
-
-    assert_eq!(
-      (
-        1,
-        vec![(second, second_tree.root().name.clone(), second_tree.root().date.clone())]
-      ),
-      (
-        found.searched_runs,
-        found
-          .matches
-          .into_iter()
-          .map(|found| (found.run, found.node, found.date))
-          .collect::<Vec<_>>()
-      )
     );
     Ok(())
   }

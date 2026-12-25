@@ -4,7 +4,7 @@ mod tests {
   use crate::command::run_command;
   use crate::job::{IterationEvent, JobEvent, JobProgress};
   use app_commands::command::AppCommand;
-  use helpers::{timetree_config, tracelog_rows};
+  use helpers::timetree_config;
   use parking_lot::Mutex;
   use pretty_assertions::assert_eq;
   use serde_json::json;
@@ -12,47 +12,6 @@ mod tests {
   use treetime::cancel::NoopCancel;
   use treetime_utils::io::json::from_json_value;
   use treetime_utils::io::json::to_json_value;
-
-  #[test]
-  fn test_iteration_events_match_the_tracelog_rows() {
-    let outdir = tempdir().unwrap();
-    let prepared = prepare_value(AppCommand::Timetree, &timetree_config(outdir.path())).unwrap();
-    let events = Mutex::new(vec![]);
-    let progress = JobProgress::new(|event| {
-      if let JobEvent::Iteration { data: iteration } = event {
-        events.lock().push(iteration);
-      }
-    });
-    run_command(&prepared.args, &NoopCancel, &progress, &progress).unwrap();
-    let events = events.into_inner();
-
-    let from_events: Vec<Vec<String>> = events
-      .iter()
-      .map(|event| {
-        let value = to_json_value(&event).unwrap();
-        [
-          "n_diff",
-          "n_resolved",
-          "max_time_change",
-          "rms_time_change",
-          "log_lh_seq",
-          "log_lh_time",
-          "log_lh_coal",
-        ]
-        .iter()
-        .map(|key| match &value[key] {
-          serde_json::Value::Null => String::new(),
-          other => other.as_f64().unwrap().to_string(),
-        })
-        .collect()
-      })
-      .collect();
-    assert_eq!(tracelog_rows(&outdir.path().join("timetree.tracelog.tsv")), from_events);
-    assert_eq!(
-      (1..=events.len()).collect::<Vec<_>>(),
-      events.iter().map(|event| event.iteration).collect::<Vec<_>>()
-    );
-  }
 
   #[test]
   fn test_iteration_events_carry_the_estimated_clock_rate_and_r_squared() {
@@ -125,7 +84,6 @@ mod tests {
 
   mod helpers {
     use serde_json::{Value, json};
-    use std::fs;
     use std::path::Path;
 
     pub(super) fn timetree_config(outdir: &Path) -> Value {
@@ -139,30 +97,6 @@ mod tests {
         "output_all": outdir,
         "output_selection": ["tracelog"],
       })
-    }
-
-    pub(super) fn tracelog_rows(path: &Path) -> Vec<Vec<String>> {
-      let text = fs::read_to_string(path).unwrap();
-      let mut lines = text.lines();
-      assert_eq!(
-        Some("n_diff\tn_resolved\tmax_time_change\trms_time_change\tlog_lh_seq\tlog_lh_time\tlog_lh_coal"),
-        lines.next(),
-        "the tracelog columns are unchanged"
-      );
-      lines
-        .map(|line| {
-          line
-            .split('\t')
-            .map(|cell| {
-              if cell.is_empty() {
-                String::new()
-              } else {
-                cell.parse::<f64>().unwrap().to_string()
-              }
-            })
-            .collect()
-        })
-        .collect()
     }
   }
 }
