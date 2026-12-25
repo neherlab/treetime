@@ -6,7 +6,6 @@ import {
   ErrorBoundary,
   PreferencesProvider,
   QueryProvider,
-  reloadOnChunkError,
   TAB_BACKEND,
   ThemeProvider,
 } from "@neherlab/app-ui";
@@ -19,8 +18,6 @@ import { WorkerConnection } from "./backend/connection";
 import { parseJobs } from "./backend/threads";
 
 import "./index.css";
-
-reloadOnChunkError(globalThis.window);
 
 const { jobs, warning } = parseJobs(globalThis.location.search);
 
