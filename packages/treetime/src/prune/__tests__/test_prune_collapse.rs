@@ -20,7 +20,7 @@ mod tests {
   use rstest::rstest;
 
   use treetime_graph::graph::Graph;
-  use treetime_io::nwk::nwk_read;
+  use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_primitives::seq;
 
   #[rustfmt::skip]
@@ -34,10 +34,7 @@ mod tests {
     #[case] parent: &str,
     #[case] expected: &str,
   ) -> Result<(), Report> {
-    let nwk_parsed = nwk_read(nwk.as_bytes())?;
-    let names = nwk_parsed.names.clone();
-    let mut graph = nwk_parsed.graph;
-    let mut branch_lengths = nwk_parsed.branch_lengths;
+    let NwkParse { names, mut graph, mut branch_lengths, .. } = nwk_read(nwk.as_bytes())?;
     let mut partitions: Vec<SparseReconstruction> = vec![];
     let a_inbound_edge = find_edge_key(&graph, &names, parent, "A").expect("the edge to A exists");
     let groups = sparse_alignment_groups(&partitions)?;
@@ -56,18 +53,22 @@ mod tests {
 
     assert_eq!(
       (None, Some(0)),
-      (get_edge_num_muts(&partitions, edge("A"))?, get_edge_num_muts(&partitions, edge("B"))?)
+      (
+        get_edge_num_muts(&partitions, edge("A"))?,
+        get_edge_num_muts(&partitions, edge("B"))?
+      )
     );
     Ok(())
   }
 
   #[test]
   fn test_collapse_edge_compose_non_overlapping() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"((A:0.1,B:0.1)internal:0.1)root;".as_slice())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
-    let mut branch_lengths = nwk_parsed.branch_lengths;
-    let mut graph: Graph = graph;
+    let NwkParse {
+      names,
+      mut graph,
+      mut branch_lengths,
+      ..
+    } = nwk_read(b"((A:0.1,B:0.1)internal:0.1)root;".as_slice())?;
 
     let root_internal_edge_key = find_edge_key(&graph, &names, "root", "internal").unwrap();
     let internal_a_edge_key = find_edge_key(&graph, &names, "internal", "A").unwrap();
@@ -134,11 +135,12 @@ mod tests {
 
   #[test]
   fn test_collapse_edge_compose_chain() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"((A:0.1,B:0.1)internal:0.1)root;".as_slice())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
-    let mut branch_lengths = nwk_parsed.branch_lengths;
-    let mut graph: Graph = graph;
+    let NwkParse {
+      names,
+      mut graph,
+      mut branch_lengths,
+      ..
+    } = nwk_read(b"((A:0.1,B:0.1)internal:0.1)root;".as_slice())?;
 
     let root_internal_edge_key = find_edge_key(&graph, &names, "root", "internal").unwrap();
     let internal_a_edge_key = find_edge_key(&graph, &names, "internal", "A").unwrap();
@@ -188,11 +190,12 @@ mod tests {
 
   #[test]
   fn test_collapse_edge_compose_cancellation() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"((A:0.1,B:0.1)internal:0.1)root;".as_slice())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
-    let mut branch_lengths = nwk_parsed.branch_lengths;
-    let mut graph: Graph = graph;
+    let NwkParse {
+      names,
+      mut graph,
+      mut branch_lengths,
+      ..
+    } = nwk_read(b"((A:0.1,B:0.1)internal:0.1)root;".as_slice())?;
 
     let root_internal_edge_key = find_edge_key(&graph, &names, "root", "internal").unwrap();
     let internal_a_edge_key = find_edge_key(&graph, &names, "internal", "A").unwrap();
@@ -240,11 +243,12 @@ mod tests {
 
   #[test]
   fn test_collapse_edge_compose_multiple_partitions() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"((A:0.1,B:0.1)internal:0.1)root;".as_slice())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
-    let mut branch_lengths = nwk_parsed.branch_lengths;
-    let mut graph: Graph = graph;
+    let NwkParse {
+      names,
+      mut graph,
+      mut branch_lengths,
+      ..
+    } = nwk_read(b"((A:0.1,B:0.1)internal:0.1)root;".as_slice())?;
 
     let root_internal_edge_key = find_edge_key(&graph, &names, "root", "internal").unwrap();
     let internal_a_edge_key = find_edge_key(&graph, &names, "internal", "A").unwrap();
@@ -321,10 +325,7 @@ mod tests {
     #[case] nwk: &str,
     #[case] expected: &str,
   ) -> Result<(), Report> {
-    let nwk_parsed = nwk_read(nwk.as_bytes())?;
-    let names = nwk_parsed.names.clone();
-    let mut graph = nwk_parsed.graph;
-    let mut branch_lengths = nwk_parsed.branch_lengths;
+    let NwkParse { names, mut graph, mut branch_lengths, .. } = nwk_read(nwk.as_bytes())?;
     let prune_keys = node_keys_named(&graph, &names, &["internal"]);
 
     prune_nodes(&mut graph, &mut vec![], None, false, &prune_keys, &mut branch_lengths)?;
@@ -335,11 +336,12 @@ mod tests {
 
   #[test]
   fn test_prune_then_merge_exposes_hidden_polytomy() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"((A:0.1,B:0.1)I:1e-8,C:0.1,D:0.1)root;".as_slice())?;
-    let mut names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
-    let mut branch_lengths = nwk_parsed.branch_lengths;
-    let mut graph: Graph = graph;
+    let NwkParse {
+      mut names,
+      mut graph,
+      mut branch_lengths,
+      ..
+    } = nwk_read(b"((A:0.1,B:0.1)I:1e-8,C:0.1,D:0.1)root;".as_slice())?;
 
     let mut partition = nuc_partition(&graph)?;
 
@@ -399,11 +401,12 @@ mod tests {
 
   #[test]
   fn test_collapse_edge_indel_preservation() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"((A:0.1,B:0.1)internal:0.1)root;".as_slice())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
-    let mut branch_lengths = nwk_parsed.branch_lengths;
-    let mut graph: Graph = graph;
+    let NwkParse {
+      names,
+      mut graph,
+      mut branch_lengths,
+      ..
+    } = nwk_read(b"((A:0.1,B:0.1)internal:0.1)root;".as_slice())?;
 
     let root_internal_edge_key = find_edge_key(&graph, &names, "root", "internal").unwrap();
     let internal_a_edge_key = find_edge_key(&graph, &names, "internal", "A").unwrap();
