@@ -188,11 +188,10 @@ Both are undefined unless $\det I > 0$ and $I_{11} > 0$. `rate_std` is $\sigma_\
 
 ## Validation contract
 
-> [!WARNING]
-> **Needs review.** For a nearly flat score, `fn optimize_exact()` chooses the better endpoint instead of computing the vertex ([packages/treetime/src/reroot/edge_search.rs#L84-L100](../../packages/treetime/src/reroot/edge_search.rs#L84-L100)). The first condition below does not specify this exception.
-
-- On every edge the search returns the analytic optimum of the quadratic score (test: the root-CD edge of a 4-tip
-  tree at split $6.18/45$).
+- On every edge the search returns the analytic optimum of the quadratic score, clamped to the edge (test: the root-CD edge of a 4-tip
+  tree at split $6.18/45$). When the curvature is at most $10^{-12}$ of the larger end score (`FLAT_CURVATURE`), the score is
+  treated as linear and the search returns the end with the lower score, the parent end on a tie (`fn optimize_exact()`,
+  [packages/treetime/src/reroot/edge_search.rs#L84-L100](../../packages/treetime/src/reroot/edge_search.rs#L84-L100)).
 - Min-dev rooting of a star $(A{:}1, B{:}2, C{:}6)$ lands $9/4$ up the branch to $C$.
 - `ClockSet::shift` equals summing the lengthened divergences directly.
 - The dengue/100 golden master matches the independent OLS search.

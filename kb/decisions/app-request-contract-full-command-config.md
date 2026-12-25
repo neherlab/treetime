@@ -1,9 +1,8 @@
 # App clients send the full command config
 
-The HTTP server and the desktop back end accept, for each of the seven app commands (`timetree`, `optimize`, `prune`, `ancestral`, `homoplasy`, `clock`, `mugration`), the same config object that `treetime <command> --config` reads. Every setting the CLI offers is available to the web and desktop apps, and all three clients run a command through one runner in `packages/app-commands`.
+The HTTP server and the desktop back end accept, for each of the six app commands (`timetree`, `optimize`, `prune`, `ancestral`, `clock`, `build`), the same config object that `treetime <command> --config` reads. Every setting the CLI offers for these commands is available to the web and desktop apps, and all three clients run a command through one runner in `packages/app-commands`.
 
-> [!WARNING]
-> **Needs review.** The apps offer six commands, not the seven above: `AppCommandExt::in_apps()` ([packages/app-backend/src/command.rs#L69-L71](../../packages/app-backend/src/command.rs#L69-L71)) excludes `homoplasy` and `mugration`, which run only in the command-line tool since commit `3949ac1`, and `build` is an app command. The API rejects a run or a config check of the other two, and `openapi.json` leaves them out.
+`homoplasy` and `mugration` run only in the command-line tool: `AppCommandExt::in_apps()` ([packages/app-backend/src/command.rs#L69-L71](../../packages/app-backend/src/command.rs#L69-L71)) leaves them out, the API rejects a run or a config check of them, and `openapi.json` has no config component for them.
 
 ## Behavior
 
