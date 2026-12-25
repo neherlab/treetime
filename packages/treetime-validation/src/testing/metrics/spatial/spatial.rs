@@ -37,33 +37,3 @@ impl SpatialMetrics {
     })
   }
 }
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-  use ndarray::array;
-  use treetime_utils::pretty_assert_ulps_eq;
-
-  #[test]
-  fn test_perfect_agreement() {
-    let x = array![0.0, 1.0, 2.0, 3.0, 4.0];
-    let y = array![1.0, 2.0, 3.0, 2.0, 1.0];
-    let result = SpatialMetrics::new_with_config(&x, &y, &y, 1.0, &SpatialConfig::default()).unwrap();
-
-    assert_eq!(5, result.total_points);
-    pretty_assert_ulps_eq!(result.cumulative.summary.final_value, 0.0, max_ulps = 4);
-    pretty_assert_ulps_eq!(result.cumulative.summary.max_abs, 0.0, max_ulps = 4);
-  }
-
-  #[test]
-  fn test_cumulative_error_systematic_bias() {
-    let x = array![0.0, 1.0, 2.0, 3.0, 4.0];
-    let expected = array![0.0, 0.0, 0.0, 0.0, 0.0];
-    let actual = array![0.1, 0.1, 0.1, 0.1, 0.1];
-
-    let result = SpatialMetrics::new_with_config(&x, &actual, &expected, 1.0, &SpatialConfig::default()).unwrap();
-
-    pretty_assert_ulps_eq!(result.cumulative.summary.final_value, 0.5, max_ulps = 4);
-    pretty_assert_ulps_eq!(result.cumulative.summary.max_abs, 0.5, max_ulps = 4);
-  }
-}

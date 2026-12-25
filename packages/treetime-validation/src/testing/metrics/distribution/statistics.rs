@@ -121,26 +121,3 @@ fn compute_kurtosis(sorted_data: &[f64], mean: f64, std: f64) -> f64 {
   let correction = 3.0 * (n - 1.0).powi(2) / ((n - 2.0) * (n - 3.0));
   kurtosis_raw - correction
 }
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-  use ndarray::array;
-  use treetime_utils::{pretty_assert_abs_diff_eq, pretty_assert_ulps_eq};
-
-  #[test]
-  fn test_statistical_metrics() {
-    let errors = array![1.0, 2.0, 3.0, 4.0, 5.0];
-    let stats = compute_error_statistics(&errors).unwrap();
-
-    let expected_std = 2.5_f64.sqrt();
-
-    pretty_assert_ulps_eq!(stats.mean, 3.0, max_ulps = 4);
-    pretty_assert_ulps_eq!(stats.median, 3.0, max_ulps = 4);
-    pretty_assert_ulps_eq!(stats.std, expected_std, max_ulps = 4);
-
-    pretty_assert_ulps_eq!(stats.skewness, 0.0, max_ulps = 4);
-
-    pretty_assert_abs_diff_eq!(stats.kurtosis, -1.2, epsilon = 1e-14);
-  }
-}

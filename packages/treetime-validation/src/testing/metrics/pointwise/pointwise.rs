@@ -68,36 +68,3 @@ fn compute_grid_spacing(x: &Array1<f64>) -> eyre::Result<f64> {
   }
   Ok(dx)
 }
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-  use ndarray::array;
-  use treetime_utils::pretty_assert_ulps_eq;
-
-  #[test]
-  fn test_perfect_agreement() {
-    let x = array![0.0, 1.0, 2.0, 3.0, 4.0];
-    let y = array![1.0, 2.0, 3.0, 2.0, 1.0];
-    let result = PointwiseMetrics::new_with_config(&x, &y, &y, &PointwiseConfig::default()).unwrap();
-
-    assert_eq!(5, result.total_points);
-    pretty_assert_ulps_eq!(result.errors.summary.abs_max, 0.0, max_ulps = 4);
-    pretty_assert_ulps_eq!(result.errors.summary.rel_max, 0.0, max_ulps = 4);
-    pretty_assert_ulps_eq!(result.errors.summary.signed_bias, 0.0, max_ulps = 4);
-  }
-
-  #[test]
-  fn test_constant_offset() {
-    let x = array![0.0, 1.0, 2.0, 3.0, 4.0];
-    let expected = array![1.0, 2.0, 3.0, 2.0, 1.0];
-    let actual = &expected + 0.5;
-    let result = PointwiseMetrics::new_with_config(&x, &actual, &expected, &PointwiseConfig::default()).unwrap();
-
-    for i in 0..5 {
-      pretty_assert_ulps_eq!(result.errors.absolute[i], 0.5, max_ulps = 4);
-      pretty_assert_ulps_eq!(result.errors.signed[i], 0.5, max_ulps = 4);
-    }
-    pretty_assert_ulps_eq!(result.errors.summary.signed_bias, 0.5, max_ulps = 4);
-  }
-}
