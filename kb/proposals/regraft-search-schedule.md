@@ -132,7 +132,7 @@ The gated version is global and cheaper than what runs today; the ungated likeli
 > [!NOTE]
 > **Done**, at `ccf98105f`. The round keeps the nodes each walk read and, after a round that moved something, walks only the subtrees whose walk read a node the moves changed, those whose move the overlap check dropped, and those never walked. On `ncov/5000` at radius 8 this builds the same tree in 216 s instead of 312 s; at `ncov/10000` it is 37% faster at a fixed round count. The saving in walks is much larger than the saving in time, because the walks it skips are the cheap ones — see [kb/reports/2026-12-19-regraft-staleness.md](../reports/2026-12-19-regraft-staleness.md), which redirects the next step to caching a node's child products rather than to a better staleness rule.
 
-`RegraftMemory` records each walk's domain, the moves rejected by the overlap check, and the nodes touched by applied moves or topology cleanup. The next round walks unseen subtrees, subtrees with a rejected move, and subtrees whose recorded domain meets the touched nodes. Branch-length updates alone do not mark domains. This is a heuristic: distant scores can change when branch lengths are refitted. See [kb/algo/sparse-regraft-walk.md](../algo/sparse-regraft-walk.md#which-subtrees-a-round-walks) for the rule and its limits.
+`RegraftMemory` records each walk's domain, the moves rejected by the overlap check, and the nodes touched by applied moves or topology cleanup. With touched nodes recorded, the next round walks unseen subtrees, subtrees with a rejected move, and subtrees whose recorded domain meets those nodes. With no touched-node set, it walks every subtree. Branch-length updates alone do not mark domains. This is a heuristic: distant scores can change when branch lengths are refitted. See [kb/algo/sparse-regraft-walk.md](../algo/sparse-regraft-walk.md#which-subtrees-a-round-walks) for the rule and its limits.
 
 ### Also worth fixing, cheaply
 
@@ -156,4 +156,9 @@ Recorded so that they are not re-investigated:
 
 ## Issues
 
-To extract when this proposal is read for approval: the divergence budget (A), the climb-and-descend schedule (B), the parsimony generator (C), and the attachment-arm estimates. Staleness tracking (D) is implemented; what it left behind is [kb/issues/N-optimize-regraft-walk-recomputes-child-products-per-walk.md](../issues/N-optimize-regraft-walk-recomputes-child-products-per-walk.md).
+- [kb/issues/N-optimize-regraft-distance-budget-undecided.md](../issues/N-optimize-regraft-distance-budget-undecided.md): divergence budget (A)
+- [kb/issues/N-optimize-regraft-climb-and-descend-schedule-unmeasured.md](../issues/N-optimize-regraft-climb-and-descend-schedule-unmeasured.md): traversal schedule and enclosed-edge budget (B)
+- [kb/issues/N-optimize-regraft-global-parsimony-generator-unmeasured.md](../issues/N-optimize-regraft-global-parsimony-generator-unmeasured.md): parsimony candidate generation beyond the local radius (C)
+- [kb/issues/N-optimize-regraft-attachment-arm-estimates-unmeasured.md](../issues/N-optimize-regraft-attachment-arm-estimates-unmeasured.md): attachment-arm estimates before shortlisting
+- [kb/issues/N-optimize-regraft-walk-recomputes-child-products-per-walk.md](../issues/N-optimize-regraft-walk-recomputes-child-products-per-walk.md): remaining work after selective rounds (D)
+- [kb/issues/M-optimize-regraft-radius-and-iteration-cap-leave-likelihood-on-the-table.md](../issues/M-optimize-regraft-radius-and-iteration-cap-leave-likelihood-on-the-table.md): existing radius and iteration-cap choices
