@@ -16,7 +16,7 @@ use crate::commands::shared::jobs::JobsArgs;
 use crate::commands::shared::metadata::{DateColumnArgs, MetadataArgs, MetadataIdArgs, MetadataInput};
 use crate::commands::shared::model::{ModelArgs, PartitionRatesArgs, resolve_model};
 use crate::commands::shared::output_args::{
-  ClockOutputArgs, OutputCoreArgs, OutputRequest, TimetreeOutputSelectionArgs, TreeOutputPaths, selected_outputs,
+  ClockOutputArgs, OutputCoreArgs, OutputRequest, TimetreeOutputSelectionArgs, selected_outputs,
 };
 use crate::commands::shared::partition::{PartitionItem, partition_items};
 use crate::commands::shared::reconstructed_fasta::ReconstructedFastaOutputArgs;
@@ -398,18 +398,7 @@ fn check_marginal_only_settings(
 
 #[deny(unused_variables)]
 fn timetree_outputs(
-  OutputCoreArgs {
-    output_all,
-    newick_annotations,
-    branch_length_digits,
-    output_tree_nwk,
-    output_tree_nexus,
-    output_tree_auspice,
-    output_tree_mat_pb,
-    output_tree_mat_json,
-    output_tree_graph_json,
-    output_tree_dot,
-  }: OutputCoreArgs,
+  output: OutputCoreArgs,
   TimetreeOutputSelectionArgs { output_selection }: TimetreeOutputSelectionArgs,
   DivergenceTreePaths {
     nwk: output_divergence_tree_nwk,
@@ -419,27 +408,7 @@ fn timetree_outputs(
   settings: OutputSettings,
   file_paths: Vec<(OutputSelection, Option<PathBuf>)>,
 ) -> OutputRequest {
-  OutputRequest {
-    command: CommandKind::Timetree,
-    alignment_count,
-    settings,
-    output_all,
-    newick_annotations,
-    branch_length_digits,
-    selection: selected_outputs(&output_selection),
-    tree_paths: TreeOutputPaths {
-      nwk: output_tree_nwk,
-      nexus: output_tree_nexus,
-      divergence_nwk: output_divergence_tree_nwk,
-      divergence_nexus: output_divergence_tree_nexus,
-      auspice: output_tree_auspice,
-      mat_pb: output_tree_mat_pb,
-      mat_json: output_tree_mat_json,
-      graph_json: output_tree_graph_json,
-      dot: output_tree_dot,
-    },
-    file_paths,
-  }
+  OutputRequest::new(CommandKind::Timetree, output, selected_outputs(&output_selection), alignment_count, file_paths).with_settings(settings).with_divergence_trees(output_divergence_tree_nwk, output_divergence_tree_nexus)
 }
 
 struct DivergenceTreePaths {
