@@ -282,7 +282,7 @@ fn compute_target_scores_mean(
     let score = if child_keys.is_empty() {
       let pos = target_position(target_order, node_key)?;
       TargetScore {
-        numerator: pos,
+        numerator: position_u64(pos),
         denominator: 1,
       }
     } else {
@@ -328,31 +328,35 @@ fn median_score(sorted_positions: &[usize]) -> TargetScore {
   let midpoint = n / 2;
   if n.is_multiple_of(2) {
     TargetScore {
-      numerator: sorted_positions[midpoint - 1] + sorted_positions[midpoint],
+      numerator: position_u64(sorted_positions[midpoint - 1]) + position_u64(sorted_positions[midpoint]),
       denominator: 2,
     }
   } else {
     TargetScore {
-      numerator: sorted_positions[midpoint],
+      numerator: position_u64(sorted_positions[midpoint]),
       denominator: 1,
     }
   }
 }
 
+#[expect(
+  clippy::as_conversions,
+  reason = "usize has at most 64 bits on every supported target, so it widens into u64 without loss"
+)]
+const fn position_u64(position: usize) -> u64 {
+  position as u64
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct TargetScore {
-  numerator: usize,
-  denominator: usize,
+  numerator: u64,
+  denominator: u64,
 }
 
 impl Ord for TargetScore {
-  #[expect(
-    clippy::as_conversions,
-    reason = "usize widens into u128 without loss, so the cross products cannot overflow"
-  )]
   fn cmp(&self, other: &Self) -> Ordering {
-    ((self.numerator as u128) * (other.denominator as u128))
-      .cmp(&((other.numerator as u128) * (self.denominator as u128)))
+    (u128::from(self.numerator) * u128::from(other.denominator))
+      .cmp(&(u128::from(other.numerator) * u128::from(self.denominator)))
   }
 }
 
