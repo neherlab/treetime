@@ -101,7 +101,7 @@ mod tests {
     use treetime_primitives::{AsciiChar, Seq};
 
     fn c(b: u8) -> AsciiChar {
-      AsciiChar::from_byte_unchecked(b)
+      AsciiChar::new(b)
     }
 
     pub(super) fn leaf_names(names: &NodeNames, graph: &Graph) -> BTreeSet<String> {

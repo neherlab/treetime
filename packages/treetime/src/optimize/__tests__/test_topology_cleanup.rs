@@ -681,7 +681,7 @@ pub(super) mod tests {
     use treetime_graph::keymap;
 
     fn c(b: u8) -> AsciiChar {
-      AsciiChar::from_byte_unchecked(b)
+      AsciiChar::new(b)
     }
 
     pub(crate) fn sub(reff: u8, pos: usize, qry: u8) -> Sub {

@@ -51,21 +51,11 @@ mod tests {
     let reference = Seq::try_from_str("ACDX-").unwrap();
     let query = Seq::try_from_str("ADQXF").unwrap();
 
-    let actual = diff_sequences(&reference, &query, AsciiChar::from_byte_unchecked(b'X')).unwrap();
+    let actual = diff_sequences(&reference, &query, AsciiChar::new(b'X')).unwrap();
 
     let expected = vec![
-      Sub::new(
-        AsciiChar::from_byte_unchecked(b'C'),
-        1_usize,
-        AsciiChar::from_byte_unchecked(b'D'),
-      )
-      .unwrap(),
-      Sub::new(
-        AsciiChar::from_byte_unchecked(b'D'),
-        2_usize,
-        AsciiChar::from_byte_unchecked(b'Q'),
-      )
-      .unwrap(),
+      Sub::new(AsciiChar::new(b'C'), 1_usize, AsciiChar::new(b'D')).unwrap(),
+      Sub::new(AsciiChar::new(b'D'), 2_usize, AsciiChar::new(b'Q')).unwrap(),
     ];
     assert_eq!(expected, actual);
   }
@@ -100,7 +90,7 @@ mod tests {
         name_to_key["A"] => vec![],
         name_to_key["B"] => vec![],
         name_to_key["root"] => vec![MutationEvent::Substitution(
-          Sub::new(AsciiChar::from_byte_unchecked(b'A'), 1_usize, AsciiChar::from_byte_unchecked(b'C')).unwrap()
+          Sub::new(AsciiChar::new(b'A'), 1_usize, AsciiChar::new(b'C')).unwrap()
         )],
       },
     };
@@ -343,14 +333,7 @@ mod tests {
     }
 
     pub(super) fn substitution(reff: u8, pos: usize, qry: u8) -> MutationEvent {
-      MutationEvent::Substitution(
-        Sub::new(
-          AsciiChar::from_byte_unchecked(reff),
-          pos,
-          AsciiChar::from_byte_unchecked(qry),
-        )
-        .unwrap(),
-      )
+      MutationEvent::Substitution(Sub::new(AsciiChar::new(reff), pos, AsciiChar::new(qry)).unwrap())
     }
 
     pub(super) fn node_name_to_key(names: &NodeNames, graph: &Graph) -> BTreeMap<String, GraphNodeKey> {

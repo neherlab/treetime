@@ -484,7 +484,7 @@ pub(crate) mod tests {
   }
 
   pub(crate) fn c(value: u8) -> AsciiChar {
-    AsciiChar::from_byte_unchecked(value)
+    AsciiChar::new(value)
   }
 
   pub(crate) fn substitution(reff: u8, pos: usize, qry: u8) -> Result<Mutation, Report> {

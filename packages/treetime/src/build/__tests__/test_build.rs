@@ -355,8 +355,8 @@ mod tests {
     use treetime_primitives::{AsciiChar, Seq};
     use treetime_utils::sync::random::get_random_number_generator;
 
-    const A: AsciiChar = AsciiChar::from_byte_unchecked(b'A');
-    const C: AsciiChar = AsciiChar::from_byte_unchecked(b'C');
+    const A: AsciiChar = AsciiChar::new(b'A');
+    const C: AsciiChar = AsciiChar::new(b'C');
 
     #[derive(Debug)]
     pub(super) enum Method {

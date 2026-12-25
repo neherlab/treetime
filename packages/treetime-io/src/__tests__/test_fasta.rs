@@ -85,7 +85,7 @@ mod tests {
       }
 
       fn chars(&self) -> impl Iterator<Item = AsciiChar> {
-        b"-ACGNT".iter().map(|&byte| AsciiChar::from_byte_unchecked(byte))
+        b"-ACGNT".iter().map(|&byte| AsciiChar::new(byte))
       }
     }
 

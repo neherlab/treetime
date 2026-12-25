@@ -46,7 +46,7 @@ mod tests {
     use treetime_primitives::AsciiChar;
 
     pub(super) fn gap_change() -> InDel {
-      deletion((3, 5), [AsciiChar::from_byte_unchecked(b'A'); 2].as_slice())
+      deletion((3, 5), [AsciiChar::new(b'A'); 2].as_slice())
     }
 
     pub(super) struct ShortEdgeCase {

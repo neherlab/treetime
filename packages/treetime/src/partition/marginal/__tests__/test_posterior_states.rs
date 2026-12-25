@@ -93,7 +93,7 @@ mod tests {
   ) -> Result<(), Report> {
     let alphabet = Alphabet::new(alphabet)?;
     let actual = AmbiguityThreshold::new(0.0)?.ambiguity_char(&posterior, &alphabet);
-    assert_eq!(expected.map(AsciiChar::from_byte_unchecked), actual);
+    assert_eq!(expected.map(AsciiChar::new), actual);
     Ok(())
   }
 
@@ -131,9 +131,7 @@ mod tests {
       let alphabet = Alphabet::new(AlphabetName::Aa).expect("the amino-acid alphabet is valid");
       let mut posterior = Array1::zeros(alphabet.n_canonical());
       for &state in states {
-        let index = alphabet
-          .index(AsciiChar::from_byte_unchecked(state))
-          .expect("the state is canonical");
+        let index = alphabet.index(AsciiChar::new(state)).expect("the state is canonical");
         posterior[index] = 1.0 / states.len().to_f64_exact();
       }
       posterior

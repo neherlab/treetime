@@ -113,12 +113,7 @@ mod tests {
     const LENGTH: usize = 100;
 
     pub(super) fn sub(reff: u8, pos: usize, qry: u8) -> Sub {
-      Sub::new(
-        AsciiChar::from_byte_unchecked(reff),
-        pos,
-        AsciiChar::from_byte_unchecked(qry),
-      )
-      .unwrap()
+      Sub::new(AsciiChar::new(reff), pos, AsciiChar::new(qry)).unwrap()
     }
 
     pub(super) struct EdgeMutations {
@@ -159,9 +154,7 @@ mod tests {
         let graph = nwk_parsed.graph;
         let names = nwk_parsed.names;
         let alphabet = Alphabet::new(AlphabetName::Nuc)?;
-        let root_sequence: Seq = std::iter::repeat_with(|| AsciiChar::from_byte_unchecked(b'A'))
-          .take(LENGTH)
-          .collect();
+        let root_sequence: Seq = std::iter::repeat_with(|| AsciiChar::new(b'A')).take(LENGTH).collect();
 
         let mut obs_nodes = keymap! {};
         let mut node_states = keymap! {};

@@ -50,7 +50,7 @@ mod tests {
     use treetime_primitives::{AsciiChar, Seq};
 
     pub(super) fn c(b: u8) -> AsciiChar {
-      AsciiChar::from_byte_unchecked(b)
+      AsciiChar::new(b)
     }
 
     pub(super) fn seq(s: &str) -> Seq {

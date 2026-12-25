@@ -79,7 +79,7 @@ mod tests {
     let variable = resolve_variable_positions_backward(&children, &[], &[], &mut sequence);
 
     assert!(variable.is_empty());
-    assert_eq!(sequence[0], AsciiChar::from_byte_unchecked(b'A'));
+    assert_eq!(sequence[0], AsciiChar::new(b'A'));
   }
 
   #[test]
@@ -135,7 +135,7 @@ mod tests {
     let variable = resolve_variable_positions_backward(&children, &[], &[], &mut sequence);
 
     assert!(variable.is_empty(), "Singleton intersection resolved immediately");
-    assert_eq!(sequence[0], AsciiChar::from_byte_unchecked(b'A'));
+    assert_eq!(sequence[0], AsciiChar::new(b'A'));
   }
 
   #[test]
@@ -183,7 +183,7 @@ mod tests {
 
     assert_eq!(discovered, vec![0], "only the disagreeing position is reported");
     assert_eq!(sequence[0], VARIABLE_CHAR);
-    assert_eq!(sequence[1], AsciiChar::from_byte_unchecked(b'C'));
+    assert_eq!(sequence[1], AsciiChar::new(b'C'));
   }
 
   #[test]
@@ -291,7 +291,7 @@ mod tests {
     child2
       .fitch
       .variable
-      .insert(0, NUC_ALPHABET.char_to_set(AsciiChar::from_byte_unchecked(b'R')));
+      .insert(0, NUC_ALPHABET.char_to_set(AsciiChar::new(b'R')));
     child0.fitch.variable.clear();
     child1.fitch.variable.clear();
     let edges = [make_edge(), make_edge(), make_edge()];
@@ -362,10 +362,10 @@ mod tests {
 
     assert_eq!(
       sequence[0],
-      AsciiChar::from_byte_unchecked(b'A'),
+      AsciiChar::new(b'A'),
       "ties break to the first canonical state"
     );
-    assert_eq!(chosen_state[&0], AsciiChar::from_byte_unchecked(b'A'));
+    assert_eq!(chosen_state[&0], AsciiChar::new(b'A'));
   }
 
   #[test]
@@ -377,11 +377,11 @@ mod tests {
 
     resolve_root_forward(&mut sequence, &variable, &mut chosen_state, &aa);
 
-    assert_eq!(sequence[0], AsciiChar::from_byte_unchecked(b'A'));
-    assert_eq!(chosen_state[&0], AsciiChar::from_byte_unchecked(b'A'));
+    assert_eq!(sequence[0], AsciiChar::new(b'A'));
+    assert_eq!(chosen_state[&0], AsciiChar::new(b'A'));
     assert_eq!(
       variable[&0].get_one(),
-      AsciiChar::from_byte_unchecked(b'*'),
+      AsciiChar::new(b'*'),
       "get_one would have selected the stop codon"
     );
   }
@@ -393,7 +393,7 @@ mod tests {
       let mut sequence = Seq::try_from_str("~").unwrap();
       let mut chosen_state = BTreeMap::new();
       resolve_root_forward(&mut sequence, &variable, &mut chosen_state, &NUC_ALPHABET);
-      assert_eq!(sequence[0], AsciiChar::from_byte_unchecked(b'A'));
+      assert_eq!(sequence[0], AsciiChar::new(b'A'));
     }
   }
 
@@ -429,8 +429,8 @@ mod tests {
     )?;
 
     assert!(subs.is_empty(), "Parent state A is in child set, no substitution");
-    assert_eq!(sequence[0], AsciiChar::from_byte_unchecked(b'A'));
-    assert_eq!(chosen_state[&0], AsciiChar::from_byte_unchecked(b'A'));
+    assert_eq!(sequence[0], AsciiChar::new(b'A'));
+    assert_eq!(chosen_state[&0], AsciiChar::new(b'A'));
     Ok(())
   }
 
@@ -455,7 +455,7 @@ mod tests {
 
     assert_eq!(subs.len(), 1);
     assert_eq!(subs[0].to_string(), "A1C");
-    assert_eq!(sequence[0], AsciiChar::from_byte_unchecked(b'C'));
+    assert_eq!(sequence[0], AsciiChar::new(b'C'));
     Ok(())
   }
 
@@ -523,11 +523,7 @@ mod tests {
     assert_eq!(sequence[2], NUC_ALPHABET.gap());
     assert_eq!(sequence[5], NUC_ALPHABET.unknown());
     assert_eq!(sequence[6], NUC_ALPHABET.unknown());
-    assert_eq!(
-      sequence[0],
-      AsciiChar::from_byte_unchecked(b'A'),
-      "Non-gap/unknown positions unchanged"
-    );
+    assert_eq!(sequence[0], AsciiChar::new(b'A'), "Non-gap/unknown positions unchanged");
   }
 
   #[test]
@@ -539,7 +535,7 @@ mod tests {
 
     let mut expected = Composition::new(&NUC_ALPHABET);
     for (c, count) in [(b'A', 2), (b'C', 1), (b'G', 1)] {
-      expected.adjust_count(AsciiChar::from_byte_unchecked(c), count);
+      expected.adjust_count(AsciiChar::new(c), count);
     }
     assert_eq!(expected, composition);
   }

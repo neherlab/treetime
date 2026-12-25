@@ -253,12 +253,7 @@ mod tests {
     pub(super) fn sub(reff: u8, pos: usize, qry: u8) -> Mutation {
       Mutation::substitution(
         MutationTrack::Nucleotide,
-        Sub::new(
-          AsciiChar::from_byte_unchecked(reff),
-          pos,
-          AsciiChar::from_byte_unchecked(qry),
-        )
-        .unwrap(),
+        Sub::new(AsciiChar::new(reff), pos, AsciiChar::new(qry)).unwrap(),
       )
     }
 

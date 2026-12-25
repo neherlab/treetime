@@ -63,7 +63,7 @@ pub(crate) mod tests {
   }
 
   pub(crate) fn c(b: u8) -> AsciiChar {
-    AsciiChar::from_byte_unchecked(b)
+    AsciiChar::new(b)
   }
 
   pub(crate) fn edge_mutation_map(

@@ -8,10 +8,10 @@ use treetime_utils::array::ndarray::max_or;
 use treetime_utils::{make_error, make_report};
 
 pub const NUCLEOTIDES: [AsciiChar; 4] = [
-  AsciiChar::from_byte_unchecked(b'A'),
-  AsciiChar::from_byte_unchecked(b'C'),
-  AsciiChar::from_byte_unchecked(b'G'),
-  AsciiChar::from_byte_unchecked(b'T'),
+  AsciiChar::new(b'A'),
+  AsciiChar::new(b'C'),
+  AsciiChar::new(b'G'),
+  AsciiChar::new(b'T'),
 ];
 
 #[derive(Clone, Debug, PartialEq)]

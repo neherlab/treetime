@@ -59,8 +59,8 @@ impl AsciiChar {
     Ok(Self(u8::try_from(value)?))
   }
 
-  pub const fn from_byte_unchecked(value: u8) -> Self {
-    assert!(value.is_ascii(), "AsciiChar::from_byte_unchecked: value is not ASCII");
+  pub const fn new(value: u8) -> Self {
+    assert!(value.is_ascii(), "AsciiChar::new: value is not ASCII");
     Self(value)
   }
 

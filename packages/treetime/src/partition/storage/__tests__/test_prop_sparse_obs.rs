@@ -33,7 +33,7 @@ mod tests {
 
     pub(super) fn seq() -> impl Strategy<Value = Seq> {
       vec(prop::sample::select(b"ACGTNNNN----RYKM".to_vec()), 0..200)
-        .prop_map(|bytes| bytes.into_iter().map(AsciiChar::from_byte_unchecked).collect())
+        .prop_map(|bytes| bytes.into_iter().map(AsciiChar::new).collect())
     }
   }
 

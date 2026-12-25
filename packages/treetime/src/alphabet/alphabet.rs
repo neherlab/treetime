@@ -12,9 +12,9 @@ use std::sync::Arc;
 use strum_macros::Display;
 use treetime_primitives::{AlphabetLike, AsciiChar, AsciiTable, BitSet128, StateSet, stateset};
 
-pub(crate) const NON_CHAR: AsciiChar = AsciiChar::from_byte_unchecked(b'.');
-pub(crate) const VARIABLE_CHAR: AsciiChar = AsciiChar::from_byte_unchecked(b'~');
-pub(crate) const FILL_CHAR: AsciiChar = AsciiChar::from_byte_unchecked(b' ');
+pub(crate) const NON_CHAR: AsciiChar = AsciiChar::new(b'.');
+pub(crate) const VARIABLE_CHAR: AsciiChar = AsciiChar::new(b'~');
+pub(crate) const FILL_CHAR: AsciiChar = AsciiChar::new(b' ');
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Alphabet {

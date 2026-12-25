@@ -20,7 +20,7 @@ mod tests {
   #[trace]
   fn test_stat_observe_tips_draw_each_code_with_the_true_base_equally_often(#[case] base: u8) {
     let tree = three_tip_tree();
-    let base = AsciiChar::from_byte_unchecked(base);
+    let base = AsciiChar::new(base);
     let seq = repeat_n(base, SITE_COUNT).collect::<Seq>();
     let sequences = [tree.tip_a, tree.tip_b, tree.tip_c].into_iter().map(|leaf| (leaf, seq.clone())).collect();
     let observation = TipObservation {

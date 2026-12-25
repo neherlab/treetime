@@ -101,7 +101,7 @@ mod tests {
   #[case::t(b'T', "BDHKWY")]
   #[trace]
   fn test_observe_codes_containing_lists_every_iupac_code_with_the_base(#[case] base: u8, #[case] expected: &str) {
-    let actual = codes_containing(AsciiChar::from_byte_unchecked(base))
+    let actual = codes_containing(AsciiChar::new(base))
       .unwrap()
       .iter()
       .map(|code| char::from(code.inner()))

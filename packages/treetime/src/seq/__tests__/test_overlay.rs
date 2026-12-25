@@ -88,7 +88,7 @@ mod tests {
     }
 
     fn state() -> impl Strategy<Value = AsciiChar> {
-      prop::sample::select(b"ACGT".to_vec()).prop_map(AsciiChar::from_byte_unchecked)
+      prop::sample::select(b"ACGT".to_vec()).prop_map(AsciiChar::new)
     }
   }
 
@@ -108,7 +108,7 @@ mod tests {
         .bytes()
         .enumerate()
         .filter(|&(_, state)| state != b'.')
-        .map(|(pos, state)| (pos, AsciiChar::from_byte_unchecked(state)))
+        .map(|(pos, state)| (pos, AsciiChar::new(state)))
         .collect()
     }
   }

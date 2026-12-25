@@ -24,7 +24,7 @@ mod tests {
   ) {
     let alphabet = Alphabet::new(name).unwrap();
 
-    let expected = (canonical.bytes().map(AsciiChar::from_byte_unchecked).collect_vec(), unknown, gap);
+    let expected = (canonical.bytes().map(AsciiChar::new).collect_vec(), unknown, gap);
     let actual = (alphabet.canonical().collect_vec(), u8::from(alphabet.unknown()), u8::from(alphabet.gap()));
     assert_eq!(expected, actual);
   }
@@ -42,7 +42,7 @@ mod tests {
     #[case] expected: (bool, bool, bool, bool, bool, bool),
   ) {
     let alphabet = Alphabet::new(AlphabetName::Nuc).unwrap();
-    let c = AsciiChar::from_byte_unchecked(c);
+    let c = AsciiChar::new(c);
 
     let actual = (
       alphabet.is_canonical(c),
@@ -59,19 +59,19 @@ mod tests {
   fn test_alphabet_nuc_get_profile_canonical() {
     let alphabet = Alphabet::new(AlphabetName::Nuc).unwrap();
 
-    let profile_a = alphabet.get_profile(AsciiChar::from_byte_unchecked(b'A')).unwrap();
+    let profile_a = alphabet.get_profile(AsciiChar::new(b'A')).unwrap();
     let expected_a = array![1.0, 0.0, 0.0, 0.0];
     pretty_assert_ulps_eq!(expected_a, profile_a, max_ulps = 4);
 
-    let profile_c = alphabet.get_profile(AsciiChar::from_byte_unchecked(b'C')).unwrap();
+    let profile_c = alphabet.get_profile(AsciiChar::new(b'C')).unwrap();
     let expected_c = array![0.0, 1.0, 0.0, 0.0];
     pretty_assert_ulps_eq!(expected_c, profile_c, max_ulps = 4);
 
-    let profile_g = alphabet.get_profile(AsciiChar::from_byte_unchecked(b'G')).unwrap();
+    let profile_g = alphabet.get_profile(AsciiChar::new(b'G')).unwrap();
     let expected_g = array![0.0, 0.0, 1.0, 0.0];
     pretty_assert_ulps_eq!(expected_g, profile_g, max_ulps = 4);
 
-    let profile_t = alphabet.get_profile(AsciiChar::from_byte_unchecked(b'T')).unwrap();
+    let profile_t = alphabet.get_profile(AsciiChar::new(b'T')).unwrap();
     let expected_t = array![0.0, 0.0, 0.0, 1.0];
     pretty_assert_ulps_eq!(expected_t, profile_t, max_ulps = 4);
   }
@@ -80,11 +80,11 @@ mod tests {
   fn test_alphabet_nuc_get_profile_ambiguous() {
     let alphabet = Alphabet::new(AlphabetName::Nuc).unwrap();
 
-    let profile_r = alphabet.get_profile(AsciiChar::from_byte_unchecked(b'R')).unwrap();
+    let profile_r = alphabet.get_profile(AsciiChar::new(b'R')).unwrap();
     let expected_r = array![1.0, 0.0, 1.0, 0.0];
     pretty_assert_ulps_eq!(expected_r, profile_r, max_ulps = 4);
 
-    let profile_y = alphabet.get_profile(AsciiChar::from_byte_unchecked(b'Y')).unwrap();
+    let profile_y = alphabet.get_profile(AsciiChar::new(b'Y')).unwrap();
     let expected_y = array![0.0, 1.0, 0.0, 1.0];
     pretty_assert_ulps_eq!(expected_y, profile_y, max_ulps = 4);
   }
@@ -92,7 +92,7 @@ mod tests {
   #[test]
   fn test_alphabet_nuc_get_profile_unknown() {
     let alphabet = Alphabet::new(AlphabetName::Nuc).unwrap();
-    let profile_n = alphabet.get_profile(AsciiChar::from_byte_unchecked(b'N')).unwrap();
+    let profile_n = alphabet.get_profile(AsciiChar::new(b'N')).unwrap();
     let expected_n = array![1.0, 1.0, 1.0, 1.0];
     pretty_assert_ulps_eq!(expected_n, profile_n, max_ulps = 4);
   }
@@ -100,18 +100,18 @@ mod tests {
   #[test]
   fn test_alphabet_nuc_char_to_set_canonical() {
     let alphabet = Alphabet::new(AlphabetName::Nuc).unwrap();
-    let set = alphabet.char_to_set(AsciiChar::from_byte_unchecked(b'A'));
+    let set = alphabet.char_to_set(AsciiChar::new(b'A'));
     let expected_len = 1;
     assert_eq!(expected_len, set.len());
-    assert!(set.contains(AsciiChar::from_byte_unchecked(b'A')));
+    assert!(set.contains(AsciiChar::new(b'A')));
   }
 
   #[test]
   fn test_alphabet_nuc_set_to_char() {
     let alphabet = Alphabet::new(AlphabetName::Nuc).unwrap();
-    let set = alphabet.char_to_set(AsciiChar::from_byte_unchecked(b'R'));
+    let set = alphabet.char_to_set(AsciiChar::new(b'R'));
     let actual = alphabet.set_to_char(set);
-    let expected = AsciiChar::from_byte_unchecked(b'R');
+    let expected = AsciiChar::new(b'R');
     assert_eq!(expected, actual);
   }
 
@@ -119,10 +119,7 @@ mod tests {
   fn test_alphabet_nuc_construct_profile() {
     let alphabet = Alphabet::new(AlphabetName::Nuc).unwrap();
     let actual = alphabet
-      .construct_profile([
-        AsciiChar::from_byte_unchecked(b'A'),
-        AsciiChar::from_byte_unchecked(b'G'),
-      ])
+      .construct_profile([AsciiChar::new(b'A'), AsciiChar::new(b'G')])
       .unwrap();
     let expected = array![1.0, 0.0, 1.0, 0.0];
     pretty_assert_ulps_eq!(expected, actual, max_ulps = 4);
@@ -131,8 +128,8 @@ mod tests {
   #[test]
   fn test_alphabet_gap_profile_matches_unknown() {
     let alphabet = Alphabet::new(AlphabetName::Nuc).unwrap();
-    let profile_gap = alphabet.get_profile(AsciiChar::from_byte_unchecked(b'-')).unwrap();
-    let profile_unknown = alphabet.get_profile(AsciiChar::from_byte_unchecked(b'N')).unwrap();
+    let profile_gap = alphabet.get_profile(AsciiChar::new(b'-')).unwrap();
+    let profile_unknown = alphabet.get_profile(AsciiChar::new(b'N')).unwrap();
     pretty_assert_ulps_eq!(profile_unknown, profile_gap, max_ulps = 4);
   }
 
@@ -142,13 +139,13 @@ mod tests {
     let chars = alphabet.chars().collect_vec();
     let expected_len = 16;
     assert_eq!(expected_len, chars.len());
-    assert!(chars.contains(&AsciiChar::from_byte_unchecked(b'A')));
-    assert!(chars.contains(&AsciiChar::from_byte_unchecked(b'C')));
-    assert!(chars.contains(&AsciiChar::from_byte_unchecked(b'G')));
-    assert!(chars.contains(&AsciiChar::from_byte_unchecked(b'T')));
-    assert!(chars.contains(&AsciiChar::from_byte_unchecked(b'N')));
-    assert!(chars.contains(&AsciiChar::from_byte_unchecked(b'-')));
-    assert!(chars.contains(&AsciiChar::from_byte_unchecked(b'R')));
+    assert!(chars.contains(&AsciiChar::new(b'A')));
+    assert!(chars.contains(&AsciiChar::new(b'C')));
+    assert!(chars.contains(&AsciiChar::new(b'G')));
+    assert!(chars.contains(&AsciiChar::new(b'T')));
+    assert!(chars.contains(&AsciiChar::new(b'N')));
+    assert!(chars.contains(&AsciiChar::new(b'-')));
+    assert!(chars.contains(&AsciiChar::new(b'R')));
   }
 
   #[test]
@@ -157,10 +154,10 @@ mod tests {
     let determined = alphabet.determined().collect_vec();
     let expected_len = 14;
     assert_eq!(expected_len, determined.len());
-    assert!(determined.contains(&AsciiChar::from_byte_unchecked(b'A')));
-    assert!(determined.contains(&AsciiChar::from_byte_unchecked(b'R')));
-    assert!(!determined.contains(&AsciiChar::from_byte_unchecked(b'N')));
-    assert!(!determined.contains(&AsciiChar::from_byte_unchecked(b'-')));
+    assert!(determined.contains(&AsciiChar::new(b'A')));
+    assert!(determined.contains(&AsciiChar::new(b'R')));
+    assert!(!determined.contains(&AsciiChar::new(b'N')));
+    assert!(!determined.contains(&AsciiChar::new(b'-')));
   }
 
   #[test]
@@ -174,10 +171,7 @@ mod tests {
   #[test]
   fn test_alphabet_seq2prof_with_ambiguous() {
     let alphabet = Alphabet::new(AlphabetName::Nuc).unwrap();
-    let seq = [
-      AsciiChar::from_byte_unchecked(b'R'),
-      AsciiChar::from_byte_unchecked(b'Y'),
-    ];
+    let seq = [AsciiChar::new(b'R'), AsciiChar::new(b'Y')];
     let actual = alphabet.seq2prof(&seq).unwrap();
     let expected_shape = [2, 4];
     assert_eq!(expected_shape, actual.shape());
@@ -213,15 +207,15 @@ mod tests {
     let expected_n_canonical = 3;
     assert_eq!(expected_n_canonical, alphabet.n_canonical());
 
-    assert!(alphabet.is_ambiguous(AsciiChar::from_byte_unchecked(b'W')));
+    assert!(alphabet.is_ambiguous(AsciiChar::new(b'W')));
 
-    let expected_unknown = AsciiChar::from_byte_unchecked(b'?');
+    let expected_unknown = AsciiChar::new(b'?');
     assert_eq!(expected_unknown, alphabet.unknown());
 
-    let expected_gap = AsciiChar::from_byte_unchecked(b'-');
+    let expected_gap = AsciiChar::new(b'-');
     assert_eq!(expected_gap, alphabet.gap());
 
-    let profile_w = alphabet.get_profile(AsciiChar::from_byte_unchecked(b'W')).unwrap();
+    let profile_w = alphabet.get_profile(AsciiChar::new(b'W')).unwrap();
     let expected_w = array![1.0, 1.0, 0.0];
     pretty_assert_ulps_eq!(expected_w, profile_w, max_ulps = 4);
   }
@@ -248,10 +242,10 @@ mod tests {
     #[case] expected_chars: Vec<u8>,
   ) {
     let alphabet = Alphabet::new(name).unwrap();
-    let set = alphabet.char_to_set(AsciiChar::from_byte_unchecked(ambig));
+    let set = alphabet.char_to_set(AsciiChar::new(ambig));
     assert_eq!(expected_chars.len(), set.len());
     for c in expected_chars {
-      assert!(set.contains(AsciiChar::from_byte_unchecked(c)));
+      assert!(set.contains(AsciiChar::new(c)));
     }
   }
 

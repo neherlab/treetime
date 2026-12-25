@@ -84,8 +84,8 @@ mod tests {
       let imputed = record.seq.as_str().as_bytes();
       assert_eq!(observed.len(), imputed.len(), "imputation preserves sequence length");
       for (obs, imp) in observed.iter().zip(imputed) {
-        let obs = AsciiChar::from_byte_unchecked(*obs);
-        let imp = AsciiChar::from_byte_unchecked(*imp);
+        let obs = AsciiChar::new(*obs);
+        let imp = AsciiChar::new(*imp);
         if alphabet.is_gap(obs) {
           assert!(alphabet.is_gap(imp), "gaps are inferred structure and stay gaps");
         } else if alphabet.is_ambiguous(obs) || obs == alphabet.unknown() {

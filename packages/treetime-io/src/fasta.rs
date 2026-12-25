@@ -141,16 +141,10 @@ impl<'a, R: BufRead, A: AlphabetLike> FastaRecords<'a, R, A> {
   fn append_sequence_line(&self, record: &mut FastaRecord) -> Result<(), Report> {
     let trimmed = self.line.trim();
     record.seq.reserve(trimmed.len());
-    if trimmed.is_ascii()
-      && trimmed
-        .bytes()
-        .all(|byte| self.accepted[AsciiChar::from_byte_unchecked(byte)])
-    {
-      record.seq.extend(
-        trimmed
-          .bytes()
-          .map(|byte| AsciiChar::from_byte_unchecked(byte.to_ascii_uppercase())),
-      );
+    if trimmed.is_ascii() && trimmed.bytes().all(|byte| self.accepted[AsciiChar::new(byte)]) {
+      record
+        .seq
+        .extend(trimmed.bytes().map(|byte| AsciiChar::new(byte.to_ascii_uppercase())));
       return Ok(());
     }
     for c in trimmed.chars() {
@@ -209,7 +203,7 @@ impl FastaRecord {
 }
 
 fn accepted_bytes<A: AlphabetLike>(alphabet: &A) -> AsciiTable<bool> {
-  AsciiTable::from_fn(|c| alphabet.contains(AsciiChar::from_byte_unchecked(c.inner().to_ascii_uppercase())))
+  AsciiTable::from_fn(|c| alphabet.contains(AsciiChar::new(c.inner().to_ascii_uppercase())))
 }
 
 pub(crate) fn fasta_write_record(

@@ -131,9 +131,7 @@ impl BitSet128 {
   }
 
   pub fn iter(&self) -> impl Iterator<Item = AsciiChar> + '_ {
-    (0..128)
-      .filter(|&i| (self.bits & (1 << i)) != 0)
-      .map(AsciiChar::from_byte_unchecked)
+    (0..128).filter(|&i| (self.bits & (1 << i)) != 0).map(AsciiChar::new)
   }
 
   pub fn chars(&self) -> impl Iterator<Item = AsciiChar> + '_ {
@@ -153,7 +151,7 @@ impl BitSet128 {
     reason = "the trailing zero count of a non-empty 128-bit set is below 128"
   )]
   fn first(&self) -> Option<AsciiChar> {
-    (!self.is_empty()).then(|| AsciiChar::from_byte_unchecked(self.bits.trailing_zeros() as u8))
+    (!self.is_empty()).then(|| AsciiChar::new(self.bits.trailing_zeros() as u8))
   }
 
   fn get_one_maybe(&self) -> Option<AsciiChar> {

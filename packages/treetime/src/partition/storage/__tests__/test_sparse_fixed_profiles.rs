@@ -54,7 +54,7 @@ mod tests {
 
     pub(super) fn inserts() -> impl Strategy<Value = Vec<(AsciiChar, usize, Vec<f64>)>> {
       let insert = (
-        prop::sample::select(STATES.to_vec()).prop_map(AsciiChar::from_byte_unchecked),
+        prop::sample::select(STATES.to_vec()).prop_map(AsciiChar::new),
         0..100_usize,
         vec(0.0..1.0_f64, 4),
       );
@@ -74,7 +74,7 @@ mod tests {
     }
 
     pub(super) fn char(c: u8) -> AsciiChar {
-      AsciiChar::from_byte_unchecked(c)
+      AsciiChar::new(c)
     }
   }
 }

@@ -12,7 +12,7 @@ use treetime_graph::schedule::GraphSchedule;
 use treetime_primitives::{AsciiChar, Seq};
 use treetime_utils::{make_error, make_internal_error, make_report};
 
-pub const GAP: AsciiChar = AsciiChar::from_byte_unchecked(b'-');
+pub const GAP: AsciiChar = AsciiChar::new(b'-');
 
 pub fn disjoint_gap_events(
   durations: &EdgeMap<f64>,

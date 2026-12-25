@@ -163,7 +163,7 @@ mod tests {
     )?;
     let counts = get_mutation_counts_fitch(&graph, &fitch, &branch_lengths_or_zero(&branch_lengths))?;
 
-    let idx = |c: u8| alphabet.index(AsciiChar::from_byte_unchecked(c)).unwrap();
+    let idx = |c: u8| alphabet.index(AsciiChar::new(c)).unwrap();
     let n = alphabet.n_canonical();
 
     let mut expected_root_state = Array1::<f64>::zeros(n);

@@ -9,7 +9,7 @@ use treetime_graph::key_map::NodeMap;
 use treetime_primitives::{AsciiChar, Seq};
 use treetime_utils::{make_error, make_report};
 
-pub(crate) const UNKNOWN: AsciiChar = AsciiChar::from_byte_unchecked(b'N');
+pub(crate) const UNKNOWN: AsciiChar = AsciiChar::new(b'N');
 
 pub fn observe_tips(
   graph: &Graph,
@@ -105,7 +105,7 @@ static CODES_CONTAINING: LazyLock<[Vec<AsciiChar>; 4]> = LazyLock::new(|| {
     AMBIGUITY_CODES
       .iter()
       .filter(|(_, states)| states.contains(&nucleotide.inner()))
-      .map(|&(code, _)| AsciiChar::from_byte_unchecked(code))
+      .map(|&(code, _)| AsciiChar::new(code))
       .collect_vec()
   })
 });

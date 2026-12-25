@@ -41,15 +41,15 @@ mod tests {
     let config = config("ACGT", &[(b'R', "AG"), (b'Y', "CT")], b'N', b'-');
     let profile_map = config.create_profile_map().unwrap();
 
-    let profile_a = &profile_map[&AsciiChar::from_byte_unchecked(b'A')];
+    let profile_a = &profile_map[&AsciiChar::new(b'A')];
     let expected_a = array![1.0, 0.0, 0.0, 0.0];
     pretty_assert_ulps_eq!(expected_a, profile_a, max_ulps = 4);
 
-    let profile_r = &profile_map[&AsciiChar::from_byte_unchecked(b'R')];
+    let profile_r = &profile_map[&AsciiChar::new(b'R')];
     let expected_r = array![1.0, 0.0, 1.0, 0.0];
     pretty_assert_ulps_eq!(expected_r, profile_r, max_ulps = 4);
 
-    let profile_n = &profile_map[&AsciiChar::from_byte_unchecked(b'N')];
+    let profile_n = &profile_map[&AsciiChar::new(b'N')];
     let expected_n = array![1.0, 1.0, 1.0, 1.0];
     pretty_assert_ulps_eq!(expected_n, profile_n, max_ulps = 4);
   }
@@ -59,8 +59,8 @@ mod tests {
     let config = config("ACGT", &[(b'R', "AG"), (b'Y', "CT")], b'N', b'-');
     let profile_map = config.create_profile_map().unwrap();
 
-    let profile_gap = &profile_map[&AsciiChar::from_byte_unchecked(b'-')];
-    let profile_n = &profile_map[&AsciiChar::from_byte_unchecked(b'N')];
+    let profile_gap = &profile_map[&AsciiChar::new(b'-')];
+    let profile_n = &profile_map[&AsciiChar::new(b'N')];
     pretty_assert_ulps_eq!(profile_n, profile_gap, max_ulps = 4);
   }
 
@@ -74,15 +74,15 @@ mod tests {
     };
     let profile_map = config.create_profile_map().unwrap();
 
-    let profile_x = &profile_map[&AsciiChar::from_byte_unchecked(b'X')];
+    let profile_x = &profile_map[&AsciiChar::new(b'X')];
     let expected_x = array![1.0, 0.0, 0.0];
     pretty_assert_ulps_eq!(expected_x, profile_x, max_ulps = 4);
 
-    let profile_y = &profile_map[&AsciiChar::from_byte_unchecked(b'Y')];
+    let profile_y = &profile_map[&AsciiChar::new(b'Y')];
     let expected_y = array![0.0, 1.0, 0.0];
     pretty_assert_ulps_eq!(expected_y, profile_y, max_ulps = 4);
 
-    let profile_z = &profile_map[&AsciiChar::from_byte_unchecked(b'Z')];
+    let profile_z = &profile_map[&AsciiChar::new(b'Z')];
     let expected_z = array![0.0, 0.0, 1.0];
     pretty_assert_ulps_eq!(expected_z, profile_z, max_ulps = 4);
   }
@@ -102,11 +102,11 @@ mod tests {
     };
     let profile_map = config.create_profile_map().unwrap();
 
-    let profile_s = &profile_map[&AsciiChar::from_byte_unchecked(b'S')];
+    let profile_s = &profile_map[&AsciiChar::new(b'S')];
     let expected_s = array![0.0, 1.0, 1.0, 0.0];
     pretty_assert_ulps_eq!(expected_s, profile_s, max_ulps = 4);
 
-    let profile_w = &profile_map[&AsciiChar::from_byte_unchecked(b'W')];
+    let profile_w = &profile_map[&AsciiChar::new(b'W')];
     let expected_w = array![1.0, 0.0, 0.0, 1.0];
     pretty_assert_ulps_eq!(expected_w, profile_w, max_ulps = 4);
   }

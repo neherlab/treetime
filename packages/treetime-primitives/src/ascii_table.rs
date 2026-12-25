@@ -9,16 +9,14 @@ impl<T> AsciiTable<T> {
   pub fn from_fn(mut entry: impl FnMut(AsciiChar) -> T) -> Self {
     let mut byte = 0_u8;
     Self(array::from_fn(|_| {
-      let c = AsciiChar::from_byte_unchecked(byte);
+      let c = AsciiChar::new(byte);
       byte += 1;
       entry(c)
     }))
   }
 
   pub fn iter(&self) -> impl Iterator<Item = (AsciiChar, &T)> {
-    (0_u8..)
-      .zip(&self.0)
-      .map(|(byte, value)| (AsciiChar::from_byte_unchecked(byte), value))
+    (0_u8..).zip(&self.0).map(|(byte, value)| (AsciiChar::new(byte), value))
   }
 }
 

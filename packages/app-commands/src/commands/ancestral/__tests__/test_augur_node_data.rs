@@ -320,12 +320,7 @@ mod tests {
     };
 
     fn sub(reff: u8, pos: usize, qry: u8) -> Sub {
-      Sub::new(
-        AsciiChar::from_byte_unchecked(reff),
-        pos,
-        AsciiChar::from_byte_unchecked(qry),
-      )
-      .unwrap()
+      Sub::new(AsciiChar::new(reff), pos, AsciiChar::new(qry)).unwrap()
     }
 
     pub(super) fn mutation_case() -> (Graph, NodeNames, OutputMaps) {

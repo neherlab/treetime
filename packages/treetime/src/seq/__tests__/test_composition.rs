@@ -95,7 +95,7 @@ mod tests {
     use treetime_primitives::{AlphabetLike, AsciiChar};
 
     pub(super) fn c(b: u8) -> AsciiChar {
-      AsciiChar::from_byte_unchecked(b)
+      AsciiChar::new(b)
     }
 
     pub(super) fn nonzero_counts(composition: &Composition, alphabet: &Alphabet) -> Vec<(char, usize)> {

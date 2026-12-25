@@ -61,12 +61,7 @@ impl Seq {
   fn from_ascii_str(s: &str) -> Self {
     debug_assert!(s.is_ascii(), "Seq::from_ascii_str: input contains non-ASCII characters");
     Self {
-      data: s
-        .as_bytes()
-        .iter()
-        .copied()
-        .map(AsciiChar::from_byte_unchecked)
-        .collect(),
+      data: s.as_bytes().iter().copied().map(AsciiChar::new).collect(),
     }
   }
 

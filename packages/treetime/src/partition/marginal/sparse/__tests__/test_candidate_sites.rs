@@ -146,7 +146,7 @@ mod tests {
     }
 
     pub(super) fn char(c: u8) -> AsciiChar {
-      AsciiChar::from_byte_unchecked(c)
+      AsciiChar::new(c)
     }
   }
 }

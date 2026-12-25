@@ -44,7 +44,7 @@ mod tests {
   use treetime_utils::pretty_assert_abs_diff_eq;
 
   fn c(b: u8) -> AsciiChar {
-    AsciiChar::from_byte_unchecked(b)
+    AsciiChar::new(b)
   }
 
   const TREE_NEWICK: &str = "((A:0.1,B:0.2)AB:0.1,(C:0.2,D:0.12)CD:0.05)root:0.01;";
@@ -175,23 +175,17 @@ mod tests {
       .ok_or_else(|| make_report!("Edge to A not found"))?;
 
     let sub_original = Sub::new(c(b'A'), 5_usize, c(b'G'))?;
-    let indel_original = deletion(
-      (10, 12),
-      seq![
-        AsciiChar::from_byte_unchecked(b'A'),
-        AsciiChar::from_byte_unchecked(b'C')
-      ],
-    );
+    let indel_original = deletion((10, 12), seq![AsciiChar::new(b'A'), AsciiChar::new(b'C')]);
 
     let partition = PartitionMarginalSparse {
       alphabet: alphabet.clone(),
       length: 16,
       total_length: 16,
-      root_sequence: seq![AsciiChar::from_byte_unchecked(b'A'); 16],
+      root_sequence: seq![AsciiChar::new(b'A'); 16],
       obs_nodes: keymap! {
-        root_key => SparseNodeObs::new(&seq![AsciiChar::from_byte_unchecked(b'A'); 16], &alphabet),
-        a_key => SparseNodeObs::new(&seq![AsciiChar::from_byte_unchecked(b'A'); 16], &alphabet),
-        b_key => SparseNodeObs::new(&seq![AsciiChar::from_byte_unchecked(b'A'); 16], &alphabet),
+        root_key => SparseNodeObs::new(&seq![AsciiChar::new(b'A'); 16], &alphabet),
+        a_key => SparseNodeObs::new(&seq![AsciiChar::new(b'A'); 16], &alphabet),
+        b_key => SparseNodeObs::new(&seq![AsciiChar::new(b'A'); 16], &alphabet),
       },
       obs_edges: keymap! {
         edge_to_a_key => sparse_edge_obs(vec![sub_original], vec![indel_original]),
@@ -263,8 +257,8 @@ mod tests {
       root_sequence: root_seq.clone(),
       obs_nodes: keymap! {
         root_key => SparseNodeObs::new(&root_seq, &alphabet),
-        a_key => SparseNodeObs::new(&seq![AsciiChar::from_byte_unchecked(b'A'); 8], &alphabet),
-        b_key => SparseNodeObs::new(&seq![AsciiChar::from_byte_unchecked(b'A'); 8], &alphabet),
+        a_key => SparseNodeObs::new(&seq![AsciiChar::new(b'A'); 8], &alphabet),
+        b_key => SparseNodeObs::new(&seq![AsciiChar::new(b'A'); 8], &alphabet),
       },
       obs_edges: keymap! {
         edge_to_a_key => fitch_edge_obs(vec![sub]),
@@ -293,12 +287,12 @@ mod tests {
     let inverted_sub = &edge_data.fitch_subs()[0];
     assert_eq!(
       inverted_sub.reff(),
-      AsciiChar::from_byte_unchecked(b'T'),
+      AsciiChar::new(b'T'),
       "After inversion, reff should be T (was qry)"
     );
     assert_eq!(
       inverted_sub.qry(),
-      AsciiChar::from_byte_unchecked(b'G'),
+      AsciiChar::new(b'G'),
       "After inversion, qry should be G (was reff)"
     );
     assert_eq!(inverted_sub.pos(), 2, "Position should remain unchanged");

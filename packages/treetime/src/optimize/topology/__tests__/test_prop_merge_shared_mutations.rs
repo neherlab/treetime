@@ -29,7 +29,7 @@ mod tests {
   use treetime_primitives::{AsciiChar, Seq};
 
   fn c(b: u8) -> AsciiChar {
-    AsciiChar::from_byte_unchecked(b)
+    AsciiChar::new(b)
   }
 
   fn sub_at(pos: usize) -> Sub {

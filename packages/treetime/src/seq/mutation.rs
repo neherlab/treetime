@@ -373,7 +373,7 @@ impl MutationEvent {
   }
 
   fn sites(&self) -> Vec<SiteMutation> {
-    let gap = AsciiChar::from_byte_unchecked(b'-');
+    let gap = AsciiChar::new(b'-');
     match self {
       Self::Substitution(_) | Self::UnknownRun(_) => self
         .substitutions()
@@ -549,7 +549,7 @@ impl Sub {
   pub fn new<P: Into<usize>>(reff: AsciiChar, pos: P, qry: AsciiChar) -> Result<Self, Report> {
     let pos = pos.into();
 
-    if qry == AsciiChar::from_byte_unchecked(b'-') || reff == AsciiChar::from_byte_unchecked(b'-') {
+    if qry == AsciiChar::new(b'-') || reff == AsciiChar::new(b'-') {
       return make_internal_error!("Substitution cannot be from or to gap, but found: '{reff}{pos}{qry}'");
     }
 

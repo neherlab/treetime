@@ -29,7 +29,7 @@ mod tests {
     }
 
     fn gen_state() -> impl Strategy<Value = AsciiChar> {
-      let state = |byte: u8| Just(AsciiChar::from_byte_unchecked(byte));
+      let state = |byte: u8| Just(AsciiChar::new(byte));
       prop_oneof![
         20 => state(b'A'),
         20 => state(b'C'),

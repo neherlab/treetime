@@ -132,7 +132,7 @@ mod tests {
     use treetime_primitives::AsciiChar;
 
     pub(super) fn c(byte: u8) -> AsciiChar {
-      AsciiChar::from_byte_unchecked(byte)
+      AsciiChar::new(byte)
     }
   }
 }

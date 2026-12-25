@@ -225,7 +225,7 @@ pub(super) fn diff_sequences(reference: &Seq, query: &Seq, unknown: AsciiChar) -
 }
 
 fn is_reportable_sub(reff: AsciiChar, qry: AsciiChar, unknown: AsciiChar) -> bool {
-  let gap = AsciiChar::from_byte_unchecked(b'-');
+  let gap = AsciiChar::new(b'-');
   reff != gap && qry != gap && reff != unknown && qry != unknown
 }
 

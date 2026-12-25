@@ -30,7 +30,7 @@ pub(crate) fn gen_alignment_with_indels() -> impl Strategy<Value = Vec<Seq>> {
         for (row, member) in rows.iter_mut().zip(members) {
           if member {
             let end = (start + width).min(row.len());
-            row[start..end].fill(AsciiChar::from_byte_unchecked(b'-'));
+            row[start..end].fill(AsciiChar::new(b'-'));
           }
         }
       }
@@ -39,7 +39,7 @@ pub(crate) fn gen_alignment_with_indels() -> impl Strategy<Value = Vec<Seq>> {
 }
 
 fn gen_state() -> impl Strategy<Value = AsciiChar> {
-  let state = |byte: u8| Just(AsciiChar::from_byte_unchecked(byte));
+  let state = |byte: u8| Just(AsciiChar::new(byte));
   prop_oneof![
     20 => state(b'A'),
     20 => state(b'C'),

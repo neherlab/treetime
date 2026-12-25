@@ -205,7 +205,7 @@ mod tests {
     use super::*;
 
     pub(super) fn c(b: u8) -> AsciiChar {
-      AsciiChar::from_byte_unchecked(b)
+      AsciiChar::new(b)
     }
 
     pub(super) fn sub(reff: u8, pos: usize, qry: u8) -> Sub {

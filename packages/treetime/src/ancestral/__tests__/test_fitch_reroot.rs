@@ -179,7 +179,7 @@ mod tests {
     let root_node = &recon.partition.obs_nodes[&new_root_key];
     let mut expected_comp = Composition::new(&NUC_ALPHABET);
     for (c, count) in [(b'-', 4), (b'A', 3), (b'C', 4), (b'G', 2), (b'T', 3)] {
-      expected_comp.adjust_count(AsciiChar::from_byte_unchecked(c), count);
+      expected_comp.adjust_count(AsciiChar::new(c), count);
     }
     assert_eq!(
       expected_comp, root_node.composition,

@@ -7,7 +7,7 @@ mod tests {
   use treetime_primitives::AsciiChar;
 
   fn c(b: u8) -> AsciiChar {
-    AsciiChar::from_byte_unchecked(b)
+    AsciiChar::new(b)
   }
 
   fn sub(reff: u8, pos: usize, qry: u8) -> Sub {
