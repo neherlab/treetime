@@ -198,7 +198,7 @@ the node data.
 
 1. Settle the Investigation block above: a unit test in `packages/treetime/src/clock/__tests__/` on a hand-made tree,
    asserting the cavity identity on `(s, r, w)`. If it fails, the rest of this proposal is void.
-2. Measure before building. On `data/sc2/4500`, `data/ebola/362`, `data/mpox/clade-ii/1000` and `data/flu/h3n2/200` —
+2. Measure before building. On `data/sc2/5100`, `data/ebola/362`, `data/mpox/clade-ii/1000` and `data/flu/h3n2/200` —
    the datasets of
    [M-clock-filter-outlier-clade-dated-after-the-samples](../issues/M-clock-filter-outlier-clade-dated-after-the-samples.md),
    which records the IQD filter's flagged counts — dump the per-tip z alongside the existing residual and compare the
