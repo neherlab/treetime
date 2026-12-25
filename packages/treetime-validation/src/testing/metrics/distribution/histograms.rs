@@ -1,6 +1,7 @@
 use crate::testing::metrics::config::DistributionConfig;
 use crate::testing::metrics::pointwise::errors::PointwiseErrors;
 use deser::Serialize;
+use itertools::Itertools;
 use ndarray::Array1;
 use treetime_utils::cast::ToF64Exact;
 use treetime_utils::cast::f64_to_usize_saturating;
@@ -82,13 +83,14 @@ fn compute_error_histogram(errors: &Array1<f64>, num_bins: usize, mode: Histogra
   }
 
   let use_log_scale = matches!(mode, HistogramMode::Unsigned { use_log_scale: true });
+  let values = errors
+    .iter()
+    .copied()
+    .filter(|&x| x.is_finite() && (matches!(mode, HistogramMode::Signed) || x > 0.0))
+    .map(|x| if use_log_scale { x.log10() } else { x })
+    .collect_vec();
 
-  let valid_errors: Vec<f64> = match mode {
-    HistogramMode::Unsigned { .. } => errors.iter().copied().filter(|&x| x > 0.0 && x.is_finite()).collect(),
-    HistogramMode::Signed => errors.iter().copied().filter(|&x| x.is_finite()).collect(),
-  };
-
-  if valid_errors.is_empty() {
+  if values.is_empty() {
     return Ok(ErrorHistogram {
       bin_edges: vec![0.0; num_bins + 1],
       bin_counts: vec![0; num_bins],
@@ -96,24 +98,8 @@ fn compute_error_histogram(errors: &Array1<f64>, num_bins: usize, mode: Histogra
     });
   }
 
-  let (min_val, max_val) = if use_log_scale {
-    let min_log = valid_errors
-      .iter()
-      .copied()
-      .map(|x| x.log10())
-      .fold(f64::INFINITY, f64::min);
-    let max_log = valid_errors
-      .iter()
-      .copied()
-      .map(|x| x.log10())
-      .fold(f64::NEG_INFINITY, f64::max);
-    (min_log, max_log)
-  } else {
-    let min_val = valid_errors.iter().copied().fold(f64::INFINITY, f64::min);
-    let max_val = valid_errors.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    (min_val, max_val)
-  };
-
+  let min_val = values.iter().copied().fold(f64::INFINITY, f64::min);
+  let max_val = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
   let range = max_val - min_val;
   let bin_width = if range > 0.0 {
     range / num_bins.to_f64_exact()
@@ -121,16 +107,12 @@ fn compute_error_histogram(errors: &Array1<f64>, num_bins: usize, mode: Histogra
     1.0
   };
 
-  let mut bin_edges = Vec::with_capacity(num_bins + 1);
-  for i in 0..=num_bins {
-    bin_edges.push(min_val + i.to_f64_exact() * bin_width);
-  }
-
+  let bin_edges = (0..=num_bins)
+    .map(|i| min_val + i.to_f64_exact() * bin_width)
+    .collect_vec();
   let mut bin_counts = vec![0_usize; num_bins];
-  for &err in &valid_errors {
-    let val = if use_log_scale { err.log10() } else { err };
-    let bin_idx = f64_to_usize_saturating(((val - min_val) / bin_width).floor());
-    let bin_idx = bin_idx.min(num_bins - 1);
+  for val in values {
+    let bin_idx = f64_to_usize_saturating(((val - min_val) / bin_width).floor()).min(num_bins - 1);
     bin_counts[bin_idx] += 1;
   }
 

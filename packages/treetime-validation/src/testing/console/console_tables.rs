@@ -4,24 +4,20 @@
 )]
 
 use crate::testing::console::console::ValidationConsole;
+use crate::testing::console::console_metrics::{MetricCategory, algorithm_metric_categories};
 use crate::testing::framework::results::TestRunOutcome;
 use crate::testing::framework::summary::TestSummary;
 use crate::testing::framework::test_case::TestCase;
 use eyre::Report;
-use itertools::Itertools;
+use itertools::{Itertools, izip};
 use std::collections::BTreeMap;
 use treetime_utils::fmt::float::float_to_significant_digits;
+use treetime_utils::make_internal_report;
 
 #[expect(clippy::multiple_inherent_impl, reason = "methods are split across files by concern")]
 impl ValidationConsole {
   pub(crate) fn print_per_test_case_comparison<T: TestCase>(outcomes: &[TestRunOutcome<T>]) {
-    let successes: Vec<_> = outcomes
-      .iter()
-      .filter_map(|outcome| match outcome {
-        TestRunOutcome::Success(result) => Some(result.as_ref()),
-        TestRunOutcome::Failure(_) => None,
-      })
-      .collect();
+    let successes = outcomes.iter().filter_map(TestRunOutcome::success).collect_vec();
 
     if successes.is_empty() {
       return;
@@ -94,174 +90,83 @@ impl ValidationConsole {
     summary: &TestSummary,
     outcomes: &[TestRunOutcome<T>],
   ) -> Result<(), Report> {
-    let successes: Vec<_> = outcomes
+    let grouped_by_algorithm: BTreeMap<_, Vec<_>> = outcomes
       .iter()
-      .filter_map(|outcome| match outcome {
-        TestRunOutcome::Success(result) => Some(result.as_ref()),
-        TestRunOutcome::Failure(_) => None,
-      })
+      .filter_map(TestRunOutcome::success)
+      .into_group_map_by(|result| result.algorithm.clone())
+      .into_iter()
       .collect();
-
-    if successes.is_empty() {
+    if grouped_by_algorithm.is_empty() {
       return Ok(());
     }
 
     println!("### By Algorithm\n");
 
-    let grouped_by_algorithm: BTreeMap<_, _> = successes
-      .into_iter()
-      .into_group_map_by(|result| result.algorithm.clone())
-      .into_iter()
-      .collect();
-    let algorithms: Vec<_> = grouped_by_algorithm.keys().cloned().collect();
-    let all_metrics = Self::compute_all_metrics(summary, &grouped_by_algorithm)?;
+    let tables: Vec<(&str, Vec<MetricCategory>)> = grouped_by_algorithm
+      .iter()
+      .map(|(algorithm, results)| {
+        let algorithm_summary = summary
+          .algorithm_summaries
+          .iter()
+          .find(|s| s.algorithm_name == *algorithm)
+          .ok_or_else(|| make_internal_report!("Algorithm summary not found for '{algorithm}'"))?;
+        Ok((
+          algorithm.as_str(),
+          algorithm_metric_categories(algorithm_summary, results)?,
+        ))
+      })
+      .collect::<Result<_, Report>>()?;
 
-    Self::print_metrics_table_headers(&algorithms, &all_metrics);
-    Self::print_metrics_table_rows(&algorithms, &all_metrics);
-    Ok(())
-  }
-
-  fn print_metrics_table_headers(
-    algorithms: &[String],
-    all_metrics: &BTreeMap<String, BTreeMap<&'static str, String>>,
-  ) {
     let metric_col_width = "Moderate tolerance pass (min%)".len();
-    let mut algo_col_widths = BTreeMap::new();
+    let col_widths = tables
+      .iter()
+      .map(|(algorithm, categories)| {
+        let value_width = categories
+          .iter()
+          .flat_map(|c| &c.rows)
+          .map(|(_, value)| value.len())
+          .max()
+          .unwrap_or(0);
+        algorithm.len().max(value_width)
+      })
+      .collect_vec();
 
-    for algo in algorithms {
-      let name_w = algo.len();
-      let max_value_w = all_metrics[algo].values().map(|s| s.len()).max().unwrap_or(0);
-      algo_col_widths.insert(algo.clone(), name_w.max(max_value_w));
-    }
-
-    print!("| {:^width$} |", "Metric", width = metric_col_width);
-    for algo in algorithms {
-      print!(" {:^width$} |", algo, width = algo_col_widths[algo]);
+    print!("| {:^metric_col_width$} |", "Metric");
+    for ((algorithm, _), &width) in izip!(&tables, &col_widths) {
+      print!(" {algorithm:^width$} |");
     }
     println!();
-
     print!("|{:-^width$}|", "", width = metric_col_width + 2);
-    for algo in algorithms {
-      print!("{:-^width$}|", "", width = algo_col_widths[algo] + 2);
+    for &width in &col_widths {
+      print!("{:-^width$}|", "", width = width + 2);
     }
     println!();
-  }
 
-  fn print_metrics_table_rows(algorithms: &[String], all_metrics: &BTreeMap<String, BTreeMap<&'static str, String>>) {
-    let metric_col_width = "Moderate tolerance pass (min%)".len();
-    let mut algo_col_widths = BTreeMap::new();
-
-    for algo in algorithms {
-      let name_w = algo.len();
-      let max_value_w = all_metrics[algo].values().map(|s| s.len()).max().unwrap_or(0);
-      algo_col_widths.insert(algo.clone(), name_w.max(max_value_w));
-    }
-
-    let categories = vec![
-      (
-        "PERFORMANCE",
-        vec![
-          ("Test count", "test_count"),
-          ("Execution time (ms)", "exec_time"),
-          ("Success rate", "success_rate"),
-          ("Error count", "error_count"),
-        ],
-      ),
-      (
-        "QUALITY METRICS",
-        vec![
-          ("R² error max (ppm)", "r2_error_ppm_max"),
-          ("R² error min (ppm)", "r2_error_ppm_min"),
-          ("R² error mean (ppm)", "r2_error_ppm_mean"),
-          ("Correlation error (ppm)", "correlation_error_ppm"),
-          ("RMSE (max)", "rmse_max"),
-          ("Mass conservation error (max)", "mass_error_max"),
-          ("Relative L2 error (max)", "rel_l2_error_max"),
-        ],
-      ),
-      (
-        "AGGREGATE ERRORS",
-        vec![
-          ("Absolute max", "agg_abs_max"),
-          ("Absolute mean", "agg_abs_mean"),
-          ("Relative max", "agg_rel_max"),
-          ("Relative mean", "agg_rel_mean"),
-        ],
-      ),
-      (
-        "POINTWISE ERRORS",
-        vec![
-          ("Absolute max", "pw_abs_max"),
-          ("Absolute mean", "pw_abs_mean"),
-          ("Absolute std dev", "pw_abs_std"),
-          ("Relative max", "pw_rel_max"),
-          ("Relative mean", "pw_rel_mean"),
-          ("Relative median", "pw_rel_median"),
-          ("Signed bias (max)", "pw_signed_bias_max"),
-          ("Logarithmic max", "pw_log_max"),
-        ],
-      ),
-      (
-        "STRUCTURAL",
-        vec![
-          ("1st derivative error (max)", "d1_max"),
-          ("1st derivative error (mean)", "d1_mean"),
-          ("2nd derivative error (max)", "d2_max"),
-          ("2nd derivative error (mean)", "d2_mean"),
-          ("Symmetry residual (max)", "symmetry_max"),
-          ("Monotonicity violations (max)", "monotonicity_violations"),
-        ],
-      ),
-      (
-        "REGIONAL",
-        vec![
-          ("Peak region error (mean)", "peak_mean"),
-          ("Peak region error (max)", "peak_max"),
-          ("Tail region error (mean)", "tail_mean"),
-          ("Tail region error (max)", "tail_max"),
-        ],
-      ),
-      (
-        "CUMULATIVE & WINDOWED",
-        vec![
-          ("Cumulative error (final)", "cumulative_final"),
-          ("Cumulative error (max abs)", "cumulative_max"),
-          ("Sliding RMS error (max)", "sliding_rms_max"),
-          ("Sliding max error (max)", "sliding_max_max"),
-        ],
-      ),
-      (
-        "TOLERANCE COMPLIANCE",
-        vec![
-          ("Strict tolerance pass (min%)", "tolerance_strict"),
-          ("Moderate tolerance pass (min%)", "tolerance_moderate"),
-          ("Loose tolerance pass (min%)", "tolerance_loose"),
-          ("Support mismatches (max)", "support_mismatch"),
-        ],
-      ),
-    ];
-
-    for (category, metrics) in categories {
+    let Some((_, first_categories)) = tables.first() else {
+      return Ok(());
+    };
+    for (c, category) in first_categories.iter().enumerate() {
+      let name = category.name;
       print!(
-        "| **{category}** {:<width$} |",
+        "| **{name}** {:<width$} |",
         "",
-        width = metric_col_width - category.len() - 5
+        width = metric_col_width - name.len() - 5
       );
-      for algo in algorithms {
-        print!(" {:width$} |", "", width = algo_col_widths[algo]);
+      for &width in &col_widths {
+        print!(" {:width$} |", "");
       }
       println!();
 
-      for (metric_name, metric_key) in metrics {
-        print!("| {metric_name:<metric_col_width$} |");
-        for algo in algorithms {
-          let value = &all_metrics[algo][metric_key];
-          print!(" {:>width$} |", value, width = algo_col_widths[algo]);
+      for (r, (label, _)) in category.rows.iter().enumerate() {
+        print!("| {label:<metric_col_width$} |");
+        for ((_, categories), &width) in izip!(&tables, &col_widths) {
+          print!(" {:>width$} |", categories[c].rows[r].1);
         }
         println!();
       }
     }
 
     println!();
+    Ok(())
   }
 }

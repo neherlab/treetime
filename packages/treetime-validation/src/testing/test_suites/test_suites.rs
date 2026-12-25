@@ -1,8 +1,9 @@
 use crate::algorithms::Selection;
 use crate::testing::framework::test_case::TestCase;
-use crate::testing::run::{
-  Args, run_chain_multiplication_tests_impl, run_convolution_tests_impl, run_multiplication_tests_impl,
-};
+use crate::testing::run::Args;
+use crate::testing::runners::convolution::ConvolutionRunner;
+use crate::testing::runners::multiplication::{ChainMultiplicationRunner, MultiplicationRunner};
+use crate::testing::runners::runner::run_tests_generic;
 use crate::testing::test_suites::exponential::ExponentialTestSuite;
 use crate::testing::test_suites::gaussian::GaussianTestSuite;
 use crate::testing::test_suites::gaussian_chain_multiplication::GaussianChainMultiplicationTestSuite;
@@ -33,37 +34,18 @@ impl Selection for TestSuiteName {
 }
 
 impl TestSuiteName {
-  pub fn convolution_suites() -> Vec<Self> {
-    vec![
-      Self::ConvGaussianGaussian,
-      Self::ConvExponentialExponential,
-      Self::ConvGaussianExponential,
-    ]
-  }
-
-  pub fn multiplication_suites() -> Vec<Self> {
-    vec![Self::MultGaussianPairwise, Self::MultGaussianChain]
-  }
-
-  pub fn is_convolution(&self) -> bool {
-    matches!(
-      self,
-      Self::ConvGaussianGaussian | Self::ConvExponentialExponential | Self::ConvGaussianExponential
-    )
-  }
-
-  pub fn is_multiplication(&self) -> bool {
-    matches!(self, Self::MultGaussianPairwise | Self::MultGaussianChain)
-  }
-
   pub(crate) fn run_tests(self, args: &Args) -> Result<(), Report> {
     match self {
       Self::All => make_error!("Cannot run All meta-variant; use expand() first"),
-      Self::ConvGaussianGaussian => run_convolution_tests_impl::<GaussianTestSuite>(args),
-      Self::ConvExponentialExponential => run_convolution_tests_impl::<ExponentialTestSuite>(args),
-      Self::ConvGaussianExponential => run_convolution_tests_impl::<GaussianExponentialTestSuite>(args),
-      Self::MultGaussianPairwise => run_multiplication_tests_impl::<GaussianPairwiseMultiplicationTestSuite>(args),
-      Self::MultGaussianChain => run_chain_multiplication_tests_impl::<GaussianChainMultiplicationTestSuite>(args),
+      Self::ConvGaussianGaussian => run_tests_generic::<ConvolutionRunner<GaussianTestSuite>>(args),
+      Self::ConvExponentialExponential => run_tests_generic::<ConvolutionRunner<ExponentialTestSuite>>(args),
+      Self::ConvGaussianExponential => run_tests_generic::<ConvolutionRunner<GaussianExponentialTestSuite>>(args),
+      Self::MultGaussianPairwise => {
+        run_tests_generic::<MultiplicationRunner<GaussianPairwiseMultiplicationTestSuite>>(args)
+      },
+      Self::MultGaussianChain => {
+        run_tests_generic::<ChainMultiplicationRunner<GaussianChainMultiplicationTestSuite>>(args)
+      },
     }
   }
 }

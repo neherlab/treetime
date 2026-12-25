@@ -11,6 +11,29 @@ pub enum TestRunOutcome<T: TestCase> {
   Failure(TestFailure<T>),
 }
 
+impl<T: TestCase> TestRunOutcome<T> {
+  pub(crate) fn success(&self) -> Option<&TestResult<T>> {
+    match self {
+      Self::Success(result) => Some(result),
+      Self::Failure(_) => None,
+    }
+  }
+
+  pub(crate) const fn failure(&self) -> Option<&TestFailure<T>> {
+    match self {
+      Self::Success(_) => None,
+      Self::Failure(failure) => Some(failure),
+    }
+  }
+
+  pub(crate) fn execution_time_ms(&self) -> f64 {
+    match self {
+      Self::Success(result) => result.execution_time_ms,
+      Self::Failure(failure) => failure.execution_time_ms,
+    }
+  }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct TestResult<T: TestCase> {
   pub(crate) algorithm: String,

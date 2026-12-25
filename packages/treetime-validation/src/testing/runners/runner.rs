@@ -16,32 +16,25 @@ use std::time::Instant;
 use treetime_utils::io::json::{JsonPretty, json_write_file};
 use treetime_utils::make_error;
 
-#[expect(
-  clippy::needless_pass_by_value,
-  reason = "the runner owns the suite for the whole test run"
-)]
-pub(crate) fn run_tests_generic<R: TestRunner>(
-  args: &Args,
-  suite: R::Suite,
-  list_cases_fn: impl Fn(&R::Suite),
-) -> Result<(), Report>
+pub(crate) fn run_tests_generic<R: TestRunner>(args: &Args) -> Result<(), Report>
 where
   R::Suite: Default,
 {
+  let suite = R::Suite::default();
+  let test_suite_name = R::test_suite_name(&suite);
+  let all_test_cases = R::create_test_cases(&suite);
   if args.list_cases {
-    list_cases_fn(&suite);
+    ValidationConsole::print_test_case_list(&all_test_cases, test_suite_name);
     return Ok(());
   }
 
-  let test_suite_name = R::test_suite_name(&suite);
   let output_dir = format!("{}/{}", args.output_dir, test_suite_name);
-  let all_test_cases = R::create_test_cases(&suite);
   let algorithms = R::get_algorithms(args);
 
   let test_cases_after_name_filter = filter_test_cases_by_name(all_test_cases.clone(), Some(args.test_cases.as_str()))?;
   let selected_test_cases = filter_by_slowness(&test_cases_after_name_filter, args.slowness);
 
-  R::print_test_configuration(
+  ValidationConsole::print_test_configuration(
     test_suite_name,
     algorithms,
     all_test_cases.len(),
@@ -106,8 +99,8 @@ fn run_all_tests<R: TestRunner>(
   algorithms: &[R::Algorithm],
   verbose: bool,
 ) -> Result<Vec<TestRunOutcome<R::TestCase>>, Report> {
-  R::print_header(selected_test_cases.len(), algorithms.len());
-  R::print_table_header();
+  ValidationConsole::print_header(selected_test_cases.len(), algorithms.len());
+  ValidationConsole::print_progress_table_header();
 
   let selected: Vec<_> = selected_test_cases
     .iter()
@@ -119,8 +112,8 @@ fn run_all_tests<R: TestRunner>(
     .map(|(test_case, algorithm)| execute_single_test::<R>(suite, test_case, algorithm, verbose))
     .collect::<Vec<_>>();
 
-  let failures = collect_failures(&outcomes);
-  R::print_error_summary(&failures)?;
+  let failures = outcomes.iter().filter_map(TestRunOutcome::failure).collect_vec();
+  ValidationConsole::print_error_summary(&failures)?;
 
   Ok(outcomes)
 }
@@ -135,7 +128,7 @@ fn execute_single_test<R: TestRunner>(
 
   match R::run_single_test(suite, test_case, algorithm) {
     Ok(result) => {
-      R::print_success_row(&result);
+      ValidationConsole::print_success_row(&result);
       if verbose {
         ValidationConsole::print_verbose_details(&result);
       }
@@ -143,7 +136,7 @@ fn execute_single_test<R: TestRunner>(
     },
     Err(error) => {
       let elapsed_ms = start_time.elapsed().as_secs_f64() * 1000.0;
-      R::print_failure_row(test_case, algorithm, elapsed_ms);
+      ValidationConsole::print_failure_row(test_case, algorithm, elapsed_ms);
       TestRunOutcome::Failure(TestFailure {
         algorithm: algorithm.to_string(),
         test_case: test_case.clone(),
@@ -170,46 +163,6 @@ pub trait TestRunner: Send + Sync + Sized {
     test_case: &Self::TestCase,
     algorithm: Self::Algorithm,
   ) -> Result<TestResult<Self::TestCase>, Report>;
-
-  fn print_test_configuration(
-    test_suite_name: &str,
-    algorithms: &[Self::Algorithm],
-    total_available: usize,
-    selected_count: usize,
-    name_filter_applied: bool,
-    slowness_threshold: f64,
-    output_dir: &str,
-  ) {
-    ValidationConsole::print_test_configuration(
-      test_suite_name,
-      algorithms,
-      total_available,
-      selected_count,
-      name_filter_applied,
-      slowness_threshold,
-      output_dir,
-    );
-  }
-
-  fn print_header(test_cases_count: usize, algorithms_count: usize) {
-    ValidationConsole::print_header(test_cases_count, algorithms_count);
-  }
-
-  fn print_table_header() {
-    ValidationConsole::print_progress_table_header();
-  }
-
-  fn print_success_row(result: &TestResult<Self::TestCase>) {
-    ValidationConsole::print_success_row(result);
-  }
-
-  fn print_failure_row(test_case: &Self::TestCase, algorithm: Self::Algorithm, elapsed_ms: f64) {
-    ValidationConsole::print_failure_row(test_case, algorithm, elapsed_ms);
-  }
-
-  fn print_error_summary(failures: &[&TestFailure<Self::TestCase>]) -> Result<(), Report> {
-    ValidationConsole::print_error_summary(failures)
-  }
 }
 
 fn generate_summary_generic<T: TestCase, A: Display>(
@@ -217,9 +170,9 @@ fn generate_summary_generic<T: TestCase, A: Display>(
   outcomes: &[TestRunOutcome<T>],
   algorithms: &[A],
 ) -> TestSummary {
-  let successes = collect_successes(outcomes);
-  let failures = collect_failures(outcomes);
-  let total_execution_time = calculate_total_execution_time(outcomes);
+  let successes = outcomes.iter().filter_map(TestRunOutcome::success).collect_vec();
+  let failures = outcomes.iter().filter_map(TestRunOutcome::failure).collect_vec();
+  let total_execution_time = outcomes.iter().map(TestRunOutcome::execution_time_ms).sum();
   let algorithm_summaries = build_algorithm_summaries_generic(algorithms, &successes, &failures);
 
   TestSummary {
@@ -231,36 +184,6 @@ fn generate_summary_generic<T: TestCase, A: Display>(
     execution_time_total_ms: total_execution_time,
     algorithm_summaries,
   }
-}
-
-fn collect_failures<T: TestCase>(outcomes: &[TestRunOutcome<T>]) -> Vec<&TestFailure<T>> {
-  outcomes
-    .iter()
-    .filter_map(|outcome| match outcome {
-      TestRunOutcome::Failure(failure) => Some(failure),
-      TestRunOutcome::Success(_) => None,
-    })
-    .collect()
-}
-
-fn collect_successes<T: TestCase>(outcomes: &[TestRunOutcome<T>]) -> Vec<&TestResult<T>> {
-  outcomes
-    .iter()
-    .filter_map(|outcome| match outcome {
-      TestRunOutcome::Success(result) => Some(result.as_ref()),
-      TestRunOutcome::Failure(_) => None,
-    })
-    .collect()
-}
-
-fn calculate_total_execution_time<T: TestCase>(outcomes: &[TestRunOutcome<T>]) -> f64 {
-  outcomes
-    .iter()
-    .map(|outcome| match outcome {
-      TestRunOutcome::Success(result) => result.as_ref().execution_time_ms,
-      TestRunOutcome::Failure(failure) => failure.execution_time_ms,
-    })
-    .sum()
 }
 
 fn build_algorithm_summaries_generic<T: TestCase, A: Display>(

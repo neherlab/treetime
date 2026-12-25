@@ -1,253 +1,194 @@
-use crate::testing::console::console::ValidationConsole;
 use crate::testing::framework::results::TestResult;
-use crate::testing::framework::summary::TestSummary;
+use crate::testing::framework::summary::AlgorithmSummary;
 use crate::testing::framework::test_case::TestCase;
+use crate::testing::metrics::aggregate::domain_agreement::quality_metrics::QualityMetrics;
+use crate::testing::metrics::spatial::regional::RegionalSummary;
 use eyre::Report;
 use ordered_float::OrderedFloat;
-use std::collections::BTreeMap;
 use treetime_utils::fmt::float::float_to_significant_digits;
 use treetime_utils::iterator::mean_by_key::MeanByKey;
-use treetime_utils::make_internal_report;
 
-#[expect(clippy::multiple_inherent_impl, reason = "methods are split across files by concern")]
-impl ValidationConsole {
-  pub(crate) fn compute_all_metrics<T: TestCase>(
-    summary: &TestSummary,
-    grouped_by_algorithm: &BTreeMap<String, Vec<&TestResult<T>>>,
-  ) -> Result<BTreeMap<String, BTreeMap<&'static str, String>>, Report> {
-    let mut all_metrics = BTreeMap::new();
+pub(crate) struct MetricCategory {
+  pub(crate) name: &'static str,
+  pub(crate) rows: Vec<(&'static str, String)>,
+}
 
-    for (algorithm, algorithm_results) in grouped_by_algorithm {
-      let algo_summary = summary
-        .algorithm_summaries
+pub(crate) fn algorithm_metric_categories<T: TestCase>(
+  summary: &AlgorithmSummary,
+  results: &[&TestResult<T>],
+) -> Result<Vec<MetricCategory>, Report> {
+  let max = |key: fn(&TestResult<T>) -> f64| {
+    sig(
+      results
         .iter()
-        .find(|s| s.algorithm_name == *algorithm)
-        .ok_or_else(|| make_internal_report!("Algorithm summary not found for '{algorithm}'"))?;
+        .map(|r| key(r))
+        .max_by_key(|v| OrderedFloat(*v))
+        .unwrap_or(0.0),
+    )
+  };
+  let mean = |key: fn(&TestResult<T>) -> f64| results.iter().mean_by_key(|r| key(r)).map(sig);
+  let min_percent = |key: fn(&TestResult<T>) -> f64| {
+    let min = results
+      .iter()
+      .map(|r| key(r) * 100.0)
+      .min_by_key(|v| OrderedFloat(*v))
+      .unwrap_or(0.0);
+    format!("{min:.1}%")
+  };
+  let count_max = |key: fn(&TestResult<T>) -> usize| results.iter().map(|r| key(r)).max().unwrap_or(0).to_string();
+  let ppm = |value: f64| sig((1.0 - value) * 1_000_000.0);
 
-      let correlation_mean: f64 = algorithm_results
-        .iter()
-        .mean_by_key(|r| r.metrics.aggregate.domain_agreement.quality_metrics.correlation)?;
-
-      let rmse_max = algorithm_results
-        .iter()
-        .max_by_key(|r| OrderedFloat(r.metrics.aggregate.domain_agreement.quality_metrics.rmse))
-        .map_or(0.0, |r| r.metrics.aggregate.domain_agreement.quality_metrics.rmse);
-
-      let mass_error_max = algorithm_results
-        .iter()
-        .max_by_key(|r| OrderedFloat(r.metrics.aggregate.domain_agreement.quality_metrics.mass_error.abs()))
-        .map_or(0.0, |r| {
-          r.metrics.aggregate.domain_agreement.quality_metrics.mass_error.abs()
-        });
-
-      let rel_l2_error_max = algorithm_results
-        .iter()
-        .max_by_key(|r| OrderedFloat(r.metrics.aggregate.domain_agreement.quality_metrics.rel_l2_error))
-        .map_or(0.0, |r| {
-          r.metrics.aggregate.domain_agreement.quality_metrics.rel_l2_error
-        });
-
-      let agg_abs_mean: f64 = algorithm_results
-        .iter()
-        .mean_by_key(|r| r.metrics.aggregate.domain_agreement.abs_error_stats.mean)?;
-
-      let agg_rel_mean: f64 = algorithm_results
-        .iter()
-        .mean_by_key(|r| r.metrics.aggregate.domain_agreement.rel_error_stats.mean)?;
-
-      let pw_abs_max = algorithm_results
-        .iter()
-        .max_by_key(|r| OrderedFloat(r.metrics.pointwise.errors.summary.abs_max))
-        .map_or(0.0, |r| r.metrics.pointwise.errors.summary.abs_max);
-
-      let pw_abs_mean = algorithm_results
-        .iter()
-        .mean_by_key(|r| r.metrics.pointwise.errors.summary.abs_mean)?;
-
-      let pw_abs_std = algorithm_results
-        .iter()
-        .max_by_key(|r| OrderedFloat(r.metrics.pointwise.errors.summary.abs_std))
-        .map_or(0.0, |r| r.metrics.pointwise.errors.summary.abs_std);
-
-      let pw_rel_max = algorithm_results
-        .iter()
-        .max_by_key(|r| OrderedFloat(r.metrics.pointwise.errors.summary.rel_max))
-        .map_or(0.0, |r| r.metrics.pointwise.errors.summary.rel_max);
-
-      let pw_rel_mean = algorithm_results
-        .iter()
-        .mean_by_key(|r| r.metrics.pointwise.errors.summary.rel_mean)?;
-
-      let pw_rel_median = algorithm_results
-        .iter()
-        .mean_by_key(|r| r.metrics.pointwise.errors.summary.rel_median)?;
-
-      let pw_signed_bias_max = algorithm_results
-        .iter()
-        .max_by_key(|r| OrderedFloat(r.metrics.pointwise.errors.summary.signed_bias.abs()))
-        .map_or(0.0, |r| r.metrics.pointwise.errors.summary.signed_bias.abs());
-
-      let pw_log_max = algorithm_results
-        .iter()
-        .max_by_key(|r| OrderedFloat(r.metrics.pointwise.errors.summary.log_max))
-        .map_or(0.0, |r| r.metrics.pointwise.errors.summary.log_max);
-
-      let d1_max = algorithm_results
-        .iter()
-        .max_by_key(|r| OrderedFloat(r.metrics.pointwise.structural.summary.d1_max))
-        .map_or(0.0, |r| r.metrics.pointwise.structural.summary.d1_max);
-
-      let d1_mean = algorithm_results
-        .iter()
-        .mean_by_key(|r| r.metrics.pointwise.structural.summary.d1_mean)?;
-
-      let d2_max = algorithm_results
-        .iter()
-        .max_by_key(|r| OrderedFloat(r.metrics.pointwise.structural.summary.d2_max))
-        .map_or(0.0, |r| r.metrics.pointwise.structural.summary.d2_max);
-
-      let d2_mean = algorithm_results
-        .iter()
-        .mean_by_key(|r| r.metrics.pointwise.structural.summary.d2_mean)?;
-
-      let symmetry_max = algorithm_results
-        .iter()
-        .max_by_key(|r| OrderedFloat(r.metrics.pointwise.structural.summary.symmetry_max))
-        .map_or(0.0, |r| r.metrics.pointwise.structural.summary.symmetry_max);
-
-      let monotonicity_violations_max = algorithm_results
-        .iter()
-        .map(|r| r.metrics.pointwise.structural.summary.monotonicity_violation_count)
-        .max()
-        .unwrap_or(0);
-
-      let peak_mean = algorithm_results
-        .iter()
-        .mean_by_key(|r| r.metrics.spatial.regional.summary.peak_region.mean_error)?;
-
-      let peak_max = algorithm_results
-        .iter()
-        .max_by_key(|r| OrderedFloat(r.metrics.spatial.regional.summary.peak_region.max_error))
-        .map_or(0.0, |r| r.metrics.spatial.regional.summary.peak_region.max_error);
-
-      let tail_mean = algorithm_results
-        .iter()
-        .mean_by_key(|r| r.metrics.spatial.regional.summary.tail_region.mean_error)?;
-
-      let tail_max = algorithm_results
-        .iter()
-        .max_by_key(|r| OrderedFloat(r.metrics.spatial.regional.summary.tail_region.max_error))
-        .map_or(0.0, |r| r.metrics.spatial.regional.summary.tail_region.max_error);
-
-      let cumulative_final = algorithm_results
-        .iter()
-        .max_by_key(|r| OrderedFloat(r.metrics.spatial.cumulative.summary.final_value.abs()))
-        .map_or(0.0, |r| r.metrics.spatial.cumulative.summary.final_value.abs());
-
-      let cumulative_max = algorithm_results
-        .iter()
-        .max_by_key(|r| OrderedFloat(r.metrics.spatial.cumulative.summary.max_abs))
-        .map_or(0.0, |r| r.metrics.spatial.cumulative.summary.max_abs);
-
-      let sliding_rms_max = algorithm_results
-        .iter()
-        .max_by_key(|r| OrderedFloat(r.metrics.spatial.windowed.summary.sliding_rms_max))
-        .map_or(0.0, |r| r.metrics.spatial.windowed.summary.sliding_rms_max);
-
-      let sliding_max_max = algorithm_results
-        .iter()
-        .max_by_key(|r| OrderedFloat(r.metrics.spatial.windowed.summary.sliding_max_max))
-        .map_or(0.0, |r| r.metrics.spatial.windowed.summary.sliding_max_max);
-
-      let tolerance_strict = algorithm_results
-        .iter()
-        .min_by_key(|r| OrderedFloat(r.metrics.pointwise.tolerance.summary.pass_fractions[0] * 100.0))
-        .map_or(0.0, |r| r.metrics.pointwise.tolerance.summary.pass_fractions[0] * 100.0);
-
-      let tolerance_moderate = algorithm_results
-        .iter()
-        .min_by_key(|r| OrderedFloat(r.metrics.pointwise.tolerance.summary.pass_fractions[1] * 100.0))
-        .map_or(0.0, |r| r.metrics.pointwise.tolerance.summary.pass_fractions[1] * 100.0);
-
-      let tolerance_loose = algorithm_results
-        .iter()
-        .min_by_key(|r| OrderedFloat(r.metrics.pointwise.tolerance.summary.pass_fractions[2] * 100.0))
-        .map_or(0.0, |r| r.metrics.pointwise.tolerance.summary.pass_fractions[2] * 100.0);
-
-      let support_mismatch_max = algorithm_results
-        .iter()
-        .map(|r| r.metrics.pointwise.tolerance.summary.support_mismatch_count)
-        .max()
-        .unwrap_or(0);
-
-      let metrics = vec![
-        ("test_count", format!("{}", algo_summary.test_cases_count)),
+  Ok(vec![
+    MetricCategory {
+      name: "PERFORMANCE",
+      rows: vec![
+        ("Test count", summary.test_cases_count.to_string()),
+        ("Execution time (ms)", sig(summary.execution_time_total_ms)),
+        ("Success rate", format!("{:.1}%", summary.success_rate * 100.0)),
+        ("Error count", summary.error_failures.to_string()),
+      ],
+    },
+    MetricCategory {
+      name: "QUALITY METRICS",
+      rows: vec![
+        ("R² error max (ppm)", ppm(summary.r2_min)),
+        ("R² error min (ppm)", ppm(summary.r2_max)),
+        ("R² error mean (ppm)", ppm(summary.r2_mean)),
         (
-          "exec_time",
-          float_to_significant_digits(algo_summary.execution_time_total_ms, 3),
+          "Correlation error (ppm)",
+          ppm(results.iter().mean_by_key(|r| quality(r).correlation)?),
         ),
-        ("success_rate", format!("{:.1}%", algo_summary.success_rate * 100.0)),
-        ("error_count", format!("{}", algo_summary.error_failures)),
+        ("RMSE (max)", max(|r| quality(r).rmse)),
+        ("Mass conservation error (max)", max(|r| quality(r).mass_error.abs())),
+        ("Relative L2 error (max)", max(|r| quality(r).rel_l2_error)),
+      ],
+    },
+    MetricCategory {
+      name: "AGGREGATE ERRORS",
+      rows: vec![
+        ("Absolute max", sig(summary.max_abs_error_overall)),
         (
-          "r2_error_ppm_max",
-          float_to_significant_digits((1.0 - algo_summary.r2_min) * 1_000_000.0, 3),
+          "Absolute mean",
+          mean(|r| r.metrics.aggregate.domain_agreement.abs_error_stats.mean)?,
+        ),
+        ("Relative max", sig(summary.max_rel_error_overall)),
+        (
+          "Relative mean",
+          mean(|r| r.metrics.aggregate.domain_agreement.rel_error_stats.mean)?,
+        ),
+      ],
+    },
+    MetricCategory {
+      name: "POINTWISE ERRORS",
+      rows: vec![
+        ("Absolute max", max(|r| r.metrics.pointwise.errors.summary.abs_max)),
+        ("Absolute mean", mean(|r| r.metrics.pointwise.errors.summary.abs_mean)?),
+        ("Absolute std dev", max(|r| r.metrics.pointwise.errors.summary.abs_std)),
+        ("Relative max", max(|r| r.metrics.pointwise.errors.summary.rel_max)),
+        ("Relative mean", mean(|r| r.metrics.pointwise.errors.summary.rel_mean)?),
+        (
+          "Relative median",
+          mean(|r| r.metrics.pointwise.errors.summary.rel_median)?,
         ),
         (
-          "r2_error_ppm_mean",
-          float_to_significant_digits((1.0 - algo_summary.r2_mean) * 1_000_000.0, 3),
+          "Signed bias (max)",
+          max(|r| r.metrics.pointwise.errors.summary.signed_bias.abs()),
+        ),
+        ("Logarithmic max", max(|r| r.metrics.pointwise.errors.summary.log_max)),
+      ],
+    },
+    MetricCategory {
+      name: "STRUCTURAL",
+      rows: vec![
+        (
+          "1st derivative error (max)",
+          max(|r| r.metrics.pointwise.structural.summary.d1_max),
         ),
         (
-          "r2_error_ppm_min",
-          float_to_significant_digits((1.0 - algo_summary.r2_max) * 1_000_000.0, 3),
+          "1st derivative error (mean)",
+          mean(|r| r.metrics.pointwise.structural.summary.d1_mean)?,
         ),
         (
-          "correlation_error_ppm",
-          float_to_significant_digits((1.0 - correlation_mean) * 1_000_000.0, 3),
+          "2nd derivative error (max)",
+          max(|r| r.metrics.pointwise.structural.summary.d2_max),
         ),
-        ("rmse_max", float_to_significant_digits(rmse_max, 3)),
-        ("mass_error_max", float_to_significant_digits(mass_error_max, 3)),
-        ("rel_l2_error_max", float_to_significant_digits(rel_l2_error_max, 3)),
         (
-          "agg_abs_max",
-          float_to_significant_digits(algo_summary.max_abs_error_overall, 3),
+          "2nd derivative error (mean)",
+          mean(|r| r.metrics.pointwise.structural.summary.d2_mean)?,
         ),
-        ("agg_abs_mean", float_to_significant_digits(agg_abs_mean, 3)),
         (
-          "agg_rel_max",
-          float_to_significant_digits(algo_summary.max_rel_error_overall, 3),
+          "Symmetry residual (max)",
+          max(|r| r.metrics.pointwise.structural.summary.symmetry_max),
         ),
-        ("agg_rel_mean", float_to_significant_digits(agg_rel_mean, 3)),
-        ("pw_abs_max", float_to_significant_digits(pw_abs_max, 3)),
-        ("pw_abs_mean", float_to_significant_digits(pw_abs_mean, 3)),
-        ("pw_abs_std", float_to_significant_digits(pw_abs_std, 3)),
-        ("pw_rel_max", float_to_significant_digits(pw_rel_max, 3)),
-        ("pw_rel_mean", float_to_significant_digits(pw_rel_mean, 3)),
-        ("pw_rel_median", float_to_significant_digits(pw_rel_median, 3)),
-        ("pw_signed_bias_max", float_to_significant_digits(pw_signed_bias_max, 3)),
-        ("pw_log_max", float_to_significant_digits(pw_log_max, 3)),
-        ("d1_max", float_to_significant_digits(d1_max, 3)),
-        ("d1_mean", float_to_significant_digits(d1_mean, 3)),
-        ("d2_max", float_to_significant_digits(d2_max, 3)),
-        ("d2_mean", float_to_significant_digits(d2_mean, 3)),
-        ("symmetry_max", float_to_significant_digits(symmetry_max, 3)),
-        ("monotonicity_violations", format!("{monotonicity_violations_max}")),
-        ("peak_mean", float_to_significant_digits(peak_mean, 3)),
-        ("peak_max", float_to_significant_digits(peak_max, 3)),
-        ("tail_mean", float_to_significant_digits(tail_mean, 3)),
-        ("tail_max", float_to_significant_digits(tail_max, 3)),
-        ("cumulative_final", float_to_significant_digits(cumulative_final, 3)),
-        ("cumulative_max", float_to_significant_digits(cumulative_max, 3)),
-        ("sliding_rms_max", float_to_significant_digits(sliding_rms_max, 3)),
-        ("sliding_max_max", float_to_significant_digits(sliding_max_max, 3)),
-        ("tolerance_strict", format!("{tolerance_strict:.1}%")),
-        ("tolerance_moderate", format!("{tolerance_moderate:.1}%")),
-        ("tolerance_loose", format!("{tolerance_loose:.1}%")),
-        ("support_mismatch", format!("{support_mismatch_max}")),
-      ];
+        (
+          "Monotonicity violations (max)",
+          count_max(|r| r.metrics.pointwise.structural.summary.monotonicity_violation_count),
+        ),
+      ],
+    },
+    MetricCategory {
+      name: "REGIONAL",
+      rows: vec![
+        (
+          "Peak region error (mean)",
+          mean(|r| regional(r).peak_region.mean_error)?,
+        ),
+        ("Peak region error (max)", max(|r| regional(r).peak_region.max_error)),
+        (
+          "Tail region error (mean)",
+          mean(|r| regional(r).tail_region.mean_error)?,
+        ),
+        ("Tail region error (max)", max(|r| regional(r).tail_region.max_error)),
+      ],
+    },
+    MetricCategory {
+      name: "CUMULATIVE & WINDOWED",
+      rows: vec![
+        (
+          "Cumulative error (final)",
+          max(|r| r.metrics.spatial.cumulative.summary.final_value.abs()),
+        ),
+        (
+          "Cumulative error (max abs)",
+          max(|r| r.metrics.spatial.cumulative.summary.max_abs),
+        ),
+        (
+          "Sliding RMS error (max)",
+          max(|r| r.metrics.spatial.windowed.summary.sliding_rms_max),
+        ),
+        (
+          "Sliding max error (max)",
+          max(|r| r.metrics.spatial.windowed.summary.sliding_max_max),
+        ),
+      ],
+    },
+    MetricCategory {
+      name: "TOLERANCE COMPLIANCE",
+      rows: vec![
+        ("Strict tolerance pass (min%)", min_percent(|r| pass_fractions(r)[0])),
+        ("Moderate tolerance pass (min%)", min_percent(|r| pass_fractions(r)[1])),
+        ("Loose tolerance pass (min%)", min_percent(|r| pass_fractions(r)[2])),
+        (
+          "Support mismatches (max)",
+          count_max(|r| r.metrics.pointwise.tolerance.summary.support_mismatch_count),
+        ),
+      ],
+    },
+  ])
+}
 
-      all_metrics.insert(algorithm.clone(), metrics.into_iter().collect::<BTreeMap<_, _>>());
-    }
+fn sig(value: f64) -> String {
+  float_to_significant_digits(value, 3)
+}
 
-    Ok(all_metrics)
-  }
+const fn quality<T: TestCase>(result: &TestResult<T>) -> &QualityMetrics {
+  &result.metrics.aggregate.domain_agreement.quality_metrics
+}
+
+const fn regional<T: TestCase>(result: &TestResult<T>) -> &RegionalSummary {
+  &result.metrics.spatial.regional.summary
+}
+
+const fn pass_fractions<T: TestCase>(result: &TestResult<T>) -> [f64; 3] {
+  result.metrics.pointwise.tolerance.summary.pass_fractions
 }

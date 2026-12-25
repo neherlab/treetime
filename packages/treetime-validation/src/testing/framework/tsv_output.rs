@@ -2,7 +2,7 @@ use crate::testing::framework::results::{TestResult, TestRunOutcome};
 use crate::testing::framework::test_case::TestCase;
 use crate::testing::metrics::config::is_negligible;
 use eyre::{Report, WrapErr};
-use itertools::Itertools;
+use itertools::{Itertools, chain, izip};
 use std::collections::BTreeMap;
 use std::fs;
 use treetime_io::csv::{CsvWriter, TableFormat};
@@ -12,20 +12,11 @@ pub(crate) fn generate_tsv_outputs<T>(output_dir: &str, outcomes: &[TestRunOutco
 where
   T: TestCase,
 {
-  for outcome in outcomes {
-    if let TestRunOutcome::Success(result) = outcome {
-      let result = result.as_ref();
-      let algorithm_dir = format!(
-        "{}/{}/{}",
-        output_dir,
-        result.test_case.name(),
-        result.algorithm.to_lowercase()
-      );
-      fs::create_dir_all(&algorithm_dir).wrap_err_with(|| format!("When creating directory '{algorithm_dir}'"))?;
-
-      write_reference_functions_tsv(result, &algorithm_dir)?;
-      write_convolution_results_tsv(result, &algorithm_dir)?;
-    }
+  for result in outcomes.iter().filter_map(TestRunOutcome::success) {
+    let algorithm_dir = format!("{output_dir}/{}/{}", result.test_case.name(), result.algorithm);
+    fs::create_dir_all(&algorithm_dir).wrap_err_with(|| format!("When creating directory '{algorithm_dir}'"))?;
+    write_reference_functions_tsv(result, &algorithm_dir)?;
+    write_convolution_results_tsv(result, &algorithm_dir)?;
   }
 
   write_comparative_summary_tsv(output_dir, outcomes)?;
@@ -59,11 +50,8 @@ where
 
   writer.write_record(["x", "f(x)", "g(x)"])?;
 
-  for i in 0..result.f_x_values.len() {
-    let x = result.f_x_values[i];
-    let f_val = result.f_y_values[i];
-    let g_val = result.g_y_values[i];
-    writer.write_record(&[x.to_string(), f_val.to_string(), g_val.to_string()])?;
+  for (x, f, g) in izip!(&result.f_x_values, &result.f_y_values, &result.g_y_values) {
+    writer.write_record(&[x.to_string(), f.to_string(), g.to_string()])?;
   }
 
   writer
@@ -98,10 +86,7 @@ where
 
   writer.write_record(["t", "expected", "actual", "absolute_error", "relative_error"])?;
 
-  for i in 0..result.evaluation_grid.len() {
-    let t = result.evaluation_grid[i];
-    let expected = result.expected_values[i];
-    let actual = result.actual_values[i];
+  for (t, &expected, &actual) in izip!(&result.evaluation_grid, &result.expected_values, &result.actual_values) {
     let abs_error = (actual - expected).abs();
     let rel_error = if is_negligible(expected) {
       0.0
@@ -128,13 +113,7 @@ fn write_comparative_summary_tsv<T>(output_dir: &str, outcomes: &[TestRunOutcome
 where
   T: TestCase,
 {
-  let successes: Vec<_> = outcomes
-    .iter()
-    .filter_map(|outcome| match outcome {
-      TestRunOutcome::Success(result) => Some(result.as_ref()),
-      TestRunOutcome::Failure(_) => None,
-    })
-    .collect();
+  let successes = outcomes.iter().filter_map(TestRunOutcome::success).collect_vec();
 
   if successes.is_empty() {
     return Ok(());
@@ -159,15 +138,10 @@ where
 
   let mut writer = CsvWriter::create(&tsv_path, TableFormat::Tsv)?;
 
-  let mut headers = vec!["test_case".to_owned()];
-  for algo in &algorithms {
-    headers.push(format!("{algo}_time_ms"));
-    headers.push(format!("{algo}_r2"));
-    headers.push(format!("{algo}_rmse"));
-    headers.push(format!("{algo}_correlation"));
-    headers.push(format!("{algo}_mass_error"));
-  }
-  writer.write_record(&headers)?;
+  let headers = algorithms
+    .iter()
+    .flat_map(|algo| ["time_ms", "r2", "rmse", "correlation", "mass_error"].map(|column| format!("{algo}_{column}")));
+  writer.write_record(chain(["test_case".to_owned()], headers))?;
 
   for (test_case_name, results) in &grouped_by_test_case {
     let results_by_algo: BTreeMap<&str, &TestResult<T>> = results.iter().map(|r| (r.algorithm.as_str(), *r)).collect();
@@ -177,17 +151,18 @@ where
     for algo in &algorithms {
       if let Some(result) = results_by_algo.get(algo) {
         let metrics = &result.metrics.aggregate.domain_agreement.quality_metrics;
-        row.push(result.execution_time_ms.to_string());
-        row.push(metrics.r_squared.to_string());
-        row.push(metrics.rmse.to_string());
-        row.push(metrics.correlation.to_string());
-        row.push(metrics.mass_error.to_string());
+        row.extend(
+          [
+            result.execution_time_ms,
+            metrics.r_squared,
+            metrics.rmse,
+            metrics.correlation,
+            metrics.mass_error,
+          ]
+          .map(|value| value.to_string()),
+        );
       } else {
-        row.push(String::new());
-        row.push(String::new());
-        row.push(String::new());
-        row.push(String::new());
-        row.push(String::new());
+        row.extend([""; 5].map(str::to_owned));
       }
     }
 

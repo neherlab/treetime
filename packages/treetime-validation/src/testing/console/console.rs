@@ -48,6 +48,18 @@ impl ValidationConsole {
     println!();
   }
 
+  pub(crate) fn print_test_case_list<T: TestCase>(cases: &[T], suite_name: &str) {
+    println!("Available {suite_name} test cases:");
+    for case in cases {
+      println!(
+        "  - {} (slowness: {}) : {}",
+        case.name(),
+        case.slowness(),
+        case.description()
+      );
+    }
+  }
+
   pub(crate) fn print_header(test_cases_count: usize, algorithms_count: usize) {
     let total_tests = test_cases_count * algorithms_count;
     println!("## Execution\n");
@@ -96,193 +108,141 @@ impl ValidationConsole {
   }
 
   pub(crate) fn print_verbose_details<T: TestCase>(result: &TestResult<T>) {
-    let w = VERBOSE_LABEL_WIDTH;
     let m = &result.metrics;
+    let tc = &result.test_case;
+    let row = |label: &str, value: String| println!("      {label:<VERBOSE_LABEL_WIDTH$} {value}");
+    let s6 = |value: f64| float_to_significant_digits(value, 6);
+    let ppm = |value: f64| float_to_significant_digits((1.0 - value) * 1_000_000.0, 3);
 
     println!();
-    println!(
-      "    --- Verbose Details: {} + {} ---",
-      result.test_case.name(),
-      result.algorithm
-    );
+    println!("    --- Verbose Details: {} + {} ---", tc.name(), result.algorithm);
 
     println!("    Test Case Info:");
-    println!("      {:<w$} {}", "Description:", result.test_case.description());
-    println!("      {:<w$} {}", "Stress Type:", result.test_case.stress_type());
-    println!(
-      "      {:<w$} {}",
-      "Analytical Caution:",
-      result.test_case.analytical_caution()
-    );
-    let (domain_min, domain_max) = result.test_case.input_grid_domain();
-    println!(
-      "      {:<w$} [{}, {}] ({} points)",
+    row("Description:", tc.description().to_owned());
+    row("Stress Type:", tc.stress_type().to_owned());
+    row("Analytical Caution:", tc.analytical_caution().to_owned());
+    let (domain_min, domain_max) = tc.input_grid_domain();
+    row(
       "Grid Domain:",
-      float_to_significant_digits(domain_min, 4),
-      float_to_significant_digits(domain_max, 4),
-      result.test_case.input_grid_n_points()
+      format!(
+        "[{}, {}] ({} points)",
+        float_to_significant_digits(domain_min, 4),
+        float_to_significant_digits(domain_max, 4),
+        tc.input_grid_n_points()
+      ),
     );
 
     println!("    Quality Metrics:");
     let qm = &m.aggregate.domain_agreement.quality_metrics;
-    println!(
-      "      {:<w$} {} (error: {} ppm)",
+    row(
       "R-squared:",
-      float_to_significant_digits(qm.r_squared, 6),
-      float_to_significant_digits((1.0 - qm.r_squared) * 1_000_000.0, 3)
+      format!("{} (error: {} ppm)", s6(qm.r_squared), ppm(qm.r_squared)),
     );
-    println!(
-      "      {:<w$} {} (error: {} ppm)",
+    row(
       "Correlation:",
-      float_to_significant_digits(qm.correlation, 6),
-      float_to_significant_digits((1.0 - qm.correlation) * 1_000_000.0, 3)
+      format!("{} (error: {} ppm)", s6(qm.correlation), ppm(qm.correlation)),
     );
-    println!("      {:<w$} {}", "RMSE:", float_to_significant_digits(qm.rmse, 6));
-    println!(
-      "      {:<w$} {}",
-      "Mass Error:",
-      float_to_significant_digits(qm.mass_error, 6)
-    );
-    println!(
-      "      {:<w$} {}",
-      "Relative L2 Error:",
-      float_to_significant_digits(qm.rel_l2_error, 6)
-    );
+    row("RMSE:", s6(qm.rmse));
+    row("Mass Error:", s6(qm.mass_error));
+    row("Relative L2 Error:", s6(qm.rel_l2_error));
 
     println!("    Peak Metrics:");
     let pm = &m.aggregate.domain_agreement.peak_metrics;
-    println!(
-      "      {:<w$} {}",
-      "Location Error:",
-      float_to_significant_digits(pm.location_error, 6)
-    );
-    println!(
-      "      {:<w$} {}",
-      "Value Error:",
-      float_to_significant_digits(pm.value_error, 6)
-    );
+    row("Location Error:", s6(pm.location_error));
+    row("Value Error:", s6(pm.value_error));
 
     println!("    Error Statistics:");
-    let abs_err = &m.aggregate.domain_agreement.abs_error_stats;
-    let rel_err = &m.aggregate.domain_agreement.rel_error_stats;
-    println!(
-      "      {:<w$} max={}, mean={}, std={}",
+    let abs = &m.aggregate.domain_agreement.abs_error_stats;
+    let rel = &m.aggregate.domain_agreement.rel_error_stats;
+    row(
       "Absolute Error:",
-      float_to_significant_digits(abs_err.max, 6),
-      float_to_significant_digits(abs_err.mean, 6),
-      float_to_significant_digits(abs_err.std, 6)
+      format!("max={}, mean={}, std={}", s6(abs.max), s6(abs.mean), s6(abs.std)),
     );
-    println!(
-      "      {:<w$} max={}, mean={}, mape={}%",
+    row(
       "Relative Error:",
-      float_to_significant_digits(rel_err.max, 6),
-      float_to_significant_digits(rel_err.mean, 6),
-      float_to_significant_digits(rel_err.mape, 3)
+      format!(
+        "max={}, mean={}, mape={}%",
+        s6(rel.max),
+        s6(rel.mean),
+        float_to_significant_digits(rel.mape, 3)
+      ),
     );
 
     println!("    Pointwise Metrics:");
     let pw = &m.pointwise;
-    println!(
-      "      {:<w$} {} (dx={})",
-      "Total Points:",
-      pw.total_points,
-      float_to_significant_digits(pw.dx, 6)
-    );
+    row("Total Points:", format!("{} (dx={})", pw.total_points, s6(pw.dx)));
     let pws = &pw.errors.summary;
-    println!(
-      "      {:<w$} max={}, mean={}, std={}",
+    row(
       "Pointwise Abs Error:",
-      float_to_significant_digits(pws.abs_max, 6),
-      float_to_significant_digits(pws.abs_mean, 6),
-      float_to_significant_digits(pws.abs_std, 6)
+      format!(
+        "max={}, mean={}, std={}",
+        s6(pws.abs_max),
+        s6(pws.abs_mean),
+        s6(pws.abs_std)
+      ),
     );
-    println!(
-      "      {:<w$} max={}, mean={}, median={}",
+    row(
       "Pointwise Rel Error:",
-      float_to_significant_digits(pws.rel_max, 6),
-      float_to_significant_digits(pws.rel_mean, 6),
-      float_to_significant_digits(pws.rel_median, 6)
+      format!(
+        "max={}, mean={}, median={}",
+        s6(pws.rel_max),
+        s6(pws.rel_mean),
+        s6(pws.rel_median)
+      ),
     );
-    println!(
-      "      {:<w$} {}",
-      "Signed Bias:",
-      float_to_significant_digits(pws.signed_bias, 6)
-    );
-    println!(
-      "      {:<w$} {}",
-      "Log Max Error:",
-      float_to_significant_digits(pws.log_max, 6)
-    );
+    row("Signed Bias:", s6(pws.signed_bias));
+    row("Log Max Error:", s6(pws.log_max));
 
     println!("    Structural Metrics:");
     let st = &pw.structural.summary;
-    println!(
-      "      {:<w$} max={}, mean={}",
+    row(
       "1st Derivative Error:",
-      float_to_significant_digits(st.d1_max, 6),
-      float_to_significant_digits(st.d1_mean, 6)
+      format!("max={}, mean={}", s6(st.d1_max), s6(st.d1_mean)),
     );
-    println!(
-      "      {:<w$} max={}, mean={}",
+    row(
       "2nd Derivative Error:",
-      float_to_significant_digits(st.d2_max, 6),
-      float_to_significant_digits(st.d2_mean, 6)
+      format!("max={}, mean={}", s6(st.d2_max), s6(st.d2_mean)),
     );
-    println!(
-      "      {:<w$} {}",
-      "Symmetry Max:",
-      float_to_significant_digits(st.symmetry_max, 6)
-    );
-    println!(
-      "      {:<w$} {}",
-      "Monotonicity Violations:", st.monotonicity_violation_count
-    );
+    row("Symmetry Max:", s6(st.symmetry_max));
+    row("Monotonicity Violations:", st.monotonicity_violation_count.to_string());
 
     println!("    Tolerance Compliance:");
     let tol = &pw.tolerance.summary;
-    let tolerance_labels = ["strict", "moderate", "loose"];
-    for (label, fraction) in izip!(tolerance_labels.iter(), tol.pass_fractions.iter()) {
-      println!("      {:<w$} {:.2}%", format!("Pass rate ({label}):"), fraction * 100.0);
+    for (label, fraction) in izip!(["strict", "moderate", "loose"], tol.pass_fractions) {
+      row(&format!("Pass rate ({label}):"), format!("{:.2}%", fraction * 100.0));
     }
-    println!("      {:<w$} {}", "Support Mismatches:", tol.support_mismatch_count);
+    row("Support Mismatches:", tol.support_mismatch_count.to_string());
 
     println!("    Spatial Metrics:");
-    let peak_region = &m.spatial.regional.summary.peak_region;
-    let tail_region = &m.spatial.regional.summary.tail_region;
-    println!(
-      "      {:<w$} mean={}, max={}",
-      "Peak Region Error:",
-      float_to_significant_digits(peak_region.mean_error, 6),
-      float_to_significant_digits(peak_region.max_error, 6)
-    );
-    println!(
-      "      {:<w$} mean={}, max={}",
-      "Tail Region Error:",
-      float_to_significant_digits(tail_region.mean_error, 6),
-      float_to_significant_digits(tail_region.max_error, 6)
-    );
-
+    let regions = &m.spatial.regional.summary;
+    for (label, region) in [
+      ("Peak Region Error:", &regions.peak_region),
+      ("Tail Region Error:", &regions.tail_region),
+    ] {
+      row(
+        label,
+        format!("mean={}, max={}", s6(region.mean_error), s6(region.max_error)),
+      );
+    }
     let cum = &m.spatial.cumulative.summary;
-    println!(
-      "      {:<w$} final={}, max_abs={}",
+    row(
       "Cumulative Error:",
-      float_to_significant_digits(cum.final_value, 6),
-      float_to_significant_digits(cum.max_abs, 6)
+      format!("final={}, max_abs={}", s6(cum.final_value), s6(cum.max_abs)),
     );
-
     let win = &m.spatial.windowed.summary;
-    println!(
-      "      {:<w$} rms_max={}, max_max={}",
+    row(
       "Windowed Error:",
-      float_to_significant_digits(win.sliding_rms_max, 6),
-      float_to_significant_digits(win.sliding_max_max, 6)
+      format!(
+        "rms_max={}, max_max={}",
+        s6(win.sliding_rms_max),
+        s6(win.sliding_max_max)
+      ),
     );
 
     println!("    Performance:");
-    println!(
-      "      {:<w$} {}ms",
+    row(
       "Execution Time:",
-      float_to_significant_digits(result.execution_time_ms, 4)
+      format!("{}ms", float_to_significant_digits(result.execution_time_ms, 4)),
     );
     println!();
   }

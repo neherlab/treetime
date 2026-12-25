@@ -1,12 +1,4 @@
 use crate::algorithms::{ConvolutionAlgorithm, MultiplicationAlgorithm, Selection};
-use crate::testing::framework::test_case::TestCase;
-use crate::testing::runners::convolution::ConvolutionRunner;
-use crate::testing::runners::multiplication::ChainMultiplicationRunner;
-use crate::testing::runners::multiplication::MultiplicationRunner;
-use crate::testing::runners::runner::run_tests_generic;
-use crate::testing::test_suites::test_suites::ChainMultiplicationTestSuite;
-use crate::testing::test_suites::test_suites::ConvolutionTestSuite;
-use crate::testing::test_suites::test_suites::MultiplicationTestSuite;
 use crate::testing::test_suites::test_suites::TestSuiteName;
 use clap::Parser;
 use eyre::Report;
@@ -20,33 +12,6 @@ pub fn run_validation_tests() -> Result<(), Report> {
     suite_name.run_tests(&args)?;
   }
   Ok(())
-}
-
-pub(crate) fn run_convolution_tests_impl<S>(args: &Args) -> Result<(), Report>
-where
-  S: ConvolutionTestSuite + Default,
-{
-  run_tests_generic::<ConvolutionRunner<S>>(args, S::default(), |suite| {
-    list_test_cases_generic(&suite.create_test_cases(), suite.test_suite_name());
-  })
-}
-
-pub(crate) fn run_multiplication_tests_impl<S>(args: &Args) -> Result<(), Report>
-where
-  S: MultiplicationTestSuite + Default,
-{
-  run_tests_generic::<MultiplicationRunner<S>>(args, S::default(), |suite| {
-    list_test_cases_generic(&suite.create_test_cases(), suite.test_suite_name());
-  })
-}
-
-pub(crate) fn run_chain_multiplication_tests_impl<S>(args: &Args) -> Result<(), Report>
-where
-  S: ChainMultiplicationTestSuite + Default,
-{
-  run_tests_generic::<ChainMultiplicationRunner<S>>(args, S::default(), |suite| {
-    list_test_cases_generic(&suite.create_test_cases(), suite.test_suite_name());
-  })
 }
 
 #[derive(Parser, Clone)]
@@ -92,20 +57,4 @@ pub struct Args {
     help = "List available test cases without running tests"
   )]
   pub(crate) list_cases: bool,
-}
-
-#[cfg_attr(
-  dylint_lib = "custom",
-  expect(debug_remnants, reason = "the test case listing is the command output")
-)]
-fn list_test_cases_generic<T: TestCase>(cases: &[T], suite_name: &str) {
-  println!("Available {suite_name} test cases:");
-  for case in cases {
-    println!(
-      "  - {} (slowness: {}) : {}",
-      case.name(),
-      case.slowness(),
-      case.description()
-    );
-  }
 }

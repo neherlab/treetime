@@ -13,13 +13,8 @@ use crate::testing::metrics::aggregate::domain_agreement::tolerance::{
 use crate::testing::metrics::config::ToleranceThresholds;
 use bon::bon;
 use deser::Serialize;
-use itertools::Itertools;
 use ndarray::Array1;
-use std::fmt;
-use strum_macros::Display;
 use treetime_utils::cast::ToF64Exact;
-use treetime_utils::cast::f64_to_usize_saturating;
-use treetime_utils::fmt::float::float_to_digits;
 use treetime_utils::make_error;
 
 #[derive(Debug, Clone, Serialize)]
@@ -93,17 +88,9 @@ impl DomainAgreementMetrics {
 
     let overall_assessment = compute_overall_assessment(quality_metrics.r_squared, &thresholds.r2_thresholds);
 
-    let abs_tolerance_fractions = [
-      tolerance_counts.within_abs_tolerances[0].to_f64_exact() / total_points.to_f64_exact(),
-      tolerance_counts.within_abs_tolerances[1].to_f64_exact() / total_points.to_f64_exact(),
-      tolerance_counts.within_abs_tolerances[2].to_f64_exact() / total_points.to_f64_exact(),
-    ];
-
-    let rel_tolerance_fractions = [
-      tolerance_counts.within_rel_tolerances[0].to_f64_exact() / total_points.to_f64_exact(),
-      tolerance_counts.within_rel_tolerances[1].to_f64_exact() / total_points.to_f64_exact(),
-      tolerance_counts.within_rel_tolerances[2].to_f64_exact() / total_points.to_f64_exact(),
-    ];
+    let fraction = |count: usize| count.to_f64_exact() / total_points.to_f64_exact();
+    let abs_tolerance_fractions = tolerance_counts.within_abs_tolerances.map(fraction);
+    let rel_tolerance_fractions = tolerance_counts.within_rel_tolerances.map(fraction);
 
     Ok(Self {
       total_points,
@@ -116,149 +103,6 @@ impl DomainAgreementMetrics {
       rel_tolerance_fractions,
       overall_assessment,
     })
-  }
-
-  pub fn overall_assessment(&self) -> AgreementAssessment {
-    self.overall_assessment
-  }
-
-  pub fn abs_tolerance_fraction(&self, level: usize) -> f64 {
-    if level >= 3 {
-      return 0.0;
-    }
-    self.abs_tolerance_fractions[level]
-  }
-
-  pub fn rel_tolerance_fraction(&self, level: usize) -> f64 {
-    if level >= 3 {
-      return 0.0;
-    }
-    self.rel_tolerance_fractions[level]
-  }
-}
-
-#[cfg_attr(
-  dylint_lib = "custom",
-  expect(
-    handwritten_fmt_impl,
-    reason = "the multi-line metrics report is the validation output"
-  )
-)]
-impl fmt::Display for DomainAgreementMetrics {
-  fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-    let Self {
-      total_points,
-      abs_error_stats:
-        AbsoluteErrorStats {
-          mean: mean_abs_error,
-          max: max_abs_error,
-          std: std_abs_error,
-          bias,
-        },
-      rel_error_stats:
-        RelativeErrorStats {
-          mean: mean_rel_error,
-          max: max_rel_error,
-          median: median_rel_error,
-          mape,
-        },
-      quality_metrics:
-        QualityMetrics {
-          rmse,
-          mass_error,
-          rel_l2_error,
-          rel_l1_error,
-          rel_linf_error,
-          max_log_error,
-          symmetry_error,
-          quantile_95_error,
-          r_squared,
-          correlation,
-        },
-      peak_metrics:
-        PeakMetrics {
-          value_error: peak_value_error,
-          location_error: peak_location_error,
-        },
-      max_error_location: MaxErrorLocation {
-        idx: max_error_idx,
-        x_value: max_error_x_value,
-      },
-      abs_tolerance_fractions,
-      rel_tolerance_fractions,
-      overall_assessment,
-      ..
-    } = self;
-
-    let abs_tolerances = ToleranceThresholds::default().abs_tolerances;
-    let rel_tolerances = ToleranceThresholds::default().rel_tolerances;
-
-    let mean_rel_error_pct = mean_rel_error * 100.0;
-    let max_rel_error_pct = max_rel_error * 100.0;
-    let median_rel_error_pct = median_rel_error * 100.0;
-    let peak_value_error_pct = peak_value_error * 100.0;
-
-    let abs_tolerance_lines = (0..3)
-      .map(|i| {
-        let count = f64_to_usize_saturating((abs_tolerance_fractions[i] * total_points.to_f64_exact()).round());
-        let formatted_threshold = float_to_digits(abs_tolerances[i], Some(1), None);
-        let fraction_percentage = abs_tolerance_fractions[i] * 100.0;
-        format!("  < {formatted_threshold:>9}: {count:3}/{total_points} ({fraction_percentage:5.1}%)")
-      })
-      .join("\n");
-
-    let rel_tolerance_lines = (0..3)
-      .map(|i| {
-        let count = f64_to_usize_saturating((rel_tolerance_fractions[i] * total_points.to_f64_exact()).round());
-        let percentage_threshold = rel_tolerances[i] * 100.0;
-        let formatted_percentage = float_to_digits(percentage_threshold, Some(3), None);
-        let fraction_percentage = rel_tolerance_fractions[i] * 100.0;
-        format!("  < {formatted_percentage:>6}%: {count:3}/{total_points} ({fraction_percentage:5.1}%)")
-      })
-      .join("\n");
-
-    write!(
-      f,
-      r#"=== Domain-Wide Agreement Metrics ===
-Total evaluation points: {total_points}
-
-Absolute Error Statistics:
-  Mean absolute error:    {mean_abs_error:.6e}
-  Max absolute error:     {max_abs_error:.6e}
-  Std absolute error:     {std_abs_error:.6e}
-  Signed error bias:      {bias:.6e}
-  RMSE:                   {rmse:.6e}
-  Max error at x:         {max_error_x_value:.3} (index: {max_error_idx})
-
-Relative Error Statistics:
-  Mean relative error:    {mean_rel_error:.6e} ({mean_rel_error_pct:.4}%)
-  Max relative error:     {max_rel_error:.6e} ({max_rel_error_pct:.4}%)
-  Median relative error:  {median_rel_error:.6e} ({median_rel_error_pct:.4}%)
-  MAPE:                   {mape:.6}%
-
-Conservation & Global Quality:
-  Mass (integral) error:             {mass_error:.6e}
-  Relative L2 norm error:            {rel_l2_error:.6e}
-  Relative L1 norm error:            {rel_l1_error:.6e}
-  Relative L∞ norm error:            {rel_linf_error:.6e}
-  Maximum log error:                 {max_log_error:.6e}
-  Symmetry error:                    {symmetry_error:.6e}
-  95th percentile error:             {quantile_95_error:.6e}
-  R² (coefficient of determination): {r_squared:.12}
-  Correlation coefficient:           {correlation:.12}
-
-Peak Accuracy Metrics:
-  Peak value error:       {peak_value_error:.6e} ({peak_value_error_pct:.4}%)
-  Peak location error:    {peak_location_error:.6e}
-
-Points within absolute tolerance:
-{abs_tolerance_lines}
-
-Points within relative tolerance:
-{rel_tolerance_lines}
-
-{overall_assessment}"#
-    )
   }
 }
 
@@ -274,15 +118,11 @@ fn compute_overall_assessment(r2: f64, thresholds: &[f64; 3]) -> AgreementAssess
   }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Display, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[deser(rename_all = "kebab-case")]
 pub enum AgreementAssessment {
-  #[strum(to_string = "EXCELLENT: Near-perfect agreement")]
   Excellent,
-  #[strum(to_string = "VERY GOOD: High agreement")]
   VeryGood,
-  #[strum(to_string = "GOOD: Reasonable agreement")]
   Good,
-  #[strum(to_string = "POOR: Low agreement")]
   Poor,
 }

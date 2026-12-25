@@ -15,20 +15,17 @@ where
   T: TestCase,
 {
   register_chart_fonts()?;
-  for outcome in outcomes {
-    if let TestRunOutcome::Success(result) = outcome {
-      let result = result.as_ref();
-      let algorithm_dir = format!("{}/{}/{}", output_dir, result.test_case.name(), result.algorithm);
-      fs::create_dir_all(&algorithm_dir).wrap_err_with(|| format!("When creating directory '{algorithm_dir}'"))?;
+  for result in outcomes.iter().filter_map(TestRunOutcome::success) {
+    let algorithm_dir = format!("{output_dir}/{}/{}", result.test_case.name(), result.algorithm);
+    fs::create_dir_all(&algorithm_dir).wrap_err_with(|| format!("When creating directory '{algorithm_dir}'"))?;
 
-      for plot in validation_plots() {
-        let output_path = format!("{algorithm_dir}/{}", plot.file_name);
-        let root = SVGBackend::new(&output_path, plot.size).into_drawing_area();
-        (plot.draw)(result, &root)?;
-        root
-          .present()
-          .wrap_err_with(|| format!("When writing plot '{output_path}'"))?;
-      }
+    for plot in validation_plots() {
+      let output_path = format!("{algorithm_dir}/{}", plot.file_name);
+      let root = SVGBackend::new(&output_path, plot.size).into_drawing_area();
+      (plot.draw)(result, &root)?;
+      root
+        .present()
+        .wrap_err_with(|| format!("When writing plot '{output_path}'"))?;
     }
   }
   Ok(())
