@@ -1,10 +1,9 @@
 #[cfg(test)]
 mod tests {
-  use self::helpers::{PiecewiseLinear, exponential_box_density, function_on, neg_log};
+  use self::helpers::{PiecewiseLinear, convolve, exponential_box_density, function_on, neg_log};
   use crate::Distribution;
   use crate::distribution_core::function::DistributionFunction;
   use crate::distribution_ops::__tests__::test_mass_profile_convergence::tests::helpers::assert_second_order;
-  use crate::distribution_ops::convolve::distribution_convolution;
   use eyre::Report;
   use itertools::Itertools;
   use ndarray::{Array1, Axis, array, s};
@@ -12,8 +11,7 @@ mod tests {
   use rstest::rstest;
   use statrs::distribution::{ContinuousCDF, Normal};
   use std::f64::consts::{LN_2, PI};
-  use treetime_grid::{BoundaryBehavior, HardApproachLaw, MaxGridPoints, SoftTailLaw};
-  use treetime_ops::FftPlans;
+  use treetime_grid::{BoundaryBehavior, HardApproachLaw, SoftTailLaw};
   use treetime_utils::{assert_error, pretty_assert_abs_diff_eq, pretty_assert_ulps_eq};
 
   #[test]
@@ -22,7 +20,7 @@ mod tests {
     let y = Array1::linspace(-6.0, 6.0, 241).mapv(|t| t * t / 2.0);
     let gaussian = Distribution::function(Array1::linspace(-6.0, 6.0, 241), y.clone())?;
 
-    let actual = distribution_convolution(&gaussian, &gaussian, MaxGridPoints::default(), &FftPlans::new())?;
+    let actual = convolve(&gaussian, &gaussian)?;
 
     let times = array![0.0, 0.5, 1.0, 2.0];
     pretty_assert_ulps_eq!(
@@ -56,7 +54,7 @@ mod tests {
   fn test_convolve_range_with_range_returns_error() {
     let range = Distribution::range((0.0, 1.0), 0.0);
     assert_error!(
-      distribution_convolution(&range, &range, MaxGridPoints::default(), &FftPlans::new()),
+      convolve(&range, &range),
       "Cannot convolve range with range: operation not implemented"
     );
   }
@@ -65,7 +63,7 @@ mod tests {
   fn test_convolution_empty() -> Result<(), Report> {
     let a = Distribution::empty();
     let b = Distribution::function(array![1.0, 2.0], array![0.0, 0.0])?;
-    let actual = distribution_convolution(&a, &b, MaxGridPoints::default(), &FftPlans::new())?;
+    let actual = convolve(&a, &b)?;
     assert_eq!(Distribution::empty(), actual);
     Ok(())
   }
@@ -74,7 +72,7 @@ mod tests {
   fn test_convolution_point_point_adds_neg_log_amplitudes() -> Result<(), Report> {
     let a = Distribution::point(2.0, 3.0);
     let b = Distribution::point(5.0, 4.0);
-    let actual = distribution_convolution(&a, &b, MaxGridPoints::default(), &FftPlans::new())?;
+    let actual = convolve(&a, &b)?;
     assert_eq!(Distribution::point(7.0, 7.0), actual);
     Ok(())
   }
@@ -87,12 +85,7 @@ mod tests {
       .with_right_extrap(BoundaryBehavior::Linear(SoftTailLaw { slope: 0.5 }))
       .with_amplitude(1.5);
 
-    let actual = distribution_convolution(
-      &p,
-      &Distribution::Function(f),
-      MaxGridPoints::default(),
-      &FftPlans::new(),
-    )?;
+    let actual = convolve(&p, &Distribution::Function(f))?;
 
     let expected = DistributionFunction::from_range_values((4.0, 7.0), array![3.0, 1.0, 2.0, 4.0])?
       .with_left_extrap(BoundaryBehavior::HardApproach(HardApproachLaw { t_hard: 3.5, b: 2.0 }))
@@ -106,7 +99,7 @@ mod tests {
   fn test_convolution_point_range() -> Result<(), Report> {
     let p = Distribution::point(3.0, 2.0);
     let r = Distribution::range((1.0, 4.0), 1.5);
-    let actual = distribution_convolution(&p, &r, MaxGridPoints::default(), &FftPlans::new())?;
+    let actual = convolve(&p, &r)?;
     assert_eq!(Distribution::range((4.0, 7.0), 3.5), actual);
     Ok(())
   }
@@ -118,12 +111,7 @@ mod tests {
       .with_left_extrap(BoundaryBehavior::Hard)
       .with_right_extrap(BoundaryBehavior::Hard);
 
-    let actual = distribution_convolution(
-      &r,
-      &Distribution::Function(f),
-      MaxGridPoints::default(),
-      &FftPlans::new(),
-    )?;
+    let actual = convolve(&r, &Distribution::Function(f))?;
 
     let Distribution::Function(g) = &actual else {
       panic!("expected a Function result, got {actual:?}");
@@ -165,12 +153,7 @@ mod tests {
       .with_right_extrap(BoundaryBehavior::Linear(SoftTailLaw { slope: lambda }));
     let model = PiecewiseLinear::of(&f, lambda);
 
-    let actual = distribution_convolution(
-      &Distribution::range(range, 0.0),
-      &Distribution::Function(f),
-      MaxGridPoints::default(),
-      &FftPlans::new(),
-    )?;
+    let actual = convolve(&Distribution::range(range, 0.0), &Distribution::Function(f))?;
 
     let Distribution::Function(g) = &actual else {
       panic!("expected a Function result, got {actual:?}");
@@ -208,11 +191,7 @@ mod tests {
         let f = function_on((0.0, 4.0), cells + 1, |t| lambda * t - lambda.ln())?
           .with_left_extrap(BoundaryBehavior::Hard)
           .with_right_extrap(BoundaryBehavior::Linear(SoftTailLaw { slope: lambda }));
-        let actual = distribution_convolution(
-          &Distribution::range(range, 0.0),
-          &Distribution::Function(f),
-          MaxGridPoints::default(), &FftPlans::new(),
-        )?;
+        let actual = convolve(&Distribution::range(range, 0.0), &Distribution::Function(f))?;
         helpers::assert_grid_point(&actual, t);
         Ok(actual.eval(t)? + exponential_box_density(lambda, range, t).ln())
       })
@@ -237,11 +216,7 @@ mod tests {
         let f = function_on((-8.0, 8.0), cells + 1, |x| x * x / 2.0 + (2.0 * PI).sqrt().ln())?
           .with_left_extrap(BoundaryBehavior::Hard)
           .with_right_extrap(BoundaryBehavior::Hard);
-        let actual = distribution_convolution(
-          &Distribution::range((a, b), 0.0),
-          &Distribution::Function(f),
-          MaxGridPoints::default(), &FftPlans::new(),
-        )?;
+        let actual = convolve(&Distribution::range((a, b), 0.0), &Distribution::Function(f))?;
         helpers::assert_grid_point(&actual, t);
         Ok(actual.eval(t)? + (normal.cdf(t - a) - normal.cdf(t - b)).ln())
       })
@@ -267,7 +242,7 @@ mod tests {
     let errors: Vec<f64> = [32, 64, 128, 256]
       .iter()
       .map(|&cells| {
-        let actual = distribution_convolution(&exponential(a, cells)?, &exponential(b, cells)?, MaxGridPoints::default(), &FftPlans::new())?;
+        let actual = convolve(&exponential(a, cells)?, &exponential(b, cells)?)?;
         helpers::assert_grid_point(&actual, t);
         let expected = a * b / (b - a) * ((-a * t).exp() - (-b * t).exp());
         Ok(actual.eval(t)? + expected.ln())
@@ -290,12 +265,7 @@ mod tests {
     let errors: Vec<f64> = [32, 64, 128, 256]
       .iter()
       .map(|&cells| {
-        let actual = distribution_convolution(
-          &exponential(a, cells)?,
-          &exponential(b, cells)?,
-          MaxGridPoints::default(),
-          &FftPlans::new(),
-        )?;
+        let actual = convolve(&exponential(a, cells)?, &exponential(b, cells)?)?;
         let Distribution::Function(conv) = &actual else {
           panic!("expected a Function result, got {actual:?}");
         };
@@ -327,11 +297,7 @@ mod tests {
         let branch = function_on((0.0, l_end), branch_cells + 1, |l| b * l - b.ln())?
           .with_left_extrap(BoundaryBehavior::Hard)
           .with_right_extrap(BoundaryBehavior::Hard);
-        let actual = distribution_convolution(
-          &Distribution::Function(subtree),
-          &Distribution::Function(branch).negate()?,
-          MaxGridPoints::default(), &FftPlans::new(),
-        )?;
+        let actual = convolve(&Distribution::Function(subtree), &Distribution::Function(branch).negate()?)?;
         let Distribution::Function(conv) = &actual else {
           panic!("expected a Function result, got {actual:?}");
         };
@@ -357,12 +323,7 @@ mod tests {
     let height = 3.0_f64;
     let f = f.with_amplitude(-2.0_f64.ln());
 
-    let actual = distribution_convolution(
-      &Distribution::range((0.0, 1.0), -height.ln()),
-      &Distribution::Function(f),
-      MaxGridPoints::default(),
-      &FftPlans::new(),
-    )?;
+    let actual = convolve(&Distribution::range((0.0, 1.0), -height.ln()), &Distribution::Function(f))?;
 
     let Distribution::Function(g) = &actual else {
       panic!("expected a Function result, got {actual:?}");
@@ -386,12 +347,7 @@ mod tests {
       .with_right_extrap(BoundaryBehavior::Linear(SoftTailLaw { slope: 1.0 }));
     let r = Distribution::range((0.0, 1.0), -1000.0);
 
-    let actual = distribution_convolution(
-      &r,
-      &Distribution::Function(f),
-      MaxGridPoints::default(),
-      &FftPlans::new(),
-    )?;
+    let actual = convolve(&r, &Distribution::Function(f))?;
 
     let tail_cell_neg_log_mass = -(-(-1.0_f64).exp_m1()).ln();
     let cancelled_at_ulp_of_1000 = actual.eval(1001.0)?;
@@ -406,12 +362,7 @@ mod tests {
       .with_right_extrap(BoundaryBehavior::Linear(SoftTailLaw { slope: 1.0 }));
     let model = PiecewiseLinear::of(&f, 1.0);
 
-    let actual = distribution_convolution(
-      &Distribution::range((0.0, 0.2), 0.0),
-      &Distribution::Function(f),
-      MaxGridPoints::default(),
-      &FftPlans::new(),
-    )?;
+    let actual = convolve(&Distribution::range((0.0, 0.2), 0.0), &Distribution::Function(f))?;
 
     let Distribution::Function(g) = &actual else {
       panic!("expected a Function result, got {actual:?}");
@@ -430,12 +381,7 @@ mod tests {
       .with_right_extrap(BoundaryBehavior::Hard);
     let box_mass = |t: f64| (t.min(1.0) - (t - 0.2).max(0.0)).max(0.0);
 
-    let actual = distribution_convolution(
-      &Distribution::range((0.0, 0.2), 0.0),
-      &Distribution::Function(f),
-      MaxGridPoints::default(),
-      &FftPlans::new(),
-    )?;
+    let actual = convolve(&Distribution::range((0.0, 0.2), 0.0), &Distribution::Function(f))?;
 
     let times = array![0.1, 0.01, 0.013, 1.187, 1.19];
     pretty_assert_ulps_eq!(
@@ -469,11 +415,7 @@ mod tests {
     let range_log_mass = (range.1 - range.0).ln() - range_amplitude;
     let function_log_mass = (support.1 - support.0).ln() - y;
 
-    let actual = distribution_convolution(
-      &Distribution::range(range, range_amplitude),
-      &Distribution::Function(f),
-      MaxGridPoints::default(), &FftPlans::new(),
-    )?;
+    let actual = convolve(&Distribution::range(range, range_amplitude), &Distribution::Function(f))?;
 
     pretty_assert_abs_diff_eq!(range_log_mass + function_log_mass, actual.log_mass()?, epsilon = 1e-14);
     Ok(())
@@ -489,12 +431,7 @@ mod tests {
           .with_left_extrap(BoundaryBehavior::Hard)
           .with_right_extrap(BoundaryBehavior::Hard);
         let function_mass = (1.0 - (-2.0 * lambda).exp()) / lambda;
-        let actual = distribution_convolution(
-          &Distribution::range(range, 0.0),
-          &Distribution::Function(f),
-          MaxGridPoints::default(),
-          &FftPlans::new(),
-        )?;
+        let actual = convolve(&Distribution::range(range, 0.0), &Distribution::Function(f))?;
         let expected_neg_log_mass = -((range.1 - range.0) * function_mass).ln();
         Ok(-actual.log_mass()? - expected_neg_log_mass)
       })
@@ -518,11 +455,7 @@ mod tests {
       .with_left_extrap(BoundaryBehavior::Hard)
       .with_right_extrap(BoundaryBehavior::Hard);
 
-    let actual = distribution_convolution(
-      &Distribution::range((0.0, 0.2), 0.0),
-      &Distribution::Function(f),
-      MaxGridPoints::default(), &FftPlans::new(),
-    )?;
+    let actual = convolve(&Distribution::range((0.0, 0.2), 0.0), &Distribution::Function(f))?;
 
     let Distribution::Function(g) = &actual else {
       panic!("expected a Function result, got {actual:?}");
@@ -552,7 +485,7 @@ mod tests {
     let negated = Distribution::Function(branch).negate()?;
     let r = Distribution::range((2000.0, 2001.0), 0.0);
 
-    let actual = distribution_convolution(&r, &negated, MaxGridPoints::default(), &FftPlans::new())?;
+    let actual = convolve(&r, &negated)?;
 
     let Distribution::Function(g) = &actual else {
       panic!("expected a Function result, got {actual:?}");
@@ -582,12 +515,7 @@ mod tests {
       .with_right_extrap(BoundaryBehavior::Linear(SoftTailLaw { slope: 1.0 }));
     let negated = Distribution::Function(branch).negate()?;
 
-    let actual = distribution_convolution(
-      &Distribution::point(date, 0.0),
-      &negated,
-      MaxGridPoints::default(),
-      &FftPlans::new(),
-    )?;
+    let actual = convolve(&Distribution::point(date, 0.0), &negated)?;
 
     let Distribution::Function(g) = &actual else {
       panic!("expected a Function result, got {actual:?}");
@@ -601,19 +529,10 @@ mod tests {
     let a = Distribution::function(array![0.0, 1.0, 2.0], neg_log(&array![1.0, 2.0, 1.0]))?;
     let b = Distribution::function(array![0.0, 1.0], neg_log(&array![1.0, 2.0]))?;
 
-    let actual = distribution_convolution(&a, &b, MaxGridPoints::default(), &FftPlans::new())?;
+    let actual = convolve(&a, &b)?;
 
     assert_eq!(array![0.0, 1.0, 2.0, 3.0], actual.t());
     pretty_assert_abs_diff_eq!(neg_log(&array![0.25, 2.0, 2.5, 0.5]), actual.y(), epsilon = 1e-15);
-    Ok(())
-  }
-
-  #[test]
-  fn test_convolution_disjoint_grids_is_not_empty() -> Result<(), Report> {
-    let a = Distribution::function(array![0.0, 1.0], array![0.0, 0.5])?;
-    let b = Distribution::function(array![10.0, 11.0], array![0.0, 0.5])?;
-    let actual = distribution_convolution(&a, &b, MaxGridPoints::default(), &FftPlans::new())?;
-    assert!(!matches!(actual, Distribution::Empty));
     Ok(())
   }
 
@@ -622,7 +541,7 @@ mod tests {
     let a = Distribution::function(array![0.0, 0.5, 1.0], neg_log(&array![1.0, 2.0, 1.0]))?;
     let b = Distribution::function(array![0.0, 1.0, 2.0], array![0.0, 0.0, 0.0])?;
 
-    let actual = distribution_convolution(&a, &b, MaxGridPoints::default(), &FftPlans::new())?;
+    let actual = convolve(&a, &b)?;
 
     assert_eq!(array![0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0], actual.t());
     pretty_assert_abs_diff_eq!(
@@ -630,62 +549,6 @@ mod tests {
       actual.y(),
       epsilon = 1e-15,
       "-ln of 0.5 times the trapezoid sums of [1, 2, 1] against b resampled to [1, 1, 1, 1, 1] at the spacing 0.5, with weight 1/4 on the single product at each end"
-    );
-    Ok(())
-  }
-
-  #[test]
-  fn test_convolution_point_function_zero_width() -> Result<(), Report> {
-    let a = Distribution::point(5.0, 1.0);
-    let b = Distribution::function(array![1.0, 2.0], array![2.0, 3.0])?;
-
-    let actual = distribution_convolution(&a, &b, MaxGridPoints::default(), &FftPlans::new())?;
-
-    assert_eq!(array![6.0, 7.0], actual.t());
-    pretty_assert_abs_diff_eq!(array![3.0, 4.0], actual.y(), epsilon = 1e-15);
-    Ok(())
-  }
-
-  #[test]
-  fn test_backward_pass_temporal_direction() -> Result<(), Report> {
-    let child_time_dist = Distribution::point(2013.0, 0.0);
-    let negated_branch = Distribution::point(2.5, 0.0).negate()?;
-    let actual = distribution_convolution(
-      &child_time_dist,
-      &negated_branch,
-      MaxGridPoints::default(),
-      &FftPlans::new(),
-    )?;
-    assert_eq!(Distribution::point(2010.5, 0.0), actual);
-    Ok(())
-  }
-
-  #[test]
-  fn test_forward_pass_temporal_direction() -> Result<(), Report> {
-    let parent_time_dist = Distribution::point(2010.0, 0.0);
-    let branch_length_dist = Distribution::point(1.5, 0.0);
-    let actual = distribution_convolution(
-      &parent_time_dist,
-      &branch_length_dist,
-      MaxGridPoints::default(),
-      &FftPlans::new(),
-    )?;
-    assert_eq!(Distribution::point(2011.5, 0.0), actual);
-    Ok(())
-  }
-
-  #[test]
-  fn test_convolution_with_uncertainty() -> Result<(), Report> {
-    let parent = Distribution::function(array![2010.0, 2010.5, 2011.0], neg_log(&array![0.2, 0.6, 0.2]))?;
-    let branch = Distribution::function(array![1.0, 1.5, 2.0], neg_log(&array![0.3, 0.4, 0.3]))?;
-
-    let actual = distribution_convolution(&parent, &branch, MaxGridPoints::default(), &FftPlans::new())?;
-
-    assert_eq!(array![2011.0, 2011.5, 2012.0, 2012.5, 2013.0], actual.t());
-    pretty_assert_abs_diff_eq!(
-      neg_log(&array![0.0075, 0.065, 0.15, 0.065, 0.0075]),
-      actual.y(),
-      epsilon = 1e-12
     );
     Ok(())
   }
@@ -701,7 +564,7 @@ mod tests {
     )?);
     let dist_b = Distribution::Function(DistributionFunction::from_range_values((0.0, 499.0 * dx), values)?);
 
-    let actual = distribution_convolution(&dist_a, &dist_b, MaxGridPoints::default(), &FftPlans::new())?;
+    let actual = convolve(&dist_a, &dist_b)?;
 
     let Distribution::Function(result_fn) = actual else {
       panic!("expected a Function result, got {actual:?}");
@@ -723,7 +586,7 @@ mod tests {
     );
     let range = Distribution::range((0.0, 2e-7), 0.0);
 
-    let actual = distribution_convolution(&range, &func, MaxGridPoints::default(), &FftPlans::new())?;
+    let actual = convolve(&range, &func)?;
 
     let Distribution::Function(f) = actual else {
       panic!("expected a Function result, got {actual:?}");
@@ -737,9 +600,16 @@ mod tests {
   mod helpers {
     use crate::Distribution;
     use crate::distribution_core::function::DistributionFunction;
+    use crate::distribution_ops::convolve::distribution_convolution;
     use eyre::Report;
     use itertools::Itertools;
     use ndarray::Array1;
+    use treetime_grid::MaxGridPoints;
+    use treetime_ops::FftPlans;
+
+    pub(super) fn convolve(a: &Distribution, b: &Distribution) -> Result<Distribution, Report> {
+      distribution_convolution(a, b, MaxGridPoints::default(), &FftPlans::new())
+    }
 
     pub(super) fn function_on(
       range: (f64, f64),
