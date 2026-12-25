@@ -3,36 +3,13 @@ mod tests {
   use crate::alphabet::alphabet_config::AlphabetConfig;
   use crate::pretty_assert_ulps_eq;
   use crate::vec_u8;
+  use helpers::config;
   use indexmap::indexmap;
   use ndarray::array;
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use treetime_primitives::AsciiChar;
   use treetime_utils::error::report_to_string;
-
-  fn config(canonical: &str, ambiguous: &[(u8, &str)], unknown: u8, gap: u8) -> AlphabetConfig {
-    AlphabetConfig {
-      canonical: canonical.bytes().collect(),
-      ambiguous: ambiguous
-        .iter()
-        .map(|&(key, values)| (key, values.bytes().collect()))
-        .collect(),
-      unknown,
-      gap,
-    }
-  }
-
-  fn make_valid_config() -> AlphabetConfig {
-    AlphabetConfig {
-      canonical: vec_u8!['A', 'C', 'G', 'T'],
-      ambiguous: indexmap! {
-        b'R' => vec_u8!['A', 'G'],
-        b'Y' => vec_u8!['C', 'T'],
-      },
-      unknown: b'N',
-      gap: b'-',
-    }
-  }
 
   #[rustfmt::skip]
   #[rstest]
@@ -61,7 +38,7 @@ mod tests {
 
   #[test]
   fn test_alphabet_config_create_profile_map() {
-    let config = make_valid_config();
+    let config = config("ACGT", &[(b'R', "AG"), (b'Y', "CT")], b'N', b'-');
     let profile_map = config.create_profile_map().unwrap();
 
     let profile_a = &profile_map[&AsciiChar::from_byte_unchecked(b'A')];
@@ -79,7 +56,7 @@ mod tests {
 
   #[test]
   fn test_alphabet_config_create_profile_map_gap_matches_unknown() {
-    let config = make_valid_config();
+    let config = config("ACGT", &[(b'R', "AG"), (b'Y', "CT")], b'N', b'-');
     let profile_map = config.create_profile_map().unwrap();
 
     let profile_gap = &profile_map[&AsciiChar::from_byte_unchecked(b'-')];
@@ -132,5 +109,21 @@ mod tests {
     let profile_w = &profile_map[&AsciiChar::from_byte_unchecked(b'W')];
     let expected_w = array![1.0, 0.0, 0.0, 1.0];
     pretty_assert_ulps_eq!(expected_w, profile_w, max_ulps = 4);
+  }
+
+  mod helpers {
+    use crate::alphabet::alphabet_config::AlphabetConfig;
+
+    pub(super) fn config(canonical: &str, ambiguous: &[(u8, &str)], unknown: u8, gap: u8) -> AlphabetConfig {
+      AlphabetConfig {
+        canonical: canonical.bytes().collect(),
+        ambiguous: ambiguous
+          .iter()
+          .map(|&(key, values)| (key, values.bytes().collect()))
+          .collect(),
+        unknown,
+        gap,
+      }
+    }
   }
 }
