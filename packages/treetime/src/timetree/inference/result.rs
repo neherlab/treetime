@@ -54,24 +54,6 @@ pub(crate) fn given_times(graph: &Graph, constraints: &DateConstraints) -> Resul
     .collect()
 }
 
-pub(crate) fn likely_times(
-  graph: &Graph,
-  constraints: &DateConstraints,
-  inference: &TimeInference,
-) -> Result<NodeTimes, Report> {
-  graph
-    .get_nodes()
-    .map(|node| {
-      let key = node.key();
-      let time = match constraints.date_constraint(key) {
-        Some(constraint) => likely_time_of_node(key, Some(&constraint))?,
-        None => inference.posterior[&key].likely_time,
-      };
-      Ok((key, time))
-    })
-    .collect()
-}
-
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TimeInference {
   pub log_lh_time: Option<LogLh>,

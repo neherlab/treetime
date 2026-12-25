@@ -100,7 +100,7 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::refined(       (2, Some(ClockDateSource::Inferred), true))]
+  #[case::refined(       (2, Some(ClockDateSource::Missing),  false))]
   #[case::rerooted_only( (0, Some(ClockDateSource::Missing),  false))]
   #[trace]
   fn test_timetree_clock_csv_marks_the_date_of_an_undated_tip(

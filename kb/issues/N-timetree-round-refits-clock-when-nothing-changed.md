@@ -1,6 +1,6 @@
 # Timetree rounds refit the clock model when nothing changed
 
-`fn refinement_round()` calls `fn update_clock_model()` unconditionally [packages/treetime/src/timetree/round.rs#L68](../../packages/treetime/src/timetree/round.rs#L68) [packages/treetime/src/timetree/round.rs#L265](../../packages/treetime/src/timetree/round.rs#L265), also when no sequence changed and no polytomy was resolved. The regression excludes clock-filter outliers but can include inferred dates of undated tips. With an estimated rate and a coalescent prior, the update also steps the rate and updates its probe window before regression (`packages/treetime/src/timetree/round.rs#L271-L292`). Unchanged node times do not imply an unchanged rate or window.
+`fn refinement_round()` calls `fn update_clock_model()` unconditionally [packages/treetime/src/timetree/round.rs#L68](../../packages/treetime/src/timetree/round.rs#L68) [packages/treetime/src/timetree/round.rs#L265](../../packages/treetime/src/timetree/round.rs#L265), also when no sequence changed and no polytomy was resolved. With an estimated rate and a coalescent prior, the update also steps the rate and updates its probe window before regression (`packages/treetime/src/timetree/round.rs#L271-L292`). Unchanged node times do not imply an unchanged rate or window.
 
 > [!IMPORTANT]
 > **Investigation required.** Measure the cost of repeated fits with identical inputs and check for any change in convergence.

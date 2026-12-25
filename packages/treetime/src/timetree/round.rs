@@ -10,7 +10,7 @@ use crate::progress_info;
 use crate::timetree::branch_model::BranchModel;
 use crate::timetree::convergence::node_times::{NodeTimeChange, capture_node_times, measure_node_time_change};
 use crate::timetree::convergence::sequence_changes::{capture_ancestral_states, count_sequence_changes};
-use crate::timetree::inference::result::{PosteriorSummaries, TimeInference, date_branch_lengths, likely_times};
+use crate::timetree::inference::result::{PosteriorSummaries, TimeInference, date_branch_lengths, given_times};
 use crate::timetree::inference::runner::{
   CLOCK_BRANCH_LENGTH_DAMPING, CLOCK_BRANCH_LENGTH_UNDAMPED, TimeInferenceInputs, blended_clock_branch_lengths,
   run_timetree, timetree_branch_lengths,
@@ -275,7 +275,7 @@ fn update_clock_model(
     },
     (fixed, _) => (fixed, state.rate_window),
   };
-  let times = likely_times(&state.graph, &inputs.context.date_constraints, &state.time_inference)?;
+  let times = given_times(&state.graph, &inputs.context.date_constraints)?;
   let clock_inputs = ClockInputs::from_times(&state.graph, &times);
   let tree = ClockTree {
     graph: state.graph,

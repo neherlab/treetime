@@ -1,12 +1,9 @@
 #[cfg(test)]
 mod tests {
   use crate::clock::date_constraints::DateConstraints;
-  use crate::test_utils::jc69_input_branch_model;
-  use crate::test_utils::{empty_time_inference, find_node_key_by_name, point_date_constraints};
-  use crate::timetree::inference::result::{NodePosterior, TimeInference, given_times, likely_times};
-  use crate::timetree::optimization::polytomy::resolve::{PolytomyResolution, resolve_polytomies};
+  use crate::test_utils::{empty_time_inference, find_node_key_by_name};
+  use crate::timetree::inference::result::{NodePosterior, given_times};
   use eyre::Report;
-  use itertools::Itertools;
   use treetime_graph::keymap;
 
   use ndarray::array;
@@ -14,26 +11,15 @@ mod tests {
 
   use std::sync::Arc;
   use treetime_distribution::Distribution;
-  use treetime_graph::graph::Graph;
-  use treetime_graph::node::GraphNodeKey;
-  use treetime_grid::piecewise_constant_fn::PiecewiseConstantFn;
   use treetime_io::nwk::nwk_read;
   use treetime_utils::assert_error;
-  use treetime_utils::sync::random::get_random_number_generator;
-
-  const POLYTOMY_MUTATION_RATE: f64 = 0.1;
-
-  const POLYTOMY_MERGER_RATE: f64 = 0.15;
-
-  const POLYTOMY_SEED: u64 = 11;
 
   #[test]
-  fn test_time_inference_likely_times_names_node_with_nan_date_constraint() -> Result<(), Report> {
+  fn test_time_inference_given_times_names_node_with_nan_date_constraint() -> Result<(), Report> {
     let nwk_parsed = nwk_read(b"((A:1.0,B:1.0)I:1.0)root;".as_slice())?;
     let names = nwk_parsed.names.clone();
     let graph = nwk_parsed.graph;
     let key = find_node_key_by_name(&graph, &names, "I").expect("internal node I not found");
-    let inference = empty_time_inference(&graph);
     let mut constraints = DateConstraints::default();
     constraints
       .by_node
@@ -43,29 +29,7 @@ mod tests {
       "When finding the most likely time of node {key}: \
        Cannot find the most likely time of a distribution function: its values contain NaN"
     );
-    assert_error!(likely_times(&graph, &constraints, &inference), expected);
-    Ok(())
-  }
-
-  #[test]
-  fn test_time_inference_likely_times_prefer_the_date_constraint() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"((A:1.0,B:1.0)I:1.0)root;".as_slice())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
-    let key = find_node_key_by_name(&graph, &names, "I").expect("internal node I not found");
-    let inference = helpers::inference_with_likely_time(&graph, key, 2010.0);
-    let mut constraints = DateConstraints::default();
-    constraints
-      .by_node
-      .insert(key, Some(Arc::new(Distribution::point(2005.0, 0.0))));
-
-    let with_constraint = likely_times(&graph, &constraints, &inference)?;
-    let without_constraint = likely_times(&graph, &DateConstraints::default(), &inference)?;
-    let before_inference = given_times(&graph, &DateConstraints::default())?;
-
-    assert_eq!(Some(2005.0), with_constraint[&key]);
-    assert_eq!(Some(2010.0), without_constraint[&key]);
-    assert_eq!(None, before_inference[&key]);
+    assert_error!(given_times(&graph, &constraints), expected);
     Ok(())
   }
 
@@ -102,112 +66,11 @@ mod tests {
     Ok(())
   }
 
-  #[test]
-  fn test_time_inference_likely_times_cover_every_node() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"((A:1.0,B:1.0)I:1.0)root;".as_slice())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
-    let key = |name: &str| find_node_key_by_name(&graph, &names, name).expect("fixture node must exist");
-    let mut constraints = point_date_constraints(&graph, &names, &[("A", 2010.0)]);
-    constraints
-      .by_node
-      .insert(key("B"), Some(Arc::new(Distribution::range((2008.0, 2012.0), 0.0))));
-    let mut inference = empty_time_inference(&graph);
-    for (name, peak) in [("A", 2000.0), ("I", 2005.0)] {
-      inference.posterior.insert(
-        key(name),
-        NodePosterior {
-          likely_time: Some(peak),
-          ..NodePosterior::default()
-        },
-      );
-    }
-
-    let actual = likely_times(&graph, &constraints, &inference)?;
-
-    let expected = keymap! {
-      key("A") => Some(2010.0),
-      key("B") => Some(2010.0),
-      key("I") => Some(2005.0),
-      key("root") => None,
-    };
-    assert_eq!(expected, actual);
-    Ok(())
-  }
-
-  #[test]
-  fn test_time_inference_likely_times_take_the_posterior_of_a_polytomy_merger() -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"((A:0.1,B:0.2,C:0.15)ABC:0.05)root;".as_slice())?;
-    let mut names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
-    let key = |name: &str| find_node_key_by_name(&graph, &names, name).expect("fixture node must exist");
-    let [a, b, c, abc, root] = ["A", "B", "C", "ABC", "root"].map(key);
-    let times = keymap! {
-      a => Some(2020.0),
-      b => Some(2015.0),
-      c => Some(2018.0),
-      abc => Some(1990.0),
-      root => Some(1980.0),
-    };
-    let constraints = point_date_constraints(&graph, &names, &[("A", 2020.0), ("B", 2015.0), ("C", 2018.0)]);
-    let branch_lengths = graph.get_edges().map(|edge| (edge.key(), Some(0.0))).collect();
-    let PolytomyResolution {
-      graph, merger_times, ..
-    } = resolve_polytomies(
-      graph,
-      &mut names,
-      branch_lengths,
-      &jc69_input_branch_model(1000),
-      POLYTOMY_MUTATION_RATE,
-      0,
-      &PiecewiseConstantFn::new(array![], array![POLYTOMY_MERGER_RATE]),
-      &mut get_random_number_generator(POLYTOMY_SEED),
-      &times,
-      &constraints,
-    )?;
-    let [merger] = merger_times.keys().collect_vec()[..] else {
-      panic!("the seed resolves one merger");
-    };
-    let mut inference = empty_time_inference(&graph);
-    inference.posterior.insert(
-      merger,
-      NodePosterior {
-        likely_time: Some(2001.0),
-        ..NodePosterior::default()
-      },
-    );
-
-    let actual = likely_times(&graph, &constraints, &inference)?;
-
-    let expected = keymap! {
-      a => Some(2020.0),
-      b => Some(2015.0),
-      c => Some(2018.0),
-      abc => None,
-      root => None,
-      merger => Some(2001.0),
-    };
-    assert_eq!(expected, actual);
-    Ok(())
-  }
-
   mod helpers {
-    use super::{Distribution, Graph, GraphNodeKey, NodePosterior, Report, TimeInference, array, empty_time_inference};
+    use super::{Distribution, Report, array};
 
     pub(super) fn nan_distribution() -> Result<Distribution, Report> {
       Distribution::function(array![0.0, 1.0, 2.0], array![1.0, f64::NAN, 2.0])
-    }
-
-    pub(super) fn inference_with_likely_time(graph: &Graph, key: GraphNodeKey, likely_time: f64) -> TimeInference {
-      let mut inference = empty_time_inference(graph);
-      inference.posterior.insert(
-        key,
-        NodePosterior {
-          likely_time: Some(likely_time),
-          ..NodePosterior::default()
-        },
-      );
-      inference
     }
   }
 }

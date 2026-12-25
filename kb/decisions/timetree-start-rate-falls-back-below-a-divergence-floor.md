@@ -68,8 +68,8 @@ $L=10^3$, $\mu=3\cdot10^{-4}$ ($\ln$ rate error $-0.61 \to +0.45$ with `opt`, $-
 on `const/rep05`, $L=10^4$, $\mu=3\cdot10^{-4}$ ($-0.28 \to +0.10$); the exception is `keep-skyline-est` on messy `const/rep02`, $L=10^3$, $\mu=3\cdot10^{-4}$
 ($-0.36 \to +0.44$). The node date RMSE moved both ways. The messy
 failure left is `keep-none-est` on `const/rep03`, $L=10^3$, $\mu=10^{-3}$: its start is the Gaussian rate before and
-after (negative slope), and the in-loop regression of undated tips then runs the rate down
-([M-timetree-clock-update-regresses-undated-tips-on-inferred-dates.md](../issues/M-timetree-clock-update-regresses-undated-tips-on-inferred-dates.md)).
+after (negative slope), and the in-loop regression of undated tips on their inferred dates then ran the rate down;
+the in-loop regression now reads only the input dates.
 
 ## Limitation: deep trees with a short sampling window
 
