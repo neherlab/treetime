@@ -125,7 +125,7 @@ impl TryFrom<TreetimeMugrationArgsRaw> for TreetimeMugrationArgs {
       smooth_initial_pi,
       filter_uninformative_root,
       ambiguity_outputs: resolve_ambiguity_outputs(ambiguity_threshold, &ambiguity_outputs)?,
-      topology_order: mugration_topology_order(topology_order)?,
+      topology_order: topology_order.try_into()?,
       outputs: mugration_outputs(
         output,
         output_selection,
@@ -155,23 +155,6 @@ fn mugration_outputs(
       (OutputSelection::TraitProbabilities, output_trait_probabilities),
       (OutputSelection::Traits, output_traits),
     ]).with_settings(mugration_output_settings(confidence))
-}
-
-#[deny(unused_variables)]
-fn mugration_topology_order(
-  TopologyOrderArgs {
-    topology_order,
-    topology_order_tree,
-    topology_order_list,
-    topology_order_aggregate,
-  }: TopologyOrderArgs,
-) -> Result<TopologyOrder, Report> {
-  TopologyOrder::new(
-    topology_order,
-    topology_order_tree,
-    topology_order_list,
-    topology_order_aggregate,
-  )
 }
 
 pub(crate) fn mugration_output_settings(confidence: bool) -> OutputSettings {

@@ -277,7 +277,7 @@ impl TryFrom<TreetimeAncestralArgsRaw> for TreetimeAncestralArgs {
       aa_root_sequence,
       aa_model,
       ambiguity_outputs: resolve_ambiguity_outputs(ambiguity_threshold, &ambiguity_outputs)?,
-      topology_order: ancestral_topology_order(topology_order)?,
+      topology_order: topology_order.try_into()?,
       run_inputs,
     })
   }
@@ -342,23 +342,6 @@ fn translation_annotation(translations: bool, items: &[AlignmentItem]) -> Result
       ),
     )),
   }
-}
-
-#[deny(unused_variables)]
-fn ancestral_topology_order(
-  TopologyOrderArgs {
-    topology_order,
-    topology_order_tree,
-    topology_order_list,
-    topology_order_aggregate,
-  }: TopologyOrderArgs,
-) -> Result<TopologyOrder, Report> {
-  TopologyOrder::new(
-    topology_order,
-    topology_order_tree,
-    topology_order_list,
-    topology_order_aggregate,
-  )
 }
 
 fn check_dependent_settings(settings: &DependentSettings<'_>) -> Result<(), Report> {

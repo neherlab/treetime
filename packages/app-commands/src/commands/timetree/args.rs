@@ -278,7 +278,7 @@ impl TryFrom<TreetimeTimetreeArgsRaw> for TreetimeTimetreeArgs {
       tip_sequences: timetree_tip_sequences(tip_sequences, impute_missing_data),
       seed,
       ambiguity_outputs: timetree_ambiguity_outputs(ambiguity)?,
-      topology_order: timetree_topology_order(topology_order)?,
+      topology_order: topology_order.try_into()?,
     })
   }
 }
@@ -446,23 +446,6 @@ fn timetree_ambiguity_outputs(
   }: TimetreeAmbiguityArgs,
 ) -> Result<AmbiguityOutputs, Report> {
   resolve_ambiguity_outputs(ambiguity_threshold, &ambiguity_outputs)
-}
-
-#[deny(unused_variables)]
-fn timetree_topology_order(
-  TopologyOrderArgs {
-    topology_order,
-    topology_order_tree,
-    topology_order_list,
-    topology_order_aggregate,
-  }: TopologyOrderArgs,
-) -> Result<TopologyOrder, Report> {
-  TopologyOrder::new(
-    topology_order,
-    topology_order_tree,
-    topology_order_list,
-    topology_order_aggregate,
-  )
 }
 
 pub(crate) fn check_branch_length_settings(

@@ -155,6 +155,26 @@ impl TopologyOrder {
   }
 }
 
+impl TryFrom<TopologyOrderArgs> for TopologyOrder {
+  type Error = Report;
+
+  fn try_from(
+    TopologyOrderArgs {
+      topology_order,
+      topology_order_tree,
+      topology_order_list,
+      topology_order_aggregate,
+    }: TopologyOrderArgs,
+  ) -> Result<Self, Report> {
+    Self::new(
+      topology_order,
+      topology_order_tree,
+      topology_order_list,
+      topology_order_aggregate,
+    )
+  }
+}
+
 #[derive(Debug, Clone)]
 enum TargetOrderSource {
   InputTree,

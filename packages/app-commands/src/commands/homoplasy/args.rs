@@ -163,7 +163,7 @@ impl TryFrom<TreetimeHomoplasyArgsRaw> for TreetimeHomoplasyArgs {
       detailed,
       drms,
       num_mut,
-      topology_order: homoplasy_topology_order(topology_order)?,
+      topology_order: topology_order.try_into()?,
       outputs: homoplasy_outputs(
         output,
         output_selection,
@@ -186,23 +186,6 @@ fn homoplasy_outputs(
       (OutputSelection::HomoplasyStats, output_homoplasy_stats),
       (OutputSelection::HomoplasyReport, output_homoplasy_report),
     ])
-}
-
-#[deny(unused_variables)]
-fn homoplasy_topology_order(
-  TopologyOrderArgs {
-    topology_order,
-    topology_order_tree,
-    topology_order_list,
-    topology_order_aggregate,
-  }: TopologyOrderArgs,
-) -> Result<TopologyOrder, Report> {
-  TopologyOrder::new(
-    topology_order,
-    topology_order_tree,
-    topology_order_list,
-    topology_order_aggregate,
-  )
 }
 
 fn check_rescale(rescale: f64) -> Result<(), Report> {

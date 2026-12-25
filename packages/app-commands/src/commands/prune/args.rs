@@ -75,13 +75,7 @@ impl TryFrom<TreetimePruneArgsRaw> for TreetimePruneArgs {
       zero_based: ZeroBasedArgs { zero_based },
       output,
       output_selection: PruneOutputSelectionArgs { output_selection },
-      topology_order:
-        TopologyOrderArgs {
-          topology_order,
-          topology_order_tree,
-          topology_order_list,
-          topology_order_aggregate,
-        },
+      topology_order,
       gap_fill_args: GapFillArgs { gap_fill },
       collapse_short,
       collapse_empty,
@@ -117,12 +111,7 @@ impl TryFrom<TreetimePruneArgsRaw> for TreetimePruneArgs {
       merge_shared_mutations,
       remove,
       remove_file,
-      topology_order: TopologyOrder::new(
-        topology_order,
-        topology_order_tree,
-        topology_order_list,
-        topology_order_aggregate,
-      )?,
+      topology_order: topology_order.try_into()?,
     })
   }
 }

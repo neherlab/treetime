@@ -128,7 +128,7 @@ impl TryFrom<TreetimeClockArgsRaw> for TreetimeClockArgs {
         keep_tips_file,
       )?,
       reroot: RerootTarget::unless_keep_root(keep_root, reroot.map(Into::into), outgroup),
-      topology_order: clock_topology_order(topology_order)?,
+      topology_order: topology_order.try_into()?,
       outputs: clock_outputs(output, output_selection, clock_output, output_rtt_chart),
     })
   }
@@ -149,23 +149,6 @@ fn clock_outputs(
       (OutputSelection::Rtt, output_rtt),
       (OutputSelection::RttChart, output_rtt_chart),
     ])
-}
-
-#[deny(unused_variables)]
-fn clock_topology_order(
-  TopologyOrderArgs {
-    topology_order,
-    topology_order_tree,
-    topology_order_list,
-    topology_order_aggregate,
-  }: TopologyOrderArgs,
-) -> Result<TopologyOrder, Report> {
-  TopologyOrder::new(
-    topology_order,
-    topology_order_tree,
-    topology_order_list,
-    topology_order_aggregate,
-  )
 }
 
 #[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize)]

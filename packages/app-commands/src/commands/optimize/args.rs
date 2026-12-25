@@ -204,7 +204,7 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
         partition_rates: resolve_partition_rates(partition_rates),
       },
       mutation_units: divergence_units == DivergenceUnits::Mutations,
-      topology_order: optimize_topology_order(topology_order)?,
+      topology_order: topology_order.try_into()?,
       seed,
     })
   }
@@ -235,23 +235,6 @@ fn optimize_outputs(
       (OutputSelection::Model, output_model),
       (OutputSelection::Tracelog, output_tracelog),
     ])
-}
-
-#[deny(unused_variables)]
-fn optimize_topology_order(
-  TopologyOrderArgs {
-    topology_order,
-    topology_order_tree,
-    topology_order_list,
-    topology_order_aggregate,
-  }: TopologyOrderArgs,
-) -> Result<TopologyOrder, Report> {
-  TopologyOrder::new(
-    topology_order,
-    topology_order_tree,
-    topology_order_list,
-    topology_order_aggregate,
-  )
 }
 
 fn check_sparse_only_settings(
