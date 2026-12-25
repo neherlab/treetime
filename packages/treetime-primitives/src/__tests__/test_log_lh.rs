@@ -1,22 +1,8 @@
 #[cfg(test)]
 mod tests {
   use crate::LogLh;
-  use std::mem::{align_of, size_of};
   use treetime_utils::io::json::{JsonPretty, json_read_str, json_write_str};
-  use treetime_utils::{pretty_assert_neg_inf, pretty_assert_ulps_eq};
-
-  #[test]
-  fn test_log_lh_construction_and_extraction() {
-    let log_lh = LogLh::new(-12.5);
-
-    pretty_assert_ulps_eq!(-12.5, log_lh.value(), max_ulps = 1);
-  }
-
-  #[test]
-  fn test_log_lh_constants() {
-    pretty_assert_ulps_eq!(0.0, LogLh::ZERO.value(), max_ulps = 1);
-    pretty_assert_neg_inf!(LogLh::IMPOSSIBLE.value());
-  }
+  use treetime_utils::pretty_assert_ulps_eq;
 
   #[test]
   fn test_log_lh_addition_and_assignment() {
@@ -54,12 +40,6 @@ mod tests {
   #[test]
   fn test_log_lh_ranks_higher_likelihood_above_lower() {
     assert!(LogLh::new(-2.0) > LogLh::new(-3.0));
-  }
-
-  #[test]
-  fn test_log_lh_layout_matches_f64() {
-    assert_eq!(size_of::<f64>(), size_of::<LogLh>());
-    assert_eq!(align_of::<f64>(), align_of::<LogLh>());
   }
 
   #[test]

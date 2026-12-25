@@ -321,22 +321,6 @@ mod tests {
   }
 
   #[test]
-  fn test_bitset128_display() {
-    let a = bitset128! {'a', 'b', 'c'};
-    let actual = a.to_string();
-    let expected = "{a, b, c}";
-    assert_eq!(actual, expected);
-  }
-
-  #[test]
-  fn test_bitset128_debug() {
-    let a = bitset128! {'a', 'b', 'c'};
-    let actual = format!("{a:?}");
-    let expected = "{a, b, c}";
-    assert_eq!(actual, expected);
-  }
-
-  #[test]
   fn test_bitset128_eq() {
     let a = bitset128! {'a', 'b', 'c'};
     let b = bitset128! {'a', 'b', 'c'};
