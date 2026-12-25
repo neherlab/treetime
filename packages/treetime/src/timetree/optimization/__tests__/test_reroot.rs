@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
   use crate::alphabet::alphabet::{Alphabet, AlphabetName};
-  use crate::branch_lengths::branch_lengths_or_zero;
   use crate::cancel::NoopCancel;
   use crate::clock::clock_regression::ClockFit;
   use crate::clock::date_constraints::DateConstraints;

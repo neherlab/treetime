@@ -2,7 +2,7 @@
 mod tests {
   use crate::o;
   use crate::progress::NoopProgress;
-  use crate::test_utils::{JC69_NUCLEOTIDE_SATURATED_DIFFERENCE, RecordingLog, find_node_key_by_name, parent_edge_key};
+  use crate::test_utils::{JC69_NUCLEOTIDE_SATURATED_DIFFERENCE, find_node_key_by_name, parent_edge_key};
   use crate::timetree::inference::input_branch_length::InputBranchModel;
   use crate::timetree::inference::result::{BranchLikelihood, NodeTimes};
   use crate::timetree::inference::runner::{
@@ -211,12 +211,6 @@ mod tests {
           node_times,
           gammas,
         })
-      }
-
-      pub(super) fn with_time(mut self, name: &str, time: f64) -> Self {
-        let key = find_node_key_by_name(&self.graph, &self.names, name).expect("fixture node must exist");
-        self.node_times.insert(key, Some(time));
-        self
       }
 
       pub(super) fn blend(&self, log: &dyn LogSink) -> EdgeMap<f64> {

@@ -32,7 +32,6 @@ mod tests {
   use treetime_graph::node_names::NodeNames;
   use treetime_io::dates_csv::DateConstraint;
   use treetime_io::nwk::{NwkParse, nwk_read};
-  use treetime_primitives::date::{DateRange, DateValue};
   use treetime_utils::{assert_error, o, pretty_assert_abs_diff_eq, pretty_assert_ulps_eq};
 
   const STAR_TREE: &str = "(A:0.5,B:1.0,C:1.5,D:2.0)root;";
