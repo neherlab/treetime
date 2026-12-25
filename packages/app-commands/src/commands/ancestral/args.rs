@@ -293,12 +293,18 @@ fn ancestral_outputs(
   ReconstructedFastaOutputArgs { output_sequences }: ReconstructedFastaOutputArgs,
   output_translations: Option<PathBuf>,
 ) -> OutputRequest {
-  OutputRequest::new(CommandKind::Ancestral, output, selected_outputs(&output_selection), alignment_count, vec![
+  OutputRequest::new(
+    CommandKind::Ancestral,
+    output,
+    selected_outputs(&output_selection),
+    alignment_count,
+    vec![
       (OutputSelection::NodeData, output_node_data),
       (OutputSelection::Model, output_model),
       (OutputSelection::Sequences, output_sequences),
       (OutputSelection::Translations, output_translations),
-    ])
+    ],
+  )
 }
 
 #[deny(unused_variables)]

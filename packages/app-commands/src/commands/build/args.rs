@@ -6,9 +6,7 @@ use crate::commands::shared::alphabet::AlphabetArgs;
 use crate::commands::shared::config::ConfigArgs;
 use crate::commands::shared::gap_fill::GapFillArgs;
 use crate::commands::shared::jobs::JobsArgs;
-use crate::commands::shared::output_args::{
-  BuildOutputSelectionArgs, OutputCoreArgs, OutputRequest, selected_outputs,
-};
+use crate::commands::shared::output_args::{BuildOutputSelectionArgs, OutputCoreArgs, OutputRequest, selected_outputs};
 use crate::commands::shared::seed::SeedArgs;
 use crate::commands::shared::tree_builder::TreeBuilderArgs;
 #[cfg(feature = "clap")]
@@ -70,7 +68,13 @@ impl TryFrom<TreetimeBuildArgsRaw> for TreetimeBuildArgs {
     check_required_alignment_paths(&alignment)?;
     let method = tree_builder.method_args()?;
     Ok(Self {
-      outputs: OutputRequest::new(CommandKind::Build, output, selected_outputs(&output_selection), alignment.len(), vec![]),
+      outputs: OutputRequest::new(
+        CommandKind::Build,
+        output,
+        selected_outputs(&output_selection),
+        alignment.len(),
+        vec![],
+      ),
       alignments: alignment,
       alphabet: alphabet.map(Into::into).unwrap_or_default(),
       gap_fill: gap_fill.into(),

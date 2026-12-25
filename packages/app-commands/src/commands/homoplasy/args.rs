@@ -182,10 +182,16 @@ fn homoplasy_outputs(
   output_homoplasy_stats: Option<PathBuf>,
   output_homoplasy_report: Option<PathBuf>,
 ) -> OutputRequest {
-  OutputRequest::new(CommandKind::Homoplasy, output, selected_outputs(&output_selection), 0, vec![
+  OutputRequest::new(
+    CommandKind::Homoplasy,
+    output,
+    selected_outputs(&output_selection),
+    0,
+    vec![
       (OutputSelection::HomoplasyStats, output_homoplasy_stats),
       (OutputSelection::HomoplasyReport, output_homoplasy_report),
-    ])
+    ],
+  )
 }
 
 fn check_rescale(rescale: f64) -> Result<(), Report> {

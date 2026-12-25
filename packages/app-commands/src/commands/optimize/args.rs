@@ -230,11 +230,17 @@ fn optimize_outputs(
   GtrOutputArgs { output_model }: GtrOutputArgs,
   output_tracelog: Option<PathBuf>,
 ) -> OutputRequest {
-  OutputRequest::new(CommandKind::Optimize, output, selected_outputs(&output_selection), alignment_count, vec![
+  OutputRequest::new(
+    CommandKind::Optimize,
+    output,
+    selected_outputs(&output_selection),
+    alignment_count,
+    vec![
       (OutputSelection::NodeData, output_node_data),
       (OutputSelection::Model, output_model),
       (OutputSelection::Tracelog, output_tracelog),
-    ])
+    ],
+  )
 }
 
 fn check_sparse_only_settings(

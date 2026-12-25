@@ -6,9 +6,7 @@ use crate::commands::shared::config::ConfigArgs;
 use crate::commands::shared::gap_fill::GapFillArgs;
 use crate::commands::shared::jobs::JobsArgs;
 use crate::commands::shared::model::ModelArgs;
-use crate::commands::shared::output_args::{
-  OutputCoreArgs, OutputRequest, PruneOutputSelectionArgs, selected_outputs,
-};
+use crate::commands::shared::output_args::{OutputCoreArgs, OutputRequest, PruneOutputSelectionArgs, selected_outputs};
 use crate::commands::shared::partition::partition_items;
 use crate::commands::shared::required::missing_required_args;
 use crate::commands::shared::sequence_inputs::{MissingSequenceArgs, SequenceInputs, missing_leaf_limit};
@@ -95,7 +93,13 @@ impl TryFrom<TreetimePruneArgsRaw> for TreetimePruneArgs {
     Ok(Self {
       tree,
       newick_dialect: newick_dialect.dialect(),
-      outputs: OutputRequest::new(CommandKind::Prune, output, selected_outputs(&output_selection), alignment.len(), vec![]),
+      outputs: OutputRequest::new(
+        CommandKind::Prune,
+        output,
+        selected_outputs(&output_selection),
+        alignment.len(),
+        vec![],
+      ),
       sequences: SequenceInputs {
         alignments: alignment,
         alphabet: alphabet.map(Into::into),

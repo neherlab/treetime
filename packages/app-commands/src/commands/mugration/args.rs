@@ -149,12 +149,19 @@ fn mugration_outputs(
   output_trait_probabilities: Option<PathBuf>,
   output_traits: Option<PathBuf>,
 ) -> OutputRequest {
-  OutputRequest::new(CommandKind::Mugration, output, selected_outputs(&output_selection), 0, vec![
+  OutputRequest::new(
+    CommandKind::Mugration,
+    output,
+    selected_outputs(&output_selection),
+    0,
+    vec![
       (OutputSelection::NodeData, output_node_data),
       (OutputSelection::Model, output_model),
       (OutputSelection::TraitProbabilities, output_trait_probabilities),
       (OutputSelection::Traits, output_traits),
-    ]).with_settings(mugration_output_settings(confidence))
+    ],
+  )
+  .with_settings(mugration_output_settings(confidence))
 }
 
 pub(crate) fn mugration_output_settings(confidence: bool) -> OutputSettings {

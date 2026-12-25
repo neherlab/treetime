@@ -144,11 +144,17 @@ fn clock_outputs(
   }: ClockOutputArgs,
   output_rtt_chart: Option<PathBuf>,
 ) -> OutputRequest {
-  OutputRequest::new(CommandKind::Clock, output, selected_outputs(&output_selection), 0, vec![
+  OutputRequest::new(
+    CommandKind::Clock,
+    output,
+    selected_outputs(&output_selection),
+    0,
+    vec![
       (OutputSelection::ClockModel, output_clock_model),
       (OutputSelection::Rtt, output_rtt),
       (OutputSelection::RttChart, output_rtt_chart),
-    ])
+    ],
+  )
 }
 
 #[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize)]

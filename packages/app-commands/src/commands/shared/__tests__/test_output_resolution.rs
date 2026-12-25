@@ -686,8 +686,14 @@ mod tests {
         .iter()
         .map(|(selection, path)| (*selection, path.map(Path::to_path_buf)))
         .collect();
-      OutputRequest::new(command, args.clone(), selection.to_vec(), alignment_count.get(), file_paths)
-        .with_settings(settings)
+      OutputRequest::new(
+        command,
+        args.clone(),
+        selection.to_vec(),
+        alignment_count.get(),
+        file_paths,
+      )
+      .with_settings(settings)
       .resolve()
     }
 

@@ -408,7 +408,15 @@ fn timetree_outputs(
   settings: OutputSettings,
   file_paths: Vec<(OutputSelection, Option<PathBuf>)>,
 ) -> OutputRequest {
-  OutputRequest::new(CommandKind::Timetree, output, selected_outputs(&output_selection), alignment_count, file_paths).with_settings(settings).with_divergence_trees(output_divergence_tree_nwk, output_divergence_tree_nexus)
+  OutputRequest::new(
+    CommandKind::Timetree,
+    output,
+    selected_outputs(&output_selection),
+    alignment_count,
+    file_paths,
+  )
+  .with_settings(settings)
+  .with_divergence_trees(output_divergence_tree_nwk, output_divergence_tree_nexus)
 }
 
 struct DivergenceTreePaths {
