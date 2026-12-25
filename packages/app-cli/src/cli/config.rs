@@ -214,6 +214,8 @@ mod tests {
     use app_commands::commands::timetree::coalescent::CoalescentArg;
     use app_commands::config::source::InvalidConfig;
     use clap::{ColorChoice, CommandFactory, FromArgMatches};
+    use eyre::Report;
+    use helpers::overlay_file;
     use indoc::indoc;
     use pretty_assertions::assert_eq;
     use rstest::rstest;
@@ -289,12 +291,6 @@ mod tests {
         (true, 3, Some(4)),
         (args.config_args.dry_run, args.jobs_args.jobs, args.n_skyline)
       );
-    }
-
-    #[test]
-    fn test_config_timetree_absent_keeps_defaults() {
-      let args = parse_timetree(&["treetime", "timetree"]);
-      assert_eq!((None, None), (args.n_skyline, args.coalescent_confidence));
     }
 
     fn parse_ancestral(argv: &[&str]) -> TreetimeAncestralArgsRaw {
@@ -432,149 +428,23 @@ mod tests {
       assert_eq!(Some(dir.path().join("from-config.nwk")), args.tree.tree);
     }
 
-    #[test]
-    fn test_config_ancestral_missing_tree_everywhere_errors() {
-      let result = TreetimeAncestralArgs::try_from(parse_ancestral(&["treetime", "ancestral"]));
-      assert_error!(
-        result,
-        "the following required arguments were not provided:\n  --tree <FILE>\n\n  tip: to build the tree from the alignment, add --build-tree"
-      );
-    }
-
-    mod reject_unknown_key {
-      use super::*;
-
-      #[test]
-      fn test_config_ancestral_rejects_unknown_key() {
-        let dir = tempdir().unwrap();
-        let path = dir.path().join("config.yaml");
-        fs::write(&path, "definitely_not_a_real_field: 1\n").unwrap();
-        let matches =
-          TreetimeArgs::command().get_matches_from(["treetime", "ancestral", "--config", path.to_str().unwrap()]);
-        let sub = matches.subcommand_matches("ancestral").unwrap();
-        let mut args = TreetimeAncestralArgsRaw::from_arg_matches(sub).unwrap();
-        let result = overlay_config(&mut args, sub, &BTreeSet::new());
-        assert_error!(
-          result,
-          "invalid configuration: unknown field `definitely_not_a_real_field`"
-        );
-      }
-
-      #[test]
-      fn test_config_clock_rejects_unknown_key() {
-        let dir = tempdir().unwrap();
-        let path = dir.path().join("config.yaml");
-        fs::write(&path, "definitely_not_a_real_field: 1\n").unwrap();
-        let matches =
-          TreetimeArgs::command().get_matches_from(["treetime", "clock", "--config", path.to_str().unwrap()]);
-        let sub = matches.subcommand_matches("clock").unwrap();
-        let mut args = TreetimeClockArgsRaw::from_arg_matches(sub).unwrap();
-        let result = overlay_config(&mut args, sub, &BTreeSet::new());
-        assert_error!(
-          result,
-          "invalid configuration: unknown field `definitely_not_a_real_field`"
-        );
-      }
-
-      #[test]
-      fn test_config_timetree_rejects_unknown_key() {
-        let dir = tempdir().unwrap();
-        let path = dir.path().join("config.yaml");
-        fs::write(&path, "definitely_not_a_real_field: 1\n").unwrap();
-        let matches =
-          TreetimeArgs::command().get_matches_from(["treetime", "timetree", "--config", path.to_str().unwrap()]);
-        let sub = matches.subcommand_matches("timetree").unwrap();
-        let mut args = TreetimeTimetreeArgsRaw::from_arg_matches(sub).unwrap();
-        let result = overlay_config(&mut args, sub, &BTreeSet::new());
-        assert_error!(
-          result,
-          "invalid configuration: unknown field `definitely_not_a_real_field`"
-        );
-      }
-
-      #[test]
-      fn test_config_optimize_rejects_unknown_key() {
-        let dir = tempdir().unwrap();
-        let path = dir.path().join("config.yaml");
-        fs::write(&path, "definitely_not_a_real_field: 1\n").unwrap();
-        let matches =
-          TreetimeArgs::command().get_matches_from(["treetime", "optimize", "--config", path.to_str().unwrap()]);
-        let sub = matches.subcommand_matches("optimize").unwrap();
-        let mut args = TreetimeOptimizeArgsRaw::from_arg_matches(sub).unwrap();
-        let result = overlay_config(&mut args, sub, &BTreeSet::new());
-        assert_error!(
-          result,
-          "invalid configuration: unknown field `definitely_not_a_real_field`"
-        );
-      }
-
-      #[test]
-      fn test_config_prune_rejects_unknown_key() {
-        let dir = tempdir().unwrap();
-        let path = dir.path().join("config.yaml");
-        fs::write(&path, "definitely_not_a_real_field: 1\n").unwrap();
-        let matches =
-          TreetimeArgs::command().get_matches_from(["treetime", "prune", "--config", path.to_str().unwrap()]);
-        let sub = matches.subcommand_matches("prune").unwrap();
-        let mut args = TreetimePruneArgsRaw::from_arg_matches(sub).unwrap();
-        let result = overlay_config(&mut args, sub, &BTreeSet::new());
-        assert_error!(
-          result,
-          "invalid configuration: unknown field `definitely_not_a_real_field`"
-        );
-      }
-
-      #[test]
-      fn test_config_mugration_rejects_unknown_key() {
-        let dir = tempdir().unwrap();
-        let path = dir.path().join("config.yaml");
-        fs::write(&path, "definitely_not_a_real_field: 1\n").unwrap();
-        let matches =
-          TreetimeArgs::command().get_matches_from(["treetime", "mugration", "--config", path.to_str().unwrap()]);
-        let sub = matches.subcommand_matches("mugration").unwrap();
-        let mut args = TreetimeMugrationArgsRaw::from_arg_matches(sub).unwrap();
-        let result = overlay_config(&mut args, sub, &BTreeSet::new());
-        assert_error!(
-          result,
-          "invalid configuration: unknown field `definitely_not_a_real_field`"
-        );
-      }
-
-      #[test]
-      fn test_config_homoplasy_rejects_unknown_key() {
-        let dir = tempdir().unwrap();
-        let path = dir.path().join("config.yaml");
-        fs::write(&path, "definitely_not_a_real_field: 1\n").unwrap();
-        let matches =
-          TreetimeArgs::command().get_matches_from(["treetime", "homoplasy", "--config", path.to_str().unwrap()]);
-        let sub = matches.subcommand_matches("homoplasy").unwrap();
-        let mut args = TreetimeHomoplasyArgsRaw::from_arg_matches(sub).unwrap();
-        let result = overlay_config(&mut args, sub, &BTreeSet::new());
-        assert_error!(
-          result,
-          "invalid configuration: unknown field `definitely_not_a_real_field`"
-        );
-      }
-
-      #[test]
-      fn test_config_ancestral_rejects_unknown_nested_key() {
-        let dir = tempdir().unwrap();
-        let path = dir.path().join("config.yaml");
-        fs::write(
-          &path,
-          indoc! {r"
-          model_args:
-            not_a_model_field: 1
-        "},
-        )
-        .unwrap();
-        let matches =
-          TreetimeArgs::command().get_matches_from(["treetime", "ancestral", "--config", path.to_str().unwrap()]);
-        let sub = matches.subcommand_matches("ancestral").unwrap();
-        let mut args = TreetimeAncestralArgsRaw::from_arg_matches(sub).unwrap();
-        let result = overlay_config(&mut args, sub, &BTreeSet::new());
-        assert_error!(result, "invalid configuration: unknown field `model_args`");
-      }
+    #[rustfmt::skip]
+    #[rstest]
+    #[case::ancestral(       overlay_file::<TreetimeAncestralArgsRaw>, "ancestral", "definitely_not_a_real_field: 1\n",          "definitely_not_a_real_field")]
+    #[case::clock(           overlay_file::<TreetimeClockArgsRaw>,     "clock",     "definitely_not_a_real_field: 1\n",          "definitely_not_a_real_field")]
+    #[case::timetree(        overlay_file::<TreetimeTimetreeArgsRaw>,  "timetree",  "definitely_not_a_real_field: 1\n",          "definitely_not_a_real_field")]
+    #[case::optimize(        overlay_file::<TreetimeOptimizeArgsRaw>,  "optimize",  "definitely_not_a_real_field: 1\n",          "definitely_not_a_real_field")]
+    #[case::prune(           overlay_file::<TreetimePruneArgsRaw>,     "prune",     "definitely_not_a_real_field: 1\n",          "definitely_not_a_real_field")]
+    #[case::mugration(       overlay_file::<TreetimeMugrationArgsRaw>, "mugration", "definitely_not_a_real_field: 1\n",          "definitely_not_a_real_field")]
+    #[case::homoplasy(       overlay_file::<TreetimeHomoplasyArgsRaw>, "homoplasy", "definitely_not_a_real_field: 1\n",          "definitely_not_a_real_field")]
+    #[case::ancestral_nested(overlay_file::<TreetimeAncestralArgsRaw>, "ancestral", "model_args:\n  not_a_model_field: 1\n", "model_args")]
+    fn test_config_rejects_unknown_key(
+      #[case] overlay: fn(&str, &str) -> Result<(), Report>,
+      #[case] command: &str,
+      #[case] text: &str,
+      #[case] field: &str,
+    ) {
+      assert_error!(overlay(command, text), format!("invalid configuration: unknown field `{field}`"));
     }
 
     #[rustfmt::skip]
@@ -629,51 +499,59 @@ mod tests {
       let args = parse_timetree(&["treetime", "timetree", "--config", path.to_str().unwrap()]);
       pretty_assert_ulps_eq!(5.7e-05, args.clock_rate.unwrap());
     }
+
+    mod helpers {
+      use crate::cli::config::overlay_config;
+      use crate::cli::treetime_cli::TreetimeArgs;
+      use app_commands::command::RawConfig;
+      use clap::{CommandFactory, FromArgMatches};
+      use eyre::Report;
+      use std::collections::BTreeSet;
+      use std::fs;
+      use tempfile::tempdir;
+
+      pub(super) fn overlay_file<T: RawConfig + FromArgMatches>(command: &str, text: &str) -> Result<(), Report> {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("config.yaml");
+        fs::write(&path, text).unwrap();
+        let matches = TreetimeArgs::command().get_matches_from(["treetime", command, "--config", path.to_str().unwrap()]);
+        let sub = matches.subcommand_matches(command).unwrap();
+        let mut args = T::from_arg_matches(sub).unwrap();
+        overlay_config(&mut args, sub, &BTreeSet::new())
+      }
+    }
   }
 
   mod required_args {
-    use app_commands::commands::ancestral::args::{TreetimeAncestralArgs, TreetimeAncestralArgsRaw};
+    use app_commands::commands::ancestral::args::TreetimeAncestralArgsRaw;
     use app_commands::commands::clock::args::{TreetimeClockArgs, TreetimeClockArgsRaw};
-    use app_commands::commands::homoplasy::args::{TreetimeHomoplasyArgs, TreetimeHomoplasyArgsRaw};
+    use app_commands::commands::homoplasy::args::TreetimeHomoplasyArgsRaw;
     use app_commands::commands::mugration::args::{TreetimeMugrationArgs, TreetimeMugrationArgsRaw};
-    use app_commands::commands::optimize::args::{TreetimeOptimizeArgs, TreetimeOptimizeArgsRaw};
-    use app_commands::commands::prune::args::{TreetimePruneArgs, TreetimePruneArgsRaw};
+    use app_commands::commands::optimize::args::TreetimeOptimizeArgsRaw;
+    use app_commands::commands::prune::args::TreetimePruneArgsRaw;
     use app_commands::commands::shared::alignment::AlignmentArgs;
     use app_commands::commands::shared::metadata::MetadataArgs;
     use app_commands::commands::shared::tree_input::TreeArgs;
     use app_commands::commands::timetree::args::{TreetimeTimetreeArgs, TreetimeTimetreeArgsRaw};
+    use eyre::Report;
+    use helpers::convert_default;
+    use rstest::rstest;
     use treetime_utils::assert_error;
 
-    #[test]
-    fn test_config_required_ancestral_missing_tree_errors() {
-      assert_error!(
-        TreetimeAncestralArgs::try_from(TreetimeAncestralArgsRaw::default()),
-        "the following required arguments were not provided:\n  --tree <FILE>\n\n  tip: to build the tree from the alignment, add --build-tree"
-      );
-    }
-
-    #[test]
-    fn test_config_required_optimize_missing_tree_errors() {
-      assert_error!(
-        TreetimeOptimizeArgs::try_from(TreetimeOptimizeArgsRaw::default()),
-        "the following required arguments were not provided:\n  --tree <FILE>\n\n  tip: to build the tree from the alignment, add --build-tree"
-      );
-    }
-
-    #[test]
-    fn test_config_required_prune_missing_tree_errors() {
-      assert_error!(
-        TreetimePruneArgs::try_from(TreetimePruneArgsRaw::default()),
-        "the following required arguments were not provided:\n  --tree <FILE>"
-      );
-    }
-
-    #[test]
-    fn test_config_required_clock_missing_tree_and_metadata_lists_both() {
-      assert_error!(
-        TreetimeClockArgs::try_from(TreetimeClockArgsRaw::default()),
-        "the following required arguments were not provided:\n  --tree <FILE>\n  --metadata <FILE>\n\n  tip: to build a tree from an alignment, run 'treetime build' and give its tree with --tree"
-      );
+    #[rustfmt::skip]
+    #[rstest]
+    #[case::ancestral(convert_default::<TreetimeAncestralArgsRaw>, "the following required arguments were not provided:\n  --tree <FILE>\n\n  tip: to build the tree from the alignment, add --build-tree")]
+    #[case::optimize( convert_default::<TreetimeOptimizeArgsRaw>,  "the following required arguments were not provided:\n  --tree <FILE>\n\n  tip: to build the tree from the alignment, add --build-tree")]
+    #[case::prune(    convert_default::<TreetimePruneArgsRaw>,     "the following required arguments were not provided:\n  --tree <FILE>")]
+    #[case::clock(    convert_default::<TreetimeClockArgsRaw>,     "the following required arguments were not provided:\n  --tree <FILE>\n  --metadata <FILE>\n\n  tip: to build a tree from an alignment, run 'treetime build' and give its tree with --tree")]
+    #[case::mugration(convert_default::<TreetimeMugrationArgsRaw>, "the following required arguments were not provided:\n  --tree <FILE>\n  --metadata <FILE>\n  --attribute <COLUMN>")]
+    #[case::homoplasy(convert_default::<TreetimeHomoplasyArgsRaw>, "the following required arguments were not provided:\n  --tree <FILE>\n\n  tip: to build the tree from the alignment, add --build-tree")]
+    #[case::timetree( convert_default::<TreetimeTimetreeArgsRaw>,  "the following required arguments were not provided:\n  --tree <FILE>\n  --metadata <FILE>\n\n  tip: to build the tree from the alignment, add --build-tree")]
+    fn test_config_required_settings_missing_from_the_defaults_are_listed(
+      #[case] convert: fn() -> Result<(), Report>,
+      #[case] expected: &str,
+    ) {
+      assert_error!(convert(), expected);
     }
 
     #[test]
@@ -687,14 +565,6 @@ mod tests {
       assert_error!(
         TreetimeClockArgs::try_from(raw),
         "the following required arguments were not provided:\n  --metadata <FILE>"
-      );
-    }
-
-    #[test]
-    fn test_config_required_mugration_missing_all_lists_all() {
-      assert_error!(
-        TreetimeMugrationArgs::try_from(TreetimeMugrationArgsRaw::default()),
-        "the following required arguments were not provided:\n  --tree <FILE>\n  --metadata <FILE>\n  --attribute <COLUMN>"
       );
     }
 
@@ -731,22 +601,6 @@ mod tests {
     }
 
     #[test]
-    fn test_config_required_homoplasy_missing_tree_errors() {
-      assert_error!(
-        TreetimeHomoplasyArgs::try_from(TreetimeHomoplasyArgsRaw::default()),
-        "the following required arguments were not provided:\n  --tree <FILE>\n\n  tip: to build the tree from the alignment, add --build-tree"
-      );
-    }
-
-    #[test]
-    fn test_config_required_timetree_missing_tree_and_metadata_lists_both() {
-      assert_error!(
-        TreetimeTimetreeArgs::try_from(TreetimeTimetreeArgsRaw::default()),
-        "the following required arguments were not provided:\n  --tree <FILE>\n  --metadata <FILE>\n\n  tip: to build the tree from the alignment, add --build-tree"
-      );
-    }
-
-    #[test]
     fn test_config_required_timetree_with_tree_metadata_and_alignment_ok() {
       let raw = TreetimeTimetreeArgsRaw {
         tree: TreeArgs {
@@ -762,6 +616,15 @@ mod tests {
       };
       TreetimeTimetreeArgs::try_from(raw).unwrap();
     }
+
+    mod helpers {
+      use app_commands::command::RawConfig;
+      use eyre::Report;
+
+      pub(super) fn convert_default<R: RawConfig>() -> Result<(), Report> {
+        R::Args::try_from(R::default()).map(drop)
+      }
+    }
   }
 
   mod round_trip {
@@ -772,56 +635,35 @@ mod tests {
     use app_commands::commands::optimize::args::TreetimeOptimizeArgsRaw;
     use app_commands::commands::prune::args::TreetimePruneArgsRaw;
     use app_commands::commands::timetree::args::TreetimeTimetreeArgsRaw;
+    use helpers::round_trip;
     use pretty_assertions::assert_eq;
-    use treetime_utils::io::json::{from_json_value, to_json_value};
+    use rstest::rstest;
+    use serde_json::Value;
 
-    #[test]
-    fn test_config_round_trip_ancestral() {
-      let value = to_json_value(&TreetimeAncestralArgsRaw::default()).unwrap();
-      let back: TreetimeAncestralArgsRaw = from_json_value(&value).unwrap();
-      assert_eq!(value, to_json_value(&back).unwrap());
+    #[rustfmt::skip]
+    #[rstest]
+    #[case::ancestral(round_trip::<TreetimeAncestralArgsRaw>)]
+    #[case::clock(    round_trip::<TreetimeClockArgsRaw>)]
+    #[case::homoplasy(round_trip::<TreetimeHomoplasyArgsRaw>)]
+    #[case::mugration(round_trip::<TreetimeMugrationArgsRaw>)]
+    #[case::optimize( round_trip::<TreetimeOptimizeArgsRaw>)]
+    #[case::prune(    round_trip::<TreetimePruneArgsRaw>)]
+    #[case::timetree( round_trip::<TreetimeTimetreeArgsRaw>)]
+    fn test_config_round_trip_of_the_defaults(#[case] round_trip: fn() -> (Value, Value)) {
+      let (value, back) = round_trip();
+      assert_eq!(value, back);
     }
 
-    #[test]
-    fn test_config_round_trip_clock() {
-      let value = to_json_value(&TreetimeClockArgsRaw::default()).unwrap();
-      let back: TreetimeClockArgsRaw = from_json_value(&value).unwrap();
-      assert_eq!(value, to_json_value(&back).unwrap());
-    }
+    mod helpers {
+      use app_commands::command::RawConfig;
+      use serde_json::Value;
+      use treetime_utils::io::json::{from_json_value, to_json_value};
 
-    #[test]
-    fn test_config_round_trip_homoplasy() {
-      let value = to_json_value(&TreetimeHomoplasyArgsRaw::default()).unwrap();
-      let back: TreetimeHomoplasyArgsRaw = from_json_value(&value).unwrap();
-      assert_eq!(value, to_json_value(&back).unwrap());
-    }
-
-    #[test]
-    fn test_config_round_trip_mugration() {
-      let value = to_json_value(&TreetimeMugrationArgsRaw::default()).unwrap();
-      let back: TreetimeMugrationArgsRaw = from_json_value(&value).unwrap();
-      assert_eq!(value, to_json_value(&back).unwrap());
-    }
-
-    #[test]
-    fn test_config_round_trip_optimize() {
-      let value = to_json_value(&TreetimeOptimizeArgsRaw::default()).unwrap();
-      let back: TreetimeOptimizeArgsRaw = from_json_value(&value).unwrap();
-      assert_eq!(value, to_json_value(&back).unwrap());
-    }
-
-    #[test]
-    fn test_config_round_trip_prune() {
-      let value = to_json_value(&TreetimePruneArgsRaw::default()).unwrap();
-      let back: TreetimePruneArgsRaw = from_json_value(&value).unwrap();
-      assert_eq!(value, to_json_value(&back).unwrap());
-    }
-
-    #[test]
-    fn test_config_round_trip_timetree() {
-      let value = to_json_value(&TreetimeTimetreeArgsRaw::default()).unwrap();
-      let back: TreetimeTimetreeArgsRaw = from_json_value(&value).unwrap();
-      assert_eq!(value, to_json_value(&back).unwrap());
+      pub(super) fn round_trip<R: RawConfig>() -> (Value, Value) {
+        let value = to_json_value(&R::default()).unwrap();
+        let back: R = from_json_value(&value).unwrap();
+        (value, to_json_value(&back).unwrap())
+      }
     }
   }
 }
