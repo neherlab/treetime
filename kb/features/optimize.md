@@ -76,10 +76,14 @@ The merge, hoist, and retire steps form one per-polytomy routine (`fn resolve_po
 - [x] Best iteration on one topology: the loop returns the branch lengths, partition rates, and indel rates of the best iteration of the final topology, and excludes the evaluation immediately after post-fit cleanup from the best iteration because new edges still have their start lengths
 - [x] Final branch-length step: when the iteration limit ends the loop directly after a topology change, one more branch-length optimization and marginal update run without topology cleanup. Every edge of the result is then optimized on the final topology at least once, except that the post-loop collapse adds lengths below $0.1/L$ to child edges
 
+## Topology Search (v1-only)
+
+- [x] Regraft search (subtree prune and regraft) with `--regraft-radius N`: a regraft phase, then a final phase, each bounded by `--max-iter`. `--regraft-slack` restricts the walk to places that parsimony supports, and `--regraft-drop` (default 10 log units) stops the walk past a branch whose score falls that far below the best place found. Needs the sparse representation: `--representation dense` rejects it, and a graph of several segment trees turns it off ([kb/algo/sparse-regraft-walk.md](../algo/sparse-regraft-walk.md))
+
 ## GTR Integration
 
 - [x] `--model` and `--model-params` wired through `GtrModel` for all named models and inference
-- [ ] Per-iteration GTR refit in standalone `optimize`: [v0 refits with `infer_gtr`](../../packages/legacy/treetime/treetime/treeanc.py#L1307-L1310), while [the v1 loop updates relative rates](../../packages/treetime/src/optimize/run_loop.rs#L323-L331). In `timetree`, [marginal rounds refit inferred models on clock lengths](../../packages/treetime/src/timetree/round.rs#L413-L426)
+- [ ] Per-iteration GTR refit in standalone `optimize`: [v0 refits with `infer_gtr`](../../packages/legacy/treetime/treetime/treeanc.py#L1307-L1310), while [the v1 loop updates relative rates](../../packages/treetime/src/optimize/run_loop.rs#L328-L336). In `timetree`, [marginal rounds refit inferred models on clock lengths](../../packages/treetime/src/timetree/round.rs#L413-L426)
 - [ ] GTR rate optimization (v0: `optimize_gtr_rate()` optimizes overall substitution rate mu)
 
 ## Reuse by Timetree

@@ -29,7 +29,7 @@ Shared knowledge base (KB). AI agents and humans collaborate here: documenting p
 
 ## Structure
 
-[PRINCIPLES.md](PRINCIPLES.md) describes the design goals for the core and its adapters. Use the feature inventory and the source to check which parts are implemented.
+[PRINCIPLES.md](PRINCIPLES.md) describes the design goals for the core and its adapters. [TRIAGE.md](TRIAGE.md) lists the issues chosen for the next work, grouped by their next step (decision, research, fix). Use the feature inventory and the source to check which parts are implemented.
 
 The directories contain AI-maintained knowledge derived from source code, the v0 reference implementation, papers, and human decisions. Check current behavior against the source and, when necessary, a run. For intent, check the specification or the approval of the decision. For scientific correctness, check the derivation and an independent reference.
 
