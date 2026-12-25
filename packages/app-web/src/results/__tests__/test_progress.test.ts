@@ -1,10 +1,4 @@
-import {
-  EMPTY_PROGRESS,
-  countWarnings,
-  filterLog,
-  foldRunEvents,
-  type RunEvent,
-} from "../progress";
+import { EMPTY_PROGRESS, countWarnings, filterLog, foldRunEvents, type RunEvent } from "../progress";
 
 const EVENTS: RunEvent[] = [
   { seq: 0, time: "2026-09-25T10:00:00.000Z", type: "started", data: { job_id: "run", command: "timetree" } },
