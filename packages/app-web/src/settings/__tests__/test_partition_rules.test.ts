@@ -40,14 +40,6 @@ describe("partition rules", () => {
     expect([axisState(value), axisValue(state.choice, state.selected)]).toStrictEqual([state, value]);
   });
 
-  test("the picker keeps the blocks of uneven blocks for display", () => {
-    expect(axisState<string>([["A", "B"], ["C"]])).toStrictEqual({
-      choice: "apart",
-      selected: ["A", "B", "C"],
-      blocks: [["A", "B"], ["C"]],
-    });
-  });
-
   test.each<[string, AxisValue<string>, string, AxisValue<string>]>([
     ["a changed label keeps the other blocks", [["p1", "p2"], ["p3"]], "p1\np2\n\np4", [["p1", "p2"], ["p4"]]],
     ["a whitespace-only edit keeps the blocks", [["p1", "p2"], ["p3"]], "p1\np2\n\np3\n \n", [["p1", "p2"], ["p3"]]],

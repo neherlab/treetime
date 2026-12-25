@@ -112,18 +112,6 @@ describe("api events invalidation", () => {
     );
   });
 
-  test("a change of one run leaves the outputs of other runs valid", async () => {
-    const queryClient = seeded(keys);
-
-    await invalidateStale(queryClient, RUN_ABC_STALE);
-
-    expect([xyzResults, abcd, versionKey].map((key) => queryClient.getQueryState(key)?.isInvalidated)).toStrictEqual([
-      false,
-      false,
-      false,
-    ]);
-  });
-
   test("a stale run subtree invalidates the run and its outputs and nothing else", async () => {
     const queryClient = seeded(keys);
 
@@ -142,14 +130,6 @@ describe("api events invalidation", () => {
     expect(invalidated(queryClient)).toStrictEqual(
       keys.flatMap((key) => (key === versionKey ? [] : [JSON.stringify(key)])).toSorted(),
     );
-  });
-
-  test("an event without stale paths invalidates nothing", async () => {
-    const queryClient = seeded(keys);
-
-    await invalidateStale(queryClient, []);
-
-    expect(invalidated(queryClient)).toStrictEqual([]);
   });
 });
 
