@@ -1,10 +1,8 @@
 #[cfg(test)]
 mod tests {
-  use crate::alphabet::alphabet::Alphabet;
   use crate::optimize::topology::merge_shared_mutations::merge_shared_mutation_branches;
   use crate::partition::marginal::reconstruction::SparseReconstruction;
   use crate::partition::marginal::sparse::alignment_indels::sparse_alignment_groups;
-  use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
   use crate::partition::storage::sparse::SparseEdgeObs;
   use crate::prune::__tests__::test_prune::tests::helpers::*;
   use crate::prune::prune::{collapse_sparse_edges_from_leaf_recursive, get_edge_num_muts, prune_nodes};
@@ -13,15 +11,11 @@ mod tests {
   use crate::test_utils::sparse_topology_partitions;
   use crate::test_utils::{deletion, find_edge_key, find_node_key_by_name, fitch_edge_obs, insertion, sparse_edge_obs};
   use eyre::Report;
-  use treetime_graph::keymap;
-  use treetime_graph::scope::Inheritance;
 
   use pretty_assertions::assert_eq;
   use rstest::rstest;
 
-  use treetime_graph::graph::Graph;
   use treetime_io::nwk::{NwkParse, nwk_read};
-  use treetime_primitives::seq;
 
   #[rustfmt::skip]
   #[rstest]

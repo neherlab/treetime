@@ -65,43 +65,56 @@ pub(super) mod tests {
     "(A:0.1,B:0.1)root;",
     &[("root", "A", None), ("root", "B", Some(2))],
     None,
+    true,
     "(A:0.1,B:0.1)root;",
   )]
   #[case::empty_internal_edge_merges(
     "((A:0.1,B:0.1)internal:0.1)root;",
     &[("root", "internal", None), ("internal", "A", Some(1)), ("internal", "B", Some(2))],
     None,
+    true,
     "(A:0.2,B:0.2)root;",
   )]
   #[case::edge_without_observations_stays(
     "((A:0.1)internal:0.1)root;",
     &[("internal", "A", Some(1))],
     None,
+    true,
     "((A:0.1)internal:0.1)root;",
   )]
   #[case::zero_substitution_edges_merge(
     "(((C:0.1,D:0.1)internal3:0.1,A:0.1)internal1:0.1,(B:0.1)internal2:0.1)root;",
     &[("root", "internal1", Some(2)), ("root", "internal2", Some(0)), ("internal1", "A", Some(1)), ("internal1", "internal3", Some(0)), ("internal2", "B", Some(0)), ("internal3", "C", Some(1)), ("internal3", "D", Some(2))],
     None,
+    true,
     "((A:0.1,C:0.2,D:0.2)internal1:0.1,B:0.2)root;",
   )]
   #[case::short_and_empty_edges_merge_together(
     "((A:0.1)internal1:0.001,(B:0.1)internal2:0.1)root;",
     &[("root", "internal1", Some(1)), ("root", "internal2", None), ("internal1", "A", None), ("internal2", "B", Some(2))],
     Some(0.01),
+    true,
     "(A:0.101,B:0.2)root;",
   )]
+  #[case::zero_substitution_edges_stay_without_the_flag(
+    "(((C:0.1,D:0.1)internal3:0.1,A:0.1)internal1:0.1,(B:0.1)internal2:0.1)root;",
+    &[("root", "internal1", Some(2)), ("root", "internal2", Some(0)), ("internal1", "A", Some(1)), ("internal1", "internal3", Some(0)), ("internal2", "B", Some(0)), ("internal3", "C", Some(1)), ("internal3", "D", Some(2))],
+    None,
+    false,
+    "(((C:0.1,D:0.1)internal3:0.1,A:0.1)internal1:0.1,(B:0.1)internal2:0.1)root;",
+  )]
   #[trace]
-  fn test_prune_nodes_prune_empty_merges_internal_edges_without_substitutions(
+  fn test_prune_nodes_prune_empty_merges_internal_edges_without_substitutions_only_when_set(
     #[case] nwk: &str,
     #[case] edge_mutations: &[(&str, &str, Option<usize>)],
     #[case] threshold: Option<f64>,
+    #[case] prune_empty: bool,
     #[case] expected: &str,
   ) -> Result<(), Report> {
     let (mut graph, names, mut partitions, mut branch_lengths) =
       create_test_graph_with_named_edge_mutations(nwk, edge_mutations)?;
 
-    prune_nodes(&mut graph, &mut partitions, threshold, true, &btreeset! {}, &mut branch_lengths)?;
+    prune_nodes(&mut graph, &mut partitions, threshold, prune_empty, &btreeset! {}, &mut branch_lengths)?;
 
     assert_eq!(expected, newick(&graph, &names, &branch_lengths)?);
     Ok(())
