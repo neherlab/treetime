@@ -274,7 +274,7 @@ mod tests {
     let step = 0.5;
     let expectation = helpers::expectation(&graph, &names, &[("A", step), ("B", 3.0)], &[("root", root)])?;
     let (tc_before, tc_after) = (2.0, 0.5);
-    let tc = PiecewiseConstantFn::new(array![step], array![tc_before, tc_after]);
+    let tc = PiecewiseConstantFn::new(array![step], array![tc_before, tc_after]).unwrap();
     let prior = CoalescentPrior::new(&expectation, &tc)?;
     let key = find_node_key_by_name(&graph, &names, "root").expect("root must exist");
 
@@ -377,7 +377,7 @@ mod tests {
     let full: NodeMap<NodePosterior> = times.iter().map(|(n, t)| (key(n), point(*t))).collect();
     let mut without_n = full.clone();
     without_n.remove(key("N"));
-    let tc = PiecewiseConstantFn::new(array![], array![3.0]);
+    let tc = PiecewiseConstantFn::constant(3.0);
 
     let extended = LineageExpectation::from_posterior(&graph, &without_n)?
       .with_topology(&graph, &NodeMap::from([(key("N"), 2005.0)]))?;

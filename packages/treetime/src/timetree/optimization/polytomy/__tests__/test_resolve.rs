@@ -10,7 +10,6 @@ mod tests {
   };
   use eyre::Report;
   use maplit::btreeset;
-  use ndarray::array;
   use pretty_assertions::assert_eq;
   use proptest::prelude::*;
   use rand::Rng;
@@ -423,7 +422,7 @@ mod tests {
       dates: &DateConstraints,
       rng: &mut dyn Rng,
     ) -> Result<(Graph, usize), Report> {
-      let merger_rate = PiecewiseConstantFn::new(array![], array![TEST_MERGER_RATE]);
+      let merger_rate = PiecewiseConstantFn::constant(TEST_MERGER_RATE);
       let PolytomyResolution {
         graph, merger_times, ..
       } = resolve_polytomies(

@@ -7,7 +7,6 @@ mod tests {
   use crate::{pretty_assert_abs_diff_eq, pretty_assert_ulps_eq};
   use eyre::Report;
   use maplit::btreemap;
-  use ndarray::array;
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use std::collections::BTreeMap;
@@ -161,7 +160,7 @@ mod tests {
     let expectation = expectation(&graph, &constraints);
     let tc = 2.0;
 
-    let rate = expectation.merger_rate_schedule(&PiecewiseConstantFn::new(array![], array![tc]))?;
+    let rate = expectation.merger_rate_schedule(&PiecewiseConstantFn::constant(tc))?;
 
     assert_eq!(
       TimeSpan {

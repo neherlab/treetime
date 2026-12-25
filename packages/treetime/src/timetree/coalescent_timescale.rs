@@ -195,7 +195,7 @@ impl CoalescentTimescale {
 
   pub(crate) fn constant(tc: f64) -> Self {
     Self {
-      schedule: PiecewiseConstantFn::new(array![], array![tc]),
+      schedule: PiecewiseConstantFn::constant(tc),
       report: None,
     }
   }

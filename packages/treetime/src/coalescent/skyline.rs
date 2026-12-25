@@ -66,7 +66,7 @@ pub(crate) fn optimize_skyline(
   let tc_schedule = PiecewiseConstantFn::new(
     Array1::from(boundaries[1..boundaries.len() - 1].to_vec()),
     tc_values.clone(),
-  );
+  )?;
   let log_likelihood = expected_log_likelihood(&i_seg, &m_seg, &tc_values);
 
   match solution.unfinished {

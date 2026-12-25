@@ -100,7 +100,7 @@ mod tests {
       }),
     };
     let timescale = CoalescentTimescale {
-      schedule: PiecewiseConstantFn::new(array![], array![3.0]),
+      schedule: PiecewiseConstantFn::constant(3.0),
       report: Some(CoalescentTcReport {
         segment_boundaries: array![2000.0, 2020.0],
         fit: Some(fit.clone()),
@@ -142,7 +142,7 @@ mod tests {
       }),
     };
     let timescale = CoalescentTimescale {
-      schedule: PiecewiseConstantFn::new(array![2010.0], array![3.0, 5.0]),
+      schedule: PiecewiseConstantFn::new(array![2010.0], array![3.0, 5.0]).unwrap(),
       report: Some(CoalescentTcReport {
         segment_boundaries: array![2000.0, 2010.0, 2020.0],
         fit: Some(fit.clone()),

@@ -33,7 +33,6 @@ mod tests {
   use indoc::indoc;
   use itertools::Itertools;
   use maplit::btreemap;
-  use ndarray::array;
   use treetime_graph::key_map::EdgeMap;
   use treetime_ops::FftPlans;
 
@@ -87,7 +86,7 @@ mod tests {
   #[test]
   fn test_round_rebuilds_complete_coalescent_state_after_topology_change() -> Result<(), Report> {
     let (state, context) = helpers::create_polytomy_state()?;
-    let tc = PiecewiseConstantFn::new(array![], array![10.0]);
+    let tc = PiecewiseConstantFn::constant(10.0);
 
     let (state, outcome) = helpers::refine(&context, state, Some(&tc))?;
 
@@ -127,7 +126,7 @@ mod tests {
       .time = root_time;
 
     assert_error!(
-      helpers::refine(&context, state, Some(&PiecewiseConstantFn::new(array![], array![10.0]))),
+      helpers::refine(&context, state, Some(&PiecewiseConstantFn::constant(10.0))),
       format!(
         "Polytomy resolution failed: Polytomy resolution {}",
         expected.replace("{root}", &root_key.to_string())
@@ -139,7 +138,7 @@ mod tests {
   #[test]
   fn test_round_unchanged_topology_recomputes_missing_time() -> Result<(), Report> {
     let (state, context) = helpers::create_polytomy_state()?;
-    let tc = PiecewiseConstantFn::new(array![], array![10.0]);
+    let tc = PiecewiseConstantFn::constant(10.0);
     let (mut state, _) = helpers::refine(&context, state, Some(&tc))?;
     let root_key = state.graph.get_exactly_one_root()?.key();
     state
@@ -400,7 +399,7 @@ mod tests {
     )?;
     let reference_rate = state.clock_model.clock_rate();
     let expectation = LineageExpectation::of_inference(&state.graph, &state.time_inference)?;
-    let prior = CoalescentPrior::new(&expectation, &PiecewiseConstantFn::new(array![], array![ROUND_TEST_TC]))?;
+    let prior = CoalescentPrior::new(&expectation, &PiecewiseConstantFn::constant(ROUND_TEST_TC))?;
     let params = TimetreeParams {
       clock_rate: None,
       ..helpers::round_params(true, vec![])
@@ -488,7 +487,7 @@ mod tests {
       NwkWriteOptions, PartitionMarginalDense, PartitionSet, PiecewiseConstantFn, PosteriorSummaries,
       RATE_SEQUENCE_LENGTH, RATE_TEST_CLOCK_RATE, RATE_TREE, RELAX, ROUND_TEST_SEED, ROUND_TEST_TC, RateWindow, Report,
       Representation, RoundInputs, RoundOutcome, RoundState, TIME_AFTER_EVERY_SAMPLE, TimeInferenceInputs,
-      TimetreeContext, TimetreeParams, UNARY_FASTA, UNARY_TREE, apply_relaxed_clock, array, bad_leaves,
+      TimetreeContext, TimetreeParams, UNARY_FASTA, UNARY_TREE, apply_relaxed_clock, bad_leaves,
       branch_lengths_or_zero, btreemap, capture_ancestral_states, dates_by_node, fasta_read, find_node_key_by_name,
       fit_clock_model, get_random_number_generator, given_times, indoc, jc69, jc69_input_branch_model, leaf_seq_inputs,
       load_date_constraints, marginal_timetree_params, nwk_read, nwk_write_str, one_mutation, ranged_partition_set,
@@ -842,7 +841,7 @@ mod tests {
       model_update: &ModelUpdate,
     ) -> Result<(RoundState, RoundOutcome), Report> {
       let expectation = LineageExpectation::of_inference(&state.graph, &state.time_inference)?;
-      let merger_rate = expectation.merger_rate_schedule(&PiecewiseConstantFn::new(array![], array![ROUND_TEST_TC]))?;
+      let merger_rate = expectation.merger_rate_schedule(&PiecewiseConstantFn::constant(ROUND_TEST_TC))?;
       let leaf_bad_branches = bad_leaves(&state.graph, &context.date_constraints, &BTreeSet::new());
       let outliers = BTreeSet::new();
       let inputs = RoundInputs {

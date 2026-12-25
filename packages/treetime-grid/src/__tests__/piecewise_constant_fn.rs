@@ -14,7 +14,7 @@ mod tests {
   #[case::above_last_breakpoint(  100.0, 3.0)]
   #[trace]
   fn test_piecewise_constant_eval_is_right_continuous(#[case] t: f64, #[case] expected: f64) {
-    let pc = PiecewiseConstantFn::new(array![1.0, 5.0, 10.0], array![0.0, 1.0, 2.0, 3.0]);
+    let pc = PiecewiseConstantFn::new(array![1.0, 5.0, 10.0], array![0.0, 1.0, 2.0, 3.0]).unwrap();
 
     let actual = pc.eval(t);
 

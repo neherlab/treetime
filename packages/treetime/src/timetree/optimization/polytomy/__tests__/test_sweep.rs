@@ -14,7 +14,7 @@ mod tests {
   use treetime_utils::{assert_error, pretty_assert_abs_diff_eq};
 
   fn const_merger_rate(rate: f64) -> PiecewiseConstantFn {
-    PiecewiseConstantFn::new(array![], array![rate])
+    PiecewiseConstantFn::constant(rate)
   }
 
   fn lineage(time: f64, mutations: u32) -> Lineage {
@@ -158,13 +158,14 @@ mod tests {
       lineage(6.0, 3),
       lineage(2.0, 0),
     ];
-    let merger_rate = PiecewiseConstantFn::new(array![3.0, 8.0], array![0.2, 0.5, 0.1]);
+    let merger_rate = PiecewiseConstantFn::new(array![3.0, 8.0], array![0.2, 0.5, 0.1]).unwrap();
     let offset = 2048.0;
     let shifted_children: Vec<Lineage> = children
       .iter()
       .map(|child| lineage(child.time + offset, child.mutations))
       .collect();
-    let shifted_merger_rate = PiecewiseConstantFn::new(array![3.0 + offset, 8.0 + offset], array![0.2, 0.5, 0.1]);
+    let shifted_merger_rate =
+      PiecewiseConstantFn::new(array![3.0 + offset, 8.0 + offset], array![0.2, 0.5, 0.1]).unwrap();
 
     let mut base_rng = get_random_number_generator(17);
     let base = simulate_subtree(&children, -5.0, 0.7, &merger_rate, &mut base_rng)?;
@@ -282,7 +283,7 @@ mod tests {
   #[test]
   fn test_sweep_integrates_across_merger_rate_boundary() -> Result<(), Report> {
     let children = [lineage(10.0, 0), lineage(10.0, 0), lineage(10.0, 0)];
-    let merger_rate = PiecewiseConstantFn::new(array![5.0], array![1e6, 0.0]);
+    let merger_rate = PiecewiseConstantFn::new(array![5.0], array![1e6, 0.0]).unwrap();
     let mut rng = get_random_number_generator(3);
 
     let plan = simulate_subtree(&children, 0.0, 0.0, &merger_rate, &mut rng)?;

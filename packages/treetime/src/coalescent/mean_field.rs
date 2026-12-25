@@ -475,10 +475,7 @@ impl LineageExpectation {
       rates.push(rate(k, f64::midpoint(self.grid[start], self.grid[end]))?);
     }
     let breakpoints: Vec<f64> = edges[..edges.len() - 1].iter().map(|&i| self.grid[i]).collect();
-    Ok(PiecewiseConstantFn::new(
-      Array1::from_vec(breakpoints),
-      Array1::from_vec(rates),
-    ))
+    PiecewiseConstantFn::new(Array1::from_vec(breakpoints), Array1::from_vec(rates))
   }
 
   pub(crate) fn segment_statistics(&self, boundaries: &[f64]) -> SegmentStatistics {

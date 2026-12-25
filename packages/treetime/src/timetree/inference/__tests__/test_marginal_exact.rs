@@ -16,7 +16,7 @@ mod tests {
   use crate::timetree::inference::runner::GRID_POINTS;
   use eyre::Report;
   use itertools::{Itertools, izip};
-  use ndarray::{Array2, array};
+  use ndarray::Array2;
   use rstest::rstest;
   use std::collections::{BTreeMap, BTreeSet};
   use std::sync::Arc;
@@ -122,7 +122,7 @@ mod tests {
       Arc, Array2, BRANCH_GRID_LADDER, BTreeMap, BTreeSet, BranchLikelihood, CoalescentPrior, Distribution, FftPlans,
       ForwardPassInputs, GRID_POINTS, GTR, IndelTerm, Itertools, LineageExpectation, MassProfile, MaxGridPoints,
       NodePosterior, NoopProgress, NwkParse, ORACLE_START, ORACLE_STEP, OptimizationContribution, PiecewiseConstantFn,
-      PosteriorSummaries, RATE, Report, SITES, T_A, T_B, T_C, TIPS_4, TailMass, ToF64Exact, array, bad_leaves,
+      PosteriorSummaries, RATE, Report, SITES, T_A, T_B, T_C, TIPS_4, TailMass, ToF64Exact, bad_leaves,
       compute_branch_length_distribution, derive_bad_branches, f64_to_usize_saturating, find_node_key_by_name,
       full_posterior, izip, nwk_read, optimize, parent_edge_key, point_date_constraints,
       propagate_distributions_backward, propagate_distributions_forward,
@@ -296,7 +296,7 @@ mod tests {
     impl MeanFieldTree {
       pub(super) fn new(gtr: &GTR, counts: [usize; 6], tc: f64) -> Result<Self, Report> {
         let tree = FourTipTree::new(counts)?;
-        let tc = PiecewiseConstantFn::new(array![], array![tc]);
+        let tc = PiecewiseConstantFn::constant(tc);
         let branches = tree.branches(gtr, GRID_POINTS)?;
         let prior_free = tree.passes(&branches, None, survival_summary)?;
         let seed = CoalescentPrior::new(&LineageExpectation::from_posterior(&tree.graph, &prior_free)?, &tc)?;

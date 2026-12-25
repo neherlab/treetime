@@ -17,7 +17,6 @@ use crate::timetree::inference::result::{
 use crate::timetree::params::{BranchLengthMode, TimetreeParams};
 use crate::timetree::pipeline::{TimetreeInput, TimetreeSequences};
 use eyre::Report;
-use ndarray::array;
 use std::sync::Arc;
 use treetime_distribution::Distribution;
 use treetime_graph::edge::GraphEdgeKey;
@@ -206,5 +205,5 @@ pub(crate) fn point_coalescent_prior_by_key(
     })
     .collect();
   let expectation = LineageExpectation::from_posterior(graph, &posterior)?;
-  CoalescentPrior::new(&expectation, &PiecewiseConstantFn::new(array![], array![tc]))
+  CoalescentPrior::new(&expectation, &PiecewiseConstantFn::constant(tc))
 }
