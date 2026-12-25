@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-  use self::helpers::{former_postorder, spec_cases};
+  use self::helpers::{dfs_postorder, spec_cases};
   use super::super::test_graph_support::tests::generators::gen_dag;
   use super::super::test_graph_support::tests::helpers::graph_from_dag;
   use crate::key_map::EdgeMap;
@@ -13,7 +13,7 @@ mod tests {
 
   proptest! {
     #[test]
-    fn test_prop_topology_order_on_schedule_postorder_equals_order_on_former_postorder(
+    fn test_prop_topology_order_on_schedule_postorder_equals_order_on_dfs_postorder(
       dag in gen_dag(40),
       lengths in vec(0.0..1.0_f64, 120),
       positions in Just((0..40_usize).collect_vec()).prop_shuffle(),
@@ -27,10 +27,10 @@ mod tests {
         .collect();
       let target_order: NodeMap<_> = graph.node_keys().map(|key| (key, positions[key.as_usize()])).collect();
       let schedule = GraphSchedule::new(&graph).unwrap();
-      let former = former_postorder(&graph);
+      let dfs = dfs_postorder(&graph);
 
       for spec in spec_cases(&target_order) {
-        let expected = spec.sorted_order(&graph, &former, &names, &branch_lengths).unwrap();
+        let expected = spec.sorted_order(&graph, &dfs, &names, &branch_lengths).unwrap();
         let actual = spec.sorted_order(&graph, schedule.postorder(), &names, &branch_lengths).unwrap();
         prop_assert_eq!(expected, actual, "preset {:?}, aggregate {:?}", spec.preset, spec.target_aggregate);
       }
@@ -71,7 +71,7 @@ mod tests {
         .collect_vec()
     }
 
-    pub(super) fn former_postorder(graph: &Graph) -> Vec<GraphNodeKey> {
+    pub(super) fn dfs_postorder(graph: &Graph) -> Vec<GraphNodeKey> {
       let mut remaining_inbound: BTreeMap<_, _> = graph
         .get_nodes()
         .map(|node| (node.key(), node.inbound().len()))

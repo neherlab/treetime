@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-  use self::helpers::{former_postorder, former_preorder, positions};
+  use self::helpers::{dfs_postorder, dfs_preorder, positions};
   use super::super::test_graph_support::tests::generators::gen_dag;
   use super::super::test_graph_support::tests::helpers::{graph_from_dag, graph_from_parents};
   use crate::node::Node;
@@ -63,8 +63,8 @@ mod tests {
 
       let schedule = GraphSchedule::new(&graph).unwrap();
 
-      prop_assert_eq!(former_preorder(&graph), schedule.preorder().to_vec());
-      prop_assert_eq!(former_postorder(&graph), schedule.postorder().to_vec());
+      prop_assert_eq!(dfs_preorder(&graph), schedule.preorder().to_vec());
+      prop_assert_eq!(dfs_postorder(&graph), schedule.postorder().to_vec());
       schedule.require_tree().unwrap();
     }
   }
@@ -75,7 +75,7 @@ mod tests {
     use crate::node::GraphNodeKey;
     use std::collections::BTreeSet;
 
-    pub(super) fn former_preorder(graph: &Graph) -> Vec<GraphNodeKey> {
+    pub(super) fn dfs_preorder(graph: &Graph) -> Vec<GraphNodeKey> {
       let mut order = vec![];
       let mut stack = vec![single_root(graph)];
       while let Some(key) = stack.pop() {
@@ -85,7 +85,7 @@ mod tests {
       order
     }
 
-    pub(super) fn former_postorder(graph: &Graph) -> Vec<GraphNodeKey> {
+    pub(super) fn dfs_postorder(graph: &Graph) -> Vec<GraphNodeKey> {
       let mut order = vec![];
       let mut stack = vec![single_root(graph)];
       let mut visited = BTreeSet::new();
@@ -107,7 +107,7 @@ mod tests {
 
     fn single_root(graph: &Graph) -> GraphNodeKey {
       let &[root] = graph.root_keys() else {
-        panic!("the former traversals require exactly one root");
+        panic!("the depth-first traversals require exactly one root");
       };
       root
     }

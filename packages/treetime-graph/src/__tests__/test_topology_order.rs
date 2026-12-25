@@ -1,8 +1,8 @@
 #[cfg(test)]
 mod tests {
   use self::helpers::{
-    apply_skewed_target_order, child_names, edge_branch_lengths, find_node, fixture_branch_length_tree,
-    fixture_deep_tree, fixture_shape_tree, fixture_tree, make_names, target_positions,
+    Fixture, apply_skewed_target_order, child_names, edge_branch_lengths, find_node, fixture_deep_tree, fixture_tree,
+    make_names, target_positions,
   };
   use crate::graph::Graph;
   use crate::key_map::NodeMap;
@@ -11,52 +11,37 @@ mod tests {
   use eyre::Report;
 
   use pretty_assertions::assert_eq;
+  use rstest::rstest;
 
   use treetime_utils::{assert_error, o};
 
-  #[test]
-  fn topology_order_descendant_count_sorts_children_ascending() -> Result<(), Report> {
-    let (mut graph, names) = fixture_tree()?;
-    let original = child_names(&graph, &names, "root")?;
-    let branch_lengths = edge_branch_lengths(&graph);
-    TopologyOrderSpec::default().apply(&mut graph, &names, &branch_lengths)?;
-    let actual = child_names(&graph, &names, "root")?;
-
-    assert_eq!(vec!["A", "BC", "DEF"], actual);
-    assert_eq!(vec!["DEF", "A", "BC"], original);
-
-    Ok(())
-  }
-
-  #[test]
-  fn topology_order_descendant_count_reverse_sorts_children_descending() -> Result<(), Report> {
-    let (mut graph, names) = fixture_tree()?;
-    let branch_lengths = edge_branch_lengths(&graph);
-    TopologyOrderSpec {
-      preset: TopologyOrderPreset::DescendantCountReverse,
-      ..TopologyOrderSpec::default()
-    }
-    .apply(&mut graph, &names, &branch_lengths)?;
-    let actual = child_names(&graph, &names, "root")?;
-
-    assert_eq!(vec!["DEF", "BC", "A"], actual);
-
-    Ok(())
-  }
-
-  #[test]
-  fn topology_order_keep_preserves_outbound_order() -> Result<(), Report> {
-    let (mut graph, names) = fixture_tree()?;
-    let branch_lengths = edge_branch_lengths(&graph);
-    TopologyOrderSpec {
-      preset: TopologyOrderPreset::Keep,
-      ..TopologyOrderSpec::default()
-    }
-    .apply(&mut graph, &names, &branch_lengths)?;
-    let actual = child_names(&graph, &names, "root")?;
-
-    assert_eq!(vec!["DEF", "A", "BC"], actual);
-
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::keep(                  Fixture::Tree,          TopologyOrderPreset::Keep,                   vec!["DEF", "A", "BC"])]
+  #[case::descendant_count(      Fixture::Tree,          TopologyOrderPreset::DescendantCount,        vec!["A", "BC", "DEF"])]
+  #[case::descendant_count_rev(  Fixture::Tree,          TopologyOrderPreset::DescendantCountReverse, vec!["DEF", "BC", "A"])]
+  #[case::height(                Fixture::Shape,         TopologyOrderPreset::Height,                 vec!["L", "wide", "deep"])]
+  #[case::height_rev(            Fixture::Shape,         TopologyOrderPreset::HeightReverse,          vec!["deep", "wide", "L"])]
+  #[case::divergence(            Fixture::BranchLengths, TopologyOrderPreset::Divergence,             vec!["D", "short", "long"])]
+  #[case::divergence_rev(        Fixture::BranchLengths, TopologyOrderPreset::DivergenceReverse,      vec!["long", "short", "D"])]
+  #[case::label(                 Fixture::Shape,         TopologyOrderPreset::Label,                  vec!["wide", "L", "deep"])]
+  #[case::label_rev(             Fixture::Shape,         TopologyOrderPreset::LabelReverse,           vec!["deep", "L", "wide"])]
+  #[case::target_order(          Fixture::Tree,          TopologyOrderPreset::TargetOrder,            vec!["A", "DEF", "BC"])]
+  #[case::target_order_rev(      Fixture::Tree,          TopologyOrderPreset::TargetOrderReverse,     vec!["BC", "DEF", "A"])]
+  #[trace]
+  fn topology_order_preset_orders_the_children_of_the_root(
+    #[case] fixture: Fixture,
+    #[case] preset: TopologyOrderPreset,
+    #[case] expected: Vec<&str>,
+  ) -> Result<(), Report> {
+    let (mut graph, names, branch_lengths) = fixture.build()?;
+    let spec = TopologyOrderSpec {
+      preset,
+      target_order: target_positions(&graph, &names, &["A", "D", "E", "F", "B", "C"]),
+      target_aggregate: TopologyOrderTargetAggregate::Mean,
+    };
+    spec.apply(&mut graph, &names, &branch_lengths)?;
+    assert_eq!(expected, child_names(&graph, &names, "root")?);
     Ok(())
   }
 
@@ -91,23 +76,6 @@ mod tests {
     let actual = child_names(&graph, &names, "root")?;
 
     assert_eq!(vec!["left", "right"], actual);
-
-    Ok(())
-  }
-
-  #[test]
-  fn topology_order_target_order_uses_requested_tip_order() -> Result<(), Report> {
-    let (mut graph, names) = fixture_tree()?;
-    let spec = TopologyOrderSpec {
-      preset: TopologyOrderPreset::TargetOrder,
-      target_order: target_positions(&graph, &names, &["A", "D", "E", "F", "B", "C"]),
-      target_aggregate: TopologyOrderTargetAggregate::Mean,
-    };
-    let branch_lengths = edge_branch_lengths(&graph);
-    spec.apply(&mut graph, &names, &branch_lengths)?;
-    let actual = child_names(&graph, &names, "root")?;
-
-    assert_eq!(vec!["A", "DEF", "BC"], actual);
 
     Ok(())
   }
@@ -158,102 +126,6 @@ mod tests {
   }
 
   #[test]
-  fn topology_order_height_sorts_by_subtree_depth() -> Result<(), Report> {
-    let (mut graph, names) = fixture_shape_tree()?;
-    let spec = TopologyOrderSpec {
-      preset: TopologyOrderPreset::Height,
-      ..TopologyOrderSpec::default()
-    };
-    let branch_lengths = edge_branch_lengths(&graph);
-    spec.apply(&mut graph, &names, &branch_lengths)?;
-    let actual = child_names(&graph, &names, "root")?;
-
-    assert_eq!(vec!["L", "wide", "deep"], actual);
-
-    Ok(())
-  }
-
-  #[test]
-  fn topology_order_height_reverse_sorts_deepest_first() -> Result<(), Report> {
-    let (mut graph, names) = fixture_shape_tree()?;
-    let spec = TopologyOrderSpec {
-      preset: TopologyOrderPreset::HeightReverse,
-      ..TopologyOrderSpec::default()
-    };
-    let branch_lengths = edge_branch_lengths(&graph);
-    spec.apply(&mut graph, &names, &branch_lengths)?;
-    let actual = child_names(&graph, &names, "root")?;
-
-    assert_eq!(vec!["deep", "wide", "L"], actual);
-
-    Ok(())
-  }
-
-  #[test]
-  fn topology_order_divergence_sorts_by_deepest_path_below_child() -> Result<(), Report> {
-    let (mut graph, names, branch_lengths) = fixture_branch_length_tree()?;
-    let spec = TopologyOrderSpec {
-      preset: TopologyOrderPreset::Divergence,
-      ..TopologyOrderSpec::default()
-    };
-
-    spec.apply(&mut graph, &names, &branch_lengths)?;
-    let actual = child_names(&graph, &names, "root")?;
-
-    assert_eq!(vec!["D", "short", "long"], actual);
-
-    Ok(())
-  }
-
-  #[test]
-  fn topology_order_divergence_reverse_sorts_longest_first() -> Result<(), Report> {
-    let (mut graph, names, branch_lengths) = fixture_branch_length_tree()?;
-    let spec = TopologyOrderSpec {
-      preset: TopologyOrderPreset::DivergenceReverse,
-      ..TopologyOrderSpec::default()
-    };
-
-    spec.apply(&mut graph, &names, &branch_lengths)?;
-    let actual = child_names(&graph, &names, "root")?;
-
-    assert_eq!(vec!["long", "short", "D"], actual);
-
-    Ok(())
-  }
-
-  #[test]
-  fn topology_order_label_sorts_by_smallest_leaf_label() -> Result<(), Report> {
-    let (mut graph, names) = fixture_shape_tree()?;
-    let spec = TopologyOrderSpec {
-      preset: TopologyOrderPreset::Label,
-      ..TopologyOrderSpec::default()
-    };
-    let branch_lengths = edge_branch_lengths(&graph);
-    spec.apply(&mut graph, &names, &branch_lengths)?;
-    let actual = child_names(&graph, &names, "root")?;
-
-    assert_eq!(vec!["wide", "L", "deep"], actual);
-
-    Ok(())
-  }
-
-  #[test]
-  fn topology_order_label_reverse_sorts_descending() -> Result<(), Report> {
-    let (mut graph, names) = fixture_shape_tree()?;
-    let spec = TopologyOrderSpec {
-      preset: TopologyOrderPreset::LabelReverse,
-      ..TopologyOrderSpec::default()
-    };
-    let branch_lengths = edge_branch_lengths(&graph);
-    spec.apply(&mut graph, &names, &branch_lengths)?;
-    let actual = child_names(&graph, &names, "root")?;
-
-    assert_eq!(vec!["deep", "L", "wide"], actual);
-
-    Ok(())
-  }
-
-  #[test]
   fn topology_order_target_order_mean_uses_mean_position() -> Result<(), Report> {
     let actual = apply_skewed_target_order(TopologyOrderTargetAggregate::Mean)?;
     assert_eq!(vec!["BC", "DEF", "A"], actual);
@@ -277,23 +149,6 @@ mod tests {
 
     let mid_children = child_names(&graph, &names, "mid")?;
     assert_eq!(vec!["E", "F"], mid_children);
-
-    Ok(())
-  }
-
-  #[test]
-  fn topology_order_target_order_reverse_inverts_order() -> Result<(), Report> {
-    let (mut graph, names) = fixture_tree()?;
-    let spec = TopologyOrderSpec {
-      preset: TopologyOrderPreset::TargetOrderReverse,
-      target_order: target_positions(&graph, &names, &["A", "D", "E", "F", "B", "C"]),
-      target_aggregate: TopologyOrderTargetAggregate::Mean,
-    };
-    let branch_lengths = edge_branch_lengths(&graph);
-    spec.apply(&mut graph, &names, &branch_lengths)?;
-    let actual = child_names(&graph, &names, "root")?;
-
-    assert_eq!(vec!["BC", "DEF", "A"], actual);
 
     Ok(())
   }
@@ -469,6 +324,27 @@ mod tests {
         ],
       )?;
       Ok((graph, names))
+    }
+
+    #[derive(Clone, Copy, Debug)]
+    pub(super) enum Fixture {
+      Tree,
+      Shape,
+      BranchLengths,
+    }
+
+    impl Fixture {
+      pub(super) fn build(self) -> Result<(Graph, NodeNames, EdgeMap<Option<f64>>), Report> {
+        let with_unknown_lengths = |(graph, names): (Graph, NodeNames)| {
+          let lengths = edge_branch_lengths(&graph);
+          (graph, names, lengths)
+        };
+        match self {
+          Self::Tree => fixture_tree().map(with_unknown_lengths),
+          Self::Shape => fixture_shape_tree().map(with_unknown_lengths),
+          Self::BranchLengths => fixture_branch_length_tree(),
+        }
+      }
     }
 
     pub(super) fn fixture_shape_tree() -> Result<(Graph, NodeNames), Report> {

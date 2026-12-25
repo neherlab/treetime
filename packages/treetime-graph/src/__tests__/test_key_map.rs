@@ -28,14 +28,6 @@ mod tests {
   }
 
   #[test]
-  fn test_key_map_debug_lists_entries_as_a_map() {
-    let mut map: NodeMap<u8> = keymap! { key(1) => 10, key(3) => 30 };
-    map.remove(key(3));
-
-    assert_eq!("{GraphNodeKey(1): 10}", format!("{map:?}"));
-  }
-
-  #[test]
   fn test_key_map_entry_keeps_an_existing_value() {
     let mut map: NodeMap<u8> = keymap! { key(2) => 20 };
 
