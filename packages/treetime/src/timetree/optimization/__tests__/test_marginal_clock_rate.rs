@@ -17,7 +17,7 @@ mod tests {
   use treetime_graph::graph::Graph;
 
   use treetime_grid::MaxGridPoints;
-  use treetime_io::nwk::nwk_read;
+  use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_utils::assert_error;
   use treetime_utils::pretty_assert_abs_diff_eq;
 
@@ -200,8 +200,8 @@ mod tests {
   mod helpers {
     use super::{
       Arc, Array1, BranchLikelihood, DateConstraints, Distribution, FftPlans, Graph, MarginalRateInputs, MaxGridPoints,
-      RateWindow, Report, branches_at_rate, find_node_key_by_name, NwkParse, nwk_read, parent_edge_key, step_marginal_clock_rate,
-      unknown_branches,
+      NwkParse, RateWindow, Report, branches_at_rate, find_node_key_by_name, nwk_read, parent_edge_key,
+      step_marginal_clock_rate, unknown_branches,
     };
     use crate::timetree::optimization::marginal_clock_rate::MarginalRateStep;
     use treetime_graph::key_map::EdgeMap;

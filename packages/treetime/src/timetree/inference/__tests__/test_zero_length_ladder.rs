@@ -24,7 +24,7 @@ mod tests {
   use treetime_graph::key_map::{EdgeMap, NodeMap};
   use treetime_graph::node_names::NodeNames;
   use treetime_grid::{BoundaryBehavior, DEFAULT_TAIL_FIT_POINTS, GridFn, MaxGridPoints, Side, SoftTailLaw};
-  use treetime_io::nwk::nwk_read;
+  use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_ops::FftPlans;
   use treetime_utils::cast::ToF64Exact;
   use treetime_utils::{make_error, make_report};
@@ -121,9 +121,9 @@ mod tests {
       CI_LOWER_QUANTILE, CI_UPPER_QUANTILE, CLOCK_RATE, CostFunction, DEFAULT_TAIL_FIT_POINTS, DateConstraints,
       Distribution, DistributionFunction, EPS, EdgeMap, Error, Executor, FftPlans, ForwardPassInputs, FullPosterior,
       Graph, GridFn, Itertools, MOMENT_POINTS, MOMENT_TAIL_MASS, MassProfile, MaxGridPoints, MaxPosteriorRegion,
-      NodeBackward, NodeMap, NodeNames, NoopProgress, REGION_BRACKET_MASS, ROOT_MAX_ITERS, ROOT_TOLERANCE, Report,
-      SITES, Side, SoftTailLaw, TIP_DATE, TailMass, ToF64Exact, bad_leaves, derive_bad_branches, full_posterior,
-      make_error, make_report, max_posterior_region, NwkParse, nwk_read, parent_edge_key, point_date_constraints,
+      NodeBackward, NodeMap, NodeNames, NoopProgress, NwkParse, REGION_BRACKET_MASS, ROOT_MAX_ITERS, ROOT_TOLERANCE,
+      Report, SITES, Side, SoftTailLaw, TIP_DATE, TailMass, ToF64Exact, bad_leaves, derive_bad_branches,
+      full_posterior, make_error, make_report, max_posterior_region, nwk_read, parent_edge_key, point_date_constraints,
       propagate_distributions_backward, propagate_distributions_forward, rewindow_to_mass,
     };
 

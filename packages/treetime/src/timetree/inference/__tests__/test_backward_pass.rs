@@ -549,8 +549,8 @@ mod tests {
   mod helpers {
     use super::{
       Arc, Array1, BRANCH_GRID_DX, BRANCH_PRECISION, BranchLikelihood, CoalescentPrior, DateConstraints, Distribution,
-      FftPlans, GraphNodeKey, MaxGridPoints, NodeBackward, Report, find_node_key_by_name, NwkParse, nwk_read, parent_edge_key,
-      propagate_distributions_backward, unknown_branches,
+      FftPlans, GraphNodeKey, MaxGridPoints, NodeBackward, NwkParse, Report, find_node_key_by_name, nwk_read,
+      parent_edge_key, propagate_distributions_backward, unknown_branches,
     };
     use treetime_graph::key_map::{EdgeMap, NodeMap};
 

@@ -24,7 +24,7 @@ mod tests {
   use treetime_graph::key_map::NodeMap;
   use treetime_graph::node::GraphNodeKey;
   use treetime_grid::MaxGridPoints;
-  use treetime_io::nwk::nwk_read;
+  use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_ops::FftPlans;
   use treetime_utils::cast::ToF64Exact;
   use treetime_utils::pretty_assert_abs_diff_eq;
@@ -239,9 +239,9 @@ mod tests {
     use super::{
       Arc, Array1, BRANCH_GRID_POINTS, BRANCH_MEAN, BRANCH_SD, BTreeSet, BranchLikelihood, COALESCENT_TC,
       CoalescentPrior, DateConstraints, Distribution, FftPlans, ForwardPassInputs, FullPosterior, Graph, GraphEdgeKey,
-      GraphNodeKey, MaxGridPoints, NodeBackward, NoopProgress, ORACLE_INTERVALS, ROOT_DATE, Report, SIBLING_DATE,
-      TIP_BRANCH_DECAY, TIP_DATE, TREE_NEWICK, ToF64Exact, bad_leaves, derive_bad_branches, find_node_key_by_name,
-      full_posterior, NwkParse, nwk_read, parent_edge_key, point_coalescent_prior, point_date_constraints,
+      GraphNodeKey, MaxGridPoints, NodeBackward, NoopProgress, NwkParse, ORACLE_INTERVALS, ROOT_DATE, Report,
+      SIBLING_DATE, TIP_BRANCH_DECAY, TIP_DATE, TREE_NEWICK, ToF64Exact, bad_leaves, derive_bad_branches,
+      find_node_key_by_name, full_posterior, nwk_read, parent_edge_key, point_coalescent_prior, point_date_constraints,
       propagate_distributions_backward, propagate_distributions_forward,
     };
     use treetime_graph::key_map::{EdgeMap, NodeMap};

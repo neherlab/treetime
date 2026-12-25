@@ -22,7 +22,7 @@ mod tests {
   use treetime_graph::graph::Graph;
   use treetime_graph::node::GraphNodeKey;
   use treetime_grid::MaxGridPoints;
-  use treetime_io::nwk::nwk_read;
+  use treetime_io::nwk::{NwkParse, nwk_read};
   use treetime_utils::pretty_assert_abs_diff_eq;
 
   #[rstest]
@@ -132,8 +132,8 @@ mod tests {
   mod helpers {
     use super::{
       Arc, Array1, BTreeMap, BoundaryBehavior, BranchLikelihood, CoalescentPrior, DateConstraints, Distribution,
-      DistributionFunction, Graph, GraphNodeKey, Itertools, OrderedFloat, Report, find_node_key_by_name, izip,
-      NwkParse, nwk_read, parent_edge_key, point_coalescent_prior, unknown_branches,
+      DistributionFunction, Graph, GraphNodeKey, Itertools, NwkParse, OrderedFloat, Report, find_node_key_by_name,
+      izip, nwk_read, parent_edge_key, point_coalescent_prior, unknown_branches,
     };
     use treetime_graph::key_map::{EdgeMap, NodeMap};
     use treetime_graph::node_names::NodeNames;
