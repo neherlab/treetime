@@ -98,6 +98,118 @@ mod tests {
   }
 
   #[test]
+  fn folding_preserves_each_rows_normalization() -> Result<(), Report> {
+    let alphabet = &*NUC_ALPHABET;
+    let sequence = Seq::try_from_str("AAAAAAAAAA")?;
+    let a = sequence[0];
+    let covered = count_states(alphabet, &sequence, &[(0, 10)], &[]);
+    // The ten A sites have scales 2 (six default), 3 (three partial)
+    // and 5 (one explicit). Unused residues have impossible profiles.
+    for retain in [true, false] {
+      let mut message = SparseSeqDistribution::default();
+      let mut group = PartialGroup {
+        ranges: [(2, 6)].into(),
+        ..PartialGroup::default()
+      };
+      let mut default = [0.0; 4];
+      default[0] = 2.0;
+      let mut partial = [0.0; 4];
+      partial[usize::from(retain)] = 3.0;
+      for state in alphabet.canonical() {
+        let weight = usize::from(state == a);
+        message.fixed.insert(
+          state,
+          6 * weight,
+          default.iter().map(|x| if state == a { *x } else { 0.0 }).collect(),
+        );
+        group.fixed.insert(
+          state,
+          3 * weight,
+          partial.iter().map(|x| if state == a { *x } else { 0.0 }).collect(),
+        );
+      }
+      message.partial = std::iter::once(group).collect();
+      let mut explicit = [0.0; 4];
+      explicit[usize::from(retain)] = 5.0;
+      message.variable.insert(3, a, &explicit);
+      let mut events = CandidateSiteEvents::with_capacity(1, 1);
+      events.insert(3, SiteSlot::State, a);
+      let sites = events.finish();
+      let messages = [&message];
+      let groups = counted_groups(group_specs(&messages, &[&[]], &[]), &sites, &sequence, alphabet);
+      let layout = Layout::new(alphabet, &covered, &sites, groups)?;
+      let result = combine_messages(&messages, alphabet, None, layout)?;
+      let expected = 6.0 * 2.0_f64.ln() + 3.0 * 3.0_f64.ln() + 5.0_f64.ln();
+      pretty_assert_abs_diff_eq!(expected, result.log_lh.value(), epsilon = 1e-12);
+      assert_eq!(result.variable.len(), 0);
+      assert_eq!(result.partial.len(), usize::from(retain));
+      assert_eq!(result.fixed[a].count, if retain { 6 } else { 10 });
+      if retain {
+        assert_eq!(result.partial[0].fixed[a].count, 4);
+      }
+    }
+    Ok(())
+  }
+
+  #[test]
+  fn missing_factor_can_remove_an_impossible_default() -> Result<(), Report> {
+    let alphabet = &*NUC_ALPHABET;
+    let sequence = Seq::try_from_str("A")?;
+    let covered = count_states(alphabet, &sequence, &[(0, 1)], &[]);
+    let sites = CandidateSiteEvents::with_capacity(3, 0).finish();
+    // One missing factor out of three selects the shortcut for finite
+    // products. An impossible factor requires rebuilding the product.
+    for value in [0.0, 0.5] {
+      let mut first = SparseSeqDistribution::default();
+      let mut other = SparseSeqDistribution::default();
+      for state in alphabet.canonical() {
+        first.fixed.insert(state, 0, [value; 4].into_iter().collect());
+        other.fixed.insert(
+          state,
+          usize::from(state == sequence[0]),
+          [0.1, 0.2, 0.3, 0.4].into_iter().collect(),
+        );
+      }
+      let messages = [&first, &other, &other];
+      let missing = [&[(0, 1)][..], &[], &[]];
+      let groups = counted_groups(group_specs(&messages, &missing, &[]), &sites, &sequence, alphabet);
+      let layout = Layout::new(alphabet, &covered, &sites, groups)?;
+      let result = combine_messages(&messages, alphabet, None, layout)?;
+      pretty_assert_abs_diff_eq!(result.log_lh.value(), 0.3_f64.ln(), epsilon = 1e-12);
+      let profile = result.fixed_at(0, sequence[0]).unwrap();
+      assert_eq!(profile.count, 1);
+      pretty_assert_abs_diff_eq!(profile.dis[3], 0.16 / 0.3, epsilon = 1e-12);
+    }
+    Ok(())
+  }
+
+  #[test]
+  fn layout_rejects_overcounted_candidates_and_groups() -> Result<(), Report> {
+    let alphabet = &*NUC_ALPHABET;
+    let sequence = Seq::try_from_str("AA")?;
+    let covered = count_states(alphabet, &sequence, &[(0, 1)], &[]);
+    let mut events = CandidateSiteEvents::with_capacity(1, 2);
+    for pos in 0..2 {
+      events.insert(pos, SiteSlot::State, sequence[pos]);
+    }
+    let sites = events.finish();
+    let Err(error) = Layout::new(alphabet, &covered, &sites, std::iter::empty()) else {
+      panic!("Two candidates cannot consume a single covered A");
+    };
+    assert!(error.to_string().contains("Explicit sites"));
+    let messages = [&SparseSeqDistribution::default()];
+    let missing = [&[(0, 2)][..]];
+    let sites = CandidateSiteEvents::with_capacity(1, 0).finish();
+    let groups = counted_groups(group_specs(&messages, &missing, &[]), &sites, &sequence, alphabet);
+    let layout = Layout::new(alphabet, &covered, &sites, groups)?;
+    let error = layout
+      .visit_groups(|_, _| panic!("Invalid group reached evaluation"))
+      .unwrap_err();
+    assert!(error.to_string().contains("Partial groups"));
+    Ok(())
+  }
+
+  #[test]
   fn test_counts_survive_branch_length_changes() -> Result<(), Report> {
     let tree = "((A:0.1,B:0.2)X:0.3,C:0.1)R;";
     let data = ">A\nACNNGT\n>B\nAG-NAT\n>C\nTCAGNN\n";
