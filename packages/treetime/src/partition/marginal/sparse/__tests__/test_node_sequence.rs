@@ -48,6 +48,7 @@ mod tests {
       edges,
       gtr: jc69(JC69Params::default())?,
       layout: None,
+      counts: None,
     };
     let result = ReconstructionRef::Sparse(&reconstruction).node_sequence(&graph, false, c_key);
 

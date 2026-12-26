@@ -1,10 +1,10 @@
 use crate::gtr::gtr::GTR;
 use crate::partition::marginal::sparse::edge_profiles::visit_edge_profiles;
 use crate::partition::storage::sparse::INLINE_STATES;
-use crate::partition::storage::sparse::{SparseEdgeBackward, SparseEdgeForward, SparseEdgeObs};
+use crate::partition::storage::sparse::{SparseEdgeBackward, SparseEdgeForward};
 use eyre::Report;
 use indexmap::IndexMap;
-use ndarray::{Array1, aview1};
+use ndarray::{Array1, ArrayView1, aview1};
 use smallvec::SmallVec;
 use treetime_utils::cast::ToF64Exact;
 
@@ -12,12 +12,10 @@ pub(crate) fn get_coefficients(
   gtr: &GTR,
   backward: &SparseEdgeBackward,
   forward: &SparseEdgeForward,
-  edge_obs: &SparseEdgeObs,
 ) -> Result<PartitionContribution, Report> {
-  let mut site_contributions = GroupedSiteContributions::with_capacity(
-    forward.msg_to_child.variable.len() + backward.msg_to_parent.variable.len() + forward.msg_to_child.fixed.len(),
-  );
-  visit_edge_profiles(backward, forward, edge_obs, |pair| {
+  let mut site_contributions =
+    GroupedSiteContributions::with_capacity(forward.msg_to_child.variable.len() + forward.msg_to_child.fixed.len());
+  visit_edge_profiles(backward, forward, |pair| {
     site_contributions.add(
       pair.count.to_f64_exact(),
       aview1(pair.subtree).dot(gtr.v()) * aview1(pair.outside).dot(&gtr.v_inv().t()),
@@ -33,6 +31,13 @@ pub struct PartitionContribution {
 }
 
 impl PartitionContribution {
+  pub(crate) fn sites(&self) -> impl Iterator<Item = (f64, ArrayView1<'_, f64>)> {
+    self
+      .site_contributions
+      .iter()
+      .map(|site| (site.multiplicity, site.coefficients.view()))
+  }
+
   pub(crate) fn new(site_contributions: Vec<SiteContribution>, gtr: &GTR) -> Self {
     Self {
       site_contributions,

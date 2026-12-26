@@ -150,7 +150,7 @@ mod tests {
     use std::collections::BTreeMap;
     use treetime_graph::edge::GraphEdgeKey;
     use treetime_graph::graph::Graph;
-    use treetime_graph::key_map::EdgeMap;
+    use treetime_graph::key_map::{EdgeMap, NodeMap};
     use treetime_graph::node_names::NodeNames;
     use treetime_graph::schedule::GraphSchedule;
     use treetime_io::fasta::fasta_read;
@@ -370,6 +370,13 @@ mod tests {
 
       pub(super) fn leaf_posteriors_at_n_sites(&self) -> Result<BTreeMap<String, Array1<f64>>, Report> {
         let unknown = NUC_ALPHABET.unknown();
+        let schedule = GraphSchedule::new(&self.graph)?;
+        let labels = match &self.reconstruction {
+          MarginalReconstruction::Sparse(sparse) => {
+            crate::test_utils::profile_node_sequences(&sparse.partition, &schedule, &sparse.node_states)?
+          },
+          MarginalReconstruction::Dense(_) => NodeMap::new(),
+        };
         self
           .graph
           .get_leaves()
@@ -388,18 +395,14 @@ mod tests {
                   .collect_vec()
               },
               MarginalReconstruction::Sparse(sparse) => {
-                let (parent_key, edge_key) = self
-                  .graph
-                  .node_parent(key)?
-                  .ok_or_else(|| make_report!("leaf {name} has no parent"))?;
-                let schedule = GraphSchedule::new(&self.graph)?;
-                let down = sparse.leaf_posterior(&schedule, parent_key, edge_key)?;
+                let down = sparse.posterior(&schedule, key);
                 fitch_sequence(&sparse.partition, &schedule, key)?
                   .iter()
                   .positions(|&c| c == unknown)
                   .map(|pos| -> Result<_, Report> {
                     let posterior = down
-                      .at(unknown, pos)
+                      .profile_at(pos, labels[&key][pos])
+                      .map(|row| Array1::from_vec(row.to_vec()))
                       .ok_or_else(|| make_report!("leaf {name} has no posterior at site {pos}"))?;
                     Ok((format!("{name} {pos}"), posterior))
                   })

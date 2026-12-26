@@ -263,7 +263,10 @@ fn optimize_edge(contributions: &[OptimizationContribution], edge: &EdgeOptimiza
     method,
   } = *edge;
 
-  if contributions.is_empty() && indels.count == 0 {
+  // A flat objective supplies no estimate. Brent can otherwise pick an
+  // arbitrary point in its bracket. Even zero events carry information
+  // when the Poisson rate is positive.
+  if indels.count == 0 && indels.rate == 0.0 && !contributions.iter().any(OptimizationContribution::has_sites) {
     return Ok(EdgeSolution {
       branch_length,
       convergence: Convergence::Converged,

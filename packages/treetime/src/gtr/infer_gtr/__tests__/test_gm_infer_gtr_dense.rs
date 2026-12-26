@@ -77,7 +77,7 @@ mod tests {
   #[case::tb_20("tb_20")]
   // TODO: slow dataset, disabled to keep the test run short
   // #[case::mpox_clade_ii_20("mpox_clade_ii_20")] // Slow
-  fn test_gm_infer_gtr_dense_real(#[case] case_name: &str) -> Result<(), Report> {
+  fn test_gm_infer_gtr_dense_real_with_gaps_as_unknowns(#[case] case_name: &str) -> Result<(), Report> {
     let case = &INPUTS.real[case_name];
     let expected = &OUTPUTS.real[case_name];
 
@@ -191,11 +191,21 @@ mod tests {
     let branch_lengths = nwk_parsed.branch_lengths;
 
     let graph: Graph = graph;
-    let aln: Vec<AlignmentRecord> = fasta_read_file(alignment_path, &*NUC_ALPHABET)?
+    let mut aln: Vec<AlignmentRecord> = fasta_read_file(alignment_path, &*NUC_ALPHABET)?
       .into_iter()
       .map(AlignmentRecord::from)
       .collect();
 
+    // The v0 fixtures used the no-gap alphabet. Preserve that observation
+    // model explicitly. Independent insertion origins have analytic tests
+    // in partition/marginal/__tests__/test_insertion_origins.rs.
+    for record in &mut aln {
+      for state in record.seq.as_mut_slice() {
+        if NUC_ALPHABET.is_gap(*state) {
+          *state = NUC_ALPHABET.unknown();
+        }
+      }
+    }
     let gtr = jc69(JC69Params {
       alphabet: AlphabetName::Nuc,
       ..JC69Params::default()

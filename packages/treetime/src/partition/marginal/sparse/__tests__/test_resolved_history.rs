@@ -29,11 +29,7 @@ fn fitch_distance(sparse: &SparseReconstruction, schedule: &GraphSchedule<'_>) -
     if !sparse.node_states.contains_key(key) {
       continue;
     }
-    let missing = history
-      .inheritance()
-      .sole_parent(schedule, key)?
-      .map(|(_, edge)| sparse.edges.backward[&edge].child_no_data.as_slice())
-      .unwrap_or_default();
+    let missing = &sparse.partition.obs_nodes[&key].ranges.non_char;
     let reference = crate::partition::marginal::sparse::sequences::fitch_sequence(&sparse.partition, schedule, key)?;
     let resolved = history.sequence(schedule, key, true)?;
     for (pos, (&a, &b)) in reference.iter().zip(resolved.iter()).enumerate() {
@@ -65,7 +61,7 @@ fn test_resolved_history_inherits_across_long_unobserved_edges() -> Result<(), R
     }
     if name == "A" {
       assert_eq!("NNR-N", observed.as_str());
-      assert_eq!("ACG-T", calls.as_str());
+      assert_eq!("ACG-N", calls.as_str());
     } else if !node.is_leaf() {
       assert_eq!(calls, observed);
     }
@@ -89,7 +85,7 @@ fn test_resolved_history_coverage_matches_descendant_observations() -> Result<()
         .collect(),
     };
     if let Some((_, edge)) = graph.node_parent(key)? {
-      let missing = &sparse.edges.backward[&edge].child_no_data;
+      let missing = &sparse.partition.obs_nodes[&key].ranges.non_char;
       for (pos, &has_data) in mask.iter().enumerate() {
         assert_ne!(range_contains(missing, pos), has_data);
       }
@@ -122,7 +118,7 @@ fn test_resolved_history_missing_length_does_not_increase_explicit_sites() -> Re
 }
 
 #[test]
-fn test_resolved_history_dense_oracle_with_parent_correction() -> Result<(), Report> {
+fn test_resolved_history_dense_oracle() -> Result<(), Report> {
   let tree = "((A:0.01,B:0.01)X:10,C:0.001,D:0.001,E:8)R;";
   let data = ">A\nNNRAN\n>B\nNNGAN\n>C\nNCGAN\n>D\nNCGAN\n>E\nACGAN\n";
   let model = make_nonuniform_gtr()?;
@@ -136,16 +132,9 @@ fn test_resolved_history_dense_oracle_with_parent_correction() -> Result<(), Rep
   assert_eq!(1, differences, "among {compared} comparable residues");
   let mut oracle = NodeMap::<Seq>::new();
   for &key in schedule.preorder() {
-    let mut seq = dense.partition.node_sequence(graph, &dense.node_states, true, key)?;
+    let seq = dense.partition.node_sequence(graph, &dense.node_states, true, key)?;
     if let Some((parent, edge)) = graph.node_parent(key)? {
-      let missing: &[usize] = match &parsed.names[key] {
-        "X" | "A" | "B" => &[0, 1, 4],
-        "C" | "D" => &[0, 4],
-        _ => &[4],
-      };
-      for &pos in missing {
-        seq[pos] = oracle[&parent][pos];
-      }
+      assert_eq!(seq[4].to_string(), "N");
       let expected = crate::seq::mutation::sequence_subs(&oracle[&parent], &seq, &sparse.partition.alphabet, false)?;
       assert_eq!(
         expected, sparse.edges.estimates[&edge],
@@ -201,7 +190,7 @@ fn test_resolved_history_output_modes_use_the_same_estimates() -> Result<(), Rep
         for (key, emitted, seq) in sink.items {
           assert_eq!(emitted, leaves || !graph.is_leaf(key));
           if &parsed.names[key] == "A" {
-            assert_eq!(seq.as_str(), if impute { "ACG-T" } else { "NNR-N" });
+            assert_eq!(seq.as_str(), if impute { "ACG-N" } else { "NNR-N" });
           }
         }
       }
@@ -482,6 +471,59 @@ fn test_resolved_history_split_observations_and_masked_edits() -> Result<(), Rep
           assert!(matches!(calls[1].event, MutationEvent::UnknownRun(_)));
         } else {
           assert_eq!(&["C1R", "C4T"], labels.as_slice());
+        }
+      }
+    }
+  }
+  Ok(())
+}
+
+#[test]
+fn inherited_output_follows_the_source_call_in_both_representations() -> Result<(), Report> {
+  use crate::partition::marginal::sample::SampleMode;
+  use treetime_utils::sync::random::get_random_number_generator;
+  let tree = "((A:1,B:1)X:10,C:0.001)R;";
+  let data = ">A\nANNN\n>B\nANNN\n>C\nARAN\n";
+  let model = make_nonuniform_gtr()?;
+  let parsed = nwk_read(tree.as_bytes())?;
+  let graph = &parsed.graph;
+  let key = |name| find_node_key_by_name(graph, &parsed.names, name).unwrap();
+  let root = key("R");
+  let x = key("X");
+  let tip = key("A");
+  let threshold = AmbiguityThreshold::new(0.2)?;
+  for reconstruction in [
+    MarginalReconstruction::Dense(run_dense_marginal_with_newick(tree, data, &model)?.1),
+    MarginalReconstruction::Sparse(run_sparse_marginal_with_newick(tree, data, &model)?.1),
+  ] {
+    for mode in [SampleMode::Argmax, SampleMode::Root, SampleMode::All] {
+      let sampled = reconstruction.sample_sequences(graph, mode, &mut get_random_number_generator(41))?;
+      if mode == SampleMode::All {
+        assert_eq!(&sampled[&root][1..4], &sampled[&x][1..4]);
+      }
+      for impute in [false, true] {
+        let part = AncestralPartition::Marginal {
+          reconstruction: reconstruction.clone(),
+          sampled: sampled.clone(),
+          impute,
+        };
+        let source = part.node_sequence(graph, root)?;
+        assert_eq!("N", source[3].to_string());
+        let codes = part.node_ambiguity(graph, root, threshold)?;
+        assert_eq!(mode == SampleMode::Argmax, codes.contains_key(&1));
+        assert!(!codes.contains_key(&3));
+        for node in [x, tip] {
+          let seq = part.node_sequence(graph, node)?;
+          let inherited = part.node_ambiguity(graph, node, threshold)?;
+          if node == tip && !impute {
+            assert_eq!("ANNN", seq.as_str());
+            assert!(inherited.is_empty());
+          } else {
+            assert_eq!(&source[1..4], &seq[1..4]);
+            for pos in 1..4 {
+              assert_eq!(codes.get(&pos), inherited.get(&pos));
+            }
+          }
         }
       }
     }

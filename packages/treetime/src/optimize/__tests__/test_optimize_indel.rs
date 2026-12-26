@@ -37,6 +37,58 @@ pub(super) mod tests {
   use treetime_primitives::Seq;
   use treetime_utils::cast::ToF64Exact;
 
+  #[rstest]
+  #[case::missing(">A\nAAA\n>B\nAAA\n>C\nNNN\n>D\nAAA\n", 0)]
+  #[case::inserted(">A\n---\n>B\n---\n>C\nAAA\n>D\nGGG\n", 1)]
+  fn no_substitution_sites_preserve_length_without_indels(
+    #[case] alignment: &str,
+    #[case] events: usize,
+    #[values(BranchOptMethod::Newton, BranchOptMethod::Brent)] method: BranchOptMethod,
+  ) -> Result<(), Report> {
+    use crate::optimize::likelihood::evaluate_partitions;
+    use crate::test_utils::{find_node_key_by_name, run_dense_marginal_with_newick, run_sparse_marginal_with_newick};
+
+    let tree = "((A:0.3,(B:0.25,C:0.17)BC:0.2)ABC:0.25,D:0.4)root;";
+    let parsed = nwk_read(tree.as_bytes())?;
+    let graph = &parsed.graph;
+    let child = find_node_key_by_name(graph, &parsed.names, "C").unwrap();
+    let (_, edge) = graph.node_parent(child)?.unwrap();
+    let model = jc69(JC69Params::default())?;
+    for partitions in [
+      PartitionSet::Dense(vec![run_dense_marginal_with_newick(tree, alignment, &model)?.1]),
+      PartitionSet::Sparse(vec![run_sparse_marginal_with_newick(tree, alignment, &model)?.1]),
+    ] {
+      let mut lengths = parsed.branch_lengths.clone();
+      let contributions = gather_edge_contributions(graph, &partitions)?;
+      let objective = &contributions[&edge];
+      let counts = gather_edge_indel_counts(graph, &partitions)?;
+      assert_eq!(events, counts[&edge]);
+      let indels = IndelPolicy::Exclude.edge_indels(graph, &partitions, &lengths)?;
+      let zero = ZeroLength::of_edge(objective, indels.term(edge));
+      assert_eq!(zero, ZeroLength::Admissible);
+      assert!(!is_zero_branch_optimal(objective, zero));
+      for t in [0.0, 0.17, 1.0] {
+        let metrics = evaluate_partitions(objective, t)?;
+        assert_eq!(
+          (0.0, 0.0, 0.0),
+          (metrics.log_lh.value(), metrics.derivative, metrics.second_derivative)
+        );
+      }
+      optimize_edge_lengths(graph, 3, &contributions, &indels, method, &mut lengths, &NoopCancel)?;
+      assert_eq!(lengths[&edge], parsed.branch_lengths[&edge]);
+
+      // With the Poisson term the optimum is count / rate, even with no sites.
+      let included = EdgeIndels::Included {
+        counts,
+        alignment_rates: btreemap! {1 => 5.0},
+        uncarried: std::collections::BTreeMap::new(),
+      };
+      optimize_edge_lengths(graph, 3, &contributions, &included, method, &mut lengths, &NoopCancel)?;
+      pretty_assert_abs_diff_eq!(lengths[&edge].unwrap(), events.to_f64_exact() / 5.0, epsilon = 1e-5);
+    }
+    Ok(())
+  }
+
   pub(crate) fn inject_indels_on_first_edge(
     graph: &Graph,
     reconstruction: &mut PartitionSet,

@@ -144,7 +144,7 @@ mod tests {
     };
     let (expected, initial) = rebuild(&parsed.graph)?;
     let root = parsed.graph.get_exactly_one_root()?.key();
-    helpers::check_edges(&initial, &lengths, expected)?;
+    helpers::check_edges(&parsed.graph, &initial, &lengths, expected)?;
     for node in parsed.graph.get_nodes() {
       let target = node.key();
       if target == root || parsed.graph.is_leaf(target) {
@@ -162,7 +162,7 @@ mod tests {
         let (fresh_lh, fresh) = rebuild(&graph)?;
         pretty_assert_abs_diff_eq!(expected, actual.value(), epsilon = 1e-9);
         pretty_assert_abs_diff_eq!(expected, fresh_lh, epsilon = 1e-9);
-        helpers::check_edges(&updated, &lengths, expected)?;
+        helpers::check_edges(&graph, &updated, &lengths, expected)?;
         helpers::check_posteriors(&graph, &updated, &fresh)?;
         carried = updated;
       }
@@ -182,22 +182,35 @@ mod tests {
     use treetime_primitives::AsciiChar;
     use treetime_utils::cast::ToF64Exact;
     use treetime_utils::interval::range::range_contains;
+
     use treetime_utils::pretty_assert_abs_diff_eq;
 
     pub(super) fn check_edges(
+      graph: &Graph,
       recon: &SparseReconstruction,
       lengths: &EdgeMap<f64>,
       expected: f64,
     ) -> Result<(), Report> {
-      for (key, obs) in &recon.partition.obs_edges {
+      let schedule = GraphSchedule::new(graph)?;
+      let labels = crate::test_utils::profile_node_sequences(&recon.partition, &schedule, &recon.node_states)?;
+      for (key, _) in &recon.partition.obs_edges {
         let backward = &recon.edges.backward[&key];
         let forward = &recon.edges.forward[&key];
         let transition = recon.gtr.expQt(lengths[&key]);
         let mut total = backward.msg_to_parent.log_lh.value() + forward.msg_to_child.log_lh.value();
-        visit_edge_profiles(backward, forward, obs, |pair| {
+        visit_edge_profiles(backward, forward, |pair| {
           let probability = aview1(pair.subtree).dot(&transition.dot(&aview1(pair.outside)));
           total += pair.count.to_f64_exact() * probability.ln();
         })?;
+        // Edge pairs cover inherited sites only. Check each new component
+        // independently against its equilibrium prior, without group counts.
+        let (_, child) = graph.edge_endpoints(key)?;
+        for &(start, end) in &backward.origins {
+          for pos in start..end {
+            let row = backward.msg_to_parent.profile_at(pos, labels[&child][pos]).unwrap();
+            total += aview1(row).dot(recon.gtr.pi()).ln();
+          }
+        }
         pretty_assert_abs_diff_eq!(expected, total, epsilon = 1e-9);
       }
       Ok(())
@@ -205,29 +218,16 @@ mod tests {
 
     fn posteriors(graph: &Graph, recon: &SparseReconstruction) -> Result<NodeMap<Vec<Array1<f64>>>, Report> {
       let schedule = GraphSchedule::new(graph)?;
-      let sequences = recon.fitch_sequences(graph)?;
+      let sequences = crate::test_utils::profile_node_sequences(&recon.partition, &schedule, &recon.node_states)?;
       let mut rows: NodeMap<Vec<Array1<f64>>> = NodeMap::new();
       for &key in schedule.preorder() {
         let mut sites = Vec::new();
+        let posterior = recon.posterior(&schedule, key);
         for (pos, &state) in sequences[&key].iter().enumerate() {
-          // Tips have no outside cache. At missing sites the parent posterior
-          // propagates down the edge without any observation factor.
-          if let Some(&(parent, edge)) = schedule.parents(key).first()
-            && range_contains(&recon.edges.backward[&edge].child_no_data, pos)
-            && (graph.is_leaf(key) || !recon.partition.alphabet.is_canonical(state))
-          {
-            sites.push(
-              recon
-                .gtr
-                .expQt(recon.edges.forward[&edge].branch_length)
-                .dot(&rows[&parent][pos]),
-            );
-            continue;
-          }
-          let profile = recon.node_states[&key]
-            .posterior_at(pos, state)
+          let profile = posterior
+            .profile_at(pos, state)
             .unwrap_or_else(|| panic!("Missing posterior at {key} site {pos} state {state}"));
-          sites.push(aview1(profile.dis).to_owned());
+          sites.push(aview1(profile).to_owned());
         }
         rows.insert(key, sites);
       }
@@ -242,6 +242,12 @@ mod tests {
       let fresh = posteriors(graph, b)?;
       for (key, sites) in &posteriors(graph, a)? {
         for (pos, row) in sites.iter().enumerate() {
+          // A gap has no residue posterior. A fresh Fitch run can place
+          // an equally parsimonious deletion differently at the new root.
+          let absent = |r: &SparseReconstruction| range_contains(&r.partition.obs_nodes[&key].ranges.gaps, pos);
+          if absent(a) || absent(b) {
+            continue;
+          }
           pretty_assert_abs_diff_eq!(row.view(), fresh[&key][pos].view(), epsilon = 1e-9);
         }
       }

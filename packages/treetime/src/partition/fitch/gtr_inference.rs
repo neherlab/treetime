@@ -2,12 +2,12 @@ use crate::gtr::gtr::GTR;
 use crate::gtr::infer_gtr::common::{InferGtrOptions, InferGtrResult, MutationCounts, infer_gtr_from_counts};
 use crate::partition::fitch::partition::PartitionFitch;
 use crate::progress::LogSink;
-use crate::seq::mutation::Sub;
 use eyre::Report;
 use ndarray::{Array1, Array2};
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::EdgeMap;
 use treetime_graph::schedule::GraphSchedule;
+use treetime_primitives::AsciiTable;
 use treetime_utils::cast::ToF64Exact;
 
 pub(crate) fn infer_gtr_fitch(
@@ -58,14 +58,30 @@ pub(crate) fn get_mutation_counts_fitch(
     let branch_length = branch_lengths[&edge_key];
 
     let node_composition = &partition.nodes[&target_key].seq.obs.composition;
-
+    let obs = partition.edges.get(edge_key);
+    let mut inserted = AsciiTable::<usize>::default();
+    for indel in obs
+      .into_iter()
+      .flat_map(|edge| &edge.indels)
+      .filter(|indel| !indel.is_deletion())
+    {
+      for &state in &indel.seq {
+        inserted[state] += 1;
+      }
+    }
     for (i, nuc) in alphabet.canonical().enumerate() {
-      Ti[i] += branch_length * node_composition.get(nuc).unwrap_or(0).to_f64_exact();
+      root_state[i] += inserted[nuc].to_f64_exact();
+      let inherited = node_composition
+        .get(nuc)
+        .unwrap_or(0)
+        .checked_sub(inserted[nuc])
+        .ok_or_else(|| {
+          treetime_utils::make_internal_report!("Inserted {nuc} count exceeds child composition on edge {edge_key}")
+        })?;
+      Ti[i] += branch_length * inherited.to_f64_exact();
     }
 
-    let empty: &[Sub] = &[];
-    let subs = partition.edges.get(edge_key).map_or(empty, |e| e.fitch_subs());
-    for m in subs {
+    for m in obs.into_iter().flat_map(|edge| edge.fitch_subs()) {
       m.check_canonical(alphabet)?;
       let i = alphabet.index(m.qry())?;
       let j = alphabet.index(m.reff())?;

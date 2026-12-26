@@ -7,7 +7,6 @@ use eyre::Report;
 use ndarray::prelude::*;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
-use treetime_graph::schedule::GraphSchedule;
 use treetime_graph::scope::Inheritance;
 
 pub(crate) fn count_transitions_dense(
@@ -31,7 +30,7 @@ pub(crate) fn count_transitions_dense(
       branch_length,
     );
   }
-  Ok(sums.finish(dense_root_state(inputs, graph, node_states, n_states)?))
+  Ok(sums.finish(dense_root_state(inputs, node_states, n_states)))
 }
 
 pub(crate) fn dense_mutation_stack(
@@ -45,32 +44,25 @@ pub(crate) fn dense_mutation_stack(
     &forward.msg_to_child.dis,
     &backward.msg_to_parent.dis,
     &exp_qt,
-    &backward.child_no_data,
+    &backward.excluded,
   )
 }
 
-pub(crate) fn dense_root_state(
-  inputs: &DenseInputs,
-  graph: &Graph,
-  node_states: &NodeMap<DenseNodeState>,
-  n_states: usize,
-) -> Result<Array1<f64>, Report> {
-  let schedule = GraphSchedule::new(graph)?;
+fn dense_root_state(inputs: &DenseInputs, node_states: &NodeMap<DenseNodeState>, n_states: usize) -> Array1<f64> {
   let mut root_state = Array1::zeros(n_states);
-  for root_key in inputs.inheritance.roots(&schedule) {
-    let root = &node_states[&root_key];
-    for (pos, row) in root.profile.dis.rows().into_iter().enumerate() {
-      if treetime_utils::interval::range::range_contains(&root.seq.subtree_no_data, pos) {
-        continue;
-      }
-      if !inputs.filter_uninformative_root || is_profile_informative(row, n_states) {
-        if let Some(root_idx) = most_likely_state(&row) {
+  for (_, node) in node_states {
+    for &(start, end) in &node.seq.origins {
+      for pos in start..end {
+        let row = node.profile.dis.row(pos);
+        if (!inputs.filter_uninformative_root || is_profile_informative(row, n_states))
+          && let Some(root_idx) = most_likely_state(&row)
+        {
           root_state[root_idx] += 1.0;
         }
       }
     }
   }
-  Ok(root_state)
+  root_state
 }
 
 #[derive(Clone, Debug)]

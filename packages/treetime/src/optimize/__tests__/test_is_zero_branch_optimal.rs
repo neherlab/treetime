@@ -132,6 +132,7 @@ mod tests {
   #[test]
   fn test_is_zero_branch_optimal_nonfinite_derivative_returns_false() {
     let contribution = OptimizationContribution::Dense(optimize::dense::PartitionContribution {
+      excluded: vec![],
       coefficients: array![[1.0, 0.0, 0.0, -1.0 + f64::EPSILON * 2.0]],
       rate_eigvals: array![-1e300, 0.0, 0.0, 0.0],
       certified_decay_rate: jc69(JC69Params::default()).unwrap().certified_decay_rate(),
@@ -290,6 +291,7 @@ mod tests {
       [ 0.04456328, -0.02228164, -0.02228164, 0.25],
     ];
     let contribution = OptimizationContribution::Dense(optimize::dense::PartitionContribution {
+      excluded: vec![],
       coefficients,
       rate_eigvals: array![-1.0, -0.5, -0.5, 0.0],
       certified_decay_rate: k80(K80Params::default()).unwrap().certified_decay_rate(),

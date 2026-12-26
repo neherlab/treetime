@@ -8,6 +8,10 @@ pub(crate) fn evaluate_dense_contribution(
   branch_length: f64,
   compute_derivatives: bool,
 ) -> Result<OptimizationMetrics, Report> {
-  let sites = contribution.coefficients.outer_iter().map(|row| (1.0, row));
-  evaluate_site_contributions(sites, &contribution.rate_eigvals, branch_length, compute_derivatives)
+  evaluate_site_contributions(
+    contribution.blocks(),
+    &contribution.rate_eigvals,
+    branch_length,
+    compute_derivatives,
+  )
 }

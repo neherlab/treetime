@@ -22,6 +22,22 @@ mod tests {
   static NUC_ALPHABET: LazyLock<Alphabet> = LazyLock::new(Alphabet::default);
 
   #[test]
+  fn test_fitch_insertions_count_as_origins_without_dwell_time() -> Result<(), Report> {
+    let tree = nwk_read(b"((A:0.3,(B:0.25,C:0.1)BC:0.2)ABC:0.25,D:0.4)root;".as_slice())?;
+    let alignment = fasta_read(b">A\n-\n>B\n-\n>C\nA\n>D\nG\n".as_slice(), &*NUC_ALPHABET)?
+      .into_iter()
+      .map(AlignmentRecord::from)
+      .collect();
+    let inputs = leaf_seq_inputs(&tree.graph, &tree.names, alignment);
+    let fitch = create_fitch_partition(&tree.graph, Alphabet::default(), inputs, &NoopCancel)?;
+    let counts = get_mutation_counts_fitch(&tree.graph, &fitch, &branch_lengths_or_zero(&tree.branch_lengths))?;
+    assert_eq!(counts.root_state, array![1.0, 0.0, 1.0, 0.0]);
+    assert_eq!(counts.Ti, array![0.0, 0.0, 0.4, 0.0]);
+    pretty_assert_ulps_eq!(counts.nij.sum(), 0.0);
+    Ok(())
+  }
+
+  #[test]
   fn test_get_mutation_counts_fitch() -> Result<(), Report> {
     let aln: Vec<AlignmentRecord> = fasta_read(
       indoc! {r#"
@@ -56,12 +72,10 @@ mod tests {
       counts_actual.nij,
       array![[0., 0., 0., 0.], [2., 0., 0., 1.], [3., 2., 0., 0.], [0., 1., 1., 0.]]
     );
-    assert_eq!(counts_actual.root_state, array![4.0, 3.0, 3.0, 4.0]);
-    pretty_assert_ulps_eq!(
-      array![1.98, 2.9450000000000003, 2.515, 2.540000000000001],
-      counts_actual.Ti,
-      epsilon = 1e-9
-    );
+    // The final AC starts at A. Each base contributes one origin and
+    // neither accumulates the 0.1 units of time on the edge into A.
+    assert_eq!(counts_actual.root_state, array![5.0, 4.0, 3.0, 4.0]);
+    pretty_assert_ulps_eq!(array![1.88, 2.845, 2.515, 2.54], counts_actual.Ti, epsilon = 1e-9);
 
     Ok(())
   }
@@ -106,13 +120,12 @@ mod tests {
       &NoopProgress,
     )?;
 
-    #[rustfmt::skip]
     pretty_assert_ulps_eq!(
       array![
-        [0.0,                 2.1567017680232325, 2.93298871836496,   0.18775845828035076],
-        [2.1567017680232325,  0.0,                1.3929195016896851, 1.4272381931784248 ],
-        [2.93298871836496,    1.3929195016896851, 0.0,                0.7542786200460015 ],
-        [0.18775845828035076, 1.4272381931784248, 0.7542786200460015, 0.0                ]
+        [0.0, 1.9074427583289317, 2.7747391139030033, 0.1793348776651245],
+        [1.9074427583289317, 0.0, 1.3413479544718554, 1.3901746699043647],
+        [2.7747391139030033, 1.3413479544718554, 0.0, 0.7635149989520688],
+        [0.1793348776651245, 1.3901746699043647, 0.7635149989520688, 0.0]
       ],
       &actual.W,
       epsilon = 1e-7
@@ -120,15 +133,15 @@ mod tests {
 
     pretty_assert_ulps_eq!(
       array![
-        0.14891142173559996,
-        0.24137243159539404,
-        0.312938802474481,
-        0.2967773441945249
+        0.17489749465990773,
+        0.2623474702741756,
+        0.29298593835188347,
+        0.26976909671403315
       ],
       &actual.pi,
       epsilon = 1e-7
     );
-    pretty_assert_ulps_eq!(0.953916352368934, actual.mu.value(), epsilon = 1e-7);
+    pretty_assert_ulps_eq!(1.010806997737656, actual.mu.value(), epsilon = 1e-7);
 
     Ok(())
   }

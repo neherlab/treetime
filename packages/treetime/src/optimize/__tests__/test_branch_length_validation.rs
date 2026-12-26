@@ -41,7 +41,7 @@ mod tests {
     let coefficients = array![1.0, 0.0];
     let eigvals = array![0.0, -1.0];
     let result = evaluate_site_contributions(
-      std::iter::once((1.0, coefficients.view())),
+      std::iter::once(std::iter::once((1.0, coefficients.view()))),
       &eigvals,
       branch_length,
       true,

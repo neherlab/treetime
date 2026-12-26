@@ -226,21 +226,22 @@ pub(crate) mod tests {
         )?;
         let alphabet = sparse.partition.alphabet.clone();
         let sequences = sparse.fitch_sequences(&self.case.tree.graph)?;
+        let schedule = treetime_graph::schedule::GraphSchedule::new(&self.case.tree.graph)?;
         let nodes = self
           .internal_nodes
           .iter()
           .map(|&node| {
-            let state = &sparse.node_states[&node];
+            let state = sparse.posterior(&schedule, node);
             let sequence = &sequences[&node];
             let mut posterior = Array2::zeros((CALIBRATION_LENGTH, alphabet.n_canonical()));
             for (pos, mut row) in posterior.rows_mut().into_iter().enumerate() {
-              let dis = state.posterior_at(pos, sequence[pos]).ok_or_else(|| {
+              let dis = state.profile_at(pos, sequence[pos]).ok_or_else(|| {
                 make_report!(
                   "Node {} has no posterior at position {pos}",
                   &self.case.tree.names[node]
                 )
               })?;
-              row.assign(&aview1(dis.dis));
+              row.assign(&aview1(dis));
             }
             Ok((node, posterior))
           })

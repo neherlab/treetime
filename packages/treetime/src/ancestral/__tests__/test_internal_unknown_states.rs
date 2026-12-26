@@ -24,7 +24,7 @@ mod tests {
 
   #[rstest]
   #[trace]
-  fn test_internal_nodes_without_descendant_data_take_the_states_of_v0(
+  fn test_internal_nodes_inherit_supported_states_and_keep_unknown_columns(
     #[values(Representation::Dense, Representation::Sparse)] representation: Representation,
     #[values(false, true)] impute: bool,
   ) -> Result<(), Report> {
@@ -42,25 +42,24 @@ mod tests {
       .collect();
     assert_eq!(
       btreemap! {
-        o!("R") => o!("TGTTACGT"),
-        o!("X") => o!("TGTGACGT"),
-        o!("Y") => o!("TGTTACGT"),
-        o!("Z") => o!("CGTCACGT"),
+        o!("R") => o!("TNTTACGT"),
+        o!("X") => o!("TNTGACGT"),
+        o!("Y") => o!("TNTTACGT"),
+        o!("Z") => o!("CNTCACGT"),
       },
       internal,
-      "v0 TreeAnc.infer_ancestral_sequences(marginal=True) with GTR.custom(pi=[0.1, 0.2, 0.4, 0.2, 0.1], alphabet='nuc')"
+      "the second column has no observations anywhere in the tree"
     );
     Ok(())
   }
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::equilibrium_a(array![0.4, 0.2, 0.2, 0.2], "AAAA")]
-  #[case::equilibrium_t(array![0.1, 0.2, 0.3, 0.4], "TTTT")]
+  #[case::equilibrium_a(array![0.4, 0.2, 0.2, 0.2])]
+  #[case::equilibrium_t(array![0.1, 0.2, 0.3, 0.4])]
   #[trace]
-  fn test_column_without_data_in_any_tip_takes_the_equilibrium_state(
+  fn test_column_without_data_in_any_tip_stays_unknown(
     #[case] pi: Array1<f64>,
-    #[case] expected: &str,
     #[values(Representation::Dense, Representation::Sparse)] representation: Representation,
   ) -> Result<(), Report> {
     let model = GtrModel::F81(F81Params { pi: Some(pi), ..F81Params::default() });
@@ -74,13 +73,13 @@ mod tests {
       impute,
       report_unknown,
     )?;
-    assert_eq!((expected, expected), (sequences["root"].as_str(), sequences["X"].as_str()));
+    assert_eq!(("NNNN", "NNNN"), (sequences["root"].as_str(), sequences["X"].as_str()));
     Ok(())
   }
 
   #[rstest]
   #[trace]
-  fn test_equal_equilibrium_frequencies_resolve_to_the_first_state(
+  fn test_unknown_columns_stay_unknown_under_equal_frequencies(
     #[values(Representation::Dense, Representation::Sparse)] representation: Representation,
   ) -> Result<(), Report> {
     let impute = false;
@@ -94,7 +93,7 @@ mod tests {
       report_unknown,
     )?;
     assert_eq!(
-      ("ACAAGT", "ACAAGT"),
+      ("ACNNGT", "ACNNGT"),
       (sequences["root"].as_str(), sequences["X"].as_str())
     );
     Ok(())
@@ -150,12 +149,11 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::f81(oracle_model(),                          'G')]
-  #[case::jc69(GtrModel::JC69(JC69Params::default()), 'A')]
+  #[case::f81(oracle_model())]
+  #[case::jc69(GtrModel::JC69(JC69Params::default()))]
   #[trace]
-  fn test_columns_without_data_use_equilibrium_or_the_inherited_gap(
+  fn test_columns_without_data_preserve_unknowns_or_inherit_the_gap(
     #[case] model: GtrModel,
-    #[case] equilibrium: char,
     #[values(false, true)] impute: bool,
     #[values(false, true)] report_unknown: bool,
   ) -> Result<(), Report> {
@@ -172,24 +170,21 @@ mod tests {
     };
     let dense = reconstruct_with(Representation::Dense)?;
     let sparse = reconstruct_with(Representation::Sparse)?;
-    let expected = |gap_site: char| {
-      let missing = if impute { equilibrium } else { 'N' };
-      let mixed = if impute { gap_site } else { 'N' };
-      let internal = format!("{equilibrium}--T{equilibrium}");
+    let mixed = if impute { '-' } else { 'N' };
+    let expected =
       btreemap! {
-        o!("A") => format!("ACGT{missing}--T{missing}"),
-        o!("B") => format!("ACGA{missing}--T{missing}"),
-        o!("C") => format!("TCGT{missing}-{mixed}A{missing}"),
-        o!("D") => format!("CCTC{missing}-{mixed}T{missing}"),
-        o!("E") => format!("CGCC{missing}-{mixed}T{missing}"),
-        o!("R") => format!("TCGT{internal}"),
-        o!("X") => format!("ACGT{internal}"),
-        o!("Y") => format!("TCGT{internal}"),
-        o!("Z") => format!("CCTC{internal}"),
-      }
-    };
-    assert_eq!(expected(equilibrium), dense.sequences, "a tip without data has the equilibrium posterior");
-    assert_eq!(expected('-'), sparse.sequences, "a missing sparse tip inherits its parent's gap");
+        o!("A") => o!("ACGTN--TN"),
+        o!("B") => o!("ACGAN--TN"),
+        o!("C") => format!("TCGTN-{mixed}AN"),
+        o!("D") => format!("CCTCN-{mixed}TN"),
+        o!("E") => format!("CGCCN-{mixed}TN"),
+        o!("R") => o!("TCGTN--TN"),
+        o!("X") => o!("ACGTN--TN"),
+        o!("Y") => o!("TCGTN--TN"),
+        o!("Z") => o!("CCTCN--TN"),
+      };
+    assert_eq!(expected,dense.sequences);
+    assert_eq!(expected,sparse.sequences);
     assert_eq!(dense.mutations, sparse.mutations);
     Ok(())
   }

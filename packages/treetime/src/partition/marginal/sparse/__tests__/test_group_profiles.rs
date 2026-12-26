@@ -5,7 +5,8 @@ mod tests {
   use crate::partition::history::History;
   use crate::partition::marginal::sparse::backward::leaf_message;
   use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
-  use crate::partition::marginal::sparse::message::{combine_messages, group_specs};
+  use crate::partition::marginal::sparse::message::{combine_messages, counted_groups, group_specs};
+
   use crate::partition::storage::sparse::{PartialGroup, SparseNodeObs, SparseSeqDistribution};
   use crate::seq::composition::Composition;
   use crate::seq::mutation::Sub;
@@ -18,6 +19,7 @@ mod tests {
   use ndarray::{ArrayView1, aview1};
   use proptest::prelude::{ProptestConfig, prop_assert_eq, proptest};
   use proptest::test_runner::RngSeed;
+  use std::sync::Arc;
   use treetime_graph::schedule::GraphSchedule;
   use treetime_io::nwk::nwk_read;
   use treetime_primitives::Seq;
@@ -42,32 +44,6 @@ mod tests {
   }
 
   #[test]
-  fn test_outside_profiles_cover_only_unlisted_missing_sites() {
-    use crate::partition::marginal::sparse::forward::outside_at_missing;
-    use crate::partition::storage::sparse::SparseNodeState;
-    use crate::partition::storage::var_pos_map::VarPosMap;
-
-    let state = NUC_ALPHABET.unknown();
-    let mut parent = SparseNodeState::default();
-    let mut listed = VarPosMap::default();
-    for pos in [1, 2, 3, 5] {
-      parent.profile.variable.insert(pos, state, &[0.9, 0.1]);
-    }
-    for pos in [2, 3, 7] {
-      parent.outside.variable.insert(pos, state, &[0.2, 0.8]);
-    }
-    for pos in [2, 8] {
-      listed.insert(pos, state, &[0.5, 0.5]);
-    }
-    let outside = outside_at_missing(&parent, &[(1, 5), (6, 10)], &listed);
-    assert_eq!(&[1, 3, 7], outside.variable.keys().copied().collect_vec().as_slice());
-    assert_eq!(&[0.9, 0.1], outside.variable.get(3).unwrap().dis);
-    assert_eq!(&[0.2, 0.8], outside.variable.get(7).unwrap().dis);
-    assert_eq!(1, outside.groups.len());
-    assert_eq!(&[(4, 5), (6, 7), (9, 10)], &*outside.groups[0].ranges);
-  }
-
-  #[test]
   fn test_group_profiles_share_ranges_but_keep_independent_probabilities() {
     let state = NUC_ALPHABET.unknown();
     let mut group = PartialGroup {
@@ -76,8 +52,8 @@ mod tests {
     };
     group.fixed.insert(state, 5, [0.25, 0.75].into_iter().collect());
     let groups: crate::partition::storage::sparse::PartialGroups = std::iter::once(group).collect();
-    let mapped = groups.map_dis(|p| p.iter().rev().copied().collect());
-    assert!(std::sync::Arc::ptr_eq(&groups[0].ranges, &mapped[0].ranges));
+    let mapped = groups.map_fixed(|group| group.fixed.map_dis(|p| p.iter().rev().copied().collect()));
+    assert!(Arc::ptr_eq(&groups[0].ranges, &mapped[0].ranges));
     assert_eq!(None, mapped.group_at(4));
     assert_eq!(Some(0), mapped.group_at(6));
     assert_eq!(&[0.25, 0.75], groups[0].fixed[state].dis.as_slice());
@@ -108,19 +84,44 @@ mod tests {
       message.variable.insert(pos, sequence[pos], profile);
     }
     let messages = [&message];
+    let sites = events.finish();
     let result = combine_messages(
       &Composition::with_seq(sequence.as_slice(), alphabet),
       &messages,
-      &events.finish(),
+      &sites,
       alphabet,
       None,
-      &sequence,
-      group_specs(&messages, &[&[]], None, &[]),
+      counted_groups(group_specs(&messages, &[&[]], &[]), &sites, &sequence, alphabet),
     )?;
     assert!(result.variable.contains_key(0));
     assert!(!result.variable.contains_key(1));
     assert_eq!(2, result.fixed_at(1, sequence[1]).unwrap().count);
     assert_eq!(0, result.fixed[sequence[0]].count);
+    Ok(())
+  }
+
+  #[test]
+  fn test_counts_survive_branch_length_changes() -> Result<(), Report> {
+    let tree = "((A:0.1,B:0.2)X:0.3,C:0.1)R;";
+    let data = ">A\nACNNGT\n>B\nAG-NAT\n>C\nTCAGNN\n";
+    let parsed = nwk_read(tree.as_bytes())?;
+    let (_, sparse) = run_sparse_marginal_with_newick(tree, data, &make_nonuniform_gtr()?)?;
+    let mut lengths = branch_lengths_or_zero(&parsed.branch_lengths);
+    let (sparse, _) = sparse.marginal_update(&parsed.graph, &lengths, &NoopCancel)?;
+    let original = Arc::clone(sparse.counts.as_ref().unwrap());
+    for length in lengths.values_mut() {
+      *length *= 3.0;
+    }
+    let mut fresh = sparse.clone();
+    fresh.counts = None;
+    let (updated, actual) = sparse.marginal_update(&parsed.graph, &lengths, &NoopCancel)?;
+    let (fresh, expected) = fresh.marginal_update(&parsed.graph, &lengths, &NoopCancel)?;
+    assert!(Arc::ptr_eq(&original, updated.counts.as_ref().unwrap()));
+    assert_eq!(expected, actual);
+    assert_eq!(
+      helpers::edge_pairs(&parsed.graph, &fresh, 0)?,
+      helpers::edge_pairs(&parsed.graph, &updated, 0)?
+    );
     Ok(())
   }
 
@@ -144,6 +145,7 @@ mod tests {
     let counts = sparse.transition_counts(graph, &lengths)?;
     let a = sparse.partition.root_sequence[0];
     let c = Seq::try_from_str("C")?[0];
+    let original_counts = sparse.counts.clone();
     sparse.partition.root_sequence[0] = c;
     sparse
       .partition
@@ -156,6 +158,9 @@ mod tests {
       edge.set_fitch_subs(vec![Sub::new(c, 0_usize, a)?]);
     }
     let (updated, actual) = sparse.marginal_update(graph, &lengths, &NoopCancel)?;
+    if let Some(original_counts) = original_counts {
+      assert!(!Arc::ptr_eq(&original_counts, updated.counts.as_ref().unwrap()));
+    }
     pretty_assert_abs_diff_eq!(expected, actual.value(), epsilon = 1e-10);
     let history = History::Marginal(&updated);
     for (&key, expected) in schedule.preorder().iter().zip(calls) {
@@ -251,12 +256,15 @@ mod tests {
     use crate::cancel::NoopCancel;
     use crate::partition::marginal::reconstruction::SparseReconstruction;
     use crate::partition::marginal::sparse::edge_profiles::visit_edge_profiles;
+    use crate::test_utils::profile_node_sequences;
     use crate::test_utils::{BuiltPartitions, built_partitions, make_nonuniform_gtr};
     use eyre::Report;
     use itertools::Itertools;
+    use itertools::izip;
     use std::collections::BTreeMap;
     use treetime_graph::edge::GraphEdgeKey;
     use treetime_graph::graph::Graph;
+    use treetime_graph::schedule::GraphSchedule;
     use treetime_primitives::Seq;
     use treetime_utils::interval::range::range_contains;
 
@@ -290,25 +298,28 @@ mod tests {
       sparse: &SparseReconstruction,
       source: usize,
     ) -> Result<(EdgePairs, EdgePairs), Report> {
-      let sequences = sparse.fitch_sequences(graph)?;
+      let schedule = GraphSchedule::new(graph)?;
+      let states = profile_node_sequences(&sparse.partition, &schedule, &sparse.node_states)?;
       let mut expanded = EdgePairs::new();
       let mut visited = EdgePairs::new();
       for edge in graph.get_edges() {
         let key = edge.key();
         let backward = &sparse.edges.backward[&key];
         let forward = &sparse.edges.forward[&key];
-        let parent = &sequences[&edge.source()];
-        let child = &sequences[&edge.target()];
+        let parent = &states[&edge.source()];
+        let child = &states[&edge.target()];
         let sites = expanded.entry((source, key)).or_default();
-        for (pos, (&parent_state, &child_state)) in parent.iter().zip_eq(child.iter()).enumerate() {
-          if !range_contains(&backward.child_no_data, pos) {
+        for (pos, (&parent_state, &child_state)) in izip!(parent.iter(), child.iter()).enumerate() {
+          if !range_contains(&sparse.partition.obs_nodes[&edge.source()].ranges.non_char, pos)
+            && !range_contains(&sparse.partition.obs_nodes[&edge.target()].ranges.non_char, pos)
+          {
             let outside = forward.msg_to_child.profile_at(pos, parent_state).map(bits);
             let subtree = backward.msg_to_parent.profile_at(pos, child_state).map(bits);
             *sites.entry((outside, subtree)).or_default() += 1;
           }
         }
         let pairs = visited.entry((source, key)).or_default();
-        visit_edge_profiles(backward, forward, &sparse.partition.obs_edges[&key], |pair| {
+        visit_edge_profiles(backward, forward, |pair| {
           *pairs
             .entry((Some(bits(pair.outside)), Some(bits(pair.subtree))))
             .or_default() += pair.count;

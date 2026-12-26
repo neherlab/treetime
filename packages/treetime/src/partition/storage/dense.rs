@@ -35,13 +35,9 @@ impl DenseLeafObs {
     }
   }
 
-  pub(crate) fn sequence(&self) -> &Seq {
-    &self.sequence
-  }
-
   pub(crate) fn seq_info(&self) -> DenseSeqInfo {
     DenseSeqInfo {
-      subtree_no_data: self.ranges.non_char.clone(),
+      origins: vec![],
       ranges: self.ranges.clone(),
       variable_indel: BTreeSet::new(),
       sequence: self.sequence.clone(),
@@ -51,17 +47,15 @@ impl DenseLeafObs {
 
 #[derive(Clone, Default, Debug)]
 pub struct DenseSeqInfo {
-  // A resolved gap can still have observed descendants. Keep their coverage
-  // separate from this node's sequence until the forward pass.
-  pub(crate) subtree_no_data: Vec<(usize, usize)>,
   pub(crate) ranges: ObservationRanges,
+  pub(crate) origins: Vec<(usize, usize)>,
   pub(crate) variable_indel: BTreeSet<(usize, usize)>,
   pub(crate) sequence: Seq,
 }
 
 #[derive(Clone, Default, Debug)]
 pub struct DenseEdgeBackward {
-  pub(crate) child_no_data: Vec<(usize, usize)>,
+  pub(crate) excluded: Vec<(usize, usize)>,
   pub(crate) msg_to_parent: DenseSeqDistribution,
   pub(crate) msg_from_child: DenseSeqDistribution,
 }

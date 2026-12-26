@@ -112,7 +112,7 @@ impl History<'_> {
   fn output_root(self, schedule: &GraphSchedule<'_>, root: GraphNodeKey, impute: bool) -> Seq {
     let mut sequence = self.root(root);
     if self.inheritance().children(schedule, root).next().is_none() {
-      self.finish_leaf(root, root, &mut sequence, impute);
+      self.finish_leaf(root, &mut sequence, impute);
     }
     sequence
   }
@@ -171,22 +171,21 @@ pub(crate) fn stream_preorder(
     })
     .collect_vec();
   let need_tips = include_leaves || sink.needs_unemitted(track);
-  let mut pending = NodeMap::<(Vec<Seq>, usize, GraphNodeKey)>::new();
+  let mut pending = NodeMap::<(Vec<Seq>, usize)>::new();
   for &key in schedule.preorder() {
     if !inheritance.holds(schedule, key) {
       continue;
     }
     let count = inheritance.children(schedule, key).count();
     let leaf = count == 0;
-    let (sequences, tree) = if let Some((_, parent, id)) = inheritance.parent(schedule, key) {
-      let (sources, left, tree) = pending.get_mut(parent).ok_or_else(|| {
+    let sequences = if let Some((_, parent, id)) = inheritance.parent(schedule, key) {
+      let (sources, left) = pending.get_mut(parent).ok_or_else(|| {
         OperationError::classify(make_internal_report!(
           "Missing parent {parent} while emitting node {key}"
         ))
       })?;
       *left -= 1;
       let last = *left == 0;
-      let tree = *tree;
       let mut next = Vec::with_capacity(sources.len());
       for ((source, r), result) in sources.iter_mut().zip(&reporting).zip(&mut results) {
         let edit = r.history.edge(id).map_err(OperationError::classify)?;
@@ -202,22 +201,21 @@ pub(crate) fn stream_preorder(
         super::DESCENDANT_SEQUENCES.set(super::DESCENDANT_SEQUENCES.get() + 1);
         edit.apply(&mut seq);
         if leaf {
-          r.history.finish_leaf(tree, key, &mut seq, r.impute);
+          r.history.finish_leaf(key, &mut seq, r.impute);
         }
         next.push(seq);
       }
       if last {
         pending.remove(parent);
       }
-      (next, tree)
+      next
     } else if key == root {
-      (results.iter().map(|m| m.root_sequence.clone()).collect_vec(), key)
+      results.iter().map(|m| m.root_sequence.clone()).collect_vec()
     } else {
-      let sequences = reporting
+      reporting
         .iter()
         .map(|r| r.history.output_root(schedule, key, r.impute))
-        .collect_vec();
-      (sequences, key)
+        .collect_vec()
     };
     if !leaf || need_tips {
       let assembled;
@@ -246,7 +244,7 @@ pub(crate) fn stream_preorder(
       )?;
     }
     if !leaf {
-      pending.insert(key, (sequences, count, tree));
+      pending.insert(key, (sequences, count));
     }
   }
   Ok(results)

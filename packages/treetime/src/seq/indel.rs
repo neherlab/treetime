@@ -2,10 +2,9 @@ use itertools::Itertools;
 use std::collections::BTreeSet;
 use std::fmt;
 use treetime_primitives::Seq;
-use treetime_utils::interval::range::range_contains;
 use treetime_utils::interval::range_difference::range_difference;
 use treetime_utils::interval::range_intersection::{range_intersection, range_intersection_iter};
-use treetime_utils::interval::range_union::range_union_iter;
+use treetime_utils::interval::range_union::{range_union, range_union_iter};
 
 pub(crate) fn sort_indels(indels: &mut [InDel]) {
   indels.sort_by_key(|i| i.range);
@@ -128,64 +127,52 @@ pub(crate) fn resolve_indels_forward(
   parent_sequence: &Seq,
   node_sequence: &Seq,
 ) -> (Vec<InDel>, Vec<(usize, usize)>) {
-  let breakpoints = collect_breakpoints(
-    parent_gaps
-      .iter()
-      .copied()
-      .chain(node_gaps.iter().copied())
-      .chain(node_non_char.iter().copied())
-      .chain(variable_indel.iter().copied()),
-  );
+  let gaps = resolve_gaps(variable_indel, node_gaps, node_non_char, parent_gaps);
+  let indels = indels_between(parent_gaps, &gaps, parent_sequence, node_sequence);
+  (indels, gaps)
+}
 
-  let mut new_node_gaps: Vec<(usize, usize)> = Vec::new();
-  let mut deletions: Vec<InDel> = Vec::new();
-  let mut insertions: Vec<InDel> = Vec::new();
+/// An unresolved or unobserved child inherits absence from a gapped parent.
+/// Resolve this before the sequence likelihood pass, independently of residue calls.
+pub(crate) fn resolve_gaps(
+  variable_indel: &BTreeSet<(usize, usize)>,
+  node_gaps: &[(usize, usize)],
+  node_non_char: &[(usize, usize)],
+  parent_gaps: &[(usize, usize)],
+) -> Vec<(usize, usize)> {
+  if parent_gaps.is_empty() {
+    return node_gaps.to_vec();
+  }
+  let unresolved = range_union(&[node_non_char.to_vec(), variable_indel.iter().copied().collect_vec()]);
+  let inherited = range_intersection(&[parent_gaps.to_vec(), unresolved]);
+  range_union(&[node_gaps.to_vec(), inherited])
+}
 
-  for (lo, hi) in breakpoints.iter().copied().tuple_windows() {
-    let in_parent = range_contains(parent_gaps, lo);
-    let in_node = range_contains(node_gaps, lo);
-    let in_non_char = range_contains(node_non_char, lo);
-    let in_vi = variable_indel_at(variable_indel, lo);
-
-    if in_node && !in_parent {
-      if let Some(last) = deletions.last_mut().filter(|d| d.range.1 == lo) {
-        last.range.1 = hi;
-        last.seq.extend(parent_sequence[lo..hi].iter().copied());
-      } else {
-        deletions.push(InDel {
-          range: (lo, hi),
-          seq: (&parent_sequence[lo..hi]).into(),
-          kind: InDelKind::Deletion,
-          split_from: None,
-        });
-      }
-      if let Some(last) = new_node_gaps.last_mut().filter(|l| l.1 == lo) {
-        last.1 = hi;
-      } else {
-        new_node_gaps.push((lo, hi));
-      }
-    } else if in_parent && !in_node && !in_non_char && !in_vi {
-      if let Some(last) = insertions.last_mut().filter(|i| i.range.1 == lo) {
-        last.range.1 = hi;
-        last.seq.extend(node_sequence[lo..hi].iter().copied());
-      } else {
-        insertions.push(InDel {
-          range: (lo, hi),
-          seq: (&node_sequence[lo..hi]).into(),
-          kind: InDelKind::Insertion,
-          split_from: None,
-        });
-      }
-    } else if in_parent {
-      if let Some(last) = new_node_gaps.last_mut().filter(|l| l.1 == lo) {
-        last.1 = hi;
-      } else {
-        new_node_gaps.push((lo, hi));
-      }
+pub(crate) fn indels_between(
+  parent_gaps: &[(usize, usize)],
+  gaps: &[(usize, usize)],
+  parent_sequence: &Seq,
+  sequence: &Seq,
+) -> Vec<InDel> {
+  let mut indels = Vec::new();
+  for (kind, ranges, source) in [
+    (
+      InDelKind::Deletion,
+      range_difference(gaps, parent_gaps),
+      parent_sequence,
+    ),
+    (InDelKind::Insertion, range_difference(parent_gaps, gaps), sequence),
+  ] {
+    for (start, end) in ranges {
+      indels.push(InDel {
+        range: (start, end),
+        seq: (&source[start..end]).into(),
+        kind,
+        split_from: None,
+      });
     }
   }
-
-  (deletions.into_iter().chain(insertions).collect(), new_node_gaps)
+  indels
 }
 
 #[derive(Clone, Debug, Ord, PartialOrd, Eq, PartialEq)]
@@ -237,18 +224,4 @@ pub struct SplitFrom {
 pub enum InDelKind {
   Insertion,
   Deletion,
-}
-
-fn collect_breakpoints(ranges: impl Iterator<Item = (usize, usize)>) -> Vec<usize> {
-  let mut bp: Vec<usize> = ranges.flat_map(|(lo, hi)| <[usize; 2]>::from((lo, hi))).collect();
-  bp.sort_unstable();
-  bp.dedup();
-  bp
-}
-
-fn variable_indel_at(ranges: &BTreeSet<(usize, usize)>, pos: usize) -> bool {
-  ranges
-    .range(..=(pos, usize::MAX))
-    .next_back()
-    .is_some_and(|&(_, end)| pos < end)
 }

@@ -1,13 +1,11 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::cancel::Cancel;
 use crate::gtr::gtr::GTR;
-use crate::partition::marginal::sample::{Resolve, SampleMode};
-use crate::partition::marginal::sequences::sample_internal_sequences;
-use crate::partition::marginal::shared::update::{MarginalBackward, MarginalEdges, MarginalForward, MarginalPasses};
-use crate::partition::marginal::sparse::reconstruct::{map_seq, map_seq_sampled};
-use crate::partition::marginal::sparse::sequences::fitch_sequence;
+use crate::partition::marginal::shared::update::{
+  MarginalBackward, MarginalEdges, MarginalForward, MarginalPasses, MarginalUpdate,
+};
+use crate::partition::marginal::sparse::counts::FitchCounts;
 use crate::partition::marginal::sparse::{backward, forward};
-use crate::partition::optimize::contribution::OptimizationContribution;
 use crate::partition::storage::sparse::{
   SparseEdgeBackward, SparseEdgeForward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
 };
@@ -15,6 +13,7 @@ use crate::seq::mutation::{Mutation, MutationTrack, Sub, combine_edge_mutations}
 use crate::{make_error, make_internal_report};
 use eyre::Report;
 use std::collections::BTreeSet;
+use std::sync::Arc;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
@@ -62,13 +61,6 @@ impl PartitionMarginalSparse {
     self.root_sequence.clone()
   }
 
-  pub(crate) fn root_sequence(&self, node_states: &NodeMap<SparseNodeState>, graph: &Graph) -> Result<Seq, Report> {
-    let schedule = GraphSchedule::new(graph)?;
-    let root_key = self.inheritance.root(&schedule)?;
-    let sequence = fitch_sequence(self, &schedule, root_key)?;
-    Ok(map_seq(&node_states[&root_key], &sequence, &self.alphabet))
-  }
-
   pub(crate) fn edge_effective_length(&self, graph: &Graph, edge_key: GraphEdgeKey) -> Result<usize, Report> {
     let (parent_key, child_key) = graph.edge_endpoints(edge_key)?;
     let parent_non_char = &self.obs_nodes[&parent_key].ranges.non_char;
@@ -80,21 +72,6 @@ impl PartitionMarginalSparse {
       .sum();
 
     Ok(self.length.saturating_sub(non_char_positions))
-  }
-
-  pub(crate) fn create_edge_contribution(
-    &self,
-    gtr: &GTR,
-    backward: &EdgeMap<SparseEdgeBackward>,
-    forward: &EdgeMap<SparseEdgeForward>,
-    edge_key: GraphEdgeKey,
-  ) -> Result<OptimizationContribution, Report> {
-    OptimizationContribution::from_sparse(
-      gtr,
-      &backward[&edge_key],
-      &forward[&edge_key],
-      &self.obs_edges[&edge_key],
-    )
   }
 
   pub(crate) fn edge_indel_count(&self, edge_key: GraphEdgeKey) -> usize {
@@ -148,22 +125,56 @@ impl PartitionMarginalSparse {
     ))
   }
 
-  pub(crate) fn sample_sequences(
+  pub(in crate::partition::marginal) fn update_with_counts(
     &self,
+    gtr: &GTR,
     graph: &Graph,
-    node_states: &NodeMap<SparseNodeState>,
-    sample_mode: SampleMode,
-    rng: &mut dyn rand::Rng,
-  ) -> Result<NodeMap<Seq>, Report> {
+    branch_lengths: &EdgeMap<f64>,
+    cancel: &dyn Cancel,
+    counts: &mut Option<Arc<FitchCounts>>,
+  ) -> Result<MarginalUpdate<SparseNodeState, SparseEdgeBackward, SparseEdgeForward, Vec<Sub>>, Report> {
+    let passes = SparsePasses::new(self, gtr, graph, branch_lengths, cancel, counts.take())?;
+    let MarginalBackward { node_states, backward } = backward::run(&passes)?;
+    let log_lh = self
+      .inheritance
+      .roots(&passes.schedule)
+      .map(|root| self.get_log_lh(&node_states, root))
+      .sum();
+    let forward = forward::run(&passes, node_states, &backward)?;
+    *counts = Some(passes.counts);
+    Ok(MarginalUpdate::new(log_lh, backward, forward))
+  }
+}
+
+pub(super) struct SparsePasses<'a> {
+  pub(super) partition: &'a PartitionMarginalSparse,
+  pub(super) schedule: GraphSchedule<'a>,
+  pub(super) counts: Arc<FitchCounts>,
+  pub(super) gtr: &'a GTR,
+  pub(super) branch_lengths: &'a EdgeMap<f64>,
+  pub(super) cancel: &'a dyn Cancel,
+}
+
+impl<'a> SparsePasses<'a> {
+  fn new(
+    partition: &'a PartitionMarginalSparse,
+    gtr: &'a GTR,
+    graph: &'a Graph,
+    branch_lengths: &'a EdgeMap<f64>,
+    cancel: &'a dyn Cancel,
+    previous: Option<Arc<FitchCounts>>,
+  ) -> Result<Self, Report> {
+    cancel.check()?;
     let schedule = GraphSchedule::new(graph)?;
-    sample_internal_sequences(graph, &self.inheritance, sample_mode, |key| {
-      let sequence = fitch_sequence(self, &schedule, key)?;
-      Ok(map_seq_sampled(
-        &node_states[&key],
-        &sequence,
-        &self.alphabet,
-        &mut Resolve::Sample(&mut *rng),
-      ))
+    partition.inheritance.require_one_parent(&schedule)?;
+    let counts = FitchCounts::prepare(partition, &schedule, previous, cancel)?;
+    Ok(Self {
+      partition,
+      schedule,
+      counts,
+      gtr,
+      branch_lengths,
+      cancel,
     })
   }
 }
@@ -185,7 +196,7 @@ impl MarginalPasses for PartitionMarginalSparse {
     branch_lengths: &EdgeMap<f64>,
     cancel: &dyn Cancel,
   ) -> Result<MarginalBackward<SparseNodeState, SparseEdgeBackward>, Report> {
-    backward::process_backward_indexed(self, gtr, graph, branch_lengths, cancel)
+    backward::run(&SparsePasses::new(self, gtr, graph, branch_lengths, cancel, None)?)
   }
 
   fn marginal_forward(
@@ -197,7 +208,21 @@ impl MarginalPasses for PartitionMarginalSparse {
     backward: &EdgeMap<SparseEdgeBackward>,
     cancel: &dyn Cancel,
   ) -> Result<MarginalForward<SparseNodeState, SparseEdgeForward, Vec<Sub>>, Report> {
-    forward::process_forward_indexed(self, gtr, graph, branch_lengths, node_states, backward, cancel)
+    forward::run(
+      &SparsePasses::new(self, gtr, graph, branch_lengths, cancel, None)?,
+      node_states,
+      backward,
+    )
+  }
+
+  fn marginal_update(
+    &self,
+    gtr: &GTR,
+    graph: &Graph,
+    branch_lengths: &EdgeMap<f64>,
+    cancel: &dyn Cancel,
+  ) -> Result<MarginalUpdate<Self::Node, Self::Backward, Self::Forward, Self::Estimate>, Report> {
+    self.update_with_counts(gtr, graph, branch_lengths, cancel, &mut None)
   }
 }
 

@@ -44,20 +44,8 @@ pub trait MarginalPasses {
   ) -> Result<MarginalUpdate<Self::Node, Self::Backward, Self::Forward, Self::Estimate>, Report> {
     let MarginalBackward { node_states, backward } = self.marginal_backward(gtr, graph, branch_lengths, cancel)?;
     let log_lh = self.root_log_lh(graph, &node_states)?;
-    let MarginalForward {
-      node_states,
-      forward,
-      estimates,
-    } = self.marginal_forward(gtr, graph, branch_lengths, node_states, &backward, cancel)?;
-    Ok(MarginalUpdate {
-      node_states,
-      edges: MarginalEdges {
-        backward,
-        forward,
-        estimates,
-      },
-      log_lh,
-    })
+    let forward = self.marginal_forward(gtr, graph, branch_lengths, node_states, &backward, cancel)?;
+    Ok(MarginalUpdate::new(log_lh, backward, forward))
   }
 
   fn get_log_lh(&self, node_states: &NodeMap<Self::Node>, node_key: GraphNodeKey) -> LogLh {
@@ -93,6 +81,24 @@ pub struct MarginalUpdate<Node, Backward, Forward, Estimate> {
   pub(crate) node_states: NodeMap<Node>,
   pub(crate) edges: MarginalEdges<Backward, Forward, Estimate>,
   pub(crate) log_lh: LogLh,
+}
+
+impl<Node, Backward, Forward, Estimate> MarginalUpdate<Node, Backward, Forward, Estimate> {
+  pub(crate) fn new(
+    log_lh: LogLh,
+    backward: EdgeMap<Backward>,
+    result: MarginalForward<Node, Forward, Estimate>,
+  ) -> Self {
+    Self {
+      node_states: result.node_states,
+      edges: MarginalEdges {
+        backward,
+        forward: result.forward,
+        estimates: result.estimates,
+      },
+      log_lh,
+    }
+  }
 }
 
 #[derive(Clone, Debug)]

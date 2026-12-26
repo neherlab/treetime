@@ -42,6 +42,7 @@ mod tests {
   ) {
     let coefficients = array![[0.5, 0.3, 0.1, 0.1]];
     let contribution = OptimizationContribution::Dense(optimize::dense::PartitionContribution {
+      excluded: vec![],
       coefficients,
       rate_eigvals: helpers::jc69_rate_spectrum(),
       certified_decay_rate: None,

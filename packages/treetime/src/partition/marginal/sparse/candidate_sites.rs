@@ -95,10 +95,12 @@ impl CandidateSites {
       .map(move |(index, &(pos, state))| (pos, state, &self.references[index * n..(index + 1) * n]))
   }
 
-  pub(crate) fn relabel(&mut self, label: impl Fn(usize, AsciiChar) -> AsciiChar) {
-    for (pos, state) in &mut self.sites {
-      *state = label(*pos, *state);
-    }
+  pub(super) fn in_range(&self, start: usize, end: usize) -> impl Iterator<Item = AsciiChar> + '_ {
+    let first = self.sites.partition_point(|&(pos, _)| pos < start);
+    self.sites[first..]
+      .iter()
+      .take_while(move |&&(pos, _)| pos < end)
+      .map(|&(_, state)| state)
   }
 
   pub(crate) fn fill_missing_references(&mut self, fill: impl Fn(usize, usize, AsciiChar) -> AsciiChar) {

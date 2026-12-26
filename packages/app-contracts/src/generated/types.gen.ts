@@ -4490,10 +4490,9 @@ export type TimetreeConfig = {
   /**
    * Resolve ambiguous and unknown tip states. Gaps of the input stay gaps.
    *
-   * Parsimony uses the chosen Fitch state for an ambiguous call, sparse marginal reconstruction the most likely
-   * compatible state. Where a tip has no data, both copy the state of its parent, also a gap. Dense marginal
-   * reconstruction calls the most likely state of the tip posterior at every ambiguous or unknown site, so it writes
-   * no gap there.
+   * Parsimony uses the chosen Fitch state for an ambiguous call. Marginal reconstruction uses the most likely
+   * compatible state. An unknown tip inherits its parent's call, including a gap. A column with only unknown
+   * observations stays unknown.
    */
   impute_missing_data?: boolean;
   /**
@@ -4592,9 +4591,8 @@ export type TimetreeConfig = {
    * Disable indel (insertion and deletion) contributions to branch-length optimization and branch-length
    * distributions.
    *
-   * When set, branch-length optimization uses the substitution-only likelihood, and the branch distributions of the
-   * time inference exclude the Poisson indel term. This matches standard phylogenetic tools (RAxML, IQ-TREE, PhyML,
-   * BEAST) and TreeTime 0.x. By default, indels count.
+   * This removes the Poisson indel term from branch-length optimization and time inference. In the substitution
+   * likelihood, each resolved insertion still starts an independent sequence history with equilibrium frequencies.
    */
   no_indels?: boolean;
   /**
@@ -4680,7 +4678,7 @@ export type TimetreeConfig = {
    * the most likely state. RAxML-NG uses 0.5 divided by the number of states, for example 0.125 for nucleotides.
    * The report is off when the value is not set.
    *
-   * The reconstructed FASTA writes a position with more than one reported state as the IUPAC code of these states, or `N` for all four nucleotides. Internal nodes have a report at every position, leaves only at the positions that `--impute-missing-data` imputes. The sparse representation copies the parent state at a site where every descendant tip has `N` or a gap, but the report there reads the posterior of the node. On a long branch this posterior approaches the equilibrium frequencies, so the code can exclude the copied state.
+   * The reconstructed FASTA writes a position with more than one reported state as the IUPAC code of these states, or `N` for all four nucleotides. Internal nodes have a report at every position, leaves only at the positions that `--impute-missing-data` imputes. An inherited call carries its parent's ambiguity code. Gaps and wholly unknown columns have no ambiguity report.
    */
   ambiguity_threshold?: number;
   /**
@@ -5210,9 +5208,8 @@ export type AncestralConfig = {
    * 'root': sample from the posterior at the root only, argmax elsewhere (as augur's `sample_from_profile='root'`).
    * 'all': sample from the posterior at every node.
    *
-   * The sparse representation (`--representation`) applies these rules only at sites where a node has descendants
-   * with data. At a site where no descendant has data, the node copies the state of its parent, also when that state
-   * was drawn or is a gap. The dense representation applies the rules at every site.
+   * Apply these rules at sites with descendant evidence. Elsewhere the node inherits its parent's call,
+   * including a sampled state or a gap. A column with only unknown observations stays unknown.
    *
    * Only affects marginal reconstruction (`--method-anc=marginal`). Use `--seed` for reproducible draws.
    */
@@ -5245,10 +5242,9 @@ export type AncestralConfig = {
   /**
    * Resolve ambiguous and unknown tip states. Gaps of the input stay gaps.
    *
-   * Parsimony uses the chosen Fitch state for an ambiguous call, sparse marginal reconstruction the most likely
-   * compatible state. Where a tip has no data, both copy the state of its parent, also a gap. Dense marginal
-   * reconstruction calls the most likely state of the tip posterior at every ambiguous or unknown site, so it writes
-   * no gap there.
+   * Parsimony uses the chosen Fitch state for an ambiguous call. Marginal reconstruction uses the most likely
+   * compatible state. An unknown tip inherits its parent's call, including a gap. A column with only unknown
+   * observations stays unknown.
    */
   impute_missing_data?: boolean;
   /**
@@ -5393,7 +5389,7 @@ export type AncestralConfig = {
    * the most likely state. RAxML-NG uses 0.5 divided by the number of states, for example 0.125 for nucleotides.
    * The report is off when the value is not set.
    *
-   * A sequence output writes a position with more than one reported state as the ambiguity code of these states: an IUPAC code for nucleotides, `B`, `Z`, or `J` for amino acids, otherwise `N` or `X`. Internal nodes have a report at every position, leaves only at the positions that `--impute-missing-data` imputes. Nodes whose sequence `--sample-from-profile` draws have no report. The setting applies only when a marginal reconstruction runs (`--method-anc marginal`, or the amino-acid reconstruction of `--translations`), because Fitch parsimony computes no posterior. The sparse representation copies the parent state at a site where every descendant tip has `N` or a gap, but the report there reads the posterior of the node. On a long branch this posterior approaches the equilibrium frequencies, so the code can exclude the copied state.
+   * A sequence output writes a position with more than one reported state as the ambiguity code of these states: an IUPAC code for nucleotides, `B`, `Z`, or `J` for amino acids, otherwise `N` or `X`. Internal nodes have a report at every position, leaves only at the positions that `--impute-missing-data` imputes. Nodes whose sequence `--sample-from-profile` draws have no report. The setting applies only when a marginal reconstruction runs (`--method-anc marginal`, or the amino-acid reconstruction of `--translations`), because Fitch parsimony computes no posterior. An inherited call carries its parent's ambiguity code. Gaps and wholly unknown columns have no ambiguity report.
    */
   ambiguity_threshold?: number;
   /**
@@ -5803,9 +5799,8 @@ export type OptimizeConfig = {
    * Disable indel (insertion and deletion) contributions to branch-length optimization and branch-length
    * distributions.
    *
-   * When set, branch-length optimization uses the substitution-only likelihood, and the branch distributions of the
-   * time inference exclude the Poisson indel term. This matches standard phylogenetic tools (RAxML, IQ-TREE, PhyML,
-   * BEAST) and TreeTime 0.x. By default, indels count.
+   * This removes the Poisson indel term from branch-length optimization and time inference. In the substitution
+   * likelihood, each resolved insertion still starts an independent sequence history with equilibrium frequencies.
    */
   no_indels?: boolean;
   /**

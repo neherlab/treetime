@@ -14,7 +14,7 @@ use crate::partition::storage::dense::{
   DenseSeqInfo,
 };
 use crate::partition::storage::observation_ranges::ObservationRanges;
-use crate::seq::indel::{InDel, compute_node_ranges, resolve_indels_backward, resolve_indels_forward};
+use crate::seq::indel::{InDel, compute_node_ranges, indels_between, resolve_gaps, resolve_indels_backward};
 use eyre::Report;
 use itertools::Itertools;
 use ndarray::Array2;
@@ -27,6 +27,8 @@ use treetime_graph::schedule::GraphSchedule;
 use treetime_graph::schedule_scan::{NodeEdgeMaps, PerEdge};
 use treetime_graph::scope::Inheritance;
 use treetime_primitives::LogLh;
+use treetime_utils::interval::range_difference::range_difference;
+use treetime_utils::interval::range_union::range_union;
 use treetime_utils::{make_internal_error, make_internal_report};
 
 impl<P: IndexedPartition> MarginalPasses for P {
@@ -114,48 +116,17 @@ pub(crate) fn indexed_backward(
     inheritance,
     cancel,
   };
-  let outputs = match kind {
-    IndexedKind::Dense {
-      alphabet,
-      length,
-      leaves,
-    } => schedule.scan_up(leaf_inputs(&schedule, leaves), |key, leaf, children| {
-      pass.node(
-        key,
-        leaf,
-        &children,
-        |obs| dense_leaf_backward(alphabet, obs),
-        |children| backward_internal_dense(children, length),
-      )
-    })?,
-    IndexedKind::Discrete { leaves } => schedule.scan_up(leaf_inputs(&schedule, leaves), |key, leaf, children| {
-      pass.node(
-        key,
-        leaf,
-        &children,
-        |obs| Ok(discrete_leaf_backward(obs)),
-        |children| DenseSeqInfo {
-          subtree_no_data: treetime_utils::interval::range_intersection::range_intersection_iter(
-            children.iter().map(|child| &child.seq.subtree_no_data),
-          )
-          .collect(),
-          ..DenseSeqInfo::default()
-        },
-      )
-    })?,
+  let mut history = match kind {
+    IndexedKind::Dense { leaves, length, .. } => pass.resolve_history(leaves, length)?,
+    IndexedKind::Discrete { .. } => NodeMap::new(),
   };
+  let nodes = schedule.preorder().iter().map(|&key| (key, history.remove(key)));
+  let outputs = schedule.scan_up(nodes, |key, seq, children| pass.node(key, kind, seq, &children))?;
   let NodeEdgeMaps { nodes, edges } = inheritance.split_parent_edge(&schedule, outputs.unwrap_present().into_map()?)?;
   Ok(MarginalBackward {
     node_states: nodes,
     backward: edges,
   })
-}
-
-fn leaf_inputs<'a, L>(
-  schedule: &'a GraphSchedule<'_>,
-  leaves: &'a NodeMap<L>,
-) -> impl Iterator<Item = (GraphNodeKey, Option<&'a L>)> {
-  schedule.preorder().iter().map(|&key| (key, leaves.get(key)))
 }
 
 struct IndexedBackwardPass<'a> {
@@ -168,13 +139,54 @@ struct IndexedBackwardPass<'a> {
 }
 
 impl IndexedBackwardPass<'_> {
-  fn node<L>(
+  fn resolve_history(&self, leaves: &NodeMap<DenseLeafObs>, length: usize) -> Result<NodeMap<DenseSeqInfo>, Report> {
+    let mut nodes = NodeMap::new();
+    for &key in self.schedule.postorder() {
+      self.cancel.check()?;
+      if !self.inheritance.holds(self.schedule, key) {
+        continue;
+      }
+      let children = self
+        .inheritance
+        .children(self.schedule, key)
+        .map(|(_, child, _)| &nodes[&child])
+        .collect_vec();
+      let seq = if children.is_empty() {
+        leaves
+          .get(key)
+          .ok_or_else(|| make_internal_report!("Leaf {key} has no observation"))?
+          .seq_info()
+      } else {
+        backward_internal_dense(&children, length)
+      };
+      nodes.insert(key, seq);
+    }
+    for &key in self.schedule.preorder() {
+      let Some(mut seq) = nodes.remove(key) else { continue };
+      if let Some((_, parent, _)) = self.inheritance.parent(self.schedule, key) {
+        let parent = &nodes[&parent];
+        let gaps = resolve_gaps(
+          &seq.variable_indel,
+          &seq.ranges.gaps,
+          &seq.ranges.non_char,
+          &parent.ranges.gaps,
+        );
+        seq.ranges.set_gaps(gaps);
+        seq.origins = range_difference(&parent.ranges.gaps, &seq.ranges.non_char);
+      }
+      seq.ranges.unknown = range_difference(&seq.ranges.non_char, &seq.ranges.gaps);
+      seq.variable_indel.clear();
+      nodes.insert(key, seq);
+    }
+    Ok(nodes)
+  }
+
+  fn node(
     &self,
     key: GraphNodeKey,
-    leaf: Option<&L>,
+    kind: IndexedKind<'_>,
+    seq: Option<DenseSeqInfo>,
     children: &[IndexedBackwardOutput],
-    leaf_backward: impl Fn(&L) -> Result<(DenseNodeState, DenseSeqDistribution), Report>,
-    internal_seq: impl Fn(&[&DenseNodeState]) -> DenseSeqInfo,
   ) -> Result<(IndexedBackwardOutput, IndexedBackwardOutput), Report> {
     self.cancel.check()?;
     if !self.inheritance.holds(self.schedule, key) {
@@ -187,12 +199,35 @@ impl IndexedBackwardPass<'_> {
       .map(|(_, _, child)| child.as_ref())
       .collect_vec();
     let (mut node, msg_to_parent) = if carried.is_empty() {
-      let leaf =
-        leaf.ok_or_else(|| make_internal_report!("Leaf {key} has no observation before the marginal backward pass"))?;
-      leaf_backward(leaf)?
+      match kind {
+        IndexedKind::Dense { alphabet, .. } => {
+          let seq = seq.ok_or_else(|| make_internal_report!("Missing indel history at {key}"))?;
+          let dis = alphabet.seq2prof(&seq.sequence)?;
+          (
+            DenseNodeState {
+              seq,
+              profile: DenseSeqDistribution::default(),
+            },
+            DenseSeqDistribution::new(dis, LogLh::ZERO),
+          )
+        },
+        IndexedKind::Discrete { leaves } => discrete_leaf_backward(
+          leaves
+            .get(key)
+            .ok_or_else(|| make_internal_report!("Leaf {key} has no observation"))?,
+        ),
+      }
     } else {
-      let child_nodes = carried.iter().map(|child| &child.0).collect_vec();
-      let seq = internal_seq(&child_nodes);
+      let seq = seq.unwrap_or_else(|| DenseSeqInfo {
+        ranges: ObservationRanges::new(
+          treetime_utils::interval::range_intersection::range_intersection_iter(
+            carried.iter().map(|child| &child.0.seq.ranges.non_char),
+          )
+          .collect(),
+          vec![],
+        ),
+        ..DenseSeqInfo::default()
+      });
       let child_edges = carried
         .iter()
         .map(|child| {
@@ -223,15 +258,23 @@ impl IndexedBackwardPass<'_> {
 
     let parent_message = if let Some((_, _, edge_key)) = self.inheritance.parent(self.schedule, key) {
       let branch_length = self.branch_lengths[&edge_key].max(self.min_branch_length);
+      let mut dis = self.gtr.propagate_profile(&msg_to_parent.dis, branch_length, false);
+      // Each insertion contributes its component likelihood, independent of the parent state.
+      for &(start, end) in &node.seq.origins {
+        for pos in start..end {
+          dis.row_mut(pos).fill(msg_to_parent.dis.row(pos).dot(self.gtr.pi()));
+        }
+      }
       smallvec![DenseEdgeBackward {
-        child_no_data: node.seq.subtree_no_data.clone(),
+        excluded: range_union(&[node.seq.ranges.non_char.clone(), node.seq.origins.clone()]),
         msg_from_child: DenseSeqDistribution {
-          dis: self.gtr.propagate_profile(&msg_to_parent.dis, branch_length, false),
+          dis,
           log_lh: msg_to_parent.log_lh,
         },
         msg_to_parent,
       }]
     } else {
+      node.seq.origins = range_difference(&[(0, msg_to_parent.dis.nrows())], &node.seq.ranges.non_char);
       let mut dis = &msg_to_parent.dis * self.gtr.pi();
       let root_log_norms = normalize_sites_inplace(&mut dis);
       let delta_ll = root_log_norms.iter().sum();
@@ -249,30 +292,18 @@ impl IndexedBackwardPass<'_> {
 
 type IndexedBackwardOutput = Option<Arc<(DenseNodeState, PerEdge<DenseEdgeBackward>)>>;
 
-fn dense_leaf_backward(
-  alphabet: &Alphabet,
-  obs: &DenseLeafObs,
-) -> Result<(DenseNodeState, DenseSeqDistribution), Report> {
-  let message = DenseSeqDistribution {
-    dis: alphabet.seq2prof(obs.sequence())?,
-    log_lh: LogLh::ZERO,
-  };
-  let node = DenseNodeState {
-    seq: obs.seq_info(),
-    profile: DenseSeqDistribution::default(),
-  };
-  Ok((node, message))
-}
-
 fn discrete_leaf_backward(obs: &Array2<f64>) -> (DenseNodeState, DenseSeqDistribution) {
   let profile = DenseSeqDistribution::new(obs.clone(), LogLh::ZERO);
   let node = DenseNodeState {
     seq: DenseSeqInfo {
-      subtree_no_data: if obs.ncols() > 1 && obs.iter().all(|&v| v.to_bits() == 1.0_f64.to_bits()) {
-        vec![(0, 1)]
-      } else {
-        vec![]
-      },
+      ranges: ObservationRanges::new(
+        if obs.ncols() > 1 && obs.iter().all(|&v| v.to_bits() == 1.0_f64.to_bits()) {
+          vec![(0, 1)]
+        } else {
+          vec![]
+        },
+        vec![],
+      ),
       ..DenseSeqInfo::default()
     },
     profile: profile.clone(),
@@ -280,16 +311,15 @@ fn discrete_leaf_backward(obs: &Array2<f64>) -> (DenseNodeState, DenseSeqDistrib
   (node, profile)
 }
 
-fn backward_internal_dense(children: &[&DenseNodeState], length: usize) -> DenseSeqInfo {
-  let child_non_chars = children.iter().map(|child| &child.seq.subtree_no_data).collect_vec();
-  let child_gaps = children.iter().map(|child| &child.seq.ranges.gaps).collect_vec();
+fn backward_internal_dense(children: &[&DenseSeqInfo], length: usize) -> DenseSeqInfo {
+  let child_non_chars = children.iter().map(|child| &child.ranges.non_char).collect_vec();
+  let child_gaps = children.iter().map(|child| &child.ranges.gaps).collect_vec();
   let ranges = compute_node_ranges(&child_non_chars, &child_gaps);
-  let child_unknown = children.iter().map(|child| &child.seq.ranges.unknown).collect_vec();
-  let child_variable_indels = children.iter().map(|child| &child.seq.variable_indel).collect_vec();
+  let child_unknown = children.iter().map(|child| &child.ranges.unknown).collect_vec();
+  let child_variable_indels = children.iter().map(|child| &child.variable_indel).collect_vec();
   let indels = resolve_indels_backward(&child_gaps, &child_unknown, &child_variable_indels, length);
   DenseSeqInfo {
     ranges: ObservationRanges::new(ranges.unknown, indels.resolved_gaps),
-    subtree_no_data: ranges.non_char,
     variable_indel: indels.variable_indel,
     ..DenseSeqInfo::default()
   }
@@ -391,7 +421,7 @@ pub(crate) fn indexed_forward_sequences(
       let indels = match kind {
         IndexedKind::Dense { alphabet, .. } => {
           let is_leaf = inheritance.children(&schedule, key).next().is_none();
-          forward_post_dense(is_leaf, parent, &mut node, alphabet)?
+          forward_post_dense(is_leaf, parent, &mut node, alphabet)
         },
         IndexedKind::Discrete { .. } => vec![],
       };
@@ -430,9 +460,15 @@ impl IndexedForwardPass<'_> {
         let delta_ll = normalize_inplace(&mut dis);
         let log_lh = forward_log_lh_remove_child(parent.profile.log_lh, backward.msg_from_child.log_lh);
         let log_lh = forward_log_lh_add_normalization(log_lh, delta_ll);
-        let msg_to_child = DenseSeqDistribution { dis, log_lh };
+        let mut msg_to_child = DenseSeqDistribution { dis, log_lh };
         let branch_length = self.branch_lengths[&edge_key].max(self.min_branch_length);
-        let msg_child = self.gtr.evolve(&msg_to_child.dis, branch_length, false);
+        let mut msg_child = self.gtr.evolve(&msg_to_child.dis, branch_length, false);
+        for &(start, end) in &node.seq.origins {
+          for pos in start..end {
+            msg_to_child.dis.row_mut(pos).assign(self.gtr.pi());
+            msg_child.row_mut(pos).assign(self.gtr.pi());
+          }
+        }
         let mut dis = &backward.msg_to_parent.dis * &msg_child;
         let delta_ll = normalize_inplace(&mut dis);
         node.profile = DenseSeqDistribution {
@@ -465,38 +501,18 @@ fn forward_post_dense(
   parent: Option<&DenseNodeState>,
   node: &mut DenseNodeState,
   alphabet: &Alphabet,
-) -> Result<Vec<InDel>, Report> {
-  let Some(parent) = parent else {
-    node.seq.variable_indel.clear();
-    if !is_leaf {
-      node.seq.sequence = assign_sequence(node, alphabet);
-    }
-    return Ok(vec![]);
-  };
-
+) -> Vec<InDel> {
   if !is_leaf {
-    node.seq.sequence = assign_sequence(node, alphabet);
+    node.seq.sequence = assign_sequence(node, alphabet, parent.map(|p| &p.seq.sequence));
   }
-  let variable_indel = std::mem::take(&mut node.seq.variable_indel);
-  let (indels, new_gaps) = resolve_indels_forward(
-    &variable_indel,
-    &node.seq.ranges.gaps,
-    &node.seq.subtree_no_data,
-    &parent.seq.ranges.gaps,
-    &parent.seq.sequence,
-    &node.seq.sequence,
-  );
-  node.seq.ranges.set_gaps(new_gaps);
-  node.seq.subtree_no_data = Vec::new();
-  for gap in &node.seq.ranges.gaps {
-    node.seq.sequence[gap.0..gap.1].fill(alphabet.gap());
-  }
-  if is_leaf {
-    for unknown in &node.seq.ranges.unknown {
-      node.seq.sequence[unknown.0..unknown.1].fill(alphabet.unknown());
-    }
-  }
-  Ok(indels)
+  parent.map_or_else(Vec::new, |parent| {
+    indels_between(
+      &parent.seq.ranges.gaps,
+      &node.seq.ranges.gaps,
+      &parent.seq.sequence,
+      &node.seq.sequence,
+    )
+  })
 }
 
 pub(crate) trait IndexedPartition {

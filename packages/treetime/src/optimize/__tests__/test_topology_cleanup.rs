@@ -18,7 +18,6 @@ pub(super) mod tests {
   use crate::partition::fitch::passes::create_fitch_partition;
   use crate::partition::marginal::dense::partition::PartitionMarginalDense;
   use crate::partition::marginal::reconstruction::{DenseReconstruction, SparseReconstruction};
-  use crate::partition::marginal::shared::update::MarginalEdges;
   use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
   use crate::partition::set::PartitionSet;
   use crate::partition::storage::sparse::SparseNodeObs;
@@ -689,8 +688,8 @@ pub(super) mod tests {
     }
 
     pub(crate) fn empty_sparse_recon() -> Result<SparseReconstruction, Report> {
-      Ok(SparseReconstruction {
-        partition: PartitionMarginalSparse {
+      Ok(SparseReconstruction::seeded(
+        PartitionMarginalSparse {
           alphabet: Alphabet::new(AlphabetName::Nuc)?,
           length: 100,
           total_length: 100,
@@ -699,11 +698,9 @@ pub(super) mod tests {
           obs_edges: keymap! {},
           inheritance: Inheritance::ALL,
         },
-        gtr: jc69(JC69Params::default())?,
-        node_states: keymap! {},
-        edges: MarginalEdges::default(),
-        layout: None,
-      })
+        jc69(JC69Params::default())?,
+        keymap! {},
+      ))
     }
 
     pub(crate) fn populate_test_nodes(recon: &mut SparseReconstruction, graph: &Graph) {

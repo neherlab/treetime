@@ -332,7 +332,7 @@ treetime timetree --config timetree.yaml -O results
    By default these mutations are omitted from the branch mutations of the Newick and Nexus annotations, the Auspice JSON, and the `muts` and `aa_muts` lists of augur node data. Other ambiguity codes, such as `K` or `R`, are always reported. The flag does not affect the MAT outputs, which store `N` as missing data and never contain these mutations.
 * `--impute-missing-data` — Resolve ambiguous and unknown tip states. Gaps of the input stay gaps.
 
-   Parsimony uses the chosen Fitch state for an ambiguous call, sparse marginal reconstruction the most likely compatible state. Where a tip has no data, both copy the state of its parent, also a gap. Dense marginal reconstruction calls the most likely state of the tip posterior at every ambiguous or unknown site, so it writes no gap there.
+   Parsimony uses the chosen Fitch state for an ambiguous call. Marginal reconstruction uses the most likely compatible state. An unknown tip inherits its parent's call, including a gap. A column with only unknown observations stays unknown.
 * `-O`, `--output-all <DIR>` — Folder that receives the default outputs of the command
 
    Writes the default outputs of the command as `<dir>/<command>.<ext>`. `--output-selection` restricts the outputs that the folder receives. The per-file flags (`--output-*`) override or supplement the files of the folder.
@@ -378,7 +378,7 @@ treetime timetree --config timetree.yaml -O results
 
 * `--no-indels` — Disable indel (insertion and deletion) contributions to branch-length optimization and branch-length distributions.
 
-   When set, branch-length optimization uses the substitution-only likelihood, and the branch distributions of the time inference exclude the Poisson indel term. This matches standard phylogenetic tools (RAxML, IQ-TREE, PhyML, BEAST) and TreeTime 0.x. By default, indels count.
+   This removes the Poisson indel term from branch-length optimization and time inference. In the substitution likelihood, each resolved insertion still starts an independent sequence history with equilibrium frequencies.
 * `--divergence-units <DIVERGENCE_UNITS>` — Units of the divergence values in the augur node data and Auspice outputs.
 
    `mutations-per-site` (default): branch divergence as substitutions per site. `mutations`: count of reconstructed substitutions per branch that change the state: gaps, `N`, and ambiguity codes compatible with the parent state do not count. `mutations` requires reconstructed sequences, so it does not work with input branch lengths (`--branch-length-mode=input`).
@@ -416,7 +416,7 @@ treetime timetree --config timetree.yaml -O results
 
    The value is a difference of probabilities from 0 to 1. With 0, the report names only the states that tie with the most likely state. RAxML-NG uses 0.5 divided by the number of states, for example 0.125 for nucleotides. The report is off when the value is not set.
 
-   The reconstructed FASTA writes a position with more than one reported state as the IUPAC code of these states, or `N` for all four nucleotides. Internal nodes have a report at every position, leaves only at the positions that `--impute-missing-data` imputes. The sparse representation copies the parent state at a site where every descendant tip has `N` or a gap, but the report there reads the posterior of the node. On a long branch this posterior approaches the equilibrium frequencies, so the code can exclude the copied state.
+   The reconstructed FASTA writes a position with more than one reported state as the IUPAC code of these states, or `N` for all four nucleotides. Internal nodes have a report at every position, leaves only at the positions that `--impute-missing-data` imputes. An inherited call carries its parent's ambiguity code. Gaps and wholly unknown columns have no ambiguity report.
 * `--ambiguity-outputs <AMBIGUITY_OUTPUTS>` — List of the outputs that carry the ambiguity report.
 
    Without this list, every output of the run that can carry the report carries it. Requires `--ambiguity-threshold`.
@@ -648,7 +648,7 @@ treetime ancestral -t tree.nwk -a '{path: aln.fasta.xz, annotation: genome.gff3}
 
    'argmax': most likely state at every node (deterministic, default). 'root': sample from the posterior at the root only, argmax elsewhere (as augur's `sample_from_profile='root'`). 'all': sample from the posterior at every node.
 
-   The sparse representation (`--representation`) applies these rules only at sites where a node has descendants with data. At a site where no descendant has data, the node copies the state of its parent, also when that state was drawn or is a gap. The dense representation applies the rules at every site.
+   Apply these rules at sites with descendant evidence. Elsewhere the node inherits its parent's call, including a sampled state or a gap. A column with only unknown observations stays unknown.
 
    Only affects marginal reconstruction (`--method-anc=marginal`). Use `--seed` for reproducible draws.
 
@@ -729,7 +729,7 @@ treetime ancestral -t tree.nwk -a '{path: aln.fasta.xz, annotation: genome.gff3}
 
    The value is a difference of probabilities from 0 to 1. With 0, the report names only the states that tie with the most likely state. RAxML-NG uses 0.5 divided by the number of states, for example 0.125 for nucleotides. The report is off when the value is not set.
 
-   A sequence output writes a position with more than one reported state as the ambiguity code of these states: an IUPAC code for nucleotides, `B`, `Z`, or `J` for amino acids, otherwise `N` or `X`. Internal nodes have a report at every position, leaves only at the positions that `--impute-missing-data` imputes. Nodes whose sequence `--sample-from-profile` draws have no report. The setting applies only when a marginal reconstruction runs (`--method-anc marginal`, or the amino-acid reconstruction of `--translations`), because Fitch parsimony computes no posterior. The sparse representation copies the parent state at a site where every descendant tip has `N` or a gap, but the report there reads the posterior of the node. On a long branch this posterior approaches the equilibrium frequencies, so the code can exclude the copied state.
+   A sequence output writes a position with more than one reported state as the ambiguity code of these states: an IUPAC code for nucleotides, `B`, `Z`, or `J` for amino acids, otherwise `N` or `X`. Internal nodes have a report at every position, leaves only at the positions that `--impute-missing-data` imputes. Nodes whose sequence `--sample-from-profile` draws have no report. The setting applies only when a marginal reconstruction runs (`--method-anc marginal`, or the amino-acid reconstruction of `--translations`), because Fitch parsimony computes no posterior. An inherited call carries its parent's ambiguity code. Gaps and wholly unknown columns have no ambiguity report.
 * `--ambiguity-outputs <AMBIGUITY_OUTPUTS>` — List of the outputs that carry the ambiguity report.
 
    Without this list, every output of the run that can carry the report carries it. Requires `--ambiguity-threshold`.
@@ -790,7 +790,7 @@ treetime ancestral -t tree.nwk -a '{path: aln.fasta.xz, annotation: genome.gff3}
 * `--include-leaves` — Emit reconstructed leaf (tip) sequences in addition to internal nodes
 * `--impute-missing-data` — Resolve ambiguous and unknown tip states. Gaps of the input stay gaps.
 
-   Parsimony uses the chosen Fitch state for an ambiguous call, sparse marginal reconstruction the most likely compatible state. Where a tip has no data, both copy the state of its parent, also a gap. Dense marginal reconstruction calls the most likely state of the tip posterior at every ambiguous or unknown site, so it writes no gap there.
+   Parsimony uses the chosen Fitch state for an ambiguous call. Marginal reconstruction uses the most likely compatible state. An unknown tip inherits its parent's call, including a gap. A column with only unknown observations stays unknown.
 * `--reconstruct-tip-states` — Enable both `--include-leaves` and `--impute-missing-data` to emit reconstructed tips
 * `--report-ambiguous` — Include branch mutations from or to the fully ambiguous state (`N` for nucleotides, `X` for amino acids).
 
@@ -1237,7 +1237,7 @@ treetime homoplasy -t tree.nwk -a aln.fasta.xz --drms drms.tsv --detailed --outp
 
    'argmax': most likely state at every node (deterministic, default). 'root': sample from the posterior at the root only, argmax elsewhere (as augur's `sample_from_profile='root'`). 'all': sample from the posterior at every node.
 
-   The sparse representation (`--representation`) applies these rules only at sites where a node has descendants with data. At a site where no descendant has data, the node copies the state of its parent, also when that state was drawn or is a gap. The dense representation applies the rules at every site.
+   Apply these rules at sites with descendant evidence. Elsewhere the node inherits its parent's call, including a sampled state or a gap. A column with only unknown observations stays unknown.
 
    Only affects marginal reconstruction (`--method-anc=marginal`). Use `--seed` for reproducible draws.
 
@@ -1255,7 +1255,7 @@ treetime homoplasy -t tree.nwk -a aln.fasta.xz --drms drms.tsv --detailed --outp
 
 * `--impute-missing-data` — Resolve ambiguous and unknown tip states. Gaps of the input stay gaps.
 
-   Parsimony uses the chosen Fitch state for an ambiguous call, sparse marginal reconstruction the most likely compatible state. Where a tip has no data, both copy the state of its parent, also a gap. Dense marginal reconstruction calls the most likely state of the tip posterior at every ambiguous or unknown site, so it writes no gap there.
+   Parsimony uses the chosen Fitch state for an ambiguous call. Marginal reconstruction uses the most likely compatible state. An unknown tip inherits its parent's call, including a gap. A column with only unknown observations stays unknown.
 * `--const <N>` — Number of constant sites that the alignment leaves out.
 
    Added to the alignment length to give the number of sites of the genome, which sets the number of sites without mutations and the rate of the Poisson comparison.
@@ -1608,7 +1608,7 @@ treetime optimize -t tree.nwk -a aln.fasta.xz --model hky85 --reroot min-dev --o
 
 * `--no-indels` — Disable indel (insertion and deletion) contributions to branch-length optimization and branch-length distributions.
 
-   When set, branch-length optimization uses the substitution-only likelihood, and the branch distributions of the time inference exclude the Poisson indel term. This matches standard phylogenetic tools (RAxML, IQ-TREE, PhyML, BEAST) and TreeTime 0.x. By default, indels count.
+   This removes the Poisson indel term from branch-length optimization and time inference. In the substitution likelihood, each resolved insertion still starts an independent sequence history with equilibrium frequencies.
 * `--divergence-units <DIVERGENCE_UNITS>` — Units of the divergence values in the augur node data and Auspice outputs.
 
    `mutations-per-site` (default): branch divergence as substitutions per site. `mutations`: count of reconstructed substitutions per branch that change the state: gaps, `N`, and ambiguity codes compatible with the parent state do not count. `mutations` requires reconstructed sequences, so it does not work with input branch lengths (`--branch-length-mode=input`).

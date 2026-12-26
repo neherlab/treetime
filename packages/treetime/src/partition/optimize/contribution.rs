@@ -1,7 +1,7 @@
 use crate::gtr::gtr::GTR;
 use crate::partition::optimize;
 use crate::partition::storage::dense::{DenseEdgeBackward, DenseEdgeForward};
-use crate::partition::storage::sparse::{SparseEdgeBackward, SparseEdgeForward, SparseEdgeObs};
+use crate::partition::storage::sparse::{SparseEdgeBackward, SparseEdgeForward};
 use eyre::Report;
 use itertools::Either;
 use ndarray::{Array1, ArrayView1};
@@ -12,37 +12,30 @@ pub enum OptimizationContribution {
 }
 
 impl OptimizationContribution {
-  pub(crate) fn from_dense(
-    gtr: &GTR,
-    backward: &DenseEdgeBackward,
-    forward: &DenseEdgeForward,
-  ) -> Result<Self, Report> {
-    let contribution = optimize::dense::get_coefficients(&backward.msg_to_parent, &forward.msg_to_child, gtr);
-    Ok(OptimizationContribution::Dense(contribution))
+  pub(crate) fn from_dense(gtr: &GTR, backward: &DenseEdgeBackward, forward: &DenseEdgeForward) -> Self {
+    Self::Dense(optimize::dense::PartitionContribution::from_edge(
+      gtr, backward, forward,
+    ))
   }
 
   pub(crate) fn from_sparse(
     gtr: &GTR,
     backward: &SparseEdgeBackward,
     forward: &SparseEdgeForward,
-    edge_obs: &SparseEdgeObs,
   ) -> Result<Self, Report> {
-    let contribution = optimize::sparse::get_coefficients(gtr, backward, forward, edge_obs)?;
+    let contribution = optimize::sparse::get_coefficients(gtr, backward, forward)?;
     Ok(OptimizationContribution::Sparse(contribution))
   }
 
   fn sites(&self) -> impl Iterator<Item = (f64, ArrayView1<'_, f64>)> {
     match self {
-      OptimizationContribution::Dense(contribution) => {
-        Either::Left(contribution.coefficients.outer_iter().map(|row| (1.0, row)))
-      },
-      OptimizationContribution::Sparse(contribution) => Either::Right(
-        contribution
-          .site_contributions
-          .iter()
-          .map(|sc| (sc.multiplicity, sc.coefficients.view())),
-      ),
+      OptimizationContribution::Dense(c) => Either::Left(c.sites()),
+      OptimizationContribution::Sparse(c) => Either::Right(c.sites()),
     }
+  }
+
+  pub(crate) fn has_sites(&self) -> bool {
+    self.sites().next().is_some()
   }
 
   pub(crate) fn all_sites_valid_at_zero(&self) -> bool {

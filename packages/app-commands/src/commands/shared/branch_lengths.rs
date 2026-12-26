@@ -13,9 +13,8 @@ pub struct BranchLengthArgs {
   /// Disable indel (insertion and deletion) contributions to branch-length optimization and branch-length
   /// distributions.
   ///
-  /// When set, branch-length optimization uses the substitution-only likelihood, and the branch distributions of the
-  /// time inference exclude the Poisson indel term. This matches standard phylogenetic tools (RAxML, IQ-TREE, PhyML,
-  /// BEAST) and TreeTime 0.x. By default, indels count.
+  /// This removes the Poisson indel term from branch-length optimization and time inference. In the substitution
+  /// likelihood, each resolved insertion still starts an independent sequence history with equilibrium frequencies.
   #[cfg_attr(
     feature = "clap",
     clap(long, hide_short_help = true, help_heading = "Branch lengths")

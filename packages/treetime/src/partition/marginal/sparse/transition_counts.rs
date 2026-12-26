@@ -13,6 +13,7 @@ use treetime_graph::graph::Graph;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::schedule::GraphSchedule;
 use treetime_utils::cast::ToF64Exact;
+use treetime_utils::interval::range::range_contains;
 use treetime_utils::make_internal_error;
 
 impl TransitionCounts for PartitionMarginalSparse {
@@ -35,29 +36,43 @@ impl TransitionCounts for PartitionMarginalSparse {
       let length = fix_branch_length(self.total_length, branch_lengths[&key]);
       let exp_qt = gtr.expQt(length) + SUPERTINY_NUMBER;
       let back = &backward[&key];
-      let observed = visit_edge_profiles(back, &forward[&key], &self.obs_edges[&key], |pair| {
+      let observed = visit_edge_profiles(back, &forward[&key], |pair| {
         sums.add_site(pair.count.to_f64_exact(), pair.outside, pair.subtree, &exp_qt, length);
       })?;
-      let missing: usize = back.child_no_data.iter().map(|&(start, end)| end - start).sum();
-      if observed + missing != self.length {
-        return make_internal_error!(
-          "Edge {key} covers {observed} observed and {missing} missing sites of {}",
-          self.length
-        );
+      let expected = self.edge_effective_length(graph, key)?;
+      if observed != expected {
+        return make_internal_error!("Edge {key} covers {observed} sites, expected {expected}");
       }
     }
     let schedule = GraphSchedule::new(graph)?;
     let mut root_state = Array1::zeros(n_states);
-    for root_key in self.inheritance.roots(&schedule) {
-      let root = &node_states[&root_key];
-      for (_, posterior) in &root.profile.variable {
-        add_root_profile(&mut root_state, posterior.dis, 1.0);
+    for (key, node) in node_states {
+      let origins = self
+        .inheritance
+        .parent(&schedule, key)
+        .map(|(_, _, edge)| &backward[&edge].origins);
+      if origins.is_some_and(Vec::is_empty) {
+        continue;
       }
-      for fixed in root
+      let starts_here = |pos| origins.is_none_or(|ranges| range_contains(ranges, pos));
+      for (&pos, posterior) in &node.profile.variable {
+        if starts_here(pos) {
+          add_root_profile(&mut root_state, posterior.dis, 1.0);
+        }
+      }
+      // Insertion boundaries are retained in the forward layout even when
+      // the posterior happens to equal the default profile.
+      let groups = node
+        .profile
+        .partial
+        .iter()
+        .filter(|group| starts_here(group.ranges[0].0));
+      for fixed in node
         .profile
         .fixed
         .iter()
-        .chain(root.profile.partial.iter().flat_map(|group| group.fixed.iter()))
+        .filter(|_| origins.is_none())
+        .chain(groups.flat_map(|g| g.fixed.iter()))
       {
         add_root_profile(&mut root_state, &fixed.dis, fixed.count.to_f64_exact());
       }

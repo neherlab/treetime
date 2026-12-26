@@ -483,6 +483,7 @@ pub(super) mod tests {
         [ 0.04456328, -0.02228164, -0.02228164, 0.25],
       ];
       OptimizationContribution::Dense(optimize::dense::PartitionContribution {
+        excluded: vec![],
         coefficients,
         rate_eigvals: array![-1.0, -0.5, -0.5, 0.0],
         certified_decay_rate: k80(K80Params::default()).unwrap().certified_decay_rate(),

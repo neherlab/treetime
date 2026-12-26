@@ -1,11 +1,13 @@
+use super::counts::Counts;
 use crate::alphabet::alphabet::Alphabet;
 use crate::make_internal_report;
 use crate::partition::marginal::posterior_states::most_likely_state;
 use crate::partition::marginal::shared::normalize::divide_out_value;
 use crate::partition::marginal::sparse::candidate_sites::CandidateSites;
+#[cfg(test)]
 use crate::partition::marginal::sparse::path_states::NodeSeq;
 use crate::partition::storage::sparse::{
-  FixedProfiles, INLINE_STATES, Outside, PartialGroup, PartialGroups, SiteProfile, SparseSeqDistribution,
+  FixedProfiles, INLINE_STATES, PartialGroup, PartialGroups, SiteProfile, SparseSeqDistribution,
 };
 use crate::partition::storage::var_pos_map::VarPosMap;
 use crate::seq::composition::Composition;
@@ -30,8 +32,7 @@ pub(crate) fn combine_messages(
   sites: &CandidateSites,
   alphabet: &Alphabet,
   gtr_weight: Option<&Array1<f64>>,
-  sequence: &dyn NodeSeq,
-  specs: impl IntoIterator<Item = GroupSpec>,
+  groups: impl IntoIterator<Item = Result<(GroupSpec, Counts), Report>>,
 ) -> Result<SparseSeqDistribution, Report> {
   let n_states = alphabet.n_canonical();
   let mut seq_dis = SparseSeqDistribution {
@@ -91,7 +92,8 @@ pub(crate) fn combine_messages(
   };
 
   let mut partial = Vec::new();
-  for (spec, counts) in counted_groups(specs, sites, sequence, alphabet) {
+  for group in groups {
+    let (spec, counts) = group?;
     let profiles = canonical
       .iter()
       .zip(&shared)
@@ -122,7 +124,7 @@ pub(crate) fn combine_messages(
         (dis, log_norm)
       })
       .collect_vec();
-    let keep = spec.keep
+    let keep = spec.force_keep
       || izip!(&profiles, &shared, &counts)
         .any(|((dis, _), shared, &count)| count > 0 && !is_close_profile(dis, &shared.dis));
     let mut fixed = FixedProfiles::default();
@@ -206,12 +208,13 @@ pub(crate) fn combine_messages(
   Ok(seq_dis)
 }
 
-fn counted_groups<'a>(
+#[cfg(test)]
+pub(super) fn counted_groups<'a>(
   specs: impl IntoIterator<Item = GroupSpec> + 'a,
   sites: &CandidateSites,
   sequence: &'a dyn NodeSeq,
   alphabet: &'a Alphabet,
-) -> impl Iterator<Item = (GroupSpec, SmallVec<[usize; INLINE_STATES]>)> + 'a {
+) -> impl Iterator<Item = Result<(GroupSpec, SmallVec<[usize; INLINE_STATES]>), Report>> + 'a {
   let mut specs = specs.into_iter().peekable();
   let listed = if specs.peek().is_some() {
     sites.iter().map(|(pos, _, _)| pos).collect_vec()
@@ -220,14 +223,13 @@ fn counted_groups<'a>(
   };
   specs.map(move |spec| {
     let counts = sequence.count_states(alphabet, &spec.ranges, &listed);
-    (spec, counts)
+    Ok((spec, counts))
   })
 }
 
 pub(crate) fn group_specs<'a>(
   messages: &'a [&'a SparseSeqDistribution],
   missing: &'a [&'a [(usize, usize)]],
-  preserve: Option<usize>,
   exclude: &'a [(usize, usize)],
 ) -> impl Iterator<Item = GroupSpec> + 'a {
   debug_assert_eq!(messages.len(), missing.len());
@@ -266,18 +268,17 @@ pub(crate) fn group_specs<'a>(
       if start == end || active.is_empty() || range_contains(exclude, start) {
         continue;
       }
-      let keep = preserve.is_some_and(|i| matches!(active.get(&i), Some(Factor::Group(_))));
       return Some(GroupSpec {
         ranges: vec![(start, end)],
         factors: active.iter().map(|(&i, &f)| (i, f)).collect(),
-        keep,
+        force_keep: false,
       });
     }
   });
   let mut grouped: IndexMap<_, Vec<(usize, usize)>> = IndexMap::new();
   for span in spans.by_ref() {
     let cost = span.factors.len();
-    let ranges = grouped.entry((span.factors, span.keep)).or_default();
+    let ranges = grouped.entry(span.factors).or_default();
     if ranges.is_empty() {
       factor_budget = factor_budget.saturating_sub(cost);
     }
@@ -292,7 +293,11 @@ pub(crate) fn group_specs<'a>(
   }
   grouped
     .into_iter()
-    .map(|((factors, keep), ranges)| GroupSpec { ranges, factors, keep })
+    .map(|(factors, ranges)| GroupSpec {
+      ranges,
+      factors,
+      force_keep: false,
+    })
     .chain(spans)
 }
 
@@ -300,7 +305,8 @@ pub(crate) fn group_specs<'a>(
 pub(crate) struct GroupSpec {
   pub(crate) ranges: Vec<(usize, usize)>,
   pub(crate) factors: Vec<(usize, Factor)>,
-  pub(crate) keep: bool,
+  /// Preserve this group even when its profile would fold into the default.
+  pub(crate) force_keep: bool,
 }
 
 impl GroupSpec {
@@ -322,29 +328,38 @@ pub(crate) enum Factor {
 }
 
 pub(crate) fn propagate_raw(exp_qt: &Array2<f64>, seq_dis: &SparseSeqDistribution) -> SparseSeqDistribution {
+  propagate_inherited(exp_qt, seq_dis, &[])
+}
+
+/// Forward origin rows already hold π. Copy them exactly, independently of t.
+/// The forward layout splits every group at changes of origin status.
+pub(super) fn propagate_inherited(
+  exp_qt: &Array2<f64>,
+  seq_dis: &SparseSeqDistribution,
+  origins: &[(usize, usize)],
+) -> SparseSeqDistribution {
+  let mut variable = VarPosMap::with_capacity(seq_dis.variable.len());
+  for (pos, var) in &seq_dis.variable {
+    if range_contains(origins, *pos) {
+      variable.insert(*pos, var.state, var.dis);
+    } else {
+      variable.insert_with(*pos, var.state, exp_qt.nrows(), |row| {
+        propagate_into(exp_qt, var.dis, row);
+      });
+    }
+  }
   SparseSeqDistribution {
-    variable: propagate_variables(exp_qt, &seq_dis.variable),
+    variable,
     fixed: seq_dis.fixed.map_dis(|dis| propagate_site(exp_qt, dis)),
     log_lh: seq_dis.log_lh,
-    partial: seq_dis.partial.map_dis(|dis| propagate_site(exp_qt, dis)),
+    partial: seq_dis.partial.map_fixed(|group| {
+      if range_contains(origins, group.ranges[0].0) {
+        group.fixed.clone()
+      } else {
+        group.fixed.map_dis(|dis| propagate_site(exp_qt, dis))
+      }
+    }),
   }
-}
-
-pub(super) fn propagate_outside(transition: &Array2<f64>, outside: &Outside) -> Outside {
-  Outside {
-    variable: propagate_variables(transition, &outside.variable),
-    groups: outside.groups.map_dis(|dis| propagate_site(transition, dis)),
-  }
-}
-
-fn propagate_variables(exp_qt: &Array2<f64>, variables: &VarPosMap) -> VarPosMap {
-  let mut result = VarPosMap::with_capacity(variables.len());
-  for (pos, var) in variables {
-    result.insert_with(*pos, var.state, exp_qt.nrows(), |row| {
-      propagate_into(exp_qt, var.dis, row);
-    });
-  }
-  result
 }
 
 pub(crate) fn divide_out_site(profile: &[f64], message: &[f64]) -> SiteProfile {
@@ -353,7 +368,7 @@ pub(crate) fn divide_out_site(profile: &[f64], message: &[f64]) -> SiteProfile {
     .collect()
 }
 
-fn propagate_site(exp_qt: &Array2<f64>, profile: &[f64]) -> SiteProfile {
+pub(super) fn propagate_site(exp_qt: &Array2<f64>, profile: &[f64]) -> SiteProfile {
   let mut result = smallvec![0.0; exp_qt.nrows()];
   propagate_into(exp_qt, profile, &mut result);
   result

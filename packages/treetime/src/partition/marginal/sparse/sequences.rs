@@ -1,4 +1,4 @@
-use crate::partition::history::{DeletedStates, EdgeEdits, EditPath};
+use crate::partition::history::{EdgeEdits, EditPath};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::reconstruct::mark_unknown;
 use eyre::Report;
@@ -18,14 +18,6 @@ pub(crate) fn fitch_sequence(
     sequence = mark_unknown(sequence, &partition.obs_nodes[&key], &partition.alphabet);
   }
   Ok(Arc::new(sequence))
-}
-
-pub(crate) fn fitch_states_through_deletions(
-  partition: &PartitionMarginalSparse,
-  schedule: &GraphSchedule<'_>,
-  key: GraphNodeKey,
-) -> Result<DeletedStates, Report> {
-  Ok(fitch_path(partition, schedule, key)?.replay_through_deletions(partition.root_sequence.clone()))
 }
 
 fn fitch_path<'a>(
