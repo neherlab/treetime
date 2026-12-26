@@ -2,7 +2,7 @@
 
 Proposed for `rust` at `3cba229e2`. Paths below are relative to `packages/treetime/src` unless specified.
 
-This fixes the meaning of the two interval sets every node observation carries, `gaps` and `unknown`, and gives their re-derivation after a topology change one owner. It refines step 2 of [sparse reconstruction and observation overlays](sparse-reconstruction-output.md), "Give each kind of missingness one owner", by settling the precedence question that step leaves open. It does not change the indel resolution rules themselves, which stay as recorded in [root variable indel resolution](../decisions/ancestral-root-variable-indel-resolution.md). The redundant `non_char` field is treated in [N-fitch-sparse-representation-cleanups.md](../issues/N-fitch-sparse-representation-cleanups.md).
+This fixes the meaning of the two interval sets every node observation carries, `gaps` and `unknown`, and gives their re-derivation after a topology change one owner. It refines step 2 of [sparse reconstruction and observation overlays](sparse-reconstruction-output.md), "Give each kind of missingness one owner", by settling the precedence question that step leaves open. It does not change the indel resolution rules themselves, which stay as recorded in [root variable indel resolution](../decisions/ancestral-root-variable-indel-resolution.md). [ObservationRanges](../../packages/treetime/src/partition/storage/observation_ranges.rs) caches the union of `unknown` and `gaps` as `non_char`.
 
 ## Contract
 
@@ -66,7 +66,7 @@ Two further sites derive gaps from a replayed sequence and so pick up inherited 
 ### 4. Align the sites that derive gaps from a replayed sequence
 
 - Subtract `unknown` from the gaps that `insert_new_node_obs` derives through `find_letter_ranges`, and from the gap positions of `rewritten_obs`.
-- Once exclusivity holds everywhere, decide whether `gaps` stays a stored cache of the replayed gap state or becomes derived, together with the `non_char` question in the cleanup issue.
+- Once exclusivity holds everywhere, decide whether `gaps` stays a stored cache of the replayed gap state or becomes derived.
 
 ## Open questions
 

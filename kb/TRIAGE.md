@@ -193,7 +193,7 @@ These issues give wrong results or failures under specific settings, or block ca
 
 These issues cover parity gaps, robustness, performance, tests, and tooling, and do not change results on default settings.
 
-- **[kb/issues/N-fitch-sparse-representation-cleanups.md](issues/N-fitch-sparse-representation-cleanups.md)**: remove the derived and dead fields of the Fitch and sparse node observation, and the unused edge argument of the backward helpers
+- **[kb/issues/N-sparse-composition-cache-has-no-consistency-check.md](issues/N-sparse-composition-cache-has-no-consistency-check.md)**: check the incrementally maintained node composition against the replayed sequence, once the fixtures that inject indels keep the two in step
 - **[kb/issues/M-build-native-partitioned-placement.md](issues/M-build-native-partitioned-placement.md)**: stream partitioned leaf observations into one parsimony search and reuse them for likelihood refinement
 - **[kb/issues/N-build-regraft-walk-refuses-subtrees-below-a-binary-root.md](issues/N-build-regraft-walk-refuses-subtrees-below-a-binary-root.md)**: prune subtrees whose parent is a root with two children
 - **[kb/issues/N-build-regraft-rounds-rerun-the-marginal-passes.md](issues/N-build-regraft-rounds-rerun-the-marginal-passes.md)**: update the messages on the paths of the applied moves instead of rerunning the passes
