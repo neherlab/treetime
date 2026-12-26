@@ -51,6 +51,12 @@ pub(crate) mod tests {
     )
   }
 
+  pub(crate) fn alignment_with_deletion() -> Result<Vec<AlignmentRecord>, Report> {
+    let mut records = simple_alignment()?;
+    records[0].seq[0..3].fill(NUC_ALPHABET.gap());
+    Ok(records)
+  }
+
   pub(crate) fn setup_reconstruction(
     graph: &Graph,
     names: &NodeNames,

@@ -3,7 +3,7 @@ mod tests {
   use crate::branch_lengths::branch_lengths_or_zero;
   use crate::cancel::NoopCancel;
   use crate::optimize::__tests__::test_convergence::test_convergence_support::tests::{
-    TREE_NEWICK, setup_reconstruction, simple_alignment,
+    TREE_NEWICK, alignment_with_deletion, setup_reconstruction, simple_alignment,
   };
   use crate::optimize::__tests__::test_initial_guess_mode::tests::TREE_ZERO_BL;
   use crate::optimize::__tests__::test_initial_guess_mode::tests::helpers::{
@@ -20,7 +20,7 @@ mod tests {
   use crate::optimize::partition_rates::PartitionRates;
   use crate::optimize::run_loop::{apply_initial_guess_mode, run_optimize_loop};
   use crate::progress::NoopProgress;
-  use crate::test_utils::{deletion, sparse_reconstruction_mut};
+  use crate::test_utils::deletion;
   use eyre::Report;
   use ndarray::Array1;
   use rstest::rstest;
@@ -30,37 +30,25 @@ mod tests {
 
   #[test]
   fn test_no_indels_drops_indel_contribution_from_likelihood() -> Result<(), Report> {
-    let aln = simple_alignment()?;
+    let aln = alignment_with_deletion()?;
     let nwk_parsed = nwk_read(TREE_NEWICK.as_bytes())?;
     let graph_with_names = nwk_parsed.names.clone();
     let mut graph_with = nwk_parsed.graph;
     let mut branch_lengths_with = nwk_parsed.branch_lengths;
-    let mut reconstruction_with = setup_reconstruction(&graph_with, &graph_with_names, &aln, &mut branch_lengths_with)?;
+    let reconstruction_with = setup_reconstruction(&graph_with, &graph_with_names, &aln, &mut branch_lengths_with)?;
 
     let nwk_parsed = nwk_read(TREE_NEWICK.as_bytes())?;
     let graph_without_names = nwk_parsed.names.clone();
     let mut graph_without = nwk_parsed.graph;
     let mut branch_lengths_without = nwk_parsed.branch_lengths;
-    let mut reconstruction_without =
+    let reconstruction_without =
       setup_reconstruction(&graph_without, &graph_without_names, &aln, &mut branch_lengths_without)?;
 
     let first_edge_key = graph_with.get_edges().collect::<Vec<_>>()[0].key();
     branch_lengths_with.insert(first_edge_key, Some(0.1));
-    sparse_reconstruction_mut(&mut reconstruction_with)
-      .partition
-      .obs_edges
-      .get_mut(first_edge_key)
-      .unwrap()
-      .indels = vec![deletion((0, 3), Seq::try_from_str("ACG")?)];
 
     let first_edge_key_without = graph_without.get_edges().collect::<Vec<_>>()[0].key();
     branch_lengths_without.insert(first_edge_key_without, Some(0.1));
-    sparse_reconstruction_mut(&mut reconstruction_without)
-      .partition
-      .obs_edges
-      .get_mut(first_edge_key_without)
-      .unwrap()
-      .indels = vec![deletion((0, 3), Seq::try_from_str("ACG")?)];
 
     let names_tt_4 = graph_with_names.clone();
     let result_with = run_optimize_loop(
@@ -123,21 +111,15 @@ mod tests {
 
   #[test]
   fn test_no_indels_optimizer_ignores_indel_counts() -> Result<(), Report> {
-    let aln = simple_alignment()?;
+    let aln = alignment_with_deletion()?;
     let nwk_parsed = nwk_read(TREE_NEWICK.as_bytes())?;
     let names = nwk_parsed.names.clone();
     let graph = nwk_parsed.graph;
     let mut branch_lengths = nwk_parsed.branch_lengths;
-    let mut reconstruction = setup_reconstruction(&graph, &names, &aln, &mut branch_lengths)?;
+    let reconstruction = setup_reconstruction(&graph, &names, &aln, &mut branch_lengths)?;
 
     let first_edge_key = graph.get_edges().collect::<Vec<_>>()[0].key();
     branch_lengths.insert(first_edge_key, Some(0.05));
-    sparse_reconstruction_mut(&mut reconstruction)
-      .partition
-      .obs_edges
-      .get_mut(first_edge_key)
-      .unwrap()
-      .indels = vec![deletion((0, 3), Seq::try_from_str("ACG")?)];
 
     let (reconstruction, _) =
       reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;

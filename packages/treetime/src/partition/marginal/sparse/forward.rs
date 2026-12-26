@@ -7,7 +7,6 @@ use crate::partition::marginal::sparse::message::{
   Factor, GroupSpec, combine_messages, divide_out_site, group_specs, normalize_1d_inplace, propagate_inherited,
 };
 use crate::partition::marginal::sparse::partition::SparsePasses;
-use crate::partition::marginal::sparse::path_states::Change;
 use crate::partition::marginal::sparse::reconstruct::fixed_map_changes;
 use crate::partition::storage::sparse::{
   FixedProfiles, PartialGroup, PartialGroups, SparseEdgeBackward, SparseEdgeForward, SparseNodeObs, SparseNodeState,
@@ -84,7 +83,7 @@ fn forward_node(
     (None, None) => {
       node.map_changes = fixed_map_changes(
         &node,
-        &pass.counts.states.frame(key),
+        &pass.states.node(key),
         partition,
         &partition.obs_nodes[&key].ranges.non_char,
       )?;
@@ -116,8 +115,8 @@ fn edge(
   let edge_obs = &partition.obs_edges[&edge_key];
   let parent_obs = &partition.obs_nodes[&parent_key];
 
-  let own = pass.counts.states.frame(key);
-  let changes = pass.counts.states.changes(edge_key);
+  let own = pass.states.node(key);
+  let changes = pass.states.subs(edge_key);
   let composition = pass.counts.observed(key);
   let sites = edge_sites(changes, &parent.profile, backward, &obs.ranges.non_char);
   let msg_to_child = compute_msg_to_child(pass, &sites, key, &parent.profile, backward)?;
@@ -165,7 +164,7 @@ struct SparseEdgeForwardOut {
 // Every explicit site on either side and every change of reference needs
 // one division and one product. Use the child label for both operations.
 fn edge_sites(
-  changes: &[Change],
+  changes: &[Sub],
   parent: &SparseSeqDistribution,
   backward: &SparseEdgeBackward,
   missing: &[(usize, usize)],
@@ -173,7 +172,8 @@ fn edge_sites(
   let child = &backward.msg_from_child;
   let mut events =
     CandidateSiteEvents::with_capacity(2, 2 * changes.len() + parent.variable.len() + child.variable.len());
-  for &(pos, from, to) in changes {
+  for sub in changes {
+    let (pos, from, to) = (sub.pos(), sub.reff(), sub.qry());
     if range_contains(&backward.origins, pos) || range_contains(missing, pos) {
       continue;
     }
@@ -315,7 +315,7 @@ fn resolve_indels(
 
 fn compute_ml_subs_for_nodes(
   alphabet: &Alphabet,
-  changes: &[Change],
+  changes: &[Sub],
   parent: &SparseNodeState,
   parent_obs: &SparseNodeObs,
   child: &SparseNodeState,
@@ -323,7 +323,7 @@ fn compute_ml_subs_for_nodes(
 ) -> Result<Vec<Sub>, Report> {
   let positions = changes
     .iter()
-    .map(|change| change.0)
+    .map(Sub::pos)
     .chain(parent.profile.variable.keys().copied())
     .chain(child.profile.variable.keys().copied())
     .chain(parent.map_changes.iter().chain(&child.map_changes).map(Sub::pos))
@@ -342,8 +342,8 @@ fn compute_ml_subs_for_nodes(
           .map(|var| var.state)
           .or_else(|| node.fixed_change(pos).map(Sub::reff))
       };
-      let (from, to) = if let Ok(i) = changes.binary_search_by_key(&pos, |change| change.0) {
-        (changes[i].1, changes[i].2)
+      let (from, to) = if let Ok(i) = changes.binary_search_by_key(&pos, Sub::pos) {
+        (changes[i].reff(), changes[i].qry())
       } else {
         let state = label(parent).or_else(|| label(child))?;
         (state, state)

@@ -19,7 +19,7 @@ pub(super) mod tests {
   use crate::partition::set::PartitionSet;
   use crate::pretty_assert_neg_inf;
   use crate::seq::indel::InDel;
-  use crate::test_utils::{ReconstructionMut, SingleReconstruction, deletion, sparse_reconstruction_mut};
+  use crate::test_utils::{ReconstructionMut, SingleReconstruction, deletion};
   use eyre::Report;
   use maplit::btreemap;
   use ndarray::array;
@@ -112,6 +112,12 @@ pub(super) mod tests {
       b">A\nACGTACGTACGTACGT\n>B\nACGTACGTACGTACGT\n>C\nACGTACGTACGTACGT\n>D\nACGTACGTACGTACGT\n".as_slice(),
       &alphabet,
     )
+  }
+
+  fn deletion_only_alignment() -> Result<Vec<AlignmentRecord>, Report> {
+    let mut aln: Vec<_> = identical_alignment()?.into_iter().map(AlignmentRecord::from).collect();
+    aln[0].seq[0..3].fill(Alphabet::default().gap());
+    Ok(aln)
   }
 
   pub(crate) fn setup_identical_reconstruction(
@@ -449,19 +455,13 @@ pub(super) mod tests {
     let names = nwk_parsed.names.clone();
     let graph = nwk_parsed.graph;
     let mut branch_lengths = nwk_parsed.branch_lengths;
-    let mut reconstruction = setup_identical_reconstruction(&graph, &names, &mut branch_lengths)?;
+    let aln = deletion_only_alignment()?;
+    let reconstruction = setup_reconstruction(&graph, &names, &aln, &mut branch_lengths)?;
+    let edge = graph.get_edges().find(|e| names[e.target()] == *"A").unwrap().key();
 
     for edge_ref in graph.get_edges() {
       branch_lengths.insert(edge_ref.key(), Some(0.0));
     }
-
-    let first_edge_key = graph.get_edges().collect::<Vec<_>>()[0].key();
-    sparse_reconstruction_mut(&mut reconstruction)
-      .partition
-      .obs_edges
-      .get_mut(first_edge_key)
-      .unwrap()
-      .indels = vec![deletion((0, 3), Seq::try_from_str("ACG")?)];
 
     let total_length = reconstruction.total_length();
     let indels = IndelPolicy::Include.edge_indels(&graph, &reconstruction, &branch_lengths)?;
@@ -474,7 +474,7 @@ pub(super) mod tests {
       &mut branch_lengths,
     )?;
 
-    let bl_after_guess = branch_lengths[&graph.get_edges().collect::<Vec<_>>()[0].key()].unwrap();
+    let bl_after_guess = branch_lengths[&edge].unwrap();
     assert!(
       bl_after_guess > 0.0,
       "initial_guess should bootstrap positive BL for indel-bearing edge, got {bl_after_guess}"
@@ -486,7 +486,7 @@ pub(super) mod tests {
     let indels = IndelPolicy::Include.edge_indels(&graph, &reconstruction, &branch_lengths)?;
     optimize_edge_lengths(&graph, total_length, &contributions, &indels, method, &mut branch_lengths, &NoopCancel)?;
 
-    let bl_final = branch_lengths[&graph.get_edges().collect::<Vec<_>>()[0].key()].unwrap();
+    let bl_final = branch_lengths[&edge].unwrap();
     assert!(bl_final > 0.0, "Optimized BL should be positive, got {bl_final}");
     assert!(bl_final.is_finite(), "Optimized BL should be finite, got {bl_final}");
     Ok(())
@@ -648,13 +648,11 @@ pub(super) mod tests {
     let names = nwk_parsed.names.clone();
     let graph = nwk_parsed.graph;
     let mut branch_lengths = nwk_parsed.branch_lengths;
-    let mut reconstruction = setup_identical_reconstruction(&graph, &names, &mut branch_lengths)?;
+    let aln = deletion_only_alignment()?;
+    let reconstruction = setup_reconstruction(&graph, &names, &aln, &mut branch_lengths)?;
+    let edge = graph.get_edges().find(|e| names[e.target()] == *"A").unwrap().key();
 
-    let indels = vec![deletion((0, 3), Seq::try_from_str("ACG")?)];
-    let _first_edge_key = inject_indels_on_first_edge(&graph, &mut reconstruction, &indels);
-
-    let edge_ref = &graph.get_edges().collect::<Vec<_>>()[0];
-    branch_lengths.insert(edge_ref.key(), Some(1e-15));
+    branch_lengths.insert(edge, Some(1e-15));
 
     let (reconstruction, _) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
     let total_length = reconstruction.total_length();
@@ -662,7 +660,7 @@ pub(super) mod tests {
     let indels = IndelPolicy::Include.edge_indels(&graph, &reconstruction, &branch_lengths)?;
     optimize_edge_lengths(&graph, total_length, &contributions, &indels, method, &mut branch_lengths, &NoopCancel)?;
 
-    let bl = branch_lengths[&edge_ref.key()].unwrap();
+    let bl = branch_lengths[&edge].unwrap();
 
     assert!(
       bl > 0.0,

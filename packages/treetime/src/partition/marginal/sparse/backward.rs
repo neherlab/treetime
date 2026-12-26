@@ -161,11 +161,12 @@ fn combine_child_messages(
     .map(|&(child, _, _)| pass.counts.missing(child))
     .collect_vec();
   let n_events = izip!(children, &child_messages)
-    .map(|(&(_, edge, _), message)| 2 * pass.counts.states.changes(edge).len() + message.variable.len())
+    .map(|(&(_, edge, _), message)| 2 * pass.states.subs(edge).len() + message.variable.len())
     .sum();
   let mut events = CandidateSiteEvents::with_capacity(children.len(), n_events);
   for (ci, (&(_, edge, _), message)) in izip!(children, &child_messages).enumerate() {
-    for &(pos, parent, child) in pass.counts.states.changes(edge) {
+    for sub in pass.states.subs(edge) {
+      let (pos, parent, child) = (sub.pos(), sub.reff(), sub.qry());
       if range_contains(no_data, pos) || range_contains(missing[ci], pos) {
         continue;
       }

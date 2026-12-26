@@ -5,6 +5,7 @@ use crate::partition::marginal::shared::update::{
   MarginalBackward, MarginalEdges, MarginalForward, MarginalPasses, MarginalUpdate,
 };
 use crate::partition::marginal::sparse::counts::FitchCounts;
+use crate::partition::marginal::sparse::path_states::PathStates;
 use crate::partition::marginal::sparse::{backward, forward};
 use crate::partition::storage::sparse::{
   SparseEdgeBackward, SparseEdgeForward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
@@ -150,6 +151,7 @@ pub(super) struct SparsePasses<'a> {
   pub(super) partition: &'a PartitionMarginalSparse,
   pub(super) schedule: GraphSchedule<'a>,
   pub(super) counts: Arc<FitchCounts>,
+  pub(super) states: PathStates<'a>,
   pub(super) gtr: &'a GTR,
   pub(super) branch_lengths: &'a EdgeMap<f64>,
   pub(super) cancel: &'a dyn Cancel,
@@ -167,11 +169,13 @@ impl<'a> SparsePasses<'a> {
     cancel.check()?;
     let schedule = GraphSchedule::new(graph)?;
     partition.inheritance.require_one_parent(&schedule)?;
-    let counts = FitchCounts::prepare(partition, &schedule, previous, cancel)?;
+    let states = PathStates::new(partition, &schedule)?;
+    let counts = FitchCounts::prepare(partition, &schedule, &states, previous, cancel)?;
     Ok(Self {
       partition,
       schedule,
       counts,
+      states,
       gtr,
       branch_lengths,
       cancel,

@@ -126,16 +126,14 @@ mod tests {
     let records = [
       ("A", "ACTGGTACG"),
       ("B", "ACT-GTACG"),
-      ("C", "ACT-GTACG"),
-      ("D", "ACT-GTACG"),
+      ("C", "AC--GTACG"),
+      ("D", "AC--GTACG"),
     ];
-    let mut case = SplitCase::new("((A:0.1,B:0.1)X:0.1,C:0.1,D:0.1)root;", &records)?;
+    let mut case = SplitCase::new("(((A:0.1,B:0.1)X:0.1,C:0.1)root:0.1,D:0.1)R;", &records)?;
     let parent = ins(2, 3, "T");
     let child = ins(3, 4, "G");
-    case.whole.set_pieces("root", "X", &[(0, vec![parent.clone()])]);
-    case.whole.set_pieces("X", "A", &[(0, vec![child.clone()])]);
-    case.split.set_pieces("root", "X", &[(2, vec![ins(0, 1, "T")])]);
-    case.split.set_pieces("X", "A", &[(0, vec![ins(1, 2, "G")])]);
+    assert_eq!(vec![parent.clone()], alignment_indels(&case.whole, "root", "X")?);
+    assert_eq!(vec![child.clone()], alignment_indels(&case.whole, "X", "A")?);
     for side in case.sides_mut() {
       let edge_key = find_edge_key(&side.graph, &side.names, "root", "X").expect("the tree has the edge");
       let groups = sparse_alignment_groups(side.partitions.sparse_mut())?;
@@ -327,18 +325,18 @@ mod tests {
     #[case] child: (Vec<InDel>, Vec<(usize, Vec<InDel>)>),
     #[case] expected: (Vec<InDel>, Vec<InDel>, Vec<InDel>),
   ) -> Result<(), Report> {
-    let records = [
-      ("A", "ACGTACGTA"),
-      ("B", "AGGTACGTA"),
-      ("E", "AGGTACGTA"),
-      ("C", "ACGTACGTA"),
-      ("D", "ACGTACGTA"),
-    ];
-    let mut case = SplitCase::new("((A:0.1,B:0.1,E:0.1)V:0.2,C:0.1,D:0.1)U;", &records)?;
-    case.whole.set_pieces("U", "V", &[(0, parent.0)]);
-    case.whole.set_pieces("V", "A", &[(0, child.0)]);
-    case.split.set_pieces("U", "V", &parent.1);
-    case.split.set_pieces("V", "A", &child.1);
+    let records = if parent.0[0].is_deletion() {
+      [("A","-CG-ACGTA"),("B","-GGTACGTA"),("E","-GGTACGTA"),("C","ACGTACGTA"),("D","ACGTACGTA")]
+    } else {
+      [("A","ACGTACGTA"),("B","AGG-ACGTA"),("E","AGG-ACGTA"),("C","AC--ACGTA"),("D","AC--ACGTA")]
+    };
+    let mut case = SplitCase::new("(((A:0.1,B:0.1,E:0.1)V:0.2,C:0.1)U:0.1,D:0.1)R;", &records)?;
+    for (from, to, (whole, pieces)) in [("U","V",parent),("V","A",child)] {
+      assert_eq!(alignment_indels(&case.whole, from, to)?, whole);
+      for (index, expected_piece) in pieces {
+        assert_eq!(case.split.pieces(from, to, index), expected_piece);
+      }
+    }
     for side in case.sides_mut() {
       let edge = |source, target| find_edge_key(&side.graph, &side.names, source, target).expect("the tree has the edge");
       let (parent_edge_key, child_edge_key) = (edge("U", "V"), edge("V", "A"));

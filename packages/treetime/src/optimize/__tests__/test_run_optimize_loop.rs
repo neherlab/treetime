@@ -3,7 +3,7 @@ mod tests {
   use crate::branch_lengths::branch_lengths_or_zero;
   use crate::cancel::NoopCancel;
   use crate::optimize::__tests__::test_convergence::test_convergence_support::tests::{
-    TREE_NEWICK, setup_dense_reconstruction, setup_reconstruction, simple_alignment,
+    TREE_NEWICK, alignment_with_deletion, setup_dense_reconstruction, setup_reconstruction, simple_alignment,
   };
   use crate::optimize::indel::IndelPolicy;
   use crate::optimize::loop_history::ConvergenceReason;
@@ -13,7 +13,6 @@ mod tests {
   use crate::optimize::run_loop::run_optimize_loop;
   use crate::progress::{LogLevel, NoopProgress};
   use crate::test_utils::{RecordingLog, SingleReconstruction};
-  use crate::test_utils::{deletion, sparse_reconstruction_mut};
   use eyre::Report;
   use helpers::{chain_alignment, chain_alignment_jc69_distance, manual_total_indel_log_lh};
   use pretty_assertions::assert_eq;
@@ -21,26 +20,19 @@ mod tests {
   use treetime_graph::key_map::EdgeMap;
 
   use treetime_io::nwk::nwk_read;
-  use treetime_primitives::Seq;
   use treetime_utils::pretty_assert_abs_diff_eq;
 
   #[test]
   fn test_run_optimize_loop_records_joint_likelihood_with_sparse_indels() -> Result<(), Report> {
-    let aln = simple_alignment()?;
+    let aln = alignment_with_deletion()?;
     let nwk_parsed = nwk_read(TREE_NEWICK.as_bytes())?;
     let names = nwk_parsed.names.clone();
     let mut graph = nwk_parsed.graph;
     let mut branch_lengths = nwk_parsed.branch_lengths;
-    let mut reconstruction = setup_reconstruction(&graph, &names, &aln, &mut branch_lengths)?;
+    let reconstruction = setup_reconstruction(&graph, &names, &aln, &mut branch_lengths)?;
 
     let first_edge_key = graph.get_edges().collect::<Vec<_>>()[0].key();
     branch_lengths.insert(first_edge_key, Some(0.1));
-    sparse_reconstruction_mut(&mut reconstruction)
-      .partition
-      .obs_edges
-      .get_mut(first_edge_key)
-      .unwrap()
-      .indels = vec![deletion((0, 3), Seq::try_from_str("ACG")?)];
 
     let (reconstruction, sparse_lh) =
       reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
@@ -222,20 +214,14 @@ mod tests {
 
   #[test]
   fn test_run_optimize_loop_improves_likelihood() -> Result<(), Report> {
-    let aln = simple_alignment()?;
+    let aln = alignment_with_deletion()?;
     let nwk_parsed = nwk_read(TREE_NEWICK.as_bytes())?;
     let names = nwk_parsed.names.clone();
     let mut graph = nwk_parsed.graph;
     let mut branch_lengths = nwk_parsed.branch_lengths;
-    let mut reconstruction = setup_reconstruction(&graph, &names, &aln, &mut branch_lengths)?;
+    let reconstruction = setup_reconstruction(&graph, &names, &aln, &mut branch_lengths)?;
     let first_edge_key = graph.get_edges().collect::<Vec<_>>()[0].key();
     branch_lengths.insert(first_edge_key, Some(0.1));
-    sparse_reconstruction_mut(&mut reconstruction)
-      .partition
-      .obs_edges
-      .get_mut(first_edge_key)
-      .unwrap()
-      .indels = vec![deletion((0, 3), Seq::try_from_str("ACG")?)];
 
     let (reconstruction, initial_sparse_lh) =
       reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
