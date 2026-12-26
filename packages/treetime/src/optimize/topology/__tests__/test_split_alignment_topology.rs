@@ -309,73 +309,6 @@ mod tests {
     Ok(())
   }
 
-  #[test]
-  fn test_regraft_does_not_convert_an_inherited_gap_into_an_observation() -> Result<(), Report> {
-    let records = [
-      ("S", "ANA"),
-      ("G", "A-A"),
-      ("T", "ANA"),
-      ("U", "AAA"),
-      ("V", "AAA"),
-      ("W", "AAA"),
-    ];
-    let mut case = SplitCase::new(
-      "((S:0.02,G:0.02)P:0.01,(T:0.02,U:0.02)Q:0.1,V:0.01,W:0.01)root;",
-      &records,
-    )?;
-    for side in case.sides_mut() {
-      side.regraft("S", "T")?;
-    }
-    assert_eq!(vec![del(1, 2, "A")], alignment_indels(&case.whole, "root", "G")?);
-    assert_eq!(Vec::<InDel>::new(), alignment_indels(&case.whole, "Q", "P")?);
-    assert_eq!(case.whole.snapshot()?, case.split.snapshot()?);
-    Ok(())
-  }
-
-  #[test]
-  fn test_regraft_keeps_separate_insertions_outside_the_move() -> Result<(), Report> {
-    let records = [
-      ("A", "ACG--CGTA"),
-      ("B", "ACG--CGTA"),
-      ("C", "ACG--CGTA"),
-      ("D", "ACG--CGTA"),
-      ("E", "ACGTACGTA"),
-      ("F", "ACG--CGTA"),
-    ];
-    let mut case = SplitCase::new("((A:0.1,B:0.1)X:0.1,(C:0.1,D:0.1,E:0.1)Q:0.1,F:0.1)root;", &records)?;
-    assert_eq!(vec![ins(3, 5, "TA")], alignment_indels(&case.whole, "Q", "E")?);
-    let separate = vec![ins(3, 4, "T"), ins(4, 5, "A")];
-    for side in case.sides_mut() {
-      side.store_composed("Q", "E", &separate)?;
-      side.regraft("B", "C")?;
-    }
-    assert_eq!(separate, alignment_indels(&case.whole, "Q", "E")?);
-    assert_eq!(case.whole.snapshot()?, case.split.snapshot()?);
-    Ok(())
-  }
-
-  #[test]
-  fn test_regraft_of_a_codon_split_alignment_keeps_the_events_of_the_unsplit_alignment() -> Result<(), Report> {
-    let records = [
-      ("A", "-CGTACGTA"),
-      ("B", "ACGTACGTA"),
-      ("C", "ACGTACGTA"),
-      ("D", "ACGTACGTA"),
-      ("E", "-CGTACG-A"),
-    ];
-    let mut case = SplitCase::new("((A:0.1,B:0.1)X:0.1,(C:0.1,D:0.1)Y:0.1,E:0.1)root;", &records)?;
-    let deletions_on_e = vec![del(0, 1, "A"), del(7, 8, "T")];
-    assert_eq!(deletions_on_e, alignment_indels(&case.split, "root", "E")?);
-    case.split.store_composed("root", "E", &deletions_on_e)?;
-    for side in case.sides_mut() {
-      side.regraft("B", "C")?;
-    }
-
-    assert_eq!(case.whole.snapshot()?, case.split.snapshot()?);
-    assert_eq!(deletions_on_e, alignment_indels(&case.whole, "root", "E")?);
-    Ok(())
-  }
-
   #[rustfmt::skip]
   #[rstest]
   #[case::deletions_adjacent_only_in_a_partition(
@@ -441,17 +374,12 @@ mod tests {
     use crate::cancel::NoopCancel;
     use crate::gtr::get_gtr::{GtrModel, JC69Params};
     use crate::optimize::gather::gather_edge_indel_counts;
-    use crate::optimize::topology::regraft::regraft_in_partitions;
     use crate::partition::assembly::AlignmentGroup;
     use crate::partition::create::Representation;
     use crate::partition::marginal::reconstruction::SparseReconstruction;
-    use crate::partition::marginal::sparse::alignment_indels::{
-      assembled_edge_indels, sparse_alignment_groups, store_edge_indels,
-    };
-    use crate::partition::marginal::sparse::attach::AttachLengths;
+    use crate::partition::marginal::sparse::alignment_indels::{assembled_edge_indels, sparse_alignment_groups};
     use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
     use crate::partition::marginal::sparse::reconstruct::parsimony_seq;
-    use crate::partition::marginal::sparse::walk::Regraft;
     use crate::partition::set::PartitionSet;
     use crate::partition::storage::sparse::SparseNodeObs;
     use crate::seq::alignment::SequenceSource;
@@ -544,41 +472,6 @@ mod tests {
             .indels
             .clone_from(indels);
         }
-      }
-
-      pub(super) fn store_composed(&mut self, source: &str, target: &str, indels: &[InDel]) -> Result<(), Report> {
-        let edge_key = find_edge_key(&self.graph, &self.names, source, target).expect("the tree has the edge");
-        let group = only_group(self.sparse_ref())?;
-        store_edge_indels(&group, self.sparse(), edge_key, indels)
-      }
-
-      pub(super) fn regraft(&mut self, subtree: &str, target: &str) -> Result<(), Report> {
-        let edge_into = |name: &str| {
-          find_edge_key(&self.graph, &self.names, &self.parent_name(name), name).expect("the tree has the edge")
-        };
-        let (pruned, target) = (edge_into(subtree), edge_into(target));
-        let mut lengths = branch_lengths_or_zero(&self.branch_lengths);
-        let regraft = Regraft {
-          edge: target,
-          radius: 1,
-          lengths: AttachLengths {
-            to_parent: lengths[&target] / 2.0,
-            to_child: lengths[&target] / 2.0,
-            to_subtree: lengths[&pruned],
-          },
-          log_lh: 0.0,
-        };
-        let groups = sparse_alignment_groups(self.partitions.sparse_mut())?;
-        regraft_in_partitions(
-          &mut self.graph,
-          self.partitions.sparse_mut(),
-          &groups,
-          &mut lengths,
-          pruned,
-          &regraft,
-        )?;
-        self.branch_lengths = lengths.iter().map(|(edge, &length)| (edge, Some(length))).collect();
-        self.finish()
       }
 
       pub(super) fn pieces(&self, source: &str, target: &str, partition: usize) -> Vec<InDel> {

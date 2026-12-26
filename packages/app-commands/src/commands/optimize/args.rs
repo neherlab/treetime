@@ -28,7 +28,6 @@ use crate::commands::shared::tree_input::{SegmentArgs, TreeArgs, TreeDialectArgs
 #[cfg(feature = "clap")]
 use crate::commands::shared::value_names::value_name_from_hint;
 use crate::commands::shared::zero_based::ZeroBasedArgs;
-use crate::config::requirements::Requirement;
 use app_output::command_outputs::CommandKind;
 use app_output::output_conditions::OutputSettings;
 use app_output::output_plan::OutputSelection;
@@ -40,9 +39,7 @@ use schemars::JsonSchema;
 use smart_default::SmartDefault;
 use std::path::PathBuf;
 use treetime::gtr::get_gtr::GtrModel;
-use treetime::optimize::params::{
-  BranchOptMethod, InitialGuessMode, OptimizeLoopSettings, RegraftSettings, TopologyOps,
-};
+use treetime::optimize::params::{BranchOptMethod, InitialGuessMode, OptimizeLoopSettings, TopologyOps};
 use treetime::reroot::params::RerootMethod;
 use treetime::seq::mutation::PositionBase;
 use treetime_io::nwk::NewickDialect;
@@ -120,8 +117,6 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
       no_collapse_short_branches,
       no_merge_shared_mutations,
       no_hoist_reversions,
-      regraft_radius,
-      regraft_slack,
       gap_fill_args: GapFillArgs { gap_fill },
       seed_args: SeedArgs { seed },
       jobs_args: _,
@@ -144,19 +139,7 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
     let ModelArgs { model, model_params } = model_args;
     let model = resolve_model(model, &model_params)?;
     let site_model = site_model(&site_model_args)?;
-    check_applies(
-      "regraft_slack",
-      regraft_slack.is_some(),
-      "regraft_radius",
-      regraft_radius.is_some(),
-      || o!("requires --regraft-radius"),
-    )?;
-    check_sparse_only_settings(
-      dense,
-      no_merge_shared_mutations,
-      no_hoist_reversions,
-      regraft_radius.is_some(),
-    )?;
+    check_sparse_only_settings(dense, no_merge_shared_mutations, no_hoist_reversions)?;
     Ok(Self {
       tree_input,
       newick_dialect: newick_dialect.dialect(),
@@ -193,11 +176,6 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
           collapse_short_branches: !no_collapse_short_branches,
           merge_siblings: !no_merge_shared_mutations,
           flip_parent_child: !no_hoist_reversions,
-          regraft: regraft_radius.map(|max_radius| RegraftSettings {
-            max_radius,
-            slack: regraft_slack,
-            ..RegraftSettings::default()
-          }),
         },
         partition_rates: resolve_partition_rates(partition_rates),
       },
@@ -207,11 +185,6 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
     })
   }
 }
-
-pub const REGRAFT_REQUIREMENTS: &[Requirement] = &[Requirement {
-  setting: "regraft_slack",
-  requires: "regraft_radius",
-}];
 
 #[deny(unused_variables)]
 fn optimize_outputs(
@@ -281,13 +254,11 @@ fn check_sparse_only_settings(
   dense: Option<bool>,
   no_merge_shared_mutations: bool,
   no_hoist_reversions: bool,
-  regraft: bool,
 ) -> Result<(), Report> {
   let sparse = dense != Some(true);
   for (setting, given) in [
     ("no_merge_shared_mutations", no_merge_shared_mutations),
     ("no_hoist_reversions", no_hoist_reversions),
-    ("regraft_radius", regraft),
   ] {
     check_applies(setting, given, "representation", sparse, || {
       o!("applies only to the sparse representation, but --representation is dense")
@@ -395,8 +366,6 @@ pub struct TreetimeOptimizeArgsRaw {
   pub rooting: RootingArgs,
 
   /// Maximum number of iterations of the inference loop
-  ///
-  /// With `--regraft-radius`, the limit applies to the regraft phase and to the final phase separately.
   #[cfg_attr(
     feature = "clap",
     clap(long, value_name = "N", default_value_t = OptimizeLoopSettings::default().max_iter, help_heading = "Branch lengths")
@@ -470,40 +439,6 @@ pub struct TreetimeOptimizeArgsRaw {
   )]
   pub no_hoist_reversions: bool,
 
-  /// Search up to this many steps from each subtree for a better placement (sparse representation only).
-  ///
-  /// This enables two phases, each with its own `--max-iter` limit. A radius of 0 enables both phases
-  /// without moving subtrees. Omit the option to run the ordinary optimization loop.
-  /// Topology edits are disabled on graphs of several segment trees.
-  ///
-  /// The first phase scores placements by sequence likelihood alone. The search stops along a path
-  /// when a score falls more than 10 log-likelihood units below the best found. A subtree needs a
-  /// sibling to move, and at least two children must remain at the root. The search fits the local
-  /// insertion lengths with Brent's method at the current placement and up to three alternatives.
-  /// A move must gain more than 0.1 log-likelihood units over both the current placement and its refit.
-  /// Moves on disjoint parts of the tree run together.
-  ///
-  /// The final phase fits branch lengths on the resulting tree with the selected `--optimizer`.
-  /// It includes indels unless `--no-indels` is set and respects `--no-collapse-short-branches`.
-  /// The final cleanup can require an extra fit.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, hide_short_help = true, help_heading = "Branch lengths")
-  )]
-  pub regraft_radius: Option<usize>,
-
-  /// Restrict the regraft walk to places that parsimony supports.
-  ///
-  /// Consider only branches that cost at most this many extra substitutions above the best placement
-  /// in the search radius, including the current placement. The two branches of a binary root count
-  /// as one branch. Omit this option to search without the parsimony filter. The likelihood stopping
-  /// rule still applies.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, hide_short_help = true, help_heading = "Branch lengths")
-  )]
-  pub regraft_slack: Option<usize>,
-
   #[cfg_attr(feature = "clap", clap(flatten))]
   #[schemars(flatten)]
   #[deser(flatten)]
@@ -561,8 +496,8 @@ pub struct TreetimeOptimizeArgsRaw {
   ///
   /// One row per evaluation of the optimization loop, in order: the total log-likelihood that the loop maximizes
   /// (`log_lh`), its substitution part summed over all partitions (`log_lh_seq`), its indel part (`log_lh_indel`, zero
-  /// when excluded), the indel rate, the phase (`regraft` or `final`) and the objective (`sequence` or
-  /// `sequence-and-indels`). Regrafting always uses the sequence objective. The final phase includes indels
+  /// when excluded), the indel rate, and the objective (`sequence` or
+  /// `sequence-and-indels`). The objective includes indels
   /// unless `--no-indels` is set. Compare scores only within the same objective.
   #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
   #[schemars(extend("x-path" = "output"))]
