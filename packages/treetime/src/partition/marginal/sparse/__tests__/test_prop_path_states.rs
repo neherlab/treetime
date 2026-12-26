@@ -77,10 +77,10 @@ mod tests {
       let counts = FitchCounts::prepare(&partition, &schedule, &states, None, &NoopCancel)?;
       for (key, fitch) in &expected {
         let sequence = &mark_unknown((**fitch).clone(), &partition.obs_nodes[&key], &alphabet);
-        for c in alphabet.canonical() {
+        for (c, &count) in alphabet.canonical().zip(counts.observed(key)) {
           assert_eq!(
-            counts.observed(key).get(c),
-            Some(sequence.iter().filter(|&&state| state == c).count()),
+            count,
+            sequence.iter().filter(|&&state| state == c).count(),
             "state {c} at {key}"
           );
         }

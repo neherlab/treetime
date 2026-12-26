@@ -1,10 +1,11 @@
+use super::layout::{Factor, GroupSpec, Layout, group_specs};
 use crate::alphabet::alphabet::Alphabet;
 use crate::hacks::fix_branch_length::fix_branch_length;
 use crate::partition::marginal::shared::normalize::{forward_log_lh_add_normalization, forward_log_lh_remove_child};
 use crate::partition::marginal::shared::update::MarginalForward;
 use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, CandidateSites, SiteSlot};
 use crate::partition::marginal::sparse::message::{
-  Factor, GroupSpec, combine_messages, divide_out_site, group_specs, normalize_1d_inplace, propagate_inherited,
+  combine_messages, divide_out_site, normalize_1d_inplace, propagate_inherited,
 };
 use crate::partition::marginal::sparse::partition::SparsePasses;
 use crate::partition::marginal::sparse::reconstruct::fixed_map_changes;
@@ -23,7 +24,7 @@ use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule_scan::{NodeEdgeMaps, PerEdge};
-use treetime_primitives::{AsciiTable, LogLh};
+use treetime_primitives::LogLh;
 use treetime_utils::cast::ToF64Exact;
 use treetime_utils::interval::range::range_contains;
 use treetime_utils::make_internal_report;
@@ -117,7 +118,6 @@ fn edge(
 
   let own = pass.states.node(key);
   let changes = pass.states.subs(edge_key);
-  let composition = pass.counts.observed(key);
   let sites = edge_sites(changes, &parent.profile, backward, &obs.ranges.non_char);
   let msg_to_child = compute_msg_to_child(pass, &sites, key, &parent.profile, backward)?;
 
@@ -140,7 +140,15 @@ fn edge(
     let counts = alphabet.canonical().map(|c| group.fixed[c].count).collect();
     Ok((spec, counts))
   });
-  let profile = combine_messages(composition, &messages, &sites, alphabet, None, groups)?;
+  let layout = Layout::from_division(
+    alphabet,
+    &msg_from_parent,
+    #[cfg(debug_assertions)]
+    pass.counts.observed(key),
+    &sites,
+    groups,
+  );
+  let profile = combine_messages(&messages, alphabet, None, layout)?;
   node.profile = profile;
   node.map_changes = fixed_map_changes(node, &own, partition, &obs.ranges.non_char)?;
   let subs_ml = compute_ml_subs_for_nodes(alphabet, changes, parent, parent_obs, node, obs)?;
@@ -201,7 +209,6 @@ fn compute_msg_to_child(
   let alphabet = &pass.partition.alphabet;
   let counts = &pass.counts;
   let pi = pass.gtr.pi();
-  let composition = counts.observed(key);
   let child_dis = &backward.msg_from_child;
   let mut seq_dis = SparseSeqDistribution {
     variable: VarPosMap::with_capacity(sites.len()),
@@ -210,13 +217,16 @@ fn compute_msg_to_child(
     partial: PartialGroups::default(),
   };
   let mut delta_ll = LogLh::ZERO;
-  let mut removed = AsciiTable::<usize>::default();
+  let messages = [parent, child_dis];
+  let missing = [backward.origins.as_slice(), &[][..]];
+  let specs = group_specs(&messages, &missing, counts.missing(key));
+  let groups = counts.groups(key, specs, |start, end| sites.in_range(start, end));
+  let layout = Layout::new(alphabet, counts.observed(key), sites, groups)?;
   for (pos, child_state, references) in sites.iter() {
     if range_contains(&backward.origins, pos) {
       seq_dis
         .variable
         .insert_with(pos, child_state, pi.len(), |row| aview_mut1(row).assign(pi));
-      removed[child_state] += 1;
       continue;
     }
     let parent_state = references[0].unwrap_or(child_state);
@@ -230,21 +240,15 @@ fn compute_msg_to_child(
     let normalization = normalize_1d_inplace(aview_mut1(&mut dis), 1.0);
     delta_ll = forward_log_lh_add_normalization(delta_ll, normalization);
     seq_dis.variable.insert(pos, child_state, &dis);
-    removed[child_state] += 1;
   }
   let mut partial = Vec::new();
-  let messages = [parent, child_dis];
-  let missing = [backward.origins.as_slice(), &[][..]];
-  let specs = group_specs(&messages, &missing, counts.missing(key));
-  for group in counts.groups(key, specs, |start, end| sites.in_range(start, end)) {
-    let (spec, counts) = group?;
+  let defaults = layout.visit_groups(|spec, counts| {
     let start = spec.ranges[0].0;
     let origin = range_contains(&backward.origins, start);
     let posterior = parent.fixed_profiles_at(start);
     let child_fixed = child_dis.fixed_profiles_at(start);
     let mut fixed = FixedProfiles::default();
     for (state, &count) in alphabet.canonical().zip(&counts) {
-      removed[state] += count;
       if origin {
         fixed.insert(state, count, pi.iter().copied().collect());
         continue;
@@ -263,16 +267,11 @@ fn compute_msg_to_child(
       ranges: spec.ranges.into(),
       fixed,
     });
-  }
+    Ok(())
+  })?;
   seq_dis.partial = partial.into_iter().collect();
-  for fixed in parent.fixed.iter() {
-    let state = fixed.state;
-    let mut dis = divide_out_site(&fixed.dis, &child_dis.fixed[state].dis);
-    let count = composition
-      .get(state)
-      .ok_or_else(|| make_internal_report!("Fixed state {state} has no count"))?
-      .checked_sub(removed[state])
-      .ok_or_else(|| make_internal_report!("Removed sites exceed child composition for {state}"))?;
+  for (state, count) in alphabet.canonical().zip(defaults) {
+    let mut dis = divide_out_site(&parent.fixed[state].dis, &child_dis.fixed[state].dis);
     let normalization = normalize_1d_inplace(aview_mut1(&mut dis), count.to_f64_exact());
     delta_ll = forward_log_lh_add_normalization(delta_ll, normalization);
     seq_dis.fixed.insert(state, count, dis);

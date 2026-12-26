@@ -270,6 +270,7 @@ impl Alphabet {
     self.ambiguous_keys.contains(c)
   }
 
+  #[cfg(test)]
   pub(crate) fn determined(&self) -> impl Iterator<Item = AsciiChar> + '_ {
     self.determined.iter()
   }

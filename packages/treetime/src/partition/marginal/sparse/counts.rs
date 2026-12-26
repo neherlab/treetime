@@ -2,14 +2,13 @@
 //! endpoints partition the root into intervals shared by all partial groups.
 //! Substitutions and indel sequences update only the affected paths in a
 //! persistent segment tree. Unknown ranges mask inherited counts.
-use super::message::GroupSpec;
+use super::layout::GroupSpec;
 use super::partition::PartitionMarginalSparse;
 use super::path_states::PathStates;
 use crate::alphabet::alphabet::Alphabet;
 use crate::cancel::Cancel;
 use crate::partition::storage::sparse::INLINE_STATES;
 use crate::partition::storage::sparse::SparseEdgeObs;
-use crate::seq::composition::Composition;
 use crate::seq::indel::InDel;
 use crate::seq::mutation::Sub;
 use eyre::{Report, WrapErr};
@@ -41,7 +40,7 @@ struct NodeCounts {
   root: usize,
   missing: Vec<(usize, usize)>,
   gaps: Vec<(usize, usize)>,
-  observed: Composition,
+  observed: Counts,
 }
 
 impl FitchCounts {
@@ -125,12 +124,12 @@ impl FitchCounts {
       for &(start, end) in ranges {
         tree.add(root, start, end, &mut absent)?;
       }
-      let mut observed = Composition::new(&partition.alphabet);
+      let mut observed = Counts::with_capacity(tree.index.n_states);
       for ((c, &total), excluded) in partition.alphabet.canonical().zip(&tree.rows[root].counts).zip(absent) {
         let n = total
           .checked_sub(excluded)
           .ok_or_else(|| make_internal_report!("Excluded sites exceed counts of {c} at node {key}"))?;
-        observed.adjust_count(c, isize::try_from(n)?);
+        observed.push(n);
       }
       nodes.insert(
         key,
@@ -156,7 +155,7 @@ impl FitchCounts {
   }
 
   /// Only canonical slots are populated. This excludes gaps, unknowns and ambiguity codes.
-  pub(super) fn observed(&self, key: GraphNodeKey) -> &Composition {
+  pub(super) fn observed(&self, key: GraphNodeKey) -> &Counts {
     &self.nodes[&key].observed
   }
 

@@ -7,6 +7,7 @@ pub(crate) mod candidate_sites;
 pub(super) mod counts;
 pub(crate) mod edge_profiles;
 pub(crate) mod forward;
+mod layout;
 pub(crate) mod message;
 #[cfg(test)]
 pub(super) mod missing;

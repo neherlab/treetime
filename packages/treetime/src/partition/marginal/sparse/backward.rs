@@ -1,8 +1,10 @@
+use super::counts::Counts;
+use super::layout::{Layout, group_specs};
 use crate::alphabet::alphabet::Alphabet;
 use crate::hacks::fix_branch_length::fix_branch_length;
 use crate::partition::marginal::shared::update::MarginalBackward;
 use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
-use crate::partition::marginal::sparse::message::{combine_messages, group_specs, propagate_raw};
+use crate::partition::marginal::sparse::message::{combine_messages, propagate_raw};
 use crate::partition::marginal::sparse::partition::SparsePasses;
 use crate::partition::storage::sparse::{
   FixedProfiles, PartialGroups, SparseEdgeBackward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
@@ -18,7 +20,7 @@ use std::sync::Arc;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule_scan::{NodeEdgeMaps, PerEdge};
-use treetime_primitives::{AsciiTable, LogLh};
+use treetime_primitives::LogLh;
 use treetime_utils::cast::ToF64Exact;
 use treetime_utils::interval::range::range_contains;
 use treetime_utils::interval::range_difference::range_difference;
@@ -58,7 +60,7 @@ fn backward_node(
   let children = inheritance.child_messages(&pass.schedule, key, children)?;
   let no_data = pass.counts.missing(key);
   let msg_to_parent = if children.is_empty() {
-    leaf_message(obs, &partition.alphabet)?
+    leaf_message(obs, &partition.alphabet, pass.counts.observed(key))?
   } else {
     let child_edges = child_edges(key, &children)?;
     combine_child_messages(pass, key, &children, &child_edges, no_data)?
@@ -86,7 +88,7 @@ fn backward_node(
     },
     (None, None) => {
       let profile = if children.is_empty() {
-        singleton_root(pass, obs, &msg_to_parent)?
+        singleton_root(pass, key, &msg_to_parent)?
       } else {
         msg_to_parent
       };
@@ -188,37 +190,33 @@ fn combine_child_messages(
     }
   });
   let specs = group_specs(&child_messages, &missing, no_data);
+  let groups = pass.counts.groups(key, specs, |start, end| sites.in_range(start, end));
+  let layout = Layout::new(alphabet, pass.counts.observed(key), &sites, groups)?;
   combine_messages(
-    pass.counts.observed(key),
     &child_messages,
-    &sites,
     alphabet,
     partition
       .inheritance
       .parent(&pass.schedule, key)
       .is_none()
       .then_some(pass.gtr.pi()),
-    pass.counts.groups(key, specs, |start, end| sites.in_range(start, end)),
+    layout,
   )
 }
 
 fn singleton_root(
   pass: &SparsePasses<'_>,
-  obs: &SparseNodeObs,
+  key: GraphNodeKey,
   leaf: &SparseSeqDistribution,
 ) -> Result<SparseSeqDistribution, Report> {
   let mut events = CandidateSiteEvents::with_capacity(1, leaf.variable.len());
   for (pos, site) in &leaf.variable {
     events.insert(*pos, SiteSlot::State, site.state);
   }
-  combine_messages(
-    &obs.composition,
-    &[leaf],
-    &events.finish(),
-    &pass.partition.alphabet,
-    Some(pass.gtr.pi()),
-    iter::empty(),
-  )
+  let sites = events.finish();
+  let alphabet = &pass.partition.alphabet;
+  let layout = Layout::new(alphabet, pass.counts.observed(key), &sites, iter::empty())?;
+  combine_messages(&[leaf], alphabet, Some(pass.gtr.pi()), layout)
 }
 
 type SparseBackwardOutput = Option<Arc<(SparseNodeState, PerEdge<SparseEdgeBackward>)>>;
@@ -240,8 +238,12 @@ type CarriedChild<'c> = (
   &'c Arc<(SparseNodeState, PerEdge<SparseEdgeBackward>)>,
 );
 
-pub(super) fn leaf_message(obs: &SparseNodeObs, alphabet: &Alphabet) -> Result<SparseSeqDistribution, Report> {
-  let mut listed = AsciiTable::<usize>::default();
+pub(super) fn leaf_message(
+  obs: &SparseNodeObs,
+  alphabet: &Alphabet,
+  covered: &Counts,
+) -> Result<SparseSeqDistribution, Report> {
+  let mut defaults = covered.clone();
   let mut variable = VarPosMap::with_capacity(obs.fitch.variable.len());
   for (pos, profile) in &obs.fitch.variable {
     let dis = alphabet.construct_profile(profile.chars())?;
@@ -253,19 +255,13 @@ pub(super) fn leaf_message(obs: &SparseNodeObs, alphabet: &Alphabet) -> Result<S
       .filter(|state| alphabet.is_canonical(*state));
     // Only resolved observations include the listed site in a canonical count.
     if let Some(state) = chosen {
-      listed[state] += 1;
+      super::layout::exclude_site(alphabet, &mut defaults, *pos, state)?;
     }
     let state = chosen.unwrap_or_else(|| profile.get_one());
     variable.insert_with(*pos, state, dis.len(), |row| aview_mut1(row).assign(&dis));
   }
   let mut fixed = FixedProfiles::default();
-  for state in alphabet.determined() {
-    let count = obs
-      .composition
-      .get(state)
-      .unwrap_or(0)
-      .checked_sub(listed[state])
-      .ok_or_else(|| make_internal_report!("Listed leaf sites exceed composition for {state}"))?;
+  for (state, count) in alphabet.canonical().zip(defaults) {
     fixed.insert(state, count, alphabet.get_profile(state)?.iter().copied().collect());
   }
   Ok(SparseSeqDistribution {

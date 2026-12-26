@@ -5,10 +5,11 @@ mod tests {
   use crate::partition::history::History;
   use crate::partition::marginal::sparse::backward::leaf_message;
   use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
-  use crate::partition::marginal::sparse::message::{combine_messages, counted_groups, group_specs};
+  use crate::partition::marginal::sparse::layout::{Layout, counted_groups, group_specs};
+  use crate::partition::marginal::sparse::message::combine_messages;
+  use crate::partition::marginal::sparse::path_states::count_states;
 
   use crate::partition::storage::sparse::{PartialGroup, SparseNodeObs, SparseSeqDistribution};
-  use crate::seq::composition::Composition;
   use crate::seq::mutation::Sub;
   use crate::test_utils::{
     NUC_ALPHABET, gen_alignment_with_indels, make_nonuniform_gtr, run_dense_marginal_with_newick,
@@ -31,10 +32,10 @@ mod tests {
     let raw = Seq::try_from_str("ARRG")?;
     let resolved = Seq::try_from_str("AAGG")?;
     let mut obs = SparseNodeObs::new(&raw, alphabet);
-    let before = leaf_message(&obs, alphabet)?;
-    obs.composition = Composition::with_seq(&resolved, alphabet);
+    let covered = |seq: &Seq| count_states(alphabet, seq, &[(0, seq.len())], &[]);
+    let before = leaf_message(&obs, alphabet, &covered(&raw))?;
     obs.fitch.chosen_state.extend([(1, resolved[1]), (2, resolved[2])]);
-    let after = leaf_message(&obs, alphabet)?;
+    let after = leaf_message(&obs, alphabet, &covered(&resolved))?;
     for message in [before, after] {
       assert_eq!(2, message.variable.len());
       assert_eq!(1, message.fixed[raw[0]].count);
@@ -85,14 +86,10 @@ mod tests {
     }
     let messages = [&message];
     let sites = events.finish();
-    let result = combine_messages(
-      &Composition::with_seq(sequence.as_slice(), alphabet),
-      &messages,
-      &sites,
-      alphabet,
-      None,
-      counted_groups(group_specs(&messages, &[&[]], &[]), &sites, &sequence, alphabet),
-    )?;
+    let groups = counted_groups(group_specs(&messages, &[&[]], &[]), &sites, &sequence, alphabet);
+    let covered = count_states(alphabet, &sequence, &[(0, sequence.len())], &[]);
+    let layout = Layout::new(alphabet, &covered, &sites, groups)?;
+    let result = combine_messages(&messages, alphabet, None, layout)?;
     assert!(result.variable.contains_key(0));
     assert!(!result.variable.contains_key(1));
     assert_eq!(2, result.fixed_at(1, sequence[1]).unwrap().count);
