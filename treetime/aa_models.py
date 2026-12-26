@@ -57,8 +57,15 @@ def JTT92(mu=1.0):
     ])
     # fmt: on
 
-    Spis = np.sqrt(pis[None, :] / pis[:, None])
-    W = Q * Spis
+    # pis and Q above are in the amino acid order of the published matrix
+    # (the order of PAML's jones.dat); reorder them to the treetime alphabet
+    published_order = 'ARNDCQEGHILKMFPSTWYV'
+    idx = [published_order.index(aa) for aa in alphabets['aa_nogap']]
+    pis = pis[idx]
+    Q = Q[np.ix_(idx, idx)]
+
+    # Q[i, j] = W[i, j] * pis[i] with symmetric W, see GTR.Q
+    W = Q / pis[:, None]
 
     gtr = GTR(alphabet='aa_nogap')
     gtr.assign_rates(mu=mu, pi=pis, W=W)
