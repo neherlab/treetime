@@ -25,6 +25,7 @@ mod tests {
     use crate::alphabet::alphabet::Alphabet;
     use crate::cancel::NoopCancel;
     use crate::partition::fitch::partition::PartitionFitch;
+    use crate::partition::marginal::sparse::counts::FitchCounts;
     use crate::partition::marginal::sparse::path_states::{NodeSeq, PathStates, count_states};
     use crate::partition::marginal::sparse::reconstruct::mark_unknown;
     use crate::test_utils::fitch_node_sequences;
@@ -73,8 +74,16 @@ mod tests {
       let schedule = GraphSchedule::new(graph)?;
       let expected = fitch_node_sequences(&partition, &schedule, &node_states, &NoopCancel)?;
       let states = PathStates::new(&partition, &schedule)?;
+      let counts = FitchCounts::prepare(&partition, &schedule, &states, None, &NoopCancel)?;
       for (key, fitch) in &expected {
         let sequence = &mark_unknown((**fitch).clone(), &partition.obs_nodes[&key], &alphabet);
+        for c in alphabet.canonical() {
+          assert_eq!(
+            counts.observed(key).get(c),
+            Some(sequence.iter().filter(|&&state| state == c).count()),
+            "state {c} at {key}"
+          );
+        }
         check_view(&states.node(key), sequence, ranges, listed, &format!("node {key}"));
       }
       Ok(())

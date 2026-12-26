@@ -126,6 +126,41 @@ mod tests {
   }
 
   #[test]
+  fn test_length_mismatch_is_rejected_before_count_reuse() -> Result<(), Report> {
+    let tree = "(A:0.1,B:0.1)R;";
+    let parsed = nwk_read(tree.as_bytes())?;
+    let lengths = branch_lengths_or_zero(&parsed.branch_lengths);
+    let (_, sparse) = run_sparse_marginal_with_newick(tree, ">A\nAC\n>B\nAC\n", &make_nonuniform_gtr()?)?;
+    let (mut sparse, _) = sparse.marginal_update(&parsed.graph, &lengths, &NoopCancel)?;
+    assert!(sparse.counts.is_some());
+    sparse.partition.length += 1;
+    let error = sparse
+      .marginal_update(&parsed.graph, &lengths, &NoopCancel)
+      .unwrap_err();
+    assert!(error.to_string().contains("Fitch root length"));
+    Ok(())
+  }
+
+  #[test]
+  fn test_changed_insertion_letters_invalidate_counts() -> Result<(), Report> {
+    let tree = "((A:0.3,(B:0.25,C:0.1)BC:0.2)ABC:0.25,D:0.4)root;";
+    let parsed = nwk_read(tree.as_bytes())?;
+    let lengths = branch_lengths_or_zero(&parsed.branch_lengths);
+    let gtr = make_nonuniform_gtr()?;
+    let build = |letter| run_sparse_marginal_with_newick(tree, &format!(">A\n-\n>B\n-\n>C\n{letter}\n>D\nG\n"), &gtr);
+    let (_, original) = build('A')?;
+    let (original, _) = original.marginal_update(&parsed.graph, &lengths, &NoopCancel)?;
+    let cache = original.counts.unwrap();
+    let (expected, mut changed) = build('C')?;
+    assert_eq!(original.partition.root_sequence, changed.partition.root_sequence);
+    changed.counts = Some(Arc::clone(&cache));
+    let (updated, actual) = changed.marginal_update(&parsed.graph, &lengths, &NoopCancel)?;
+    assert!(!Arc::ptr_eq(&cache, updated.counts.as_ref().unwrap()));
+    pretty_assert_abs_diff_eq!(expected, actual.value(), epsilon = 1e-12);
+    Ok(())
+  }
+
+  #[test]
   fn test_reference_change_preserves_likelihood_and_resolved_history() -> Result<(), Report> {
     let tree = "(A:0.12,B:0.1,C:0.09)root;";
     let data = ">A\nAANNAA\n>B\nAAAANA\n>C\nAAANAA\n";
