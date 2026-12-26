@@ -43,4 +43,4 @@ Done on 2026-12-14: three copies of "sorted ranges contain a position" (`Globall
 ## Related
 
 - [kb/proposals/sparse-shared-profiles-for-sites-without-data.md](sparse-shared-profiles-for-sites-without-data.md): partial groups and class-keyed profiles
-- [kb/reports/2026-12-13-sparse-partial-groups-missing-data.md](../reports/2026-12-13-sparse-partial-groups-missing-data.md): measurements of the partial groups
+- [kb/reports/2026-12-13-sparse-partial-groups-missing-data.md](https://github.com/neherlab/treetime/blob/fea3d823ee2e9546697e73bdc60481993a9cbf07/kb/reports/2026-12-13-sparse-partial-groups-missing-data.md): measurements of the partial groups
