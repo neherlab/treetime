@@ -1,5 +1,5 @@
 use crate::alphabet::alphabet::{Alphabet, FILL_CHAR, NON_CHAR, VARIABLE_CHAR};
-use crate::partition::storage::sparse::{FitchSeqInfo, SparseEdgeObs};
+use crate::partition::storage::sparse::FitchSeqInfo;
 use crate::seq::composition::Composition;
 use crate::seq::mutation::Sub;
 use eyre::Report;
@@ -11,14 +11,14 @@ use treetime_utils::interval::range::range_contains;
 const COMPARED_BLOCK_LEN: usize = 64;
 
 pub(crate) fn resolve_variable_positions_backward(
-  children: &[(&FitchSeqInfo, &SparseEdgeObs)],
+  children: &[&FitchSeqInfo],
   discovered: &[usize],
   non_char: &[(usize, usize)],
   sequence: &mut Seq,
 ) -> BTreeMap<usize, StateSet> {
   let variable_positions = children
     .iter()
-    .flat_map(|(c, _)| c.fitch.variable.keys().copied())
+    .flat_map(|c| c.obs.fitch.variable.keys().copied())
     .chain(discovered.iter().copied())
     .unique()
     .collect_vec();
@@ -32,11 +32,11 @@ pub(crate) fn resolve_variable_positions_backward(
 
     let child_profiles = children
       .iter()
-      .filter_map(|(child, _)| {
-        if range_contains(&child.non_char, pos) {
+      .filter_map(|child| {
+        if range_contains(&child.obs.ranges.non_char, pos) {
           return None;
         }
-        let state = match child.fitch.variable.get(&pos) {
+        let state = match child.obs.fitch.variable.get(&pos) {
           Some(var_pos) => *var_pos,
           None => StateSet::from_char(child.sequence[pos]),
         };
@@ -74,14 +74,14 @@ pub(crate) fn resolve_variable_positions_backward(
 }
 
 pub(crate) fn discover_fixed_disagreements_backward(
-  children: &[(&FitchSeqInfo, &SparseEdgeObs)],
+  children: &[&FitchSeqInfo],
   alphabet: &Alphabet,
   sequence: &mut Seq,
 ) -> Vec<usize> {
   let canonical = canonical_table(alphabet);
   let mut discovered = vec![];
   let length = sequence.len();
-  for &(child, _) in children {
+  for child in children {
     let child_bytes: &[u8] = child.sequence.as_ref();
     for block_start in (0..length).step_by(COMPARED_BLOCK_LEN) {
       let block = block_start..(block_start + COMPARED_BLOCK_LEN).min(length);
@@ -156,8 +156,8 @@ pub(crate) fn resolve_nonroot_substitutions_forward(
     chosen_state.insert(*pos, sequence[*pos]);
   }
 
-  for &pos in parent_seq.fitch.variable.keys() {
-    if variable.contains_key(&pos) || range_contains(&parent_seq.gaps, pos) || range_contains(gaps, pos) {
+  for &pos in parent_seq.obs.fitch.variable.keys() {
+    if variable.contains_key(&pos) || range_contains(&parent_seq.obs.ranges.gaps, pos) || range_contains(gaps, pos) {
       continue;
     }
 

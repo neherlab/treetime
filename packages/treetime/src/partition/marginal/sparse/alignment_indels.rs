@@ -84,7 +84,7 @@ pub(crate) fn chain_into_child(
   let unknown = group.layout.assemble_ranges(
     &members
       .iter()
-      .map(|part| part.partition.obs_nodes[&target].unknown.as_slice())
+      .map(|part| part.partition.obs_nodes[&target].ranges.unknown.as_slice())
       .collect_vec(),
   )?;
   let merged = compose_edges(group, partitions, parent, child, &unknown, Source::Fitch)?;

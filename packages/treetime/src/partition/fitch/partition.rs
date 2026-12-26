@@ -1,7 +1,7 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::partition::marginal::dense::partition::PartitionMarginalDense;
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
-use crate::partition::storage::sparse::{FitchNodeData, SparseEdgeObs, SparseNodeObs, SparseNodeState};
+use crate::partition::storage::sparse::{FitchNodeData, SparseEdgeObs, SparseNodeState};
 use crate::seq::alignment::NodeSeqInput;
 use eyre::Report;
 use treetime_graph::edge::GraphEdgeKey;
@@ -31,16 +31,7 @@ impl PartitionFitch {
     let mut node_states = NodeMap::new();
     for (key, node_data) in self.nodes {
       node_states.insert(key, SparseNodeState::default());
-      obs_nodes.insert(
-        key,
-        SparseNodeObs {
-          unknown: node_data.seq.unknown,
-          gaps: node_data.seq.gaps,
-          non_char: node_data.seq.non_char,
-          composition: node_data.seq.composition,
-          fitch: node_data.seq.fitch,
-        },
-      );
+      obs_nodes.insert(key, node_data.seq.obs);
     }
 
     let partition = PartitionMarginalSparse {

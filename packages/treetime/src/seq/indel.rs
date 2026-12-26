@@ -57,6 +57,12 @@ pub(crate) fn resolve_indels_backward(
   child_variable_indels: &[&BTreeSet<(usize, usize)>],
   length: usize,
 ) -> IndelsBackward {
+  // Each class has disjoint runs within a child. Toggle at both ends,
+  // including touching runs, and classify only after all ties have passed.
+  const GAP: u8 = 4;
+  const VARIABLE: u8 = 2;
+  const UNKNOWN: u8 = 1;
+
   let n_children = child_gaps.len();
 
   if n_children == 1 {
@@ -66,30 +72,47 @@ pub(crate) fn resolve_indels_backward(
     };
   }
 
-  let breakpoints = collect_breakpoints(
-    std::iter::once((0, length))
-      .chain(child_gaps.iter().flat_map(|g| g.iter().copied()))
-      .chain(child_unknown.iter().flat_map(|u| u.iter().copied()))
-      .chain(child_variable_indels.iter().flat_map(|vi| vi.iter().copied())),
-  );
-
-  let mut variable_indel: BTreeSet<(usize, usize)> = BTreeSet::new();
-  let mut resolved_gaps: Vec<(usize, usize)> = Vec::new();
-
-  for (lo, hi) in breakpoints.iter().copied().tuple_windows() {
-    let mut n_gapped: usize = 0;
-    let mut n_variable: usize = 0;
-    let mut n_unknown: usize = 0;
-    for i in 0..n_children {
-      if range_contains(child_gaps[i], lo) {
-        n_gapped += 1;
-      } else if variable_indel_at(child_variable_indels[i], lo) {
-        n_variable += 1;
-      } else if range_contains(child_unknown[i], lo) {
-        n_unknown += 1;
-      }
+  let mut events = Vec::new();
+  for i in 0..n_children {
+    let mut add = |&(lo, hi): &(usize, usize), class| {
+      events.push((lo, i, class));
+      events.push((hi, i, class));
+    };
+    for range in child_gaps[i] {
+      add(range, GAP);
     }
-
+    for range in child_variable_indels[i] {
+      add(range, VARIABLE);
+    }
+    for range in child_unknown[i] {
+      add(range, UNKNOWN);
+    }
+  }
+  events.sort_unstable_by_key(|event| event.0);
+  let mut active = vec![0_u8; n_children];
+  // Highest active bit wins, in gap, variable, unknown order.
+  let class = |mask: u8| {
+    if mask & GAP != 0 {
+      3
+    } else if mask & VARIABLE != 0 {
+      2
+    } else {
+      usize::from(mask)
+    }
+  };
+  let mut counts = [n_children, 0, 0, 0];
+  let mut variable_indel = BTreeSet::new();
+  let mut resolved_gaps: Vec<(usize, usize)> = Vec::new();
+  for &[(lo, child, flag), (hi, _, _)] in events.array_windows() {
+    let mask = &mut active[child];
+    counts[class(*mask)] -= 1;
+    *mask ^= flag;
+    counts[class(*mask)] += 1;
+    if lo == hi {
+      continue;
+    }
+    debug_assert!(hi <= length);
+    let [_, n_unknown, n_variable, n_gapped] = counts;
     if (n_gapped == 0 && (n_variable + n_unknown < n_children)) || n_unknown == n_children {
       continue;
     }

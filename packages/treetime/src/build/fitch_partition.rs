@@ -5,14 +5,16 @@ use crate::cancel::Cancel;
 use crate::make_internal_report;
 use crate::partition::fitch::partition::PartitionFitch;
 use crate::partition::fitch::passes::{BackwardRanges, backward_ranges, create_fitch_partition};
-use crate::partition::storage::sparse::{FitchNodeData, FitchSeqDistribution, FitchSeqInfo, SparseEdgeObs};
+use crate::partition::storage::observation_ranges::ObservationRanges;
+use crate::partition::storage::sparse::{
+  FitchNodeData, FitchSeqDistribution, FitchSeqInfo, SparseEdgeObs, SparseNodeObs,
+};
 use crate::seq::alignment::NodeSeqInput;
 use crate::seq::composition::Composition;
 use crate::seq::indel::resolve_indels_forward;
 use crate::seq::mutation::Sub;
 use eyre::Report;
 use itertools::Itertools;
-use maplit::btreemap;
 use std::collections::{BTreeMap, BTreeSet};
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
@@ -23,7 +25,6 @@ use treetime_graph::scope::Inheritance;
 use treetime_primitives::{AsciiChar, Seq, seq};
 use treetime_utils::interval::range::range_contains;
 use treetime_utils::interval::range_difference::range_difference;
-use treetime_utils::interval::range_union::range_union;
 
 pub(crate) fn fitch_partition(
   samples: &Samples,
@@ -110,16 +111,16 @@ impl PartitionWalk<'_> {
       self.cancel.check()?;
       let seq = if let Some(query) = leaves.get(key) {
         FitchSeqInfo {
-          unknown: range_difference(query.missing(), query.gaps()),
-          gaps: query.gaps().to_vec(),
-          non_char: query.missing().to_vec(),
-          composition: Composition::new(self.alphabet),
-          sequence: seq![],
-          fitch: FitchSeqDistribution {
-            variable: self.expand(&self.compressed_node(key)?.fitch.variable),
-            variable_indel: BTreeSet::default(),
-            chosen_state: btreemap! {},
+          obs: SparseNodeObs {
+            ranges: ObservationRanges::new(range_difference(query.missing(), query.gaps()), query.gaps().to_vec()),
+            composition: Composition::new(self.alphabet),
+            fitch: FitchSeqDistribution {
+              variable: self.expand(&self.compressed_node(key)?.obs.fitch.variable),
+              ..Default::default()
+            },
           },
+          variable_indel: BTreeSet::default(),
+          sequence: seq![],
         }
       } else {
         let children = self
@@ -128,23 +129,14 @@ impl PartitionWalk<'_> {
           .iter()
           .map(|&(child, _)| &nodes[&child].seq)
           .collect_vec();
-        let BackwardRanges {
-          unknown,
-          gaps,
-          non_char,
-          variable_indel,
-        } = backward_ranges(&children, length);
+        let BackwardRanges { ranges, variable_indel } = backward_ranges(&children, length);
         FitchSeqInfo {
-          unknown,
-          gaps,
-          non_char,
-          composition: Composition::new(self.alphabet),
-          sequence: seq![],
-          fitch: FitchSeqDistribution {
-            variable: btreemap! {},
-            variable_indel,
-            chosen_state: btreemap! {},
+          obs: SparseNodeObs {
+            ranges,
+            ..SparseNodeObs::empty(self.alphabet)
           },
+          sequence: seq![],
+          variable_indel,
         }
       };
       nodes.insert(key, FitchNodeData { seq });
@@ -184,7 +176,9 @@ impl PartitionWalk<'_> {
         .remove(key)
         .ok_or_else(|| make_internal_report!("Fitch forward walk found no node {key}"))?;
       let children = self.schedule.children(key);
-      node.seq.fitch.chosen_state = self.expand(&self.compressed_node(key)?.fitch.chosen_state);
+      if children.is_empty() {
+        node.seq.obs.fitch.chosen_state = self.expand(&self.compressed_node(key)?.obs.fitch.chosen_state);
+      }
       let written = match parent {
         None => {
           self.enter_root(key, &mut node.seq, &mut states)?;
@@ -201,6 +195,7 @@ impl PartitionWalk<'_> {
           written
         },
       };
+      node.seq.variable_indel.clear();
       nodes.insert(key, node);
       steps.push(Step::Leave(written));
       for &(child, edge) in children.iter().rev() {
@@ -215,13 +210,13 @@ impl PartitionWalk<'_> {
     for (&pos, &state) in self.columns.iter().zip(self.compressed_node(key)?.sequence.iter()) {
       states[pos] = state;
     }
-    for &(start, end) in &seq.gaps {
+    for &(start, end) in &seq.obs.ranges.gaps {
       states[start..end].fill(self.alphabet.gap());
     }
-    for &(start, end) in &seq.unknown {
+    for &(start, end) in &seq.obs.ranges.unknown {
       states[start..end].fill(self.alphabet.unknown());
     }
-    seq.composition = Composition::with_seq(states.as_slice(), self.alphabet);
+    seq.obs.composition = Composition::with_seq(states.as_slice(), self.alphabet);
     seq.sequence = states.clone();
     Ok(())
   }
@@ -245,11 +240,11 @@ impl PartitionWalk<'_> {
 
     let own = &self.compressed_node(key)?.sequence;
     for (&pos, &state) in self.columns.iter().zip(own.iter()) {
-      if !range_contains(&seq.non_char, pos) {
+      if !range_contains(&seq.obs.ranges.non_char, pos) {
         write(states, pos, state);
       }
     }
-    for (start, end) in range_difference(&parent.gaps, &seq.non_char) {
+    for (start, end) in range_difference(&parent.obs.ranges.gaps, &seq.obs.ranges.non_char) {
       for pos in start..end {
         if self.columns.binary_search(&pos).is_err() {
           write(states, pos, self.reference[pos]);
@@ -266,40 +261,40 @@ impl PartitionWalk<'_> {
       .iter()
       .map(|sub| Sub::new(sub.reff(), self.columns[sub.pos()], sub.qry()))
       .collect::<Result<Vec<_>, Report>>()?;
-    seq.composition = parent.composition.clone();
+    seq.obs.composition = parent.obs.composition.clone();
     for sub in &subs {
-      seq.composition.add_sub(sub);
+      seq.obs.composition.add_sub(sub);
     }
 
     let (indels, gaps) = resolve_indels_forward(
-      &seq.fitch.variable_indel,
-      &seq.gaps,
-      &seq.non_char,
-      &parent.gaps,
+      &seq.variable_indel,
+      &seq.obs.ranges.gaps,
+      &seq.obs.ranges.non_char,
+      &parent.obs.ranges.gaps,
       states,
       states,
     );
-    seq.gaps = gaps;
-    seq.non_char = range_union(&[seq.non_char.clone(), seq.gaps.clone()]);
+    seq.obs.ranges.set_gaps(gaps);
     for indel in &indels {
-      seq.composition.add_indel(indel);
+      seq.obs.composition.add_indel(indel);
     }
-    for &(start, end) in &seq.unknown {
+    for &(start, end) in &seq.obs.ranges.unknown {
       for pos in start..end {
-        seq.composition.adjust_count(states[pos], -1);
+        seq.obs.composition.adjust_count(states[pos], -1);
       }
       seq
+        .obs
         .composition
         .adjust_count(self.alphabet.unknown(), isize::try_from(end - start)?);
     }
 
     if fill {
-      for &(start, end) in &seq.gaps {
+      for &(start, end) in &seq.obs.ranges.gaps {
         for pos in start..end {
           write(states, pos, self.alphabet.gap());
         }
       }
-      for &(start, end) in &seq.unknown {
+      for &(start, end) in &seq.obs.ranges.unknown {
         for pos in start..end {
           write(states, pos, self.alphabet.unknown());
         }

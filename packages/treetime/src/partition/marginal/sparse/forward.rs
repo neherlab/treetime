@@ -167,7 +167,7 @@ impl SparseForwardPass<'_> {
     }
     for (pos, profile) in &msg_to_child.variable {
       if !range_contains(&backward.child_no_data, *pos) {
-        let state = if range_contains(&parent_obs.non_char, *pos) {
+        let state = if range_contains(&parent_obs.ranges.non_char, *pos) {
           profile.state
         } else {
           self.states.child_state(edge_key, *pos, profile.state)
@@ -232,7 +232,7 @@ fn compute_msg_to_child(
     events.insert(mutation.pos(), SiteSlot::Reference(0), mutation.qry());
     events.insert(mutation.pos(), SiteSlot::State, mutation.reff());
   }
-  let parent_has_state = |pos: usize| !range_contains(&parent_obs.non_char, pos);
+  let parent_has_state = |pos: usize| !range_contains(&parent_obs.ranges.non_char, pos);
   for (pos, profile) in &parent.profile.variable {
     if !range_contains(&backward.child_no_data, *pos) {
       events.or_insert(*pos, SiteSlot::Reference(0), profile.state);
@@ -433,8 +433,8 @@ fn compute_ml_subs_for_nodes(
     .dedup();
   positions
     .filter_map(|pos| {
-      if range_contains(&parent_obs.non_char, pos)
-        || range_contains(&child_obs.non_char, pos)
+      if range_contains(&parent_obs.ranges.non_char, pos)
+        || range_contains(&child_obs.ranges.non_char, pos)
         || range_contains(&backward.child_no_data, pos)
       {
         return None;
@@ -468,6 +468,6 @@ struct EdgeSide<'s> {
 
 impl EdgeSide<'_> {
   fn child_has_state(&self, pos: usize) -> bool {
-    !range_contains(&self.child_obs.non_char, pos)
+    !range_contains(&self.child_obs.ranges.non_char, pos)
   }
 }
