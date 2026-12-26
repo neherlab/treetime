@@ -85,6 +85,22 @@ def test_GTR(root_dir=None):
         assert np.abs(myGTR.v.sum()) > 1e-10  # **and** v is not zero
 
 
+def test_jtt92_follows_treetime_alphabet():
+    from treetime import GTR
+
+    gtr = GTR.standard('jtt92')
+    freqs = dict(zip(gtr.alphabet, gtr.Pi))
+    # equilibrium frequencies of Jones, Taylor and Thornton (1992)
+    assert freqs['C'] == pytest.approx(0.0198, abs=1e-4)
+    assert freqs['L'] == pytest.approx(0.0919, abs=1e-4)
+    assert freqs['W'] == pytest.approx(0.0143, abs=1e-4)
+
+    # exchangeabilities of the same matrix: I-V 961, D-E 767, A-R 58
+    idx = gtr.state_index
+    assert gtr.W[idx['I'], idx['V']] / gtr.W[idx['A'], idx['R']] == pytest.approx(961 / 58, rel=0.01)
+    assert gtr.W[idx['D'], idx['E']] / gtr.W[idx['A'], idx['R']] == pytest.approx(767 / 58, rel=0.01)
+
+
 def test_reconstruct_discrete_traits():
     from Bio import Phylo
     from treetime.wrappers import reconstruct_discrete_traits
