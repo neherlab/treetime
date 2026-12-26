@@ -42,12 +42,12 @@ counts singleton groups. Some arise from intersections of longer ranges
 or from removing explicit sites. Those groups remain eligible for sharing.
 The observed singleton percentages therefore do not predict the savings
 from this change. No threshold, new profile type or post-fold cleanup is
-needed. Regraft scoring and the cache policy are separate work.
+needed. The cache policy is separate work.
 
 Check isolated N, multiple siblings with N at the same site, overlap with
 an ambiguous sibling or longer missing run, wholly unknown columns, and
 a one-site insertion. Compare expanded likelihoods and edge multiplicities
 against dense on small trees. Measure candidate and group counts, wall
 time and peak RSS on the three sparse reference trees before claiming a
-speedup. Track regraft ranking separately in the
+speedup. Track results in the
 [singleton issue](../issues/M-sparse-single-missing-sites-get-a-partial-group-instead-of-an-explicit-site.md).

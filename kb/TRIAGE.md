@@ -136,7 +136,6 @@ Each line names the issue and the measurement or analysis that must come first.
 - **[kb/issues/N-app-concurrent-upload-test-does-not-force-the-race-order.md](issues/N-app-concurrent-upload-test-does-not-force-the-race-order.md)**: find a deterministic way to force the race order of two uploads, for example a model-checking test
 - **[kb/issues/N-app-ui-toast-checks-may-pass-without-rendered-portals.md](issues/N-app-ui-toast-checks-may-pass-without-rendered-portals.md)**: check whether a toast in a Base UI portal renders in happy-dom, with a test that forces one to appear
 - **[kb/issues/N-build-deser-derives-slow-down-rebuilds.md](issues/N-build-deser-derives-slow-down-rebuilds.md)**: find which generated deser items cost the code generation time of `app-commands`
-- **[kb/issues/N-build-regraft-walk-gathers-insertion-sites-anew.md](issues/N-build-regraft-walk-gathers-insertion-sites-anew.md)**: measure repeated candidate gathering before retaining more site lists
 - **[kb/issues/N-distribution-fft-convolution-ignores-edge-cell-law.md](issues/N-distribution-fft-convolution-ignores-edge-cell-law.md)**: measure the change of input-mode node dates and log likelihood when convolution integrates the closed-form edge-cell mass
 - **[kb/issues/N-ops-fft-round-off-bound-assumes-sin-and-cos-within-1-ulp.md](issues/N-ops-fft-round-off-bound-assumes-sin-and-cos-within-1-ulp.md)**: link correctly rounded `sin` and `cos` into every artifact, so that the FFT round-off bound holds on every platform by construction
 - **[kb/issues/N-distribution-grids-near-the-coordinate-resolution-break-mass-and-survival-invariants.md](issues/N-distribution-grids-near-the-coordinate-resolution-break-mass-and-survival-invariants.md)**: log the smallest grid spacing and the steepest tail slope relative to the coordinate resolution on the example datasets and at high fixed clock rates
@@ -147,7 +146,6 @@ Each line names the issue and the measurement or analysis that must come first.
 - **[kb/issues/N-optimize-indel-policy-variants-lack-output-tests.md](issues/N-optimize-indel-policy-variants-lack-output-tests.md)**: find an independent oracle for the `Include` indel policy
 - **[kb/issues/N-optimize-partition-rate-scale-invariance-tested-for-one-rate-step.md](issues/N-optimize-partition-rate-scale-invariance-tested-for-one-rate-step.md)**: run the loop from starting rates 1, 2, and 0.5 on the split datasets and record the largest differences
 - **[kb/issues/N-optimize-reconcile-grid-extent-unverified.md](issues/N-optimize-reconcile-grid-extent-unverified.md)**: build a fixture whose input branch length lies 100 times away from the true mode in each direction
-- **[kb/issues/N-optimize-regraft-walk-dominates-a-round.md](issues/N-optimize-regraft-walk-dominates-a-round.md)**: measure the remaining proposal cost after parsimony screening and shared profile preparation
 - **[kb/issues/N-optimize-zero-boundary-handled-in-several-places.md](issues/N-optimize-zero-boundary-handled-in-several-places.md)**: compare the closed-interval design with the current code on the listed datasets and fixed models
 - **[kb/issues/N-prune-internal-edges-chosen-before-any-collapse.md](issues/N-prune-internal-edges-chosen-before-any-collapse.md)**: find a tree where a selected child edge gets longer or gains mutations after its parent edge collapses, and compare with v0
 - **[kb/issues/N-sparse-marginal-cavity-compression-unverified.md](issues/N-sparse-marginal-cavity-compression-unverified.md)**: trace whether sharing identical rows preserves the site keys and counts used by each consumer
@@ -169,7 +167,6 @@ These issues give wrong scientific results or crashes on default settings or exa
 - **[kb/issues/H-timetree-backward-messages-lose-accuracy-along-chains-of-zero-length-branches.md](issues/H-timetree-backward-messages-lose-accuracy-along-chains-of-zero-length-branches.md)**: give the backward time messages a spacing that resolves their slope and bounds the grid, so that chains of zero-length branches lose the second-order error of 74.04 nats on a 200-tip chain
 - **[kb/issues/H-timetree-sparse-dense-node-times-differ.md](issues/H-timetree-sparse-dense-node-times-differ.md)**: correct the non-root posterior fold and isolate the residual differences in `missing` and `lassa_L_20`
 - **[kb/issues/H-ancestral-sparse-dense-internal-residues-diverge.md](issues/H-ancestral-sparse-dense-internal-residues-diverge.md)**: preserve the most likely state when a non-root posterior differs from its shared profile
-- **[kb/issues/H-optimize-regraft-sparse-edge-profile-pairing-underflows-at-scale.md](issues/H-optimize-regraft-sparse-edge-profile-pairing-underflows-at-scale.md)**: find the group whose listed and paired sites overlap in `edge_profiles.rs`, which ends a 17-minute run on 20,000 SARS-CoV-2 genomes with no output
 
 ## Next
 
@@ -195,8 +192,6 @@ These issues cover parity gaps, robustness, performance, tests, and tooling, and
 
 - **[kb/issues/N-sparse-composition-cache-has-no-consistency-check.md](issues/N-sparse-composition-cache-has-no-consistency-check.md)**: check the incrementally maintained node composition against the replayed sequence, once the fixtures that inject indels keep the two in step
 - **[kb/issues/M-build-native-partitioned-placement.md](issues/M-build-native-partitioned-placement.md)**: stream partitioned leaf observations into one parsimony search and reuse them for likelihood refinement
-- **[kb/issues/N-build-regraft-walk-refuses-subtrees-below-a-binary-root.md](issues/N-build-regraft-walk-refuses-subtrees-below-a-binary-root.md)**: prune subtrees whose parent is a root with two children
-- **[kb/issues/N-build-regraft-rounds-rerun-the-marginal-passes.md](issues/N-build-regraft-rounds-rerun-the-marginal-passes.md)**: update the messages on the paths of the applied moves instead of rerunning the passes
 
 - **[kb/issues/N-ancestral-fitch-sequence-reconstruction-ignores-cancellation.md](issues/N-ancestral-fitch-sequence-reconstruction-ignores-cancellation.md)**: check for cancellation during reconstruction
 - **[kb/issues/N-test-property-tests-without-fixed-seed-and-above-the-case-budget.md](issues/N-test-property-tests-without-fixed-seed-and-above-the-case-budget.md)**: use reproducible seeds and limit the number of cases

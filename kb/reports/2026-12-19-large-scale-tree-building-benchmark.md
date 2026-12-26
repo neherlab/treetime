@@ -2,7 +2,7 @@
 
 [kb/reports/2026-12-15-tree-builders-benchmark.md](2026-12-15-tree-builders-benchmark.md) compared the builders on the canonical datasets, the largest of which has 5,100 sequences. This report extends that comparison to 200,000 SARS-CoV-2 and 13,112 mpox genomes, to find where each method stops being usable. It compares the native parsimony builder with and without likelihood SPR against IQ-TREE in `--fast` mode and the standalone CMAPLE binary, which is not the library that TreeTime links.
 
-The benchmark also exposed a [count underflow](../issues/H-optimize-regraft-sparse-edge-profile-pairing-underflows-at-scale.md) and a failure to rank unknown observations.
+The benchmark also exposed a [count underflow](https://github.com/neherlab/treetime/blob/15a576d39363e0cfb89db73d654dfeaba82d25d0/kb/issues/H-optimize-regraft-sparse-edge-profile-pairing-underflows-at-scale.md) and a failure to rank unknown observations.
 
 ## Setup
 

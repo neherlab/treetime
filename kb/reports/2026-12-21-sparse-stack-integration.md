@@ -2,6 +2,11 @@
 
 Mon 21 Dec 2026
 
+This report describes the integrated revision as of that date. The optimizer
+has since [retired likelihood SPR](../proposals/likelihood-spr-refinement.md).
+The CLI and configuration schema no longer accept the regraft settings.
+The tracelog retains `objective` and drops `phase`.
+
 [Stack #985](https://github.com/neherlab/treetime/stack/985) supersedes [PR #973](https://github.com/neherlab/treetime/pull/973). The 11 pull requests retain the original approach: reconstruct node sequences from root states and branch changes, and share likelihood profiles across sites. Integration tightened the sharing rule, corrected site counts after tree edits and changed how the optimizer ranks competing subtree moves.
 
 **Still open.** A four-tip case that failed after a move and a collapse now returns a tree. The original 20,000-sample failure produced the same error, but its input was unavailable for a repeat run. The earlier large-scale tree quality rankings also need new scores because the old scoring step could change the topology. See [Issue history](#issue-history).
@@ -130,12 +135,12 @@ The comparison covers `implicit-node-seqs-clean` at `21ba4d1` and its extension 
 
 ### Optimizer settings and trace output
 
-- The CLI now checks that `--regraft-slack` has a matching `--regraft-radius` after combining the configuration file and command line. Either source can supply the radius. [[src](https://github.com/neherlab/treetime/blob/1c147e2f30fceeacd26090ab2cc8ec513803c6b5/packages/app-commands/src/commands/optimize/args.rs#L147-L153)]
-- The CLI rejects regrafting with dense reconstruction. [[src](https://github.com/neherlab/treetime/blob/1c147e2f30fceeacd26090ab2cc8ec513803c6b5/packages/app-commands/src/commands/optimize/args.rs#L280-L297)]
-- A radius of zero skips the placement search but retains both fits. Omitting the radius runs the ordinary optimizer. [[src](https://github.com/neherlab/treetime/blob/1c147e2f30fceeacd26090ab2cc8ec513803c6b5/packages/treetime/src/partition/marginal/sparse/regraft_round.rs#L20-L25)] [[test](https://github.com/neherlab/treetime/blob/1c147e2f30fceeacd26090ab2cc8ec513803c6b5/packages/app-commands/src/commands/optimize/__tests__/test_tracelog.rs#L13-L51)]
-- Each row of `--output-tracelog` now identifies its `phase` and `objective`. This distinguishes fits that share an iteration number or have a zero indel term. [[src](https://github.com/neherlab/treetime/blob/1c147e2f30fceeacd26090ab2cc8ec513803c6b5/packages/treetime/src/optimize/trace.rs#L4-L26)]
-- The help text states when a search stops and how many placements receive a local fit. [[src](https://github.com/neherlab/treetime/blob/1c147e2f30fceeacd26090ab2cc8ec513803c6b5/packages/app-commands/src/commands/optimize/args.rs#L473-L505)]
-- The generated configuration schema includes the regraft settings. [[src](https://github.com/neherlab/treetime/blob/1c147e2f30fceeacd26090ab2cc8ec513803c6b5/packages/schemas/input-config-optimize.schema.json#L183-L198)]
+- The CLI checked that `--regraft-slack` has a matching `--regraft-radius` after combining the configuration file and command line. Either source could supply the radius. [[src](https://github.com/neherlab/treetime/blob/1c147e2f30fceeacd26090ab2cc8ec513803c6b5/packages/app-commands/src/commands/optimize/args.rs#L147-L153)]
+- The CLI rejected regrafting with dense reconstruction. [[src](https://github.com/neherlab/treetime/blob/1c147e2f30fceeacd26090ab2cc8ec513803c6b5/packages/app-commands/src/commands/optimize/args.rs#L280-L297)]
+- A radius of zero skipped the placement search but retained both fits. Omitting the radius ran the ordinary optimizer. [[src](https://github.com/neherlab/treetime/blob/1c147e2f30fceeacd26090ab2cc8ec513803c6b5/packages/treetime/src/partition/marginal/sparse/regraft_round.rs#L20-L25)] [[test](https://github.com/neherlab/treetime/blob/1c147e2f30fceeacd26090ab2cc8ec513803c6b5/packages/app-commands/src/commands/optimize/__tests__/test_tracelog.rs#L13-L51)]
+- Each row of `--output-tracelog` identified its `phase` and `objective`. This distinguished fits that shared an iteration number or had a zero indel term. [[src](https://github.com/neherlab/treetime/blob/1c147e2f30fceeacd26090ab2cc8ec513803c6b5/packages/treetime/src/optimize/trace.rs#L4-L26)]
+- The help text stated when a search stopped and how many placements received a local fit. [[src](https://github.com/neherlab/treetime/blob/1c147e2f30fceeacd26090ab2cc8ec513803c6b5/packages/app-commands/src/commands/optimize/args.rs#L473-L505)]
+- The generated configuration schema included the regraft settings. [[src](https://github.com/neherlab/treetime/blob/1c147e2f30fceeacd26090ab2cc8ec513803c6b5/packages/schemas/input-config-optimize.schema.json#L183-L198)]
 
 ### Regression checks and benchmark scoring
 

@@ -1,8 +1,8 @@
 # The implicit-node-seqs-clean branch on the canonical tree-building targets
 
-This report compares `implicit-node-seqs` with three successive tips of `implicit-node-seqs-clean` on the four canonical datasets of [kb/reports/2026-12-15-tree-builders-benchmark.md](2026-12-15-tree-builders-benchmark.md), for the workflow this branch rewrites: build a tree with the native parsimony builder, then refine it with likelihood regraft rounds in the optimize loop ([kb/reports/2026-12-15-regraft-rounds-in-the-optimize-loop.md](2026-12-15-regraft-rounds-in-the-optimize-loop.md)). It establishes that the first clean tip reproduces `implicit-node-seqs` exactly, that the second changed both the scoring and the cost, and that the third removes the cost without losing the scoring change.
+This report compares `implicit-node-seqs` with three successive tips of `implicit-node-seqs-clean` on the four canonical datasets of [kb/reports/2026-12-15-tree-builders-benchmark.md](2026-12-15-tree-builders-benchmark.md), for the workflow this branch rewrites: build a tree with the native parsimony builder, then refine it with likelihood regraft rounds in the optimize loop ([kb/reports/2026-12-15-regraft-rounds-in-the-optimize-loop.md](https://github.com/neherlab/treetime/blob/15a576d39363e0cfb89db73d654dfeaba82d25d0/kb/reports/2026-12-15-regraft-rounds-in-the-optimize-loop.md)). It establishes that the first clean tip reproduces `implicit-node-seqs` exactly, that the second changed both the scoring and the cost, and that the third removes the cost without losing the scoring change.
 
-The branch's own measurements of the same code, on synthetic trees, are in [kb/reports/sparse-regraft-scoring.md](sparse-regraft-scoring.md); the walk is described in [kb/algo/sparse-regraft-walk.md](../algo/sparse-regraft-walk.md).
+The branch's own measurements of the same code, on synthetic trees, are in [kb/reports/sparse-regraft-scoring.md](https://github.com/neherlab/treetime/blob/15a576d39363e0cfb89db73d654dfeaba82d25d0/kb/reports/sparse-regraft-scoring.md); the walk is described in [kb/algo/sparse-regraft-walk.md](https://github.com/neherlab/treetime/blob/15a576d39363e0cfb89db73d654dfeaba82d25d0/kb/algo/sparse-regraft-walk.md).
 
 ## Setup
 
@@ -14,6 +14,8 @@ Four versions, release builds from the container (`just build-release treetime`)
 | `clean` | `implicit-node-seqs-clean` | `8200bd6e7` |
 | `clean2` | `implicit-node-seqs-clean` | `55cbd9aea` |
 | `clean3` | `implicit-node-seqs-clean` | `6dcb9eeb7` |
+
+The command below requires a historical build from the table. The current optimizer no longer accepts the regraft flags.
 
 Each version ran all four datasets at seeds 1, 2 and 3, one run per combination, 12 runs per version:
 
@@ -88,7 +90,7 @@ Only sc2 regressed because the cost scales with places scored per round times an
 
 A second, smaller cost was `InheritedSeq::unresolved_gaps()`, which walked from the frame node to the root intersecting range sets, once per placement — 433,090 calls per sc2 round, 3.3 per place, 12.2 s of thread time — and returned an empty range list on 100% of those calls and on all 919,097 mpox calls.
 
-`clean3` removes both. `128075ee0` replaces the per-placement interval algebra with a `ProfilePath` ([path_states.rs:23-93](../../packages/treetime/src/partition/marginal/sparse/path_states.rs#L23-L93)) built once per regraft round, in `RegraftWalker::new` ([walk.rs:52-56](../../packages/treetime/src/partition/marginal/sparse/walk.rs#L52-L56)), which the round calls once through `propose_moves`. It holds a materialised root sequence, a per-edge list of changes and a per-node `Composition`, so a placement reads sites by walking change lists along its ancestry ([path_states.rs:140-183](../../packages/treetime/src/partition/marginal/sparse/path_states.rs#L140-L183)) instead of intersecting range sets. `unresolved_gaps()` is deleted. On sc2 the cost per place falls from 340 µs to 154 µs, with the same number of rounds and within 1% of the same number of places.
+`clean3` removes both. `128075ee0` replaces the per-placement interval algebra with a `ProfilePath` ([path_states.rs:23-93](https://github.com/neherlab/treetime/blob/128075ee00f5973c1d15b3dbcd47303217990954/packages/treetime/src/partition/marginal/sparse/path_states.rs#L23-L93)) built once per regraft round, in `RegraftWalker::new` ([walk.rs:52-56](https://github.com/neherlab/treetime/blob/128075ee00f5973c1d15b3dbcd47303217990954/packages/treetime/src/partition/marginal/sparse/walk.rs#L52-L56)), which the round calls once through `propose_moves`. It holds a materialised root sequence, a per-edge list of changes and a per-node `Composition`, so a placement reads sites by walking change lists along its ancestry ([path_states.rs:140-183](https://github.com/neherlab/treetime/blob/128075ee00f5973c1d15b3dbcd47303217990954/packages/treetime/src/partition/marginal/sparse/path_states.rs#L140-L183)) instead of intersecting range sets. `unresolved_gaps()` is deleted. On sc2 the cost per place falls from 340 µs to 154 µs, with the same number of rounds and within 1% of the same number of places.
 
 ## Reproducing
 

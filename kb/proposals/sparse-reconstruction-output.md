@@ -37,7 +37,7 @@ Files include `partition/fitch/{passes,partition}.rs`, `partition/storage/sparse
 
 - Keep leaf unknown runs, gaps and ambiguous calls on the observation side. Check whether the Fitch state sets round-trip the original normalized input symbols. Retain a sparse original symbol only where conversion would lose information.
 - Define subtree coverage per partition. At a tip, no residue data means the union of unknowns and gaps. At an internal node, intersect the no-data ranges of the participating children. A compatible ambiguity supplies evidence. Use partition inheritance to determine contributing children.
-- Compare the result with existing `unknown`, `non_char` and `child_no_data` on a mixed gap/unknown fixture and after rerooting and regrafting. Reuse an existing field only for identical semantics. Otherwise keep a distinct derived coverage mask, shared or borrowed by the incoming edge. Recompute affected ancestors after topology edits.
+- Compare the result with existing `unknown`, `non_char` and `child_no_data` on a mixed gap/unknown fixture and after rerooting. Reuse an existing field only for identical semantics. Otherwise keep a distinct derived coverage mask, shared or borrowed by the incoming edge. Recompute affected ancestors after topology edits.
 - Keep the grouping sweep for partially observed sites. A group with several disjoint ranges may cross changes in a child's coverage or profile. Retain the regression seed for this case.
 
 Acceptance requires identical coverage to a dense tip-by-tip oracle, with no range expansion in production coverage construction.
@@ -76,13 +76,13 @@ Acceptance requires equivalent serialized calls under the agreed output policy a
 
 ### 6. Retire redundant probabilistic state with evidence
 
-- Trace `SparseNodeState.outside`, `outside_variables` and `outside_groups` through `forward.rs`, `attach.rs` and `walk.rs`. Stop consulting propagated missing-site modes when deriving deterministic changes.
-- Keep the outside information needed to score a new attachment that brings data into a currently missing subtree. Compare each proposed removal against rebuilding the regrafted tree. Retain or lazily compute exact distributions for posterior queries and sampling.
+- Trace `SparseNodeState.outside`, `outside_variables` and `outside_groups` through `forward.rs`. Stop consulting propagated missing-site modes when deriving deterministic changes.
+- Retain or lazily compute exact distributions for posterior queries and sampling.
 - Remove redundant flags, caches and special cases only after each consumer has migrated. Keep the interval sweep and shared fixed-profile layouts. Avoid adding a parallel set of permanent sequence maps.
 
 ## Validation and release comparison
 
-Run the focused tests after each change, then the full affected library and output suites plus Clippy. Include `test_sparse_mutations_prop`, `test_group_profiles`, `test_missing_data`, `test_globally_missing`, `test_transition_counts_dense_sparse`, `test_pipeline_split_alignment`, `test_attach`, rerooting and regraft tests. Test a small compensated change to the parsimony reference with unique posterior modes. Where modes tie, compare probabilities and the allowed state set.
+Run the focused tests after each change, then the full affected library and output suites plus Clippy. Include `test_sparse_mutations_prop`, `test_group_profiles`, `test_missing_data`, `test_globally_missing`, `test_transition_counts_dense_sparse`, `test_pipeline_split_alignment` and rerooting tests. Test a small compensated change to the parsimony reference with unique posterior modes. Where modes tie, compare probabilities and the allowed state set.
 
 Add a scaling test that extends unknown runs while preserving boundaries and local variation. Assert that explicit profile and inferred edit counts remain bounded and mutation-only output without unknown labels performs no descendant sequence materializations. Allow the root, input storage and requested sequence output to scale with alignment length.
 

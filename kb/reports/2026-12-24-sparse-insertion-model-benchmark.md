@@ -7,7 +7,12 @@ trees of ebola/362, mpox/clade-ii/2000 and lassa/L/500. Branch-length
 optimization and regrafting ran as separate commands so their costs stay
 distinguishable.
 
-## Protocol
+## Historical protocol
+
+The commands below used the two benchmark revisions. The current optimizer
+no longer supports mode `reg` or its two regraft flags. The profiling results
+and recommendations describe the implementations measured here, including
+the [retired likelihood SPR walk](../proposals/likelihood-spr-refinement.md).
 
 Machine: 8 cores, 30.5 GB, otherwise idle, one job at a time. Both binaries are
 release builds with the repository's own flags, built from the same target
@@ -99,9 +104,9 @@ CPU shares, with the run's total CPU seconds as the denominator.
 
 ### `ProfilePath::new` on cache hits
 
-`FitchCounts::prepare` builds a fresh `ProfilePath` and compares it against the
-cached one before it can decide to reuse the cache. On a hit that build is
-thrown away. The comparison itself is free; the path build is the whole cost.
+`FitchCounts::prepare` built a fresh `ProfilePath` and compared it with the
+cached path. On a cache hit it discarded the new path. Building the path
+accounted for nearly all the validation cost.
 
 | dataset | mode | prepares | hits | validation | of it, thrown away | comparison |
 |---|---|---|---|---|---|---|
@@ -188,8 +193,8 @@ split follows group size, not genome length.
 
 ### Regraft screening preparation
 
-`RegraftWalker::new` rebuilds the messages under an intersected coverage when
-any backward edge has origins (`screening_messages`: a full backward and forward
+`RegraftWalker::new` rebuilt the messages under intersected coverage when
+any backward edge had origins (`screening_messages`: a full backward and forward
 pass, plus a clone of the reconstruction).
 
 | dataset | walkers | ran screening | walker setup | of it, screening | per round | share of wall |
@@ -218,7 +223,7 @@ the same counters on `9015dd2e0`, which this run did not build.
 
 ### Attachment group counting
 
-`KeyedSiteTable::new` calls `counted_groups`, which counts each spec's states
+`KeyedSiteTable::new` called `counted_groups`, which counted each spec's states
 with `ProfileFrame::count_states` — block counts at the root, then a replay of
 every change on the path from the root to the node, once per spec.
 
@@ -238,7 +243,7 @@ against 44 on ebola and 101 on mpox, and each spec replays the path
 independently. On ebola and mpox the replay is 7–9 % of CPU — real, but not the
 first thing to fix.
 
-## What the numbers say to do next
+## Recommendations at the time of the benchmark
 
 1. **Share the replay across the specs of one table** (31 % of lassa regraft
    CPU). All 613 specs of a table walk the same root-to-node path. One walk that

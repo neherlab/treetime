@@ -1,6 +1,6 @@
 # The sparse composition cache has no consistency check
 
-Each node observation carries a `Composition`, the character counts of the sequence the node would replay. It is maintained incrementally: `fn add_sub()`, `fn add_indel()` and `fn adjust_count()` update it in the Fitch forward pass, in the native builder's Fitch partition, in `fn rewritten_obs()` of regraft and in `fn hoist_reversions()`, while rerooting and `fn insert_new_node_obs()` recompute it from a rebuilt sequence. `fn adjust_count()` saturates at zero ([packages/treetime/src/seq/composition.rs](../../packages/treetime/src/seq/composition.rs)), so an accounting error loses itself instead of surfacing. Every new topology edit has to update the counts correctly, and nothing checks that they still match the sequence they describe.
+Each node observation carries a `Composition`, the character counts of the sequence the node would replay. It is maintained incrementally: `fn add_sub()`, `fn add_indel()` and `fn adjust_count()` update it in the Fitch forward pass, in the native builder's Fitch partition, and in `fn hoist_reversions()`, while rerooting and `fn insert_new_node_obs()` recompute it from a rebuilt sequence. `fn adjust_count()` saturates at zero ([packages/treetime/src/seq/composition.rs](../../packages/treetime/src/seq/composition.rs)), so an accounting error loses itself instead of surfacing. Every new topology edit has to update the counts correctly, and nothing checks that they still match the sequence they describe.
 
 This is the one item of the removed `N-fitch-sparse-representation-cleanups` issue that the cleanup did not close.
 
@@ -35,5 +35,5 @@ Give the fixtures a helper that applies an indel to an edge and to the compositi
 
 - `fn adjust_count()`, `fn add_sub()`, `fn add_indel()`: [packages/treetime/src/seq/composition.rs](../../packages/treetime/src/seq/composition.rs)
 - Fitch forward pass: [packages/treetime/src/partition/fitch/passes.rs](../../packages/treetime/src/partition/fitch/passes.rs); native builder: [packages/treetime/src/build/fitch_partition.rs](../../packages/treetime/src/build/fitch_partition.rs)
-- Topology edits: [packages/treetime/src/optimize/topology/hoist_reversions.rs](../../packages/treetime/src/optimize/topology/hoist_reversions.rs), [packages/treetime/src/optimize/topology/new_node_obs.rs](../../packages/treetime/src/optimize/topology/new_node_obs.rs), [packages/treetime/src/optimize/topology/regraft.rs](../../packages/treetime/src/optimize/topology/regraft.rs)
+- Topology edits: [packages/treetime/src/optimize/topology/hoist_reversions.rs](../../packages/treetime/src/optimize/topology/hoist_reversions.rs), [packages/treetime/src/optimize/topology/new_node_obs.rs](../../packages/treetime/src/optimize/topology/new_node_obs.rs)
 - Rerooting: [packages/treetime/src/partition/marginal/sparse/reroot.rs](../../packages/treetime/src/partition/marginal/sparse/reroot.rs)

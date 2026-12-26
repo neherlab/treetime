@@ -11,4 +11,4 @@ The Nextstrain SARS-CoV-2 workflow masks problematic sites before its tree build
 > - Build from the sites that the partitions select. A selection that keeps few sites gives a poorly resolved tree
 > - Exclude the sites of a separate mask from the tree build, independent of the partitions, as `augur tree --exclude-sites` does
 >
-> With either selection, specify whether it applies to likelihood regrafting as well as to the initial placement, and how to report a selection with little remaining information.
+> With either selection, specify how to report a selection with little remaining information.
