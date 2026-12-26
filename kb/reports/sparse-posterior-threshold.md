@@ -1,6 +1,6 @@
 # Effect of the sparse posterior threshold
 
-The mechanism and measurements below describe the threshold rule at `1ae952278`. The current [profile comparison](../../packages/treetime/src/partition/marginal/sparse/message.rs#L280-L288) uses [relative and absolute tolerances](../decisions/sparse-fold-relative-tolerance.md).
+The mechanism and measurements below describe the threshold rule at `1ae952278`. The current [profile comparison](../../packages/treetime/src/partition/marginal/sparse/message.rs#L272-L276) uses [relative and absolute tolerances](../decisions/sparse-fold-relative-tolerance.md).
 
 Below the root, the sparse posterior of a node differs from the dense posterior at positions where a child disagrees with the node: the child subtree has no data there, or a substitution on the child edge gives the child another state. The forward pass folds such a position into the <a id="gloss-use-1"></a>shared profile <sup>[1](#gloss-1)</sup> of its state once the posterior exceeds $1 - 10^{-4}$, and the shared profile assumes that every child carries the node state. The root keeps the same positions explicit and agrees with dense. When the posterior peaks at another state than the node state, the fold also changes the reconstructed state of the node ([H-ancestral-sparse-dense-internal-residues-diverge.md](../issues/H-ancestral-sparse-dense-internal-residues-diverge.md)).
 

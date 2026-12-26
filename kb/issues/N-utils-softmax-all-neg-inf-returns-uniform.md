@@ -21,7 +21,7 @@ v0 `normalize_profile()` with `log=True` subtracts the row maximum and exponenti
 
 ## Proposed implementation plan
 
-The plan depends on the open decision. Callers: `packages/treetime/src/partition/marginal/shared/normalize.rs#L29` and `packages/treetime/src/partition/marginal/sparse/message.rs#L275-L276`. The sparse walk also calls the function and discards its log norm (`packages/treetime/src/partition/marginal/sparse/walk/local/product.rs#L74`).
+The plan depends on the open decision. Callers: `packages/treetime/src/partition/marginal/shared/normalize.rs#L29` and `packages/treetime/src/partition/marginal/sparse/message.rs#L210`.
 
 - **Keep the uniform fallback**: keep the branch at `softmax_with_log_norm.rs#L39-L42`; add a test in the marginal module that a site with zero likelihood for every state gives a summed log-likelihood of $-\infty$ (oracle: hand calculation, $\ln 0$)
 - **Return an error**: change the return type to `Result<f64, Report>` with an error type for an impossible row; the callers add the site position and the partition name. Tests: an all-$-\infty$ row gives the error (`assert_error!`), and a marginal run on a hand-made alignment with an impossible site names that site

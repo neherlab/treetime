@@ -83,10 +83,10 @@ through the dense or sparse reconstruction of each partition. Four propagation s
   ([`packages/treetime/src/partition/marginal/shared/pass.rs#L225`](../../packages/treetime/src/partition/marginal/shared/pass.rs#L225))
 - Dense and discrete forward: `fn IndexedForwardPass::node`
   ([`packages/treetime/src/partition/marginal/shared/pass.rs#L436`](../../packages/treetime/src/partition/marginal/shared/pass.rs#L436))
-- Sparse backward: `fn SparseBackwardPass::node`
-  ([`packages/treetime/src/partition/marginal/sparse/backward.rs#L103`](../../packages/treetime/src/partition/marginal/sparse/backward.rs#L103))
-- Sparse forward: `fn SparseForwardPass::edge`
-  ([`packages/treetime/src/partition/marginal/sparse/forward.rs#L187`](../../packages/treetime/src/partition/marginal/sparse/forward.rs#L187))
+- Sparse backward: `fn backward_node`
+  ([`packages/treetime/src/partition/marginal/sparse/backward.rs#L71`](../../packages/treetime/src/partition/marginal/sparse/backward.rs#L71))
+- Sparse forward: `fn edge`
+  ([`packages/treetime/src/partition/marginal/sparse/forward.rs#L124`](../../packages/treetime/src/partition/marginal/sparse/forward.rs#L124))
 
 The expected transition counts of the model update (`PartitionSet::transition_counts`) read the
 same clock-constrained lengths, so W and π of each round belong to the dates of the round. The first

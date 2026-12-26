@@ -240,7 +240,7 @@ Further rules:
 
 - **Decoding (2a)**: 64 products and 64 comparisons per codon per node, on site posteriors that both representations already hold. The amino-acid route that it replaces costs 2.7 to 3.0 times the nucleotide run, so option 1a should make annotated runs faster than today (decoding not measured)
 - **Codon partitions (2b) must be sparse**: dense 61-state storage needs 26 to 430 GB on the 2000-tip datasets
-- **Sparse costs at 61 states**: shared per-state profiles and heap allocations for profiles beyond the four inline states. Sparse transition counting accumulates counts per profile pair ([packages/treetime/src/partition/marginal/sparse/transition_counts.rs#L28-L40](../../packages/treetime/src/partition/marginal/sparse/transition_counts.rs#L28-L40)). Test the absolute and relative profile fold tolerances at 61 states ([packages/treetime/src/partition/marginal/sparse/message.rs#L461-L465](../../packages/treetime/src/partition/marginal/sparse/message.rs#L461-L465))
+- **Sparse costs at 61 states**: shared per-state profiles and heap allocations for profiles beyond the four inline states. Sparse transition counting accumulates counts per profile pair ([packages/treetime/src/partition/marginal/sparse/transition_counts.rs#L28-L40](../../packages/treetime/src/partition/marginal/sparse/transition_counts.rs#L28-L40)). Test the absolute and relative profile fold tolerances at 61 states ([packages/treetime/src/partition/marginal/sparse/message.rs#L272-L276](../../packages/treetime/src/partition/marginal/sparse/message.rs#L272-L276))
 - **Web**: keep wasm32 (4 GiB cap) and estimate memory before a codon run starts; sparse codon runs up to about 2,000 tips should fit
 
 ### 12. Outputs and the consumer contract

@@ -131,6 +131,8 @@ Each line names the issue and the measurement or analysis that must come first.
 - **[kb/issues/N-alloc-jemalloc-keeps-freed-pages-per-arena.md](issues/N-alloc-jemalloc-keeps-freed-pages-per-arena.md)**: measure wall time, user time, and peak memory for each candidate jemalloc setting
 - **[kb/issues/N-ancestral-fitch-leaf-setup-parallel-scaling-unverified.md](issues/N-ancestral-fitch-leaf-setup-parallel-scaling-unverified.md)**: measure the scaling of the complete command and the cost of the parallel leaf conversion on one worker
 - **[kb/issues/N-ancestral-parallel-sparse-leaf-validation-coverage.md](issues/N-ancestral-parallel-sparse-leaf-validation-coverage.md)**: check the parallel sparse leaf validation on several partitions, larger trees, and real datasets
+- **[kb/issues/N-sparse-origin-integration.md](issues/N-sparse-origin-integration.md)** Evaluate direct traversal of insertion rows and reuse of root integration.
+- **[kb/issues/N-sparse-candidate-site-merge.md](issues/N-sparse-candidate-site-merge.md)** Compare merging sorted candidate positions with sorting all events.
 - **[kb/issues/N-ancestral-sparse-ml-substitutions-slow.md](issues/N-ancestral-sparse-ml-substitutions-slow.md)**: measure the gain of a merge of the sorted position lists
 - **[kb/issues/N-ancestral-sparse-profiles-allocate-for-large-alphabets.md](issues/N-ancestral-sparse-profiles-allocate-for-large-alphabets.md)**: measure allocations and run time of sparse amino-acid `ancestral` on a larger protein alignment
 - **[kb/issues/N-app-concurrent-upload-test-does-not-force-the-race-order.md](issues/N-app-concurrent-upload-test-does-not-force-the-race-order.md)**: find a deterministic way to force the race order of two uploads, for example a model-checking test
@@ -188,6 +190,7 @@ These issues give wrong results or failures under specific settings, or block ca
 
 These issues cover parity gaps, robustness, performance, tests, and tooling, and do not change results on default settings.
 
+- **[kb/issues/N-sparse-forward-group-reconstruction.md](issues/N-sparse-forward-group-reconstruction.md)** Reuse the correspondence between division groups and subtree profiles through propagation.
 - **[kb/issues/N-sparse-count-cache-validation-cost.md](issues/N-sparse-count-cache-validation-cost.md)** Measure path construction and history validation on length-only fits and the cost of copying edge records on cache misses.
 - **[kb/issues/N-sparse-composition-cache-has-no-consistency-check.md](issues/N-sparse-composition-cache-has-no-consistency-check.md)**: check the incrementally maintained node composition against the replayed sequence after topology changes
 - **[kb/issues/M-build-native-partitioned-placement.md](issues/M-build-native-partitioned-placement.md)**: stream partitioned leaf observations into one parsimony search and reuse them for likelihood refinement

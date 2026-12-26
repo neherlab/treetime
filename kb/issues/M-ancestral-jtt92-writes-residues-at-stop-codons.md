@@ -16,7 +16,7 @@ treetime ancestral --tree data/rsv/a/2000/tree.nwk --alignment data/rsv/a/2000/a
 For the affected CDSs in the recorded runs, the last residue is `X` at every tip and `M` or `Q` at every internal node.
 
 > [!IMPORTANT]
-> **Investigation required.** The sparse backward pass assigns an equilibrium profile to root sites without data ([backward.rs#L123](../../packages/treetime/src/partition/marginal/sparse/backward.rs#L123)) (`Outside::equilibrium()` in [packages/treetime/src/partition/storage/sparse.rs](../../packages/treetime/src/partition/storage/sparse.rs)). This does not explain why the residue differs between CDS. Trace the emitted letters at all-`X` sites, and check whether internal stop codons of other columns become a residue in the same way.
+> **Investigation required.** At root sites without data, [inherit_calls](../../packages/treetime/src/partition/marginal/sequences.rs#L10-L18) fills the unknown symbol. This does not explain why the residue differs between CDS. Trace the emitted letters at all-`X` sites, and check whether internal stop codons of other columns become a residue in the same way.
 
 > [!IMPORTANT]
 > **Decision required.** If the cause is the fill of columns without data, the same rule writes the most probable equilibrium state at internal nodes for every column that has no data at any tip, in every alphabet. Options: write the unknown character (`X`, `N`) at internal nodes for such columns in every alphabet; keep the fill and exclude only stop-codon columns from 20-state models; or reject `jtt92` for CDS whose tips carry stop codons.

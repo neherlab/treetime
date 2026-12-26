@@ -4,7 +4,7 @@
 
 - [x] PartitionFitch (Fitch parsimony, sparse storage)
 - [x] PartitionMarginalDense (full probability vectors at all positions)
-- [x] PartitionMarginalSparse (individual profiles at variable positions, [shared profiles with counts at fixed positions](../../packages/treetime/src/partition/marginal/sparse/backward.rs#L276-L299))
+- [x] PartitionMarginalSparse (individual profiles at variable positions, [shared profiles with counts at fixed positions](../../packages/treetime/src/partition/marginal/sparse/backward.rs#L241-L273))
 - [x] PartitionMarginalDiscrete (discrete trait states for mugration)
 - [x] Marginal pass trait (`MarginalPasses`, shared by dense, sparse, and discrete partitions)
 - [x] Partition set: partitions as sets of sites of the `--alignment` files, one per file by default or one per partition of the `partitions` rules of an alignment item, each with its own model; one representation per run (`enum PartitionSet`, [kb/decisions/multi-alignment-partitions.md](../decisions/multi-alignment-partitions.md))

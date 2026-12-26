@@ -1,5 +1,7 @@
 # Streamline the sparse likelihood passes
 
+The [follow-up proposal](sparse-likelihood-layout-and-arithmetic.md) covers message layout, canonical counts and likelihood arithmetic after the port.
+
 ## Port after removing likelihood SPR
 
 The original proposal below compares the pre-port branch with `sparse-dense-indel-handling`. The port uses `5a4bec45f` as the reference for [independent insertion origins](insertion-substitution-origins.md) and reconstruction. It retains the shared Fitch observations and `ObservationRanges` on this branch. The following findings supersede the dependency list and the proposed outside-carry experiment below.

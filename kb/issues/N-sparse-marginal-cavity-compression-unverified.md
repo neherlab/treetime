@@ -6,7 +6,7 @@
 
 ## Details
 
-`fn compute_msg_to_child()` [`packages/treetime/src/partition/marginal/sparse/forward.rs#L220-L336`](../../packages/treetime/src/partition/marginal/sparse/forward.rs#L220-L336) divides and normalizes cavity profiles, then inserts candidate sites into `msg_to_child.variable` and subtracts them from the parent composition where the parent has a state. It also computes shared profiles for partial groups.
+`fn compute_msg_to_child()` [`packages/treetime/src/partition/marginal/sparse/forward.rs#L202-L281`](../../packages/treetime/src/partition/marginal/sparse/forward.rs#L202-L281) divides and normalizes cavity profiles, then inserts candidate sites into `msg_to_child.variable` and computes shared profiles for partial groups. The [layout](../../packages/treetime/src/partition/marginal/sparse/layout.rs) excludes these candidates from the child’s shared counts before division.
 
 Let $\varepsilon$ denote a proposed probability threshold. A near-deterministic profile can retain nonzero probability outside its MAP state, so it is not identical to a fixed row. Demoting it under an $\varepsilon$ threshold discards that probability and can change the likelihood evaluation. The current explicit representation preserves the complete normalized profile.
 
