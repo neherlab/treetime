@@ -40,9 +40,9 @@ pub(crate) use marginal::{
   NUC_ALPHABET, ReconstructionMut, RecordingSeqSink, SingleReconstruction, ancestral_input_for_tree,
   complete_leaf_sequences, complete_sequence_source, dense_partition_with_constant_leaves, dense_reconstruction,
   dense_reconstruction_mut, emitted_sequences_by_name, internal_node_keys, leaf_seq_inputs, make_nonuniform_gtr,
-  marginal_update_reconstruction, node_keys, run_dense_marginal, run_dense_marginal_with_newick, run_sparse_marginal,
-  run_sparse_marginal_with_newick, sequence_source, sparse_reconstruction, sparse_reconstruction_mut,
-  sparse_topology_partition, sparse_topology_partitions, whole_alignment_set,
+  marginal_update_reconstruction, node_keys, nuc_records, run_dense_marginal, run_dense_marginal_with_newick,
+  run_sparse_marginal, run_sparse_marginal_with_newick, sequence_source, sparse_reconstruction,
+  sparse_reconstruction_mut, sparse_topology_partition, sparse_topology_partitions, whole_alignment_set,
 };
 pub(crate) use mutation_counts::{changing_counts, changing_other_counts, unchanging_counts};
 pub(crate) use partitions::{

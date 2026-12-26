@@ -33,17 +33,19 @@ mod tests {
     #[test]
     fn test_prop_marginal_sparse_log_lh_root_invariance(
       input in arb_marginal_input_no_gaps(4, 10),
-      node_idx in 0_usize..100,
     ) {
-      let rerooted_newick = helpers::reroot_at_internal_node(&input.newick, node_idx).unwrap();
-
       let lh1 = run_sparse_marginal_for_input(&input).unwrap().0;
-      let input2 = MarginalTestInput { newick: rerooted_newick, ..input };
-      let lh2 = run_sparse_marginal_for_input(&input2).unwrap().0;
-
-      let diff = (lh1 - lh2).abs();
-      prop_assert!(diff < 1e-6,
-        "Sparse root invariance violated: lh1={lh1}, lh2={lh2}, diff={diff}");
+      let tree = treetime_io::nwk::nwk_read(input.newick.as_bytes()).unwrap();
+      let targets = tree.graph.get_nodes().filter(|node| !node.is_root() && !node.is_leaf()).count();
+      prop_assert!(targets > 0);
+      for node_idx in 0..targets {
+        let newick = helpers::reroot_at_internal_node(&input.newick, node_idx).unwrap();
+        let input2 = MarginalTestInput { newick, ..input.clone() };
+        let lh2 = run_sparse_marginal_for_input(&input2).unwrap().0;
+        let diff = (lh1 - lh2).abs();
+        prop_assert!(diff < 1e-6,
+          "Sparse root invariance violated at {node_idx}: lh1={lh1}, lh2={lh2}, diff={diff}");
+      }
     }
   }
 
