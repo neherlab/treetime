@@ -16,6 +16,7 @@ mod tests {
   #[case::all_children_unknown(          vec![vec![],       vec![]],       vec![vec![(2, 4)], vec![(2, 4)]], vec![btreeset! {},       btreeset! {}],       (vec![],       btreeset! {}))]
   #[case::all_children_variable(         vec![vec![],       vec![]],       vec![vec![],       vec![]],       vec![btreeset! {(2, 4)}, btreeset! {(2, 4)}], (vec![],       btreeset! {(2, 4)}))]
   #[case::single_child_keeps_its_gaps(   vec![vec![(2, 4)]],               vec![vec![]],                     vec![btreeset! {}],                         (vec![(2, 4)], btreeset! {}))]
+  #[case::overlap_and_touching_runs(vec![vec![(1, 3)], vec![]], vec![vec![(0, 5)], vec![(0, 5)]], vec![btreeset! {(2, 4), (4, 5)}, btreeset! {}], (vec![(1, 3)], btreeset! {(3, 4), (4, 5)}))]
   #[trace]
   fn test_fitch_indel_backward_resolves_gaps_and_variable_indels(
     #[case] child_gaps: Vec<Vec<(usize, usize)>>,

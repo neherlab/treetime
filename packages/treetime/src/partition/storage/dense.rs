@@ -1,11 +1,11 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::partition::marginal::shared::update::MarginalNodeState;
+use crate::partition::storage::observation_ranges::ObservationRanges;
 use crate::seq::find_char_ranges::find_letter_ranges;
 use crate::seq::indel::InDel;
 use ndarray::Array2;
 use std::collections::BTreeSet;
 use treetime_primitives::{LogLh, Seq};
-use treetime_utils::interval::range_union::range_union;
 
 #[derive(Clone, Debug)]
 pub struct DenseNodeState {
@@ -22,21 +22,16 @@ impl MarginalNodeState for DenseNodeState {
 #[derive(Clone, Debug)]
 pub(crate) struct DenseLeafObs {
   sequence: Seq,
-  gaps: Vec<(usize, usize)>,
-  unknown: Vec<(usize, usize)>,
-  non_char: Vec<(usize, usize)>,
+  ranges: ObservationRanges,
 }
 
 impl DenseLeafObs {
   pub(crate) fn new(seq: &Seq, alphabet: &Alphabet) -> Self {
     let gaps = find_letter_ranges(seq, alphabet.gap());
     let unknown = find_letter_ranges(seq, alphabet.unknown());
-    let non_char = range_union(&[unknown.clone(), gaps.clone()]);
     Self {
       sequence: seq.to_owned(),
-      gaps,
-      unknown,
-      non_char,
+      ranges: ObservationRanges::new(unknown, gaps),
     }
   }
 
@@ -46,10 +41,8 @@ impl DenseLeafObs {
 
   pub(crate) fn seq_info(&self) -> DenseSeqInfo {
     DenseSeqInfo {
-      root_no_data: vec![],
-      gaps: self.gaps.clone(),
-      unknown: self.unknown.clone(),
-      non_char: self.non_char.clone(),
+      subtree_no_data: self.ranges.non_char.clone(),
+      ranges: self.ranges.clone(),
       variable_indel: BTreeSet::new(),
       sequence: self.sequence.clone(),
     }
@@ -58,10 +51,10 @@ impl DenseLeafObs {
 
 #[derive(Clone, Default, Debug)]
 pub struct DenseSeqInfo {
-  pub(crate) root_no_data: Vec<(usize, usize)>,
-  pub(crate) gaps: Vec<(usize, usize)>,
-  pub(crate) unknown: Vec<(usize, usize)>,
-  pub(crate) non_char: Vec<(usize, usize)>,
+  // A resolved gap can still have observed descendants. Keep their coverage
+  // separate from this node's sequence until the forward pass.
+  pub(crate) subtree_no_data: Vec<(usize, usize)>,
+  pub(crate) ranges: ObservationRanges,
   pub(crate) variable_indel: BTreeSet<(usize, usize)>,
   pub(crate) sequence: Seq,
 }

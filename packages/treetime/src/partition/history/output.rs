@@ -2,8 +2,9 @@ use crate::alphabet::alphabet::Alphabet;
 use crate::error::OperationError;
 use crate::partition::alignment_sequences::StreamOptions;
 use crate::partition::assembly::AlignmentLayout;
-use crate::partition::history::{EdgeEdits, History, Observations};
+use crate::partition::history::{EdgeEdits, History};
 use crate::partition::marginal::reconstruction::ReconstructionRef;
+use crate::partition::storage::sparse::SparseNodeObs;
 use crate::seq::indel::InDel;
 use crate::seq::mutation::{
   EdgeCalls, Mutation, MutationTrack, SequenceMutations, Sub, combine_edge_mutations, emit_node,
@@ -270,8 +271,8 @@ impl Reporting<'_> {
     let mut calls = EdgeCalls::new(&self.track, leaf.then(|| alphabet.unknown()));
     let indels = if leaf && !self.impute {
       let observations = self.history.observations(child);
-      observations.report(&mut calls, edge, self.report_unknown, &mut parent)?;
-      observations.observed_insertions(edge.indels, alphabet)
+      report_observations(observations, &mut calls, edge, self.report_unknown, &mut parent)?;
+      observed_insertions(observations, edge.indels, alphabet)
     } else {
       for sub in edge.subs {
         calls.push(sub.clone());
@@ -300,76 +301,75 @@ fn inherited_deletions<'i, 's>(
   Ok(indels)
 }
 
-impl Observations<'_> {
-  fn observed_insertions<'i>(&self, indels: &'i [InDel], alphabet: &Alphabet) -> Cow<'i, [InDel]> {
-    let observed =
-      |indel: &InDel| !indel.is_deletion() && self.fitch.variable.range(indel.range.0..indel.range.1).next().is_some();
-    if !indels.iter().any(observed) {
-      return Cow::Borrowed(indels);
-    }
-    Cow::Owned(
-      indels
-        .iter()
-        .map(|indel| {
-          let mut indel = indel.clone();
-          if observed(&indel) {
-            let (start, end) = indel.range;
-            for (&pos, &set) in self.fitch.variable.range(start..end) {
-              indel.seq[pos - start] = alphabet.set_to_char(set);
-            }
-          }
-          indel
-        })
-        .collect(),
-    )
+fn observed_insertions<'i>(obs: &SparseNodeObs, indels: &'i [InDel], alphabet: &Alphabet) -> Cow<'i, [InDel]> {
+  let observed =
+    |indel: &InDel| !indel.is_deletion() && obs.fitch.variable.range(indel.range.0..indel.range.1).next().is_some();
+  if !indels.iter().any(observed) {
+    return Cow::Borrowed(indels);
   }
-
-  fn report<'s>(
-    &self,
-    calls: &mut EdgeCalls<'_>,
-    edge: &EdgeEdits<'_>,
-    report_unknown: bool,
-    mut parent: impl FnMut(usize, usize) -> Result<Cow<'s, [AsciiChar]>, Report>,
-  ) -> Result<(), Report> {
-    let alphabet = edge.alphabet;
-    let unknown = self
-      .unknown
+  Cow::Owned(
+    indels
       .iter()
-      .filter(|_| report_unknown)
-      .map(|&(start, end)| (start, end, None));
-    let ambiguous = self
-      .fitch
-      .ambiguous_calls(alphabet)
-      .map(|(pos, symbol)| (pos, pos + 1, Some(symbol)));
-    let mut subs = edge.subs.iter().peekable();
-    for (start, end, symbol) in ambiguous.merge_by(unknown, |a, b| a.0 < b.0) {
-      while let Some(sub) = subs.next_if(|s| s.pos() < start) {
-        calls.push(sub.clone());
-      }
-      while subs.next_if(|s| s.pos() < end).is_some() {}
-      let letters = parent(start, end)?;
-      if let Some(to) = symbol {
-        let from = letters[0];
-        if from != to && !alphabet.is_gap(from) && !range_contains(self.gaps, start) {
-          calls.push(Sub::new(from, start, to)?);
-        }
-      } else {
-        let mut pos = start;
-        let first = self.gaps.partition_point(|&(_, stop)| stop <= start);
-        for &(lo, hi) in self.gaps[first..].iter().take_while(|&&(lo, _)| lo < end) {
-          if pos < lo {
-            calls.push_unknown(pos, &letters[pos - start..lo - start], alphabet);
+      .map(|indel| {
+        let mut indel = indel.clone();
+        if observed(&indel) {
+          let (start, end) = indel.range;
+          for (&pos, &set) in obs.fitch.variable.range(start..end) {
+            indel.seq[pos - start] = alphabet.set_to_char(set);
           }
-          pos = hi;
         }
-        if pos < end {
-          calls.push_unknown(pos, &letters[pos - start..], alphabet);
-        }
-      }
-    }
-    for sub in subs {
+        indel
+      })
+      .collect(),
+  )
+}
+
+fn report_observations<'s>(
+  obs: &SparseNodeObs,
+  calls: &mut EdgeCalls<'_>,
+  edge: &EdgeEdits<'_>,
+  report_unknown: bool,
+  mut parent: impl FnMut(usize, usize) -> Result<Cow<'s, [AsciiChar]>, Report>,
+) -> Result<(), Report> {
+  let alphabet = edge.alphabet;
+  let unknown = obs
+    .ranges
+    .unknown
+    .iter()
+    .filter(|_| report_unknown)
+    .map(|&(start, end)| (start, end, None));
+  let ambiguous = obs
+    .fitch
+    .ambiguous_calls(alphabet)
+    .map(|(pos, symbol)| (pos, pos + 1, Some(symbol)));
+  let mut subs = edge.subs.iter().peekable();
+  for (start, end, symbol) in ambiguous.merge_by(unknown, |a, b| a.0 < b.0) {
+    while let Some(sub) = subs.next_if(|s| s.pos() < start) {
       calls.push(sub.clone());
     }
-    Ok(())
+    while subs.next_if(|s| s.pos() < end).is_some() {}
+    let letters = parent(start, end)?;
+    if let Some(to) = symbol {
+      let from = letters[0];
+      if from != to && !alphabet.is_gap(from) && !range_contains(&obs.ranges.gaps, start) {
+        calls.push(Sub::new(from, start, to)?);
+      }
+    } else {
+      let mut pos = start;
+      let first = obs.ranges.gaps.partition_point(|&(_, stop)| stop <= start);
+      for &(lo, hi) in obs.ranges.gaps[first..].iter().take_while(|&&(lo, _)| lo < end) {
+        if pos < lo {
+          calls.push_unknown(pos, &letters[pos - start..lo - start], alphabet);
+        }
+        pos = hi;
+      }
+      if pos < end {
+        calls.push_unknown(pos, &letters[pos - start..], alphabet);
+      }
+    }
   }
+  for sub in subs {
+    calls.push(sub.clone());
+  }
+  Ok(())
 }

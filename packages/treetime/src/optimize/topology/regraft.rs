@@ -10,6 +10,7 @@ use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::{PathStates, states_at};
 use crate::partition::marginal::sparse::regraft_round::{RegraftMove, non_overlapping, path_nodes, propose_moves};
 use crate::partition::marginal::sparse::walk::{Regraft, apply_regraft};
+use crate::partition::storage::observation_ranges::ObservationRanges;
 use crate::partition::storage::sparse::{FitchSeqDistribution, SparseEdgeObs, SparseNodeObs, SparseNodeState};
 use crate::seq::indel::{InDel, compute_node_ranges, state_indels};
 use crate::seq::mutation::state_subs;
@@ -249,10 +250,13 @@ impl<'a> Rewrite<'a> {
     let (unknown_state, gap) = (partition.alphabet.unknown(), partition.alphabet.gap());
     let below = self.schedule.children(node);
     let obs = &partition.obs_nodes;
-    let child_non_chars = below.iter().map(|&(child, _)| &obs[&child].non_char).collect_vec();
+    let child_non_chars = below
+      .iter()
+      .map(|&(child, _)| &obs[&child].ranges.non_char)
+      .collect_vec();
     let observed_gaps = below
       .iter()
-      .map(|&(child, _)| range_difference(&obs[&child].gaps, &obs[&child].unknown))
+      .map(|&(child, _)| range_difference(&obs[&child].ranges.gaps, &obs[&child].ranges.unknown))
       .collect_vec();
     let child_gaps = observed_gaps.iter().collect_vec();
     let ranges = compute_node_ranges(&child_non_chars, &child_gaps);
@@ -370,12 +374,12 @@ fn rewritten_obs(
     .filter(|&(_, &state)| state == gap)
     .map(|(&pos, _)| (pos, pos + 1))
     .collect_vec();
-  let gaps = range_union(&[range_difference(&base_obs.gaps, &before.candidates), gap_positions]);
-  let non_char = range_union(&[gaps.clone(), unknown.clone()]);
+  let gaps = range_union(&[
+    range_difference(&base_obs.ranges.gaps, &before.candidates),
+    gap_positions,
+  ]);
   SparseNodeObs {
-    unknown,
-    gaps,
-    non_char,
+    ranges: ObservationRanges::new(unknown, gaps),
     composition,
     fitch: FitchSeqDistribution::default(),
   }
@@ -503,7 +507,7 @@ pub(crate) fn edge_event_ranges(
     .iter()
     .map(|sub| (sub.pos(), sub.pos() + 1))
     .chain(edge_obs.indels.iter().map(|indel| indel.range))
-    .chain(partition.obs_nodes[&child].unknown.iter().copied())
+    .chain(partition.obs_nodes[&child].ranges.unknown.iter().copied())
     .collect_vec();
   Ok(range_union(&[ranges]))
 }

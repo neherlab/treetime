@@ -21,7 +21,6 @@ use treetime_graph::schedule::GraphSchedule;
 use treetime_primitives::Seq;
 use treetime_utils::interval::range_difference::range_difference;
 use treetime_utils::interval::range_intersection::range_intersection_iter;
-use treetime_utils::interval::range_union::range_union;
 
 pub(crate) fn reroot_sparse(
   partitions: Vec<SparseReconstruction>,
@@ -110,7 +109,7 @@ fn refresh_internal_obs(
       .map(|(_, child, _)| child)
       .collect_vec();
     if children.is_empty() {
-      missing.insert(key, partition.obs_nodes[&key].non_char.clone());
+      missing.insert(key, partition.obs_nodes[&key].ranges.non_char.clone());
       continue;
     }
     let without_data = range_intersection_iter(children.iter().map(|child| &missing[child])).collect_vec();
@@ -118,8 +117,8 @@ fn refresh_internal_obs(
     if !regrouped.contains(&key) {
       continue;
     }
-    let unknown = range_difference(&without_data, &partition.obs_nodes[&key].gaps);
-    if unknown == partition.obs_nodes[&key].unknown {
+    let unknown = range_difference(&without_data, &partition.obs_nodes[&key].ranges.gaps);
+    if unknown == partition.obs_nodes[&key].ranges.unknown {
       continue;
     }
     let mut sequence = (*fitch_sequence(partition, schedule, key)?).clone();
@@ -131,8 +130,7 @@ fn refresh_internal_obs(
       .get_mut(key)
       .ok_or_else(|| make_internal_report!("Node {key} has no sequence observation after rerooting"))?;
     obs.composition = Composition::with_seq(&sequence, &partition.alphabet);
-    obs.non_char = range_union(&[unknown.clone(), obs.gaps.clone()]);
-    obs.unknown = unknown;
+    obs.ranges.set_unknown(unknown);
   }
   Ok(())
 }

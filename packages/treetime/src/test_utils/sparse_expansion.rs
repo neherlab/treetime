@@ -107,7 +107,7 @@ pub(crate) fn expand_sparse_roots(
       root_key,
       DenseNodeState {
         seq: DenseSeqInfo {
-          root_no_data: root.0.outside.groups.sorted_ranges().map(|(a, b, _)| (a, b)).collect(),
+          subtree_no_data: root.0.outside.groups.sorted_ranges().map(|(a, b, _)| (a, b)).collect(),
           ..DenseSeqInfo::default()
         },
         profile: distribution(rows),
@@ -150,7 +150,16 @@ pub(crate) fn fitch_node_sequences(
     .keys()
     .map(|key| {
       cancel.check()?;
-      Ok((key, fitch_sequence(partition, schedule, key)?))
+      let sequence = fitch_sequence(partition, schedule, key)?;
+      let obs = &partition.obs_nodes[&key];
+      let marked =
+        crate::partition::marginal::sparse::reconstruct::mark_unknown((*sequence).clone(), obs, &partition.alphabet);
+      debug_assert_eq!(
+        obs.composition,
+        crate::seq::composition::Composition::with_seq(&marked, &partition.alphabet),
+        "composition of {key}"
+      );
+      Ok((key, sequence))
     })
     .collect()
 }
@@ -165,7 +174,7 @@ pub(crate) fn profile_node_sequences(
   for &key in schedule.postorder() {
     let Some(seq) = sequences.get(key) else { continue };
     let mut updated = (**seq).clone();
-    for &(start, end) in &partition.obs_nodes[&key].non_char {
+    for &(start, end) in &partition.obs_nodes[&key].ranges.non_char {
       for pos in start..end {
         updated[pos] = alphabet
           .canonical()
@@ -191,7 +200,7 @@ pub(crate) fn profile_node_sequences(
       let source = Arc::clone(&sequences[&parent]);
       let Some(target) = sequences.get_mut(key) else { continue };
       let inherited = Arc::make_mut(target);
-      for &(start, end) in &partition.obs_nodes[&key].non_char {
+      for &(start, end) in &partition.obs_nodes[&key].ranges.non_char {
         for pos in start..end {
           if !alphabet.is_canonical(inherited[pos]) {
             inherited[pos] = source[pos];

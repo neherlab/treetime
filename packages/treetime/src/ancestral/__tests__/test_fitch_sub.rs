@@ -5,12 +5,12 @@ mod tests {
     discover_fixed_disagreements_backward, finalize_sequence_forward, resolve_nonroot_substitutions_forward,
     resolve_root_forward, resolve_variable_positions_backward,
   };
-  use crate::partition::storage::sparse::{FitchSeqDistribution, FitchSeqInfo, SparseEdgeObs};
+  use crate::partition::storage::sparse::FitchSeqInfo;
   use crate::seq::composition::Composition;
   use eyre::Report;
   use maplit::btreemap;
   use pretty_assertions::assert_eq;
-  use std::collections::{BTreeMap, BTreeSet};
+  use std::collections::BTreeMap;
   use std::sync::LazyLock;
   use treetime_primitives::{AsciiChar, BitSet128, Seq, seq, stateset};
 
@@ -18,31 +18,14 @@ mod tests {
 
   fn make_seq_info(sequence: &str) -> FitchSeqInfo {
     let seq = Seq::try_from_str(sequence).unwrap();
-    FitchSeqInfo {
-      unknown: vec![],
-      gaps: vec![],
-      non_char: vec![],
-      composition: Composition::new(&NUC_ALPHABET),
-      sequence: seq,
-      fitch: FitchSeqDistribution {
-        variable: btreemap! {},
-        variable_indel: BTreeSet::new(),
-        chosen_state: btreemap! {},
-      },
-    }
-  }
-
-  fn make_edge() -> SparseEdgeObs {
-    SparseEdgeObs::default()
+    crate::partition::storage::sparse::FitchNodeData::new(seq, &NUC_ALPHABET).seq
   }
 
   #[test]
   fn test_fitch_sub_variable_backward_children_agree() {
     let child0 = make_seq_info("ACGT");
     let child1 = make_seq_info("ACGT");
-    let edge0 = make_edge();
-    let edge1 = make_edge();
-    let children: Vec<(&FitchSeqInfo, &SparseEdgeObs)> = vec![(&child0, &edge0), (&child1, &edge1)];
+    let children: Vec<&FitchSeqInfo> = vec![&child0, &child1];
 
     let mut sequence = seq![FILL_CHAR; 4];
     let variable = resolve_variable_positions_backward(&children, &[], &[], &mut sequence);
@@ -54,9 +37,7 @@ mod tests {
   fn test_fitch_sub_variable_backward_children_disagree() {
     let child0 = make_seq_info("ACGT");
     let child1 = make_seq_info("GCGT");
-    let edge0 = make_edge();
-    let edge1 = make_edge();
-    let children: Vec<(&FitchSeqInfo, &SparseEdgeObs)> = vec![(&child0, &edge0), (&child1, &edge1)];
+    let children: Vec<&FitchSeqInfo> = vec![&child0, &child1];
 
     let mut sequence = seq![FILL_CHAR; 4];
     let variable = resolve_variable_positions_backward(&children, &[], &[], &mut sequence);
@@ -68,12 +49,10 @@ mod tests {
   #[test]
   fn test_fitch_sub_variable_backward_intersection_ambiguous() {
     let mut child0 = make_seq_info("ACGT");
-    child0.fitch.variable.insert(0, stateset! {b'A', b'G'});
+    child0.obs.fitch.variable.insert(0, stateset! {b'A', b'G'});
     let mut child1 = make_seq_info("ACGT");
-    child1.fitch.variable.insert(0, stateset! {b'A', b'C'});
-    let edge0 = make_edge();
-    let edge1 = make_edge();
-    let children: Vec<(&FitchSeqInfo, &SparseEdgeObs)> = vec![(&child0, &edge0), (&child1, &edge1)];
+    child1.obs.fitch.variable.insert(0, stateset! {b'A', b'C'});
+    let children: Vec<&FitchSeqInfo> = vec![&child0, &child1];
 
     let mut sequence = seq![FILL_CHAR; 4];
     let variable = resolve_variable_positions_backward(&children, &[], &[], &mut sequence);
@@ -85,12 +64,10 @@ mod tests {
   #[test]
   fn test_fitch_sub_variable_backward_intersection_multi_element() {
     let mut child0 = make_seq_info("ACGT");
-    child0.fitch.variable.insert(0, stateset! {b'A', b'G', b'C'});
+    child0.obs.fitch.variable.insert(0, stateset! {b'A', b'G', b'C'});
     let mut child1 = make_seq_info("ACGT");
-    child1.fitch.variable.insert(0, stateset! {b'A', b'C'});
-    let edge0 = make_edge();
-    let edge1 = make_edge();
-    let children: Vec<(&FitchSeqInfo, &SparseEdgeObs)> = vec![(&child0, &edge0), (&child1, &edge1)];
+    child1.obs.fitch.variable.insert(0, stateset! {b'A', b'C'});
+    let children: Vec<&FitchSeqInfo> = vec![&child0, &child1];
 
     let mut sequence = seq![FILL_CHAR; 4];
     let variable = resolve_variable_positions_backward(&children, &[], &[], &mut sequence);
@@ -105,12 +82,10 @@ mod tests {
   #[test]
   fn test_fitch_sub_variable_backward_intersection_empty_takes_union() {
     let mut child0 = make_seq_info("ACGT");
-    child0.fitch.variable.insert(0, stateset! {b'A'});
+    child0.obs.fitch.variable.insert(0, stateset! {b'A'});
     let mut child1 = make_seq_info("GCGT");
-    child1.fitch.variable.insert(0, stateset! {b'G'});
-    let edge0 = make_edge();
-    let edge1 = make_edge();
-    let children: Vec<(&FitchSeqInfo, &SparseEdgeObs)> = vec![(&child0, &edge0), (&child1, &edge1)];
+    child1.obs.fitch.variable.insert(0, stateset! {b'G'});
+    let children: Vec<&FitchSeqInfo> = vec![&child0, &child1];
 
     let mut sequence = seq![FILL_CHAR; 4];
     let variable = resolve_variable_positions_backward(&children, &[], &[], &mut sequence);
@@ -124,12 +99,10 @@ mod tests {
   #[test]
   fn test_fitch_sub_variable_backward_singleton_intersection_resolved() {
     let mut child0 = make_seq_info("ACGT");
-    child0.fitch.variable.insert(0, stateset! {b'A', b'G'});
+    child0.obs.fitch.variable.insert(0, stateset! {b'A', b'G'});
     let mut child1 = make_seq_info("ACGT");
-    child1.fitch.variable.insert(0, stateset! {b'A'});
-    let edge0 = make_edge();
-    let edge1 = make_edge();
-    let children: Vec<(&FitchSeqInfo, &SparseEdgeObs)> = vec![(&child0, &edge0), (&child1, &edge1)];
+    child1.obs.fitch.variable.insert(0, stateset! {b'A'});
+    let children: Vec<&FitchSeqInfo> = vec![&child0, &child1];
 
     let mut sequence = seq![FILL_CHAR; 4];
     let variable = resolve_variable_positions_backward(&children, &[], &[], &mut sequence);
@@ -141,13 +114,11 @@ mod tests {
   #[test]
   fn test_fitch_sub_variable_backward_skips_non_char_child() {
     let mut child0 = make_seq_info("ACGT");
-    child0.fitch.variable.insert(0, stateset! {b'A', b'G'});
+    child0.obs.fitch.variable.insert(0, stateset! {b'A', b'G'});
     let mut child1 = make_seq_info("NCGT");
-    child1.fitch.variable.insert(0, stateset! {b'C'});
-    child1.non_char = vec![(0, 1)];
-    let edge0 = make_edge();
-    let edge1 = make_edge();
-    let children: Vec<(&FitchSeqInfo, &SparseEdgeObs)> = vec![(&child0, &edge0), (&child1, &edge1)];
+    child1.obs.fitch.variable.insert(0, stateset! {b'C'});
+    child1.obs.ranges.set_gaps(vec![(0, 1)]);
+    let children: Vec<&FitchSeqInfo> = vec![&child0, &child1];
 
     let mut sequence = seq![FILL_CHAR; 4];
     let variable = resolve_variable_positions_backward(&children, &[], &[], &mut sequence);
@@ -160,8 +131,7 @@ mod tests {
   #[test]
   fn test_fitch_sub_discover_sets_fill_char() {
     let child0 = make_seq_info("ACGT");
-    let edge0 = make_edge();
-    let children: Vec<(&FitchSeqInfo, &SparseEdgeObs)> = vec![(&child0, &edge0)];
+    let children: Vec<&FitchSeqInfo> = vec![&child0];
 
     let mut sequence = seq![FILL_CHAR; 4];
     let discovered = discover_fixed_disagreements_backward(&children, &NUC_ALPHABET, &mut sequence);
@@ -174,9 +144,7 @@ mod tests {
   fn test_fitch_sub_discover_flags_disagreement() {
     let child0 = make_seq_info("ACGT");
     let child1 = make_seq_info("GCGT");
-    let edge0 = make_edge();
-    let edge1 = make_edge();
-    let children: Vec<(&FitchSeqInfo, &SparseEdgeObs)> = vec![(&child0, &edge0), (&child1, &edge1)];
+    let children: Vec<&FitchSeqInfo> = vec![&child0, &child1];
 
     let mut sequence = seq![FILL_CHAR; 4];
     let discovered = discover_fixed_disagreements_backward(&children, &NUC_ALPHABET, &mut sequence);
@@ -189,8 +157,7 @@ mod tests {
   #[test]
   fn test_fitch_sub_discover_skips_non_char() {
     let child0 = make_seq_info("ACGT");
-    let edge0 = make_edge();
-    let children: Vec<(&FitchSeqInfo, &SparseEdgeObs)> = vec![(&child0, &edge0)];
+    let children: Vec<&FitchSeqInfo> = vec![&child0];
 
     let mut sequence = seq![NON_CHAR; 4];
     let discovered = discover_fixed_disagreements_backward(&children, &NUC_ALPHABET, &mut sequence);
@@ -205,13 +172,7 @@ mod tests {
     let child1 = make_seq_info("C");
     let child2 = make_seq_info("G");
     let child3 = make_seq_info("T");
-    let edges = [make_edge(), make_edge(), make_edge(), make_edge()];
-    let children: Vec<(&FitchSeqInfo, &SparseEdgeObs)> = vec![
-      (&child0, &edges[0]),
-      (&child1, &edges[1]),
-      (&child2, &edges[2]),
-      (&child3, &edges[3]),
-    ];
+    let children: Vec<&FitchSeqInfo> = vec![&child0, &child1, &child2, &child3];
 
     let mut sequence = seq![FILL_CHAR; 1];
     let discovered = discover_fixed_disagreements_backward(&children, &NUC_ALPHABET, &mut sequence);
@@ -223,18 +184,10 @@ mod tests {
     states.iter().map(|s| make_seq_info(s)).collect()
   }
 
-  fn as_children<'a>(
-    infos: &'a [FitchSeqInfo],
-    edges: &'a [SparseEdgeObs],
-  ) -> Vec<(&'a FitchSeqInfo, &'a SparseEdgeObs)> {
-    infos.iter().zip(edges.iter()).collect()
-  }
-
   #[test]
   fn test_fitch_sub_plurality_three_children_c_c_a() {
     let infos = fixed_children(&["C", "C", "A"]);
-    let edges = vec![make_edge(), make_edge(), make_edge()];
-    let children = as_children(&infos, &edges);
+    let children = infos.iter().collect::<Vec<_>>();
 
     let mut sequence = seq![FILL_CHAR; 1];
     let discovered = discover_fixed_disagreements_backward(&children, &NUC_ALPHABET, &mut sequence);
@@ -247,8 +200,7 @@ mod tests {
   #[test]
   fn test_fitch_sub_plurality_five_children_four_to_one() {
     let infos = fixed_children(&["C", "C", "C", "C", "A"]);
-    let edges = vec![make_edge(), make_edge(), make_edge(), make_edge(), make_edge()];
-    let children = as_children(&infos, &edges);
+    let children = infos.iter().collect::<Vec<_>>();
 
     let mut sequence = seq![FILL_CHAR; 1];
     let discovered = discover_fixed_disagreements_backward(&children, &NUC_ALPHABET, &mut sequence);
@@ -260,8 +212,7 @@ mod tests {
   #[test]
   fn test_fitch_sub_plurality_retains_genuine_tie() {
     let infos = fixed_children(&["C", "C", "A", "A"]);
-    let edges = vec![make_edge(), make_edge(), make_edge(), make_edge()];
-    let children = as_children(&infos, &edges);
+    let children = infos.iter().collect::<Vec<_>>();
 
     let mut sequence = seq![FILL_CHAR; 1];
     let discovered = discover_fixed_disagreements_backward(&children, &NUC_ALPHABET, &mut sequence);
@@ -273,8 +224,7 @@ mod tests {
   #[test]
   fn test_fitch_sub_plurality_two_children_unchanged() {
     let infos = fixed_children(&["C", "A"]);
-    let edges = vec![make_edge(), make_edge()];
-    let children = as_children(&infos, &edges);
+    let children = infos.iter().collect::<Vec<_>>();
 
     let mut sequence = seq![FILL_CHAR; 1];
     let discovered = discover_fixed_disagreements_backward(&children, &NUC_ALPHABET, &mut sequence);
@@ -289,14 +239,13 @@ mod tests {
     let mut child1 = make_seq_info("A");
     let mut child2 = make_seq_info("R");
     child2
+      .obs
       .fitch
       .variable
       .insert(0, NUC_ALPHABET.char_to_set(AsciiChar::from_byte_unchecked(b'R')));
-    child0.fitch.variable.clear();
-    child1.fitch.variable.clear();
-    let edges = [make_edge(), make_edge(), make_edge()];
-    let children: Vec<(&FitchSeqInfo, &SparseEdgeObs)> =
-      vec![(&child0, &edges[0]), (&child1, &edges[1]), (&child2, &edges[2])];
+    child0.obs.fitch.variable.clear();
+    child1.obs.fitch.variable.clear();
+    let children: Vec<&FitchSeqInfo> = vec![&child0, &child1, &child2];
 
     let mut sequence = seq![FILL_CHAR; 1];
     let discovered = discover_fixed_disagreements_backward(&children, &NUC_ALPHABET, &mut sequence);
@@ -310,12 +259,10 @@ mod tests {
   #[test]
   fn test_fitch_sub_plurality_position_from_both_sources_resolved_once() {
     let mut child0 = make_seq_info("C");
-    child0.fitch.variable.insert(0, stateset! {b'C'});
+    child0.obs.fitch.variable.insert(0, stateset! {b'C'});
     let child1 = make_seq_info("A");
     let child2 = make_seq_info("A");
-    let edges = [make_edge(), make_edge(), make_edge()];
-    let children: Vec<(&FitchSeqInfo, &SparseEdgeObs)> =
-      vec![(&child0, &edges[0]), (&child1, &edges[1]), (&child2, &edges[2])];
+    let children: Vec<&FitchSeqInfo> = vec![&child0, &child1, &child2];
 
     let mut sequence = seq![FILL_CHAR; 1];
     let discovered = discover_fixed_disagreements_backward(&children, &NUC_ALPHABET, &mut sequence);
@@ -328,12 +275,10 @@ mod tests {
   #[test]
   fn test_fitch_sub_resolution_never_stores_sentinel_states() {
     let mut child0 = make_seq_info("CA");
-    child0.fitch.variable.insert(1, stateset! {b'A', b'G'});
+    child0.obs.fitch.variable.insert(1, stateset! {b'A', b'G'});
     let child1 = make_seq_info("AA");
     let child2 = make_seq_info("GA");
-    let edges = [make_edge(), make_edge(), make_edge()];
-    let children: Vec<(&FitchSeqInfo, &SparseEdgeObs)> =
-      vec![(&child0, &edges[0]), (&child1, &edges[1]), (&child2, &edges[2])];
+    let children: Vec<&FitchSeqInfo> = vec![&child0, &child1, &child2];
 
     let mut sequence = seq![FILL_CHAR; 2];
     let discovered = discover_fixed_disagreements_backward(&children, &NUC_ALPHABET, &mut sequence);
@@ -467,7 +412,7 @@ mod tests {
     let mut composition = Composition::new(&NUC_ALPHABET);
 
     let mut parent = make_seq_info("ACGT");
-    parent.fitch.variable.insert(0, stateset! {b'A', b'G'});
+    parent.obs.fitch.variable.insert(0, stateset! {b'A', b'G'});
 
     let subs = resolve_nonroot_substitutions_forward(
       &mut sequence,
@@ -492,7 +437,7 @@ mod tests {
     let mut composition = Composition::new(&NUC_ALPHABET);
 
     let mut parent = make_seq_info("ACGT");
-    parent.fitch.variable.insert(0, stateset! {b'A', b'G'});
+    parent.obs.fitch.variable.insert(0, stateset! {b'A', b'G'});
 
     let subs = resolve_nonroot_substitutions_forward(
       &mut sequence,

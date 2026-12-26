@@ -3,7 +3,7 @@ use crate::alphabet::alphabet::Alphabet;
 use crate::partition::fitch::partition::PartitionFitch;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::sparse::reconstruct::map_seq;
-use crate::partition::storage::sparse::{FitchSeqDistribution, SparseEdgeObs};
+use crate::partition::storage::sparse::{SparseEdgeObs, SparseNodeObs};
 use crate::seq::indel::InDel;
 use crate::seq::mutation::Sub;
 use crate::seq::overlay::SeqOverlay;
@@ -43,24 +43,10 @@ impl<'a> History<'a> {
     }
   }
 
-  fn observations(self, key: GraphNodeKey) -> Observations<'a> {
+  fn observations(self, key: GraphNodeKey) -> &'a SparseNodeObs {
     match self {
-      Self::Fitch(part) => {
-        let obs = &part.nodes[&key].seq;
-        Observations {
-          fitch: &obs.fitch,
-          unknown: &obs.unknown,
-          gaps: &obs.gaps,
-        }
-      },
-      Self::Marginal(part) => {
-        let obs = &part.partition.obs_nodes[&key];
-        Observations {
-          fitch: &obs.fitch,
-          unknown: &obs.unknown,
-          gaps: &obs.gaps,
-        }
-      },
+      Self::Fitch(part) => &part.nodes[&key].seq.obs,
+      Self::Marginal(part) => &part.partition.obs_nodes[&key],
     }
   }
 
@@ -147,14 +133,16 @@ impl<'a> History<'a> {
   fn finish_leaf(self, root: GraphNodeKey, key: GraphNodeKey, seq: &mut Seq, impute: bool) {
     if !impute {
       let obs = self.observations(key);
-      obs.fitch.restore_observations(seq, obs.unknown, self.alphabet());
+      obs
+        .fitch
+        .restore_observations(seq, &obs.ranges.unknown, self.alphabet());
       return;
     }
     if let Self::Marginal(part) = self {
       let alphabet = &part.partition.alphabet;
       let unobserved = range_intersection(&[
-        part.partition.obs_nodes[&key].unknown.clone(),
-        part.partition.obs_nodes[&root].unknown.clone(),
+        part.partition.obs_nodes[&key].ranges.unknown.clone(),
+        part.partition.obs_nodes[&root].ranges.unknown.clone(),
       ]);
       for (start, end) in unobserved {
         for (offset, state) in seq[start..end].iter_mut().enumerate() {
@@ -239,12 +227,6 @@ impl<'a> EditPath<'a> {
 pub(crate) struct DeletedStates {
   pub(crate) states: Seq,
   pub(crate) deleted: Vec<(usize, usize)>,
-}
-
-struct Observations<'a> {
-  fitch: &'a FitchSeqDistribution,
-  unknown: &'a [(usize, usize)],
-  gaps: &'a [(usize, usize)],
 }
 
 pub(crate) struct EdgeEdits<'a> {

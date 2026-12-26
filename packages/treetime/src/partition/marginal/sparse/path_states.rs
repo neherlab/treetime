@@ -184,11 +184,11 @@ fn profile_labels(
       }
       continue;
     };
-    let missing = &partition.obs_nodes[&above].non_char;
+    let missing = &partition.obs_nodes[&above].ranges.non_char;
     if missing.is_empty() {
       continue;
     }
-    let restored = range_difference(missing, &obs.non_char);
+    let restored = range_difference(missing, &obs.ranges.non_char);
     let mut states = labels.remove(key).unwrap_or_default();
     if !restored.is_empty() {
       raw.node(key).for_each_state(&restored, &mut |pos, state| {
@@ -411,7 +411,7 @@ impl<'a> PathStates<'a> {
         );
         continue;
       };
-      let unknown = &self.partition.obs_nodes[&key].unknown;
+      let unknown = &self.partition.obs_nodes[&key].ranges.unknown;
       let (low, high) = (remaining[0].0, remaining[remaining.len() - 1].1);
       let overlaps =
         matches!((unknown.first(), unknown.last()), (Some(first), Some(last)) if first.0 < high && low < last.1);

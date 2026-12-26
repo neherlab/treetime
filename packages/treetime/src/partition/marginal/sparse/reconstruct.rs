@@ -27,7 +27,7 @@ pub(crate) fn parsimony_seq(
 }
 
 pub(crate) fn mark_unknown(mut seq: Seq, node_obs: &SparseNodeObs, alphabet: &Alphabet) -> Seq {
-  for &(start, end) in &node_obs.unknown {
+  for &(start, end) in &node_obs.ranges.unknown {
     seq[start..end].fill(alphabet.unknown());
   }
   seq
@@ -170,6 +170,7 @@ pub(crate) fn root_tip_ambiguity(
   threshold: AmbiguityThreshold,
 ) -> AmbiguousSites {
   obs
+    .ranges
     .unknown
     .iter()
     .flat_map(|&(start, end)| start..end)
@@ -216,6 +217,7 @@ impl LeafPosterior<'_> {
 
   pub(crate) fn ambiguity(&self, obs: &SparseNodeObs, threshold: AmbiguityThreshold) -> AmbiguousSites {
     let unknown = obs
+      .ranges
       .unknown
       .iter()
       .flat_map(|&(start, end)| start..end)

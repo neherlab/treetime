@@ -1,5 +1,7 @@
 #[cfg(test)]
 mod tests {
+  use crate::partition::storage::observation_ranges::ObservationRanges;
+
   use crate::alphabet::alphabet::{Alphabet, AlphabetName};
   use crate::branch_lengths::branch_lengths_or_zero;
   use crate::cancel::NoopCancel;
@@ -163,7 +165,7 @@ mod tests {
         profile: DenseSeqDistribution::new(parent_posterior, LogLh::ZERO),
       },
       child_key => DenseNodeState {
-        seq: DenseSeqInfo { gaps: vec![(1, 3)], non_char: vec![(1, 3)], ..Default::default() },
+        seq: DenseSeqInfo { ranges: ObservationRanges::new(vec![],vec![(1,3)]), ..Default::default() },
         profile: DenseSeqDistribution::new(child_posterior, LogLh::ZERO),
       },
     };
@@ -237,8 +239,8 @@ mod tests {
     ) -> Vec<Sub> {
       let parent_profile = &parent_node.profile.dis;
       let child_profile = &child_node.profile.dis;
-      let parent_gaps = &parent_node.seq.gaps;
-      let child_gaps = &child_node.seq.gaps;
+      let parent_gaps = &parent_node.seq.ranges.gaps;
+      let child_gaps = &child_node.seq.ranges.gaps;
 
       let mut subs = Vec::new();
       for (pos, (parent_row, child_row)) in parent_profile.rows().into_iter().zip(child_profile.rows()).enumerate() {

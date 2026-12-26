@@ -523,6 +523,7 @@ pub(super) mod tests {
       let root_key = root.key();
       partition.nodes[&root_key]
         .seq
+        .obs
         .fitch
         .variable
         .keys()
@@ -535,6 +536,7 @@ pub(super) mod tests {
       let root_key = root.key();
       partition.nodes[&root_key]
         .seq
+        .obs
         .fitch
         .variable
         .iter()
@@ -552,6 +554,7 @@ pub(super) mod tests {
         if &names[node.key()] == name {
           return partition.nodes[&node.key()]
             .seq
+            .obs
             .fitch
             .variable
             .keys()

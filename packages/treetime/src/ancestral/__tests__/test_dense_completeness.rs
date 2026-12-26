@@ -82,13 +82,19 @@ NNGTACGTAC
   fn test_dense_completeness_non_char_tracked_on_leaves() -> Result<(), Report> {
     let (_, recon) = setup_dense_with_unknowns()?;
 
-    let leaf_a = recon.node_states.values().find(|n| n.seq.unknown.contains(&(4, 6)));
+    let leaf_a = recon
+      .node_states
+      .values()
+      .find(|n| n.seq.ranges.unknown.contains(&(4, 6)));
     assert!(leaf_a.is_some(), "Leaf A should have unknown range (4,6)");
 
     let leaf_a = leaf_a.unwrap();
-    assert!(!leaf_a.seq.non_char.is_empty(), "Leaf A should have non_char ranges");
     assert!(
-      leaf_a.seq.non_char.contains(&(4, 6)),
+      !leaf_a.seq.ranges.non_char.is_empty(),
+      "Leaf A should have non_char ranges"
+    );
+    assert!(
+      leaf_a.seq.ranges.non_char.contains(&(4, 6)),
       "Leaf A non_char should contain (4,6)"
     );
     Ok(())

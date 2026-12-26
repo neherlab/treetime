@@ -95,8 +95,8 @@ impl PartitionMarginalDense {
     edge_key: GraphEdgeKey,
   ) -> Result<Vec<Sub>, Report> {
     let (parent_key, child_key) = graph.edge_endpoints(edge_key)?;
-    let parent_non_char = &node_states[&parent_key].seq.non_char;
-    let child_non_char = &node_states[&child_key].seq.non_char;
+    let parent_non_char = &node_states[&parent_key].seq.ranges.non_char;
+    let child_non_char = &node_states[&child_key].seq.ranges.non_char;
 
     let parent_profile = &node_states[&parent_key].profile.dis;
     let child_profile = &node_states[&child_key].profile.dis;
@@ -138,8 +138,8 @@ impl PartitionMarginalDense {
     edge_key: GraphEdgeKey,
   ) -> Result<usize, Report> {
     let (parent_key, child_key) = graph.edge_endpoints(edge_key)?;
-    let parent_non_char = &node_states[&parent_key].seq.non_char;
-    let child_non_char = &node_states[&child_key].seq.non_char;
+    let parent_non_char = &node_states[&parent_key].seq.ranges.non_char;
+    let child_non_char = &node_states[&child_key].seq.ranges.non_char;
 
     let non_char_positions: usize = range_union(&[parent_non_char.clone(), child_non_char.clone()])
       .iter()
@@ -235,7 +235,7 @@ impl PartitionMarginalDense {
         .collect()
     } else {
       (0..profile.nrows())
-        .filter(|&pos| !range_contains(&seq_info.seq.gaps, pos))
+        .filter(|&pos| !range_contains(&seq_info.seq.ranges.gaps, pos))
         .filter_map(|pos| {
           threshold
             .ambiguity_char(&profile.row(pos), &self.alphabet)
@@ -285,7 +285,7 @@ pub(crate) fn assign_sequence(seq_info: &DenseNodeState, alphabet: &Alphabet) ->
 
 fn assign_sequence_sampled(seq_info: &DenseNodeState, alphabet: &Alphabet, resolve: &mut Resolve) -> Seq {
   let mut seq = prof2seq_sampled(&seq_info.profile, alphabet, resolve);
-  for gap in &seq_info.seq.gaps {
+  for gap in &seq_info.seq.ranges.gaps {
     seq[gap.0..gap.1].fill(alphabet.gap());
   }
   seq

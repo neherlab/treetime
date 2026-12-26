@@ -430,7 +430,7 @@ impl SparseReconstruction {
       edge,
       parent: &self.node_states[&parent],
       parent_states: fitch_states_through_deletions(part, schedule, parent)?,
-      unobserved: &part.obs_nodes[&root].unknown,
+      unobserved: &part.obs_nodes[&root].ranges.unknown,
       transition: self.gtr.expQt(edge.branch_length),
       alphabet: &part.alphabet,
     })
@@ -455,7 +455,7 @@ impl SparseReconstruction {
       ));
     }
     let obs = &part.obs_nodes[&key];
-    if !impute || (obs.unknown.is_empty() && obs.fitch.variable.is_empty()) {
+    if !impute || (obs.ranges.unknown.is_empty() && obs.fitch.variable.is_empty()) {
       return Ok(AmbiguousSites::new());
     }
     let Some((parent, edge)) = part.inheritance.sole_parent(&schedule, key)? else {

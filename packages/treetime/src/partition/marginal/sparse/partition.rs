@@ -71,8 +71,8 @@ impl PartitionMarginalSparse {
 
   pub(crate) fn edge_effective_length(&self, graph: &Graph, edge_key: GraphEdgeKey) -> Result<usize, Report> {
     let (parent_key, child_key) = graph.edge_endpoints(edge_key)?;
-    let parent_non_char = &self.obs_nodes[&parent_key].non_char;
-    let child_non_char = &self.obs_nodes[&child_key].non_char;
+    let parent_non_char = &self.obs_nodes[&parent_key].ranges.non_char;
+    let child_non_char = &self.obs_nodes[&child_key].ranges.non_char;
 
     let non_char_positions: usize = range_union(&[parent_non_char.clone(), child_non_char.clone()])
       .iter()

@@ -16,12 +16,10 @@ mod tests {
       let obs = SparseNodeObs::new(&seq, &alphabet);
       let fitch = FitchNodeData::new(seq.clone(), &alphabet).seq;
 
+      prop_assert_eq!(&obs, &fitch.obs);
       let expected = helpers::separate_scans(&seq, &alphabet);
-      let actual_obs = (obs.unknown, obs.gaps, obs.non_char, obs.composition, obs.fitch.variable);
-      let actual_fitch = (fitch.unknown, fitch.gaps, fitch.non_char, fitch.composition, fitch.fitch.variable);
-
+      let actual_obs = (obs.ranges.unknown, obs.ranges.gaps, obs.ranges.non_char, obs.composition, obs.fitch.variable);
       prop_assert_eq!(&expected, &actual_obs);
-      prop_assert_eq!(&expected, &actual_fitch);
       prop_assert_eq!(&seq, &fitch.sequence);
     }
   }

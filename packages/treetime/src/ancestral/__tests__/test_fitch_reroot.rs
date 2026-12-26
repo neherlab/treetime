@@ -188,15 +188,15 @@ mod tests {
 
     assert_eq!(
       vec![(11, 13), (14, 16)],
-      root_node.gaps,
+      root_node.ranges.gaps,
       "new root gaps should cover gap positions in root_sequence"
     );
     assert!(
-      root_node.unknown.is_empty(),
+      root_node.ranges.unknown.is_empty(),
       "new root should have no unknown (N) positions"
     );
     assert_eq!(
-      root_node.gaps, root_node.non_char,
+      root_node.ranges.gaps, root_node.ranges.non_char,
       "non_char should equal gaps when there are no N positions"
     );
 
@@ -342,9 +342,9 @@ mod tests {
     );
 
     let root_node = &recon.partition.obs_nodes[&new_root_key];
-    assert_eq!(vec![(11, 13), (14, 16)], root_node.gaps);
-    assert!(root_node.unknown.is_empty());
-    assert_eq!(root_node.gaps, root_node.non_char);
+    assert_eq!(vec![(11, 13), (14, 16)], root_node.ranges.gaps);
+    assert!(root_node.ranges.unknown.is_empty());
+    assert_eq!(root_node.ranges.gaps, root_node.ranges.non_char);
 
     let merge_info = changes.edge_merge.as_ref().unwrap();
     let merged_edge = &recon.partition.obs_edges[&merge_info.merged_edge_key];

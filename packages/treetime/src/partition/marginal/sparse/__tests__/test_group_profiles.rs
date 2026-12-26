@@ -7,10 +7,11 @@ mod tests {
   use crate::partition::history::History;
   use crate::partition::marginal::sparse::alignment_indels::sparse_alignment_groups;
   use crate::partition::marginal::sparse::attach::AttachLengths;
+  use crate::partition::marginal::sparse::backward::leaf_message;
   use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
   use crate::partition::marginal::sparse::message::{combine_messages, group_specs};
   use crate::partition::marginal::sparse::walk::Regraft;
-  use crate::partition::storage::sparse::{PartialGroup, SparseSeqDistribution};
+  use crate::partition::storage::sparse::{PartialGroup, SparseNodeObs, SparseSeqDistribution};
   use crate::seq::composition::Composition;
   use crate::seq::mutation::Sub;
   use crate::test_utils::{
@@ -26,6 +27,24 @@ mod tests {
   use treetime_io::nwk::nwk_read;
   use treetime_primitives::Seq;
   use treetime_utils::pretty_assert_abs_diff_eq;
+
+  #[test]
+  fn test_leaf_fixed_counts_exclude_resolved_and_unresolved_ambiguities() -> Result<(), Report> {
+    let alphabet = &*NUC_ALPHABET;
+    let raw = Seq::try_from_str("ARRG")?;
+    let resolved = Seq::try_from_str("AAGG")?;
+    let mut obs = SparseNodeObs::new(&raw, alphabet);
+    let before = leaf_message(&obs, alphabet)?;
+    obs.composition = Composition::with_seq(&resolved, alphabet);
+    obs.fitch.chosen_state.extend([(1, resolved[1]), (2, resolved[2])]);
+    let after = leaf_message(&obs, alphabet)?;
+    for message in [before, after] {
+      assert_eq!(2, message.variable.len());
+      assert_eq!(1, message.fixed[raw[0]].count);
+      assert_eq!(1, message.fixed[raw[3]].count);
+    }
+    Ok(())
+  }
 
   #[test]
   fn test_regraft_and_collapse_count_a_replaced_site_once() -> Result<(), Report> {

@@ -280,7 +280,7 @@ impl Search<'_, '_> {
         }
       } else if self.tree.children(node).is_empty() {
         let obs = &partition.obs_nodes[&node];
-        (leaf_message(obs, alphabet)?, obs.non_char.clone())
+        (leaf_message(obs, alphabet)?, obs.ranges.non_char.clone())
       } else {
         let sides = self.inputs(node, edge).map(|input| self.side(input)).collect_vec();
         let missing = if sides.is_empty() {

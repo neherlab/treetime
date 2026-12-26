@@ -5,7 +5,10 @@ use crate::partition::fitch::sub::{
   discover_fixed_disagreements_backward, finalize_sequence_forward, resolve_nonroot_substitutions_forward,
   resolve_root_forward, resolve_variable_positions_backward,
 };
-use crate::partition::storage::sparse::{FitchNodeData, FitchSeqDistribution, FitchSeqInfo, SparseEdgeObs};
+use crate::partition::storage::observation_ranges::ObservationRanges;
+use crate::partition::storage::sparse::{
+  FitchNodeData, FitchSeqDistribution, FitchSeqInfo, SparseEdgeObs, SparseNodeObs,
+};
 use crate::seq::alignment::NodeSeqInput;
 use crate::seq::alignment::get_common_length_of_node_inputs;
 use crate::seq::composition::Composition;
@@ -13,19 +16,18 @@ use crate::seq::indel::{compute_node_ranges, resolve_indels_backward, resolve_in
 use crate::{make_internal_report, make_report};
 use eyre::Report;
 use itertools::Itertools;
-use maplit::btreemap;
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use treetime_graph::graph::Graph;
-use treetime_graph::key_map::{EdgeMap, NodeMap};
+use treetime_graph::key_map::NodeMap;
 use treetime_graph::keymap;
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_graph::schedule_scan::{NodeEdgeMaps, PerEdge};
 use treetime_graph::scope::Inheritance;
 use treetime_primitives::seq;
-use treetime_utils::interval::range_union::range_union;
+use treetime_utils::interval::range_difference::range_difference;
 
 pub fn create_fitch_partition(
   graph: &Graph,
@@ -132,7 +134,6 @@ pub(crate) fn fitch_backward(
     schedule: &schedule,
     alphabet: &alphabet,
     length,
-    edges: &edges,
     inheritance: &inheritance,
     cancel,
   };
@@ -153,7 +154,6 @@ struct FitchBackwardPass<'a> {
   schedule: &'a GraphSchedule<'a>,
   alphabet: &'a Alphabet,
   length: usize,
-  edges: &'a EdgeMap<SparseEdgeObs>,
   inheritance: &'a Inheritance,
   cancel: &'a dyn Cancel,
 }
@@ -173,7 +173,7 @@ impl FitchBackwardPass<'_> {
       .inheritance
       .child_messages(self.schedule, key, children)?
       .into_iter()
-      .map(|(_, edge_key, child)| (&child.seq, &self.edges[&edge_key]))
+      .map(|(_, _, child)| &child.seq)
       .collect_vec();
     let node = if children.is_empty() {
       leaf.ok_or_else(|| make_internal_report!("Leaf {key} has no sequence before the Fitch backward pass"))?
@@ -187,61 +187,50 @@ impl FitchBackwardPass<'_> {
 
 type FitchBackwardOutput = Option<Arc<FitchNodeData>>;
 
-fn fitch_backward_internal_node(
-  alphabet: &Alphabet,
-  length: usize,
-  children: &[(&FitchSeqInfo, &SparseEdgeObs)],
-) -> FitchNodeData {
-  let BackwardRanges {
-    unknown,
-    gaps,
-    non_char,
-    variable_indel,
-  } = backward_ranges(&children.iter().map(|(child, _)| *child).collect_vec(), length);
-
+fn fitch_backward_internal_node(alphabet: &Alphabet, length: usize, children: &[&FitchSeqInfo]) -> FitchNodeData {
+  let BackwardRanges { ranges, variable_indel } = backward_ranges(children, length);
   let mut sequence = seq![FILL_CHAR; length];
-  for r in &non_char {
+  for r in &ranges.non_char {
     sequence[r.0..r.1].fill(NON_CHAR);
   }
 
   let discovered = discover_fixed_disagreements_backward(children, alphabet, &mut sequence);
-  let variable = resolve_variable_positions_backward(children, &discovered, &non_char, &mut sequence);
+  let variable = resolve_variable_positions_backward(children, &discovered, &ranges.non_char, &mut sequence);
 
   FitchNodeData {
     seq: FitchSeqInfo {
-      gaps,
-      unknown,
-      non_char,
-      fitch: FitchSeqDistribution {
-        variable,
-        variable_indel,
-        chosen_state: btreemap! {},
+      obs: SparseNodeObs {
+        ranges,
+        fitch: FitchSeqDistribution {
+          variable,
+          ..Default::default()
+        },
+        composition: Composition::new(alphabet),
       },
       sequence,
-      composition: Composition::new(alphabet),
+      variable_indel,
     },
   }
 }
 
 pub(crate) fn backward_ranges(children: &[&FitchSeqInfo], length: usize) -> BackwardRanges {
-  let child_non_chars = children.iter().map(|child| &child.non_char).collect_vec();
-  let child_gaps = children.iter().map(|child| &child.gaps).collect_vec();
-  let child_unknown = children.iter().map(|child| &child.unknown).collect_vec();
-  let child_variable_indels = children.iter().map(|child| &child.fitch.variable_indel).collect_vec();
+  let child_non_chars = children.iter().map(|child| &child.obs.ranges.non_char).collect_vec();
+  let child_gaps = children.iter().map(|child| &child.obs.ranges.gaps).collect_vec();
+  let child_unknown = children.iter().map(|child| &child.obs.ranges.unknown).collect_vec();
+  let child_variable_indels = children.iter().map(|child| &child.variable_indel).collect_vec();
   let ranges = compute_node_ranges(&child_non_chars, &child_gaps);
   let indels = resolve_indels_backward(&child_gaps, &child_unknown, &child_variable_indels, length);
+  let observations = ObservationRanges::new(ranges.unknown, indels.resolved_gaps);
+  // Consensus gaps must remain covered by the resolved gaps.
+  debug_assert!(range_difference(&ranges.non_char, &observations.non_char).is_empty());
   BackwardRanges {
-    unknown: ranges.unknown,
-    non_char: range_union(&[ranges.non_char, indels.resolved_gaps.clone()]),
-    gaps: indels.resolved_gaps,
+    ranges: observations,
     variable_indel: indels.variable_indel,
   }
 }
 
 pub(crate) struct BackwardRanges {
-  pub(crate) unknown: Vec<(usize, usize)>,
-  pub(crate) gaps: Vec<(usize, usize)>,
-  pub(crate) non_char: Vec<(usize, usize)>,
+  pub(crate) ranges: ObservationRanges,
   pub(crate) variable_indel: BTreeSet<(usize, usize)>,
 }
 
@@ -292,40 +281,40 @@ fn fitch_forward_node(
     (Some(mut edge), Some(parent)) => {
       let parent = &parent.seq;
       let seq = &mut node.seq;
-      seq.composition = parent.composition.clone();
+      seq.obs.composition = parent.obs.composition.clone();
 
-      for r in &seq.non_char {
+      for r in &seq.obs.ranges.non_char {
         seq.sequence[r.0..r.1].clone_from_slice(&parent.sequence[r.0..r.1]);
       }
 
       let subs = resolve_nonroot_substitutions_forward(
         &mut seq.sequence,
-        &seq.gaps,
-        &mut seq.fitch.variable,
-        &mut seq.fitch.chosen_state,
-        &mut seq.composition,
+        &seq.obs.ranges.gaps,
+        &mut seq.obs.fitch.variable,
+        &mut seq.obs.fitch.chosen_state,
+        &mut seq.obs.composition,
         parent,
         alphabet,
       )?;
 
       let (indels, new_gaps) = resolve_indels_forward(
-        &seq.fitch.variable_indel,
-        &seq.gaps,
-        &seq.non_char,
-        &parent.gaps,
+        &seq.variable_indel,
+        &seq.obs.ranges.gaps,
+        &seq.obs.ranges.non_char,
+        &parent.obs.ranges.gaps,
         &parent.sequence,
         &seq.sequence,
       );
-      seq.gaps = new_gaps;
-      seq.non_char = range_union(&[seq.non_char.clone(), seq.gaps.clone()]);
+      seq.obs.ranges.set_gaps(new_gaps);
       for indel in &indels {
-        seq.composition.add_indel(indel);
+        seq.obs.composition.add_indel(indel);
       }
-      for r in &seq.unknown {
+      for r in &seq.obs.ranges.unknown {
         for pos in r.0..r.1 {
-          seq.composition.adjust_count(seq.sequence[pos], -1);
+          seq.obs.composition.adjust_count(seq.sequence[pos], -1);
         }
         seq
+          .obs
           .composition
           .adjust_count(alphabet.unknown(), isize::try_from(r.1 - r.0)?);
       }
@@ -338,8 +327,8 @@ fn fitch_forward_node(
       let seq = &mut node.seq;
       resolve_root_forward(
         &mut seq.sequence,
-        &seq.fitch.variable,
-        &mut seq.fitch.chosen_state,
+        &seq.obs.fitch.variable,
+        &mut seq.obs.fitch.chosen_state,
         alphabet,
       );
       None
@@ -354,9 +343,9 @@ fn fitch_forward_node(
   let seq = &mut node.seq;
   finalize_sequence_forward(
     &mut seq.sequence,
-    &seq.gaps,
-    &seq.unknown,
-    &mut seq.composition,
+    &seq.obs.ranges.gaps,
+    &seq.obs.ranges.unknown,
+    &mut seq.obs.composition,
     alphabet,
     edge.is_none(),
   );
@@ -369,8 +358,9 @@ type FitchForwardOutput = Arc<(FitchNodeData, PerEdge<SparseEdgeObs>)>;
 
 fn fitch_cleanup(graph: &Graph, mut partition: PartitionFitch) -> PartitionFitch {
   for (key, node) in &mut partition.nodes {
+    node.seq.variable_indel.clear();
     if !graph.is_leaf(key) {
-      node.seq.fitch.variable = btreemap! {};
+      node.seq.obs.fitch = FitchSeqDistribution::default();
     }
   }
   partition

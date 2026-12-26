@@ -1,12 +1,12 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::partition::marginal::posterior_states::most_likely_state;
 use crate::partition::marginal::shared::update::MarginalNodeState;
+use crate::partition::storage::observation_ranges::ObservationRanges;
 use crate::partition::storage::var_pos_map::VarPosMap;
 use crate::seq::composition::Composition;
 use crate::seq::indel::InDel;
 use crate::seq::mutation::Sub;
 use itertools::Itertools;
-use maplit::btreemap;
 use ndarray::{Array1, aview1};
 use smallvec::SmallVec;
 use std::collections::{BTreeMap, BTreeSet};
@@ -14,7 +14,6 @@ use std::ops::{Deref, Index};
 use std::sync::Arc;
 use treetime_primitives::{AsciiChar, AsciiTable, LogLh, Seq, StateSet};
 use treetime_utils::interval::range::range_position;
-use treetime_utils::interval::range_union::range_union;
 
 pub(crate) const INLINE_STATES: usize = 4;
 
@@ -22,11 +21,9 @@ const AMBIGUOUS: u8 = 1;
 const UNKNOWN: u8 = 2;
 const GAP: u8 = 4;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SparseNodeObs {
-  pub(crate) unknown: Vec<(usize, usize)>,
-  pub(crate) gaps: Vec<(usize, usize)>,
-  pub(crate) non_char: Vec<(usize, usize)>,
+  pub(crate) ranges: ObservationRanges,
   pub(crate) composition: Composition,
   pub(crate) fitch: FitchSeqDistribution,
 }
@@ -34,29 +31,14 @@ pub struct SparseNodeObs {
 impl SparseNodeObs {
   pub(crate) fn empty(alphabet: &Alphabet) -> Self {
     Self {
-      unknown: vec![],
-      gaps: vec![],
-      non_char: vec![],
+      ranges: ObservationRanges::default(),
       composition: Composition::new(alphabet),
       fitch: FitchSeqDistribution::default(),
     }
   }
 
   pub fn new(seq: &Seq, alphabet: &Alphabet) -> Self {
-    let SeqObservation {
-      unknown,
-      gaps,
-      non_char,
-      composition,
-      fitch,
-    } = observe_seq(seq, alphabet);
-    Self {
-      unknown,
-      gaps,
-      non_char,
-      composition,
-      fitch,
-    }
+    observe_seq(seq, alphabet)
   }
 }
 
@@ -406,21 +388,11 @@ pub struct FitchNodeData {
 
 impl FitchNodeData {
   pub fn new(seq: Seq, alphabet: &Alphabet) -> Self {
-    let SeqObservation {
-      unknown,
-      gaps,
-      non_char,
-      composition,
-      fitch,
-    } = observe_seq(&seq, alphabet);
     Self {
       seq: FitchSeqInfo {
-        unknown,
-        gaps,
-        non_char,
-        composition,
+        obs: SparseNodeObs::new(&seq, alphabet),
         sequence: seq,
-        fitch,
+        variable_indel: BTreeSet::new(),
       },
     }
   }
@@ -428,12 +400,9 @@ impl FitchNodeData {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FitchSeqInfo {
-  pub(crate) unknown: Vec<(usize, usize)>,
-  pub(crate) gaps: Vec<(usize, usize)>,
-  pub(crate) non_char: Vec<(usize, usize)>,
-  pub(crate) composition: Composition,
+  pub(crate) obs: SparseNodeObs,
   pub(crate) sequence: Seq,
-  pub(crate) fitch: FitchSeqDistribution,
+  pub(crate) variable_indel: BTreeSet<(usize, usize)>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -442,7 +411,7 @@ pub struct VarPos<'a> {
   pub(crate) state: AsciiChar,
 }
 
-fn observe_seq(seq: &Seq, alphabet: &Alphabet) -> SeqObservation {
+fn observe_seq(seq: &Seq, alphabet: &Alphabet) -> SparseNodeObs {
   let flags = char_flags(alphabet);
   let mut variable = Vec::new();
   let mut unknown = RangeRuns::default();
@@ -461,33 +430,19 @@ fn observe_seq(seq: &Seq, alphabet: &Alphabet) -> SeqObservation {
   }
   let unknown = unknown.finish(seq.len());
   let gaps = gaps.finish(seq.len());
-  let non_char = range_union(&[unknown.clone(), gaps.clone()]);
-  SeqObservation {
-    unknown,
-    gaps,
-    non_char,
+  SparseNodeObs {
+    ranges: ObservationRanges::new(unknown, gaps),
     composition: Composition::with_seq(seq, alphabet),
     fitch: FitchSeqDistribution {
       variable: variable.into_iter().collect(),
-      variable_indel: BTreeSet::new(),
-      chosen_state: btreemap! {},
+      ..Default::default()
     },
   }
-}
-
-struct SeqObservation {
-  unknown: Vec<(usize, usize)>,
-  gaps: Vec<(usize, usize)>,
-  non_char: Vec<(usize, usize)>,
-  composition: Composition,
-  fitch: FitchSeqDistribution,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FitchSeqDistribution {
   pub(crate) variable: BTreeMap<usize, StateSet>,
-
-  pub(crate) variable_indel: BTreeSet<(usize, usize)>,
 
   pub(crate) chosen_state: BTreeMap<usize, AsciiChar>,
 }

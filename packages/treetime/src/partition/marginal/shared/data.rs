@@ -60,7 +60,7 @@ pub(crate) fn dense_root_state(
   for root_key in inputs.inheritance.roots(&schedule) {
     let root = &node_states[&root_key];
     for (pos, row) in root.profile.dis.rows().into_iter().enumerate() {
-      if treetime_utils::interval::range::range_contains(&root.seq.root_no_data, pos) {
+      if treetime_utils::interval::range::range_contains(&root.seq.subtree_no_data, pos) {
         continue;
       }
       if !inputs.filter_uninformative_root || is_profile_informative(row, n_states) {
