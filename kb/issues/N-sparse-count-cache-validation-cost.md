@@ -1,0 +1,7 @@
+# Sparse count reuse still scans the Fitch history
+
+[SparsePasses::new](../../packages/treetime/src/partition/marginal/sparse/partition.rs) builds [PathStates](../../packages/treetime/src/partition/marginal/sparse/path_states.rs) on every marginal update. Computing edge spans and checking substitution order visits the edits even when only branch lengths changed.
+
+[FitchCounts::prepare](../../packages/treetime/src/partition/marginal/sparse/counts.rs) then compares the root sequence, edge observations including indel sequences, parent links, canonical slots and coverage to a snapshot. A hit still takes time proportional to these inputs. A miss also clones the root and all edge observations. Removing synthetic references in the [local indel port](../reports/2026-12-26-sparse-local-indel-counts.md) eliminated the postorder label selection. The [earlier timings](../reports/2026-12-24-sparse-insertion-model-benchmark.md#profilepathnew-on-cache-hits) include work that has since gone away.
+
+Measure preparation time, allocations and peak memory on length-only fits for Ebola, mpox and Lassa. Investigate sharing immutable Fitch observations and prepared path metadata across fits. Preserve exact invalidation whenever the partition can be edited in place. Compare reused and fresh likelihoods, edge pairs and output after changes to lengths, root, substitutions, indel letters, coverage and inheritance, including rerooting. Extend the [cache tests](../../packages/treetime/src/partition/marginal/sparse/__tests__/test_group_profiles.rs).
