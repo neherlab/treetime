@@ -1,5 +1,7 @@
 # Sparse missing data: one carry of the outside posterior
 
+**Superseded by [sparse likelihood streamlining](sparse-likelihood-streamlining.md).** Calls without descendant evidence inherit the parent call. Only tests request the corresponding numerical distributions, so production no longer stores an outside carry.
+
 A review of the sparse marginal code on branch `implicit-node-seqs` (2026-12-14) for simplifications in the handling of sites without data. It lists where the same quantity has several representations, proposes one representation, and extracts each actionable item into an issue.
 
 ## The quantity
@@ -26,7 +28,7 @@ The maintainer's rule, adopted:
 1. The Fitch state of a site without data is the state of the closest ancestor with data, the parsimony solution
 2. Its probabilistic state is one profile per possible state, with the counts of each state over the stretch, taken from the parent
 
-**Done.** `SparseNodeState.outside` (`struct Outside`) holds the outside posterior of internal nodes: listed sites and groups, propagated from the parent's posterior over the child's no-data range and keyed by the inherited state. `GloballyMissing`, `SitePosterior` and the split of the no-data range in the forward pass are gone; the columns without data anywhere are a group of $\pi$ at the root ([kb/algo/ancestral.md](../algo/ancestral.md), "Sparse marginal design"). Outputs of sparse `ancestral` and `optimize` on `mpox/clade-ii/500` and `sc2/2844` are byte-identical, at the same time and memory.
+**Historical implementation.** `SparseNodeState.outside` (`struct Outside`) holds the outside posterior of internal nodes: listed sites and groups, propagated from the parent's posterior over the child's no-data range and keyed by the inherited state. `GloballyMissing`, `SitePosterior` and the split of the no-data range in the forward pass are gone; the columns without data anywhere are a group of $\pi$ at the root ([kb/algo/ancestral.md](../algo/ancestral.md), "Sparse marginal design"). Outputs of sparse `ancestral` and `optimize` on `mpox/clade-ii/500` and `sc2/2844` are byte-identical, at the same time and memory.
 
 **Where `N` stays.** The Fitch compositions count a site without data as unknown, and `PathStates` reads it so, because the shared counts of the messages are differences of compositions and must leave these sites out. The inherited state is the key of the profile lookup only: the rebuilt sequence of an internal node carries it, and a leaf looks up with its parent's state. Making the inherited state the state everywhere needs compositions that count it, and every shared count of the messages then has to leave out the no-data sites explicitly.
 

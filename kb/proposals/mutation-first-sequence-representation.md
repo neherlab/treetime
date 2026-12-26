@@ -51,14 +51,14 @@ sequence(node) = root_sequence
 
 Stop storing per-node sequences. Keep the root sequence, the per-edge mutation and indel tracks, and the per-node range tracks. Materialize a sequence only where one is genuinely required, and do it transiently.
 
-The natural mechanism is a preorder traversal carrying a single mutable buffer: apply the edge's substitutions and indels on the way down, undo them on the way back up. Working memory becomes `O(L)` rather than `O(N * L)`. The marginal sequence sampling `fn sample_internal_sequences()` [packages/treetime/src/partition/marginal/sequences.rs#L9-L22](../../packages/treetime/src/partition/marginal/sequences.rs#L9-L22) already visits the nodes serially in `GraphSchedule::preorder()`, a depth-first order. The preorder is a flat list without exit events, so the undo step on the way back up needs its own depth-first walk or the depth of each node.
+The natural mechanism is a preorder traversal carrying a single mutable buffer: apply the edge's substitutions and indels on the way down, undo them on the way back up. Working memory becomes `O(L)` rather than `O(N * L)`. The marginal sequence sampling `fn sample_internal_sequences()` [packages/treetime/src/partition/marginal/sequences.rs#L20-L34](../../packages/treetime/src/partition/marginal/sequences.rs#L20-L34) already visits the nodes serially in `GraphSchedule::preorder()`, a depth-first order. The preorder is a flat list without exit events, so the undo step on the way back up needs its own depth-first walk or the depth of each node.
 
 ## Design axes
 
 ### Axis 1: the random-access accessor
 
 > [!WARNING]
-> **Needs review.** The trait `PartitionBranchOps` no longer exists, and the output layer receives reconstructed sequences through `SeqSink` during the run instead of calling an accessor. `node_sequence()` is called only inside the core: [packages/treetime/src/ancestral/partition.rs#L67-L83](../../packages/treetime/src/ancestral/partition.rs#L67-L83) and [packages/treetime/src/partition/marginal/reconstruction.rs#L129-L144](../../packages/treetime/src/partition/marginal/reconstruction.rs#L129-L144).
+> **Needs review.** The trait `PartitionBranchOps` no longer exists, and the output layer receives reconstructed sequences through `SeqSink` during the run instead of calling an accessor. `node_sequence()` is called only inside the core: [packages/treetime/src/ancestral/partition.rs#L131-L144](../../packages/treetime/src/ancestral/partition.rs#L131-L144) and [packages/treetime/src/partition/marginal/reconstruction.rs#L248-L260](../../packages/treetime/src/partition/marginal/reconstruction.rs#L248-L260).
 
 `PartitionBranchOps::node_sequence(&self, node_key) -> Seq` is called from about ten sites (`commands/shared/tree_output.rs`, `commands/ancestral/augur_node_data.rs`, `partition/io/augur.rs`, `partition/timetree/branch.rs`) in arbitrary key order. It is the central obstacle: a transient buffer cannot serve arbitrary-order queries.
 

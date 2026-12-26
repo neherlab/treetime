@@ -59,7 +59,9 @@ $Q$ here is the normalized rate matrix of the GTR, and $\mu$ is its overall rate
 v1 dense: [`packages/treetime/src/optimize/dense_eval.rs`](../../packages/treetime/src/optimize/dense_eval.rs).
 v1 sparse: [`packages/treetime/src/optimize/sparse_eval.rs`](../../packages/treetime/src/optimize/sparse_eval.rs).
 
-Sparse evaluation handles variable positions individually and aggregates conserved positions by fixed-state counts.
+[Dense evaluation](../../packages/treetime/src/partition/optimize/dense.rs) keeps coefficient rows in alignment order and iterates over the blocks between excluded ranges. A fully excluded edge skips both matrix products. Sparse evaluation handles variable positions individually and aggregates conserved positions by fixed-state counts. Each representation uses the same site iterator for likelihoods, derivatives and the zero-length check.
+
+If every partition on an edge has zero substitution sites and the indel count and rate are both zero, [dispatch](../../packages/treetime/src/optimize/dispatch.rs) keeps the input length. The objective is constant for every length. This covers entirely missing and entirely inserted sequences under `--no-indels`. With a positive indel rate, even a count of zero contributes a length-dependent term.
 
 The eigendecomposition approach follows <a id="cite-5"></a>[Felsenstein 1981](https://doi.org/10.1007/BF01734359) [[5](#ref-5)] and <a id="cite-6"></a>[Yang 2006](https://doi.org/10.1093/acprof:oso/9780198567028.001.0001) [[6](#ref-6)], Chapter 4.
 

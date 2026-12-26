@@ -191,6 +191,7 @@ These issues give wrong results or failures under specific settings, or block ca
 
 These issues cover parity gaps, robustness, performance, tests, and tooling, and do not change results on default settings.
 
+- **[kb/issues/N-sparse-count-cache-rebuilds-profile-path.md](issues/N-sparse-count-cache-rebuilds-profile-path.md)** Evaluate reuse of the prepared profile path across length-only fits.
 - **[kb/issues/N-sparse-composition-cache-has-no-consistency-check.md](issues/N-sparse-composition-cache-has-no-consistency-check.md)**: check the incrementally maintained node composition against the replayed sequence, once the fixtures that inject indels keep the two in step
 - **[kb/issues/M-build-native-partitioned-placement.md](issues/M-build-native-partitioned-placement.md)**: stream partitioned leaf observations into one parsimony search and reuse them for likelihood refinement
 
