@@ -112,7 +112,7 @@ pub(crate) fn make_nonuniform_gtr() -> Result<GTR, Report> {
     .build()
 }
 
-fn nuc_records(aln_str: &str) -> Result<Vec<AlignmentRecord>, Report> {
+pub(crate) fn nuc_records(aln_str: &str) -> Result<Vec<AlignmentRecord>, Report> {
   Ok(
     fasta_read(aln_str.as_bytes(), &*NUC_ALPHABET)?
       .into_iter()
