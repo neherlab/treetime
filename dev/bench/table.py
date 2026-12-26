@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 B = Path(__file__).resolve().parents[2] / ".out" / "bench-large"
-TOOLS = ("tt_build", "tt_spr", "cmaple", "cmaple16", "iqtree")
+TOOLS = ("tt_build", "cmaple", "cmaple16", "iqtree")
 KIB_PER_GIB = 2**20
 TIMEOUT_STATUS = 124
 

@@ -10,7 +10,7 @@ mod tests {
     (
       "--max-iter",
       &[Property::Defaults, Property::LongHelp],
-      "timetree defaults to 2 rounds, optimize to 10 iterations per phase when regrafting",
+      "timetree defaults to 2 rounds, optimize to 10 iterations",
     ),
     (
       "--reroot",

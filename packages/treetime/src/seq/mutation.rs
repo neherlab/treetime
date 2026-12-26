@@ -161,23 +161,11 @@ pub(crate) fn sequence_subs(
       child.len()
     );
   }
-  state_subs(
-    parent
-      .iter()
-      .zip(child.iter())
-      .enumerate()
-      .map(|(pos, (&reff, &qry))| (pos, reff, qry)),
-    alphabet,
-    skip_unknown,
-  )
-}
-
-pub(crate) fn state_subs(
-  states: impl Iterator<Item = (usize, AsciiChar, AsciiChar)>,
-  alphabet: &Alphabet,
-  skip_unknown: bool,
-) -> Result<Vec<Sub>, Report> {
-  states
+  parent
+    .iter()
+    .zip(child.iter())
+    .enumerate()
+    .map(|(pos, (&reff, &qry))| (pos, reff, qry))
     .filter(|&(_, reff, qry)| {
       reff != qry && !alphabet.is_gap(reff) && !alphabet.is_gap(qry) && (!skip_unknown || qry != alphabet.unknown())
     })

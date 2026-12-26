@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
   use crate::optimize::loop_history::{BestIteration, ConvergenceReason, TopologyHistory};
-  use helpers::{Change, record_all};
+  use helpers::record_all;
   use pretty_assertions::assert_eq;
   use rstest::rstest;
 
@@ -28,18 +28,16 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::a_later_iteration_after_a_change_after_the_fit(  Change::AfterFit,  &[-50.0, -60.0], Some(3))]
-  #[case::only_the_iteration_after_a_change_after_the_fit( Change::AfterFit,  &[-50.0],        None   )]
-  #[case::the_iteration_after_a_change_before_the_fit(     Change::BeforeFit, &[-50.0, -60.0], Some(2))]
+  #[case::a_later_iteration_after_a_change_after_the_fit(  &[-50.0, -60.0], Some(3))]
+  #[case::only_the_iteration_after_a_change_after_the_fit( &[-50.0],        None   )]
   #[trace]
   fn test_loop_history_keeps_as_best_only_iterations_with_lengths_fitted_to_the_topology(
-    #[case] change: Change,
     #[case] after_change: &[f64],
     #[case] expected: Option<usize>,
   ) {
     let mut history = TopologyHistory::new(1e-3);
     record_all(&mut history, 0, &[-100.0, -90.0]);
-    change.apply(&mut history);
+    history.topology_changed_after_fit();
 
     record_all(&mut history, 2, after_change);
 
@@ -52,21 +50,6 @@ mod tests {
     use crate::partition::set::PartitionSet;
     use treetime_graph::key_map::EdgeMap;
     use treetime_primitives::LogLh;
-
-    #[derive(Clone, Copy, Debug)]
-    pub(super) enum Change {
-      BeforeFit,
-      AfterFit,
-    }
-
-    impl Change {
-      pub(super) fn apply(self, history: &mut TopologyHistory) {
-        match self {
-          Self::BeforeFit => history.topology_changed_before_fit(),
-          Self::AfterFit => history.topology_changed_after_fit(),
-        }
-      }
-    }
 
     pub(super) fn record_all(
       history: &mut TopologyHistory,

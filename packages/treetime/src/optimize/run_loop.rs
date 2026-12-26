@@ -3,7 +3,7 @@ use crate::branch_lengths::invalid_branch_length_descriptions;
 use crate::cancel::Cancel;
 use crate::optimize::dispatch::{guess_initial_branch_lengths, move_timeless_lengths, optimize_edge_lengths};
 use crate::optimize::gather::{EdgeGroup, InitialGuessEvidence, series_groups};
-use crate::optimize::indel::{EdgeIndels, IndelPolicy};
+use crate::optimize::indel::EdgeIndels;
 use crate::optimize::iteration::apply_damping;
 use crate::optimize::loop_history::{ConvergenceReason, TopologyHistory};
 use crate::optimize::params::ExistingBranchLengths;
@@ -12,9 +12,8 @@ use crate::optimize::partition_rates::update_partition_rates;
 use crate::optimize::solver_outcome::{ConvergenceSummary, UnconvergedEdges};
 use crate::optimize::topology::collapse::{collapse_edge, collapse_short_internal_edges};
 use crate::optimize::topology::merge_shared_mutations::MergeLedger;
-use crate::optimize::topology::regraft::regraft_round_in_partitions;
 use crate::optimize::topology::resolve_polytomy::resolve_polytomies;
-use crate::optimize::trace::{OptimizeObjective, OptimizePhase, OptimizeTraceRow};
+use crate::optimize::trace::{OptimizeObjective, OptimizeTraceRow};
 use crate::partition::marginal::sparse::alignment_indels::sparse_alignment_groups;
 use crate::partition::set::PartitionSet;
 use crate::progress::LogSink;
@@ -50,37 +49,17 @@ pub(crate) fn run_optimize_loop(
   let indels = indel_policy.edge_indels(graph, &partitions, &branch_lengths)?;
   let mut branch_lengths = branch_lengths;
   move_timeless_lengths(graph, &partitions, &indels, &mut branch_lengths)?;
-  let regrafting = topology_ops.regraft.is_some();
   let mut state = LoopState {
     cancel,
     indels,
-    phase: if regrafting {
-      OptimizePhase::Regraft
-    } else {
-      OptimizePhase::Final
-    },
     branch_lengths,
     names,
     convergence: ConvergenceSummary::default(),
-    ledger: MergeLedger::new(if regrafting { IndelPolicy::Exclude } else { indel_policy }),
+    ledger: MergeLedger::new(indel_policy),
     trace: Vec::with_capacity(max_iter + 2),
     history: TopologyHistory::new(dp),
   };
 
-  let partitions = if regrafting {
-    regraft_phase(graph, partitions, settings, &mut state, log)?
-  } else {
-    partitions
-  };
-  let topology_ops = match topology_ops.regraft {
-    Some(_) => TopologyOps {
-      merge_siblings: false,
-      flip_parent_child: false,
-      regraft: None,
-      ..topology_ops
-    },
-    None => topology_ops,
-  };
   let (partitions, stopped_at) = final_phase(graph, partitions, settings, topology_ops, &mut state, log)?;
   let mut partitions = state.restore_best(graph, partitions, dp)?;
   let LoopState {
@@ -104,50 +83,6 @@ pub(crate) fn run_optimize_loop(
     stopped_at,
     convergence,
   })
-}
-
-fn regraft_phase(
-  graph: &mut Graph,
-  partitions: PartitionSet,
-  settings: &OptimizeLoopSettings,
-  state: &mut LoopState<'_>,
-  log: &dyn LogSink,
-) -> Result<PartitionSet, Report> {
-  let OptimizeLoopSettings {
-    max_iter,
-    dp,
-    indel_policy,
-    topology_ops,
-    ..
-  } = *settings;
-  let (mut partitions, stopped_at, _) = iterate(graph, partitions, settings, topology_ops, state, log)?;
-  if stopped_at.is_none() && max_iter > 0 {
-    (partitions, _) = evaluate(graph, partitions, state)?;
-  }
-  log_stop(log, stopped_at, max_iter, dp);
-  let partitions = state.restore_best(graph, partitions, dp)?;
-  match state.indels {
-    EdgeIndels::Included { .. } => progress_info!(
-      log,
-      "Regraft rounds done; optimizing branch lengths with the indel term on the regrafted topology"
-    ),
-    EdgeIndels::Excluded => progress_info!(
-      log,
-      "Regraft rounds done; optimizing branch lengths on the regrafted topology"
-    ),
-  }
-  let evidence = InitialGuessEvidence::gather(graph, &partitions)?;
-  let recounted = state.indels.recount(graph, &partitions)?;
-  guess_initial_branch_lengths(
-    graph,
-    &recounted,
-    &evidence,
-    ExistingBranchLengths::Keep,
-    &mut state.branch_lengths,
-  )?;
-  state.phase = OptimizePhase::Final;
-  state.ledger = MergeLedger::new(indel_policy);
-  Ok(partitions)
 }
 
 fn final_phase(
@@ -250,16 +185,15 @@ fn evaluate(
 
 fn optimize_iteration(
   graph: &mut Graph,
-  partitions: PartitionSet,
+  mut partitions: PartitionSet,
   iteration: usize,
   settings: &OptimizeLoopSettings,
   topology_ops: TopologyOps,
   state: &mut LoopState<'_>,
   log: &dyn LogSink,
 ) -> Result<(PartitionSet, bool), Report> {
-  let (mut partitions, regrafted) = regraft_in_loop(graph, partitions, topology_ops, state, log)?;
   let old_branch_lengths = state.branch_lengths.clone();
-  let indels = state.objective_indels().recount(graph, &partitions)?;
+  let indels = state.indels.recount(graph, &partitions)?;
   let groups = series_groups(graph, &partitions)?;
   let unconverged = if let [_] = groups.as_slice() {
     optimize_edge_lengths(
@@ -296,7 +230,7 @@ fn optimize_iteration(
     unconverged
   };
   state.convergence.record(&unconverged, graph, &state.names);
-  let zero_optimal_edges = if topology_ops.collapse_short_branches && topology_ops.regraft.is_none() {
+  let zero_optimal_edges = if topology_ops.collapse_short_branches {
     find_zero_optimal_internal_edges(graph, &indels, &state.branch_lengths)
   } else {
     vec![]
@@ -329,47 +263,7 @@ fn optimize_iteration(
     state.cancel,
     log,
   )?;
-  Ok((partitions, regrafted || cleanup.topology_changed))
-}
-
-fn regraft_in_loop(
-  graph: &mut Graph,
-  mut partitions: PartitionSet,
-  topology_ops: TopologyOps,
-  state: &mut LoopState<'_>,
-  log: &dyn LogSink,
-) -> Result<(PartitionSet, bool), Report> {
-  let Some(settings) = topology_ops.regraft else {
-    return Ok((partitions, false));
-  };
-  let round = regraft_round_in_partitions(
-    graph,
-    partitions.sparse_mut(),
-    settings,
-    &mut state.branch_lengths,
-    &mut state.names,
-    state.cancel,
-  )?;
-  if round.moves == 0 {
-    progress_info!(log, "Regraft round: no subtree moved ({} places scored)", round.places);
-    return Ok((partitions, false));
-  }
-  state.history.topology_changed_before_fit();
-  let lengths = branch_lengths_or_zero(&state.branch_lengths);
-  let log_lh_seq;
-  (partitions, log_lh_seq) = partitions
-    .reconcile_node_states(graph)
-    .marginal_update(graph, &lengths, state.cancel)?;
-  let before = state.trace.last().map_or(log_lh_seq, |row| row.log_lh_seq);
-  progress_info!(
-    log,
-    "Regraft round: {} subtrees moved, sequence log-likelihood gain {} (predicted {}, {} places scored)",
-    round.moves,
-    float_to_significant_digits(log_lh_seq.value() - before.value(), 4),
-    float_to_significant_digits(round.gain, 4),
-    round.places
-  );
-  Ok((partitions, true))
+  Ok((partitions, cleanup.topology_changed))
 }
 
 fn log_iteration_likelihood(iteration_number: usize, likelihood: &OptimizeTraceRow) {
@@ -388,7 +282,7 @@ fn compute_iteration(
   state: &LoopState<'_>,
 ) -> Result<OptimizeIteration, Report> {
   let branch_lengths = &state.branch_lengths;
-  let indels = state.objective_indels();
+  let indels = &state.indels;
   let (partitions, log_lh_seq) =
     partitions.marginal_update(graph, &branch_lengths_or_zero(branch_lengths), state.cancel)?;
   let log_lh_indel = indels
@@ -402,7 +296,6 @@ fn compute_iteration(
       log_lh_seq,
       log_lh_indel,
       indel_rate: indels.rate(),
-      phase: state.phase,
       objective: match indels {
         EdgeIndels::Excluded => OptimizeObjective::Sequence,
         EdgeIndels::Included { .. } => OptimizeObjective::SequenceAndIndels,
@@ -417,20 +310,12 @@ struct LoopState<'a> {
   names: NodeNames,
   convergence: ConvergenceSummary,
   indels: EdgeIndels,
-  phase: OptimizePhase,
   ledger: MergeLedger,
   trace: Vec<OptimizeTraceRow>,
   history: TopologyHistory,
 }
 
 impl LoopState<'_> {
-  fn objective_indels(&self) -> &EdgeIndels {
-    match self.phase {
-      OptimizePhase::Regraft => &EdgeIndels::Excluded,
-      OptimizePhase::Final => &self.indels,
-    }
-  }
-
   fn restore_best(&mut self, graph: &Graph, partitions: PartitionSet, dp: f64) -> Result<PartitionSet, Report> {
     match mem::replace(&mut self.history, TopologyHistory::new(dp)).into_best() {
       Some(best) if best.iteration() + 1 != self.trace.len() => best.restore(

@@ -2,20 +2,15 @@
 mod tests {
   use crate::branch_lengths::branch_lengths_or_zero;
   use crate::cancel::NoopCancel;
-  use crate::optimize::topology::collapse::collapse_edge;
-  use crate::optimize::topology::regraft::regraft_in_partitions;
   use crate::partition::history::History;
-  use crate::partition::marginal::sparse::alignment_indels::sparse_alignment_groups;
-  use crate::partition::marginal::sparse::attach::AttachLengths;
   use crate::partition::marginal::sparse::backward::leaf_message;
   use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
   use crate::partition::marginal::sparse::message::{combine_messages, group_specs};
-  use crate::partition::marginal::sparse::walk::Regraft;
   use crate::partition::storage::sparse::{PartialGroup, SparseNodeObs, SparseSeqDistribution};
   use crate::seq::composition::Composition;
   use crate::seq::mutation::Sub;
   use crate::test_utils::{
-    NUC_ALPHABET, find_edge_key, gen_alignment_with_indels, make_nonuniform_gtr, run_dense_marginal_with_newick,
+    NUC_ALPHABET, gen_alignment_with_indels, make_nonuniform_gtr, run_dense_marginal_with_newick,
     run_sparse_marginal_with_newick,
   };
   use eyre::Report;
@@ -43,49 +38,6 @@ mod tests {
       assert_eq!(1, message.fixed[raw[0]].count);
       assert_eq!(1, message.fixed[raw[3]].count);
     }
-    Ok(())
-  }
-
-  #[test]
-  fn test_regraft_and_collapse_count_a_replaced_site_once() -> Result<(), Report> {
-    let tree = "(((t9:0.01,t5:0.01)X:0.01,t8:0.01)Y:0.01,t10:0.01,t11:0.01)R;";
-    let data = ">t8\nAAAA\n>t5\nANTA\n>t9\nATAA\n>t10\nAAAA\n>t11\nA-AA\n";
-    let model = make_nonuniform_gtr()?;
-    let (_, mut sparse) = run_sparse_marginal_with_newick(tree, data, &model)?;
-    let mut parsed = nwk_read(tree.as_bytes())?;
-    let graph = &mut parsed.graph;
-    let edge = |a, b| find_edge_key(graph, &parsed.names, a, b).unwrap();
-    let pruned = edge("Y", "X");
-    let collapsed = edge("R", "Y");
-    let placement = Regraft {
-      edge: edge("R", "t11"),
-      radius: 1,
-      lengths: AttachLengths {
-        to_parent: 0.005,
-        to_child: 0.005,
-        to_subtree: 0.01,
-      },
-      log_lh: 0.0,
-    };
-    let mut lengths = branch_lengths_or_zero(&parsed.branch_lengths);
-    let parts = std::slice::from_mut(&mut sparse);
-    let groups = sparse_alignment_groups(parts)?;
-    regraft_in_partitions(graph, parts, &groups, &mut lengths, pruned, &placement)?;
-    let mut lengths = lengths.iter().map(|(edge, &length)| (edge, Some(length))).collect();
-    collapse_edge(graph, parts, &groups, collapsed, &mut lengths)?;
-    graph.build()?;
-    let new_edge = find_edge_key(graph, &parsed.names, "R", "X").unwrap();
-    let merged = &sparse.partition.obs_edges[&new_edge];
-    assert!(merged.indels.is_empty());
-    let bases = Seq::try_from_str("AT")?;
-    let expected = [Sub::new(bases[0], 1_usize, bases[1])?];
-    assert_eq!(expected.as_slice(), merged.fitch_subs());
-    let (sparse, actual) = sparse.marginal_update(graph, &branch_lengths_or_zero(&lengths), &NoopCancel)?;
-    let (expanded, grouped) = helpers::edge_pairs(graph, &sparse, 0)?;
-    assert_eq!(expanded, grouped);
-    let rebuilt = "((t9:0.01,t5:0.01)X:0.015,t8:0.02,t10:0.01,t11:0.01)R;";
-    let (expected, _) = run_dense_marginal_with_newick(rebuilt, data, &model)?;
-    pretty_assert_abs_diff_eq!(expected, actual.value(), epsilon = 1e-12);
     Ok(())
   }
 
@@ -299,14 +251,12 @@ mod tests {
     use crate::cancel::NoopCancel;
     use crate::partition::marginal::reconstruction::SparseReconstruction;
     use crate::partition::marginal::sparse::edge_profiles::visit_edge_profiles;
-    use crate::partition::marginal::sparse::path_states::{PathStates, states_at};
     use crate::test_utils::{BuiltPartitions, built_partitions, make_nonuniform_gtr};
     use eyre::Report;
-    use itertools::{Itertools, izip};
+    use itertools::Itertools;
     use std::collections::BTreeMap;
     use treetime_graph::edge::GraphEdgeKey;
     use treetime_graph::graph::Graph;
-    use treetime_graph::schedule::GraphSchedule;
     use treetime_primitives::Seq;
     use treetime_utils::interval::range::range_contains;
 
@@ -340,19 +290,17 @@ mod tests {
       sparse: &SparseReconstruction,
       source: usize,
     ) -> Result<(EdgePairs, EdgePairs), Report> {
-      let schedule = GraphSchedule::new(graph)?;
-      let states = PathStates::new(&sparse.partition, &schedule)?;
-      let whole = [(0, sparse.partition.length)];
+      let sequences = sparse.fitch_sequences(graph)?;
       let mut expanded = EdgePairs::new();
       let mut visited = EdgePairs::new();
       for edge in graph.get_edges() {
         let key = edge.key();
         let backward = &sparse.edges.backward[&key];
         let forward = &sparse.edges.forward[&key];
-        let parent = states_at(&states.node(edge.source()), &whole);
-        let child = states_at(&states.node(edge.target()), &whole);
+        let parent = &sequences[&edge.source()];
+        let child = &sequences[&edge.target()];
         let sites = expanded.entry((source, key)).or_default();
-        for ((pos, parent_state), (_, child_state)) in izip!(parent, child) {
+        for (pos, (&parent_state, &child_state)) in parent.iter().zip_eq(child.iter()).enumerate() {
           if !range_contains(&backward.child_no_data, pos) {
             let outside = forward.msg_to_child.profile_at(pos, parent_state).map(bits);
             let subtree = backward.msg_to_parent.profile_at(pos, child_state).map(bits);

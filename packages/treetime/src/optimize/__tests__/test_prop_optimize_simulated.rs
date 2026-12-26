@@ -146,7 +146,6 @@ mod tests {
             collapse_short_branches: false,
             merge_siblings: false,
             flip_parent_child: false,
-            regraft: None,
           },
           partition_rates: PartitionRates::Estimate,
         },

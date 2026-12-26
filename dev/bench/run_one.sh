@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Usage: run_one.sh <dataset> <N> <tool> <seed>
-# tools: tt_build | tt_spr | iqtree | cmaple | cmaple16
+# tools: tt_build | iqtree | cmaple | cmaple16
 # Writes runs/<dataset>/<N>/<tool>_s<seed>/ with cmd.txt, log.txt, time.txt and, when the tool succeeds, tree.nwk.
 # The last step writes run.tsv, the record of the attempt: a run directory without it holds no complete attempt.
 # A failed or timed-out tool is a recorded result; the script fails only when it cannot run or record the attempt.
@@ -22,11 +22,6 @@ tt_build)
   cmd=("$TT" optimize --build-tree --tree-builder native-parsimony --no-indels
     --max-iter 0 --seed "$seed" -j 8 --verbosity debug
     -a "$aln" --output-tree-nwk tree.nwk)
-  ;;
-tt_spr)
-  cmd=("$TT" optimize --build-tree --tree-builder native-parsimony --no-indels
-    --regraft-radius 2 --regraft-slack 1 --seed "$seed" -j 8 --verbosity debug
-    -a "$aln" --output-inferred-tree-nwk built.nwk --output-tree-nwk tree.nwk)
   ;;
 iqtree)
   cmd=(iqtree3 -s "$aln" --fast -m GTR -T 8 --seed "$seed" --prefix iq -redo)
