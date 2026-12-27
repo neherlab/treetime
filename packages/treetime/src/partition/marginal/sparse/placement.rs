@@ -1,5 +1,6 @@
 //! Fixed-length sequence score relative to the detached forest.
 //! The read-only walk and its scoring oracle are exercised only in tests.
+mod prune;
 mod walk;
 use super::candidate_sites::{Candidate, CandidateSites};
 use super::counts::{Counts, FitchCounts};
@@ -45,6 +46,15 @@ impl<'a> Transitions<'a> {
       upper: transition(split.upper),
       lower: transition(split.lower),
       pendant: transition(split.pendant),
+    }
+  }
+
+  fn recovered_join(&self, model: &GTR, distance: f64) -> Array2<f64> {
+    let join = self.pendant.dot(&self.upper);
+    if distance > 0. {
+      join.dot(&model.expQt(distance))
+    } else {
+      join
     }
   }
 
@@ -100,6 +110,14 @@ struct Placement<'a> {
   verify_against: Option<&'a dyn NodeSeq>,
 }
 
+// Join two independent components along one transition, integrating
+// the detached component against its own equilibrium prior in the forest.
+fn join_ratio(outside: &[f64], detached: &[f64], join: &Array2<f64>, pi: &Array1<f64>) -> f64 {
+  let a = aview1(outside);
+  let s = aview1(detached);
+  s.dot(&join.dot(&a)).ln() - a.sum().ln() - pi.dot(&s).ln()
+}
+
 impl Placement<'_> {
   // A set of states cannot detect two sites whose labels were swapped.
   // Replay each change against the actual source used for this domain.
@@ -128,14 +146,7 @@ impl Placement<'_> {
     Ok(())
   }
 
-  fn score(
-    &self,
-    transitions: &Transitions<'_>,
-    tree: &SparseReconstruction,
-    schedule: &GraphSchedule<'_>,
-    paths: &PathStates<'_>,
-  ) -> Result<f64, Report> {
-    let length = tree.partition.length;
+  fn validate(&self, length: usize, missing: &[(usize, usize)]) -> Result<(), Report> {
     ensure!(
       self.junction_gaps.iter().all(|&(lo, hi)| lo < hi && hi <= length)
         && self.junction_gaps.is_sorted_by(|a, b| a.1 <= b.0),
@@ -145,53 +156,55 @@ impl Placement<'_> {
       self.changes.is_sorted_by(|a, b| a.pos() < b.pos()) && self.changes.last().is_none_or(|s| s.pos() < length),
       "Invalid placement change positions"
     );
-    let missing = self.counts.missing(self.child);
     if self.verify_against.is_some() {
       let inherited = range_difference(&[(0, length)], missing);
       let joint = range_difference(&inherited, self.detached_missing);
       self.verify_changes(self.sequence, &range_difference(&joint, self.junction_gaps))?;
     }
+    Ok(())
+  }
+
+  fn score(
+    &self,
+    transitions: &Transitions<'_>,
+    tree: &SparseReconstruction,
+    schedule: &GraphSchedule<'_>,
+    paths: &PathStates<'_>,
+  ) -> Result<f64, Report> {
+    let length = tree.partition.length;
+    let missing = self.counts.missing(self.child);
+    self.validate(length, missing)?;
     let mut score = 0.;
     if !missing.is_empty() {
       let mut remaining = range_difference(missing, self.detached_missing);
       remaining = range_difference(&remaining, self.junction_gaps);
-      let mut key = self.child;
-      let mut distance = 0.;
-      while !remaining.is_empty() {
-        // The junction is covered, so a deletion below it is neutral.
-        // A gap above it disconnects S. Its independent prior then
-        // cancels, as it does at an uninformative root.
-        if key != self.child {
-          remaining = range_difference(&remaining, &tree.partition.obs_nodes[&key].ranges.gaps);
-        }
-        let Some((_, parent, edge)) = tree.partition.inheritance.parent(schedule, key) else {
-          break;
-        };
-        if key != self.child {
-          distance += tree.edges.forward[&edge].branch_length;
-        }
-        key = parent;
-        let covered = range_difference(&remaining, self.counts.missing(key));
-        if !covered.is_empty() {
-          let upper = if distance > 0. {
-            transitions.upper.dot(&tree.gtr.expQt(distance))
-          } else {
-            transitions.upper.clone()
-          };
-          let join = transitions.pendant.dot(&upper);
+      prune::recovery_sources(
+        self.child,
+        remaining,
+        |key| {
+          tree
+            .partition
+            .inheritance
+            .parent(schedule, key)
+            .map(|(_, parent, edge)| (parent, tree.edges.forward[&edge].branch_length))
+        },
+        |key| self.counts.missing(key),
+        tree,
+        |key, distance, covered| {
+          let join = transitions.recovered_join(&tree.gtr, distance);
           score += self.recovered(
             key,
             &paths.node(key),
             &tree.node_states[&key].profile,
-            &covered,
+            covered,
             &join,
             transitions.pi,
           )?;
-          remaining = range_difference(&remaining, &covered);
-        }
-      }
+          Ok(())
+        },
+      )?;
     }
-    score += self.inherited(transitions, missing)?;
+    score += self.inherited(transitions, missing, self.counts.observed(self.child))?;
     Ok(score)
   }
 
@@ -224,9 +237,7 @@ impl Placement<'_> {
     let before = |a: &Candidate, b: &Candidate| a.pos <= b.pos;
     let sites = CandidateSites::from_sorted(2, rows(0).merge_by(rows(1), before).merge_by(changes, before));
     let ratio = |a: &[f64], s: &[f64]| -> Result<f64, Report> {
-      let a = aview1(a);
-      let s = aview1(s);
-      let score = s.dot(&join.dot(&a)).ln() - a.sum().ln() - pi.dot(&s).ln();
+      let score = join_ratio(a, s, join, pi);
       ensure!(score.is_finite(), "Undefined recovered placement likelihood ratio");
       Ok(score)
     };
@@ -244,7 +255,7 @@ impl Placement<'_> {
     let masks = [&[][..]; 2];
     let specs =
       group_specs_with_mask(&messages, &masks, &[], covered).filter(|spec| range_contains(covered, spec.ranges[0].0));
-    for group in self.counts.placement_groups(key, sequence, specs, &sites) {
+    for group in self.counts.groups(key, specs, |lo, hi| sites.in_range(lo, hi)) {
       let (spec, counts) = group?;
       let pos = spec.ranges[0].0;
       for (state, n) in self.alphabet.canonical().zip(counts).filter(|(_, n)| *n > 0) {
@@ -261,7 +272,12 @@ impl Placement<'_> {
     Ok(score)
   }
 
-  fn inherited(&self, transitions: &Transitions<'_>, missing: &[(usize, usize)]) -> Result<f64, Report> {
+  fn inherited(
+    &self,
+    transitions: &Transitions<'_>,
+    missing: &[(usize, usize)],
+    observed: &Counts,
+  ) -> Result<f64, Report> {
     let messages = [self.outside, self.below, self.detached];
     // A distinct mask keeps gap boundaries even where S is itself missing.
     // Do not mask either endpoint: the denominator needs both original rows.
@@ -285,8 +301,8 @@ impl Placement<'_> {
     );
     let sites = CandidateSites::from_sorted(3, events.filter(|event| !range_contains(missing, event.pos)));
     let specs = group_specs_with_mask(&messages, &masks, missing, self.junction_gaps);
-    let groups = self.counts.placement_groups(self.child, self.sequence, specs, &sites);
-    let layout = Layout::new(self.alphabet, self.counts.observed(self.child), &sites, groups)?;
+    let groups = self.counts.groups(self.child, specs, |lo, hi| sites.in_range(lo, hi));
+    let layout = Layout::new(self.alphabet, observed, &sites, groups)?;
     let mut score = 0.;
     for (pos, state, refs) in sites.iter() {
       let profile = |i: usize| {
@@ -378,6 +394,13 @@ mod tests {
     let stem = find_edge_key(&other.graph, &other.names, "U", "S").unwrap();
     let detached = &s.edges.backward[&stem].msg_to_parent;
     let detached_missing = s.counts.as_ref().unwrap().missing(root);
+    let cuts = s
+      .partition
+      .obs_nodes
+      .values()
+      .flat_map(|obs| obs.ranges.non_char.iter().copied().flat_map(<[usize; 2]>::from))
+      .collect_vec();
+    let counts = FitchCounts::prepare_index(&r.partition, &schedule, &paths, None, &crate::cancel::NoopCancel, &cuts)?;
     let length = r.partition.length;
     let labels = expand(&other_paths.node(root), length);
     assert!(!detached_missing.is_empty());
@@ -419,7 +442,7 @@ mod tests {
         .collect::<Result<Vec<_>, _>>()?;
       let placement = Placement {
         alphabet: &r.partition.alphabet,
-        counts: r.counts.as_ref().unwrap(),
+        counts: &counts,
         child,
         sequence: &sequence,
         outside: &r.edges.forward[&edge].msg_to_child,
@@ -497,9 +520,17 @@ mod tests {
     // S is an independent copy of A. Force the junction gap on the
     // inner four sites, spanning both shared and explicit target rows.
     let below = &r.edges.backward[&edge].msg_to_parent;
+    let counts = FitchCounts::prepare_index(
+      &r.partition,
+      &schedule,
+      &paths,
+      None,
+      &crate::cancel::NoopCancel,
+      &[1, 5],
+    )?;
     let placement = Placement {
       alphabet: &r.partition.alphabet,
-      counts: r.counts.as_ref().unwrap(),
+      counts: &counts,
       child,
       sequence: &paths.node(child),
       outside: &r.edges.forward[&edge].msg_to_child,
@@ -558,16 +589,32 @@ mod tests {
       Sub::new(a, 3_usize, t)?,
       Sub::new(c, 8_usize, a)?,
     ];
+    let detached_missing = detached_fit.counts.as_ref().unwrap().missing(root);
+    let junction_gaps = &[(2, 5)];
+    let cuts = detached_missing
+      .iter()
+      .chain(junction_gaps)
+      .copied()
+      .flat_map(<[usize; 2]>::from)
+      .collect_vec();
+    let counts = FitchCounts::prepare_index(
+      &remaining_fit.partition,
+      &schedule,
+      &paths,
+      None,
+      &crate::cancel::NoopCancel,
+      &cuts,
+    )?;
     let placement = Placement {
       alphabet: &remaining_fit.partition.alphabet,
-      counts: remaining_fit.counts.as_ref().unwrap(),
+      counts: &counts,
       child,
       sequence: &paths.node(child),
       outside: &remaining_fit.edges.forward[&edge].msg_to_child,
       below: &remaining_fit.edges.backward[&edge].msg_to_parent,
       detached: &detached_fit.edges.backward[&stem].msg_to_parent,
-      detached_missing: detached_fit.counts.as_ref().unwrap().missing(root),
-      junction_gaps: &[(2, 5)],
+      detached_missing,
+      junction_gaps,
       changes: &changes,
       verify_against: Some(&other_paths.node(root)),
     };

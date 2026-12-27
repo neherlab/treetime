@@ -126,7 +126,21 @@ impl<'a> PathStates<'a> {
   }
 
   pub(super) fn node(&self, key: GraphNodeKey) -> PathSeq<'_, 'a> {
-    PathSeq { states: self, key }
+    PathSeq {
+      states: self,
+      key,
+      raw: false,
+    }
+  }
+
+  // Reference replay for a virtual prune that uncovers a masked ancestor.
+  #[cfg(test)]
+  pub(super) fn raw_node(&self, key: GraphNodeKey) -> PathSeq<'_, 'a> {
+    PathSeq {
+      states: self,
+      key,
+      raw: true,
+    }
   }
 
   pub(super) fn subs(&self, edge: GraphEdgeKey) -> &[Sub] {
@@ -136,7 +150,7 @@ impl<'a> PathStates<'a> {
       .map_or_else(|| self.partition.obs_edges[&edge].fitch_subs(), Vec::as_slice)
   }
 
-  fn overrides(&self, mut key: GraphNodeKey, ranges: &[(usize, usize)]) -> Overrides<'_> {
+  fn overrides(&self, mut key: GraphNodeKey, ranges: &[(usize, usize)], raw: bool) -> Overrides<'_> {
     let alphabet = &self.partition.alphabet;
     let disjoint = ranges.iter().all(|(start, end)| start < end) && ranges.is_sorted_by(|a, b| a.1 <= b.0);
     let mut remaining = if disjoint {
@@ -172,7 +186,7 @@ impl<'a> PathStates<'a> {
       let (low, high) = (remaining[0].0, remaining[remaining.len() - 1].1);
       let overlaps =
         matches!((unknown.first(), unknown.last()), (Some(first), Some(last)) if first.0 < high && low < last.1);
-      if overlaps {
+      if !raw && overlaps {
         let first = unknown.partition_point(|&(_, end)| end <= low);
         for &range in unknown[first..].iter().take_while(|&&(start, _)| start < high) {
           claim(&mut remaining, &mut parts, range, |_| Part::Fill(alphabet.unknown()));
@@ -220,13 +234,14 @@ impl<'a> PathStates<'a> {
 }
 
 pub(super) struct PathSeq<'s, 'a> {
+  raw: bool,
   states: &'s PathStates<'a>,
   key: GraphNodeKey,
 }
 
 impl NodeSeq for PathSeq<'_, '_> {
   fn for_each_state(&self, ranges: &[(usize, usize)], visit: &mut dyn FnMut(usize, AsciiChar)) {
-    let Overrides { base, remaining, parts } = self.states.overrides(self.key, ranges);
+    let Overrides { base, remaining, parts } = self.states.overrides(self.key, ranges, self.raw);
     let mut pieces = parts
       .into_iter()
       .map(|(range, part)| (range, Some(part)))

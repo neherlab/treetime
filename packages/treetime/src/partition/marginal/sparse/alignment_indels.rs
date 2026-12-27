@@ -73,6 +73,33 @@ pub(crate) fn merge_edge_pair(
   Ok(())
 }
 
+// SPR only needs to filter substitutions after projecting the net
+// history. This avoids expanding long unknown runs into alignment columns.
+#[cfg(test)]
+pub(super) fn compose_fitch_chain(
+  group: &AlignmentGroup,
+  partitions: &[SparseReconstruction],
+  parent: GraphEdgeKey,
+  child: GraphEdgeKey,
+  target: GraphNodeKey,
+) -> Result<Vec<SparseEdgeObs>, Report> {
+  let mut edges = compose_edges(group, partitions, parent, child, &[], Source::Fitch)?;
+  for (&index, edge) in izip!(&group.partitions, &mut edges) {
+    let unknown = &partitions[index].partition.obs_nodes[&target].ranges.unknown;
+    if !unknown.is_empty() {
+      edge.set_fitch_subs(
+        edge
+          .fitch_subs()
+          .iter()
+          .filter(|s| !range_contains(unknown, s.pos()))
+          .cloned()
+          .collect(),
+      );
+    }
+  }
+  Ok(edges)
+}
+
 pub(crate) fn chain_into_child(
   group: &AlignmentGroup,
   partitions: &mut [SparseReconstruction],

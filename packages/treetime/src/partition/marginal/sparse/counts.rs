@@ -51,6 +51,19 @@ impl FitchCounts {
     previous: Option<Arc<Self>>,
     cancel: &dyn Cancel,
   ) -> Result<Arc<Self>, Report> {
+    Self::prepare_index(partition, schedule, states, previous, cancel, &[])
+  }
+
+  // A separately fitted forest can have boundaries absent from this tree.
+  // Supply them once when building its index, never during a placement.
+  pub(super) fn prepare_index(
+    partition: &PartitionMarginalSparse,
+    schedule: &GraphSchedule<'_>,
+    states: &PathStates<'_>,
+    previous: Option<Arc<Self>>,
+    cancel: &dyn Cancel,
+    extra_cuts: &[usize],
+  ) -> Result<Arc<Self>, Report> {
     if partition.length != partition.root_sequence.len() {
       return make_internal_error!(
         "Partition length {} differs from Fitch root length {}",
@@ -67,6 +80,7 @@ impl FitchCounts {
     let index = StateIndex::new(&partition.alphabet);
     let observations = &partition.obs_nodes;
     if let Some(old) = previous
+      && extra_cuts.is_empty()
       && old.tree.index == index
       && old.root_sequence == partition.root_sequence
       && old.obs_edges == partition.obs_edges
@@ -81,8 +95,8 @@ impl FitchCounts {
     }
 
     // Resolved internal gaps remain absent even when there is an independent
-    // insertion further down. They also define boundaries for shared rows.
-    let mut cuts = Vec::new();
+    // insertion further down.
+    let mut cuts = extra_cuts.to_vec();
     for obs in partition.obs_nodes.values() {
       for &range in &obs.ranges.non_char {
         cuts.extend(<[usize; 2]>::from(range));
@@ -150,6 +164,23 @@ impl FitchCounts {
     }))
   }
 
+  #[cfg(test)]
+  pub(super) fn has_boundary(&self, pos: usize) -> bool {
+    // All persistent versions have the same splits. The unedited
+    // root is the last row of the initial tree, so any node suffices.
+    let Some(node) = self.nodes.values().next() else {
+      return false;
+    };
+    let mut row = &self.tree.rows[node.root];
+    while let Some((left, right)) = row.children {
+      if pos == self.tree.rows[left].end {
+        return true;
+      }
+      row = &self.tree.rows[if pos < self.tree.rows[left].end { left } else { right }];
+    }
+    pos == row.start || pos == row.end
+  }
+
   pub(super) fn missing(&self, key: GraphNodeKey) -> &[(usize, usize)] {
     &self.nodes[&key].missing
   }
@@ -180,36 +211,6 @@ impl FitchCounts {
       }
     }
     Ok(())
-  }
-
-  /// A detached message may introduce new boundaries inside cached intervals.
-  /// Read just the cut fragments from the same node's Fitch path.
-  #[cfg(test)]
-  pub(super) fn placement_groups<'a>(
-    &'a self,
-    key: GraphNodeKey,
-    sequence: &'a dyn super::path_states::NodeSeq,
-    specs: impl Iterator<Item = GroupSpec> + 'a,
-    sites: &'a super::candidate_sites::CandidateSites,
-  ) -> impl Iterator<Item = Result<(GroupSpec, Counts), Report>> + 'a {
-    specs.map(move |spec| {
-      let mut counts = self.tree.empty_counts();
-      for &(start, end) in spec.ranges.iter() {
-        self
-          .tree
-          .add_with_fragment(self.nodes[&key].root, start, end, &mut counts, &|row, counts| {
-            let fragment = (start.max(row.start), end.min(row.end));
-            sequence.for_each_state(&[fragment], &mut |_, state| {
-              if let Some(n) = counts.get_mut(self.tree.index.slot(state)) {
-                *n += 1;
-              }
-            });
-            Ok(())
-          })?;
-        self.remove_listed(sites.in_range(start, end), &mut counts)?;
-      }
-      Ok((spec, counts))
-    })
   }
 
   /// Folding may change the groups and the list of explicit positions.
@@ -389,38 +390,25 @@ impl CountTree {
   /// range must be a union of intervals between coverage boundaries. A range that
   /// splits one would otherwise return a silently wrong count.
   fn add(&self, root: usize, start: usize, end: usize, counts: &mut [usize]) -> Result<(), Report> {
-    self.add_with_fragment(root, start, end, counts, &|row, _| {
-      make_internal_error!(
-        "The count range {start}..{end} splits the interval {}..{} between coverage boundaries",
-        row.start,
-        row.end
-      )
-    })
-  }
-
-  fn add_with_fragment(
-    &self,
-    root: usize,
-    start: usize,
-    end: usize,
-    counts: &mut [usize],
-    fragment: &impl Fn(&Row, &mut [usize]) -> Result<(), Report>,
-  ) -> Result<(), Report> {
     let row = &self.rows[root];
     if let Some((left, right)) = row.children
       && (start > row.start || row.end > end)
     {
       let mid = self.rows[left].end;
       if start < mid {
-        self.add_with_fragment(left, start, end, counts, fragment)?;
+        self.add(left, start, end, counts)?;
       }
       if mid < end {
-        self.add_with_fragment(right, start, end, counts, fragment)?;
+        self.add(right, start, end, counts)?;
       }
       return Ok(());
     }
     if start > row.start || row.end > end {
-      return fragment(row, counts);
+      return make_internal_error!(
+        "The count range {start}..{end} splits the interval {}..{} between coverage boundaries",
+        row.start,
+        row.end
+      );
     }
     for (n, &k) in counts.iter_mut().zip(&row.counts) {
       *n += k;

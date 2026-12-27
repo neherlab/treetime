@@ -8,20 +8,75 @@ Benchmark against exhaustive search within the same radius. Separate losses from
 
 The [test-only implementation](../../packages/treetime/src/partition/marginal/sparse/placement/walk.rs) starts from a fitted ordinary tree. For a non-root binary fork it virtually replaces the two surviving edges with one transition over their summed raw lengths. The original split and pendant lengths define the stay at distance zero. The two directions through the former fork reuse its Fitch reference to translate the messages. This avoids constructing a replacement node or rewriting either edge.
 
-Each further step scores the edge before propagating across it. Towards the root, the descendant product changes. Away from the root, the outside product changes. Fresh products exclude the destination and use the incoming changed message in place of its cached counterpart. Only a root product introduces the prior. Trial scores are relative to the same forest. For this comparison all other target edges split at the midpoint with the old pendant length.
+Each further step scores the edge before propagating across it. Towards the root, the descendant product changes. Away from the root, the outside product changes. Fresh products exclude the destination and use the incoming changed message in place of its cached counterpart. Only a root product introduces the prior. Trial scores are relative to the same forest. The interior trial uses the midpoint with the old pendant length.
 
 The traversal holds one incoming sparse message and a neighbor cursor per active path vertex, a reversible map of net substitutions and one reusable vector of changes. Trials stream to the caller. The radius counts edge steps from the stay. No fitted messages are mutable. Rejecting or cancelling a walk discards the stack. The optional reference replay scans sequences for verification only.
 
 The comparison method caches one additional reciprocal of the old incoming factor per active branching vertex. For each outgoing direction it multiplies the old outgoing message, this reciprocal and the changed incoming message using their individual Fitch references. A nonfinite divisor or one at or below machine epsilon selects fresh products for the frame. This threshold is experimental. Replacing a factor cannot undo information lost earlier through folding or numerical underflow.
 
-This first walk requires full coverage at the fork, the detached root, visited endpoints and the children used in fresh products. It stops with an error on unsupported inputs. In particular, the fitted ancestor posteriors used by the standalone scorer would be stale after a coverage-changing prune. A pruned view of those posteriors is still needed. Measure row costs and memory before choosing a strategy for large stars.
+The binary walk handles unknown ranges in both directions, using fresh products at masked frames. It tracks insertion origins and deletion boundaries separately.
 
-On the binary-cut fixture both methods matched the rebuilt forest budgets within `1e-9` for the stay and all eight alternative edges. Tests cover radii zero through three, backtracking through the root, and reuse of the fit after cancellation. On a separate 32-sibling fixture, the outgoing products consumed 1,024 factors with fresh products and 96 with replacement, with agreement within `1e-9`. These counts exclude reference changes, propagation and reciprocal construction. They do not establish a runtime speedup.
+On the binary-cut fixtures both methods matched rebuilt forest budgets within `1e-9` for the stay and ten alternative edges. Tests cover radii zero through three, backtracking through the root, and reuse of the fit after cancellation. On a separate 32-sibling fixture, the outgoing products consumed 1,024 factors with fresh products and 96 with replacement, with agreement within `1e-9`. These counts exclude reference changes, propagation and reciprocal construction. They do not establish a runtime speedup.
 
-Each trial identifies the stay, a fresh product, a successful replacement or a fallback to fresh products. The 96-factor comparison is the best case with no fallback. Rescaling one old input row by `1e-30` exercises the reciprocal guard without changing the row's likelihood ratios. All 32 outgoing trials then fall back together. This synthetic check measures the effect of the guard, not the incidence of tiny entries in fitted trees.
+Each partition counts frames with outgoing trials and the trials themselves by method. The stay is excluded. A masked frame uses fresh products without attempting replacement. Gained coverage disables reuse locally wherever the cached factors lack rows. Only a rejected reciprocal counts as fallback. Divide fallbacks by attempted replacements (successful plus rejected) and report masked counts separately. The 96-factor comparison is the best case with no fallback. Rescaling one old input row by `1e-30` exercises the reciprocal guard without changing the row's likelihood ratios. All 32 outgoing trials then fall back together. This synthetic check measures the effect of the guard, not the incidence of tiny entries in fitted trees.
 
 ## Not yet measured
 
+- Measure deletion searches and ancestor edges crossed per prune, including the cost of copying and composing histories. Different upward steps can search overlapping paths to the root, giving quadratic work on a ladder. Compare with sharing source searches if this cost is substantial.
 - Compare both methods with folding enabled and disabled throughout fitting and traversal. Find cases where replacement changes a score or the winning edge, and check both against full rebuilds.
 - Measure fallback frequency by frame and by trial on real alignments, including naturally small probabilities. Record how often one row prevents replacement for a large set of siblings.
 - Measure row visits, runtime and peak scratch memory across degrees and radii, including propagation, reference changes and reciprocals. Separate filtering and early propagation stops from the exhaustive walk.
+
+## Coverage after a virtual cut
+
+The [prune view](../../packages/treetime/src/partition/marginal/sparse/placement/prune.rs) handles both a suppressed binary fork and a retained multifurcation. At the first surviving parent it replaces the fork by the sibling or omits the detached child. It intersects the surviving children's missing ranges and adds the parent's fixed gaps. It stores replacement masks only at changed nodes and stops at the first unchanged mask. The ordinary tree and its fitted counts remain untouched.
+
+The standalone scorer and the prune view share the search for informative ancestors. On the missing-data fixture the first surviving parent loses evidence, the next ancestor supplies one site and the root supplies three. Both cut shapes reproduce the masks of a separately fitted remaining tree. A separate insertion fixture checks that composing the surviving histories preserves the inserted letters even though the root's coverage stays unchanged.
+
+## Carrying outside evidence down the tree
+
+When a child lacks evidence over a range covered at its parent, the outgoing product excluding the child is the pruned parent posterior on that range. The walk keeps that product, the parent count key and the current substitutions to the detached root for those positions. Descendants share the source and accumulate the intervening branch lengths, applying the sequence floor to each edge. A child can add new ranges with a nearer source.
+
+At a target the scorer propagates each source by $\exp(Qt)$ to the parent end of the split. It scores explicit rows and substitutions once and subtracts their source states from the indexed group counts. Only the optional verification pass expands sites. The walk never searches ancestors during placement. The standalone scorer still searches the independently fitted remaining tree as a reference.
+
+## Losing evidence at a binary cut
+
+On ranges where the surviving sibling is unknown and the detached root has evidence, the fitted message entering the old fork already excludes the entire fork. It supplies the outside distribution at the upper endpoint in the fork's reference. Score the stay through the original upper edge. To descend through the surviving sibling, start with the merged length instead. Where the detached root is also unknown there is no join contribution to recover.
+
+Going up, each frame borrows the pruned coverage of the child it came from. At the first parent this is the surviving sibling's coverage. The product keeps the fitted reference domain and masks missing inputs. When the last informative child disappears the resulting likelihood is constant across states. Its scale cancels between the numerator and denominator. The unchanged outside message still covers those sites, so a split on the upward path can use the ordinary three-way score. On a turn down a side branch, the fresh product includes that outside information and excludes the target branch.
+
+The fixtures include coverage loss at successive ancestors, overlapping unknowns on both sides of the cut and a site observed only in the detached subtree.
+
+## Vertex attachments as endpoint splits
+
+The walk evaluates each internal vertex on the edge that first reaches it. The merged edge covers its two internal endpoints. Going up, try a zero upper segment. Going down, try a zero lower segment for an internal child. Other incident edges need only their own interior trial and any new vertex at the far end. An existing split at the same position already supplies the score. A zero-length leaf edge cannot be collapsed into an internal vertex.
+
+The zero is a physical length. Apply the ordinary transition floor of `0.001 / genome_length` when scoring the exact split that would be installed. The floor can make different representations of a vertex score slightly differently. An endpoint split must carry the endpoint's state and gap mask at the junction, with no events on the zero segment.
+
+During length fitting, use the [optimizer's zero-boundary test](../../packages/treetime/src/optimize/zero_boundary.rs) where applicable. It certifies some single-branch optima. It does not test the derivative of moving the split while holding the sum of the segments fixed. Leave collapse to optimizer cleanup. The [short-branch pass](../../packages/treetime/src/optimize/topology/collapse.rs) uses a separate threshold of `0.1 / genome_length` and checks for state changes.
+
+## Pruning from a polytomy
+
+When at least two children remain, keep the fork, including at the root. The two fitted profiles on the stem already describe the detached and remaining components. For the exact stay, [pair their rows](../../packages/treetime/src/partition/marginal/sparse/edge_profiles.rs) with the existing multiplicities and join them through the original pendant transition. This avoids introducing an extra floored transition at the original vertex.
+
+Start the outward walk at that vertex. Fresh products omit the detached child and the destination. With safe replacement, multiply the cached outgoing message by the reciprocal of the detached factor. There is no replacement factor at this first frame. Each incident edge contributes an interior trial and its far endpoint if internal. The near endpoint is the stay.
+
+For both root and internal cuts, with full and partial coverage, both methods matched independent rebuilds within `1e-9` for the stay, all seven remaining edge midpoints and the opposite internal vertex. The fixtures check radii zero through two. Cuts that would require suppressing a binary root remain excluded.
+
+## Connecting inserted sequence
+
+SPR uses the sequence score alone. An insertion's Fitch letters define the reference for the subtree's backward likelihood. They do not replace that likelihood with a fixed sequence. Retain both the explicit sites and the shared rows inside the inserted interval.
+
+Across a gap the walk keeps the insertion payload in the path history. When it encounters a second insertion, composing the histories gives the residue differences on the overlap. These sites enter the explicit layout and are subtracted from the reference counts. At the target insertion origin, start the outside distribution with the equilibrium prior. A covered junction connects the two subtrees and removes one independent prior. A gapped junction leaves the independent factor unchanged. There is no event-count or Poisson term.
+
+The stay uses the old fork's gap mask. Endpoint trials use the corresponding surviving endpoint's mask. The interior trial starts with the parent's mask. Move an event to the common stem only if the histories from the parent to both children agree on its direction and full alignment interval. Differences in inserted letters enter the substitution layout. Distinct overlapping events stay on their own branches.
+
+## Deletions and split histories
+
+On a downward step, the parent product can still supply evidence at a deletion when the junction has a residue. Filter recovery ranges by the proposed junction mask for each trial. Discard them on crossing the actual gap, so a later insertion starts an independent component. Approaching the deletion from below, the gapped child never contributed to its parent there. At suppression and each upward deletion, restrict recovery to ranges still missing at the target. Reconnected sequence already receives the merged product. Search upwards for the first informative ancestor per remaining interval, retaining its count key, reference changes and transition distance. The gap blocks all evidence from the cut side, so the fitted posterior there equals the outside distribution.
+
+Suppression can remove a deletion followed by an insertion. Compose the two edge histories and use the surviving child's reference for the upward message. Rebuild the outside product excluding the old fork when the merged edge reconnects components. The [coverage extension](../../packages/treetime/src/partition/marginal/sparse/placement/walk/extension.rs) restores newly informative intervals using indexed counts and refreshes their outside messages from the highest changed ancestor down. Only the stay uses the original fork's mask and two lengths.
+
+The [partition walk](../../packages/treetime/src/partition/marginal/sparse/placement/walk/history.rs) prepares path indexes and alignment layouts once. Two independent events can abut inside a codon partition. It projects alignment event endpoints into each partition and rebuilds a count index only if a required boundary is missing. Trials then use indexed counts throughout. It composes substitutions and indel payloads in alignment coordinates, then projects the net history into each partition. Each member scores the same physical lengths with its own model. Traversal order and endpoint availability must agree before summing. Backtracking restores the old history when opposite indels could change event boundaries. The reference currently repeats alignment composition across members and buffers trial totals. Measure both costs before choosing shared storage.
+
+The [deletion fixtures](../../packages/treetime/src/partition/marginal/sparse/placement/walk/deletion_tests.rs) independently prune each site with fixed surviving gaps. They compare the stay, all edge midpoints and internal endpoints to the walk on one alignment and three interleaved codon partitions. They also compare reassembled suppression letters and substitutions. Cases include overlapping deletions, unknown ranges, a suppressed deletion followed by reinsertion, and a parent regaining evidence.
