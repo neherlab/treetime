@@ -396,6 +396,152 @@ mod tests {
     Ok(())
   }
 
+  #[test]
+  fn test_merging_siblings_with_overlapping_deletions_leaves_the_overlap_unknown() -> Result<(), Report> {
+    let records = [
+      ("A", "TCG---GTA"),
+      ("B", "TCGT---TA"),
+      ("C", "ACGTACGTA"),
+      ("D", "ACGTACGTA"),
+    ];
+    let mut case = SplitCase::new("(A:0.1,B:0.1,C:0.1,D:0.1)root;", &records)?;
+    merge_siblings(&mut case)?;
+    let merged = case.whole.parent_name("A");
+    assert_eq!(merged, case.whole.parent_name("B"));
+    assert_eq!((vec![(4, 6)], vec![]), case.whole.masks(&merged));
+    assert_eq!(7, case.whole.effective_length("root", &merged)?);
+    assert_eq!(vec![del(3, 6, "TAC")], alignment_indels(&case.whole, &merged, "A")?);
+    assert_eq!(vec![del(4, 7, "ACG")], alignment_indels(&case.whole, &merged, "B")?);
+    assert_eq!(case.whole.snapshot()?, case.split.snapshot()?);
+    Ok(())
+  }
+
+  #[test]
+  fn test_merging_unknown_siblings_keeps_the_gap_of_the_parent() -> Result<(), Report> {
+    let records = [
+      ("A", "TCGTNCGTA"),
+      ("B", "TCGTNCGTA"),
+      ("C", "ACGT-CGTA"),
+      ("D", "ACGT-CGTA"),
+    ];
+    let mut case = SplitCase::new("(A:0.1,B:0.1,C:0.1,D:0.1)root;", &records)?;
+    merge_siblings(&mut case)?;
+    let merged = case.whole.parent_name("A");
+    assert_ne!("root", merged);
+    assert_eq!((vec![], vec![(4, 5)]), case.whole.masks(&merged));
+    assert_eq!(case.whole.snapshot()?, case.split.snapshot()?);
+    Ok(())
+  }
+
+  #[rstest]
+  #[case::collapse(false)]
+  #[case::hoist(true)]
+  fn test_merging_ignores_data_below_an_independent_insertion(#[case] hoist: bool) -> Result<(), Report> {
+    // X lacks the fifth site and A regains it. That says nothing about the state above X.
+    let records = [
+      ("A", "TCGTACGTA"),
+      ("B", "TCGT-CGTA"),
+      ("C", "TCGT-CGTA"),
+      ("Y", "TCGT--GTA"),
+      ("D", "ACGTACGTA"),
+      ("E", "ACGTACGTA"),
+    ];
+    let mut case = SplitCase::new("(((A:0.1,B:0.1)W:0.1,C:0.1)X:0.1,Y:0.1,D:0.1,E:0.1)root;", &records)?;
+    assert_eq!(vec![del(4, 5, "A")], alignment_indels(&case.whole, "root", "X")?);
+    assert_eq!(vec![ins(4, 5, "A")], alignment_indels(&case.whole, "W", "A")?);
+    merge_siblings(&mut case)?;
+    let merged = case.whole.parent_name("X");
+    assert_eq!(merged, case.whole.parent_name("Y"));
+    assert_eq!((vec![(4, 5)], vec![]), case.whole.masks(&merged));
+    assert_eq!(case.whole.snapshot()?, case.split.snapshot()?);
+
+    // First move A's insertion up to X. X still separates A from the merged
+    // node. Removing X or hoisting A across X then restores evidence there.
+    for side in case.sides_mut() {
+      let groups = sparse_alignment_groups(side.partitions.sparse_mut())?;
+      let edge = find_edge_key(&side.graph, &side.names, "X", "W").unwrap();
+      collapse_edge(
+        &mut side.graph,
+        side.partitions.sparse_mut(),
+        &groups,
+        edge,
+        &mut side.branch_lengths,
+      )?;
+      side.finish()?;
+      let parent = find_edge_key(&side.graph, &side.names, &merged, "X").unwrap();
+      if hoist {
+        let child = find_edge_key(&side.graph, &side.names, "X", "A").unwrap();
+        hoist_reverting_child(
+          &mut side.graph,
+          &mut side.names,
+          side.partitions.sparse_mut(),
+          &groups,
+          parent,
+          child,
+          &mut side.branch_lengths,
+        )?;
+      } else {
+        collapse_edge(
+          &mut side.graph,
+          side.partitions.sparse_mut(),
+          &groups,
+          parent,
+          &mut side.branch_lengths,
+        )?;
+      }
+      side.finish()?;
+    }
+    assert_eq!((vec![], vec![]), case.whole.masks(&merged));
+    assert_eq!(9, case.whole.effective_length("root", &merged)?);
+    assert_eq!(case.whole.snapshot()?, case.split.snapshot()?);
+    Ok(())
+  }
+
+  #[test]
+  fn test_hoisting_the_only_child_with_data_leaves_the_site_unknown() -> Result<(), Report> {
+    let records = [
+      ("A", "ACG-ACGTA"),
+      ("B", "ACG--CGTA"),
+      ("C", "ACGTACGTA"),
+      ("D", "ACGTACGTA"),
+    ];
+    let mut case = SplitCase::new("((A:0.1,B:0.1,C:0.1)V:0.1,D:0.1)root;", &records)?;
+    assert_eq!((vec![], vec![]), case.whole.masks("V"));
+    for side in case.sides_mut() {
+      let edge =
+        |source, target| find_edge_key(&side.graph, &side.names, source, target).expect("the tree has the edge");
+      let (parent_edge_key, child_edge_key) = (edge("root", "V"), edge("V", "C"));
+      let groups = sparse_alignment_groups(side.partitions.sparse_mut())?;
+      hoist_reverting_child(
+        &mut side.graph,
+        &mut side.names,
+        side.partitions.sparse_mut(),
+        &groups,
+        parent_edge_key,
+        child_edge_key,
+        &mut side.branch_lengths,
+      )?;
+      side.finish()?;
+    }
+    assert_eq!((vec![(3, 4)], vec![]), case.whole.masks("V"));
+    assert_eq!((vec![], vec![]), case.whole.masks(&case.whole.parent_name("V")));
+    assert_eq!(case.whole.snapshot()?, case.split.snapshot()?);
+    Ok(())
+  }
+
+  fn merge_siblings(case: &mut SplitCase) -> Result<(), Report> {
+    for side in case.sides_mut() {
+      merge_shared_mutation_branches(
+        &mut side.graph,
+        &mut side.names,
+        side.partitions.sparse_mut(),
+        &mut side.branch_lengths,
+      )?;
+      side.finish()?;
+    }
+    Ok(())
+  }
+
   mod helpers {
     use crate::alphabet::alphabet::Alphabet;
     use crate::branch_lengths::branch_lengths_or_zero;
@@ -546,6 +692,20 @@ mod tests {
             .insert(key, SparseNodeObs::new(&sequence, &partition.alphabet));
         }
         self.parsimony_sequences()
+      }
+
+      /// Unknown and gap ranges of a node in the first partition.
+      pub(super) fn masks(&self, name: &str) -> (Vec<(usize, usize)>, Vec<(usize, usize)>) {
+        let key = find_node_key_by_name(&self.graph, &self.names, name).expect("the tree has the node");
+        let ranges = &self.sparse_ref()[0].partition.obs_nodes[&key].ranges;
+        (ranges.unknown.clone(), ranges.gaps.clone())
+      }
+
+      pub(super) fn effective_length(&self, source: &str, target: &str) -> Result<usize, Report> {
+        let edge_key = find_edge_key(&self.graph, &self.names, source, target).expect("the tree has the edge");
+        self.sparse_ref()[0]
+          .partition
+          .edge_effective_length(&self.graph, edge_key)
       }
 
       pub(super) fn parent_name(&self, name: &str) -> String {

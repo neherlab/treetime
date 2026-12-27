@@ -1,9 +1,8 @@
+use crate::make_internal_report;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::storage::observation_ranges::ObservationRanges;
 use crate::partition::storage::sparse::SparseNodeObs;
-use crate::seq::indel::compute_node_ranges;
 use eyre::Report;
-use itertools::{Itertools, izip};
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::node::GraphNodeKey;
@@ -16,43 +15,42 @@ pub(crate) fn insert_new_node_obs(
   edge_key: GraphEdgeKey,
   child_keys: &[GraphNodeKey],
 ) -> Result<(), Report> {
-  let new_obs = sparse
-    .iter()
-    .map(|reconstruction| new_node_obs(graph, reconstruction, edge_key, child_keys))
-    .collect::<Result<Vec<_>, Report>>()?;
-  for (reconstruction, obs) in izip!(sparse.iter_mut(), new_obs) {
+  let parent = graph.get_source_node_key(edge_key)?;
+  for reconstruction in sparse {
+    let obs = new_node_obs(parent, reconstruction, edge_key, child_keys)?;
     reconstruction.partition.obs_nodes.insert(node_key, obs);
+    reconstruction.partition.refresh_unknown_upwards(graph, parent)?;
   }
   Ok(())
 }
 
 fn new_node_obs(
-  graph: &Graph,
+  parent: GraphNodeKey,
   reconstruction: &SparseReconstruction,
   edge_key: GraphEdgeKey,
   child_keys: &[GraphNodeKey],
 ) -> Result<SparseNodeObs, Report> {
   let partition = &reconstruction.partition;
-  let children = child_keys.iter().map(|key| &partition.obs_nodes[key]).collect_vec();
-  let child_non_chars = children.iter().map(|child| &child.ranges.non_char).collect_vec();
-  let child_gaps = children.iter().map(|child| &child.ranges.gaps).collect_vec();
-  let unknown = compute_node_ranges(&child_non_chars, &child_gaps).unknown;
-
-  // Apply the edge history to the parent's gap runs. Unknown calls mask
-  // the inherited history just as they do in a materialized sequence.
-  let parent = graph.get_source_node_key(edge_key)?;
-  let mut gaps = partition.obs_nodes[&parent].ranges.gaps.clone();
-  let mut filled = unknown.clone();
+  // Apply the edge history to the parent's gap runs. As in Fitch construction,
+  // a node without data keeps the gaps it inherits.
+  let parent_obs = partition
+    .obs_nodes
+    .get(parent)
+    .ok_or_else(|| make_internal_report!("Node {parent} has no sequence observation"))?;
+  let mut gaps = parent_obs.ranges.gaps.clone();
+  let mut inserted = Vec::new();
   for event in &partition.obs_edges[&edge_key].indels {
     if event.is_deletion() {
       gaps.push(event.range);
     } else {
-      filled.push(event.range);
+      inserted.push(event.range);
     }
   }
   gaps.sort_unstable();
-  filled.sort_unstable();
-  let gaps = range_difference(&gaps, &filled);
+  inserted.sort_unstable();
+  let gaps = range_difference(&gaps, &inserted);
+
+  let unknown = partition.unknown_from_children(child_keys.iter().copied(), &gaps)?;
   Ok(SparseNodeObs {
     ranges: ObservationRanges::new(unknown, gaps),
     ..Default::default()

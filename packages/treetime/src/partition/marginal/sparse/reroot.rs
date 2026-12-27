@@ -8,7 +8,6 @@ use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::storage::sparse::{SparseEdgeObs, SparseNodeObs, SparseNodeState};
 use crate::{make_internal_error, make_internal_report};
 use eyre::Report;
-use itertools::Itertools;
 use std::collections::BTreeSet;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
@@ -17,8 +16,6 @@ use treetime_graph::node::GraphNodeKey;
 use treetime_graph::reroot::{EdgeMergeInfo, RerootResult, StemRemovalInfo};
 use treetime_graph::schedule::GraphSchedule;
 use treetime_primitives::Seq;
-use treetime_utils::interval::range_difference::range_difference;
-use treetime_utils::interval::range_intersection::range_intersection_iter;
 
 pub(crate) fn reroot_sparse(
   partitions: Vec<SparseReconstruction>,
@@ -57,8 +54,12 @@ pub(crate) fn reroot_sparse(
   }
   let schedule = GraphSchedule::new(graph)?;
   let regrouped = regrouped_nodes(graph, changes);
-  for SparseReconstruction { partition, .. } in &mut partitions {
-    refresh_internal_obs(partition, &schedule, &regrouped)?;
+  for &key in schedule.postorder() {
+    if regrouped.contains(&key) {
+      for SparseReconstruction { partition, .. } in &mut partitions {
+        partition.refresh_unknown(graph, key)?;
+      }
+    }
   }
   Ok(
     partitions
@@ -92,40 +93,6 @@ fn regrouped_nodes(graph: &Graph, changes: &RerootResult) -> BTreeSet<GraphNodeK
     }
   }
   nodes
-}
-
-fn refresh_internal_obs(
-  partition: &mut PartitionMarginalSparse,
-  schedule: &GraphSchedule<'_>,
-  regrouped: &BTreeSet<GraphNodeKey>,
-) -> Result<(), Report> {
-  let mut missing = NodeMap::new();
-  for &key in schedule.postorder() {
-    let children = partition
-      .inheritance
-      .children(schedule, key)
-      .map(|(_, child, _)| child)
-      .collect_vec();
-    if children.is_empty() {
-      missing.insert(key, partition.obs_nodes[&key].ranges.non_char.clone());
-      continue;
-    }
-    let without_data = range_intersection_iter(children.iter().map(|child| &missing[child])).collect_vec();
-    missing.insert(key, without_data.clone());
-    if !regrouped.contains(&key) {
-      continue;
-    }
-    let unknown = range_difference(&without_data, &partition.obs_nodes[&key].ranges.gaps);
-    if unknown == partition.obs_nodes[&key].ranges.unknown {
-      continue;
-    }
-    let obs = partition
-      .obs_nodes
-      .get_mut(key)
-      .ok_or_else(|| make_internal_report!("Node {key} has no sequence observation after rerooting"))?;
-    obs.ranges.set_unknown(unknown);
-  }
-  Ok(())
 }
 
 fn split_reroot_edge(partition: &mut PartitionMarginalSparse, changes: &RerootResult) -> Result<(), Report> {

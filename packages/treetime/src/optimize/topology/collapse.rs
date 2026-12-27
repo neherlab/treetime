@@ -71,7 +71,7 @@ pub(crate) fn collapse_edge(
   let target_node_key = graph.get_target_node_key(edge_key)?;
 
   let removed_bl = branch_lengths[&edge_key];
-  let (_, _removed_edge, new_edges) = graph.collapse_edge(edge_key)?;
+  let (_, removed_edge, new_edges) = graph.collapse_edge(edge_key)?;
 
   for new_edge in &new_edges {
     let new_edge_key = *new_edge;
@@ -87,7 +87,14 @@ pub(crate) fn collapse_edge(
   }
 
   for reconstruction in sparse.iter_mut() {
-    reconstruction.partition.obs_nodes.remove(target_node_key);
+    let removed = reconstruction.partition.obs_nodes.remove(target_node_key);
+    // A gapless internal node already reports the intersection of its children's
+    // missing ranges. Bypassing it cannot change the surviving parent's mask.
+    if new_edges.is_empty() || removed.is_some_and(|obs| !obs.ranges.gaps.is_empty()) {
+      reconstruction
+        .partition
+        .refresh_unknown_upwards(graph, removed_edge.source())?;
+    }
     reconstruction.partition.obs_edges.remove(edge_key);
     reconstruction.edges.estimates.remove(edge_key);
   }

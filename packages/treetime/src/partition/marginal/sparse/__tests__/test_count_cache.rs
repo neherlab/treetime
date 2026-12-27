@@ -100,8 +100,11 @@ impl SparseReconstruction {
             return gap || unknown;
           }
           let no_data = children.iter().all(|child| absent[child][pos]);
-          assert_eq!(no_data && !gap, unknown, "unknown at {key}:{pos}");
-          no_data
+          // A node without data can also inherit a gap. Fitch construction then records both.
+          assert_eq!(no_data && !gap, unknown && !gap, "unknown at {key}:{pos}");
+          assert!(no_data || !unknown, "masked data at {key}:{pos}");
+          // Data below an independent insertion say nothing about the states above the gap.
+          no_data || gap
         })
         .collect();
       absent.insert(key, missing);
@@ -139,5 +142,34 @@ fn equal_edge_histories_still_require_the_same_parents_and_alphabet() -> Result<
   let changed = prepare(&partition, Arc::clone(&moved))?;
   assert!(!Arc::ptr_eq(&moved, &changed));
   assert_eq!(partition.alphabet.n_canonical(), changed.observed(root).len());
+  Ok(())
+}
+
+#[test]
+fn coverage_propagates_until_a_sibling_already_has_data() -> Result<(), Report> {
+  use crate::test_utils::{find_node_key_by_name, make_nonuniform_gtr, run_sparse_marginal_with_newick};
+  use treetime_io::nwk::nwk_read;
+
+  let tree = "((((A:0.1,B:0.1)X:0.1,C:0.1)Y:0.1,D:0.1)Z:0.1,E:0.1)R;";
+  let parsed = nwk_read(tree.as_bytes())?;
+  let graph = &parsed.graph;
+  let key = |name| find_node_key_by_name(graph, &parsed.names, name).unwrap();
+  let (_, mut sparse) = run_sparse_marginal_with_newick(
+    tree,
+    ">A\nAA\n>B\nNA\n>C\nNA\n>D\nAA\n>E\nAA\n",
+    &make_nonuniform_gtr()?,
+  )?;
+  let p = &mut sparse.partition;
+  // Simulate stale masks after A becomes informative. D already covers Z.
+  for name in ["X", "Y"] {
+    p.obs_nodes.get_mut(key(name)).unwrap().ranges.set_unknown(vec![(0, 1)]);
+  }
+  // A missing root observation makes a walk beyond Z detectable.
+  let root = p.obs_nodes.remove(key("R")).unwrap();
+  p.refresh_unknown_upwards(graph, key("X"))?;
+  let error = p.refresh_unknown(graph, key("R")).unwrap_err();
+  assert!(error.to_string().contains("has no sequence observation"));
+  p.obs_nodes.insert(key("R"), root);
+  sparse.check_fitch_counts(graph)?;
   Ok(())
 }

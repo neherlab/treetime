@@ -207,11 +207,13 @@ pub(crate) fn hoist_reverting_child(
       graph.get_target_node_key(child_edge_key)?,
     )?;
   }
-  let child_keys = [
-    graph.get_target_node_key(parent_edge_key)?,
-    graph.get_target_node_key(child_edge_key)?,
-  ];
-  insert_new_node_obs(graph, sparse, n_key, un_edge_key, &child_keys)?;
+  let v_key = graph.get_target_node_key(parent_edge_key)?;
+  let c_key = graph.get_target_node_key(child_edge_key)?;
+  // The hoisted child may have carried the only data of the old node at some sites.
+  for SparseReconstruction { partition, .. } in sparse.iter_mut() {
+    partition.refresh_unknown(graph, v_key)?;
+  }
+  insert_new_node_obs(graph, sparse, n_key, un_edge_key, &[v_key, c_key])?;
 
   Ok(n_key)
 }

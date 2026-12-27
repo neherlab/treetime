@@ -23,7 +23,14 @@ impl ObservationRanges {
     }
   }
 
-  pub(crate) fn set_unknown(&mut self, unknown: Vec<(usize, usize)>) {
-    *self = Self::new(unknown, std::mem::take(&mut self.gaps));
+  /// Changing the unknown mask inside an inherited gap leaves coverage unchanged.
+  pub(crate) fn set_unknown(&mut self, unknown: Vec<(usize, usize)>) -> bool {
+    if self.unknown == unknown {
+      return false;
+    }
+    let updated = Self::new(unknown, std::mem::take(&mut self.gaps));
+    let changed = self.non_char != updated.non_char;
+    *self = updated;
+    changed
   }
 }

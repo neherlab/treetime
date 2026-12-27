@@ -13,6 +13,7 @@ use crate::partition::storage::sparse::{
 use crate::seq::mutation::{Mutation, MutationTrack, Sub, combine_edge_mutations};
 use crate::{make_error, make_internal_report};
 use eyre::Report;
+use itertools::Itertools;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use treetime_graph::edge::GraphEdgeKey;
@@ -23,6 +24,8 @@ use treetime_graph::reroot::EdgeMergeInfo;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_graph::scope::Inheritance;
 use treetime_primitives::Seq;
+use treetime_utils::interval::range_difference::range_difference;
+use treetime_utils::interval::range_intersection::range_intersection_iter;
 use treetime_utils::interval::range_union::range_union;
 
 #[derive(Clone, Debug)]
@@ -73,6 +76,70 @@ impl PartitionMarginalSparse {
       .sum();
 
     Ok(self.length.saturating_sub(non_char_positions))
+  }
+
+  /// A resolved gap cuts off evidence from any insertion below it. For the
+  /// remaining sites only the direct children's coverage matters.
+  pub(crate) fn unknown_from_children(
+    &self,
+    children: impl Iterator<Item = GraphNodeKey>,
+    gaps: &[(usize, usize)],
+  ) -> Result<Vec<(usize, usize)>, Report> {
+    let non_chars = children.map(|key| {
+      self
+        .obs_nodes
+        .get(key)
+        .map(|obs| &obs.ranges.non_char)
+        .ok_or_else(|| make_internal_report!("Child {key} has no sequence observation"))
+    });
+    let ranges = non_chars.collect::<Result<Vec<_>, _>>()?;
+    let without_data = range_intersection_iter(ranges.into_iter()).collect_vec();
+    Ok(range_difference(&without_data, gaps))
+  }
+
+  /// Return whether the parent's view of this node changed. Topology edits
+  /// update adjacency before rebuilding the schedule, so read live edges.
+  pub(crate) fn refresh_unknown(&mut self, graph: &Graph, key: GraphNodeKey) -> Result<bool, Report> {
+    let node = graph
+      .get_node(key)
+      .ok_or_else(|| make_internal_report!("Node {key} not found"))?;
+    let mut children = graph
+      .children_keys_of(node)
+      .filter(|&(_, edge)| self.inheritance.carries(edge))
+      .map(|(child, _)| child)
+      .peekable();
+    if children.peek().is_none() {
+      return Ok(false);
+    }
+    let missing = || make_internal_report!("Node {key} has no sequence observation");
+    let gaps = &self.obs_nodes.get(key).ok_or_else(missing)?.ranges.gaps;
+    let unknown = self.unknown_from_children(children, gaps)?;
+    let obs = self.obs_nodes.get_mut(key).ok_or_else(missing)?;
+    Ok(obs.ranges.set_unknown(unknown))
+  }
+
+  /// Stop as soon as the next ancestor would see exactly the same coverage.
+  pub(crate) fn refresh_unknown_upwards(&mut self, graph: &Graph, mut key: GraphNodeKey) -> Result<(), Report> {
+    while self.refresh_unknown(graph, key)? {
+      let node = graph
+        .get_node(key)
+        .ok_or_else(|| make_internal_report!("Node {key} not found"))?;
+      let parent = node
+        .inbound()
+        .iter()
+        .copied()
+        .filter(|&edge| self.inheritance.carries(edge))
+        .at_most_one()
+        .map_err(|mut edges| {
+          make_internal_report!(
+            "Node {key} has multiple parent edges in one partition: {}",
+            edges.join(", ")
+          )
+        })?;
+      let Some(edge) = parent else { break };
+      key = graph.get_source_node_key(edge)?;
+    }
+    Ok(())
   }
 
   pub(crate) fn edge_indel_count(&self, edge_key: GraphEdgeKey) -> usize {
