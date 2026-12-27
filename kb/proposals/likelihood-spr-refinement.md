@@ -4,9 +4,102 @@
 
 Refine a tree, built or given, by subtree prune-and-regraft moves that raise the sequence log-likelihood under a fixed substitution model, summed over partitions, without full node sequences: the root sequence, the Fitch substitutions of the edges and the sparse messages are the whole state. The search is judged by log-likelihood differences between trees under one model. Rate variation between sites enters through partitions, not rate categories.
 
+## Proposed implementation (2026-12-27)
+
+Start in sparse `optimize` on ordinary trees, including trees supplied by the user, multifurcations and multiple partitions. Keep the native builder's parsimony SPR independent. Leave segment graphs under the [existing fixed-topology restriction](../issues/M-optimize-segment-graphs-topology-fixed.md). Make likelihood refinement opt-in. The [first scoring prototype](../issues/M-optimize-spr-placement-score.md) runs only in tests.
+
+**Prune virtually once per subtree. Walk outwards carrying one changed directional message. Score an attachment relative to the same detached forest as the original placement.** Only accepted edits need to affect other searches. Measure both the number of affected edges and the number of rows evaluated on each edge.
+
+### Where it belongs in the loop
+
+[The optimizer](../../packages/treetime/src/optimize/run_loop.rs) evaluates messages, fits lengths, damps, cleans up topology and updates partition rates. Messages from the start of the iteration can already be stale after the fit. Run a sweep on a freshly evaluated tree after at least one fit, initially when ordinary optimization would converge. Allow the sweep before returning on convergence. Skip on numerical failure, disabled topology changes or zero iterations. Respect a separate sweep limit and leave room for a final length fit.
+
+Freeze substitution models, partition rates and indel rates across the sweep. Fit one set of physical lengths across partitions. Record sequence and indel changes separately. The original goal above measures sequence gain. For integration I propose accepting on the [active optimizer objective](../../packages/treetime/src/optimize/indel.rs), sequence alone with indels excluded and the joint score otherwise. This choice affects which moves win. Preserve the current [event counting convention](../issues/M-optimize-indel-event-count-after-composition.md) and count split annotations once per alignment. A sequence-only comparison remains useful for the original experiment.
+
+After a confirmed change, notify [topology history](../../packages/treetime/src/optimize/loop_history.rs), reset convergence comparisons across topologies, refit lengths and reevaluate. Its best iteration stores lengths and rates without a graph. Keep a separate reversible edit record until confirmation. A sweep with no improvement returns control to the existing stopping rule.
+
+### A common likelihood budget
+
+Cut off subtree $S$ and call the remaining tree $R$. Keep its old attachment vertex if it still branches. If the cut leaves a unary internal vertex, virtually suppress it, add lengths and compose its two histories. Save both original edges for undo and scoring the stay. Initially skip cuts requiring a root change. Forbid targets inside $S$ and duplicate representations of the stay.
+
+Use $F=R\sqcup S$ as the common reference, with independent equilibrium priors on disconnected residue components. For any placement $q$, including the stay $o$, define
+
+$$
+B(q)=\ell_{\rm seq}(T_q)-\ell_{\rm seq}(F),\qquad
+\Delta(q)=B(q)-B(o)+I(T_q)-I(T_o).
+$$
+
+Here $I$ is zero or the sum of Poisson edge terms. Recount all changed edges, including suppressed, removed and newly introduced ones, with the actual lengths and event payloads. Include zero-event edges. Compute $B(o)$ once. A candidate must recover that amount before it improves the sequence score. There is no need to compute either whole-tree total for each target.
+
+For a connected site on target edge $u\to v$ of length $t$, let $a$ be the outside row at $u$ with the prior included, $b$ the likelihood below $v$, and $s$ the likelihood below $S$. Write $P_{ij}(t)$ for parent-to-child probabilities in mathematical notation. At split lengths $x,y$ and pendant length $z$, the row contribution to $B(q)$ is
+
+$$
+\log\frac{\sum_j (a^\top P(x))_j (P(y)b)_j (P(z)s)_j}
+{(a^\top P(t)b)(\pi^\top s)}.
+$$
+
+The denominator uses the unsplit edge even if $x+y$ is subsequently optimized. Apply the production [branch-length floor](../../packages/treetime/src/hacks/fix_branch_length.rs) separately to each sequence transition. Even when $x+y=t$, two clamped transitions can differ from the original. Sum row log ratios with their **pre-fold** multiplicities across partitions. The same incoming factors appear in numerator and denominator, so their arbitrary scales cancel. With symmetric messages use $a_i=\pi_i L_u(i)$ just once. The current [edge pairing](../../packages/treetime/src/partition/marginal/sparse/edge_profiles.rs) already supplies the two endpoints for inherited rows, in the implementation's matrix convention.
+
+- For a direct attachment at an existing vertex use its pruned posterior against $P(z)s$, divided by $\pi^\top s$. Score the original placement with its actual history and lengths. Recreating an old split by a heuristic can change both its gaps and its score.
+- For gaps, evaluate the local graph of connected residues before and after joining. A gap breaks the connection. Integrate each separate component once against $\pi$, including any component that becomes independent on suppression or loses its former origin on attachment. An unknown supplies no direct evidence. If the only evidence is the independent subtree, the unchanged prior factor cancels. Never divide by an impossible baseline. Rebuild or decline an undefined comparison.
+- Retain a second calculation for verification using absolute cut scores. Include incoming log scales, weighted normalization increments and [origin integrals](../../packages/treetime/src/partition/marginal/sparse/backward.rs). Check that every cut on the pruned tree yields the same total. A profile that folds back can still have a different scale. The ratio removes common scale from ranking, while absolute totals still require that difference.
+
+### The pruned walk
+
+Visit eligible cuts in a reproducible order, including tips and internal clades. Always retain the stay. Break equal candidate scores by stable edge order.
+
+1. Borrow the fitted reconstruction read-only. At the cut, keep the detached subtree's upward likelihood. At its former parent, remove its propagated contribution. Of the two incoming messages at any remaining edge, only the one from the side containing the cut can have changed. To cross the next edge combine that changed input with the unchanged off-path inputs, excluding the destination. Walking towards the original root uses the changed descendant side. Walking down uses the changed outside. Construct these on demand for visited branches. A rejected prune needs no eager fan-out to every sibling.
+2. Start with fresh products over the remaining neighbors using [sparse combination](../../packages/treetime/src/partition/marginal/sparse/message.rs). Compare with replacing a factor in a cached product, $m'=m\,f_{\rm new}/f_{\rm old}$ followed by renormalization. At high degree reuse one aggregate to exclude each destination. Benchmark total factor reads per vertex. Rebuilding independently for every sibling can cost degree squared. Recompute affected rows from their factors when support changes, division loses information, or masks, origins or reference labels no longer match. A numerical floor cannot restore a discarded state.
+3. Use a depth-first walk with reversible path edits. Store changed rows and range boundaries, scale differences, a path of edge keys and the best candidate description. Undo to the branch point on backtracking. Share untouched tables and ranges. Allocate scratch per worker with an explicit byte limit. Avoid a copy of all edge maps, a whole alignment buffer or a cumulative mutation map per frame.
+4. Stop propagating profile changes row by row when the corresponding normalized rows pass [both folding tests](../decisions/sparse-fold-relative-tolerance.md). First refine to common positions, factors and reference states. Treat changed coverage, origins and multiplicities separately. Continue the parsimony walk beyond a numerically unchanged edge if desired, scoring from the old directional profiles there. Search radius, message accuracy and memory limits are independent. A work limit can skip a candidate, never certify stale state as current.
+
+For site locality, seed the changed rows from the removed factor, including shared rows. At each step merge the previous and new explicit keys, changed reference letters and affected range endpoints. Propagate a changed default once per residue and a changed partial row once per group. Revisit exceptions that use those defaults even when their own key never changed. A detached clade with no substitutions can still alter every default profile. Measure changes in shared rows separately from the number of individual sites they represent.
+
+### Candidate geometry and sparse scoring
+
+Walk surviving edges in both directions. Accumulate net Fitch substitutions and indels relative to the detached root, inverting edits on upward steps and undoing them on return. Use [alignment-level composition](../../packages/treetime/src/partition/marginal/sparse/alignment_indels.rs) before splitting into partitions. Keep deletion letters, insertion letters and event boundaries. A masked residue can inherit a gap. Preserve gap transitions even when substitutions at unknown sites are omitted.
+
+For each split propose a local Fitch label minimizing changes to the three endpoints at affected positions, with stable ties favoring the old parent. Preserve unchanged flanking histories. Share identical compatible indel events on the common stem and keep distinct overlapping events separate. Verify endpoint replay and component boundaries. Skip ambiguous event compositions in the first prototype and count them. Rank by added parsimony cost relative to the best visited placement, retaining the stay and a configurable slack. Compare against an unfiltered walk. The retired measurements below show why slack one cannot be assumed safe.
+
+For $h$ target substitutions shared with $S$ and $p$ private to the target child, start at $x=t h/(h+p)$ and $y=t-x$. Use the midpoint without informative substitutions. Seed $z$ from private subtree differences over comparable sites, falling back to the old pendant length if uninformative. Include direct vertex placements at polytomies. Score these seeds cheaply, then optimize the three lengths for finalists with the same effort at the original location. Keep the exact unchanged stay as a lower bound. Compare the best move with the better of that stay and the refitted stay so a length improvement alone cannot justify changing topology. Reject invalid zero-length indel placements and prefer the stay on ties.
+
+Use a common refinement of the three messages for the candidate and its denominator. Merge explicit sites with substitutions on **all** incident edges, retaining input-specific reference letters. Treat indels and missing runs as interval boundaries. Reuse [Layout](../../packages/treetime/src/partition/marginal/sparse/layout.rs) for disjoint default, partial and explicit rows. Count the virtual junction from a neighboring [FitchCounts](../../packages/treetime/src/partition/marginal/sparse/counts.rs) interval plus local edits and the new mask. New endpoints can split a base interval. Count only the boundary fragments from local payloads or a path lookup, never round a query to a cached boundary. Measure [root path traversal](../../packages/treetime/src/partition/marginal/sparse/path_states.rs) and cache repeated fragment reads within a prune. Check counts against explicit expansion.
+
+**New coverage is the critical exception.** [Forward division](../../packages/treetime/src/partition/marginal/sparse/forward.rs) stores rows on the child's domain. If $S$ brings data to a missing target, recover the pruned outside distribution from the nearest informative ancestor along the connected path, propagating over intervening lengths. Stop at a true gap or component root and use the prior where appropriate. The [test-only completion routine](../../packages/treetime/src/partition/marginal/sparse/missing.rs) illustrates the lookup. A pruned view must use its own masks, lengths and messages. A reference letter alone gives no outside evidence.
+
+### Accept, repair and verify
+
+A rejected proposal drops its scratch. For a winner, recheck the stay and candidate with untruncated propagation on the affected paths and fresh products for uncertain rows. Compare against the same lengths, rates and history that will be installed. Require a finite positive improvement above a numerical margin calibrated against rebuilds. Profile folding alone gives no guarantee on the sign of a sum over many sites. Defer close calls to a rebuild or keep the stay.
+
+Apply one edit across partitions. Record the old adjacency, keys, names, lengths, edge histories, masks and optimizer bookkeeping needed for reversal. Update unknowns from direct children until coverage stabilizes, respecting [independent insertions](../algo/ancestral.md#substitution-histories-at-insertions). Refresh references and count roots for new or changed states. Reparenting alone can preserve a subtree's raw Fitch sequence while changing the incoming edge and its dependencies.
+
+First implement one accepted move followed by a full fixed-model rebuild as the correctness reference. For production, test sequential local repair against that reference. Seed both changed neighborhoods, recompute along the connecting path and send outward changes until coverage, origins and profiles stabilize. Keep absolute normalization changes separately or invalidate absolute totals until the sweep rebuild. A versioned dirty direction must be repaired before any score, filter or optimizer consumer reads it. Never reuse the old whole-tree count snapshot as a valid edited index. Keep validated local replacements for the sweep and rebuild the ordinary index at the boundary.
+
+Aim for one complete evaluation per sweep, plus exceptional rebuilds. Keep an undo log for the sweep, compare realized and predicted gains before changing rates or fitting global lengths, and undo a worsening batch. Recheck failed batches one move at a time for diagnosis. A memory limit can end a sweep early. Avoid simultaneous speculative commits until dependencies can be checked across moves.
+
+### Scaling and work order
+
+**Sequence information.** Store the root sequence once. Each additional node usually needs only a few substitutions and indels on its incoming edge. Across the tree the resolved history takes space proportional to alignment length plus total substitutions, indel events and indel payload letters. The working hypothesis is that denser sampling of a population adds progressively less new sequence information per tip. A small constant number of edits per tip would still give linear growth with a small coefficient.
+
+Test this on nested subsamples of the same population and alignment. At each doubling report total history bytes and incremental bytes per added tip. Measure unknown runs and ambiguity records separately since sample-specific missingness can grow even when the resolved sequences are identical. Track graph storage, likelihood profiles, count caches and walk scratch independently. The [cache measurements](../reports/2026-12-27-sparse-cache-scaling.md) measured allocation volume during updates and do not establish how much sequence information a larger sample adds.
+
+**Search locality.** A ladder can require a long walk and a star can expose every sibling in one step.
+
+For $P$ prunes let $V$ be all visited edges, $C$ all scored candidates and $A$ accepted moves. Target sweep cost is one full evaluation plus the sum over $V$ of edit and message work, over $C$ of row work times length trials, and over $A$ of repair work. No full-tree term per prune, candidate or routine acceptance. With bounded work per prune and bounded repair, this is linear in $P$ plus the evaluation. Bound visits as well as radius. Track scratch by peak live path edits, changed rows, interval fragments, buffered finalists and undo records across workers. Report how often limits truncate the search.
+
+| Stage | Deliverable and test for proceeding |
+| --- | --- |
+| [1. Score](../issues/M-optimize-spr-placement-score.md) | Exhaustive small-tree comparisons at fixed lengths. Reinsert at the original site with zero gain, check every other candidate against rebuilt scores, verify scale invariance and per-site expansion. |
+| [2. Walk](../issues/M-optimize-spr-pruned-walk.md) | Read-only trials. Compare fresh products with factor replacement, exact propagation with folding stops, and filtered with exhaustive search over identical neighborhoods. Measure lost gain and missed best moves per prune. |
+| [3. Integrate](../issues/M-optimize-spr-sweep.md) | Accept and undo, then optimize local repair. Compare every move in small sequential runs against a rebuild, including a second move through a previously changed region. Enable the option only after measuring scaling and realized gain. |
+
+Include ambiguity, rare states, missing clades that regain evidence, repeated insertions, overlapping deletions, inverse moves, root-adjacent cuts, tiny lengths, wide polytomies and split alignments. Compare with folding disabled on small trees to separate numerical error from representation error. Reuse the [rerooting harness](../../packages/treetime/src/partition/marginal/sparse/__tests__/test_reroot.rs) and [count replay checks](../../packages/treetime/src/partition/marginal/sparse/__tests__/test_count_cache.rs).
+
+Double tips, alignment length, variable sites, missing boundaries, indel letters, degree and radius separately. Include balanced trees, ladders and stars, rejection-heavy and acceptance-heavy sweeps. Report wall time and allocations per prune, peak RSS above a fitted baseline, stored versus touched rows by kind, path depth, propagation distance, sibling reads, count rebuilds and fallback frequency. Give medians, tails and maxima. Compare time and fixed-model gain with ordinary optimization on the reference datasets below, then revisit both 20,000-tip seeds. Choose radius, slack, stopping tolerance and repair policy from these measurements.
+
 ## Design option for SPR — symmetric directional messages
 
-Consider storing the same quantity on both sides of a cut edge. At each endpoint, store the likelihood of the observations on its side conditional on the state at that endpoint, with its log normalization. Today the forward message carries the equilibrium prior and the backward message does not, so exchanging the two requires reweighting.
+Start with the current directional conventions to isolate the SPR work. If converting orientations or restoring missing outside rows dominates the walk, consider storing the same quantity on both sides of a cut edge. At each endpoint, store the likelihood of the observations on its side conditional on the state at that endpoint, with its log normalization. Today the forward message carries the equilibrium prior and the backward message does not, so exchanging the two requires reweighting.
 
 For an inherited site under a stationary reversible model, join the two sides across an edge of length $t$ as
 
@@ -41,4 +134,4 @@ The original implementation was removed. Reimplement the method on a simplified 
    - gaps, `N`, ambiguity codes and polytomies, which the current property generator excludes, and a reroot followed by its inverse.
 6. **Order of work.** Record what the walk established before deleting it; retire the user-facing surface and regenerate the contracts; delete the modules and their tests; then collapse what the walk alone forced, namely `combine_scaled` with `Scale` and `ScaledMessage` back into `combine_messages` (the log scale has no other caller, and neither has `log_softmax_with_log_norm_inplace`), `states_at`, and `state_subs` with `state_indels`. The likelihood cleanup follows against its own proposals, and the reimplementation last.
 
-Removal makes the pairing underflow of item 5 unreachable rather than fixed: `edge_profiles.rs` stays, with its `checked_sub` guards, for the branch-length coefficients and the transition counts.
+The former walk no longer exercises the pairing failure. Current [edge pairing](../../packages/treetime/src/partition/marginal/sparse/edge_profiles.rs) relies on the common refinement from forward division. A three-way join needs its own multiplicity and per-site checks.

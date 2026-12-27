@@ -13,6 +13,8 @@ pub(crate) mod message;
 pub(super) mod missing;
 pub mod partition;
 pub(crate) mod path_states;
+#[cfg(test)]
+mod placement;
 pub(crate) mod reconstruct;
 pub(crate) mod reroot;
 pub(crate) mod sequences;

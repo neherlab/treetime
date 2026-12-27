@@ -8,6 +8,7 @@ The work on these issues waits on a maintainer decision or a measurement.
 
 Each line names the issue and the options that a maintainer must choose from.
 
+- [Likelihood SPR in the builder](issues/M-build-likelihood-refinement-only-in-optimize.md) remains a separate decision after the proposed optimize integration.
 - **[kb/issues/M-build-batch-placement-misses-positions-created-in-the-same-batch.md](issues/M-build-batch-placement-misses-positions-created-in-the-same-batch.md)**: decide whether placement must consider positions created earlier in the batch or whether batch size controls the approximation
 - **[kb/issues/M-clock-filter-has-no-z-score-method-only-the-global-iqd-fence.md](issues/M-clock-filter-has-no-z-score-method-only-the-global-iqd-fence.md)**: choose the CLI surface of a second, z-score filter (v0's `--clock-filter-method`, a separate `--clock-filter-z`, or replacing the IQD rule), how the two rules compose, whether the z's are rescaled by a robust dispersion estimate so `clock` needs no sequence length, and whether the filter iterates ([kb/proposals/clock-filter-z-score-from-the-gaussian-timetree.md](proposals/clock-filter-z-score-from-the-gaussian-timetree.md))
 - **[kb/issues/M-pipeline-segment-outputs-unreachable-through-output-references.md](issues/M-pipeline-segment-outputs-unreachable-through-output-references.md)**: choose list expansion or an index for per-segment files. Reject references to skipped files even when an earlier run left a file at the path
@@ -188,6 +189,7 @@ These issues give wrong results or failures under specific settings, or block ca
 
 These issues cover parity gaps, robustness, performance, tests, and tooling, and do not change results on default settings.
 
+- [Sparse likelihood SPR](proposals/likelihood-spr-refinement.md) starts with [placement score verification](issues/M-optimize-spr-placement-score.md), then [walk and locality measurements](issues/M-optimize-spr-pruned-walk.md) and [optimizer integration](issues/M-optimize-spr-sweep.md).
 - **[kb/issues/M-build-native-partitioned-placement.md](issues/M-build-native-partitioned-placement.md)**: stream partitioned leaf observations into one parsimony search and reuse them for likelihood refinement
 
 - **[kb/issues/M-ancestral-fitch-sequence-output-ignores-cancellation.md](issues/M-ancestral-fitch-sequence-output-ignores-cancellation.md)**: check for cancellation during reconstruction
