@@ -3,8 +3,8 @@ use super::layout::{Layout, group_specs};
 use crate::alphabet::alphabet::Alphabet;
 use crate::hacks::fix_branch_length::fix_branch_length;
 use crate::partition::marginal::shared::update::MarginalBackward;
-use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
-use crate::partition::marginal::sparse::message::{combine_messages, propagate_raw};
+use crate::partition::marginal::sparse::candidate_sites::{Candidate, CandidateSites};
+use crate::partition::marginal::sparse::message::{combine_messages, propagate_inherited};
 use crate::partition::marginal::sparse::partition::SparsePasses;
 use crate::partition::storage::sparse::{
   FixedProfiles, PartialGroups, SparseEdgeBackward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
@@ -12,7 +12,8 @@ use crate::partition::storage::sparse::{
 };
 use crate::partition::storage::var_pos_map::VarPosMap;
 use eyre::Report;
-use itertools::{Itertools, izip};
+use indexmap::IndexMap;
+use itertools::Itertools;
 use ndarray::{aview_mut1, aview1};
 use smallvec::smallvec;
 use std::iter;
@@ -69,11 +70,8 @@ fn backward_node(
   let (profile, parent_message) = match (inheritance.parent(&pass.schedule, key), edge_obs) {
     (Some((_, parent, edge_key)), Some(_)) => {
       let branch_length = fix_branch_length(partition.total_length, pass.branch_lengths[&edge_key]);
-      // Propagation also covers the origin rows, whose values no one reads: the
-      // parent skips them and `origin_log_lh()` carries their scalar instead.
-      // Their keys stay, because `edge_sites()` needs them to place the prior.
-      let mut msg_from_child = propagate_raw(&gtr.expQt(branch_length).t().to_owned(), &msg_to_parent);
       let origins = range_difference(pass.counts.missing(parent), no_data);
+      let mut msg_from_child = propagate_inherited(&gtr.expQt(branch_length).t().to_owned(), &msg_to_parent, &origins);
       if !origins.is_empty() {
         msg_from_child.log_lh += origin_log_lh(pass, key, &origins, &msg_to_parent)?;
       }
@@ -126,19 +124,25 @@ fn origin_log_lh(
       total += log_z(site.dis);
     }
   }
-  // The absent parent splits the subtree layout at each insertion boundary.
-  let empty = SparseSeqDistribution::default();
-  let messages = [&empty, subtree];
-  let missing = [origins, &[][..]];
-  let specs = group_specs(&messages, &missing, &[]).filter(|spec| range_contains(origins, spec.ranges[0].0));
-  for group in pass.counts.groups(key, specs, |start, end| {
-    subtree
-      .variable
-      .profiles_in_range(start, end)
-      .map(|(_, site)| site.state)
-  }) {
-    let (spec, counts) = group?;
-    let profiles = subtree.fixed_profiles_at(spec.ranges[0].0);
+  // Accumulate by subtree table in first-appearance order. The same
+  // table can also serve inherited sites, so only count its intersections.
+  let mut tables = IndexMap::<Option<usize>, Counts>::new();
+  for &(start, end) in origins {
+    for (lo, hi, group) in subtree.partial.spans(start, end) {
+      let counts = tables
+        .entry(group)
+        .or_insert_with(|| smallvec![0;pass.partition.alphabet.n_canonical()]);
+      pass.counts.add_unlisted(
+        key,
+        lo,
+        hi,
+        subtree.variable.in_range(lo, hi).map(|(_, state)| state),
+        counts,
+      )?;
+    }
+  }
+  for (group, counts) in tables {
+    let profiles = group.map_or(&subtree.fixed, |i| &subtree.partial[i].fixed);
     for (state, count) in pass.partition.alphabet.canonical().zip(counts) {
       if count > 0 {
         total += count.to_f64_exact() * log_z(&profiles[state].dis);
@@ -162,26 +166,26 @@ fn combine_child_messages(
     .iter()
     .map(|&(child, _, _)| pass.counts.missing(child))
     .collect_vec();
-  let n_events = izip!(children, &child_messages)
-    .map(|(&(_, edge, _), message)| 2 * pass.states.subs(edge).len() + message.variable.len())
-    .sum();
-  let mut events = CandidateSiteEvents::with_capacity(children.len(), n_events);
-  for (ci, (&(_, edge, _), message)) in izip!(children, &child_messages).enumerate() {
-    for sub in pass.states.subs(edge) {
-      let (pos, parent, child) = (sub.pos(), sub.reff(), sub.qry());
-      if range_contains(no_data, pos) || range_contains(missing[ci], pos) {
-        continue;
-      }
-      events.insert(pos, SiteSlot::State, parent);
-      events.insert(pos, SiteSlot::Reference(ci), child);
-    }
-    for (&pos, profile) in &message.variable {
-      if !range_contains(no_data, pos) {
-        events.or_insert(pos, SiteSlot::State, profile.state);
-      }
-    }
-  }
-  let mut sites = events.finish();
+  let inputs = children
+    .iter()
+    .zip(&child_messages)
+    .enumerate()
+    .map(|(ci, (&(_, edge, _), message))| {
+      let child_missing = missing[ci];
+      let subs = pass
+        .states
+        .subs(edge)
+        .iter()
+        .filter(move |sub| !range_contains(no_data, sub.pos()) && !range_contains(child_missing, sub.pos()))
+        .map(move |sub| Candidate::substitution(sub.pos(), sub.reff(), ci, sub.qry()));
+      let rows = message
+        .variable
+        .iter()
+        .filter(move |(pos, _)| !range_contains(no_data, **pos))
+        .map(move |(&pos, profile)| Candidate::explicit(pos, profile.state, ci));
+      (subs, rows)
+    });
+  let mut sites = CandidateSites::from_children(inputs);
   sites.fill_missing_references(|ci, pos, state| {
     if range_contains(missing[ci], pos) {
       alphabet.unknown()
@@ -209,11 +213,13 @@ fn singleton_root(
   key: GraphNodeKey,
   leaf: &SparseSeqDistribution,
 ) -> Result<SparseSeqDistribution, Report> {
-  let mut events = CandidateSiteEvents::with_capacity(1, leaf.variable.len());
-  for (pos, site) in &leaf.variable {
-    events.insert(*pos, SiteSlot::State, site.state);
-  }
-  let sites = events.finish();
+  let sites = CandidateSites::from_sorted(
+    1,
+    leaf
+      .variable
+      .iter()
+      .map(|(&pos, site)| Candidate::explicit(pos, site.state, 0)),
+  );
   let alphabet = &pass.partition.alphabet;
   let layout = Layout::new(alphabet, pass.counts.observed(key), &sites, iter::empty())?;
   combine_messages(&[leaf], alphabet, Some(pass.gtr.pi()), layout)

@@ -15,7 +15,7 @@ use smallvec::{SmallVec, smallvec};
 use treetime_primitives::{AsciiChar, LogLh};
 use treetime_utils::array::softmax_with_log_norm::softmax_with_log_norm_inplace;
 use treetime_utils::cast::ToF64Exact;
-use treetime_utils::interval::range::range_contains;
+use treetime_utils::interval::range::{range_contains, range_position};
 
 const FOLD_RELATIVE_TOL: f64 = 1e-3;
 const FOLD_ABSOLUTE_TOL: f64 = 1e-12;
@@ -55,7 +55,7 @@ pub(super) fn combine_messages(
     }
     if keep {
       partial.push(PartialGroup {
-        ranges: spec.ranges.into(),
+        ranges: spec.ranges,
         fixed,
       });
     }
@@ -212,12 +212,9 @@ impl<'a> Products<'a> {
   }
 }
 
-pub(crate) fn propagate_raw(exp_qt: &Array2<f64>, seq_dis: &SparseSeqDistribution) -> SparseSeqDistribution {
-  propagate_inherited(exp_qt, seq_dis, &[])
-}
-
-/// Forward origin rows already hold π. Copy them exactly, independently of t.
-/// The forward layout splits every group at changes of origin status.
+/// Downward origins already hold π. Upward their scalar is integrated
+/// locally, but division still needs the explicit keys and group indices.
+/// A subtree group may span both inherited sites and independent origins.
 pub(super) fn propagate_inherited(
   exp_qt: &Array2<f64>,
   seq_dis: &SparseSeqDistribution,
@@ -238,7 +235,12 @@ pub(super) fn propagate_inherited(
     fixed: seq_dis.fixed.map_dis(|dis| propagate_site(exp_qt, dis)),
     log_lh: seq_dis.log_lh,
     partial: seq_dis.partial.map_fixed(|group| {
-      if range_contains(origins, group.ranges[0].0) {
+      if !origins.is_empty()
+        && group
+          .ranges
+          .iter()
+          .all(|&(lo, hi)| range_position(origins, lo, |&r| r).is_some_and(|i| hi <= origins[i].1))
+      {
         group.fixed.clone()
       } else {
         group.fixed.map_dis(|dis| propagate_site(exp_qt, dis))

@@ -159,6 +159,25 @@ impl FitchCounts {
     &self.nodes[&key].observed
   }
 
+  pub(super) fn add_unlisted(
+    &self,
+    key: GraphNodeKey,
+    start: usize,
+    end: usize,
+    listed: impl Iterator<Item = AsciiChar>,
+    counts: &mut Counts,
+  ) -> Result<(), Report> {
+    self.tree.add(self.nodes[&key].root, start, end, counts)?;
+    for state in listed {
+      if let Some(n) = counts.get_mut(self.tree.index.slot(state)) {
+        *n = n.checked_sub(1).ok_or_else(|| {
+          make_internal_report!("Explicit sites of state {state} exceed the reference counts of their group")
+        })?;
+      }
+    }
+    Ok(())
+  }
+
   /// Folding may change the groups and the list of explicit positions.
   /// Subtract these positions using the current message's reference labels.
   pub(super) fn groups<'a, I: Iterator<Item = AsciiChar> + 'a>(
@@ -167,18 +186,10 @@ impl FitchCounts {
     specs: impl Iterator<Item = GroupSpec> + 'a,
     listed: impl Fn(usize, usize) -> I + 'a,
   ) -> impl Iterator<Item = Result<(GroupSpec, Counts), Report>> + 'a {
-    let root = self.nodes[&key].root;
     specs.map(move |spec| {
       let mut counts = self.tree.empty_counts();
-      for &(start, end) in &spec.ranges {
-        self.tree.add(root, start, end, &mut counts)?;
-        for state in listed(start, end) {
-          if let Some(n) = counts.get_mut(self.tree.index.slot(state)) {
-            *n = n.checked_sub(1).ok_or_else(|| {
-              make_internal_report!("Explicit sites of state {state} exceed the reference counts of their group")
-            })?;
-          }
-        }
+      for &(start, end) in spec.ranges.iter() {
+        self.add_unlisted(key, start, end, listed(start, end), &mut counts)?;
       }
       Ok((spec, counts))
     })

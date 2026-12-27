@@ -188,6 +188,28 @@ impl PartialGroups {
       .find(|profile| profile.state == state)
   }
 
+  /// Split a query at every partial boundary. None denotes a default span.
+  pub(crate) fn spans(&self, mut start: usize, end: usize) -> impl Iterator<Item = (usize, usize, Option<usize>)> + '_ {
+    let index = self.index.as_deref().unwrap_or_default();
+    let mut next = index.partition_point(|&(_, hi, _)| hi <= start);
+    std::iter::from_fn(move || {
+      if start >= end {
+        return None;
+      }
+      let lo = start;
+      let (hi, group) = match index.get(next) {
+        Some(&(a, _, _)) if a > start => (end.min(a), None),
+        Some(&(_, b, i)) => {
+          next += 1;
+          (end.min(b), Some(i))
+        },
+        None => (end, None),
+      };
+      start = hi;
+      Some((lo, hi, group))
+    })
+  }
+
   pub(crate) fn group_at(&self, pos: usize) -> Option<usize> {
     let index = self.index.as_deref()?;
     range_position(index, pos, |&(start, end, _)| (start, end)).map(|i| index[i].2)

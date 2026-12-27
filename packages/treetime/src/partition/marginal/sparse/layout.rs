@@ -9,10 +9,10 @@ use crate::make_internal_report;
 use crate::partition::storage::sparse::SparseSeqDistribution;
 use eyre::Report;
 use indexmap::IndexMap;
-#[cfg(test)]
 use itertools::Itertools;
 use itertools::izip;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use treetime_primitives::AsciiChar;
 use treetime_utils::interval::range::range_contains;
 
@@ -181,21 +181,17 @@ pub(super) fn group_specs<'a>(
       if start == end || active.is_empty() || range_contains(exclude, start) {
         continue;
       }
-      return Some(GroupSpec {
-        ranges: vec![(start, end)],
-        factors: active.iter().map(|(&i, &f)| (i, f)).collect(),
-        force_keep: false,
-      });
+      let factors = active.iter().map(|(&i, &f)| (i, f)).collect_vec();
+      return Some((factors, (start, end)));
     }
   });
   let mut grouped: IndexMap<_, Vec<(usize, usize)>> = IndexMap::new();
-  for span in spans.by_ref() {
-    let cost = span.factors.len();
-    let ranges = grouped.entry(span.factors).or_default();
+  for (factors, (start, end)) in spans.by_ref() {
+    let cost = factors.len();
+    let ranges = grouped.entry(factors).or_default();
     if ranges.is_empty() {
       factor_budget = factor_budget.saturating_sub(cost);
     }
-    let (start, end) = span.ranges[0];
     match ranges.last_mut() {
       Some(last) if last.1 == start => last.1 = end,
       _ => ranges.push((start, end)),
@@ -207,16 +203,21 @@ pub(super) fn group_specs<'a>(
   grouped
     .into_iter()
     .map(|(factors, ranges)| GroupSpec {
-      ranges,
+      ranges: ranges.into(),
       factors,
       force_keep: false,
     })
-    .chain(spans)
+    .chain(spans.map(|(factors, range)| GroupSpec {
+      ranges: [range].into(),
+      factors,
+      force_keep: false,
+    }))
 }
 
 #[derive(Clone, Debug)]
 pub(super) struct GroupSpec {
-  pub(super) ranges: Vec<(usize, usize)>,
+  pub(super) ranges: Arc<[(usize, usize)]>,
+  /// Non-default factors in strictly increasing message-index order.
   pub(super) factors: Vec<(usize, Factor)>,
   /// Preserve this group even when its profile would fold into the default.
   pub(super) force_keep: bool,
@@ -224,6 +225,7 @@ pub(super) struct GroupSpec {
 
 impl GroupSpec {
   pub(super) fn factors_of(&self, n_messages: usize) -> impl Iterator<Item = Factor> + '_ {
+    debug_assert!(self.factors.is_sorted_by(|a, b| a.0 < b.0));
     let mut listed = self.factors.iter().peekable();
     (0..n_messages).map(move |message| {
       listed

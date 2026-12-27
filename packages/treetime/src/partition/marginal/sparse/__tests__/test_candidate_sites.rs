@@ -1,152 +1,65 @@
 #[cfg(test)]
 mod tests {
-  use crate::partition::marginal::sparse::candidate_sites::SiteSlot;
-  use pretty_assertions::assert_eq;
+  use crate::partition::marginal::sparse::candidate_sites::{Candidate, CandidateSites};
   use proptest::prelude::*;
-  use rstest::rstest;
-
-  const SET: bool = true;
-  const OR: bool = false;
-  const S: SiteSlot = SiteSlot::State;
-  const R0: SiteSlot = SiteSlot::Reference(0);
-  const R1: SiteSlot = SiteSlot::Reference(1);
-
-  #[rustfmt::skip]
-  #[rstest]
-  #[case::no_events(                     1, &[],                                                                          &[])]
-  #[case::overwrite_after_or_insert(     1, &[(5, S, OR,  b'A'), (5, S, SET, b'C')],                                      &[(5, b'C', "_")])]
-  #[case::or_insert_after_overwrite(     1, &[(5, S, SET, b'C'), (5, S, OR,  b'A')],                                      &[(5, b'C', "_")])]
-  #[case::first_of_two_or_inserts(       1, &[(5, S, OR,  b'A'), (5, S, OR,  b'G')],                                      &[(5, b'A', "_")])]
-  #[case::last_of_two_overwrites(        1, &[(5, S, SET, b'A'), (5, S, SET, b'G')],                                      &[(5, b'G', "_")])]
-  #[case::slots_resolve_independently(   1, &[(5, S, OR,  b'A'), (5, R0, SET, b'C'), (5, R0, OR, b'G'), (5, S, SET, b'T')], &[(5, b'T', "C")])]
-  #[case::positions_come_out_sorted(     1, &[(9, S, OR,  b'A'), (2, S, OR,  b'C'), (5, S, OR, b'G')],                    &[(2, b'C', "_"), (5, b'G', "_"), (9, b'A', "_")])]
-  #[case::interleaved_positions(         1, &[(5, S, OR,  b'A'), (7, S, OR,  b'C'), (5, S, SET, b'G')],                   &[(5, b'G', "_"), (7, b'C', "_")])]
-  #[case::reference_only_emits_no_site(  1, &[(3, R0, SET, b'A'), (4, S, OR, b'C')],                                      &[(4, b'C', "_")])]
-  #[case::reference_per_message(         2, &[(5, S, SET, b'A'), (5, R1, SET, b'C')],                                     &[(5, b'A', "_C")])]
-  #[trace]
-  fn test_candidate_sites_events_resolve_as_map_inserts(
-    #[case] n_messages: usize,
-    #[case] events: &[(usize, SiteSlot, bool, u8)],
-    #[case] expected: &[(usize, u8, &str)],
-  ) {
-    let actual = helpers::summarize(&helpers::finish(n_messages, events));
-    assert_eq!(helpers::sites(expected), actual);
-  }
+  use std::collections::BTreeMap;
+  use treetime_primitives::AsciiChar;
 
   #[test]
-  fn test_candidate_sites_fill_missing_references_fills_only_missing() {
-    let mut sites = helpers::finish(
-      2,
-      &[
-        (5, S, SET, b'A'),
-        (5, R0, SET, b'C'),
-        (8, S, OR, b'G'),
-        (8, R1, OR, b'T'),
-      ],
-    );
-    sites.fill_missing_references(|message, pos, state| match (message, pos) {
-      (0, _) => state,
-      (_, 5) => helpers::char(b'-'),
-      _ => helpers::char(b'N'),
-    });
+  fn substitutions_override_explicit_rows_and_preserve_other_references() {
+    let [a, c, g, t] = (*b"ACGT").map(AsciiChar::from_byte_unchecked);
+    let events = [
+      Candidate::explicit(1, g, 0),
+      Candidate::explicit(1, c, 1),
+      Candidate::substitution(5, a, 0, c),
+      Candidate::explicit(5, t, 1),
+      Candidate::substitution(8, g, 1, t),
+    ];
+    let mut sites = CandidateSites::from_sorted(2, events.into_iter());
+    sites.fill_missing_references(|_, pos, state| if pos == 5 { g } else { state });
+    let rows: Vec<_> = sites
+      .iter()
+      .map(|(pos, state, refs)| (pos, state, refs.to_vec()))
+      .collect();
     assert_eq!(
-      helpers::sites(&[(5, b'A', "C-"), (8, b'G', "GT")]),
-      helpers::summarize(&sites)
+      rows,
+      vec![
+        (1, g, vec![Some(g), Some(g)]),
+        (5, a, vec![Some(c), Some(g)]),
+        (8, g, vec![Some(g), Some(t)])
+      ]
     );
   }
 
   proptest! {
     #[test]
-    fn test_prop_candidate_sites_events_matches_map_model((n_messages, events) in generators::events()) {
-      let expected = helpers::map_model(n_messages, &events);
-      let actual = helpers::summarize(&helpers::finish(n_messages, &events));
-      prop_assert_eq!(expected, actual);
-    }
-  }
-
-  mod generators {
-    use crate::partition::marginal::sparse::candidate_sites::SiteSlot;
-    use proptest::collection::vec;
-    use proptest::prelude::*;
-
-    pub(super) fn events() -> impl Strategy<Value = (usize, Vec<(usize, SiteSlot, bool, u8)>)> {
-      (1..4_usize).prop_flat_map(|n_messages| {
-        let event = (
-          0..8_usize,
-          0..=n_messages,
-          any::<bool>(),
-          prop::sample::select(b"ACGT".to_vec()),
-        )
-          .prop_map(|(pos, slot, overwrite, value)| {
-            let slot = match slot {
-              0 => SiteSlot::State,
-              index => SiteSlot::Reference(index - 1),
-            };
-            (pos, slot, overwrite, value)
-          });
-        (Just(n_messages), vec(event, 0..40))
-      })
-    }
-  }
-
-  mod helpers {
-    use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, CandidateSites, SiteSlot};
-    use std::collections::BTreeMap;
-    use treetime_primitives::AsciiChar;
-
-    pub(super) type Site = (usize, AsciiChar, Vec<Option<AsciiChar>>);
-
-    pub(super) fn finish(n_messages: usize, events: &[(usize, SiteSlot, bool, u8)]) -> CandidateSites {
-      let mut recorder = CandidateSiteEvents::with_capacity(n_messages, events.len());
-      for &(pos, slot, overwrite, value) in events {
-        if overwrite {
-          recorder.insert(pos, slot, char(value));
-        } else {
-          recorder.or_insert(pos, slot, char(value));
+    fn candidates_match_position_map(
+      inputs in prop::collection::vec(prop::collection::vec((0..12_usize,0..4_usize,prop::option::of(0..4_usize)),0..25),1..10)
+    ) {
+      let letters=(*b"ACGT").map(AsciiChar::from_byte_unchecked);
+      let mut expected=BTreeMap::new();
+      let mut streams=Vec::new();
+      for (i,events) in inputs.iter().enumerate() {
+        let mut subs=Vec::new();
+        let mut rows=Vec::new();
+        for &(pos,x,reference) in events {
+          let state=letters[x];
+          let entry=expected.entry(pos).or_insert_with(||(state,vec![None;inputs.len()]));
+          if let Some(y)=reference {
+            entry.0=state;
+            entry.1[i]=Some(letters[y]);
+            subs.push(Candidate::substitution(pos,state,i,letters[y]));
+          } else {
+            rows.push(Candidate::explicit(pos,state,i));
+          }
         }
+        subs.sort_by_key(|c|c.pos);
+        rows.sort_by_key(|c|c.pos);
+        streams.push((subs,rows));
       }
-      recorder.finish()
-    }
-
-    pub(super) fn summarize(sites: &CandidateSites) -> Vec<Site> {
-      sites
-        .iter()
-        .map(|(pos, state, references)| (pos, state, references.to_vec()))
-        .collect()
-    }
-
-    pub(super) fn sites(sites: &[(usize, u8, &str)]) -> Vec<Site> {
-      sites
-        .iter()
-        .map(|&(pos, state, references)| {
-          let references = references.bytes().map(|c| (c != b'_').then(|| char(c))).collect();
-          (pos, char(state), references)
-        })
-        .collect()
-    }
-
-    pub(super) fn map_model(n_messages: usize, events: &[(usize, SiteSlot, bool, u8)]) -> Vec<Site> {
-      let mut slots = vec![BTreeMap::new(); n_messages + 1];
-      for &(pos, slot, overwrite, value) in events {
-        let index = slot.index();
-        let value = char(value);
-        if overwrite {
-          slots[index].insert(pos, value);
-        } else {
-          slots[index].entry(pos).or_insert(value);
-        }
-      }
-      slots[0]
-        .iter()
-        .map(|(&pos, &state)| {
-          let references = slots[1..].iter().map(|refs| refs.get(&pos).copied()).collect();
-          (pos, state, references)
-        })
-        .collect()
-    }
-
-    pub(super) fn char(c: u8) -> AsciiChar {
-      AsciiChar::from_byte_unchecked(c)
+      let actual=CandidateSites::from_children(streams.iter().map(|(subs,rows)|(subs.iter().copied(),rows.iter().copied())));
+      let actual: Vec<_>=actual.iter().map(|(pos,state,refs)|(pos,(state,refs.to_vec()))).collect();
+      prop_assert_eq!(actual,expected.into_iter().collect::<Vec<_>>());
     }
   }
 }

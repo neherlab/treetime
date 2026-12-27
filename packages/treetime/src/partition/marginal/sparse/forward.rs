@@ -1,9 +1,10 @@
+use super::counts::Counts;
 use super::layout::{Factor, GroupSpec, Layout, group_specs};
 use crate::alphabet::alphabet::Alphabet;
 use crate::hacks::fix_branch_length::fix_branch_length;
 use crate::partition::marginal::shared::normalize::{forward_log_lh_add_normalization, forward_log_lh_remove_child};
 use crate::partition::marginal::shared::update::MarginalForward;
-use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, CandidateSites, SiteSlot};
+use crate::partition::marginal::sparse::candidate_sites::{Candidate, CandidateSites};
 use crate::partition::marginal::sparse::message::{
   combine_messages, divide_out_site, normalize_1d_inplace, propagate_inherited,
 };
@@ -119,34 +120,19 @@ fn edge(
   let own = pass.states.node(key);
   let changes = pass.states.subs(edge_key);
   let sites = edge_sites(changes, &parent.profile, backward, &obs.ranges.non_char);
-  let msg_to_child = compute_msg_to_child(pass, &sites, key, &parent.profile, backward)?;
+  let Division { msg_to_child, groups } = compute_msg_to_child(pass, &sites, key, &parent.profile, backward)?;
 
   let branch_length = fix_branch_length(partition.total_length, pass.branch_lengths[&edge_key]);
   let transition = gtr.expQt(branch_length);
   let msg_from_parent = propagate_inherited(&transition, &msg_to_child, &backward.origins);
   let messages = [&msg_from_parent, &backward.msg_to_parent];
-  // Division already split the groups at every change of subtree profile
-  // and removed exactly these explicit sites. Propagation preserves counts.
-  let groups = msg_from_parent.partial.iter().enumerate().map(|(index, group)| {
-    let child = backward.msg_to_parent.group_at(group.ranges[0].0);
-    let spec = GroupSpec {
-      ranges: group.ranges.to_vec(),
-      factors: match child {
-        Some(i) => vec![(0, Factor::Group(index)), (1, Factor::Group(i))],
-        None => vec![(0, Factor::Group(index))],
-      },
-      force_keep: child.is_some() || range_contains(&backward.origins, group.ranges[0].0),
-    };
-    let counts = alphabet.canonical().map(|c| group.fixed[c].count).collect();
-    Ok((spec, counts))
-  });
   let layout = Layout::from_division(
     alphabet,
     &msg_from_parent,
     #[cfg(debug_assertions)]
     pass.counts.observed(key),
     &sites,
-    groups,
+    groups.into_iter().map(Ok),
   );
   let profile = combine_messages(&messages, alphabet, None, layout)?;
   node.profile = profile;
@@ -177,26 +163,30 @@ fn edge_sites(
   backward: &SparseEdgeBackward,
   missing: &[(usize, usize)],
 ) -> CandidateSites {
-  let child = &backward.msg_from_child;
-  let mut events =
-    CandidateSiteEvents::with_capacity(2, 2 * changes.len() + parent.variable.len() + child.variable.len());
-  for sub in changes {
-    let (pos, from, to) = (sub.pos(), sub.reff(), sub.qry());
-    if range_contains(&backward.origins, pos) || range_contains(missing, pos) {
-      continue;
-    }
-    events.insert(pos, SiteSlot::State, to);
-    events.insert(pos, SiteSlot::Reference(0), from);
-  }
-  for (&pos, profile) in &parent.variable {
-    if !range_contains(missing, pos) && !range_contains(&backward.origins, pos) {
-      events.or_insert(pos, SiteSlot::State, profile.state);
-    }
-  }
-  for (&pos, profile) in &child.variable {
-    events.or_insert(pos, SiteSlot::State, profile.state);
-  }
-  events.finish()
+  let inherited = |pos| !range_contains(missing, pos) && !range_contains(&backward.origins, pos);
+  let substitutions = changes
+    .iter()
+    .filter(|sub| inherited(sub.pos()))
+    .map(|sub| Candidate::substitution(sub.pos(), sub.qry(), 0, sub.reff()));
+  let above = parent
+    .variable
+    .iter()
+    .filter(|(pos, _)| inherited(**pos))
+    .map(|(&pos, profile)| Candidate::explicit(pos, profile.state, 0));
+  let below = backward
+    .msg_to_parent
+    .variable
+    .iter()
+    .map(|(&pos, profile)| Candidate::explicit(pos, profile.state, 1));
+  let before = |a: &Candidate, b: &Candidate| a.pos <= b.pos;
+  CandidateSites::from_sorted(2, substitutions.merge_by(above, before).merge_by(below, before))
+}
+
+// Only the outgoing message survives this edge. The product uses the
+// same partition, with the parent factor replaced by the divided row.
+struct Division {
+  msg_to_child: SparseSeqDistribution,
+  groups: Vec<(GroupSpec, Counts)>,
 }
 
 fn compute_msg_to_child(
@@ -205,7 +195,7 @@ fn compute_msg_to_child(
   key: GraphNodeKey,
   parent: &SparseSeqDistribution,
   backward: &SparseEdgeBackward,
-) -> Result<SparseSeqDistribution, Report> {
+) -> Result<Division, Report> {
   let alphabet = &pass.partition.alphabet;
   let counts = &pass.counts;
   let pi = pass.gtr.pi();
@@ -242,11 +232,23 @@ fn compute_msg_to_child(
     seq_dis.variable.insert(pos, child_state, &dis);
   }
   let mut partial = Vec::new();
-  let defaults = layout.visit_groups(|spec, counts| {
+  let mut groups = Vec::new();
+  let defaults = layout.visit_groups(|mut spec, counts| {
     let start = spec.ranges[0].0;
-    let origin = range_contains(&backward.origins, start);
-    let posterior = parent.fixed_profiles_at(start);
-    let child_fixed = child_dis.fixed_profiles_at(start);
+    let mut factors = [Factor::Default; 2];
+    for &(index, factor) in &spec.factors {
+      factors[index] = factor;
+    }
+    let [above, below] = factors;
+    let origin = above == Factor::Missing;
+    let posterior = match above {
+      Factor::Group(i) => &parent.partial[i].fixed,
+      _ => &parent.fixed,
+    };
+    let child_fixed = match below {
+      Factor::Group(i) => &child_dis.partial[i].fixed,
+      _ => &child_dis.fixed,
+    };
     let mut fixed = FixedProfiles::default();
     for (state, &count) in alphabet.canonical().zip(&counts) {
       if origin {
@@ -263,10 +265,20 @@ fn compute_msg_to_child(
       delta_ll = forward_log_lh_add_normalization(delta_ll, normalization);
       fixed.insert(state, count, dis);
     }
+    // Replace only the parent factor, preserving the subtree table and origin boundaries.
+    let row = (0, Factor::Group(partial.len()));
+    if above == Factor::Default {
+      spec.factors.insert(0, row);
+    } else {
+      debug_assert_eq!(spec.factors[0].0, 0);
+      spec.factors[0] = row;
+    }
+    spec.force_keep = origin || below != Factor::Default;
     partial.push(PartialGroup {
-      ranges: spec.ranges.into(),
+      ranges: Arc::clone(&spec.ranges),
       fixed,
     });
+    groups.push((spec, counts));
     Ok(())
   })?;
   seq_dis.partial = partial.into_iter().collect();
@@ -277,7 +289,10 @@ fn compute_msg_to_child(
     seq_dis.fixed.insert(state, count, dis);
   }
   seq_dis.log_lh += delta_ll;
-  Ok(seq_dis)
+  Ok(Division {
+    msg_to_child: seq_dis,
+    groups,
+  })
 }
 
 fn resolve_indels(

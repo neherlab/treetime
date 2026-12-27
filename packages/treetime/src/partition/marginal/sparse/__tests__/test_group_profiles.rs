@@ -4,7 +4,7 @@ mod tests {
   use crate::cancel::NoopCancel;
   use crate::partition::history::History;
   use crate::partition::marginal::sparse::backward::leaf_message;
-  use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
+  use crate::partition::marginal::sparse::candidate_sites::{Candidate, CandidateSites};
   use crate::partition::marginal::sparse::layout::{Layout, counted_groups, group_specs};
   use crate::partition::marginal::sparse::message::combine_messages;
   use crate::partition::marginal::sparse::path_states::count_states;
@@ -79,13 +79,11 @@ mod tests {
         .insert(state, usize::from(state == sequence[0]), partial.into_iter().collect());
     }
     message.partial = std::iter::once(group).collect();
-    let mut events = CandidateSiteEvents::with_capacity(1, 2);
     for (pos, profile) in [default, partial].iter().enumerate() {
-      events.insert(pos, SiteSlot::State, sequence[pos]);
       message.variable.insert(pos, sequence[pos], profile);
     }
     let messages = [&message];
-    let sites = events.finish();
+    let sites = CandidateSites::from_sorted(1, (0..2).map(|pos| Candidate::explicit(pos, sequence[pos], 0)));
     let groups = counted_groups(group_specs(&messages, &[&[]], &[]), &sites, &sequence, alphabet);
     let covered = count_states(alphabet, &sequence, &[(0, sequence.len())], &[]);
     let layout = Layout::new(alphabet, &covered, &sites, groups)?;
@@ -132,9 +130,7 @@ mod tests {
       let mut explicit = [0.0; 4];
       explicit[usize::from(retain)] = 5.0;
       message.variable.insert(3, a, &explicit);
-      let mut events = CandidateSiteEvents::with_capacity(1, 1);
-      events.insert(3, SiteSlot::State, a);
-      let sites = events.finish();
+      let sites = CandidateSites::from_sorted(1, std::iter::once(Candidate::explicit(3, a, 0)));
       let messages = [&message];
       let groups = counted_groups(group_specs(&messages, &[&[]], &[]), &sites, &sequence, alphabet);
       let layout = Layout::new(alphabet, &covered, &sites, groups)?;
@@ -156,7 +152,7 @@ mod tests {
     let alphabet = &*NUC_ALPHABET;
     let sequence = Seq::try_from_str("A")?;
     let covered = count_states(alphabet, &sequence, &[(0, 1)], &[]);
-    let sites = CandidateSiteEvents::with_capacity(3, 0).finish();
+    let sites = CandidateSites::from_sorted(3, std::iter::empty());
     // One missing factor out of three selects the shortcut for finite
     // products. An impossible factor requires rebuilding the product.
     for value in [0.0, 0.5] {
@@ -188,18 +184,14 @@ mod tests {
     let alphabet = &*NUC_ALPHABET;
     let sequence = Seq::try_from_str("AA")?;
     let covered = count_states(alphabet, &sequence, &[(0, 1)], &[]);
-    let mut events = CandidateSiteEvents::with_capacity(1, 2);
-    for pos in 0..2 {
-      events.insert(pos, SiteSlot::State, sequence[pos]);
-    }
-    let sites = events.finish();
+    let sites = CandidateSites::from_sorted(1, (0..2).map(|pos| Candidate::explicit(pos, sequence[pos], 0)));
     let Err(error) = Layout::new(alphabet, &covered, &sites, std::iter::empty()) else {
       panic!("Two candidates cannot consume a single covered A");
     };
     assert!(error.to_string().contains("Explicit sites"));
     let messages = [&SparseSeqDistribution::default()];
     let missing = [&[(0, 2)][..]];
-    let sites = CandidateSiteEvents::with_capacity(1, 0).finish();
+    let sites = CandidateSites::from_sorted(1, std::iter::empty());
     let groups = counted_groups(group_specs(&messages, &missing, &[]), &sites, &sequence, alphabet);
     let layout = Layout::new(alphabet, &covered, &sites, groups)?;
     let error = layout
