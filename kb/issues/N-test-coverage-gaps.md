@@ -70,7 +70,6 @@ The golden master compares against v0. The consistency test compares sparse and 
 ### Other
 
 - `fn parse_pos()` in `packages/treetime/src/seq/mutation.rs`: no rejection test for position zero
-- `fn propagate_raw`: not directly tested
 
 ## Cross-cutting scientific coverage gaps
 

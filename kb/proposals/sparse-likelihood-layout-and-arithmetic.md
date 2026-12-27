@@ -2,7 +2,7 @@
 
 **Follow-up to [sparse likelihood streamlining](sparse-likelihood-streamlining.md).** At `3cf348f44` the two passes already use Fitch residues directly, share a persistent interval index and use a common list of explicit sites for forward division and multiplication. The [local indel work](../reports/2026-12-26-sparse-local-indel-counts.md) removed synthetic references through gaps. This proposal concerns what happens once the Fitch history is available.
 
-**Status.** Sections 1 and 2 are implemented in [layout.rs](../../packages/treetime/src/partition/marginal/sparse/layout.rs) and [message.rs](../../packages/treetime/src/partition/marginal/sparse/message.rs). See the [algorithm notes](../algo/ancestral.md#message-combination-and-partial-groups) for the current behavior. Sections 3–5 remain open. Reusing division counts still leaves the group correspondence in section 3 to reconstruct.
+**Status.** Sections 1–5 are implemented. The layout and arithmetic are in [layout.rs](../../packages/treetime/src/partition/marginal/sparse/layout.rs) and [message.rs](../../packages/treetime/src/partition/marginal/sparse/message.rs). See the [algorithm notes](../algo/ancestral.md#message-combination-and-partial-groups) for the current behavior.
 
 ## 1. Describe the rows before evaluating them
 
@@ -36,11 +36,9 @@ The default product can be prepared first for use by partial rows. Accumulate it
 
 ## 3. Carry the forward correspondence through multiplication
 
-[Forward division](../../packages/treetime/src/partition/marginal/sparse/forward.rs) already refines the child layout. Propagation preserves its ranges and counts. Multiplication currently copies ranges, looks up the child's group again at a representative position and constructs new factor lists.
+[Forward division](../../packages/treetime/src/partition/marginal/sparse/forward.rs) already refines the child layout. Propagation preserves its ranges and counts. Before this change multiplication copied ranges, looked up the child group again at a representative position and constructed new factor lists.
 
 Retain the corresponding subtree table and origin status for each division group until multiplication finishes. Borrow the existing ranges and counts. Keep the default case implicit and preserve boundaries required for [edge pairing](../../packages/treetime/src/partition/marginal/sparse/edge_profiles.rs). Compare a short-lived mapping with retaining the current lookup. A mapping saves reconstruction work but adds storage and must remain valid through propagation. Posterior folding may change the output layout after multiplication.
-
-[Track forward layout reuse](../issues/N-sparse-forward-group-reconstruction.md).
 
 ## 4. Treat insertion origins as component roots
 
@@ -48,15 +46,11 @@ At an ordinary root and at an [independent insertion](../decisions/ancestral-ins
 
 Investigate replacing the dummy message in [origin_log_lh](../../packages/treetime/src/partition/marginal/sparse/backward.rs) with a traversal of the subtree rows restricted to origin ranges. A shared integration routine is useful only if it preserves root normalization and avoids a second traversal of ordinary root sites. Consider skipping upward propagation of origin-only rows separately. A shared row can serve both inherited and inserted positions, and explicit origin keys are needed on the way down.
 
-[Track component integration](../issues/N-sparse-origin-integration.md).
-
 ## 5. Build explicit positions from sorted inputs
 
 Backward candidates are the union of child substitutions and child explicit positions, restricted to sites covered at the combining node. Forward candidates use the edge substitutions and explicit positions at either end, restricted to the child. Ignore parent evidence at origins. Indels change coverage and component boundaries without creating one candidate per letter.
 
 Compare the [current event sort](../../packages/treetime/src/partition/marginal/sparse/candidate_sites.rs) with a merge of sorted inputs. Forward has few streams. Backward can have many children, so a single strategy may be inappropriate. Preserve substitution precedence, input-specific references, missing factors and stable position order.
-
-[Track candidate construction](../issues/N-sparse-candidate-site-merge.md).
 
 ## Scope and acceptance
 
@@ -67,3 +61,34 @@ For each step compare likelihoods, posteriors, edge pairs, transition counts, dw
 ### Verification of sections 1 and 2
 
 The [group tests](../../packages/treetime/src/partition/marginal/sparse/__tests__/test_group_profiles.rs) check both folding outcomes for the ten-site example, overcounts, and removal of a missing factor from finite and impossible default products. All 427 focused tests passed. The workspace run passed 8,359 tests with 25 skipped. Sparse release optimization on Ebola/362, mpox/clade-ii/2000 and Lassa/L/500 matched the pre-refactor model JSON, node data, Newick and NEXUS files byte for byte. Concurrent testing precludes a timing comparison.
+
+
+### Outcome of sections 3–5
+
+Division now replaces the parent factor with the divided group index and retains the subtree factor. It hands the counts and shared range storage to multiplication. This costs one temporary list per edge with partial groups and avoids reconstructing the correspondence. The list expires before processing the next edge on that path.
+
+Insertion integration walks the subtree range index, including default spans, and accumulates counts by table in first-appearance order. It skips propagation for explicit origin sites and partial groups wholly within origins. A mixed group still propagates. The ordinary root needs a normalized posterior from the log-space product, while each insertion needs only the scalar from a normalized subtree row. They retain separate evaluation paths to avoid another root traversal.
+
+Candidate construction uses a direct merge for the forward edge and backward nodes with at most two children. Wider nodes sort a single list of substitutions and explicit rows stably. A substitution carries both references in one event. The first explicit row supplies the fallback, and the last substitution for a position wins. The [candidate tests](../../packages/treetime/src/partition/marginal/sparse/__tests__/test_candidate_sites.rs) compare the result with an independent ordered map.
+
+### Verification of sections 3–5
+
+The focused suite passed all 418 tests, including the map comparison and the [mixed origin regression](../../packages/treetime/src/partition/marginal/sparse/__tests__/test_group_profiles.rs). The map comparison supersedes the old tests of independent slot insertion order. All twelve release outputs matched `999d1cfc0` byte for byte on the three reference datasets.
+
+A temporary optimized Rust harness compared the old event sort with the new candidate builders on identical sorted position streams. It used a one-byte stand-in for the residue, checked positions and references for equality, and counted allocator requests. The table gives median nanoseconds per construction over five batches and allocation calls per construction. Each input supplied 64 explicit positions and 16 substitutions, except the second forward input which supplied only explicit positions. The stride was 11 with successive inputs offset by 31 modulo 704. Timings include candidate ordering and exclude preparing the already sorted inputs, mask checks and subsequent likelihood arithmetic.
+
+| Case | Old ns | New ns | Old allocations | New allocations |
+| --- | ---: | ---: | ---: | ---: |
+| Forward | 2,939 | 1,928 | 3 | 2 |
+| Two children | 3,296 | 2,736 | 4 | 2 |
+| 64 children | 175,118 | 130,031 | 5 | 4 |
+
+A heap merge took about 379 µs for the 64-child case in an earlier trial, motivating the stable sort for wide nodes. With four fully overlapping positions per input the direct merge was slower, from 112 to 142 ns forward and 119 to 200 ns for two children. These results depend on the size and overlap of the streams.
+
+Single release runs without concurrent compilation or tests used sparse optimization, eight threads and each dataset's supplied configuration. The small candidate benchmark gains did not translate into a measured end-to-end speedup. Repeated runs would be needed to estimate the differences reliably.
+
+| Dataset | Before seconds | After seconds | Before peak KiB | After peak KiB |
+| --- | ---: | ---: | ---: | ---: |
+| Ebola/362 | 0.44 | 0.45 | 68,828 | 70,196 |
+| mpox/clade-ii/2000 | 22.40 | 23.65 | 833,364 | 835,160 |
+| Lassa/L/500 | 8.32 | 8.39 | 478,808 | 479,248 |

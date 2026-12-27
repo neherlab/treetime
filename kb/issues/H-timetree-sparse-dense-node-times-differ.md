@@ -10,7 +10,7 @@ Sparse is the default representation, because `fn infer_dense()` always returns 
 
 ## Cause
 
-At `1ae952278` the sparse forward pass shared a non-root posterior when the labels agreed and the posterior exceeded $1 - 10^{-4}$. Dividing this profile by the child message changed the outside message and the branch-length objective. The current forward pass ([packages/treetime/src/partition/marginal/sparse/forward.rs#L152](../../packages/treetime/src/partition/marginal/sparse/forward.rs#L152)) compares full profiles before sharing ([packages/treetime/src/partition/marginal/sparse/message.rs#L272-L276](../../packages/treetime/src/partition/marginal/sparse/message.rs#L272-L276)).
+At `1ae952278` the sparse forward pass shared a non-root posterior when the labels agreed and the posterior exceeded $1 - 10^{-4}$. Dividing this profile by the child message changed the outside message and the branch-length objective. The current forward pass ([packages/treetime/src/partition/marginal/sparse/forward.rs#L137](../../packages/treetime/src/partition/marginal/sparse/forward.rs#L137)) compares full profiles before sharing ([packages/treetime/src/partition/marginal/sparse/message.rs#L274-L278](../../packages/treetime/src/partition/marginal/sparse/message.rs#L274-L278)).
 
 ## Evidence
 
