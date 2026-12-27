@@ -178,7 +178,9 @@ pub(crate) fn compose_edge_edits(
       to,
       insertion,
     } = edit;
-    if from == to || range_contains(unknown, pos) {
+    // An unobserved node can inherit a gap, so `unknown` can overlap its gaps.
+    // Drop only substitutions there. Gap transitions must match the gap ranges.
+    if from == to || (from.is_some() && to.is_some() && range_contains(unknown, pos)) {
       continue;
     }
     let (kind, state) = match (from, to) {

@@ -83,6 +83,36 @@ mod tests {
   }
 
   #[test]
+  fn test_collapsing_a_deletion_keeps_it_above_an_unknown_tip() -> Result<(), Report> {
+    // B is unknown at the first site and inherits the gap of X there.
+    let records = [
+      ("A", "--NACGTAC"),
+      ("B", "N-NACGTAC"),
+      ("C", "--NACGTAC"),
+      ("D", "ANAACGTAC"),
+    ];
+    let mut case = SplitCase::new("((A:0.1,B:0.1)X:0.1,C:0.1,D:0.1)root;", &records)?;
+    let deletion = vec![del(0, 1, "A")];
+    assert_eq!(deletion, alignment_indels(&case.whole, "root", "X")?);
+    for side in case.sides_mut() {
+      let edge = find_edge_key(&side.graph, &side.names, "root", "X").unwrap();
+      let groups = sparse_alignment_groups(side.partitions.sparse_mut())?;
+      collapse_edge(
+        &mut side.graph,
+        side.partitions.sparse_mut(),
+        &groups,
+        edge,
+        &mut side.branch_lengths,
+      )?;
+      side.finish()?;
+    }
+    assert_eq!(deletion, alignment_indels(&case.whole, "root", "A")?);
+    assert_eq!(deletion, alignment_indels(&case.whole, "root", "B")?);
+    assert_eq!(case.whole.snapshot()?, case.split.snapshot()?);
+    Ok(())
+  }
+
+  #[test]
   fn test_reroot_inverts_a_collapsed_substitution_and_deletion() -> Result<(), Report> {
     let records = [("Y1", "-CG"), ("Y2", "-CG"), ("Z", "GCG"), ("W", "ACG"), ("V", "ACT")];
     let mut case = SplitCase::new("(((Y1:0.1,Y2:0.1)Y:0.1,Z:0.1)X:0.1,W:0.1,V:0.1)root;", &records)?;
