@@ -255,7 +255,7 @@ fn deleted_ranges_match_fixed_histories(
   for fits in [&whole, &split] {
     let walk = history::PartitionWalk::new(fits, &schedule, &lengths, &NoopCancel)?;
     for method in [Method::Fresh, Method::Replace] {
-      let scores = walk.score(key("S"), 2, &NoopCancel, true, method)?;
+      let scores = walk.score(key("S"), 2, &NoopCancel, true, method, false)?;
       if reconnect {
         for work in &scores.work {
           assert_eq!(work.deletion_seeds, 0);
@@ -366,7 +366,7 @@ fn partial_overlap_does_not_change_the_next_sibling(#[case] hidden: bool) -> Res
     let walk = history::PartitionWalk::new(fits, &schedule, &lengths, &NoopCancel)?;
     for (radius, method) in [(1, Method::Fresh), (2, Method::Replace), (1, Method::Replace)] {
       let mut pending = reference.clone();
-      for (child, _, budget) in walk.score(keys["S"], radius, &NoopCancel, true, method)?.trials {
+      for (child, _, budget) in walk.score(keys["S"], radius, &NoopCancel, true, method, false)?.trials {
         if let Some(expected) = pending.remove(&child) {
           assert!(
             (budget.split - expected).abs() < 1e-9,

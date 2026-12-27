@@ -4,12 +4,14 @@
 mod deletion_tests;
 mod extension;
 mod history;
+mod locality_tests;
+mod measure;
 use super::super::alignment_indels::compose_edge_edits;
 use super::super::candidate_sites::{Candidate, CandidateSites};
 use super::super::counts::FitchCounts;
 use super::super::edge_profiles::visit_edge_profiles;
 use super::super::layout::{Layout, group_specs};
-use super::super::message::{combine_messages, propagate_inherited};
+use super::super::message::{combine_messages, is_close_profile, propagate_inherited};
 use super::super::path_states::PathStates;
 use super::prune::{Coverage, Prune, Suppression};
 use super::{Placement, Split, Transitions};
@@ -17,7 +19,7 @@ use crate::cancel::Cancel;
 use crate::hacks::fix_branch_length::fix_branch_length;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::storage::sparse::SparseEdgeObs;
-use crate::partition::storage::sparse::{SiteProfile, SparseSeqDistribution};
+use crate::partition::storage::sparse::{FixedProfile, FixedProfiles, SiteProfile, SparseSeqDistribution};
 use crate::partition::storage::var_pos_map::VarPosMap;
 use crate::seq::indel::{InDel, sort_indels};
 use crate::seq::mutation::Sub;
@@ -28,6 +30,7 @@ use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::key_map::EdgeMap;
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule::TreeSchedule;
+use treetime_primitives::AsciiChar;
 use treetime_utils::cast::ToF64Exact;
 use treetime_utils::interval::range::range_contains;
 use treetime_utils::interval::range_difference::range_difference;
@@ -174,12 +177,15 @@ struct Walk<'a> {
   cancel: &'a dyn Cancel,
   verify: bool,
   method: Method,
+  // Fill the locality counters. Off by default: the row census costs
+  // the same order as the products it inspects.
+  measure: bool,
 }
 
 // A fallback reports the method actually used even when its factor
 // count happens to equal that of a successful replacement.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum TrialKind {
+pub(super) enum TrialKind {
   Stay,
   Fresh,
   Masked,
@@ -187,12 +193,264 @@ enum TrialKind {
   Fallback,
 }
 
+// A row is one stored profile: an explicit position, a default of the
+// whole domain, or a default of one partial group. Count rows as they
+// are stored and as the positions they represent. A changed default can
+// cover many positions and still be one row to recompute, so a share of
+// changed rows means nothing without the site weight beside it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Rows {
+  rows: [usize; 3],
+  sites: [usize; 3],
+}
+
+const EXPLICIT: usize = 0;
+const DEFAULT: usize = 1;
+const PARTIAL: usize = 2;
+
+impl Rows {
+  fn count(&mut self, kind: usize, sites: usize) {
+    self.rows[kind] += 1;
+    self.sites[kind] += sites;
+  }
+
+  fn add(&mut self, other: &Self) {
+    for kind in 0..3 {
+      self.rows[kind] += other.rows[kind];
+      self.sites[kind] += other.sites[kind];
+    }
+  }
+
+  pub(super) fn by_kind(&self) -> ([usize; 3], [usize; 3]) {
+    (self.rows, self.sites)
+  }
+
+  pub(super) fn total_rows(&self) -> usize {
+    self.rows.iter().sum()
+  }
+
+  pub(super) fn total_sites(&self) -> usize {
+    self.sites.iter().sum()
+  }
+}
+
+// Compare one recomputed outgoing message with the fitted message it
+// replaces, in the same reference, and sort every row into one of three
+// outcomes. A row with a counterpart of the same identity and the same
+// value is unchanged. A row with no such counterpart, whose positions
+// the other message gives the same profile through a default or a group
+// of its own, is regrouped: the evidence is the same and only its
+// representation moved. Anything else is changed. The comparison uses
+// the folding tolerance, the accuracy at which the representation
+// itself treats two profiles as one row.
+//
+// Both directions are inspected, since a row the fit lacks has to be
+// built and one the product drops has to be removed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Census {
+  pub(super) fitted: Rows,
+  pub(super) computed: Rows,
+  pub(super) changed: Rows,
+  pub(super) regrouped: Rows,
+}
+
+impl Census {
+  pub(super) fn add(&mut self, other: &Self) {
+    self.fitted.add(&other.fitted);
+    self.computed.add(&other.computed);
+    self.changed.add(&other.changed);
+    self.regrouped.add(&other.regrouped);
+  }
+}
+
+enum Outcome {
+  Same,
+  Regrouped,
+  Changed,
+}
+
+// Against the positions of a row, not against its identity: the other
+// message may represent them by a default or by a group of its own.
+fn against(other: Option<&[f64]>, dis: &[f64]) -> Outcome {
+  match other {
+    Some(old) if is_close_profile(old, dis) => Outcome::Regrouped,
+    _ => Outcome::Changed,
+  }
+}
+
+// A profile that stands for no position is not a row: the fit keeps
+// such entries where folding moved every count elsewhere.
+fn live(profiles: &FixedProfiles, state: AsciiChar) -> Option<&FixedProfile> {
+  profiles.get(state).filter(|entry| entry.count > 0)
+}
+
+fn compare(fitted: &SparseSeqDistribution, computed: &SparseSeqDistribution, census: &mut Census, forward: bool) {
+  let (source, other) = if forward {
+    (computed, fitted)
+  } else {
+    (fitted, computed)
+  };
+  let mut sort = |kind: usize, sites: usize, outcome: Outcome| {
+    if forward {
+      census.computed.count(kind, sites);
+    } else {
+      census.fitted.count(kind, sites);
+    }
+    match outcome {
+      Outcome::Same => {},
+      Outcome::Regrouped => census.regrouped.count(kind, sites),
+      Outcome::Changed => census.changed.count(kind, sites),
+    }
+  };
+  for (&pos, row) in source.variable.iter() {
+    let outcome = match other.variable.get(pos) {
+      Some(old) if old.state == row.state && is_close_profile(old.dis, row.dis) => Outcome::Same,
+      _ => against(other.profile_at(pos, row.state), row.dis),
+    };
+    sort(EXPLICIT, 1, outcome);
+  }
+  for entry in source.fixed.iter().filter(|entry| entry.count > 0) {
+    let outcome = match live(&other.fixed, entry.state) {
+      Some(old) if is_close_profile(&old.dis, &entry.dis) => Outcome::Same,
+      Some(_) => Outcome::Changed,
+      // A default has no position of its own to compare at.
+      None => Outcome::Regrouped,
+    };
+    sort(DEFAULT, entry.count, outcome);
+  }
+  for group in source.partial.iter() {
+    let same_ranges = other
+      .partial
+      .iter()
+      .position(|old| old.ranges.as_ref() == group.ranges.as_ref())
+      .map(|index| &other.partial[index]);
+    for entry in group.fixed.iter().filter(|entry| entry.count > 0) {
+      let outcome = match same_ranges.and_then(|old| live(&old.fixed, entry.state)) {
+        Some(old) if is_close_profile(&old.dis, &entry.dis) => Outcome::Same,
+        Some(_) => Outcome::Changed,
+        // A shared row stands for the positions of its group that no
+        // explicit row claims, so compare it against the other
+        // message's shared row there and not against an explicit one.
+        None => match group.ranges.first() {
+          Some(&(lo, _)) => against(
+            other.fixed_at(lo, entry.state).map(|fixed| fixed.dis.as_slice()),
+            &entry.dis,
+          ),
+          None => Outcome::Changed,
+        },
+      };
+      sort(PARTIAL, entry.count, outcome);
+    }
+  }
+}
+
+fn census(fitted: &SparseSeqDistribution, computed: &SparseSeqDistribution) -> Census {
+  let mut census = Census::default();
+  compare(fitted, computed, &mut census, true);
+  compare(fitted, computed, &mut census, false);
+  census
+}
+
+// Everything a locality measurement needs from one prune. The counters
+// below the first four are filled only when the walk measures, since
+// the row census costs the same order as the product it inspects and
+// would distort the timings taken beside it.
 #[derive(Debug, Default)]
-struct Work {
+pub(super) struct Work {
   frames: BTreeMap<TrialKind, usize>,
   trials: BTreeMap<TrialKind, usize>,
   deletion_seeds: usize,
   ancestor_edges: usize,
+  // Edges reached and scored, and the trials they produced by distance.
+  edges: usize,
+  trials_by_distance: BTreeMap<usize, usize>,
+  // Factors entering the outgoing products, the comparison of the two
+  // product methods.
+  factors: usize,
+  // Messages translated into another reference on a downward step.
+  translations: usize,
+  // The row census of every outgoing message against its fitted
+  // counterpart, summed over the walk.
+  rows: Census,
+  // Peak live scratch, in the units the walk allocates it in.
+  peak_frames: usize,
+  peak_path_subs: usize,
+  peak_recovery: usize,
+}
+
+impl Work {
+  pub(super) fn merge(&mut self, other: &Self) {
+    for (kind, count) in &other.frames {
+      *self.frames.entry(*kind).or_default() += count;
+    }
+    for (kind, count) in &other.trials {
+      *self.trials.entry(*kind).or_default() += count;
+    }
+    for (distance, count) in &other.trials_by_distance {
+      *self.trials_by_distance.entry(*distance).or_default() += count;
+    }
+    self.deletion_seeds += other.deletion_seeds;
+    self.ancestor_edges += other.ancestor_edges;
+    self.edges += other.edges;
+    self.factors += other.factors;
+    self.translations += other.translations;
+    self.rows.add(&other.rows);
+    self.peak_frames = self.peak_frames.max(other.peak_frames);
+    self.peak_path_subs = self.peak_path_subs.max(other.peak_path_subs);
+    self.peak_recovery = self.peak_recovery.max(other.peak_recovery);
+  }
+
+  pub(super) fn counters(&self) -> Counters<'_> {
+    Counters(self)
+  }
+}
+
+pub(super) struct Counters<'a>(&'a Work);
+
+impl Counters<'_> {
+  pub(super) fn edges(&self) -> usize {
+    self.0.edges
+  }
+
+  pub(super) fn trials(&self) -> usize {
+    self.0.trials.values().sum()
+  }
+
+  pub(super) fn trials_of(&self, kind: TrialKind) -> usize {
+    self.0.trials.get(&kind).copied().unwrap_or_default()
+  }
+
+  pub(super) fn frames_of(&self, kind: TrialKind) -> usize {
+    self.0.frames.get(&kind).copied().unwrap_or_default()
+  }
+
+  pub(super) fn trials_by_distance(&self) -> &BTreeMap<usize, usize> {
+    &self.0.trials_by_distance
+  }
+
+  pub(super) fn factors(&self) -> usize {
+    self.0.factors
+  }
+
+  pub(super) fn translations(&self) -> usize {
+    self.0.translations
+  }
+
+  pub(super) fn deletion_seeds(&self) -> usize {
+    self.0.deletion_seeds
+  }
+
+  pub(super) fn ancestor_edges(&self) -> usize {
+    self.0.ancestor_edges
+  }
+
+  pub(super) fn rows(&self) -> Census {
+    self.0.rows
+  }
+
+  pub(super) fn scratch(&self) -> (usize, usize, usize) {
+    (self.0.peak_frames, self.0.peak_path_subs, self.0.peak_recovery)
+  }
 }
 
 struct Cut {
@@ -260,6 +518,9 @@ struct Trial {
   budget: Budgets,
   // Factors in the outgoing product, excluding propagation and reindexing.
   factors: usize,
+  // The outgoing message of this step against the fitted one it
+  // replaces. Empty unless the walk measures.
+  rows: Census,
 }
 
 impl Walk<'_> {
@@ -798,6 +1059,15 @@ impl Walk<'_> {
     Ok(score)
   }
 
+  fn census(&self, work: &mut Work, fitted: &SparseSeqDistribution, computed: &SparseSeqDistribution) -> Census {
+    if !self.measure {
+      return Census::default();
+    }
+    let rows = census(fitted, computed);
+    work.rows.add(&rows);
+    rows
+  }
+
   // Score in the target child's reference. On return the path is at
   // the far endpoint, ready to propagate or reverse the step.
   fn step(
@@ -818,8 +1088,11 @@ impl Walk<'_> {
     };
     let (product, factors) = self.outgoing(frame, edge, down)?;
     let kind = frame.kind;
+    let rows;
     let (child, budget, message) = if down {
       let outside = self.reindex(frame.key, node, edge, &product)?;
+      cut.work.translations += 1;
+      rows = self.census(&mut cut.work, self.outside(edge), &outside);
       let ranges = range_difference(self.missing(node), self.missing(frame.key));
       let ranges = range_difference(&ranges, self.counts.missing(cut.detached));
       if !ranges.is_empty() {
@@ -844,6 +1117,7 @@ impl Walk<'_> {
       for item in &mut recovery {
         item.distance = (item.distance - fix_branch_length(self.fit.partition.total_length, t)).max(0.);
       }
+      rows = self.census(&mut cut.work, &self.fit.edges.backward[&edge].msg_to_parent, &product);
       recovery.extend(self.deletion_sources(frame.key, self.missing(frame.key), cut)?);
       let junction = if self.fit.partition.obs_edges[&edge].indels.is_empty() {
         self.gaps(node).to_vec()
@@ -874,6 +1148,7 @@ impl Walk<'_> {
         distance,
         budget,
         factors,
+        rows,
       },
       message,
       recovery,
@@ -911,6 +1186,12 @@ impl Walk<'_> {
         *cut.work.frames.entry(trial.kind).or_default() += 1;
       }
       *cut.work.trials.entry(trial.kind).or_default() += 1;
+      *cut.work.trials_by_distance.entry(distance).or_default() += 1;
+      cut.work.edges += 1;
+      cut.work.factors += trial.factors;
+      cut.work.peak_frames = cut.work.peak_frames.max(distance);
+      cut.work.peak_path_subs = cut.work.peak_path_subs.max(cut.changes.subs.len());
+      cut.work.peak_recovery = cut.work.peak_recovery.max(recovery.len());
       visit(trial)?;
       self.cancel.check()?;
       if distance < radius {
@@ -1006,6 +1287,7 @@ impl Walk<'_> {
         child: fork,
         distance: 0,
         factors: 0,
+        rows: Census::default(),
         budget: self.retained_stay(stem)?,
       })?;
       self.cancel.check()?;
@@ -1068,6 +1350,7 @@ impl Walk<'_> {
       child: below,
       distance: 0,
       factors: 0,
+      rows: Census::default(),
       budget: self.score(
         &mut cut,
         below,
@@ -1165,6 +1448,7 @@ mod tests {
       cancel: &NoopCancel,
       verify: true,
       method: Method::Fresh,
+      measure: false,
     };
     let targets = [
       ("V", v, 0),
@@ -1339,6 +1623,7 @@ mod tests {
         cancel: &NoopCancel,
         verify: true,
         method,
+        measure: false,
       };
       for radius in [0, 1, 2] {
         let mut pending = expected.clone();
@@ -1462,6 +1747,7 @@ mod tests {
         cancel: &NoopCancel,
         verify: true,
         method,
+        measure: false,
       };
       let mut pending = expected.clone();
       walk.visit(key("S"), 2, |trial| {
@@ -1516,6 +1802,7 @@ mod tests {
         counts: fit.counts.as_ref().unwrap(),
         lengths: &lengths,
         cancel: &NoopCancel,
+        measure: false,
         verify: false,
         method,
       };

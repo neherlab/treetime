@@ -82,6 +82,14 @@ impl Member<'_> {
 }
 
 impl Budgets {
+  // The best of the three representations this trial scored.
+  pub(super) fn best(&self) -> f64 {
+    [Some(self.split), self.at_parent, self.at_child]
+      .into_iter()
+      .flatten()
+      .fold(f64::NEG_INFINITY, f64::max)
+  }
+
   fn add(&mut self, other: Self) -> Result<(), Report> {
     self.split += other.split;
     for (sum, value) in [
@@ -112,6 +120,8 @@ pub(super) struct PartitionWalk<'a> {
 pub(super) struct Scores {
   pub(super) trials: Vec<(GraphNodeKey, usize, Budgets)>,
   pub(super) work: Vec<Work>,
+  // Row locality by distance from the stay, summed over partitions.
+  pub(super) rows: BTreeMap<usize, Census>,
 }
 
 impl<'a> PartitionWalk<'a> {
@@ -204,6 +214,7 @@ impl<'a> PartitionWalk<'a> {
     cancel: &dyn Cancel,
     verify: bool,
     method: Method,
+    measure: bool,
   ) -> Result<Scores, Report> {
     let Self {
       counts,
@@ -220,6 +231,7 @@ impl<'a> PartitionWalk<'a> {
       .map(|cut| cut.histories(fits, groups))
       .transpose()?;
     let mut sums: Vec<(GraphNodeKey, usize, Budgets)> = Vec::new();
+    let mut rows: BTreeMap<usize, Census> = BTreeMap::new();
     let mut work = Vec::with_capacity(fits.len());
     let mut first = true;
     for group in groups {
@@ -243,9 +255,11 @@ impl<'a> PartitionWalk<'a> {
           cancel,
           verify,
           method,
+          measure,
         };
         let mut n = 0;
         let measured = walk.visit(detached, radius, |trial| {
+          rows.entry(trial.distance).or_default().add(&trial.rows);
           if first {
             sums.push((trial.child, trial.distance, trial.budget));
           } else {
@@ -264,7 +278,11 @@ impl<'a> PartitionWalk<'a> {
         first = false;
       }
     }
-    Ok(Scores { trials: sums, work })
+    Ok(Scores {
+      trials: sums,
+      work,
+      rows,
+    })
   }
 }
 

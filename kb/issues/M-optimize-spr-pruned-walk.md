@@ -20,12 +20,87 @@ On the binary-cut fixtures both methods matched rebuilt forest budgets within `1
 
 Each partition counts frames with outgoing trials and the trials themselves by method. The stay is excluded. A masked frame uses fresh products without attempting replacement. Gained coverage disables reuse locally wherever the cached factors lack rows. Only a rejected reciprocal counts as fallback. Divide fallbacks by attempted replacements (successful plus rejected) and report masked counts separately. The 96-factor comparison is the best case with no fallback. Rescaling one old input row by `1e-30` exercises the reciprocal guard without changing the row's likelihood ratios. All 32 outgoing trials then fall back together. This synthetic check measures the effect of the guard, not the incidence of tiny entries in fitted trees.
 
-## Not yet measured
+## Stage 4: locality measurements
 
-- Measure deletion searches and ancestor edges crossed per prune, including the cost of copying and composing histories. Different upward steps can search overlapping paths to the root, giving quadratic work on a ladder. Compare with sharing source searches if this cost is substantial.
-- Compare both methods with folding enabled and disabled throughout fitting and traversal. Find cases where replacement changes a score or the winning edge, and check both against full rebuilds.
-- Measure fallback frequency by frame and by trial on real alignments, including naturally small probabilities. Record how often one row prevents replacement for a large set of siblings.
-- Measure row visits, runtime and peak scratch memory across degrees and radii, including propagation, reference changes and reciprocals. Separate filtering and early propagation stops from the exhaustive walk.
+The walk reproduces rebuilds. What was unknown is its cost and its
+reach. The [driver](../../packages/treetime/src/partition/marginal/sparse/placement/walk/measure.rs)
+measures both on real trees and the
+[locality tests](../../packages/treetime/src/partition/marginal/sparse/placement/walk/locality_tests.rs)
+certify the counters it reads. The [first results](../reports/2026-12-27-spr-locality.md)
+cover ebola/362, rsv/a/1000, mpox/clade-ii/2000 and four dengue trees.
+
+### The driver
+
+A test and not a benchmark: the quantity of interest is a distribution
+over prunes with long tails, not the mean of a batch, the fit dominates
+any batch setup, and a bench target cannot link test-only code. It runs
+under `#[ignore]`, takes its dataset, radii, prune budget, seed, method
+and output path from the environment, and writes one JSON line per
+prune, radius and method beside a summary of medians and tails.
+
+One fit serves every cut of a run; that reuse is the read-only claim.
+Each cut is walked twice, once without the counters for the time and
+once with them for the rows, since the row census costs the same order
+as the products it inspects. Cuts are a reproducible sample stratified
+by clade size in octaves, so sums over the tree can be reweighted from
+the sample; a different budget selects a different sample.
+
+### The row census
+
+Every outgoing message is compared with the fitted message it replaces,
+in the same reference, and each row is sorted three ways: unchanged
+when a counterpart of the same identity holds the same value within the
+folding tolerance, **regrouped** when no such counterpart exists but the
+other message gives those positions the same profile through a default
+or a group of its own, and **changed** otherwise. Rows are counted both
+as stored rows and as the positions they represent, since a changed
+default can cover many positions and still be one row to recompute.
+
+The separation is not cosmetic. Cutting an all-unknown clade changes no
+row and regroups many, because the clade owns partial groups in the fit
+that the product has no reason to keep. Three corrections came out of
+testing that case: a profile standing for no position is not a row, a
+shared row must be compared against the other message's shared row and
+not against an explicit one, and geometry that does not match is a
+change in both directions.
+
+### What the measurements settled
+
+- **No full-tree term per prune.** Across dengue trees from 100 to
+  1,954 tips at a fixed radius, per-prune time and visited edges do not
+  grow with the tree. Cost tracks visited edges at a rate flat in the
+  radius.
+- **Row locality is sharp but dataset-dependent.** Essentially every
+  inspected position changes at distance one; beyond distance two the
+  share falls to 0.006 on mpox and 0.002 on ebola, while divergent
+  dengue still changes 0.82 at distance two. The saving is in not
+  recomputing unchanged messages rather than in updating changed rows,
+  so stage five should measure a propagation stop before any
+  incremental row scheme.
+- **Factor replacement never runs on a real fit.** A frame takes fresh
+  products whenever its vertex or any child carries a missing range,
+  which covers 98 to 100 percent of frames on real alignments. The
+  degree threshold cannot be chosen until the gate is widened or the
+  method retired.
+- **Radius two is too small on mpox.** Winners kept moving outwards
+  through radius six, while ebola saturated at three.
+
+### Still to measure
+
+- Allocation volume and peak RSS per prune, which need the temporary
+  jemalloc wrapper rather than the scratch counters.
+- Split alignments and codon partitions, which the driver supports and
+  these runs did not exercise.
+- Synthetic shape controls: ladders, stars and wide polytomies, and the
+  separate doubling of alignment length, variable sites, missing runs
+  and indel payload.
+- Folding disabled, the two 20,000-tip seeds, and the comparison
+  against ordinary optimization, which needs the sweep of stage five.
+- Visit and memory caps. The walk is bounded by radius and
+  cancellation; a first-class cap that reports truncation belongs with
+  the filtering of stage five. Coverage confinement is already checked
+  against a rebuilt remaining tree by the [prune
+  tests](../../packages/treetime/src/partition/marginal/sparse/placement/prune.rs).
 
 ## Coverage after a virtual cut
 
