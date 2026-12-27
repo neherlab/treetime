@@ -6,10 +6,20 @@ Require zero gain for exact reinsertion, agreement with explicit site counts and
 
 ## Progress on 2026-12-27
 
-The [test-only scorer](../../packages/treetime/src/partition/marginal/sparse/placement.rs) handles a covered junction on a connected target edge. Both target messages already use the child's Fitch reference. Making net differences to the detached root explicit lets the joint layout borrow the child's counts. A new run boundary reads only the split interval fragment from the Fitch path. Ordinary count queries still reject unaligned ranges.
+The [test-only scorer](../../packages/treetime/src/partition/marginal/sparse/placement.rs) accepts a resolved junction gap mask. Both target messages already use the child's Fitch reference. Making net differences to the detached root explicit lets the joint layout borrow the child's counts. A new run boundary reads only the split interval fragment from the Fitch path. Ordinary count queries still reject unaligned ranges.
 
 The fixtures rebuild all four targets at three sets of lengths with nonuniform equilibrium frequencies. They cover missing evidence in the detached clade alone, overlapping unknown runs, new evidence at a missing tip or clade, and a deletion below a covered junction. All 60 comparisons check the forest budget and gain over the original split to within `1e-9` log-likelihood units and per-site expansion to within `1e-10`. Only the fixtures expand the endpoint sequences to supply net substitutions. The walk must eventually supply them from edge histories.
 
 For newly covered sites the prototype follows unknown runs to the nearest informative ancestor in the remaining tree. Its posterior already excludes the uninformative branch. Join it to the detached root across the intervening lengths, upper split and pendant. The lower edge integrates to one. If a gap above the junction or an uninformative root ends the search, the independent prior cancels. The fixture supplies reference changes from the informative ancestor at those sites. A future walk must use the pruned tree's masks, lengths and posteriors.
 
-Still open are changes in junction gap state and component priors, direct vertex joins, independent absolute normalization checks, split alignments and Poisson terms. Measure the cost of fragment reads before choosing a cache. A fragment can span much of the alignment.
+At a gapped junction the detached subtree stays independent, so its prior cancels. The old edge splits into two components. For outside row $a$ and child row $b$ the numerator becomes $(\sum_i a_i)(\pi^T b)$ because the outside already includes its prior. A missing child contributes one. At an existing insertion origin the outside row is $\pi$, so a covered junction can connect two insertions under a single prior. The caller must supply the proposed gap mask and keep the endpoint histories fixed.
+
+The optional verification mode replays substitutions at every jointly informative, connected position against the detached Fitch sequence. It checks the child reference on inherited sites and the informative ancestor on recovered sites. Matching sets of residues alone would miss swapped labels. Keep this exhaustive check for small fixtures and walk verification. Junction gaps split partial groups independently of message factors. Changes to the detached label inside a gap have no effect.
+
+Still open are the following scoring tasks.
+
+- Derive and validate the junction mask against composed indel histories.
+- Include suppression of the former parent in the forest budget. Compose both edge histories, account for components that become independent or reconnect, and compare the exact stay with the unsuppressed tree.
+- Check direct vertex joins, independent absolute normalization, split alignments and Poisson terms.
+
+Measure the cost of fragment reads before choosing a cache. A fragment can span much of the alignment.

@@ -2,7 +2,7 @@
 //! pruned walk supplies these inputs, exercise the scorer only in tests.
 use super::candidate_sites::{Candidate, CandidateSites};
 use super::counts::{Counts, FitchCounts};
-use super::layout::{Factor, Layout, group_specs};
+use super::layout::{Factor, Layout, group_specs_with_mask};
 use super::path_states::{NodeSeq, PathStates};
 use crate::alphabet::alphabet::Alphabet;
 use crate::gtr::gtr::GTR;
@@ -47,6 +47,17 @@ impl<'a> Transitions<'a> {
     }
   }
 
+  // A gap at the junction leaves S independent and splits the old edge.
+  // Integrate each remaining side once. The prior is already in a.
+  fn disconnected(&self, outside: &[f64], below: &[f64]) -> Result<f64, Report> {
+    let a = aview1(outside);
+    let b = aview1(below);
+    let original = b.dot(&self.original.dot(&a));
+    let score = a.sum().ln() + self.pi.dot(&b).ln() - original.ln();
+    ensure!(score.is_finite(), "Undefined disconnected placement likelihood ratio");
+    Ok(score)
+  }
+
   // expQt has parental states in columns. The outside row includes
   // the prior. Each input scale occurs once on both sides of the ratio.
   fn row(&self, outside: &[f64], below: &[f64], detached: Option<&[f64]>) -> Result<f64, Report> {
@@ -79,12 +90,43 @@ struct Placement<'a> {
   below: &'a SparseSeqDistribution,
   detached: &'a SparseSeqDistribution,
   detached_missing: &'a [(usize, usize)],
+  // Resolved candidate history. Unknown evidence alone never breaks an edge.
+  junction_gaps: &'a [(usize, usize)],
   // Sorted changes to the detached root from the child, or from the
   // nearest informative ancestor where the child is unknown.
   changes: &'a [Sub],
+  // Opt-in exhaustive reference check for fixtures and future walk verification.
+  verify_against: Option<&'a dyn NodeSeq>,
 }
 
 impl Placement<'_> {
+  // A set of states cannot detect two sites whose labels were swapped.
+  // Replay each change against the actual source used for this domain.
+  fn verify_changes(&self, source: &dyn NodeSeq, ranges: &[(usize, usize)]) -> Result<(), Report> {
+    let Some(detached) = self.verify_against else {
+      return Ok(());
+    };
+    let mut expected = Vec::new();
+    detached.for_each_state(ranges, &mut |pos, state| expected.push((pos, state)));
+    let mut labels = expected.into_iter();
+    let mut mismatch = None;
+    source.for_each_state(ranges, &mut |pos, state| {
+      let change = self
+        .changes
+        .binary_search_by_key(&pos, Sub::pos)
+        .ok()
+        .map(|i| &self.changes[i]);
+      if labels.next() != Some((pos, change.map_or(state, Sub::qry))) || change.is_some_and(|sub| sub.reff() != state) {
+        mismatch.get_or_insert(pos);
+      }
+    });
+    if let Some(pos) = mismatch {
+      eyre::bail!("Incorrect or missing placement change at site {pos}");
+    }
+    ensure!(labels.next().is_none(), "Incomplete source sequence");
+    Ok(())
+  }
+
   fn score(
     &self,
     transitions: &Transitions<'_>,
@@ -92,10 +134,26 @@ impl Placement<'_> {
     schedule: &GraphSchedule<'_>,
     paths: &PathStates<'_>,
   ) -> Result<f64, Report> {
+    let length = tree.partition.length;
+    ensure!(
+      self.junction_gaps.iter().all(|&(lo, hi)| lo < hi && hi <= length)
+        && self.junction_gaps.is_sorted_by(|a, b| a.1 <= b.0),
+      "Invalid placement gap ranges"
+    );
+    ensure!(
+      self.changes.is_sorted_by(|a, b| a.pos() < b.pos()) && self.changes.last().is_none_or(|s| s.pos() < length),
+      "Invalid placement change positions"
+    );
     let missing = self.counts.missing(self.child);
+    if self.verify_against.is_some() {
+      let inherited = range_difference(&[(0, length)], missing);
+      let joint = range_difference(&inherited, self.detached_missing);
+      self.verify_changes(self.sequence, &range_difference(&joint, self.junction_gaps))?;
+    }
     let mut score = 0.;
     if !missing.is_empty() {
       let mut remaining = range_difference(missing, self.detached_missing);
+      remaining = range_difference(&remaining, self.junction_gaps);
       let mut key = self.child;
       let mut distance = 0.;
       while !remaining.is_empty() {
@@ -147,6 +205,7 @@ impl Placement<'_> {
     join: &Array2<f64>,
     pi: &Array1<f64>,
   ) -> Result<f64, Report> {
+    self.verify_changes(sequence, covered)?;
     let messages = [posterior, self.detached];
     let rows = |i: usize| {
       covered.iter().flat_map(move |&(lo, hi)| {
@@ -181,11 +240,9 @@ impl Placement<'_> {
         .ok_or_eyre("Missing detached profile")?;
       score += ratio(a, s)?;
     }
-    // The missing child factor makes even the default rows explicit
-    // groups over precisely the recovered intervals.
-    let inputs = [posterior, self.detached, self.below];
-    let masks = [&[][..], &[][..], covered];
-    let specs = group_specs(&inputs, &masks, &[]).filter(|spec| spec.factors.contains(&(2, Factor::Missing)));
+    let masks = [&[][..]; 2];
+    let specs =
+      group_specs_with_mask(&messages, &masks, &[], covered).filter(|spec| range_contains(covered, spec.ranges[0].0));
     for group in self.counts.placement_groups(key, sequence, specs, &sites) {
       let (spec, counts) = group?;
       let pos = spec.ranges[0].0;
@@ -205,6 +262,8 @@ impl Placement<'_> {
 
   fn inherited(&self, transitions: &Transitions<'_>, missing: &[(usize, usize)]) -> Result<f64, Report> {
     let messages = [self.outside, self.below, self.detached];
+    // A distinct mask keeps gap boundaries even where S is itself missing.
+    // Do not mask either endpoint: the denominator needs both original rows.
     let masks = [&[][..], &[][..], self.detached_missing];
     let rows = |i: usize| {
       messages[i]
@@ -217,11 +276,14 @@ impl Placement<'_> {
       .iter()
       .map(|sub| Candidate::substitution(sub.pos(), sub.reff(), 2, sub.qry()));
     let before = |a: &Candidate, b: &Candidate| a.pos <= b.pos;
-    let events = rows(0)
-      .merge_by(rows(1), before)
-      .merge_by(rows(2).merge_by(changes, before), before);
+    let events = rows(0).merge_by(rows(1), before).merge_by(
+      rows(2)
+        .merge_by(changes, before)
+        .filter(|event| !range_contains(self.junction_gaps, event.pos)),
+      before,
+    );
     let sites = CandidateSites::from_sorted(3, events.filter(|event| !range_contains(missing, event.pos)));
-    let specs = group_specs(&messages, &masks, missing);
+    let specs = group_specs_with_mask(&messages, &masks, missing, self.junction_gaps);
     let groups = self.counts.placement_groups(self.child, self.sequence, specs, &sites);
     let layout = Layout::new(self.alphabet, self.counts.observed(self.child), &sites, groups)?;
     let mut score = 0.;
@@ -231,12 +293,16 @@ impl Placement<'_> {
           .profile_at(pos, refs[i].unwrap_or(state))
           .ok_or_eyre("Missing explicit placement row")
       };
+      if range_contains(self.junction_gaps, pos) {
+        score += transitions.disconnected(profile(0)?, profile(1)?)?;
+        continue;
+      }
       let detached = (!range_contains(self.detached_missing, pos))
         .then(|| profile(2))
         .transpose()?;
       score += transitions.row(profile(0)?, profile(1)?, detached)?;
     }
-    let mut shared = |counts: Counts, tables: [Option<&FixedProfiles>; 3]| -> Result<(), Report> {
+    let mut shared = |counts: Counts, tables: [Option<&FixedProfiles>; 3], gap: bool| -> Result<(), Report> {
       for (state, count) in self.alphabet.canonical().zip(counts).filter(|(_, n)| *n > 0) {
         let profile = |i: usize| {
           tables[i]
@@ -244,23 +310,29 @@ impl Placement<'_> {
             .map(|row| row.dis.as_slice())
             .ok_or_eyre("Missing shared placement row")
         };
-        let detached = tables[2].map(|_| profile(2)).transpose()?;
-        score += count.to_f64_exact() * transitions.row(profile(0)?, profile(1)?, detached)?;
+        let a = profile(0)?;
+        let b = profile(1)?;
+        let ratio = if gap {
+          transitions.disconnected(a, b)?
+        } else {
+          transitions.row(a, b, tables[2].map(|_| profile(2)).transpose()?)?
+        };
+        score += count.to_f64_exact() * ratio;
       }
       Ok(())
     };
     let defaults = layout.visit_groups(|spec, counts| {
       let mut tables = [None; 3];
-      for (i, factor) in spec.factors_of(3).enumerate() {
+      for (i, factor) in spec.factors_of(messages.len()).enumerate() {
         tables[i] = match factor {
           Factor::Default => Some(&messages[i].fixed),
           Factor::Group(group) => Some(&messages[i].partial[group].fixed),
           Factor::Missing => None,
         };
       }
-      shared(counts, tables)
+      shared(counts, tables, range_contains(self.junction_gaps, spec.ranges[0].0))
     })?;
-    shared(defaults, messages.map(|m| Some(&m.fixed)))?;
+    shared(defaults, messages.map(|m| Some(&m.fixed)), false)?;
     Ok(score)
   }
 }
@@ -353,7 +425,9 @@ mod tests {
         below: &r.edges.backward[&edge].msg_to_parent,
         detached,
         detached_missing,
+        junction_gaps: &[],
         changes: &changes,
+        verify_against: Some(&other_paths.node(root)),
       };
       for (upper, lower, pendant) in [(0.04, 0.06, 0.2), (0., 0.1, 0.12), (0.08, 0.09, 0.03)] {
         let transitions = Transitions::new(
@@ -405,6 +479,195 @@ mod tests {
         );
       }
     }
+    Ok(())
+  }
+
+  #[test]
+  fn junction_gap_splits_an_edge_into_independent_components() -> Result<(), Report> {
+    let model = make_nonuniform_gtr()?;
+    let tree = "(A:0.1,B:0.2,C:0.3)R;";
+    let data = ">A\nAACCAA\n>B\nAAGCAA\n>C\nAACTAA\n";
+    let (remaining, r) = run_sparse_marginal_with_newick(tree, data, &model)?;
+    let parsed = nwk_read(tree.as_bytes())?;
+    let schedule = GraphSchedule::new(&parsed.graph)?;
+    let paths = PathStates::new(&r.partition, &schedule)?;
+    let child = find_node_key_by_name(&parsed.graph, &parsed.names, "A").unwrap();
+    let edge = find_edge_key(&parsed.graph, &parsed.names, "R", "A").unwrap();
+    // S is an independent copy of A. Force the junction gap on the
+    // inner four sites, spanning both shared and explicit target rows.
+    let below = &r.edges.backward[&edge].msg_to_parent;
+    let placement = Placement {
+      alphabet: &r.partition.alphabet,
+      counts: r.counts.as_ref().unwrap(),
+      child,
+      sequence: &paths.node(child),
+      outside: &r.edges.forward[&edge].msg_to_child,
+      below,
+      detached: below,
+      detached_missing: &[],
+      junction_gaps: &[(1, 5)],
+      changes: &[],
+      verify_against: Some(&paths.node(child)),
+    };
+    let transitions = Transitions::new(
+      &model,
+      6,
+      Split {
+        original: 0.1,
+        upper: 0.04,
+        lower: 0.06,
+        pendant: 0.2,
+      },
+    );
+    let score = placement.score(&transitions, &r, &schedule, &paths)?;
+    let (flanks, _) = run_sparse_marginal_with_newick(
+      "((A:0.06,S:0.2)J:0.04,B:0.2,C:0.3)R;",
+      ">A\nAA\n>S\nAA\n>B\nAA\n>C\nAA\n",
+      &model,
+    )?;
+    let (middle, _) = run_sparse_marginal_with_newick("(B:0.2,C:0.3)R;", ">B\nAGCA\n>C\nACTA\n", &model)?;
+    // Independent S cancels in the middle. The target A needs its own
+    // prior there. The two flanks consume the independent S prior.
+    let expected = flanks + middle + 2. * model.pi()[1].ln() - remaining;
+    assert!((score - expected).abs() < 1e-9, "{score} vs {expected}");
+    Ok(())
+  }
+
+  #[test]
+  fn junction_gap_crosses_new_coverage_changes_and_detached_missingness() -> Result<(), Report> {
+    let [a, c, t] = (*b"ACT").map(AsciiChar::from_byte_unchecked);
+    let model = make_nonuniform_gtr()?;
+    let tree = "(A:0.1,B:0.2,C:0.3)R;";
+    let data = ">A\nNNNAAAAACC\n>B\nAAAAAAAAAA\n>C\nAAAAAAAAAA\n";
+    let (remaining, r) = run_sparse_marginal_with_newick(tree, data, &model)?;
+    let parsed = nwk_read(tree.as_bytes())?;
+    let schedule = GraphSchedule::new(&parsed.graph)?;
+    let paths = PathStates::new(&r.partition, &schedule)?;
+    let child = find_node_key_by_name(&parsed.graph, &parsed.names, "A").unwrap();
+    let edge = find_edge_key(&parsed.graph, &parsed.names, "R", "A").unwrap();
+    let holder = "(S:0.2,H:0.1)U;";
+    let (_, s) = run_sparse_marginal_with_newick(holder, ">S\nCACTNNAAAC\n>H\nAAAAAAAAAA\n", &model)?;
+    let other = nwk_read(holder.as_bytes())?;
+    let other_paths = PathStates::new(&s.partition, &GraphSchedule::new(&other.graph)?)?;
+    let root = find_node_key_by_name(&other.graph, &other.names, "S").unwrap();
+    let stem = find_edge_key(&other.graph, &other.names, "U", "S").unwrap();
+    let changes = [
+      Sub::new(a, 0_usize, c)?,
+      Sub::new(a, 2_usize, c)?,
+      Sub::new(a, 3_usize, t)?,
+      Sub::new(c, 8_usize, a)?,
+    ];
+    let placement = Placement {
+      alphabet: &r.partition.alphabet,
+      counts: r.counts.as_ref().unwrap(),
+      child,
+      sequence: &paths.node(child),
+      outside: &r.edges.forward[&edge].msg_to_child,
+      below: &r.edges.backward[&edge].msg_to_parent,
+      detached: &s.edges.backward[&stem].msg_to_parent,
+      detached_missing: s.counts.as_ref().unwrap().missing(root),
+      junction_gaps: &[(2, 5)],
+      changes: &changes,
+      verify_against: Some(&other_paths.node(root)),
+    };
+    let transitions = Transitions::new(
+      &model,
+      10,
+      Split {
+        original: 0.1,
+        upper: 0.04,
+        lower: 0.06,
+        pendant: 0.2,
+      },
+    );
+    let score = |p: &Placement<'_>| p.score(&transitions, &r, &schedule, &paths);
+    // Mask both disconnected tips at 2..5 for the rebuild. S cancels
+    // there. Restore A's independent prior at 3 and 4 (2 is unknown).
+    let (joined, _) = run_sparse_marginal_with_newick(
+      "((A:0.06,S:0.2)J:0.04,B:0.2,C:0.3)R;",
+      ">A\nNNNNNAAACC\n>S\nCANNNNAAAC\n>B\nAAAAAAAAAA\n>C\nAAAAAAAAAA\n",
+      &model,
+    )?;
+    let independent = 4. * model.pi()[0].ln() + 2. * model.pi()[1].ln();
+    let expected = joined + 2. * model.pi()[0].ln() - remaining - independent;
+    let actual = score(&placement)?;
+    assert!((actual - expected).abs() < 1e-9, "{actual} vs {expected}");
+    let connected = [changes[0].clone(), changes[3].clone()];
+    let trimmed = Placement {
+      changes: &connected,
+      ..placement
+    };
+    assert!((score(&trimmed)? - actual).abs() < 1e-12);
+    for (partial, pos) in [(&connected[1..], 0), (&connected[..1], 8)] {
+      let err = score(&Placement {
+        changes: partial,
+        ..placement
+      })
+      .unwrap_err();
+      assert!(err.to_string().contains(&format!("site {pos}")));
+    }
+    for invalid in [&[(3, 6), (5, 7)][..], &[(2, 2)], &[(3, 11)], &[(7, 8), (0, 2)]] {
+      let err = score(&Placement {
+        junction_gaps: invalid,
+        ..placement
+      })
+      .unwrap_err();
+      assert!(err.to_string().contains("Invalid placement gap ranges"));
+    }
+    Ok(())
+  }
+
+  #[test]
+  fn joining_two_insertions_removes_one_independent_prior() -> Result<(), Report> {
+    let model = make_nonuniform_gtr()?;
+    let tree = "((A:0.1,B:0.2)X:0.1,C:0.2,D:0.2)R;";
+    let data = ">A\nAAA\n>B\n---\n>C\n---\n>D\n---\n";
+    let (remaining, r) = run_sparse_marginal_with_newick(tree, data, &model)?;
+    let parsed = nwk_read(tree.as_bytes())?;
+    let schedule = GraphSchedule::new(&parsed.graph)?;
+    let paths = PathStates::new(&r.partition, &schedule)?;
+    let child = find_node_key_by_name(&parsed.graph, &parsed.names, "A").unwrap();
+    let edge = find_edge_key(&parsed.graph, &parsed.names, "X", "A").unwrap();
+    assert_eq!(r.edges.backward[&edge].origins, vec![(0, 3)]);
+    let below = &r.edges.backward[&edge].msg_to_parent;
+    let placement = Placement {
+      alphabet: &r.partition.alphabet,
+      counts: r.counts.as_ref().unwrap(),
+      child,
+      sequence: &paths.node(child),
+      outside: &r.edges.forward[&edge].msg_to_child,
+      below,
+      detached: below,
+      detached_missing: &[],
+      junction_gaps: &[],
+      changes: &[],
+      verify_against: Some(&paths.node(child)),
+    };
+    let transitions = Transitions::new(
+      &model,
+      3,
+      Split {
+        original: 0.1,
+        upper: 0.04,
+        lower: 0.06,
+        pendant: 0.2,
+      },
+    );
+    let score = placement.score(&transitions, &r, &schedule, &paths)?;
+    let (rebuilt, _) = run_sparse_marginal_with_newick(
+      "(((A:0.06,S:0.2)J:0.04,B:0.2)X:0.1,C:0.2,D:0.2)R;",
+      &format!("{data}>S\nAAA\n"),
+      &model,
+    )?;
+    let expected = 3. * (model.expQt(0.26)[[0, 0]] / model.pi()[0]).ln();
+    assert!(expected.abs() > 1e-3);
+    assert!((score - expected).abs() < 1e-9);
+    assert!((score + 2. * remaining - rebuilt).abs() < 1e-9);
+    let separate = Placement {
+      junction_gaps: &[(0, 3)],
+      ..placement
+    };
+    assert!(separate.score(&transitions, &r, &schedule, &paths)?.abs() < 1e-9);
     Ok(())
   }
 

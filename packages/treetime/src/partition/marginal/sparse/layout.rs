@@ -145,6 +145,18 @@ pub(super) fn group_specs<'a>(
   missing: &'a [&'a [(usize, usize)]],
   exclude: &'a [(usize, usize)],
 ) -> impl Iterator<Item = GroupSpec> + 'a {
+  group_specs_with_mask(messages, missing, exclude, &[])
+}
+
+/// The extra mask separates spans even if all message factors agree.
+/// Masked defaults become groups too. The mask is never a message index
+/// in the returned factors, and the first position classifies each group.
+pub(super) fn group_specs_with_mask<'a>(
+  messages: &'a [&'a SparseSeqDistribution],
+  missing: &'a [&'a [(usize, usize)]],
+  exclude: &'a [(usize, usize)],
+  mask: &'a [(usize, usize)],
+) -> impl Iterator<Item = GroupSpec> + 'a {
   debug_assert_eq!(messages.len(), missing.len());
   let mut events = Vec::new();
   for (index, (message, ranges)) in izip!(messages, missing).enumerate() {
@@ -154,6 +166,9 @@ pub(super) fn group_specs<'a>(
     {
       events.extend([(start, index), (end, index)]);
     }
+  }
+  for &(start, end) in mask {
+    events.extend([(start, messages.len()), (end, messages.len())]);
   }
   if !events.is_empty() {
     for &(start, end) in exclude {
@@ -178,17 +193,18 @@ pub(super) fn group_specs<'a>(
         }
       }
       let &(end, _) = events.peek()?;
-      if start == end || active.is_empty() || range_contains(exclude, start) {
+      let masked = !mask.is_empty() && range_contains(mask, start);
+      if start == end || (active.is_empty() && !masked) || range_contains(exclude, start) {
         continue;
       }
       let factors = active.iter().map(|(&i, &f)| (i, f)).collect_vec();
-      return Some((factors, (start, end)));
+      return Some(((factors, masked), (start, end)));
     }
   });
   let mut grouped: IndexMap<_, Vec<(usize, usize)>> = IndexMap::new();
-  for (factors, (start, end)) in spans.by_ref() {
-    let cost = factors.len();
-    let ranges = grouped.entry(factors).or_default();
+  for (key, (start, end)) in spans.by_ref() {
+    let cost = key.0.len() + usize::from(key.1);
+    let ranges = grouped.entry(key).or_default();
     if ranges.is_empty() {
       factor_budget = factor_budget.saturating_sub(cost);
     }
@@ -202,12 +218,12 @@ pub(super) fn group_specs<'a>(
   }
   grouped
     .into_iter()
-    .map(|(factors, ranges)| GroupSpec {
+    .map(|((factors, _), ranges)| GroupSpec {
       ranges: ranges.into(),
       factors,
       force_keep: false,
     })
-    .chain(spans.map(|(factors, range)| GroupSpec {
+    .chain(spans.map(|((factors, _), range)| GroupSpec {
       ranges: [range].into(),
       factors,
       force_keep: false,
