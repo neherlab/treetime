@@ -19,7 +19,7 @@ The optional verification mode replays substitutions at every jointly informativ
 Still open are the following scoring tasks.
 
 - Derive and validate the junction mask against composed indel histories.
-- Include suppression of the former parent in the forest budget. Compose both edge histories, account for components that become independent or reconnect, and compare the exact stay with the unsuppressed tree.
+- Extend [binary suppression on covered paths](M-optimize-spr-pruned-walk.md#read-only-reference-walk) to indel histories. The covered binary case already reproduces the unsuppressed tree's score. Repeat that check where suppression disconnects or reconnects residue components.
 - Check direct vertex joins, independent absolute normalization, split alignments and Poisson terms.
 
 Measure the cost of fragment reads before choosing a cache. A fragment can span much of the alignment.

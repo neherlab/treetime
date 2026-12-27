@@ -1,5 +1,6 @@
-//! Fixed-length sequence score relative to the detached forest. Until the
-//! pruned walk supplies these inputs, exercise the scorer only in tests.
+//! Fixed-length sequence score relative to the detached forest.
+//! The read-only walk and its scoring oracle are exercised only in tests.
+mod walk;
 use super::candidate_sites::{Candidate, CandidateSites};
 use super::counts::{Counts, FitchCounts};
 use super::layout::{Factor, Layout, group_specs_with_mask};
@@ -539,16 +540,16 @@ mod tests {
     let model = make_nonuniform_gtr()?;
     let tree = "(A:0.1,B:0.2,C:0.3)R;";
     let data = ">A\nNNNAAAAACC\n>B\nAAAAAAAAAA\n>C\nAAAAAAAAAA\n";
-    let (remaining, r) = run_sparse_marginal_with_newick(tree, data, &model)?;
+    let (remaining, remaining_fit) = run_sparse_marginal_with_newick(tree, data, &model)?;
     let parsed = nwk_read(tree.as_bytes())?;
     let schedule = GraphSchedule::new(&parsed.graph)?;
-    let paths = PathStates::new(&r.partition, &schedule)?;
+    let paths = PathStates::new(&remaining_fit.partition, &schedule)?;
     let child = find_node_key_by_name(&parsed.graph, &parsed.names, "A").unwrap();
     let edge = find_edge_key(&parsed.graph, &parsed.names, "R", "A").unwrap();
     let holder = "(S:0.2,H:0.1)U;";
-    let (_, s) = run_sparse_marginal_with_newick(holder, ">S\nCACTNNAAAC\n>H\nAAAAAAAAAA\n", &model)?;
+    let (_, detached_fit) = run_sparse_marginal_with_newick(holder, ">S\nCACTNNAAAC\n>H\nAAAAAAAAAA\n", &model)?;
     let other = nwk_read(holder.as_bytes())?;
-    let other_paths = PathStates::new(&s.partition, &GraphSchedule::new(&other.graph)?)?;
+    let other_paths = PathStates::new(&detached_fit.partition, &GraphSchedule::new(&other.graph)?)?;
     let root = find_node_key_by_name(&other.graph, &other.names, "S").unwrap();
     let stem = find_edge_key(&other.graph, &other.names, "U", "S").unwrap();
     let changes = [
@@ -558,14 +559,14 @@ mod tests {
       Sub::new(c, 8_usize, a)?,
     ];
     let placement = Placement {
-      alphabet: &r.partition.alphabet,
-      counts: r.counts.as_ref().unwrap(),
+      alphabet: &remaining_fit.partition.alphabet,
+      counts: remaining_fit.counts.as_ref().unwrap(),
       child,
       sequence: &paths.node(child),
-      outside: &r.edges.forward[&edge].msg_to_child,
-      below: &r.edges.backward[&edge].msg_to_parent,
-      detached: &s.edges.backward[&stem].msg_to_parent,
-      detached_missing: s.counts.as_ref().unwrap().missing(root),
+      outside: &remaining_fit.edges.forward[&edge].msg_to_child,
+      below: &remaining_fit.edges.backward[&edge].msg_to_parent,
+      detached: &detached_fit.edges.backward[&stem].msg_to_parent,
+      detached_missing: detached_fit.counts.as_ref().unwrap().missing(root),
       junction_gaps: &[(2, 5)],
       changes: &changes,
       verify_against: Some(&other_paths.node(root)),
@@ -580,7 +581,7 @@ mod tests {
         pendant: 0.2,
       },
     );
-    let score = |p: &Placement<'_>| p.score(&transitions, &r, &schedule, &paths);
+    let score = |p: &Placement<'_>| p.score(&transitions, &remaining_fit, &schedule, &paths);
     // Mask both disconnected tips at 2..5 for the rebuild. S cancels
     // there. Restore A's independent prior at 3 and 4 (2 is unknown).
     let (joined, _) = run_sparse_marginal_with_newick(
