@@ -11,7 +11,6 @@ mod tests {
   use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
   use crate::partition::storage::sparse::SparseSeqDistribution;
   use crate::pretty_assert_ulps_eq;
-  use crate::seq::composition::Composition;
   use crate::seq::mutation::Sub;
   use crate::test_utils::{
     emitted_sequences_by_name, find_node_key_by_name, internal_node_keys, marginal_update_reconstruction,
@@ -157,15 +156,6 @@ mod tests {
     )?;
 
     assert_eq!(expected, actual);
-
-    let recon = sparse_reconstruction(&recon);
-    let sequences = recon.fitch_sequences(&graph)?;
-    for name in expected.keys() {
-      let node_key = find_node_key_by_name(&graph, &names, name).expect("expected internal node must exist");
-      let sequence = &sequences[&node_key];
-      let stored_composition = Composition::with_seq(&**sequence, &recon.partition.alphabet);
-      assert_eq!(stored_composition, recon.partition.obs_nodes[&node_key].composition);
-    }
 
     pretty_assert_ulps_eq!(-56.82091109765779, log_lh, epsilon = 1e-6);
     Ok(())

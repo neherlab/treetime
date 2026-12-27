@@ -5,7 +5,7 @@ mod tests {
   use crate::partition::marginal::reconstruction::SparseReconstruction;
   use crate::partition::marginal::sparse::alignment_indels::sparse_alignment_groups;
   use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
-  use crate::partition::storage::sparse::{SparseEdgeObs, SparseNodeObs};
+  use crate::partition::storage::sparse::SparseEdgeObs;
   use crate::seq::mutation::Sub;
   use crate::test_utils::sparse_topology_partitions;
   use crate::test_utils::{deletion, find_edge_key, find_node_key_by_name, fitch_edge_obs, insertion, sparse_edge_obs};
@@ -33,13 +33,9 @@ mod tests {
     if recon.root_sequence.is_empty() {
       recon.root_sequence = ref_seq;
     }
-    let alphabet = recon.alphabet.clone();
     for node in graph.get_nodes() {
       let key = node.key();
-      recon
-        .obs_nodes
-        .entry(key)
-        .or_insert_with(|| SparseNodeObs::empty(&alphabet));
+      recon.obs_nodes.entry(key).or_default();
     }
   }
 

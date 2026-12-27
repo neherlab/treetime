@@ -1,12 +1,9 @@
 use crate::alphabet::alphabet::Alphabet;
-use crate::partition::history::EdgeEdits;
 use crate::partition::marginal::posterior_states::AmbiguityThreshold;
 use crate::partition::marginal::sample::{Resolve, resolve_profile};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::NodeSeq;
-use crate::partition::storage::sparse::{
-  FixedProfiles, SparseEdgeObs, SparseNodeObs, SparseNodeState, SparseSeqDistribution,
-};
+use crate::partition::storage::sparse::{FixedProfiles, SparseNodeObs, SparseNodeState, SparseSeqDistribution};
 use crate::seq::mutation::Sub;
 use crate::seq::sink::AmbiguousSites;
 use eyre::Report;
@@ -16,16 +13,6 @@ use std::collections::BTreeMap;
 use treetime_primitives::{AsciiChar, Seq};
 use treetime_utils::interval::range::range_contains;
 use treetime_utils::interval::range_difference::range_difference;
-
-pub(crate) fn parsimony_seq(
-  mut seq: Seq,
-  edge_obs: &SparseEdgeObs,
-  node_obs: &SparseNodeObs,
-  alphabet: &Alphabet,
-) -> Seq {
-  EdgeEdits::fitch(edge_obs, alphabet).apply(&mut seq);
-  mark_unknown(seq, node_obs, alphabet)
-}
 
 pub(crate) fn mark_unknown(mut seq: Seq, node_obs: &SparseNodeObs, alphabet: &Alphabet) -> Seq {
   for &(start, end) in &node_obs.ranges.unknown {

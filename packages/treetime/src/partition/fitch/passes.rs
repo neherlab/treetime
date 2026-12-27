@@ -199,13 +199,13 @@ fn fitch_backward_internal_node(alphabet: &Alphabet, length: usize, children: &[
 
   FitchNodeData {
     seq: FitchSeqInfo {
+      composition: Composition::new(alphabet),
       obs: SparseNodeObs {
         ranges,
         fitch: FitchSeqDistribution {
           variable,
           ..Default::default()
         },
-        composition: Composition::new(alphabet),
       },
       sequence,
       variable_indel,
@@ -281,7 +281,7 @@ fn fitch_forward_node(
     (Some(mut edge), Some(parent)) => {
       let parent = &parent.seq;
       let seq = &mut node.seq;
-      seq.obs.composition = parent.obs.composition.clone();
+      seq.composition = parent.composition.clone();
 
       for r in &seq.obs.ranges.non_char {
         seq.sequence[r.0..r.1].clone_from_slice(&parent.sequence[r.0..r.1]);
@@ -292,7 +292,7 @@ fn fitch_forward_node(
         &seq.obs.ranges.gaps,
         &mut seq.obs.fitch.variable,
         &mut seq.obs.fitch.chosen_state,
-        &mut seq.obs.composition,
+        &mut seq.composition,
         parent,
         alphabet,
       )?;
@@ -307,14 +307,13 @@ fn fitch_forward_node(
       );
       seq.obs.ranges.set_gaps(new_gaps);
       for indel in &indels {
-        seq.obs.composition.add_indel(indel);
+        seq.composition.add_indel(indel);
       }
       for r in &seq.obs.ranges.unknown {
         for pos in r.0..r.1 {
-          seq.obs.composition.adjust_count(seq.sequence[pos], -1);
+          seq.composition.adjust_count(seq.sequence[pos], -1);
         }
         seq
-          .obs
           .composition
           .adjust_count(alphabet.unknown(), isize::try_from(r.1 - r.0)?);
       }
@@ -345,7 +344,7 @@ fn fitch_forward_node(
     &mut seq.sequence,
     &seq.obs.ranges.gaps,
     &seq.obs.ranges.unknown,
-    &mut seq.obs.composition,
+    &mut seq.composition,
     alphabet,
     edge.is_none(),
   );

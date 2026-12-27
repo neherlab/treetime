@@ -75,7 +75,9 @@ The [dense and sparse representation decision](../decisions/sequence-representat
 
 Each sparse node has observations (`struct SparseNodeObs`) and a pass state (`struct SparseNodeState`), both in [`packages/treetime/src/partition/storage/sparse.rs`](../../packages/treetime/src/partition/storage/sparse.rs).
 
-The partition owns the parsimony encoding. It stores the root sequence once, edge substitutions and indels, and node observations (composition, ambiguous states, gaps and unknown ranges). A reference nucleotide indexes a profile. Changing the reference and compensating on incident edges preserves the observations and must preserve the likelihood to folding accuracy. Inference reads this encoding without changing it.
+The partition owns the parsimony encoding. It stores the root sequence once, edge substitutions and indels, and node observations (ambiguous states, gaps and unknown ranges). A reference nucleotide indexes a profile. Changing the reference and compensating on incident edges preserves the observations and must preserve the likelihood to folding accuracy. Inference reads this encoding without changing it.
+
+[Fitch model inference](../../packages/treetime/src/partition/fitch/gtr_inference.rs) reads full character counts from each Fitch node. [Conversion to sparse likelihood](../../packages/treetime/src/partition/fitch/partition.rs) drops these counts. Topology edits maintain the history and masks. The next likelihood update validates or rebuilds the canonical count index.
 
 During Fitch construction, `fitch.variable` stores state sets and `fitch.chosen_state` records resolved choices. [Fitch cleanup](../../packages/treetime/src/partition/fitch/passes.rs) clears internal state sets. The marginal passes decide which sites need explicit profiles independently for each message.
 
@@ -89,7 +91,7 @@ The [insertion model](../decisions/ancestral-insertion-origins.md) conditions on
 
 The branch objective, transition counts and effective length use positions covered at both endpoints. Insertions contribute to equilibrium root counts in both the initial Fitch estimate and marginal refinement. They contribute no substitution time on the insertion edge. The indel term remains separate. See the [analytic tests](../../packages/treetime/src/partition/marginal/__tests__/test_insertion_origins.rs).
 
-Non-char (N, gap) differences between parent and child are tracked through `non_char` ranges, not as Fitch substitutions. Applying a child edge's fitch_subs and indels to the parent's composition does not reproduce the child's composition when non-char positions differ. This is by design: Fitch parsimony assigns concrete states at ambiguous positions, and N/gap masking is a separate layer.
+The `non_char` ranges combine gaps and unknowns. [New internal nodes](../../packages/treetime/src/optimize/topology/new_node_obs.rs) inherit parent gaps, add deletions and remove insertions and unknown calls. [Rerooting](../../packages/treetime/src/partition/marginal/sparse/reroot.rs) preserves resolved gaps and recomputes unknown masks from descendant evidence at regrouped nodes. Both operations work directly on intervals. [Replay tests](../../packages/treetime/src/partition/marginal/sparse/__tests__/test_count_cache.rs) compare those masks and the count index with explicit sequences on small trees.
 
 ### Sparse marginal design
 

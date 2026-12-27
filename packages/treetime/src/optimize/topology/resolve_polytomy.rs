@@ -115,13 +115,12 @@ fn try_hoist_reverting_child(
   if degree_out < 2 {
     return Ok(false);
   }
-  let root_and_sibling = bifurcating_root_sibling_edge(graph, parent_edge_key)?;
-  let sibling_edge_key = root_and_sibling.map(|(_, sibling_edge_key)| sibling_edge_key);
+  let sibling_edge_key = bifurcating_root_sibling_edge(graph, parent_edge_key)?;
   let Some(child_edge_key) = best_reverting_child(graph, sparse, node_key, parent_edge_key, sibling_edge_key) else {
     return Ok(false);
   };
-  if let Some((root_key, sibling_edge_key)) = root_and_sibling {
-    slide_bifurcating_root_for_child(sparse, root_key, parent_edge_key, sibling_edge_key, child_edge_key)?;
+  if let Some(sibling_edge_key) = sibling_edge_key {
+    slide_bifurcating_root_for_child(sparse, parent_edge_key, sibling_edge_key, child_edge_key)?;
   }
   hoist_reverting_child(
     graph,
@@ -139,10 +138,7 @@ fn try_hoist_reverting_child(
   Ok(true)
 }
 
-fn bifurcating_root_sibling_edge(
-  graph: &Graph,
-  parent_edge_key: GraphEdgeKey,
-) -> Result<Option<(GraphNodeKey, GraphEdgeKey)>, Report> {
+fn bifurcating_root_sibling_edge(graph: &Graph, parent_edge_key: GraphEdgeKey) -> Result<Option<GraphEdgeKey>, Report> {
   let root_key = graph.get_source_node_key(parent_edge_key)?;
   let root = graph
     .get_node(root_key)
@@ -155,7 +151,7 @@ fn bifurcating_root_sibling_edge(
     .iter()
     .copied()
     .find(|&edge_key| edge_key != parent_edge_key);
-  Ok(sibling_edge_key.map(|sibling_edge_key| (root_key, sibling_edge_key)))
+  Ok(sibling_edge_key)
 }
 
 fn best_reverting_child(

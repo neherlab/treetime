@@ -9,7 +9,6 @@ mod tests {
   use crate::partition::fitch::passes::compress_sequences;
   use crate::partition::marginal::reconstruction::SparseReconstruction;
   use crate::partition::marginal::sparse::reroot::reroot_sparse;
-  use crate::seq::composition::Composition;
   use crate::test_utils::find_node_key_by_name;
   use crate::test_utils::get_common_length;
   use crate::test_utils::leaf_seq_inputs;
@@ -26,7 +25,7 @@ mod tests {
   use treetime_graph::split_fraction::SplitFraction;
   use treetime_io::fasta::fasta_read;
   use treetime_io::nwk::nwk_read;
-  use treetime_primitives::{AlignmentRecord, AsciiChar};
+  use treetime_primitives::AlignmentRecord;
   use treetime_utils::vec_of_owned;
 
   #[test]
@@ -177,15 +176,6 @@ mod tests {
     assert_eq!(vec_of_owned!["11--13: TT -> --"], orig_root_ab_indels);
 
     let root_node = &recon.partition.obs_nodes[&new_root_key];
-    let mut expected_comp = Composition::new(&NUC_ALPHABET);
-    for (c, count) in [(b'-', 4), (b'A', 3), (b'C', 4), (b'G', 2), (b'T', 3)] {
-      expected_comp.adjust_count(AsciiChar::from_byte_unchecked(c), count);
-    }
-    assert_eq!(
-      expected_comp, root_node.composition,
-      "new root node composition should match root_sequence character counts"
-    );
-
     assert_eq!(
       vec![(11, 13), (14, 16)],
       root_node.ranges.gaps,
@@ -206,21 +196,7 @@ mod tests {
       "effective length should exclude union of parent+child non_char positions"
     );
 
-    let child_node = &recon.partition.obs_nodes[&a_key];
-    let child_edge = &recon.partition.obs_edges[&child_side_key];
-
-    let mut derived = root_node.composition.clone();
-    for sub in child_edge.fitch_subs() {
-      derived.add_sub(sub);
-    }
-    for indel in &child_edge.indels {
-      derived.add_indel(indel);
-    }
-    assert_ne!(
-      derived, child_node.composition,
-      "root + subs/indels should NOT equal child composition (non-char positions are not Fitch subs)"
-    );
-
+    assert_eq!(vec![(8, 10)], recon.partition.obs_nodes[&a_key].ranges.unknown);
     Ok(())
   }
 

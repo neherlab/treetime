@@ -59,6 +59,10 @@ impl Composition {
   pub(crate) fn adjust_count(&mut self, nuc: AsciiChar, change: isize) {
     if let Some(slot) = self.slot(nuc) {
       let count = &mut self.counts[slot];
+      debug_assert!(
+        count.checked_add_signed(change).is_some(),
+        "Invalid composition change for {nuc}: {count} + {change}"
+      );
       *count = count.saturating_add_signed(change);
     }
   }

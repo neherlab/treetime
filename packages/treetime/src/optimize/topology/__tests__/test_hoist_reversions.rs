@@ -484,7 +484,6 @@ mod tests {
     let names = nwk_parsed.names.clone();
     let graph = nwk_parsed.graph;
     let branch_lengths = nwk_parsed.branch_lengths;
-    let root_key = find_node_key_by_name(&graph, &names, "root").unwrap();
     let root_v = find_edge_key(&graph, &names, "root", "V").unwrap();
     let root_s = find_edge_key(&graph, &names, "root", "S").unwrap();
     let v_c1 = find_edge_key(&graph, &names, "V", "C1").unwrap();
@@ -500,7 +499,7 @@ mod tests {
     );
     let mut sparse = vec![sparse_topology_partition(partition, node_states)];
 
-    slide_bifurcating_root_for_child(&mut sparse, root_key, root_v, root_s, v_c1)?;
+    slide_bifurcating_root_for_child(&mut sparse, root_v, root_s, v_c1)?;
 
     let p = &sparse[0].partition;
     assert_eq!(p.root_sequence[3], c(b'G'));
@@ -515,7 +514,6 @@ mod tests {
     let mut names = nwk_parsed.names.clone();
     let mut graph = nwk_parsed.graph;
     let branch_lengths = nwk_parsed.branch_lengths;
-    let root_key = find_node_key_by_name(&graph, &names, "root").unwrap();
     let root_v = find_edge_key(&graph, &names, "root", "V").unwrap();
     let root_s = find_edge_key(&graph, &names, "root", "S").unwrap();
     let v_c1 = find_edge_key(&graph, &names, "V", "C1").unwrap();
@@ -532,7 +530,7 @@ mod tests {
     let mut sparse = vec![sparse_topology_partition(partition, node_states)];
 
     let before = helpers::total_subs(&graph, &sparse[0].partition);
-    slide_bifurcating_root_for_child(&mut sparse, root_key, root_v, root_s, v_c1)?;
+    slide_bifurcating_root_for_child(&mut sparse, root_v, root_s, v_c1)?;
     let after_slide = helpers::total_subs(&graph, &sparse[0].partition);
     let mut branch_lengths = branch_lengths;
     let groups = sparse_alignment_groups(&sparse)?;
@@ -635,7 +633,7 @@ mod tests {
       let mut node_states = keymap! {};
       for node in graph.get_nodes() {
         let key = node.key();
-        obs_nodes.insert(key, SparseNodeObs::empty(&alphabet));
+        obs_nodes.insert(key, SparseNodeObs::default());
         node_states.insert(key, SparseNodeState::default());
       }
 

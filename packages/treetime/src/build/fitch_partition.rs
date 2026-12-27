@@ -111,9 +111,9 @@ impl PartitionWalk<'_> {
       self.cancel.check()?;
       let seq = if let Some(query) = leaves.get(key) {
         FitchSeqInfo {
+          composition: Composition::new(self.alphabet),
           obs: SparseNodeObs {
             ranges: ObservationRanges::new(range_difference(query.missing(), query.gaps()), query.gaps().to_vec()),
-            composition: Composition::new(self.alphabet),
             fitch: FitchSeqDistribution {
               variable: self.expand(&self.compressed_node(key)?.obs.fitch.variable),
               ..Default::default()
@@ -131,9 +131,10 @@ impl PartitionWalk<'_> {
           .collect_vec();
         let BackwardRanges { ranges, variable_indel } = backward_ranges(&children, length);
         FitchSeqInfo {
+          composition: Composition::new(self.alphabet),
           obs: SparseNodeObs {
             ranges,
-            ..SparseNodeObs::empty(self.alphabet)
+            ..SparseNodeObs::default()
           },
           sequence: seq![],
           variable_indel,
@@ -216,7 +217,7 @@ impl PartitionWalk<'_> {
     for &(start, end) in &seq.obs.ranges.unknown {
       states[start..end].fill(self.alphabet.unknown());
     }
-    seq.obs.composition = Composition::with_seq(states.as_slice(), self.alphabet);
+    seq.composition = Composition::with_seq(states.as_slice(), self.alphabet);
     seq.sequence = states.clone();
     Ok(())
   }
@@ -261,9 +262,9 @@ impl PartitionWalk<'_> {
       .iter()
       .map(|sub| Sub::new(sub.reff(), self.columns[sub.pos()], sub.qry()))
       .collect::<Result<Vec<_>, Report>>()?;
-    seq.obs.composition = parent.obs.composition.clone();
+    seq.composition = parent.composition.clone();
     for sub in &subs {
-      seq.obs.composition.add_sub(sub);
+      seq.composition.add_sub(sub);
     }
 
     let (indels, gaps) = resolve_indels_forward(
@@ -276,14 +277,13 @@ impl PartitionWalk<'_> {
     );
     seq.obs.ranges.set_gaps(gaps);
     for indel in &indels {
-      seq.obs.composition.add_indel(indel);
+      seq.composition.add_indel(indel);
     }
     for &(start, end) in &seq.obs.ranges.unknown {
       for pos in start..end {
-        seq.obs.composition.adjust_count(states[pos], -1);
+        seq.composition.adjust_count(states[pos], -1);
       }
       seq
-        .obs
         .composition
         .adjust_count(self.alphabet.unknown(), isize::try_from(end - start)?);
     }

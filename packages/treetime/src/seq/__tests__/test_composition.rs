@@ -12,6 +12,13 @@ mod tests {
   use treetime_primitives::{AlphabetLike, Seq};
 
   #[test]
+  #[cfg(debug_assertions)]
+  #[should_panic(expected = "Invalid composition change")]
+  fn test_composition_rejects_missing_residue() {
+    Composition::new(&Alphabet::default()).adjust_count(c(b'A'), -1);
+  }
+
+  #[test]
   fn test_composition_empty_counts_zero_for_every_character_of_the_alphabet() -> Result<(), Report> {
     let alphabet = Alphabet::new(AlphabetName::Nuc)?;
 
@@ -78,9 +85,9 @@ mod tests {
   }
 
   #[test]
-  fn test_composition_add_insertion_keeps_the_gap_count_at_zero() -> Result<(), Report> {
+  fn test_composition_add_insertion_consumes_the_gap_count() -> Result<(), Report> {
     let alphabet = Alphabet::new(AlphabetName::Nuc)?;
-    let mut actual = Composition::with_seq(Seq::try_from_str("AAAGCTTACGGGGTCAAGTCC")?, &alphabet);
+    let mut actual = Composition::with_seq(Seq::try_from_str("AAA---GCTTACGGGGTCAAGTCC")?, &alphabet);
 
     actual.add_indel(&insertion((3, 6), Seq::try_from_str("ATC")?));
 

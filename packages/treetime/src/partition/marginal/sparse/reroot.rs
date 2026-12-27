@@ -5,9 +5,7 @@ use crate::partition::marginal::sparse::alignment_indels::{
   assembled_edge_indels, merge_edge_pair, sparse_alignment_groups, store_edge_indels,
 };
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
-use crate::partition::marginal::sparse::sequences::fitch_sequence;
 use crate::partition::storage::sparse::{SparseEdgeObs, SparseNodeObs, SparseNodeState};
-use crate::seq::composition::Composition;
 use crate::{make_internal_error, make_internal_report};
 use eyre::Report;
 use itertools::Itertools;
@@ -121,15 +119,10 @@ fn refresh_internal_obs(
     if unknown == partition.obs_nodes[&key].ranges.unknown {
       continue;
     }
-    let mut sequence = (*fitch_sequence(partition, schedule, key)?).clone();
-    for &(start, end) in &unknown {
-      sequence[start..end].fill(partition.alphabet.unknown());
-    }
     let obs = partition
       .obs_nodes
       .get_mut(key)
       .ok_or_else(|| make_internal_report!("Node {key} has no sequence observation after rerooting"))?;
-    obs.composition = Composition::with_seq(&sequence, &partition.alphabet);
     obs.ranges.set_unknown(unknown);
   }
   Ok(())

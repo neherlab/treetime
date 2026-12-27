@@ -473,7 +473,7 @@ mod tests {
       let mut node_states = btreemap! {};
       for node in graph.get_nodes() {
         let key = node.key();
-        obs_nodes.insert(key, SparseNodeObs::empty(&alphabet));
+        obs_nodes.insert(key, SparseNodeObs::default());
         node_states.insert(key, SparseNodeState::default());
       }
 

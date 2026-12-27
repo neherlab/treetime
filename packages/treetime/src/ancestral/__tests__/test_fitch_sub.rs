@@ -359,9 +359,8 @@ mod tests {
     let mut sequence = Seq::try_from_str("~CGT").unwrap();
     let mut variable = btreemap! { 0_usize => stateset! {b'A', b'G'} };
     let mut chosen_state = BTreeMap::new();
-    let mut composition = Composition::new(&NUC_ALPHABET);
-
     let parent = make_seq_info("ACGT");
+    let mut composition = parent.composition.clone();
 
     let subs = resolve_nonroot_substitutions_forward(
       &mut sequence,
@@ -384,9 +383,8 @@ mod tests {
     let mut sequence = Seq::try_from_str("~CGT").unwrap();
     let mut variable = btreemap! { 0_usize => stateset! {b'C', b'G'} };
     let mut chosen_state = BTreeMap::new();
-    let mut composition = Composition::new(&NUC_ALPHABET);
-
     let parent = make_seq_info("ACGT");
+    let mut composition = parent.composition.clone();
 
     let subs = resolve_nonroot_substitutions_forward(
       &mut sequence,
@@ -409,9 +407,8 @@ mod tests {
     let mut sequence = Seq::try_from_str("GCGT").unwrap();
     let mut variable = BTreeMap::new();
     let mut chosen_state = BTreeMap::new();
-    let mut composition = Composition::new(&NUC_ALPHABET);
-
     let mut parent = make_seq_info("ACGT");
+    let mut composition = parent.composition.clone();
     parent.obs.fitch.variable.insert(0, stateset! {b'A', b'G'});
 
     let subs = resolve_nonroot_substitutions_forward(
@@ -434,9 +431,8 @@ mod tests {
     let mut sequence = Seq::try_from_str("GCGA").unwrap();
     let mut variable = btreemap! { 3_usize => stateset! {b'A'} };
     let mut chosen_state = BTreeMap::new();
-    let mut composition = Composition::new(&NUC_ALPHABET);
-
     let mut parent = make_seq_info("ACGT");
+    let mut composition = parent.composition.clone();
     parent.obs.fitch.variable.insert(0, stateset! {b'A', b'G'});
 
     let subs = resolve_nonroot_substitutions_forward(

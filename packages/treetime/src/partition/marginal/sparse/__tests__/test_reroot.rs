@@ -122,6 +122,7 @@ mod tests {
       &NoopProgress,
     )?;
     let rerooted = reroot_sparse(vec![reconstruction], &parsed.graph, &changes)?.remove(0);
+    rerooted.check_fitch_counts(&parsed.graph)?;
     let lengths = branch_lengths_or_zero(&parsed.branch_lengths);
     let (_, actual) = rerooted.marginal_update(&parsed.graph, &lengths, &NoopCancel)?;
     pretty_assert_abs_diff_eq!(expected, actual.value(), epsilon = 1e-12);
@@ -179,6 +180,8 @@ mod tests {
           ..RerootResult::unchanged(to)
         };
         let rerooted = reroot_sparse(vec![carried], &graph, &changes)?.remove(0);
+        assert!(rerooted.counts.is_none());
+        rerooted.check_fitch_counts(&graph)?;
         let (updated, actual) = rerooted.marginal_update(&graph, &lengths, &NoopCancel)?;
         let (fresh_lh, fresh) = rebuild(&graph)?;
         pretty_assert_abs_diff_eq!(expected, actual.value(), epsilon = 1e-9);

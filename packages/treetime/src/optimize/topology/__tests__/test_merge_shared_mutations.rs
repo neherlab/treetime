@@ -322,7 +322,7 @@ pub(crate) mod tests {
     let mut p2_node_states = btreemap! {};
     for node in graph.get_nodes() {
       let key = node.key();
-      p2_obs_nodes.insert(key, SparseNodeObs::empty(&p2_alphabet));
+      p2_obs_nodes.insert(key, SparseNodeObs::default());
       p2_node_states.insert(key, SparseNodeState::default());
     }
 
@@ -704,7 +704,7 @@ pub(crate) mod tests {
       let mut node_states = btreemap! {};
       for node in graph.get_nodes() {
         let key = node.key();
-        obs_nodes.insert(key, SparseNodeObs::empty(&alphabet));
+        obs_nodes.insert(key, SparseNodeObs::default());
         node_states.insert(key, SparseNodeState::default());
       }
 

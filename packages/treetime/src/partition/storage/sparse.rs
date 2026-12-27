@@ -22,22 +22,13 @@ const AMBIGUOUS: u8 = 1;
 const UNKNOWN: u8 = 2;
 const GAP: u8 = 4;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SparseNodeObs {
   pub(crate) ranges: ObservationRanges,
-  pub(crate) composition: Composition,
   pub(crate) fitch: FitchSeqDistribution,
 }
 
 impl SparseNodeObs {
-  pub(crate) fn empty(alphabet: &Alphabet) -> Self {
-    Self {
-      ranges: ObservationRanges::default(),
-      composition: Composition::new(alphabet),
-      fitch: FitchSeqDistribution::default(),
-    }
-  }
-
   pub fn new(seq: &Seq, alphabet: &Alphabet) -> Self {
     observe_seq(seq, alphabet)
   }
@@ -331,6 +322,7 @@ impl FitchNodeData {
   pub fn new(seq: Seq, alphabet: &Alphabet) -> Self {
     Self {
       seq: FitchSeqInfo {
+        composition: Composition::with_seq(&seq, alphabet),
         obs: SparseNodeObs::new(&seq, alphabet),
         sequence: seq,
         variable_indel: BTreeSet::new(),
@@ -341,6 +333,8 @@ impl FitchNodeData {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FitchSeqInfo {
+  /// Full alphabet counts for Fitch model inference. Dropped at marginal conversion.
+  pub(crate) composition: Composition,
   pub(crate) obs: SparseNodeObs,
   pub(crate) sequence: Seq,
   pub(crate) variable_indel: BTreeSet<(usize, usize)>,
@@ -373,7 +367,6 @@ fn observe_seq(seq: &Seq, alphabet: &Alphabet) -> SparseNodeObs {
   let gaps = gaps.finish(seq.len());
   SparseNodeObs {
     ranges: ObservationRanges::new(unknown, gaps),
-    composition: Composition::with_seq(seq, alphabet),
     fitch: FitchSeqDistribution {
       variable: variable.into_iter().collect(),
       ..Default::default()

@@ -17,7 +17,7 @@ The [analytic tests](../../packages/treetime/src/partition/marginal/__tests__/te
 
 Two release builds ran `optimize` with the supplied `optimize.yaml` files, sparse representation and eight threads. The first already used independent insertions. The second removed the edge copy of the child mask and the temporary list for counting explicit sites in origins. The model JSON, node data, Newick and NEXUS files matched byte for byte between builds on Ebola/362, mpox/clade-ii/2000 and Lassa/L/500. Concurrent builds and tests preclude a speed comparison. Neither run used the old outside carry.
 
-The remaining [cost of validating the count cache](../issues/N-sparse-count-cache-validation-cost.md) is worth measuring before adding a new invalidation mechanism.
+The [cache scaling measurements](../reports/2026-12-27-sparse-cache-scaling.md) support retaining exact validation on reuse.
 
 ## Problem before the port
 

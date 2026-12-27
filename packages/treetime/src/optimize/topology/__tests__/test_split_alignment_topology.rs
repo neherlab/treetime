@@ -374,10 +374,11 @@ mod tests {
     use crate::optimize::gather::gather_edge_indel_counts;
     use crate::partition::assembly::AlignmentGroup;
     use crate::partition::create::Representation;
+    use crate::partition::history::EdgeEdits;
     use crate::partition::marginal::reconstruction::SparseReconstruction;
     use crate::partition::marginal::sparse::alignment_indels::{assembled_edge_indels, sparse_alignment_groups};
     use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
-    use crate::partition::marginal::sparse::reconstruct::parsimony_seq;
+    use crate::partition::marginal::sparse::reconstruct::mark_unknown;
     use crate::partition::set::PartitionSet;
     use crate::partition::storage::sparse::SparseNodeObs;
     use crate::seq::alignment::SequenceSource;
@@ -605,7 +606,11 @@ mod tests {
 
       pub(super) fn finish(&mut self) -> Result<(), Report> {
         self.graph.build()?;
-        self.apply(|graph, partitions| Ok(partitions.reconcile_node_states(graph)))
+        self.apply(|graph, partitions| Ok(partitions.reconcile_node_states(graph)))?;
+        for part in self.sparse_ref() {
+          part.check_fitch_counts(&self.graph)?;
+        }
+        Ok(())
       }
 
       fn sparse(&mut self) -> &mut [SparseReconstruction] {
@@ -666,12 +671,11 @@ mod tests {
       for &key in schedule.preorder() {
         let sequence = match schedule.parents(key) {
           [] => partition.root_sequence.clone(),
-          [(parent_key, edge_key)] => parsimony_seq(
-            sequences[parent_key].clone(),
-            &partition.obs_edges[edge_key],
-            &partition.obs_nodes[&key],
-            &partition.alphabet,
-          ),
+          [(parent_key, edge_key)] => {
+            let mut child = sequences[parent_key].clone();
+            EdgeEdits::fitch(&partition.obs_edges[edge_key], &partition.alphabet).apply(&mut child);
+            mark_unknown(child, &partition.obs_nodes[&key], &partition.alphabet)
+          },
           _ => panic!("the case is a tree"),
         };
         sequences.insert(key, sequence);

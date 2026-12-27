@@ -163,14 +163,6 @@ pub(crate) fn fitch_node_sequences(
     .map(|key| {
       cancel.check()?;
       let sequence = fitch_sequence(partition, schedule, key)?;
-      let obs = &partition.obs_nodes[&key];
-      let marked =
-        crate::partition::marginal::sparse::reconstruct::mark_unknown((*sequence).clone(), obs, &partition.alphabet);
-      debug_assert_eq!(
-        obs.composition,
-        crate::seq::composition::Composition::with_seq(&marked, &partition.alphabet),
-        "composition of {key}"
-      );
       Ok((key, sequence))
     })
     .collect()

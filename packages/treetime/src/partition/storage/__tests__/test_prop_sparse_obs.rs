@@ -18,7 +18,7 @@ mod tests {
 
       prop_assert_eq!(&obs, &fitch.obs);
       let expected = helpers::separate_scans(&seq, &alphabet);
-      let actual_obs = (obs.ranges.unknown, obs.ranges.gaps, obs.ranges.non_char, obs.composition, obs.fitch.variable);
+      let actual_obs = (obs.ranges.unknown, obs.ranges.gaps, obs.ranges.non_char, fitch.composition, obs.fitch.variable);
       prop_assert_eq!(&expected, &actual_obs);
       prop_assert_eq!(&seq, &fitch.sequence);
     }

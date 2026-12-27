@@ -452,6 +452,8 @@ mod tests {
     ];
     let child = tree.edited(root, &[], &super::checked_indels(&events, &[(0, 2)], &[(4, 6)], 6)?)?;
     let expected = tree.build(&Seq::try_from_str("CAGT--")?, 0, 6, &[1, 2, 4, 5]);
+    let error = tree.add(child, 2, 3, &mut tree.empty_counts()).unwrap_err();
+    assert!(error.to_string().contains("splits the interval"));
     for (start, end) in [(0, 1), (1, 2), (2, 4), (4, 5), (5, 6)] {
       let mut actual = tree.empty_counts();
       let mut reference = tree.empty_counts();

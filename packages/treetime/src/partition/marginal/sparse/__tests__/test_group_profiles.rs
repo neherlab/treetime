@@ -251,6 +251,56 @@ mod tests {
   }
 
   #[test]
+  fn changed_history_matches_a_fresh_update() -> Result<(), Report> {
+    let tree = "(A:0.1,B:0.2,C:0.3)R;";
+    let parsed = nwk_read(tree.as_bytes())?;
+    let graph = &parsed.graph;
+    let schedule = GraphSchedule::new(graph)?;
+    let lengths = branch_lengths_or_zero(&parsed.branch_lengths);
+    let gtr = make_nonuniform_gtr()?;
+    let build = |a: &str, other: &str| {
+      run_sparse_marginal_with_newick(tree, &format!(">A\n{a}\n>B\n{other}\n>C\n{other}\n"), &gtr)
+    };
+    let (_, original) = build("ACNTA", "ACGTA")?;
+    let cache = original.counts.unwrap();
+    for (a, other) in [
+      ("GCNTA", "GCGTA"), // root only
+      ("TCNTA", "ACGTA"), // substitution only
+      ("ANNTA", "ACGTA"), // unknown endpoint
+      ("AC-TA", "ACGTA"), // same missing interval, now a deletion
+    ] {
+      let (expected, fresh) = build(a, other)?;
+      let mut edited = fresh.clone();
+      edited.counts = Some(Arc::clone(&cache));
+      let (actual, lh) = edited.marginal_update(graph, &lengths, &NoopCancel)?;
+      assert!(!Arc::ptr_eq(&cache, actual.counts.as_ref().unwrap()), "{a}");
+      assert_eq!(expected, lh.value());
+      actual.check_fitch_counts(graph)?;
+      assert_eq!(
+        helpers::edge_pairs(graph, &fresh, 0)?,
+        helpers::edge_pairs(graph, &actual, 0)?
+      );
+      let sequences = crate::test_utils::profile_node_sequences(&fresh.partition, &schedule, &fresh.node_states)?;
+      for (key, seq) in &sequences {
+        assert_eq!(
+          History::Marginal(&fresh).sequence(&schedule, key, true)?,
+          History::Marginal(&actual).sequence(&schedule, key, true)?
+        );
+        let left = fresh.posterior(&schedule, key);
+        let right = actual.posterior(&schedule, key);
+        for (pos, &state) in seq.iter().enumerate() {
+          assert_eq!(
+            left.profile_at(pos, state),
+            right.profile_at(pos, state),
+            "{a} at {key}:{pos}"
+          );
+        }
+      }
+    }
+    Ok(())
+  }
+
+  #[test]
   fn test_length_mismatch_is_rejected_before_count_reuse() -> Result<(), Report> {
     let tree = "(A:0.1,B:0.1)R;";
     let parsed = nwk_read(tree.as_bytes())?;
@@ -292,7 +342,6 @@ mod tests {
     let parsed = nwk_read(tree.as_bytes())?;
     let graph = &parsed.graph;
     let (expected, mut sparse) = run_sparse_marginal_with_newick(tree, data, &make_nonuniform_gtr()?)?;
-    let root = graph.get_edges().next().unwrap().source();
     let schedule = GraphSchedule::new(graph)?;
     let history = History::Marginal(&sparse);
     let calls = schedule
@@ -307,13 +356,6 @@ mod tests {
     let c = Seq::try_from_str("C")?[0];
     let original_counts = sparse.counts.clone();
     sparse.partition.root_sequence[0] = c;
-    sparse
-      .partition
-      .obs_nodes
-      .get_mut(root)
-      .unwrap()
-      .composition
-      .add_sub(&Sub::new(a, 0_usize, c)?);
     for edge in sparse.partition.obs_edges.values_mut() {
       edge.set_fitch_subs(vec![Sub::new(c, 0_usize, a)?]);
     }
@@ -443,9 +485,15 @@ mod tests {
       let mut expected = EdgePairs::new();
       let mut actual = EdgePairs::new();
       for (source, fitch) in [from_alignment, from_samples].into_iter().enumerate() {
+        let stored = fitch
+          .nodes
+          .iter()
+          .map(|(key, node)| (key, node.seq.composition.clone()))
+          .collect::<treetime_graph::key_map::NodeMap<_>>();
         let (partition, node_states) = fitch.into_marginal_sparse(&tree.graph)?;
         let (sparse, _) = SparseReconstruction::seeded(partition, make_nonuniform_gtr()?, node_states)
           .marginal_update(&tree.graph, &lengths, &NoopCancel)?;
+        assert_eq!(stored, sparse.check_fitch_counts(&tree.graph)?, "builder {source}");
         let (expanded, visited) = edge_pairs(&tree.graph, &sparse, source)?;
         expected.extend(expanded);
         actual.extend(visited);

@@ -166,7 +166,7 @@ mod tests {
         let mut obs_nodes = keymap! {};
         let mut node_states = keymap! {};
         for node in graph.get_nodes() {
-          obs_nodes.insert(node.key(), SparseNodeObs::empty(&alphabet));
+          obs_nodes.insert(node.key(), SparseNodeObs::default());
           node_states.insert(node.key(), SparseNodeState::default());
         }
         let mut obs_edges = unchanged_edges(&graph);

@@ -3,7 +3,7 @@ pub(super) mod tests {
   use crate::alphabet::alphabet::Alphabet;
   use crate::partition::marginal::reconstruction::SparseReconstruction;
   use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
-  use crate::partition::storage::sparse::{SparseEdgeObs, SparseNodeObs};
+  use crate::partition::storage::sparse::SparseEdgeObs;
   use crate::prune::prune::prune_nodes;
   use crate::seq::mutation::Sub;
   use crate::test_utils::node_keys_named;
@@ -545,17 +545,13 @@ pub(super) mod tests {
     }
 
     pub(crate) fn populate_test_nodes(partition: &mut PartitionMarginalSparse, graph: &Graph) {
-      let alphabet = partition.alphabet.clone();
       let ref_seq: treetime_primitives::Seq = std::iter::repeat_with(|| c(b'A')).take(partition.length).collect();
       if partition.root_sequence.is_empty() {
         partition.root_sequence = ref_seq;
       }
       for node in graph.get_nodes() {
         let key = node.key();
-        partition
-          .obs_nodes
-          .entry(key)
-          .or_insert_with(|| SparseNodeObs::empty(&alphabet));
+        partition.obs_nodes.entry(key).or_default();
       }
     }
 

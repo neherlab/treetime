@@ -22,7 +22,7 @@ The numerical routines evaluate the supplied rows, returning a normalized profil
 
 ## 2. Count once, before folding
 
-Use canonical counts in alphabet order from [FitchCounts](../../packages/treetime/src/partition/marginal/sparse/counts.rs). The full Fitch composition remains available to consumers that need gap or ambiguity slots. For each canonical residue $c$,
+Use canonical counts in alphabet order from [FitchCounts](../../packages/treetime/src/partition/marginal/sparse/counts.rs). The full composition is retained through Fitch model inference and dropped at marginal conversion. For each canonical residue $c$,
 
 $$
 D_c = C_c - E_c - \sum_g P_{g,c}.
@@ -54,7 +54,7 @@ Compare the [current event sort](../../packages/treetime/src/partition/marginal/
 
 ## Scope and acceptance
 
-Keep the persistent count index, [cache ownership](../issues/N-sparse-count-cache-validation-cost.md), insertion model, reconstruction and sampling rules, branch objective and native parsimony unchanged. No scientific change is intended.
+Keep the persistent count index, [cache ownership](../reports/2026-12-27-sparse-cache-scaling.md), insertion model, reconstruction and sampling rules, branch objective and native parsimony unchanged. No scientific change is intended.
 
 For each step compare likelihoods, posteriors, edge pairs, transition counts, dwell times and reconstructed calls with the current implementation. Use per-site expansion and dense comparisons on small trees, including overlapping missing runs, unknowns, gaps, ambiguities, repeated origins, rerooting and polytomies. Check folding separately with the worked example above. Repeat the [three release comparisons](../reports/2026-12-26-sparse-local-indel-counts.md#reference-runs) and investigate any output difference. Measure time and peak memory in isolated runs before claiming a performance gain.
 

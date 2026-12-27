@@ -20,7 +20,6 @@ pub(super) mod tests {
   use crate::partition::marginal::reconstruction::{DenseReconstruction, SparseReconstruction};
   use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
   use crate::partition::set::PartitionSet;
-  use crate::partition::storage::sparse::SparseNodeObs;
   use crate::progress::NoopProgress;
   use crate::seq::mutation::Sub;
   use crate::test_utils::leaf_seq_inputs;
@@ -711,14 +710,9 @@ pub(super) mod tests {
       if recon.partition.root_sequence.is_empty() {
         recon.partition.root_sequence = ref_seq;
       }
-      let alphabet = recon.partition.alphabet.clone();
       for node in graph.get_nodes() {
         let key = node.key();
-        recon
-          .partition
-          .obs_nodes
-          .entry(key)
-          .or_insert_with(|| SparseNodeObs::empty(&alphabet));
+        recon.partition.obs_nodes.entry(key).or_default();
         recon.node_states.entry(key).or_default();
       }
     }

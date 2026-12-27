@@ -39,7 +39,7 @@ pub(crate) fn get_mutation_counts_fitch(
   let schedule = GraphSchedule::new(graph)?;
   let mut root_state = Array1::<f64>::zeros(alphabet.n_canonical());
   for root_key in partition.inheritance.roots(&schedule) {
-    let root_composition = &partition.nodes[&root_key].seq.obs.composition;
+    let root_composition = &partition.nodes[&root_key].seq.composition;
     for (count, nuc) in root_state.iter_mut().zip(alphabet.canonical()) {
       *count += root_composition.get(nuc).unwrap_or(0).to_f64_exact();
     }
@@ -57,7 +57,7 @@ pub(crate) fn get_mutation_counts_fitch(
     }
     let branch_length = branch_lengths[&edge_key];
 
-    let node_composition = &partition.nodes[&target_key].seq.obs.composition;
+    let node_composition = &partition.nodes[&target_key].seq.composition;
     let obs = partition.edges.get(edge_key);
     let mut inserted = AsciiTable::<usize>::default();
     for indel in obs

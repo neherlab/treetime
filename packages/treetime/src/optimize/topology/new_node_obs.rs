@@ -1,17 +1,13 @@
 use crate::partition::marginal::reconstruction::SparseReconstruction;
-use crate::partition::marginal::sparse::reconstruct::parsimony_seq;
-use crate::partition::marginal::sparse::sequences::fitch_sequence;
 use crate::partition::storage::observation_ranges::ObservationRanges;
 use crate::partition::storage::sparse::SparseNodeObs;
-use crate::seq::composition::Composition;
-use crate::seq::find_char_ranges::find_letter_ranges;
 use crate::seq::indel::compute_node_ranges;
 use eyre::Report;
 use itertools::{Itertools, izip};
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::node::GraphNodeKey;
-use treetime_graph::schedule::GraphSchedule;
+use treetime_utils::interval::range_difference::range_difference;
 
 pub(crate) fn insert_new_node_obs(
   graph: &Graph,
@@ -37,26 +33,28 @@ fn new_node_obs(
   child_keys: &[GraphNodeKey],
 ) -> Result<SparseNodeObs, Report> {
   let partition = &reconstruction.partition;
-  let alphabet = &partition.alphabet;
   let children = child_keys.iter().map(|key| &partition.obs_nodes[key]).collect_vec();
   let child_non_chars = children.iter().map(|child| &child.ranges.non_char).collect_vec();
   let child_gaps = children.iter().map(|child| &child.ranges.gaps).collect_vec();
   let unknown = compute_node_ranges(&child_non_chars, &child_gaps).unknown;
 
-  let mut obs = SparseNodeObs::empty(alphabet);
-  obs.ranges = ObservationRanges::new(unknown, vec![]);
-  let parent_sequence = fitch_sequence(
-    partition,
-    &GraphSchedule::new(graph)?,
-    graph.get_source_node_key(edge_key)?,
-  )?;
-  let sequence = parsimony_seq(
-    (*parent_sequence).clone(),
-    &partition.obs_edges[&edge_key],
-    &obs,
-    alphabet,
-  );
-  obs.ranges.set_gaps(find_letter_ranges(&sequence, alphabet.gap()));
-  obs.composition = Composition::with_seq(&sequence, alphabet);
-  Ok(obs)
+  // Apply the edge history to the parent's gap runs. Unknown calls mask
+  // the inherited history just as they do in a materialized sequence.
+  let parent = graph.get_source_node_key(edge_key)?;
+  let mut gaps = partition.obs_nodes[&parent].ranges.gaps.clone();
+  let mut filled = unknown.clone();
+  for event in &partition.obs_edges[&edge_key].indels {
+    if event.is_deletion() {
+      gaps.push(event.range);
+    } else {
+      filled.push(event.range);
+    }
+  }
+  gaps.sort_unstable();
+  filled.sort_unstable();
+  let gaps = range_difference(&gaps, &filled);
+  Ok(SparseNodeObs {
+    ranges: ObservationRanges::new(unknown, gaps),
+    ..Default::default()
+  })
 }
