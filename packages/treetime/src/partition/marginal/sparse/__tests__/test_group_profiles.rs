@@ -62,6 +62,30 @@ mod tests {
   }
 
   #[test]
+  fn propagation_preserves_only_wholly_independent_groups() {
+    use crate::partition::marginal::sparse::message::propagate_inherited;
+    let state = NUC_ALPHABET.unknown();
+    let mut group = PartialGroup {
+      ranges: [(1, 3), (5, 8)].into(),
+      ..PartialGroup::default()
+    };
+    group.fixed.insert(state, 5, [0.25, 0.75].into_iter().collect());
+    let message = SparseSeqDistribution {
+      partial: std::iter::once(group).collect(),
+      ..SparseSeqDistribution::default()
+    };
+    assert_eq!(
+      message.partial.spans(2, 7).collect_vec(),
+      vec![(2, 3, Some(0)), (3, 5, None), (5, 7, Some(0))]
+    );
+    let swap = ndarray::array![[0.0, 1.0], [1.0, 0.0]];
+    for (end, expected) in [(7, [0.75, 0.25]), (8, [0.25, 0.75])] {
+      let propagated = propagate_inherited(&swap, &message, &[(1, 3), (5, end)]);
+      assert_eq!(expected, propagated.partial[0].fixed[state].dis.as_slice());
+    }
+  }
+
+  #[test]
   fn test_folding_uses_the_retained_group_profile() -> Result<(), Report> {
     let alphabet = &*NUC_ALPHABET;
     let sequence = Seq::try_from_str("AAA")?;

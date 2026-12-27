@@ -1,4 +1,5 @@
 use crate::branch_lengths::branch_lengths_or_zero;
+use crate::gtr::gtr::GTR;
 use crate::partition::marginal::shared::update::TransitionCounts;
 use crate::partition::marginal::sparse::edge_profiles::visit_edge_profiles;
 use crate::partition::optimize::contribution::OptimizationContribution;
@@ -125,20 +126,27 @@ fn internal_insertion_combines_prior_with_descendant_evidence() -> Result<(), Re
   Ok(())
 }
 
-#[test]
-fn repeated_insertions_below_a_gapped_root_have_separate_priors() -> Result<(), Report> {
+pub(in crate::partition::marginal) fn repeated_insertion_cases(
+  gtr: &GTR,
+) -> Result<(&'static str, [(String, f64); 2]), Report> {
   let tree = "((A:0.2,B:0.3)AB:0.15,(C:0.1,D:0.25)CD:0.2,E:0.4)root;";
-  let gtr = make_nonuniform_gtr()?;
   let data = ">A\nT-T\n>B\nTAT\n>C\nT-T\n>D\nTGT\n>E\nT-T\n";
   let masked = data.replace('-', "N");
   let flanks = ">A\nTT\n>B\nTT\n>C\nTT\n>D\nTT\n>E\nTT\n";
-  let (flank_lh, _) = run_dense_marginal_with_newick(tree, flanks, &gtr)?;
+  let (flank_lh, _) = run_dense_marginal_with_newick(tree, flanks, gtr)?;
   let expected = flank_lh + (gtr.pi()[0] * gtr.pi()[2]).ln();
   let connected = flank_lh + (gtr.pi()[0] * gtr.expQt(0.3 + 0.15 + 0.2 + 0.25)[[2, 0]]).ln();
   assert!((connected - expected).abs() > 1e-3);
-  for (alignment, likelihood) in [(data, expected), (masked.as_str(), connected)] {
-    let (dense, _) = run_dense_marginal_with_newick(tree, alignment, &gtr)?;
-    let (sparse, _) = run_sparse_marginal_with_newick(tree, alignment, &gtr)?;
+  Ok((tree, [(data.to_owned(), expected), (masked, connected)]))
+}
+
+#[test]
+fn repeated_insertions_below_a_gapped_root_have_separate_priors() -> Result<(), Report> {
+  let gtr = make_nonuniform_gtr()?;
+  let (tree, cases) = repeated_insertion_cases(&gtr)?;
+  for (alignment, likelihood) in cases {
+    let (dense, _) = run_dense_marginal_with_newick(tree, &alignment, &gtr)?;
+    let (sparse, _) = run_sparse_marginal_with_newick(tree, &alignment, &gtr)?;
     pretty_assert_abs_diff_eq!(likelihood, dense, epsilon = 1e-12);
     pretty_assert_abs_diff_eq!(likelihood, sparse, epsilon = 1e-12);
   }

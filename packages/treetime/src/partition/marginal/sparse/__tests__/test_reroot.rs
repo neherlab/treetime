@@ -130,19 +130,40 @@ mod tests {
 
   #[test]
   fn test_sparse_reroot_every_internal_node_and_back() -> Result<(), Report> {
+    let tree = "((A:0.1,B:0.2,C:0.15)X:0.07,(D:0.12,(E:0.1,F:0.2)Z:0.1)Y:0.1,G:0.11)R;";
+    let alignment =
+      ">A\nAA--RNACN\n>B\nAC--ANATN\n>C\nATNNGNACN\n>D\nAYGGANTCN\n>E\nAGGGN--CN\n>F\nAGGAN--CN\n>G\nAAGATTACN\n";
+    check_internal_reroots(tree, alignment, &make_nonuniform_gtr()?, None)
+  }
+
+  #[test]
+  fn repeated_insertion_priors_survive_rerooting() -> Result<(), Report> {
+    use crate::partition::marginal::__tests__::test_insertion_origins::repeated_insertion_cases;
+    let model = make_nonuniform_gtr()?;
+    let (tree, cases) = repeated_insertion_cases(&model)?;
+    for (alignment, expected) in cases {
+      check_internal_reroots(tree, &alignment, &model, Some(expected))?;
+    }
+    Ok(())
+  }
+
+  fn check_internal_reroots(
+    tree: &str,
+    alignment: &str,
+    model: &crate::gtr::gtr::GTR,
+    analytic: Option<f64>,
+  ) -> Result<(), Report> {
     use crate::test_utils::{nuc_records, run_sparse_marginal};
     use treetime_graph::reroot::apply_reroot_topology;
-    let tree = "((A:0.1,B:0.2,C:0.15)X:0.07,(D:0.12,(E:0.1,F:0.2)Z:0.1)Y:0.1,G:0.11)R;";
-    let records = nuc_records(
-      ">A\nAA--RNACN\n>B\nAC--ANATN\n>C\nATNNGNACN\n>D\nAYGGANTCN\n>E\nAGGGN--CN\n>F\nAGGAN--CN\n>G\nAAGATTACN\n",
-    )?;
+    let records = nuc_records(alignment)?;
     let parsed = nwk_read(tree.as_bytes())?;
     let lengths = branch_lengths_or_zero(&parsed.branch_lengths);
-    let model = make_nonuniform_gtr()?;
     let rebuild = |graph: &treetime_graph::graph::Graph| {
       run_sparse_marginal(graph, &parsed.branch_lengths, &parsed.names, &records, model.clone())
     };
-    let (expected, initial) = rebuild(&parsed.graph)?;
+    let (initial_lh, initial) = rebuild(&parsed.graph)?;
+    let expected = analytic.unwrap_or(initial_lh);
+    pretty_assert_abs_diff_eq!(expected, initial_lh, epsilon = 1e-9);
     let root = parsed.graph.get_exactly_one_root()?.key();
     helpers::check_edges(&parsed.graph, &initial, &lengths, expected)?;
     for node in parsed.graph.get_nodes() {
