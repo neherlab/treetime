@@ -4198,12 +4198,14 @@ export type TimetreeConfig = {
   date_column?: string;
   /**
    * Format used to parse string sampling dates (numeric, ISO, and uncertain dates parse regardless)
+   *
+   * The format is tried before the built-in formats, also for dates with unknown digits written as X: with %m/%d/%Y, 07/XX/2024 is a date in July 2024.
    */
   date_format?: string;
   /**
    * Give samples with an invalid date, such as 2021-02-29, no date instead of stopping
    *
-   * A date is invalid when its day or month lies outside the calendar (2021-02-29, 2024-13), when a range ends before it begins (2024-01-03/2024-01-01, [2006:2004]), or when a numeric range lacks a finite bound ([2004:], [2004:inf]). Without this flag the run stops and names each such sample and cell; with it, the run names them in a warning.
+   * A date is invalid when its day or month lies outside the calendar (2021-02-29, 2024-13), when a range ends before it begins (2024-01-03/2024-01-01, [2006:2004]), when other text than a range separator stands between two dates (2024-01-01 until 2024-01-03), or when a numeric range lacks a finite bound ([2004:], [2004:inf]). Without this flag the run stops and names each such sample and cell; with it, the run names them in a warning.
    */
   allow_invalid_dates?: boolean;
   /**
@@ -4800,12 +4802,14 @@ export type ClockConfig = {
   date_column?: string;
   /**
    * Format used to parse string sampling dates (numeric, ISO, and uncertain dates parse regardless)
+   *
+   * The format is tried before the built-in formats, also for dates with unknown digits written as X: with %m/%d/%Y, 07/XX/2024 is a date in July 2024.
    */
   date_format?: string;
   /**
    * Give samples with an invalid date, such as 2021-02-29, no date instead of stopping
    *
-   * A date is invalid when its day or month lies outside the calendar (2021-02-29, 2024-13), when a range ends before it begins (2024-01-03/2024-01-01, [2006:2004]), or when a numeric range lacks a finite bound ([2004:], [2004:inf]). Without this flag the run stops and names each such sample and cell; with it, the run names them in a warning.
+   * A date is invalid when its day or month lies outside the calendar (2021-02-29, 2024-13), when a range ends before it begins (2024-01-03/2024-01-01, [2006:2004]), when other text than a range separator stands between two dates (2024-01-01 until 2024-01-03), or when a numeric range lacks a finite bound ([2004:], [2004:inf]). Without this flag the run stops and names each such sample and cell; with it, the run names them in a warning.
    */
   allow_invalid_dates?: boolean;
   /**

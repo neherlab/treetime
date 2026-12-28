@@ -163,10 +163,12 @@ treetime timetree --config timetree.yaml -O results
 * `--date-column <COLUMN>` — Label of the column to be used as sampling date (auto-detected when omitted)
 * `--date-format <FORMAT>` — Format used to parse string sampling dates (numeric, ISO, and uncertain dates parse regardless)
 
+   The format is tried before the built-in formats, also for dates with unknown digits written as X: with %m/%d/%Y, 07/XX/2024 is a date in July 2024.
+
   Default value: `%Y-%m-%d`
 * `--allow-invalid-dates` — Give samples with an invalid date, such as 2021-02-29, no date instead of stopping
 
-   A date is invalid when its day or month lies outside the calendar (2021-02-29, 2024-13), when a range ends before it begins (2024-01-03/2024-01-01, [2006:2004]), or when a numeric range lacks a finite bound ([2004:], [2004:inf]). Without this flag the run stops and names each such sample and cell; with it, the run names them in a warning.
+   A date is invalid when its day or month lies outside the calendar (2021-02-29, 2024-13), when a range ends before it begins (2024-01-03/2024-01-01, [2006:2004]), when other text than a range separator stands between two dates (2024-01-01 until 2024-01-03), or when a numeric range lacks a finite bound ([2004:], [2004:inf]). Without this flag the run stops and names each such sample and cell; with it, the run names them in a warning.
 * `--sequence-length <N>` — Length of the sequences, used to calculate the expected variation of the branch lengths
 
    Required without `--alignment`, and applies only then: with an alignment, the run takes the length from the alignment.
@@ -859,10 +861,12 @@ treetime clock -t tree.nwk -m metadata.tsv --keep-root --output-rtt rtt.tsv
 * `--date-column <COLUMN>` — Label of the column to be used as sampling date (auto-detected when omitted)
 * `--date-format <FORMAT>` — Format used to parse string sampling dates (numeric, ISO, and uncertain dates parse regardless)
 
+   The format is tried before the built-in formats, also for dates with unknown digits written as X: with %m/%d/%Y, 07/XX/2024 is a date in July 2024.
+
   Default value: `%Y-%m-%d`
 * `--allow-invalid-dates` — Give samples with an invalid date, such as 2021-02-29, no date instead of stopping
 
-   A date is invalid when its day or month lies outside the calendar (2021-02-29, 2024-13), when a range ends before it begins (2024-01-03/2024-01-01, [2006:2004]), or when a numeric range lacks a finite bound ([2004:], [2004:inf]). Without this flag the run stops and names each such sample and cell; with it, the run names them in a warning.
+   A date is invalid when its day or month lies outside the calendar (2021-02-29, 2024-13), when a range ends before it begins (2024-01-03/2024-01-01, [2006:2004]), when other text than a range separator stands between two dates (2024-01-01 until 2024-01-03), or when a numeric range lacks a finite bound ([2004:], [2004:inf]). Without this flag the run stops and names each such sample and cell; with it, the run names them in a warning.
 * `--clock-filter <CLOCK_FILTER>` — Ignore tips that do not follow a loose clock: the number of interquartile ranges from the root-to-tip regression beyond which a tip is an outlier.
 
    0 switches the filter off.

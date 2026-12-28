@@ -71,8 +71,9 @@ pub struct MetadataIdArgs {
 /// Sampling-date column and parsing options shared by the time-aware commands.
 ///
 /// `--date-column` overrides auto-detection of the column holding sampling dates; when omitted, the
-/// leftmost column whose name contains `date` (case-insensitive) is used. `--date-format` controls
-/// parsing of string dates; numeric, ISO, and uncertain dates parse regardless.
+/// leftmost column whose name contains `date` (case-insensitive) is used. `--date-format` is tried
+/// before the built-in formats, also for dates with unknown digits written as X; numeric, ISO, and
+/// uncertain dates parse regardless.
 #[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize)]
 #[deser(skip_serializing_optionals)]
 #[schemars(transform = skip_serializing_optionals)]
@@ -86,13 +87,15 @@ pub struct DateColumnArgs {
   pub date_column: Option<String>,
 
   /// Format used to parse string sampling dates (numeric, ISO, and uncertain dates parse regardless)
+  ///
+  /// The format is tried before the built-in formats, also for dates with unknown digits written as X: with %m/%d/%Y, 07/XX/2024 is a date in July 2024.
   #[default(DEFAULT_DATE_FORMAT.to_owned())]
   #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_name = "FORMAT", default_value = DEFAULT_DATE_FORMAT, help_heading = "Input data"))]
   pub date_format: String,
 
   /// Give samples with an invalid date, such as 2021-02-29, no date instead of stopping
   ///
-  /// A date is invalid when its day or month lies outside the calendar (2021-02-29, 2024-13), when a range ends before it begins (2024-01-03/2024-01-01, [2006:2004]), or when a numeric range lacks a finite bound ([2004:], [2004:inf]). Without this flag the run stops and names each such sample and cell; with it, the run names them in a warning.
+  /// A date is invalid when its day or month lies outside the calendar (2021-02-29, 2024-13), when a range ends before it begins (2024-01-03/2024-01-01, [2006:2004]), when other text than a range separator stands between two dates (2024-01-01 until 2024-01-03), or when a numeric range lacks a finite bound ([2004:], [2004:inf]). Without this flag the run stops and names each such sample and cell; with it, the run names them in a warning.
   #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, help_heading = "Input data"))]
   pub allow_invalid_dates: bool,
 }
