@@ -1,6 +1,3 @@
-[app_backend]
-"unchecked_construction:packages/app-backend/src/__tests__/test_datasets.rs" = 2
-
 [app_commands]
 "unchecked_construction:packages/app-commands/src/rtt_chart/__tests__/test_data.rs" = 1
 

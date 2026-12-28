@@ -103,11 +103,11 @@ dylint_over_baseline := dylint_target_dir / "mordant/over-baseline.txt"
 
 # Library crates whose public API is an external boundary, skipped by both
 # unused-public-code checks (hawk and pub-unused-report): the shared utility and
-# file-format libraries publish a complete API for reuse, and the
-# `#[wasm_bindgen]` surface of the WebAssembly back end is consumed by
-# JavaScript. The test-infrastructure crates serve only
-# test targets, which neither check counts as users.
-public_api_crates := "treetime_utils util_newick util_phyloxml util_augur_node_data_json util_usher_mat app_wasm treetime_validation treetime_analytical treetime_simulation"
+# file-format libraries publish a complete API for reuse. The test-infrastructure
+# crates serve only test targets, which neither check counts as users. The web
+# code of app-wasm is checked from its module binary, a root of
+# .config/hawk.toml, whose `#[wasm_bindgen]` exports are excluded there.
+public_api_crates := "treetime_utils util_newick util_phyloxml util_augur_node_data_json util_usher_mat treetime_validation treetime_analytical treetime_simulation"
 
 # Cargo with the seven-day minimum publish age of new dependency releases. The
 # setting is unstable in the pinned Rust (stable from 1.100), so the dependency

@@ -3,7 +3,7 @@
 # the offline bans, licenses, and sources checks.
 
 # Dependency checks cover the targets the project builds: the CLI cross-compilation matrix in
-# `dev/cross/all`, which includes the Node addon targets. Crates used only on other platforms
+# `dev/cross/all`. Crates used only on other platforms
 # (UEFI, Redox, WebAssembly, MSVC, 32-bit Windows) are outside the shipped graph.
 [graph]
 targets = [
@@ -56,16 +56,11 @@ deny = [
 skip = [
   { crate = "bit-set:<0.9", reason = "intervallum 1.4.4, proptest, and fancy-regex require bit-set 0.8; every gcollections release that intervallum accepts requires another version (1.5: 0.5, 1.6: 0.9)" },
   { crate = "bit-vec:<0.10", reason = "bit-set 0.8 (intervallum 1.4.4, proptest, fancy-regex) requires bit-vec 0.8 and bit-set 0.9 (gcollections 1.6) requires 0.9; noodles-csi 0.62, required by noodles-gff 0.63, requires 0.10" },
-  { crate = "block-buffer:<0.12", reason = "headers 0.4 requires sha1 0.10 and its digest 0.10 stack; sha2 0.11 requires digest 0.11" },
-  { crate = "cpufeatures:<0.3", reason = "headers 0.4 requires sha1 0.10 and its digest 0.10 stack; sha2 0.11 requires digest 0.11" },
-  { crate = "crypto-common:<0.2", reason = "headers 0.4 requires sha1 0.10 and its digest 0.10 stack; sha2 0.11 requires digest 0.11" },
-  { crate = "digest:<0.11", reason = "headers 0.4 requires sha1 0.10 and its digest 0.10 stack; sha2 0.11 requires digest 0.11" },
   { crate = "getrandom:<0.4", reason = "rand 0.8 requires getrandom 0.2; every jsonschema release requires getrandom 0.3 through ahash; rand 0.10 requires getrandom 0.4" },
   { crate = "rand:<0.10", reason = "cauchy, num-complex, ndarray-linalg 0.18, and ndarray-stats 0.7 require rand 0.8; proptest requires rand 0.9; TreeTime uses rand 0.10" },
   { crate = "rand_core:<0.10", reason = "rand 0.8 requires rand_core 0.6; argmin 0.11 (through rand_xoshiro 0.7) and proptest require rand_core 0.9; rand 0.10 requires rand_core 0.10" },
   { crate = "roxmltree:<0.21", reason = "krilla-svg 0.8.1 requires fontdb 0.23 with its default features, whose fontconfig parser (fontconfig-parser 0.5.8) requires roxmltree 0.20; usvg 0.47 requires 0.21" },
   { crate = "syn:<3", reason = "most proc-macro crates, including serde_derive at the pinned serde version, require syn 2; saphyr 0.0.12 requires thiserror 2.0.20, whose derive requires syn 3" },
-  { crate = "tower-http:<0.7", reason = "reqwest 0.13.4 requires tower-http 0.6; axum and the server use 0.7" },
   { crate = "unicode-width:<0.2", reason = "miette 7.6 requires unicode-width 0.1; comfy-table, console, indicatif, and textwrap require 0.2" },
   { crate = "windows-sys:<0.61", reason = "textplots 0.8.7 requires drawille 0.3, which requires colored 2, which requires windows-sys 0.59" },
 ]

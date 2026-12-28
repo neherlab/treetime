@@ -226,7 +226,6 @@ passthrough_env() {
       TREETIME_BUILD_MODE | TREETIME_VERSION_SUFFIX | \
       TREETIME_WEB_PORT | TREETIME_WEB_SERVE_PORT | TREETIME_DOCS_PORT | TREETIME_DOCS_SERVE_PORT | \
       TREETIME_PORT_SLOT | \
-      TREETIME_PROFILE_DIR | TREETIME_RUNS_DIR | TREETIME_LOGS_DIR | TREETIME_EXAMPLES_DIR | \
       CARGO_PROFILE_* | CARGO_TERM_* | CARGO_BUILD_JOBS | CARGO_INCREMENTAL | NEXTEST_* | PROPTEST_* | \
       RUST_LOG | RUST_LOG_STYLE | RUST_BACKTRACE | RUST_LIB_BACKTRACE | RUST_SPANTRACE | RAYON_NUM_THREADS | \
       OPENBLAS_NUM_THREADS | OPENBLAS_CORETYPE | OPENBLAS_VERBOSE | DEV_KACHE | KACHE_LOG | KACHE_MAX_SIZE | *_COMPRESSION | \
@@ -267,15 +266,6 @@ jupyter)
       ;;
     esac
   done <<<"${cache_env}"
-  # App folders given as absolute paths lie outside the checkout and need their
-  # own mount; relative paths resolve inside the mounted checkout.
-  for app_dir in \
-    "${TREETIME_PROFILE_DIR:-}" "${TREETIME_RUNS_DIR:-}" "${TREETIME_LOGS_DIR:-}" "${TREETIME_EXAMPLES_DIR:-}"; do
-    if [[ "${app_dir}" == /* ]]; then
-      mkdir -p "${app_dir}"
-      run_flags+=(--volume="${app_dir}:${app_dir}")
-    fi
-  done
   ;;
 esac
 

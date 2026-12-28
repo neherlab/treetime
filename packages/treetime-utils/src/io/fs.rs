@@ -2,7 +2,7 @@ use crate::io::file::read_file_with;
 use crate::make_report;
 use eyre::{Report, WrapErr};
 use std::ffi::OsStr;
-use std::io::{ErrorKind, Read};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::{env, fs};
 
@@ -45,13 +45,4 @@ pub fn read_file_to_string(filepath: impl AsRef<Path>) -> Result<String, Report>
     reader.read_to_string(&mut data).wrap_err("When reading UTF-8 text")?;
     Ok(data)
   })
-}
-
-pub fn read_file_to_string_if_exists(filepath: impl AsRef<Path>) -> Result<Option<String>, Report> {
-  let filepath = filepath.as_ref();
-  match fs::read_to_string(filepath) {
-    Ok(data) => Ok(Some(data)),
-    Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-    Err(error) => Err(Report::new(error)).wrap_err_with(|| format!("When reading file '{}'", filepath.display())),
-  }
 }

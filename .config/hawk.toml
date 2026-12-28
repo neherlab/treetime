@@ -21,11 +21,12 @@ package = "app-cli"
 bin = "treetime"
 reason = "the shipped treetime CLI is the primary product entry point"
 
-# Shipped HTTP server binary; second reachability root.
+# Shipped WebAssembly module of the web app; second reachability root. Its
+# `#[wasm_bindgen]` exports are the entry points that JavaScript calls.
 [[production]]
-package = "app-server"
-bin = "treetime-server"
-reason = "the shipped treetime-server binary is a product entry point"
+package = "app-wasm"
+bin = "app-wasm"
+reason = "the WebAssembly module that the web app ships is a product entry point"
 
 # Record intentional exceptions here, one table per item, e.g.:
 #
@@ -37,6 +38,6 @@ reason = "the shipped treetime-server binary is a product entry point"
 # reason = "part of the stable library API consumed by an external crate"
 
 [[exclude]]
-crate = "app_server"
-module = "contract"
-reason = "OpenAPI schema declarations consumed by the generated TypeScript client, not by Rust code"
+crate = "app_wasm"
+module = "module"
+reason = "the #[wasm_bindgen] exports of the WebAssembly module, which JavaScript calls and no Rust code"

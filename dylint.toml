@@ -115,7 +115,7 @@ check_tests = false
 
 # no_comments: the project keeps no comments, except doc
 # comments that a configured render source carries into user-facing output (CLI
-# help, JSON schema, OpenAPI, TypeScript typings). Each render source lists the
+# help, JSON schema, TypeScript typings). Each render source lists the
 # derives and attributes that place an item on its surface, which doc comments
 # it renders ("item", "fields", "variants"), and the attributes that drop a
 # field or variant from that surface. A doc comment is kept when at least one
