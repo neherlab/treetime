@@ -37,7 +37,7 @@
 - [x] Snap to the nearer endpoint for least-squares and min-dev (split fraction below $10^{-5}$ or above $1 - 10^{-5}$, as v0); the other methods place the root exactly (`enum Placement`)
 - [x] Edge split (create new node at split point)
 - [x] Invert every edge on path to new root
-- [x] Edge merge (remove trivial nodes, remove old root when it becomes trivial)
+- [x] Edge merge (remove trivial nodes, remove an undated old root when it becomes trivial; a dated old root stays)
 
 ## Clock Filtering
 

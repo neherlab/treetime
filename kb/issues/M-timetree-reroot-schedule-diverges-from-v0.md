@@ -22,7 +22,7 @@ The table assumes ML branch lengths, an active clock filter and at least one ref
 
 ## Impact
 
-The root position and the branch lengths entering the first time inference can differ from v0, which changes every downstream estimate. With `--keep-root`, v1's first clock model is fitted on the raw input branch lengths and is reused by the clock filter and the first time inference.
+The root position and the branch lengths entering the first time inference can differ from v0, which changes every downstream estimate. With `--keep-root`, both v0 and v1 keep the input root and fit the clock again after the branch-length pre-step and after the clock filter.
 
 > [!IMPORTANT]
 > **Decision required.** Rows 1, 7 and 9 differ from v0 without an approved decision: v1 fits a clock and reroots on the raw input branch lengths before any optimization (row 1), reroots again after the post-step with the outliers excluded (row 7), and omits the v0 reroot, ancestral reconstruction and time tree that end the v0 pre-loop (row 9). The options for each row: restore the v0 step, or record the v1 step as an intentional change in `kb/decisions/`. Evidence: the v0 lines cited in the table, and the v1 order in `fn estimate_initial_clock()` and `fn run_pre_loop()`.

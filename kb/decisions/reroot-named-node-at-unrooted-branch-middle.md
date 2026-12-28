@@ -18,12 +18,12 @@ Let $M$ be the named node and $R$ its parent:
   - $b > a$: on the edge `R -> S` at the split $x = (b-a)/(2b)$ from $R$
   - $a = b$, or a length is missing or invalid: the root stays at $R$
 
-After the move, the old root $R$ has one parent and one child, and the reroot merges its two edges.
+After the move, the old root $R$ has one parent and one child, and the reroot merges its two edges. An old root with a date stays as a node with one child, so its date stays an observation of the run.
 
-A root position that is computed from branch lengths is placed exactly. It moves to an edge end only when its distance from that end, $x \ell$ or $(1-x)\ell$ for an edge of length $\ell$, is zero within 4 ulps of $\ell$. The least-squares and `min-dev` root searches keep their edge-end band of $10^{-5}$ of the edge length, which keeps the root when a later search finds the same root after rounding ([kb/algo/reroot.md](../algo/reroot.md)). In both modes a leaf never becomes the root. Biopython, and so augur, also place an outgroup root exactly.
+A root position that is computed from branch lengths is placed exactly. It moves to an edge end only when its distance from that end, $x \ell$ or $(1-x)\ell$ for an edge of length $\ell$, is zero within 4 ulps of $\ell$. On an edge whose measured length is zero, every position is zero from both ends, so the root moves to an end only at $x = 0$ or $x = 1$ and splits the edge at every other $x$; an edge without a length roots at its parent end. The least-squares and `min-dev` root searches keep their edge-end band of $10^{-5}$ of the edge length, which keeps the root when a later search finds the same root after rounding ([kb/algo/reroot.md](../algo/reroot.md)). In both modes a leaf never becomes the root. Biopython, and so augur, also place an outgroup root exactly.
 
 > [!WARNING]
-> **Needs review.** The [exact placement test](../../packages/treetime/src/reroot/placement.rs#L84-L90) calls [`coordinates_coincide()`](../../packages/treetime-grid/src/grid.rs#L240-L242). It uses [four machine epsilons times the edge length](../../packages/treetime-utils/src/float_compare.rs#L2-L4). At length 1.5 the threshold equals six units in the last place, rather than four.
+> **Needs review.** The [exact placement test](../../packages/treetime/src/reroot/placement.rs#L87-L94) calls [`coordinates_coincide()`](../../packages/treetime-grid/src/grid.rs#L240-L242). It uses [four machine epsilons times the edge length](../../packages/treetime-utils/src/float_compare.rs#L2-L4). At length 1.5 the threshold equals six units in the last place, rather than four.
 
 ## v0 divergence
 
@@ -37,7 +37,7 @@ Every reroot on a named node where the node is a child of a two-child root at th
 - a run that reroots more than once: `--reroot=oldest` in `clock` with the outlier filter, and in `timetree`
 - a reroot of the output of an earlier run
 
-Outside the two-child root case, a named node whose branch has length zero or no length roots at its parent.
+Outside the two-child root case, a named node whose branch has a measured length of zero roots at a new node in the middle of that branch, so the named node becomes one side of the root, as with Biopython `root_with_outgroup`. A named node whose branch has no length roots at its parent.
 
 ## Validation contract
 
