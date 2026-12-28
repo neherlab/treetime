@@ -14,7 +14,7 @@ use treetime::seq::gap_fill::apply_gap_fill;
 use treetime_io::fasta::{FastaRecord, fasta_records};
 use treetime_primitives::Seq;
 use treetime_utils::fmt::string::name_list;
-use treetime_utils::io::file::open_file_or_stdin;
+use treetime_utils::io::file::{file_read_error, open_file_or_stdin};
 
 pub(crate) fn read_build_alignment(
   alignments: &[PathBuf],
@@ -45,7 +45,7 @@ pub(crate) fn stream_build_alignment<T>(
   log: &dyn LogSink,
   build: impl FnOnce(&mut dyn Iterator<Item = Result<(String, Seq), Report>>) -> Result<T, Report>,
 ) -> Result<StreamedBuild<T>, Report> {
-  let reader = open_file_or_stdin(path)?;
+  let reader = open_file_or_stdin(path).map_err(|report| file_read_error(path, report))?;
   let mut fasta = fasta_records(reader, alphabet);
   let mut seen = BTreeSet::new();
   let mut duplicates = vec![];
@@ -61,7 +61,7 @@ pub(crate) fn stream_build_alignment<T>(
           mut seq,
         } = match record {
           Ok(record) => record,
-          Err(error) => return Some(Err(error)),
+          Err(error) => return Some(Err(file_read_error(path, error))),
         };
         n_records += 1;
         if !first_of_name(&mut seen, &seq_name) {

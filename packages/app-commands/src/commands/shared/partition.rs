@@ -1,6 +1,6 @@
 use crate::commands::shared::alignment::{AlignmentItem, ReadingFrame};
 use crate::commands::shared::alphabet::AlphabetNameCli;
-use crate::commands::shared::argument_error::argument_error;
+use crate::commands::shared::argument_error::{argument_error, argument_error_from};
 use crate::commands::shared::model::{GtrModelNameCli, ModelArgs, resolve_model};
 use crate::commands::shared::share_groups::{ShareGroupSetting, share_argument_error, share_spec};
 use deser::Deserialize;
@@ -23,7 +23,6 @@ use treetime_graph::graph::Graph;
 use treetime_io::annotation::model::{Annotation, Note, NoteKind};
 use treetime_io::annotation::notes::{NoteLine, note_lines};
 use treetime_io::annotation::read::annotation_read_file;
-use treetime_utils::error::report_to_string;
 use treetime_utils::fmt::string::{counted, name_list};
 use treetime_utils::io::json::from_json_value;
 use treetime_utils::make_internal_report;
@@ -259,14 +258,10 @@ impl PartitionItem {
       .annotation_file()
       .map(|path| {
         annotation_read_file(path).map_err(|report| {
-          argument_error(
+          argument_error_from(
+            report,
             &["alignment"],
-            format!(
-              "{}: annotation '{}': {}",
-              self.label.subject(),
-              path.display(),
-              report_to_string(&report)
-            ),
+            format!("{}: annotation '{}'", self.label.subject(), path.display()),
           )
         })
       })

@@ -351,7 +351,7 @@ mod tests {
     assert_error!(
       result,
       format!(
-        "in pipeline step `b`: annotation '{path}': When opening file '{path}': No such file or directory (os error 2)",
+        "in pipeline step `b`: annotation '{path}': When reading file '{path}': When opening the file: No such file or directory (os error 2)",
         path = dir.path().join("absent.gff").display()
       )
     );

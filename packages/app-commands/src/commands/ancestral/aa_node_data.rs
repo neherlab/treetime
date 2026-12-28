@@ -1,4 +1,4 @@
-use crate::commands::shared::argument_error::argument_error;
+use crate::commands::shared::argument_error::{argument_error, argument_error_from};
 use app_output::output_plan::{OutputSelection, PathPlaceholder, expand_path_template};
 use eyre::Report;
 use itertools::Itertools;
@@ -208,12 +208,8 @@ pub(crate) fn read_gff3_annotations(
 }
 
 pub(crate) fn read_translation_annotation(path: &Path) -> Result<Annotation, Report> {
-  annotation_read_file(path).map_err(|report| {
-    argument_error(
-      &["alignment"],
-      format!("annotation '{}': {}", path.display(), report_to_string(&report)),
-    )
-  })
+  annotation_read_file(path)
+    .map_err(|report| argument_error_from(report, &["alignment"], format!("annotation '{}'", path.display())))
 }
 
 pub(crate) fn translated_annotation_entries(

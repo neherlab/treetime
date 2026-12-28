@@ -4390,6 +4390,7 @@ dependencies = [
  "clap",
  "color-eyre",
  "ctor",
+ "derive_more",
  "deser",
  "deser-json",
  "deser-path",

@@ -2,12 +2,19 @@ use crate::build::error::TreeBuildError;
 use derive_more::Display;
 use eyre::Report;
 use std::error::Error;
-use std::io;
 use treetime_phylo_sys::{BuildError, BuildErrorKind};
+use treetime_utils::io::file::FileReadError;
 
 pub fn is_input_error(report: &Report) -> bool {
-  !carries::<io::Error>(report)
-    && (carries::<InputError>(report) || carries::<NoPositiveRateRoot>(report) || carries::<TreeBuildError>(report))
+  carries::<FileReadError>(report)
+    || carries::<InputError>(report)
+    || carries::<NoPositiveRateRoot>(report)
+    || carries::<TreeBuildError>(report)
+    || report.chain().any(|error| {
+      error
+        .downcast_ref::<BuildError>()
+        .is_some_and(|error| error.kind == BuildErrorKind::InvalidInput)
+    })
 }
 
 pub fn is_out_of_memory(report: &Report) -> bool {

@@ -1,7 +1,9 @@
 use crate::io::compression::{CompressionType, Compressor, CompressorSettings, Decompressor};
 use crate::io::fs::ensure_dir;
+use derive_more::{Display, Error};
 use eyre::{Report, WrapErr};
 use log::info;
+use std::error::Error as StdError;
 use std::fs::File;
 use std::io::{BufReader, BufWriter, Write, stdin, stdout};
 use std::path::{Path, PathBuf};
@@ -13,8 +15,24 @@ pub fn read_file_with<T>(
   read: impl FnOnce(BufReader<Decompressor<'static>>) -> Result<T, Report>,
 ) -> Result<T, Report> {
   let filepath = filepath.as_ref();
-  let reader = open_file_or_stdin(filepath)?;
-  read(reader).wrap_err_with(|| format!("When reading file '{}'", filepath.display()))
+  open_file_or_stdin(filepath)
+    .and_then(read)
+    .map_err(|report| file_read_error(filepath, report))
+}
+
+pub fn file_read_error(filepath: impl AsRef<Path>, report: Report) -> Report {
+  Report::new(FileReadError {
+    path: filepath.as_ref().to_owned(),
+    source: report.into(),
+  })
+}
+
+#[derive(Debug, Display, Error)]
+#[display("When reading file '{}'", path.display())]
+pub struct FileReadError {
+  path: PathBuf,
+  #[error(source)]
+  source: Box<dyn StdError + Send + Sync>,
 }
 
 pub fn open_file_or_stdin(filepath: impl AsRef<Path>) -> Result<BufReader<Decompressor<'static>>, Report> {
@@ -22,7 +40,7 @@ pub fn open_file_or_stdin(filepath: impl AsRef<Path>) -> Result<BufReader<Decomp
   if is_path_stdin(filepath) {
     return open_stdin();
   }
-  let file = File::open(filepath).wrap_err_with(|| format!("When opening file '{}'", filepath.display()))?;
+  let file = File::open(filepath).wrap_err("When opening the file")?;
   let buf_file = BufReader::with_capacity(DEFAULT_FILE_BUF_SIZE, file);
   let decompressor = Decompressor::from_path(buf_file, filepath)?;
   Ok(BufReader::with_capacity(DEFAULT_FILE_BUF_SIZE, decompressor))

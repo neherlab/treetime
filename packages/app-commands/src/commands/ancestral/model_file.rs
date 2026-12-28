@@ -1,4 +1,4 @@
-use crate::commands::shared::argument_error::argument_error;
+use crate::commands::shared::argument_error::{argument_error, argument_error_from};
 use crate::commands::shared::documented_default::documented_default;
 use crate::commands::shared::mirror_enum::impl_from_mirror;
 use clap::ValueHint;
@@ -20,8 +20,8 @@ pub const BRANCH_LENGTH_UNIT_DEFAULT: BranchLengthUnitCli = BranchLengthUnitCli:
 
 pub fn read_model_file(path: &Path, alphabet: Option<AlphabetName>) -> Result<Arc<DocumentModels>, Report> {
   let alphabet = Alphabet::new(alphabet.unwrap_or_default())?;
-  let document: ModelOutput = json_read_file(path).map_err(|report| model_file_error(path, &report))?;
-  let models = read_model_document(document, &alphabet).map_err(|report| model_file_error(path, &report))?;
+  let document: ModelOutput = json_read_file(path).map_err(|report| model_file_error(path, report))?;
+  let models = read_model_document(document, &alphabet).map_err(|report| model_file_error(path, report))?;
   Ok(Arc::new(models))
 }
 
@@ -101,9 +101,6 @@ pub enum BranchLengthUnitCli {
 
 impl_from_mirror!(BranchLengthUnitCli => BranchLengthUnit { SubstitutionsPerSite, Years });
 
-fn model_file_error(path: &Path, report: &Report) -> Report {
-  argument_error(
-    &["model_file"],
-    format!("--model-file '{}': {}", path.display(), report_to_string(report)),
-  )
+fn model_file_error(path: &Path, report: Report) -> Report {
+  argument_error_from(report, &["model_file"], format!("--model-file '{}'", path.display()))
 }

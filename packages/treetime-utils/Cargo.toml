@@ -20,6 +20,7 @@ bzip2 = { workspace = true }
 chrono = { workspace = true }
 clap = { workspace = true }
 color-eyre = { workspace = true }
+derive_more = { workspace = true }
 deser = { workspace = true }
 deser-json = { workspace = true }
 deser-path = { workspace = true }
