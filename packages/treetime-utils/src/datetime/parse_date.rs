@@ -1,12 +1,12 @@
 use crate::datetime::date_range::DateRange;
 use crate::datetime::datetime::{LAST_NANOSECOND, NOON};
 use crate::datetime::invalid_date::InvalidDate;
-use crate::datetime::options::{DateParserOptions, TimeOfDay};
-use crate::datetime::parse_uncertain_date::parse_date_uncertain;
+use crate::datetime::options::{DateFormat, DateParserOptions, TimeOfDay};
+use crate::datetime::parse_uncertain_date::parse_date_uncertain_in_format;
 use crate::make_error;
 use chrono::{DateTime, NaiveDate, NaiveTime, TimeZone, Utc};
 use eyre::{Report, WrapErr};
-use itertools::Itertools;
+use itertools::{Itertools, iproduct};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -47,19 +47,17 @@ pub fn parse_date_with_formats(
 }
 
 pub fn parse_date_range(date_range_str: &str, options: &DateParserOptions) -> Result<Option<DateRange>, InvalidDate> {
-  let Some((begin, end, format)) = DATE_RANGE_REGEX.iter().find_map(|(regex, format)| {
-    let captures = regex.captures(date_range_str)?;
-    Some((captures.name("begin")?.as_str(), captures.name("end")?.as_str(), format))
-  }) else {
+  let Some(DateRangeParts {
+    shape,
+    begin,
+    between,
+    end,
+  }) = DATE_RANGE_SHAPES.iter().find_map(|shape| shape.parts(date_range_str))
+  else {
     return Ok(None);
   };
-  let [begin, end] = [begin, end].map(|date| {
-    parse_date_with_format(date, format, options).map_err(|report| {
-      parse_date_uncertain(date, options)
-        .err()
-        .unwrap_or_else(|| InvalidDate::new(format!("{date} is not a calendar date ({})", report.root_cause())))
-    })
-  });
+  shape.check_separator(between.trim())?;
+  let [begin, end] = [begin, end].map(|date| shape.read_bound(date, options));
   Ok(Some(DateRange::new(begin?, end?)))
 }
 
@@ -118,13 +116,13 @@ struct BuiltInDateFormat {
   shape: Option<Regex>,
 }
 
-static DATE_RANGE_REGEX: LazyLock<Vec<(Regex, String)>> = LazyLock::new(create_date_range_regexes);
+static DATE_RANGE_SHAPES: LazyLock<Vec<DateRangeShape>> = LazyLock::new(create_date_range_shapes);
 
 #[expect(
   clippy::unwrap_used,
-  reason = "the patterns combine fixed date and separator literals, and the date parsing tests compile every one of them"
+  reason = "the patterns and formats are fixed literals, and the date range tests compile every one of them"
 )]
-fn create_date_range_regexes() -> Vec<(Regex, String)> {
+fn create_date_range_shapes() -> Vec<DateRangeShape> {
   #[rustfmt::skip]
   const DATE_PATTERNS: &[(&str, &str)] = &[
     ( r"\d{4}-\d{2}-\d{2}",     "%Y-%m-%d" ),
@@ -132,36 +130,72 @@ fn create_date_range_regexes() -> Vec<(Regex, String)> {
     ( r"\d{2}\.\d{2}\.\d{4}",   "%d.%m.%Y" ),
     ( r"\d{4}-W\d{2}-7",        "%Y-W%W-7" ),
   ];
+  const PLAIN_SEPARATORS: &[&str] = &["/", "..", "...", "-", ",", ";", ":", "to"];
+  const BRACKETED_SEPARATORS: &[&str] = &["..", "...", ",", ";", ":", "to"];
+  #[rustfmt::skip]
+  const NOTATIONS: &[(&str, &str, &[&str])] = &[
+    ( "",    "",    PLAIN_SEPARATORS     ),
+    ( r"\[", r"\]", BRACKETED_SEPARATORS ),
+    ( r"\(", r"\)", BRACKETED_SEPARATORS ),
+    ( r"\{", r"\}", BRACKETED_SEPARATORS ),
+  ];
 
-  let mut regexes = vec![];
+  iproduct!(DATE_PATTERNS, NOTATIONS)
+    .map(|(&(date, format), &(open, close, separators))| DateRangeShape {
+      regex: Regex::new(&format!(
+        r"^{open}\s*(?P<begin>{date})\s*{close}(?P<between>(?s:.*)){open}\s*(?P<end>{date})\s*{close}$"
+      ))
+      .unwrap(),
+      format: DateFormat::new(format).unwrap(),
+      separators,
+    })
+    .collect_vec()
+}
 
-  {
-    const SEPARATORS: &[&str] = &["/", "..", "...", "-", ",", ";", ":"];
-    for pattern in DATE_PATTERNS {
-      for separator in SEPARATORS {
-        let format = pattern.0;
-        let regex = Regex::new(&format!(r"^(?P<begin>{format})\s*{separator}\s*(?P<end>{format})$")).unwrap();
-        regexes.push((regex, pattern.1.to_owned()));
-      }
-    }
+struct DateRangeShape {
+  regex: Regex,
+  format: DateFormat,
+  separators: &'static [&'static str],
+}
+
+impl DateRangeShape {
+  fn parts<'a>(&'a self, date_range_str: &'a str) -> Option<DateRangeParts<'a>> {
+    let captures = self.regex.captures(date_range_str)?;
+    Some(DateRangeParts {
+      shape: self,
+      begin: captures.name("begin")?.as_str(),
+      between: captures.name("between")?.as_str(),
+      end: captures.name("end")?.as_str(),
+    })
   }
 
-  {
-    const PARENS: &[(&str, &str)] = &[(r"\[", r"\]"), (r"\(", r"\)"), (r"\{", r"\}")];
-    const SEPARATORS: &[&str] = &["..", "...", ",", ";", ":"];
-    for pattern in DATE_PATTERNS {
-      for (left_paren, right_paren) in PARENS {
-        for separator in SEPARATORS {
-          let format = pattern.0;
-          let regex = Regex::new(&format!(
-            r"^{left_paren}\s*(?P<begin>{format})\s*{right_paren}\s*{separator}\s*{left_paren}\s*(?P<end>{format})\s*{right_paren}$"
-          ))
-          .unwrap();
-          regexes.push((regex, pattern.1.to_owned()));
-        }
-      }
+  fn check_separator(&self, between: &str) -> Result<(), InvalidDate> {
+    if self.separators.contains(&between) {
+      return Ok(());
     }
+    let problem = if between.is_empty() {
+      "no range separator between the dates".to_owned()
+    } else {
+      format!("'{between}' between the dates is no range separator")
+    };
+    Err(InvalidDate::new(format!(
+      "{problem}; use one of {}",
+      self.separators.join(" ")
+    )))
   }
 
-  regexes
+  fn read_bound(&self, date: &str, options: &DateParserOptions) -> Result<DateTime<Utc>, InvalidDate> {
+    parse_date_with_format(date, self.format.format(), options).map_err(|report| {
+      parse_date_uncertain_in_format(date, &self.format)
+        .err()
+        .unwrap_or_else(|| InvalidDate::new(format!("{date} is not a calendar date ({})", report.root_cause())))
+    })
+  }
+}
+
+struct DateRangeParts<'a> {
+  shape: &'a DateRangeShape,
+  begin: &'a str,
+  between: &'a str,
+  end: &'a str,
 }

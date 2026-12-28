@@ -21,6 +21,16 @@ pub fn parse_date_uncertain(
     .map_or(Ok(None), |captures| captured_date_range(&captures))
 }
 
+pub(crate) fn parse_date_uncertain_in_format(
+  date_uncertain_str: &str,
+  format: &DateFormat,
+) -> Result<Option<DateRange>, InvalidDate> {
+  format
+    .uncertain()
+    .captures(date_uncertain_str)
+    .map_or(Ok(None), |captures| captured_date_range(&captures))
+}
+
 fn captured_date_range(captures: &Captures<'_>) -> Result<Option<DateRange>, InvalidDate> {
   let [year, month, day] = ["year", "month", "day"].map(|name| {
     captures
