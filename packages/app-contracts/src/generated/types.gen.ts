@@ -619,9 +619,10 @@ export type AncestralConfig = {
    */
   topology_order_aggregate?: TopologyOrderTargetAggregateArg;
   /**
-   * Random seed
+   * Random seed, an integer from 0 to 9007199254740991
    *
-   * Without a seed, a run with a random step draws one and logs it, so the run can be reproduced.
+   * Without a seed, a run with a random step draws one and logs it, so the run can be reproduced. The largest seed is
+   * 2^53 - 1, the largest integer that a JavaScript number holds exactly, so the web app keeps every seed unchanged.
    */
   seed?: number;
 };
@@ -882,9 +883,10 @@ export type BuildConfig = {
    */
   output_selection?: Array<BuildOutputSelection>;
   /**
-   * Random seed
+   * Random seed, an integer from 0 to 9007199254740991
    *
-   * Without a seed, a run with a random step draws one and logs it, so the run can be reproduced.
+   * Without a seed, a run with a random step draws one and logs it, so the run can be reproduced. The largest seed is
+   * 2^53 - 1, the largest integer that a JavaScript number holds exactly, so the web app keeps every seed unchanged.
    */
   seed?: number;
 };
@@ -3159,9 +3161,10 @@ export type OptimizeConfig = {
    */
   topology_order_aggregate?: TopologyOrderTargetAggregateArg;
   /**
-   * Random seed
+   * Random seed, an integer from 0 to 9007199254740991
    *
-   * Without a seed, a run with a random step draws one and logs it, so the run can be reproduced.
+   * Without a seed, a run with a random step draws one and logs it, so the run can be reproduced. The largest seed is
+   * 2^53 - 1, the largest integer that a JavaScript number holds exactly, so the web app keeps every seed unchanged.
    */
   seed?: number;
 };
@@ -6040,9 +6043,10 @@ export type TimetreeConfig = {
    */
   topology_order_aggregate?: TopologyOrderTargetAggregateArg;
   /**
-   * Random seed
+   * Random seed, an integer from 0 to 9007199254740991
    *
-   * Without a seed, a run with a random step draws one and logs it, so the run can be reproduced.
+   * Without a seed, a run with a random step draws one and logs it, so the run can be reproduced. The largest seed is
+   * 2^53 - 1, the largest integer that a JavaScript number holds exactly, so the web app keeps every seed unchanged.
    */
   seed?: number;
 };

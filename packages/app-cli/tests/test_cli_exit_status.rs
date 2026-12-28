@@ -311,6 +311,10 @@ mod tests {
   #[case::build_in_config_builder_on_flag(&["timetree", "--alignment", "a.fasta", "--metadata", "m.tsv", "--tree-builder", "native-nj"],                  "build_tree: true\n",                  (Some(1), RUN_FAILURE))]
   #[case::alignment_in_config_build_on_flag(&["ancestral", "--build-tree", "--tree-builder", "native-nj"],                                                "alignment: [a.fasta]\n",              (Some(1), RUN_FAILURE))]
   #[case::build_in_config_seed_on_flag(&["optimize", "--alignment", "a.fasta", "--seed", "1", "--tree-builder", "native-nj"],                            "build_tree: true\n",                  (Some(1), RUN_FAILURE))]
+  #[case::largest_seed_on_flag(       &["optimize", "--alignment", "a.fasta", "--seed", "9007199254740991", "--tree-builder", "native-nj"],             "build_tree: true\n",                  (Some(1), RUN_FAILURE))]
+  #[case::seed_above_range_on_flag(   &["optimize", "--alignment", "a.fasta", "--seed", "9007199254740992", "--tree-builder", "native-nj"],             "build_tree: true\n",                  (Some(2), "error: invalid value '9007199254740992' for '--seed <SEED>': 9007199254740992 is not in 0..=9007199254740991"))]
+  #[case::largest_seed_in_config(     &["optimize", "--alignment", "a.fasta", "--tree-builder", "native-nj"],                                             "build_tree: true\nseed: 9007199254740991\n", (Some(1), RUN_FAILURE))]
+  #[case::seed_above_range_in_config( &["optimize", "--alignment", "a.fasta", "--tree-builder", "native-nj"],                                             "build_tree: true\nseed: 9007199254740992\n", (Some(2), "error: invalid configuration: seed: 9007199254740992 is greater than the maximum of 9007199254740991"))]
   #[trace]
   fn test_cli_build_tree_argument_rules_are_usage_errors(
     #[case] args: &[&str],

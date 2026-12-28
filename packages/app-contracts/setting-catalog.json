@@ -5333,8 +5333,8 @@
             "SEED"
           ],
           "conflicts": [],
-          "help": "Random seed",
-          "more": "Without a seed, a run with a random step draws one and logs it, so the run can be reproduced."
+          "help": "Random seed, an integer from 0 to 9007199254740991",
+          "more": "Without a seed, a run with a random step draws one and logs it, so the run can be reproduced. The largest seed is 2^53 - 1, the largest integer that a JavaScript number holds exactly, so the web app keeps every seed unchanged."
         }
       ],
       "alignment_item_keys": [
@@ -10910,8 +10910,8 @@
             "SEED"
           ],
           "conflicts": [],
-          "help": "Random seed",
-          "more": "Without a seed, a run with a random step draws one and logs it, so the run can be reproduced."
+          "help": "Random seed, an integer from 0 to 9007199254740991",
+          "more": "Without a seed, a run with a random step draws one and logs it, so the run can be reproduced. The largest seed is 2^53 - 1, the largest integer that a JavaScript number holds exactly, so the web app keeps every seed unchanged."
         }
       ],
       "alignment_item_keys": [
@@ -15498,8 +15498,8 @@
             "SEED"
           ],
           "conflicts": [],
-          "help": "Random seed",
-          "more": "Without a seed, a run with a random step draws one and logs it, so the run can be reproduced."
+          "help": "Random seed, an integer from 0 to 9007199254740991",
+          "more": "Without a seed, a run with a random step draws one and logs it, so the run can be reproduced. The largest seed is 2^53 - 1, the largest integer that a JavaScript number holds exactly, so the web app keeps every seed unchanged."
         }
       ],
       "alignment_item_keys": [
@@ -19740,8 +19740,8 @@
             "SEED"
           ],
           "conflicts": [],
-          "help": "Random seed",
-          "more": "Without a seed, a run with a random step draws one and logs it, so the run can be reproduced."
+          "help": "Random seed, an integer from 0 to 9007199254740991",
+          "more": "Without a seed, a run with a random step draws one and logs it, so the run can be reproduced. The largest seed is 2^53 - 1, the largest integer that a JavaScript number holds exactly, so the web app keeps every seed unchanged."
         }
       ],
       "alignment_item_keys": [

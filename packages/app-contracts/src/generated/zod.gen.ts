@@ -2728,7 +2728,7 @@ export const zAncestralConfig = z.strictObject({
   topology_order_tree: z.string().optional(),
   topology_order_list: z.string().optional(),
   topology_order_aggregate: zTopologyOrderTargetAggregateArg.optional(),
-  seed: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }).optional()
+  seed: z.int().gte(0).lte(9007199254740991).optional()
 });
 
 /**
@@ -2751,7 +2751,7 @@ export const zBuildConfig = z.strictObject({
   output_tree_graph_json: z.string().optional(),
   output_tree_dot: z.string().optional(),
   output_selection: z.array(zBuildOutputSelection).optional(),
-  seed: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }).optional()
+  seed: z.int().gte(0).lte(9007199254740991).optional()
 });
 
 /**
@@ -2823,7 +2823,7 @@ export const zOptimizeConfig = z.strictObject({
   topology_order_tree: z.string().optional(),
   topology_order_list: z.string().optional(),
   topology_order_aggregate: zTopologyOrderTargetAggregateArg.optional(),
-  seed: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }).optional()
+  seed: z.int().gte(0).lte(9007199254740991).optional()
 });
 
 /**
@@ -2931,7 +2931,7 @@ export const zTimetreeConfig = z.strictObject({
   topology_order_tree: z.string().optional(),
   topology_order_list: z.string().optional(),
   topology_order_aggregate: zTopologyOrderTargetAggregateArg.optional(),
-  seed: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }).optional()
+  seed: z.int().gte(0).lte(9007199254740991).optional()
 });
 
 /**

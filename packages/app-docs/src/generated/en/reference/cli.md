@@ -448,9 +448,9 @@ treetime timetree --config timetree.yaml -O results
 
   Possible values: `mean`, `median`
 
-* `--seed <SEED>` — Random seed
+* `--seed <SEED>` — Random seed, an integer from 0 to 9007199254740991
 
-   Without a seed, a run with a random step draws one and logs it, so the run can be reproduced.
+   Without a seed, a run with a random step draws one and logs it, so the run can be reproduced. The largest seed is 2^53 - 1, the largest integer that a JavaScript number holds exactly, so the web app keeps every seed unchanged.
 * `-j`, `--jobs <N>` — Number of threads of the run. Without this flag, the run uses every available CPU thread
 * `--n-skyline <N>` — Number of grid points of the skyline coalescent model
 
@@ -767,9 +767,9 @@ treetime ancestral -t tree.nwk -a '{path: aln.fasta.xz, annotation: genome.gff3}
 
   Possible values: `mean`, `median`
 
-* `--seed <SEED>` — Random seed
+* `--seed <SEED>` — Random seed, an integer from 0 to 9007199254740991
 
-   Without a seed, a run with a random step draws one and logs it, so the run can be reproduced.
+   Without a seed, a run with a random step draws one and logs it, so the run can be reproduced. The largest seed is 2^53 - 1, the largest integer that a JavaScript number holds exactly, so the web app keeps every seed unchanged.
 * `-j`, `--jobs <N>` — Number of threads of the run. Without this flag, the run uses every available CPU thread
 * `--tree-builder <METHOD>` — Method that builds the tree from the alignment
 
@@ -1365,9 +1365,9 @@ treetime homoplasy -t tree.nwk -a aln.fasta.xz --drms drms.tsv --detailed --outp
 
   Possible values: `mean`, `median`
 
-* `--seed <SEED>` — Random seed
+* `--seed <SEED>` — Random seed, an integer from 0 to 9007199254740991
 
-   Without a seed, a run with a random step draws one and logs it, so the run can be reproduced.
+   Without a seed, a run with a random step draws one and logs it, so the run can be reproduced. The largest seed is 2^53 - 1, the largest integer that a JavaScript number holds exactly, so the web app keeps every seed unchanged.
 * `-j`, `--jobs <N>` — Number of threads of the run. Without this flag, the run uses every available CPU thread
 * `--tree-builder <METHOD>` — Method that builds the tree from the alignment
 
@@ -1682,9 +1682,9 @@ treetime optimize -t tree.nwk -a aln.fasta.xz --model hky85 --reroot min-dev --o
 
   Possible values: `mean`, `median`
 
-* `--seed <SEED>` — Random seed
+* `--seed <SEED>` — Random seed, an integer from 0 to 9007199254740991
 
-   Without a seed, a run with a random step draws one and logs it, so the run can be reproduced.
+   Without a seed, a run with a random step draws one and logs it, so the run can be reproduced. The largest seed is 2^53 - 1, the largest integer that a JavaScript number holds exactly, so the web app keeps every seed unchanged.
 * `-j`, `--jobs <N>` — Number of threads of the run. Without this flag, the run uses every available CPU thread
 * `--tree-builder <METHOD>` — Method that builds the tree from the alignment
 
@@ -1975,9 +1975,9 @@ treetime build -a aln.fasta.xz --tree-builder native-parsimony --tree-builder-pa
 
   Possible values: `all`, `nwk`, `nexus`, `auspice`, `mat-pb`, `mat-json`, `graph-json`, `dot`
 
-* `--seed <SEED>` — Random seed
+* `--seed <SEED>` — Random seed, an integer from 0 to 9007199254740991
 
-   Without a seed, a run with a random step draws one and logs it, so the run can be reproduced.
+   Without a seed, a run with a random step draws one and logs it, so the run can be reproduced. The largest seed is 2^53 - 1, the largest integer that a JavaScript number holds exactly, so the web app keeps every seed unchanged.
 * `-j`, `--jobs <N>` — Number of threads of the run. Without this flag, the run uses every available CPU thread
 
 

@@ -1264,10 +1264,11 @@
         "seed": {
           "anyOf": [
             {
-              "description": "Random seed\n\nWithout a seed, a run with a random step draws one and logs it, so the run can be reproduced.",
+              "description": "Random seed, an integer from 0 to 9007199254740991\n\nWithout a seed, a run with a random step draws one and logs it, so the run can be reproduced. The largest seed is\n2^53 - 1, the largest integer that a JavaScript number holds exactly, so the web app keeps every seed unchanged.",
               "type": "integer",
               "format": "uint64",
               "minimum": 0,
+              "maximum": 9007199254740991,
               "x-unset": true
             },
             {
@@ -7847,10 +7848,11 @@
         "seed": {
           "anyOf": [
             {
-              "description": "Random seed\n\nWithout a seed, a run with a random step draws one and logs it, so the run can be reproduced.",
+              "description": "Random seed, an integer from 0 to 9007199254740991\n\nWithout a seed, a run with a random step draws one and logs it, so the run can be reproduced. The largest seed is\n2^53 - 1, the largest integer that a JavaScript number holds exactly, so the web app keeps every seed unchanged.",
               "type": "integer",
               "format": "uint64",
               "minimum": 0,
+              "maximum": 9007199254740991,
               "x-unset": true
             },
             {
@@ -8481,10 +8483,11 @@
         "seed": {
           "anyOf": [
             {
-              "description": "Random seed\n\nWithout a seed, a run with a random step draws one and logs it, so the run can be reproduced.",
+              "description": "Random seed, an integer from 0 to 9007199254740991\n\nWithout a seed, a run with a random step draws one and logs it, so the run can be reproduced. The largest seed is\n2^53 - 1, the largest integer that a JavaScript number holds exactly, so the web app keeps every seed unchanged.",
               "type": "integer",
               "format": "uint64",
               "minimum": 0,
+              "maximum": 9007199254740991,
               "x-unset": true
             },
             {
@@ -9710,10 +9713,11 @@
         "seed": {
           "anyOf": [
             {
-              "description": "Random seed\n\nWithout a seed, a run with a random step draws one and logs it, so the run can be reproduced.",
+              "description": "Random seed, an integer from 0 to 9007199254740991\n\nWithout a seed, a run with a random step draws one and logs it, so the run can be reproduced. The largest seed is\n2^53 - 1, the largest integer that a JavaScript number holds exactly, so the web app keeps every seed unchanged.",
               "type": "integer",
               "format": "uint64",
               "minimum": 0,
+              "maximum": 9007199254740991,
               "x-unset": true
             },
             {
@@ -10394,10 +10398,11 @@
         "seed": {
           "anyOf": [
             {
-              "description": "Random seed\n\nWithout a seed, a run with a random step draws one and logs it, so the run can be reproduced.",
+              "description": "Random seed, an integer from 0 to 9007199254740991\n\nWithout a seed, a run with a random step draws one and logs it, so the run can be reproduced. The largest seed is\n2^53 - 1, the largest integer that a JavaScript number holds exactly, so the web app keeps every seed unchanged.",
               "type": "integer",
               "format": "uint64",
               "minimum": 0,
+              "maximum": 9007199254740991,
               "x-unset": true
             },
             {
