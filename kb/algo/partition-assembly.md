@@ -71,7 +71,6 @@ The sparse topology operations work on the assembled indels of each alignment, t
 - **Collapse, edge merge and reroot**: assemble substitutions and indels on both edges, compose them in alignment coordinates, and store the result as split pieces on the new edge
 - **Reversion hoist**: tests overlap and adjacency on the assembled indels of the parent and child edges, so the tests use alignment positions
 - **Sibling merge** (`fn build_mutation_index()` in [packages/treetime/src/optimize/topology/merge_shared_mutations.rs#L169](../../packages/treetime/src/optimize/topology/merge_shared_mutations.rs#L169)): keys indels by alignment number and assembled indel, so an indel across several partitions counts once in the shared count; substitutions keep their per-partition keys. A merge moves shared indels by splitting the assembled lists of the edges again, never by matching stored pieces. The child branch lengths of a merged group count each remaining assembled indel of an alignment once
-- **Regraft** (`fn regraft_in_partitions()` in [packages/treetime/src/optimize/topology/regraft.rs#L91](../../packages/treetime/src/optimize/topology/regraft.rs#L91)): rewrites events per partition around the moved subtree. Where adjacent insertions had distinct boundaries, it restores those boundaries in alignment coordinates and stores the resulting events as split pieces ([kb/algo/sparse-regraft-walk.md](sparse-regraft-walk.md#applying-a-move-in-place))
 
 ## Related
 

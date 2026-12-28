@@ -102,20 +102,17 @@ Before the loop:
 Loop (max_iter):
   1. evaluate()                                    <-- E-step: marginal_update() + indel term
      stop when |delta_LH| < dp, on a two-cycle, on a decline after the best iteration, or on a non-finite value
-  2. regraft_in_loop()                             <-- only with --regraft-radius
-  3. optimize_edge_lengths()                       <-- M-step (Brent or Newton per edge)
-  4. find_zero_optimal_internal_edges()            <-- record zero-optimal edges
-  5. apply_damping(damping)                        <-- post-pass damping, off by default
-  6. prune_and_merge_in_loop(zero_optimal_edges)   <-- topology cleanup
-  7. update_partition_rates()                      <-- relative rates of several partitions
+  2. optimize_edge_lengths()                       <-- M-step (Brent or Newton per edge)
+  3. find_zero_optimal_internal_edges()            <-- record zero-optimal edges
+  4. apply_damping(damping)                        <-- post-pass damping, off by default
+  5. prune_and_merge_in_loop(zero_optimal_edges)   <-- topology cleanup
+  6. update_partition_rates()                      <-- relative rates of several partitions
 After the loop:
   restore the iteration with the highest likelihood since the last topology change
   collapse_short_internal_edges()                  <-- edges below 0.1/L without a state change
 ```
 
-Zero-optimal edges are identified after the M-step but before damping (step 4), because damping blends the zero values with old branch lengths and obscures the optimizer's decision. Damping applies to all edges (step 5). Then `prune_and_merge_in_loop` overrides the damped values for zero-optimal edges back to zero, collapses them, and merges shared mutations and hoists reversions in polytomies (sparse partitions only).
-
-With `--regraft-radius`, the loop runs twice: a regraft phase on the sequence likelihood alone, then a final phase with the indel term and without merges, hoists, or regrafts.
+Zero-optimal edges are identified after the M-step but before damping (step 3), because damping blends the zero values with old branch lengths and obscures the optimizer's decision. Damping applies to all edges (step 4). Then `prune_and_merge_in_loop` overrides the damped values for zero-optimal edges back to zero, collapses them, and merges shared mutations and hoists reversions in polytomies (sparse partitions only).
 
 v1 code: `fn run_optimize_loop` [packages/treetime/src/optimize/run_loop.rs#L34-L107](../../../packages/treetime/src/optimize/run_loop.rs#L34-L107), one iteration in `fn optimize_iteration` [packages/treetime/src/optimize/run_loop.rs#L251-L333](../../../packages/treetime/src/optimize/run_loop.rs#L251-L333), stop rules in `fn stop_reason` [packages/treetime/src/optimize/loop_history.rs#L108-L127](../../../packages/treetime/src/optimize/loop_history.rs#L108-L127)
 

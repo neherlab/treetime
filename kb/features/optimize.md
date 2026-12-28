@@ -47,7 +47,7 @@ v0 uses Brent's method (`scipy.optimize.minimize_scalar`) in sqrt(t) space with 
 
 ## Convergence Loop
 
-- [x] Iterative marginal reconstruction + optimization loop bounded by `--max-iter` per phase (with `--regraft-radius`, a regraft phase then a final phase; see the final branch-length step below)
+- [x] Iterative marginal reconstruction + optimization loop bounded by `--max-iter`
 - [x] Early stop when absolute log-likelihood change is below `--tolerance`
 - [x] Oscillation detection: stop when absolute 2-step log-likelihood difference is below `--tolerance`
 - [x] From the third evaluation on one topology, stop if the log-likelihood falls from the previous peak and neither tolerance check applies ([packages/treetime/src/optimize/loop_history.rs#L108-L127](../../packages/treetime/src/optimize/loop_history.rs#L108-L127))

@@ -20,7 +20,7 @@ On alignments of partial genomes the term counts gap runs as deletions and halve
 
 - `optimize/indel.rs`: Poisson log-likelihood, derivatives, per-alignment rate estimation
 - `optimize/dispatch.rs`: indel contribution added to `optimize_edge_lengths`, `guess_initial_branch_lengths`, and the zero-branch optimality check
-- `optimize/run_loop.rs`: `run_optimize_loop()` estimates rates at entry. Regraft rounds exclude the term. The final phase uses the same rates for tree-level evaluation and per-edge optimization
+- `optimize/run_loop.rs`: `run_optimize_loop()` estimates rates at entry. The loop uses the same rates for tree-level evaluation and per-edge optimization
 - `optimize/likelihood.rs`: `evaluate_with_indels_log_lh_only()`, also used by the timetree branch-length distribution grid (`timetree/inference/branch_length_likelihood.rs`, `timetree/inference/runner.rs`), with `indel_rate` estimated once per pass and `indel_count` computed per edge
 - `edge_indel_count()` on the sparse and dense partitions and on `ReconstructionRef`
 

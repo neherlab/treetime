@@ -16,7 +16,7 @@ The optimize golden-master fixture `packages/treetime/src/optimize/__tests__/__f
 3. Damping schedule application order. In this fixture, v0 and v1 both apply `bl = bl_new * (1 - damping^(i+1)) + bl_old * damping^(i+1)`, but v1 restores zeros for internal zero-optimal edges after damping (see `prune_and_merge_in_loop`), while the v0 fixture keeps the damped lengths. Different cleanup ordering can leave different mass distributions per branch even when the sum agrees.
 
 > [!IMPORTANT]
-> **Investigation required.** The per-branch divergence needs a new measurement with the current post-loop collapse. The test uses dense reconstruction and `TopologyOps::default()` without regrafting. Run `test_gm_optimize_per_branch` again, list every divergent branch, and check which of the contributors above remain.
+> **Investigation required.** The per-branch divergence needs a new measurement with the current post-loop collapse. The test uses dense reconstruction and `TopologyOps::default()`. Run `test_gm_optimize_per_branch` again, list every divergent branch, and check which of the contributors above remain.
 
 ## Impact
 

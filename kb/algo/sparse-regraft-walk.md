@@ -1,10 +1,13 @@
 # Sparse regraft walk
 
+> [!NOTE]
+> **Not in the code.** Commit `96f52259f` removed the walk, `--regraft-radius` and `--regraft-slack`, to be rebuilt on a simplified sparse representation ([plan](../proposals/likelihood-spr-refinement.md)). This page describes the implementation at `b4549ca00`, the last commit that has it; source paths, tests and options below refer to that commit.
+
 Likelihood scores of subtree prune-and-regraft (SPR) moves from the stored messages of one sparse marginal reconstruction, without rerunning the marginal passes per move. `treetime optimize --regraft-radius N` runs rounds of the walk as a topology step of its loop ([In the optimize loop](#in-the-optimize-loop)). The native builder uses a separate parsimony search (`fn refine_mat()` in [`packages/treetime/src/build/pipeline.rs#L178-L213`](../../packages/treetime/src/build/pipeline.rs#L178-L213)).
 
 ## Keyed messages
 
-A sparse message lists explicit profiles at some sites and keys every other site to the Fitch state of the node that owns it: an implicit site carries the shared profile of the owner's state there (of its partial group, if one holds the site), and the sites where the owner's subtree has no data carry nothing ([kb/algo/ancestral.md](ancestral.md), "Sparse marginal design"). The marginal passes combine messages of neighbouring nodes only. To combine messages of nodes that are not neighbours, `fn combine_keyed()` ([packages/treetime/src/partition/marginal/sparse/attach.rs](../../packages/treetime/src/partition/marginal/sparse/attach.rs)) takes each message as a `KeyedMessage`: the message, its key, and the ranges where the message has no data. The key is a sorted list of the owner's states at the positions where the owner can differ from the node that frames the combination; at every other position the owner has the frame's state. A site is implicit only where every message keys it to the frame's state; every other site is listed, with the fixed profile of each message's own key. Key entries inside the message's no-data ranges list nothing, since the message has no reference state there.
+A sparse message lists explicit profiles at some sites and keys every other site to the Fitch state of the node that owns it: an implicit site carries the shared profile of the owner's state there (of its partial group, if one holds the site), and the sites where the owner's subtree has no data carry nothing ([kb/algo/ancestral.md](ancestral.md), "Sparse marginal design"). The marginal passes combine messages of neighbouring nodes only. To combine messages of nodes that are not neighbours, `fn combine_keyed()` (`packages/treetime/src/partition/marginal/sparse/attach.rs`) takes each message as a `KeyedMessage`: the message, its key, and the ranges where the message has no data. The key is a sorted list of the owner's states at the positions where the owner can differ from the node that frames the combination; at every other position the owner has the frame's state. A site is implicit only where every message keys it to the frame's state; every other site is listed, with the fixed profile of each message's own key. Key entries inside the message's no-data ranges list nothing, since the message has no reference state there.
 
 A gap and an unknown both mean absent evidence in the topology search. At a leaf, `child_no_data` covers both. At an internal node it is the intersection of those ranges over its children. The parent combines the other children's fixed profiles over each such interval. If the Fitch node has a gap but some descendants have data, the backward pass supplies an explicit profile there.
 
@@ -12,13 +15,13 @@ A gap and an unknown both mean absent evidence in the topology search. At a leaf
 
 A preorder pass stores a root sequence, sparse changes along edges and the composition at each node. A query starts with the root counts or requested states and applies only changes touching its ranges, in root-to-node order. Deletions require no entry. The walk never splits a query into pieces by ancestor coverage. When a position changes several times, `extend_key` keeps the state from the original owner of the message. Only accepted moves require topology repair, which includes the indels and unknown ranges in `edge_event_ranges`.
 
-[KeyedLayout](../../packages/treetime/src/partition/marginal/sparse/attach.rs) prepares explicit sites and fixed groups for insertion scoring and message combination. It reads the union of variable positions and relevant key positions. It drops key positions that agree with the frame unless a variable profile requires them. Both consumers exclude explicit sites when counting each fixed group.
+KeyedLayout (`packages/treetime/src/partition/marginal/sparse/attach.rs`) prepares explicit sites and fixed groups for insertion scoring and message combination. It reads the union of variable positions and relevant key positions. It drops key positions that agree with the frame unless a variable profile requires them. Both consumers exclude explicit sites when counting each fixed group.
 
 The message from the rest of the tree at the parent end of an edge (`fn outside_message()`) is the edge's `msg_to_child`, which leaves out the child's no-data range, completed over that range by the parent's posterior: the parent's listed posteriors as explicit sites and the rest as the groups of `outside_at_missing`, the parent's outside groups, partial groups and default profiles that the forward pass builds for the same range. The keyed outside message therefore has data everywhere and no per-site fill. In a `sc2/5100` round, grouping the outside fill reduced the number of listed sites from 41.3 million to 27.3 million.
 
 ## The walk
 
-`RegraftWalker::scores` ([packages/treetime/src/partition/marginal/sparse/walk.rs](../../packages/treetime/src/partition/marginal/sparse/walk.rs)) scores the insertions of the subtree below an edge `e = (p -> s)` into the edges of the tree without it (`struct PrunedSite`). All walks in a round share one tree schedule. `visit_children` visits child edges in schedule order in both directions.
+`RegraftWalker::scores` (`packages/treetime/src/partition/marginal/sparse/walk.rs`) scores the insertions of the subtree below an edge `e = (p -> s)` into the edges of the tree without it (`struct PrunedSite`). All walks in a round share one tree schedule. `visit_children` visits child edges in schedule order in both directions.
 
 - If `p` has one other child `c` and a parent `g`, pruning removes `p` and joins `g` and `c` by one edge of the summed length. The joined edge is scored at the place the subtree was pruned from, at the tree's lengths.
 - If `p` has two or more other children, `p` stays. The place the subtree was pruned from is an attachment at `p`, scored as an insertion on the edge into one of the other children with the arm to `p` at length zero. This virtual arm passes the profile through unchanged. Only the pruned branch is optimised for the stay, so the choice of sibling cannot give one branch an extra optimisation step. The walk starts at `p` with nothing coming up from the pruned side, which covers a polytomy at the root.
@@ -62,17 +65,17 @@ The tests run every walk check with the sites divided by codon position, positio
 
 ## Experimental scoring without groups
 
-The [local screen](../../packages/treetime/src/partition/marginal/sparse/walk/local.rs) ranks candidate moves in tests only. It skips partial groups, builds messages as needed and shares products at wide nodes. It can miss the best move. See [kb/issues/M-sparse-local-screen-misses-regraft-candidates.md](../issues/M-sparse-local-screen-misses-regraft-candidates.md).
+The local screen (`packages/treetime/src/partition/marginal/sparse/walk/local.rs`) ranks candidate moves in tests only. It skips partial groups, builds messages as needed and shares products at wide nodes. It can miss the best move. On `sc2/5100`, the top three missed the best candidate of the full calculation in 83 of 8,122 searches with alternatives, and taking the first choice lost up to 6.15 log units (measured with a different sharing rule).
 
 ## Rounds
 
-`fn propose_moves()` ([packages/treetime/src/partition/marginal/sparse/regraft_round.rs](../../packages/treetime/src/partition/marginal/sparse/regraft_round.rs)) returns no proposals at radius zero. At a positive radius it walks every prunable subtree and keeps its best optimised place if it beats both the initial and optimised stay by more than `min_gain`; the predicted gain is that place's score minus the stay at the tree's lengths. `fn non_overlapping()` takes the moves by their gain over the better of the two stays, the baseline of the acceptance, so a move whose predicted gain comes mostly from refitting the stay's lengths cannot displace a larger change of topology; it skips a move whose footprint (the path from the pruned parent to the target, the parent's neighbours and the target's ends) meets that of a chosen move or lies in its subtree. The `optimize` loop applies them in place ([Applying a move in place](#applying-a-move-in-place)) and reruns the passes once per round that moves a subtree ([In the optimize loop](#in-the-optimize-loop)).
+`fn propose_moves()` (`packages/treetime/src/partition/marginal/sparse/regraft_round.rs`) returns no proposals at radius zero. At a positive radius it walks every prunable subtree and keeps its best optimised place if it beats both the initial and optimised stay by more than `min_gain`; the predicted gain is that place's score minus the stay at the tree's lengths. `fn non_overlapping()` takes the moves by their gain over the better of the two stays, the baseline of the acceptance, so a move whose predicted gain comes mostly from refitting the stay's lengths cannot displace a larger change of topology; it skips a move whose footprint (the path from the pruned parent to the target, the parent's neighbours and the target's ends) meets that of a chosen move or lies in its subtree. The `optimize` loop applies them in place ([Applying a move in place](#applying-a-move-in-place)) and reruns the passes once per round that moves a subtree ([In the optimize loop](#in-the-optimize-loop)).
 
 The overlap check relies on each footprint being connected and containing its pruned subtree root. Once two footprints are disjoint, one can only reach into the other subtree if its own root is inside that subtree. Otherwise the connecting path would pass through the other root, contradicting disjointness. The selector therefore tracks occupied nodes, chosen subtree roots and their ancestors. Each candidate checks its footprint against the occupied nodes and its root against the recorded ancestors, then walks its own ancestor path once to detect a chosen root above it.
 
 ## Applying a move in place
 
-`fn regraft_in_partitions()` ([packages/treetime/src/optimize/topology/regraft.rs](../../packages/treetime/src/optimize/topology/regraft.rs)) applies one move to the graph (`fn apply_regraft()`) and rewrites the Fitch observations of the sparse partitions that the move changes, from the node states before the move; no sequence is built and no partition is rebuilt.
+`fn regraft_in_partitions()` (`packages/treetime/src/optimize/topology/regraft.rs`) applies one move to the graph (`fn apply_regraft()`) and rewrites the Fitch observations of the sparse partitions that the move changes, from the node states before the move; no sequence is built and no partition is rebuilt.
 
 - The nodes whose children change are the nodes of the path from the pruned parent to the target edge, the target's parent, the grandparent when the pruned parent has one other child (it loses a child edge), and the node the subtree hangs from after the move (the reused parent, or the new node that splits the target edge below a polytomy).
 - States can change only where an edge of that path has an event: the union of `fn edge_event_ranges()` over the path's edges and the pruned parent's child edges. Before the move, `PathStates` gives every involved node's states there (path nodes, their children, the parent of the path's top).
@@ -113,12 +116,13 @@ The predicted gain of a move, its optimised score minus the stay at the tree's l
 
 The walk optimises the topology for the sequence log-likelihood with the substitution model fixed during each round. The loop can update partition rates after the branch fit ([`packages/treetime/src/optimize/run_loop.rs#L323-L329`](../../packages/treetime/src/optimize/run_loop.rs#L323-L329)).
 
-## Open issues
+## Known gaps
 
-Plan for a refinement driver and the remaining gaps: [kb/proposals/likelihood-spr-refinement.md](../proposals/likelihood-spr-refinement.md).
+Open when the walk was removed. A rebuild should address them.
 
+- A subtree below a root with two children is not pruned: suppressing the resulting unary root would make the other child the root, which `fn apply_regraft()` does not do
+- `optimize` with regrafting stopped with "Listed and paired sites exceed the subtree group count" on one of two seeds with 20,000 SARS-CoV-2 genomes. A small case came from a merged edge with a deletion followed by an insertion, and recording the net substitution fixed it; the large run was not explained. The count checks are in `packages/treetime/src/partition/marginal/sparse/edge_profiles.rs`
+- Proposals dominate the time of a round. The split between screening, propagation, products, site gathering (`keyed_sites` rebuilds the list of explicit sites for each placement), scoring and length optimisation is not measured
+- A round reruns the marginal passes on the whole tree once; revisit only if the passes dominate
 
-- [kb/issues/M-optimize-regraft-walk-refuses-subtrees-below-a-binary-root.md](../issues/M-optimize-regraft-walk-refuses-subtrees-below-a-binary-root.md)
-- [kb/issues/N-build-regraft-rounds-rerun-the-marginal-passes.md](../issues/N-build-regraft-rounds-rerun-the-marginal-passes.md)
-- [kb/issues/N-build-regraft-walk-gathers-insertion-sites-anew.md](../issues/N-build-regraft-walk-gathers-insertion-sites-anew.md)
-- [kb/issues/N-optimize-regraft-walk-dominates-a-round.md](../issues/N-optimize-regraft-walk-dominates-a-round.md)
+Plan for a refinement driver: [kb/proposals/likelihood-spr-refinement.md](../proposals/likelihood-spr-refinement.md).

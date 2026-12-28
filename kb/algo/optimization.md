@@ -70,7 +70,7 @@ The eigendecomposition approach follows <a id="cite-5"></a>[Felsenstein 1981](ht
 
 ## Poisson Indel Contribution
 
-See [indel-models.md](indel-models.md#poisson-indel-contribution) for the count, rates, likelihood and derivatives. The regraft phase uses only the sequence likelihood. The final phase applies the selected indel policy (`LoopState::objective_indels()` in [`packages/treetime/src/optimize/run_loop.rs`](../../packages/treetime/src/optimize/run_loop.rs)).
+See [indel-models.md](indel-models.md#poisson-indel-contribution) for the count, rates, likelihood and derivatives. The `optimize` loop applies the selected indel policy (`LoopState::objective_indels()` in [`packages/treetime/src/optimize/run_loop.rs`](../../packages/treetime/src/optimize/run_loop.rs)).
 
 ---
 
@@ -158,7 +158,7 @@ Collapses internal edges whose optimal length is zero or near-zero, reparenting 
 
 v0: `prune_short_branches()` at [`packages/legacy/treetime/treetime/treeanc.py#L1475-L1496`](../../packages/legacy/treetime/treetime/treeanc.py#L1475-L1496).
 
-With collapse enabled, `optimize` selects internal edges driven to exactly zero before damping, outside the regraft phase, if their indel term permits zero. After the `optimize` loop and in the `timetree` pre-loop, `fn collapse_short_internal_edges()` in [`packages/treetime/src/optimize/topology/collapse.rs`](../../packages/treetime/src/optimize/topology/collapse.rs) selects eligible internal edges shorter than $0.1/L$ with no substitution or indel. The timetree pre-loop retains nodes with date constraints. In v0, `prob_t()` defaults to `ignore_gaps=True` ([`packages/legacy/treetime/treetime/gtr.py#L751`](../../packages/legacy/treetime/treetime/gtr.py#L751)), so a gap change alone does not prevent collapse. The prune command separately provides `--collapse-short` and `--collapse-empty`.
+With collapse enabled, `optimize` selects internal edges driven to exactly zero before damping, if their indel term permits zero. After the `optimize` loop and in the `timetree` pre-loop, `fn collapse_short_internal_edges()` in [`packages/treetime/src/optimize/topology/collapse.rs`](../../packages/treetime/src/optimize/topology/collapse.rs) selects eligible internal edges shorter than $0.1/L$ with no substitution or indel. The timetree pre-loop retains nodes with date constraints. In v0, `prob_t()` defaults to `ignore_gaps=True` ([`packages/legacy/treetime/treetime/gtr.py#L751`](../../packages/legacy/treetime/treetime/gtr.py#L751)), so a gap change alone does not prevent collapse. The prune command separately provides `--collapse-short` and `--collapse-empty`.
 
 ---
 

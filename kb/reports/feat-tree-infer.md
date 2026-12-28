@@ -228,7 +228,7 @@ where $a$ collects the linear terms of the agreeing sites and $\mathcal{D}$ is t
 
 - It keeps an explicit vector only for positions that are variable in the local subtree, and represents all other positions by shared profiles with counts per state and coverage group (`struct SparseSeqDistribution` [`packages/treetime/src/partition/storage/sparse.rs#L219`](../../packages/treetime/src/partition/storage/sparse.rs#L219)). The variable set follows the local subtree, so it does not grow with the distance to a global reference
 - It propagates messages with the exact matrix exponential (`general_mat_vec_mul` in [`packages/treetime/src/partition/marginal/sparse/message.rs#L445-L453`](../../packages/treetime/src/partition/marginal/sparse/message.rs#L445-L453)), with no short-branch approximation
-- It keeps the contribution of positions without variation: `fn combine_scaled()` adds the count of each fixed state times its log normalization to the log-likelihood ([`packages/treetime/src/partition/marginal/sparse/message.rs#L176`](../../packages/treetime/src/partition/marginal/sparse/message.rs#L176)). An ascertainment correction is therefore needed only for inputs that contain no invariant sites, such as the variable-site tuberculosis alignment or augur's VCF path
+- It keeps the contribution of positions without variation: `fn combine_messages()` adds the count of each fixed state times its log normalization to the log-likelihood ([`packages/treetime/src/partition/marginal/sparse/message.rs#L176`](../../packages/treetime/src/partition/marginal/sparse/message.rs#L176)). An ascertainment correction is therefore needed only for inputs that contain no invariant sites, such as the variable-site tuberculosis alignment or augur's VCF path
 
 The v1 sparse passes drop a variable position from a message when each probability matches the shared row within $10^{-3}$ in log ratio and $10^{-12}$ in absolute difference (`fn combine_messages()` in [`packages/treetime/src/partition/marginal/sparse/message.rs`](../../packages/treetime/src/partition/marginal/sparse/message.rs); [kb/decisions/sparse-fold-relative-tolerance.md](../decisions/sparse-fold-relative-tolerance.md)). At the time of this report the rule was a peak probability above 1 - 1e-15 in the backward pass and 1 - 1e-4 in the forward pass.
 
@@ -354,7 +354,6 @@ where $x$ runs over the states of the attachment point and $P(t) = e^{tQ}$. This
 
 - After one full marginal pass, every candidate edge can be scored from stored messages, without recomputation
 - In the sparse representation, the sum over sites splits into positions that are variable in $f_e$, in $g_e$, or in the query, which need explicit vectors, and the remaining positions, which group by state with a count. The cost per candidate edge grows with the number of variable positions near the edge and with the alphabet size, not with $L$
-- An SPR move of a subtree $S$ replaces $h_s$ with the inside vector of $S$. The outside messages of the remaining tree also change when $S$ is removed, so a score from the current messages is an approximation; MAPLE and SPRTA accept candidates by such scores and then optimize the branch lengths of the survivors
 - The parsimony counterpart replaces vectors by Fitch state sets and the score by the number of added substitutions, as in UShER and matOptimize
 
 The code has the messages, but it has no function that scores a candidate attachment from them and no partial update after a change.
@@ -365,7 +364,7 @@ The choices below are independent unless a coupling is stated.
 
 - **Entry point without `--tree`.** Keep the error; call an external builder as a subprocess, as v0 does; or run a native builder
 - **Initial topology.** NJ or BIONJ on corrected distances; parsimony placement on the Fitch mutation representation, as in UShER, Nextclade, and Delphy's initializer; or likelihood placement on the sparse messages, as in MAPLE
-- **Topology improvement.** None; parsimony SPR, as in matOptimize; sparse-likelihood SPR, as in MAPLE; or time-aware SPR. The improvement objective couples with the data structure of the initial topology: parsimony SPR works on the Fitch representation, likelihood SPR on the sparse messages
+- **Topology improvement.** None; parsimony SPR, as in matOptimize; or time-aware SPR
 - **Branch support.** None; counts of equally parsimonious placements; SPRTA-style support, which needs likelihood SPR scores; or bootstrap variants
 - **Update mode.** Build from scratch in each run, or place new sequences onto a saved tree and refine locally. Incremental update requires placement
 - **Divergent data.** Restrict the native builder to data that passes a divergence test, as IQ-TREE's `--pathogen` does, and require an input tree otherwise; or add a distance tree with likelihood NNI refinement for divergent data
@@ -374,7 +373,6 @@ The choices below are independent unless a coupling is stated.
 
 - **Parsimony placement with parsimony SPR** has the strongest evidence for the low-divergence datasets, uses the representation TreeTime already builds, and has MIT-licensed reference implementations. Its output is a multifurcating tree with mutations on edges, which feeds the existing `optimize` loop (ML branch lengths, shared-mutation merge, reversion hoist) and the timetree polytomy resolution directly. It depends on a correct multifurcation recurrence and on deterministic tie handling. Placement order matters at scale; TreeTime has sampling dates, which allow the temporal order that the Viridian tree used
 - **NJ or BIONJ** works on any divergence and gives a deterministic binary tree. At low divergence it resolves short branches arbitrarily, and its distance matrix needed about 50 GB for 64,000 sequences in DecentTree unless the sparse or dynamic NJ variants are used
-- **Sparse-likelihood SPR** follows MAPLE and CMAPLE, which have the highest reported accuracy at low divergence. It needs a candidate-scoring function on the stored messages, local message updates, and resolved dense-sparse agreement. CMAPLE's tree code has about 15,000 lines of C++, a measure of the code size such a feature adds
 - **Time-aware SPR** targets the bias described in [Why the topology stage matters for dating](#why-the-topology-stage-matters-for-dating), and TreeTime holds both the sequence and the temporal likelihood. No published method exists to compare against, so it is a research project with its own validation
 - **External subprocess fallback** restores v0 behavior and keeps IQ-TREE's accuracy on divergent data, but it does not meet the goal of operation without external tools and is unavailable in the web and desktop applications unless a builder is bundled
 - **Machine-learning builders** are not applicable now (see [Machine learning](#machine-learning))
@@ -385,7 +383,7 @@ A native builder changes scientific outputs, so each part needs evidence of the 
 
 - **Independent oracles.** Compare log-likelihoods under the same model and the same branch-length optimization with IQ-TREE, RAxML-NG, and CMAPLE run outside the TreeTime test suite, and store the results as reference fixtures. v0 cannot serve as an oracle, because it has no builder of its own
 - **Simulated data with known trees,** at several divergence levels, scored by Robinson-Foulds and quartet distances after collapsing zero-length branches in both trees, because binary resolution of true polytomies is arbitrary
-- **Representation checks.** Placement and SPR scores from stored messages must equal the log-likelihood of a full pass on the changed tree, separately for dense and sparse partitions
+- **Representation checks.** Placement scores from stored messages must equal the log-likelihood of a full pass on the changed tree, separately for dense and sparse partitions
 - **Downstream effect.** Compare clock rate, root date, and node-date intervals of the timetree pipeline with an input tree from IQ-TREE and with the native tree, on each low-divergence family in `data/`
 - **Runtime and memory scaling** on the largest datasets of each family
 
@@ -429,7 +427,7 @@ Should the builder handle recombination?
 
 #### Recommended combination
 
-For the remaining open questions: equally parsimonious placement counts as native support ([kb/issues/N-build-native-placement-reports-no-support-values.md](../issues/N-build-native-placement-reports-no-support-values.md)), incremental placement onto saved trees ([kb/issues/M-build-no-incremental-placement-onto-a-saved-tree.md](../issues/M-build-no-incremental-placement-onto-a-saved-tree.md)), and recombination outside the builder's scope. Sparse-likelihood SPR and time-aware SPR remain future options once dense-sparse agreement and local message updates exist.
+For the remaining open questions: equally parsimonious placement counts as native support ([kb/issues/N-build-native-placement-reports-no-support-values.md](../issues/N-build-native-placement-reports-no-support-values.md)), incremental placement onto saved trees ([kb/issues/M-build-no-incremental-placement-onto-a-saved-tree.md](../issues/M-build-no-incremental-placement-onto-a-saved-tree.md)), and recombination outside the builder's scope. Time-aware SPR remains a future option.
 
 ## Cross-topic themes
 

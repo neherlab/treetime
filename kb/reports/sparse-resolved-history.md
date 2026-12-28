@@ -10,8 +10,6 @@ The [implementation plan](../proposals/sparse-reconstruction-output.md) separate
 
 The two builds produced identical numerical results in all 16 configurations below. For each configuration we compared the tree log likelihood, the transition matrix of expected counts, state residence times, root counts, rate log likelihood at 0.5, 1 and 2, and the branch objective on every edge at lengths 0.0001 and 0.001. The two lengths give 31,712 branch objective comparisons across the matrix.
 
-The 3,344 nontrivial insertion scores from `test_walk_scores_equal_the_regrafted_tree_likelihood` agreed exactly between builds. The test also compares each score with the likelihood after rebuilding the tree. Its 48 cases combine three topologies, whole or codon-split alignments and eight observation patterns. This checks what happens when a moved subtree brings evidence to a previously missing region.
-
 The [compensated reference test](../../packages/treetime/src/partition/marginal/sparse/__tests__/test_group_profiles.rs) changes one root letter and adds compensating substitutions on all outgoing edges. Every resolved sequence and inferred substitution stays identical. Likelihood and transition statistics agree to an absolute tolerance of 1e-10.
 
 The [history tests](../../packages/treetime/src/partition/marginal/sparse/__tests__/test_resolved_history.rs) include a long edge where propagation changes the marginal mode without descendant evidence. The history inherits the resolved parent letter there. Posterior queries and attachment scoring still need the outside distribution. Where the root has a structural gap and a globally unobserved tip has no residue to inherit, marginal imputation uses the equilibrium call.
@@ -71,7 +69,7 @@ On partial coverage, restoring observations still requires looking up parent let
 
 The initial four-thread partial-coverage runs at fanout 64 showed a 5–8% inference slowdown. A second run reversed the starting build and measured 20 processes per build. With observed tips the inference median went from 292.97 ± 7.94 to 290.93 ± 3.76 ms. With imputation it went from 296.78 ± 6.78 to 301.70 ± 3.97 ms. The larger slowdown did not repeat. The median per-process sum of inference and full output went from 309.07 to 297.14 ms with observed tips and from 459.09 to 303.15 ms with imputation. Treat the inference difference as inconclusive.
 
-Median peak RSS changes by less than 1 MiB in every configuration. The measurements give no evidence for a further material memory saving from this change. They also do not justify removing the outside posterior state used by attachment scoring.
+Median peak RSS changes by less than 1 MiB in every configuration. The measurements give no evidence for a further material memory saving from this change.
 
 ## Validation scope
 
@@ -83,7 +81,7 @@ The second comparison measures phases 1–3 → phases 4–6 on the same inputs 
 
 - Fitch and sparse marginal output use a single preorder writer. A last child can reuse the parent's buffer. FASTA-only sinks can skip excluded tips. A mutation-only request retains the required root without creating descendant sequences.
 - The initial preorder implementation copied unknown calls one letter at a time. This lost parallelism in the combined output case. The revised implementation clips substitutions and indels to requested ranges during path replay, or borrows the existing parent slice when streaming. It packs maximal changed runs and splits them at gaps or unchanged letters. Split alignments merge the ordered call streams after coordinate mapping.
-- Imputation is an output choice. A tip posterior request propagates the parent distribution at missing sites and conditions the outgoing message on observed ambiguity codes elsewhere. The stored effective branch length replaces the retained propagated message. Internal outside groups and explicit posteriors remain available to topology scoring, sampling and posterior queries.
+- Imputation is an output choice. A tip posterior request propagates the parent distribution at missing sites and conditions the outgoing message on observed ambiguity codes elsewhere. The stored effective branch length replaces the retained propagated message. Internal outside groups and explicit posteriors remain available to sampling and posterior queries.
 - The split-alignment fixture checks the literal labels `C1R`, `C2N`, `C3N` and `C4T`. The two unknowns form one run despite coming from different partitions. All four flag combinations recover the same two inferred changes. A sink that declines hidden leaves and a mutation-only request both materialize zero descendants on this star tree.
 
 The default-tier run passed 3,600 library tests, 196 output tests and 835 command tests. Eleven command tests used a separate loopback-enabled run. Four pre-existing tests were ignored and 21 slow-tier tests were excluded. Clippy passed on all three crates.

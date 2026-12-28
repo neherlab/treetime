@@ -1,5 +1,8 @@
 # Sparse regraft scoring
 
+> [!NOTE]
+> These measurements are of the [sparse regraft walk](../algo/sparse-regraft-walk.md), which commit `96f52259f` removed. The benchmarks and tests named below are in `b4549ca00`, the last commit that has the walk.
+
 Compared the working tree against `8200bd6e7` using one Rayon thread and one OpenBLAS thread in release mode. The benchmark uses synthetic alignments. It exercises proposal generation with a radius of six, a likelihood drop of ten, parsimony slack of two and a minimum gain of 0.001.
 
 ## Proposal benchmark
