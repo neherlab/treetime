@@ -4,7 +4,7 @@ import { changedSpecs } from "@neherlab/app-ui/settings/config";
 import { useToastManager } from "@neherlab/design/ui/toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 
 import { configCheckOptions, inputFactsOptions, namedInputs } from "../queries/hooks";
 import { inputFactsRequest } from "../settings/inputs";
@@ -18,9 +18,16 @@ export function useStartRun(command: WebCommand) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const toasts = useToastManager();
+  const starting = useRef(false);
 
   return useCallback(
     async (config: SparseConfig) => {
+      if (starting.current) {
+        return;
+      }
+
+      starting.current = true;
+
       try {
         const { files, draft, parked } = useDraftStore.getState();
         const inputs = draftInputFiles(files);
@@ -77,6 +84,8 @@ export function useStartRun(command: WebCommand) {
         await navigate({ to: "/runs/$id/results", params: { id } });
       } catch (error: unknown) {
         toasts.add({ title: "The run cannot be started", description: errorMessage(error) });
+      } finally {
+        starting.current = false;
       }
     },
     [command, navigate, queryClient, toasts, workers],
