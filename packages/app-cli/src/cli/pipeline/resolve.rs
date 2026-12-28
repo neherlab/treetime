@@ -208,7 +208,7 @@ fn substitute_step_refs_in_leaf(
 
 pub(crate) fn step_ref() -> &'static Regex {
   regex!(
-    r#"\{\{\s*steps\.([A-Za-z0-9_]+)\.(?:outputs\.([A-Za-z0-9_\-]+)|outputs\[\s*['"]([A-Za-z0-9_\-]+)['"]\s*\]|(output_all))\s*\}\}"#
+    r#"\{\{\s*steps\.([A-Za-z0-9_\-]+)\.(?:outputs\.([A-Za-z0-9_\-]+)|outputs\[\s*['"]([A-Za-z0-9_\-]+)['"]\s*\]|(output_all))\s*\}\}"#
   )
 }
 
