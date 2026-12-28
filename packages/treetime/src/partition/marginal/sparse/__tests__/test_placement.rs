@@ -4,7 +4,7 @@ mod tests {
   use crate::partition::marginal::reconstruction::SparseReconstruction;
   use crate::partition::marginal::sparse::partition::FoldTolerance;
   use crate::partition::marginal::sparse::path_states::PathStates;
-  use crate::partition::marginal::sparse::placement::{Arm, Frame, cross_key, up_changes, vertex_log_lh};
+  use crate::partition::marginal::sparse::placement::{Arm, Frame, cross_key, outgoing, up_changes, vertex_log_lh};
   use crate::partition::marginal::sparse::vertex::FactorSide;
   use crate::test_utils::{make_nonuniform_gtr, nuc_records, run_sparse_marginal_with_fold};
   use eyre::Report;
@@ -110,6 +110,7 @@ mod tests {
             message: &forward[&parent_edge].msg_to_child,
             side: FactorSide::Parent { edge: parent_edge },
             length: fx.lengths[&parent_edge],
+            from_above: true,
           });
         }
         let p_node = fx.graph.get_node(p).ok_or_else(|| eyre::eyre!("no node"))?;
@@ -126,6 +127,7 @@ mod tests {
               no_data: &back.child_no_data,
             },
             length: fx.lengths[&child_edge.key()],
+            from_above: false,
           });
         }
         let back = &backward[&pruned];
@@ -134,8 +136,10 @@ mod tests {
           side: FactorSide::Remote {
             key: &key,
             no_data: &back.child_no_data,
+            gaps: &partition.obs_nodes[&s].ranges.gaps,
           },
           length: fx.lengths[&pruned],
+          from_above: false,
         });
         let frame = Frame {
           partition,
@@ -147,6 +151,153 @@ mod tests {
         actual.insert(name, vertex_log_lh(&frame, &arms)?.value());
       }
       pretty_assert_map_abs_diff_eq!(expected, actual, epsilon = 1e-9);
+    }
+    Ok(())
+  }
+
+  /// A subtree pruned from a node that keeps two other children, attached at the middle of an edge incident to that
+  /// node. The tree it describes is written out by hand, fitted from scratch, and must give the same log-likelihood.
+  #[rustfmt::skip]
+  #[rstest]
+  //                                      pruned, frame, target edge into, rebuilt tree
+  #[case::sibling_b(   "A", "ABC", "B",    "(((A:0.3,B:0.2)NEW:0.2,C:0.1)ABC:0.2,(D:0.25,E:0.3)DE:0.2,F:0.05)root;")]
+  #[case::sibling_c(   "A", "ABC", "C",    "(((A:0.3,C:0.05)NEW:0.05,B:0.4)ABC:0.2,(D:0.25,E:0.3)DE:0.2,F:0.05)root;")]
+  #[case::above_frame( "A", "ABC", "ABC",  "((A:0.3,(B:0.4,C:0.1)ABC:0.1)NEW:0.1,(D:0.25,E:0.3)DE:0.2,F:0.05)root;")]
+  #[case::at_root(     "F", "root", "ABC", "((F:0.05,(A:0.3,B:0.4,C:0.1)ABC:0.1)NEW:0.1,(D:0.25,E:0.3)DE:0.2)root;")]
+  #[case::at_root_de(  "F", "root", "DE",  "((A:0.3,B:0.4,C:0.1)ABC:0.2,(F:0.05,(D:0.25,E:0.3)DE:0.1)NEW:0.1)root;")]
+  #[trace]
+  fn test_placement_on_an_incident_edge_gives_the_log_lh_of_the_rebuilt_tree(
+    #[case] pruned_name: &str,
+    #[case] frame_name: &str,
+    #[case] target_name: &str,
+    #[case] rebuilt: &str,
+    #[values(false, true)] nonuniform: bool,
+  ) -> Result<(), Report> {
+    for &(case, tree, seqs) in CASES {
+      if tree != POLYTOMY {
+        continue;
+      }
+      let fx = fixture(tree, seqs, nonuniform)?;
+      let schedule = GraphSchedule::new(&fx.graph)?;
+      let partition = &fx.recon.partition;
+      let states = PathStates::new(partition, &schedule)?;
+      let backward = &fx.recon.edges.backward;
+      let forward = &fx.recon.edges.forward;
+
+      let node_of = |name: &str| -> Result<_, Report> {
+        fx.graph
+          .get_nodes()
+          .find(|node| &fx.names[node.key()] == name)
+          .map(|node| node.key())
+          .ok_or_else(|| eyre::eyre!("no node {name}"))
+      };
+      let edge_into = |name: &str| -> Result<_, Report> {
+        let key = node_of(name)?;
+        Ok(
+          fx.graph
+            .node_parent(key)?
+            .ok_or_else(|| eyre::eyre!("node {name} has no parent edge"))?
+            .1,
+        )
+      };
+      let frame_key = node_of(frame_name)?;
+      let pruned_edge = edge_into(pruned_name)?;
+      let target = edge_into(target_name)?;
+      let pendant = fx.lengths[&pruned_edge];
+      let half = fx.lengths[&target] / 2.0;
+
+      // The message at the frame of everything but the pruned subtree and the target side.
+      let mut out_arms = vec![];
+      if let Some((_, parent_edge)) = fx.graph.node_parent(frame_key)?
+        && parent_edge != target
+      {
+        out_arms.push(Arm {
+          message: &forward[&parent_edge].msg_to_child,
+          side: FactorSide::Parent { edge: parent_edge },
+          length: fx.lengths[&parent_edge],
+          from_above: true,
+        });
+      }
+      let frame_node = fx.graph.get_node(frame_key).ok_or_else(|| eyre::eyre!("no node"))?;
+      for (child, child_edge) in fx.graph.children_of(frame_node) {
+        let edge = child_edge.key();
+        if edge == pruned_edge || edge == target {
+          continue;
+        }
+        let back = &backward[&edge];
+        out_arms.push(Arm {
+          message: &back.msg_to_parent,
+          side: FactorSide::Child {
+            child: child.key(),
+            edge,
+            no_data: &back.child_no_data,
+          },
+          length: fx.lengths[&edge],
+          from_above: false,
+        });
+      }
+      let frame = Frame {
+        partition,
+        states: &states,
+        gtr: &fx.recon.gtr,
+        key: frame_key,
+      };
+      let has_above = out_arms.iter().any(|arm| arm.from_above);
+      let (outside, outside_no_data) = outgoing(&frame, &out_arms)?;
+
+      // The three messages that meet at the new vertex, with the frame as their reference.
+      let pruned_key = cross_key(&[], up_changes(partition, pruned_edge));
+      let pruned_back = &backward[&pruned_edge];
+      let mut arms = vec![Arm {
+        message: &outside,
+        side: FactorSide::Remote {
+          key: &[],
+          no_data: if has_above { &[] } else { &outside_no_data },
+          gaps: &partition.obs_nodes[&frame_key].ranges.gaps,
+        },
+        length: half,
+        from_above: has_above,
+      }];
+      let (_, target_child) = fx.graph.edge_endpoints(target)?;
+      if target_child == frame_key {
+        // The target edge runs from the parent of the frame down to it, so its far side is the rest of the tree.
+        arms.push(Arm {
+          message: &forward[&target].msg_to_child,
+          side: FactorSide::Parent { edge: target },
+          length: half,
+          from_above: true,
+        });
+      } else {
+        let back = &backward[&target];
+        arms.push(Arm {
+          message: &back.msg_to_parent,
+          side: FactorSide::Child {
+            child: target_child,
+            edge: target,
+            no_data: &back.child_no_data,
+          },
+          length: half,
+          from_above: false,
+        });
+      }
+      arms.push(Arm {
+        message: &pruned_back.msg_to_parent,
+        side: FactorSide::Remote {
+          key: &pruned_key,
+          no_data: &pruned_back.child_no_data,
+          gaps: &partition.obs_nodes[&node_of(pruned_name)?].ranges.gaps,
+        },
+        length: pendant,
+        from_above: false,
+      });
+      let actual = vertex_log_lh(&frame, &arms)?.value();
+
+      let expected = fixture(rebuilt, seqs, nonuniform)?.log_lh;
+      pretty_assert_map_abs_diff_eq!(
+        BTreeMap::from([(case.to_owned(), expected)]),
+        BTreeMap::from([(case.to_owned(), actual)]),
+        epsilon = 1e-9
+      );
     }
     Ok(())
   }

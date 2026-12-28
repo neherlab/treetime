@@ -9,18 +9,24 @@
 
 use crate::gtr::gtr::GTR;
 use crate::hacks::fix_branch_length::fix_branch_length;
+use crate::partition::marginal::shared::normalize::forward_log_lh_add_normalization;
 use crate::partition::marginal::sparse::forward::unobserved_log_lh;
+use crate::partition::marginal::sparse::message::normalize_1d_inplace;
 use crate::partition::marginal::sparse::message::{ProfileSpace, propagate_raw};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::NodeSeq;
 use crate::partition::marginal::sparse::path_states::PathStates;
 use crate::partition::marginal::sparse::vertex::{FactorSide, Vertex, VertexFactor, vertex_product};
 use crate::partition::storage::observation_ranges::ObservationRanges;
-use crate::partition::storage::sparse::{FitchSeqDistribution, SparseNodeObs, SparseSeqDistribution};
+use crate::partition::storage::sparse::{
+  FitchSeqDistribution, MissingRows, SharedTables, SiteProfile, SparseNodeObs, SparseSeqDistribution,
+};
 use eyre::Report;
+use ndarray::{Array1, aview_mut1};
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::node::GraphNodeKey;
 use treetime_primitives::{AsciiChar, LogLh};
+use treetime_utils::cast::ToF64Exact;
 use treetime_utils::interval::range_difference::range_difference;
 use treetime_utils::interval::range_intersection::range_intersection_iter;
 
@@ -29,43 +35,47 @@ pub(crate) struct Arm<'a> {
   pub(crate) message: &'a SparseSeqDistribution,
   pub(crate) side: FactorSide<'a>,
   pub(crate) length: f64,
+  /// Whether the message holds rows over every position, inherited from above where the side below it has no data,
+  /// as `msg_to_child` does. At most one arm of a product is such a message, and it is the one that carries the
+  /// likelihood of the ranges the product leaves out.
+  pub(crate) from_above: bool,
 }
 
-/// The vertex of an attachment: the node whose states index the product.
-pub(crate) struct Frame<'a> {
-  pub(crate) partition: &'a PartitionMarginalSparse,
-  pub(crate) states: &'a PathStates<'a>,
-  pub(crate) gtr: &'a GTR,
-  pub(crate) key: GraphNodeKey,
+impl Arm<'_> {
+  /// The ranges where the side of the arm has no data. A message from above has rows everywhere.
+  fn no_data(&self) -> &[(usize, usize)] {
+    match self.side {
+      _ if self.from_above => &[],
+      FactorSide::Child { no_data, .. } | FactorSide::Remote { no_data, .. } => no_data,
+      FactorSide::Parent { .. } | FactorSide::Vertex => &[],
+    }
+  }
 }
 
-/// The log-likelihood of the tree whose messages arrive at the vertex: the product of the propagated arms with the
-/// prior.
-pub(crate) fn vertex_log_lh(frame: &Frame<'_>, arms: &[Arm<'_>]) -> Result<LogLh, Report> {
+/// The product of the arms at the vertex of the frame, and the ranges where no arm below has data.
+fn product_of_arms(
+  frame: &Frame<'_>,
+  arms: &[Arm<'_>],
+  weight: Option<&Array1<f64>>,
+) -> Result<(SparseSeqDistribution, Vec<SparseSeqDistribution>, Vec<(usize, usize)>), Report> {
   let Frame {
     partition,
     states,
     gtr,
     key,
   } = *frame;
-  // Where every arm below the vertex lacks data, the vertex has none: the product leaves those ranges out and the
-  // message from above carries their likelihood, as the passes do at a node whose subtree has no data.
+  // Where every arm below the vertex lacks data, the vertex has none: the product leaves those ranges out, and the
+  // message from above carries them, as the passes do at a node whose subtree has no data.
   let below = arms
     .iter()
-    .filter(|arm| !matches!(arm.side, FactorSide::Parent { .. }))
-    .map(|arm| match arm.side {
-      FactorSide::Child { no_data, .. } | FactorSide::Remote { no_data, .. } => no_data.to_vec(),
-      FactorSide::Parent { .. } | FactorSide::Vertex => vec![],
-    })
+    .filter(|arm| !arm.from_above)
+    .map(|arm| arm.no_data().to_vec())
     .collect::<Vec<_>>();
   let no_data: Vec<(usize, usize)> = if below.is_empty() {
     vec![]
   } else {
     range_intersection_iter(below.iter()).collect()
   };
-  let from_above = arms.iter().find(|arm| matches!(arm.side, FactorSide::Parent { .. }));
-  // Without a message from above, the vertex is the root of the scored tree and no range is left out.
-  let no_data = if from_above.is_some() { no_data } else { vec![] };
   let propagated = arms
     .iter()
     .map(|arm| {
@@ -86,12 +96,67 @@ pub(crate) fn vertex_log_lh(frame: &Frame<'_>, arms: &[Arm<'_>]) -> Result<LogLh
     obs: &obs,
     no_data: &no_data,
   };
-  let product = vertex_product(&vertex, &factors, None, Some(gtr.pi()), ProfileSpace::Probability)?;
-  let unobserved = match from_above {
-    Some(arm) => unobserved_log_lh(arm.message, &no_data, gtr.pi()),
+  let product = vertex_product(&vertex, &factors, None, weight, ProfileSpace::Probability)?;
+  Ok((product, propagated, no_data))
+}
+
+/// The vertex of an attachment: the node whose states index the product.
+pub(crate) struct Frame<'a> {
+  pub(crate) partition: &'a PartitionMarginalSparse,
+  pub(crate) states: &'a PathStates<'a>,
+  pub(crate) gtr: &'a GTR,
+  pub(crate) key: GraphNodeKey,
+}
+
+/// The log-likelihood of the tree whose messages arrive at the vertex: the product of the propagated arms with the
+/// prior.
+pub(crate) fn vertex_log_lh(frame: &Frame<'_>, arms: &[Arm<'_>]) -> Result<LogLh, Report> {
+  let (product, propagated, no_data) = product_of_arms(frame, arms, Some(frame.gtr.pi()))?;
+  let unobserved = match arms.iter().zip(&propagated).find(|(arm, _)| arm.from_above) {
+    Some((_, message)) => unobserved_log_lh(message, &no_data, frame.gtr.pi()),
     None => LogLh::ZERO,
   };
   Ok(product.log_lh + unobserved)
+}
+
+/// The message at the vertex of the frame of everything its arms describe, with the rows it inherits from above over
+/// the ranges where no arm below has data, as `fn SparseForwardPass::msg_to_child()` builds them. Without a message
+/// from above, those ranges stay empty and the message is one of a subtree, like `msg_to_parent`.
+pub(crate) fn outgoing(
+  frame: &Frame<'_>,
+  arms: &[Arm<'_>],
+) -> Result<(SparseSeqDistribution, Vec<(usize, usize)>), Report> {
+  let (mut message, propagated, no_data) = product_of_arms(frame, arms, None)?;
+  let above = arms.iter().zip(&propagated).find(|(arm, _)| arm.from_above);
+  if let Some((_, from_above)) = above
+    && !no_data.is_empty()
+  {
+    let rows = MissingRows::within(from_above, &no_data)?;
+    let mut log_lh = LogLh::ZERO;
+    // Every row is normalized with the number of positions it stands for, so that the message keeps the likelihood
+    // of these ranges.
+    let rows = rows.map_rows(|dis, count| {
+      let mut dis = SiteProfile::from(dis);
+      let normalization = normalize_1d_inplace(aview_mut1(&mut dis), count.to_f64_exact());
+      log_lh = forward_log_lh_add_normalization(log_lh, normalization);
+      dis
+    });
+    if rows.variable.len() > 0 || !rows.ranged.tables().is_empty() {
+      message.variable.merge(&rows.variable);
+      let default = std::mem::take(&mut message.shared.default);
+      let ranged = message
+        .shared
+        .ranged
+        .tables()
+        .iter()
+        .chain(rows.ranged.tables())
+        .cloned()
+        .collect::<Vec<_>>();
+      message.shared = SharedTables::new(default, ranged);
+    }
+    message.log_lh += log_lh;
+  }
+  Ok((message, no_data))
 }
 
 /// The observation of a vertex that collects every message of the tree: unknown only where no message has data, and
@@ -99,15 +164,24 @@ pub(crate) fn vertex_log_lh(frame: &Frame<'_>, arms: &[Arm<'_>]) -> Result<LogLh
 fn collecting_obs(frame: &Frame<'_>, no_data: &[(usize, usize)]) -> Result<SparseNodeObs, Report> {
   let alphabet = &frame.partition.alphabet;
   let own = &frame.partition.obs_nodes[&frame.key];
-  let inherited = range_difference(&own.ranges.unknown, no_data);
+  let sequence = frame.states.node(frame.key);
   let mut composition = own.composition.clone();
-  if !inherited.is_empty() {
-    let counts = frame
-      .states
-      .node(frame.key)
-      .count_reference_states(alphabet, &inherited, &[]);
-    for (state, count) in alphabet.canonical().zip(counts) {
+  // The product covers the positions the node has no state of its own at and some arm has data at: they count with
+  // the state the node inherits from its ancestors.
+  let gained = range_difference(&own.ranges.unknown, no_data);
+  if !gained.is_empty() {
+    for (state, count) in alphabet
+      .canonical()
+      .zip(sequence.count_reference_states(alphabet, &gained, &[]))
+    {
       composition.adjust_count(state, isize::try_from(count)?);
+    }
+  }
+  // The product leaves out the positions no arm has data at, so the states the node has there do not count.
+  let lost = range_difference(no_data, &own.ranges.unknown);
+  if !lost.is_empty() {
+    for (state, count) in alphabet.canonical().zip(sequence.count_states(alphabet, &lost, &[])) {
+      composition.adjust_count(state, -isize::try_from(count)?);
     }
   }
   Ok(SparseNodeObs {

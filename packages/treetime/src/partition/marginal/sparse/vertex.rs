@@ -81,6 +81,8 @@ pub(crate) enum FactorSide<'a> {
   Remote {
     key: &'a [(usize, AsciiChar, AsciiChar)],
     no_data: &'a [(usize, usize)],
+    /// The gaps of that node, which tell a gap from an unknown where it has no data.
+    gaps: &'a [(usize, usize)],
   },
 }
 
@@ -184,18 +186,26 @@ pub(crate) fn vertex_product(
       FactorSide::Remote {
         key,
         no_data: remote_no_data,
+        ..
       } => {
         for &(pos, vertex_state, remote) in key {
-          if !range_contains(remote_no_data, pos) {
+          if !range_contains(remote_no_data, pos) && !range_contains(no_data, pos) {
             events.or_insert(pos, SiteSlot::State, vertex_state);
             events.insert(pos, SiteSlot::Reference(index), remote);
           }
         }
         for (pos, profile) in &factor.message().variable {
-          if !range_contains(remote_no_data, *pos) {
-            events.or_insert(*pos, SiteSlot::State, vertex_state_of_remote(key, *pos, profile.state));
-            events.or_insert(*pos, SiteSlot::Reference(index), profile.state);
+          if range_contains(remote_no_data, *pos) || range_contains(no_data, *pos) {
+            continue;
           }
+          // Where the vertex has no state of its own, the row stands for the state of the remote node.
+          let state = if range_contains(&obs.ranges.non_char, *pos) {
+            profile.state
+          } else {
+            vertex_state_of_remote(key, *pos, profile.state)
+          };
+          events.or_insert(*pos, SiteSlot::State, state);
+          events.or_insert(*pos, SiteSlot::Reference(index), profile.state);
         }
       },
     }
@@ -221,11 +231,16 @@ pub(crate) fn vertex_product(
     },
     FactorSide::Parent { edge } => states.parent_state(edge, pos, state),
     FactorSide::Vertex => state,
-    FactorSide::Remote { key, no_data } => {
+    FactorSide::Remote { key, no_data, gaps } => {
       if range_contains(no_data, pos) {
-        alphabet.unknown()
+        if range_contains(gaps, pos) {
+          alphabet.gap()
+        } else {
+          alphabet.unknown()
+        }
       } else {
-        remote_state(key, pos, state)
+        let remote = remote_state(key, pos, state);
+        if alphabet.is_canonical(remote) { remote } else { state }
       }
     },
   });
