@@ -33,16 +33,14 @@ A callout can carry a title of its own.
 
 The two groups below share one sync key, so a choice in one group switches the other, and the site remembers it.
 
-<SyncedTabs syncKey="surface" labels={["CLI", "Web app", "Desktop app"]}>
+<SyncedTabs syncKey="surface" labels={["CLI", "Web app"]}>
   <div slot="tab-0">Run `treetime timetree` with a tree, a metadata table, and an alignment.</div>
   <div slot="tab-1">Open the web app, choose the files, and start the run.</div>
-  <div slot="tab-2">Open the desktop app, drop the files on the window, and start the run.</div>
 </SyncedTabs>
 
-<SyncedTabs syncKey="surface" labels={["CLI", "Web app", "Desktop app"]}>
+<SyncedTabs syncKey="surface" labels={["CLI", "Web app"]}>
   <div slot="tab-0">The command writes its outputs into the folder of `--output-all`.</div>
-  <div slot="tab-1">The web app shows the results next to the run.</div>
-  <div slot="tab-2">The desktop app stores the results in the runs folder.</div>
+  <div slot="tab-1">The web app shows the results next to the run and keeps them in the browser tab.</div>
 </SyncedTabs>
 
 ## Steps

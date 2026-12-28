@@ -130,7 +130,7 @@ For native development beyond the CLI, run `just setup` after installing mise an
 | Commands and output files              | `packages/app-commands/`, `packages/app-output/` |
 | Algorithms and data structures         | `packages/treetime/`, `packages/treetime-*/`     |
 | Shared interface and design components | `packages/app-ui/`, `packages/design/`           |
-| Web and desktop apps                   | `packages/app-web2/`, `packages/app-desktop/`    |
+| Web app and its WebAssembly module     | `packages/app-web/`, `packages/app-wasm/`        |
 | Documentation pages and site           | `docs/en/`, `packages/app-docs/`                 |
 | Example inputs                         | `data/`                                          |
 | Python reference implementation        | `packages/legacy/treetime/`                      |

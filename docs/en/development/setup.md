@@ -69,7 +69,7 @@ Host builds link with rust-lld, the default linker of rustc. mold is optional: a
 The dev scripts keep project-owned caches in `.cache/` of the main checkout, shared by all its worktrees. Host builds keep your Cargo and Bun homes and configuration. Container builds use `.cache/container/`. Cargo sources and smoke snapshots check their contents and use `<side>/<tool>/`. Bun and optional kache stores use `<side>/<tool>/<version>-<digest>`, with the first eight digits of the pinned release checksum in `.config/mise.lock`. Deleting a cache costs only the time to fill it again.
 
 - `cargo`: the container Cargo home with registry and git sources, preserved across Rust version changes
-- `bun`: the container Bun package cache. An install holds a lock inside the mounted folder and uses `--backend=copyfile`, so a patched checkout cannot change shared packages. On file systems with reflinks (btrfs and XFS), copies use no extra package space; on ext4, each checkout holds a full package copy. Host installs keep Bun's default backend. Electron packaging uses checkout-local downloads without holding the shared install lock
+- `bun`: the container Bun package cache. An install holds a lock inside the mounted folder and uses `--backend=copyfile`, so a patched checkout cannot change shared packages. On file systems with reflinks (btrfs and XFS), copies use no extra package space; on ext4, each checkout holds a full package copy. Host installs keep Bun's default backend
 - `smoke`: the snapshot store of `dev/smoke`
 
 `dev/docker/run` mounts Cargo at `/cargo-home`, so compiled source paths do not depend on the optional hook. Smoke uses the mounted `SMOKE_STORE` value inside the container.
