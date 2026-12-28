@@ -1,4 +1,4 @@
-import { type SparseConfig, errorMessage, type AppCommand } from "@neherlab/app-contracts";
+import { type SparseConfig, errorMessage, type WebCommand } from "@neherlab/app-contracts";
 import { runsCreate, runsStart } from "@neherlab/app-contracts/client";
 import { useToastManager } from "@neherlab/design/ui/toast";
 import { useNavigate } from "@tanstack/react-router";
@@ -9,7 +9,7 @@ import { useDraftStore } from "../store/draft";
 import { forgetLostRuns, lostFilesMessage } from "./lostRuns";
 import { pendingUpload } from "./pendingUpload";
 
-export function useStartRun(command: AppCommand) {
+export function useStartRun(command: WebCommand) {
   const { client } = useApiContext();
   const navigate = useNavigate();
   const toasts = useToastManager();

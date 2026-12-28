@@ -1,9 +1,9 @@
-import type { AppCommand, JobId, UiDraft } from "@neherlab/app-contracts";
+import type { WebCommand, JobId, UiDraft } from "@neherlab/app-contracts";
 import { commandSettings } from "@neherlab/app-ui/settings/catalog";
 import { defaultConfig, resetValue } from "@neherlab/app-ui/settings/config";
 import { withSetting } from "@neherlab/app-ui/settings/json";
 
-export function freshDraft(command: AppCommand): UiDraft {
+export function freshDraft(command: WebCommand): UiDraft {
   return {
     command,
     config: defaultConfig(commandSettings(command).settings),

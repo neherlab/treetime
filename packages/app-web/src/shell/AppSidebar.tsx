@@ -1,4 +1,4 @@
-import type { AppCommand, RunSummary } from "@neherlab/app-contracts";
+import type { WebCommand, RunSummary } from "@neherlab/app-contracts";
 import { runsList } from "@neherlab/app-contracts/client";
 import { COMMANDS, commandSettings } from "@neherlab/app-ui/settings/catalog";
 import { Badge } from "@neherlab/design/ui/badge";
@@ -130,7 +130,7 @@ function RunFilter() {
   );
 }
 
-function CommandFilter({ commands }: { commands: readonly AppCommand[] }) {
+function CommandFilter({ commands }: { commands: readonly WebCommand[] }) {
   const commandFilter = useShellStore((state) => state.commandFilter);
   const setCommandFilter = useShellStore((state) => state.setCommandFilter);
   const pressed = useMemo(() => [commandFilter ?? ALL_COMMANDS], [commandFilter]);

@@ -1,4 +1,4 @@
-import type { AppCommand, CheckConfigRequest, SparseConfig, UiDraftSource } from "@neherlab/app-contracts";
+import type { WebCommand, CheckConfigRequest, SparseConfig, UiDraftSource } from "@neherlab/app-contracts";
 import { configCheck } from "@neherlab/app-contracts/client";
 import { commandSettings } from "@neherlab/app-ui/settings/catalog";
 import { normalizeConfig, settingValue } from "@neherlab/app-ui/settings/config";
@@ -13,7 +13,7 @@ import type { UploadedInputs } from "./exampleData";
 import { releasedUploads } from "./fileSelection";
 import { useRunUploads } from "./useRunUploads";
 
-export type ConfigLoadResult = { loaded: true; command: AppCommand } | { loaded: false; messages: string[] };
+export type ConfigLoadResult = { loaded: true; command: WebCommand } | { loaded: false; messages: string[] };
 
 export const SUPERSEDED: ConfigLoadResult = {
   loaded: false,
@@ -34,7 +34,7 @@ export function useConfigLoader() {
   return useCallback(
     async (
       text: string,
-      fallbackCommand: AppCommand,
+      fallbackCommand: WebCommand,
       { keepInputs = false, uploaded, isCurrent }: ConfigLoadOptions = {},
     ): Promise<ConfigLoadResult> => {
       const { draft, load } = useDraftStore.getState();
@@ -96,7 +96,7 @@ function previousSource(previous: UiDraftSource | undefined, unchanged: boolean,
   return previous !== undefined && unchanged ? previous : { label: paths.map(baseName).join(", "), origin: "config" };
 }
 
-function inputSettings(command: AppCommand, config: SparseConfig): SparseConfig {
+function inputSettings(command: WebCommand, config: SparseConfig): SparseConfig {
   return Object.fromEntries(
     commandSettings(command).settings.flatMap((spec) => {
       const value = config[spec.key];

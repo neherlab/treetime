@@ -1,4 +1,4 @@
-import type { AppCommand, RunSummary } from "@neherlab/app-contracts";
+import type { WebCommand, RunSummary } from "@neherlab/app-contracts";
 import { fuzzyFilter } from "@neherlab/app-ui/fuzzy";
 import { commandSettings } from "@neherlab/app-ui/settings/catalog";
 import type { DateTime } from "luxon";
@@ -10,7 +10,7 @@ interface RunGroup {
   runs: RunSummary[];
 }
 
-export function listedRuns(runs: readonly RunSummary[], filter: string, command: AppCommand | null): RunSummary[] {
+export function listedRuns(runs: readonly RunSummary[], filter: string, command: WebCommand | null): RunSummary[] {
   const candidates = runs.filter((run) => run.status !== "created" && (command === null || run.command === command));
 
   return fuzzyFilter(candidates, filter, (run) =>

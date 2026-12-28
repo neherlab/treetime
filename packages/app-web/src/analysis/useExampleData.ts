@@ -1,4 +1,4 @@
-import type { AppCommand, DataIndex, IndexedDataset } from "@neherlab/app-contracts";
+import type { WebCommand, DataIndex, IndexedDataset } from "@neherlab/app-contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback } from "react";
@@ -87,7 +87,7 @@ export function useDatasetLoader() {
   const { uploadRun, uploadFiles, release, releaseFromPendingRun } = useRunUploads();
 
   return useCallback(
-    async (dataset: IndexedDataset, command: AppCommand) => {
+    async (dataset: IndexedDataset, command: WebCommand) => {
       const inputs = indexedDatasetInputs(dataset, command);
 
       const isCurrent = claimInputs(inputs.map((input) => input.key));

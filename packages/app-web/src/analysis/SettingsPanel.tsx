@@ -1,6 +1,6 @@
 import type {
   ActiveChoice,
-  AppCommand,
+  WebCommand,
   RunCheck,
   SettingSpec,
   SparseConfig,
@@ -33,7 +33,7 @@ export function SettingsPanel({
   reported,
   checked,
 }: {
-  command: AppCommand;
+  command: WebCommand;
   config: SparseConfig;
   checks: readonly RunCheck[] | undefined;
   reported: readonly ActiveChoice[] | undefined;
@@ -106,7 +106,7 @@ function AllSettings({
   search,
   changedOnly,
 }: {
-  command: AppCommand;
+  command: WebCommand;
   config: SparseConfig;
   search: string;
   changedOnly: boolean;
@@ -175,7 +175,7 @@ function SettingGroup({
   members,
   filtering,
 }: {
-  command: AppCommand;
+  command: WebCommand;
   config: SparseConfig;
   group: string;
   members: readonly SettingSpec[];

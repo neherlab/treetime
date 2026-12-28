@@ -1,4 +1,4 @@
-import type { AppCommand } from "@neherlab/app-contracts";
+import type { WebCommand } from "@neherlab/app-contracts";
 import { configCheck, inputsCheck, runConfig as resolveRunConfig, runsList } from "@neherlab/app-contracts/client";
 import { RUN_HOTKEY } from "@neherlab/app-ui/hotkeys";
 import { commandSettings } from "@neherlab/app-ui/settings/catalog";
@@ -30,7 +30,7 @@ import { useStartRun } from "./useStartRun";
 
 const CHECK_DEBOUNCE = { wait: 400 };
 
-export function DraftForm({ command }: { command: AppCommand }) {
+export function DraftForm({ command }: { command: WebCommand }) {
   const specs = commandSettings(command).settings;
   const [initial] = useState(() => normalizeConfig(specs, useDraftStore.getState().draft.config));
 

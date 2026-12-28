@@ -6,7 +6,7 @@ import {
   zOptimizeConfig,
   zPruneConfig,
   zTimetreeConfig,
-  type AppCommand,
+  type WebCommand,
 } from "@neherlab/app-contracts";
 import type { FieldError, Resolver } from "react-hook-form";
 
@@ -23,7 +23,7 @@ const CONFIG_SCHEMAS = {
   build: zBuildConfig,
 } as const;
 
-export function configResolver(command: AppCommand): Resolver<FormConfig> {
+export function configResolver(command: WebCommand): Resolver<FormConfig> {
   const schema = CONFIG_SCHEMAS[command];
 
   return async (values, _context, options) => {

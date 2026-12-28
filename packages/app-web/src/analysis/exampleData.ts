@@ -1,5 +1,5 @@
 import {
-  type AppCommand,
+  type WebCommand,
   type DataIndex,
   type IndexedConfig,
   type IndexedConfigInput,
@@ -11,7 +11,7 @@ import {
   zDataIndex,
 } from "@neherlab/app-contracts";
 import { fuzzyFilter } from "@neherlab/app-ui/fuzzy";
-import { commandSettings, isAppCommand } from "@neherlab/app-ui/settings/catalog";
+import { commandSettings, isWebCommand } from "@neherlab/app-ui/settings/catalog";
 
 import { ALIGNMENT_SETTING, ANNOTATION_SLOT, type ItemCoding } from "../settings/alignmentItems";
 import { baseName, pathList, pointedListValue } from "../settings/inputs";
@@ -45,10 +45,10 @@ export async function fetchExampleFile(base: string, path: string): Promise<File
 }
 
 export function appConfigs(index: DataIndex | undefined): AppConfig[] {
-  return (index?.configs ?? []).filter((config): config is AppConfig => isAppCommand(config.command));
+  return (index?.configs ?? []).filter((config): config is AppConfig => isWebCommand(config.command));
 }
 
-export function indexedDatasetInputs(dataset: IndexedDataset, command: AppCommand): ExampleInput[] {
+export function indexedDatasetInputs(dataset: IndexedDataset, command: WebCommand): ExampleInput[] {
   return commandSettings(command).inputs.flatMap((slot) => {
     const input = dataset.inputs.find((candidate) => candidate.kind === slot.kind);
 
@@ -103,7 +103,7 @@ export function matchingExampleFiles(files: readonly IndexedFile[], query: strin
   return fuzzyFilter(files, query, (file) => file.path);
 }
 
-export type AppConfig = IndexedConfig & { command: AppCommand };
+export type AppConfig = IndexedConfig & { command: WebCommand };
 
 export interface ExampleInput {
   key: InputKind;

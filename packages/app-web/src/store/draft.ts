@@ -1,4 +1,4 @@
-import type { AppCommand, JobId, SparseConfig, UiDraft, UiDraftSource } from "@neherlab/app-contracts";
+import type { WebCommand, JobId, SparseConfig, UiDraft, UiDraftSource } from "@neherlab/app-contracts";
 import { create } from "zustand";
 
 import type { ItemCoding } from "../settings/alignmentItems";
@@ -23,7 +23,7 @@ interface DraftActions {
   beginUploadRun: (creation: Promise<JobId>) => void;
   settleUploadRun: (creation: Promise<JobId>, id: JobId | undefined) => void;
   clearRuns: () => void;
-  reset: (command: AppCommand) => void;
+  reset: (command: WebCommand) => void;
 }
 
 export const useDraftStore = create<DraftState & DraftActions>()((set) => ({

@@ -1,4 +1,4 @@
-import type { AppCommand, CommandSettings } from "@neherlab/app-contracts";
+import type { WebCommand, CommandSettings } from "@neherlab/app-contracts";
 import { settingCatalog } from "@neherlab/app-contracts/catalog";
 
 class CatalogError extends Error {
@@ -10,7 +10,7 @@ class CatalogError extends Error {
 
 export const COMMANDS: readonly CommandSettings[] = settingCatalog.commands;
 
-export function commandSettings(command: AppCommand): CommandSettings {
+export function commandSettings(command: WebCommand): CommandSettings {
   const settings = COMMANDS.find((candidate) => candidate.command === command);
 
   if (settings === undefined) {
@@ -20,6 +20,6 @@ export function commandSettings(command: AppCommand): CommandSettings {
   return settings;
 }
 
-export function isAppCommand(command: string): command is AppCommand {
+export function isWebCommand(command: string): command is WebCommand {
   return COMMANDS.some((candidate) => candidate.command === command);
 }

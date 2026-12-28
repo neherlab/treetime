@@ -1,7 +1,7 @@
 import type {
   AlignmentFacts,
   AnnotationFacts,
-  AppCommand,
+  WebCommand,
   CheckInputsRequest,
   InputFacts,
   InputKind,
@@ -25,7 +25,7 @@ export interface InputAssignment {
 
 const zPath = z.string().min(1);
 
-export function runInputAssignments(command: AppCommand, inputs: readonly RunInput[]): InputAssignment[] {
+export function runInputAssignments(command: WebCommand, inputs: readonly RunInput[]): InputAssignment[] {
   const bySetting = new Map<string, RunInput[]>();
 
   for (const input of inputs) {
@@ -47,11 +47,11 @@ export function runInputAssignments(command: AppCommand, inputs: readonly RunInp
   });
 }
 
-export function inputSettingKeys(command: AppCommand): string[] {
+export function inputSettingKeys(command: WebCommand): string[] {
   return commandSettings(command).settings.flatMap((spec) => (spec.role === "input" ? [spec.key] : []));
 }
 
-export function inputFactsRequest(command: AppCommand, config: SparseConfig): CheckInputsRequest | null {
+export function inputFactsRequest(command: WebCommand, config: SparseConfig): CheckInputsRequest | null {
   const given = commandSettings(command).inputs.some((slot) => slotPaths(config, slot.kind).length > 0);
 
   return given ? { command, config } : null;
@@ -124,7 +124,7 @@ function lastSeparator(path: string): number {
   return Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
 }
 
-function isListInput(command: AppCommand, key: string): boolean {
+function isListInput(command: WebCommand, key: string): boolean {
   return commandSettings(command).inputs.some((slot) => slot.kind === key && slot.list);
 }
 

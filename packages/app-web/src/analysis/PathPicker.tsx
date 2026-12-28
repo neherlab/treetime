@@ -1,4 +1,4 @@
-import { type JsonValue, errorMessage, type AppCommand, type IndexedFile } from "@neherlab/app-contracts";
+import { type JsonValue, errorMessage, type WebCommand, type IndexedFile } from "@neherlab/app-contracts";
 import { Button } from "@neherlab/design/ui/button";
 import { Spinner } from "@neherlab/design/ui/spinner";
 import { useToastManager } from "@neherlab/design/ui/toast";
@@ -14,7 +14,7 @@ import { useInputActions } from "./useInputActions";
 const NO_FILES: readonly IndexedFile[] = [];
 
 interface PathPickerProps {
-  command: AppCommand;
+  command: WebCommand;
   settingKey: string;
   title: string;
   extensions: readonly string[];
@@ -123,7 +123,7 @@ export function PathPicker({ command, settingKey, title, extensions, list, fille
   );
 }
 
-export function useFileDrop(command: AppCommand, settingKey: string, list: boolean) {
+export function useFileDrop(command: WebCommand, settingKey: string, list: boolean) {
   const actions = useInputActions(command);
   const toasts = useToastManager();
 

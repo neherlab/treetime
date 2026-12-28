@@ -1,5 +1,5 @@
 import type {
-  AppCommand,
+  WebCommand,
   CheckConfigResponse,
   DataIndex,
   RunRecord,
@@ -357,7 +357,7 @@ describe("example data of the web apps", () => {
   });
 });
 
-async function loadExampleConfig(title = CLOCK_CONFIG, command: AppCommand = "clock") {
+async function loadExampleConfig(title = CLOCK_CONFIG, command: WebCommand = "clock") {
   await chooseExampleConfig(title);
   await pWaitFor(() => useDraftStore.getState().draft.command === command);
 }
@@ -466,7 +466,7 @@ function fakeServer({
   return { fetch, static: requested, uploads, released, replaced, replaces, started };
 }
 
-function checkAnswer(command: AppCommand, replaceInputs: SparseConfig, rejected: boolean): CheckConfigResponse {
+function checkAnswer(command: WebCommand, replaceInputs: SparseConfig, rejected: boolean): CheckConfigResponse {
   if (rejected) {
     return {
       status: "invalid",
@@ -490,7 +490,7 @@ function checkAnswer(command: AppCommand, replaceInputs: SparseConfig, rejected:
   };
 }
 
-async function render(server: ReturnType<typeof fakeServer>, command: AppCommand) {
+async function render(server: ReturnType<typeof fakeServer>, command: WebCommand) {
   Object.assign(globalThis, { fetch: server.fetch });
   useDraftStore.getState().reset(command);
   const api = apiContext(server.fetch);
@@ -539,7 +539,7 @@ function DraftPage() {
   );
 }
 
-function DatasetOutsideForm({ command }: { command: AppCommand }) {
+function DatasetOutsideForm({ command }: { command: WebCommand }) {
   const { data: examples } = useExampleIndex();
   const loadDataset = useDatasetLoader();
   const dataset = examples?.datasets[0];
@@ -557,7 +557,7 @@ function DatasetOutsideForm({ command }: { command: AppCommand }) {
   );
 }
 
-function DraftForm({ command }: { command: AppCommand }) {
+function DraftForm({ command }: { command: WebCommand }) {
   const [initial] = useState(() => toFormConfig(useDraftStore.getState().draft.config));
   const form = useForm<FormConfig>({ defaultValues: initial });
 

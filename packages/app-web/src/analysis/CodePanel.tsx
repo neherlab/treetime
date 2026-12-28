@@ -1,6 +1,6 @@
 import {
   errorMessage,
-  type AppCommand,
+  type WebCommand,
   type CodeLine,
   type ConfigCode,
   type UiCodeFormat,
@@ -26,7 +26,7 @@ const CODE_FORMATS: ReadonlyArray<{ value: UiCodeFormat; label: string }> = [
   { value: "yaml", label: "YAML" },
 ];
 
-export function CodePanel({ command, code }: { command: AppCommand; code: ConfigCode | null }) {
+export function CodePanel({ command, code }: { command: WebCommand; code: ConfigCode | null }) {
   const format = useDraftStore((state) => state.draft.code_format);
   const update = useDraftStore((state) => state.update);
   const [importing, setImporting] = useState(false);
@@ -120,7 +120,7 @@ export function CodeLineView({ line, continued, indent }: { line: CodeLine; cont
   );
 }
 
-function YamlImport({ command, close }: { command: AppCommand; close: () => void }) {
+function YamlImport({ command, close }: { command: WebCommand; close: () => void }) {
   const [text, setText] = useState("");
   const [messages, setMessages] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);

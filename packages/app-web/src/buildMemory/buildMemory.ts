@@ -1,9 +1,9 @@
-import type { AppCommand, RunRecord, SparseConfig } from "@neherlab/app-contracts";
+import type { WebCommand, RunRecord, SparseConfig } from "@neherlab/app-contracts";
 import { create } from "zustand";
 
 export const MEMORY_WARNING_COMMAND = "Tree-build memory warning";
 
-export function draftBuildsTree(command: AppCommand, config: SparseConfig): boolean {
+export function draftBuildsTree(command: WebCommand, config: SparseConfig): boolean {
   return command === "build" || config["build_tree"] === true;
 }
 

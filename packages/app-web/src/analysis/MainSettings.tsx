@@ -1,6 +1,6 @@
 import type {
   ActiveChoice,
-  AppCommand,
+  WebCommand,
   ChoiceName,
   ChoiceOptionName,
   JsonValue,
@@ -90,7 +90,7 @@ const CHOICE_TEXT: Record<ChoiceName, ChoiceText> = {
 };
 
 interface RowContext {
-  command: AppCommand;
+  command: WebCommand;
   config: SparseConfig;
   checks: readonly RunCheck[];
   specs: ReadonlyMap<string, SettingSpec>;
@@ -111,7 +111,7 @@ export function MainSettings({
   reported,
   checked,
 }: {
-  command: AppCommand;
+  command: WebCommand;
   config: SparseConfig;
   checks: readonly RunCheck[] | undefined;
   reported: readonly ActiveChoice[] | undefined;

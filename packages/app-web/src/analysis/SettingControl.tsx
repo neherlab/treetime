@@ -1,5 +1,5 @@
 import type {
-  AppCommand,
+  WebCommand,
   JsonValue,
   RecordFieldSpec,
   SettingKind,
@@ -75,7 +75,7 @@ interface Prompted {
 }
 
 interface ControlProps {
-  command: AppCommand;
+  command: WebCommand;
   spec: SettingSpec & Prompted;
   label: string;
   className: string | undefined;
@@ -124,7 +124,7 @@ export function SettingControl({
   label,
   className,
 }: {
-  command: AppCommand;
+  command: WebCommand;
   spec: SettingSpec;
   label: string;
   className?: string | undefined;

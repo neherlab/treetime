@@ -1,4 +1,4 @@
-import type { AppCommand, SettingSpec, SparseConfig } from "@neherlab/app-contracts";
+import type { WebCommand, SettingSpec, SparseConfig } from "@neherlab/app-contracts";
 import { isChanged, resetValue } from "@neherlab/app-ui/settings/config";
 import { SettingHelp, SettingSummary } from "@neherlab/app-ui/settings/help";
 import { Button } from "@neherlab/design/ui/button";
@@ -17,7 +17,7 @@ export function SettingField({
   spec,
   config,
 }: {
-  command: AppCommand;
+  command: WebCommand;
   spec: SettingSpec;
   config: SparseConfig;
 }) {

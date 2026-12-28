@@ -1,5 +1,5 @@
 import type {
-  AppCommand,
+  WebCommand,
   CommandSettings,
   InputKind,
   InputNeed,
@@ -19,7 +19,7 @@ import TreeDeciduous from "~icons/lucide/tree-deciduous";
 import { carryOverDraft } from "../settings/commands";
 import { useDraftStore } from "../store/draft";
 
-export function CommandCards({ command, config }: { command: AppCommand; config: SparseConfig }) {
+export function CommandCards({ command, config }: { command: WebCommand; config: SparseConfig }) {
   const select = useCallback(
     (value: string) => {
       const target = COMMANDS.find((candidate) => candidate.command === value)?.command;

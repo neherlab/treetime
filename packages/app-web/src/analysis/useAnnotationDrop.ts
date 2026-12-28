@@ -1,4 +1,4 @@
-import { type AppCommand, errorMessage } from "@neherlab/app-contracts";
+import { type WebCommand, errorMessage } from "@neherlab/app-contracts";
 import { commandSettings } from "@neherlab/app-ui/settings/catalog";
 import { useToastManager } from "@neherlab/design/ui/toast";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -12,7 +12,7 @@ import { claimInputs } from "./inputClaims";
 import { useRunUploads } from "./useRunUploads";
 
 export function useAnnotationDrop(
-  command: AppCommand,
+  command: WebCommand,
   itemKey: string,
   setCoding: (next: ItemCoding) => void,
 ): AnnotationDrop {
@@ -87,7 +87,7 @@ interface LatestItem {
 }
 
 function useAnnotationUpload(
-  command: AppCommand,
+  command: WebCommand,
 ): (file: File, itemKey: string, apply: (path: string) => boolean) => Promise<void> {
   const setSource = useDraftStore((state) => state.setSource);
   const { uploadRun, uploadFiles, releaseFromPendingRun } = useRunUploads();

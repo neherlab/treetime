@@ -1,4 +1,4 @@
-import type { AppCommand, IndexedDataset } from "@neherlab/app-contracts";
+import type { WebCommand, IndexedDataset } from "@neherlab/app-contracts";
 import { fuzzyFilter } from "@neherlab/app-ui/fuzzy";
 
 import { indexedDatasetInputs } from "../analysis/exampleData";
@@ -18,7 +18,7 @@ export function paletteItem(
 
 export function datasetPaletteItems(
   datasets: readonly IndexedDataset[],
-  command: AppCommand,
+  command: WebCommand,
   load: (dataset: IndexedDataset) => Promise<void> | void,
 ): PaletteItem[] {
   return datasets.flatMap((dataset) => {

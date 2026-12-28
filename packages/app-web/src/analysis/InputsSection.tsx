@@ -1,4 +1,4 @@
-import type { AppCommand, InputFacts, InputSlot } from "@neherlab/app-contracts";
+import type { WebCommand, InputFacts, InputSlot } from "@neherlab/app-contracts";
 import { commandSettings } from "@neherlab/app-ui/settings/catalog";
 import { ToggleGroup, ToggleGroupItem } from "@neherlab/design/ui/toggle-group";
 import { cn } from "cn";
@@ -25,7 +25,7 @@ export function InputsSection({
   facts,
   checked,
 }: {
-  command: AppCommand;
+  command: WebCommand;
   facts: InputFacts | undefined;
   checked: boolean;
 }) {
@@ -78,7 +78,7 @@ function InputSlotRow({
   facts,
   checked,
 }: {
-  command: AppCommand;
+  command: WebCommand;
   slot: InputSlot;
   facts: InputFacts | undefined;
   checked: boolean;

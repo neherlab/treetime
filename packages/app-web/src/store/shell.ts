@@ -1,15 +1,15 @@
-import type { AppCommand } from "@neherlab/app-contracts";
+import type { WebCommand } from "@neherlab/app-contracts";
 import { create } from "zustand";
 
 const COMPARE_LIMIT = 2;
 
 interface ShellState {
   runFilter: string;
-  commandFilter: AppCommand | null;
+  commandFilter: WebCommand | null;
   compareIds: string[];
   paletteOpen: boolean;
   setRunFilter: (runFilter: string) => void;
-  setCommandFilter: (commandFilter: AppCommand | null) => void;
+  setCommandFilter: (commandFilter: WebCommand | null) => void;
   toggleCompare: (id: string) => void;
   clearCompare: () => void;
   setPaletteOpen: (paletteOpen: boolean) => void;

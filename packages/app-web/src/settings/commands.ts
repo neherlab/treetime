@@ -1,12 +1,12 @@
-import type { AppCommand, RunRecord, SparseConfig } from "@neherlab/app-contracts";
+import type { WebCommand, RunRecord, SparseConfig } from "@neherlab/app-contracts";
 import { commandSettings } from "@neherlab/app-ui/settings/catalog";
 import { carryOverConfig } from "@neherlab/app-ui/settings/config";
 
-type ConfigOf<C extends AppCommand> = Extract<RunRecord, { command: C }>["config"];
+type ConfigOf<C extends WebCommand> = Extract<RunRecord, { command: C }>["config"];
 
-export type SettingKey<C extends AppCommand> = keyof ConfigOf<C> & string;
+export type SettingKey<C extends WebCommand> = keyof ConfigOf<C> & string;
 
-export const COMMAND_VERBS: Record<AppCommand, string> = {
+export const COMMAND_VERBS: Record<WebCommand, string> = {
   timetree: "Run time tree",
   clock: "Run clock check",
   ancestral: "Reconstruct sequences",
@@ -16,8 +16,8 @@ export const COMMAND_VERBS: Record<AppCommand, string> = {
 };
 
 export function carryOverDraft<Source>(
-  target: AppCommand,
-  source: AppCommand,
+  target: WebCommand,
+  source: WebCommand,
   config: SparseConfig,
   sources: Readonly<Record<string, Source>>,
 ): CarriedDraft<Source> {
@@ -30,7 +30,7 @@ export function carryOverDraft<Source>(
   };
 }
 
-export function commandSwitchNote(requested: AppCommand, loaded: AppCommand): string | undefined {
+export function commandSwitchNote(requested: WebCommand, loaded: WebCommand): string | undefined {
   return requested === loaded ? undefined : `Switched to ${commandSettings(loaded).title}`;
 }
 

@@ -1,4 +1,4 @@
-import { errorMessage, type AppCommand } from "@neherlab/app-contracts";
+import { errorMessage, type WebCommand } from "@neherlab/app-contracts";
 import { runsCreate, runsReleaseInput, runsUploadInput } from "@neherlab/app-contracts/client";
 import { useToastManager } from "@neherlab/design/ui/toast";
 import { useCallback, useMemo } from "react";
@@ -9,7 +9,7 @@ import { type StoredFile, storeInOrder } from "./fileSelection";
 import { pendingUploadRun } from "./pendingUpload";
 
 export interface RunUploads {
-  uploadRun: (command: AppCommand) => Promise<string>;
+  uploadRun: (command: WebCommand) => Promise<string>;
   uploadFiles: (runId: string, files: readonly File[], replaces: readonly string[]) => Promise<StoredFile[]>;
   release: (runId: string, paths: readonly string[]) => void;
   releaseFromPendingRun: (runId: string, paths: readonly string[]) => void;
@@ -49,7 +49,7 @@ export function useRunUploads(): RunUploads {
   );
 
   const uploadRun = useCallback(
-    async (command: AppCommand): Promise<string> => {
+    async (command: WebCommand): Promise<string> => {
       const pending = useDraftStore.getState().uploadRunCreation;
 
       if (pending !== undefined) {

@@ -1,4 +1,4 @@
-import type { AlignmentFacts, AlignmentItemMap, AppCommand, JsonValue } from "@neherlab/app-contracts";
+import type { AlignmentFacts, AlignmentItemMap, WebCommand, JsonValue } from "@neherlab/app-contracts";
 import { commandSettings } from "@neherlab/app-ui/settings/catalog";
 import { Button } from "@neherlab/design/ui/button";
 import { Input } from "@neherlab/design/ui/input";
@@ -46,7 +46,7 @@ const READING_FRAMES = [1, 2, 3] as const;
 
 const NAME_PATH = ["name"];
 
-export function AlignmentItemsEditor({ command, settingKey }: { command: AppCommand; settingKey: string }) {
+export function AlignmentItemsEditor({ command, settingKey }: { command: WebCommand; settingKey: string }) {
   const { field } = useController<FormConfig>({ name: settingKey });
   const { getValues } = useFormContext<FormConfig>();
   const value: JsonValue | undefined = useWatch<FormConfig>({ name: settingKey });
@@ -114,7 +114,7 @@ function AlignmentCard({
   item,
   setItem,
 }: {
-  command: AppCommand;
+  command: WebCommand;
   settingKey: string;
   itemKey: string;
   index: number;
@@ -156,7 +156,7 @@ function AlignmentItemForm({
   problems,
   setItem,
 }: {
-  command: AppCommand;
+  command: WebCommand;
   settingKey: string;
   itemKey: string;
   index: number;
@@ -326,7 +326,7 @@ function CodingRow({
   factsText,
   setCoding,
 }: {
-  command: AppCommand;
+  command: WebCommand;
   itemKey: string;
   number: number;
   coding: ItemCoding;

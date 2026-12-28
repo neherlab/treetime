@@ -1,4 +1,4 @@
-import type { AppCommand, JsonValue, UiDraftSource } from "@neherlab/app-contracts";
+import type { WebCommand, JsonValue, UiDraftSource } from "@neherlab/app-contracts";
 import { useCallback, useMemo } from "react";
 import { useFormContext } from "react-hook-form";
 
@@ -27,7 +27,7 @@ interface InputActions {
 
 type InputOrigin = Omit<UiDraftSource, "label" | "size">;
 
-export function useInputActions(command: AppCommand): InputActions {
+export function useInputActions(command: WebCommand): InputActions {
   const { getValues, setValue } = useFormContext<FormConfig>();
   const setSource = useDraftStore((state) => state.setSource);
   const { uploadRun, uploadFiles, release, releaseFromPendingRun } = useRunUploads();

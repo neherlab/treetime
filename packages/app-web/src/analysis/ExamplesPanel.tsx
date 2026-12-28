@@ -1,4 +1,4 @@
-import { errorMessage, type AppCommand, type IndexedDataset, type RunRecord } from "@neherlab/app-contracts";
+import { errorMessage, type WebCommand, type IndexedDataset, type RunRecord } from "@neherlab/app-contracts";
 import { runsGet, runsList } from "@neherlab/app-contracts/client";
 import { commandSettings } from "@neherlab/app-ui/settings/catalog";
 import { Alert, AlertDescription } from "@neherlab/design/ui/alert";
@@ -39,7 +39,7 @@ export function ExamplesPanel({
   close,
 }: {
   kind: ExamplesPanelKind;
-  command: AppCommand;
+  command: WebCommand;
   close: () => void;
 }) {
   const { data: examples, error } = useExampleIndex();
@@ -84,7 +84,7 @@ export function ExamplesPanel({
   );
 }
 
-function DatasetRow({ command, dataset, close }: { command: AppCommand; dataset: IndexedDataset; close: () => void }) {
+function DatasetRow({ command, dataset, close }: { command: WebCommand; dataset: IndexedDataset; close: () => void }) {
   const loadDataset = useDatasetLoader();
   const toasts = useToastManager();
   const [loading, setLoading] = useState(false);
@@ -158,7 +158,7 @@ function ConfigRow({ config }: { config: AppConfig }) {
   );
 }
 
-function EarlierInputs({ command, close }: { command: AppCommand; close: () => void }) {
+function EarlierInputs({ command, close }: { command: WebCommand; close: () => void }) {
   const { data: runList } = useApi((context) => runsList(context));
 
   const ids = (runList?.runs ?? [])
@@ -205,7 +205,7 @@ function EarlierRow({
   inputs,
   close,
 }: {
-  command: AppCommand;
+  command: WebCommand;
   record: RunRecord;
   inputs: readonly InputAssignment[];
   close: () => void;

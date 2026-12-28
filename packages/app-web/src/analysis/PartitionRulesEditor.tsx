@@ -1,6 +1,6 @@
 import {
   type AnnotationFacts,
-  type AppCommand,
+  type WebCommand,
   type CdsFacts,
   type GtrModelName,
   type PartitionRule,
@@ -68,7 +68,7 @@ export function PartitionRulesEditor({
   annotation,
   setRules,
 }: {
-  command: AppCommand;
+  command: WebCommand;
   number: number | undefined;
   rules: PartitionRules | undefined;
   problems: readonly FieldProblem[];
@@ -138,7 +138,7 @@ function RuleRow({
   setRule,
   removeRule,
 }: {
-  command: AppCommand;
+  command: WebCommand;
   number: number | undefined;
   index: number;
   rule: PartitionRule;
@@ -475,7 +475,7 @@ function ModelControls({
   rule,
   update,
 }: {
-  command: AppCommand;
+  command: WebCommand;
   label: string;
   rule: PartitionRule;
   update: (rule: PartitionRule) => void;
