@@ -5,6 +5,7 @@ pub mod check_config;
 pub mod check_inputs;
 pub mod command;
 pub mod config;
+#[cfg(feature = "codegen")]
 pub mod contracts;
 pub mod error;
 pub mod events;

@@ -31,6 +31,8 @@ const COMPONENTS_PREFIX: &str = "#/components/schemas/";
 
 const UNION_ROOT_KEYS: &[&str] = &["description", "oneOf", "type", "properties", "required"];
 
+const REQUIRED_KEY: &str = "required";
+
 const SCHEMA_MAPS: &[&str] = &["properties", "$defs", "patternProperties"];
 
 const SCHEMA_LISTS: &[&str] = &["anyOf", "oneOf", "allOf", "prefixItems"];
@@ -119,30 +121,44 @@ fn add_request_schema(components: &mut Map<String, Value>, name: String, request
       components.insert(name, request);
       Ok(())
     },
-    Some(reply) if SchemaShape::of(reply) == SchemaShape::of(&request) => Ok(()),
-    Some(_) => make_error!("two different schemas are named `{name}`; rename one of the types"),
+    Some(reply) if reply_fits_request(&without_annotations(reply), &without_annotations(&request)) => Ok(()),
+    Some(_) => make_error!(
+      "the reply schema of `{name}` accepts values that its request schema rejects; give the request type its own name"
+    ),
   }
 }
 
-#[derive(PartialEq, Eq)]
-struct SchemaShape<'a> {
-  properties: Vec<&'a str>,
-  values: Option<&'a Value>,
-  variants: usize,
+fn reply_fits_request(reply: &Value, request: &Value) -> bool {
+  match (reply, request) {
+    (Value::Object(reply), Value::Object(request)) => reply.keys().chain(request.keys()).all(|key| {
+      if key == REQUIRED_KEY {
+        let required = |schema: &Map<String, Value>| schema.get(REQUIRED_KEY).cloned().unwrap_or_else(|| json!([]));
+        requires_at_least(&required(reply), &required(request))
+      } else {
+        reply
+          .get(key)
+          .zip(request.get(key))
+          .is_some_and(|(reply, request)| reply_fits_request(reply, request))
+      }
+    }),
+    (Value::Array(reply), Value::Array(request)) => {
+      reply.len() == request.len() && izip!(reply, request).all(|(reply, request)| reply_fits_request(reply, request))
+    },
+    _ => reply == request,
+  }
 }
 
-impl<'a> SchemaShape<'a> {
-  fn of(schema: &'a Value) -> Self {
-    Self {
-      properties: schema
-        .get("properties")
-        .and_then(Value::as_object)
-        .map(|properties| properties.keys().map(String::as_str).sorted().collect())
-        .unwrap_or_default(),
-      values: schema.get("enum"),
-      variants: schema.get("oneOf").and_then(Value::as_array).map_or(0, Vec::len),
-    }
+fn requires_at_least(reply: &Value, request: &Value) -> bool {
+  match (reply.as_array(), request.as_array()) {
+    (Some(reply), Some(request)) => request.iter().all(|key| reply.contains(key)),
+    _ => reply == request,
   }
+}
+
+fn without_annotations(schema: &Value) -> Value {
+  let mut schema = schema.clone();
+  strip_keys(&mut schema, &["description", "default"]);
+  schema
 }
 
 fn add_type<T: JsonSchema>(components: &mut Map<String, Value>, settings: &SchemaSettings) -> Result<(), Report> {
@@ -155,7 +171,7 @@ fn add_config(components: &mut Map<String, Value>, command: AppCommand) -> Resul
   if let Some(Value::Object(properties)) = schema.get_mut("properties") {
     properties.remove(SCHEMA_KEY);
   }
-  strip_defaults(&mut schema);
+  strip_keys(&mut schema, &["default"]);
   add_root(components, &command.config_schema_name(), schema)
 }
 
@@ -210,24 +226,26 @@ fn rewrite_refs(value: &mut Value) {
   }
 }
 
-fn strip_defaults(schema: &mut Value) {
+fn strip_keys(schema: &mut Value, keys: &[&str]) {
   let Value::Object(object) = schema else {
     return;
   };
-  object.remove("default");
+  for key in keys {
+    object.remove(*key);
+  }
   for key in SCHEMA_MAPS {
     if let Some(Value::Object(children)) = object.get_mut(*key) {
-      children.values_mut().for_each(strip_defaults);
+      children.values_mut().for_each(|child| strip_keys(child, keys));
     }
   }
   for key in SCHEMA_LISTS {
     if let Some(Value::Array(children)) = object.get_mut(*key) {
-      children.iter_mut().for_each(strip_defaults);
+      children.iter_mut().for_each(|child| strip_keys(child, keys));
     }
   }
   for key in SCHEMA_SINGLES {
     if let Some(child) = object.get_mut(*key) {
-      strip_defaults(child);
+      strip_keys(child, keys);
     }
   }
 }

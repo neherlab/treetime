@@ -21,7 +21,7 @@ doctest = false
 # The generators of the contracts document and the setting catalog run natively
 # and only when `just gen` asks for them, so the WebAssembly builds skip them.
 [features]
-codegen = ["dep:ctor"]
+codegen = ["dep:ctor", "dep:heck"]
 
 [[bin]]
 name = "generate-contracts"
@@ -50,7 +50,7 @@ derive_more = { workspace = true }
 deser = { workspace = true }
 deser-serde = { workspace = true }
 eyre = { workspace = true }
-heck = { workspace = true }
+heck = { workspace = true, optional = true }
 itertools = { workspace = true }
 js-sys = { workspace = true }
 log = { workspace = true }
