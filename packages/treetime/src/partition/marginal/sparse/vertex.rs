@@ -25,32 +25,35 @@ pub(crate) struct Vertex<'a> {
   pub(crate) no_data: &'a [(usize, usize)],
 }
 
-/// A message arriving at a vertex, where its rows are indexed, what they hold, and whether the product multiplies the
-/// message or divides it out.
+/// A message arriving at a vertex as an operand of the product, and where its rows are indexed.
 pub(crate) struct VertexFactor<'a> {
-  pub(crate) message: &'a SparseSeqDistribution,
+  pub(crate) operand: Operand<'a>,
   pub(crate) side: FactorSide<'a>,
-  pub(crate) space: ProfileSpace,
-  pub(crate) operation: Operation,
 }
 
 impl<'a> VertexFactor<'a> {
   /// A message of probabilities that the product multiplies.
   pub(crate) const fn new(message: &'a SparseSeqDistribution, side: FactorSide<'a>) -> Self {
     Self {
-      message,
+      operand: Operand::multiply(message),
       side,
-      space: ProfileSpace::Probability,
-      operation: Operation::Multiply,
     }
   }
 
-  const fn operand(&self) -> Operand<'a> {
-    Operand {
-      message: self.message,
-      space: self.space,
-      operation: self.operation,
-    }
+  /// The same message, holding log-probabilities.
+  pub(crate) const fn in_log_space(mut self) -> Self {
+    self.operand.space = ProfileSpace::LogProbability;
+    self
+  }
+
+  /// The same message, divided out of the product.
+  pub(crate) const fn divided(mut self) -> Self {
+    self.operand.operation = Operation::Divide;
+    self
+  }
+
+  const fn message(&self) -> &'a SparseSeqDistribution {
+    self.operand.message
   }
 }
 
@@ -105,7 +108,7 @@ pub(crate) fn vertex_product(
         FactorSide::Child { edge, .. } | FactorSide::Parent { edge } => partition.obs_edges[&edge].fitch_subs().len(),
         FactorSide::Vertex => 0,
       };
-      2 * subs + factor.message.variable.len()
+      2 * subs + factor.message().variable.len()
     })
     .sum();
 
@@ -122,7 +125,7 @@ pub(crate) fn vertex_product(
           events.insert(mutation.pos(), SiteSlot::State, mutation.reff());
           events.insert(mutation.pos(), SiteSlot::Reference(index), mutation.qry());
         }
-        for (pos, profile) in &factor.message.variable {
+        for (pos, profile) in &factor.message().variable {
           events.or_insert(*pos, SiteSlot::State, states.parent_state(edge, *pos, profile.state));
         }
       },
@@ -131,7 +134,7 @@ pub(crate) fn vertex_product(
           events.or_insert(mutation.pos(), SiteSlot::State, mutation.qry());
           events.insert(mutation.pos(), SiteSlot::Reference(index), mutation.reff());
         }
-        for (pos, profile) in &factor.message.variable {
+        for (pos, profile) in &factor.message().variable {
           if range_contains(no_data, *pos) {
             continue;
           }
@@ -145,7 +148,7 @@ pub(crate) fn vertex_product(
         }
       },
       FactorSide::Vertex => {
-        for (pos, profile) in &factor.message.variable {
+        for (pos, profile) in &factor.message().variable {
           if !range_contains(no_data, *pos) {
             events.or_insert(*pos, SiteSlot::State, profile.state);
           }
@@ -176,7 +179,10 @@ pub(crate) fn vertex_product(
     FactorSide::Vertex => state,
   });
 
-  let mut layers = factors.iter().map(|factor| &factor.message.shared.ranged).collect_vec();
+  let mut layers = factors
+    .iter()
+    .map(|factor| &factor.message().shared.ranged)
+    .collect_vec();
   let mut missing = factors
     .iter()
     .map(|factor| match factor.side {
@@ -191,7 +197,7 @@ pub(crate) fn vertex_product(
   let missing = missing.iter().map(Vec::as_slice).collect_vec();
   let exclude = range_union(&[obs.ranges.non_char.clone(), no_data.to_vec()]);
   let n_factors = factors.len();
-  let operands = factors.iter().map(VertexFactor::operand).collect_vec();
+  let operands = factors.iter().map(|factor| factor.operand).collect_vec();
   let preserve = layout.map(|_| n_factors);
   // The layout only splits the groups: it is not a factor of the product.
   let specs = group_specs(&layers, &missing, preserve, &exclude).map(|spec| GroupSpec {

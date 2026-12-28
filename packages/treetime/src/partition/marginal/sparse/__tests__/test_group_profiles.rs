@@ -2,10 +2,11 @@
 mod tests {
   use crate::branch_lengths::branch_lengths_or_zero;
   use crate::cancel::NoopCancel;
+  use crate::make_report;
   use crate::partition::history::History;
   use crate::partition::marginal::sparse::backward::leaf_message;
   use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
-  use crate::partition::marginal::sparse::message::{Operand, ProfileSpace, combine_messages, group_specs};
+  use crate::partition::marginal::sparse::message::{Operand, Operation, ProfileSpace, combine_messages, group_specs};
   use crate::partition::marginal::sparse::partition::FoldTolerance;
   use crate::partition::storage::sparse::{SharedTable, SharedTables, SparseNodeObs, SparseSeqDistribution};
   use crate::seq::composition::Composition;
@@ -21,7 +22,7 @@ mod tests {
   use proptest::test_runner::RngSeed;
   use treetime_graph::schedule::GraphSchedule;
   use treetime_io::nwk::nwk_read;
-  use treetime_primitives::Seq;
+  use treetime_primitives::{LogLh, Seq};
   use treetime_utils::pretty_assert_abs_diff_eq;
 
   #[test]
@@ -130,6 +131,49 @@ mod tests {
     assert!(!result.variable.contains_key(1));
     assert_eq!(2, result.shared_at(1, sequence[1]).unwrap().count);
     assert_eq!(0, result.shared.default[sequence[0]].count);
+    Ok(())
+  }
+
+  /// A message of zero likelihood cannot be divided out of a product: the result would be minus infinity minus minus
+  /// infinity.
+  #[test]
+  fn test_dividing_out_an_impossible_message_is_an_error() -> Result<(), Report> {
+    let alphabet = &*NUC_ALPHABET;
+    let sequence = Seq::try_from_str("AAA")?;
+    let mut message = SparseSeqDistribution::default();
+    for state in alphabet.canonical() {
+      let count = usize::from(state == sequence[0]) * sequence.len();
+      message
+        .shared
+        .default
+        .insert(state, count, [0.7, 0.1, 0.1, 0.1].into_iter().collect());
+    }
+    let mut impossible = message.clone();
+    impossible.log_lh = LogLh::new(f64::NEG_INFINITY);
+    let result = combine_messages(
+      &Composition::with_seq(sequence.as_slice(), alphabet),
+      &[
+        Operand::multiply(&message),
+        Operand {
+          operation: Operation::Divide,
+          ..Operand::multiply(&impossible)
+        },
+      ],
+      &CandidateSiteEvents::with_capacity(2, 0).finish(),
+      alphabet,
+      None,
+      &sequence,
+      std::iter::empty(),
+      FoldTolerance::default(),
+      ProfileSpace::Probability,
+    );
+    let error = result
+      .err()
+      .ok_or_else(|| make_report!("Dividing out an impossible message gave a result"))?;
+    assert!(
+      format!("{error:?}").contains("zero likelihood"),
+      "unexpected error: {error:?}"
+    );
     Ok(())
   }
 

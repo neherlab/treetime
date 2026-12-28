@@ -1,5 +1,4 @@
 use crate::alphabet::alphabet::Alphabet;
-use crate::make_internal_report;
 use crate::partition::marginal::posterior_states::most_likely_state;
 use crate::partition::marginal::shared::normalize::divide_out_value;
 use crate::partition::marginal::sparse::candidate_sites::CandidateSites;
@@ -11,6 +10,7 @@ use crate::partition::storage::sparse::{
 };
 use crate::partition::storage::var_pos_map::VarPosMap;
 use crate::seq::composition::Composition;
+use crate::{make_error, make_internal_report};
 use eyre::Report;
 use indexmap::IndexMap;
 use itertools::{Itertools, izip};
@@ -92,8 +92,9 @@ impl<'a> Operand<'a> {
   /// Adds the logs of a row of the message to a product, or subtracts them if the message is divided out.
   ///
   /// A product kept in log space, or one that divides, takes the log of a zero probability as `LOG_ZERO` instead of
-  /// minus infinity: the zero then still makes the state vanish, but dividing the same zero out again cancels it
-  /// exactly and recovers the product of the other messages.
+  /// minus infinity, so that dividing the same zero out again cancels it exactly and recovers the product of the other
+  /// messages. The state with the zero vanishes only as long as the other messages do not favour it over the remaining
+  /// states by more than `-LOG_ZERO` at that site; see `LOG_ZERO`.
   fn add_row(&self, output: ProfileSpace, log_vec: &mut [f64], row: &[f64]) {
     let log: fn(f64) -> f64 = match (self.space, output, self.operation) {
       (ProfileSpace::LogProbability, _, _) => |v| v,
@@ -109,7 +110,13 @@ impl<'a> Operand<'a> {
 }
 
 /// The log of a zero probability in products that divide: far below the log of the smallest positive double, about
-/// -745, so that a state with a zero factor vanishes, yet finite, so that dividing the zero out again cancels it.
+/// -745, yet finite, so that dividing the zero out again cancels it.
+///
+/// This is an approximation. A state with a zero factor keeps a weight of `exp(LOG_ZERO)` relative to the other
+/// factors, so it does not vanish if those favour it by more than `-LOG_ZERO` over every other state at the site. A
+/// propagated message moves the log of a state by a few nats, so this takes thousands of children pulling the same way
+/// at the site of an exact zero, which only arises with a zero substitution rate, zero exchangeabilities, or a clamped
+/// transition matrix. Exact handling would count the zero factors of every state alongside the finite log product.
 const LOG_ZERO: f64 = -1e4;
 
 #[expect(clippy::too_many_arguments, reason = "the inputs of one message product")]
@@ -124,6 +131,15 @@ pub(crate) fn combine_messages(
   fold: FoldTolerance,
   output: ProfileSpace,
 ) -> Result<SparseSeqDistribution, Report> {
+  if let Some(operand) = operands
+    .iter()
+    .find(|operand| operand.operation == Operation::Divide && !operand.message.log_lh.value().is_finite())
+  {
+    return make_error!(
+      "Cannot divide a message with log-likelihood {} out of a product: the data have zero likelihood under the model",
+      operand.message.log_lh.value()
+    );
+  }
   let n_states = alphabet.n_canonical();
   let mut seq_dis = SparseSeqDistribution {
     shared: SharedTables::default(),

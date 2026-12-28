@@ -7,7 +7,7 @@ use crate::partition::marginal::shared::update::MarginalForward;
 use crate::partition::marginal::sparse::backward::own_state;
 use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
 use crate::partition::marginal::sparse::message::{
-  Operand, Operation, ProfileSpace, combine_messages, group_specs, normalize_1d_inplace, propagate_raw,
+  Operand, ProfileSpace, combine_messages, group_specs, normalize_1d_inplace, propagate_raw,
 };
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::{NodeSeq, PathStates};
@@ -543,14 +543,8 @@ impl Siblings {
           .collect(),
       ),
       Some(full) => Ok(vec![
-        VertexFactor {
-          space: ProfileSpace::LogProbability,
-          ..VertexFactor::new(full, FactorSide::Vertex)
-        },
-        VertexFactor {
-          operation: Operation::Divide,
-          ..child_factor(&self.propagated[index], backward)
-        },
+        VertexFactor::new(full, FactorSide::Vertex).in_log_space(),
+        child_factor(&self.propagated[index], backward).divided(),
       ]),
     }
   }
