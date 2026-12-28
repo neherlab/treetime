@@ -1,10 +1,10 @@
 #[cfg(test)]
 mod tests {
   use crate::reroot::find_root::EdgePoint;
-  use crate::reroot::placement::{Placement, RootTarget, leaf_keys, require_dated_new_leaves, root_moves};
+  use crate::reroot::placement::{Placement, leaf_keys, require_dated_new_leaves, root_moves};
   use crate::test_utils::find_node_key_by_name;
   use eyre::Report;
-  use helpers::{Expected, edge_fixture, terminal_edge_fixture, zero_length_edge_fixture};
+  use helpers::{Expected, edge_fixture, root_edge_fixture, terminal_edge_fixture};
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use treetime_graph::split_fraction::SplitFraction;
@@ -86,10 +86,17 @@ mod tests {
     Ok(())
   }
 
-  #[test]
-  fn test_root_target_exact_placement_on_a_zero_length_edge_is_the_parent() -> Result<(), Report> {
-    let fixture = zero_length_edge_fixture()?;
-    let expected = RootTarget::Node(fixture.source_key);
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::measured_zero_length( "((A:0.1,B:0.2)AB:0,C:0.4)root;", Expected::Split )]
+  #[case::no_length(            "((A:0.1,B:0.2)AB,C:0.4)root;",   Expected::Source)]
+  #[trace]
+  fn test_root_target_exact_placement_inside_a_zero_length_edge_splits_only_a_measured_edge(
+    #[case] newick: &str,
+    #[case] expected: Expected,
+  ) -> Result<(), Report> {
+    let fixture = root_edge_fixture(newick)?;
+    let expected = expected.root_target(&fixture, SplitFraction::MIDDLE);
 
     let actual = fixture.target(SplitFraction::MIDDLE, Placement::Exact, true)?;
 
@@ -272,8 +279,8 @@ mod tests {
       fixture("((A:0.1,B:0.2)AB:0.3,C:0.4)root;", "root", "C")
     }
 
-    pub(super) fn zero_length_edge_fixture() -> Result<EdgeFixture, Report> {
-      fixture("((A:0.1,B:0.2)AB:0,C:0.4)root;", "root", "AB")
+    pub(super) fn root_edge_fixture(newick: &str) -> Result<EdgeFixture, Report> {
+      fixture(newick, "root", "AB")
     }
 
     fn fixture(newick: &str, source: &str, target: &str) -> Result<EdgeFixture, Report> {

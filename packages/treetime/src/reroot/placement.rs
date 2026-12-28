@@ -1,4 +1,3 @@
-use crate::branch_lengths::branch_length_or_zero;
 use crate::error::input_error;
 use crate::reroot::find_root::EdgePoint;
 use eyre::Report;
@@ -45,7 +44,7 @@ impl RootTarget {
   ) -> Result<Self, Report> {
     let EdgePoint { edge: edge_key, split } = point;
     let (source_key, target_key) = graph.edge_endpoints(edge_key)?;
-    let ends = placement.at_ends(split, branch_length_or_zero(branch_lengths, edge_key));
+    let ends = placement.at_ends(split, branch_lengths[&edge_key]);
     let at_target = ends.child || (!split_edge && split.value() >= 0.5);
     Ok(if ends.parent {
       Self::Node(source_key)
@@ -75,13 +74,18 @@ pub(crate) enum Placement {
 }
 
 impl Placement {
-  fn at_ends(self, split: SplitFraction, length: f64) -> EdgeEnds {
-    match self {
-      Self::EdgeEndBand => EdgeEnds {
+  fn at_ends(self, split: SplitFraction, length: Option<f64>) -> EdgeEnds {
+    match (self, length) {
+      (Self::EdgeEndBand, _) => EdgeEnds {
         parent: split.value() < EDGE_END_SNAP_FRACTION,
         child: 1.0 - split.value() < EDGE_END_SNAP_FRACTION,
       },
-      Self::Exact => {
+      (Self::Exact, Some(0.0)) => EdgeEnds {
+        parent: split.value() <= 0.0,
+        child: split.value() >= 1.0,
+      },
+      (Self::Exact, length) => {
+        let length = length.unwrap_or(0.0);
         let lengths = split.lengths(length);
         EdgeEnds {
           parent: coordinates_coincide(lengths.parent_side, 0.0, length.abs()),
