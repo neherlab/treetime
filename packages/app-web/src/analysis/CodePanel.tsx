@@ -14,7 +14,7 @@ import { Panel } from "../components/Panel";
 import type { CodeFormat } from "../preferences/schema";
 import { commandSwitchNote } from "../settings/commands";
 import { useDraftStore } from "../store/draft";
-import { unloadedNotice, useConfigLoader } from "./useConfigLoader";
+import { useConfigLoader } from "./useConfigLoader";
 
 const CODE_FORMATS: ReadonlyArray<{ value: CodeFormat; label: string }> = [
   { value: "cli", label: "CLI" },
@@ -137,9 +137,11 @@ function YamlImport({ command, close }: { command: WebCommand; close: () => void
 
         close();
       } else {
-        const { title, description } = unloadedNotice("The YAML", result);
-
-        setMessages([title, description].filter((text) => text !== ""));
+        setMessages(
+          result.stoppedBy === undefined
+            ? result.messages
+            : [`Loading stopped: ${result.stoppedBy}`, ...result.messages],
+        );
       }
     } catch (error: unknown) {
       setMessages([errorMessage(error)]);
