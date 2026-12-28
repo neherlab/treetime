@@ -522,7 +522,6 @@ mod tests {
   }
 
   mod helpers {
-    use crate::cancel::NoopCancel;
     use crate::gtr::infer_gtr::common::DEFAULT_PSEUDO_COUNT;
     use crate::mugration::pipeline::{MugrationInput, MugrationOutput, MugrationParams, run};
     use crate::mugration::trait_pairing::{TraitPairing, pair_trait_rows};
@@ -572,7 +571,7 @@ mod tests {
         weights,
         branch_lengths,
       };
-      let output = run(params, input, &names, &NoopCancel, &NoopProgress).map_err(|err| err.into_report())?;
+      let output = run(params, input, &names, &NoopProgress).map_err(|err| err.into_report())?;
       Ok((output, names))
     }
 

@@ -1,4 +1,3 @@
-use crate::cancel::Cancel;
 use crate::coalescent::mean_field::{CoalescentPrior, LineageExpectation};
 use crate::progress::{LogSink, StageSink};
 use crate::progress_info;
@@ -17,11 +16,9 @@ pub(crate) fn run_refinement_loop(
   mut coalescent: CoalescentSetup,
   mut state: RoundState,
   trace_sink: Option<&mut dyn TraceSink>,
-  cancel: &dyn Cancel,
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<(RoundState, CoalescentSetup), Report> {
-  cancel.check()?;
   stages.report("Refinement loop", 0.3, "");
   progress_info!(log, "### TreeTime: refinement loop");
   let params = inputs.params;
@@ -35,7 +32,6 @@ pub(crate) fn run_refinement_loop(
   let mut current = current_expectation(&coalescent, &state)?;
 
   while let Some(IterationContext { i }) = optimizer.next_iter(log) {
-    cancel.check()?;
     let iter_fraction = 0.3 + 0.5 * ((i - 1).to_f64_exact() / max_iter.to_f64_exact());
     stages.report("Refinement loop", iter_fraction, &format!("iteration {i}/{max_iter}"));
 
@@ -44,16 +40,8 @@ pub(crate) fn run_refinement_loop(
       round_models(&mut coalescent, previous, state.clock_model.clock_rate(), log)?;
 
     let iteration_clock = IterationClock::of(&state.clock_model);
-    let (next_state, outcome) = refinement_round(
-      inputs,
-      merger_rate.as_ref(),
-      prior.as_ref(),
-      state,
-      &mut rng,
-      cancel,
-      log,
-    )
-    .wrap_err_with(|| format!("When running round {i}"))?;
+    let (next_state, outcome) = refinement_round(inputs, merger_rate.as_ref(), prior.as_ref(), state, &mut rng, log)
+      .wrap_err_with(|| format!("When running round {i}"))?;
     state = next_state;
     current = current_expectation(&coalescent, &state)?;
     if let (Some(lineages), Some(current), true) = (&mut coalescent.lineages, &current, outcome.topology.changed()) {

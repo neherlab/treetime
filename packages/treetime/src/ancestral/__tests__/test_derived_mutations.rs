@@ -5,7 +5,6 @@ mod tests {
   use crate::ancestral::partition::AncestralPartition;
   use crate::ancestral::plan::{ReconstructionMethod, ReconstructionOptions, reconstruct_partition};
   use crate::branch_lengths::branch_lengths_or_zero;
-  use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{GtrModel, GtrModelName};
   use crate::partition::create::Representation;
   use crate::partition::marginal::sample::SampleMode;
@@ -185,7 +184,6 @@ mod tests {
         &branch_lengths_or_zero(&parse.branch_lengths),
         &options,
         &mut get_random_number_generator(0),
-        &NoopCancel,
         &NoopProgress,
         &NoopProgress,
       )?;
@@ -316,7 +314,6 @@ mod tests {
         &branch_lengths_or_zero(&parse.branch_lengths),
         &ReconstructionOptions::new(impute, SampleMode::Argmax),
         &mut get_random_number_generator(0),
-        &NoopCancel,
         &NoopProgress,
         &NoopProgress,
       )?;

@@ -73,7 +73,6 @@ mod tests {
     use eyre::{Report, WrapErr};
     use std::fs;
     use tempfile::tempdir;
-    use treetime::cancel::NoopCancel;
     use treetime::progress::{NoopProgress, RunWarning};
     use treetime_io::auspice_types::{AuspiceGeoResolution, AuspiceTree};
     use treetime_utils::io::json::json_read_file;
@@ -114,7 +113,7 @@ mod tests {
       })?;
       let log = RecordingLog::default();
 
-      run_mugration(&args, &NoopCancel, &NoopProgress, &log)?;
+      run_mugration(&args, &NoopProgress, &log)?;
 
       let tree: AuspiceTree = json_read_file(&auspice)?;
       Ok(MapRun {

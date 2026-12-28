@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-  use crate::cancel::NoopCancel;
   use crate::optimize::pipeline::{OptimizeInput, run};
   use crate::progress::NoopProgress;
   use crate::reroot::params::{RerootMethod, RerootSpec};
@@ -28,7 +27,6 @@ mod tests {
         branch_lengths,
         scopes: None,
       },
-      &NoopCancel,
       &NoopProgress,
       &NoopProgress,
     )?;
@@ -58,7 +56,6 @@ mod tests {
         branch_lengths,
         scopes: None,
       },
-      &NoopCancel,
       &NoopProgress,
       &NoopProgress,
     )?;
@@ -86,7 +83,6 @@ mod tests {
         branch_lengths,
         scopes: None,
       },
-      &NoopCancel,
       &NoopProgress,
       &NoopProgress,
     )?;
@@ -121,7 +117,6 @@ mod tests {
         branch_lengths,
         scopes: None,
       },
-      &NoopCancel,
       &NoopProgress,
       &NoopProgress,
     )?;
@@ -154,7 +149,6 @@ mod tests {
         branch_lengths,
         scopes: None,
       },
-      &NoopCancel,
       &NoopProgress,
       &NoopProgress,
     )?;
@@ -177,7 +171,6 @@ mod tests {
         branch_lengths,
         scopes: None,
       },
-      &NoopCancel,
       &NoopProgress,
       &NoopProgress,
     )?;

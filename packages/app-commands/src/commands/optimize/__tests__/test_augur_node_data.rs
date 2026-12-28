@@ -117,7 +117,6 @@ mod tests {
   #[test]
   fn test_augur_node_data_optimize_end_to_end() {
     use treetime::alphabet::alphabet::Alphabet;
-    use treetime::cancel::NoopCancel;
     use treetime::gtr::get_gtr::GtrModel;
     use treetime::optimize::indel::IndelPolicy;
     use treetime::optimize::params::OptimizeLoopSettings;
@@ -177,7 +176,7 @@ mod tests {
       scopes: None,
     };
 
-    let output = pipeline::run(&params, input, &NoopCancel, &NoopProgress, &NoopProgress).unwrap();
+    let output = pipeline::run(&params, input, &NoopProgress, &NoopProgress).unwrap();
 
     let data = helpers::build_augur_node_data_json_from_output(
       &output,

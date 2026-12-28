@@ -1,6 +1,5 @@
 use crate::alphabet::state_alphabet::StateAlphabet;
 use crate::branch_lengths::branch_lengths_or_zero;
-use crate::cancel::Cancel;
 use crate::constants::MIN_BRANCH_LENGTH_FRACTION;
 use crate::error::OperationError;
 use crate::gtr::gtr::{GTR, Mu};
@@ -28,11 +27,8 @@ pub fn run(
   params: &MugrationParams,
   input: MugrationInput,
   names: &NodeNames,
-  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<MugrationOutput, OperationError> {
-  cancel.check().map_err(OperationError::classify)?;
-
   let MugrationInput {
     graph,
     traits,
@@ -131,7 +127,7 @@ pub fn run(
     sampling_bias_correction: params.sampling_bias_correction,
   };
   let (gtr, MarginalUpdate { node_states, .. }) =
-    refine_gtr(&partition, gtr, &refinement, &graph, &branch_lengths, cancel, log).map_err(OperationError::classify)?;
+    refine_gtr(&partition, gtr, &refinement, &graph, &branch_lengths, log).map_err(OperationError::classify)?;
 
   let posteriors = partition
     .state_posteriors(&graph, &node_states)

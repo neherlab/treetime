@@ -2,7 +2,6 @@
 mod tests {
   use crate::alphabet::alphabet::{Alphabet, AlphabetName};
   use crate::branch_lengths::branch_lengths_or_zero;
-  use crate::cancel::NoopCancel;
   use crate::gtr::infer_gtr::common::{InferGtrOptions, infer_gtr_from_counts};
   use crate::partition::fitch::gtr_inference::get_mutation_counts_fitch;
   use crate::partition::fitch::passes::create_fitch_partition;
@@ -49,7 +48,7 @@ mod tests {
     let graph: Graph = graph;
 
     let alphabet = Alphabet::default();
-    let fitch = create_fitch_partition(&graph, alphabet, leaf_seq_inputs(&graph, &names, aln), &NoopCancel)?;
+    let fitch = create_fitch_partition(&graph, alphabet, leaf_seq_inputs(&graph, &names, aln))?;
 
     let counts_actual = get_mutation_counts_fitch(&graph, &fitch, &branch_lengths_or_zero(&branch_lengths))?;
     assert_eq!(
@@ -94,7 +93,7 @@ mod tests {
     let graph: Graph = graph;
 
     let alphabet = Alphabet::default();
-    let fitch = create_fitch_partition(&graph, alphabet, leaf_seq_inputs(&graph, &names, aln), &NoopCancel)?;
+    let fitch = create_fitch_partition(&graph, alphabet, leaf_seq_inputs(&graph, &names, aln))?;
 
     let counts = get_mutation_counts_fitch(&graph, &fitch, &branch_lengths_or_zero(&branch_lengths))?;
     let actual = infer_gtr_from_counts(
@@ -155,12 +154,7 @@ mod tests {
     let names = nwk_parsed.names;
     let branch_lengths = nwk_parsed.branch_lengths;
 
-    let fitch = create_fitch_partition(
-      &graph,
-      alphabet.clone(),
-      leaf_seq_inputs(&graph, &names, aln),
-      &NoopCancel,
-    )?;
+    let fitch = create_fitch_partition(&graph, alphabet.clone(), leaf_seq_inputs(&graph, &names, aln))?;
     let counts = get_mutation_counts_fitch(&graph, &fitch, &branch_lengths_or_zero(&branch_lengths))?;
 
     let idx = |c: u8| alphabet.index(AsciiChar::new(c)).unwrap();

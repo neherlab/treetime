@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
   use crate::branch_lengths::branch_lengths_or_zero;
-  use crate::cancel::NoopCancel;
   use crate::error::OperationError;
   use crate::gtr::gtr::GTR;
   use crate::partition::create::Representation;
@@ -45,12 +44,11 @@ mod tests {
       partitions,
       &share_groups,
       &branch_lengths_or_zero(&input.branch_lengths),
-      &NoopCancel,
       &NoopProgress,
     )?;
     let expected = model_values(fitch_fit.iter().map(|partition| partition.gtr()));
 
-    let output = pipeline::run(&params, input, None, None, &NoopCancel, &NoopProgress, &NoopProgress)
+    let output = pipeline::run(&params, input, None, None, &NoopProgress, &NoopProgress)
       .map_err(OperationError::into_report)?;
 
     let numbers = output.partitions.iter().map(|partition| partition.number).collect_vec();

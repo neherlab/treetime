@@ -75,7 +75,6 @@ mod tests {
     use crate::alphabet::alphabet::Alphabet;
     use crate::ancestral::params::{AncestralParams, MethodAncestral};
     use crate::ancestral::pipeline::{AncestralOutput, run};
-    use crate::cancel::NoopCancel;
     use crate::gtr::get_gtr::GtrModel;
     use crate::partition::marginal::sample::SampleMode;
     use crate::partition::result::{AlignmentResult, PartitionResult};
@@ -142,7 +141,6 @@ mod tests {
         &params,
         ancestral_input_for_tree(parse, sources, &GtrModel::Infer)?,
         Some(SeqStream::new(&mut sink, &names)),
-        &NoopCancel,
         &NoopProgress,
         &NoopProgress,
       )?;

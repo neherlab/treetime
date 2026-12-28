@@ -12,7 +12,6 @@ mod tests {
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use std::fs;
-  use treetime::cancel::NoopCancel;
   use treetime::progress::NoopProgress;
   use treetime_utils::vec_of_owned;
 
@@ -57,7 +56,7 @@ mod tests {
       ..TreetimeClockArgsRaw::default()
     };
 
-    let result = run_clock(&TreetimeClockArgs::try_from(raw)?, &NoopCancel, &NoopProgress, &NoopProgress)?;
+    let result = run_clock(&TreetimeClockArgs::try_from(raw)?, &NoopProgress, &NoopProgress)?;
 
     let leaves = result
       .regression_results

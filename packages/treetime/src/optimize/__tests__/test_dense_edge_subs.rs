@@ -2,7 +2,6 @@
 mod tests {
   use crate::alphabet::alphabet::{Alphabet, AlphabetName};
   use crate::branch_lengths::branch_lengths_or_zero;
-  use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::partition::marginal::dense::partition::PartitionMarginalDense;
   use crate::partition::marginal::reconstruction::DenseReconstruction;
@@ -100,8 +99,8 @@ mod tests {
       &leaf_seq_inputs(&graph, &names, aln),
     )?;
     let recon = DenseReconstruction::seeded(partition, jc69(JC69Params::default())?);
-    let (recon, _) = recon.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
-    let (recon, _) = recon.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
+    let (recon, _) = recon.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+    let (recon, _) = recon.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
 
     let actual_by_edge: BTreeMap<_, _> = graph
       .get_edges()
@@ -188,8 +187,8 @@ mod tests {
       &leaf_seq_inputs(&graph, &names, aln),
     )?;
     let recon = DenseReconstruction::seeded(partition, jc69(JC69Params::default())?);
-    let (recon, _) = recon.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
-    let (recon, _) = recon.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
+    let (recon, _) = recon.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
+    let (recon, _) = recon.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
     let alphabet = &recon.partition.alphabet;
     let non_canonical_subs = graph
       .get_edges()

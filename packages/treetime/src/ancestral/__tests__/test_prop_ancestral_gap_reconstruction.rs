@@ -48,7 +48,6 @@ mod tests {
   mod helpers {
     use crate::ancestral::params::{AncestralParams, MethodAncestral};
     use crate::ancestral::pipeline;
-    use crate::cancel::NoopCancel;
     use crate::gtr::get_gtr::GtrModel;
     use crate::partition::marginal::sample::SampleMode;
     use crate::progress::NoopProgress;
@@ -143,7 +142,6 @@ mod tests {
           &params,
           input,
           Some(SeqStream::new(&mut sink, &tree.names)),
-          &NoopCancel,
           &NoopProgress,
           &NoopProgress,
         )?;

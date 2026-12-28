@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
   use crate::branch_lengths::branch_lengths_or_zero;
-  use crate::cancel::NoopCancel;
   use crate::o;
   use crate::partition::marginal::posterior_states::most_likely_state;
   use crate::partition::marginal::shared::update::{MarginalBackward, MarginalForward, MarginalPasses, MarginalUpdate};
@@ -144,8 +143,7 @@ mod tests {
     let (partition, gtr) = helpers::make_partition(&["usa", "germany"], &graph, &traits, &names, &NoopProgress)?;
 
     let branch_lengths = branch_lengths_or_zero(&raw_branch_lengths);
-    let MarginalBackward { node_states, backward } =
-      partition.marginal_backward(&gtr, &graph, &branch_lengths, &NoopCancel)?;
+    let MarginalBackward { node_states, backward } = partition.marginal_backward(&gtr, &graph, &branch_lengths)?;
 
     let root_profile = helpers::get_node_profile(&graph, &names, &node_states, "root");
     helpers::assert_profile_normalized(&root_profile);
@@ -158,7 +156,7 @@ mod tests {
 
     let MarginalForward {
       node_states, forward, ..
-    } = partition.marginal_forward(&gtr, &graph, &branch_lengths, node_states, &backward, &NoopCancel)?;
+    } = partition.marginal_forward(&gtr, &graph, &branch_lengths, node_states, &backward)?;
 
     let root_profile = helpers::get_node_profile(&graph, &names, &node_states, "root");
     helpers::assert_profile_normalized(&root_profile);
@@ -183,7 +181,7 @@ mod tests {
 
     let MarginalUpdate {
       node_states, log_lh, ..
-    } = partition.marginal_update(&gtr, &graph, &branch_lengths_or_zero(&raw_branch_lengths), &NoopCancel)?;
+    } = partition.marginal_update(&gtr, &graph, &branch_lengths_or_zero(&raw_branch_lengths))?;
     let actual_log_lh = log_lh.value();
 
     assert!(actual_log_lh.is_finite());

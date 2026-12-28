@@ -9,7 +9,6 @@ mod tests {
   use eyre::Report;
   use itertools::Itertools;
   use tempfile::tempdir;
-  use treetime::cancel::NoopCancel;
   use treetime::progress::{LogLevel, NoopProgress};
   use treetime_utils::io::json::json_read_str;
 
@@ -33,7 +32,7 @@ mod tests {
     let args = TreetimeHomoplasyArgs::try_from(TreetimeHomoplasyArgsRaw::try_parse_from(argv)?)?;
     let log = RecordingLog::default();
 
-    run_homoplasy(&args, &NoopCancel, &NoopProgress, &log)?;
+    run_homoplasy(&args, &NoopProgress, &log)?;
 
     let models: Vec<WrittenGtr> = log
       .messages(LogLevel::Info)

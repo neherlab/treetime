@@ -1,5 +1,4 @@
 use crate::branch_lengths::{branch_lengths_or_zero, one_mutation};
-use crate::cancel::Cancel;
 use crate::gtr::get_gtr::{GtrModel, GtrModelName, JC69Params, log_gtr};
 use crate::gtr::gtr::GTR;
 use crate::optimize::partition_rates::scale_rates_to_unit_mean;
@@ -43,7 +42,6 @@ pub(crate) fn input_branch_model(
   branch_lengths: &EdgeMap<Option<f64>>,
   sequences: TimetreeSequences,
   representation: Representation,
-  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<InputBranchSetup, Report> {
   let (saturated_difference, fit) = match sequences {
@@ -71,7 +69,6 @@ pub(crate) fn input_branch_model(
         partitions,
         &share_groups,
         &branch_lengths_or_zero(branch_lengths),
-        cancel,
         log,
       )?;
       let fit = InputModelFit {

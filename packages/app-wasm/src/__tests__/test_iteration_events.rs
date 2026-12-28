@@ -9,7 +9,6 @@ mod tests {
   use pretty_assertions::assert_eq;
   use serde_json::json;
   use tempfile::tempdir;
-  use treetime::cancel::NoopCancel;
   use treetime_utils::io::json::from_json_value;
   use treetime_utils::io::json::to_json_value;
 
@@ -23,7 +22,7 @@ mod tests {
         events.lock().push(iteration);
       }
     });
-    run_command(&args, outdir.path(), &NoopCancel, &progress, &progress).unwrap();
+    run_command(&args, outdir.path(), &progress, &progress).unwrap();
     let events = events.into_inner();
     assert!(!events.is_empty());
     assert!(
@@ -47,7 +46,7 @@ mod tests {
         events.lock().push(iteration);
       }
     });
-    run_command(&args, outdir.path(), &NoopCancel, &progress, &progress).unwrap();
+    run_command(&args, outdir.path(), &progress, &progress).unwrap();
     let summary: Vec<(f64, bool)> = events
       .into_inner()
       .iter()

@@ -1,7 +1,6 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::build::query::Query;
 use crate::build::samples::Samples;
-use crate::cancel::Cancel;
 use crate::make_internal_report;
 use crate::partition::fitch::partition::PartitionFitch;
 use crate::partition::fitch::passes::{BackwardRanges, backward_ranges, create_fitch_partition};
@@ -29,7 +28,6 @@ pub(crate) fn fitch_partition(
   samples: &Samples,
   graph: &Graph,
   nodes: &NodeMap<NodeSeqInput>,
-  cancel: &dyn Cancel,
 ) -> Result<PartitionFitch, Report> {
   let alphabet: &Alphabet = &samples.alphabet;
   let schedule = GraphSchedule::new(graph)?;
@@ -44,14 +42,13 @@ pub(crate) fn fitch_partition(
     .sorted_unstable()
     .dedup()
     .collect_vec();
-  let compressed = compressed_fitch(graph, &leaves, &columns, &samples.reference, alphabet, cancel)?;
+  let compressed = compressed_fitch(graph, &leaves, &columns, &samples.reference, alphabet)?;
   let walk = PartitionWalk {
     schedule: &schedule,
     alphabet,
     reference: &samples.reference,
     columns: &columns,
     compressed: &compressed,
-    cancel,
   };
   let nodes = walk.backward(&leaves)?;
   let (nodes, edges) = walk.forward(nodes)?;
@@ -70,7 +67,6 @@ fn compressed_fitch(
   columns: &[usize],
   reference: &Seq,
   alphabet: &Alphabet,
-  cancel: &dyn Cancel,
 ) -> Result<PartitionFitch, Report> {
   let inputs = leaves
     .iter()
@@ -90,7 +86,7 @@ fn compressed_fitch(
       (leaf, input)
     })
     .collect();
-  create_fitch_partition(graph, alphabet.clone(), inputs, cancel)
+  create_fitch_partition(graph, alphabet.clone(), inputs)
 }
 
 struct PartitionWalk<'a> {
@@ -99,7 +95,6 @@ struct PartitionWalk<'a> {
   reference: &'a Seq,
   columns: &'a [usize],
   compressed: &'a PartitionFitch,
-  cancel: &'a dyn Cancel,
 }
 
 impl PartitionWalk<'_> {
@@ -107,7 +102,6 @@ impl PartitionWalk<'_> {
     let length = self.reference.len();
     let mut nodes: NodeMap<FitchNodeData> = NodeMap::new();
     for &key in self.schedule.preorder().iter().rev() {
-      self.cancel.check()?;
       let seq = if let Some(query) = leaves.get(key) {
         FitchSeqInfo {
           unknown: range_difference(query.missing(), query.gaps()),
@@ -179,7 +173,6 @@ impl PartitionWalk<'_> {
           continue;
         },
       };
-      self.cancel.check()?;
       let mut node = nodes
         .remove(key)
         .ok_or_else(|| make_internal_report!("Fitch forward walk found no node {key}"))?;

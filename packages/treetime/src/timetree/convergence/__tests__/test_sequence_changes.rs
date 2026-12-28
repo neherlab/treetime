@@ -2,7 +2,6 @@
 mod tests {
   use crate::alphabet::alphabet::{Alphabet, AlphabetName};
   use crate::branch_lengths::branch_lengths_or_zero;
-  use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{GtrModel, JC69Params};
   use crate::partition::create::{Representation, build_marginal_partition};
   use crate::partition::history::History;
@@ -197,10 +196,9 @@ mod tests {
         alphabet,
         leaf_seq_inputs(&graph, &names, aln),
         &branch_lengths,
-        &NoopCancel,
         &NoopProgress,
       )?);
-      let (reconstruction, _) = reconstruction.marginal_update(&graph, &branch_lengths, &NoopCancel)?;
+      let (reconstruction, _) = reconstruction.marginal_update(&graph, &branch_lengths)?;
       Ok((graph, BranchModel::Marginal(reconstruction)))
     }
   }

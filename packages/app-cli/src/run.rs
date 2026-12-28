@@ -23,7 +23,6 @@ use std::env;
 use std::ffi::OsString;
 use std::process::ExitCode;
 use std::sync::Arc;
-use treetime::cancel::NoopCancel;
 use treetime::progress::{LogSink, NoopProgress, StageSink};
 use treetime_utils::error::report_to_string;
 use treetime_utils::init::clap_styles::styles;
@@ -117,27 +116,24 @@ fn usage_error(report: &Report) -> Option<String> {
 }
 
 pub(crate) fn run_command(command: TreetimeCommands, stages: &dyn StageSink, log: &dyn LogSink) -> Result<(), Report> {
-  match command {
-    TreetimeCommands::Completions { shell } => {
-      generate_shell_completions(&shell)?;
-    },
-    TreetimeCommands::Timetree(args) => CommandArgs::try_from(*args)?.execute(&NoopCancel, stages, log)?,
-    TreetimeCommands::Optimize(args) => CommandArgs::try_from(args)?.execute(&NoopCancel, stages, log)?,
-    TreetimeCommands::Prune(args) => CommandArgs::try_from(args)?.execute(&NoopCancel, stages, log)?,
-    TreetimeCommands::Ancestral(args) => CommandArgs::try_from(args)?.execute(&NoopCancel, stages, log)?,
+  let args = match command {
+    TreetimeCommands::Timetree(args) => CommandArgs::try_from(*args)?,
+    TreetimeCommands::Optimize(args) => CommandArgs::try_from(args)?,
+    TreetimeCommands::Prune(args) => CommandArgs::try_from(args)?,
+    TreetimeCommands::Ancestral(args) => CommandArgs::try_from(args)?,
+    TreetimeCommands::Homoplasy(args) => CommandArgs::try_from(args)?,
+    TreetimeCommands::Mugration(args) => CommandArgs::try_from(args)?,
+    TreetimeCommands::Build(args) => CommandArgs::try_from(args)?,
     TreetimeCommands::Clock(clock_args) => {
       let clock_args = clock_args.into_args()?;
-      let result = run_clock(&clock_args, &NoopCancel, stages, log)?;
+      let result = run_clock(&clock_args, stages, log)?;
       if is_tty() {
         print_clock_regression_chart(&result.regression_results, &result.clock_model)?;
       }
+      return Ok(());
     },
-    TreetimeCommands::Homoplasy(args) => CommandArgs::try_from(args)?.execute(&NoopCancel, stages, log)?,
-    TreetimeCommands::Mugration(args) => CommandArgs::try_from(args)?.execute(&NoopCancel, stages, log)?,
-    TreetimeCommands::Build(args) => CommandArgs::try_from(args)?.execute(&NoopCancel, stages, log)?,
-    TreetimeCommands::Pipeline(pipeline_args) => {
-      run_pipeline_command(&pipeline_args, stages, log)?;
-    },
+    TreetimeCommands::Completions { shell } => return generate_shell_completions(&shell),
+    TreetimeCommands::Pipeline(pipeline_args) => return run_pipeline_command(&pipeline_args, stages, log),
     TreetimeCommands::Schema {
       command:
         TreetimeSchemaCommands::Write(TreetimeSchemaArgs {
@@ -146,21 +142,16 @@ pub(crate) fn run_command(command: TreetimeCommands, stages: &dyn StageSink, log
           dry_run,
         }),
     } => {
-      if dry_run {
-        print_schema_files(target, output.as_ref())?;
+      return if dry_run {
+        print_schema_files(target, output.as_ref())
       } else {
-        generate_schema(target, output.as_ref())?;
-      }
+        generate_schema(target, output.as_ref())
+      };
     },
-    TreetimeCommands::HelpMarkdown => {
-      print_help_markdown()?;
-    },
-    TreetimeCommands::Debug => {
-      print_debug_info()?;
-    },
-  }
-
-  Ok(())
+    TreetimeCommands::HelpMarkdown => return print_help_markdown(),
+    TreetimeCommands::Debug => return print_debug_info(),
+  };
+  args.execute(stages, log)
 }
 
 fn make_progress(verbosity: &Verbosity, colors: bool) -> Result<(Arc<dyn StageSink>, Arc<dyn LogSink>), Report> {

@@ -36,7 +36,6 @@ pub(crate) fn fitch_refresh(
   let inputs = samples
     .iter()
     .map(|(&leaf, &sample)| {
-      phase.cancel().check()?;
       let seq = columns
         .iter()
         .map(|&pos| {
@@ -55,7 +54,7 @@ pub(crate) fn fitch_refresh(
     })
     .collect::<Result<NodeMap<_>, Report>>()?;
   let frame_columns: Seq = columns.iter().map(|&pos| frame[pos]).collect();
-  let fitch = create_fitch_partition(&graph, alphabet.clone(), inputs, phase.cancel())?;
+  let fitch = create_fitch_partition(&graph, alphabet.clone(), inputs)?;
   let schedule = GraphSchedule::new(&graph)?;
   let mut subs = vec![
     vec![];
@@ -69,7 +68,7 @@ pub(crate) fn fitch_refresh(
   let mut reference = frame.clone();
   let preorder = schedule.preorder();
   for (done, &node) in preorder.iter().enumerate() {
-    phase.step(done, preorder.len())?;
+    phase.step(done, preorder.len());
     let fitch_seq = &fitch
       .nodes
       .get(node)

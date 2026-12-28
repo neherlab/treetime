@@ -6,7 +6,6 @@ use crate::build::method::{MethodArgs, MethodParams, ResolvedMethod, available_m
 use crate::build::params::InvalidBuildParam;
 use crate::build::pipeline::{BuildStats, NativeTree, build_native_nj, build_native_parsimony};
 use crate::build::samples::{Samples, check_names};
-use crate::cancel::Cancel;
 use crate::error::OperationError;
 use crate::o;
 use crate::progress::{LogSink, StageSink};
@@ -26,7 +25,6 @@ use treetime_utils::make_internal_report;
 
 pub fn build_tree(
   request: TreeBuildRequest<'_>,
-  cancel: &dyn Cancel,
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<BuiltTree, OperationError> {
@@ -40,7 +38,7 @@ pub fn build_tree(
   check_alignment(names, seqs, alphabet)?;
   let method = resolve_method(&method)?;
   let input = MethodInput::Alignment { names, seqs };
-  finish_build(run_method(method, input, alphabet, seed, cancel, stages, log)?, log)
+  finish_build(run_method(method, input, alphabet, seed, stages, log)?, log)
 }
 
 pub fn build_tree_streamed(
@@ -48,7 +46,6 @@ pub fn build_tree_streamed(
   alphabet: &Alphabet,
   method: &MethodArgs,
   seed: u64,
-  cancel: &dyn Cancel,
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<BuiltTree, OperationError> {
@@ -56,7 +53,7 @@ pub fn build_tree_streamed(
   check_alphabet(alphabet)?;
   let mut records = records.into_iter();
   let input = MethodInput::Records(&mut records);
-  finish_build(run_method(method, input, alphabet, seed, cancel, stages, log)?, log)
+  finish_build(run_method(method, input, alphabet, seed, stages, log)?, log)
 }
 
 fn finish_build(built: MethodTree, log: &dyn LogSink) -> Result<BuiltTree, OperationError> {
@@ -119,22 +116,20 @@ fn run_method(
   input: MethodInput<'_>,
   alphabet: &Alphabet,
   seed: u64,
-  cancel: &dyn Cancel,
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<MethodTree, OperationError> {
   let ResolvedMethod { preset, params } = method;
   let (library, library_input) = match &params {
     MethodParams::NativeParsimony { parameters } => {
-      let samples = input.into_samples(alphabet, cancel)?;
-      let native = build_native_parsimony(samples, alphabet, parameters, seed, cancel, stages)
-        .map_err(OperationError::classify)?;
+      let samples = input.into_samples(alphabet)?;
+      let native =
+        build_native_parsimony(samples, alphabet, parameters, seed, stages).map_err(OperationError::classify)?;
       return Ok(native_tree(native, preset, params, seed));
     },
     MethodParams::NativeNj { parameters } => {
-      let samples = input.into_samples(alphabet, cancel)?;
-      let native =
-        build_native_nj(samples, alphabet, parameters, seed, cancel, stages).map_err(OperationError::classify)?;
+      let samples = input.into_samples(alphabet)?;
+      let native = build_native_nj(samples, alphabet, parameters, seed, stages).map_err(OperationError::classify)?;
       return Ok(native_tree(native, preset, params, seed));
     },
     MethodParams::Cmaple { parameters } => (Library::Cmaple, parameters.library_input()),
@@ -165,7 +160,7 @@ fn run_method(
     version,
     library_seed,
     threads,
-  } = build_with_library(run, names, seqs, cancel, stages, log)?;
+  } = build_with_library(run, names, seqs, stages, log)?;
   Ok(MethodTree {
     tree,
     stats: None,
@@ -209,13 +204,13 @@ enum MethodInput<'a> {
 }
 
 impl MethodInput<'_> {
-  fn into_samples(self, alphabet: &Alphabet, cancel: &dyn Cancel) -> Result<Samples, OperationError> {
+  fn into_samples(self, alphabet: &Alphabet) -> Result<Samples, OperationError> {
     match self {
       Self::Alignment { names, seqs } => {
-        Samples::encode(izip!(names.iter().cloned(), seqs).map(Ok), alphabet, cancel).map_err(OperationError::classify)
+        Samples::encode(izip!(names.iter().cloned(), seqs).map(Ok), alphabet).map_err(OperationError::classify)
       },
       Self::Records(records) => {
-        let samples = Samples::encode(records, alphabet, cancel).map_err(record_error)?;
+        let samples = Samples::encode(records, alphabet).map_err(record_error)?;
         check_samples(samples.names())?;
         Ok(samples)
       },
@@ -243,7 +238,6 @@ fn record_error(report: Report) -> OperationError {
     error @ (OperationError::InvalidParams(..)
     | OperationError::InvalidInput(..)
     | OperationError::SourceFailed(..)
-    | OperationError::Cancelled
     | OperationError::SinkFailed(..)) => error,
   }
 }

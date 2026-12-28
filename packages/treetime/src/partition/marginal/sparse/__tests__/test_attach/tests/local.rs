@@ -4,7 +4,6 @@ mod tests {
     CLADE_N_RUN, CLEAN, FULL, POLYTOMIES, SUBTREE_N_RUN, Split, TARGET_WITHOUT_DATA, TREE, Tree, regrafted_newick,
   };
   use crate::branch_lengths::branch_lengths_or_zero;
-  use crate::cancel::NoopCancel;
   use crate::optimize::params::RegraftSettings;
   use crate::partition::fitch::passes::create_fitch_partition;
   use crate::partition::marginal::reconstruction::SparseReconstruction;
@@ -44,7 +43,6 @@ mod tests {
       &tree.graph,
       NUC_ALPHABET.clone(),
       leaf_seq_inputs(&tree.graph, &tree.names, tree.aln),
-      &NoopCancel,
     )?;
     let (partition, _) = fitch.into_marginal_sparse(&tree.graph)?;
     let model = make_nonuniform_gtr()?;

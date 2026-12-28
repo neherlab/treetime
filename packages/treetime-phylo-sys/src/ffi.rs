@@ -6,7 +6,6 @@ use std::ptr;
 pub(crate) const STATUS_OK: Status = 0;
 pub(crate) const STATUS_INVALID_INPUT: Status = 1;
 pub(crate) const STATUS_INVALID_PARAMETERS: Status = 2;
-pub(crate) const STATUS_CANCELLED: Status = 3;
 pub(crate) const STATUS_OUT_OF_MEMORY: Status = 4;
 pub(crate) const LOG_ERROR: RawLogLevel = 0;
 

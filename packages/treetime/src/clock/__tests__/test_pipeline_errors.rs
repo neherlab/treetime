@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-  use crate::cancel::NoopCancel;
   use crate::clock::pipeline::{self, ClockInput, ClockParams};
   use crate::clock::prune_tips::PruneTips;
   use crate::error::OperationError;
@@ -87,7 +86,7 @@ mod tests {
       branch_lengths: parsed.branch_lengths,
     };
 
-    let result = pipeline::run(&params, input, &NoopCancel, &NoopProgress, &NoopProgress);
+    let result = pipeline::run(&params, input, &NoopProgress, &NoopProgress);
 
     let Err(OperationError::InvalidInput(report)) = result else {
       panic!("a data problem must be classified as invalid input");
@@ -126,7 +125,6 @@ mod tests {
   }
 
   mod helpers {
-    use crate::cancel::NoopCancel;
     use crate::clock::pipeline::{self, ClockInput, ClockOutput, ClockParams};
     use crate::clock::prune_tips::PruneTips;
     use crate::error::OperationError;
@@ -161,7 +159,7 @@ mod tests {
         graph: parsed.graph,
         branch_lengths: parsed.branch_lengths,
       };
-      pipeline::run(&params, input, &NoopCancel, &NoopProgress, log)
+      pipeline::run(&params, input, &NoopProgress, log)
     }
 
     pub(super) fn run_negative_rate_tree(clock_filter: f64) -> Result<ClockOutput, OperationError> {
@@ -186,7 +184,7 @@ mod tests {
         graph: parsed.graph,
         branch_lengths: parsed.branch_lengths,
       };
-      pipeline::run(&params, input, &NoopCancel, &NoopProgress, &NoopProgress)
+      pipeline::run(&params, input, &NoopProgress, &NoopProgress)
     }
   }
 }

@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
   use crate::branch_lengths::branch_lengths_or_zero;
-  use crate::cancel::NoopCancel;
   use crate::optimize::__tests__::test_convergence::test_convergence_support::tests::{
     TREE_NEWICK, setup_dense_reconstruction, setup_reconstruction, simple_alignment,
   };
@@ -95,7 +94,6 @@ mod tests {
       },
       branch_lengths,
       names_tt_6,
-      &NoopCancel,
       &NoopProgress,
     )?;
 
@@ -131,7 +129,6 @@ mod tests {
       },
       branch_lengths,
       names_tt_5,
-      &NoopCancel,
       &NoopProgress,
     )?;
 
@@ -178,7 +175,6 @@ mod tests {
       },
       branch_lengths,
       names_tt_4,
-      &NoopCancel,
       &NoopProgress,
     )?;
 
@@ -192,7 +188,7 @@ mod tests {
       .fold(f64::NEG_INFINITY, f64::max);
 
     let marginal_bl = branch_lengths_or_zero(&result.branch_lengths);
-    let (_, log_lh) = result.partitions.marginal_update(&graph, &marginal_bl, &NoopCancel)?;
+    let (_, log_lh) = result.partitions.marginal_update(&graph, &marginal_bl)?;
     pretty_assert_abs_diff_eq!(log_lh.value(), best_lh, epsilon = 1e-9);
     Ok(())
   }
@@ -221,7 +217,6 @@ mod tests {
       },
       branch_lengths,
       names_tt_3,
-      &NoopCancel,
       &NoopProgress,
     )?;
 
@@ -259,7 +254,6 @@ mod tests {
       },
       branch_lengths,
       names_tt_2,
-      &NoopCancel,
       &NoopProgress,
     )?;
 
@@ -296,7 +290,6 @@ mod tests {
       },
       branch_lengths,
       names_tt_1,
-      &NoopCancel,
       &NoopProgress,
     )?;
 

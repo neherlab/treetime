@@ -13,7 +13,6 @@ mod tests {
   use crate::build::params::{
     NativeNjArgs, NativeNjParams, NativeParsimonyArgs, NativeParsimonyParams, PlacementOrder,
   };
-  use crate::cancel::NoopCancel;
   use crate::error::OperationError;
   use crate::o;
   use crate::progress::NoopProgress;
@@ -39,7 +38,6 @@ mod tests {
         &Alphabet::default(),
         &MethodArgs::NativeNj(NativeNjArgs::default()),
         1,
-        &NoopCancel,
         &NoopProgress,
         &NoopProgress,
       )
@@ -97,7 +95,7 @@ mod tests {
       .cartesian_product(&keys)
       .map(|(&a, &b)| helpers::path_length(&truth.graph, &truth.branch_lengths, a, b))
       .collect::<Result<Vec<_>, Report>>()?;
-    let (graph, samples) = neighbor_joining(distances, 6, 3, &Phase::silent(&NoopCancel))?;
+    let (graph, samples) = neighbor_joining(distances, 6, 3, &Phase::silent())?;
     let names = NodeNames::from_input(
       samples
         .iter()
@@ -153,7 +151,7 @@ mod tests {
       method: args,
       seed: 1,
     };
-    let built = build_tree(request, &NoopCancel, &NoopProgress, &NoopProgress).map_err(OperationError::into_report)?;
+    let built = build_tree(request, &NoopProgress, &NoopProgress).map_err(OperationError::into_report)?;
     let expected_provenance = TreeBuildProvenance {
       library_version: o!(env!("CARGO_PKG_VERSION")),
       preset: o!("default"),
@@ -189,7 +187,7 @@ mod tests {
       method: MethodArgs::NativeParsimony(NativeParsimonyArgs::default()),
       seed: 1,
     };
-    let result = build_tree(request, &NoopCancel, &NoopProgress, &NoopProgress).map_err(OperationError::into_report);
+    let result = build_tree(request, &NoopProgress, &NoopProgress).map_err(OperationError::into_report);
     assert_error!(result, expected);
     Ok(())
   }
@@ -222,7 +220,7 @@ mod tests {
       method: args,
       seed: 1,
     };
-    let actual = match build_tree(request, &NoopCancel, &NoopProgress, &NoopProgress) {
+    let actual = match build_tree(request, &NoopProgress, &NoopProgress) {
       Ok(built) => Ok(
         helpers::tip_pairs_by_distance(&built.tree)?
           .into_iter()
@@ -303,7 +301,7 @@ mod tests {
       method: method_args,
       seed: 1,
     };
-    let actual = match build_tree(request, &NoopCancel, &NoopProgress, &NoopProgress) {
+    let actual = match build_tree(request, &NoopProgress, &NoopProgress) {
       Ok(built) => Ok((
         built
           .tree
@@ -336,7 +334,6 @@ mod tests {
     use crate::build::params::{NativeNjParams, NativeParsimonyParams};
     use crate::build::pipeline::{NativeTree, build_native_nj, build_native_parsimony};
     use crate::build::samples::Samples;
-    use crate::cancel::NoopCancel;
     use crate::progress::NoopProgress;
     use crate::test_utils::graph_clade_keys;
     use eyre::{Report, eyre};
@@ -367,14 +364,10 @@ mod tests {
     impl Method {
       pub(super) fn build(&self, seqs: &[Seq], names: &[String], seed: u64) -> Result<NativeTree, Report> {
         let alphabet = Alphabet::default();
-        let samples = Samples::encode(izip!(names.iter().cloned(), seqs).map(Ok), &alphabet, &NoopCancel)?;
+        let samples = Samples::encode(izip!(names.iter().cloned(), seqs).map(Ok), &alphabet)?;
         match self {
-          Self::Parsimony(params) => {
-            build_native_parsimony(samples, &alphabet, params, seed, &NoopCancel, &NoopProgress)
-          },
-          Self::NeighborJoining(params) => {
-            build_native_nj(samples, &alphabet, params, seed, &NoopCancel, &NoopProgress)
-          },
+          Self::Parsimony(params) => build_native_parsimony(samples, &alphabet, params, seed, &NoopProgress),
+          Self::NeighborJoining(params) => build_native_nj(samples, &alphabet, params, seed, &NoopProgress),
         }
       }
     }

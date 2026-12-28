@@ -74,7 +74,6 @@ mod tests {
   }
 
   mod helpers {
-    use crate::cancel::NoopCancel;
     use crate::mugration::pipeline::{MugrationInput, MugrationOutput, MugrationParams, run};
     use crate::mugration::trait_pairing::{TraitPairing, pair_trait_rows};
     use crate::progress::NoopProgress;
@@ -196,7 +195,7 @@ mod tests {
         weights,
         branch_lengths,
       };
-      let output = run(&params, input, &names, &NoopCancel, &NoopProgress).map_err(|err| err.into_report())?;
+      let output = run(&params, input, &names, &NoopProgress).map_err(|err| err.into_report())?;
       let v0_names = v0_node_names(&output.graph, &names)?;
       Ok((output, v0_names))
     }

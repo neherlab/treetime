@@ -9,7 +9,6 @@ mod tests {
   use std::fs;
   use std::path::Path;
   use tempfile::tempdir;
-  use treetime::cancel::NoopCancel;
   use treetime::progress::NoopProgress;
   use treetime_io::nwk::nwk_read_file;
   use treetime_utils::{assert_error, o, vec_of_owned};
@@ -82,7 +81,7 @@ mod tests {
       ];
       let raw = TreetimeOptimizeArgsRaw::try_parse_from(args.iter().map(String::as_str).chain(extra.iter().copied()))?;
       let args = TreetimeOptimizeArgs::try_from(raw)?;
-      run_optimize(&args, &NoopCancel, &NoopProgress, &NoopProgress)
+      run_optimize(&args, &NoopProgress, &NoopProgress)
     }
   }
 }

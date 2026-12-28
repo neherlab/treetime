@@ -1,4 +1,3 @@
-use crate::cancel::{Cancel, CancelledError};
 use crate::gtr::brent_bracketed::BrentBracketed;
 use crate::gtr::expanding_bracket::{
   BracketCost, Minimum, MinimumAt, OuterCosts, RangeEnd, STEP_GROWTH, SearchRange, minimize_with_expanding_bracket,
@@ -47,10 +46,9 @@ pub(crate) fn refine_gtr<P: TransitionCounts>(
   refinement: &GtrRefinement,
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
-  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<(GTR, MarginalUpdate<P::Node, P::Backward, P::Forward, P::Estimate>), Report> {
-  let mut counted = partition.marginal_update(&gtr, graph, branch_lengths, cancel)?;
+  let mut counted = partition.marginal_update(&gtr, graph, branch_lengths)?;
   progress_info!(
     log,
     "GTR refinement: initial log likelihood = {:.4}",
@@ -70,21 +68,13 @@ pub(crate) fn refine_gtr<P: TransitionCounts>(
     )?;
     gtr = infer_gtr(&counts, &refinement.inference, gtr.pi().len(), log)?;
     if rated.is_none() {
-      counted = partition.marginal_update(&gtr, graph, branch_lengths, cancel)?;
+      counted = partition.marginal_update(&gtr, graph, branch_lengths)?;
       debug!(
         "GTR refinement: log likelihood under the first fitted model = {:.4}",
         counted.log_lh.value()
       );
     }
-    let (rated_gtr, _, backward) = rate_step(
-      partition,
-      gtr,
-      graph,
-      branch_lengths,
-      RateRangeEdge::KeepStart,
-      cancel,
-      log,
-    )?;
+    let (rated_gtr, _, backward) = rate_step(partition, gtr, graph, branch_lengths, RateRangeEdge::KeepStart, log)?;
     gtr = rated_gtr;
     rated = Some(backward);
     debug!("GTR refinement: iteration {i}, mu = {:.6}", gtr.mu());
@@ -99,7 +89,7 @@ pub(crate) fn refine_gtr<P: TransitionCounts>(
     );
   }
 
-  let update = partition.marginal_update(&gtr, graph, branch_lengths, cancel)?;
+  let update = partition.marginal_update(&gtr, graph, branch_lengths)?;
   log_final(&gtr, update.log_lh, log);
   Ok((gtr, update))
 }
@@ -117,13 +107,12 @@ pub(crate) fn rate_step<P: MarginalPasses>(
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
   range_edge: RateRangeEdge,
-  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<RateStepResult<P>, Report> {
-  let choice = estimate_gtr_rate(partition, &gtr, graph, branch_lengths, range_edge, cancel, log)?;
+  let choice = estimate_gtr_rate(partition, &gtr, graph, branch_lengths, range_edge, log)?;
   let mut gtr = gtr;
   gtr.set_mu(choice.mu)?;
-  let MarginalBackward { node_states, backward } = partition.marginal_backward(&gtr, graph, branch_lengths, cancel)?;
+  let MarginalBackward { node_states, backward } = partition.marginal_backward(&gtr, graph, branch_lengths)?;
   Ok((gtr, node_states, backward))
 }
 
@@ -133,13 +122,12 @@ pub(crate) fn estimate_gtr_rate<P: MarginalPasses>(
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
   range_edge: RateRangeEdge,
-  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<RateChoice, Report> {
   search_rate(gtr.mu(), range_edge, log, |mu| {
     let mut candidate = gtr.clone();
     candidate.set_mu(mu)?;
-    Ok(-gtr_log_lh(partition, &candidate, graph, branch_lengths, cancel)?.value())
+    Ok(-gtr_log_lh(partition, &candidate, graph, branch_lengths)?.value())
   })
 }
 
@@ -148,9 +136,8 @@ pub(crate) fn gtr_log_lh<P: MarginalPasses>(
   gtr: &GTR,
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
-  cancel: &dyn Cancel,
 ) -> Result<LogLh, Report> {
-  let MarginalBackward { node_states, .. } = partition.marginal_backward(gtr, graph, branch_lengths, cancel)?;
+  let MarginalBackward { node_states, .. } = partition.marginal_backward(gtr, graph, branch_lengths)?;
   partition.root_log_lh(graph, &node_states)
 }
 
@@ -197,15 +184,10 @@ pub(crate) fn search_rate(
 ) -> Result<RateChoice, Report> {
   let evaluations = Cell::new(0_usize);
   let first_error = RefCell::new(None::<Report>);
-  let cancellation = RefCell::new(None::<Report>);
   let cost = |mu: f64| -> Result<f64, Report> {
     evaluations.set(evaluations.get() + 1);
     match cost(mu) {
       Ok(cost) => Ok(cost),
-      Err(error) if error.downcast_ref::<CancelledError>().is_some() => {
-        cancellation.borrow_mut().get_or_insert(error);
-        Err(Report::new(CancelledError))
-      },
       Err(error) => {
         progress_warn!(
           log,
@@ -216,7 +198,7 @@ pub(crate) fn search_rate(
       },
     }
   };
-  let chosen = choose_rate(start, range_edge, &cost).map_err(|error| cancellation.take().unwrap_or(error))?;
+  let chosen = choose_rate(start, range_edge, &cost)?;
   if !chosen.cost.is_finite() {
     let context =
       format!("GTR rate optimization from mu = {start:.6e}: the likelihood at the chosen rate is not finite");

@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-  use crate::cancel::NoopCancel;
   use crate::error::OperationError;
   use crate::progress::NoopProgress;
   use crate::test_utils::timetree_cell_params;
@@ -23,7 +22,7 @@ mod tests {
         ..timetree_cell_params()
       };
 
-      let result = pipeline::run(&params, input, None, None, &NoopCancel, &NoopProgress, &NoopProgress);
+      let result = pipeline::run(&params, input, None, None, &NoopProgress, &NoopProgress);
 
       prop_assert!(
         matches!(result, Ok(_) | Err(OperationError::InvalidInput(_))),

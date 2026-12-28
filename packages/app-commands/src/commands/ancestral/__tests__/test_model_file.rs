@@ -201,7 +201,6 @@ mod tests {
     use std::sync::Arc;
     use treetime::alphabet::alphabet::Alphabet;
     use treetime::ancestral::pipeline;
-    use treetime::cancel::NoopCancel;
     use treetime::gtr::get_gtr::BranchLengthUnit;
     use treetime::gtr::model_document::DocumentModels;
     use treetime::partition::split::SequenceInput;
@@ -246,7 +245,7 @@ mod tests {
       ]);
       argv.extend(flags.iter().map(|flag| (*flag).to_owned()));
       let args = TreetimeAncestralArgs::try_from(TreetimeAncestralArgsRaw::try_parse_from(argv)?)?;
-      run_ancestral_reconstruction(&args, &NoopCancel, &NoopProgress, &NoopProgress)
+      run_ancestral_reconstruction(&args, &NoopProgress, &NoopProgress)
     }
 
     pub(super) fn run_ancestral(outputs: &Outputs, document: &Path, flags: &[&str]) -> Result<(), Report> {
@@ -325,7 +324,7 @@ mod tests {
         format!("--output-node-data={}", run.node_data.display()),
       ];
       let args = TreetimeTimetreeArgs::try_from(TreetimeTimetreeArgsRaw::try_parse_from(argv)?)?;
-      run_timetree_estimation(&args, &NoopCancel, &NoopProgress, &NoopProgress)?;
+      run_timetree_estimation(&args, &NoopProgress, &NoopProgress)?;
       Ok(run)
     }
 
@@ -369,15 +368,8 @@ mod tests {
       };
       let lengths = reconstruction_branch_lengths(Some(document), BranchLengthUnit::Years, lengths)?;
       let input = ancestral_input(tree.graph.clone(), lengths, sequences, None);
-      let output = pipeline::run(
-        &ancestral_params(&args, 0),
-        input,
-        None,
-        &NoopCancel,
-        &NoopProgress,
-        &NoopProgress,
-      )
-      .map_err(|error| error.into_report())?;
+      let output = pipeline::run(&ancestral_params(&args, 0), input, None, &NoopProgress, &NoopProgress)
+        .map_err(|error| error.into_report())?;
       let [partition] = output.partitions.as_slice() else {
         return Err(make_report!("one alignment gives one partition"));
       };

@@ -2,7 +2,6 @@ pub mod alphabet;
 pub mod ancestral;
 pub mod branch_lengths;
 pub mod build;
-pub mod cancel;
 pub mod clock;
 pub mod coalescent;
 pub(crate) mod constants;

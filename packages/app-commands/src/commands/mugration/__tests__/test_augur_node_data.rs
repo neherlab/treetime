@@ -6,7 +6,6 @@ mod tests {
   use maplit::btreemap;
   use pretty_assertions::assert_eq;
   use serde_json::Value;
-  use treetime::cancel::NoopCancel;
   use treetime::gtr::infer_gtr::common::DEFAULT_PSEUDO_COUNT;
   use treetime::mugration::pipeline::{self, MugrationInput, MugrationParams};
   use treetime::mugration::trait_pairing::{TraitPairing, pair_trait_rows};
@@ -173,7 +172,7 @@ mod tests {
         weights: None,
         branch_lengths,
       };
-      let output = pipeline::run(&params, input, &names, &NoopCancel, &NoopProgress).unwrap();
+      let output = pipeline::run(&params, input, &names, &NoopProgress).unwrap();
       let branch_lengths = output.graph.get_edges().map(|edge| (edge.key(), None)).collect();
       let annotated = AnnotatedGraph {
         graph: &output.graph,

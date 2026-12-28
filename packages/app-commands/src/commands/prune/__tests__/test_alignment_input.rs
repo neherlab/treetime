@@ -8,7 +8,6 @@ mod tests {
   use std::fs;
   use std::path::{Path, PathBuf};
   use tempfile::tempdir;
-  use treetime::cancel::NoopCancel;
   use treetime::progress::NoopProgress;
   use treetime_utils::{assert_error, o};
 
@@ -76,7 +75,7 @@ mod tests {
       ];
       let raw = TreetimePruneArgsRaw::try_parse_from(args.iter().map(String::as_str).chain(extra.iter().copied()))?;
       let args = TreetimePruneArgs::try_from(raw)?;
-      run_prune(&args, &NoopCancel, &NoopProgress, &NoopProgress)
+      run_prune(&args, &NoopProgress, &NoopProgress)
     }
   }
 }

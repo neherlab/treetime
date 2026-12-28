@@ -23,7 +23,6 @@ mod tests {
 
   mod helpers {
     use crate::alphabet::alphabet::Alphabet;
-    use crate::cancel::NoopCancel;
     use crate::partition::fitch::partition::PartitionFitch;
     use crate::partition::marginal::sparse::path_states::{NodeSeq, PathStates, ProfilePath, count_states};
     use crate::partition::marginal::sparse::reconstruct::mark_unknown;
@@ -71,7 +70,7 @@ mod tests {
       let alphabet = Alphabet::default();
       let (partition, node_states) = fitch.into_marginal_sparse(graph)?;
       let schedule = GraphSchedule::new(graph)?;
-      let expected = fitch_node_sequences(&partition, &schedule, &node_states, &NoopCancel)?;
+      let expected = fitch_node_sequences(&partition, &schedule, &node_states)?;
       let references = profile_node_sequences(&partition, &schedule, &node_states)?;
       let states = PathStates::new(&partition, &schedule)?;
       let profiles = ProfilePath::new(&partition, &schedule)?;

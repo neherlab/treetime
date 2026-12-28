@@ -4,9 +4,6 @@ mod benchmark;
 pub(super) mod local;
 mod parsimony;
 
-use crate::cancel::Cancel;
-#[cfg(test)]
-use crate::cancel::NoopCancel;
 use crate::make_internal_report;
 use crate::optimize::params::RegraftSettings;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
@@ -44,7 +41,7 @@ pub(crate) fn regraft_scores(
     trace: Some(WalkScores::default()),
     ..Found::new(params.optimize)
   };
-  RegraftWalker::new(parts, graph, branch_lengths)?.search(pruned, params, &mut found, &NoopCancel)?;
+  RegraftWalker::new(parts, graph, branch_lengths)?.search(pruned, params, &mut found)?;
   found
     .trace
     .ok_or_else(|| make_internal_report!("Missing regraft trace"))
@@ -82,25 +79,14 @@ impl<'a> RegraftWalker<'a> {
     })
   }
 
-  pub(super) fn scores(
-    &self,
-    pruned: GraphEdgeKey,
-    params: RegraftSettings,
-    cancel: &dyn Cancel,
-  ) -> Result<WalkResult, Report> {
-    self.search(pruned, params, &mut Found::new(params.optimize), cancel)
+  pub(super) fn scores(&self, pruned: GraphEdgeKey, params: RegraftSettings) -> Result<WalkResult, Report> {
+    self.search(pruned, params, &mut Found::new(params.optimize))
   }
 
-  fn walk<'w>(
-    &'w self,
-    pruned: GraphEdgeKey,
-    params: RegraftSettings,
-    cancel: &'w dyn Cancel,
-  ) -> Result<Walk<'w>, Report> {
+  fn walk(&self, pruned: GraphEdgeKey, params: RegraftSettings) -> Result<Walk<'_>, Report> {
     let site = PrunedSite::new(self.graph, pruned)?;
     let mut walk = Walk {
       graph: self.graph,
-      cancel,
       parts: self.parts,
       states: &self.states,
       tree: &self.tree,
@@ -116,14 +102,8 @@ impl<'a> RegraftWalker<'a> {
     Ok(walk)
   }
 
-  fn search(
-    &self,
-    pruned: GraphEdgeKey,
-    params: RegraftSettings,
-    found: &mut Found,
-    cancel: &dyn Cancel,
-  ) -> Result<WalkResult, Report> {
-    let walk = self.walk(pruned, params, cancel)?;
+  fn search(&self, pruned: GraphEdgeKey, params: RegraftSettings, found: &mut Found) -> Result<WalkResult, Report> {
+    let walk = self.walk(pruned, params)?;
     let home = match walk.site.above {
       Some(above) if walk.site.binary => walk.walk_joined_edge(above, found)?,
       _ => walk.walk_polytomy(found)?,
@@ -224,7 +204,6 @@ pub(crate) fn apply_regraft(
 
 struct Walk<'a> {
   graph: &'a Graph,
-  cancel: &'a dyn Cancel,
   parts: &'a [SparseReconstruction],
   states: &'a [ProfilePath],
   tree: &'a GraphSchedule<'a>,
@@ -523,7 +502,6 @@ impl<'a> Walk<'a> {
   }
 
   fn evaluate(&self, place: &Place<'_>, found: &mut Found) -> Result<Candidate, Report> {
-    self.cancel.check()?;
     let tables = izip!(self.parts, self.states, &place.outside, &place.below, place.to_frame)
       .map(|(part, states, &outside, &below, key)| {
         let subtree = subtree_message(part, self.site.pruned, key);

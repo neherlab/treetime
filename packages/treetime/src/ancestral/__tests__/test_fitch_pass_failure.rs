@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
   use super::super::test_fitch_pass_support::tests::helpers::{FitchInput, fitch_input, run_in_pool};
-  use crate::cancel::NoopCancel;
   use crate::partition::fitch::passes::{attach_seqs_to_graph, fitch_backward};
   use crate::test_utils::find_node_key_by_name;
   use eyre::Report;
@@ -26,7 +25,7 @@ mod tests {
     let leaf = find_node_key_by_name(&graph, &names, failing_leaf).expect("leaf exists");
     partition.nodes.remove(leaf);
 
-    let result = run_in_pool(threads, || fitch_backward(&graph, partition, &NoopCancel));
+    let result = run_in_pool(threads, || fitch_backward(&graph, partition));
 
     assert_error!(
       result,

@@ -34,7 +34,6 @@ mod tests {
   }
 
   mod helpers {
-    use crate::cancel::NoopCancel;
     use crate::partition::fitch::partition::PartitionFitch;
     use crate::partition::marginal::reconstruction::{MarginalReconstruction, SparseReconstruction};
     use crate::test_utils::{BuiltPartitions, TestDataset, built_partitions, make_nonuniform_gtr};
@@ -86,7 +85,7 @@ mod tests {
         .collect::<EdgeMap<f64>>();
       let (partition, node_states) = fitch.into_marginal_sparse(&tree.graph)?;
       let (reconstruction, log_lh) = SparseReconstruction::seeded(partition, make_nonuniform_gtr()?, node_states)
-        .marginal_update(&tree.graph, &lengths, &NoopCancel)?;
+        .marginal_update(&tree.graph, &lengths)?;
       let reconstruction = MarginalReconstruction::Sparse(reconstruction);
       let seqs = tree
         .graph

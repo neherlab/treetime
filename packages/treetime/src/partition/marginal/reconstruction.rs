@@ -1,5 +1,4 @@
 use crate::alphabet::alphabet::Alphabet;
-use crate::cancel::Cancel;
 use crate::error::OperationError;
 use crate::gtr::gtr::GTR;
 use crate::gtr::infer_gtr::common::MutationCounts;
@@ -84,18 +83,15 @@ impl MarginalReconstruction {
     graph: &Graph,
     branch_lengths: &EdgeMap<f64>,
     range_edge: RateRangeEdge,
-    cancel: &dyn Cancel,
     log: &dyn LogSink,
   ) -> Result<(Self, RateChoice), Report> {
     Ok(match self {
       Self::Dense(reconstruction) => {
-        let (reconstruction, choice) =
-          reconstruction.with_estimated_rate(graph, branch_lengths, range_edge, cancel, log)?;
+        let (reconstruction, choice) = reconstruction.with_estimated_rate(graph, branch_lengths, range_edge, log)?;
         (Self::Dense(reconstruction), choice)
       },
       Self::Sparse(reconstruction) => {
-        let (reconstruction, choice) =
-          reconstruction.with_estimated_rate(graph, branch_lengths, range_edge, cancel, log)?;
+        let (reconstruction, choice) = reconstruction.with_estimated_rate(graph, branch_lengths, range_edge, log)?;
         (Self::Sparse(reconstruction), choice)
       },
     })
@@ -173,21 +169,14 @@ impl<'a> ReconstructionRef<'a> {
       .transition_counts(graph, branch_lengths))
   }
 
-  pub(crate) fn rate_log_lh(
-    self,
-    mu: f64,
-    graph: &Graph,
-    branch_lengths: &EdgeMap<f64>,
-    cancel: &dyn Cancel,
-  ) -> Result<LogLh, Report> {
+  pub(crate) fn rate_log_lh(self, mu: f64, graph: &Graph, branch_lengths: &EdgeMap<f64>) -> Result<LogLh, Report> {
     let mut gtr = self.gtr().clone();
     gtr.set_mu(mu)?;
     each_kind!(self, |reconstruction| gtr_log_lh(
       &reconstruction.partition,
       &gtr,
       graph,
-      branch_lengths,
-      cancel
+      branch_lengths
     ))
   }
 
@@ -409,12 +398,7 @@ impl SparseReconstruction {
 
   #[cfg(test)]
   pub(crate) fn fitch_sequences(&self, graph: &Graph) -> Result<NodeMap<std::sync::Arc<Seq>>, Report> {
-    crate::test_utils::fitch_node_sequences(
-      &self.partition,
-      &GraphSchedule::new(graph)?,
-      &self.node_states,
-      &crate::cancel::NoopCancel,
-    )
+    crate::test_utils::fitch_node_sequences(&self.partition, &GraphSchedule::new(graph)?, &self.node_states)
   }
 
   pub(crate) fn leaf_posterior(
@@ -495,12 +479,7 @@ impl SparseReconstruction {
     self.layout.as_ref()
   }
 
-  pub(crate) fn marginal_update(
-    self,
-    graph: &Graph,
-    branch_lengths: &EdgeMap<f64>,
-    cancel: &dyn Cancel,
-  ) -> Result<(Self, LogLh), Report> {
+  pub(crate) fn marginal_update(self, graph: &Graph, branch_lengths: &EdgeMap<f64>) -> Result<(Self, LogLh), Report> {
     let Self {
       partition,
       gtr,
@@ -510,7 +489,7 @@ impl SparseReconstruction {
     } = self;
     drop(edges);
     drop(node_states);
-    let update = partition.marginal_update(&gtr, graph, branch_lengths, cancel)?;
+    let update = partition.marginal_update(&gtr, graph, branch_lengths)?;
     let MarginalUpdate {
       node_states,
       edges,
@@ -541,18 +520,9 @@ impl SparseReconstruction {
     graph: &Graph,
     branch_lengths: &EdgeMap<f64>,
     range_edge: RateRangeEdge,
-    cancel: &dyn Cancel,
     log: &dyn LogSink,
   ) -> Result<(Self, RateChoice), Report> {
-    let choice = estimate_gtr_rate(
-      &self.partition,
-      &self.gtr,
-      graph,
-      branch_lengths,
-      range_edge,
-      cancel,
-      log,
-    )?;
+    let choice = estimate_gtr_rate(&self.partition, &self.gtr, graph, branch_lengths, range_edge, log)?;
     let mut gtr = self.gtr.clone();
     gtr.set_mu(choice.mu)?;
     Ok((self.with_gtr(gtr), choice))
@@ -657,18 +627,9 @@ impl DenseReconstruction {
     graph: &Graph,
     branch_lengths: &EdgeMap<f64>,
     range_edge: RateRangeEdge,
-    cancel: &dyn Cancel,
     log: &dyn LogSink,
   ) -> Result<(Self, RateChoice), Report> {
-    let choice = estimate_gtr_rate(
-      &self.partition,
-      &self.gtr,
-      graph,
-      branch_lengths,
-      range_edge,
-      cancel,
-      log,
-    )?;
+    let choice = estimate_gtr_rate(&self.partition, &self.gtr, graph, branch_lengths, range_edge, log)?;
     let mut gtr = self.gtr.clone();
     gtr.set_mu(choice.mu)?;
     Ok((self.with_gtr(gtr), choice))
@@ -697,12 +658,7 @@ impl DenseReconstruction {
     )
   }
 
-  pub(crate) fn marginal_update(
-    self,
-    graph: &Graph,
-    branch_lengths: &EdgeMap<f64>,
-    cancel: &dyn Cancel,
-  ) -> Result<(Self, LogLh), Report> {
+  pub(crate) fn marginal_update(self, graph: &Graph, branch_lengths: &EdgeMap<f64>) -> Result<(Self, LogLh), Report> {
     let Self {
       partition,
       gtr,
@@ -712,7 +668,7 @@ impl DenseReconstruction {
     } = self;
     drop(node_states);
     drop(edges);
-    let update = partition.marginal_update(&gtr, graph, branch_lengths, cancel)?;
+    let update = partition.marginal_update(&gtr, graph, branch_lengths)?;
     let MarginalUpdate {
       node_states,
       edges,

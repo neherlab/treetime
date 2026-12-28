@@ -68,7 +68,6 @@ mod tests {
 
   mod helpers {
     use crate::alphabet::alphabet::Alphabet;
-    use crate::cancel::NoopCancel;
     use crate::partition::resolve::PartitionLayout;
     use crate::progress::NoopProgress;
     use crate::prune::pipeline::{PruneInput, PruneOutput, PruneParams, run};
@@ -128,7 +127,7 @@ mod tests {
         alignments: sources,
         branch_lengths: parsed.branch_lengths,
       };
-      run(&params, input, &NoopCancel, &NoopProgress).map_err(|err| err.into_report())
+      run(&params, input, &NoopProgress).map_err(|err| err.into_report())
     }
 
     pub(super) fn clades(output: &PruneOutput) -> Result<BTreeSet<BTreeSet<&str>>, Report> {
@@ -173,7 +172,7 @@ mod tests {
         alignments: sources,
         branch_lengths: parsed.branch_lengths,
       };
-      run(&params, input, &NoopCancel, &NoopProgress).map_err(|err| err.into_report())
+      run(&params, input, &NoopProgress).map_err(|err| err.into_report())
     }
 
     fn source_layouts(sources: &[SequenceSource]) -> Result<Vec<PartitionLayout>, Report> {

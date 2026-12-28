@@ -1,5 +1,4 @@
 use crate::alphabet::alphabet::Alphabet;
-use crate::cancel::Cancel;
 use crate::gtr::gtr::GTR;
 use crate::partition::marginal::sample::{Resolve, SampleMode};
 use crate::partition::marginal::sequences::sample_internal_sequences;
@@ -183,9 +182,8 @@ impl MarginalPasses for PartitionMarginalSparse {
     gtr: &GTR,
     graph: &Graph,
     branch_lengths: &EdgeMap<f64>,
-    cancel: &dyn Cancel,
   ) -> Result<MarginalBackward<SparseNodeState, SparseEdgeBackward>, Report> {
-    backward::process_backward_indexed(self, gtr, graph, branch_lengths, cancel)
+    backward::process_backward_indexed(self, gtr, graph, branch_lengths)
   }
 
   fn marginal_forward(
@@ -195,9 +193,8 @@ impl MarginalPasses for PartitionMarginalSparse {
     branch_lengths: &EdgeMap<f64>,
     node_states: NodeMap<SparseNodeState>,
     backward: &EdgeMap<SparseEdgeBackward>,
-    cancel: &dyn Cancel,
   ) -> Result<MarginalForward<SparseNodeState, SparseEdgeForward, Vec<Sub>>, Report> {
-    forward::process_forward_indexed(self, gtr, graph, branch_lengths, node_states, backward, cancel)
+    forward::process_forward_indexed(self, gtr, graph, branch_lengths, node_states, backward)
   }
 }
 

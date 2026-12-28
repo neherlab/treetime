@@ -264,7 +264,6 @@ mod tests {
     use serde_json::{Value, json};
     use std::path::{Path, PathBuf};
     use tempfile::{TempDir, tempdir};
-    use treetime::cancel::NoopCancel;
     use treetime::clock::clock_model::ClockModel;
     use treetime::progress::NoopProgress;
     use treetime_utils::io::json::json_read_file;
@@ -296,7 +295,7 @@ mod tests {
       let args = config_from_settings(command, &Value::Object(in_dir))
         .and_then(|config| config.args())
         .unwrap();
-      run_command(&args, dir.path(), &NoopCancel, &NoopProgress, &NoopProgress).unwrap();
+      run_command(&args, dir.path(), &NoopProgress, &NoopProgress).unwrap();
       TestRun {
         run: FinishedRun {
           command,

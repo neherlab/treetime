@@ -3,7 +3,6 @@ mod tests {
   use crate::alphabet::alphabet::Alphabet;
   use crate::ancestral::params::{AncestralParams, MethodAncestral};
   use crate::ancestral::pipeline::{AncestralOutput, run};
-  use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{GtrModel, JC69Params};
   use crate::partition::marginal::sample::SampleMode;
   use crate::partition::result::AlignmentSequences;
@@ -124,7 +123,6 @@ mod tests {
         &params,
         input,
         Some(SeqStream::new(&mut sink, &names)),
-        &NoopCancel,
         &NoopProgress,
         &NoopProgress,
       )?;

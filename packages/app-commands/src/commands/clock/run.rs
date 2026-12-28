@@ -13,7 +13,6 @@ use app_output::table_output::table_write_file;
 use app_output::tree_output::{tree_view_for_outputs, write_graph_outputs, write_tree_outputs};
 use eyre::Report;
 use std::collections::BTreeSet;
-use treetime::cancel::Cancel;
 use treetime::clock::clock_model::ClockModel;
 use treetime::clock::clock_state::ClockInputs;
 use treetime::clock::pipeline::{self, ClockInput, ClockParams};
@@ -27,11 +26,9 @@ use treetime_utils::io::json::{JsonPretty, json_write_file};
 
 pub fn run_clock(
   clock_args: &TreetimeClockArgs,
-  cancel: &dyn Cancel,
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<ClockResult, Report> {
-  cancel.check()?;
   stages.report("Reading input", 0.0, "");
 
   let resolved = clock_args.outputs.resolve()?;
@@ -62,7 +59,7 @@ pub fn run_clock(
     branch_lengths,
   };
 
-  let output = pipeline::run(&params, input, cancel, stages, log).map_err(|err| err.into_report())?;
+  let output = pipeline::run(&params, input, stages, log).map_err(|err| err.into_report())?;
   let pipeline::ClockOutput {
     mut graph,
     inputs,

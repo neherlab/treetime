@@ -7,7 +7,6 @@ mod tests {
   use std::fs;
   use std::path::{Path, PathBuf};
   use tempfile::tempdir;
-  use treetime::cancel::NoopCancel;
   use treetime::progress::NoopProgress;
   use treetime_utils::{assert_error, o};
 
@@ -61,7 +60,7 @@ mod tests {
       ];
       let raw = TreetimeTimetreeArgsRaw::try_parse_from(args.iter().map(String::as_str).chain(extra.iter().copied()))?;
       let args = TreetimeTimetreeArgs::try_from(raw)?;
-      run_timetree_estimation(&args, &NoopCancel, &NoopProgress, &NoopProgress)
+      run_timetree_estimation(&args, &NoopProgress, &NoopProgress)
     }
   }
 }

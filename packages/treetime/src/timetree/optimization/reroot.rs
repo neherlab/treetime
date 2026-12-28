@@ -1,4 +1,3 @@
-use crate::cancel::Cancel;
 use crate::clock::clock_regression::{ClockFitParams, ClockFitResult, ClockTree, fit_clock_model};
 use crate::clock::clock_state::ClockInputs;
 use crate::clock::date_constraints::DateConstraints;
@@ -17,10 +16,6 @@ use treetime_graph::node::GraphNodeKey;
 use treetime_graph::node_names::NodeNames;
 use treetime_graph::reroot::RerootResult;
 
-#[expect(
-  clippy::too_many_arguments,
-  reason = "the tree, its branch model, the date constraints and fit parameters come from the caller, and the cancellation and log sinks are run services of the caller; no type holds both groups"
-)]
 pub(crate) fn reroot_tree(
   graph: Graph,
   branch_lengths: EdgeMap<Option<f64>>,
@@ -28,7 +23,6 @@ pub(crate) fn reroot_tree(
   constraints: &DateConstraints,
   params: &RerootFitParams<'_>,
   names: &mut NodeNames,
-  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<RerootedTree, Report> {
   if let Some(reroot_params) = params.reroot_params {
@@ -59,7 +53,7 @@ pub(crate) fn reroot_tree(
   .wrap_err("Failed to estimate clock model with reroot")?;
 
   let branch_model = match &reroot {
-    Some(reroot) => branch_model.apply_reroot(&graph, &branch_lengths, reroot, cancel, log)?,
+    Some(reroot) => branch_model.apply_reroot(&graph, &branch_lengths, reroot, log)?,
     None => branch_model,
   };
 

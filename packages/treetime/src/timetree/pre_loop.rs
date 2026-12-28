@@ -1,5 +1,4 @@
 use crate::branch_lengths::branch_lengths_or_zero;
-use crate::cancel::Cancel;
 use crate::clock::clock_filter::{ClockFilterResult, clock_filter};
 use crate::clock::clock_regression::ClockFit;
 use crate::clock::clock_state::ClockInputs;
@@ -35,13 +34,12 @@ pub(crate) fn run_pre_loop(
   inputs: &PreLoopInputs<'_>,
   state: PreLoopState,
   input_reconstruction: Option<PartitionSet>,
-  cancel: &dyn Cancel,
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<PreLoopState, Report> {
   let params = inputs.params;
   let mut convergence = ConvergenceSummary::default();
-  let state = reroot_before_filter(inputs, state, input_reconstruction, &mut convergence, cancel, log)?;
+  let state = reroot_before_filter(inputs, state, input_reconstruction, &mut convergence, log)?;
   let state = match &inputs.outliers {
     ClockOutliers::Filter if params.clock_filter > 0.0 => filter_clock_outliers(inputs, state, log)?,
     ClockOutliers::Filter => state,
@@ -56,11 +54,10 @@ pub(crate) fn run_pre_loop(
     progress_info!(log, "Using input branch lengths for timetree inference");
     state
   } else {
-    let state = ml_optimize(state, params, "post-reroot", &mut convergence, cancel, log)?;
-    collapse_short_branches(inputs, state, None, "post-reroot", cancel, log)?
+    let state = ml_optimize(state, params, "post-reroot", &mut convergence, log)?;
+    collapse_short_branches(inputs, state, None, "post-reroot", log)?
   };
   convergence.report(BranchOptMethod::Brent, log);
-  cancel.check()?;
   stages.report("Initial timetree inference", 0.2, "");
   let label = format!("{} (post-ancestral)", step_label(params.reroot_spec.as_ref(), "Reroot"));
   progress_info!(log, "{label}");
@@ -70,7 +67,6 @@ pub(crate) fn run_pre_loop(
     &label,
     state,
     RerootOutliers::Filtered,
-    cancel,
     log,
   )
   .wrap_err_with(|| format!("{label} failed"))
@@ -80,11 +76,10 @@ pub(crate) fn find_clock_outliers(
   inputs: &PreLoopInputs<'_>,
   state: PreLoopState,
   input_reconstruction: Option<PartitionSet>,
-  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<BTreeSet<GraphNodeKey>, Report> {
   let mut convergence = ConvergenceSummary::default();
-  let state = reroot_before_filter(inputs, state, input_reconstruction, &mut convergence, cancel, log)?;
+  let state = reroot_before_filter(inputs, state, input_reconstruction, &mut convergence, log)?;
   convergence.report(BranchOptMethod::Brent, log);
   Ok(filter_clock_outliers(inputs, state, log)?.outliers)
 }
@@ -94,13 +89,12 @@ fn reroot_before_filter(
   state: PreLoopState,
   input_reconstruction: Option<PartitionSet>,
   convergence: &mut ConvergenceSummary,
-  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<PreLoopState, Report> {
   let params = inputs.params;
   let state = if inputs.has_alignment {
-    let state = ml_optimize(state, params, "pre-reroot", convergence, cancel, log)?;
-    collapse_short_branches(inputs, state, input_reconstruction, "pre-reroot", cancel, log)?
+    let state = ml_optimize(state, params, "pre-reroot", convergence, log)?;
+    collapse_short_branches(inputs, state, input_reconstruction, "pre-reroot", log)?
   } else {
     state
   };
@@ -115,7 +109,6 @@ fn reroot_before_filter(
     &label,
     state,
     RerootOutliers::None,
-    cancel,
     log,
   )
   .wrap_err_with(|| format!("{label} failed"))
@@ -126,15 +119,13 @@ fn ml_optimize(
   params: &TimetreeParams,
   label: &str,
   convergence: &mut ConvergenceSummary,
-  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<PreLoopState, Report> {
   let BranchModel::Marginal(partitions) = state.branch_model else {
     return Ok(state);
   };
   progress_info!(log, "### ML branch-length optimization ({label})");
-  let (partitions, _) =
-    partitions.marginal_update(&state.graph, &branch_lengths_or_zero(&state.branch_lengths), cancel)?;
+  let (partitions, _) = partitions.marginal_update(&state.graph, &branch_lengths_or_zero(&state.branch_lengths))?;
   let mut branch_lengths = optimize_branch_lengths(
     &state.graph,
     &partitions,
@@ -142,7 +133,6 @@ fn ml_optimize(
     params.indel_policy,
     &state.names,
     convergence,
-    cancel,
   )
   .wrap_err_with(|| format!("ML branch-length optimization ({label}) failed"))?;
   let partitions = update_partition_rates(
@@ -151,11 +141,10 @@ fn ml_optimize(
     params.partition_rates,
     &mut branch_lengths,
     None,
-    cancel,
     log,
   )
   .wrap_err_with(|| format!("Relative rate estimation ({label}) failed"))?;
-  let (partitions, _) = partitions.marginal_update(&state.graph, &branch_lengths_or_zero(&branch_lengths), cancel)?;
+  let (partitions, _) = partitions.marginal_update(&state.graph, &branch_lengths_or_zero(&branch_lengths))?;
   Ok(PreLoopState {
     branch_model: BranchModel::Marginal(partitions),
     branch_lengths,
@@ -168,7 +157,6 @@ fn collapse_short_branches(
   state: PreLoopState,
   input_reconstruction: Option<PartitionSet>,
   label: &str,
-  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<PreLoopState, Report> {
   if !inputs.params.collapse_short_branches {
@@ -195,7 +183,7 @@ fn collapse_short_branches(
         partitions
       } else {
         partitions
-          .marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), cancel)
+          .marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))
           .wrap_err_with(|| format!("Marginal update after the collapse of short branches ({label}) failed"))?
           .0
       };
@@ -203,7 +191,7 @@ fn collapse_short_branches(
     },
     (model @ BranchModel::Input(_), Some(reconstruction)) => {
       let (reconstruction, _) = reconstruction
-        .marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), cancel)
+        .marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))
         .wrap_err("Ancestral reconstruction on the input branch lengths failed")?;
       collapse_and_report(
         &mut graph,
@@ -252,7 +240,6 @@ fn reroot(
   label: &str,
   state: PreLoopState,
   outliers: RerootOutliers,
-  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<PreLoopState, Report> {
   let params = inputs.params;
@@ -288,7 +275,6 @@ fn reroot(
       reroot_params: reroot_params.as_ref(),
     },
     &mut names,
-    cancel,
     log,
   )?;
   let clock_fit = match spec {
@@ -416,7 +402,6 @@ fn optimize_branch_lengths(
   indel_policy: IndelPolicy,
   names: &NodeNames,
   convergence: &mut ConvergenceSummary,
-  cancel: &dyn Cancel,
 ) -> Result<EdgeMap<Option<f64>>, Report> {
   let old_branch_lengths = branch_lengths;
   let mut branch_lengths = old_branch_lengths.clone();
@@ -429,7 +414,6 @@ fn optimize_branch_lengths(
     &indels,
     BranchOptMethod::Brent,
     &mut branch_lengths,
-    cancel,
   )?;
   convergence.record(&unconverged, graph, names);
 

@@ -19,7 +19,6 @@ mod tests {
   use std::ops::Range;
   use std::path::{Path, PathBuf};
   use tempfile::tempdir;
-  use treetime::cancel::NoopCancel;
   use treetime::progress::NoopProgress;
   use treetime_utils::io::fs::read_file_to_string;
   use treetime_utils::io::json::json_value_read_str;
@@ -176,7 +175,7 @@ mod tests {
       seed_args: SeedArgs { seed: Some(SEED) },
       ..TreetimeOptimizeArgsRaw::default()
     })?;
-    run_optimize(&args, &NoopCancel, &NoopProgress, &NoopProgress)?;
+    run_optimize(&args, &NoopProgress, &NoopProgress)?;
     Ok((
       without_input_records(read_file_to_string(&node_data)?)?,
       read_file_to_string(&tree_out)?,
@@ -228,7 +227,7 @@ mod tests {
       seed_args: SeedArgs { seed: Some(SEED) },
       ..TreetimeAncestralArgsRaw::default()
     })?;
-    run_ancestral_reconstruction(&args, &NoopCancel, &NoopProgress, &NoopProgress)?;
+    run_ancestral_reconstruction(&args, &NoopProgress, &NoopProgress)?;
     let per_alignment =
       |alignment: usize, extension: &str| read_file_to_string(dir.join(format!("{label}-{alignment}.{extension}")));
     Ok(Outputs {

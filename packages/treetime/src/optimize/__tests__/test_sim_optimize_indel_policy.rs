@@ -14,7 +14,6 @@ mod tests {
   }
 
   mod helpers {
-    use crate::cancel::NoopCancel;
     use crate::gtr::get_gtr::{GtrModel, JC69Params};
     use crate::optimize::indel::IndelPolicy;
     use crate::optimize::params::{BranchOptMethod, InitialGuessMode, OptimizeLoopSettings, TopologyOps};
@@ -134,7 +133,6 @@ mod tests {
         let output = run(
           &optimize_params(representation, indel_policy),
           input,
-          &NoopCancel,
           &NoopProgress,
           &NoopProgress,
         )?;

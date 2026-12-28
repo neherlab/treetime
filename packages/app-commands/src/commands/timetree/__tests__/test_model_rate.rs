@@ -21,7 +21,6 @@ mod tests {
   use std::collections::BTreeMap;
   use std::fs;
   use std::path::Path;
-  use treetime::cancel::NoopCancel;
   use treetime::clock::clock_model::ClockModel;
   use treetime::gtr::get_gtr::{BranchLengthUnit, ClockOutput, ModelEntry, ModelOutput};
   use treetime::progress::NoopProgress;
@@ -50,7 +49,7 @@ mod tests {
       ..TreetimeTimetreeArgsRaw::default()
     })?;
 
-    run_timetree_estimation(&args, &NoopCancel, &NoopProgress, &NoopProgress)?;
+    run_timetree_estimation(&args, &NoopProgress, &NoopProgress)?;
 
     let models: ModelOutput = json_read_file(output.path().join("timetree.model.json"))?;
     let clock_model: ClockModel = json_read_file(output.path().join("timetree.clock-model.json"))?;
@@ -108,7 +107,7 @@ mod tests {
       ..TreetimeTimetreeArgsRaw::default()
     })?;
 
-    run_timetree_estimation(&args, &NoopCancel, &NoopProgress, &NoopProgress)?;
+    run_timetree_estimation(&args, &NoopProgress, &NoopProgress)?;
 
     let models: ModelOutput = json_read_file(output.path().join("timetree.model.json"))?;
     let actual = models
@@ -225,7 +224,7 @@ mod tests {
         seed_args: SeedArgs { seed: Some(7) },
         ..TreetimeTimetreeArgsRaw::default()
       })?;
-      run_timetree_estimation(&args, &NoopCancel, &NoopProgress, &NoopProgress)?;
+      run_timetree_estimation(&args, &NoopProgress, &NoopProgress)?;
       read_run(&output)
     }
 

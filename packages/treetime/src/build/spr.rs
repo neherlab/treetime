@@ -14,7 +14,7 @@ pub(crate) fn spr_round(mat: &mut Mat, queries: &[Query], phase: &Phase<'_>) -> 
   let reference = mat.reference().clone();
   let nodes = mat.preorder();
   for (done, &node) in nodes.iter().rev().enumerate() {
-    phase.step(done, nodes.len())?;
+    phase.step(done, nodes.len());
     spr_move(mat, queries, &reference, node, &mut stats)?;
   }
   Ok(stats)

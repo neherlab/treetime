@@ -14,7 +14,6 @@ mod tests {
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use std::path::PathBuf;
-  use treetime::cancel::NoopCancel;
   use treetime::partition::marginal::posterior_states::AmbiguityThreshold;
   use treetime::progress::{LogLevel, NoopProgress};
   use treetime::timetree::params::BranchLengthMode;
@@ -106,7 +105,7 @@ mod tests {
       ..TreetimeTimetreeArgsRaw::default()
     })?;
 
-    let error = load_input_data(&args, 0, None, &NoopCancel, &NoopProgress, &RecordingLog::default()).err().map(|report| {
+    let error = load_input_data(&args, 0, None, &NoopProgress, &RecordingLog::default()).err().map(|report| {
       let error = report.downcast_ref::<ArgumentError>().unwrap();
       (error.message.clone(), error.settings.clone())
     });
@@ -148,7 +147,7 @@ mod tests {
       ..TreetimeTimetreeArgsRaw::default()
     })?;
 
-    let error = load_input_data(&args, 0, None, &NoopCancel, &NoopProgress, &RecordingLog::default()).err().map(|report| {
+    let error = load_input_data(&args, 0, None, &NoopProgress, &RecordingLog::default()).err().map(|report| {
       let error = report.downcast_ref::<ArgumentError>().unwrap();
       (error.message.clone(), error.settings.clone())
     });
@@ -189,7 +188,7 @@ mod tests {
       })?;
       let log = RecordingLog::default();
 
-      let input = load_input_data(&args, 0, None, &NoopCancel, &NoopProgress, &log)?;
+      let input = load_input_data(&args, 0, None, &NoopProgress, &log)?;
 
       let messages = log
         .messages(LogLevel::Info)

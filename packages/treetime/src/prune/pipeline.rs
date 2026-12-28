@@ -1,5 +1,4 @@
 use crate::branch_lengths::branch_lengths_or_zero;
-use crate::cancel::Cancel;
 use crate::error::OperationError;
 use crate::gtr::get_gtr::{GtrModel, GtrModelName, JC69Params};
 use crate::optimize::topology::merge_shared_mutations::merge_shared_mutation_branches;
@@ -29,14 +28,7 @@ use treetime_graph::node::GraphNodeKey;
 use treetime_graph::node_names::NodeNames;
 use treetime_utils::make_report;
 
-pub fn run(
-  params: &PruneParams,
-  mut input: PruneInput,
-  cancel: &dyn Cancel,
-  log: &dyn LogSink,
-) -> Result<PruneOutput, OperationError> {
-  cancel.check().map_err(OperationError::classify)?;
-
+pub fn run(params: &PruneParams, mut input: PruneInput, log: &dyn LogSink) -> Result<PruneOutput, OperationError> {
   let mut branch_lengths = take(&mut input.branch_lengths);
 
   let needs_sequences = params.prune_empty || params.merge_shared_mutations;
@@ -64,7 +56,6 @@ pub fn run(
           alphabet,
           leaves,
           &fitch_branch_lengths,
-          cancel,
           log,
         )?;
         Ok(reconstruction.with_layout(layout))

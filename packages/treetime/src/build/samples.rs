@@ -2,7 +2,6 @@ use crate::alphabet::alphabet::Alphabet;
 use crate::build::error::TreeBuildError;
 use crate::build::pipeline::rebase_queries;
 use crate::build::query::Query;
-use crate::cancel::Cancel;
 use crate::error::input_error;
 use crate::seq::alignment::{NodeSeqInput, common_length};
 use eyre::Report;
@@ -30,7 +29,6 @@ impl Samples {
   pub(crate) fn encode<S: Borrow<Seq> + Sync>(
     records: impl IntoIterator<Item = Result<(String, S), Report>>,
     alphabet: &Alphabet,
-    cancel: &dyn Cancel,
   ) -> Result<Self, Report> {
     let mut records = records.into_iter();
     let mut chunk: Vec<(String, S)> = records.by_ref().take(CHUNK_SIZE).try_collect()?;
@@ -49,7 +47,6 @@ impl Samples {
     let mut unobserved = (0..first.1.len()).collect_vec();
     while !chunk.is_empty() {
       samples.push(chunk, &mut counts, &mut unobserved);
-      cancel.check()?;
       chunk = records.by_ref().take(CHUNK_SIZE).try_collect()?;
       check_length(&first, &chunk)?;
     }

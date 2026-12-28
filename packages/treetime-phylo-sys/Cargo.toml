@@ -20,12 +20,6 @@ crossbeam-channel = { workspace = true }
 derive_more = { workspace = true }
 parking_lot = { workspace = true }
 
-[dev-dependencies]
-ctor = { workspace = true }
-pretty_assertions = { workspace = true }
-rayon = { workspace = true }
-treetime-utils = { workspace = true }
-
 [build-dependencies]
 pkg-config = { workspace = true }
 

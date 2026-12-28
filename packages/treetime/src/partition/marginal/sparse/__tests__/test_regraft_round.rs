@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
   use crate::branch_lengths::branch_lengths_or_zero;
-  use crate::cancel::NoopCancel;
   use crate::optimize::indel::IndelPolicy;
   use crate::optimize::params::{OptimizeLoopSettings, RegraftSettings, TopologyOps};
   use crate::optimize::run_loop::run_optimize_loop;
@@ -45,13 +44,7 @@ mod tests {
       optimize: 3,
       slack: None,
     };
-    let proposed = propose_moves(
-      std::slice::from_ref(&reconstruction),
-      &graph,
-      &lengths,
-      params,
-      &NoopCancel,
-    )?;
+    let proposed = propose_moves(std::slice::from_ref(&reconstruction), &graph, &lengths, params)?;
     let chosen = non_overlapping(&graph, proposed.moves)?;
     assert!(chosen.len() >= 5, "{} moves chosen", chosen.len());
 
@@ -82,7 +75,7 @@ mod tests {
         Ok(
           part
             .reconcile_node_states(&local_graph)
-            .marginal_update(&local_graph, &local_lengths, &NoopCancel)?
+            .marginal_update(&local_graph, &local_lengths)?
             .1
             .value(),
         )
@@ -118,7 +111,6 @@ mod tests {
         &settings,
         branch_lengths.clone(),
         names.clone(),
-        &NoopCancel,
         &NoopProgress,
       )?;
       let last = result.trace.last().ok_or_else(|| make_report!("empty trace"))?;
@@ -169,7 +161,6 @@ mod tests {
         &settings,
         branch_lengths.clone(),
         names.clone(),
-        &NoopCancel,
         &NoopProgress,
       )?;
       let last = result.trace.last().ok_or_else(|| make_report!("empty trace"))?;

@@ -89,7 +89,6 @@ mod tests {
   }
 
   mod helpers {
-    use crate::cancel::NoopCancel;
     use crate::progress::NoopProgress;
     use crate::test_utils::{
       CaseSpec, SimulatedCase, TIMETREE_CELL_MU, TIMETREE_CELL_TC, match_internal_nodes, pair_exposure,
@@ -241,7 +240,6 @@ mod tests {
         case.timetree_cell_input(spec.length)?,
         None,
         None,
-        &NoopCancel,
         &NoopProgress,
         &NoopProgress,
       )?)

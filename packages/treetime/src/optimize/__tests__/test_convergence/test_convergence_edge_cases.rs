@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
   use super::super::test_convergence_support::tests::{compute_total_lh, setup_reconstruction, simple_alignment};
-  use crate::cancel::NoopCancel;
   use crate::optimize::dispatch::optimize_edge_lengths;
   use crate::optimize::gather::gather_edge_contributions;
   use crate::optimize::indel::IndelPolicy;
@@ -29,7 +28,7 @@ mod tests {
     let indels = IndelPolicy::Include.edge_indels(&graph, &reconstruction, &branch_lengths)?;
 
     for _ in 0..10 {
-      optimize_edge_lengths(&graph, total_length, &contributions, &indels, method, &mut branch_lengths, &NoopCancel)?;
+      optimize_edge_lengths(&graph, total_length, &contributions, &indels, method, &mut branch_lengths)?;
     }
 
     let (_, final_lh) = compute_total_lh(&graph, reconstruction, &branch_lengths)?;
@@ -67,7 +66,7 @@ mod tests {
     let indels = IndelPolicy::Include.edge_indels(&graph, &reconstruction, &branch_lengths)?;
 
     for _ in 0..10 {
-      optimize_edge_lengths(&graph, total_length, &contributions, &indels, method, &mut branch_lengths, &NoopCancel)?;
+      optimize_edge_lengths(&graph, total_length, &contributions, &indels, method, &mut branch_lengths)?;
     }
 
     let (_, final_lh) = compute_total_lh(&graph, reconstruction, &branch_lengths)?;
@@ -105,7 +104,7 @@ mod tests {
     let indels = IndelPolicy::Include.edge_indels(&graph, &reconstruction, &branch_lengths)?;
 
     for _ in 0..10 {
-      optimize_edge_lengths(&graph, total_length, &contributions, &indels, method, &mut branch_lengths, &NoopCancel)?;
+      optimize_edge_lengths(&graph, total_length, &contributions, &indels, method, &mut branch_lengths)?;
     }
 
     let (_, final_lh) = compute_total_lh(&graph, reconstruction, &branch_lengths)?;

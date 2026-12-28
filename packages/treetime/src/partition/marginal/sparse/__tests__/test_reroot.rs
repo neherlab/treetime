@@ -2,7 +2,6 @@
 mod tests {
   use crate::alphabet::alphabet::{Alphabet, AlphabetName};
   use crate::branch_lengths::branch_lengths_or_zero;
-  use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::partition::marginal::reconstruction::SparseReconstruction;
   use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
@@ -123,7 +122,7 @@ mod tests {
     )?;
     let rerooted = reroot_sparse(vec![reconstruction], &parsed.graph, &changes)?.remove(0);
     let lengths = branch_lengths_or_zero(&parsed.branch_lengths);
-    let (_, actual) = rerooted.marginal_update(&parsed.graph, &lengths, &NoopCancel)?;
+    let (_, actual) = rerooted.marginal_update(&parsed.graph, &lengths)?;
     pretty_assert_abs_diff_eq!(expected, actual.value(), epsilon = 1e-12);
     Ok(())
   }

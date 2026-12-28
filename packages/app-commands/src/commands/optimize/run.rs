@@ -13,7 +13,6 @@ use app_output::output_plan::{OutputSelection, ResolvedOutputs};
 use app_output::tree_output::{write_run_tree_outputs, write_tree_outputs_per_alignment};
 use eyre::Report;
 use std::collections::BTreeMap;
-use treetime::cancel::Cancel;
 use treetime::gtr::get_gtr::BranchLengthUnit;
 use treetime::optimize::pipeline::{self, OptimizeInput, OptimizeParams};
 use treetime::partition::result::AlignmentSequences;
@@ -28,12 +27,7 @@ use treetime_io::nwk::NwkParse;
 use treetime_primitives::Seq;
 use treetime_utils::make_internal_error;
 
-pub fn run_optimize(
-  args: &TreetimeOptimizeArgs,
-  cancel: &dyn Cancel,
-  stages: &dyn StageSink,
-  log: &dyn LogSink,
-) -> Result<(), Report> {
+pub fn run_optimize(args: &TreetimeOptimizeArgs, stages: &dyn StageSink, log: &dyn LogSink) -> Result<(), Report> {
   let resolved = args.outputs.resolve()?;
   let random_steps = args.tree_input.is_build().then_some(BUILD_TREE_RANDOM_STEP);
   let seed = SeedArgs::resolve(args.seed, random_steps.as_slice(), log);
@@ -56,7 +50,6 @@ pub fn run_optimize(
     },
     &args.sequences,
     &args.model,
-    cancel,
     stages,
     log,
   )?;
@@ -91,7 +84,7 @@ pub fn run_optimize(
     scopes: scopes.clone(),
   };
 
-  let output = pipeline::run(&params, input, cancel, stages, log).map_err(|err| err.into_report())?;
+  let output = pipeline::run(&params, input, stages, log).map_err(|err| err.into_report())?;
   let pipeline::OptimizeOutput {
     mut graph,
     alignments: mut results,

@@ -1,6 +1,5 @@
 #[cfg(test)]
 pub(super) mod tests {
-  use crate::cancel::NoopCancel;
   use crate::optimize::__tests__::test_convergence::test_convergence_support::tests::{
     TREE_NEWICK, setup_reconstruction, simple_alignment,
   };
@@ -39,7 +38,7 @@ pub(super) mod tests {
     let contributions = gather_edge_contributions(&graph, &reconstruction)?;
     let indels = IndelPolicy::Include.edge_indels(&graph, &reconstruction, &branch_lengths)?;
 
-    optimize_edge_lengths(&graph, total_length, &contributions, &indels, method, &mut branch_lengths, &NoopCancel)?;
+    optimize_edge_lengths(&graph, total_length, &contributions, &indels, method, &mut branch_lengths)?;
 
     for (i, edge_ref) in graph.get_edges().enumerate() {
       let bl = branch_lengths[&edge_ref.key()].unwrap_or(f64::NAN);
@@ -192,7 +191,6 @@ pub(super) mod tests {
         &indels,
         method,
         &mut branch_lengths,
-        &NoopCancel,
       )?;
       let branch_length = first_edge_bl(&graph, &branch_lengths);
       Ok(OptimizedFirstEdge {

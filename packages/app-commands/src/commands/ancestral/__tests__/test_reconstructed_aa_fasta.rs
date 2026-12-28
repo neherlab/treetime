@@ -5,7 +5,6 @@ mod tests {
   use eyre::{Report, WrapErr};
   use pretty_assertions::assert_eq;
   use tempfile::tempdir;
-  use treetime::cancel::NoopCancel;
   use treetime::progress::NoopProgress;
   use treetime_utils::assert_error;
 
@@ -19,7 +18,7 @@ mod tests {
     let template = dir.path().join("aa.%GENE.fasta");
     let args = helpers::args(dir.path(), template.clone(), None)?;
 
-    run_ancestral_reconstruction(&args, &NoopCancel, &NoopProgress, &NoopProgress)?;
+    run_ancestral_reconstruction(&args, &NoopProgress, &NoopProgress)?;
 
     assert_eq!(
       (true, false),
@@ -38,7 +37,7 @@ mod tests {
     let args = TreetimeAncestralArgs::try_from(raw)?;
 
     assert_error!(
-      run_ancestral_reconstruction(&args, &NoopCancel, &NoopProgress, &NoopProgress),
+      run_ancestral_reconstruction(&args, &NoopProgress, &NoopProgress),
       format!(
         "Output destination '{}' is selected more than once \
          (--output-model and --output-translations for CDS 'S')",
@@ -96,7 +95,6 @@ mod tests {
     use std::collections::BTreeMap;
     use std::fs;
     use std::path::{Path, PathBuf};
-    use treetime::cancel::NoopCancel;
     use treetime::progress::NoopProgress;
     use treetime_utils::vec_of_owned;
 
@@ -137,12 +135,7 @@ mod tests {
         ]
         .concat(),
       )?;
-      run_ancestral_reconstruction(
-        &TreetimeAncestralArgs::try_from(raw)?,
-        &NoopCancel,
-        &NoopProgress,
-        &NoopProgress,
-      )
+      run_ancestral_reconstruction(&TreetimeAncestralArgs::try_from(raw)?, &NoopProgress, &NoopProgress)
     }
 
     pub(super) fn output_files(out: &Path) -> Result<BTreeMap<String, String>, Report> {

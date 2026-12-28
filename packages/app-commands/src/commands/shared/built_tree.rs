@@ -9,7 +9,6 @@ use eyre::{Report, WrapErr};
 use std::io::Write;
 use std::path::Path;
 use treetime::build::build_tree::{BuiltTree, TreeBuildProvenance, TreeBuildRequest, build_tree, build_tree_streamed};
-use treetime::cancel::Cancel;
 use treetime::error::OperationError;
 use treetime::progress::{LogSink, StageSink};
 use treetime_graph::schedule::GraphSchedule;
@@ -21,7 +20,6 @@ pub(crate) fn build_input_tree(
   build: &TreeBuild,
   sequences: &SequenceInputs,
   source: &TreeSource<'_>,
-  cancel: &dyn Cancel,
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<BuiltInputTree, Report> {
@@ -37,7 +35,7 @@ pub(crate) fn build_input_tree(
         descs,
         n_records,
       } = stream_build_alignment(path, &alphabet, sequences.gap_fill, log, |records| {
-        build_tree_streamed(records, &alphabet, &build.method, source.seed, cancel, stages, log)
+        build_tree_streamed(records, &alphabet, &build.method, source.seed, stages, log)
           .map_err(OperationError::into_report)
       })?;
       let samples = samples.ok_or_else(|| make_internal_report!("The native tree build returned no samples"))?;
@@ -59,7 +57,6 @@ pub(crate) fn build_input_tree(
           method: build.method.clone(),
           seed: source.seed,
         },
-        cancel,
         stages,
         log,
       )

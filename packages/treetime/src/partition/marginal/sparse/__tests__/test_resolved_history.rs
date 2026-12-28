@@ -212,7 +212,6 @@ fn test_resolved_history_output_modes_use_the_same_estimates() -> Result<(), Rep
 
 #[test]
 fn test_resolved_history_fitch_replays_parent_before_restoring_observations() -> Result<(), Report> {
-  use crate::cancel::NoopCancel;
   use crate::partition::fitch::passes::create_fitch_partition;
   use crate::test_utils::{NUC_ALPHABET, leaf_seq_inputs};
   use treetime_io::fasta::fasta_read;
@@ -224,12 +223,7 @@ fn test_resolved_history_fitch_replays_parent_before_restoring_observations() ->
     .into_iter()
     .map(AlignmentRecord::from)
     .collect();
-  let part = create_fitch_partition(
-    graph,
-    NUC_ALPHABET.clone(),
-    leaf_seq_inputs(graph, &parsed.names, aln),
-    &NoopCancel,
-  )?;
+  let part = create_fitch_partition(graph, NUC_ALPHABET.clone(), leaf_seq_inputs(graph, &parsed.names, aln))?;
   let history = History::Fitch(&part);
   for &key in schedule.preorder() {
     let calls = history.sequence(&schedule, key, true)?;
@@ -296,7 +290,6 @@ fn test_resolved_history_tip_insertion_carries_the_reported_letters(
   #[case] impute: bool,
   #[case] expected: &str,
 ) -> Result<(), Report> {
-  use crate::cancel::NoopCancel;
   use crate::partition::fitch::passes::create_fitch_partition;
   use crate::seq::mutation::{PositionBase, mutation_strings};
   use crate::test_utils::{NUC_ALPHABET, leaf_seq_inputs};
@@ -308,12 +301,7 @@ fn test_resolved_history_tip_insertion_carries_the_reported_letters(
     .into_iter()
     .map(AlignmentRecord::from)
     .collect();
-  let part = create_fitch_partition(
-    graph,
-    NUC_ALPHABET.clone(),
-    leaf_seq_inputs(graph, &parsed.names, aln),
-    &NoopCancel,
-  )?;
+  let part = create_fitch_partition(graph, NUC_ALPHABET.clone(), leaf_seq_inputs(graph, &parsed.names, aln))?;
   let result = History::Fitch(&part).stream(
     graph,
     impute,

@@ -53,7 +53,6 @@ mod tests {
     use crate::build::refresh::fitch_refresh;
     use crate::build::samples::Samples;
     use crate::build::spr::{SprStats, spr_move};
-    use crate::cancel::NoopCancel;
     use crate::partition::fitch::passes::create_fitch_partition;
     use crate::seq::alignment::NodeSeqInput;
     use crate::seq::mutation::Sub;
@@ -68,9 +67,8 @@ mod tests {
       let Samples { reference, queries, .. } = Samples::encode(
         seqs.iter().enumerate().map(|(index, seq)| Ok((index.to_string(), seq))),
         &alphabet,
-        &NoopCancel,
       )?;
-      let phase = Phase::silent(&NoopCancel);
+      let phase = Phase::silent();
       let mut mat = Mat::new(reference.clone());
       for sample in 0..seqs.len() {
         place_samples(&mut mat, &queries, &[sample], 1, &phase, &mut BuildStats::default())?;
@@ -93,7 +91,6 @@ mod tests {
           &reference,
           &rebuild,
           center,
-          &NoopCancel,
           &mut RebuildStats::default(),
         )?;
         assert_scores(&mat, &queries, "rebuild")?;
@@ -171,7 +168,7 @@ mod tests {
           (leaf.key(), input)
         })
         .collect::<NodeMap<_>>();
-      let fitch = create_fitch_partition(&tree.graph, alphabet.clone(), inputs, &NoopCancel)?;
+      let fitch = create_fitch_partition(&tree.graph, alphabet.clone(), inputs)?;
       Ok(fitch.edges.iter().map(|(_, obs)| obs.fitch_subs().len()).sum())
     }
   }

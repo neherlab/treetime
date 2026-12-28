@@ -4,7 +4,6 @@ mod tests {
   use crate::ancestral::__tests__::prop_generators::input::{MarginalTestInput, arb_marginal_input_small};
   use crate::ancestral::params::{AncestralParams, MethodAncestral};
   use crate::ancestral::pipeline::{AncestralOutput, run};
-  use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{GtrModel, JC69Params, jc69};
   use crate::make_report;
   use crate::partition::marginal::sample::SampleMode;
@@ -98,8 +97,8 @@ mod tests {
   mod helpers {
     use super::{
       AlignmentRecord, AlignmentSequences, Alphabet, AncestralOutput, AncestralParams, GtrModel, JC69Params,
-      MarginalTestInput, NodeMap, NoopCancel, NoopProgress, PathBuf, RecordingSeqSink, Report, Seq, SequenceSource,
-      TestCaseError, ancestral_input_for_tree, nwk_read, pair_leaf_sequences, run,
+      MarginalTestInput, NodeMap, NoopProgress, PathBuf, RecordingSeqSink, Report, Seq, SequenceSource, TestCaseError,
+      ancestral_input_for_tree, nwk_read, pair_leaf_sequences, run,
     };
     use crate::seq::sink::SeqStream;
     use proptest::prop_assert_eq;
@@ -164,7 +163,6 @@ mod tests {
         params,
         ancestral_input,
         Some(SeqStream::new(&mut sink, &names)),
-        &NoopCancel,
         &NoopProgress,
         &NoopProgress,
       )

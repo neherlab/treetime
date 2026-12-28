@@ -1,7 +1,6 @@
 use super::local::Screen;
 use super::{Found, RegraftWalker, WalkScores, prunable};
 use crate::branch_lengths::branch_lengths_or_zero;
-use crate::cancel::NoopCancel;
 use crate::optimize::params::RegraftSettings;
 use crate::partition::fitch::passes::create_fitch_partition;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
@@ -62,7 +61,7 @@ fn benchmark_sparse_screen() -> Result<(), Report> {
     graph.get_leaves().all(|n| inputs[&n.key()].seq.is_some()),
     "Unmatched leaf"
   );
-  let fitch = create_fitch_partition(&graph, NUC_ALPHABET.clone(), inputs, &NoopCancel)?;
+  let fitch = create_fitch_partition(&graph, NUC_ALPHABET.clone(), inputs)?;
   let (partition, states) = fitch.into_marginal_sparse(&graph)?;
   let model = make_nonuniform_gtr()?;
   let mut out = BufWriter::new(File::create(env::var(SPR_OUTPUT)?)?);
@@ -86,8 +85,7 @@ fn benchmark_sparse_screen() -> Result<(), Report> {
     }
     rss_kib(&screen)?
   } else if method == "grouped" {
-    let (part, _) =
-      SparseReconstruction::seeded(partition, model, states).marginal_update(&graph, &lengths, &NoopCancel)?;
+    let (part, _) = SparseReconstruction::seeded(partition, model, states).marginal_update(&graph, &lengths)?;
     let walker = RegraftWalker::new(std::slice::from_ref(&part), &graph, &lengths)?;
     setup = start.elapsed();
     let params = RegraftSettings {
@@ -108,7 +106,6 @@ fn benchmark_sparse_screen() -> Result<(), Report> {
           slack: Some(slack),
           ..params
         },
-        &NoopCancel,
       )?;
       filter_time += start.elapsed();
       let start = Instant::now();
@@ -221,12 +218,7 @@ fn test_local_wide_matches_direct_products() -> Result<(), Report> {
     .collect_vec();
   let lengths = branch_lengths_or_zero(&branch_lengths);
   let model = make_nonuniform_gtr()?;
-  let fitch = create_fitch_partition(
-    &graph,
-    NUC_ALPHABET.clone(),
-    leaf_seq_inputs(&graph, &names, aln),
-    &NoopCancel,
-  )?;
+  let fitch = create_fitch_partition(&graph, NUC_ALPHABET.clone(), leaf_seq_inputs(&graph, &names, aln))?;
   let (part, _) = fitch.into_marginal_sparse(&graph)?;
   let mut direct = Screen::new(&graph, &lengths, [(&part, &model)])?;
   direct.share_from = usize::MAX;

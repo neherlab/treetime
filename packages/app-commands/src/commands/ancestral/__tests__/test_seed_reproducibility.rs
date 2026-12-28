@@ -52,7 +52,6 @@ mod tests {
     use eyre::{Report, WrapErr};
     use std::fs;
     use std::path::Path;
-    use treetime::cancel::NoopCancel;
     use treetime::progress::NoopProgress;
 
     pub(super) fn run(dir: &Path, name: &str, seed: Option<u64>) -> Result<(String, Vec<String>), Report> {
@@ -82,7 +81,7 @@ mod tests {
         ..TreetimeAncestralArgsRaw::default()
       })?;
       let log = RecordingLog::default();
-      run_ancestral_reconstruction(&args, &NoopCancel, &NoopProgress, &log)?;
+      run_ancestral_reconstruction(&args, &NoopProgress, &log)?;
       let fasta = fs::read_to_string(&fasta_path).wrap_err("When reading the reconstructed sequences")?;
       Ok((fasta, log.events().into_iter().map(|(_, message)| message).collect()))
     }

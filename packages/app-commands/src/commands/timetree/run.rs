@@ -22,7 +22,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use treetime::alphabet::alphabet::Alphabet;
 use treetime::build::build_tree::TreeBuildProvenance;
-use treetime::cancel::Cancel;
 use treetime::clock::divergence::root_to_node_divergences;
 use treetime::clock::prune_tips::PruneTips;
 use treetime::gtr::get_gtr::{BranchLengthUnit, ClockOutput};
@@ -51,13 +50,11 @@ use treetime_utils::io::json::{JsonPretty, json_write_file};
 
 pub fn run_timetree_estimation(
   args: &TreetimeTimetreeArgs,
-  cancel: &dyn Cancel,
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<(), Report> {
-  cancel.check()?;
   if args.tree_input.is_segments() {
-    return run_segment_timetree_command(args, cancel, stages, log);
+    return run_segment_timetree_command(args, stages, log);
   }
   stages.report("Loading input", 0.0, "");
 
@@ -73,14 +70,7 @@ pub fn run_timetree_estimation(
   .flatten()
   .collect_vec();
   let seed = SeedArgs::resolve(args.seed, &random_steps, log);
-  let input_data = load_input_data(
-    args,
-    seed,
-    resolved.path(OutputSelection::InferredTreeNwk),
-    cancel,
-    stages,
-    log,
-  )?;
+  let input_data = load_input_data(args, seed, resolved.path(OutputSelection::InferredTreeNwk), stages, log)?;
   let tree_build = input_data.tree_build.clone();
   let share_groups = input_data.share_groups.clone();
   let input_leaf_order = input_data.input_leaf_order.clone();
@@ -155,7 +145,6 @@ pub fn run_timetree_estimation(
     input,
     Some(&mut trace_sink),
     recon_sink.as_mut().map(|sink| -> &mut dyn SeqSink { sink }),
-    cancel,
     stages,
     log,
   )

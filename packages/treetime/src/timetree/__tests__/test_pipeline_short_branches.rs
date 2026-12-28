@@ -104,7 +104,6 @@ mod tests {
 
   mod helpers {
     use crate::alphabet::alphabet::Alphabet;
-    use crate::cancel::NoopCancel;
     use crate::error::OperationError;
     use crate::gtr::get_gtr::{GtrModel, JC69Params};
     use crate::partition::split::SequenceInput;
@@ -243,8 +242,8 @@ mod tests {
         collapse_short_branches,
         ..marginal_timetree_params()
       };
-      let output = pipeline::run(&params, input, None, None, &NoopCancel, &NoopProgress, &NoopProgress)
-        .map_err(OperationError::into_report)?;
+      let output =
+        pipeline::run(&params, input, None, None, &NoopProgress, &NoopProgress).map_err(OperationError::into_report)?;
       let no_lengths: EdgeMap<Option<f64>> = output.graph.get_edges().map(|edge| (edge.key(), None)).collect();
       nwk_write_str(
         &GraphSchedule::new(&output.graph)?.into_tree()?,

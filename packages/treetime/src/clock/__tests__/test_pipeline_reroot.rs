@@ -50,7 +50,6 @@ mod tests {
   }
 
   mod helpers {
-    use crate::cancel::NoopCancel;
     use crate::clock::pipeline::{self, ClockInput, ClockOutput, ClockParams};
     use crate::progress::NoopProgress;
     use crate::reroot::date_free::{LengthsAdvice, reroot_date_free};
@@ -128,13 +127,7 @@ mod tests {
         reroot_spec: Some(spec.clone()),
         prune_tips: PruneTips::default(),
       };
-      Ok(pipeline::run(
-        &params,
-        input,
-        &NoopCancel,
-        &NoopProgress,
-        &NoopProgress,
-      )?)
+      Ok(pipeline::run(&params, input, &NoopProgress, &NoopProgress)?)
     }
 
     pub(super) fn date_free_root_child_lengths(

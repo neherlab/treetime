@@ -130,7 +130,6 @@ mod tests {
   mod helpers {
     use crate::alphabet::alphabet::{Alphabet, AlphabetName};
     use crate::branch_lengths::branch_lengths_or_zero;
-    use crate::cancel::NoopCancel;
     use crate::gtr::get_gtr::{JC69Params, jc69};
     use crate::gtr::gtr::GTR;
     use crate::partition::alignment_sequences::StreamOptions;
@@ -184,7 +183,6 @@ mod tests {
           &parse.graph,
           Alphabet::new(AlphabetName::Nuc)?,
           leaf_seq_inputs(&parse.graph, &parse.names, records),
-          &NoopCancel,
         )?;
         let (partition, node_states) = fitch.into_marginal_sparse(&parse.graph)?;
         let reconstruction = SparseReconstruction::seeded(partition, gtr, node_states);
@@ -224,11 +222,10 @@ mod tests {
       }
 
       pub(super) fn updated(&self) -> Result<SparseReconstruction, Report> {
-        let (reconstruction, _) = self.sparse().clone().marginal_update(
-          &self.graph,
-          &branch_lengths_or_zero(&self.branch_lengths),
-          &NoopCancel,
-        )?;
+        let (reconstruction, _) = self
+          .sparse()
+          .clone()
+          .marginal_update(&self.graph, &branch_lengths_or_zero(&self.branch_lengths))?;
         Ok(reconstruction)
       }
     }

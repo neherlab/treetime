@@ -3,7 +3,6 @@ use crate::ancestral::params::AncestralParams;
 use crate::ancestral::params::MethodAncestral;
 use crate::ancestral::partition::AncestralPartition;
 use crate::ancestral::rates::estimate_rates;
-use crate::cancel::Cancel;
 use crate::error::OperationError;
 use crate::gtr::get_gtr::{GtrModel, GtrModelName};
 use crate::partition::create::{
@@ -52,7 +51,7 @@ pub(crate) fn resolve_plan(params: &AncestralParams) -> Result<ReconstructionMet
 
 #[expect(
   clippy::too_many_arguments,
-  reason = "the partition inputs come from the command and the random generator, cancellation, stage and log sinks are run services of the caller; no type holds both groups"
+  reason = "the partition inputs come from the command and the random generator, stage and log sinks are run services of the caller; no type holds both groups"
 )]
 pub(crate) fn reconstruct_partitions(
   graph: &Graph,
@@ -62,7 +61,6 @@ pub(crate) fn reconstruct_partitions(
   branch_lengths: &EdgeMap<f64>,
   options: &ReconstructionOptions,
   rng: &mut dyn Rng,
-  cancel: &dyn Cancel,
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<Vec<ReconstructedPartition>, Report> {
@@ -88,7 +86,7 @@ pub(crate) fn reconstruct_partitions(
       let inputs = izip!(inheritances, inputs)
         .map(|(inheritance, (alphabet, leaves))| Ok((inheritance, alphabet, leaves.sequences(graph)?)))
         .collect::<Result<_, Report>>()?;
-      reconstruct_fitch(graph, inputs, options.impute, cancel, stages)?
+      reconstruct_fitch(graph, inputs, options.impute, stages)?
     },
     ReconstructionMethod::Marginal(representation) => {
       let reconstructions = build_alignment_partitions(
@@ -99,16 +97,15 @@ pub(crate) fn reconstruct_partitions(
         izip!(inheritances, inputs).collect(),
         &share_groups,
         branch_lengths,
-        cancel,
         stages,
         log,
       )?;
-      let reconstructions = estimate_fitted_models(reconstructions, &heads, graph, branch_lengths, cancel, log)?;
+      let reconstructions = estimate_fitted_models(reconstructions, &heads, graph, branch_lengths, log)?;
       reconstructions
         .into_iter()
         .map(|reconstruction| {
-          checkpoint(cancel, stages, "Marginal reconstruction", 0.4)?;
-          reconstruct_marginal(graph, reconstruction, branch_lengths, options, rng, cancel, stages, log)
+          stages.report("Marginal reconstruction", 0.4, "");
+          reconstruct_marginal(graph, reconstruction, branch_lengths, options, rng, stages, log)
         })
         .collect::<Result<Vec<_>, Report>>()?
     },
@@ -134,7 +131,7 @@ pub(crate) struct ReconstructedPartition {
 
 #[expect(
   clippy::too_many_arguments,
-  reason = "the partition inputs come from the command and the cancellation, stage and log sinks are run services of the caller; no type holds both groups"
+  reason = "the partition inputs come from the command and the stage and log sinks are run services of the caller; no type holds both groups"
 )]
 fn build_alignment_partitions(
   graph: &Graph,
@@ -144,11 +141,10 @@ fn build_alignment_partitions(
   inputs: Vec<(Inheritance, (Alphabet, LeafInput))>,
   share_groups: &[ShareGroup],
   branch_lengths: &EdgeMap<f64>,
-  cancel: &dyn Cancel,
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<Vec<MarginalReconstruction>, Report> {
-  checkpoint(cancel, stages, "Inferring GTR model", 0.2)?;
+  stages.report("Inferring GTR model", 0.2, "");
   if heads.len() > 1 {
     for (layout, _) in heads {
       progress_info!(
@@ -171,7 +167,7 @@ fn build_alignment_partitions(
   Ok(
     izip!(
       heads,
-      build_marginal_partitions(representation, inputs, share_groups, graph, branch_lengths, cancel, log)?
+      build_marginal_partitions(representation, inputs, share_groups, graph, branch_lengths, log)?
     )
     .map(|((layout, _), reconstruction)| {
       reconstruction
@@ -187,7 +183,6 @@ fn estimate_fitted_models(
   heads: &[(PartitionLayout, GtrModel)],
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
-  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<Vec<MarginalReconstruction>, Report> {
   let (given, fitted): (Vec<_>, Vec<_>) =
@@ -204,7 +199,7 @@ fn estimate_fitted_models(
     .into_iter()
     .map(|(index, _, reconstruction)| (index, reconstruction))
     .unzip();
-  let fitted = estimate_rates(fitted, &estimated, &labels, graph, branch_lengths, cancel, log)?;
+  let fitted = estimate_rates(fitted, &estimated, &labels, graph, branch_lengths, log)?;
   Ok(
     izip!(indices, fitted)
       .chain(
@@ -227,7 +222,7 @@ fn capitalized_label(layout: &PartitionLayout) -> String {
 
 #[expect(
   clippy::too_many_arguments,
-  reason = "the partition inputs come from the command and the random generator, cancellation, stage and log sinks are run services of the caller; no type holds both groups"
+  reason = "the partition inputs come from the command and the random generator, stage and log sinks are run services of the caller; no type holds both groups"
 )]
 pub(crate) fn reconstruct_partition(
   graph: &Graph,
@@ -240,7 +235,6 @@ pub(crate) fn reconstruct_partition(
   branch_lengths: &EdgeMap<f64>,
   options: &ReconstructionOptions,
   rng: &mut dyn Rng,
-  cancel: &dyn Cancel,
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<AncestralPartition, Report> {
@@ -249,13 +243,12 @@ pub(crate) fn reconstruct_partition(
       graph,
       vec![(Inheritance::ALL, alphabet, node_inputs)],
       options.impute,
-      cancel,
       stages,
     )?
     .pop()
     .ok_or_else(|| make_internal_report!("Fitch reconstruction lost its partition")),
     ReconstructionMethod::Marginal(representation) => {
-      checkpoint(cancel, stages, "Inferring GTR model", 0.2)?;
+      stages.report("Inferring GTR model", 0.2, "");
       let reconstruction = build_marginal_partition(
         representation,
         model,
@@ -264,7 +257,6 @@ pub(crate) fn reconstruct_partition(
         alphabet,
         node_inputs,
         branch_lengths,
-        cancel,
         log,
       )?;
       let reconstruction = estimate_rates(
@@ -273,13 +265,12 @@ pub(crate) fn reconstruct_partition(
         &[label.to_owned()],
         graph,
         branch_lengths,
-        cancel,
         log,
       )?
       .pop()
       .ok_or_else(|| make_internal_report!("The rate estimation of one partition returned no reconstruction"))?;
-      checkpoint(cancel, stages, "Marginal reconstruction", 0.4)?;
-      reconstruct_marginal(graph, reconstruction, branch_lengths, options, rng, cancel, stages, log)
+      stages.report("Marginal reconstruction", 0.4, "");
+      reconstruct_marginal(graph, reconstruction, branch_lengths, options, rng, stages, log)
     },
   }
 }
@@ -294,15 +285,14 @@ fn reconstruct_fitch(
   graph: &Graph,
   inputs: Vec<(Inheritance, Alphabet, NodeMap<NodeSeqInput>)>,
   impute: bool,
-  cancel: &dyn Cancel,
   stages: &dyn StageSink,
 ) -> Result<Vec<AncestralPartition>, Report> {
-  checkpoint(cancel, stages, "Fitch parsimony", 0.3)?;
+  stages.report("Fitch parsimony", 0.3, "");
   let schedule = GraphSchedule::new(graph)?;
   inputs
     .into_iter()
     .map(|(inheritance, alphabet, node_inputs)| {
-      let mut partition = create_inherited_fitch_partition(graph, inheritance, alphabet, node_inputs, cancel)?;
+      let mut partition = create_inherited_fitch_partition(graph, inheritance, alphabet, node_inputs)?;
       let roots: BTreeSet<GraphNodeKey> = partition.inheritance.roots(&schedule).collect();
       for (key, node) in &mut partition.nodes {
         if !roots.contains(&key) {
@@ -314,22 +304,17 @@ fn reconstruct_fitch(
     .collect()
 }
 
-#[expect(
-  clippy::too_many_arguments,
-  reason = "the partition inputs come from the command and the random generator, cancellation, stage and log sinks are run services of the caller; no type holds both groups"
-)]
 pub(crate) fn reconstruct_marginal(
   graph: &Graph,
   reconstruction: MarginalReconstruction,
   branch_lengths: &EdgeMap<f64>,
   options: &ReconstructionOptions,
   rng: &mut dyn Rng,
-  cancel: &dyn Cancel,
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<AncestralPartition, Report> {
-  let reconstruction = fit_reconstruction(reconstruction, graph, branch_lengths, cancel)?;
-  checkpoint(cancel, stages, "Reconstructing sequences", 0.6)?;
+  let reconstruction = fit_reconstruction(reconstruction, graph, branch_lengths)?;
+  stages.report("Reconstructing sequences", 0.6, "");
   let sampled = reconstruction.sample_sequences(graph, options.sample_mode, rng)?;
   Ok(AncestralPartition::Marginal {
     reconstruction,
@@ -353,20 +338,13 @@ fn fit_reconstruction(
   reconstruction: MarginalReconstruction,
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
-  cancel: &dyn Cancel,
 ) -> Result<MarginalReconstruction, Report> {
   Ok(match reconstruction {
     MarginalReconstruction::Sparse(sparse) => {
-      MarginalReconstruction::Sparse(sparse.marginal_update(graph, branch_lengths, cancel)?.0)
+      MarginalReconstruction::Sparse(sparse.marginal_update(graph, branch_lengths)?.0)
     },
     MarginalReconstruction::Dense(dense) => {
-      MarginalReconstruction::Dense(dense.marginal_update(graph, branch_lengths, cancel)?.0)
+      MarginalReconstruction::Dense(dense.marginal_update(graph, branch_lengths)?.0)
     },
   })
-}
-
-fn checkpoint(cancel: &dyn Cancel, stages: &dyn StageSink, stage: &str, fraction: f64) -> Result<(), Report> {
-  cancel.check()?;
-  stages.report(stage, fraction, "");
-  Ok(())
 }

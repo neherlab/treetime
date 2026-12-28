@@ -26,7 +26,6 @@ mod tests {
 
   mod helpers {
     use crate::alphabet::alphabet::Alphabet;
-    use crate::cancel::NoopCancel;
     use crate::clock::pipeline::{ClockInput, ClockParams};
     use crate::clock::prune_tips::PruneTips;
     use crate::gtr::get_gtr::{GtrModel, JC69Params};
@@ -126,7 +125,7 @@ mod tests {
         names: tree.names,
         branch_lengths: tree.branch_lengths,
       };
-      let output = clock::pipeline::run(&params, input, &NoopCancel, &NoopProgress, &log)?;
+      let output = clock::pipeline::run(&params, input, &NoopProgress, &log)?;
       rooted(&output.graph, &output.names, &log)
     }
 
@@ -146,7 +145,7 @@ mod tests {
         names: tree.names,
         branch_lengths: tree.branch_lengths,
       };
-      let output = timetree::pipeline::run(&params, input, None, None, &NoopCancel, &NoopProgress, &log)?;
+      let output = timetree::pipeline::run(&params, input, None, None, &NoopProgress, &log)?;
       rooted(&output.graph, &output.names, &log)
     }
 
@@ -174,7 +173,7 @@ mod tests {
         branch_lengths: tree.branch_lengths,
         scopes: None,
       };
-      let output = optimize::pipeline::run(&params, input, &NoopCancel, &NoopProgress, &log)?;
+      let output = optimize::pipeline::run(&params, input, &NoopProgress, &log)?;
       rooted(&output.graph, &output.names, &log)
     }
 

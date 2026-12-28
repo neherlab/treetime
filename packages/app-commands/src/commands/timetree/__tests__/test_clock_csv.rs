@@ -14,7 +14,6 @@ mod tests {
   use std::collections::{BTreeMap, BTreeSet};
   use std::fs;
   use std::path::{Path, PathBuf};
-  use treetime::cancel::NoopCancel;
   use treetime::clock::clock_model::ClockModel;
   use treetime::clock::rtt::ClockRegressionResult;
   use treetime::progress::NoopProgress;
@@ -164,7 +163,7 @@ mod tests {
       };
       configure(&mut raw);
       let args = TreetimeTimetreeArgs::try_from(raw)?;
-      run_timetree_estimation(&args, &NoopCancel, &NoopProgress, &NoopProgress)?;
+      run_timetree_estimation(&args, &NoopProgress, &NoopProgress)?;
       let rows = table_read_file(&output.join("timetree.rtt.tsv"))?;
       let model = json_read_file(output.join("timetree.clock-model.json"))?;
       Ok((rows, model))

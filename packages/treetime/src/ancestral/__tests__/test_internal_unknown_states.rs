@@ -214,7 +214,6 @@ mod tests {
     use crate::alphabet::alphabet::Alphabet;
     use crate::ancestral::plan::{ReconstructionMethod, ReconstructionOptions, reconstruct_partition};
     use crate::branch_lengths::branch_lengths_or_zero;
-    use crate::cancel::NoopCancel;
     use crate::gtr::get_gtr::GtrModel;
     use crate::partition::alignment_sequences::{PartitionSequences, StreamOptions};
     use crate::partition::create::Representation;
@@ -282,7 +281,6 @@ mod tests {
         &branch_lengths_or_zero(&parse.branch_lengths),
         &ReconstructionOptions::new(impute, SampleMode::Argmax),
         &mut get_random_number_generator(0),
-        &NoopCancel,
         &NoopProgress,
         &NoopProgress,
       )?;

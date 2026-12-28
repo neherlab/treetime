@@ -2,7 +2,6 @@ use crate::alphabet::alphabet::Alphabet;
 use crate::ancestral::attach::{MissingLeafLimit, complete_alignment_for_leaves};
 use crate::ancestral::plan::{ReconstructionMethod, ReconstructionOptions, reconstruct_partition};
 use crate::branch_lengths::branch_lengths_or_zero;
-use crate::cancel::Cancel;
 use crate::error::OperationError;
 use crate::gtr::get_gtr::{GtrModel, GtrModelName};
 use crate::partition::alignment_sequences::{PartitionSequences, StreamOptions};
@@ -28,7 +27,6 @@ pub fn reconstruct_aa(
   params: &AaParams,
   cdses: Vec<CdsInput>,
   mut seq_stream: Option<SeqStream<'_>>,
-  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<AaNodeData, Report> {
   let mut rng = get_random_number_generator(params.seed);
@@ -72,7 +70,6 @@ pub fn reconstruct_aa(
       &branch_lengths,
       &options,
       &mut rng,
-      cancel,
       &NoopProgress,
       log,
     )?;

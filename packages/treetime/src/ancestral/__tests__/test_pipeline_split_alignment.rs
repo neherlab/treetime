@@ -114,7 +114,6 @@ mod tests {
     use crate::ancestral::plan::{ReconstructionOptions, reconstruct_marginal};
     use crate::ancestral::rates::estimate_rates;
     use crate::branch_lengths::branch_lengths_or_zero;
-    use crate::cancel::NoopCancel;
     use crate::error::OperationError;
     use crate::gtr::get_gtr::{GtrModel, HKY85Params, JC69Params};
     use crate::gtr::gtr::GTR;
@@ -274,7 +273,6 @@ mod tests {
         &params,
         input,
         Some(SeqStream::new(&mut sink, &names)),
-        &NoopCancel,
         &NoopProgress,
         &NoopProgress,
       )?;
@@ -332,7 +330,6 @@ mod tests {
         source.alphabet,
         source.nodes,
         &branch_lengths,
-        &NoopCancel,
         &NoopProgress,
       )?
       .with_total_length(alignment_length);
@@ -342,7 +339,6 @@ mod tests {
         &[o!("Partition 1")],
         &parse.graph,
         &branch_lengths,
-        &NoopCancel,
         &NoopProgress,
       )?
       .pop()
@@ -353,7 +349,6 @@ mod tests {
         &branch_lengths,
         &ReconstructionOptions::new(false, SampleMode::Argmax),
         &mut get_random_number_generator(0),
-        &NoopCancel,
         &NoopProgress,
         &NoopProgress,
       )?;

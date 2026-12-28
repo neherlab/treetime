@@ -1,4 +1,3 @@
-use crate::cancel::Cancel;
 use crate::optimize::params::RegraftSettings;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::sparse::walk::{Regraft, RegraftWalker, WalkResult, prunable};
@@ -16,9 +15,8 @@ pub(crate) fn propose_moves(
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
   params: RegraftSettings,
-  cancel: &dyn Cancel,
 ) -> Result<Proposed, Report> {
-  propose_moves_where(parts, graph, branch_lengths, params, cancel, |_| true)
+  propose_moves_where(parts, graph, branch_lengths, params, |_| true)
 }
 
 pub(crate) fn propose_moves_where(
@@ -26,7 +24,6 @@ pub(crate) fn propose_moves_where(
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
   params: RegraftSettings,
-  cancel: &dyn Cancel,
   due: impl Fn(GraphEdgeKey) -> bool + Sync,
 ) -> Result<Proposed, Report> {
   if params.max_radius == 0 {
@@ -40,10 +37,7 @@ pub(crate) fn propose_moves_where(
     .collect::<Vec<_>>();
   let walks = edges
     .into_par_iter()
-    .map(|pruned| {
-      cancel.check()?;
-      best_move(&walker, graph, pruned, params, cancel)
-    })
+    .map(|pruned| best_move(&walker, graph, pruned, params))
     .collect::<Result<Vec<_>, Report>>()?;
   let mut proposed = Proposed::default();
   for walked in walks.into_iter().flatten() {
@@ -68,12 +62,11 @@ fn best_move(
   graph: &Graph,
   pruned: GraphEdgeKey,
   params: RegraftSettings,
-  cancel: &dyn Cancel,
 ) -> Result<Option<Walked>, Report> {
   if !prunable(graph, pruned)? {
     return Ok(None);
   }
-  let scores = walker.scores(pruned, params, cancel)?;
+  let scores = walker.scores(pruned, params)?;
   let regraft_move = best_of(walker, graph, pruned, &scores, params.min_gain)?;
   Ok(Some(Walked {
     pruned,

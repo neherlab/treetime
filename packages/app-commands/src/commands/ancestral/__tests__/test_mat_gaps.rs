@@ -15,7 +15,6 @@ mod tests {
   use std::collections::BTreeMap;
   use std::fs;
   use tempfile::tempdir;
-  use treetime::cancel::NoopCancel;
   use treetime::progress::{LogLevel, NoopProgress};
   use treetime_io::usher_mat::UsherTree;
   use treetime_utils::io::json::json_read_file;
@@ -56,7 +55,7 @@ output: OutputCoreArgs {
 })?;
     let log = RecordingLog::default();
 
-    run_ancestral_reconstruction(&args, &NoopCancel, &NoopProgress, &log)?;
+    run_ancestral_reconstruction(&args, &NoopProgress, &log)?;
 
     let mat: UsherTree = json_read_file(&mat_json_path)?;
     let actual: BTreeMap<String, Vec<(i32, i32, i32, Vec<i32>)>> = mat

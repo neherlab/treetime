@@ -7,7 +7,6 @@ mod tests {
   use pretty_assertions::assert_eq;
   use std::fs;
   use tempfile::tempdir;
-  use treetime::cancel::NoopCancel;
   use treetime::progress::NoopProgress;
 
   #[test]
@@ -31,12 +30,7 @@ mod tests {
       "--regraft-radius=0".to_owned(),
     ])?;
 
-    run_optimize(
-      &TreetimeOptimizeArgs::try_from(raw)?,
-      &NoopCancel,
-      &NoopProgress,
-      &NoopProgress,
-    )?;
+    run_optimize(&TreetimeOptimizeArgs::try_from(raw)?, &NoopProgress, &NoopProgress)?;
 
     let content = fs::read_to_string(&tracelog)?;
     let mut lines = content.lines();

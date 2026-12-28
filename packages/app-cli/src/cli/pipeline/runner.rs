@@ -12,7 +12,6 @@ use itertools::Itertools;
 use serde_json::{Map, Value};
 use std::collections::BTreeSet;
 use std::path::Path;
-use treetime::cancel::NoopCancel;
 use treetime::progress::{LogSink, StageSink};
 use treetime_utils::io::fs::{absolute_path, read_file_to_string};
 use treetime_utils::make_error;
@@ -101,7 +100,7 @@ pub(crate) fn select_steps<'a>(
 }
 
 fn run_step(step: &ResolvedStep, stages: &dyn StageSink, log: &dyn LogSink) -> Result<(), Report> {
-  step.command.args()?.execute(&NoopCancel, stages, log)
+  step.command.args()?.execute(stages, log)
 }
 
 fn failure_report(failed: &ResolvedStep, completed: &[&ResolvedStep], remaining: &str) -> String {

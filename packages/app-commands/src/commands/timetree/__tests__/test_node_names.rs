@@ -16,7 +16,6 @@ mod tests {
   use std::fs;
   use std::path::PathBuf;
   use treetime::alphabet::alphabet::Alphabet;
-  use treetime::cancel::NoopCancel;
   use treetime::progress::NoopProgress;
   use treetime_io::fasta::fasta_read_file;
   use treetime_io::nwk::nwk_read_file;
@@ -54,12 +53,7 @@ mod tests {
       seed_args: SeedArgs { seed: Some(7) },
       ..TreetimeTimetreeArgsRaw::default()
     };
-    run_timetree_estimation(
-      &TreetimeTimetreeArgs::try_from(raw)?,
-      &NoopCancel,
-      &NoopProgress,
-      &NoopProgress,
-    )?;
+    run_timetree_estimation(&TreetimeTimetreeArgs::try_from(raw)?, &NoopProgress, &NoopProgress)?;
 
     let tree = nwk_read_file(output.path().join("timetree.nwk"))?;
     let node_names = tree

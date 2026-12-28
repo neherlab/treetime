@@ -14,7 +14,6 @@ mod tests {
   use std::fs;
   use std::path::{Path, PathBuf};
   use tempfile::tempdir;
-  use treetime::cancel::NoopCancel;
   use treetime::progress::NoopProgress;
   use treetime_utils::assert_error;
 
@@ -111,7 +110,7 @@ mod tests {
       },
       ..raw(None, &[], &[], &[])
     })?;
-    run_ancestral_reconstruction(&args, &NoopCancel, &NoopProgress, &RecordingLog::default())?;
+    run_ancestral_reconstruction(&args, &NoopProgress, &RecordingLog::default())?;
 
     for (index, segment) in SEGMENTS.iter().enumerate() {
       let separate = run_separate(dir.path(), segment)?;
@@ -149,7 +148,7 @@ mod tests {
       },
       ..raw(None, &[], &[], &[])
     })?;
-    run_ancestral_reconstruction(&args, &NoopCancel, &NoopProgress, &RecordingLog::default())?;
+    run_ancestral_reconstruction(&args, &NoopProgress, &RecordingLog::default())?;
     fs::read_to_string(&path).wrap_err("When reading the separate segment run")
   }
 }

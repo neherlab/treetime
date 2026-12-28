@@ -4,7 +4,6 @@ mod tests {
   mod local;
 
   use crate::branch_lengths::branch_lengths_or_zero;
-  use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::gtr::gtr::GTR;
   use crate::optimize::likelihood::evaluate_partitions_log_lh_only;
@@ -138,7 +137,7 @@ mod tests {
       if !prunable(&tree.graph, edge)? {
         continue;
       }
-      let summary = walker.scores(edge, params, &NoopCancel)?;
+      let summary = walker.scores(edge, params)?;
       let trace = regraft_scores(&parts, &tree.graph, &lengths, edge, params)?;
       assert_eq!(summary.places, trace.regrafts.len());
       assert_eq!(summary.start.to_bits(), trace.regrafts[0].log_lh.to_bits());
@@ -167,7 +166,7 @@ mod tests {
       optimize: 3,
       slack: Some(2),
     };
-    let proposed = propose_moves(&parts, &tree.graph, &lengths, params, &NoopCancel)?;
+    let proposed = propose_moves(&parts, &tree.graph, &lengths, params)?;
     assert!(!proposed.moves.is_empty());
     for chosen in proposed.moves {
       let scores = regraft_scores(&parts, &tree.graph, &lengths, chosen.pruned, params)?;
@@ -183,7 +182,6 @@ mod tests {
           min_gain: threshold,
           ..params
         },
-        &NoopCancel,
       )?;
       assert!(rejected.moves.iter().all(|other| other.pruned != chosen.pruned));
     }
@@ -314,7 +312,7 @@ mod tests {
           places.extend(scores.regrafts.iter().map(|r| (edge, r.edge, r.radius)));
         }
       }
-      let proposed = propose_moves(&parts, &tree.graph, &lengths, params, &NoopCancel)?;
+      let proposed = propose_moves(&parts, &tree.graph, &lengths, params)?;
       let chosen = non_overlapping(&tree.graph, proposed.moves)?;
       Ok((
         places,
@@ -550,7 +548,7 @@ mod tests {
         }
         let updated = local
           .into_iter()
-          .map(|part| part.reconcile_node_states(&graph).marginal_update(&graph, &moved, &NoopCancel))
+          .map(|part| part.reconcile_node_states(&graph).marginal_update(&graph, &moved))
           .collect::<Result<Vec<_>, Report>>()?;
         let actual: f64 = updated.iter().map(|(_, lh)| lh.value()).sum();
 
@@ -927,7 +925,7 @@ mod tests {
         .into_iter()
         .map(|mut part| {
           part.partition.total_length = total_length;
-          part.marginal_update(&tree.graph, &lengths, &NoopCancel)
+          part.marginal_update(&tree.graph, &lengths)
         })
         .collect::<Result<Vec<_>, Report>>()?;
       let total = updated.iter().map(|(_, log_lh)| log_lh.value()).sum();

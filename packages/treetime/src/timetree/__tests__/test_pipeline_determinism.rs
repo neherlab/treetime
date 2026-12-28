@@ -15,7 +15,6 @@ mod tests {
   }
 
   mod helpers {
-    use crate::cancel::NoopCancel;
     use crate::progress::NoopProgress;
     use crate::test_utils::{timetree_cell, timetree_cell_params};
     use crate::timetree::coalescent_timescale::CoalescentMode;
@@ -34,7 +33,7 @@ mod tests {
       let output = ThreadPoolBuilder::new()
         .num_threads(threads)
         .build()?
-        .install(|| pipeline::run(&params, input, None, None, &NoopCancel, &NoopProgress, &NoopProgress))?;
+        .install(|| pipeline::run(&params, input, None, None, &NoopProgress, &NoopProgress))?;
       Ok(format!(
         "{:#?}",
         (

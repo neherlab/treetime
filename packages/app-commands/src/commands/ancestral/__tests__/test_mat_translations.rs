@@ -15,7 +15,6 @@ mod tests {
   use std::collections::BTreeMap;
   use std::fs;
   use tempfile::tempdir;
-  use treetime::cancel::NoopCancel;
   use treetime::progress::{LogLevel, NoopProgress};
   use treetime_io::usher_mat::UsherTree;
   use treetime_utils::io::json::json_read_file;
@@ -64,7 +63,7 @@ output_node_data: Some(node_data_path.clone()),
 })?;
     let log = RecordingLog::default();
 
-    run_ancestral_reconstruction(&args, &NoopCancel, &NoopProgress, &log)?;
+    run_ancestral_reconstruction(&args, &NoopProgress, &log)?;
 
     let node_data: AugurNodeDataJsonAncestral = json_read_file(&node_data_path)?;
     assert_eq!(Some(btreemap! { o!("S") => vec_of_owned!["K2R"] }), node_data.nodes["A"].aa_muts);

@@ -19,7 +19,6 @@ use itertools::Itertools;
 use std::io::Write;
 use treetime::ancestral;
 use treetime::branch_lengths::branch_lengths_or_zero;
-use treetime::cancel::Cancel;
 use treetime::homoplasy;
 use treetime::homoplasy::pipeline::{HomoplasyInput, HomoplasyParams};
 use treetime::partition::marginal::sample::SampleMode;
@@ -34,7 +33,6 @@ use treetime_utils::{make_internal_error, make_internal_report};
 
 pub fn run_homoplasy(
   args: &TreetimeHomoplasyArgs,
-  cancel: &dyn Cancel,
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<HomoplasyResult, Report> {
@@ -67,7 +65,6 @@ pub fn run_homoplasy(
     },
     &args.sequences,
     &args.model,
-    cancel,
     stages,
     log,
   )?;
@@ -101,7 +98,7 @@ pub fn run_homoplasy(
     .resolve(&input.graph, &names, None, args.newick_dialect)?;
 
   let params = homoplasy_ancestral_params(args, seed);
-  let output = ancestral::pipeline::run(&params, input, None, cancel, stages, log).map_err(|err| err.into_report())?;
+  let output = ancestral::pipeline::run(&params, input, None, stages, log).map_err(|err| err.into_report())?;
   let mut graph = output.graph;
   let result = output.alignments.into_iter().exactly_one().map_err(|error| {
     make_internal_report!("Homoplasy reconstruction is expected to return one alignment result: {error}")
@@ -115,7 +112,6 @@ pub fn run_homoplasy(
   let bridged_mutations =
     UnknownMutationFilter::hiding_unknown(alphabet.unknown()).reported_edge_mutations(&graph, raw_mutations.clone())?;
 
-  cancel.check()?;
   stages.report("Counting recurrent mutations", 0.8, "");
   let statistics = homoplasy::pipeline::run(
     &HomoplasyParams {

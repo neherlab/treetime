@@ -1,5 +1,4 @@
 use crate::branch_lengths::branch_lengths_or_zero;
-use crate::cancel::Cancel;
 use crate::optimize::params::RegraftSettings;
 use crate::partition::assembly::AlignmentGroup;
 use crate::partition::marginal::reconstruction::SparseReconstruction;
@@ -37,11 +36,10 @@ pub(crate) fn regraft_round_in_partitions(
   branch_lengths: &mut EdgeMap<Option<f64>>,
   names: &mut NodeNames,
   memory: &mut RegraftMemory,
-  cancel: &dyn Cancel,
 ) -> Result<RegraftRound, Report> {
   let mut lengths = branch_lengths_or_zero(branch_lengths);
   let full = memory.touched.is_none();
-  let proposed = propose_moves_where(sparse, graph, &lengths, settings, cancel, |edge| memory.due(edge))?;
+  let proposed = propose_moves_where(sparse, graph, &lengths, settings, |edge| memory.due(edge))?;
   let candidates = proposed
     .moves
     .iter()

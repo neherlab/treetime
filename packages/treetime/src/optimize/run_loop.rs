@@ -1,6 +1,5 @@
 use crate::branch_lengths::branch_lengths_or_zero;
 use crate::branch_lengths::invalid_branch_length_descriptions;
-use crate::cancel::Cancel;
 use crate::optimize::dispatch::{guess_initial_branch_lengths, move_timeless_lengths, optimize_edge_lengths};
 use crate::optimize::gather::{EdgeGroup, InitialGuessEvidence, series_groups};
 use crate::optimize::indel::{EdgeIndels, IndelPolicy};
@@ -37,7 +36,6 @@ pub(crate) fn run_optimize_loop(
   settings: &OptimizeLoopSettings,
   branch_lengths: EdgeMap<Option<f64>>,
   names: NodeNames,
-  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<OptimizeLoopResult, Report> {
   let OptimizeLoopSettings {
@@ -52,7 +50,6 @@ pub(crate) fn run_optimize_loop(
   move_timeless_lengths(graph, &partitions, &indels, &mut branch_lengths)?;
   let regrafting = topology_ops.regraft.is_some();
   let mut state = LoopState {
-    cancel,
     indels,
     phase: if regrafting {
       OptimizePhase::Regraft
@@ -111,7 +108,7 @@ fn regraft_phase(
   graph: &mut Graph,
   partitions: PartitionSet,
   settings: &OptimizeLoopSettings,
-  state: &mut LoopState<'_>,
+  state: &mut LoopState,
   log: &dyn LogSink,
 ) -> Result<PartitionSet, Report> {
   let OptimizeLoopSettings {
@@ -156,18 +153,15 @@ fn final_phase(
   partitions: PartitionSet,
   settings: &OptimizeLoopSettings,
   topology_ops: TopologyOps,
-  state: &mut LoopState<'_>,
+  state: &mut LoopState,
   log: &dyn LogSink,
 ) -> Result<(PartitionSet, Option<(usize, ConvergenceReason)>), Report> {
   let OptimizeLoopSettings { max_iter, dp, .. } = *settings;
   let (mut partitions, stopped_at, topology_changed) = iterate(graph, partitions, settings, topology_ops, state, log)?;
-  state.cancel.check()?;
   if stopped_at.is_none() && max_iter > 0 {
     if topology_changed {
       (partitions, _) = evaluate(graph, partitions, state)?;
-      state.cancel.check()?;
       (partitions, _) = optimize_iteration(graph, partitions, max_iter, settings, TopologyOps::NONE, state, log)?;
-      state.cancel.check()?;
     }
     (partitions, _) = evaluate(graph, partitions, state)?;
   }
@@ -180,18 +174,16 @@ fn iterate(
   mut partitions: PartitionSet,
   settings: &OptimizeLoopSettings,
   topology_ops: TopologyOps,
-  state: &mut LoopState<'_>,
+  state: &mut LoopState,
   log: &dyn LogSink,
 ) -> Result<(PartitionSet, Option<(usize, ConvergenceReason)>, bool), Report> {
   let mut topology_changed = false;
   for i in 0..settings.max_iter {
-    state.cancel.check()?;
     let stop;
     (partitions, stop) = evaluate(graph, partitions, state)?;
     if let Some(reason) = stop {
       return Ok((partitions, Some((i, reason)), topology_changed));
     }
-    state.cancel.check()?;
     (partitions, topology_changed) = optimize_iteration(graph, partitions, i, settings, topology_ops, state, log)?;
   }
   Ok((partitions, None, topology_changed))
@@ -236,7 +228,7 @@ fn log_stop(log: &dyn LogSink, stopped_at: Option<(usize, ConvergenceReason)>, m
 fn evaluate(
   graph: &Graph,
   partitions: PartitionSet,
-  state: &mut LoopState<'_>,
+  state: &mut LoopState,
 ) -> Result<(PartitionSet, Option<ConvergenceReason>), Report> {
   let iteration = compute_iteration(graph, partitions, state)?;
   let lh = iteration.likelihood.log_lh;
@@ -255,7 +247,7 @@ fn optimize_iteration(
   iteration: usize,
   settings: &OptimizeLoopSettings,
   topology_ops: TopologyOps,
-  state: &mut LoopState<'_>,
+  state: &mut LoopState,
   log: &dyn LogSink,
 ) -> Result<(PartitionSet, bool), Report> {
   let (mut partitions, regrafted) = regraft_in_loop(graph, partitions, topology_ops, state, log)?;
@@ -270,15 +262,13 @@ fn optimize_iteration(
       &indels,
       settings.opt_method,
       &mut state.branch_lengths,
-      state.cancel,
     )?
   } else {
     let mut unconverged = UnconvergedEdges::default();
     let all: BTreeSet<GraphEdgeKey> = graph.get_edges().map(|edge| edge.key()).collect();
     for (index, group) in groups.iter().enumerate() {
       if index > 0 {
-        (partitions, _) =
-          partitions.marginal_update(graph, &branch_lengths_or_zero(&state.branch_lengths), state.cancel)?;
+        (partitions, _) = partitions.marginal_update(graph, &branch_lengths_or_zero(&state.branch_lengths))?;
       }
       let view = EdgeGroup {
         partitions: &partitions,
@@ -291,7 +281,6 @@ fn optimize_iteration(
         &indels,
         settings.opt_method,
         &mut state.branch_lengths,
-        state.cancel,
       )?);
     }
     unconverged
@@ -331,7 +320,6 @@ fn optimize_iteration(
     settings.partition_rates,
     &mut state.branch_lengths,
     Some(&mut state.indels),
-    state.cancel,
     log,
   )?;
   Ok((partitions, regrafted || cleanup.topology_changed))
@@ -341,7 +329,7 @@ fn regraft_in_loop(
   graph: &mut Graph,
   mut partitions: PartitionSet,
   topology_ops: TopologyOps,
-  state: &mut LoopState<'_>,
+  state: &mut LoopState,
   log: &dyn LogSink,
 ) -> Result<(PartitionSet, bool), Report> {
   let Some(settings) = topology_ops.regraft else {
@@ -355,7 +343,6 @@ fn regraft_in_loop(
       &mut state.branch_lengths,
       &mut state.names,
       &mut state.regraft_memory,
-      state.cancel,
     )?;
     if round.moves > 0 || round.full {
       break round;
@@ -379,7 +366,7 @@ fn regraft_in_loop(
   let log_lh_seq;
   (partitions, log_lh_seq) = partitions
     .reconcile_node_states(graph)
-    .marginal_update(graph, &lengths, state.cancel)?;
+    .marginal_update(graph, &lengths)?;
   let before = state.trace.last().map_or(log_lh_seq, |row| row.log_lh_seq);
   progress_info!(
     log,
@@ -403,15 +390,10 @@ fn log_iteration_likelihood(iteration_number: usize, likelihood: &OptimizeTraceR
   );
 }
 
-fn compute_iteration(
-  graph: &Graph,
-  partitions: PartitionSet,
-  state: &LoopState<'_>,
-) -> Result<OptimizeIteration, Report> {
+fn compute_iteration(graph: &Graph, partitions: PartitionSet, state: &LoopState) -> Result<OptimizeIteration, Report> {
   let branch_lengths = &state.branch_lengths;
   let indels = state.objective_indels();
-  let (partitions, log_lh_seq) =
-    partitions.marginal_update(graph, &branch_lengths_or_zero(branch_lengths), state.cancel)?;
+  let (partitions, log_lh_seq) = partitions.marginal_update(graph, &branch_lengths_or_zero(branch_lengths))?;
   let log_lh_indel = indels
     .recount(graph, &partitions)?
     .total_log_lh(graph, branch_lengths)?;
@@ -432,8 +414,7 @@ fn compute_iteration(
   })
 }
 
-struct LoopState<'a> {
-  cancel: &'a dyn Cancel,
+struct LoopState {
   branch_lengths: EdgeMap<Option<f64>>,
   names: NodeNames,
   convergence: ConvergenceSummary,
@@ -445,7 +426,7 @@ struct LoopState<'a> {
   regraft_memory: RegraftMemory,
 }
 
-impl LoopState<'_> {
+impl LoopState {
   fn objective_indels(&self) -> &EdgeIndels {
     match self.phase {
       OptimizePhase::Regraft => &EdgeIndels::Excluded,
@@ -455,13 +436,9 @@ impl LoopState<'_> {
 
   fn restore_best(&mut self, graph: &Graph, partitions: PartitionSet, dp: f64) -> Result<PartitionSet, Report> {
     match mem::replace(&mut self.history, TopologyHistory::new(dp)).into_best() {
-      Some(best) if best.iteration() + 1 != self.trace.len() => best.restore(
-        graph,
-        partitions,
-        &mut self.branch_lengths,
-        &mut self.indels,
-        self.cancel,
-      ),
+      Some(best) if best.iteration() + 1 != self.trace.len() => {
+        best.restore(graph, partitions, &mut self.branch_lengths, &mut self.indels)
+      },
       _ => Ok(partitions),
     }
   }

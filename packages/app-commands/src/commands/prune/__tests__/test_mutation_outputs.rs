@@ -14,7 +14,6 @@ mod tests {
   use std::collections::{BTreeMap, BTreeSet};
   use std::path::{Path, PathBuf};
   use tempfile::TempDir;
-  use treetime::cancel::NoopCancel;
   use treetime::progress::NoopProgress;
   use treetime_io::auspice_types::{AuspiceTree, AuspiceTreeNode};
   use treetime_io::usher_mat::UsherTree;
@@ -119,7 +118,7 @@ mod tests {
         },
         ..TreetimePruneArgsRaw::default()
       })?;
-      run_prune(&args, &NoopCancel, &NoopProgress, &NoopProgress)
+      run_prune(&args, &NoopProgress, &NoopProgress)
     }
 
     pub(super) fn shift_position(mutation: &str, offset: usize) -> Result<String, Report> {
@@ -161,7 +160,7 @@ mod tests {
         },
         ..TreetimePruneArgsRaw::default()
       })?;
-      run_prune(&args, &NoopCancel, &NoopProgress, &NoopProgress)?;
+      run_prune(&args, &NoopProgress, &NoopProgress)?;
       Ok(())
     }
 

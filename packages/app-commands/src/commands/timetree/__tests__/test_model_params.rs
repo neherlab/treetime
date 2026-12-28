@@ -8,7 +8,6 @@ mod tests {
   use clap::Parser;
   use eyre::Report;
   use tempfile::tempdir;
-  use treetime::cancel::NoopCancel;
   use treetime::progress::NoopProgress;
   use treetime_utils::io::json::json_read_file;
 
@@ -36,7 +35,7 @@ mod tests {
     argv.push(&output);
     let args = TreetimeTimetreeArgs::try_from(TreetimeTimetreeArgsRaw::try_parse_from(argv)?)?;
 
-    run_timetree_estimation(&args, &NoopCancel, &NoopProgress, &NoopProgress)?;
+    run_timetree_estimation(&args, &NoopProgress, &NoopProgress)?;
 
     let written: WrittenModels = json_read_file(&model_file)?;
     let [model] = written.models.as_slice() else {

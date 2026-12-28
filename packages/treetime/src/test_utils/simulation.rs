@@ -526,7 +526,6 @@ fn zero_spread_p_value(side: BoundSide, mean: f64, bound: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
-  use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::GtrModel;
   use crate::progress::NoopProgress;
   use crate::test_utils::{
@@ -673,7 +672,6 @@ mod tests {
       case.timetree_cell_input(TIMETREE_CELL_LENGTH)?,
       None,
       None,
-      &NoopCancel,
       &NoopProgress,
       &NoopProgress,
     )?;

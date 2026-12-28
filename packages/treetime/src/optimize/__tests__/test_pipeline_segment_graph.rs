@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
   use crate::branch_lengths::branch_lengths_or_zero;
-  use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{GtrModel, JC69Params};
   use crate::optimize::indel::IndelPolicy;
   use crate::optimize::params::{BranchOptMethod, InitialGuessMode, OptimizeLoopSettings, TopologyOps};
@@ -177,7 +176,7 @@ mod tests {
       branch_lengths,
       scopes: as_segments.then(|| Arc::new(scopes)),
     };
-    let output = run(&params, input, &NoopCancel, &NoopProgress, &NoopProgress).map_err(|error| error.into_report())?;
+    let output = run(&params, input, &NoopProgress, &NoopProgress).map_err(|error| error.into_report())?;
     let lengths = branch_lengths_or_zero(&output.branch_lengths);
     output
       .graph

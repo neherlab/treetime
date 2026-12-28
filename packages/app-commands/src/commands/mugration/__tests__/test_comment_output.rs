@@ -9,7 +9,6 @@ mod tests {
   use maplit::btreemap;
   use pretty_assertions::assert_eq;
   use tempfile::TempDir;
-  use treetime::cancel::NoopCancel;
   use treetime::gtr::infer_gtr::common::DEFAULT_PSEUDO_COUNT;
   use treetime::mugration::pipeline::{self, MugrationInput, MugrationParams};
   use treetime::mugration::trait_pairing::{TraitPairing, pair_trait_rows};
@@ -50,7 +49,7 @@ mod tests {
       weights: None,
       branch_lengths: branch_lengths.clone(),
     };
-    let output = pipeline::run(&params, input, &names, &NoopCancel, &NoopProgress).map_err(|err| err.into_report())?;
+    let output = pipeline::run(&params, input, &names, &NoopProgress).map_err(|err| err.into_report())?;
     let annotated = AnnotatedGraph {
       graph: &output.graph,
       names: &names,

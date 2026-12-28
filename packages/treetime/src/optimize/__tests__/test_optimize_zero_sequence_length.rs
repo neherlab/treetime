@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
   use crate::alphabet::alphabet::{Alphabet, AlphabetName};
-  use crate::cancel::NoopCancel;
   use crate::optimize::dispatch::{guess_initial_branch_lengths, optimize_edge_lengths};
   use crate::optimize::gather::InitialGuessEvidence;
   use crate::optimize::indel::EdgeIndels;
@@ -26,7 +25,6 @@ mod tests {
       &EdgeIndels::Excluded,
       BranchOptMethod::Newton,
       &mut branch_lengths,
-      &NoopCancel,
     );
     assert_error!(
       result,

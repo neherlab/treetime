@@ -1,4 +1,3 @@
-use crate::cancel::Cancel;
 use crate::clock::clock_model::ClockModel;
 use crate::clock::date_constraints::load_date_constraints;
 use crate::error::OperationError;
@@ -36,7 +35,6 @@ use treetime_utils::make_report;
 pub fn run_segment_timetree(
   params: &SegmentTimetreeParams,
   input: SegmentTimetreeInput,
-  cancel: &dyn Cancel,
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<SegmentTimetreeOutput, OperationError> {
@@ -70,14 +68,13 @@ pub fn run_segment_timetree(
     model_names,
     indel_rates,
     ..
-  } = optimize_graph(&segment_optimize_params(params), optimize_input, cancel, stages, log)?;
+  } = optimize_graph(&segment_optimize_params(params), optimize_input, stages, log)?;
   let model_update = ModelUpdate {
     share_groups,
     model_names: model_names.clone(),
     rates: params.partition_rates,
   };
 
-  cancel.check().map_err(OperationError::classify)?;
   stages.report("Time inference", 0.6, "");
   let leaf_bad_branches = bad_leaves(&graph, &date_constraints, &BTreeSet::new());
   if leaf_bad_branches.values().all(|&bad| bad) {
@@ -122,7 +119,6 @@ pub fn run_segment_timetree(
       break inference;
     }
     round += 1;
-    cancel.check().map_err(OperationError::classify)?;
     progress_info!(
       log,
       "## Refinement round {round}: marginal reconstruction at the clock branch lengths"
@@ -138,7 +134,7 @@ pub fn run_segment_timetree(
     );
     let round_lengths = timetree_branch_lengths(&graph, &branch_lengths, &clock_lengths);
     let BranchModel::Marginal(partitions) = branch_model
-      .marginal_update(&graph, &round_lengths, cancel)
+      .marginal_update(&graph, &round_lengths)
       .map_err(OperationError::classify)?
     else {
       return Err(OperationError::classify(make_report!(
@@ -147,7 +143,7 @@ pub fn run_segment_timetree(
     };
     progress_info!(log, "Updating the substitution models on the clock branch lengths");
     branch_model = BranchModel::Marginal(
-      update_partition_models(partitions, &graph, &round_lengths, &model_update, cancel, log)
+      update_partition_models(partitions, &graph, &round_lengths, &model_update, log)
         .map_err(OperationError::classify)?,
     );
   };
@@ -165,7 +161,6 @@ pub fn run_segment_timetree(
     .marginal_update(
       &graph,
       &timetree_branch_lengths(&graph, &branch_lengths, &clock_lengths),
-      cancel,
     )
     .map_err(OperationError::classify)?
   else {

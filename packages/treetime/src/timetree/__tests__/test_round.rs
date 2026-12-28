@@ -493,7 +493,6 @@ mod tests {
       load_date_constraints, marginal_timetree_params, nwk_read, nwk_write_str, one_mutation, ranged_partition_set,
       refinement_round, run_timetree, sequence_source, unit_gammas,
     };
-    use crate::cancel::NoopCancel;
     use crate::optimize::indel::IndelPolicy;
     use pretty_assertions::assert_eq;
     use treetime_graph::key_map::EdgeMap;
@@ -648,7 +647,7 @@ mod tests {
         &["1-60", "61-1000"],
         &lengths,
       )?
-      .marginal_update(&state.graph, &lengths, &NoopCancel)?
+      .marginal_update(&state.graph, &lengths)?
       .0;
       Ok(RoundState {
         branch_model: BranchModel::Marginal(partitions),
@@ -715,7 +714,7 @@ mod tests {
         edges: MarginalEdges::default(),
         layout: None,
       }])
-      .marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
+      .marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
       let sequence_length = partition.total_length();
       let branch_model = match mode {
         BranchLengthMode::Marginal => BranchModel::Marginal(partition),
@@ -858,7 +857,6 @@ mod tests {
         prior,
         state,
         &mut get_random_number_generator(ROUND_TEST_SEED),
-        &NoopCancel,
         &NoopProgress,
       )
     }

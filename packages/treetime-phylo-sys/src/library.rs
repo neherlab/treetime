@@ -50,7 +50,6 @@ pub struct Built {
 pub trait Callbacks: Sync {
   fn log(&self, level: LogLevel, line: &str);
   fn progress(&self, fraction: f64);
-  fn is_cancelled(&self) -> bool;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -81,7 +80,6 @@ fn error_text(library: Library, kind: BuildErrorKind, message: &str) -> String {
     BuildErrorKind::Unavailable => format!("{name} is not linked into this build of TreeTime"),
     BuildErrorKind::InvalidInput => format!("{name} rejected the alignment"),
     BuildErrorKind::InvalidParameters => format!("{name} rejected the parameters"),
-    BuildErrorKind::Cancelled => format!("{name} stopped because the tree build was cancelled"),
     BuildErrorKind::OutOfMemory => format!("{name} ran out of memory"),
     BuildErrorKind::Internal => format!("{name} failed"),
   };
@@ -97,7 +95,6 @@ pub enum BuildErrorKind {
   Unavailable,
   InvalidInput,
   InvalidParameters,
-  Cancelled,
   OutOfMemory,
   Internal,
 }

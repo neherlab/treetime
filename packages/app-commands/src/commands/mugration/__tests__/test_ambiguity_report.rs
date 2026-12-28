@@ -34,7 +34,6 @@ mod tests {
     use eyre::{Report, WrapErr};
     use std::fs;
     use tempfile::tempdir;
-    use treetime::cancel::NoopCancel;
     use treetime::partition::marginal::posterior_states::AmbiguityThreshold;
     use treetime::progress::NoopProgress;
     use treetime_utils::io::json::json_read_file;
@@ -72,7 +71,7 @@ mod tests {
         ..TreetimeMugrationArgsRaw::default()
       })?;
 
-      run_mugration(&args, &NoopCancel, &NoopProgress, &NoopProgress)?;
+      run_mugration(&args, &NoopProgress, &NoopProgress)?;
 
       let node_data: AugurNodeDataJsonTraits = json_read_file(&node_data)?;
       let root_ambiguous = node_data.nodes["root"]

@@ -72,7 +72,6 @@ mod tests {
   }
 
   mod helpers {
-    use crate::cancel::NoopCancel;
     use crate::clock::prune_tips::PruneTips;
     use crate::error::OperationError;
     use crate::gtr::get_gtr::{GtrModel, JC69Params};
@@ -151,7 +150,7 @@ mod tests {
         names: tree.names,
         branch_lengths: tree.branch_lengths,
       };
-      pipeline::run(&params, input, None, None, &NoopCancel, &NoopProgress, &NoopProgress)
+      pipeline::run(&params, input, None, None, &NoopProgress, &NoopProgress)
     }
 
     pub(super) fn find_tips(tree: &NwkParse, tips: &[&str]) -> Vec<GraphNodeKey> {

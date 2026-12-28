@@ -32,7 +32,6 @@ use treetime::alphabet::alphabet::{Alphabet, AlphabetName};
 use treetime::ancestral::aa::{AaNodeData, AaParams, CdsInput, reconstruct_aa};
 use treetime::ancestral::attach::sanitize_to_alphabet;
 use treetime::ancestral::pipeline;
-use treetime::cancel::Cancel;
 use treetime::partition::marginal::posterior_states::AmbiguityThreshold;
 use treetime::partition::marginal::sample::SampleMode;
 use treetime::partition::split::SequenceInput;
@@ -52,7 +51,6 @@ use util_augur_node_data_json::AugurNodeDataJsonAnnotationEntry;
 
 pub fn run_ancestral_reconstruction(
   args: &TreetimeAncestralArgs,
-  cancel: &dyn Cancel,
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<(), Report> {
@@ -97,7 +95,6 @@ pub fn run_ancestral_reconstruction(
     },
     &sequence_inputs,
     &args.model,
-    cancel,
     stages,
     log,
   )?;
@@ -132,7 +129,7 @@ pub fn run_ancestral_reconstruction(
   let seq_stream = seq_sink
     .writes_sequences()
     .then(|| SeqStream::new(&mut seq_sink, &names));
-  let output = pipeline::run(&params, input, seq_stream, cancel, stages, log).map_err(|err| err.into_report())?;
+  let output = pipeline::run(&params, input, seq_stream, stages, log).map_err(|err| err.into_report())?;
   let mut graph = output.graph;
   let models = partition_models(
     &output.partitions,
@@ -161,7 +158,7 @@ pub fn run_ancestral_reconstruction(
   };
   let aa_ambiguity = ambiguity.threshold_for(OutputSelection::Translations);
   let aa_result = aa_plan
-    .map(|plan| run_aa_reconstructions(args, plan, &aa_inputs, aa_ambiguity, cancel, stages, log))
+    .map(|plan| run_aa_reconstructions(args, plan, &aa_inputs, aa_ambiguity, stages, log))
     .transpose()?;
 
   topology_order.apply(&mut graph, &names, &branch_lengths)?;
@@ -352,7 +349,6 @@ fn run_aa_reconstructions(
   plan: AaPlan<'_>,
   inputs: &AaRunInputs<'_>,
   ambiguity: Option<AmbiguityThreshold>,
-  cancel: &dyn Cancel,
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<(AaNodeData, BTreeMap<String, AugurNodeDataJsonAnnotationEntry>), Report> {
@@ -369,7 +365,6 @@ fn run_aa_reconstructions(
 
   let aa_root_sequences = read_aa_root_sequences(ancestral_args.aa_root_sequence.as_deref(), &cdses, &recon_alphabet)?;
 
-  cancel.check()?;
   stages.report("AA ancestral reconstruction", 0.75, "");
 
   let params = AaParams {
@@ -416,7 +411,6 @@ fn run_aa_reconstructions(
     &params,
     cds_inputs,
     seq_sink.as_mut().map(|sink| SeqStream::new(sink, inputs.names)),
-    cancel,
     log,
   )?;
   if let Some(sink) = seq_sink {

@@ -68,7 +68,6 @@ mod tests {
 
   mod helpers {
     use crate::alphabet::alphabet::Alphabet;
-    use crate::cancel::NoopCancel;
     use crate::gtr::get_gtr::GtrModel;
     use crate::optimize::indel::IndelPolicy;
     use crate::optimize::params::{BranchOptMethod, InitialGuessMode, OptimizeLoopSettings, TopologyOps};
@@ -162,7 +161,7 @@ mod tests {
         branch_lengths: parse.branch_lengths,
         scopes: None,
       };
-      Ok(run(&params, input, &NoopCancel, &NoopProgress, &NoopProgress)?)
+      Ok(run(&params, input, &NoopProgress, &NoopProgress)?)
     }
 
     pub(super) fn block_rates(output: &OptimizeOutput) -> Vec<(usize, f64)> {

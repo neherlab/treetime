@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-  use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{GtrModel, GtrModelName, JC69Params};
   use crate::gtr::gtr::Mu;
   use crate::gtr::infer_gtr::common::{GtrSharing, InferGtrOptions, InferGtrResult, infer_gtr_group};
@@ -44,7 +43,6 @@ mod tests {
       &cherry.graph,
       &cherry.lengths,
       &update,
-      &NoopCancel,
       &NoopProgress,
     )?;
 
@@ -89,7 +87,6 @@ mod tests {
       &fixture.graph,
       &fixture.lengths,
       &update,
-      &NoopCancel,
       &NoopProgress,
     )?;
 
@@ -122,7 +119,6 @@ mod tests {
       &fixture.graph,
       &fixture.lengths,
       &update,
-      &NoopCancel,
       &NoopProgress,
     )?;
 
@@ -134,16 +130,13 @@ mod tests {
   fn test_update_partition_models_rate_step_fits_each_rate_by_maximum_likelihood() -> Result<(), Report> {
     let (differences, sites) = ([10, 50], [100, 200]);
     let cherry = cherry(&differences, &sites, &GtrModel::JC69(JC69Params::default()))?;
-    let (partitions, _) = cherry
-      .partitions
-      .marginal_update(&cherry.graph, &cherry.lengths, &NoopCancel)?;
+    let (partitions, _) = cherry.partitions.marginal_update(&cherry.graph, &cherry.lengths)?;
 
     let stepped = step_partition_rates(
       &cherry.graph,
       partitions,
       PartitionRates::Estimate,
       &cherry.lengths,
-      &NoopCancel,
       &NoopProgress,
     )?;
 
@@ -167,7 +160,6 @@ mod tests {
       &cherry.graph,
       &cherry.lengths,
       &update,
-      &NoopCancel,
       &NoopProgress,
     )?;
 
@@ -186,7 +178,6 @@ mod tests {
   mod helpers {
     use crate::alphabet::alphabet::Alphabet;
     use crate::branch_lengths::branch_lengths_or_zero;
-    use crate::cancel::NoopCancel;
     use crate::gtr::get_gtr::{GtrModel, JC69Params};
     use crate::partition::create::Representation;
     use crate::partition::set::PartitionSet;
@@ -259,7 +250,7 @@ mod tests {
         leaf_seq_inputs(&parsed.graph, &parsed.names, records),
       )?;
       let partitions = ranged_partition_set(Representation::Dense, model, &parsed.graph, source, &["1-32"], &lengths)?
-        .marginal_update(&parsed.graph, &lengths, &NoopCancel)?
+        .marginal_update(&parsed.graph, &lengths)?
         .0;
       Ok(Cherry {
         graph: parsed.graph,

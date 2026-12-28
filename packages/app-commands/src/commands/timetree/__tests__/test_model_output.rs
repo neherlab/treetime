@@ -8,7 +8,6 @@ mod tests {
   use itertools::Itertools;
   use tempfile::tempdir;
   use treetime::alphabet::alphabet::Alphabet;
-  use treetime::cancel::NoopCancel;
   use treetime::gtr::get_gtr::{BranchLengthUnit, ModelOutput};
   use treetime::gtr::model_document::read_model_document;
   use treetime::progress::NoopProgress;
@@ -36,7 +35,7 @@ mod tests {
     ];
     let args = TreetimeTimetreeArgs::try_from(TreetimeTimetreeArgsRaw::try_parse_from(argv)?)?;
 
-    run_timetree_estimation(&args, &NoopCancel, &NoopProgress, &NoopProgress)?;
+    run_timetree_estimation(&args, &NoopProgress, &NoopProgress)?;
 
     let document: ModelOutput = json_read_file(&model_file)?;
     let models = read_model_document(document, &Alphabet::default())?;

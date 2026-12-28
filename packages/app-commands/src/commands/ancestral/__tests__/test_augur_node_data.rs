@@ -301,7 +301,6 @@ mod tests {
     use tempfile::tempdir;
     use treetime::alphabet::alphabet::Alphabet;
     use treetime::ancestral::aa::{AaCdsNodeData, AaNodeData};
-    use treetime::cancel::NoopCancel;
     use treetime::progress::NoopProgress;
     use treetime::seq::mutation::{AlignedMutation, Mutation, MutationEvent, MutationTrack, PositionBase, Sub};
     use treetime_graph::key_map::{EdgeMap, NodeMap};
@@ -485,7 +484,7 @@ mod tests {
       })
       .unwrap();
 
-      run_ancestral_reconstruction(&args, &NoopCancel, &NoopProgress, &NoopProgress).unwrap();
+      run_ancestral_reconstruction(&args, &NoopProgress, &NoopProgress).unwrap();
       std::fs::read_to_string(node_data_path).unwrap()
     }
 
@@ -520,7 +519,7 @@ mod tests {
       })
       .unwrap();
 
-      run_ancestral_reconstruction(&args, &NoopCancel, &NoopProgress, &NoopProgress).unwrap();
+      run_ancestral_reconstruction(&args, &NoopProgress, &NoopProgress).unwrap();
       json_read_str(std::fs::read_to_string(node_data_path).unwrap()).unwrap()
     }
 
@@ -577,7 +576,7 @@ mod tests {
       })
       .unwrap();
 
-      run_ancestral_reconstruction(&args, &NoopCancel, &NoopProgress, &NoopProgress).unwrap();
+      run_ancestral_reconstruction(&args, &NoopProgress, &NoopProgress).unwrap();
       node_muts(&json_read_str(std::fs::read_to_string(node_data_path).unwrap()).unwrap())
     }
 
@@ -619,7 +618,7 @@ mod tests {
       })
       .unwrap();
 
-      run_ancestral_reconstruction(&args, &NoopCancel, &NoopProgress, &NoopProgress).unwrap();
+      run_ancestral_reconstruction(&args, &NoopProgress, &NoopProgress).unwrap();
       json_read_str(std::fs::read_to_string(node_data_path).unwrap()).unwrap()
     }
 
@@ -664,7 +663,7 @@ mod tests {
       })
       .unwrap();
 
-      run_ancestral_reconstruction(&args, &NoopCancel, &NoopProgress, &NoopProgress).unwrap();
+      run_ancestral_reconstruction(&args, &NoopProgress, &NoopProgress).unwrap();
       json_read_str(std::fs::read_to_string(node_data_path).unwrap()).unwrap()
     }
 

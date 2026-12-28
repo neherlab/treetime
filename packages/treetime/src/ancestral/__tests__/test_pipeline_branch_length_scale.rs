@@ -73,7 +73,6 @@ mod tests {
     use crate::alphabet::alphabet::Alphabet;
     use crate::ancestral::params::{AncestralParams, MethodAncestral};
     use crate::ancestral::pipeline::run;
-    use crate::cancel::NoopCancel;
     use crate::gtr::get_gtr::GtrModel;
     use crate::partition::marginal::sample::SampleMode;
     use crate::partition::split::SequenceInput;
@@ -134,7 +133,7 @@ mod tests {
         sample_from_profile: SampleMode::Argmax,
       };
       let log: &dyn LogSink = log;
-      run(&params, input, None, &NoopCancel, &NoopProgress, log).map_err(|err| err.into_report())?;
+      run(&params, input, None, &NoopProgress, log).map_err(|err| err.into_report())?;
       Ok(())
     }
   }

@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
   use crate::branch_lengths::branch_lengths_or_zero;
-  use crate::cancel::NoopCancel;
   use crate::optimize::topology::collapse::collapse_edge;
   use crate::optimize::topology::regraft::regraft_in_partitions;
   use crate::partition::history::History;
@@ -61,7 +60,7 @@ mod tests {
     let bases = Seq::try_from_str("AT")?;
     let expected = [Sub::new(bases[0], 1_usize, bases[1])?];
     assert_eq!(expected.as_slice(), merged.fitch_subs());
-    let (sparse, actual) = sparse.marginal_update(graph, &branch_lengths_or_zero(&lengths), &NoopCancel)?;
+    let (sparse, actual) = sparse.marginal_update(graph, &branch_lengths_or_zero(&lengths))?;
     let (expanded, grouped) = helpers::edge_pairs(graph, &sparse, 0)?;
     assert_eq!(expanded, grouped);
     let rebuilt = "((t9:0.01,t5:0.01)X:0.015,t8:0.02,t10:0.01,t11:0.01)R;";
@@ -184,7 +183,7 @@ mod tests {
     for edge in sparse.partition.obs_edges.values_mut() {
       edge.set_fitch_subs(vec![Sub::new(c, 0_usize, a)?]);
     }
-    let (updated, actual) = sparse.marginal_update(graph, &lengths, &NoopCancel)?;
+    let (updated, actual) = sparse.marginal_update(graph, &lengths)?;
     pretty_assert_abs_diff_eq!(expected, actual.value(), epsilon = 1e-10);
     let history = History::Marginal(&updated);
     for (&key, expected) in schedule.preorder().iter().zip(calls) {
@@ -277,7 +276,6 @@ mod tests {
 
   mod helpers {
     use crate::branch_lengths::branch_lengths_or_zero;
-    use crate::cancel::NoopCancel;
     use crate::partition::marginal::reconstruction::SparseReconstruction;
     use crate::partition::marginal::sparse::edge_profiles::visit_edge_profiles;
     use crate::partition::marginal::sparse::path_states::{PathStates, states_at};
@@ -308,7 +306,7 @@ mod tests {
       for (source, fitch) in [from_alignment, from_samples].into_iter().enumerate() {
         let (partition, node_states) = fitch.into_marginal_sparse(&tree.graph)?;
         let (sparse, _) = SparseReconstruction::seeded(partition, make_nonuniform_gtr()?, node_states)
-          .marginal_update(&tree.graph, &lengths, &NoopCancel)?;
+          .marginal_update(&tree.graph, &lengths)?;
         let (expanded, visited) = edge_pairs(&tree.graph, &sparse, source)?;
         expected.extend(expanded);
         actual.extend(visited);

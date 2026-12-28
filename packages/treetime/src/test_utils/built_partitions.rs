@@ -3,7 +3,6 @@ use crate::build::fitch_partition::fitch_partition;
 use crate::build::params::NativeParsimonyParams;
 use crate::build::pipeline::build_native_parsimony;
 use crate::build::samples::Samples;
-use crate::cancel::NoopCancel;
 use crate::partition::fitch::partition::PartitionFitch;
 use crate::partition::fitch::passes::create_fitch_partition;
 use crate::progress::NoopProgress;
@@ -60,15 +59,8 @@ pub(crate) struct BuiltPartitions {
 
 pub(crate) fn built_partitions(names: &[String], seqs: &[Seq]) -> Result<BuiltPartitions, Report> {
   let alphabet = Alphabet::default();
-  let samples = Samples::encode(izip!(names.iter().cloned(), seqs).map(Ok), &alphabet, &NoopCancel)?;
-  let native = build_native_parsimony(
-    samples,
-    &alphabet,
-    &NativeParsimonyParams::default(),
-    1,
-    &NoopCancel,
-    &NoopProgress,
-  )?;
+  let samples = Samples::encode(izip!(names.iter().cloned(), seqs).map(Ok), &alphabet)?;
+  let native = build_native_parsimony(samples, &alphabet, &NativeParsimonyParams::default(), 1, &NoopProgress)?;
   let tree = native.tree;
   let leaf_names = tree
     .graph
@@ -81,7 +73,7 @@ pub(crate) fn built_partitions(names: &[String], seqs: &[Seq]) -> Result<BuiltPa
       (leaf.key(), input)
     })
     .collect::<NodeMap<_>>();
-  let from_samples = fitch_partition(&native.samples, &tree.graph, &leaf_names, &NoopCancel)?;
+  let from_samples = fitch_partition(&native.samples, &tree.graph, &leaf_names)?;
   let inputs = tree
     .graph
     .get_leaves()
@@ -98,7 +90,7 @@ pub(crate) fn built_partitions(names: &[String], seqs: &[Seq]) -> Result<BuiltPa
       Ok((leaf.key(), input))
     })
     .collect::<Result<NodeMap<_>, Report>>()?;
-  let from_alignment = create_fitch_partition(&tree.graph, alphabet, inputs, &NoopCancel)?;
+  let from_alignment = create_fitch_partition(&tree.graph, alphabet, inputs)?;
   Ok(BuiltPartitions {
     tree,
     from_alignment,

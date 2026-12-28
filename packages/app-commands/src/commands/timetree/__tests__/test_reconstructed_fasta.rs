@@ -167,7 +167,6 @@ mod tests {
     use std::path::PathBuf;
     use tempfile::tempdir;
     use treetime::alphabet::alphabet::Alphabet;
-    use treetime::cancel::NoopCancel;
     use treetime::progress::NoopProgress;
     use treetime_io::fasta::{FastaRecord, fasta_read_file};
     use treetime_primitives::Seq;
@@ -210,7 +209,7 @@ mod tests {
       configure(&mut raw);
       let args = TreetimeTimetreeArgs::try_from(raw)?;
 
-      run_timetree_estimation(&args, &NoopCancel, &NoopProgress, &NoopProgress)?;
+      run_timetree_estimation(&args, &NoopProgress, &NoopProgress)?;
       fasta_read_file(fasta, &Alphabet::default())
     }
 

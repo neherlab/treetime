@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-  use crate::cancel::NoopCancel;
 
   use crate::optimize::__tests__::test_convergence::test_convergence_support::tests::{
     TREE_NEWICK, setup_reconstruction, simple_alignment,
@@ -91,7 +90,6 @@ mod tests {
       &indels,
       BranchOptMethod::Brent,
       &mut branch_lengths,
-      &NoopCancel,
     )?;
 
     let bl = first_edge_bl(&graph, &branch_lengths);

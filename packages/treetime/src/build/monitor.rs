@@ -1,6 +1,4 @@
-use crate::cancel::Cancel;
 use crate::progress::StageSink;
-use eyre::Report;
 use std::cell::Cell;
 use treetime_utils::cast::ToF64Exact;
 
@@ -12,18 +10,16 @@ pub(crate) const FINISH: Span = Span { start: 0.95, end: 1.0 };
 
 #[derive(Clone, Copy)]
 pub(crate) struct Monitor<'a> {
-  cancel: &'a dyn Cancel,
   stages: &'a dyn StageSink,
 }
 
 impl<'a> Monitor<'a> {
-  pub(crate) fn new(cancel: &'a dyn Cancel, stages: &'a dyn StageSink) -> Self {
-    Self { cancel, stages }
+  pub(crate) fn new(stages: &'a dyn StageSink) -> Self {
+    Self { stages }
   }
 
   pub(crate) fn phase(&self, stage: impl Into<String>, span: Span) -> Phase<'a> {
     Phase {
-      cancel: self.cancel,
       progress: Some(StageProgress {
         sink: self.stages,
         name: stage.into(),
@@ -35,23 +31,17 @@ impl<'a> Monitor<'a> {
 }
 
 pub(crate) struct Phase<'a> {
-  cancel: &'a dyn Cancel,
   progress: Option<StageProgress<'a>>,
 }
 
-impl<'a> Phase<'a> {
-  pub(crate) fn silent(cancel: &'a dyn Cancel) -> Self {
-    Self { cancel, progress: None }
+impl Phase<'_> {
+  pub(crate) fn silent() -> Self {
+    Self { progress: None }
   }
 
-  pub(crate) fn cancel(&self) -> &'a dyn Cancel {
-    self.cancel
-  }
-
-  pub(crate) fn step(&self, done: usize, total: usize) -> Result<(), Report> {
-    self.cancel.check()?;
+  pub(crate) fn step(&self, done: usize, total: usize) {
     let Some(progress) = &self.progress else {
-      return Ok(());
+      return;
     };
     let total = total.max(1);
     let done = done.min(total);
@@ -62,7 +52,6 @@ impl<'a> Phase<'a> {
         .sink
         .report(&progress.name, fraction, &format!("{done} of {total}"));
     }
-    Ok(())
   }
 }
 

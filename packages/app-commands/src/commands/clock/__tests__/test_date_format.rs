@@ -12,7 +12,6 @@ mod tests {
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use std::fs;
-  use treetime::cancel::NoopCancel;
   use treetime::progress::NoopProgress;
   use treetime_utils::datetime::options::DateParserOptions;
   use treetime_utils::datetime::parse_date::parse_date;
@@ -59,7 +58,7 @@ mod tests {
       ..TreetimeClockArgsRaw::default()
     };
 
-    let result = run_clock(&TreetimeClockArgs::try_from(raw)?, &NoopCancel, &NoopProgress, &NoopProgress)?;
+    let result = run_clock(&TreetimeClockArgs::try_from(raw)?, &NoopProgress, &NoopProgress)?;
 
     let expected = ["A", "B", "C", "D"]
       .iter()

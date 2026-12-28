@@ -58,7 +58,6 @@ mod tests {
     use std::collections::BTreeMap;
     use tempfile::tempdir;
     use treetime::alphabet::alphabet::Alphabet;
-    use treetime::cancel::NoopCancel;
     use treetime::progress::NoopProgress;
     use treetime_io::fasta::fasta_read_file;
 
@@ -97,7 +96,7 @@ mod tests {
         ..TreetimeAncestralArgsRaw::default()
       })?;
 
-      run_ancestral_reconstruction(&args, &NoopCancel, &NoopProgress, &NoopProgress)?;
+      run_ancestral_reconstruction(&args, &NoopProgress, &NoopProgress)?;
 
       Ok(
         fasta_read_file(out_path, &Alphabet::default())?

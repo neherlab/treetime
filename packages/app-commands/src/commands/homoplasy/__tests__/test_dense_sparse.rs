@@ -29,7 +29,6 @@ mod tests {
     use eyre::Report;
     use std::path::Path;
     use tempfile::tempdir;
-    use treetime::cancel::NoopCancel;
     use treetime::progress::NoopProgress;
 
     pub(super) fn run(dataset: &str, dense: bool) -> Result<HomoplasyResult, Report> {
@@ -49,7 +48,7 @@ mod tests {
         &format!("--output-homoplasy-stats={}", out.path().join("stats.json").display()),
       ])?;
       let args = TreetimeHomoplasyArgs::try_from(raw)?;
-      run_homoplasy(&args, &NoopCancel, &NoopProgress, &NoopProgress)
+      run_homoplasy(&args, &NoopProgress, &NoopProgress)
     }
   }
 }

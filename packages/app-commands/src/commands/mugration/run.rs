@@ -12,7 +12,6 @@ use eyre::Report;
 use itertools::Itertools;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-use treetime::cancel::Cancel;
 use treetime::mugration::pipeline::{self, MugrationInput, MugrationOutput, MugrationParams};
 use treetime::mugration::trait_pairing::{TraitPairing, pair_trait_rows};
 use treetime::progress::{LogSink, RunWarning, RunWarningKind, StageSink};
@@ -30,11 +29,9 @@ const UNMATCHED_NAMES_SHOWN: usize = 10;
 
 pub fn run_mugration(
   mugration_args: &TreetimeMugrationArgs,
-  cancel: &dyn Cancel,
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<(), Report> {
-  cancel.check()?;
   stages.report("Reading input", 0.0, "");
   let resolved = mugration_args.outputs.resolve()?;
   let ambiguity = &mugration_args.ambiguity_outputs;
@@ -76,7 +73,6 @@ pub fn run_mugration(
     .map(|path| lat_longs_read_file(path).map(|lat_longs| (path, lat_longs)))
     .transpose()?;
 
-  cancel.check()?;
   stages.report("Mugration inference", 0.3, "");
   let params = MugrationParams {
     missing_data: mugration_args.missing_data.clone(),
@@ -95,7 +91,7 @@ pub fn run_mugration(
     weights,
     branch_lengths: branch_lengths.clone(),
   };
-  let mut output = pipeline::run(&params, input, &names, cancel, log).map_err(|err| err.into_report())?;
+  let mut output = pipeline::run(&params, input, &names, log).map_err(|err| err.into_report())?;
 
   let topology_order =
     mugration_args

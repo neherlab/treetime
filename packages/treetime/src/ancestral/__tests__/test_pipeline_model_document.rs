@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-  use crate::cancel::NoopCancel;
   use crate::error::OperationError;
   use crate::gtr::get_gtr::{BranchLengthUnit, ClockOutput};
   use crate::progress::NoopProgress;
@@ -44,7 +43,6 @@ mod tests {
       flu20_timetree_input()?,
       None,
       Some(&mut timetree_sink),
-      &NoopCancel,
       &NoopProgress,
       &NoopProgress,
     )
@@ -113,7 +111,6 @@ mod tests {
     use crate::alphabet::alphabet::Alphabet;
     use crate::ancestral::params::{AncestralParams, MethodAncestral};
     use crate::ancestral::pipeline::{self, AncestralOutput};
-    use crate::cancel::NoopCancel;
     use crate::error::OperationError;
     use crate::gtr::get_gtr::{AlignmentModel, BranchLengthUnit, ClockOutput, GtrModel};
     use crate::gtr::model_document::DocumentPlans;
@@ -219,7 +216,6 @@ mod tests {
         &params,
         input,
         Some(SeqStream::new(&mut sink, names)),
-        &NoopCancel,
         &NoopProgress,
         log,
       )

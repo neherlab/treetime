@@ -1,9 +1,6 @@
 use crate::call::{Bridge, ProgressGate, call};
-use crate::library::{BuildError, BuildErrorKind, Built, Callbacks, Entry, Library, LogLevel, Request};
+use crate::library::{BuildError, Built, Callbacks, Entry, Library, LogLevel, Request};
 use parking_lot::Mutex;
-use std::time::Duration;
-
-const WAIT_SLICE: Duration = Duration::from_millis(100);
 
 static LIBRARIES: Mutex<()> = Mutex::new(());
 
@@ -17,14 +14,7 @@ pub(crate) fn run(
   request: Request,
   callbacks: &dyn Callbacks,
 ) -> Result<Built, BuildError> {
-  let _libraries = loop {
-    if callbacks.is_cancelled() {
-      return Err(BuildError::new(library, BuildErrorKind::Cancelled, String::new()));
-    }
-    if let Some(guard) = LIBRARIES.try_lock_for(WAIT_SLICE) {
-      break guard;
-    }
-  };
+  let _libraries = LIBRARIES.lock();
   let bridge = DirectBridge {
     callbacks,
     progress: ProgressGate::new(),
@@ -46,9 +36,5 @@ impl Bridge for DirectBridge<'_> {
     if self.progress.admit(fraction) {
       self.callbacks.progress(fraction);
     }
-  }
-
-  fn is_cancelled(&self) -> bool {
-    self.callbacks.is_cancelled()
   }
 }

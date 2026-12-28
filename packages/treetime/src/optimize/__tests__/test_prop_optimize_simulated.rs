@@ -37,7 +37,6 @@ mod tests {
   }
 
   mod helpers {
-    use crate::cancel::NoopCancel;
     use crate::gtr::get_gtr::{GtrModel, JC69Params};
     use crate::optimize::indel::IndelPolicy;
     use crate::optimize::params::{BranchOptMethod, InitialGuessMode, OptimizeLoopSettings, TopologyOps};
@@ -89,7 +88,7 @@ mod tests {
       let exact_input_lengths = optimize_input(tree, &case.sequences.sequences, &exact_lengths, &jc69)?.branch_lengths;
       let log = RecordingLog::default();
 
-      let output = run(&optimize_params(), input, &NoopCancel, &NoopProgress, &log)?;
+      let output = run(&optimize_params(), input, &NoopProgress, &log)?;
 
       let records = case.sequences.leaf_records(&tree.graph, &tree.names);
       let gtr = gtr_from_model(&case.model, 1.0)?;

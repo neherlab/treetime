@@ -131,7 +131,6 @@ mod tests {
       ReconstructedPartition, ReconstructionMethod, ReconstructionOptions, reconstruct_partitions,
     };
     use crate::branch_lengths::branch_lengths_or_zero;
-    use crate::cancel::NoopCancel;
     use crate::error::OperationError;
     use crate::gtr::get_gtr::GtrModel;
     use crate::partition::marginal::sample::SampleMode;
@@ -295,7 +294,6 @@ mod tests {
         &branch_lengths,
         &ReconstructionOptions::new(false, SampleMode::Argmax),
         &mut get_random_number_generator(0),
-        &NoopCancel,
         &NoopProgress,
         &NoopProgress,
       )?;
@@ -317,7 +315,7 @@ mod tests {
         seed: 0,
         sample_from_profile: SampleMode::Argmax,
       };
-      run(&params, input, None, &NoopCancel, &NoopProgress, log)
+      run(&params, input, None, &NoopProgress, log)
     }
 
     pub(super) fn rates(partitions: &[ReconstructedPartition]) -> Vec<f64> {

@@ -3,7 +3,6 @@ use crate::build::monitor::Phase;
 use crate::build::pipeline::{BuildStats, place_samples};
 use crate::build::query::Query;
 use crate::build::spr::spr_round;
-use crate::cancel::Cancel;
 use crate::make_internal_report;
 use eyre::Report;
 use itertools::Itertools;
@@ -28,8 +27,8 @@ pub(crate) fn rebuild_round(
   let reference = mat.reference().clone();
   let centers = mat.preorder();
   for (done, &center) in centers.iter().enumerate() {
-    phase.step(done, centers.len())?;
-    rebuild_at(mat, queries, &reference, params, center, phase.cancel(), &mut stats)?;
+    phase.step(done, centers.len());
+    rebuild_at(mat, queries, &reference, params, center, &mut stats)?;
   }
   Ok(stats)
 }
@@ -40,7 +39,6 @@ pub(crate) fn rebuild_at(
   reference: &Seq,
   params: &RebuildParams,
   center: GraphNodeKey,
-  cancel: &dyn Cancel,
   stats: &mut RebuildStats,
 ) -> Result<(), Report> {
   if !mat.has_node(center) || mat.is_leaf(center) {
@@ -55,7 +53,7 @@ pub(crate) fn rebuild_at(
   }
   stats.tried += 1;
   let before = ball.cost(mat);
-  let local = best_local_tree(mat, &ball, queries, params, center, cancel)?;
+  let local = best_local_tree(mat, &ball, queries, params, center)?;
   if local.parsimony() < before {
     stats.improved += 1;
     stats.gain += before - local.parsimony();
@@ -92,7 +90,6 @@ fn best_local_tree(
   queries: &[Query],
   rebuild: &RebuildParams,
   center: GraphNodeKey,
-  cancel: &dyn Cancel,
 ) -> Result<Mat, Report> {
   let top_state = mat.node_state(ball.top);
   let mut frame = mat.reference().clone();
@@ -121,7 +118,7 @@ fn best_local_tree(
       )
     })
     .collect_vec();
-  let phase = Phase::silent(cancel);
+  let phase = Phase::silent();
   let mut rng = get_random_number_generator(rebuild.seed ^ usize_to_u64(center.as_usize()).wrapping_mul(SEED_MIX));
   let mut order = (0..local_queries.len()).collect_vec();
   let mut starts = vec![];

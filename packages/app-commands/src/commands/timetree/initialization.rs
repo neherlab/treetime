@@ -8,7 +8,6 @@ use crate::commands::timetree::branch_length_mode::{ResolvedBranchLengthMode, re
 use eyre::Report;
 use std::path::Path;
 use treetime::build::build_tree::TreeBuildProvenance;
-use treetime::cancel::Cancel;
 use treetime::partition::resolve::PartitionPlan;
 use treetime::partition::share::ShareGroup;
 use treetime::progress::{LogSink, StageSink};
@@ -22,7 +21,6 @@ pub(crate) fn load_input_data(
   args: &TreetimeTimetreeArgs,
   seed: u64,
   inferred_tree: Option<&Path>,
-  cancel: &dyn Cancel,
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<InputData, Report> {
@@ -39,7 +37,6 @@ pub(crate) fn load_input_data(
       inferred_tree,
     },
     &args.sequences,
-    cancel,
     stages,
     log,
   )?;

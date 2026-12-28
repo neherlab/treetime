@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
   use crate::alphabet::alphabet::{Alphabet, AlphabetName};
-  use crate::cancel::NoopCancel;
   use crate::clock::clock_regression::ClockFit;
   use crate::clock::date_constraints::DateConstraints;
   use crate::gtr::get_gtr::{JC69Params, jc69};
@@ -107,7 +106,7 @@ mod tests {
       ..JC69Params::default()
     })?;
 
-    let fitch = create_fitch_partition(&graph, alphabet, leaf_seq_inputs(&graph, &names, aln), &NoopCancel)?;
+    let fitch = create_fitch_partition(&graph, alphabet, leaf_seq_inputs(&graph, &names, aln))?;
     let (partition, node_states) = fitch.into_marginal_sparse(&graph)?;
     let sparse_partition = PartitionSet::Sparse(vec![SparseReconstruction::seeded(partition, gtr, node_states)]);
     let branch_model = BranchModel::Marginal(sparse_partition);
@@ -129,7 +128,6 @@ mod tests {
         reroot_params: Some(&RerootParams::new(RerootSpec::default(), true)),
       },
       &mut names,
-      &NoopCancel,
       &NoopProgress,
     )?;
     let ClockFit { model: clock_model, .. } = fit_clock_model.into_clock_fit()?;

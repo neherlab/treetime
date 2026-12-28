@@ -38,7 +38,6 @@ mod tests {
   }
 
   mod helpers {
-    use crate::cancel::NoopCancel;
     use crate::gtr::get_gtr::{GtrModel, JC69Params};
     use crate::optimize::indel::IndelPolicy;
     use crate::optimize::params::{BranchOptMethod, InitialGuessMode, OptimizeLoopSettings, TopologyOps};
@@ -113,7 +112,7 @@ mod tests {
         branch_lengths: parse.branch_lengths,
         scopes: None,
       };
-      let output = run(&params, input, &NoopCancel, &NoopProgress, &NoopProgress)?;
+      let output = run(&params, input, &NoopProgress, &NoopProgress)?;
       output
         .partitions
         .iter()

@@ -2,7 +2,6 @@
 pub(super) mod tests {
   use crate::alphabet::alphabet::Alphabet;
   use crate::branch_lengths::branch_lengths_or_zero;
-  use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::optimize::__tests__::test_convergence::test_convergence_support::tests::{
     TREE_NEWICK, setup_reconstruction, simple_alignment,
@@ -234,7 +233,6 @@ pub(super) mod tests {
       },
       BranchOptMethod::Newton,
       &mut branch_lengths_low,
-      &NoopCancel,
     )?;
     let total_length_high = reconstruction_high.total_length();
     let contributions_high = gather_edge_contributions(&graph_high, &reconstruction_high)?;
@@ -250,7 +248,6 @@ pub(super) mod tests {
       },
       BranchOptMethod::Newton,
       &mut branch_lengths_high,
-      &NoopCancel,
     )?;
 
     let optimized_bl_low = branch_lengths_low[&graph_low.get_edges().collect::<Vec<_>>()[0].key()].unwrap();
@@ -347,7 +344,7 @@ pub(super) mod tests {
     let total_length = reconstruction.total_length();
     let contributions = gather_edge_contributions(&graph, &reconstruction)?;
     let indels = IndelPolicy::Include.edge_indels(&graph, &reconstruction, &branch_lengths)?;
-    optimize_edge_lengths(&graph, total_length, &contributions, &indels, method, &mut branch_lengths, &NoopCancel)?;
+    optimize_edge_lengths(&graph, total_length, &contributions, &indels, method, &mut branch_lengths)?;
 
     let bl = branch_lengths[&graph.get_edges().collect::<Vec<_>>()[0].key()].unwrap();
     assert!(
@@ -380,7 +377,7 @@ pub(super) mod tests {
     let total_length = reconstruction.total_length();
     let contributions = gather_edge_contributions(&graph, &reconstruction)?;
     let indels = IndelPolicy::Include.edge_indels(&graph, &reconstruction, &branch_lengths)?;
-    let error = optimize_edge_lengths(&graph, total_length, &contributions, &indels, BranchOptMethod::Brent, &mut branch_lengths, &NoopCancel)
+    let error = optimize_edge_lengths(&graph, total_length, &contributions, &indels, BranchOptMethod::Brent, &mut branch_lengths)
       .expect_err("negative branch length must return an error");
     let message = format!("{error:?}");
     assert!(message.contains("finite and non-negative"), "Unexpected error: {message}");
@@ -428,11 +425,11 @@ pub(super) mod tests {
       "initial_guess should bootstrap positive BL for indel-bearing edge, got {bl_after_guess}"
     );
 
-    let (reconstruction, _) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
+    let (reconstruction, _) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
     let total_length = reconstruction.total_length();
     let contributions = gather_edge_contributions(&graph, &reconstruction)?;
     let indels = IndelPolicy::Include.edge_indels(&graph, &reconstruction, &branch_lengths)?;
-    optimize_edge_lengths(&graph, total_length, &contributions, &indels, method, &mut branch_lengths, &NoopCancel)?;
+    optimize_edge_lengths(&graph, total_length, &contributions, &indels, method, &mut branch_lengths)?;
 
     let bl_final = branch_lengths[&graph.get_edges().collect::<Vec<_>>()[0].key()].unwrap();
     assert!(bl_final > 0.0, "Optimized BL should be positive, got {bl_final}");
@@ -604,11 +601,11 @@ pub(super) mod tests {
     let edge_ref = &graph.get_edges().collect::<Vec<_>>()[0];
     branch_lengths.insert(edge_ref.key(), Some(1e-15));
 
-    let (reconstruction, _) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
+    let (reconstruction, _) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
     let total_length = reconstruction.total_length();
     let contributions = gather_edge_contributions(&graph, &reconstruction)?;
     let indels = IndelPolicy::Include.edge_indels(&graph, &reconstruction, &branch_lengths)?;
-    optimize_edge_lengths(&graph, total_length, &contributions, &indels, method, &mut branch_lengths, &NoopCancel)?;
+    optimize_edge_lengths(&graph, total_length, &contributions, &indels, method, &mut branch_lengths)?;
 
     let bl = branch_lengths[&edge_ref.key()].unwrap();
 

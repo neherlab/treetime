@@ -1,7 +1,6 @@
 use crate::alphabet::alphabet::AlphabetName;
 use crate::branch_lengths::branch_length_or_zero;
 use crate::branch_lengths::branch_lengths_or_zero;
-use crate::cancel::Cancel;
 use crate::clock::clock_model::ClockModel;
 use crate::clock::clock_regression::{ClockFit, ClockFitParams, ClockTree};
 use crate::clock::clock_set::ClockSet;
@@ -63,14 +62,13 @@ pub fn run(
   input: TimetreeInput,
   trace_sink: Option<&mut dyn TraceSink>,
   seq_sink: Option<&mut dyn SeqSink>,
-  cancel: &dyn Cancel,
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<TimetreeOutput, OperationError> {
   progress_info!(log, "# TreeTime Timetree Estimation");
   validate_params(params, seq_sink.is_some())?;
   let (input, outliers) = if params.prune_tips.is_active() {
-    prune_tips(params, input, cancel, log)?
+    prune_tips(params, input, log)?
   } else {
     (input, ClockOutliers::Filter)
   };
@@ -83,7 +81,6 @@ pub fn run(
   } = input;
   let context = prepare_inputs(params, &graph, &sequences, dates.as_ref(), log)?;
 
-  cancel.check().map_err(OperationError::classify)?;
   stages.report("Clock regression", 0.1, "");
   let (graph, branch_lengths, clock_fit) =
     estimate_initial_clock(params, &context, graph, &mut names, branch_lengths, log)
@@ -96,7 +93,7 @@ pub fn run(
     branch_model,
     input_models,
     input_reconstruction,
-  } = initialize_branch_model(params, &context, &graph, &branch_lengths, sequences, cancel, log)?;
+  } = initialize_branch_model(params, &context, &graph, &branch_lengths, sequences, log)?;
   let model_update = ModelUpdate {
     share_groups,
     model_names: model_names.clone(),
@@ -109,15 +106,8 @@ pub fn run(
     outliers,
   };
   let pre_loop_state = PreLoopState::new(graph, names, branch_lengths, branch_model, clock_fit);
-  let pre_loop = run_pre_loop(
-    &pre_loop_inputs,
-    pre_loop_state,
-    input_reconstruction,
-    cancel,
-    stages,
-    log,
-  )
-  .map_err(OperationError::classify)?;
+  let pre_loop = run_pre_loop(&pre_loop_inputs, pre_loop_state, input_reconstruction, stages, log)
+    .map_err(OperationError::classify)?;
 
   let initial = initialize(params, &context, &model_update, pre_loop, log).map_err(OperationError::classify)?;
   let round_inputs = RoundInputs {
@@ -132,13 +122,11 @@ pub fn run(
     initial.coalescent,
     initial.state,
     trace_sink,
-    cancel,
     stages,
     log,
   )
   .map_err(OperationError::classify)?;
 
-  cancel.check().map_err(OperationError::classify)?;
   stages.report("Postprocessing", 0.85, "");
   progress_info!(log, "### TreeTime: postprocessing");
   let state = final_clock_model(&round_inputs, state, log);
@@ -147,8 +135,7 @@ pub fn run(
   if let Some(output) = &coalescent_output {
     report_coalescent_output(output, log);
   }
-  let final_times =
-    refine_final_times(&round_inputs, &coalescent, state, cancel, log).map_err(OperationError::classify)?;
+  let final_times = refine_final_times(&round_inputs, &coalescent, state, log).map_err(OperationError::classify)?;
   let results = gather_results(params, coalescent_output, final_times).map_err(OperationError::classify)?;
   let final_inputs = FinalInputs {
     params,
@@ -215,7 +202,6 @@ fn assemble_output(
 fn prune_tips(
   params: &TimetreeParams,
   input: TimetreeInput,
-  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<(TimetreeInput, ClockOutliers), OperationError> {
   let prune = &params.prune_tips;
@@ -226,9 +212,7 @@ fn prune_tips(
   }
   let flagged = if prune.filtered {
     progress_info!(log, "## Clock filter on the full tree, to remove the flagged tips");
-    let flagged = find_filtered_tips(params, &input, cancel, log)?;
-    cancel.check().map_err(OperationError::classify)?;
-    flagged
+    find_filtered_tips(params, &input, log)?
   } else {
     BTreeSet::new()
   };
@@ -272,7 +256,6 @@ fn prune_tips(
 fn find_filtered_tips(
   params: &TimetreeParams,
   input: &TimetreeInput,
-  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<BTreeSet<GraphNodeKey>, OperationError> {
   let context = prepare_inputs(params, &input.graph, &input.sequences, input.dates.as_ref(), log)?;
@@ -291,15 +274,7 @@ fn find_filtered_tips(
     branch_model,
     input_reconstruction,
     ..
-  } = initialize_branch_model(
-    params,
-    &context,
-    &graph,
-    &branch_lengths,
-    input.sequences.clone(),
-    cancel,
-    log,
-  )?;
+  } = initialize_branch_model(params, &context, &graph, &branch_lengths, input.sequences.clone(), log)?;
   let inputs = PreLoopInputs {
     params,
     context: &context,
@@ -307,7 +282,7 @@ fn find_filtered_tips(
     outliers: ClockOutliers::Filter,
   };
   let state = PreLoopState::new(graph, names, branch_lengths, branch_model, clock_fit);
-  find_clock_outliers(&inputs, state, input_reconstruction, cancel, log).map_err(OperationError::classify)
+  find_clock_outliers(&inputs, state, input_reconstruction, log).map_err(OperationError::classify)
 }
 
 pub struct TimetreeInput {
@@ -460,7 +435,6 @@ fn initialize_branch_model(
   graph: &Graph,
   branch_lengths: &EdgeMap<Option<f64>>,
   sequences: TimetreeSequences,
-  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<BranchModelSetup, OperationError> {
   let representation = Representation::resolve(params.dense);
@@ -473,7 +447,6 @@ fn initialize_branch_model(
         branch_lengths,
         sequences,
         representation,
-        cancel,
         log,
       )
       .map_err(OperationError::classify)?;
@@ -526,12 +499,11 @@ fn initialize_branch_model(
         partitions,
         &share_groups,
         &branch_lengths_or_zero(branch_lengths),
-        cancel,
         log,
       )
       .map_err(OperationError::classify)?;
-      let partitions = fix_equal_rates(graph, partitions, params.partition_rates, branch_lengths, cancel)
-        .map_err(OperationError::classify)?;
+      let partitions =
+        fix_equal_rates(graph, partitions, params.partition_rates, branch_lengths).map_err(OperationError::classify)?;
       Ok(BranchModelSetup {
         alignments,
         model_names,
@@ -608,7 +580,6 @@ fn refine_final_times(
   inputs: &RoundInputs<'_>,
   coalescent: &CoalescentSetup,
   state: RoundState,
-  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<FinalTimes, Report> {
   let params = inputs.params;
@@ -656,7 +627,7 @@ fn refine_final_times(
   if state.branch_model.is_marginal() {
     progress_info!(log, "### Final round: marginal reconstruction on the final dates");
   }
-  let state = final_marginal_round(time_inference, state, cancel, log)?;
+  let state = final_marginal_round(time_inference, state, log)?;
 
   Ok(FinalTimes {
     state,

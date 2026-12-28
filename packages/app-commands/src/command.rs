@@ -33,7 +33,6 @@ use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use strum_macros::{Display, EnumIter, EnumString, IntoStaticStr, VariantNames};
-use treetime::cancel::Cancel;
 use treetime::progress::{LogSink, StageSink};
 use treetime_utils::io::json::to_json_value;
 use treetime_utils::make_error;
@@ -157,16 +156,16 @@ impl CommandArgs {
     }
   }
 
-  pub fn execute(&self, cancel: &dyn Cancel, stages: &dyn StageSink, log: &dyn LogSink) -> Result<(), Report> {
+  pub fn execute(&self, stages: &dyn StageSink, log: &dyn LogSink) -> Result<(), Report> {
     match self {
-      Self::Timetree(args) => run_timetree_estimation(args, cancel, stages, log),
-      Self::Optimize(args) => run_optimize(args, cancel, stages, log),
-      Self::Prune(args) => run_prune(args, cancel, stages, log),
-      Self::Ancestral(args) => run_ancestral_reconstruction(args, cancel, stages, log),
-      Self::Homoplasy(args) => run_homoplasy(args, cancel, stages, log).map(|_| ()),
-      Self::Clock(args) => run_clock(args, cancel, stages, log).map(|_| ()),
-      Self::Mugration(args) => run_mugration(args, cancel, stages, log),
-      Self::Build(args) => run_build(args, cancel, stages, log),
+      Self::Timetree(args) => run_timetree_estimation(args, stages, log),
+      Self::Optimize(args) => run_optimize(args, stages, log),
+      Self::Prune(args) => run_prune(args, stages, log),
+      Self::Ancestral(args) => run_ancestral_reconstruction(args, stages, log),
+      Self::Homoplasy(args) => run_homoplasy(args, stages, log).map(|_| ()),
+      Self::Clock(args) => run_clock(args, stages, log).map(|_| ()),
+      Self::Mugration(args) => run_mugration(args, stages, log),
+      Self::Build(args) => run_build(args, stages, log),
     }
   }
 

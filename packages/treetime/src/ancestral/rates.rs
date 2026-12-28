@@ -1,4 +1,3 @@
-use crate::cancel::Cancel;
 use crate::gtr::expanding_bracket::RangeEnd;
 use crate::gtr::refinement::{RateCase, RateChoice, RateRangeEdge};
 use crate::partition::marginal::reconstruction::MarginalReconstruction;
@@ -15,7 +14,6 @@ pub(crate) fn estimate_rates(
   labels: &[String],
   graph: &Graph,
   branch_lengths: &EdgeMap<f64>,
-  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<Vec<MarginalReconstruction>, Report> {
   izip!(reconstructions, estimated, labels)
@@ -25,7 +23,7 @@ pub(crate) fn estimate_rates(
       }
       let center = reconstruction.gtr().mu();
       let (reconstruction, choice) =
-        reconstruction.with_estimated_rate(graph, branch_lengths, RateRangeEdge::Expand { center }, cancel, log)?;
+        reconstruction.with_estimated_rate(graph, branch_lengths, RateRangeEdge::Expand { center }, log)?;
       report_rate(label, choice, log);
       Ok(reconstruction)
     })

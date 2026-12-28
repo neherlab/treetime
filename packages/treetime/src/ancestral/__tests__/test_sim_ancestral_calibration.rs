@@ -80,7 +80,6 @@ pub(crate) mod tests {
     use crate::alphabet::alphabet::Alphabet;
     use crate::ancestral::params::{AncestralParams, MethodAncestral};
     use crate::ancestral::pipeline;
-    use crate::cancel::NoopCancel;
     use crate::gtr::get_gtr::GtrModel;
     use crate::gtr::gtr::GTR;
     use crate::partition::marginal::posterior_states::most_likely_state;
@@ -269,7 +268,6 @@ pub(crate) mod tests {
           &params,
           input,
           Some(SeqStream::new(&mut sink, &self.case.tree.names)),
-          &NoopCancel,
           &NoopProgress,
           &NoopProgress,
         )?;

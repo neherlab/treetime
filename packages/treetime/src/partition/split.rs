@@ -1,7 +1,6 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::build::fitch_partition::fitch_partition;
 use crate::build::samples::Samples;
-use crate::cancel::Cancel;
 use crate::error::input_error;
 use crate::gtr::get_gtr::{GtrModel, GtrModelName};
 use crate::partition::fitch::partition::PartitionFitch;
@@ -323,17 +322,16 @@ impl LeafInput {
     graph: &Graph,
     inheritance: Inheritance,
     alphabet: Alphabet,
-    cancel: &dyn Cancel,
   ) -> Result<PartitionFitch, Report> {
     match self {
       Self::Samples(EncodedLeaves {
         nodes,
         samples,
         columns: None,
-      }) if inheritance.is_all() => fitch_partition(&samples, graph, &nodes, cancel),
+      }) if inheritance.is_all() => fitch_partition(&samples, graph, &nodes),
       leaves @ (Self::Sequences(_) | Self::Samples(_)) => {
         let nodes = leaves.sequences(graph)?;
-        create_inherited_fitch_partition(graph, inheritance, alphabet, nodes, cancel)
+        create_inherited_fitch_partition(graph, inheritance, alphabet, nodes)
       },
     }
   }

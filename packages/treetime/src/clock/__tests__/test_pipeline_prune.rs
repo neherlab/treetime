@@ -163,7 +163,6 @@ mod tests {
 
   mod helpers {
     use super::CLOCK_TREE;
-    use crate::cancel::NoopCancel;
     use crate::clock::pipeline::{self, ClockInput, ClockOutput, ClockParams};
     use crate::error::OperationError;
     use crate::progress::{LogSink, NoopProgress, RunWarning, RunWarningKind};
@@ -177,7 +176,7 @@ mod tests {
     use treetime_utils::{o, vec_of_owned};
 
     pub(super) fn run(params: &ClockParams, input: ClockInput, log: &dyn LogSink) -> Result<ClockOutput, Report> {
-      pipeline::run(params, input, &NoopCancel, &NoopProgress, log).map_err(OperationError::into_report)
+      pipeline::run(params, input, &NoopProgress, log).map_err(OperationError::into_report)
     }
 
     pub(super) fn input(undated: Option<&str>) -> Result<ClockInput, Report> {

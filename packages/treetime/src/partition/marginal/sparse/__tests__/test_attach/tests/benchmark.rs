@@ -2,7 +2,6 @@
 mod tests {
   use super::super::{CLEAN, POLYTOMIES, SUBTREE_GAP_RUN, SUBTREE_N_RUN, Split, TREE, Tree, WIDE};
   use crate::branch_lengths::branch_lengths_or_zero;
-  use crate::cancel::NoopCancel;
   use crate::optimize::params::RegraftSettings;
   use crate::optimize::topology::regraft::regraft_moves_in_partitions;
   use crate::partition::marginal::sparse::regraft_round::{non_overlapping, propose_moves};
@@ -29,12 +28,12 @@ mod tests {
         let start = Instant::now();
         let mut count = 0;
         for _ in 0..50 {
-          let proposed = propose_moves(&parts, &tree.graph, &lengths, params, &NoopCancel)?;
+          let proposed = propose_moves(&parts, &tree.graph, &lengths, params)?;
           count += proposed.places;
           black_box(proposed);
         }
         let elapsed = start.elapsed();
-        let proposed = propose_moves(&parts, &tree.graph, &lengths, params, &NoopCancel)?;
+        let proposed = propose_moves(&parts, &tree.graph, &lengths, params)?;
         let chosen = non_overlapping(&tree.graph, proposed.moves)?;
         let (mut graph, mut moved, mut local) = (tree.graph.clone(), lengths.clone(), parts.clone());
         regraft_moves_in_partitions(&mut graph, &mut local, &mut moved, &chosen)?;

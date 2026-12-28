@@ -81,7 +81,6 @@ mod tests {
   mod helpers {
     use crate::alphabet::alphabet::Alphabet;
     use crate::branch_lengths::branch_lengths_or_zero;
-    use crate::cancel::NoopCancel;
     use crate::gtr::get_gtr::{GtrModel, JC69Params};
     use crate::optimize::gather::EdgeContributions;
     use crate::optimize::indel::IndelTerm;
@@ -150,7 +149,7 @@ mod tests {
         vec![source],
         &branch_lengths,
       )?;
-      let (set, _) = set.marginal_update(&graph, &branch_lengths, &NoopCancel)?;
+      let (set, _) = set.marginal_update(&graph, &branch_lengths)?;
       Ok(PolytomySet {
         graph,
         names,
@@ -203,7 +202,7 @@ mod tests {
       branch_lengths.retain(|key, _| graph.get_edge(key).is_some());
       let (set, _) = set
         .reconcile_topology(&graph, &merges)?
-        .marginal_update(&graph, &branch_lengths, &NoopCancel)?;
+        .marginal_update(&graph, &branch_lengths)?;
       Ok(PolytomySet {
         graph,
         names,
@@ -246,7 +245,7 @@ mod tests {
         sources,
         &branch_lengths,
       )?;
-      let (set, _) = set.marginal_update(&parse.graph, &branch_lengths, &NoopCancel)?;
+      let (set, _) = set.marginal_update(&parse.graph, &branch_lengths)?;
       Ok((parse.graph, set))
     }
   }

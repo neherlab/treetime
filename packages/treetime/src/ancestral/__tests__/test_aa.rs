@@ -4,7 +4,6 @@ mod tests {
   use crate::ancestral::aa::{
     AaCdsNodeData, AaNodeData, annotation_cds_nuc_length, collect_aa_cds_node_data, diff_sequences, reconstruct_aa,
   };
-  use crate::cancel::NoopCancel;
   use crate::partition::alignment_sequences::{PartitionSequences, StreamOptions};
   use crate::progress::NoopProgress;
   use crate::seq::mutation::{MutationEvent, Sub};
@@ -16,7 +15,7 @@ mod tests {
   use treetime_graph::keymap;
   use treetime_io::nwk::nwk_read;
   use treetime_primitives::{AsciiChar, Seq};
-  use treetime_utils::{assert_error, o};
+  use treetime_utils::o;
   use util_augur_node_data_json::{AugurNodeDataJsonAnnotationEntry, AugurNodeDataJsonAnnotationSegment};
 
   #[rustfmt::skip]
@@ -126,7 +125,6 @@ mod tests {
       &helpers::sparse_params(),
       cdses,
       None,
-      &NoopCancel,
       &NoopProgress,
     )
     .unwrap();
@@ -155,26 +153,6 @@ mod tests {
   }
 
   #[test]
-  fn test_reconstruct_aa_cancelled_before_first_cds_emits_nothing() {
-    let (cancel, sink, emitted) = helpers::cancel_and_recording_sink(true);
-
-    let result = helpers::reconstruct_two_cdses(&cancel, sink);
-
-    assert_error!(result, "Operation cancelled");
-    assert_eq!(Vec::<String>::new(), *emitted.lock());
-  }
-
-  #[test]
-  fn test_reconstruct_aa_cancelled_after_first_cds_stops_before_second_cds() {
-    let (cancel, sink, emitted) = helpers::cancel_and_recording_sink(false);
-
-    let result = helpers::reconstruct_two_cdses(&cancel, sink);
-
-    assert_error!(result, "Operation cancelled");
-    assert_eq!(vec![o!("S"); 4], *emitted.lock());
-  }
-
-  #[test]
   fn test_reconstruct_aa_gives_a_named_model_the_same_mutations_at_every_branch_length_scale() -> Result<(), Report> {
     let expected = helpers::reconstruct_jtt92_cds(1.0)?;
 
@@ -188,95 +166,22 @@ mod tests {
     use crate::alphabet::alphabet::{Alphabet, AlphabetName};
     use crate::ancestral::aa::{AaNodeData, AaParams, CdsInput, reconstruct_aa};
     use crate::ancestral::partition::AncestralPartition;
-    use crate::cancel::{Cancel, NoopCancel};
     use crate::gtr::get_gtr::GtrModelName;
     use crate::partition::fitch::passes::create_fitch_partition;
     use crate::partition::marginal::sample::SampleMode;
     use crate::progress::NoopProgress;
     use crate::seq::alignment::pair_leaf_sequences;
     use crate::seq::mutation::{MutationEvent, Sub};
-    use crate::seq::sink::SeqStream;
-    use crate::seq::sink::{SeqItem, SeqSink, SeqTrack};
     use crate::test_utils::leaf_seq_inputs;
     use eyre::Report;
-    use parking_lot::Mutex;
     use std::collections::BTreeMap;
     use std::fmt::Write;
-    use std::sync::Arc;
-    use std::sync::atomic::{AtomicBool, Ordering};
     use treetime_graph::graph::Graph;
     use treetime_graph::node::GraphNodeKey;
     use treetime_graph::node_names::NodeNames;
     use treetime_io::fasta::fasta_read;
     use treetime_io::nwk::nwk_read;
     use treetime_primitives::{AlignmentRecord, AsciiChar, Seq};
-
-    pub(super) struct FlagCancel(Arc<AtomicBool>);
-
-    impl Cancel for FlagCancel {
-      fn is_cancelled(&self) -> bool {
-        self.0.load(Ordering::SeqCst)
-      }
-    }
-
-    struct CancellingRecordingSink {
-      cancel: Arc<AtomicBool>,
-      emitted: Arc<Mutex<Vec<String>>>,
-    }
-
-    impl SeqSink for CancellingRecordingSink {
-      fn emit(&mut self, item: SeqItem<'_>) -> Result<(), Report> {
-        let SeqTrack::Aa(name) = item.track else {
-          panic!("reconstruct_aa must emit only amino acid tracks");
-        };
-        self.emitted.lock().push(name.to_owned());
-        self.cancel.store(true, Ordering::SeqCst);
-        Ok(())
-      }
-    }
-
-    pub(super) fn cancel_and_recording_sink(
-      initially_cancelled: bool,
-    ) -> (FlagCancel, Box<dyn SeqSink>, Arc<Mutex<Vec<String>>>) {
-      let flag = Arc::new(AtomicBool::new(initially_cancelled));
-      let emitted = Arc::new(Mutex::new(Vec::new()));
-      let sink = CancellingRecordingSink {
-        cancel: Arc::clone(&flag),
-        emitted: Arc::clone(&emitted),
-      };
-      (FlagCancel(flag), Box::new(sink), emitted)
-    }
-
-    pub(super) fn reconstruct_two_cdses(cancel: &FlagCancel, mut sink: Box<dyn SeqSink>) -> Result<AaNodeData, Report> {
-      let nwk_parsed = nwk_read(b"(A:0.1,B:0.1,C:0.1)root;".as_slice())?;
-      let names = nwk_parsed.names.clone();
-      let aa = Alphabet::new(AlphabetName::Aa)?;
-      let cdses = vec![
-        cds_input(
-          "S",
-          &aa,
-          &[("A", "MC*"), ("B", "MC*"), ("C", "MA*")],
-          &nwk_parsed.graph,
-          &names,
-        ),
-        cds_input(
-          "N",
-          &aa,
-          &[("A", "KL"), ("B", "KL"), ("C", "KM")],
-          &nwk_parsed.graph,
-          &names,
-        ),
-      ];
-      reconstruct_aa(
-        &nwk_parsed.graph,
-        &nwk_parsed.branch_lengths,
-        &sparse_params(),
-        cdses,
-        Some(SeqStream::new(sink.as_mut(), &names)),
-        cancel,
-        &NoopProgress,
-      )
-    }
 
     pub(super) fn reconstruct_jtt92_cds(scale: f64) -> Result<AaNodeData, Report> {
       let length = |base: f64| base * scale;
@@ -316,7 +221,6 @@ mod tests {
         &sparse_params(),
         vec![cds],
         None,
-        &NoopCancel,
         &NoopProgress,
       )
     }
@@ -367,8 +271,7 @@ mod tests {
         .into_iter()
         .map(AlignmentRecord::from)
         .collect();
-      let partition =
-        create_fitch_partition(graph, alphabet, leaf_seq_inputs(graph, names, sequences), &NoopCancel).unwrap();
+      let partition = create_fitch_partition(graph, alphabet, leaf_seq_inputs(graph, names, sequences)).unwrap();
       AncestralPartition::Fitch {
         partition,
         impute: false,

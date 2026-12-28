@@ -14,7 +14,6 @@ use schemars::{JsonSchema, Schema};
 use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
-use treetime::cancel::NoopCancel;
 use treetime_utils::make_error;
 
 pub const RUN_FOLDER: &str = "/run";
@@ -36,7 +35,7 @@ pub fn run_web_command(
   })?;
   let args = config_from_settings(command, &settings)?.args()?;
   let progress = JobProgress::new(emit);
-  run_command(&args, &folders.work, &NoopCancel, &progress, &progress)
+  run_command(&args, &folders.work, &progress, &progress)
 }
 
 /// Request to run a command of the web app.

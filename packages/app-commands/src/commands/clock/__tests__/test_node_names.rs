@@ -11,7 +11,6 @@ mod tests {
   use pretty_assertions::assert_eq;
   use std::collections::BTreeSet;
   use std::path::PathBuf;
-  use treetime::cancel::NoopCancel;
   use treetime::progress::NoopProgress;
   use treetime_io::nwk::nwk_read_file;
 
@@ -36,12 +35,7 @@ mod tests {
       ..TreetimeClockArgsRaw::default()
     };
 
-    let result = run_clock(
-      &TreetimeClockArgs::try_from(raw)?,
-      &NoopCancel,
-      &NoopProgress,
-      &NoopProgress,
-    )?;
+    let result = run_clock(&TreetimeClockArgs::try_from(raw)?, &NoopProgress, &NoopProgress)?;
 
     let tree = nwk_read_file(output.path().join("clock.nwk"))?;
     let node_names = tree

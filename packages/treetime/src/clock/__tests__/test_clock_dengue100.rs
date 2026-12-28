@@ -54,7 +54,6 @@ mod tests {
   }
 
   mod helpers {
-    use crate::cancel::NoopCancel;
     use crate::clock::assign_dates::assign_dates;
     use crate::clock::clock_filter::clock_filter;
     use crate::clock::clock_regression::ClockTree;
@@ -95,13 +94,7 @@ mod tests {
         dates,
         branch_lengths: nwk_parsed.branch_lengths,
       };
-      Ok(pipeline::run(
-        &params,
-        input,
-        &NoopCancel,
-        &NoopProgress,
-        &NoopProgress,
-      )?)
+      Ok(pipeline::run(&params, input, &NoopProgress, &NoopProgress)?)
     }
 
     pub(super) fn prefilter_outlier_names() -> Result<Vec<String>, Report> {

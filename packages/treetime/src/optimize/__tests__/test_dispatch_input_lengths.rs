@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-  use crate::cancel::NoopCancel;
   use crate::optimize::dispatch::optimize_edge_lengths;
   use crate::optimize::indel::EdgeIndels;
   use crate::optimize::params::BranchOptMethod;
@@ -37,7 +36,6 @@ mod tests {
       &EdgeIndels::Excluded,
       BranchOptMethod::Brent,
       &mut branch_lengths,
-      &NoopCancel,
     );
 
     let expected = match branch_length {

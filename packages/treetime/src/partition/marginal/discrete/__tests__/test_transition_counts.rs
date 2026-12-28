@@ -74,7 +74,6 @@ mod tests {
   mod helpers {
     use crate::alphabet::state_alphabet::StateAlphabet;
     use crate::branch_lengths::branch_lengths_or_zero;
-    use crate::cancel::NoopCancel;
     use crate::constants::MIN_BRANCH_LENGTH_FRACTION;
     use crate::gtr::gtr::{GTR, Mu};
     use crate::gtr::infer_gtr::common::MutationCounts;
@@ -209,8 +208,7 @@ mod tests {
         .build()?;
       let branch_lengths = branch_lengths_or_zero(&parsed.branch_lengths);
 
-      let MarginalUpdate { node_states, edges, .. } =
-        partition.marginal_update(&gtr, &graph, &branch_lengths, &NoopCancel)?;
+      let MarginalUpdate { node_states, edges, .. } = partition.marginal_update(&gtr, &graph, &branch_lengths)?;
       let counts = partition.count_transitions(
         &gtr,
         &graph,

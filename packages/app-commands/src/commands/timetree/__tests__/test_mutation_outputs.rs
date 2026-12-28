@@ -13,7 +13,6 @@ mod tests {
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use std::collections::BTreeMap;
-  use treetime::cancel::NoopCancel;
   use treetime::progress::NoopProgress;
   use treetime_io::auspice_types::{AuspiceTree, AuspiceTreeNode};
   use treetime_utils::io::json::json_read_file;
@@ -162,7 +161,7 @@ mod tests {
       };
       configure(&mut raw);
       let args = TreetimeTimetreeArgs::try_from(raw)?;
-      run_timetree_estimation(&args, &NoopCancel, &NoopProgress, &NoopProgress)
+      run_timetree_estimation(&args, &NoopProgress, &NoopProgress)
     }
 
     pub(super) fn node_mutations(node: &AuspiceTreeNode) -> BTreeMap<String, Vec<String>> {

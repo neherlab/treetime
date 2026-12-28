@@ -6,7 +6,7 @@
 #[cfg(any(tt_cmaple_omp, tt_iqtree_omp, tt_fasttree_omp, tt_veryfasttree_omp))]
 use crate::ffi::omp_get_num_procs;
 use crate::ffi::{
-  BuildRequest, BuildResult, FreeResultFn, LOG_DEBUG, LOG_ERROR, LOG_INFO, LOG_WARNING, RawLogLevel, STATUS_CANCELLED,
+  BuildRequest, BuildResult, FreeResultFn, LOG_DEBUG, LOG_ERROR, LOG_INFO, LOG_WARNING, RawLogLevel,
   STATUS_INVALID_INPUT, STATUS_INVALID_PARAMETERS, STATUS_OK, STATUS_OUT_OF_MEMORY, Status, Str,
 };
 use crate::library::{BuildError, BuildErrorKind, Built, Entry, Library, LogLevel, Request, ThreadKind};
@@ -69,7 +69,7 @@ pub(crate) fn call<B: Bridge>(
     ctx: ptr::from_ref(bridge).cast_mut().cast(),
     log: Some(log_line::<B>),
     progress: Some(report_progress::<B>),
-    is_cancelled: Some(is_cancelled::<B>),
+    is_cancelled: None,
   };
   let mut result = OwnedResult {
     result: BuildResult::EMPTY,
@@ -139,7 +139,6 @@ impl OwnedResult {
       STATUS_OK => return self.built(library, threads),
       STATUS_INVALID_INPUT => BuildErrorKind::InvalidInput,
       STATUS_INVALID_PARAMETERS => BuildErrorKind::InvalidParameters,
-      STATUS_CANCELLED => BuildErrorKind::Cancelled,
       STATUS_OUT_OF_MEMORY => BuildErrorKind::OutOfMemory,
       _ => BuildErrorKind::Internal,
     };
@@ -198,12 +197,6 @@ unsafe extern "C" fn report_progress<B: Bridge>(ctx: *mut c_void, fraction: f64)
   bridge.progress(fraction);
 }
 
-unsafe extern "C" fn is_cancelled<B: Bridge>(ctx: *mut c_void) -> i32 {
-  // SAFETY: the archive passes the `ctx` of the request.
-  let bridge = unsafe { bridge_of::<B>(ctx) };
-  i32::from(bridge.is_cancelled())
-}
-
 unsafe fn raw_bytes<'a>(ptr: *const c_char, len: usize) -> &'a [u8] {
   if ptr.is_null() || len == 0 {
     return &[];
@@ -220,7 +213,6 @@ unsafe fn bridge_of<'a, B: Bridge>(ctx: *mut c_void) -> &'a B {
 pub(crate) trait Bridge: Sync {
   fn log(&self, level: LogLevel, line: String);
   fn progress(&self, fraction: f64);
-  fn is_cancelled(&self) -> bool;
 }
 
 const fn log_level(level: RawLogLevel) -> LogLevel {

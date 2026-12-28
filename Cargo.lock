@@ -4329,13 +4329,9 @@ name = "treetime-phylo-sys"
 version = "1.0.0"
 dependencies = [
  "crossbeam-channel",
- "ctor",
  "derive_more",
  "parking_lot",
  "pkg-config",
- "pretty_assertions",
- "rayon",
- "treetime-utils",
 ]
 
 [[package]]

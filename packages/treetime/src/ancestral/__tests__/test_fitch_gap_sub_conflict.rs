@@ -63,7 +63,6 @@ mod tests {
 
   mod helpers {
     use crate::alphabet::alphabet::Alphabet;
-    use crate::cancel::NoopCancel;
     use crate::partition::fitch::partition::PartitionFitch;
     use crate::partition::fitch::passes::compress_sequences;
     use crate::test_utils::{get_common_length, leaf_seq_inputs};
@@ -93,7 +92,7 @@ mod tests {
         edges: keymap! {},
         inheritance: Inheritance::ALL,
       };
-      let partition = compress_sequences(&graph, partition, leaf_seq_inputs(&graph, &names, aln), &NoopCancel)?;
+      let partition = compress_sequences(&graph, partition, leaf_seq_inputs(&graph, &names, aln))?;
 
       let name = |key| -> String { names[key].to_owned() };
 

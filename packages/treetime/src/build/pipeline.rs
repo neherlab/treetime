@@ -10,7 +10,6 @@ use crate::build::rebuild::{RebuildParams, RebuildStats, rebuild_round};
 use crate::build::refresh::fitch_refresh;
 use crate::build::samples::Samples;
 use crate::build::spr::{SprStats, spr_round};
-use crate::cancel::Cancel;
 use crate::make_error;
 use crate::progress::{LogSink, StageSink};
 use crate::{progress_debug, progress_info};
@@ -33,15 +32,9 @@ pub(crate) fn build_native_parsimony(
   alphabet: &Alphabet,
   params: &NativeParsimonyParams,
   seed: u64,
-  cancel: &dyn Cancel,
   stages: &dyn StageSink,
 ) -> Result<NativeTree, Report> {
-  let built = build_mat(
-    samples,
-    alphabet,
-    &params.build_params(seed),
-    Monitor::new(cancel, stages),
-  )?;
+  let built = build_mat(samples, alphabet, &params.build_params(seed), Monitor::new(stages))?;
   mat_to_tree(built)
 }
 
@@ -50,11 +43,10 @@ pub(crate) fn build_native_nj(
   alphabet: &Alphabet,
   params: &NativeNjParams,
   seed: u64,
-  cancel: &dyn Cancel,
   stages: &dyn StageSink,
 ) -> Result<NativeTree, Report> {
   let params = params.build_params(samples.len(), seed);
-  let built = build_mat(samples, alphabet, &params, Monitor::new(cancel, stages))?;
+  let built = build_mat(samples, alphabet, &params, Monitor::new(stages))?;
   mat_to_tree(built)
 }
 
@@ -141,20 +133,15 @@ pub(crate) fn place_samples(
     order
   };
 
-  let cancel = phase.cancel();
   let mut placed = order.len() - rest.len();
   for batch in rest.chunks(batch_size) {
-    phase.step(placed, order.len())?;
+    phase.step(placed, order.len());
     let placements = batch
       .par_iter()
-      .map(|&sample| {
-        cancel.check()?;
-        place_exhaustive(mat, &queries[sample], None)
-      })
+      .map(|&sample| place_exhaustive(mat, &queries[sample], None))
       .collect::<Result<Vec<_>, Report>>()?;
     let mut touched: BTreeSet<GraphNodeKey> = BTreeSet::new();
     for (&sample, placement) in izip!(batch, placements) {
-      cancel.check()?;
       let query = &queries[sample];
       let placement = if is_stale(mat, placement.target, &touched) {
         stats.replaced_in_batch += 1;

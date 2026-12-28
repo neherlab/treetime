@@ -31,7 +31,6 @@ mod tests {
     use crate::ancestral::__tests__::test_sim_ancestral_calibration::tests::helpers::ancestral_case;
     use crate::ancestral::params::{AncestralParams, MethodAncestral};
     use crate::ancestral::pipeline;
-    use crate::cancel::NoopCancel;
     use crate::gtr::get_gtr::GtrModel;
     use crate::gtr::gtr::avg_transition;
     use crate::partition::marginal::sample::SampleMode;
@@ -88,7 +87,7 @@ mod tests {
         lengths,
         &GtrModel::Infer,
       )?;
-      let output = pipeline::run(&params, input, None, &NoopCancel, &NoopProgress, &NoopProgress)?;
+      let output = pipeline::run(&params, input, None, &NoopProgress, &NoopProgress)?;
       let gtr = output
         .partitions
         .iter()

@@ -104,7 +104,6 @@ mod tests {
     use eyre::{Report, WrapErr};
     use std::collections::BTreeMap;
     use tempfile::tempdir;
-    use treetime::cancel::NoopCancel;
     use treetime::progress::NoopProgress;
     use treetime_io::usher_mat::UsherTree;
     use treetime_utils::io::fs::read_file_to_string;
@@ -160,7 +159,7 @@ mod tests {
         ..TreetimeAncestralArgsRaw::default()
       })?;
 
-      run_ancestral_reconstruction(&args, &NoopCancel, &NoopProgress, &NoopProgress)?;
+      run_ancestral_reconstruction(&args, &NoopProgress, &NoopProgress)?;
 
       let node_data: AugurNodeDataJsonAncestral = json_read_file(&augur_path)?;
       let augur_muts = node_data

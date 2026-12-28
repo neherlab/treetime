@@ -2,7 +2,6 @@
 mod tests {
   use crate::alphabet::alphabet::Alphabet;
   use crate::branch_lengths::branch_lengths_or_zero;
-  use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{F81Params, JC69Params, f81, jc69};
   use crate::optimize::dispatch::guess_initial_branch_lengths;
   use crate::optimize::gather::InitialGuessEvidence;
@@ -57,8 +56,7 @@ mod tests {
       partition,
       jc69(JC69Params::default())?,
     )]);
-    let (reconstruction, _) =
-      reconstruction.marginal_update(graph, &branch_lengths_or_zero(branch_lengths), &NoopCancel)?;
+    let (reconstruction, _) = reconstruction.marginal_update(graph, &branch_lengths_or_zero(branch_lengths))?;
     Ok(reconstruction)
   }
 
@@ -82,11 +80,8 @@ mod tests {
     let graph_stale = nwk_parsed.graph;
     let mut branch_lengths_stale = nwk_parsed.branch_lengths;
     let reconstruction_stale = setup_dense_jc69(&graph_stale, &graph_stale_names, &aln, &branch_lengths_stale)?;
-    let (mut reconstruction_stale, _) = reconstruction_stale.marginal_update(
-      &graph_stale,
-      &branch_lengths_or_zero(&branch_lengths_stale),
-      &NoopCancel,
-    )?;
+    let (mut reconstruction_stale, _) =
+      reconstruction_stale.marginal_update(&graph_stale, &branch_lengths_or_zero(&branch_lengths_stale))?;
     *reconstruction_stale.gtr_mut() = f81_gtr.clone();
     {
       let total_length = reconstruction_stale.total_length();
@@ -107,17 +102,11 @@ mod tests {
     let graph_fresh = nwk_parsed.graph;
     let mut branch_lengths_fresh = nwk_parsed.branch_lengths;
     let reconstruction_fresh = setup_dense_jc69(&graph_fresh, &graph_fresh_names, &aln, &branch_lengths_fresh)?;
-    let (mut reconstruction_fresh, _) = reconstruction_fresh.marginal_update(
-      &graph_fresh,
-      &branch_lengths_or_zero(&branch_lengths_fresh),
-      &NoopCancel,
-    )?;
+    let (mut reconstruction_fresh, _) =
+      reconstruction_fresh.marginal_update(&graph_fresh, &branch_lengths_or_zero(&branch_lengths_fresh))?;
     *reconstruction_fresh.gtr_mut() = f81_gtr;
-    let (reconstruction_fresh, _) = reconstruction_fresh.marginal_update(
-      &graph_fresh,
-      &branch_lengths_or_zero(&branch_lengths_fresh),
-      &NoopCancel,
-    )?;
+    let (reconstruction_fresh, _) =
+      reconstruction_fresh.marginal_update(&graph_fresh, &branch_lengths_or_zero(&branch_lengths_fresh))?;
     {
       let indels = IndelPolicy::Include.edge_indels(&graph_fresh, &reconstruction_fresh, &branch_lengths_fresh)?;
       let evidence = InitialGuessEvidence::gather(&graph_fresh, &reconstruction_fresh)?;
@@ -152,11 +141,9 @@ mod tests {
     let graph = nwk_parsed.graph;
     let mut branch_lengths = nwk_parsed.branch_lengths;
     let reconstruction = setup_dense_jc69(&graph, &names, &aln, &branch_lengths)?;
-    let (mut reconstruction, _) =
-      reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
+    let (mut reconstruction, _) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
     *reconstruction.gtr_mut() = f81_gtr.clone();
-    let (reconstruction, _) =
-      reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
+    let (reconstruction, _) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
     {
       let total_length = reconstruction.total_length();
       let indels = IndelPolicy::Include.edge_indels(&graph, &reconstruction, &branch_lengths)?;
@@ -177,10 +164,9 @@ mod tests {
     let mut branch_lengths2 = nwk_parsed.branch_lengths;
     let reconstruction2 = setup_dense_jc69(&graph2, &graph2_names, &aln, &branch_lengths2)?;
     let (mut reconstruction2, _) =
-      reconstruction2.marginal_update(&graph2, &branch_lengths_or_zero(&branch_lengths2), &NoopCancel)?;
+      reconstruction2.marginal_update(&graph2, &branch_lengths_or_zero(&branch_lengths2))?;
     *reconstruction2.gtr_mut() = f81_gtr;
-    let (reconstruction2, _) =
-      reconstruction2.marginal_update(&graph2, &branch_lengths_or_zero(&branch_lengths2), &NoopCancel)?;
+    let (reconstruction2, _) = reconstruction2.marginal_update(&graph2, &branch_lengths_or_zero(&branch_lengths2))?;
     {
       let indels = IndelPolicy::Include.edge_indels(&graph2, &reconstruction2, &branch_lengths2)?;
       let evidence = InitialGuessEvidence::gather(&graph2, &reconstruction2)?;

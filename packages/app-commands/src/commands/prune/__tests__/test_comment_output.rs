@@ -9,7 +9,6 @@ mod tests {
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use tempfile::tempdir;
-  use treetime::cancel::NoopCancel;
   use treetime::progress::NoopProgress;
   use treetime_utils::io::fs::read_file_to_string;
 
@@ -43,7 +42,7 @@ mod tests {
       },
       ..TreetimePruneArgsRaw::default()
     })?;
-    run_prune(&args, &NoopCancel, &NoopProgress, &NoopProgress)?;
+    run_prune(&args, &NoopProgress, &NoopProgress)?;
 
     assert_eq!(expected, read_file_to_string(&nwk_path)?.trim());
     Ok(())

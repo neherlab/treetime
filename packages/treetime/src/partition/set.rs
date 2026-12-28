@@ -1,4 +1,3 @@
-use crate::cancel::Cancel;
 use crate::gtr::gtr::GTR;
 use crate::gtr::infer_gtr::common::MutationCounts;
 use crate::gtr::refinement::RateRangeEdge;
@@ -31,7 +30,6 @@ pub(crate) fn build_partition_set(
   partitions: Vec<SplitPartition>,
   share_groups: &[ShareGroup],
   branch_lengths: &EdgeMap<f64>,
-  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<PartitionSet, Report> {
   let inheritances = vec![Inheritance::ALL; partitions.len()];
@@ -42,15 +40,10 @@ pub(crate) fn build_partition_set(
     inheritances,
     share_groups,
     branch_lengths,
-    cancel,
     log,
   )
 }
 
-#[expect(
-  clippy::too_many_arguments,
-  reason = "the partitions, their inheritance and the data come from the caller, and the cancellation and log sinks are run services of the caller; no type holds both groups"
-)]
 pub(crate) fn build_inherited_partition_set(
   representation: Representation,
   graph: &Graph,
@@ -58,7 +51,6 @@ pub(crate) fn build_inherited_partition_set(
   inheritances: Vec<Inheritance>,
   share_groups: &[ShareGroup],
   branch_lengths: &EdgeMap<f64>,
-  cancel: &dyn Cancel,
   log: &dyn LogSink,
 ) -> Result<PartitionSet, Report> {
   let rate = RateRule::for_partition_count(partitions.len());
@@ -81,8 +73,7 @@ pub(crate) fn build_inherited_partition_set(
       leaves,
     })
     .collect_vec();
-  let reconstructions =
-    build_marginal_partitions(representation, inputs, share_groups, graph, branch_lengths, cancel, log)?;
+  let reconstructions = build_marginal_partitions(representation, inputs, share_groups, graph, branch_lengths, log)?;
   let reconstructions = izip!(heads, reconstructions)
     .map(|((layout, _), reconstruction)| reconstruction.with_layout(layout))
     .collect_vec();
@@ -152,23 +143,16 @@ impl PartitionSet {
       .sum()
   }
 
-  pub(crate) fn marginal_update(
-    self,
-    graph: &Graph,
-    branch_lengths: &EdgeMap<f64>,
-    cancel: &dyn Cancel,
-  ) -> Result<(Self, LogLh), Report> {
+  pub(crate) fn marginal_update(self, graph: &Graph, branch_lengths: &EdgeMap<f64>) -> Result<(Self, LogLh), Report> {
     Ok(match self {
       Self::Dense(partitions) => {
-        let (partitions, log_lh) = update_each(partitions, |partition| {
-          partition.marginal_update(graph, branch_lengths, cancel)
-        })?;
+        let (partitions, log_lh) =
+          update_each(partitions, |partition| partition.marginal_update(graph, branch_lengths))?;
         (Self::Dense(partitions), log_lh)
       },
       Self::Sparse(partitions) => {
-        let (partitions, log_lh) = update_each(partitions, |partition| {
-          partition.marginal_update(graph, branch_lengths, cancel)
-        })?;
+        let (partitions, log_lh) =
+          update_each(partitions, |partition| partition.marginal_update(graph, branch_lengths))?;
         (Self::Sparse(partitions), log_lh)
       },
     })
@@ -214,32 +198,19 @@ impl PartitionSet {
     graph: &Graph,
     branch_lengths: &EdgeMap<f64>,
     range_edge: RateRangeEdge,
-    cancel: &dyn Cancel,
     log: &dyn LogSink,
   ) -> Result<Self, Report> {
     Ok(match self {
       Self::Dense(partitions) => Self::Dense(
         partitions
           .into_iter()
-          .map(|partition| {
-            Ok(
-              partition
-                .with_estimated_rate(graph, branch_lengths, range_edge, cancel, log)?
-                .0,
-            )
-          })
+          .map(|partition| Ok(partition.with_estimated_rate(graph, branch_lengths, range_edge, log)?.0))
           .collect::<Result<_, Report>>()?,
       ),
       Self::Sparse(partitions) => Self::Sparse(
         partitions
           .into_iter()
-          .map(|partition| {
-            Ok(
-              partition
-                .with_estimated_rate(graph, branch_lengths, range_edge, cancel, log)?
-                .0,
-            )
-          })
+          .map(|partition| Ok(partition.with_estimated_rate(graph, branch_lengths, range_edge, log)?.0))
           .collect::<Result<_, Report>>()?,
       ),
     })

@@ -152,7 +152,6 @@ mod tests {
   }
 
   mod helpers {
-    use crate::cancel::NoopCancel;
     use crate::optimize::partition_rates::PartitionRates;
     use crate::progress::NoopProgress;
     use treetime_graph::key_map::EdgeMap;
@@ -246,8 +245,7 @@ mod tests {
         partition,
         jc69(JC69Params::default())?,
       )]);
-      let (reconstruction, _) =
-        reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
+      let (reconstruction, _) = reconstruction.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
 
       {
         let indels = indel_policy.edge_indels(&graph, &reconstruction, &branch_lengths)?;
@@ -277,16 +275,14 @@ mod tests {
         },
         branch_lengths,
         names_tt_1,
-        &NoopCancel,
         &NoopProgress,
       )?;
       let branch_lengths = result.branch_lengths;
 
       let mut lh_history = result.trace.into_iter().map(|row| row.log_lh.value()).collect_vec();
-      let (_, final_lh) =
-        result
-          .partitions
-          .marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
+      let (_, final_lh) = result
+        .partitions
+        .marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
       lh_history.push(final_lh.value());
 
       Ok(OptimizeResult {

@@ -2,7 +2,6 @@
 mod tests {
   use crate::ancestral::params::{AncestralParams, MethodAncestral};
   use crate::ancestral::pipeline;
-  use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{GtrModel, JC69Params};
   use crate::partition::marginal::sample::SampleMode;
   use crate::partition::sites::SiteRange;
@@ -297,7 +296,6 @@ mod tests {
       &params,
       input,
       Some(SeqStream::new(&mut sink, names)),
-      &NoopCancel,
       &NoopProgress,
       &NoopProgress,
     )

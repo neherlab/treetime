@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
   use crate::branch_lengths::branch_lengths_or_zero;
-  use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{GtrModel, JC69Params};
   use crate::optimize::gather::{EdgeContributions, series_groups};
   use crate::optimize::indel::IndelPolicy;
@@ -89,7 +88,6 @@ mod tests {
       inheritances,
       &split.share_groups,
       &lengths,
-      &NoopCancel,
       &NoopProgress,
     )
   }
@@ -222,11 +220,7 @@ mod tests {
       })
       .collect::<Result<Vec<_>, Report>>()?;
     let set = partitions(&merged, alignments, true)?;
-    let (set, _) = set.marginal_update(
-      &merged.graph,
-      &branch_lengths_or_zero(&merged.branch_lengths),
-      &NoopCancel,
-    )?;
+    let (set, _) = set.marginal_update(&merged.graph, &branch_lengths_or_zero(&merged.branch_lengths))?;
     let MergedGraph {
       mut graph,
       names,
@@ -247,7 +241,6 @@ mod tests {
       },
       branch_lengths,
       names,
-      &NoopCancel,
       &NoopProgress,
     )?;
     let steps = result

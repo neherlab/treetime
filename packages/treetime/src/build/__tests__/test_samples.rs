@@ -3,7 +3,6 @@ mod tests {
   use crate::alphabet::alphabet::Alphabet;
   use crate::build::query::Query;
   use crate::build::samples::Samples;
-  use crate::cancel::NoopCancel;
   use eyre::Report;
   use itertools::Itertools;
   use pretty_assertions::assert_eq;
@@ -24,7 +23,6 @@ mod tests {
     let samples = Samples::encode(
       seqs.iter().enumerate().map(|(index, seq)| Ok((format!("s{index}"), seq))),
       &alphabet,
-      &NoopCancel,
     )?;
 
     let majority_of_exact_states = helpers::s("AGCTAC");

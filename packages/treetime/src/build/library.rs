@@ -1,7 +1,6 @@
 use crate::build::error::TreeBuildError;
 use crate::build::library_params::input::{LibraryInput, LibraryOutgroup};
 use crate::build::method::{BuildMethod, available_methods};
-use crate::cancel::Cancel;
 use crate::error::OperationError;
 use crate::o;
 use crate::progress::{LogLevel, LogSink, StageSink};
@@ -31,7 +30,6 @@ pub(crate) fn build_with_library(
   run: LibraryRun,
   names: &[String],
   seqs: &[Seq],
-  cancel: &dyn Cancel,
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<LibraryTree, OperationError> {
@@ -61,7 +59,6 @@ pub(crate) fn build_with_library(
     library,
     names,
     stage: format!("Building the tree with {}", library.name()),
-    cancel,
     stages,
     log,
   };
@@ -141,7 +138,6 @@ fn library_error(method: BuildMethod, error: BuildError, names: &[String]) -> Op
       method,
       available: available_methods(),
     })),
-    BuildErrorKind::Cancelled => OperationError::Cancelled,
     BuildErrorKind::InvalidInput => OperationError::InvalidInput(Report::new(error)),
     BuildErrorKind::InvalidParameters => OperationError::InvalidParams(Report::new(error)),
     BuildErrorKind::OutOfMemory | BuildErrorKind::Internal => OperationError::InferenceFailed(Report::new(error)),
@@ -231,7 +227,6 @@ struct LibraryCallbacks<'a> {
   library: Library,
   names: &'a [String],
   stage: String,
-  cancel: &'a dyn Cancel,
   stages: &'a dyn StageSink,
   log: &'a dyn LogSink,
 }
@@ -255,10 +250,6 @@ impl Callbacks for LibraryCallbacks<'_> {
 
   fn progress(&self, fraction: f64) {
     self.stages.report(&self.stage, fraction.clamp(0.0, 1.0), "");
-  }
-
-  fn is_cancelled(&self) -> bool {
-    self.cancel.is_cancelled()
   }
 }
 
@@ -332,7 +323,6 @@ mod tests {
       OperationError::InvalidParams(report) => report,
       other @ (OperationError::InvalidInput(..)
       | OperationError::SourceFailed(..)
-      | OperationError::Cancelled
       | OperationError::InferenceFailed(..)
       | OperationError::SinkFailed(..)) => make_report!("expected OperationError::InvalidParams, got {other:?}"),
     });

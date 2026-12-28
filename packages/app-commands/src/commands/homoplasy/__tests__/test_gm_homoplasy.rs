@@ -25,7 +25,6 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::str::FromStr;
     use tempfile::tempdir;
-    use treetime::cancel::NoopCancel;
     use treetime::progress::NoopProgress;
     use treetime::seq::mutation::Sub;
     use treetime_utils::fmt::float::float_to_exponential;
@@ -141,7 +140,7 @@ mod tests {
         &format!("--output-homoplasy-stats={}", out.path().join("stats.json").display()),
       ])?;
       let args = TreetimeHomoplasyArgs::try_from(raw)?;
-      run_homoplasy(&args, &NoopCancel, &NoopProgress, &NoopProgress)
+      run_homoplasy(&args, &NoopProgress, &NoopProgress)
     }
 
     fn multiplicities(table: &MutationTable) -> BTreeMap<String, usize> {

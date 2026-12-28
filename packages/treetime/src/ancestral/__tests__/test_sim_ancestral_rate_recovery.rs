@@ -37,7 +37,6 @@ mod tests {
     use crate::ancestral::__tests__::test_sim_ancestral_calibration::tests::helpers::ancestral_case;
     use crate::ancestral::params::{AncestralParams, MethodAncestral};
     use crate::ancestral::pipeline::run;
-    use crate::cancel::NoopCancel;
     use crate::gtr::get_gtr::GtrModel;
     use crate::partition::marginal::sample::SampleMode;
     use crate::progress::NoopProgress;
@@ -88,7 +87,7 @@ mod tests {
         seed: 0,
         sample_from_profile: SampleMode::Argmax,
       };
-      let output = run(&params, input, None, &NoopCancel, &NoopProgress, &NoopProgress)?;
+      let output = run(&params, input, None, &NoopProgress, &NoopProgress)?;
       let [partition] = output.partitions.as_slice() else {
         return make_internal_error!("A run on one alignment gave {} partitions", output.partitions.len());
       };

@@ -115,7 +115,6 @@ mod tests {
     use eyre::Report;
     use std::collections::BTreeMap;
     use std::path::{Path, PathBuf};
-    use treetime::cancel::NoopCancel;
     use treetime::progress::NoopProgress;
     use treetime_io::fasta::fasta_read_file;
     use treetime_utils::io::json::json_value_read_file;
@@ -128,7 +127,7 @@ mod tests {
         .chain(["--model=jc69".to_owned(), "--include-leaves".to_owned()])
         .chain(outputs.iter().cloned());
       let args = TreetimeAncestralArgs::try_from(TreetimeAncestralArgsRaw::try_parse_from(args)?)?;
-      run_ancestral_reconstruction(&args, &NoopCancel, &NoopProgress, &NoopProgress)
+      run_ancestral_reconstruction(&args, &NoopProgress, &NoopProgress)
     }
 
     pub(super) fn read_sequences(path: &Path) -> Result<BTreeMap<String, String>, Report> {

@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-  use crate::cancel::NoopCancel;
   use crate::error::OperationError;
   use crate::optimize::indel::IndelPolicy;
   use crate::optimize::partition_rates::PartitionRates;
@@ -33,7 +32,7 @@ mod tests {
       collapse_short_branches: false,
       ..marginal_timetree_params()
     };
-    let output = pipeline::run(&params, flu20_timetree_input()?, None, None, &NoopCancel, &NoopProgress, &NoopProgress)
+    let output = pipeline::run(&params, flu20_timetree_input()?, None, None, &NoopProgress, &NoopProgress)
       .map_err(OperationError::into_report)?;
 
     let clock_lengths = clock_lengths_of_dates(&output.graph, &output.node_dates, output.clock_model.clock_rate());
@@ -69,7 +68,7 @@ mod tests {
       refinement_rounds: 2,
     };
     let (input, scopes) = segment_input()?;
-    let output = run_segment_timetree(&params, input, &NoopCancel, &NoopProgress, &NoopProgress)
+    let output = run_segment_timetree(&params, input, &NoopProgress, &NoopProgress)
       .map_err(OperationError::into_report)?;
 
     let clock_lengths = dated_lengths(&clock_lengths_of_dates(&output.graph, &output.node_dates, SEGMENT_CLOCK_RATE));
@@ -90,7 +89,6 @@ mod tests {
       inheritances,
       &share_groups,
       &clock_lengths,
-      &NoopCancel,
       &NoopProgress,
     )?;
     let gtrs = output
@@ -100,7 +98,7 @@ mod tests {
       .enumerate()
       .collect_vec();
     oracle.set_gtrs(gtrs)?;
-    let (_, expected) = oracle.marginal_update(&output.graph, &clock_lengths, &NoopCancel)?;
+    let (_, expected) = oracle.marginal_update(&output.graph, &clock_lengths)?;
 
     let actual: f64 = output
       .partitions

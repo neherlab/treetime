@@ -1,5 +1,4 @@
 use crate::branch_lengths::{branch_length_or_zero, invalid_branch_length_descriptions, is_valid_branch_length_value};
-use crate::cancel::Cancel;
 use crate::clock::assign_dates::assign_dates;
 use crate::clock::clock_filter::clock_filter;
 use crate::clock::clock_model::ClockModel;
@@ -27,17 +26,14 @@ use treetime_utils::make_internal_error;
 pub fn run(
   params: &ClockParams,
   input: ClockInput,
-  cancel: &dyn Cancel,
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<ClockOutput, OperationError> {
-  cancel.check().map_err(OperationError::classify)?;
   check_branch_lengths(&input, params.allow_missing_branch_lengths, log).map_err(OperationError::classify)?;
   stages.report("Assigning dates", 0.1, "");
   let mut inputs = ClockInputs::new(&input.graph);
   assign_dates(&input.graph, &input.dates, &mut inputs).map_err(OperationError::InvalidInput)?;
 
-  cancel.check().map_err(OperationError::classify)?;
   stages.report("Clock regression", 0.3, "");
   let mut names = input.names;
   let tree = ClockTree {

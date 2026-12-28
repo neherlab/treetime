@@ -58,10 +58,6 @@ mod tests {
       fn log(&self, _: LogLevel, _: &str) {}
 
       fn progress(&self, _: f64) {}
-
-      fn is_cancelled(&self) -> bool {
-        false
-      }
     }
   }
 }

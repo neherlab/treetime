@@ -2,7 +2,6 @@ use crate::alphabet::alphabet::{Alphabet, AlphabetName};
 use crate::ancestral::attach::{MissingLeafLimit, complete_alignment_for_leaves};
 use crate::ancestral::mask::create_mask;
 use crate::branch_lengths::branch_lengths_or_zero;
-use crate::cancel::NoopCancel;
 use crate::gtr::get_gtr::{GtrModel, JC69Params, jc69};
 use crate::gtr::gtr::{GTR, Mu};
 use crate::partition::create::Representation;
@@ -45,11 +44,8 @@ pub(crate) fn run_dense_marginal(
 ) -> Result<(f64, DenseReconstruction), Report> {
   let alphabet = Alphabet::new(AlphabetName::Nuc)?;
   let partition = PartitionMarginalDense::new(alphabet, graph, &leaf_seq_inputs(graph, names, aln.to_vec()))?;
-  let (reconstruction, log_lh) = DenseReconstruction::seeded(partition, model).marginal_update(
-    graph,
-    &branch_lengths_or_zero(branch_lengths),
-    &NoopCancel,
-  )?;
+  let (reconstruction, log_lh) =
+    DenseReconstruction::seeded(partition, model).marginal_update(graph, &branch_lengths_or_zero(branch_lengths))?;
   Ok((log_lh.value(), reconstruction))
 }
 
@@ -61,18 +57,10 @@ pub(crate) fn run_sparse_marginal(
   model: GTR,
 ) -> Result<(f64, SparseReconstruction), Report> {
   let alphabet = Alphabet::new(AlphabetName::Nuc)?;
-  let fitch = create_fitch_partition(
-    graph,
-    alphabet,
-    leaf_seq_inputs(graph, names, aln.to_vec()),
-    &NoopCancel,
-  )?;
+  let fitch = create_fitch_partition(graph, alphabet, leaf_seq_inputs(graph, names, aln.to_vec()))?;
   let (partition, node_states) = fitch.into_marginal_sparse(graph)?;
-  let (reconstruction, log_lh) = SparseReconstruction::seeded(partition, model, node_states).marginal_update(
-    graph,
-    &branch_lengths_or_zero(branch_lengths),
-    &NoopCancel,
-  )?;
+  let (reconstruction, log_lh) = SparseReconstruction::seeded(partition, model, node_states)
+    .marginal_update(graph, &branch_lengths_or_zero(branch_lengths))?;
   Ok((log_lh.value(), reconstruction))
 }
 
@@ -128,11 +116,11 @@ pub(crate) fn marginal_update_reconstruction(
 ) -> Result<(MarginalReconstruction, LogLh), Report> {
   Ok(match reconstruction {
     MarginalReconstruction::Dense(reconstruction) => {
-      let (reconstruction, log_lh) = reconstruction.marginal_update(graph, branch_lengths, &NoopCancel)?;
+      let (reconstruction, log_lh) = reconstruction.marginal_update(graph, branch_lengths)?;
       (MarginalReconstruction::Dense(reconstruction), log_lh)
     },
     MarginalReconstruction::Sparse(reconstruction) => {
-      let (reconstruction, log_lh) = reconstruction.marginal_update(graph, branch_lengths, &NoopCancel)?;
+      let (reconstruction, log_lh) = reconstruction.marginal_update(graph, branch_lengths)?;
       (MarginalReconstruction::Sparse(reconstruction), log_lh)
     },
   })
@@ -347,7 +335,6 @@ pub(crate) fn whole_alignment_set(
     partitions,
     &share_groups,
     branch_lengths,
-    &NoopCancel,
     &NoopProgress,
   )
 }

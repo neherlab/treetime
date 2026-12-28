@@ -16,7 +16,6 @@ use treetime::alphabet::alphabet::{Alphabet, AlphabetName};
 use treetime::ancestral::attach::{MissingLeafLimit, complete_alignment_for_leaves};
 use treetime::build::build_tree::TreeBuildProvenance;
 use treetime::build::samples::Samples;
-use treetime::cancel::Cancel;
 use treetime::gtr::get_gtr::GtrModel;
 use treetime::gtr::model_document::{DocumentModels, DocumentPlans};
 use treetime::partition::resolve::{PartitionPlan, RunDefaults};
@@ -43,20 +42,19 @@ pub(crate) fn read_tree_input_and_sources(
   source: &TreeSource<'_>,
   sequences: &SequenceInputs,
   model: &GtrModel,
-  cancel: &dyn Cancel,
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<(TreeAndSources, Option<Arc<EdgeScopes>>), Report> {
   if let TreeInput::Segments(paths) = source.input {
     let (tree_and_sources, scopes) =
-      read_segment_trees_and_sources(paths, source.newick_dialect, sequences, model, cancel, stages, log)?;
+      read_segment_trees_and_sources(paths, source.newick_dialect, sequences, model, stages, log)?;
     return Ok((tree_and_sources, Some(scopes)));
   }
   let InputTree {
     tree,
     records,
     tree_build,
-  } = read_tree_and_records(source, sequences, cancel, stages, log)?;
+  } = read_tree_and_records(source, sequences, stages, log)?;
   let SequenceSources {
     alignments,
     partitions,
@@ -77,11 +75,9 @@ pub(crate) fn read_tree_input_and_sources(
 pub(crate) fn read_tree_and_records(
   source: &TreeSource<'_>,
   sequences: &SequenceInputs,
-  cancel: &dyn Cancel,
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<InputTree, Report> {
-  cancel.check()?;
   stages.report("Reading input", 0.0, "");
   match source.input {
     TreeInput::Tree(path) => Ok(InputTree {
@@ -94,7 +90,7 @@ pub(crate) fn read_tree_and_records(
         tree,
         provenance,
         records,
-      } = build_input_tree(build, sequences, source, cancel, stages, log)?;
+      } = build_input_tree(build, sequences, source, stages, log)?;
       Ok(InputTree {
         tree,
         records,
@@ -110,11 +106,9 @@ pub(crate) fn read_segment_trees_and_sources(
   newick_dialect: NewickDialect,
   sequences: &SequenceInputs,
   model: &GtrModel,
-  cancel: &dyn Cancel,
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<(TreeAndSources, Arc<EdgeScopes>), Report> {
-  cancel.check()?;
   stages.report("Reading input", 0.0, "");
   let MergedGraph {
     graph,

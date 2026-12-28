@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-  use crate::cancel::NoopCancel;
   use crate::optimize::__tests__::test_convergence::test_convergence_support::tests::{
     TREE_NEWICK, compute_total_lh, setup_reconstruction, simple_alignment,
   };
@@ -100,7 +99,6 @@ mod tests {
       },
       branch_lengths,
       names_tt_2,
-      &NoopCancel,
       &NoopProgress,
     )?;
     let reconstruction = result.partitions;
@@ -154,7 +152,6 @@ mod tests {
       },
       branch_lengths,
       names_tt_1,
-      &NoopCancel,
       &NoopProgress,
     )?;
     let reconstruction = result.partitions;

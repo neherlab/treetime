@@ -12,7 +12,6 @@ use std::path::Path;
 use treetime::alphabet::alphabet::Alphabet;
 use treetime::ancestral::params::{AncestralParams, MethodAncestral};
 use treetime::ancestral::pipeline::run;
-use treetime::cancel::NoopCancel;
 use treetime::gtr::get_gtr::{GtrModel, JC69Params};
 use treetime::partition::marginal::sample::SampleMode;
 use treetime::partition::split::SequenceInput;
@@ -59,7 +58,6 @@ fn benchmark_marginal_scaling(criterion: &mut Criterion) {
                 &params,
                 black_box(input),
                 Some(SeqStream::new(&mut DiscardSequences, &names)),
-                &NoopCancel,
                 &NoopProgress,
                 &NoopProgress,
               )

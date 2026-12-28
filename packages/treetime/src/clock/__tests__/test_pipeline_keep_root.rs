@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-  use crate::cancel::NoopCancel;
   use crate::clock::pipeline::{self, ClockInput, ClockParams};
   use crate::clock::prune_tips::PruneTips;
   use crate::progress::NoopProgress;
@@ -37,7 +36,7 @@ mod tests {
       prune_tips: PruneTips::default(),
     };
 
-    let output = pipeline::run(&params, input, &NoopCancel, &NoopProgress, &NoopProgress)?;
+    let output = pipeline::run(&params, input, &NoopProgress, &NoopProgress)?;
 
     let root_key = output.graph.get_exactly_one_root()?.key();
     assert_eq!(("STEM", 8), (&output.names[root_key], output.graph.get_nodes().count()));

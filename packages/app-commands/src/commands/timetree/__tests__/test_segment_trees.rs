@@ -13,7 +13,6 @@ mod tests {
   use std::fs;
   use std::path::{Path, PathBuf};
   use tempfile::tempdir;
-  use treetime::cancel::NoopCancel;
   use treetime::progress::NoopProgress;
 
   const SEGMENTS: [&str; 3] = ["seg1", "seg2", "seg3"];
@@ -74,7 +73,7 @@ mod tests {
         ..OutputCoreArgs::default()
       },
     ))?;
-    run_timetree_estimation(&args, &NoopCancel, &NoopProgress, &RecordingLog::default())?;
+    run_timetree_estimation(&args, &NoopProgress, &RecordingLog::default())?;
 
     let inferred = read_table(&dates)?;
     let mut truth = read_table(&toy("nodes.tsv"))?;

@@ -1,4 +1,3 @@
-use crate::cancel::CancelledError;
 use derive_more::Display;
 use eyre::Report;
 use treetime_phylo_sys::{BuildError, BuildErrorKind};
@@ -26,9 +25,6 @@ pub enum OperationError {
   #[display("{_0}")]
   SourceFailed(Report),
 
-  #[display("Operation cancelled")]
-  Cancelled,
-
   #[display("{_0}")]
   InferenceFailed(Report),
 
@@ -39,7 +35,6 @@ pub enum OperationError {
 impl OperationError {
   pub fn into_report(self) -> Report {
     match self {
-      Self::Cancelled => Report::new(CancelledError),
       Self::InvalidParams(report)
       | Self::InvalidInput(report)
       | Self::SourceFailed(report)
@@ -49,9 +44,7 @@ impl OperationError {
   }
 
   pub fn classify(report: Report) -> Self {
-    if report.downcast_ref::<CancelledError>().is_some() {
-      Self::Cancelled
-    } else if report.downcast_ref::<InputError>().is_some() || report.downcast_ref::<NoPositiveRateRoot>().is_some() {
+    if report.downcast_ref::<InputError>().is_some() || report.downcast_ref::<NoPositiveRateRoot>().is_some() {
       Self::InvalidInput(report)
     } else {
       Self::InferenceFailed(report)
@@ -65,7 +58,6 @@ impl OperationError {
       | Self::SourceFailed(report)
       | Self::InferenceFailed(report)
       | Self::SinkFailed(report) => Some(report),
-      Self::Cancelled => None,
     }
   }
 }

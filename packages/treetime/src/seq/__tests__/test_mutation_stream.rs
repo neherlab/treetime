@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
   use crate::alphabet::alphabet::{Alphabet, AlphabetName};
-  use crate::cancel::CancelledError;
   use crate::error::OperationError;
   use crate::seq::mutation::{PositionBase, SequenceMutations, mutation_strings, stream_sequence_mutations};
   use crate::seq::sink::{AmbiguousSites, SeqItem, SeqSink, SeqTrack};
@@ -64,8 +63,7 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::cancelled(Failure::Cancelled,                    "Cancelled")]
-  #[case::failed(   Failure::Message("profile unavailable"), "InferenceFailed: profile unavailable")]
+  #[case::failed(Failure::Message("profile unavailable"), "InferenceFailed: profile unavailable")]
   #[trace]
   fn test_mutation_stream_classifies_sequence_errors(#[case] failure: Failure, #[case] expected: &str) {
     let graph = nwk_read(TREE.as_bytes()).unwrap().graph;
@@ -116,14 +114,12 @@ mod tests {
 
     #[derive(Clone, Copy, Debug)]
     pub(super) enum Failure {
-      Cancelled,
       Message(&'static str),
     }
 
     impl Failure {
       pub(super) fn report(self) -> Report {
         match self {
-          Self::Cancelled => Report::new(CancelledError),
           Self::Message(message) => Report::msg(message),
         }
       }
@@ -180,7 +176,6 @@ mod tests {
     pub(super) fn error_class<T>(result: Result<T, OperationError>) -> String {
       match result {
         Ok(_) => o!("Ok"),
-        Err(OperationError::Cancelled) => o!("Cancelled"),
         Err(OperationError::InferenceFailed(report)) => format!("InferenceFailed: {}", report_to_string(&report)),
         Err(OperationError::SinkFailed(report)) => format!("SinkFailed: {}", report_to_string(&report)),
         Err(other) => format!("Other: {other}"),

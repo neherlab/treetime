@@ -1,6 +1,5 @@
 use crate::build::monitor::Phase;
 use crate::build::query::Query;
-use crate::cancel::Cancel;
 use crate::gtr::jc_distance::jukes_cantor_distance;
 use crate::make_internal_report;
 use eyre::Report;
@@ -25,7 +24,7 @@ pub(crate) fn jc_distances(
   let block = n.div_ceil(DISTANCE_BLOCKS).max(1);
   let mut distances = Vec::with_capacity(n * n);
   for first_row in (0..n).step_by(block) {
-    phase.step(first_row, n)?;
+    phase.step(first_row, n);
     let end_row = (first_row + block).min(n);
     distances.par_extend((first_row * n..end_row * n).into_par_iter().map(|index| {
       let (i, j) = (index.div_euclid(n), index.rem_euclid(n));
@@ -59,8 +58,8 @@ pub(crate) fn neighbor_joining(
     .collect_vec();
   let mut joining = Joining::new(distances, n_tips, top_hits);
   while joining.active.len() > 3 {
-    phase.step(n_tips - joining.active.len(), n_tips.saturating_sub(3))?;
-    let (first, second) = joining.select_pair(phase.cancel())?;
+    phase.step(n_tips - joining.active.len(), n_tips.saturating_sub(3));
+    let (first, second) = joining.select_pair()?;
     let joined = graph.add_node();
     graph.add_edge(joined, nodes[first])?;
     graph.add_edge(joined, nodes[second])?;
@@ -110,7 +109,7 @@ impl Joining {
     (size - 2.0) * self.dist[a * self.n_tips + b] - self.sums[a] - self.sums[b]
   }
 
-  fn select_pair(&mut self, cancel: &dyn Cancel) -> Result<(usize, usize), Report> {
+  fn select_pair(&mut self) -> Result<(usize, usize), Report> {
     let refresh = (self.n_tips - self.active.len()).is_multiple_of(self.top_hits);
     let stale = self
       .active
@@ -121,7 +120,6 @@ impl Joining {
     let fresh = stale
       .par_iter()
       .map(|&a| {
-        cancel.check()?;
         Ok(best_partners(
           a,
           &self.active,

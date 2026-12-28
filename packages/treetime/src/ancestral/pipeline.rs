@@ -1,7 +1,6 @@
 use crate::ancestral::params::AncestralParams;
 use crate::ancestral::plan::{ReconstructedPartition, ReconstructionOptions, reconstruct_partitions, resolve_plan};
 use crate::branch_lengths::branch_lengths_or_zero;
-use crate::cancel::Cancel;
 use crate::error::OperationError;
 use crate::partition::alignment_sequences::{StreamOptions, stream_alignment_sequences};
 use crate::partition::assembly::alignment_groups;
@@ -24,7 +23,6 @@ pub fn run(
   params: &AncestralParams,
   input: AncestralInput,
   seq_stream: Option<SeqStream<'_>>,
-  cancel: &dyn Cancel,
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<AncestralOutput, OperationError> {
@@ -53,7 +51,6 @@ pub fn run(
     &branch_lengths,
     &options,
     &mut rng,
-    cancel,
     stages,
     log,
   )

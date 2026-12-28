@@ -2,7 +2,6 @@
 mod tests {
   use crate::alphabet::alphabet::{Alphabet, AlphabetName};
   use crate::branch_lengths::branch_lengths_or_zero;
-  use crate::cancel::NoopCancel;
   use crate::clock::clock_model::ClockModel;
   use crate::clock::clock_regression::ClockFit;
   use crate::clock::gaussian::GaussianTree;
@@ -71,7 +70,6 @@ mod tests {
       alphabet,
       leaf_seq_inputs(&graph, &names, aln),
       &branch_lengths_or_zero(&branch_lengths),
-      &NoopCancel,
       &NoopProgress,
     )?);
     let date_constraints = point_date_constraints(&graph, &names, &[("A", 2010.0), ("B", 2011.0), ("C", 2012.0)]);
@@ -101,7 +99,7 @@ mod tests {
       clock_fit,
     );
 
-    let state = run_pre_loop(&inputs, state, None, &NoopCancel, &NoopProgress, &NoopProgress)?;
+    let state = run_pre_loop(&inputs, state, None, &NoopProgress, &NoopProgress)?;
 
     assert_eq!(input_edges, state.branch_lengths.keys().collect::<BTreeSet<_>>());
     let not_shortened: EdgeMap<Option<f64>> = state
@@ -160,7 +158,7 @@ mod tests {
       clock_fit,
     );
 
-    let state = run_pre_loop(&inputs, state, None, &NoopCancel, &NoopProgress, &NoopProgress)?;
+    let state = run_pre_loop(&inputs, state, None, &NoopProgress, &NoopProgress)?;
 
     let tip_dates = given_times(&state.graph, &context.date_constraints)?;
     let excluded = bad_leaves(&state.graph, &context.date_constraints, &BTreeSet::new());

@@ -1,6 +1,4 @@
 use crate::branch_lengths::one_mutation;
-use crate::cancel::Cancel;
-use crate::cancel::NoopCancel;
 use crate::constants::MIN_BRANCH_LENGTH_FRACTION;
 use crate::partition::marginal::shared::data::DenseInputs;
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
@@ -47,7 +45,7 @@ pub(crate) fn expand_sparse_edges(
     backward: EdgeMap::new(),
     forward: EdgeMap::new(),
   };
-  let sequences = fitch_node_sequences(partition, &GraphSchedule::new(graph)?, node_states, &NoopCancel)?;
+  let sequences = fitch_node_sequences(partition, &GraphSchedule::new(graph)?, node_states)?;
   for edge in graph.get_edges() {
     let edge_key = edge.key();
     let parent = (&node_states[&edge.source()], &*sequences[&edge.source()]);
@@ -144,14 +142,10 @@ pub(crate) fn fitch_node_sequences(
   partition: &PartitionMarginalSparse,
   schedule: &GraphSchedule<'_>,
   node_states: &NodeMap<SparseNodeState>,
-  cancel: &dyn Cancel,
 ) -> Result<NodeMap<Arc<Seq>>, Report> {
   node_states
     .keys()
-    .map(|key| {
-      cancel.check()?;
-      Ok((key, fitch_sequence(partition, schedule, key)?))
-    })
+    .map(|key| Ok((key, fitch_sequence(partition, schedule, key)?)))
     .collect()
 }
 
@@ -160,7 +154,7 @@ pub(crate) fn profile_node_sequences(
   schedule: &GraphSchedule<'_>,
   node_states: &NodeMap<SparseNodeState>,
 ) -> Result<NodeMap<Arc<Seq>>, Report> {
-  let mut sequences = fitch_node_sequences(partition, schedule, node_states, &NoopCancel)?;
+  let mut sequences = fitch_node_sequences(partition, schedule, node_states)?;
   let alphabet = &partition.alphabet;
   for &key in schedule.postorder() {
     let Some(seq) = sequences.get(key) else { continue };

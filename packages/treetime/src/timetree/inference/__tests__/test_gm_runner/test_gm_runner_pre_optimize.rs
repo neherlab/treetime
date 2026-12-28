@@ -3,7 +3,6 @@ mod tests {
   use super::super::test_gm_runner_support::support::{
     ALPHABET, OUTPUTS, load_alignment_for_dataset, load_dates_for_dataset,
   };
-  use crate::cancel::NoopCancel;
   use crate::optimize::indel::IndelPolicy;
   use crate::progress::NoopProgress;
   use crate::test_utils::{
@@ -51,7 +50,7 @@ mod tests {
       ..marginal_timetree_params()
     };
 
-    let output = pipeline::run(&params, input, None, None, &NoopCancel, &NoopProgress, &NoopProgress)?;
+    let output = pipeline::run(&params, input, None, None, &NoopProgress, &NoopProgress)?;
 
     let n_changed = input_branch_lengths
       .iter()

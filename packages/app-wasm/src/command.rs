@@ -30,7 +30,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use strum::IntoEnumIterator;
-use treetime::cancel::Cancel;
 use treetime::progress::{LogSink, StageSink};
 use treetime_schema::skip_serializing_optionals;
 
@@ -67,11 +66,10 @@ pub struct PreparedCommand {
 pub fn run_command(
   args: &CommandArgs,
   folder: &Path,
-  cancel: &dyn Cancel,
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<CommandOutcome, Report> {
-  args.execute(cancel, stages, log)?;
+  args.execute(stages, log)?;
   Ok(CommandOutcome {
     output_files: written_files(&args.resolve_outputs()?, args.alignments(), folder)?,
   })

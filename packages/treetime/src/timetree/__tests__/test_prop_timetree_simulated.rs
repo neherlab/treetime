@@ -35,7 +35,6 @@ mod tests {
   }
 
   mod helpers {
-    use crate::cancel::NoopCancel;
     use crate::error::OperationError;
     use crate::progress::NoopProgress;
     use crate::test_utils::graph_clade_keys;
@@ -54,7 +53,7 @@ mod tests {
       seed: u64,
       input: TimetreeInput,
     ) -> Result<TimetreeOutput, TestCaseError> {
-      pipeline::run(params, input, None, None, &NoopCancel, &NoopProgress, &NoopProgress)
+      pipeline::run(params, input, None, None, &NoopProgress, &NoopProgress)
         .map_err(OperationError::into_report)
         .map_err(|error| TestCaseError::fail(format!("Timetree run of the case with seed {seed} failed: {error:?}")))
     }

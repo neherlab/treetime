@@ -4,7 +4,6 @@ mod tests {
     run_dense_marginal_for_input, run_sparse_marginal_for_input,
   };
   use crate::branch_lengths::branch_lengths_or_zero;
-  use crate::cancel::NoopCancel;
   use crate::pretty_assert_ulps_eq;
   use eyre::Report;
   use treetime_io::nwk::nwk_read;
@@ -16,8 +15,8 @@ mod tests {
     let branch_lengths = branch_lengths_or_zero(&nwk_parsed.branch_lengths);
     let (_, recon) = run_dense_marginal_for_input(&input)?;
 
-    let (recon, log_lh_first) = recon.marginal_update(&nwk_parsed.graph, &branch_lengths, &NoopCancel)?;
-    let (_, log_lh_second) = recon.marginal_update(&nwk_parsed.graph, &branch_lengths, &NoopCancel)?;
+    let (recon, log_lh_first) = recon.marginal_update(&nwk_parsed.graph, &branch_lengths)?;
+    let (_, log_lh_second) = recon.marginal_update(&nwk_parsed.graph, &branch_lengths)?;
     pretty_assert_ulps_eq!(log_lh_first.value(), log_lh_second.value(), epsilon = 1e-10);
 
     Ok(())
@@ -30,8 +29,8 @@ mod tests {
     let branch_lengths = branch_lengths_or_zero(&nwk_parsed.branch_lengths);
     let (_, recon) = run_sparse_marginal_for_input(&input)?;
 
-    let (recon, log_lh_first) = recon.marginal_update(&nwk_parsed.graph, &branch_lengths, &NoopCancel)?;
-    let (_, log_lh_second) = recon.marginal_update(&nwk_parsed.graph, &branch_lengths, &NoopCancel)?;
+    let (recon, log_lh_first) = recon.marginal_update(&nwk_parsed.graph, &branch_lengths)?;
+    let (_, log_lh_second) = recon.marginal_update(&nwk_parsed.graph, &branch_lengths)?;
     pretty_assert_ulps_eq!(log_lh_first.value(), log_lh_second.value(), epsilon = 1e-10);
 
     Ok(())

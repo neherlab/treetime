@@ -3,7 +3,6 @@ mod tests {
   use crate::alphabet::alphabet::Alphabet;
   use crate::ancestral::mask::create_mask;
   use crate::build::samples::Samples;
-  use crate::cancel::NoopCancel;
   use crate::partition::variable_sites::variable_site_columns;
   use crate::test_utils::{TestDataset, gen_alignment_with_indels};
   use eyre::Report;
@@ -47,7 +46,6 @@ mod tests {
         .enumerate()
         .map(|(index, seq)| Ok((format!("s{index}"), seq))),
       &alphabet,
-      &NoopCancel,
     )?;
     let length = samples.length();
     let decoded = (0..seqs.len()).map(|index| samples.sequence(index)).collect_vec();

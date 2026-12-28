@@ -8,27 +8,19 @@ use app_output::tree_output::write_run_tree_outputs;
 use eyre::Report;
 use treetime::alphabet::alphabet::Alphabet;
 use treetime::build::build_tree::{BuiltTree, TreeBuildRequest, build_tree, build_tree_streamed};
-use treetime::cancel::Cancel;
 use treetime::error::OperationError;
 use treetime::progress::{LogSink, StageSink};
 use treetime_io::nwk::NwkParse;
 
-pub fn run_build(
-  args: &TreetimeBuildArgs,
-  cancel: &dyn Cancel,
-  stages: &dyn StageSink,
-  log: &dyn LogSink,
-) -> Result<(), Report> {
+pub fn run_build(args: &TreetimeBuildArgs, stages: &dyn StageSink, log: &dyn LogSink) -> Result<(), Report> {
   let resolved = args.outputs.resolve()?;
 
-  cancel.check()?;
   stages.report("Reading input", 0.0, "");
   let alphabet = Alphabet::new(args.alphabet)?;
   let seed = SeedArgs::resolve(args.seed, &[BUILD_TREE_RANDOM_STEP], log);
   let BuiltTree { tree, .. } = if let [path] = args.alignments.as_slice() {
     stream_build_alignment(path, &alphabet, args.gap_fill, log, |records| {
-      build_tree_streamed(records, &alphabet, &args.method, seed, cancel, stages, log)
-        .map_err(OperationError::into_report)
+      build_tree_streamed(records, &alphabet, &args.method, seed, stages, log).map_err(OperationError::into_report)
     })?
     .built
   } else {
@@ -41,14 +33,12 @@ pub fn run_build(
         method: args.method.clone(),
         seed,
       },
-      cancel,
       stages,
       log,
     )
     .map_err(OperationError::into_report)?
   };
 
-  cancel.check()?;
   stages.report("Writing output", 1.0, "");
   let NwkParse {
     graph,

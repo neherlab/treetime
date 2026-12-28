@@ -75,7 +75,6 @@ mod tests {
     use std::fs;
     use tempfile::tempdir;
     use treetime::alphabet::alphabet::{Alphabet, AlphabetName};
-    use treetime::cancel::NoopCancel;
     use treetime::partition::marginal::posterior_states::AmbiguityThreshold;
     use treetime::progress::NoopProgress;
     use treetime_io::fasta::fasta_read_file;
@@ -139,7 +138,7 @@ mod tests {
         ..TreetimeAncestralArgsRaw::default()
       })?;
 
-      run_ancestral_reconstruction(&args, &NoopCancel, &NoopProgress, &NoopProgress)?;
+      run_ancestral_reconstruction(&args, &NoopProgress, &NoopProgress)?;
 
       let fasta = fasta_read_file(&output_fasta, &Alphabet::new(AlphabetName::Nuc)?)?
         .into_iter()
@@ -186,7 +185,7 @@ mod tests {
         ..TreetimeAncestralArgsRaw::default()
       })?;
 
-      run_ancestral_reconstruction(&args, &NoopCancel, &NoopProgress, &NoopProgress)?;
+      run_ancestral_reconstruction(&args, &NoopProgress, &NoopProgress)?;
 
       let node_data: AugurNodeDataJsonAncestral = json_read_file(&output_node_data)?;
       Ok(

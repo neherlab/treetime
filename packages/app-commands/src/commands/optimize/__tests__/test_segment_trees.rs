@@ -12,7 +12,6 @@ mod tests {
   use std::fs;
   use std::path::PathBuf;
   use tempfile::tempdir;
-  use treetime::cancel::NoopCancel;
   use treetime::progress::NoopProgress;
   use treetime_io::nwk::TREE_DIALECT_DEFAULT;
   use treetime_io::tree::tree_read;
@@ -64,7 +63,7 @@ mod tests {
       },
       ..TreetimeOptimizeArgsRaw::default()
     })?;
-    run_optimize(&args, &NoopCancel, &NoopProgress, &RecordingLog::default())?;
+    run_optimize(&args, &NoopProgress, &RecordingLog::default())?;
 
     let trees = (1..=SEGMENTS.len())
       .map(|number| edge_lengths(&fs::read_to_string(dir.path().join(format!("optimized.{number}.nwk")))?))

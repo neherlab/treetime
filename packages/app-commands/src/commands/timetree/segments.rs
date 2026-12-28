@@ -13,7 +13,6 @@ use app_output::tree_output::write_tree_outputs_per_alignment;
 use eyre::Report;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use treetime::cancel::Cancel;
 use treetime::gtr::get_gtr::{BranchLengthUnit, ClockOutput};
 use treetime::partition::split::SequenceInput;
 use treetime::progress::{LogSink, StageSink};
@@ -40,7 +39,6 @@ const UNAVAILABLE: [OutputSelection; 6] = [
 
 pub(crate) fn run_segment_timetree_command(
   args: &TreetimeTimetreeArgs,
-  cancel: &dyn Cancel,
   stages: &dyn StageSink,
   log: &dyn LogSink,
 ) -> Result<(), Report> {
@@ -69,7 +67,6 @@ pub(crate) fn run_segment_timetree_command(
     args.newick_dialect,
     &args.sequences,
     &args.sequence_model.model,
-    cancel,
     stages,
     log,
   )?;
@@ -102,7 +99,7 @@ pub(crate) fn run_segment_timetree_command(
     branch_lengths,
     scopes: Arc::clone(&scopes),
   };
-  let output = run_segment_timetree(&params, input, cancel, stages, log).map_err(|err| err.into_report())?;
+  let output = run_segment_timetree(&params, input, stages, log).map_err(|err| err.into_report())?;
 
   stages.report("Writing output", 0.95, "");
   write_gtr_output(

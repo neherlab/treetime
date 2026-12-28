@@ -6,7 +6,6 @@
 mod tests {
   use crate::alphabet::alphabet::{Alphabet, AlphabetName};
   use crate::branch_lengths::branch_lengths_or_zero;
-  use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::partition::fitch::gtr_inference::get_mutation_counts_fitch;
   use crate::partition::fitch::partition::PartitionFitch;
@@ -55,7 +54,7 @@ mod tests {
     })?;
     let partition = PartitionMarginalDense::new(alphabet, &graph, &leaf_seq_inputs(&graph, &names, aln.to_vec()))?;
     let recon = DenseReconstruction::seeded(partition, gtr);
-    let (recon, _) = recon.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths), &NoopCancel)?;
+    let (recon, _) = recon.marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
     Ok((graph, recon, branch_lengths))
   }
 
@@ -69,12 +68,7 @@ mod tests {
     let branch_lengths = nwk_parsed.branch_lengths;
     let graph: Graph = graph;
     let alphabet = Alphabet::default();
-    let fitch = create_fitch_partition(
-      &graph,
-      alphabet,
-      leaf_seq_inputs(&graph, &names, aln.to_vec()),
-      &NoopCancel,
-    )?;
+    let fitch = create_fitch_partition(&graph, alphabet, leaf_seq_inputs(&graph, &names, aln.to_vec()))?;
     Ok((graph, fitch, branch_lengths))
   }
 

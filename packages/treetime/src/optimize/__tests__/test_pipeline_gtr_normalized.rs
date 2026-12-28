@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
   use crate::alphabet::alphabet::Alphabet;
-  use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::GtrModel;
   use crate::optimize::indel::IndelPolicy;
   use crate::optimize::params::OptimizeLoopSettings;
@@ -47,7 +46,7 @@ mod tests {
       scopes: None,
     };
 
-    let output = run(&params, input, &NoopCancel, &NoopProgress, &NoopProgress)?;
+    let output = run(&params, input, &NoopProgress, &NoopProgress)?;
 
     let [result] = output.partitions.as_slice() else {
       panic!("one alignment gives one result");

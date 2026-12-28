@@ -11,7 +11,6 @@ use eyre::Report;
 use itertools::Itertools;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-use treetime::cancel::Cancel;
 use treetime::gtr::get_gtr::GtrModel;
 use treetime::partition::resolve::RunDefaults;
 use treetime::partition::result::AlignmentSequences;
@@ -26,15 +25,9 @@ use treetime_graph::pair_by_name::key_by_name;
 use treetime_io::name_list::name_list_read_file;
 use treetime_primitives::Seq;
 
-pub fn run_prune(
-  args: &TreetimePruneArgs,
-  cancel: &dyn Cancel,
-  stages: &dyn StageSink,
-  log: &dyn LogSink,
-) -> Result<(), Report> {
+pub fn run_prune(args: &TreetimePruneArgs, stages: &dyn StageSink, log: &dyn LogSink) -> Result<(), Report> {
   let resolved = args.outputs.resolve()?;
 
-  cancel.check()?;
   stages.report("Reading input", 0.0, "");
 
   let parse = read_input_tree(&args.tree, args.newick_dialect, log)?;
@@ -76,9 +69,8 @@ pub fn run_prune(
     branch_lengths: branch_lengths_input,
   };
 
-  cancel.check()?;
   stages.report("Pruning", 0.4, "");
-  let output = pipeline::run(&params, input, cancel, log).map_err(|err| err.into_report())?;
+  let output = pipeline::run(&params, input, log).map_err(|err| err.into_report())?;
   let pipeline::PruneOutput {
     mut graph,
     alignments: mut results,

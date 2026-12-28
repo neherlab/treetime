@@ -52,7 +52,6 @@ mod tests {
   mod helpers {
     use crate::ancestral::params::{AncestralParams, MethodAncestral};
     use crate::ancestral::pipeline::run;
-    use crate::cancel::NoopCancel;
     use crate::constants::MIN_BRANCH_LENGTH_FRACTION;
     use crate::gtr::get_gtr::{GtrModel, TN93Params};
     use crate::partition::marginal::sample::SampleMode;
@@ -120,8 +119,7 @@ mod tests {
         seed: 0,
         sample_from_profile: SampleMode::Argmax,
       };
-      let output =
-        run(&params, input, None, &NoopCancel, &NoopProgress, &NoopProgress).map_err(|error| error.into_report())?;
+      let output = run(&params, input, None, &NoopProgress, &NoopProgress).map_err(|error| error.into_report())?;
       let partition = output
         .partitions
         .first()

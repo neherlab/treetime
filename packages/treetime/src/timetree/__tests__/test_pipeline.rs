@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
   use crate::alphabet::alphabet::Alphabet;
-  use crate::cancel::NoopCancel;
   use crate::clock::divergence::root_to_node_divergences;
   use crate::clock::prune_tips::PruneTips;
   use crate::error::OperationError;
@@ -171,8 +170,7 @@ mod tests {
     };
     let log = RecordingLog::default();
 
-    let output = pipeline::run(&params, input, None, None, &NoopCancel, &NoopProgress, &log)
-      .map_err(OperationError::into_report)?;
+    let output = pipeline::run(&params, input, None, None, &NoopProgress, &log).map_err(OperationError::into_report)?;
 
     let expected_warning = RunWarning {
       kind: RunWarningKind::FilteredTipsRemoved,
@@ -231,7 +229,7 @@ mod tests {
     };
     let log = RecordingLog::default();
 
-    pipeline::run(&params, input, None, None, &NoopCancel, &NoopProgress, &log).map_err(OperationError::into_report)?;
+    pipeline::run(&params, input, None, None, &NoopProgress, &log).map_err(OperationError::into_report)?;
 
     let kinds = log.run_warnings().into_iter().map(|warning| warning.kind).collect_vec();
     assert!(
@@ -332,8 +330,7 @@ mod tests {
     let input = helpers::zika_input(&helpers::zika_newick()?, helpers::zika_dates()?, true)?;
     let stages = helpers::RecordingStages::default();
 
-    pipeline::run(&params, input, None, None, &NoopCancel, &stages, &NoopProgress)
-      .map_err(OperationError::into_report)?;
+    pipeline::run(&params, input, None, None, &stages, &NoopProgress).map_err(OperationError::into_report)?;
 
     let iterations: Vec<(String, String)> = stages
       .reports
@@ -478,8 +475,7 @@ mod tests {
       input: TimetreeInput,
       seq_sink: Option<&mut dyn SeqSink>,
     ) -> Result<TimetreeOutput, Report> {
-      pipeline::run(params, input, None, seq_sink, &NoopCancel, &NoopProgress, &NoopProgress)
-        .map_err(OperationError::into_report)
+      pipeline::run(params, input, None, seq_sink, &NoopProgress, &NoopProgress).map_err(OperationError::into_report)
     }
 
     #[derive(Default)]

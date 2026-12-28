@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-  use crate::cancel::CancelledError;
   use crate::error::{NoPositiveRateRoot, OperationError, input_error};
   use eyre::{Report, WrapErr, eyre};
   use pretty_assertions::assert_eq;
@@ -23,22 +22,6 @@ mod tests {
       vec!["outer context", "middle context", "inner cause"],
       cause_chain(&recovered)
     );
-  }
-
-  #[test]
-  fn test_error_cancelled_into_report_rebuilds_cancelled_marker() {
-    let recovered = OperationError::Cancelled.into_report();
-    assert!(
-      recovered.downcast_ref::<CancelledError>().is_some(),
-      "recovered report must still downcast to CancelledError"
-    );
-    assert_eq!("Operation cancelled", recovered.to_string());
-  }
-
-  #[test]
-  fn test_error_classify_detects_wrapped_cancellation() {
-    let classified = OperationError::classify(Report::new(CancelledError).wrap_err("During the refinement loop"));
-    assert!(matches!(classified, OperationError::Cancelled));
   }
 
   #[rustfmt::skip]

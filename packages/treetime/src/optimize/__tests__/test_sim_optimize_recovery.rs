@@ -36,7 +36,6 @@ mod tests {
   }
 
   mod helpers {
-    use crate::cancel::NoopCancel;
     use crate::gtr::get_gtr::{GtrModel, JC69Params};
     use crate::optimize::indel::IndelPolicy;
     use crate::optimize::params::{BranchOptMethod, InitialGuessMode, OptimizeLoopSettings, TopologyOps};
@@ -128,13 +127,7 @@ mod tests {
           &self.start,
           &GtrModel::JC69(JC69Params::default()),
         )?;
-        Ok(run(
-          &optimize_params(),
-          input,
-          &NoopCancel,
-          &NoopProgress,
-          &NoopProgress,
-        )?)
+        Ok(run(&optimize_params(), input, &NoopProgress, &NoopProgress)?)
       }
 
       fn branch_length_rmse(&self, output: &OptimizeOutput) -> Result<f64, Report> {
