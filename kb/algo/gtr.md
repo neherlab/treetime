@@ -55,43 +55,43 @@ $$P_{ij}(t) = \frac{1 - e^{-nt/(n-1)}}{n} + e^{-nt/(n-1)}\,\delta_{ij}$$
 
 For nucleotides ($n = 4$): `P_ii(t) = 1/4 + 3/4 * exp(-4t/3)`, `P_ij(t) = 1/4 - 1/4 * exp(-4t/3)`, eigenvalues {0, -4/3, -4/3, -4/3}.
 
-The closed form would allow propagating a profile with $n$ numbers per site instead of a matrix-vector product. v1 does not use it: `jc69()` (`#jc69`) at [`packages/treetime/src/gtr/get_gtr.rs#L415-L426`](../../packages/treetime/src/gtr/get_gtr.rs#L415-L426) builds a generic `GTR` over the canonical states of the alphabet, and propagation goes through the numerical eigendecomposition like every other model. JC69 has no model-specific code: the single decay rate certificate below applies to it as to every model with equal exchangeabilities.
+The closed form would allow propagating a profile with $n$ numbers per site instead of a matrix-vector product. v1 does not use it: `jc69()` (`#jc69`) at [`packages/treetime/src/gtr/get_gtr.rs#L448-L459`](../../packages/treetime/src/gtr/get_gtr.rs#L448-L459) builds a generic `GTR` over the canonical states of the alphabet, and propagation goes through the numerical eigendecomposition like every other model. JC69 has no model-specific code: the single decay rate certificate below applies to it as to every model with equal exchangeabilities.
 
 ### K80 (<a id="cite-2"></a>[Kimura 1980](https://doi.org/10.1007/BF01731581) [[2](#ref-2)])
 
 Distinguishes transitions (purine-purine A<->G, pyrimidine-pyrimidine C<->T) from transversions (purine-pyrimidine changes). One free parameter: the transition/transversion ratio kappa. Equal base frequencies. Closed-form P(t) with two exponential terms.
 
-`k80()` (`#k80`) at [`packages/treetime/src/gtr/get_gtr.rs#L437-L448`](../../packages/treetime/src/gtr/get_gtr.rs#L437-L448).
+`k80()` (`#k80`) at [`packages/treetime/src/gtr/get_gtr.rs#L470-L481`](../../packages/treetime/src/gtr/get_gtr.rs#L470-L481).
 
 ### F81 (<a id="cite-3"></a>[Felsenstein 1981](https://doi.org/10.1007/BF01734359) [[3](#ref-3)])
 
 Unequal equilibrium frequencies, equal exchangeabilities. Generalizes JC69 by allowing non-uniform base composition. Three free parameters (three independent frequencies; fourth constrained to sum to 1). In the column convention, `P_ij(t) = pi_i * (1 - exp(-beta*t))` for i != j, with `beta = 1 / (1 - sum_i pi_i^2)`.
 
-`f81()` (`#f81`) at [`packages/treetime/src/gtr/get_gtr.rs#L462-L473`](../../packages/treetime/src/gtr/get_gtr.rs#L462-L473). Accepts optional `pi` parameter for non-uniform frequencies.
+`f81()` (`#f81`) at [`packages/treetime/src/gtr/get_gtr.rs#L495-L506`](../../packages/treetime/src/gtr/get_gtr.rs#L495-L506). Accepts optional `pi` parameter for non-uniform frequencies.
 
 ### HKY85 (<a id="cite-4"></a>[Hasegawa, Kishino, and Yano 1985](https://doi.org/10.1007/BF02101694) [[4](#ref-4)])
 
 Combines K80's transition/transversion distinction with F81's unequal base frequencies. Four free parameters (kappa + three independent frequencies). Before normalization, `Q_ij = kappa * pi_i` for transitions and `pi_i` for transversions (column convention). Closed-form P(t) with three distinct exponential terms; eigenvalues involve kappa and purine/pyrimidine frequency sums (pi_R = pi_A + pi_G, pi_Y = pi_C + pi_T).
 
-`hky85()` (`#hky85`) at [`packages/treetime/src/gtr/get_gtr.rs#L487-L505`](../../packages/treetime/src/gtr/get_gtr.rs#L487-L505). Accepts optional `pi` parameter.
+`hky85()` (`#hky85`) at [`packages/treetime/src/gtr/get_gtr.rs#L520-L538`](../../packages/treetime/src/gtr/get_gtr.rs#L520-L538). Accepts optional `pi` parameter.
 
 ### T92 (<a id="cite-9"></a>[Tamura 1992](https://doi.org/10.1093/oxfordjournals.molbev.a040059) [[9](#ref-9)])
 
 GC-content parameterization: a simplification of HKY85 enforcing Chargaff's second parity rule (pi_A = pi_T, pi_C = pi_G). Parameterized by a single GC-content value theta = pi_G + pi_C, reducing three frequency parameters to one.
 
-`t92()` (`#t92`) at [`packages/treetime/src/gtr/get_gtr.rs#L522-L544`](../../packages/treetime/src/gtr/get_gtr.rs#L522-L544).
+`t92()` (`#t92`) at [`packages/treetime/src/gtr/get_gtr.rs#L555-L577`](../../packages/treetime/src/gtr/get_gtr.rs#L555-L577).
 
 ### TN93 (<a id="cite-5"></a>[Tamura and Nei 1993](https://doi.org/10.1093/oxfordjournals.molbev.a040023) [[5](#ref-5)])
 
 Distinguishes the two transition types: purine transitions (A<->G) and pyrimidine transitions (C<->T). Five free parameters. An analytical eigendecomposition exists. v1 keeps the parameters of v0 `TN93()`: the A<->G exchangeability is 1, `kappa1` is the exchangeability of the four transversions, and `kappa2` that of C<->T, so `kappa1` is not the purine transition rate of the paper.
 
-`tn93()` (`#tn93`) at [`packages/treetime/src/gtr/get_gtr.rs#L635-L664`](../../packages/treetime/src/gtr/get_gtr.rs#L635-L664).
+`tn93()` (`#tn93`) at [`packages/treetime/src/gtr/get_gtr.rs#L650-L679`](../../packages/treetime/src/gtr/get_gtr.rs#L650-L679).
 
 ### JTT92 (<a id="cite-6"></a>[Jones, Taylor, and Thornton 1992](https://doi.org/10.1093/bioinformatics/8.3.275) [[6](#ref-6)])
 
-Empirical 20x20 amino acid substitution matrix derived from a large database of protein sequence alignments. The exchangeability parameters and equilibrium frequencies are fixed to empirically observed values rather than estimated from data.
+Empirical 20x20 amino acid substitution matrix derived from SWISS-PROT protein sequence alignments. The 190 symmetric exchangeabilities come from PAML `dat/jones.dat` and the normalized equilibrium frequencies from IQ-TREE 3 `model/modelprotein.cpp`, mapped from PAML residue order `ARNDCQEGHILKMFPSTWYV` to `AaNoStop` indices by residue label. This avoids two v0 defects documented in [kb/v0-errata/jtt92-residue-order.md](../v0-errata/jtt92-residue-order.md) and [kb/v0-errata/jtt92-exchangeabilities-extra-frequency-factor.md](../v0-errata/jtt92-exchangeabilities-extra-frequency-factor.md).
 
-`jtt92()` (`#jtt92`) at [`packages/treetime/src/gtr/get_gtr.rs#L561-L614`](../../packages/treetime/src/gtr/get_gtr.rs#L561-L614).
+`jtt92()` (`#jtt92`) at [`packages/treetime/src/gtr/get_gtr.rs#L594-L629`](../../packages/treetime/src/gtr/get_gtr.rs#L594-L629).
 
 ---
 

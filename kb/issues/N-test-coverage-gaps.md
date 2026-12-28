@@ -58,10 +58,6 @@ The golden master compares against v0. The consistency test compares sparse and 
 
 - `fn fix_branch_length()`: no direct tests for clamp threshold, very short branches, `seq_length == 0`
 
-### GTR
-
-- `fn jtt92`: no regression test for the entries of the 20-state empirical matrix
-
 ### Foundation
 
 - `fn AlphabetConfig::validate()`: no direct test for `unknown` inside ambiguous value set
