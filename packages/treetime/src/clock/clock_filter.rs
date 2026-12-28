@@ -75,6 +75,12 @@ pub(crate) fn clock_filter(
     leaf_clock_deviations.iter().max().map_or(0.0, |max| max.into_inner()),
   );
 
+  if iqd == 0.0 && outliers.len() == n {
+    return Err(input_error(
+      "The clock fit has no dated tip left: the interquartile range of the clock deviations is zero and the filter \
+       flagged every dated tip. Run with --clock-filter=0 to skip the outlier filter",
+    ));
+  }
   Ok(ClockFilterResult {
     outliers,
     divergences,

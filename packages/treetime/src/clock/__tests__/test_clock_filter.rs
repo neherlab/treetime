@@ -73,6 +73,21 @@ mod tests {
   }
 
   #[test]
+  fn test_clock_filter_zero_spread_with_all_tips_flagged_only_suggests_disabling_the_filter() -> Result<(), Report> {
+    let dates = btreemap! {o!("A") => 2000.0, o!("B") => 2001.0};
+    let (graph, _, times, lengths) = setup_graph("((A:1,B:2)X:1,C:1)root;", &dates)?;
+    let inputs = ClockInputs::from_times(&graph, &times);
+    let model = ClockModel::for_testing(1.0, -2000.0);
+
+    assert_error!(
+      clock_filter(&graph, &inputs, &model, &lengths, 3.0, &NoopProgress),
+      "The clock fit has no dated tip left: the interquartile range of the clock deviations is zero and the filter \
+       flagged every dated tip. Run with --clock-filter=0 to skip the outlier filter"
+    );
+    Ok(())
+  }
+
+  #[test]
   fn test_clock_filter_zero_interquartile_distance_flags_every_nonzero_deviation() -> Result<(), Report> {
     let dates = btreemap! {
       o!("A") => 2002.0,
