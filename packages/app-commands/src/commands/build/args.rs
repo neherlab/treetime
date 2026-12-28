@@ -9,7 +9,6 @@ use crate::commands::shared::jobs::JobsArgs;
 use crate::commands::shared::output_args::{BuildOutputSelectionArgs, OutputCoreArgs, OutputRequest, selected_outputs};
 use crate::commands::shared::seed::SeedArgs;
 use crate::commands::shared::tree_builder::TreeBuilderArgs;
-#[cfg(feature = "clap")]
 use crate::commands::shared::value_names::value_name_from_hint;
 use app_output::command_outputs::CommandKind;
 use deser::{Deserialize, Serialize};
@@ -84,57 +83,56 @@ impl TryFrom<TreetimeBuildArgsRaw> for TreetimeBuildArgs {
   }
 }
 
-#[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize)]
+#[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize, clap::Parser)]
 #[deser(skip_serializing_optionals)]
 #[schemars(transform = skip_serializing_optionals)]
 #[schemars(default, deny_unknown_fields)]
 #[schemars(transform = schema_defaults::<Self>)]
 #[deser(default, deny_unknown_fields)]
-#[cfg_attr(feature = "clap", derive(clap::Parser))]
-#[cfg_attr(feature = "clap", command(mut_args(value_name_from_hint)))]
+#[command(mut_args(value_name_from_hint))]
 #[schemars(rename = "BuildConfig", description = BUILD_ABOUT)]
 pub struct TreetimeBuildArgsRaw {
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(skip)]
   #[deser(skip)]
   pub config_args: ConfigArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub alignment: AlignmentArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub alphabet_args: AlphabetArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub tree_builder: TreeBuilderArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub gap_fill_args: GapFillArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub output: OutputCoreArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub output_selection: BuildOutputSelectionArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub seed_args: SeedArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(skip)]
   #[deser(skip)]
   pub jobs_args: JobsArgs,

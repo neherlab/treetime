@@ -4,21 +4,17 @@ use smart_default::SmartDefault;
 use treetime_utils::cast::usize_to_u64;
 use treetime_utils::init::thread_pool::available_jobs;
 
-#[derive(Debug, Clone, SmartDefault)]
-#[cfg_attr(feature = "clap", derive(clap::Args))]
+#[derive(Debug, Clone, SmartDefault, clap::Args)]
 pub struct JobsArgs {
   /// Number of threads of the run. Without this flag, the run uses every available CPU thread
   #[default(_code = "available_jobs()")]
-  #[cfg_attr(
-    feature = "clap",
-    clap(
+  #[clap(
       long, value_name = "N",
       short = 'j',
       default_value_t = available_jobs(),
       hide_default_value = true,
       help_heading = "Parallelism"
-    )
-  )]
+    )]
   pub jobs: usize,
 }
 

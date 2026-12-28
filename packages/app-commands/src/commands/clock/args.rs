@@ -10,11 +10,9 @@ use crate::commands::shared::required::{missing_required_args, missing_required_
 use crate::commands::shared::reroot::{RerootArgs, RerootTarget, RootingArgs};
 use crate::commands::shared::topology_order_args::{TopologyOrder, TopologyOrderArgs};
 use crate::commands::shared::tree_input::{TreeArgs, TreeDialectArgs};
-#[cfg(feature = "clap")]
 use crate::commands::shared::value_names::value_name_from_hint;
 use app_output::command_outputs::CommandKind;
 use app_output::output_plan::OutputSelection;
-#[cfg(feature = "clap")]
 use clap::ValueHint;
 use deser::{Deserialize, Serialize};
 use eyre::Report;
@@ -157,27 +155,26 @@ fn clock_outputs(
   )
 }
 
-#[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize)]
+#[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize, clap::Parser)]
 #[deser(skip_serializing_optionals)]
 #[schemars(transform = skip_serializing_optionals)]
 #[schemars(default, deny_unknown_fields)]
 #[schemars(transform = schema_defaults::<Self>)]
 #[deser(default, deny_unknown_fields)]
-#[cfg_attr(feature = "clap", derive(clap::Parser))]
-#[cfg_attr(feature = "clap", command(mut_args(value_name_from_hint)))]
+#[command(mut_args(value_name_from_hint))]
 #[schemars(rename = "ClockConfig", description = CLOCK_ABOUT)]
 pub struct TreetimeClockArgsRaw {
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(skip)]
   #[deser(skip)]
   pub config_args: ConfigArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub tree: TreeArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub newick_dialect: TreeDialectArgs,
@@ -185,50 +182,50 @@ pub struct TreetimeClockArgsRaw {
   /// Count missing branch lengths as zero in the clock fit and list the affected edges in a warning.
   ///
   /// By default, the clock fit requires a length on every edge. Negative lengths always stop the fit.
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, help_heading = "Input data"))]
+  #[clap(long, hide_short_help = true, help_heading = "Input data")]
   pub allow_missing_branch_lengths: bool,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub metadata: MetadataArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub metadata_id: MetadataIdArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub date_column: DateColumnArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub clock_filter: ClockFilterArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub reroot: RerootArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub rooting: RootingArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub output: OutputCoreArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub output_selection: ClockOutputSelectionArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub clock_output: ClockOutputArgs,
@@ -236,16 +233,16 @@ pub struct TreetimeClockArgsRaw {
   /// Path to output the root-to-tip regression chart.
   ///
   /// The chart plots the root-to-tip divergence of each dated sample against its date, with the least-squares fit, its extrapolation to the root, and the samples that the clock filter excluded. It states the clock rate, the root date and R² of the fit. The extension chooses the image format: `.svg`, `.png` or `.pdf`.
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
   #[schemars(extend("x-path" = "output"))]
   pub output_rtt_chart: Option<PathBuf>,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub topology_order: TopologyOrderArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(skip)]
   #[deser(skip)]
   pub jobs_args: JobsArgs,

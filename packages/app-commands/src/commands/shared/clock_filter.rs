@@ -1,6 +1,5 @@
 use crate::commands::shared::argument_error::argument_error;
 use crate::commands::shared::dependent_settings::{check_applies, setting_flag};
-#[cfg(feature = "clap")]
 use clap::ValueHint;
 use deser::{Deserialize, Serialize};
 use eyre::Report;
@@ -20,31 +19,24 @@ use treetime_schema::schema_defaults;
 use treetime_utils::fmt::string::counted;
 use treetime_utils::o;
 
-#[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize)]
+#[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize, clap::Args)]
 #[schemars(default, deny_unknown_fields)]
 #[schemars(transform = schema_defaults::<Self>)]
 #[deser(default, deny_unknown_fields)]
-#[cfg_attr(feature = "clap", derive(clap::Args))]
 pub struct ClockFilterArgs {
   /// Ignore tips that do not follow a loose clock: the number of interquartile ranges from the root-to-tip regression
   /// beyond which a tip is an outlier.
   ///
   /// 0 switches the filter off.
   #[default = 4.0]
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, allow_hyphen_values = true, default_value_t = ClockFilterArgs::default().clock_filter, help_heading = "Molecular clock")
-  )]
+  #[clap(long, allow_hyphen_values = true, default_value_t = ClockFilterArgs::default().clock_filter, help_heading = "Molecular clock")]
   pub clock_filter: f64,
 
   /// Allow negative clock rates.
   ///
   /// By default, rates are forced to be positive. For trees with little temporal signal, removing this restriction
   /// gives essentially mid-point rooting.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, hide_short_help = true, help_heading = "Molecular clock")
-  )]
+  #[clap(long, hide_short_help = true, help_heading = "Molecular clock")]
   pub allow_negative_rate: bool,
 
   /// Remove the tips that the clock filter flags from the tree.
@@ -56,7 +48,7 @@ pub struct ClockFilterArgs {
   ///
   /// augur refine with a clock filter (--clock-filter-iqd) removes the flagged tips and also the tips without a usable
   /// date. To remove the same tips, add --prune-undated-tips.
-  #[cfg_attr(feature = "clap", clap(long, help_heading = "Molecular clock"))]
+  #[clap(long, help_heading = "Molecular clock")]
   pub prune_filtered_tips: bool,
 
   /// Remove the tips without a usable date from the tree.
@@ -69,7 +61,7 @@ pub struct ClockFilterArgs {
   ///
   /// Together with --prune-filtered-tips, the run removes the same tips as augur refine with a clock filter
   /// (--clock-filter-iqd).
-  #[cfg_attr(feature = "clap", clap(long, help_heading = "Molecular clock"))]
+  #[clap(long, help_heading = "Molecular clock")]
   pub prune_undated_tips: bool,
 
   /// Names of tips that stay in the tree when --prune-filtered-tips or --prune-undated-tips removes tips
@@ -77,17 +69,14 @@ pub struct ClockFilterArgs {
   /// Accepts several names, separated by commas or spaces. A kept flagged tip stays flagged: the clock fit leaves it
   /// out, and timetree dates it from the tree, as it dates a kept tip without a usable date. Names that match no tip are
   /// ignored.
-  #[cfg_attr(
-    feature = "clap",
-    clap(
+  #[clap(
       long,
       num_args = 1..,
       value_delimiter = ',',
       value_name = "NAME",
       hide_short_help = true,
       help_heading = "Molecular clock"
-    )
-  )]
+    )]
   pub keep_tips: Vec<String>,
 
   /// File with names of tips that stay in the tree when --prune-filtered-tips or --prune-undated-tips removes tips, one
@@ -96,16 +85,13 @@ pub struct ClockFilterArgs {
   /// Surrounding whitespace is trimmed and empty lines are ignored. Names that match no tip are ignored, so the file
   /// can list samples of several datasets. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
   /// Use `-` to read uncompressed input from standard input (stdin).
-  #[cfg_attr(
-    feature = "clap",
-    clap(
+  #[clap(
       long,
       value_hint = ValueHint::FilePath,
       value_name = "FILE",
       hide_short_help = true,
       help_heading = "Molecular clock"
-    )
-  )]
+    )]
   #[schemars(extend("x-path" = "input"))]
   pub keep_tips_file: Option<PathBuf>,
 }

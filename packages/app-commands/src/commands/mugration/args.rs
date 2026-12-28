@@ -9,13 +9,11 @@ use crate::commands::shared::output_args::{
 use crate::commands::shared::required::missing_required_args;
 use crate::commands::shared::topology_order_args::{TopologyOrder, TopologyOrderArgs};
 use crate::commands::shared::tree_input::{TreeArgs, TreeDialectArgs};
-#[cfg(feature = "clap")]
 use crate::commands::shared::value_names::value_name_from_hint;
 use app_output::ambiguity_outputs::AmbiguityOutputs;
 use app_output::command_outputs::CommandKind;
 use app_output::output_conditions::OutputSettings;
 use app_output::output_plan::OutputSelection;
-#[cfg(feature = "clap")]
 use clap::ValueHint;
 use deser::{Deserialize, Serialize};
 use eyre::Report;
@@ -171,43 +169,42 @@ pub(crate) fn mugration_output_settings(confidence: bool) -> OutputSettings {
   }
 }
 
-#[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize)]
+#[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize, clap::Parser)]
 #[deser(skip_serializing_optionals)]
 #[schemars(transform = skip_serializing_optionals)]
 #[schemars(default, deny_unknown_fields)]
 #[schemars(transform = schema_defaults::<Self>)]
 #[deser(default, deny_unknown_fields)]
-#[cfg_attr(feature = "clap", derive(clap::Parser))]
-#[cfg_attr(feature = "clap", command(mut_args(value_name_from_hint)))]
+#[command(mut_args(value_name_from_hint))]
 #[schemars(rename = "MugrationConfig", description = MUGRATION_ABOUT)]
 pub struct TreetimeMugrationArgsRaw {
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(skip)]
   #[deser(skip)]
   pub config_args: ConfigArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub tree: TreeArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub newick_dialect: TreeDialectArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub metadata: MetadataArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub metadata_id: MetadataIdArgs,
 
   /// Metadata column with the discrete trait to reconstruct, for example `country`
-  #[cfg_attr(feature = "clap", clap(long, value_name = "COLUMN", help_heading = "Input data"))]
+  #[clap(long, value_name = "COLUMN", help_heading = "Input data")]
   pub attribute: Option<String>,
 
   /// Table (CSV or TSV) with the equilibrium probability of each state
@@ -216,8 +213,8 @@ pub struct TreetimeMugrationArgsRaw {
   /// example the population of each country. The first column holds the state and the second its weight, such as the
   /// row `micronesia,0.1` under the header `country,weight`. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads
   /// a compressed file.
-  #[cfg_attr(feature = "clap", clap(long, help_heading = "Input data"))]
-  #[cfg_attr(feature = "clap", clap(value_hint = ValueHint::FilePath))]
+  #[clap(long, help_heading = "Input data")]
+  #[clap(value_hint = ValueHint::FilePath)]
   #[schemars(extend("x-path" = "input"))]
   pub weights: Option<PathBuf>,
   /// Table with the coordinates of the trait values, which give the Auspice tree a map
@@ -227,49 +224,37 @@ pub struct TreetimeMugrationArgsRaw {
   /// `<name>` a value of the trait; both match in lower case. A later line for the same location replaces an earlier
   /// one, and lines that start with `#` are skipped. Latitudes are in -90 to 90 degrees, longitudes in -180 to 180
   /// degrees. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Input data")
-  )]
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Input data")]
   #[schemars(extend("x-path" = "input"))]
   pub lat_longs: Option<PathBuf>,
 
   /// Value of the trait column that marks missing data
-  #[cfg_attr(feature = "clap", clap(long, default_value = "?", help_heading = "Input data"))]
+  #[clap(long, default_value = "?", help_heading = "Input data")]
   #[default(_code = r#""?".to_owned()"#)]
   pub missing_data: String,
 
   /// Pseudo-count of the substitution model fit. Higher values give flatter models.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, default_value_t = DEFAULT_PSEUDO_COUNT, help_heading = "Substitution model")
-  )]
+  #[clap(long, default_value_t = DEFAULT_PSEUDO_COUNT, help_heading = "Substitution model")]
   #[default(DEFAULT_PSEUDO_COUNT)]
   pub pc: f64,
 
   /// Largest fraction of the trait values that may have no weight in the `--weights` file
-  #[cfg_attr(
-    feature = "clap",
-    clap(
-      long,
-      hide_short_help = true,
-      default_value_t = 0.5,
-      help_heading = "Substitution model"
-    )
+  #[clap(
+    long,
+    hide_short_help = true,
+    default_value_t = 0.5,
+    help_heading = "Substitution model"
   )]
   #[default = 0.5]
   pub missing_weights_threshold: f64,
 
   /// Number of iterations of the refinement of the substitution model from the data
-  #[cfg_attr(
-    feature = "clap",
-    clap(
-      long,
-      value_name = "N",
-      hide_short_help = true,
-      default_value_t = 5,
-      help_heading = "Substitution model"
-    )
+  #[clap(
+    long,
+    value_name = "N",
+    hide_short_help = true,
+    default_value_t = 5,
+    help_heading = "Substitution model"
   )]
   #[default = 5]
   pub model_iterations: usize,
@@ -279,7 +264,7 @@ pub struct TreetimeMugrationArgsRaw {
   ///
   /// The run multiplies the fitted rate of the substitution model by this factor, for example 2.5 for an estimate of
   /// 2.5 times more changes. Without this setting, the run applies no correction.
-  #[cfg_attr(feature = "clap", clap(long, help_heading = "Substitution model"))]
+  #[clap(long, help_heading = "Substitution model")]
   pub sampling_bias_correction: Option<f64>,
 
   /// Smooth the initial equilibrium frequencies with the pseudo-count before the first reconstruction pass
@@ -287,10 +272,7 @@ pub struct TreetimeMugrationArgsRaw {
   /// By default, the initial model takes the frequencies of `--weights` as they are, and the pseudo-count applies only
   /// to the fits of the model. This setting flattens the prior of the first pass. It affects only models with
   /// `--weights`.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, hide_short_help = true, help_heading = "Substitution model")
-  )]
+  #[clap(long, hide_short_help = true, help_heading = "Substitution model")]
   pub smooth_initial_pi: bool,
 
   /// Exclude a near-uniform root posterior from the prior of the equilibrium frequencies
@@ -298,18 +280,15 @@ pub struct TreetimeMugrationArgsRaw {
   /// By default, the most likely state of the root always enters the prior. This setting leaves out a root whose
   /// posterior carries no phylogenetic signal, which removes a bias at ambiguous roots that depends on the order of
   /// the states.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, hide_short_help = true, help_heading = "Substitution model")
-  )]
+  #[clap(long, hide_short_help = true, help_heading = "Substitution model")]
   pub filter_uninformative_root: bool,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub output: OutputCoreArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub output_selection: MugrationOutputSelectionArgs,
@@ -318,7 +297,7 @@ pub struct TreetimeMugrationArgsRaw {
   ///
   /// Adds the `trait-probabilities` table to the outputs of `--output-all`, also when `--output-selection` lists
   /// other outputs. Without `--output-all`, give the file with `--output-trait-probabilities`.
-  #[cfg_attr(feature = "clap", clap(long, help_heading = "Output"))]
+  #[clap(long, help_heading = "Output")]
   pub confidence: bool,
 
   /// Path to output augur-compatible node data JSON.
@@ -326,36 +305,36 @@ pub struct TreetimeMugrationArgsRaw {
   /// Contains per-node discrete trait assignments, confidence profiles, entropy, the inferred substitution model, and
   /// branch state-change labels. The output is compatible with augur export v2 --node-data for Nextstrain pipeline
   /// integration.
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
   #[schemars(extend("x-path" = "output"))]
   pub output_node_data: Option<PathBuf>,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub gtr_output: GtrOutputArgs,
 
   /// Path to output the inferred trait state of every node as a table.
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
   #[schemars(extend("x-path" = "output"))]
   pub output_traits: Option<PathBuf>,
 
   /// Path to output the state probabilities of every node as a table.
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
   #[schemars(extend("x-path" = "output"))]
   pub output_trait_probabilities: Option<PathBuf>,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub ambiguity: MugrationAmbiguityArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub topology_order: TopologyOrderArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(skip)]
   #[deser(skip)]
   pub jobs_args: JobsArgs,

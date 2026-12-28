@@ -13,14 +13,13 @@ use treetime::partition::marginal::sample::SampleMode;
 use treetime_schema::schema_defaults;
 use treetime_utils::o;
 
-#[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize, clap::Args)]
 #[schemars(default, deny_unknown_fields)]
 #[schemars(transform = schema_defaults::<Self>)]
 #[deser(default, deny_unknown_fields)]
-#[cfg_attr(feature = "clap", derive(clap::Args))]
 pub struct MethodAncArgs {
   /// Method used for reconstructing ancestral sequences, which places the mutations on the branches
-  #[cfg_attr(feature = "clap", clap(long, value_enum, default_value_t = MethodAncestralCli::default(), help_heading = "Ancestral reconstruction"))]
+  #[clap(long, value_enum, default_value_t = MethodAncestralCli::default(), help_heading = "Ancestral reconstruction")]
   pub method_anc: MethodAncestralCli,
 }
 
@@ -73,11 +72,10 @@ impl MarginalReconstruction {
   }
 }
 
-#[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize, clap::Args)]
 #[schemars(default, deny_unknown_fields)]
 #[schemars(transform = schema_defaults::<Self>)]
 #[deser(default, deny_unknown_fields)]
-#[cfg_attr(feature = "clap", derive(clap::Args))]
 pub struct SampleFromProfileArgs {
   /// How to pick ancestral states from the marginal posterior profile.
   ///
@@ -90,12 +88,11 @@ pub struct SampleFromProfileArgs {
   /// was drawn or is a gap. The dense representation applies the rules at every site.
   ///
   /// Only affects marginal reconstruction (`--method-anc=marginal`). Use `--seed` for reproducible draws.
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_enum, default_value_t = SampleModeCli::default(), help_heading = "Ancestral reconstruction"))]
+  #[clap(long, hide_short_help = true, value_enum, default_value_t = SampleModeCli::default(), help_heading = "Ancestral reconstruction")]
   pub sample_from_profile: SampleModeCli,
 }
 
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Default, JsonSchema, Serialize, Deserialize)]
-#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Default, JsonSchema, Serialize, Deserialize, clap::ValueEnum)]
 #[schemars(rename_all = "kebab-case")]
 #[deser(rename_all = "kebab-case")]
 #[schemars(rename = "MethodAncestral")]
@@ -120,8 +117,7 @@ impl MethodAncestralCli {
 
 impl_from_mirror!(MethodAncestralCli => MethodAncestral { Marginal, Parsimony });
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, SmartDefault, JsonSchema, Serialize, Deserialize)]
-#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, SmartDefault, JsonSchema, Serialize, Deserialize, clap::ValueEnum)]
 #[schemars(rename_all = "kebab-case")]
 #[deser(rename_all = "kebab-case")]
 #[schemars(rename = "SampleMode")]

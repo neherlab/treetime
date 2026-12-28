@@ -1,38 +1,30 @@
 use crate::commands::shared::alignment::AlignmentItem;
 use crate::commands::shared::argument_error::argument_error;
 use crate::commands::shared::partition_rules::{PartitionPreset, PartitionRule, PartitionRules};
-#[cfg(feature = "clap")]
 use crate::yaml::yaml_read_str;
-#[cfg(feature = "clap")]
 use clap::ValueHint;
 use eyre::Report;
 use itertools::Itertools;
 use std::path::PathBuf;
-#[cfg(feature = "clap")]
 use strum::IntoEnumIterator;
-#[cfg(feature = "clap")]
 use treetime_utils::make_report;
 
 const ITEM_FORM: &str = "-a '{path: aln.fasta, annotation: annotation.gff3, partitions: cds}'";
 
-#[derive(Debug, Clone, Default)]
-#[cfg_attr(feature = "clap", derive(clap::Args))]
+#[derive(Debug, Clone, Default, clap::Args)]
 pub struct AlignmentShorthandArgs {
   /// Genome annotation (GFF3) of the single alignment: the `annotation` key of its `--alignment` item
   ///
   /// A shorthand for `-a '{path: aln.fasta, annotation: annotation.gff3}'` in a run with one `--alignment`. With two
   /// or more alignments, or when the item sets `annotation` or `reading_frame`, give the annotation in the item. A path
   /// that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
-  #[cfg_attr(
-    feature = "clap",
-    clap(
+  #[clap(
       long,
       value_hint = ValueHint::FilePath,
       display_order = 2,
       hide_short_help = true,
       help_heading = "Input data"
-    )
-  )]
+    )]
   pub annotation: Option<PathBuf>,
 
   /// Partitions of the single alignment: the `partitions` key of its `--alignment` item
@@ -41,17 +33,14 @@ pub struct AlignmentShorthandArgs {
   /// `--partitions '{cds: [ORF1a, ORF1b], codon_positions: [[1, 2], [3]]}' --partitions '{cds: rest}'`. A shorthand for
   /// the `partitions` key of the item in a run with one `--alignment`. With two or more alignments, or when the item
   /// sets `partitions`, give the partitions in the item.
-  #[cfg_attr(
-    feature = "clap",
-    clap(
+  #[clap(
       long,
       value_name = "PRESET|RULE",
       value_parser = parse_partitions_value,
       display_order = 3,
       hide_short_help = true,
       help_heading = "Input data"
-    )
-  )]
+    )]
   pub partitions: Vec<PartitionsValue>,
 }
 
@@ -116,7 +105,6 @@ impl AlignmentShorthandArgs {
   }
 }
 
-#[cfg(feature = "clap")]
 pub fn parse_partitions_value(text: &str) -> Result<PartitionsValue, Report> {
   if text.trim_start().starts_with('{') {
     return yaml_read_str(text).map(PartitionsValue::Rule);

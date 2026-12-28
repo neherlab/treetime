@@ -29,7 +29,7 @@ treetime-utils = { workspace = true }
 util-augur-node-data-json = { workspace = true }
 
 bon = { workspace = true }
-clap = { workspace = true, optional = true }
+clap = { workspace = true }
 color-eyre = { workspace = true }
 derive_more = { workspace = true }
 deser = { workspace = true }
@@ -50,12 +50,6 @@ serde_json = { workspace = true }
 smart-default = { workspace = true }
 strum = { workspace = true }
 strum_macros = { workspace = true }
-
-[features]
-default = ["clap"]
-# The `clap` derives on the command configs give the CLI its arguments, and give every client the
-# CLI flag names in validation messages.
-clap = ["dep:clap", "treetime-schema/clap"]
 
 [dev-dependencies]
 ab_glyph = { workspace = true }

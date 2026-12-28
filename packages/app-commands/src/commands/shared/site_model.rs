@@ -1,5 +1,4 @@
 use crate::commands::shared::dependent_settings::check_applies;
-#[cfg(feature = "clap")]
 use crate::commands::shared::share_groups::parse_share_group;
 use crate::commands::shared::share_groups::{ShareGroupSetting, share_spec};
 use deser::{Deserialize, Serialize};
@@ -35,13 +34,12 @@ pub(crate) fn site_model_marginal_only_settings(
 }
 
 /// Model parameters that partitions share
-#[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize, clap::Args)]
 #[deser(skip_serializing_optionals)]
 #[schemars(transform = skip_serializing_optionals)]
 #[schemars(default, deny_unknown_fields)]
 #[schemars(transform = schema_defaults::<Self>)]
 #[deser(default, deny_unknown_fields)]
-#[cfg_attr(feature = "clap", derive(clap::Args))]
 pub struct SiteModelArgs {
   /// Share groups: partitions that fit model parameters together; one group per flag
   ///
@@ -62,15 +60,12 @@ pub struct SiteModelArgs {
   /// no group, because codon positions differ in their pattern of change. Partitions of site ranges and whole
   /// alignment files share nothing. Given share groups replace every default group. The run log prints each group with
   /// the reason for it, and `--dry-run` lists the groups.
-  #[cfg_attr(
-    feature = "clap",
-    clap(
+  #[clap(
       long,
       hide_short_help = true,
       value_name = "GROUP",
       value_parser = parse_share_group,
       help_heading = "Substitution model"
-    )
-  )]
+    )]
   pub shared_params: Vec<ShareGroupSetting>,
 }

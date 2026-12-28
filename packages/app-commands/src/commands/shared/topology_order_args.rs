@@ -1,6 +1,5 @@
 use crate::commands::shared::argument_error::argument_error;
 use crate::commands::shared::leaf_order::leaf_order;
-#[cfg(feature = "clap")]
 use clap::ValueHint;
 use deser::{Deserialize, Serialize};
 use eyre::{Report, WrapErr};
@@ -19,19 +18,15 @@ use treetime_io::nwk::NewickDialect;
 use treetime_io::tree::tree_read_file;
 use treetime_schema::{schema_defaults, skip_serializing_optionals};
 
-#[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize)]
+#[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize, clap::Args)]
 #[deser(skip_serializing_optionals)]
 #[schemars(transform = skip_serializing_optionals)]
 #[schemars(default, deny_unknown_fields)]
 #[schemars(transform = schema_defaults::<Self>)]
 #[deser(default, deny_unknown_fields)]
-#[cfg_attr(feature = "clap", derive(clap::Args))]
 pub struct TopologyOrderArgs {
   /// Canonical topology ordering preset.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, hide_short_help = true, value_enum, help_heading = "Tree ordering")
-  )]
+  #[clap(long, hide_short_help = true, value_enum, help_heading = "Tree ordering")]
   pub topology_order: Option<TopologyOrderArg>,
 
   /// Tree whose leaf order sets the target order
@@ -39,10 +34,7 @@ pub struct TopologyOrderArgs {
   /// Used by `--topology-order target-order` and `target-order-reverse`. Without this flag and `--topology-order-list`,
   /// the leaf order of the input tree is the target order. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a
   /// compressed file.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, value_name = "FILE", conflicts_with = "topology_order_list", help_heading = "Tree ordering")
-  )]
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, value_name = "FILE", conflicts_with = "topology_order_list", help_heading = "Tree ordering")]
   #[schemars(extend("x-path" = "input"))]
   pub topology_order_tree: Option<PathBuf>,
 
@@ -51,15 +43,12 @@ pub struct TopologyOrderArgs {
   /// Used by `--topology-order target-order` and `target-order-reverse`. Without this flag and `--topology-order-tree`,
   /// the leaf order of the input tree is the target order. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a
   /// compressed file.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, value_name = "FILE", help_heading = "Tree ordering")
-  )]
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, value_name = "FILE", help_heading = "Tree ordering")]
   #[schemars(extend("x-path" = "input"))]
   pub topology_order_list: Option<PathBuf>,
 
   /// Aggregate used to map a subtree to a target-order position.
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_enum, default_value_t = TopologyOrderTargetAggregateArg::default(), help_heading = "Tree ordering"))]
+  #[clap(long, hide_short_help = true, value_enum, default_value_t = TopologyOrderTargetAggregateArg::default(), help_heading = "Tree ordering")]
   #[default(TopologyOrderTargetAggregateArg::Mean)]
   pub topology_order_aggregate: TopologyOrderTargetAggregateArg,
 }
@@ -190,8 +179,7 @@ pub(crate) fn target_positions(target_names: Vec<String>, graph: &Graph, names: 
   pair_by_name(graph.get_leaves().map(|leaf| leaf.key()), names, positions).by_node
 }
 
-#[derive(Copy, Clone, Debug, Eq, PartialEq, JsonSchema, Serialize, Deserialize)]
-#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, JsonSchema, Serialize, Deserialize, clap::ValueEnum)]
 #[schemars(rename_all = "kebab-case")]
 #[deser(rename_all = "kebab-case")]
 pub enum TopologyOrderArg {
@@ -226,8 +214,7 @@ impl From<TopologyOrderArg> for TopologyOrderPreset {
   }
 }
 
-#[derive(Copy, Clone, Debug, Default, Eq, PartialEq, JsonSchema, Serialize, Deserialize)]
-#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
+#[derive(Copy, Clone, Debug, Default, Eq, PartialEq, JsonSchema, Serialize, Deserialize, clap::ValueEnum)]
 #[schemars(rename_all = "kebab-case")]
 #[deser(rename_all = "kebab-case")]
 pub enum TopologyOrderTargetAggregateArg {

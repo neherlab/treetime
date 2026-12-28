@@ -168,17 +168,16 @@ pub(crate) fn ancestral_input(
   }
 }
 
-#[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize, clap::Args)]
 #[schemars(default, deny_unknown_fields)]
 #[schemars(transform = schema_defaults::<Self>)]
 #[deser(default, deny_unknown_fields)]
-#[cfg_attr(feature = "clap", derive(clap::Args))]
 pub struct MissingSequenceArgs {
   /// Treat tree tips that have no sequence in the alignment as fully ambiguous (missing data) instead of aborting.
   ///
   /// Without this flag the run aborts when more than one third of the tips lack a sequence, because the alignment may
   /// not belong to the tree. Useful for per-CDS translations, where some samples have no peptide for a given CDS.
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, help_heading = "Input data"))]
+  #[clap(long, hide_short_help = true, help_heading = "Input data")]
   pub allow_missing_sequences: bool,
 }
 

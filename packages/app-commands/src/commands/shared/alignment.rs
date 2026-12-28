@@ -2,9 +2,7 @@ use crate::command::AppCommand;
 use crate::commands::shared::argument_error::argument_error;
 use crate::commands::shared::input_warnings::warn_duplicate_names;
 use crate::commands::shared::partition_rules::{PartitionRules, parse_nested};
-#[cfg(feature = "clap")]
 use crate::yaml::yaml_read_str;
-#[cfg(feature = "clap")]
 use clap::ValueHint;
 use derive_more::{Display, Error};
 use deser::adapters::TryFromInto;
@@ -36,11 +34,10 @@ const ITEM_FORMS: &str = "an alignment item is a path, or a map with the keys pa
   reading_frame, and partitions";
 
 /// Sequence alignment input shared by all commands that accept an alignment.
-#[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize)]
+#[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize, clap::Args)]
 #[schemars(default, deny_unknown_fields)]
 #[schemars(transform = schema_defaults::<Self>)]
 #[deser(default, deny_unknown_fields)]
-#[cfg_attr(feature = "clap", derive(clap::Args))]
 pub struct AlignmentArgs {
   /// Aligned FASTA input: one alignment item per flag
   ///
@@ -51,17 +48,14 @@ pub struct AlignmentArgs {
   /// partition. `ancestral`, `optimize` and `timetree` read `annotation`, `reading_frame` and `partitions`; the other
   /// commands take only `path` and `name`. `--dry-run` lists the partitions that the items give. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read
   /// uncompressed input from standard input (stdin); `-` may appear at most once.
-  #[cfg_attr(
-    feature = "clap",
-    clap(
+  #[clap(
       long,
       short = 'a',
       value_hint = ValueHint::FilePath,
       value_parser = parse_alignment_item,
       display_order = 1,
       help_heading = "Input data",
-    )
-  )]
+    )]
   pub alignment: Vec<AlignmentItem>,
 }
 
@@ -75,7 +69,6 @@ pub fn check_required_alignment_paths(paths: &[PathBuf]) -> Result<(), Report> {
   Ok(())
 }
 
-#[cfg(feature = "clap")]
 pub fn parse_alignment_item(text: &str) -> Result<AlignmentItem, Report> {
   if text.trim_start().starts_with('{') {
     yaml_read_str(text)

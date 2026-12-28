@@ -29,10 +29,9 @@ where
 
 macro_rules! ambiguity_args {
   ($args:ident, $output:ident, $details:literal { $($(#[$doc:meta])* $variant:ident),* $(,)? }) => {
-    #[derive(Copy, Clone, Debug, Eq, PartialEq, JsonSchema, strum_macros::EnumIter, Serialize, Deserialize)]
+    #[derive(Copy, Clone, Debug, Eq, PartialEq, JsonSchema, strum_macros::EnumIter, Serialize, Deserialize, clap::ValueEnum)]
     #[schemars(rename_all = "kebab-case")]
     #[deser(rename_all = "kebab-case")]
-    #[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
     pub enum $output {
       $($(#[$doc])* $variant),*
     }
@@ -45,13 +44,12 @@ macro_rules! ambiguity_args {
       }
     }
 
-    #[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize)]
+    #[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize, clap::Args)]
     #[deser(skip_serializing_optionals)]
     #[schemars(transform = skip_serializing_optionals)]
     #[schemars(default, deny_unknown_fields)]
     #[schemars(transform = schema_defaults::<Self>)]
     #[deser(default, deny_unknown_fields)]
-    #[cfg_attr(feature = "clap", derive(clap::Args))]
     pub struct $args {
       /// Report every state whose posterior probability is at most this far below the probability of the most likely
       /// state.
@@ -61,14 +59,14 @@ macro_rules! ambiguity_args {
       /// The report is off when the value is not set.
       ///
       #[doc = $details]
-      #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, help_heading = "Output"))]
+      #[clap(long, hide_short_help = true, help_heading = "Output")]
       pub ambiguity_threshold: Option<AmbiguityThreshold>,
 
       /// List of the outputs that carry the ambiguity report.
       ///
       /// Without this list, every output of the run that can carry the report carries it. Requires
       /// `--ambiguity-threshold`.
-      #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, num_args = 1.., value_delimiter = ',', help_heading = "Output"))]
+      #[clap(long, hide_short_help = true, num_args = 1.., value_delimiter = ',', help_heading = "Output")]
       pub ambiguity_outputs: Vec<$output>,
     }
   };

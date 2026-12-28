@@ -1,10 +1,8 @@
 use crate::commands::shared::argument_error::argument_error;
 use crate::commands::shared::mirror_enum::impl_from_mirror;
 use crate::commands::shared::tree_input::TreeBuild;
-#[cfg(feature = "clap")]
 use crate::config::cli_value::parse_setting_value;
 use crate::config::requirements::Requirement;
-#[cfg(feature = "clap")]
 use clap::ValueHint;
 use deser::{Deserialize, Serialize};
 use eyre::Report;
@@ -55,23 +53,22 @@ pub const MISSING_TREE_TIP: &str = "to build the tree from the alignment, add --
 pub const BUILD_TREE_RANDOM_STEP: &str = "the tree build";
 
 /// Building the tree from the alignment, for the commands that otherwise read the tree with `--tree`.
-#[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize, clap::Args)]
 #[deser(skip_serializing_optionals)]
 #[schemars(transform = skip_serializing_optionals)]
 #[schemars(default, deny_unknown_fields)]
 #[schemars(transform = schema_defaults::<Self>)]
 #[deser(default, deny_unknown_fields)]
-#[cfg_attr(feature = "clap", derive(clap::Args))]
 pub struct BuildTreeArgs {
   /// Build the tree from the alignment instead of reading it with `--tree`
   ///
   /// TreeTime builds the tree with the method of `--tree-builder` from the sequences of `--alignment`, joined by
   /// sample name when there are several alignment files, as `treetime build` does, and keeps the root that the method
   /// returns and the branch lengths that the method estimates. The seed of `--seed` also drives the build.
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, help_heading = "Tree building"))]
+  #[clap(long, hide_short_help = true, help_heading = "Tree building")]
   pub build_tree: bool,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub tree_builder: TreeBuilderArgs,
@@ -80,10 +77,7 @@ pub struct BuildTreeArgs {
   ///
   /// TreeTime writes the tree as soon as the build ends, with the branch lengths of the method, before the command
   /// changes it. The file holds the tree that the command then reads as its input tree. Requires `--build-tree`.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Tree building")
-  )]
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Tree building")]
   #[schemars(extend("x-path" = "output"))]
   pub output_inferred_tree_nwk: Option<PathBuf>,
 }
@@ -106,21 +100,17 @@ impl BuildTreeArgs {
 }
 
 /// Method and parameters of the tree build.
-#[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize, clap::Args)]
 #[deser(skip_serializing_optionals)]
 #[schemars(transform = skip_serializing_optionals)]
 #[schemars(default, deny_unknown_fields)]
 #[schemars(transform = schema_defaults::<Self>)]
 #[deser(default, deny_unknown_fields)]
-#[cfg_attr(feature = "clap", derive(clap::Args))]
 pub struct TreeBuilderArgs {
   /// Method that builds the tree from the alignment
   ///
   /// Every tree build requires a method.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, value_enum, value_name = "METHOD", help_heading = "Tree building")
-  )]
+  #[clap(long, value_enum, value_name = "METHOD", help_heading = "Tree building")]
   pub tree_builder: Option<TreeBuilderCli>,
 
   /// Parameters of the tree-building method, as a JSON or YAML map
@@ -131,16 +121,13 @@ pub struct TreeBuilderArgs {
   /// is the default preset of the method. An entry for another method than the one of `--tree-builder` is an error. The
   /// value of the command line replaces the whole `tree_builder_params` map of a config file. Requires
   /// `--tree-builder`.
-  #[cfg_attr(
-    feature = "clap",
-    clap(
+  #[clap(
       long,
       value_name = "MAP",
       value_parser = parse_tree_builder_params,
       hide_short_help = true,
       help_heading = "Tree building"
-    )
-  )]
+    )]
   pub tree_builder_params: Option<TreeBuilderParams>,
 }
 
@@ -184,7 +171,6 @@ impl TreeBuilderArgs {
   }
 }
 
-#[cfg(feature = "clap")]
 pub fn parse_tree_builder_params(text: &str) -> Result<TreeBuilderParams, Report> {
   parse_setting_value(TREE_BUILDER_PARAMS_KEY, text)
 }
@@ -258,8 +244,7 @@ impl TreeBuilderParams {
 }
 
 /// Method that builds the tree from the alignment.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, JsonSchema, Serialize, Deserialize)]
-#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, JsonSchema, Serialize, Deserialize, clap::ValueEnum)]
 #[schemars(rename_all = "kebab-case")]
 #[deser(rename_all = "kebab-case")]
 #[schemars(rename = "TreeBuildMethod")]

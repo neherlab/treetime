@@ -13,11 +13,9 @@ use crate::commands::shared::sequence_inputs::{MissingSequenceArgs, SequenceInpu
 use crate::commands::shared::site_model::SiteModel;
 use crate::commands::shared::topology_order_args::{TopologyOrder, TopologyOrderArgs};
 use crate::commands::shared::tree_input::{TreeArgs, TreeDialectArgs};
-#[cfg(feature = "clap")]
 use crate::commands::shared::value_names::value_name_from_hint;
 use crate::commands::shared::zero_based::ZeroBasedArgs;
 use app_output::command_outputs::CommandKind;
-#[cfg(feature = "clap")]
 use clap::ValueHint;
 use deser::{Deserialize, Serialize};
 use eyre::Report;
@@ -142,52 +140,51 @@ fn check_sequence_settings(
   Ok(())
 }
 
-#[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize)]
+#[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize, clap::Parser)]
 #[deser(skip_serializing_optionals)]
 #[schemars(transform = skip_serializing_optionals)]
 #[schemars(default, deny_unknown_fields)]
 #[schemars(transform = schema_defaults::<Self>)]
 #[deser(default, deny_unknown_fields)]
-#[cfg_attr(feature = "clap", derive(clap::Parser))]
-#[cfg_attr(feature = "clap", command(mut_args(value_name_from_hint)))]
+#[command(mut_args(value_name_from_hint))]
 #[schemars(rename = "PruneConfig", description = PRUNE_ABOUT)]
 pub struct TreetimePruneArgsRaw {
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(skip)]
   #[deser(skip)]
   pub config_args: ConfigArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub alignment: AlignmentArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub tree: TreeArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub newick_dialect: TreeDialectArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub missing_sequences: MissingSequenceArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub alphabet_args: AlphabetArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub zero_based: ZeroBasedArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub gap_fill_args: GapFillArgs,
@@ -195,7 +192,7 @@ pub struct TreetimePruneArgsRaw {
   /// Collapse branches shorter than this length
   ///
   /// Removes each internal branch with a length below LEN and attaches the children of its node to the parent node.
-  #[cfg_attr(feature = "clap", clap(long, value_name = "LEN", help_heading = "Pruning"))]
+  #[clap(long, value_name = "LEN", help_heading = "Pruning")]
   pub collapse_short: Option<f64>,
 
   /// Collapse branches without mutations
@@ -203,7 +200,7 @@ pub struct TreetimePruneArgsRaw {
   /// Removes each internal branch that has no mutation or other state transition mapped to it.
   ///
   /// Requires --alignment
-  #[cfg_attr(feature = "clap", clap(long, help_heading = "Pruning"))]
+  #[clap(long, help_heading = "Pruning")]
   pub collapse_empty: bool,
 
   /// Merge branches in polytomies that share identical mutations
@@ -214,42 +211,39 @@ pub struct TreetimePruneArgsRaw {
   /// Reduces tree builder artifacts from arbitrary binary resolution of polytomies.
   ///
   /// Requires --alignment
-  #[cfg_attr(feature = "clap", clap(long, help_heading = "Pruning"))]
+  #[clap(long, help_heading = "Pruning")]
   pub merge_shared_mutations: bool,
 
   /// Names of nodes to remove from the tree
   ///
   /// Accepts several names, separated by commas or spaces.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, num_args = 1.., value_delimiter = ',', value_name = "NAME", help_heading = "Pruning")
-  )]
+  #[clap(long, num_args = 1.., value_delimiter = ',', value_name = "NAME", help_heading = "Pruning")]
   pub remove: Vec<String>,
 
   /// File with names of nodes to remove from the tree, one name per line
   ///
   /// Surrounding whitespace is trimmed and empty lines are ignored. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst`
   /// reads a compressed file. Use `-` to read uncompressed input from standard input (stdin).
-  #[cfg_attr(feature = "clap", clap(long, value_hint = ValueHint::FilePath, value_name = "FILE", help_heading = "Pruning"))]
+  #[clap(long, value_hint = ValueHint::FilePath, value_name = "FILE", help_heading = "Pruning")]
   #[schemars(extend("x-path" = "input"))]
   pub remove_file: Option<PathBuf>,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub output: OutputCoreArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub output_selection: PruneOutputSelectionArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub topology_order: TopologyOrderArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(skip)]
   #[deser(skip)]
   pub jobs_args: JobsArgs,

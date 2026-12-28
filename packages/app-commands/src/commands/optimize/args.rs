@@ -25,13 +25,11 @@ use crate::commands::shared::site_model::{SiteModelArgs, site_model};
 use crate::commands::shared::topology_order_args::{TopologyOrder, TopologyOrderArgs};
 use crate::commands::shared::tree_builder::{BuildTreeArgs, MISSING_TREE_TIP};
 use crate::commands::shared::tree_input::{SegmentArgs, TreeArgs, TreeDialectArgs, TreeInput, resolve_tree_input};
-#[cfg(feature = "clap")]
 use crate::commands::shared::value_names::value_name_from_hint;
 use crate::commands::shared::zero_based::ZeroBasedArgs;
 use crate::config::requirements::Requirement;
 use app_output::command_outputs::CommandKind;
 use app_output::output_plan::OutputSelection;
-#[cfg(feature = "clap")]
 use clap::ValueHint;
 use deser::{Deserialize, Serialize};
 use eyre::Report;
@@ -277,71 +275,67 @@ fn optimize_reroot(
   }
 }
 
-#[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize)]
+#[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize, clap::Parser)]
 #[deser(skip_serializing_optionals)]
 #[schemars(transform = skip_serializing_optionals)]
 #[schemars(default, deny_unknown_fields)]
 #[schemars(transform = schema_defaults::<Self>)]
 #[deser(default, deny_unknown_fields)]
-#[cfg_attr(feature = "clap", derive(clap::Parser))]
-#[cfg_attr(
-  feature = "clap",
-  command(
+#[command(
     mut_args(value_name_from_hint),
     mut_arg("tree_builder", |arg| arg.hide_short_help(true)),
     mut_arg("build_tree", |arg| arg.conflicts_with_all(
       ["tree", "segment_trees", "segment_alignments", "keep_root", "allow_missing_sequences"]
     )),
-  )
-)]
+  )]
 #[schemars(rename = "OptimizeConfig", description = OPTIMIZE_ABOUT)]
 pub struct TreetimeOptimizeArgsRaw {
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(skip)]
   #[deser(skip)]
   pub config_args: ConfigArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub alignment: AlignmentArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(skip)]
   #[deser(skip)]
   pub alignment_shorthands: AlignmentShorthandArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub tree: TreeArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub segments: SegmentArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub build: BuildTreeArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub newick_dialect: TreeDialectArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub missing_sequences: MissingSequenceArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub alphabet_args: AlphabetArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub zero_based: ZeroBasedArgs,
@@ -351,13 +345,10 @@ pub struct TreetimeOptimizeArgsRaw {
   /// The tree is rerooted once, on the branch lengths after the initial guess, and every tip counts. Without this
   /// setting, the input root stays. The rerooting methods that need dates (`least-squares`, `oldest`) are available
   /// where the inputs have dates.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, value_enum, conflicts_with = "outgroup", help_heading = "Rooting")
-  )]
+  #[clap(long, value_enum, conflicts_with = "outgroup", help_heading = "Rooting")]
   pub reroot: Option<OptimizeRerootMethod>,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub rooting: RootingArgs,
@@ -365,10 +356,7 @@ pub struct TreetimeOptimizeArgsRaw {
   /// Maximum number of iterations of the inference loop
   ///
   /// With `--regraft-radius`, the limit applies to the regraft phase and to the final phase separately.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, value_name = "N", default_value_t = OptimizeLoopSettings::default().max_iter, help_heading = "Branch lengths")
-  )]
+  #[clap(long, value_name = "N", default_value_t = OptimizeLoopSettings::default().max_iter, help_heading = "Branch lengths")]
   #[default(OptimizeLoopSettings::default().max_iter)]
   pub max_iter: usize,
 
@@ -376,10 +364,7 @@ pub struct TreetimeOptimizeArgsRaw {
   ///
   /// The loop stops when successive log-likelihoods differ by less than this value, or when it detects a 2-cycle with
   /// an amplitude below this value.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, hide_short_help = true, default_value_t = OptimizeLoopSettings::default().dp, help_heading = "Branch lengths")
-  )]
+  #[clap(long, hide_short_help = true, default_value_t = OptimizeLoopSettings::default().dp, help_heading = "Branch lengths")]
   #[default(OptimizeLoopSettings::default().dp)]
   pub tolerance: f64,
 
@@ -387,19 +372,16 @@ pub struct TreetimeOptimizeArgsRaw {
   ///
   /// Iteration i updates each branch length b to `b = b_new * (1 - d) + b_old * d`, with
   /// `d = max(damping^(i+1), 0.01)`. Higher values reduce oscillation; 0 switches damping off.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, hide_short_help = true, default_value_t = OptimizeLoopSettings::default().damping, help_heading = "Branch lengths")
-  )]
+  #[clap(long, hide_short_help = true, default_value_t = OptimizeLoopSettings::default().damping, help_heading = "Branch lengths")]
   #[default(OptimizeLoopSettings::default().damping)]
   pub damping: f64,
 
   /// Initial branch lengths before the optimization of each branch
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_enum, default_value_t = InitialGuessModeCli::Auto, help_heading = "Branch lengths"))]
+  #[clap(long, hide_short_help = true, value_enum, default_value_t = InitialGuessModeCli::Auto, help_heading = "Branch lengths")]
   pub initial_branch_lengths: InitialGuessModeCli,
 
   /// Optimizer of each branch length; both methods optimize sqrt(t) in place of the branch length t
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_enum, default_value_t = BranchOptMethodCli::default(), help_heading = "Branch lengths"))]
+  #[clap(long, hide_short_help = true, value_enum, default_value_t = BranchOptMethodCli::default(), help_heading = "Branch lengths")]
   pub optimizer: BranchOptMethodCli,
 
   /// Disable collapsing of short internal branches.
@@ -410,20 +392,14 @@ pub struct TreetimeOptimizeArgsRaw {
   /// substitution in the marginal reconstruction are contracted too. The substitutions and indels
   /// of a contracted edge move to its child edges, and the nodes it joined become one polytomy.
   /// When set, such edges are kept in the output tree.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, hide_short_help = true, help_heading = "Branch lengths")
-  )]
+  #[clap(long, hide_short_help = true, help_heading = "Branch lengths")]
   pub no_collapse_short_branches: bool,
 
   /// Disable merging of polytomy siblings that share substitutions.
   ///
   /// By default, sibling branches in a polytomy that carry identical substitutions are grouped
   /// under a new internal node. The step and the flag apply only to the sparse representation.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, hide_short_help = true, help_heading = "Branch lengths")
-  )]
+  #[clap(long, hide_short_help = true, help_heading = "Branch lengths")]
   pub no_merge_shared_mutations: bool,
 
   /// Disable the reversion hoist in polytomies.
@@ -432,10 +408,7 @@ pub struct TreetimeOptimizeArgsRaw {
   /// parent branch, a new node is inserted that groups the node with that child, removing one
   /// mutation per reverted position. When set, those reversions are left in place. The step and the flag apply
   /// only to the sparse representation.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, hide_short_help = true, help_heading = "Branch lengths")
-  )]
+  #[clap(long, hide_short_help = true, help_heading = "Branch lengths")]
   pub no_hoist_reversions: bool,
 
   /// Search up to this many steps from each subtree for a better placement (sparse representation only).
@@ -460,10 +433,7 @@ pub struct TreetimeOptimizeArgsRaw {
   /// The final phase fits branch lengths on the resulting tree with the selected `--optimizer`.
   /// It includes indels unless `--no-indels` is set and respects `--no-collapse-short-branches`.
   /// The final cleanup can require an extra fit.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, hide_short_help = true, help_heading = "Branch lengths")
-  )]
+  #[clap(long, hide_short_help = true, help_heading = "Branch lengths")]
   pub regraft_radius: Option<usize>,
 
   /// Restrict the regraft walk to places that parsimony supports.
@@ -472,10 +442,7 @@ pub struct TreetimeOptimizeArgsRaw {
   /// in the search radius, including the current placement. The two branches of a binary root count
   /// as one branch. Omit this option to search without the parsimony filter. The likelihood stopping
   /// rule still applies.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, hide_short_help = true, help_heading = "Branch lengths")
-  )]
+  #[clap(long, hide_short_help = true, help_heading = "Branch lengths")]
   pub regraft_slack: Option<usize>,
 
   /// Stop the regraft walk where the likelihood has fallen this far below the best place found.
@@ -484,48 +451,45 @@ pub struct TreetimeOptimizeArgsRaw {
   /// many log units below the best place found so far in that walk (the current place included),
   /// so the value bounds the depth of a valley the walk crosses to reach a better place. Branches
   /// already reached are still scored. Defaults to 10.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, hide_short_help = true, help_heading = "Branch lengths")
-  )]
+  #[clap(long, hide_short_help = true, help_heading = "Branch lengths")]
   pub regraft_drop: Option<f64>,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub model_args: ModelArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub partition_rates_args: PartitionRatesArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub site_model_args: SiteModelArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub representation: RepresentationArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub gap_fill_args: GapFillArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub output: OutputCoreArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub output_selection: OptimizeOutputSelectionArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub branch_lengths: BranchLengthArgs,
@@ -534,11 +498,11 @@ pub struct TreetimeOptimizeArgsRaw {
   ///
   /// Contains per-node optimized branch lengths (divergence, substitutions per site) and the input alignment and tree
   /// paths. The output is compatible with augur export v2 --node-data.
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
   #[schemars(extend("x-path" = "output"))]
   pub output_node_data: Option<PathBuf>,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub gtr_output: GtrOutputArgs,
@@ -550,21 +514,21 @@ pub struct TreetimeOptimizeArgsRaw {
   /// when excluded), the indel rate, the phase (`regraft` or `final`) and the objective (`sequence` or
   /// `sequence-and-indels`). Regrafting always uses the sequence objective. The final phase includes indels
   /// unless `--no-indels` is set. Compare scores only within the same objective.
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
   #[schemars(extend("x-path" = "output"))]
   pub output_tracelog: Option<PathBuf>,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub topology_order: TopologyOrderArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub seed_args: SeedArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(skip)]
   #[deser(skip)]
   pub jobs_args: JobsArgs,
@@ -575,8 +539,7 @@ pub struct TreetimeOptimizeArgsRaw {
 /// Only date-free methods are valid here because optimize has no sampling dates.
 /// Date-dependent methods (least-squares, oldest) are available
 /// in the timetree and clock commands.
-#[derive(Copy, Debug, Clone, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
-#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
+#[derive(Copy, Debug, Clone, PartialEq, Eq, JsonSchema, Serialize, Deserialize, clap::ValueEnum)]
 #[schemars(rename_all = "kebab-case")]
 #[deser(rename_all = "kebab-case")]
 pub enum OptimizeRerootMethod {
@@ -599,8 +562,7 @@ impl From<OptimizeRerootMethod> for RerootMethod {
 ///
 /// Controls how the maximum-likelihood branch length of each edge is found:
 /// Optimizer of each branch length: Brent's method or Newton-Raphson, both on sqrt(t).
-#[derive(Copy, Clone, Debug, PartialEq, Eq, SmartDefault, JsonSchema, Serialize, Deserialize)]
-#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, SmartDefault, JsonSchema, Serialize, Deserialize, clap::ValueEnum)]
 #[schemars(rename_all = "kebab-case")]
 #[deser(rename_all = "kebab-case")]
 #[schemars(rename = "BranchOptMethod")]
@@ -626,8 +588,9 @@ impl_from_mirror!(BranchOptMethodCli => BranchOptMethod { Brent, Newton });
 
 /// Initial branch lengths: input lengths, or estimates from the number of substitutions divided by the effective
 /// alignment length. Valid input lengths can give Newton-Raphson a better starting point.
-#[derive(Copy, Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Default, JsonSchema, Serialize, Deserialize)]
-#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
+#[derive(
+  Copy, Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Default, JsonSchema, Serialize, Deserialize, clap::ValueEnum,
+)]
 #[schemars(rename_all = "kebab-case")]
 #[deser(rename_all = "kebab-case")]
 #[schemars(rename = "InitialGuessMode")]

@@ -214,7 +214,7 @@ wasm-bindgen = "=0.2.129"
 wasm-bindgen-futures = "=0.4.79"
 
 app-cli = { path = "packages/app-cli" }
-app-commands = { path = "packages/app-commands", default-features = false }
+app-commands = { path = "packages/app-commands" }
 app-output = { path = "packages/app-output" }
 treetime = { path = "packages/treetime" }
 treetime-analytical = { path = "packages/treetime-analytical" }

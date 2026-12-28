@@ -32,12 +32,10 @@ use crate::commands::shared::tree_builder::{BuildTreeArgs, MISSING_TREE_TIP};
 use crate::commands::shared::tree_input::{
   SegmentArgs, TreeArgs, TreeBuild, TreeDialectArgs, TreeInput, resolve_tree_input,
 };
-#[cfg(feature = "clap")]
 use crate::commands::shared::value_names::value_name_from_hint;
 use crate::commands::shared::zero_based::ZeroBasedArgs;
 use crate::commands::timetree::branch_length_mode::{BranchLengthModeCli, ResolvedBranchLengthMode};
 use crate::commands::timetree::coalescent::CoalescentArg;
-#[cfg(feature = "clap")]
 use crate::commands::timetree::coalescent::parse_coalescent;
 use crate::commands::timetree::settings::{
   TimetreeBranchLengths, TimetreeClock, TimetreeDating, TimetreeSequenceModel, TimetreeTipSequences,
@@ -48,7 +46,6 @@ use app_output::ambiguity_outputs::AmbiguityOutputs;
 use app_output::command_outputs::CommandKind;
 use app_output::output_conditions::{ModelOutputs, OutputSettings, SequenceOutputs, UnavailableCause};
 use app_output::output_plan::OutputSelection;
-#[cfg(feature = "clap")]
 use clap::ValueHint;
 use deser::{Deserialize, Serialize};
 use eyre::Report;
@@ -491,16 +488,13 @@ pub(crate) fn timetree_output_settings(
   }
 }
 
-#[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize)]
+#[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize, clap::Parser)]
 #[deser(skip_serializing_optionals)]
 #[schemars(transform = skip_serializing_optionals)]
 #[schemars(default, deny_unknown_fields)]
 #[schemars(transform = schema_defaults::<Self>)]
 #[deser(default, deny_unknown_fields)]
-#[cfg_attr(feature = "clap", derive(clap::Parser))]
-#[cfg_attr(
-  feature = "clap",
-  command(
+#[command(
     mut_arg("n_skyline", |arg| documented_default(&N_SKYLINE_DEFAULT).help(arg)),
     mut_arg("skyline_stiffness", |arg| documented_default(&SKYLINE_STIFFNESS_DEFAULT).help(arg)),
     mut_arg("coalescent_confidence", |arg| documented_default(&COALESCENT_CONFIDENCE_DEFAULT).help(arg)),
@@ -510,61 +504,60 @@ pub(crate) fn timetree_output_settings(
       ["tree", "segment_trees", "segment_alignments", "keep_root", "allow_missing_sequences"]
     )),
     mut_args(value_name_from_hint),
-  )
-)]
+  )]
 #[schemars(rename = "TimetreeConfig", description = TIMETREE_ABOUT)]
 pub struct TreetimeTimetreeArgsRaw {
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(skip)]
   #[deser(skip)]
   pub config_args: ConfigArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub alignment: AlignmentArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(skip)]
   #[deser(skip)]
   pub alignment_shorthands: AlignmentShorthandArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub tree: TreeArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub segments: SegmentArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub build: BuildTreeArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub newick_dialect: TreeDialectArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub missing_sequences: MissingSequenceArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub metadata: MetadataArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub metadata_id: MetadataIdArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub date_column: DateColumnArgs,
@@ -573,15 +566,15 @@ pub struct TreetimeTimetreeArgsRaw {
   ///
   /// Required without `--alignment`, and applies only then: with an alignment, the run takes the length from the
   /// alignment.
-  #[cfg_attr(feature = "clap", clap(long, value_name = "N", help_heading = "Input data"))]
+  #[clap(long, value_name = "N", help_heading = "Input data")]
   pub sequence_length: Option<usize>,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub alphabet_args: AlphabetArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub zero_based: ZeroBasedArgs,
@@ -590,19 +583,13 @@ pub struct TreetimeTimetreeArgsRaw {
   ///
   /// Without this setting, the run estimates the rate.
   #[schemars(example = 0.001)]
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, allow_hyphen_values = true, help_heading = "Molecular clock")
-  )]
+  #[clap(long, allow_hyphen_values = true, help_heading = "Molecular clock")]
   pub clock_rate: Option<f64>,
 
   /// Standard deviation of the provided clock rate estimate
   ///
   /// Applies only with `--confidence`, whose date intervals include the clock rate uncertainty.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, allow_hyphen_values = true, help_heading = "Molecular clock")
-  )]
+  #[clap(long, allow_hyphen_values = true, help_heading = "Molecular clock")]
   pub clock_std_dev: Option<f64>,
 
   /// Use an autocorrelated relaxed clock with the given prior strengths, for example `--relax 1.0 0.5`
@@ -611,20 +598,20 @@ pub struct TreetimeTimetreeArgsRaw {
   /// the coupling of the rates of parent and child branches. Values around 1.0 give weak priors; larger values
   /// constrain the rate deviations more strongly. A COUPLING of 0 (`--relax 1.0 0`) gives an uncorrelated clock.
   #[schemars(example = [1.0, 0.0])]
-  #[cfg_attr(feature = "clap", clap(long, allow_hyphen_values = true, num_args = 2, value_names = ["SLACK", "COUPLING"], help_heading = "Molecular clock"))]
+  #[clap(long, allow_hyphen_values = true, num_args = 2, value_names = ["SLACK", "COUPLING"], help_heading = "Molecular clock")]
   pub relax: Vec<f64>,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub clock_filter: ClockFilterArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub reroot: RerootArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub rooting: RootingArgs,
@@ -635,14 +622,14 @@ pub struct TreetimeTimetreeArgsRaw {
   /// than 0.1 substitutions per site, because the re-estimated branch lengths are accurate only at short evolutionary
   /// distances; otherwise it re-estimates them as `marginal` does. When no input branch has a length, `auto` chooses
   /// `marginal`. The run logs the choice.
-  #[cfg_attr(feature = "clap", clap(long, value_enum, default_value_t = BranchLengthModeCli::default(), help_heading = "Branch lengths"))]
+  #[clap(long, value_enum, default_value_t = BranchLengthModeCli::default(), help_heading = "Branch lengths")]
   pub branch_length_mode: BranchLengthModeCli,
 
   /// Maximum number of iterations of the inference loop
   ///
   /// Polytomy resolution and coalescent models of the time inference need at least 2 iterations.
   #[default = 2]
-  #[cfg_attr(feature = "clap", clap(long, value_name = "N", default_value_t = TreetimeTimetreeArgsRaw::default().max_iter, help_heading = "Branch lengths"))]
+  #[clap(long, value_name = "N", default_value_t = TreetimeTimetreeArgsRaw::default().max_iter, help_heading = "Branch lengths")]
   pub max_iter: usize,
 
   /// Estimate the 90% intervals of the node dates
@@ -651,7 +638,7 @@ pub struct TreetimeTimetreeArgsRaw {
   /// dated node. The intervals include the clock rate uncertainty when one is known: `--clock-std-dev` for a given
   /// rate, or the Gaussian estimate of an estimated rate. The rate uncertainty is added by inferring the dates again
   /// at the rate plus and minus one standard deviation and combining both parts in quadrature.
-  #[cfg_attr(feature = "clap", clap(long, help_heading = "Dating"))]
+  #[clap(long, help_heading = "Dating")]
   pub confidence: bool,
 
   /// Largest number of points of one probability grid during time inference
@@ -659,17 +646,14 @@ pub struct TreetimeTimetreeArgsRaw {
   /// A run stops with an error when a grid would need more points. The value bounds single grids, not the total
   /// memory of a run. When unset, the run takes the limit of the app or server that runs it, otherwise 1000000.
   #[schemars(example = 1000000)]
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, value_name = "N", hide_short_help = true, help_heading = "Dating")
-  )]
+  #[clap(long, value_name = "N", hide_short_help = true, help_heading = "Dating")]
   pub max_grid_points: Option<MaxGridPoints>,
 
   /// Keep the polytomies of the input tree
   ///
   /// Without this flag, each polytomy is resolved into binary mergers by the node dates. The resolution is
   /// stochastic: the run logs the seed it draws, and `--seed` reproduces the run.
-  #[cfg_attr(feature = "clap", clap(long, help_heading = "Polytomies"))]
+  #[clap(long, help_heading = "Polytomies")]
   pub keep_polytomies: bool,
 
   /// On a graph of segment trees, include the messages from the other parents in the message to a parent
@@ -677,7 +661,7 @@ pub struct TreetimeTimetreeArgsRaw {
   /// A node with several parents sends each parent its subtree by default, and one sweep of message passing suffices.
   /// With this flag, the message to a parent also carries the messages that the other parents sent in the previous
   /// sweep, and the sweeps repeat until the node times settle. Applies only with `--segment-trees`.
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, help_heading = "Dating"))]
+  #[clap(long, hide_short_help = true, help_heading = "Dating")]
   pub cross_parent_messages: bool,
 
   /// Disable collapsing of short internal branches.
@@ -686,10 +670,7 @@ pub struct TreetimeTimetreeArgsRaw {
   /// alignments) with no substitution in the marginal reconstruction are contracted, as in optimize and TreeTime 0.x.
   /// The substitutions of a contracted edge move to its child edges, and the nodes it joined become one polytomy.
   /// Edges above internal nodes with a date are kept. When set, such edges are kept.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, hide_short_help = true, help_heading = "Branch lengths")
-  )]
+  #[clap(long, hide_short_help = true, help_heading = "Branch lengths")]
   pub no_collapse_short_branches: bool,
 
   /// Coalescent prior: a fixed time scale in substitutions per site (as in TreeTime 0.x and augur, for example 0.01)
@@ -699,17 +680,14 @@ pub struct TreetimeTimetreeArgsRaw {
   /// substitutions per site is converted to years with the clock rate of each iteration. Without this setting the node
   /// times have no coalescent prior.
   #[schemars(example = 0.01)]
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, value_parser = parse_coalescent, value_name = "TC|opt|skyline", help_heading = "Coalescent prior")
-  )]
+  #[clap(long, value_parser = parse_coalescent, value_name = "TC|opt|skyline", help_heading = "Coalescent prior")]
   pub coalescent: Option<CoalescentArg>,
 
   /// Number of grid points of the skyline coalescent model
   ///
   /// Applies only to `--coalescent skyline`. Sets how many piecewise linear segments model Tc(t) over time. Must be at
   /// least 2.
-  #[cfg_attr(feature = "clap", clap(long, value_name = "N", help_heading = "Coalescent prior"))]
+  #[clap(long, value_name = "N", help_heading = "Coalescent prior")]
   #[schemars(range(min = N_SKYLINE_MIN), transform = documented_default(&N_SKYLINE_DEFAULT))]
   pub n_skyline: Option<usize>,
 
@@ -720,10 +698,7 @@ pub struct TreetimeTimetreeArgsRaw {
   /// `(stiffness/2) * Σ (ln(Tc_{i+1}/Tc_i))^2`. Because it acts on log Tc, the
   /// stiffness is dimensionless and scale-independent. Larger values enforce a
   /// smoother Tc(t). Applies only to `--coalescent skyline`.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, hide_short_help = true, help_heading = "Coalescent prior")
-  )]
+  #[clap(long, hide_short_help = true, help_heading = "Coalescent prior")]
   #[schemars(transform = documented_default(&SKYLINE_STIFFNESS_DEFAULT))]
   pub skyline_stiffness: Option<f64>,
 
@@ -733,10 +708,7 @@ pub struct TreetimeTimetreeArgsRaw {
   /// The band spans `Tc * exp(±confidence * σ)`, where `σ` is
   /// the standard deviation of `ln Tc` from the coalescent likelihood curvature. A fixed
   /// time scale is not inferred and therefore has no band.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, hide_short_help = true, help_heading = "Coalescent prior")
-  )]
+  #[clap(long, hide_short_help = true, help_heading = "Coalescent prior")]
   #[schemars(transform = documented_default(&COALESCENT_CONFIDENCE_DEFAULT))]
   pub coalescent_confidence: Option<f64>,
 
@@ -746,64 +718,61 @@ pub struct TreetimeTimetreeArgsRaw {
   /// already in calendar years, so this factor rescales it into generation units, the standard
   /// axis of a skyline plot. Only affects the reported `N_e`; it does not enter the inference. Applies only with
   /// `--coalescent`.
-  #[cfg_attr(
-    feature = "clap",
-    clap(
-      long,
-      allow_hyphen_values = true,
-      hide_short_help = true,
-      help_heading = "Coalescent prior"
-    )
+  #[clap(
+    long,
+    allow_hyphen_values = true,
+    hide_short_help = true,
+    help_heading = "Coalescent prior"
   )]
   #[schemars(transform = documented_default(&GEN_PER_YEAR_DEFAULT))]
   pub gen_per_year: Option<f64>,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub model_args: ModelArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub partition_rates_args: PartitionRatesArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub site_model_args: SiteModelArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub representation: RepresentationArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub gap_fill_args: GapFillArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub tip_sequences: TipSequenceArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub impute_missing_data: ImputeMissingDataArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub output: OutputCoreArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub output_selection: TimetreeOutputSelectionArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub branch_lengths: BranchLengthArgs,
@@ -813,7 +782,7 @@ pub struct TreetimeTimetreeArgsRaw {
   /// The tree of `--output-tree-nwk`, whose branch lengths are years, with the divergence of each branch instead.
   /// Commands that read branch lengths as substitutions per site, such as `ancestral`, take this tree.
   /// `--newick-annotations` sets the node comments.
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
   #[schemars(extend("x-path" = "output"))]
   pub output_divergence_tree_nwk: Option<PathBuf>,
 
@@ -821,7 +790,7 @@ pub struct TreetimeTimetreeArgsRaw {
   ///
   /// The tree of `--output-tree-nexus` with the divergence of each branch instead of years. The nodes carry BEAST
   /// comments (`[&mutations="A45G,G136T",date=2016.45]`).
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
   #[schemars(extend("x-path" = "output"))]
   pub output_divergence_tree_nexus: Option<PathBuf>,
 
@@ -829,33 +798,33 @@ pub struct TreetimeTimetreeArgsRaw {
   ///
   /// Contains per-node dates, branch lengths, clock model parameters, confidence intervals, and divergence metrics. The
   /// output is compatible with augur export v2 --node-data for Nextstrain pipeline integration.
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
   #[schemars(extend("x-path" = "output"))]
   pub output_node_data: Option<PathBuf>,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub gtr_output: GtrOutputArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub reconstructed_fasta_output: ReconstructedFastaOutputArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub clock_output: ClockOutputArgs,
 
   /// Path to output node dates TSV: calendar date and numeric date of every node, with the bounds of the 90% max
   /// posterior region with `--confidence`.
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
   #[schemars(extend("x-path" = "output"))]
   pub output_dates: Option<PathBuf>,
 
   /// Path to output the convergence values of every iteration as a table
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
   #[schemars(extend("x-path" = "output"))]
   pub output_tracelog: Option<PathBuf>,
 
@@ -863,33 +832,33 @@ pub struct TreetimeTimetreeArgsRaw {
   ///
   /// Written when a coalescent prior is set with `--coalescent`. A fixed time scale writes one band-less segment over
   /// the tree span.
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
   #[schemars(extend("x-path" = "output"))]
   pub output_coalescent: Option<PathBuf>,
 
   /// Path to output the coalescent time scale as a rich JSON document (inputs + segments).
   ///
   /// Written when a coalescent model is set.
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
   #[schemars(extend("x-path" = "output"))]
   pub output_coalescent_json: Option<PathBuf>,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub ambiguity: TimetreeAmbiguityArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub topology_order: TopologyOrderArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub seed_args: SeedArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(skip)]
   #[deser(skip)]
   pub jobs_args: JobsArgs,

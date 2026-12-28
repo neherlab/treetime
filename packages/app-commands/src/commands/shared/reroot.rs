@@ -11,44 +11,36 @@ use treetime_graph::node_names::NodeNames;
 use treetime_graph::pair_by_name::key_by_name;
 use treetime_schema::{schema_defaults, skip_serializing_optionals};
 
-#[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize)]
+#[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize, clap::Args)]
 #[deser(skip_serializing_optionals)]
 #[schemars(transform = skip_serializing_optionals)]
 #[schemars(default, deny_unknown_fields)]
 #[schemars(transform = schema_defaults::<Self>)]
 #[deser(default, deny_unknown_fields)]
-#[cfg_attr(feature = "clap", derive(clap::Args))]
 pub struct RerootArgs {
   /// Method that chooses the root of the tree
   ///
   /// `least-squares` and `oldest` use the sampling dates; `min-dev` and `midpoint` use only the branch lengths, root
   /// once on the input branch lengths, and count every tip. Without a rooting setting the tree is rerooted by
   /// least-squares. Use --outgroup to root on named tips, or --keep-root to keep the input root.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, value_enum, conflicts_with = "outgroup", help_heading = "Rooting")
-  )]
+  #[clap(long, value_enum, conflicts_with = "outgroup", help_heading = "Rooting")]
   pub(crate) reroot: Option<RerootMethodCli>,
 }
 
-#[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize, clap::Args)]
 #[schemars(default, deny_unknown_fields)]
 #[schemars(transform = schema_defaults::<Self>)]
 #[deser(default, deny_unknown_fields)]
-#[cfg_attr(feature = "clap", derive(clap::Args))]
 pub struct RootingArgs {
   /// Root the tree on the branch above the most recent common ancestor of the named tips
   ///
   /// With one tip, the root is placed on the branch leading to that tip.
   #[schemars(example = ["outgroup_tip"])]
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, num_args = 1.., value_delimiter = ',', conflicts_with = "reroot", help_heading = "Rooting")
-  )]
+  #[clap(long, num_args = 1.., value_delimiter = ',', conflicts_with = "reroot", help_heading = "Rooting")]
   pub outgroup: Vec<String>,
 
   /// Keep the root of the input tree instead of rerooting it.
-  #[cfg_attr(feature = "clap", clap(long, conflicts_with_all = ["reroot", "outgroup"], help_heading = "Rooting"))]
+  #[clap(long, conflicts_with_all = ["reroot", "outgroup"], help_heading = "Rooting")]
   pub keep_root: bool,
 }
 
@@ -92,8 +84,9 @@ pub fn resolve_outgroup(tips: &[String], graph: &Graph, names: &NodeNames) -> Re
     .collect()
 }
 
-#[derive(Copy, Debug, Clone, PartialEq, Eq, PartialOrd, Ord, SmartDefault, JsonSchema, Serialize, Deserialize)]
-#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
+#[derive(
+  Copy, Debug, Clone, PartialEq, Eq, PartialOrd, Ord, SmartDefault, JsonSchema, Serialize, Deserialize, clap::ValueEnum,
+)]
 #[schemars(rename_all = "kebab-case")]
 #[deser(rename_all = "kebab-case")]
 #[schemars(rename = "RerootMethod")]

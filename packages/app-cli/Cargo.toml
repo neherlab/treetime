@@ -20,7 +20,7 @@ ignored = ["approx"]
 
 [dependencies]
 # [internal]
-app-commands = { workspace = true, features = ["clap"] }
+app-commands = { workspace = true }
 app-output = { workspace = true }
 treetime = { workspace = true }
 treetime-schema = { workspace = true, features = ["clap"] }

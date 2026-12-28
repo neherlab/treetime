@@ -1,11 +1,8 @@
-#[cfg(feature = "clap")]
 use crate::commands::shared::alignment::parse_alignment_item;
 use crate::commands::shared::alignment::{AlignmentItem, AlignmentList};
 use crate::commands::shared::argument_error::argument_error;
 use crate::commands::shared::input_warnings::warn_duplicate_names;
-#[cfg(feature = "clap")]
 use clap::ValueHint;
-#[cfg(feature = "clap")]
 use clap::builder::PossibleValue;
 use derive_more::{Display, FromStr};
 use deser::adapters::DisplayFromStr;
@@ -38,33 +35,28 @@ pub fn read_input_tree(path: &Path, dialect: NewickDialect, log: &dyn LogSink) -
   Ok(parse)
 }
 
-#[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize, clap::Args)]
 #[deser(skip_serializing_optionals)]
 #[schemars(transform = skip_serializing_optionals)]
 #[schemars(default, deny_unknown_fields)]
 #[schemars(transform = schema_defaults::<Self>)]
 #[deser(default, deny_unknown_fields)]
-#[cfg_attr(feature = "clap", derive(clap::Args))]
 pub struct TreeArgs {
   /// Tree in Newick format
   ///
   /// A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, short = 't', value_hint = ValueHint::FilePath, help_heading = "Input data")
-  )]
+  #[clap(long, short = 't', value_hint = ValueHint::FilePath, help_heading = "Input data")]
   #[schemars(extend("x-path" = "input"))]
   pub tree: Option<PathBuf>,
 }
 
 /// Newick dialect of the tree inputs, shared by every command that reads a tree.
-#[derive(Debug, Clone, Copy, SmartDefault, JsonSchema, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, SmartDefault, JsonSchema, Serialize, Deserialize, clap::Args)]
 #[deser(skip_serializing_optionals)]
 #[schemars(transform = skip_serializing_optionals)]
 #[schemars(default, deny_unknown_fields)]
 #[schemars(transform = schema_defaults::<Self>)]
 #[deser(default, deny_unknown_fields)]
-#[cfg_attr(feature = "clap", derive(clap::Args))]
 pub struct TreeDialectArgs {
   /// Newick dialect of the tree inputs (the tree and the reference topology)
   ///
@@ -73,10 +65,7 @@ pub struct TreeDialectArgs {
   /// with support and probability fields). The annotations are plain (comments are text), beast (`[&key=value]`), nhx
   /// (`[&&NHX:key=value]`) or mrbayes (`[&B name value]`). For example, `enewick,beast` reads networks with BEAST
   /// annotations and `classic,nhx` reads NHX trees. TreeTime reads trees only, so a network input is an error.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, hide_short_help = true, value_enum, default_value_t = TreeDialectArg::default(), help_heading = "Input data")
-  )]
+  #[clap(long, hide_short_help = true, value_enum, default_value_t = TreeDialectArg::default(), help_heading = "Input data")]
   #[deser(as = DisplayFromStr)]
   pub newick_dialect: TreeDialectArg,
 }
@@ -119,7 +108,6 @@ impl JsonSchema for TreeDialectArg {
   }
 }
 
-#[cfg(feature = "clap")]
 impl clap::ValueEnum for TreeDialectArg {
   fn value_variants<'a>() -> &'a [Self] {
     TREE_DIALECTS.as_slice()
@@ -214,11 +202,10 @@ pub(crate) fn resolve_tree_input(
 }
 
 /// Segment trees and their alignments, for genomes whose segments have different trees.
-#[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize, clap::Args)]
 #[schemars(default, deny_unknown_fields)]
 #[schemars(transform = schema_defaults::<Self>)]
 #[deser(default, deny_unknown_fields)]
-#[cfg_attr(feature = "clap", derive(clap::Args))]
 pub struct SegmentArgs {
   /// Trees of the genome segments, one Newick or Nexus file per segment, merged into one graph by node name
   ///
@@ -226,17 +213,14 @@ pub struct SegmentArgs {
   /// of the graph. A node that a segment only passes through stays in that segment's tree as a node with one child.
   /// An edge shared by several trees gets the mean of their branch lengths. Use instead of `--tree`, together with
   /// `--segment-alignments`. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
-  #[cfg_attr(
-    feature = "clap",
-    clap(
+  #[clap(
       long,
       num_args = 1..,
       value_delimiter = ',',
       value_hint = ValueHint::FilePath,
       hide_short_help = true,
       help_heading = "Input data"
-    )
-  )]
+    )]
   #[schemars(extend("x-path" = "input"))]
   pub segment_trees: Vec<PathBuf>,
 
@@ -245,16 +229,13 @@ pub struct SegmentArgs {
   ///
   /// Use instead of `--alignment`, with the same items: a path, or a YAML or JSON map with the keys of an
   /// `--alignment` item. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
-  #[cfg_attr(
-    feature = "clap",
-    clap(
+  #[clap(
       long,
       value_hint = ValueHint::FilePath,
       value_parser = parse_alignment_item,
       hide_short_help = true,
       help_heading = "Input data"
-    )
-  )]
+    )]
   pub segment_alignments: Vec<AlignmentItem>,
 }
 

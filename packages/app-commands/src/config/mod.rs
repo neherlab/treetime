@@ -1,11 +1,8 @@
 #[cfg(test)]
 mod __tests__;
 
-#[cfg(feature = "clap")]
 pub mod cli_flags;
-#[cfg(feature = "clap")]
 pub mod cli_rules;
-#[cfg(feature = "clap")]
 pub mod cli_value;
 pub mod directive;
 pub mod input_paths;

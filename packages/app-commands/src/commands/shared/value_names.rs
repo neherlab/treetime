@@ -1,7 +1,5 @@
-#[cfg(feature = "clap")]
 use clap::{Arg, ValueHint};
 
-#[cfg(feature = "clap")]
 pub fn value_name_from_hint(arg: Arg) -> Arg {
   let derived = arg.get_id().as_str().to_uppercase();
   let named_after_field = arg

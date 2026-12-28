@@ -22,12 +22,10 @@ use crate::commands::shared::tip_sequences::ImputeMissingDataArgs;
 use crate::commands::shared::topology_order_args::{TopologyOrder, TopologyOrderArgs};
 use crate::commands::shared::tree_builder::{BuildTreeArgs, MISSING_TREE_TIP};
 use crate::commands::shared::tree_input::{SegmentArgs, TreeArgs, TreeDialectArgs, TreeInput, resolve_tree_input};
-#[cfg(feature = "clap")]
 use crate::commands::shared::value_names::value_name_from_hint;
 use crate::commands::shared::zero_based::ZeroBasedArgs;
 use app_output::command_outputs::CommandKind;
 use app_output::output_plan::OutputSelection;
-#[cfg(feature = "clap")]
 use clap::ValueHint;
 use deser::{Deserialize, Serialize};
 use eyre::Report;
@@ -218,89 +216,85 @@ fn check_one_alignment(alignment: &[PathBuf]) -> Result<(), Report> {
   Ok(())
 }
 
-#[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize)]
+#[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize, clap::Parser)]
 #[deser(skip_serializing_optionals)]
 #[schemars(transform = skip_serializing_optionals)]
 #[schemars(default, deny_unknown_fields)]
 #[schemars(transform = schema_defaults::<Self>)]
 #[deser(default, deny_unknown_fields)]
-#[cfg_attr(feature = "clap", derive(clap::Parser))]
-#[cfg_attr(
-  feature = "clap",
-  command(
+#[command(
     mut_args(value_name_from_hint),
     mut_arg("tree_builder", |arg| arg.hide_short_help(true)),
     mut_arg("build_tree", |arg| arg.conflicts_with_all(["tree", "allow_missing_sequences"])),
-  )
-)]
+  )]
 #[schemars(rename = "HomoplasyConfig", description = HOMOPLASY_ABOUT)]
 pub struct TreetimeHomoplasyArgsRaw {
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(skip)]
   #[deser(skip)]
   pub config_args: ConfigArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub alignment: AlignmentArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub tree: TreeArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub build: BuildTreeArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub newick_dialect: TreeDialectArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub missing_sequences: MissingSequenceArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub alphabet_args: AlphabetArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub zero_based: ZeroBasedArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub model_args: ModelArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub method_anc: MethodAncArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub representation: RepresentationArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub sample_from_profile: SampleFromProfileArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub gap_fill_args: GapFillArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub impute_missing_data: ImputeMissingDataArgs,
@@ -309,10 +303,7 @@ pub struct TreetimeHomoplasyArgsRaw {
   ///
   /// Added to the alignment length to give the number of sites of the genome, which sets the
   /// number of sites without mutations and the rate of the Poisson comparison.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long = "const", value_name = "N", default_value_t = 0, help_heading = "Homoplasy")
-  )]
+  #[clap(long = "const", value_name = "N", default_value_t = 0, help_heading = "Homoplasy")]
   pub constant_sites: usize,
 
   /// Factor that multiplies every branch length of the input tree.
@@ -322,7 +313,7 @@ pub struct TreetimeHomoplasyArgsRaw {
   /// lengths as substitutions per site, and the factor also scales the tree outputs and the reported
   /// tree lengths. The reconstruction estimates the substitution rate of each partition from the
   /// alignment on the rescaled tree, unless the model parameters give `mu`.
-  #[cfg_attr(feature = "clap", clap(long, default_value_t = 1.0, help_heading = "Homoplasy"))]
+  #[clap(long, default_value_t = 1.0, help_heading = "Homoplasy")]
   #[default = 1.0]
   pub rescale: f64,
 
@@ -330,7 +321,7 @@ pub struct TreetimeHomoplasyArgsRaw {
   /// report.
   ///
   /// The statistics JSON always contains them.
-  #[cfg_attr(feature = "clap", clap(long, help_heading = "Homoplasy"))]
+  #[clap(long, help_heading = "Homoplasy")]
   pub detailed: bool,
 
   /// TSV file of drug resistance mutations (DRM) that annotates the report.
@@ -338,33 +329,30 @@ pub struct TreetimeHomoplasyArgsRaw {
   /// Columns: `GENOMIC_POSITION` (counted from 1), `ALT_BASE`, `DRUG`, `GENE`, `SUBSTITUTION`. A mutation at a listed
   /// position gets the gene and the drug, and the substitution when its derived base is a listed `ALT_BASE`. A path
   /// that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
-  #[cfg_attr(feature = "clap", clap(long, help_heading = "Homoplasy"))]
-  #[cfg_attr(feature = "clap", clap(value_hint = ValueHint::FilePath))]
+  #[clap(long, help_heading = "Homoplasy")]
+  #[clap(value_hint = ValueHint::FilePath)]
   #[schemars(extend("x-path" = "input"))]
   pub drms: Option<PathBuf>,
 
   /// Number of rows of each list in the report.
   ///
   /// The statistics JSON always contains the complete lists.
-  #[cfg_attr(
-    feature = "clap",
-    clap(
-      long,
-      value_name = "N",
-      short = 'n',
-      default_value_t = 10,
-      help_heading = "Homoplasy"
-    )
+  #[clap(
+    long,
+    value_name = "N",
+    short = 'n',
+    default_value_t = 10,
+    help_heading = "Homoplasy"
   )]
   #[default = 10]
   pub num_mut: usize,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub output: OutputCoreArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub output_selection: HomoplasyOutputSelectionArgs,
@@ -373,28 +361,28 @@ pub struct TreetimeHomoplasyArgsRaw {
   ///
   /// Contains the counts, histograms, Poisson comparison, and complete ranked lists of the report, for substitutions,
   /// changes involving ambiguous characters, and insertions and deletions.
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
   #[schemars(extend("x-path" = "output"))]
   pub output_homoplasy_stats: Option<PathBuf>,
 
   /// Path to output homoplasy report text.
   ///
   /// The run also logs the report at info level (`-v`).
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
   #[schemars(extend("x-path" = "output"))]
   pub output_homoplasy_report: Option<PathBuf>,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub topology_order: TopologyOrderArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub seed_args: SeedArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(skip)]
   #[deser(skip)]
   pub jobs_args: JobsArgs,

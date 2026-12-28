@@ -4,7 +4,6 @@ use schemars::transform::Transform;
 use serde_json::Value;
 use treetime_utils::io::json::to_json_value;
 
-#[cfg(feature = "clap")]
 use clap::Arg;
 
 #[expect(
@@ -18,7 +17,6 @@ pub fn documented_default<T: Serialize>(value: &T) -> DocumentedDefault {
 pub struct DocumentedDefault(Value);
 
 impl DocumentedDefault {
-  #[cfg(feature = "clap")]
   pub fn help(&self, arg: Arg) -> Arg {
     let spec = format!("[default: {}]", self.text());
     let help = arg.get_help().map(|help| format!("{help} {spec}"));
@@ -36,7 +34,6 @@ impl DocumentedDefault {
     }
   }
 
-  #[cfg(feature = "clap")]
   fn text(&self) -> String {
     match &self.0 {
       Value::String(text) => text.clone(),

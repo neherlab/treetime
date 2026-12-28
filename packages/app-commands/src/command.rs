@@ -23,7 +23,6 @@ use crate::config::load::read_settings;
 use crate::config::requirements::Requirement;
 use crate::config::schema::command_schema;
 use app_output::output_plan::{OutputSelection, ResolvedOutputs};
-#[cfg(feature = "clap")]
 use clap::{Command, CommandFactory};
 use deser::de::DeserializeOwned;
 use deser::{Deserialize, Serialize};
@@ -110,7 +109,6 @@ impl AppCommand {
     tables.concat()
   }
 
-  #[cfg(feature = "clap")]
   pub fn cli_command(self) -> Command {
     let mut command = self.visit(CliOf);
     command.build();
@@ -223,17 +221,9 @@ pub trait RawConfig: Serialize + DeserializeOwned + Default + JsonSchema + Clone
   fn with_cli_only_settings_of(self, cli: &Self) -> Self;
 }
 
-#[cfg(feature = "clap")]
 pub trait RawCli: CommandFactory {}
 
-#[cfg(feature = "clap")]
 impl<T: CommandFactory> RawCli for T {}
-
-#[cfg(not(feature = "clap"))]
-pub trait RawCli {}
-
-#[cfg(not(feature = "clap"))]
-impl<T> RawCli for T {}
 
 trait RawConfigVisitor {
   type Output;
@@ -295,10 +285,8 @@ impl RawConfigVisitor for ConfigOf<'_> {
   }
 }
 
-#[cfg(feature = "clap")]
 struct CliOf;
 
-#[cfg(feature = "clap")]
 impl RawConfigVisitor for CliOf {
   type Output = Command;
 

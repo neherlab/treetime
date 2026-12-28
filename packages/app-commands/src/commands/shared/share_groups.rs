@@ -1,6 +1,5 @@
 use crate::commands::shared::argument_error::argument_error;
 use crate::commands::shared::partition_rules::parse_nested;
-#[cfg(feature = "clap")]
 use crate::yaml::yaml_read_str;
 use derive_more::{Display, Error};
 use deser::adapters::TryFromInto;
@@ -50,7 +49,6 @@ pub(crate) fn share_argument_error(error: ShareError) -> Report {
   argument_error(settings, error.message)
 }
 
-#[cfg(feature = "clap")]
 pub fn parse_share_group(text: &str) -> Result<ShareGroupSetting, Report> {
   if text.trim_start().starts_with('{') {
     yaml_read_str(text)

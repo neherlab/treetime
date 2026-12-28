@@ -23,15 +23,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroUsize;
 use std::path::PathBuf;
 use treetime_io::nwk::NwkStyle;
-#[cfg(feature = "clap")]
 use treetime_schema::{schema_defaults, skip_serializing_optionals};
 
 macro_rules! command_outputs {
   ($name:ident, $args:ident { $($extra:ident),* $(,)? }) => {
-    #[derive(Copy, Clone, Debug, Eq, PartialEq, schemars::JsonSchema, strum_macros::EnumIter, Serialize, Deserialize)]
+    #[derive(Copy, Clone, Debug, Eq, PartialEq, schemars::JsonSchema, strum_macros::EnumIter, Serialize, Deserialize, clap::ValueEnum)]
     #[schemars(rename_all = "kebab-case")]
     #[deser(rename_all = "kebab-case")]
-    #[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
     pub enum $name {
       All,
       Nwk,
@@ -60,11 +58,10 @@ macro_rules! command_outputs {
       }
     }
 
-    #[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize)]
+    #[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize, clap::Args)]
     #[schemars(default, deny_unknown_fields)]
     #[schemars(transform = schema_defaults::<Self>)]
     #[deser(default, deny_unknown_fields)]
-    #[cfg_attr(feature = "clap", derive(clap::Args))]
     pub struct $args {
       #[doc = " List of outputs to produce with `--output-all`."]
       #[doc = ""]
@@ -74,10 +71,7 @@ macro_rules! command_outputs {
       #[doc = " A selected output that the run has no data for is skipped without a message, for example the substitution"]
       #[doc = " model of a run that fits none. A per-file flag for such an output fails. An output that the settings rule"]
       #[doc = " out fails in both forms, for example the sequences of `timetree --branch-length-mode input`."]
-      #[cfg_attr(
-        feature = "clap",
-        clap(long, short = 's', num_args = 1.., value_delimiter = ',', help_heading = "Output")
-      )]
+      #[clap(long, short = 's', num_args = 1.., value_delimiter = ',', help_heading = "Output")]
       pub output_selection: Vec<$name>,
     }
   };
@@ -210,13 +204,12 @@ command_outputs!(
 );
 
 /// Output folder, Newick node comments and tree outputs, shared by every analysis command.
-#[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize)]
+#[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize, clap::Args)]
 #[deser(skip_serializing_optionals)]
 #[schemars(transform = skip_serializing_optionals)]
 #[schemars(default, deny_unknown_fields)]
 #[schemars(transform = schema_defaults::<Self>)]
 #[deser(default, deny_unknown_fields)]
-#[cfg_attr(feature = "clap", derive(clap::Args))]
 pub struct OutputCoreArgs {
   /// Folder that receives the default outputs of the command
   ///
@@ -246,7 +239,7 @@ pub struct OutputCoreArgs {
   /// The outputs written once per CDS, such as the reconstructed amino-acid sequences, take the placeholder `{cds}`
   /// or `%GENE` in the file name of their per-file flag, which is replaced by the name of the CDS. The placeholder is
   /// required when more than one CDS is reconstructed; folder names are used as given.
-  #[cfg_attr(feature = "clap", clap(long, short = 'O', value_hint = ValueHint::DirPath, help_heading = "Output"))]
+  #[clap(long, short = 'O', value_hint = ValueHint::DirPath, help_heading = "Output")]
   #[schemars(extend("x-path" = "output"))]
   pub output_all: Option<PathBuf>,
 
@@ -257,10 +250,7 @@ pub struct OutputCoreArgs {
   /// `[&&NHX:key=value]`. The comments hold the mutations on the branch above the node, its date,
   /// and its inferred trait value, as far as the command infers them. Nexus outputs always carry
   /// `beast` comments, which FigTree reads.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, hide_short_help = true, value_enum, default_value_t = NewickAnnotationsArg::default(), help_heading = "Output")
-  )]
+  #[clap(long, hide_short_help = true, value_enum, default_value_t = NewickAnnotationsArg::default(), help_heading = "Output")]
   pub newick_annotations: NewickAnnotationsArg,
 
   /// Significant digits of the branch lengths in the Newick and Nexus outputs, from 1 to 17.
@@ -268,48 +258,45 @@ pub struct OutputCoreArgs {
   /// When unset, each branch length is written in full precision, as the shortest text that reads back to the same
   /// number, so a tree that one command writes gives the next command the exact branch lengths of the run. A smaller
   /// value writes smaller files: `6` writes `0.00123456789` as `0.00123457`. The `date` comments keep 2 decimals.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, value_name = "DIGITS", hide_short_help = true, help_heading = "Output")
-  )]
+  #[clap(long, value_name = "DIGITS", hide_short_help = true, help_heading = "Output")]
   pub branch_length_digits: Option<BranchLengthDigits>,
 
   /// Path to output Newick tree file.
   ///
   /// `--newick-annotations` sets the node comments.
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
   #[schemars(extend("x-path" = "output"))]
   pub output_tree_nwk: Option<PathBuf>,
 
   /// Path to output Nexus tree file.
   ///
   /// The nodes carry BEAST comments (`[&mutations="A45G,G136T",date=2016.45]`).
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
   #[schemars(extend("x-path" = "output"))]
   pub output_tree_nexus: Option<PathBuf>,
 
   /// Path to output Auspice v2 JSON tree file.
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
   #[schemars(extend("x-path" = "output"))]
   pub output_tree_auspice: Option<PathBuf>,
 
   /// Path to output UShER MAT protobuf tree file.
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
   #[schemars(extend("x-path" = "output"))]
   pub output_tree_mat_pb: Option<PathBuf>,
 
   /// Path to output UShER MAT JSON tree file.
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
   #[schemars(extend("x-path" = "output"))]
   pub output_tree_mat_json: Option<PathBuf>,
 
   /// Path to output internal graph JSON tree file.
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
   #[schemars(extend("x-path" = "output"))]
   pub output_tree_graph_json: Option<PathBuf>,
 
   /// Path to output Graphviz DOT tree file.
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
   #[schemars(extend("x-path" = "output"))]
   pub output_tree_dot: Option<PathBuf>,
 }
@@ -480,16 +467,15 @@ fn missing_outputs_argument_error(report: Report) -> Report {
   report
 }
 
-#[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize, clap::Args)]
 #[deser(skip_serializing_optionals)]
 #[schemars(transform = skip_serializing_optionals)]
 #[schemars(default, deny_unknown_fields)]
 #[schemars(transform = schema_defaults::<Self>)]
 #[deser(default, deny_unknown_fields)]
-#[cfg_attr(feature = "clap", derive(clap::Args))]
 pub struct ClockOutputArgs {
   /// Path to output clock model JSON.
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
   #[schemars(extend("x-path" = "output"))]
   pub output_clock_model: Option<PathBuf>,
 
@@ -497,13 +483,12 @@ pub struct ClockOutputArgs {
   ///
   /// One row per sample: the date the regression used, the root-to-tip distance it regressed on, the date the clock
   /// model predicts from that distance, and whether the clock filter excluded the sample.
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
   #[schemars(extend("x-path" = "output"))]
   pub output_rtt: Option<PathBuf>,
 }
 
-#[derive(Copy, Clone, Debug, Default, Eq, PartialEq, JsonSchema, Serialize, Deserialize)]
-#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
+#[derive(Copy, Clone, Debug, Default, Eq, PartialEq, JsonSchema, Serialize, Deserialize, clap::ValueEnum)]
 #[schemars(rename_all = "kebab-case")]
 #[deser(rename_all = "kebab-case")]
 pub enum NewickAnnotationsArg {
@@ -523,8 +508,7 @@ impl From<NewickAnnotationsArg> for NwkStyle {
   }
 }
 
-#[derive(Copy, Clone, Debug, Default, Eq, PartialEq, JsonSchema, Serialize, Deserialize)]
-#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
+#[derive(Copy, Clone, Debug, Default, Eq, PartialEq, JsonSchema, Serialize, Deserialize, clap::ValueEnum)]
 #[schemars(rename_all = "kebab-case")]
 #[deser(rename_all = "kebab-case")]
 pub enum DivergenceUnits {

@@ -34,13 +34,11 @@ use crate::commands::shared::tip_sequences::{ImputeMissingDataArgs, TipSequenceA
 use crate::commands::shared::topology_order_args::{TopologyOrder, TopologyOrderArgs};
 use crate::commands::shared::tree_builder::{BuildTreeArgs, MISSING_TREE_TIP};
 use crate::commands::shared::tree_input::{SegmentArgs, TreeArgs, TreeDialectArgs, TreeInput, resolve_tree_input};
-#[cfg(feature = "clap")]
 use crate::commands::shared::value_names::value_name_from_hint;
 use crate::commands::shared::zero_based::ZeroBasedArgs;
 use app_output::ambiguity_outputs::AmbiguityOutputs;
 use app_output::command_outputs::CommandKind;
 use app_output::output_plan::{OutputSelection, ResolvedOutputs};
-#[cfg(feature = "clap")]
 use clap::ValueHint;
 use deser::{Deserialize, Serialize};
 use eyre::Report;
@@ -392,16 +390,13 @@ struct DependentSettings<'a> {
   ambiguity_threshold: Option<AmbiguityThreshold>,
 }
 
-#[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize)]
+#[derive(Debug, Clone, SmartDefault, JsonSchema, Serialize, Deserialize, clap::Parser)]
 #[deser(skip_serializing_optionals)]
 #[schemars(transform = skip_serializing_optionals)]
 #[schemars(default, deny_unknown_fields)]
 #[schemars(transform = schema_defaults::<Self>)]
 #[deser(default, deny_unknown_fields)]
-#[cfg_attr(feature = "clap", derive(clap::Parser))]
-#[cfg_attr(
-  feature = "clap",
-  command(
+#[command(
     mut_args(value_name_from_hint),
     mut_arg("tree_builder", |arg| arg.hide_short_help(true)),
     mut_arg("build_tree", |arg| arg.conflicts_with_all(
@@ -411,56 +406,55 @@ struct DependentSettings<'a> {
     mut_arg("impute_missing_data", |arg| arg.hide_short_help(false)),
     mut_arg("reconstruct_tip_states", |arg| arg.hide_short_help(false)),
     mut_arg("report_ambiguous", |arg| arg.hide_short_help(false)),
-  )
-)]
+  )]
 #[schemars(rename = "AncestralConfig", description = ANCESTRAL_ABOUT)]
 pub struct TreetimeAncestralArgsRaw {
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(skip)]
   #[deser(skip)]
   pub config_args: ConfigArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub alignment: AlignmentArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(skip)]
   #[deser(skip)]
   pub alignment_shorthands: AlignmentShorthandArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub tree: TreeArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub segments: SegmentArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub build: BuildTreeArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub newick_dialect: TreeDialectArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub missing_sequences: MissingSequenceArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub alphabet_args: AlphabetArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub zero_based: ZeroBasedArgs,
@@ -470,37 +464,34 @@ pub struct TreetimeAncestralArgsRaw {
   /// The template must contain a CDS placeholder, which is replaced by each name of `--cds-selection`, or by each CDS
   /// of the `annotation` of the alignment item without `--cds-selection`. The placeholder is `{cds}` or `%GENE`.
   /// A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
-  #[cfg_attr(feature = "clap", clap(long, help_heading = "Input data"))]
-  #[cfg_attr(feature = "clap", clap(value_hint = ValueHint::FilePath))]
+  #[clap(long, help_heading = "Input data")]
+  #[clap(value_hint = ValueHint::FilePath)]
   #[schemars(extend("x-path" = "input-template"))]
   pub translations: Option<String>,
 
   /// Names of the CDSs to reconstruct from `--translations`
   ///
   /// Without this setting, the run reconstructs every CDS of the `annotation` of the alignment item.
-  #[cfg_attr(
-    feature = "clap",
-    clap(
+  #[clap(
       long,
       value_name = "CDS",
       num_args = 1..,
       value_delimiter = ',',
       help_heading = "Input data"
-    )
-  )]
+    )]
   pub cds_selection: Vec<String>,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub model_args: ModelArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub site_model_args: SiteModelArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub model_file_args: ModelFileArgs,
@@ -508,35 +499,35 @@ pub struct TreetimeAncestralArgsRaw {
   /// Substitution model of the amino-acid sequences, as `--model` for the nucleotides
   ///
   /// The default `infer`, as in augur, infers the model from the data of each CDS.
-  #[cfg_attr(feature = "clap", clap(long, value_enum, ignore_case = true, default_value_t = AaModelName::default(), help_heading = "Substitution model"))]
+  #[clap(long, value_enum, ignore_case = true, default_value_t = AaModelName::default(), help_heading = "Substitution model")]
   pub aa_model: AaModelName,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub method_anc: MethodAncArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub representation: RepresentationArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub sample_from_profile: SampleFromProfileArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub gap_fill_args: GapFillArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub tip_sequences: TipSequenceArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub impute_missing_data: ImputeMissingDataArgs,
@@ -545,17 +536,17 @@ pub struct TreetimeAncestralArgsRaw {
   ///
   /// The root `aa_muts` of augur node data list the differences between this reference and the inferred root, and
   /// always omit `X` and gaps. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
-  #[cfg_attr(feature = "clap", clap(long, help_heading = "Ancestral reconstruction"))]
-  #[cfg_attr(feature = "clap", clap(value_hint = ValueHint::FilePath))]
+  #[clap(long, help_heading = "Ancestral reconstruction")]
+  #[clap(value_hint = ValueHint::FilePath)]
   #[schemars(extend("x-path" = "input"))]
   pub aa_root_sequence: Option<PathBuf>,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub output: OutputCoreArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub output_selection: AncestralOutputSelectionArgs,
@@ -564,7 +555,7 @@ pub struct TreetimeAncestralArgsRaw {
   ///
   /// The compact file contains branch mutations (`muts`), the alignment mask, genome annotations, and the root
   /// sequence (`reference`). Use it with `augur export v2 --node-data`. Add `--node-data-sequences` for `augur translate`.
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
   #[schemars(extend("x-path" = "output"))]
   pub output_node_data: Option<PathBuf>,
 
@@ -576,15 +567,15 @@ pub struct TreetimeAncestralArgsRaw {
   ///
   /// This option keeps all node sequences in memory until the file is written. To stream them as FASTA instead,
   /// use `--output-sequences`.
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, help_heading = "Output"))]
+  #[clap(long, hide_short_help = true, help_heading = "Output")]
   pub node_data_sequences: bool,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub gtr_output: GtrOutputArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub reconstructed_fasta_output: ReconstructedFastaOutputArgs,
@@ -592,26 +583,26 @@ pub struct TreetimeAncestralArgsRaw {
   /// Path to output the amino-acid sequences of the nodes as FASTA, one file per CDS
   ///
   /// Holds the reconstructed sequence of every node, internal nodes included.
-  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output"))]
+  #[clap(long, hide_short_help = true, value_hint = ValueHint::FilePath, help_heading = "Output")]
   #[schemars(extend("x-path" = "output"))]
   pub output_translations: Option<PathBuf>,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub ambiguity: AncestralAmbiguityArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub topology_order: TopologyOrderArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(flatten)]
   #[deser(flatten)]
   pub seed_args: SeedArgs,
 
-  #[cfg_attr(feature = "clap", clap(flatten))]
+  #[clap(flatten)]
   #[schemars(skip)]
   #[deser(skip)]
   pub jobs_args: JobsArgs,

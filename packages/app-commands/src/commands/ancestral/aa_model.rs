@@ -8,8 +8,9 @@ use treetime::gtr::get_gtr::GtrModelName;
 ///
 /// The default `infer`, as in augur, infers a GTR model over the amino acids and the stop codon, starting from JC69.
 /// Empirical matrices apply only when selected.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, SmartDefault, JsonSchema, Serialize, Deserialize)]
-#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
+#[derive(
+  Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, SmartDefault, JsonSchema, Serialize, Deserialize, clap::ValueEnum,
+)]
 #[schemars(rename_all = "kebab-case")]
 #[deser(rename_all = "kebab-case")]
 pub enum AaModelName {
@@ -18,7 +19,7 @@ pub enum AaModelName {
   Infer,
   /// Jones-Taylor-Thornton 1992 empirical 20-amino-acid model (no stop codon). Stop codons and any
   /// other out-of-alphabet characters in the input are mapped to the unknown state `X`.
-  #[cfg_attr(feature = "clap", value(name = "jtt92"))]
+  #[value(name = "jtt92")]
   Jtt92,
 }
 

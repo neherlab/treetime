@@ -26,24 +26,20 @@ pub const PARTITION_RATES_DEFAULT: PartitionRatesCli = PartitionRatesCli::Estima
 ///
 /// One flag name (`--model`) serves every command; the value set includes non-GTR models (for example `jtt92`).
 /// `--model-params` carries model-specific `key=value` parameters.
-#[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize, clap::Args)]
 #[deser(skip_serializing_optionals)]
 #[schemars(transform = skip_serializing_optionals)]
 #[schemars(default, deny_unknown_fields)]
 #[schemars(transform = schema_defaults::<Self>)]
 #[deser(default, deny_unknown_fields)]
-#[cfg_attr(feature = "clap", derive(clap::Args))]
-#[cfg_attr(feature = "clap", command(mut_arg("model", |arg| documented_default(&MODEL_DEFAULT).help(arg))))]
+#[command(mut_arg("model", |arg| documented_default(&MODEL_DEFAULT).help(arg)))]
 pub struct ModelArgs {
   /// Substitution model to use
   ///
   /// `infer` infers a model from the data of each partition. Alternatively, name the model type. If the named model
   /// takes parameters, use `--model-params` to set them. The model applies to every partition whose partition rule
   /// sets no `model` of its own.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, value_enum, ignore_case = true, help_heading = "Substitution model")
-  )]
+  #[clap(long, value_enum, ignore_case = true, help_heading = "Substitution model")]
   #[schemars(transform = documented_default(&MODEL_DEFAULT))]
   pub model: Option<GtrModelNameCli>,
 
@@ -57,14 +53,11 @@ pub struct ModelArgs {
   /// per state of the alphabet in its order, for example A, C, G and T for nucleotides, normalized to sum 1; also
   /// `pis`, `Pi`, `Pis`) and `pi_GC` (the GC content of `t92`, between 0 and 1). A key left out keeps its default.
   /// Example: `--model hky85 --model-params kappa=0.2 pis=0.25,0.25,0.25,0.25`.
-  #[cfg_attr(
-    feature = "clap",
-    clap(
+  #[clap(
       long, hide_short_help = true,
       num_args = 1..,
       help_heading = "Substitution model"
-    )
-  )]
+    )]
   pub model_params: Vec<String>,
 }
 
@@ -330,8 +323,8 @@ enum ModelParam {
   Deserialize,
   Display,
   EnumIter,
+  clap::ValueEnum,
 )]
-#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
 #[schemars(rename_all = "kebab-case")]
 #[deser(rename_all = "kebab-case")]
 #[schemars(rename = "GtrModelName")]
@@ -352,24 +345,20 @@ pub enum GtrModelNameCli {
   #[schemars(rename = "tn93")]
   #[deser(rename = "tn93")]
   TN93,
-  #[cfg_attr(feature = "clap", value(name = "jtt92"))]
+  #[value(name = "jtt92")]
   Jtt92,
 }
 
 impl_from_mirror!(GtrModelNameCli => GtrModelName { Infer, JC69, K80, F81, HKY85, T92, TN93, Jtt92 });
 
 /// Relative rates of the partitions, shared by the commands that optimize branch lengths.
-#[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize, clap::Args)]
 #[deser(skip_serializing_optionals)]
 #[schemars(transform = skip_serializing_optionals)]
 #[schemars(default, deny_unknown_fields)]
 #[schemars(transform = schema_defaults::<Self>)]
 #[deser(default, deny_unknown_fields)]
-#[cfg_attr(feature = "clap", derive(clap::Args))]
-#[cfg_attr(
-  feature = "clap",
-  command(mut_arg("partition_rates", |arg| documented_default(&PARTITION_RATES_DEFAULT).help(arg)))
-)]
+#[command(mut_arg("partition_rates", |arg| documented_default(&PARTITION_RATES_DEFAULT).help(arg)))]
 pub struct PartitionRatesArgs {
   /// Relative substitution rates of the partitions
   ///
@@ -381,10 +370,7 @@ pub struct PartitionRatesArgs {
   /// substitutions per site, averaged over all sites of all partitions. `equal` fixes the rate of every partition at 1.
   ///
   /// The setting applies only with two or more partitions.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, hide_short_help = true, value_enum, help_heading = "Substitution model")
-  )]
+  #[clap(long, hide_short_help = true, value_enum, help_heading = "Substitution model")]
   #[schemars(transform = documented_default(&PARTITION_RATES_DEFAULT))]
   pub partition_rates: Option<PartitionRatesCli>,
 }
@@ -413,8 +399,9 @@ pub fn check_partition_rates(
   )
 }
 
-#[derive(Copy, Debug, Clone, PartialEq, Eq, PartialOrd, Ord, SmartDefault, JsonSchema, Serialize, Deserialize)]
-#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
+#[derive(
+  Copy, Debug, Clone, PartialEq, Eq, PartialOrd, Ord, SmartDefault, JsonSchema, Serialize, Deserialize, clap::ValueEnum,
+)]
 #[schemars(rename_all = "kebab-case")]
 #[deser(rename_all = "kebab-case")]
 #[schemars(rename = "PartitionRates")]

@@ -1,7 +1,6 @@
 use crate::commands::shared::argument_error::argument_error;
 use crate::commands::shared::documented_default::documented_default;
 use crate::commands::shared::mirror_enum::impl_from_mirror;
-#[cfg(feature = "clap")]
 use clap::ValueHint;
 use deser::{Deserialize, Serialize};
 use eyre::Report;
@@ -44,17 +43,13 @@ pub fn resolve_branch_length_unit(branch_length_unit: Option<BranchLengthUnitCli
 }
 
 /// Substitution models of an earlier run, and the unit of the branch lengths of the input tree
-#[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, JsonSchema, Serialize, Deserialize, clap::Args)]
 #[deser(skip_serializing_optionals)]
 #[schemars(transform = skip_serializing_optionals)]
 #[schemars(default, deny_unknown_fields)]
 #[schemars(transform = schema_defaults::<Self>)]
 #[deser(default, deny_unknown_fields)]
-#[cfg_attr(feature = "clap", derive(clap::Args))]
-#[cfg_attr(
-  feature = "clap",
-  command(mut_arg("branch_length_unit", |arg| documented_default(&BRANCH_LENGTH_UNIT_DEFAULT).help(arg)))
-)]
+#[command(mut_arg("branch_length_unit", |arg| documented_default(&BRANCH_LENGTH_UNIT_DEFAULT).help(arg)))]
 pub struct ModelFileArgs {
   /// Model document of an earlier run (`--output-model`), whose partitions and substitution models the reconstruction
   /// uses
@@ -66,16 +61,13 @@ pub struct ModelFileArgs {
   /// same numbers of sites. A model document of `timetree` also converts its time tree: give that tree with
   /// `--branch-length-unit years`. With `--output-model`, the run writes the models as it read them, with the unit and
   /// the clock of the document. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.
-  #[cfg_attr(
-    feature = "clap",
-    clap(
+  #[clap(
       long,
       hide_short_help = true,
       value_hint = ValueHint::FilePath,
       conflicts_with_all = ["model", "model_params", "shared_params"],
       help_heading = "Substitution model"
-    )
-  )]
+    )]
   #[schemars(extend("x-path" = "input"))]
   pub model_file: Option<PathBuf>,
 
@@ -88,16 +80,14 @@ pub struct ModelFileArgs {
   /// (`--relax`) cannot convert it. Without `--model-file`, `ancestral` estimates the rates in the unit of its tree, and
   /// the setting names that unit in the document of `--output-model`. The output trees keep the branch lengths of the
   /// input tree.
-  #[cfg_attr(
-    feature = "clap",
-    clap(long, hide_short_help = true, value_enum, help_heading = "Input data")
-  )]
+  #[clap(long, hide_short_help = true, value_enum, help_heading = "Input data")]
   #[schemars(transform = documented_default(&BRANCH_LENGTH_UNIT_DEFAULT))]
   pub branch_length_unit: Option<BranchLengthUnitCli>,
 }
 
-#[derive(Copy, Debug, Clone, PartialEq, Eq, PartialOrd, Ord, SmartDefault, JsonSchema, Serialize, Deserialize)]
-#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
+#[derive(
+  Copy, Debug, Clone, PartialEq, Eq, PartialOrd, Ord, SmartDefault, JsonSchema, Serialize, Deserialize, clap::ValueEnum,
+)]
 #[schemars(rename_all = "kebab-case")]
 #[deser(rename_all = "kebab-case")]
 #[schemars(rename = "BranchLengthUnit")]
