@@ -163,6 +163,13 @@ impl ConfigSource {
     }
   }
 
+  pub fn value_span(&self, pointer: &str) -> Option<ConfigSpan> {
+    self.span_for(pointer).map(|span| ConfigSpan {
+      offset: span.offset(),
+      length: span.len(),
+    })
+  }
+
   fn span_for(&self, pointer: &str) -> Option<SourceSpan> {
     self.spans().get(pointer).map(|node| node.value)
   }

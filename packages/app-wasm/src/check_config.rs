@@ -9,25 +9,21 @@ use crate::run_checks::{
 };
 use crate::web_command::WebCommand;
 use app_commands::command::AppCommand;
-use app_commands::commands::shared::alignment::ALIGNMENT_ITEM_PATH_KEY;
 use app_commands::commands::shared::argument_error::ArgumentError;
 use app_commands::config::directive::text_schema_command;
 use app_commands::config::settings::has_path;
 use app_commands::config::source::{ConfigProblem, ConfigSource, InvalidConfig, parse_config_document};
 use app_commands::input_kind::InputKind;
 use app_commands::json_value::SparseConfig;
-use app_commands::yaml::{yaml_document, yaml_text};
+use app_commands::yaml::yaml_text;
 use deser::{Deserialize, Serialize};
 use eyre::Report;
-use itertools::izip;
 use schemars::JsonSchema;
 use serde_json::{Map, Value};
-use std::iter;
 use strum::IntoEnumIterator;
 use treetime_schema::field_default;
 use treetime_schema::skip_serializing_optionals;
 use treetime_utils::error::ReportChain;
-use treetime_utils::make_error;
 
 const SOURCE_NAME: &str = "config.yaml";
 
@@ -45,9 +41,7 @@ pub fn check_config(request: &CheckConfigRequest) -> CheckConfigResponse {
     Err(report) => return invalid(command, &report, None, &[], facts),
   };
   let prepared = parse_config_document(&source, &request.text).and_then(|document| {
-    let Replaced { text, document } =
-      with_replaced_inputs(&settings, &request.text, document, &request.replace_inputs)?;
-    let (text, document) = with_inputs(command, &settings, &text, document, &request.inputs)?;
+    let (text, document) = with_inputs(command, &settings, &request.text, document, &request.inputs)?;
     Ok((text, command.config_over_defaults(&document)?))
   });
   let (text, config) = match prepared {
@@ -94,13 +88,6 @@ pub struct CheckConfigRequest {
   #[schemars(default, transform = field_default::<SparseConfig>)]
   #[deser(default)]
   pub inputs: SparseConfig,
-  /// Input settings whose values replace the paths that the text sets, for example the uploaded copies of the files
-  /// that an example configuration reads. The replaced values pass the same checks as the text, and paths in
-  /// `replace_inputs` stay as they are. With replacements, the text is checked as the YAML document with the
-  /// replaced values and without its comments, and the places of problems refer to that document.
-  #[schemars(default, transform = field_default::<SparseConfig>)]
-  #[deser(default)]
-  pub replace_inputs: SparseConfig,
   /// Facts about the input files, from `check-inputs`, for the checks that depend on them.
   #[schemars(default)]
   #[deser(default)]
@@ -240,71 +227,6 @@ pub enum CheckConfigResponse {
     /// input facts.
     partitions: Option<PartitionPreview>,
   },
-}
-
-fn with_replaced_inputs(
-  settings: &[SettingSpec],
-  text: &str,
-  document: Value,
-  replacements: &Map<String, Value>,
-) -> Result<Replaced, Report> {
-  if replacements.is_empty() {
-    return Ok(Replaced {
-      text: text.to_owned(),
-      document,
-    });
-  }
-  if let Some(key) = replacements.keys().find(|key| {
-    !settings
-      .iter()
-      .any(|spec| spec.role == SettingRole::Input && spec.key == **key)
-  }) {
-    return make_error!("`replace_inputs` names `{key}`, which is not an input setting of the command");
-  }
-  let mut document_settings = match document {
-    Value::Object(document_settings) => document_settings,
-    Value::Null => Map::new(),
-    _ => return make_error!("a command configuration must be a mapping of settings"),
-  };
-  for (key, replacement) in replacements {
-    let value = match document_settings.remove(key) {
-      Some(current) => with_replaced_paths(current, replacement),
-      None => replacement.clone(),
-    };
-    document_settings.insert(key.clone(), value);
-  }
-  let document = Value::Object(document_settings);
-  Ok(Replaced {
-    text: yaml_document(&document)?,
-    document,
-  })
-}
-
-struct Replaced {
-  text: String,
-  document: Value,
-}
-
-fn with_replaced_paths(current: Value, replacement: &Value) -> Value {
-  match (current, replacement) {
-    (Value::Array(items), Value::Array(replacements)) => Value::Array(
-      izip!(items.into_iter().map(Some).chain(iter::repeat(None)), replacements)
-        .map(|(item, replacement)| match item {
-          Some(item) => with_replaced_paths(item, replacement),
-          None => replacement.clone(),
-        })
-        .collect(),
-    ),
-    (Value::Object(mut fields), Value::String(path)) => {
-      fields.insert(ALIGNMENT_ITEM_PATH_KEY.to_owned(), Value::String(path.clone()));
-      Value::Object(fields)
-    },
-    (Value::Object(mut fields), Value::Object(replaced)) => {
-      fields.extend(replaced.iter().map(|(key, value)| (key.clone(), value.clone())));
-      Value::Object(fields)
-    },
-    (_, replacement) => replacement.clone(),
-  }
 }
 
 fn with_inputs(

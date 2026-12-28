@@ -44,7 +44,6 @@ pub(crate) mod tests {
       .to_owned(),
       inputs: SparseConfig::default(),
       input_facts: None,
-      replace_inputs: SparseConfig::default(),
     });
     let CheckConfigResponse::Valid { config, .. } = response else {
       panic!("expected a valid config, got {response:?}");
@@ -137,7 +136,6 @@ pub(crate) mod tests {
       text: "tree: t.nwk\noutput_tree_nwk: trees/pruned.nwk\n".to_owned(),
       inputs: SparseConfig::default(),
       input_facts: None,
-      replace_inputs: SparseConfig::default(),
     });
     let CheckConfigResponse::Valid { code, .. } = response else {
       panic!("expected a valid config, got {response:?}");
@@ -160,10 +158,12 @@ pub(crate) mod tests {
   #[case::parent_inside( "output_tree_nwk: a/../../tree.nwk",  Some("/output_tree_nwk"))]
   #[case::standard_out(  "output_tree_nwk: '-'",               Some("/output_tree_nwk"))]
   #[case::folder(        "output_all: /tmp/out",               Some("/output_all"))]
+  #[case::input_folder(  "output_all: ./inputs/out",           Some("/output_all"))]
+  #[case::input_prefix(  "output_all: inputs-copy",            None)]
   #[case::inside(        "output_tree_nwk: a/../tree.nwk",     None)]
   #[case::relative(      "output_all: results",                None)]
   #[trace]
-  fn test_check_config_rejects_output_paths_outside_the_working_folder(
+  fn test_check_config_rejects_output_paths_outside_the_working_folder_or_in_its_inputs(
     #[case] output: &str,
     #[case] rejected_at: Option<&str>,
   ) {
@@ -172,7 +172,6 @@ pub(crate) mod tests {
       text: format!("tree: t.nwk\n{output}\n"),
       inputs: SparseConfig::default(),
       input_facts: None,
-      replace_inputs: SparseConfig::default(),
     });
     let rejected = match response {
       CheckConfigResponse::Valid { .. } => None,
@@ -191,7 +190,6 @@ pub(crate) mod tests {
       text: r#"{ "tree": "t.nwk", "alignment": ["a.fasta"], "method_anc": "parsimony" }"#.to_owned(),
       inputs: SparseConfig::default(),
       input_facts: None,
-      replace_inputs: SparseConfig::default(),
     });
     let CheckConfigResponse::Valid { config, .. } = response else {
       panic!("expected a valid config, got {response:?}");
@@ -206,7 +204,6 @@ pub(crate) mod tests {
       text: "tree: t.nwk\nalignment: [a.fasta]\nmethod_anc: parsimony\nmodel: infer\n".to_owned(),
       inputs: SparseConfig::default(),
       input_facts: None,
-      replace_inputs: SparseConfig::default(),
     });
     let CheckConfigResponse::Invalid { checks, .. } = response else {
       panic!("expected an invalid config, got {response:?}");
@@ -242,7 +239,6 @@ pub(crate) mod tests {
       text: Value::Object(draft).to_string(),
       inputs: SparseConfig::default(),
       input_facts: None,
-      replace_inputs: SparseConfig::default(),
     });
     assert!(
       matches!(response, CheckConfigResponse::Valid { .. }),
@@ -258,7 +254,6 @@ pub(crate) mod tests {
       text: text.to_owned(),
       inputs: SparseConfig::default(),
       input_facts: None,
-      replace_inputs: SparseConfig::default(),
     });
     let CheckConfigResponse::Invalid {
       message,
@@ -301,7 +296,6 @@ pub(crate) mod tests {
       text: format!("tree: t.nwk\nmethod_anc: {value}\n"),
       inputs: SparseConfig::default(),
       input_facts: None,
-      replace_inputs: SparseConfig::default(),
     });
     let CheckConfigResponse::Invalid { message, problems, .. } = response else {
       panic!("expected an invalid config, got {response:?}");
@@ -327,7 +321,6 @@ pub(crate) mod tests {
       text: "tree: tree.nwk\nalignment: [a.fasta]\n".to_owned(),
       inputs: SparseConfig::default(),
       input_facts: None,
-      replace_inputs: SparseConfig::default(),
     });
     let CheckConfigResponse::Valid { config, .. } = response else {
       panic!("expected a valid config, got {response:?}");
@@ -353,7 +346,6 @@ pub(crate) mod tests {
       text: serde_json::to_string(&draft).unwrap(),
       inputs: SparseConfig::default(),
       input_facts: None,
-      replace_inputs: SparseConfig::default(),
     });
     assert!(
       matches!(response, CheckConfigResponse::Valid { .. }),
@@ -368,7 +360,6 @@ pub(crate) mod tests {
       text: include_str!("../../../../data/zika/20/mugration-country-weights.yaml").to_owned(),
       inputs: SparseConfig::default(),
       input_facts: None,
-      replace_inputs: SparseConfig::default(),
     });
     let CheckConfigResponse::Invalid { message, .. } = response else {
       panic!("expected an invalid config, got {response:?}");
@@ -386,7 +377,6 @@ pub(crate) mod tests {
       text: "tree: t.nwk\nclock_rate: null\n".to_owned(),
       inputs: SparseConfig::default(),
       input_facts: None,
-      replace_inputs: SparseConfig::default(),
     });
     let CheckConfigResponse::Invalid { message, .. } = response else {
       panic!("expected an invalid config, got {response:?}");
@@ -404,7 +394,6 @@ pub(crate) mod tests {
       text: "tree: t.nwk\n".to_owned(),
       inputs: SparseConfig::default(),
       input_facts: None,
-      replace_inputs: SparseConfig::default(),
     });
     let CheckConfigResponse::Invalid {
       message,
@@ -445,7 +434,6 @@ pub(crate) mod tests {
       text: format!("tree: t.nwk\nmetadata: m.tsv\n{settings}\n"),
       inputs: SparseConfig::default(),
       input_facts: None,
-      replace_inputs: SparseConfig::default(),
     });
     let expected = expected
       .map(|(settings, text)| RunCheck {
@@ -470,7 +458,6 @@ pub(crate) mod tests {
       text: "tree: t.nwk\ntree: other.nwk\n".to_owned(),
       inputs: SparseConfig::default(),
       input_facts: None,
-      replace_inputs: SparseConfig::default(),
     });
     let CheckConfigResponse::Invalid { message, problems, .. } = response else {
       panic!("expected an invalid config, got {response:?}");
@@ -494,7 +481,6 @@ pub(crate) mod tests {
       text: "tree: t.nwk\n".to_owned(),
       inputs: SparseConfig::default(),
       input_facts: None,
-      replace_inputs: SparseConfig::default(),
     });
     let value = to_json_value(&response).unwrap();
     assert_eq!(
@@ -523,7 +509,6 @@ pub(crate) mod tests {
       text,
       inputs: SparseConfig::default(),
       input_facts: None,
-      replace_inputs: SparseConfig::default(),
     });
     let CheckConfigResponse::Valid { command, config, .. } = response else {
       panic!("expected a valid config, got {response:?}");
@@ -542,7 +527,6 @@ pub(crate) mod tests {
       text,
       inputs: SparseConfig::default(),
       input_facts: None,
-      replace_inputs: SparseConfig::default(),
     });
     let CheckConfigResponse::Valid { command, .. } = response else {
       panic!("expected a valid config, got {response:?}");
@@ -558,7 +542,6 @@ pub(crate) mod tests {
       text: "alignment: [\"text.fasta\"]\nrepresentation: dense".to_owned(),
       inputs: SparseConfig(inputs.as_object().unwrap().clone()),
       input_facts: None,
-      replace_inputs: SparseConfig::default(),
     });
     let CheckConfigResponse::Valid { config, .. } = response else {
       panic!("expected a valid config, got {response:?}");
@@ -574,78 +557,6 @@ pub(crate) mod tests {
   }
 
   #[test]
-  fn test_check_config_replace_inputs_swaps_the_paths_of_an_example_config() {
-    let replacements = json!({
-      "tree": "inputs/1/tree.nwk",
-      "alignment": ["inputs/2/aln.fasta.xz"],
-      "remove_file": "inputs/3/prune-nodes.txt",
-    });
-    let response = check_config(&CheckConfigRequest {
-      command: WebCommand::Prune,
-      text: include_str!("../../../../data/ebola/20/prune-remove.yaml").to_owned(),
-      inputs: SparseConfig::default(),
-      input_facts: None,
-      replace_inputs: SparseConfig(replacements.as_object().unwrap().clone()),
-    });
-    let CheckConfigResponse::Valid { config, code, .. } = response else {
-      panic!("expected a valid config, got {response:?}");
-    };
-    assert_eq!(
-      (
-        json!("inputs/1/tree.nwk"),
-        json!(["inputs/2/aln.fasta.xz"]),
-        json!("inputs/3/prune-nodes.txt"),
-        true
-      ),
-      (
-        config["tree"].clone(),
-        config["alignment"].clone(),
-        config["remove_file"].clone(),
-        code
-          .command_line
-          .iter()
-          .any(|line| line.text == "--remove-file inputs/3/prune-nodes.txt")
-      )
-    );
-  }
-
-  #[test]
-  fn test_check_config_replace_inputs_rejects_a_setting_that_is_not_an_input() {
-    let response = check_config(&CheckConfigRequest {
-      command: WebCommand::Clock,
-      text: "tree: tree.nwk\nmetadata: metadata.tsv\n".to_owned(),
-      inputs: SparseConfig::default(),
-      input_facts: None,
-      replace_inputs: SparseConfig(json!({ "reroot": "oldest" }).as_object().unwrap().clone()),
-    });
-    let CheckConfigResponse::Invalid { message, .. } = response else {
-      panic!("expected an invalid config, got {response:?}");
-    };
-    assert_eq!(
-      "`replace_inputs` names `reroot`, which is not an input setting of the command",
-      message
-    );
-  }
-
-  #[test]
-  fn test_check_config_replace_inputs_checks_the_type_of_the_values() {
-    let response = check_config(&CheckConfigRequest {
-      command: WebCommand::Clock,
-      text: "tree: tree.nwk\nmetadata: metadata.tsv\n".to_owned(),
-      inputs: SparseConfig::default(),
-      input_facts: None,
-      replace_inputs: SparseConfig(json!({ "tree": 5 }).as_object().unwrap().clone()),
-    });
-    let CheckConfigResponse::Invalid { problems, .. } = response else {
-      panic!("expected an invalid config, got {response:?}");
-    };
-    assert_eq!(
-      vec![o!("config::type")],
-      problems.into_iter().map(|problem| problem.code).collect::<Vec<_>>()
-    );
-  }
-
-  #[test]
   fn test_check_config_problems_keep_their_places_in_the_text_when_inputs_are_added() {
     let text = "definitely_not_a_real_field: 1";
     let response = check_config(&CheckConfigRequest {
@@ -653,7 +564,6 @@ pub(crate) mod tests {
       text: text.to_owned(),
       inputs: SparseConfig(json!({ "tree": "draft.nwk" }).as_object().unwrap().clone()),
       input_facts: None,
-      replace_inputs: SparseConfig::default(),
     });
     let CheckConfigResponse::Invalid { problems, .. } = response else {
       panic!("expected an invalid config, got {response:?}");
@@ -674,7 +584,6 @@ pub(crate) mod tests {
       text: "tree: t.nwk\nmethod_anc: margnal\n".to_owned(),
       inputs: SparseConfig::default(),
       input_facts: None,
-      replace_inputs: SparseConfig::default(),
     });
     let CheckConfigResponse::Invalid { messages, checks, .. } = response else {
       panic!("expected an invalid config, got {response:?}");
@@ -724,7 +633,6 @@ pub(crate) mod tests {
       text: "tree: t.nwk\nalignment: [a.fasta]\n".to_owned(),
       inputs: SparseConfig::default(),
       input_facts: Some(facts),
-      replace_inputs: SparseConfig::default(),
     });
     let CheckConfigResponse::Valid { checks, code, .. } = response else {
       panic!("expected a valid config, got {response:?}");
@@ -784,7 +692,6 @@ pub(crate) mod tests {
         text: text.to_owned(),
         inputs: SparseConfig::default(),
         input_facts: None,
-        replace_inputs: SparseConfig::default(),
       });
       let CheckConfigResponse::Valid { config, .. } = response else {
         panic!("expected a valid config, got {response:?}");

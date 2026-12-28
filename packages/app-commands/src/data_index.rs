@@ -2,7 +2,6 @@ use crate::command::AppCommand;
 use crate::input_kind::InputKind;
 use deser::{Deserialize, Serialize};
 use schemars::JsonSchema;
-use std::collections::BTreeMap;
 
 /// Index of the example data in the `data/` folder of the repository: every tracked file outside hidden files and
 /// folders, the datasets, the example configurations of the commands, and the example pipelines. Every path is relative to `data/` and uses `/`
@@ -69,12 +68,11 @@ pub struct IndexedConfig {
   pub command: AppCommand,
   /// Title of the example: the first comment line after the directive.
   pub title: String,
-  /// Folder of the file relative to the data folder, which relative paths in the file resolve from.
-  pub folder: String,
-  /// Text of the file.
+  /// Text of the file, with each input path replaced by the logical name of its file; comments, quoting, and the
+  /// other settings stay as the file has them.
   pub content: String,
-  /// The files that each input setting of the configuration reads, by setting key, in the order of the configuration.
-  pub inputs: BTreeMap<String, Vec<IndexedConfigInput>>,
+  /// The input files of the configuration, each once, in the order the text names them first.
+  pub files: Vec<IndexedConfigFile>,
 }
 
 /// An example pipeline configuration.
@@ -106,9 +104,10 @@ pub struct IndexedStep {
 #[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
 #[schemars(deny_unknown_fields)]
 #[deser(deny_unknown_fields)]
-pub struct IndexedConfigInput {
+pub struct IndexedConfigFile {
   /// Path of the file relative to the data folder.
   pub path: String,
-  /// JSON pointer of the file's path in the configuration, for example `/alignment/0/annotation`.
-  pub pointer: String,
+  /// Logical name of the file: the path that `content` names it with, relative to the deepest folder that holds the
+  /// configuration and every input file of it, with `/` separators. The web app mounts the file under this name.
+  pub name: String,
 }

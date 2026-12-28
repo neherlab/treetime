@@ -7,24 +7,32 @@ use app_commands::config::properties::{PathRole, setting_properties};
 use app_commands::config::resolve_paths::resolve_config_paths_where;
 use app_commands::config::source::{ConfigSource, parse_config_document};
 use app_commands::data_index::{
-  DataIndex, IndexedConfig, IndexedConfigInput, IndexedDataset, IndexedFile, IndexedInput, IndexedPipeline, IndexedStep,
+  DataIndex, IndexedConfig, IndexedConfigFile, IndexedDataset, IndexedFile, IndexedInput, IndexedPipeline, IndexedStep,
 };
 use app_commands::input_kind::InputKind;
 use app_commands::yaml::yaml_value_read_str;
 use eyre::{Report, WrapErr};
-use itertools::Itertools;
+use itertools::{Itertools, izip};
 use relative_path::{Component, RelativePath};
 use serde_json::Value;
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::iter;
+use std::ops::Range;
 use std::path::Path;
 use std::str::FromStr;
 use strum::VariantNames;
 use treetime_utils::io::compression::remove_compression_ext;
 use treetime_utils::io::fs::read_file_to_string;
+use treetime_utils::io::json::{JsonPretty, json_write_str};
 use treetime_utils::{make_error, make_report};
 
 const DATA_INDEX_FILE: &str = "index.json";
+
+const CONFIG_SOURCE: &str = "config.yaml";
+
+const QUOTES: [char; 2] = ['"', '\''];
 
 const PIPELINE_COMMAND: &str = "pipeline";
 
@@ -204,16 +212,34 @@ fn indexed_config(example: ExampleFile, tracked: &BTreeSet<&str>) -> Result<Inde
   let path = example.path;
   let command = AppCommand::from_str(&example.command)
     .map_err(|err| make_report!("example `{path}` names an unknown command: {err}"))?;
-  let folder = data_folder(&path).to_owned();
-  let inputs = config_inputs(command, &example.content, &folder, tracked)
+  let folder = data_folder(&path);
+  let inputs = config_inputs(command, &example.content, folder, tracked)
     .wrap_err_with(|| format!("When indexing the input files of example configuration '{path}'"))?;
+  let depth = shared_depth(iter::once(folder).chain(inputs.iter().map(|input| data_folder(&input.path))));
+  let named = inputs
+    .into_iter()
+    .map(|input| NamedInput {
+      name: input.path.split('/').skip(depth).join("/"),
+      input,
+    })
+    .collect_vec();
+  let content = with_logical_names(command, &path, &example.content, &named)
+    .wrap_err_with(|| format!("When naming the input files of example configuration '{path}'"))?;
+  let files = named
+    .into_iter()
+    .sorted_by_key(|named| named.input.offset)
+    .unique_by(|named| named.input.path.clone())
+    .map(|named| IndexedConfigFile {
+      path: named.input.path,
+      name: named.name,
+    })
+    .collect();
   Ok(IndexedConfig {
     path,
     command,
     title: example.title,
-    folder,
-    content: example.content,
-    inputs,
+    content,
+    files,
   })
 }
 
@@ -272,7 +298,7 @@ fn config_inputs(
   content: &str,
   folder: &str,
   tracked: &BTreeSet<&str>,
-) -> Result<BTreeMap<String, Vec<IndexedConfigInput>>, Report> {
+) -> Result<Vec<ConfigInput>, Report> {
   let schema = command.config_schema();
   let properties = setting_properties(schema.as_value())?;
   let mut document = yaml_value_read_str(content)?;
@@ -296,19 +322,116 @@ fn config_inputs(
   let Value::Object(settings) = &document else {
     return make_error!("a command configuration must be a mapping of settings");
   };
-  let mut files = BTreeMap::<String, Vec<IndexedConfigInput>>::new();
-  for InputPath { place, path } in input_paths(schema.as_value(), settings)? {
-    if place.role != PathRole::Input {
+  let source = ConfigSource::new(CONFIG_SOURCE, content);
+  input_paths(schema.as_value(), settings)?
+    .into_iter()
+    .filter(|InputPath { place, .. }| place.role == PathRole::Input)
+    .map(|InputPath { place, path }| {
+      let path =
+        tracked_path(&path, tracked).wrap_err_with(|| format!("When reading the input setting `{}`", place.setting))?;
+      let span = source
+        .value_span(&place.pointer)
+        .ok_or_else(|| make_report!("the text has no value at `{}`", place.pointer))?;
+      Ok(ConfigInput {
+        path,
+        pointer: place.pointer,
+        offset: span.offset,
+        length: span.length,
+      })
+    })
+    .try_collect()
+}
+
+struct ConfigInput {
+  path: String,
+  pointer: String,
+  offset: usize,
+  length: usize,
+}
+
+struct NamedInput {
+  input: ConfigInput,
+  name: String,
+}
+
+fn shared_depth<'a>(folders: impl Iterator<Item = &'a str>) -> usize {
+  folders
+    .map(|folder| folder.split('/').filter(|part| !part.is_empty()).collect_vec())
+    .reduce(|shared, parts| {
+      izip!(shared, parts)
+        .take_while(|(a, b)| a == b)
+        .map(|(a, _)| a)
+        .collect()
+    })
+    .map_or(0, |shared| shared.len())
+}
+
+fn with_logical_names(command: AppCommand, path: &str, content: &str, named: &[NamedInput]) -> Result<String, Report> {
+  let written = config_inputs_unresolved(command, content)?;
+  let mut text = content.to_owned();
+  for NamedInput { input, name } in named.iter().sorted_by_key(|named| Reverse(named.input.offset)) {
+    if written.get(&input.pointer) == Some(name) {
       continue;
     }
-    let file =
-      tracked_path(&path, tracked).wrap_err_with(|| format!("When reading the input setting `{}`", place.setting))?;
-    files.entry(place.setting).or_default().push(IndexedConfigInput {
-      path: file,
-      pointer: place.pointer,
-    });
+    let range = scalar_range(content, input.offset, input.length)
+      .ok_or_else(|| make_report!("the text has no scalar at `{}`", input.pointer))?;
+    let quote = content
+      .get(range.clone())
+      .and_then(|raw| raw.chars().next())
+      .filter(|first| QUOTES.contains(first));
+    text.replace_range(range, &scalar(name, quote)?);
   }
-  Ok(files)
+  let named_paths = config_inputs_unresolved(command, &text)?;
+  for NamedInput { input, name } in named {
+    if named_paths.get(&input.pointer) != Some(name) {
+      return make_error!(
+        "the text of '{path}' names `{}` at `{}` after the replacement, instead of `{name}`",
+        named_paths.get(&input.pointer).map_or("nothing", String::as_str),
+        input.pointer
+      );
+    }
+  }
+  Ok(text)
+}
+
+fn scalar_range(content: &str, offset: usize, length: usize) -> Option<Range<usize>> {
+  let raw = content.get(offset..offset + length)?;
+  if QUOTES
+    .iter()
+    .any(|quote| raw.len() >= 2 && raw.starts_with(*quote) && raw.ends_with(*quote))
+  {
+    return Some(offset..offset + length);
+  }
+  let before = content.get(..offset)?.chars().next_back();
+  let after = content.get(offset + length..)?.chars().next();
+  Some(match (before, after) {
+    (Some(open), Some(close)) if open == close && QUOTES.contains(&open) => {
+      offset - open.len_utf8()..offset + length + close.len_utf8()
+    },
+    _ => offset..offset + length,
+  })
+}
+
+fn scalar(name: &str, quote: Option<char>) -> Result<String, Report> {
+  match quote {
+    Some('\'') => Ok(format!("'{}'", name.replace('\'', "''"))),
+    Some(_) => json_write_str(&name, JsonPretty(false)),
+    None if yaml_value_read_str(name)? == Value::String(name.to_owned()) => Ok(name.to_owned()),
+    None => json_write_str(&name, JsonPretty(false)),
+  }
+}
+
+fn config_inputs_unresolved(command: AppCommand, text: &str) -> Result<BTreeMap<String, String>, Report> {
+  let schema = command.config_schema();
+  let Value::Object(settings) = yaml_value_read_str(text)? else {
+    return make_error!("a command configuration must be a mapping of settings");
+  };
+  Ok(
+    input_paths(schema.as_value(), &settings)?
+      .into_iter()
+      .map(|InputPath { place, path }| (place.pointer, path))
+      .collect(),
+  )
 }
 
 fn tracked_path(path: &str, tracked: &BTreeSet<&str>) -> Result<String, Report> {

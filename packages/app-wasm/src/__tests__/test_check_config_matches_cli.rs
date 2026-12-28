@@ -50,7 +50,6 @@ mod tests {
         text: text.to_owned(),
         inputs: SparseConfig::default(),
         input_facts: None,
-        replace_inputs: SparseConfig::default(),
       });
       match response {
         CheckConfigResponse::Valid { .. } => panic!("check-config accepted the config"),
