@@ -16,7 +16,7 @@ import { useWorkers } from "../workers/context";
 
 const IDLE: ArchiveState = { status: "idle" };
 
-export function OutputFiles({ run, citation }: { run: Run; citation: Citation }) {
+export function OutputFiles({ run, citation }: { run: Run; citation: Citation | undefined }) {
   const files = run.outputs;
   const perAlignment = files.some((file) => (file.alignment?.number ?? 0) > 1);
 
@@ -44,17 +44,19 @@ export function OutputFiles({ run, citation }: { run: Run; citation: Citation })
           ))}
         </TableBody>
       </Table>
-      <p className="text-muted-foreground border-t px-3.5 py-3 text-xs">
-        Please cite: {citation.text}{" "}
-        <a
-          href={citation.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-primary font-bold underline-offset-4 hover:underline"
-        >
-          doi:{citation.doi}
-        </a>
-      </p>
+      {citation !== undefined && (
+        <p className="text-muted-foreground border-t px-3.5 py-3 text-xs">
+          Please cite: {citation.text}{" "}
+          <a
+            href={citation.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-primary font-bold underline-offset-4 hover:underline"
+          >
+            doi:{citation.doi}
+          </a>
+        </p>
+      )}
     </Panel>
   );
 }

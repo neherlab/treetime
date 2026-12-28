@@ -1,4 +1,4 @@
-import type { RunResults } from "@neherlab/app-contracts";
+import type { AuspiceDocument, RunResults, RunView } from "@neherlab/app-contracts";
 import { commandSettings } from "@neherlab/app-ui/settings/catalog";
 import { Alert, AlertDescription, AlertTitle } from "@neherlab/design/ui/alert";
 import { Badge } from "@neherlab/design/ui/badge";
@@ -42,7 +42,7 @@ const TABS = [
 
 const LOG_TAB = "/runs/$id/log";
 
-const RunContext = createContext<RunView | undefined>(undefined);
+const RunContext = createContext<RunTabView | undefined>(undefined);
 
 export function RunPage({ id }: { id: string }) {
   const run = useRunStore((state) => state.runs[id]);
@@ -132,12 +132,12 @@ export function RunLogTab() {
   return <LogTab progress={progress} />;
 }
 
-interface RunView {
+interface RunTabView {
   run: Run;
   progress: RunProgress;
 }
 
-function useRunView(): RunView {
+function useRunView(): RunTabView {
   const view = use(RunContext);
 
   if (view === undefined) {
@@ -149,35 +149,52 @@ function useRunView(): RunView {
 
 function FinishedResults({ run }: { run: Run }) {
   const { data: view, error } = useRunResults(run);
-  const results = view?.results;
-  const document = view?.auspice;
 
+  return (
+    <div className="grid gap-4">
+      <RunWarnings warnings={runWarnings(run.events)} />
+      <ReadResults run={run} view={view} error={error} />
+      <OutputFiles run={run} citation={view?.results.citation} />
+    </div>
+  );
+}
+
+function ReadResults({ run, view, error }: { run: Run; view: RunView | undefined; error: Error | null }) {
+  if (error !== null) {
+    return (
+      <Alert variant="destructive">
+        <AlertTitle>The outputs of the run cannot be read</AlertTitle>
+        <AlertDescription>{error.message}</AlertDescription>
+      </Alert>
+    );
+  }
+
+  if (view === undefined) {
+    return <LoadingState text="Reading the outputs" />;
+  }
+
+  return <ResultViews run={run} results={view.results} document={view.auspice} />;
+}
+
+function ResultViews({
+  run,
+  results,
+  document,
+}: {
+  run: Run;
+  results: RunResults;
+  document: AuspiceDocument | undefined;
+}) {
   const tree = useMemo<TreeData | undefined>(
     () =>
-      results?.tree === undefined || document === undefined
+      results.tree === undefined || document === undefined
         ? undefined
         : { document, tree: results.tree, run: { id: run.id, title: run.title, command: run.command } },
     [document, run.command, run.id, run.title, results],
   );
 
-  const failure = error;
-
-  if (failure !== null) {
-    return (
-      <Alert variant="destructive">
-        <AlertTitle>The outputs of the run cannot be read</AlertTitle>
-        <AlertDescription>{failure.message}</AlertDescription>
-      </Alert>
-    );
-  }
-
-  if (results === undefined) {
-    return <LoadingState text="Reading the outputs" />;
-  }
-
   return (
-    <div className="grid gap-4">
-      <RunWarnings warnings={runWarnings(run.events)} />
+    <>
       {results.problems.length > 0 && (
         <Alert variant="destructive">
           <AlertTitle>Some outputs cannot be read</AlertTitle>
@@ -203,8 +220,7 @@ function FinishedResults({ run }: { run: Run }) {
       )}
       <CommandResults run={run} results={results} tree={tree} />
       {results.models.models.length > 0 && <SubstitutionModels run={run} models={results.models} />}
-      <OutputFiles run={run} citation={results.citation} />
-    </div>
+    </>
   );
 }
 
