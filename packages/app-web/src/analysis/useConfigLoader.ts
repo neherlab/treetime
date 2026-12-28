@@ -1,17 +1,15 @@
-import type { WebCommand, CheckConfigRequest, SparseConfig, UiDraftSource } from "@neherlab/app-contracts";
-import { configCheck } from "@neherlab/app-contracts/client";
+import type { CheckConfigRequest, SparseConfig, WebCommand } from "@neherlab/app-contracts";
 import { commandSettings } from "@neherlab/app-ui/settings/catalog";
-import { normalizeConfig, settingValue } from "@neherlab/app-ui/settings/config";
+import { normalizeConfig } from "@neherlab/app-ui/settings/config";
 import { sameJson } from "@neherlab/app-ui/settings/json";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback } from "react";
 
-import { useApiContext } from "../api/context";
-import { baseName, pathList } from "../settings/inputs";
-import { useDraftStore } from "../store/draft";
-import type { UploadedInputs } from "./exampleData";
-import { releasedUploads } from "./fileSelection";
-import { useRunUploads } from "./useRunUploads";
+import type { DraftOrigin, DraftSource } from "../preferences/schema";
+import { draftInputFiles, useDraftStore } from "../store/draft";
+import type { InputFile } from "../store/runs";
+import { useWorkers } from "../workers/context";
+import { inputSources } from "./draftFiles";
 
 export type ConfigLoadResult = { loaded: true; command: WebCommand } | { loaded: false; messages: string[] };
 
@@ -20,33 +18,35 @@ export const SUPERSEDED: ConfigLoadResult = {
   messages: ["A later choice of inputs replaced this config"],
 };
 
+export const EDITED: ConfigLoadResult = {
+  loaded: false,
+  messages: ["The form changed while the config was checked; the later edit stays"],
+};
+
 export interface ConfigLoadOptions {
   keepInputs?: boolean;
-  uploaded?: UploadedInputs;
+  files?: { inputs: readonly InputFile[]; origin: DraftOrigin; data?: ReadonlyMap<string, string> };
   isCurrent?: () => boolean;
 }
 
 export function useConfigLoader() {
-  const { client } = useApiContext();
+  const { query } = useWorkers();
   const navigate = useNavigate();
-  const { release } = useRunUploads();
 
   return useCallback(
     async (
       text: string,
       fallbackCommand: WebCommand,
-      { keepInputs = false, uploaded, isCurrent }: ConfigLoadOptions = {},
+      { keepInputs = false, files, isCurrent }: ConfigLoadOptions = {},
     ): Promise<ConfigLoadResult> => {
-      const { draft, load } = useDraftStore.getState();
-      const inputs = keepInputs ? inputSettings(draft.command, draft.config) : {};
+      const { draft, files: draftFiles } = useDraftStore.getState();
+      const request: CheckConfigRequest = {
+        command: fallbackCommand,
+        text,
+        inputs: keepInputs ? inputSettings(draft.command, draft.config) : {},
+      };
 
-      const body: CheckConfigRequest = { command: fallbackCommand, text, inputs };
-
-      if (uploaded !== undefined) {
-        body.replace_inputs = uploaded.replace_inputs;
-      }
-
-      const { data: result } = await configCheck({ client, body, throwOnError: true });
+      const result = await query.call("checkConfig", request);
 
       if (result.status === "invalid") {
         return { loaded: false, messages: result.messages };
@@ -56,44 +56,34 @@ export function useConfigLoader() {
         return SUPERSEDED;
       }
 
-      const { draft: latest, parked } = useDraftStore.getState();
+      const latest = useDraftStore.getState();
+
+      if (latest.draft !== draft) {
+        return EDITED;
+      }
+
       const command = result.command;
-      const specs = commandSettings(command).settings;
-      const config = normalizeConfig(specs, result.config);
-      const sources: Record<string, UiDraftSource> = {};
+      const config = normalizeConfig(commandSettings(command).settings, result.config);
+      const inputs = files?.inputs ?? (keepInputs ? draftInputFiles(draftFiles) : []);
+      const loadedSources = inputSources(command, config, inputs, files?.origin ?? "file", files?.data);
+      const sources: Record<string, DraftSource> = Object.fromEntries(
+        Object.entries(loadedSources).map(([key, source]) => [
+          key,
+          previousSource(draft.sources[key], sameJson(config[key], draft.config[key])) ?? source,
+        ]),
+      );
 
-      for (const spec of specs.filter((candidate) => candidate.role === "input")) {
-        const value = settingValue(config, spec);
-        const paths = pathList(value);
-        const upload = uploaded?.sources[spec.key];
-
-        if (paths.length > 0) {
-          sources[spec.key] =
-            upload !== undefined && sameJson(value, uploaded?.replace_inputs[spec.key])
-              ? upload
-              : previousSource(latest.sources[spec.key], sameJson(value, latest.config[spec.key]), paths);
-        }
-      }
-
-      const { from_run_id: _fromRun, ...current } = latest;
-      const next = { ...current, command, config, sources };
-
-      load(next);
-
-      if (latest.upload_run_id !== undefined) {
-        release(latest.upload_run_id, releasedUploads({ draft: latest, parked }, { draft: next, parked: {} }));
-      }
-
+      latest.load({ ...draft, command, config, sources }, [...draftInputFiles(draftFiles), ...inputs]);
       await navigate({ to: "/new" });
 
       return { loaded: true, command };
     },
-    [client, navigate, release],
+    [navigate, query],
   );
 }
 
-function previousSource(previous: UiDraftSource | undefined, unchanged: boolean, paths: string[]): UiDraftSource {
-  return previous !== undefined && unchanged ? previous : { label: paths.map(baseName).join(", "), origin: "config" };
+function previousSource(previous: DraftSource | undefined, unchanged: boolean): DraftSource | undefined {
+  return unchanged ? previous : undefined;
 }
 
 function inputSettings(command: WebCommand, config: SparseConfig): SparseConfig {

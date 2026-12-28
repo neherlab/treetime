@@ -1,8 +1,26 @@
-import type { WebCommand, RunRecord, SparseConfig } from "@neherlab/app-contracts";
+import type {
+  AncestralConfig,
+  BuildConfig,
+  ClockConfig,
+  OptimizeConfig,
+  PruneConfig,
+  SparseConfig,
+  TimetreeConfig,
+  WebCommand,
+} from "@neherlab/app-contracts";
 import { commandSettings } from "@neherlab/app-ui/settings/catalog";
 import { carryOverConfig } from "@neherlab/app-ui/settings/config";
 
-type ConfigOf<C extends WebCommand> = Extract<RunRecord, { command: C }>["config"];
+interface CommandConfigs {
+  timetree: TimetreeConfig;
+  optimize: OptimizeConfig;
+  prune: PruneConfig;
+  ancestral: AncestralConfig;
+  clock: ClockConfig;
+  build: BuildConfig;
+}
+
+type ConfigOf<C extends WebCommand> = CommandConfigs[C];
 
 export type SettingKey<C extends WebCommand> = keyof ConfigOf<C> & string;
 

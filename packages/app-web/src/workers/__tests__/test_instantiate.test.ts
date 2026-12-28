@@ -1,4 +1,4 @@
-import { type EmscriptenOptions, ErrorLines, instantiateBackend } from "../instantiate";
+import { type EmscriptenOptions, ErrorLines, instantiateModule } from "../instantiate";
 
 const MODULE_EXPORTING_SEVEN = new WebAssembly.Module(
   new Uint8Array([
@@ -16,25 +16,25 @@ const MODULE_IMPORTING_A_FUNCTION = new WebAssembly.Module(
 
 describe("backend instantiation", () => {
   test("the runtime receives an instance of the compiled module", async () => {
-    const exported = await instantiateBackend(MODULE_EXPORTING_SEVEN, receivedExport, errorLines());
+    const exported = await instantiateModule(MODULE_EXPORTING_SEVEN, receivedExport, errorLines());
 
     expect(exported).toBe(7);
   });
 
   test("the runtime receives the compiled module with the instance, which it passes on to its pthread workers", async () => {
-    const received = await instantiateBackend(MODULE_EXPORTING_SEVEN, receivedModule, errorLines());
+    const received = await instantiateModule(MODULE_EXPORTING_SEVEN, receivedModule, errorLines());
 
     expect(received).toBe(MODULE_EXPORTING_SEVEN);
   });
 
   test("a runtime that cannot take the instance rejects the instantiation", async () => {
-    const instantiation = instantiateBackend(MODULE_EXPORTING_SEVEN, rejectingRuntime, errorLines());
+    const instantiation = instantiateModule(MODULE_EXPORTING_SEVEN, rejectingRuntime, errorLines());
 
     await expect(instantiation).rejects.toThrow("the module has no memory");
   });
 
   test("a module whose imports the runtime does not provide rejects the instantiation", async () => {
-    const instantiation = instantiateBackend(MODULE_IMPORTING_A_FUNCTION, receivedExport, errorLines());
+    const instantiation = instantiateModule(MODULE_IMPORTING_A_FUNCTION, receivedExport, errorLines());
 
     await expect(instantiation).rejects.toBeInstanceOf(TypeError);
   });
@@ -45,7 +45,7 @@ describe("backend error lines", () => {
     const errors = errorLines();
 
     errors.error("RuntimeError: unreachable");
-    await instantiateBackend(
+    await instantiateModule(
       MODULE_EXPORTING_SEVEN,
       (options) => {
         options.printErr("memory allocation of 4294967296 bytes failed");

@@ -22,7 +22,6 @@ import { settingFieldId } from "../analysis/fieldIds";
 import { useDatasetLoader, useExampleConfigLoader, useExampleIndex } from "../analysis/useExampleData";
 import { useApi } from "../api/hooks";
 import { MEMORY_WARNING_COMMAND } from "../buildMemory/buildMemory";
-import { useThemeChoice } from "../preferences/useThemeChoice";
 import { useDraftStore } from "../store/draft";
 import { usePreferencesStore } from "../store/preferences";
 import { useShellStore } from "../store/shell";
@@ -141,7 +140,7 @@ function usePaletteItems(): PaletteItem[] {
   const { data: examples } = useExampleIndex();
   const command = useDraftStore((state) => state.draft.command);
   const compareIds = useShellStore((state) => state.compareIds);
-  const { theme, chooseTheme } = useThemeChoice();
+  const { theme, setTheme: chooseTheme } = useTheme();
   const showMemoryWarning = usePreferencesStore((state) => state.preferences.show_web_build_memory_warning !== false);
   const setBuildMemoryWarning = usePreferencesStore((state) => state.setBuildMemoryWarning);
   const loadExampleConfig = useExampleConfigLoader();

@@ -1,9 +1,13 @@
-import type { WebCommand, JobId, UiDraft } from "@neherlab/app-contracts";
+import type { WebCommand } from "@neherlab/app-contracts";
 import { commandSettings } from "@neherlab/app-ui/settings/catalog";
 import { defaultConfig, resetValue } from "@neherlab/app-ui/settings/config";
 import { withSetting } from "@neherlab/app-ui/settings/json";
 
-export function freshDraft(command: WebCommand): UiDraft {
+import type { Draft, DraftSource } from "../preferences/schema";
+import { type ParkedCodings, parkedAnnotationPaths } from "../settings/partitionModes";
+import type { InputFile } from "./runs";
+
+export function freshDraft(command: WebCommand): Draft {
   return {
     command,
     config: defaultConfig(commandSettings(command).settings),
@@ -15,17 +19,21 @@ export function freshDraft(command: WebCommand): UiDraft {
   };
 }
 
-export function referencedRuns(draft: UiDraft): JobId[] {
-  const ids = [draft.upload_run_id, draft.from_run_id, ...Object.values(draft.sources).map((source) => source.run_id)];
+export function keptFiles(
+  draft: Pick<Draft, "config" | "sources">,
+  parked: ParkedCodings,
+  files: Readonly<Record<string, InputFile>>,
+): Record<string, InputFile> {
+  const named = new Set([
+    ...Object.values(draft.sources).flatMap((source) => source.files.map(({ name }) => name)),
+    ...parkedAnnotationPaths(draft.config, parked),
+  ]);
 
-  return [...new Set(ids.filter((id) => id !== undefined))];
+  return Object.fromEntries(Object.entries(files).filter(([name]) => named.has(name)));
 }
 
-export function forgetRuns(draft: UiDraft, lost: ReadonlySet<JobId>): ForgottenRuns {
-  const dropped = Object.entries(draft.sources).filter(
-    ([, source]) => source.run_id !== undefined && lost.has(source.run_id),
-  );
-
+export function restoredDraft(draft: Draft): RestoredDraft {
+  const dropped = Object.entries(draft.sources).filter(([, source]) => source.origin === "file");
   const keys = new Set(dropped.map(([key]) => key));
 
   const config = commandSettings(draft.command)
@@ -33,21 +41,24 @@ export function forgetRuns(draft: UiDraft, lost: ReadonlySet<JobId>): ForgottenR
     .reduce((current, spec) => withSetting(current, spec.key, resetValue(spec)), draft.config);
 
   const sources = Object.fromEntries(Object.entries(draft.sources).filter(([key]) => !keys.has(key)));
-  const { upload_run_id: uploadRun, from_run_id: fromRun, ...kept } = draft;
-  const forgotten: UiDraft = { ...kept, config, sources };
 
-  if (uploadRun !== undefined && !lost.has(uploadRun)) {
-    forgotten.upload_run_id = uploadRun;
-  }
-
-  if (fromRun !== undefined && !lost.has(fromRun)) {
-    forgotten.from_run_id = fromRun;
-  }
-
-  return { draft: forgotten, dropped: dropped.map(([, source]) => source.label) };
+  return { draft: { ...draft, config, sources }, dropped: dropped.map(([, source]) => source.label) };
 }
 
-export interface ForgottenRuns {
-  draft: UiDraft;
+export function exampleFiles(sources: Readonly<Record<string, DraftSource>>): Array<{ name: string; data: string }> {
+  return Object.values(sources).flatMap((source) =>
+    source.files.flatMap(({ name, data }) => (data === undefined ? [] : [{ name, data }])),
+  );
+}
+
+export function droppedFilesMessage(labels: readonly string[]) {
+  return {
+    title: "Some input files were left out",
+    description: `${labels.join(", ")} ${labels.length === 1 ? "is" : "are"} no longer in this tab, so the form left ${labels.length === 1 ? "it" : "them"} out. Add ${labels.length === 1 ? "it" : "them"} again.`,
+  };
+}
+
+export interface RestoredDraft {
+  draft: Draft;
   dropped: string[];
 }

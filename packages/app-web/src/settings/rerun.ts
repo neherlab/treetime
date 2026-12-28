@@ -1,27 +1,17 @@
-import type { RunRecord, SparseConfig } from "@neherlab/app-contracts";
+import type { SparseConfig } from "@neherlab/app-contracts";
 import { commandSettings } from "@neherlab/app-ui/settings/catalog";
 import { normalizeConfig } from "@neherlab/app-ui/settings/config";
 
-import { runInputAssignments } from "./inputs";
+import type { Run } from "../store/runs";
 
-interface RerunDraft {
-  config: SparseConfig;
-  inputLabels: Record<string, string>;
-}
-
-export function rerunDraft(record: RunRecord): RerunDraft {
-  const specs = commandSettings(record.command).settings;
-  const changed = new Set(record.changed_settings);
+export function rerunConfig({
+  command,
+  config,
+  changedSettings,
+}: Pick<Run, "command" | "config" | "changedSettings">): SparseConfig {
+  const specs = commandSettings(command).settings;
+  const changed = new Set(changedSettings);
   const kept = new Set(specs.flatMap((spec) => (spec.role === "input" || changed.has(spec.key) ? [spec.key] : [])));
 
-  const config = normalizeConfig(
-    specs,
-    Object.fromEntries(Object.entries(record.config).filter(([key]) => kept.has(key))),
-  );
-
-  const inputLabels = Object.fromEntries(
-    runInputAssignments(record.command, record.inputs).map((input) => [input.key, input.label]),
-  );
-
-  return { config, inputLabels };
+  return normalizeConfig(specs, Object.fromEntries(Object.entries(config).filter(([key]) => kept.has(key))));
 }

@@ -30,6 +30,10 @@ export function newRun(start: RunStart, id: string, now: DateTime): Run {
   };
 }
 
+export function inputFile(name: string, blob: Blob): InputFile {
+  return { name, id: crypto.randomUUID(), blob };
+}
+
 export function duplicateKey({ command, config, inputs }: Pick<Run, "command" | "config" | "inputs">): string {
   return hashKey([command, config, inputIds(inputs)]);
 }

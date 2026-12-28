@@ -6,17 +6,15 @@ import { type DropzoneState, useDropzone } from "react-dropzone";
 
 import { ANNOTATION_SLOT, type ItemCoding } from "../settings/alignmentItems";
 import { useDraftStore } from "../store/draft";
+import { attachedFiles, fileSource } from "./draftFiles";
 import { dropzoneAccept } from "./fileAccept";
-import { storedSource } from "./fileSelection";
-import { claimInputs } from "./inputClaims";
-import { useRunUploads } from "./useRunUploads";
 
 export function useAnnotationDrop(
   command: WebCommand,
   itemKey: string,
   setCoding: (next: ItemCoding) => void,
 ): AnnotationDrop {
-  const upload = useAnnotationUpload(command);
+  const upload = useAnnotationUpload();
   const toasts = useToastManager();
   const [busy, setBusy] = useState(false);
   const latest = useRef<LatestItem | undefined>(undefined);
@@ -49,7 +47,7 @@ export function useAnnotationDrop(
       setBusy(true);
 
       try {
-        await upload(file, itemKey, (path) => {
+        upload(file, (path) => {
           const item = latest.current;
 
           if (item?.itemKey !== itemKey) {
@@ -86,42 +84,18 @@ interface LatestItem {
   setCoding: (next: ItemCoding) => void;
 }
 
-function useAnnotationUpload(
-  command: WebCommand,
-): (file: File, itemKey: string, apply: (path: string) => boolean) => Promise<void> {
+function useAnnotationUpload(): (file: File, apply: (path: string) => boolean) => void {
   const setSource = useDraftStore((state) => state.setSource);
-  const { uploadRun, uploadFiles, releaseFromPendingRun } = useRunUploads();
 
   return useCallback(
-    async (file: File, itemKey: string, apply: (path: string) => boolean) => {
-      const isCurrent = claimInputs([`${ANNOTATION_SLOT}\n${itemKey}`]);
+    (file: File, apply: (path: string) => boolean) => {
+      const { files } = useDraftStore.getState();
+      const [added] = attachedFiles([file], files);
 
-      const runId = await uploadRun(command);
-
-      if (!isCurrent(runId)) {
-        return;
+      if (added !== undefined && apply(added.name)) {
+        setSource(ANNOTATION_SLOT, fileSource([added], "file"), [added]);
       }
-
-      const stored = await uploadFiles(runId, [file], []);
-      const [first] = stored;
-
-      if (first === undefined) {
-        return;
-      }
-
-      if (isCurrent(runId)) {
-        setSource(ANNOTATION_SLOT, { ...storedSource(stored), origin: "upload", run_id: runId });
-
-        if (apply(first.path)) {
-          return;
-        }
-      }
-
-      releaseFromPendingRun(
-        runId,
-        stored.map(({ path }) => path),
-      );
     },
-    [command, releaseFromPendingRun, setSource, uploadFiles, uploadRun],
+    [setSource],
   );
 }

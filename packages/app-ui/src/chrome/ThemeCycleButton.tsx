@@ -28,7 +28,7 @@ export function nextTheme(theme: string | undefined): ThemeChoice {
   return THEME_CYCLE[(THEME_CYCLE.indexOf(choice) + 1) % THEME_CYCLE.length] ?? "system";
 }
 
-export function ThemeCycleButton({ onChosen }: { onChosen?: (choice: ThemeChoice) => void }) {
+export function ThemeCycleButton() {
   const locale = useLocale();
   const { theme, setTheme } = useTheme();
   const mounted = useMounted();
@@ -37,10 +37,8 @@ export function ThemeCycleButton({ onChosen }: { onChosen?: (choice: ThemeChoice
   const label = labelOf(locale);
 
   const cycleTheme = useCallback(() => {
-    const next = nextTheme(theme);
-    setTheme(next);
-    onChosen?.(next);
-  }, [onChosen, setTheme, theme]);
+    setTheme(nextTheme(theme));
+  }, [setTheme, theme]);
 
   return (
     <Tooltip>

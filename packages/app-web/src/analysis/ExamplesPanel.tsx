@@ -1,5 +1,4 @@
-import { errorMessage, type WebCommand, type IndexedDataset, type RunRecord } from "@neherlab/app-contracts";
-import { runsGet, runsList } from "@neherlab/app-contracts/client";
+import { errorMessage, type WebCommand, type IndexedDataset } from "@neherlab/app-contracts";
 import { commandSettings } from "@neherlab/app-ui/settings/catalog";
 import { Alert, AlertDescription } from "@neherlab/design/ui/alert";
 import { Button } from "@neherlab/design/ui/button";
@@ -11,9 +10,8 @@ import { useCallback, useMemo, useState } from "react";
 import Database from "~icons/lucide/database";
 import FileCog from "~icons/lucide/file-cog";
 
-import { useApi, useApiQueries } from "../api/hooks";
-import type { ApiCallContext } from "../api/keys";
-import { runInputAssignments, type InputAssignment } from "../settings/inputs";
+import { listedRuns, type Run, useRunStore } from "../store/runs";
+import { inputAssignments, type InputAssignment } from "./draftFiles";
 import { appConfigs, indexedDatasetInputs, type AppConfig } from "./exampleData";
 import { useDatasetLoader, useExampleConfigLoader, useExampleIndex } from "./useExampleData";
 import { useInputActions } from "./useInputActions";
@@ -159,27 +157,21 @@ function ConfigRow({ config }: { config: AppConfig }) {
 }
 
 function EarlierInputs({ command, close }: { command: WebCommand; close: () => void }) {
-  const { data: runList } = useApi((context) => runsList(context));
+  const runs = useRunStore((state) => state.runs);
+  const slots = useMemo(() => new Set<string>(commandSettings(command).inputs.map((input) => input.kind)), [command]);
 
-  const ids = (runList?.runs ?? [])
-    .filter((run) => run.status === "ok")
-    .slice(0, EARLIER_RUNS_SHOWN)
-    .map((run) => run.id);
+  const rows = useMemo(
+    () =>
+      listedRuns(runs)
+        .filter((run) => run.status === "succeeded")
+        .slice(0, EARLIER_RUNS_SHOWN)
+        .flatMap((run) => {
+          const inputs = inputAssignments(run.command, run.config, run.inputs).filter((input) => slots.has(input.key));
 
-  const records = useApiQueries(ids.map((id) => (context: ApiCallContext) => runsGet({ ...context, path: { id } })));
-  const slots = new Set<string>(commandSettings(command).inputs.map((input) => input.kind));
-
-  const rows = records.flatMap((query) => {
-    const record = query.data;
-
-    if (record === undefined) {
-      return [];
-    }
-
-    const inputs = runInputAssignments(command, record.inputs).filter((input) => slots.has(input.key));
-
-    return inputs.length > 0 ? [{ record, inputs }] : [];
-  });
+          return inputs.length > 0 ? [{ run, inputs }] : [];
+        }),
+    [runs, slots],
+  );
 
   if (rows.length === 0) {
     return null;
@@ -190,8 +182,8 @@ function EarlierInputs({ command, close }: { command: WebCommand; close: () => v
       <PanelHeading title="Inputs of earlier runs" hint="The files an earlier run read" />
       <Table>
         <TableBody>
-          {rows.map(({ record, inputs }) => (
-            <EarlierRow key={record.id} command={command} record={record} inputs={inputs} close={close} />
+          {rows.map(({ run, inputs }) => (
+            <EarlierRow key={run.id} run={run} inputs={inputs} close={close} />
           ))}
         </TableBody>
       </Table>
@@ -199,29 +191,19 @@ function EarlierInputs({ command, close }: { command: WebCommand; close: () => v
   );
 }
 
-function EarlierRow({
-  command,
-  record,
-  inputs,
-  close,
-}: {
-  command: WebCommand;
-  record: RunRecord;
-  inputs: readonly InputAssignment[];
-  close: () => void;
-}) {
-  const actions = useInputActions(command);
+function EarlierRow({ run, inputs, close }: { run: Run; inputs: readonly InputAssignment[]; close: () => void }) {
+  const actions = useInputActions();
 
   const use = useCallback(() => {
-    actions.assignAll(inputs, { origin: "run", run_id: record.id });
+    actions.assignAll(inputs);
     close();
-  }, [actions, close, inputs, record.id]);
+  }, [actions, close, inputs]);
 
   return (
     <TableRow>
-      <TableCell className="whitespace-normal">{record.title}</TableCell>
+      <TableCell className="whitespace-normal">{run.title}</TableCell>
       <TableCell className="text-muted-foreground font-mono text-xs whitespace-normal">
-        {inputs.map((input) => input.label).join(", ")}
+        {inputs.map((input) => input.paths.join(", ")).join(", ")}
       </TableCell>
       <TableCell className="text-right">
         <Button type="button" variant="outline" size="sm" onClick={use}>

@@ -8,7 +8,6 @@ import type {
   InputNeed,
   InputSlot,
   JsonValue,
-  RunInput,
   SparseConfig,
 } from "@neherlab/app-contracts";
 import { commandSettings } from "@neherlab/app-ui/settings/catalog";
@@ -25,36 +24,30 @@ export interface InputAssignment {
 
 const zPath = z.string().min(1);
 
-export function runInputAssignments(command: WebCommand, inputs: readonly RunInput[]): InputAssignment[] {
-  const bySetting = new Map<string, RunInput[]>();
-
-  for (const input of inputs) {
-    bySetting.set(input.setting, [...(bySetting.get(input.setting) ?? []), input]);
-  }
-
-  return [...bySetting.entries()].flatMap(([key, files]) => {
-    const [first] = files;
-
-    return first === undefined
-      ? []
-      : [
-          {
-            key,
-            value: isListInput(command, key) ? pointedListValue(files) : first.path,
-            label: files.map((file) => baseName(file.path)).join(", "),
-          },
-        ];
-  });
-}
+const INPUT_READING_SETTINGS: readonly string[] = [
+  "newick_dialect",
+  "alphabet",
+  "metadata_id_columns",
+  "metadata_delimiters",
+  "date_column",
+  "date_format",
+];
 
 export function inputSettingKeys(command: WebCommand): string[] {
   return commandSettings(command).settings.flatMap((spec) => (spec.role === "input" ? [spec.key] : []));
 }
 
 export function inputFactsRequest(command: WebCommand, config: SparseConfig): CheckInputsRequest | null {
-  const given = commandSettings(command).inputs.some((slot) => slotPaths(config, slot.kind).length > 0);
+  const { inputs, settings } = commandSettings(command);
+  const given = inputs.some((slot) => slotPaths(config, slot.kind).length > 0);
+  const read = new Set([
+    ...settings.flatMap((spec) => (spec.role === "input" ? [spec.key] : [])),
+    ...INPUT_READING_SETTINGS,
+  ]);
 
-  return given ? { command, config } : null;
+  return given
+    ? { command, config: Object.fromEntries(Object.entries(config).filter(([key]) => read.has(key))) }
+    : null;
 }
 
 export function pathList(value: JsonValue | undefined): string[] {
@@ -122,10 +115,6 @@ export function baseName(path: string): string {
 
 function lastSeparator(path: string): number {
   return Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
-}
-
-function isListInput(command: WebCommand, key: string): boolean {
-  return commandSettings(command).inputs.some((slot) => slot.kind === key && slot.list);
 }
 
 function listPlace(pointer: string): ListPlace {

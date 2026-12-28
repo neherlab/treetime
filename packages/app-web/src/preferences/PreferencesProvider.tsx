@@ -1,62 +1,75 @@
+import { errorMessage } from "@neherlab/app-contracts";
 import { toast } from "@neherlab/design/ui/toast";
-import { useQuery } from "@tanstack/react-query";
-import { useTheme } from "next-themes";
 import { useEffect, useRef } from "react";
 
-import { lostFilesMessage } from "../analysis/lostRuns";
-import { useApiContext } from "../api/context";
-import { LoadingState } from "../components/PageShell";
+import { fetchExampleFile } from "../analysis/exampleData";
+import { exampleDataBase } from "../analysis/useExampleData";
+import { useDraftStore } from "../store/draft";
+import { droppedFilesMessage, exampleFiles, restoredDraft } from "../store/draftSchema";
+import { usePreferencesStore } from "../store/preferences";
+import { inputFile } from "../store/runs";
 import { reportToConsole, type PreferencesStorage } from "./storage";
-import { applyPreferences, PreferencesSaver, restorePreferences } from "./sync";
+import { PreferencesSaver } from "./sync";
 
-const PREFERENCES_KEY = ["preferences"] as const;
+export function restorePreferences(storage: PreferencesStorage): string[] {
+  usePreferencesStore.getState().load(storage.loadPreferences());
 
-export function PreferencesProvider({ storage, children }: { storage: PreferencesStorage; children: React.ReactNode }) {
-  const { setTheme } = useTheme();
-  const { client } = useApiContext();
+  const stored = storage.loadDraft();
 
-  const { data: restored, error } = useQuery({
-    queryKey: PREFERENCES_KEY,
-    queryFn: async () => {
-      const { preferences, dropped } = await restorePreferences(client, await storage.load(), reportToConsole);
+  if (stored === undefined) {
+    return [];
+  }
 
-      applyPreferences(preferences, setTheme);
+  const { draft, dropped } = restoredDraft(stored);
 
-      return { dropped };
-    },
-    staleTime: Infinity,
-    gcTime: Infinity,
-    retry: false,
-  });
+  useDraftStore.getState().load(draft, []);
+  void refetchExampleFiles(draft.sources);
 
-  const loaded = restored !== undefined;
-  const dropped = restored?.dropped;
+  return dropped;
+}
+
+export function PreferencesProvider({
+  storage,
+  dropped,
+  children,
+}: {
+  storage: PreferencesStorage;
+  dropped: readonly string[];
+  children: React.ReactNode;
+}) {
   const reported = useRef(false);
 
   useEffect(() => {
-    if (!reported.current && dropped !== undefined && dropped.length > 0) {
+    if (!reported.current && dropped.length > 0) {
       reported.current = true;
-      toast.add(lostFilesMessage(dropped));
+      toast.add(droppedFilesMessage(dropped));
     }
   }, [dropped]);
 
   useEffect(() => {
-    if (!loaded) {
-      return undefined;
-    }
-
     const saver = new PreferencesSaver(storage, globalThis.window, reportSaveFailure);
 
     return () => {
       saver.dispose();
     };
-  }, [loaded, storage]);
+  }, [storage]);
 
-  if (error !== null) {
-    throw error;
+  return children;
+}
+
+async function refetchExampleFiles(sources: Parameters<typeof exampleFiles>[0]): Promise<void> {
+  const base = exampleDataBase();
+
+  try {
+    const files = await Promise.all(
+      exampleFiles(sources).map(async ({ name, data }) => inputFile(name, await fetchExampleFile(base, data))),
+    );
+
+    useDraftStore.getState().addFiles(files);
+  } catch (error: unknown) {
+    reportToConsole(`the example files of the saved form could not be fetched: ${errorMessage(error)}`);
+    toast.add({ title: "The example files of the form could not be fetched", description: errorMessage(error) });
   }
-
-  return loaded ? children : <LoadingState text="Starting TreeTime" />;
 }
 
 function reportSaveFailure(message: string): void {

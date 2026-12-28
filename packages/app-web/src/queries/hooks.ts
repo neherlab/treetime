@@ -8,7 +8,14 @@ import type {
   RunView,
   VersionInfo,
 } from "@neherlab/app-contracts";
-import { type QueryClient, queryOptions, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  type QueryClient,
+  queryOptions,
+  useQuery,
+  useQueryClient,
+  type UseQueryResult,
+} from "@tanstack/react-query";
 
 import { inputIds, type InputFile, type OutputBlob, type Run } from "../store/runs";
 import { useWorkers } from "../workers/context";
@@ -29,14 +36,7 @@ export function useVersionInfo(): UseQueryResult<VersionInfo> {
 export function useConfigCheck(request: CheckConfigRequest | undefined): UseQueryResult<CheckConfigResponse> {
   const { query } = useWorkers();
 
-  return useQuery(
-    queryOptions({
-      ...QUERY_DEFAULTS,
-      queryKey: ["checkConfig", request],
-      queryFn: async () => query.call("checkConfig", required(request)),
-      enabled: request !== undefined,
-    }),
-  );
+  return useQuery({ ...configCheckOptions(query, request), placeholderData: keepPreviousData });
 }
 
 export function useInputFacts(
@@ -45,14 +45,29 @@ export function useInputFacts(
 ): UseQueryResult<InputFacts> {
   const { query } = useWorkers();
 
-  return useQuery(
-    queryOptions({
-      ...QUERY_DEFAULTS,
-      queryKey: ["checkInputs", request, inputIds(inputs)],
-      queryFn: async () => query.call("checkInputs", required(request), namedInputs(inputs)),
-      enabled: request !== undefined,
-    }),
-  );
+  return useQuery({ ...inputFactsOptions(query, request, inputs), placeholderData: keepPreviousData });
+}
+
+export function configCheckOptions(query: QueryWorker, request: CheckConfigRequest | undefined) {
+  return queryOptions({
+    ...QUERY_DEFAULTS,
+    queryKey: ["checkConfig", request],
+    queryFn: async () => query.call("checkConfig", required(request)),
+    enabled: request !== undefined,
+  });
+}
+
+export function inputFactsOptions(
+  query: QueryWorker,
+  request: CheckInputsRequest | undefined,
+  inputs: readonly InputFile[],
+) {
+  return queryOptions({
+    ...QUERY_DEFAULTS,
+    queryKey: ["checkInputs", request, inputIds(inputs)],
+    queryFn: async () => query.call("checkInputs", required(request), namedInputs(inputs)),
+    enabled: request !== undefined,
+  });
 }
 
 export function useRunView(run: Run | undefined): UseQueryResult<RunView> {

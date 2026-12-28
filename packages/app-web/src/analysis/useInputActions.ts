@@ -1,74 +1,41 @@
-import type { WebCommand, JsonValue, UiDraftSource } from "@neherlab/app-contracts";
+import type { JsonValue } from "@neherlab/app-contracts";
 import { useCallback, useMemo } from "react";
 import { useFormContext } from "react-hook-form";
 
-import { type InputAssignment, settingPaths } from "../settings/inputs";
+import type { DraftSource } from "../preferences/schema";
 import { useDraftStore } from "../store/draft";
+import { keptFiles } from "../store/draftSchema";
+import type { InputFile } from "../store/runs";
+import { attachedFiles, fileSource, fileValue, type InputAssignment } from "./draftFiles";
 import { applyDraftInputs } from "./draftInputs";
-import {
-  draftUploadPaths,
-  filesForSetting,
-  releasedPaths,
-  type StoredFile,
-  storedSource,
-  storedValue,
-} from "./fileSelection";
+import { filesForSetting } from "./fileSelection";
 import { toFormValue, type FormConfig } from "./formValues";
 import { claimInputs } from "./inputClaims";
-import { useRunUploads } from "./useRunUploads";
 
 interface InputActions {
-  assign: (key: string, value: JsonValue, source: UiDraftSource) => void;
-  assignAll: (assignments: readonly InputAssignment[], from: InputOrigin) => void;
+  assign: (key: string, value: JsonValue, source: DraftSource, files: readonly InputFile[]) => void;
+  assignAll: (assignments: readonly InputAssignment[]) => void;
   clear: (key: string, emptyValue: JsonValue | undefined) => void;
   addFiles: (key: string, files: readonly File[], list: boolean) => Promise<void>;
   addPendingFiles: (key: string, pending: Promise<readonly File[]>, list: boolean) => Promise<void>;
 }
 
-type InputOrigin = Omit<UiDraftSource, "label" | "size">;
-
-export function useInputActions(command: WebCommand): InputActions {
-  const { getValues, setValue } = useFormContext<FormConfig>();
+export function useInputActions(): InputActions {
+  const { setValue } = useFormContext<FormConfig>();
   const setSource = useDraftStore((state) => state.setSource);
-  const { uploadRun, uploadFiles, release, releaseFromPendingRun } = useRunUploads();
-
-  const pendingUploadPaths = useCallback(
-    (key: string, runId: string): string[] => {
-      const { sources, upload_run_id } = useDraftStore.getState().draft;
-      const source = sources[key];
-      const value = getValues(key);
-
-      return source?.origin === "upload" && source.run_id === runId && runId === upload_run_id && value !== undefined
-        ? settingPaths(value)
-        : [];
-    },
-    [getValues],
-  );
-
-  const releaseReplaced = useCallback(
-    (key: string, next: JsonValue | undefined) => {
-      const runId = useDraftStore.getState().draft.upload_run_id;
-
-      if (runId !== undefined) {
-        release(runId, releasedPaths(pendingUploadPaths(key, runId), next));
-      }
-    },
-    [pendingUploadPaths, release],
-  );
 
   const assign = useCallback(
-    (key: string, value: JsonValue, source: UiDraftSource) => {
-      releaseReplaced(key, value);
+    (key: string, value: JsonValue, source: DraftSource, files: readonly InputFile[]) => {
       setValue(key, toFormValue(value), { shouldDirty: true, shouldValidate: true });
-      setSource(key, source);
+      setSource(key, source, files);
     },
-    [releaseReplaced, setSource, setValue],
+    [setSource, setValue],
   );
 
   const assignAll = useCallback(
-    (assignments: readonly InputAssignment[], from: InputOrigin) => {
-      for (const assignment of assignments) {
-        assign(assignment.key, assignment.value, { ...from, label: assignment.label });
+    (assignments: readonly InputAssignment[]) => {
+      for (const { key, value, files } of assignments) {
+        assign(key, value, fileSource(files, "file"), files);
       }
     },
     [assign],
@@ -76,30 +43,10 @@ export function useInputActions(command: WebCommand): InputActions {
 
   const clear = useCallback(
     (key: string, emptyValue: JsonValue | undefined) => {
-      releaseReplaced(key, emptyValue);
       setValue(key, toFormValue(emptyValue), { shouldDirty: true, shouldValidate: true });
       setSource(key, undefined);
     },
-    [releaseReplaced, setSource, setValue],
-  );
-
-  const assignPending = useCallback(
-    (key: string, stored: readonly StoredFile[], list: boolean, origin: InputOrigin, epoch: number) => {
-      const value = storedValue(stored, list);
-
-      if (value === undefined) {
-        return;
-      }
-
-      const source = { ...storedSource(stored), ...origin };
-
-      if (useDraftStore.getState().epoch === epoch) {
-        assign(key, value, source);
-      } else {
-        applyDraftInputs([{ key, value, source }], release);
-      }
-    },
-    [assign, release],
+    [setSource, setValue],
   );
 
   const addPendingFiles = useCallback(
@@ -112,31 +59,24 @@ export function useInputActions(command: WebCommand): InputActions {
         return;
       }
 
-      const runId = await uploadRun(command);
+      const { draft, files, parked, epoch: current } = useDraftStore.getState();
+      const { [key]: _replaced, ...others } = draft.sources;
+      const added = attachedFiles(selected, keptFiles({ config: draft.config, sources: others }, parked, files));
+      const value = fileValue(added, list);
 
-      if (!isCurrent(runId)) {
+      if (value === undefined) {
         return;
       }
 
-      const { draft, parked, epoch: current } = useDraftStore.getState();
+      const source = fileSource(added, "file");
 
-      const replaces =
-        current === epoch ? pendingUploadPaths(key, runId) : draftUploadPaths(draft, parked, new Set([key]));
-
-      const stored = await uploadFiles(runId, selected, replaces);
-
-      if (!isCurrent(runId)) {
-        releaseFromPendingRun(
-          runId,
-          stored.map((file) => file.path),
-        );
-
-        return;
+      if (current === epoch) {
+        assign(key, value, source, added);
+      } else {
+        applyDraftInputs([{ key, value, source, files: added }]);
       }
-
-      assignPending(key, stored, list, { origin: "upload", run_id: runId }, epoch);
     },
-    [assignPending, command, pendingUploadPaths, releaseFromPendingRun, uploadFiles, uploadRun],
+    [assign],
   );
 
   const addFiles = useCallback(

@@ -7,7 +7,6 @@ import type {
   SettingSpec,
   SparseConfig,
 } from "@neherlab/app-contracts";
-import { version as getVersion } from "@neherlab/app-contracts/client";
 import { isJsonObject, isString, sameJson, withSetting } from "@neherlab/app-ui/settings/json";
 import { formatList, parseList } from "@neherlab/app-ui/settings/lists";
 import { Button } from "@neherlab/design/ui/button";
@@ -23,7 +22,7 @@ import { useController, useWatch } from "react-hook-form";
 import Plus from "~icons/lucide/plus";
 import Trash from "~icons/lucide/trash-2";
 
-import { useApi } from "../api/hooks";
+import { useVersionInfo } from "../queries/hooks";
 import { baseName, pathList } from "../settings/inputs";
 import {
   DEFAULT_SHARING,
@@ -162,7 +161,7 @@ export function SettingControl({
   return <ValueControl command={command} spec={spec} label={label} className={className} />;
 }
 
-function PathControl({ command, spec, label, className }: ControlProps) {
+function PathControl({ spec, label, className }: ControlProps) {
   const { value } = useSetting(spec);
   const paths = pathList(value);
 
@@ -176,7 +175,6 @@ function PathControl({ command, spec, label, className }: ControlProps) {
         {paths.length > 0 ? paths.map(baseName).join(", ") : "No file"}
       </span>
       <PathPicker
-        command={command}
         settingKey={spec.key}
         title={label}
         extensions={NO_EXTENSIONS}
@@ -188,7 +186,7 @@ function PathControl({ command, spec, label, className }: ControlProps) {
 }
 
 function TreeBuilderControl({ command, spec, label, className }: ControlProps) {
-  const { data: version } = useApi((context) => getVersion(context), { staleTime: Infinity });
+  const { data: version } = useVersionInfo();
   const current = useWatch<FormConfig>({ name: spec.key });
 
   const offered = useMemo(

@@ -1,4 +1,3 @@
-import { version as getVersion } from "@neherlab/app-contracts/client";
 import { HeaderBar } from "@neherlab/app-ui/chrome/HeaderBar";
 import { ProductIdentity } from "@neherlab/app-ui/chrome/ProductIdentity";
 import { SearchTrigger } from "@neherlab/app-ui/chrome/SearchTrigger";
@@ -12,17 +11,15 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@neherlab/design/ui/too
 import { useCallback } from "react";
 import BookOpen from "~icons/lucide/book-open";
 
-import { useApi } from "../api/hooks";
-import { usePreferencesStore } from "../store/preferences";
+import { useVersionInfo } from "../queries/hooks";
 import { useShellStore } from "../store/shell";
 
 const DOCS_URL = import.meta.env.VITE_TREETIME_DOCS_URL ?? "https://docs.treetime.neherlab.org";
 
 export function SiteHeader() {
   const locale = useLocale();
-  const { data: version } = useApi((context) => getVersion(context), { staleTime: Infinity });
+  const { data: version } = useVersionInfo();
   const setPaletteOpen = useShellStore((state) => state.setPaletteOpen);
-  const storeTheme = usePreferencesStore((state) => state.setTheme);
   const openPalette = useCallback(() => setPaletteOpen(true), [setPaletteOpen]);
 
   return (
@@ -32,7 +29,7 @@ export function SiteHeader() {
       <ProductIdentity logoSrc={`${import.meta.env.BASE_URL}logo-small.svg`} version={version?.version} />
       <SearchTrigger label={m.chrome_search_app({}, { locale })} hotkey={PALETTE_HOTKEY} onClick={openPalette} />
       <DocumentationButton />
-      <ThemeCycleButton onChosen={storeTheme} />
+      <ThemeCycleButton />
     </HeaderBar>
   );
 }

@@ -86,7 +86,7 @@ function InputSlotRow({
   const watched = useWatch<FormConfig>({ name: slot.kind });
   const buildTree = useWatch<FormConfig>({ name: BUILD_TREE_SETTING });
   const source = useDraftStore((state) => state.draft.sources[slot.kind]);
-  const { getRootProps, getInputProps, isDragActive } = useFileDrop(command, slot.kind, slot.list);
+  const { getRootProps, getInputProps, isDragActive } = useFileDrop(slot.kind, slot.list);
   const paths = pathList(watched);
   const factsText = slotFactsText(slot.kind, facts, commandSettings(command).uses_dates);
   const problems = slotProblems(slot.kind, facts);
@@ -139,7 +139,6 @@ function InputSlotRow({
         </div>
       )}
       <PathPicker
-        command={command}
         settingKey={slot.kind}
         title={slot.label}
         extensions={slot.extensions}

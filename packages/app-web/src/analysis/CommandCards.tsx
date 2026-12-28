@@ -17,7 +17,7 @@ import Dna from "~icons/lucide/dna";
 import TreeDeciduous from "~icons/lucide/tree-deciduous";
 
 import { carryOverDraft } from "../settings/commands";
-import { useDraftStore } from "../store/draft";
+import { draftInputFiles, useDraftStore } from "../store/draft";
 
 export function CommandCards({ command, config }: { command: WebCommand; config: SparseConfig }) {
   const select = useCallback(
@@ -28,9 +28,12 @@ export function CommandCards({ command, config }: { command: WebCommand; config:
         return;
       }
 
-      const { draft, load } = useDraftStore.getState();
+      const { draft, files, load } = useDraftStore.getState();
 
-      load({ ...draft, command: target, ...carryOverDraft(target, command, config, draft.sources) });
+      load(
+        { ...draft, command: target, ...carryOverDraft(target, command, config, draft.sources) },
+        draftInputFiles(files),
+      );
     },
     [command, config],
   );

@@ -32,13 +32,11 @@ import {
   shownMode,
 } from "../settings/partitionModes";
 import { useDraftStore } from "../store/draft";
-import { releasedUploads } from "./fileSelection";
 import { toFormValue, type FormConfig } from "./formValues";
 import { PartitionPreviewView } from "./PartitionPreviewView";
 import { PartitionRulesEditor } from "./PartitionRulesEditor";
 import { PartitionViewContext } from "./partitionView";
 import { useAnnotationDrop } from "./useAnnotationDrop";
-import { useRunUploads } from "./useRunUploads";
 
 const NO_CODING: ItemCoding = {};
 
@@ -50,7 +48,6 @@ export function AlignmentItemsEditor({ command, settingKey }: { command: WebComm
   const { field } = useController<FormConfig>({ name: settingKey });
   const { getValues } = useFormContext<FormConfig>();
   const value: JsonValue | undefined = useWatch<FormConfig>({ name: settingKey });
-  const { releaseFromPendingRun } = useRunUploads();
   const { onChange } = field;
 
   const setItem = useCallback(
@@ -64,21 +61,9 @@ export function AlignmentItemsEditor({ command, settingKey }: { command: WebComm
         before.park(key, coding);
       }
 
-      const next = withItem(current, index, itemValue(item));
-      const runId = before.draft.upload_run_id;
-
-      onChange(toFormValue(next));
-
-      if (runId !== undefined) {
-        const after = { config: { ...before.draft.config, [settingKey]: next }, sources: before.draft.sources };
-
-        releaseFromPendingRun(
-          runId,
-          releasedUploads(before, { draft: after, parked: useDraftStore.getState().parked }),
-        );
-      }
+      onChange(toFormValue(withItem(current, index, itemValue(item))));
     },
-    [getValues, onChange, releaseFromPendingRun, settingKey],
+    [getValues, onChange, settingKey],
   );
 
   const items = settingItems(value);

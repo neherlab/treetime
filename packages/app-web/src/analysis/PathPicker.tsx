@@ -1,4 +1,4 @@
-import { type JsonValue, errorMessage, type WebCommand, type IndexedFile } from "@neherlab/app-contracts";
+import { type JsonValue, errorMessage, type IndexedFile } from "@neherlab/app-contracts";
 import { Button } from "@neherlab/design/ui/button";
 import { Spinner } from "@neherlab/design/ui/spinner";
 import { useToastManager } from "@neherlab/design/ui/toast";
@@ -14,7 +14,6 @@ import { useInputActions } from "./useInputActions";
 const NO_FILES: readonly IndexedFile[] = [];
 
 interface PathPickerProps {
-  command: WebCommand;
   settingKey: string;
   title: string;
   extensions: readonly string[];
@@ -22,8 +21,8 @@ interface PathPickerProps {
   filled: boolean;
 }
 
-export function PathPicker({ command, settingKey, title, extensions, list, filled }: PathPickerProps) {
-  const actions = useInputActions(command);
+export function PathPicker({ settingKey, title, extensions, list, filled }: PathPickerProps) {
+  const actions = useInputActions();
   const [busy, setBusy] = useState(false);
   const toasts = useToastManager();
   const accept = useMemo(() => dropzoneAccept(extensions), [extensions]);
@@ -123,8 +122,8 @@ export function PathPicker({ command, settingKey, title, extensions, list, fille
   );
 }
 
-export function useFileDrop(command: WebCommand, settingKey: string, list: boolean) {
-  const actions = useInputActions(command);
+export function useFileDrop(settingKey: string, list: boolean) {
+  const actions = useInputActions();
   const toasts = useToastManager();
 
   const addDropped = useCallback(
@@ -158,7 +157,7 @@ function emptyValue(list: boolean): JsonValue | undefined {
 
 function buttonText(busy: boolean, filled: boolean, list: boolean): string {
   if (busy) {
-    return "Uploading...";
+    return "Loading...";
   }
 
   if (filled) {

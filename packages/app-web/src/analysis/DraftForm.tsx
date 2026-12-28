@@ -1,27 +1,27 @@
 import type { WebCommand } from "@neherlab/app-contracts";
-import { configCheck, inputsCheck, runConfig as resolveRunConfig, runsList } from "@neherlab/app-contracts/client";
 import { RUN_HOTKEY } from "@neherlab/app-ui/hotkeys";
 import { commandSettings } from "@neherlab/app-ui/settings/catalog";
 import { changedSpecs, normalizeConfig } from "@neherlab/app-ui/settings/config";
 import { Button } from "@neherlab/design/ui/button";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { useDebouncedValue } from "@tanstack/react-pacer";
-import { keepPreviousData } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 import RotateCcw from "~icons/lucide/rotate-ccw";
 
-import { useApi } from "../api/hooks";
 import { draftBuildsTree } from "../buildMemory/buildMemory";
 import { BuildMemoryWarning } from "../buildMemory/BuildMemoryWarning";
 import { PageHeading, PageShell } from "../components/PageShell";
+import { useConfigCheck, useInputFacts } from "../queries/hooks";
 import { COMMAND_VERBS } from "../settings/commands";
 import { inputFactsRequest } from "../settings/inputs";
-import { useDraftStore } from "../store/draft";
+import { draftInputFiles, useDraftStore } from "../store/draft";
+import { duplicateKey, duplicateOf, useRunStore } from "../store/runs";
 import { ChecksPanel } from "./ChecksPanel";
 import { CodePanel } from "./CodePanel";
 import { CommandCards } from "./CommandCards";
 import { configResolver } from "./configResolver";
+import { checkRequest } from "./draftCheck";
 import { fromFormConfig, toFormConfig, type FormConfig } from "./formValues";
 import { InputsSection } from "./InputsSection";
 import { annotationRead, checkFailures, PartitionViewContext, previewFresh } from "./partitionView";
@@ -47,40 +47,24 @@ export function DraftForm({ command }: { command: WebCommand }) {
   const config = useMemo(() => normalizeConfig(specs, fromFormConfig(watched)), [specs, watched]);
 
   const [settled] = useDebouncedValue(config, CHECK_DEBOUNCE);
+  const files = useDraftStore((state) => state.files);
+  const inputs = useMemo(() => draftInputFiles(files), [files]);
   const factsRequest = useMemo(() => inputFactsRequest(command, settled), [command, settled]);
+  const factsQuery = useInputFacts(factsRequest ?? undefined, inputs);
+  const facts = factsRequest === null ? undefined : factsQuery.data;
+  const factsPending = factsRequest !== null && (factsQuery.isPlaceholderData || factsQuery.isPending);
+  const factsError = factsRequest === null ? null : factsQuery.error;
 
-  const {
-    data: facts,
-    isPlaceholderData: factsPending,
-    error: factsError,
-  } = useApi((context) => inputsCheck({ ...context, body: factsRequest ?? { command, config: {} } }), {
-    enabled: factsRequest !== null,
-    placeholderData: keepPreviousData,
-    staleTime: 30_000,
-  });
-
-  const {
-    data: check,
-    isPlaceholderData: checkPending,
-    error: checkError,
-  } = useApi(
-    (context) => {
-      const text = JSON.stringify(settled);
-
-      return configCheck({
-        ...context,
-        body: facts === undefined ? { command, text } : { command, text, input_facts: facts },
-      });
-    },
-    { placeholderData: keepPreviousData, staleTime: Infinity },
+  const request = useMemo(
+    () => (factsPending ? undefined : checkRequest(command, settled, facts)),
+    [command, facts, factsPending, settled],
   );
 
-  const { data: runConfig } = useApi(
-    (context) => resolveRunConfig({ ...context, body: { command, config: settled } }),
-    { placeholderData: keepPreviousData, staleTime: 10_000 },
-  );
-
-  const { data: runList } = useApi((context) => runsList(context));
+  const checkQuery = useConfigCheck(request);
+  const check = checkQuery.data;
+  const checkPending = request === undefined || checkQuery.isPlaceholderData || checkQuery.isPending;
+  const checkError = checkQuery.error;
+  const runs = useRunStore((state) => state.runs);
   const startRun = useStartRun(command);
 
   useEffect(
@@ -107,16 +91,15 @@ export function DraftForm({ command }: { command: WebCommand }) {
     [check, checkPending, checked, config, facts, factsPending, failures],
   );
 
-  const code = runConfig?.status === "valid" ? runConfig.code : null;
-
-  const configHash = runConfig?.status === "valid" ? runConfig.config_hash : undefined;
+  const current = check?.status === "valid" && partitionView.fresh ? check : undefined;
+  const code = current?.code ?? null;
 
   const duplicate = useMemo(
     () =>
-      configHash === undefined
+      current === undefined
         ? undefined
-        : runList?.runs.find((run) => run.status === "ok" && run.command === command && run.config_hash === configHash),
-    [command, configHash, runList],
+        : duplicateOf(runs, duplicateKey({ command: current.command, config: current.config, inputs })),
+    [current, inputs, runs],
   );
 
   const changed = changedSpecs(specs, config);
@@ -174,19 +157,16 @@ export function DraftForm({ command }: { command: WebCommand }) {
 }
 
 function PageHeader() {
-  const fromRunId = useDraftStore((state) => state.draft.from_run_id);
+  const rerunOf = useDraftStore((state) => state.rerunOf);
   const command = useDraftStore((state) => state.draft.command);
   const reset = useDraftStore((state) => state.reset);
-  const { data: runList } = useApi((context) => runsList(context));
-  const fromRun = runList?.runs.find((run) => run.id === fromRunId);
-  const fromTitle = fromRun?.title ?? fromRunId ?? "";
   const resetForm = useCallback(() => reset(command), [command, reset]);
-  const otherCommand = fromRun !== undefined && fromRun.command !== command;
+  const otherCommand = rerunOf !== undefined && rerunOf.command !== command;
 
   return (
     <PageHeading
-      title={fromRunId === undefined || otherCommand ? "New analysis" : "Edit and run again"}
-      description={pageDescription(fromRunId === undefined, otherCommand, fromTitle)}
+      title={rerunOf === undefined || otherCommand ? "New analysis" : "Edit and run again"}
+      description={pageDescription(rerunOf === undefined, otherCommand, rerunOf?.title ?? "")}
       actions={
         <Button type="button" variant="ghost" onClick={resetForm}>
           <RotateCcw aria-hidden />

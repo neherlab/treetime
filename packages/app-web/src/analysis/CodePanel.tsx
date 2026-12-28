@@ -1,10 +1,4 @@
-import {
-  errorMessage,
-  type WebCommand,
-  type CodeLine,
-  type ConfigCode,
-  type UiCodeFormat,
-} from "@neherlab/app-contracts";
+import { errorMessage, type WebCommand, type CodeLine, type ConfigCode } from "@neherlab/app-contracts";
 import { Button } from "@neherlab/design/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@neherlab/design/ui/collapsible";
 import { CopyButton } from "@neherlab/design/ui/copy-button";
@@ -17,11 +11,12 @@ import FileUp from "~icons/lucide/file-up";
 
 import { OptionToggle } from "../components/OptionToggle";
 import { Panel } from "../components/Panel";
+import type { CodeFormat } from "../preferences/schema";
 import { commandSwitchNote } from "../settings/commands";
 import { useDraftStore } from "../store/draft";
 import { useConfigLoader } from "./useConfigLoader";
 
-const CODE_FORMATS: ReadonlyArray<{ value: UiCodeFormat; label: string }> = [
+const CODE_FORMATS: ReadonlyArray<{ value: CodeFormat; label: string }> = [
   { value: "cli", label: "CLI" },
   { value: "yaml", label: "YAML" },
 ];
@@ -35,7 +30,7 @@ export function CodePanel({ command, code }: { command: WebCommand; code: Config
   const text = code === null ? "" : format === "cli" ? code.command_line_text : code.yaml_text;
   const keyed = useMemo(() => keyedLines(lines), [lines]);
 
-  const onFormat = useCallback((next: UiCodeFormat) => update({ code_format: next }), [update]);
+  const onFormat = useCallback((next: CodeFormat) => update({ code_format: next }), [update]);
   const closeImport = useCallback(() => setImporting(false), []);
 
   return (

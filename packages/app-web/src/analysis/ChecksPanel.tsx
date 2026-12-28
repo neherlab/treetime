@@ -1,4 +1,4 @@
-import type { CheckLevel, RunCheck, RunSummary } from "@neherlab/app-contracts";
+import type { CheckLevel, RunCheck } from "@neherlab/app-contracts";
 import { RUN_HOTKEY } from "@neherlab/app-ui/hotkeys";
 import { Alert, AlertDescription, AlertTitle } from "@neherlab/design/ui/alert";
 import { Button } from "@neherlab/design/ui/button";
@@ -16,6 +16,7 @@ import OctagonX from "~icons/lucide/octagon-x";
 import Play from "~icons/lucide/play";
 
 import { Panel } from "../components/Panel";
+import type { Run } from "../store/runs";
 import { toFormValue, type FormConfig } from "./formValues";
 
 const LEVEL_ICON: Record<CheckLevel, React.ReactNode> = {
@@ -32,7 +33,7 @@ export function ChecksPanel({
 }: {
   checks: readonly RunCheck[] | undefined;
   failures: readonly string[];
-  duplicate: RunSummary | undefined;
+  duplicate: Run | undefined;
   verb: string;
 }) {
   const { isSubmitting, isValid, errors } = useFormState<FormConfig>();

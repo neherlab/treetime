@@ -1,39 +1,27 @@
-import type { WebCommand, JobId, SparseConfig, UiDraft, UiDraftSource } from "@neherlab/app-contracts";
+import type { SparseConfig, WebCommand } from "@neherlab/app-contracts";
 import { create } from "zustand";
 
+import type { Draft, DraftSource } from "../preferences/schema";
 import type { ItemCoding } from "../settings/alignmentItems";
-import { freshDraft } from "./draftSchema";
-
-interface DraftState {
-  draft: UiDraft;
-  epoch: number;
-  selections: Readonly<Record<string, symbol>>;
-  uploadRunCreation: Promise<JobId> | undefined;
-  parked: Readonly<Record<string, ItemCoding>>;
-}
-
-interface DraftActions {
-  load: (draft: UiDraft) => void;
-  update: (changes: Partial<Pick<UiDraft, "view" | "search" | "changed_only" | "code_format">>) => void;
-  setConfig: (config: SparseConfig) => void;
-  setSource: (key: string, source: UiDraftSource | undefined) => void;
-  assignInputs: (changes: Pick<UiDraft, "config" | "sources">, keys: readonly string[]) => void;
-  claimSelections: (keys: readonly string[], selection: symbol) => void;
-  park: (key: string, coding: ItemCoding) => void;
-  beginUploadRun: (creation: Promise<JobId>) => void;
-  settleUploadRun: (creation: Promise<JobId>, id: JobId | undefined) => void;
-  clearRuns: () => void;
-  reset: (command: WebCommand) => void;
-}
+import { freshDraft, keptFiles } from "./draftSchema";
+import type { InputFile } from "./runs";
 
 export const useDraftStore = create<DraftState & DraftActions>()((set) => ({
   draft: freshDraft("timetree"),
+  files: {},
   epoch: 0,
   selections: {},
-  uploadRunCreation: undefined,
   parked: {},
-  load: (draft) => {
-    set((state) => ({ draft, epoch: state.epoch + 1, selections: {}, uploadRunCreation: undefined, parked: {} }));
+  rerunOf: undefined,
+  load: (draft, files, rerunOf) => {
+    set((state) => ({
+      draft,
+      files: keptFiles(draft, {}, fileMap(files)),
+      epoch: state.epoch + 1,
+      selections: {},
+      parked: {},
+      rerunOf,
+    }));
   },
   update: (changes) => {
     set(({ draft }) => ({ draft: { ...draft, ...changes } }));
@@ -41,22 +29,32 @@ export const useDraftStore = create<DraftState & DraftActions>()((set) => ({
   setConfig: (config) => {
     set(({ draft }) => ({ draft: { ...draft, config } }));
   },
-  setSource: (key, source) => {
-    set(({ draft, selections }) => {
+  setSource: (key, source, files = []) => {
+    set(({ draft, files: current, parked, selections }) => {
       const sources = Object.fromEntries(Object.entries(draft.sources).filter(([name]) => name !== key));
+      const next = { ...draft, sources: source === undefined ? sources : { ...sources, [key]: source } };
 
       return {
-        draft: { ...draft, sources: source === undefined ? sources : { ...sources, [key]: source } },
+        draft: next,
+        files: keptFiles(next, parked, { ...current, ...fileMap(files) }),
         selections: Object.fromEntries(Object.entries(selections).filter(([name]) => name !== key)),
       };
     });
   },
-  assignInputs: (changes, keys) => {
-    set((state) => ({
-      draft: { ...state.draft, ...changes },
-      epoch: state.epoch + 1,
-      selections: Object.fromEntries(Object.entries(state.selections).filter(([name]) => !keys.includes(name))),
-    }));
+  assignInputs: (changes, keys, files) => {
+    set((state) => {
+      const draft = { ...state.draft, ...changes };
+
+      return {
+        draft,
+        files: keptFiles(draft, state.parked, { ...state.files, ...fileMap(files) }),
+        epoch: state.epoch + 1,
+        selections: Object.fromEntries(Object.entries(state.selections).filter(([name]) => !keys.includes(name))),
+      };
+    });
+  },
+  addFiles: (files) => {
+    set((state) => ({ files: keptFiles(state.draft, state.parked, { ...state.files, ...fileMap(files) }) }));
   },
   claimSelections: (keys, selection) => {
     set(({ selections }) => ({
@@ -66,35 +64,52 @@ export const useDraftStore = create<DraftState & DraftActions>()((set) => ({
   park: (key, coding) => {
     set(({ parked }) => ({ parked: { ...parked, [key]: coding } }));
   },
-  beginUploadRun: (creation) => {
-    set({ uploadRunCreation: creation });
-  },
-  settleUploadRun: (creation, id) => {
-    set((state) => {
-      if (state.uploadRunCreation !== creation) {
-        return {};
-      }
-
-      return {
-        uploadRunCreation: undefined,
-        draft: id === undefined ? state.draft : { ...state.draft, upload_run_id: id },
-      };
-    });
-  },
-  clearRuns: () => {
-    set(({ draft: { from_run_id: _fromRun, upload_run_id: _uploadRun, ...draft } }) => ({
-      draft,
-      selections: {},
-      uploadRunCreation: undefined,
-    }));
-  },
   reset: (command) => {
     set((state) => ({
       draft: freshDraft(command),
+      files: {},
       epoch: state.epoch + 1,
       selections: {},
-      uploadRunCreation: undefined,
       parked: {},
+      rerunOf: undefined,
     }));
   },
 }));
+
+export function draftInputFiles(files: Readonly<Record<string, InputFile>>): InputFile[] {
+  return Object.values(files).toSorted((a, b) => a.name.localeCompare(b.name));
+}
+
+export interface RerunOrigin {
+  title: string;
+  command: WebCommand;
+}
+
+interface DraftState {
+  draft: Draft;
+  files: Readonly<Record<string, InputFile>>;
+  epoch: number;
+  selections: Readonly<Record<string, symbol>>;
+  parked: Readonly<Record<string, ItemCoding>>;
+  rerunOf: RerunOrigin | undefined;
+}
+
+interface DraftActions {
+  load: (draft: Draft, files: readonly InputFile[], rerunOf?: RerunOrigin) => void;
+  update: (changes: Partial<Pick<Draft, "view" | "search" | "changed_only" | "code_format">>) => void;
+  setConfig: (config: SparseConfig) => void;
+  setSource: (key: string, source: DraftSource | undefined, files?: readonly InputFile[]) => void;
+  assignInputs: (
+    changes: Pick<Draft, "config" | "sources">,
+    keys: readonly string[],
+    files: readonly InputFile[],
+  ) => void;
+  addFiles: (files: readonly InputFile[]) => void;
+  claimSelections: (keys: readonly string[], selection: symbol) => void;
+  park: (key: string, coding: ItemCoding) => void;
+  reset: (command: WebCommand) => void;
+}
+
+function fileMap(files: readonly InputFile[]): Record<string, InputFile> {
+  return Object.fromEntries(files.map((file) => [file.name, file]));
+}

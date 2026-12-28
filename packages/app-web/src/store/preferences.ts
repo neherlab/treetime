@@ -1,15 +1,13 @@
-import type { UiSettings, UiTheme } from "@neherlab/app-contracts";
 import { create } from "zustand";
 
-type StoredPreferences = Pick<UiSettings, "theme" | "sidebar_width" | "show_web_build_memory_warning">;
+import type { Preferences } from "../preferences/schema";
 
 interface PreferencesState {
-  preferences: StoredPreferences;
+  preferences: Preferences;
 }
 
 interface PreferencesActions {
-  load: (preferences: StoredPreferences) => void;
-  setTheme: (theme: UiTheme) => void;
+  load: (preferences: Preferences) => void;
   setSidebarWidth: (width: number) => void;
   setBuildMemoryWarning: (show: boolean) => void;
 }
@@ -18,9 +16,6 @@ export const usePreferencesStore = create<PreferencesState & PreferencesActions>
   preferences: {},
   load: (preferences) => {
     set({ preferences });
-  },
-  setTheme: (theme) => {
-    set(({ preferences }) => ({ preferences: { ...preferences, theme } }));
   },
   setSidebarWidth: (width) => {
     set(({ preferences }) => ({ preferences: { ...preferences, sidebar_width: width } }));

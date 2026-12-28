@@ -2,22 +2,19 @@ import {
   type WebCommand,
   type DataIndex,
   type IndexedConfig,
-  type IndexedConfigInput,
   type IndexedDataset,
   type IndexedFile,
   type InputKind,
-  type SparseConfig,
-  type UiDraftSource,
   zDataIndex,
 } from "@neherlab/app-contracts";
 import { fuzzyFilter } from "@neherlab/app-ui/fuzzy";
 import { commandSettings, isWebCommand } from "@neherlab/app-ui/settings/catalog";
 
+import type { DraftSource } from "../preferences/schema";
 import { ALIGNMENT_SETTING, ANNOTATION_SLOT, type ItemCoding } from "../settings/alignmentItems";
-import { baseName, pathList, pointedListValue } from "../settings/inputs";
+import { baseName, pathList } from "../settings/inputs";
 import { itemKeys } from "../settings/partitionModes";
 import type { DraftInput } from "./draftInputs";
-import { type StoredFile, storedSource, storedValue } from "./fileSelection";
 
 const DATA_FOLDER = "data";
 
@@ -56,38 +53,6 @@ export function indexedDatasetInputs(dataset: IndexedDataset, command: WebComman
   });
 }
 
-export function configInputs(config: AppConfig): ConfigInput[] {
-  const specs = commandSettings(config.command).settings;
-
-  return Object.entries(config.inputs).map(([key, files]) => ({
-    key,
-    list: specs.some((spec) => spec.key === key && spec.kind !== "text"),
-    files,
-  }));
-}
-
-export function uploadedConfigInputs(
-  inputs: ReadonlyArray<{ input: ConfigInput; stored: readonly StoredFile[] }>,
-  runId: string,
-): UploadedInputs {
-  const uploaded = inputs.flatMap(({ input, stored }) => {
-    const value = input.list
-      ? pointedListValue(stored.flatMap((file, index) => pointedUpload(input.files[index], file)))
-      : storedValue(stored, false);
-
-    const source: UiDraftSource = { ...storedSource(stored), origin: "upload", run_id: runId };
-
-    return value === undefined || (Array.isArray(value) && value.length === 0)
-      ? []
-      : [{ key: input.key, value, source }];
-  });
-
-  return {
-    replace_inputs: Object.fromEntries(uploaded.map(({ key, value }) => [key, value])),
-    sources: Object.fromEntries(uploaded.map(({ key, source }) => [key, source])),
-  };
-}
-
 export function datasetDraft(inputs: readonly DraftInput[]): DatasetDraft {
   const annotation = inputs.find((input) => input.key === ANNOTATION_SLOT);
   const assignments = inputs.filter((input) => input.key !== ANNOTATION_SLOT);
@@ -96,7 +61,10 @@ export function datasetDraft(inputs: readonly DraftInput[]): DatasetDraft {
 
   return annotation === undefined || key === undefined || path === undefined
     ? { assignments, parked: undefined }
-    : { assignments, parked: { key, coding: { annotation: path }, source: annotation.source } };
+    : {
+        assignments,
+        parked: { key, coding: { annotation: path }, source: annotation.source, files: annotation.files },
+      };
 }
 
 export function matchingExampleFiles(files: readonly IndexedFile[], query: string): IndexedFile[] {
@@ -111,24 +79,9 @@ export interface ExampleInput {
   path: string;
 }
 
-export interface ConfigInput {
-  key: string;
-  list: boolean;
-  files: IndexedConfigInput[];
-}
-
 export interface DatasetDraft {
   assignments: DraftInput[];
-  parked: { key: string; coding: ItemCoding; source: UiDraftSource } | undefined;
-}
-
-export interface UploadedInputs {
-  replace_inputs: SparseConfig;
-  sources: Record<string, UiDraftSource>;
-}
-
-function pointedUpload(input: IndexedConfigInput | undefined, file: StoredFile) {
-  return input === undefined ? [] : [{ pointer: input.pointer, path: file.path }];
+  parked: { key: string; coding: ItemCoding; source: DraftSource; files: DraftInput["files"] } | undefined;
 }
 
 async function fetchExampleData(base: string, path: string, signal?: AbortSignal): Promise<Response> {

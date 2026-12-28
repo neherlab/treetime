@@ -1,15 +1,14 @@
 import type { DataIndex, IndexedConfig, IndexedDataset, IndexedFile } from "@neherlab/app-contracts";
 
+import type { DraftSource } from "../../preferences/schema";
 import { itemKeys } from "../../settings/partitionModes";
 import {
   type AppConfig,
   appConfigs,
-  configInputs,
   datasetDraft,
   exampleDataUrl,
   indexedDatasetInputs,
   matchingExampleFiles,
-  uploadedConfigInputs,
 } from "../exampleData";
 
 const ZIKA_20: IndexedDataset = {
@@ -25,39 +24,24 @@ const CLOCK: AppConfig = {
   path: "zika/20/clock.yaml",
   command: "clock",
   title: "Clock of the zika dataset",
-  folder: "zika/20",
   content: "tree: tree.nwk\n",
-  inputs: {
-    metadata: [{ path: "zika/20/metadata.tsv", pointer: "/metadata" }],
-    tree: [{ path: "zika/20/tree.nwk", pointer: "/tree" }],
-  },
+  files: [],
 };
 
 const MUGRATION: IndexedConfig = {
   path: "zika/20/mugration.yaml",
   command: "mugration",
   title: "Mugration of the zika dataset",
-  folder: "zika/20",
   content: "tree: tree.nwk\n",
-  inputs: {
-    metadata: [{ path: "zika/20/metadata.tsv", pointer: "/metadata" }],
-    tree: [{ path: "zika/20/tree.nwk", pointer: "/tree" }],
-  },
+  files: [],
 };
 
 const TIMETREE: AppConfig = {
   path: "flu/h3n2/20/timetree.yaml",
   command: "timetree",
   title: "Timetree of the flu dataset",
-  folder: "flu/h3n2/20",
   content: "tree: tree.nwk\n",
-  inputs: {
-    alignment: [
-      { path: "flu/h3n2/20/ha.fasta.xz", pointer: "/alignment/0" },
-      { path: "flu/h3n2/20/aln.fasta.xz", pointer: "/alignment/1/path" },
-      { path: "flu/h3n2/20/annotation.gff3", pointer: "/alignment/1/annotation" },
-    ],
-  },
+  files: [],
 };
 
 const FILES: IndexedFile[] = [
@@ -93,43 +77,24 @@ describe("example data", () => {
     ]);
   });
 
-  test("a config replaces each input it reads with the uploads, in the places of its items", () => {
-    const uploaded = [...configInputs(CLOCK), ...configInputs(TIMETREE)].map((input) => ({
-      input,
-      stored: input.files.map(({ path }) => {
-        const name = path.slice(path.lastIndexOf("/") + 1);
-
-        return { name, path: `/up/${name}`, size: 7 };
-      }),
-    }));
-
-    expect(uploadedConfigInputs(uploaded, "r1")).toStrictEqual({
-      replace_inputs: {
-        metadata: "/up/metadata.tsv",
-        tree: "/up/tree.nwk",
-        alignment: ["/up/ha.fasta.xz", { path: "/up/aln.fasta.xz", annotation: "/up/annotation.gff3" }],
-      },
-      sources: {
-        metadata: { label: "metadata.tsv", size: 7, origin: "upload", run_id: "r1" },
-        tree: { label: "tree.nwk", size: 7, origin: "upload", run_id: "r1" },
-        alignment: {
-          label: "ha.fasta.xz, aln.fasta.xz, annotation.gff3",
-          size: 21,
-          origin: "upload",
-          run_id: "r1",
-        },
-      },
-    });
-  });
-
   test("a dataset keeps its annotation for the partition modes of its alignment", () => {
-    const source = { label: "annotation.gff3", origin: "dataset" } as const;
-    const alignment = { key: "alignment", value: ["/ex/aln.fasta.xz"], source: { ...source, label: "aln.fasta.xz" } };
-    const annotation = { key: "annotation", value: ["/ex/annotation.gff3"], source };
+    const source: DraftSource = { label: "annotation.gff3", origin: "dataset", files: [] };
+    const alignment = {
+      key: "alignment",
+      value: ["/ex/aln.fasta.xz"],
+      source: { ...source, label: "aln.fasta.xz" },
+      files: [],
+    };
+    const annotation = { key: "annotation", value: ["/ex/annotation.gff3"], source, files: [] };
 
     expect(datasetDraft([alignment, annotation])).toStrictEqual({
       assignments: [alignment],
-      parked: { key: itemKeys("alignment", alignment.value)[0], coding: { annotation: "/ex/annotation.gff3" }, source },
+      parked: {
+        key: itemKeys("alignment", alignment.value)[0],
+        coding: { annotation: "/ex/annotation.gff3" },
+        source,
+        files: [],
+      },
     });
   });
 

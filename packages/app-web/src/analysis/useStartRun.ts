@@ -1,50 +1,89 @@
-import { type SparseConfig, errorMessage, type WebCommand } from "@neherlab/app-contracts";
-import { runsCreate, runsStart } from "@neherlab/app-contracts/client";
+import { type CheckConfigResponse, errorMessage, type SparseConfig, type WebCommand } from "@neherlab/app-contracts";
+import { commandSettings } from "@neherlab/app-ui/settings/catalog";
+import { changedSpecs } from "@neherlab/app-ui/settings/config";
 import { useToastManager } from "@neherlab/design/ui/toast";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback } from "react";
 
-import { useApiContext } from "../api/context";
-import { useDraftStore } from "../store/draft";
-import { forgetLostRuns, lostFilesMessage } from "./lostRuns";
-import { pendingUpload } from "./pendingUpload";
+import { configCheckOptions, inputFactsOptions, namedInputs } from "../queries/hooks";
+import { inputFactsRequest } from "../settings/inputs";
+import { draftInputFiles, useDraftStore } from "../store/draft";
+import { useRunStore } from "../store/runs";
+import { useWorkers } from "../workers/context";
+import { checkRequest } from "./draftCheck";
 
 export function useStartRun(command: WebCommand) {
-  const { client } = useApiContext();
+  const workers = useWorkers();
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const toasts = useToastManager();
 
   return useCallback(
     async (config: SparseConfig) => {
-      const { draft, clearRuns, load } = useDraftStore.getState();
-
       try {
-        const kept = await forgetLostRuns(client, draft);
+        const inputs = draftInputFiles(useDraftStore.getState().files);
+        const factsRequest = inputFactsRequest(command, config);
+        const facts =
+          factsRequest === null
+            ? undefined
+            : await queryClient.fetchQuery(inputFactsOptions(workers.query, factsRequest, inputs));
+        const check = await queryClient.fetchQuery(
+          configCheckOptions(workers.query, checkRequest(command, config, facts)),
+        );
+        const blocked = blockedReason(check);
 
-        if (kept.dropped.length > 0) {
-          load(kept.draft);
-          toasts.add(lostFilesMessage(kept.dropped));
+        if (blocked !== undefined) {
+          toasts.add({ title: "The run cannot be started", description: blocked });
 
           return;
         }
 
-        const uploadRunId = kept.draft.upload_run_id;
-        const upload = pendingUpload(uploadRunId === undefined ? undefined : kept.runs.get(uploadRunId));
+        if (check.status !== "valid") {
+          return;
+        }
 
-        const { data: record } =
-          upload === undefined
-            ? await runsCreate({ client, body: { command, config, defer_start: false }, throwOnError: true })
-            : await runsStart({ client, path: { id: upload.id }, body: { command, config }, throwOnError: true });
+        const { start, appendEvent, succeed, fail } = useRunStore.getState();
+        const id = start(
+          {
+            command: check.command,
+            config: check.config,
+            code: check.code,
+            changedSettings: changedSpecs(commandSettings(command).settings, config).map((spec) => spec.key),
+            inputs,
+          },
+          (runId) =>
+            workers.runs.launch(
+              { command: check.command, config: check.config, inputs: namedInputs(inputs) },
+              {
+                event: (event) => {
+                  appendEvent(runId, event);
+                },
+                succeed: (outputs) => {
+                  succeed(runId, outputs);
+                },
+                fail: (failure) => {
+                  fail(runId, failure);
+                },
+              },
+            ),
+        );
 
-        clearRuns();
-        await navigate({ to: "/runs/$id/results", params: { id: record.id } });
+        await navigate({ to: "/runs/$id/results", params: { id } });
       } catch (error: unknown) {
-        toasts.add({
-          title: "The run cannot be started",
-          description: errorMessage(error),
-        });
+        toasts.add({ title: "The run cannot be started", description: errorMessage(error) });
       }
     },
-    [client, command, navigate, toasts],
+    [command, navigate, queryClient, toasts, workers],
   );
+}
+
+function blockedReason(check: CheckConfigResponse): string | undefined {
+  if (check.status === "invalid") {
+    return check.messages.join("; ");
+  }
+
+  const blocking = check.checks.filter((item) => item.level === "block");
+
+  return blocking.length === 0 ? undefined : blocking.map((item) => item.text).join("; ");
 }

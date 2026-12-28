@@ -1,11 +1,4 @@
-import type {
-  ActiveChoice,
-  WebCommand,
-  RunCheck,
-  SettingSpec,
-  SparseConfig,
-  UiSettingsView,
-} from "@neherlab/app-contracts";
+import type { ActiveChoice, WebCommand, RunCheck, SettingSpec, SparseConfig } from "@neherlab/app-contracts";
 import { commandSettings } from "@neherlab/app-ui/settings/catalog";
 import { isChanged } from "@neherlab/app-ui/settings/config";
 import { groupedSpecs } from "@neherlab/app-ui/settings/groups";
@@ -21,6 +14,7 @@ import ChevronRight from "~icons/lucide/chevron-right";
 import Search from "~icons/lucide/search";
 
 import { OptionToggle } from "../components/OptionToggle";
+import type { DraftView } from "../preferences/schema";
 import { matchingSpecs } from "../settings/search";
 import { useDraftStore } from "../store/draft";
 import { MainSettings } from "./MainSettings";
@@ -53,7 +47,7 @@ export function SettingsPanel({
     [total],
   );
 
-  const onView = useCallback((next: UiSettingsView) => update({ view: next }), [update]);
+  const onView = useCallback((next: DraftView) => update({ view: next }), [update]);
 
   const onSearch = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => update({ search: event.target.value }),
