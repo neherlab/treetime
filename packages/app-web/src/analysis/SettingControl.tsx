@@ -228,7 +228,7 @@ function OutputPathControl({ spec, label, className }: ControlProps) {
       aria-label={label}
       aria-invalid={invalid}
       value={value === undefined ? "" : scalarText(value)}
-      placeholder="Set by the app, shown in the command"
+      placeholder="Set by the app"
       onChange={onChange}
       onBlur={onBlur}
       className={cn(CONTROL_HEIGHT, className)}
