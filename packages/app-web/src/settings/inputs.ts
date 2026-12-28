@@ -17,27 +17,14 @@ import { ANNOTATION_SLOT, annotationPaths, itemPaths } from "./alignmentItems";
 
 const zPath = z.string().min(1);
 
-const INPUT_READING_SETTINGS: readonly string[] = [
-  "newick_dialect",
-  "alphabet",
-  "metadata_id_columns",
-  "metadata_delimiters",
-  "date_column",
-  "date_format",
-];
-
 export function inputSettingKeys(command: WebCommand): string[] {
   return commandSettings(command).settings.flatMap((spec) => (spec.role === "input" ? [spec.key] : []));
 }
 
 export function inputFactsRequest(command: WebCommand, config: SparseConfig): CheckInputsRequest | null {
-  const { inputs, settings } = commandSettings(command);
+  const { inputs, input_check_settings } = commandSettings(command);
   const given = inputs.some((slot) => slotPaths(config, slot.kind).length > 0);
-
-  const read = new Set([
-    ...settings.flatMap((spec) => (spec.role === "input" ? [spec.key] : [])),
-    ...INPUT_READING_SETTINGS,
-  ]);
+  const read = new Set(input_check_settings);
 
   return given
     ? { command, config: Object.fromEntries(Object.entries(config).filter(([key]) => read.has(key))) }

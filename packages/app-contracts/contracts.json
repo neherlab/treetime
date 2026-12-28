@@ -2384,6 +2384,13 @@
               "$ref": "#/components/schemas/AlignmentItemKey"
             },
             "description": "Keys that an item of the alignment setting may set."
+          },
+          "input_check_settings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Keys of the settings that the input check reads, in the order of `settings`; the check ignores every other\nsetting."
           }
         },
         "required": [
@@ -2396,7 +2403,8 @@
           "main_settings",
           "choices",
           "settings",
-          "alignment_item_keys"
+          "alignment_item_keys",
+          "input_check_settings"
         ],
         "description": "Settings of one command."
       },

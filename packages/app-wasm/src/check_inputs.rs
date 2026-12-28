@@ -27,7 +27,8 @@ use treetime_io::tree::tree_read_file;
 use treetime_schema::skip_serializing_optionals;
 use treetime_utils::datetime::options::DateParserOptions;
 use treetime_utils::datetime::parse_date::parse_date;
-use treetime_utils::io::json::from_json_value;
+use treetime_utils::io::json::{from_json_value, to_json_value};
+use treetime_utils::make_error;
 
 const ROUND_DAYS: [u32; 2] = [1, 15];
 
@@ -257,7 +258,7 @@ pub struct CheckInputsRequest {
   pub config: SparseConfig,
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[deser(default)]
 struct InputSettings {
   tree: Option<PathBuf>,
@@ -270,6 +271,13 @@ struct InputSettings {
   metadata_delimiters: Vec<char>,
   date_column: Option<String>,
   date_format: Option<String>,
+}
+
+pub fn input_check_keys() -> Result<Vec<String>, Report> {
+  match to_json_value(&InputSettings::default())? {
+    Value::Object(settings) => Ok(settings.into_iter().map(|(key, _)| key).collect()),
+    other => make_error!("the input settings serialize to {other} in place of an object"),
+  }
 }
 
 impl InputSettings {
@@ -289,7 +297,7 @@ impl InputSettings {
   }
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[deser(untagged)]
 enum InputItem {
   Path(PathBuf),
@@ -318,7 +326,7 @@ impl InputItem {
   }
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 struct InputItemFiles {
   path: PathBuf,
   name: Option<String>,

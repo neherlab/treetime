@@ -5343,6 +5343,17 @@
         "annotation",
         "reading_frame",
         "partitions"
+      ],
+      "input_check_settings": [
+        "alignment",
+        "tree",
+        "newick_dialect",
+        "metadata",
+        "metadata_id_columns",
+        "metadata_delimiters",
+        "date_column",
+        "date_format",
+        "alphabet"
       ]
     },
     {
@@ -6412,6 +6423,15 @@
       "alignment_item_keys": [
         "path",
         "name"
+      ],
+      "input_check_settings": [
+        "tree",
+        "newick_dialect",
+        "metadata",
+        "metadata_id_columns",
+        "metadata_delimiters",
+        "date_column",
+        "date_format"
       ]
     },
     {
@@ -10900,6 +10920,12 @@
         "annotation",
         "reading_frame",
         "partitions"
+      ],
+      "input_check_settings": [
+        "alignment",
+        "tree",
+        "newick_dialect",
+        "alphabet"
       ]
     },
     {
@@ -15480,6 +15506,12 @@
         "annotation",
         "reading_frame",
         "partitions"
+      ],
+      "input_check_settings": [
+        "alignment",
+        "tree",
+        "newick_dialect",
+        "alphabet"
       ]
     },
     {
@@ -16275,6 +16307,12 @@
       "alignment_item_keys": [
         "path",
         "name"
+      ],
+      "input_check_settings": [
+        "alignment",
+        "tree",
+        "newick_dialect",
+        "alphabet"
       ]
     },
     {
@@ -19707,6 +19745,10 @@
       "alignment_item_keys": [
         "path",
         "name"
+      ],
+      "input_check_settings": [
+        "alignment",
+        "alphabet"
       ]
     }
   ]

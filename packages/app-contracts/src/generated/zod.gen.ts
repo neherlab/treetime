@@ -3886,7 +3886,8 @@ export const zCommandSettings = z.object({
   main_settings: z.array(z.string()),
   choices: z.array(zSettingChoice),
   settings: z.array(z.lazy((): any => zSettingSpec)),
-  alignment_item_keys: z.array(zAlignmentItemKey)
+  alignment_item_keys: z.array(zAlignmentItemKey),
+  input_check_settings: z.array(z.string())
 });
 
 /**

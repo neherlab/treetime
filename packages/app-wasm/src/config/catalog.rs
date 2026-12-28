@@ -1,4 +1,4 @@
-use crate::check_inputs::InputSlot;
+use crate::check_inputs::{InputSlot, input_check_keys};
 use crate::config::choices::{SettingChoice, setting_choices};
 use crate::config::labels::setting_label;
 use crate::web_command::WebCommand;
@@ -83,6 +83,12 @@ pub fn command_settings(command: WebCommand) -> Result<CommandSettings, Report> 
     })
     .collect();
   let settings = settings.into_iter().map(|(_, _, spec)| spec).collect_vec();
+  let read = input_check_keys()?;
+  let input_check_settings = settings
+    .iter()
+    .filter(|spec| read.contains(&spec.key))
+    .map(|spec| spec.key.clone())
+    .collect();
   Ok(CommandSettings {
     command,
     title: command.title().to_owned(),
@@ -94,6 +100,7 @@ pub fn command_settings(command: WebCommand) -> Result<CommandSettings, Report> 
     choices: setting_choices(command, &settings)?,
     settings,
     alignment_item_keys: item_keys(command),
+    input_check_settings,
   })
 }
 
@@ -127,6 +134,9 @@ pub struct CommandSettings {
   pub settings: Vec<SettingSpec>,
   /// Keys that an item of the alignment setting may set.
   pub alignment_item_keys: Vec<AlignmentItemKey>,
+  /// Keys of the settings that the input check reads, in the order of `settings`; the check ignores every other
+  /// setting.
+  pub input_check_settings: Vec<String>,
 }
 
 fn item_keys(command: WebCommand) -> Vec<AlignmentItemKey> {
