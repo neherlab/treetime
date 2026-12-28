@@ -10,7 +10,7 @@ export const noContractParseRule = defineRule({
     type: "problem",
     docs: {
       description:
-        "Disallow parsing with a generated schema outside the trust boundaries; the generated client already validates every response.",
+        "Disallow parsing with a generated schema outside the trust boundaries; data that the same build produces already has its generated type.",
     },
     messages: {
       contractParse:

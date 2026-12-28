@@ -90,7 +90,7 @@ export const noContractEnumCopyRule = defineRule({
   },
 });
 
-export function openApiEnums(document: string): string[][] {
+export function contractEnums(document: string): string[][] {
   const found: string[][] = [];
 
   JSON.parse(document, (_key, value: unknown) => {

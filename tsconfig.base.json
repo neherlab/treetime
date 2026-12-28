@@ -21,6 +21,7 @@
 
     "noImplicitOverride": true,
     "erasableSyntaxOnly": true,
-    "resolveJsonModule": true
+    "resolveJsonModule": true,
+    "allowArbitraryExtensions": true
   }
 }

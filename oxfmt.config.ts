@@ -9,7 +9,7 @@ export default defineConfig({
     "data",
     "dev/lints/oxlint-anti-slop",
     "kb",
-    "packages/app-contracts/openapi.json",
+    "packages/app-contracts/contracts.json",
     "packages/app-contracts/setting-catalog.json",
     "packages/app-contracts/src/generated",
     "packages/app-ui/src/i18n/generated",

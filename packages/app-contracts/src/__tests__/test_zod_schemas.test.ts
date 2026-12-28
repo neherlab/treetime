@@ -1,24 +1,21 @@
 import { z } from "zod";
 
+import catalogJson from "../../setting-catalog.json";
 import {
   zAncestralConfig,
-  zAppEvent,
   zCheckConfigResponse,
   zClockConfig,
   zCoalescentPrior,
   zCommandResults,
-  zCreateRunRequest,
   zErrorResponse,
-  zExamplesDownload,
+  zJobEvent,
   zLogEvent,
   zLogLevel,
   zOptimizeConfig,
   zPruneConfig,
-  zRunConfigResponse,
-  zRunEvent,
-  zRunRecord,
+  zRunRequest,
+  zSettingCatalog,
   zSettingDifference,
-  zTerminalEvent,
   zTimetreeConfig,
   zVersionInfo,
 } from "../generated/zod.gen";
@@ -112,66 +109,31 @@ describe("zod_schemas command configs", () => {
   });
 });
 
-describe("zod_schemas terminal events", () => {
-  test("an ok terminal event carries the outcome", () => {
-    const event = {
-      status: "ok",
-      job_id: "j",
-      result: { command: "clock", output_files: [{ path: "out/clock.nwk", kind: "nwk" }] },
-    };
-
-    expect(zTerminalEvent.safeParse(event).success).toBe(true);
-  });
-
-  test("an error terminal event needs the cause chain", () => {
-    expect(zTerminalEvent.safeParse({ status: "error", job_id: "j", message: "failed" }).success).toBe(false);
-  });
-
-  test("a terminal event rejects an unknown status", () => {
-    expect(zTerminalEvent.safeParse({ status: "done", job_id: "j" }).success).toBe(false);
-  });
-});
-
 describe("zod_schemas tagged unions", () => {
   test.each([
-    { name: "AppEvent", schema: zAppEvent, tag: "kind" },
     { name: "CheckConfigResponse", schema: zCheckConfigResponse, tag: "status" },
     { name: "CoalescentPrior", schema: zCoalescentPrior, tag: "kind" },
     { name: "CommandResults", schema: zCommandResults, tag: "command" },
-    { name: "ExamplesDownload", schema: zExamplesDownload, tag: "state" },
-    { name: "RunConfigResponse", schema: zRunConfigResponse, tag: "status" },
-    { name: "RunEvent", schema: zRunEvent, tag: "type" },
-    { name: "RunRecord", schema: zRunRecord, tag: "command" },
+    { name: "JobEvent", schema: zJobEvent, tag: "type" },
     { name: "SettingDifference", schema: zSettingDifference, tag: "kind" },
-    { name: "TerminalEvent", schema: zTerminalEvent, tag: "status" },
   ])("$name is a discriminated union on `$tag`", ({ schema, tag }) => {
     expect(schema).toBeInstanceOf(z.ZodDiscriminatedUnion);
     expect(schema.def.discriminator).toBe(tag);
   });
 
   test("an unknown tag is reported at the tag with the known values", () => {
-    expect(zTerminalEvent.safeParse({ status: "done", job_id: "j" }).error?.issues).toMatchObject([
-      { code: "invalid_union", path: ["status"], options: ["ok", "error", "cancelled", "interrupted"] },
+    expect(zJobEvent.safeParse({ type: "done", data: {} }).error?.issues).toMatchObject([
+      { code: "invalid_union", path: ["type"], options: ["progress", "log", "iteration", "warning"] },
     ]);
   });
 
-  test("a run event is checked against the variant its type names", () => {
-    const event = { seq: 0, time: "t", type: "terminal", data: { level: "info", message: "x" } };
-
-    expect(zRunEvent.safeParse(event).error?.issues).toMatchObject([{ path: ["data", "status"] }]);
-  });
-
-  test("a run event variant carries the sequence number and time of the event", () => {
-    expect(zRunEvent.safeParse({ type: "log", data: { level: "info", message: "x" } }).success).toBe(false);
-    expect(zRunEvent.safeParse({ seq: 0, time: "t", type: "log", data: { level: "info", message: "x" } }).success).toBe(
-      true,
-    );
+  test("a job event is checked against the variant its type names", () => {
+    expect(zJobEvent.safeParse({ type: "warning", data: { level: "info", message: "x" } }).success).toBe(false);
+    expect(zJobEvent.safeParse({ type: "log", data: { level: "info", message: "x" } }).success).toBe(true);
   });
 
   test("an iteration event reads non-finite values", () => {
     const event = {
-      seq: 7,
-      time: "2026-09-25T10:00:00Z",
       type: "iteration",
       data: {
         iteration: 2,
@@ -187,7 +149,7 @@ describe("zod_schemas tagged unions", () => {
       },
     };
 
-    expect(zRunEvent.parse(event)).toStrictEqual(event);
+    expect(zJobEvent.parse(event)).toStrictEqual(event);
   });
 
   test("a variant needs the fields of its tag", () => {
@@ -198,20 +160,24 @@ describe("zod_schemas tagged unions", () => {
   });
 
   test("an unknown field in a closed request object is rejected", () => {
-    expect(zCreateRunRequest.safeParse({ command: "clock", config: {} }).success).toBe(true);
-    expect(zCreateRunRequest.safeParse({ command: "clock", config: {}, extra: 1 }).error?.issues).toMatchObject([
+    expect(zRunRequest.safeParse({ command: "clock", config: {}, jobs: 1 }).success).toBe(true);
+    expect(zRunRequest.safeParse({ command: "clock", config: {}, jobs: 1, extra: 1 }).error?.issues).toMatchObject([
       { code: "unrecognized_keys", keys: ["extra"] },
     ]);
+  });
+
+  test("a run needs at least one thread", () => {
+    expect(zRunRequest.safeParse({ command: "clock", config: {}, jobs: 0 }).success).toBe(false);
   });
 });
 
 describe("zod_schemas error and enum shapes", () => {
   test("error response accepts a well-formed error", () => {
-    expect(zErrorResponse.safeParse({ code: "invalid_request", message: "bad input", causes: [] }).success).toBe(true);
+    expect(zErrorResponse.safeParse({ code: "invalid-input", message: "bad input", causes: [] }).success).toBe(true);
   });
 
   test("error response rejects a missing message", () => {
-    expect(zErrorResponse.safeParse({ code: "invalid_request", causes: [] }).success).toBe(false);
+    expect(zErrorResponse.safeParse({ code: "invalid-input", causes: [] }).success).toBe(false);
   });
 
   test("error response rejects a code the back end does not send", () => {
@@ -232,5 +198,11 @@ describe("zod_schemas error and enum shapes", () => {
 
   test("version info rejects a non-string version", () => {
     expect(zVersionInfo.safeParse({ version: 1 }).success).toBe(false);
+  });
+});
+
+describe("zod_schemas setting catalog", () => {
+  test("the generated setting catalog matches its schema", () => {
+    expect(zSettingCatalog.safeParse(catalogJson).error).toBeUndefined();
   });
 });

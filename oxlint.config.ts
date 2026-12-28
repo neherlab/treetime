@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { projectConfig } from "./dev/lints/oxlint/config.ts";
-import { openApiEnums } from "./dev/lints/oxlint/rules/no-contract-enum-copy.ts";
+import { contractEnums } from "./dev/lints/oxlint/rules/no-contract-enum-copy.ts";
 
 const WEB_SCOPES = [
   "packages/app-docs/src/**",
@@ -104,7 +104,6 @@ export default projectConfig({
       files: [
         "packages/app-web/src/backend/protocol.ts",
         "packages/app-web/src/job/protocol.ts",
-        "packages/app-web/src/port.ts",
         "packages/app-web/src/runs/RootToTipPlot.tsx",
         "packages/app-web/src/settings/inputs.ts",
       ],
@@ -122,7 +121,7 @@ export default projectConfig({
 
   contracts: {
     package: "@neherlab/app-contracts",
-    enums: openApiEnums(readFileSync(join(import.meta.dirname, "packages/app-contracts/openapi.json"), "utf8")),
+    enums: contractEnums(readFileSync(join(import.meta.dirname, "packages/app-contracts/contracts.json"), "utf8")),
     files: ["packages/app-ui/src/**", "packages/app-web/src/**"],
   },
 
