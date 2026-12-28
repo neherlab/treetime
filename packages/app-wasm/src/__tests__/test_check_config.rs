@@ -64,8 +64,7 @@ pub(crate) mod tests {
   #[case::timetree_defaults( WebCommand::Timetree,  json!(null),         json!(["nwk", "nexus", "auspice", "divergence-nwk", "divergence-nexus", "node-data", "model", "sequences", "clock-model", "dates", "tracelog", "rtt"]))]
   #[case::timetree_chosen(   WebCommand::Timetree,  json!(["nwk"]),      json!(["nwk", "auspice", "tracelog", "rtt", "model"]))]
   #[case::timetree_has_one(  WebCommand::Timetree,  json!(["tracelog"]), json!(["tracelog", "auspice", "rtt", "model"]))]
-  #[case::clock_defaults(    WebCommand::Clock,     json!(null),         json!(["nwk", "nexus", "clock-model", "rtt", "rtt-chart", "auspice"]))]
-  #[case::clock_all(         WebCommand::Clock,     json!(["all"]),      json!(["all"]))]
+  #[case::clock_defaults(    WebCommand::Clock,     json!(null),         json!(["nwk", "nexus", "clock-model", "rtt", "auspice"]))]
   #[case::ancestral_defaults(WebCommand::Ancestral, json!(null),         json!(["nwk", "nexus", "node-data", "model", "sequences", "auspice"]))]
   #[case::optimize_defaults( WebCommand::Optimize,  json!(null),         json!(["nwk", "nexus", "node-data", "model", "auspice"]))]
   #[case::prune_defaults(    WebCommand::Prune,     json!(null),         json!(["nwk", "nexus", "auspice"]))]
@@ -153,22 +152,24 @@ pub(crate) mod tests {
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::absolute(      "output_tree_nwk: /etc/tree.nwk",     Some("/output_tree_nwk"))]
-  #[case::parent(        "output_tree_nwk: ../tree.nwk",       Some("/output_tree_nwk"))]
-  #[case::parent_inside( "output_tree_nwk: a/../../tree.nwk",  Some("/output_tree_nwk"))]
-  #[case::standard_out(  "output_tree_nwk: '-'",               Some("/output_tree_nwk"))]
-  #[case::folder(        "output_all: /tmp/out",               Some("/output_all"))]
-  #[case::input_folder(  "output_all: ./inputs/out",           Some("/output_all"))]
-  #[case::input_prefix(  "output_all: inputs-copy",            None)]
-  #[case::inside(        "output_tree_nwk: a/../tree.nwk",     None)]
-  #[case::relative(      "output_all: results",                None)]
+  #[case::absolute(      WebCommand::Prune, "output_tree_nwk: /etc/tree.nwk",                 Some("/output_tree_nwk"))]
+  #[case::parent(        WebCommand::Prune, "output_tree_nwk: ../tree.nwk",                   Some("/output_tree_nwk"))]
+  #[case::parent_inside( WebCommand::Prune, "output_tree_nwk: a/../../tree.nwk",              Some("/output_tree_nwk"))]
+  #[case::standard_out(  WebCommand::Prune, "output_tree_nwk: '-'",                           Some("/output_tree_nwk"))]
+  #[case::folder(        WebCommand::Prune, "output_all: /tmp/out",                           Some("/output_all"))]
+  #[case::input_folder(  WebCommand::Prune, "output_all: ./inputs/out",                       Some("/output_all"))]
+  #[case::input_prefix(  WebCommand::Prune, "output_all: inputs-copy",                        None)]
+  #[case::inside(        WebCommand::Prune, "output_tree_nwk: a/../tree.nwk",                 None)]
+  #[case::relative(      WebCommand::Prune, "output_all: results",                            None)]
+  #[case::chart(         WebCommand::Clock, "metadata: m.tsv\noutput_selection: [rtt-chart]", Some("/output_selection"))]
   #[trace]
-  fn test_check_config_rejects_output_paths_outside_the_working_folder_or_in_its_inputs(
+  fn test_check_config_rejects_outputs_that_the_web_run_cannot_keep(
+    #[case] command: WebCommand,
     #[case] output: &str,
     #[case] rejected_at: Option<&str>,
   ) {
     let response = check_config(&CheckConfigRequest {
-      command: WebCommand::Prune,
+      command,
       text: format!("tree: t.nwk\n{output}\n"),
       inputs: SparseConfig::default(),
       input_facts: None,
@@ -177,7 +178,7 @@ pub(crate) mod tests {
       CheckConfigResponse::Valid { .. } => None,
       CheckConfigResponse::Invalid { problems, .. } => problems
         .into_iter()
-        .find(|problem| problem.code == "config::output-path")
+        .find(|problem| problem.code.starts_with("config::output-"))
         .and_then(|problem| problem.pointer),
     };
     assert_eq!(rejected_at.map(str::to_owned), rejected);

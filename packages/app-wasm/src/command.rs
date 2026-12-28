@@ -18,6 +18,7 @@ use app_commands::config::schema::command_schema;
 use app_commands::config::source::{ConfigSource, RawDiagnostic, render_and_bail};
 use app_output::command_outputs::CommandKind;
 use app_output::output_conditions::OutputSettings;
+use app_output::output_format::FileFormat;
 use app_output::output_plan::{OutputSelection, PathPlaceholder, ResolvedOutputs};
 use deser::{Deserialize, Serialize};
 use eyre::{Report, WrapErr};
@@ -34,6 +35,8 @@ use treetime::progress::{LogSink, StageSink};
 use treetime_schema::skip_serializing_optionals;
 
 pub const RUN_OUTPUT_DIR: &str = "out";
+
+const OUTPUT_SELECTION_SETTING: &str = "output_selection";
 
 const STANDARD_OUTPUT: &str = "-";
 
@@ -145,6 +148,11 @@ fn prepare<R: WebConfig>(command: WebCommand, source: &ConfigSource, text: &str)
   render_and_bail(
     source,
     "invalid configuration",
+    undrawn_output_diagnostics(&raw, &config),
+  )?;
+  render_and_bail(
+    source,
+    "invalid configuration",
     cli_rule_diagnostics(AppCommand::from(command), &config)?,
   )?;
   Ok(PreparedCommand {
@@ -161,14 +169,12 @@ macro_rules! impl_web_config {
   ($raw:ty, $kind:ident) => {
     impl WebConfig for $raw {
       fn add_outputs(&mut self, required: &[OutputSelection]) {
-        if missing_outputs(self, required).is_empty() {
-          return;
-        }
-        if self.output.output_all.is_none() {
+        if self.output.output_all.is_none() && !missing_outputs(self, required).is_empty() {
           self.output.output_all = Some(PathBuf::from(RUN_OUTPUT_DIR));
         }
         let missing = missing_outputs(self, required);
-        if missing.is_empty() {
+        let implicit = self.output.output_all.is_some() && self.output_selection.output_selection.is_empty();
+        if missing.is_empty() && !implicit {
           return;
         }
         self.output_selection.output_selection = with_outputs(
@@ -217,7 +223,10 @@ fn with_outputs<S: Copy + PartialEq + Into<OutputSelection> + IntoEnumIterator>(
   let chosen = if chosen.is_empty() {
     let defaults = command.default_outputs(settings);
     S::iter()
-      .filter(|selection| defaults.contains(&(*selection).into()))
+      .filter(|selection| {
+        let selection = (*selection).into();
+        defaults.contains(&selection) && module_draws(selection)
+      })
       .collect_vec()
   } else {
     chosen.to_vec()
@@ -228,6 +237,35 @@ fn with_outputs<S: Copy + PartialEq + Into<OutputSelection> + IntoEnumIterator>(
     .filter(|selection| !chosen.contains(selection))
     .collect_vec();
   [chosen, added].concat()
+}
+
+fn undrawn_output_diagnostics<R: RawConfig>(raw: &R, config: &Map<String, Value>) -> Vec<RawDiagnostic> {
+  planned_outputs(raw)
+    .into_iter()
+    .filter(|selection| !module_draws(*selection))
+    .map(|selection| {
+      let file_setting = selection.setting_key();
+      let setting = if config.contains_key(&file_setting) {
+        file_setting
+      } else {
+        OUTPUT_SELECTION_SETTING.to_owned()
+      };
+      RawDiagnostic::builder(
+        "config::output-undrawn",
+        format!(
+          "the web app draws no charts, so it cannot write the output of {}",
+          selection.flag_name()
+        ),
+      )
+      .at(format!("/{setting}"))
+      .help("leave this output out of the run; `treetime` on the command line draws it")
+      .build()
+    })
+    .collect()
+}
+
+fn module_draws(selection: OutputSelection) -> bool {
+  selection.file_format() != FileFormat::Chart
 }
 
 fn output_path_diagnostics(schema: &Value, config: &Map<String, Value>) -> Result<Vec<RawDiagnostic>, Report> {
