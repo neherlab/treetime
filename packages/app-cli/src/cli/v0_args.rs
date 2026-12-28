@@ -108,7 +108,7 @@ pub(crate) const V0_SPELLINGS: &[Entry] = &[
     on(Values::Integers(4..=u32::MAX), Then::Replace(&["--verbosity", "debug"])),
   ] },
   Entry { flag: "--time-marginal",        arity: Arity::One,       commands: &[TIMETREE],       rules: &[
-    on(Values::OneOf(&["false", "never"]), Then::Drop("TreeTime 1 writes no date intervals by default")),
+    on(Values::OneOf(&["false", "never"]), Then::StopWith("TreeTime 1 has no joint dating", "leave out --time-marginal to get marginal dates")),
     on(Values::Single,                     Then::Stop("use --confidence")),
   ] },
   Entry { flag: "--branch-length-mode",   arity: Arity::One,       commands: &[TIMETREE],       rules: &[

@@ -13,7 +13,7 @@ v1 infers node times only by marginal inference: sum-product message passing ove
 ## v1 behavior
 
 - `run_timetree` runs the backward and forward sum-product passes in every round ([packages/treetime/src/timetree/inference/forward_pass.rs](../../packages/treetime/src/timetree/inference/forward_pass.rs), [packages/treetime/src/timetree/inference/backward_pass.rs](../../packages/treetime/src/timetree/inference/backward_pass.rs)), with or without `--confidence`
-- The final marginal round runs with and without `--confidence`. The flag requests date intervals. The [v0 argument handler](../../packages/app-cli/src/cli/v0_args.rs) drops `--time-marginal false` and `never` and directs other values to `--confidence`
+- The final marginal round runs with and without `--confidence`. The flag requests date intervals. The [v0 argument handler](../../packages/app-cli/src/cli/v0_args.rs) stops on `--time-marginal false` and `never`, because they request joint dating, which TreeTime 1 does not have, and tells the user to leave out `--time-marginal` to get marginal dates; it directs other values to `--confidence`
 
 ## Rationale
 
