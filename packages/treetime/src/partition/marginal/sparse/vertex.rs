@@ -1,0 +1,188 @@
+use crate::partition::marginal::sparse::backward::own_state;
+use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
+use crate::partition::marginal::sparse::message::{GroupSpec, combine_messages, group_specs};
+use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
+use crate::partition::marginal::sparse::path_states::PathStates;
+use crate::partition::storage::sparse::{RangedTables, SparseNodeObs, SparseSeqDistribution};
+use eyre::Report;
+use itertools::Itertools;
+use ndarray::Array1;
+use treetime_graph::edge::GraphEdgeKey;
+use treetime_graph::node::GraphNodeKey;
+use treetime_utils::interval::range::range_contains;
+use treetime_utils::interval::range_difference::range_difference;
+use treetime_utils::interval::range_union::range_union;
+
+/// A vertex at which messages are multiplied, with the ranges where its subtree has no data.
+#[derive(Clone, Copy)]
+pub(crate) struct Vertex<'a> {
+  pub(crate) partition: &'a PartitionMarginalSparse,
+  pub(crate) states: &'a PathStates<'a>,
+  pub(crate) key: GraphNodeKey,
+  pub(crate) obs: &'a SparseNodeObs,
+  pub(crate) no_data: &'a [(usize, usize)],
+}
+
+/// A message arriving at a vertex, and where its rows are indexed.
+pub(crate) struct VertexFactor<'a> {
+  pub(crate) message: &'a SparseSeqDistribution,
+  pub(crate) side: FactorSide<'a>,
+}
+
+#[derive(Clone, Copy)]
+#[expect(variant_size_differences, reason = "a few factors per product, passed by reference")]
+pub(crate) enum FactorSide<'a> {
+  /// The message from a child, propagated to the vertex, with rows indexed by the states of the child.
+  Child {
+    child: GraphNodeKey,
+    edge: GraphEdgeKey,
+    no_data: &'a [(usize, usize)],
+  },
+  /// The message from the parent, propagated to the vertex, with rows indexed by the states of the parent.
+  Parent { edge: GraphEdgeKey },
+  /// A product of messages at the vertex, with rows indexed by the states of the vertex.
+  Vertex,
+}
+
+/// The layout that a product must respect besides its factors: the tables of the message on the other side of the
+/// edge it is sent along, and the ranges where that side has no data. The layout splits groups of ranges but does not
+/// enter the product, and its groups are kept even if their rows equal the default rows.
+#[derive(Clone, Copy)]
+pub(crate) struct OutputLayout<'a> {
+  pub(crate) tables: &'a RangedTables,
+  pub(crate) no_data: &'a [(usize, usize)],
+}
+
+/// The product of the messages arriving at a vertex, on the sites where its subtree has data.
+///
+/// The backward pass multiplies the messages of all children, the forward pass those of the parent and all children
+/// but one. With a weight, the product includes the prior.
+pub(crate) fn vertex_product(
+  vertex: &Vertex<'_>,
+  factors: &[VertexFactor<'_>],
+  layout: Option<OutputLayout<'_>>,
+  gtr_weight: Option<&Array1<f64>>,
+) -> Result<SparseSeqDistribution, Report> {
+  let Vertex {
+    partition,
+    states,
+    key,
+    obs,
+    no_data,
+  } = *vertex;
+  let alphabet = &partition.alphabet;
+  let messages = factors.iter().map(|factor| factor.message).collect_vec();
+  let n_events: usize = factors
+    .iter()
+    .map(|factor| {
+      let subs = match factor.side {
+        FactorSide::Child { edge, .. } | FactorSide::Parent { edge } => partition.obs_edges[&edge].fitch_subs().len(),
+        FactorSide::Vertex => 0,
+      };
+      2 * subs + factor.message.variable.len()
+    })
+    .sum();
+
+  let gapped = range_difference(&obs.ranges.non_char, no_data);
+  let n_events = n_events + gapped.iter().map(|(start, end)| end - start).sum::<usize>();
+  let mut events = CandidateSiteEvents::with_capacity(factors.len(), n_events);
+  for pos in gapped.iter().flat_map(|&(start, end)| start..end) {
+    events.or_insert(pos, SiteSlot::State, alphabet.gap());
+  }
+  for (index, factor) in factors.iter().enumerate() {
+    match factor.side {
+      FactorSide::Child { edge, .. } => {
+        for mutation in partition.obs_edges[&edge].fitch_subs() {
+          events.insert(mutation.pos(), SiteSlot::State, mutation.reff());
+          events.insert(mutation.pos(), SiteSlot::Reference(index), mutation.qry());
+        }
+        for (pos, profile) in &factor.message.variable {
+          events.or_insert(*pos, SiteSlot::State, states.parent_state(edge, *pos, profile.state));
+        }
+      },
+      FactorSide::Parent { edge } => {
+        for mutation in partition.obs_edges[&edge].fitch_subs() {
+          events.or_insert(mutation.pos(), SiteSlot::State, mutation.qry());
+          events.insert(mutation.pos(), SiteSlot::Reference(index), mutation.reff());
+        }
+        for (pos, profile) in &factor.message.variable {
+          if range_contains(no_data, *pos) {
+            continue;
+          }
+          let state = if range_contains(&obs.ranges.non_char, *pos) {
+            profile.state
+          } else {
+            states.child_state(edge, *pos, profile.state)
+          };
+          events.or_insert(*pos, SiteSlot::State, state);
+          events.or_insert(*pos, SiteSlot::Reference(index), profile.state);
+        }
+      },
+      FactorSide::Vertex => {
+        for (pos, profile) in &factor.message.variable {
+          if !range_contains(no_data, *pos) {
+            events.or_insert(*pos, SiteSlot::State, profile.state);
+          }
+        }
+      },
+    }
+  }
+  let mut sites = events.finish();
+  sites.relabel(|pos, state| own_state(alphabet, obs, pos, state));
+  sites.fill_missing_references(|index, pos, state| match factors[index].side {
+    FactorSide::Child { child, edge, no_data } => {
+      if range_contains(no_data, pos) {
+        if range_contains(&partition.obs_nodes[&child].ranges.gaps, pos) {
+          alphabet.gap()
+        } else {
+          alphabet.unknown()
+        }
+      } else {
+        let child_state = states.child_state(edge, pos, state);
+        if alphabet.is_canonical(child_state) {
+          child_state
+        } else {
+          state
+        }
+      }
+    },
+    FactorSide::Parent { edge } => states.parent_state(edge, pos, state),
+    FactorSide::Vertex => state,
+  });
+
+  let mut layers = messages.iter().map(|message| &message.shared.ranged).collect_vec();
+  let mut missing = factors
+    .iter()
+    .map(|factor| match factor.side {
+      FactorSide::Child { no_data, .. } => range_difference(no_data, &obs.ranges.non_char),
+      FactorSide::Parent { .. } | FactorSide::Vertex => vec![],
+    })
+    .collect_vec();
+  if let Some(layout) = layout {
+    layers.push(layout.tables);
+    missing.push(range_difference(layout.no_data, &obs.ranges.non_char));
+  }
+  let missing = missing.iter().map(Vec::as_slice).collect_vec();
+  let exclude = range_union(&[obs.ranges.non_char.clone(), no_data.to_vec()]);
+  let n_factors = factors.len();
+  let preserve = layout.map(|_| n_factors);
+  // The layout only splits the groups: it is not a factor of the product.
+  let specs = group_specs(&layers, &missing, preserve, &exclude).map(|spec| GroupSpec {
+    factors: spec
+      .factors
+      .into_iter()
+      .filter(|&(index, _)| index < n_factors)
+      .collect(),
+    ..spec
+  });
+  combine_messages(
+    &obs.composition,
+    &messages,
+    &sites,
+    alphabet,
+    gtr_weight,
+    &states.node(key),
+    specs,
+    partition.fold,
+  )
+}

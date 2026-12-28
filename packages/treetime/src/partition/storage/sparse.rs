@@ -6,6 +6,7 @@ use crate::partition::storage::var_pos_map::VarPosMap;
 use crate::seq::composition::Composition;
 use crate::seq::indel::InDel;
 use crate::seq::mutation::Sub;
+use eyre::Report;
 use itertools::Itertools;
 use ndarray::aview1;
 use smallvec::SmallVec;
@@ -13,9 +14,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Index;
 use std::sync::Arc;
 use treetime_primitives::{AsciiChar, AsciiTable, LogLh, Seq, StateSet};
-use treetime_utils::interval::range::range_position;
+use treetime_utils::interval::range::{range_contains, range_position};
 use treetime_utils::interval::range_difference::range_difference;
 use treetime_utils::interval::range_intersection::range_intersection;
+use treetime_utils::make_internal_error;
 
 pub(crate) const INLINE_STATES: usize = 4;
 
@@ -212,6 +214,70 @@ impl MissingRows {
     }
   }
 
+  /// The rows of a message on the ranges, with their counts. Every table of the message must lie within the ranges or
+  /// outside them, and no site of the ranges may fall to the default table.
+  pub(crate) fn within(message: &SparseSeqDistribution, ranges: &[(usize, usize)]) -> Result<Self, Report> {
+    let mut variable = VarPosMap::default();
+    for &(start, end) in ranges {
+      for (pos, profile) in message.variable.profiles_in_range(start, end) {
+        variable.insert(pos, profile.state, profile.dis);
+      }
+    }
+    // Explicit sites inside a table are covered by its ranges.
+    let mut covered = variable
+      .keys()
+      .filter(|&&pos| message.shared.ranged.index_at(pos).is_none())
+      .count();
+    let mut tables = Vec::new();
+    for table in message.shared.ranged.tables() {
+      let Some(&(start, _)) = table.ranges.first() else {
+        continue;
+      };
+      if range_contains(ranges, start) {
+        if !range_difference(&table.ranges, ranges).is_empty() {
+          return make_internal_error!("A table from position {start} crosses the boundary of the restricted ranges");
+        }
+        covered += table.ranges.iter().map(|(start, end)| end - start).sum::<usize>();
+        tables.push(table.clone());
+      }
+    }
+    let total: usize = ranges.iter().map(|(start, end)| end - start).sum();
+    if covered != total {
+      return make_internal_error!(
+        "The restricted ranges hold {total} sites, but its tables and sites cover {covered}"
+      );
+    }
+    Ok(Self {
+      variable,
+      ranged: tables.into_iter().collect(),
+    })
+  }
+
+  /// Sets the count of every shared row by its state.
+  pub(crate) fn map_counts(mut self, count: impl Fn(AsciiChar) -> usize) -> Self {
+    for table in &mut self.ranged.tables {
+      for entry in &mut table.profiles.entries {
+        entry.count = count(entry.state);
+      }
+    }
+    self
+  }
+
+  /// Transforms every row together with the number of sites it stands for: one for an explicit site.
+  pub(crate) fn map_rows(&self, mut transform: impl FnMut(&[f64], usize) -> SiteProfile) -> Self {
+    let mut variable = VarPosMap::with_capacity(self.variable.len());
+    for (&pos, site) in &self.variable {
+      variable.insert(pos, site.state, &transform(site.dis, 1));
+    }
+    let mut ranged = self.ranged.clone();
+    for table in &mut ranged.tables {
+      for entry in &mut table.profiles.entries {
+        entry.dis = transform(&entry.dis, entry.count);
+      }
+    }
+    Self { variable, ranged }
+  }
+
   pub(crate) fn map_dis(&self, transform: impl Fn(&[f64]) -> SiteProfile) -> Self {
     let mut variable = VarPosMap::with_capacity(self.variable.len());
     for (&pos, site) in &self.variable {
@@ -274,7 +340,6 @@ impl SparseEdgeObs {
 #[derive(Clone, Default, Debug)]
 pub struct SparseEdgeBackward {
   pub(crate) msg_to_parent: SparseSeqDistribution,
-  pub(crate) msg_from_child: SparseSeqDistribution,
   /// The same allocation as `no_data` of the child.
   pub(crate) child_no_data: Arc<[(usize, usize)]>,
 }
@@ -374,6 +439,10 @@ impl RangedTables {
       .map(|&(start, end, table)| (start, end, &self.tables[table]))
   }
 
+  pub(crate) fn profiles_mut(&mut self, table: usize) -> &mut SharedProfiles {
+    &mut self.tables[table].profiles
+  }
+
   pub(crate) fn profile_mut(&mut self, table: usize, state: AsciiChar) -> Option<&mut SharedProfile> {
     self.tables[table]
       .profiles
@@ -447,6 +516,14 @@ impl SharedProfiles {
 
   pub(crate) fn iter(&self) -> impl Iterator<Item = &SharedProfile> {
     self.entries.iter()
+  }
+
+  /// Takes one site of a state out of the row: the row of the site, if the row stands for a site.
+  pub(crate) fn take_one(&mut self, state: AsciiChar) -> Option<SiteProfile> {
+    let index = self.entries.partition_point(|entry| entry.state < state);
+    let entry = self.entries.get_mut(index).filter(|entry| entry.state == state)?;
+    entry.count = entry.count.checked_sub(1)?;
+    Some(entry.dis.clone())
   }
 
   pub(crate) fn len(&self) -> usize {

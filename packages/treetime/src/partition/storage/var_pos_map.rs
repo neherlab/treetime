@@ -63,6 +63,25 @@ impl VarPosMap {
     }
   }
 
+  /// Changes the state of every site.
+  pub(crate) fn relabel(&mut self, mut label: impl FnMut(usize, AsciiChar) -> AsciiChar) {
+    for (pos, state, _) in &mut self.entries {
+      *state = label(*pos, *state);
+    }
+  }
+
+  /// Adds the sites of another map. A site of the other map replaces a site at the same position.
+  pub(crate) fn merge(&mut self, other: &Self) {
+    if other.entries.is_empty() {
+      return;
+    }
+    let mut entries = other.entries.clone();
+    entries.append(&mut self.entries);
+    entries.sort_by_key(|(pos, _, _)| *pos);
+    entries.dedup_by_key(|(pos, _, _)| *pos);
+    self.entries = entries;
+  }
+
   pub(crate) fn iter(&self) -> impl Iterator<Item = (&usize, VarPos<'_>)> {
     self.into_iter()
   }

@@ -174,6 +174,7 @@ mod tests {
   mod helpers {
     use crate::partition::marginal::reconstruction::SparseReconstruction;
     use crate::partition::marginal::sparse::edge_profiles::visit_edge_profiles;
+    use crate::partition::marginal::sparse::forward::unobserved_log_lh;
 
     use eyre::Report;
     use ndarray::{Array1, aview1};
@@ -193,7 +194,9 @@ mod tests {
         let backward = &recon.edges.backward[&key];
         let forward = &recon.edges.forward[&key];
         let transition = recon.gtr.expQt(lengths[&key]);
-        let mut total = backward.msg_to_parent.log_lh.value() + forward.msg_to_child.log_lh.value();
+        let unobserved = unobserved_log_lh(&forward.msg_to_child, &backward.child_no_data, recon.gtr.pi());
+        let mut total =
+          backward.msg_to_parent.log_lh.value() + forward.msg_to_child.log_lh.value() + unobserved.value();
         visit_edge_profiles(backward, forward, obs, recon.gtr.pi(), |pair| {
           let probability = aview1(pair.subtree).dot(&transition.dot(&aview1(&pair.outside)));
           total += pair.count.to_f64_exact() * probability.ln();

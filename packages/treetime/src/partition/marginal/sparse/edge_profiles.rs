@@ -32,19 +32,27 @@ pub(crate) fn visit_edge_profiles(
     .chain(obs.fitch_subs().iter().map(Sub::pos))
     .sorted_unstable()
     .dedup();
+  let mut listed = Listed::new();
   let mut covered = 0;
   for pos in positions {
     if range_contains(&backward.child_no_data, pos) {
       continue;
     }
-    let (parent, child) = if let Some(&states) = changes.get(&pos) {
-      states
-    } else {
-      let a = outside.variable.get(pos);
-      let b = subtree.variable.get(pos);
-      let state = a.as_ref().or(b.as_ref()).ok_or_eyre("Missing explicit site")?.state;
-      (state, b.map_or(state, |site| site.state))
-    };
+    // The message towards the child lists every site that the child lists and every change on the edge.
+    let a = outside.variable.get(pos).ok_or_else(|| {
+      make_internal_report!(
+        "Position {pos} has an explicit row in the subtree or a change on the edge, but none outside"
+      )
+    })?;
+    let b = subtree.variable.get(pos);
+    let (parent, child) = changes
+      .get(&pos)
+      .copied()
+      .unwrap_or_else(|| (a.state, b.map_or(a.state, |site| site.state)));
+    // A site listed outside alone is part of a shared row of the subtree, which stands for one site less.
+    if b.is_none() {
+      *listed.entry((subtree.shared.ranged.index_at(pos), child)).or_default() += 1;
+    }
     visit(EdgeProfilePair {
       count: 1,
       outside: with_prior(
@@ -55,8 +63,7 @@ pub(crate) fn visit_edge_profiles(
     });
     covered += 1;
   }
-  let child_state = |pos: usize, state| changes.get(&pos).map_or(state, |&(_, child)| child);
-  visit_shared_pairs(outside, subtree, &backward.child_no_data, pi, child_state, |pair| {
+  visit_shared_pairs(outside, subtree, &backward.child_no_data, pi, &listed, |pair| {
     if pair.count > 0 {
       covered += pair.count;
       visit(pair);
@@ -65,15 +72,20 @@ pub(crate) fn visit_edge_profiles(
   Ok(covered)
 }
 
+/// The number of sites listed outside alone that a shared row of the subtree stands for, by table (none for the
+/// default) and state.
+type Listed = BTreeMap<(Option<usize>, AsciiChar), usize>;
+
 fn visit_shared_pairs<'a>(
   outside: &'a SparseSeqDistribution,
   subtree: &'a SparseSeqDistribution,
   child_no_data: &[(usize, usize)],
   pi: &Array1<f64>,
-  child_state: impl Fn(usize, AsciiChar) -> AsciiChar,
+  listed: &Listed,
   mut visit: impl FnMut(EdgeProfilePair<'a>),
 ) -> Result<(), Report> {
   let mut taken: Vec<BTreeMap<AsciiChar, usize>> = vec![BTreeMap::new(); subtree.shared.ranged.tables().len()];
+  // Every explicitly visited site has an explicit row outside, so the outside counts leave out all of them.
   for group in outside.shared.ranged.tables() {
     let &(start, _) = group
       .ranges
@@ -87,14 +99,7 @@ fn visit_shared_pairs<'a>(
     let subtree_shared = subtree.shared.at(start);
     for shared in group.profiles.iter() {
       if let Some(child) = subtree_shared.get(shared.state) {
-        let listed = listed_by(subtree, outside, &group.ranges, shared.state, |_, label| label);
-        let count = shared.count.checked_sub(listed).ok_or_else(|| {
-          make_internal_report!(
-            "{listed} listed sites exceed the {} sites of state {} in the outside group from position {start}",
-            shared.count,
-            shared.state
-          )
-        })?;
+        let count = shared.count;
         if let Some(subtree_group) = subtree_group {
           *taken[subtree_group].entry(shared.state).or_default() += count;
         }
@@ -113,7 +118,7 @@ fn visit_shared_pairs<'a>(
     let mut remaining = shared.count;
     for (index, group) in subtree.shared.ranged.tables().iter().enumerate() {
       if let Some(child_group) = group.profiles.get(shared.state) {
-        let listed = listed_by(outside, subtree, &group.ranges, shared.state, &child_state);
+        let listed = listed.get(&(Some(index), shared.state)).copied().unwrap_or(0);
         let paired = taken[index].get(&shared.state).copied().unwrap_or(0);
         let count = child_group.count.checked_sub(listed + paired).ok_or_else(|| {
           make_internal_report!(
@@ -142,20 +147,6 @@ fn visit_shared_pairs<'a>(
     });
   }
   Ok(())
-}
-
-fn listed_by(
-  other: &SparseSeqDistribution,
-  own: &SparseSeqDistribution,
-  ranges: &[(usize, usize)],
-  state: AsciiChar,
-  own_state: impl Fn(usize, AsciiChar) -> AsciiChar,
-) -> usize {
-  ranges
-    .iter()
-    .flat_map(|&(start, end)| other.variable.in_range(start, end))
-    .filter(|&(pos, label)| !own.variable.contains_key(pos) && own_state(pos, label) == state)
-    .count()
 }
 
 /// The rows on the two sides of an edge for `count` sites: the outside row includes the prior, the subtree row not.

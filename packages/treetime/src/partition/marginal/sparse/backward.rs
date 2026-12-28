@@ -4,9 +4,10 @@ use crate::gtr::gtr::GTR;
 use crate::hacks::fix_branch_length::fix_branch_length;
 use crate::partition::marginal::shared::update::MarginalBackward;
 use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
-use crate::partition::marginal::sparse::message::{combine_messages, group_specs, propagate_raw};
+use crate::partition::marginal::sparse::message::{combine_messages, propagate_raw};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::PathStates;
+use crate::partition::marginal::sparse::vertex::{FactorSide, Vertex, VertexFactor, vertex_product};
 use crate::partition::storage::sparse::{
   SharedProfiles, SharedTables, SparseEdgeBackward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
   SparseSeqDistribution,
@@ -26,9 +27,7 @@ use treetime_graph::schedule::GraphSchedule;
 use treetime_graph::schedule_scan::{NodeEdgeMaps, PerEdge};
 use treetime_primitives::{AsciiChar, AsciiTable, LogLh};
 use treetime_utils::interval::range::range_contains;
-use treetime_utils::interval::range_difference::range_difference;
 use treetime_utils::interval::range_intersection::range_intersection_iter;
-use treetime_utils::interval::range_union::range_union;
 use treetime_utils::make_internal_report;
 
 pub(crate) fn process_backward_indexed(
@@ -81,8 +80,8 @@ impl SparseBackwardPass<'_> {
     key: GraphNodeKey,
     obs: &SparseNodeObs,
     edge_obs: Option<&SparseEdgeObs>,
-    children: &[SparseBackwardOutput],
-  ) -> Result<(SparseBackwardOutput, SparseBackwardOutput), Report> {
+    children: &[Option<Arc<BackwardMessage>>],
+  ) -> Result<(SparseBackwardOutput, Option<Arc<BackwardMessage>>), Report> {
     self.cancel.check()?;
     let partition = self.partition;
     let gtr = self.gtr;
@@ -98,21 +97,39 @@ impl SparseBackwardPass<'_> {
       let child_edges = child_edges(key, &children)?;
       let child_no_data = child_edges.iter().map(|edge| edge.child_no_data.to_vec()).collect_vec();
       let no_data: Arc<[(usize, usize)]> = range_intersection_iter(child_no_data.iter()).collect();
-      let msg = self.combine_child_messages(key, &children, &child_edges, obs, &no_data)?;
+      let factors = izip!(&children, &child_edges)
+        .map(|(&(child, edge, message), child_edge)| VertexFactor {
+          message: &message.from_child,
+          side: FactorSide::Child {
+            child,
+            edge,
+            no_data: &child_edge.child_no_data,
+          },
+        })
+        .collect_vec();
+      let vertex = Vertex {
+        partition,
+        states: self.states,
+        key,
+        obs,
+        no_data: &no_data,
+      };
+      let is_root = inheritance.parent(self.schedule, key).is_none();
+      let msg = vertex_product(&vertex, &factors, None, is_root.then_some(gtr.pi()))?;
       (msg, no_data)
     };
 
-    let (profile, parent_message) = match (inheritance.parent(self.schedule, key), edge_obs) {
+    let (profile, parent_message, from_child) = match (inheritance.parent(self.schedule, key), edge_obs) {
       (Some((_, _, edge_key)), Some(_)) => {
         let branch_length = fix_branch_length(partition.total_length, self.branch_lengths[&edge_key]);
-        let msg_from_child = propagate_raw(&gtr.expQt(branch_length).t().to_owned(), &msg_to_parent);
+        let from_child = propagate_raw(&gtr.expQt(branch_length).t().to_owned(), &msg_to_parent);
         (
           SparseSeqDistribution::default(),
           smallvec![SparseEdgeBackward {
             msg_to_parent,
-            msg_from_child,
             child_no_data: Arc::clone(&no_data),
           }],
+          from_child,
         )
       },
       (None, None) => {
@@ -121,7 +138,7 @@ impl SparseBackwardPass<'_> {
         } else {
           msg_to_parent
         };
-        (profile, PerEdge::new())
+        (profile, PerEdge::new(), SparseSeqDistribution::default())
       },
       _ => {
         return Err(make_internal_report!(
@@ -138,89 +155,11 @@ impl SparseBackwardPass<'_> {
       },
       parent_message,
     ));
-    Ok((Some(Arc::clone(&output)), Some(output)))
-  }
-
-  fn combine_child_messages(
-    &self,
-    key: GraphNodeKey,
-    children: &[CarriedChild<'_>],
-    child_edges: &[&SparseEdgeBackward],
-    obs: &SparseNodeObs,
-    no_data: &[(usize, usize)],
-  ) -> Result<SparseSeqDistribution, Report> {
-    let sequence = self.states.node(key);
-    let states = self.states;
-    let partition = self.partition;
-    let alphabet = &partition.alphabet;
-    let child_keys = children
-      .iter()
-      .map(|&(child_key, edge_key, _)| (child_key, edge_key))
-      .collect_vec();
-    let child_messages = child_edges.iter().map(|edge| &edge.msg_from_child).collect_vec();
-    let child_missing = child_edges
-      .iter()
-      .map(|edge| range_difference(&edge.child_no_data, &obs.ranges.non_char))
-      .collect_vec();
-    let n_events: usize = izip!(&child_keys, &child_messages)
-      .map(|(&(_, edge_key), message)| 2 * partition.obs_edges[&edge_key].fitch_subs().len() + message.variable.len())
-      .sum();
-
-    let gapped = range_difference(&obs.ranges.non_char, no_data);
-    let n_events = n_events + gapped.iter().map(|(start, end)| end - start).sum::<usize>();
-    let mut events = CandidateSiteEvents::with_capacity(child_keys.len(), n_events);
-    for pos in gapped.iter().flat_map(|&(start, end)| start..end) {
-      events.or_insert(pos, SiteSlot::State, alphabet.gap());
-    }
-    for (ci, (&(_, edge_key), child_message)) in izip!(&child_keys, &child_messages).enumerate() {
-      for mutation in partition.obs_edges[&edge_key].fitch_subs() {
-        events.insert(mutation.pos(), SiteSlot::State, mutation.reff());
-        events.insert(mutation.pos(), SiteSlot::Reference(ci), mutation.qry());
-      }
-      for (pos, profile) in &child_message.variable {
-        events.or_insert(
-          *pos,
-          SiteSlot::State,
-          states.parent_state(edge_key, *pos, profile.state),
-        );
-      }
-    }
-    let mut sites = events.finish();
-    sites.relabel(|pos, state| own_state(alphabet, obs, pos, state));
-    sites.fill_missing_references(|ci, pos, parent_state| {
-      if range_contains(&child_edges[ci].child_no_data, pos) {
-        if range_contains(&partition.obs_nodes[&child_keys[ci].0].ranges.gaps, pos) {
-          alphabet.gap()
-        } else {
-          alphabet.unknown()
-        }
-      } else {
-        let child_state = states.child_state(child_keys[ci].1, pos, parent_state);
-        if alphabet.is_canonical(child_state) {
-          child_state
-        } else {
-          parent_state
-        }
-      }
-    });
-
-    let missing = child_missing.iter().map(Vec::as_slice).collect_vec();
-    let exclude = range_union(&[obs.ranges.non_char.clone(), no_data.to_vec()]);
-    let specs = group_specs(&child_messages, &missing, None, &exclude);
-    combine_messages(
-      &obs.composition,
-      &child_messages,
-      &sites,
-      alphabet,
-      partition
-        .inheritance
-        .parent(self.schedule, key)
-        .is_none()
-        .then_some(self.gtr.pi()),
-      &sequence,
-      specs,
-      partition.fold,
-    )
+    let message = BackwardMessage {
+      output: Arc::clone(&output),
+      from_child,
+    };
+    Ok((Some(output), Some(Arc::new(message))))
   }
 
   fn singleton_root(
@@ -248,22 +187,26 @@ impl SparseBackwardPass<'_> {
 
 type SparseBackwardOutput = Option<Arc<(SparseNodeState, PerEdge<SparseEdgeBackward>)>>;
 
-fn child_edges<'c>(key: GraphNodeKey, children: &[CarriedChild<'c>]) -> Result<Vec<&'c SparseEdgeBackward>, Report> {
+/// What a node passes to its parent: its result and its message propagated along the edge to the parent. The
+/// propagated message is dropped once the parent has used it.
+struct BackwardMessage {
+  output: Arc<(SparseNodeState, PerEdge<SparseEdgeBackward>)>,
+  from_child: SparseSeqDistribution,
+}
+
+fn child_edges<'c>(
+  key: GraphNodeKey,
+  children: &[(GraphNodeKey, GraphEdgeKey, &'c Arc<BackwardMessage>)],
+) -> Result<Vec<&'c SparseEdgeBackward>, Report> {
   children
     .iter()
     .map(|&(child_key, _, child)| {
-      child.1.first().ok_or_else(|| {
+      child.output.1.first().ok_or_else(|| {
         make_internal_report!("Backward child {child_key} of node {key} published no message for its parent edge")
       })
     })
     .collect()
 }
-
-type CarriedChild<'c> = (
-  GraphNodeKey,
-  GraphEdgeKey,
-  &'c Arc<(SparseNodeState, PerEdge<SparseEdgeBackward>)>,
-);
 
 pub(crate) fn own_state(alphabet: &Alphabet, obs: &SparseNodeObs, pos: usize, state: AsciiChar) -> AsciiChar {
   if range_contains(&obs.ranges.non_char, pos) {

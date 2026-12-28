@@ -6,7 +6,8 @@ use crate::partition::marginal::sparse::candidate_sites::CandidateSites;
 use crate::partition::marginal::sparse::partition::FoldTolerance;
 use crate::partition::marginal::sparse::path_states::NodeSeq;
 use crate::partition::storage::sparse::{
-  INLINE_STATES, MissingRows, SharedProfiles, SharedTable, SharedTables, SiteProfile, SparseSeqDistribution,
+  INLINE_STATES, MissingRows, RangedTables, SharedProfiles, SharedTable, SharedTables, SiteProfile,
+  SparseSeqDistribution,
 };
 use crate::partition::storage::var_pos_map::VarPosMap;
 use crate::seq::composition::Composition;
@@ -221,29 +222,28 @@ fn counted_groups<'a>(
   })
 }
 
+/// Groups of ranges on which every layer has the same factor: missing, one of its ranged tables, or its default. The
+/// layers are the tables of the messages of a product, and may include layouts that only split the groups. Groups where
+/// the preserved layer has a table, or is missing, are kept even if their rows equal the default rows.
 pub(crate) fn group_specs<'a>(
-  messages: &'a [&'a SparseSeqDistribution],
+  layers: &'a [&'a RangedTables],
   missing: &'a [&'a [(usize, usize)]],
   preserve: Option<usize>,
   exclude: &'a [(usize, usize)],
 ) -> impl Iterator<Item = GroupSpec> + 'a {
-  debug_assert_eq!(messages.len(), missing.len());
+  debug_assert_eq!(layers.len(), missing.len());
   let mut events = Vec::new();
-  for (index, (message, ranges)) in izip!(messages, missing).enumerate() {
-    for &(start, end) in ranges.iter().chain(
-      message
-        .shared
-        .ranged
-        .tables()
-        .iter()
-        .flat_map(|table| table.ranges.iter()),
-    ) {
+  for (index, (tables, ranges)) in izip!(layers, missing).enumerate() {
+    for &(start, end) in ranges
+      .iter()
+      .chain(tables.tables().iter().flat_map(|table| table.ranges.iter()))
+    {
       events.extend([(start, index), (end, index)]);
     }
   }
   if !events.is_empty() {
     for &(start, end) in exclude {
-      events.extend([(start, messages.len()), (end, messages.len())]);
+      events.extend([(start, layers.len()), (end, layers.len())]);
     }
   }
   events.sort_unstable();
@@ -254,10 +254,10 @@ pub(crate) fn group_specs<'a>(
   let mut spans = std::iter::from_fn(move || {
     loop {
       let (start, index) = events.next()?;
-      if index < messages.len() {
+      if index < layers.len() {
         if range_contains(missing[index], start) {
           active.insert(index, Factor::Missing);
-        } else if let Some(group) = messages[index].shared.ranged.index_at(start) {
+        } else if let Some(group) = layers[index].index_at(start) {
           active.insert(index, Factor::Group(group));
         } else {
           active.remove(&index);
@@ -267,7 +267,7 @@ pub(crate) fn group_specs<'a>(
       if start == end || active.is_empty() || range_contains(exclude, start) {
         continue;
       }
-      let keep = preserve.is_some_and(|i| matches!(active.get(&i), Some(Factor::Group(_))));
+      let keep = preserve.is_some_and(|i| matches!(active.get(&i), Some(Factor::Group(_) | Factor::Missing)));
       return Some(GroupSpec {
         ranges: vec![(start, end)],
         factors: active.iter().map(|(&i, &f)| (i, f)).collect(),
@@ -357,13 +357,6 @@ pub(crate) fn posterior_rows(
     normalize_1d_inplace(aview_mut1(&mut row), 0.0);
     row
   })
-}
-
-/// Divides a row of a posterior by the prior, so that it becomes a conditional likelihood.
-pub(crate) fn divide_out_prior(dis: &mut [f64], pi: &Array1<f64>) {
-  for (value, &p) in izip!(dis.iter_mut(), pi) {
-    *value = divide_out_value(*value, p);
-  }
 }
 
 fn propagate_variables(exp_qt: &Array2<f64>, variables: &VarPosMap) -> VarPosMap {

@@ -122,7 +122,7 @@ mod tests {
       alphabet,
       None,
       &sequence,
-      group_specs(&messages, &[&[]], None, &[]),
+      group_specs(&[&messages[0].shared.ranged], &[&[]], None, &[]),
       FoldTolerance::default(),
     )?;
     assert!(result.variable.contains_key(0));

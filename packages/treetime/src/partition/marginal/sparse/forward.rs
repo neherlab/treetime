@@ -2,26 +2,24 @@ use crate::alphabet::alphabet::Alphabet;
 use crate::cancel::Cancel;
 use crate::gtr::gtr::GTR;
 use crate::hacks::fix_branch_length::fix_branch_length;
-use crate::partition::marginal::shared::normalize::{forward_log_lh_add_normalization, forward_log_lh_remove_child};
+use crate::partition::marginal::shared::normalize::forward_log_lh_add_normalization;
 use crate::partition::marginal::shared::update::MarginalForward;
 use crate::partition::marginal::sparse::backward::own_state;
 use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
-use crate::partition::marginal::sparse::message::{
-  Factor, combine_messages, divide_out_prior, divide_out_site, group_specs, normalize_1d_inplace, propagate_raw,
-  propagate_rows,
-};
+use crate::partition::marginal::sparse::message::{combine_messages, group_specs, normalize_1d_inplace, propagate_raw};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::{NodeSeq, PathStates};
 use crate::partition::marginal::sparse::reconstruct::shared_map_changes;
+use crate::partition::marginal::sparse::vertex::{FactorSide, OutputLayout, Vertex, VertexFactor, vertex_product};
 use crate::partition::storage::sparse::{
-  MissingRows, SharedProfiles, SharedTable, SharedTables, SiteProfile, SparseEdgeBackward, SparseEdgeForward,
-  SparseEdgeObs, SparseNodeObs, SparseNodeState, SparseSeqDistribution,
+  MissingRows, SharedTables, SiteProfile, SparseEdgeBackward, SparseEdgeForward, SparseEdgeObs, SparseNodeObs,
+  SparseNodeState, SparseSeqDistribution,
 };
 use crate::partition::storage::var_pos_map::VarPosMap;
 use crate::seq::indel::InDel;
 use crate::seq::mutation::Sub;
 use eyre::Report;
-use itertools::Itertools;
+use itertools::{Itertools, izip};
 use ndarray::{Array1, aview_mut1};
 use smallvec::smallvec;
 use std::sync::Arc;
@@ -31,7 +29,7 @@ use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_graph::schedule_scan::{NodeEdgeMaps, PerEdge};
-use treetime_primitives::{AsciiTable, LogLh};
+use treetime_primitives::LogLh;
 use treetime_utils::cast::ToF64Exact;
 use treetime_utils::interval::range::range_contains;
 use treetime_utils::make_internal_report;
@@ -55,6 +53,7 @@ pub(crate) fn process_forward_indexed(
     partition,
     gtr,
     branch_lengths,
+    backward,
     cancel,
   };
   let outputs = schedule.scan_down(
@@ -94,6 +93,7 @@ struct SparseForwardPass<'a> {
   partition: &'a PartitionMarginalSparse,
   gtr: &'a GTR,
   branch_lengths: &'a EdgeMap<f64>,
+  backward: &'a EdgeMap<SparseEdgeBackward>,
   cancel: &'a dyn Cancel,
 }
 
@@ -107,13 +107,14 @@ impl SparseForwardPass<'_> {
   ) -> Result<(SparseForwardOutput, ForwardMessage), Report> {
     self.cancel.check()?;
     let partition = self.partition;
-    let edge = match (backward, parent) {
+    let (edge, from_parent) = match (backward, parent) {
       (Some(backward), Some((parent_key, edge_key, parent))) => {
-        Some(self.edge(key, parent_key, edge_key, &mut node, backward, parent)?)
+        let (edge, from_parent) = self.edge(key, parent_key, edge_key, &mut node, backward, parent)?;
+        (Some(edge), Some((edge_key, from_parent)))
       },
       (None, None) => {
         node.map_changes = shared_map_changes(&node, &self.states.node(key), partition)?;
-        None
+        (None, None)
       },
       _ => {
         return Err(make_internal_report!(
@@ -121,39 +122,257 @@ impl SparseForwardPass<'_> {
         ));
       },
     };
-    let inherited = self.inherited_rows(key, &node, edge.as_ref());
+    let children = partition
+      .inheritance
+      .children(self.schedule, key)
+      .map(|(_, child, edge)| (child, edge))
+      .collect_vec();
+    let (from_parent, siblings, inherited) = if children.is_empty() {
+      (None, Siblings::default(), Inherited::default())
+    } else {
+      let inherited = self.inherited_rows(key, &node, from_parent.as_ref().map(|(_, message)| message))?;
+      let siblings = self.siblings(key, &node, &children)?;
+      (from_parent, siblings, inherited)
+    };
     let output = Arc::new((node, edge.into_iter().collect()));
     let message = ForwardMessage {
       output: Arc::clone(&output),
+      from_parent,
+      siblings,
       inherited,
     };
     Ok((output, message))
   }
 
-  /// The rows towards the children on the ranges where the subtree of the node has no data: the message of its parent
-  /// edge propagated to the node, or the flat identity factor at a root. Computed once for all children.
+  /// The message from a child propagated to its parent.
+  fn propagated_child(&self, edge: GraphEdgeKey) -> SparseSeqDistribution {
+    let branch_length = fix_branch_length(self.partition.total_length, self.branch_lengths[&edge]);
+    propagate_raw(
+      &self.gtr.expQt(branch_length).t().to_owned(),
+      &self.backward[&edge].msg_to_parent,
+    )
+  }
+
+  /// The messages of the children propagated to the node, and at large polytomies the products of all children before
+  /// and after each child, so that every message towards a child multiplies a bounded number of factors.
+  fn siblings(
+    &self,
+    key: GraphNodeKey,
+    node: &SparseNodeState,
+    children: &[(GraphNodeKey, GraphEdgeKey)],
+  ) -> Result<Siblings, Report> {
+    if children.len() < 2 {
+      return Ok(Siblings::default());
+    }
+    let propagated = children
+      .iter()
+      .map(|&(child, edge)| (child, edge, self.propagated_child(edge)))
+      .collect_vec();
+    let n = propagated.len();
+    if n < PARTIAL_PRODUCTS_FROM {
+      return Ok(Siblings {
+        propagated,
+        before: vec![],
+        after: vec![],
+      });
+    }
+    let vertex = self.vertex(key, node);
+    let child_factor = |index: usize| {
+      let (child, edge, message) = &propagated[index];
+      VertexFactor {
+        message,
+        side: FactorSide::Child {
+          child: *child,
+          edge: *edge,
+          no_data: &self.backward[edge].child_no_data,
+        },
+      }
+    };
+    let product = |factors: &[VertexFactor<'_>]| vertex_product(&vertex, factors, None, None);
+    // `before[i]` is the product of the children `0..i + 2`, `after[i]` that of the children `i + 1..n` for `i < n - 2`.
+    let mut before: Vec<SparseSeqDistribution> = Vec::with_capacity(n - 2);
+    for index in 1..n - 1 {
+      let next = match before.last() {
+        None => product(&[child_factor(0), child_factor(1)])?,
+        Some(last) => product(&[
+          VertexFactor {
+            message: last,
+            side: FactorSide::Vertex,
+          },
+          child_factor(index),
+        ])?,
+      };
+      before.push(next);
+    }
+    let mut after: Vec<SparseSeqDistribution> = Vec::with_capacity(n - 2);
+    for index in (0..n - 2).rev() {
+      let next = match after.last() {
+        None => product(&[child_factor(n - 2), child_factor(n - 1)])?,
+        Some(last) => product(&[
+          child_factor(index + 1),
+          VertexFactor {
+            message: last,
+            side: FactorSide::Vertex,
+          },
+        ])?,
+      };
+      after.push(next);
+    }
+    after.reverse();
+    Ok(Siblings {
+      propagated,
+      before,
+      after,
+    })
+  }
+
+  fn vertex<'v>(&'v self, key: GraphNodeKey, node: &'v SparseNodeState) -> Vertex<'v> {
+    Vertex {
+      partition: self.partition,
+      states: self.states,
+      key,
+      obs: &self.partition.obs_nodes[&key],
+      no_data: &node.no_data,
+    }
+  }
+
+  /// The rows towards the children on the ranges where the subtree of the node has no data: the message from its
+  /// parent, or ones at a root. Every row is normalized with the number of positions it stands for, so that the
+  /// messages to the children keep the likelihood of these ranges. Computed once for all children.
+  ///
+  /// The counts are those of the message from the parent: no state changes on ranges without data. Only a root counts
+  /// its reference states.
   fn inherited_rows(
     &self,
     key: GraphNodeKey,
     node: &SparseNodeState,
-    edge: Option<&SparseEdgeForwardOut>,
-  ) -> MissingRows {
-    let has_children = self.partition.inheritance.children(self.schedule, key).next().is_some();
-    if !has_children || node.no_data.is_empty() {
-      return MissingRows::default();
+    from_parent: Option<&SparseSeqDistribution>,
+  ) -> Result<Inherited, Report> {
+    if node.no_data.is_empty() {
+      return Ok(Inherited::default());
     }
-    let gtr = self.gtr;
-    if let Some(edge) = edge {
-      propagate_rows(
-        &edge.messages.msg_to_child,
-        &node.no_data,
-        &gtr.expQt(edge.messages.branch_length),
-      )
+    let alphabet = &self.partition.alphabet;
+    let rows = if let Some(message) = from_parent {
+      MissingRows::within(message, &node.no_data)?
     } else {
-      let n_states = gtr.pi().len();
-      let flat: SiteProfile = smallvec![1.0 / n_states.to_f64_exact(); n_states];
-      MissingRows::uniform(&node.no_data, &flat, &self.partition.alphabet)
+      let ones: SiteProfile = smallvec![1.0; self.gtr.pi().len()];
+      let rows = MissingRows::uniform(&node.no_data, &ones, alphabet);
+      let counts = self
+        .states
+        .node(key)
+        .count_reference_states(alphabet, &node.no_data, &[]);
+      rows.map_counts(|state| {
+        alphabet
+          .canonical()
+          .position(|canonical| canonical == state)
+          .map_or(0, |index| counts[index])
+      })
+    };
+    let mut log_lh = LogLh::ZERO;
+    let rows = rows.map_rows(|dis, count| {
+      let mut dis = SiteProfile::from(dis);
+      let normalization = normalize_1d_inplace(aview_mut1(&mut dis), count.to_f64_exact());
+      log_lh = forward_log_lh_add_normalization(log_lh, normalization);
+      dis
+    });
+    Ok(Inherited { rows, log_lh })
+  }
+
+  /// The conditional likelihood of the data outside the subtree of the child, at the parent and without the prior:
+  /// the product of the message from the parent and the messages from the other children. Where the parent has no
+  /// data, the rows are those the parent inherits.
+  fn msg_to_child(
+    &self,
+    parent_key: GraphNodeKey,
+    edge_key: GraphEdgeKey,
+    message: &ForwardMessage,
+  ) -> Result<SparseSeqDistribution, Report> {
+    let parent = &message.output.0;
+    let obs = &self.partition.obs_nodes[&parent_key];
+    let left_out = &self.backward[&edge_key];
+    let mut factors = Vec::with_capacity(4);
+    if let Some((edge, from_parent)) = &message.from_parent {
+      factors.push(VertexFactor {
+        message: from_parent,
+        side: FactorSide::Parent { edge: *edge },
+      });
     }
+    factors.extend(message.siblings.factors(edge_key, self.backward)?);
+    let layout = OutputLayout {
+      tables: &left_out.msg_to_parent.shared.ranged,
+      no_data: &left_out.child_no_data,
+    };
+    let mut msg = vertex_product(&self.vertex(parent_key, parent), &factors, Some(layout), None)?;
+    // Where the parent has no state, a row stands for the state of the child.
+    msg.variable.relabel(|pos, state| {
+      if range_contains(&obs.ranges.non_char, pos) {
+        self.states.child_state(edge_key, pos, state)
+      } else {
+        state
+      }
+    });
+    self.list_child_sites(&mut msg, parent_key, edge_key)?;
+    let Inherited { rows, log_lh } = &message.inherited;
+    if rows.variable.len() > 0 || !rows.ranged.tables().is_empty() {
+      msg.variable.merge(&rows.variable);
+      let default = std::mem::take(&mut msg.shared.default);
+      let ranged = msg
+        .shared
+        .ranged
+        .tables()
+        .iter()
+        .chain(rows.ranged.tables())
+        .cloned()
+        .collect_vec();
+      msg.shared = SharedTables::new(default, ranged);
+    }
+    msg.log_lh += *log_lh;
+    Ok(msg)
+  }
+
+  /// Gives every site that the child lists, or where the edge to the child changes the state, a row of its own in the
+  /// message towards the child, so that both sides of the edge agree on which sites the shared rows stand for. The
+  /// row is the shared row of the state of the parent, which then stands for one site less.
+  fn list_child_sites(
+    &self,
+    msg: &mut SparseSeqDistribution,
+    parent_key: GraphNodeKey,
+    edge_key: GraphEdgeKey,
+  ) -> Result<(), Report> {
+    let backward = &self.backward[&edge_key];
+    let points = backward
+      .msg_to_parent
+      .variable
+      .keys()
+      .copied()
+      .chain(self.partition.obs_edges[&edge_key].fitch_subs().iter().map(Sub::pos))
+      .filter(|&pos| !msg.variable.contains_key(pos) && !range_contains(&backward.child_no_data, pos))
+      .sorted_unstable()
+      .dedup()
+      .map(|pos| (pos, pos + 1))
+      .collect_vec();
+    if points.is_empty() {
+      return Ok(());
+    }
+    let mut listed = VarPosMap::with_capacity(points.len());
+    let mut missing = None;
+    self.states.node(parent_key).for_each_state(&points, &mut |pos, state| {
+      let profiles = match msg.shared.ranged.index_at(pos) {
+        Some(table) => msg.shared.ranged.profiles_mut(table),
+        None => &mut msg.shared.default,
+      };
+      match profiles.take_one(state) {
+        Some(dis) => listed.insert(pos, state, &dis),
+        None => missing = missing.or(Some((pos, state))),
+      }
+    });
+    if let Some((pos, state)) = missing {
+      return Err(make_internal_report!(
+        "Position {pos} of state {state} has no shared row left in the message towards the child"
+      ));
+    }
+    msg.variable.merge(&listed);
+    Ok(())
   }
 
   fn edge(
@@ -164,7 +383,7 @@ impl SparseForwardPass<'_> {
     node: &mut SparseNodeState,
     backward: &SparseEdgeBackward,
     parent_message: &ForwardMessage,
-  ) -> Result<SparseEdgeForwardOut, Report> {
+  ) -> Result<(SparseEdgeForwardOut, SparseSeqDistribution), Report> {
     let parent = &parent_message.output.0;
     let partition = self.partition;
     let gtr = self.gtr;
@@ -178,16 +397,7 @@ impl SparseForwardPass<'_> {
       edge: edge_key,
       child_obs: obs,
     };
-    let msg_to_child = compute_msg_to_child(
-      alphabet,
-      gtr.pi(),
-      &side,
-      (parent, &self.states.node(parent_key)),
-      parent_obs,
-      edge_obs,
-      backward,
-      &parent_message.inherited,
-    )?;
+    let msg_to_child = self.msg_to_child(parent_key, edge_key, parent_message)?;
 
     let n_events =
       3 * edge_obs.fitch_subs().len() + 2 * (msg_to_child.variable.len() + backward.msg_to_parent.variable.len());
@@ -211,6 +421,11 @@ impl SparseForwardPass<'_> {
     }
     for (pos, profile) in &backward.msg_to_parent.variable {
       events.or_insert(*pos, SiteSlot::State, profile.state);
+      events.or_insert(
+        *pos,
+        SiteSlot::Reference(0),
+        self.states.parent_state(edge_key, *pos, profile.state),
+      );
       events.or_insert(*pos, SiteSlot::Reference(1), profile.state);
     }
     let mut sites = events.finish();
@@ -221,7 +436,8 @@ impl SparseForwardPass<'_> {
     let transition = gtr.expQt(branch_length);
     let msg_from_parent = propagate_raw(&transition.t().to_owned(), &msg_to_child);
     let messages = [&msg_from_parent, &backward.msg_to_parent];
-    let specs = group_specs(&messages, &[&[], &[]], Some(1), &backward.child_no_data);
+    let layers = messages.map(|message| &message.shared.ranged);
+    let specs = group_specs(&layers, &[&[], &[]], Some(1), &backward.child_no_data);
     node.profile = combine_messages(
       &obs.composition,
       &messages,
@@ -232,6 +448,7 @@ impl SparseForwardPass<'_> {
       specs,
       partition.fold,
     )?;
+    node.profile.log_lh += unobserved_log_lh(&msg_to_child, &backward.child_no_data, gtr.pi());
 
     node.map_changes = shared_map_changes(node, &own, partition)?;
     let subs_ml = compute_ml_subs_for_nodes(alphabet, &side, parent, parent_obs, node, edge_obs, backward)?;
@@ -241,207 +458,127 @@ impl SparseForwardPass<'_> {
       branch_length,
       resolved_indels: resolve_indels(&edge_obs.indels, parent, node, alphabet),
     };
-    Ok(SparseEdgeForwardOut { messages, subs_ml })
+    Ok((SparseEdgeForwardOut { messages, subs_ml }, msg_from_parent))
   }
+}
+
+/// The log-likelihood of the rows of a message towards a child on the ranges where the subtree of the child has no
+/// data: there the posterior of the child is the propagated message times the prior, which sums to the message times
+/// the prior. It does not depend on the length of the edge, so the edge profile pairs leave these rows out.
+pub(crate) fn unobserved_log_lh(
+  msg_to_child: &SparseSeqDistribution,
+  child_no_data: &[(usize, usize)],
+  pi: &Array1<f64>,
+) -> LogLh {
+  let log_total = |dis: &[f64]| izip!(dis, pi).map(|(&value, &p)| value * p).sum::<f64>().ln();
+  let mut log_lh = LogLh::ZERO;
+  for &(start, end) in child_no_data {
+    for (_, site) in msg_to_child.variable.profiles_in_range(start, end) {
+      log_lh += LogLh::new(log_total(site.dis));
+    }
+  }
+  for table in msg_to_child.shared.ranged.tables() {
+    if table
+      .ranges
+      .first()
+      .is_some_and(|&(start, _)| range_contains(child_no_data, start))
+    {
+      for shared in table.profiles.iter().filter(|shared| shared.count > 0) {
+        log_lh += LogLh::new(shared.count.to_f64_exact() * log_total(&shared.dis));
+      }
+    }
+  }
+  log_lh
 }
 
 type SparseForwardOutput = Arc<(SparseNodeState, PerEdge<SparseEdgeForwardOut>)>;
 
-/// What a node passes to its children: its result and the rows it inherits on ranges where its subtree has no data.
-/// The rows are dropped once the children have used them.
+/// What a node passes to its children: its result, the messages from its parent and from its children propagated to
+/// it, and the rows it inherits on ranges where its subtree has no data. All but the result are dropped once the
+/// children have used them.
 struct ForwardMessage {
   output: SparseForwardOutput,
-  inherited: MissingRows,
+  from_parent: Option<(GraphEdgeKey, SparseSeqDistribution)>,
+  siblings: Siblings,
+  inherited: Inherited,
+}
+
+/// The number of children from which the messages towards the children use the products of the children before and
+/// after each child instead of the messages of all other children.
+const PARTIAL_PRODUCTS_FROM: usize = 4;
+
+/// The messages of the children of a node propagated to it, empty unless it has more than one child. At large
+/// polytomies, also the products of the children before and after each child.
+#[derive(Default)]
+struct Siblings {
+  propagated: Vec<(GraphNodeKey, GraphEdgeKey, SparseSeqDistribution)>,
+  before: Vec<SparseSeqDistribution>,
+  after: Vec<SparseSeqDistribution>,
+}
+
+impl Siblings {
+  /// The factors of the message towards the child on the edge: the messages of all other children.
+  fn factors<'s>(
+    &'s self,
+    edge_key: GraphEdgeKey,
+    backward: &'s EdgeMap<SparseEdgeBackward>,
+  ) -> Result<Vec<VertexFactor<'s>>, Report> {
+    let child_factor = |(child, edge, message): &'s (GraphNodeKey, GraphEdgeKey, SparseSeqDistribution)| VertexFactor {
+      message,
+      side: FactorSide::Child {
+        child: *child,
+        edge: *edge,
+        no_data: &backward[edge].child_no_data,
+      },
+    };
+    let vertex_factor = |message| VertexFactor {
+      message,
+      side: FactorSide::Vertex,
+    };
+    let n = self.propagated.len();
+    if n == 0 {
+      return Ok(vec![]);
+    }
+    let index = self
+      .propagated
+      .iter()
+      .position(|&(_, edge, _)| edge == edge_key)
+      .ok_or_else(|| make_internal_report!("Edge {edge_key} is not an edge to a child"))?;
+    if self.before.is_empty() {
+      return Ok(
+        self
+          .propagated
+          .iter()
+          .filter(|&&(_, edge, _)| edge != edge_key)
+          .map(child_factor)
+          .collect(),
+      );
+    }
+    let mut factors = Vec::with_capacity(2);
+    match index {
+      0 => {},
+      1 => factors.push(child_factor(&self.propagated[0])),
+      _ => factors.push(vertex_factor(&self.before[index - 2])),
+    }
+    if index + 2 == n {
+      factors.push(child_factor(&self.propagated[n - 1]));
+    } else if index + 1 < n {
+      factors.push(vertex_factor(&self.after[index]));
+    }
+    Ok(factors)
+  }
+}
+
+#[derive(Default)]
+struct Inherited {
+  rows: MissingRows,
+  /// The normalizations of the rows, weighted with the positions they stand for.
+  log_lh: LogLh,
 }
 
 struct SparseEdgeForwardOut {
   messages: SparseEdgeForward,
   subs_ml: Vec<Sub>,
-}
-
-/// The conditional likelihood of the data outside the subtree of the child, at the parent and without the prior.
-///
-/// Every row is the parent posterior divided by the prior and, where the subtree of the child has data, by the message
-/// from the child. Where the parent has no data either, the rows are those the parent inherits. Every shared row
-/// keeps the number of reference positions it stands for. Only rows where the subtree of the child has data add to the
-/// log-likelihood of the edge.
-#[expect(clippy::too_many_arguments, reason = "the inputs of one edge message")]
-fn compute_msg_to_child(
-  alphabet: &Alphabet,
-  pi: &Array1<f64>,
-  side: &EdgeSide<'_>,
-  (parent, parent_sequence): (&SparseNodeState, &dyn NodeSeq),
-  parent_obs: &SparseNodeObs,
-  edge_obs: &SparseEdgeObs,
-  backward: &SparseEdgeBackward,
-  inherited: &MissingRows,
-) -> Result<SparseSeqDistribution, Report> {
-  let child_dis = &backward.msg_from_child;
-  let child_no_data = &backward.child_no_data;
-  let child_has_data = |pos: usize| !range_contains(child_no_data, pos);
-  let n_events = 2 * (edge_obs.fitch_subs().len() + parent.profile.variable.len() + child_dis.variable.len());
-  let mut events = CandidateSiteEvents::with_capacity(1, n_events);
-  for mutation in edge_obs.fitch_subs() {
-    events.insert(mutation.pos(), SiteSlot::Reference(0), mutation.qry());
-    events.insert(mutation.pos(), SiteSlot::State, mutation.reff());
-  }
-  let parent_has_state = |pos: usize| !range_contains(&parent_obs.ranges.non_char, pos);
-  for (pos, profile) in &parent.profile.variable {
-    events.or_insert(*pos, SiteSlot::Reference(0), profile.state);
-    events.or_insert(*pos, SiteSlot::State, profile.state);
-  }
-  for (pos, profile) in &child_dis.variable {
-    if child_has_data(*pos) {
-      events.or_insert(*pos, SiteSlot::Reference(0), profile.state);
-      let state = if parent_has_state(*pos) {
-        side.states.parent_state(side.edge, *pos, profile.state)
-      } else {
-        profile.state
-      };
-      events.or_insert(*pos, SiteSlot::State, state);
-    }
-  }
-  let sites = events.finish();
-
-  let mut rows = ExcludeChild {
-    pi,
-    delta_ll: LogLh::ZERO,
-  };
-  let mut variable = Vec::with_capacity(sites.len() + inherited.variable.len());
-  let mut removed = AsciiTable::<usize>::default();
-  for (pos, parent_state, child_state) in sites.iter() {
-    let reference = child_state[0].ok_or_else(|| make_internal_report!("Position {pos} has no child state"))?;
-    let child_state = if side.child_has_state(pos) {
-      side.states.child_state(side.edge, pos, parent_state)
-    } else {
-      reference
-    };
-    let numerator = parent
-      .profile
-      .profile_at(pos, parent_state)
-      .ok_or_else(|| make_internal_report!("Position {pos} has no posterior of state {parent_state}"))?;
-    let divisor = if child_has_data(pos) {
-      Some(child_dis.profile_at(pos, child_state).ok_or_else(|| {
-        make_internal_report!("Position {pos} has no profile of state {child_state} in the child message")
-      })?)
-    } else {
-      None
-    };
-    let dis = rows.row(numerator, divisor, 1);
-    if parent_has_state(pos) {
-      variable.push((pos, parent_state, dis));
-      removed[parent_state] += 1;
-    } else {
-      variable.push((pos, child_state, dis));
-    }
-  }
-  variable.extend(
-    inherited
-      .variable
-      .iter()
-      .map(|(&pos, site)| (pos, site.state, SiteProfile::from(site.dis))),
-  );
-  variable.sort_unstable_by_key(|&(pos, _, _)| pos);
-  let listed = variable.iter().map(|&(pos, _, _)| pos).collect_vec();
-
-  let mut ranged = Vec::new();
-  let messages = [&parent.profile, child_dis];
-  for spec in group_specs(&messages, &[&[], child_no_data], None, &parent.no_data) {
-    let start = spec.ranges[0].0;
-    let child_missing = spec
-      .factors
-      .iter()
-      .any(|&(message, factor)| message == 1 && factor == Factor::Missing);
-    let counts = parent_sequence.count_states(alphabet, &spec.ranges, &listed);
-    let posterior = parent.profile.shared.at(start);
-    let child_shared = child_dis.shared.at(start);
-    let mut profiles = SharedProfiles::default();
-    for (state, &count) in alphabet.canonical().zip(&counts) {
-      let numerator = posterior.get(state).ok_or_else(|| {
-        make_internal_report!("Position {start} has no shared profile of state {state} in the posterior")
-      })?;
-      let divisor = if child_missing {
-        None
-      } else {
-        Some(
-          child_shared
-            .get(state)
-            .map(|shared| shared.dis.as_slice())
-            .ok_or_else(|| {
-              make_internal_report!("Position {start} has no shared profile of state {state} in the child message")
-            })?,
-        )
-      };
-      removed[state] += count;
-      profiles.insert(state, count, rows.row(&numerator.dis, divisor, count));
-    }
-    ranged.push(SharedTable {
-      ranges: spec.ranges.into(),
-      profiles,
-    });
-  }
-  let mut default = SharedProfiles::default();
-  for shared in parent.profile.shared.default.iter() {
-    let state = shared.state;
-    let count = parent_obs
-      .composition
-      .get(state)
-      .ok_or_else(|| make_internal_report!("Shared state {state} has no count"))?
-      .checked_sub(removed[state])
-      .ok_or_else(|| make_internal_report!("Removed sites exceed parent composition for {state}"))?;
-    let divisor = &child_dis.shared.default[state].dis;
-    default.insert(state, count, rows.row(&shared.dis, Some(divisor), count));
-  }
-  for table in inherited.ranged.tables() {
-    let counts = parent_sequence.count_reference_states(alphabet, &table.ranges, &listed);
-    let mut profiles = SharedProfiles::default();
-    for shared in table.profiles.iter() {
-      let count = alphabet
-        .canonical()
-        .position(|state| state == shared.state)
-        .map_or(0, |index| counts[index]);
-      profiles.insert(shared.state, count, shared.dis.clone());
-    }
-    ranged.push(SharedTable {
-      ranges: Arc::clone(&table.ranges),
-      profiles,
-    });
-  }
-
-  let mut seq_dis = SparseSeqDistribution {
-    variable: VarPosMap::with_capacity(variable.len()),
-    shared: SharedTables::new(default, ranged),
-    log_lh: forward_log_lh_remove_child(parent.profile.log_lh, backward.msg_from_child.log_lh) + rows.delta_ll,
-  };
-  for (pos, state, dis) in variable {
-    seq_dis.variable.insert(pos, state, &dis);
-  }
-  Ok(seq_dis)
-}
-
-/// The one row operation of the message towards a child, for explicit sites and shared rows alike.
-struct ExcludeChild<'a> {
-  pi: &'a Array1<f64>,
-  delta_ll: LogLh,
-}
-
-impl ExcludeChild<'_> {
-  /// Divides a posterior row by the prior and by the message from the child, and normalizes it. The row adds to the
-  /// log-likelihood of the edge with the multiplicity of its sites if the child has data there.
-  fn row(&mut self, posterior: &[f64], child: Option<&[f64]>, multiplicity: usize) -> SiteProfile {
-    let mut dis = SiteProfile::from(posterior);
-    divide_out_prior(&mut dis, self.pi);
-    let weight = match child {
-      Some(divisor) => {
-        dis = divide_out_site(&dis, divisor);
-        multiplicity.to_f64_exact()
-      },
-      None => 0.0,
-    };
-    let normalization = normalize_1d_inplace(aview_mut1(&mut dis), weight);
-    self.delta_ll = forward_log_lh_add_normalization(self.delta_ll, normalization);
-    dis
-  }
 }
 
 fn resolve_indels(
@@ -528,10 +665,4 @@ struct EdgeSide<'s> {
   states: &'s PathStates<'s>,
   edge: GraphEdgeKey,
   child_obs: &'s SparseNodeObs,
-}
-
-impl EdgeSide<'_> {
-  fn child_has_state(&self, pos: usize) -> bool {
-    !range_contains(&self.child_obs.ranges.non_char, pos)
-  }
 }
