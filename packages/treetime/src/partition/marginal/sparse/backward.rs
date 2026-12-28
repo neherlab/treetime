@@ -4,7 +4,7 @@ use crate::gtr::gtr::GTR;
 use crate::hacks::fix_branch_length::fix_branch_length;
 use crate::partition::marginal::shared::update::MarginalBackward;
 use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
-use crate::partition::marginal::sparse::message::{LogSpace, combine_messages, propagate_raw};
+use crate::partition::marginal::sparse::message::{Operand, ProfileSpace, combine_messages, propagate_raw};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::PathStates;
 use crate::partition::marginal::sparse::vertex::{FactorSide, Vertex, VertexFactor, vertex_product};
@@ -117,7 +117,13 @@ impl SparseBackwardPass<'_> {
         no_data: &no_data,
       };
       let is_root = inheritance.parent(self.schedule, key).is_none();
-      let msg = vertex_product(&vertex, &factors, None, is_root.then_some(gtr.pi()), false)?;
+      let msg = vertex_product(
+        &vertex,
+        &factors,
+        None,
+        is_root.then_some(gtr.pi()),
+        ProfileSpace::Probability,
+      )?;
       (msg, no_data)
     };
 
@@ -176,14 +182,14 @@ impl SparseBackwardPass<'_> {
     }
     combine_messages(
       &obs.composition,
-      &[leaf],
+      &[Operand::multiply(leaf)],
       &events.finish(),
       &self.partition.alphabet,
       Some(self.gtr.pi()),
       &self.states.node(key),
       iter::empty(),
       self.partition.fold,
-      LogSpace::default(),
+      ProfileSpace::Probability,
     )
   }
 }

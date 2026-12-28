@@ -7,7 +7,7 @@ use crate::partition::marginal::shared::update::MarginalForward;
 use crate::partition::marginal::sparse::backward::own_state;
 use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
 use crate::partition::marginal::sparse::message::{
-  LogSpace, combine_messages, group_specs, normalize_1d_inplace, propagate_raw,
+  Operand, Operation, ProfileSpace, combine_messages, group_specs, normalize_1d_inplace, propagate_raw,
 };
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::{NodeSeq, PathStates};
@@ -186,7 +186,13 @@ impl SparseForwardPass<'_> {
       }
       factors.extend(propagated.iter().map(|entry| child_factor(entry, self.backward)));
       // In log space, no state underflows, so that dividing out any one child is exact.
-      Some(vertex_product(&self.vertex(key, node), &factors, None, None, true)?)
+      Some(vertex_product(
+        &self.vertex(key, node),
+        &factors,
+        None,
+        None,
+        ProfileSpace::LogProbability,
+      )?)
     };
     Ok(Siblings {
       propagated,
@@ -266,7 +272,13 @@ impl SparseForwardPass<'_> {
       tables: &left_out.msg_to_parent.shared.ranged,
       no_data: &left_out.child_no_data,
     };
-    let mut msg = vertex_product(&self.vertex(parent_key, parent), &factors, Some(layout), None, false)?;
+    let mut msg = vertex_product(
+      &self.vertex(parent_key, parent),
+      &factors,
+      Some(layout),
+      None,
+      ProfileSpace::Probability,
+    )?;
     // Where the parent has no state, a row stands for the state of the child.
     msg.variable.relabel(|pos, state| {
       if range_contains(&obs.ranges.non_char, pos) {
@@ -401,17 +413,18 @@ impl SparseForwardPass<'_> {
     let msg_from_parent = propagate_raw(&transition.t().to_owned(), &msg_to_child);
     let messages = [&msg_from_parent, &backward.msg_to_parent];
     let layers = messages.map(|message| &message.shared.ranged);
+    let operands = messages.map(Operand::multiply);
     let specs = group_specs(&layers, &[&[], &[]], Some(1), &backward.child_no_data);
     node.profile = combine_messages(
       &obs.composition,
-      &messages,
+      &operands,
       &sites,
       alphabet,
       Some(gtr.pi()),
       &own,
       specs,
       partition.fold,
-      LogSpace::default(),
+      ProfileSpace::Probability,
     )?;
     node.profile.log_lh += unobserved_log_lh(&msg_to_child, &backward.child_no_data, gtr.pi());
 
@@ -530,9 +543,12 @@ impl Siblings {
           .collect(),
       ),
       Some(full) => Ok(vec![
-        VertexFactor::new(full, FactorSide::Vertex),
         VertexFactor {
-          divide: true,
+          space: ProfileSpace::LogProbability,
+          ..VertexFactor::new(full, FactorSide::Vertex)
+        },
+        VertexFactor {
+          operation: Operation::Divide,
           ..child_factor(&self.propagated[index], backward)
         },
       ]),

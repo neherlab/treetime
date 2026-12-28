@@ -1,6 +1,8 @@
 use crate::partition::marginal::sparse::backward::own_state;
 use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
-use crate::partition::marginal::sparse::message::{GroupSpec, LogSpace, combine_messages, group_specs};
+use crate::partition::marginal::sparse::message::{
+  GroupSpec, Operand, Operation, ProfileSpace, combine_messages, group_specs,
+};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::PathStates;
 use crate::partition::storage::sparse::{RangedTables, SparseNodeObs, SparseSeqDistribution};
@@ -23,19 +25,31 @@ pub(crate) struct Vertex<'a> {
   pub(crate) no_data: &'a [(usize, usize)],
 }
 
-/// A message arriving at a vertex, where its rows are indexed, and whether the product divides it out.
+/// A message arriving at a vertex, where its rows are indexed, what they hold, and whether the product multiplies the
+/// message or divides it out.
 pub(crate) struct VertexFactor<'a> {
   pub(crate) message: &'a SparseSeqDistribution,
   pub(crate) side: FactorSide<'a>,
-  pub(crate) divide: bool,
+  pub(crate) space: ProfileSpace,
+  pub(crate) operation: Operation,
 }
 
 impl<'a> VertexFactor<'a> {
+  /// A message of probabilities that the product multiplies.
   pub(crate) const fn new(message: &'a SparseSeqDistribution, side: FactorSide<'a>) -> Self {
     Self {
       message,
       side,
-      divide: false,
+      space: ProfileSpace::Probability,
+      operation: Operation::Multiply,
+    }
+  }
+
+  const fn operand(&self) -> Operand<'a> {
+    Operand {
+      message: self.message,
+      space: self.space,
+      operation: self.operation,
     }
   }
 }
@@ -51,7 +65,7 @@ pub(crate) enum FactorSide<'a> {
   },
   /// The message from the parent, propagated to the vertex, with rows indexed by the states of the parent.
   Parent { edge: GraphEdgeKey },
-  /// A product of messages at the vertex, in log space, with rows indexed by the states of the vertex.
+  /// A product of messages at the vertex, with rows indexed by the states of the vertex.
   Vertex,
 }
 
@@ -67,14 +81,14 @@ pub(crate) struct OutputLayout<'a> {
 /// The product of the messages arriving at a vertex, on the sites where its subtree has data.
 ///
 /// The backward pass multiplies the messages of all children, the forward pass those of the parent and all children
-/// but one, or divides one child out of the product of all. With a weight, the product includes the prior. With
-/// `log_output`, the product holds log-probabilities.
+/// but one, or divides one child out of the product of all. With a weight, the product includes the prior. The output
+/// space says whether the product holds probabilities or log-probabilities.
 pub(crate) fn vertex_product(
   vertex: &Vertex<'_>,
   factors: &[VertexFactor<'_>],
   layout: Option<OutputLayout<'_>>,
   gtr_weight: Option<&Array1<f64>>,
-  log_output: bool,
+  output: ProfileSpace,
 ) -> Result<SparseSeqDistribution, Report> {
   let Vertex {
     partition,
@@ -84,7 +98,6 @@ pub(crate) fn vertex_product(
     no_data,
   } = *vertex;
   let alphabet = &partition.alphabet;
-  let messages = factors.iter().map(|factor| factor.message).collect_vec();
   let n_events: usize = factors
     .iter()
     .map(|factor| {
@@ -163,7 +176,7 @@ pub(crate) fn vertex_product(
     FactorSide::Vertex => state,
   });
 
-  let mut layers = messages.iter().map(|message| &message.shared.ranged).collect_vec();
+  let mut layers = factors.iter().map(|factor| &factor.message.shared.ranged).collect_vec();
   let mut missing = factors
     .iter()
     .map(|factor| match factor.side {
@@ -178,11 +191,7 @@ pub(crate) fn vertex_product(
   let missing = missing.iter().map(Vec::as_slice).collect_vec();
   let exclude = range_union(&[obs.ranges.non_char.clone(), no_data.to_vec()]);
   let n_factors = factors.len();
-  let log_inputs = factors
-    .iter()
-    .map(|factor| matches!(factor.side, FactorSide::Vertex))
-    .collect_vec();
-  let divided = factors.iter().map(|factor| factor.divide).collect_vec();
+  let operands = factors.iter().map(VertexFactor::operand).collect_vec();
   let preserve = layout.map(|_| n_factors);
   // The layout only splits the groups: it is not a factor of the product.
   let specs = group_specs(&layers, &missing, preserve, &exclude).map(|spec| GroupSpec {
@@ -195,17 +204,13 @@ pub(crate) fn vertex_product(
   });
   combine_messages(
     &obs.composition,
-    &messages,
+    &operands,
     &sites,
     alphabet,
     gtr_weight,
     &states.node(key),
     specs,
     partition.fold,
-    LogSpace {
-      inputs: &log_inputs,
-      divided: &divided,
-      output: log_output,
-    },
+    output,
   )
 }

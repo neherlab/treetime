@@ -23,102 +23,112 @@ use treetime_utils::array::softmax_with_log_norm::softmax_with_log_norm_inplace;
 use treetime_utils::cast::ToF64Exact;
 use treetime_utils::interval::range::range_contains;
 
-/// Which messages of a product hold log-probabilities, which are divided out rather than multiplied, and whether the
-/// product holds log-probabilities. A product kept in log space keeps every state, however unlikely, so that a message
-/// can later be divided out of it exactly.
-#[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct LogSpace<'a> {
-  /// One flag per message; missing flags are false.
-  pub(crate) inputs: &'a [bool],
-  /// One flag per message; missing flags are false.
-  pub(crate) divided: &'a [bool],
-  pub(crate) output: bool,
+/// What the rows of a message or of a product hold. A product kept in log space keeps every state, however unlikely,
+/// so that a message can later be divided out of it exactly.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum ProfileSpace {
+  #[default]
+  Probability,
+  LogProbability,
+}
+
+impl ProfileSpace {
+  /// Normalizes log values in place, to rows of this space, and returns the log of the norm.
+  fn normalize(self, dis: &mut SiteProfile) -> f64 {
+    match self {
+      Self::Probability => softmax_with_log_norm_inplace(aview_mut1(dis)),
+      Self::LogProbability => log_normalize_inplace(dis),
+    }
+  }
+
+  fn is_close(self, fold: FoldTolerance, candidate: &[f64], shared: &[f64]) -> bool {
+    match self {
+      Self::Probability => fold.is_close(candidate, shared),
+      Self::LogProbability => fold.is_close_log(candidate, shared),
+    }
+  }
+}
+
+/// Whether a product multiplies a message or divides it out.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Operation {
+  #[default]
+  Multiply,
+  Divide,
+}
+
+/// A message of a product: what its rows hold, and whether the product multiplies it or divides it out.
+#[derive(Clone, Copy)]
+pub(crate) struct Operand<'a> {
+  pub(crate) message: &'a SparseSeqDistribution,
+  pub(crate) space: ProfileSpace,
+  pub(crate) operation: Operation,
+}
+
+impl<'a> Operand<'a> {
+  /// A message of probabilities that the product multiplies.
+  pub(crate) const fn multiply(message: &'a SparseSeqDistribution) -> Self {
+    Self {
+      message,
+      space: ProfileSpace::Probability,
+      operation: Operation::Multiply,
+    }
+  }
+
+  fn log_lh(&self) -> LogLh {
+    match self.operation {
+      Operation::Multiply => self.message.log_lh,
+      Operation::Divide => LogLh::new(-self.message.log_lh.value()),
+    }
+  }
+
+  /// The logs of a row of the message, negated if the message is divided out.
+  fn log_row(&self, output: ProfileSpace, row: &[f64]) -> SiteProfile {
+    let mut log_row: SiteProfile = smallvec![0.0; row.len()];
+    self.add_row(output, &mut log_row, row);
+    log_row
+  }
+
+  /// Adds the logs of a row of the message to a product, or subtracts them if the message is divided out.
+  ///
+  /// A product kept in log space, or one that divides, takes the log of a zero probability as `LOG_ZERO` instead of
+  /// minus infinity: the zero then still makes the state vanish, but dividing the same zero out again cancels it
+  /// exactly and recovers the product of the other messages.
+  fn add_row(&self, output: ProfileSpace, log_vec: &mut [f64], row: &[f64]) {
+    let log: fn(f64) -> f64 = match (self.space, output, self.operation) {
+      (ProfileSpace::LogProbability, _, _) => |v| v,
+      (ProfileSpace::Probability, ProfileSpace::LogProbability, _)
+      | (ProfileSpace::Probability, _, Operation::Divide) => |p| if p > 0.0 { p.ln() } else { LOG_ZERO },
+      (ProfileSpace::Probability, ProfileSpace::Probability, Operation::Multiply) => f64::ln,
+    };
+    match self.operation {
+      Operation::Multiply => izip!(log_vec, row).for_each(|(lv, &v)| *lv += log(v)),
+      Operation::Divide => izip!(log_vec, row).for_each(|(lv, &v)| *lv -= log(v)),
+    }
+  }
 }
 
 /// The log of a zero probability in products that divide: far below the log of the smallest positive double, about
 /// -745, so that a state with a zero factor vanishes, yet finite, so that dividing the zero out again cancels it.
 const LOG_ZERO: f64 = -1e4;
 
-impl LogSpace<'_> {
-  fn input(&self, message: usize) -> bool {
-    self.inputs.get(message).copied().unwrap_or(false)
-  }
-
-  fn divided(&self, message: usize) -> bool {
-    self.divided.get(message).copied().unwrap_or(false)
-  }
-
-  /// The logs of a row of a message, negated if the message is divided out.
-  fn log_row(&self, message: usize, row: &[f64]) -> SiteProfile {
-    let mut log_row: SiteProfile = smallvec![0.0; row.len()];
-    self.add_row(message, &mut log_row, row);
-    log_row
-  }
-
-  /// Adds the logs of a row of a message, or subtracts them if the message is divided out.
-  ///
-  /// A product kept in log space, or one that divides, takes the log of a zero probability as `LOG_ZERO` instead of
-  /// minus infinity: the zero then still makes the state vanish, but dividing the same zero out again cancels it
-  /// exactly and recovers the product of the other messages.
-  fn add_row(&self, message: usize, log_vec: &mut [f64], row: &[f64]) {
-    let ln: fn(f64) -> f64 = if self.output || self.divided(message) {
-      |p: f64| if p > 0.0 { p.ln() } else { LOG_ZERO }
-    } else {
-      f64::ln
-    };
-    match (self.input(message), self.divided(message)) {
-      (false, false) => izip!(log_vec, row).for_each(|(lv, &p)| *lv += ln(p)),
-      (false, true) => izip!(log_vec, row).for_each(|(lv, &p)| *lv -= ln(p)),
-      (true, false) => izip!(log_vec, row).for_each(|(lv, &v)| *lv += v),
-      (true, true) => izip!(log_vec, row).for_each(|(lv, &v)| *lv -= v),
-    }
-  }
-
-  /// Normalizes log values in place, to probabilities or to log-probabilities, and returns the log of the norm.
-  fn normalize(&self, dis: &mut SiteProfile) -> f64 {
-    if self.output {
-      log_normalize_inplace(dis)
-    } else {
-      softmax_with_log_norm_inplace(aview_mut1(dis))
-    }
-  }
-
-  fn is_close(&self, fold: FoldTolerance, candidate: &[f64], shared: &[f64]) -> bool {
-    if self.output {
-      fold.is_close_log(candidate, shared)
-    } else {
-      fold.is_close(candidate, shared)
-    }
-  }
-}
-
 #[expect(clippy::too_many_arguments, reason = "the inputs of one message product")]
 pub(crate) fn combine_messages(
   composition: &Composition,
-  messages: &[&SparseSeqDistribution],
+  operands: &[Operand<'_>],
   sites: &CandidateSites,
   alphabet: &Alphabet,
   gtr_weight: Option<&Array1<f64>>,
   sequence: &dyn NodeSeq,
   specs: impl IntoIterator<Item = GroupSpec>,
   fold: FoldTolerance,
-  space: LogSpace<'_>,
+  output: ProfileSpace,
 ) -> Result<SparseSeqDistribution, Report> {
   let n_states = alphabet.n_canonical();
   let mut seq_dis = SparseSeqDistribution {
     shared: SharedTables::default(),
     variable: VarPosMap::with_capacity(sites.len()),
-    log_lh: messages
-      .iter()
-      .enumerate()
-      .map(|(index, m)| {
-        if space.divided(index) {
-          LogLh::new(-m.log_lh.value())
-        } else {
-          m.log_lh
-        }
-      })
-      .sum(),
+    log_lh: operands.iter().map(Operand::log_lh).sum(),
   };
 
   let canonical: SmallVec<[AsciiChar; INLINE_STATES]> = alphabet.canonical().collect();
@@ -134,10 +144,14 @@ pub(crate) fn combine_messages(
 
   let initial_log: SiteProfile =
     gtr_weight.map_or_else(|| smallvec![0.0; n_states], |w| w.iter().map(|p| p.ln()).collect());
-  let log_tables: SmallVec<[SharedTables; 2]> = messages
+  let log_tables: SmallVec<[SharedTables; 2]> = operands
     .iter()
-    .enumerate()
-    .map(|(index, msg)| msg.shared.map_dis(|profile| space.log_row(index, profile)))
+    .map(|operand| {
+      operand
+        .message
+        .shared
+        .map_dis(|profile| operand.log_row(output, profile))
+    })
     .collect();
   let shared: SmallVec<[DefaultProduct; INLINE_STATES]> = canonical
     .iter()
@@ -147,7 +161,7 @@ pub(crate) fn combine_messages(
         add_log(&mut dis, log_tables.default[state].dis.iter().copied());
       }
       let log_product = dis.clone();
-      let log_norm = space.normalize(&mut dis);
+      let log_norm = output.normalize(&mut dis);
       DefaultProduct {
         log_product,
         dis,
@@ -161,7 +175,7 @@ pub(crate) fn combine_messages(
       .iter()
       .zip(&shared)
       .map(|(&state, base)| {
-        let mut dis = if spec.factors.len() * 2 < messages.len() && base.log_product.iter().all(|x| x.is_finite()) {
+        let mut dis = if spec.factors.len() * 2 < operands.len() && base.log_product.iter().all(|x| x.is_finite()) {
           let mut dis = base.log_product.clone();
           for &(message, factor) in &spec.factors {
             for (v, d) in dis.iter_mut().zip(&log_tables[message].default[state].dis) {
@@ -180,7 +194,7 @@ pub(crate) fn combine_messages(
           dis
         } else {
           let mut dis = initial_log.clone();
-          for (message, factor) in spec.factors_of(messages.len()).enumerate() {
+          for (message, factor) in spec.factors_of(operands.len()).enumerate() {
             match factor {
               Factor::Missing => {},
               Factor::Default => add_log(&mut dis, log_tables[message].default[state].dis.iter().copied()),
@@ -197,13 +211,13 @@ pub(crate) fn combine_messages(
           }
           dis
         };
-        let log_norm = space.normalize(&mut dis);
+        let log_norm = output.normalize(&mut dis);
         (dis, log_norm)
       })
       .collect_vec();
     let keep = spec.keep
       || izip!(&profiles, &shared, &counts)
-        .any(|((dis, _), shared, &count)| count > 0 && !space.is_close(fold, dis, &shared.dis));
+        .any(|((dis, _), shared, &count)| count > 0 && !output.is_close(fold, dis, &shared.dis));
     let mut profiles_kept = SharedProfiles::default();
     for (index, (&state, (dis, log_norm))) in izip!(&canonical, profiles).enumerate() {
       let count = counts[index];
@@ -230,10 +244,10 @@ pub(crate) fn combine_messages(
   for (pos, state, references) in sites.iter() {
     let mut log_vec = initial_log.clone();
 
-    for (index, (msg, reference)) in izip!(messages, references).enumerate() {
+    for (index, (operand, reference)) in izip!(operands, references).enumerate() {
       let log_shared = log_tables[index].at(pos);
-      if let Some(var) = msg.variable.get(pos) {
-        space.add_row(index, &mut log_vec, var.dis);
+      if let Some(var) = operand.message.variable.get(pos) {
+        operand.add_row(output, &mut log_vec, var.dis);
       } else if let Some(ref_state) = *reference {
         if alphabet.is_canonical(ref_state) {
           add_log(&mut log_vec, log_shared[ref_state].dis.iter().copied());
@@ -243,7 +257,7 @@ pub(crate) fn combine_messages(
       }
     }
 
-    let log_norm = space.normalize(&mut log_vec);
+    let log_norm = output.normalize(&mut log_vec);
     let dis = log_vec;
     seq_dis.log_lh += LogLh::new(log_norm);
     let index = canonical.iter().position(|&c| c == state);
@@ -253,7 +267,7 @@ pub(crate) fn combine_messages(
 
     let label = if let Some(index) = index {
       let group = seq_dis.shared.ranged.index_at(pos);
-      if group.is_none() && space.is_close(fold, &dis, &shared[index].dis) {
+      if group.is_none() && output.is_close(fold, &dis, &shared[index].dis) {
         continue;
       }
       kept_counts[index] = kept_counts[index]
@@ -261,7 +275,7 @@ pub(crate) fn combine_messages(
         .ok_or_else(|| make_internal_report!("Candidates exceed composition for {state} at {pos}"))?;
       if let Some(group) = group
         && let Some(profile) = seq_dis.shared.ranged.profile_mut(group, state)
-        && space.is_close(fold, &dis, &profile.dis)
+        && output.is_close(fold, &dis, &profile.dis)
       {
         profile.count += 1;
         continue;

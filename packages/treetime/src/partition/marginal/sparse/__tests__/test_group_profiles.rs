@@ -5,7 +5,7 @@ mod tests {
   use crate::partition::history::History;
   use crate::partition::marginal::sparse::backward::leaf_message;
   use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
-  use crate::partition::marginal::sparse::message::{LogSpace, combine_messages, group_specs};
+  use crate::partition::marginal::sparse::message::{Operand, ProfileSpace, combine_messages, group_specs};
   use crate::partition::marginal::sparse::partition::FoldTolerance;
   use crate::partition::storage::sparse::{SharedTable, SharedTables, SparseNodeObs, SparseSeqDistribution};
   use crate::seq::composition::Composition;
@@ -117,14 +117,14 @@ mod tests {
     let messages = [&message];
     let result = combine_messages(
       &Composition::with_seq(sequence.as_slice(), alphabet),
-      &messages,
+      &[Operand::multiply(messages[0])],
       &events.finish(),
       alphabet,
       None,
       &sequence,
       group_specs(&[&messages[0].shared.ranged], &[&[]], None, &[]),
       FoldTolerance::default(),
-      LogSpace::default(),
+      ProfileSpace::Probability,
     )?;
     assert!(result.variable.contains_key(0));
     assert!(!result.variable.contains_key(1));
