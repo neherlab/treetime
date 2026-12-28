@@ -29,7 +29,7 @@ v0 (`packages/legacy/treetime`) has no grid point limit. On `data/mpox/clade-ii/
 
 ## What v1 does
 
-- `struct MaxGridPoints` in `packages/treetime-grid/src/max_grid_points.rs` owns the limit and its validation: at least 1000 points (above the 300 points of the inference grids, which every run creates) and at most 9 007 199 254 740 991 points ($2^{53} - 1$, the largest count whose indices all convert to `f64` exactly; `usize::MAX` on 32-bit targets), default 1 000 000. The CLI flag, the settings file, the settings route, the server option, and the generated schemas reject the same values
+- `struct MaxGridPoints` in `packages/treetime-grid/src/max_grid_points.rs` owns the limit and its validation: at least 1000 points (above the 300 points of the inference grids, which every run creates) and at most 9 007 199 254 740 991 points ($2^{53} - 1$, the largest count whose indices all convert to `f64` exactly; `usize::MAX` on 32-bit targets), default 1 000 000. The CLI flag, the config setting `max_grid_points`, and the generated schemas reject the same values
 - `MaxGridPoints::point_count()` compares the needed point count, computed as a floating-point number, with the limit before any integer conversion or allocation, and returns `GridPointLimitExceeded` above it. A count that overflows `usize` or is infinite, as when the spacing underflows, is reported as "more points than the limit"
 - Every grid operation of time inference checks its count: the grid constructors `Grid::from_range_dx_anchored()` and `GridFn::resample_range_dx_clamped()`; the exact range convolution; both resampled convolution operands and the convolution result of `len_a + len_b - 1` points; multiplication, products, and division; and the mass window of `rewindow_to_mass()` and `convolve_across_edge()`
 - Multiplication and division stop with the same error at the limit instead of switching to a coarser grid, so no operation lowers the resolution without telling the user
@@ -38,13 +38,8 @@ v0 (`packages/legacy/treetime`) has no grid point limit. On `data/mpox/clade-ii/
 
 ## Where the limit comes from
 
-- A run: `--max-grid-points` of `treetime timetree`, or `max_grid_points` in its config
-- The desktop app: `analysis.max_grid_points` in the settings file of the app folder, which `PUT /api/app-settings/analysis` replaces. It fills runs whose config does not set the value
-- A web server: `treetime-server --max-grid-points`. It fills runs whose config does not set the value and rejects a higher value, in the code preview and at run start. The default is the built-in default
-- The web app, which runs the analysis in the browser, sets no limit of its own (`fn browser_config()` in `packages/app-wasm/src/backend.rs`)
-- Otherwise: 1 000 000
-
-`RunLimits::apply()` in `packages/app-backend/src/run_limits.rs` applies the app setting or the server option to every command whose config schema has a `max_grid_points` setting. `AppService` applies it to the config of the code preview before it builds the command line, and to the config of a run at its start, after input path confinement. The run record keeps the filled value, so a run reproduces from its command line and YAML, and "Edit and run again" shows the value as a changed setting.
+- A run: `--max-grid-points` of `treetime timetree`, or `max_grid_points` in its config. The web app runs the config that the page shows, so a value that the user sets there reaches the run, and the command line and YAML of the run carry it
+- Otherwise: 1 000 000. The web app sets no limit of its own
 
 ## Consequences
 
