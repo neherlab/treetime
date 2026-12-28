@@ -1,9 +1,11 @@
 #[cfg(test)]
 mod tests {
+  use crate::gtr::gtr::{GTR, Mu};
   use crate::make_report;
-  use crate::test_utils::{make_nonuniform_gtr, nuc_records, run_dense_marginal, run_sparse_marginal};
+  use crate::test_utils::{NUC_ALPHABET, make_nonuniform_gtr, nuc_records, run_dense_marginal, run_sparse_marginal};
   use eyre::Report;
   use itertools::Itertools;
+  use ndarray::array;
   use rstest::rstest;
   use std::collections::BTreeMap;
   use treetime_graph::schedule::GraphSchedule;
@@ -90,6 +92,56 @@ mod tests {
         let name = format!("node {key} state {state}");
         expected.insert(name.clone(), dense.node_states[&key].profile.dis[[0, state]]);
         actual.insert(name, p);
+      }
+    }
+    pretty_assert_map_abs_diff_eq!(expected, actual, epsilon = 1e-9);
+    Ok(())
+  }
+
+  /// Without substitutions, every propagated child message is zero in all states but the observed one, so the product
+  /// of all messages at the star is zero there too. Dividing one child out of that product must still recover the
+  /// product of the others. The ambiguous leaf gives the first site a row of its own at the star.
+  #[test]
+  fn test_polytomy_without_substitutions_matches_dense() -> Result<(), Report> {
+    let leaves = ["a0", "a1", "a2", "a3", "r"];
+    let newick = format!("({})root;", leaves.iter().map(|name| format!("{name}:0.1")).join(","));
+    let fasta = leaves
+      .iter()
+      .map(|&name| format!(">{name}\n{}G\n", if name == "r" { 'R' } else { 'A' }))
+      .join("");
+    let gtr = || {
+      GTR::builder()
+        .n_states(NUC_ALPHABET.n_canonical())
+        .mu(Mu::Normalized(0.0))
+        .pi(array![0.2, 0.3, 0.15, 0.35])
+        .build()
+    };
+    let NwkParse {
+      graph,
+      branch_lengths,
+      names,
+      ..
+    } = nwk_read(newick.as_bytes())?;
+    let records = nuc_records(&fasta)?;
+    let (dense_log_lh, dense) = run_dense_marginal(&graph, &branch_lengths, &names, &records, gtr()?)?;
+    let (sparse_log_lh, sparse) = run_sparse_marginal(&graph, &branch_lengths, &names, &records, gtr()?)?;
+
+    let schedule = GraphSchedule::new(&graph)?;
+    let sequences = sparse.fitch_sequences(&graph)?;
+    let mut expected = BTreeMap::from([("log_lh".to_owned(), dense_log_lh)]);
+    let mut actual = BTreeMap::from([("log_lh".to_owned(), sparse_log_lh)]);
+    for node in graph.get_nodes() {
+      let key = node.key();
+      let posterior = sparse.node_posterior(&schedule, key)?;
+      for pos in 0..2 {
+        let row = posterior
+          .posterior_at(pos, sequences[&key][pos])
+          .ok_or_else(|| make_report!("Node {key} has no posterior at site {pos}"))?;
+        for (state, &p) in row.dis.iter().enumerate() {
+          let name = format!("node {key} site {pos} state {state}");
+          expected.insert(name.clone(), dense.node_states[&key].profile.dis[[pos, state]]);
+          actual.insert(name, p);
+        }
       }
     }
     pretty_assert_map_abs_diff_eq!(expected, actual, epsilon = 1e-9);

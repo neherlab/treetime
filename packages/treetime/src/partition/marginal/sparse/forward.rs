@@ -171,10 +171,12 @@ impl SparseForwardPass<'_> {
       .iter()
       .map(|&(child, edge)| (child, edge, self.propagated_child(edge)))
       .collect_vec();
-    let mut index = EdgeMap::new();
-    for (position, &(_, edge, _)) in propagated.iter().enumerate() {
-      index.insert(edge, position);
-    }
+    let index = propagated
+      .iter()
+      .enumerate()
+      .map(|(position, &(_, edge, _))| (edge, position))
+      .sorted_unstable()
+      .collect_vec();
     let full = if propagated.len() < DIVISION_FROM {
       None
     } else {
@@ -475,8 +477,9 @@ const DIVISION_FROM: usize = 4;
 #[derive(Default)]
 struct Siblings {
   propagated: Vec<(GraphNodeKey, GraphEdgeKey, SparseSeqDistribution)>,
-  /// The position of every edge to a child in `propagated`.
-  index: EdgeMap<usize>,
+  /// The position in `propagated` of every edge to a child, sorted by edge. Not an `EdgeMap`, whose storage grows with
+  /// the largest edge key in the graph.
+  index: Vec<(GraphEdgeKey, usize)>,
   full: Option<SparseSeqDistribution>,
 }
 
@@ -507,9 +510,11 @@ impl Siblings {
     if self.propagated.is_empty() {
       return Ok(parent.into_iter().collect());
     }
-    let index = *self
+    let index = self
       .index
-      .get(edge_key)
+      .binary_search_by_key(&edge_key, |&(edge, _)| edge)
+      .ok()
+      .map(|found| self.index[found].1)
       .ok_or_else(|| make_internal_report!("Edge {edge_key} is not an edge to a child"))?;
     match &self.full {
       None => Ok(

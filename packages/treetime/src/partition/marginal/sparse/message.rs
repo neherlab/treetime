@@ -35,6 +35,10 @@ pub(crate) struct LogSpace<'a> {
   pub(crate) output: bool,
 }
 
+/// The log of a zero probability in products that divide: far below the log of the smallest positive double, about
+/// -745, so that a state with a zero factor vanishes, yet finite, so that dividing the zero out again cancels it.
+const LOG_ZERO: f64 = -1e4;
+
 impl LogSpace<'_> {
   fn input(&self, message: usize) -> bool {
     self.inputs.get(message).copied().unwrap_or(false)
@@ -52,10 +56,19 @@ impl LogSpace<'_> {
   }
 
   /// Adds the logs of a row of a message, or subtracts them if the message is divided out.
+  ///
+  /// A product kept in log space, or one that divides, takes the log of a zero probability as `LOG_ZERO` instead of
+  /// minus infinity: the zero then still makes the state vanish, but dividing the same zero out again cancels it
+  /// exactly and recovers the product of the other messages.
   fn add_row(&self, message: usize, log_vec: &mut [f64], row: &[f64]) {
+    let ln: fn(f64) -> f64 = if self.output || self.divided(message) {
+      |p: f64| if p > 0.0 { p.ln() } else { LOG_ZERO }
+    } else {
+      f64::ln
+    };
     match (self.input(message), self.divided(message)) {
-      (false, false) => izip!(log_vec, row).for_each(|(lv, &p)| *lv += p.ln()),
-      (false, true) => izip!(log_vec, row).for_each(|(lv, &p)| *lv -= p.ln()),
+      (false, false) => izip!(log_vec, row).for_each(|(lv, &p)| *lv += ln(p)),
+      (false, true) => izip!(log_vec, row).for_each(|(lv, &p)| *lv -= ln(p)),
       (true, false) => izip!(log_vec, row).for_each(|(lv, &v)| *lv += v),
       (true, true) => izip!(log_vec, row).for_each(|(lv, &v)| *lv -= v),
     }
