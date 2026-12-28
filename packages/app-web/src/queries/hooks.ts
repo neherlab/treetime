@@ -70,10 +70,10 @@ export function inputFactsOptions(
   });
 }
 
-export function useRunView(run: Run | undefined): UseQueryResult<RunView> {
+export function useRunView(run: Run | undefined, read = true): UseQueryResult<RunView> {
   const { query } = useWorkers();
 
-  return useQuery(runViewOptions(query, run));
+  return useQuery(runViewOptions(query, run, read));
 }
 
 export function useRunComparison(first: Run | undefined, second: Run | undefined): UseQueryResult<RunComparison> {
@@ -134,12 +134,12 @@ function seedRunView(
   }
 }
 
-function runViewOptions(query: QueryWorker, run: Run | undefined) {
+function runViewOptions(query: QueryWorker, run: Run | undefined, read = true) {
   return queryOptions({
     ...QUERY_DEFAULTS,
     queryKey: ["runResults", run?.id],
     queryFn: async () => query.call("runResults", runFiles(required(run))),
-    enabled: run?.status === "succeeded",
+    enabled: read && run?.status === "succeeded",
   });
 }
 

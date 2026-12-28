@@ -52,7 +52,7 @@ export function ComparePage({ first, second }: { first: string; second: string }
 function Comparison({ left, right }: { left: Run; right: Run }) {
   const navigate = useNavigate();
 
-  const { data: comparison, error } = useRunComparison(left, right);
+  const { data: comparison, error, isPending } = useRunComparison(left, right);
 
   const timetrees =
     left.command === "timetree" &&
@@ -91,14 +91,16 @@ function Comparison({ left, right }: { left: Run; right: Run }) {
           <SettingsDifferences left={left} right={right} settings={comparison.settings} />
         </>
       )}
-      {left.status === "succeeded" && right.status === "succeeded" && <TreeComparison left={left} right={right} />}
+      {left.status === "succeeded" && right.status === "succeeded" && (
+        <TreeComparison left={left} right={right} compared={!isPending} />
+      )}
     </PageShell>
   );
 }
 
-function TreeComparison({ left, right }: { left: Run; right: Run }) {
-  const leftView = useRunView(left);
-  const rightView = useRunView(right);
+function TreeComparison({ left, right, compared }: { left: Run; right: Run; compared: boolean }) {
+  const leftView = useRunView(left, compared);
+  const rightView = useRunView(right, compared);
 
   const views = [
     { run: left, query: leftView },
@@ -111,7 +113,7 @@ function TreeComparison({ left, right }: { left: Run; right: Run }) {
 
   const firstDocument = leftView.data?.auspice;
   const secondDocument = rightView.data?.auspice;
-  const error = leftView.error ?? rightView.error;
+  const failures = views.flatMap(({ run, query }) => (query.error === null ? [] : [{ run, error: query.error }]));
 
   const trees = useMemo<readonly [RunTree, RunTree] | undefined>(
     () =>
@@ -124,13 +126,13 @@ function TreeComparison({ left, right }: { left: Run; right: Run }) {
     [firstDocument, left, right, secondDocument],
   );
 
-  if (error !== null) {
-    return (
-      <Alert variant="destructive">
-        <AlertTitle>The trees cannot be read</AlertTitle>
+  if (failures.length > 0) {
+    return failures.map(({ run, error }) => (
+      <Alert key={run.id} variant="destructive">
+        <AlertTitle>The tree of {run.title} cannot be read</AlertTitle>
         <AlertDescription>{error.message}</AlertDescription>
       </Alert>
-    );
+    ));
   }
 
   if (withoutTree.length > 0) {
