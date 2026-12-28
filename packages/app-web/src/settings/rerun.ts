@@ -4,7 +4,7 @@ import { normalizeConfig } from "@neherlab/app-ui/settings/config";
 
 import type { Run } from "../store/runs";
 
-const INPUT_ROLES: ReadonlySet<SettingRole> = new Set(["input", "input-template"]);
+const KEPT_ROLES: ReadonlySet<SettingRole> = new Set(["input", "input-template", "output"]);
 
 export function rerunConfig({
   command,
@@ -14,9 +14,7 @@ export function rerunConfig({
   const specs = commandSettings(command).settings;
   const changed = new Set(changedSettings);
 
-  const kept = new Set(
-    specs.flatMap((spec) => (INPUT_ROLES.has(spec.role) || changed.has(spec.key) ? [spec.key] : [])),
-  );
+  const kept = new Set(specs.flatMap((spec) => (KEPT_ROLES.has(spec.role) || changed.has(spec.key) ? [spec.key] : [])));
 
   return normalizeConfig(specs, Object.fromEntries(Object.entries(config).filter(([key]) => kept.has(key))));
 }

@@ -44,7 +44,7 @@ export function normalizeConfig(specs: readonly SettingSpec[], config: SparseCon
   for (const spec of specs) {
     const value = config[spec.key];
 
-    if (value !== undefined && spec.role !== "output") {
+    if (value !== undefined) {
       normalized = withSetting(normalized, spec.key, cloneJson(value));
     }
   }
@@ -58,7 +58,7 @@ export function carryOverConfig(
   previous: SparseConfig,
 ): SparseConfig {
   const carried = new Set(
-    previousSpecs.flatMap((spec) => (spec.role === "input" || isChanged(previous, spec) ? [spec.key] : [])),
+    previousSpecs.flatMap((spec) => (spec.role !== "setting" || isChanged(previous, spec) ? [spec.key] : [])),
   );
 
   let config = defaultConfig(specs);

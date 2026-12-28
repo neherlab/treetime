@@ -203,7 +203,7 @@ function SettingGroup({
         {outputs.length > 0 && (
           <Collapsible className="px-7.5 pt-1.5 pb-2.5">
             <CollapsibleTrigger className="text-muted-foreground hover:text-foreground text-xs">
-              {outputs.length} file paths, set by the app for each run
+              {outputs.length} output paths, set by the app where empty
             </CollapsibleTrigger>
             <CollapsibleContent>
               {outputs.map((spec) => (

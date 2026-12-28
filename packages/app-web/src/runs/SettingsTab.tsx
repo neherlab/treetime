@@ -39,11 +39,11 @@ export function SettingsTab({ run }: { run: Run }) {
   const groups = useMemo(
     () =>
       groupedSpecs(settings, specs).flatMap(([group, members]) => {
-        const rows = members.filter((spec) => shownSetting(spec, changedOnly, changedKeys));
+        const rows = members.filter((spec) => shownSetting(spec, config, changedOnly, changedKeys));
 
         return rows.length === 0 ? [] : [{ group, rows }];
       }),
-    [changedKeys, changedOnly, settings, specs],
+    [changedKeys, changedOnly, config, settings, specs],
   );
 
   const changedCount = changedKeys.size;
@@ -140,6 +140,15 @@ export function SettingsTab({ run }: { run: Run }) {
   );
 }
 
-function shownSetting(spec: SettingSpec, changedOnly: boolean, changedKeys: ReadonlySet<string>): boolean {
-  return spec.role !== "output" && (!changedOnly || spec.role !== "setting" || changedKeys.has(spec.key));
+function shownSetting(
+  spec: SettingSpec,
+  config: SparseConfig,
+  changedOnly: boolean,
+  changedKeys: ReadonlySet<string>,
+): boolean {
+  if (spec.role === "output") {
+    return config[spec.key] !== undefined;
+  }
+
+  return !changedOnly || spec.role !== "setting" || changedKeys.has(spec.key);
 }

@@ -130,16 +130,7 @@ export function SettingControl({
   className?: string | undefined;
 }) {
   if (spec.role === "output") {
-    return (
-      <Input
-        id={settingFieldId(spec.key)}
-        type="text"
-        disabled
-        aria-label={label}
-        placeholder="Set by the app for each run"
-        className={cn(CONTROL_HEIGHT, className)}
-      />
-    );
+    return <OutputPathControl command={command} spec={spec} label={label} className={className} />;
   }
 
   if (spec.kind === "alignment-items") {
@@ -219,6 +210,29 @@ function TreeBuilderControl({ command, spec, label, className }: ControlProps) {
       <ValueControl command={command} spec={offered} label={label} className={undefined} />
       <p className="text-destructive text-xs">This build of TreeTime has no {unavailable}. Choose another method.</p>
     </div>
+  );
+}
+
+function OutputPathControl({ spec, label, className }: ControlProps) {
+  const { value, set, unset, onBlur, invalid } = useSetting(spec);
+
+  const onChange = useCallback(
+    (event: React.ChangeEvent<HTMLInputElement>) => (event.target.value === "" ? unset() : set(event.target.value)),
+    [set, unset],
+  );
+
+  return (
+    <Input
+      id={settingFieldId(spec.key)}
+      type="text"
+      aria-label={label}
+      aria-invalid={invalid}
+      value={value === undefined ? "" : scalarText(value)}
+      placeholder="Set by the app, shown in the command"
+      onChange={onChange}
+      onBlur={onBlur}
+      className={cn(CONTROL_HEIGHT, className)}
+    />
   );
 }
 

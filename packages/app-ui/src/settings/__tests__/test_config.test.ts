@@ -96,11 +96,11 @@ describe("form config", () => {
     }).toStrictEqual({ fresh: false, unset: false, hasClockRate: false, clockRateDefault: undefined, nullable: true });
   });
 
-  test("normalizing drops output paths and unknown keys", () => {
+  test("normalizing keeps output paths and drops unknown keys", () => {
     const config = normalizeConfig(clock, {
       tree: "t.nwk",
-      output_all: "/elsewhere",
-      output_tree_nwk: "x.nwk",
+      output_all: "results",
+      output_tree_nwk: "trees/clock.nwk",
       not_a_setting: 1,
       clock_filter: 2,
     });
@@ -113,8 +113,8 @@ describe("form config", () => {
       clockFilter: config["clock_filter"],
     }).toStrictEqual({
       tree: "t.nwk",
-      outputAll: undefined,
-      outputTree: undefined,
+      outputAll: "results",
+      outputTree: "trees/clock.nwk",
       unknown: undefined,
       clockFilter: 2,
     });
