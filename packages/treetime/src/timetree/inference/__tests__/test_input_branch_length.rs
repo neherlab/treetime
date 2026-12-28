@@ -25,7 +25,7 @@ mod tests {
 
   const AMINO_ACID_JC69_SATURATED_DIFFERENCE: f64 = 1.0 - 20.0 * 0.05 * 0.05;
 
-  const V0_JTT92_SATURATED_DIFFERENCE: f64 = 0.9419118013829045;
+  const JTT92_SATURATED_DIFFERENCE: f64 = 0.9419118386242695;
 
   #[rustfmt::skip]
   #[rstest]
@@ -173,8 +173,8 @@ mod tests {
   #[rstest]
   #[case::jc69_amino_acids(      GtrModel::JC69(JC69Params::default()),   Some(AlphabetName::AaNoStop), AMINO_ACID_JC69_SATURATED_DIFFERENCE)]
   #[case::infer_amino_acids(     GtrModel::Infer,                         Some(AlphabetName::AaNoStop), AMINO_ACID_JC69_SATURATED_DIFFERENCE)]
-  #[case::jtt92_alphabet_given(  GtrModel::Jtt92(Jtt92Params::default()), Some(AlphabetName::AaNoStop), V0_JTT92_SATURATED_DIFFERENCE)]
-  #[case::jtt92_alphabet_omitted(GtrModel::Jtt92(Jtt92Params::default()), None,                         V0_JTT92_SATURATED_DIFFERENCE)]
+  #[case::jtt92_alphabet_given(  GtrModel::Jtt92(Jtt92Params::default()), Some(AlphabetName::AaNoStop), JTT92_SATURATED_DIFFERENCE)]
+  #[case::jtt92_alphabet_omitted(GtrModel::Jtt92(Jtt92Params::default()), None,                         JTT92_SATURATED_DIFFERENCE)]
   #[trace]
   fn test_input_branch_model_without_alignment_builds_the_model_on_the_run_alphabet(
     #[case] model: GtrModel,

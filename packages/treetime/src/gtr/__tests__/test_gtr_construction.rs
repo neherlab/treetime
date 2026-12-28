@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+  use crate::alphabet::alphabet::{Alphabet, AlphabetName};
   use crate::gtr::get_gtr::{
     F81Params, HKY85Params, JC69Params, Jtt92Params, K80Params, T92Params, TN93Params, f81, hky85, jc69, jtt92, k80,
     t92, tn93,
@@ -10,6 +11,7 @@ mod tests {
   use ndarray::{Array1, Array2, array};
   use pretty_assertions::assert_eq;
   use rstest::rstest;
+  use treetime_primitives::AsciiChar;
   use treetime_utils::assert_error;
   use treetime_utils::{pretty_assert_abs_diff_eq, pretty_assert_ulps_eq};
 
@@ -183,6 +185,45 @@ mod tests {
   #[trace]
   fn test_gtr_construction_rejects_invalid_w(#[case] W: Array2<f64>, #[case] expected: &str) {
     assert_error!(normalized(array![0.5, 0.5], Some(W)), expected);
+  }
+
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::r_over_c((b'R', b'C'), 0.05169095 / 0.01980298)]
+  #[case::l_over_m((b'L', b'M'), 0.09190391 / 0.02382598)]
+  #[case::w_over_v((b'W', b'V'), 0.01426099 / 0.06600493)]
+  #[trace]
+  fn test_gtr_construction_jtt92_frequencies_follow_residue_labels(#[case] (a, b): (u8, u8), #[case] expected: f64) {
+    let gtr = jtt92(Jtt92Params::default()).unwrap();
+    let alphabet = Alphabet::new(AlphabetName::AaNoStop).unwrap();
+    let pi = |c: u8| gtr.pi()[alphabet.index(AsciiChar::try_new(c).unwrap()).unwrap()];
+    pretty_assert_ulps_eq!(expected, pi(a) / pi(b), max_ulps = 4);
+  }
+
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::ar_over_an(((b'A', b'R'), (b'A', b'N')),  58.0 / 54.0)]
+  #[case::wc_over_ar(((b'W', b'C'), (b'A', b'R')), 115.0 / 58.0)]
+  #[case::ml_over_vi(((b'M', b'L'), (b'V', b'I')), 388.0 / 961.0)]
+  #[trace]
+  fn test_gtr_construction_jtt92_exchangeabilities_follow_residue_labels(
+    #[case] (first, second): ((u8, u8), (u8, u8)),
+    #[case] expected: f64,
+  ) {
+    let gtr = jtt92(Jtt92Params::default()).unwrap();
+    let alphabet = Alphabet::new(AlphabetName::AaNoStop).unwrap();
+    let index = |c: u8| alphabet.index(AsciiChar::try_new(c).unwrap()).unwrap();
+    let w = |(a, b): (u8, u8)| gtr.W()[[index(a), index(b)]];
+    pretty_assert_ulps_eq!(expected, w(first) / w(second), max_ulps = 4);
+  }
+
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::aa( AlphabetName::Aa,  "The JTT92 model requires a 20-state amino-acid alphabet, got aa (21 states)")]
+  #[case::nuc(AlphabetName::Nuc, "The JTT92 model requires a 20-state amino-acid alphabet, got nuc (4 states)")]
+  #[trace]
+  fn test_gtr_construction_jtt92_rejects_non_20_state_alphabet(#[case] alphabet: AlphabetName, #[case] expected: &str) {
+    assert_error!(jtt92(Jtt92Params { mu: None, alphabet }), expected);
   }
 
   mod helpers {
