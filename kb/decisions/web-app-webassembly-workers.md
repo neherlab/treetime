@@ -106,6 +106,7 @@ The URL parameter `jobs` of the page sets the number of threads of each run, as 
 ## Issues
 
 - [kb/issues/N-web-supported-dataset-size-undocumented.md](../issues/N-web-supported-dataset-size-undocumented.md)
+- [kb/issues/M-web-threaded-runs-slow-down-with-more-threads.md](../issues/M-web-threaded-runs-slow-down-with-more-threads.md)
 - [kb/issues/N-web-threaded-module-smoke-test-not-in-ci.md](../issues/N-web-threaded-module-smoke-test-not-in-ci.md)
 - [kb/issues/N-web-not-verified-in-firefox-and-safari.md](../issues/N-web-not-verified-in-firefox-and-safari.md)
 - [kb/issues/N-web-depends-on-experimental-wasm-bindgen-emscripten-support.md](../issues/N-web-depends-on-experimental-wasm-bindgen-emscripten-support.md)
