@@ -112,14 +112,6 @@ jobs:
           merge-multiple: true
           path: ".out"
 
-      # Exactly the files that data/index.json lists, plus the index itself, so the archive and the index
-      # cannot differ and the desktop app finds the index in the unpacked folder. Paths stay relative to
-      # data/ (zika/20/tree.nwk). Deflate entries, which the zip reader of treetime supports.
-      - name: "Archive example datasets"
-        working-directory: data
-        run: |
-          { jq -r '.files[].path' index.json; echo index.json; } | zip -X -D -q -Z deflate -@ ../.out/examples.zip
-
       # Covers every file that the publish step uploads from .out. The glob expands before the redirection
       # creates SHA256SUMS, so the file does not list itself.
       - name: "Generate checksums"

@@ -31,7 +31,6 @@ trap "exit" INT
 # long gap between nightlies.
 MAX_LISTED_COMMITS=300
 
-EXAMPLES_ASSET="examples.zip"
 CHECKSUMS_ASSET="SHA256SUMS"
 DOCKER_IMAGE="neherlab/treetime"
 
@@ -178,12 +177,6 @@ generate_install_table() {
   if ((docker_binaries == 4)); then
     printf "<tr><td>🐳 <b>Docker</b></td><td><code>docker pull %s:%s</code> (<a href=\"https://hub.docker.com/r/%s/tags\">all tags</a>)</td></tr>\n" \
       "${DOCKER_IMAGE}" "${tag//+/_}" "${DOCKER_IMAGE}"
-  fi
-
-  if [[ -n "${unlisted[${EXAMPLES_ASSET}]:-}" ]]; then
-    printf "<tr><td>🧬 <b>Example datasets</b></td><td><a href=\"%s/%s\">%s</a> (%s)</td></tr>\n" \
-      "${base_url}" "${EXAMPLES_ASSET}" "${EXAMPLES_ASSET}" "$(format_size "$(wc -c <"${unlisted[${EXAMPLES_ASSET}]}")")"
-    unset "unlisted[${EXAMPLES_ASSET}]"
   fi
 
   # The build attestation is stored in the source repository, where the workflow runs.
@@ -400,18 +393,14 @@ main() {
     printf "No artifacts found in: %s\n" "${artifacts_dir}" >&2
     exit 1
   }
-  # A release becomes the latest release, which the apps download the example
-  # datasets from, so it must carry more than the example datasets and the
+  # A release becomes the latest release, so it must carry more than the
   # checksums.
   local binaries=0
   for artifact in "${artifacts[@]}"; do
-    case "${artifact##*/}" in
-    "${EXAMPLES_ASSET}" | "${CHECKSUMS_ASSET}") ;;
-    *) binaries=$((binaries + 1)) ;;
-    esac
+    [[ "${artifact##*/}" == "${CHECKSUMS_ASSET}" ]] || binaries=$((binaries + 1))
   done
   ((binaries > 0)) || {
-    printf "Only %s and %s found in: %s; a release needs at least one binary\n" "${EXAMPLES_ASSET}" "${CHECKSUMS_ASSET}" "${artifacts_dir}" >&2
+    printf "Only %s found in: %s; a release needs at least one binary\n" "${CHECKSUMS_ASSET}" "${artifacts_dir}" >&2
     exit 1
   }
 
