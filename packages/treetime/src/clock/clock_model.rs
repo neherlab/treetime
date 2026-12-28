@@ -82,9 +82,16 @@ impl ClockModel {
   }
 
   pub(crate) fn with_fixed_rate(clock_set: &ClockSet, clock_rate: f64) -> Result<Self, Report> {
+    let model = Self::at_fixed_rate(clock_rate)?;
+    if clock_set.norm() <= 0.0 {
+      return Err(input_error(
+        "The clock fit has no dated tip left: every dated tip is a clock outlier or has no date. Run with a larger \
+         --clock-filter, or with --clock-filter=0 to skip the outlier filter",
+      ));
+    }
     Ok(Self {
       intercept: clock_set.intercept(clock_rate),
-      ..Self::at_fixed_rate(clock_rate)?
+      ..model
     })
   }
 

@@ -9,7 +9,7 @@ mod tests {
   use pretty_assertions::assert_eq;
   use treetime_utils::io::json::json_read_str;
   use treetime_utils::io::json::{JsonPretty, json_write_str};
-  use treetime_utils::pretty_assert_relative_eq;
+  use treetime_utils::{assert_error, pretty_assert_relative_eq};
 
   fn clock_set_with_rate(target_rate: f64) -> ClockSet {
     let t1 = 0.0;
@@ -139,6 +139,15 @@ mod tests {
     assert!(
       msg.contains("must be positive"),
       "expected 'must be positive' in: {msg}"
+    );
+  }
+
+  #[test]
+  fn test_clock_model_with_fixed_rate_rejects_a_set_without_dated_tips() {
+    assert_error!(
+      ClockModel::with_fixed_rate(&ClockSet::default(), 0.001),
+      "The clock fit has no dated tip left: every dated tip is a clock outlier or has no date. Run with a larger \
+       --clock-filter, or with --clock-filter=0 to skip the outlier filter"
     );
   }
 
