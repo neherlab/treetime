@@ -86,7 +86,7 @@ See [coalescent.md](coalescent.md) for the models, lineage counts, merger rates,
 - [x] [Skip the relaxed clock when `--relax` is absent](../../packages/treetime/src/timetree/round.rs#L108-L125)
 - [x] Fit each rate against the duration between the inferred node dates times the clock rate (v0 `clock_length`)
 - [x] Keep the fitted rate multiplier of every edge that polytomy resolution keeps; a merged edge keeps the child rate and other new edges start at 1.0
-- [x] `--relax` argument parsing (`num_args = 2` for slack and coupling)
+- [x] `--relax` takes finite, non-negative values for slack and coupling. It requires at least one refinement round (`--max-iter` above zero)
 
 ## Refinement Iteration Loop
 
@@ -147,7 +147,7 @@ See [coalescent.md](coalescent.md) for the models, lineage counts, merger rates,
 
 ## CLI Options
 
-- [x] `--clock-std-dev` (rate susceptibility; only with `--confidence`)
+- [x] `--clock-rate` and `--clock-std-dev` take positive finite values. The standard deviation applies only with `--confidence`
 - [x] `--confidence` (90% date intervals; includes rate uncertainty when available)
 - [ ] `--covariation`, `--tip-slack`: removed in v1 ([kb/decisions/clock-ordinary-least-squares-regression.md](../decisions/clock-ordinary-least-squares-regression.md))
 - [x] `--reroot` / `--outgroup` / `--keep-root`
@@ -157,6 +157,6 @@ See [coalescent.md](coalescent.md) for the models, lineage counts, merger rates,
 - [x] `--include-leaves` / `--impute-missing-data` / `--reconstruct-tip-states` (drive the reconstructed FASTA: emit tips, impute ambiguous tip states, alias enabling both; see [kb/decisions/ancestral-marginal-tip-reconstruction-and-imputation.md](../decisions/ancestral-marginal-tip-reconstruction-and-imputation.md))
 - [x] `--report-ambiguous` (keep mutations from or to `N`/`X` in written mutation lists; omitted by default, as in v0; see [kb/decisions/ancestral-marginal-tip-reconstruction-and-imputation.md](../decisions/ancestral-marginal-tip-reconstruction-and-imputation.md))
 - [x] `--seed` (see [kb/decisions/cli-seed-on-commands-with-random-steps.md](../decisions/cli-seed-on-commands-with-random-steps.md))
-- [x] `--gen-per-year` (generations per year, default 50.0, only with `--coalescent`; reports effective population size `N_e = Tc * gen_per_year` to the log for the constant, opt, and skyline modes, and to the coalescent output files above)
+- [x] `--gen-per-year` (positive finite generations per year, default 50.0, only with `--coalescent`; reports effective population size `N_e = Tc * gen_per_year` to the log for the constant, opt, and skyline modes, and to the coalescent output files above)
 - [x] Alignment input `--alignment` (v0 `--aln`)
 - [x] TreeTime 0.x spellings: a command line without a command runs `timetree`, the 0.x flags with an unchanged meaning (`--aln`, `--dates`, `--name-column`, `--gtr`, `--gtr-params`, `--rng-seed`, `--outdir`, `--aa`, `--keep-overhangs`, `--verbose <N>`, the 0.x `--reroot` and `--coalescent` values) run as their TreeTime 1 flags, and [other 0.x flags](../../packages/app-cli/src/cli/v0_args.rs#L110-L127) can be ignored, rejected with a replacement, or reported as unavailable

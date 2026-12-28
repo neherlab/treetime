@@ -57,6 +57,8 @@ Both quartiles follow the default linear rule of `np.percentile`, as in v0: for 
 
 A leaf whose parent is a root is never flagged, as in v0 (`node.up.up is not None`), whatever its residual.
 
+When the IQD is zero, every positive threshold gives the same cutoff of zero. If the filter flags every dated tip, the run stops and suggests `--clock-filter=0` to skip the filter.
+
 IQD-based detection is nonparametric and does not assume normally distributed residuals, making it appropriate for phylogenetic data where residual distributions can be skewed. For comparison, under a normal distribution IQD = 1.35σ, so the default fence 4 × IQD = 5.4σ.
 
 v1: [`packages/treetime/src/clock/clock_filter.rs#L20-L104`](../../packages/treetime/src/clock/clock_filter.rs#L20-L104).

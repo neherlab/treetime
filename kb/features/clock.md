@@ -8,6 +8,7 @@
   - [x] Internal node aggregation
   - [x] Root assignment
 - [x] Forward regression pass for reroot search
+- [x] The fit stops if the determinant, rate or intercept is not finite
 - [x] Ordinary least squares with unit tip weights (v0 splits a tip's unit variance along a terminal branch; see [kb/decisions/clock-ordinary-least-squares-regression.md](../decisions/clock-ordinary-least-squares-regression.md))
 - [ ] Covariation mode (`--covariation`, `--tip-slack`, variance parameters): removed in v1 ([kb/decisions/clock-ordinary-least-squares-regression.md](../decisions/clock-ordinary-least-squares-regression.md))
 - [ ] Rate and root-date standard deviations in `clock` output (v0: `--covariation`): see [kb/issues/M-clock-command-reports-no-rate-uncertainty.md](../issues/M-clock-command-reports-no-rate-uncertainty.md)
@@ -41,7 +42,7 @@
 
 ## Clock Filtering
 
-- [x] Outlier prefilter when `--clock-filter > 0`
+- [x] `--clock-filter` takes a finite, non-negative threshold in `clock` and `timetree`. Zero disables the filter
 - [x] Divergence assignment (root-to-tip accumulation)
 - [x] IQD calculation (Q3-Q1), quartiles by the linear rule of `np.percentile` (fractional index q (n - 1))
 - [x] Outlier marking (threshold \* IQD)
