@@ -9,6 +9,7 @@ use crate::results::compare::{CompareRunsRequest, RunComparison};
 use crate::results::outputs::FinishedRun;
 use crate::results::run_results::RunView;
 use crate::run::RunRequest;
+use crate::version::VersionInfo;
 use crate::web_command::WebCommand;
 use app_commands::command::AppCommand;
 use app_commands::config::cli_flags::annotated_config_schema;
@@ -22,7 +23,6 @@ use schemars::JsonSchema;
 use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 use strum::IntoEnumIterator;
-use treetime_schema::VersionInfo;
 use treetime_utils::make_error;
 
 const OPENAPI_VERSION: &str = "3.1.0";

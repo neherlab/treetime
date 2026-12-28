@@ -7,7 +7,7 @@
 # groups, every group is processed.
 #
 # Groups:
-#   schemas     packages/schemas/*.schema.json, from the CLI and data types (schemars)
+#   schemas     packages/schemas/*.schema.json, the config and pipeline schemas of the CLI (schemars)
 #   contracts   packages/app-contracts/contracts.json, the schemas of the values that cross between the
 #               WebAssembly module and the web app (schemars)
 #   catalog     packages/app-contracts/setting-catalog.json, the setting catalog of the app commands

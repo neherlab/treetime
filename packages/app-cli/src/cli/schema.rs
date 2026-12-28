@@ -13,7 +13,6 @@ use schemars::transform::{Transform, transform_subschemas};
 use serde_json::{Value, json};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use treetime_schema::TreetimeSchemaFormat;
 use treetime_utils::io::file::is_path_stdout;
 use treetime_utils::io::json::{JsonPretty, json_write_file};
 use treetime_utils::make_internal_report;
@@ -51,9 +50,6 @@ fn schema_files(target: SchemaTarget, output: Option<&PathBuf>) -> Result<Vec<(S
 
 fn all_targets() -> impl Iterator<Item = SchemaTarget> {
   [
-    SchemaTarget::VersionInfo,
-    SchemaTarget::ProgressEvent,
-    SchemaTarget::ErrorResponse,
     SchemaTarget::Pipeline,
     SchemaTarget::Timetree,
     SchemaTarget::Optimize,
@@ -68,11 +64,6 @@ fn all_targets() -> impl Iterator<Item = SchemaTarget> {
 }
 
 fn generate_one(target: SchemaTarget, output: &Path) -> Result<(), Report> {
-  if let Some(format) = target.data_format() {
-    let path = output.to_path_buf();
-    return treetime_schema::generate_schema(&format, Some(&path));
-  }
-
   let schema = match target {
     SchemaTarget::Pipeline => pipeline_schema(),
     SchemaTarget::Timetree => annotated_config_schema(AppCommand::Timetree)?,
@@ -83,8 +74,10 @@ fn generate_one(target: SchemaTarget, output: &Path) -> Result<(), Report> {
     SchemaTarget::Clock => annotated_config_schema(AppCommand::Clock)?,
     SchemaTarget::Mugration => annotated_config_schema(AppCommand::Mugration)?,
     SchemaTarget::Build => annotated_config_schema(AppCommand::Build)?,
-    SchemaTarget::All | SchemaTarget::VersionInfo | SchemaTarget::ProgressEvent | SchemaTarget::ErrorResponse => {
-      unreachable!("aggregate and data-type targets are handled earlier")
+    SchemaTarget::All => {
+      return Err(make_internal_report!(
+        "The schema target `all` is expanded into its targets before writing"
+      ));
     },
   };
 
@@ -96,9 +89,6 @@ fn generate_one(target: SchemaTarget, output: &Path) -> Result<(), Report> {
 pub(crate) enum SchemaTarget {
   #[default]
   All,
-  VersionInfo,
-  ProgressEvent,
-  ErrorResponse,
   Pipeline,
   Timetree,
   Optimize,
@@ -111,21 +101,9 @@ pub(crate) enum SchemaTarget {
 }
 
 impl SchemaTarget {
-  const fn data_format(self) -> Option<TreetimeSchemaFormat> {
-    match self {
-      SchemaTarget::VersionInfo => Some(TreetimeSchemaFormat::VersionInfo),
-      SchemaTarget::ProgressEvent => Some(TreetimeSchemaFormat::ProgressEvent),
-      SchemaTarget::ErrorResponse => Some(TreetimeSchemaFormat::ErrorResponse),
-      _ => None,
-    }
-  }
-
   const fn default_filename(self) -> Option<&'static str> {
     match self {
       SchemaTarget::All => None,
-      SchemaTarget::VersionInfo => Some("version-info.schema.json"),
-      SchemaTarget::ProgressEvent => Some("progress-event.schema.json"),
-      SchemaTarget::ErrorResponse => Some("error-response.schema.json"),
       SchemaTarget::Pipeline => Some("input-config-pipeline.schema.json"),
       SchemaTarget::Timetree => Some("input-config-timetree.schema.json"),
       SchemaTarget::Optimize => Some("input-config-optimize.schema.json"),

@@ -23,7 +23,6 @@ ignored = ["approx"]
 app-commands = { workspace = true }
 app-output = { workspace = true }
 treetime = { workspace = true }
-treetime-schema = { workspace = true, features = ["clap"] }
 treetime-utils = { workspace = true }
 
 # [external]

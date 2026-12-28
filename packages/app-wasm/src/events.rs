@@ -4,7 +4,6 @@ use schemars::JsonSchema;
 use strum_macros::IntoStaticStr;
 use treetime::progress::{LogEvent, LogLevel, LogSink, RunWarning, StageSink};
 use treetime::timetree::convergence::metrics::IterationRecord;
-use treetime_schema::ProgressEvent;
 use treetime_schema::skip_serializing_optionals;
 
 pub struct JobProgress<F: Fn(JobEvent) + Send + Sync> {
@@ -68,6 +67,13 @@ pub enum JobEvent {
   Iteration { data: IterationEvent },
   /// A problem that the run found and continued past; the log shows no separate message for it.
   Warning { data: RunWarning },
+}
+
+#[derive(Debug, Clone, JsonSchema, Serialize, Deserialize)]
+pub struct ProgressEvent {
+  pub stage: String,
+  pub fraction: f64,
+  pub message: String,
 }
 
 /// Convergence values of one timetree optimization iteration, as the tracelog records them, with the clock model the

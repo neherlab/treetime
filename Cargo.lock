@@ -174,7 +174,6 @@ dependencies = [
  "tikv-jemalloc-sys",
  "tikv-jemallocator",
  "treetime",
- "treetime-schema",
  "treetime-utils",
 ]
 
@@ -4354,15 +4353,9 @@ dependencies = [
 name = "treetime-schema"
 version = "1.0.0"
 dependencies = [
- "clap",
  "deser",
- "deser-serde",
- "eyre",
- "log",
  "schemars",
  "serde_json",
- "strum",
- "strum_macros",
  "treetime-utils",
 ]
 

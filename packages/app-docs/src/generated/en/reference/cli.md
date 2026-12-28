@@ -2055,7 +2055,7 @@ treetime schema write --for all -o schemas
 
   Default value: `all`
 
-  Possible values: `all`, `version-info`, `progress-event`, `error-response`, `pipeline`, `timetree`, `optimize`, `prune`, `ancestral`, `homoplasy`, `clock`, `mugration`, `build`
+  Possible values: `all`, `pipeline`, `timetree`, `optimize`, `prune`, `ancestral`, `homoplasy`, `clock`, `mugration`, `build`
 
 * `-o`, `--output <PATH>` — Output file, or `-` for standard output; with `--for all`, the output folder (default: the working folder)
 * `--dry-run` — Print the files that the command would write, then stop without writing them

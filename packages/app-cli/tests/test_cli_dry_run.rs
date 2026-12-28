@@ -344,9 +344,6 @@ mod tests {
       &["schema", "write", "--for", "all", "--output", "schemas", "--dry-run"],
     );
     let expected = indoc! {"
-      schemas/version-info.schema.json
-      schemas/progress-event.schema.json
-      schemas/error-response.schema.json
       schemas/input-config-pipeline.schema.json
       schemas/input-config-timetree.schema.json
       schemas/input-config-optimize.schema.json
