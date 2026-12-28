@@ -3,11 +3,10 @@ use derive_more::Display;
 use deser::Serialize;
 use eyre::Report;
 use schemars::JsonSchema;
-use std::any::Any;
 use std::error::Error;
 use treetime::error::is_input_error;
 use treetime_schema::skip_serializing_optionals;
-use treetime_utils::error::{ReportChain, panic_message};
+use treetime_utils::error::ReportChain;
 
 /// Error of an operation of the web module.
 #[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize)]
@@ -33,15 +32,6 @@ impl ErrorResponse {
       message,
       causes,
       problems: (!problems.is_empty()).then_some(problems),
-    }
-  }
-
-  pub fn from_panic(payload: &(dyn Any + Send)) -> Self {
-    Self {
-      code: ErrorCode::Internal,
-      message: "the operation stopped after an internal error".to_owned(),
-      causes: panic_message(payload).into_iter().collect(),
-      problems: None,
     }
   }
 }

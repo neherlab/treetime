@@ -17,14 +17,6 @@ pub fn is_input_error(report: &Report) -> bool {
     })
 }
 
-pub fn is_out_of_memory(report: &Report) -> bool {
-  report.chain().any(|error| {
-    error
-      .downcast_ref::<BuildError>()
-      .is_some_and(|error| error.kind == BuildErrorKind::OutOfMemory)
-  })
-}
-
 fn carries<T: Error + Send + Sync + 'static>(report: &Report) -> bool {
   report.downcast_ref::<T>().is_some() || report.chain().any(|error| error.is::<T>())
 }

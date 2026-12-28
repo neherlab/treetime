@@ -301,15 +301,6 @@ impl AuspiceTreeNodeAttr {
   pub fn value(&self) -> &str {
     &self.value
   }
-
-  pub fn state_confidence(&self) -> Result<Option<BTreeMap<String, f64>>, Report> {
-    match self.other.get("confidence") {
-      Some(confidence) if confidence.is_map() => from_value(confidence)
-        .map(Some)
-        .wrap_err("When reading the state probabilities of a node attribute"),
-      _ => Ok(None),
-    }
-  }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

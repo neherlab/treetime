@@ -3,7 +3,6 @@ mod test_check_config_matches_cli;
 mod test_check_inputs;
 mod test_cli_rules;
 mod test_config_code;
-mod test_error;
 mod test_iteration_events;
 mod test_json_float;
 mod test_output_table;

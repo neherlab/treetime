@@ -1,12 +1,4 @@
 use color_eyre::Report;
-use std::any::Any;
-
-pub fn panic_message(payload: &(dyn Any + Send)) -> Option<String> {
-  payload
-    .downcast_ref::<&str>()
-    .map(|message| (*message).to_owned())
-    .or_else(|| payload.downcast_ref::<String>().cloned())
-}
 
 pub struct ReportChain {
   pub message: String,
