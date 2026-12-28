@@ -4,9 +4,9 @@
 # keep compiler caching off and fail just check until a complete audit
 # succeeds.
 
-cargo_lock_sha256 = "0a53b6bba3e103c6e5e09fc6140d7695dc2010757a8376a802f367e87695bdd5"
-inputs_sha256 = "0cf33ceee5148cfe6c48514ab5d4d28fde502d3cc41fbf51efe10affbd028cb7"
-audited_units = 228
+cargo_lock_sha256 = "87c07fc02aa8e9dd44ee661b8edca1587f9387f2e632f40c39c805a72bbcd6ec"
+inputs_sha256 = "f969bb797fc7355e55cb414e66b3d877792ffe7916f42400373d3affa118ac72"
+audited_units = 220
 workspace_inputs = [
   "packages/app-commands/build.rs",
   "packages/treetime-openblas/build.rs",
@@ -207,14 +207,6 @@ reads = ["files"]
 review = "Its build script probes the inline asm support of the toolchain, which the per-toolchain stores cover; the other reads are its own tests."
 
 [[finding]]
-package = "same-file"
-version = "1.0.6"
-source = "registry"
-role = "build-time library"
-reads = ["files"]
-review = "Opens files only to compare their identity for its callers (walkdir)."
-
-[[finding]]
 package = "strum_macros"
 version = "0.27.2"
 source = "registry"
@@ -239,28 +231,12 @@ reads = ["env FORCE_STATIC", "env KNOWN_CHANNEL", "env RUSTFLAGS", "files"]
 review = "Reads RUSTC, RUSTFLAGS, and the rustc version, which the per-toolchain stores cover; FORCE_STATIC and KNOWN_CHANNEL are test switches that nothing sets."
 
 [[finding]]
-package = "walkdir"
-version = "2.5.0"
-source = "registry"
-role = "build-time library"
-reads = ["files"]
-review = "Directory walk for its callers in build scripts, which declare what they read."
-
-[[finding]]
 package = "wasm-bindgen-macro-support"
 version = "0.2.129"
 source = "registry"
 role = "proc-macro library"
 reads = ["env WASM_BINDGEN_USE_JS_SYS", "files"]
 review = "Reads the JavaScript snippets of #[wasm_bindgen(module)], which the generated code includes with include_str!, so rustc records them; WASM_BINDGEN_USE_JS_SYS is unset."
-
-[[finding]]
-package = "winapi-util"
-version = "0.1.11"
-source = "registry"
-role = "build-time library"
-reads = ["files"]
-review = "Windows-only file handles; never runs on the Linux hosts and images of this project."
 
 [[finding]]
 package = "winnow"

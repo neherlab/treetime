@@ -15,10 +15,12 @@ use app_commands::command::{CommandArgs, RawConfig};
 use app_commands::commands::clock::run::run_clock;
 use app_commands::commands::shared::argument_error::ArgumentError;
 use app_commands::config::source::InvalidConfig;
+use clap::ColorChoice;
 use eyre::Report;
 use itertools::Itertools;
 use log::{debug, info};
 use std::env;
+use std::ffi::OsString;
 use std::process::ExitCode;
 use std::sync::Arc;
 use treetime::cancel::NoopCancel;
@@ -47,6 +49,18 @@ pub fn run_cli() -> ExitCode {
     Ok(()) => ExitCode::SUCCESS,
     Err(report) => report_failure(&report, colors),
   }
+}
+
+pub fn run_cli_args<I, T>(argv: I, stages: &dyn StageSink, log: &dyn LogSink) -> Result<(), Report>
+where
+  I: IntoIterator<Item = T>,
+  T: Into<OsString> + Clone,
+{
+  let parsed = treetime_parse_cli_args(argv, ColorChoice::Never).map_err(|err| match err {
+    CliParseError::Clap(err) => Report::new(err),
+    CliParseError::Argument(report) => report,
+  })?;
+  run_command(resolve_args(parsed)?.command, stages, log)
 }
 
 fn run_parsed(parsed: ParsedCli, colors: bool) -> Result<(), Report> {

@@ -11,32 +11,54 @@ publish.workspace = true
 repository.workspace = true
 version.workspace = true
 
-[dependencies]
-app-backend = { workspace = true }
-app-server = { workspace = true }
-treetime-utils = { workspace = true }
+# The float assertion macros of treetime-utils expand to `approx` calls in the tests.
+[package.metadata.cargo-shear]
+ignored = ["approx"]
 
-axum = { workspace = true }
+[lib]
+doctest = false
+
+[dependencies]
+app-commands = { workspace = true, features = ["clap"] }
+app-output = { workspace = true }
+treetime = { workspace = true }
+treetime-graph = { workspace = true }
+treetime-io = { workspace = true }
+treetime-primitives = { workspace = true }
+treetime-schema = { workspace = true }
+treetime-utils = { workspace = true }
+util-augur-node-data-json = { workspace = true }
+
+chrono = { workspace = true }
+clap = { workspace = true }
 console_log = { workspace = true }
+deser = { workspace = true }
+deser-serde = { workspace = true }
 eyre = { workspace = true }
 itertools = { workspace = true }
 js-sys = { workspace = true }
 log = { workspace = true }
-parking_lot = { workspace = true }
+relative-path = { workspace = true }
+schemars = { workspace = true }
+serde_json = { workspace = true }
+shlex = { workspace = true }
+strum = { workspace = true }
+strum_macros = { workspace = true }
 tokio = { workspace = true, features = ["sync"] }
-tokio-stream = { workspace = true }
-tokio-util = { workspace = true }
-tower = { workspace = true }
 wasm-bindgen = { workspace = true }
 wasm-bindgen-futures = { workspace = true }
 
 [dev-dependencies]
+app-cli = { workspace = true }
+approx = { workspace = true }
 ctor = { workspace = true }
+indoc = { workspace = true }
+maplit = { workspace = true }
+parking_lot = { workspace = true }
 pretty_assertions = { workspace = true }
 rayon = { workspace = true }
-serde_json = { workspace = true }
+rstest = { workspace = true }
 tempfile = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt"] }
 
 [lints]
 workspace = true

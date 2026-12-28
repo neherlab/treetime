@@ -1,3 +1,13 @@
-mod test_backend;
-mod test_exchange;
-mod test_jobs;
+pub(crate) mod test_check_config;
+mod test_check_config_matches_cli;
+mod test_check_inputs;
+mod test_cli_rules;
+mod test_config_code;
+mod test_error;
+mod test_iteration_events;
+mod test_json_float;
+mod test_partition_preview;
+mod test_run_checks;
+mod test_setting_catalog;
+pub(crate) mod test_support;
+mod test_written_files;

@@ -21,11 +21,9 @@ package.authors = [
 
 
 members = [
-  "packages/app-backend",
   "packages/app-cli",
   "packages/app-commands",
   "packages/app-output",
-  "packages/app-server",
   "packages/app-wasm",
   "packages/treetime",
   "packages/treetime-analytical",
@@ -235,10 +233,9 @@ wasm-bindgen = "=0.2.129"
 wasm-bindgen-futures = "=0.4.79"
 zip = { version = "=9.0.5", default-features = false, features = ["deflate-flate2"] }
 
-app-backend = { path = "packages/app-backend" }
+app-cli = { path = "packages/app-cli" }
 app-commands = { path = "packages/app-commands", default-features = false }
 app-output = { path = "packages/app-output" }
-app-server = { path = "packages/app-server" }
 treetime = { path = "packages/treetime" }
 treetime-analytical = { path = "packages/treetime-analytical" }
 treetime-charts = { path = "packages/treetime-charts" }
