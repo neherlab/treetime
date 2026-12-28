@@ -136,7 +136,7 @@ fn prepare<R: WebConfig>(command: WebCommand, source: &ConfigSource, text: &str)
   let merged = load_config_document::<R>(source, text, None)?;
   check_command_config(source, &merged, &schema)?;
   let mut raw: R = read_settings(&merged).map_err(|report| invalid_setting_report(source, report))?;
-  raw.add_outputs(output_table(command).required);
+  let added = raw.add_outputs(output_table(command).required);
   let config = settings_map(&raw)?;
   render_and_bail(
     source,
@@ -146,12 +146,13 @@ fn prepare<R: WebConfig>(command: WebCommand, source: &ConfigSource, text: &str)
   render_and_bail(
     source,
     "invalid configuration",
-    undrawn_output_diagnostics(&raw, &config),
+    cli_rule_diagnostics(AppCommand::from(command), &config)?,
   )?;
+  added?;
   render_and_bail(
     source,
     "invalid configuration",
-    cli_rule_diagnostics(AppCommand::from(command), &config)?,
+    undrawn_output_diagnostics(&raw, &config)?,
   )?;
   Ok(PreparedCommand {
     config,
@@ -160,27 +161,32 @@ fn prepare<R: WebConfig>(command: WebCommand, source: &ConfigSource, text: &str)
 }
 
 trait WebConfig: RawConfig {
-  fn add_outputs(&mut self, required: &[OutputSelection]);
+  fn add_outputs(&mut self, required: &[OutputSelection]) -> Result<(), Report>;
 }
 
 macro_rules! impl_web_config {
   ($raw:ty, $kind:ident) => {
     impl WebConfig for $raw {
-      fn add_outputs(&mut self, required: &[OutputSelection]) {
-        if self.output.output_all.is_none() && !missing_outputs(self, required).is_empty() {
+      fn add_outputs(&mut self, required: &[OutputSelection]) -> Result<(), Report> {
+        let chosen = self.output_selection.output_selection.clone();
+        if self.output.output_all.is_none() && (!chosen.is_empty() || !names_output_files(self)?) {
           self.output.output_all = Some(PathBuf::from(RUN_OUTPUT_DIR));
         }
-        let missing = missing_outputs(self, required);
-        let implicit = self.output.output_all.is_some() && self.output_selection.output_selection.is_empty();
-        if missing.is_empty() && !implicit {
-          return;
-        }
-        self.output_selection.output_selection = with_outputs(
-          CommandKind::$kind,
-          self.output_settings(),
-          &self.output_selection.output_selection,
-          &missing,
-        );
+        let missing = missing_outputs(self, required)?;
+        let selection = if self.output.output_all.is_some() {
+          if missing.is_empty() && !chosen.is_empty() {
+            return Ok(());
+          }
+          with_outputs(CommandKind::$kind, self.output_settings(), &chosen, &missing)
+        } else {
+          if missing.is_empty() {
+            return Ok(());
+          }
+          self.output.output_all = Some(PathBuf::from(RUN_OUTPUT_DIR));
+          selections_of(&missing)
+        };
+        self.output_selection.output_selection = selection;
+        Ok(())
       }
     }
   };
@@ -193,23 +199,29 @@ impl_web_config!(TreetimeAncestralArgsRaw, Ancestral);
 impl_web_config!(TreetimeClockArgsRaw, Clock);
 impl_web_config!(TreetimeBuildArgsRaw, Build);
 
-fn missing_outputs<R: RawConfig>(raw: &R, required: &[OutputSelection]) -> Vec<OutputSelection> {
-  let written = planned_outputs(raw);
-  required
-    .iter()
-    .filter(|selection| !written.contains(selection))
-    .copied()
-    .collect()
+fn names_output_files<R: RawConfig>(raw: &R) -> Result<bool, Report> {
+  let config = settings_map(raw)?;
+  Ok(OutputSelection::iter().any(|selection| {
+    config
+      .get(&selection.setting_key())
+      .is_some_and(|value| !value.is_null())
+  }))
 }
 
-fn planned_outputs<R: RawConfig>(raw: &R) -> BTreeSet<OutputSelection> {
-  R::Args::try_from(raw.clone())
-    .map(R::wrap)
-    .and_then(|args| args.resolve_outputs())
-    .map_or_else(
-      |_| BTreeSet::new(),
-      |outputs| outputs.paths_by_selection().into_keys().collect(),
-    )
+fn missing_outputs<R: RawConfig>(raw: &R, required: &[OutputSelection]) -> Result<Vec<OutputSelection>, Report> {
+  let written = planned_outputs(raw)?;
+  Ok(
+    required
+      .iter()
+      .filter(|selection| !written.contains(selection))
+      .copied()
+      .collect(),
+  )
+}
+
+fn planned_outputs<R: RawConfig>(raw: &R) -> Result<BTreeSet<OutputSelection>, Report> {
+  let args = R::wrap(R::Args::try_from(raw.clone())?);
+  Ok(args.resolve_outputs()?.paths_by_selection().into_keys().collect())
 }
 
 fn with_outputs<S: Copy + PartialEq + Into<OutputSelection> + IntoEnumIterator>(
@@ -229,37 +241,48 @@ fn with_outputs<S: Copy + PartialEq + Into<OutputSelection> + IntoEnumIterator>(
   } else {
     chosen.to_vec()
   };
-  let added = missing
-    .iter()
-    .filter_map(|missing| S::iter().find(|selection| (*selection).into() == *missing))
+  let added = selections_of::<S>(missing)
+    .into_iter()
     .filter(|selection| !chosen.contains(selection))
     .collect_vec();
   [chosen, added].concat()
 }
 
-fn undrawn_output_diagnostics<R: RawConfig>(raw: &R, config: &Map<String, Value>) -> Vec<RawDiagnostic> {
-  planned_outputs(raw)
-    .into_iter()
-    .filter(|selection| !module_draws(*selection))
-    .map(|selection| {
-      let file_setting = selection.setting_key();
-      let setting = if config.contains_key(&file_setting) {
-        file_setting
-      } else {
-        OUTPUT_SELECTION_SETTING.to_owned()
-      };
-      RawDiagnostic::builder(
-        "config::output-undrawn",
-        format!(
-          "the web app draws no charts, so it cannot write the output of {}",
-          selection.flag_name()
-        ),
-      )
-      .at(format!("/{setting}"))
-      .help("leave this output out of the run; `treetime` on the command line draws it")
-      .build()
-    })
+fn selections_of<S: Copy + Into<OutputSelection> + IntoEnumIterator>(outputs: &[OutputSelection]) -> Vec<S> {
+  outputs
+    .iter()
+    .filter_map(|output| S::iter().find(|selection| (*selection).into() == *output))
     .collect()
+}
+
+fn undrawn_output_diagnostics<R: RawConfig>(
+  raw: &R,
+  config: &Map<String, Value>,
+) -> Result<Vec<RawDiagnostic>, Report> {
+  Ok(
+    planned_outputs(raw)?
+      .into_iter()
+      .filter(|selection| !module_draws(*selection))
+      .map(|selection| {
+        let file_setting = selection.setting_key();
+        let setting = if config.contains_key(&file_setting) {
+          file_setting
+        } else {
+          OUTPUT_SELECTION_SETTING.to_owned()
+        };
+        RawDiagnostic::builder(
+          "config::output-undrawn",
+          format!(
+            "the web app draws no charts, so it cannot write the output of {}",
+            selection.flag_name()
+          ),
+        )
+        .at(format!("/{setting}"))
+        .help("leave this output out of the run; `treetime` on the command line draws it")
+        .build()
+      })
+      .collect(),
+  )
 }
 
 fn module_draws(selection: OutputSelection) -> bool {
