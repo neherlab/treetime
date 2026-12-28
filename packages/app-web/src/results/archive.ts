@@ -1,8 +1,15 @@
 import { errorMessage } from "@neherlab/app-contracts";
-import { downloadZip } from "client-zip";
+import { makeZip } from "client-zip";
 
 export async function zipOutputs(entries: readonly ArchiveEntry[]): Promise<Blob> {
-  return downloadZip(entries.map(({ name, blob }) => ({ name, input: blob }))).blob();
+  const reader = makeZip(entries.map(({ name, blob }) => ({ name, input: entryStream(name, blob) }))).getReader();
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+
+  for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+    chunks.push(new Uint8Array(chunk.value));
+  }
+
+  return new Blob(chunks, { type: "application/zip" });
 }
 
 export async function prepareArchive(zip: () => Promise<Blob>, urls: ObjectUrls): Promise<ArchiveState> {
@@ -13,6 +20,27 @@ export async function prepareArchive(zip: () => Promise<Blob>, urls: ObjectUrls)
   } catch (error: unknown) {
     return { status: "failed", message: errorMessage(error) };
   }
+}
+
+function entryStream(name: string, blob: Blob): ReadableStream<Uint8Array> {
+  const reader = blob.stream().getReader();
+
+  return new ReadableStream({
+    pull: async (controller) => {
+      try {
+        const chunk = await reader.read();
+
+        if (chunk.done) {
+          controller.close();
+        } else {
+          controller.enqueue(chunk.value);
+        }
+      } catch (error: unknown) {
+        controller.error(new Error(`the output file ${name} cannot be read: ${errorMessage(error)}`, { cause: error }));
+      }
+    },
+    cancel: async (reason) => reader.cancel(reason),
+  });
 }
 
 export interface ArchiveEntry {
