@@ -1,0 +1,153 @@
+#[cfg(test)]
+mod tests {
+  use crate::gtr::get_gtr::{JC69Params, jc69};
+  use crate::partition::marginal::reconstruction::SparseReconstruction;
+  use crate::partition::marginal::sparse::partition::FoldTolerance;
+  use crate::partition::marginal::sparse::path_states::PathStates;
+  use crate::partition::marginal::sparse::placement::{Arm, Frame, cross_key, up_changes, vertex_log_lh};
+  use crate::partition::marginal::sparse::vertex::FactorSide;
+  use crate::test_utils::{make_nonuniform_gtr, nuc_records, run_sparse_marginal_with_fold};
+  use eyre::Report;
+  use itertools::Itertools;
+  use rstest::rstest;
+  use std::collections::BTreeMap;
+  use treetime_graph::graph::Graph;
+  use treetime_graph::key_map::EdgeMap;
+  use treetime_graph::node_names::NodeNames;
+  use treetime_graph::schedule::GraphSchedule;
+  use treetime_io::nwk::{NwkParse, nwk_read};
+  use treetime_utils::pretty_assert_map_abs_diff_eq;
+
+  const TREE: &str = "((A:0.3,B:0.4)AB:0.2,(C:0.35,(D:0.25,E:0.3)DE:0.2)CDE:0.25)root;";
+  const POLYTOMY: &str = "((A:0.3,B:0.4,C:0.1)ABC:0.2,(D:0.25,E:0.3)DE:0.2,F:0.05)root;";
+
+  #[rustfmt::skip]
+  const CASES: &[(&str, &str, &[&str])] = &[
+    ("clean",         TREE, &["ACGTACGTACGTACGTACGT", "ACGTACGTACGTACGTACAA", "ACGAACGTACGTTCGTACGT", "ACGAACGTACCTTCGTACGT", "ACGAACGTACGTTCGTACGC"]),
+    ("n_run",         TREE, &["ACGTNNNNNNGTACGTACGT", "ACGTACGTACGTACGTACAA", "ACGAACGTACGTTCGTACGT", "ACGAACGTACCTTCGTACGT", "ACGAACGTACGTTCGTACGC"]),
+    ("gap_run",       TREE, &["ACGT------GTACGTACGT", "ACGTACGTACGTACGTACAA", "ACGAACGTACGTTCGTACGT", "ACGAACGTACCTTCGTACGT", "ACGAACGTACGTTCGTACGC"]),
+    ("all_n",         TREE, &["NNNNNNNNNNNNNNNNNNNN", "ACGTACGTACGTACGTACAA", "ACGAACGTACGTTCGTACGT", "ACGAACGTACCTTCGTACGT", "ACGAACGTACGTTCGTACGC"]),
+    ("clade_n_run",   TREE, &["ACGTACGTACGTACGTACGT", "ACGTACGTACGTACGTACAA", "ACGAACGTACGTTCGTACGT", "ACGANNNNNNCTTCGTACGT", "ACGANNNNNNGTTCGTACGC"]),
+    ("clade_gap_run", TREE, &["ACGTACGTACGTACGTACGT", "ACGTACGTACGTACGTACAA", "ACGAACGTACGTTCGTACGT", "ACGA------CTTCGTACGT", "ACGA------GTTCGTACGC"]),
+    ("ambiguous",     TREE, &["ACGTACRTACGTACGTACGT", "ACGTACGTACGTACGTACAA", "ACGAACGTAYGTTCGTACGT", "ACGAACGTACCTTCGTACGT", "ACGAACGTACGTTCGTACGC"]),
+    ("polytomy",      POLYTOMY, &["ACGTACGTACGTACGTACGT", "ACGTACGTACGTACGTACAA", "ACGTACGTACGAACGTACAA", "ACGAACGTACCTTCGTACGT", "ACGAACGTACGTTCGTACGC", "TCGAACGTACGTTCGTACGC"]),
+    ("polytomy_gaps", POLYTOMY, &["ACGT---TACGTACGTACGT", "ACGTACGTACGTACGTAC--", "ACGTACGTACGAACGTACAA", "ACGANNNNNNCTTCGTACGT", "ACGANNNNNNGTTCGTACGC", "TCGAACGTACGTTCGTAC--"]),
+  ];
+
+  struct Fixture {
+    graph: Graph,
+    names: NodeNames,
+    lengths: EdgeMap<f64>,
+    log_lh: f64,
+    recon: SparseReconstruction,
+  }
+
+  fn fixture(tree: &str, seqs: &[&str], nonuniform: bool) -> Result<Fixture, Report> {
+    let NwkParse {
+      graph,
+      branch_lengths,
+      names,
+      ..
+    } = nwk_read(tree.as_bytes())?;
+    let leaf_names = ["A", "B", "C", "D", "E", "F"];
+    let fasta = seqs
+      .iter()
+      .zip(leaf_names)
+      .map(|(seq, name)| format!(">{name}\n{seq}\n"))
+      .join("");
+    let gtr = if nonuniform {
+      make_nonuniform_gtr()?
+    } else {
+      jc69(JC69Params::default())?
+    };
+    let (log_lh, recon) = run_sparse_marginal_with_fold(
+      &graph,
+      &branch_lengths,
+      &names,
+      &nuc_records(&fasta)?,
+      gtr,
+      FoldTolerance::EXACT,
+    )?;
+    let lengths = branch_lengths
+      .iter()
+      .map(|(key, length)| (key, length.unwrap_or(0.0)))
+      .collect();
+    Ok(Fixture {
+      graph,
+      names,
+      lengths,
+      log_lh,
+      recon,
+    })
+  }
+
+  /// Every subtree scored at its own place, with its message keyed to its own root, gives the log-likelihood of the
+  /// tree.
+  #[rstest]
+  fn test_placement_of_every_subtree_at_its_own_place_gives_the_tree_log_lh(
+    #[values(false, true)] nonuniform: bool,
+  ) -> Result<(), Report> {
+    for &(case, tree, seqs) in CASES {
+      let fx = fixture(tree, seqs, nonuniform)?;
+      let schedule = GraphSchedule::new(&fx.graph)?;
+      let partition = &fx.recon.partition;
+      let states = PathStates::new(partition, &schedule)?;
+      let root = fx.graph.root_key()?;
+
+      let backward = &fx.recon.edges.backward;
+      let forward = &fx.recon.edges.forward;
+
+      let mut expected = BTreeMap::new();
+      let mut actual = BTreeMap::new();
+      for edge in fx.graph.get_edges() {
+        let pruned = edge.key();
+        let (p, s) = fx.graph.edge_endpoints(pruned)?;
+        let name = format!("{case} {}", &fx.names[s]);
+        let key = cross_key(&[], up_changes(partition, pruned));
+        let mut arms = vec![];
+        if let Some((_, parent_edge)) = fx.graph.node_parent(p)? {
+          arms.push(Arm {
+            message: &forward[&parent_edge].msg_to_child,
+            side: FactorSide::Parent { edge: parent_edge },
+            length: fx.lengths[&parent_edge],
+          });
+        }
+        let p_node = fx.graph.get_node(p).ok_or_else(|| eyre::eyre!("no node"))?;
+        for (child, child_edge) in fx.graph.children_of(p_node) {
+          if child_edge.key() == pruned {
+            continue;
+          }
+          let back = &backward[&child_edge.key()];
+          arms.push(Arm {
+            message: &back.msg_to_parent,
+            side: FactorSide::Child {
+              child: child.key(),
+              edge: child_edge.key(),
+              no_data: &back.child_no_data,
+            },
+            length: fx.lengths[&child_edge.key()],
+          });
+        }
+        let back = &backward[&pruned];
+        arms.push(Arm {
+          message: &back.msg_to_parent,
+          side: FactorSide::Remote {
+            key: &key,
+            no_data: &back.child_no_data,
+          },
+          length: fx.lengths[&pruned],
+        });
+        let frame = Frame {
+          partition,
+          states: &states,
+          gtr: &fx.recon.gtr,
+          key: p,
+        };
+        expected.insert(name.clone(), fx.log_lh);
+        actual.insert(name, vertex_log_lh(&frame, &arms)?.value());
+      }
+      pretty_assert_map_abs_diff_eq!(expected, actual, epsilon = 1e-9);
+    }
+    Ok(())
+  }
+}

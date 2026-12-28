@@ -11,6 +11,7 @@ use itertools::Itertools;
 use ndarray::Array1;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::node::GraphNodeKey;
+use treetime_primitives::AsciiChar;
 use treetime_utils::interval::range::range_contains;
 use treetime_utils::interval::range_difference::range_difference;
 use treetime_utils::interval::range_union::range_union;
@@ -58,7 +59,6 @@ impl<'a> VertexFactor<'a> {
 }
 
 #[derive(Clone, Copy)]
-#[expect(variant_size_differences, reason = "a few factors per product, passed by reference")]
 pub(crate) enum FactorSide<'a> {
   /// The message from a child, propagated to the vertex, with rows indexed by the states of the child.
   Child {
@@ -70,6 +70,32 @@ pub(crate) enum FactorSide<'a> {
   Parent { edge: GraphEdgeKey },
   /// A product of messages at the vertex, with rows indexed by the states of the vertex.
   Vertex,
+  #[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the walk of the placement prototype will build it")
+  )]
+  /// A message from a node that is not a neighbour of the vertex, propagated to the vertex, with rows indexed by the
+  /// states of that node. The key lists, sorted by position, every position where the state of that node differs from
+  /// the state of the vertex, as `(position, state of the vertex, state of the node)`. Only the placement prototype
+  /// builds one, so far.
+  Remote {
+    key: &'a [(usize, AsciiChar, AsciiChar)],
+    no_data: &'a [(usize, usize)],
+  },
+}
+
+/// The state of the node of a remote message at a position, given the state of the vertex there.
+fn remote_state(key: &[(usize, AsciiChar, AsciiChar)], pos: usize, vertex_state: AsciiChar) -> AsciiChar {
+  key
+    .binary_search_by_key(&pos, |&(at, _, _)| at)
+    .map_or(vertex_state, |found| key[found].2)
+}
+
+/// The state of the vertex at a position, given the state of the node of a remote message there.
+fn vertex_state_of_remote(key: &[(usize, AsciiChar, AsciiChar)], pos: usize, remote: AsciiChar) -> AsciiChar {
+  key
+    .binary_search_by_key(&pos, |&(at, _, _)| at)
+    .map_or(remote, |found| key[found].1)
 }
 
 /// The layout that a product must respect besides its factors: the tables of the message on the other side of the
@@ -107,6 +133,7 @@ pub(crate) fn vertex_product(
       let subs = match factor.side {
         FactorSide::Child { edge, .. } | FactorSide::Parent { edge } => partition.obs_edges[&edge].fitch_subs().len(),
         FactorSide::Vertex => 0,
+        FactorSide::Remote { key, .. } => key.len(),
       };
       2 * subs + factor.message().variable.len()
     })
@@ -154,6 +181,23 @@ pub(crate) fn vertex_product(
           }
         }
       },
+      FactorSide::Remote {
+        key,
+        no_data: remote_no_data,
+      } => {
+        for &(pos, vertex_state, remote) in key {
+          if !range_contains(remote_no_data, pos) {
+            events.or_insert(pos, SiteSlot::State, vertex_state);
+            events.insert(pos, SiteSlot::Reference(index), remote);
+          }
+        }
+        for (pos, profile) in &factor.message().variable {
+          if !range_contains(remote_no_data, *pos) {
+            events.or_insert(*pos, SiteSlot::State, vertex_state_of_remote(key, *pos, profile.state));
+            events.or_insert(*pos, SiteSlot::Reference(index), profile.state);
+          }
+        }
+      },
     }
   }
   let mut sites = events.finish();
@@ -177,6 +221,13 @@ pub(crate) fn vertex_product(
     },
     FactorSide::Parent { edge } => states.parent_state(edge, pos, state),
     FactorSide::Vertex => state,
+    FactorSide::Remote { key, no_data } => {
+      if range_contains(no_data, pos) {
+        alphabet.unknown()
+      } else {
+        remote_state(key, pos, state)
+      }
+    },
   });
 
   let mut layers = factors
@@ -186,7 +237,9 @@ pub(crate) fn vertex_product(
   let mut missing = factors
     .iter()
     .map(|factor| match factor.side {
-      FactorSide::Child { no_data, .. } => range_difference(no_data, &obs.ranges.non_char),
+      FactorSide::Child { no_data, .. } | FactorSide::Remote { no_data, .. } => {
+        range_difference(no_data, &obs.ranges.non_char)
+      },
       FactorSide::Parent { .. } | FactorSide::Vertex => vec![],
     })
     .collect_vec();

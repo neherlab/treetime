@@ -9,6 +9,9 @@ pub(crate) mod forward;
 pub(crate) mod message;
 pub mod partition;
 pub(crate) mod path_states;
+// Scoring of attachments; used by the tests of the placement prototype until the walk lands.
+#[cfg(test)]
+pub(crate) mod placement;
 pub(crate) mod reconstruct;
 pub(crate) mod reroot;
 pub(crate) mod sequences;
