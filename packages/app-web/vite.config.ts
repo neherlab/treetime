@@ -1,5 +1,3 @@
-import zlib from "node:zlib";
-
 import { contentSecurityPolicyMeta } from "@neherlab/app-ui/build/content-security-policy-vite";
 import { icons } from "@neherlab/app-ui/build/icons-vite";
 import { publicDir } from "@neherlab/app-ui/build/public-dir";
@@ -27,7 +25,7 @@ const CROSS_ORIGIN_ISOLATION = {
 
 export default defineConfig({
   plugins: [
-    contentSecurityPolicyMeta({ webAssembly: true }),
+    contentSecurityPolicyMeta(),
     auspice(),
     exampleData(),
     basemap(),
@@ -37,10 +35,7 @@ export default defineConfig({
     compression({
       include: COMPRESSIBLE_FILES,
       threshold: COMPRESSION_THRESHOLD,
-      algorithms: [
-        defineAlgorithm("gzip", { level: 9 }),
-        defineAlgorithm("brotliCompress", { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9 } }),
-      ],
+      algorithms: [defineAlgorithm("gzip", { level: 9 })],
     }),
   ],
   worker: {

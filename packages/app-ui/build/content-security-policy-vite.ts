@@ -1,9 +1,5 @@
 import type { Plugin } from "vite";
 
-export interface ContentSecurityPolicyOptions {
-  webAssembly?: boolean;
-}
-
 export type ContentSecurityPolicyDirective = readonly [name: DirectiveName, sources: readonly string[]];
 
 type DirectiveName =
@@ -18,16 +14,10 @@ type DirectiveName =
   | "base-uri"
   | "form-action";
 
-export function contentSecurityPolicyDirectives(
-  devServer: boolean,
-  { webAssembly = false }: ContentSecurityPolicyOptions = {},
-): ContentSecurityPolicyDirective[] {
+export function contentSecurityPolicyDirectives(devServer: boolean): ContentSecurityPolicyDirective[] {
   return [
     ["default-src", ["'self'"]],
-    [
-      "script-src",
-      ["'self'", ...(devServer ? ["'unsafe-inline'"] : []), ...(webAssembly ? ["'wasm-unsafe-eval'"] : [])],
-    ],
+    ["script-src", ["'self'", ...(devServer ? ["'unsafe-inline'"] : []), "'wasm-unsafe-eval'"]],
     ["style-src", ["'self'", "'unsafe-inline'"]],
     ["img-src", ["'self'", "data:", "blob:"]],
     ["font-src", ["'self'", "data:"]],
@@ -39,13 +29,13 @@ export function contentSecurityPolicyDirectives(
   ];
 }
 
-export function contentSecurityPolicy(devServer: boolean, options: ContentSecurityPolicyOptions = {}): string {
-  return contentSecurityPolicyDirectives(devServer, options)
+export function contentSecurityPolicy(devServer: boolean): string {
+  return contentSecurityPolicyDirectives(devServer)
     .map(([name, sources]) => `${name} ${sources.join(" ")}`)
     .join("; ");
 }
 
-export function contentSecurityPolicyMeta(options: ContentSecurityPolicyOptions = {}): Plugin {
+export function contentSecurityPolicyMeta(): Plugin {
   let devServer = false;
 
   return {
@@ -57,7 +47,7 @@ export function contentSecurityPolicyMeta(options: ContentSecurityPolicyOptions 
       return [
         {
           tag: "meta",
-          attrs: { "http-equiv": "Content-Security-Policy", content: contentSecurityPolicy(devServer, options) },
+          attrs: { "http-equiv": "Content-Security-Policy", content: contentSecurityPolicy(devServer) },
           injectTo: "head-prepend",
         },
       ];

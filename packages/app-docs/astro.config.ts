@@ -33,7 +33,7 @@ const HASHED_ASSET = "assets/[name]-[hash][extname]";
 
 const HASHED_SCRIPT = "assets/[name]-[hash].js";
 
-const DIRECTIVES = contentSecurityPolicyDirectives(false, { webAssembly: true });
+const DIRECTIVES = contentSecurityPolicyDirectives(false);
 
 checkVersion();
 
