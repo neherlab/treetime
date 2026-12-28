@@ -17,7 +17,7 @@ export function newRun(start: RunStart, id: string, now: DateTime): Run {
   return {
     ...start,
     id,
-    title: `Run ${now.toLocaleString(DateTime.DATETIME_SHORT_WITH_SECONDS)}`,
+    title: `Run ${now.toFormat("d LLL yyyy, HH:mm:ss")}`,
     createdAt: now.toISO() ?? "",
     finishedAt: undefined,
     pinned: false,
