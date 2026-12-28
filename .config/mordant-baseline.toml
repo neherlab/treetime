@@ -10,26 +10,25 @@
 "reimplemented_helper:packages/treetime/src/optimize/__tests__/test_initial_guess_formula.rs" = 2
 "reimplemented_helper:packages/treetime/src/optimize/__tests__/test_initial_guess_gaps.rs" = 2
 "reimplemented_helper:packages/treetime/src/optimize/__tests__/test_newton_convergence/test_newton_convergence_support.rs" = 1
-"reimplemented_helper:packages/treetime/src/prune/__tests__/test_prune.rs" = 1
 "unchecked_construction:packages/treetime/src/coalescent/__tests__/test_mean_field.rs" = 4
 "unchecked_construction:packages/treetime/src/test_utils/timetree.rs" = 2
 "unchecked_construction:packages/treetime/src/timetree/__tests__/test_confidence_extract.rs" = 1
-"unchecked_construction:packages/treetime/src/timetree/__tests__/test_round.rs" = 4
+"unchecked_construction:packages/treetime/src/timetree/__tests__/test_round.rs" = 3
 "unchecked_construction:packages/treetime/src/timetree/__tests__/test_time_inference.rs" = 1
 "unchecked_construction:packages/treetime/src/timetree/convergence/__tests__/test_node_times.rs" = 1
 "wildcard_over_own_enum:packages/treetime/src/gtr/get_gtr.rs" = 1
 
 [treetime_distribution]
+"wildcard_over_own_enum:packages/treetime-distribution/src/__tests__/test_support.rs" = 2
 "wildcard_over_own_enum:packages/treetime-distribution/src/distribution_core/distribution.rs" = 3
-"wildcard_over_own_enum:packages/treetime-distribution/src/distribution_ops/__tests__/test_mass_domain.rs" = 1
 
 [treetime_grid]
 "same_match_twice:packages/treetime-grid/src/soft_tail_law.rs" = 1
 "unchecked_construction:packages/treetime-grid/src/__tests__/grid_fn.rs" = 6
 "unchecked_construction:packages/treetime-grid/src/__tests__/hard_approach_law.rs" = 9
 
+[treetime_utils]
+"stringified_error:packages/treetime-utils/src/adapters.rs" = 1
+
 [treetime_validation]
 "reimplemented_helper:packages/treetime-validation/src/testing/metrics/pointwise/pointwise.rs" = 1
-"same_match_twice:packages/treetime-validation/src/testing/console/console_tables.rs" = 1
-"same_match_twice:packages/treetime-validation/src/testing/framework/tsv_output.rs" = 1
-"same_match_twice:packages/treetime-validation/src/testing/runners/runner.rs" = 1
