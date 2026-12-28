@@ -3,7 +3,7 @@
 > [!IMPORTANT]
 > **Investigation required.** No wrong result is shown. Reproduce the reachable zero patterns of numerator and divisor together, derive the intended cavity-message semantics, and compare the dense forward profiles with a log-space recomputation, as listed under "Investigation required".
 
-The forward pass forms the message to a child by dividing the node posterior by the message from that child. The dense, discrete, and sparse passes do this in plain probability space, through one shared helper: `fn divide_out_value()` returns `value / divisor.max(f64::MIN_POSITIVE)` [packages/treetime/src/partition/marginal/shared/normalize.rs#L55-L57](../../packages/treetime/src/partition/marginal/shared/normalize.rs#L55-L57). The dense `fn divide_out()` [packages/treetime/src/partition/marginal/shared/normalize.rs#L49-L53](../../packages/treetime/src/partition/marginal/shared/normalize.rs#L49-L53) and the sparse `fn divide_out_site()` [packages/treetime/src/partition/marginal/sparse/message.rs#L439-L443](../../packages/treetime/src/partition/marginal/sparse/message.rs#L439-L443) call it. The dense forward pass divides and then normalizes [packages/treetime/src/partition/marginal/shared/pass.rs#L431-L432](../../packages/treetime/src/partition/marginal/shared/pass.rs#L431-L432).
+The dense and discrete forward passes form the message to a child by dividing the node posterior by the message from that child, in plain probability space, through one shared helper: `fn divide_out_value()` returns `value / divisor.max(f64::MIN_POSITIVE)` [packages/treetime/src/partition/marginal/shared/normalize.rs#L55-L57](../../packages/treetime/src/partition/marginal/shared/normalize.rs#L55-L57), called by `fn divide_out()` [packages/treetime/src/partition/marginal/shared/normalize.rs#L49-L53](../../packages/treetime/src/partition/marginal/shared/normalize.rs#L49-L53). The sparse forward pass no longer divides in probability space: it multiplies the other messages directly, and at polytomies of four or more children subtracts the child's logs from a log-space product, with a finite `LOG_ZERO` for zero probabilities ([message.rs](../../packages/treetime/src/partition/marginal/sparse/message.rs)); see [M-marginal-cavity-sentinel-loses-impossible-factor-multiplicity.md](M-marginal-cavity-sentinel-loses-impossible-factor-multiplicity.md). The dense forward pass divides and then normalizes [packages/treetime/src/partition/marginal/shared/pass.rs#L431-L432](../../packages/treetime/src/partition/marginal/shared/pass.rs#L431-L432).
 
 v0's preorder floors the parent profile at `TINY_NUMBER` and divides in log space and multiplies back in probability space [packages/legacy/treetime/treetime/treeanc.py#L880-L917](../../packages/legacy/treetime/treetime/treeanc.py#L880-L917). The two floors act on different operands.
 
@@ -27,7 +27,7 @@ No output change is shown. The effect on support and precision depends on the jo
 - Reproduce exact-zero and subnormal divisor cases with their corresponding posterior numerators
 - Derive the cavity-message limit for each reachable zero pattern
 - Compare the dense forward profiles with a log-space recomputation on a large polytomy and on extreme branch lengths
-- Compare the dense, sparse, and v0 log-space paths against an independent analytical case
+- Compare the dense and v0 paths, and the sparse direct products, against an independent analytical case
 
 ## Readiness
 

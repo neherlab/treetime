@@ -132,9 +132,9 @@ v0: inline in `prune_short_branches()` at [`packages/legacy/treetime/treetime/tr
 
 ## Forward-Pass Zero-Divisor Clamping
 
-The sparse and dense forward-pass marginal divisions floor zero divisors at `f64::MIN_POSITIVE`. This prevents NaN propagation, but also turns a structural zero into a finite contribution and therefore changes impossible-state semantics. `normalize_inplace` returns a uniform distribution for zero-sum or non-finite rows. The scientific policy for these degenerate cases remains unresolved.
+The dense forward-pass marginal divisions floor zero divisors at `f64::MIN_POSITIVE`. This prevents NaN propagation, but also turns a structural zero into a finite contribution and therefore changes impossible-state semantics. `normalize_inplace` returns a uniform distribution for zero-sum or non-finite rows. The scientific policy for these degenerate cases remains unresolved.
 
-v1: `fn divide_out_value()` in [`packages/treetime/src/partition/marginal/shared/normalize.rs#L55-L57`](../../packages/treetime/src/partition/marginal/shared/normalize.rs#L55-L57), applied by the dense forward pass through `fn divide_out()` in the same file and by the sparse forward pass through `fn divide_out_site()` ([`packages/treetime/src/partition/marginal/sparse/message.rs`](../../packages/treetime/src/partition/marginal/sparse/message.rs)).
+v1: `fn divide_out_value()` in [`packages/treetime/src/partition/marginal/shared/normalize.rs#L55-L57`](../../packages/treetime/src/partition/marginal/shared/normalize.rs#L55-L57), applied by the dense forward pass through `fn divide_out()` in the same file. The sparse forward pass multiplies messages directly and divides only in log space at polytomies, where a zero probability enters as a finite `LOG_ZERO` ([`packages/treetime/src/partition/marginal/sparse/message.rs`](../../packages/treetime/src/partition/marginal/sparse/message.rs)).
 
 v0 subtracts the child log message from the log of the parent profile, with a floor of `TINY_NUMBER` on the parent probabilities ([`packages/legacy/treetime/treetime/treeanc.py#L896`](../../packages/legacy/treetime/treetime/treeanc.py#L896)).
 

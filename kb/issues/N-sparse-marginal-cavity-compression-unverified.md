@@ -2,11 +2,11 @@
 
 ## Summary
 
-`fn compute_msg_to_child()` stores normalized cavity profiles explicitly even when their MAP state matches the fixed-row fallback and their probability is near $1$. Compressing those profiles could improve representation density. A threshold on the MAP probability gives no bound on the likelihood error: a counterexample below changes a log-likelihood by 14 nats. The full criterion for lossless sharing is not established.
+The sparse forward pass stores the explicit rows of messages towards children even when their MAP state matches the shared row and their probability is near $1$. Compressing those profiles could improve representation density. A threshold on the MAP probability gives no bound on the likelihood error: a counterexample below changes a log-likelihood by 14 nats. The full criterion for lossless sharing is not established.
 
 ## Details
 
-`fn compute_msg_to_child()` [`packages/treetime/src/partition/marginal/sparse/forward.rs#L220-L336`](../../packages/treetime/src/partition/marginal/sparse/forward.rs#L220-L336) divides and normalizes cavity profiles, then inserts candidate sites into `msg_to_child.variable` and subtracts them from the parent composition where the parent has a state. It also computes shared profiles for partial groups.
+`fn msg_to_child()` in [`packages/treetime/src/partition/marginal/sparse/forward.rs`](../../packages/treetime/src/partition/marginal/sparse/forward.rs) multiplies the messages from the parent and the other children at the parent and folds rows by the [fold rule](../decisions/sparse-fold-relative-tolerance.md), whose relative limit applies to every state and so keeps the rare-state ratios that a MAP threshold would lose. The evidence below comes from the earlier design, which divided the parent posterior by the child's message; the counterexample does not depend on how the message is formed.
 
 Let $\varepsilon$ denote a proposed probability threshold. A near-deterministic profile can retain nonzero probability outside its MAP state, so it is not identical to a fixed row. Demoting it under an $\varepsilon$ threshold discards that probability and can change the likelihood evaluation. The current explicit representation preserves the complete normalized profile.
 

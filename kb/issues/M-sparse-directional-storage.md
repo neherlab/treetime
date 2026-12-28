@@ -1,16 +1,16 @@
 # Measure retained storage for directional edge messages
 
 > [!IMPORTANT]
-> **Investigation required.** Measure the saving from dropping the stored propagated child distribution and the expense of outside rows in unobserved clades. The [current structs](../../packages/treetime/src/partition/storage/sparse.rs) store three distributions per edge. Object counts alone cannot predict retained bytes.
+> **Investigation required.** The redesign of December 2026 dropped the stored propagated child distribution: each edge now keeps `msg_to_parent` and `msg_to_child`, and polytomies of four or more children divide out of a log-space product built once per node instead of retaining `msg_from_child`. Node posteriors are still stored. Measure the saving of computing them on demand and the expense of rows in unobserved clades. Object counts alone cannot predict retained bytes.
 
 Use four configurations from the [directional proposal](../proposals/sparse-directional-edge-messages.md).
 
-1. Baseline with all three current distributions.
-2. Two endpoints with no retained propagated views.
-3. Two endpoints retaining `msg_from_child` across passes only for children of polytomies.
-4. Two endpoints retaining `msg_from_child` across passes for all children.
+1. Baseline before the redesign, with three distributions per edge (`59208f9e1` or earlier).
+2. The current layout: two endpoints with no retained propagated views, node posteriors stored.
+3. Two endpoints with node posteriors computed on demand.
+4. Configuration 3 retaining propagated child messages across passes for children of polytomies.
 
-Keep node posteriors on demand in configurations 2–4. Compare 3 and 4 with 2 to isolate caching costs. Count child propagations per pass, direct products, divisions and fallbacks by degree. Measure peak live vertex scratch and cached bytes between passes as well as post-fit storage. Include a workload that requests posteriors repeatedly.
+Compare 3 with 2 to isolate the cost of stored posteriors and 4 with 3 to isolate caching costs. Count child propagations per pass, direct products, divisions and fallbacks by degree. Measure peak live vertex scratch and cached bytes between passes as well as post-fit storage. Include a workload that requests posteriors repeatedly.
 
 **Decision criterion.** Compare how retained memory and propagation work grow in configurations 1 and 2. A constant factor increase can be worthwhile if one directional implementation removes special cases, duplicated state or recovery logic. Document the simplification alongside the measured cost at the largest tested size. If the new layout introduces a worse growth rate, address its cause before migration. Assess caching separately.
 
