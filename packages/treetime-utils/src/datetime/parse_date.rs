@@ -60,11 +60,7 @@ pub fn parse_date_range(date_range_str: &str, options: &DateParserOptions) -> Re
         .unwrap_or_else(|| InvalidDate::new(format!("{date} is not a calendar date ({})", report.root_cause())))
     })
   });
-  let (begin, end) = (begin?, end?);
-  if end < begin {
-    return Err(InvalidDate::new("the range ends before it begins"));
-  }
-  Ok(Some(DateRange::new(begin, end)))
+  Ok(Some(DateRange::new(begin?, end?)))
 }
 
 pub fn parse_date_with_format(

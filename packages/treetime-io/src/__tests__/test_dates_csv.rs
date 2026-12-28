@@ -5,6 +5,7 @@ mod tests {
     DateConstraint, DateExact, DateRange, DateValue, InvalidDateCell, MetadataDates, metadata_read, read_date,
   };
   use eyre::Report;
+  use helpers::{JAN_1, JAN_1_TO_3};
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use treetime_utils::datetime::invalid_date::InvalidDate;
@@ -178,6 +179,16 @@ mod tests {
     assert_eq!(expected, actual);
   }
 
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::slash(    "2024-01-01/2024-01-03", Ok(Some(JAN_1_TO_3)))]
+  #[case::same_day( "2024-01-01/2024-01-01", Ok(Some(DateValue::Exact(DateExact { value: JAN_1 }))))]
+  #[trace]
+  fn test_date_read_calendar_range(#[case] input: &str, #[case] expected: Result<Option<DateValue>, InvalidDate>) {
+    let actual = read_date(input, &DateParserOptions::default()).map(|date| date.map(|date| date.value));
+    assert_eq!(expected, actual);
+  }
+
   #[test]
   fn test_date_read_table_lists_invalid_cells_apart() -> Result<(), Report> {
     let table = metadata_read(
@@ -200,24 +211,6 @@ mod tests {
       }],
     };
     assert_eq!(expected, table.dates(&DateParserOptions::default())?);
-    Ok(())
-  }
-
-  #[test]
-  fn test_date_read_range() -> Result<(), Report> {
-    let constraint = read_date("2020-01-01/2020-06-30", &DateParserOptions::default())
-      .unwrap()
-      .unwrap();
-    assert!(
-      matches!(constraint.value, DateValue::Range(_)),
-      "expected Range variant"
-    );
-    assert_eq!("2020-01-01/2020-06-30", constraint.raw);
-    if let DateValue::Range(r) = constraint.value {
-      assert!(r.start < r.end);
-      assert!(r.contains(constraint.mean()));
-      assert!(r.width() > 0.0);
-    }
     Ok(())
   }
 
@@ -486,5 +479,15 @@ A/Maryland/03/2013|KF789621|02/10/2013|USA|12_13|H3N2/1-1409	2013.11225188
       table.dates(&DateParserOptions::default()),
       "Unable to find column:\n  Looking for: a name that contains 'date'\n  Available columns are: strain, country"
     );
+  }
+
+  mod helpers {
+    use crate::dates_csv::{DateRange, DateValue};
+
+    pub(super) const JAN_1: f64 = 2024.0 + 0.5 / 366.0;
+    pub(super) const JAN_1_TO_3: DateValue = DateValue::Range(DateRange {
+      start: JAN_1,
+      end: 2024.0 + 2.5 / 366.0,
+    });
   }
 }

@@ -206,7 +206,7 @@ fn read_date_value(cell: &str, options: &DateParserOptions) -> Result<Option<Dat
 
   if let Some(date_range) = parse_date_range(cell, options)? {
     let (start, end) = date_range_to_year_fraction_range(&date_range);
-    return Ok(Some(DateValue::Range(DateRange { start, end })));
+    return date_between(start, end, DateValue::Range).map(Some);
   }
 
   numeric_date_range(cell)
@@ -222,11 +222,7 @@ fn numeric_date_range(cell: &str) -> Result<Option<DateValue>, InvalidDate> {
     ));
   };
   let (start, end) = (numeric_range_bound(start)?, numeric_range_bound(end)?);
-  match start.total_cmp(&end) {
-    Ordering::Less => Ok(Some(DateValue::Uncertain(DateRange { start, end }))),
-    Ordering::Equal => Ok(Some(DateValue::Exact(DateExact { value: start }))),
-    Ordering::Greater => Err(InvalidDate::new("the range ends before it begins")),
-  }
+  date_between(start, end, DateValue::Uncertain).map(Some)
 }
 
 fn numeric_range_bound(bound: &str) -> Result<f64, InvalidDate> {
@@ -238,5 +234,13 @@ fn numeric_range_bound(bound: &str) -> Result<f64, InvalidDate> {
     Ok(value) if value.is_finite() => Ok(value),
     Ok(_) => Err(InvalidDate::new(format!("bound {bound} is not a finite number"))),
     Err(error) => Err(InvalidDate::new(format!("bound {bound} is not a number ({error})"))),
+  }
+}
+
+fn date_between(start: f64, end: f64, range: fn(DateRange) -> DateValue) -> Result<DateValue, InvalidDate> {
+  match start.total_cmp(&end) {
+    Ordering::Less => Ok(range(DateRange { start, end })),
+    Ordering::Equal => Ok(DateValue::Exact(DateExact { value: start })),
+    Ordering::Greater => Err(InvalidDate::new("the range ends before it begins")),
   }
 }
