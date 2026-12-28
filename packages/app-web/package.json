@@ -23,6 +23,8 @@
     "@tanstack/react-router": "1.170.38",
     "@tanstack/react-virtual": "3.14.13",
     "auspice": "3.2.0",
+    "birpc": "4.2.0",
+    "client-zip": "2.6.0",
     "cn": "0.3.0",
     "d3-scale": "4.0.2",
     "escape-html": "1.0.3",
