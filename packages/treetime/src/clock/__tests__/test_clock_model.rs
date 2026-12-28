@@ -22,6 +22,26 @@ mod tests {
   }
 
   #[test]
+  fn test_clock_regression_rejects_an_overflow_in_the_date_sums() {
+    let set = ClockSet::leaf_contribution(Some(1e200)) + ClockSet::leaf_contribution(Some(2e200));
+    assert_error!(
+      ClockRegression::try_from(&set),
+      "The root-to-tip regression is not finite (determinant NaN): check the sampling dates and the branch lengths \
+       for values out of range"
+    );
+  }
+
+  #[test]
+  fn test_clock_regression_rejects_an_overflow_in_the_rate() {
+    let set = ClockSet::leaf_contribution(Some(0.0)) + ClockSet::leaf_contribution(Some(1.0)).shift(f64::MAX);
+    assert_error!(
+      ClockRegression::try_from(&set),
+      "The root-to-tip regression is not finite (rate inf, intercept -inf): check the sampling dates and the branch \
+       lengths for values out of range"
+    );
+  }
+
+  #[test]
   fn test_clock_regression_positive_rate() -> Result<(), Report> {
     let cs = clock_set_with_rate(0.003);
     let reg = ClockRegression::try_from(&cs)?;

@@ -208,7 +208,9 @@ pub(crate) fn combine_in_quadrature(
 
 pub(crate) fn determine_rate_std(clock_std_dev: Option<f64>, estimated: Option<f64>) -> Result<Option<f64>, Report> {
   match clock_std_dev {
-    Some(std_dev) if std_dev <= 0.0 => make_error!("--clock-std-dev must be positive, got {std_dev}"),
+    Some(std_dev) if !std_dev.is_finite() || std_dev <= 0.0 => {
+      make_error!("--clock-std-dev must be positive, got {std_dev}")
+    },
     Some(std_dev) => Ok(Some(std_dev)),
     None => Ok(estimated),
   }

@@ -93,15 +93,15 @@ impl ClockModel {
       ));
     }
     Ok(Self {
-      intercept: clock_set.intercept(clock_rate),
+      intercept: checked_intercept(clock_set, clock_rate)?,
       ..model
     })
   }
 
   pub(crate) fn at_fixed_rate(clock_rate: f64) -> Result<Self, Report> {
-    if clock_rate <= 0.0 {
+    if !clock_rate.is_finite() || clock_rate <= 0.0 {
       return Err(input_error(format!(
-        "Specified clock rate must be positive, got {clock_rate:.6e}.\n\n\
+        "Specified clock rate must be positive and finite, got {clock_rate:.6e}.\n\n\
          The clock rate is the expected number of substitutions per site per year.\n\n\
          Suggestions:\n\
          - Provide a positive value, e.g. --clock-rate=0.001\n\
@@ -215,6 +215,12 @@ impl TryFrom<&ClockSet> for ClockRegression {
 
   fn try_from(clock_set: &ClockSet) -> Result<Self, Report> {
     let det = clock_set.determinant();
+    if !det.is_finite() {
+      return Err(input_error(format!(
+        "The root-to-tip regression is not finite (determinant {det}): check the sampling dates and the branch lengths \
+         for values out of range"
+      )));
+    }
     if det <= 0.0 {
       debug!("ClockSet: {}", json_write_str(clock_set, JsonPretty(true))?);
       debug!("ClockSet determinant: {det}");
@@ -226,11 +232,22 @@ impl TryFrom<&ClockSet> for ClockRegression {
     let clock_rate = clock_set.clock_rate(det);
     Ok(Self {
       clock_rate,
-      intercept: clock_set.intercept(clock_rate),
+      intercept: checked_intercept(clock_set, clock_rate)?,
       chisq: clock_set.chisq(),
       r_val: clock_set.r_val(),
     })
   }
+}
+
+fn checked_intercept(clock_set: &ClockSet, clock_rate: f64) -> Result<f64, Report> {
+  let intercept = clock_set.intercept(clock_rate);
+  if !clock_rate.is_finite() || !intercept.is_finite() {
+    return Err(input_error(format!(
+      "The root-to-tip regression is not finite (rate {clock_rate}, intercept {intercept}): check the sampling \
+       dates and the branch lengths for values out of range"
+    )));
+  }
+  Ok(intercept)
 }
 
 #[expect(
