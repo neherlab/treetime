@@ -153,12 +153,6 @@ derives = ["JsonSchema"]
 renders = ["item", "fields", "variants"]
 skip_attrs = ["serde(skip)", "schemars(skip)"]
 
-[[no_comments.rendered]]
-name = "napi"
-attrs = ["napi"]
-renders = ["item", "fields", "variants"]
-skip_attrs = ["napi(skip)", "napi(skip_typescript)"]
-
 # debug_remnants: the workspace logs with the log crate.
 [debug_remnants]
 suggested_framework = "log"

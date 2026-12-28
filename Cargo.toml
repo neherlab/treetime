@@ -25,7 +25,6 @@ members = [
   "packages/app-cli",
   "packages/app-commands",
   "packages/app-datasets",
-  "packages/app-napi",
   "packages/app-output",
   "packages/app-server",
   "packages/app-wasm",
@@ -172,9 +171,6 @@ maplit = "=1.0.2"
 miette = { version = "=7.6.0", features = ["fancy"] }
 mime = "=0.3.17"
 minijinja = { version = "=2.24.0", features = ["debug", "deserialization"] }
-napi = { version = "=3.12.6", features = ["napi4"] }
-napi-build = "=2.4.3"
-napi-derive = "=3.6.7"
 ndarray-conv = "=0.6.1"
 noisy_float = "=0.2.1"
 noodles-gff = "=0.63.0"
@@ -243,7 +239,6 @@ zip = { version = "=9.0.5", default-features = false, features = ["deflate-flate
 app-backend = { path = "packages/app-backend" }
 app-commands = { path = "packages/app-commands", default-features = false }
 app-datasets = { path = "packages/app-datasets" }
-app-napi = { path = "packages/app-napi" }
 app-output = { path = "packages/app-output" }
 app-server = { path = "packages/app-server" }
 treetime = { path = "packages/treetime" }

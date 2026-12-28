@@ -29,10 +29,6 @@
         "@inlang/plugin-m-function-matcher"
       ]
     },
-    "packages/app-web": {
-      "entry": ["index.html!"],
-      "project": ["src/**/*.{ts,tsx,css}!"]
-    },
     "packages/app-web2": {
       "entry": ["index.html!", "src/backend/worker.ts!"],
       "project": ["src/**/*.{ts,tsx,css}!"]
@@ -42,14 +38,6 @@
       "project": ["*.ts", "src/**/*.{ts,tsx,astro,css}", "!src/**/__tests__/**"],
       "ignoreUnresolved": ["^~icons/"],
       "ignoreDependencies": ["remark-frontmatter", "remark-gfm"]
-    },
-    "packages/app-desktop": {
-      "entry": ["src/main.ts!", "src/backend.ts!", "src/preload.ts!", "renderer/index.html!"],
-      "project": ["src/**/*.{ts,tsx}!", "renderer/**/*.{ts,tsx,css}!"]
-    },
-    "packages/app-napi": {
-      "entry": [],
-      "project": []
     },
     "packages/design": {
       "entry": ["build/generate.ts!"],

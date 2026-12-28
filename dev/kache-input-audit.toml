@@ -4,12 +4,11 @@
 # keep compiler caching off and fail just check until a complete audit
 # succeeds.
 
-cargo_lock_sha256 = "58373690dba4916633bb38842c3125d45b3f41c3bcd025adee9b84d5b55f31cd"
-inputs_sha256 = "561abe5649b851f4b9ccd548c7d551642d68055b2a00edd35bbf1537b5a1a287"
-audited_units = 237
+cargo_lock_sha256 = "7bd1ff5cad3c9576f028d93c0360f9558a87bbf24ea403f52c1d3a061af6fa51"
+inputs_sha256 = "1461394dbd8da16ce43ba6a23ff4b54236ee786ea8a6ddd01f86da7b0a6cbc41"
+audited_units = 228
 workspace_inputs = [
   "packages/app-commands/build.rs",
-  "packages/app-napi/build.rs",
   "packages/treetime-openblas/build.rs",
   "packages/treetime-phylo-sys/build.rs",
   "packages/util-usher-mat/build.rs",
@@ -118,22 +117,6 @@ source = "registry"
 role = "build script"
 reads = ["env ENSURE_NO_PANIC", "env with a computed name"]
 review = "ENSURE_NO_PANIC is a check of the libm developers; the computed names are the CARGO_FEATURE_* variables of cargo."
-
-[[finding]]
-package = "napi-build"
-version = "2.4.3"
-source = "registry"
-role = "build-time library"
-reads = ["env LIBNODE_PATH", "env LIBPATH", "env PATH", "files"]
-review = "The reads are in its Windows code path (LIBNODE_PATH, LIBPATH, PATH, libnode.dll); dev/cross/build gives Windows builds an empty libnode.dll and their own cross-<target> store."
-
-[[finding]]
-package = "napi-derive"
-version = "3.6.7"
-source = "registry"
-role = "proc macro"
-reads = ["env NAPI_DEBUG_GENERATED_CODE", "env NAPI_TYPE_DEF_TMP_FOLDER", "env TYPE_DEF_TMP_PATH", "files"]
-review = "NAPI_DEBUG_GENERATED_CODE, NAPI_TYPE_DEF_TMP_FOLDER, and TYPE_DEF_TMP_PATH are set only by the napi CLI to print code or write type definition files; this project builds the addon with cargo (just build-napi) and sets none of them."
 
 [[finding]]
 package = "paste"

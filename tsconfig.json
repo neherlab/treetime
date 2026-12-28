@@ -26,15 +26,6 @@
       "path": "./packages/app-docs/tsconfig.node.json"
     },
     {
-      "path": "./packages/app-desktop/tsconfig.json"
-    },
-    {
-      "path": "./packages/app-desktop/tsconfig.node.json"
-    },
-    {
-      "path": "./packages/app-desktop/tsconfig.renderer.json"
-    },
-    {
       "path": "./packages/app-ui/tsconfig.json"
     },
     {
@@ -42,12 +33,6 @@
     },
     {
       "path": "./packages/app-wasm/tsconfig.json"
-    },
-    {
-      "path": "./packages/app-web/tsconfig.json"
-    },
-    {
-      "path": "./packages/app-web/tsconfig.node.json"
     },
     {
       "path": "./packages/app-web2/tsconfig.json"
