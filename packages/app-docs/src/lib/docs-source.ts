@@ -1,4 +1,4 @@
-import type { AppCommand } from "@neherlab/app-contracts";
+import type { WebCommand } from "@neherlab/app-contracts";
 import { baseLocale, locales, type Locale } from "@neherlab/app-ui/i18n";
 import { defineI18n } from "fumadocs-core/i18n";
 import { loader, type StaticSource } from "fumadocs-core/source";
@@ -53,7 +53,7 @@ export interface DocsPageData {
   editPath: string | undefined;
 }
 
-export type PageBody = { kind: "entry"; key: string } | { kind: "settings"; command: AppCommand };
+export type PageBody = { kind: "entry"; key: string } | { kind: "settings"; command: WebCommand };
 
 export interface DocsMetaData {
   title?: string | undefined;
