@@ -1,17 +1,15 @@
 #[cfg(test)]
 mod tests {
   use crate::clock::date_constraints::{DateConstraints, load_date_constraints};
-  use crate::coalescent::skyline::{SkylineParams, optimize_skyline};
+  use crate::coalescent::skyline::{FitOutcome, SkylineFit, SkylineParams, TcBand, optimize_skyline};
   use crate::pretty_assert_ulps_eq;
   use crate::progress::NoopProgress;
   use crate::test_utils::constraint_expectation;
   use crate::test_utils::dates_by_node;
-  use crate::timetree::coalescent::{
-    CoalescentBand, CoalescentInputs, CoalescentOutput, CoalescentOutputMode, CoalescentSolve,
-  };
+  use crate::timetree::coalescent::{CoalescentInputs, CoalescentOutput, CoalescentOutputMode, CoalescentSolve};
   use crate::timetree::coalescent_timescale::{
-    CoalescentMode, CoalescentReportBand, CoalescentTcReport, CoalescentTimescale, FixedTimescale,
-    build_coalescent_output, coalescent_timescale,
+    CoalescentMode, CoalescentTcReport, CoalescentTimescale, FixedTimescale, build_coalescent_output,
+    coalescent_timescale,
   };
   use eyre::Report;
   use maplit::btreemap;
@@ -23,6 +21,7 @@ mod tests {
   use treetime_grid::piecewise_constant_fn::PiecewiseConstantFn;
   use treetime_io::dates_csv::DateConstraint;
   use treetime_io::nwk::nwk_read;
+  use treetime_primitives::LogLh;
   use treetime_utils::{o, pretty_assert_array_eq};
 
   const GEN_PER_YEAR: f64 = 50.0;
@@ -80,8 +79,7 @@ mod tests {
       &CoalescentSolve {
         segment_boundaries: &[2000.0, 2010.0],
         tc_values: &[2.5],
-        band: None,
-        log_likelihood: None,
+        fit: None,
       },
     )?;
     assert_eq!(expected, actual);
@@ -94,15 +92,18 @@ mod tests {
       n_std: N_STD,
       ..SkylineParams::default()
     };
+    let fit = SkylineFit {
+      log_likelihood: LogLh::new(-7.5),
+      outcome: FitOutcome::Converged(TcBand {
+        lower: array![2.0],
+        upper: array![4.0],
+      }),
+    };
     let timescale = CoalescentTimescale {
       schedule: PiecewiseConstantFn::new(array![], array![3.0]),
       report: Some(CoalescentTcReport {
         segment_boundaries: array![2000.0, 2020.0],
-        band: Some(CoalescentReportBand {
-          lower: array![2.0],
-          upper: array![4.0],
-        }),
-        log_likelihood: Some(-7.5),
+        fit: Some(fit.clone()),
       }),
     };
     let actual = build_coalescent_output(CoalescentMode::Constant, &timescale, GEN_PER_YEAR, &params)?;
@@ -118,11 +119,7 @@ mod tests {
       &CoalescentSolve {
         segment_boundaries: &[2000.0, 2020.0],
         tc_values: &[3.0],
-        band: Some(CoalescentBand {
-          lower: &[2.0],
-          upper: &[4.0],
-        }),
-        log_likelihood: Some(-7.5),
+        fit: Some(&fit),
       },
     )?;
     assert_eq!(Some(expected), actual);
@@ -137,15 +134,18 @@ mod tests {
       n_std: N_STD,
       ..SkylineParams::default()
     };
+    let fit = SkylineFit {
+      log_likelihood: LogLh::new(-9.0),
+      outcome: FitOutcome::Converged(TcBand {
+        lower: array![2.0, 4.0],
+        upper: array![4.0, 6.0],
+      }),
+    };
     let timescale = CoalescentTimescale {
       schedule: PiecewiseConstantFn::new(array![2010.0], array![3.0, 5.0]),
       report: Some(CoalescentTcReport {
         segment_boundaries: array![2000.0, 2010.0, 2020.0],
-        band: Some(CoalescentReportBand {
-          lower: array![2.0, 4.0],
-          upper: array![4.0, 6.0],
-        }),
-        log_likelihood: Some(-9.0),
+        fit: Some(fit.clone()),
       }),
     };
     let actual = build_coalescent_output(CoalescentMode::Skyline, &timescale, GEN_PER_YEAR, &params)?;
@@ -161,11 +161,7 @@ mod tests {
       &CoalescentSolve {
         segment_boundaries: &[2000.0, 2010.0, 2020.0],
         tc_values: &[3.0, 5.0],
-        band: Some(CoalescentBand {
-          lower: &[2.0, 4.0],
-          upper: &[4.0, 6.0],
-        }),
-        log_likelihood: Some(-9.0),
+        fit: Some(&fit),
       },
     )?;
     assert_eq!(Some(expected), actual);
@@ -205,11 +201,8 @@ mod tests {
 
     pretty_assert_array_eq!(solve.segment_boundaries, report.segment_boundaries);
     pretty_assert_array_eq!(solve.tc_schedule.values().clone(), timescale.schedule.values().clone());
-    assert_eq!(Some(solve.log_likelihood.value()), report.log_likelihood);
-    pretty_assert_ulps_eq!(solve.log_likelihood.value(), metric, max_ulps = 16);
-    let band = report.band.expect("an inferred skyline carries a confidence band");
-    pretty_assert_array_eq!(solve.tc_lower_bounds, band.lower);
-    pretty_assert_array_eq!(solve.tc_upper_bounds, band.upper);
+    assert_eq!(Some(solve.fit.clone()), report.fit);
+    pretty_assert_ulps_eq!(solve.fit.log_likelihood.value(), metric, max_ulps = 16);
 
     Ok(())
   }

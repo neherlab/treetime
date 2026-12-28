@@ -1557,6 +1557,11 @@ export type TimetreeResults = {
    * Segments of the coalescent time scale, from the coalescent table.
    */
   skyline: Array<SkylineSegment>;
+  /**
+   * Whether the fit of the coalescent time scale converged; absent for a fixed time scale. An unfinished fit stopped at
+   * its iteration limit and has no confidence bands.
+   */
+  skyline_converged?: boolean;
 };
 
 /**

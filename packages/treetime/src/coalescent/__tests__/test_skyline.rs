@@ -2,12 +2,13 @@
 mod tests {
   use crate::coalescent::__tests__::helpers::tests::{constant_skyline, expectation, graph_with_dates};
   use crate::coalescent::mean_field::TimeSpan;
-  use crate::coalescent::skyline::{SkylineParams, optimize_skyline};
+  use crate::coalescent::skyline::{SkylineParams, optimize_skyline, solve_log_tc};
   use crate::pretty_assert_ulps_eq;
   use crate::progress::NoopProgress;
   use eyre::Report;
   use maplit::btreemap;
   use ndarray::array;
+  use pretty_assertions::assert_eq;
   use rstest::rstest;
   use std::collections::BTreeMap;
   use treetime_grid::piecewise_constant_fn::PiecewiseConstantFn;
@@ -59,7 +60,7 @@ mod tests {
       result.segment_boundaries.slice(ndarray::s![1..5]),
       max_ulps = 4
     );
-    assert!(result.log_likelihood.value().is_finite());
+    assert!(result.fit.log_likelihood.value().is_finite());
 
     Ok(())
   }
@@ -134,7 +135,7 @@ mod tests {
     let result = optimize_skyline(&params, &expectation(&graph, &constraints), &NoopProgress)?;
 
     assert_eq!(10, result.tc_schedule.values().len());
-    assert!(result.log_likelihood.value().is_finite());
+    assert!(result.fit.log_likelihood.value().is_finite());
 
     Ok(())
   }
@@ -148,7 +149,7 @@ mod tests {
     pretty_assert_relative_eq!(20.0, result.tc_schedule.values()[0], max_relative = 1e-15);
     pretty_assert_relative_eq!(
       -3.0 - 3.0 * 20.0_f64.ln(),
-      result.log_likelihood.value(),
+      result.fit.log_likelihood.value(),
       max_relative = 1e-15
     );
     Ok(())
@@ -189,10 +190,10 @@ mod tests {
 
     let constant_tc = constant_skyline(&node_times)?;
     assert!(
-      result.log_likelihood.value() >= constant_tc.log_likelihood.value() - 1e-10,
+      result.fit.log_likelihood.value() >= constant_tc.fit.log_likelihood.value() - 1e-10,
       "skyline LL {} should be >= constant-Tc LL {}",
-      result.log_likelihood.value(),
-      constant_tc.log_likelihood.value()
+      result.fit.log_likelihood.value(),
+      constant_tc.fit.log_likelihood.value()
     );
 
     Ok(())
@@ -225,6 +226,21 @@ mod tests {
       );
     }
 
+    Ok(())
+  }
+
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::optimal_start_without_iterations(  ((&[2.0, 4.0][..], &[1.0, 2.0][..]), 0),   true)]
+  #[case::iteration_limit_before_the_optimum(((&[2.0, 8.0][..], &[1.0, 1.0][..]), 0),   false)]
+  #[case::converges_within_the_limit(        ((&[2.0, 8.0][..], &[1.0, 1.0][..]), 100), true)]
+  #[trace]
+  fn test_solve_log_tc_checks_convergence_at_the_last_estimate(
+    #[case] ((i_seg, m_seg), max_iter): ((&[f64], &[f64]), u64),
+    #[case] expected: bool,
+  ) -> Result<(), Report> {
+    let solution = solve_log_tc(i_seg, m_seg, 2.0, 1e-8, max_iter)?;
+    assert_eq!(expected, solution.converged);
     Ok(())
   }
 }

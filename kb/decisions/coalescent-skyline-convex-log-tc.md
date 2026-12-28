@@ -106,7 +106,7 @@ depends on its neighbours and on $I_i$.
   positive finite `i_tot`) lives in `optimize_skyline` and is shared by both cases:
   it errors on a tree with no time span or no mergers rather than letting the
   per-segment pooled fallback silently return $T_c = 1$.
-- Skyline estimates can differ from v0. The solver stops at the gradient tolerance or warns and returns the last iterate at the iteration limit.
+- Skyline estimates can differ from v0. The solver stops at the gradient tolerance or at its iteration limit (100). At the limit it tests the gradient once more at the last iterate; a fit that still misses the tolerance is unfinished: the run warns once, the coalescent outputs mark it with `converged: false`, and they leave out its confidence band.
 - The stiffness parameter penalizes adjacent $\ln T_c$ differences
   (log-fold-changes), so it is dimensionless and scale-independent. Its numeric
   scale differs from the intermediate $1/T_c$ implementation; the CLI default is

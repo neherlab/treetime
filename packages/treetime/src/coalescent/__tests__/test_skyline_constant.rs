@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-  use super::super::helpers::tests::{constant_skyline, expectation, setup_graph, tc};
+  use super::super::helpers::tests::{band, constant_skyline, expectation, setup_graph, tc};
   use crate::{pretty_assert_abs_diff_eq, pretty_assert_ulps_eq};
   use eyre::Report;
   use helpers::{tree3, tree3_analytic_tc};
@@ -13,7 +13,10 @@ mod tests {
 
     assert!(tc(&result) > 0.0, "Optimized Tc should be positive");
     assert!(tc(&result).is_finite(), "Optimized Tc should be finite");
-    assert!(result.log_likelihood.value().is_finite(), "Likelihood should be finite");
+    assert!(
+      result.fit.log_likelihood.value().is_finite(),
+      "Likelihood should be finite"
+    );
 
     Ok(())
   }
@@ -27,7 +30,7 @@ mod tests {
     let b = constant_skyline(&node_times)?;
 
     assert_eq!(tc(&a), tc(&b));
-    assert_eq!(a.log_likelihood.value(), b.log_likelihood.value());
+    assert_eq!(a.fit.log_likelihood.value(), b.fit.log_likelihood.value());
 
     Ok(())
   }
@@ -50,16 +53,8 @@ mod tests {
 
     let expected_log_tc_variance: f64 = 0.5;
     let expected_factor = (2.0 * expected_log_tc_variance.sqrt()).exp();
-    pretty_assert_abs_diff_eq!(
-      tc(&result) / expected_factor,
-      result.tc_lower_bounds[0],
-      epsilon = 1e-10
-    );
-    pretty_assert_abs_diff_eq!(
-      tc(&result) * expected_factor,
-      result.tc_upper_bounds[0],
-      epsilon = 1e-10
-    );
+    pretty_assert_abs_diff_eq!(tc(&result) / expected_factor, band(&result).lower[0], epsilon = 1e-10);
+    pretty_assert_abs_diff_eq!(tc(&result) * expected_factor, band(&result).upper[0], epsilon = 1e-10);
 
     Ok(())
   }

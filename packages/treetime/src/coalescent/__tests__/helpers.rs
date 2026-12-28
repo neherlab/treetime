@@ -2,7 +2,7 @@
 pub(crate) mod tests {
   use crate::clock::date_constraints::{DateConstraints, load_date_constraints};
   use crate::coalescent::mean_field::LineageExpectation;
-  use crate::coalescent::skyline::{SkylineParams, SkylineResult, optimize_skyline};
+  use crate::coalescent::skyline::{FitOutcome, SkylineParams, SkylineResult, TcBand, optimize_skyline};
   use crate::progress::NoopProgress;
   use crate::test_utils::constraint_expectation;
   use crate::test_utils::dates_by_node;
@@ -45,6 +45,13 @@ pub(crate) mod tests {
 
   pub(crate) fn tc(result: &SkylineResult) -> f64 {
     result.tc_schedule.values()[0]
+  }
+
+  pub(crate) fn band(result: &SkylineResult) -> &TcBand {
+    match &result.fit.outcome {
+      FitOutcome::Converged(band) => band,
+      FitOutcome::Unfinished => panic!("expected a converged skyline fit"),
+    }
   }
 
   pub(crate) fn graph_with_dates(

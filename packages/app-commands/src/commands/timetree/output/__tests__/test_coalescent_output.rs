@@ -1,11 +1,13 @@
 #[cfg(test)]
 mod tests {
   use eyre::Report;
+  use helpers::{converged_fit, unfinished_fit};
+  use ndarray::{array, aview1};
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use treetime::timetree::coalescent::{
-    CoalescentBand, CoalescentInputs, CoalescentOutput, CoalescentOutputMode, CoalescentSegmentRow, CoalescentSolve,
-    Estimate, SegmentInterval,
+    CoalescentInputs, CoalescentOutput, CoalescentOutputMode, CoalescentSegmentRow, CoalescentSolve, Estimate,
+    SegmentInterval,
   };
   use treetime_io::csv::TableFormat;
   use treetime_utils::assert_error;
@@ -24,13 +26,9 @@ mod tests {
         confidence_n_std: Some(2.0),
       },
       &CoalescentSolve {
-        log_likelihood: None,
         segment_boundaries: &[0.0, 5.0, 10.0],
         tc_values: &[2.0, 3.0],
-        band: Some(CoalescentBand {
-          lower: &[1.0, 1.5],
-          upper: &[4.0, 6.0],
-        }),
+        fit: Some(&converged_fit(array![1.0, 1.5], array![4.0, 6.0])),
       },
     )?;
 
@@ -50,6 +48,7 @@ mod tests {
         ne_value: 100.0,
         ne_lower: Some(50.0),
         ne_upper: Some(200.0),
+        converged: Some(true),
       },
       CoalescentSegmentRow {
         index: 2,
@@ -61,8 +60,42 @@ mod tests {
         ne_value: 150.0,
         ne_lower: Some(75.0),
         ne_upper: Some(300.0),
+        converged: Some(true),
       },
     ];
+    assert_eq!(expected, output.rows());
+    Ok(())
+  }
+
+  #[test]
+  fn test_coalescent_output_marks_an_unfinished_fit_and_leaves_out_its_limits() -> Result<(), Report> {
+    let output = CoalescentOutput::new(
+      CoalescentInputs {
+        mode: CoalescentOutputMode::Skyline,
+        n_points: None,
+        stiffness: None,
+        gen_per_year: GEN_PER_YEAR,
+        confidence_n_std: Some(2.0),
+      },
+      &CoalescentSolve {
+        segment_boundaries: &[0.0, 10.0],
+        tc_values: &[2.0],
+        fit: Some(&unfinished_fit()),
+      },
+    )?;
+
+    let expected = vec![CoalescentSegmentRow {
+      index: 1,
+      segment_start: 0.0,
+      segment_end: 10.0,
+      tc_value: 2.0,
+      tc_lower: None,
+      tc_upper: None,
+      ne_value: 100.0,
+      ne_lower: None,
+      ne_upper: None,
+      converged: Some(false),
+    }];
     assert_eq!(expected, output.rows());
     Ok(())
   }
@@ -78,10 +111,9 @@ mod tests {
         confidence_n_std: None,
       },
       &CoalescentSolve {
-        log_likelihood: None,
         segment_boundaries: &[0.0, 10.0],
         tc_values: &[2.0],
-        band: None,
+        fit: None,
       },
     )?;
 
@@ -105,6 +137,7 @@ mod tests {
     #[case] band: Option<(&[f64], &[f64])>,
     #[case] expected_rows: usize,
   ) -> Result<(), Report> {
+    let fit = band.map(|(lower, upper)| converged_fit(aview1(lower).to_owned(), aview1(upper).to_owned()));
     let output = CoalescentOutput::new(
       CoalescentInputs {
         mode,
@@ -114,10 +147,9 @@ mod tests {
         confidence_n_std: band.map(|_| 2.0),
       },
       &CoalescentSolve {
-        log_likelihood: None,
         segment_boundaries: boundaries,
         tc_values,
-        band: band.map(|(lower, upper)| CoalescentBand { lower, upper }),
+        fit: fit.as_ref(),
       },
     )?;
     assert_eq!(expected_rows, output.rows().len());
@@ -135,13 +167,9 @@ mod tests {
         confidence_n_std: Some(2.0),
       },
       &CoalescentSolve {
-        log_likelihood: None,
         segment_boundaries: &[0.0, 10.0],
         tc_values: &[2.0],
-        band: Some(CoalescentBand {
-          lower: &[1.0],
-          upper: &[4.0],
-        }),
+        fit: Some(&converged_fit(array![1.0], array![4.0])),
       },
     )?;
 
@@ -167,10 +195,9 @@ mod tests {
         confidence_n_std: None,
       },
       &CoalescentSolve {
-        log_likelihood: None,
         segment_boundaries: &[0.0, 10.0],
         tc_values: &[2.0],
-        band: None,
+        fit: None,
       },
     )?;
 
@@ -197,11 +224,7 @@ mod tests {
       &CoalescentSolve {
         segment_boundaries: &[0.0, 3.0, 6.0, 9.0],
         tc_values: &[2.0, 3.0, 4.0],
-        band: Some(CoalescentBand {
-          lower: &[1.0, 1.0, 1.0],
-          upper: &[4.0, 5.0, 6.0],
-        }),
-        log_likelihood: Some(-12.5),
+        fit: Some(&converged_fit(array![1.0, 1.0, 1.0], array![4.0, 5.0, 6.0])),
       },
     )?;
 
@@ -219,8 +242,8 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::csv(TableFormat::Csv, "index,segment.start,segment.end,T_c.value,T_c.lower,T_c.upper,N_e.value,N_e.lower,N_e.upper")]
-  #[case::tsv(TableFormat::Tsv, "index\tsegment.start\tsegment.end\tT_c.value\tT_c.lower\tT_c.upper\tN_e.value\tN_e.lower\tN_e.upper")]
+  #[case::csv(TableFormat::Csv, "index,segment.start,segment.end,T_c.value,T_c.lower,T_c.upper,N_e.value,N_e.lower,N_e.upper,converged")]
+  #[case::tsv(TableFormat::Tsv, "index\tsegment.start\tsegment.end\tT_c.value\tT_c.lower\tT_c.upper\tN_e.value\tN_e.lower\tN_e.upper\tconverged")]
   #[trace]
   fn test_coalescent_output_delimited_headers_are_dotted(
     #[case] format: TableFormat,
@@ -235,13 +258,9 @@ mod tests {
         confidence_n_std: Some(2.0),
       },
       &CoalescentSolve {
-        log_likelihood: None,
         segment_boundaries: &[0.0, 10.0],
         tc_values: &[2.0],
-        band: Some(CoalescentBand {
-          lower: &[1.0],
-          upper: &[4.0],
-        }),
+        fit: Some(&converged_fit(array![1.0], array![4.0])),
       },
     )?;
 
@@ -262,17 +281,16 @@ mod tests {
         confidence_n_std: Some(2.0),
       },
       &CoalescentSolve {
-        log_likelihood: None,
         segment_boundaries: &[0.0, 10.0],
         tc_values: &[2.0],
-        band: Some(CoalescentBand {
-          lower: &[1.0],
-          upper: &[4.0],
-        }),
+        fit: Some(&converged_fit(array![1.0], array![4.0])),
       },
     )?;
     let csv = helpers::table(&constant, TableFormat::Csv)?;
-    assert_eq!("1,0.0,10.0,2.0,1.0,4.0,100.0,50.0,200.0", csv.lines().nth(1).unwrap());
+    assert_eq!(
+      "1,0.0,10.0,2.0,1.0,4.0,100.0,50.0,200.0,true",
+      csv.lines().nth(1).unwrap()
+    );
 
     let fixed = CoalescentOutput::new(
       CoalescentInputs {
@@ -283,14 +301,13 @@ mod tests {
         confidence_n_std: None,
       },
       &CoalescentSolve {
-        log_likelihood: None,
         segment_boundaries: &[0.0, 10.0],
         tc_values: &[2.0],
-        band: None,
+        fit: None,
       },
     )?;
     let csv = helpers::table(&fixed, TableFormat::Csv)?;
-    assert_eq!("1,0.0,10.0,2.0,,,100.0,,", csv.lines().nth(1).unwrap());
+    assert_eq!("1,0.0,10.0,2.0,,,100.0,,,", csv.lines().nth(1).unwrap());
     Ok(())
   }
 
@@ -305,10 +322,9 @@ mod tests {
         confidence_n_std: Some(2.0),
       },
       &CoalescentSolve {
-        log_likelihood: None,
         segment_boundaries: &[0.0, 5.0],
         tc_values: &[2.0, 3.0],
-        band: None,
+        fit: None,
       },
     );
     assert_error!(
@@ -328,13 +344,9 @@ mod tests {
         confidence_n_std: Some(2.0),
       },
       &CoalescentSolve {
-        log_likelihood: None,
         segment_boundaries: &[0.0, 5.0, 10.0],
         tc_values: &[2.0, 3.0],
-        band: Some(CoalescentBand {
-          lower: &[1.0],
-          upper: &[4.0, 6.0],
-        }),
+        fit: Some(&converged_fit(array![1.0], array![4.0, 6.0])),
       },
     );
     assert_error!(
@@ -345,8 +357,27 @@ mod tests {
 
   mod helpers {
     use eyre::Report;
+    use ndarray::Array1;
+    use treetime::coalescent::skyline::{FitOutcome, SkylineFit, TcBand};
     use treetime::timetree::coalescent::CoalescentOutput;
     use treetime_io::csv::{CsvWriter, TableFormat};
+    use treetime_primitives::LogLh;
+
+    const LOG_LIKELIHOOD: f64 = -12.5;
+
+    pub(super) fn converged_fit(lower: Array1<f64>, upper: Array1<f64>) -> SkylineFit {
+      SkylineFit {
+        log_likelihood: LogLh::new(LOG_LIKELIHOOD),
+        outcome: FitOutcome::Converged(TcBand { lower, upper }),
+      }
+    }
+
+    pub(super) fn unfinished_fit() -> SkylineFit {
+      SkylineFit {
+        log_likelihood: LogLh::new(LOG_LIKELIHOOD),
+        outcome: FitOutcome::Unfinished,
+      }
+    }
 
     pub(super) fn table(output: &CoalescentOutput, format: TableFormat) -> Result<String, Report> {
       let mut buf = Vec::new();

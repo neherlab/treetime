@@ -1,4 +1,5 @@
 use crate::coalescent::population_size::effective_population_size;
+use crate::coalescent::skyline::{FitOutcome, SkylineFit};
 use deser::{Deserialize, Serialize};
 use eyre::Report;
 use treetime_utils::make_error;
@@ -19,7 +20,11 @@ impl CoalescentOutput {
         solve.segment_boundaries.len()
       );
     }
-    if let Some(band) = &solve.band {
+    let band = solve.fit.and_then(|fit| match &fit.outcome {
+      FitOutcome::Converged(band) => Some(band),
+      FitOutcome::Unfinished => None,
+    });
+    if let Some(band) = band {
       if band.lower.len() != n || band.upper.len() != n {
         return make_error!(
           "Coalescent band bounds must have one entry per segment ({n}), got lower={}, upper={}",
@@ -32,14 +37,10 @@ impl CoalescentOutput {
     let gen_per_year = inputs.gen_per_year;
     let segments = (0..n)
       .map(|i| {
-        let tc = match &solve.band {
-          Some(band) => Estimate::with_band(solve.tc_values[i], band.lower[i], band.upper[i]),
-          None => Estimate::point(solve.tc_values[i]),
-        };
-        let ne = Estimate {
-          value: effective_population_size(tc.value, gen_per_year),
-          lower: tc.lower.map(|lower| effective_population_size(lower, gen_per_year)),
-          upper: tc.upper.map(|upper| effective_population_size(upper, gen_per_year)),
+        let tc_value = solve.tc_values[i];
+        let estimate = |scale: &dyn Fn(f64) -> f64| match band {
+          Some(band) => Estimate::with_band(scale(tc_value), scale(band.lower[i]), scale(band.upper[i])),
+          None => Estimate::point(scale(tc_value)),
         };
         CoalescentSegment {
           index: i,
@@ -47,8 +48,8 @@ impl CoalescentOutput {
             start: solve.segment_boundaries[i],
             end: solve.segment_boundaries[i + 1],
           },
-          tc,
-          ne,
+          tc: estimate(&|tc| tc),
+          ne: estimate(&|tc| effective_population_size(tc, gen_per_year)),
         }
       })
       .collect();
@@ -56,14 +57,20 @@ impl CoalescentOutput {
     Ok(Self {
       inputs,
       outputs: CoalescentOutputs {
-        log_likelihood: solve.log_likelihood,
+        log_likelihood: solve.fit.map(|fit| fit.log_likelihood.value()),
+        converged: solve.fit.map(|fit| matches!(fit.outcome, FitOutcome::Converged(_))),
         segments,
       },
     })
   }
 
   pub fn rows(&self) -> Vec<CoalescentSegmentRow> {
-    self.outputs.segments.iter().map(CoalescentSegmentRow::from).collect()
+    self
+      .outputs
+      .segments
+      .iter()
+      .map(|segment| CoalescentSegmentRow::new(segment, self.outputs.converged))
+      .collect()
   }
 }
 
@@ -91,6 +98,8 @@ pub enum CoalescentOutputMode {
 pub struct CoalescentOutputs {
   #[deser(skip_serializing_if = Option::is_none)]
   pub log_likelihood: Option<f64>,
+  #[deser(skip_serializing_if = Option::is_none)]
+  pub converged: Option<bool>,
   pub segments: Vec<CoalescentSegment>,
 }
 
@@ -113,10 +122,11 @@ pub struct CoalescentSegmentRow {
   pub ne_lower: Option<f64>,
   #[deser(rename = "N_e.upper")]
   pub ne_upper: Option<f64>,
+  pub converged: Option<bool>,
 }
 
-impl From<&CoalescentSegment> for CoalescentSegmentRow {
-  fn from(segment: &CoalescentSegment) -> Self {
+impl CoalescentSegmentRow {
+  fn new(segment: &CoalescentSegment, converged: Option<bool>) -> Self {
     Self {
       index: segment.index + 1,
       segment_start: segment.segment.start,
@@ -127,6 +137,7 @@ impl From<&CoalescentSegment> for CoalescentSegmentRow {
       ne_value: segment.ne.value,
       ne_lower: segment.ne.lower,
       ne_upper: segment.ne.upper,
+      converged,
     }
   }
 }
@@ -177,11 +188,5 @@ impl Estimate {
 pub struct CoalescentSolve<'a> {
   pub segment_boundaries: &'a [f64],
   pub tc_values: &'a [f64],
-  pub band: Option<CoalescentBand<'a>>,
-  pub log_likelihood: Option<f64>,
-}
-
-pub struct CoalescentBand<'a> {
-  pub lower: &'a [f64],
-  pub upper: &'a [f64],
+  pub fit: Option<&'a SkylineFit>,
 }

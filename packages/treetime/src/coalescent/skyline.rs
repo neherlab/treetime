@@ -1,12 +1,13 @@
 use crate::coalescent::mean_field::{LineageExpectation, SegmentStatistics, TimeSpan};
 use crate::make_error;
 use crate::progress::LogSink;
-use crate::{progress_info, progress_warn};
+use crate::progress_info;
 use eyre::{Report, WrapErr};
-use itertools::izip;
+use itertools::{Itertools, izip};
 use ndarray::{Array1, Array2, array};
 use ndarray_linalg::layout::MatrixLayout;
 use ndarray_linalg::{SolveTridiagonal, Tridiagonal};
+use std::iter::successors;
 use treetime_grid::piecewise_constant_fn::PiecewiseConstantFn;
 use treetime_primitives::LogLh;
 use treetime_utils::array::ndarray::exp;
@@ -55,39 +56,55 @@ pub(crate) fn optimize_skyline(
     );
   }
 
-  let (z, hessian) = solve_log_tc(&i_seg, &m_seg, params.stiffness, params.tolerance, params.max_iter, log)?;
+  let solution = solve_log_tc(&i_seg, &m_seg, params.stiffness, params.tolerance, params.max_iter)?;
 
-  let tc_values = Array1::from_iter(z.iter().map(|&zi| zi.exp()));
-  let confidence = skyline_confidence_band(&hessian, params.n_std, &tc_values)?;
+  let tc_values = Array1::from_iter(solution.z.iter().map(|&zi| zi.exp()));
+  let outcome = if solution.converged {
+    FitOutcome::Converged(skyline_confidence_band(&solution.hessian, params.n_std, &tc_values)?)
+  } else {
+    FitOutcome::Unfinished
+  };
   let tc_schedule = PiecewiseConstantFn::new(
     Array1::from(boundaries[1..boundaries.len() - 1].to_vec()),
     tc_values.clone(),
   );
   let log_likelihood = expected_log_likelihood(&i_seg, &m_seg, &tc_values);
 
-  progress_info!(
-    log,
-    "Skyline optimization completed: log_likelihood={:.4}",
-    log_likelihood.value()
-  );
+  match &outcome {
+    FitOutcome::Converged(_) => progress_info!(
+      log,
+      "Skyline optimization converged: log_likelihood={:.4}",
+      log_likelihood.value()
+    ),
+    FitOutcome::Unfinished => progress_info!(
+      log,
+      "Skyline optimization stopped unfinished at its limit of {} iterations: log_likelihood={:.4}",
+      params.max_iter,
+      log_likelihood.value()
+    ),
+  }
   progress_info!(log, "Skyline Tc(t) trajectory ({} segments):", tc_values.len());
   for (i, &tc) in tc_values.iter().enumerate() {
+    let band = match &outcome {
+      FitOutcome::Converged(band) => format!(" [{:.6e}, {:.6e}]", band.lower[i], band.upper[i]),
+      FitOutcome::Unfinished => String::new(),
+    };
     progress_info!(
       log,
-      "  segment {i}: [{:.4}, {:.4}]  Tc = {tc:.6e} [{:.6e}, {:.6e}]",
+      "  segment {}: [{:.4}, {:.4}]  Tc = {tc:.6e}{band}",
+      i + 1,
       boundaries[i],
-      boundaries[i + 1],
-      confidence.tc_lower_bounds[i],
-      confidence.tc_upper_bounds[i]
+      boundaries[i + 1]
     );
   }
 
   Ok(SkylineResult {
     tc_schedule,
     segment_boundaries: Array1::from(boundaries),
-    tc_lower_bounds: confidence.tc_lower_bounds,
-    tc_upper_bounds: confidence.tc_upper_bounds,
-    log_likelihood,
+    fit: SkylineFit {
+      log_likelihood,
+      outcome,
+    },
   })
 }
 
@@ -124,9 +141,25 @@ impl Default for SkylineParams {
 pub struct SkylineResult {
   pub(crate) tc_schedule: PiecewiseConstantFn,
   pub(crate) segment_boundaries: Array1<f64>,
-  pub(crate) tc_lower_bounds: Array1<f64>,
-  pub(crate) tc_upper_bounds: Array1<f64>,
-  pub(crate) log_likelihood: LogLh,
+  pub(crate) fit: SkylineFit,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SkylineFit {
+  pub log_likelihood: LogLh,
+  pub outcome: FitOutcome,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum FitOutcome {
+  Converged(TcBand),
+  Unfinished,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TcBand {
+  pub lower: Array1<f64>,
+  pub upper: Array1<f64>,
 }
 
 fn equal_width_boundaries(t_min: f64, t_max: f64, n_seg: usize) -> Vec<f64> {
@@ -139,14 +172,13 @@ fn equal_width_boundaries(t_min: f64, t_max: f64, n_seg: usize) -> Vec<f64> {
   boundaries
 }
 
-fn solve_log_tc(
+pub(crate) fn solve_log_tc(
   i_seg: &[f64],
   m_seg: &[f64],
   stiffness: f64,
   tolerance: f64,
   max_iter: u64,
-  log: &dyn LogSink,
-) -> Result<(Vec<f64>, Tridiagonal<f64>), Report> {
+) -> Result<LogTcSolution, Report> {
   let n = i_seg.len();
 
   let i_tot: f64 = i_seg.iter().sum();
@@ -165,7 +197,11 @@ fn solve_log_tc(
 
   if n == 1 {
     let hessian = skyline_hessian(&z, i_seg, stiffness)?;
-    return Ok((z, hessian));
+    return Ok(LogTcSolution {
+      z,
+      hessian,
+      converged: true,
+    });
   }
   if stiffness <= 0.0 {
     return make_error!(
@@ -175,41 +211,50 @@ fn solve_log_tc(
   }
 
   for _ in 0..max_iter {
-    let g = skyline_gradient(&z, i_seg, m_seg, stiffness);
-    let hessian = skyline_hessian(&z, i_seg, stiffness)?;
-
-    let g_norm = g.iter().fold(0.0_f64, |acc, &v| acc.max(v.abs()));
-    if g_norm < tolerance {
-      return Ok((z, hessian));
+    let gradient = skyline_gradient(&z, i_seg, m_seg, stiffness);
+    if max_abs(&gradient) < tolerance {
+      break;
     }
-
-    let mut dz = hessian
-      .solve_tridiagonal(&g)
-      .wrap_err("Failed to solve the skyline Hessian system")?;
-    dz.mapv_inplace(|d| -d);
-
-    let mut alpha: f64 = 1.0;
-    let c0 = skyline_cost(&z, i_seg, m_seg, stiffness);
-    let slope: f64 = g.iter().zip(&dz).map(|(&gi, &di)| gi * di).sum();
-    loop {
-      let z_new: Vec<f64> = (0..n).map(|i| z[i] + alpha * dz[i]).collect();
-      if skyline_cost(&z_new, i_seg, m_seg, stiffness) <= c0 + 1e-4 * alpha * slope {
-        z = z_new;
-        break;
-      }
-      alpha *= 0.5;
-      if alpha < 1e-12 {
-        break;
-      }
-    }
+    z = newton_step(&z, &gradient, i_seg, m_seg, stiffness)?;
   }
 
-  progress_warn!(
-    log,
-    "Skyline optimization did not converge within {max_iter} iterations"
-  );
+  let converged = max_abs(&skyline_gradient(&z, i_seg, m_seg, stiffness)) < tolerance;
   let hessian = skyline_hessian(&z, i_seg, stiffness)?;
-  Ok((z, hessian))
+  Ok(LogTcSolution { z, hessian, converged })
+}
+
+pub(crate) struct LogTcSolution {
+  z: Vec<f64>,
+  hessian: Tridiagonal<f64>,
+  pub(crate) converged: bool,
+}
+
+fn newton_step(
+  z: &[f64],
+  gradient: &Array1<f64>,
+  i_seg: &[f64],
+  m_seg: &[f64],
+  stiffness: f64,
+) -> Result<Vec<f64>, Report> {
+  let hessian = skyline_hessian(z, i_seg, stiffness)?;
+  let mut dz = hessian
+    .solve_tridiagonal(gradient)
+    .wrap_err("Failed to solve the skyline Hessian system")?;
+  dz.mapv_inplace(|d| -d);
+
+  let c0 = skyline_cost(z, i_seg, m_seg, stiffness);
+  let slope: f64 = izip!(gradient, &dz).map(|(&gi, &di)| gi * di).sum();
+  let accepted = successors(Some(1.0_f64), |alpha| Some(alpha * 0.5))
+    .take_while(|&alpha| alpha >= 1e-12)
+    .find_map(|alpha| {
+      let z_new = izip!(z, &dz).map(|(&zi, &di)| zi + alpha * di).collect_vec();
+      (skyline_cost(&z_new, i_seg, m_seg, stiffness) <= c0 + 1e-4 * alpha * slope).then_some(z_new)
+    });
+  Ok(accepted.unwrap_or_else(|| z.to_vec()))
+}
+
+fn max_abs(values: &Array1<f64>) -> f64 {
+  values.iter().fold(0.0_f64, |acc, &v| acc.max(v.abs()))
 }
 
 fn skyline_gradient(z: &[f64], i_seg: &[f64], m_seg: &[f64], stiffness: f64) -> Array1<f64> {
@@ -245,16 +290,12 @@ pub(crate) fn skyline_hessian(z: &[f64], i_seg: &[f64], stiffness: f64) -> Resul
   })
 }
 
-fn skyline_confidence_band(
-  hessian: &Tridiagonal<f64>,
-  n_std: f64,
-  tc_values: &Array1<f64>,
-) -> Result<SkylineConfidenceBand, Report> {
+fn skyline_confidence_band(hessian: &Tridiagonal<f64>, n_std: f64, tc_values: &Array1<f64>) -> Result<TcBand, Report> {
   let log_tc_variances = marginal_log_tc_variances(hessian)?;
   let band_factors = exp(&(log_tc_variances.mapv(f64::sqrt) * n_std));
-  Ok(SkylineConfidenceBand {
-    tc_lower_bounds: tc_values / &band_factors,
-    tc_upper_bounds: tc_values * &band_factors,
+  Ok(TcBand {
+    lower: tc_values / &band_factors,
+    upper: tc_values * &band_factors,
   })
 }
 
@@ -276,11 +317,6 @@ pub(crate) fn marginal_log_tc_variances(hessian: &Tridiagonal<f64>) -> Result<Ar
     return make_error!("Skyline Hessian inverse contains a nonpositive or non-finite variance");
   }
   Ok(log_tc_variances)
-}
-
-struct SkylineConfidenceBand {
-  tc_lower_bounds: Array1<f64>,
-  tc_upper_bounds: Array1<f64>,
 }
 
 fn skyline_cost(z: &[f64], i_seg: &[f64], m_seg: &[f64], stiffness: f64) -> f64 {

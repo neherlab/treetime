@@ -10,7 +10,6 @@ use crate::clock::divergence::root_to_node_divergences;
 use crate::clock::prune_tips::remove_tips;
 use crate::clock::rtt::{ClockRegressionResult, clock_fit_regression_results};
 use crate::coalescent::mean_field::CoalescentPrior;
-use crate::coalescent::population_size::effective_population_size;
 use crate::error::OperationError;
 use crate::gtr::get_gtr::{GtrModel, GtrModelName};
 use crate::optimize::partition_models::ModelUpdate;
@@ -26,7 +25,7 @@ use crate::reroot::params::RerootParams;
 use crate::seq::sink::{SeqSink, SeqStream};
 use crate::timetree::branch_model::BranchModel;
 use crate::timetree::coalescent::CoalescentOutput;
-use crate::timetree::coalescent_timescale::{CoalescentSetup, build_coalescent_output};
+use crate::timetree::coalescent_timescale::{CoalescentSetup, build_coalescent_output, report_coalescent_output};
 use crate::timetree::confidence::{
   NodeConfidenceInterval, RateSusceptibility, compute_rate_susceptibility, determine_rate_std,
   extract_confidence_intervals,
@@ -144,10 +143,13 @@ pub fn run(
   progress_info!(log, "### TreeTime: postprocessing");
   let state = final_clock_model(&round_inputs, state, log);
   coalescent.rescale_fixed_timescale(state.clock_model.clock_rate());
-  report_coalescent_size(params, &coalescent, log);
+  let coalescent_output = final_coalescent_output(params, &coalescent).map_err(OperationError::classify)?;
+  if let Some(output) = &coalescent_output {
+    report_coalescent_output(output, log);
+  }
   let final_times =
     refine_final_times(&round_inputs, &coalescent, state, cancel, log).map_err(OperationError::classify)?;
-  let results = gather_results(params, &coalescent, final_times).map_err(OperationError::classify)?;
+  let results = gather_results(params, coalescent_output, final_times).map_err(OperationError::classify)?;
   let final_inputs = FinalInputs {
     params,
     context: &context,
@@ -574,24 +576,19 @@ pub struct SequenceLength {
   pub alphabet: Option<AlphabetName>,
 }
 
-fn report_coalescent_size(params: &TimetreeParams, coalescent: &CoalescentSetup, log: &dyn LogSink) {
-  let (Some(_), Some(lineages)) = (coalescent.mode.output_mode(), &coalescent.lineages) else {
-    return;
+fn final_coalescent_output(
+  params: &TimetreeParams,
+  coalescent: &CoalescentSetup,
+) -> Result<Option<CoalescentOutput>, Report> {
+  let Some(lineages) = &coalescent.lineages else {
+    return Ok(None);
   };
-  let tc_values = lineages.timescale.schedule.values();
-  progress_info!(
-    log,
-    "Coalescent effective population size (gen_per_year={:.4}, {} segment(s)):",
+  build_coalescent_output(
+    coalescent.mode,
+    &lineages.timescale,
     params.gen_per_year,
-    tc_values.len()
-  );
-  for (i, &tc) in tc_values.iter().enumerate() {
-    progress_info!(
-      log,
-      "  segment {i}: Tc = {tc:.6e}  N_e = {:.6e}",
-      effective_population_size(tc, params.gen_per_year)
-    );
-  }
+    &coalescent.skyline_params,
+  )
 }
 
 fn final_clock_model(inputs: &RoundInputs<'_>, state: RoundState, log: &dyn LogSink) -> RoundState {
@@ -669,7 +666,7 @@ fn refine_final_times(
 
 fn gather_results(
   params: &TimetreeParams,
-  coalescent: &CoalescentSetup,
+  coalescent_output: Option<CoalescentOutput>,
   final_times: FinalTimes,
 ) -> Result<FinalResults, Report> {
   let FinalTimes {
@@ -688,16 +685,6 @@ fn gather_results(
       )
     })
     .transpose()?;
-
-  let coalescent_output = match &coalescent.lineages {
-    Some(lineages) => build_coalescent_output(
-      coalescent.mode,
-      &lineages.timescale,
-      params.gen_per_year,
-      &coalescent.skyline_params,
-    )?,
-    None => None,
-  };
 
   let divergences = root_to_node_divergences(&state.graph, |edge_key| {
     branch_length_or_zero(&state.branch_lengths, edge_key)

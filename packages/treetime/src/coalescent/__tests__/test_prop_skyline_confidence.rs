@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-  use crate::coalescent::__tests__::helpers::tests::{expectation, setup_graph};
+  use crate::coalescent::__tests__::helpers::tests::{band, expectation, setup_graph};
   use crate::coalescent::skyline::{SkylineParams, optimize_skyline};
   use crate::progress::NoopProgress;
   use proptest::prelude::*;
@@ -21,16 +21,16 @@ mod tests {
         n_points,
         stiffness,
         n_std,
-        tolerance: 1e-10,
-        max_iter: 1000,
+        ..SkylineParams::default()
       };
 
       let result = optimize_skyline(&params, &expectation(&graph, &constraints), &NoopProgress).unwrap();
 
-      prop_assert_array_finite!(result.tc_lower_bounds);
-      prop_assert_array_finite!(result.tc_upper_bounds);
-      prop_assert_array_nonneg!(result.tc_schedule.values() - &result.tc_lower_bounds, epsilon = 1e-14);
-      prop_assert_array_nonneg!(&result.tc_upper_bounds - result.tc_schedule.values(), epsilon = 1e-14);
+      let band = band(&result);
+      prop_assert_array_finite!(band.lower);
+      prop_assert_array_finite!(band.upper);
+      prop_assert_array_nonneg!(result.tc_schedule.values() - &band.lower, epsilon = 1e-14);
+      prop_assert_array_nonneg!(&band.upper - result.tc_schedule.values(), epsilon = 1e-14);
     }
   }
 }

@@ -52,6 +52,7 @@ pub fn timetree_results(outputs: &TimetreeOutputs<'_>, config: &TreetimeTimetree
         },
       })
       .collect(),
+    skyline_converged: outputs.coalescent.first().and_then(|row| row.converged),
   }
 }
 
@@ -68,6 +69,9 @@ pub struct TimetreeResults {
   pub iterations: Vec<IterationRow>,
   /// Segments of the coalescent time scale, from the coalescent table.
   pub skyline: Vec<SkylineSegment>,
+  /// Whether the fit of the coalescent time scale converged; absent for a fixed time scale. An unfinished fit stopped at
+  /// its iteration limit and has no confidence bands.
+  pub skyline_converged: Option<bool>,
 }
 
 /// Convergence values of one iteration.

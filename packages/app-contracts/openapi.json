@@ -4227,6 +4227,11 @@
             "items": {
               "$ref": "#/components/schemas/SkylineSegment"
             }
+          },
+          "skyline_converged": {
+            "description": "Whether the fit of the coalescent time scale converged; absent for a fixed time scale. An unfinished fit stopped at\nits iteration limit and has no confidence bands.",
+            "type": "boolean",
+            "x-unset": true
           }
         },
         "required": [

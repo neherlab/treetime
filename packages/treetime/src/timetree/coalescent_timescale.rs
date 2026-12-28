@@ -1,9 +1,8 @@
 use crate::coalescent::mean_field::{LineageExpectation, SegmentStatistics, TimeSpan};
-use crate::coalescent::skyline::{SkylineParams, expected_log_likelihood, optimize_skyline};
+use crate::coalescent::skyline::{SkylineFit, SkylineParams, expected_log_likelihood, optimize_skyline};
 use crate::progress::LogSink;
-use crate::timetree::coalescent::{
-  CoalescentBand, CoalescentInputs, CoalescentOutput, CoalescentOutputMode, CoalescentSolve,
-};
+use crate::timetree::coalescent::{CoalescentInputs, CoalescentOutput, CoalescentOutputMode, CoalescentSolve};
+use crate::{progress_info, progress_warn};
 use eyre::{Report, WrapErr};
 use ndarray::{Array1, array};
 use std::sync::Arc;
@@ -36,11 +35,7 @@ pub(crate) fn coalescent_timescale(
     schedule: result.tc_schedule,
     report: Some(CoalescentTcReport {
       segment_boundaries: result.segment_boundaries,
-      band: Some(CoalescentReportBand {
-        lower: result.tc_lower_bounds,
-        upper: result.tc_upper_bounds,
-      }),
-      log_likelihood: Some(result.log_likelihood.value()),
+      fit: Some(result.fit),
     }),
   })
 }
@@ -50,8 +45,7 @@ fn fixed_timescale(tc: f64, expectation: &LineageExpectation) -> CoalescentTimes
   CoalescentTimescale {
     report: Some(CoalescentTcReport {
       segment_boundaries: array![t_min, t_max],
-      band: None,
-      log_likelihood: None,
+      fit: None,
     }),
     ..CoalescentTimescale::constant(tc)
   }
@@ -77,16 +71,7 @@ pub(crate) fn build_coalescent_output(
     CoalescentOutputMode::Skyline => (Some(skyline_params.n_points), Some(skyline_params.stiffness)),
     CoalescentOutputMode::Fixed | CoalescentOutputMode::Constant => (None, None),
   };
-  let confidence_n_std = report.band.as_ref().map(|_| skyline_params.n_std);
-
-  let (lower, upper) = match &report.band {
-    Some(band) => (band.lower.to_vec(), band.upper.to_vec()),
-    None => (Vec::new(), Vec::new()),
-  };
-  let band = report.band.as_ref().map(|_| CoalescentBand {
-    lower: &lower,
-    upper: &upper,
-  });
+  let confidence_n_std = report.fit.as_ref().map(|_| skyline_params.n_std);
 
   let output = CoalescentOutput::new(
     CoalescentInputs {
@@ -99,11 +84,37 @@ pub(crate) fn build_coalescent_output(
     &CoalescentSolve {
       segment_boundaries: &boundaries,
       tc_values: &tc_values,
-      band,
-      log_likelihood: report.log_likelihood,
+      fit: report.fit.as_ref(),
     },
   )?;
   Ok(Some(output))
+}
+
+pub(crate) fn report_coalescent_output(output: &CoalescentOutput, log: &dyn LogSink) {
+  let rows = output.rows();
+  progress_info!(
+    log,
+    "Coalescent effective population size (gen_per_year={:.4}, {} segment(s)):",
+    output.inputs.gen_per_year,
+    rows.len()
+  );
+  for row in &rows {
+    progress_info!(
+      log,
+      "  segment {}: Tc = {:.6e}  N_e = {:.6e}",
+      row.index,
+      row.tc_value,
+      row.ne_value
+    );
+  }
+  if output.outputs.converged == Some(false) {
+    progress_warn!(
+      log,
+      "The skyline fit of T_c stopped at its iteration limit before it converged, so T_c and N_e are its last \
+       estimates. The coalescent outputs mark the fit as unfinished (converged = false) and leave out its \
+       confidence limits."
+    );
+  }
 }
 
 pub(crate) struct CoalescentSetup {
@@ -165,13 +176,7 @@ impl CoalescentTimescale {
 
 pub(crate) struct CoalescentTcReport {
   pub segment_boundaries: Array1<f64>,
-  pub band: Option<CoalescentReportBand>,
-  pub log_likelihood: Option<f64>,
-}
-
-pub(crate) struct CoalescentReportBand {
-  pub lower: Array1<f64>,
-  pub upper: Array1<f64>,
+  pub fit: Option<SkylineFit>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

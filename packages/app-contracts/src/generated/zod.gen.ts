@@ -2527,7 +2527,8 @@ export const zTimetreeResults = z.object({
   estimates: zTimetreeEstimates.optional(),
   root_to_tip: zRootToTip.optional(),
   iterations: z.array(zIterationRow),
-  skyline: z.array(zSkylineSegment)
+  skyline: z.array(zSkylineSegment),
+  skyline_converged: z.boolean().optional()
 });
 
 /**
