@@ -31,7 +31,7 @@ export function exampleDataUrl(base: string, path: string): string {
 export async function fetchExampleIndex(base: string, signal?: AbortSignal): Promise<DataIndex> {
   const response = await fetchExampleData(base, DATA_INDEX_FILE, signal);
 
-  // oxlint-disable-next-line custom/no-contract-parse -- the index is a static file of the app, which the generated client does not fetch
+  // oxlint-disable-next-line custom/no-contract-parse -- the index is a static file that the page fetches, so it enters the app untrusted
   return zDataIndex.parse(await response.json());
 }
 

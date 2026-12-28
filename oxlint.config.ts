@@ -71,7 +71,7 @@ export default projectConfig({
         object: "JSON",
         property: "parse",
         message:
-          "Parsed JSON is untyped. Receive typed data from the generated client, or parse in an allowed boundary module.",
+          "Parsed JSON is untyped. Receive typed data from the WebAssembly module through its worker calls, or parse in an allowed boundary module.",
       },
     },
   },
