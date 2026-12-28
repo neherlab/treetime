@@ -179,6 +179,7 @@ mod tests {
     let internal_b_edge_key = find_edge_key(&graph, &names, "internal", "B").unwrap();
 
     let mut partition = PartitionMarginalSparse {
+      fold: Default::default(),
       alphabet: Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?,
       length: 100,
       total_length: 100,
@@ -259,6 +260,7 @@ mod tests {
     let internal_b_edge_key = find_edge_key(&graph, &names, "internal", "B").unwrap();
 
     let mut partition = PartitionMarginalSparse {
+      fold: Default::default(),
       alphabet: Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?,
       length: 100,
       total_length: 100,
@@ -322,6 +324,7 @@ mod tests {
     let internal_b_edge_key = find_edge_key(&graph, &names, "internal", "B").unwrap();
 
     let mut partition = PartitionMarginalSparse {
+      fold: Default::default(),
       alphabet: Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?,
       length: 100,
       total_length: 100,
@@ -383,6 +386,7 @@ mod tests {
     let internal_b_edge_key = find_edge_key(&graph, &names, "internal", "B").unwrap();
 
     let mut partition1 = PartitionMarginalSparse {
+      fold: Default::default(),
       alphabet: Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?,
       length: 100,
       total_length: 100,
@@ -405,6 +409,7 @@ mod tests {
       .insert(internal_b_edge_key, SparseEdgeObs::default());
 
     let mut partition2 = PartitionMarginalSparse {
+      fold: Default::default(),
       alphabet: Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?,
       length: 100,
       total_length: 100,
@@ -684,6 +689,7 @@ mod tests {
     let mut graph: Graph = graph;
 
     let mut partition = PartitionMarginalSparse {
+      fold: Default::default(),
       alphabet: Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?,
       length: 100,
       total_length: 100,
@@ -762,6 +768,7 @@ mod tests {
     let internal_b_edge_key = find_edge_key(&graph, &names, "internal", "B").unwrap();
 
     let mut partition = PartitionMarginalSparse {
+      fold: Default::default(),
       alphabet: Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?,
       length: 100,
       total_length: 100,

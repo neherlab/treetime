@@ -178,6 +178,7 @@ mod tests {
           obs_edges.insert(edge_key, sparse_edge_obs(edge.subs.clone(), indels));
         }
         let partition = PartitionMarginalSparse {
+          fold: Default::default(),
           alphabet,
           length: LENGTH,
           total_length: LENGTH,

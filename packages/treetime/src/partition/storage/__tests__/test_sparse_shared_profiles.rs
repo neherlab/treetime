@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-  use crate::partition::storage::sparse::FixedProfiles;
+  use crate::partition::storage::sparse::SharedProfiles;
   use itertools::Itertools;
   use pretty_assertions::assert_eq;
   use proptest::prelude::*;
@@ -9,7 +9,7 @@ mod tests {
 
   #[test]
   fn test_sparse_fixed_profiles_iterate_in_state_order_and_replace_on_insert() {
-    let mut fixed = FixedProfiles::default();
+    let mut fixed = SharedProfiles::default();
     fixed.insert(helpers::char(b'G'), 3, smallvec![0.0, 0.0, 1.0, 0.0]);
     fixed.insert(helpers::char(b'A'), 5, smallvec![1.0, 0.0, 0.0, 0.0]);
     fixed.insert(helpers::char(b'T'), 1, smallvec![0.0, 0.0, 0.0, 1.0]);
@@ -26,7 +26,7 @@ mod tests {
   proptest! {
     #[test]
     fn test_prop_sparse_fixed_profiles_matches_btreemap(inserts in generators::inserts()) {
-      let mut fixed = FixedProfiles::default();
+      let mut fixed = SharedProfiles::default();
       let mut model = BTreeMap::new();
       for (state, count, dis) in inserts {
         fixed.insert(state, count, dis.iter().copied().collect());
@@ -63,10 +63,10 @@ mod tests {
   }
 
   mod helpers {
-    use crate::partition::storage::sparse::FixedProfiles;
+    use crate::partition::storage::sparse::SharedProfiles;
     use treetime_primitives::AsciiChar;
 
-    pub(super) fn entries(fixed: &FixedProfiles) -> Vec<(AsciiChar, usize, Vec<f64>)> {
+    pub(super) fn entries(fixed: &SharedProfiles) -> Vec<(AsciiChar, usize, Vec<f64>)> {
       fixed
         .iter()
         .map(|entry| (entry.state, entry.count, entry.dis.to_vec()))

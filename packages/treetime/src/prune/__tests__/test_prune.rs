@@ -573,6 +573,7 @@ pub(super) mod tests {
         vec![]
       } else {
         let mut partition = PartitionMarginalSparse {
+          fold: Default::default(),
           alphabet: Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?,
           length: 100,
           total_length: 100,
@@ -620,6 +621,7 @@ pub(super) mod tests {
         vec![]
       } else {
         let mut partition = PartitionMarginalSparse {
+          fold: Default::default(),
           alphabet: Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?,
           length: 100,
           total_length: 100,

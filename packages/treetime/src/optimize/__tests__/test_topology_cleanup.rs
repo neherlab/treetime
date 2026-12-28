@@ -691,6 +691,7 @@ pub(super) mod tests {
     pub(crate) fn empty_sparse_recon() -> Result<SparseReconstruction, Report> {
       Ok(SparseReconstruction {
         partition: PartitionMarginalSparse {
+          fold: Default::default(),
           alphabet: Alphabet::new(AlphabetName::Nuc)?,
           length: 100,
           total_length: 100,

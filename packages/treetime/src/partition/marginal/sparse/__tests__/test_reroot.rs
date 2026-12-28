@@ -42,6 +42,7 @@ mod tests {
     let stem_seq = Seq::try_from_slice(b"ACGTACGT")?;
     let r_seq = Seq::try_from_slice(b"ACTTA--T")?;
     let partition = PartitionMarginalSparse {
+      fold: Default::default(),
       alphabet: alphabet.clone(),
       length: 8,
       total_length: 8,

@@ -3,9 +3,10 @@ use crate::make_internal_report;
 use crate::partition::marginal::posterior_states::most_likely_state;
 use crate::partition::marginal::shared::normalize::divide_out_value;
 use crate::partition::marginal::sparse::candidate_sites::CandidateSites;
+use crate::partition::marginal::sparse::partition::FoldTolerance;
 use crate::partition::marginal::sparse::path_states::NodeSeq;
 use crate::partition::storage::sparse::{
-  FixedProfiles, INLINE_STATES, Outside, PartialGroup, PartialGroups, SiteProfile, SparseSeqDistribution,
+  INLINE_STATES, Outside, SharedProfiles, SharedTable, SharedTables, SiteProfile, SparseSeqDistribution,
 };
 use crate::partition::storage::var_pos_map::VarPosMap;
 use crate::seq::composition::Composition;
@@ -21,9 +22,7 @@ use treetime_utils::array::softmax_with_log_norm::softmax_with_log_norm_inplace;
 use treetime_utils::cast::ToF64Exact;
 use treetime_utils::interval::range::range_contains;
 
-const FOLD_RELATIVE_TOL: f64 = 1e-3;
-const FOLD_ABSOLUTE_TOL: f64 = 1e-12;
-
+#[expect(clippy::too_many_arguments, reason = "the inputs of one message product")]
 pub(crate) fn combine_messages(
   composition: &Composition,
   messages: &[&SparseSeqDistribution],
@@ -32,13 +31,13 @@ pub(crate) fn combine_messages(
   gtr_weight: Option<&Array1<f64>>,
   sequence: &dyn NodeSeq,
   specs: impl IntoIterator<Item = GroupSpec>,
+  fold: FoldTolerance,
 ) -> Result<SparseSeqDistribution, Report> {
   let n_states = alphabet.n_canonical();
   let mut seq_dis = SparseSeqDistribution {
+    shared: SharedTables::default(),
     variable: VarPosMap::with_capacity(sites.len()),
-    fixed: FixedProfiles::default(),
     log_lh: messages.iter().map(|m| m.log_lh).sum(),
-    partial: PartialGroups::default(),
   };
 
   let canonical: SmallVec<[AsciiChar; INLINE_STATES]> = alphabet.canonical().collect();
@@ -54,43 +53,27 @@ pub(crate) fn combine_messages(
 
   let initial_log: SiteProfile =
     gtr_weight.map_or_else(|| smallvec![0.0; n_states], |w| w.iter().map(|p| p.ln()).collect());
-  let log_fixed: SmallVec<[FixedProfiles; 2]> = messages
+  let log_tables: SmallVec<[SharedTables; 2]> = messages
     .iter()
-    .map(|msg| msg.fixed.map_dis(|profile| profile.iter().map(|&p| p.ln()).collect()))
+    .map(|msg| msg.shared.map_dis(|profile| profile.iter().map(|&p| p.ln()).collect()))
     .collect();
-  let shared: SmallVec<[SharedProfile; INLINE_STATES]> = canonical
+  let shared: SmallVec<[DefaultProduct; INLINE_STATES]> = canonical
     .iter()
     .map(|&state| {
       let mut dis = initial_log.clone();
-      for log_fixed in &log_fixed {
-        add_log(&mut dis, log_fixed[state].dis.iter().copied());
+      for log_tables in &log_tables {
+        add_log(&mut dis, log_tables.default[state].dis.iter().copied());
       }
       let log_product = dis.clone();
       let log_norm = softmax_with_log_norm_inplace(aview_mut1(&mut dis));
-      SharedProfile {
+      DefaultProduct {
         log_product,
         dis,
         log_norm,
       }
     })
     .collect();
-  let log_partial: SmallVec<[Vec<FixedProfiles>; 2]> = messages
-    .iter()
-    .map(|msg| {
-      msg
-        .partial
-        .iter()
-        .map(|group| group.fixed.map_dis(|profile| profile.iter().map(|&p| p.ln()).collect()))
-        .collect()
-    })
-    .collect();
-  let log_fixed_at = |index: usize, pos: usize| -> &FixedProfiles {
-    messages[index]
-      .group_at(pos)
-      .map_or(&log_fixed[index], |group| &log_partial[index][group])
-  };
-
-  let mut partial = Vec::new();
+  let mut ranged = Vec::new();
   for (spec, counts) in counted_groups(specs, sites, sequence, alphabet) {
     let profiles = canonical
       .iter()
@@ -99,11 +82,17 @@ pub(crate) fn combine_messages(
         let mut dis = if spec.factors.len() * 2 < messages.len() && base.log_product.iter().all(|x| x.is_finite()) {
           let mut dis = base.log_product.clone();
           for &(message, factor) in &spec.factors {
-            for (v, d) in dis.iter_mut().zip(&log_fixed[message][state].dis) {
+            for (v, d) in dis.iter_mut().zip(&log_tables[message].default[state].dis) {
               *v -= d;
             }
             if let Factor::Group(group) = factor {
-              add_log(&mut dis, log_partial[message][group][state].dis.iter().copied());
+              add_log(
+                &mut dis,
+                log_tables[message].ranged.tables()[group].profiles[state]
+                  .dis
+                  .iter()
+                  .copied(),
+              );
             }
           }
           dis
@@ -112,8 +101,16 @@ pub(crate) fn combine_messages(
           for (message, factor) in spec.factors_of(messages.len()).enumerate() {
             match factor {
               Factor::Missing => {},
-              Factor::Default => add_log(&mut dis, log_fixed[message][state].dis.iter().copied()),
-              Factor::Group(group) => add_log(&mut dis, log_partial[message][group][state].dis.iter().copied()),
+              Factor::Default => add_log(&mut dis, log_tables[message].default[state].dis.iter().copied()),
+              Factor::Group(group) => {
+                add_log(
+                  &mut dis,
+                  log_tables[message].ranged.tables()[group].profiles[state]
+                    .dis
+                    .iter()
+                    .copied(),
+                );
+              },
             }
           }
           dis
@@ -124,8 +121,8 @@ pub(crate) fn combine_messages(
       .collect_vec();
     let keep = spec.keep
       || izip!(&profiles, &shared, &counts)
-        .any(|((dis, _), shared, &count)| count > 0 && !is_close_profile(dis, &shared.dis));
-    let mut fixed = FixedProfiles::default();
+        .any(|((dis, _), shared, &count)| count > 0 && !fold.is_close(dis, &shared.dis));
+    let mut profiles_kept = SharedProfiles::default();
     for (index, (&state, (dis, log_norm))) in izip!(&canonical, profiles).enumerate() {
       let count = counts[index];
       if count > 0 {
@@ -135,32 +132,32 @@ pub(crate) fn combine_messages(
       if keep {
         kept_counts[index] = kept_counts[index]
           .checked_sub(count)
-          .ok_or_else(|| make_internal_report!("Partial groups exceed composition for {state}"))?;
-        fixed.insert(state, count, dis);
+          .ok_or_else(|| make_internal_report!("Ranged tables exceed composition for {state}"))?;
+        profiles_kept.insert(state, count, dis);
       }
     }
     if keep {
-      partial.push(PartialGroup {
+      ranged.push(SharedTable {
         ranges: spec.ranges.into(),
-        fixed,
+        profiles: profiles_kept,
       });
     }
   }
-  seq_dis.partial = partial.into_iter().collect();
+  seq_dis.shared = SharedTables::new(SharedProfiles::default(), ranged);
 
   for (pos, state, references) in sites.iter() {
     let mut log_vec = initial_log.clone();
 
     for (index, (msg, reference)) in izip!(messages, references).enumerate() {
-      let log_fixed = log_fixed_at(index, pos);
+      let log_shared = log_tables[index].at(pos);
       if let Some(var) = msg.variable.get(pos) {
         add_log(&mut log_vec, var.dis.iter().map(|&p| p.ln()));
       } else if let Some(ref_state) = *reference {
         if alphabet.is_canonical(ref_state) {
-          add_log(&mut log_vec, log_fixed[ref_state].dis.iter().copied());
+          add_log(&mut log_vec, log_shared[ref_state].dis.iter().copied());
         }
       } else {
-        add_log(&mut log_vec, log_fixed[state].dis.iter().copied());
+        add_log(&mut log_vec, log_shared[state].dis.iter().copied());
       }
     }
 
@@ -173,16 +170,16 @@ pub(crate) fn combine_messages(
     }
 
     let label = if let Some(index) = index {
-      let group = seq_dis.group_at(pos);
-      if group.is_none() && is_close_profile(&dis, &shared[index].dis) {
+      let group = seq_dis.shared.ranged.index_at(pos);
+      if group.is_none() && fold.is_close(&dis, &shared[index].dis) {
         continue;
       }
       kept_counts[index] = kept_counts[index]
         .checked_sub(1)
         .ok_or_else(|| make_internal_report!("Candidates exceed composition for {state} at {pos}"))?;
       if let Some(group) = group
-        && let Some(profile) = seq_dis.partial.fixed_mut(group, state)
-        && is_close_profile(&dis, &profile.dis)
+        && let Some(profile) = seq_dis.shared.ranged.profile_mut(group, state)
+        && fold.is_close(&dis, &profile.dis)
       {
         profile.count += 1;
         continue;
@@ -194,14 +191,14 @@ pub(crate) fn combine_messages(
     seq_dis.variable.insert(pos, label, &dis);
   }
 
-  for (index, (&state, SharedProfile { dis, log_norm, .. })) in izip!(&canonical, shared).enumerate() {
+  for (index, (&state, DefaultProduct { dis, log_norm, .. })) in izip!(&canonical, shared).enumerate() {
     if weights[index] < 0.0 {
       return Err(make_internal_report!("Shared sites exceed composition for {state}"));
     }
     if weights[index] > 0.0 {
       seq_dis.log_lh += LogLh::new(weights[index] * log_norm);
     }
-    seq_dis.fixed.insert(state, kept_counts[index], dis);
+    seq_dis.shared.default.insert(state, kept_counts[index], dis);
   }
   Ok(seq_dis)
 }
@@ -233,10 +230,14 @@ pub(crate) fn group_specs<'a>(
   debug_assert_eq!(messages.len(), missing.len());
   let mut events = Vec::new();
   for (index, (message, ranges)) in izip!(messages, missing).enumerate() {
-    for &(start, end) in ranges
-      .iter()
-      .chain(message.partial.iter().flat_map(|g| g.ranges.iter()))
-    {
+    for &(start, end) in ranges.iter().chain(
+      message
+        .shared
+        .ranged
+        .tables()
+        .iter()
+        .flat_map(|table| table.ranges.iter()),
+    ) {
       events.extend([(start, index), (end, index)]);
     }
   }
@@ -256,7 +257,7 @@ pub(crate) fn group_specs<'a>(
       if index < messages.len() {
         if range_contains(missing[index], start) {
           active.insert(index, Factor::Missing);
-        } else if let Some(group) = messages[index].group_at(start) {
+        } else if let Some(group) = messages[index].shared.ranged.index_at(start) {
           active.insert(index, Factor::Group(group));
         } else {
           active.remove(&index);
@@ -324,16 +325,15 @@ pub(crate) enum Factor {
 pub(crate) fn propagate_raw(exp_qt: &Array2<f64>, seq_dis: &SparseSeqDistribution) -> SparseSeqDistribution {
   SparseSeqDistribution {
     variable: propagate_variables(exp_qt, &seq_dis.variable),
-    fixed: seq_dis.fixed.map_dis(|dis| propagate_site(exp_qt, dis)),
+    shared: seq_dis.shared.map_dis(|dis| propagate_site(exp_qt, dis)),
     log_lh: seq_dis.log_lh,
-    partial: seq_dis.partial.map_dis(|dis| propagate_site(exp_qt, dis)),
   }
 }
 
 pub(super) fn propagate_outside(transition: &Array2<f64>, outside: &Outside) -> Outside {
   Outside {
     variable: propagate_variables(transition, &outside.variable),
-    groups: outside.groups.map_dis(|dis| propagate_site(transition, dis)),
+    ranged: outside.ranged.map_dis(|dis| propagate_site(transition, dis)),
   }
 }
 
@@ -369,12 +369,6 @@ fn add_log(log_vec: &mut SiteProfile, log_values: impl Iterator<Item = f64>) {
   }
 }
 
-pub(super) fn is_close_profile(candidate: &[f64], shared: &[f64]) -> bool {
-  izip!(candidate, shared).all(|(&a, &b)| {
-    (a == 0.0 && b == 0.0) || ((a - b).abs() <= FOLD_ABSOLUTE_TOL && (a / b).ln().abs() <= FOLD_RELATIVE_TOL)
-  })
-}
-
 pub(crate) fn normalize_1d_inplace(mut dis: ArrayViewMut1<'_, f64>, weight: f64) -> f64 {
   let norm = dis.sum();
   if norm > 0.0 && norm.is_finite() {
@@ -387,7 +381,7 @@ pub(crate) fn normalize_1d_inplace(mut dis: ArrayViewMut1<'_, f64>, weight: f64)
   }
 }
 
-struct SharedProfile {
+struct DefaultProduct {
   log_product: SiteProfile,
   dis: SiteProfile,
   log_norm: f64,

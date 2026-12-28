@@ -444,7 +444,13 @@ mod tests {
         let edge = edge_ref;
         (edge.source() == new_root_key).then(|| {
           let edge_data = &recon.edges.forward[&edge.key()];
-          let total: usize = edge_data.msg_to_child.fixed.iter().map(|fixed| fixed.count).sum();
+          let total: usize = edge_data
+            .msg_to_child
+            .shared
+            .default
+            .iter()
+            .map(|fixed| fixed.count)
+            .sum();
           (edge.target(), total)
         })
       })
@@ -453,7 +459,7 @@ mod tests {
     for (target, total) in &root_edge_totals {
       assert!(
         *total > 0,
-        "msg_to_child.fixed counts for edge from new root to {target:?} should have non-zero entries (total={total})"
+        "msg_to_child.shared.default counts for edge from new root to {target:?} should have non-zero entries (total={total})"
       );
     }
 

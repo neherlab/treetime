@@ -5,7 +5,7 @@ use crate::partition::marginal::sample::{Resolve, resolve_profile};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::NodeSeq;
 use crate::partition::storage::sparse::{
-  FixedProfiles, SparseEdgeForward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
+  SharedProfiles, SparseEdgeForward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
 };
 use crate::seq::mutation::Sub;
 use crate::seq::sink::AmbiguousSites;
@@ -33,21 +33,23 @@ pub(crate) fn mark_unknown(mut seq: Seq, node_obs: &SparseNodeObs, alphabet: &Al
   seq
 }
 
-pub(crate) fn fixed_map_changes(
+pub(crate) fn shared_map_changes(
   node: &SparseNodeState,
   sequence: &dyn NodeSeq,
   partition: &PartitionMarginalSparse,
 ) -> Result<Vec<Sub>, Report> {
   let alphabet = &partition.alphabet;
-  let changes = |profiles: &FixedProfiles| profiles.iter().any(|p| p.count > 0 && p.mode(alphabet) != p.state);
-  let ranges = if changes(&node.profile.fixed) {
+  let changes = |profiles: &SharedProfiles| profiles.iter().any(|p| p.count > 0 && p.mode(alphabet) != p.state);
+  let ranges = if changes(&node.profile.shared.default) {
     vec![(0, partition.length)]
   } else {
     node
       .profile
-      .partial
+      .shared
+      .ranged
+      .tables()
       .iter()
-      .filter(|group| changes(&group.fixed))
+      .filter(|group| changes(&group.profiles))
       .flat_map(|group| group.ranges.iter().copied())
       .sorted_unstable()
       .collect_vec()
@@ -57,7 +59,7 @@ pub(crate) fn fixed_map_changes(
     sequence.for_each_state(&ranges, &mut |pos, state| {
       if alphabet.is_canonical(state)
         && node.own_posterior_at(pos, state).is_none()
-        && let Some(fixed) = node.profile.fixed_at(pos, state)
+        && let Some(fixed) = node.profile.shared_at(pos, state)
         && fixed.mode(alphabet) != state
       {
         result.push(Sub::new(state, pos, fixed.mode(alphabet)));
@@ -92,7 +94,7 @@ pub(crate) fn map_seq_sampled(
       if node.own_posterior_at(pos, state).is_some() {
         continue;
       }
-      if let Some(fixed) = node.profile.fixed_at(pos, state) {
+      if let Some(fixed) = node.profile.shared_at(pos, state) {
         seq[pos] = alphabet.char(resolve_profile(aview1(&fixed.dis), resolve));
       }
     }
@@ -128,7 +130,7 @@ pub(crate) fn internal_ambiguity(
         .map(|code| (pos, code))
     })
     .collect();
-  let codes = |profiles: &FixedProfiles| -> BTreeMap<AsciiChar, AsciiChar> {
+  let codes = |profiles: &SharedProfiles| -> BTreeMap<AsciiChar, AsciiChar> {
     profiles
       .iter()
       .filter_map(|fixed| {
@@ -138,12 +140,14 @@ pub(crate) fn internal_ambiguity(
       })
       .collect()
   };
-  let default_codes = codes(&node.profile.fixed);
+  let default_codes = codes(&node.profile.shared.default);
   let group_codes = node
     .profile
-    .partial
+    .shared
+    .ranged
+    .tables()
     .iter()
-    .map(|group| codes(&group.fixed))
+    .map(|group| codes(&group.profiles))
     .collect_vec();
   if !default_codes.is_empty() || group_codes.iter().any(|codes| !codes.is_empty()) {
     let shared_sites = sequence
@@ -153,7 +157,9 @@ pub(crate) fn internal_ambiguity(
       .filter_map(|(pos, state)| {
         let codes = node
           .profile
-          .group_at(pos)
+          .shared
+          .ranged
+          .index_at(pos)
           .map_or(&default_codes, |group| &group_codes[group]);
         codes.get(state).map(|&code| (pos, code))
       });
@@ -204,7 +210,7 @@ impl LeafPosterior<'_> {
         .variable
         .get(pos)
         .map(|v| v.dis)
-        .or_else(|| message.fixed_at(pos, state).map(|fixed| fixed.dis.as_slice()))?
+        .or_else(|| message.shared_at(pos, state).map(|fixed| fixed.dis.as_slice()))?
     };
     let mut posterior = self.transition.dot(&aview1(distribution));
     posterior *= self.alphabet.profile(observed)?;

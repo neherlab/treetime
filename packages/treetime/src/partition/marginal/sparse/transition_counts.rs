@@ -6,7 +6,7 @@ use crate::partition::marginal::posterior_states::most_likely_state;
 use crate::partition::marginal::shared::update::TransitionCounts;
 use crate::partition::marginal::sparse::edge_profiles::visit_edge_profiles;
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
-use crate::partition::storage::sparse::{SparseEdgeBackward, SparseEdgeForward, SparseNodeState};
+use crate::partition::storage::sparse::{SharedProfiles, SparseEdgeBackward, SparseEdgeForward, SparseNodeState};
 use eyre::Report;
 use ndarray::{Array1, aview1};
 use treetime_graph::graph::Graph;
@@ -53,12 +53,7 @@ impl TransitionCounts for PartitionMarginalSparse {
       for (_, posterior) in &root.profile.variable {
         add_root_profile(&mut root_state, posterior.dis, 1.0);
       }
-      for fixed in root
-        .profile
-        .fixed
-        .iter()
-        .chain(root.profile.partial.iter().flat_map(|group| group.fixed.iter()))
-      {
+      for fixed in root.profile.shared.tables().flat_map(SharedProfiles::iter) {
         add_root_profile(&mut root_state, &fixed.dis, fixed.count.to_f64_exact());
       }
     }

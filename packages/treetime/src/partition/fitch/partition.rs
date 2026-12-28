@@ -35,6 +35,7 @@ impl PartitionFitch {
     }
 
     let partition = PartitionMarginalSparse {
+      fold: Default::default(),
       alphabet: self.alphabet,
       length: self.length,
       total_length: self.length,

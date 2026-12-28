@@ -335,6 +335,7 @@ pub(crate) mod tests {
     p2_obs_edges.insert(edge_c, SparseEdgeObs::default());
 
     let p2 = PartitionMarginalSparse {
+      fold: Default::default(),
       alphabet: p2_alphabet,
       length: 200,
       total_length: 200,
@@ -716,6 +717,7 @@ pub(crate) mod tests {
       }
 
       let partition = PartitionMarginalSparse {
+        fold: Default::default(),
         alphabet,
         length,
         total_length: length,
@@ -811,6 +813,7 @@ pub(crate) mod tests {
       }
 
       let partition = PartitionMarginalSparse {
+        fold: Default::default(),
         alphabet,
         length,
         total_length: length,

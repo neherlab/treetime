@@ -6,7 +6,8 @@ mod tests {
   use crate::partition::marginal::sparse::backward::leaf_message;
   use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
   use crate::partition::marginal::sparse::message::{combine_messages, group_specs};
-  use crate::partition::storage::sparse::{PartialGroup, SparseNodeObs, SparseSeqDistribution};
+  use crate::partition::marginal::sparse::partition::FoldTolerance;
+  use crate::partition::storage::sparse::{SharedTable, SharedTables, SparseNodeObs, SparseSeqDistribution};
   use crate::seq::composition::Composition;
   use crate::seq::mutation::Sub;
   use crate::test_utils::{
@@ -35,8 +36,8 @@ mod tests {
     let after = leaf_message(&obs, alphabet)?;
     for message in [before, after] {
       assert_eq!(2, message.variable.len());
-      assert_eq!(1, message.fixed[raw[0]].count);
-      assert_eq!(1, message.fixed[raw[3]].count);
+      assert_eq!(1, message.shared.default[raw[0]].count);
+      assert_eq!(1, message.shared.default[raw[3]].count);
     }
     Ok(())
   }
@@ -63,25 +64,28 @@ mod tests {
     assert_eq!(&[1, 3, 7], outside.variable.keys().copied().collect_vec().as_slice());
     assert_eq!(&[0.9, 0.1], outside.variable.get(3).unwrap().dis);
     assert_eq!(&[0.2, 0.8], outside.variable.get(7).unwrap().dis);
-    assert_eq!(1, outside.groups.len());
-    assert_eq!(&[(4, 5), (6, 7), (9, 10)], &*outside.groups[0].ranges);
+    assert_eq!(1, outside.ranged.tables().len());
+    assert_eq!(&[(4, 5), (6, 7), (9, 10)], &*outside.ranged.tables()[0].ranges);
   }
 
   #[test]
   fn test_group_profiles_share_ranges_but_keep_independent_probabilities() {
     let state = NUC_ALPHABET.unknown();
-    let mut group = PartialGroup {
+    let mut group = SharedTable {
       ranges: [(1, 3), (5, 8)].into(),
-      ..PartialGroup::default()
+      ..SharedTable::default()
     };
-    group.fixed.insert(state, 5, [0.25, 0.75].into_iter().collect());
-    let groups: crate::partition::storage::sparse::PartialGroups = std::iter::once(group).collect();
+    group.profiles.insert(state, 5, [0.25, 0.75].into_iter().collect());
+    let groups = SharedTables::new(Default::default(), [group]);
     let mapped = groups.map_dis(|p| p.iter().rev().copied().collect());
-    assert!(std::sync::Arc::ptr_eq(&groups[0].ranges, &mapped[0].ranges));
-    assert_eq!(None, mapped.group_at(4));
-    assert_eq!(Some(0), mapped.group_at(6));
-    assert_eq!(&[0.25, 0.75], groups[0].fixed[state].dis.as_slice());
-    assert_eq!(&[0.75, 0.25], mapped[0].fixed[state].dis.as_slice());
+    assert!(std::sync::Arc::ptr_eq(
+      &groups.ranged.tables()[0].ranges,
+      &mapped.ranged.tables()[0].ranges
+    ));
+    assert_eq!(None, mapped.ranged.index_at(4));
+    assert_eq!(Some(0), mapped.ranged.index_at(6));
+    assert_eq!(&[0.25, 0.75], groups.ranged.tables()[0].profiles[state].dis.as_slice());
+    assert_eq!(&[0.75, 0.25], mapped.ranged.tables()[0].profiles[state].dis.as_slice());
   }
 
   #[test]
@@ -89,19 +93,19 @@ mod tests {
     let alphabet = &*NUC_ALPHABET;
     let sequence = Seq::try_from_str("AAA")?;
     let mut message = SparseSeqDistribution::default();
-    let mut group = PartialGroup {
+    let mut group = SharedTable {
       ranges: [(0, 3)].into(),
-      ..PartialGroup::default()
+      ..SharedTable::default()
     };
     let default = [0.7, 0.1, 0.1, 0.1];
     let partial = [0.4, 0.2, 0.2, 0.2];
     for state in alphabet.canonical() {
-      message.fixed.insert(state, 0, default.into_iter().collect());
+      message.shared.default.insert(state, 0, default.into_iter().collect());
       group
-        .fixed
+        .profiles
         .insert(state, usize::from(state == sequence[0]), partial.into_iter().collect());
     }
-    message.partial = std::iter::once(group).collect();
+    message.shared = SharedTables::new(message.shared.default.clone(), [group]);
     let mut events = CandidateSiteEvents::with_capacity(1, 2);
     for (pos, profile) in [default, partial].iter().enumerate() {
       events.insert(pos, SiteSlot::State, sequence[pos]);
@@ -116,11 +120,12 @@ mod tests {
       None,
       &sequence,
       group_specs(&messages, &[&[]], None, &[]),
+      FoldTolerance::default(),
     )?;
     assert!(result.variable.contains_key(0));
     assert!(!result.variable.contains_key(1));
-    assert_eq!(2, result.fixed_at(1, sequence[1]).unwrap().count);
-    assert_eq!(0, result.fixed[sequence[0]].count);
+    assert_eq!(2, result.shared_at(1, sequence[1]).unwrap().count);
+    assert_eq!(0, result.shared.default[sequence[0]].count);
     Ok(())
   }
 

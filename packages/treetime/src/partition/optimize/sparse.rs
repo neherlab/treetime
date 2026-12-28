@@ -15,7 +15,9 @@ pub(crate) fn get_coefficients(
   edge_obs: &SparseEdgeObs,
 ) -> Result<PartitionContribution, Report> {
   let mut site_contributions = GroupedSiteContributions::with_capacity(
-    forward.msg_to_child.variable.len() + backward.msg_to_parent.variable.len() + forward.msg_to_child.fixed.len(),
+    forward.msg_to_child.variable.len()
+      + backward.msg_to_parent.variable.len()
+      + forward.msg_to_child.shared.default.len(),
   );
   visit_edge_profiles(backward, forward, edge_obs, |pair| {
     site_contributions.add(

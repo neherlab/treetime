@@ -14,6 +14,7 @@ use crate::partition::storage::sparse::{
 use crate::seq::mutation::{Mutation, MutationTrack, Sub, combine_edge_mutations};
 use crate::{make_error, make_internal_report};
 use eyre::Report;
+use itertools::izip;
 use std::collections::BTreeSet;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
@@ -25,6 +26,35 @@ use treetime_graph::scope::Inheritance;
 use treetime_primitives::Seq;
 use treetime_utils::interval::range_union::range_union;
 
+/// When a site's profile counts as equal to the shared profile of its group and needs no entry of its own.
+#[derive(Clone, Copy, Debug)]
+pub struct FoldTolerance {
+  pub relative: f64,
+  pub absolute: f64,
+}
+
+impl FoldTolerance {
+  #[cfg(test)]
+  pub(crate) const EXACT: Self = Self {
+    relative: 0.0,
+    absolute: 0.0,
+  };
+
+  pub(crate) fn is_close(self, candidate: &[f64], shared: &[f64]) -> bool {
+    izip!(candidate, shared)
+      .all(|(&a, &b)| a == b || ((a - b).abs() <= self.absolute && (a / b).ln().abs() <= self.relative))
+  }
+}
+
+impl Default for FoldTolerance {
+  fn default() -> Self {
+    Self {
+      relative: 1e-3,
+      absolute: 1e-12,
+    }
+  }
+}
+
 #[derive(Clone, Debug)]
 pub struct PartitionMarginalSparse {
   pub alphabet: Alphabet,
@@ -34,6 +64,7 @@ pub struct PartitionMarginalSparse {
   pub obs_nodes: NodeMap<SparseNodeObs>,
   pub obs_edges: EdgeMap<SparseEdgeObs>,
   pub inheritance: Inheritance,
+  pub fold: FoldTolerance,
 }
 
 impl PartitionMarginalSparse {

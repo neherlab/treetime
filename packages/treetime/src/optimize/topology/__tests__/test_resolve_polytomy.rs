@@ -333,6 +333,7 @@ mod tests {
       }
 
       let partition = PartitionMarginalSparse {
+        fold: Default::default(),
         alphabet,
         length,
         total_length: length,

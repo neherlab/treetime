@@ -49,7 +49,7 @@ pub(crate) fn visit_edge_profiles(
     covered += 1;
   }
   let child_state = |pos: usize, state| changes.get(&pos).map_or(state, |&(_, child)| child);
-  visit_fixed_pairs(outside, subtree, child_state, |pair| {
+  visit_shared_pairs(outside, subtree, child_state, |pair| {
     if pair.count > 0 {
       covered += pair.count;
       visit(pair);
@@ -58,73 +58,73 @@ pub(crate) fn visit_edge_profiles(
   Ok(covered)
 }
 
-fn visit_fixed_pairs<'a>(
+fn visit_shared_pairs<'a>(
   outside: &'a SparseSeqDistribution,
   subtree: &'a SparseSeqDistribution,
   child_state: impl Fn(usize, AsciiChar) -> AsciiChar,
   mut visit: impl FnMut(EdgeProfilePair<'a>),
 ) -> Result<(), Report> {
-  let mut taken: Vec<BTreeMap<AsciiChar, usize>> = vec![BTreeMap::new(); subtree.partial.len()];
-  for group in outside.partial.iter() {
+  let mut taken: Vec<BTreeMap<AsciiChar, usize>> = vec![BTreeMap::new(); subtree.shared.ranged.tables().len()];
+  for group in outside.shared.ranged.tables() {
     let &(start, _) = group
       .ranges
       .first()
       .ok_or_else(|| make_internal_report!("An outside group of the edge has no sites"))?;
-    let subtree_group = subtree.group_at(start);
-    let subtree_fixed = subtree.fixed_profiles_at(start);
-    for fixed in group.fixed.iter() {
-      if let Some(child) = subtree_fixed.get(fixed.state) {
-        let listed = listed_by(subtree, outside, &group.ranges, fixed.state, |_, label| label);
-        let count = fixed.count.checked_sub(listed).ok_or_else(|| {
+    let subtree_group = subtree.shared.ranged.index_at(start);
+    let subtree_shared = subtree.shared.at(start);
+    for shared in group.profiles.iter() {
+      if let Some(child) = subtree_shared.get(shared.state) {
+        let listed = listed_by(subtree, outside, &group.ranges, shared.state, |_, label| label);
+        let count = shared.count.checked_sub(listed).ok_or_else(|| {
           make_internal_report!(
             "{listed} listed sites exceed the {} sites of state {} in the outside group from position {start}",
-            fixed.count,
-            fixed.state
+            shared.count,
+            shared.state
           )
         })?;
         if let Some(subtree_group) = subtree_group {
-          *taken[subtree_group].entry(fixed.state).or_default() += count;
+          *taken[subtree_group].entry(shared.state).or_default() += count;
         }
         visit(EdgeProfilePair {
           count,
-          outside: &fixed.dis,
+          outside: &shared.dis,
           subtree: &child.dis,
         });
       }
     }
   }
-  for fixed in outside.fixed.iter() {
-    let Some(child) = subtree.fixed.get(fixed.state) else {
+  for shared in outside.shared.default.iter() {
+    let Some(child) = subtree.shared.default.get(shared.state) else {
       continue;
     };
-    let mut remaining = fixed.count;
-    for (index, group) in subtree.partial.iter().enumerate() {
-      if let Some(child_group) = group.fixed.get(fixed.state) {
-        let listed = listed_by(outside, subtree, &group.ranges, fixed.state, &child_state);
-        let paired = taken[index].get(&fixed.state).copied().unwrap_or(0);
+    let mut remaining = shared.count;
+    for (index, group) in subtree.shared.ranged.tables().iter().enumerate() {
+      if let Some(child_group) = group.profiles.get(shared.state) {
+        let listed = listed_by(outside, subtree, &group.ranges, shared.state, &child_state);
+        let paired = taken[index].get(&shared.state).copied().unwrap_or(0);
         let count = child_group.count.checked_sub(listed + paired).ok_or_else(|| {
           make_internal_report!(
             "{listed} listed and {paired} paired sites exceed the {} sites of state {} in subtree group {index}",
             child_group.count,
-            fixed.state
+            shared.state
           )
         })?;
         remaining = remaining.checked_sub(count).ok_or_else(|| {
           make_internal_report!(
             "{count} sites of state {} in subtree group {index} exceed the {remaining} sites left in the outside default profile",
-            fixed.state
+            shared.state
           )
         })?;
         visit(EdgeProfilePair {
           count,
-          outside: &fixed.dis,
+          outside: &shared.dis,
           subtree: &child_group.dis,
         });
       }
     }
     visit(EdgeProfilePair {
       count: remaining,
-      outside: &fixed.dis,
+      outside: &shared.dis,
       subtree: &child.dis,
     });
   }

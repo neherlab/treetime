@@ -107,7 +107,7 @@ pub(crate) fn expand_sparse_roots(
       root_key,
       DenseNodeState {
         seq: DenseSeqInfo {
-          subtree_no_data: root.0.outside.groups.sorted_ranges().map(|(a, b, _)| (a, b)).collect(),
+          subtree_no_data: root.0.outside.ranged.sorted_ranges().map(|(a, b, _)| (a, b)).collect(),
           ..DenseSeqInfo::default()
         },
         profile: distribution(rows),
@@ -127,7 +127,7 @@ fn posterior_row((node, sequence): (&SparseNodeState, &Seq), pos: usize) -> Resu
 
 fn fixed_row(message: &SparseSeqDistribution, sequence: &Seq, pos: usize) -> Result<Vec<f64>, Report> {
   let state = sequence[pos];
-  match message.fixed_at(pos, state) {
+  match message.shared_at(pos, state) {
     Some(fixed) => Ok(fixed.dis.to_vec()),
     None => make_error!("Site {pos} of state '{state}' has no fixed profile"),
   }

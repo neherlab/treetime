@@ -1,4 +1,5 @@
 mod test_candidate_sites;
+mod test_dense_oracle;
 mod test_globally_missing;
 mod test_group_profiles;
 mod test_missing_data;

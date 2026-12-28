@@ -11,9 +11,9 @@ use crate::partition::marginal::sparse::message::{
 };
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::{NodeSeq, PathStates};
-use crate::partition::marginal::sparse::reconstruct::fixed_map_changes;
+use crate::partition::marginal::sparse::reconstruct::shared_map_changes;
 use crate::partition::storage::sparse::{
-  FixedProfiles, Outside, PartialGroup, PartialGroups, SparseEdgeBackward, SparseEdgeForward, SparseEdgeObs,
+  Outside, SharedProfiles, SharedTable, SharedTables, SparseEdgeBackward, SparseEdgeForward, SparseEdgeObs,
   SparseNodeObs, SparseNodeState, SparseSeqDistribution,
 };
 use crate::partition::storage::var_pos_map::VarPosMap;
@@ -112,7 +112,7 @@ impl SparseForwardPass<'_> {
         Some(self.edge(key, parent_key, edge_key, &mut node, backward, parent)?)
       },
       (None, None) => {
-        node.map_changes = fixed_map_changes(&node, &self.states.node(key), partition)?;
+        node.map_changes = shared_map_changes(&node, &self.states.node(key), partition)?;
         None
       },
       _ => {
@@ -189,7 +189,16 @@ impl SparseForwardPass<'_> {
     let msg_from_parent = propagate_raw(&transition, &msg_to_child);
     let messages = [&msg_from_parent, &backward.msg_to_parent];
     let specs = group_specs(&messages, &[&[], &[]], Some(1), &[]);
-    let profile = combine_messages(&obs.composition, &messages, &sites, alphabet, None, &own, specs)?;
+    let profile = combine_messages(
+      &obs.composition,
+      &messages,
+      &sites,
+      alphabet,
+      None,
+      &own,
+      specs,
+      partition.fold,
+    )?;
     node.profile = profile;
     node.outside = if is_leaf || backward.child_no_data.is_empty() {
       Outside::default()
@@ -198,7 +207,7 @@ impl SparseForwardPass<'_> {
       propagate_outside(&transition, &outside)
     };
 
-    node.map_changes = fixed_map_changes(node, &own, partition)?;
+    node.map_changes = shared_map_changes(node, &own, partition)?;
     let subs_ml = compute_ml_subs_for_nodes(alphabet, &side, parent, parent_obs, node, edge_obs, backward)?;
 
     let messages = SparseEdgeForward {
@@ -254,9 +263,8 @@ fn compute_msg_to_child(
 
   let mut seq_dis = SparseSeqDistribution {
     variable: VarPosMap::with_capacity(sites.len()),
-    fixed: FixedProfiles::default(),
+    shared: SharedTables::default(),
     log_lh: forward_log_lh_remove_child(parent.profile.log_lh, backward.msg_from_child.log_lh),
-    partial: PartialGroups::default(),
   };
   let mut delta_ll = LogLh::ZERO;
   let mut removed = AsciiTable::<usize>::default();
@@ -292,16 +300,16 @@ fn compute_msg_to_child(
       removed[state] += count;
     }
   }
-  let mut partial = Vec::new();
+  let mut ranged = Vec::new();
   let messages = [&parent.profile, child_dis];
   for spec in group_specs(&messages, &[&[], &[]], None, missing_in_child) {
     let start = spec.ranges[0].0;
     let counts = parent_sequence.count_states(alphabet, &spec.ranges, &listed);
-    let posterior = parent.profile.fixed_profiles_at(start);
-    let child_fixed = child_dis.fixed_profiles_at(start);
-    let mut fixed = FixedProfiles::default();
+    let posterior = parent.profile.shared.at(start);
+    let child_shared = child_dis.shared.at(start);
+    let mut profiles = SharedProfiles::default();
     for (state, &count) in alphabet.canonical().zip(&counts) {
-      let (Some(numerator), Some(divisor)) = (posterior.get(state), child_fixed.get(state)) else {
+      let (Some(numerator), Some(divisor)) = (posterior.get(state), child_shared.get(state)) else {
         return Err(make_internal_report!(
           "Position {start} has no shared profile of state {state} in the posterior or in the child message"
         ));
@@ -310,26 +318,26 @@ fn compute_msg_to_child(
       let mut dis = divide_out_site(&numerator.dis, &divisor.dis);
       let normalization = normalize_1d_inplace(aview_mut1(&mut dis), count.to_f64_exact());
       delta_ll = forward_log_lh_add_normalization(delta_ll, normalization);
-      fixed.insert(state, count, dis);
+      profiles.insert(state, count, dis);
     }
-    partial.push(PartialGroup {
+    ranged.push(SharedTable {
       ranges: spec.ranges.into(),
-      fixed,
+      profiles,
     });
   }
-  seq_dis.partial = partial.into_iter().collect();
-  for fixed in parent.profile.fixed.iter() {
-    let state = fixed.state;
-    let mut dis = divide_out_site(&fixed.dis, &child_dis.fixed[state].dis);
+  seq_dis.shared = SharedTables::new(SharedProfiles::default(), ranged);
+  for shared in parent.profile.shared.default.iter() {
+    let state = shared.state;
+    let mut dis = divide_out_site(&shared.dis, &child_dis.shared.default[state].dis);
     let count = parent_obs
       .composition
       .get(state)
-      .ok_or_else(|| make_internal_report!("Fixed state {state} has no count"))?
+      .ok_or_else(|| make_internal_report!("Shared state {state} has no count"))?
       .checked_sub(removed[state])
       .ok_or_else(|| make_internal_report!("Removed sites exceed parent composition for {state}"))?;
     let normalization = normalize_1d_inplace(aview_mut1(&mut dis), count.to_f64_exact());
     delta_ll = forward_log_lh_add_normalization(delta_ll, normalization);
-    seq_dis.fixed.insert(state, count, dis);
+    seq_dis.shared.default.insert(state, count, dis);
   }
   seq_dis.log_lh += delta_ll;
   Ok(seq_dis)
@@ -354,29 +362,35 @@ pub(super) fn outside_at_missing(parent: &SparseNodeState, ranges: &[(usize, usi
     }
   }
   let mut remaining = range_difference(ranges, &points);
-  let mut groups = Vec::new();
-  for group in parent.outside.groups.iter().chain(parent.profile.partial.iter()) {
+  let mut ranged = Vec::new();
+  for table in parent
+    .outside
+    .ranged
+    .tables()
+    .iter()
+    .chain(parent.profile.shared.ranged.tables())
+  {
     if remaining.is_empty() {
       break;
     }
-    let held = range_intersection(&[remaining.clone(), group.ranges.to_vec()]);
+    let held = range_intersection(&[remaining.clone(), table.ranges.to_vec()]);
     if !held.is_empty() {
       remaining = range_difference(&remaining, &held);
-      groups.push(PartialGroup {
+      ranged.push(SharedTable {
         ranges: held.into(),
-        fixed: group.fixed.clone(),
+        profiles: table.profiles.clone(),
       });
     }
   }
   if !remaining.is_empty() {
-    groups.push(PartialGroup {
+    ranged.push(SharedTable {
       ranges: remaining.into(),
-      fixed: parent.profile.fixed.clone(),
+      profiles: parent.profile.shared.default.clone(),
     });
   }
   Outside {
     variable,
-    groups: groups.into_iter().collect(),
+    ranged: ranged.into_iter().collect(),
   }
 }
 

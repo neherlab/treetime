@@ -32,7 +32,7 @@ pub(super) mod tests {
       pretty_assert_ulps_eq!(aview1(var_pos.dis).sum(), 1.0, max_ulps = max_ulps);
     }
 
-    for fixed_dis in profile.fixed.iter().map(|fixed| &fixed.dis) {
+    for fixed_dis in profile.shared.default.iter().map(|fixed| &fixed.dis) {
       pretty_assert_array_finite!(aview1(fixed_dis));
       pretty_assert_array_nonneg!(aview1(fixed_dis), epsilon = 1e-15);
       pretty_assert_ulps_eq!(aview1(fixed_dis).sum(), 1.0, max_ulps = max_ulps);

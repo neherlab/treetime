@@ -63,7 +63,7 @@ mod tests {
       }
     }
 
-    for (char_key, fixed_dis) in profile.fixed.iter().map(|fixed| (fixed.state, &fixed.dis)) {
+    for (char_key, fixed_dis) in profile.shared.default.iter().map(|fixed| (fixed.state, &fixed.dis)) {
       let sum: f64 = aview1(fixed_dis).sum();
       pretty_assert_ulps_eq!(sum, 1.0, max_ulps = max_ulps);
       assert!(

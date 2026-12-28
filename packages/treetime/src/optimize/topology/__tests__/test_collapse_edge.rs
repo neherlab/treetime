@@ -45,6 +45,7 @@ mod tests {
 
   fn make_sparse_reconstruction(length: usize) -> Result<PartitionMarginalSparse, Report> {
     let partition = PartitionMarginalSparse {
+      fold: Default::default(),
       alphabet: Alphabet::new(AlphabetName::Nuc)?,
       length,
       total_length: length,

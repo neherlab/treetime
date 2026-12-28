@@ -10,7 +10,7 @@ use itertools::Itertools;
 use ndarray::{Array1, aview1};
 use smallvec::SmallVec;
 use std::collections::{BTreeMap, BTreeSet};
-use std::ops::{Deref, Index};
+use std::ops::Index;
 use std::sync::Arc;
 use treetime_primitives::{AsciiChar, AsciiTable, LogLh, Seq, StateSet};
 use treetime_utils::interval::range::range_position;
@@ -53,16 +53,16 @@ impl SparseNodeState {
   pub(crate) fn posteriors<'a>(&'a self, sequence: &'a Seq) -> impl Iterator<Item = (usize, VarPos<'a>)> + 'a {
     let grouped = self
       .outside
-      .groups
+      .ranged
       .sorted_ranges()
-      .flat_map(move |(start, end, group)| {
+      .flat_map(move |(start, end, table)| {
         (start..end).filter_map(move |pos| {
-          let fixed = group.fixed.get(sequence[pos])?;
+          let shared = table.profiles.get(sequence[pos])?;
           Some((
             pos,
             VarPos {
-              state: fixed.state,
-              dis: &fixed.dis,
+              state: shared.state,
+              dis: &shared.dis,
             },
           ))
         })
@@ -80,9 +80,9 @@ impl SparseNodeState {
 
   pub(crate) fn posterior_at(&self, pos: usize, state: AsciiChar) -> Option<VarPos<'_>> {
     self.own_posterior_at(pos, state).or_else(|| {
-      self.profile.fixed_at(pos, state).map(|fixed| VarPos {
-        state: fixed.state,
-        dis: &fixed.dis,
+      self.profile.shared_at(pos, state).map(|shared| VarPos {
+        state: shared.state,
+        dis: &shared.dis,
       })
     })
   }
@@ -110,7 +110,7 @@ impl MarginalNodeState for SparseNodeState {
 #[derive(Clone, Debug, Default)]
 pub struct Outside {
   pub(crate) variable: VarPosMap,
-  pub(crate) groups: PartialGroups,
+  pub(crate) ranged: RangedTables,
 }
 
 impl Outside {
@@ -119,15 +119,15 @@ impl Outside {
       return Self::default();
     }
     let dis: SiteProfile = pi.iter().copied().collect();
-    let mut fixed = FixedProfiles::default();
+    let mut profiles = SharedProfiles::default();
     for state in alphabet.canonical().chain([alphabet.unknown(), alphabet.gap()]) {
-      fixed.insert(state, 0, dis.clone());
+      profiles.insert(state, 0, dis.clone());
     }
     Self {
       variable: VarPosMap::default(),
-      groups: std::iter::once(PartialGroup {
+      ranged: std::iter::once(SharedTable {
         ranges: ranges.into(),
-        fixed,
+        profiles,
       })
       .collect(),
     }
@@ -135,10 +135,9 @@ impl Outside {
 
   pub(crate) fn at(&self, pos: usize, state: AsciiChar) -> Option<VarPos<'_>> {
     self.variable.get(pos).or_else(|| {
-      let group = self.groups.group_at(pos)?;
-      self.groups[group].fixed.get(state).map(|fixed| VarPos {
-        state: fixed.state,
-        dis: &fixed.dis,
+      self.ranged.at(pos)?.get(state).map(|shared| VarPos {
+        state: shared.state,
+        dis: &shared.dis,
       })
     })
   }
@@ -201,26 +200,14 @@ pub struct SparseEdgeForward {
 pub struct SparseSeqDistribution {
   pub(crate) variable: VarPosMap,
 
-  pub(crate) fixed: FixedProfiles,
+  pub(crate) shared: SharedTables,
 
   pub(crate) log_lh: LogLh,
-
-  pub(crate) partial: PartialGroups,
 }
 
 impl SparseSeqDistribution {
-  pub(crate) fn group_at(&self, pos: usize) -> Option<usize> {
-    self.partial.group_at(pos)
-  }
-
-  pub(crate) fn fixed_profiles_at(&self, pos: usize) -> &FixedProfiles {
-    self
-      .group_at(pos)
-      .map_or(&self.fixed, |index| &self.partial[index].fixed)
-  }
-
-  pub(crate) fn fixed_at(&self, pos: usize, state: AsciiChar) -> Option<&FixedProfile> {
-    self.fixed_profiles_at(pos).get(state)
+  pub(crate) fn shared_at(&self, pos: usize, state: AsciiChar) -> Option<&SharedProfile> {
+    self.shared.at(pos).get(state)
   }
 
   pub(crate) fn profile_at(&self, pos: usize, state: AsciiChar) -> Option<&[f64]> {
@@ -228,99 +215,135 @@ impl SparseSeqDistribution {
       .variable
       .get(pos)
       .map(|site| site.dis)
-      .or_else(|| self.fixed_at(pos, state).map(|fixed| fixed.dis.as_slice()))
+      .or_else(|| self.shared_at(pos, state).map(|shared| shared.dis.as_slice()))
   }
 }
 
+/// Profiles of the sites that have no profile of their own, by the reference state of the site: one table per group of
+/// ranges, and a default table for all other sites.
 #[derive(Clone, Debug, Default)]
-pub struct PartialGroups {
-  groups: Vec<PartialGroup>,
-  index: Option<GroupIndex>,
+pub struct SharedTables {
+  pub(crate) default: SharedProfiles,
+  pub(crate) ranged: RangedTables,
 }
 
-impl PartialGroups {
-  pub(crate) fn map_dis(&self, transform: impl Fn(&SiteProfile) -> SiteProfile) -> Self {
+impl SharedTables {
+  pub(crate) fn new(default: SharedProfiles, ranged: impl IntoIterator<Item = SharedTable>) -> Self {
     Self {
-      groups: self
-        .iter()
-        .map(|group| PartialGroup {
-          ranges: Arc::clone(&group.ranges),
-          fixed: group.fixed.map_dis(&transform),
-        })
-        .collect(),
-      index: self.index.clone(),
+      default,
+      ranged: ranged.into_iter().collect(),
     }
   }
 
-  pub(crate) fn fixed_mut(&mut self, group: usize, state: AsciiChar) -> Option<&mut FixedProfile> {
-    self.groups[group]
-      .fixed
-      .entries
-      .iter_mut()
-      .find(|profile| profile.state == state)
+  /// All tables, the default first.
+  pub(crate) fn tables(&self) -> impl Iterator<Item = &SharedProfiles> {
+    std::iter::once(&self.default).chain(self.ranged.tables().iter().map(|table| &table.profiles))
   }
 
-  pub(crate) fn sorted_ranges(&self) -> impl Iterator<Item = (usize, usize, &PartialGroup)> {
+  /// The table that covers a site.
+  pub(crate) fn at(&self, pos: usize) -> &SharedProfiles {
+    self.ranged.at(pos).unwrap_or(&self.default)
+  }
+
+  pub(crate) fn map_dis(&self, transform: impl Fn(&SiteProfile) -> SiteProfile) -> Self {
+    Self {
+      default: self.default.map_dis(&transform),
+      ranged: self.ranged.map_dis(&transform),
+    }
+  }
+}
+
+/// Shared tables that each cover their own ranges of sites, without a table for the sites outside these ranges.
+#[derive(Clone, Debug, Default)]
+pub struct RangedTables {
+  tables: Vec<SharedTable>,
+  index: Option<RangeIndex>,
+}
+
+impl RangedTables {
+  pub(crate) fn tables(&self) -> &[SharedTable] {
+    &self.tables
+  }
+
+  pub(crate) fn index_at(&self, pos: usize) -> Option<usize> {
+    let index = self.index.as_deref()?;
+    range_position(index, pos, |&(start, end, _)| (start, end)).map(|i| index[i].2)
+  }
+
+  pub(crate) fn at(&self, pos: usize) -> Option<&SharedProfiles> {
+    self.index_at(pos).map(|table| &self.tables[table].profiles)
+  }
+
+  pub(crate) fn sorted_ranges(&self) -> impl Iterator<Item = (usize, usize, &SharedTable)> {
     self
       .index
       .as_deref()
       .unwrap_or_default()
       .iter()
-      .map(|&(start, end, group)| (start, end, &self.groups[group]))
+      .map(|&(start, end, table)| (start, end, &self.tables[table]))
   }
 
-  pub(crate) fn group_at(&self, pos: usize) -> Option<usize> {
-    let index = self.index.as_deref()?;
-    range_position(index, pos, |&(start, end, _)| (start, end)).map(|i| index[i].2)
+  pub(crate) fn profile_mut(&mut self, table: usize, state: AsciiChar) -> Option<&mut SharedProfile> {
+    self.tables[table]
+      .profiles
+      .entries
+      .iter_mut()
+      .find(|profile| profile.state == state)
+  }
+
+  pub(crate) fn map_dis(&self, transform: impl Fn(&SiteProfile) -> SiteProfile) -> Self {
+    Self {
+      tables: self
+        .tables
+        .iter()
+        .map(|table| SharedTable {
+          ranges: Arc::clone(&table.ranges),
+          profiles: table.profiles.map_dis(&transform),
+        })
+        .collect(),
+      index: self.index.clone(),
+    }
   }
 }
 
-impl Deref for PartialGroups {
-  type Target = [PartialGroup];
-
-  fn deref(&self) -> &[PartialGroup] {
-    &self.groups
-  }
-}
-
-impl FromIterator<PartialGroup> for PartialGroups {
-  fn from_iter<I: IntoIterator<Item = PartialGroup>>(groups: I) -> Self {
-    let groups = groups.into_iter().collect_vec();
-    let mut index = groups
+impl FromIterator<SharedTable> for RangedTables {
+  fn from_iter<I: IntoIterator<Item = SharedTable>>(tables: I) -> Self {
+    let tables = tables.into_iter().collect_vec();
+    let mut index = tables
       .iter()
       .enumerate()
-      .flat_map(|(i, g)| g.ranges.iter().map(move |&(a, b)| (a, b, i)))
+      .flat_map(|(i, table)| table.ranges.iter().map(move |&(a, b)| (a, b, i)))
       .collect_vec();
     index.sort_unstable();
     debug_assert!(index.is_sorted_by(|a, b| a.1 <= b.0));
     Self {
-      groups,
+      tables,
       index: (!index.is_empty()).then(|| index.into()),
     }
   }
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct PartialGroup {
+pub struct SharedTable {
   pub(crate) ranges: Arc<[(usize, usize)]>,
-  pub(crate) fixed: FixedProfiles,
+  pub(crate) profiles: SharedProfiles,
 }
 
-type GroupIndex = Arc<[(usize, usize, usize)]>;
+type RangeIndex = Arc<[(usize, usize, usize)]>;
 
 #[derive(Clone, Debug, Default)]
-pub struct FixedProfiles {
-  entries: SmallVec<[FixedProfile; INLINE_STATES]>,
+pub struct SharedProfiles {
+  entries: SmallVec<[SharedProfile; INLINE_STATES]>,
 }
 
-impl FixedProfiles {
-  pub(crate) fn get(&self, state: AsciiChar) -> Option<&FixedProfile> {
+impl SharedProfiles {
+  pub(crate) fn get(&self, state: AsciiChar) -> Option<&SharedProfile> {
     let index = self.entries.partition_point(|entry| entry.state < state);
     self.entries.get(index).filter(|entry| entry.state == state)
   }
 
   pub(crate) fn insert(&mut self, state: AsciiChar, count: usize, dis: SiteProfile) {
-    let entry = FixedProfile { state, count, dis };
+    let entry = SharedProfile { state, count, dis };
     if self.entries.last().is_none_or(|last| last.state < state) {
       self.entries.push(entry);
       return;
@@ -331,7 +354,7 @@ impl FixedProfiles {
     }
   }
 
-  pub(crate) fn iter(&self) -> impl Iterator<Item = &FixedProfile> {
+  pub(crate) fn iter(&self) -> impl Iterator<Item = &SharedProfile> {
     self.entries.iter()
   }
 
@@ -344,7 +367,7 @@ impl FixedProfiles {
       entries: self
         .entries
         .iter()
-        .map(|entry| FixedProfile {
+        .map(|entry| SharedProfile {
           state: entry.state,
           count: entry.count,
           dis: transform(&entry.dis),
@@ -354,26 +377,26 @@ impl FixedProfiles {
   }
 }
 
-impl Index<AsciiChar> for FixedProfiles {
-  type Output = FixedProfile;
+impl Index<AsciiChar> for SharedProfiles {
+  type Output = SharedProfile;
 
   #[expect(
     clippy::expect_used,
-    reason = "a state without a fixed profile is a programming error, as an absent key is for a map index"
+    reason = "a state without a shared profile is a programming error, as an absent key is for a map index"
   )]
-  fn index(&self, state: AsciiChar) -> &FixedProfile {
-    self.get(state).expect("state has no fixed profile")
+  fn index(&self, state: AsciiChar) -> &SharedProfile {
+    self.get(state).expect("state has no shared profile")
   }
 }
 
 #[derive(Clone, Debug)]
-pub struct FixedProfile {
+pub struct SharedProfile {
   pub(crate) state: AsciiChar,
   pub(crate) count: usize,
   pub(crate) dis: SiteProfile,
 }
 
-impl FixedProfile {
+impl SharedProfile {
   pub(crate) fn mode(&self, alphabet: &Alphabet) -> AsciiChar {
     most_likely_state(&aview1(&self.dis)).map_or(self.state, |index| alphabet.char(index))
   }

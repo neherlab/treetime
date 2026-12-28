@@ -239,7 +239,13 @@ mod tests {
         pretty_assert_ulps_eq!(sum, 1.0, epsilon = 1e-6);
       }
 
-      for (char_key, fixed_dis) in node_data.profile.fixed.iter().map(|fixed| (fixed.state, &fixed.dis)) {
+      for (char_key, fixed_dis) in node_data
+        .profile
+        .shared
+        .default
+        .iter()
+        .map(|fixed| (fixed.state, &fixed.dis))
+      {
         let sum: f64 = aview1(fixed_dis).sum();
         assert!(
           sum.is_finite(),

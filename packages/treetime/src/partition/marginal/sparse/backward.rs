@@ -8,7 +8,7 @@ use crate::partition::marginal::sparse::message::{combine_messages, group_specs,
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::PathStates;
 use crate::partition::storage::sparse::{
-  FixedProfiles, Outside, PartialGroups, SparseEdgeBackward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
+  Outside, SharedProfiles, SharedTables, SparseEdgeBackward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
   SparseSeqDistribution,
 };
 use crate::partition::storage::var_pos_map::VarPosMap;
@@ -220,6 +220,7 @@ impl SparseBackwardPass<'_> {
         .then_some(self.gtr.pi()),
       &sequence,
       specs,
+      partition.fold,
     )
   }
 
@@ -241,6 +242,7 @@ impl SparseBackwardPass<'_> {
       Some(self.gtr.pi()),
       &self.states.node(key),
       iter::empty(),
+      self.partition.fold,
     )
   }
 }
@@ -290,7 +292,7 @@ pub(super) fn leaf_message(obs: &SparseNodeObs, alphabet: &Alphabet) -> Result<S
     let state = chosen.unwrap_or_else(|| profile.get_one());
     variable.insert_with(*pos, state, dis.len(), |row| aview_mut1(row).assign(&dis));
   }
-  let mut fixed = FixedProfiles::default();
+  let mut shared = SharedProfiles::default();
   for state in alphabet.determined() {
     let count = obs
       .composition
@@ -298,12 +300,11 @@ pub(super) fn leaf_message(obs: &SparseNodeObs, alphabet: &Alphabet) -> Result<S
       .unwrap_or(0)
       .checked_sub(listed[state])
       .ok_or_else(|| make_internal_report!("Listed leaf sites exceed composition for {state}"))?;
-    fixed.insert(state, count, alphabet.get_profile(state)?.iter().copied().collect());
+    shared.insert(state, count, alphabet.get_profile(state)?.iter().copied().collect());
   }
   Ok(SparseSeqDistribution {
     variable,
-    fixed,
+    shared: SharedTables::new(shared, []),
     log_lh: LogLh::ZERO,
-    partial: PartialGroups::default(),
   })
 }

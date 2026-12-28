@@ -105,7 +105,8 @@ mod tests {
             aview1(
               sparse_state
                 .profile
-                .fixed
+                .shared
+                .default
                 .get(fixed_state)
                 .ok_or_else(|| {
                   make_report!("Node {name} has no fixed profile of state {fixed_state} at position {pos}")

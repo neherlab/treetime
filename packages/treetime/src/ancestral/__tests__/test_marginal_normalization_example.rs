@@ -61,7 +61,7 @@ mod tests {
         pretty_assert_array_nonneg!(aview1(var_pos.dis), epsilon = 1e-14);
         pretty_assert_abs_diff_eq!(1.0, aview1(var_pos.dis).sum(), epsilon = 1e-8);
       }
-      for fixed_dis in profile.fixed.iter().map(|fixed| &fixed.dis) {
+      for fixed_dis in profile.shared.default.iter().map(|fixed| &fixed.dis) {
         pretty_assert_array_finite!(aview1(fixed_dis));
         pretty_assert_array_nonneg!(aview1(fixed_dis), epsilon = 1e-14);
         pretty_assert_abs_diff_eq!(1.0, aview1(fixed_dis).sum(), epsilon = 1e-8);
@@ -79,7 +79,7 @@ mod tests {
         pretty_assert_array_nonneg!(aview1(var_pos.dis), epsilon = 1e-14);
         pretty_assert_abs_diff_eq!(1.0, aview1(var_pos.dis).sum(), epsilon = 1e-8);
       }
-      for fixed_dis in profile.fixed.iter().map(|fixed| &fixed.dis) {
+      for fixed_dis in profile.shared.default.iter().map(|fixed| &fixed.dis) {
         pretty_assert_array_finite!(aview1(fixed_dis));
         pretty_assert_array_nonneg!(aview1(fixed_dis), epsilon = 1e-14);
         pretty_assert_abs_diff_eq!(1.0, aview1(fixed_dis).sum(), epsilon = 1e-8);

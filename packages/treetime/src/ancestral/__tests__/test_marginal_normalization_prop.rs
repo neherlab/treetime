@@ -41,7 +41,7 @@ mod tests {
       }
     }
 
-    for (char_key, fixed_dis) in profile.fixed.iter().map(|fixed| (fixed.state, &fixed.dis)) {
+    for (char_key, fixed_dis) in profile.shared.default.iter().map(|fixed| (fixed.state, &fixed.dis)) {
       prop_assert_array_finite!(aview1(fixed_dis));
       prop_assert_array_nonneg!(aview1(fixed_dis), epsilon = 1e-14);
       let sum: f64 = aview1(fixed_dis).sum();
