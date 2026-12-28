@@ -40,6 +40,7 @@ export function useConfigLoader() {
       { keepInputs = false, files, isCurrent }: ConfigLoadOptions = {},
     ): Promise<ConfigLoadResult> => {
       const { draft, files: draftFiles } = useDraftStore.getState();
+
       const request: CheckConfigRequest = {
         command: fallbackCommand,
         text,
@@ -66,6 +67,7 @@ export function useConfigLoader() {
       const config = normalizeConfig(commandSettings(command).settings, result.config);
       const inputs = files?.inputs ?? (keepInputs ? draftInputFiles(draftFiles) : []);
       const loadedSources = inputSources(command, config, inputs, files?.origin ?? "file", files?.data);
+
       const sources: Record<string, DraftSource> = Object.fromEntries(
         Object.entries(loadedSources).map(([key, source]) => [
           key,

@@ -66,6 +66,7 @@ export function inputAssignments(
   files: readonly InputFile[],
 ): InputAssignment[] {
   const byName = new Map(files.map((file) => [file.name, file]));
+
   const assignments = commandSettings(command).settings.flatMap((spec) => {
     const value = config[spec.key];
     const paths = settingPaths(value);
@@ -78,7 +79,12 @@ export function inputAssignments(
   const named = new Set(assignments.flatMap(({ paths }) => paths));
   const unnamed = files.filter((file) => !named.has(file.name));
 
-  return assignments.map((assignment) => ({ ...assignment, files: [...assignment.files, ...unnamed] }));
+  return assignments.map(({ key, value, paths, files: named }) => ({
+    key,
+    value,
+    paths,
+    files: [...named, ...unnamed],
+  }));
 }
 
 export interface InputAssignment {

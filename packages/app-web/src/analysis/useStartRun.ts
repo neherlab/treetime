@@ -24,13 +24,14 @@ export function useStartRun(command: WebCommand) {
       try {
         const inputs = draftInputFiles(useDraftStore.getState().files);
         const factsRequest = inputFactsRequest(command, config);
+
         const facts =
           factsRequest === null
             ? undefined
-            : await queryClient.fetchQuery(inputFactsOptions(workers.query, factsRequest, inputs));
-        const check = await queryClient.fetchQuery(
-          configCheckOptions(workers.query, checkRequest(command, config, facts)),
-        );
+            : await queryClient.query(inputFactsOptions(workers.query, factsRequest, inputs));
+
+        const check = await queryClient.query(configCheckOptions(workers.query, checkRequest(command, config, facts)));
+
         const blocked = blockedReason(check);
 
         if (blocked !== undefined) {
@@ -44,6 +45,7 @@ export function useStartRun(command: WebCommand) {
         }
 
         const { start, appendEvent, succeed, fail } = useRunStore.getState();
+
         const id = start(
           {
             command: check.command,

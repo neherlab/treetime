@@ -75,6 +75,7 @@ writeInputs(query, dataset);
 
 parsed(zVersionInfo, query.versionInfo());
 
+// oxlint-disable-next-line anti-slop/no-runtime-typeof -- the check is that the glue exports the file system functions that the workers call
 assert.deepEqual([typeof query.FS.mount, typeof query.WORKERFS.mount], ["function", "function"]);
 
 await checkTimetreeRun();
@@ -152,6 +153,7 @@ async function checkFailedRun(): Promise<void> {
 
   const failure = await run("clock", checked).then(
     () => undefined,
+    // oxlint-disable-next-line anti-slop/no-unknown-parameters -- a rejected run carries any value; the test parses it with the error schema
     (error: unknown) => zErrorResponse.parse(error),
   );
 
@@ -312,6 +314,7 @@ async function moduleFactory(build: "st" | "mt"): Promise<ModuleFactory> {
   return moduleSchema.parse(await import(join(PACKAGE, build, "app_wasm.js"))).default;
 }
 
+// oxlint-disable-next-line anti-slop/no-unknown-parameters -- the Emscripten factory takes options of any shape
 type ModuleFactory = (options?: unknown) => Promise<MainModule>;
 
 type WasmModule = MainModule;

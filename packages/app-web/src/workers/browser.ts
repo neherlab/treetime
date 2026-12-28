@@ -13,6 +13,7 @@ import { ZIP_WORKER_NAME } from "./zip/protocol";
 
 export function browserWorkers(jobs: number): Workers {
   const single = once(async () => compileWasm(wasmUrl));
+
   const { threadedWasmUrl: threaded, warning } = chooseRunThreads(
     jobs,
     globalThis,

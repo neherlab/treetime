@@ -42,6 +42,7 @@ export class QueryWorker {
 
   #open(): QueryLink {
     const worker = this.#startWorker();
+
     const lost = (message: string): void => {
       this.#lose(link, message);
     };
@@ -63,6 +64,7 @@ export class QueryWorker {
     const started = this.#module().then(async (module) => rpc.start(module));
     const link: QueryLink = { worker, rpc, started };
 
+    // oxlint-disable-next-line anti-slop/no-unknown-parameters -- a failed start rejects with any value; its message is read from it
     started.catch((error: unknown) => {
       lost(errorMessage(error));
     });

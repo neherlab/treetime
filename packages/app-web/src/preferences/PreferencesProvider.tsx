@@ -40,6 +40,7 @@ export function PreferencesProvider({
   const reported = useRef(false);
 
   useEffect(() => {
+    // oxlint-disable-next-line react-you-might-not-need-an-effect/no-event-handler -- the toaster subscribes when it mounts, so the restore message waits for the first render
     if (!reported.current && dropped.length > 0) {
       reported.current = true;
       toast.add(droppedFilesMessage(dropped));

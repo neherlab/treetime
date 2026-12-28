@@ -78,10 +78,6 @@ export function listedRuns(runs: Readonly<Record<string, Run>>): Run[] {
   return Object.values(runs).toSorted((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
-export function activeRunCount(runs: Readonly<Record<string, Run>>): number {
-  return Object.values(runs).filter((run) => run.status === "running").length;
-}
-
 export function duplicateOf(runs: Readonly<Record<string, Run>>, key: string): Run | undefined {
   return listedRuns(runs).find((run) => run.duplicateKey === key && run.status === "succeeded");
 }

@@ -28,8 +28,6 @@ export const preferencesSchema = z.strictObject({
   show_web_build_memory_warning: z.boolean().optional(),
 });
 
-export type DraftFile = z.infer<typeof draftFileSchema>;
-
 export type DraftSource = z.infer<typeof draftSourceSchema>;
 
 export type DraftOrigin = DraftSource["origin"];

@@ -37,7 +37,7 @@ export function useAnnotationDrop(
   );
 
   const add = useCallback(
-    async (files: File[]) => {
+    (files: File[]) => {
       const [file] = files;
 
       if (file === undefined) {
@@ -67,7 +67,7 @@ export function useAnnotationDrop(
     [itemKey, toasts, upload],
   );
 
-  const onDropAccepted = useCallback((files: File[]) => void add(files), [add]);
+  const onDropAccepted = useCallback((files: File[]) => add(files), [add]);
 
   const dialog = useDropzone({ multiple: false, noClick: true, noKeyboard: true, ...accept, onDropAccepted });
 

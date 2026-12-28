@@ -16,6 +16,7 @@ export function useGlobalShortcuts() {
   const runFilter = useShellStore((state) => state.runFilter);
   const commandFilter = useShellStore((state) => state.commandFilter);
   const setPaletteOpen = useShellStore((state) => state.setPaletteOpen);
+
   const runs = useMemo(
     () => listedRuns(storedRuns(stored), runFilter, commandFilter),
     [commandFilter, stored, runFilter],

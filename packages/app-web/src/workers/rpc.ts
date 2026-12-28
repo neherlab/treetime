@@ -83,6 +83,7 @@ export type ModuleErrorResponse = z.infer<typeof zErrorResponse>;
 export type Rpc<Remote extends object, Local extends object> = BirpcReturn<Remote, Local>;
 
 export interface RpcPort {
+  // oxlint-disable-next-line anti-slop/no-unknown-parameters -- a port posts any structured-clone value; the receiving side parses each frame
   postMessage(message: unknown): void;
   addEventListener(type: "message", listener: (event: MessageEvent) => void): void;
   removeEventListener(type: "message", listener: (event: MessageEvent) => void): void;
@@ -103,10 +104,11 @@ export interface RpcOptions<Remote extends object, Local extends object> {
 
 export type ArgumentSchemas<Local extends object> = { readonly [Name in keyof Local]: z.ZodType };
 
+// oxlint-disable-next-line anti-slop/no-unknown-parameters -- birpc hands each frame to its listener untyped
 type RpcListener = (data: unknown) => void;
 
-// oxlint-disable-next-line anti-slop/no-unknown-parameters -- a frame of the other side arrives untyped; it is parsed with the frame schema
 function checkedFrame(
+  // oxlint-disable-next-line anti-slop/no-unknown-parameters -- a frame of the other side arrives untyped; it is parsed with the frame schema
   data: unknown,
   methods: ReadonlyMap<string, z.ZodType>,
   onProtocolError: (message: string) => void,

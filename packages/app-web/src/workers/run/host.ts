@@ -251,7 +251,7 @@ class Attempt {
 
     this.state = "stopped";
     clearTimeout(this.#timer);
-    this.#rpc?.$rejectPendingCalls();
+    void Promise.all(this.#rpc?.$rejectPendingCalls() ?? []);
     this.#rpc?.$close();
     this.#worker?.terminate();
   }

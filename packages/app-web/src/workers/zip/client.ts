@@ -5,6 +5,7 @@ import { type ZipFunctions, type ZipPageFunctions } from "./protocol";
 export async function zipInWorker(startWorker: () => WorkerPort, entries: readonly ArchiveEntry[]): Promise<Blob> {
   const worker = startWorker();
   const failed = Promise.withResolvers<never>();
+
   const rpc = connectRpc<ZipFunctions, ZipPageFunctions>(
     worker,
     {},

@@ -18,6 +18,7 @@ export function withMounted<T>(module: ModuleFiles, mounts: readonly Mount[], ca
 
 export function mountAll(module: ModuleFiles, mounts: readonly Mount[]): () => void {
   const mounted: string[] = [];
+
   const unmount = (): void => {
     mounted.toReversed().forEach((folder) => {
       module.FS.unmount(folder);
@@ -102,5 +103,5 @@ interface FileStream {
 }
 
 interface FileSystemType {
-  mount(mount: never): unknown;
+  mount(mount: never): void;
 }

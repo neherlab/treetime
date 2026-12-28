@@ -92,6 +92,7 @@ function NumberCell({ value, format }: { value: number | undefined; format: (val
 
 function CancelButton({ id }: { id: string }) {
   const stop = useRunStore((state) => state.stop);
+
   const onCancel = useCallback(() => {
     stop(id);
   }, [id, stop]);

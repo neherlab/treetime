@@ -102,10 +102,13 @@ export default projectConfig({
     },
     {
       files: [
-        "packages/app-web/src/backend/protocol.ts",
-        "packages/app-web/src/job/protocol.ts",
+        "packages/app-web/src/preferences/schema.ts",
         "packages/app-web/src/runs/RootToTipPlot.tsx",
         "packages/app-web/src/settings/inputs.ts",
+        "packages/app-web/src/workers/rpc.ts",
+        "packages/app-web/src/workers/query/protocol.ts",
+        "packages/app-web/src/workers/run/protocol.ts",
+        "packages/app-web/src/workers/zip/protocol.ts",
       ],
       dir: "app-web",
       web: true,
@@ -127,7 +130,12 @@ export default projectConfig({
 
   overrides: [
     {
-      files: ["packages/app-web/src/runs/ShiftPlot.tsx", "packages/app-web/src/preferences/storage.ts"],
+      files: [
+        "packages/app-web/src/runs/ShiftPlot.tsx",
+        "packages/app-web/src/preferences/storage.ts",
+        "packages/app-web/src/workers/rpc.ts",
+        "packages/app-web/src/workers/run/worker.ts",
+      ],
       rules: {
         "custom/no-contract-parse": "off",
       },

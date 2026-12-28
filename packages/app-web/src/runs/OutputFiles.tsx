@@ -3,7 +3,7 @@ import { Alert, AlertDescription } from "@neherlab/design/ui/alert";
 import { Button } from "@neherlab/design/ui/button";
 import { Spinner } from "@neherlab/design/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@neherlab/design/ui/table";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Download from "~icons/lucide/download";
 import FileArchive from "~icons/lucide/file-archive";
 
@@ -62,27 +62,40 @@ export function OutputFiles({ run, citation }: { run: Run; citation: Citation })
 function ArchiveButton({ run }: { run: Run }) {
   const { zip } = useWorkers();
   const [archive, setArchive] = useState<ArchiveState>(IDLE);
+  const url = useRef<string | undefined>(undefined);
   const name = downloadName(run.title, ".zip");
 
   useEffect(
     () => () => {
-      if (archive.status === "ready") {
-        URL.revokeObjectURL(archive.url);
+      if (url.current !== undefined) {
+        URL.revokeObjectURL(url.current);
       }
     },
-    [archive],
+    [],
   );
 
   const build = useCallback(async () => {
     setArchive({ status: "building" });
-    setArchive(await prepareArchive(async () => zip(run.outputs.map(({ path, blob }) => ({ name: path, blob }))), URL));
+
+    const prepared = await prepareArchive(
+      async () => zip(run.outputs.map(({ path, blob }) => ({ name: path, blob }))),
+      URL,
+    );
+
+    url.current = prepared.status === "ready" ? prepared.url : undefined;
+    setArchive(prepared);
   }, [run.outputs, zip]);
 
   const onBuild = useCallback(() => void build(), [build]);
 
   if (archive.status === "ready") {
     return (
-      <Button variant="outline" size="sm" nativeButton={false} render={<a href={archive.url} download={name} />}>
+      <Button
+        variant="outline"
+        size="sm"
+        nativeButton={false}
+        render={<a href={archive.url} download={name} aria-label={`Download ${name}`} />}
+      >
         <Download aria-hidden />
         Download {name} ({formatBytes(archive.size)})
       </Button>

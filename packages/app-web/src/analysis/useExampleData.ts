@@ -42,6 +42,7 @@ export function useExampleConfigLoader() {
     async (config: AppConfig): Promise<ConfigLoadResult> => {
       const { command } = useDraftStore.getState().draft;
       const isCurrent = claimInputs([...new Set([...inputSettingKeys(command), ...inputSettingKeys(config.command)])]);
+
       const inputs = await Promise.all(
         config.files.map(async ({ path, name }) => inputFile(name, await fetchExampleFile(exampleDataBase(), path))),
       );

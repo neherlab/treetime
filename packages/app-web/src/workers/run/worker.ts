@@ -46,6 +46,7 @@ class RunServer {
     try {
       await this.#host.guard(async (module) => {
         const unmount = mountAll(module, [inputMount(inputs)]);
+
         const outcome = await module.runCommand({ command, config, jobs: this.#jobs }, (event) => {
           void this.#page.event(event);
         });

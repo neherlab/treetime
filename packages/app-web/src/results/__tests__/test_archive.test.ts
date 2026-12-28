@@ -3,6 +3,7 @@ import { type ObjectUrls, prepareArchive, zipOutputs } from "../archive";
 describe("output archive", () => {
   test("a ZIP whose entry cannot be read is never offered as a download", async () => {
     const urls = new RecordedUrls();
+
     const entries = [
       { name: "tree.nwk", blob: new Blob(["(a,b);"]) },
       { name: "auspice.json", blob: new UnreadableBlob(["{}"]) },
@@ -15,6 +16,7 @@ describe("output archive", () => {
 
   test("a ZIP of readable entries is offered once it is complete", async () => {
     const urls = new RecordedUrls();
+
     const entries = [
       { name: "tree.nwk", blob: new Blob(["(a,b);"]) },
       { name: "auspice.json", blob: new Blob(["{}"]) },

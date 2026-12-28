@@ -11,16 +11,9 @@ import type {
   SparseConfig,
 } from "@neherlab/app-contracts";
 import { commandSettings } from "@neherlab/app-ui/settings/catalog";
-import { isJsonObject } from "@neherlab/app-ui/settings/json";
 import * as z from "zod";
 
 import { ANNOTATION_SLOT, annotationPaths, itemPaths } from "./alignmentItems";
-
-export interface InputAssignment {
-  key: string;
-  value: JsonValue;
-  label: string;
-}
 
 const zPath = z.string().min(1);
 
@@ -40,6 +33,7 @@ export function inputSettingKeys(command: WebCommand): string[] {
 export function inputFactsRequest(command: WebCommand, config: SparseConfig): CheckInputsRequest | null {
   const { inputs, settings } = commandSettings(command);
   const given = inputs.some((slot) => slotPaths(config, slot.kind).length > 0);
+
   const read = new Set([
     ...settings.flatMap((spec) => (spec.role === "input" ? [spec.key] : [])),
     ...INPUT_READING_SETTINGS,
@@ -70,30 +64,6 @@ export function slotPaths(config: SparseConfig, slot: string): string[] {
   return slot === ANNOTATION_SLOT ? annotationPaths(config) : settingPaths(config[slot]);
 }
 
-export function pointedListValue(files: readonly PointedPath[]): JsonValue[] {
-  const places = files.map((file) => ({ file, place: listPlace(file.pointer) }));
-
-  if (places.every(({ place }) => place.field === undefined)) {
-    return files.map((file) => file.path);
-  }
-
-  const items = new Map<number, JsonValue>();
-
-  for (const { file, place } of places) {
-    const item = items.get(place.index);
-
-    if (place.field === undefined) {
-      items.set(place.index, file.path);
-    } else {
-      const fields = isJsonObject(item) ? item : {};
-
-      items.set(place.index, { ...fields, [place.field]: file.path });
-    }
-  }
-
-  return [...items.entries()].toSorted(([a], [b]) => a - b).map(([, item]) => item);
-}
-
 export function slotNeed(slot: InputSlot, buildTree: JsonValue | undefined): SlotNeed {
   if (buildTree !== true || slot.build_tree_role === undefined) {
     return slot.need;
@@ -104,28 +74,12 @@ export function slotNeed(slot: InputSlot, buildTree: JsonValue | undefined): Slo
 
 export type SlotNeed = InputNeed | "built";
 
-export interface PointedPath {
-  pointer: string;
-  path: string;
-}
-
 export function baseName(path: string): string {
   return path.slice(lastSeparator(path) + 1);
 }
 
 function lastSeparator(path: string): number {
   return Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
-}
-
-function listPlace(pointer: string): ListPlace {
-  const [, , index = "", field] = pointer.split("/");
-
-  return { index: Number(index), field: field?.replaceAll("~1", "/").replaceAll("~0", "~") };
-}
-
-interface ListPlace {
-  index: number;
-  field: string | undefined;
 }
 
 function stringOrNull(value: JsonValue | undefined): string | null {

@@ -79,12 +79,14 @@ describe("example data", () => {
 
   test("a dataset keeps its annotation for the partition modes of its alignment", () => {
     const source: DraftSource = { label: "annotation.gff3", origin: "dataset", files: [] };
+
     const alignment = {
       key: "alignment",
       value: ["/ex/aln.fasta.xz"],
       source: { ...source, label: "aln.fasta.xz" },
       files: [],
     };
+
     const annotation = { key: "annotation", value: ["/ex/annotation.gff3"], source, files: [] };
 
     expect(datasetDraft([alignment, annotation])).toStrictEqual({

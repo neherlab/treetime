@@ -99,6 +99,7 @@ function Comparison({ left, right }: { left: Run; right: Run }) {
 function TreeComparison({ left, right }: { left: Run; right: Run }) {
   const leftView = useRunView(left);
   const rightView = useRunView(right);
+
   const views = [
     { run: left, query: leftView },
     { run: right, query: rightView },

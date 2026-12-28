@@ -16,6 +16,7 @@ export function SelectionPanel({ run, tree, link }: { run: Run; tree: ResultTree
   const node = link.focus ?? root;
   const navigate = useNavigate();
   const runs = useRunStore((state) => state.runs);
+
   const others = useMemo(
     () =>
       listedRuns(runs).filter(
