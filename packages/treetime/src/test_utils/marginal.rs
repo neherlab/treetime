@@ -11,7 +11,7 @@ use crate::partition::marginal::dense::partition::PartitionMarginalDense;
 use crate::partition::marginal::reconstruction::{
   DenseReconstruction, MarginalReconstruction, ReconstructionRef, SparseReconstruction,
 };
-use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
+use crate::partition::marginal::sparse::partition::{FoldTolerance, PartitionMarginalSparse};
 use crate::partition::set::{PartitionSet, build_partition_set};
 use crate::partition::split::{SequenceInput, SplitInput};
 use crate::partition::storage::sparse::SparseNodeState;
@@ -60,6 +60,17 @@ pub(crate) fn run_sparse_marginal(
   aln: &[AlignmentRecord],
   model: GTR,
 ) -> Result<(f64, SparseReconstruction), Report> {
+  run_sparse_marginal_with_fold(graph, branch_lengths, names, aln, model, FoldTolerance::default())
+}
+
+pub(crate) fn run_sparse_marginal_with_fold(
+  graph: &Graph,
+  branch_lengths: &EdgeMap<Option<f64>>,
+  names: &NodeNames,
+  aln: &[AlignmentRecord],
+  model: GTR,
+  fold: FoldTolerance,
+) -> Result<(f64, SparseReconstruction), Report> {
   let alphabet = Alphabet::new(AlphabetName::Nuc)?;
   let fitch = create_fitch_partition(
     graph,
@@ -67,7 +78,8 @@ pub(crate) fn run_sparse_marginal(
     leaf_seq_inputs(graph, names, aln.to_vec()),
     &NoopCancel,
   )?;
-  let (partition, node_states) = fitch.into_marginal_sparse(graph)?;
+  let (mut partition, node_states) = fitch.into_marginal_sparse(graph)?;
+  partition.fold = fold;
   let (reconstruction, log_lh) = SparseReconstruction::seeded(partition, model, node_states).marginal_update(
     graph,
     &branch_lengths_or_zero(branch_lengths),

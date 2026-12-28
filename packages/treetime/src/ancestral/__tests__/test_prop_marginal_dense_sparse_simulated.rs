@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+  use crate::partition::marginal::sparse::partition::FoldTolerance;
   use crate::test_utils::arb_simulated_case;
   use helpers::compare_dense_sparse;
   use proptest::prelude::{ProptestConfig, prop_assert, proptest};
@@ -14,8 +15,11 @@ mod tests {
 
     #[test]
     fn test_prop_marginal_dense_sparse_simulated_agree_on_states(spec in arb_simulated_case()) {
-      let comparison = compare_dense_sparse(&spec.simulate().expect("a case of the strategy simulates"))
-        .expect("dense and sparse reconstructions run");
+      let comparison = compare_dense_sparse(
+        &spec.simulate().expect("a case of the strategy simulates"),
+        FoldTolerance::default(),
+      )
+      .expect("dense and sparse reconstructions run");
 
       prop_assert!(
         comparison.differing_states.is_empty(),
@@ -30,8 +34,11 @@ mod tests {
 
     #[test]
     fn test_prop_marginal_dense_sparse_simulated_agree_on_likelihood(spec in arb_simulated_case()) {
-      let comparison = compare_dense_sparse(&spec.simulate().expect("a case of the strategy simulates"))
-        .expect("dense and sparse reconstructions run");
+      let comparison = compare_dense_sparse(
+        &spec.simulate().expect("a case of the strategy simulates"),
+        FoldTolerance::EXACT,
+      )
+      .expect("dense and sparse reconstructions run");
 
       prop_assert!(
         approx::Relative::default()
@@ -44,11 +51,31 @@ mod tests {
         comparison.differing_near_ties,
       );
     }
+
+    /// With the default folding, the log-likelihood is approximate, within a budget set independently of the fold
+    /// tolerance.
+    #[test]
+    fn test_prop_marginal_dense_sparse_simulated_agree_on_likelihood_with_default_folding(spec in arb_simulated_case()) {
+      let comparison = compare_dense_sparse(
+        &spec.simulate().expect("a case of the strategy simulates"),
+        FoldTolerance::default(),
+      )
+      .expect("dense and sparse reconstructions run");
+
+      prop_assert!(
+        (comparison.log_lh_dense - comparison.log_lh_sparse).abs() <= helpers::LOG_LH_BUDGET,
+        "log-likelihoods differ by more than {}: dense {}, sparse {}",
+        helpers::LOG_LH_BUDGET,
+        comparison.log_lh_dense,
+        comparison.log_lh_sparse,
+      );
+    }
   }
 
   mod helpers {
     use crate::partition::marginal::posterior_states::most_likely_state;
-    use crate::test_utils::{SimulatedCase, gtr_from_model, run_dense_marginal, run_sparse_marginal};
+    use crate::partition::marginal::sparse::partition::FoldTolerance;
+    use crate::test_utils::{SimulatedCase, gtr_from_model, run_dense_marginal, run_sparse_marginal_with_fold};
     use eyre::Report;
     use itertools::Itertools;
     use ndarray::{ArrayView1, aview1};
@@ -62,7 +89,11 @@ mod tests {
 
     pub(super) const MIN_POSTERIOR_GAP: f64 = 1e-3;
 
-    pub(super) fn compare_dense_sparse(case: &SimulatedCase) -> Result<Comparison, Report> {
+    /// The largest difference in log-likelihood that the default folding may cause: far below any difference that
+    /// decides between trees or parameters.
+    pub(super) const LOG_LH_BUDGET: f64 = 1e-6;
+
+    pub(super) fn compare_dense_sparse(case: &SimulatedCase, fold: FoldTolerance) -> Result<Comparison, Report> {
       let graph = &case.tree.graph;
       let names = &case.tree.names;
       let lengths: EdgeMap<Option<f64>> = exact(&case.tree.edge_durations(), &case.model)?
@@ -75,7 +106,7 @@ mod tests {
       let states = case.model.pi().len();
       let gtr = gtr_from_model(&case.model, 1.0)?;
       let (log_lh_dense, dense) = run_dense_marginal(graph, &lengths, names, &records, gtr.clone())?;
-      let (log_lh_sparse, sparse) = run_sparse_marginal(graph, &lengths, names, &records, gtr)?;
+      let (log_lh_sparse, sparse) = run_sparse_marginal_with_fold(graph, &lengths, names, &records, gtr, fold)?;
 
       let mut comparison = Comparison {
         log_lh_dense,

@@ -54,7 +54,7 @@ impl Default for FoldTolerance {
   fn default() -> Self {
     Self {
       relative: 1e-3,
-      absolute: 1e-12,
+      absolute: 1e-9,
     }
   }
 }
