@@ -13,7 +13,6 @@ mod tests {
   use rstest::rstest;
   use serde_json::{Value, json};
   use std::fs;
-  use tempfile::tempdir;
   use treetime_utils::io::json::to_json_value;
   use treetime_utils::vec_of_owned;
 
