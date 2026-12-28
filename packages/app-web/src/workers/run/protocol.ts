@@ -1,13 +1,11 @@
 import {
   type CommandOutcome,
   type JobEvent,
-  type OutputFile,
   type SparseConfig,
   type WebCommand,
   zCommandOutcome,
   zErrorResponse,
   zJobEvent,
-  zOutputFile,
   zSparseConfig,
   zWebCommand,
 } from "@neherlab/app-contracts";
@@ -29,7 +27,7 @@ export const RUN_ARGUMENTS: ArgumentSchemas<RunFunctions> = {
 
 export const RUN_PAGE_ARGUMENTS: ArgumentSchemas<RunPageFunctions> = {
   event: z.tuple([zJobEvent]),
-  output: z.tuple([zOutputFile.extend({ blob: z.instanceof(Blob) })]),
+  output: z.tuple([z.strictObject({ path: z.string(), blob: z.instanceof(Blob) })]),
   done: z.tuple([zCommandOutcome]),
   failed: z.tuple([zErrorResponse]),
   crashed: z.tuple([z.string()]),
@@ -44,7 +42,7 @@ export interface RunFunctions {
 
 export interface RunPageFunctions {
   event(event: JobEvent): void;
-  output(file: OutputMessage): void;
+  output(file: DeliveredFile): void;
   done(outcome: CommandOutcome): void;
   failed(error: ModuleErrorResponse): void;
   crashed(message: string): void;
@@ -56,4 +54,7 @@ export interface RunJob {
   inputs: NamedBlob[];
 }
 
-export type OutputMessage = OutputFile & { blob: Blob };
+export interface DeliveredFile {
+  path: string;
+  blob: Blob;
+}

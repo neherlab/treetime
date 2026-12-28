@@ -53,7 +53,7 @@ class RunServer {
 
         unmount();
         outcome.output_files.forEach((file) => {
-          void this.#page.output({ ...file, blob: takeOutput(module, file.path) });
+          void this.#page.output({ path: file.path, blob: takeOutput(module, file.path) });
         });
         void this.#page.done(outcome);
       });

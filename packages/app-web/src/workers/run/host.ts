@@ -1,10 +1,11 @@
-import { errorMessage, type JobEvent } from "@neherlab/app-contracts";
+import { type CommandOutcome, errorMessage, type JobEvent } from "@neherlab/app-contracts";
 
 import type { OutputBlob, RunFailure, RunHandle } from "../../store/runs";
 import { connectRpc, type WorkerPort, type ModuleErrorResponse, type Rpc } from "../rpc";
+import { deliveredOutputs } from "./delivery";
 import {
+  type DeliveredFile,
   type ModuleVariant,
-  type OutputMessage,
   RUN_PAGE_ARGUMENTS,
   type RunFunctions,
   type RunJob,
@@ -35,15 +36,49 @@ export class RunHost {
   launch(job: RunJob, report: RunReport): RunHandle {
     const run = new LaunchedRun(job, report);
 
-    this.#attempt(run);
+    this.#attempt(run, this.#modules.threaded === undefined || this.#threadedFailed ? "single" : "threaded");
 
     return { stop: () => run.stop() };
   }
 
-  #attempt(run: LaunchedRun): void {
-    const variant: ModuleVariant = this.#modules.threaded === undefined || this.#threadedFailed ? "single" : "threaded";
-    const attempt = run.begin(variant);
+  #attempt(run: LaunchedRun, variant: ModuleVariant): void {
+    void this.#load(run, run.begin(variant));
+  }
 
+  async #load(run: LaunchedRun, attempt: Attempt): Promise<void> {
+    let module: WebAssembly.Module;
+
+    try {
+      module = await ((attempt.variant === "threaded" ? this.#modules.threaded : undefined) ?? this.#modules.single)();
+    } catch (error) {
+      if (!run.isStarting(attempt)) {
+        return;
+      }
+
+      attempt.stop();
+
+      if (attempt.variant === "threaded") {
+        console.warn(
+          `[TreeTime] the threaded module could not be loaded; this run uses one thread: ${errorMessage(error)}`,
+        );
+        this.#attempt(run, "single");
+      } else {
+        run.fail(attempt, {
+          code: "internal",
+          message: `the WebAssembly module could not be loaded: ${errorMessage(error)}`,
+          causes: [],
+        });
+      }
+
+      return;
+    }
+
+    if (run.isStarting(attempt)) {
+      this.#launchWorker(run, attempt, module);
+    }
+  }
+
+  #launchWorker(run: LaunchedRun, attempt: Attempt, module: WebAssembly.Module): void {
     let worker: WorkerPort;
 
     try {
@@ -71,8 +106,8 @@ export class RunHost {
         output: (file) => {
           run.output(attempt, file);
         },
-        done: () => {
-          run.succeed(attempt);
+        done: (outcome) => {
+          run.succeed(attempt, outcome);
         },
         failed: (error) => {
           run.fail(attempt, error);
@@ -92,38 +127,43 @@ export class RunHost {
       event.preventDefault();
       lost(event.message === "" ? "the run worker stopped with an error" : event.message);
     });
-    worker.addEventListener("messageerror", () => {
-      lost("the run worker sent a message that the page cannot read");
-    });
 
     const timer = setTimeout(() => {
       this.#startFailed(run, attempt, `the run worker did not start within ${String(this.#startTimeoutMs / 1000)} s`);
     }, this.#startTimeoutMs);
 
     attempt.connect(worker, rpc, timer);
-    void this.#start(run, attempt, rpc, variant);
+    void this.#start(run, attempt, rpc, module);
   }
 
   async #start(
     run: LaunchedRun,
     attempt: Attempt,
     rpc: Rpc<RunFunctions, RunPageFunctions>,
-    variant: ModuleVariant,
+    module: WebAssembly.Module,
   ): Promise<void> {
     try {
-      const load = variant === "threaded" ? this.#modules.threaded : this.#modules.single;
-      const module = await (load ?? this.#modules.single)();
-
-      await rpc.start(module, variant, this.#jobs);
+      await rpc.start(module, attempt.variant, this.#jobs);
     } catch (error) {
       this.#startFailed(run, attempt, errorMessage(error));
 
       return;
     }
 
-    if (run.isStarting(attempt)) {
-      attempt.running();
-      void rpc.run(run.job);
+    if (!run.isStarting(attempt)) {
+      return;
+    }
+
+    attempt.running();
+
+    try {
+      await rpc.run(run.job);
+    } catch (error) {
+      run.fail(attempt, {
+        code: "internal",
+        message: `the run could not be sent to the run worker: ${errorMessage(error)}`,
+        causes: [],
+      });
     }
   }
 
@@ -137,7 +177,7 @@ export class RunHost {
     if (attempt.variant === "threaded") {
       this.#threadedFailed = true;
       console.warn(`[TreeTime] the threaded run worker could not start; runs use one thread: ${message}`);
-      this.#attempt(run);
+      this.#attempt(run, "single");
     } else {
       run.fail(attempt, { code: "internal", message: `the run worker could not start: ${message}`, causes: [] });
     }
@@ -182,15 +222,23 @@ class LaunchedRun {
     }
   }
 
-  output(attempt: Attempt, { blob, ...file }: OutputMessage): void {
+  output(attempt: Attempt, file: DeliveredFile): void {
     if (this.#current(attempt)) {
-      attempt.outputs.push({ ...file, blob });
+      attempt.delivered.push(file);
     }
   }
 
-  succeed(attempt: Attempt): void {
-    if (this.#end(attempt)) {
-      this.#report.succeed(attempt.outputs);
+  succeed(attempt: Attempt, outcome: CommandOutcome): void {
+    if (!this.#current(attempt)) {
+      return;
+    }
+
+    const delivery = deliveredOutputs(outcome.output_files, attempt.delivered);
+
+    if ("problem" in delivery) {
+      this.fail(attempt, { code: "internal", message: delivery.problem, causes: [] });
+    } else if (this.#end(attempt)) {
+      this.#report.succeed(delivery.outputs);
     }
   }
 
@@ -223,7 +271,7 @@ class LaunchedRun {
 
 class Attempt {
   readonly variant: ModuleVariant;
-  readonly outputs: OutputBlob[] = [];
+  readonly delivered: DeliveredFile[] = [];
   state: "starting" | "running" | "stopped" = "starting";
   #worker: WorkerPort | undefined;
   #rpc: Rpc<RunFunctions, RunPageFunctions> | undefined;
