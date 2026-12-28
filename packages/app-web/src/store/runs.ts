@@ -11,6 +11,8 @@ import { hashKey } from "@tanstack/react-query";
 import { DateTime } from "luxon";
 import { create } from "zustand";
 
+import type { DraftSource } from "../preferences/schema";
+
 export type RunStatus = "running" | "succeeded" | "failed" | "cancelled";
 
 export function newRun(start: RunStart, id: string, now: DateTime): Run {
@@ -140,12 +142,13 @@ export interface Run {
   status: RunStatus;
   events: readonly RunEvent[];
   inputs: readonly InputFile[];
+  sources: Readonly<Record<string, DraftSource>>;
   outputs: readonly OutputBlob[];
   failure: RunFailure | undefined;
   handle: RunHandle | undefined;
 }
 
-export type RunStart = Pick<Run, "command" | "config" | "code" | "changedSettings" | "inputs">;
+export type RunStart = Pick<Run, "command" | "config" | "code" | "changedSettings" | "inputs" | "sources">;
 
 export type RunEvent = JobEvent & { seq: number; time: string };
 

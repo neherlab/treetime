@@ -35,6 +35,7 @@ function started(): Run {
       code: { command_line: [], command_line_text: "", yaml: [], yaml_text: "", config_file: "", config_command: "" },
       changedSettings: [],
       inputs: [],
+      sources: {},
     },
     "run",
     AT,

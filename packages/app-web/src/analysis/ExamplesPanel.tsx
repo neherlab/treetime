@@ -195,9 +195,9 @@ function EarlierRow({ run, inputs, close }: { run: Run; inputs: readonly InputAs
   const actions = useInputActions();
 
   const use = useCallback(() => {
-    actions.assignAll(inputs);
+    actions.assignAll(inputs, run.sources);
     close();
-  }, [actions, close, inputs]);
+  }, [actions, close, inputs, run.sources]);
 
   return (
     <TableRow>

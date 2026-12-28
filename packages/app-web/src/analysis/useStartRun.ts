@@ -22,7 +22,8 @@ export function useStartRun(command: WebCommand) {
   return useCallback(
     async (config: SparseConfig) => {
       try {
-        const inputs = draftInputFiles(useDraftStore.getState().files);
+        const { files, draft } = useDraftStore.getState();
+        const inputs = draftInputFiles(files);
         const factsRequest = inputFactsRequest(command, config);
 
         const facts =
@@ -53,6 +54,7 @@ export function useStartRun(command: WebCommand) {
             code: check.code,
             changedSettings: changedSpecs(commandSettings(command).settings, config).map((spec) => spec.key),
             inputs,
+            sources: draft.sources,
           },
           (runId) =>
             workers.runs.launch(

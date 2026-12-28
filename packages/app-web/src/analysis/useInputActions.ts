@@ -14,7 +14,7 @@ import { claimInputs } from "./inputClaims";
 
 interface InputActions {
   assign: (key: string, value: JsonValue, source: DraftSource, files: readonly InputFile[]) => void;
-  assignAll: (assignments: readonly InputAssignment[]) => void;
+  assignAll: (assignments: readonly InputAssignment[], sources: Readonly<Record<string, DraftSource>>) => void;
   clear: (key: string, emptyValue: JsonValue | undefined) => void;
   addFiles: (key: string, files: readonly File[], list: boolean) => Promise<void>;
   addPendingFiles: (key: string, pending: Promise<readonly File[]>, list: boolean) => Promise<void>;
@@ -33,9 +33,9 @@ export function useInputActions(): InputActions {
   );
 
   const assignAll = useCallback(
-    (assignments: readonly InputAssignment[]) => {
+    (assignments: readonly InputAssignment[], sources: Readonly<Record<string, DraftSource>>) => {
       for (const { key, value, files } of assignments) {
-        assign(key, value, fileSource(files, "file"), files);
+        assign(key, value, sources[key] ?? fileSource(files, "file"), files);
       }
     },
     [assign],

@@ -1,7 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback } from "react";
 
-import { inputSources } from "../analysis/draftFiles";
 import { rerunConfig } from "../settings/rerun";
 import { useDraftStore } from "../store/draft";
 import type { Run } from "../store/runs";
@@ -18,7 +17,7 @@ export function useRerun(run: Run): () => void {
         ...draft,
         command: run.command,
         config,
-        sources: inputSources(run.command, config, run.inputs, "file"),
+        sources: run.sources,
       },
       run.inputs,
       { title: run.title, command: run.command },
