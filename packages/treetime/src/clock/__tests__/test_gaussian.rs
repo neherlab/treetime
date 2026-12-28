@@ -136,6 +136,27 @@ mod tests {
   }
 
   #[test]
+  fn test_gaussian_rate_preserves_a_short_interval_between_calendar_dates() -> Result<(), Report> {
+    let parsed = nwk_read(b"(A:0,B:0.001953125)root;".as_slice())?;
+    let dates = parsed
+      .graph
+      .get_leaves()
+      .map(|tip| {
+        let date = if &parsed.names[tip.key()] == "A" {
+          2020.0
+        } else {
+          2020.0 + 1.0 / 65536.0
+        };
+        (tip.key(), Some(date))
+      })
+      .collect();
+    let tree = GaussianTree::new(&parsed.graph, &parsed.branch_lengths, 1024, &dates, &NodeMap::new())?;
+
+    pretty_assert_ulps_eq!(128.0, tree.rate()?, max_ulps = 10);
+    Ok(())
+  }
+
+  #[test]
   fn test_gaussian_rate_maximizes_the_profile_likelihood() -> Result<(), Report> {
     let tree = Tree3::new();
     let parsed = nwk_read(TREE_3.as_bytes())?;

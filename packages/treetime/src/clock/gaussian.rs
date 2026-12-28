@@ -200,8 +200,11 @@ fn backward(
 fn combine(messages: &[Message]) -> Option<(Message, [f64; 2])> {
   let total = messages.iter().fold(Natural::default(), |acc, m| acc.plus(m.natural()));
   let combined = total.message()?;
-  let a = messages.iter().map(|m| m.s * m.s / m.w).sum::<f64>() - combined.s * combined.s / combined.w;
-  let b = messages.iter().map(|m| m.s * m.r / m.w).sum::<f64>() - combined.s * combined.r / combined.w;
+  let a = messages.iter().map(|m| (m.s - combined.s).powi(2) / m.w).sum::<f64>();
+  let b = messages
+    .iter()
+    .map(|m| (m.s - combined.s) * (m.r - combined.r) / m.w)
+    .sum::<f64>();
   Some((combined, [a, b]))
 }
 
