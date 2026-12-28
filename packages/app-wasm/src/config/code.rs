@@ -4,7 +4,7 @@ use app_commands::command::AppCommand;
 use app_commands::config::directive::schema_directive;
 use app_commands::config::settings::has_path;
 use app_commands::yaml::yaml_text;
-use clap::{Arg, Command};
+use clap::{Arg, ArgAction, Command};
 use deser::Serialize;
 use deser::adapters::As;
 use deser_serde::Serde;
@@ -124,7 +124,7 @@ pub fn setting_tokens(arg: &Arg, flag: &str, value: &Value) -> Option<Vec<String
   match value {
     Value::Null => None,
     Value::Array(items) => list_tokens(arg, flag, items),
-    _ => Some(vec![flag.to_owned(), cli_value(value)]),
+    _ => occurrence_tokens(arg, flag, vec![cli_value(value)]),
   }
 }
 
@@ -211,23 +211,35 @@ fn list_tokens(arg: &Arg, flag: &str, items: &[Value]) -> Option<Vec<String>> {
   }
   let values = items.iter().map(cli_value).collect_vec();
   if let Some(delimiter) = arg.get_value_delimiter() {
-    return Some(vec![flag.to_owned(), values.join(&delimiter.to_string())]);
+    return occurrence_tokens(arg, flag, vec![values.join(&delimiter.to_string())]);
   }
   let (min, max) = arg
     .get_num_args()
     .map_or((1, 1), |range| (range.min_values(), range.max_values()));
   if max == usize::MAX || (min..=max).contains(&values.len()) {
-    return Some([vec![flag.to_owned()], values].concat());
+    return occurrence_tokens(arg, flag, values);
   }
   if max == 0 || values.len() % max != 0 {
     return None;
   }
-  Some(
-    values
-      .chunks(max)
-      .flat_map(|chunk| [vec![flag.to_owned()], chunk.to_vec()].concat())
-      .collect(),
-  )
+  values
+    .chunks(max)
+    .map(|chunk| occurrence_tokens(arg, flag, chunk.to_vec()))
+    .collect::<Option<Vec<_>>>()
+    .map(|occurrences| occurrences.concat())
+}
+
+fn occurrence_tokens(arg: &Arg, flag: &str, values: Vec<String>) -> Option<Vec<String>> {
+  if !values.iter().any(|value| value.starts_with('-')) {
+    return Some([vec![flag.to_owned()], values].concat());
+  }
+  let single_values_accumulate =
+    matches!(arg.get_action(), ArgAction::Append) && arg.get_num_args().is_none_or(|range| range.min_values() <= 1);
+  match values.as_slice() {
+    [value] => Some(vec![format!("{flag}={value}")]),
+    _ if single_values_accumulate => Some(values.iter().map(|value| format!("{flag}={value}")).collect()),
+    _ => None,
+  }
 }
 
 fn cli_value(value: &Value) -> String {

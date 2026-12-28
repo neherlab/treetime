@@ -21,7 +21,13 @@ pub fn load_config_document<T>(source: &ConfigSource, text: &str, base: Option<&
 where
   T: Serialize + Default + JsonSchema,
 {
-  let mut file_value = parse_config_document(source, text)?;
+  config_document_over_defaults::<T>(parse_config_document(source, text)?, base)
+}
+
+pub fn config_document_over_defaults<T>(mut file_value: Value, base: Option<&Path>) -> Result<Value, Report>
+where
+  T: Serialize + Default + JsonSchema,
+{
   if let Value::Object(map) = &mut file_value {
     map.remove(SCHEMA_KEY);
   }

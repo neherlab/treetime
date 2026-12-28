@@ -1,5 +1,5 @@
 use crate::check_inputs::InputFacts;
-use crate::command::prepare_text;
+use crate::command::prepare_document;
 use crate::config::catalog::{SettingRole, SettingSpec, command_settings};
 use crate::config::choices::{ActiveChoice, active_choices};
 use crate::config::code::{ConfigCode, config_code};
@@ -15,7 +15,6 @@ use app_commands::config::settings::has_path;
 use app_commands::config::source::{ConfigProblem, ConfigSource, InvalidConfig, parse_config_document};
 use app_commands::input_kind::InputKind;
 use app_commands::json_value::SparseConfig;
-use app_commands::yaml::yaml_text;
 use deser::{Deserialize, Serialize};
 use eyre::Report;
 use schemars::JsonSchema;
@@ -41,14 +40,15 @@ pub fn check_config(request: &CheckConfigRequest) -> CheckConfigResponse {
     Err(report) => return invalid(command, &report, None, &[], facts),
   };
   let prepared = parse_config_document(&source, &request.text).and_then(|document| {
-    let (text, document) = with_inputs(command, &settings, &request.text, document, &request.inputs)?;
-    Ok((text, command.config_over_defaults(&document)?))
+    let document = with_inputs(command, &settings, document, &request.inputs)?;
+    let config = command.config_over_defaults(&document)?;
+    Ok((document, config))
   });
-  let (text, config) = match prepared {
+  let (document, config) = match prepared {
     Ok(prepared) => prepared,
     Err(report) => return invalid(command, &report, None, &settings, facts),
   };
-  let resolved = prepare_text(command, SOURCE_NAME, &text)
+  let resolved = prepare_document(command, &source, document)
     .and_then(|prepared| Ok((config_code(command, &prepared.config)?, prepared.config)));
   match resolved {
     Ok((code, config)) => {
@@ -232,35 +232,25 @@ pub enum CheckConfigResponse {
 fn with_inputs(
   command: WebCommand,
   settings: &[SettingSpec],
-  text: &str,
   mut document: Value,
   inputs: &Map<String, Value>,
-) -> Result<(String, Value), Report> {
+) -> Result<Value, Report> {
   let Value::Object(document_settings) = &mut document else {
-    return Ok((text.to_owned(), document));
+    return Ok(document);
   };
   let schema = AppCommand::from(command).config_schema();
-  let mut added = String::new();
   for spec in settings {
-    if spec.role != SettingRole::Input || document_settings.contains_key(&spec.key) {
+    if !matches!(spec.role, SettingRole::Input | SettingRole::InputTemplate)
+      || document_settings.contains_key(&spec.key)
+    {
       continue;
     }
     let Some(value) = inputs.get(&spec.key) else {
       continue;
     };
     if has_path(schema.as_value(), &spec.key, value)? {
-      added.push_str(&yaml_text(&spec.key, value)?);
-      added.push('\n');
       document_settings.insert(spec.key.clone(), value.clone());
     }
   }
-  if added.is_empty() {
-    return Ok((text.to_owned(), document));
-  }
-  let separator = if text.is_empty() || text.ends_with('\n') {
-    ""
-  } else {
-    "\n"
-  };
-  Ok((format!("{text}{separator}{added}"), document))
+  Ok(document)
 }

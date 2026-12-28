@@ -12,10 +12,12 @@ use app_commands::commands::shared::output_args::RawOutputSettings;
 use app_commands::commands::timetree::args::TreetimeTimetreeArgsRaw;
 use app_commands::config::cli_rules::cli_rule_diagnostics;
 use app_commands::config::input_paths::input_paths;
-use app_commands::config::load::{check_command_config, invalid_setting_report, load_config_document, read_settings};
+use app_commands::config::load::{
+  check_command_config, config_document_over_defaults, invalid_setting_report, read_settings,
+};
 use app_commands::config::properties::PathRole;
 use app_commands::config::schema::command_schema;
-use app_commands::config::source::{ConfigSource, RawDiagnostic, render_and_bail};
+use app_commands::config::source::{ConfigSource, RawDiagnostic, parse_config_document, render_and_bail};
 use app_output::command_outputs::CommandKind;
 use app_output::output_conditions::OutputSettings;
 use app_output::output_format::FileFormat;
@@ -50,13 +52,22 @@ pub fn config_from_settings(command: WebCommand, settings: &Value) -> Result<Com
 
 pub fn prepare_text(command: WebCommand, source_name: &str, text: &str) -> Result<PreparedCommand, Report> {
   let source = ConfigSource::new(source_name, text);
+  let document = parse_config_document(&source, text)?;
+  prepare_document(command, &source, document)
+}
+
+pub fn prepare_document(
+  command: WebCommand,
+  source: &ConfigSource,
+  document: Value,
+) -> Result<PreparedCommand, Report> {
   match command {
-    WebCommand::Timetree => prepare::<TreetimeTimetreeArgsRaw>(command, &source, text),
-    WebCommand::Optimize => prepare::<TreetimeOptimizeArgsRaw>(command, &source, text),
-    WebCommand::Prune => prepare::<TreetimePruneArgsRaw>(command, &source, text),
-    WebCommand::Ancestral => prepare::<TreetimeAncestralArgsRaw>(command, &source, text),
-    WebCommand::Clock => prepare::<TreetimeClockArgsRaw>(command, &source, text),
-    WebCommand::Build => prepare::<TreetimeBuildArgsRaw>(command, &source, text),
+    WebCommand::Timetree => prepare::<TreetimeTimetreeArgsRaw>(command, source, document),
+    WebCommand::Optimize => prepare::<TreetimeOptimizeArgsRaw>(command, source, document),
+    WebCommand::Prune => prepare::<TreetimePruneArgsRaw>(command, source, document),
+    WebCommand::Ancestral => prepare::<TreetimeAncestralArgsRaw>(command, source, document),
+    WebCommand::Clock => prepare::<TreetimeClockArgsRaw>(command, source, document),
+    WebCommand::Build => prepare::<TreetimeBuildArgsRaw>(command, source, document),
   }
 }
 
@@ -130,9 +141,13 @@ pub struct OutputAlignment {
   pub path: PathBuf,
 }
 
-fn prepare<R: WebConfig>(command: WebCommand, source: &ConfigSource, text: &str) -> Result<PreparedCommand, Report> {
+fn prepare<R: WebConfig>(
+  command: WebCommand,
+  source: &ConfigSource,
+  document: Value,
+) -> Result<PreparedCommand, Report> {
   let schema = command_schema::<R>();
-  let merged = load_config_document::<R>(source, text, None)?;
+  let merged = config_document_over_defaults::<R>(document, None)?;
   check_command_config(source, &merged, &schema)?;
   let mut raw: R = read_settings(&merged).map_err(|report| invalid_setting_report(source, report))?;
   let added = raw.add_outputs(output_table(command).required);
