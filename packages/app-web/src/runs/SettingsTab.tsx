@@ -1,4 +1,4 @@
-import type { SparseConfig } from "@neherlab/app-contracts";
+import type { SettingSpec, SparseConfig } from "@neherlab/app-contracts";
 import { useLocale } from "@neherlab/app-ui/i18n";
 import { commandSettings } from "@neherlab/app-ui/settings/catalog";
 import { documentedDefault, effectiveValue } from "@neherlab/app-ui/settings/config";
@@ -39,9 +39,7 @@ export function SettingsTab({ run }: { run: Run }) {
   const groups = useMemo(
     () =>
       groupedSpecs(settings, specs).flatMap(([group, members]) => {
-        const rows = members.filter(
-          (spec) => spec.role !== "output" && (!changedOnly || spec.role === "input" || changedKeys.has(spec.key)),
-        );
+        const rows = members.filter((spec) => shownSetting(spec, changedOnly, changedKeys));
 
         return rows.length === 0 ? [] : [{ group, rows }];
       }),
@@ -140,4 +138,8 @@ export function SettingsTab({ run }: { run: Run }) {
       </div>
     </div>
   );
+}
+
+function shownSetting(spec: SettingSpec, changedOnly: boolean, changedKeys: ReadonlySet<string>): boolean {
+  return spec.role !== "output" && (!changedOnly || spec.role !== "setting" || changedKeys.has(spec.key));
 }
