@@ -506,11 +506,15 @@ impl LineageExpectation {
     let mut mergers = vec![0.0; n_seg];
     for node in self.nodes.values().filter(|node| node.weight < 0.0) {
       for (i, merger) in mergers.iter_mut().enumerate() {
-        let before = if i == 0 { 1.0 } else { node.survival.at(boundaries[i]) };
+        let before = if i == 0 {
+          1.0
+        } else {
+          node.survival.at_left(boundaries[i])
+        };
         let after = if i == n_seg - 1 {
           0.0
         } else {
-          node.survival.at(boundaries[i + 1])
+          node.survival.at_left(boundaries[i + 1])
         };
         *merger += -node.weight * (before - after);
       }
@@ -597,14 +601,14 @@ impl NodeSurvival {
     self.t[self.t.len() - 1]
   }
 
-  pub(crate) fn at(&self, x: f64) -> f64 {
-    if x < self.first() {
+  pub(crate) fn at_left(&self, x: f64) -> f64 {
+    if x <= self.first() {
       return 1.0;
     }
-    if x >= self.last() {
+    if x > self.last() {
       return 0.0;
     }
-    self.value_in(self.t.partition_point(|&ti| ti <= x) - 1, x)
+    self.value_in(self.t.partition_point(|&ti| ti < x) - 1, x)
   }
 
   fn values_at_sorted<'a>(&'a self, xs: &'a [f64]) -> impl Iterator<Item = f64> + 'a {

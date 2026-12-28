@@ -61,7 +61,7 @@ mod tests {
       .flat_map(|(&t0, &t1)| (0..16).map(move |k| t0 + (t1 - t0) * (k.to_f64_exact() / 16.0)))
       .collect();
     let expected = x.mapv(|x| fractions.survival(x));
-    let actual = x.mapv(|x| interpolant.at(x));
+    let actual = x.mapv(|x| interpolant.at_left(x));
     pretty_assert_abs_diff_eq!(expected, actual, epsilon = 1e-2);
     Ok(())
   }

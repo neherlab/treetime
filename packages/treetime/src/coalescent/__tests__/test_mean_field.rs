@@ -171,6 +171,27 @@ mod tests {
   }
 
   #[test]
+  fn test_mean_field_segment_statistics_count_a_merger_at_a_cut_in_the_segment_that_starts_there() -> Result<(), Report>
+  {
+    let parsed = nwk_read(b"((A:1,B:1)I:1,C:1)root;".as_slice())?;
+    let names = parsed.names.clone();
+    let graph = parsed.graph;
+    let times = [
+      ("A", 2010.0),
+      ("B", 2010.0),
+      ("C", 2010.0),
+      ("I", 2005.0),
+      ("root", 2000.0),
+    ];
+    let expectation = helpers::expectation(&graph, &names, &times, &[])?;
+
+    let SegmentStatistics { mergers, .. } = expectation.segment_statistics(&[2000.0, 2005.0, 2010.0]);
+
+    assert_eq!(vec![1.0, 1.0], mergers);
+    Ok(())
+  }
+
+  #[test]
   fn test_mean_field_segment_statistics_integrate_over_the_root_posterior() -> Result<(), Report> {
     let NwkParse { names, graph, .. } = nwk_read(b"(A:1,B:1)root;".as_slice())?;
     let flat_root = Distribution::function(Array1::linspace(2000.0, 2004.0, 401), Array1::zeros(401))?;

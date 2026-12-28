@@ -248,7 +248,7 @@ mod tests {
     let end = CALENDAR_TIME + 2.0 * STEP;
     for k in 0..=64 {
       let t = CALENDAR_TIME + 2.0 * STEP * (k.to_f64_exact() / 64.0);
-      pretty_assert_abs_diff_eq!((end - t) / (2.0 * STEP), survival.at(t), epsilon = 1e-15);
+      pretty_assert_abs_diff_eq!((end - t) / (2.0 * STEP), survival.at_left(t), epsilon = 1e-15);
     }
     Ok(())
   }
@@ -344,7 +344,7 @@ mod tests {
       for (t0, t1) in survival.t.iter().tuple_windows() {
         for k in 0..=16 {
           let x = t0 + (t1 - t0) * (k.to_f64_exact() / 16.0);
-          pretty_assert_abs_diff_eq!(exact(x), interpolant.at(x), epsilon = epsilon);
+          pretty_assert_abs_diff_eq!(exact(x), interpolant.at_left(x), epsilon = epsilon);
         }
       }
     }
