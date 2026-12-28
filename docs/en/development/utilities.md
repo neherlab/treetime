@@ -81,7 +81,7 @@ Use these instead of `as` casts, which `clippy::as_conversions` rejects:
 
 ### Dates (`datetime`)
 
-- Parsing: `parse_date()`, `parse_date_with_formats()`, `parse_date_with_format()`, `parse_date_range()`, `parse_date_uncertain()`, `parse_datetime*()`, `DATE_FORMATS`, `DateParserOptions`
+- Parsing: `parse_date()` (the built-in formats, after `DateParserOptions::date_format`), `parse_date_with_formats()` and `parse_date_with_format()` (caller formats only), `parse_date_range()`, `parse_date_uncertain()`, `parse_datetime*()`, `DateParserOptions`
 - Ranges: `DateRange` (`from_iso()`, `from_ymd()`, `mean()`)
 - Year fractions: `date_to_year_fraction()`, `year_fraction_to_date()`, `year_fraction_to_datestring()`, `year_fraction_days_between()`, `date_range_to_year_fraction_range()`, `year_fraction_at_month_start()` (the instant at the start of a calendar month, for date axes)
 - Conversion and formatting: `iso()`, `days_in_month()`, `date_from_iso()`, `date_format*()`

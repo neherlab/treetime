@@ -33,6 +33,8 @@ mod tests {
   #[case::year_fraction_short("2024.558743",  2024.558743)]
   #[case::year_fraction_long("2024.5587431693",  2024.5587431693)]
   #[case::compact("20240723",     2024.5587431693)]
+  #[case::ordinal_day("2024-007",     2024.0177595628)]
+  #[case::year_fraction_one_digit("2024.7",  2024.7)]
   #[trace]
   fn test_date_read_exact(#[case] input: &str, #[case] expected: f64) -> Result<(), Report> {
     let constraint = read_date(input, &DateParserOptions::default())?.unwrap();
@@ -69,6 +71,8 @@ mod tests {
   #[case::uncertain_day_slash( "2024/07/XX",  2024.5396174863)]
   #[case::uncertain_day_dot(   "2024.07.XX",  2024.5396174863)]
   #[case::uncertain_month_day( "2024-XX-XX",  2024.5000000000)]
+  #[case::year_month_dash(     "2024-07",     2024.5396174863)]
+  #[case::year_month_one_digit("2024-7",      2024.5396174863)]
   #[trace]
   fn test_date_read_uncertain(#[case] input: &str, #[case] expected_mean: f64) -> Result<(), Report> {
     let constraint = read_date(input, &DateParserOptions::default())?.unwrap();
@@ -87,6 +91,7 @@ mod tests {
   #[case::format_keeps_iso(           "2016-06-13",  Some("%d %b %Y"),  Some("2016-06-13"))]
   #[case::format_keeps_year_fraction( "2016.45",     Some("%d %b %Y"),  Some("2016.45"))]
   #[case::format_keeps_uncertain(     "2016-06-XX",  Some("%d %b %Y"),  Some("2016-06-XX"))]
+  #[case::format_reads_ordinal_day(   "2024-07",     Some("%Y-%j"),     Some("2024-01-07"))]
   #[trace]
   fn test_date_read_with_date_format(
     #[case] input: &str,

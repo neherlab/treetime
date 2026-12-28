@@ -44,6 +44,7 @@ mod tests {
   #[case::dmy_slash_millennium_xx("XX/XX/2XXX", r("2000-01-01T00:00:00.000Z", "2999-12-31T23:59:59.999999999Z"))]
   #[case::my_slash_full("07/2024",    r("2024-07-01T00:00:00.000Z", "2024-07-31T23:59:59.999999999Z"))]
   #[case::my_slash_month_xx("XX/2024",    r("2024-01-01T00:00:00.000Z", "2024-12-31T23:59:59.999999999Z"))]
+  #[case::my_slash_one_digit_month("7/2024", r("2024-07-01T00:00:00.000Z", "2024-07-31T23:59:59.999999999Z"))]
   #[case::dmy_dot_full("23.07.2024", r("2024-07-23T00:00:00.000Z", "2024-07-23T23:59:59.999999999Z"))]
   #[case::dmy_dot_day_xx("XX.07.2024", r("2024-07-01T00:00:00.000Z", "2024-07-31T23:59:59.999999999Z"))]
   #[case::dmy_dot_day_month_xx("XX.XX.2024", r("2024-01-01T00:00:00.000Z", "2024-12-31T23:59:59.999999999Z"))]
@@ -74,10 +75,11 @@ mod tests {
   #[case::all_x_my_slash("XX/XXXX")]
   #[case::all_x_my_dot("XX.XXXX")]
   #[case::all_x_year("XXXX")]
+  #[case::one_x_month("2024-X")]
   #[case::empty("")]
   #[case::whitespace("  ")]
   #[trace]
-  fn test_date_parse_uncertain_rejects_input_without_year(#[case] input: &str) {
+  fn test_date_parse_uncertain_rejects_unreadable_input(#[case] input: &str) {
     let options = DateParserOptions::default();
     let actual = parse_date_uncertain(input, &options).ok();
     assert_eq!(None, actual);

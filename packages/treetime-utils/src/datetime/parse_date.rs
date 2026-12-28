@@ -4,15 +4,17 @@ use crate::datetime::options::{DateParserOptions, TimeOfDay};
 use crate::make_error;
 use chrono::{DateTime, NaiveDate, NaiveTime, TimeZone, Utc};
 use eyre::{Report, WrapErr};
+use itertools::Itertools;
 use regex::Regex;
 use std::sync::LazyLock;
 
 pub fn parse_date(date_str: impl AsRef<str>, options: &DateParserOptions) -> Result<DateTime<Utc>, Report> {
-  let formats = options
-    .date_format
-    .as_deref()
-    .into_iter()
-    .chain(DATE_FORMATS.iter().copied());
+  let date_str = date_str.as_ref();
+  let built_in_formats = BUILT_IN_DATE_FORMATS
+    .iter()
+    .filter(|built_in| built_in.shape.as_ref().is_none_or(|shape| shape.is_match(date_str)))
+    .map(|built_in| built_in.format);
+  let formats = options.date_format.as_deref().into_iter().chain(built_in_formats);
   parse_date_with_formats(date_str, formats, options)
 }
 
@@ -37,21 +39,6 @@ pub fn parse_date_with_formats(
   }
   make_error!("Unrecognized date format: {date_str}")
 }
-
-pub const DATE_FORMATS: &[&str] = &[
-  "%Y-%m-%d",
-  "%Y/%m/%d",
-  "%Y.%m.%d",
-  "%d-%m-%Y",
-  "%d/%m/%Y",
-  "%d.%m.%Y",
-  "%Y%m%d",
-  "%Y-%j",
-  "%Y-W%W-%w",
-  "%V-%G",
-  "%m/%d/%Y",
-  "%B %d, %Y",
-];
 
 pub fn parse_date_range(date_range_str: &str, options: &DateParserOptions) -> Result<DateRange, Report> {
   for (regex, fmt) in DATE_RANGE_REGEX.iter() {
@@ -85,6 +72,43 @@ pub fn parse_date_with_format(
     TimeOfDay::CustomFn(func) => func(&naive_date),
   };
   Ok(Utc.from_utc_datetime(&naive_date.and_time(time)))
+}
+
+static BUILT_IN_DATE_FORMATS: LazyLock<Vec<BuiltInDateFormat>> = LazyLock::new(create_built_in_date_formats);
+
+#[expect(
+  clippy::unwrap_used,
+  reason = "the shapes are fixed literals, and the date reading tests compile every one of them"
+)]
+fn create_built_in_date_formats() -> Vec<BuiltInDateFormat> {
+  #[rustfmt::skip]
+  const FORMATS: &[(&str, Option<&str>)] = &[
+    ( "%Y-%m-%d",   None             ),
+    ( "%Y/%m/%d",   None             ),
+    ( "%Y.%m.%d",   None             ),
+    ( "%d-%m-%Y",   None             ),
+    ( "%d/%m/%Y",   None             ),
+    ( "%d.%m.%Y",   None             ),
+    ( "%Y%m%d",     None             ),
+    ( "%Y-%j",      Some(r"-\d{3}$") ),
+    ( "%Y-W%W-%w",  None             ),
+    ( "%V-%G",      None             ),
+    ( "%m/%d/%Y",   None             ),
+    ( "%B %d, %Y",  None             ),
+  ];
+
+  FORMATS
+    .iter()
+    .map(|&(format, shape)| BuiltInDateFormat {
+      format,
+      shape: shape.map(|shape| Regex::new(shape).unwrap()),
+    })
+    .collect_vec()
+}
+
+struct BuiltInDateFormat {
+  format: &'static str,
+  shape: Option<Regex>,
 }
 
 static DATE_RANGE_REGEX: LazyLock<Vec<(Regex, String)>> = LazyLock::new(create_date_range_regexes);
