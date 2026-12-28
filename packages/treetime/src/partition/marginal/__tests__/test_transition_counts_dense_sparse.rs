@@ -134,9 +134,9 @@ mod tests {
         .partition
         .count_transitions(&gtr, graph, &branch_lengths, &sparse.node_states, &sparse.edges.backward, &sparse.edges.forward)
         .expect("the sparse counter runs");
-      let edges = expand_sparse_edges(&sparse.partition, graph, &sparse.node_states, &sparse.edges.backward, &sparse.edges.forward)
+      let edges = expand_sparse_edges(&sparse, graph)
         .expect("the sparse messages expand");
-      let roots = expand_sparse_roots(&sparse.partition, graph, &sparse.node_states).expect("the root profile expands");
+      let roots = expand_sparse_roots(&sparse, graph).expect("the root profile expands");
       let expected = count_transitions_dense(
         &expanded_dense_inputs(&sparse.partition),
         &gtr,

@@ -7,13 +7,15 @@ use crate::seq::composition::Composition;
 use crate::seq::indel::InDel;
 use crate::seq::mutation::Sub;
 use itertools::Itertools;
-use ndarray::{Array1, aview1};
+use ndarray::aview1;
 use smallvec::SmallVec;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Index;
 use std::sync::Arc;
 use treetime_primitives::{AsciiChar, AsciiTable, LogLh, Seq, StateSet};
 use treetime_utils::interval::range::range_position;
+use treetime_utils::interval::range_difference::range_difference;
+use treetime_utils::interval::range_intersection::range_intersection;
 
 pub(crate) const INLINE_STATES: usize = 4;
 
@@ -42,56 +44,23 @@ impl SparseNodeObs {
   }
 }
 
+/// What the marginal passes keep at a node: the posterior at the sites where its subtree has data, the ranges where it
+/// has none, and the MAP changes of its shared sites.
 #[derive(Clone, Debug, Default)]
 pub struct SparseNodeState {
   pub(crate) profile: SparseSeqDistribution,
-  pub(crate) outside: Outside,
+  pub(crate) no_data: Arc<[(usize, usize)]>,
   pub(crate) map_changes: Vec<Sub>,
 }
 
 impl SparseNodeState {
-  pub(crate) fn posteriors<'a>(&'a self, sequence: &'a Seq) -> impl Iterator<Item = (usize, VarPos<'a>)> + 'a {
-    let grouped = self
-      .outside
-      .ranged
-      .sorted_ranges()
-      .flat_map(move |(start, end, table)| {
-        (start..end).filter_map(move |pos| {
-          let shared = table.profiles.get(sequence[pos])?;
-          Some((
-            pos,
-            VarPos {
-              state: shared.state,
-              dis: &shared.dis,
-            },
-          ))
-        })
-      });
-    let listed = self.profile.variable.iter().map(|(&pos, var)| (pos, var));
-    let carried = self.outside.variable.iter().map(|(&pos, var)| (pos, var));
-    listed
-      .merge_by(carried, |a, b| a.0 <= b.0)
-      .merge_by(grouped, |a, b| a.0 <= b.0)
-  }
-
-  pub(crate) fn own_posterior_at(&self, pos: usize, state: AsciiChar) -> Option<VarPos<'_>> {
-    self.profile.variable.get(pos).or_else(|| self.outside.at(pos, state))
-  }
-
-  pub(crate) fn posterior_at(&self, pos: usize, state: AsciiChar) -> Option<VarPos<'_>> {
-    self.own_posterior_at(pos, state).or_else(|| {
-      self.profile.shared_at(pos, state).map(|shared| VarPos {
-        state: shared.state,
-        dis: &shared.dis,
-      })
-    })
-  }
-
-  pub(crate) fn map_state(&self, pos: usize, state: AsciiChar, alphabet: &Alphabet) -> AsciiChar {
+  /// The most likely state at a site with a posterior of its own or a MAP change, and the given state elsewhere. Unlike
+  /// [`NodePosterior::map_state`] it does not resolve sites where the subtree has no data.
+  pub(crate) fn listed_map_state(&self, pos: usize, state: AsciiChar, alphabet: &Alphabet) -> AsciiChar {
     if let Some(change) = self.fixed_change(pos) {
       return change.qry();
     }
-    self.own_posterior_at(pos, state).map_or(state, |posterior| {
+    self.profile.variable.get(pos).map_or(state, |posterior| {
       alphabet.char(most_likely_state(&aview1(posterior.dis)).unwrap_or(0))
     })
   }
@@ -107,18 +76,90 @@ impl MarginalNodeState for SparseNodeState {
   }
 }
 
+/// The posterior of a node at every site: the stored profile where its subtree has data, and rows derived from the
+/// message of its parent edge where it has none.
+///
+/// The derived rows are indexed by the reference states of the parent, which can differ from the states of the node
+/// where it has a gap or an unknown character. The view keeps these references and resolves them itself, so callers
+/// pass the state of the node.
+#[derive(Clone, Debug)]
+pub(crate) struct NodePosterior<'a> {
+  pub(crate) node: &'a SparseNodeState,
+  pub(crate) missing: MissingRows,
+  /// The reference states of the derived rows, if they differ from the states of the node.
+  pub(crate) references: Option<Seq>,
+}
+
+impl<'a> NodePosterior<'a> {
+  pub(crate) fn posteriors(&'a self, sequence: &'a Seq) -> impl Iterator<Item = (usize, VarPos<'a>)> + 'a {
+    let grouped = self
+      .missing
+      .ranged
+      .sorted_ranges()
+      .flat_map(move |(start, end, table)| {
+        (start..end).filter_map(move |pos| {
+          let shared = table.profiles.get(self.reference(pos, sequence[pos]))?;
+          Some((
+            pos,
+            VarPos {
+              state: shared.state,
+              dis: &shared.dis,
+            },
+          ))
+        })
+      });
+    let listed = self.node.profile.variable.iter().map(|(&pos, var)| (pos, var));
+    let carried = self.missing.variable.iter().map(|(&pos, var)| (pos, var));
+    listed
+      .merge_by(carried, |a, b| a.0 <= b.0)
+      .merge_by(grouped, |a, b| a.0 <= b.0)
+  }
+
+  pub(crate) fn own_posterior_at(&self, pos: usize, state: AsciiChar) -> Option<VarPos<'_>> {
+    self
+      .node
+      .profile
+      .variable
+      .get(pos)
+      .or_else(|| self.missing.at(pos, self.reference(pos, state)))
+  }
+
+  fn reference(&self, pos: usize, state: AsciiChar) -> AsciiChar {
+    self.references.as_ref().map_or(state, |references| references[pos])
+  }
+
+  pub(crate) fn posterior_at(&self, pos: usize, state: AsciiChar) -> Option<VarPos<'_>> {
+    self.own_posterior_at(pos, state).or_else(|| {
+      self.node.profile.shared_at(pos, state).map(|shared| VarPos {
+        state: shared.state,
+        dis: &shared.dis,
+      })
+    })
+  }
+
+  pub(crate) fn map_state(&self, pos: usize, state: AsciiChar, alphabet: &Alphabet) -> AsciiChar {
+    if let Some(change) = self.node.fixed_change(pos) {
+      return change.qry();
+    }
+    self.own_posterior_at(pos, state).map_or(state, |posterior| {
+      alphabet.char(most_likely_state(&aview1(posterior.dis)).unwrap_or(0))
+    })
+  }
+}
+
+/// The rows of a message on given ranges: explicit sites and ranged tables, without a default table and without counts.
 #[derive(Clone, Debug, Default)]
-pub struct Outside {
+pub struct MissingRows {
   pub(crate) variable: VarPosMap,
   pub(crate) ranged: RangedTables,
 }
 
-impl Outside {
-  pub(crate) fn equilibrium(ranges: Vec<(usize, usize)>, pi: &Array1<f64>, alphabet: &Alphabet) -> Self {
+impl MissingRows {
+  /// One row for every reference state on the ranges, including unknown and gap, with no counts.
+  pub(crate) fn uniform(ranges: &[(usize, usize)], dis: &SiteProfile, alphabet: &Alphabet) -> Self {
     if ranges.is_empty() {
       return Self::default();
     }
-    let dis: SiteProfile = pi.iter().copied().collect();
     let mut profiles = SharedProfiles::default();
     for state in alphabet.canonical().chain([alphabet.unknown(), alphabet.gap()]) {
       profiles.insert(state, 0, dis.clone());
@@ -130,6 +171,55 @@ impl Outside {
         profiles,
       })
       .collect(),
+    }
+  }
+
+  /// The rows of a message on the ranges. The counts of shared rows are set to zero, because the restricted ranges
+  /// hold a different number of positions; callers that need multiplicities count them on the ranges.
+  pub(crate) fn restrict(message: &SparseSeqDistribution, ranges: &[(usize, usize)]) -> Self {
+    let mut variable = VarPosMap::default();
+    let mut points = Vec::new();
+    for &(start, end) in ranges {
+      for (pos, profile) in message.variable.profiles_in_range(start, end) {
+        points.push((pos, pos + 1));
+        variable.insert(pos, profile.state, profile.dis);
+      }
+    }
+    let mut remaining = range_difference(ranges, &points);
+    let mut tables = Vec::new();
+    for table in message.shared.ranged.tables() {
+      if remaining.is_empty() {
+        break;
+      }
+      let held = range_intersection(&[remaining.clone(), table.ranges.to_vec()]);
+      if !held.is_empty() {
+        remaining = range_difference(&remaining, &held);
+        tables.push(SharedTable {
+          ranges: held.into(),
+          profiles: table.profiles.uncounted(),
+        });
+      }
+    }
+    if !remaining.is_empty() {
+      tables.push(SharedTable {
+        ranges: remaining.into(),
+        profiles: message.shared.default.uncounted(),
+      });
+    }
+    Self {
+      variable,
+      ranged: tables.into_iter().collect(),
+    }
+  }
+
+  pub(crate) fn map_dis(&self, transform: impl Fn(&[f64]) -> SiteProfile) -> Self {
+    let mut variable = VarPosMap::with_capacity(self.variable.len());
+    for (&pos, site) in &self.variable {
+      variable.insert(pos, site.state, &transform(site.dis));
+    }
+    Self {
+      variable,
+      ranged: self.ranged.map_dis(|dis| transform(dis)),
     }
   }
 
@@ -185,7 +275,8 @@ impl SparseEdgeObs {
 pub struct SparseEdgeBackward {
   pub(crate) msg_to_parent: SparseSeqDistribution,
   pub(crate) msg_from_child: SparseSeqDistribution,
-  pub(crate) child_no_data: Vec<(usize, usize)>,
+  /// The same allocation as `no_data` of the child.
+  pub(crate) child_no_data: Arc<[(usize, usize)]>,
 }
 
 #[derive(Clone, Default, Debug)]
@@ -360,6 +451,19 @@ impl SharedProfiles {
 
   pub(crate) fn len(&self) -> usize {
     self.entries.len()
+  }
+
+  pub(crate) fn uncounted(&self) -> Self {
+    Self {
+      entries: self
+        .entries
+        .iter()
+        .map(|entry| SharedProfile {
+          count: 0,
+          ..entry.clone()
+        })
+        .collect(),
+    }
   }
 
   pub(crate) fn map_dis(&self, transform: impl Fn(&SiteProfile) -> SiteProfile) -> Self {

@@ -2,15 +2,14 @@ use crate::branch_lengths::one_mutation;
 use crate::cancel::Cancel;
 use crate::cancel::NoopCancel;
 use crate::constants::MIN_BRANCH_LENGTH_FRACTION;
+use crate::partition::marginal::reconstruction::SparseReconstruction;
 use crate::partition::marginal::shared::data::DenseInputs;
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::sequences::fitch_sequence;
 use crate::partition::storage::dense::{
   DenseEdgeBackward, DenseEdgeForward, DenseNodeState, DenseSeqDistribution, DenseSeqInfo,
 };
-use crate::partition::storage::sparse::{
-  SparseEdgeBackward, SparseEdgeForward, SparseNodeState, SparseSeqDistribution,
-};
+use crate::partition::storage::sparse::{NodePosterior, SparseNodeState, SparseSeqDistribution};
 use eyre::Report;
 use ndarray::{Array2, aview1};
 use std::sync::Arc;
@@ -34,26 +33,22 @@ pub(crate) fn expanded_dense_inputs(partition: &PartitionMarginalSparse) -> Dens
   }
 }
 
-pub(crate) fn expand_sparse_edges(
-  partition: &PartitionMarginalSparse,
-  graph: &Graph,
-  node_states: &NodeMap<SparseNodeState>,
-  backward: &EdgeMap<SparseEdgeBackward>,
-  forward: &EdgeMap<SparseEdgeForward>,
-) -> Result<ExpandedEdges, Report> {
+pub(crate) fn expand_sparse_edges(sparse: &SparseReconstruction, graph: &Graph) -> Result<ExpandedEdges, Report> {
+  let partition = &sparse.partition;
+  let pi = sparse.gtr.pi();
   let length = partition.length;
   let n_states = partition.alphabet.n_canonical();
   let mut expanded = ExpandedEdges {
     backward: EdgeMap::new(),
     forward: EdgeMap::new(),
   };
-  let sequences = fitch_node_sequences(partition, &GraphSchedule::new(graph)?, node_states, &NoopCancel)?;
+  let sequences = fitch_node_sequences(partition, &GraphSchedule::new(graph)?, &sparse.node_states, &NoopCancel)?;
   for edge in graph.get_edges() {
     let edge_key = edge.key();
-    let parent = (&node_states[&edge.source()], &*sequences[&edge.source()]);
-    let child = (&node_states[&edge.target()], &*sequences[&edge.target()]);
-    let edge_backward = &backward[&edge_key];
-    let msg_to_child = &forward[&edge_key].msg_to_child;
+    let parent = &*sequences[&edge.source()];
+    let child = &*sequences[&edge.target()];
+    let edge_backward = &sparse.edges.backward[&edge_key];
+    let msg_to_child = &sparse.edges.forward[&edge_key].msg_to_child;
     let no_data = &edge_backward.child_no_data;
     let mut child_rows = Array2::zeros((length, n_states));
     let mut parent_rows = Array2::zeros((length, n_states));
@@ -61,20 +56,22 @@ pub(crate) fn expand_sparse_edges(
       let child_row = match edge_backward.msg_to_parent.variable.get(pos) {
         Some(site) => site.dis.to_vec(),
         None if range_contains(no_data, pos) => vec![1.0; n_states],
-        None => fixed_row(&edge_backward.msg_to_parent, child.1, pos)?,
+        None => fixed_row(&edge_backward.msg_to_parent, child, pos)?,
       };
+      // The dense message towards the child includes the prior.
       let parent_row = match msg_to_child.variable.get(pos) {
         Some(site) => site.dis.to_vec(),
-        None if range_contains(no_data, pos) => posterior_row(parent, pos)?,
-        None => fixed_row(msg_to_child, parent.1, pos)?,
+        None => fixed_row(msg_to_child, parent, pos)?,
       };
+      let mut parent_row = &aview1(&parent_row) * pi;
+      parent_row /= parent_row.sum();
       child_rows.row_mut(pos).assign(&aview1(&child_row));
-      parent_rows.row_mut(pos).assign(&aview1(&parent_row));
+      parent_rows.row_mut(pos).assign(&parent_row);
     }
     expanded.backward.insert(
       edge_key,
       DenseEdgeBackward {
-        child_no_data: no_data.clone(),
+        child_no_data: no_data.to_vec(),
         msg_to_parent: distribution(child_rows),
         msg_from_child: DenseSeqDistribution::default(),
       },
@@ -90,24 +87,26 @@ pub(crate) fn expand_sparse_edges(
 }
 
 pub(crate) fn expand_sparse_roots(
-  partition: &PartitionMarginalSparse,
+  sparse: &SparseReconstruction,
   graph: &Graph,
-  node_states: &NodeMap<SparseNodeState>,
 ) -> Result<NodeMap<DenseNodeState>, Report> {
+  let partition = &sparse.partition;
   let schedule = GraphSchedule::new(graph)?;
   let mut roots = NodeMap::new();
   for root_key in partition.inheritance.roots(&schedule) {
     let root_sequence = fitch_sequence(partition, &schedule, root_key)?;
-    let root = (&node_states[&root_key], &*root_sequence);
+    let root = sparse.root_posterior(root_key);
     let mut rows = Array2::zeros((partition.length, partition.alphabet.n_canonical()));
     for pos in 0..partition.length {
-      rows.row_mut(pos).assign(&aview1(&posterior_row(root, pos)?));
+      rows
+        .row_mut(pos)
+        .assign(&aview1(&posterior_row(&root, &root_sequence, pos)?));
     }
     roots.insert(
       root_key,
       DenseNodeState {
         seq: DenseSeqInfo {
-          subtree_no_data: root.0.outside.ranged.sorted_ranges().map(|(a, b, _)| (a, b)).collect(),
+          subtree_no_data: root.node.no_data.to_vec(),
           ..DenseSeqInfo::default()
         },
         profile: distribution(rows),
@@ -117,7 +116,7 @@ pub(crate) fn expand_sparse_roots(
   Ok(roots)
 }
 
-fn posterior_row((node, sequence): (&SparseNodeState, &Seq), pos: usize) -> Result<Vec<f64>, Report> {
+fn posterior_row(node: &NodePosterior<'_>, sequence: &Seq, pos: usize) -> Result<Vec<f64>, Report> {
   let state = sequence[pos];
   match node.posterior_at(pos, state) {
     Some(posterior) => Ok(posterior.dis.to_vec()),

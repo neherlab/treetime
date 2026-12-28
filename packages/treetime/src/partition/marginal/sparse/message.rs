@@ -6,7 +6,7 @@ use crate::partition::marginal::sparse::candidate_sites::CandidateSites;
 use crate::partition::marginal::sparse::partition::FoldTolerance;
 use crate::partition::marginal::sparse::path_states::NodeSeq;
 use crate::partition::storage::sparse::{
-  INLINE_STATES, Outside, SharedProfiles, SharedTable, SharedTables, SiteProfile, SparseSeqDistribution,
+  INLINE_STATES, MissingRows, SharedProfiles, SharedTable, SharedTables, SiteProfile, SparseSeqDistribution,
 };
 use crate::partition::storage::var_pos_map::VarPosMap;
 use crate::seq::composition::Composition;
@@ -14,7 +14,7 @@ use eyre::Report;
 use indexmap::IndexMap;
 use itertools::{Itertools, izip};
 use ndarray::linalg::general_mat_vec_mul;
-use ndarray::{Array1, Array2, ArrayViewMut1, aview_mut1, aview1};
+use ndarray::{Array1, Array2, ArrayView2, ArrayViewMut1, aview_mut1, aview1};
 use smallvec::{SmallVec, smallvec};
 use std::collections::BTreeMap;
 use treetime_primitives::{AsciiChar, LogLh};
@@ -330,10 +330,39 @@ pub(crate) fn propagate_raw(exp_qt: &Array2<f64>, seq_dis: &SparseSeqDistributio
   }
 }
 
-pub(super) fn propagate_outside(transition: &Array2<f64>, outside: &Outside) -> Outside {
-  Outside {
-    variable: propagate_variables(transition, &outside.variable),
-    ranged: outside.ranged.map_dis(|dis| propagate_site(transition, dis)),
+/// The rows of a message on the given ranges, propagated along an edge as a conditional likelihood and normalized.
+pub(crate) fn propagate_rows(
+  message: &SparseSeqDistribution,
+  ranges: &[(usize, usize)],
+  exp_qt: &Array2<f64>,
+) -> MissingRows {
+  let transposed = exp_qt.t();
+  MissingRows::restrict(message, ranges).map_dis(|dis| {
+    let mut row = propagate_site_view(&transposed, dis);
+    normalize_1d_inplace(aview_mut1(&mut row), 0.0);
+    row
+  })
+}
+
+/// The posterior rows on the given ranges where the conditional likelihood on the other side is one: the propagated
+/// message times the prior.
+pub(crate) fn posterior_rows(
+  message: &SparseSeqDistribution,
+  ranges: &[(usize, usize)],
+  exp_qt: &Array2<f64>,
+  pi: &Array1<f64>,
+) -> MissingRows {
+  propagate_rows(message, ranges, exp_qt).map_dis(|dis| {
+    let mut row: SiteProfile = izip!(dis, pi).map(|(&value, &p)| value * p).collect();
+    normalize_1d_inplace(aview_mut1(&mut row), 0.0);
+    row
+  })
+}
+
+/// Divides a row of a posterior by the prior, so that it becomes a conditional likelihood.
+pub(crate) fn divide_out_prior(dis: &mut [f64], pi: &Array1<f64>) {
+  for (value, &p) in izip!(dis.iter_mut(), pi) {
+    *value = divide_out_value(*value, p);
   }
 }
 
@@ -351,6 +380,12 @@ pub(crate) fn divide_out_site(profile: &[f64], message: &[f64]) -> SiteProfile {
   izip!(profile, message)
     .map(|(&value, &divisor)| divide_out_value(value, divisor))
     .collect()
+}
+
+fn propagate_site_view(exp_qt: &ArrayView2<'_, f64>, profile: &[f64]) -> SiteProfile {
+  let mut result = smallvec![0.0; exp_qt.nrows()];
+  general_mat_vec_mul(1.0, exp_qt, &aview1(profile), 0.0, &mut aview_mut1(&mut result));
+  result
 }
 
 fn propagate_site(exp_qt: &Array2<f64>, profile: &[f64]) -> SiteProfile {

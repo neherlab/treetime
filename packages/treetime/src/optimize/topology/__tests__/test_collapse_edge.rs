@@ -4,7 +4,7 @@ mod tests {
   use crate::optimize::topology::collapse::collapse_edge;
   use crate::partition::marginal::reconstruction::SparseReconstruction;
   use crate::partition::marginal::sparse::alignment_indels::sparse_alignment_groups;
-  use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
+  use crate::partition::marginal::sparse::partition::{FoldTolerance, PartitionMarginalSparse};
   use crate::partition::storage::sparse::{SparseEdgeObs, SparseNodeObs};
   use crate::seq::mutation::Sub;
   use crate::test_utils::sparse_topology_partitions;
@@ -45,7 +45,7 @@ mod tests {
 
   fn make_sparse_reconstruction(length: usize) -> Result<PartitionMarginalSparse, Report> {
     let partition = PartitionMarginalSparse {
-      fold: Default::default(),
+      fold: FoldTolerance::default(),
       alphabet: Alphabet::new(AlphabetName::Nuc)?,
       length,
       total_length: length,

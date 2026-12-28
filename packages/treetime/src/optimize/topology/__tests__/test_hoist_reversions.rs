@@ -4,7 +4,7 @@ mod tests {
     count_child_reversions, hoist_reverting_child, slide_bifurcating_root_for_child,
   };
   use crate::partition::marginal::sparse::alignment_indels::sparse_alignment_groups;
-  use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
+  use crate::partition::marginal::sparse::partition::{FoldTolerance, PartitionMarginalSparse};
   use crate::seq::indel::InDel;
   use crate::seq::indel::InDelKind;
   use crate::seq::mutation::Sub;
@@ -647,7 +647,7 @@ mod tests {
       }
 
       let partition = PartitionMarginalSparse {
-        fold: Default::default(),
+        fold: FoldTolerance::default(),
         alphabet,
         length,
         total_length: length,

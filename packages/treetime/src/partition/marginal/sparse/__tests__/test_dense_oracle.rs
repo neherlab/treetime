@@ -84,12 +84,13 @@ mod tests {
       expected.insert("log_lh".to_owned(), dense_log_lh);
       let sequences = sparse.fitch_sequences(&tree.graph)?;
       let mut actual_posteriors = Summary::new();
-      for node in tree.graph.get_internal_nodes() {
+      let schedule = treetime_graph::schedule::GraphSchedule::new(&tree.graph)?;
+      for node in tree.graph.get_nodes() {
         let key = node.key();
-        let gap = sparse.partition.alphabet.gap();
+        let node_posterior = sparse.node_posterior(&schedule, key)?;
         for (pos, &state) in sequences[&key].iter().enumerate() {
-          if state != gap {
-            let posterior = sparse.node_states[&key]
+          {
+            let posterior = node_posterior
               .posterior_at(pos, state)
               .ok_or_else(|| make_report!("Node {key} has no posterior at site {pos}"))?;
             for (i, &p) in posterior.dis.iter().enumerate() {

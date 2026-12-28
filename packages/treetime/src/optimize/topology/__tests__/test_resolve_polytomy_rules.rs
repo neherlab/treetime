@@ -96,7 +96,7 @@ mod tests {
     use super::*;
     use crate::alphabet::alphabet::{Alphabet, AlphabetName};
     use crate::partition::marginal::reconstruction::SparseReconstruction;
-    use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
+    use crate::partition::marginal::sparse::partition::{FoldTolerance, PartitionMarginalSparse};
     use crate::partition::storage::sparse::{SparseNodeObs, SparseNodeState};
     use crate::seq::mutation::Sub;
     use crate::test_utils::unchanged_edges;
@@ -178,7 +178,7 @@ mod tests {
           obs_edges.insert(edge_key, sparse_edge_obs(edge.subs.clone(), indels));
         }
         let partition = PartitionMarginalSparse {
-          fold: Default::default(),
+          fold: FoldTolerance::default(),
           alphabet,
           length: LENGTH,
           total_length: LENGTH,

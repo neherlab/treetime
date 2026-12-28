@@ -24,6 +24,15 @@ impl NodeSeq for Seq {
     count_states(alphabet, self, ranges, listed)
   }
 
+  fn count_reference_states(
+    &self,
+    alphabet: &Alphabet,
+    ranges: &[(usize, usize)],
+    listed: &[usize],
+  ) -> SmallVec<[usize; INLINE_STATES]> {
+    count_states(alphabet, self, ranges, listed)
+  }
+
   fn for_each_state(&self, ranges: &[(usize, usize)], visit: &mut dyn FnMut(usize, AsciiChar)) {
     for &(start, end) in ranges {
       for pos in start..end {
@@ -34,7 +43,17 @@ impl NodeSeq for Seq {
 }
 
 pub(crate) trait NodeSeq {
+  /// Counts of the canonical states of the node on the ranges, without the listed positions. Unobserved ranges count
+  /// as unknown.
   fn count_states(
+    &self,
+    alphabet: &Alphabet,
+    ranges: &[(usize, usize)],
+    listed: &[usize],
+  ) -> SmallVec<[usize; INLINE_STATES]>;
+
+  /// The same counts, with the states inherited from the ancestors on unobserved ranges.
+  fn count_reference_states(
     &self,
     alphabet: &Alphabet,
     ranges: &[(usize, usize)],
@@ -160,7 +179,7 @@ impl<'a> PathStates<'a> {
     Sub::at_position(self.subs(edge), pos).map(EdgeEvent::Sub)
   }
 
-  fn overrides(&self, mut key: GraphNodeKey, ranges: &[(usize, usize)]) -> Overrides<'_> {
+  fn overrides(&self, mut key: GraphNodeKey, ranges: &[(usize, usize)], mark_unknown: bool) -> Overrides<'_> {
     let alphabet = &self.partition.alphabet;
     let disjoint = ranges.iter().all(|(start, end)| start < end) && ranges.is_sorted_by(|a, b| a.1 <= b.0);
     let mut remaining = if disjoint {
@@ -194,8 +213,8 @@ impl<'a> PathStates<'a> {
       };
       let unknown = &self.partition.obs_nodes[&key].ranges.unknown;
       let (low, high) = (remaining[0].0, remaining[remaining.len() - 1].1);
-      let overlaps =
-        matches!((unknown.first(), unknown.last()), (Some(first), Some(last)) if first.0 < high && low < last.1);
+      let overlaps = mark_unknown
+        && matches!((unknown.first(), unknown.last()), (Some(first), Some(last)) if first.0 < high && low < last.1);
       if overlaps {
         let first = unknown.partition_point(|&(_, end)| end <= low);
         for &range in unknown[first..].iter().take_while(|&&(start, _)| start < high) {
@@ -255,7 +274,32 @@ impl NodeSeq for PathSeq<'_, '_> {
     ranges: &[(usize, usize)],
     listed: &[usize],
   ) -> SmallVec<[usize; INLINE_STATES]> {
-    let Overrides { base, remaining, parts } = self.states.overrides(self.key, ranges);
+    self.count(alphabet, ranges, listed, true)
+  }
+
+  fn count_reference_states(
+    &self,
+    alphabet: &Alphabet,
+    ranges: &[(usize, usize)],
+    listed: &[usize],
+  ) -> SmallVec<[usize; INLINE_STATES]> {
+    self.count(alphabet, ranges, listed, false)
+  }
+
+  fn for_each_state(&self, ranges: &[(usize, usize)], visit: &mut dyn FnMut(usize, AsciiChar)) {
+    self.for_each(ranges, visit);
+  }
+}
+
+impl PathSeq<'_, '_> {
+  fn count(
+    &self,
+    alphabet: &Alphabet,
+    ranges: &[(usize, usize)],
+    listed: &[usize],
+    mark_unknown: bool,
+  ) -> SmallVec<[usize; INLINE_STATES]> {
+    let Overrides { base, remaining, parts } = self.states.overrides(self.key, ranges, mark_unknown);
     let states = self.states;
     let mut counts = match base {
       None => smallvec![0; alphabet.n_canonical()],
@@ -274,8 +318,8 @@ impl NodeSeq for PathSeq<'_, '_> {
     counts
   }
 
-  fn for_each_state(&self, ranges: &[(usize, usize)], visit: &mut dyn FnMut(usize, AsciiChar)) {
-    let Overrides { base, remaining, parts } = self.states.overrides(self.key, ranges);
+  fn for_each(&self, ranges: &[(usize, usize)], visit: &mut dyn FnMut(usize, AsciiChar)) {
+    let Overrides { base, remaining, parts } = self.states.overrides(self.key, ranges, true);
     let mut pieces = parts
       .into_iter()
       .map(|(range, part)| (range, Some(part)))

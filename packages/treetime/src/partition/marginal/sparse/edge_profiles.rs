@@ -1,7 +1,10 @@
-use crate::partition::storage::sparse::{SparseEdgeBackward, SparseEdgeForward, SparseEdgeObs, SparseSeqDistribution};
+use crate::partition::storage::sparse::{
+  SiteProfile, SparseEdgeBackward, SparseEdgeForward, SparseEdgeObs, SparseSeqDistribution,
+};
 use crate::seq::mutation::Sub;
 use eyre::{OptionExt, Report};
-use itertools::Itertools;
+use itertools::{Itertools, izip};
+use ndarray::Array1;
 use std::collections::BTreeMap;
 use treetime_primitives::AsciiChar;
 use treetime_utils::interval::range::range_contains;
@@ -11,6 +14,7 @@ pub(crate) fn visit_edge_profiles(
   backward: &SparseEdgeBackward,
   forward: &SparseEdgeForward,
   obs: &SparseEdgeObs,
+  pi: &Array1<f64>,
   mut visit: impl FnMut(EdgeProfilePair<'_>),
 ) -> Result<usize, Report> {
   let outside = &forward.msg_to_child;
@@ -43,13 +47,16 @@ pub(crate) fn visit_edge_profiles(
     };
     visit(EdgeProfilePair {
       count: 1,
-      outside: outside.profile_at(pos, parent).ok_or_eyre("Missing outside profile")?,
+      outside: with_prior(
+        outside.profile_at(pos, parent).ok_or_eyre("Missing outside profile")?,
+        pi,
+      ),
       subtree: subtree.profile_at(pos, child).ok_or_eyre("Missing subtree profile")?,
     });
     covered += 1;
   }
   let child_state = |pos: usize, state| changes.get(&pos).map_or(state, |&(_, child)| child);
-  visit_shared_pairs(outside, subtree, child_state, |pair| {
+  visit_shared_pairs(outside, subtree, &backward.child_no_data, pi, child_state, |pair| {
     if pair.count > 0 {
       covered += pair.count;
       visit(pair);
@@ -61,6 +68,8 @@ pub(crate) fn visit_edge_profiles(
 fn visit_shared_pairs<'a>(
   outside: &'a SparseSeqDistribution,
   subtree: &'a SparseSeqDistribution,
+  child_no_data: &[(usize, usize)],
+  pi: &Array1<f64>,
   child_state: impl Fn(usize, AsciiChar) -> AsciiChar,
   mut visit: impl FnMut(EdgeProfilePair<'a>),
 ) -> Result<(), Report> {
@@ -70,6 +79,10 @@ fn visit_shared_pairs<'a>(
       .ranges
       .first()
       .ok_or_else(|| make_internal_report!("An outside group of the edge has no sites"))?;
+    // Rows where the subtree has no data keep their multiplicities but contribute nothing to the edge.
+    if range_contains(child_no_data, start) {
+      continue;
+    }
     let subtree_group = subtree.shared.ranged.index_at(start);
     let subtree_shared = subtree.shared.at(start);
     for shared in group.profiles.iter() {
@@ -87,7 +100,7 @@ fn visit_shared_pairs<'a>(
         }
         visit(EdgeProfilePair {
           count,
-          outside: &shared.dis,
+          outside: with_prior(&shared.dis, pi),
           subtree: &child.dis,
         });
       }
@@ -117,14 +130,14 @@ fn visit_shared_pairs<'a>(
         })?;
         visit(EdgeProfilePair {
           count,
-          outside: &shared.dis,
+          outside: with_prior(&shared.dis, pi),
           subtree: &child_group.dis,
         });
       }
     }
     visit(EdgeProfilePair {
       count: remaining,
-      outside: &shared.dis,
+      outside: with_prior(&shared.dis, pi),
       subtree: &child.dis,
     });
   }
@@ -145,9 +158,14 @@ fn listed_by(
     .count()
 }
 
+/// The rows on the two sides of an edge for `count` sites: the outside row includes the prior, the subtree row not.
 #[derive(Clone, Debug)]
 pub(crate) struct EdgeProfilePair<'a> {
   pub(crate) count: usize,
-  pub(crate) outside: &'a [f64],
+  pub(crate) outside: SiteProfile,
   pub(crate) subtree: &'a [f64],
+}
+
+fn with_prior(dis: &[f64], pi: &Array1<f64>) -> SiteProfile {
+  izip!(dis, pi).map(|(&value, &p)| value * p).collect()
 }

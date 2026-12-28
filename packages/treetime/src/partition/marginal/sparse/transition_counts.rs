@@ -35,8 +35,8 @@ impl TransitionCounts for PartitionMarginalSparse {
       let length = fix_branch_length(self.total_length, branch_lengths[&key]);
       let exp_qt = gtr.expQt(length) + SUPERTINY_NUMBER;
       let back = &backward[&key];
-      let observed = visit_edge_profiles(back, &forward[&key], &self.obs_edges[&key], |pair| {
-        sums.add_site(pair.count.to_f64_exact(), pair.outside, pair.subtree, &exp_qt, length);
+      let observed = visit_edge_profiles(back, &forward[&key], &self.obs_edges[&key], gtr.pi(), |pair| {
+        sums.add_site(pair.count.to_f64_exact(), &pair.outside, pair.subtree, &exp_qt, length);
       })?;
       let missing: usize = back.child_no_data.iter().map(|&(start, end)| end - start).sum();
       if observed + missing != self.length {

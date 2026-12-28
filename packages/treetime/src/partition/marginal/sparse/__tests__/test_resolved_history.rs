@@ -32,7 +32,7 @@ fn fitch_distance(sparse: &SparseReconstruction, schedule: &GraphSchedule<'_>) -
     let missing = history
       .inheritance()
       .sole_parent(schedule, key)?
-      .map(|(_, edge)| sparse.edges.backward[&edge].child_no_data.as_slice())
+      .map(|(_, edge)| &*sparse.edges.backward[&edge].child_no_data)
       .unwrap_or_default();
     let reference = crate::partition::marginal::sparse::sequences::fitch_sequence(&sparse.partition, schedule, key)?;
     let resolved = history.sequence(schedule, key, true)?;

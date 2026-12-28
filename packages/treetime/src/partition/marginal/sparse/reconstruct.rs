@@ -5,7 +5,7 @@ use crate::partition::marginal::sample::{Resolve, resolve_profile};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::NodeSeq;
 use crate::partition::storage::sparse::{
-  SharedProfiles, SparseEdgeForward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
+  NodePosterior, SharedProfiles, SparseEdgeForward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
 };
 use crate::seq::mutation::Sub;
 use crate::seq::sink::AmbiguousSites;
@@ -58,7 +58,7 @@ pub(crate) fn shared_map_changes(
   if !ranges.is_empty() {
     sequence.for_each_state(&ranges, &mut |pos, state| {
       if alphabet.is_canonical(state)
-        && node.own_posterior_at(pos, state).is_none()
+        && !node.profile.variable.contains_key(pos)
         && let Some(fixed) = node.profile.shared_at(pos, state)
         && fixed.mode(alphabet) != state
       {
@@ -69,12 +69,12 @@ pub(crate) fn shared_map_changes(
   result.into_iter().collect()
 }
 
-pub(crate) fn map_seq(node: &SparseNodeState, sequence: &Seq, alphabet: &Alphabet) -> Seq {
+pub(crate) fn map_seq(node: &NodePosterior<'_>, sequence: &Seq, alphabet: &Alphabet) -> Seq {
   map_seq_sampled(node, sequence, alphabet, &mut Resolve::Argmax)
 }
 
 pub(crate) fn map_seq_sampled(
-  node: &SparseNodeState,
+  node: &NodePosterior<'_>,
   sequence: &Seq,
   alphabet: &Alphabet,
   resolve: &mut Resolve,
@@ -85,7 +85,7 @@ pub(crate) fn map_seq_sampled(
     seq[pos] = state;
   }
   if matches!(resolve, Resolve::Argmax) {
-    for change in &node.map_changes {
+    for change in &node.node.map_changes {
       seq[change.pos()] = change.qry();
     }
   } else {
@@ -94,7 +94,7 @@ pub(crate) fn map_seq_sampled(
       if node.own_posterior_at(pos, state).is_some() {
         continue;
       }
-      if let Some(fixed) = node.profile.shared_at(pos, state) {
+      if let Some(fixed) = node.node.profile.shared_at(pos, state) {
         seq[pos] = alphabet.char(resolve_profile(aview1(&fixed.dis), resolve));
       }
     }
@@ -104,7 +104,7 @@ pub(crate) fn map_seq_sampled(
 }
 
 fn variable_states<'a>(
-  node: &'a SparseNodeState,
+  node: &'a NodePosterior<'a>,
   sequence: &'a Seq,
   alphabet: &'a Alphabet,
   resolve: &'a mut Resolve<'_>,
@@ -116,7 +116,7 @@ fn variable_states<'a>(
 }
 
 pub(crate) fn internal_ambiguity(
-  node: &SparseNodeState,
+  node: &NodePosterior<'_>,
   sequence: &Seq,
   alphabet: &Alphabet,
   threshold: AmbiguityThreshold,
@@ -140,8 +140,9 @@ pub(crate) fn internal_ambiguity(
       })
       .collect()
   };
-  let default_codes = codes(&node.profile.shared.default);
+  let default_codes = codes(&node.node.profile.shared.default);
   let group_codes = node
+    .node
     .profile
     .shared
     .ranged
@@ -156,6 +157,7 @@ pub(crate) fn internal_ambiguity(
       .filter(|&(pos, &state)| node.own_posterior_at(pos, state).is_none())
       .filter_map(|(pos, state)| {
         let codes = node
+          .node
           .profile
           .shared
           .ranged
@@ -169,7 +171,7 @@ pub(crate) fn internal_ambiguity(
 }
 
 pub(crate) fn root_tip_ambiguity(
-  node: &SparseNodeState,
+  node: &NodePosterior<'_>,
   obs: &SparseNodeObs,
   sequence: &Seq,
   alphabet: &Alphabet,
@@ -192,7 +194,7 @@ pub(crate) fn root_tip_ambiguity(
 
 pub(crate) struct LeafPosterior<'a> {
   pub(crate) edge: &'a SparseEdgeForward,
-  pub(crate) parent: &'a SparseNodeState,
+  pub(crate) pi: &'a Array1<f64>,
   pub(crate) parent_states: DeletedStates,
   pub(crate) unobserved: &'a [(usize, usize)],
   pub(crate) transition: Array2<f64>,
@@ -200,19 +202,18 @@ pub(crate) struct LeafPosterior<'a> {
 }
 
 impl LeafPosterior<'_> {
+  /// The posterior at an observed site of a leaf: the message from the parent propagated along the edge, times the
+  /// prior and the observation.
   pub(crate) fn at(&self, observed: AsciiChar, pos: usize) -> Option<Array1<f64>> {
     let state = self.parent_states.states[pos];
     let message = &self.edge.msg_to_child;
-    let distribution = if observed == self.alphabet.unknown() {
-      self.parent.posterior_at(pos, state)?.dis
-    } else {
-      message
-        .variable
-        .get(pos)
-        .map(|v| v.dis)
-        .or_else(|| message.shared_at(pos, state).map(|fixed| fixed.dis.as_slice()))?
-    };
-    let mut posterior = self.transition.dot(&aview1(distribution));
+    let distribution = message
+      .variable
+      .get(pos)
+      .map(|v| v.dis)
+      .or_else(|| message.shared_at(pos, state).map(|fixed| fixed.dis.as_slice()))?;
+    let mut posterior = self.transition.t().dot(&aview1(distribution));
+    posterior *= self.pi;
     posterior *= self.alphabet.profile(observed)?;
     let total = posterior.sum();
     if total > 0.0 && total.is_finite() {

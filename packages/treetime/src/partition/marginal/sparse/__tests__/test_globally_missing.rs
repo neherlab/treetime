@@ -35,11 +35,11 @@ mod tests {
 
     let mut entries = BTreeMap::new();
     for node in graph.get_nodes().filter(|node| !node.is_leaf()) {
-      let state = &reconstruction.node_states[&node.key()];
+      let state = reconstruction.node_posterior(&schedule, node.key())?;
       let sequence = fitch_sequence(&reconstruction.partition, &schedule, node.key())?;
       let mut listed = vec![];
       for pos in [1, 2, 3, 5] {
-        if state.profile.variable.contains_key(pos) || state.outside.variable.contains_key(pos) {
+        if state.node.profile.variable.contains_key(pos) || state.missing.variable.contains_key(pos) {
           listed.push(pos);
         }
       }
@@ -60,6 +60,57 @@ mod tests {
       },
       entries,
       "columns 1, 2 and 5 hold no data in any tip and take the equilibrium from a group at every node; column 3, without data below X only, needs no listed entry either"
+    );
+    Ok(())
+  }
+
+  /// Shared rows where the subtree of the child has no data keep the number of reference positions they stand for,
+  /// down to the leaves of an unobserved clade.
+  #[test]
+  fn test_rows_without_child_data_keep_their_reference_counts() -> Result<(), Report> {
+    use crate::test_utils::run_sparse_marginal_with_newick;
+    use treetime_utils::interval::range::range_contains;
+
+    let tree = "((A:0.1,B:0.2)X:0.1,(C:0.1,D:0.2)Y:0.3)R;";
+    let unobserved = "N".repeat(40);
+    let alignment = format!(
+      ">A\n{a}\n>B\n{a}\n>C\nCCCCCCCCCC{unobserved}\n>D\nCCCCCCCCCC{unobserved}\n",
+      a = "A".repeat(50)
+    );
+    let (_, reconstruction) = run_sparse_marginal_with_newick(tree, &alignment, &make_nonuniform_gtr()?)?;
+    let parsed = nwk_read(tree.as_bytes())?;
+
+    let mut counts = BTreeMap::new();
+    for edge in parsed.graph.get_edges() {
+      let no_data = &reconstruction.edges.backward[&edge.key()].child_no_data;
+      let message = &reconstruction.edges.forward[&edge.key()].msg_to_child;
+      let shared: usize = message
+        .shared
+        .ranged
+        .tables()
+        .iter()
+        .filter(|table| range_contains(no_data, table.ranges[0].0))
+        .flat_map(|table| table.profiles.iter())
+        .map(|profile| profile.count)
+        .sum();
+      let listed = message
+        .variable
+        .keys()
+        .filter(|&&pos| range_contains(no_data, pos))
+        .count();
+      counts.insert(parsed.names[edge.target()].to_owned(), shared + listed);
+    }
+
+    assert_eq!(
+      btreemap! {
+        o!("A") => 0,
+        o!("B") => 0,
+        o!("C") => 40,
+        o!("D") => 40,
+        o!("X") => 0,
+        o!("Y") => 40,
+      },
+      counts
     );
     Ok(())
   }

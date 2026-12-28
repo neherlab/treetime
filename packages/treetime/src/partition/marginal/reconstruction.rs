@@ -8,16 +8,20 @@ use crate::partition::alignment_sequences::StreamOptions;
 use crate::partition::history::History;
 use crate::partition::marginal::dense::partition::{DenseMarginalEdges, PartitionMarginalDense};
 use crate::partition::marginal::posterior_states::AmbiguityThreshold;
-use crate::partition::marginal::sample::SampleMode;
+use crate::partition::marginal::sample::{Resolve, SampleMode};
+use crate::partition::marginal::sequences::sample_internal_sequences;
 use crate::partition::marginal::shared::reconcile::{live_node_keys, reconcile_node_states};
 use crate::partition::marginal::shared::update::{MarginalPasses, MarginalUpdate, TransitionCounts};
+use crate::partition::marginal::sparse::message::posterior_rows;
 use crate::partition::marginal::sparse::partition::{PartitionMarginalSparse, SparseMarginalEdges};
-use crate::partition::marginal::sparse::reconstruct::{LeafPosterior, internal_ambiguity, root_tip_ambiguity};
+use crate::partition::marginal::sparse::reconstruct::{
+  LeafPosterior, internal_ambiguity, map_seq, map_seq_sampled, root_tip_ambiguity,
+};
 use crate::partition::marginal::sparse::sequences::{fitch_sequence, fitch_states_through_deletions};
 use crate::partition::optimize::contribution::OptimizationContribution;
 use crate::partition::resolve::PartitionLayout;
 use crate::partition::storage::dense::DenseNodeState;
-use crate::partition::storage::sparse::SparseNodeState;
+use crate::partition::storage::sparse::{MissingRows, NodePosterior, SparseNodeState};
 use crate::progress::LogSink;
 use crate::seq::indel::InDel;
 use crate::seq::mutation::{
@@ -115,12 +119,14 @@ impl MarginalReconstruction {
     sample_mode: SampleMode,
     rng: &mut dyn Rng,
   ) -> Result<NodeMap<Seq>, Report> {
-    each_kind!(self, |reconstruction| reconstruction.partition.sample_sequences(
-      graph,
-      &reconstruction.node_states,
-      sample_mode,
-      rng
-    ))
+    match self {
+      Self::Dense(reconstruction) => {
+        reconstruction
+          .partition
+          .sample_sequences(graph, &reconstruction.node_states, sample_mode, rng)
+      },
+      Self::Sparse(reconstruction) => reconstruction.sample_sequences(graph, sample_mode, rng),
+    }
   }
 
   pub(crate) fn node_sequence(&self, graph: &Graph, impute: bool, node_key: GraphNodeKey) -> Result<Seq, Report> {
@@ -293,9 +299,12 @@ impl<'a> ReconstructionRef<'a> {
   }
 
   pub(crate) fn root_sequence(self, graph: &Graph) -> Result<Seq, Report> {
-    each_kind!(self, |reconstruction| reconstruction
-      .partition
-      .root_sequence(&reconstruction.node_states, graph))
+    match self {
+      Self::Dense(reconstruction) => reconstruction
+        .partition
+        .root_sequence(&reconstruction.node_states, graph),
+      Self::Sparse(reconstruction) => reconstruction.root_sequence(graph),
+    }
   }
 
   pub(crate) fn edge_subs(self, graph: &Graph, edge_key: GraphEdgeKey) -> Result<Vec<Sub>, Report> {
@@ -428,7 +437,7 @@ impl SparseReconstruction {
     let root = part.inheritance.root(schedule)?;
     Ok(LeafPosterior {
       edge,
-      parent: &self.node_states[&parent],
+      pi: self.gtr.pi(),
       parent_states: fitch_states_through_deletions(part, schedule, parent)?,
       unobserved: &part.obs_nodes[&root].ranges.unknown,
       transition: self.gtr.expQt(edge.branch_length),
@@ -448,7 +457,7 @@ impl SparseReconstruction {
     if part.inheritance.children(&schedule, key).next().is_some() {
       let sequence = fitch_sequence(part, &schedule, key)?;
       return Ok(internal_ambiguity(
-        &self.node_states[&key],
+        &self.node_posterior(&schedule, key)?,
         &sequence,
         &part.alphabet,
         threshold,
@@ -460,7 +469,7 @@ impl SparseReconstruction {
     }
     let Some((parent, edge)) = part.inheritance.sole_parent(&schedule, key)? else {
       return Ok(root_tip_ambiguity(
-        &self.node_states[&key],
+        &self.node_posterior(&schedule, key)?,
         obs,
         &part.root_sequence,
         &part.alphabet,
@@ -468,6 +477,81 @@ impl SparseReconstruction {
       ));
     };
     Ok(self.leaf_posterior(&schedule, parent, edge)?.ambiguity(obs, threshold))
+  }
+
+  /// The posterior of a node at every site. Where its subtree has no data, the message of its parent edge propagated
+  /// along the edge, times the prior; the equilibrium at a root.
+  pub(crate) fn node_posterior(
+    &self,
+    schedule: &GraphSchedule<'_>,
+    key: GraphNodeKey,
+  ) -> Result<NodePosterior<'_>, Report> {
+    let Some((parent, edge)) = self.partition.inheritance.sole_parent(schedule, key)? else {
+      return Ok(self.root_posterior(key));
+    };
+    let node = &self.node_states[&key];
+    if node.no_data.is_empty() {
+      return Ok(NodePosterior {
+        node,
+        missing: MissingRows::default(),
+        references: None,
+      });
+    }
+    let forward = &self.edges.forward[&edge];
+    Ok(NodePosterior {
+      node,
+      missing: posterior_rows(
+        &forward.msg_to_child,
+        &node.no_data,
+        &self.gtr.expQt(forward.branch_length),
+        self.gtr.pi(),
+      ),
+      references: Some(fitch_states_through_deletions(&self.partition, schedule, parent)?.states),
+    })
+  }
+
+  /// The posterior of a root: the equilibrium where no leaf has data.
+  pub(crate) fn root_posterior(&self, key: GraphNodeKey) -> NodePosterior<'_> {
+    let node = &self.node_states[&key];
+    NodePosterior {
+      node,
+      missing: MissingRows::uniform(
+        &node.no_data,
+        &self.gtr.pi().iter().copied().collect(),
+        &self.partition.alphabet,
+      ),
+      references: None,
+    }
+  }
+
+  pub(crate) fn root_sequence(&self, graph: &Graph) -> Result<Seq, Report> {
+    let schedule = GraphSchedule::new(graph)?;
+    let root_key = self.partition.inheritance.root(&schedule)?;
+    let sequence = fitch_sequence(&self.partition, &schedule, root_key)?;
+    Ok(map_seq(
+      &self.node_posterior(&schedule, root_key)?,
+      &sequence,
+      &self.partition.alphabet,
+    ))
+  }
+
+  pub(crate) fn sample_sequences(
+    &self,
+    graph: &Graph,
+    sample_mode: SampleMode,
+    rng: &mut dyn Rng,
+  ) -> Result<NodeMap<Seq>, Report> {
+    let schedule = GraphSchedule::new(graph)?;
+    let partition = &self.partition;
+    sample_internal_sequences(graph, &partition.inheritance, sample_mode, |key| {
+      let sequence = fitch_sequence(partition, &schedule, key)?;
+      Ok(map_seq_sampled(
+        &self.node_posterior(&schedule, key)?,
+        &sequence,
+        &partition.alphabet,
+        &mut Resolve::Sample(&mut *rng),
+      ))
+    })
   }
 
   pub(crate) fn supported_fitch_subs(&self, edge_key: GraphEdgeKey) -> impl Iterator<Item = &Sub> {

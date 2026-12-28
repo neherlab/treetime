@@ -2,7 +2,7 @@
 pub(super) mod tests {
   use crate::alphabet::alphabet::Alphabet;
   use crate::partition::marginal::reconstruction::SparseReconstruction;
-  use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
+  use crate::partition::marginal::sparse::partition::{FoldTolerance, PartitionMarginalSparse};
   use crate::partition::storage::sparse::{SparseEdgeObs, SparseNodeObs};
   use crate::prune::prune::prune_nodes;
   use crate::seq::mutation::Sub;
@@ -573,7 +573,7 @@ pub(super) mod tests {
         vec![]
       } else {
         let mut partition = PartitionMarginalSparse {
-          fold: Default::default(),
+          fold: FoldTolerance::default(),
           alphabet: Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?,
           length: 100,
           total_length: 100,
@@ -621,7 +621,7 @@ pub(super) mod tests {
         vec![]
       } else {
         let mut partition = PartitionMarginalSparse {
-          fold: Default::default(),
+          fold: FoldTolerance::default(),
           alphabet: Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?,
           length: 100,
           total_length: 100,

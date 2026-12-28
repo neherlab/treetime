@@ -230,7 +230,10 @@ pub(crate) mod tests {
           .internal_nodes
           .iter()
           .map(|&node| {
-            let state = &sparse.node_states[&node];
+            let state = sparse.node_posterior(
+              &treetime_graph::schedule::GraphSchedule::new(&self.case.tree.graph)?,
+              node,
+            )?;
             let sequence = &sequences[&node];
             let mut posterior = Array2::zeros((CALIBRATION_LENGTH, alphabet.n_canonical()));
             for (pos, mut row) in posterior.rows_mut().into_iter().enumerate() {

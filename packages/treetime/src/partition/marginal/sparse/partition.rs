@@ -1,11 +1,7 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::cancel::Cancel;
 use crate::gtr::gtr::GTR;
-use crate::partition::marginal::sample::{Resolve, SampleMode};
-use crate::partition::marginal::sequences::sample_internal_sequences;
 use crate::partition::marginal::shared::update::{MarginalBackward, MarginalEdges, MarginalForward, MarginalPasses};
-use crate::partition::marginal::sparse::reconstruct::{map_seq, map_seq_sampled};
-use crate::partition::marginal::sparse::sequences::fitch_sequence;
 use crate::partition::marginal::sparse::{backward, forward};
 use crate::partition::optimize::contribution::OptimizationContribution;
 use crate::partition::storage::sparse::{
@@ -21,7 +17,6 @@ use treetime_graph::graph::Graph;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::node::GraphNodeKey;
 use treetime_graph::reroot::EdgeMergeInfo;
-use treetime_graph::schedule::GraphSchedule;
 use treetime_graph::scope::Inheritance;
 use treetime_primitives::Seq;
 use treetime_utils::interval::range_union::range_union;
@@ -42,7 +37,7 @@ impl FoldTolerance {
 
   pub(crate) fn is_close(self, candidate: &[f64], shared: &[f64]) -> bool {
     izip!(candidate, shared)
-      .all(|(&a, &b)| a == b || ((a - b).abs() <= self.absolute && (a / b).ln().abs() <= self.relative))
+      .all(|(&a, &b)| (a == 0.0 && b == 0.0) || ((a - b).abs() <= self.absolute && (a / b).ln().abs() <= self.relative))
   }
 }
 
@@ -91,13 +86,6 @@ impl PartitionMarginalSparse {
 
   pub fn fitch_root_sequence(&self) -> Seq {
     self.root_sequence.clone()
-  }
-
-  pub(crate) fn root_sequence(&self, node_states: &NodeMap<SparseNodeState>, graph: &Graph) -> Result<Seq, Report> {
-    let schedule = GraphSchedule::new(graph)?;
-    let root_key = self.inheritance.root(&schedule)?;
-    let sequence = fitch_sequence(self, &schedule, root_key)?;
-    Ok(map_seq(&node_states[&root_key], &sequence, &self.alphabet))
   }
 
   pub(crate) fn edge_effective_length(&self, graph: &Graph, edge_key: GraphEdgeKey) -> Result<usize, Report> {
@@ -177,25 +165,6 @@ impl PartitionMarginalSparse {
     Err(make_internal_report!(
       "Node {node_key} is new after a topology change, but no ancestor carries a sequence observation"
     ))
-  }
-
-  pub(crate) fn sample_sequences(
-    &self,
-    graph: &Graph,
-    node_states: &NodeMap<SparseNodeState>,
-    sample_mode: SampleMode,
-    rng: &mut dyn rand::Rng,
-  ) -> Result<NodeMap<Seq>, Report> {
-    let schedule = GraphSchedule::new(graph)?;
-    sample_internal_sequences(graph, &self.inheritance, sample_mode, |key| {
-      let sequence = fitch_sequence(self, &schedule, key)?;
-      Ok(map_seq_sampled(
-        &node_states[&key],
-        &sequence,
-        &self.alphabet,
-        &mut Resolve::Sample(&mut *rng),
-      ))
-    })
   }
 }
 

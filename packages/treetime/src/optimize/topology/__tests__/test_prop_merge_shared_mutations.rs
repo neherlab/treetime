@@ -7,7 +7,7 @@
 mod tests {
   use crate::alphabet::alphabet::Alphabet;
   use crate::optimize::topology::merge_shared_mutations::merge_shared_mutation_branches;
-  use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
+  use crate::partition::marginal::sparse::partition::{FoldTolerance, PartitionMarginalSparse};
   use crate::partition::storage::sparse::{SparseNodeObs, SparseNodeState};
   use crate::seq::mutation::Sub;
   use crate::test_utils::sparse_topology_partitions;
@@ -485,7 +485,7 @@ mod tests {
       }
 
       let partition = PartitionMarginalSparse {
-        fold: Default::default(),
+        fold: FoldTolerance::default(),
         alphabet,
         length,
         total_length: length,

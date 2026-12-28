@@ -1,6 +1,6 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::partition::marginal::dense::partition::PartitionMarginalDense;
-use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
+use crate::partition::marginal::sparse::partition::{FoldTolerance, PartitionMarginalSparse};
 use crate::partition::storage::sparse::{FitchNodeData, SparseEdgeObs, SparseNodeState};
 use crate::seq::alignment::NodeSeqInput;
 use eyre::Report;
@@ -35,7 +35,7 @@ impl PartitionFitch {
     }
 
     let partition = PartitionMarginalSparse {
-      fold: Default::default(),
+      fold: FoldTolerance::default(),
       alphabet: self.alphabet,
       length: self.length,
       total_length: self.length,

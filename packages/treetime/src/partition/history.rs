@@ -61,7 +61,7 @@ impl<'a> History<'a> {
     match self {
       Self::Fitch(part) => part.nodes[&key].seq.sequence.clone(),
       Self::Marginal(part) => map_seq(
-        &part.node_states[&key],
+        &part.root_posterior(key),
         &part.partition.root_sequence,
         &part.partition.alphabet,
       ),
@@ -144,9 +144,10 @@ impl<'a> History<'a> {
         part.partition.obs_nodes[&key].ranges.unknown.clone(),
         part.partition.obs_nodes[&root].ranges.unknown.clone(),
       ]);
+      let root = part.root_posterior(root);
       for (start, end) in unobserved {
         for (offset, state) in seq[start..end].iter_mut().enumerate() {
-          *state = part.node_states[&root].map_state(start + offset, *state, alphabet);
+          *state = root.map_state(start + offset, *state, alphabet);
         }
       }
     }

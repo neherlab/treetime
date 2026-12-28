@@ -4,7 +4,7 @@ mod tests {
   use crate::optimize::params::TopologyOps;
   use crate::optimize::topology::merge_shared_mutations::MergeLedger;
   use crate::optimize::topology::resolve_polytomy::resolve_polytomies;
-  use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
+  use crate::partition::marginal::sparse::partition::{FoldTolerance, PartitionMarginalSparse};
   use crate::seq::mutation::Sub;
   use crate::test_utils::sparse_topology_partition;
   use crate::test_utils::{find_node_key_by_name, fitch_edge_obs};
@@ -333,7 +333,7 @@ mod tests {
       }
 
       let partition = PartitionMarginalSparse {
-        fold: Default::default(),
+        fold: FoldTolerance::default(),
         alphabet,
         length,
         total_length: length,

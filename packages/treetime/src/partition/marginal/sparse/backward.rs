@@ -8,7 +8,7 @@ use crate::partition::marginal::sparse::message::{combine_messages, group_specs,
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::PathStates;
 use crate::partition::storage::sparse::{
-  Outside, SharedProfiles, SharedTables, SparseEdgeBackward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
+  SharedProfiles, SharedTables, SparseEdgeBackward, SparseEdgeObs, SparseNodeObs, SparseNodeState,
   SparseSeqDistribution,
 };
 use crate::partition::storage::var_pos_map::VarPosMap;
@@ -90,25 +90,28 @@ impl SparseBackwardPass<'_> {
     let inheritance = &partition.inheritance;
     let children = inheritance.child_messages(self.schedule, key, children)?;
     let (msg_to_parent, no_data) = if children.is_empty() {
-      (leaf_message(obs, &partition.alphabet)?, obs.ranges.non_char.clone())
+      (
+        leaf_message(obs, &partition.alphabet)?,
+        Arc::from(obs.ranges.non_char.as_slice()),
+      )
     } else {
       let child_edges = child_edges(key, &children)?;
-      let no_data = range_intersection_iter(child_edges.iter().map(|edge| &edge.child_no_data)).collect_vec();
+      let child_no_data = child_edges.iter().map(|edge| edge.child_no_data.to_vec()).collect_vec();
+      let no_data: Arc<[(usize, usize)]> = range_intersection_iter(child_no_data.iter()).collect();
       let msg = self.combine_child_messages(key, &children, &child_edges, obs, &no_data)?;
       (msg, no_data)
     };
 
-    let (profile, outside, parent_message) = match (inheritance.parent(self.schedule, key), edge_obs) {
+    let (profile, parent_message) = match (inheritance.parent(self.schedule, key), edge_obs) {
       (Some((_, _, edge_key)), Some(_)) => {
         let branch_length = fix_branch_length(partition.total_length, self.branch_lengths[&edge_key]);
         let msg_from_child = propagate_raw(&gtr.expQt(branch_length).t().to_owned(), &msg_to_parent);
         (
           SparseSeqDistribution::default(),
-          Outside::default(),
           smallvec![SparseEdgeBackward {
             msg_to_parent,
             msg_from_child,
-            child_no_data: no_data,
+            child_no_data: Arc::clone(&no_data),
           }],
         )
       },
@@ -118,11 +121,7 @@ impl SparseBackwardPass<'_> {
         } else {
           msg_to_parent
         };
-        (
-          profile,
-          Outside::equilibrium(no_data, gtr.pi(), &partition.alphabet),
-          PerEdge::new(),
-        )
+        (profile, PerEdge::new())
       },
       _ => {
         return Err(make_internal_report!(
@@ -134,7 +133,7 @@ impl SparseBackwardPass<'_> {
     let output = Arc::new((
       SparseNodeState {
         profile,
-        outside,
+        no_data,
         map_changes: vec![],
       },
       parent_message,

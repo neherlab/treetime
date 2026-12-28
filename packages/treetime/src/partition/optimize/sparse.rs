@@ -19,10 +19,10 @@ pub(crate) fn get_coefficients(
       + backward.msg_to_parent.variable.len()
       + forward.msg_to_child.shared.default.len(),
   );
-  visit_edge_profiles(backward, forward, edge_obs, |pair| {
+  visit_edge_profiles(backward, forward, edge_obs, gtr.pi(), |pair| {
     site_contributions.add(
       pair.count.to_f64_exact(),
-      aview1(pair.subtree).dot(gtr.v()) * aview1(pair.outside).dot(&gtr.v_inv().t()),
+      aview1(pair.subtree).dot(gtr.v()) * aview1(&pair.outside).dot(&gtr.v_inv().t()),
     );
   })?;
   Ok(PartitionContribution::new(site_contributions.into_vec(), gtr))

@@ -5,7 +5,7 @@ mod tests {
   use crate::optimize::topology::merge_shared_mutations::merge_shared_mutation_branches;
   use crate::partition::marginal::reconstruction::SparseReconstruction;
   use crate::partition::marginal::sparse::alignment_indels::sparse_alignment_groups;
-  use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
+  use crate::partition::marginal::sparse::partition::{FoldTolerance, PartitionMarginalSparse};
   use crate::partition::storage::sparse::SparseEdgeObs;
   use crate::pretty_assert_ulps_eq;
   use crate::prune::__tests__::test_prune::tests::helpers::*;
@@ -179,7 +179,7 @@ mod tests {
     let internal_b_edge_key = find_edge_key(&graph, &names, "internal", "B").unwrap();
 
     let mut partition = PartitionMarginalSparse {
-      fold: Default::default(),
+      fold: FoldTolerance::default(),
       alphabet: Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?,
       length: 100,
       total_length: 100,
@@ -260,7 +260,7 @@ mod tests {
     let internal_b_edge_key = find_edge_key(&graph, &names, "internal", "B").unwrap();
 
     let mut partition = PartitionMarginalSparse {
-      fold: Default::default(),
+      fold: FoldTolerance::default(),
       alphabet: Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?,
       length: 100,
       total_length: 100,
@@ -324,7 +324,7 @@ mod tests {
     let internal_b_edge_key = find_edge_key(&graph, &names, "internal", "B").unwrap();
 
     let mut partition = PartitionMarginalSparse {
-      fold: Default::default(),
+      fold: FoldTolerance::default(),
       alphabet: Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?,
       length: 100,
       total_length: 100,
@@ -386,7 +386,7 @@ mod tests {
     let internal_b_edge_key = find_edge_key(&graph, &names, "internal", "B").unwrap();
 
     let mut partition1 = PartitionMarginalSparse {
-      fold: Default::default(),
+      fold: FoldTolerance::default(),
       alphabet: Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?,
       length: 100,
       total_length: 100,
@@ -409,7 +409,7 @@ mod tests {
       .insert(internal_b_edge_key, SparseEdgeObs::default());
 
     let mut partition2 = PartitionMarginalSparse {
-      fold: Default::default(),
+      fold: FoldTolerance::default(),
       alphabet: Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?,
       length: 100,
       total_length: 100,
@@ -689,7 +689,7 @@ mod tests {
     let mut graph: Graph = graph;
 
     let mut partition = PartitionMarginalSparse {
-      fold: Default::default(),
+      fold: FoldTolerance::default(),
       alphabet: Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?,
       length: 100,
       total_length: 100,
@@ -768,7 +768,7 @@ mod tests {
     let internal_b_edge_key = find_edge_key(&graph, &names, "internal", "B").unwrap();
 
     let mut partition = PartitionMarginalSparse {
-      fold: Default::default(),
+      fold: FoldTolerance::default(),
       alphabet: Alphabet::new(crate::alphabet::alphabet::AlphabetName::Nuc)?,
       length: 100,
       total_length: 100,

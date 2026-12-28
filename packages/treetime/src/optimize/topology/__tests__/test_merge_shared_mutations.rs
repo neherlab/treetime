@@ -9,7 +9,7 @@ pub(crate) mod tests {
   use crate::gtr::jc_distance::jukes_cantor_distance;
   use crate::optimize::topology::merge_shared_mutations::merge_shared_mutation_branches;
   use crate::partition::marginal::reconstruction::SparseReconstruction;
-  use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
+  use crate::partition::marginal::sparse::partition::{FoldTolerance, PartitionMarginalSparse};
   use crate::partition::storage::sparse::{SparseEdgeObs, SparseNodeObs, SparseNodeState};
   use crate::seq::mutation::Sub;
   use crate::test_utils::sparse_topology_partitions;
@@ -335,7 +335,7 @@ pub(crate) mod tests {
     p2_obs_edges.insert(edge_c, SparseEdgeObs::default());
 
     let p2 = PartitionMarginalSparse {
-      fold: Default::default(),
+      fold: FoldTolerance::default(),
       alphabet: p2_alphabet,
       length: 200,
       total_length: 200,
@@ -717,7 +717,7 @@ pub(crate) mod tests {
       }
 
       let partition = PartitionMarginalSparse {
-        fold: Default::default(),
+        fold: FoldTolerance::default(),
         alphabet,
         length,
         total_length: length,
@@ -813,7 +813,7 @@ pub(crate) mod tests {
       }
 
       let partition = PartitionMarginalSparse {
-        fold: Default::default(),
+        fold: FoldTolerance::default(),
         alphabet,
         length,
         total_length: length,

@@ -19,7 +19,7 @@ pub(super) mod tests {
   use crate::partition::marginal::dense::partition::PartitionMarginalDense;
   use crate::partition::marginal::reconstruction::{DenseReconstruction, SparseReconstruction};
   use crate::partition::marginal::shared::update::MarginalEdges;
-  use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
+  use crate::partition::marginal::sparse::partition::{FoldTolerance, PartitionMarginalSparse};
   use crate::partition::set::PartitionSet;
   use crate::partition::storage::sparse::SparseNodeObs;
   use crate::progress::NoopProgress;
@@ -691,7 +691,7 @@ pub(super) mod tests {
     pub(crate) fn empty_sparse_recon() -> Result<SparseReconstruction, Report> {
       Ok(SparseReconstruction {
         partition: PartitionMarginalSparse {
-          fold: Default::default(),
+          fold: FoldTolerance::default(),
           alphabet: Alphabet::new(AlphabetName::Nuc)?,
           length: 100,
           total_length: 100,

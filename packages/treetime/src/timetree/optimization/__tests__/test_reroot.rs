@@ -9,7 +9,7 @@ mod tests {
   use crate::o;
   use crate::partition::fitch::passes::create_fitch_partition;
   use crate::partition::marginal::reconstruction::SparseReconstruction;
-  use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
+  use crate::partition::marginal::sparse::partition::{FoldTolerance, PartitionMarginalSparse};
   use crate::partition::marginal::sparse::reroot::reroot_sparse;
   use crate::partition::set::PartitionSet;
   use crate::partition::storage::sparse::{SparseNodeObs, SparseNodeState};
@@ -203,7 +203,7 @@ mod tests {
     );
 
     let partition = PartitionMarginalSparse {
-      fold: Default::default(),
+      fold: FoldTolerance::default(),
       alphabet: alphabet.clone(),
       length: 16,
       total_length: 16,
@@ -279,7 +279,7 @@ mod tests {
     let sub = Sub::new(c(b'G'), 2_usize, c(b'T'))?;
 
     let partition = PartitionMarginalSparse {
-      fold: Default::default(),
+      fold: FoldTolerance::default(),
       alphabet: alphabet.clone(),
       length: 8,
       total_length: 8,
@@ -360,7 +360,7 @@ mod tests {
     let indel = deletion((2, 4), seq![c(b'G'), c(b'T')]);
 
     let partition = PartitionMarginalSparse {
-      fold: Default::default(),
+      fold: FoldTolerance::default(),
       alphabet: alphabet.clone(),
       length: 8,
       total_length: 8,
@@ -434,7 +434,7 @@ mod tests {
     let sub3 = Sub::new(c(b'C'), 1_usize, c(b'A'))?;
 
     let partition = PartitionMarginalSparse {
-      fold: Default::default(),
+      fold: FoldTolerance::default(),
       alphabet: alphabet.clone(),
       length: 8,
       total_length: 8,

@@ -43,29 +43,32 @@ mod tests {
   }
 
   #[test]
-  fn test_outside_profiles_cover_only_unlisted_missing_sites() {
-    use crate::partition::marginal::sparse::forward::outside_at_missing;
-    use crate::partition::storage::sparse::SparseNodeState;
-    use crate::partition::storage::var_pos_map::VarPosMap;
+  fn test_missing_rows_cover_the_ranges_with_explicit_sites_tables_and_the_default() {
+    use crate::partition::storage::sparse::{MissingRows, SharedProfiles};
 
     let state = NUC_ALPHABET.unknown();
-    let mut parent = SparseNodeState::default();
-    let mut listed = VarPosMap::default();
-    for pos in [1, 2, 3, 5] {
-      parent.profile.variable.insert(pos, state, &[0.9, 0.1]);
+    let mut message = SparseSeqDistribution::default();
+    for pos in [1, 3, 7, 12] {
+      message.variable.insert(pos, state, &[0.9, 0.1]);
     }
-    for pos in [2, 3, 7] {
-      parent.outside.variable.insert(pos, state, &[0.2, 0.8]);
-    }
-    for pos in [2, 8] {
-      listed.insert(pos, state, &[0.5, 0.5]);
-    }
-    let outside = outside_at_missing(&parent, &[(1, 5), (6, 10)], &listed);
-    assert_eq!(&[1, 3, 7], outside.variable.keys().copied().collect_vec().as_slice());
-    assert_eq!(&[0.9, 0.1], outside.variable.get(3).unwrap().dis);
-    assert_eq!(&[0.2, 0.8], outside.variable.get(7).unwrap().dis);
-    assert_eq!(1, outside.ranged.tables().len());
-    assert_eq!(&[(4, 5), (6, 7), (9, 10)], &*outside.ranged.tables()[0].ranges);
+    let mut table = SharedTable {
+      ranges: [(6, 9)].into(),
+      ..SharedTable::default()
+    };
+    table.profiles.insert(state, 5, [0.2, 0.8].into_iter().collect());
+    let mut default = SharedProfiles::default();
+    default.insert(state, 7, [0.6, 0.4].into_iter().collect());
+    message.shared = SharedTables::new(default, [table]);
+
+    let rows = MissingRows::restrict(&message, &[(1, 5), (6, 10)]);
+    assert_eq!(&[1, 3, 7], rows.variable.keys().copied().collect_vec().as_slice());
+    let tables = rows.ranged.tables();
+    assert_eq!(2, tables.len());
+    assert_eq!(&[(6, 7), (8, 9)], &*tables[0].ranges);
+    assert_eq!(&[0.2, 0.8], tables[0].profiles[state].dis.as_slice());
+    assert_eq!(&[(2, 3), (4, 5), (9, 10)], &*tables[1].ranges);
+    assert_eq!(&[0.6, 0.4], tables[1].profiles[state].dis.as_slice());
+    assert!(tables.iter().all(|table| table.profiles[state].count == 0));
   }
 
   #[test]
@@ -76,7 +79,7 @@ mod tests {
       ..SharedTable::default()
     };
     group.profiles.insert(state, 5, [0.25, 0.75].into_iter().collect());
-    let groups = SharedTables::new(Default::default(), [group]);
+    let groups = SharedTables::new(crate::partition::storage::sparse::SharedProfiles::default(), [group]);
     let mapped = groups.map_dis(|p| p.iter().rev().copied().collect());
     assert!(std::sync::Arc::ptr_eq(
       &groups.ranged.tables()[0].ranges,
@@ -196,7 +199,8 @@ mod tests {
     let state = Seq::try_from_str("A")?[0];
     let log_odds = |profile: ArrayView1<'_, f64>| profile.mapv(|p| (p / profile[0]).ln());
 
-    let expected = log_odds(dense.edges.forward[&edge].msg_to_child.dis.row(0));
+    // The dense message includes the prior, the sparse one not.
+    let expected = log_odds((&dense.edges.forward[&edge].msg_to_child.dis.row(0) / model.pi()).view());
     let actual = log_odds(aview1(
       sparse.edges.forward[&edge].msg_to_child.profile_at(0, state).unwrap(),
     ));
@@ -296,6 +300,8 @@ mod tests {
       source: usize,
     ) -> Result<(EdgePairs, EdgePairs), Report> {
       let sequences = sparse.fitch_sequences(graph)?;
+      let with_prior =
+        |dis: &[f64]| -> Vec<f64> { dis.iter().zip(sparse.gtr.pi()).map(|(&value, &p)| value * p).collect() };
       let mut expanded = EdgePairs::new();
       let mut visited = EdgePairs::new();
       for edge in graph.get_edges() {
@@ -307,17 +313,26 @@ mod tests {
         let sites = expanded.entry((source, key)).or_default();
         for (pos, (&parent_state, &child_state)) in parent.iter().zip_eq(child.iter()).enumerate() {
           if !range_contains(&backward.child_no_data, pos) {
-            let outside = forward.msg_to_child.profile_at(pos, parent_state).map(bits);
+            let outside = forward
+              .msg_to_child
+              .profile_at(pos, parent_state)
+              .map(|dis| bits(&with_prior(dis)));
             let subtree = backward.msg_to_parent.profile_at(pos, child_state).map(bits);
             *sites.entry((outside, subtree)).or_default() += 1;
           }
         }
         let pairs = visited.entry((source, key)).or_default();
-        visit_edge_profiles(backward, forward, &sparse.partition.obs_edges[&key], |pair| {
-          *pairs
-            .entry((Some(bits(pair.outside)), Some(bits(pair.subtree))))
-            .or_default() += pair.count;
-        })?;
+        visit_edge_profiles(
+          backward,
+          forward,
+          &sparse.partition.obs_edges[&key],
+          sparse.gtr.pi(),
+          |pair| {
+            *pairs
+              .entry((Some(bits(&pair.outside)), Some(bits(pair.subtree))))
+              .or_default() += pair.count;
+          },
+        )?;
       }
       Ok((expanded, visited))
     }

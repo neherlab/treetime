@@ -5,7 +5,7 @@ mod tests {
   use crate::cancel::NoopCancel;
   use crate::gtr::get_gtr::{JC69Params, jc69};
   use crate::partition::marginal::reconstruction::SparseReconstruction;
-  use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
+  use crate::partition::marginal::sparse::partition::{FoldTolerance, PartitionMarginalSparse};
   use crate::partition::marginal::sparse::reroot::reroot_sparse;
   use crate::partition::storage::sparse::{SparseEdgeObs, SparseNodeObs, SparseNodeState};
   use crate::progress::NoopProgress;
@@ -42,7 +42,7 @@ mod tests {
     let stem_seq = Seq::try_from_slice(b"ACGTACGT")?;
     let r_seq = Seq::try_from_slice(b"ACTTA--T")?;
     let partition = PartitionMarginalSparse {
-      fold: Default::default(),
+      fold: FoldTolerance::default(),
       alphabet: alphabet.clone(),
       length: 8,
       total_length: 8,
@@ -182,7 +182,6 @@ mod tests {
     use treetime_graph::schedule::GraphSchedule;
     use treetime_primitives::AsciiChar;
     use treetime_utils::cast::ToF64Exact;
-    use treetime_utils::interval::range::range_contains;
     use treetime_utils::pretty_assert_abs_diff_eq;
 
     pub(super) fn check_edges(
@@ -195,8 +194,8 @@ mod tests {
         let forward = &recon.edges.forward[&key];
         let transition = recon.gtr.expQt(lengths[&key]);
         let mut total = backward.msg_to_parent.log_lh.value() + forward.msg_to_child.log_lh.value();
-        visit_edge_profiles(backward, forward, obs, |pair| {
-          let probability = aview1(pair.subtree).dot(&transition.dot(&aview1(pair.outside)));
+        visit_edge_profiles(backward, forward, obs, recon.gtr.pi(), |pair| {
+          let probability = aview1(pair.subtree).dot(&transition.dot(&aview1(&pair.outside)));
           total += pair.count.to_f64_exact() * probability.ln();
         })?;
         pretty_assert_abs_diff_eq!(expected, total, epsilon = 1e-9);
@@ -209,23 +208,10 @@ mod tests {
       let sequences = recon.fitch_sequences(graph)?;
       let mut rows: NodeMap<Vec<Array1<f64>>> = NodeMap::new();
       for &key in schedule.preorder() {
+        let node = recon.node_posterior(&schedule, key)?;
         let mut sites = Vec::new();
         for (pos, &state) in sequences[&key].iter().enumerate() {
-          // Tips have no outside cache. At missing sites the parent posterior
-          // propagates down the edge without any observation factor.
-          if let Some(&(parent, edge)) = schedule.parents(key).first()
-            && range_contains(&recon.edges.backward[&edge].child_no_data, pos)
-            && (graph.is_leaf(key) || !recon.partition.alphabet.is_canonical(state))
-          {
-            sites.push(
-              recon
-                .gtr
-                .expQt(recon.edges.forward[&edge].branch_length)
-                .dot(&rows[&parent][pos]),
-            );
-            continue;
-          }
-          let profile = recon.node_states[&key]
+          let profile = node
             .posterior_at(pos, state)
             .unwrap_or_else(|| panic!("Missing posterior at {key} site {pos} state {state}"));
           sites.push(aview1(profile.dis).to_owned());
