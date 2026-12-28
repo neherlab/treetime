@@ -172,7 +172,7 @@ pkg-config --modversion --variable=libdir openblas
 treetime debug
 ```
 
-Read `parallel_mode` and `num_threads` ([packages/treetime-utils/src/init/openblas.rs#L20-L41](../../packages/treetime-utils/src/init/openblas.rs#L20-L41)). A stripped binary or a dynamically linked library can hide `blas_thread_server` from `nm`.
+Read `parallel_mode` and `num_threads` ([packages/treetime-utils/src/init/openblas.rs#L28-L48](../../packages/treetime-utils/src/init/openblas.rs#L28-L48)). A stripped binary or a dynamically linked library can hide `blas_thread_server` from `nm`.
 
 ### 5.2 Mitigation options
 

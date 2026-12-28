@@ -24,10 +24,10 @@ Two smoke runs of the same binary against each other report no wall-time change 
 
 ## Proposed implementation plan
 
-Current locations: `def default_jobs()` at [dev/smoke#L1162-L1169](../../dev/smoke#L1162-L1169) sets the case concurrency; the "Slowest cases" block at [dev/smoke#L1760-L1765](../../dev/smoke#L1760-L1765) compares `wall_s` with `baseline_wall_s`; `result.json` records `cpu_s` ([dev/smoke#L1197](../../dev/smoke#L1197)). The fix direction lists three options; each plan below is independent.
+Current locations: `def default_jobs()` at [dev/smoke#L1166-L1173](../../dev/smoke#L1166-L1173) sets the case concurrency; the "Slowest cases" block at [dev/smoke#L1764-L1769](../../dev/smoke#L1764-L1769) compares `wall_s` with `baseline_wall_s`; `result.json` records `cpu_s` ([dev/smoke#L1201](../../dev/smoke#L1201)). The fix direction lists three options; each plan below is independent.
 
 - **CPU time**: add `cpu_s` and `baseline_cpu_s` to the case report (beside `wall_s`, read from the baseline `result.json`), and print the CPU-time change in "Slowest cases" in place of, or beside, the wall-time change. Threads of one case also compete with each other, so CPU time of a multi-threaded case still grows under load; note this in the report header
-- **Fixed thread budget**: pass `--jobs=<k>` to every case of a command that takes `--jobs` (`case.takes_jobs`, as the determinism rerun at [dev/smoke#L1201](../../dev/smoke#L1201) does), and run at most `default_jobs() // k` cases at the same time
+- **Fixed thread budget**: pass `--jobs=<k>` to every case of a command that takes `--jobs` (`case.takes_jobs`, as the determinism rerun at [dev/smoke#L1205](../../dev/smoke#L1205) does), and run at most `default_jobs() // k` cases at the same time
 - **Not comparable mark**: record the selected case set (or its hash) in `snapshot.json`, and print the wall-time change only when the baseline ran the same case set with the same `jobs`
 
 Validation: run `./dev/smoke` twice on the same binary with different `--only` selections and compare; no short case reports a wall-time or CPU-time change above the run-to-run noise. `dev/smoke` has no unit tests; check the report output by hand.

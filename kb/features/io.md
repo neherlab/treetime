@@ -44,7 +44,7 @@ The [command tables](../../packages/app-output/src/command_outputs.rs#L43-L140) 
 | Command | Output | When unavailable |
 | --- | --- | --- |
 | `ancestral`, `timetree`, `optimize`, `homoplasy` | `inferred-tree-nwk` | The run did not build a tree |
-| `timetree` | `sequences` | No alignment, input branch lengths, or automatic selection of input branch lengths. In automatic mode the result is known only after [mode selection](../../packages/app-commands/src/commands/timetree/args.rs#L511-L518) |
+| `timetree` | `sequences` | No alignment, input branch lengths, or automatic selection of input branch lengths. In automatic mode the result is known only after [mode selection](../../packages/app-commands/src/commands/timetree/args.rs#L474-L481) |
 
 ## v1-Only Formats
 

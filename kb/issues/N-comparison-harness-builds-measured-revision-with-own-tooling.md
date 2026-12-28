@@ -5,7 +5,7 @@
 
 The output-equality harness `dev/smoke` checks out the baseline (by default `rust`) into a worktree and builds it by running that revision's `./dev/docker/run` and its build task (`just br treetime`, or `./dev/dev br treetime` in older revisions). A revision under measurement therefore defines the mechanism intended to contain its own build execution.
 
-`def build_baseline_binary()` in `dev/smoke` adds a detached worktree at the baseline commit, and `def build_in_checkout()` runs that checkout's own `./dev/docker/run` and build task [dev/smoke#L957-L1007](../../dev/smoke#L957-L1007). `WRAPPER` defaults to the relative path `./dev/docker/run`, and `run_checked()` runs it with `cwd=checkout`, so the baseline worktree's own wrapper runs. This makes the measured revision part of the build and containment mechanism. It also means that the build settings that `def baseline_env()` passes to a baseline without `dev/cache-env`, such as `TREETIME_CARGO_HOME`, take effect only when the `dev/docker/run` of that revision reads them.
+`def build_baseline_binary()` in `dev/smoke` adds a detached worktree at the baseline commit, and `def build_in_checkout()` runs that checkout's own `./dev/docker/run` and build task [dev/smoke#L961-L1011](../../dev/smoke#L961-L1011). `WRAPPER` defaults to the relative path `./dev/docker/run`, and `run_checked()` runs it with `cwd=checkout`, so the baseline worktree's own wrapper runs. This makes the measured revision part of the build and containment mechanism. It also means that the build settings that `def baseline_env()` passes to a baseline without `dev/cache-env`, such as `TREETIME_CARGO_HOME`, take effect only when the `dev/docker/run` of that revision reads them.
 
 ## Decision axes
 

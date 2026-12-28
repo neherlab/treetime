@@ -6,7 +6,7 @@
 
 - **Rescale**: `run_homoplasy()` multiplies every branch length by `--rescale` before the reconstruction ([packages/app-commands/src/commands/homoplasy/run.rs#L96](../../packages/app-commands/src/commands/homoplasy/run.rs#L96))
 - **Statistics**: the terminal branch length uses `fn odd_substitution_probability()` of the rescaled branch length, -0.5 (e^{-2b} - 1) ([packages/treetime/src/homoplasy/pipeline.rs#L82-L87](../../packages/treetime/src/homoplasy/pipeline.rs#L82-L87), helper at [#L109-L111](../../packages/treetime/src/homoplasy/pipeline.rs#L109-L111)), and the report gives the total tree length in the same unit
-- **Help text**: the `--rescale` help states that the statistics read the rescaled branch lengths as substitutions per site ([packages/app-commands/src/commands/homoplasy/args.rs#L361-L370](../../packages/app-commands/src/commands/homoplasy/args.rs#L361-L370))
+- **Help text**: the `--rescale` help states that the statistics read the rescaled branch lengths as substitutions per site ([packages/app-commands/src/commands/homoplasy/args.rs#L318-L327](../../packages/app-commands/src/commands/homoplasy/args.rs#L318-L327))
 - **Reconstruction**: `ancestral::pipeline::run()` estimates each unspecified partition rate μ on the rescaled branch lengths ([kb/algo/gtr.md](../algo/gtr.md#rate-estimation-in-ancestral-and-homoplasy))
 - **v0**: TreeTime v0 has `--rescale` and reads the rescaled branch lengths as substitutions per site
 

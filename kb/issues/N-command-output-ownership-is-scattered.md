@@ -2,7 +2,7 @@
 
 The shared output module owns selection, default sets, path resolution, and tree-format dispatch through `fn plan()` [`packages/app-output/src/output_plan.rs#L22`](../../packages/app-output/src/output_plan.rs#L22) and `fn write_run_tree_outputs()` [`packages/app-output/src/tree_output.rs#L23`](../../packages/app-output/src/tree_output.rs#L23). Command runners with non-tree outputs still registers non-tree fields, checks data prerequisites, calls `output_unavailable()` [`packages/app-output/src/output_plan.rs#L503`](../../packages/app-output/src/output_plan.rs#L503) when data is missing, chooses projection inputs and comment providers, and writes non-tree outputs independently.
 
-`OutputRequest::resolve()` [`packages/app-commands/src/commands/shared/output_args.rs#L331`](../../packages/app-commands/src/commands/shared/output_args.rs#L331) is pure, and tree projection and writing are centralized. Ownership of a complete output plan and materialization contract remains distributed across command modules.
+`OutputRequest::resolve()` [`packages/app-commands/src/commands/shared/output_args.rs#L383`](../../packages/app-commands/src/commands/shared/output_args.rs#L383) is pure, and tree projection and writing are centralized. Ownership of a complete output plan and materialization contract remains distributed across command modules.
 
 ## Impact
 

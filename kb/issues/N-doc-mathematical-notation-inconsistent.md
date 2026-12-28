@@ -4,7 +4,7 @@ Algorithm Markdown and the generated CLI reference write mathematical expression
 
 - [kb/algo/ancestral.md](../algo/ancestral.md#marginal-ml), section "Marginal ML": the partial likelihood `w_k(X) = [sum_Y P(X->Y|t_i) * w_i(Y)] * ...` in a code block
 - [kb/algo/timetree.md](../algo/timetree.md), in code blocks: the skyline cost (section "Skyline Coalescent"), the rate interval (section "Rate contribution: susceptibility analysis"), and the combined interval (section "Combination")
-- [packages/app-docs/src/generated/en/reference/cli.md#L455](../../packages/app-docs/src/generated/en/reference/cli.md#L455): the skyline stiffness help writes `(stiffness/2) * Σ (ln(Tc_{i+1}/Tc_i))^2` in a code span. The text comes from the doc comment of the `--skyline-stiffness` flag [packages/app-commands/src/commands/timetree/args.rs#L746](../../packages/app-commands/src/commands/timetree/args.rs#L746), which `--help` also prints in a terminal
+- [packages/app-docs/src/generated/en/reference/cli.md#L458](../../packages/app-docs/src/generated/en/reference/cli.md#L458): the skyline stiffness help writes `(stiffness/2) * Σ (ln(Tc_{i+1}/Tc_i))^2` in a code span. The text comes from the doc comment of the `--skyline-stiffness` flag [packages/app-commands/src/commands/timetree/args.rs#L715](../../packages/app-commands/src/commands/timetree/args.rs#L715), which `--help` also prints in a terminal
 
 ## Scope
 

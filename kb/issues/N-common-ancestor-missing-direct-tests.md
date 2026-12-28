@@ -6,7 +6,7 @@ The function has no test in `packages/treetime-graph/src/__tests__/`. Its only c
 
 ## Proposed implementation plan
 
-1. Add `packages/treetime-graph/src/__tests__/test_common_ancestor.rs` and declare it in `packages/treetime-graph/src/__tests__/mod.rs`. Build the graph with a named-node setup inside `treetime-graph`, such as the helper `Tree::new()` in `mod helpers` of `packages/treetime-graph/src/__tests__/test_remove_leaves.rs`, which builds a graph from named edges (nodes `root`, `AB`, `A`, `B`, `C`, `D` below `C` for a deeper tip), so the tests name nodes, not keys. The `named_tree` helper of `packages/treetime/src/test_utils/__tests__/test_clades.rs` is in the `treetime` crate, which the tests of `treetime-graph` cannot use
+1. Add `packages/treetime-graph/src/__tests__/test_common_ancestor.rs` and declare it in `packages/treetime-graph/src/__tests__/mod.rs`. Build the graph with a named-node setup inside `treetime-graph`, such as the helper `Tree::new()` in `mod helpers` of `packages/treetime-graph/src/__tests__/test_remove_leaves.rs`, which builds a graph from named edges (nodes `root`, `AB`, `A`, `B`, `C`, `D` below `C` for a deeper tip), so the tests name nodes, not keys
 2. One `rstest` table, cases named by input class, expected node name from the hand-drawn topology (oracle: the definition of the most recent common ancestor on that tree):
    - single node `[A]` -> `A`
    - siblings `[A, B]` -> `AB`
