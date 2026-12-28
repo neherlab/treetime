@@ -17,7 +17,7 @@ v1 serializes the inferred coalescent time scale from the `timetree` command wit
 
 Report the coalescent as per-segment intervals rather than per-date points, and report both $T_c$ and the derived $N_e = T_c \cdot \text{gen\_per\_year}$ with their confidence bands. The rich JSON is the single source of truth; the flat rows are its projection, shifting the 0-based JSON index to 1-based.
 
-An inferred $T_c$ carries `converged`: `false` marks a skyline fit that stopped at its iteration limit before it reached the gradient tolerance, and such a fit has no confidence band.
+An inferred $T_c$ carries `converged`: `false` marks a skyline fit that stopped at its iteration limit before it reached the gradient tolerance, and such a fit has no confidence band. The outputs leave out each confidence limit of $T_c$ or $N_e$ that is 0 or not finite (checked separately for $T_c$ and for $N_e = T_c \cdot \text{gen\_per\_year}$) and keep the estimate and every other limit; the run warns once per affected segment, numbered as its row. Such limits come from segments without data that bound $T_c$, or from a very large `--coalescent-confidence`.
 
 A fixed, user-supplied $T_c$ writes one band-less segment spanning the tree, carrying no confidence band and no likelihood; the segment span is the time span of the lineage expectation. The stderr $N_e$ report uses the same gate, so the file and the screen agree. This diverges from v0, which writes nothing for a fixed $T_c$ (it writes the file only for `skyline` and prints estimates for `opt` and `const`; see `packages/legacy/treetime/treetime/wrappers.py#L525-L542`). The divergence is intentional and does not target v0 parity.
 

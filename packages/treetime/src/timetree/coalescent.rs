@@ -39,7 +39,7 @@ impl CoalescentOutput {
       .map(|i| {
         let tc_value = solve.tc_values[i];
         let estimate = |scale: &dyn Fn(f64) -> f64| match band {
-          Some(band) => Estimate::with_band(scale(tc_value), scale(band.lower[i]), scale(band.upper[i])),
+          Some(band) => Estimate::with_limits(scale(tc_value), scale(band.lower[i]), scale(band.upper[i])),
           None => Estimate::point(scale(tc_value)),
         };
         CoalescentSegment {
@@ -176,13 +176,17 @@ impl Estimate {
     }
   }
 
-  pub fn with_band(value: f64, lower: f64, upper: f64) -> Self {
+  pub fn with_limits(value: f64, lower: f64, upper: f64) -> Self {
     Self {
       value,
-      lower: Some(lower),
-      upper: Some(upper),
+      lower: usable_limit(lower),
+      upper: usable_limit(upper),
     }
   }
+}
+
+fn usable_limit(limit: f64) -> Option<f64> {
+  (limit.is_finite() && limit > 0.0).then_some(limit)
 }
 
 pub struct CoalescentSolve<'a> {

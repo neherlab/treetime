@@ -67,6 +67,49 @@ mod tests {
     Ok(())
   }
 
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::usable(            (1.0, 4.0),           (Some(1.0), Some(4.0),   Some(50.0), Some(200.0)))]
+  #[case::tc_lower_zero(     (0.0, 4.0),           (None,      Some(4.0),   None,       Some(200.0)))]
+  #[case::tc_upper_infinite( (1.0, f64::INFINITY), (Some(1.0), None,        Some(50.0), None))]
+  #[case::ne_upper_overflow( (1.0, 1e307),         (Some(1.0), Some(1e307), Some(50.0), None))]
+  #[trace]
+  fn test_coalescent_output_leaves_out_each_unusable_limit(
+    #[case] (tc_lower, tc_upper): (f64, f64),
+    #[case] limits: (Option<f64>, Option<f64>, Option<f64>, Option<f64>),
+  ) -> Result<(), Report> {
+    let output = CoalescentOutput::new(
+      CoalescentInputs {
+        mode: CoalescentOutputMode::Skyline,
+        n_points: None,
+        stiffness: None,
+        gen_per_year: GEN_PER_YEAR,
+        confidence_n_std: Some(2.0),
+      },
+      &CoalescentSolve {
+        segment_boundaries: &[0.0, 10.0],
+        tc_values: &[2.0],
+        fit: Some(&converged_fit(array![tc_lower], array![tc_upper])),
+      },
+    )?;
+
+    let (expected_tc_lower, expected_tc_upper, expected_ne_lower, expected_ne_upper) = limits;
+    let expected = vec![CoalescentSegmentRow {
+      index: 1,
+      segment_start: 0.0,
+      segment_end: 10.0,
+      tc_value: 2.0,
+      tc_lower: expected_tc_lower,
+      tc_upper: expected_tc_upper,
+      ne_value: 100.0,
+      ne_lower: expected_ne_lower,
+      ne_upper: expected_ne_upper,
+      converged: Some(true),
+    }];
+    assert_eq!(expected, output.rows());
+    Ok(())
+  }
+
   #[test]
   fn test_coalescent_output_marks_an_unfinished_fit_and_leaves_out_its_limits() -> Result<(), Report> {
     let output = CoalescentOutput::new(

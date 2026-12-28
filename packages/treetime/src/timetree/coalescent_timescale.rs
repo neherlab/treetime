@@ -1,9 +1,12 @@
 use crate::coalescent::mean_field::{LineageExpectation, SegmentStatistics, TimeSpan};
 use crate::coalescent::skyline::{SkylineFit, SkylineParams, expected_log_likelihood, optimize_skyline};
 use crate::progress::LogSink;
-use crate::timetree::coalescent::{CoalescentInputs, CoalescentOutput, CoalescentOutputMode, CoalescentSolve};
+use crate::timetree::coalescent::{
+  CoalescentInputs, CoalescentOutput, CoalescentOutputMode, CoalescentSegmentRow, CoalescentSolve,
+};
 use crate::{progress_info, progress_warn};
 use eyre::{Report, WrapErr};
+use itertools::Itertools;
 use ndarray::{Array1, array};
 use std::sync::Arc;
 use treetime_grid::piecewise_constant_fn::PiecewiseConstantFn;
@@ -107,12 +110,37 @@ pub(crate) fn report_coalescent_output(output: &CoalescentOutput, log: &dyn LogS
       row.ne_value
     );
   }
-  if output.outputs.converged == Some(false) {
-    progress_warn!(
+  match output.outputs.converged {
+    Some(false) => progress_warn!(
       log,
       "The skyline fit of T_c stopped at its iteration limit before it converged, so T_c and N_e are its last \
        estimates. The coalescent outputs mark the fit as unfinished (converged = false) and leave out its \
        confidence limits."
+    ),
+    Some(true) => rows.iter().for_each(|row| report_left_out_limits(row, log)),
+    None => {},
+  }
+}
+
+fn report_left_out_limits(row: &CoalescentSegmentRow, log: &dyn LogSink) {
+  let left_out = [
+    ("T_c lower", row.tc_lower),
+    ("T_c upper", row.tc_upper),
+    ("N_e lower", row.ne_lower),
+    ("N_e upper", row.ne_upper),
+  ]
+  .into_iter()
+  .filter_map(|(name, limit)| limit.is_none().then_some(name))
+  .join(", ");
+  if !left_out.is_empty() {
+    progress_warn!(
+      log,
+      "Coalescent segment {} ({:.4} to {:.4}): the coalescent outputs leave out these confidence limits, which are \
+       0 or not finite: {left_out}. The segment may hold no data that bound T_c, or --coalescent-confidence may be \
+       very large.",
+      row.index,
+      row.segment_start,
+      row.segment_end
     );
   }
 }
