@@ -10,6 +10,8 @@ Start in sparse `optimize` on ordinary trees, including trees supplied by the us
 
 **Prune virtually once per subtree.** Compute changes in evidence coverage once, walk outwards with one changed directional message and reversible Fitch edits, and compare all placements against the same detached forest. Only accepted edits affect other searches.
 
+[Concise implementation plan](sparse-directional-edge-messages.md#implementation-plan)
+
 ### Decision before integration
 
 **Pause after the stage 5 calibration to review [substitution likelihood through gaps](substitution-likelihood-through-gaps.md).** The [paired experiment](../reports/2026-12-28-spr-search.md#column-homology-experiment) found that changes in residue connectivity dominated the sampled gains. On mpox, treating gaps as missing reduced the summed fitted gain from 442.90 to 1.52. The two modes currently coexist in the measurement driver.

@@ -2,6 +2,8 @@
 
 **Proposed, December 28, 2026.** Before integrating [likelihood SPR](likelihood-spr-refinement.md), evaluate making column homology the default for substitution likelihood throughout TreeTime. Preserve explicit gap histories for reconstruction and indel scoring. The [experiment](../reports/2026-12-28-spr-search.md#column-homology-experiment) runs in the test driver. Production still uses independent insertion origins.
 
+[Concise implementation plan](sparse-directional-edge-messages.md#implementation-plan)
+
 ## Why the choice matters
 
 Consider two clades carrying sequence in the same alignment columns, separated by ancestors reconstructed as gapped. Independent insertions can have unrelated origins. Repeated deletions can also leave two surviving copies of one ancestral sequence. An alignment and a parsimonious gap history alone may be insufficient to distinguish them.

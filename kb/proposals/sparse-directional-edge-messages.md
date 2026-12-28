@@ -6,6 +6,17 @@
 
 The [paired SPR results](../reports/2026-12-28-spr-search.md#column-homology-experiment) motivate revisiting the representation. The [sparse layout and arithmetic](sparse-likelihood-layout-and-arithmetic.md) provide the starting point.
 
+## Implementation plan
+
+Start with the existing `TREETIME_SPR_GAPS=missing` experiment. Keep production defaults until step 5.
+
+1. **Separate references and masks.** Build the latent substitution reference through gaps. Retain biological indel histories for output. Check that changing internal gap masks leaves the substitution likelihood unchanged.
+2. **[Implement both edge directions](../issues/M-sparse-directional-endpoints.md).** Store two endpoint likelihoods. Use direct products at binary forks and temporary products for guarded division at polytomies. Derive posteriors on demand. Match dense GTR pruning within `1e-9` with folding off, including rerooting inside an unobserved clade.
+3. **[Unify shared rows](../issues/M-sparse-directional-inheritance.md).** Use one representation for default and partial tables. Inherit references and exact counts through unobserved ranges. Prepare boundaries once. Verify that longer ranges add no row work or per-site lookups.
+4. **[Check SPR and output](../issues/M-sparse-directional-spr.md).** Compare placements with fresh rebuilds. Verify ancestral calls and indel payloads. Repeat filtering experiments on parsimony-built trees.
+5. **[Measure scaling](../issues/M-sparse-directional-storage.md) and decide.** Compare uncached endpoints with the current layout. Benchmark retaining propagated child messages at polytomies only and at all forks. Allow a constant memory increase for simpler code if scaling holds. Decide whether to adopt column homology.
+6. **If adopted**, migrate reconstruction, optimization and timetrees together. [Resume SPR integration](../issues/M-optimize-spr-sweep.md) with one accepted move, a full rebuild and rollback verification.
+
 ## What changes in storage
 
 Both directions already exist. The [edge structs](../../packages/treetime/src/partition/storage/sparse.rs) retain three distributions per edge. The names describe the destination or source, so it helps to distinguish where the rows are evaluated.
@@ -18,6 +29,15 @@ Both directions already exist. The [edge structs](../../packages/treetime/src/pa
 | `msg_from_parent` | Parent evidence propagated to the child | Temporary |
 
 See the [backward](../../packages/treetime/src/partition/marginal/sparse/backward.rs) and [forward](../../packages/treetime/src/partition/marginal/sparse/forward.rs) passes. Keeping only the two endpoints could save the stored propagated child distribution. The additional cost is carrying outside rows into unobserved subtrees where the current forward layout omits them. A neutral upward factor there says nothing about the information available in the opposite direction. Measure both effects, including any propagated views retained for reuse.
+
+### Workspace at a vertex
+
+The backward pass multiplies propagated child messages to form the child-side endpoint likelihood. In the forward pass each child needs the product excluding its own contribution.
+
+- **Binary fork.** Multiply the incoming parent message by the other child's propagated message and any local evidence. This avoids division. Each sibling factor still needs propagation if it was discarded after the backward pass.
+- **Polytomy.** Form the full product once from the stored child-side endpoint at the vertex and the incoming parent message. At the root use local evidence and all child inputs. Divide out each propagated child factor on a common sparse layout, accounting for log scales. Recompute the product excluding that child wherever zeros, small divisors or folding make division unreliable. An identity factor needs no division.
+
+Keep the product free of the equilibrium prior. Release vertex scratch after constructing all outgoing endpoints. If a posterior is requested, multiply the full product by the prior and normalize. After the traversal, recover the same product from any incident edge by multiplying the local endpoint by the opposite endpoint propagated across that edge. This takes one propagation regardless of degree. Cache a posterior only if repeated use justifies it.
 
 ## What happens below the last informative node
 
@@ -101,5 +121,5 @@ An unchanged outgoing message may allow reuse farther along a path. It does not 
 
 1. [Endpoint correctness](../issues/M-sparse-directional-endpoints.md). With folding disabled, match dense pruning at every vertex rooting within $10^{-9}$ on small nonuniform GTR fixtures. Include rerooting into an unobserved clade, zero branches, globally unknown columns and internal biological gaps with informative descendants.
 2. [Inheritance and counts](../issues/M-sparse-directional-inheritance.md). For one homogeneous generator and rate per row along the path, compare successive propagation with direct propagation over the sum of effective distances. For differing generators use the ordered product. Separate rate classes before sharing rows. Check unchanged counts, the reverse identity and the partial attachment example. Require zero index rebuilds during a walk.
-3. [Storage and propagation cost](../issues/M-sparse-directional-storage.md). Compare the current three distributions with two endpoints alone on identical missing-data fits. Require the uncached design to preserve storage and propagation scaling. A constant factor increase in memory can be justified by simpler directional arithmetic or the removal of separate outside recovery logic. Use the controlled doublings in the issue to distinguish these costs from a change in growth rate. Measure selective caching as a separate time and space trade-off. Report rows by kind, retained bytes per edge, peak scratch, total fit memory and runtime for all three layouts.
+3. [Storage and propagation cost](../issues/M-sparse-directional-storage.md). Compare the current three distributions with two endpoints alone on identical missing-data fits. Require the uncached design to preserve storage and propagation scaling. A constant factor increase in memory can be justified by simpler directional arithmetic or the removal of separate outside recovery logic. Use the controlled doublings in the issue to distinguish these costs from a change in growth rate. Measure selective caching as a separate time and space trade-off. Report rows by kind, retained bytes per edge, peak scratch, total fit memory and runtime for each configuration.
 4. [SPR and output agreement](../issues/M-sparse-directional-spr.md). Repeat the paired searches under column homology. Require agreement with full propagation and fresh rebuilds on small fixtures, unchanged emitted sequences and indel histories, and no change in measured work with interval length at fixed layout. Review the gap model decision and storage results before migrating consumers.
