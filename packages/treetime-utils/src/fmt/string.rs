@@ -40,38 +40,28 @@ pub fn truncate_right_with_ellipsis(s: impl AsRef<str>, max_len: usize) -> Strin
 }
 
 #[expect(
-  clippy::string_slice,
-  reason = "the input is ASCII, so every byte index is a char boundary"
-)]
-#[expect(
   clippy::integer_division,
   reason = "intentional halving of the budget for middle truncation; the remainder is assigned to the right half"
 )]
 pub fn truncate(s: impl AsRef<str>, max_len: usize, ellipsis: Option<&str>, direction: TruncateDirection) -> String {
   let s = s.as_ref();
-  debug_assert!(s.is_ascii(), "Input to truncate must be ASCII");
-  if s.len() <= max_len {
+  let len = s.chars().count();
+  if len <= max_len {
     return s.into();
   }
 
-  let ellipsis = ellipsis.filter(|ell| max_len >= ell.len());
-
-  match (direction, ellipsis) {
-    (TruncateDirection::Right, None) => s[..max_len].into(),
-    (TruncateDirection::Right, Some(ell)) => [&s[..max_len - ell.len()], ell].concat(),
-    (TruncateDirection::Left, None) => s[s.len() - max_len..].into(),
-    (TruncateDirection::Left, Some(ell)) => [ell, &s[s.len() - (max_len - ell.len())..]].concat(),
-    (TruncateDirection::Middle, None) => {
-      let half = max_len / 2;
-      [&s[..half], &s[s.len() - (max_len - half)..]].concat()
-    },
-    (TruncateDirection::Middle, Some(ell)) => {
-      let remaining = max_len - ell.len();
-      let left = remaining / 2;
-      let right = remaining - left;
-      [&s[..left], ell, &s[s.len() - right..]].concat()
-    },
-  }
+  let ellipsis = ellipsis.filter(|ell| ell.chars().count() <= max_len).unwrap_or("");
+  let kept = max_len - ellipsis.chars().count();
+  let (head, tail) = match direction {
+    TruncateDirection::Right => (kept, 0),
+    TruncateDirection::Left => (0, kept),
+    TruncateDirection::Middle => (kept / 2, kept - kept / 2),
+  };
+  s.chars()
+    .take(head)
+    .chain(ellipsis.chars())
+    .chain(s.chars().skip(len - tail))
+    .collect()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -30,6 +30,10 @@ mod tests {
   #[case::middle_odd_remainder(     ("hello world", 10, "[...]",  TruncateDirection::Middle), "he[...]rld")]
   #[case::middle_no_left_part(      ("abc",         2,  "z",      TruncateDirection::Middle), "zc")]
   #[case::middle_ellipsis_too_long( ("abcdef",      3,  "....",   TruncateDirection::Middle), "aef")]
+  #[case::fits_in_chars(            ("ÄÖÜäöüß",     7,  "...",    TruncateDirection::Right),  "ÄÖÜäöüß")]
+  #[case::right_multibyte(          ("Zürich/ÄÖÜ",  6,  "...",    TruncateDirection::Right),  "Zür...")]
+  #[case::left_multibyte(           ("Zürich/ÄÖÜ",  5,  "ø",      TruncateDirection::Left),   "ø/ÄÖÜ")]
+  #[case::middle_multibyte(         ("ÄÖÜäöüß",     4,  "",       TruncateDirection::Middle), "ÄÖüß")]
   #[trace]
   fn test_truncate_with_custom_ellipsis_fits_limit(
     #[case] (input, max_len, ellipsis, direction): (&str, usize, &str, TruncateDirection),
