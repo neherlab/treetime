@@ -2,7 +2,7 @@
 #
 # Usage: $0 <profile-dir>
 #
-# Print the folder where emcc linked the WebAssembly back end of the web2 app,
+# Print the folder where emcc linked the WebAssembly back end of the web app,
 # for the cargo profile folder <profile-dir> (such as
 # target/wasm32-unknown-emscripten/debug). emcc writes app_wasm.js,
 # app_wasm.wasm, and the TypeScript declarations app-wasm.d.ts into that folder.

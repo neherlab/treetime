@@ -2,7 +2,7 @@
   "name": "@neherlab/app-wasm",
   "version": "0.0.1",
   "private": true,
-  "description": "TreeTime web2 application - WebAssembly back end, single-threaded in pkg/st/ (`just build-wasm`) and threaded in pkg/mt/ (`just build-wasm-mt`)",
+  "description": "TreeTime web application - WebAssembly back end, single-threaded in pkg/st/ (`just build-wasm`) and threaded in pkg/mt/ (`just build-wasm-mt`)",
   "type": "module",
   "exports": {
     ".": {

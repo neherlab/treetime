@@ -7,7 +7,7 @@
       "packages/app-docs",
       "packages/app-ui",
       "packages/app-wasm",
-      "packages/app-web2",
+      "packages/app-web",
       "packages/design"
     ],
     "catalog": {
@@ -34,7 +34,7 @@
   "type": "module",
   "scripts": {
     "build:docs": "bun run --cwd packages/app-docs build",
-    "build:web2": "bun run --cwd packages/app-web2 build",
+    "build:web": "bun run --cwd packages/app-web build",
     "coverage": "bun test --parallel --coverage --coverage-reporter=text --coverage-reporter=lcov --coverage-dir=tmp/coverage/ts",
     "dev:docs": "bun run --cwd packages/app-docs dev",
     "format": "bun --bun oxfmt --write .",

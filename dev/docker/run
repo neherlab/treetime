@@ -15,7 +15,7 @@
 #   CROSS_COMPILE           Target of the image: `native` (default, development
 #                           image), one of the release targets in dev/cross/targets,
 #                           the Windows 7 target x86_64-win7-windows-gnu, or
-#                           wasm32-unknown-emscripten, the image of `just build-web2`
+#                           wasm32-unknown-emscripten, the image of `just build-web`
 #                           in the web deploy
 #   TREETIME_DOCKER_IMAGE   `jupyter` selects the v0 Python image instead
 #   TREETIME_DOCKER_PUSH=1  Push the built image and its layer cache to the
@@ -224,7 +224,7 @@ passthrough_env() {
     case "${name}" in
     CI | GITHUB_ACTIONS | COLORTERM | NO_COLOR | FORCE_COLOR | \
       TREETIME_BUILD_MODE | TREETIME_VERSION_SUFFIX | \
-      TREETIME_WEB2_PORT | TREETIME_WEB2_SERVE_PORT | TREETIME_DOCS_PORT | TREETIME_DOCS_SERVE_PORT | \
+      TREETIME_WEB_PORT | TREETIME_WEB_SERVE_PORT | TREETIME_DOCS_PORT | TREETIME_DOCS_SERVE_PORT | \
       TREETIME_PORT_SLOT | \
       TREETIME_PROFILE_DIR | TREETIME_RUNS_DIR | TREETIME_LOGS_DIR | TREETIME_EXAMPLES_DIR | \
       CARGO_PROFILE_* | CARGO_TERM_* | CARGO_BUILD_JOBS | CARGO_INCREMENTAL | NEXTEST_* | PROPTEST_* | \

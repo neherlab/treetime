@@ -1,5 +1,5 @@
 {
-  "name": "@neherlab/app-web2",
+  "name": "@neherlab/app-web",
   "version": "0.0.1",
   "private": true,
   "description": "TreeTime web application on the WebAssembly back end in a web worker",

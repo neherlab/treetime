@@ -35,10 +35,10 @@
       "path": "./packages/app-wasm/tsconfig.json"
     },
     {
-      "path": "./packages/app-web2/tsconfig.json"
+      "path": "./packages/app-web/tsconfig.json"
     },
     {
-      "path": "./packages/app-web2/tsconfig.node.json"
+      "path": "./packages/app-web/tsconfig.node.json"
     },
     {
       "path": "./packages/design/tsconfig.json"

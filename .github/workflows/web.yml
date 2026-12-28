@@ -41,17 +41,17 @@ jobs:
         uses: "./.github/actions/prepare"
         with:
           image: "wasm32-unknown-emscripten"
-          cache: "web2"
+          cache: "web"
           dockerhub-username: "${{ secrets.NEHERLAB_BOT_DOCKERHUB_USERNAME }}"
           dockerhub-token: "${{ github.event_name == 'push' && github.ref == 'refs/heads/rust' && secrets.NEHERLAB_BOT_DOCKERHUB_TOKEN || '' }}"
 
       - name: "Build"
         env:
           CROSS_COMPILE: "wasm32-unknown-emscripten"
-        run: "dev/docker/run just build-web2"
+        run: "dev/docker/run just build-web"
 
       - name: "Pack the build"
-        run: "tar -cf site.tar packages/app-web2/dist"
+        run: "tar -cf site.tar packages/app-web/dist"
 
       - name: "Store the build"
         uses: "actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a" # v7.0.1
@@ -75,7 +75,7 @@ jobs:
     with:
       name: "web"
       artifact: "web-site"
-      dist: "packages/app-web2/dist"
+      dist: "packages/app-web/dist"
       routing: "single-page-app"
     secrets:
       PRODUCTION_AWS_ROLE_ARN: "${{ secrets.TREETIME_WEB_AWS_ROLE_ARN }}"

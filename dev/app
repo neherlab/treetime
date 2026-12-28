@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 #
-# Usage: $0 <status|up-web2|serve-web2|docs|docs-prod>
+# Usage: $0 <status|up|serve|docs|docs-prod>
 #
-# Servers of the web2 app and the docs site. The web2 app needs no API server:
-# its back end is the WebAssembly build in a web worker of the page, so it runs
-# from one Vite server.
+# Servers of the web app and the docs site. The web app needs no API server: its
+# back end is the WebAssembly build in a web worker of the page, so it runs from
+# one Vite server.
 #
-#   status      Print the resolved port slot and ports
-#   up-web2     Start the web2 development server in the foreground until Ctrl-C;
-#               both WebAssembly modules must be built (just build-wasm, just
-#               build-wasm-mt)
-#   serve-web2  Build the web2 app for production and serve it in the foreground
+#   status      Print the resolved port slot, the ports, and the public URLs of the
+#               web app dev server
+#   up          Start the web app development server in the foreground until
+#               Ctrl-C; both WebAssembly modules must be built (just build-wasm,
+#               just build-wasm-mt)
+#   serve       Build the web app for production and serve it in the foreground
 #               until Ctrl-C; both WebAssembly modules must be built (just
 #               build-wasm prod, just build-wasm-mt prod)
 #   docs        Start the docs site development server, which reloads pages and styles
@@ -24,8 +25,16 @@
 # worktrees run side by side: the main checkout uses 14000-14003, and a linked
 # worktree the ports of the slot it claims. TREETIME_PORT_SLOT selects the slot,
 # which dev/docker/run claims on the host and passes into the container.
-# TREETIME_WEB2_PORT, TREETIME_WEB2_SERVE_PORT, TREETIME_DOCS_PORT and
+# TREETIME_WEB_PORT, TREETIME_WEB_SERVE_PORT, TREETIME_DOCS_PORT and
 # TREETIME_DOCS_SERVE_PORT override single ports.
+#
+# A route launcher on the host (portlessctl run treetime --instance web) can
+# publish the web app dev server through an HTTPS proxy. The launcher writes the
+# assigned hostnames to tmp/portless/web.hostnames.json as
+# {"hostnames": [...], "urls": [...]} and then starts `up`, which writes the port
+# of the dev server to tmp/portless/web.json as {"port": <n>} once the server
+# answers. `status` prints the URLs. Without a launcher, nobody reads web.json and
+# the server has no public hostname.
 #
 set -euo pipefail
 shopt -s inherit_errexit
@@ -34,6 +43,8 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 cd "${root}"
 # shellcheck source=lib/ports.sh
 source "${root}/dev/lib/ports.sh"
+
+route_dir="${root}/tmp/portless"
 
 resolve() {
   if [[ -z "${TREETIME_PORT_SLOT:-}" ]]; then
@@ -44,8 +55,8 @@ resolve() {
     return 1
   fi
   export TREETIME_PORT_SLOT
-  export TREETIME_WEB2_PORT="${TREETIME_WEB2_PORT:-$(port_of_slot "${TREETIME_PORT_SLOT}" 0)}"
-  export TREETIME_WEB2_SERVE_PORT="${TREETIME_WEB2_SERVE_PORT:-$(port_of_slot "${TREETIME_PORT_SLOT}" 1)}"
+  export TREETIME_WEB_PORT="${TREETIME_WEB_PORT:-$(port_of_slot "${TREETIME_PORT_SLOT}" 0)}"
+  export TREETIME_WEB_SERVE_PORT="${TREETIME_WEB_SERVE_PORT:-$(port_of_slot "${TREETIME_PORT_SLOT}" 1)}"
   export TREETIME_DOCS_PORT="${TREETIME_DOCS_PORT:-$(port_of_slot "${TREETIME_PORT_SLOT}" 2)}"
   export TREETIME_DOCS_SERVE_PORT="${TREETIME_DOCS_SERVE_PORT:-$(port_of_slot "${TREETIME_PORT_SLOT}" 3)}"
 }
@@ -53,23 +64,84 @@ resolve() {
 status() {
   resolve
   printf 'port slot %s\n' "${TREETIME_PORT_SLOT}"
-  printf 'web2  port %s\n' "${TREETIME_WEB2_PORT}"
-  printf 'web2 serve port %s\n' "${TREETIME_WEB2_SERVE_PORT}"
+  printf 'web   port %s\n' "${TREETIME_WEB_PORT}"
+  printf 'web serve port %s\n' "${TREETIME_WEB_SERVE_PORT}"
   printf 'docs  port %s\n' "${TREETIME_DOCS_PORT}"
   printf 'docs serve port %s\n' "${TREETIME_DOCS_SERVE_PORT}"
+  if [[ -f "${route_dir}/web.hostnames.json" ]]; then
+    jq -r '.urls[] | "web   public URL \(.)"' "${route_dir}/web.hostnames.json"
+  else
+    printf 'web   no public hostname\n'
+  fi
 }
 
-up_web2() {
-  resolve
-  printf 'Starting the web2 server on http://127.0.0.1:%s (Ctrl-C to stop)\n' "${TREETIME_WEB2_PORT}" >&2
-  exec bun run --cwd packages/app-web2 dev
+probe() {
+  curl -fsS -o /dev/null --max-time 3 "${1}"
 }
 
-serve_web2() {
+# Poll a URL until it answers. The server is a separate process whose only
+# readiness signal is the socket; the timeout bounds a cold start.
+wait_ready() {
+  local url="${1}" timeout="${2}" pid="${3}" elapsed=0
+  until probe "${url}" 2>/dev/null; do
+    if ! kill -0 "${pid}" 2>/dev/null || ((elapsed >= timeout)); then
+      return 1
+    fi
+    sleep 1
+    elapsed=$((elapsed + 1))
+  done
+}
+
+# Rename into place, so a launcher that watches the folder never reads a partial file.
+write_route_request() {
+  local tmp
+  mkdir -p "${route_dir}"
+  tmp="$(mktemp "${route_dir}/.${1}.json.XXXXXX")"
+  jq -n --argjson port "${2}" '{port: $port}' >"${tmp}" || {
+    rm -f -- "${tmp}"
+    return 1
+  }
+  mv -f -- "${tmp}" "${route_dir}/${1}.json"
+}
+
+stop_server() {
+  kill -TERM -- "-${server_pid}" 2>/dev/null || true
+}
+
+up() {
   resolve
-  bun run --silent build:web2
-  printf 'Serving the production web2 app on http://127.0.0.1:%s (Ctrl-C to stop)\n' "${TREETIME_WEB2_SERVE_PORT}" >&2
-  exec bun run --cwd packages/app-web2 preview
+  local url="http://127.0.0.1:${TREETIME_WEB_PORT}/"
+  if probe "${url}" 2>/dev/null; then
+    printf 'A server already answers at %s; stop it before starting another (just status)\n' "${url}" >&2
+    return 1
+  fi
+
+  # The server runs in its own process group, so stopping it reaches the Vite child of bun.
+  # A signal ends the script through exit, so the EXIT trap stops the group.
+  set -m
+  trap stop_server EXIT
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+
+  printf 'Starting the web app dev server on %s\n' "${url}" >&2
+  bun run --cwd packages/app-web dev &
+  server_pid="$!"
+  wait_ready "${url}" 300 "${server_pid}" || {
+    printf 'The web app dev server did not answer at %s\n' "${url}" >&2
+    return 1
+  }
+  write_route_request web "${TREETIME_WEB_PORT}"
+
+  printf 'Ready: %s (Ctrl-C to stop)\n' "${url}" >&2
+  wait "${server_pid}"
+}
+
+serve() {
+  resolve
+  bun run --silent build:web
+  printf 'Serving the production web app on http://127.0.0.1:%s (Ctrl-C to stop)\n' "${TREETIME_WEB_SERVE_PORT}" >&2
+  exec bun run --cwd packages/app-web preview
 }
 
 docs() {
@@ -85,7 +157,7 @@ docs_prod() {
 }
 
 case "${1:-}" in
-status | up-web2 | serve-web2 | docs | docs-prod) "${1//-/_}" ;;
+status | up | serve | docs | docs-prod) "${1//-/_}" ;;
 *)
   sed -n '2,${/^#/!q; s/^# \?//p}' "${BASH_SOURCE[0]}" | sed "s|\$0|${0##*/}|g" >&2
   exit 1

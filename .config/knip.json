@@ -29,7 +29,7 @@
         "@inlang/plugin-m-function-matcher"
       ]
     },
-    "packages/app-web2": {
+    "packages/app-web": {
       "entry": ["index.html!", "src/backend/worker.ts!"],
       "project": ["src/**/*.{ts,tsx,css}!"]
     },

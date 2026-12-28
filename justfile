@@ -129,7 +129,7 @@ wasm_mt_target_dir := CARGO_TARGET_DIR / "wasm-mt"
 wasm_mt_config := "--config=dev/cargo/wasm-mt.toml" + if path_exists("/.cargo/wasm-mt-env.toml") == "true" { " --config=/.cargo/wasm-mt-env.toml" } else { "" }
 
 # The package that emcc and wasm-bindgen write for the WebAssembly back end of
-# the web2 app: the single-threaded module in st/ and the threaded module in mt/,
+# the web app: the single-threaded module in st/ and the threaded module in mt/,
 # each a JavaScript module and a WebAssembly binary under the names that emcc
 # gives them in its link folder (dev/wasm-link-dir), and the TypeScript
 # declarations that both modules share. The threaded JavaScript starts its
@@ -256,7 +256,7 @@ build-profiling bin="treetime" *args:
 build-profiling-heap *args:
     source dev/lib/dist-flags.sh && export_dist_flags && cargo build --locked --profile=profiling-heap --package=app-cli --features=heap-profiling --bin=treetime "$@"
 
-# Build the single-threaded WebAssembly back end of the web2 app into packages/app-wasm/pkg/st/: just build-wasm [dev|release|prod]; prod, as shipped, uses the dist profile
+# Build the single-threaded WebAssembly back end of the web app into packages/app-wasm/pkg/st/: just build-wasm [dev|release|prod]; prod, as shipped, uses the dist profile
 [group("build")]
 [script]
 build-wasm mode="dev": (_compile-wasm mode)
@@ -266,7 +266,7 @@ build-wasm mode="dev": (_compile-wasm mode)
     cp "${link}/app_wasm.js" "${link}/app_wasm.wasm" {{ wasm_pkg }}/st/
     cp "${link}/app-wasm.d.ts" {{ wasm_pkg }}/app_wasm.d.ts
 
-# Build the threaded WebAssembly back end of the web2 app into packages/app-wasm/pkg/mt/: just build-wasm-mt [dev|release|prod]; fails when its exports differ from the declarations of the single-threaded build
+# Build the threaded WebAssembly back end of the web app into packages/app-wasm/pkg/mt/: just build-wasm-mt [dev|release|prod]; fails when its exports differ from the declarations of the single-threaded build
 [group("build")]
 [script]
 build-wasm-mt mode="dev": (_compile-wasm-mt mode)
@@ -665,15 +665,15 @@ prebuilt-libs-check:
 status:
     dev/app status
 
-# Start the web2 dev server, the web app on the WebAssembly back end in a web worker, in the foreground until Ctrl-C; after a Rust change run `just build-wasm` and `just build-wasm-mt` again
+# Start the web app dev server, the app on the WebAssembly back end in a web worker, in the foreground until Ctrl-C; after a Rust change run `just build-wasm` and `just build-wasm-mt` again
 [group("app")]
-up-web2: _js (build-wasm "dev") (build-wasm-mt "dev")
-    dev/app up-web2
+up: _js (build-wasm "dev") (build-wasm-mt "dev")
+    dev/app up
 
-# Build the web2 app for production (WebAssembly back end of the dist profile) and serve it until Ctrl-C
+# Build the web app for production (WebAssembly back end of the dist profile) and serve it until Ctrl-C
 [group("app")]
-serve-web2: _js (build-wasm "prod") (build-wasm-mt "prod")
-    dev/app serve-web2
+serve: _js (build-wasm "prod") (build-wasm-mt "prod")
+    dev/app serve
 
 # Start the docs site dev server for writing pages, which reloads them as they change, in the foreground until Ctrl-C; search and the version list work only in `just docs-prod`
 [group("app")]
@@ -690,10 +690,10 @@ docs-prod: _js
 docs-i18n-status: _js
     bun packages/app-docs/src/translations/status.ts
 
-# Production build of the web2 app, with the WebAssembly back end of the dist profile; both modules compile at the same time
+# Production build of the web app, with the WebAssembly back end of the dist profile; both modules compile at the same time
 [group("app")]
-build-web2: _js (_compile-wasm-modules "prod") (build-wasm "prod") (build-wasm-mt "prod")
-    bun run --silent build:web2
+build-web: _js (_compile-wasm-modules "prod") (build-wasm "prod") (build-wasm-mt "prod")
+    bun run --silent build:web
 
 # Build of the docs site into packages/app-docs/dist, with the site root files in packages/app-docs/dist-root
 [group("app")]

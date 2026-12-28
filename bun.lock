@@ -160,8 +160,8 @@
         "zod": "catalog:",
       },
     },
-    "packages/app-web2": {
-      "name": "@neherlab/app-web2",
+    "packages/app-web": {
+      "name": "@neherlab/app-web",
       "version": "0.0.1",
       "dependencies": {
         "@neherlab/app-contracts": "workspace:*",
@@ -795,7 +795,7 @@
 
     "@neherlab/app-wasm": ["@neherlab/app-wasm@workspace:packages/app-wasm"],
 
-    "@neherlab/app-web2": ["@neherlab/app-web2@workspace:packages/app-web2"],
+    "@neherlab/app-web": ["@neherlab/app-web@workspace:packages/app-web"],
 
     "@neherlab/design": ["@neherlab/design@workspace:packages/design"],
 

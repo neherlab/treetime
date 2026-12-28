@@ -7,7 +7,7 @@
 #
 # Options:
 #   -h, --help            Show this help
-#   --dist <dir>          Build to upload (default: packages/app-web2/dist)
+#   --dist <dir>          Build to upload (default: packages/app-web/dist)
 #   --folder <folder>     Folder of the host in the bucket, its host name, such as example.org
 #   --site <name>         Upload to the site folder <folder>/<site> instead, where <site> is <name> as a DNS label:
 #                         lowercase, other characters than a-z, 0-9 and - as -, at most 63 characters; repeatable
@@ -46,7 +46,7 @@ main() {
     sed -n '2,${/^#/!q; s/^# \?//p}' "${BASH_SOURCE[0]}" | sed "s|\$0|${0##*/}|g"
   }
 
-  local dist="packages/app-web2/dist" folder="" routing="" prefix="" root_files="" archive="" names=()
+  local dist="packages/app-web/dist" folder="" routing="" prefix="" root_files="" archive="" names=()
 
   # shfmt:off
   while (($# > 0)); do
@@ -101,7 +101,7 @@ main() {
     fi
     for root in "${roots[@]}"; do
       if [[ ! "${root}" =~ ^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$ ]]; then
-        printf "Invalid folder in the archive: '%s' (expected a relative path such as packages/app-web2/dist)\n" \
+        printf "Invalid folder in the archive: '%s' (expected a relative path such as packages/app-web/dist)\n" \
           "${root}" >&2
         exit 1
       fi

@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
 # check=experimental=all
 #
-# Cross image of the WebAssembly back end of the web2 app
-# (wasm32-unknown-emscripten), for `just build-web2` in the web deploy:
+# Cross image of the WebAssembly back end of the web app
+# (wasm32-unknown-emscripten), for `just build-web` in the web deploy:
 # Emscripten, the Rust toolchain of rust-toolchain.toml with the nightly of the
 # threaded module, the prebuilt WebAssembly libraries, and the tools that the
 # build runs. It leaves out the native toolchains, the lint toolchains, and the
@@ -103,7 +103,7 @@ RUN set -euxo pipefail >/dev/null \
 && /install-image-libraries "wasm32-unknown-emscripten" \
 && rm -rf /install-image-libraries /dist-flags.sh /install-image-tools /mise-image "/tmp/mise"
 
-# The tools of `just build-web2`, at the versions, URLs, and sha256 of
+# The tools of `just build-web`, at the versions, URLs, and sha256 of
 # .config/mise.lock: just, which runs every recipe through `mise exec`; bun and
 # node for the Vite build and emcc; wasm-bindgen, which emcc runs; protoc, which
 # prost-build runs for the UShER protobuf schemas; and kache, the optional

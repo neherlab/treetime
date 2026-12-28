@@ -17,7 +17,7 @@ port_block_start=14000
 port_slot_size=10
 port_slot_count=100
 
-# Ports in use within a slot, in this order of offsets: web2, web2 serve, docs,
+# Ports in use within a slot, in this order of offsets: web, web serve, docs,
 # docs serve.
 port_slot_used=4
 

@@ -174,7 +174,7 @@ ENV HOST_CC="/opt/llvm/bin/x86_64-unknown-linux-gnu-clang"
 ENV HOST_CXX="/opt/llvm/bin/x86_64-unknown-linux-gnu-clang++"
 ENV HOST_AR="/opt/llvm/bin/llvm-ar"
 
-# Emscripten builds the WebAssembly back end of the web2 app for
+# Emscripten builds the WebAssembly back end of the web app for
 # wasm32-unknown-emscripten: rustc links through emcc, which finds Node on PATH.
 # Node comes with the tools of .config/mise.toml further down, whose layer
 # also runs the emcc check. Only the emcc front end goes on PATH, so the clang of Emscripten stays out of

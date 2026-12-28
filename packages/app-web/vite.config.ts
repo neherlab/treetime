@@ -10,9 +10,9 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { compression, defineAlgorithm } from "vite-plugin-compression2";
 
-const devPort = Number(process.env["TREETIME_WEB2_PORT"] ?? "4620");
+const devPort = Number(process.env["TREETIME_WEB_PORT"] ?? "4620");
 
-const previewPort = Number(process.env["TREETIME_WEB2_SERVE_PORT"] ?? "2580");
+const previewPort = Number(process.env["TREETIME_WEB_SERVE_PORT"] ?? "2580");
 
 const COMPRESSIBLE_FILES = /\.(html|css|js|mjs|json|svg|webmanifest|wasm)$/u;
 
