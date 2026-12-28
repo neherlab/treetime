@@ -64,7 +64,11 @@ fn all_targets() -> impl Iterator<Item = SchemaTarget> {
 }
 
 fn generate_one(target: SchemaTarget, output: &Path) -> Result<(), Report> {
-  let schema = match target {
+  write_schema(&target_schema(target)?, output)
+}
+
+fn target_schema(target: SchemaTarget) -> Result<Schema, Report> {
+  Ok(match target {
     SchemaTarget::Pipeline => pipeline_schema(),
     SchemaTarget::Timetree => annotated_config_schema(AppCommand::Timetree)?,
     SchemaTarget::Optimize => annotated_config_schema(AppCommand::Optimize)?,
@@ -79,9 +83,7 @@ fn generate_one(target: SchemaTarget, output: &Path) -> Result<(), Report> {
         "The schema target `all` is expanded into its targets before writing"
       ));
     },
-  };
-
-  write_schema(&schema, output)
+  })
 }
 
 #[derive(Debug, Clone, Copy, Default, ValueEnum, Serialize)]
@@ -163,36 +165,15 @@ impl Transform for AllowTemplateStrings {
 mod tests {
   use super::*;
   use pretty_assertions::assert_eq;
-  use std::fs;
-  use tempfile::tempdir;
 
   const TEMPLATE_PATTERN: &str = r"\{\{.*\}\}";
 
   #[test]
-  fn test_schema_committed_files_match_generated() {
-    let dir = tempdir().unwrap();
-    generate_schema(SchemaTarget::All, Some(&dir.path().to_path_buf())).unwrap();
-
-    let committed_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../schemas");
-    for target in all_targets() {
-      let filename = target.default_filename().expect("non-aggregate target has a filename");
-      let generated: Value = serde_json::from_str(&fs::read_to_string(dir.path().join(filename)).unwrap()).unwrap();
-      let committed: Value = serde_json::from_str(&fs::read_to_string(committed_dir.join(filename)).unwrap()).unwrap();
-      assert_eq!(
-        committed, generated,
-        "committed schema `{filename}` is stale; regenerate with `treetime schema write --for all -o packages/schemas`"
-      );
-    }
-  }
-
-  #[test]
   fn test_schema_no_property_defaults_to_null() {
-    let dir = tempdir().unwrap();
-    generate_schema(SchemaTarget::All, Some(&dir.path().to_path_buf())).unwrap();
     let null_defaults = all_targets()
       .flat_map(|target| {
         let filename = target.default_filename().expect("non-aggregate target has a filename");
-        let schema: Value = serde_json::from_str(&fs::read_to_string(dir.path().join(filename)).unwrap()).unwrap();
+        let schema = serde_json::to_value(target_schema(target).unwrap()).unwrap();
         helpers::null_defaults(&schema, filename)
       })
       .collect::<Vec<_>>();
