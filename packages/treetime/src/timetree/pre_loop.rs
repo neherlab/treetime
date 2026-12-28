@@ -62,13 +62,18 @@ pub(crate) fn run_pre_loop(
   convergence.report(BranchOptMethod::Brent, log);
   cancel.check()?;
   stages.report("Initial timetree inference", 0.2, "");
-  let Some(spec) = &params.reroot_spec else {
-    return Ok(state);
-  };
-  let label = format!("{} (post-ancestral)", step_label(spec, "Reroot"));
+  let label = format!("{} (post-ancestral)", step_label(params.reroot_spec.as_ref(), "Reroot"));
   progress_info!(log, "{label}");
-  reroot(inputs, spec, &label, state, RerootOutliers::Filtered, cancel, log)
-    .wrap_err("Failed to reroot tree (post-ancestral)")
+  reroot(
+    inputs,
+    params.reroot_spec.as_ref(),
+    &label,
+    state,
+    RerootOutliers::Filtered,
+    cancel,
+    log,
+  )
+  .wrap_err_with(|| format!("{label} failed"))
 }
 
 pub(crate) fn find_clock_outliers(
@@ -99,15 +104,21 @@ fn reroot_before_filter(
   } else {
     state
   };
-  match &params.reroot_spec {
-    None => Ok(state),
-    Some(spec) => {
-      let label = format!("{} (pre-ancestral)", step_label(spec, "First reroot"));
-      progress_info!(log, "{label}");
-      reroot(inputs, spec, &label, state, RerootOutliers::None, cancel, log)
-        .wrap_err("Failed to reroot tree (pre-ancestral)")
-    },
-  }
+  let label = format!(
+    "{} (pre-ancestral)",
+    step_label(params.reroot_spec.as_ref(), "First reroot")
+  );
+  progress_info!(log, "{label}");
+  reroot(
+    inputs,
+    params.reroot_spec.as_ref(),
+    &label,
+    state,
+    RerootOutliers::None,
+    cancel,
+    log,
+  )
+  .wrap_err_with(|| format!("{label} failed"))
 }
 
 fn ml_optimize(
@@ -237,7 +248,7 @@ fn collapse_and_report(
 
 fn reroot(
   inputs: &PreLoopInputs<'_>,
-  spec: &RerootSpec,
+  spec: Option<&RerootSpec>,
   label: &str,
   state: PreLoopState,
   outliers: RerootOutliers,
@@ -254,8 +265,8 @@ fn reroot(
     ..
   } = state;
   let reroot_params = spec
-    .uses_dates()
-    .then(|| RerootParams::new(spec.clone(), !params.allow_negative_rate));
+    .filter(|spec| spec.uses_dates())
+    .map(|spec| RerootParams::new(spec.clone(), !params.allow_negative_rate));
   let no_outliers = BTreeSet::new();
   let outliers = match outliers {
     RerootOutliers::None => &no_outliers,
@@ -281,8 +292,11 @@ fn reroot(
     log,
   )?;
   let clock_fit = match spec {
-    RerootSpec::Method(RerootMethod::LeastSquares) => fit.into_clock_fit()?,
-    RerootSpec::Method(RerootMethod::MinDev | RerootMethod::Midpoint | RerootMethod::Oldest) | RerootSpec::Tips(_) => {
+    Some(RerootSpec::Method(RerootMethod::LeastSquares)) => fit.into_clock_fit()?,
+    None
+    | Some(
+      RerootSpec::Method(RerootMethod::MinDev | RerootMethod::Midpoint | RerootMethod::Oldest) | RerootSpec::Tips(_),
+    ) => {
       let floor = StartRateFloor::of_fit(&fit);
       clock_fit_or_gaussian_rate(
         fit,
@@ -308,11 +322,11 @@ fn reroot(
   })
 }
 
-fn step_label(spec: &RerootSpec, reroot: &'static str) -> &'static str {
-  if spec.uses_dates() {
-    reroot
-  } else {
-    "Clock refit on the root of the date-free method"
+fn step_label(spec: Option<&RerootSpec>, reroot: &'static str) -> &'static str {
+  match spec {
+    Some(spec) if spec.uses_dates() => reroot,
+    Some(_) => "Clock refit on the root of the date-free method",
+    None => "Clock refit on the kept root",
   }
 }
 
