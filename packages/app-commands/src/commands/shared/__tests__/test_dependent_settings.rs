@@ -38,6 +38,8 @@ mod tests {
   #[case::gen_per_year_with_coalescent(    &["--gen-per-year", "30", "--coalescent", "10y"],                  None)]
   #[case::clock_std_dev_without_intervals( &["--clock-rate", "1e-3", "--clock-std-dev", "1e-4"],              Some((o!("--clock-std-dev applies only with --confidence: only the date intervals use the clock rate uncertainty"), ["clock_std_dev", "confidence"])))]
   #[case::clock_std_dev_with_intervals(    &["--clock-rate", "1e-3", "--clock-std-dev", "1e-4", "--confidence"], None)]
+  #[case::relax_without_rounds(            &["--relax", "1", "0", "--max-iter", "0"],                         Some((o!("--relax fits the relaxed clock in the refinement rounds; set --max-iter above 0"), ["relax", "max_iter"])))]
+  #[case::relax_with_round(                &["--relax", "1", "0", "--max-iter", "1"],                         None)]
   #[case::partition_rates_one_file(        &["--partition-rates", "equal"],                                   Some((o!("--partition-rates applies only with two or more partitions, but the run has 1 partition: an alignment item without `partitions` is one partition"), ["partition_rates", "alignment"])))]
   #[case::partition_rates_two_files(       &["--partition-rates", "equal", "--alignment", "b.fasta"],         None)]
   #[case::rules_in_input_mode(             &["--alignment", "{path: b.fasta, partitions: [{sites: ['1-9'], model: jc69}, {}]}", "--branch-length-mode", "input"], None)]
@@ -58,6 +60,22 @@ mod tests {
     let argv = [&["timetree", "--tree", "t.nwk", "--metadata", "m.tsv", "--alignment", "a.fasta"][..], extra].concat();
     assert_eq!(
       expected.map(helpers::owned),
+      argument_error_of::<TreetimeTimetreeArgsRaw, TreetimeTimetreeArgs>(&argv)
+    );
+  }
+
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::filter(      &["--clock-filter=-1"],       ("clock_filter",  "--clock-filter must be a non-negative finite number, but got -1"))]
+  #[case::rate(        &["--clock-rate=NaN"],        ("clock_rate",    "--clock-rate must be a positive finite number, but got NaN"))]
+  #[case::uncertainty( &["--clock-std-dev=0"],       ("clock_std_dev", "--clock-std-dev must be a positive finite number, but got 0"))]
+  #[case::strength(    &["--relax", "1", "inf"],    ("relax",         "--relax takes two non-negative finite prior strengths, but got inf"))]
+  #[case::generations( &["--gen-per-year=0"],        ("gen_per_year",  "--gen-per-year is 0, but the number of generations per year must be positive and finite"))]
+  #[trace]
+  fn test_invalid_clock_settings_name_the_option_and_value(#[case] extra: &[&str], #[case] (key, message): (&str, &str)) {
+    let argv = [&["timetree", "--tree", "t.nwk", "--metadata", "m.tsv", "--alignment", "a.fasta"][..], extra].concat();
+    assert_eq!(
+      Some((o!(message), vec_of_owned![key])),
       argument_error_of::<TreetimeTimetreeArgsRaw, TreetimeTimetreeArgs>(&argv)
     );
   }

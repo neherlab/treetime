@@ -1,7 +1,7 @@
 use crate::commands::shared::argument_error::argument_error;
 use crate::commands::shared::branch_lengths::{BranchLengthArgs, indel_policy};
 use crate::commands::shared::clock_filter::{ClockFilterArgs, TipPruning};
-use crate::commands::shared::dependent_settings::check_applies;
+use crate::commands::shared::dependent_settings::{check_applies, setting_flag};
 use crate::commands::shared::model::{PartitionRatesArgs, check_partition_rates, resolve_partition_rates};
 use crate::commands::shared::output_args::DivergenceUnits;
 use crate::commands::shared::representation::{RepresentationArgs, representation_dense};
@@ -9,6 +9,7 @@ use crate::commands::shared::sequence_inputs::SequenceInputs;
 use crate::commands::shared::tip_sequences::{ImputeMissingDataArgs, TipSequenceArgs};
 use crate::commands::timetree::args::{
   COALESCENT_CONFIDENCE_DEFAULT, GEN_PER_YEAR_DEFAULT, N_SKYLINE_DEFAULT, N_SKYLINE_MIN, SKYLINE_STIFFNESS_DEFAULT,
+  TreetimeTimetreeArgsRaw,
 };
 use crate::commands::timetree::branch_length_mode::BranchLengthModeCli;
 use crate::commands::timetree::coalescent::CoalescentArg;
@@ -78,6 +79,7 @@ pub(crate) fn timetree_clock(
   clock_rate: Option<f64>,
   clock_std_dev: Option<f64>,
   confidence: bool,
+  max_iter: usize,
   ClockFilterArgs {
     clock_filter,
     allow_negative_rate,
@@ -88,6 +90,9 @@ pub(crate) fn timetree_clock(
   }: ClockFilterArgs,
   relax: Vec<f64>,
 ) -> Result<TimetreeClock, Report> {
+  check_applies("relax", !relax.is_empty(), "max_iter", max_iter > 0, || {
+    o!("fits the relaxed clock in the refinement rounds; set --max-iter above 0")
+  })?;
   check_applies(
     "clock_std_dev",
     clock_std_dev.is_some(),
@@ -109,6 +114,46 @@ pub(crate) fn timetree_clock(
     )?,
     relax,
   })
+}
+
+impl TreetimeTimetreeArgsRaw {
+  pub fn n_skyline(&self) -> usize {
+    self.n_skyline.unwrap_or(N_SKYLINE_DEFAULT)
+  }
+
+  pub fn skyline_stiffness(&self) -> f64 {
+    self.skyline_stiffness.unwrap_or(SKYLINE_STIFFNESS_DEFAULT)
+  }
+
+  pub fn check_clock_numbers(&self) -> Result<(), Report> {
+    self.clock_filter.check_threshold()?;
+    for (key, value) in [("clock_rate", self.clock_rate), ("clock_std_dev", self.clock_std_dev)] {
+      if let Some(value) = value.filter(|&value| !value.is_finite() || value <= 0.0) {
+        let flag = setting_flag(key);
+        return Err(argument_error(
+          &[key],
+          format!("{flag} must be a positive finite number, but got {value}"),
+        ));
+      }
+    }
+    if let Some(strength) = self
+      .relax
+      .iter()
+      .find(|&&strength| !strength.is_finite() || strength < 0.0)
+    {
+      return Err(argument_error(
+        &["relax"],
+        format!("--relax takes two non-negative finite prior strengths, but got {strength}"),
+      ));
+    }
+    if let Some(gen_per_year) = self.gen_per_year.filter(|&value| !value.is_finite() || value <= 0.0) {
+      return Err(argument_error(
+        &["gen_per_year"],
+        format!("--gen-per-year is {gen_per_year}, but the number of generations per year must be positive and finite"),
+      ));
+    }
+    Ok(())
+  }
 }
 
 #[derive(Debug, Clone)]

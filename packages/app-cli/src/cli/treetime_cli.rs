@@ -136,6 +136,7 @@ fn resolve_command_config(
 ) -> Result<(), Report> {
   match command {
     TreetimeCommands::Timetree(args) => {
+      args.check_clock_numbers()?;
       overlay_config(args.as_mut(), matches, cleared)?;
       take(&mut args.alignment_shorthands).fold_into(&mut args.alignment.alignment)
     },
@@ -148,7 +149,10 @@ fn resolve_command_config(
       overlay_config(args, matches, cleared)?;
       take(&mut args.alignment_shorthands).fold_into(&mut args.alignment.alignment)
     },
-    TreetimeCommands::Clock(args) => overlay_config(args, matches, cleared),
+    TreetimeCommands::Clock(args) => {
+      args.clock_filter.check_threshold()?;
+      overlay_config(args, matches, cleared)
+    },
     TreetimeCommands::Homoplasy(args) => overlay_config(args, matches, cleared),
     TreetimeCommands::Mugration(args) => overlay_config(args, matches, cleared),
     TreetimeCommands::Build(args) => overlay_config(args, matches, cleared),

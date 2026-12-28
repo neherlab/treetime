@@ -55,6 +55,7 @@ impl TryFrom<TreetimeClockArgsRaw> for TreetimeClockArgs {
     reason = "the CLI reads its own settings before the conversion, and `..` would hide every setting that no run reads"
   )]
   fn try_from(raw: TreetimeClockArgsRaw) -> Result<Self, Report> {
+    raw.clock_filter.check_threshold()?;
     let TreetimeClockArgsRaw {
       config_args: _,
       tree: TreeArgs { tree },

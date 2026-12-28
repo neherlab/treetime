@@ -111,6 +111,7 @@ impl TryFrom<TreetimeTimetreeArgsRaw> for TreetimeTimetreeArgs {
     reason = "the CLI reads its own settings before the conversion, and `..` would hide every setting that no run reads"
   )]
   fn try_from(raw: TreetimeTimetreeArgsRaw) -> Result<Self, Report> {
+    raw.check_clock_numbers()?;
     let TreetimeTimetreeArgsRaw {
       config_args: _,
       alignment: AlignmentArgs { alignment },
@@ -250,7 +251,7 @@ impl TryFrom<TreetimeTimetreeArgsRaw> for TreetimeTimetreeArgs {
       branch_lengths: timetree_branch_lengths(branch_length_mode, alignment_count, sequence_length, branch_lengths)?,
       sequence_model: timetree_sequence_model(model, representation, partition_rates_args, &sequences)?,
       marginal_only_settings,
-      clock: timetree_clock(clock_rate, clock_std_dev, confidence, clock_filter, relax)?,
+      clock: timetree_clock(clock_rate, clock_std_dev, confidence, max_iter, clock_filter, relax)?,
       reroot: RerootTarget::unless_keep_root(keep_root, reroot.map(Into::into), outgroup),
       dating: timetree_dating(
         max_iter,
@@ -624,13 +625,19 @@ pub struct TreetimeTimetreeArgsRaw {
   ///
   /// Without this setting, the run estimates the rate.
   #[schemars(example = 0.001)]
-  #[cfg_attr(feature = "clap", clap(long, help_heading = "Molecular clock"))]
+  #[cfg_attr(
+    feature = "clap",
+    clap(long, allow_hyphen_values = true, help_heading = "Molecular clock")
+  )]
   pub clock_rate: Option<f64>,
 
   /// Standard deviation of the provided clock rate estimate
   ///
   /// Applies only with `--confidence`, whose date intervals include the clock rate uncertainty.
-  #[cfg_attr(feature = "clap", clap(long, help_heading = "Molecular clock"))]
+  #[cfg_attr(
+    feature = "clap",
+    clap(long, allow_hyphen_values = true, help_heading = "Molecular clock")
+  )]
   pub clock_std_dev: Option<f64>,
 
   /// Use an autocorrelated relaxed clock with the given prior strengths, for example `--relax 1.0 0.5`
@@ -639,7 +646,7 @@ pub struct TreetimeTimetreeArgsRaw {
   /// the coupling of the rates of parent and child branches. Values around 1.0 give weak priors; larger values
   /// constrain the rate deviations more strongly. A COUPLING of 0 (`--relax 1.0 0`) gives an uncorrelated clock.
   #[schemars(example = [1.0, 0.0])]
-  #[cfg_attr(feature = "clap", clap(long, num_args = 2, value_names = ["SLACK", "COUPLING"], help_heading = "Molecular clock"))]
+  #[cfg_attr(feature = "clap", clap(long, allow_hyphen_values = true, num_args = 2, value_names = ["SLACK", "COUPLING"], help_heading = "Molecular clock"))]
   pub relax: Vec<f64>,
 
   #[cfg_attr(feature = "clap", clap(flatten))]
@@ -776,7 +783,12 @@ pub struct TreetimeTimetreeArgsRaw {
   /// `--coalescent`.
   #[cfg_attr(
     feature = "clap",
-    clap(long, hide_short_help = true, help_heading = "Coalescent prior")
+    clap(
+      long,
+      allow_hyphen_values = true,
+      hide_short_help = true,
+      help_heading = "Coalescent prior"
+    )
   )]
   #[schemars(transform = documented_default(&GEN_PER_YEAR_DEFAULT))]
   pub gen_per_year: Option<f64>,
@@ -916,14 +928,4 @@ pub struct TreetimeTimetreeArgsRaw {
   #[schemars(skip)]
   #[deser(skip)]
   pub jobs_args: JobsArgs,
-}
-
-impl TreetimeTimetreeArgsRaw {
-  pub fn n_skyline(&self) -> usize {
-    self.n_skyline.unwrap_or(N_SKYLINE_DEFAULT)
-  }
-
-  pub fn skyline_stiffness(&self) -> f64 {
-    self.skyline_stiffness.unwrap_or(SKYLINE_STIFFNESS_DEFAULT)
-  }
 }

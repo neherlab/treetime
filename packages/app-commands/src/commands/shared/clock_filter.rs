@@ -33,7 +33,7 @@ pub struct ClockFilterArgs {
   #[default = 4.0]
   #[cfg_attr(
     feature = "clap",
-    clap(long, default_value_t = ClockFilterArgs::default().clock_filter, help_heading = "Molecular clock")
+    clap(long, allow_hyphen_values = true, default_value_t = ClockFilterArgs::default().clock_filter, help_heading = "Molecular clock")
   )]
   pub clock_filter: f64,
 
@@ -108,6 +108,19 @@ pub struct ClockFilterArgs {
   )]
   #[schemars(extend("x-path" = "input"))]
   pub keep_tips_file: Option<PathBuf>,
+}
+
+impl ClockFilterArgs {
+  pub fn check_threshold(&self) -> Result<(), Report> {
+    let clock_filter = self.clock_filter;
+    if !clock_filter.is_finite() || clock_filter < 0.0 {
+      return Err(argument_error(
+        &["clock_filter"],
+        format!("--clock-filter must be a non-negative finite number, but got {clock_filter}"),
+      ));
+    }
+    Ok(())
+  }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
