@@ -100,7 +100,6 @@ fn create_built_in_date_formats() -> Vec<BuiltInDateFormat> {
     ( "%Y%m%d",     None             ),
     ( "%Y-%j",      Some(r"-\d{3}$") ),
     ( "%Y-W%W-%w",  None             ),
-    ( "%V-%G",      None             ),
     ( "%m/%d/%Y",   None             ),
     ( "%B %d, %Y",  None             ),
   ];
