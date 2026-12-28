@@ -5,23 +5,25 @@ use app_wasm::events::JobEvent;
 use app_wasm::run::{RunFolders, RunRequest, run_web_command};
 use eyre::Report;
 use js_sys::{Function, Promise};
-use log::error;
+use treetime_utils::make_report;
 use wasm_bindgen::JsValue;
 use wasm_bindgen::prelude::wasm_bindgen;
 
 #[cfg(not(target_feature = "atomics"))]
 use std::cell::RefCell;
+#[cfg(not(target_feature = "atomics"))]
+use std::sync::OnceLock;
 
 #[cfg(target_feature = "atomics")]
 use eyre::WrapErr;
+#[cfg(target_feature = "atomics")]
+use log::error;
 #[cfg(target_feature = "atomics")]
 use std::thread;
 #[cfg(target_feature = "atomics")]
 use tokio::sync::mpsc::{Sender, channel};
 #[cfg(target_feature = "atomics")]
 use treetime_utils::init::thread_pool::init_thread_pool;
-#[cfg(target_feature = "atomics")]
-use treetime_utils::make_report;
 #[cfg(target_feature = "atomics")]
 use wasm_bindgen_futures::future_to_promise;
 
@@ -44,18 +46,22 @@ pub fn run_command_export(
 ) -> Promise {
   let outcome = run_request(request).and_then(|request| {
     EVENT_SINK.with_borrow_mut(|sink| *sink = Some(on_event));
+    let lost = OnceLock::new();
     let outcome = run(
       &request,
       |_| Ok(()),
       |event| {
-        EVENT_SINK.with_borrow(|sink| match sink {
+        let delivered = EVENT_SINK.with_borrow(|sink| match sink {
           Some(sink) => deliver_event(sink, &event),
-          None => error!("An event of the run has no receiver on this thread"),
+          None => Err(lost_event("an event of the run has no receiver on this thread")),
         });
+        if let Err(error) = delivered {
+          lost.get_or_init(|| error);
+        }
       },
     );
     EVENT_SINK.with_borrow_mut(|sink| *sink = None);
-    outcome
+    with_lost_event(outcome, lost.into_inner())
   });
   match settled(outcome) {
     Ok(outcome) => Promise::resolve(&outcome),
@@ -82,10 +88,15 @@ pub fn run_command_export(
     return Promise::reject(&error_value(&ErrorResponse::from_report(&report, ErrorCode::Internal)));
   }
   future_to_promise(async move {
+    let mut lost = None;
     while let Some(message) = receiver.recv().await {
       match message {
-        RunMessage::Event(event) => deliver_event(&on_event, &event),
-        RunMessage::Done(outcome) => return settled(outcome),
+        RunMessage::Event(event) => {
+          if let Err(error) = deliver_event(&on_event, &event) {
+            lost.get_or_insert(error);
+          }
+        },
+        RunMessage::Done(outcome) => return settled(with_lost_event(outcome, lost)),
       }
     }
     Err(error_value(&ErrorResponse::from_report(
@@ -144,15 +155,24 @@ fn settled(outcome: Result<CommandOutcome, ErrorResponse>) -> Result<JsValue, Js
     .map_err(|error| error_value(&error))
 }
 
-fn deliver_event(sink: &Function, event: &JobEvent) {
-  let event = match value(event) {
-    Ok(event) => event,
-    Err(err) => {
-      error!("When writing an event of the run: {}", err.message);
-      return;
-    },
-  };
-  if let Err(err) = sink.call1(&JsValue::UNDEFINED, &event) {
-    error!("The event receiver of the run failed: {err:?}");
-  }
+fn with_lost_event(
+  outcome: Result<CommandOutcome, ErrorResponse>,
+  lost: Option<ErrorResponse>,
+) -> Result<CommandOutcome, ErrorResponse> {
+  outcome.and_then(|outcome| lost.map_or(Ok(outcome), Err))
+}
+
+fn deliver_event(sink: &Function, event: &JobEvent) -> Result<(), ErrorResponse> {
+  let event = value(event)?;
+  sink
+    .call1(&JsValue::UNDEFINED, &event)
+    .map(drop)
+    .map_err(|err| lost_event(&format!("the event receiver of the run failed: {err:?}")))
+}
+
+fn lost_event(cause: &str) -> ErrorResponse {
+  ErrorResponse::from_report(
+    &make_report!("{cause}").wrap_err("The run lost one of its events"),
+    ErrorCode::Internal,
+  )
 }

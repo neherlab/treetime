@@ -1,6 +1,6 @@
 use crate::web_command::WebCommand;
-use crate::working_folder::WorkingFolder;
-use app_commands::commands::ancestral::aa_node_data::{cds_names, translation_path};
+use crate::working_folder::in_working_folder;
+use app_commands::commands::ancestral::aa_node_data::{translated_cds_names, translation_path};
 use app_commands::commands::shared::alphabet::AlphabetNameCli;
 use app_commands::commands::shared::dates_input::date_parser_options;
 use app_commands::commands::shared::tree_input::TreeDialectArg;
@@ -29,6 +29,7 @@ use treetime_io::tree::tree_read_file;
 use treetime_schema::skip_serializing_optionals;
 use treetime_utils::datetime::options::DateParserOptions;
 use treetime_utils::datetime::parse_date::parse_date;
+use treetime_utils::io::fs::is_file;
 use treetime_utils::io::json::{from_json_value, to_json_value};
 use treetime_utils::make_error;
 
@@ -129,9 +130,11 @@ pub enum BuildTreeRole {
 }
 
 pub fn check_inputs(request: &CheckInputsRequest, folder: &Path) -> Result<InputFacts, Report> {
-  let config = &request.config;
-  let request = InputSettings::of(request.command, config)?;
-  let _folder = WorkingFolder::enter(folder)?;
+  let settings = InputSettings::of(request.command, &request.config)?;
+  in_working_folder(folder, || input_facts(&settings))?
+}
+
+fn input_facts(request: &InputSettings) -> Result<InputFacts, Report> {
   let alphabet = Alphabet::new(request.alphabet.map(Into::into).unwrap_or_default())?;
   let mut facts = InputFacts::default();
   let mut problem = |input: InputKind, alignment: Option<usize>, report: &Report| {
@@ -246,23 +249,34 @@ pub fn check_inputs(request: &CheckInputsRequest, folder: &Path) -> Result<Input
     facts.tips_without_metadata = metadata_names.as_ref().map(|names| missing(&tips, names));
     facts.tree = Some(tree);
   }
+  if let Some(template) = &request.translations {
+    let annotation = annotations.first();
+    match translated_cds_names(
+      annotation.map(|facts| (&facts.annotation, facts.path.as_path())),
+      &request.cds_selection,
+    ) {
+      Ok(cdses) => facts.missing_translations = missing_translations(template, cdses)?,
+      Err(report) => facts.problems.push(InputProblem {
+        input: InputKind::Annotation,
+        alignment: annotation.map(|facts| facts.alignment),
+        message: format!("{report:#}"),
+      }),
+    }
+  }
   facts.annotations = annotations;
   facts.metadata = metadata;
-  if let Some(template) = &request.translations {
-    facts.missing_translations = missing_translations(template, config);
-  }
   Ok(facts)
 }
 
-fn missing_translations(template: &str, config: &Map<String, Value>) -> Vec<MissingTranslation> {
-  cds_names(config)
-    .unwrap_or_default()
+fn missing_translations(template: &str, cdses: Vec<String>) -> Result<Vec<MissingTranslation>, Report> {
+  cdses
     .into_iter()
     .map(|cds| MissingTranslation {
       path: translation_path(template, &cds),
       cds,
     })
-    .filter(|missing| !missing.path.is_file())
+    .map(|missing| Ok((!is_file(&missing.path)?).then_some(missing)))
+    .flatten_ok()
     .collect()
 }
 

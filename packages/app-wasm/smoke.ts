@@ -228,7 +228,7 @@ async function run(command: WebCommand, checked: CheckConfigResponse): Promise<R
   assert.ok(checked.status === "valid", JSON.stringify(checked));
 
   const module = await runModule();
-  const events: JobEvent[] = [];
+  const received: JobEvent[] = [];
 
   writeInputs(module, dataset);
 
@@ -236,10 +236,11 @@ async function run(command: WebCommand, checked: CheckConfigResponse): Promise<R
     zCommandOutcome,
     await keepingNodeAlive(
       module.runCommand({ command, config: checked.config, jobs: threads ?? 1 }, (event) => {
-        events.push(parsed(zJobEvent, event));
+        received.push(event);
       }),
     ),
   );
+  const events = received.map((event) => parsed(zJobEvent, event));
 
   const naming = outcome.output_files.filter((file) =>
     new TextDecoder().decode(module.FS.readFile(`${RUN_FOLDER}/${file.path}`)).includes(`${RUN_FOLDER}/`),

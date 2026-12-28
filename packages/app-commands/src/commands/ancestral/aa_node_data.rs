@@ -34,6 +34,17 @@ pub fn cds_names(settings: &Map<String, Value>) -> Result<Vec<String>, Report> {
   Ok(selected_cdses(&listed, &annotations))
 }
 
+pub fn translated_cds_names(
+  annotation: Option<(&Annotation, &Path)>,
+  listed: &[String],
+) -> Result<Vec<String>, Report> {
+  let entries = match annotation {
+    Some((annotation, path)) => translated_annotation_entries(annotation, listed, path)?,
+    None => BTreeMap::new(),
+  };
+  Ok(selected_cdses(listed, &entries))
+}
+
 pub fn cds_selection_names(settings: &Map<String, Value>) -> Vec<String> {
   settings
     .get(CDS_SELECTION_KEY)

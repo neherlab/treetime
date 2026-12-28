@@ -1,6 +1,6 @@
 use crate::call::{Bridge, ProgressGate, call};
 use crate::library::{BuildError, BuildErrorKind, Built, Callbacks, Entry, Library, LogLevel, Request};
-use crossbeam_channel::{Receiver, Sender, TrySendError, bounded};
+use crossbeam_channel::{Receiver, SendError, Sender, TrySendError, bounded};
 use parking_lot::Mutex;
 use std::io;
 use std::thread::Builder;
@@ -127,7 +127,7 @@ struct EventBridge {
 
 impl EventBridge {
   fn send(&self, event: Event) {
-    drop(self.events.send(event));
+    let _unread_after_the_caller_unwound_while_waiting: Result<(), SendError<Event>> = self.events.send(event);
   }
 }
 

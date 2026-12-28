@@ -1,21 +1,12 @@
 use eyre::{Report, WrapErr};
 use std::env;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-pub struct WorkingFolder {
-  previous: PathBuf,
-}
-
-impl WorkingFolder {
-  pub fn enter(folder: &Path) -> Result<Self, Report> {
-    let previous = env::current_dir().wrap_err("When reading the working folder of the module")?;
-    env::set_current_dir(folder).wrap_err_with(|| format!("When entering the folder '{}'", folder.display()))?;
-    Ok(Self { previous })
-  }
-}
-
-impl Drop for WorkingFolder {
-  fn drop(&mut self) {
-    drop(env::set_current_dir(&self.previous));
-  }
+pub fn in_working_folder<T>(folder: &Path, work: impl FnOnce() -> T) -> Result<T, Report> {
+  let previous = env::current_dir().wrap_err("When reading the working folder of the module")?;
+  env::set_current_dir(folder).wrap_err_with(|| format!("When entering the folder '{}'", folder.display()))?;
+  let done = work();
+  env::set_current_dir(&previous)
+    .wrap_err_with(|| format!("When returning to the working folder '{}'", previous.display()))?;
+  Ok(done)
 }

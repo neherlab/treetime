@@ -2,13 +2,14 @@ use crate::command::{OutputFile, config_from_settings, written_files};
 use crate::output_table::output_table;
 use crate::results::tree::ResultTree;
 use crate::web_command::WebCommand;
-use crate::working_folder::WorkingFolder;
+use crate::working_folder::in_working_folder;
 use app_commands::command_config::CommandConfig;
 use app_commands::json_value::SparseConfig;
 use app_output::output_plan::OutputSelection;
 use app_output::table_output::table_read_file;
 use deser::{Deserialize, Serialize};
 use eyre::{Report, WrapErr};
+use itertools::Itertools;
 use schemars::JsonSchema;
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -20,7 +21,6 @@ use treetime::timetree::coalescent::CoalescentSegmentRow;
 use treetime::timetree::convergence::metrics::ConvergenceMetrics;
 use treetime_io::auspice_types::AuspiceTree;
 use treetime_utils::io::json::json_read_file;
-use treetime_utils::make_report;
 use util_augur_node_data_json::AugurNodeDataJsonRefine;
 
 /// A finished run, with its output files in a folder.
@@ -53,8 +53,7 @@ pub fn read_auspice(folder: &Path, output_files: &[OutputFile]) -> Result<Option
   let Some(file) = shown_auspice(output_files) else {
     return Ok(None);
   };
-  let _folder = WorkingFolder::enter(folder)?;
-  json_read_file(&file.path).map(Some)
+  in_working_folder(folder, || json_read_file(&file.path))?.map(Some)
 }
 
 #[derive(Default)]
@@ -77,21 +76,22 @@ impl RunOutputs {
     let auspice = shown_auspice(output_files);
     let read = output_files
       .iter()
-      .filter(|file| wanted.contains(&file.kind) && (file.kind != OutputSelection::Auspice || Some(*file) == auspice));
-    let entered = WorkingFolder::enter(folder);
-    for file in read {
-      let read = match &entered {
-        Ok(_) => outputs.read_file(file.kind, &file.path),
-        Err(err) => Err(make_report!("{err:#}")),
-      };
-      if let Err(err) = read {
-        outputs.problems.push(OutputProblem {
-          path: file.path.to_string_lossy().into_owned(),
-          message: format!("{err:#}"),
-        });
-      }
+      .filter(|file| wanted.contains(&file.kind) && (file.kind != OutputSelection::Auspice || Some(*file) == auspice))
+      .collect_vec();
+    if let Err(err) = in_working_folder(folder, || outputs.read_files(&read)) {
+      outputs
+        .problems
+        .extend(read.iter().map(|file| OutputProblem::of(file, &err)));
     }
     outputs
+  }
+
+  fn read_files(&mut self, files: &[&OutputFile]) {
+    for file in files {
+      if let Err(err) = self.read_file(file.kind, &file.path) {
+        self.problems.push(OutputProblem::of(file, &err));
+      }
+    }
   }
 
   fn read_file(&mut self, kind: OutputSelection, path: &Path) -> Result<(), Report> {
@@ -127,4 +127,13 @@ pub struct OutputProblem {
   pub path: String,
   /// Why the file could not be read.
   pub message: String,
+}
+
+impl OutputProblem {
+  fn of(file: &OutputFile, err: &Report) -> Self {
+    Self {
+      path: file.path.to_string_lossy().into_owned(),
+      message: format!("{err:#}"),
+    }
+  }
 }

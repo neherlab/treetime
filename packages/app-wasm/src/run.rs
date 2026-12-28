@@ -2,7 +2,7 @@ use crate::command::{CommandOutcome, config_from_settings, run_command};
 use crate::error::MissingInput;
 use crate::events::{JobEvent, JobProgress};
 use crate::web_command::WebCommand;
-use crate::working_folder::WorkingFolder;
+use crate::working_folder::in_working_folder;
 use app_commands::command::AppCommand;
 use app_commands::config::input_paths::{InputPath, input_paths};
 use app_commands::config::properties::PathRole;
@@ -29,13 +29,14 @@ pub fn run_web_command(
   let schema = AppCommand::from(command).config_schema();
   let mut settings = Value::Object(command.config_over_defaults(&Value::Object(request.config.0.clone()))?);
   check_input_files(&schema, &settings, &folders.inputs)?;
-  let _inputs = WorkingFolder::enter(&folders.inputs)?;
-  resolve_config_paths_where(&mut settings, schema.as_value(), &folders.work, |place| {
-    place.role == PathRole::Output
-  })?;
-  let args = config_from_settings(command, &settings)?.args()?;
-  let progress = JobProgress::new(emit);
-  run_command(&args, &folders.work, &progress, &progress)
+  in_working_folder(&folders.inputs, || {
+    resolve_config_paths_where(&mut settings, schema.as_value(), &folders.work, |place| {
+      place.role == PathRole::Output
+    })?;
+    let args = config_from_settings(command, &settings)?.args()?;
+    let progress = JobProgress::new(emit);
+    run_command(&args, &folders.work, &progress, &progress)
+  })?
 }
 
 /// Request to run a command of the web app.

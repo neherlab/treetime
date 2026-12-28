@@ -2,7 +2,7 @@ use crate::io::file::read_file_with;
 use crate::make_report;
 use eyre::{Report, WrapErr};
 use std::ffi::OsStr;
-use std::io::Read;
+use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::{env, fs};
 
@@ -37,6 +37,15 @@ pub fn absolute_path(path: impl AsRef<Path>) -> Result<PathBuf, Report> {
 pub fn extension(filepath: impl AsRef<Path>) -> Option<String> {
   let filepath = filepath.as_ref();
   filepath.extension().and_then(OsStr::to_str).map(str::to_owned)
+}
+
+pub fn is_file(filepath: impl AsRef<Path>) -> Result<bool, Report> {
+  let filepath = filepath.as_ref();
+  match fs::metadata(filepath) {
+    Ok(metadata) => Ok(metadata.is_file()),
+    Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => Ok(false),
+    Err(error) => Err(Report::new(error).wrap_err(format!("When looking up the file '{}'", filepath.display()))),
+  }
 }
 
 pub fn read_file_to_string(filepath: impl AsRef<Path>) -> Result<String, Report> {
