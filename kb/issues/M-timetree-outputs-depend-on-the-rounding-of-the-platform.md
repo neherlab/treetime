@@ -41,7 +41,7 @@ The web app against the CLI on tree `f66b9f8d`, `data/flu/h3n2/20` unless named,
 | `clock`, `prune`, `build` with `native-nj` | identical | |
 | `timetree` on `sc2/5100` | another tree (8651 nodes in the module, 8676 in the CLI); 408 of 5100 tips dated differently by up to 35.8 days, the tips that the clock dates outside their input dates; clock rate 4.9e-10 relative; the first line of `tracelog.tsv` already differs (`n_diff` 211 against 210, `n_resolved` 766 against 771) | a third tree (8653 nodes); 408 tips moved by up to 27.8 days; clock rate 1.9e-10 |
 
-The CLI with `--jobs 1` gives the same files as with 4 threads. A change of the native kernels alone moves `sc2/5100` `timetree` about as far as the module does. The paths of the input files that `model.json` and `node-data.json` record also differ between the surfaces; they are no rounding difference.
+The CLI with `--jobs 1` gives the same files as with 4 threads. A change of the native kernels alone moves `sc2/5100` `timetree` about as far as the module does. The input paths that `model.json` and `node-data.json` record also differed in this measurement, which ran before the web run recorded the paths as the config names them; a CLI run from a config file still records absolute paths. These differences are no rounding difference.
 
 Earlier measurements show the amplification:
 
