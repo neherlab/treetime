@@ -6,7 +6,7 @@ use std::fs::File;
 use std::io::{BufReader, BufWriter, Write, stdin, stdout};
 use std::path::{Path, PathBuf};
 
-pub const DEFAULT_FILE_BUF_SIZE: usize = 256 * 1024;
+pub const DEFAULT_FILE_BUF_SIZE: usize = 1024 * 1024;
 
 pub fn read_file_with<T>(
   filepath: impl AsRef<Path>,
