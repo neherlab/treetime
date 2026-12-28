@@ -902,20 +902,11 @@ export const zRelaxedClock = z.object({
 });
 
 /**
- * Where the date a clock regression used for a sample came from.
- */
-export const zClockDateSource = z.union([
-  z.literal('input'),
-  z.literal('missing')
-]);
-
-/**
  * One sample of a root-to-tip regression.
  */
 export const zRootToTipPoint = z.object({
   name: z.string(),
   date: zYearDate.optional(),
-  date_source: zClockDateSource.optional(),
   div: z.number(),
   predicted_date: zYearDate,
   residual_days: z.number().optional(),

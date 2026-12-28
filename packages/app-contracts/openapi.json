@@ -4427,11 +4427,6 @@
             "$ref": "#/components/schemas/YearDate",
             "x-unset": true
           },
-          "date_source": {
-            "description": "Where the date came from; absent when the table does not say.",
-            "$ref": "#/components/schemas/ClockDateSource",
-            "x-unset": true
-          },
           "div": {
             "description": "Root-to-tip divergence the regression used.",
             "type": "number",
@@ -4457,21 +4452,6 @@
           "div",
           "predicted_date",
           "outlier"
-        ]
-      },
-      "ClockDateSource": {
-        "description": "Where the date a clock regression used for a sample came from.",
-        "oneOf": [
-          {
-            "description": "The sampling date given in the input.",
-            "type": "string",
-            "const": "input"
-          },
-          {
-            "description": "No date; the sample did not enter the regression.",
-            "type": "string",
-            "const": "missing"
-          }
         ]
       },
       "ClockLine": {

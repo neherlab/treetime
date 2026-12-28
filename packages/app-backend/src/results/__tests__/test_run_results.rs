@@ -25,7 +25,6 @@ mod tests {
   use serde_json::{Value, json};
   use std::fs;
   use tempfile::tempdir;
-  use treetime::clock::rtt::ClockDateSource;
   use treetime::o;
   use treetime_utils::io::json::{json_read_file, to_json_value};
   use treetime_utils::{assert_error, vec_of_owned};
@@ -144,10 +143,7 @@ mod tests {
         problems.into_iter().map(|problem| problem.message).collect(),
         tree.expect("the run wrote an Auspice tree").tips().count(),
         estimates.samples,
-        points
-          .iter()
-          .filter(|point| point.date_source == Some(ClockDateSource::Input))
-          .count(),
+        points.iter().filter(|point| point.date.is_some()).count(),
         line,
         estimates.clock_rate,
       )

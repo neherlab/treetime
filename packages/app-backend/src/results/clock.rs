@@ -4,7 +4,7 @@ use deser::Serialize;
 use schemars::JsonSchema;
 use std::collections::BTreeSet;
 use treetime::clock::clock_model::{ClockModel, ClockModelStats};
-use treetime::clock::rtt::{ClockDateSource, ClockRegressionResult};
+use treetime::clock::rtt::ClockRegressionResult;
 use treetime_schema::skip_serializing_optionals;
 use treetime_utils::datetime::year_fraction::year_fraction_days_between;
 
@@ -74,7 +74,6 @@ pub fn root_to_tip(tree: Option<&ResultTree>, model: Option<&ClockModel>, rows: 
       listed.then(|| RootToTipPoint {
         name: name.to_owned(),
         date: row.date.map(YearDate::new),
-        date_source: row.date_source,
         div: row.div,
         predicted_date: YearDate::new(row.predicted_date),
         residual_days: row
@@ -122,8 +121,6 @@ pub struct RootToTipPoint {
   pub name: String,
   /// Date the regression used.
   pub date: Option<YearDate>,
-  /// Where the date came from; absent when the table does not say.
-  pub date_source: Option<ClockDateSource>,
   /// Root-to-tip divergence the regression used.
   pub div: f64,
   /// Date the clock model predicts from the divergence.

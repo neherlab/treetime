@@ -70,7 +70,6 @@ mod tests {
         clock_deviation,
         is_outlier: matches!(kind, Kind::OutlierLeaf),
         is_leaf: matches!(kind, Kind::Leaf | Kind::OutlierLeaf),
-        date_source: None,
       }
     }
 

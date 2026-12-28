@@ -1689,10 +1689,6 @@ export type RootToTipPoint = {
    */
   date?: YearDate;
   /**
-   * Where the date came from; absent when the table does not say.
-   */
-  date_source?: ClockDateSource;
-  /**
    * Root-to-tip divergence the regression used.
    */
   div: number;
@@ -1709,11 +1705,6 @@ export type RootToTipPoint = {
    */
   outlier: boolean;
 };
-
-/**
- * Where the date a clock regression used for a sample came from.
- */
-export type ClockDateSource = 'input' | 'missing';
 
 /**
  * Line of a clock model: divergence = rate * date + intercept.

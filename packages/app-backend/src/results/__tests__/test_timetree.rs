@@ -14,7 +14,7 @@ mod tests {
   use helpers::{clock_model, config, fixed_clock_model, metrics, node_data_clock};
   use pretty_assertions::assert_eq;
   use rstest::rstest;
-  use treetime::clock::rtt::{ClockDateSource, ClockRegressionResult};
+  use treetime::clock::rtt::ClockRegressionResult;
   use treetime::o;
 
   #[test]
@@ -174,7 +174,6 @@ mod tests {
       clock_deviation: None,
       is_outlier,
       is_leaf: true,
-      date_source: date.map(|_| ClockDateSource::Input),
     };
     let rows = [
       row("AB", None, 2012.0, false),
@@ -187,7 +186,6 @@ mod tests {
         RootToTipPoint {
           name: o!("A"),
           date: Some(YearDate::new(2015.0)),
-          date_source: Some(ClockDateSource::Input),
           div: 0.01,
           predicted_date: YearDate::new(2014.0),
           residual_days: Some(365.0),
@@ -196,7 +194,6 @@ mod tests {
         RootToTipPoint {
           name: o!("C"),
           date: Some(YearDate::new(2014.0)),
-          date_source: Some(ClockDateSource::Input),
           div: 0.01,
           predicted_date: YearDate::new(2015.0),
           residual_days: Some(-365.0),

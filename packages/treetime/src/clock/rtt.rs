@@ -2,7 +2,6 @@ use crate::clock::clock_model::{ClockLine, ClockModel};
 use crate::clock::clock_regression::ClockRegressionPoint;
 use crate::clock::clock_state::ClockInputs;
 use deser::{Deserialize, Serialize};
-use schemars::JsonSchema;
 use std::collections::BTreeSet;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::NodeMap;
@@ -32,7 +31,6 @@ pub(crate) fn gather_clock_regression_results(
         clock_deviation: time.map(|time| clock_model.clock_deviation(time, div)),
         is_outlier: outliers.contains(&key),
         is_leaf: node.is_leaf(),
-        date_source: None,
       }
     })
     .collect()
@@ -53,7 +51,6 @@ pub(crate) fn clock_fit_regression_results(
       clock_deviation: point.date.map(|date| model.clock_deviation(date, point.div)),
       is_outlier: point.is_outlier,
       is_leaf: true,
-      date_source: Some(point.date.map_or(ClockDateSource::Missing, |_| ClockDateSource::Input)),
     })
     .collect()
 }
@@ -69,17 +66,4 @@ pub struct ClockRegressionResult {
   pub is_outlier: bool,
   #[deser(skip)]
   pub is_leaf: bool,
-  #[deser(default, skip_serializing_if = Option::is_none)]
-  pub date_source: Option<ClockDateSource>,
-}
-
-/// Where the date a clock regression used for a sample came from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
-#[schemars(rename_all = "kebab-case")]
-#[deser(rename_all = "kebab-case")]
-pub enum ClockDateSource {
-  /// The sampling date given in the input.
-  Input,
-  /// No date; the sample did not enter the regression.
-  Missing,
 }

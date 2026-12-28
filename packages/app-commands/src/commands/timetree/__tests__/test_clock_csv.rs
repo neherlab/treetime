@@ -16,7 +16,7 @@ mod tests {
   use std::path::{Path, PathBuf};
   use treetime::cancel::NoopCancel;
   use treetime::clock::clock_model::ClockModel;
-  use treetime::clock::rtt::{ClockDateSource, ClockRegressionResult};
+  use treetime::clock::rtt::ClockRegressionResult;
   use treetime::progress::NoopProgress;
   use treetime_io::csv::{default_metadata_delimiters, default_name_candidates};
   use treetime_io::dates_csv::metadata_read_file;
@@ -85,15 +85,11 @@ mod tests {
     .collect();
 
     let listed: BTreeSet<String> = rows.iter().map(|row| row.name.clone()).collect();
-    let sources = rows.iter().map(|row| row.date_source).all_equal_value();
     let actual_dates: BTreeMap<String, f64> = rows
       .iter()
       .map(|row| (row.name.clone(), row.date.expect("an input date")))
       .collect();
-    assert_eq!(
-      (20, tips.clone(), Ok(Some(ClockDateSource::Input))),
-      (rows.len(), listed, sources)
-    );
+    assert_eq!((20, tips.clone()), (rows.len(), listed));
     assert_eq!(tips, expected_dates.keys().cloned().collect::<BTreeSet<_>>());
     pretty_assert_map_ulps_eq!(expected_dates, actual_dates, max_ulps = 4);
     Ok(())
@@ -101,12 +97,10 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::refined(       (2, Some(ClockDateSource::Missing),  false))]
-  #[case::rerooted_only( (0, Some(ClockDateSource::Missing),  false))]
+  #[case::refined(       2)]
+  #[case::rerooted_only( 0)]
   #[trace]
-  fn test_timetree_clock_csv_marks_the_date_of_an_undated_tip(
-    #[case] (max_iter, source, dated): (usize, Option<ClockDateSource>, bool),
-  ) -> Result<(), Report> {
+  fn test_timetree_clock_csv_lists_an_undated_tip_without_a_date(#[case] max_iter: usize) -> Result<(), Report> {
     let output = tempfile::tempdir()?;
     let metadata = output.path().join("metadata.tsv");
     let text = fs::read_to_string(zika_dir().join("metadata.tsv"))?;
@@ -132,13 +126,7 @@ mod tests {
       .iter()
       .find(|row| row.name == UNDATED_TIP)
       .expect("the undated tip is listed");
-    assert_eq!((source, dated), (row.date_source, row.date.is_some()));
-    assert!(
-      rows
-        .iter()
-        .filter(|row| row.name != UNDATED_TIP)
-        .all(|row| row.date_source == Some(ClockDateSource::Input))
-    );
+    assert_eq!(None, row.date);
     Ok(())
   }
 
