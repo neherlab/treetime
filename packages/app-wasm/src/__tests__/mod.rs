@@ -6,6 +6,7 @@ mod test_config_code;
 mod test_error;
 mod test_iteration_events;
 mod test_json_float;
+mod test_output_table;
 mod test_partition_preview;
 mod test_run_checks;
 mod test_setting_catalog;
