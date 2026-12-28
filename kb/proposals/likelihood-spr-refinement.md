@@ -7,6 +7,12 @@
 
 Refine a tree, built or given, by subtree prune-and-regraft moves that raise the sequence log-likelihood under a fixed substitution model, summed over partitions, without full node sequences: the root sequence, the Fitch substitutions of the edges and the sparse messages are the whole state. The search is judged by log-likelihood differences between trees under one model ([kb/algo/sparse-regraft-walk.md](../algo/sparse-regraft-walk.md), "Objective"). Rate variation between sites enters through partitions, not rate categories.
 
+## Basis for the rebuild
+
+Build the walk on [sparse directional edge messages](sparse-directional-edge-messages.md): both sides of an edge in one form, so that one operation carries a message in either direction and into unobserved subtrees.
+
+A sampled experiment on `re-implement-spr-refinement` (report `2026-12-28-spr-search.md` in `fdd2f470d`) compared independent insertion origins with gaps treated as missing data, as this branch treats them. On mpox the summed fitted gain of the sampled moves fell from 442.90 to 1.52. Check what gain refinement still gives on parsimony-built trees before building the full walk.
+
 ## Gaps
 
 The removed `optimize --regraft-radius N` ran the walk on a given or built tree. See [kb/algo/sparse-regraft-walk.md](../algo/sparse-regraft-walk.md) for the two phases, event collection, gain checks and parsimony filter. The maintainer recommends `--no-indels` for regraft rounds: the search scores sequence likelihood alone, and the optional indel term enters only in the final fit. For the pruning restriction below a binary root and other open defects, see "Known gaps" there.
