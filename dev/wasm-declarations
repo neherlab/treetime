@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+#
+# Usage: $0 <declarations>
+#
+# Print the TypeScript declarations that emcc wrote for the WebAssembly module
+# of the web app, with the `import type` declarations of the module moved to the
+# top of the file. The exports of the module name the types of
+# @neherlab/app-contracts (packages/app-wasm/src/module/contract_types.rs), and
+# emcc writes that import inside the declared interface of the exports, where
+# TypeScript rejects it.
+#
+# Examples:
+#   $0 target/wasm32-unknown-emscripten/debug/deps/app-wasm.d.ts > packages/app-wasm/pkg/app_wasm.d.ts
+#
+set -euo pipefail
+trap "exit" INT
+
+main() {
+  if [[ "${1:-}" =~ ^(-h|--help)$ ]]; then
+    sed -n '2,${/^#/!q; s/^# \?//p}' "${BASH_SOURCE[0]}" | sed "s|\$0|${0##*/}|g"
+    return
+  fi
+  if (($# != 1)); then
+    sed -n '2,${/^#/!q; s/^# \?//p}' "${BASH_SOURCE[0]}" | sed "s|\$0|${0##*/}|g" >&2
+    return 1
+  fi
+
+  awk '
+    /^[[:space:]]*import type / { importing = 1 }
+    importing {
+      line = $0
+      sub(/^    /, "", line)
+      imports = imports line "\n"
+      if (line ~ /from "[^"]+";[[:space:]]*$/) { importing = 0 }
+      next
+    }
+    { body = body $0 "\n" }
+    END {
+      if (imports == "") {
+        print "the declarations hold no import type declaration" > "/dev/stderr"
+        exit 1
+      }
+      printf "%s\n%s", imports, body
+    }
+  ' "${1}"
+}
+
+main "$@"

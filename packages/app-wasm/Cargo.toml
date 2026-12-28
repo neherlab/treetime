@@ -32,6 +32,7 @@ util-augur-node-data-json = { workspace = true }
 chrono = { workspace = true }
 clap = { workspace = true }
 console_log = { workspace = true }
+derive_more = { workspace = true }
 deser = { workspace = true }
 deser-serde = { workspace = true }
 eyre = { workspace = true }

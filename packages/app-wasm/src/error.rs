@@ -1,8 +1,10 @@
 use app_commands::config::source::{ConfigProblem, InvalidConfig};
+use derive_more::Display;
 use deser::Serialize;
 use eyre::Report;
 use schemars::JsonSchema;
 use std::any::Any;
+use std::error::Error;
 use treetime::error::InputError;
 use treetime_schema::skip_serializing_optionals;
 use treetime_utils::error::{ReportChain, panic_message};
@@ -63,10 +65,19 @@ impl ErrorCode {
   pub fn of(report: &Report, fallback: Self) -> Self {
     if report.downcast_ref::<InvalidConfig>().is_some() {
       Self::InvalidConfig
-    } else if report.downcast_ref::<InputError>().is_some() {
+    } else if report.downcast_ref::<InputError>().is_some() || report.downcast_ref::<MissingInput>().is_some() {
       Self::InvalidInput
     } else {
       fallback
     }
   }
 }
+
+#[derive(Debug, Display)]
+#[display("the input file '{path}' of the setting `{setting}` is not among the input files of the run")]
+pub struct MissingInput {
+  pub setting: String,
+  pub path: String,
+}
+
+impl Error for MissingInput {}

@@ -1,4 +1,5 @@
 use crate::output_table::output_table;
+use crate::run::INPUT_FOLDER_NAME;
 use crate::web_command::WebCommand;
 use app_commands::command::{AppCommand, CommandArgs, RawConfig, settings_map};
 use app_commands::command_config::CommandConfig;
@@ -90,10 +91,14 @@ pub fn written_files(
   for (kind, paths) in outputs.paths_by_selection() {
     for planned in paths {
       let alignment = alignments.get(&planned);
-      files.extend(existing_files(folder, &planned)?.into_iter().map(|path| OutputFile {
-        path,
-        kind,
-        alignment: alignment.cloned(),
+      files.extend(existing_files(folder, &planned)?.into_iter().map(|path| {
+        OutputFile {
+          path: path
+            .strip_prefix(folder)
+            .map_or_else(|_| path.clone(), Path::to_path_buf),
+          kind,
+          alignment: alignment.cloned(),
+        }
       }));
     }
   }
@@ -250,11 +255,15 @@ fn output_path_problem(path: &str) -> Option<&'static str> {
   if Path::new(path).has_root() {
     return Some("is absolute; the web app keeps only the files of the working folder of the run");
   }
-  let leaves = matches!(
-    RelativePath::new(path).normalize().components().next(),
-    Some(Component::ParentDir)
-  );
-  leaves.then_some("leaves the working folder of the run, whose files are the only outputs the web app keeps")
+  match RelativePath::new(path).normalize().components().next() {
+    Some(Component::ParentDir) => {
+      Some("leaves the working folder of the run, whose files are the only outputs the web app keeps")
+    },
+    Some(Component::Normal(INPUT_FOLDER_NAME)) => {
+      Some("is in the folder of the input files of the run, where the run cannot write")
+    },
+    _ => None,
+  }
 }
 
 fn alignments_by_path(outputs: &ResolvedOutputs, alignments: &[PathBuf]) -> BTreeMap<PathBuf, OutputAlignment> {

@@ -4,26 +4,38 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import {
-  zRunList,
-  zRunRecord,
-  zRunsFilesResponse,
+  type CheckConfigResponse,
+  type CommandOutcome,
+  type FinishedRun,
+  type InputFacts,
+  type JobEvent,
+  type WebCommand,
+  zCheckConfigResponse,
+  zCladeInRuns,
+  zCommandOutcome,
+  zErrorResponse,
+  zInputFacts,
+  zJobEvent,
+  zRunComparison,
+  zRunView,
   zTreeBuildMethod,
-  zUploadedInput,
   zVersionInfo,
 } from "@neherlab/app-contracts";
 import * as z from "zod";
 
-import type createModule from "./pkg/app_wasm.js";
+import type { MainModule } from "./pkg/app_wasm.js";
 
 const PACKAGE = resolve("packages/app-wasm/pkg");
 
 const DATASET = resolve("data/flu/h3n2/20");
 
-const JSON_HEADERS: Header[] = [["content-type", "application/json"]];
+const RUN_FOLDER = "/run";
 
-const BYTES_HEADERS: Header[] = [["content-type", "application/octet-stream"]];
+const INPUT_FOLDER = `${RUN_FOLDER}/inputs`;
 
-const ZIP_SIGNATURE = "PK";
+const OUTPUT_FOLDER = "/outputs";
+
+const DUPLICATE_METADATA = "metadata-with-duplicate.tsv";
 
 const CONTRACT_TREE_BUILDERS = zTreeBuildMethod.options.map((option) => option.value);
 
@@ -48,193 +60,106 @@ assert.ok(threads === undefined || (Number.isSafeInteger(threads) && threads > 0
 
 const createSingleModule = await moduleFactory("st");
 
-const wasm = await createSingleModule();
+const query = await createSingleModule();
 
-const singleJobWasm = threads === undefined ? await createSingleModule() : undefined;
+const metadata = readFileSync(join(DATASET, "metadata.tsv"), "utf8");
 
-const backend = new wasm.Backend();
+const dataset = new Map<string, Uint8Array | string>([
+  ["tree.nwk", readFileSync(join(DATASET, "tree.nwk"))],
+  ["aln.fasta.xz", readFileSync(join(DATASET, "aln.fasta.xz"))],
+  ["metadata.tsv", metadata],
+  [DUPLICATE_METADATA, withDuplicateRow(metadata)],
+]);
 
-await checkNewBackend();
+writeInputs(query, dataset);
 
-await checkAncestralRun();
+parsed(zVersionInfo, query.versionInfo());
 
-await checkCancelledRun();
+assert.deepEqual([typeof query.FS.mount, typeof query.WORKERFS.mount], ["function", "function"]);
 
-await checkChangedInput();
+await checkTimetreeRun();
 
-await checkEmptyInput();
+await checkClockRunWarning();
 
-await checkRepeatedInput();
-
-await checkClockRunWithoutCharts();
-
-await checkEventStreamAborts();
+await checkFailedRun();
 
 await checkTreeBuilds();
 
-async function checkNewBackend(): Promise<void> {
-  const version = await call("GET", "/api/version");
-  const runs = await call("GET", "/api/runs");
-
-  assert.deepEqual(
-    [version.status, runs.status, parse(zRunList, runs).runs],
-    [200, 200, []],
-    `${text(version)} ${text(runs)}`,
-  );
-  parse(zVersionInfo, version);
-}
-
-async function checkAncestralRun(): Promise<void> {
-  const created = parse(
-    zRunRecord,
-    await call("POST", "/api/runs", encode({ command: "ancestral", config: {}, defer_start: true }), JSON_HEADERS),
+async function checkTimetreeRun(): Promise<void> {
+  const facts = parsed(
+    zInputFacts,
+    query.checkInputs({
+      command: "timetree",
+      config: { tree: "tree.nwk", metadata: "metadata.tsv", alignment: ["aln.fasta.xz"] },
+    }),
   );
 
-  const tree = await upload(created.id, "tree.nwk");
-  const alignment = await upload(created.id, "aln.fasta.xz");
-
-  const started = await call(
-    "POST",
-    `/api/runs/${created.id}/start`,
-    encode({ config: { tree, alignment: [alignment] } }),
-    JSON_HEADERS,
+  const checked = checkConfig(
+    "timetree",
+    "tree: tree.nwk\nmetadata: metadata.tsv\nalignment: [aln.fasta.xz]\nmax_iter: 2\nseed: 1\n",
+    facts,
   );
 
-  const computing = parse(zRunRecord, await call("GET", `/api/runs/${created.id}`));
-  const [order] = backend.takeJobOrders();
-  assert.ok(order?.job !== undefined, "the start of a run queues a start order");
-  const inputPaths = order.inputPaths;
-  const outputs = await driveJob(created.id, order.job, inputPaths);
+  const result = await run("timetree", checked);
+  const finished = copyOutputs("timetree", result);
+  const view = parsed(zRunView, query.runResults(finished));
+  const compared = { command: finished.command, config: finished.config, inputs: { "tree.nwk": "tree" } };
 
-  const record = parse(zRunRecord, await call("GET", `/api/runs/${created.id}`));
-  const files = parse(zRunsFilesResponse, await call("GET", `/api/runs/${created.id}/files`));
-  const newick = await call("GET", `/api/runs/${created.id}/file?path=ancestral.nwk`);
-  const archive = await call("GET", `/api/runs/${created.id}/archive`);
+  const comparison = parsed(
+    zRunComparison,
+    query.compareRuns({
+      first: { ...compared, folder: finished.folder },
+      second: { ...compared, folder: finished.folder },
+    }),
+  );
+
+  const root = view.results.tree?.nodes[0]?.name;
+
+  assert.ok(root !== undefined, "the time tree run wrote an Auspice tree");
+
+  const clade = parsed(
+    zCladeInRuns,
+    query.cladeInRuns({ run: finished, node: root, others: [{ id: "same", title: "same", run: finished }] }),
+  );
 
   assert.deepEqual(
     [
-      started.status,
-      computing.status,
-      inputPaths,
-      outputs.completed,
-      record.status,
-      files.map((file) => file.path),
-      record.output_files.every((file) => outputs.files.includes(file.path)),
-      files.some((file) => file.path === "ancestral.sequences.fasta"),
-      newick.status,
-      text(newick).slice(0, 1),
-      archive.status,
-      text(archive).slice(0, ZIP_SIGNATURE.length),
+      facts.alignments.length,
+      eventTypes(result.events),
+      result.outcome.output_files.some((file) => file.kind === "auspice"),
+      view.auspice !== undefined,
+      comparison.settings?.same_settings_and_inputs,
+      comparison.first !== undefined && comparison.second !== undefined,
+      clade.matches.map((match) => match.node),
     ],
-    [200, "running", [alignment, tree], true, "ok", outputs.files.toSorted(), true, true, 200, "(", 200, ZIP_SIGNATURE],
-    text(started),
+    [1, ["iteration", "log", "progress"], true, true, true, true, [root]],
   );
 }
 
-async function checkCancelledRun(): Promise<void> {
-  const id = await startedRun("ancestral", async (runId) => ({
-    tree: await upload(runId, "tree.nwk"),
-    alignment: [await upload(runId, "aln.fasta.xz")],
-  }));
+async function checkClockRunWarning(): Promise<void> {
+  const checked = checkConfig("clock", `tree: tree.nwk\nmetadata: ${DUPLICATE_METADATA}\n`);
 
-  const [start] = backend.takeJobOrders();
-  const cancel = await call("POST", `/api/runs/${id}/cancel`);
-  const orders = backend.takeJobOrders().map((order) => [order.kind, order.runId]);
-  const failed = backend.failRun(id, []);
-
-  const completed = backend.completeRun(
-    id,
-    JSON.stringify({ terminal: { status: "cancelled", job_id: id }, warnings: [] }),
-  );
-
-  const record = parse(zRunRecord, await call("GET", `/api/runs/${id}`));
+  const { events } = await run("clock", checked);
 
   assert.deepEqual(
-    [start?.kind, cancel.status, orders, failed, completed, record.status],
-    ["start", 200, [["cancel", id]], true, false, "cancelled"],
+    events.flatMap((event) => (event.type === "warning" ? [event.data.kind] : [])),
+    ["duplicate-metadata-names"],
   );
 }
 
-async function checkChangedInput(): Promise<void> {
-  const id = await startedRun("ancestral", async (runId) => ({
-    tree: await upload(runId, "tree.nwk"),
-    alignment: [await upload(runId, "aln.fasta.xz")],
-  }));
+async function checkFailedRun(): Promise<void> {
+  const checked = checkConfig("clock", "tree: missing.nwk\nmetadata: metadata.tsv\n");
 
-  const [order] = backend.takeJobOrders();
-  assert.ok(order?.job !== undefined, "the start of a run queues a start order");
-  await driveJob(id, order.job, order.inputPaths, (path, bytes) =>
-    path.endsWith("tree.nwk") ? Buffer.concat([bytes, encode(" ")]) : bytes,
+  const failure = await run("clock", checked).then(
+    () => undefined,
+    (error: unknown) => zErrorResponse.parse(error),
   );
-  const record = parse(zRunRecord, await call("GET", `/api/runs/${id}`));
 
-  assert.equal(record.status, "error");
-  assert.match(record.error?.message ?? "", /^input '.+tree\.nwk' differs from the file the run prepared/u);
-}
-
-async function checkEmptyInput(): Promise<void> {
-  const id = await startedRun("prune", async (runId) => ({
-    tree: await upload(runId, "tree.nwk"),
-    remove_file: await uploadBytes(runId, "empty.txt", new Uint8Array()),
-  }));
-
-  const [order] = backend.takeJobOrders();
-  assert.ok(order?.job !== undefined, "the start of a run queues a start order");
-  const outputs = await driveJob(id, order.job, order.inputPaths);
-  const record = parse(zRunRecord, await call("GET", `/api/runs/${id}`));
-
-  assert.deepEqual([outputs.completed, record.status], [true, "ok"], JSON.stringify(record.error));
-}
-
-async function checkRepeatedInput(): Promise<void> {
-  const uploads: string[] = [];
-
-  const id = await startedRun("ancestral", async (runId) => {
-    const alignment = await upload(runId, "aln.fasta.xz");
-    const tree = await upload(runId, "tree.nwk");
-
-    uploads.push(alignment, tree);
-
-    return { tree, alignment: [alignment, alignment] };
-  });
-
-  const [order] = backend.takeJobOrders();
-  assert.ok(order?.job !== undefined, "the start of a run queues a start order");
-  const inputPaths = order.inputPaths;
-  const outputs = await driveJob(id, order.job, inputPaths);
-  const record = parse(zRunRecord, await call("GET", `/api/runs/${id}`));
-
-  assert.deepEqual([inputPaths, outputs.completed, record.status], [uploads, true, "ok"], JSON.stringify(record.error));
-}
-
-async function checkClockRunWithoutCharts(): Promise<void> {
-  const id = await startedRun("clock", async (runId) => ({
-    tree: await upload(runId, "tree.nwk"),
-    metadata: await upload(runId, "metadata.tsv"),
-  }));
-
-  const [order] = backend.takeJobOrders();
-  assert.ok(order?.job !== undefined, "the start of a clock run queues a start order");
-  const outputs = await driveJob(id, order.job, order.inputPaths);
-
-  const record = parse(zRunRecord, await call("GET", `/api/runs/${id}`));
-  const files = parse(zRunsFilesResponse, await call("GET", `/api/runs/${id}/files`));
-  const paths = new Set(files.map((file) => file.path));
-
-  assert.deepEqual(
-    [
-      outputs.completed,
-      record.status,
-      ["clock.clock-model.json", "clock.rtt.tsv", "clock.nwk"].filter((path) => !paths.has(path)),
-      ["clock.rtt.svg"].filter((path) => paths.has(path)),
-    ],
-    [true, "ok", [], []],
-    JSON.stringify(record.error),
-  );
+  assert.equal(failure?.code, "invalid-input", JSON.stringify(failure));
 }
 
 async function checkTreeBuilds(): Promise<void> {
-  const methods = parse(zVersionInfo, await call("GET", "/api/version")).tree_builders;
+  const methods = parsed(zVersionInfo, query.versionInfo()).tree_builders;
 
   if (HAS_PROJECT_ARCHIVES) {
     assert.deepEqual(
@@ -254,7 +179,7 @@ async function checkTreeBuilds(): Promise<void> {
     );
   }
 
-  const samples = readFileSync(join(DATASET, "metadata.tsv"), "utf8")
+  const samples = metadata
     .trim()
     .split("\n")
     .slice(1)
@@ -269,113 +194,108 @@ async function checkTreeBuilds(): Promise<void> {
   assert.deepEqual(
     results,
     methods.flatMap((method) => [
-      { method, command: "build", status: "ok", error: undefined, missing: [], threads: undefined },
-      { method, command: "timetree", status: "ok", error: undefined, missing: [], threads: threads ?? 1 },
+      { method, command: "build", missing: [], threads: undefined },
+      { method, command: "timetree", missing: [], threads: threads ?? 1 },
     ]),
   );
 }
 
 async function treeBuild(command: "build" | "timetree", method: string, samples: string[]): Promise<TreeBuildResult> {
-  const settings =
+  const text =
     command === "build"
-      ? { tree_builder: method, seed: 1 }
-      : { build_tree: true, tree_builder: method, seed: 1, output_selection: ["all"] };
+      ? `alignment: [aln.fasta.xz]\ntree_builder: ${method}\nseed: 1\n`
+      : `alignment: [aln.fasta.xz]\nmetadata: metadata.tsv\nbuild_tree: true\ntree_builder: ${method}\nseed: 1\noutput_selection: [all]\n`;
 
-  const id = await startedRun(
-    command,
-    async (runId) => {
-      const alignment = [await upload(runId, "aln.fasta.xz")];
-
-      return command === "timetree" ? { alignment, metadata: await upload(runId, "metadata.tsv") } : { alignment };
-    },
-    settings,
-  );
-
-  const [order] = backend.takeJobOrders();
-  assert.ok(order?.job !== undefined, `the start of a ${command} run with ${method} queues a start order`);
-  const outputs = await driveJob(id, order.job, order.inputPaths);
-  const record = parse(zRunRecord, await call("GET", `/api/runs/${id}`));
-  const path = command === "build" ? outputs.files.find((file) => file.endsWith(".nwk")) : undefined;
-  const newick = path === undefined ? "" : text(await call("GET", `/api/runs/${id}/file?path=${path}`));
-  const nodeDataPath = outputs.files.find((file) => file.endsWith(".node-data.json"));
-
-  const nodeData =
-    nodeDataPath === undefined ? undefined : await call("GET", `/api/runs/${id}/file?path=${nodeDataPath}`);
+  const checked = checkConfig(command, text);
+  const { module, outcome } = await run(command, checked);
+  const read = (path: string) => new TextDecoder().decode(module.FS.readFile(`${RUN_FOLDER}/${path}`));
+  const newick = outcome.output_files.find((file) => file.path.endsWith(".nwk"));
+  const nodeData = outcome.output_files.find((file) => file.path.endsWith(".node-data.json"));
+  const newickText = command === "build" && newick !== undefined ? read(newick.path) : undefined;
 
   return {
     method,
     command,
-    status: record.status,
-    error: record.error?.message,
-    missing: command === "build" ? samples.filter((sample) => !newick.includes(sample)) : [],
-    threads: nodeData === undefined ? undefined : nodeDataSchema.parse(JSON.parse(text(nodeData))).tree_build.threads,
+    missing: newickText === undefined ? [] : samples.filter((sample) => !newickText.includes(sample)),
+    threads:
+      nodeData === undefined ? undefined : nodeDataSchema.parse(JSON.parse(read(nodeData.path))).tree_build.threads,
   };
 }
 
-async function startedRun(
-  command: string,
-  config: (id: string) => Promise<RunInputs>,
-  settings: Record<string, boolean | number | string | string[]> = {},
-): Promise<string> {
-  const created = parse(
-    zRunRecord,
-    await call("POST", "/api/runs", encode({ command, config: {}, defer_start: true }), JSON_HEADERS),
+async function run(command: WebCommand, checked: CheckConfigResponse): Promise<RunResult> {
+  assert.ok(checked.status === "valid", JSON.stringify(checked));
+
+  const module = await runModule();
+  const events: JobEvent[] = [];
+
+  writeInputs(module, dataset);
+
+  const outcome = parsed(
+    zCommandOutcome,
+    await keepingNodeAlive(
+      module.runCommand({ command, config: checked.config, jobs: threads ?? 1 }, (event) => {
+        events.push(parsed(zJobEvent, event));
+      }),
+    ),
   );
 
-  const started = await call(
-    "POST",
-    `/api/runs/${created.id}/start`,
-    encode({ config: { ...settings, ...(await config(created.id)) } }),
-    JSON_HEADERS,
-  );
-
-  assert.equal(started.status, 200, text(started));
-
-  return created.id;
+  return { module, outcome, events, run: { command, config: checked.config, folder: RUN_FOLDER } };
 }
 
-async function driveJob(
-  id: string,
-  jobJson: string,
-  inputPaths: string[],
-  change: (path: string, bytes: Uint8Array) => Uint8Array = (_path, bytes) => bytes,
-): Promise<{ completed: boolean; files: string[] }> {
-  const jobWasm = singleJobWasm ?? (await threadedJobModule());
-  const job = new jobWasm.Job(jobJson, threads ?? 1);
-
-  for (const path of inputPaths) {
-    const reader = backend.readRunInput(id, path);
-    const bytes = change(path, Buffer.concat(readAll(reader)));
-
-    reader.free();
-    job.beginInput(path);
-
-    if (bytes.length > 0) {
-      job.appendInput(path, bytes);
-    }
-  }
-
-  const outcome = await keepingNodeAlive(
-    job.run((event) => {
-      backend.appendRunEvent(id, event);
-    }),
+function checkConfig(command: WebCommand, text: string, facts?: InputFacts): CheckConfigResponse {
+  return parsed(
+    zCheckConfigResponse,
+    query.checkConfig(facts === undefined ? { command, text } : { command, text, input_facts: facts }),
   );
+}
 
-  const files = job.outputFiles();
+function parsed<T>(schema: z.ZodType, value: T): T {
+  schema.parse(value);
 
-  for (const path of files) {
-    const reader = job.readOutput(path);
+  return value;
+}
 
-    backend.beginRunOutput(id, path);
-    readAll(reader).forEach((chunk) => {
-      backend.appendRunOutput(id, path, chunk);
-    });
-    reader.free();
+function copyOutputs(name: string, { module, outcome, run: finished }: RunResult): FinishedRun {
+  const folder = `${OUTPUT_FOLDER}/${name}`;
+
+  for (const file of outcome.output_files) {
+    const path = `${folder}/${file.path}`;
+
+    query.FS.mkdirTree(path.slice(0, path.lastIndexOf("/")));
+    query.FS.writeFile(path, module.FS.readFile(`${RUN_FOLDER}/${file.path}`));
   }
 
-  job.free();
+  return { ...finished, folder };
+}
 
-  return { completed: backend.completeRun(id, outcome), files };
+function writeInputs(module: WasmModule, files: Map<string, Uint8Array | string>): void {
+  module.FS.mkdirTree(INPUT_FOLDER);
+
+  for (const [name, content] of files) {
+    module.FS.writeFile(`${INPUT_FOLDER}/${name}`, content);
+  }
+}
+
+function eventTypes(events: JobEvent[]): string[] {
+  return [...new Set(events.map((event) => event.type))].toSorted();
+}
+
+function withDuplicateRow(text: string): string {
+  const [header = "", first = "", ...rows] = text.trimEnd().split("\n");
+
+  return [header, first, first, ...rows].join("\n");
+}
+
+async function runModule(): Promise<WasmModule> {
+  if (threads === undefined) {
+    return createSingleModule();
+  }
+
+  const createThreadedModule = await moduleFactory("mt");
+
+  Object.assign(globalThis, { treetimeJobs: threads });
+
+  return createThreadedModule();
 }
 
 async function keepingNodeAlive<T>(pending: Promise<T>): Promise<T> {
@@ -388,102 +308,24 @@ async function keepingNodeAlive<T>(pending: Promise<T>): Promise<T> {
   }
 }
 
-async function threadedJobModule(): Promise<JobModule> {
-  const createThreadedModule = await moduleFactory("mt");
-
-  Object.assign(globalThis, { treetimeJobs: threads });
-
-  return createThreadedModule();
-}
-
 async function moduleFactory(build: "st" | "mt"): Promise<ModuleFactory> {
   return moduleSchema.parse(await import(join(PACKAGE, build, "app_wasm.js"))).default;
 }
 
-function readAll(reader: { chunk(): Uint8Array | undefined }): Uint8Array[] {
-  const chunks: Uint8Array[] = [];
+type ModuleFactory = (options?: unknown) => Promise<MainModule>;
 
-  for (let chunk = reader.chunk(); chunk !== undefined; chunk = reader.chunk()) {
-    chunks.push(chunk);
-  }
+type WasmModule = MainModule;
 
-  return chunks;
+interface RunResult {
+  module: WasmModule;
+  outcome: CommandOutcome;
+  events: JobEvent[];
+  run: FinishedRun;
 }
-
-async function checkEventStreamAborts(): Promise<void> {
-  // oxlint-disable-next-line custom/require-io-timeout -- the back end answers in this process; the check aborts the stream itself
-  const exchange = backend.fetch("GET", "/api/events", [], [], undefined);
-  const head = await exchange.head();
-  const contentType = head.headerValues[head.headerNames.indexOf("content-type")];
-
-  exchange.abort();
-  exchange.free();
-  assert.deepEqual([head.status, contentType], [200, "text/event-stream"]);
-}
-
-async function upload(id: string, name: string): Promise<string> {
-  return uploadBytes(id, name, readFileSync(join(DATASET, name)));
-}
-
-async function uploadBytes(id: string, name: string, bytes: Uint8Array): Promise<string> {
-  const response = await call("PUT", `/api/runs/${id}/inputs/${name}`, bytes, BYTES_HEADERS);
-
-  return parse(zUploadedInput, response).path;
-}
-
-async function call(method: string, url: string, body?: Uint8Array, headers: Header[] = []): Promise<Reply> {
-  // oxlint-disable-next-line custom/require-io-timeout -- the back end answers in this process, without network IO
-  const exchange = backend.fetch(
-    method,
-    url,
-    headers.map(([name]) => name),
-    headers.map(([, value]) => value),
-    body,
-  );
-
-  const head = await exchange.head();
-  const chunks: Uint8Array[] = [];
-
-  for (let chunk = await exchange.chunk(); chunk !== undefined; chunk = await exchange.chunk()) {
-    chunks.push(chunk);
-  }
-
-  exchange.free();
-
-  return { status: head.status, body: Buffer.concat(chunks) };
-}
-
-function parse<T extends z.ZodType>(schema: T, reply: Reply): z.infer<T> {
-  return schema.parse(JSON.parse(text(reply)));
-}
-
-// oxlint-disable-next-line anti-slop/no-unknown-parameters -- the request bodies are plain JSON values of the API
-function encode(value: unknown): Uint8Array {
-  return new TextEncoder().encode(JSON.stringify(value));
-}
-
-function text(reply: Reply): string {
-  return new TextDecoder().decode(reply.body);
-}
-
-type ModuleFactory = typeof createModule;
-
-type JobModule = Awaited<ReturnType<ModuleFactory>>;
-
-type Header = [name: string, value: string];
-
-type RunInputs = Record<string, string | string[]>;
 
 interface TreeBuildResult {
   method: string;
   command: string;
-  status: string;
-  error: string | undefined;
   missing: string[];
   threads: number | undefined;
-}
-
-interface Reply {
-  status: number;
-  body: Uint8Array;
 }

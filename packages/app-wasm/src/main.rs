@@ -1,3 +1,3 @@
-pub mod start;
+pub mod module;
 
 fn main() {}

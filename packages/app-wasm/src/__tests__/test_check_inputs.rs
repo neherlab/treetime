@@ -1,11 +1,11 @@
 #[cfg(test)]
 mod tests {
-  use crate::check_inputs::{AlignmentFacts, DateFacts, MetadataFacts, TreeFacts, check_inputs, metadata_summary};
+  use crate::check_inputs::{AlignmentFacts, DateFacts, MetadataFacts, TreeFacts, metadata_summary};
   use crate::web_command::WebCommand;
   use app_commands::command::AppCommand;
   use app_commands::config::properties::setting_properties;
   use app_commands::input_kind::InputKind;
-  use helpers::{data, request};
+  use helpers::{check_inputs_of, data, request};
   use itertools::Itertools;
   use pretty_assertions::assert_eq;
   use rstest::rstest;
@@ -20,11 +20,7 @@ mod tests {
 
   #[test]
   fn test_check_inputs_zika_86_tree_facts() {
-    let facts = check_inputs(&request(
-      WebCommand::Timetree,
-      json!({ "tree": data("zika/86/tree.nwk") }),
-    ))
-    .unwrap();
+    let facts = check_inputs_of(&request(WebCommand::Timetree, json!({ "tree": "zika/86/tree.nwk" }))).unwrap();
     assert_eq!(
       Some(TreeFacts {
         tips: 86,
@@ -39,7 +35,7 @@ mod tests {
 
   #[test]
   fn test_check_inputs_zika_86_metadata_and_alignment_facts() {
-    let facts = check_inputs(&request(
+    let facts = check_inputs_of(&request(
       WebCommand::Timetree,
       json!({
         "tree": data("zika/86/tree.nwk"),
@@ -101,7 +97,7 @@ mod tests {
     )
     .unwrap();
     fs::write(dir.path().join("aln.fasta"), ">A\nACGT\n>B\nACGT\n>C\nACG\n").unwrap();
-    let facts = check_inputs(&request(
+    let facts = check_inputs_of(&request(
       WebCommand::Timetree,
       json!({
         "tree": dir.path().join("tree.nwk"),
@@ -136,7 +132,7 @@ mod tests {
 
   #[test]
   fn test_check_inputs_ignores_inputs_the_command_does_not_read() {
-    let facts = check_inputs(&request(
+    let facts = check_inputs_of(&request(
       WebCommand::Clock,
       json!({
         "tree": data("zika/86/tree.nwk"),
@@ -160,7 +156,7 @@ mod tests {
     fs::write(&ha, ">A\nACGT\n>A\nACGA\n>B\nACGT\n").unwrap();
     fs::write(&na, ">A\nAC\n>C\nACG\n").unwrap();
 
-    let facts = check_inputs(&request(
+    let facts = check_inputs_of(&request(
       WebCommand::Optimize,
       json!({ "tree": tree, "alignment": [ha, { "path": na, "partitions": [{ "cds": [] }] }, missing] }),
     ))
@@ -211,7 +207,7 @@ mod tests {
     fs::write(&tree, "(A:1,B:1);\n").unwrap();
     fs::write(&aln, ">A\nACGT\n>A\nAC\n>B\nACGT\n").unwrap();
 
-    let facts = check_inputs(&request(
+    let facts = check_inputs_of(&request(
       WebCommand::Optimize,
       json!({ "tree": tree, "alignment": [aln] }),
     ))
@@ -281,7 +277,7 @@ mod tests {
       config["newick_dialect"] = newick_dialect;
     }
 
-    let facts = check_inputs(&request(WebCommand::Clock, config)).unwrap();
+    let facts = check_inputs_of(&request(WebCommand::Clock, config)).unwrap();
 
     assert_eq!(
       expected,
@@ -295,7 +291,7 @@ mod tests {
   #[test]
   fn test_check_inputs_reports_unreadable_inputs_as_problems() {
     let dir = tempdir().unwrap();
-    let facts = check_inputs(&request(
+    let facts = check_inputs_of(&request(
       WebCommand::Timetree,
       json!({ "tree": dir.path().join("missing.nwk") }),
     ))
@@ -374,7 +370,7 @@ mod tests {
     let path = dir.path().join("metadata.tsv");
     fs::write(&path, "strain\tdate\nA\t15 Jun 2016\n").unwrap();
 
-    let facts = check_inputs(&request(
+    let facts = check_inputs_of(&request(
       WebCommand::Clock,
       json!({ "metadata": path, "date_format": date_format }),
     ))
@@ -408,11 +404,16 @@ mod tests {
   }
 
   mod helpers {
-    use crate::check_inputs::CheckInputsRequest;
+    use crate::check_inputs::{CheckInputsRequest, InputFacts, check_inputs};
     use crate::web_command::WebCommand;
     use app_commands::json_value::SparseConfig;
+    use eyre::Report;
     use serde_json::Value;
     use std::path::{Path, PathBuf};
+
+    pub(super) fn check_inputs_of(request: &CheckInputsRequest) -> Result<InputFacts, Report> {
+      check_inputs(request, &data(""))
+    }
 
     pub(super) fn data(path: &str) -> PathBuf {
       Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data").join(path)

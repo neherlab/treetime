@@ -125,7 +125,7 @@ pub enum BuildTreeRole {
   Source,
 }
 
-pub fn check_inputs(request: &CheckInputsRequest) -> Result<InputFacts, Report> {
+pub fn check_inputs(request: &CheckInputsRequest, folder: &Path) -> Result<InputFacts, Report> {
   let request = InputSettings::of(request.command, &request.config)?;
   let alphabet = Alphabet::new(request.alphabet.map(Into::into).unwrap_or_default())?;
   let mut facts = InputFacts::default();
@@ -141,7 +141,7 @@ pub fn check_inputs(request: &CheckInputsRequest) -> Result<InputFacts, Report> 
   let tree = request
     .tree
     .as_deref()
-    .map(|path| read_tree(path, newick_dialect))
+    .map(|path| read_tree(&folder.join(path), newick_dialect))
     .transpose();
   let tree = tree.unwrap_or_else(|report| {
     problem(InputKind::Tree, None, &report);
@@ -156,7 +156,7 @@ pub fn check_inputs(request: &CheckInputsRequest) -> Result<InputFacts, Report> 
     .enumerate()
     .filter_map(|(index, path)| {
       let number = index + 1;
-      match read_alignment(path, number, &alphabet, tip_names.as_ref()) {
+      match read_alignment(path, &folder.join(path), number, &alphabet, tip_names.as_ref()) {
         Ok(read) => Some(read),
         Err(report) => {
           problem(InputKind::Alignment, Some(number), &report);
@@ -182,7 +182,7 @@ pub fn check_inputs(request: &CheckInputsRequest) -> Result<InputFacts, Report> 
     .map(|path| {
       let date_options = date_parser_options(request.date_format.as_deref())?;
       read_metadata(
-        path,
+        &folder.join(path),
         &delimiters,
         &id_candidates,
         request.date_column.as_deref(),
@@ -214,7 +214,7 @@ pub fn check_inputs(request: &CheckInputsRequest) -> Result<InputFacts, Report> 
         number,
         name: item.name().map(str::to_owned),
       };
-      match read_annotation(path, &label, length) {
+      match read_annotation(path, &folder.join(path), &label, length) {
         Ok((annotation, fit_problem)) => {
           if let Some(report) = fit_problem {
             problem(InputKind::Annotation, Some(number), &report);
@@ -400,11 +400,12 @@ pub struct TreeFacts {
 
 fn read_alignment(
   path: &Path,
+  file: &Path,
   number: usize,
   alphabet: &Alphabet,
   tips: Option<&BTreeSet<&str>>,
 ) -> Result<(AlignmentFacts, BTreeSet<String>), Report> {
-  let records = fasta_read_file(path, alphabet)?;
+  let records = fasta_read_file(file, alphabet)?;
   let names = records.iter().map(|record| record.seq_name.clone()).collect_vec();
   let unique = records.iter().unique_by(|record| &record.seq_name).collect_vec();
   let lengths = unique.iter().map(|record| record.seq.len()).collect_vec();
@@ -461,10 +462,11 @@ pub struct AlignmentFacts {
 
 fn read_annotation(
   path: &Path,
+  file: &Path,
   alignment: &AlignmentLabel,
   alignment_length: Option<usize>,
 ) -> Result<(AnnotationFacts, Option<Report>), Report> {
-  let annotation = annotation_read_file(path)?;
+  let annotation = annotation_read_file(file)?;
   let length = alignment_length.or(match annotation.sequences.as_slice() {
     [region] => Some(region.end),
     _ => None,

@@ -1,28 +1,48 @@
 use crate::config::catalog::{SettingRole, command_settings};
 use crate::results::clades::matched_ancestors;
 use crate::results::outputs::FinishedRun;
-use crate::results::run_results::{CommandResults, RunResults, run_results};
+use crate::results::run_results::{CommandResults, RunResults, RunView, run_view};
 use crate::results::timetree::TimetreeEstimates;
 use crate::results::tree::ResultTree;
 use crate::results::year_date::YearDate;
 use crate::setting_differences::{ComparedRun, SettingDifference, setting_differences};
-use deser::Serialize;
+use deser::{Deserialize, Serialize};
 use eyre::Report;
 use schemars::JsonSchema;
 use treetime_schema::skip_serializing_optionals;
 use treetime_utils::cast::ToF64Exact;
 use treetime_utils::datetime::year_fraction::year_fraction_days_between;
 
-pub fn compare_runs(first: &ComparedRun, second: &ComparedRun) -> Result<RunComparison, Report> {
+pub fn compare_runs(request: &CompareRunsRequest) -> Result<RunComparison, Report> {
+  let CompareRunsRequest { first, second } = request;
   let settings = compare_settings(first, second)?;
-  match (finished(first), finished(second)) {
-    (Some(first), Some(second)) => Ok(compare_results(&run_results(&first)?, &run_results(&second)?, settings)),
-    _ => Ok(RunComparison {
-      settings,
+  let first = finished(first).map(|run| run_view(&run)).transpose()?;
+  let second = finished(second).map(|run| run_view(&run)).transpose()?;
+  let ComparedResults { estimates, ancestors } = match (&first, &second) {
+    (Some(first), Some(second)) => compare_results(&first.results, &second.results),
+    _ => ComparedResults {
       estimates: None,
       ancestors: None,
-    }),
-  }
+    },
+  };
+  Ok(RunComparison {
+    settings,
+    estimates,
+    ancestors,
+    first,
+    second,
+  })
+}
+
+/// Two runs to compare.
+#[derive(Clone, Debug, JsonSchema, Deserialize)]
+#[schemars(deny_unknown_fields)]
+#[deser(deny_unknown_fields)]
+pub struct CompareRunsRequest {
+  /// The first run.
+  pub first: ComparedRun,
+  /// The second run.
+  pub second: ComparedRun,
 }
 
 fn finished(run: &ComparedRun) -> Option<FinishedRun> {
@@ -49,13 +69,12 @@ fn compare_settings(first: &ComparedRun, second: &ComparedRun) -> Result<Option<
   }))
 }
 
-fn compare_results(first: &RunResults, second: &RunResults, settings: Option<SettingsComparison>) -> RunComparison {
+fn compare_results(first: &RunResults, second: &RunResults) -> ComparedResults {
   let timetrees = match (&first.results, &second.results) {
     (CommandResults::Timetree(a), CommandResults::Timetree(b)) => Some((a, b)),
     _ => None,
   };
-  RunComparison {
-    settings,
+  ComparedResults {
     ancestors: timetrees
       .and_then(|_| first.tree.as_ref().zip(second.tree.as_ref()))
       .map(|(a, b)| compare_ancestors(a, b)),
@@ -65,8 +84,13 @@ fn compare_results(first: &RunResults, second: &RunResults, settings: Option<Set
   }
 }
 
-/// Comparison of two runs: their settings and their results.
-#[derive(Clone, Debug, PartialEq, JsonSchema, Serialize)]
+struct ComparedResults {
+  estimates: Option<EstimateComparison>,
+  ancestors: Option<AncestorComparison>,
+}
+
+/// Comparison of two runs: their settings, their results, and the results of each finished run.
+#[derive(Clone, Debug, JsonSchema, Serialize)]
 #[deser(skip_serializing_optionals)]
 #[schemars(transform = skip_serializing_optionals)]
 pub struct RunComparison {
@@ -76,6 +100,10 @@ pub struct RunComparison {
   pub estimates: Option<EstimateComparison>,
   /// Date shifts of the ancestors both trees share; present when both runs are finished time-tree runs with a tree.
   pub ancestors: Option<AncestorComparison>,
+  /// Results of the first run, as `run-results` returns them; absent for a run that did not finish.
+  pub first: Option<RunView>,
+  /// Results of the second run, as `run-results` returns them; absent for a run that did not finish.
+  pub second: Option<RunView>,
 }
 
 /// Settings and inputs that differ between two runs of the same command.

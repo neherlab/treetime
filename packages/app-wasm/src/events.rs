@@ -2,7 +2,7 @@ use crate::json_float::JsonFloat;
 use deser::{Deserialize, Serialize};
 use schemars::JsonSchema;
 use strum_macros::IntoStaticStr;
-use treetime::progress::{LogEvent, LogLevel, LogSink, StageSink};
+use treetime::progress::{LogEvent, LogLevel, LogSink, RunWarning, StageSink};
 use treetime::timetree::convergence::metrics::IterationRecord;
 use treetime_schema::ProgressEvent;
 use treetime_schema::skip_serializing_optionals;
@@ -48,6 +48,10 @@ impl<F: Fn(JobEvent) + Send + Sync> LogSink for JobProgress<F> {
   fn log_enabled(&self, _level: LogLevel) -> bool {
     true
   }
+
+  fn warning(&self, warning: &RunWarning) {
+    (self.emit)(JobEvent::Warning { data: warning.clone() });
+  }
 }
 
 /// Event of a running command, in the order the command emits them.
@@ -62,6 +66,8 @@ pub enum JobEvent {
   Log { data: LogEvent },
   /// Convergence values of one timetree optimization iteration.
   Iteration { data: IterationEvent },
+  /// A problem that the run found and continued past; the log shows no separate message for it.
+  Warning { data: RunWarning },
 }
 
 /// Convergence values of one timetree optimization iteration, as the tracelog records them, with the clock model the

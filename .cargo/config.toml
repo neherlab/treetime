@@ -33,7 +33,7 @@ rustflags = [
   "-Csymbol-mangling-version=v0",
 ]
 
-# The WebAssembly back end of the web2 app. rustc links through emcc, and emcc
+# The WebAssembly module of the web app. rustc links through emcc, and emcc
 # runs wasm-bindgen on the linked module (`-sWASM_BINDGEN`), so the wasm-bindgen
 # CLI on PATH must equal the wasm-bindgen pin. mise installs the binarylandia
 # build of that CLI (task tasks/wasm-bindgen of binarylandia/appville), which
@@ -48,6 +48,10 @@ rustflags = [
 #   the 64 KiB default
 # - --emit-tsd writes the TypeScript declarations of the exports next to the
 #   module
+# - the WORKERFS file system, which mounts the File and Blob objects of a worker
+#   read-only without a copy into the module memory; the module exports it and
+#   the FS object of the file system API, with which the worker mounts the
+#   inputs of a call and reads the outputs of a run
 # - a stack overflow stops the module with "stack overflow" instead of silently
 #   overwriting data: the stack check stops on any overflow of the main stack
 #   and of the thread stacks, and the stack placed before static data makes an
@@ -71,6 +75,8 @@ rustflags = [
   "-Clink-arg=-sMAXIMUM_MEMORY=4GB",
   "-Clink-arg=-sSTACK_SIZE=8MB",
   "-Clink-arg=--emit-tsd=app-wasm.d.ts",
+  "-Clink-arg=-lworkerfs.js",
+  "-Clink-arg=-sEXPORTED_RUNTIME_METHODS=FS,WORKERFS",
   "-Clink-arg=-sSTACK_OVERFLOW_CHECK=2",
   "-Clink-arg=-Wl,--stack-first",
   "-Clink-arg=-sDEFAULT_TO_CXX",

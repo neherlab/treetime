@@ -141,6 +141,10 @@ wasm_mt_config := "--config=dev/cargo/wasm-mt.toml" + if path_exists("/.cargo/wa
 # the debug folder.
 wasm_pkg := "packages/app-wasm/pkg"
 
+# emcc runs tsc to declare the runtime exports of the module (the FS object) in
+# the TypeScript declarations, so the link finds the tsc of the workspace.
+wasm_link_env := "PATH=" + quote(justfile_directory() / "node_modules/.bin") + ":\"${PATH}\""
+
 # Reason of the React 19 pin, printed by lint-ts when the catalog leaves 19.x.
 react_pin_reason := "Auspice runs in-process and is verified only on React 19"
 
@@ -264,7 +268,7 @@ build-wasm mode="dev": (_compile-wasm mode)
     link="$(dev/wasm-link-dir "${out}")"
     mkdir -p {{ wasm_pkg }}/st
     cp "${link}/app_wasm.js" "${link}/app_wasm.wasm" {{ wasm_pkg }}/st/
-    cp "${link}/app-wasm.d.ts" {{ wasm_pkg }}/app_wasm.d.ts
+    dev/wasm-declarations "${link}/app-wasm.d.ts" > {{ wasm_pkg }}/app_wasm.d.ts
 
 # Build the threaded WebAssembly back end of the web app into packages/app-wasm/pkg/mt/: just build-wasm-mt [dev|release|prod]; fails when its exports differ from the declarations of the single-threaded build
 [group("build")]
@@ -272,7 +276,7 @@ build-wasm mode="dev": (_compile-wasm mode)
 build-wasm-mt mode="dev": (_compile-wasm-mt mode)
     out={{ quote(wasm_mt_target_dir / "wasm32-unknown-emscripten" / (if mode == "dev" { "debug" } else if mode == "prod" { "dist" } else { mode })) }}
     link="$(dev/wasm-link-dir "${out}")"
-    if ! cmp -s "${link}/app-wasm.d.ts" {{ wasm_pkg }}/app_wasm.d.ts; then
+    if ! dev/wasm-declarations "${link}/app-wasm.d.ts" | cmp -s - {{ wasm_pkg }}/app_wasm.d.ts; then
       printf 'The threaded module declares other exports than %s. Run `just build-wasm` or `just gen wasm-types` after a change of the exports.\n' {{ quote(wasm_pkg / "app_wasm.d.ts") }} >&2
       exit 1
     fi
@@ -335,12 +339,12 @@ test-integration-rs *args:
 test-list-rs *args:
     cargo nextest list --locked --workspace "$@"
 
-# Smoke test of the WebAssembly back end in Bun: the API of a new back end, and an ancestral run with its outputs
+# Smoke test of the WebAssembly module in Bun: every query export and runs of the run entry, each reply, event, and error checked with its generated zod schema
 [group("test")]
 test-wasm: _js (build-wasm "dev")
     bun packages/app-wasm/smoke.ts
 
-# Smoke test of the threaded WebAssembly back end in Node: the runs of `test-wasm` computed by the threaded module with 2 and with 8 threads; slow, outside every gate
+# Smoke test of the threaded WebAssembly module in Node: the runs of `test-wasm` computed by the threaded module with 2 and with 8 threads; slow, outside every gate
 [group("test")]
 [script]
 test-wasm-mt: _js (build-wasm "dev") (build-wasm-mt "dev")
@@ -816,12 +820,12 @@ _astro-sync:
 _compile-wasm-modules mode: (_compile-wasm mode) (_compile-wasm-mt mode)
 
 # Compile the single-threaded WebAssembly module: just _compile-wasm [dev|release|prod]
-_compile-wasm mode:
-    cargo build --locked --config=dev/cargo/wasm-st.toml --profile={{ if mode == "prod" { "dist" } else { quote(mode) } }} --target=wasm32-unknown-emscripten -p app-wasm
+_compile-wasm mode: _js
+    {{ wasm_link_env }} cargo build --locked --config=dev/cargo/wasm-st.toml --profile={{ if mode == "prod" { "dist" } else { quote(mode) } }} --target=wasm32-unknown-emscripten -p app-wasm
 
 # Compile the threaded WebAssembly module: just _compile-wasm-mt [dev|release|prod]
-_compile-wasm-mt mode:
-    CARGO_TARGET_DIR={{ quote(wasm_mt_target_dir) }} {{ wasm_mt_kache_env }} cargo +{{ wasm_threads_toolchain }} build --locked {{ wasm_mt_config }} --profile={{ if mode == "prod" { "dist" } else { quote(mode) } }} --target=wasm32-unknown-emscripten -p app-wasm
+_compile-wasm-mt mode: _js
+    {{ wasm_link_env }} CARGO_TARGET_DIR={{ quote(wasm_mt_target_dir) }} {{ wasm_mt_kache_env }} cargo +{{ wasm_threads_toolchain }} build --locked {{ wasm_mt_config }} --profile={{ if mode == "prod" { "dist" } else { quote(mode) } }} --target=wasm32-unknown-emscripten -p app-wasm
 
 _main-checkout:
     test "$(git rev-parse --path-format=absolute --git-common-dir)" = "$(git rev-parse --path-format=absolute --git-dir)" || { printf 'run this recipe in the main checkout, not in a worktree\n' >&2; exit 1; }

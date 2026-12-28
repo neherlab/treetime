@@ -1,4 +1,5 @@
 use crate::command::{OutputAlignment, OutputFile};
+use crate::results::auspice::{AuspiceDocument, display_auspice};
 use crate::results::citation::{Citation, citation};
 use crate::results::clock::{ClockResults, clock_results};
 use crate::results::models::{RunModels, run_models};
@@ -18,6 +19,25 @@ use util_augur_node_data_json::AugurNodeDataJsonRefine;
 
 pub fn run_results(run: &FinishedRun) -> Result<RunResults, Report> {
   read_run(run).map(|read| read.results)
+}
+
+pub fn run_view(run: &FinishedRun) -> Result<RunView, Report> {
+  let ReadRun { results, auspice } = read_run(run)?;
+  Ok(RunView {
+    results,
+    auspice: auspice.map(display_auspice).transpose()?,
+  })
+}
+
+/// Results of a finished run and its tree as the app shows it, from one read of its output files.
+#[derive(Clone, Debug, JsonSchema, Serialize)]
+#[deser(skip_serializing_optionals)]
+#[schemars(transform = skip_serializing_optionals)]
+pub struct RunView {
+  /// Results read from the output files.
+  pub results: RunResults,
+  /// Auspice file of the run with the color scales that the app shows; absent when the run wrote none.
+  pub auspice: Option<AuspiceDocument>,
 }
 
 pub fn read_run(run: &FinishedRun) -> Result<ReadRun, Report> {
