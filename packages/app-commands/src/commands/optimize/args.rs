@@ -158,6 +158,26 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
       no_hoist_reversions,
       regraft_radius.is_some(),
     )?;
+    let loop_settings = OptimizeLoopSettings {
+      max_iter,
+      dp: tolerance,
+      damping,
+      opt_method: optimizer.into(),
+      indel_policy: indel_policy(no_indels),
+      topology_ops: TopologyOps {
+        collapse_short_branches: !no_collapse_short_branches,
+        merge_siblings: !no_merge_shared_mutations,
+        flip_parent_child: !no_hoist_reversions,
+        regraft: regraft_radius.map(|max_radius| RegraftSettings {
+          max_radius,
+          slack: regraft_slack,
+          drop: regraft_drop.unwrap_or_else(|| RegraftSettings::default().drop),
+          ..RegraftSettings::default()
+        }),
+      },
+      partition_rates: resolve_partition_rates(partition_rates),
+    };
+    loop_settings.check()?;
     Ok(Self {
       tree_input,
       newick_dialect: newick_dialect.dialect(),
@@ -184,25 +204,7 @@ impl TryFrom<TreetimeOptimizeArgsRaw> for TreetimeOptimizeArgs {
       dense,
       initial_branch_lengths: initial_branch_lengths.into(),
       reroot: optimize_reroot(keep_root, reroot, outgroup),
-      loop_settings: OptimizeLoopSettings {
-        max_iter,
-        dp: tolerance,
-        damping,
-        opt_method: optimizer.into(),
-        indel_policy: indel_policy(no_indels),
-        topology_ops: TopologyOps {
-          collapse_short_branches: !no_collapse_short_branches,
-          merge_siblings: !no_merge_shared_mutations,
-          flip_parent_child: !no_hoist_reversions,
-          regraft: regraft_radius.map(|max_radius| RegraftSettings {
-            max_radius,
-            slack: regraft_slack,
-            drop: regraft_drop.unwrap_or_else(|| RegraftSettings::default().drop),
-            ..RegraftSettings::default()
-          }),
-        },
-        partition_rates: resolve_partition_rates(partition_rates),
-      },
+      loop_settings,
       mutation_units: divergence_units == DivergenceUnits::Mutations,
       topology_order: topology_order.try_into()?,
       seed,

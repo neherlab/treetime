@@ -18,6 +18,9 @@ pub struct ConfigArgs {
   /// Print the effective settings as a config file and list the planned output files, then stop without reading the
   /// tree, the alignments and the other data inputs, and without writing files
   ///
+  /// The dry run makes the checks of the settings that the run makes before it reads the data, and stops with the same
+  /// error.
+  ///
   /// When an alignment item sets `partitions` or `annotation`, the dry run also reads the annotations and lists the
   /// partitions with their site counts and share groups, the CDSs of each annotation, and the notes of the annotation
   /// reader. It reads no alignment: the site counts come from the `##sequence-region` lines of the annotation, and an

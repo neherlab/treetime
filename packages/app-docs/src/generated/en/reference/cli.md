@@ -111,6 +111,8 @@ treetime timetree --config timetree.yaml -O results
    Command-line flags take precedence over the file. A relative path in the file resolves from the folder of the file, and from the working directory for standard input; a relative path in a flag resolves from the working directory. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin).
 * `--dry-run` — Print the effective settings as a config file and list the planned output files, then stop without reading the tree, the alignments and the other data inputs, and without writing files
 
+   The dry run makes the checks of the settings that the run makes before it reads the data, and stops with the same error.
+
    When an alignment item sets `partitions` or `annotation`, the dry run also reads the annotations and lists the partitions with their site counts and share groups, the CDSs of each annotation, and the notes of the annotation reader. It reads no alignment: the site counts come from the `##sequence-region` lines of the annotation, and an item without annotation lists its rules, whose site counts the run reports at its start.
 * `-a`, `--alignment <FILE>` — Aligned FASTA input: one alignment item per flag
 
@@ -526,6 +528,8 @@ treetime ancestral -t tree.nwk -a '{path: aln.fasta.xz, annotation: genome.gff3}
    Command-line flags take precedence over the file. A relative path in the file resolves from the folder of the file, and from the working directory for standard input; a relative path in a flag resolves from the working directory. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin).
 * `--dry-run` — Print the effective settings as a config file and list the planned output files, then stop without reading the tree, the alignments and the other data inputs, and without writing files
 
+   The dry run makes the checks of the settings that the run makes before it reads the data, and stops with the same error.
+
    When an alignment item sets `partitions` or `annotation`, the dry run also reads the annotations and lists the partitions with their site counts and share groups, the CDSs of each annotation, and the notes of the annotation reader. It reads no alignment: the site counts come from the `##sequence-region` lines of the annotation, and an item without annotation lists its rules, whose site counts the run reports at its start.
 * `-a`, `--alignment <FILE>` — Aligned FASTA input: one alignment item per flag
 
@@ -830,6 +834,8 @@ treetime clock -t tree.nwk -m metadata.tsv --keep-root --output-rtt rtt.tsv
    Command-line flags take precedence over the file. A relative path in the file resolves from the folder of the file, and from the working directory for standard input; a relative path in a flag resolves from the working directory. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin).
 * `--dry-run` — Print the effective settings as a config file and list the planned output files, then stop without reading the tree, the alignments and the other data inputs, and without writing files
 
+   The dry run makes the checks of the settings that the run makes before it reads the data, and stops with the same error.
+
    When an alignment item sets `partitions` or `annotation`, the dry run also reads the annotations and lists the partitions with their site counts and share groups, the CDSs of each annotation, and the notes of the annotation reader. It reads no alignment: the site counts come from the `##sequence-region` lines of the annotation, and an item without annotation lists its rules, whose site counts the run reports at its start.
 * `-t`, `--tree <FILE>` — Tree in Newick format
 
@@ -1004,6 +1010,8 @@ treetime mugration -t tree.nwk -m metadata.tsv --attribute country --weights wei
    Command-line flags take precedence over the file. A relative path in the file resolves from the folder of the file, and from the working directory for standard input; a relative path in a flag resolves from the working directory. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin).
 * `--dry-run` — Print the effective settings as a config file and list the planned output files, then stop without reading the tree, the alignments and the other data inputs, and without writing files
 
+   The dry run makes the checks of the settings that the run makes before it reads the data, and stops with the same error.
+
    When an alignment item sets `partitions` or `annotation`, the dry run also reads the annotations and lists the partitions with their site counts and share groups, the CDSs of each annotation, and the notes of the annotation reader. It reads no alignment: the site counts come from the `##sequence-region` lines of the annotation, and an item without annotation lists its rules, whose site counts the run reports at its start.
 * `-t`, `--tree <FILE>` — Tree in Newick format
 
@@ -1172,6 +1180,8 @@ treetime homoplasy -t tree.nwk -a aln.fasta.xz --drms drms.tsv --detailed --outp
 
    Command-line flags take precedence over the file. A relative path in the file resolves from the folder of the file, and from the working directory for standard input; a relative path in a flag resolves from the working directory. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin).
 * `--dry-run` — Print the effective settings as a config file and list the planned output files, then stop without reading the tree, the alignments and the other data inputs, and without writing files
+
+   The dry run makes the checks of the settings that the run makes before it reads the data, and stops with the same error.
 
    When an alignment item sets `partitions` or `annotation`, the dry run also reads the annotations and lists the partitions with their site counts and share groups, the CDSs of each annotation, and the notes of the annotation reader. It reads no alignment: the site counts come from the `##sequence-region` lines of the annotation, and an item without annotation lists its rules, whose site counts the run reports at its start.
 * `-a`, `--alignment <FILE>` — Aligned FASTA input: one alignment item per flag
@@ -1411,6 +1421,8 @@ treetime optimize -t tree.nwk -a aln.fasta.xz --model hky85 --reroot min-dev --o
 
    Command-line flags take precedence over the file. A relative path in the file resolves from the folder of the file, and from the working directory for standard input; a relative path in a flag resolves from the working directory. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin).
 * `--dry-run` — Print the effective settings as a config file and list the planned output files, then stop without reading the tree, the alignments and the other data inputs, and without writing files
+
+   The dry run makes the checks of the settings that the run makes before it reads the data, and stops with the same error.
 
    When an alignment item sets `partitions` or `annotation`, the dry run also reads the annotations and lists the partitions with their site counts and share groups, the CDSs of each annotation, and the notes of the annotation reader. It reads no alignment: the site counts come from the `##sequence-region` lines of the annotation, and an item without annotation lists its rules, whose site counts the run reports at its start.
 * `-a`, `--alignment <FILE>` — Aligned FASTA input: one alignment item per flag
@@ -1728,6 +1740,8 @@ treetime prune -t tree.nwk --remove-file outliers.txt --output-tree-nwk pruned.n
    Command-line flags take precedence over the file. A relative path in the file resolves from the folder of the file, and from the working directory for standard input; a relative path in a flag resolves from the working directory. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin).
 * `--dry-run` — Print the effective settings as a config file and list the planned output files, then stop without reading the tree, the alignments and the other data inputs, and without writing files
 
+   The dry run makes the checks of the settings that the run makes before it reads the data, and stops with the same error.
+
    When an alignment item sets `partitions` or `annotation`, the dry run also reads the annotations and lists the partitions with their site counts and share groups, the CDSs of each annotation, and the notes of the annotation reader. It reads no alignment: the site counts come from the `##sequence-region` lines of the annotation, and an item without annotation lists its rules, whose site counts the run reports at its start.
 * `-a`, `--alignment <FILE>` — Aligned FASTA input: one alignment item per flag
 
@@ -1872,6 +1886,8 @@ treetime build -a aln.fasta.xz --tree-builder native-parsimony --tree-builder-pa
 
    Command-line flags take precedence over the file. A relative path in the file resolves from the folder of the file, and from the working directory for standard input; a relative path in a flag resolves from the working directory. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file. Use `-` to read uncompressed input from standard input (stdin).
 * `--dry-run` — Print the effective settings as a config file and list the planned output files, then stop without reading the tree, the alignments and the other data inputs, and without writing files
+
+   The dry run makes the checks of the settings that the run makes before it reads the data, and stops with the same error.
 
    When an alignment item sets `partitions` or `annotation`, the dry run also reads the annotations and lists the partitions with their site counts and share groups, the CDSs of each annotation, and the notes of the annotation reader. It reads no alignment: the site counts come from the `##sequence-region` lines of the annotation, and an item without annotation lists its rules, whose site counts the run reports at its start.
 * `-a`, `--alignment <FILE>` — Aligned FASTA input: one alignment item per flag

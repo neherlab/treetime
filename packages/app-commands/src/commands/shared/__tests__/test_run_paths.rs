@@ -82,7 +82,7 @@ mod tests {
         ))
       ),
       (
-        error_message(paths.check_without_cds_names()),
+        error_message(paths.check_without_cds_names(None)),
         error_message(paths.check_with_cds_names(&vec_of_owned!["S"]))
       )
     );
@@ -130,7 +130,7 @@ mod tests {
     };
     assert_eq!(
       expected.map(ToOwned::to_owned),
-      error_message(paths.check_without_cds_names())
+      error_message(paths.check_without_cds_names(None))
     );
   }
 

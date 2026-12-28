@@ -15,15 +15,17 @@ use std::path::{Component, Path, PathBuf};
 use treetime_utils::io::file::{is_path_stdin, is_path_stdout};
 use treetime_utils::io::fs::absolute_path;
 
+const CONFIG_KEY: &str = "config";
 const OUTPUT_ALL_KEY: &str = "output_all";
 
 pub(crate) fn check_command_paths(
   command: AppCommand,
   settings: &Map<String, Value>,
+  config: Option<&Path>,
   request: &OutputRequest,
 ) -> Result<(), Report> {
   let paths = RunPaths::new(run_inputs(command, settings)?, request, &request.resolve()?);
-  paths.check_without_cds_names()?;
+  paths.check_without_cds_names(config)?;
   let cdses = cds_selection_names(settings);
   if cdses.is_empty() {
     return Ok(());
@@ -68,8 +70,13 @@ impl RunPaths {
     }
   }
 
-  pub(crate) fn check_without_cds_names(&self) -> Result<(), Report> {
-    reject_repeated_standard_input(&self.inputs)?;
+  pub(crate) fn check_without_cds_names(&self, config: Option<&Path>) -> Result<(), Report> {
+    let config = config.map(|config| RunPath {
+      setting: CONFIG_KEY.to_owned(),
+      path: config.to_string_lossy().into_owned(),
+      role: PathRole::Input,
+    });
+    reject_repeated_standard_input(config.iter().chain(&self.inputs))?;
     reject_overwritten_inputs(
       self.inputs.iter().filter(|input| input.role != PathRole::InputTemplate),
       &self.outputs,
@@ -130,9 +137,9 @@ pub(crate) fn run_outputs(
     .collect()
 }
 
-fn reject_repeated_standard_input(inputs: &[RunPath]) -> Result<(), Report> {
+fn reject_repeated_standard_input<'a>(inputs: impl IntoIterator<Item = &'a RunPath>) -> Result<(), Report> {
   let readers = inputs
-    .iter()
+    .into_iter()
     .filter(|input| input.is_stdio())
     .map(|input| input.setting.as_str())
     .collect_vec();

@@ -63,7 +63,7 @@ fn run_parsed(parsed: ParsedCli, colors: bool) -> Result<(), Report> {
     init_thread_pool(jobs)?;
   }
 
-  if let Some(config) = args.command.dry_run_config() {
+  if let Some(config) = args.command.dry_run_config()? {
     return print_dry_run(&config);
   }
 

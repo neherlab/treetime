@@ -4,7 +4,7 @@ use crate::error::OperationError;
 use crate::gtr::get_gtr::GtrModelName;
 use crate::optimize::gather::InitialGuessEvidence;
 use crate::optimize::params::InitialGuessMode;
-use crate::optimize::params::{OptimizeLoopSettings, RegraftSettings, TopologyOps};
+use crate::optimize::params::{OptimizeLoopSettings, TopologyOps};
 use crate::optimize::partition_rates::{fix_equal_rates, normalize_partition_rates, scale_to_rate_mean};
 use crate::optimize::run_loop::{apply_initial_guess_mode, run_optimize_loop};
 use crate::optimize::trace::OptimizeTraceRow;
@@ -224,12 +224,7 @@ pub struct OptimizeOutput {
 }
 
 fn check_params(params: &OptimizeParams, sequences: &SequenceInput) -> Result<(), OperationError> {
-  if !(0.0..1.0).contains(&params.loop_settings.damping) {
-    return Err(OperationError::InvalidParams(make_report!(
-      "damping must be in [0.0, 1.0), got {}",
-      params.loop_settings.damping
-    )));
-  }
+  params.loop_settings.check().map_err(OperationError::InvalidParams)?;
 
   if let Some(spec @ RerootSpec::Method(method)) = &params.reroot_spec
     && spec.uses_dates()
@@ -250,16 +245,6 @@ fn check_params(params: &OptimizeParams, sequences: &SequenceInput) -> Result<()
   {
     return Err(OperationError::InvalidParams(make_report!(
       "--regraft-radius requires the sparse sequence representation, but the representation is dense"
-    )));
-  }
-
-  if let Some(RegraftSettings { drop, min_gain, .. }) = params.loop_settings.topology_ops.regraft
-    && let Some((name, value)) = [("drop", drop), ("min_gain", min_gain)]
-      .into_iter()
-      .find(|&(_, value)| !(0.0..).contains(&value))
-  {
-    return Err(OperationError::InvalidParams(make_report!(
-      "The regraft setting {name} must be a non-negative log-likelihood difference, got {value}"
     )));
   }
   Ok(())

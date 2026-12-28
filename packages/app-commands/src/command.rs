@@ -317,8 +317,9 @@ macro_rules! impl_raw_config {
 
       fn into_args(self) -> Result<$args, Report> {
         let settings = settings_map(&self)?;
+        let config = self.config_args.config.clone();
         let args = <$args>::try_from(self)?;
-        check_command_paths(Self::COMMAND, &settings, &args.outputs)?;
+        check_command_paths(Self::COMMAND, &settings, config.as_deref(), &args.outputs)?;
         Ok(args)
       }
 

@@ -312,7 +312,7 @@ impl TreetimeCommands {
     }
   }
 
-  pub(crate) fn dry_run_config(&self) -> Option<CommandConfig> {
+  pub(crate) fn dry_run_config(&self) -> Result<Option<CommandConfig>, Report> {
     match self {
       Self::Timetree(args) => dry_run_config_of(args.as_ref(), args.config_args.dry_run),
       Self::Optimize(args) => dry_run_config_of(args, args.config_args.dry_run),
@@ -322,7 +322,7 @@ impl TreetimeCommands {
       Self::Homoplasy(args) => dry_run_config_of(args, args.config_args.dry_run),
       Self::Mugration(args) => dry_run_config_of(args, args.config_args.dry_run),
       Self::Build(args) => dry_run_config_of(args, args.config_args.dry_run),
-      Self::Pipeline(_) | Self::Completions { .. } | Self::Schema { .. } | Self::HelpMarkdown | Self::Debug => None,
+      Self::Pipeline(_) | Self::Completions { .. } | Self::Schema { .. } | Self::HelpMarkdown | Self::Debug => Ok(None),
     }
   }
 }
@@ -355,8 +355,12 @@ pub(crate) struct TreetimePipelineArgs {
   pub jobs_args: JobsArgs,
 }
 
-fn dry_run_config_of<T: RawConfig>(args: &T, dry_run: bool) -> Option<CommandConfig> {
-  dry_run.then(|| args.clone().into_config())
+fn dry_run_config_of<T: RawConfig>(args: &T, dry_run: bool) -> Result<Option<CommandConfig>, Report> {
+  if !dry_run {
+    return Ok(None);
+  }
+  args.clone().into_args()?;
+  Ok(Some(args.clone().into_config()))
 }
 
 #[derive(Subcommand, Debug, Serialize)]
