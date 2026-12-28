@@ -1,5 +1,4 @@
 import { zUiDraft, zUiSettings, type UiDraft, type UiSettings } from "@neherlab/app-contracts";
-import { appSettings, appSettingsUi, type ApiClient } from "@neherlab/app-contracts/client";
 
 export const PREFERENCES_STORAGE_KEY = "treetime-preferences";
 
@@ -11,15 +10,6 @@ export function browserPreferencesStorage(
   reportInvalid: (message: string) => void = reportToConsole,
 ): PreferencesStorage {
   return new BrowserPreferencesStorage(shared, tab, reportInvalid);
-}
-
-export function apiPreferencesStorage(client: ApiClient): PreferencesStorage {
-  return {
-    load: async () => (await appSettings({ client, throwOnError: true })).data.ui ?? {},
-    save: async (preferences) => {
-      await appSettingsUi({ client, body: preferences, throwOnError: true });
-    },
-  };
 }
 
 export interface PreferencesStorage {

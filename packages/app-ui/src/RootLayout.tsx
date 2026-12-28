@@ -4,19 +4,16 @@ import { fitSidebarWidth, sidebarWidthOrDefault } from "@neherlab/design/ui/side
 import { TooltipProvider } from "@neherlab/design/ui/tooltip";
 import { Outlet } from "@tanstack/react-router";
 
-import { useNativeThemeSync } from "./hooks/useNativeThemeSync";
 import { AppSidebar } from "./shell/AppSidebar";
 import { CommandPalette } from "./shell/CommandPalette";
 import { SiteHeader } from "./shell/SiteHeader";
 import { useGlobalShortcuts } from "./shell/useGlobalShortcuts";
 import { useYamlDrop } from "./shell/useYamlDrop";
-import { WorkspaceDialog } from "./shell/WorkspaceDialog";
 import { usePreferencesStore } from "./store/preferences";
 
 export const MAIN_SCROLL_ID = "main-scroll";
 
 export function RootLayout() {
-  useNativeThemeSync();
   useGlobalShortcuts();
   const { getRootProps, getInputProps } = useYamlDrop();
   const { width: viewportWidth } = useViewportSize();
@@ -45,7 +42,6 @@ export function RootLayout() {
         </div>
       </SidebarProvider>
       <CommandPalette />
-      <WorkspaceDialog />
     </TooltipProvider>
   );
 }

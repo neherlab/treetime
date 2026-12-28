@@ -2,8 +2,7 @@ import type { AppCommand, JsonValue, UiDraftSource } from "@neherlab/app-contrac
 import { useCallback, useMemo } from "react";
 import { useFormContext } from "react-hook-form";
 
-import { useHost } from "../host-context";
-import { baseName, type InputAssignment, settingPaths } from "../settings/inputs";
+import { type InputAssignment, settingPaths } from "../settings/inputs";
 import { useDraftStore } from "../store/draft";
 import { applyDraftInputs } from "./draftInputs";
 import {
@@ -19,19 +18,16 @@ import { claimInputs } from "./inputClaims";
 import { useRunUploads } from "./useRunUploads";
 
 interface InputActions {
-  canPick: boolean;
   assign: (key: string, value: JsonValue, source: UiDraftSource) => void;
   assignAll: (assignments: readonly InputAssignment[], from: InputOrigin) => void;
   clear: (key: string, emptyValue: JsonValue | undefined) => void;
   addFiles: (key: string, files: readonly File[], list: boolean) => Promise<void>;
   addPendingFiles: (key: string, pending: Promise<readonly File[]>, list: boolean) => Promise<void>;
-  pick: (key: string, title: string, extensions: string[], list: boolean) => Promise<void>;
 }
 
 type InputOrigin = Omit<UiDraftSource, "label" | "size">;
 
 export function useInputActions(command: AppCommand): InputActions {
-  const host = useHost();
   const { getValues, setValue } = useFormContext<FormConfig>();
   const setSource = useDraftStore((state) => state.setSource);
   const { uploadRun, uploadFiles, release, releaseFromPendingRun } = useRunUploads();
@@ -112,16 +108,6 @@ export function useInputActions(command: AppCommand): InputActions {
       const isCurrent = claimInputs([key]);
       const selected = filesForSetting(await pending, list);
 
-      if (host !== null) {
-        const stored = selected.map((file) => ({ name: file.name, path: host.pathForFile(file), size: file.size }));
-
-        if (isCurrent()) {
-          assignPending(key, stored, list, { origin: "local" }, epoch);
-        }
-
-        return;
-      }
-
       if (selected.length === 0 || !isCurrent()) {
         return;
       }
@@ -150,7 +136,7 @@ export function useInputActions(command: AppCommand): InputActions {
 
       assignPending(key, stored, list, { origin: "upload", run_id: runId }, epoch);
     },
-    [assignPending, command, host, pendingUploadPaths, releaseFromPendingRun, uploadFiles, uploadRun],
+    [assignPending, command, pendingUploadPaths, releaseFromPendingRun, uploadFiles, uploadRun],
   );
 
   const addFiles = useCallback(
@@ -162,24 +148,8 @@ export function useInputActions(command: AppCommand): InputActions {
     [addPendingFiles],
   );
 
-  const pick = useCallback(
-    async (key: string, title: string, extensions: string[], list: boolean) => {
-      if (host === null) {
-        return;
-      }
-
-      const paths = await host.pickFiles({ title, extensions, multiple: list });
-      const [first] = paths;
-
-      if (first !== undefined) {
-        assign(key, list ? paths : first, { label: paths.map(baseName).join(", "), origin: "local" });
-      }
-    },
-    [assign, host],
-  );
-
   return useMemo(
-    () => ({ canPick: host !== null, assign, assignAll, clear, addFiles, addPendingFiles, pick }),
-    [addFiles, addPendingFiles, assign, assignAll, clear, host, pick],
+    () => ({ assign, assignAll, clear, addFiles, addPendingFiles }),
+    [addFiles, addPendingFiles, assign, assignAll, clear],
   );
 }

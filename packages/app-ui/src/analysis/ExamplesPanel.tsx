@@ -14,8 +14,7 @@ import { useApi, useApiQueries } from "../api/hooks";
 import type { ApiCallContext } from "../api/keys";
 import { commandSettings } from "../settings/catalog";
 import { runInputAssignments, type InputAssignment } from "../settings/inputs";
-import { appConfigs, indexedDatasetInputs, type AppConfig, type ExampleIndex } from "./exampleData";
-import { ExamplesDownload } from "./ExamplesDownload";
+import { appConfigs, indexedDatasetInputs, type AppConfig } from "./exampleData";
 import { useDatasetLoader, useExampleConfigLoader, useExampleIndex } from "./useExampleData";
 import { useInputActions } from "./useInputActions";
 
@@ -57,22 +56,14 @@ export function ExamplesPanel({
           <AlertDescription>The examples cannot be listed: {error.message}</AlertDescription>
         </Alert>
       )}
-      <ExamplesDownload />
       {kind === "datasets" ? (
         <>
           <div className="max-h-72 overflow-auto overscroll-contain">
             <Table>
               <TableBody>
-                {examples !== undefined &&
-                  (examples.index?.datasets ?? []).map((dataset) => (
-                    <DatasetRow
-                      key={dataset.name}
-                      command={command}
-                      examples={examples}
-                      dataset={dataset}
-                      close={close}
-                    />
-                  ))}
+                {(examples?.datasets ?? []).map((dataset) => (
+                  <DatasetRow key={dataset.name} command={command} dataset={dataset} close={close} />
+                ))}
               </TableBody>
             </Table>
           </div>
@@ -82,10 +73,9 @@ export function ExamplesPanel({
         <div className="max-h-72 overflow-auto overscroll-contain">
           <Table>
             <TableBody>
-              {examples !== undefined &&
-                appConfigs(examples).map((config) => (
-                  <ConfigRow key={config.path} examples={examples} config={config} />
-                ))}
+              {appConfigs(examples).map((config) => (
+                <ConfigRow key={config.path} config={config} />
+              ))}
             </TableBody>
           </Table>
         </div>
@@ -96,12 +86,10 @@ export function ExamplesPanel({
 
 function DatasetRow({
   command,
-  examples,
   dataset,
   close,
 }: {
   command: AppCommand;
-  examples: ExampleIndex;
   dataset: IndexedDataset;
   close: () => void;
 }) {
@@ -114,14 +102,14 @@ function DatasetRow({
     setLoading(true);
 
     try {
-      await loadDataset(examples, dataset, command);
+      await loadDataset(dataset, command);
       close();
     } catch (error: unknown) {
       toasts.add({ title: `${dataset.name} cannot be loaded`, description: errorMessage(error) });
     } finally {
       setLoading(false);
     }
-  }, [close, command, dataset, examples, loadDataset, toasts]);
+  }, [close, command, dataset, loadDataset, toasts]);
 
   const onLoad = useCallback(() => void load(), [load]);
 
@@ -141,7 +129,7 @@ function DatasetRow({
   );
 }
 
-function ConfigRow({ examples, config }: { examples: ExampleIndex; config: AppConfig }) {
+function ConfigRow({ config }: { config: AppConfig }) {
   const loadExample = useExampleConfigLoader();
   const toasts = useToastManager();
   const [loading, setLoading] = useState(false);
@@ -150,7 +138,7 @@ function ConfigRow({ examples, config }: { examples: ExampleIndex; config: AppCo
     setLoading(true);
 
     try {
-      const result = await loadExample(examples, config);
+      const result = await loadExample(config);
 
       if (!result.loaded) {
         toasts.add({ title: `${config.path} cannot be loaded`, description: result.messages.join("; ") });
@@ -160,7 +148,7 @@ function ConfigRow({ examples, config }: { examples: ExampleIndex; config: AppCo
     } finally {
       setLoading(false);
     }
-  }, [config, examples, loadExample, toasts]);
+  }, [config, loadExample, toasts]);
 
   const onLoad = useCallback(() => void load(), [load]);
 

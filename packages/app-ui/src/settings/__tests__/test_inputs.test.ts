@@ -1,6 +1,6 @@
 import { commandSettings } from "../catalog";
 import { defaultConfig } from "../config";
-import { folderName, inputFactsRequest, pathList, runInputAssignments, slotFactsText, slotProblems } from "../inputs";
+import { inputFactsRequest, pathList, runInputAssignments, slotFactsText, slotProblems } from "../inputs";
 import { withSetting } from "../json";
 
 describe("inputs", () => {
@@ -121,13 +121,3 @@ describe("slot facts", () => {
   });
 });
 
-describe("folder name of a path", () => {
-  test.each([
-    ["/home/user/zika/ancestral.yaml", "/home/user/zika"],
-    ["C:\\data\\zika\\ancestral.yaml", "C:\\data\\zika"],
-    ["/ancestral.yaml", "/"],
-    ["ancestral.yaml", undefined],
-  ])("%s is in %s", (path, expected) => {
-    expect(folderName(path)).toBe(expected);
-  });
-});

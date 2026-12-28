@@ -22,7 +22,6 @@ export const SUPERSEDED: ConfigLoadResult = {
 
 export interface ConfigLoadOptions {
   keepInputs?: boolean;
-  folder?: string | undefined;
   uploaded?: UploadedInputs;
   isCurrent?: () => boolean;
 }
@@ -36,16 +35,12 @@ export function useConfigLoader() {
     async (
       text: string,
       fallbackCommand: AppCommand,
-      { keepInputs = false, folder, uploaded, isCurrent }: ConfigLoadOptions = {},
+      { keepInputs = false, uploaded, isCurrent }: ConfigLoadOptions = {},
     ): Promise<ConfigLoadResult> => {
       const { draft, load } = useDraftStore.getState();
       const inputs = keepInputs ? inputSettings(draft.command, draft.config) : {};
 
       const body: CheckConfigRequest = { command: fallbackCommand, text, inputs };
-
-      if (folder !== undefined) {
-        body.folder = folder;
-      }
 
       if (uploaded !== undefined) {
         body.replace_inputs = uploaded.replace_inputs;

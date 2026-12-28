@@ -1,7 +1,6 @@
 import {
   type AppCommand,
   type DataIndex,
-  type ExamplesFolder,
   type IndexedConfig,
   type IndexedConfigInput,
   type IndexedDataset,
@@ -15,7 +14,7 @@ import {
 import { fuzzyFilter } from "../fuzzy";
 import { ALIGNMENT_SETTING, ANNOTATION_SLOT, type ItemCoding } from "../settings/alignmentItems";
 import { commandSettings, isAppCommand } from "../settings/catalog";
-import { baseName, type InputAssignment, pathList, pointedListValue } from "../settings/inputs";
+import { baseName, pathList, pointedListValue } from "../settings/inputs";
 import { itemKeys } from "../settings/partitionModes";
 import type { DraftInput } from "./draftInputs";
 import { type StoredFile, storedSource, storedValue } from "./fileSelection";
@@ -45,16 +44,8 @@ export async function fetchExampleFile(base: string, path: string): Promise<File
   return new File([await response.blob()], baseName(path));
 }
 
-export function webExampleIndex(index: DataIndex): ExampleIndex {
-  return { origin: "web", index };
-}
-
-export function localExampleIndex({ folder, index }: ExamplesFolder): ExampleIndex {
-  return { origin: "local", folder, index };
-}
-
-export function appConfigs(examples: ExampleIndex | undefined): AppConfig[] {
-  return (examples?.index?.configs ?? []).filter((config): config is AppConfig => isAppCommand(config.command));
+export function appConfigs(index: DataIndex | undefined): AppConfig[] {
+  return (index?.configs ?? []).filter((config): config is AppConfig => isAppCommand(config.command));
 }
 
 export function indexedDatasetInputs(dataset: IndexedDataset, command: AppCommand): ExampleInput[] {
@@ -63,19 +54,6 @@ export function indexedDatasetInputs(dataset: IndexedDataset, command: AppComman
 
     return input === undefined ? [] : [{ key: slot.kind, list: slot.list, path: input.path }];
   });
-}
-
-export function localInputAssignment(folder: string, input: ExampleInput): InputAssignment {
-  const path = localExamplePath(folder, input.path);
-
-  return { key: input.key, value: input.list ? [path] : path, label: input.path };
-}
-
-export function localExamplePath(folder: string, path: string): string {
-  const separator = folder.includes("\\") && !folder.includes("/") ? "\\" : "/";
-  const trimmed = folder.endsWith(separator) ? folder.slice(0, -separator.length) : folder;
-
-  return [trimmed, ...path.split("/").filter((part) => part !== "")].join(separator);
 }
 
 export function configInputs(config: AppConfig): ConfigInput[] {
@@ -126,10 +104,6 @@ export function matchingExampleFiles(files: readonly IndexedFile[], query: strin
 }
 
 export type AppConfig = IndexedConfig & { command: AppCommand };
-
-export type ExampleIndex =
-  | { origin: "web"; index: DataIndex }
-  | { origin: "local"; folder: string; index: DataIndex | undefined };
 
 export interface ExampleInput {
   key: InputKind;

@@ -1,103 +1,18 @@
 import { createApiClient } from "@neherlab/app-contracts/client";
 
-import { TAB_BACKEND } from "../../browser-backend";
 import { type ObjectUrls, saveRunOutput, type SaveTarget } from "../saveRunOutput";
 
 const ORIGIN = "http://treetime.test";
 
-const client = createApiClient({ baseUrl: ORIGIN, fetch: () => Promise.reject(new Error("no request expected")) });
-
-describe("save run output with a desktop host", () => {
-  test("the host saves the file and its reply comes back", async () => {
-    const saved: unknown[] = [];
-    const downloads: string[] = [];
-
-    const host: NonNullable<SaveTarget["host"]> = {
-      saveRun: (output) => {
-        saved.push(output);
-
-        return Promise.resolve({ kind: "canceled" });
-      },
-    };
-
-    const reply = await saveRunOutput(
-      {
-        host,
-        browserBackend: null,
-        client,
-        objectUrls: URL,
-        setTimer: noTimer,
-        download: (url) => {
-          downloads.push(url);
-        },
-      },
-      { id: "r1", path: "a/tree.nwk", name: "tree.nwk" },
-    );
-
-    expect([reply, saved, downloads]).toStrictEqual([
-      { kind: "canceled" },
-      [{ id: "r1", path: "a/tree.nwk", name: "tree.nwk" }],
-      [],
-    ]);
-  });
-});
-
-describe("save run output in a browser", () => {
-  test("a file starts a download of its file URL", async () => {
-    const downloads: Array<[string, string]> = [];
-
-    const reply = await saveRunOutput(
-      {
-        host: null,
-        browserBackend: null,
-        client,
-        objectUrls: URL,
-        setTimer: noTimer,
-        download: (url, name) => {
-          downloads.push([url, name]);
-        },
-      },
-      { id: "r1", path: "a/tree.nwk", name: "tree.nwk" },
-    );
-
-    expect([reply, downloads]).toStrictEqual([
-      { kind: "saved" },
-      [[`${ORIGIN}/api/runs/r1/file?path=a%2Ftree.nwk`, "tree.nwk"]],
-    ]);
-  });
-
-  test("an output without a path starts a download of the run archive", async () => {
-    const downloads: Array<[string, string]> = [];
-
-    await saveRunOutput(
-      {
-        host: null,
-        browserBackend: null,
-        client,
-        objectUrls: URL,
-        setTimer: noTimer,
-        download: (url, name) => {
-          downloads.push([url, name]);
-        },
-      },
-      { id: "r1", name: "run.zip" },
-    );
-
-    expect(downloads).toStrictEqual([[`${ORIGIN}/api/runs/r1/archive`, "run.zip"]]);
-  });
-});
-
-describe("save run output with a browser back end", () => {
+describe("save run output", () => {
   test("a file downloads its content through an object URL under the file name", async () => {
     const server = fakeServer({ "/api/runs/r1/file?path=a%2Ftree.nwk": "(A,B);" });
     const objectUrls = new FakeObjectUrls();
     const timers = new FakeTimers();
     const downloads: Download[] = [];
 
-    const reply = await saveRunOutput(
+    await saveRunOutput(
       {
-        host: null,
-        browserBackend: TAB_BACKEND,
         client: server.client,
         download: (url, name) => {
           downloads.push({ url, name });
@@ -108,8 +23,7 @@ describe("save run output with a browser back end", () => {
       { id: "r1", path: "a/tree.nwk", name: "tree.nwk" },
     );
 
-    expect([reply, server.requested, await objectUrls.contents(downloads)]).toStrictEqual([
-      { kind: "saved" },
+    expect([server.requested, await objectUrls.contents(downloads)]).toStrictEqual([
       ["/api/runs/r1/file?path=a%2Ftree.nwk"],
       [{ url: "blob:treetime/0", name: "tree.nwk", content: "(A,B);" }],
     ]);
@@ -123,8 +37,6 @@ describe("save run output with a browser back end", () => {
 
     await saveRunOutput(
       {
-        host: null,
-        browserBackend: TAB_BACKEND,
         client: server.client,
         download: (url, name) => {
           downloads.push({ url, name });
@@ -149,8 +61,6 @@ describe("save run output with a browser back end", () => {
 
     await saveRunOutput(
       {
-        host: null,
-        browserBackend: TAB_BACKEND,
         client: server.client,
         download: (url) => {
           urls.push(url);
@@ -174,8 +84,6 @@ describe("save run output with a browser back end", () => {
 
     const save = saveRunOutput(
       {
-        host: null,
-        browserBackend: TAB_BACKEND,
         client: server.client,
         download: (url) => {
           downloads.push(url);
@@ -268,8 +176,4 @@ class FakeTimers {
       callback();
     }
   }
-}
-
-function noTimer(): void {
-  throw new Error("no timer expected");
 }

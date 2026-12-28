@@ -1,10 +1,6 @@
-export { App, type AppProps } from "./App";
-
-export { type BrowserBackend, TAB_BACKEND } from "./browser-backend";
+export { App } from "./App";
 
 export { ApiProvider } from "./api/ApiProvider";
-
-export { reloadOnChunkError } from "./chunk-reload";
 
 export { ErrorBoundary } from "./ErrorBoundary";
 
@@ -14,4 +10,4 @@ export { ThemeProvider } from "./ThemeProvider";
 
 export { PreferencesProvider } from "./preferences/PreferencesProvider";
 
-export { apiPreferencesStorage, browserPreferencesStorage } from "./preferences/storage";
+export { browserPreferencesStorage } from "./preferences/storage";

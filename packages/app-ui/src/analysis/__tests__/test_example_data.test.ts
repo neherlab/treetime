@@ -8,11 +8,8 @@ import {
   datasetDraft,
   exampleDataUrl,
   indexedDatasetInputs,
-  localExampleIndex,
-  localInputAssignment,
   matchingExampleFiles,
   uploadedConfigInputs,
-  webExampleIndex,
 } from "../exampleData";
 
 const ZIKA_20: IndexedDataset = {
@@ -96,33 +93,6 @@ describe("example data", () => {
     ]);
   });
 
-  test.each([
-    [
-      "/home/user/.treetime/examples",
-      [
-        { key: "tree", value: "/home/user/.treetime/examples/zika/20/tree.nwk", label: "zika/20/tree.nwk" },
-        { key: "metadata", value: "/home/user/.treetime/examples/zika/20/metadata.tsv", label: "zika/20/metadata.tsv" },
-        {
-          key: "alignment",
-          value: ["/home/user/.treetime/examples/zika/20/aln.fasta.xz"],
-          label: "zika/20/aln.fasta.xz",
-        },
-      ],
-    ],
-    [
-      "C:\\TreeTime\\examples\\",
-      [
-        { key: "tree", value: "C:\\TreeTime\\examples\\zika\\20\\tree.nwk", label: "zika/20/tree.nwk" },
-        { key: "metadata", value: "C:\\TreeTime\\examples\\zika\\20\\metadata.tsv", label: "zika/20/metadata.tsv" },
-        { key: "alignment", value: ["C:\\TreeTime\\examples\\zika\\20\\aln.fasta.xz"], label: "zika/20/aln.fasta.xz" },
-      ],
-    ],
-  ])("the desktop app fills a dataset from the examples folder %s", (folder, assignments) => {
-    expect(indexedDatasetInputs(ZIKA_20, "timetree").map((input) => localInputAssignment(folder, input))).toStrictEqual(
-      assignments,
-    );
-  });
-
   test("a config replaces each input it reads with the uploads, in the places of its items", () => {
     const uploaded = [...configInputs(CLOCK), ...configInputs(TIMETREE)].map((input) => ({
       input,
@@ -171,11 +141,10 @@ describe("example data", () => {
       pipelines: [],
     };
 
-    expect([
-      appConfigs(webExampleIndex(index)).map((config) => config.path),
-      appConfigs(localExampleIndex({ folder: "/examples", index })).map((config) => config.path),
-      appConfigs(localExampleIndex({ folder: "/examples" })),
-    ]).toStrictEqual([[CLOCK.path, TIMETREE.path], [CLOCK.path, TIMETREE.path], []]);
+    expect([appConfigs(index).map((config) => config.path), appConfigs(undefined)]).toStrictEqual([
+      [CLOCK.path, TIMETREE.path],
+      [],
+    ]);
   });
 
   test.each([

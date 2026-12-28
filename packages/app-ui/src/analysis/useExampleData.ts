@@ -1,11 +1,8 @@
-import type { AppCommand, IndexedDataset } from "@neherlab/app-contracts";
-import { examples } from "@neherlab/app-contracts/client";
+import type { AppCommand, DataIndex, IndexedDataset } from "@neherlab/app-contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useMemo } from "react";
+import { useCallback } from "react";
 
-import { useApi } from "../api/hooks";
-import { useHost } from "../host-context";
 import { ANNOTATION_SLOT } from "../settings/alignmentItems";
 import { inputSettingKeys } from "../settings/inputs";
 import { useDraftStore } from "../store/draft";
@@ -17,15 +14,10 @@ import {
   DATA_INDEX_FILE,
   indexedDatasetInputs,
   type AppConfig,
-  type ExampleIndex,
   exampleDataUrl,
   fetchExampleFile,
   fetchExampleIndex,
-  localExampleIndex,
-  localExamplePath,
-  localInputAssignment,
   uploadedConfigInputs,
-  webExampleIndex,
 } from "./exampleData";
 import { draftUploadPaths, type StoredFile, storedSource, storedValue } from "./fileSelection";
 import { claimInputs } from "./inputClaims";
@@ -33,25 +25,15 @@ import { type ConfigLoadResult, SUPERSEDED, useConfigLoader } from "./useConfigL
 import { useRunUploads } from "./useRunUploads";
 
 export function useExampleIndex(): ExampleIndexQuery {
-  const host = useHost();
   const base = exampleDataBase();
 
-  const web = useQuery({
+  const { data, error } = useQuery({
     queryKey: ["example-data", exampleDataUrl(base, DATA_INDEX_FILE)],
     queryFn: async ({ signal }) => fetchExampleIndex(base, signal),
     staleTime: Infinity,
-    enabled: host === null,
   });
 
-  const local = useApi((context) => examples(context), { staleTime: Infinity, enabled: host !== null });
-
-  return useMemo(() => {
-    if (host === null) {
-      return { data: web.data === undefined ? undefined : webExampleIndex(web.data), error: web.error };
-    }
-
-    return { data: local.data === undefined ? undefined : localExampleIndex(local.data), error: local.error };
-  }, [host, local.data, local.error, web.data, web.error]);
+  return { data, error };
 }
 
 export function useExampleConfigLoader() {
@@ -59,11 +41,7 @@ export function useExampleConfigLoader() {
   const { uploadRun, uploadFiles, releaseFromPendingRun } = useRunUploads();
 
   return useCallback(
-    async (examples: ExampleIndex, config: AppConfig): Promise<ConfigLoadResult> => {
-      if (examples.origin === "local") {
-        return loadConfig(config.content, config.command, { folder: localExamplePath(examples.folder, config.folder) });
-      }
-
+    async (config: AppConfig): Promise<ConfigLoadResult> => {
       const { command } = useDraftStore.getState().draft;
       const isCurrent = claimInputs([...new Set([...inputSettingKeys(command), ...inputSettingKeys(config.command)])]);
       const runId = await uploadRun(config.command);
@@ -109,22 +87,8 @@ export function useDatasetLoader() {
   const { uploadRun, uploadFiles, release, releaseFromPendingRun } = useRunUploads();
 
   return useCallback(
-    async (examples: ExampleIndex, dataset: IndexedDataset, command: AppCommand) => {
+    async (dataset: IndexedDataset, command: AppCommand) => {
       const inputs = indexedDatasetInputs(dataset, command);
-
-      if (examples.origin === "local") {
-        applyDatasetDraft(
-          inputs.map((input) => {
-            const { key, value, label } = localInputAssignment(examples.folder, input);
-
-            return { key, value, source: { label, origin: "dataset" } };
-          }),
-          release,
-        );
-        await navigate({ to: "/new" });
-
-        return;
-      }
 
       const isCurrent = claimInputs(inputs.map((input) => input.key));
       const files = await Promise.all(inputs.map(async (input) => fetchExampleFile(exampleDataBase(), input.path)));
@@ -187,7 +151,7 @@ export function exampleDataBase(): string {
 }
 
 export interface ExampleIndexQuery {
-  data: ExampleIndex | undefined;
+  data: DataIndex | undefined;
   error: Error | null;
 }
 

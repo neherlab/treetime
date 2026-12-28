@@ -2,9 +2,8 @@ import type { ErrorResponse } from "@neherlab/app-contracts";
 import { ApiError } from "@neherlab/app-contracts/client";
 import pWaitFor from "p-wait-for";
 
-import type { BackendStopped } from "../host";
 import type { PortMessage, PortReply } from "../port";
-import { createPortFetch, type FetchConnection, type FetchPort } from "../port-fetch";
+import { type BackendStopped, createPortFetch, type FetchConnection, type FetchPort } from "../port-fetch";
 
 const ORIGIN = "http://treetime.desktop";
 

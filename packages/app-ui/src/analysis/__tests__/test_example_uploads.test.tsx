@@ -545,13 +545,13 @@ function DraftPage() {
 function DatasetOutsideForm({ command }: { command: AppCommand }) {
   const { data: examples } = useExampleIndex();
   const loadDataset = useDatasetLoader();
-  const dataset = examples?.index?.datasets[0];
+  const dataset = examples?.datasets[0];
 
   const onClick = useCallback(() => {
-    if (examples !== undefined && dataset !== undefined) {
-      void loadDataset(examples, dataset, command);
+    if (dataset !== undefined) {
+      void loadDataset(dataset, command);
     }
-  }, [command, dataset, examples, loadDataset]);
+  }, [command, dataset, loadDataset]);
 
   return (
     <button type="button" onClick={onClick}>

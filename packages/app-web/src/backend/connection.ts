@@ -1,6 +1,5 @@
 import { errorMessage } from "@neherlab/app-contracts";
-import type { BackendStopped } from "@neherlab/app-ui/host";
-import type { FetchConnection, FetchPort } from "@neherlab/app-ui/port-fetch";
+import type { BackendStopped, FetchConnection, FetchPort } from "@neherlab/app-ui/port-fetch";
 import { match } from "ts-pattern";
 
 import { type WorkerEvent, type WorkerStart, workerEventSchema } from "./protocol";

@@ -5,7 +5,7 @@ import { useToastManager } from "@neherlab/design/ui/toast";
 import { useCallback, useMemo, useState } from "react";
 import { useDropzone } from "react-dropzone";
 
-import { type ExampleIndex, fetchExampleFile, localExamplePath } from "./exampleData";
+import { fetchExampleFile } from "./exampleData";
 import { ExampleFilesDialog } from "./ExampleFilesDialog";
 import { dropzoneAccept } from "./fileAccept";
 import { exampleDataBase, useExampleIndex } from "./useExampleData";
@@ -56,33 +56,12 @@ export function PathPicker({ command, settingKey, title, extensions, list, fille
     onDropAccepted,
   });
 
-  const choose = useCallback(async () => {
-    if (!actions.canPick) {
-      dialog.open();
-
-      return;
-    }
-
-    try {
-      await actions.pick(settingKey, title, [...extensions], list);
-    } catch (error: unknown) {
-      toasts.add({ title: `${title} cannot be added`, description: errorMessage(error) });
-    }
-  }, [actions, dialog, extensions, list, settingKey, title, toasts]);
-
-  const onChoose = useCallback(() => void choose(), [choose]);
+  const onChoose = useCallback(() => dialog.open(), [dialog]);
 
   const onRemove = useCallback(() => actions.clear(settingKey, emptyValue(list)), [actions, list, settingKey]);
 
   const addExampleFile = useCallback(
-    async (example: ExampleIndex, file: IndexedFile) => {
-      if (example.origin === "local") {
-        const path = localExamplePath(example.folder, file.path);
-        actions.assign(settingKey, list ? [path] : path, { label: file.path, origin: "dataset", size: file.size });
-
-        return;
-      }
-
+    async (file: IndexedFile) => {
       setBusy(true);
 
       try {
@@ -103,16 +82,13 @@ export function PathPicker({ command, settingKey, title, extensions, list, fille
   const chooseExample = useCallback(
     (file: IndexedFile) => {
       setExamplesOpen(false);
-
-      if (examples !== undefined) {
-        void addExampleFile(examples, file);
-      }
+      void addExampleFile(file);
     },
-    [examples, addExampleFile],
+    [addExampleFile],
   );
 
   const onOpenExamples = useCallback(() => setExamplesOpen(true), []);
-  const exampleFiles = examples?.index?.files ?? NO_FILES;
+  const exampleFiles = examples?.files ?? NO_FILES;
 
   return (
     <div className="flex shrink-0 gap-1">

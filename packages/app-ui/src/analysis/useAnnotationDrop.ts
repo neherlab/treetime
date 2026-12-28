@@ -3,7 +3,6 @@ import { useToastManager } from "@neherlab/design/ui/toast";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type DropzoneState, useDropzone } from "react-dropzone";
 
-import { useHost } from "../host-context";
 import { ANNOTATION_SLOT, type ItemCoding } from "../settings/alignmentItems";
 import { commandSettings } from "../settings/catalog";
 import { useDraftStore } from "../store/draft";
@@ -90,21 +89,12 @@ interface LatestItem {
 function useAnnotationUpload(
   command: AppCommand,
 ): (file: File, itemKey: string, apply: (path: string) => boolean) => Promise<void> {
-  const host = useHost();
   const setSource = useDraftStore((state) => state.setSource);
   const { uploadRun, uploadFiles, releaseFromPendingRun } = useRunUploads();
 
   return useCallback(
     async (file: File, itemKey: string, apply: (path: string) => boolean) => {
       const isCurrent = claimInputs([`${ANNOTATION_SLOT}\n${itemKey}`]);
-
-      if (host !== null) {
-        if (apply(host.pathForFile(file))) {
-          setSource(ANNOTATION_SLOT, { label: file.name, size: file.size, origin: "local" });
-        }
-
-        return;
-      }
 
       const runId = await uploadRun(command);
 
@@ -132,6 +122,6 @@ function useAnnotationUpload(
         stored.map(({ path }) => path),
       );
     },
-    [command, host, releaseFromPendingRun, setSource, uploadFiles, uploadRun],
+    [command, releaseFromPendingRun, setSource, uploadFiles, uploadRun],
   );
 }

@@ -16,15 +16,11 @@ import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useMemo, useRef, useState } from "react";
 
 import { appConfigs, type AppConfig } from "../analysis/exampleData";
-import { useExamplesDownloadStatus, useStartExamplesDownload } from "../analysis/ExamplesDownload";
-import { examplesDownloadView } from "../analysis/examplesDownloadView";
 import { settingFieldId } from "../analysis/fieldIds";
 import { useDatasetLoader, useExampleConfigLoader, useExampleIndex } from "../analysis/useExampleData";
 import { useApi } from "../api/hooks";
-import { useBrowserBackend } from "../browser-backend";
 import { MEMORY_WARNING_COMMAND } from "../buildMemory/buildMemory";
 import { nextTheme } from "../chrome/ThemeCycleButton";
-import { useHost } from "../host-context";
 import { useThemeChoice } from "../preferences/useThemeChoice";
 import { commandSettings } from "../settings/catalog";
 import { useDraftStore } from "../store/draft";
@@ -145,26 +141,17 @@ function usePaletteItems(): PaletteItem[] {
   const { data: examples } = useExampleIndex();
   const command = useDraftStore((state) => state.draft.command);
   const compareIds = useShellStore((state) => state.compareIds);
-  const setWorkspaceOpen = useShellStore((state) => state.setWorkspaceOpen);
-  const host = useHost();
   const { theme, chooseTheme } = useThemeChoice();
-  const inBrowser = useBrowserBackend() !== null;
   const showMemoryWarning = usePreferencesStore((state) => state.preferences.show_web_build_memory_warning !== false);
   const setBuildMemoryWarning = usePreferencesStore((state) => state.setBuildMemoryWarning);
   const loadExampleConfig = useExampleConfigLoader();
   const loadExampleDataset = useDatasetLoader();
   const toasts = useToastManager();
-  const downloadStatus = useExamplesDownloadStatus(host !== null);
-  const { mutate: startDownload } = useStartExamplesDownload();
 
   const loadExample = useCallback(
     async (config: AppConfig) => {
-      if (examples === undefined) {
-        return;
-      }
-
       try {
-        const result = await loadExampleConfig(examples, config);
+        const result = await loadExampleConfig(config);
 
         if (!result.loaded) {
           toasts.add({ title: `${config.path} cannot be loaded`, description: result.messages.join("; ") });
@@ -173,22 +160,18 @@ function usePaletteItems(): PaletteItem[] {
         toasts.add({ title: `${config.path} cannot be loaded`, description: errorMessage(error) });
       }
     },
-    [examples, loadExampleConfig, toasts],
+    [loadExampleConfig, toasts],
   );
 
   const loadDataset = useCallback(
     async (dataset: IndexedDataset) => {
-      if (examples === undefined) {
-        return;
-      }
-
       try {
-        await loadExampleDataset(examples, dataset, command);
+        await loadExampleDataset(dataset, command);
       } catch (error: unknown) {
         toasts.add({ title: `${dataset.name} cannot be loaded`, description: errorMessage(error) });
       }
     },
-    [command, examples, loadExampleDataset, toasts],
+    [command, loadExampleDataset, toasts],
   );
 
   return useMemo(() => {
@@ -197,27 +180,14 @@ function usePaletteItems(): PaletteItem[] {
       paletteItem("Action", "action-theme", "Change theme", "System, light or dark", () =>
         chooseTheme(nextTheme(theme)),
       ),
+      paletteItem(
+        "Action",
+        "action-build-memory-warning",
+        MEMORY_WARNING_COMMAND,
+        showMemoryWarning ? "On: select to turn it off" : "Off: select to turn it on",
+        () => setBuildMemoryWarning(!showMemoryWarning),
+      ),
     ];
-
-    if (inBrowser) {
-      items.push(
-        paletteItem(
-          "Action",
-          "action-build-memory-warning",
-          MEMORY_WARNING_COMMAND,
-          showMemoryWarning ? "On: select to turn it off" : "Off: select to turn it on",
-          () => setBuildMemoryWarning(!showMemoryWarning),
-        ),
-      );
-    }
-
-    if (host !== null) {
-      items.push(
-        paletteItem("Action", "action-runs-folder", "Change runs folder", "Where TreeTime keeps the runs", () =>
-          setWorkspaceOpen(true),
-        ),
-      );
-    }
 
     const [first, second] = compareIds;
 
@@ -260,33 +230,11 @@ function usePaletteItems(): PaletteItem[] {
       }
     }
 
-    items.push(...datasetPaletteItems(examples?.index?.datasets ?? [], command, loadDataset));
+    items.push(...datasetPaletteItems(examples?.datasets ?? [], command, loadDataset));
 
     for (const config of appConfigs(examples)) {
       items.push(
         paletteItem("Example", `example-${config.path}`, config.title, config.path, () => loadExample(config)),
-      );
-    }
-
-    if (examplesDownloadView(examples, downloadStatus).kind !== "hidden") {
-      items.push(
-        paletteItem(
-          "Example",
-          "example-download",
-          "Download examples",
-          "Example datasets and configs of this TreeTime release",
-          () => {
-            startDownload(undefined, {
-              onError: (error) => {
-                toasts.add({ title: "The download cannot start", description: errorMessage(error) });
-              },
-            });
-            toasts.add({
-              title: "Downloading the example datasets",
-              description: "The Example datasets panel of a new analysis shows the progress.",
-            });
-          },
-        ),
       );
     }
 
@@ -295,19 +243,13 @@ function usePaletteItems(): PaletteItem[] {
     chooseTheme,
     command,
     compareIds,
-    downloadStatus,
     examples,
-    host,
-    inBrowser,
     loadDataset,
     loadExample,
     navigate,
     runList,
     setBuildMemoryWarning,
-    setWorkspaceOpen,
     showMemoryWarning,
-    startDownload,
     theme,
-    toasts,
   ]);
 }

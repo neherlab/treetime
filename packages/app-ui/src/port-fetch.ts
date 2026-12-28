@@ -1,6 +1,6 @@
+import type { ErrorResponse } from "@neherlab/app-contracts";
 import { ApiError } from "@neherlab/app-contracts/client";
 
-import type { BackendStopped } from "./host";
 import { type PortHeader, type PortMessage, type PortReply, type PortRequest, portReplySchema } from "./port";
 
 export interface FetchPort {
@@ -13,6 +13,12 @@ export interface FetchPort {
 export interface FetchConnection {
   onPort(listener: (port: FetchPort) => void): void;
   onStopped(listener: (stop: BackendStopped) => void): void;
+}
+
+export interface BackendStopped {
+  reason: string;
+  restarts: boolean;
+  error?: ErrorResponse | undefined;
 }
 
 export interface PortFetchOptions {

@@ -12,12 +12,11 @@ export function runBuildsTree(record: RunRecord): boolean {
 }
 
 export function showsMemoryWarning(warn: {
-  inBrowser: boolean;
   buildsTree: boolean;
   preference: boolean | undefined;
   dismissed: boolean;
 }): boolean {
-  return warn.inBrowser && warn.buildsTree && warn.preference !== false && !warn.dismissed;
+  return warn.buildsTree && warn.preference !== false && !warn.dismissed;
 }
 
 export const useDismissedMemoryWarnings = create<DismissedState>()((set) => ({

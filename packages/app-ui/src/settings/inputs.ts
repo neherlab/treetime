@@ -120,12 +120,6 @@ export function baseName(path: string): string {
   return path.slice(lastSeparator(path) + 1);
 }
 
-export function folderName(path: string): string | undefined {
-  const separator = lastSeparator(path);
-
-  return separator < 0 ? undefined : path.slice(0, Math.max(separator, 1));
-}
-
 function lastSeparator(path: string): number {
   return Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
 }

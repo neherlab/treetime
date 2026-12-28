@@ -15,7 +15,6 @@ import { PALETTE_HOTKEY } from "../hotkeys";
 import { m, useLocale } from "../i18n/locale";
 import { usePreferencesStore } from "../store/preferences";
 import { useShellStore } from "../store/shell";
-import { WorkspaceButton } from "./WorkspaceDialog";
 
 const DOCS_URL = import.meta.env.VITE_TREETIME_DOCS_URL ?? "https://docs.treetime.neherlab.org";
 
@@ -32,7 +31,6 @@ export function SiteHeader() {
       <Separator orientation="vertical" className="data-vertical:h-4 data-vertical:self-auto" />
       <ProductIdentity logoSrc={`${import.meta.env.BASE_URL}logo-small.svg`} version={version?.version} />
       <SearchTrigger label={m.chrome_search_app({}, { locale })} hotkey={PALETTE_HOTKEY} onClick={openPalette} />
-      <WorkspaceButton />
       <DocumentationButton />
       <ThemeCycleButton onChosen={storeTheme} />
     </HeaderBar>
