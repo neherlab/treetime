@@ -107,6 +107,7 @@ export function RunResultsTab() {
     return (
       <div className="grid gap-4">
         <BuildMemoryWarning scope={`run-${run.id}`} buildsTree={runBuildsTree(run)} />
+        <RunWarnings warnings={runWarnings(run.events)} />
         <RunningView run={run} progress={progress} />
       </div>
     );

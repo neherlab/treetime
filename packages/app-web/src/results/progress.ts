@@ -178,15 +178,17 @@ function foldRunEvent(progress: RunProgress, event: RunEvent): RunProgress {
   }
 
   if (event.type === "log") {
-    const entry: LogEntry = {
+    return withLogEntry(next, {
       seq: event.seq,
       seconds,
       kind: "log",
       level: event.data.level,
       message: event.data.message,
-    };
+    });
+  }
 
-    return { ...next, entries: [...next.entries, entry] };
+  if (event.type === "warning") {
+    return withLogEntry(next, { seq: event.seq, seconds, kind: "log", level: "warn", message: event.data.message });
   }
 
   if (event.type === "iteration") {
@@ -194,6 +196,10 @@ function foldRunEvent(progress: RunProgress, event: RunEvent): RunProgress {
   }
 
   return next;
+}
+
+function withLogEntry(progress: RunProgress, entry: LogEntry): RunProgress {
+  return { ...progress, entries: [...progress.entries, entry] };
 }
 
 function foldStage(
