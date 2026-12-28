@@ -287,9 +287,7 @@ mod tests {
   #[test]
   fn test_backward_pass_exactly_dated_internal_node_without_child_messages_carries_its_merger_term()
   -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"((A:3.0,B:2.0)I:1.0)root;".as_slice())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
+    let NwkParse { names, graph, .. } = nwk_read(b"((A:3.0,B:2.0)I:1.0)root;".as_slice())?;
     let internal_key = find_node_key_by_name(&graph, &names, "I").expect("internal I not found");
     let mut inputs = BackwardInputs::new(&graph);
     set_date_constraint(&mut inputs.constraints, internal_key, Distribution::point(2012.0, 0.0));
@@ -312,9 +310,7 @@ mod tests {
   #[test]
   fn test_backward_pass_range_dated_internal_node_without_child_messages_carries_its_merger_term() -> Result<(), Report>
   {
-    let nwk_parsed = nwk_read(b"((A:3.0,B:2.0)I:1.0)root;".as_slice())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
+    let NwkParse { names, graph, .. } = nwk_read(b"((A:3.0,B:2.0)I:1.0)root;".as_slice())?;
     let internal_key = find_node_key_by_name(&graph, &names, "I").expect("internal I not found");
     let mut inputs = BackwardInputs::new(&graph);
     set_date_constraint(
@@ -345,9 +341,7 @@ mod tests {
   #[test]
   fn test_backward_pass_children_with_disjoint_messages_stop_with_an_error_that_names_their_parent()
   -> Result<(), Report> {
-    let nwk_parsed = nwk_read(b"((A:3.0,B:2.0)I:1.0)root;".as_slice())?;
-    let names = nwk_parsed.names.clone();
-    let graph = nwk_parsed.graph;
+    let NwkParse { names, graph, .. } = nwk_read(b"((A:3.0,B:2.0)I:1.0)root;".as_slice())?;
     let leaf_a_key = find_node_key_by_name(&graph, &names, "A").expect("leaf A not found");
     let leaf_b_key = find_node_key_by_name(&graph, &names, "B").expect("leaf B not found");
     let internal_key = find_node_key_by_name(&graph, &names, "I").expect("internal I not found");

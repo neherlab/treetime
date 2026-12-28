@@ -173,9 +173,7 @@ mod tests {
   #[test]
   fn test_mean_field_segment_statistics_count_a_merger_at_a_cut_in_the_segment_that_starts_there() -> Result<(), Report>
   {
-    let parsed = nwk_read(b"((A:1,B:1)I:1,C:1)root;".as_slice())?;
-    let names = parsed.names.clone();
-    let graph = parsed.graph;
+    let NwkParse { names, graph, .. } = nwk_read(b"((A:1,B:1)I:1,C:1)root;".as_slice())?;
     let times = [
       ("A", 2010.0),
       ("B", 2010.0),
