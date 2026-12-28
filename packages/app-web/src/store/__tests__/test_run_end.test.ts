@@ -36,6 +36,7 @@ function started(): Run {
       changedSettings: [],
       inputs: [],
       sources: {},
+      parked: {},
     },
     "run",
     AT,

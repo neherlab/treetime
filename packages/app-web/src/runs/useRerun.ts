@@ -20,7 +20,7 @@ export function useRerun(run: Run): () => void {
         sources: run.sources,
       },
       run.inputs,
-      { title: run.title, command: run.command },
+      { rerunOf: { title: run.title, command: run.command }, parked: run.parked },
     );
     void navigate({ to: "/new" });
   }, [navigate, run]);

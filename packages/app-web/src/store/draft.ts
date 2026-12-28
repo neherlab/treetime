@@ -3,6 +3,7 @@ import { create } from "zustand";
 
 import type { Draft, DraftSource } from "../preferences/schema";
 import type { ItemCoding } from "../settings/alignmentItems";
+import type { ParkedCodings } from "../settings/partitionModes";
 import { freshDraft, keptFiles } from "./draftSchema";
 import type { InputFile } from "./runs";
 
@@ -14,13 +15,13 @@ export const useDraftStore = create<DraftState & DraftActions>()((set) => ({
   parked: {},
   rerunOf: undefined,
   dropped: {},
-  load: (draft, files, rerunOf) => {
+  load: (draft, files, { rerunOf, parked = {} } = {}) => {
     set((state) => ({
       draft,
-      files: keptFiles(draft, {}, fileMap(files)),
+      files: keptFiles(draft, parked, fileMap(files)),
       epoch: state.epoch + 1,
       selections: {},
-      parked: {},
+      parked,
       rerunOf,
       dropped: {},
     }));
@@ -115,7 +116,7 @@ interface DraftState {
 }
 
 interface DraftActions {
-  load: (draft: Draft, files: readonly InputFile[], rerunOf?: RerunOrigin) => void;
+  load: (draft: Draft, files: readonly InputFile[], origin?: { rerunOf?: RerunOrigin; parked?: ParkedCodings }) => void;
   restore: (draft: Draft, dropped: Readonly<Record<string, string>>) => void;
   dismissDropped: () => void;
   update: (changes: Partial<Pick<Draft, "view" | "search" | "changed_only" | "code_format">>) => void;
