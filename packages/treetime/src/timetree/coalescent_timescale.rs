@@ -113,9 +113,8 @@ pub(crate) fn report_coalescent_output(output: &CoalescentOutput, log: &dyn LogS
   match output.outputs.converged {
     Some(false) => progress_warn!(
       log,
-      "The skyline fit of T_c stopped at its iteration limit before it converged, so T_c and N_e are its last \
-       estimates. The coalescent outputs mark the fit as unfinished (converged = false) and leave out its \
-       confidence limits."
+      "The skyline fit of T_c stopped before it converged, so T_c and N_e are its last estimates. The coalescent \
+       outputs mark the fit as unfinished (converged = false) and leave out its confidence limits."
     ),
     Some(true) => rows.iter().for_each(|row| report_left_out_limits(row, log)),
     None => {},

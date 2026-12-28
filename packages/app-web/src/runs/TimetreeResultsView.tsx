@@ -101,9 +101,7 @@ function TimetreeAside({
               Estimate of <i>T</i>
               <sub>c</sub> in years with its interval. The effective population size equals <i>T</i>
               <sub>c</sub> multiplied by the number of generations per year. Shown up to the latest sample.
-              {data.skyline_converged === false && (
-                <> The fit stopped at its iteration limit before it converged, so no interval is shown.</>
-              )}
+              {data.skyline_converged === false && <> The fit stopped before it converged, so no interval is shown.</>}
             </>
           }
         >

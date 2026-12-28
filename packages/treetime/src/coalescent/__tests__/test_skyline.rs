@@ -2,9 +2,9 @@
 mod tests {
   use crate::coalescent::__tests__::helpers::tests::{constant_skyline, expectation, graph_with_dates};
   use crate::coalescent::mean_field::TimeSpan;
-  use crate::coalescent::skyline::{SkylineParams, optimize_skyline, solve_log_tc};
-  use crate::pretty_assert_ulps_eq;
+  use crate::coalescent::skyline::{SkylineParams, UnfinishedCause, optimize_skyline, solve_log_tc};
   use crate::progress::NoopProgress;
+  use crate::{pretty_assert_abs_diff_eq, pretty_assert_ulps_eq};
   use eyre::Report;
   use maplit::btreemap;
   use ndarray::array;
@@ -231,16 +231,29 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::optimal_start_without_iterations(  ((&[2.0, 4.0][..], &[1.0, 2.0][..]), 0),   true)]
-  #[case::iteration_limit_before_the_optimum(((&[2.0, 8.0][..], &[1.0, 1.0][..]), 0),   false)]
-  #[case::converges_within_the_limit(        ((&[2.0, 8.0][..], &[1.0, 1.0][..]), 100), true)]
+  #[case::optimal_start_without_iterations(  ((&[2.0, 4.0][..], &[1.0, 2.0][..]), (2.0, 0)),   None)]
+  #[case::iteration_limit_before_the_optimum(((&[2.0, 8.0][..], &[1.0, 1.0][..]), (2.0, 0)),   Some(UnfinishedCause::IterationLimit))]
+  #[case::converges_within_the_limit(        ((&[2.0, 8.0][..], &[1.0, 1.0][..]), (2.0, 100)), None)]
+  #[case::last_step_below_the_cost_rounding(
+    ((&[2.400000000000091, 2.3999999999998636, 6.800000000000182, 7.199999999999591, 1.2000000000002728][..], &[1.0, 0.0, 1.0, 0.0, 0.0][..]), (9.438608066348298, 100)),
+    None,
+  )]
   #[trace]
   fn test_solve_log_tc_checks_convergence_at_the_last_estimate(
-    #[case] ((i_seg, m_seg), max_iter): ((&[f64], &[f64]), u64),
-    #[case] expected: bool,
+    #[case] ((i_seg, m_seg), (stiffness, max_iter)): ((&[f64], &[f64]), (f64, u64)),
+    #[case] expected: Option<UnfinishedCause>,
   ) -> Result<(), Report> {
-    let solution = solve_log_tc(i_seg, m_seg, 2.0, 1e-8, max_iter)?;
-    assert_eq!(expected, solution.converged);
+    let solution = solve_log_tc(i_seg, m_seg, stiffness, 1e-8, max_iter)?;
+    assert_eq!(expected, solution.unfinished);
+    Ok(())
+  }
+
+  #[test]
+  fn test_solve_log_tc_moves_an_empty_segment_to_the_mean_of_its_neighbours_under_weak_smoothing() -> Result<(), Report>
+  {
+    let solution = solve_log_tc(&[2.0, 0.0, 8.0], &[1.0, 0.0, 1.0], 1e-9, 1e-8, 100)?;
+    assert_eq!(None, solution.unfinished);
+    pretty_assert_abs_diff_eq!(4.0_f64.ln(), solution.z[1], epsilon = 1e-6);
     Ok(())
   }
 }

@@ -59,10 +59,9 @@ pub(crate) fn optimize_skyline(
   let solution = solve_log_tc(&i_seg, &m_seg, params.stiffness, params.tolerance, params.max_iter)?;
 
   let tc_values = Array1::from_iter(solution.z.iter().map(|&zi| zi.exp()));
-  let outcome = if solution.converged {
-    FitOutcome::Converged(skyline_confidence_band(&solution.hessian, params.n_std, &tc_values)?)
-  } else {
-    FitOutcome::Unfinished
+  let outcome = match solution.unfinished {
+    None => FitOutcome::Converged(skyline_confidence_band(&solution.hessian, params.n_std, &tc_values)?),
+    Some(_) => FitOutcome::Unfinished,
   };
   let tc_schedule = PiecewiseConstantFn::new(
     Array1::from(boundaries[1..boundaries.len() - 1].to_vec()),
@@ -70,16 +69,22 @@ pub(crate) fn optimize_skyline(
   );
   let log_likelihood = expected_log_likelihood(&i_seg, &m_seg, &tc_values);
 
-  match &outcome {
-    FitOutcome::Converged(_) => progress_info!(
+  match solution.unfinished {
+    None => progress_info!(
       log,
       "Skyline optimization converged: log_likelihood={:.4}",
       log_likelihood.value()
     ),
-    FitOutcome::Unfinished => progress_info!(
+    Some(UnfinishedCause::IterationLimit) => progress_info!(
       log,
       "Skyline optimization stopped unfinished at its limit of {} iterations: log_likelihood={:.4}",
       params.max_iter,
+      log_likelihood.value()
+    ),
+    Some(UnfinishedCause::Stalled) => progress_info!(
+      log,
+      "Skyline optimization stopped unfinished: no trial step along the Newton direction met the Armijo \
+       condition; log_likelihood={:.4}",
       log_likelihood.value()
     ),
   }
@@ -200,7 +205,7 @@ pub(crate) fn solve_log_tc(
     return Ok(LogTcSolution {
       z,
       hessian,
-      converged: true,
+      unfinished: None,
     });
   }
   if stiffness <= 0.0 {
@@ -210,47 +215,69 @@ pub(crate) fn solve_log_tc(
     );
   }
 
+  let mut stalled = false;
   for _ in 0..max_iter {
     let gradient = skyline_gradient(&z, i_seg, m_seg, stiffness);
-    if max_abs(&gradient) < tolerance {
+    let step = newton_step(&z, &gradient, i_seg, stiffness)?;
+    if max_abs(&step) < tolerance {
       break;
     }
-    z = newton_step(&z, &gradient, i_seg, m_seg, stiffness)?;
+    let Some(z_new) = descend(&z, &gradient, &step, i_seg, m_seg, stiffness) else {
+      stalled = true;
+      break;
+    };
+    z = z_new;
   }
 
-  let converged = max_abs(&skyline_gradient(&z, i_seg, m_seg, stiffness)) < tolerance;
+  let gradient = skyline_gradient(&z, i_seg, m_seg, stiffness);
+  let unfinished = (max_abs(&newton_step(&z, &gradient, i_seg, stiffness)?) >= tolerance).then_some(if stalled {
+    UnfinishedCause::Stalled
+  } else {
+    UnfinishedCause::IterationLimit
+  });
   let hessian = skyline_hessian(&z, i_seg, stiffness)?;
-  Ok(LogTcSolution { z, hessian, converged })
+  Ok(LogTcSolution { z, hessian, unfinished })
 }
 
 pub(crate) struct LogTcSolution {
-  z: Vec<f64>,
+  pub(crate) z: Vec<f64>,
   hessian: Tridiagonal<f64>,
-  pub(crate) converged: bool,
+  pub(crate) unfinished: Option<UnfinishedCause>,
 }
 
-fn newton_step(
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum UnfinishedCause {
+  IterationLimit,
+  Stalled,
+}
+
+fn newton_step(z: &[f64], gradient: &Array1<f64>, i_seg: &[f64], stiffness: f64) -> Result<Array1<f64>, Report> {
+  let step = skyline_hessian(z, i_seg, stiffness)?
+    .solve_tridiagonal(gradient)
+    .wrap_err("Failed to solve the skyline Hessian system")?;
+  Ok(-step)
+}
+
+fn descend(
   z: &[f64],
   gradient: &Array1<f64>,
+  step: &Array1<f64>,
   i_seg: &[f64],
   m_seg: &[f64],
   stiffness: f64,
-) -> Result<Vec<f64>, Report> {
-  let hessian = skyline_hessian(z, i_seg, stiffness)?;
-  let mut dz = hessian
-    .solve_tridiagonal(gradient)
-    .wrap_err("Failed to solve the skyline Hessian system")?;
-  dz.mapv_inplace(|d| -d);
-
+) -> Option<Vec<f64>> {
+  let moved = |alpha: f64| izip!(z, step).map(|(&zi, &di)| zi + alpha * di).collect_vec();
+  let slope: f64 = izip!(gradient, step).map(|(&gi, &di)| gi * di).sum();
+  if -slope <= skyline_cost_rounding(z, i_seg, m_seg, stiffness) {
+    return Some(moved(1.0));
+  }
   let c0 = skyline_cost(z, i_seg, m_seg, stiffness);
-  let slope: f64 = izip!(gradient, &dz).map(|(&gi, &di)| gi * di).sum();
-  let accepted = successors(Some(1.0_f64), |alpha| Some(alpha * 0.5))
+  successors(Some(1.0_f64), |alpha| Some(alpha * 0.5))
     .take_while(|&alpha| alpha >= 1e-12)
     .find_map(|alpha| {
-      let z_new = izip!(z, &dz).map(|(&zi, &di)| zi + alpha * di).collect_vec();
-      (skyline_cost(&z_new, i_seg, m_seg, stiffness) <= c0 + 1e-4 * alpha * slope).then_some(z_new)
-    });
-  Ok(accepted.unwrap_or_else(|| z.to_vec()))
+      let z_new = moved(alpha);
+      (z_new != z && skyline_cost(&z_new, i_seg, m_seg, stiffness) <= c0 + 1e-4 * alpha * slope).then_some(z_new)
+    })
 }
 
 fn max_abs(values: &Array1<f64>) -> f64 {
@@ -323,4 +350,12 @@ fn skyline_cost(z: &[f64], i_seg: &[f64], m_seg: &[f64], stiffness: f64) -> f64 
   let data: f64 = (0..z.len()).map(|i| i_seg[i] * (-z[i]).exp() + m_seg[i] * z[i]).sum();
   let penalty: f64 = z.windows(2).map(|w| (w[1] - w[0]).powi(2)).sum::<f64>() * 0.5 * stiffness;
   data + penalty
+}
+
+fn skyline_cost_rounding(z: &[f64], i_seg: &[f64], m_seg: &[f64], stiffness: f64) -> f64 {
+  let data: f64 = (0..z.len())
+    .map(|i| (i_seg[i] * (-z[i]).exp()).abs() + (m_seg[i] * z[i]).abs())
+    .sum();
+  let penalty: f64 = z.windows(2).map(|w| (w[1] - w[0]).powi(2)).sum::<f64>() * 0.5 * stiffness;
+  (3 * z.len()).to_f64_exact() * f64::EPSILON * (data + penalty)
 }
