@@ -3,6 +3,7 @@ use crate::commands::shared::dependent_settings::check_applies;
 use crate::commands::shared::mirror_enum::impl_from_mirror;
 use crate::commands::shared::model::{GtrModelNameCli, check_model_applies};
 use crate::commands::shared::site_model::{SiteModelArgs, check_site_model_applies};
+use app_output::output_conditions::ModelOutputs;
 use deser::{Deserialize, Serialize};
 use eyre::Report;
 use schemars::JsonSchema;
@@ -107,6 +108,13 @@ pub enum MethodAncestralCli {
 impl MethodAncestralCli {
   pub fn is_marginal(self) -> bool {
     self == Self::Marginal
+  }
+
+  pub const fn model_outputs(self) -> ModelOutputs {
+    match self {
+      Self::Marginal => ModelOutputs::Fitted,
+      Self::Parsimony => ModelOutputs::Parsimony,
+    }
   }
 }
 

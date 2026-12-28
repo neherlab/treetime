@@ -10,8 +10,7 @@ mod tests {
   use serde_json::json;
   use tempfile::TempDir;
   use treetime::gtr::get_gtr::ClockOutput;
-  use treetime::progress::NoopProgress;
-  use treetime_utils::{assert_error, vec_of_owned};
+  use treetime_utils::vec_of_owned;
 
   #[test]
   fn test_gtr_output_one_partition_writes_one_sequence_entry() -> Result<(), Report> {
@@ -19,7 +18,7 @@ mod tests {
     let resolved = gtr_output(&dir, Requested::Named);
     let results = vec![partition(1, "aln.fasta", Some(jc69_gtr()?), None)];
 
-    write_gtr_output(&resolved, &models(results, None)?, "no model", &NoopProgress)?;
+    write_gtr_output(&resolved, &models(results, None)?)?;
 
     let expected = json!({
       "branch_length_unit": "substitutions-per-site",
@@ -58,7 +57,7 @@ mod tests {
       relaxed: false,
     };
 
-    write_gtr_output(&resolved, &models(results, Some(clock))?, "no model", &NoopProgress)?;
+    write_gtr_output(&resolved, &models(results, Some(clock))?)?;
 
     let document = read_document(&resolved)?;
     let summary = document["models"]
@@ -84,7 +83,7 @@ mod tests {
     let dir = TempDir::new()?;
     let resolved = gtr_output(&dir, Requested::Named);
 
-    write_gtr_output(&resolved, &split_partitions()?, "no model", &NoopProgress)?;
+    write_gtr_output(&resolved, &split_partitions()?)?;
 
     let model = |partition: usize, name: &str, sites: usize, site_ranges: &str| {
       json!({
@@ -118,7 +117,7 @@ mod tests {
     let dir = TempDir::new()?;
     let resolved = gtr_output(&dir, Requested::Named);
 
-    write_gtr_output(&resolved, &amino_acid_partition()?, "no model", &NoopProgress)?;
+    write_gtr_output(&resolved, &amino_acid_partition()?)?;
 
     let document = read_document(&resolved)?;
     assert_eq!(
@@ -139,7 +138,7 @@ mod tests {
       partition(2, "b.fasta", Some(jc69_gtr()?), None),
     ];
 
-    write_gtr_output(&resolved, &models(results, None)?, "no model", &NoopProgress)?;
+    write_gtr_output(&resolved, &models(results, None)?)?;
 
     let partitions = read_document(&resolved)?["models"]
       .as_array()
@@ -152,36 +151,6 @@ mod tests {
   }
 
   #[test]
-  fn test_gtr_output_fitch_only_run_fails_when_the_file_is_named() -> Result<(), Report> {
-    let dir = TempDir::new()?;
-    let resolved = gtr_output(&dir, Requested::Named);
-    let results = vec![partition(1, "a.fasta", None, None)];
-
-    assert_error!(
-      write_gtr_output(
-        &resolved,
-        &models(results, None)?,
-        "no GTR model was fitted",
-        &NoopProgress
-      ),
-      "--output-model was requested, but no GTR model was fitted"
-    );
-    Ok(())
-  }
-
-  #[test]
-  fn test_gtr_output_fitch_only_run_skips_the_file_of_output_all() -> Result<(), Report> {
-    let dir = TempDir::new()?;
-    let resolved = gtr_output(&dir, Requested::All);
-    let results = vec![partition(1, "a.fasta", None, None)];
-
-    write_gtr_output(&resolved, &models(results, None)?, "no model", &NoopProgress)?;
-
-    assert!(!dir.path().join("model.json").exists());
-    Ok(())
-  }
-
-  #[test]
   fn test_gtr_output_mugration_entry_keeps_attribute_and_states() -> Result<(), Report> {
     let dir = TempDir::new()?;
     let resolved = gtr_output(&dir, Requested::Named);
@@ -190,8 +159,6 @@ mod tests {
     write_gtr_output(
       &resolved,
       &trait_model(&gtr, "country", vec_of_owned!["germany", "usa"]),
-      "no model",
-      &NoopProgress,
     )?;
 
     let expected = json!({

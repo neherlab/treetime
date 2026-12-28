@@ -1,4 +1,4 @@
-use app_output::output_plan::{OutputSelection, ResolvedOutputs, output_unavailable};
+use app_output::output_plan::{OutputSelection, ResolvedOutputs};
 #[cfg(feature = "clap")]
 use clap::ValueHint;
 use deser::{Deserialize, Serialize};
@@ -13,7 +13,6 @@ use treetime::gtr::get_gtr::{
 use treetime::gtr::gtr::GTR;
 use treetime::partition::result::{AlignmentResult, PartitionResult};
 use treetime::partition::share::ShareGroup;
-use treetime::progress::LogSink;
 use treetime_schema::{schema_defaults, skip_serializing_optionals};
 use treetime_utils::io::json::{JsonPretty, json_write_file};
 use treetime_utils::{make_internal_error, make_internal_report};
@@ -32,17 +31,15 @@ pub struct GtrOutputArgs {
   pub output_model: Option<PathBuf>,
 }
 
-pub(crate) fn write_gtr_output(
-  resolved: &ResolvedOutputs,
-  document: &ModelOutput,
-  missing_reason: &str,
-  log: &dyn LogSink,
-) -> Result<(), Report> {
+pub(crate) fn write_gtr_output(resolved: &ResolvedOutputs, document: &ModelOutput) -> Result<(), Report> {
   let Some(file) = resolved.non_tree_outputs.get(&OutputSelection::Model) else {
     return Ok(());
   };
   if document.models.is_empty() {
-    return output_unavailable(OutputSelection::Model, file, missing_reason, log);
+    return make_internal_error!(
+      "The output plan holds the model file '{}', but the run fitted no model",
+      file.path.display()
+    );
   }
   json_write_file(&file.path, document, JsonPretty(true))
 }

@@ -37,7 +37,7 @@ pub fn plan(request: &OutputPlanRequest) -> Result<ResolvedOutputs, Report> {
   }
 
   for (&sel, path) in &request.non_tree_overrides {
-    ensure_available(settings, sel, Requested::Named)?;
+    ensure_available(settings, sel)?;
     non_tree_outputs.insert(
       sel,
       PlannedFile::new(path.clone(), Requested::Named, settings.condition(sel)),
@@ -51,9 +51,14 @@ pub fn plan(request: &OutputPlanRequest) -> Result<ResolvedOutputs, Report> {
       command.all_selectable(settings)
     } else {
       for &selection in &request.selection {
-        ensure_available(settings, selection, Requested::All)?;
+        ensure_not_ruled_out(settings, selection)?;
       }
-      request.selection.iter().copied().collect()
+      request
+        .selection
+        .iter()
+        .copied()
+        .filter(|&selection| settings.unavailable(selection).is_none())
+        .collect()
     };
     effective.extend(command.added_outputs(settings).map(|(selection, _)| selection));
 
@@ -532,15 +537,22 @@ impl PlannedFile {
   }
 }
 
-fn ensure_available(
-  settings: OutputSettings,
-  selection: OutputSelection,
-  requested: Requested,
-) -> Result<(), UnavailableOutput> {
+fn ensure_available(settings: OutputSettings, selection: OutputSelection) -> Result<(), UnavailableOutput> {
   match settings.unavailable(selection) {
     Some(cause) => Err(UnavailableOutput {
       selection,
-      requested,
+      requested: Requested::Named,
+      cause,
+    }),
+    None => Ok(()),
+  }
+}
+
+fn ensure_not_ruled_out(settings: OutputSettings, selection: OutputSelection) -> Result<(), UnavailableOutput> {
+  match settings.ruled_out(selection) {
+    Some(cause) => Err(UnavailableOutput {
+      selection,
+      requested: Requested::All,
       cause,
     }),
     None => Ok(()),

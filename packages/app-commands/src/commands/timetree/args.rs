@@ -46,7 +46,7 @@ use crate::commands::timetree::settings::{
 };
 use app_output::ambiguity_outputs::AmbiguityOutputs;
 use app_output::command_outputs::CommandKind;
-use app_output::output_conditions::{NotReconstructed, OutputSettings, SequenceOutputs};
+use app_output::output_conditions::{ModelOutputs, OutputSettings, SequenceOutputs, UnavailableCause};
 use app_output::output_plan::OutputSelection;
 #[cfg(feature = "clap")]
 use clap::ValueHint;
@@ -473,8 +473,8 @@ pub(crate) fn timetree_output_settings(
   built_tree: bool,
 ) -> OutputSettings {
   let sequences = match (branch_length_mode, has_alignment) {
-    (BranchLengthModeCli::Input, _) => SequenceOutputs::NotReconstructed(NotReconstructed::InputBranchLengths),
-    (_, false) => SequenceOutputs::NotReconstructed(NotReconstructed::NoAlignment),
+    (BranchLengthModeCli::Input, _) => SequenceOutputs::NotReconstructed(UnavailableCause::InputBranchLengths),
+    (_, false) => SequenceOutputs::NotReconstructed(UnavailableCause::NoAlignment),
     (BranchLengthModeCli::Marginal, true) => SequenceOutputs::Reconstructed,
     (BranchLengthModeCli::Auto, true) => SequenceOutputs::WhenBranchLengthsReestimated,
   };
@@ -483,6 +483,11 @@ pub(crate) fn timetree_output_settings(
     trait_probabilities: false,
     sequences,
     built_tree,
+    model: if has_alignment {
+      ModelOutputs::Fitted
+    } else {
+      ModelOutputs::NoAlignment
+    },
   }
 }
 

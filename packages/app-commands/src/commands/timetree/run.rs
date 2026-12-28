@@ -264,8 +264,6 @@ fn write_model_outputs(
       Some(clock),
       share_groups,
     )?,
-    "the run has no alignment (provide --alignment)",
-    log,
   )
 }
 

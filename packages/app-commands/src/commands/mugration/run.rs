@@ -111,8 +111,6 @@ pub fn run_mugration(
       &mugration_args.attribute,
       output.states.iter().map(ToOwned::to_owned).collect(),
     ),
-    "no trait model was fitted",
-    log,
   )?;
 
   let demes = lat_longs

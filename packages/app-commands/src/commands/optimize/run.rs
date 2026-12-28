@@ -128,7 +128,7 @@ pub fn run_optimize(
 
   stages.report("Writing output", 0.9, "");
 
-  write_gtr_output(&resolved, &models, "no GTR model was fitted", log)?;
+  write_gtr_output(&resolved, &models)?;
   if let Some(path) = resolved.path(OutputSelection::Tracelog) {
     write_optimize_trace_file(path, &trace)?;
     progress_info!(

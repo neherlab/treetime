@@ -249,7 +249,8 @@ impl TryFrom<TreetimeAncestralArgsRaw> for TreetimeAncestralArgs {
         reconstructed_fasta_output,
         output_translations,
       )
-      .with_inferred_tree(built_tree, output_inferred_tree_nwk),
+      .with_inferred_tree(built_tree, output_inferred_tree_nwk)
+      .with_model(method_anc.model_outputs()),
       sequences: ancestral_sequence_inputs(
         alignment,
         partitions,

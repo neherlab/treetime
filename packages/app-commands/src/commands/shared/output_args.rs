@@ -9,7 +9,7 @@ use crate::commands::shared::argument_error::argument_error;
 use crate::commands::timetree::args::{TreetimeTimetreeArgsRaw, timetree_output_settings};
 use app_output::branch_length_digits::BranchLengthDigits;
 use app_output::command_outputs::CommandKind;
-use app_output::output_conditions::{OutputSettings, UnavailableOutput};
+use app_output::output_conditions::{ModelOutputs, OutputSettings, UnavailableOutput};
 use app_output::output_format::UnsupportedExtension;
 use app_output::output_plan::{
   self, AddedOutputWithoutFolder, MissingOutputs, OutputPlanRequest, OutputSelection, ResolvedOutputs,
@@ -91,10 +91,20 @@ impl RawOutputSettings for TreetimeTimetreeArgsRaw {
   fn output_settings(&self) -> OutputSettings {
     timetree_output_settings(
       self.branch_length_mode,
-      !self.alignment.alignment.is_empty(),
+      !self.alignment.alignment.is_empty() || !self.segments.segment_alignments.is_empty(),
       self.coalescent.is_some(),
       self.build.build_tree,
     )
+  }
+}
+
+impl RawOutputSettings for TreetimeAncestralArgsRaw {
+  fn output_settings(&self) -> OutputSettings {
+    OutputSettings {
+      built_tree: self.build.build_tree,
+      model: self.method_anc.method_anc.model_outputs(),
+      ..OutputSettings::default()
+    }
   }
 }
 
@@ -133,11 +143,7 @@ macro_rules! build_tree_output_settings {
 
 default_output_settings!(TreetimeClockArgsRaw, TreetimePruneArgsRaw, TreetimeBuildArgsRaw);
 
-build_tree_output_settings!(
-  TreetimeAncestralArgsRaw,
-  TreetimeHomoplasyArgsRaw,
-  TreetimeOptimizeArgsRaw
-);
+build_tree_output_settings!(TreetimeHomoplasyArgsRaw, TreetimeOptimizeArgsRaw);
 
 command_outputs!(
   AncestralOutputSelection,
@@ -377,6 +383,11 @@ impl OutputRequest {
   pub(crate) fn with_inferred_tree(mut self, built_tree: bool, path: Option<PathBuf>) -> Self {
     self.settings.built_tree = built_tree;
     self.file_paths.push((OutputSelection::InferredTreeNwk, path));
+    self
+  }
+
+  pub(crate) fn with_model(mut self, model: ModelOutputs) -> Self {
+    self.settings.model = model;
     self
   }
 

@@ -6,7 +6,9 @@ use crate::commands::homoplasy::args::TreetimeHomoplasyArgsRaw;
 use crate::commands::mugration::args::TreetimeMugrationArgsRaw;
 use crate::commands::optimize::args::TreetimeOptimizeArgsRaw;
 use crate::commands::prune::args::TreetimePruneArgsRaw;
+use crate::commands::shared::output_args::RawOutputSettings;
 use crate::commands::timetree::args::TreetimeTimetreeArgsRaw;
+use app_output::output_conditions::OutputSettings;
 use app_output::output_plan::ResolvedOutputs;
 use deser::{Deserialize, Serialize};
 use eyre::Report;
@@ -55,6 +57,10 @@ impl CommandConfig {
 
   pub fn resolve_outputs(&self) -> Result<ResolvedOutputs, Report> {
     self.args()?.resolve_outputs()
+  }
+
+  pub fn output_settings(&self) -> OutputSettings {
+    each_config!(self, |config| config.output_settings())
   }
 
   pub fn output_all(&self) -> Option<&Path> {

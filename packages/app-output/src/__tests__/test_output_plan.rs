@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
   use crate::command_outputs::CommandKind;
-  use crate::output_conditions::{NotReconstructed, OutputCondition, OutputSettings, SequenceOutputs};
+  use crate::output_conditions::{OutputCondition, OutputSettings, SequenceOutputs, UnavailableCause};
   use crate::output_plan::{OutputSelection, PlannedFile, Requested, TreeWriteKind, output_unavailable, plan};
   use eyre::Report;
   use itertools::Itertools;
@@ -75,15 +75,15 @@ mod tests {
   #[test]
   fn test_output_plan_unavailable_named_output_fails_with_flag_and_reason() {
     let file = PlannedFile {
-      path: PathBuf::from("my.model.json"),
+      path: PathBuf::from("my.coalescent.tsv"),
       requested: Requested::Named,
       condition: None,
     };
     let (log, messages) = helpers::recording_log();
 
     assert_error!(
-      output_unavailable(OutputSelection::Model, &file, "no GTR model was fitted", &log),
-      "--output-model was requested, but no GTR model was fitted"
+      output_unavailable(OutputSelection::Coalescent, &file, "no coalescent prior was set", &log),
+      "--output-coalescent was requested, but no coalescent prior was set"
     );
     drop(log);
     assert_eq!(Vec::<(LogLevel, String)>::new(), messages.iter().collect_vec());
@@ -92,18 +92,18 @@ mod tests {
   #[test]
   fn test_output_plan_unavailable_output_from_output_all_is_skipped_with_debug_message() -> Result<(), Report> {
     let file = PlannedFile {
-      path: PathBuf::from("out/ancestral.model.json"),
+      path: PathBuf::from("out/timetree.coalescent.tsv"),
       requested: Requested::All,
       condition: None,
     };
     let (log, messages) = helpers::recording_log();
 
-    output_unavailable(OutputSelection::Model, &file, "no GTR model was fitted", &log)?;
+    output_unavailable(OutputSelection::Coalescent, &file, "no coalescent prior was set", &log)?;
 
     drop(log);
     let expected = vec![(
       LogLevel::Debug,
-      o!("Not writing 'out/ancestral.model.json': no GTR model was fitted"),
+      o!("Not writing 'out/timetree.coalescent.tsv': no coalescent prior was set"),
     )];
     assert_eq!(expected, messages.iter().collect_vec());
     Ok(())
@@ -588,12 +588,12 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::input_default(  NotReconstructed::InputBranchLengths, vec![])]
-  #[case::input_all(      NotReconstructed::InputBranchLengths, vec![OutputSelection::All])]
-  #[case::no_alignment(   NotReconstructed::NoAlignment,        vec![])]
+  #[case::input_default(  UnavailableCause::InputBranchLengths, vec![])]
+  #[case::input_all(      UnavailableCause::InputBranchLengths, vec![OutputSelection::All])]
+  #[case::no_alignment(   UnavailableCause::NoAlignment,        vec![])]
   #[trace]
   fn test_output_plan_sequences_leave_the_set_without_reconstruction(
-    #[case] cause: NotReconstructed,
+    #[case] cause: UnavailableCause,
     #[case] selection: Vec<OutputSelection>,
   ) -> Result<(), Report> {
     let settings = OutputSettings { sequences: SequenceOutputs::NotReconstructed(cause), ..OutputSettings::default() };
@@ -605,20 +605,20 @@ mod tests {
   #[rustfmt::skip]
   #[rstest]
   #[case::per_file_flag(
-    NotReconstructed::InputBranchLengths, vec![], true,
+    UnavailableCause::InputBranchLengths, vec![], true,
     "--output-sequences was requested, but --branch-length-mode input keeps the input branch lengths and reconstructs no sequences",
   )]
   #[case::selection(
-    NotReconstructed::InputBranchLengths, vec![OutputSelection::Sequences], false,
+    UnavailableCause::InputBranchLengths, vec![OutputSelection::Sequences], false,
     "--output-selection lists sequences, but --branch-length-mode input keeps the input branch lengths and reconstructs no sequences",
   )]
   #[case::no_alignment(
-    NotReconstructed::NoAlignment, vec![], true,
+    UnavailableCause::NoAlignment, vec![], true,
     "--output-sequences was requested, but a run without --alignment reconstructs no sequences",
   )]
   #[trace]
   fn test_output_plan_request_for_sequences_without_reconstruction_fails(
-    #[case] cause: NotReconstructed,
+    #[case] cause: UnavailableCause,
     #[case] selection: Vec<OutputSelection>,
     #[case] per_file_flag: bool,
     #[case] message: &str,

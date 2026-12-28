@@ -117,8 +117,6 @@ pub(crate) fn run_segment_timetree_command(
       }),
       &share_groups,
     )?,
-    "no GTR model was fitted",
-    log,
   )?;
   for selection in UNAVAILABLE {
     if let Some(file) = resolved.non_tree_outputs.get(&selection) {

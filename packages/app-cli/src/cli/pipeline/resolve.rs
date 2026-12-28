@@ -272,11 +272,18 @@ fn resolve_selection_path(step: &str, producer: &ResolvedStep, selection: &str) 
   }
 
   match by_selection.get(&parsed).map(Vec::as_slice) {
-    None | Some([]) => make_error!(
-      "step `{step}` references `{selection}` from step `{}`, which does not produce it; it produces: {}",
-      producer.name,
-      valid_values(&produced_tags)
-    ),
+    None | Some([]) => match producer.command.output_settings().unavailable(parsed) {
+      Some(cause) => make_error!(
+        "step `{step}` references `{selection}` from step `{}`, which cannot write it: {}",
+        producer.name,
+        cause.reason(parsed)
+      ),
+      None => make_error!(
+        "step `{step}` references `{selection}` from step `{}`, which does not produce it; it produces: {}",
+        producer.name,
+        valid_values(&produced_tags)
+      ),
+    },
     Some([path]) if parsed == OutputSelection::Translations && PathPlaceholder::Cds.is_in_file_name(path) => {
       make_error!(
         "step `{step}` references `{selection}` from step `{}`, which resolves to a per-CDS template (`{}`); \
@@ -371,6 +378,7 @@ mod tests {
   use rstest::rstest;
   use serde_json::json;
   use treetime_utils::assert_error;
+  use treetime_utils::error::report_to_string;
 
   fn resolve(config: Value) -> Result<ResolvedPipeline, Report> {
     let source = ConfigSource::new("pipeline.json", config.to_string());
@@ -509,6 +517,40 @@ mod tests {
     );
   }
 
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::marginal(
+    json!({ "ancestral": { "alignment": ["a.fasta"], "tree": "in.nwk", "method_anc": "marginal" } }),
+    None,
+  )]
+  #[case::parsimony(
+    json!({ "ancestral": { "alignment": ["a.fasta"], "tree": "in.nwk", "method_anc": "parsimony" } }),
+    Some("step `b` references `model` from step `a`, which cannot write it: --method-anc parsimony fits no substitution model"),
+  )]
+  #[case::timetree_without_alignment(
+    json!({ "timetree": { "tree": "in.nwk", "metadata": "m.tsv", "sequence_length": 1000 } }),
+    Some("step `b` references `model` from step `a`, which cannot write it: a run without --alignment fits no substitution model"),
+  )]
+  #[trace]
+  fn test_resolve_chain_reference_to_the_model_of_a_run_that_fits_none_rejected(
+    #[case] producer: Value,
+    #[case] expected: Option<&str>,
+  ) {
+    let mut producer = producer;
+    producer["name"] = json!("a");
+    let config = json!({
+      "output_all": "tmp/run",
+      "steps": [
+        producer,
+        { "name": "b", "ancestral": { "alignment": ["a.fasta"], "tree": "in.nwk", "model_file": "{{ steps.a.outputs.model }}" } }
+      ]
+    });
+    assert_eq!(
+      expected.map(ToOwned::to_owned),
+      resolve(config).err().map(|report| report_to_string(&report))
+    );
+  }
+
   #[test]
   fn test_resolve_chain_forward_reference_rejected() {
     let config = json!({
@@ -553,7 +595,7 @@ mod tests {
     let result = resolve(config);
     assert_error!(
       result,
-      "step `anc` references `traits` from step `tt`, which does not produce it; it produces: `auspice`, `clock-model`, `dates`, `divergence-nexus`, `divergence-nwk`, `model`, `nexus`, `node-data`, `nwk`"
+      "step `anc` references `traits` from step `tt`, which does not produce it; it produces: `auspice`, `clock-model`, `dates`, `divergence-nexus`, `divergence-nwk`, `nexus`, `node-data`, `nwk`"
     );
   }
 

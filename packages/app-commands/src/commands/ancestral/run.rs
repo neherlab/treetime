@@ -187,7 +187,7 @@ pub fn run_ancestral_reconstruction(
 
   stages.report("Writing output", 0.9, "");
 
-  write_gtr_output(&resolved, &models, "no GTR model was fitted (use --model=infer)", log)?;
+  write_gtr_output(&resolved, &models)?;
 
   let trees = AncestralTrees {
     graph: &graph,
