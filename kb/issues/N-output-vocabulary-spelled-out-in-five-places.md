@@ -1,4 +1,4 @@
-# The output vocabulary is spelled out in six places
+# The output vocabulary is spelled out in five places
 
 Every output is listed separately in these places, and adding one output means editing every list that applies to it:
 
@@ -6,9 +6,8 @@ Every output is listed separately in these places, and adding one output means e
 - `fn CommandKind::outputs()`, the per-command table of outputs and default rules ([packages/app-output/src/command_outputs.rs](../../packages/app-output/src/command_outputs.rs))
 - The per-command selection enums that `command_outputs!` makes ([packages/app-commands/src/commands/shared/output_args.rs](../../packages/app-commands/src/commands/shared/output_args.rs))
 - The per-file flag fields: `struct OutputCoreArgs` for the tree outputs in the same file, the other outputs in the `args.rs` of each command, and the conversions of these fields to selections (`struct TreeOutputPaths`)
-- `fn result_outputs()`, the outputs that the app reads ([packages/app-backend/src/results/outputs.rs](../../packages/app-backend/src/results/outputs.rs))
-- The `impl_run_config!` lists, the outputs that an app run always writes ([packages/app-backend/src/command.rs](../../packages/app-backend/src/command.rs))
+- `fn output_table()`, the outputs of each web command that the result views read, required or optional ([packages/app-wasm/src/output_table.rs](../../packages/app-wasm/src/output_table.rs))
 
-No test checks the lists against each other, and each list is written by hand.
+No test checks the lists against each other, and each list is written by hand, except that `packages/app-wasm/src/__tests__/test_output_table.rs` checks that `output_table()` names only outputs that the command writes.
 
 Remaining work: one table with one row per output (name, file extension, CLI flag, description, commands, default status) that every list derives from, so that the per-command enums and per-file flags are generated instead of checked.

@@ -15,7 +15,7 @@ Some unit tests read trees, alignments, or metadata from the repository `data/` 
 
 ## Tests of the application crates
 
-Tests of `app-commands`, `app-backend`, `app-server`, `app-napi`, and `app-cli` also name `data/` paths. Some of them read the files, for example `packages/app-commands/src/commands/optimize/__tests__/test_augur_node_data.rs`, `packages/app-commands/src/commands/prune/__tests__/test_mutation_outputs.rs`, and `packages/app-commands/src/commands/timetree/__tests__/test_pipeline.rs`; others only use the path as a string, as does `packages/app-datasets/src/__tests__/test_examples.rs`. Each one needs a classification: a unit test to convert, or an integration test whose contract requires the example datasets.
+Tests of `app-commands`, `app-wasm`, and `app-cli` also name `data/` paths. Some of them read the files, for example `packages/app-commands/src/commands/optimize/__tests__/test_augur_node_data.rs`, `packages/app-commands/src/commands/prune/__tests__/test_mutation_outputs.rs`, and `packages/app-commands/src/commands/timetree/__tests__/test_pipeline.rs`; others only use the path as a string. Each one needs a classification: a unit test to convert, or an integration test whose contract requires the example datasets.
 
 ## Fix direction
 
@@ -37,7 +37,7 @@ Tests of `app-commands`, `app-backend`, `app-server`, `app-napi`, and `app-cli` 
 3. `packages/treetime/src/clock/__tests__/test_clock_dengue100.rs`: replace `const DATA_DIR` and the file readers with the embedded dengue/100 fixture; keep the three tests and their asserted properties unchanged.
 4. `packages/treetime/src/gtr/infer_gtr/__tests__/test_contract_dense_sparse_real.rs` and `test_fitch_deterministic.rs`: change the `#[case]` parameters from path pairs to `TestDataset` variants; keep the case names.
 5. `fn test_nwk_parse_all_datasets()` in `packages/treetime/src/io/__tests__/test_nwk.rs`: move the "every committed tree parses" check out of the unit tests, into an integration test under `packages/treetime/tests/` or into the fixture check of `just fixtures-check`, because a fixed `include_str!` list misses a newly added dataset.
-6. Application crates: list every `data/` reference in the tests of `app-commands`, `app-backend`, `app-server`, `app-napi`, and `app-cli` (`rg 'data/' packages/app-*/src -g '**/__tests__/**'`), classify each as unit (convert to embedded fixtures, preferably shared through `TestDataset` or a test-support module of the crate) or integration (keep, move under `tests/` when it is in a unit module), and convert the unit tests.
+6. Application crates: list every `data/` reference in the tests of `app-commands`, `app-wasm`, and `app-cli` (`rg 'data/' packages/app-*/src -g '**/__tests__/**'`), classify each as unit (convert to embedded fixtures, preferably shared through `TestDataset` or a test-support module of the crate) or integration (keep, move under `tests/` when it is in a unit module), and convert the unit tests.
 
 No new tests: the change keeps the existing assertions; the oracles stay as they are.
 

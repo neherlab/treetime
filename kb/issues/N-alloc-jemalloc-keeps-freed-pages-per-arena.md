@@ -4,8 +4,8 @@ The Linux builds of the CLI and the API server allocate through jemalloc with it
 
 ## Allocator setup
 
-- `static GLOBAL` in [packages/app-cli/src/bin/treetime.rs#L1-L8](../../packages/app-cli/src/bin/treetime.rs#L1-L8) and in [packages/app-server/src/bin/treetime-server.rs#L1-L8](../../packages/app-server/src/bin/treetime-server.rs#L1-L8): `tikv_jemallocator::Jemalloc` as the global allocator on x86_64 and aarch64 Linux (gnu and musl). jemalloc is built without a symbol prefix and also replaces `malloc` and `free` of the C library, so the C code of these binaries allocates through it too (`docs/en/development/performance.md`, section "Allocator"). Other targets and the N-API module (`packages/app-napi`) use the system allocator
-- No `malloc_conf` is set: the binaries define no `malloc_conf` symbol, and no build sets `JEMALLOC_SYS_WITH_MALLOC_CONF`. Only `MALLOC_CONF` at run time changes the configuration
+- `static GLOBAL` in [packages/app-cli/src/bin/treetime.rs#L1-L8](../../packages/app-cli/src/bin/treetime.rs#L1-L8): `tikv_jemallocator::Jemalloc` as the global allocator on x86_64 and aarch64 Linux (gnu and musl). jemalloc is built without a symbol prefix and also replaces `malloc` and `free` of the C library, so the C code of the binary allocates through it too (`docs/en/development/performance.md`, section "Allocator"). Other targets, the WebAssembly module included, use the system allocator
+- No `malloc_conf` is set: the binary defines no `malloc_conf` symbol, and no build sets `JEMALLOC_SYS_WITH_MALLOC_CONF`. Only `MALLOC_CONF` at run time changes the configuration
 - jemalloc 5.3 defaults (`tikv-jemalloc-sys` 0.6.1): `dirty_decay_ms` 10000 (freed pages stay resident for about 10 s), `muzzy_decay_ms` 0, and 4 automatic arenas per CPU (`narenas_ratio` 4). jemalloc assigns each thread to one arena, and an arena reuses only its own freed pages
 
 ## Measurement
@@ -56,7 +56,7 @@ Set the decay or arena configuration of jemalloc in the binaries, for example a 
 ## Proposed implementation plan
 
 1. Measure before choosing (the Investigation block above): build the `dist` CLI with `./dev/docker/run just`, then on the host run each candidate `MALLOC_CONF` (default, `dirty_decay_ms:1000`, `dirty_decay_ms:0,muzzy_decay_ms:0`, `narenas:<threads>`, `lg_extent_max_active_fit:8`) through `dev/profile` on the caterpillar `mugration` case, `timetree dengue/2000`, `ancestral mpox/clade-ii/2000`, `ancestral --representation=dense rsv/a/2000`, and `optimize --representation=dense rsv/a/500`, at 1 and 20 threads. Record wall time, user time, peak RSS, and page faults. Keep only a setting that slows no run
-2. Embed the chosen setting at build time in both binaries: `packages/app-cli/src/bin/treetime.rs` and `packages/app-server/src/bin/treetime-server.rs`, through one shared mechanism (the `JEMALLOC_SYS_WITH_MALLOC_CONF` build environment in the justfile and `dev/lib/dist-flags.sh`, or one exported `malloc_conf` symbol in a shared crate), so the two binaries cannot diverge. `MALLOC_CONF` at run time still overrides it
+2. Embed the chosen setting at build time in the CLI (`packages/app-cli/src/bin/treetime.rs`), through the `JEMALLOC_SYS_WITH_MALLOC_CONF` build environment in the justfile and `dev/lib/dist-flags.sh` or an exported `malloc_conf` symbol, so the native and the cross builds cannot diverge. `MALLOC_CONF` at run time still overrides it
 3. Document the embedded setting and the measurements in `docs/en/development/performance.md`, section "Allocator"
 4. Tests: no unit test can observe RSS. Validate with the measurements of step 1 repeated on the final binary, and with a check in `dev/cross/check` (or a startup assertion through `tikv-jemalloc-ctl` `opt.dirty_decay_ms`) that the built binary reports the embedded value
 5. Delete this issue when the setting is in and the measurements are recorded in the commit message

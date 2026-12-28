@@ -8,7 +8,7 @@ The cost is large: the `Check (clippy)` job took 242 s with its store and 1176 s
 
 ## Causes
 
-- **The stores of one push exceed the budget.** `clippy` 1.26 GB, `tests` 4.31 GB, `generated files` 3.71 GB, `web2` 0.89 GB, and eight release targets of about 0.57 GB each (4.5 GB) add up to about 14.7 GB
+- **The stores of one push exceed the budget.** `clippy` 1.26 GB, `tests` 4.31 GB, `generated files` 3.71 GB, `web` 0.89 GB, and eight release targets of about 0.57 GB each (4.5 GB) add up to about 14.7 GB
 - **Workspace crates fill most of the large stores.** A source change gives every dependent workspace crate a new cache key, while a third-party crate keeps its key until `Cargo.lock` or the toolchain changes. `actions/cache` saves a store only when its key is new, so the saved store is the state of the first run after a lockfile change, and its workspace entries go stale with the next source changes
 - **The release stores are saved twice.** The scheduled nightly runs on the default branch `master`, which cannot restore caches of `rust`, so it saves its own copy of each release store under the same key. Pushes to `rust` read the `master` copies, and save copies of their own whenever the `master` ones are missing
 

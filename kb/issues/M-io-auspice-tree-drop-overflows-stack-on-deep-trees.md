@@ -4,12 +4,12 @@
 
 Two paths drop such a tree:
 
-- **App results**: the back end reads the Auspice output of a run (`fn read_auspice()` and `fn RunOutputs::read_file()` in [packages/app-backend/src/results/outputs.rs](../../packages/app-backend/src/results/outputs.rs))
+- **Web app results**: the query worker reads the Auspice output of a run (`fn read_auspice()` and `fn RunOutputs::read_file()` in [packages/app-wasm/src/results/outputs.rs](../../packages/app-wasm/src/results/outputs.rs))
 - **Commands**: every command that writes Auspice JSON builds the whole `AuspiceTree` and drops it after the write ([packages/app-output/src/tree_output.rs#L177-L181](../../packages/app-output/src/tree_output.rs#L177-L181))
 
 ## Evidence
 
-Caterpillar trees (each internal node has one leaf and one internal child), read with `json_read_file()` into `AuspiceTree` on a thread with a 2 MiB stack, the stack size of a `spawn_blocking` thread of the app server:
+Caterpillar trees (each internal node has one leaf and one internal child), read with `json_read_file()` into `AuspiceTree` on a thread with a 2 MiB stack, the default stack size of a Rust thread:
 
 | Tree depth | Dev profile                    | Release profile                                 |
 | ---------- | ------------------------------ | ----------------------------------------------- |
@@ -23,7 +23,7 @@ The depths up to 30,000 were measured with a serde_json reader, which does not c
 
 ## Other recursive operations
 
-- `ResultTree::from_auspice()` and `result_colorings()` in the app back end walk the tree with the iterative `fn preorder()`, which keeps its stack on the heap [packages/app-backend/src/results/tree.rs#L103-L112](../../packages/app-backend/src/results/tree.rs#L103-L112), so they do not limit the depth
+- `ResultTree::from_auspice()` and `result_colorings()` in the WebAssembly module walk the tree with the iterative `fn preorder()`, which keeps its stack on the heap [packages/app-wasm/src/results/tree.rs](../../packages/app-wasm/src/results/tree.rs), so they do not limit the depth
 
 > [!IMPORTANT]
 > **Investigation required.** The derived `Clone` of `AuspiceTreeNode` is recursive like the drop and is not measured. The overflow after a write is known from the source only: measure it with a command that writes Auspice JSON for a caterpillar tree, on the stack of the thread that runs the command. The depth of the deepest trees that users load (for example ladder-like trees of large outbreaks) is not known.

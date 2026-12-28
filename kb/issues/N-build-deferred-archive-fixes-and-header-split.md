@@ -22,7 +22,7 @@ Line numbers in this section refer to `build_phylo` at `db2b92a`. All six archiv
 
 The x86_64 Linux archives `cmaple-static-2.0.0`, `iqtree-static-3.1.4`, and `fasttree-static-2.2.0`, each called with 8 sequences, 1 thread, and a log callback that writes `std::cerr << line << std::endl`, wait in `futex_wait` until `timeout 30` ends them with status 124; with `fprintf(stderr, ...)` in the callback they return status 0. The other three archives were not probed.
 
-TreeTime does not meet the deadlock, because its callbacks (`fn log_line()`, `fn report_progress()`, `fn is_cancelled()` in `packages/treetime-phylo-sys/src/call.rs`) are Rust and write to no C++ stream. A C or C++ consumer of the archives meets it. Fix: run the callbacks without `Call::mutex_` held and serialize them in another way, or send a line that a callback writes during a callback to the original stream buffer (a reentry guard per thread). If the shim keeps the lock, state in `include/tt_build.h` that a callback must not write to the C++ standard streams.
+TreeTime does not meet the deadlock, because its callbacks (`fn log_line()` and `fn report_progress()` in `packages/treetime-phylo-sys/src/call.rs`; it passes no cancel callback) are Rust and write to no C++ stream. A C or C++ consumer of the archives meets it. Fix: run the callbacks without `Call::mutex_` held and serialize them in another way, or send a line that a callback writes during a callback to the original stream buffer (a reentry guard per thread). If the shim keeps the lock, state in `include/tt_build.h` that a callback must not write to the C++ standard streams.
 
 ## Header split
 

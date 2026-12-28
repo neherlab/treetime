@@ -1,6 +1,6 @@
 # The dependency policy target list omits the deployed WebAssembly target
 
-`.config/deny.toml` restricts the graph to the eight CLI targets and describes WebAssembly as outside the shipped graph. `.github/workflows/web.yml` ships `app-web2` with modules built for `wasm32-unknown-emscripten`. The policy does not explicitly cover dependencies selected only for that target.
+`.config/deny.toml` restricts the graph to the eight CLI targets and describes WebAssembly as outside the shipped graph. `.github/workflows/web.yml` ships `app-web` with modules built for `wasm32-unknown-emscripten`. The policy does not explicitly cover dependencies selected only for that target.
 
 ## Resolution and verification
 

@@ -1,6 +1,6 @@
 # The nightly scheduler offers a desktop-only run that selects the CLI
 
-At `ae8f2977b`, `.github/workflows/schedule-nightly.yml` on `master` offers `only: desktop`. The called `.github/workflows/nightly.yml` on `rust` ignores `only` and runs the CLI workflow if the revision qualifies. No job packages the desktop app.
+At `ae8f2977b`, `.github/workflows/schedule-nightly.yml` on `master` offers `only: desktop`. The called `.github/workflows/nightly.yml` on `rust` ignores `only` and runs the CLI workflow if the revision qualifies. TreeTime v1 has no desktop app.
 
 ## Resolution and verification
 

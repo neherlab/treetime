@@ -1,16 +1,19 @@
 # One draft source describes the annotations of every alignment item
 
-The draft of the settings form keeps one source entry per input slot (`UiDraft.sources`). The annotation slot has one entry, `sources.annotation`, while each alignment item can have its own annotation file. Every annotation drop overwrites this entry (`packages/app-ui/src/analysis/useAnnotationDrop.ts`), and `draftUploadPaths()` in `packages/app-ui/src/analysis/fileSelection.ts` counts the annotations of all items, and the annotations that the partition modes keep, as uploads of the pending run when this one entry says `origin: "upload"`.
+The draft of the new-analysis page keeps one source entry per input slot (`Draft.sources`). The annotation slot has one entry, `sources.annotation`, while each alignment item can have its own annotation file. Every annotation that the user attaches to an item replaces this entry with a source that holds only the new file (`fn useAnnotationUpload()` in `packages/app-web/src/analysis/useAnnotationDrop.ts`, through `setSource()` of `packages/app-web/src/store/draft.ts`).
+
+## Evidence
+
+- `fn keptFiles()` in `packages/app-web/src/store/draftSchema.ts` keeps the input Blobs that a source names and the annotations of the parked codings. After `setSource()` replaces `sources.annotation`, the attached annotation of an earlier item is named by no source, so the draft drops its Blob while the config of that item still names the file
+- `fn restoredDraft()` in the same file decides from the origin of each source which files a restored draft drops. With one entry for all annotations, the origin of the last annotation decides for every item: a draft with an example annotation on item 1 and an attached annotation on item 2 lists only the last label as dropped and resets the annotation setting of every item
 
 ## Impact
 
-The release of unused uploads reads the origin of the last annotation that the user added, not the origin of each file. In a draft whose annotations come from different origins, for example a rerun whose item 1 keeps the annotation of the earlier run and an item 2 annotation that the user uploads:
+A draft with two alignment items that each have an attached annotation file can lose the file of the first item: a run started from it lacks an input that its config names, and the run check reports the file as missing. The label of each annotation does not stay with its item.
 
-- Removing the annotation of item 1 asks the server to release a file that is not an upload of the pending run; the server refuses, and the form shows the toast "An earlier upload cannot be removed"
-- After a later annotation from a config file (`origin: "config"`), an uploaded annotation that no item uses any more stays in the run folder until the run starts or is discarded
-
-A draft with one origin for all annotations, the usual case in the web app, is not affected.
+> [!IMPORTANT]
+> **Investigation required.** The loss of the first Blob follows from the code above and is not reproduced. Attach an annotation to item 1, then another to item 2, and check the input files of the draft and the result of Start.
 
 ## Required change
 
-Record the origin per annotation file instead of per slot, for example a source entry per alignment item or a set of uploaded paths of the pending run, and let `draftUploadPaths()` count an annotation as an upload only when its own entry says so. The label of each annotation then also stays with its item.
+Record the source per annotation file instead of per slot, for example one source entry per alignment item, so that `keptFiles()` keeps every annotation that an item names and `restoredDraft()` decides for each file by its own origin.

@@ -8,4 +8,4 @@ The user sees which item has the error, but not which rule and which control of 
 
 ## Required change
 
-The typed parse of an alignment item reports the rule number and the axis of the failing value (as the schema check reports a location), and the editor shows the message at that rule and marks its control invalid, through the same path as the schema problems. Parsing lives in `packages/app-commands/src/commands/shared/partition_rules.rs`; the editor shows field problems in `packages/app-ui/src/analysis/PartitionRulesEditor.tsx`.
+The typed parse of an alignment item reports the rule number and the axis of the failing value (as the schema check reports a location), and the editor shows the message at that rule and marks its control invalid, through the same path as the schema problems. Parsing lives in `packages/app-commands/src/commands/shared/partition_rules.rs`; the editor shows field problems in `packages/app-web/src/analysis/PartitionRulesEditor.tsx`.

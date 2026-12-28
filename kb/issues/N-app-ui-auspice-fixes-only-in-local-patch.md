@@ -23,7 +23,7 @@ For each change:
 
 1. Check in the current `master` of [nextstrain/auspice](https://github.com/nextstrain/auspice) that the defect still exists
 2. Reproduce the problem on the unpatched release. Include a failing Jest test or the reproduction in the upstream pull request. For an embedding hook, show the behavior in an embedding app
-3. After an Auspice release contains the change, set the new version of `auspice` in `packages/app-ui/package.json` and in the `patchedDependencies` key of the root `package.json`, write the patch again without these hunks (see [Editing the patch](#editing-the-patch)), and delete the section from this file
+3. After an Auspice release contains the change, set the new version of `auspice` in `packages/app-web/package.json` and in the `patchedDependencies` key of the root `package.json`, write the patch again without these hunks (see [Editing the patch](#editing-the-patch)), and delete the section from this file
 4. Validate with `just typecheck`, `just test-ts`, and the same case in the patched viewer. Use the steps below where given
 
 Bun refuses to install when the patch no longer applies to a new Auspice version, so an upgrade without step 3 fails visibly. When the patch has no changes left, delete the patch file, its `patchedDependencies` entry, and this file.
@@ -46,16 +46,16 @@ The patch is a Git diff against the published Auspice package. Never write it wi
 
 ### Hooks for embedding apps
 
-The TreeTime apps render Auspice components inside their own pages and build the Auspice sources with their own Vite configuration (`function auspice()` in `packages/app-ui/build/auspice-vite.ts`). Auspice assumes its own app and build in several places:
+The TreeTime apps render Auspice components inside their own pages and build the Auspice sources with their own Vite configuration (`function auspice()` in `packages/app-web/build/auspice-vite.ts`). Auspice assumes its own app and build in several places:
 
-- **Extensions registry** ([util/extensions.ts#L7-L38](https://github.com/nextstrain/auspice/blob/db211cc6b44296d92529844502a95a3e68710449/src/util/extensions.ts#L7-L38)): Auspice reads its extensions from a build-time `EXTENSION_DATA` variable and loads them through webpack's `require.context("@extensions")`, which Vite does not provide. The patch imports the registry from the `@extensions` module, which `function auspice()` aliases to `packages/app-ui/src/auspice/extensions.ts`. `getExtension()` also returns registered values that are falsy, such as `false`. The registry holds plain data only, because Vite's dependency optimizer bundles the alias target into the pre-bundled Auspice modules, so a component or a React context in it would exist twice in the dev server
+- **Extensions registry** ([util/extensions.ts#L7-L38](https://github.com/nextstrain/auspice/blob/db211cc6b44296d92529844502a95a3e68710449/src/util/extensions.ts#L7-L38)): Auspice reads its extensions from a build-time `EXTENSION_DATA` variable and loads them through webpack's `require.context("@extensions")`, which Vite does not provide. The patch imports the registry from the `@extensions` module, which `function auspice()` aliases to `packages/app-web/src/auspice/extensions.ts`. `getExtension()` also returns registered values that are falsy, such as `false`. The registry holds plain data only, because Vite's dependency optimizer bundles the alias target into the pre-bundled Auspice modules, so a component or a React context in it would exist twice in the dev server
 - **Figure caption** ([download/helperFunctions.js#L791](https://github.com/nextstrain/auspice/blob/db211cc6b44296d92529844502a95a3e68710449/src/components/download/helperFunctions.js#L791)): the SVG download writes the text lines of a Nextstrain dataset below the figure: the page address, the data use terms and the CC-BY license. The patch adds a `caption` parameter to the asynchronous `SVG()`, after `temporalTree`, that replaces these lines, which TreeTime uses to name the run, the command and the TreeTime version
 - **Download modal** ([modal/Modal.jsx#L29](https://github.com/nextstrain/auspice/blob/db211cc6b44296d92529844502a95a3e68710449/src/components/modal/Modal.jsx#L29)): the "d" key opens Auspice's download modal when it is rendered. The patch skips the key when the `downloadModal` extension is `false`. TreeTime renders no download modal
 - **Kept view** ([tree/phyloTree/phyloTree.ts#L39](https://github.com/nextstrain/auspice/blob/db211cc6b44296d92529844502a95a3e68710449/src/components/tree/phyloTree/phyloTree.ts#L39)): once the tree is drawn, Auspice keeps the zoom on the drawn nodes only. The patch lets a new drawing of the same nodes take the zoom from the previous drawing
 
 ## Branch lengths and dates
 
-`packages/app-ui/src/auspice/__tests__/test_branch_lengths.test.tsx` covers the four changes of this group in TreeTime.
+`packages/app-web/src/auspice/__tests__/test_branch_lengths.test.tsx` covers the four changes of this group in TreeTime.
 
 ### Branch length that the trees lack
 
@@ -203,7 +203,7 @@ The tree view mounts the map when the user turns it on in the sidebar, and unmou
 
 ### Basemap of an http page
 
-The map rewrites every `http://` URL of its basemap style to `https://` before MapLibre requests it ([map/map.js#L551-L559](https://github.com/nextstrain/auspice/blob/db211cc6b44296d92529844502a95a3e68710449/src/components/map/map.js#L551-L559)), so that tile URLs of providers such as Mapbox, whose TileJSON lists them over http, load on an https page. The TreeTime apps serve their own Natural Earth basemap from the page's origin (`mapTiles` extension in `packages/app-ui/src/auspice/extensions.ts`). On a page served over http, such as the dev server or `just serve` on localhost, the rewrite sends the requests to `https://localhost:<port>`, which no server answers, and the map shows no land, borders or labels.
+The map rewrites every `http://` URL of its basemap style to `https://` before MapLibre requests it ([map/map.js#L551-L559](https://github.com/nextstrain/auspice/blob/db211cc6b44296d92529844502a95a3e68710449/src/components/map/map.js#L551-L559)), so that tile URLs of providers such as Mapbox, whose TileJSON lists them over http, load on an https page. The TreeTime apps serve their own Natural Earth basemap from the page's origin (`mapTiles` extension in `packages/app-web/src/auspice/extensions.ts`). On a page served over http, such as the dev server or `just serve` on localhost, the rewrite sends the requests to `https://localhost:<port>`, which no server answers, and the map shows no land, borders or labels.
 
 **Patch**: a URL of the page's own origin keeps its scheme, and other http URLs are still upgraded.
 
@@ -226,7 +226,7 @@ Auspice turns a dropped CSV or TSV file with `latitude` and `longitude` (or `__l
 
 ### Entropy chart under StrictMode
 
-`componentWillUnmount()` of the entropy chart removes the chart only when the component state holds it (`if (this.state.chart)`, [entropy/index.js#L337-L341](https://github.com/nextstrain/auspice/blob/db211cc6b44296d92529844502a95a3e68710449/src/components/entropy/index.js#L337-L341)). `setUp()` draws the chart first and stores it later with `this.setState({chart})` ([entropy/index.js#L207-L211](https://github.com/nextstrain/auspice/blob/db211cc6b44296d92529844502a95a3e68710449/src/components/entropy/index.js#L207-L211)). All three TreeTime app shells render `StrictMode` (`packages/app-web/src/main.tsx`, `packages/app-web2/src/main.tsx`, `packages/app-desktop/renderer/main.tsx`), which mounts, unmounts and mounts each component again in development builds. At the simulated unmount the state does not hold the chart yet, so the cleanup is skipped, and the second mount draws a second chart over the first in the same SVG. A probe with the React 19.3 development build and a class component that draws in `componentDidMount()` and then calls `setState()` showed this order.
+`componentWillUnmount()` of the entropy chart removes the chart only when the component state holds it (`if (this.state.chart)`, [entropy/index.js#L337-L341](https://github.com/nextstrain/auspice/blob/db211cc6b44296d92529844502a95a3e68710449/src/components/entropy/index.js#L337-L341)). `setUp()` draws the chart first and stores it later with `this.setState({chart})` ([entropy/index.js#L207-L211](https://github.com/nextstrain/auspice/blob/db211cc6b44296d92529844502a95a3e68710449/src/components/entropy/index.js#L207-L211)). The web app renders `StrictMode` (`packages/app-web/src/main.tsx`), which mounts, unmounts and mounts each component again in development builds. At the simulated unmount the state does not hold the chart yet, so the cleanup is skipped, and the second mount draws a second chart over the first in the same SVG. A probe with the React 19.3 development build and a class component that draws in `componentDidMount()` and then calls `setState()` showed this order.
 
 **Patch**: `componentWillUnmount()` stops the visibility observer and removes everything under the chart's SVG element, whatever the state holds. Alternative for the upstream review: store the chart on the instance (`this.chart`) before the first draw, so that `destroy()` always finds it.
 

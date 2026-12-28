@@ -16,11 +16,11 @@ The ranked list of ambiguous changes (`ambiguous.all.ranked`, each entry with th
 
 Most of the ambiguous changes are the sequence ends that gap filling turns into `N` ([N-homoplasy-filled-overhangs-dominate-ambiguous-changes.md](N-homoplasy-filled-overhangs-dominate-ambiguous-changes.md)).
 
-The web and desktop apps read the file with `json_read_file()` into `struct HomoplasyStatsFile` ([packages/app-backend/src/results/homoplasy.rs#L77](../../packages/app-backend/src/results/homoplasy.rs#L77), read at [packages/app-backend/src/results/outputs.rs#L73](../../packages/app-backend/src/results/outputs.rs#L73)), and `fn homoplasy_statistics()` builds the results page from it ([packages/app-backend/src/results/homoplasy.rs#L20](../../packages/app-backend/src/results/homoplasy.rs#L20)). `struct AmbiguousStats` has no field for `ambiguous.all.ranked` ([packages/app-backend/src/results/homoplasy.rs#L87-L95](../../packages/app-backend/src/results/homoplasy.rs#L87-L95)), so deserialization skips the list. This avoids allocating its entries but not reading and scanning its bytes. Without whitespace, the list is 72.8 MB of the 77.3 MB of the `sc2/5100` file and 100.3 MB of the 107.9 MB of the `mpox/clade-ii/2000` file. With `json_read_file()` in the dev profile, the `sc2/5100` file takes 0.28 s to read as written into the type of the results page, and the `mpox/clade-ii/2000` file takes 0.61 s.
+No TreeTime surface reads the file back: the web app does not run `homoplasy`, so only users and their scripts read it. Without whitespace, the list is 72.8 MB of the 77.3 MB of the `sc2/5100` file and 100.3 MB of the 107.9 MB of the `mpox/clade-ii/2000` file.
 
 ## Options
 
-- O1. Keep the file as it is. It is complete, and the apps skip the large list
+- O1. Keep the file as it is. It is complete
 - O2. Drop the branch names from the entries of `ambiguous.all.ranked`, keeping the mutation and its multiplicity
 - O3. List only ambiguous changes that occur on two or more branches, as the substitution report focuses on recurrent changes
 
