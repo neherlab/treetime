@@ -1,0 +1,107 @@
+import type { AppCommand, CheckConfigRequest, SparseConfig, UiDraftSource } from "@neherlab/app-contracts";
+import { configCheck } from "@neherlab/app-contracts/client";
+import { commandSettings } from "@neherlab/app-ui/settings/catalog";
+import { normalizeConfig, settingValue } from "@neherlab/app-ui/settings/config";
+import { sameJson } from "@neherlab/app-ui/settings/json";
+import { useNavigate } from "@tanstack/react-router";
+import { useCallback } from "react";
+
+import { useApiContext } from "../api/context";
+import { baseName, pathList } from "../settings/inputs";
+import { useDraftStore } from "../store/draft";
+import type { UploadedInputs } from "./exampleData";
+import { releasedUploads } from "./fileSelection";
+import { useRunUploads } from "./useRunUploads";
+
+export type ConfigLoadResult = { loaded: true; command: AppCommand } | { loaded: false; messages: string[] };
+
+export const SUPERSEDED: ConfigLoadResult = {
+  loaded: false,
+  messages: ["A later choice of inputs replaced this config"],
+};
+
+export interface ConfigLoadOptions {
+  keepInputs?: boolean;
+  uploaded?: UploadedInputs;
+  isCurrent?: () => boolean;
+}
+
+export function useConfigLoader() {
+  const { client } = useApiContext();
+  const navigate = useNavigate();
+  const { release } = useRunUploads();
+
+  return useCallback(
+    async (
+      text: string,
+      fallbackCommand: AppCommand,
+      { keepInputs = false, uploaded, isCurrent }: ConfigLoadOptions = {},
+    ): Promise<ConfigLoadResult> => {
+      const { draft, load } = useDraftStore.getState();
+      const inputs = keepInputs ? inputSettings(draft.command, draft.config) : {};
+
+      const body: CheckConfigRequest = { command: fallbackCommand, text, inputs };
+
+      if (uploaded !== undefined) {
+        body.replace_inputs = uploaded.replace_inputs;
+      }
+
+      const { data: result } = await configCheck({ client, body, throwOnError: true });
+
+      if (result.status === "invalid") {
+        return { loaded: false, messages: result.messages };
+      }
+
+      if (isCurrent?.() === false) {
+        return SUPERSEDED;
+      }
+
+      const { draft: latest, parked } = useDraftStore.getState();
+      const command = result.command;
+      const specs = commandSettings(command).settings;
+      const config = normalizeConfig(specs, result.config);
+      const sources: Record<string, UiDraftSource> = {};
+
+      for (const spec of specs.filter((candidate) => candidate.role === "input")) {
+        const value = settingValue(config, spec);
+        const paths = pathList(value);
+        const upload = uploaded?.sources[spec.key];
+
+        if (paths.length > 0) {
+          sources[spec.key] =
+            upload !== undefined && sameJson(value, uploaded?.replace_inputs[spec.key])
+              ? upload
+              : previousSource(latest.sources[spec.key], sameJson(value, latest.config[spec.key]), paths);
+        }
+      }
+
+      const { from_run_id: _fromRun, ...current } = latest;
+      const next = { ...current, command, config, sources };
+
+      load(next);
+
+      if (latest.upload_run_id !== undefined) {
+        release(latest.upload_run_id, releasedUploads({ draft: latest, parked }, { draft: next, parked: {} }));
+      }
+
+      await navigate({ to: "/new" });
+
+      return { loaded: true, command };
+    },
+    [client, navigate, release],
+  );
+}
+
+function previousSource(previous: UiDraftSource | undefined, unchanged: boolean, paths: string[]): UiDraftSource {
+  return previous !== undefined && unchanged ? previous : { label: paths.map(baseName).join(", "), origin: "config" };
+}
+
+function inputSettings(command: AppCommand, config: SparseConfig): SparseConfig {
+  return Object.fromEntries(
+    commandSettings(command).settings.flatMap((spec) => {
+      const value = config[spec.key];
+
+      return spec.role === "input" && value !== undefined ? [[spec.key, value] as const] : [];
+    }),
+  );
+}

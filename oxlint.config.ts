@@ -102,25 +102,21 @@ export default projectConfig({
     },
     {
       files: [
-        "packages/app-ui/src/port.ts",
-        "packages/app-ui/src/runs/RootToTipPlot.tsx",
-        "packages/app-ui/src/settings/inputs.ts",
+        "packages/app-web/src/backend/protocol.ts",
+        "packages/app-web/src/job/protocol.ts",
+        "packages/app-web/src/port.ts",
+        "packages/app-web/src/runs/RootToTipPlot.tsx",
+        "packages/app-web/src/settings/inputs.ts",
       ],
-      dir: "app-ui",
-      web: true,
-      allow: [...APP_SCOPE, "zod"],
-    },
-    {
-      files: ["packages/app-ui/src/preferences/storage.ts"],
-      dir: "app-ui",
-      web: true,
-      allow: [...APP_SCOPE, "zod", "jsonParse"],
-    },
-    {
-      files: ["packages/app-web/src/backend/protocol.ts", "packages/app-web/src/job/protocol.ts"],
       dir: "app-web",
       web: true,
       allow: [...APP_SCOPE, "zod"],
+    },
+    {
+      files: ["packages/app-web/src/preferences/storage.ts"],
+      dir: "app-web",
+      web: true,
+      allow: [...APP_SCOPE, "zod", "jsonParse"],
     },
   ],
 
@@ -132,7 +128,7 @@ export default projectConfig({
 
   overrides: [
     {
-      files: ["packages/app-ui/src/runs/ShiftPlot.tsx", "packages/app-ui/src/preferences/storage.ts"],
+      files: ["packages/app-web/src/runs/ShiftPlot.tsx", "packages/app-web/src/preferences/storage.ts"],
       rules: {
         "custom/no-contract-parse": "off",
       },
@@ -152,16 +148,21 @@ export default projectConfig({
       files: [
         "packages/app-docs/src/**/__tests__/*.test.tsx",
         "packages/app-docs/src/layouts/DocsLayout.astro",
-        "packages/app-ui/src/App.tsx",
-        "packages/design/src/fonts.ts",
+        "packages/app-web/src/App.tsx",
         "packages/app-web/src/main.tsx",
+        "packages/design/src/fonts.ts",
       ],
       rules: {
         "import/no-unassigned-import": "off",
       },
     },
     {
-      files: ["packages/app-docs/src/**", "packages/app-ui/src/**", "packages/design/src/**"],
+      files: [
+        "packages/app-docs/src/**",
+        "packages/app-ui/src/**",
+        "packages/app-web/src/**",
+        "packages/design/src/**",
+      ],
       rules: {
         "react-perf/jsx-no-jsx-as-prop": "off",
         "react-perf/jsx-no-new-object-as-prop": "off",

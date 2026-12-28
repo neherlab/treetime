@@ -1,9 +1,9 @@
 import { errorMessage } from "@neherlab/app-contracts";
-import { type PortHeader, type PortReply, type PortRequest, portMessageSchema } from "@neherlab/app-ui/port";
 import type { MainModule } from "@neherlab/app-wasm";
 import { zip } from "remeda";
 
 import { transferList } from "../job/protocol";
+import { type PortHeader, type PortReply, type PortRequest, portMessageSchema } from "../port";
 
 export const TRAPPED_MESSAGE = "the back end stopped after an internal error";
 

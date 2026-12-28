@@ -1,6 +1,6 @@
-import type { PortReply } from "@neherlab/app-ui/port";
 import pWaitFor from "p-wait-for";
 
+import type { PortReply } from "../../port";
 import {
   ExchangeServer,
   responseHeaders,

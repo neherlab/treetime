@@ -8,11 +8,11 @@ import {
   AUSPICE_EXTENSIONS,
   AUSPICE_SOURCE,
   transformAuspiceSource,
-} from "../../packages/app-ui/build/auspice-vite.ts";
+} from "../../packages/app-web/build/auspice-vite.ts";
 
 const ROOT = resolve(import.meta.dir, "../..");
 
-const ICON_SOURCES = "packages/*/{src,renderer}/**/*.{ts,tsx}";
+const ICON_SOURCES = "packages/*/src/**/*.{ts,tsx}";
 
 const ICON_IMPORT = /from "(?<specifier>~icons\/[^"]+)"/gu;
 

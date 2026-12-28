@@ -2,10 +2,11 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2024"],
-    "types": ["node"],
+    "types": ["node", "bun-types/test", "bun-types/test-globals"],
+    "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "include": ["vite.config.ts"],
+  "include": ["vite.config.ts", "build", "../../dev/test/matchers.d.ts"],
   "references": [
     {
       "path": "../app-contracts/tsconfig.generated.json"

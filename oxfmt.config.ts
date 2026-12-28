@@ -14,7 +14,7 @@ export default defineConfig({
     "packages/app-contracts/src/generated",
     "packages/app-ui/src/i18n/generated",
     "packages/app-output/src/__tests__/schemas",
-    "packages/app-ui/public/basemap",
+    "packages/app-web/basemap",
     "packages/app-wasm/pkg",
     "packages/design/src/css/tailwind-theme.css",
     "packages/design/src/css/tokens.css",

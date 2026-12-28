@@ -4,10 +4,7 @@
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "types": ["node", "bun-types/test", "bun-types/test-globals"],
     "jsx": "react-jsx",
-    "noEmit": true,
-    "paths": {
-      "auspice/src/*": ["./src/auspice/types/*"]
-    }
+    "noEmit": true
   },
   "include": ["src", "../../dev/test/matchers.d.ts"],
   "references": [

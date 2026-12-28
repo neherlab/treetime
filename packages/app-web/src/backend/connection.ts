@@ -1,7 +1,7 @@
 import { errorMessage } from "@neherlab/app-contracts";
-import type { BackendStopped, FetchConnection, FetchPort } from "@neherlab/app-ui/port-fetch";
 import { match } from "ts-pattern";
 
+import type { BackendStopped, FetchConnection, FetchPort } from "../port-fetch";
 import { type WorkerEvent, type WorkerStart, workerEventSchema } from "./protocol";
 
 export class WorkerConnection implements FetchConnection {

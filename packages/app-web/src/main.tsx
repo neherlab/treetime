@@ -1,20 +1,18 @@
 import { createApiClient } from "@neherlab/app-contracts/client";
-import {
-  ApiProvider,
-  App,
-  browserPreferencesStorage,
-  ErrorBoundary,
-  PreferencesProvider,
-  QueryProvider,
-  ThemeProvider,
-} from "@neherlab/app-ui";
-import { createPortFetch } from "@neherlab/app-ui/port-fetch";
+import { ThemeProvider } from "@neherlab/app-ui/theme";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
+import { ApiProvider } from "./api/ApiProvider";
+import { App } from "./App";
 import { browserWorkerHost } from "./backend/browser-host";
 import { WorkerConnection } from "./backend/connection";
 import { parseJobs } from "./backend/threads";
+import { ErrorBoundary } from "./ErrorBoundary";
+import { createPortFetch } from "./port-fetch";
+import { PreferencesProvider } from "./preferences/PreferencesProvider";
+import { browserPreferencesStorage } from "./preferences/storage";
+import { QueryProvider } from "./QueryProvider";
 
 import "./index.css";
 

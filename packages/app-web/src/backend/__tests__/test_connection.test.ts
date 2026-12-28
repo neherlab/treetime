@@ -1,6 +1,6 @@
-import type { BackendStopped, FetchPort } from "@neherlab/app-ui/port-fetch";
 import pWaitFor from "p-wait-for";
 
+import type { BackendStopped, FetchPort } from "../../port-fetch";
 import { type BackendWorker, WorkerConnection, type WorkerHost, type WorkerRunThreads } from "../connection";
 import type { WorkerStart } from "../protocol";
 

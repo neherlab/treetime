@@ -1,14 +1,16 @@
 import zlib from "node:zlib";
 
-import { auspice } from "@neherlab/app-ui/build/auspice-vite";
 import { contentSecurityPolicyMeta } from "@neherlab/app-ui/build/content-security-policy-vite";
-import { exampleData } from "@neherlab/app-ui/build/example-data-vite";
 import { icons } from "@neherlab/app-ui/build/icons-vite";
 import { publicDir } from "@neherlab/app-ui/build/public-dir";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { compression, defineAlgorithm } from "vite-plugin-compression2";
+
+import { auspice } from "./build/auspice-vite.ts";
+import { basemap } from "./build/basemap-vite.ts";
+import { exampleData } from "./build/example-data-vite.ts";
 
 const devPort = Number(process.env["TREETIME_WEB_PORT"] ?? "4620");
 
@@ -28,6 +30,7 @@ export default defineConfig({
     contentSecurityPolicyMeta({ webAssembly: true }),
     auspice(),
     exampleData(),
+    basemap(),
     icons(),
     tailwindcss(),
     react(),
