@@ -1,11 +1,13 @@
 //! Reference walk for a subtree cut with independent insertion origins. The immutable
 //! reconstruction supplies the side of each edge away from the cut. Rebuild
 //! the other side from fresh inputs or replace its one changed factor.
+mod breakdown;
 mod deletion_tests;
 mod extension;
 mod history;
 mod locality_tests;
 mod measure;
+mod search;
 use super::super::alignment_indels::compose_edge_edits;
 use super::super::candidate_sites::{Candidate, CandidateSites};
 use super::super::counts::FitchCounts;
@@ -167,6 +169,7 @@ struct Input<'a> {
 }
 
 struct Walk<'a> {
+  plan: Option<&'a search::Plan>,
   extension: Option<&'a extension::Extension>,
   member: Option<history::Member<'a>>,
   fit: &'a SparseReconstruction,
@@ -974,15 +977,44 @@ impl Walk<'_> {
       changes: &cut.scratch,
       verify_against: self.verify.then_some(&detached_seq),
     };
-    let (parent, _) = self.schedule.parent(child).ok_or_eyre("Missing target parent")?;
-    let evaluate = |split, junction_gaps| {
+    let (parent, edge) = self.schedule.parent(child).ok_or_eyre("Missing target parent")?;
+    let evaluate = |split: Split, junction_gaps: &[(usize, usize)], kind| {
+      let split = if let Some(plan) = self.plan {
+        plan.next(split, kind, || {
+          // The two endpoints of the merged edge are always eligible.
+          if kind == search::Kind::Stay {
+            search::stem_cost(self, cut.stem)
+          } else if matches!(approach, Approach::Merged(_)) {
+            Default::default()
+          } else {
+            search::counts(self, cut, child, edge, junction_gaps, kind)
+          }
+        })
+      } else {
+        split
+      };
       let placement = Placement {
         junction_gaps,
         ..placement
       };
       placement.validate(self.fit.partition.length, self.missing(child))?;
       let transitions = Transitions::new(&self.fit.gtr, self.fit.partition.total_length, split);
-      self.budget(&placement, &transitions, recovery)
+      let total = self.budget(&placement, &transitions, recovery)?;
+      if let Some(trace) = self.plan.and_then(search::Plan::trace) {
+        trace.record(self, cut.detached, child, junction_gaps, total, |include| {
+          let missing = range_difference(&[(0, self.fit.partition.length)], include);
+          let masked = Placement {
+            detached_missing: &missing,
+            ..placement
+          };
+          let mut selected = recovery.to_vec();
+          for item in &mut selected {
+            item.ranges = range_intersection(&[item.ranges.to_vec(), include.to_vec()]).into();
+          }
+          self.budget(&masked, &transitions, &selected)
+        })?;
+      }
+      Ok::<_, Report>(total)
     };
     // Keep physical zeros. Transitions applies the production floor to
     // each segment, so two representations of a vertex can differ.
@@ -993,7 +1025,15 @@ impl Walk<'_> {
       Approach::Merged(above) => (self.gaps(above), self.gaps(parent)),
       Approach::Up(gaps) | Approach::Down(gaps) => (self.gaps(parent), gaps),
     };
-    let budget = evaluate(split, junction_gaps)?;
+    let budget = evaluate(
+      split,
+      junction_gaps,
+      if matches!(approach, Approach::Merged(_)) {
+        search::Kind::Stay
+      } else {
+        search::Kind::Interior
+      },
+    )?;
     let at_parent = (!matches!(approach, Approach::Down(_)) && split.upper > 0.)
       .then(|| {
         evaluate(
@@ -1003,6 +1043,7 @@ impl Walk<'_> {
             ..split
           },
           parent_gaps,
+          search::Kind::Parent,
         )
       })
       .transpose()?;
@@ -1016,6 +1057,7 @@ impl Walk<'_> {
               ..split
             },
             child_gaps,
+            search::Kind::Child,
           )
         })
         .transpose()?;
@@ -1219,19 +1261,60 @@ impl Walk<'_> {
 
   // With the fork retained, the fitted outside on the stem already
   // excludes S. No artificial split or extra floored transition.
-  fn retained_stay(&self, stem: GraphEdgeKey) -> Result<Budgets, Report> {
+  fn retained_stay(&self, stem: GraphEdgeKey, detached: GraphNodeKey, fork: GraphNodeKey) -> Result<Budgets, Report> {
+    let mut pendant = self.lengths[&stem];
+    if let Some(plan) = self.plan {
+      pendant = plan
+        .next(
+          Split {
+            original: 0.,
+            upper: 0.,
+            lower: 0.,
+            pendant,
+          },
+          search::Kind::Retained,
+          || search::stem_cost(self, stem),
+        )
+        .pendant;
+    }
     let forward = &self.fit.edges.forward[&stem];
     let backward = &self.fit.edges.backward[&stem];
     let transition = self
       .fit
       .gtr
-      .expQt(fix_branch_length(self.fit.partition.total_length, self.lengths[&stem]));
+      .expQt(fix_branch_length(self.fit.partition.total_length, pendant));
     let mut score = 0.;
     visit_edge_profiles(backward, forward, |pair| {
       score +=
         pair.count.to_f64_exact() * super::join_ratio(pair.outside, pair.subtree, &transition, self.fit.gtr.pi());
     })?;
     ensure!(score.is_finite(), "Undefined retained SPR stay");
+    if let Some(trace) = self.plan.and_then(search::Plan::trace) {
+      trace.record(self, detached, fork, self.gaps(fork), score, |include| {
+        let sequence = self.paths.raw_node(detached);
+        let pair = Placement {
+          alphabet: &self.fit.partition.alphabet,
+          counts: self.counts,
+          child: detached,
+          sequence: &sequence,
+          outside: &forward.msg_to_child,
+          below: &backward.msg_to_parent,
+          detached: &backward.msg_to_parent,
+          detached_missing: &[],
+          junction_gaps: &[],
+          changes: &[],
+          verify_against: None,
+        };
+        pair.recovered(
+          detached,
+          &sequence,
+          &forward.msg_to_child,
+          include,
+          &transition,
+          self.fit.gtr.pi(),
+        )
+      })?;
+    }
     Ok(Budgets {
       split: score,
       at_parent: None,
@@ -1288,7 +1371,7 @@ impl Walk<'_> {
         distance: 0,
         factors: 0,
         rows: Census::default(),
-        budget: self.retained_stay(stem)?,
+        budget: self.retained_stay(stem, detached, fork)?,
       })?;
       self.cancel.check()?;
       if radius == 0 {
@@ -1416,6 +1499,7 @@ mod tests {
   #[case::lost_evidence(["NNGTACGTNNGT", "NNGTTCGTNNGA", "NNGTACGTNNGT", "NNGTACGTTCGA", "ANGTAGGTTCGA", "GCGTCCGTATGA", "GCGTACGTACGT", "GCGTACGTTCGT", "GCGTACGTTCGA"])]
   #[case::overlap(["NNGTACGTNNGT", "NNGTTCGTNNGA", "NNGTACGTNNGT", "NNGTACGTTCGA", "ANGTAGGTTCGA", "GCGTCCGTATGA", "GCGTACGTACGT", "GNGTNNGTNCGT", "GNGTNNGTNCGA"])]
   #[case::only_detached(["NNGTACGTNNGT", "NNGTTCGTNNGA", "NNGTACGTNNGT", "NNGTACGTTCGA", "NNGTAGGTTCGA", "NCGTCCGTATGA", "NCGTACGTACGT", "GCGTACGTTCGT", "GCGTACGTTCGA"])]
+  #[case::homologous(["A---ACGT--GT", "A---TCGT--GA", "A---ACGT--GT", "ATGTACGTTCGA", "A---AGGTTCGA", "GCGTCCGTATGA", "G---ACGTACGT", "GCGTACGTNCGT", "GCGTACGTTCGA"])]
   #[case::empty_sibling(["NNNNNNNNNNNN", "NNNNNNNNNNNN", "NNNNNNNNNNNN", "ATGTACGTTCGA", "ACGTAGGTTCGA", "GCGTCCGTATGA", "GCGTACGTACGT", "GCGTACGTTCGT", "GCGTACGTTCGA"])]
   fn virtual_binary_cut_matches_every_rebuilt_target(#[case] tips: [&str; 9]) -> Result<(), Report> {
     let [a, b, z, w, d, e, f, g, h] = tips;
@@ -1429,15 +1513,29 @@ mod tests {
     let data = &format!(">A\n{a}\n>B\n{b}\n>Z\n{z}\n>W\n{w}\n>D\n{d}\n>E\n{e}\n>F\n{f}\n");
     let evidence = &format!(">G\n{g}\n>H\n{h}\n");
     let combined = format!("{data}{evidence}");
-    let (original_lh, fit) = run_sparse_marginal_with_newick(&original, &combined, &model)?;
-    let forest = run_sparse_marginal_with_newick(&remaining, data, &model)?.0
-      + run_sparse_marginal_with_newick(&format!("{detached};"), evidence, &model)?.0;
+    use crate::test_utils::{GapModel, nuc_records, run_dense_marginal_with_newick, run_sparse_gap_model};
     let parsed = nwk_read(original.as_bytes())?;
+    let records = nuc_records(&combined)?;
+    let (original_lh, fit) = run_sparse_gap_model(
+      &parsed.graph,
+      &parsed.branch_lengths,
+      &parsed.names,
+      &records,
+      model.clone(),
+      GapModel::Missing,
+    )?;
+    let dense = |tree: &str, alignment: &str| -> Result<f64, Report> {
+      Ok(run_dense_marginal_with_newick(tree, &alignment.replace('-', "N"), &model)?.0)
+    };
+    assert!((original_lh - dense(&original, &combined)?).abs() < 1e-9);
+    assert!(fit.partition.obs_edges.values().all(|edge| edge.indels.is_empty()));
+    let forest = dense(&remaining, data)? + dense(&format!("{detached};"), evidence)?;
     let schedule = GraphSchedule::new(&parsed.graph)?.into_tree()?;
     let paths = PathStates::new(&fit.partition, schedule.schedule())?;
     let lengths = branch_lengths_or_zero(&parsed.branch_lengths);
     let key = |name| find_node_key_by_name(&parsed.graph, &parsed.names, name).unwrap();
     let walk = Walk {
+      plan: None,
       extension: None,
       member: None,
       fit: &fit,
@@ -1470,7 +1568,7 @@ mod tests {
           &format!("{target}:0.1"),
           &format!("({target}:{lower},{detached}:0.2)J:{upper}"),
         );
-        Ok(run_sparse_marginal_with_newick(&joined, &combined, &model)?.0 - forest)
+        Ok(dense(&joined, &combined)? - forest)
       };
       let budget = Budgets {
         split: if distance == 0 {
@@ -1548,7 +1646,7 @@ mod tests {
           Ok(())
         })?;
         assert!(pending.is_empty());
-        if method == Method::Replace && radius > 0 && tips.iter().all(|tip| !tip.contains('N')) {
+        if method == Method::Replace && radius > 0 && tips.iter().all(|tip| !tip.contains(['N', '-'])) {
           assert!(replaced);
         }
       }
@@ -1613,6 +1711,7 @@ mod tests {
     }
     for method in [Method::Fresh, Method::Replace] {
       let walk = Walk {
+        plan: None,
         extension: None,
         member: None,
         fit: &fit,
@@ -1737,6 +1836,7 @@ mod tests {
     assert!((rebuild(t, 0.05, 0.05)? - separate(t, 0.05, 0.05)?).abs() > 1e-3);
     for method in [Method::Fresh, Method::Replace] {
       let walk = Walk {
+        plan: None,
         extension: None,
         member: None,
         fit: &fit,
@@ -1794,6 +1894,7 @@ mod tests {
     let key = find_node_key_by_name(&parsed.graph, &parsed.names, "S").unwrap();
     let run = |fit: &SparseReconstruction, method| -> Result<Vec<Trial>, Report> {
       let walk = Walk {
+        plan: None,
         extension: None,
         member: None,
         fit,

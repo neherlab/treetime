@@ -10,7 +10,11 @@ Start in sparse `optimize` on ordinary trees, including trees supplied by the us
 
 **Prune virtually once per subtree.** Compute changes in evidence coverage once, walk outwards with one changed directional message and reversible Fitch edits, and compare all placements against the same detached forest. Only accepted edits affect other searches.
 
-**Next is [stage 4](#scaling-and-work-order), exhaustive locality measurements.** The [stage 3 reference](../issues/M-optimize-spr-pruned-walk.md) supplies pruned outside evidence on masked paths. It handles retained polytomies, suppressed binary forks, insertion and deletion histories, and split alignments.
+### Decision before integration
+
+**Pause after the stage 5 calibration to review [substitution likelihood through gaps](substitution-likelihood-through-gaps.md).** The [paired experiment](../reports/2026-12-28-spr-search.md#column-homology-experiment) found that changes in residue connectivity dominated the sampled gains. On mpox, treating gaps as missing reduced the summed fitted gain from 442.90 to 1.52. The two modes currently coexist in the measurement driver.
+
+The component priors, junction gap masks and insertion origins below describe the independent-origin reference. Under column homology, propagation continues through reconstructed gaps. The same latent substitution model must score the fitted tree, walk, accepted edit and subsequent optimizer sweep. Keep biological indel histories available for annotation and optional event scoring in either case.
 
 ### Where it belongs in the loop
 
@@ -103,8 +107,8 @@ For $P$ prunes let $V$ be all visited edges, $C$ all scored candidates and $A$ a
 | [1. Fixed-length scoring](../issues/M-optimize-spr-placement-score.md) | Mostly complete. The scorer matches per-site expansion and rebuilt forest budgets on small fixtures. It accepts a supplied junction gap mask. |
 | [2. Read-only binary walk](../issues/M-optimize-spr-pruned-walk.md) | Reference implemented for covered paths. Both product methods reproduce the stay and all ten alternative edge midpoints on the binary-cut fixture. |
 | [3. Coverage, indels and polytomies](../issues/M-optimize-spr-pruned-walk.md) | Reference implemented. Fixed-length tests compare the stay, edge splits and vertex placements with rebuilds, including disconnected and reconnected components. |
-| [4. Exhaustive locality measurements](../issues/M-optimize-spr-pruned-walk.md#stage-4-locality-measurements) | Driver, locality tests and [first results](../reports/2026-12-27-spr-locality.md) on four datasets. Per-prune work carries no full-tree term. Beyond distance two almost no row changes, so measure a propagation stop before any incremental row scheme. Replacement never runs on a real fit. Allocation bytes, partitions and synthetic shapes remain. |
-| [5. Filtering and length fitting](../issues/M-optimize-spr-pruned-walk.md) | **Next.** Compare the parsimony filter, length seeds and finalist fitting separately against exhaustive search. Report missed winners and lost gain. Check shared physical lengths across split alignments. |
+| [4. Exhaustive locality measurements](../issues/M-optimize-spr-pruned-walk.md#stage-4-locality-measurements) | Driver, locality tests and [first results](../reports/2026-12-27-spr-locality.md) on four datasets. Per-prune work carries no full-tree term. Beyond distance two almost no row changes, so measure a propagation stop before any incremental row scheme. Replacement rarely ran on the sampled fits. Allocation bytes, partitions and synthetic shapes remain. |
+| [5. Filtering and length fitting](../issues/M-optimize-spr-pruned-walk.md) | [Calibration implemented](../reports/2026-12-28-spr-search.md). Revisit thresholds on parsimony-built trees after the gap model decision. Filtered runtime remains unmeasured. |
 | [6. One accepted move](../issues/M-optimize-spr-sweep.md) | Apply one edit, rebuild at fixed model and lengths, compare predicted and realized gain, then verify rollback. |
 | [7. Sequential repair and integration](../issues/M-optimize-spr-sweep.md) | Compare successive repairs with rebuilds, including a second move through an edited region. Integrate with optimizer convergence and history. Enable the option after measuring scaling and realized gain. |
 

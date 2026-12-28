@@ -23,7 +23,7 @@ use crate::alphabet::alphabet::Alphabet;
 use crate::branch_lengths::branch_lengths_or_zero;
 use crate::cancel::NoopCancel;
 use crate::gtr::get_gtr::{JC69Params, jc69};
-use crate::test_utils::run_sparse_marginal;
+use crate::test_utils::{GapModel, run_sparse_gap_model};
 use eyre::eyre;
 use std::collections::BTreeSet;
 use std::io::Write;
@@ -37,6 +37,7 @@ use treetime_utils::cast::ToF64Exact;
 
 // One line of the raw output, and one row of every summary below.
 struct Record {
+  gaps: GapModel,
   name: String,
   clade: usize,
   depth: usize,
@@ -62,6 +63,8 @@ struct Record {
   // Where the best candidate sits, and by how much it beats the stay.
   best_distance: usize,
   gain: f64,
+  endpoint_gain: f64,
+  incremental_gain: f64,
   better_than_stay: usize,
 }
 
@@ -71,13 +74,14 @@ impl Record {
     let (regrouped_rows, _) = self.rows.regrouped.by_kind();
     format!(
       concat!(
-        r#"{{"name":"{}","clade":{},"depth":{},"degree":{},"suppressed":{},"radius":{},"method":"{}","#,
+        r#"{{"gaps":"{:?}","name":"{}","clade":{},"depth":{},"degree":{},"suppressed":{},"radius":{},"method":"{}","#,
         r#""micros":{},"edges":{},"trials":{},"factors":{},"translations":{},"deletion_seeds":{},"#,
         r#""ancestor_edges":{},"frames":{},"masked_frames":{},"replaced_frames":{},"fallback_frames":{},"#,
         r#""fitted_rows":{},"computed_rows":{},"computed_sites":{},"changed_rows":{:?},"changed_sites":{:?},"#,
         r#""regrouped_rows":{:?},"peak_frames":{},"peak_path_subs":{},"peak_recovery":{},"#,
-        r#""best_distance":{},"gain":{},"better_than_stay":{}}}"#
+        r#""best_distance":{},"gain":{},"endpoint_gain":{},"incremental_gain":{},"better_than_stay":{}}}"#
       ),
+      self.gaps,
       self.name,
       self.clade,
       self.depth,
@@ -107,6 +111,8 @@ impl Record {
       self.scratch.2,
       self.best_distance,
       self.gain,
+      self.endpoint_gain,
+      self.incremental_gain,
       self.better_than_stay,
     )
   }
@@ -215,7 +221,20 @@ fn spr_locality_measurement() -> Result<(), Report> {
     .collect();
   let tips = records.len();
   let model = jc69(JC69Params::default())?;
-  let (log_lh, fit) = run_sparse_marginal(&parsed.graph, &parsed.branch_lengths, &parsed.names, &records, model)?;
+  let gaps = match env("TREETIME_SPR_GAPS").as_deref() {
+    None | Some("independent") => GapModel::Independent,
+    Some("missing") => GapModel::Missing,
+    Some(other) => eyre::bail!("Unknown TREETIME_SPR_GAPS {other}"),
+  };
+  let (log_lh, fit) = run_sparse_gap_model(
+    &parsed.graph,
+    &parsed.branch_lengths,
+    &parsed.names,
+    &records,
+    model,
+    gaps,
+  )?;
+  println!("# Gap model {gaps:?}");
   let schedule = GraphSchedule::new(&parsed.graph)?.into_tree()?;
   let lengths = branch_lengths_or_zero(&parsed.branch_lengths);
   let fits = std::slice::from_ref(&fit);
@@ -274,19 +293,30 @@ fn spr_locality_measurement() -> Result<(), Report> {
           work.merge(measured);
         }
         let counters = work.counters();
-        let stay = plain
+        let stay = plain.trials[0].2.split;
+        let endpoint_gain = plain.trials[0].2.best() - stay;
+        let best = |limit| {
+          plain
+            .trials
+            .iter()
+            .filter(|(_, d, _)| *d <= limit)
+            .map(|(_, _, b)| b.best() - stay)
+            .fold(0., f64::max)
+        };
+        let gain = best(radius);
+        let incremental_gain = gain - best(radius.saturating_sub(1));
+        let best_distance = plain
           .trials
           .iter()
-          .find(|(_, distance, _)| *distance == 0)
-          .map_or(f64::NEG_INFINITY, |(_, _, budget)| budget.best());
-        let (best_distance, gain) = plain
-          .trials
-          .iter()
-          .filter(|(_, distance, _)| *distance > 0)
-          .map(|&(_, distance, budget)| (distance, budget.best() - stay))
-          .max_by(|a, b| a.1.total_cmp(&b.1))
-          .unwrap_or((0, 0.));
+          .filter(|(_, _, b)| b.best() - stay >= gain - search::EPS)
+          .map(|(_, d, _)| *d)
+          .min()
+          .unwrap_or(0);
+        if method == Method::Fresh && env("TREETIME_SPR_SEARCH").is_some() {
+          search::calibrate(&walk, key, radius, fit.partition.total_length, &NoopCancel)?;
+        }
         let record = Record {
+          gaps,
           name: parsed.names[key].to_string(),
           clade: clade[&key],
           depth: depth[&key],
@@ -308,12 +338,16 @@ fn spr_locality_measurement() -> Result<(), Report> {
           rows: counters.rows(),
           by_distance: scores.rows.clone(),
           scratch: counters.scratch(),
+          endpoint_gain,
+          incremental_gain,
           best_distance,
           gain,
           better_than_stay: plain
             .trials
             .iter()
-            .filter(|&&(_, distance, budget)| distance > 0 && budget.best() > stay)
+            .filter(|&&(_, distance, budget)| {
+              (distance > 0 || endpoint_gain > search::EPS) && budget.best() > stay + search::EPS
+            })
             .count(),
         };
         if let Some(file) = &mut out {
@@ -394,10 +428,10 @@ fn report(records: &[Record], refused: usize) {
       println!(
         "\nframes {frames}, replacement attempted {attempted}, fell back {fallback}, masked {masked} ({share:.3})"
       );
-      let improving = group.iter().filter(|r| r.gain > 0.).count();
+      let improving = group.iter().filter(|r| r.gain > search::EPS).count();
       println!("prunes with a candidate above the stay: {improving} of {}", group.len());
       let mut distances: BTreeMap<usize, usize> = BTreeMap::new();
-      for record in group.iter().filter(|r| r.gain > 0.) {
+      for record in group.iter().filter(|r| r.gain > search::EPS) {
         *distances.entry(record.best_distance).or_default() += 1;
       }
       println!("best candidate by distance: {distances:?}");

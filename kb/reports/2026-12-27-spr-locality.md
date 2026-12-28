@@ -100,15 +100,18 @@ changes 82 percent of positions at distance two, while mpox is down to
 This is the measurement stage five was waiting on, and it points away
 from the scheme the proposal expected. The savings are not in updating
 changed rows more cleverly; they are in not recomputing unchanged
-messages at all. A propagation stop — end the outward walk on a
-direction whose outgoing message reproduces the fitted one within the
-folding tolerance — would remove most row work at radius three and
-above on shallow data, and almost none on dengue. Incremental row
+messages at all. A propagation stop could reuse fitted messages while the walk continues
+scoring targets and composing histories. The position fractions alone
+cannot tell us how many complete messages qualify. In particular the
+census samples the first range start for unmatched partial groups and
+classifies a missing default counterpart as regrouped. Reuse needs a
+comparison on a common refined layout with matching coverage, origins,
+references and multiplicities, plus validation against full propagation. Incremental row
 updates are the harder machine for the smaller half of the problem.
 Neither is worth building until the sweep measurement in stage five
 shows what the search costs with filtering and length fitting in place.
 
-## Factor replacement never runs on real fits
+## Factor replacement rarely runs on these fits
 
 | Dataset | Radius | Frames | Replacement attempted | Fell back | Masked |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -128,6 +131,12 @@ test never ran. Stage five should either widen the gate to masked
 frames or retire the method; keep the comparison until that is decided.
 
 ## Where the best candidate sits
+
+**Correction (December 28).** The following historical table used the
+best of the original split and both merged endpoints as its baseline.
+It also broke exact ties in favor of the last visited candidate. See
+[the stage five measurements](2026-12-28-spr-search.md) for the exact
+stay and the nearest winner within tolerance.
 
 Cuts with any candidate above the stay, and the distance of the best
 one, over 32 cuts.

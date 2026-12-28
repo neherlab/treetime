@@ -37,11 +37,11 @@ pub(crate) use gtr_generators::{arb_branch_len, arb_gtr_aa, arb_gtr_nuc, arb_pi_
 pub(crate) use indel::{deletion, insertion};
 pub(crate) use kingman::{NodeAge, kingman_neg_log_density, node_ages_from_dates, pair_exposure, simulated_node_ages};
 pub(crate) use marginal::{
-  NUC_ALPHABET, ReconstructionMut, RecordingSeqSink, SingleReconstruction, ancestral_input_for_tree,
+  GapModel, NUC_ALPHABET, ReconstructionMut, RecordingSeqSink, SingleReconstruction, ancestral_input_for_tree,
   complete_leaf_sequences, complete_sequence_source, dense_partition_with_constant_leaves, dense_reconstruction,
   dense_reconstruction_mut, emitted_sequences_by_name, internal_node_keys, leaf_seq_inputs, make_nonuniform_gtr,
   marginal_update_reconstruction, node_keys, nuc_records, run_dense_marginal, run_dense_marginal_with_newick,
-  run_sparse_marginal, run_sparse_marginal_with_newick, sequence_source, sparse_reconstruction,
+  run_sparse_gap_model, run_sparse_marginal, run_sparse_marginal_with_newick, sequence_source, sparse_reconstruction,
   sparse_reconstruction_mut, sparse_topology_partition, sparse_topology_partitions, whole_alignment_set,
 };
 pub(crate) use mutation_counts::{changing_counts, changing_other_counts, unchanging_counts};

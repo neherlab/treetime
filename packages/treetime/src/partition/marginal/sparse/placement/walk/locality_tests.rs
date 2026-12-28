@@ -43,6 +43,7 @@ fn fixture<R>(
   let lengths = branch_lengths_or_zero(&parsed.branch_lengths);
   let counts = fit.counts.as_ref().ok_or_eyre("Missing fitted counts")?;
   let walk = Walk {
+    plan: None,
     extension: None,
     member: None,
     fit: &fit,

@@ -1,5 +1,7 @@
 # Measure the locality and accuracy of a sparse SPR walk
 
+**Before integration**, resolve the [gap model proposal](../proposals/substitution-likelihood-through-gaps.md). The [paired SPR measurements](../reports/2026-12-28-spr-search.md#column-homology-experiment) show why filter thresholds and predicted gains depend on that choice.
+
 After [placement scoring](M-optimize-spr-placement-score.md), implement the [read-only walk](../proposals/likelihood-spr-refinement.md#the-pruned-walk). Compare fresh products with factor replacement on identical cuts, including large polytomies and near-zero entries. Track the sites where removing a contribution changes coverage. Reconstruct outside evidence on demand. Require the fitted tree and its messages to remain unchanged on rejection and cancellation.
 
 Benchmark against exhaustive search within the same radius. Separate losses from candidate filtering, length initialization and propagation stops. Report work and peak temporary storage by shape, size, missingness and radius, including long tails. Recommend limits only after comparing gain against cost.
@@ -77,13 +79,25 @@ change in both directions.
   recomputing unchanged messages rather than in updating changed rows,
   so stage five should measure a propagation stop before any
   incremental row scheme.
-- **Factor replacement never runs on a real fit.** A frame takes fresh
+- **Factor replacement rarely runs on these fits.** A frame takes fresh
   products whenever its vertex or any child carries a missing range,
   which covers 98 to 100 percent of frames on real alignments. The
   degree threshold cannot be chosen until the gate is widened or the
   method retired.
 - **Radius two is too small on mpox.** Winners kept moving outwards
   through radius six, while ebola saturated at three.
+
+The row census estimates locality. Its representative positions do not
+certify equality of whole messages. A propagation stop would reuse the
+fitted direction while continuing to visit targets and compose path edits.
+See the [stage five calibration](../reports/2026-12-28-spr-search.md)
+for the corrected baseline and treatment of ties.
+
+The [column homology experiment](../reports/2026-12-28-spr-search.md#column-homology-experiment)
+compares independent insertion origins with gaps treated as missing
+throughout the substitution fit. Keep the two sets of slack measurements
+separate. The missing-data fit eliminated all connectivity changes on
+the sampled winners.
 
 ### Still to measure
 

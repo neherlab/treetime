@@ -216,6 +216,19 @@ impl<'a> PartitionWalk<'a> {
     method: Method,
     measure: bool,
   ) -> Result<Scores, Report> {
+    self.replay(detached, radius, cancel, verify, method, measure, None)
+  }
+
+  pub(super) fn replay(
+    &self,
+    detached: GraphNodeKey,
+    radius: usize,
+    cancel: &dyn Cancel,
+    verify: bool,
+    method: Method,
+    measure: bool,
+    plan: Option<&search::Plan>,
+  ) -> Result<Scores, Report> {
     let Self {
       counts,
       fits,
@@ -244,7 +257,11 @@ impl<'a> PartitionWalk<'a> {
           slot,
           merged: merged.as_ref().map(|edges| &edges[index]),
         };
+        if let Some(plan) = plan {
+          plan.reset();
+        }
         let walk = Walk {
+          plan,
           fit,
           schedule,
           lengths,

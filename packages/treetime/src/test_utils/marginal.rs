@@ -60,13 +60,37 @@ pub(crate) fn run_sparse_marginal(
   aln: &[AlignmentRecord],
   model: GTR,
 ) -> Result<(f64, SparseReconstruction), Report> {
+  run_sparse_gap_model(graph, branch_lengths, names, aln, model, GapModel::Independent)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum GapModel {
+  Independent,
+  Missing,
+}
+
+pub(crate) fn run_sparse_gap_model(
+  graph: &Graph,
+  branch_lengths: &EdgeMap<Option<f64>>,
+  names: &NodeNames,
+  aln: &[AlignmentRecord],
+  model: GTR,
+  gaps: GapModel,
+) -> Result<(f64, SparseReconstruction), Report> {
   let alphabet = Alphabet::new(AlphabetName::Nuc)?;
-  let fitch = create_fitch_partition(
-    graph,
-    alphabet,
-    leaf_seq_inputs(graph, names, aln.to_vec()),
-    &NoopCancel,
-  )?;
+  // Build a separate Fitch reference for the substitution process. Applying
+  // a mask after fitting would leave component origins inside the messages.
+  let mut evidence = aln.to_vec();
+  if gaps == GapModel::Missing {
+    for record in &mut evidence {
+      for state in &mut record.seq {
+        if alphabet.is_gap(*state) {
+          *state = alphabet.unknown();
+        }
+      }
+    }
+  }
+  let fitch = create_fitch_partition(graph, alphabet, leaf_seq_inputs(graph, names, evidence), &NoopCancel)?;
   let (partition, node_states) = fitch.into_marginal_sparse(graph)?;
   let (reconstruction, log_lh) = SparseReconstruction::seeded(partition, model, node_states).marginal_update(
     graph,

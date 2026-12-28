@@ -252,8 +252,16 @@ fn deleted_ranges_match_fixed_histories(
       },
     );
   }
+  let mut calibrated = Vec::new();
   for fits in [&whole, &split] {
     let walk = history::PartitionWalk::new(fits, &schedule, &lengths, &NoopCancel)?;
+    calibrated.push(search::calibrate(
+      &walk,
+      key("S"),
+      2,
+      fit.partition.total_length,
+      &NoopCancel,
+    )?);
     for method in [Method::Fresh, Method::Replace] {
       let scores = walk.score(key("S"), 2, &NoopCancel, true, method, false)?;
       if reconnect {
@@ -287,6 +295,13 @@ fn deleted_ranges_match_fixed_histories(
         }
       }
       assert!(pending.is_empty());
+    }
+  }
+  assert_eq!(calibrated[0].len(), calibrated[1].len());
+  for ((a, x), (b, y)) in calibrated[0].iter().zip(&calibrated[1]) {
+    assert!((x - y).abs() < 1e-9, "whole {x} split {y}");
+    for (u, v) in [(a.upper, b.upper), (a.lower, b.lower), (a.pendant, b.pendant)] {
+      assert!((u - v).abs() < 1e-9, "whole length {u} split length {v}");
     }
   }
   let prune = Prune::new(&schedule, key("S"))?;
