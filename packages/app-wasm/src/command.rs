@@ -28,10 +28,12 @@ use schemars::JsonSchema;
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use strum::IntoEnumIterator;
 use treetime::progress::{LogSink, StageSink};
 use treetime_schema::skip_serializing_optionals;
+use treetime_utils::io::fs::is_file;
 
 pub const RUN_OUTPUT_DIR: &str = "out";
 
@@ -71,7 +73,7 @@ pub fn run_command(
 ) -> Result<CommandOutcome, Report> {
   args.execute(stages, log)?;
   Ok(CommandOutcome {
-    output_files: written_files(&args.resolve_outputs()?, args.alignments(), folder)?,
+    output_files: written_files(args, folder)?,
   })
 }
 
@@ -82,14 +84,11 @@ pub struct CommandOutcome {
   pub output_files: Vec<OutputFile>,
 }
 
-pub fn written_files(
-  outputs: &ResolvedOutputs,
-  alignments: &[PathBuf],
-  folder: &Path,
-) -> Result<Vec<OutputFile>, Report> {
-  let alignments = alignments_by_path(outputs, alignments);
+pub fn written_files(args: &CommandArgs, folder: &Path) -> Result<Vec<OutputFile>, Report> {
+  let outputs = args.resolve_outputs()?;
+  let alignments = alignments_by_path(&outputs, args.alignments());
   let mut files = vec![];
-  for (kind, paths) in outputs.paths_by_selection() {
+  for (kind, paths) in args.planned_paths(&outputs)? {
     for planned in paths {
       let alignment = alignments.get(&planned);
       files.extend(existing_files(folder, &planned)?.into_iter().map(|path| {
@@ -346,16 +345,8 @@ fn alignments_by_path(outputs: &ResolvedOutputs, alignments: &[PathBuf]) -> BTre
 }
 
 fn existing_files(folder: &Path, planned: &Path) -> Result<Vec<PathBuf>, Report> {
-  let name = planned
-    .file_name()
-    .map(|name| name.to_string_lossy().into_owned())
-    .unwrap_or_default();
-  let Some((prefix, suffix)) = PathPlaceholder::Cds
-    .tokens()
-    .iter()
-    .find_map(|placeholder| name.split_once(placeholder))
-  else {
-    return Ok(if folder.join(planned).is_file() {
+  let Some(template) = PathPlaceholder::Cds.file_name_template(planned) else {
+    return Ok(if is_file(folder.join(planned))? {
       vec![planned.to_path_buf()]
     } else {
       vec![]
@@ -363,17 +354,19 @@ fn existing_files(folder: &Path, planned: &Path) -> Result<Vec<PathBuf>, Report>
   };
   let parent = planned.parent().unwrap_or_else(|| Path::new(""));
   let dir = folder.join(parent);
-  if !dir.is_dir() {
-    return Ok(vec![]);
-  }
-  let mut files = vec![];
-  for entry in fs::read_dir(&dir).wrap_err_with(|| format!("When listing the outputs in '{}'", dir.display()))? {
-    let entry = entry.wrap_err_with(|| format!("When listing the outputs in '{}'", dir.display()))?;
-    let file = entry.file_name().to_string_lossy().into_owned();
-    let matches = file.len() > prefix.len() + suffix.len() && file.starts_with(prefix) && file.ends_with(suffix);
-    if matches && entry.path().is_file() {
-      files.push(parent.join(file));
-    }
-  }
-  Ok(files)
+  let listing_error = || format!("When listing the outputs in '{}'", dir.display());
+  let entries = match fs::read_dir(&dir) {
+    Ok(entries) => entries,
+    Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => return Ok(vec![]),
+    Err(error) => return Err(Report::new(error).wrap_err(listing_error())),
+  };
+  entries
+    .map(|entry| {
+      let entry = entry.wrap_err_with(listing_error)?;
+      let name = entry.file_name().to_string_lossy().into_owned();
+      let written = PathPlaceholder::Cds.value_in(template, &name).is_some() && is_file(entry.path())?;
+      Ok(written.then(|| parent.join(name)))
+    })
+    .flatten_ok()
+    .collect()
 }

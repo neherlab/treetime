@@ -243,7 +243,17 @@ impl PathPlaceholder {
     self.tokens().iter().map(|token| format!("'{token}'")).join(" or ")
   }
 
-  fn file_name_template(self, path: &Path) -> Option<&str> {
+  pub fn value_in<'a>(self, template: &str, text: &'a str) -> Option<&'a str> {
+    let start = self.tokens().iter().filter_map(|token| template.find(token)).min()?;
+    let rest = text.strip_prefix(template.get(..start)?)?;
+    rest
+      .char_indices()
+      .take_while(|(_, char)| !is_separator(*char))
+      .filter_map(|(index, char)| rest.get(..index + char.len_utf8()))
+      .find(|value| self.substitute(template, value) == text)
+  }
+
+  pub fn file_name_template(self, path: &Path) -> Option<&str> {
     path
       .file_name()
       .and_then(|name| name.to_str())

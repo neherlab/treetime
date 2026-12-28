@@ -39,7 +39,7 @@ pub struct FinishedRun {
 pub fn run_files(run: &FinishedRun) -> Result<RunFiles, Report> {
   let config = config_from_settings(run.command, &Value::Object(run.config.0.clone()))?;
   let args = config.args()?;
-  let output_files = written_files(&args.resolve_outputs()?, args.alignments(), &run.folder)
+  let output_files = written_files(&args, &run.folder)
     .wrap_err_with(|| format!("When listing the output files of a `{}` run", run.command))?;
   Ok(RunFiles { config, output_files })
 }
