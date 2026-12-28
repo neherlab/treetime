@@ -36,10 +36,11 @@ export function browserWorkers(jobs: number): Workers {
       modules: { single, threaded: threaded === undefined ? undefined : once(async () => compileWasm(threaded)) },
       jobs,
     }),
-    zip: async (entries) =>
+    zip: async (entries, signal) =>
       zipInWorker(
         () => new Worker(new URL("zip/worker.ts", import.meta.url), { type: "module", name: ZIP_WORKER_NAME }),
         entries,
+        signal,
       ),
   };
 }
@@ -47,7 +48,7 @@ export function browserWorkers(jobs: number): Workers {
 export interface Workers {
   query: QueryWorker;
   runs: RunHost;
-  zip: (entries: readonly ArchiveEntry[]) => Promise<Blob>;
+  zip: (entries: readonly ArchiveEntry[], signal: AbortSignal) => Promise<Blob>;
 }
 
 function once<T>(load: () => Promise<T>): () => Promise<T> {

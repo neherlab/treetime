@@ -57,9 +57,6 @@ export class QueryWorker {
       event.preventDefault();
       lost(event.message === "" ? "the query worker stopped with an error" : event.message);
     });
-    worker.addEventListener("messageerror", () => {
-      lost("the query worker sent a message that the page cannot read");
-    });
 
     const started = this.#module().then(async (module) => rpc.start(module));
     const link: QueryLink = { worker, rpc, started };

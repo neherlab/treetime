@@ -4,13 +4,14 @@ import { ZIP_ARGUMENTS, type ZipFunctions, type ZipPageFunctions } from "./proto
 
 const scope: RpcPort = self;
 
-connectRpc<ZipPageFunctions, ZipFunctions>(
+const page = connectRpc<ZipPageFunctions, ZipFunctions>(
   scope,
   { zip: async (entries) => zipOutputs(entries) },
   {
     arguments: ZIP_ARGUMENTS,
+    eventNames: ["crashed"],
     onProtocolError: (message) => {
-      console.error(`[TreeTime] ${message}`);
+      void page.crashed(message);
     },
   },
 );

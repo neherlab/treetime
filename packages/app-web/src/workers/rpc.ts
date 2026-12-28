@@ -31,6 +31,10 @@ export function connectRpc<Remote extends object, Local extends object>(
   const methods: ReadonlyMap<string, z.ZodType> = new Map(Object.entries(options.arguments));
   const listeners = new Map<RpcListener, (event: MessageEvent) => void>();
 
+  port.addEventListener("messageerror", () => {
+    options.onProtocolError("the worker link received a message that it cannot read");
+  });
+
   return createBirpc<Remote, Local>(local, {
     post: (frame) => {
       port.postMessage(frame);
@@ -85,14 +89,13 @@ export type Rpc<Remote extends object, Local extends object> = BirpcReturn<Remot
 export interface RpcPort {
   // oxlint-disable-next-line anti-slop/no-unknown-parameters -- a port posts any structured-clone value; the receiving side parses each frame
   postMessage(message: unknown): void;
-  addEventListener(type: "message", listener: (event: MessageEvent) => void): void;
+  addEventListener(type: "message" | "messageerror", listener: (event: MessageEvent) => void): void;
   removeEventListener(type: "message", listener: (event: MessageEvent) => void): void;
 }
 
 export interface WorkerPort extends RpcPort {
-  addEventListener(type: "message", listener: (event: MessageEvent) => void): void;
+  addEventListener(type: "message" | "messageerror", listener: (event: MessageEvent) => void): void;
   addEventListener(type: "error", listener: (event: ErrorEvent) => void): void;
-  addEventListener(type: "messageerror", listener: (event: MessageEvent) => void): void;
   terminate(): void;
 }
 

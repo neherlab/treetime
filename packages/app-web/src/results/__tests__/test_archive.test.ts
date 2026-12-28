@@ -9,7 +9,7 @@ describe("output archive", () => {
       { name: "auspice.json", blob: new UnreadableBlob(["{}"]) },
     ];
 
-    const archive = await prepareArchive(async () => zipOutputs(entries), urls);
+    const archive = await prepareArchive(async () => zipOutputs(entries), urls, new AbortController().signal);
 
     expect([archive.status, urls.created]).toStrictEqual(["failed", 0]);
   });
@@ -22,9 +22,26 @@ describe("output archive", () => {
       { name: "auspice.json", blob: new Blob(["{}"]) },
     ];
 
-    const archive = await prepareArchive(async () => zipOutputs(entries), urls);
+    const archive = await prepareArchive(async () => zipOutputs(entries), urls, new AbortController().signal);
 
     expect([archive.status, urls.created]).toStrictEqual(["ready", 1]);
+  });
+
+  test("a ZIP that completes after its build was cancelled is never offered", async () => {
+    const urls = new RecordedUrls();
+    const build = new AbortController();
+
+    const archive = await prepareArchive(
+      async () => {
+        build.abort();
+
+        return zipOutputs([{ name: "tree.nwk", blob: new Blob(["(a,b);"]) }]);
+      },
+      urls,
+      build.signal,
+    );
+
+    expect([archive.status, urls.created]).toStrictEqual(["failed", 0]);
   });
 });
 

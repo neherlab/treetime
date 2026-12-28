@@ -9,8 +9,14 @@ export const ZIP_ARGUMENTS: ArgumentSchemas<ZipFunctions> = {
   zip: z.tuple([z.array(z.strictObject({ name: z.string(), blob: z.instanceof(Blob) }))]),
 };
 
+export const ZIP_PAGE_ARGUMENTS: ArgumentSchemas<ZipPageFunctions> = {
+  crashed: z.tuple([z.string()]),
+};
+
 export interface ZipFunctions {
   zip(entries: ArchiveEntry[]): Promise<Blob>;
 }
 
-export type ZipPageFunctions = Record<never, never>;
+export interface ZipPageFunctions {
+  crashed(message: string): void;
+}

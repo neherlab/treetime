@@ -12,9 +12,15 @@ export async function zipOutputs(entries: readonly ArchiveEntry[]): Promise<Blob
   return new Blob(chunks, { type: "application/zip" });
 }
 
-export async function prepareArchive(zip: () => Promise<Blob>, urls: ObjectUrls): Promise<ArchiveState> {
+export async function prepareArchive(
+  zip: () => Promise<Blob>,
+  urls: ObjectUrls,
+  signal: AbortSignal,
+): Promise<ArchiveState> {
   try {
     const blob = await zip();
+
+    signal.throwIfAborted();
 
     return { status: "ready", url: urls.createObjectURL(blob), size: blob.size };
   } catch (error: unknown) {

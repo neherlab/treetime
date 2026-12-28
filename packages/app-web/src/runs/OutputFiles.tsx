@@ -24,7 +24,7 @@ export function OutputFiles({ run, citation }: { run: Run; citation: Citation })
     <Panel
       title="Output files"
       hint={`${files.length} files, ${formatBytes(totalSize(files))}`}
-      actions={<ArchiveButton run={run} />}
+      actions={<ArchiveButton key={run.id} run={run} />}
     >
       <Table>
         <TableHeader>
@@ -62,11 +62,14 @@ export function OutputFiles({ run, citation }: { run: Run; citation: Citation })
 function ArchiveButton({ run }: { run: Run }) {
   const { zip } = useWorkers();
   const [archive, setArchive] = useState<ArchiveState>(IDLE);
+  const building = useRef<AbortController | undefined>(undefined);
   const url = useRef<string | undefined>(undefined);
   const name = downloadName(run.title, ".zip");
 
   useEffect(
     () => () => {
+      building.current?.abort();
+
       if (url.current !== undefined) {
         URL.revokeObjectURL(url.current);
       }
@@ -75,14 +78,24 @@ function ArchiveButton({ run }: { run: Run }) {
   );
 
   const build = useCallback(async () => {
+    const controller = new AbortController();
+
+    building.current = controller;
     setArchive({ status: "building" });
 
-    const prepared = await prepareArchive(
-      async () => zip(run.outputs.map(({ path, blob }) => ({ name: path, blob }))),
-      URL,
-    );
+    const entries = run.outputs.map(({ path, blob }) => ({ name: path, blob }));
+    const prepared = await prepareArchive(async () => zip(entries, controller.signal), URL, controller.signal);
 
-    url.current = prepared.status === "ready" ? prepared.url : undefined;
+    if (prepared.status === "ready") {
+      if (controller.signal.aborted) {
+        URL.revokeObjectURL(prepared.url);
+
+        return;
+      }
+
+      url.current = prepared.url;
+    }
+
     setArchive(prepared);
   }, [run.outputs, zip]);
 
