@@ -24,7 +24,7 @@ import Plus from "~icons/lucide/plus";
 import Search from "~icons/lucide/search";
 
 import { toggledChoice } from "../components/toggleChoice";
-import { headlineText } from "../format";
+import { hasHeadline, headlineText } from "../format";
 import { useRunView } from "../queries/hooks";
 import { listedRuns as storedRuns, type Run, useRunStore } from "../store/runs";
 import { useShellStore } from "../store/shell";
@@ -165,7 +165,7 @@ function CommandFilter({ commands }: { commands: readonly WebCommand[] }) {
 function RunItem({ run }: { run: Run }) {
   const currentId = useParams({ strict: false, select: (params) => params.id });
   const flags = changedFlags(run);
-  const { data: view } = useRunView(run);
+  const { data: view } = useRunView(run, hasHeadline(run.command));
   const headline = view === undefined ? "" : headlineText(view.results.results);
 
   return (
@@ -179,12 +179,14 @@ function RunItem({ run }: { run: Run }) {
           <StatusIcon status={run.status} />
         </span>
         <span className="grid min-w-0 flex-1 gap-0.5">
-          <span className="flex items-baseline gap-2">
-            <span className="truncate font-bold" title={run.title}>
-              {run.title}
-            </span>
-            <span className="text-muted-foreground ml-auto text-xs whitespace-nowrap">{headline}</span>
+          <span className="truncate font-bold" title={run.title}>
+            {run.title}
           </span>
+          {headline !== "" && (
+            <span className="text-muted-foreground truncate text-xs tabular-nums" title={headline}>
+              {headline}
+            </span>
+          )}
           <span className="text-muted-foreground flex items-center gap-1 overflow-hidden text-xs">
             <span className="text-primary font-bold">{run.command}</span>
             {flags.slice(0, FLAGS_SHOWN).map((flag) => (
