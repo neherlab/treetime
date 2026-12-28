@@ -7,4 +7,4 @@ Without a `jobs` URL parameter, every web run uses 8 threads (`DEFAULT_JOBS` in 
 
 ## Fix direction
 
-Default the job count to `navigator.hardwareConcurrency`, bounded above by 8, and keep the `jobs` URL parameter as the override. [kb/decisions/web-app-webassembly-workers.md](../decisions/web-app-webassembly-workers.md) records the default of 8, so the change needs the approval of the user and an update of that file.
+Default the job count to `navigator.hardwareConcurrency`, at most 8, and keep the `jobs` URL parameter as the override. The bound applies only to the default: the `jobs` URL parameter has no upper limit (decided by the user, Mon 28 Dec 2026). [kb/decisions/web-app-webassembly-workers.md](../decisions/web-app-webassembly-workers.md) records the default of 8, so the change needs the approval of the user and an update of that file.

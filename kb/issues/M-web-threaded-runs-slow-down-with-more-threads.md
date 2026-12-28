@@ -25,7 +25,7 @@ Run time from the click on "Run time tree" to the finished status, Chromium on a
 
 ## Fix direction
 
-Remove the cause that the investigation finds. Until then, a page default of 2 threads is faster than 8 on this dataset; a change of the default needs the approval of the user and an update of [kb/decisions/web-app-webassembly-workers.md](../decisions/web-app-webassembly-workers.md) ([N-web-default-jobs-ignore-the-core-count.md](N-web-default-jobs-ignore-the-core-count.md)).
+Remove the cause that the investigation finds. The `jobs` URL parameter keeps no upper limit (decided by the user, Mon 28 Dec 2026), so the fix belongs in the module or in the default. Until then, a page default of 2 threads is faster than 8 on this dataset; a change of the default needs the approval of the user and an update of [kb/decisions/web-app-webassembly-workers.md](../decisions/web-app-webassembly-workers.md) ([N-web-default-jobs-ignore-the-core-count.md](N-web-default-jobs-ignore-the-core-count.md)).
 
 ## Validation
 
