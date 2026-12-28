@@ -68,7 +68,7 @@ pub fn clade_in_runs(request: &CladeRequest) -> Result<CladeInRuns, Report> {
     .collect();
   Ok(CladeInRuns {
     matches,
-    searched_runs: others.len(),
+    searched_runs: trees.len(),
     unreadable_runs,
   })
 }
@@ -104,7 +104,7 @@ pub struct OtherRun {
 pub struct CladeInRuns {
   /// Runs whose tree has a node with the same set of samples below it.
   pub matches: Vec<CladeMatch>,
-  /// Number of other finished time-tree runs searched.
+  /// Number of other finished time-tree runs whose tree was read and searched.
   pub searched_runs: usize,
   /// Runs whose tree could not be read, with the reason.
   pub unreadable_runs: Vec<UnreadableRun>,
