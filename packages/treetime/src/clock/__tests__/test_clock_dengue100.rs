@@ -147,7 +147,7 @@ mod tests {
         Some("date"),
       )
       .and_then(|table| table.dates(&DateParserOptions::default()))?;
-      let dates = dates_by_node(dates, &nwk_parsed.graph, &nwk_parsed.names);
+      let dates = dates_by_node(dates.rows, &nwk_parsed.graph, &nwk_parsed.names);
       Ok((nwk_parsed, dates))
     }
 

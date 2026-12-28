@@ -1,10 +1,14 @@
 use crate::csv::{
   ColumnRule, delimiter_from_path, detect_csv_delimiter, find_column, normalize_csv_headers, table_records,
 };
+use deser::{Deserialize, Serialize};
 use eyre::{Report, WrapErr};
+use itertools::{Either, Itertools};
+use schemars::JsonSchema;
 use std::io::BufRead;
 use std::path::Path;
 pub use treetime_primitives::date::{DateConstraint, DateExact, DateRange, DateValue};
+use treetime_utils::datetime::invalid_date::InvalidDate;
 use treetime_utils::datetime::options::DateParserOptions;
 use treetime_utils::datetime::parse_date::{parse_date, parse_date_range};
 use treetime_utils::datetime::parse_uncertain_date::parse_date_uncertain;
@@ -107,9 +111,9 @@ pub struct MetadataTable {
 }
 
 impl MetadataTable {
-  pub fn dates(&self, options: &DateParserOptions) -> Result<Vec<(String, Option<DateConstraint>)>, Report> {
+  pub fn dates(&self, options: &DateParserOptions) -> Result<MetadataDates, Report> {
     let column = self.date_column.as_ref().map_err(|report| make_report!("{report}"))?;
-    self
+    let cells = self
       .rows
       .iter()
       .enumerate()
@@ -118,10 +122,20 @@ impl MetadataTable {
           .date
           .as_deref()
           .ok_or_else(|| make_internal_report!("Row '{index}' has no value in date column '{column}'"))?;
-        let date = read_date(raw, options).wrap_err_with(|| format!("When reading row {index}, column '{column}'"))?;
-        Ok((row.name.clone(), date))
+        Ok((row.name.clone(), raw))
       })
-      .collect()
+      .collect::<Result<Vec<_>, Report>>()?;
+    let (rows, invalid) = cells
+      .into_iter()
+      .partition_map(|(name, raw)| match read_date(raw, options) {
+        Ok(date) => Either::Left((name, date)),
+        Err(InvalidDate { reason }) => Either::Right(InvalidDateCell {
+          name,
+          cell: raw.trim().to_owned(),
+          reason,
+        }),
+      });
+    Ok(MetadataDates { rows, invalid })
   }
 }
 
@@ -131,58 +145,67 @@ pub struct MetadataRow {
   pub date: Option<String>,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct MetadataDates {
+  pub rows: Vec<(String, Option<DateConstraint>)>,
+  pub invalid: Vec<InvalidDateCell>,
+}
+
+/// A cell of the date column that is written as a date but holds no possible date, such as `2021-02-29`.
+#[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize, Deserialize)]
+pub struct InvalidDateCell {
+  /// Sample name of the row.
+  pub name: String,
+  /// The cell, as written.
+  pub cell: String,
+  /// Why the cell holds no possible date.
+  pub reason: String,
+}
+
+pub(crate) fn read_date(date_str: &str, options: &DateParserOptions) -> Result<Option<DateConstraint>, InvalidDate> {
+  let trimmed = date_str.trim();
+  let value = read_date_value(trimmed, options)?;
+  Ok(value.map(|value| DateConstraint {
+    raw: trimmed.to_owned(),
+    value,
+  }))
+}
+
 #[cfg_attr(
   dylint_lib = "custom",
   expect(
     error_dropped_by_pattern,
-    reason = "each date notation is tried in turn; a value that matches none is reported by the caller as missing"
+    reason = "each date notation is tried in turn; a cell that is no calendar date or no number can belong to a later notation"
   )
 )]
-pub(crate) fn read_date(date_str: &str, options: &DateParserOptions) -> Result<Option<DateConstraint>, Report> {
-  let trimmed = date_str.trim();
-
-  if let Ok(year_fraction) = trimmed.parse::<f64>()
-    && year_fraction.is_finite()
-    && (1000.0..=3000.0).contains(&year_fraction)
+fn read_date_value(cell: &str, options: &DateParserOptions) -> Result<Option<DateValue>, InvalidDate> {
+  if let Ok(numeric_date) = cell.parse::<f64>()
+    && numeric_date.is_finite()
+    && (1000.0..=3000.0).contains(&numeric_date)
   {
-    return Ok(Some(DateConstraint {
-      raw: trimmed.to_owned(),
-      value: DateValue::Exact(DateExact { value: year_fraction }),
-    }));
+    return Ok(Some(DateValue::Exact(DateExact { value: numeric_date })));
   }
 
-  if let Ok(date) = parse_date(trimmed, options) {
-    return Ok(Some(DateConstraint {
-      raw: trimmed.to_owned(),
-      value: DateValue::Exact(DateExact {
-        value: date_to_year_fraction(&date),
-      }),
-    }));
+  if let Ok(date) = parse_date(cell, options) {
+    return Ok(Some(DateValue::Exact(DateExact {
+      value: date_to_year_fraction(&date),
+    })));
   }
 
-  if let Ok(year_fraction) = trimmed.parse::<f64>()
-    && year_fraction.is_finite()
+  if let Ok(numeric_date) = cell.parse::<f64>()
+    && numeric_date.is_finite()
   {
-    return Ok(Some(DateConstraint {
-      raw: trimmed.to_owned(),
-      value: DateValue::Exact(DateExact { value: year_fraction }),
-    }));
+    return Ok(Some(DateValue::Exact(DateExact { value: numeric_date })));
   }
 
-  if let Ok(date_range) = parse_date_uncertain(trimmed, options) {
+  if let Some(date_range) = parse_date_uncertain(cell, options)? {
     let (start, end) = date_range_to_year_fraction_range(&date_range);
-    return Ok(Some(DateConstraint {
-      raw: trimmed.to_owned(),
-      value: DateValue::Uncertain(DateRange { start, end }),
-    }));
+    return Ok(Some(DateValue::Uncertain(DateRange { start, end })));
   }
 
-  if let Ok(date_range) = parse_date_range(trimmed, options) {
+  if let Some(date_range) = parse_date_range(cell, options)? {
     let (start, end) = date_range_to_year_fraction_range(&date_range);
-    return Ok(Some(DateConstraint {
-      raw: trimmed.to_owned(),
-      value: DateValue::Range(DateRange { start, end }),
-    }));
+    return Ok(Some(DateValue::Range(DateRange { start, end })));
   }
 
   Ok(None)

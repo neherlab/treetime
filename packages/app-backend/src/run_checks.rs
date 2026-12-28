@@ -1,4 +1,4 @@
-use crate::check_inputs::{AlignmentFacts, InputFacts, InputKind};
+use crate::check_inputs::{AlignmentFacts, DateFacts, InputFacts, InputKind};
 use crate::command::AppCommandExt;
 use crate::partition_preview::PartitionPreview;
 use app_commands::command::AppCommand;
@@ -11,6 +11,7 @@ use itertools::Itertools;
 use schemars::JsonSchema;
 use serde_json::{Map, Value};
 use std::iter;
+use treetime_io::dates_csv::InvalidDateCell;
 use treetime_schema::skip_serializing_optionals;
 use treetime_utils::cast::ToF64Exact;
 use treetime_utils::fmt::string::name_list;
@@ -20,6 +21,8 @@ const MONTH_ROUNDING_FACTOR: usize = 4;
 const DATE_COLUMN_SETTING: &str = "date_column";
 
 const ALLOW_MISSING_SEQUENCES_SETTING: &str = "allow_missing_sequences";
+
+const ALLOW_INVALID_DATES_SETTING: &str = "allow_invalid_dates";
 
 const RULES: [fn(&CheckContext<'_>) -> Vec<RunCheck>; 9] = [
   missing_inputs,
@@ -332,8 +335,53 @@ fn metadata(context: &CheckContext<'_>) -> Vec<RunCheck> {
         ),
       ));
     }
+    checks.extend(invalid_dates(context, metadata.dates.as_ref()));
   }
   checks
+}
+
+fn invalid_dates(context: &CheckContext<'_>, dates: Option<&DateFacts>) -> Option<RunCheck> {
+  let invalid = dates.map(|dates| dates.invalid.as_slice()).unwrap_or_default();
+  if invalid.is_empty() {
+    return None;
+  }
+  let cells = invalid
+    .iter()
+    .map(|InvalidDateCell { name, cell, reason }| format!("{name}: '{cell}' ({reason})"))
+    .collect_vec();
+  let allowed = context
+    .config
+    .and_then(|config| config.get(ALLOW_INVALID_DATES_SETTING))
+    == Some(&Value::Bool(true));
+  let check = if allowed {
+    warn(
+      "invalid-dates",
+      format!(
+        "{} dates are invalid and those samples get no date: {}.",
+        invalid.len(),
+        name_list(&cells)
+      ),
+    )
+  } else {
+    RunCheck {
+      fix: Some(CheckFix {
+        label: "Give these samples no date".to_owned(),
+        patch: vec![SettingPatch {
+          key: ALLOW_INVALID_DATES_SETTING.to_owned(),
+          value: Some(JsonValue(Value::Bool(true))),
+        }],
+      }),
+      ..block(
+        "invalid-dates",
+        format!(
+          "{} dates are invalid: {}. Correct these cells, or let the run give these samples no date.",
+          invalid.len(),
+          name_list(&cells)
+        ),
+      )
+    }
+  };
+  Some(check.concerning(&[InputKind::Metadata.setting(), ALLOW_INVALID_DATES_SETTING]))
 }
 
 fn dates_rounded_to_the_month(context: &CheckContext<'_>) -> Vec<RunCheck> {

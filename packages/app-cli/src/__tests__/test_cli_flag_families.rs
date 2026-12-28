@@ -38,7 +38,7 @@ pub(crate) mod tests {
     Family { name: "Ambiguity report",         commands: &[TT, AN, MU],        flags: &["--ambiguity-threshold", "--ambiguity-outputs"] },
     Family { name: "Branch-length estimation", commands: &[TT, OP],            flags: &["--max-iter", "--no-indels", "--partition-rates", "--divergence-units", "--no-collapse-short-branches"] },
     Family { name: "Metadata",                 commands: &[TT, CL, MU],        flags: &["--metadata", "--metadata-id-columns", "--metadata-delimiters"] },
-    Family { name: "Dates",                    commands: &[TT, CL],            flags: &["--date-column", "--date-format"] },
+    Family { name: "Dates",                    commands: &[TT, CL],            flags: &["--date-column", "--date-format", "--allow-invalid-dates"] },
     Family { name: "Rooting",                  commands: &[TT, CL, OP],        flags: &["--reroot", "--outgroup", "--keep-root"] },
     Family { name: "Clock filter",             commands: &[TT, CL],            flags: &["--clock-filter", "--allow-negative-rate", "--prune-filtered-tips", "--prune-undated-tips", "--keep-tips", "--keep-tips-file"] },
     Family { name: "Random steps",             commands: &[TT, AN, HO, OP, BU], flags: &["--seed"] },

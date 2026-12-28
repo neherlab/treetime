@@ -78,6 +78,12 @@
       "default": "%Y-%m-%d",
       "x-cli-flag": "--date-format"
     },
+    "allow_invalid_dates": {
+      "description": "Give samples with an invalid date, such as 2021-02-29, no date instead of stopping\n\nA date is invalid when its day or month lies outside the calendar (2021-02-29, 2024-13), or when a range ends before it begins (2024-01-03/2024-01-01). Without this flag the run stops and names each such sample and cell; with it, the run names them in a warning.",
+      "type": "boolean",
+      "default": false,
+      "x-cli-flag": "--allow-invalid-dates"
+    },
     "clock_filter": {
       "description": "Ignore tips that do not follow a loose clock: the number of interquartile ranges from the root-to-tip regression\nbeyond which a tip is an outlier.\n\n0 switches the filter off.",
       "type": "number",

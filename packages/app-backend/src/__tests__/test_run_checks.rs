@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-  use crate::check_inputs::{AlignmentFacts, InputFacts, InputKind, InputProblem};
+  use crate::check_inputs::{AlignmentFacts, DateFacts, InputFacts, InputKind, InputProblem};
   use crate::run_checks::{
     CheckContext, CheckFix, CheckLevel, ConfigRejection, RunCheck, SettingPatch, rejection_messages, run_checks,
   };
@@ -10,6 +10,7 @@ mod tests {
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use serde_json::{Value, json};
+  use treetime_io::dates_csv::InvalidDateCell;
   use treetime_utils::{o, vec_of_owned};
 
   #[rustfmt::skip]
@@ -395,6 +396,44 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
+  #[case::stop(  json!({}),                              CheckLevel::Block, "2 dates are invalid: A: '2021-02-29' (day 29 does not exist in 2021-02), B: '2024-13' (month 13 does not exist). Correct these cells, or let the run give these samples no date.", true)]
+  #[case::allowed(json!({ "allow_invalid_dates": true }), CheckLevel::Warn,  "2 dates are invalid and those samples get no date: A: '2021-02-29' (day 29 does not exist in 2021-02), B: '2024-13' (month 13 does not exist).",                                          false)]
+  #[trace]
+  fn test_run_checks_invalid_dates_stop_unless_allowed(
+    #[case] allow: Value,
+    #[case] level: CheckLevel,
+    #[case] text: &str,
+    #[case] offers_fix: bool,
+  ) {
+    let mut settings = json!({ "tree": "t.nwk", "metadata": "m.tsv" });
+    settings.as_object_mut().unwrap().extend(allow.as_object().unwrap().clone());
+    let config = config(AppCommand::Timetree, &settings);
+    let invalid = vec![
+      InvalidDateCell { name: o!("A"), cell: o!("2021-02-29"), reason: o!("day 29 does not exist in 2021-02") },
+      InvalidDateCell { name: o!("B"), cell: o!("2024-13"), reason: o!("month 13 does not exist") },
+    ];
+    let facts = InputFacts {
+      metadata: Some(metadata(Some("date"), Some(DateFacts { invalid, ..dates(vec![], 0, 0) }))),
+      ..facts_with_tree(20)
+    };
+    let fix = offers_fix.then(|| CheckFix {
+      label: o!("Give these samples no date"),
+      patch: vec![SettingPatch { key: o!("allow_invalid_dates"), value: Some(JsonValue(Value::Bool(true))) }],
+    });
+    assert_eq!(
+      vec![RunCheck {
+        id: o!("invalid-dates"),
+        level,
+        text: o!(text),
+        settings: vec_of_owned!["metadata", "allow_invalid_dates"],
+        fix,
+      }],
+      checks(AppCommand::Timetree, Some(&config), None, Some(&facts))
+    );
+  }
+
+  #[rustfmt::skip]
+  #[rstest]
   #[case::above_a_quarter(  AppCommand::Timetree,  3, 10, true)]
   #[case::exactly_a_quarter(AppCommand::Timetree,  2,  8, false)]
   #[case::no_exact_days(    AppCommand::Clock,     0,  0, false)]
@@ -680,6 +719,7 @@ mod tests {
       DateFacts {
         readable: 20 - unreadable.len(),
         unreadable,
+        invalid: vec![],
         exact_days,
         on_day_1_or_15,
       }

@@ -164,6 +164,9 @@ treetime timetree --config timetree.yaml -O results
 * `--date-format <FORMAT>` — Format used to parse string sampling dates (numeric, ISO, and uncertain dates parse regardless)
 
   Default value: `%Y-%m-%d`
+* `--allow-invalid-dates` — Give samples with an invalid date, such as 2021-02-29, no date instead of stopping
+
+   A date is invalid when its day or month lies outside the calendar (2021-02-29, 2024-13), or when a range ends before it begins (2024-01-03/2024-01-01). Without this flag the run stops and names each such sample and cell; with it, the run names them in a warning.
 * `--sequence-length <N>` — Length of the sequences, used to calculate the expected variation of the branch lengths
 
    Required without `--alignment`, and applies only then: with an alignment, the run takes the length from the alignment.
@@ -854,6 +857,9 @@ treetime clock -t tree.nwk -m metadata.tsv --keep-root --output-rtt rtt.tsv
 * `--date-format <FORMAT>` — Format used to parse string sampling dates (numeric, ISO, and uncertain dates parse regardless)
 
   Default value: `%Y-%m-%d`
+* `--allow-invalid-dates` — Give samples with an invalid date, such as 2021-02-29, no date instead of stopping
+
+   A date is invalid when its day or month lies outside the calendar (2021-02-29, 2024-13), or when a range ends before it begins (2024-01-03/2024-01-01). Without this flag the run stops and names each such sample and cell; with it, the run names them in a warning.
 * `--clock-filter <CLOCK_FILTER>` — Ignore tips that do not follow a loose clock: the number of interquartile ranges from the root-to-tip regression beyond which a tip is an outlier.
 
    0 switches the filter off.

@@ -254,11 +254,21 @@ export const zAnnotationFacts = z.object({
 });
 
 /**
+ * A cell of the date column that is written as a date but holds no possible date, such as `2021-02-29`.
+ */
+export const zInvalidDateCell = z.object({
+  name: z.string(),
+  cell: z.string(),
+  reason: z.string()
+});
+
+/**
  * Facts about the sampling dates of a metadata table.
  */
 export const zDateFacts = z.object({
   readable: z.int().gte(0),
   unreadable: z.array(z.string()),
+  invalid: z.array(zInvalidDateCell),
   exact_days: z.int().gte(0),
   on_day_1_or_15: z.int().gte(0)
 });
@@ -488,6 +498,7 @@ export const zRunWarningKind = z.union([
   z.literal('duplicate-node-names'),
   z.literal('duplicate-sequence-names'),
   z.literal('duplicate-metadata-names'),
+  z.literal('invalid-dates'),
   z.literal('cds-without-partition-sites'),
   z.literal('annotation-cds-rejected'),
   z.literal('annotation-gene-not-converted'),
@@ -2090,6 +2101,7 @@ export const zClockConfig = z.strictObject({
   metadata_delimiters: z.array(z.string().length(1)).optional(),
   date_column: z.string().optional(),
   date_format: z.string().optional(),
+  allow_invalid_dates: z.boolean().optional(),
   clock_filter: z.number().optional(),
   allow_negative_rate: z.boolean().optional(),
   prune_filtered_tips: z.boolean().optional(),
@@ -3523,6 +3535,7 @@ export const zTimetreeConfig = z.strictObject({
   metadata_delimiters: z.array(z.string().length(1)).optional(),
   date_column: z.string().optional(),
   date_format: z.string().optional(),
+  allow_invalid_dates: z.boolean().optional(),
   sequence_length: z.int().gte(0).optional(),
   alphabet: zAlphabetName.optional(),
   zero_based: z.boolean().optional(),

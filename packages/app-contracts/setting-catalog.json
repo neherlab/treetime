@@ -504,6 +504,27 @@
           "more": ""
         },
         {
+          "key": "allow_invalid_dates",
+          "label": "Allow invalid dates",
+          "flag": "--allow-invalid-dates",
+          "group": "Input data",
+          "role": "setting",
+          "kind": "switch",
+          "nullable": false,
+          "options": [],
+          "item_kind": "string",
+          "fields": [],
+          "variants": [],
+          "default_value": false,
+          "examples": [],
+          "value_names": [
+            "ALLOW_INVALID_DATES"
+          ],
+          "conflicts": [],
+          "help": "Give samples with an invalid date, such as 2021-02-29, no date instead of stopping",
+          "more": "A date is invalid when its day or month lies outside the calendar (2021-02-29, 2024-13), or when a range ends before it begins (2024-01-03/2024-01-01). Without this flag the run stops and names each such sample and cell; with it, the run names them in a warning."
+        },
+        {
           "key": "sequence_length",
           "label": "Sequence length",
           "flag": "--sequence-length",
@@ -5647,6 +5668,27 @@
           "conflicts": [],
           "help": "Format used to parse string sampling dates (numeric, ISO, and uncertain dates parse regardless)",
           "more": ""
+        },
+        {
+          "key": "allow_invalid_dates",
+          "label": "Allow invalid dates",
+          "flag": "--allow-invalid-dates",
+          "group": "Input data",
+          "role": "setting",
+          "kind": "switch",
+          "nullable": false,
+          "options": [],
+          "item_kind": "string",
+          "fields": [],
+          "variants": [],
+          "default_value": false,
+          "examples": [],
+          "value_names": [
+            "ALLOW_INVALID_DATES"
+          ],
+          "conflicts": [],
+          "help": "Give samples with an invalid date, such as 2021-02-29, no date instead of stopping",
+          "more": "A date is invalid when its day or month lies outside the calendar (2021-02-29, 2024-13), or when a range ends before it begins (2024-01-03/2024-01-01). Without this flag the run stops and names each such sample and cell; with it, the run names them in a warning."
         },
         {
           "key": "clock_filter",

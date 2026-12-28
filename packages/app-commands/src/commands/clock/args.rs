@@ -66,6 +66,7 @@ impl TryFrom<TreetimeClockArgsRaw> for TreetimeClockArgs {
       date_column: DateColumnArgs {
         date_column,
         date_format,
+        allow_invalid_dates,
       },
       clock_filter:
         ClockFilterArgs {
@@ -112,6 +113,7 @@ impl TryFrom<TreetimeClockArgsRaw> for TreetimeClockArgs {
         },
         date_column,
         date_format,
+        allow_invalid_dates,
       },
       clock_filter,
       allow_negative_rate,

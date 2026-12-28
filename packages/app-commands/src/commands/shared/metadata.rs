@@ -89,6 +89,12 @@ pub struct DateColumnArgs {
   #[default(DEFAULT_DATE_FORMAT.to_owned())]
   #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, value_name = "FORMAT", default_value = DEFAULT_DATE_FORMAT, help_heading = "Input data"))]
   pub date_format: String,
+
+  /// Give samples with an invalid date, such as 2021-02-29, no date instead of stopping
+  ///
+  /// A date is invalid when its day or month lies outside the calendar (2021-02-29, 2024-13), or when a range ends before it begins (2024-01-03/2024-01-01). Without this flag the run stops and names each such sample and cell; with it, the run names them in a warning.
+  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, help_heading = "Input data"))]
+  pub allow_invalid_dates: bool,
 }
 
 #[derive(Debug, Clone)]

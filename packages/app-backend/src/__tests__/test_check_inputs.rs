@@ -16,7 +16,7 @@ mod tests {
   use strum::IntoEnumIterator;
   use tempfile::tempdir;
   use treetime_io::csv::{default_metadata_delimiters, default_name_candidates};
-  use treetime_io::dates_csv::metadata_read;
+  use treetime_io::dates_csv::{MetadataDates, metadata_read};
   use treetime_utils::datetime::options::DateParserOptions;
 
   #[test]
@@ -65,6 +65,7 @@ mod tests {
           dates: Some(DateFacts {
             readable: 86,
             unreadable: vec![],
+            invalid: vec![],
             exact_days: 86,
             on_day_1_or_15: 54,
           }),
@@ -118,6 +119,7 @@ mod tests {
         Some(DateFacts {
           readable: 3,
           unreadable: vec!["C".to_owned()],
+          invalid: vec![],
           exact_days: 3,
           on_day_1_or_15: 2,
         }),
@@ -316,7 +318,7 @@ mod tests {
   #[case::csv_named_as_tsv(b'\t', ',')]
   #[trace]
   fn test_check_inputs_metadata_facts_match_the_command_dates(#[case] path_delimiter: u8, #[case] delimiter: char) {
-    let rows = [["strain", "date", "country"], ["A", "2020-01-15", "usa"], ["B", "2020-02-03", "peru"], ["C", "soon", "chile"]];
+    let rows = [["strain", "date", "country"], ["A", "2020-01-15", "usa"], ["B", "2020-02-03", "peru"], ["C", "soon", "chile"], ["D", "2021-02-29", "fiji"]];
     let text = rows.iter().map(|row| row.join(&delimiter.to_string())).join("\n");
     let table = || {
       metadata_read(
@@ -330,7 +332,7 @@ mod tests {
       .unwrap()
     };
 
-    let command_dates = table().dates(&DateParserOptions::default()).unwrap();
+    let MetadataDates { rows: command_dates, invalid } = table().dates(&DateParserOptions::default()).unwrap();
     let read = metadata_summary(table(), &DateParserOptions::default());
 
     let date_facts = read.facts.dates.clone().unwrap();
@@ -338,9 +340,14 @@ mod tests {
       (
         "strain".to_owned(),
         Some("date".to_owned()),
-        command_dates.iter().map(|(name, _)| name.clone()).collect::<BTreeSet<_>>(),
+        command_dates
+          .iter()
+          .map(|(name, _)| name.clone())
+          .chain(invalid.iter().map(|cell| cell.name.clone()))
+          .collect::<BTreeSet<_>>(),
         command_dates.iter().filter(|(_, date)| date.is_some()).count(),
         vec!["C".to_owned()],
+        invalid,
         1,
       ),
       (
@@ -349,6 +356,7 @@ mod tests {
         read.names,
         date_facts.readable,
         date_facts.unreadable,
+        date_facts.invalid,
         date_facts.on_day_1_or_15,
       )
     );
@@ -356,8 +364,8 @@ mod tests {
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::without_format(json!(null),         DateFacts { readable: 0, unreadable: vec!["A".to_owned()], exact_days: 0, on_day_1_or_15: 0 })]
-  #[case::with_format(   json!("%d %b %Y"),   DateFacts { readable: 1, unreadable: vec![],               exact_days: 1, on_day_1_or_15: 1 })]
+  #[case::without_format(json!(null),         DateFacts { readable: 0, unreadable: vec!["A".to_owned()], invalid: vec![], exact_days: 0, on_day_1_or_15: 0 })]
+  #[case::with_format(   json!("%d %b %Y"),   DateFacts { readable: 1, unreadable: vec![],               invalid: vec![], exact_days: 1, on_day_1_or_15: 1 })]
   #[trace]
   fn test_check_inputs_reads_dates_in_the_configured_date_format(
     #[case] date_format: serde_json::Value,

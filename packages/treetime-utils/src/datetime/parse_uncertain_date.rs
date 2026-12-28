@@ -1,89 +1,100 @@
 use crate::datetime::date_range::DateRange;
 use crate::datetime::datetime::days_in_month;
 use crate::datetime::format_to_regex::date_format_to_regex;
+use crate::datetime::invalid_date::InvalidDate;
 use crate::datetime::options::DateParserOptions;
-use crate::make_error;
 use eyre::Report;
-use itertools::Itertools;
+use itertools::{Itertools, iproduct};
 use regex::Regex;
 use std::sync::LazyLock;
 
 const SUPPORTED_YEARS: (u32, u32) = (1, 9999);
 
-#[cfg_attr(
-  dylint_lib = "custom",
-  expect(
-    error_dropped_by_pattern,
-    reason = "each accepted format is tried in turn; the final error names the unrecognized input"
-  )
-)]
-pub fn parse_date_uncertain(date_uncertain_str: &str, _options: &DateParserOptions) -> Result<DateRange, Report> {
-  for regex in DATE_UNCERTAIN_REGEXES.iter() {
-    if let Some(caps) = regex.captures(date_uncertain_str) {
-      let [year, month, day] = ["year", "month", "day"].map(|name| {
-        caps.name(name).and_then(|s| {
-          let s = s.as_str();
-          if s.chars().all(|c| c == 'X') { None } else { Some(s) }
-        })
-      });
-
-      if let Ok(Some(range)) = determine_date_range(year, month, day) {
-        return Ok(range);
-      }
-    }
-  }
-  make_error!("Unrecognized date format: {date_uncertain_str}")
+pub fn parse_date_uncertain(
+  date_uncertain_str: &str,
+  _options: &DateParserOptions,
+) -> Result<Option<DateRange>, InvalidDate> {
+  let Some(caps) = DATE_UNCERTAIN_REGEXES
+    .iter()
+    .find_map(|regex| regex.captures(date_uncertain_str))
+  else {
+    return Ok(None);
+  };
+  let [year, month, day] = ["year", "month", "day"].map(|name| {
+    caps
+      .name(name)
+      .map(|component| component.as_str())
+      .filter(|component| !component.chars().all(|c| c == 'X'))
+  });
+  determine_date_range(year, month, day)
 }
 
-#[cfg_attr(
-  dylint_lib = "custom",
-  expect(
-    result_defaulted,
-    reason = "a component outside its calendar range leaves that component unresolved, so a less specific pattern can match"
-  )
-)]
 fn determine_date_range(
   year: Option<&str>,
   month: Option<&str>,
   day: Option<&str>,
-) -> Result<Option<DateRange>, Report> {
-  let year = year.and_then(|year| resolve_uncertain_date_component(year, SUPPORTED_YEARS).ok());
-
-  let month = month.and_then(|month| resolve_uncertain_date_component(month, (1, 12)).ok());
-
-  let day = if let (Some(year), Some(month)) = (year, month) {
-    let day_max = days_in_month(year.1, month.1)?;
-    day.and_then(|day| resolve_uncertain_date_component(day, (1, day_max)).ok())
-  } else {
-    None
+) -> Result<Option<DateRange>, InvalidDate> {
+  let Some(year_text) = year else {
+    return Ok(None);
   };
-
-  match (year, month, day) {
-    (Some((year_min, year_max)), Some((month_min, month_max)), Some((day_min, day_max))) => Ok(Some(
-      DateRange::from_ymd((year_min, month_min, day_min), (year_max, month_max, day_max))?,
-    )),
-    (Some((year_min, year_max)), Some((month_min, month_max)), None) => {
-      let day_min = 1;
-      let day_max = days_in_month(year_max, month_max).ok();
-      if let Some(day_max) = day_max {
-        Ok(Some(DateRange::from_ymd(
-          (year_min, month_min, day_min),
-          (year_max, month_max, day_max),
-        )?))
-      } else {
-        Ok(None)
-      }
+  let year = resolve_uncertain_date_component(year_text, SUPPORTED_YEARS).ok_or_else(|| {
+    InvalidDate::new(format!(
+      "year {year_text} is outside the years {} to {}",
+      SUPPORTED_YEARS.0, SUPPORTED_YEARS.1
+    ))
+  })?;
+  let month = month
+    .map(|month_text| {
+      resolve_uncertain_date_component(month_text, (1, 12))
+        .map(|month| (month_text, month))
+        .ok_or_else(|| InvalidDate::new(format!("month {month_text} does not exist")))
+    })
+    .transpose()?;
+  let range = match (month, day) {
+    (Some((month_text, month)), Some(day_text)) => day_range(year, month, day_text)?
+      .ok_or_else(|| InvalidDate::new(format!("day {day_text} does not exist in {year_text}-{month_text}")))?,
+    (Some((_, (month_min, month_max))), None) => {
+      let day_max = days_in_month(year.1, month_max).map_err(internal)?;
+      DateRange::from_ymd((year.0, month_min, 1), (year.1, month_max, day_max)).map_err(internal)?
     },
-    (Some((year_min, year_max)), None, None) => Ok(Some(DateRange::from_ymd((year_min, 1, 1), (year_max, 12, 31))?)),
-    _ => Ok(None),
-  }
+    (None, _) => DateRange::from_ymd((year.0, 1, 1), (year.1, 12, 31)).map_err(internal)?,
+  };
+  Ok(Some(range))
 }
 
-fn resolve_uncertain_date_component(s: impl AsRef<str>, bounds: (u32, u32)) -> Result<(u32, u32), Report> {
-  let s = s.as_ref();
-  let min = s.replace('X', "0").parse::<u32>()?.clamp(bounds.0, bounds.1);
-  let max = s.replace('X', "9").parse::<u32>()?.clamp(bounds.0, bounds.1);
-  Ok((min, max))
+fn day_range(year: (u32, u32), month: (u32, u32), day: &str) -> Result<Option<DateRange>, InvalidDate> {
+  let longest_month = iproduct!(year.0..=year.1, month.0..=month.1)
+    .map(|(year, month)| days_in_month(year, month))
+    .process_results(|days| days.max())
+    .map_err(internal)?
+    .unwrap_or(0);
+  let Some((day_min, day_max)) = resolve_uncertain_date_component(day, (1, longest_month)) else {
+    return Ok(None);
+  };
+  let last_month_days = days_in_month(year.1, month.1).map_err(internal)?;
+  let range = DateRange::from_ymd(
+    (year.0, month.0, day_min.min(last_month_days)),
+    (year.1, month.1, day_max.min(last_month_days)),
+  )
+  .map_err(internal)?;
+  Ok(Some(range))
+}
+
+fn resolve_uncertain_date_component(component: &str, (lower, upper): (u32, u32)) -> Option<(u32, u32)> {
+  let min = component_value(component, 0);
+  let max = component_value(component, 9);
+  (max >= lower && min <= upper).then(|| (min.max(lower), max.min(upper)))
+}
+
+fn component_value(component: &str, unknown_digit: u32) -> u32 {
+  component
+    .chars()
+    .fold(0, |value, c| value * 10 + c.to_digit(10).unwrap_or(unknown_digit))
+}
+
+#[expect(clippy::needless_pass_by_value, reason = "map_err passes the report by value")]
+fn internal(report: Report) -> InvalidDate {
+  InvalidDate::new(report.to_string())
 }
 
 static DATE_UNCERTAIN_REGEXES: LazyLock<Vec<Regex>> = LazyLock::new(create_date_uncertain_regexes);

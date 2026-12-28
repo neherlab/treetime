@@ -2,22 +2,21 @@
 mod tests {
   use crate::__tests__::test_support::tests::RecordingLog;
   use crate::commands::shared::alignment::{PairedAlignment, pair_alignment};
-  use crate::commands::shared::dates_input::{DatesInput, read_input_dates};
-  use crate::commands::shared::metadata::{DateColumnArgs, MetadataIdArgs, MetadataInput};
+  use crate::commands::shared::dates_input::read_input_dates;
   use crate::commands::shared::topology_order_args::target_positions;
   use crate::commands::shared::tree_input::read_input_tree;
-  use helpers::{leaf_keys, warning};
+  use helpers::{dates_input, leaf_keys, warning};
   use treetime_graph::keymap;
 
   use pretty_assertions::assert_eq;
   use std::fs;
   use std::path::Path;
   use tempfile::tempdir;
-  use treetime::progress::RunWarningKind;
+  use treetime::progress::{RunWarning, RunWarningKind};
   use treetime_io::dates_csv::DateConstraint;
   use treetime_io::nwk::{TREE_DIALECT_DEFAULT, nwk_read};
   use treetime_primitives::Seq;
-  use treetime_utils::{o, vec_of_owned};
+  use treetime_utils::{assert_error, o, vec_of_owned};
 
   const TREE: &str = "((A:0.1,A:0.1)X:0.1,B:0.1)root;";
 
@@ -85,17 +84,7 @@ mod tests {
     let names = tree.names.clone();
     let log = RecordingLog::default();
 
-    let metadata_id = MetadataIdArgs::default();
-    let dates = DatesInput {
-      metadata: MetadataInput {
-        path: path.clone(),
-        id_columns: metadata_id.metadata_id_columns,
-        delimiters: metadata_id.metadata_delimiters,
-      },
-      date_column: None,
-      date_format: DateColumnArgs::default().date_format,
-    };
-    let actual = read_input_dates(&dates, &tree.graph, &names, &log).unwrap();
+    let actual = read_input_dates(&dates_input(&path, false), &tree.graph, &names, &log).unwrap();
 
     let [a1, a2] = leaf_keys(&tree, "A")[..] else {
       panic!("the tree has two leaves named A")
@@ -121,6 +110,62 @@ mod tests {
   }
 
   #[test]
+  fn test_input_pairing_dates_stop_on_an_invalid_date() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("metadata.tsv");
+    fs::write(&path, "strain\tdate\nA\t2001\nB\t2021-02-29\n").unwrap();
+    let tree = nwk_read(TREE.as_bytes()).unwrap();
+
+    let actual = read_input_dates(
+      &dates_input(&path, false),
+      &tree.graph,
+      &tree.names,
+      &RecordingLog::default(),
+    );
+
+    assert_error!(
+      actual,
+      format!(
+        "The metadata '{}' has invalid dates:\n  B: '2021-02-29' (day 29 does not exist in 2021-02)\nCorrect these cells, or pass --allow-invalid-dates to give these samples no date.",
+        path.display()
+      )
+    );
+  }
+
+  #[test]
+  fn test_input_pairing_dates_allowed_invalid_date_gives_no_date_and_a_warning() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("metadata.tsv");
+    fs::write(&path, "strain\tdate\nA\t2001\nB\t2021-02-29\n").unwrap();
+    let tree = nwk_read(TREE.as_bytes()).unwrap();
+    let log = RecordingLog::default();
+
+    let actual = read_input_dates(&dates_input(&path, true), &tree.graph, &tree.names, &log).unwrap();
+
+    let [a1, a2] = leaf_keys(&tree, "A")[..] else {
+      panic!("the tree has two leaves named A")
+    };
+    let date_a = DateConstraint {
+      raw: o!("2001"),
+      ..DateConstraint::exact(2001.0)
+    };
+    assert_eq!(
+      (
+        keymap! { a1 => date_a.clone(), a2 => date_a },
+        vec![RunWarning {
+          kind: RunWarningKind::InvalidDates,
+          message: format!(
+            "The metadata '{}' has invalid dates, and these samples get no date: B: '2021-02-29' (day 29 does not exist in 2021-02)",
+            path.display()
+          ),
+          names: vec![o!("B")],
+        }],
+      ),
+      (actual, log.into_warnings())
+    );
+  }
+
+  #[test]
   fn test_input_pairing_target_order_gives_leaves_that_share_a_name_its_first_position() {
     let tree = nwk_read(TREE.as_bytes()).unwrap();
 
@@ -133,7 +178,10 @@ mod tests {
   }
 
   mod helpers {
+    use crate::commands::shared::dates_input::DatesInput;
+    use crate::commands::shared::metadata::{DateColumnArgs, MetadataIdArgs, MetadataInput};
     use itertools::Itertools;
+    use std::path::Path;
     use treetime::progress::{RunWarning, RunWarningKind};
     use treetime_graph::node::GraphNodeKey;
     use treetime_io::fasta::FastaRecord;
@@ -157,6 +205,20 @@ mod tests {
         seq_name: name.to_owned(),
         desc: desc.map(str::to_owned),
         seq: Seq::try_from_str(seq).unwrap(),
+      }
+    }
+
+    pub(super) fn dates_input(path: &Path, allow_invalid_dates: bool) -> DatesInput {
+      let metadata_id = MetadataIdArgs::default();
+      DatesInput {
+        metadata: MetadataInput {
+          path: path.to_path_buf(),
+          id_columns: metadata_id.metadata_id_columns,
+          delimiters: metadata_id.metadata_delimiters,
+        },
+        date_column: None,
+        date_format: DateColumnArgs::default().date_format,
+        allow_invalid_dates,
       }
     }
 

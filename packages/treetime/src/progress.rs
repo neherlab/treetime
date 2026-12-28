@@ -59,6 +59,8 @@ pub enum RunWarningKind {
   DuplicateSequenceNames,
   /// More than one row of the metadata table has the same name.
   DuplicateMetadataNames,
+  /// Some cells of the date column hold an invalid date, such as `2021-02-29`; the run gives these samples no date (`--allow-invalid-dates`).
+  InvalidDates,
   /// Every site of some CDSs of the annotation is also covered by a longer CDS, which owns the site, so the partition rules make no partition for these CDSs.
   CdsWithoutPartitionSites,
   /// The annotation reader left out CDSs that failed a check; the other CDSs read, and no partition or translation uses the left-out CDSs.

@@ -1,10 +1,13 @@
 #[cfg(test)]
 mod tests {
   use crate::csv::delimiter_from_path;
-  use crate::dates_csv::{DateConstraint, DateExact, DateRange, DateValue, metadata_read, read_date};
+  use crate::dates_csv::{
+    DateConstraint, DateExact, DateRange, DateValue, InvalidDateCell, MetadataDates, metadata_read, read_date,
+  };
   use eyre::Report;
   use pretty_assertions::assert_eq;
   use rstest::rstest;
+  use treetime_utils::datetime::invalid_date::InvalidDate;
   use treetime_utils::datetime::options::DateParserOptions;
   use treetime_utils::pretty_assert_ulps_eq;
   use treetime_utils::{assert_error, o};
@@ -20,7 +23,7 @@ mod tests {
   #[case::all_x_dot("XXXX.XX.XX")]
   #[trace]
   fn test_date_read_empty(#[case] input: &str) -> Result<(), Report>  {
-    let actual = read_date(input, &DateParserOptions::default())?;
+    let actual = read_date(input, &DateParserOptions::default()).unwrap();
     assert_eq!(None, actual);
     Ok(())
   }
@@ -37,7 +40,7 @@ mod tests {
   #[case::year_fraction_one_digit("2024.7",  2024.7)]
   #[trace]
   fn test_date_read_exact(#[case] input: &str, #[case] expected: f64) -> Result<(), Report> {
-    let constraint = read_date(input, &DateParserOptions::default())?.unwrap();
+    let constraint = read_date(input, &DateParserOptions::default()).unwrap().unwrap();
     assert!(constraint.is_exact(), "expected Exact variant for input {input:?}");
     assert_eq!(input, constraint.raw);
     pretty_assert_ulps_eq!(expected, constraint.mean(), epsilon = 1e-8);
@@ -52,14 +55,14 @@ mod tests {
   #[case::far_future(            "1e9",        1e9   )]
   #[trace]
   fn test_date_read_number_as_written(#[case] input: &str, #[case] expected: f64) -> Result<(), Report> {
-    let constraint = read_date(input, &DateParserOptions::default())?.unwrap();
+    let constraint = read_date(input, &DateParserOptions::default()).unwrap().unwrap();
     assert_eq!(DateValue::Exact(DateExact { value: expected }), constraint.value);
     Ok(())
   }
 
   #[test]
   fn test_date_read_compact_date_before_number() -> Result<(), Report> {
-    let constraint = read_date("20200315", &DateParserOptions::default())?.unwrap();
+    let constraint = read_date("20200315", &DateParserOptions::default()).unwrap().unwrap();
     assert!(constraint.is_exact());
     pretty_assert_ulps_eq!(2020.0 + (75.0 - 0.5) / 366.0, constraint.mean(), max_ulps = 4);
     Ok(())
@@ -75,7 +78,7 @@ mod tests {
   #[case::year_month_one_digit("2024-7",      2024.5396174863)]
   #[trace]
   fn test_date_read_uncertain(#[case] input: &str, #[case] expected_mean: f64) -> Result<(), Report> {
-    let constraint = read_date(input, &DateParserOptions::default())?.unwrap();
+    let constraint = read_date(input, &DateParserOptions::default()).unwrap().unwrap();
     assert!(matches!(constraint.value, DateValue::Uncertain(_)), "expected Uncertain variant for input {input:?}");
     assert_eq!(input, constraint.raw);
     pretty_assert_ulps_eq!(expected_mean, constraint.mean(), epsilon = 1e-8);
@@ -103,11 +106,9 @@ mod tests {
       ..DateParserOptions::default()
     };
     let expected = expected_as
-      .map(|reference| read_date(reference, &DateParserOptions::default()))
-      .transpose()?
-      .flatten()
+      .and_then(|reference| read_date(reference, &DateParserOptions::default()).unwrap())
       .map(|constraint| constraint.value);
-    let actual = read_date(input, &options)?.map(|constraint| constraint.value);
+    let actual = read_date(input, &options).unwrap().map(|constraint| constraint.value);
     assert_eq!(expected, actual);
     Ok(())
   }
@@ -129,12 +130,15 @@ mod tests {
     let expected = vec![
       (
         o!("A"),
-        read_date("2016-03-06", &DateParserOptions::default())?.map(|date| date.value),
+        read_date("2016-03-06", &DateParserOptions::default())
+          .unwrap()
+          .map(|date| date.value),
       ),
       (o!("B"), None),
     ];
     let actual = table
       .dates(&options)?
+      .rows
       .into_iter()
       .map(|(name, date)| (name, date.map(|date| date.value)))
       .collect::<Vec<_>>();
@@ -142,9 +146,49 @@ mod tests {
     Ok(())
   }
 
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::impossible_day(       "2021-02-29",            "day 29 does not exist in 2021-02")]
+  #[case::impossible_day_dmy(   "29.02.2021",            "day 29 does not exist in 2021-02")]
+  #[case::impossible_month(     "2024-13",               "month 13 does not exist")]
+  #[case::reversed_range(       "2024-01-03/2024-01-01", "the range ends before it begins")]
+  #[case::impossible_range_end( "2021-02-01/2021-02-29", "day 29 does not exist in 2021-02")]
+  #[trace]
+  fn test_date_read_rejects_impossible_dates(#[case] input: &str, #[case] reason: &str) {
+    let actual = read_date(input, &DateParserOptions::default());
+    assert_eq!(Err(InvalidDate::new(reason)), actual);
+  }
+
+  #[test]
+  fn test_date_read_table_lists_invalid_cells_apart() -> Result<(), Report> {
+    let table = metadata_read(
+      &b"name\tdate\nA\t2021-02-28\nB\t 2021-02-29 \nC\t?\n"[..],
+      delimiter_from_path("metadata.tsv"),
+      &['\t'],
+      &[],
+      Some("name"),
+      Some("date"),
+    )?;
+    let expected = MetadataDates {
+      rows: vec![
+        (o!("A"), read_date("2021-02-28", &DateParserOptions::default()).unwrap()),
+        (o!("C"), None),
+      ],
+      invalid: vec![InvalidDateCell {
+        name: o!("B"),
+        cell: o!("2021-02-29"),
+        reason: o!("day 29 does not exist in 2021-02"),
+      }],
+    };
+    assert_eq!(expected, table.dates(&DateParserOptions::default())?);
+    Ok(())
+  }
+
   #[test]
   fn test_date_read_range() -> Result<(), Report> {
-    let constraint = read_date("2020-01-01/2020-06-30", &DateParserOptions::default())?.unwrap();
+    let constraint = read_date("2020-01-01/2020-06-30", &DateParserOptions::default())
+      .unwrap()
+      .unwrap();
     assert!(
       matches!(constraint.value, DateValue::Range(_)),
       "expected Range variant"
@@ -226,7 +270,8 @@ A/Maryland/03/2013|KF789621|02/10/2013|USA|12_13|H3N2/1-1409	2013.11225188
       Some("name"),
       Some("date"),
     )?
-    .dates(&DateParserOptions::default())?;
+    .dates(&DateParserOptions::default())?
+    .rows;
 
     let expected = vec![
       (

@@ -1,6 +1,8 @@
 use crate::datetime::date_range::DateRange;
 use crate::datetime::datetime::{LAST_NANOSECOND, NOON};
+use crate::datetime::invalid_date::InvalidDate;
 use crate::datetime::options::{DateParserOptions, TimeOfDay};
+use crate::datetime::parse_uncertain_date::parse_date_uncertain;
 use crate::make_error;
 use chrono::{DateTime, NaiveDate, NaiveTime, TimeZone, Utc};
 use eyre::{Report, WrapErr};
@@ -40,19 +42,25 @@ pub fn parse_date_with_formats(
   make_error!("Unrecognized date format: {date_str}")
 }
 
-pub fn parse_date_range(date_range_str: &str, options: &DateParserOptions) -> Result<DateRange, Report> {
-  for (regex, fmt) in DATE_RANGE_REGEX.iter() {
-    if let Some(captures) = regex.captures(date_range_str)
-      && let (Some(begin), Some(end)) = (captures.name("begin"), captures.name("end"))
-    {
-      let begin = parse_date_with_format(begin.as_str(), fmt, options);
-      let end = parse_date_with_format(end.as_str(), fmt, options);
-      if let (Ok(begin), Ok(end)) = (begin, end) {
-        return Ok(DateRange::new(begin, end));
-      }
-    }
+pub fn parse_date_range(date_range_str: &str, options: &DateParserOptions) -> Result<Option<DateRange>, InvalidDate> {
+  let Some((begin, end, format)) = DATE_RANGE_REGEX.iter().find_map(|(regex, format)| {
+    let captures = regex.captures(date_range_str)?;
+    Some((captures.name("begin")?.as_str(), captures.name("end")?.as_str(), format))
+  }) else {
+    return Ok(None);
+  };
+  let [begin, end] = [begin, end].map(|date| {
+    parse_date_with_format(date, format, options).map_err(|report| {
+      parse_date_uncertain(date, options)
+        .err()
+        .unwrap_or_else(|| InvalidDate::new(format!("{date} is not a calendar date ({})", report.root_cause())))
+    })
+  });
+  let (begin, end) = (begin?, end?);
+  if end < begin {
+    return Err(InvalidDate::new("the range ends before it begins"));
   }
-  make_error!("Unrecognized date range format: {date_range_str}")
+  Ok(Some(DateRange::new(begin, end)))
 }
 
 pub fn parse_date_with_format(

@@ -296,6 +296,7 @@ fn timetree_inputs(
   DateColumnArgs {
     date_column,
     date_format,
+    allow_invalid_dates,
   }: DateColumnArgs,
 ) -> Result<(TreeInput, AlignmentList, DatesInput), Report> {
   let missing_metadata = metadata.is_none();
@@ -318,6 +319,7 @@ fn timetree_inputs(
     },
     date_column,
     date_format,
+    allow_invalid_dates,
   };
   Ok((tree_input, alignment, dates))
 }

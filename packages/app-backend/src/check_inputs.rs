@@ -21,7 +21,7 @@ use treetime::partition::variable_sites::variable_site_columns;
 use treetime_io::annotation::model::{Annotation, Note, RejectedCds};
 use treetime_io::annotation::read::annotation_read_file;
 use treetime_io::csv::{DELIMITED_EXTENSIONS, default_metadata_delimiters, default_name_candidates};
-use treetime_io::dates_csv::{DateConstraint, DateValue, MetadataTable, metadata_read_file};
+use treetime_io::dates_csv::{DateValue, InvalidDateCell, MetadataDates, MetadataTable, metadata_read_file};
 use treetime_io::fasta::{FASTA_EXTENSIONS, fasta_read_file};
 use treetime_io::nwk::NewickDialect;
 use treetime_io::tree::{TREE_EXTENSIONS, tree_read_file};
@@ -610,7 +610,7 @@ fn read_metadata(
 pub(crate) fn metadata_summary(table: MetadataTable, date_options: &DateParserOptions) -> MetadataRead {
   let (dates, date_problem) = if table.date_column.is_ok() {
     match table.dates(date_options) {
-      Ok(dates) => (Some(date_facts(&dates, date_options)), None),
+      Ok(dates) => (Some(date_facts(dates, date_options)), None),
       Err(report) => (None, Some(report)),
     }
   } else {
@@ -659,7 +659,7 @@ pub struct MetadataFacts {
     reason = "a date that does not parse as a calendar day has no day of month to count"
   )
 )]
-fn date_facts(dates: &[(String, Option<DateConstraint>)], options: &DateParserOptions) -> DateFacts {
+fn date_facts(MetadataDates { rows: dates, invalid }: MetadataDates, options: &DateParserOptions) -> DateFacts {
   let exact_days = dates
     .iter()
     .filter_map(|(_, date)| {
@@ -677,6 +677,7 @@ fn date_facts(dates: &[(String, Option<DateConstraint>)], options: &DateParserOp
       .filter(|(_, date)| date.is_none())
       .map(|(name, _)| name.clone())
       .collect(),
+    invalid,
     exact_days: exact_days.len(),
     on_day_1_or_15: exact_days.iter().filter(|day| ROUND_DAYS.contains(day)).count(),
   }
@@ -689,6 +690,8 @@ pub struct DateFacts {
   pub readable: usize,
   /// Samples whose date cannot be read, by name.
   pub unreadable: Vec<String>,
+  /// Samples with an invalid date, such as `2021-02-29`, with the cell and the reason; a run stops on them unless it allows invalid dates.
+  pub invalid: Vec<InvalidDateCell>,
   /// Samples whose date is a calendar day.
   pub exact_days: usize,
   /// Samples whose date is a calendar day on the 1st or 15th of a month, which often marks a date rounded to the month.

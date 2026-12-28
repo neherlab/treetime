@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
   use crate::datetime::date_range::DateRange;
+  use crate::datetime::invalid_date::InvalidDate;
   use crate::datetime::options::DateParserOptions;
   use crate::datetime::parse_uncertain_date::parse_date_uncertain;
   use helpers::r;
@@ -10,6 +11,7 @@ mod tests {
   #[rustfmt::skip]
   #[rstest]
   #[case::ymd_dash_full("2024-07-23", r("2024-07-23T00:00:00.000Z", "2024-07-23T23:59:59.999999999Z"))]
+  #[case::ymd_dash_leap_day("2024-02-29", r("2024-02-29T00:00:00.000Z", "2024-02-29T23:59:59.999999999Z"))]
   #[case::ymd_dash_day_xx("2024-07-XX", r("2024-07-01T00:00:00.000Z", "2024-07-31T23:59:59.999999999Z"))]
   #[case::ymd_dash_month_day_xx("2024-XX-XX", r("2024-01-01T00:00:00.000Z", "2024-12-31T23:59:59.999999999Z"))]
   #[case::ymd_dash_decade_xx("20XX-XX-XX", r("2000-01-01T00:00:00.000Z", "2099-12-31T23:59:59.999999999Z"))]
@@ -56,8 +58,8 @@ mod tests {
   #[trace]
   fn test_date_parse_uncertain_spans_unknown_parts(#[case] input: &str, #[case] expected: DateRange) {
     let options = DateParserOptions::default();
-    let actual = parse_date_uncertain(input, &options).unwrap();
-    assert_eq!(expected, actual);
+    let actual = parse_date_uncertain(input, &options);
+    assert_eq!(Ok(Some(expected)), actual);
   }
 
   #[rustfmt::skip]
@@ -81,8 +83,24 @@ mod tests {
   #[trace]
   fn test_date_parse_uncertain_rejects_unreadable_input(#[case] input: &str) {
     let options = DateParserOptions::default();
-    let actual = parse_date_uncertain(input, &options).ok();
-    assert_eq!(None, actual);
+    let actual = parse_date_uncertain(input, &options);
+    assert_eq!(Ok(None), actual);
+  }
+
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::day_after_month_end(   "2021-02-29", "day 29 does not exist in 2021-02")]
+  #[case::day_31_of_30_day_month("2024-04-31", "day 31 does not exist in 2024-04")]
+  #[case::day_in_no_year_of_span("202X-02-30", "day 30 does not exist in 202X-02")]
+  #[case::month_13(              "2024-13-02", "month 13 does not exist")]
+  #[case::month_00(              "2024-00-15", "month 00 does not exist")]
+  #[case::year_month_13(         "2024-13",    "month 13 does not exist")]
+  #[case::year_0(                "0000-01-01", "year 0000 is outside the years 1 to 9999")]
+  #[trace]
+  fn test_date_parse_uncertain_rejects_impossible_dates(#[case] input: &str, #[case] reason: &str) {
+    let options = DateParserOptions::default();
+    let actual = parse_date_uncertain(input, &options);
+    assert_eq!(Err(InvalidDate::new(reason)), actual);
   }
 
   mod helpers {

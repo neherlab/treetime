@@ -2284,6 +2284,13 @@
               "type": "string"
             }
           },
+          "invalid": {
+            "description": "Samples with an invalid date, such as `2021-02-29`, with the cell and the reason; a run stops on them unless it allows invalid dates.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvalidDateCell"
+            }
+          },
           "exact_days": {
             "description": "Samples whose date is a calendar day.",
             "type": "integer",
@@ -2300,8 +2307,32 @@
         "required": [
           "readable",
           "unreadable",
+          "invalid",
           "exact_days",
           "on_day_1_or_15"
+        ]
+      },
+      "InvalidDateCell": {
+        "description": "A cell of the date column that is written as a date but holds no possible date, such as `2021-02-29`.",
+        "type": "object",
+        "properties": {
+          "name": {
+            "description": "Sample name of the row.",
+            "type": "string"
+          },
+          "cell": {
+            "description": "The cell, as written.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the cell holds no possible date.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "cell",
+          "reason"
         ]
       },
       "InputProblem": {
@@ -2935,6 +2966,11 @@
             "description": "More than one row of the metadata table has the same name.",
             "type": "string",
             "const": "duplicate-metadata-names"
+          },
+          {
+            "description": "Some cells of the date column hold an invalid date, such as `2021-02-29`; the run gives these samples no date (`--allow-invalid-dates`).",
+            "type": "string",
+            "const": "invalid-dates"
           },
           {
             "description": "Every site of some CDSs of the annotation is also covered by a longer CDS, which owns the site, so the partition rules make no partition for these CDSs.",
@@ -8917,6 +8953,11 @@
             "type": "string",
             "x-cli-flag": "--date-format"
           },
+          "allow_invalid_dates": {
+            "description": "Give samples with an invalid date, such as 2021-02-29, no date instead of stopping\n\nA date is invalid when its day or month lies outside the calendar (2021-02-29, 2024-13), or when a range ends before it begins (2024-01-03/2024-01-01). Without this flag the run stops and names each such sample and cell; with it, the run names them in a warning.",
+            "type": "boolean",
+            "x-cli-flag": "--allow-invalid-dates"
+          },
           "sequence_length": {
             "description": "Length of the sequences, used to calculate the expected variation of the branch lengths\n\nRequired without `--alignment`, and applies only then: with an alignment, the run takes the length from the\nalignment.",
             "type": "integer",
@@ -9485,6 +9526,11 @@
             "description": "Format used to parse string sampling dates (numeric, ISO, and uncertain dates parse regardless)",
             "type": "string",
             "x-cli-flag": "--date-format"
+          },
+          "allow_invalid_dates": {
+            "description": "Give samples with an invalid date, such as 2021-02-29, no date instead of stopping\n\nA date is invalid when its day or month lies outside the calendar (2021-02-29, 2024-13), or when a range ends before it begins (2024-01-03/2024-01-01). Without this flag the run stops and names each such sample and cell; with it, the run names them in a warning.",
+            "type": "boolean",
+            "x-cli-flag": "--allow-invalid-dates"
           },
           "clock_filter": {
             "description": "Ignore tips that do not follow a loose clock: the number of interquartile ranges from the root-to-tip regression\nbeyond which a tip is an outlier.\n\n0 switches the filter off.",

@@ -156,6 +156,7 @@ pub(super) mod support {
       None,
     )
     .and_then(|table| table.dates(&DateParserOptions::default()))
+    .map(|dates| dates.rows)
   }
 
   pub(crate) fn load_alignment_for_dataset(dataset: &str) -> Result<Vec<FastaRecord>, Report> {

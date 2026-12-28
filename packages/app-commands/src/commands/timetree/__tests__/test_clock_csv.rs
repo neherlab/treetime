@@ -79,6 +79,7 @@ mod tests {
       Some("date"),
     )
     .and_then(|table| table.dates(&DateParserOptions::default()))?
+    .rows
     .into_iter()
     .map(|(name, date)| (name, date.expect("zika/20 dates every sample").mean()))
     .collect();

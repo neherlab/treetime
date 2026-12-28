@@ -418,6 +418,10 @@ export type DateFacts = {
    */
   unreadable: Array<string>;
   /**
+   * Samples with an invalid date, such as `2021-02-29`, with the cell and the reason; a run stops on them unless it allows invalid dates.
+   */
+  invalid: Array<InvalidDateCell>;
+  /**
    * Samples whose date is a calendar day.
    */
   exact_days: number;
@@ -425,6 +429,24 @@ export type DateFacts = {
    * Samples whose date is a calendar day on the 1st or 15th of a month, which often marks a date rounded to the month.
    */
   on_day_1_or_15: number;
+};
+
+/**
+ * A cell of the date column that is written as a date but holds no possible date, such as `2021-02-29`.
+ */
+export type InvalidDateCell = {
+  /**
+   * Sample name of the row.
+   */
+  name: string;
+  /**
+   * The cell, as written.
+   */
+  cell: string;
+  /**
+   * Why the cell holds no possible date.
+   */
+  reason: string;
 };
 
 /**
@@ -783,7 +805,7 @@ export type RunWarning = {
 /**
  * Kind of a run warning.
  */
-export type RunWarningKind = 'duplicate-node-names' | 'duplicate-sequence-names' | 'duplicate-metadata-names' | 'cds-without-partition-sites' | 'annotation-cds-rejected' | 'annotation-gene-not-converted' | 'annotation-peptide-rejected' | 'partition-without-variable-sites' | 'branch-lengths-not-converged' | 'dates-outside-input-dates' | 'filtered-tips-removed' | 'undated-tips-removed' | 'locations-without-coordinates';
+export type RunWarningKind = 'duplicate-node-names' | 'duplicate-sequence-names' | 'duplicate-metadata-names' | 'invalid-dates' | 'cds-without-partition-sites' | 'annotation-cds-rejected' | 'annotation-gene-not-converted' | 'annotation-peptide-rejected' | 'partition-without-variable-sites' | 'branch-lengths-not-converged' | 'dates-outside-input-dates' | 'filtered-tips-removed' | 'undated-tips-removed' | 'locations-without-coordinates';
 
 /**
  * An error of the partition settings, as the run reports it.
@@ -4183,6 +4205,12 @@ export type TimetreeConfig = {
    */
   date_format?: string;
   /**
+   * Give samples with an invalid date, such as 2021-02-29, no date instead of stopping
+   *
+   * A date is invalid when its day or month lies outside the calendar (2021-02-29, 2024-13), or when a range ends before it begins (2024-01-03/2024-01-01). Without this flag the run stops and names each such sample and cell; with it, the run names them in a warning.
+   */
+  allow_invalid_dates?: boolean;
+  /**
    * Length of the sequences, used to calculate the expected variation of the branch lengths
    *
    * Required without `--alignment`, and applies only then: with an alignment, the run takes the length from the
@@ -4772,6 +4800,12 @@ export type ClockConfig = {
    * Format used to parse string sampling dates (numeric, ISO, and uncertain dates parse regardless)
    */
   date_format?: string;
+  /**
+   * Give samples with an invalid date, such as 2021-02-29, no date instead of stopping
+   *
+   * A date is invalid when its day or month lies outside the calendar (2021-02-29, 2024-13), or when a range ends before it begins (2024-01-03/2024-01-01). Without this flag the run stops and names each such sample and cell; with it, the run names them in a warning.
+   */
+  allow_invalid_dates?: boolean;
   /**
    * Ignore tips that do not follow a loose clock: the number of interquartile ranges from the root-to-tip regression
    * beyond which a tip is an outlier.

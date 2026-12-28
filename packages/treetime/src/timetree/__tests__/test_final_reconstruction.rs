@@ -151,7 +151,7 @@ mod tests {
         None,
       )?;
       let dates = dates_by_node(
-        table.dates(&DateParserOptions::default())?,
+        table.dates(&DateParserOptions::default())?.rows,
         &merged.graph,
         &merged.names,
       );

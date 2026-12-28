@@ -125,7 +125,7 @@ impl TestDataset {
       None,
       None,
     )?;
-    Ok(table.dates(&DateParserOptions::default())?.into_iter().collect())
+    Ok(table.dates(&DateParserOptions::default())?.rows.into_iter().collect())
   }
 }
 
