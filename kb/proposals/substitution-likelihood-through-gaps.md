@@ -28,6 +28,8 @@ Keep the full sequence score for model fitting and topology comparisons. Subtrac
 
 ## Representation and consumers
 
+The [directional edge message proposal](sparse-directional-edge-messages.md) describes how to propagate outside evidence through unobserved subtrees using shared profiles and inherited exact counts. It also specifies how to translate references and apply the equilibrium prior once.
+
 - **Sparse references.** Build a latent root reference and edge substitutions from the masked observations. Keep explicit indel histories, payloads and original calls separately. A substitution reference may cross a biological gap. Never emit its latent changes as observed mutations. Specify how payload letters are recovered when a later edit reconnects sequence, and verify round trips against the original calls.
 - **Coverage and counts.** Track missing substitution evidence separately from reconstructed gaps. Use indexed range counts, subtract explicit variable sites and propagate shared profiles from the nearest informative direction through unknown runs. Avoid site-by-site ancestor queries. Preserve original alignment coordinates across split partitions. Measure whether reference edits and count indexes can share storage with the [reconstruction representation](sparse-reconstruction-output.md).
 - **Reconstruction and output.** Fit profiles before applying reconstructed gap masks to emitted ancestral sequences. Keep the distinction between observed gaps, unknown calls and inferred residues. Test ancestral sequences, mutation lists, insertion payloads and deletion spans together, including rerooting and topology edits.

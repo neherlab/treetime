@@ -1,0 +1,5 @@
+# Check SPR and reconstruction with directional endpoints
+
+Use the [reference walk](../../packages/treetime/src/partition/marginal/sparse/placement/walk.rs) and [paired cuts](../reports/2026-12-28-spr-search.md#column-homology-experiment) to compare the proposed endpoints with the current column-homology fit. Walk in both directions, including attachments inside unobserved subtrees. Compare stay, split and endpoint scores with full propagation and dense rebuilds within 1e-9 on small fixtures with folding off. Verify physical lengths across split partitions and check predicted gains against fresh rebuilds when installation is available.
+
+Check emitted sequences, mutations and indel payloads against the same biological history and output masks. Keep walking after any proposed propagation stop and compare the winning placements with exhaustive traversal. Before production integration review the [gap model decision](../proposals/substitution-likelihood-through-gaps.md) and [storage measurements](M-sparse-directional-storage.md). Independent origins would require stopping at component boundaries and restoring separate priors.

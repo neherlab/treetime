@@ -118,7 +118,7 @@ Double tips, alignment length, variable sites, missing boundaries, indel letters
 
 ## Design option for SPR — symmetric directional messages
 
-Defer this alternative. The covered binary walk already works in both directions using the existing conventions. Revisit it only if measurements show that converting orientations or restoring missing outside rows dominates the walk. In that case consider storing the same quantity on both sides of a cut edge. At each endpoint, store the likelihood of the observations on its side conditional on the state at that endpoint, with its log normalization. Today the forward message carries the equilibrium prior and the backward message does not, so exchanging the two requires reweighting.
+The [column homology experiment](../reports/2026-12-28-spr-search.md#column-homology-experiment) reopened this deferred option. With gaps treated as missing, every sampled winner preserved connectivity, making continuous propagation across unobserved subtrees relevant to the whole substitution fit. The [directional edge message proposal](sparse-directional-edge-messages.md) sets out the prototype and adoption criteria. The key change for SPR is to carry shared outside profiles across unobserved subtrees on the edges themselves. The latent reference and exact counts are inherited unchanged there. Prototype this alongside the existing walk and measure storage and propagation costs before choosing the production representation.
 
 For an inherited site under a stationary reversible model, join the two sides across an edge of length $t$ as
 

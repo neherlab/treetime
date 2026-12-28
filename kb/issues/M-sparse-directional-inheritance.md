@@ -1,0 +1,5 @@
+# Propagate shared outside rows through unobserved clades
+
+Implement the [inheritance example](../proposals/sparse-directional-edge-messages.md#what-happens-below-the-last-informative-node) using the [sparse layout](../../packages/treetime/src/partition/marginal/sparse/layout.rs) and [count index](../../packages/treetime/src/partition/marginal/sparse/counts.rs). Inherit references, interval assignments and counts. Propagate occupied shared rows and explicit exceptions. Preserve pre-fold scale contributions when rows merge.
+
+For a single homogeneous rate and generator compare at every depth against the transition over summed floored lengths. Check the reverse identity. Use ordered transitions if the generator changes. Split distinct rate classes before sharing. Prepare boundaries from both forests once. Check the 400-position attachment against explicit expansion on a small fixture, including exceptions and folding. Assert that an unaligned query fails and that no placement rebuilds an index, expands the interval or performs per-site ancestor lookups.

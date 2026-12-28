@@ -1,0 +1,7 @@
+# Validate two conditional endpoint messages per edge
+
+The [directional proposal](../proposals/sparse-directional-edge-messages.md) needs an experimental path under column homology. The [forward pass](../../packages/treetime/src/partition/marginal/sparse/forward.rs) currently includes the prior on one side. Implement both endpoint likelihoods without the prior, retain log scales, and insert the prior exactly once for a node posterior or edge likelihood.
+
+With folding disabled, compare absolute log likelihood and normalized posteriors against dense pruning within 1e-9 on small nonuniform GTR trees. Evaluate at every vertex, including one deep inside an unobserved clade. Check that reversing traversal swaps the roles of the informative and identity directions without changing the reference anchor. Separately reroot storage and rebuild the index, checking the same physical sites and directions. Include zero branches, globally unknown columns and internal gaps above informative descendants.
+
+Check that every edge in an ordinary column-homology fit has an empty origin set, including the biological gap fixtures. If prototyping [independent origins with the same messages](../proposals/sparse-directional-edge-messages.md#do-origins-need-a-separate-message-type), compare the constant transition against explicit component integration in both orientations. Verify the scalar log contribution once and zero branch-length dependence on those intervals.
