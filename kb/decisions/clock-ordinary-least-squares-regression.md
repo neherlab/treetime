@@ -105,7 +105,7 @@ $$\mathbb E[t] = S - \frac{R}{\eta}, \qquad \operatorname{var}(t) = \frac{W}{\et
 
 A dated tip sends $(t_i, 0, 0)$, its date $t_i$ known exactly. A message crosses branch $e$ toward the parent as
 $(S, R + \nu_e, W + \nu_e)$ and toward the child as $(S, R - \nu_e, W + \nu_e)$ (`fn Message::toward_parent()`,
-`fn Message::toward_child()` [packages/treetime/src/clock/gaussian.rs#L261-L275](../../packages/treetime/src/clock/gaussian.rs#L261-L275)).
+`fn Message::toward_child()` [packages/treetime/src/clock/gaussian.rs#L264-L278](../../packages/treetime/src/clock/gaussian.rs#L264-L278)).
 
 **Precision-weighted combination.** Messages $k = 1, \dots, K$ about the same time combine by summing their
 <a id="gloss-use-3"></a>natural parameters <sup>[3](#gloss-3)</sup> $(1/W_k, S_k/W_k, R_k/W_k)$:
@@ -114,12 +114,14 @@ $$\frac{1}{W} = \sum_k \frac{1}{W_k}, \qquad S = W \sum_k \frac{S_k}{W_k}, \qqua
 
 One pass toward the root and one toward the tips give every internal node $v$ the combination $(S_v, R_v, W_v)$ of
 all its messages, and its marginal time $\mathcal N(S_v - R_v/\eta,\ W_v/\eta^2)$ (`struct Natural`,
-`fn combine()` [packages/treetime/src/clock/gaussian.rs#L200-L206](../../packages/treetime/src/clock/gaussian.rs#L200-L206); `fn backward()`, `fn forward()` [packages/treetime/src/clock/gaussian.rs#L172-L237](../../packages/treetime/src/clock/gaussian.rs#L172-L237)).
+`fn combine()` [packages/treetime/src/clock/gaussian.rs#L200-L209](../../packages/treetime/src/clock/gaussian.rs#L200-L209); `fn backward()`, `fn forward()` [packages/treetime/src/clock/gaussian.rs#L172-L240](../../packages/treetime/src/clock/gaussian.rs#L172-L240)).
 
 **Likelihood of the rate.** Each combination at a node leaves $-\tfrac12 (a\eta^2 - 2b\eta + c)$ in the
 log-likelihood, with
 
-$$a = \sum_k \frac{S_k^2}{W_k} - \frac{S^2}{W}, \qquad b = \sum_k \frac{S_k R_k}{W_k} - \frac{S R}{W}, \qquad c = \sum_k \frac{R_k^2}{W_k} - \frac{R^2}{W}$$
+$$a = \sum_k \frac{(S_k - S)^2}{W_k}, \qquad b = \sum_k \frac{(S_k - S)(R_k - R)}{W_k}, \qquad c = \sum_k \frac{(R_k - R)^2}{W_k}$$
+
+The weighted deviations from the combined means sum to zero. Expanding the squares gives the same coefficients in exact arithmetic, but subtracting two sums of squared calendar dates can erase a short sampling interval. The Gaussian clock therefore sums the products of deviations directly.
 
 With the root time at its optimum, the log-likelihood of the event rate is
 
@@ -153,7 +155,7 @@ with rows and columns $(\eta, t_r)$, and
 $$\sigma_\eta = \sqrt{\frac{I_{22}}{\det I}}, \qquad \sigma_{t_r} = \sqrt{\frac{I_{11}}{\det I}}, \qquad \sigma_\mu = \sigma_\eta \frac{D}{L (D + M + N)}$$
 
 Both are undefined unless $\det I > 0$ and $I_{11} > 0$. `rate_std` is $\sigma_\mu$ at the final clock rate
-(`fn rate_and_root_std()` [packages/treetime/src/clock/gaussian.rs#L239-L245](../../packages/treetime/src/clock/gaussian.rs#L239-L245)).
+(`fn rate_and_root_std()` [packages/treetime/src/clock/gaussian.rs#L242-L248](../../packages/treetime/src/clock/gaussian.rs#L242-L248)).
 
 ## v0 divergence
 
