@@ -1,9 +1,8 @@
 use crate::partition::storage::sparse::{
   SiteProfile, SparseEdgeBackward, SparseEdgeForward, SparseEdgeObs, SparseSeqDistribution,
 };
-use crate::seq::mutation::Sub;
 use eyre::{OptionExt, Report};
-use itertools::{Itertools, izip};
+use itertools::izip;
 use ndarray::Array1;
 use std::collections::BTreeMap;
 use treetime_primitives::AsciiChar;
@@ -24,46 +23,59 @@ pub(crate) fn visit_edge_profiles(
     .iter()
     .map(|sub| (sub.pos(), (sub.reff(), sub.qry())))
     .collect::<BTreeMap<_, _>>();
-  let positions = outside
+  let no_data = &backward.child_no_data;
+  let mut subtree_rows = subtree
     .variable
-    .keys()
-    .copied()
-    .chain(subtree.variable.keys().copied())
-    .chain(obs.fitch_subs().iter().map(Sub::pos))
-    .sorted_unstable()
-    .dedup();
+    .iter()
+    .filter(|(pos, _)| !range_contains(no_data, **pos))
+    .peekable();
+  let mut edge_changes = changes
+    .iter()
+    .filter(|(pos, _)| !range_contains(no_data, **pos))
+    .peekable();
+  let unlisted = |pos: usize| {
+    make_internal_report!("Position {pos} has an explicit row in the subtree or a change on the edge, but none outside")
+  };
   let mut listed = Listed::new();
   let mut covered = 0;
-  for pos in positions {
-    if range_contains(&backward.child_no_data, pos) {
+  // The message towards the child lists every site that the child lists and every change on the edge, so its explicit
+  // sites are all the explicit sites of the edge; the subtree rows and the changes are walked along to check that.
+  for (&pos, a) in &outside.variable {
+    if range_contains(no_data, pos) {
       continue;
     }
-    // The message towards the child lists every site that the child lists and every change on the edge.
-    let a = outside.variable.get(pos).ok_or_else(|| {
-      make_internal_report!(
-        "Position {pos} has an explicit row in the subtree or a change on the edge, but none outside"
-      )
-    })?;
-    let b = subtree.variable.get(pos);
-    let (parent, child) = changes
-      .get(&pos)
-      .copied()
-      .unwrap_or_else(|| (a.state, b.map_or(a.state, |site| site.state)));
+    if let Some((&missed, _)) = subtree_rows.next_if(|(other, _)| **other < pos) {
+      return Err(unlisted(missed));
+    }
+    if let Some((&missed, _)) = edge_changes.next_if(|(other, _)| **other < pos) {
+      return Err(unlisted(missed));
+    }
+    let b = subtree_rows.next_if(|(other, _)| **other == pos).map(|(_, b)| b);
+    // The state of the child selects the subtree row: the query of a change, or else the label of either side.
+    let child = edge_changes
+      .next_if(|(other, _)| **other == pos)
+      .map_or_else(|| b.map_or(a.state, |site| site.state), |(_, &(_, qry))| qry);
     // A site listed outside alone is part of a shared row of the subtree, which stands for one site less.
     if b.is_none() {
       *listed.entry((subtree.shared.ranged.index_at(pos), child)).or_default() += 1;
     }
     visit(EdgeProfilePair {
       count: 1,
-      outside: with_prior(
-        outside.profile_at(pos, parent).ok_or_eyre("Missing outside profile")?,
-        pi,
-      ),
-      subtree: subtree.profile_at(pos, child).ok_or_eyre("Missing subtree profile")?,
+      outside: with_prior(a.dis, pi),
+      subtree: match b {
+        Some(site) => site.dis,
+        None => subtree.profile_at(pos, child).ok_or_eyre("Missing subtree profile")?,
+      },
     });
     covered += 1;
   }
-  visit_shared_pairs(outside, subtree, &backward.child_no_data, pi, &listed, |pair| {
+  if let Some((&missed, _)) = subtree_rows.next() {
+    return Err(unlisted(missed));
+  }
+  if let Some((&missed, _)) = edge_changes.next() {
+    return Err(unlisted(missed));
+  }
+  visit_shared_pairs(outside, subtree, no_data, pi, &listed, |pair| {
     if pair.count > 0 {
       covered += pair.count;
       visit(pair);

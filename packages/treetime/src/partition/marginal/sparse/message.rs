@@ -1,6 +1,5 @@
 use crate::alphabet::alphabet::Alphabet;
 use crate::partition::marginal::posterior_states::most_likely_state;
-use crate::partition::marginal::shared::normalize::divide_out_value;
 use crate::partition::marginal::sparse::candidate_sites::CandidateSites;
 use crate::partition::marginal::sparse::partition::FoldTolerance;
 use crate::partition::marginal::sparse::path_states::NodeSeq;
@@ -312,6 +311,8 @@ pub(crate) fn combine_messages(
     }
     seq_dis.shared.default.insert(state, kept_counts[index], dis);
   }
+  // One slot was reserved per candidate; folded candidates leave theirs unused.
+  seq_dis.variable.compact();
   Ok(seq_dis)
 }
 
@@ -479,12 +480,6 @@ fn propagate_variables(exp_qt: &Array2<f64>, variables: &VarPosMap) -> VarPosMap
     });
   }
   result
-}
-
-pub(crate) fn divide_out_site(profile: &[f64], message: &[f64]) -> SiteProfile {
-  izip!(profile, message)
-    .map(|(&value, &divisor)| divide_out_value(value, divisor))
-    .collect()
 }
 
 fn propagate_site_view(exp_qt: &ArrayView2<'_, f64>, profile: &[f64]) -> SiteProfile {

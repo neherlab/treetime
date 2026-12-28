@@ -75,11 +75,25 @@ impl VarPosMap {
     if other.entries.is_empty() {
       return;
     }
-    let mut entries = other.entries.clone();
-    entries.append(&mut self.entries);
-    entries.sort_by_key(|(pos, _, _)| *pos);
-    entries.dedup_by_key(|(pos, _, _)| *pos);
+    // Both maps are sorted by position, so one pass merges them.
+    let mut entries = Vec::with_capacity(self.entries.len() + other.entries.len());
+    let mut mine = std::mem::take(&mut self.entries).into_iter().peekable();
+    for entry in &other.entries {
+      while let Some(earlier) = mine.next_if(|(pos, _, _)| *pos < entry.0) {
+        entries.push(earlier);
+      }
+      mine.next_if(|(pos, _, _)| *pos == entry.0);
+      entries.push(entry.clone());
+    }
+    entries.extend(mine);
     self.entries = entries;
+  }
+
+  /// Releases spare capacity once the map is built, if it is a sizeable share of the map.
+  pub(crate) fn compact(&mut self) {
+    if self.entries.capacity() - self.entries.len() > self.entries.len() >> 2 {
+      self.entries.shrink_to_fit();
+    }
   }
 
   pub(crate) fn iter(&self) -> impl Iterator<Item = (&usize, VarPos<'_>)> {

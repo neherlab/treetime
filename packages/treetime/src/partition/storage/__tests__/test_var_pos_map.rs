@@ -45,6 +45,31 @@ mod tests {
       let expected = model.into_iter().map(|(pos, (state, dis))| (pos, state, dis)).collect_vec();
       prop_assert_eq!(expected, helpers::entries(&map));
     }
+
+    #[test]
+    fn test_prop_var_pos_map_merge_prefers_the_other_map(
+      first in generators::inserts(),
+      second in generators::inserts(),
+    ) {
+      let mut map = VarPosMap::default();
+      let mut other = VarPosMap::default();
+      let mut model = BTreeMap::new();
+      for (pos, state, dis) in first {
+        map.insert(pos, state, &dis);
+        model.insert(pos, (state, dis));
+      }
+      for (pos, state, dis) in &second {
+        other.insert(*pos, *state, dis);
+      }
+      for (pos, state, dis) in second {
+        model.insert(pos, (state, dis));
+      }
+      map.merge(&other);
+      map.compact();
+
+      let expected = model.into_iter().map(|(pos, (state, dis))| (pos, state, dis)).collect_vec();
+      prop_assert_eq!(expected, helpers::entries(&map));
+    }
   }
 
   mod generators {
