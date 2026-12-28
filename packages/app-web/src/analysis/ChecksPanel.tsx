@@ -52,7 +52,7 @@ export function ChecksPanel({
 
   return (
     <Panel title="Checks">
-      <div className="grid gap-3 p-3.5">
+      <div className="grid gap-3 p-3.5 [overflow-wrap:anywhere]">
         <ul className="grid gap-1.5">
           {formError !== undefined && (
             <li className="grid grid-cols-[1.125rem_1fr] items-start gap-1.5">
