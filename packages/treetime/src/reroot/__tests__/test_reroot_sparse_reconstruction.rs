@@ -208,7 +208,7 @@ mod tests {
           RerootTopologyParams::default(),
           &mut self.branch_lengths,
           None,
-          |_| true,
+          |_| false,
           &mut self.names,
         )?;
         let partitions = mem::replace(&mut self.partitions, PartitionSet::Sparse(vec![]));

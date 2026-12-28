@@ -108,7 +108,7 @@ mod tests {
         RerootTopologyParams::default(),
         &mut side.branch_lengths,
         None,
-        |_| true,
+        |_| false,
         &mut side.names,
       )?;
       side.apply(|graph, partitions| partitions.apply_reroot(graph, &changes))?;
@@ -196,7 +196,7 @@ mod tests {
         RerootTopologyParams::default(),
         &mut side.branch_lengths,
         None,
-        |_| true,
+        |_| false,
         &mut side.names,
       )?;
       assert!(changes.edge_split.is_some() && changes.edge_merge.is_some() && !changes.inverted_edge_keys.is_empty());
@@ -255,7 +255,7 @@ mod tests {
         RerootTopologyParams::default(),
         &mut side.branch_lengths,
         None,
-        |_| true,
+        |_| false,
         &mut side.names,
       )?;
       assert!(changes.edge_merge.is_some() && changes.inverted_edge_keys.len() == 1);

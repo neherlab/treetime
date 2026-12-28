@@ -8,6 +8,8 @@ mod tests {
   use helpers::setup_reroot_test_graph;
   use maplit::btreemap;
   use pretty_assertions::assert_eq;
+  use rstest::rstest;
+  use std::collections::BTreeMap;
   use treetime_graph::reroot::{record_merge, remove_node_if_trivial, trivial_node_branch_lengths};
   use treetime_graph::schedule::GraphSchedule;
   use treetime_io::nwk::{NwkNodeComments, NwkWriteOptions, nwk_read, nwk_write_str};
@@ -281,6 +283,33 @@ mod tests {
     );
     let stem_key = find_node_key_by_name(&tree.graph, &names, "STEM").expect("STEM stays");
     assert_eq!(Some(1990.0), tree.inputs.likely_time(stem_key));
+    helpers::assert_inputs_match_graph(&tree);
+    Ok(())
+  }
+
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::dated_root_stays(  Some(1990.0), btreemap! { o!("AB") => 0.075, o!("R") => 0.025 })]
+  #[case::undated_root_goes( None,         btreemap! { o!("AB") => 0.075, o!("CD") => 0.075 })]
+  #[trace]
+  fn test_reroot_removes_the_former_root_only_without_a_date(
+    #[case] root_date: Option<f64>,
+    #[case] expected: BTreeMap<String, f64>,
+  ) -> Result<(), Report> {
+    let mut dates = abcd_leaf_dates();
+    dates.extend(root_date.map(|date| (o!("R"), date)));
+    let fixture = helpers::setup_unstemmed_graph(&dates)?;
+    let reroot_params = RerootParams {
+      spec: RerootSpec::Tips(helpers::tip_keys(&fixture.tree.graph, &fixture.names, &["A", "B"])),
+      ..RerootParams::default()
+    };
+
+    let (tree, names, result) = helpers::reroot_with_result(fixture, &reroot_params)?;
+
+    let actual = helpers::root_child_lengths(&tree, &names, result.new_root_key)?;
+    pretty_assert_map_abs_diff_eq!(expected, actual, epsilon = 1e-12);
+    let root_key = find_node_key_by_name(&tree.graph, &names, "R");
+    assert_eq!(root_date, root_key.and_then(|key| tree.inputs.likely_time(key)));
     helpers::assert_inputs_match_graph(&tree);
     Ok(())
   }

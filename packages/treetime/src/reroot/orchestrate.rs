@@ -54,7 +54,7 @@ pub(crate) fn apply_root_at_edge(
   };
 
   let inverted_edge_keys = apply_reroot_topology(graph, old_root_key, new_root_key)?;
-  let edge_merge = if topo.remove_trivial_root {
+  let edge_merge = if topo.remove_trivial_root && !is_dated(old_root_key) {
     let (parent_branch, child_branch) = trivial_node_branch_lengths(graph, old_root_key, branch_lengths);
     remove_node_if_trivial(graph, old_root_key, parent_branch, child_branch)?
   } else {
