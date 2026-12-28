@@ -1,21 +1,13 @@
 #!/usr/bin/env bash
 #
 # Usage: $0 <bin> [target]
-#        $0 --lib <package> [target]
 #
 # Build a shipped (dist profile) binary for a target inside its cross image and
 # copy it to .out/<bin>-<target>. The target defaults to CROSS_COMPILE, which
 # dev/docker/run sets in the cross images.
 #
-# With --lib, build the shared library of a package instead, with the same
-# profile and CPU flags, and copy it to .out/<package>-<target>.node. This
-# builds the Node addon of the desktop app (package app-napi). Linux musl
-# targets cannot build it: a statically linked C runtime cannot be a shared
-# library.
-#
-# Examples:
+# Example:
 #   CROSS_COMPILE=aarch64-apple-darwin dev/docker/run dev/cross/build treetime
-#   CROSS_COMPILE=x86_64-pc-windows-gnullvm dev/docker/run dev/cross/build --lib app-napi
 #
 set -euo pipefail
 shopt -s inherit_errexit
@@ -23,22 +15,12 @@ shopt -s inherit_errexit
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 cd "${root}"
 
-lib=""
-if [[ "${1:-}" == "--lib" ]]; then
-  lib=1
-  shift
-fi
-name="${1:?binary or package name}"
+name="${1:?binary name}"
 target="${2:-${CROSS_COMPILE:?target}}"
-target_safe="${target//-/_}"
 
 # shellcheck source=../lib/dist-flags.sh
 source "${root}/dev/lib/dist-flags.sh"
-if [[ -n "${lib}" ]]; then
-  export_dist_flags addon "${target}"
-else
-  export_dist_flags binary "${target}"
-fi
+export_dist_flags "${target}"
 
 # OpenBLAS with the Fortran runtime of flang, liblzma, and libzstd link
 # statically from the prebuilt archives of the image, which pkg-config finds
@@ -47,10 +29,6 @@ fi
 static="-C target-feature=+crt-static -C link-arg=-static -C link-self-contained=yes"
 case "${target}" in
 *-linux-musl)
-  if [[ -n "${lib}" ]]; then
-    printf 'Cannot build a shared library for %s\n' "${target}" >&2
-    exit 1
-  fi
   # The musl toolchains do not find these libraries on their own. rustc links
   # with -nodefaultlibs, so libgcc, the compiler runtime of the C code (such as
   # __cpu_model of __builtin_cpu_supports in RAxML-NG), comes in explicitly, as
@@ -58,10 +36,6 @@ case "${target}" in
   rustflags="${RUSTFLAGS} -C link-args=-lpthread -C link-args=-lm -C link-args=-lc -C link-args=-lgcc ${static}"
   ;;
 *-win7-windows-gnu)
-  if [[ -n "${lib}" ]]; then
-    printf 'Cannot build the Node addon for %s: Electron does not run on Windows 7\n' "${target}" >&2
-    exit 1
-  fi
   # The CLI links the msvcrt.dll C runtime of the GCC MinGW toolchain, which
   # Windows 7 has, and everything else statically. Rust has no self-contained
   # MinGW objects for this tier 3 target.
@@ -119,40 +93,6 @@ if [[ -d "${target_dir}" && "$(cat "${image_record}" 2>/dev/null)" != "${TREETIM
 fi
 mkdir -p "${target_dir}"
 printf '%s\n' "${TREETIME_IMAGE}" >"${image_record}"
-
-if [[ -n "${lib}" && "${target}" == *-windows-gnullvm ]]; then
-  # napi-build assumes that a Windows GNU target means the MSYS2 build of Node,
-  # which keeps Node-API in libnode.dll: the build scripts of the napi crate and
-  # of the addon panic unless they find that file, then link it. Node and
-  # Electron for Windows are built with MSVC and export Node-API from the
-  # executable, and napi-sys loads every Node-API function at run time (its
-  # default dyn-symbols feature). An empty libnode.dll satisfies the lookup; the
-  # addon uses none of its symbols, so the DLL imports nothing from it, which
-  # dev/cross/check verifies.
-  linker_var="CARGO_TARGET_$(tr '[:lower:]' '[:upper:]' <<<"${target_safe}")_LINKER"
-  export LIBNODE_PATH="${target_dir}/libnode"
-  mkdir -p "${LIBNODE_PATH}"
-  "${!linker_var}" -shared -o "${LIBNODE_PATH}/libnode.dll" -x c /dev/null
-fi
-
-if [[ -n "${lib}" ]]; then
-  # Cargo runs LTO only when every crate type of a package allows it, and the
-  # package of the addon is also a Rust library (crate types cdylib and lib), so
-  # only its shared library (cdylib) is built here. Without LTO, the linker keeps the unused
-  # LAPACK wrappers of the lax crate, and on Windows, where lld removes no code
-  # from archive members outside COMDAT sections, these keep the complex LAPACK
-  # routines with the C library functions they call (cabs, csqrt).
-  cargo rustc --locked --profile=dist --target="${target}" --target-dir="${target_dir}" --package="${name}" --lib --crate-type=cdylib
-  lib_name="${name//-/_}"
-  case "${target}" in
-  *-apple-darwin) lib_file="lib${lib_name}.dylib" ;;
-  *-windows-gnullvm) lib_file="${lib_name}.dll" ;;
-  *) lib_file="lib${lib_name}.so" ;;
-  esac
-  cp "${out_dir}/${lib_file}" ".out/${name}-${target}.node"
-  printf 'Built .out/%s-%s.node\n' "${name}" "${target}" >&2
-  exit 0
-fi
 
 cargo build "${cargo_flags[@]}" --locked --profile=dist --target="${target}" --target-dir="${target_dir}" --bin="${name}"
 

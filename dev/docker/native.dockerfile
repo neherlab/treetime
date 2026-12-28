@@ -1,10 +1,9 @@
 # syntax=docker/dockerfile:1
 # check=experimental=all
 #
-# Development image: Rust and Bun toolchains, lint and test tools, and the
-# libraries the desktop app needs. dev/docker/run builds it and runs every
-# command as the host user, with HOME=/tmp/home and the cargo home in the
-# checkout. C, C++, and Rust code for x86_64-unknown-linux-gnu compiles and
+# Development image: Rust and Bun toolchains, and lint and test tools.
+# dev/docker/run builds it and runs every command as the host user, with
+# HOME=/tmp/home and the cargo home in the checkout. C, C++, and Rust code for x86_64-unknown-linux-gnu compiles and
 # links with the compiler, sysroot, and libraries of the shipped Linux build, so
 # the binaries built here need glibc 2.17 of the GCC 16.2.0 sysroot, not the
 # glibc of Debian, and profiling builds also run on the host.
@@ -37,42 +36,6 @@ RUN set -euxo pipefail >/dev/null \
   unzip \
   xz-utils \
   zstd \
->/dev/null \
-&& apt-get clean autoclean >/dev/null \
-&& apt-get autoremove --yes >/dev/null \
-&& rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*
-
-# Runtime libraries of Electron, for the desktop app in development.
-RUN set -euxo pipefail >/dev/null \
-&& export DEBIAN_FRONTEND=noninteractive \
-&& apt-get update -qq \
-&& apt-get install --no-install-recommends --yes -qq \
-  dbus \
-  libasound2t64 \
-  libatk-bridge2.0-0t64 \
-  libatk1.0-0t64 \
-  libatspi2.0-0t64 \
-  libcairo2 \
-  libcups2t64 \
-  libdbus-1-3 \
-  libdrm2 \
-  libgbm1 \
-  libgl1 \
-  libgl1-mesa-dri \
-  libglib2.0-0t64 \
-  libgtk-3-0t64 \
-  libnss3 \
-  libpango-1.0-0 \
-  libx11-6 \
-  libxcb1 \
-  libxcomposite1 \
-  libxdamage1 \
-  libxext6 \
-  libxfixes3 \
-  libxkbcommon0 \
-  libxrandr2 \
-  libxshmfence1 \
-  xdg-utils \
 >/dev/null \
 && apt-get clean autoclean >/dev/null \
 && apt-get autoremove --yes >/dev/null \

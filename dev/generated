@@ -11,7 +11,6 @@
 #   openapi     packages/app-contracts/openapi.json, from the app-server handlers (aide)
 #   catalog     packages/app-contracts/setting-catalog.json, the setting catalog of the app commands
 #   ts-client   packages/app-contracts/src/generated/, from openapi.json (@hey-api/openapi-ts)
-#   napi-types  packages/app-napi/index.d.ts, from the #[napi] exports of the Node addon
 #   wasm-types  packages/app-wasm/pkg/app_wasm.d.ts, from the #[wasm_bindgen] exports of the
 #               WebAssembly back end
 #   cli-docs    packages/app-docs/src/generated/en/reference/cli.md, from the CLI help tree
@@ -32,7 +31,7 @@ shopt -s inherit_errexit
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 cd "${root}"
 
-all_groups=(schemas openapi catalog ts-client napi-types wasm-types cli-docs data-index i18n design)
+all_groups=(schemas openapi catalog ts-client wasm-types cli-docs data-index i18n design)
 
 # Each produce_<group> writes the files of the group below the given directory,
 # at their repository-relative paths, and prints those paths, one per line.
@@ -58,12 +57,6 @@ produce_ts_client() {
   mkdir -p "${1}/packages/app-contracts/src/generated"
   (cd packages/app-contracts && bun run --silent generate --output "${1}/packages/app-contracts/src/generated") >&2
   printf 'packages/app-contracts/src/generated\n'
-}
-
-produce_napi_types() {
-  mkdir -p "${1}/packages/app-napi"
-  (cd packages/app-napi && bun run --silent generate --output-dir "${1}/packages/app-napi") >&2
-  printf 'packages/app-napi/index.d.ts\n'
 }
 
 produce_wasm_types() {

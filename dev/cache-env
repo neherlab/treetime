@@ -10,7 +10,6 @@
 #                          toolchain (see the justfile and dev/cross/build)
 #   CARGO_HOME             cargo home: registry and git sources with their locks
 #   BUN_INSTALL_CACHE_DIR  Bun package cache
-#   electron_config_cache  Electron downloads, inside the Bun folder
 #   SMOKE_STORE            snapshot store of dev/smoke, which runs its cases in
 #                          the container
 #
@@ -264,7 +263,6 @@ main() {
     lines+=(
       "CARGO_HOME=${cargo_dir}"
       "BUN_INSTALL_CACHE_DIR=${bun_dir}"
-      "electron_config_cache=${bun_dir}/electron"
     )
     if [[ -z "${SMOKE_STORE:-}" ]]; then
       make_dir "${smoke_dir}" || return 1

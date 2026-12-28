@@ -18,7 +18,6 @@
 #                           wasm32-unknown-emscripten, the image of `just build-web2`
 #                           in the web deploy
 #   TREETIME_DOCKER_IMAGE   `jupyter` selects the v0 Python image instead
-#   TREETIME_DOCKER_X11=1   Share the host X11 display (desktop app development)
 #   TREETIME_DOCKER_PUSH=1  Push the built image and its layer cache to the
 #                           registry (CI on the base branch only), with zstd
 #                           layers, which compress and unpack faster than gzip;
@@ -224,10 +223,9 @@ passthrough_env() {
   for name in $(compgen -e); do
     case "${name}" in
     CI | GITHUB_ACTIONS | COLORTERM | NO_COLOR | FORCE_COLOR | \
-      TREETIME_BUILD_MODE | TREETIME_VERSION_SUFFIX | TREETIME_API_PORT | TREETIME_WEB_PORT | TREETIME_SERVE_PORT | \
-      TREETIME_WEB2_PORT | TREETIME_WEB2_SERVE_PORT | TREETIME_DOCS_PORT | TREETIME_DOCS_SERVE_PORT | TREETIME_DESKTOP_PORT | \
+      TREETIME_BUILD_MODE | TREETIME_VERSION_SUFFIX | \
+      TREETIME_WEB2_PORT | TREETIME_WEB2_SERVE_PORT | TREETIME_DOCS_PORT | TREETIME_DOCS_SERVE_PORT | \
       TREETIME_PORT_SLOT | \
-      TREETIME_APP_DIR | TREETIME_DESKTOP_DEV_DIR | TREETIME_DESKTOP_PROD_DIR | \
       TREETIME_PROFILE_DIR | TREETIME_RUNS_DIR | TREETIME_LOGS_DIR | TREETIME_EXAMPLES_DIR | \
       CARGO_PROFILE_* | CARGO_TERM_* | CARGO_BUILD_JOBS | CARGO_INCREMENTAL | NEXTEST_* | PROPTEST_* | \
       RUST_LOG | RUST_LOG_STYLE | RUST_BACKTRACE | RUST_LIB_BACKTRACE | RUST_SPANTRACE | RAYON_NUM_THREADS | \
@@ -263,33 +261,21 @@ jupyter)
     TREETIME_KACHE_ROOT) run_flags+=(--volume="${value}:/kache" --env="TREETIME_KACHE_ROOT=/kache") ;;
     CARGO_HOME) run_flags+=(--volume="${value}:/cargo-home" --env="CARGO_HOME=/cargo-home") ;;
     BUN_INSTALL_CACHE_DIR | SMOKE_STORE) run_flags+=(--volume="${value}:${value}" --env="${name}=${value}") ;;
-    electron_config_cache) run_flags+=(--env="${name}=${value}") ;;
     *)
       printf 'Unknown cache from dev/cache-env: %s\n' "${name}" >&2
       exit 1
       ;;
     esac
   done <<<"${cache_env}"
-  # Desktop app folders given as absolute paths lie outside the checkout and need
-  # their own mount; relative paths resolve inside the mounted checkout.
+  # App folders given as absolute paths lie outside the checkout and need their
+  # own mount; relative paths resolve inside the mounted checkout.
   for app_dir in \
-    "${TREETIME_APP_DIR:-}" "${TREETIME_DESKTOP_DEV_DIR:-}" "${TREETIME_DESKTOP_PROD_DIR:-}" \
     "${TREETIME_PROFILE_DIR:-}" "${TREETIME_RUNS_DIR:-}" "${TREETIME_LOGS_DIR:-}" "${TREETIME_EXAMPLES_DIR:-}"; do
     if [[ "${app_dir}" == /* ]]; then
       mkdir -p "${app_dir}"
       run_flags+=(--volume="${app_dir}:${app_dir}")
     fi
   done
-  if [[ "${TREETIME_DOCKER_X11:-}" == 1 && -n "${DISPLAY:-}" ]]; then
-    run_flags+=(
-      --volume="/tmp/.X11-unix:/tmp/.X11-unix:ro"
-      --volume="${XAUTHORITY:-${HOME}/.Xauthority}:/tmp/.Xauthority:ro"
-      --env="DISPLAY=${DISPLAY}"
-      --env="XAUTHORITY=/tmp/.Xauthority"
-      --env="ELECTRON_DISABLE_SANDBOX=1"
-      --ipc=host
-    )
-  fi
   ;;
 esac
 

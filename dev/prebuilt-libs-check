@@ -114,7 +114,7 @@ check_cpu_level() {
   local target="$1" config=".cargo/config.toml" dist_flags config_flags var dist_value config_value
   dist_flags="$(
     unset RUSTFLAGS
-    export_dist_flags binary "${target}"
+    export_dist_flags "${target}"
     cpu_options "${RUSTFLAGS}"
   )"
   config_flags="$(TARGET="${target}" yq -p toml -o yaml '.target[strenv(TARGET)].rustflags[]' "${config}")"
@@ -129,7 +129,7 @@ check_cpu_level() {
   for var in CFLAGS CXXFLAGS; do
     dist_value="$(
       unset "${var}"
-      export_dist_flags binary "${target}"
+      export_dist_flags "${target}"
       name="${var}_${target//-/_}"
       printf '%s' "${!name# }"
     )"

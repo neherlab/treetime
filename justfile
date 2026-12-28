@@ -103,11 +103,11 @@ dylint_over_baseline := dylint_target_dir / "mordant/over-baseline.txt"
 
 # Library crates whose public API is an external boundary, skipped by both
 # unused-public-code checks (hawk and pub-unused-report): the shared utility and
-# file-format libraries publish a complete API for reuse, and the `#[napi]`
-# surface of the Node addon and the `#[wasm_bindgen]` surface of the WebAssembly
-# back end are consumed by JavaScript. The test-infrastructure crates serve only
+# file-format libraries publish a complete API for reuse, and the
+# `#[wasm_bindgen]` surface of the WebAssembly back end is consumed by
+# JavaScript. The test-infrastructure crates serve only
 # test targets, which neither check counts as users.
-public_api_crates := "treetime_utils util_newick util_phyloxml util_augur_node_data_json util_usher_mat app_napi app_wasm treetime_validation treetime_analytical treetime_simulation"
+public_api_crates := "treetime_utils util_newick util_phyloxml util_augur_node_data_json util_usher_mat app_wasm treetime_validation treetime_analytical treetime_simulation"
 
 # Cargo with the seven-day minimum publish age of new dependency releases. The
 # setting is unstable in the pinned Rust (stable from 1.100), so the dependency
@@ -243,24 +243,18 @@ build-release bin="treetime" *args:
 # Build a binary as shipped (dist profile: fat LTO) and copy it to .out/: just build-dist treetime
 [group("build")]
 build-dist bin="treetime" *args:
-    source dev/lib/dist-flags.sh && export_dist_flags binary && cargo build --locked --profile=dist --bin {{ quote(bin) }} "${@:2}"
+    source dev/lib/dist-flags.sh && export_dist_flags && cargo build --locked --profile=dist --bin {{ quote(bin) }} "${@:2}"
     mkdir -p .out && cp {{ quote(CARGO_TARGET_DIR / "dist" / bin) }} .out/
 
 # Build a binary (profiling profile: dist with full debug info)
 [group("build")]
 build-profiling bin="treetime" *args:
-    source dev/lib/dist-flags.sh && export_dist_flags binary && cargo build --locked --profile=profiling --bin {{ quote(bin) }} "${@:2}"
+    source dev/lib/dist-flags.sh && export_dist_flags && cargo build --locked --profile=profiling --bin {{ quote(bin) }} "${@:2}"
 
 # Build the CLI with jemalloc heap profiling (profiling-heap profile); see "Heap profiles" in docs/en/development/performance.md
 [group("build")]
 build-profiling-heap *args:
-    source dev/lib/dist-flags.sh && export_dist_flags binary && cargo build --locked --profile=profiling-heap --package=app-cli --features=heap-profiling --bin=treetime "$@"
-
-# Build the Node addon of the desktop app and copy it to packages/app-napi/app-napi.node: just build-napi [dev|dist]
-[group("build")]
-build-napi profile="dev":
-    {{ if profile == "dev" { "" } else { "source dev/lib/dist-flags.sh && export_dist_flags addon &&" } }} cargo rustc --locked -p app-napi --lib --crate-type=cdylib --profile {{ quote(profile) }}
-    cp {{ quote(CARGO_TARGET_DIR / (if profile == "dev" { "debug" } else { profile }) / "libapp_napi.so") }} packages/app-napi/app-napi.node
+    source dev/lib/dist-flags.sh && export_dist_flags && cargo build --locked --profile=profiling-heap --package=app-cli --features=heap-profiling --bin=treetime "$@"
 
 # Build the single-threaded WebAssembly back end of the web2 app into packages/app-wasm/pkg/st/: just build-wasm [dev|release|prod]; prod, as shipped, uses the dist profile
 [group("build")]
@@ -289,11 +283,6 @@ build-wasm-mt mode="dev": (_compile-wasm-mt mode)
 [group("build")]
 cross *args:
     dev/cross/all "$@" treetime
-
-# Cross-compile the Node addon of the desktop app (dist profile) for the Electron targets (host only, needs Docker): just cross-napi [--target=<triple>]
-[group("build")]
-cross-napi *args:
-    dev/cross/all --lib "$@" app-napi
 
 # Run a binary (dev profile): just run treetime ancestral --help
 [env("MISE_EXEC_AUTO_INSTALL", "0")]
@@ -641,7 +630,7 @@ fmt-check-other:
     just --fmt --check || status=1
     exit "${status}"
 
-# Regenerate the committed generated files: just gen [schemas|openapi|catalog|ts-client|napi-types|wasm-types|cli-docs|data-index|i18n|design]...
+# Regenerate the committed generated files: just gen [schemas|openapi|catalog|ts-client|wasm-types|cli-docs|data-index|i18n|design]...
 [group("generated")]
 gen *groups: _js
     dev/generated generate "$@"
@@ -671,22 +660,7 @@ fixtures-check:
 prebuilt-libs-check:
     dev/prebuilt-libs-check
 
-# Start the web and API dev servers in the foreground until Ctrl-C
-[group("app")]
-up: _js
-    dev/app up
-
-# Build the web app and the API server for production and serve both from one port until Ctrl-C
-[group("app")]
-serve: _js
-    dev/app serve
-
-# Probe the dev servers; exits non-zero when one is absent or built from another commit
-[group("app")]
-health:
-    dev/app health
-
-# Resolved ports and URLs of this checkout, and what each dev server was built from
+# Resolved port slot and ports of this checkout
 [group("app")]
 status:
     dev/app status
@@ -716,21 +690,6 @@ docs-prod: _js
 docs-i18n-status: _js
     bun packages/app-docs/src/translations/status.ts
 
-# Start the desktop app in development mode, with the Node addon of the dev profile (in the container: TREETIME_DOCKER_X11=1)
-[group("app")]
-desktop: _js (build-napi "dev")
-    dev/app desktop
-
-# Build the desktop app for production (Node addon of the dist profile) and start it from the checkout (in the container: TREETIME_DOCKER_X11=1)
-[group("app")]
-desktop-prod: build-desktop
-    TREETIME_PROJECT_ROOT="${PWD}" node packages/app-desktop/node_modules/electron/cli.js packages/app-desktop --enable-logging
-
-# Production build of the web app
-[group("app")]
-build-web: _js
-    bun run --silent build:web
-
 # Production build of the web2 app, with the WebAssembly back end of the dist profile; both modules compile at the same time
 [group("app")]
 build-web2: _js (_compile-wasm-modules "prod") (build-wasm "prod") (build-wasm-mt "prod")
@@ -741,22 +700,10 @@ build-web2: _js (_compile-wasm-modules "prod") (build-wasm "prod") (build-wasm-m
 build-docs: _js
     bun run --silent build:docs
 
-# Production build of the desktop app, with the Node addon of the dist profile
-[group("app")]
-build-desktop: _js (build-napi "dist")
-    bun run --silent build:desktop
-
-# Package the desktop app into .out/treetime-desktop-<target>.<ext>: just package-desktop [x86_64-unknown-linux-gnu|x86_64-pc-windows-gnullvm|...]; other targets need the addon from `just cross-napi`
-[group("app")]
-package-desktop target="x86_64-unknown-linux-gnu": _js
-    if [[ {{ quote(target) }} == "x86_64-unknown-linux-gnu" ]]; then just build-napi dist && mkdir -p .out && cp packages/app-napi/app-napi.node .out/app-napi-x86_64-unknown-linux-gnu.node; fi
-    bun run --silent build:desktop
-    dev/desktop/package {{ quote(target) }}
-
 # Run all benchmarks (bench profile: the shipped dist settings)
 [group("bench")]
 bench *args:
-    source dev/lib/dist-flags.sh && export_dist_flags binary && cargo bench --locked --workspace --benches "$@"
+    source dev/lib/dist-flags.sh && export_dist_flags && cargo bench --locked --workspace --benches "$@"
 
 # Sample a profile of a binary (host only, needs Docker and perf or samply): just profile treetime -- <args>
 [group("bench")]
