@@ -1,6 +1,6 @@
 import { errorMessage } from "@neherlab/app-contracts";
 import { toast } from "@neherlab/design/ui/toast";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import { fetchExampleFile } from "../analysis/exampleData";
 import { exampleDataBase } from "../analysis/useExampleData";
@@ -27,6 +27,20 @@ export function restorePreferences(storage: PreferencesStorage): void {
 }
 
 export function PreferencesProvider({ storage, children }: { storage: PreferencesStorage; children: React.ReactNode }) {
+  const reported = useRef<PreferencesStorage | undefined>(undefined);
+
+  useEffect(() => {
+    if (reported.current === storage) {
+      return;
+    }
+
+    reported.current = storage;
+
+    for (const problem of storage.problems()) {
+      toast.add({ title: "The preferences cannot be kept in this browser", description: problem });
+    }
+  }, [storage]);
+
   useEffect(() => {
     const saver = new PreferencesSaver(storage, globalThis.window, reportSaveFailure);
 

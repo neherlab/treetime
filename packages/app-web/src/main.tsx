@@ -21,7 +21,10 @@ if (warning !== undefined) {
 
 const workers = browserWorkers(jobs);
 
-const preferences = new PreferencesStorage(globalThis.localStorage, globalThis.sessionStorage);
+const preferences = new PreferencesStorage(
+  () => globalThis.localStorage,
+  () => globalThis.sessionStorage,
+);
 
 restorePreferences(preferences);
 

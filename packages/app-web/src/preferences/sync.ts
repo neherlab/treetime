@@ -53,6 +53,11 @@ export class PreferencesSaver {
     try {
       this.#storage.savePreferences(preferences, this.#written);
       this.#written = preferences;
+    } catch (error: unknown) {
+      this.#onError(errorMessage(error));
+    }
+
+    try {
       this.#storage.saveDraft(useDraftStore.getState().draft);
     } catch (error: unknown) {
       this.#onError(errorMessage(error));

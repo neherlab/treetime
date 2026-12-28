@@ -1,3 +1,4 @@
+import { errorMessage } from "@neherlab/app-contracts";
 import * as z from "zod";
 
 import { type Draft, draftSchema, type Preferences, preferencesSchema } from "./schema";
@@ -7,22 +8,31 @@ export const PREFERENCES_STORAGE_KEY = "treetime-preferences";
 export const DRAFT_STORAGE_KEY = "treetime-draft";
 
 export class PreferencesStorage {
-  readonly #shared: BrowserStorage;
-  readonly #tab: BrowserStorage;
-  readonly #reportInvalid: (message: string) => void;
+  readonly #report: (message: string) => void;
+  readonly #problems: string[] = [];
+  readonly #shared: Store<Preferences>;
+  readonly #tab: Store<Draft>;
 
-  constructor(shared: BrowserStorage, tab: BrowserStorage, reportInvalid: (message: string) => void = reportToConsole) {
-    this.#shared = shared;
-    this.#tab = tab;
-    this.#reportInvalid = reportInvalid;
+  constructor(
+    shared: () => BrowserStorage,
+    tab: () => BrowserStorage,
+    report: (message: string) => void = reportToConsole,
+  ) {
+    this.#report = report;
+    this.#shared = this.#open(shared, PREFERENCES_STORAGE_KEY, preferencesSchema, "preferences");
+    this.#tab = this.#open(tab, DRAFT_STORAGE_KEY, draftSchema, "unfinished form");
+  }
+
+  problems(): readonly string[] {
+    return this.#problems;
   }
 
   loadPreferences(): Preferences {
-    return this.#read(this.#shared, PREFERENCES_STORAGE_KEY, preferencesSchema, "preferences") ?? {};
+    return this.#read(this.#shared) ?? {};
   }
 
   loadDraft(): Draft | undefined {
-    return this.#read(this.#tab, DRAFT_STORAGE_KEY, draftSchema, "unfinished form");
+    return this.#read(this.#tab);
   }
 
   savePreferences(current: Preferences, written: Preferences): void {
@@ -32,31 +42,61 @@ export class PreferencesStorage {
       return;
     }
 
-    const stored = this.#read(this.#shared, PREFERENCES_STORAGE_KEY, preferencesSchema, "preferences") ?? {};
+    const stored = this.#read(this.#shared) ?? {};
 
-    this.#shared.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({ ...stored, ...changed }));
+    this.#shared.storage?.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({ ...stored, ...changed }));
   }
 
   saveDraft(draft: Draft): void {
-    this.#tab.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft));
+    this.#tab.storage?.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft));
   }
 
-  #read<T>(storage: BrowserStorage, key: string, schema: z.ZodType<T>, label: string): T | undefined {
-    const text = storage.getItem(key);
+  #open<T>(storage: () => BrowserStorage, key: string, schema: z.ZodType<T>, label: string): Store<T> {
+    const store: Store<T> = { storage: undefined, key, schema, label };
 
-    if (text === null) {
+    try {
+      store.storage = storage();
+    } catch (error: unknown) {
+      this.#unavailable(store, error);
+    }
+
+    return store;
+  }
+
+  #read<T>(store: Store<T>): T | undefined {
+    const text = this.#readText(store);
+
+    if (text === undefined) {
       return undefined;
     }
 
     try {
-      return schema.parse(JSON.parse(text));
+      return store.schema.parse(JSON.parse(text));
     } catch (error: unknown) {
-      this.#reportInvalid(
-        `ignored the ${label} saved in this browser, which cannot be read: ${error instanceof z.ZodError ? z.prettifyError(error) : String(error)}`,
+      this.#report(
+        `ignored the ${store.label} saved in this browser, which cannot be read: ${error instanceof z.ZodError ? z.prettifyError(error) : String(error)}`,
       );
 
       return undefined;
     }
+  }
+
+  #readText(store: Store<unknown>): string | undefined {
+    try {
+      return store.storage?.getItem(store.key) ?? undefined;
+    } catch (error: unknown) {
+      this.#unavailable(store, error);
+
+      return undefined;
+    }
+  }
+
+  #unavailable(store: Store<unknown>, error: unknown): void {
+    const message = `this browser does not let the page keep the ${store.label}, so this tab keeps it only until it closes: ${errorMessage(error)}`;
+
+    store.storage = undefined;
+    this.#problems.push(message);
+    this.#report(message);
   }
 }
 
@@ -70,6 +110,13 @@ export type BrowserStorage = Pick<Storage, "getItem" | "setItem">;
 
 export function reportToConsole(message: string): void {
   console.error(`[TreeTime] ${message}`);
+}
+
+interface Store<T> {
+  storage: BrowserStorage | undefined;
+  key: string;
+  schema: z.ZodType<T>;
+  label: string;
 }
 
 function preferenceKey(key: string): keyof Preferences {
