@@ -4,9 +4,9 @@
 # keep compiler caching off and fail just check until a complete audit
 # succeeds.
 
-cargo_lock_sha256 = "87c07fc02aa8e9dd44ee661b8edca1587f9387f2e632f40c39c805a72bbcd6ec"
-inputs_sha256 = "f969bb797fc7355e55cb414e66b3d877792ffe7916f42400373d3affa118ac72"
-audited_units = 220
+cargo_lock_sha256 = "bc859f42c1e3f7e6403b091ba243516a9215153a258334917f7b60df4bb3e027"
+inputs_sha256 = "7607cc6291aca099390c45a276f9dcb209a14896071fb3f28dc75ece6d042aa8"
+audited_units = 207
 workspace_inputs = [
   "packages/app-commands/build.rs",
   "packages/treetime-openblas/build.rs",
@@ -77,14 +77,6 @@ source = "registry"
 role = "proc-macro library"
 reads = ["files"]
 review = "Directory listing for the callers of its proc macros (rstest #[files]); the workspace uses no #[files], see rstest_macros."
-
-[[finding]]
-package = "httparse"
-version = "1.10.1"
-source = "registry"
-role = "build script"
-reads = ["env with a computed name"]
-review = "The computed name is a CARGO_CFG_* or RUSTC variable read through a helper; cargo sets these for each unit."
 
 [[finding]]
 package = "jiff-static"

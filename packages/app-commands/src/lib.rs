@@ -6,10 +6,6 @@ pub mod command_config;
 pub mod commands;
 pub mod config;
 pub mod data_index;
-pub mod examples_download;
-#[cfg(not(target_family = "wasm"))]
-mod examples_fetch;
-mod examples_unpack;
 pub mod input_kind;
 pub mod json_value;
 #[cfg(not(target_family = "wasm"))]
