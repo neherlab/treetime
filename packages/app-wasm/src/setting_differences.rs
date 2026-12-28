@@ -1,14 +1,16 @@
 use crate::config::catalog::{SettingRole, SettingSpec, command_settings};
 use crate::web_command::WebCommand;
 use app_commands::command::AppCommand;
+use app_commands::commands::ancestral::aa_node_data::{cds_selection_names, translation_path};
 use app_commands::config::input_paths::{InputPath, input_paths};
 use app_commands::json_value::{JsonValue, SparseConfig};
+use app_output::output_plan::PathPlaceholder;
 use deser::{Deserialize, Serialize};
 use eyre::Report;
 use itertools::Itertools;
 use schemars::JsonSchema;
 use serde_json::{Map, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use treetime_schema::skip_serializing_optionals;
 
@@ -20,22 +22,21 @@ pub fn setting_differences(first: &ComparedRun, second: &ComparedRun) -> Result<
     command_settings(first.command)?
       .settings
       .iter()
-      .filter_map(|spec| match spec.role {
-        SettingRole::Output => None,
-        SettingRole::Input | SettingRole::InputTemplate => input_difference(
-          spec,
-          &RunInputs::of(first, &first_inputs, &spec.key),
-          &RunInputs::of(second, &second_inputs, &spec.key),
-        ),
-        SettingRole::Setting => {
-          let first_value = setting_value(&first.config, spec);
-          let second_value = setting_value(&second.config, spec);
-          (first_value != second_value).then(|| SettingDifference::Setting {
-            key: spec.key.clone(),
-            first: first_value,
-            second: second_value,
-          })
+      .flat_map(|spec| match spec.role {
+        SettingRole::Output => vec![],
+        SettingRole::Input | SettingRole::InputTemplate => {
+          let first_files = RunInputs::of(first, &first_inputs, spec);
+          let second_files = RunInputs::of(second, &second_inputs, spec);
+          let item_settings = (without_paths(&first.config, &first_inputs, &spec.key)
+            != without_paths(&second.config, &second_inputs, &spec.key))
+          .then(|| setting_difference(spec, first, second))
+          .flatten();
+          input_difference(spec, &first_files, &second_files)
+            .into_iter()
+            .chain(item_settings)
+            .collect()
         },
+        SettingRole::Setting => setting_difference(spec, first, second).into_iter().collect(),
       })
       .collect(),
   )
@@ -50,18 +51,16 @@ pub struct ComparedRun {
   pub command: WebCommand,
   /// Effective configuration of the run, as the config check returned it.
   pub config: SparseConfig,
-  /// Id of the content of each input file of the run, by the path that the configuration names the file with. Two
-  /// files with the same id have the same content.
+  /// Id of each input file of the run, by the path that the configuration names the file with. The page gives each
+  /// attached file an id, and a run that reuses the file keeps its id, so two files with the same id are one
+  /// attachment; a file attached again gets a new id, also when its bytes are the same.
   pub inputs: BTreeMap<String, String>,
+  /// Key of the run among its duplicates: runs with the same command, effective configuration, and input file ids
+  /// have the same key.
+  pub duplicate_key: String,
   /// Folder that holds the output files of the run, at their paths relative to the working folder of the run; absent
   /// for a run that did not finish.
   pub folder: Option<PathBuf>,
-}
-
-impl ComparedRun {
-  pub fn same_settings_and_inputs(&self, other: &Self) -> bool {
-    self.command == other.command && self.config == other.config && self.inputs == other.inputs
-  }
 }
 
 /// A setting whose value differs between two runs.
@@ -80,7 +79,7 @@ pub enum SettingDifference {
     /// Value in the second run; absent when the second run does not set the setting.
     second: Option<JsonValue>,
   },
-  /// Input files, which differ in their paths, their contents, or both.
+  /// Input files, which differ in their paths, their attachments, or both.
   Input {
     /// Key path of the setting that names the files.
     key: String,
@@ -88,17 +87,38 @@ pub enum SettingDifference {
     first: Vec<PathBuf>,
     /// Paths of the files the second run read.
     second: Vec<PathBuf>,
-    /// Whether the files of both runs have the same contents.
+    /// Whether both runs read the same attached files; a file attached again counts as another file, also when its
+    /// bytes are the same.
     same_content: bool,
   },
+}
+
+fn setting_difference(spec: &SettingSpec, first: &ComparedRun, second: &ComparedRun) -> Option<SettingDifference> {
+  let first_value = setting_value(&first.config, spec);
+  let second_value = setting_value(&second.config, spec);
+  (first_value != second_value).then(|| SettingDifference::Setting {
+    key: spec.key.clone(),
+    first: first_value,
+    second: second_value,
+  })
 }
 
 fn setting_value(settings: &Map<String, Value>, spec: &SettingSpec) -> Option<JsonValue> {
   settings.get(&spec.key).cloned().map(JsonValue)
 }
 
+fn without_paths(settings: &Map<String, Value>, inputs: &[InputPath], key: &str) -> Option<Value> {
+  let mut value = Value::Object(Map::from_iter([(key.to_owned(), settings.get(key)?.clone())]));
+  for input in inputs.iter().filter(|input| input.place.setting == key) {
+    if let Some(path) = value.pointer_mut(&input.place.pointer) {
+      *path = Value::Null;
+    }
+  }
+  Some(value)
+}
+
 fn input_difference(spec: &SettingSpec, first: &RunInputs, second: &RunInputs) -> Option<SettingDifference> {
-  let same_content = first.contents() == second.contents();
+  let same_content = first.ids() == second.ids();
   (first.paths != second.paths || !same_content).then(|| SettingDifference::Input {
     key: spec.key.clone(),
     first: first.paths.iter().map(PathBuf::from).collect(),
@@ -108,28 +128,53 @@ fn input_difference(spec: &SettingSpec, first: &RunInputs, second: &RunInputs) -
 }
 
 struct RunInputs<'a> {
-  paths: Vec<&'a str>,
+  paths: Vec<String>,
   ids: &'a BTreeMap<String, String>,
 }
 
 impl<'a> RunInputs<'a> {
-  fn of(run: &'a ComparedRun, inputs: &'a [InputPath], key: &str) -> Self {
-    Self {
-      paths: inputs
-        .iter()
-        .filter(|input| input.place.setting == key)
-        .map(|input| input.path.as_str())
+  fn of(run: &'a ComparedRun, inputs: &[InputPath], spec: &SettingSpec) -> Self {
+    let named = inputs
+      .iter()
+      .filter(|input| input.place.setting == spec.key)
+      .map(|input| input.path.as_str());
+    let paths = match spec.role {
+      SettingRole::InputTemplate => named
+        .flat_map(|template| template_files(run, inputs, template))
+        .sorted()
+        .dedup()
         .collect(),
+      SettingRole::Input | SettingRole::Output | SettingRole::Setting => named.map(str::to_owned).collect(),
+    };
+    Self {
+      paths,
       ids: &run.inputs,
     }
   }
 
-  fn contents(&self) -> Vec<Option<&'a str>> {
+  fn ids(&self) -> Vec<Option<&'a str>> {
     self
       .paths
       .iter()
-      .map(|path| self.ids.get(*path).map(String::as_str))
+      .map(|path| self.ids.get(path).map(String::as_str))
       .sorted()
       .collect()
   }
+}
+
+fn template_files(run: &ComparedRun, inputs: &[InputPath], template: &str) -> Vec<String> {
+  let listed = cds_selection_names(&run.config);
+  if !listed.is_empty() {
+    return listed
+      .iter()
+      .map(|cds| translation_path(template, cds).to_string_lossy().into_owned())
+      .collect();
+  }
+  let named: BTreeSet<&str> = inputs.iter().map(|input| input.path.as_str()).collect();
+  run
+    .inputs
+    .keys()
+    .filter(|path| !named.contains(path.as_str()) && PathPlaceholder::Cds.value_in(template, path).is_some())
+    .cloned()
+    .collect()
 }

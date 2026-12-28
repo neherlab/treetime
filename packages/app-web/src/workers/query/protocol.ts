@@ -33,6 +33,7 @@ const comparedRunSchema = z.strictObject({
   command: zWebCommand,
   config: zSparseConfig,
   inputs: z.record(z.string(), z.string()),
+  duplicate_key: z.string(),
   outputs: z.array(namedBlobSchema).optional(),
 });
 
@@ -80,6 +81,7 @@ export interface ComparedRunFiles {
   command: WebCommand;
   config: SparseConfig;
   inputs: Record<string, string>;
+  duplicate_key: string;
   outputs?: NamedBlob[] | undefined;
 }
 

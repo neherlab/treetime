@@ -65,7 +65,7 @@ fn compare_settings(first: &ComparedRun, second: &ComparedRun) -> Result<Option<
   Ok(Some(SettingsComparison {
     differences: setting_differences(first, second)?,
     compared,
-    same_settings_and_inputs: first.same_settings_and_inputs(second),
+    same_settings_and_inputs: first.duplicate_key == second.duplicate_key,
   }))
 }
 
@@ -113,7 +113,7 @@ pub struct SettingsComparison {
   pub differences: Vec<SettingDifference>,
   /// Number of settings and inputs compared.
   pub compared: usize,
-  /// Whether both runs have the same command, the same effective configuration, and the same input contents.
+  /// Whether both runs have the same duplicate key: the same command, effective configuration, and input file ids.
   pub same_settings_and_inputs: bool,
 }
 

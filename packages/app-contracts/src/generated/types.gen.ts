@@ -1760,12 +1760,18 @@ export type ComparedRun = {
    */
   config: SparseConfig;
   /**
-   * Id of the content of each input file of the run, by the path that the configuration names the file with. Two
-   * files with the same id have the same content.
+   * Id of each input file of the run, by the path that the configuration names the file with. The page gives each
+   * attached file an id, and a run that reuses the file keeps its id, so two files with the same id are one
+   * attachment; a file attached again gets a new id, also when its bytes are the same.
    */
   inputs: {
     [key: string]: string;
   };
+  /**
+   * Key of the run among its duplicates: runs with the same command, effective configuration, and input file ids
+   * have the same key.
+   */
+  duplicate_key: string;
   /**
    * Folder that holds the output files of the run, at their paths relative to the working folder of the run; absent
    * for a run that did not finish.
@@ -5025,7 +5031,7 @@ export type SettingDifference = ({
 } & SettingDifferenceInput);
 
 /**
- * Input files, which differ in their paths, their contents, or both.
+ * Input files, which differ in their paths, their attachments, or both.
  */
 export type SettingDifferenceInput = {
   /**
@@ -5041,7 +5047,8 @@ export type SettingDifferenceInput = {
    */
   second: Array<string>;
   /**
-   * Whether the files of both runs have the same contents.
+   * Whether both runs read the same attached files; a file attached again counts as another file, also when its
+   * bytes are the same.
    */
   same_content: boolean;
   kind: 'input';
@@ -5203,7 +5210,7 @@ export type SettingsComparison = {
    */
   compared: number;
   /**
-   * Whether both runs have the same command, the same effective configuration, and the same input contents.
+   * Whether both runs have the same duplicate key: the same command, effective configuration, and input file ids.
    */
   same_settings_and_inputs: boolean;
 };

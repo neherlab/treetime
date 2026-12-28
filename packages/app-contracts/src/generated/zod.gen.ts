@@ -1815,7 +1815,7 @@ export const zSequenceRegion = z.object({
 });
 
 /**
- * Input files, which differ in their paths, their contents, or both.
+ * Input files, which differ in their paths, their attachments, or both.
  */
 export const zSettingDifferenceInput = z.object({
   key: z.string(),
@@ -3008,6 +3008,7 @@ export const zComparedRun = z.strictObject({
   command: zWebCommand,
   config: zSparseConfig,
   inputs: z.record(z.string(), z.string()),
+  duplicate_key: z.string(),
   folder: z.string().optional()
 });
 

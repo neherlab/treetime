@@ -152,6 +152,7 @@ function comparedRun(run: Run) {
     command: run.command,
     config: run.config,
     inputs: inputIds(run.inputs),
+    duplicate_key: run.duplicateKey,
     outputs: run.status === "succeeded" ? namedOutputs(run.outputs) : undefined,
   };
 }

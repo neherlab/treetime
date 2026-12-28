@@ -104,7 +104,12 @@ async function checkTimetreeRun(): Promise<void> {
   const result = await run("timetree", checked);
   const finished = copyOutputs("timetree", result);
   const view = parsed(zRunView, query.runResults(finished));
-  const compared = { command: finished.command, config: finished.config, inputs: { "tree.nwk": "tree" } };
+  const compared = {
+    command: finished.command,
+    config: finished.config,
+    inputs: { "tree.nwk": "tree" },
+    duplicate_key: "timetree",
+  };
 
   const comparison = parsed(
     zRunComparison,
