@@ -1543,7 +1543,7 @@
             "type": "integer",
             "format": "uint",
             "minimum": 0,
-            "description": "Number of other finished time-tree runs searched."
+            "description": "Number of other finished time-tree runs whose tree was read and searched."
           },
           "unreadable_runs": {
             "type": "array",
@@ -3397,12 +3397,20 @@
               "$ref": "#/components/schemas/InputProblem"
             },
             "description": "Inputs that could not be read, with the reason."
+          },
+          "missing_translations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MissingTranslation"
+            },
+            "description": "Amino-acid alignments that the translations template names for the selected CDSs and that the run lacks."
           }
         },
         "required": [
           "alignments",
           "annotations",
-          "problems"
+          "problems",
+          "missing_translations"
         ],
         "description": "Facts about the input files of a run, read with the readers the commands use."
       },
@@ -3988,6 +3996,24 @@
           "marginal",
           "parsimony"
         ]
+      },
+      "MissingTranslation": {
+        "type": "object",
+        "properties": {
+          "cds": {
+            "type": "string",
+            "description": "CDS whose alignment the file holds."
+          },
+          "path": {
+            "type": "string",
+            "description": "Path that the template gives for the CDS."
+          }
+        },
+        "required": [
+          "cds",
+          "path"
+        ],
+        "description": "An amino-acid alignment that the translations template names and that the run lacks."
       },
       "NativeNjArgs": {
         "type": "object",

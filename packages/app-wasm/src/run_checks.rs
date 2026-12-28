@@ -25,9 +25,12 @@ const ALLOW_MISSING_SEQUENCES_SETTING: &str = "allow_missing_sequences";
 
 const ALLOW_INVALID_DATES_SETTING: &str = "allow_invalid_dates";
 
-const RULES: [fn(&CheckContext<'_>) -> Vec<RunCheck>; 9] = [
+const TRANSLATIONS_SETTING: &str = "translations";
+
+const RULES: [fn(&CheckContext<'_>) -> Vec<RunCheck>; 10] = [
   missing_inputs,
   unreadable_inputs,
+  missing_translations,
   rejected_config,
   duplicate_names,
   unaligned_sequences,
@@ -56,6 +59,29 @@ fn unreadable_inputs(context: &CheckContext<'_>) -> Vec<RunCheck> {
           };
           block(id, format!("The {} cannot be read: {}", problem.input, problem.message))
             .concerning(&[problem.input.setting()])
+        })
+        .collect()
+    })
+    .unwrap_or_default()
+}
+
+fn missing_translations(context: &CheckContext<'_>) -> Vec<RunCheck> {
+  context
+    .facts
+    .map(|facts| {
+      facts
+        .missing_translations
+        .iter()
+        .map(|missing| {
+          block(
+            format!("missing-translation-{}", missing.cds),
+            format!(
+              "The translations template names {} for the CDS {}, and the run has no such file. Attach it at Translations, or leave the CDS out of the CDS selection.",
+              missing.path.display(),
+              missing.cds
+            ),
+          )
+          .concerning(&[TRANSLATIONS_SETTING])
         })
         .collect()
     })

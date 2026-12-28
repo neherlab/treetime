@@ -1,5 +1,6 @@
 use crate::web_command::WebCommand;
 use crate::working_folder::WorkingFolder;
+use app_commands::commands::ancestral::aa_node_data::{cds_names, translation_path};
 use app_commands::commands::shared::alphabet::AlphabetNameCli;
 use app_commands::commands::shared::dates_input::date_parser_options;
 use app_commands::commands::shared::tree_input::TreeDialectArg;
@@ -128,7 +129,8 @@ pub enum BuildTreeRole {
 }
 
 pub fn check_inputs(request: &CheckInputsRequest, folder: &Path) -> Result<InputFacts, Report> {
-  let request = InputSettings::of(request.command, &request.config)?;
+  let config = &request.config;
+  let request = InputSettings::of(request.command, config)?;
   let _folder = WorkingFolder::enter(folder)?;
   let alphabet = Alphabet::new(request.alphabet.map(Into::into).unwrap_or_default())?;
   let mut facts = InputFacts::default();
@@ -246,7 +248,22 @@ pub fn check_inputs(request: &CheckInputsRequest, folder: &Path) -> Result<Input
   }
   facts.annotations = annotations;
   facts.metadata = metadata;
+  if let Some(template) = &request.translations {
+    facts.missing_translations = missing_translations(template, config);
+  }
   Ok(facts)
+}
+
+fn missing_translations(template: &str, config: &Map<String, Value>) -> Vec<MissingTranslation> {
+  cds_names(config)
+    .unwrap_or_default()
+    .into_iter()
+    .map(|cds| MissingTranslation {
+      path: translation_path(template, &cds),
+      cds,
+    })
+    .filter(|missing| !missing.path.is_file())
+    .collect()
 }
 
 /// A command configuration whose input files to inspect before a run.
@@ -273,6 +290,8 @@ struct InputSettings {
   metadata_delimiters: Vec<char>,
   date_column: Option<String>,
   date_format: Option<String>,
+  translations: Option<String>,
+  cds_selection: Vec<String>,
 }
 
 pub fn input_check_keys() -> Result<Vec<String>, Report> {
@@ -355,6 +374,19 @@ pub struct InputFacts {
   pub tips_without_metadata: Option<Vec<String>>,
   /// Inputs that could not be read, with the reason.
   pub problems: Vec<InputProblem>,
+  /// Amino-acid alignments that the translations template names for the selected CDSs and that the run lacks.
+  #[schemars(default)]
+  #[deser(default)]
+  pub missing_translations: Vec<MissingTranslation>,
+}
+
+/// An amino-acid alignment that the translations template names and that the run lacks.
+#[derive(Clone, Debug, JsonSchema, Serialize, Deserialize)]
+pub struct MissingTranslation {
+  /// CDS whose alignment the file holds.
+  pub cds: String,
+  /// Path that the template gives for the CDS.
+  pub path: PathBuf,
 }
 
 /// An input that could not be read.

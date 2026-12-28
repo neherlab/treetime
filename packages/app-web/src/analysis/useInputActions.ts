@@ -18,6 +18,8 @@ interface InputActions {
   clear: (key: string, emptyValue: JsonValue | undefined) => void;
   addFiles: (key: string, files: readonly File[], list: boolean) => Promise<void>;
   addPendingFiles: (key: string, pending: Promise<readonly File[]>, list: boolean) => Promise<void>;
+  attachTemplateFiles: (key: string, files: readonly File[]) => void;
+  removeTemplateFile: (key: string, name: string) => void;
 }
 
 export function useInputActions(): InputActions {
@@ -88,8 +90,52 @@ export function useInputActions(): InputActions {
     [addPendingFiles],
   );
 
-  return useMemo(
-    () => ({ assign, assignAll, clear, addFiles, addPendingFiles }),
-    [addFiles, addPendingFiles, assign, assignAll, clear],
+  const attachTemplateFiles = useCallback(
+    (key: string, selected: readonly File[]) => {
+      const { draft, files, parked } = useDraftStore.getState();
+      const { [key]: own, ...others } = draft.sources;
+      const added = attachedFiles(selected, keptFiles({ config: draft.config, sources: others }, parked, files));
+      const kept = templateFiles(own, files).filter((file) => !added.some(({ name }) => name === file.name));
+
+      setTemplateFiles(setSource, key, [...kept, ...added]);
+    },
+    [setSource],
   );
+
+  const removeTemplateFile = useCallback(
+    (key: string, name: string) => {
+      const { draft, files } = useDraftStore.getState();
+
+      setTemplateFiles(
+        setSource,
+        key,
+        templateFiles(draft.sources[key], files).filter((file) => file.name !== name),
+      );
+    },
+    [setSource],
+  );
+
+  return useMemo(
+    () => ({ assign, assignAll, clear, addFiles, addPendingFiles, attachTemplateFiles, removeTemplateFile }),
+    [addFiles, addPendingFiles, assign, assignAll, attachTemplateFiles, clear, removeTemplateFile],
+  );
+}
+
+export function templateFiles(
+  source: DraftSource | undefined,
+  files: Readonly<Record<string, InputFile>>,
+): InputFile[] {
+  return (source?.files ?? []).flatMap(({ name }) => {
+    const file = files[name];
+
+    return file === undefined ? [] : [file];
+  });
+}
+
+function setTemplateFiles(
+  setSource: (key: string, source: DraftSource | undefined, files?: readonly InputFile[]) => void,
+  key: string,
+  files: readonly InputFile[],
+): void {
+  setSource(key, files.length === 0 ? undefined : fileSource(files, "file"), files);
 }

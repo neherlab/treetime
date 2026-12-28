@@ -10925,7 +10925,9 @@
         "alignment",
         "tree",
         "newick_dialect",
-        "alphabet"
+        "alphabet",
+        "translations",
+        "cds_selection"
       ]
     },
     {

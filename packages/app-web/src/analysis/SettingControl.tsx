@@ -40,6 +40,7 @@ import { toFormValue, type FormConfig } from "./formValues";
 import { switchVariant, withField } from "./nestedValues";
 import { NumberInput } from "./NumberInput";
 import { PathPicker } from "./PathPicker";
+import { TemplateFiles } from "./TemplateFiles";
 import {
   foreignMethods,
   methodParams,
@@ -152,6 +153,15 @@ export function SettingControl({
 
   if (spec.role === "input") {
     return <PathControl command={command} spec={spec} label={label} className={className} />;
+  }
+
+  if (spec.role === "input-template") {
+    return (
+      <div className={cn("grid min-w-0 gap-2", className)}>
+        <ValueControl command={command} spec={spec} label={label} className={undefined} />
+        <TemplateFiles settingKey={spec.key} label={label} />
+      </div>
+    );
   }
 
   if (spec.key === TREE_BUILDER_KEY) {
