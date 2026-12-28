@@ -2,6 +2,7 @@ use crate::command::{OutputFile, config_from_settings, written_files};
 use crate::output_table::output_table;
 use crate::results::tree::ResultTree;
 use crate::web_command::WebCommand;
+use crate::working_folder::WorkingFolder;
 use app_commands::command_config::CommandConfig;
 use app_commands::json_value::SparseConfig;
 use app_output::output_plan::OutputSelection;
@@ -19,6 +20,7 @@ use treetime::timetree::coalescent::CoalescentSegmentRow;
 use treetime::timetree::convergence::metrics::ConvergenceMetrics;
 use treetime_io::auspice_types::AuspiceTree;
 use treetime_utils::io::json::json_read_file;
+use treetime_utils::make_report;
 use util_augur_node_data_json::AugurNodeDataJsonRefine;
 
 /// A finished run, with its output files in a folder.
@@ -48,9 +50,11 @@ pub struct RunFiles {
 }
 
 pub fn read_auspice(folder: &Path, output_files: &[OutputFile]) -> Result<Option<AuspiceTree>, Report> {
-  shown_auspice(output_files)
-    .map(|file| json_read_file(folder.join(&file.path)))
-    .transpose()
+  let Some(file) = shown_auspice(output_files) else {
+    return Ok(None);
+  };
+  let _folder = WorkingFolder::enter(folder)?;
+  json_read_file(&file.path).map(Some)
 }
 
 #[derive(Default)]
@@ -74,9 +78,13 @@ impl RunOutputs {
     let read = output_files
       .iter()
       .filter(|file| wanted.contains(&file.kind) && (file.kind != OutputSelection::Auspice || Some(*file) == auspice));
+    let entered = WorkingFolder::enter(folder);
     for file in read {
-      let path = folder.join(&file.path);
-      if let Err(err) = outputs.read_file(file.kind, &path) {
+      let read = match &entered {
+        Ok(_) => outputs.read_file(file.kind, &file.path),
+        Err(err) => Err(make_report!("{err:#}")),
+      };
+      if let Err(err) = read {
         outputs.problems.push(OutputProblem {
           path: file.path.to_string_lossy().into_owned(),
           message: format!("{err:#}"),
