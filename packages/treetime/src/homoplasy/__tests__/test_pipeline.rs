@@ -425,7 +425,7 @@ mod tests {
           alphabet: &alphabet,
           sequence_length: self.sequence_length,
         };
-        run(&HomoplasyParams { constant_sites }, &input).map_err(|err| err.into_report())
+        run(&HomoplasyParams { constant_sites }, &input)
       }
 
       pub(super) fn node(&self, name: &str) -> GraphNodeKey {

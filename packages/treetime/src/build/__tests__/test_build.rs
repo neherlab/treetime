@@ -13,7 +13,6 @@ mod tests {
   use crate::build::params::{
     NativeNjArgs, NativeNjParams, NativeParsimonyArgs, NativeParsimonyParams, PlacementOrder,
   };
-  use crate::error::OperationError;
   use crate::o;
   use crate::progress::NoopProgress;
   use crate::vec_of_owned;
@@ -43,11 +42,11 @@ mod tests {
       )
     };
     let read = Report::new(io::Error::other("read interrupted")).wrap_err("alignment");
-    let Err(OperationError::SourceFailed(error)) = build(Err(read)) else {
+    let Err(error) = build(Err(read)) else {
       panic!("the stream failed while reading the alignment");
     };
     assert_eq!("read interrupted", error.root_cause().to_string());
-    let Err(OperationError::InvalidInput(error)) = build(Ok((o!("a"), Seq::try_from_str("AC").unwrap()))) else {
+    let Err(error) = build(Ok((o!("a"), Seq::try_from_str("AC").unwrap()))) else {
       panic!("a single record cannot form a tree");
     };
     assert!(matches!(
@@ -151,7 +150,7 @@ mod tests {
       method: args,
       seed: 1,
     };
-    let built = build_tree(request, &NoopProgress, &NoopProgress).map_err(OperationError::into_report)?;
+    let built = build_tree(request, &NoopProgress, &NoopProgress)?;
     let expected_provenance = TreeBuildProvenance {
       library_version: o!(env!("CARGO_PKG_VERSION")),
       preset: o!("default"),
@@ -187,7 +186,7 @@ mod tests {
       method: MethodArgs::NativeParsimony(NativeParsimonyArgs::default()),
       seed: 1,
     };
-    let result = build_tree(request, &NoopProgress, &NoopProgress).map_err(OperationError::into_report);
+    let result = build_tree(request, &NoopProgress, &NoopProgress);
     assert_error!(result, expected);
     Ok(())
   }
@@ -227,7 +226,7 @@ mod tests {
           .take(2)
           .collect::<BTreeSet<_>>(),
       ),
-      Err(error) => match error.into_report().downcast::<TreeBuildError>()? {
+      Err(error) => match error.downcast::<TreeBuildError>()? {
         TreeBuildError::Unavailable { method, .. } => Err(method),
         other @ (TreeBuildError::NonNucleotideAlphabet { .. }
         | TreeBuildError::TooFewSequences { .. }
@@ -315,7 +314,7 @@ mod tests {
           .get_internal_nodes()
           .any(|node| &built.tree.names[node.key()] == "NODE_0000000"),
       )),
-      Err(error) => match error.into_report().downcast::<TreeBuildError>()? {
+      Err(error) => match error.downcast::<TreeBuildError>()? {
         TreeBuildError::Unavailable { method, .. } => Err(method),
         other @ (TreeBuildError::NonNucleotideAlphabet { .. } | TreeBuildError::TooFewSequences { .. } | TreeBuildError::EmptyNames { .. } | TreeBuildError::DuplicateNames { .. }) => return Err(Report::new(other)),
       },

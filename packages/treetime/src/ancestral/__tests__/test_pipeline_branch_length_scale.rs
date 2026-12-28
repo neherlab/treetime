@@ -133,7 +133,7 @@ mod tests {
         sample_from_profile: SampleMode::Argmax,
       };
       let log: &dyn LogSink = log;
-      run(&params, input, None, &NoopProgress, log).map_err(|err| err.into_report())?;
+      run(&params, input, None, &NoopProgress, log)?;
       Ok(())
     }
   }

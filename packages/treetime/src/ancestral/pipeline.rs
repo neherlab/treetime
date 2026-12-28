@@ -1,7 +1,6 @@
 use crate::ancestral::params::AncestralParams;
 use crate::ancestral::plan::{ReconstructedPartition, ReconstructionOptions, reconstruct_partitions, resolve_plan};
 use crate::branch_lengths::branch_lengths_or_zero;
-use crate::error::OperationError;
 use crate::partition::alignment_sequences::{StreamOptions, stream_alignment_sequences};
 use crate::partition::assembly::alignment_groups;
 use crate::partition::result::{AlignmentOutcome, AlignmentResult, PartitionResult, alignment_results};
@@ -9,6 +8,7 @@ use crate::progress::{LogSink, StageSink};
 use crate::progress_warn;
 use crate::seq::alignment::AncestralInput;
 use crate::seq::sink::SeqStream;
+use eyre::Report;
 use itertools::Itertools;
 use std::collections::BTreeSet;
 use treetime_graph::graph::Graph;
@@ -25,12 +25,10 @@ pub fn run(
   seq_stream: Option<SeqStream<'_>>,
   stages: &dyn StageSink,
   log: &dyn LogSink,
-) -> Result<AncestralOutput, OperationError> {
+) -> Result<AncestralOutput, Report> {
   let method = resolve_plan(params)?;
   if input.sequences.is_empty() {
-    return Err(OperationError::InvalidInput(make_report!(
-      "Ancestral reconstruction requires at least one alignment"
-    )));
+    return Err(make_report!("Ancestral reconstruction requires at least one alignment"));
   }
   let options = ReconstructionOptions::new(params.impute_missing_data, params.sample_from_profile);
   let mut rng = get_random_number_generator(params.seed);
@@ -41,7 +39,7 @@ pub fn run(
     scopes,
     ..
   } = input;
-  let split = sequences.split().map_err(OperationError::classify)?;
+  let split = sequences.split()?;
   let alignments = split.alignments.clone();
   let reconstructed = reconstruct_partitions(
     &graph,
@@ -53,15 +51,14 @@ pub fn run(
     &mut rng,
     stages,
     log,
-  )
-  .map_err(OperationError::classify)?;
+  )?;
   let estimated_rates = reconstructed
     .iter()
     .filter(|partition| !partition.given_rate)
     .map(|partition| partition.layout.alignment)
     .collect::<BTreeSet<_>>();
   let (outcomes, partitions) = ancestral_results(params, &graph, reconstructed, seq_stream)?;
-  let alignments = alignment_results(alignments, outcomes).map_err(OperationError::InferenceFailed)?;
+  let alignments = alignment_results(alignments, outcomes)?;
   for alignment in alignments
     .iter()
     .filter(|alignment| !estimated_rates.contains(&alignment.number))
@@ -125,13 +122,12 @@ fn ancestral_results(
   graph: &Graph,
   reconstructed: Vec<ReconstructedPartition>,
   mut seq_stream: Option<SeqStream<'_>>,
-) -> Result<(Vec<AlignmentOutcome>, Vec<PartitionResult>), OperationError> {
+) -> Result<(Vec<AlignmentOutcome>, Vec<PartitionResult>), Report> {
   let groups = alignment_groups(
     reconstructed
       .iter()
       .map(|partition| (Some(&partition.layout), partition.layout.columns.len())),
-  )
-  .map_err(OperationError::InferenceFailed)?;
+  )?;
   let stream_options = StreamOptions {
     include_leaves: params.include_leaves,
     report_unknown: params.report_ambiguous,
@@ -156,7 +152,7 @@ fn ancestral_results(
         sequences: Some(sequences),
       })
     })
-    .collect::<Result<Vec<_>, OperationError>>()?;
+    .collect::<Result<Vec<_>, Report>>()?;
   let partitions = reconstructed
     .into_iter()
     .map(
@@ -166,7 +162,7 @@ fn ancestral_results(
          partition,
          ..
        }| {
-        let log_lh = partition.log_lh(graph).map_err(OperationError::classify)?;
+        let log_lh = partition.log_lh(graph)?;
         Ok(PartitionResult::new(
           &layout,
           model_name,
@@ -175,6 +171,6 @@ fn ancestral_results(
         ))
       },
     )
-    .collect::<Result<Vec<_>, OperationError>>()?;
+    .collect::<Result<Vec<_>, Report>>()?;
   Ok((outcomes, partitions))
 }

@@ -76,7 +76,6 @@ mod tests {
 
   mod helpers {
     use crate::alphabet::alphabet::Alphabet;
-    use crate::error::OperationError;
     use crate::gtr::get_gtr::{GtrModel, JC69Params};
     use crate::optimize::partition_rates::PartitionRates;
     use crate::progress::NoopProgress;
@@ -194,8 +193,7 @@ mod tests {
         dates: Some(dates),
         branch_lengths: parse.branch_lengths,
       };
-      let output =
-        run(&params, input, None, None, &NoopProgress, &NoopProgress).map_err(OperationError::into_report)?;
+      let output = run(&params, input, None, None, &NoopProgress, &NoopProgress)?;
       let edges = output
         .graph
         .get_edges()

@@ -127,7 +127,7 @@ mod tests {
         reroot_spec: Some(spec.clone()),
         prune_tips: PruneTips::default(),
       };
-      Ok(pipeline::run(&params, input, &NoopProgress, &NoopProgress)?)
+      pipeline::run(&params, input, &NoopProgress, &NoopProgress)
     }
 
     pub(super) fn date_free_root_child_lengths(

@@ -125,7 +125,7 @@ mod tests {
         alignments: vec![source],
         branch_lengths: parsed.branch_lengths,
       };
-      run(&params, input, &NoopProgress).map_err(|err| err.into_report())
+      run(&params, input, &NoopProgress)
     }
 
     pub(super) fn edge_mutations_by_name(

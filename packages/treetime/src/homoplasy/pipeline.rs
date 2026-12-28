@@ -1,11 +1,11 @@
 use crate::alphabet::alphabet::Alphabet;
-use crate::error::OperationError;
 use crate::homoplasy::classify::{MutationClass, classify_mutation};
 use crate::homoplasy::recurrence::RecurrenceTable;
 use crate::homoplasy::site_branches::{SiteBranches, sites_by_branch_count};
 use crate::homoplasy::site_hits::{SiteHistogram, site_histogram};
 use crate::seq::indel::InDelKind;
 use crate::seq::mutation::{AlignedMutation, Mutation, MutationEvent, Sub};
+use eyre::Report;
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use treetime_graph::edge::GraphEdgeKey;
@@ -14,7 +14,7 @@ use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::node::GraphNodeKey;
 use treetime_primitives::Seq;
 
-pub fn run(params: &HomoplasyParams, input: &HomoplasyInput<'_>) -> Result<HomoplasyOutput, OperationError> {
+pub fn run(params: &HomoplasyParams, input: &HomoplasyInput<'_>) -> Result<HomoplasyOutput, Report> {
   let branches = branches(input);
   let genome_length = input.sequence_length + params.constant_sites;
   Ok(HomoplasyOutput {
@@ -52,7 +52,7 @@ fn substitution_stats(
   input: &HomoplasyInput<'_>,
   branches: &[Branch],
   genome_length: usize,
-) -> Result<SubstitutionStats, OperationError> {
+) -> Result<SubstitutionStats, Report> {
   let class = MutationClass::Substitution;
   let mutations = input.bridged_mutations;
   let events = || {

@@ -1,7 +1,6 @@
 use crate::build::error::TreeBuildError;
 use crate::build::library_params::input::{LibraryInput, LibraryOutgroup};
 use crate::build::method::{BuildMethod, available_methods};
-use crate::error::OperationError;
 use crate::o;
 use crate::progress::{LogLevel, LogSink, StageSink};
 use crate::{progress_info, progress_log};
@@ -32,7 +31,7 @@ pub(crate) fn build_with_library(
   seqs: &[Seq],
   stages: &dyn StageSink,
   log: &dyn LogSink,
-) -> Result<LibraryTree, OperationError> {
+) -> Result<LibraryTree, Report> {
   let LibraryRun {
     method,
     library,
@@ -77,9 +76,8 @@ pub(crate) fn build_with_library(
       requested
     );
   }
-  let tree = library_tree(&newick, names, expected_tips).map_err(|report| {
-    OperationError::InferenceFailed(report.wrap_err(format!("When reading the tree that {} built", library.name())))
-  })?;
+  let tree = library_tree(&newick, names, expected_tips)
+    .map_err(|report| report.wrap_err(format!("When reading the tree that {} built", library.name())))?;
   Ok(LibraryTree {
     tree,
     version,
@@ -105,7 +103,7 @@ pub(crate) struct LibraryTree {
   pub(crate) threads: usize,
 }
 
-fn outgroup_options(outgroup: Option<LibraryOutgroup>, names: &[String]) -> Result<Vec<String>, OperationError> {
+fn outgroup_options(outgroup: Option<LibraryOutgroup>, names: &[String]) -> Result<Vec<String>, Report> {
   let Some(LibraryOutgroup { flag, samples }) = outgroup else {
     return Ok(vec![]);
   };
@@ -116,17 +114,13 @@ fn outgroup_options(outgroup: Option<LibraryOutgroup>, names: &[String]) -> Resu
         .iter()
         .position(|name| name == sample)
         .map(generated_name)
-        .ok_or_else(|| {
-          OperationError::InvalidParams(make_report!(
-            "The outgroup names the sample '{sample}', which is not in the alignment"
-          ))
-        })
+        .ok_or_else(|| make_report!("The outgroup names the sample '{sample}', which is not in the alignment"))
     })
     .collect::<Result<Vec<_>, _>>()?;
   Ok(vec![o!(flag), generated.join(",")])
 }
 
-fn library_error(method: BuildMethod, error: BuildError, names: &[String]) -> OperationError {
+fn library_error(method: BuildMethod, error: BuildError, names: &[String]) -> Report {
   let BuildError { library, kind, message } = error;
   let error = BuildError {
     library,
@@ -134,13 +128,14 @@ fn library_error(method: BuildMethod, error: BuildError, names: &[String]) -> Op
     message: restore_names(&message, names).into_owned(),
   };
   match kind {
-    BuildErrorKind::Unavailable => OperationError::InvalidInput(Report::new(TreeBuildError::Unavailable {
+    BuildErrorKind::Unavailable => Report::new(TreeBuildError::Unavailable {
       method,
       available: available_methods(),
-    })),
-    BuildErrorKind::InvalidInput => OperationError::InvalidInput(Report::new(error)),
-    BuildErrorKind::InvalidParameters => OperationError::InvalidParams(Report::new(error)),
-    BuildErrorKind::OutOfMemory | BuildErrorKind::Internal => OperationError::InferenceFailed(Report::new(error)),
+    }),
+    BuildErrorKind::InvalidInput
+    | BuildErrorKind::InvalidParameters
+    | BuildErrorKind::OutOfMemory
+    | BuildErrorKind::Internal => Report::new(error),
   }
 }
 
@@ -278,14 +273,13 @@ fn generated_index(token: &str) -> Option<usize> {
 mod tests {
   use super::{ExpectedTips, library_tree, outgroup_options};
   use crate::build::library_params::input::LibraryOutgroup;
-  use crate::error::OperationError;
   use crate::{o, vec_of_owned};
   use eyre::Report;
   use maplit::{btreemap, btreeset};
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use std::collections::{BTreeMap, BTreeSet};
-  use treetime_utils::{assert_error, make_report};
+  use treetime_utils::assert_error;
 
   #[rustfmt::skip]
   #[rstest]
@@ -307,7 +301,7 @@ mod tests {
     #[case] expected: Vec<String>,
   ) -> Result<(), Report> {
     let names = vec_of_owned!["sample one", "hCoV-19/A (2):x", "c,3;[d]|e", "f'g\"h"];
-    let actual = outgroup_options(outgroup, &names).map_err(OperationError::into_report)?;
+    let actual = outgroup_options(outgroup, &names)?;
     assert_eq!(expected, actual);
     Ok(())
   }
@@ -319,13 +313,7 @@ mod tests {
       flag: "--outgroup",
       samples: vec_of_owned!["sample one", "missing"],
     });
-    let actual = outgroup_options(outgroup, &names).map_err(|error| match error {
-      OperationError::InvalidParams(report) => report,
-      other @ (OperationError::InvalidInput(..)
-      | OperationError::SourceFailed(..)
-      | OperationError::InferenceFailed(..)
-      | OperationError::SinkFailed(..)) => make_report!("expected OperationError::InvalidParams, got {other:?}"),
-    });
+    let actual = outgroup_options(outgroup, &names);
     assert_error!(
       actual,
       "The outgroup names the sample 'missing', which is not in the alignment"

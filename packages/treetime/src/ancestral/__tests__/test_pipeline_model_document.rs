@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-  use crate::error::OperationError;
   use crate::gtr::get_gtr::{BranchLengthUnit, ClockOutput};
   use crate::progress::NoopProgress;
   use crate::test_utils::{
@@ -45,8 +44,7 @@ mod tests {
       Some(&mut timetree_sink),
       &NoopProgress,
       &NoopProgress,
-    )
-    .map_err(OperationError::into_report)?;
+    )?;
     let clock = ClockOutput { rate: timetree.clock_model.clock_rate(), relaxed: false };
     let document = document_of(&timetree.alignments, &timetree.partitions, clock);
     let log = RecordingLog::default();
@@ -111,7 +109,6 @@ mod tests {
     use crate::alphabet::alphabet::Alphabet;
     use crate::ancestral::params::{AncestralParams, MethodAncestral};
     use crate::ancestral::pipeline::{self, AncestralOutput};
-    use crate::error::OperationError;
     use crate::gtr::get_gtr::{AlignmentModel, BranchLengthUnit, ClockOutput, GtrModel};
     use crate::gtr::model_document::DocumentPlans;
     use crate::gtr::model_document::{DocumentModels, DocumentPartition};
@@ -218,8 +215,7 @@ mod tests {
         Some(SeqStream::new(&mut sink, names)),
         &NoopProgress,
         log,
-      )
-      .map_err(OperationError::into_report)?;
+      )?;
       Ok((output, sink))
     }
 

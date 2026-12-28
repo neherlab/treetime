@@ -176,7 +176,7 @@ mod tests {
       branch_lengths,
       scopes: as_segments.then(|| Arc::new(scopes)),
     };
-    let output = run(&params, input, &NoopProgress, &NoopProgress).map_err(|error| error.into_report())?;
+    let output = run(&params, input, &NoopProgress, &NoopProgress)?;
     let lengths = branch_lengths_or_zero(&output.branch_lengths);
     output
       .graph

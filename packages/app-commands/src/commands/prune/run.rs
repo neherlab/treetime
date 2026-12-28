@@ -70,7 +70,7 @@ pub fn run_prune(args: &TreetimePruneArgs, stages: &dyn StageSink, log: &dyn Log
   };
 
   stages.report("Pruning", 0.4, "");
-  let output = pipeline::run(&params, input, log).map_err(|err| err.into_report())?;
+  let output = pipeline::run(&params, input, log)?;
   let pipeline::PruneOutput {
     mut graph,
     alignments: mut results,

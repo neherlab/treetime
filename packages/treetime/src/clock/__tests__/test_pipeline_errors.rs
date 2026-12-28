@@ -2,7 +2,6 @@
 mod tests {
   use crate::clock::pipeline::{self, ClockInput, ClockParams};
   use crate::clock::prune_tips::PruneTips;
-  use crate::error::OperationError;
   use crate::progress::{NoopProgress, RunWarning, RunWarningKind};
   use crate::test_utils::{RecordingLog, dates_by_node};
   use eyre::Report;
@@ -27,7 +26,7 @@ mod tests {
     #[case] edges: &str,
   ) {
     let result = helpers::fit_lengths(tree, allow_missing, &NoopProgress);
-    let Err(OperationError::InvalidInput(report)) = result else {
+    let Err(report) = result else {
       panic!("expected invalid branch lengths to stop the fit");
     };
     let expected = format!(
@@ -88,7 +87,7 @@ mod tests {
 
     let result = pipeline::run(&params, input, &NoopProgress, &NoopProgress);
 
-    let Err(OperationError::InvalidInput(report)) = result else {
+    let Err(report) = result else {
       panic!("a data problem must be classified as invalid input");
     };
     assert_eq!(expected, report_to_string(&report));
@@ -100,7 +99,7 @@ mod tests {
   {
     let result = helpers::run_negative_rate_tree(3.0);
 
-    let Err(OperationError::InvalidInput(report)) = result else {
+    let Err(report) = result else {
       panic!("a tree without a positive-rate root must fail the clock fit of the outlier filter as invalid input");
     };
     assert_eq!(
@@ -114,7 +113,7 @@ mod tests {
 
   #[test]
   fn test_pipeline_errors_negative_rate_is_allowed_without_the_outlier_filter() -> Result<(), Report> {
-    let output = helpers::run_negative_rate_tree(0.0).map_err(OperationError::into_report)?;
+    let output = helpers::run_negative_rate_tree(0.0)?;
 
     assert!(
       output.clock_model.clock_rate() < 0.0,
@@ -127,10 +126,10 @@ mod tests {
   mod helpers {
     use crate::clock::pipeline::{self, ClockInput, ClockOutput, ClockParams};
     use crate::clock::prune_tips::PruneTips;
-    use crate::error::OperationError;
     use crate::progress::{LogSink, NoopProgress};
     use crate::reroot::params::RerootSpec;
     use crate::test_utils::dates_by_node;
+    use eyre::Report;
     use maplit::btreemap;
     use treetime_io::nwk::nwk_read;
     use treetime_primitives::date::DateConstraint;
@@ -142,8 +141,8 @@ mod tests {
       tree: &str,
       allow_missing_branch_lengths: bool,
       log: &dyn LogSink,
-    ) -> Result<ClockOutput, OperationError> {
-      let parsed = nwk_read(tree.as_bytes()).map_err(OperationError::InvalidInput)?;
+    ) -> Result<ClockOutput, Report> {
+      let parsed = nwk_read(tree.as_bytes())?;
       let dates = [("A", 2000.0), ("B", 2001.0), ("C", 2002.0)]
         .map(|(name, date)| (name.to_owned(), Some(DateConstraint::exact(date))));
       let params = ClockParams {
@@ -162,8 +161,8 @@ mod tests {
       pipeline::run(&params, input, &NoopProgress, log)
     }
 
-    pub(super) fn run_negative_rate_tree(clock_filter: f64) -> Result<ClockOutput, OperationError> {
-      let parsed = nwk_read(NEGATIVE_RATE_TREE.as_bytes()).map_err(OperationError::InvalidInput)?;
+    pub(super) fn run_negative_rate_tree(clock_filter: f64) -> Result<ClockOutput, Report> {
+      let parsed = nwk_read(NEGATIVE_RATE_TREE.as_bytes())?;
       let names = parsed.names.clone();
       let dates = btreemap! {
         o!("A") => Some(DateConstraint::exact(2017.0)),

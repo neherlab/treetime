@@ -1,5 +1,4 @@
 use crate::alphabet::alphabet::Alphabet;
-use crate::error::OperationError;
 use crate::partition::marginal::posterior_states::AmbiguityThreshold;
 use crate::seq::indel::{InDel, InDelKind};
 use crate::seq::sink::{AmbiguousSites, SeqStream, SeqTrack};
@@ -36,11 +35,9 @@ pub(crate) fn stream_sequence_mutations(
   mut node_ambiguity: impl FnMut(GraphNodeKey, AmbiguityThreshold) -> Result<AmbiguousSites, Report>,
   edge_indels: impl Fn(GraphEdgeKey) -> Vec<InDel>,
   mut sink: Option<SeqStream<'_>>,
-) -> Result<SequenceMutations, OperationError> {
-  let schedule = GraphSchedule::new(graph).map_err(OperationError::classify)?;
-  inheritance
-    .require_one_parent(&schedule)
-    .map_err(OperationError::classify)?;
+) -> Result<SequenceMutations, Report> {
+  let schedule = GraphSchedule::new(graph)?;
+  inheritance.require_one_parent(&schedule)?;
   let track = seq_track.mutation_track();
   let mut pending_parents: NodeMap<(Seq, usize)> = NodeMap::new();
   let mut root_sequence = None;
@@ -49,7 +46,7 @@ pub(crate) fn stream_sequence_mutations(
     if !inheritance.holds(&schedule, key) {
       continue;
     }
-    let seq = node_sequence(key).map_err(OperationError::classify)?;
+    let seq = node_sequence(key)?;
     let child_count = inheritance.children(&schedule, key).count();
     if let Some(sink) = sink.as_mut() {
       emit_node(
@@ -68,13 +65,11 @@ pub(crate) fn stream_sequence_mutations(
         }
       },
       Some((_, parent_key, edge_key)) => {
-        let (parent_seq, pending_children) = pending_parents.get_mut(parent_key).ok_or_else(|| {
-          OperationError::InferenceFailed(make_internal_report!(
-            "Parent {parent_key} of node {key} was not visited first"
-          ))
-        })?;
+        let (parent_seq, pending_children) = pending_parents
+          .get_mut(parent_key)
+          .ok_or_else(|| make_internal_report!("Parent {parent_key} of node {key} was not visited first"))?;
         let skip_unknown = !report_unknown && child_count == 0;
-        let subs = sequence_subs(parent_seq, &seq, alphabet, skip_unknown).map_err(OperationError::classify)?;
+        let subs = sequence_subs(parent_seq, &seq, alphabet, skip_unknown)?;
         let mut indels = edge_indels(edge_key);
         for indel in &mut indels {
           let source = if indel.is_deletion() { &*parent_seq } else { &seq };
@@ -85,8 +80,7 @@ pub(crate) fn stream_sequence_mutations(
         if *pending_children == 0 {
           pending_parents.remove(parent_key);
         }
-        let mutations = reported_mutations(subs, &indels, &track, (child_count == 0).then(|| alphabet.unknown()))
-          .map_err(OperationError::classify)?;
+        let mutations = reported_mutations(subs, &indels, &track, (child_count == 0).then(|| alphabet.unknown()))?;
         edge_mutations.insert(edge_key, mutations);
       },
     }
@@ -94,8 +88,7 @@ pub(crate) fn stream_sequence_mutations(
       pending_parents.insert(key, (seq, child_count));
     }
   }
-  let root_sequence = root_sequence
-    .ok_or_else(|| OperationError::InferenceFailed(make_internal_report!("Graph traversal visited no root")))?;
+  let root_sequence = root_sequence.ok_or_else(|| make_internal_report!("Graph traversal visited no root"))?;
   Ok(SequenceMutations {
     root_sequence,
     edge_mutations,
@@ -116,13 +109,13 @@ pub(crate) fn emit_sequences(
   mut node_sequence: impl FnMut(GraphNodeKey) -> Result<Seq, Report>,
   mut node_ambiguity: impl FnMut(GraphNodeKey, AmbiguityThreshold) -> Result<AmbiguousSites, Report>,
   mut sink: SeqStream<'_>,
-) -> Result<(), OperationError> {
-  let schedule = GraphSchedule::new(graph).map_err(OperationError::classify)?;
+) -> Result<(), Report> {
+  let schedule = GraphSchedule::new(graph)?;
   for &key in schedule.preorder() {
     if !inheritance.holds(&schedule, key) {
       continue;
     }
-    let seq = node_sequence(key).map_err(OperationError::classify)?;
+    let seq = node_sequence(key)?;
     let emitted = include_leaves || inheritance.children(&schedule, key).next().is_some();
     emit_node(&mut sink, key, seq_track, &seq, emitted, &mut node_ambiguity)?;
   }
@@ -136,16 +129,12 @@ pub(crate) fn emit_node(
   seq: &Seq,
   emitted: bool,
   node_ambiguity: &mut impl FnMut(GraphNodeKey, AmbiguityThreshold) -> Result<AmbiguousSites, Report>,
-) -> Result<(), OperationError> {
+) -> Result<(), Report> {
   let ambiguous_sites = match sink.ambiguity() {
-    Some(threshold) if emitted || sink.needs_unemitted(seq_track) => {
-      node_ambiguity(key, threshold).map_err(OperationError::classify)?
-    },
+    Some(threshold) if emitted || sink.needs_unemitted(seq_track) => node_ambiguity(key, threshold)?,
     _ => AmbiguousSites::new(),
   };
-  sink
-    .emit(key, seq_track, seq, &ambiguous_sites, emitted)
-    .map_err(OperationError::SinkFailed)
+  sink.emit(key, seq_track, seq, &ambiguous_sites, emitted)
 }
 
 pub(crate) fn sequence_subs(

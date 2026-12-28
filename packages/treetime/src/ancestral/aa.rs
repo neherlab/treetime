@@ -2,7 +2,6 @@ use crate::alphabet::alphabet::Alphabet;
 use crate::ancestral::attach::{MissingLeafLimit, complete_alignment_for_leaves};
 use crate::ancestral::plan::{ReconstructionMethod, ReconstructionOptions, reconstruct_partition};
 use crate::branch_lengths::branch_lengths_or_zero;
-use crate::error::OperationError;
 use crate::gtr::get_gtr::{GtrModel, GtrModelName};
 use crate::partition::alignment_sequences::{PartitionSequences, StreamOptions};
 use crate::partition::create::Representation;
@@ -73,17 +72,15 @@ pub fn reconstruct_aa(
       &NoopProgress,
       log,
     )?;
-    let mutations = partition
-      .stream_sequences(
-        graph,
-        SeqTrack::Aa(&name),
-        StreamOptions {
-          include_leaves: params.include_leaves,
-          report_unknown: true,
-        },
-        seq_stream.as_mut().map(SeqStream::reborrow),
-      )
-      .map_err(OperationError::into_report)?;
+    let mutations = partition.stream_sequences(
+      graph,
+      SeqTrack::Aa(&name),
+      StreamOptions {
+        include_leaves: params.include_leaves,
+        report_unknown: true,
+      },
+      seq_stream.as_mut().map(SeqStream::reborrow),
+    )?;
     let cds_data = collect_aa_cds_node_data(graph, mutations, unknown, &name, reference_override.as_ref())?;
     aa_node_data.add_cds(&name, cds_data);
   }

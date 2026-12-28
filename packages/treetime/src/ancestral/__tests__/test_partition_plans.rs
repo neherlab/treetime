@@ -131,7 +131,6 @@ mod tests {
       ReconstructedPartition, ReconstructionMethod, ReconstructionOptions, reconstruct_partitions,
     };
     use crate::branch_lengths::branch_lengths_or_zero;
-    use crate::error::OperationError;
     use crate::gtr::get_gtr::GtrModel;
     use crate::partition::marginal::sample::SampleMode;
     use crate::partition::sites::SiteRange;
@@ -304,8 +303,8 @@ mod tests {
       fixture: &Fixture,
       entries: &[SiteEntry],
       log: &dyn LogSink,
-    ) -> Result<AncestralOutput, OperationError> {
-      let input = fixture.input(entries).map_err(OperationError::InvalidInput)?;
+    ) -> Result<AncestralOutput, Report> {
+      let input = fixture.input(entries)?;
       let params = AncestralParams {
         method: MethodAncestral::Marginal,
         dense: Some(true),

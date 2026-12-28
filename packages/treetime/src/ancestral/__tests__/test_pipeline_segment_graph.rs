@@ -298,8 +298,7 @@ mod tests {
       Some(SeqStream::new(&mut sink, names)),
       &NoopProgress,
       &NoopProgress,
-    )
-    .map_err(|error| error.into_report())?;
+    )?;
     let alignment_log_lh = |alignment: usize| -> f64 {
       output
         .partitions

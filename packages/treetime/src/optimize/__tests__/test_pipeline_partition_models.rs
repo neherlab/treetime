@@ -161,7 +161,7 @@ mod tests {
         branch_lengths: parse.branch_lengths,
         scopes: None,
       };
-      Ok(run(&params, input, &NoopProgress, &NoopProgress)?)
+      run(&params, input, &NoopProgress, &NoopProgress)
     }
 
     pub(super) fn block_rates(output: &OptimizeOutput) -> Vec<(usize, f64)> {

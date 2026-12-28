@@ -3,7 +3,6 @@ mod tests {
   use crate::alphabet::alphabet::Alphabet;
   use crate::clock::divergence::root_to_node_divergences;
   use crate::clock::prune_tips::PruneTips;
-  use crate::error::OperationError;
   use crate::gtr::get_gtr::{GtrModel, JC69Params};
   use crate::partition::result::{AlignmentResult, AlignmentSequences};
   use crate::partition::split::SequenceInput;
@@ -170,7 +169,7 @@ mod tests {
     };
     let log = RecordingLog::default();
 
-    let output = pipeline::run(&params, input, None, None, &NoopProgress, &log).map_err(OperationError::into_report)?;
+    let output = pipeline::run(&params, input, None, None, &NoopProgress, &log)?;
 
     let expected_warning = RunWarning {
       kind: RunWarningKind::FilteredTipsRemoved,
@@ -229,7 +228,7 @@ mod tests {
     };
     let log = RecordingLog::default();
 
-    pipeline::run(&params, input, None, None, &NoopProgress, &log).map_err(OperationError::into_report)?;
+    pipeline::run(&params, input, None, None, &NoopProgress, &log)?;
 
     let kinds = log.run_warnings().into_iter().map(|warning| warning.kind).collect_vec();
     assert!(
@@ -330,7 +329,7 @@ mod tests {
     let input = helpers::zika_input(&helpers::zika_newick()?, helpers::zika_dates()?, true)?;
     let stages = helpers::RecordingStages::default();
 
-    pipeline::run(&params, input, None, None, &stages, &NoopProgress).map_err(OperationError::into_report)?;
+    pipeline::run(&params, input, None, None, &stages, &NoopProgress)?;
 
     let iterations: Vec<(String, String)> = stages
       .reports
@@ -475,7 +474,7 @@ mod tests {
       input: TimetreeInput,
       seq_sink: Option<&mut dyn SeqSink>,
     ) -> Result<TimetreeOutput, Report> {
-      pipeline::run(params, input, None, seq_sink, &NoopProgress, &NoopProgress).map_err(OperationError::into_report)
+      pipeline::run(params, input, None, seq_sink, &NoopProgress, &NoopProgress)
     }
 
     #[derive(Default)]

@@ -59,7 +59,7 @@ pub fn run_clock(
     branch_lengths,
   };
 
-  let output = pipeline::run(&params, input, stages, log).map_err(|err| err.into_report())?;
+  let output = pipeline::run(&params, input, stages, log)?;
   let pipeline::ClockOutput {
     mut graph,
     inputs,

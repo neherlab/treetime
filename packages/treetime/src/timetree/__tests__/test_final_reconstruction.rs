@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-  use crate::error::OperationError;
   use crate::optimize::indel::IndelPolicy;
   use crate::optimize::partition_rates::PartitionRates;
   use crate::partition::create::{Representation, segment_inheritances};
@@ -32,8 +31,7 @@ mod tests {
       collapse_short_branches: false,
       ..marginal_timetree_params()
     };
-    let output = pipeline::run(&params, flu20_timetree_input()?, None, None, &NoopProgress, &NoopProgress)
-      .map_err(OperationError::into_report)?;
+    let output = pipeline::run(&params, flu20_timetree_input()?, None, None, &NoopProgress, &NoopProgress)?;
 
     let clock_lengths = clock_lengths_of_dates(&output.graph, &output.node_dates, output.clock_model.clock_rate());
     let records = TestDataset::Flu20.alignment()?;
@@ -68,8 +66,7 @@ mod tests {
       refinement_rounds: 2,
     };
     let (input, scopes) = segment_input()?;
-    let output = run_segment_timetree(&params, input, &NoopProgress, &NoopProgress)
-      .map_err(OperationError::into_report)?;
+    let output = run_segment_timetree(&params, input, &NoopProgress, &NoopProgress)?;
 
     let clock_lengths = dated_lengths(&clock_lengths_of_dates(&output.graph, &output.node_dates, SEGMENT_CLOCK_RATE));
     let SplitInput {

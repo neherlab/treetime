@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
   use crate::alphabet::alphabet::{Alphabet, AlphabetName};
-  use crate::error::OperationError;
   use crate::seq::mutation::{PositionBase, SequenceMutations, mutation_strings, stream_sequence_mutations};
   use crate::seq::sink::{AmbiguousSites, SeqItem, SeqSink, SeqTrack};
   use eyre::Report;
@@ -28,7 +27,7 @@ mod tests {
       "C" => "AC-T",
     };
 
-    let actual = stream(&sequences, None).map_err(OperationError::into_report)?;
+    let actual = stream(&sequences, None)?;
 
     let expected = Stream {
       root_sequence: o!("ACGT"),
@@ -56,14 +55,14 @@ mod tests {
     let actual = error_class(stream(&sequences, None));
 
     assert_eq!(
-      "InferenceFailed: Parent sequence has length 4, but child sequence has length 3. This is an internal error. Please report it to developers.",
+      "Parent sequence has length 4, but child sequence has length 3. This is an internal error. Please report it to developers.",
       actual
     );
   }
 
   #[rustfmt::skip]
   #[rstest]
-  #[case::failed(Failure::Message("profile unavailable"), "InferenceFailed: profile unavailable")]
+  #[case::failed(Failure::Message("profile unavailable"), "profile unavailable")]
   #[trace]
   fn test_mutation_stream_classifies_sequence_errors(#[case] failure: Failure, #[case] expected: &str) {
     let graph = nwk_read(TREE.as_bytes()).unwrap().graph;
@@ -99,7 +98,7 @@ mod tests {
 
     let actual = error_class(stream(&sequences, Some(&mut sink)));
 
-    assert_eq!("SinkFailed: disk full", actual);
+    assert_eq!("disk full", actual);
   }
 
   mod helpers {
@@ -133,10 +132,7 @@ mod tests {
       }
     }
 
-    pub(super) fn stream(
-      sequences: &BTreeMap<&str, &str>,
-      sink: Option<&mut dyn SeqSink>,
-    ) -> Result<Stream, OperationError> {
+    pub(super) fn stream(sequences: &BTreeMap<&str, &str>, sink: Option<&mut dyn SeqSink>) -> Result<Stream, Report> {
       let parsed = nwk_read(TREE.as_bytes()).unwrap();
       let names = parsed.names.clone();
       let graph = parsed.graph;
@@ -173,12 +169,10 @@ mod tests {
       })
     }
 
-    pub(super) fn error_class<T>(result: Result<T, OperationError>) -> String {
+    pub(super) fn error_class<T>(result: Result<T, Report>) -> String {
       match result {
         Ok(_) => o!("Ok"),
-        Err(OperationError::InferenceFailed(report)) => format!("InferenceFailed: {}", report_to_string(&report)),
-        Err(OperationError::SinkFailed(report)) => format!("SinkFailed: {}", report_to_string(&report)),
-        Err(other) => format!("Other: {other}"),
+        Err(report) => report_to_string(&report),
       }
     }
   }

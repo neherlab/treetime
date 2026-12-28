@@ -3,7 +3,6 @@ mod tests {
   use crate::ancestral::params::AncestralParams;
   use crate::ancestral::params::MethodAncestral;
   use crate::ancestral::plan::{ReconstructionMethod, resolve_plan};
-  use crate::error::OperationError;
   use crate::partition::create::Representation;
   use crate::partition::marginal::sample::SampleMode;
   use pretty_assertions::assert_eq;
@@ -38,7 +37,7 @@ mod tests {
       sample_from_profile: SampleMode::Root,
       ..helpers::params(MethodAncestral::Parsimony)
     };
-    let Err(OperationError::InvalidParams(report)) = resolve_plan(&params) else {
+    let Err(report) = resolve_plan(&params) else {
       panic!("expected an invalid-params rejection");
     };
     assert_eq!(

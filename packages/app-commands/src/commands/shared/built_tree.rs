@@ -9,7 +9,6 @@ use eyre::{Report, WrapErr};
 use std::io::Write;
 use std::path::Path;
 use treetime::build::build_tree::{BuiltTree, TreeBuildProvenance, TreeBuildRequest, build_tree, build_tree_streamed};
-use treetime::error::OperationError;
 use treetime::progress::{LogSink, StageSink};
 use treetime_graph::schedule::GraphSchedule;
 use treetime_io::nwk::{NwkNodeComments, NwkParse, NwkWriteOptions, nwk_read, nwk_write_str};
@@ -36,7 +35,6 @@ pub(crate) fn build_input_tree(
         n_records,
       } = stream_build_alignment(path, &alphabet, sequences.gap_fill, log, |records| {
         build_tree_streamed(records, &alphabet, &build.method, source.seed, stages, log)
-          .map_err(OperationError::into_report)
       })?;
       let samples = samples.ok_or_else(|| make_internal_report!("The native tree build returned no samples"))?;
       let encoded = EncodedAlignment {
@@ -59,8 +57,7 @@ pub(crate) fn build_input_tree(
         },
         stages,
         log,
-      )
-      .map_err(OperationError::into_report)?;
+      )?;
       (tree, provenance, AlignmentContent::Read(files), names)
     },
   };

@@ -99,7 +99,7 @@ pub(crate) fn run_segment_timetree_command(
     branch_lengths,
     scopes: Arc::clone(&scopes),
   };
-  let output = run_segment_timetree(&params, input, stages, log).map_err(|err| err.into_report())?;
+  let output = run_segment_timetree(&params, input, stages, log)?;
 
   stages.report("Writing output", 0.95, "");
   write_gtr_output(

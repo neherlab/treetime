@@ -235,14 +235,14 @@ mod tests {
     }
 
     fn run_timetree(case: &SimulatedCase, spec: &CaseSpec, params: &TimetreeParams) -> Result<TimetreeOutput, Report> {
-      Ok(pipeline::run(
+      pipeline::run(
         params,
         case.timetree_cell_input(spec.length)?,
         None,
         None,
         &NoopProgress,
         &NoopProgress,
-      )?)
+      )
     }
 
     fn constant_tc_of_true_node_times(tree: &SimulatedTree) -> Result<f64, Report> {

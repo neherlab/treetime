@@ -571,7 +571,7 @@ mod tests {
         weights,
         branch_lengths,
       };
-      let output = run(params, input, &names, &NoopProgress).map_err(|err| err.into_report())?;
+      let output = run(params, input, &names, &NoopProgress)?;
       Ok((output, names))
     }
 

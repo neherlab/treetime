@@ -91,7 +91,7 @@ pub fn run_mugration(
     weights,
     branch_lengths: branch_lengths.clone(),
   };
-  let mut output = pipeline::run(&params, input, &names, log).map_err(|err| err.into_report())?;
+  let mut output = pipeline::run(&params, input, &names, log)?;
 
   let topology_order =
     mugration_args

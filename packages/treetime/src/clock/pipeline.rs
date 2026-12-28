@@ -7,7 +7,7 @@ use crate::clock::clock_state::ClockInputs;
 use crate::clock::divergence::root_to_node_divergences;
 use crate::clock::prune_tips::{PruneTips, TipRemoval, remove_tips};
 use crate::clock::rtt::{ClockRegressionResult, gather_clock_regression_results};
-use crate::error::{NoPositiveRateRoot, OperationError, input_error};
+use crate::error::{NoPositiveRateRoot, input_error};
 use crate::progress::{LogSink, RunWarning, RunWarningKind, StageSink};
 use crate::progress_warn;
 use crate::reroot::date_free::reroot_date_free_with_checked_lengths;
@@ -28,11 +28,11 @@ pub fn run(
   input: ClockInput,
   stages: &dyn StageSink,
   log: &dyn LogSink,
-) -> Result<ClockOutput, OperationError> {
-  check_branch_lengths(&input, params.allow_missing_branch_lengths, log).map_err(OperationError::classify)?;
+) -> Result<ClockOutput, Report> {
+  check_branch_lengths(&input, params.allow_missing_branch_lengths, log)?;
   stages.report("Assigning dates", 0.1, "");
   let mut inputs = ClockInputs::new(&input.graph);
-  assign_dates(&input.graph, &input.dates, &mut inputs).map_err(OperationError::InvalidInput)?;
+  assign_dates(&input.graph, &input.dates, &mut inputs)?;
 
   stages.report("Clock regression", 0.3, "");
   let mut names = input.names;
@@ -49,13 +49,11 @@ pub fn run(
     },
     clock_model,
     filter_outliers,
-  ) = estimate_clock_model_with_prefilter(tree, &input.dates, params, &mut names, log)
-    .map_err(OperationError::classify)?;
+  ) = estimate_clock_model_with_prefilter(tree, &input.dates, params, &mut names, log)?;
 
   let outliers = filter_outliers.unwrap_or_default();
 
-  let divergences = root_to_node_divergences(&graph, |edge_key| branch_length_or_zero(&branch_lengths, edge_key))
-    .map_err(OperationError::classify)?;
+  let divergences = root_to_node_divergences(&graph, |edge_key| branch_length_or_zero(&branch_lengths, edge_key))?;
   let regression_results =
     gather_clock_regression_results(&graph, &inputs, &divergences, &outliers, &clock_model, &names);
 

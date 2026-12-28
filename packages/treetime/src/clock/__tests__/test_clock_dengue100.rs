@@ -94,7 +94,7 @@ mod tests {
         dates,
         branch_lengths: nwk_parsed.branch_lengths,
       };
-      Ok(pipeline::run(&params, input, &NoopProgress, &NoopProgress)?)
+      pipeline::run(&params, input, &NoopProgress, &NoopProgress)
     }
 
     pub(super) fn prefilter_outlier_names() -> Result<Vec<String>, Report> {

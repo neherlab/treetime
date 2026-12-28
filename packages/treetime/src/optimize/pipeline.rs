@@ -1,5 +1,4 @@
 use crate::branch_lengths::branch_lengths_or_zero;
-use crate::error::OperationError;
 use crate::gtr::get_gtr::GtrModelName;
 use crate::optimize::gather::InitialGuessEvidence;
 use crate::optimize::params::InitialGuessMode;
@@ -35,7 +34,7 @@ pub fn run(
   input: OptimizeInput,
   stages: &dyn StageSink,
   log: &dyn LogSink,
-) -> Result<OptimizeOutput, OperationError> {
+) -> Result<OptimizeOutput, Report> {
   check_params(params, &input.sequences)?;
   if matches!(Representation::resolve(params.dense), Representation::Dense) {
     warn_sparse_only_topology_ops(params, log);
@@ -50,8 +49,7 @@ pub fn run(
     indel_rates,
     trace,
   } = optimize_graph(params, input, stages, log)?;
-  let (alignments, partitions) = optimize_results(&graph, alignments, &partitions, &model_names, &indel_rates)
-    .map_err(OperationError::InferenceFailed)?;
+  let (alignments, partitions) = optimize_results(&graph, alignments, &partitions, &model_names, &indel_rates)?;
 
   Ok(OptimizeOutput {
     graph,
@@ -68,7 +66,7 @@ pub(crate) fn optimize_graph(
   input: OptimizeInput,
   stages: &dyn StageSink,
   log: &dyn LogSink,
-) -> Result<OptimizedGraph, OperationError> {
+) -> Result<OptimizedGraph, Report> {
   check_params(params, &input.sequences)?;
   let OptimizeInput {
     mut graph,
@@ -82,32 +80,27 @@ pub(crate) fn optimize_graph(
     alignments,
     model_names,
     partitions,
-  } = prepare_partitions(params, &graph, sequences, scopes.as_ref(), &mut branch_lengths, log)
-    .map_err(OperationError::classify)?;
-  apply_initial_guess(params, &graph, &partitions, &mut branch_lengths, &names, log)
-    .map_err(OperationError::classify)?;
+  } = prepare_partitions(params, &graph, sequences, scopes.as_ref(), &mut branch_lengths, log)?;
+  apply_initial_guess(params, &graph, &partitions, &mut branch_lengths, &names, log)?;
 
   let partitions = match &params.reroot_spec {
     Some(spec) => {
       progress_info!(log, "Rerooting before optimization: {spec:?}");
       stages.report("Rerooting", 0.2, "");
-      reroot_optimize(&mut graph, &mut names, spec, partitions, &mut branch_lengths, log)
-        .map_err(OperationError::classify)?
+      reroot_optimize(&mut graph, &mut names, spec, partitions, &mut branch_lengths, log)?
     },
     None => partitions,
   };
 
   stages.report("Optimizing branch lengths", 0.3, "");
-  let loop_result = run_optimize_loop(&mut graph, partitions, &loop_settings, branch_lengths, names, log)
-    .map_err(OperationError::classify)?;
+  let loop_result = run_optimize_loop(&mut graph, partitions, &loop_settings, branch_lengths, names, log)?;
   loop_result.convergence.report(loop_settings.opt_method, log);
   let branch_lengths = loop_result.branch_lengths;
 
   progress_info!(log, "Re-running marginal to populate subs_ml after optimization loop");
   let (partitions, _) = loop_result
     .partitions
-    .marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))
-    .map_err(OperationError::classify)?;
+    .marginal_update(&graph, &branch_lengths_or_zero(&branch_lengths))?;
   Ok(OptimizedGraph {
     graph,
     names: loop_result.names,
@@ -143,15 +136,13 @@ fn segment_loop_settings(
   params: &OptimizeParams,
   scopes: Option<&Arc<EdgeScopes>>,
   log: &dyn LogSink,
-) -> Result<OptimizeLoopSettings, OperationError> {
+) -> Result<OptimizeLoopSettings, Report> {
   let mut settings = params.loop_settings;
   if scopes.is_none() {
     return Ok(settings);
   }
   if params.reroot_spec.is_some() {
-    return Err(OperationError::InvalidParams(make_report!(
-      "optimize cannot reroot a graph of several segment trees"
-    )));
+    return Err(make_report!("optimize cannot reroot a graph of several segment trees"));
   }
   let edits = topology_edits(settings.topology_ops);
   if !edits.is_empty() {
@@ -193,29 +184,29 @@ pub struct OptimizeOutput {
   pub trace: Vec<OptimizeTraceRow>,
 }
 
-fn check_params(params: &OptimizeParams, sequences: &SequenceInput) -> Result<(), OperationError> {
-  params.loop_settings.check().map_err(OperationError::InvalidParams)?;
+fn check_params(params: &OptimizeParams, sequences: &SequenceInput) -> Result<(), Report> {
+  params.loop_settings.check()?;
 
   if let Some(spec @ RerootSpec::Method(method)) = &params.reroot_spec
     && spec.uses_dates()
   {
-    return Err(OperationError::InvalidParams(make_report!(
+    return Err(make_report!(
       "optimize cannot reroot with a date-dependent method: {method:?}"
-    )));
+    ));
   }
 
   if sequences.is_empty() {
-    return Err(OperationError::InvalidInput(make_report!(
+    return Err(make_report!(
       "Branch length optimization requires at least one alignment"
-    )));
+    ));
   }
 
   if params.loop_settings.topology_ops.regraft.is_some()
     && matches!(Representation::resolve(params.dense), Representation::Dense)
   {
-    return Err(OperationError::InvalidParams(make_report!(
+    return Err(make_report!(
       "--regraft-radius requires the sparse sequence representation, but the representation is dense"
-    )));
+    ));
   }
   Ok(())
 }

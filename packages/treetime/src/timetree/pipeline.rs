@@ -9,7 +9,6 @@ use crate::clock::divergence::root_to_node_divergences;
 use crate::clock::prune_tips::remove_tips;
 use crate::clock::rtt::{ClockRegressionResult, clock_fit_regression_results};
 use crate::coalescent::mean_field::CoalescentPrior;
-use crate::error::OperationError;
 use crate::gtr::get_gtr::{GtrModel, GtrModelName};
 use crate::optimize::partition_models::ModelUpdate;
 use crate::optimize::partition_rates::fix_equal_rates;
@@ -64,7 +63,7 @@ pub fn run(
   seq_sink: Option<&mut dyn SeqSink>,
   stages: &dyn StageSink,
   log: &dyn LogSink,
-) -> Result<TimetreeOutput, OperationError> {
+) -> Result<TimetreeOutput, Report> {
   progress_info!(log, "# TreeTime Timetree Estimation");
   validate_params(params, seq_sink.is_some())?;
   let (input, outliers) = if params.prune_tips.is_active() {
@@ -83,8 +82,7 @@ pub fn run(
 
   stages.report("Clock regression", 0.1, "");
   let (graph, branch_lengths, clock_fit) =
-    estimate_initial_clock(params, &context, graph, &mut names, branch_lengths, log)
-      .map_err(OperationError::classify)?;
+    estimate_initial_clock(params, &context, graph, &mut names, branch_lengths, log)?;
   let has_alignment = matches!(sequences, TimetreeSequences::Alignments(_));
   let BranchModelSetup {
     alignments,
@@ -106,10 +104,9 @@ pub fn run(
     outliers,
   };
   let pre_loop_state = PreLoopState::new(graph, names, branch_lengths, branch_model, clock_fit);
-  let pre_loop = run_pre_loop(&pre_loop_inputs, pre_loop_state, input_reconstruction, stages, log)
-    .map_err(OperationError::classify)?;
+  let pre_loop = run_pre_loop(&pre_loop_inputs, pre_loop_state, input_reconstruction, stages, log)?;
 
-  let initial = initialize(params, &context, &model_update, pre_loop, log).map_err(OperationError::classify)?;
+  let initial = initialize(params, &context, &model_update, pre_loop, log)?;
   let round_inputs = RoundInputs {
     params,
     context: &context,
@@ -124,19 +121,18 @@ pub fn run(
     trace_sink,
     stages,
     log,
-  )
-  .map_err(OperationError::classify)?;
+  )?;
 
   stages.report("Postprocessing", 0.85, "");
   progress_info!(log, "### TreeTime: postprocessing");
   let state = final_clock_model(&round_inputs, state, log);
   coalescent.rescale_fixed_timescale(state.clock_model.clock_rate());
-  let coalescent_output = final_coalescent_output(params, &coalescent).map_err(OperationError::classify)?;
+  let coalescent_output = final_coalescent_output(params, &coalescent)?;
   if let Some(output) = &coalescent_output {
     report_coalescent_output(output, log);
   }
-  let final_times = refine_final_times(&round_inputs, &coalescent, state, log).map_err(OperationError::classify)?;
-  let results = gather_results(params, coalescent_output, final_times).map_err(OperationError::classify)?;
+  let final_times = refine_final_times(&round_inputs, &coalescent, state, log)?;
+  let results = gather_results(params, coalescent_output, final_times)?;
   let final_inputs = FinalInputs {
     params,
     context: &context,
@@ -154,7 +150,7 @@ fn assemble_output(
   dates: Option<NodeMap<DateConstraint>>,
   results: FinalResults,
   log: &dyn LogSink,
-) -> Result<TimetreeOutput, OperationError> {
+) -> Result<TimetreeOutput, Report> {
   let RoundState {
     graph,
     names,
@@ -203,12 +199,12 @@ fn prune_tips(
   params: &TimetreeParams,
   input: TimetreeInput,
   log: &dyn LogSink,
-) -> Result<(TimetreeInput, ClockOutliers), OperationError> {
+) -> Result<(TimetreeInput, ClockOutliers), Report> {
   let prune = &params.prune_tips;
   if prune.undated && input.dates.is_none() {
-    return Err(OperationError::InvalidParams(make_report!(
+    return Err(make_report!(
       "--prune-undated-tips removes the tips without a usable date, but the run has no dates"
-    )));
+    ));
   }
   let flagged = if prune.filtered {
     progress_info!(log, "## Clock filter on the full tree, to remove the flagged tips");
@@ -231,8 +227,7 @@ fn prune_tips(
     params.reroot_spec.as_ref(),
     &names,
     log,
-  )
-  .map_err(OperationError::InvalidInput)?;
+  )?;
   sequences.retain_nodes(&graph);
   if let Some(dates) = &mut dates {
     dates.retain(|key, _| graph.get_node(key).is_some());
@@ -257,7 +252,7 @@ fn find_filtered_tips(
   params: &TimetreeParams,
   input: &TimetreeInput,
   log: &dyn LogSink,
-) -> Result<BTreeSet<GraphNodeKey>, OperationError> {
+) -> Result<BTreeSet<GraphNodeKey>, Report> {
   let context = prepare_inputs(params, &input.graph, &input.sequences, input.dates.as_ref(), log)?;
   let mut names = input.names.clone();
   let (graph, branch_lengths, clock_fit) = estimate_initial_clock(
@@ -267,8 +262,7 @@ fn find_filtered_tips(
     &mut names,
     input.branch_lengths.clone(),
     log,
-  )
-  .map_err(OperationError::classify)?;
+  )?;
   let has_alignment = matches!(input.sequences, TimetreeSequences::Alignments(_));
   let BranchModelSetup {
     branch_model,
@@ -282,7 +276,7 @@ fn find_filtered_tips(
     outliers: ClockOutliers::Filter,
   };
   let state = PreLoopState::new(graph, names, branch_lengths, branch_model, clock_fit);
-  find_clock_outliers(&inputs, state, input_reconstruction, log).map_err(OperationError::classify)
+  find_clock_outliers(&inputs, state, input_reconstruction, log)
 }
 
 pub struct TimetreeInput {
@@ -311,22 +305,22 @@ pub struct TimetreeOutput {
   pub dates: Option<NodeMap<DateConstraint>>,
 }
 
-fn validate_params(params: &TimetreeParams, has_seq_sink: bool) -> Result<(), OperationError> {
+fn validate_params(params: &TimetreeParams, has_seq_sink: bool) -> Result<(), Report> {
   if params.prune_tips.filtered && params.clock_filter <= 0.0 {
-    return Err(OperationError::InvalidParams(make_report!(
+    return Err(make_report!(
       "--prune-filtered-tips removes the tips that the clock filter flags; set --clock-filter above 0"
-    )));
+    ));
   }
   if has_seq_sink && params.branch_length_mode == BranchLengthMode::Input {
-    return Err(OperationError::InvalidParams(make_report!(
+    return Err(make_report!(
       "Reconstructed sequence output requires ancestral reconstruction; \
        incompatible with --branch-length-mode=input"
-    )));
+    ));
   }
   if has_seq_sink && !params.sequence_outputs_requested {
-    return Err(OperationError::InvalidParams(make_report!(
+    return Err(make_report!(
       "A sequence sink was passed, but the parameters request no sequence outputs"
-    )));
+    ));
   }
   Ok(())
 }
@@ -337,7 +331,7 @@ fn prepare_inputs(
   sequences: &TimetreeSequences,
   dates: Option<&NodeMap<DateConstraint>>,
   log: &dyn LogSink,
-) -> Result<TimetreeContext, OperationError> {
+) -> Result<TimetreeContext, Report> {
   debug!(
     "Branch length mode: {:?}, Keep root: {}",
     params.branch_length_mode,
@@ -347,28 +341,22 @@ fn prepare_inputs(
   let sequence_length = match sequences {
     TimetreeSequences::Alignments(input) if !input.is_empty() => input.total_length(),
     _ if params.branch_length_mode == BranchLengthMode::Marginal => {
-      return Err(OperationError::InvalidInput(make_report!(
-        "Alignment required for marginal reconstruction"
-      )));
+      return Err(make_report!("Alignment required for marginal reconstruction"));
     },
     TimetreeSequences::Alignments(_) => {
-      return Err(OperationError::InvalidInput(make_report!(
+      return Err(make_report!(
         "The sequence input of the time inference has no alignment"
-      )));
+      ));
     },
     TimetreeSequences::Length(SequenceLength { length, .. }) => {
       length.filter(|&length| length > 0).ok_or_else(|| {
-        OperationError::InvalidParams(make_report!(
-          "--sequence-length is required without an alignment: the time inference needs the sequence length"
-        ))
+        make_report!("--sequence-length is required without an alignment: the time inference needs the sequence length")
       })?
     },
   };
 
   let date_constraints = if let Some(dates) = dates {
-    load_date_constraints(dates, graph, log)
-      .wrap_err("Failed to load date constraints")
-      .map_err(OperationError::InvalidInput)?
+    load_date_constraints(dates, graph, log).wrap_err("Failed to load date constraints")?
   } else {
     DateConstraints::default()
   };
@@ -436,7 +424,7 @@ fn initialize_branch_model(
   branch_lengths: &EdgeMap<Option<f64>>,
   sequences: TimetreeSequences,
   log: &dyn LogSink,
-) -> Result<BranchModelSetup, OperationError> {
+) -> Result<BranchModelSetup, Report> {
   let representation = Representation::resolve(params.dense);
   match params.branch_length_mode {
     BranchLengthMode::Input => {
@@ -448,8 +436,7 @@ fn initialize_branch_model(
         sequences,
         representation,
         log,
-      )
-      .map_err(OperationError::classify)?;
+      )?;
       let branch_model = BranchModel::Input(model);
       Ok(match fit {
         Some(InputModelFit {
@@ -482,11 +469,9 @@ fn initialize_branch_model(
         "Branch length mode: Marginal - initializing partitions from alignment"
       );
       let TimetreeSequences::Alignments(input) = sequences else {
-        return Err(OperationError::InvalidInput(make_report!(
-          "Alignment required for marginal reconstruction"
-        )));
+        return Err(make_report!("Alignment required for marginal reconstruction"));
       };
-      let split = input.split().map_err(OperationError::classify)?;
+      let split = input.split()?;
       let model_names = split.model_names();
       let SplitInput {
         alignments,
@@ -500,10 +485,8 @@ fn initialize_branch_model(
         &share_groups,
         &branch_lengths_or_zero(branch_lengths),
         log,
-      )
-      .map_err(OperationError::classify)?;
-      let partitions =
-        fix_equal_rates(graph, partitions, params.partition_rates, branch_lengths).map_err(OperationError::classify)?;
+      )?;
+      let partitions = fix_equal_rates(graph, partitions, params.partition_rates, branch_lengths)?;
       Ok(BranchModelSetup {
         alignments,
         model_names,
@@ -691,7 +674,7 @@ fn final_partition_results(
   branch_model: BranchModel,
   divergence_branch_lengths: &EdgeMap<Option<f64>>,
   log: &dyn LogSink,
-) -> Result<(Vec<AlignmentResult>, Vec<PartitionResult>), OperationError> {
+) -> Result<(Vec<AlignmentResult>, Vec<PartitionResult>), Report> {
   let FinalInputs {
     params,
     context,
@@ -707,15 +690,14 @@ fn final_partition_results(
          no ancestral reconstruction was performed under --branch-length-mode=input"
       );
     }
-    return input_partition_results(alignments, model_names, input_models).map_err(OperationError::InferenceFailed);
+    return input_partition_results(alignments, model_names, input_models);
   };
   let streams_sequences = context.streams_sequences;
   let indels = params
     .indel_policy
-    .edge_indels(graph, &partitions, divergence_branch_lengths)
-    .map_err(OperationError::classify)?;
+    .edge_indels(graph, &partitions, divergence_branch_lengths)?;
   let indel_rates = indels.alignment_rates();
-  let groups = partitions.alignment_groups().map_err(OperationError::InferenceFailed)?;
+  let groups = partitions.alignment_groups()?;
   let reconstructions = partitions
     .iter()
     .map(|reconstruction| ImputedReconstruction {
@@ -747,10 +729,10 @@ fn final_partition_results(
         sequences,
       })
     })
-    .collect::<Result<Vec<_>, OperationError>>()?;
+    .collect::<Result<Vec<_>, Report>>()?;
   let results = izip!(partitions.iter(), partitions.layouts(), model_names)
     .map(|(partition, layout, model_name)| {
-      let log_lh = partition.graph_log_lh(graph).map_err(OperationError::classify)?;
+      let log_lh = partition.graph_log_lh(graph)?;
       Ok(PartitionResult::new(
         &layout,
         model_name,
@@ -758,8 +740,8 @@ fn final_partition_results(
         Some(log_lh),
       ))
     })
-    .collect::<Result<Vec<_>, OperationError>>()?;
-  let alignments = alignment_results(alignments, outcomes).map_err(OperationError::InferenceFailed)?;
+    .collect::<Result<Vec<_>, Report>>()?;
+  let alignments = alignment_results(alignments, outcomes)?;
   Ok((alignments, results))
 }
 

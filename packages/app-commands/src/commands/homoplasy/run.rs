@@ -98,7 +98,7 @@ pub fn run_homoplasy(
     .resolve(&input.graph, &names, None, args.newick_dialect)?;
 
   let params = homoplasy_ancestral_params(args, seed);
-  let output = ancestral::pipeline::run(&params, input, None, stages, log).map_err(|err| err.into_report())?;
+  let output = ancestral::pipeline::run(&params, input, None, stages, log)?;
   let mut graph = output.graph;
   let result = output.alignments.into_iter().exactly_one().map_err(|error| {
     make_internal_report!("Homoplasy reconstruction is expected to return one alignment result: {error}")
@@ -125,8 +125,7 @@ pub fn run_homoplasy(
       alphabet: &alphabet,
       sequence_length: result.length,
     },
-  )
-  .map_err(|err| err.into_report())?;
+  )?;
   let result = homoplasy_result(
     &statistics,
     &ResultContext {

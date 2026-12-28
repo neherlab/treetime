@@ -1,5 +1,4 @@
 use crate::alphabet::alphabet::Alphabet;
-use crate::error::OperationError;
 use crate::gtr::gtr::GTR;
 use crate::partition::alignment_sequences::{PartitionSequences, StreamOptions};
 use crate::partition::fitch::partition::PartitionFitch;
@@ -84,7 +83,7 @@ impl PartitionSequences for AncestralPartition {
     track: SeqTrack<'_>,
     options: StreamOptions,
     sink: Option<SeqStream<'_>>,
-  ) -> Result<SequenceMutations, OperationError> {
+  ) -> Result<SequenceMutations, Report> {
     if let Self::Fitch { partition, impute } = self {
       return History::Fitch(partition).stream(graph, *impute, track, options, sink);
     }

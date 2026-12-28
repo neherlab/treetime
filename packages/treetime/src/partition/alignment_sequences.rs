@@ -1,5 +1,4 @@
 use crate::alphabet::alphabet::Alphabet;
-use crate::error::OperationError;
 use crate::partition::assembly::{AlignmentGroup, AlignmentLayout};
 use crate::partition::history::{History, stream_preorder};
 use crate::partition::marginal::posterior_states::AmbiguityThreshold;
@@ -25,13 +24,9 @@ pub(crate) fn stream_alignment_sequences<P: PartitionSequences>(
   partitions: &[P],
   options: StreamOptions,
   sink: Option<SeqStream<'_>>,
-) -> Result<AlignmentSequences, OperationError> {
+) -> Result<AlignmentSequences, Report> {
   let track = SeqTrack::Nuc(group.alignment());
-  let alphabet = partitions
-    .first()
-    .ok_or_else(no_partitions)
-    .map_err(OperationError::InferenceFailed)?
-    .alphabet();
+  let alphabet = partitions.first().ok_or_else(no_partitions)?.alphabet();
   let histories = partitions
     .iter()
     .map(PartitionSequences::history)
@@ -39,16 +34,13 @@ pub(crate) fn stream_alignment_sequences<P: PartitionSequences>(
   let finish = |mutations| AlignmentSequences::new(mutations, alphabet);
   if group.layout.is_whole() {
     let mutations = partitions[0].stream_sequences(graph, track, options, sink)?;
-    return finish(mutations).map_err(OperationError::InferenceFailed);
+    return finish(mutations);
   }
   let mut sink = sink;
   let mutations = if let (Some(histories), Some(stream)) = (&histories, sink.as_mut()) {
-    let schedule = GraphSchedule::new(graph).map_err(OperationError::classify)?;
+    let schedule = GraphSchedule::new(graph)?;
     for (history, _) in histories {
-      history
-        .inheritance()
-        .require_one_parent(&schedule)
-        .map_err(OperationError::classify)?;
+      history.inheritance().require_one_parent(&schedule)?;
     }
     let output = stream_preorder(
       graph,
@@ -73,8 +65,7 @@ pub(crate) fn stream_alignment_sequences<P: PartitionSequences>(
     |member, edge_key| partitions[member].edge_indels(edge_key),
     &track.mutation_track(),
     Some((graph, alphabet.unknown())),
-  )
-  .map_err(OperationError::classify)?;
+  )?;
   if let Some(sink) = sink {
     emit_sequences(
       graph,
@@ -98,7 +89,7 @@ pub(crate) fn stream_alignment_sequences<P: PartitionSequences>(
       sink,
     )?;
   }
-  finish(mutations).map_err(OperationError::InferenceFailed)
+  finish(mutations)
 }
 
 pub(crate) fn assemble_sequence_mutations(
@@ -226,7 +217,7 @@ impl<P: PartitionSequences + ?Sized> PartitionSequences for &P {
     track: SeqTrack<'_>,
     options: StreamOptions,
     sink: Option<SeqStream<'_>>,
-  ) -> Result<SequenceMutations, OperationError> {
+  ) -> Result<SequenceMutations, Report> {
     (**self).stream_sequences(graph, track, options, sink)
   }
 }
@@ -255,7 +246,7 @@ pub(crate) trait PartitionSequences {
     track: SeqTrack<'_>,
     options: StreamOptions,
     sink: Option<SeqStream<'_>>,
-  ) -> Result<SequenceMutations, OperationError>;
+  ) -> Result<SequenceMutations, Report>;
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -305,7 +296,7 @@ impl PartitionSequences for ImputedReconstruction<'_> {
     track: SeqTrack<'_>,
     options: StreamOptions,
     sink: Option<SeqStream<'_>>,
-  ) -> Result<SequenceMutations, OperationError> {
+  ) -> Result<SequenceMutations, Report> {
     self
       .reconstruction
       .stream_sequences(graph, self.impute, track, options, sink)

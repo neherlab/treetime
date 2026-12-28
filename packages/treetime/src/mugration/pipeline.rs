@@ -1,7 +1,6 @@
 use crate::alphabet::state_alphabet::StateAlphabet;
 use crate::branch_lengths::branch_lengths_or_zero;
 use crate::constants::MIN_BRANCH_LENGTH_FRACTION;
-use crate::error::OperationError;
 use crate::gtr::gtr::{GTR, Mu};
 use crate::gtr::infer_gtr::common::InferGtrOptions;
 use crate::gtr::refinement::{GtrRefinement, refine_gtr};
@@ -28,7 +27,7 @@ pub fn run(
   input: MugrationInput,
   names: &NodeNames,
   log: &dyn LogSink,
-) -> Result<MugrationOutput, OperationError> {
+) -> Result<MugrationOutput, Report> {
   let MugrationInput {
     graph,
     traits,
@@ -50,8 +49,7 @@ pub fn run(
         &weights_keys,
         &params.missing_data,
         params.missing_weights_threshold,
-      )
-      .map_err(OperationError::InvalidInput)?;
+      )?;
 
       if !coverage.missing_values.is_empty() {
         progress_warn!(
@@ -67,8 +65,7 @@ pub fn run(
     None => observed_values,
   };
 
-  let states = StateAlphabet::new(model_values.into_iter().filter(|value| *value != params.missing_data))
-    .map_err(OperationError::InvalidInput)?;
+  let states = StateAlphabet::new(model_values.into_iter().filter(|value| *value != params.missing_data))?;
   let n_states = states.len();
 
   progress_info!(
@@ -94,8 +91,7 @@ pub fn run(
     .n_states(n_states)
     .mu(Mu::FromMatrix(1.0))
     .pi(pi)
-    .build()
-    .map_err(OperationError::classify)?;
+    .build()?;
 
   let observations = leaf_observations(
     &graph,
@@ -105,16 +101,14 @@ pub fn run(
     &params.missing_data,
     &traits_source,
     log,
-  )
-  .map_err(OperationError::classify)?;
+  )?;
   let partition = PartitionMarginalDiscrete::new(
     states,
     &graph,
     &observations,
     MIN_BRANCH_LENGTH_FRACTION,
     params.filter_uninformative_root,
-  )
-  .map_err(OperationError::classify)?;
+  )?;
 
   let branch_lengths = branch_lengths_or_zero(&branch_lengths);
   let refinement = GtrRefinement {
@@ -127,11 +121,9 @@ pub fn run(
     sampling_bias_correction: params.sampling_bias_correction,
   };
   let (gtr, MarginalUpdate { node_states, .. }) =
-    refine_gtr(&partition, gtr, &refinement, &graph, &branch_lengths, log).map_err(OperationError::classify)?;
+    refine_gtr(&partition, gtr, &refinement, &graph, &branch_lengths, log)?;
 
-  let posteriors = partition
-    .state_posteriors(&graph, &node_states)
-    .map_err(OperationError::classify)?;
+  let posteriors = partition.state_posteriors(&graph, &node_states)?;
 
   Ok(MugrationOutput {
     graph,

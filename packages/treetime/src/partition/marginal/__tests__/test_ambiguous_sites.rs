@@ -148,18 +148,16 @@ mod tests {
         &NoopProgress,
       )?;
       let (reconstruction, _) = marginal_update_reconstruction(reconstruction, &graph, &branch_lengths)?;
-      reconstruction
-        .stream_sequences(
-          &graph,
-          leaves == Leaves::Imputed,
-          SeqTrack::Nuc(1),
-          StreamOptions {
-            include_leaves: leaves != Leaves::Omitted,
-            report_unknown: true,
-          },
-          Some(SeqStream::new(&mut sink, &names)),
-        )
-        .map_err(|err| err.into_report())?;
+      reconstruction.stream_sequences(
+        &graph,
+        leaves == Leaves::Imputed,
+        SeqTrack::Nuc(1),
+        StreamOptions {
+          include_leaves: leaves != Leaves::Omitted,
+          report_unknown: true,
+        },
+        Some(SeqStream::new(&mut sink, &names)),
+      )?;
       Ok(sink.sequences)
     }
 

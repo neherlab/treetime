@@ -3,7 +3,6 @@ use crate::ancestral::params::AncestralParams;
 use crate::ancestral::params::MethodAncestral;
 use crate::ancestral::partition::AncestralPartition;
 use crate::ancestral::rates::estimate_rates;
-use crate::error::OperationError;
 use crate::gtr::get_gtr::{GtrModel, GtrModelName};
 use crate::partition::create::{
   PartitionInput, Representation, build_marginal_partition, build_marginal_partitions, segment_inheritances,
@@ -33,14 +32,14 @@ use treetime_utils::{make_internal_report, make_report};
 
 const ANCESTRAL_RATE_RULE: RateRule = RateRule::Estimated;
 
-pub(crate) fn resolve_plan(params: &AncestralParams) -> Result<ReconstructionMethod, OperationError> {
+pub(crate) fn resolve_plan(params: &AncestralParams) -> Result<ReconstructionMethod, Report> {
   if params.sample_from_profile != SampleMode::Argmax && params.method != MethodAncestral::Marginal {
-    return Err(OperationError::InvalidParams(make_report!(
+    return Err(make_report!(
       "--sample-from-profile={:?} requires --method-anc=marginal. Posterior sampling is only defined \
        for marginal reconstruction; {:?} has no posterior profile to sample.",
       params.sample_from_profile,
       params.method
-    )));
+    ));
   }
 
   match params.method {

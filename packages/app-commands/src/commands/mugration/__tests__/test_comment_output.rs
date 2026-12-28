@@ -49,7 +49,7 @@ mod tests {
       weights: None,
       branch_lengths: branch_lengths.clone(),
     };
-    let output = pipeline::run(&params, input, &names, &NoopProgress).map_err(|err| err.into_report())?;
+    let output = pipeline::run(&params, input, &names, &NoopProgress)?;
     let annotated = AnnotatedGraph {
       graph: &output.graph,
       names: &names,

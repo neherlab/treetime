@@ -127,7 +127,7 @@ mod tests {
         alignments: sources,
         branch_lengths: parsed.branch_lengths,
       };
-      run(&params, input, &NoopProgress).map_err(|err| err.into_report())
+      run(&params, input, &NoopProgress)
     }
 
     pub(super) fn clades(output: &PruneOutput) -> Result<BTreeSet<BTreeSet<&str>>, Report> {
@@ -172,7 +172,7 @@ mod tests {
         alignments: sources,
         branch_lengths: parsed.branch_lengths,
       };
-      run(&params, input, &NoopProgress).map_err(|err| err.into_report())
+      run(&params, input, &NoopProgress)
     }
 
     fn source_layouts(sources: &[SequenceSource]) -> Result<Vec<PartitionLayout>, Report> {

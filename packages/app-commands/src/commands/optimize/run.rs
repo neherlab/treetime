@@ -84,7 +84,7 @@ pub fn run_optimize(args: &TreetimeOptimizeArgs, stages: &dyn StageSink, log: &d
     scopes: scopes.clone(),
   };
 
-  let output = pipeline::run(&params, input, stages, log).map_err(|err| err.into_report())?;
+  let output = pipeline::run(&params, input, stages, log)?;
   let pipeline::OptimizeOutput {
     mut graph,
     alignments: mut results,

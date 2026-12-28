@@ -1,5 +1,4 @@
 use crate::alphabet::alphabet::Alphabet;
-use crate::error::OperationError;
 use crate::partition::alignment_sequences::StreamOptions;
 use crate::partition::assembly::AlignmentLayout;
 use crate::partition::history::{EdgeEdits, History, Observations};
@@ -29,23 +28,21 @@ impl History<'_> {
     track: SeqTrack<'_>,
     options: StreamOptions,
     sink: Option<SeqStream<'_>>,
-  ) -> Result<SequenceMutations, OperationError> {
-    let schedule = GraphSchedule::new(graph).map_err(OperationError::classify)?;
+  ) -> Result<SequenceMutations, Report> {
+    let schedule = GraphSchedule::new(graph)?;
     let inheritance = self.inheritance();
-    inheritance
-      .require_one_parent(&schedule)
-      .map_err(OperationError::classify)?;
+    inheritance.require_one_parent(&schedule)?;
     if let Some(sink) = sink {
       let result = stream_preorder(graph, &schedule, &[(self, impute)], None, track, options, sink)?;
       return result
         .into_iter()
         .next()
-        .ok_or_else(|| OperationError::classify(make_internal_report!("History produced no output")));
+        .ok_or_else(|| make_internal_report!("History produced no output"));
     }
     let first = inheritance
       .roots(&schedule)
       .next()
-      .ok_or_else(|| OperationError::classify(make_internal_report!("History has no root")))?;
+      .ok_or_else(|| make_internal_report!("History has no root"))?;
     let mut root_sequences: NodeMap<Seq> = inheritance
       .roots(&schedule)
       .map(|root| (root, self.output_root(&schedule, root, impute)))
@@ -76,11 +73,10 @@ impl History<'_> {
         )?;
         Ok((key, calls))
       })
-      .collect::<Result<EdgeMap<_>, Report>>()
-      .map_err(OperationError::classify)?;
+      .collect::<Result<EdgeMap<_>, Report>>()?;
     let root_sequence = root_sequences
       .remove(first)
-      .ok_or_else(|| OperationError::classify(make_internal_report!("History lost the sequence of root {first}")))?;
+      .ok_or_else(|| make_internal_report!("History lost the sequence of root {first}"))?;
     Ok(SequenceMutations {
       root_sequence,
       edge_mutations,
@@ -147,12 +143,12 @@ pub(crate) fn stream_preorder(
     report_unknown,
   }: StreamOptions,
   mut sink: SeqStream<'_>,
-) -> Result<Vec<SequenceMutations>, OperationError> {
+) -> Result<Vec<SequenceMutations>, Report> {
   let inheritance = histories[0].0.inheritance();
   let root = inheritance
     .roots(schedule)
     .next()
-    .ok_or_else(|| OperationError::classify(make_internal_report!("History has no root")))?;
+    .ok_or_else(|| make_internal_report!("History has no root"))?;
   let reporting = histories
     .iter()
     .map(|&(history, impute)| Reporting {
@@ -178,20 +174,16 @@ pub(crate) fn stream_preorder(
     let count = inheritance.children(schedule, key).count();
     let leaf = count == 0;
     let (sequences, tree) = if let Some((_, parent, id)) = inheritance.parent(schedule, key) {
-      let (sources, left, tree) = pending.get_mut(parent).ok_or_else(|| {
-        OperationError::classify(make_internal_report!(
-          "Missing parent {parent} while emitting node {key}"
-        ))
-      })?;
+      let (sources, left, tree) = pending
+        .get_mut(parent)
+        .ok_or_else(|| make_internal_report!("Missing parent {parent} while emitting node {key}"))?;
       *left -= 1;
       let last = *left == 0;
       let tree = *tree;
       let mut next = Vec::with_capacity(sources.len());
       for ((source, r), result) in sources.iter_mut().zip(&reporting).zip(&mut results) {
-        let edit = r.history.edge(id).map_err(OperationError::classify)?;
-        let calls = r
-          .calls(key, leaf, &edit, |start, end| Ok(Cow::Borrowed(&source[start..end])))
-          .map_err(OperationError::classify)?;
+        let edit = r.history.edge(id)?;
+        let calls = r.calls(key, leaf, &edit, |start, end| Ok(Cow::Borrowed(&source[start..end])))?;
         result.edge_mutations.insert(id, calls);
         if leaf && !need_tips {
           continue;
@@ -221,7 +213,7 @@ pub(crate) fn stream_preorder(
     if !leaf || need_tips {
       let assembled;
       let seq = if let Some(layout) = layout {
-        assembled = layout.assemble_sequence(&sequences).map_err(OperationError::classify)?;
+        assembled = layout.assemble_sequence(&sequences)?;
         &assembled
       } else {
         &sequences[0]

@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
   use crate::clock::prune_tips::PruneTips;
-  use crate::error::OperationError;
   use crate::gtr::get_gtr::{GtrModel, JC69Params};
   use crate::progress::{NoopProgress, RunWarning, RunWarningKind};
   use crate::test_utils::{RecordingLog, dates_by_node, find_node_key_by_name, marginal_timetree_params};
@@ -49,8 +48,7 @@ mod tests {
     };
     let log = RecordingLog::default();
 
-    let output = pipeline::run(&params, input, None, None, &NoopProgress, &log)
-      .map_err(OperationError::into_report)?;
+    let output = pipeline::run(&params, input, None, None, &NoopProgress, &log)?;
 
     let expected_warnings = (!expected_removed.is_empty())
       .then(|| RunWarning {
@@ -104,7 +102,7 @@ mod tests {
     };
 
     assert_error!(
-      pipeline::run(&params, input, None, None, &NoopProgress, &NoopProgress).map_err(OperationError::into_report),
+      pipeline::run(&params, input, None, None, &NoopProgress, &NoopProgress),
       "--prune-undated-tips removes the tips without a usable date, but the run has no dates"
     );
     Ok(())

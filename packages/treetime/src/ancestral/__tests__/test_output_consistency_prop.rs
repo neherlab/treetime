@@ -165,8 +165,7 @@ mod tests {
         Some(SeqStream::new(&mut sink, &names)),
         &NoopProgress,
         &NoopProgress,
-      )
-      .map_err(|error| error.into_report())?;
+      )?;
       Ok((sink, output))
     }
 

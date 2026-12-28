@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
   use crate::branch_lengths::branch_lengths_or_zero;
-  use crate::error::OperationError;
   use crate::gtr::gtr::GTR;
   use crate::partition::create::Representation;
   use crate::partition::set::build_partition_set;
@@ -48,8 +47,7 @@ mod tests {
     )?;
     let expected = model_values(fitch_fit.iter().map(|partition| partition.gtr()));
 
-    let output = pipeline::run(&params, input, None, None, &NoopProgress, &NoopProgress)
-      .map_err(OperationError::into_report)?;
+    let output = pipeline::run(&params, input, None, None, &NoopProgress, &NoopProgress)?;
 
     let numbers = output.partitions.iter().map(|partition| partition.number).collect_vec();
     pretty_assert_eq!(expected_numbers, numbers);

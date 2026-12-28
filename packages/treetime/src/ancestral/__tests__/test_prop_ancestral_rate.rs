@@ -119,7 +119,7 @@ mod tests {
         seed: 0,
         sample_from_profile: SampleMode::Argmax,
       };
-      let output = run(&params, input, None, &NoopProgress, &NoopProgress).map_err(|error| error.into_report())?;
+      let output = run(&params, input, None, &NoopProgress, &NoopProgress)?;
       let partition = output
         .partitions
         .first()

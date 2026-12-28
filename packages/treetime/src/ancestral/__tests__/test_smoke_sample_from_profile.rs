@@ -5,7 +5,6 @@ mod tests {
   use crate::ancestral::params::AncestralParams;
   use crate::ancestral::params::MethodAncestral;
   use crate::ancestral::pipeline;
-  use crate::error::OperationError;
   use crate::gtr::get_gtr::GtrModel;
   use crate::partition::marginal::sample::SampleMode;
   use crate::progress::NoopProgress;
@@ -43,7 +42,7 @@ mod tests {
     let source = complete_sequence_source(&parse.graph, &names, sequences, &alphabet, "aln.fasta").unwrap();
     let input = ancestral_input_for_tree(parse, vec![source], &GtrModel::Infer).unwrap();
 
-    let result = pipeline::run(&params, input, None, &NoopProgress, &NoopProgress).map_err(OperationError::into_report);
+    let result = pipeline::run(&params, input, None, &NoopProgress, &NoopProgress);
     assert_error!(
       result,
       "--sample-from-profile=Root requires --method-anc=marginal. Posterior sampling is only defined for marginal reconstruction; Parsimony has no posterior profile to sample."

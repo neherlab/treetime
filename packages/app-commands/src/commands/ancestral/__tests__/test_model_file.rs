@@ -368,8 +368,7 @@ mod tests {
       };
       let lengths = reconstruction_branch_lengths(Some(document), BranchLengthUnit::Years, lengths)?;
       let input = ancestral_input(tree.graph.clone(), lengths, sequences, None);
-      let output = pipeline::run(&ancestral_params(&args, 0), input, None, &NoopProgress, &NoopProgress)
-        .map_err(|error| error.into_report())?;
+      let output = pipeline::run(&ancestral_params(&args, 0), input, None, &NoopProgress, &NoopProgress)?;
       let [partition] = output.partitions.as_slice() else {
         return Err(make_report!("one alignment gives one partition"));
       };

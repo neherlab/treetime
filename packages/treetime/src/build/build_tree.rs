@@ -6,7 +6,6 @@ use crate::build::method::{MethodArgs, MethodParams, ResolvedMethod, available_m
 use crate::build::params::InvalidBuildParam;
 use crate::build::pipeline::{BuildStats, NativeTree, build_native_nj, build_native_parsimony};
 use crate::build::samples::{Samples, check_names};
-use crate::error::OperationError;
 use crate::o;
 use crate::progress::{LogSink, StageSink};
 use crate::progress_info;
@@ -15,7 +14,6 @@ use deser::{Deserialize, Serialize};
 use eyre::Report;
 use itertools::{Itertools, izip};
 use schemars::JsonSchema;
-use std::io;
 use treetime_io::nwk::NwkParse;
 use treetime_phylo_sys::Library;
 use treetime_primitives::Seq;
@@ -27,7 +25,7 @@ pub fn build_tree(
   request: TreeBuildRequest<'_>,
   stages: &dyn StageSink,
   log: &dyn LogSink,
-) -> Result<BuiltTree, OperationError> {
+) -> Result<BuiltTree, Report> {
   let TreeBuildRequest {
     names,
     seqs,
@@ -48,7 +46,7 @@ pub fn build_tree_streamed(
   seed: u64,
   stages: &dyn StageSink,
   log: &dyn LogSink,
-) -> Result<BuiltTree, OperationError> {
+) -> Result<BuiltTree, Report> {
   let method = resolve_method(method)?;
   check_alphabet(alphabet)?;
   let mut records = records.into_iter();
@@ -56,7 +54,7 @@ pub fn build_tree_streamed(
   finish_build(run_method(method, input, alphabet, seed, stages, log)?, log)
 }
 
-fn finish_build(built: MethodTree, log: &dyn LogSink) -> Result<BuiltTree, OperationError> {
+fn finish_build(built: MethodTree, log: &dyn LogSink) -> Result<BuiltTree, Report> {
   let MethodTree {
     tree,
     stats,
@@ -75,7 +73,7 @@ fn finish_build(built: MethodTree, log: &dyn LogSink) -> Result<BuiltTree, Opera
     provenance.seed,
     counted(provenance.threads, "thread")
   );
-  let record = json_write_str(&provenance, JsonPretty(false)).map_err(OperationError::SinkFailed)?;
+  let record = json_write_str(&provenance, JsonPretty(false))?;
   progress_info!(log, "Tree build record: {record}");
   Ok(BuiltTree {
     tree,
@@ -100,7 +98,7 @@ pub struct BuiltTree {
   pub samples: Option<Samples>,
 }
 
-fn resolve_method(args: &MethodArgs) -> Result<ResolvedMethod, OperationError> {
+fn resolve_method(args: &MethodArgs) -> Result<ResolvedMethod, Report> {
   let method = args.method();
   if !method.capability().available {
     return Err(data_error(TreeBuildError::Unavailable {
@@ -118,18 +116,17 @@ fn run_method(
   seed: u64,
   stages: &dyn StageSink,
   log: &dyn LogSink,
-) -> Result<MethodTree, OperationError> {
+) -> Result<MethodTree, Report> {
   let ResolvedMethod { preset, params } = method;
   let (library, library_input) = match &params {
     MethodParams::NativeParsimony { parameters } => {
       let samples = input.into_samples(alphabet)?;
-      let native =
-        build_native_parsimony(samples, alphabet, parameters, seed, stages).map_err(OperationError::classify)?;
+      let native = build_native_parsimony(samples, alphabet, parameters, seed, stages)?;
       return Ok(native_tree(native, preset, params, seed));
     },
     MethodParams::NativeNj { parameters } => {
       let samples = input.into_samples(alphabet)?;
-      let native = build_native_nj(samples, alphabet, parameters, seed, stages).map_err(OperationError::classify)?;
+      let native = build_native_nj(samples, alphabet, parameters, seed, stages)?;
       return Ok(native_tree(native, preset, params, seed));
     },
     MethodParams::Cmaple { parameters } => (Library::Cmaple, parameters.library_input()),
@@ -143,7 +140,7 @@ fn run_method(
   let (names, seqs) = match input {
     MethodInput::Alignment { names, seqs } => (names, seqs),
     MethodInput::Records(records) => {
-      buffered = records.process_results(|rows| rows.unzip()).map_err(record_error)?;
+      buffered = records.process_results(|rows| rows.unzip())?;
       check_alignment(&buffered.0, &buffered.1, alphabet)?;
       (buffered.0.as_slice(), buffered.1.as_slice())
     },
@@ -176,21 +173,21 @@ fn run_method(
   })
 }
 
-fn check_alignment(names: &[String], seqs: &[Seq], alphabet: &Alphabet) -> Result<(), OperationError> {
+fn check_alignment(names: &[String], seqs: &[Seq], alphabet: &Alphabet) -> Result<(), Report> {
   if names.len() != seqs.len() {
-    return Err(OperationError::InvalidParams(make_internal_report!(
+    return Err(make_internal_report!(
       "The tree build received {} and {}",
       counted(names.len(), "name"),
       counted(seqs.len(), "sequence")
-    )));
+    ));
   }
   check_alphabet(alphabet)?;
   check_samples(names)?;
-  common_length(izip!(names, seqs).map(|(name, seq)| (name.as_str(), seq))).map_err(OperationError::InvalidInput)?;
+  common_length(izip!(names, seqs).map(|(name, seq)| (name.as_str(), seq)))?;
   Ok(())
 }
 
-fn check_alphabet(alphabet: &Alphabet) -> Result<(), OperationError> {
+fn check_alphabet(alphabet: &Alphabet) -> Result<(), Report> {
   let alphabet = alphabet.name();
   if alphabet != AlphabetName::Nuc {
     return Err(data_error(TreeBuildError::NonNucleotideAlphabet { alphabet }));
@@ -204,13 +201,11 @@ enum MethodInput<'a> {
 }
 
 impl MethodInput<'_> {
-  fn into_samples(self, alphabet: &Alphabet) -> Result<Samples, OperationError> {
+  fn into_samples(self, alphabet: &Alphabet) -> Result<Samples, Report> {
     match self {
-      Self::Alignment { names, seqs } => {
-        Samples::encode(izip!(names.iter().cloned(), seqs).map(Ok), alphabet).map_err(OperationError::classify)
-      },
+      Self::Alignment { names, seqs } => Samples::encode(izip!(names.iter().cloned(), seqs).map(Ok), alphabet),
       Self::Records(records) => {
-        let samples = Samples::encode(records, alphabet).map_err(record_error)?;
+        let samples = Samples::encode(records, alphabet)?;
         check_samples(samples.names())?;
         Ok(samples)
       },
@@ -218,28 +213,15 @@ impl MethodInput<'_> {
   }
 }
 
-fn check_samples(names: &[String]) -> Result<(), OperationError> {
+fn check_samples(names: &[String]) -> Result<(), Report> {
   if names.len() < MIN_SEQUENCES {
     return Err(data_error(TreeBuildError::TooFewSequences { count: names.len() }));
   }
   check_names(names).map_err(data_error)
 }
 
-fn data_error(error: TreeBuildError) -> OperationError {
-  OperationError::InvalidInput(Report::new(error))
-}
-
-fn record_error(report: Report) -> OperationError {
-  match OperationError::classify(report) {
-    OperationError::InferenceFailed(report) if report.downcast_ref::<io::Error>().is_some() => {
-      OperationError::SourceFailed(report)
-    },
-    OperationError::InferenceFailed(report) => OperationError::InvalidInput(report),
-    error @ (OperationError::InvalidParams(..)
-    | OperationError::InvalidInput(..)
-    | OperationError::SourceFailed(..)
-    | OperationError::SinkFailed(..)) => error,
-  }
+fn data_error(error: TreeBuildError) -> Report {
+  Report::new(error)
 }
 
 fn expected_tips(params: &MethodParams) -> ExpectedTips {
@@ -255,8 +237,8 @@ fn expected_tips(params: &MethodParams) -> ExpectedTips {
   }
 }
 
-fn invalid_params(error: InvalidBuildParam) -> OperationError {
-  OperationError::InvalidParams(Report::new(error))
+fn invalid_params(error: InvalidBuildParam) -> Report {
+  Report::new(error)
 }
 
 fn native_tree(native: NativeTree, preset: String, parameters: MethodParams, seed: u64) -> MethodTree {

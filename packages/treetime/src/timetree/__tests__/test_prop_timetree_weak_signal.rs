@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-  use crate::error::OperationError;
+  use crate::error::InputError;
   use crate::progress::NoopProgress;
   use crate::test_utils::timetree_cell_params;
   use crate::timetree::coalescent_timescale::CoalescentMode;
@@ -25,7 +25,7 @@ mod tests {
       let result = pipeline::run(&params, input, None, None, &NoopProgress, &NoopProgress);
 
       prop_assert!(
-        matches!(result, Ok(_) | Err(OperationError::InvalidInput(_))),
+        result.as_ref().err().is_none_or(|report| report.downcast_ref::<InputError>().is_some()),
         "Timetree run of the case with seed {} ended with {:?}",
         spec.seed,
         result.err()

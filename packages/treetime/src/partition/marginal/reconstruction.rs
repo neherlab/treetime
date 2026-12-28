@@ -1,5 +1,4 @@
 use crate::alphabet::alphabet::Alphabet;
-use crate::error::OperationError;
 use crate::gtr::gtr::GTR;
 use crate::gtr::infer_gtr::common::MutationCounts;
 use crate::gtr::refinement::{RateChoice, RateRangeEdge, estimate_gtr_rate, gtr_log_lh};
@@ -140,7 +139,7 @@ impl MarginalReconstruction {
     track: SeqTrack<'_>,
     options: StreamOptions,
     sink: Option<SeqStream<'_>>,
-  ) -> Result<SequenceMutations, OperationError> {
+  ) -> Result<SequenceMutations, Report> {
     self.view().stream_sequences(graph, impute, track, options, sink)
   }
 
@@ -244,7 +243,7 @@ impl<'a> ReconstructionRef<'a> {
     track: SeqTrack<'_>,
     options: StreamOptions,
     sink: Option<SeqStream<'_>>,
-  ) -> Result<SequenceMutations, OperationError> {
+  ) -> Result<SequenceMutations, Report> {
     let node_sequence = |node_key| self.node_sequence(graph, impute, node_key);
     let node_ambiguity = |node_key, threshold| self.node_ambiguity(graph, impute, node_key, threshold);
     let Self::Sparse(reconstruction) = self else {

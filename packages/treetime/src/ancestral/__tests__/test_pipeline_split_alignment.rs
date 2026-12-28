@@ -114,7 +114,6 @@ mod tests {
     use crate::ancestral::plan::{ReconstructionOptions, reconstruct_marginal};
     use crate::ancestral::rates::estimate_rates;
     use crate::branch_lengths::branch_lengths_or_zero;
-    use crate::error::OperationError;
     use crate::gtr::get_gtr::{GtrModel, HKY85Params, JC69Params};
     use crate::gtr::gtr::GTR;
     use crate::partition::alignment_sequences::{PartitionSequences, StreamOptions};
@@ -353,17 +352,15 @@ mod tests {
         &NoopProgress,
       )?;
       let mut sink = AmbiguitySink::new()?;
-      let mutations = partition
-        .stream_sequences(
-          &parse.graph,
-          SeqTrack::Nuc(1),
-          StreamOptions {
-            include_leaves: true,
-            report_unknown: true,
-          },
-          Some(SeqStream::new(&mut sink, &parse.names)),
-        )
-        .map_err(OperationError::into_report)?;
+      let mutations = partition.stream_sequences(
+        &parse.graph,
+        SeqTrack::Nuc(1),
+        StreamOptions {
+          include_leaves: true,
+          report_unknown: true,
+        },
+        Some(SeqStream::new(&mut sink, &parse.names)),
+      )?;
       let log_lh = partition
         .log_lh(&parse.graph)?
         .expect("a marginal run has a likelihood");

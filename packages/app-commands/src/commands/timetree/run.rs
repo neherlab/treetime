@@ -147,8 +147,7 @@ pub fn run_timetree_estimation(
     recon_sink.as_mut().map(|sink| -> &mut dyn SeqSink { sink }),
     stages,
     log,
-  )
-  .map_err(|err| err.into_report())?;
+  )?;
   trace_sink.finish()?;
   if let Some(sink) = recon_sink {
     for path in sink.writers.finish()? {

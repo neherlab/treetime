@@ -1,5 +1,4 @@
 use crate::branch_lengths::branch_lengths_or_zero;
-use crate::error::OperationError;
 use crate::gtr::get_gtr::{GtrModel, GtrModelName, JC69Params};
 use crate::optimize::topology::merge_shared_mutations::merge_shared_mutation_branches;
 use crate::partition::alignment_sequences::assemble_sequence_mutations;
@@ -28,17 +27,17 @@ use treetime_graph::node::GraphNodeKey;
 use treetime_graph::node_names::NodeNames;
 use treetime_utils::make_report;
 
-pub fn run(params: &PruneParams, mut input: PruneInput, log: &dyn LogSink) -> Result<PruneOutput, OperationError> {
+pub fn run(params: &PruneParams, mut input: PruneInput, log: &dyn LogSink) -> Result<PruneOutput, Report> {
   let mut branch_lengths = take(&mut input.branch_lengths);
 
   let needs_sequences = params.prune_empty || params.merge_shared_mutations;
   if needs_sequences && input.alignments.is_empty() {
-    return Err(OperationError::InvalidInput(make_report!(
+    return Err(make_report!(
       "Sequences required for --collapse-empty or --merge-shared-mutations"
-    )));
+    ));
   }
   let SplitAlignments { alignments, partitions } =
-    split_alignments(take(&mut input.alignments), take(&mut input.layouts)).map_err(OperationError::classify)?;
+    split_alignments(take(&mut input.alignments), take(&mut input.layouts))?;
   let fitch_branch_lengths = branch_lengths_or_zero(&branch_lengths);
   let rate = RateRule::for_partition_count(partitions.len());
   let mut partitions = partitions
@@ -61,8 +60,7 @@ pub fn run(params: &PruneParams, mut input: PruneInput, log: &dyn LogSink) -> Re
         Ok(reconstruction.with_layout(layout))
       },
     )
-    .collect::<Result<Vec<_>, Report>>()
-    .map_err(OperationError::classify)?;
+    .collect::<Result<Vec<_>, Report>>()?;
 
   prune_nodes(
     &mut input.graph,
@@ -71,17 +69,14 @@ pub fn run(params: &PruneParams, mut input: PruneInput, log: &dyn LogSink) -> Re
     params.prune_empty,
     &params.node_keys,
     &mut branch_lengths,
-  )
-  .map_err(OperationError::classify)?;
+  )?;
 
   if params.merge_shared_mutations {
-    merge_shared_mutation_branches(&mut input.graph, &mut input.names, &mut partitions, &mut branch_lengths)
-      .map_err(OperationError::classify)?;
-    input.graph.build().map_err(OperationError::classify)?;
+    merge_shared_mutation_branches(&mut input.graph, &mut input.names, &mut partitions, &mut branch_lengths)?;
+    input.graph.build()?;
   }
 
-  let (alignments, partitions) =
-    prune_results(&input.graph, alignments, &partitions).map_err(OperationError::InferenceFailed)?;
+  let (alignments, partitions) = prune_results(&input.graph, alignments, &partitions)?;
 
   Ok(PruneOutput {
     graph: input.graph,

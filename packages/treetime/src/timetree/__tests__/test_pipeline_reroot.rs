@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-  use crate::error::OperationError;
   use crate::reroot::params::{RerootMethod, RerootSpec};
   use eyre::Report;
   use helpers::{
@@ -59,7 +58,7 @@ mod tests {
   fn test_pipeline_reroot_min_dev_rejects_a_missing_branch_length_as_an_input_error() -> Result<(), Report> {
     let result = run_timetree_operation(MISSING_LENGTH_TREE, |_| RerootSpec::Method(RerootMethod::MinDev));
 
-    let Err(OperationError::InvalidInput(report)) = result else {
+    let Err(report) = result else {
       panic!("a missing branch length must be an input error");
     };
     assert_eq!(
@@ -73,7 +72,6 @@ mod tests {
 
   mod helpers {
     use crate::clock::prune_tips::PruneTips;
-    use crate::error::OperationError;
     use crate::gtr::get_gtr::{GtrModel, JC69Params};
     use crate::progress::NoopProgress;
     use crate::reroot::params::RerootSpec;
@@ -121,14 +119,14 @@ mod tests {
       newick: &str,
       spec: impl FnOnce(&NwkParse) -> RerootSpec,
     ) -> Result<TimetreeOutput, Report> {
-      run_timetree_operation(newick, spec).map_err(OperationError::into_report)
+      run_timetree_operation(newick, spec)
     }
 
     pub(super) fn run_timetree_operation(
       newick: &str,
       spec: impl FnOnce(&NwkParse) -> RerootSpec,
-    ) -> Result<TimetreeOutput, OperationError> {
-      let tree = nwk_read(newick.as_bytes()).map_err(OperationError::InvalidInput)?;
+    ) -> Result<TimetreeOutput, Report> {
+      let tree = nwk_read(newick.as_bytes())?;
       let params = TimetreeParams {
         branch_length_mode: BranchLengthMode::Input,
         reroot_spec: Some(spec(&tree)),

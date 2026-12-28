@@ -129,7 +129,7 @@ pub fn run_ancestral_reconstruction(
   let seq_stream = seq_sink
     .writes_sequences()
     .then(|| SeqStream::new(&mut seq_sink, &names));
-  let output = pipeline::run(&params, input, seq_stream, stages, log).map_err(|err| err.into_report())?;
+  let output = pipeline::run(&params, input, seq_stream, stages, log)?;
   let mut graph = output.graph;
   let models = partition_models(
     &output.partitions,

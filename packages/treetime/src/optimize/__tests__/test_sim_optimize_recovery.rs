@@ -127,7 +127,7 @@ mod tests {
           &self.start,
           &GtrModel::JC69(JC69Params::default()),
         )?;
-        Ok(run(&optimize_params(), input, &NoopProgress, &NoopProgress)?)
+        run(&optimize_params(), input, &NoopProgress, &NoopProgress)
       }
 
       fn branch_length_rmse(&self, output: &OptimizeOutput) -> Result<f64, Report> {

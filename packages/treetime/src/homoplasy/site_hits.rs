@@ -1,6 +1,6 @@
-use crate::error::OperationError;
 use crate::make_internal_report;
 use crate::make_report;
+use eyre::Report;
 use statrs::distribution::{Discrete, Poisson};
 use std::collections::BTreeMap;
 use treetime_utils::cast::ToF64Exact;
@@ -9,17 +9,17 @@ use treetime_utils::cast::usize_to_u64;
 pub(crate) fn site_histogram(
   genome_length: usize,
   hits_per_site: &BTreeMap<usize, usize>,
-) -> Result<SiteHistogram, OperationError> {
+) -> Result<SiteHistogram, Report> {
   if genome_length == 0 {
-    return Err(OperationError::InvalidInput(make_report!(
+    return Err(make_report!(
       "The homoplasy statistics need at least one site, but the alignment is empty and no constant sites were given"
-    )));
+    ));
   }
   let unhit = genome_length.checked_sub(hits_per_site.len()).ok_or_else(|| {
-    OperationError::InferenceFailed(make_internal_report!(
+    make_internal_report!(
       "{} sites carry mutations, more than the {genome_length} sites of the genome",
       hits_per_site.len()
-    ))
+    )
   })?;
   let max_hits = hits_per_site.values().copied().max().unwrap_or(0);
   let mut counts = vec![0_usize; max_hits + 1];
@@ -43,7 +43,7 @@ pub(crate) fn site_histogram(
   }
 
   let poisson = Poisson::new(mutations.to_f64_exact() / length)
-    .map_err(|err| OperationError::InferenceFailed(make_internal_report!("Poisson rate is invalid: {err}")))?;
+    .map_err(|err| make_internal_report!("Poisson rate is invalid: {err}"))?;
   let ln_p = |k: usize| poisson.ln_pmf(usize_to_u64(k));
 
   let rows = counts
