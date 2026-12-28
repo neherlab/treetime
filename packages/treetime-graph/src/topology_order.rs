@@ -287,8 +287,8 @@ fn compute_target_scores_mean(
       }
     } else {
       TargetScore {
-        numerator: child_keys.iter().map(|ck| scores[ck].numerator).sum(),
-        denominator: child_keys.iter().map(|ck| scores[ck].denominator).sum(),
+        numerator: checked_sum(child_keys.iter().map(|ck| scores[ck].numerator))?,
+        denominator: checked_sum(child_keys.iter().map(|ck| scores[ck].denominator))?,
       }
     };
     scores.insert(node_key, score);
@@ -315,7 +315,7 @@ fn compute_target_scores_median(
         .sorted_unstable()
         .collect_vec()
     };
-    let score = median_score(&pos);
+    let score = median_score(&pos)?;
     scores.insert(node_key, score);
     positions.insert(node_key, pos);
   }
@@ -323,12 +323,15 @@ fn compute_target_scores_median(
 }
 
 #[expect(clippy::integer_division, reason = "integer division is the intended floor division")]
-fn median_score(sorted_positions: &[usize]) -> TargetScore {
+fn median_score(sorted_positions: &[usize]) -> Result<TargetScore, Report> {
   let n = sorted_positions.len();
   let midpoint = n / 2;
-  if n.is_multiple_of(2) {
+  Ok(if n.is_multiple_of(2) {
     TargetScore {
-      numerator: position_u64(sorted_positions[midpoint - 1]) + position_u64(sorted_positions[midpoint]),
+      numerator: checked_sum([
+        position_u64(sorted_positions[midpoint - 1]),
+        position_u64(sorted_positions[midpoint]),
+      ])?,
       denominator: 2,
     }
   } else {
@@ -336,7 +339,14 @@ fn median_score(sorted_positions: &[usize]) -> TargetScore {
       numerator: position_u64(sorted_positions[midpoint]),
       denominator: 1,
     }
-  }
+  })
+}
+
+fn checked_sum(terms: impl IntoIterator<Item = u64>) -> Result<u64, Report> {
+  terms
+    .into_iter()
+    .try_fold(0_u64, u64::checked_add)
+    .ok_or_else(|| make_report!("When ordering topology: the sum of target positions exceeds the 64-bit range"))
 }
 
 #[expect(
