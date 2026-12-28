@@ -1,5 +1,6 @@
 import { type CommandOutcome, errorMessage, type JobEvent } from "@neherlab/app-contracts";
 
+import { formatBytes } from "../../format";
 import type { OutputBlob, RunFailure, RunHandle } from "../../store/runs";
 import { connectRpc, type WorkerPort, type ModuleErrorResponse, type Rpc } from "../rpc";
 import { deliveredOutputs } from "./delivery";
@@ -13,6 +14,8 @@ import {
 } from "./protocol";
 
 export const RUN_START_TIMEOUT_MS = 60_000;
+
+const FAILED_ALLOCATION = /memory allocation of (?<bytes>\d+) bytes failed/u;
 
 export class RunHost {
   readonly #startWorker: () => WorkerPort;
@@ -93,7 +96,7 @@ export class RunHost {
       if (run.isStarting(attempt)) {
         this.#startFailed(run, attempt, message);
       } else {
-        run.fail(attempt, { code: "internal", message: `the run stopped: ${message}`, causes: [] });
+        run.fail(attempt, stoppedRunFailure(message));
       }
     };
 
@@ -303,4 +306,18 @@ class Attempt {
     this.#rpc?.$close();
     this.#worker?.terminate();
   }
+}
+
+function stoppedRunFailure(message: string): ModuleErrorResponse {
+  const bytes = FAILED_ALLOCATION.exec(message)?.groups?.["bytes"];
+
+  if (bytes === undefined) {
+    return { code: "internal", message: `the run stopped: ${message}`, causes: [] };
+  }
+
+  return {
+    code: "execution",
+    message: `TreeTime ran out of browser memory while allocating ${formatBytes(Number(bytes))}. The TreeTime CLI has no browser memory limit.`,
+    causes: message.split("\n"),
+  };
 }
