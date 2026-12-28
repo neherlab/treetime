@@ -135,7 +135,11 @@ wasm_mt_config := "--config=dev/cargo/wasm-mt.toml" + if path_exists("/.cargo/wa
 # declarations that both modules share. The threaded JavaScript starts its
 # pthread workers from its own file name, so the recipes copy the files of the
 # link folder instead of the `app-wasm.js` that cargo renames. Only the
-# declarations are committed (`just gen wasm-types`).
+# declarations are committed (`just gen wasm-types`). They come from the dev
+# build: emcc enables its assertions only in an unoptimized link, and an
+# optimized link declares the error class of the Emscripten file system without
+# the fields that the assertions add, so a release or prod build leaves the
+# committed declarations as they are.
 # The build modes: dev and release are the cargo profiles of the same name; prod,
 # the shipped build, is the cargo profile dist. Cargo writes the dev profile to
 # the debug folder.
@@ -268,16 +272,19 @@ build-wasm mode="dev": (_compile-wasm mode)
     link="$(dev/wasm-link-dir "${out}")"
     mkdir -p {{ wasm_pkg }}/st
     cp "${link}/app_wasm.js" "${link}/app_wasm.wasm" {{ wasm_pkg }}/st/
-    dev/wasm-declarations "${link}/app-wasm.d.ts" > {{ wasm_pkg }}/app_wasm.d.ts
+    if [[ {{ quote(mode) }} == dev ]]; then
+      dev/wasm-declarations "${link}/app-wasm.d.ts" > {{ wasm_pkg }}/app_wasm.d.ts
+    fi
 
-# Build the threaded WebAssembly back end of the web app into packages/app-wasm/pkg/mt/: just build-wasm-mt [dev|release|prod]; fails when its exports differ from the declarations of the single-threaded build
+# Build the threaded WebAssembly back end of the web app into packages/app-wasm/pkg/mt/: just build-wasm-mt [dev|release|prod]; needs the single-threaded build of the same mode, and fails when its exports differ from the declarations of that build
 [group("build")]
 [script]
 build-wasm-mt mode="dev": (_compile-wasm-mt mode)
-    out={{ quote(wasm_mt_target_dir / "wasm32-unknown-emscripten" / (if mode == "dev" { "debug" } else if mode == "prod" { "dist" } else { mode })) }}
-    link="$(dev/wasm-link-dir "${out}")"
-    if ! dev/wasm-declarations "${link}/app-wasm.d.ts" | cmp -s - {{ wasm_pkg }}/app_wasm.d.ts; then
-      printf 'The threaded module declares other exports than %s. Run `just build-wasm` or `just gen wasm-types` after a change of the exports.\n' {{ quote(wasm_pkg / "app_wasm.d.ts") }} >&2
+    profile={{ if mode == "dev" { "debug" } else if mode == "prod" { "dist" } else { quote(mode) } }}
+    link="$(dev/wasm-link-dir {{ quote(wasm_mt_target_dir / "wasm32-unknown-emscripten") }}/"${profile}")"
+    st_link="$(dev/wasm-link-dir {{ quote(CARGO_TARGET_DIR / "wasm32-unknown-emscripten") }}/"${profile}")"
+    if ! cmp -s <(dev/wasm-declarations "${link}/app-wasm.d.ts") <(dev/wasm-declarations "${st_link}/app-wasm.d.ts"); then
+      printf 'The threaded module declares other exports than the single-threaded module of the %s build. Run `just build-wasm %s` after a change of the exports.\n' {{ quote(mode) }} {{ quote(mode) }} >&2
       exit 1
     fi
     mkdir -p {{ wasm_pkg }}/mt
