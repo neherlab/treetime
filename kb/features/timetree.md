@@ -101,6 +101,7 @@ See [coalescent.md](coalescent.md) for the models, lineage counts, merger rates,
 ## Convergence Tracking
 
 - [x] Node-time movement per round (`max_time_change`, `rms_time_change`) - new in v1
+- [x] Nodes that gain or lose a date per round (`n_date_presence_changes`) - new in v1
 - [x] Sequence change count (n_diff)
 - [x] Number of new merger nodes (n_resolved)
 - [x] Sequence log-likelihood (`log_lh_seq`, marginal branch-length mode only)

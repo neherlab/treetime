@@ -4229,7 +4229,7 @@
             }
           },
           "skyline_converged": {
-            "description": "Whether the fit of the coalescent time scale converged; absent for a fixed time scale. An unfinished fit stopped at\nits iteration limit and has no confidence bands.",
+            "description": "Whether the fit of the coalescent time scale converged; absent for a fixed time scale. An unfinished fit has no\nconfidence bands.",
             "type": "boolean",
             "x-unset": true
           }
@@ -5194,6 +5194,12 @@
             "$ref": "#/components/schemas/JsonFloat",
             "x-unset": true
           },
+          "n_date_presence_changes": {
+            "description": "Number of nodes that gained or lost a date in this iteration.",
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
           "log_lh_seq": {
             "description": "Log likelihood of the sequences.",
             "$ref": "#/components/schemas/JsonFloat",
@@ -5223,6 +5229,7 @@
           "iteration",
           "n_diff",
           "n_resolved",
+          "n_date_presence_changes",
           "clock_rate"
         ]
       },

@@ -138,6 +138,8 @@ pub struct IterationEvent {
   pub max_time_change: Option<JsonFloat>,
   /// Root-mean-square change of the node times, in years.
   pub rms_time_change: Option<JsonFloat>,
+  /// Number of nodes that gained or lost a date in this iteration.
+  pub n_date_presence_changes: usize,
   /// Log likelihood of the sequences.
   pub log_lh_seq: Option<JsonFloat>,
   /// Log marginal likelihood of the node times: branch-time likelihoods relative to each branch's sequence optimum, coalescent prior included.
@@ -159,6 +161,7 @@ impl From<&IterationRecord> for IterationEvent {
       n_resolved: metrics.n_resolved,
       max_time_change: metrics.max_time_change.map(JsonFloat),
       rms_time_change: metrics.rms_time_change.map(JsonFloat),
+      n_date_presence_changes: metrics.n_date_presence_changes,
       log_lh_seq: metrics.log_lh_seq.map(JsonFloat::from),
       log_lh_time: metrics.log_lh_time.map(JsonFloat::from),
       log_lh_coal: metrics.log_lh_coal.map(JsonFloat::from),

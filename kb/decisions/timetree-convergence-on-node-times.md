@@ -1,7 +1,8 @@
 # Timetree convergence is judged on node-time movement
 
 The timetree refinement loop converges when the maximum node-time change is less than
-`NODE_TIME_TOLERANCE_YEARS = 1e-2` during a round and no polytomy was resolved.
+`NODE_TIME_TOLERANCE_YEARS = 1e-2` during a round, no polytomy was resolved, and no node gained or
+lost a date.
 
 **Type**: New v1 criterion. v0's timetree loop stops early when `ndiff == 0 and n_resolved == 0 and Tc != "skyline"` (see [treetime.py](../../packages/legacy/treetime/treetime/treetime.py#L374)).
 
@@ -29,6 +30,12 @@ the quantity is the movement *within* a round rather than a difference between r
 well-defined from round 1 and needs no seeding. Nodes present in only one snapshot are skipped;
 polytomy resolution introduces nodes with no earlier position, and such a round is excluded by
 `n_resolved` anyway.
+
+A node that has a date in one snapshot and none in the other has no time change to measure, but
+its dating moved without bound. `n_date_presence_changes` counts such nodes, the tracelog writes it
+as its own column, and a round with a nonzero count is not converged. The time changes stay the
+changes of the nodes dated in both snapshots, so `max_time_change` and `rms_time_change` stay
+finite.
 
 Both `max_time_change` and `rms_time_change` are recorded and written to the tracelog CSV. Their
 ratio is diagnostic: `max` far above `rms` means one node is oscillating while the rest of the tree

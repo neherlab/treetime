@@ -17,6 +17,7 @@ pub struct ConvergenceMetrics {
   pub n_resolved: usize,
   pub max_time_change: Option<f64>,
   pub rms_time_change: Option<f64>,
+  pub n_date_presence_changes: usize,
   pub log_lh_seq: Option<LogLh>,
   pub log_lh_time: Option<LogLh>,
   pub log_lh_coal: Option<LogLh>,
@@ -27,7 +28,7 @@ impl ConvergenceMetrics {
     let times_settled = self
       .max_time_change
       .map_or(self.n_diff == 0, |change| change < NODE_TIME_TOLERANCE_YEARS);
-    times_settled && self.n_resolved == 0
+    times_settled && self.n_resolved == 0 && self.n_date_presence_changes == 0
   }
 }
 

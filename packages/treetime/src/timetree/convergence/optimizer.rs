@@ -67,6 +67,7 @@ impl<'a> TimetreeOptimizer<'a> {
       n_resolved: resolved_nodes,
       max_time_change: time_change.max,
       rms_time_change: time_change.rms,
+      n_date_presence_changes: time_change.date_presence_changes,
       log_lh_seq,
       log_lh_time,
       log_lh_coal,
@@ -82,10 +83,11 @@ impl<'a> TimetreeOptimizer<'a> {
 
     progress_info!(
       log,
-      "  Iteration {}: max_dt={:.4}, rms_dt={:.4}, n_diff={sequence_changes}, n_resolved={resolved_nodes}, log_lh_seq={:.2}, log_lh_time={:.2}, log_lh_coal={:.2}{}",
+      "  Iteration {}: max_dt={:.4}, rms_dt={:.4}, n_date_presence_changes={}, n_diff={sequence_changes}, n_resolved={resolved_nodes}, log_lh_seq={:.2}, log_lh_time={:.2}, log_lh_coal={:.2}{}",
       self.i,
       metric.max_time_change.unwrap_or(f64::NAN),
       metric.rms_time_change.unwrap_or(f64::NAN),
+      metric.n_date_presence_changes,
       metric.log_lh_seq.map_or(f64::NAN, |log_lh| log_lh.value()),
       metric.log_lh_time.map_or(f64::NAN, |log_lh| log_lh.value()),
       metric.log_lh_coal.map_or(f64::NAN, |log_lh| log_lh.value()),

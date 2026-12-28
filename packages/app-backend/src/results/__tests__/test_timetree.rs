@@ -262,6 +262,7 @@ mod tests {
         n_resolved: 0,
         max_time_change: Some(0.1),
         rms_time_change: Some(0.05),
+        n_date_presence_changes: 0,
         log_lh_seq: Some(LogLh::new(-1000.0)),
         log_lh_time: Some(LogLh::new(log_lh_time)),
         log_lh_coal: None,

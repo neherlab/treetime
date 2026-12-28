@@ -8,7 +8,7 @@
 
 Remaining defects in the timetree convergence tracking: likelihood plays no part in the convergence decision, the reported likelihoods are not comparable across all iterations, and sequence-diff counting undercounts across topology changes.
 
-`fn ConvergenceMetrics::has_converged()` [packages/treetime/src/timetree/convergence/metrics.rs#L26-L31](../../packages/treetime/src/timetree/convergence/metrics.rs#L26-L31) tests node-time movement against `NODE_TIME_TOLERANCE_YEARS` and requires `n_resolved == 0`. It uses `n_diff` only as the fallback when no node is dated on both sides of a round ([kb/decisions/timetree-convergence-on-node-times.md](../decisions/timetree-convergence-on-node-times.md)).
+`fn ConvergenceMetrics::has_converged()` [packages/treetime/src/timetree/convergence/metrics.rs#L26-L31](../../packages/treetime/src/timetree/convergence/metrics.rs#L26-L31) tests node-time movement against `NODE_TIME_TOLERANCE_YEARS` and requires `n_resolved == 0` and `n_date_presence_changes == 0`. It uses `n_diff` only as the fallback when no node is dated on both sides of a round ([kb/decisions/timetree-convergence-on-node-times.md](../decisions/timetree-convergence-on-node-times.md)).
 
 ## Details
 

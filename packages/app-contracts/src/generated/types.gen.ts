@@ -1558,8 +1558,8 @@ export type TimetreeResults = {
    */
   skyline: Array<SkylineSegment>;
   /**
-   * Whether the fit of the coalescent time scale converged; absent for a fixed time scale. An unfinished fit stopped at
-   * its iteration limit and has no confidence bands.
+   * Whether the fit of the coalescent time scale converged; absent for a fixed time scale. An unfinished fit has no
+   * confidence bands.
    */
   skyline_converged?: boolean;
 };
@@ -2198,6 +2198,10 @@ export type IterationEvent = {
    * Root-mean-square change of the node times, in years.
    */
   rms_time_change?: JsonFloat;
+  /**
+   * Number of nodes that gained or lost a date in this iteration.
+   */
+  n_date_presence_changes: number;
   /**
    * Log likelihood of the sequences.
    */

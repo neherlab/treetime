@@ -179,6 +179,7 @@ describe("zod_schemas tagged unions", () => {
         n_resolved: 0,
         max_time_change: 0.1,
         rms_time_change: 0.01,
+        n_date_presence_changes: 0,
         log_lh_time: -12.5,
         log_lh_coal: "inf",
         clock_rate: 0.001,

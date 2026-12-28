@@ -37,6 +37,7 @@ const EVENTS: RunEvent[] = [
       n_resolved: 0,
       max_time_change: 0.5,
       rms_time_change: 0.1,
+      n_date_presence_changes: 0,
       log_lh_seq: -100,
       log_lh_time: "inf",
       log_lh_coal: "nan",

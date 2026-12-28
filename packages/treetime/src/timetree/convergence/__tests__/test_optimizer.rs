@@ -150,6 +150,7 @@ mod tests {
       NodeTimeChange {
         max: Some(years),
         rms: Some(years),
+        date_presence_changes: 0,
       }
     }
 

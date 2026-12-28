@@ -60,7 +60,8 @@ mod tests {
     assert!(lines.len() >= 2, "Tracelog must have header + at least 1 data row");
 
     let header = lines[0];
-    let expected_header = "n_diff,n_resolved,max_time_change,rms_time_change,log_lh_seq,log_lh_time,log_lh_coal";
+    let expected_header =
+      "n_diff,n_resolved,max_time_change,rms_time_change,n_date_presence_changes,log_lh_seq,log_lh_time,log_lh_coal";
     assert_eq!(expected_header, header);
 
     let fields: Vec<&str> = lines[1].split(',').collect();

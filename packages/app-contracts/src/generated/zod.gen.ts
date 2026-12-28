@@ -1130,6 +1130,7 @@ export const zIterationEvent = z.object({
   n_resolved: z.int().gte(0),
   max_time_change: zJsonFloat.optional(),
   rms_time_change: zJsonFloat.optional(),
+  n_date_presence_changes: z.int().gte(0),
   log_lh_seq: zJsonFloat.optional(),
   log_lh_time: zJsonFloat.optional(),
   log_lh_coal: zJsonFloat.optional(),
