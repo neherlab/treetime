@@ -6,7 +6,9 @@ use crate::partition::marginal::shared::normalize::forward_log_lh_add_normalizat
 use crate::partition::marginal::shared::update::MarginalForward;
 use crate::partition::marginal::sparse::backward::own_state;
 use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
-use crate::partition::marginal::sparse::message::{combine_messages, group_specs, normalize_1d_inplace, propagate_raw};
+use crate::partition::marginal::sparse::message::{
+  LogSpace, combine_messages, group_specs, normalize_1d_inplace, propagate_raw,
+};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::{NodeSeq, PathStates};
 use crate::partition::marginal::sparse::reconstruct::shared_map_changes;
@@ -131,7 +133,7 @@ impl SparseForwardPass<'_> {
       (None, Siblings::default(), Inherited::default())
     } else {
       let inherited = self.inherited_rows(key, &node, from_parent.as_ref().map(|(_, message)| message))?;
-      let siblings = self.siblings(key, &node, &children)?;
+      let siblings = self.siblings(key, &node, &children, from_parent.as_ref())?;
       (from_parent, siblings, inherited)
     };
     let output = Arc::new((node, edge.into_iter().collect()));
@@ -153,13 +155,14 @@ impl SparseForwardPass<'_> {
     )
   }
 
-  /// The messages of the children propagated to the node, and at large polytomies the products of all children before
-  /// and after each child, so that every message towards a child multiplies a bounded number of factors.
+  /// The messages of the children propagated to the node, and at polytomies the product of all messages arriving at
+  /// the node in log space, out of which every message towards a child divides the message of that child.
   fn siblings(
     &self,
     key: GraphNodeKey,
     node: &SparseNodeState,
     children: &[(GraphNodeKey, GraphEdgeKey)],
+    from_parent: Option<&(GraphEdgeKey, SparseSeqDistribution)>,
   ) -> Result<Siblings, Report> {
     if children.len() < 2 {
       return Ok(Siblings::default());
@@ -168,61 +171,25 @@ impl SparseForwardPass<'_> {
       .iter()
       .map(|&(child, edge)| (child, edge, self.propagated_child(edge)))
       .collect_vec();
-    let n = propagated.len();
-    if n < PARTIAL_PRODUCTS_FROM {
-      return Ok(Siblings {
-        propagated,
-        before: vec![],
-        after: vec![],
-      });
+    let mut index = EdgeMap::new();
+    for (position, &(_, edge, _)) in propagated.iter().enumerate() {
+      index.insert(edge, position);
     }
-    let vertex = self.vertex(key, node);
-    let child_factor = |index: usize| {
-      let (child, edge, message) = &propagated[index];
-      VertexFactor {
-        message,
-        side: FactorSide::Child {
-          child: *child,
-          edge: *edge,
-          no_data: &self.backward[edge].child_no_data,
-        },
+    let full = if propagated.len() < DIVISION_FROM {
+      None
+    } else {
+      let mut factors = Vec::with_capacity(propagated.len() + 1);
+      if let Some((edge, message)) = from_parent {
+        factors.push(VertexFactor::new(message, FactorSide::Parent { edge: *edge }));
       }
+      factors.extend(propagated.iter().map(|entry| child_factor(entry, self.backward)));
+      // In log space, no state underflows, so that dividing out any one child is exact.
+      Some(vertex_product(&self.vertex(key, node), &factors, None, None, true)?)
     };
-    let product = |factors: &[VertexFactor<'_>]| vertex_product(&vertex, factors, None, None);
-    // `before[i]` is the product of the children `0..i + 2`, `after[i]` that of the children `i + 1..n` for `i < n - 2`.
-    let mut before: Vec<SparseSeqDistribution> = Vec::with_capacity(n - 2);
-    for index in 1..n - 1 {
-      let next = match before.last() {
-        None => product(&[child_factor(0), child_factor(1)])?,
-        Some(last) => product(&[
-          VertexFactor {
-            message: last,
-            side: FactorSide::Vertex,
-          },
-          child_factor(index),
-        ])?,
-      };
-      before.push(next);
-    }
-    let mut after: Vec<SparseSeqDistribution> = Vec::with_capacity(n - 2);
-    for index in (0..n - 2).rev() {
-      let next = match after.last() {
-        None => product(&[child_factor(n - 2), child_factor(n - 1)])?,
-        Some(last) => product(&[
-          child_factor(index + 1),
-          VertexFactor {
-            message: last,
-            side: FactorSide::Vertex,
-          },
-        ])?,
-      };
-      after.push(next);
-    }
-    after.reverse();
     Ok(Siblings {
       propagated,
-      before,
-      after,
+      index,
+      full,
     })
   }
 
@@ -290,19 +257,14 @@ impl SparseForwardPass<'_> {
     let parent = &message.output.0;
     let obs = &self.partition.obs_nodes[&parent_key];
     let left_out = &self.backward[&edge_key];
-    let mut factors = Vec::with_capacity(4);
-    if let Some((edge, from_parent)) = &message.from_parent {
-      factors.push(VertexFactor {
-        message: from_parent,
-        side: FactorSide::Parent { edge: *edge },
-      });
-    }
-    factors.extend(message.siblings.factors(edge_key, self.backward)?);
+    let factors = message
+      .siblings
+      .factors(edge_key, message.from_parent.as_ref(), self.backward)?;
     let layout = OutputLayout {
       tables: &left_out.msg_to_parent.shared.ranged,
       no_data: &left_out.child_no_data,
     };
-    let mut msg = vertex_product(&self.vertex(parent_key, parent), &factors, Some(layout), None)?;
+    let mut msg = vertex_product(&self.vertex(parent_key, parent), &factors, Some(layout), None, false)?;
     // Where the parent has no state, a row stands for the state of the child.
     msg.variable.relabel(|pos, state| {
       if range_contains(&obs.ranges.non_char, pos) {
@@ -447,6 +409,7 @@ impl SparseForwardPass<'_> {
       &own,
       specs,
       partition.fold,
+      LogSpace::default(),
     )?;
     node.profile.log_lh += unobserved_log_lh(&msg_to_child, &backward.child_no_data, gtr.pi());
 
@@ -503,69 +466,72 @@ struct ForwardMessage {
   inherited: Inherited,
 }
 
-/// The number of children from which the messages towards the children use the products of the children before and
-/// after each child instead of the messages of all other children.
-const PARTIAL_PRODUCTS_FROM: usize = 4;
+/// The number of children from which the messages towards the children divide one child out of the product of all
+/// messages at the node instead of multiplying the messages of all other children.
+const DIVISION_FROM: usize = 4;
 
-/// The messages of the children of a node propagated to it, empty unless it has more than one child. At large
-/// polytomies, also the products of the children before and after each child.
+/// The messages of the children of a node propagated to it, empty unless it has more than one child. At polytomies,
+/// also the product of all messages arriving at the node, in log space.
 #[derive(Default)]
 struct Siblings {
   propagated: Vec<(GraphNodeKey, GraphEdgeKey, SparseSeqDistribution)>,
-  before: Vec<SparseSeqDistribution>,
-  after: Vec<SparseSeqDistribution>,
+  /// The position of every edge to a child in `propagated`.
+  index: EdgeMap<usize>,
+  full: Option<SparseSeqDistribution>,
+}
+
+fn child_factor<'s>(
+  (child, edge, message): &'s (GraphNodeKey, GraphEdgeKey, SparseSeqDistribution),
+  backward: &'s EdgeMap<SparseEdgeBackward>,
+) -> VertexFactor<'s> {
+  VertexFactor::new(
+    message,
+    FactorSide::Child {
+      child: *child,
+      edge: *edge,
+      no_data: &backward[edge].child_no_data,
+    },
+  )
 }
 
 impl Siblings {
-  /// The factors of the message towards the child on the edge: the messages of all other children.
+  /// The factors of the message towards the child on the edge: the message from the parent and the messages of all
+  /// other children, or the product of all messages at the node with the message of the child divided out.
   fn factors<'s>(
     &'s self,
     edge_key: GraphEdgeKey,
+    from_parent: Option<&'s (GraphEdgeKey, SparseSeqDistribution)>,
     backward: &'s EdgeMap<SparseEdgeBackward>,
   ) -> Result<Vec<VertexFactor<'s>>, Report> {
-    let child_factor = |(child, edge, message): &'s (GraphNodeKey, GraphEdgeKey, SparseSeqDistribution)| VertexFactor {
-      message,
-      side: FactorSide::Child {
-        child: *child,
-        edge: *edge,
-        no_data: &backward[edge].child_no_data,
-      },
-    };
-    let vertex_factor = |message| VertexFactor {
-      message,
-      side: FactorSide::Vertex,
-    };
-    let n = self.propagated.len();
-    if n == 0 {
-      return Ok(vec![]);
+    let parent = from_parent.map(|(edge, message)| VertexFactor::new(message, FactorSide::Parent { edge: *edge }));
+    if self.propagated.is_empty() {
+      return Ok(parent.into_iter().collect());
     }
-    let index = self
-      .propagated
-      .iter()
-      .position(|&(_, edge, _)| edge == edge_key)
+    let index = *self
+      .index
+      .get(edge_key)
       .ok_or_else(|| make_internal_report!("Edge {edge_key} is not an edge to a child"))?;
-    if self.before.is_empty() {
-      return Ok(
-        self
-          .propagated
-          .iter()
-          .filter(|&&(_, edge, _)| edge != edge_key)
-          .map(child_factor)
+    match &self.full {
+      None => Ok(
+        parent
+          .into_iter()
+          .chain(
+            self
+              .propagated
+              .iter()
+              .filter(|&&(_, edge, _)| edge != edge_key)
+              .map(|entry| child_factor(entry, backward)),
+          )
           .collect(),
-      );
+      ),
+      Some(full) => Ok(vec![
+        VertexFactor::new(full, FactorSide::Vertex),
+        VertexFactor {
+          divide: true,
+          ..child_factor(&self.propagated[index], backward)
+        },
+      ]),
     }
-    let mut factors = Vec::with_capacity(2);
-    match index {
-      0 => {},
-      1 => factors.push(child_factor(&self.propagated[0])),
-      _ => factors.push(vertex_factor(&self.before[index - 2])),
-    }
-    if index + 2 == n {
-      factors.push(child_factor(&self.propagated[n - 1]));
-    } else if index + 1 < n {
-      factors.push(vertex_factor(&self.after[index]));
-    }
-    Ok(factors)
   }
 }
 

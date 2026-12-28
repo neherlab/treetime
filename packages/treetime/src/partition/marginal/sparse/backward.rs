@@ -4,7 +4,7 @@ use crate::gtr::gtr::GTR;
 use crate::hacks::fix_branch_length::fix_branch_length;
 use crate::partition::marginal::shared::update::MarginalBackward;
 use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
-use crate::partition::marginal::sparse::message::{combine_messages, propagate_raw};
+use crate::partition::marginal::sparse::message::{LogSpace, combine_messages, propagate_raw};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::PathStates;
 use crate::partition::marginal::sparse::vertex::{FactorSide, Vertex, VertexFactor, vertex_product};
@@ -98,13 +98,15 @@ impl SparseBackwardPass<'_> {
       let child_no_data = child_edges.iter().map(|edge| edge.child_no_data.to_vec()).collect_vec();
       let no_data: Arc<[(usize, usize)]> = range_intersection_iter(child_no_data.iter()).collect();
       let factors = izip!(&children, &child_edges)
-        .map(|(&(child, edge, message), child_edge)| VertexFactor {
-          message: &message.from_child,
-          side: FactorSide::Child {
-            child,
-            edge,
-            no_data: &child_edge.child_no_data,
-          },
+        .map(|(&(child, edge, message), child_edge)| {
+          VertexFactor::new(
+            &message.from_child,
+            FactorSide::Child {
+              child,
+              edge,
+              no_data: &child_edge.child_no_data,
+            },
+          )
         })
         .collect_vec();
       let vertex = Vertex {
@@ -115,7 +117,7 @@ impl SparseBackwardPass<'_> {
         no_data: &no_data,
       };
       let is_root = inheritance.parent(self.schedule, key).is_none();
-      let msg = vertex_product(&vertex, &factors, None, is_root.then_some(gtr.pi()))?;
+      let msg = vertex_product(&vertex, &factors, None, is_root.then_some(gtr.pi()), false)?;
       (msg, no_data)
     };
 
@@ -181,6 +183,7 @@ impl SparseBackwardPass<'_> {
       &self.states.node(key),
       iter::empty(),
       self.partition.fold,
+      LogSpace::default(),
     )
   }
 }

@@ -39,6 +39,15 @@ impl FoldTolerance {
     izip!(candidate, shared)
       .all(|(&a, &b)| (a == 0.0 && b == 0.0) || ((a - b).abs() <= self.absolute && (a / b).ln().abs() <= self.relative))
   }
+
+  /// The same criterion for rows of log-probabilities. The relative tolerance applies to every state, however small
+  /// its probability.
+  pub(crate) fn is_close_log(self, candidate: &[f64], shared: &[f64]) -> bool {
+    izip!(candidate, shared).all(|(&a, &b)| {
+      (a == f64::NEG_INFINITY && b == f64::NEG_INFINITY)
+        || ((a.exp() - b.exp()).abs() <= self.absolute && (a - b).abs() <= self.relative)
+    })
+  }
 }
 
 impl Default for FoldTolerance {
