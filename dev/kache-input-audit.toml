@@ -5,10 +5,10 @@
 # succeeds.
 
 cargo_lock_sha256 = "818753df4bb4aade729810ed2f2afc1fd3d91f02d09fcdcf8ec0052805740e88"
-inputs_sha256 = "f2d5d7436a2792fd8dc424b225f25f078243292f1f3d0ed2743617c16e508676"
+inputs_sha256 = "2f12de76c53ae6b2268651e02a52b77e5de480636eb4bd4a6d86e472b1348812"
 audited_units = 207
 workspace_inputs = [
-  "packages/app-commands/build.rs",
+  "packages/app-cli/build.rs",
   "packages/treetime-openblas/build.rs",
   "packages/treetime-phylo-sys/build.rs",
   "packages/util-usher-mat/build.rs",

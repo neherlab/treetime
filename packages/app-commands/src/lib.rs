@@ -10,7 +10,6 @@ pub mod input_kind;
 pub mod json_value;
 #[cfg(not(target_family = "wasm"))]
 pub mod rtt_chart;
-pub mod version;
 pub mod yaml;
 
 #[cfg(test)]

@@ -21,7 +21,6 @@ use app_commands::commands::optimize::args::{OPTIMIZE_ABOUT, TreetimeOptimizeArg
 use app_commands::commands::prune::args::{PRUNE_ABOUT, TreetimePruneArgsRaw};
 use app_commands::commands::shared::jobs::JobsArgs;
 use app_commands::commands::timetree::args::{TIMETREE_ABOUT, TreetimeTimetreeArgsRaw};
-use app_commands::version::LONG_VERSION;
 use clap::{ArgMatches, ColorChoice, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum, ValueHint};
 use clap_complete::{Shell, generate};
 use clap_complete_fig::Fig;
@@ -110,7 +109,7 @@ pub(crate) enum CliParseError {
 
 #[derive(Parser, Debug, Serialize)]
 #[clap(name = "treetime")]
-#[clap(author, version = LONG_VERSION)]
+#[clap(author, version = env!("TREETIME_LONG_VERSION"))]
 #[clap(verbatim_doc_comment)]
 #[clap(styles = styles())]
 #[clap(after_help = "Exit status: 0 on success, 1 on failure, 2 on a usage error (invalid flags or config file)")]
