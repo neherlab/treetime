@@ -277,12 +277,14 @@ fn resolve_selection_path(step: &str, producer: &ResolvedStep, selection: &str) 
       producer.name,
       valid_values(&produced_tags)
     ),
-    Some([path]) if PathPlaceholder::Cds.is_in_file_name(path) => make_error!(
-      "step `{step}` references `{selection}` from step `{}`, which resolves to a per-CDS template (`{}`); \
-       reference a specific CDS output path instead",
-      producer.name,
-      path.display()
-    ),
+    Some([path]) if parsed == OutputSelection::Translations && PathPlaceholder::Cds.is_in_file_name(path) => {
+      make_error!(
+        "step `{step}` references `{selection}` from step `{}`, which resolves to a per-CDS template (`{}`); \
+         reference a specific CDS output path instead",
+        producer.name,
+        path.display()
+      )
+    },
     Some([path]) => Ok(path.to_string_lossy().into_owned()),
     Some(paths) => make_error!(
       "step `{step}` references `{selection}` from step `{}`, which resolves to one file per alignment file ({}); \

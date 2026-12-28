@@ -8,7 +8,7 @@ use app_commands::commands::shared::run_paths::RunPath;
 use app_commands::config::cli_rules::cli_rule_diagnostics;
 use app_commands::config::properties::PathRole;
 use app_commands::config::source::{ConfigSource, render_and_bail};
-use app_output::output_plan::PathPlaceholder;
+use app_output::output_plan::{OutputSelection, PathPlaceholder};
 use eyre::{Report, WrapErr};
 use itertools::Itertools;
 use std::collections::{BTreeMap, BTreeSet};
@@ -124,9 +124,9 @@ impl<'a> PlannedStep<'a> {
     let outputs = step
       .outputs
       .by_selection
-      .values()
-      .flatten()
-      .map(|path| output_paths(path, &cdses))
+      .iter()
+      .flat_map(|(&selection, paths)| paths.iter().map(move |path| (selection, path)))
+      .map(|(selection, path)| output_paths(selection, path, &cdses))
       .flatten_ok()
       .try_collect()
       .wrap_err_with(|| format!("in pipeline step `{}`", step.name))?;
@@ -158,8 +158,8 @@ fn input_paths(input: RunPath, cdses: &[String]) -> Vec<String> {
   }
 }
 
-fn output_paths(path: &Path, cdses: &[String]) -> Result<Vec<String>, Report> {
-  if !PathPlaceholder::Cds.is_in_file_name(path) {
+fn output_paths(selection: OutputSelection, path: &Path, cdses: &[String]) -> Result<Vec<String>, Report> {
+  if selection != OutputSelection::Translations || !PathPlaceholder::Cds.is_in_file_name(path) {
     return Ok(vec![path.to_string_lossy().into_owned()]);
   }
   Ok(
@@ -184,20 +184,24 @@ mod tests {
   use treetime_utils::error::report_to_string;
   use treetime_utils::{assert_error, o};
 
-  #[test]
-  fn test_safety_output_collision_rejected() {
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::plain_name(     "shared.nwk")]
+  #[case::cds_placeholder("shared.%GENE.nwk")]
+  #[trace]
+  fn test_safety_output_collision_rejected(#[case] path: &str) {
     let result = validate(
       json!({
         "steps": [
-          { "name": "a", "ancestral": { "alignment": ["a.fasta"], "tree": "in.nwk", "output_tree_nwk": "shared.nwk" } },
-          { "name": "b", "ancestral": { "alignment": ["a.fasta"], "tree": "in.nwk", "output_tree_nwk": "shared.nwk" } }
+          { "name": "a", "ancestral": { "alignment": ["a.fasta"], "tree": "in.nwk", "output_tree_nwk": path } },
+          { "name": "b", "ancestral": { "alignment": ["a.fasta"], "tree": "in.nwk", "output_tree_nwk": path } }
         ]
       }),
       None,
     );
     assert_error!(
       result,
-      "steps `a` and `b` both write `/pipeline/shared.nwk`; each output path must be written by only one step"
+      format!("steps `a` and `b` both write `/pipeline/{path}`; each output path must be written by only one step")
     );
   }
 
