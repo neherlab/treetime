@@ -9,7 +9,7 @@ export const DRAFT_STORAGE_KEY = "treetime-draft";
 
 export class PreferencesStorage {
   readonly #report: (message: string) => void;
-  readonly #problems: string[] = [];
+  readonly #problems: StorageProblem[] = [];
   readonly #shared: Store<Preferences>;
   readonly #tab: Store<Draft>;
 
@@ -23,7 +23,7 @@ export class PreferencesStorage {
     this.#tab = this.#open(tab, DRAFT_STORAGE_KEY, draftSchema, "unfinished form");
   }
 
-  problems(): readonly string[] {
+  problems(): readonly StorageProblem[] {
     return this.#problems;
   }
 
@@ -92,11 +92,9 @@ export class PreferencesStorage {
   }
 
   #unavailable(store: Store<unknown>, reason: string): void {
-    const message = `this browser does not let the page keep the ${store.label}, so this tab keeps it only until it closes: ${reason}`;
-
     store.storage = undefined;
-    this.#problems.push(message);
-    this.#report(message);
+    this.#problems.push({ label: store.label, reason });
+    this.#report(`this browser does not keep the ${store.label}: ${reason}`);
   }
 }
 
@@ -107,6 +105,11 @@ export function changedPreferences(current: Preferences, written: Preferences): 
 }
 
 export type BrowserStorage = Pick<Storage, "getItem" | "setItem">;
+
+export interface StorageProblem {
+  label: string;
+  reason: string;
+}
 
 export function reportToConsole(message: string): void {
   console.error(`[TreeTime] ${message}`);

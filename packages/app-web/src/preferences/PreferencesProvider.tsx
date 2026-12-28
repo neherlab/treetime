@@ -28,11 +28,11 @@ export function restorePreferences(storage: PreferencesStorage): void {
 
 export function PreferencesProvider({ storage, children }: { storage: PreferencesStorage; children: React.ReactNode }) {
   useEffect(() => {
-    storage.problems().forEach((problem, index) => {
+    storage.problems().forEach(({ label, reason }, index) => {
       toast.add({
         id: `preferences-storage-${String(index)}`,
-        title: "The preferences cannot be kept in this browser",
-        description: problem,
+        title: `This browser does not keep the ${label}`,
+        description: `Changes last until this tab closes. ${reason}`,
       });
     });
   }, [storage]);
