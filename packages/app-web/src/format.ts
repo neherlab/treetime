@@ -1,8 +1,6 @@
-import type { RunHeadline, zYearDate } from "@neherlab/app-contracts";
+import type { CommandResults, YearDate, zYearDate } from "@neherlab/app-contracts";
 import { DateTime } from "luxon";
 import type { z } from "zod";
-
-import { fromJsonFloat } from "./results/numbers";
 
 const SIGNIFICANT_DIGITS = 3;
 
@@ -56,26 +54,21 @@ export function dayLabel(timestamp: string, now: DateTime): string {
   return day.toFormat("d LLL yyyy");
 }
 
-export function headlineText(headline: RunHeadline): string {
-  const rootDate = headline.root_date;
+export function headlineText(results: CommandResults): string {
+  const rootDate = results.command === "timetree" ? results.data.estimates?.root_date : undefined;
+  const rate = results.command === "clock" ? results.data.estimates.clock_rate : undefined;
 
-  if (rootDate !== undefined) {
-    return rootDate.date !== undefined && rootDate.year >= LUXON_YEARS.first && rootDate.year < LUXON_YEARS.end
-      ? DateTime.fromISO(rootDate.date, { zone: "utc" }).toFormat("LLL yyyy")
-      : yearDateText(rootDate);
-  }
+  return rootDate === undefined ? rateText(rate) : rootDateText(rootDate);
+}
 
-  const rate = headline.clock_rate;
+function rootDateText(rootDate: YearDate): string {
+  return rootDate.date !== undefined && rootDate.year >= LUXON_YEARS.first && rootDate.year < LUXON_YEARS.end
+    ? DateTime.fromISO(rootDate.date, { zone: "utc" }).toFormat("LLL yyyy")
+    : yearDateText(rootDate);
+}
 
-  if (rate !== undefined) {
-    const value = fromJsonFloat(rate);
-
-    return Number.isFinite(value) ? `rate ${formatRate(value)}` : `rate ${rate}`;
-  }
-
-  const recurrent = headline.recurrent_substitutions;
-
-  return recurrent === undefined ? "" : `${recurrent} recurrent`;
+function rateText(rate: number | undefined): string {
+  return rate === undefined ? "" : `rate ${formatRate(rate)}`;
 }
 
 export function yearDateText(date: z.output<typeof zYearDate>): string {

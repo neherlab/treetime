@@ -65,6 +65,15 @@ export function withEvent(run: Run, event: JobEvent, now: DateTime): Run {
   return { ...run, events: [...run.events, { ...event, seq: run.events.length, time: now.toISO() ?? "" }] };
 }
 
+export function runDurationSeconds({
+  createdAt,
+  finishedAt,
+}: Pick<Run, "createdAt" | "finishedAt">): number | undefined {
+  return finishedAt === undefined
+    ? undefined
+    : DateTime.fromISO(finishedAt).diff(DateTime.fromISO(createdAt), "seconds").seconds;
+}
+
 export function listedRuns(runs: Readonly<Record<string, Run>>): Run[] {
   return Object.values(runs).toSorted((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
@@ -153,6 +162,7 @@ export interface InputFile {
 export interface OutputBlob {
   path: string;
   kind: OutputSelection;
+  description: string;
   alignment?: OutputAlignment | undefined;
   blob: Blob;
 }

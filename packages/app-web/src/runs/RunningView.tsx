@@ -1,19 +1,14 @@
-import { errorMessage } from "@neherlab/app-contracts";
-import type { RunRecord } from "@neherlab/app-contracts";
-import { runsCancel } from "@neherlab/app-contracts/client";
 import { Button } from "@neherlab/design/ui/button";
 import { Progress, ProgressLabel, ProgressValue } from "@neherlab/design/ui/progress";
-import { Spinner } from "@neherlab/design/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@neherlab/design/ui/table";
-import { useToastManager } from "@neherlab/design/ui/toast";
 import { useCallback, useState } from "react";
 
-import { useApiMutation } from "../api/hooks";
 import { OptionToggle } from "../components/OptionToggle";
 import { Panel } from "../components/Panel";
 import { formatRate } from "../format";
 import { nonFiniteLabel } from "../results/numbers";
 import type { IterationPoint, LogFilter, RunProgress } from "../results/progress";
+import { type Run, useRunStore } from "../store/runs";
 import { RateTrace } from "./RateTrace";
 import { StageLog } from "./StageLog";
 
@@ -22,7 +17,7 @@ const LIVE_FILTERS: ReadonlyArray<{ value: LogFilter; label: string }> = [
   { value: "warnings", label: "Warnings" },
 ];
 
-export function RunningView({ record, progress }: { record: RunRecord; progress: RunProgress }) {
+export function RunningView({ run, progress }: { run: Run; progress: RunProgress }) {
   const [filter, setFilter] = useState<LogFilter>("all");
   const percent = Math.round(Math.min(1, Math.max(0, progress.fraction)) * 100);
 
@@ -45,7 +40,7 @@ export function RunningView({ record, progress }: { record: RunRecord; progress:
           </div>
         </Panel>
         {progress.iterations.length > 0 && <IterationPanel iterations={progress.iterations} />}
-        {record.status === "running" && <CancelButton id={record.id} />}
+        {run.status === "running" && <CancelButton id={run.id} />}
       </div>
     </div>
   );
@@ -96,30 +91,13 @@ function NumberCell({ value, format }: { value: number | undefined; format: (val
 }
 
 function CancelButton({ id }: { id: string }) {
-  const { mutateAsync: cancelRun } = useApiMutation((context, run: string) =>
-    runsCancel({ ...context, path: { id: run } }),
-  );
-
-  const toasts = useToastManager();
-  const [busy, setBusy] = useState(false);
-
-  const cancel = useCallback(async () => {
-    setBusy(true);
-
-    try {
-      await cancelRun(id);
-    } catch (error: unknown) {
-      toasts.add({ title: "The run cannot be cancelled", description: errorMessage(error) });
-    } finally {
-      setBusy(false);
-    }
-  }, [cancelRun, id, toasts]);
-
-  const onCancel = useCallback(() => void cancel(), [cancel]);
+  const stop = useRunStore((state) => state.stop);
+  const onCancel = useCallback(() => {
+    stop(id);
+  }, [id, stop]);
 
   return (
-    <Button type="button" variant="destructive" onClick={onCancel} disabled={busy}>
-      {busy && <Spinner />}
+    <Button type="button" variant="destructive" onClick={onCancel}>
       Cancel run
     </Button>
   );

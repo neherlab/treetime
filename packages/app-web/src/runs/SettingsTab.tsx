@@ -1,5 +1,4 @@
-import type { RunRecord, SparseConfig, UiCodeFormat } from "@neherlab/app-contracts";
-import { configCheck } from "@neherlab/app-contracts/client";
+import type { SparseConfig } from "@neherlab/app-contracts";
 import { useLocale } from "@neherlab/app-ui/i18n";
 import { commandSettings } from "@neherlab/app-ui/settings/catalog";
 import { documentedDefault, effectiveValue } from "@neherlab/app-ui/settings/config";
@@ -10,31 +9,32 @@ import { CopyButton } from "@neherlab/design/ui/copy-button";
 import { Label } from "@neherlab/design/ui/label";
 import { Switch } from "@neherlab/design/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@neherlab/design/ui/table";
-import { keepPreviousData } from "@tanstack/react-query";
 import { cn } from "cn";
 import { Fragment, useMemo, useState } from "react";
 import RotateCcw from "~icons/lucide/rotate-ccw";
 
 import { CodeLineView, keyedLines } from "../analysis/CodePanel";
-import { useApi } from "../api/hooks";
 import { OptionToggle } from "../components/OptionToggle";
 import { Panel } from "../components/Panel";
+import type { CodeFormat } from "../preferences/schema";
+import { useVersionInfo } from "../queries/hooks";
+import type { Run } from "../store/runs";
 import { useRerun } from "./useRerun";
 
-const CODE_FORMATS: ReadonlyArray<{ value: UiCodeFormat; label: string }> = [
+const CODE_FORMATS: ReadonlyArray<{ value: CodeFormat; label: string }> = [
   { value: "cli", label: "CLI" },
   { value: "yaml", label: "YAML" },
 ];
 
-export function SettingsTab({ record }: { record: RunRecord }) {
+export function SettingsTab({ run }: { run: Run }) {
   const locale = useLocale();
-  const settings = commandSettings(record.command);
+  const settings = commandSettings(run.command);
   const specs = settings.settings;
-  const config: SparseConfig = record.config;
+  const config: SparseConfig = run.config;
   const [changedOnly, setChangedOnly] = useState(true);
-  const [format, setFormat] = useState<UiCodeFormat>("cli");
-  const rerun = useRerun(record);
-  const changedKeys = useMemo(() => new Set(record.changed_settings), [record.changed_settings]);
+  const [format, setFormat] = useState<CodeFormat>("cli");
+  const rerun = useRerun(run);
+  const changedKeys = useMemo(() => new Set(run.changedSettings), [run.changedSettings]);
 
   const groups = useMemo(
     () =>
@@ -50,18 +50,10 @@ export function SettingsTab({ record }: { record: RunRecord }) {
 
   const changedCount = changedKeys.size;
 
-  const { data: check } = useApi(
-    (context) =>
-      configCheck({
-        ...context,
-        body: { command: record.command, text: JSON.stringify(config) },
-      }),
-    { placeholderData: keepPreviousData, staleTime: Infinity },
-  );
-
-  const code = check?.status === "valid" ? check.code : null;
-  const lines = code === null ? [] : format === "cli" ? code.command_line : code.yaml;
-  const text = code === null ? "" : format === "cli" ? code.command_line_text : code.yaml_text;
+  const { data: version } = useVersionInfo();
+  const code = run.code;
+  const lines = format === "cli" ? code.command_line : code.yaml;
+  const text = format === "cli" ? code.command_line_text : code.yaml_text;
 
   return (
     <div className="grid gap-4 @5xl:grid-cols-[minmax(0,1fr)_32rem]">
@@ -137,8 +129,7 @@ export function SettingsTab({ record }: { record: RunRecord }) {
               ))}
             </pre>
             <p className="text-muted-foreground text-xs">
-              TreeTime {record.treetime_version}. The command includes the outputs the app adds to every run and writes
-              them to <code className="font-mono">out</code>.
+              TreeTime {version?.version}. The command includes the outputs that the result views read.
             </p>
           </div>
         </Panel>

@@ -1,18 +1,11 @@
-import type { RunRecord, TreeSummary } from "@neherlab/app-contracts";
+import type { TreeSummary } from "@neherlab/app-contracts";
 import { useMemo } from "react";
 
 import { runTimeEntry, SummaryStrip, type SummaryEntry } from "../components/Panel";
+import type { Run } from "../store/runs";
 import { MissingTree, TreeView, type TreeData } from "./TreeView";
 
-export function TreeOnlyResults({
-  record,
-  data,
-  tree,
-}: {
-  record: RunRecord;
-  data: TreeSummary;
-  tree: TreeData | undefined;
-}) {
+export function TreeOnlyResults({ run, data, tree }: { run: Run; data: TreeSummary; tree: TreeData | undefined }) {
   const summary = useMemo<SummaryEntry[]>(() => {
     const length = data.total_branch_length ?? undefined;
 
@@ -33,9 +26,9 @@ export function TreeOnlyResults({
               detail: "Sum of the branch lengths in the node data",
             },
           ]),
-      runTimeEntry(record),
+      runTimeEntry(run),
     ];
-  }, [data, record, tree]);
+  }, [data, run, tree]);
 
   return (
     <div className="grid gap-4">

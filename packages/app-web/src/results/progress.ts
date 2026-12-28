@@ -1,9 +1,8 @@
-import type { IterationEvent, LogLevel, RunEvent, TerminalEvent } from "@neherlab/app-contracts";
+import type { IterationEvent, LogLevel, RunWarning } from "@neherlab/app-contracts";
 import { DateTime } from "luxon";
 
+import type { Run, RunEvent, RunStatus } from "../store/runs";
 import { fromJsonFloat } from "./numbers";
-
-export type { RunEvent };
 
 export type LogFilter = "all" | "warnings";
 
@@ -14,7 +13,7 @@ export interface RunProgress {
   message: string;
   iterations: readonly IterationPoint[];
   entries: readonly LogEntry[];
-  terminal: TerminalEvent | undefined;
+  ended: RunStatus | undefined;
   nextSeq: number;
 }
 
@@ -62,7 +61,7 @@ export const EMPTY_PROGRESS: RunProgress = {
   message: "",
   iterations: [],
   entries: [],
-  terminal: undefined,
+  ended: undefined,
   nextSeq: 0,
 };
 
@@ -70,6 +69,27 @@ const WARNING_LEVELS = new Set<LogLevel>(["warn", "error"]);
 
 export function foldRunEvents(progress: RunProgress, events: readonly RunEvent[]): RunProgress {
   return events.reduce(foldRunEvent, progress);
+}
+
+export function runProgress({
+  events,
+  status,
+  createdAt,
+  finishedAt,
+}: Pick<Run, "events" | "status" | "createdAt" | "finishedAt">): RunProgress {
+  const progress = foldRunEvents({ ...EMPTY_PROGRESS, startedAt: DateTime.fromISO(createdAt) }, events);
+
+  if (status === "running" || finishedAt === undefined || progress.startedAt === undefined) {
+    return progress;
+  }
+
+  const seconds = Math.max(0, DateTime.fromISO(finishedAt).diff(progress.startedAt, "seconds").seconds);
+
+  return { ...progress, ended: status, stages: closeLastStage(progress.stages, seconds) };
+}
+
+export function runWarnings(events: readonly RunEvent[]): RunWarning[] {
+  return events.flatMap((event) => (event.type === "warning" ? [event.data] : []));
 }
 
 export function filterLog(entries: readonly LogEntry[], filter: LogFilter, query: string): LogEntry[] {
@@ -91,11 +111,11 @@ export function stageSections(progress: RunProgress): StageSection[] {
     seq: PRELUDE_SEQ,
     name: "Start",
     startSeconds: 0,
-    endSeconds: first?.startSeconds ?? (progress.terminal === undefined ? undefined : (logs.at(-1)?.seconds ?? 0)),
+    endSeconds: first?.startSeconds ?? (progress.ended === undefined ? undefined : (logs.at(-1)?.seconds ?? 0)),
   };
 
   const spans = hasPrelude ? [prelude, ...progress.stages] : progress.stages;
-  const ended = stageEndState(progress.terminal);
+  const ended = stageEndState(progress.ended);
 
   return spans.map((span, index) => {
     const next = spans.at(index + 1)?.seq ?? Number.POSITIVE_INFINITY;
@@ -173,10 +193,6 @@ function foldRunEvent(progress: RunProgress, event: RunEvent): RunProgress {
     return { ...next, iterations: [...next.iterations, iterationPoint(event.data)] };
   }
 
-  if (event.type === "terminal") {
-    return { ...next, terminal: event.data, stages: closeLastStage(next.stages, seconds) };
-  }
-
   return next;
 }
 
@@ -213,8 +229,8 @@ function closeLastStage(stages: readonly StageSpan[], seconds: number): StageSpa
     : [...stages.slice(0, -1), { ...last, endSeconds: seconds }];
 }
 
-function stageEndState(terminal: TerminalEvent | undefined): StageState {
-  return terminal === undefined || terminal.status === "ok" ? "done" : "stopped";
+function stageEndState(ended: RunStatus | undefined): StageState {
+  return ended === undefined || ended === "succeeded" ? "done" : "stopped";
 }
 
 function stageMessage(name: string, message: string): string {

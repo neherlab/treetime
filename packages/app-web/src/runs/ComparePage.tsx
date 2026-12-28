@@ -1,12 +1,10 @@
 import type {
   RunComparison,
-  RunRecord,
   SettingDifference,
   SettingsComparison,
   TimetreeEstimates,
   YearDate,
 } from "@neherlab/app-contracts";
-import { runsAuspice, runsCompare, runsGet, runsList, runsResults } from "@neherlab/app-contracts/client";
 import { useLocale } from "@neherlab/app-ui/i18n";
 import { commandSettings } from "@neherlab/app-ui/settings/catalog";
 import { defaultText } from "@neherlab/app-ui/settings/help";
@@ -19,13 +17,13 @@ import { lazy, Suspense, useCallback, useMemo } from "react";
 import { ErrorBoundary } from "react-error-boundary";
 import ArrowLeftRight from "~icons/lucide/arrow-left-right";
 
-import { useApi, useApiQueries } from "../api/hooks";
-import type { ApiCallContext } from "../api/keys";
 import { LoadingState, PageShell } from "../components/PageShell";
 import { Panel } from "../components/Panel";
 import { formatLevel, formatRate, formatSignedDays, yearDateText } from "../format";
+import { useRunComparison, useRunView } from "../queries/hooks";
 import { fromJsonFloat, nonFiniteLabel } from "../results/numbers";
 import { baseName } from "../settings/inputs";
+import { listedRuns, type Run, useRunStore } from "../store/runs";
 import type { RunTree } from "./CompareTrees";
 import { DateIntervals } from "./DateIntervals";
 import { ShiftPlot } from "./ShiftPlot";
@@ -34,38 +32,33 @@ import { TreeViewLoadFailure } from "./TreeView";
 const CompareTrees = lazy(async () => ({ default: (await import("./CompareTrees")).CompareTrees }));
 
 export function ComparePage({ first, second }: { first: string; second: string }) {
-  const [left, right] = useApiQueries(
-    [first, second].map((id) => (context: ApiCallContext) => runsGet({ ...context, path: { id } })),
-  );
+  const left = useRunStore((state) => state.runs[first]);
+  const right = useRunStore((state) => state.runs[second]);
 
-  if (left?.data === undefined || right?.data === undefined) {
-    const error = left?.error ?? right?.error ?? null;
-
-    return error === null ? (
-      <LoadingState text="Loading the runs" />
-    ) : (
+  if (left === undefined || right === undefined) {
+    return (
       <PageShell>
         <Alert variant="destructive">
-          <AlertTitle>The runs cannot be loaded</AlertTitle>
-          <AlertDescription>{error.message}</AlertDescription>
+          <AlertTitle>The runs cannot be compared</AlertTitle>
+          <AlertDescription>This tab has no run {left === undefined ? first : second}.</AlertDescription>
         </Alert>
       </PageShell>
     );
   }
 
-  return <Comparison left={left.data} right={right.data} />;
+  return <Comparison left={left} right={right} />;
 }
 
-function Comparison({ left, right }: { left: RunRecord; right: RunRecord }) {
+function Comparison({ left, right }: { left: Run; right: Run }) {
   const navigate = useNavigate();
 
-  const { data: comparison, error } = useApi(
-    (context) => runsCompare({ ...context, path: { id: left.id, other: right.id } }),
-    { staleTime: Infinity },
-  );
+  const { data: comparison, error } = useRunComparison(left, right);
 
   const timetrees =
-    left.command === "timetree" && right.command === "timetree" && left.status === "ok" && right.status === "ok";
+    left.command === "timetree" &&
+    right.command === "timetree" &&
+    left.status === "succeeded" &&
+    right.status === "succeeded";
 
   const swap = useCallback(
     () => void navigate({ to: "/compare/$a/$b", params: { a: right.id, b: left.id } }),
@@ -95,35 +88,29 @@ function Comparison({ left, right }: { left: RunRecord; right: RunRecord }) {
       {comparison !== undefined && (
         <>
           {timetrees && <TimetreeEstimatesComparison left={left} right={right} comparison={comparison} />}
-          <SettingsDifferences left={left} right={right} settings={comparison.settings ?? undefined} />
+          <SettingsDifferences left={left} right={right} settings={comparison.settings} />
         </>
       )}
-      {left.status === "ok" && right.status === "ok" && <TreeComparison left={left} right={right} />}
+      {left.status === "succeeded" && right.status === "succeeded" && <TreeComparison left={left} right={right} />}
     </PageShell>
   );
 }
 
-function TreeComparison({ left, right }: { left: RunRecord; right: RunRecord }) {
-  const runs = [left, right] as const;
+function TreeComparison({ left, right }: { left: Run; right: Run }) {
+  const leftView = useRunView(left);
+  const rightView = useRunView(right);
+  const views = [
+    { run: left, query: leftView },
+    { run: right, query: rightView },
+  ];
 
-  const results = useApiQueries(
-    runs.map((run) => (context: ApiCallContext) => runsResults({ ...context, path: { id: run.id } })),
-    { staleTime: Infinity },
+  const withoutTree = views.flatMap(({ run, query }) =>
+    query.data !== undefined && query.data.auspice === undefined ? [run.title] : [],
   );
 
-  const withoutTree = results.flatMap((result, index) =>
-    result.data !== undefined && result.data.tree === undefined ? [runs[index]?.title] : [],
-  );
-
-  const withTrees = results.every((result) => result.data?.tree !== undefined);
-
-  const documents = useApiQueries(
-    runs.map((run) => (context: ApiCallContext) => runsAuspice({ ...context, path: { id: run.id } })),
-    { enabled: withTrees, staleTime: Infinity },
-  );
-
-  const [firstDocument, secondDocument] = documents.map((query) => query.data);
-  const error = [...results, ...documents].find((query) => query.error !== null)?.error ?? null;
+  const firstDocument = leftView.data?.auspice;
+  const secondDocument = rightView.data?.auspice;
+  const error = leftView.error ?? rightView.error;
 
   const trees = useMemo<readonly [RunTree, RunTree] | undefined>(
     () =>
@@ -171,14 +158,14 @@ function TreeComparison({ left, right }: { left: RunRecord; right: RunRecord }) 
   );
 }
 
-function figureRun(record: RunRecord) {
-  return { id: record.id, title: record.title, command: record.command };
+function figureRun({ id, title, command }: Run) {
+  return { id, title, command };
 }
 
-function RunPicker({ current, other, side }: { current: RunRecord; other: RunRecord; side: "first" | "second" }) {
-  const { data } = useApi((context) => runsList(context));
+function RunPicker({ current, other, side }: { current: Run; other: Run; side: "first" | "second" }) {
+  const stored = useRunStore((state) => state.runs);
   const navigate = useNavigate();
-  const runs = useMemo(() => (data?.runs ?? []).filter((run) => run.id !== other.id), [data, other.id]);
+  const runs = useMemo(() => listedRuns(stored).filter((run) => run.id !== other.id), [stored, other.id]);
 
   const onChange = useCallback(
     (event: React.ChangeEvent<HTMLSelectElement>) => {
@@ -212,8 +199,8 @@ function SettingsDifferences({
   right,
   settings,
 }: {
-  left: RunRecord;
-  right: RunRecord;
+  left: Run;
+  right: Run;
   settings: SettingsComparison | undefined;
 }) {
   const differences = settings?.differences ?? [];
@@ -225,7 +212,7 @@ function SettingsDifferences({
         settings === undefined
           ? "The runs use different analyses"
           : differences.length === 0
-            ? settings.same_config_hash
+            ? settings.same_settings_and_inputs
               ? "None: same settings on the same input contents"
               : "None"
             : `${differences.length} of ${settings.compared}`
@@ -237,16 +224,16 @@ function SettingsDifferences({
             <TableRow>
               <TableHead>Setting</TableHead>
               <TableHead>
-                <RunLink record={left} />
+                <RunLink run={left} />
               </TableHead>
               <TableHead>
-                <RunLink record={right} />
+                <RunLink run={right} />
               </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {differences.map((difference) => (
-              <DifferenceRow key={difference.key} record={left} difference={difference} />
+              <DifferenceRow key={difference.key} run={left} difference={difference} />
             ))}
           </TableBody>
         </Table>
@@ -255,9 +242,9 @@ function SettingsDifferences({
   );
 }
 
-function DifferenceRow({ record, difference }: { record: RunRecord; difference: SettingDifference }) {
+function DifferenceRow({ run, difference }: { run: Run; difference: SettingDifference }) {
   const locale = useLocale();
-  const spec = commandSettings(record.command).settings.find((candidate) => candidate.key === difference.key);
+  const spec = commandSettings(run.command).settings.find((candidate) => candidate.key === difference.key);
 
   return (
     <TableRow>
@@ -283,14 +270,14 @@ function DifferenceRow({ record, difference }: { record: RunRecord; difference: 
   );
 }
 
-function RunLink({ record }: { record: RunRecord }) {
+function RunLink({ run }: { run: Run }) {
   return (
     <Link
       to="/runs/$id/results"
-      params={{ id: record.id }}
+      params={{ id: run.id }}
       className="text-primary font-bold underline-offset-4 hover:underline"
     >
-      {record.title}
+      {run.title}
     </Link>
   );
 }
@@ -300,8 +287,8 @@ function TimetreeEstimatesComparison({
   right,
   comparison,
 }: {
-  left: RunRecord;
-  right: RunRecord;
+  left: Run;
+  right: Run;
   comparison: RunComparison;
 }) {
   const estimates = comparison.estimates ?? undefined;
@@ -356,10 +343,10 @@ function TimetreeEstimatesComparison({
               <TableRow>
                 <TableHead>Estimate</TableHead>
                 <TableHead>
-                  <RunLink record={left} />
+                  <RunLink run={left} />
                 </TableHead>
                 <TableHead>
-                  <RunLink record={right} />
+                  <RunLink run={right} />
                 </TableHead>
                 <TableHead>Difference</TableHead>
               </TableRow>

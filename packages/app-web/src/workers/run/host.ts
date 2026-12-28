@@ -1,7 +1,7 @@
 import { errorMessage, type JobEvent } from "@neherlab/app-contracts";
 
 import type { OutputBlob, RunFailure, RunHandle } from "../../store/runs";
-import { connectRpc, type ModuleErrorResponse, type Rpc, type RpcPort } from "../rpc";
+import { connectRpc, type WorkerPort, type ModuleErrorResponse, type Rpc } from "../rpc";
 import {
   type ModuleVariant,
   type OutputMessage,
@@ -14,14 +14,14 @@ import {
 export const RUN_START_TIMEOUT_MS = 60_000;
 
 export class RunHost {
-  readonly #startWorker: () => RunWorkerPort;
+  readonly #startWorker: () => WorkerPort;
   readonly #modules: RunModules;
   readonly #jobs: number;
   readonly #startTimeoutMs: number;
   #threadedFailed = false;
 
   constructor(options: {
-    startWorker: () => RunWorkerPort;
+    startWorker: () => WorkerPort;
     modules: RunModules;
     jobs: number;
     startTimeoutMs?: number | undefined;
@@ -44,7 +44,7 @@ export class RunHost {
     const variant: ModuleVariant = this.#modules.threaded === undefined || this.#threadedFailed ? "single" : "threaded";
     const attempt = run.begin(variant);
 
-    let worker: RunWorkerPort;
+    let worker: WorkerPort;
 
     try {
       worker = this.#startWorker();
@@ -155,13 +155,6 @@ export interface RunReport {
   fail(failure: RunFailure): void;
 }
 
-export interface RunWorkerPort extends RpcPort {
-  addEventListener(type: "message", listener: (event: MessageEvent) => void): void;
-  addEventListener(type: "error", listener: (event: ErrorEvent) => void): void;
-  addEventListener(type: "messageerror", listener: (event: MessageEvent) => void): void;
-  terminate(): void;
-}
-
 class LaunchedRun {
   readonly job: RunJob;
   readonly #report: RunReport;
@@ -232,7 +225,7 @@ class Attempt {
   readonly variant: ModuleVariant;
   readonly outputs: OutputBlob[] = [];
   state: "starting" | "running" | "stopped" = "starting";
-  #worker: RunWorkerPort | undefined;
+  #worker: WorkerPort | undefined;
   #rpc: Rpc<RunFunctions, RunPageFunctions> | undefined;
   #timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -240,7 +233,7 @@ class Attempt {
     this.variant = variant;
   }
 
-  connect(worker: RunWorkerPort, rpc: Rpc<RunFunctions, RunPageFunctions>, timer: ReturnType<typeof setTimeout>): void {
+  connect(worker: WorkerPort, rpc: Rpc<RunFunctions, RunPageFunctions>, timer: ReturnType<typeof setTimeout>): void {
     this.#worker = worker;
     this.#rpc = rpc;
     this.#timer = timer;

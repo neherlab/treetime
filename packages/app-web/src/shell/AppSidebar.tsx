@@ -1,5 +1,4 @@
-import type { WebCommand, RunSummary } from "@neherlab/app-contracts";
-import { runsList } from "@neherlab/app-contracts/client";
+import type { WebCommand } from "@neherlab/app-contracts";
 import { COMMANDS, commandSettings } from "@neherlab/app-ui/settings/catalog";
 import { Badge } from "@neherlab/design/ui/badge";
 import { Button } from "@neherlab/design/ui/button";
@@ -24,9 +23,10 @@ import { useCallback, useMemo } from "react";
 import Plus from "~icons/lucide/plus";
 import Search from "~icons/lucide/search";
 
-import { useApi } from "../api/hooks";
 import { toggledChoice } from "../components/toggleChoice";
 import { headlineText } from "../format";
+import { useRunView } from "../queries/hooks";
+import { listedRuns as storedRuns, type Run, useRunStore } from "../store/runs";
 import { useShellStore } from "../store/shell";
 import { changedFlags, groupRuns, listedRuns } from "./runList";
 import { StatusIcon, statusLabel } from "./StatusIcon";
@@ -37,10 +37,10 @@ const FLAGS_SHOWN = 2;
 const ALL_COMMANDS = "all";
 
 export function AppSidebar() {
-  const { data, error } = useApi((context) => runsList(context));
+  const stored = useRunStore((state) => state.runs);
   const runFilter = useShellStore((state) => state.runFilter);
   const commandFilter = useShellStore((state) => state.commandFilter);
-  const allRuns = useMemo(() => listedRuns(data?.runs ?? [], "", null), [data]);
+  const allRuns = useMemo(() => storedRuns(stored), [stored]);
   const runs = useMemo(() => listedRuns(allRuns, runFilter, commandFilter), [allRuns, runFilter, commandFilter]);
   const groups = useMemo(() => groupRuns(runs, DateTime.now()), [runs]);
 
@@ -57,11 +57,6 @@ export function AppSidebar() {
         {commands.length > 1 && <CommandFilter commands={commands} />}
       </SidebarHeader>
       <SidebarContent className="overscroll-contain">
-        {error !== null && (
-          <p role="alert" className="text-destructive px-4 py-2 text-xs">
-            The runs cannot be listed: {error.message}
-          </p>
-        )}
         <nav aria-label="Runs" className="flex flex-col gap-2">
           {groups.map((group) => (
             <SidebarGroup key={group.label}>
@@ -77,7 +72,7 @@ export function AppSidebar() {
             </SidebarGroup>
           ))}
         </nav>
-        {groups.length === 0 && data !== undefined && (
+        {groups.length === 0 && (
           <p className="text-muted-foreground px-4 py-6 text-center text-sm">
             {allRuns.length === 0 ? "No runs yet. Start a new analysis." : "No run matches the filter."}
           </p>
@@ -167,10 +162,11 @@ function CommandFilter({ commands }: { commands: readonly WebCommand[] }) {
   );
 }
 
-function RunItem({ run }: { run: RunSummary }) {
+function RunItem({ run }: { run: Run }) {
   const currentId = useParams({ strict: false, select: (params) => params.id });
   const flags = changedFlags(run);
-  const headline = run.status === "ok" ? headlineText(run.headline) : "";
+  const { data: view } = useRunView(run);
+  const headline = view === undefined ? "" : headlineText(view.results.results);
 
   return (
     <SidebarMenuItem>
@@ -205,12 +201,12 @@ function RunItem({ run }: { run: RunSummary }) {
           </span>
         </span>
       </SidebarMenuButton>
-      {run.status === "ok" && <CompareToggle run={run} />}
+      {run.status === "succeeded" && <CompareToggle run={run} />}
     </SidebarMenuItem>
   );
 }
 
-function CompareToggle({ run }: { run: RunSummary }) {
+function CompareToggle({ run }: { run: Run }) {
   const compareIds = useShellStore((state) => state.compareIds);
   const toggleCompare = useShellStore((state) => state.toggleCompare);
   const onCompare = useCallback(() => toggleCompare(run.id), [run.id, toggleCompare]);

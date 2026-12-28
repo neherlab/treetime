@@ -72,7 +72,7 @@ export function StageLog({
               section={section}
               filter={filter}
               query={query}
-              follow={progress.terminal === undefined}
+              follow={progress.ended === undefined}
             />
           ))}
         </Accordion>

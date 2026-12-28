@@ -1,18 +1,15 @@
-import { createApiClient } from "@neherlab/app-contracts/client";
 import { ThemeProvider } from "@neherlab/app-ui/theme";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
-import { ApiProvider } from "./api/ApiProvider";
 import { App } from "./App";
-import { browserWorkerHost } from "./backend/browser-host";
-import { WorkerConnection } from "./backend/connection";
-import { parseJobs } from "./backend/threads";
 import { ErrorBoundary } from "./ErrorBoundary";
-import { createPortFetch } from "./port-fetch";
-import { PreferencesProvider } from "./preferences/PreferencesProvider";
-import { browserPreferencesStorage } from "./preferences/storage";
+import { PreferencesProvider, restorePreferences } from "./preferences/PreferencesProvider";
+import { PreferencesStorage } from "./preferences/storage";
 import { QueryProvider } from "./QueryProvider";
+import { browserWorkers } from "./workers/browser";
+import { WorkersProvider } from "./workers/context";
+import { parseJobs } from "./workers/threads";
 
 import "./index.css";
 
@@ -22,14 +19,11 @@ if (warning !== undefined) {
   console.warn(`[TreeTime] ${warning}`);
 }
 
-const connection = new WorkerConnection(browserWorkerHost(jobs));
+const workers = browserWorkers(jobs);
 
-const client = createApiClient({
-  baseUrl: globalThis.location.origin,
-  fetch: createPortFetch(connection, { transferBodies: true }),
-});
+const preferences = new PreferencesStorage(globalThis.localStorage, globalThis.sessionStorage);
 
-const preferences = browserPreferencesStorage(globalThis.localStorage, globalThis.sessionStorage);
+const dropped = restorePreferences(preferences);
 
 const root = document.getElementById("root");
 
@@ -39,11 +33,11 @@ if (root) {
       <ThemeProvider>
         <ErrorBoundary>
           <QueryProvider>
-            <ApiProvider client={client}>
-              <PreferencesProvider storage={preferences}>
+            <WorkersProvider workers={workers}>
+              <PreferencesProvider storage={preferences} dropped={dropped}>
                 <App />
               </PreferencesProvider>
-            </ApiProvider>
+            </WorkersProvider>
           </QueryProvider>
         </ErrorBoundary>
       </ThemeProvider>

@@ -719,6 +719,7 @@ export const zOutputAlignment = z.object({
 export const zOutputFile = z.object({
   path: z.string(),
   kind: zOutputSelection,
+  description: z.string(),
   alignment: zOutputAlignment.optional()
 });
 

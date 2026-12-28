@@ -1,36 +1,32 @@
 import type { ResultTree } from "@neherlab/app-contracts";
-import { cladeInRuns } from "@neherlab/app-contracts/client";
 import { Button } from "@neherlab/design/ui/button";
-import { keepPreviousData } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { cn } from "cn";
 import { useCallback, useMemo } from "react";
 
-import { useApi } from "../api/hooks";
 import { Panel } from "../components/Panel";
 import { formatLevel, yearDateText } from "../format";
+import { useCladeInRuns } from "../queries/hooks";
+import { listedRuns, type Run, useRunStore } from "../store/runs";
 import { DateIntervals, type DateRow } from "./DateIntervals";
 import type { TreeLink } from "./TreeWorkspace";
 
-export function SelectionPanel({
-  runId,
-  title,
-  tree,
-  link,
-}: {
-  runId: string;
-  title: string;
-  tree: ResultTree;
-  link: TreeLink;
-}) {
+export function SelectionPanel({ run, tree, link }: { run: Run; tree: ResultTree; link: TreeLink }) {
   const root = tree.nodes[0];
   const node = link.focus ?? root;
   const navigate = useNavigate();
-
-  const { data: found } = useApi(
-    (context) => cladeInRuns({ ...context, body: { run: runId, node: node?.name ?? "" } }),
-    { placeholderData: keepPreviousData, staleTime: 30_000 },
+  const runs = useRunStore((state) => state.runs);
+  const others = useMemo(
+    () =>
+      listedRuns(runs).filter(
+        (other) => other.id !== run.id && other.command === "timetree" && other.status === "succeeded",
+      ),
+    [run.id, runs],
   );
+
+  const { data: found, error } = useCladeInRuns(run, node?.name, others);
+  const runId = run.id;
+  const title = run.title;
 
   const open = useCallback((id: string) => void navigate({ to: "/runs/$id/results", params: { id } }), [navigate]);
 
@@ -106,6 +102,20 @@ export function SelectionPanel({
           {node.mutations.length === 0 ? "none on this branch" : node.mutations.join(" ")}
         </dd>
       </dl>
+      {error !== null && (
+        <p role="alert" className="text-destructive border-t px-3.5 py-3 text-xs">
+          The other runs cannot be searched: {error.message}
+        </p>
+      )}
+      {(found?.unreadable_runs ?? []).length > 0 && (
+        <ul className="text-warning border-t px-3.5 py-3 text-xs">
+          {found?.unreadable_runs.map((unreadable) => (
+            <li key={unreadable.run}>
+              The tree of {runs[unreadable.run]?.title ?? unreadable.run} cannot be read: {unreadable.message}
+            </li>
+          ))}
+        </ul>
+      )}
       {searched > 0 && (
         <div className="border-t px-3.5 py-3">
           {matched > 0 && (

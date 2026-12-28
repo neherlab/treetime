@@ -1,14 +1,14 @@
 import { errorMessage } from "@neherlab/app-contracts";
 
-import { connectRpc, type Rpc, type RpcPort, workerError } from "../rpc";
+import { connectRpc, type WorkerPort, type Rpc, workerError } from "../rpc";
 import { QUERY_PAGE_ARGUMENTS, type QueryFunctions, type QueryPageFunctions } from "./protocol";
 
 export class QueryWorker {
-  readonly #startWorker: () => QueryWorkerPort;
+  readonly #startWorker: () => WorkerPort;
   readonly #module: () => Promise<WebAssembly.Module>;
   #link: QueryLink | undefined;
 
-  constructor(options: { startWorker: () => QueryWorkerPort; module: () => Promise<WebAssembly.Module> }) {
+  constructor(options: { startWorker: () => WorkerPort; module: () => Promise<WebAssembly.Module> }) {
     this.#startWorker = options.startWorker;
     this.#module = options.module;
   }
@@ -88,15 +88,8 @@ export class QueryWorkerLost extends Error {
   }
 }
 
-export interface QueryWorkerPort extends RpcPort {
-  addEventListener(type: "message", listener: (event: MessageEvent) => void): void;
-  addEventListener(type: "error", listener: (event: ErrorEvent) => void): void;
-  addEventListener(type: "messageerror", listener: (event: MessageEvent) => void): void;
-  terminate(): void;
-}
-
 interface QueryLink {
-  worker: QueryWorkerPort;
+  worker: WorkerPort;
   rpc: Rpc<QueryFunctions, QueryPageFunctions>;
   started: Promise<void>;
 }

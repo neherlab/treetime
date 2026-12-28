@@ -1,5 +1,4 @@
 import { errorMessage, type IndexedDataset } from "@neherlab/app-contracts";
-import { runsList } from "@neherlab/app-contracts/client";
 import { nextTheme } from "@neherlab/app-ui/chrome/ThemeCycleButton";
 import { commandSettings } from "@neherlab/app-ui/settings/catalog";
 import {
@@ -15,15 +14,16 @@ import {
 } from "@neherlab/design/ui/command";
 import { useToastManager } from "@neherlab/design/ui/toast";
 import { useNavigate } from "@tanstack/react-router";
+import { useTheme } from "next-themes";
 import { useCallback, useMemo, useRef, useState } from "react";
 
 import { appConfigs, type AppConfig } from "../analysis/exampleData";
 import { settingFieldId } from "../analysis/fieldIds";
 import { useDatasetLoader, useExampleConfigLoader, useExampleIndex } from "../analysis/useExampleData";
-import { useApi } from "../api/hooks";
 import { MEMORY_WARNING_COMMAND } from "../buildMemory/buildMemory";
 import { useDraftStore } from "../store/draft";
 import { usePreferencesStore } from "../store/preferences";
+import { listedRuns as storedRuns, useRunStore } from "../store/runs";
 import { useShellStore } from "../store/shell";
 import {
   datasetPaletteItems,
@@ -136,7 +136,7 @@ function itemTitle(item: PaletteItem): string {
 
 function usePaletteItems(): PaletteItem[] {
   const navigate = useNavigate();
-  const { data: runList } = useApi((context) => runsList(context));
+  const storedList = useRunStore((state) => state.runs);
   const { data: examples } = useExampleIndex();
   const command = useDraftStore((state) => state.draft.command);
   const compareIds = useShellStore((state) => state.compareIds);
@@ -198,7 +198,7 @@ function usePaletteItems(): PaletteItem[] {
       );
     }
 
-    for (const run of listedRuns(runList?.runs ?? [], "", null)) {
+    for (const run of listedRuns(storedRuns(storedList), "", null)) {
       items.push(
         paletteItem(
           "Run",
@@ -246,7 +246,7 @@ function usePaletteItems(): PaletteItem[] {
     loadDataset,
     loadExample,
     navigate,
-    runList,
+    storedList,
     setBuildMemoryWarning,
     showMemoryWarning,
     theme,

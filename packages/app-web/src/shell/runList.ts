@@ -1,24 +1,25 @@
-import type { WebCommand, RunSummary } from "@neherlab/app-contracts";
+import type { WebCommand } from "@neherlab/app-contracts";
 import { fuzzyFilter } from "@neherlab/app-ui/fuzzy";
 import { commandSettings } from "@neherlab/app-ui/settings/catalog";
 import type { DateTime } from "luxon";
 
 import { dayLabel } from "../format";
+import type { Run } from "../store/runs";
 
 interface RunGroup {
   label: string;
-  runs: RunSummary[];
+  runs: Run[];
 }
 
-export function listedRuns(runs: readonly RunSummary[], filter: string, command: WebCommand | null): RunSummary[] {
-  const candidates = runs.filter((run) => run.status !== "created" && (command === null || run.command === command));
+export function listedRuns(runs: readonly Run[], filter: string, command: WebCommand | null): Run[] {
+  const candidates = runs.filter((run) => command === null || run.command === command);
 
   return fuzzyFilter(candidates, filter, (run) =>
     [run.title, run.command, commandSettings(run.command).title, ...changedFlags(run)].join(" "),
   );
 }
 
-export function groupRuns(runs: readonly RunSummary[], now: DateTime): RunGroup[] {
+export function groupRuns(runs: readonly Run[], now: DateTime): RunGroup[] {
   const groups: RunGroup[] = [];
   const pinned = runs.filter((run) => run.pinned);
 
@@ -31,7 +32,7 @@ export function groupRuns(runs: readonly RunSummary[], now: DateTime): RunGroup[
       continue;
     }
 
-    const label = dayLabel(run.created_at, now);
+    const label = dayLabel(run.createdAt, now);
     const group = groups.find((candidate) => candidate.label === label && candidate.label !== "Pinned");
 
     if (group === undefined) {
@@ -44,8 +45,8 @@ export function groupRuns(runs: readonly RunSummary[], now: DateTime): RunGroup[
   return groups;
 }
 
-export function changedFlags(run: RunSummary): string[] {
+export function changedFlags(run: Run): string[] {
   const flags = new Map(commandSettings(run.command).settings.map((spec) => [spec.key, spec.flag]));
 
-  return run.changed_settings.map((key) => flags.get(key) ?? key);
+  return run.changedSettings.map((key) => flags.get(key) ?? key);
 }

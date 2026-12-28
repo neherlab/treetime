@@ -1,9 +1,10 @@
-import type { RunRecord, ClockResults, YearDate } from "@neherlab/app-contracts";
+import type { ClockResults, YearDate } from "@neherlab/app-contracts";
 import { CellText, DataTable, dataColumns } from "@neherlab/design/ui/data-table";
 import { useCallback, useMemo } from "react";
 
 import { Panel, runTimeEntry, SummaryStrip, type SummaryEntry } from "../components/Panel";
 import { formatRate, formatSignedDays, rSquaredText, yearDateText } from "../format";
+import type { Run } from "../store/runs";
 import { useRootToTip } from "./rootToTip";
 import { RootToTipPlot } from "./RootToTipPlot";
 import { initialColorBy, MissingTree, TreeView, type TreeData } from "./TreeView";
@@ -56,21 +57,13 @@ const SAMPLE_COLUMNS = sampleColumn.columns([
   }),
 ]);
 
-export function ClockResultsView({
-  record,
-  data,
-  tree,
-}: {
-  record: RunRecord;
-  data: ClockResults;
-  tree: TreeData | undefined;
-}) {
+export function ClockResultsView({ run, data, tree }: { run: Run; data: ClockResults; tree: TreeData | undefined }) {
   const regression = data.root_to_tip;
   const samples = useMemo(() => sampleRows(data), [data]);
 
   const { points, line } = useRootToTip(regression);
 
-  const summary = useMemo(() => clockSummary(record, data), [data, record]);
+  const summary = useMemo(() => clockSummary(run, data), [data, run]);
 
   const aside = useCallback(
     (link: TreeLink) => (
@@ -136,7 +129,7 @@ function sampleRows(data: ClockResults): SampleRow[] {
   );
 }
 
-function clockSummary(record: RunRecord, data: ClockResults): SummaryEntry[] {
+function clockSummary(run: Run, data: ClockResults): SummaryEntry[] {
   const estimates = data.estimates;
   const rate = estimates.clock_rate ?? undefined;
   const r = estimates.r ?? undefined;
@@ -160,6 +153,6 @@ function clockSummary(record: RunRecord, data: ClockResults): SummaryEntry[] {
       detail: outliers === 0 ? "None flagged by the clock filter" : "Flagged by the clock filter",
       tone: outliers === 0 ? undefined : "caution",
     },
-    runTimeEntry(record),
+    runTimeEntry(run),
   ];
 }

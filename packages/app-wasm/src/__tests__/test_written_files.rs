@@ -56,6 +56,7 @@ mod tests {
       .map(|(name, (kind, alignment))| OutputFile {
         path: PathBuf::from(name),
         kind,
+        description: kind.description().to_owned(),
         alignment,
       })
       .collect::<Vec<_>>();

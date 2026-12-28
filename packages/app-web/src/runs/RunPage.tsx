@@ -1,12 +1,10 @@
-import { errorMessage, type RunRecord, type RunResults } from "@neherlab/app-contracts";
-import { runsAuspice, runsGet, runsList, runsResults, runsUpdate } from "@neherlab/app-contracts/client";
+import type { RunResults } from "@neherlab/app-contracts";
 import { commandSettings } from "@neherlab/app-ui/settings/catalog";
 import { Alert, AlertDescription, AlertTitle } from "@neherlab/design/ui/alert";
 import { Badge } from "@neherlab/design/ui/badge";
 import { Button } from "@neherlab/design/ui/button";
 import { NativeSelect, NativeSelectOption } from "@neherlab/design/ui/native-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@neherlab/design/ui/tabs";
-import { useToastManager } from "@neherlab/design/ui/toast";
 import { Link, Outlet, useChildMatches, useNavigate } from "@tanstack/react-router";
 import { DateTime } from "luxon";
 import { createContext, use, useCallback, useMemo } from "react";
@@ -14,14 +12,14 @@ import Pin from "~icons/lucide/pin";
 import PinOff from "~icons/lucide/pin-off";
 import RotateCcw from "~icons/lucide/rotate-ccw";
 
-import { useRunEvents } from "../api/events";
-import { useApi, useApiMutation } from "../api/hooks";
 import { runBuildsTree } from "../buildMemory/buildMemory";
 import { BuildMemoryWarning } from "../buildMemory/BuildMemoryWarning";
 import { LoadingState, PageShell } from "../components/PageShell";
 import { formatDuration } from "../format";
-import { countWarnings, EMPTY_PROGRESS, type RunProgress } from "../results/progress";
+import { useRunView as useRunResults, useVersionInfo } from "../queries/hooks";
+import { countWarnings, runProgress, runWarnings, type RunProgress } from "../results/progress";
 import { StatusIcon, statusLabel } from "../shell/StatusIcon";
+import { listedRuns, type Run, runDurationSeconds, type RunStatus, useRunStore } from "../store/runs";
 import { AncestralResultsView } from "./AncestralResultsView";
 import { ClockResultsView } from "./ClockResultsView";
 import { LogTab } from "./LogTab";
@@ -46,39 +44,34 @@ const LOG_TAB = "/runs/$id/log";
 
 const RunContext = createContext<RunView | undefined>(undefined);
 
-const LIVE_STATUSES = new Set(["created", "running"]);
-
 export function RunPage({ id }: { id: string }) {
-  const { data: record, error } = useApi((context) => runsGet({ ...context, path: { id } }));
-  const { data: progress = EMPTY_PROGRESS, error: eventsError } = useRunEvents(id);
-  const failure = eventsError === null ? undefined : errorMessage(eventsError);
+  const run = useRunStore((state) => state.runs[id]);
+  const progress = useMemo(() => (run === undefined ? undefined : runProgress(run)), [run]);
   const tab = useChildMatches({ select: (matches) => matches.at(0)?.fullPath });
 
   const view = useMemo(
-    () => (record === undefined ? undefined : { record, progress, failure }),
-    [failure, progress, record],
+    () => (run === undefined || progress === undefined ? undefined : { run, progress }),
+    [progress, run],
   );
 
-  if (error !== null) {
+  if (run === undefined || progress === undefined) {
     return (
       <PageShell>
         <Alert variant="destructive">
-          <AlertTitle>The run cannot be loaded</AlertTitle>
-          <AlertDescription>{error.message}</AlertDescription>
+          <AlertTitle>This tab has no run {id}</AlertTitle>
+          <AlertDescription>
+            Runs live in the tab that started them and end when the tab closes or reloads.
+          </AlertDescription>
         </Alert>
       </PageShell>
     );
-  }
-
-  if (record === undefined) {
-    return <LoadingState text="Loading the run" />;
   }
 
   const warnings = countWarnings(progress.entries);
 
   return (
     <PageShell>
-      <RunHeader record={record} />
+      <RunHeader run={run} />
       <Tabs value={tab} className="gap-4">
         <TabsList variant="line" aria-label="Run views" className="border-b">
           {TABS.map((entry) => (
@@ -108,40 +101,39 @@ export function RunPage({ id }: { id: string }) {
 }
 
 export function RunResultsTab() {
-  const { record, progress } = useRunView();
+  const { run, progress } = useRunView();
 
-  if (LIVE_STATUSES.has(record.status)) {
+  if (run.status === "running") {
     return (
       <div className="grid gap-4">
-        <BuildMemoryWarning scope={`run-${record.id}`} buildsTree={runBuildsTree(record)} />
-        <RunningView record={record} progress={progress} />
+        <BuildMemoryWarning scope={`run-${run.id}`} buildsTree={runBuildsTree(run)} />
+        <RunningView run={run} progress={progress} />
       </div>
     );
   }
 
-  if (record.status !== "ok") {
-    return <EndedRun record={record} progress={progress} />;
+  if (run.status !== "succeeded") {
+    return <EndedRun run={run} progress={progress} />;
   }
 
-  return <FinishedResults record={record} />;
+  return <FinishedResults run={run} />;
 }
 
 export function RunSettingsTab() {
-  const { record } = useRunView();
+  const { run } = useRunView();
 
-  return <SettingsTab record={record} />;
+  return <SettingsTab run={run} />;
 }
 
 export function RunLogTab() {
-  const { progress, failure } = useRunView();
+  const { progress } = useRunView();
 
-  return <LogTab progress={progress} failure={failure} />;
+  return <LogTab progress={progress} />;
 }
 
 interface RunView {
-  record: RunRecord;
+  run: Run;
   progress: RunProgress;
-  failure: string | undefined;
 }
 
 function useRunView(): RunView {
@@ -154,27 +146,20 @@ function useRunView(): RunView {
   return view;
 }
 
-function FinishedResults({ record }: { record: RunRecord }) {
-  const { data: results, error } = useApi((context) => runsResults({ ...context, path: { id: record.id } }), {
-    staleTime: Infinity,
-  });
-
-  const hasTree = results?.tree !== undefined;
-
-  const { data: document, error: treeError } = useApi(
-    (context) => runsAuspice({ ...context, path: { id: record.id } }),
-    { enabled: hasTree, staleTime: Infinity },
-  );
+function FinishedResults({ run }: { run: Run }) {
+  const { data: view, error } = useRunResults(run);
+  const results = view?.results;
+  const document = view?.auspice;
 
   const tree = useMemo<TreeData | undefined>(
     () =>
       results?.tree === undefined || document === undefined
         ? undefined
-        : { document, tree: results.tree, run: { id: record.id, title: record.title, command: record.command } },
-    [document, record.command, record.id, record.title, results],
+        : { document, tree: results.tree, run: { id: run.id, title: run.title, command: run.command } },
+    [document, run.command, run.id, run.title, results],
   );
 
-  const failure = error ?? treeError;
+  const failure = error;
 
   if (failure !== null) {
     return (
@@ -185,13 +170,13 @@ function FinishedResults({ record }: { record: RunRecord }) {
     );
   }
 
-  if (results === undefined || (hasTree && document === undefined)) {
+  if (results === undefined) {
     return <LoadingState text="Reading the outputs" />;
   }
 
   return (
     <div className="grid gap-4">
-      <RunWarnings warnings={record.warnings} />
+      <RunWarnings warnings={runWarnings(run.events)} />
       {results.problems.length > 0 && (
         <Alert variant="destructive">
           <AlertTitle>Some outputs cannot be read</AlertTitle>
@@ -215,47 +200,39 @@ function FinishedResults({ record }: { record: RunRecord }) {
           </AlertDescription>
         </Alert>
       )}
-      <CommandResults record={record} results={results} tree={tree} />
-      {results.models.models.length > 0 && <SubstitutionModels record={record} models={results.models} />}
-      <OutputFiles record={record} citation={results.citation} />
+      <CommandResults run={run} results={results} tree={tree} />
+      {results.models.models.length > 0 && <SubstitutionModels run={run} models={results.models} />}
+      <OutputFiles run={run} citation={results.citation} />
     </div>
   );
 }
 
-function CommandResults({
-  record,
-  results,
-  tree,
-}: {
-  record: RunRecord;
-  results: RunResults;
-  tree: TreeData | undefined;
-}) {
+function CommandResults({ run, results, tree }: { run: Run; results: RunResults; tree: TreeData | undefined }) {
   const view = results.results;
 
   if (view.command === "timetree") {
-    return <TimetreeResultsView record={record} data={view.data} tree={tree} />;
+    return <TimetreeResultsView run={run} data={view.data} tree={tree} />;
   }
 
   if (view.command === "clock") {
-    return <ClockResultsView record={record} data={view.data} tree={tree} />;
+    return <ClockResultsView run={run} data={view.data} tree={tree} />;
   }
 
   if (view.command === "ancestral") {
-    return <AncestralResultsView record={record} data={view.data} tree={tree} />;
+    return <AncestralResultsView run={run} data={view.data} tree={tree} />;
   }
 
-  return <TreeOnlyResults record={record} data={view.data} tree={tree} />;
+  return <TreeOnlyResults run={run} data={view.data} tree={tree} />;
 }
 
-function EndedRun({ record, progress }: { record: RunRecord; progress: RunProgress }) {
-  const rerun = useRerun(record);
-  const error = record.error;
+function EndedRun({ run, progress }: { run: Run; progress: RunProgress }) {
+  const rerun = useRerun(run);
+  const error = run.failure;
 
   return (
     <div className="grid gap-4">
       <Alert variant="destructive">
-        <AlertTitle>{ENDED_TITLES[record.status]}</AlertTitle>
+        <AlertTitle>{ENDED_TITLES[run.status]}</AlertTitle>
         <AlertDescription className="grid gap-2">
           {error !== undefined && (
             <>
@@ -278,88 +255,77 @@ function EndedRun({ record, progress }: { record: RunRecord; progress: RunProgre
           </Button>
         </AlertDescription>
       </Alert>
-      <RunWarnings warnings={record.warnings} />
-      <RunningView record={record} progress={progress} />
+      <RunWarnings warnings={runWarnings(run.events)} />
+      <RunningView run={run} progress={progress} />
     </div>
   );
 }
 
-const ENDED_TITLES: Readonly<Record<RunRecord["status"], string>> = {
-  created: "The run has not started",
+const ENDED_TITLES: Readonly<Record<RunStatus, string>> = {
   running: "The run is still running",
-  ok: "The run finished",
-  error: "The run failed",
+  succeeded: "The run finished",
+  failed: "The run failed",
   cancelled: "The run was cancelled",
-  interrupted: "The run was interrupted because the process that ran it stopped",
 };
 
-function RunHeader({ record }: { record: RunRecord }) {
+function RunHeader({ run }: { run: Run }) {
   const navigate = useNavigate();
-  const toasts = useToastManager();
-  const rerun = useRerun(record);
-  const { data: list } = useApi((context) => runsList(context));
-
-  const { mutateAsync: updateRun } = useApiMutation((context, pinned: boolean) =>
-    runsUpdate({ ...context, path: { id: record.id }, body: { pinned } }),
-  );
-
-  const created = DateTime.fromISO(record.created_at);
+  const rerun = useRerun(run);
+  const runs = useRunStore((state) => state.runs);
+  const setPinned = useRunStore((state) => state.setPinned);
+  const { data: version } = useVersionInfo();
+  const created = DateTime.fromISO(run.createdAt);
+  const duration = runDurationSeconds(run);
 
   const comparable = useMemo(
-    () => (list?.runs ?? []).filter((run) => run.id !== record.id && run.status === "ok"),
-    [list, record.id],
+    () => listedRuns(runs).filter((other) => other.id !== run.id && other.status === "succeeded"),
+    [run.id, runs],
   );
 
-  const togglePin = useCallback(async () => {
-    try {
-      await updateRun(!record.pinned);
-    } catch (error: unknown) {
-      toasts.add({ title: "The run cannot be pinned", description: errorMessage(error) });
-    }
-  }, [record.pinned, toasts, updateRun]);
-
-  const onTogglePin = useCallback(() => void togglePin(), [togglePin]);
+  const onTogglePin = useCallback(() => {
+    setPinned(run.id, !run.pinned);
+  }, [run.id, run.pinned, setPinned]);
 
   const onCompare = useCallback(
     (event: React.ChangeEvent<HTMLSelectElement>) => {
       const other = event.target.value;
 
       if (other !== "") {
-        void navigate({ to: "/compare/$a/$b", params: { a: record.id, b: other } });
+        void navigate({ to: "/compare/$a/$b", params: { a: run.id, b: other } });
       }
     },
-    [navigate, record.id],
+    [navigate, run.id],
   );
 
   return (
     <header className="flex flex-wrap items-start gap-4">
       <div className="grid min-w-0 gap-1">
-        <RunTitle record={record} />
+        <RunTitle run={run} />
         <p className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
           <span className="text-foreground inline-flex items-center gap-1.5 font-bold">
-            <StatusIcon status={record.status} />
-            {statusLabel(record.status)}
+            <StatusIcon status={run.status} />
+            {statusLabel(run.status)}
           </span>
-          <span>{commandSettings(record.command).title}</span>
-          <span>{created.isValid ? created.toFormat("d LLL yyyy, HH:mm") : record.created_at}</span>
-          {record.duration_seconds !== undefined && <span>{formatDuration(record.duration_seconds)}</span>}
-          <span>TreeTime {record.treetime_version}</span>
+          <span>{commandSettings(run.command).title}</span>
+          <span>{created.toFormat("d LLL yyyy, HH:mm")}</span>
+          {duration !== undefined && <span>{formatDuration(duration)}</span>}
+          {version !== undefined && <span>TreeTime {version.version}</span>}
         </p>
       </div>
       <div className="ml-auto flex flex-wrap items-center gap-1.5">
         {comparable.length > 0 && (
           <NativeSelect size="sm" aria-label="Compare with another run" value="" onChange={onCompare} className="w-44">
             <NativeSelectOption value="">Compare with...</NativeSelectOption>
-            {comparable.map((run) => (
-              <NativeSelectOption key={run.id} value={run.id}>
-                {run.title}
+            {comparable.map((other) => (
+              <NativeSelectOption key={other.id} value={other.id}>
+                {other.title}
               </NativeSelectOption>
             ))}
           </NativeSelect>
         )}
         <Button type="button" variant="ghost" size="sm" onClick={onTogglePin}>
-          {record.pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
-          {record.pinned ? "Unpin" : "Pin"}
+          {run.pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
+          {run.pinned ? "Unpin" : "Pin"}
         </Button>
         <Button type="button" variant="outline" size="sm" onClick={rerun}>
           <RotateCcw aria-hidden />

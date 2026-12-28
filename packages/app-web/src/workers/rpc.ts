@@ -88,6 +88,13 @@ export interface RpcPort {
   removeEventListener(type: "message", listener: (event: MessageEvent) => void): void;
 }
 
+export interface WorkerPort extends RpcPort {
+  addEventListener(type: "message", listener: (event: MessageEvent) => void): void;
+  addEventListener(type: "error", listener: (event: ErrorEvent) => void): void;
+  addEventListener(type: "messageerror", listener: (event: MessageEvent) => void): void;
+  terminate(): void;
+}
+
 export interface RpcOptions<Remote extends object, Local extends object> {
   arguments: ArgumentSchemas<Local>;
   eventNames?: Array<keyof Remote>;

@@ -1,75 +1,49 @@
-import { type RunFile, errorMessage, type RunRecord, type Citation } from "@neherlab/app-contracts";
-import { runsFiles } from "@neherlab/app-contracts/client";
+import type { Citation } from "@neherlab/app-contracts";
 import { Alert, AlertDescription } from "@neherlab/design/ui/alert";
 import { Button } from "@neherlab/design/ui/button";
 import { Spinner } from "@neherlab/design/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@neherlab/design/ui/table";
-import { useToastManager } from "@neherlab/design/ui/toast";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Download from "~icons/lucide/download";
+import FileArchive from "~icons/lucide/file-archive";
 
-import { useApiContext } from "../api/context";
-import { useApi } from "../api/hooks";
 import { Panel } from "../components/Panel";
 import { formatBytes } from "../format";
-import { downloadName, totalSize } from "../results/files";
-import { downloadUrl, saveRunOutput, setBrowserTimer, type RunOutput } from "./saveRunOutput";
+import { type ArchiveState, prepareArchive } from "../results/archive";
+import { downloadBlob, downloadName, totalSize } from "../results/files";
+import type { OutputBlob, Run } from "../store/runs";
+import { useWorkers } from "../workers/context";
 
-export function OutputFiles({ record, citation }: { record: RunRecord; citation: Citation }) {
-  const save = useSaveRunOutput();
+const IDLE: ArchiveState = { status: "idle" };
 
-  const { data: files, error } = useApi((context) => runsFiles({ ...context, path: { id: record.id } }), {
-    staleTime: Infinity,
-  });
-
-  const [busy, setBusy] = useState(false);
-
-  const downloadArchive = useCallback(async () => {
-    setBusy(true);
-    await save({ id: record.id, name: downloadName(record.title, ".zip") }, "The archive cannot be downloaded");
-    setBusy(false);
-  }, [record.id, record.title, save]);
-
-  const onArchive = useCallback(() => void downloadArchive(), [downloadArchive]);
-
-  const perAlignment = files?.some((file) => (file.alignment?.number ?? 0) > 1) ?? false;
+export function OutputFiles({ run, citation }: { run: Run; citation: Citation }) {
+  const files = run.outputs;
+  const perAlignment = files.some((file) => (file.alignment?.number ?? 0) > 1);
 
   return (
     <Panel
       title="Output files"
-      hint={files === undefined ? undefined : `${files.length} files, ${formatBytes(totalSize(files))}`}
-      actions={
-        <Button type="button" variant="outline" size="sm" onClick={onArchive} disabled={busy || files === undefined}>
-          {busy ? <Spinner /> : <Download aria-hidden />}
-          Download all (.zip)
-        </Button>
-      }
+      hint={`${files.length} files, ${formatBytes(totalSize(files))}`}
+      actions={<ArchiveButton run={run} />}
     >
-      {error !== null && (
-        <Alert variant="destructive" className="m-3.5 w-auto">
-          <AlertDescription>The file list cannot be loaded: {error.message}</AlertDescription>
-        </Alert>
-      )}
-      {files !== undefined && (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>File</TableHead>
-              {perAlignment && <TableHead>Alignment</TableHead>}
-              <TableHead>Contents</TableHead>
-              <TableHead className="text-right">Size</TableHead>
-              <TableHead>
-                <span className="sr-only">Download</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {files.map((file) => (
-              <FileRow key={file.path} runId={record.id} file={file} perAlignment={perAlignment} />
-            ))}
-          </TableBody>
-        </Table>
-      )}
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>File</TableHead>
+            {perAlignment && <TableHead>Alignment</TableHead>}
+            <TableHead>Contents</TableHead>
+            <TableHead className="text-right">Size</TableHead>
+            <TableHead>
+              <span className="sr-only">Download</span>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {files.map((file) => (
+            <FileRow key={file.path} file={file} perAlignment={perAlignment} />
+          ))}
+        </TableBody>
+      </Table>
       <p className="text-muted-foreground border-t px-3.5 py-3 text-xs">
         Please cite: {citation.text}{" "}
         <a
@@ -85,17 +59,55 @@ export function OutputFiles({ record, citation }: { record: RunRecord; citation:
   );
 }
 
-function FileRow({ runId, file, perAlignment }: { runId: string; file: RunFile; perAlignment: boolean }) {
-  const save = useSaveRunOutput();
+function ArchiveButton({ run }: { run: Run }) {
+  const { zip } = useWorkers();
+  const [archive, setArchive] = useState<ArchiveState>(IDLE);
+  const name = downloadName(run.title, ".zip");
 
-  const download = useCallback(async () => {
-    await save(
-      { id: runId, path: file.path, name: file.path.split("/").at(-1) ?? file.path },
-      "The file cannot be downloaded",
+  useEffect(
+    () => () => {
+      if (archive.status === "ready") {
+        URL.revokeObjectURL(archive.url);
+      }
+    },
+    [archive],
+  );
+
+  const build = useCallback(async () => {
+    setArchive({ status: "building" });
+    setArchive(await prepareArchive(async () => zip(run.outputs.map(({ path, blob }) => ({ name: path, blob }))), URL));
+  }, [run.outputs, zip]);
+
+  const onBuild = useCallback(() => void build(), [build]);
+
+  if (archive.status === "ready") {
+    return (
+      <Button variant="outline" size="sm" nativeButton={false} render={<a href={archive.url} download={name} />}>
+        <Download aria-hidden />
+        Download {name} ({formatBytes(archive.size)})
+      </Button>
     );
-  }, [file.path, runId, save]);
+  }
 
-  const onDownload = useCallback(() => void download(), [download]);
+  return (
+    <div className="flex items-center gap-2">
+      {archive.status === "failed" && (
+        <Alert variant="destructive" className="py-1">
+          <AlertDescription className="text-xs">The ZIP cannot be made: {archive.message}</AlertDescription>
+        </Alert>
+      )}
+      <Button type="button" variant="outline" size="sm" onClick={onBuild} disabled={archive.status === "building"}>
+        {archive.status === "building" ? <Spinner /> : <FileArchive aria-hidden />}
+        {archive.status === "failed" ? "Try the ZIP again" : "Make a ZIP of all files"}
+      </Button>
+    </div>
+  );
+}
+
+function FileRow({ file, perAlignment }: { file: OutputBlob; perAlignment: boolean }) {
+  const onDownload = useCallback(() => {
+    downloadBlob(file.blob, file.path.split("/").at(-1) ?? file.path);
+  }, [file.blob, file.path]);
 
   return (
     <TableRow>
@@ -112,28 +124,12 @@ function FileRow({ runId, file, perAlignment }: { runId: string; file: RunFile; 
         </TableCell>
       )}
       <TableCell className="text-muted-foreground text-xs whitespace-normal">{file.description}</TableCell>
-      <TableCell className="text-right text-xs">{formatBytes(file.size)}</TableCell>
+      <TableCell className="text-right text-xs">{formatBytes(file.blob.size)}</TableCell>
       <TableCell className="text-right">
         <Button type="button" variant="ghost" size="icon-sm" aria-label={`Download ${file.path}`} onClick={onDownload}>
           <Download aria-hidden />
         </Button>
       </TableCell>
     </TableRow>
-  );
-}
-
-export function useSaveRunOutput() {
-  const { client } = useApiContext();
-  const toasts = useToastManager();
-
-  return useCallback(
-    async (output: RunOutput, failureTitle: string) => {
-      try {
-        await saveRunOutput({ client, download: downloadUrl, objectUrls: URL, setTimer: setBrowserTimer }, output);
-      } catch (failure: unknown) {
-        toasts.add({ title: failureTitle, description: errorMessage(failure) });
-      }
-    },
-    [client, toasts],
   );
 }

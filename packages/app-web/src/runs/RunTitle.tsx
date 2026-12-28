@@ -1,33 +1,27 @@
-import { errorMessage, type RunRecord } from "@neherlab/app-contracts";
-import { runsUpdate } from "@neherlab/app-contracts/client";
 import { Button } from "@neherlab/design/ui/button";
 import { Input } from "@neherlab/design/ui/input";
-import { useToastManager } from "@neherlab/design/ui/toast";
 import { useCallback, useRef, useState } from "react";
 import Pencil from "~icons/lucide/pencil";
 
-import { useApiMutation } from "../api/hooks";
+import { type Run, useRunStore } from "../store/runs";
 
-export function RunTitle({ record }: { record: RunRecord }) {
-  const toasts = useToastManager();
+export function RunTitle({ run }: { run: Run }) {
   const [draft, setDraft] = useState<string | null>(null);
   const settled = useRef(true);
 
-  const { mutateAsync: rename } = useApiMutation((context, title: string) =>
-    runsUpdate({ ...context, path: { id: record.id }, body: { title } }),
-  );
+  const rename = useRunStore((state) => state.rename);
 
   const startEditing = useCallback(() => {
     settled.current = false;
-    setDraft(record.title);
-  }, [record.title]);
+    setDraft(run.title);
+  }, [run.title]);
 
   const cancel = useCallback(() => {
     settled.current = true;
     setDraft(null);
   }, []);
 
-  const save = useCallback(async () => {
+  const save = useCallback(() => {
     if (settled.current) {
       return;
     }
@@ -36,16 +30,12 @@ export function RunTitle({ record }: { record: RunRecord }) {
     const title = draft?.trim() ?? "";
     setDraft(null);
 
-    if (title === "" || title === record.title) {
+    if (title === "" || title === run.title) {
       return;
     }
 
-    try {
-      await rename(title);
-    } catch (error: unknown) {
-      toasts.add({ title: "The run cannot be renamed", description: errorMessage(error) });
-    }
-  }, [draft, record.title, rename, toasts]);
+    rename(run.id, title);
+  }, [draft, run.id, run.title, rename]);
 
   const onChange = useCallback((event: React.ChangeEvent<HTMLInputElement>) => setDraft(event.target.value), []);
 
@@ -54,13 +44,13 @@ export function RunTitle({ record }: { record: RunRecord }) {
     input?.select();
   }, []);
 
-  const onBlur = useCallback(() => void save(), [save]);
+  const onBlur = useCallback(() => save(), [save]);
 
   const onKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLInputElement>) => {
       if (event.key === "Enter") {
         event.preventDefault();
-        void save();
+        save();
       } else if (event.key === "Escape") {
         event.preventDefault();
         cancel();
@@ -86,7 +76,7 @@ export function RunTitle({ record }: { record: RunRecord }) {
 
   return (
     <div className="flex items-center gap-1">
-      <h1 className="font-heading text-2xl leading-tight font-bold">{record.title}</h1>
+      <h1 className="font-heading text-2xl leading-tight font-bold">{run.title}</h1>
       <Button
         type="button"
         variant="ghost"

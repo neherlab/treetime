@@ -1,4 +1,4 @@
-import type { RunModels, RunRecord } from "@neherlab/app-contracts";
+import type { RunModels } from "@neherlab/app-contracts";
 import { Button } from "@neherlab/design/ui/button";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@neherlab/design/ui/chart";
 import { CellText, DataTable, dataColumns, type DataColumn, type RowSelection } from "@neherlab/design/ui/data-table";
@@ -8,7 +8,9 @@ import { Bar, BarChart, CartesianGrid, LabelList, XAxis, YAxis } from "recharts"
 import Download from "~icons/lucide/download";
 
 import { Panel } from "../components/Panel";
+import { downloadBlob } from "../results/files";
 import { baseName } from "../settings/inputs";
+import type { Run } from "../store/runs";
 import {
   indelText,
   modelColumnsInUse,
@@ -20,7 +22,6 @@ import {
   type ModelRow,
   type ParameterSharing,
 } from "./modelRows";
-import { useSaveRunOutput } from "./OutputFiles";
 import { CHART, PLOT_MARGIN, TICK_STYLE } from "./palette";
 
 const LABELED_STATES = 8;
@@ -102,15 +103,14 @@ const SHARED_COLUMN = modelColumn.accessor((row) => sharedParamsText(row.shared)
   cell: ({ getValue }) => <CellText text={getValue()} />,
 });
 
-export function SubstitutionModels({ record, models }: { record: RunRecord; models: RunModels }) {
-  const save = useSaveRunOutput();
-  const file = record.output_files.find((output) => output.kind === "model");
+export function SubstitutionModels({ run, models }: { run: Run; models: RunModels }) {
+  const file = run.outputs.find((output) => output.kind === "model");
 
   const onDownload = useCallback(() => {
     if (file !== undefined) {
-      void save({ id: record.id, path: file.path, name: baseName(file.path) }, "The model file cannot be downloaded");
+      downloadBlob(file.blob, baseName(file.path));
     }
-  }, [file, record.id, save]);
+  }, [file]);
 
   return (
     <Panel

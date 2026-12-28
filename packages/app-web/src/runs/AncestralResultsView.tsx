@@ -1,9 +1,10 @@
-import type { RunRecord, AncestralResults, BranchMutations, RecurrentSite } from "@neherlab/app-contracts";
+import type { AncestralResults, BranchMutations, RecurrentSite } from "@neherlab/app-contracts";
 import { useLocale } from "@neherlab/app-ui/i18n";
 import { CellText, DataTable, dataColumns } from "@neherlab/design/ui/data-table";
 import { useMemo } from "react";
 
 import { Panel, runTimeEntry, SummaryStrip, type SummaryEntry } from "../components/Panel";
+import type { Run } from "../store/runs";
 import { settingText } from "./settingText";
 import { MissingTree, TreeView, type TreeData } from "./TreeView";
 
@@ -53,11 +54,11 @@ const COUNT_SORT = [{ id: "count", desc: true }];
 const BRANCHES_SORT = [{ id: "branches", desc: true }];
 
 export function AncestralResultsView({
-  record,
+  run,
   data,
   tree,
 }: {
-  record: RunRecord;
+  run: Run;
   data: AncestralResults;
   tree: TreeData | undefined;
 }) {
@@ -71,11 +72,11 @@ export function AncestralResultsView({
       { label: "Mutations", value: String(total), detail: "On all branches" },
       { label: "Branches with mutations", value: String(branches.length) },
       { label: "Homoplasic sites", value: String(sites.length), detail: "Sites mutated on several branches" },
-      { label: "Substitution model", value: settingText(record, "model", locale) },
-      { label: "Reconstruction", value: settingText(record, "method_anc", locale) },
-      runTimeEntry(record),
+      { label: "Substitution model", value: settingText(run, "model", locale) },
+      { label: "Reconstruction", value: settingText(run, "method_anc", locale) },
+      runTimeEntry(run),
     ],
-    [branches.length, locale, record, sites.length, total],
+    [branches.length, locale, run, sites.length, total],
   );
 
   return (

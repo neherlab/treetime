@@ -1,10 +1,9 @@
-import { runsList } from "@neherlab/app-contracts/client";
 import { PALETTE_HOTKEY } from "@neherlab/app-ui/hotkeys";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useCallback, useMemo } from "react";
 
-import { useApi } from "../api/hooks";
+import { listedRuns as storedRuns, useRunStore } from "../store/runs";
 import { useShellStore } from "../store/shell";
 import { listedRuns } from "./runList";
 
@@ -13,11 +12,14 @@ export const RUN_FILTER_ID = "run-filter";
 export function useGlobalShortcuts() {
   const navigate = useNavigate();
   const currentId = useParams({ strict: false, select: (params) => params.id });
-  const { data } = useApi((context) => runsList(context));
+  const stored = useRunStore((state) => state.runs);
   const runFilter = useShellStore((state) => state.runFilter);
   const commandFilter = useShellStore((state) => state.commandFilter);
   const setPaletteOpen = useShellStore((state) => state.setPaletteOpen);
-  const runs = useMemo(() => listedRuns(data?.runs ?? [], runFilter, commandFilter), [commandFilter, data, runFilter]);
+  const runs = useMemo(
+    () => listedRuns(storedRuns(stored), runFilter, commandFilter),
+    [commandFilter, stored, runFilter],
+  );
 
   const step = useCallback(
     (offset: number) => {

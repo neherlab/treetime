@@ -1,7 +1,13 @@
-import { EMPTY_PROGRESS, countWarnings, filterLog, foldRunEvents, type RunEvent } from "../progress";
+import { DateTime } from "luxon";
+
+import type { RunEvent } from "../../store/runs";
+import { EMPTY_PROGRESS, countWarnings, filterLog, foldRunEvents, runProgress } from "../progress";
+
+const START = "2026-09-25T10:00:00.000Z";
+
+const STARTED = { ...EMPTY_PROGRESS, startedAt: DateTime.fromISO(START) };
 
 const EVENTS: RunEvent[] = [
-  { seq: 0, time: "2026-09-25T10:00:00.000Z", type: "started", data: { job_id: "run", command: "timetree" } },
   {
     seq: 1,
     time: "2026-09-25T10:00:01.000Z",
@@ -44,12 +50,16 @@ const EVENTS: RunEvent[] = [
       clock_rate: 0.001,
     },
   },
-  { seq: 7, time: "2026-09-25T10:00:07.000Z", type: "terminal", data: { job_id: "run", status: "cancelled" } },
 ];
 
 describe("run event folding", () => {
   test("stages keep the time they started and ended", () => {
-    const progress = foldRunEvents(EMPTY_PROGRESS, EVENTS);
+    const progress = runProgress({
+      events: EVENTS,
+      status: "cancelled",
+      createdAt: START,
+      finishedAt: "2026-09-25T10:00:07.000Z",
+    });
 
     expect(progress.stages).toStrictEqual([
       { seq: 1, name: "Reading input", startSeconds: 1, endSeconds: 4 },
@@ -58,7 +68,7 @@ describe("run event folding", () => {
   });
 
   test("non-finite iteration values become infinities and NaN, missing values stay absent", () => {
-    const [point] = foldRunEvents(EMPTY_PROGRESS, EVENTS).iterations;
+    const [point] = foldRunEvents(STARTED, EVENTS).iterations;
 
     expect(point).toStrictEqual({
       iteration: 0,
@@ -71,33 +81,15 @@ describe("run event folding", () => {
   });
 
   test("replaying events from an earlier offset does not duplicate them", () => {
-    const once = foldRunEvents(EMPTY_PROGRESS, EVENTS);
+    const once = foldRunEvents(STARTED, EVENTS);
     const twice = foldRunEvents(once, EVENTS);
 
     expect(twice).toStrictEqual(once);
   });
-
-  test("the fraction never decreases and the terminal event is kept", () => {
-    const progress = foldRunEvents(EMPTY_PROGRESS, [
-      ...EVENTS.slice(0, 5),
-      {
-        seq: 5,
-        time: "2026-09-25T10:00:05.000Z",
-        type: "progress",
-        data: { stage: "Time tree", fraction: 0.3, message: "" },
-      },
-      ...EVENTS.slice(7),
-    ]);
-
-    expect({ fraction: progress.fraction, terminal: progress.terminal?.status }).toStrictEqual({
-      fraction: 0.5,
-      terminal: "cancelled",
-    });
-  });
 });
 
 describe("log filters", () => {
-  const entries = foldRunEvents(EMPTY_PROGRESS, EVENTS).entries;
+  const entries = foldRunEvents(STARTED, EVENTS).entries;
 
   test("the log holds stage changes and log lines in event order", () => {
     expect(entries.map((entry) => [entry.kind, entry.message])).toStrictEqual([

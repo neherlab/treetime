@@ -1,9 +1,10 @@
-import type { RunRecord, CoalescentPrior, TimetreeResults, TimetreeEstimates } from "@neherlab/app-contracts";
+import type { CoalescentPrior, TimetreeResults, TimetreeEstimates } from "@neherlab/app-contracts";
 import { useCallback, useMemo } from "react";
 
 import { Panel, SummaryStrip, type SummaryEntry } from "../components/Panel";
 import { formatDuration, formatLevel, formatRate, rSquaredText, yearDateText } from "../format";
 import { fromJsonFloat, nonFiniteLabel } from "../results/numbers";
+import { type Run, runDurationSeconds } from "../store/runs";
 import { useRootToTip } from "./rootToTip";
 import { RootToTipPlot } from "./RootToTipPlot";
 import { SelectionPanel } from "./SelectionPanel";
@@ -14,11 +15,11 @@ import type { TreeLink } from "./TreeWorkspace";
 const TIMETREE_COLORINGS = ["num_date"];
 
 export function TimetreeResultsView({
-  record,
+  run,
   data,
   tree,
 }: {
-  record: RunRecord;
+  run: Run;
   data: TimetreeResults;
   tree: TreeData | undefined;
 }) {
@@ -28,25 +29,25 @@ export function TimetreeResultsView({
     return <MissingTree />;
   }
 
-  return <TimetreeView record={record} data={data} estimates={estimates} tree={tree} />;
+  return <TimetreeView run={run} data={data} estimates={estimates} tree={tree} />;
 }
 
 function TimetreeView({
-  record,
+  run,
   data,
   estimates,
   tree,
 }: {
-  record: RunRecord;
+  run: Run;
   data: TimetreeResults;
   estimates: TimetreeEstimates;
   tree: TreeData;
 }) {
-  const summary = useMemo(() => timetreeSummary(record, estimates), [estimates, record]);
+  const summary = useMemo(() => timetreeSummary(run, estimates), [estimates, run]);
 
   const aside = useCallback(
-    (link: TreeLink) => <TimetreeAside record={record} tree={tree} data={data} link={link} />,
-    [data, record, tree],
+    (link: TreeLink) => <TimetreeAside run={run} tree={tree} data={data} link={link} />,
+    [data, run, tree],
   );
 
   return (
@@ -57,24 +58,14 @@ function TimetreeView({
   );
 }
 
-function TimetreeAside({
-  record,
-  tree,
-  data,
-  link,
-}: {
-  record: RunRecord;
-  tree: TreeData;
-  data: TimetreeResults;
-  link: TreeLink;
-}) {
+function TimetreeAside({ run, tree, data, link }: { run: Run; tree: TreeData; data: TimetreeResults; link: TreeLink }) {
   const regression = data.root_to_tip;
 
   const { points, line } = useRootToTip(regression);
 
   return (
     <>
-      <SelectionPanel runId={record.id} title={record.title} tree={tree.tree} link={link} />
+      <SelectionPanel run={run} tree={tree.tree} link={link} />
       <Panel
         figure
         title="Root-to-tip regression"
@@ -112,7 +103,7 @@ function TimetreeAside({
   );
 }
 
-function timetreeSummary(record: RunRecord, estimates: TimetreeEstimates): SummaryEntry[] {
+function timetreeSummary(run: Run, estimates: TimetreeEstimates): SummaryEntry[] {
   const relax = estimates.relaxed_clock;
   const r = estimates.r ?? undefined;
   const excluded = estimates.excluded_samples;
@@ -136,7 +127,7 @@ function timetreeSummary(record: RunRecord, estimates: TimetreeEstimates): Summa
       value: coalescentPriorText(estimates.coalescent_prior),
       detail: relax === undefined ? "Strict clock" : `Relaxed clock: slack ${relax.slack}, coupling ${relax.coupling}`,
     },
-    likelihoodEntry(record, estimates),
+    likelihoodEntry(run, estimates),
   ];
 }
 
@@ -199,10 +190,11 @@ function rateEntry(estimates: TimetreeEstimates): SummaryEntry {
   return { label: "Clock rate", value: `${formatRate(rate)} /site/yr`, detail };
 }
 
-function likelihoodEntry(record: RunRecord, estimates: TimetreeEstimates): SummaryEntry {
+function likelihoodEntry(run: Run, estimates: TimetreeEstimates): SummaryEntry {
   const written = estimates.log_likelihood;
 
-  const runTime = record.duration_seconds === undefined ? "" : `, ${formatDuration(record.duration_seconds)}`;
+  const seconds = runDurationSeconds(run);
+  const runTime = seconds === undefined ? "" : `, ${formatDuration(seconds)}`;
 
   const iterations = `${estimates.iterations} ${estimates.iterations === 1 ? "iteration" : "iterations"}${runTime}`;
 

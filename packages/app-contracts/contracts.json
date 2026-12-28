@@ -4605,6 +4605,10 @@
             "$ref": "#/components/schemas/OutputSelection",
             "description": "Output selection that produced the file."
           },
+          "description": {
+            "type": "string",
+            "description": "What the file holds."
+          },
           "alignment": {
             "description": "Alignment file the output belongs to, for an output written once per alignment file.",
             "$ref": "#/components/schemas/OutputAlignment",
@@ -4613,7 +4617,8 @@
         },
         "required": [
           "path",
-          "kind"
+          "kind",
+          "description"
         ],
         "description": "One file a command wrote."
       },

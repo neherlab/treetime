@@ -1,4 +1,3 @@
-import { Alert, AlertDescription } from "@neherlab/design/ui/alert";
 import { CopyButton } from "@neherlab/design/ui/copy-button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@neherlab/design/ui/input-group";
 import { useCallback, useMemo, useState } from "react";
@@ -8,7 +7,7 @@ import { OptionToggle } from "../components/OptionToggle";
 import { countWarnings, filterLog, logText, type LogFilter, type RunProgress } from "../results/progress";
 import { StageLog } from "./StageLog";
 
-export function LogTab({ progress, failure }: { progress: RunProgress; failure: string | undefined }) {
+export function LogTab({ progress }: { progress: RunProgress }) {
   const [filter, setFilter] = useState<LogFilter>("all");
   const [query, setQuery] = useState("");
   const entries = useMemo(() => filterLog(progress.entries, filter, query), [filter, progress.entries, query]);
@@ -49,12 +48,6 @@ export function LogTab({ progress, failure }: { progress: RunProgress; failure: 
           <CopyButton text={logText(entries)} label="Copy the log" />
         </>
       }
-    >
-      {failure !== undefined && (
-        <Alert variant="destructive">
-          <AlertDescription>The log cannot be followed: {failure}</AlertDescription>
-        </Alert>
-      )}
-    </StageLog>
+    ></StageLog>
   );
 }

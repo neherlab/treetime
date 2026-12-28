@@ -1,4 +1,3 @@
-import type { RunRecord } from "@neherlab/app-contracts";
 import { Card, CardAction, CardDescription, CardHeader, CardTitle } from "@neherlab/design/ui/card";
 import { cn } from "cn";
 import type { ReactNode } from "react";
@@ -6,6 +5,7 @@ import CircleX from "~icons/lucide/circle-x";
 import TriangleAlert from "~icons/lucide/triangle-alert";
 
 import { formatDuration } from "../format";
+import { type Run, runDurationSeconds } from "../store/runs";
 
 export function Panel({
   title,
@@ -56,11 +56,10 @@ export interface SummaryEntry {
   tone?: "caution" | "fault" | undefined;
 }
 
-export function runTimeEntry(record: RunRecord): SummaryEntry {
-  return {
-    label: "Run time",
-    value: record.duration_seconds === undefined ? "-" : formatDuration(record.duration_seconds),
-  };
+export function runTimeEntry(run: Run): SummaryEntry {
+  const seconds = runDurationSeconds(run);
+
+  return { label: "Run time", value: seconds === undefined ? "-" : formatDuration(seconds) };
 }
 
 const TONE_CLASS = {

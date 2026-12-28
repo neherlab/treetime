@@ -97,6 +97,7 @@ pub fn written_files(
             .strip_prefix(folder)
             .map_or_else(|_| path.clone(), Path::to_path_buf),
           kind,
+          description: kind.description().to_owned(),
           alignment: alignment.cloned(),
         }
       }));
@@ -114,6 +115,8 @@ pub struct OutputFile {
   pub path: PathBuf,
   /// Output selection that produced the file.
   pub kind: OutputSelection,
+  /// What the file holds.
+  pub description: String,
   /// Alignment file the output belongs to, for an output written once per alignment file.
   pub alignment: Option<OutputAlignment>,
 }
