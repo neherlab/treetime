@@ -5,6 +5,7 @@ use deser::{Deserialize, Serialize};
 use eyre::{Report, WrapErr};
 use itertools::{Either, Itertools};
 use schemars::JsonSchema;
+use std::cmp::Ordering;
 use std::io::BufRead;
 use std::path::Path;
 pub use treetime_primitives::date::{DateConstraint, DateExact, DateRange, DateValue};
@@ -208,5 +209,34 @@ fn read_date_value(cell: &str, options: &DateParserOptions) -> Result<Option<Dat
     return Ok(Some(DateValue::Range(DateRange { start, end })));
   }
 
-  Ok(None)
+  numeric_date_range(cell)
+}
+
+fn numeric_date_range(cell: &str) -> Result<Option<DateValue>, InvalidDate> {
+  let Some(bounds) = cell.strip_prefix('[').and_then(|rest| rest.strip_suffix(']')) else {
+    return Ok(None);
+  };
+  let Some((start, end)) = bounds.split_once(':') else {
+    return Err(InvalidDate::new(
+      "a numeric date range needs two bounds, such as [2013.2:2013.7]",
+    ));
+  };
+  let (start, end) = (numeric_range_bound(start)?, numeric_range_bound(end)?);
+  match start.total_cmp(&end) {
+    Ordering::Less => Ok(Some(DateValue::Uncertain(DateRange { start, end }))),
+    Ordering::Equal => Ok(Some(DateValue::Exact(DateExact { value: start }))),
+    Ordering::Greater => Err(InvalidDate::new("the range ends before it begins")),
+  }
+}
+
+fn numeric_range_bound(bound: &str) -> Result<f64, InvalidDate> {
+  let bound = bound.trim();
+  if bound.is_empty() {
+    return Err(InvalidDate::new("a bound of the range is missing"));
+  }
+  match bound.parse::<f64>() {
+    Ok(value) if value.is_finite() => Ok(value),
+    Ok(_) => Err(InvalidDate::new(format!("bound {bound} is not a finite number"))),
+    Err(error) => Err(InvalidDate::new(format!("bound {bound} is not a number ({error})"))),
+  }
 }

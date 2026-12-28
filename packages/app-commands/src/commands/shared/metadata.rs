@@ -92,7 +92,7 @@ pub struct DateColumnArgs {
 
   /// Give samples with an invalid date, such as 2021-02-29, no date instead of stopping
   ///
-  /// A date is invalid when its day or month lies outside the calendar (2021-02-29, 2024-13), or when a range ends before it begins (2024-01-03/2024-01-01). Without this flag the run stops and names each such sample and cell; with it, the run names them in a warning.
+  /// A date is invalid when its day or month lies outside the calendar (2021-02-29, 2024-13), when a range ends before it begins (2024-01-03/2024-01-01, [2006:2004]), or when a numeric range lacks a finite bound ([2004:], [2004:inf]). Without this flag the run stops and names each such sample and cell; with it, the run names them in a warning.
   #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, help_heading = "Input data"))]
   pub allow_invalid_dates: bool,
 }

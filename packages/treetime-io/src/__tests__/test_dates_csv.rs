@@ -159,6 +159,22 @@ mod tests {
     assert_eq!(Err(InvalidDate::new(reason)), actual);
   }
 
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::ordered(      "[2002.2:2004.3]",     Ok(Some(DateValue::Uncertain(DateRange { start: 2002.2, end: 2004.3 }))))]
+  #[case::spaced(       "[ 2002.2 : 2004.3 ]", Ok(Some(DateValue::Uncertain(DateRange { start: 2002.2, end: 2004.3 }))))]
+  #[case::equal(        "[2002.2:2002.2]",     Ok(Some(DateValue::Exact(DateExact { value: 2002.2 }))))]
+  #[case::reversed(     "[2006:2004]",         Err(InvalidDate::new("the range ends before it begins")))]
+  #[case::half_open(    "[2004:]",             Err(InvalidDate::new("a bound of the range is missing")))]
+  #[case::infinite(     "[2004:inf]",          Err(InvalidDate::new("bound inf is not a finite number")))]
+  #[case::not_a_number( "[2004:x]",            Err(InvalidDate::new("bound x is not a number (invalid float literal)")))]
+  #[case::one_bound(    "[2004]",              Err(InvalidDate::new("a numeric date range needs two bounds, such as [2013.2:2013.7]")))]
+  #[trace]
+  fn test_date_read_numeric_range(#[case] input: &str, #[case] expected: Result<Option<DateValue>, InvalidDate>) {
+    let actual = read_date(input, &DateParserOptions::default()).map(|date| date.map(|date| date.value));
+    assert_eq!(expected, actual);
+  }
+
   #[test]
   fn test_date_read_table_lists_invalid_cells_apart() -> Result<(), Report> {
     let table = metadata_read(
