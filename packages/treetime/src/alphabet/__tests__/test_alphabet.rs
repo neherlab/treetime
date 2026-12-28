@@ -64,7 +64,6 @@ mod tests {
     let alphabet = Alphabet::new(AlphabetName::Aa).unwrap();
     let actual = alphabet.canonical().collect_vec();
     let expected = vec![
-      AsciiChar::from_byte_unchecked(b'*'),
       AsciiChar::from_byte_unchecked(b'A'),
       AsciiChar::from_byte_unchecked(b'C'),
       AsciiChar::from_byte_unchecked(b'D'),
@@ -85,6 +84,7 @@ mod tests {
       AsciiChar::from_byte_unchecked(b'V'),
       AsciiChar::from_byte_unchecked(b'W'),
       AsciiChar::from_byte_unchecked(b'Y'),
+      AsciiChar::from_byte_unchecked(b'*'),
     ];
     assert_eq!(expected, actual);
   }

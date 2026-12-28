@@ -238,7 +238,7 @@ impl Alphabet {
   }
 
   pub(crate) fn canonical(&self) -> impl Iterator<Item = AsciiChar> + '_ {
-    self.canonical.iter()
+    self.index_to_char.iter().copied()
   }
 
   pub(crate) fn first_canonical(&self, set: StateSet) -> Option<AsciiChar> {
