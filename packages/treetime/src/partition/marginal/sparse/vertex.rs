@@ -57,7 +57,7 @@ pub(crate) enum FactorSide<'a> {
 
 /// The layout that a product must respect besides its factors: the tables of the message on the other side of the
 /// edge it is sent along, and the ranges where that side has no data. The layout splits groups of ranges but does not
-/// enter the product, and its groups are kept even if their rows equal the default rows.
+/// enter the product. Groups where that side has no data are kept even if their rows equal the default rows.
 #[derive(Clone, Copy)]
 pub(crate) struct OutputLayout<'a> {
   pub(crate) tables: &'a RangedTables,

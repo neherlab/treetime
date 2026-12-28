@@ -292,7 +292,8 @@ fn counted_groups<'a>(
 
 /// Groups of ranges on which every layer has the same factor: missing, one of its ranged tables, or its default. The
 /// layers are the tables of the messages of a product, and may include layouts that only split the groups. Groups where
-/// the preserved layer has a table, or is missing, are kept even if their rows equal the default rows.
+/// the preserved layer is missing are kept even if their rows equal the default rows; all others fold into the default
+/// when their rows equal it.
 pub(crate) fn group_specs<'a>(
   layers: &'a [&'a RangedTables],
   missing: &'a [&'a [(usize, usize)]],
@@ -335,7 +336,7 @@ pub(crate) fn group_specs<'a>(
       if start == end || active.is_empty() || range_contains(exclude, start) {
         continue;
       }
-      let keep = preserve.is_some_and(|i| matches!(active.get(&i), Some(Factor::Group(_) | Factor::Missing)));
+      let keep = preserve.is_some_and(|i| active.get(&i) == Some(&Factor::Missing));
       return Some(GroupSpec {
         ranges: vec![(start, end)],
         factors: active.iter().map(|(&i, &f)| (i, f)).collect(),
