@@ -76,7 +76,7 @@ mod tests {
       o!("germany") => 1.0,
     };
 
-    let pi = compute_pi_from_weights(&states, &weights);
+    let pi = compute_pi_from_weights(&states, &weights)?;
 
     assert_eq!(2, pi.len());
     pretty_assert_abs_diff_eq!(1.0, pi.sum(), epsilon = 1e-10);
@@ -93,7 +93,7 @@ mod tests {
       o!("germany") => 4.0,
     };
 
-    let pi = compute_pi_from_weights(&states, &weights);
+    let pi = compute_pi_from_weights(&states, &weights)?;
 
     assert_eq!(3, pi.len());
     pretty_assert_abs_diff_eq!(1.0, pi.sum(), epsilon = 1e-10);

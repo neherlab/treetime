@@ -108,11 +108,11 @@ The writers of every output (traits table, trait-probabilities table, augur node
 
 Constructs a GTR-like transition model for discrete traits.
 
-v1: `fn run` [packages/treetime/src/mugration/pipeline.rs#L83-L133](../../packages/treetime/src/mugration/pipeline.rs#L83-L133).
+v1: `fn run` [packages/treetime/src/mugration/pipeline.rs#L84-L134](../../packages/treetime/src/mugration/pipeline.rs#L84-L134).
 
 Start model:
 
-- Equilibrium frequencies `pi`: uniform (1/n_states) or from the weights file (fixed during refinement); optional pseudo-count smoothing with `--smooth-initial-pi`
+- Equilibrium frequencies `pi`: uniform (1/n_states) or from the weights file (fixed during refinement); optional pseudo-count smoothing with `--smooth-initial-pi`. `fn compute_pi_from_weights()` divides each weight by the sum of the weights, as v0, and a state without a weight takes the mean weight. When the sum overflows to infinity, it first divides the weights by the largest weight. A positive weight whose frequency rounds to zero stops the run with an error
 - Exchangeability matrix `W`: uniform (equal exchangeabilities), rate `Mu::FromMatrix(1.0)`
 
 Refinement spec: `GtrRefinement { iterations: --model-iterations (default 5), inference: InferGtrOptions { pc: --pc (default 1.0), fixed_pi: pi of the weights }, sampling_bias_correction: --sampling-bias-correction }`.

@@ -14,13 +14,14 @@ use crate::progress::LogSink;
 use crate::{make_error, progress_info, progress_warn};
 use eyre::Report;
 use indexmap::IndexSet;
-use itertools::Itertools;
+use itertools::{Itertools, izip};
 use ndarray::Array1;
 use statrs::statistics::Statistics;
 use std::collections::{BTreeMap, BTreeSet};
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
 use treetime_graph::node_names::NodeNames;
+use treetime_utils::array::ndarray::max_or;
 use treetime_utils::cast::ToF64Exact;
 
 pub fn run(
@@ -81,7 +82,7 @@ pub fn run(
   );
 
   let pi = match weights {
-    Some(weights_map) => compute_pi_from_weights(&states, weights_map),
+    Some(weights_map) => compute_pi_from_weights(&states, weights_map).map_err(OperationError::InvalidInput)?,
     None => compute_pi_uniform(n_states),
   };
 
@@ -204,7 +205,10 @@ pub struct WeightCoverageResult {
   pub(crate) missing_ratio: f64,
 }
 
-pub(crate) fn compute_pi_from_weights(states: &StateAlphabet, weights: &BTreeMap<String, f64>) -> Array1<f64> {
+pub(crate) fn compute_pi_from_weights(
+  states: &StateAlphabet,
+  weights: &BTreeMap<String, f64>,
+) -> Result<Array1<f64>, Report> {
   let mean_weight = weights.values().mean();
 
   let weights_arr: Array1<f64> = states
@@ -212,8 +216,25 @@ pub(crate) fn compute_pi_from_weights(states: &StateAlphabet, weights: &BTreeMap
     .map(|state| *weights.get(state).unwrap_or(&mean_weight))
     .collect();
 
+  let max_weight = max_or(&weights_arr, 0.0)?;
   let sum = weights_arr.sum();
-  weights_arr / sum
+  let pi = if sum.is_infinite() {
+    let scaled = &weights_arr / max_weight;
+    let scaled_sum = scaled.sum();
+    scaled / scaled_sum
+  } else {
+    &weights_arr / sum
+  };
+
+  if let Some((state, weight, _)) =
+    izip!(states.iter(), &weights_arr, &pi).find(|&(_, &weight, &frequency)| weight > 0.0 && frequency == 0.0)
+  {
+    return make_error!(
+      "Mugration: the weight {weight:e} of state '{state}' is too small next to the largest weight {max_weight:e}: \
+       its equilibrium frequency rounds to zero"
+    );
+  }
+  Ok(pi)
 }
 
 pub(crate) fn compute_pi_uniform(n_states: usize) -> Array1<f64> {
