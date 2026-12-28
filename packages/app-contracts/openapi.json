@@ -3003,6 +3003,11 @@
             "const": "branch-lengths-not-converged"
           },
           {
+            "description": "The clock fit counted missing branch lengths as zero.",
+            "type": "string",
+            "const": "missing-branch-lengths"
+          },
+          {
             "description": "Some final dates lie outside the input dates: a tip outside its own input date range, a tip without an input date outside the sampling period (the range from the earliest to the latest input date), or an internal node after the latest input date. The clock alone dates these nodes, as it does for the tips that the clock filter flagged.",
             "type": "string",
             "const": "dates-outside-input-dates"
@@ -9490,6 +9495,11 @@
               "rich,mrbayes"
             ],
             "x-cli-flag": "--newick-dialect"
+          },
+          "allow_missing_branch_lengths": {
+            "description": "Count missing branch lengths as zero in the clock fit and list the affected edges in a warning.\n\nBy default, the clock fit requires a length on every edge. Negative lengths always stop the fit.",
+            "type": "boolean",
+            "x-cli-flag": "--allow-missing-branch-lengths"
           },
           "metadata": {
             "description": "Metadata table (CSV or TSV) with one row per sample\n\n`--metadata-id-columns` names the column that links a row to a tree tip. The other columns hold the data of the\nsample, such as its sampling date or its traits. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a\ncompressed file.",

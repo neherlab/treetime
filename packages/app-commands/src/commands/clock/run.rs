@@ -46,6 +46,7 @@ pub fn run_clock(
   let params = ClockParams {
     clock_filter: clock_args.clock_filter,
     allow_negative_rate: clock_args.allow_negative_rate,
+    allow_missing_branch_lengths: clock_args.allow_missing_branch_lengths,
     reroot_spec: clock_args
       .reroot
       .as_ref()

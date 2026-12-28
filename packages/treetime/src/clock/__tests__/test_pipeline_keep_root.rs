@@ -32,6 +32,7 @@ mod tests {
     let params = ClockParams {
       clock_filter: 0.0,
       allow_negative_rate: true,
+      allow_missing_branch_lengths: false,
       reroot_spec: None,
       prune_tips: PruneTips::default(),
     };

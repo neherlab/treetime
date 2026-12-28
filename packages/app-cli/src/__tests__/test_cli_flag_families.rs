@@ -56,7 +56,7 @@ pub(crate) mod tests {
                       "--cross-parent-messages"]),
     (AN,            &["--translations", "--cds-selection", "--aa-root-sequence", "--aa-model", "--segment-trees",
                       "--segment-alignments", "--model-file", "--branch-length-unit", "--node-data-sequences"]),
-    (CL,            &[]),
+    (CL,            &["--allow-missing-branch-lengths"]),
     (MU,            &["--attribute", "--weights", "--lat-longs", "--missing-data", "--pc", "--missing-weights-threshold",
                       "--model-iterations", "--sampling-bias-correction", "--smooth-initial-pi",
                       "--filter-uninformative-root"]),

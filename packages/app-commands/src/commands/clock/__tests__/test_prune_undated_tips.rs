@@ -16,7 +16,7 @@ mod tests {
   use treetime::progress::NoopProgress;
   use treetime_utils::vec_of_owned;
 
-  const TREE: &str = "((A:0.1,B:0.2):0.1,((C:0.3,D:0.4):0.1,((E:0.2,F:0.3):0.1,(G:0.25,H:0.2):0.1):0.1));";
+  const TREE: &str = "((A:0.1,B:0.2):0.1,((C:0.3,D:0.4):0.1,((E:0.2,F:0.3):0.1,(G:0.25,H:0.2):0.1):0.1):0);";
 
   const METADATA: &str =
     "strain\tdate\nA\t2016-01-01\nB\t2017-01-01\nC\t2018-01-01\nD\t2019-01-01\nE\tXXXX-XX-XX\nF\t\nG\t2019-XX-XX\n";

@@ -1,4 +1,4 @@
-use crate::branch_lengths::branch_length_or_zero;
+use crate::branch_lengths::{branch_length_or_zero, invalid_branch_length_descriptions, is_valid_branch_length_value};
 use crate::cancel::Cancel;
 use crate::clock::assign_dates::assign_dates;
 use crate::clock::clock_filter::clock_filter;
@@ -8,13 +8,14 @@ use crate::clock::clock_state::ClockInputs;
 use crate::clock::divergence::root_to_node_divergences;
 use crate::clock::prune_tips::{PruneTips, TipRemoval, remove_tips};
 use crate::clock::rtt::{ClockRegressionResult, gather_clock_regression_results};
-use crate::error::{NoPositiveRateRoot, OperationError};
-use crate::progress::{LogSink, StageSink};
+use crate::error::{NoPositiveRateRoot, OperationError, input_error};
+use crate::progress::{LogSink, RunWarning, RunWarningKind, StageSink};
 use crate::progress_warn;
-use crate::reroot::date_free::{LengthsAdvice, reroot_date_free};
+use crate::reroot::date_free::reroot_date_free_with_checked_lengths;
 use crate::reroot::driver::{reroot_at_best_root, update_clock_inputs};
 use crate::reroot::params::{RerootParams, RerootSpec};
 use eyre::{Report, WrapErr};
+use itertools::Itertools;
 use std::collections::BTreeSet;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::{EdgeMap, NodeMap};
@@ -31,6 +32,7 @@ pub fn run(
   log: &dyn LogSink,
 ) -> Result<ClockOutput, OperationError> {
   cancel.check().map_err(OperationError::classify)?;
+  check_branch_lengths(&input, params.allow_missing_branch_lengths, log).map_err(OperationError::classify)?;
   stages.report("Assigning dates", 0.1, "");
   let mut inputs = ClockInputs::new(&input.graph);
   assign_dates(&input.graph, &input.dates, &mut inputs).map_err(OperationError::InvalidInput)?;
@@ -90,6 +92,39 @@ pub struct ClockOutput {
   pub regression_results: Vec<ClockRegressionResult>,
   pub names: NodeNames,
   pub branch_lengths: EdgeMap<Option<f64>>,
+}
+
+fn check_branch_lengths(input: &ClockInput, allow_missing: bool, log: &dyn LogSink) -> Result<(), Report> {
+  let invalid = invalid_branch_length_descriptions(&input.graph, &input.branch_lengths, &input.names)?;
+  if invalid.is_empty() {
+    return Ok(());
+  }
+  let edges = invalid.join("\n  ");
+  if !allow_missing
+    || input
+      .branch_lengths
+      .values()
+      .flatten()
+      .any(|&length| !is_valid_branch_length_value(length))
+  {
+    return Err(input_error(format!(
+      "The clock fit requires finite, non-negative branch lengths. The flag --allow-missing-branch-lengths counts \
+       missing lengths as zero. Invalid edges:\n  {edges}"
+    )));
+  }
+  let names = input
+    .graph
+    .get_edges()
+    .filter(|edge| input.branch_lengths[&edge.key()].is_none())
+    .map(|edge| input.names[edge.target()].to_owned())
+    .sorted()
+    .collect_vec();
+  log.warning(&RunWarning {
+    kind: RunWarningKind::MissingBranchLengths,
+    message: format!("The clock fit counts missing branch lengths as zero on these edges:\n  {edges}"),
+    names,
+  });
+  Ok(())
 }
 
 fn estimate_clock_model_with_prefilter(
@@ -216,12 +251,11 @@ fn reroot_clock_tree_date_free(
     branch_lengths,
     inputs,
   } = tree;
-  let result = reroot_date_free(
+  let result = reroot_date_free_with_checked_lengths(
     graph,
     branch_lengths,
     spec,
     &|key| inputs.likely_time(key).is_some(),
-    LengthsAdvice::OptimizeTheTree,
     names,
     log,
   )?;
@@ -266,6 +300,7 @@ fn reroot_and_fit(
 pub struct ClockParams {
   pub clock_filter: f64,
   pub allow_negative_rate: bool,
+  pub allow_missing_branch_lengths: bool,
   pub reroot_spec: Option<RerootSpec>,
   pub prune_tips: PruneTips,
 }

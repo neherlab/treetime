@@ -66,6 +66,7 @@
 
 - `--clock-rate` is a flag of `timetree` only, as in v0
 - [x] `--allow-negative-rate`
+- [x] `--allow-missing-branch-lengths` counts missing lengths as zero and lists the edges in a warning. By default, `clock` rejects missing lengths. It always rejects negative lengths
 - [ ] `--tip-slack`, `--covariation`, `--sequence-length`: removed in v1; the CLI stops at `--tip-slack` and `--covariation` with a message, and drops `--sequence-length` with its value ([kb/decisions/clock-ordinary-least-squares-regression.md](../decisions/clock-ordinary-least-squares-regression.md))
 - [x] `--reroot` / `--outgroup` / `--keep-root`
 - [ ] `--aln`, `--gtr`, `--gtr-params`, `--vcf-reference`, `--branch-length-mode`, `--method-anc`, `--prune-short`: removed in v1, because the regression uses the branch lengths of the input tree and v0 reads the alignment only for `--covariation` ([kb/decisions/clock-ordinary-least-squares-regression.md](../decisions/clock-ordinary-least-squares-regression.md)). The CLI drops the 0.x `--aln` with its value and stops at `--vcf-reference` with a message

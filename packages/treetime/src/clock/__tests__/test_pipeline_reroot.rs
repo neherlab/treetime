@@ -124,6 +124,7 @@ mod tests {
       let params = ClockParams {
         clock_filter,
         allow_negative_rate: true,
+        allow_missing_branch_lengths: false,
         reroot_spec: Some(spec.clone()),
         prune_tips: PruneTips::default(),
       };

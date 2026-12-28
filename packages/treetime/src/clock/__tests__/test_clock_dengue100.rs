@@ -85,6 +85,7 @@ mod tests {
       let params = ClockParams {
         clock_filter,
         allow_negative_rate: false,
+        allow_missing_branch_lengths: false,
         reroot_spec: (!keep_root).then(RerootSpec::default),
         prune_tips: PruneTips::default(),
       };

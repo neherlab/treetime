@@ -30,6 +30,7 @@ mod tests {
     let params = ClockParams {
       clock_filter: CLOCK_FILTER_IQD,
       allow_negative_rate: false,
+      allow_missing_branch_lengths: false,
       reroot_spec,
       prune_tips: PruneTips {
         filtered: true,
@@ -84,6 +85,7 @@ mod tests {
     let params = ClockParams {
       clock_filter: CLOCK_FILTER_IQD,
       allow_negative_rate: false,
+      allow_missing_branch_lengths: false,
       reroot_spec: Some(RerootSpec::Tips(outgroup)),
       prune_tips: PruneTips {
         filtered: true,
@@ -117,6 +119,7 @@ mod tests {
     let params = ClockParams {
       clock_filter,
       allow_negative_rate: false,
+      allow_missing_branch_lengths: false,
       reroot_spec: Some(RerootSpec::default()),
       prune_tips: PruneTips {
         filtered,
@@ -142,6 +145,7 @@ mod tests {
     let params = ClockParams {
       clock_filter: 0.0,
       allow_negative_rate: false,
+      allow_missing_branch_lengths: false,
       reroot_spec: Some(RerootSpec::Tips(vec![outgroup_key])),
       prune_tips: PruneTips {
         undated: true,

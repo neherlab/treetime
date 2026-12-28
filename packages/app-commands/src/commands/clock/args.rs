@@ -36,6 +36,7 @@ const CLOCK_MISSING_TREE_TIP: &str =
 pub struct TreetimeClockArgs {
   pub(crate) tree: PathBuf,
   pub(crate) newick_dialect: NewickDialect,
+  pub(crate) allow_missing_branch_lengths: bool,
   pub(crate) dates: DatesInput,
   pub(crate) clock_filter: f64,
   pub(crate) allow_negative_rate: bool,
@@ -58,6 +59,7 @@ impl TryFrom<TreetimeClockArgsRaw> for TreetimeClockArgs {
       config_args: _,
       tree: TreeArgs { tree },
       newick_dialect: TreeDialectArgs { newick_dialect },
+      allow_missing_branch_lengths,
       metadata: MetadataArgs { metadata },
       metadata_id: MetadataIdArgs {
         metadata_id_columns,
@@ -105,6 +107,7 @@ impl TryFrom<TreetimeClockArgsRaw> for TreetimeClockArgs {
     Ok(Self {
       tree,
       newick_dialect: newick_dialect.dialect(),
+      allow_missing_branch_lengths,
       dates: DatesInput {
         metadata: MetadataInput {
           path: metadata,
@@ -220,6 +223,12 @@ pub struct TreetimeClockArgsRaw {
   #[schemars(flatten)]
   #[deser(flatten)]
   pub newick_dialect: TreeDialectArgs,
+
+  /// Count missing branch lengths as zero in the clock fit and list the affected edges in a warning.
+  ///
+  /// By default, the clock fit requires a length on every edge. Negative lengths always stop the fit.
+  #[cfg_attr(feature = "clap", clap(long, hide_short_help = true, help_heading = "Input data"))]
+  pub allow_missing_branch_lengths: bool,
 
   #[cfg_attr(feature = "clap", clap(flatten))]
   #[schemars(flatten)]

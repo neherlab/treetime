@@ -505,6 +505,7 @@ export const zRunWarningKind = z.union([
   z.literal('annotation-peptide-rejected'),
   z.literal('partition-without-variable-sites'),
   z.literal('branch-lengths-not-converged'),
+  z.literal('missing-branch-lengths'),
   z.literal('dates-outside-input-dates'),
   z.literal('filtered-tips-removed'),
   z.literal('undated-tips-removed'),
@@ -2096,6 +2097,7 @@ export const zClockConfig = z.strictObject({
     'rich,nhx',
     'rich,mrbayes'
   ]).optional(),
+  allow_missing_branch_lengths: z.boolean().optional(),
   metadata: z.string().optional(),
   metadata_id_columns: z.array(z.string()).optional(),
   metadata_delimiters: z.array(z.string().length(1)).optional(),

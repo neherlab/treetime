@@ -468,11 +468,11 @@ variant = "date-column"
 datasets = ["dengue/20"]
 args = "--date-column=date"
 
-# A tree whose internal edges have no branch lengths, which clock reads as 0, as v0 does
+# Count missing internal branch lengths as zero for the clock fit, as in v0
 [[clock]]
 variant = "tree-without-internal-branch-lengths"
 datasets = ["zika/20"]
-args = "--tree={data}/smoke/zika-20-tree-without-internal-branch-lengths.nwk"
+args = "--tree={data}/smoke/zika-20-tree-without-internal-branch-lengths.nwk --allow-missing-branch-lengths"
 
 # The tip removal of augur refine --clock-filter-iqd: the 3 tips that the clock filter flags and the 4 tips without a
 # usable date leave the tree, except the flagged tip that --keep-tips names

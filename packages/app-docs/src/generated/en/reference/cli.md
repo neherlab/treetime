@@ -840,6 +840,9 @@ treetime clock -t tree.nwk -m metadata.tsv --keep-root --output-rtt rtt.tsv
 
   Possible values: `classic,plain`, `classic,beast`, `classic,nhx`, `classic,mrbayes`, `enewick,plain`, `enewick,beast`, `enewick,nhx`, `enewick,mrbayes`, `rich,plain`, `rich,beast`, `rich,nhx`, `rich,mrbayes`
 
+* `--allow-missing-branch-lengths` — Count missing branch lengths as zero in the clock fit and list the affected edges in a warning.
+
+   By default, the clock fit requires a length on every edge. Negative lengths always stop the fit.
 * `-m`, `--metadata <FILE>` — Metadata table (CSV or TSV) with one row per sample
 
    `--metadata-id-columns` names the column that links a row to a tree tip. The other columns hold the data of the sample, such as its sampling date or its traits. A path that ends in `.gz`, `.bz2`, `.xz`, or `.zst` reads a compressed file.

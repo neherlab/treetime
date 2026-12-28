@@ -6777,6 +6777,19 @@
             }
           ]
         },
+        "allow_missing_branch_lengths": {
+          "anyOf": [
+            {
+              "description": "Count missing branch lengths as zero in the clock fit and list the affected edges in a warning.\n\nBy default, the clock fit requires a length on every edge. Negative lengths always stop the fit.",
+              "type": "boolean",
+              "default": false
+            },
+            {
+              "type": "string",
+              "pattern": "\\{\\{.*\\}\\}"
+            }
+          ]
+        },
         "metadata": {
           "anyOf": [
             {

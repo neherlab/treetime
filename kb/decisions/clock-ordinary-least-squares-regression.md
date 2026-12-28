@@ -21,7 +21,7 @@ following an unpublished derivation and reference scripts of the maintainers (`r
 - root search: `fn search_edges()` and `fn optimize_exact()`
   [packages/treetime/src/reroot/edge_search.rs](../../packages/treetime/src/reroot/edge_search.rs)
 - reroot driver of every command, and its entry for the date-free methods: `fn reroot_at_best_root()`
-  [packages/treetime/src/reroot/driver.rs](../../packages/treetime/src/reroot/driver.rs), `fn reroot_date_free()`
+  [packages/treetime/src/reroot/driver.rs](../../packages/treetime/src/reroot/driver.rs), `fn reroot_date_free_with_checked_lengths()`
   [packages/treetime/src/reroot/date_free.rs](../../packages/treetime/src/reroot/date_free.rs)
 - Gaussian timetree: `struct GaussianTree` [packages/treetime/src/clock/gaussian.rs#L15-L28](../../packages/treetime/src/clock/gaussian.rs#L15-L28), built by `fn GaussianTree::new()`
   [packages/treetime/src/clock/gaussian.rs#L31-L109](../../packages/treetime/src/clock/gaussian.rs#L31-L109); node marginals and rate uncertainty `fn GaussianTree::clock()` [packages/treetime/src/clock/gaussian.rs#L111-L139](../../packages/treetime/src/clock/gaussian.rs#L111-L139);
@@ -29,6 +29,8 @@ following an unpublished derivation and reference scripts of the maintainers (`r
   [packages/treetime/src/timetree/init.rs#L165-L193](../../packages/treetime/src/timetree/init.rs#L165-L193) and `fn clock_fit_or_gaussian_rate()` [packages/treetime/src/timetree/init.rs#L195-L203](../../packages/treetime/src/timetree/init.rs#L195-L203)
 
 ## Decision
+
+The `clock` command requires a finite, non-negative length on every edge before it searches for a root or fits the clock. A missing length is not a measured zero. With `--allow-missing-branch-lengths`, each missing length contributes zero to distances and a warning lists the affected edges. A negative length always stops the fit. TreeTime 0.x takes missing lengths as zero and keeps negative values ([packages/legacy/treetime/treetime/treeanc.py#L346-L355](../../packages/legacy/treetime/treetime/treeanc.py#L346-L355)).
 
 **Regression.** For a root $r$, the clock fits $d_i(r) = \alpha + \mu t_i$ to the dated tips $i$ that are not
 outliers, each with weight one, from the sums $(n, \sum t, \sum t^2, \sum d, \sum d^2, \sum t d)$. Moving the root

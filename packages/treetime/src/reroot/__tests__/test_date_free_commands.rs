@@ -116,6 +116,7 @@ mod tests {
       let params = ClockParams {
         clock_filter: CLOCK_FILTER_IQD,
         allow_negative_rate: false,
+        allow_missing_branch_lengths: false,
         reroot_spec: Some(spec.reroot_spec(&tree)),
         prune_tips: PruneTips::default(),
       };

@@ -22,6 +22,17 @@ pub(crate) fn reroot_date_free(
   log: &dyn LogSink,
 ) -> Result<RerootResult, Report> {
   require_valid_lengths(graph, branch_lengths, spec, advice, names)?;
+  reroot_date_free_with_checked_lengths(graph, branch_lengths, spec, is_dated, names, log)
+}
+
+pub(crate) fn reroot_date_free_with_checked_lengths(
+  graph: &mut Graph,
+  branch_lengths: &mut EdgeMap<Option<f64>>,
+  spec: &RerootSpec,
+  is_dated: &dyn Fn(GraphNodeKey) -> bool,
+  names: &mut NodeNames,
+  log: &dyn LogSink,
+) -> Result<RerootResult, Report> {
   let times = graph
     .get_nodes()
     .map(|node| {
