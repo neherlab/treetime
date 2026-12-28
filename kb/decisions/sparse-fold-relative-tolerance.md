@@ -1,12 +1,12 @@
 # When sparse sites share a probability profile
 
-**Rule:** Share a profile only if every state passes both limits: `1e-3` on the absolute log ratio and `1e-12` on the absolute probability difference. A zero matches only zero. Neither limit adds a floor.
+**Rule:** Share a profile only if every state passes both limits: `1e-3` on the absolute log ratio and `1e-9` on the absolute probability difference. A zero matches only zero. Neither limit adds a floor. The absolute limit was `1e-12` until the sweep under [Absolute limit](#absolute-limit).
 
 In [message.rs](../../packages/treetime/src/partition/marginal/sparse/message.rs), `combine_messages()` replaces a site's profile $p$ with its shared profile $q$ when each pair is zero or both values are positive and satisfy
 
-$$|\ln(p_i/q_i)| \le \tau = 10^{-3} \quad\text{and}\quad |p_i-q_i| \le 10^{-12}.$$
+$$|\ln(p_i/q_i)| \le \tau = 10^{-3} \quad\text{and}\quad |p_i-q_i| \le 10^{-9}.$$
 
-`FOLD_RELATIVE_TOL` and `FOLD_ABSOLUTE_TOL` apply to both marginal passes. The Fitch state selects the row. Its most probable state can differ from that key.
+`FoldTolerance` in [partition.rs](../../packages/treetime/src/partition/marginal/sparse/partition.rs) holds both limits and applies to both marginal passes. Products kept in log space compare log rows by the same limits. `FoldTolerance::EXACT` turns folding off; tests use it to compare sparse with dense exactly. The Fitch state selects the row. Its most probable state can differ from that key.
 
 **Trade-off:** On a synthetic tree, both limits together took 0.38 s and 64 MiB. A strict log ratio of `1e-12` took 0.93 s and 156 MiB. Both gave the same internal letters. The limits apply to one replacement, not the final tree.
 
@@ -14,7 +14,7 @@ $$|\ln(p_i/q_i)| \le \tau = 10^{-3} \quad\text{and}\quad |p_i-q_i| \le 10^{-12}.
 
 **Common states:** The `1e-3` log ratio alone changed a 21-letter protein result to all `M`. Rerooting also changed a log-likelihood by 2.73e-6. The absolute limit prevents both changes in these examples.
 
-**Rare states:** [forward.rs](../../packages/treetime/src/partition/marginal/sparse/forward.rs) divides the parent posterior by the child's contribution to recover the evidence outside that child. Dividing both profiles by the same positive factor preserves their ratio. Adding a floor before the comparison can hide that ratio.
+**Rare states:** a message towards a child is the product of the messages from the parent and the other children ([forward.rs](../../packages/treetime/src/partition/marginal/sparse/forward.rs)). At polytomies of four or more children, it divides the child's message out of the product of all messages, in log space. Rare states of a row can carry the evidence of a sibling, so a floor or a purely absolute comparison can hide it. The earlier design divided the parent posterior by the child's contribution; the experiments below come from that design.
 
 - **Experimental rule (`21ba4d1`):** compare $\left|\ln((p_i+f)/(q_i+f))\right|$ with $10^{-3}$, where $f=10^{-12}$. This hides differences near $10^{-15}$. On `(A:1e-5,B:1e-5,C:1e-5,D:0.1)` with D missing at one site, sharing the row that includes D changes the log odds of C versus A sent to tip A from -25.84 (dense) to -29.72. Both log-ratio limits without a floor matched dense in this example. See `test_missing_sibling_outside_odds`
 - **Earlier absolute rule:** share bit-identical rows or require agreement of incoming labels and a peak above $1-\epsilon$. Forward `POSTERIOR_FOLD_EPS` was $10^{-4}$, backward `LIKELIHOOD_FOLD_EPS` was $10^{-15}$. One child could dominate the peak. On `lassa/L/200` the outside evidence for another state fell from 3.1e-2 to 2.0e-3 at one site
@@ -25,13 +25,41 @@ For one replacement, fixed tree and model, let $\ell=\sum_i p_i b_i>0$ with outs
 
 $$e^{-\tau}\ell \le \sum_i q_i b_i \le e^{\tau}\ell.$$
 
-In exact arithmetic the log-likelihood changes by at most $\tau$, or zero for normalized profiles and constant $b_i$. One replacement per site at 30,000 sites gives an upper bound of 30 nats at `1e-3` or $3\cdot10^{-8}$ at `1e-12`. Multiple branches can replace the same site. This bound does not cover fitted lengths, topology or dates.
+In exact arithmetic the log-likelihood changes by at most $\tau$, or zero for normalized profiles and constant $b_i$. The absolute limit also bounds the change of $\ell$ by $10^{-9}\sum_i b_i$. Multiple branches can replace the same site. These bounds do not cover fitted lengths, topology or dates, and no bound covers arbitrary datasets: the measurements below and the tests are the evidence.
 
 ## Partial groups
 
 - Share the default row only if every state with sites in the group passes the comparison. Groups can come from missing children or a child's own groups. The actual product still contributes to the local log-likelihood
-- Retain groups from the node's backward message in its posterior. In `compute_msg_to_child()` divide each range by the child's actual group or default row, even if the posterior folded. Equal products can have different factors, for example beside a missing sibling
+- A message towards a child keeps the child's tables as separate groups only where the child has no data, for their counts and likelihood; elsewhere a group whose rows equal the default folds. Equal products can have different factors, for example beside a missing sibling, so groups follow the factors of the product, not its values
 - Grouping by child count alone moved the fixed-tree log-likelihood by about 30 nats on `sc2/2844`. See [kb/algo/ancestral.md](../algo/ancestral.md)
+
+## Absolute limit
+
+In December 2026 the absolute limit rose from `1e-12` to `1e-9`, with the relative limit at `1e-3`. In clonal data most explicit rows differ from the shared row of their state by far less than `1e-9`, but only in states far from the peak, which the relative limit alone keeps.
+
+<details><summary>Sweep of the absolute limit, <code>ancestral</code>, sparse</summary>
+
+Release build of the redesigned sparse passes, 4 threads, one host. Rows count explicit sites in messages towards children; log-likelihood errors are against exact folding; spread is the largest difference between node log-likelihoods, zero in exact arithmetic.
+
+| `lassa/L/500` | Rows towards children | Posterior rows | Seconds | Peak MiB | Log-likelihood error | Spread |
+| --- | --: | --: | --: | --: | --: | --: |
+| exact | 3.37M | 1.28M | 4.66 | 540 | - | 1e-7 |
+| `1e-12` | 2.55M | 758k | 3.08 | 367 | 3e-8 | 2e-8 |
+| `1e-9` | 2.19M | 623k | 2.49 | 321 | 3e-6 | 2e-6 |
+| `1e-6` | 1.96M | 589k | 2.26 | 297 | 1e-3 | 3.5e-4 |
+| `1e-4` or none | 1.95M | 588k | 2.25 | 295 | 3e-4 | 2.8e-3 |
+
+- `rsv/a/500` at `1e-9`: rows towards children 367k to 298k, 0.61 s to 0.55 s, 105 to 94 MiB, spread 2e-6
+- `flu/h3n2/500` at `1e-9`: rows 30k to 22k, spread 1e-6
+- `mpox/clade-ii/500`: unchanged; its rows differ by more than the relative limit
+- Above `1e-6` the relative limit binds. At `1e-9`, a relative limit of `1e-2` folds 1% to 6% more rows and triples the spread
+- Reconstructed sequences match exact folding on all four datasets at every setting
+
+</details>
+
+Folding the messages towards children after propagating them along the child's edge, with a relative limit on the propagated rows, folded 12% to 37% more rows at `1e-4` but spread node log-likelihoods by up to 2.3e-3 on Lassa, and its error grows when branch optimization shortens the edge. It was not adopted.
+
+**Tests:** `test_prop_marginal_dense_sparse_simulated_agree_on_likelihood` compares exact folding with dense to a relative `1e-13`. `..._with_default_folding` requires default folding to stay within `1e-6` of dense in log-likelihood on simulated alignments. That budget checks small simulated cases; it is not a guarantee for arbitrary datasets.
 
 ## Evidence
 
@@ -88,7 +116,7 @@ Ten random subtree moves per dataset, nonuniform GTR, subtree from a separate re
 | $\tau = 10^{-2}$ | 6.3e-5 / 8.4e-5 | 0.012 / 0.014 | 0.040 / 0.036 |
 
 - `flu/h3n2/500`, fixed topology, 917 edges: maximum sparse versus dense length difference 3.4e-4 with the absolute rule (398 above 1e-7), 2.4e-10 with the relative rule. The below-root cases of `test_root_polytomy_sparse_matches_dense` now pass
-- Relative log-likelihood tolerances: `test_prop_marginal_dense_sparse_gap_free_consistency` uses 1e-14 on random trees; `test_prop_marginal_dense_sparse_simulated_agree_on_likelihood` uses 1e-13 on simulated alignments
+- Relative log-likelihood tolerances: `test_prop_marginal_dense_sparse_gap_free_consistency` uses 1e-14 on random trees; `test_prop_marginal_dense_sparse_simulated_agree_on_likelihood` uses 1e-13 on simulated alignments with exact folding
 - Saturation brings profiles toward equilibrium. Sites outside tolerance stay explicit. `test_reconstruct_aa_gives_a_named_model_the_same_mutations_at_every_branch_length_scale` gives the same mutations at original and 1000-fold lengths
 
 </details>
