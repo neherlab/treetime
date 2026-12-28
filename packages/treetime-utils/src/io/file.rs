@@ -1,4 +1,4 @@
-use crate::io::compression::{CompressionType, Compressor, Decompressor};
+use crate::io::compression::{CompressionType, Compressor, CompressorSettings, Decompressor};
 use crate::io::fs::ensure_dir;
 use eyre::{Report, WrapErr};
 use log::info;
@@ -50,6 +50,7 @@ pub fn write_file_with(
 
 pub fn create_file_or_stdout(filepath: impl AsRef<Path>) -> Result<FileWriter, Report> {
   let filepath = filepath.as_ref();
+  let compression = CompressorSettings::from_path(filepath)?;
 
   let file: Box<dyn Write + Sync + Send> = if is_path_stdout(filepath) {
     info!("File path is '{}'. Writing to standard output.", filepath.display());
@@ -60,7 +61,7 @@ pub fn create_file_or_stdout(filepath: impl AsRef<Path>) -> Result<FileWriter, R
   };
 
   let buf_file = BufWriter::with_capacity(DEFAULT_FILE_BUF_SIZE, file);
-  let compressor = Compressor::from_path(buf_file, filepath)?;
+  let compressor = compression.compressor(buf_file)?;
   let buf_compressor = BufWriter::with_capacity(DEFAULT_FILE_BUF_SIZE, compressor);
   Ok(FileWriter {
     inner: buf_compressor,

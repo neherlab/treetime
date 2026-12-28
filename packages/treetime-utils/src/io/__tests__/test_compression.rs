@@ -1,9 +1,10 @@
 #[cfg(test)]
 mod tests {
   use crate::assert_error;
-  use crate::io::compression::{CompressionType, Compressor, Decompressor};
+  use crate::error::report_to_string;
+  use crate::io::compression::{CompressionType, CompressorSettings, Decompressor};
   use eyre::{Report, WrapErr};
-  use helpers::{FailingFlush, alignment, compress, compress_with_threads, decompress};
+  use helpers::{FailingFlush, alignment, compress, compress_with_threads, decompress, no_level};
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use std::io::Write;
@@ -52,12 +53,29 @@ mod tests {
 
   #[test]
   fn test_compression_finish_returns_the_flush_error() -> Result<(), Report> {
-    let mut compressor = Compressor::new(FailingFlush, &CompressionType::None)?;
+    let mut compressor = CompressorSettings::new(&CompressionType::None, None, no_level)?.compressor(FailingFlush)?;
     compressor
       .write_all(CONTENT.as_bytes())
       .wrap_err("When writing the content")?;
     assert_error!(compressor.finish(), "While finishing compressed file: disk full");
     Ok(())
+  }
+
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::xz_highest(CompressionType::Xz,        "9",  None)]
+  #[case::xz_above(  CompressionType::Xz,        "99", Some("Compression level 99 from environment variable 'XZ_COMPRESSION' is outside the levels 0 to 9"))]
+  #[case::gzip_above(CompressionType::Gzip,      "10", Some("Compression level 10 from environment variable 'GZ_COMPRESSION' is outside the levels 0 to 9"))]
+  #[case::bzip2_zero(CompressionType::Bzip2,     "0",  Some("Compression level 0 from environment variable 'BZ2_COMPRESSION' is outside the levels 1 to 9"))]
+  #[case::zstd_above(CompressionType::Zstandard, "23", Some("Compression level 23 from environment variable 'ZST_COMPRESSION' is outside the levels -131072 to 22"))]
+  #[trace]
+  fn test_compression_level_outside_the_codec_range_fails_before_the_encoder(
+    #[case] compression_type: CompressionType,
+    #[case] level: &str,
+    #[case] expected: Option<&str>,
+  ) {
+    let settings = CompressorSettings::new(&compression_type, None, |_| Ok(Some(level.to_owned())));
+    assert_eq!(expected.map(ToOwned::to_owned), settings.err().map(|error| report_to_string(&error)));
   }
 
   mod helpers {
@@ -70,6 +88,10 @@ mod tests {
     use std::io::{self, Read};
     use std::iter::repeat_with;
     use std::sync::Arc;
+
+    pub(super) fn no_level(_: &str) -> Result<Option<String>, Report> {
+      Ok(None)
+    }
 
     pub(super) struct FailingFlush;
 
@@ -115,7 +137,7 @@ mod tests {
 
     pub(super) fn compress(content: &str, compression_type: &CompressionType, finish: bool) -> Result<Vec<u8>, Report> {
       let buffer = SharedBuffer::default();
-      let mut compressor = Compressor::new(buffer.clone(), compression_type)?;
+      let mut compressor = CompressorSettings::new(compression_type, None, no_level)?.compressor(buffer.clone())?;
       for line in content.split_inclusive('\n') {
         compressor
           .write_all(line.as_bytes())

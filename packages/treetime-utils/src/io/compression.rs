@@ -1,6 +1,7 @@
 use crate::env::env_var_optional;
 use crate::error::report_to_string;
 use crate::io::fs::extension;
+use crate::make_error;
 use bzip2::read::MultiBzDecoder;
 use bzip2::write::BzEncoder;
 use color_eyre::{Help, SectionExt};
@@ -21,7 +22,9 @@ use liblzma::write::XzEncoder;
 use log::{debug, error};
 use num::Integer;
 use std::error::Error;
+use std::fmt::Display;
 use std::io::{self, Read, Write};
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
@@ -109,6 +112,70 @@ impl<W: Write + Send + 'static> Encoder for ParCompress<'static, Gzip, W> {
   }
 }
 
+pub struct CompressorSettings {
+  level: EncoderLevel,
+  compression_type: CompressionType,
+  filepath: Option<String>,
+}
+
+impl CompressorSettings {
+  pub fn from_path(filepath: impl AsRef<Path>) -> Result<Self, Report> {
+    let filepath = filepath.as_ref();
+    let (compression_type, _) = guess_compression_from_filepath(filepath);
+    Self::new(
+      &compression_type,
+      Some(filepath.display().to_string()),
+      env_var_optional,
+    )
+  }
+
+  pub(crate) fn new(
+    compression_type: &CompressionType,
+    filepath: Option<String>,
+    env: impl Fn(&str) -> Result<Option<String>, Report>,
+  ) -> Result<Self, Report> {
+    let level = match compression_type {
+      CompressionType::Bzip2 => EncoderLevel::Bzip2(compression_level(&env, "BZ2_COMPRESSION", 1..=9)?),
+      CompressionType::Xz => EncoderLevel::Xz(compression_level(&env, "XZ_COMPRESSION", 0..=9)?),
+      CompressionType::Zstandard => EncoderLevel::Zstandard(compression_level(
+        &env,
+        "ZST_COMPRESSION",
+        zstd::compression_level_range(),
+      )?),
+      CompressionType::Gzip => EncoderLevel::Gzip(compression_level(&env, "GZ_COMPRESSION", 0..=9)?),
+      CompressionType::None => EncoderLevel::None,
+    };
+    Ok(Self {
+      level,
+      compression_type: compression_type.clone(),
+      filepath,
+    })
+  }
+
+  pub fn compressor<W: Write + Send + 'static>(self, writer: W) -> Result<Compressor, Report> {
+    let encoder: Box<dyn Encoder> = match self.level {
+      EncoderLevel::Bzip2(level) => Box::new(BzEncoder::new(writer, bzip2::Compression::new(level))),
+      EncoderLevel::Xz(level) => xz_encoder(writer, level)?,
+      EncoderLevel::Zstandard(level) => zstd_encoder(writer, level).wrap_err("When creating the Zstandard encoder")?,
+      EncoderLevel::Gzip(level) => gzip_encoder(writer, level)?,
+      EncoderLevel::None => Box::new(Uncompressed(writer)),
+    };
+    Ok(Compressor {
+      encoder: Some(encoder),
+      compression_type: self.compression_type,
+      filepath: self.filepath,
+    })
+  }
+}
+
+enum EncoderLevel {
+  Bzip2(u32),
+  Xz(u32),
+  Zstandard(i32),
+  Gzip(u32),
+  None,
+}
+
 pub struct Compressor {
   encoder: Option<Box<dyn Encoder>>,
   compression_type: CompressionType,
@@ -116,32 +183,6 @@ pub struct Compressor {
 }
 
 impl Compressor {
-  pub fn new<W: Write + Send + 'static>(writer: W, compression_type: &CompressionType) -> Result<Self, Report> {
-    let encoder: Box<dyn Encoder> = match compression_type {
-      CompressionType::Bzip2 => Box::new(BzEncoder::new(writer, bzip2::Compression::new(get_comp_level("BZ2")?))),
-      CompressionType::Xz => xz_encoder(writer, get_comp_level("XZ")?)?,
-      CompressionType::Zstandard => {
-        zstd_encoder(writer, get_comp_level("ZST")?).wrap_err("When creating the Zstandard encoder")?
-      },
-      CompressionType::Gzip => gzip_encoder(writer, get_comp_level("GZ")?)?,
-      CompressionType::None => Box::new(Uncompressed(writer)),
-    };
-
-    Ok(Self {
-      encoder: Some(encoder),
-      compression_type: compression_type.clone(),
-      filepath: None,
-    })
-  }
-
-  pub fn from_path<W: Write + Send + 'static>(writer: W, filepath: impl AsRef<Path>) -> Result<Self, Report> {
-    let filepath = filepath.as_ref();
-    let (compression_type, _) = guess_compression_from_filepath(filepath);
-    let mut compressor = Self::new(writer, &compression_type)?;
-    compressor.filepath = Some(filepath.display().to_string());
-    Ok(compressor)
-  }
-
   pub fn finish(mut self) -> Result<(), Report> {
     match self.encoder.take() {
       Some(encoder) => self.with_context(encoder.finish_encoding(), "While finishing compressed file"),
@@ -243,7 +284,7 @@ pub fn guess_compression_from_filepath(filepath: impl AsRef<Path>) -> (Compressi
   }
 }
 
-#[derive(strum_macros::Display, Clone)]
+#[derive(strum_macros::Display, Clone, Debug)]
 pub enum CompressionType {
   Bzip2,
   Xz,
@@ -305,16 +346,27 @@ fn gzp_to_io_error(error: GzpError) -> io::Error {
   }
 }
 
-fn get_comp_level<I>(ext: &str) -> Result<I, Report>
+fn compression_level<I>(
+  env: impl Fn(&str) -> Result<Option<String>, Report>,
+  var_name: &str,
+  levels: RangeInclusive<I>,
+) -> Result<I, Report>
 where
-  I: FromStr + Integer + From<u8>,
+  I: FromStr + Integer + From<u8> + Display,
   I::Err: Error + Send + Sync + 'static,
 {
-  let var_name = format!("{}_COMPRESSION", ext.to_uppercase());
-  match env_var_optional(&var_name)? {
-    Some(value) => value
-      .parse::<I>()
-      .wrap_err_with(|| format!("When parsing compression level '{value}' from environment variable '{var_name}'")),
-    None => Ok(<I as From<u8>>::from(DEFAULT_COMPRESSION_LEVEL)),
+  let Some(value) = env(var_name)? else {
+    return Ok(<I as From<u8>>::from(DEFAULT_COMPRESSION_LEVEL));
+  };
+  let level = value
+    .parse::<I>()
+    .wrap_err_with(|| format!("When parsing compression level '{value}' from environment variable '{var_name}'"))?;
+  if !levels.contains(&level) {
+    return make_error!(
+      "Compression level {level} from environment variable '{var_name}' is outside the levels {} to {}",
+      levels.start(),
+      levels.end()
+    );
   }
+  Ok(level)
 }
