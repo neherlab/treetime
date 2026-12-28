@@ -45,7 +45,7 @@ export function SelectionPanel({ run, tree, link }: { run: Run; tree: ResultTree
           : [
               {
                 id: match.run,
-                label: match.title,
+                label: runs[match.run]?.title ?? match.title,
                 date: match.date,
                 interval: match.date_interval ?? undefined,
                 current: false,
@@ -53,7 +53,7 @@ export function SelectionPanel({ run, tree, link }: { run: Run; tree: ResultTree
             ],
       ),
     ];
-  }, [found, node, runId, title]);
+  }, [found, node, runId, runs, title]);
 
   if (node === undefined) {
     return null;
