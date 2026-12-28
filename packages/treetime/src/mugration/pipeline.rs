@@ -1,6 +1,7 @@
 use crate::alphabet::state_alphabet::StateAlphabet;
 use crate::branch_lengths::branch_lengths_or_zero;
 use crate::constants::MIN_BRANCH_LENGTH_FRACTION;
+use crate::error::input_error;
 use crate::gtr::gtr::{GTR, Mu};
 use crate::gtr::infer_gtr::common::InferGtrOptions;
 use crate::gtr::refinement::{GtrRefinement, refine_gtr};
@@ -75,7 +76,7 @@ pub fn run(
   );
 
   let pi = match weights {
-    Some(weights_map) => compute_pi_from_weights(&states, weights_map).map_err(OperationError::InvalidInput)?,
+    Some(weights_map) => compute_pi_from_weights(&states, weights_map)?,
     None => compute_pi_uniform(n_states),
   };
 
@@ -217,10 +218,10 @@ pub(crate) fn compute_pi_from_weights(
   if let Some((state, weight, _)) =
     izip!(states.iter(), &weights_arr, &pi).find(|&(_, &weight, &frequency)| weight > 0.0 && frequency == 0.0)
   {
-    return make_error!(
+    return Err(input_error(format!(
       "Mugration: the weight {weight:e} of state '{state}' is too small next to the largest weight {max_weight:e}: \
        its equilibrium frequency rounds to zero"
-    );
+    )));
   }
   Ok(pi)
 }
