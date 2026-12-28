@@ -78,7 +78,7 @@ describe("example data", () => {
   });
 
   test("a dataset keeps its annotation for the partition modes of its alignment", () => {
-    const source: DraftSource = { label: "annotation.gff3", origin: "dataset", files: [] };
+    const source: DraftSource = { label: "annotation.gff3", files: [] };
 
     const alignment = {
       key: "alignment",

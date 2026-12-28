@@ -16,7 +16,7 @@ import Calendar from "~icons/lucide/calendar";
 import Dna from "~icons/lucide/dna";
 import TreeDeciduous from "~icons/lucide/tree-deciduous";
 
-import { carryOverDraft } from "../settings/commands";
+import { carriedConfig } from "../settings/commands";
 import { draftInputFiles, useDraftStore } from "../store/draft";
 
 export function CommandCards({ command, config }: { command: WebCommand; config: SparseConfig }) {
@@ -28,12 +28,11 @@ export function CommandCards({ command, config }: { command: WebCommand; config:
         return;
       }
 
-      const { draft, files, load } = useDraftStore.getState();
+      const { draft, files, parked, load } = useDraftStore.getState();
 
-      load(
-        { ...draft, command: target, ...carryOverDraft(target, command, config, draft.sources) },
-        draftInputFiles(files),
-      );
+      load({ ...draft, command: target, config: carriedConfig(target, command, config) }, draftInputFiles(files), {
+        parked,
+      });
     },
     [command, config],
   );

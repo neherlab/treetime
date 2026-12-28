@@ -8,6 +8,7 @@ import type {
   InputNeed,
   InputSlot,
   JsonValue,
+  SettingRole,
   SparseConfig,
 } from "@neherlab/app-contracts";
 import { commandSettings } from "@neherlab/app-ui/settings/catalog";
@@ -16,6 +17,8 @@ import * as z from "zod";
 import { ANNOTATION_SLOT, annotationPaths, itemPaths } from "./alignmentItems";
 
 const zPath = z.string().min(1);
+
+export const INPUT_ROLES: ReadonlySet<SettingRole> = new Set(["input", "input-template"]);
 
 export function inputSettingKeys(command: WebCommand): string[] {
   return commandSettings(command).settings.flatMap((spec) => (spec.role === "input" ? [spec.key] : []));

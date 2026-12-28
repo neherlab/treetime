@@ -8,7 +8,6 @@ export const draftFileSchema = z.strictObject({
 
 export const draftSourceSchema = z.strictObject({
   label: z.string(),
-  origin: z.enum(["dataset", "file", "config"]),
   size: z.number().int().nonnegative().optional(),
   files: z.array(draftFileSchema),
 });
@@ -30,8 +29,6 @@ export const preferencesSchema = z.strictObject({
 });
 
 export type DraftSource = z.infer<typeof draftSourceSchema>;
-
-export type DraftOrigin = DraftSource["origin"];
 
 export type Draft = z.infer<typeof draftSchema>;
 

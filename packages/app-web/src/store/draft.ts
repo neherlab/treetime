@@ -4,7 +4,7 @@ import { create } from "zustand";
 import type { Draft, DraftSource } from "../preferences/schema";
 import type { ItemCoding } from "../settings/alignmentItems";
 import type { ParkedCodings } from "../settings/partitionModes";
-import { freshDraft, keptFiles, withoutDropped } from "./draftSchema";
+import { type ExampleFile, exampleFiles, freshDraft, ownedDraft, withoutDropped } from "./draftSchema";
 import type { InputFile } from "./runs";
 
 export const useDraftStore = create<DraftState & DraftActions>()((set) => ({
@@ -16,8 +16,7 @@ export const useDraftStore = create<DraftState & DraftActions>()((set) => ({
   rerunOf: undefined,
   load: (draft, files, { rerunOf, parked = {} } = {}) => {
     set((state) => ({
-      draft,
-      files: keptFiles(draft, parked, fileMap(files)),
+      ...ownedDraft(draft, parked, fileMap(files)),
       epoch: state.epoch + 1,
       selections: {},
       parked,
@@ -31,7 +30,7 @@ export const useDraftStore = create<DraftState & DraftActions>()((set) => ({
     set(({ draft }) => ({ draft: { ...draft, ...changes } }));
   },
   setConfig: (config) => {
-    set(({ draft }) => ({ draft: { ...draft, config } }));
+    set(({ draft, files, parked }) => ownedDraft({ ...draft, config }, parked, files));
   },
   setSource: (key, source, files = []) => {
     set(({ draft, files: current, parked, selections }) => {
@@ -43,8 +42,7 @@ export const useDraftStore = create<DraftState & DraftActions>()((set) => ({
       );
 
       return {
-        draft: next,
-        files: keptFiles(next, parked, { ...current, ...fileMap(files) }),
+        ...ownedDraft(next, parked, { ...current, ...fileMap(files) }),
         selections: Object.fromEntries(Object.entries(selections).filter(([name]) => name !== key)),
       };
     });
@@ -54,15 +52,19 @@ export const useDraftStore = create<DraftState & DraftActions>()((set) => ({
       const draft = withoutDropped({ ...state.draft, ...changes }, keys);
 
       return {
-        draft,
-        files: keptFiles(draft, state.parked, { ...state.files, ...fileMap(files) }),
+        ...ownedDraft(draft, state.parked, { ...state.files, ...fileMap(files) }),
         epoch: state.epoch + 1,
         selections: Object.fromEntries(Object.entries(state.selections).filter(([name]) => !keys.includes(name))),
       };
     });
   },
-  addFiles: (files) => {
-    set((state) => ({ files: keptFiles(state.draft, state.parked, { ...state.files, ...fileMap(files) }) }));
+  restoreExampleFiles: (restored) => {
+    set(({ draft, files, parked }) => {
+      const wanted = new Set(exampleFiles(draft.sources).map(exampleKey));
+      const missing = restored.filter((file) => files[file.name] === undefined && wanted.has(exampleKey(file)));
+
+      return ownedDraft(draft, parked, { ...files, ...fileMap(missing.map(({ file }) => file)) });
+    });
   },
   claimSelections: (keys, selection) => {
     set(({ selections }) => ({
@@ -93,6 +95,10 @@ export interface RerunOrigin {
   command: WebCommand;
 }
 
+export interface RestoredFile extends ExampleFile {
+  file: InputFile;
+}
+
 interface DraftState {
   draft: Draft;
   files: Readonly<Record<string, InputFile>>;
@@ -113,7 +119,7 @@ interface DraftActions {
     keys: readonly string[],
     files: readonly InputFile[],
   ) => void;
-  addFiles: (files: readonly InputFile[]) => void;
+  restoreExampleFiles: (restored: readonly RestoredFile[]) => void;
   claimSelections: (keys: readonly string[], selection: symbol) => void;
   park: (key: string, coding: ItemCoding) => void;
   reset: (command: WebCommand) => void;
@@ -121,4 +127,8 @@ interface DraftActions {
 
 function fileMap(files: readonly InputFile[]): Record<string, InputFile> {
   return Object.fromEntries(files.map((file) => [file.name, file]));
+}
+
+function exampleKey({ name, data }: ExampleFile): string {
+  return `${name}\n${data}`;
 }

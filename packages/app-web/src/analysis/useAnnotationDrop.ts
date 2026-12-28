@@ -6,6 +6,7 @@ import { type DropzoneState, useDropzone } from "react-dropzone";
 
 import { ANNOTATION_SLOT, type ItemCoding } from "../settings/alignmentItems";
 import { useDraftStore } from "../store/draft";
+import { takenFiles } from "../store/draftSchema";
 import { attachedFiles, fileSource } from "./draftFiles";
 import { dropzoneAccept } from "./fileAccept";
 
@@ -47,7 +48,7 @@ export function useAnnotationDrop(
       setBusy(true);
 
       try {
-        upload(file, (path) => {
+        upload(file, itemKey, (path) => {
           const item = latest.current;
 
           if (item?.itemKey !== itemKey) {
@@ -84,16 +85,16 @@ interface LatestItem {
   setCoding: (next: ItemCoding) => void;
 }
 
-function useAnnotationUpload(): (file: File, apply: (path: string) => boolean) => void {
+function useAnnotationUpload(): (file: File, itemKey: string, apply: (path: string) => boolean) => void {
   const setSource = useDraftStore((state) => state.setSource);
 
   return useCallback(
-    (file: File, apply: (path: string) => boolean) => {
-      const { files } = useDraftStore.getState();
-      const [added] = attachedFiles([file], files);
+    (file: File, itemKey: string, apply: (path: string) => boolean) => {
+      const { draft, files } = useDraftStore.getState();
+      const [added] = attachedFiles([file], takenFiles(draft, files, [itemKey]));
 
       if (added !== undefined && apply(added.name)) {
-        setSource(ANNOTATION_SLOT, fileSource([added], "file"), [added]);
+        setSource(itemKey, fileSource([added]), [added]);
       }
     },
     [setSource],

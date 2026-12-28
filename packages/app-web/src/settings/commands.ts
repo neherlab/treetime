@@ -33,26 +33,10 @@ export const COMMAND_VERBS: Record<WebCommand, string> = {
   build: "Build tree",
 };
 
-export function carryOverDraft<Source>(
-  target: WebCommand,
-  source: WebCommand,
-  config: SparseConfig,
-  sources: Readonly<Record<string, Source>>,
-): CarriedDraft<Source> {
-  const targetSpecs = commandSettings(target).settings;
-  const keys = new Set(targetSpecs.map((spec) => spec.key));
-
-  return {
-    config: carryOverConfig(targetSpecs, commandSettings(source).settings, config),
-    sources: Object.fromEntries(Object.entries(sources).filter(([key]) => keys.has(key))),
-  };
+export function carriedConfig(target: WebCommand, source: WebCommand, config: SparseConfig): SparseConfig {
+  return carryOverConfig(commandSettings(target).settings, commandSettings(source).settings, config);
 }
 
 export function commandSwitchNote(requested: WebCommand, loaded: WebCommand): string | undefined {
   return requested === loaded ? undefined : `Switched to ${commandSettings(loaded).title}`;
-}
-
-export interface CarriedDraft<Source> {
-  config: SparseConfig;
-  sources: Record<string, Source>;
 }

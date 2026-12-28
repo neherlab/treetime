@@ -3,10 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback } from "react";
 
-import { ANNOTATION_SLOT } from "../settings/alignmentItems";
 import { inputSettingKeys } from "../settings/inputs";
 import { useDraftStore } from "../store/draft";
-import { keptFiles } from "../store/draftSchema";
+import { takenFiles } from "../store/draftSchema";
 import { inputFile } from "../store/runs";
 import { attachedFiles, fileSource, fileValue } from "./draftFiles";
 import { applyDraftInputs, type DraftInput } from "./draftInputs";
@@ -52,7 +51,7 @@ export function useExampleConfigLoader() {
       }
 
       return loadConfig(config.content, config.command, {
-        files: { inputs, origin: "dataset", data: new Map(config.files.map(({ path, name }) => [name, path])) },
+        files: { inputs, data: new Map(config.files.map(({ path, name }) => [name, path])) },
         isCurrent,
       });
     },
@@ -73,10 +72,16 @@ export function useDatasetLoader() {
         return;
       }
 
-      const { draft, files, parked } = useDraftStore.getState();
-      const replaced = new Set<string>(inputs.map((input) => input.key));
-      const others = Object.fromEntries(Object.entries(draft.sources).filter(([key]) => !replaced.has(key)));
-      const added = attachedFiles(fetched, keptFiles({ config: draft.config, sources: others }, parked, files));
+      const { draft, files } = useDraftStore.getState();
+
+      const added = attachedFiles(
+        fetched,
+        takenFiles(
+          draft,
+          files,
+          inputs.map((input) => input.key),
+        ),
+      );
 
       applyDatasetDraft(
         inputs.flatMap((input, index) => {
@@ -84,9 +89,7 @@ export function useDatasetLoader() {
           const value = fileValue(file, input.list);
           const data = new Map(file.map(({ name }) => [name, input.path]));
 
-          return value === undefined
-            ? []
-            : [{ key: input.key, value, source: fileSource(file, "dataset", data), files: file }];
+          return value === undefined ? [] : [{ key: input.key, value, source: fileSource(file, data), files: file }];
         }),
       );
       await navigate({ to: "/new" });
@@ -113,6 +116,6 @@ function applyDatasetDraft(inputs: readonly DraftInput[]) {
     const { setSource, park } = useDraftStore.getState();
 
     park(parked.key, parked.coding);
-    setSource(ANNOTATION_SLOT, parked.source, parked.files);
+    setSource(parked.key, parked.source, parked.files);
   }
 }

@@ -1,10 +1,11 @@
 import type { JsonValue } from "@neherlab/app-contracts";
+import { isString } from "@neherlab/app-ui/settings/json";
 import { useCallback, useMemo } from "react";
 import { useFormContext } from "react-hook-form";
 
 import type { DraftSource } from "../preferences/schema";
 import { useDraftStore } from "../store/draft";
-import { keptFiles } from "../store/draftSchema";
+import { takenFiles } from "../store/draftSchema";
 import type { InputFile } from "../store/runs";
 import { attachedFiles, fileSource, fileValue, type InputAssignment } from "./draftFiles";
 import { applyDraftInputs } from "./draftInputs";
@@ -17,7 +18,7 @@ interface InputActions {
   assignAll: (assignments: readonly InputAssignment[], sources: Readonly<Record<string, DraftSource>>) => void;
   clear: (key: string, emptyValue: JsonValue | undefined) => void;
   addFiles: (key: string, files: readonly File[], list: boolean) => Promise<void>;
-  addPendingFiles: (key: string, pending: Promise<readonly File[]>, list: boolean) => Promise<void>;
+  addPendingFiles: (key: string, pending: Promise<readonly File[]>, list: boolean, example?: string) => Promise<void>;
   attachTemplateFiles: (key: string, files: readonly File[]) => void;
   removeTemplateFile: (key: string, name: string) => void;
 }
@@ -37,7 +38,7 @@ export function useInputActions(): InputActions {
   const assignAll = useCallback(
     (assignments: readonly InputAssignment[], sources: Readonly<Record<string, DraftSource>>) => {
       for (const { key, value, files } of assignments) {
-        assign(key, value, sources[key] ?? fileSource(files, "file"), files);
+        assign(key, value, sources[key] ?? fileSource(files), files);
       }
     },
     [assign],
@@ -52,7 +53,7 @@ export function useInputActions(): InputActions {
   );
 
   const addPendingFiles = useCallback(
-    async (key: string, pending: Promise<readonly File[]>, list: boolean) => {
+    async (key: string, pending: Promise<readonly File[]>, list: boolean, example?: string) => {
       const { epoch } = useDraftStore.getState();
       const isCurrent = claimInputs([key]);
       const selected = filesForSetting(await pending, list);
@@ -61,16 +62,15 @@ export function useInputActions(): InputActions {
         return;
       }
 
-      const { draft, files, parked, epoch: current } = useDraftStore.getState();
-      const { [key]: _replaced, ...others } = draft.sources;
-      const added = attachedFiles(selected, keptFiles({ config: draft.config, sources: others }, parked, files));
+      const { draft, files, epoch: current } = useDraftStore.getState();
+      const added = attachedFiles(selected, takenFiles(draft, files, [key]));
       const value = fileValue(added, list);
 
       if (value === undefined) {
         return;
       }
 
-      const source = fileSource(added, "file");
+      const source = fileSource(added, new Map(example === undefined ? [] : added.map(({ name }) => [name, example])));
 
       if (current === epoch) {
         assign(key, value, source, added);
@@ -92,9 +92,9 @@ export function useInputActions(): InputActions {
 
   const attachTemplateFiles = useCallback(
     (key: string, selected: readonly File[]) => {
-      const { draft, files, parked } = useDraftStore.getState();
-      const { [key]: own, ...others } = draft.sources;
-      const added = attachedFiles(selected, keptFiles({ config: draft.config, sources: others }, parked, files));
+      const { draft, files } = useDraftStore.getState();
+      const own = draft.sources[key];
+      const added = attachedFiles(selected, takenFiles(draft, files, [key]), templateFolder(draft.config[key]));
       const kept = templateFiles(own, files).filter((file) => !added.some(({ name }) => name === file.name));
 
       setTemplateFiles(setSource, key, [...kept, ...added]);
@@ -137,5 +137,9 @@ function setTemplateFiles(
   key: string,
   files: readonly InputFile[],
 ): void {
-  setSource(key, files.length === 0 ? undefined : fileSource(files, "file"), files);
+  setSource(key, files.length === 0 ? undefined : fileSource(files), files);
+}
+
+function templateFolder(template: JsonValue | undefined): string {
+  return isString(template) ? template.slice(0, template.lastIndexOf("/") + 1) : "";
 }

@@ -68,6 +68,7 @@ export function PathPicker({ settingKey, title, extensions, list, filled }: Path
           settingKey,
           fetchExampleFile(exampleDataBase(), file.path).then((fetched) => [fetched]),
           list,
+          file.path,
         );
       } catch (error: unknown) {
         toasts.add({ title: `${file.path} cannot be added`, description: errorMessage(error) });
