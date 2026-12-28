@@ -180,11 +180,11 @@ pub fn check_inputs(request: &CheckInputsRequest) -> Result<InputFacts, Report> 
   } else {
     request.metadata_delimiters.clone()
   };
-  let date_options = date_parser_options(request.date_format.as_deref());
   let metadata = request
     .metadata
     .as_deref()
     .map(|path| {
+      let date_options = date_parser_options(request.date_format.as_deref())?;
       read_metadata(
         path,
         &delimiters,

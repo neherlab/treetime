@@ -10,7 +10,7 @@ use treetime_graph::key_map::NodeMap;
 use treetime_graph::node_names::NodeNames;
 use treetime_graph::pair_by_name::pair_by_name;
 use treetime_io::dates_csv::{DateConstraint, InvalidDateCell, MetadataDates, metadata_read_file};
-use treetime_utils::datetime::options::DateParserOptions;
+use treetime_utils::datetime::options::{DateFormat, DateParserOptions};
 use treetime_utils::fmt::string::name_list;
 use treetime_utils::make_error;
 
@@ -40,7 +40,7 @@ pub(crate) fn read_date_rows(dates: &DatesInput) -> Result<DateRows, Report> {
     None,
     date_column.as_deref(),
   )
-  .and_then(|table| table.dates(&date_parser_options(Some(date_format.as_str()))))
+  .and_then(|table| table.dates(&date_parser_options(Some(date_format.as_str()))?))
   .wrap_err("When reading dates")?;
   if !invalid.is_empty() && !allow_invalid_dates {
     let cells = invalid
@@ -55,11 +55,11 @@ pub(crate) fn read_date_rows(dates: &DatesInput) -> Result<DateRows, Report> {
   Ok(DateRows { path, rows, invalid })
 }
 
-pub fn date_parser_options(date_format: Option<&str>) -> DateParserOptions {
-  DateParserOptions {
-    date_format: date_format.map(ToOwned::to_owned),
+pub fn date_parser_options(date_format: Option<&str>) -> Result<DateParserOptions, Report> {
+  Ok(DateParserOptions {
+    date_format: date_format.map(DateFormat::new).transpose()?,
     ..DateParserOptions::default()
-  }
+  })
 }
 
 #[derive(Debug, Clone)]

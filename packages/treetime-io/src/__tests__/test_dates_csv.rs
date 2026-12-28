@@ -8,7 +8,7 @@ mod tests {
   use pretty_assertions::assert_eq;
   use rstest::rstest;
   use treetime_utils::datetime::invalid_date::InvalidDate;
-  use treetime_utils::datetime::options::DateParserOptions;
+  use treetime_utils::datetime::options::{DateFormat, DateParserOptions};
   use treetime_utils::pretty_assert_ulps_eq;
   use treetime_utils::{assert_error, o};
 
@@ -95,6 +95,9 @@ mod tests {
   #[case::format_keeps_year_fraction( "2016.45",     Some("%d %b %Y"),  Some("2016.45"))]
   #[case::format_keeps_uncertain(     "2016-06-XX",  Some("%d %b %Y"),  Some("2016-06-XX"))]
   #[case::format_reads_ordinal_day(   "2024-07",     Some("%Y-%j"),     Some("2024-01-07"))]
+  #[case::built_in_reads_x_day_first( "07/XX/2024",  None,              Some("2024-XX-XX"))]
+  #[case::format_reads_x_month_first( "07/XX/2024",  Some("%m/%d/%Y"),  Some("2024-07"))]
+  #[case::format_reads_x_separators(  "07@XX@2024",  Some("%m@%d@%Y"),  Some("2024-07"))]
   #[trace]
   fn test_date_read_with_date_format(
     #[case] input: &str,
@@ -102,7 +105,7 @@ mod tests {
     #[case] expected_as: Option<&str>,
   ) -> Result<(), Report> {
     let options = DateParserOptions {
-      date_format: date_format.map(str::to_owned),
+      date_format: date_format.map(DateFormat::new).transpose()?,
       ..DateParserOptions::default()
     };
     let expected = expected_as
@@ -124,7 +127,7 @@ mod tests {
       Some("date"),
     )?;
     let options = DateParserOptions {
-      date_format: Some(o!("%m/%d/%Y")),
+      date_format: Some(DateFormat::new("%m/%d/%Y")?),
       ..DateParserOptions::default()
     };
     let expected = vec![

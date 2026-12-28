@@ -1,27 +1,29 @@
 use crate::datetime::date_range::DateRange;
 use crate::datetime::datetime::days_in_month;
-use crate::datetime::format_to_regex::date_format_to_regex;
 use crate::datetime::invalid_date::InvalidDate;
-use crate::datetime::options::DateParserOptions;
+use crate::datetime::options::{DateFormat, DateParserOptions};
 use eyre::Report;
 use itertools::{Itertools, iproduct};
-use regex::Regex;
+use regex::Captures;
 use std::sync::LazyLock;
 
 const SUPPORTED_YEARS: (u32, u32) = (1, 9999);
 
 pub fn parse_date_uncertain(
   date_uncertain_str: &str,
-  _options: &DateParserOptions,
+  options: &DateParserOptions,
 ) -> Result<Option<DateRange>, InvalidDate> {
-  let Some(caps) = DATE_UNCERTAIN_REGEXES
+  options
+    .date_format
     .iter()
-    .find_map(|regex| regex.captures(date_uncertain_str))
-  else {
-    return Ok(None);
-  };
+    .chain(BUILT_IN_UNCERTAIN_DATE_FORMATS.iter())
+    .find_map(|format| format.uncertain().captures(date_uncertain_str))
+    .map_or(Ok(None), |captures| captured_date_range(&captures))
+}
+
+fn captured_date_range(captures: &Captures<'_>) -> Result<Option<DateRange>, InvalidDate> {
   let [year, month, day] = ["year", "month", "day"].map(|name| {
-    caps
+    captures
       .name(name)
       .map(|component| component.as_str())
       .filter(|component| !component.chars().all(|c| c == 'X'))
@@ -97,13 +99,14 @@ fn internal(report: Report) -> InvalidDate {
   InvalidDate::new(report.to_string())
 }
 
-static DATE_UNCERTAIN_REGEXES: LazyLock<Vec<Regex>> = LazyLock::new(create_date_uncertain_regexes);
+static BUILT_IN_UNCERTAIN_DATE_FORMATS: LazyLock<Vec<DateFormat>> =
+  LazyLock::new(create_built_in_uncertain_date_formats);
 
 #[expect(
   clippy::unwrap_used,
   reason = "the formats are fixed literals, and the uncertain date tests compile every one of them"
 )]
-fn create_date_uncertain_regexes() -> Vec<Regex> {
+fn create_built_in_uncertain_date_formats() -> Vec<DateFormat> {
   #[rustfmt::skip]
   const FORMATS: &[&str] = &[
     "%Y-%m-%d",
@@ -122,5 +125,8 @@ fn create_date_uncertain_regexes() -> Vec<Regex> {
     "%Y%m%d",
   ];
 
-  FORMATS.iter().map(|f| date_format_to_regex(f).unwrap()).collect_vec()
+  FORMATS
+    .iter()
+    .map(|&format| DateFormat::new(format).unwrap())
+    .collect_vec()
 }

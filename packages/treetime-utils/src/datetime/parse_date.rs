@@ -16,7 +16,11 @@ pub fn parse_date(date_str: impl AsRef<str>, options: &DateParserOptions) -> Res
     .iter()
     .filter(|built_in| built_in.shape.as_ref().is_none_or(|shape| shape.is_match(date_str)))
     .map(|built_in| built_in.format);
-  let formats = options.date_format.as_deref().into_iter().chain(built_in_formats);
+  let formats = options
+    .date_format
+    .iter()
+    .map(|format| format.format().as_str())
+    .chain(built_in_formats);
   parse_date_with_formats(date_str, formats, options)
 }
 
