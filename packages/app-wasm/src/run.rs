@@ -1,7 +1,8 @@
-use crate::command::{CommandOutcome, OutputFile, config_from_settings, run_command};
+use crate::command::{CommandOutcome, config_from_settings, run_command};
 use crate::error::MissingInput;
 use crate::events::{JobEvent, JobProgress};
 use crate::web_command::WebCommand;
+use crate::working_folder::WorkingFolder;
 use app_commands::command::AppCommand;
 use app_commands::config::input_paths::{InputPath, input_paths};
 use app_commands::config::properties::PathRole;
@@ -29,22 +30,13 @@ pub fn run_web_command(
   let schema = AppCommand::from(command).config_schema();
   let mut settings = Value::Object(command.config_over_defaults(&Value::Object(request.config.0.clone()))?);
   check_input_files(&schema, &settings, &folders.inputs)?;
-  resolve_config_paths_where(&mut settings, schema.as_value(), &folders.inputs, |place| {
-    place.role != PathRole::Output
-  })?;
+  let _inputs = WorkingFolder::enter(&folders.inputs)?;
   resolve_config_paths_where(&mut settings, schema.as_value(), &folders.work, |place| {
     place.role == PathRole::Output
   })?;
   let args = config_from_settings(command, &settings)?.args()?;
   let progress = JobProgress::new(emit);
-  let outcome = run_command(&args, &folders.work, &NoopCancel, &progress, &progress)?;
-  Ok(CommandOutcome {
-    output_files: outcome
-      .output_files
-      .into_iter()
-      .map(|file| with_config_alignment_path(file, &folders.inputs))
-      .collect(),
-  })
+  run_command(&args, &folders.work, &NoopCancel, &progress, &progress)
 }
 
 /// Request to run a command of the web app.
@@ -104,13 +96,4 @@ fn check_input_files(schema: &Schema, settings: &Value, inputs: &Path) -> Result
     })),
     None => Ok(()),
   }
-}
-
-fn with_config_alignment_path(mut file: OutputFile, inputs: &Path) -> OutputFile {
-  if let Some(alignment) = &mut file.alignment {
-    if let Ok(path) = alignment.path.strip_prefix(inputs) {
-      alignment.path = path.to_path_buf();
-    }
-  }
-  file
 }

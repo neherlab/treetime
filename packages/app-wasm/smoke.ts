@@ -241,6 +241,16 @@ async function run(command: WebCommand, checked: CheckConfigResponse): Promise<R
     ),
   );
 
+  const naming = outcome.output_files.filter((file) =>
+    new TextDecoder().decode(module.FS.readFile(`${RUN_FOLDER}/${file.path}`)).includes(`${RUN_FOLDER}/`),
+  );
+
+  assert.deepEqual(
+    naming.map((file) => file.path),
+    [],
+    `the output files of the ${command} run name the worker folder`,
+  );
+
   return { module, outcome, events, run: { command, config: checked.config, folder: RUN_FOLDER } };
 }
 

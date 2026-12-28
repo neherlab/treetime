@@ -18,6 +18,7 @@ pub mod run_checks;
 pub mod setting_differences;
 pub mod version;
 pub mod web_command;
+pub mod working_folder;
 
 #[cfg(test)]
 mod tests {
