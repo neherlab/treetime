@@ -1,9 +1,10 @@
-use crate::check_inputs::{AlignmentFacts, InputFacts, InputKind};
+use crate::check_inputs::{AlignmentFacts, InputFacts};
 use crate::run_checks::{CheckFix, SettingPatch};
 use app_commands::commands::shared::alignment::AlignmentItem;
 use app_commands::commands::shared::argument_error::ArgumentError;
 use app_commands::commands::shared::partition::{ConfigPartitions, resolve_argument_error};
 use app_commands::commands::shared::partition_rules::{AxisValue, PartitionRule, PartitionRules};
+use app_commands::input_kind::InputKind;
 use app_commands::json_value::JsonValue;
 use deser::Serialize;
 use eyre::Report;

@@ -1,9 +1,9 @@
 #[cfg(test)]
 mod tests {
   use crate::data_index::{generate_data_index, pipeline_steps};
-  use app_backend::check_inputs::InputKind;
-  use app_backend::datasets::{DataIndex, IndexedDataset, IndexedFile, IndexedInput, IndexedStep};
   use app_commands::command::AppCommand;
+  use app_commands::data_index::{DataIndex, IndexedDataset, IndexedFile, IndexedInput, IndexedStep};
+  use app_commands::input_kind::InputKind;
   use indoc::indoc;
   use pretty_assertions::assert_eq;
   use std::fs;

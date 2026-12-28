@@ -1,9 +1,10 @@
 #[cfg(test)]
 mod tests {
-  use crate::check_inputs::{BuildTreeRole, InputKind, InputNeed, InputSlot};
+  use crate::check_inputs::{BuildTreeRole, InputNeed, InputSlot};
   use crate::command::offered_commands;
   use crate::config::catalog::{SettingKind, SettingRole, command_settings};
   use app_commands::command::AppCommand;
+  use app_commands::input_kind::InputKind;
   use helpers::spec;
   use itertools::Itertools;
   use pretty_assertions::assert_eq;

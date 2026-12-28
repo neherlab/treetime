@@ -1,11 +1,11 @@
 use aide::openapi::{Components, OpenApi, SchemaObject};
 use app_backend::command::AppCommandExt;
 use app_backend::config::catalog::SettingCatalog;
-use app_backend::datasets::DataIndex;
 use app_commands::command::AppCommand;
 use app_commands::config::cli_flags::annotated_config_schema;
 use app_commands::config::properties::DEFS_PREFIX;
 use app_commands::config::schema::SCHEMA_KEY;
+use app_commands::data_index::DataIndex;
 use eyre::Report;
 use heck::ToUpperCamelCase;
 use indexmap::IndexMap;

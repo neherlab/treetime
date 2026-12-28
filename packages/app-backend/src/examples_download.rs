@@ -1,7 +1,7 @@
-use crate::datasets::{DATA_INDEX_FILE, DataIndex};
 use crate::runs::app_events::{AppChange, EXAMPLES_DOWNLOAD_PATH, EXAMPLES_PATH, StalePath};
 use crate::runs::errors::conflict;
 use crate::runs::manager::RunManager;
+use app_commands::data_index::DataIndex;
 use app_commands::examples_download::{download_examples, ensure_empty_target};
 use deser::Serialize;
 use eyre::{Report, WrapErr};
@@ -15,6 +15,8 @@ use treetime_schema::skip_serializing_optionals;
 use treetime_utils::error::report_to_string;
 use treetime_utils::io::fs::{absolute_path, read_file_to_string_if_exists};
 use treetime_utils::io::json::json_read_str;
+
+const DATA_INDEX_FILE: &str = "index.json";
 
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(250);
 

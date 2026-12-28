@@ -1,10 +1,11 @@
-use crate::check_inputs::{AlignmentFacts, DateFacts, InputFacts, InputKind};
+use crate::check_inputs::{AlignmentFacts, DateFacts, InputFacts};
 use crate::command::AppCommandExt;
 use crate::partition_preview::PartitionPreview;
 use app_commands::command::AppCommand;
 use app_commands::commands::shared::tree_builder::BUILD_TREE_KEY;
 use app_commands::config::settings::has_path;
 use app_commands::config::source::ConfigProblem;
+use app_commands::input_kind::InputKind;
 use app_commands::json_value::JsonValue;
 use deser::Serialize;
 use itertools::Itertools;

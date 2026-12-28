@@ -159,7 +159,6 @@ name = "app-backend"
 version = "1.0.0"
 dependencies = [
  "app-commands",
- "app-datasets",
  "app-output",
  "approx",
  "chrono",
@@ -178,7 +177,6 @@ dependencies = [
  "pretty_assertions",
  "rand 0.10.3",
  "rayon",
- "relative-path",
  "rstest",
  "schemars",
  "serde_json",
@@ -202,7 +200,6 @@ dependencies = [
 name = "app-cli"
 version = "1.0.0"
 dependencies = [
- "app-backend",
  "app-commands",
  "app-output",
  "approx",
@@ -228,6 +225,7 @@ dependencies = [
  "pretty_assertions",
  "rayon",
  "regex",
+ "relative-path",
  "rgb",
  "rstest",
  "schemars",
@@ -296,19 +294,6 @@ dependencies = [
  "treetime-utils",
  "util-augur-node-data-json",
  "zip",
-]
-
-[[package]]
-name = "app-datasets"
-version = "1.0.0"
-dependencies = [
- "ctor",
- "eyre",
- "indoc",
- "itertools",
- "pretty_assertions",
- "rayon",
- "treetime-utils",
 ]
 
 [[package]]

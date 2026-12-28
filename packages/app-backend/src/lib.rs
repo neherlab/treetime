@@ -9,7 +9,6 @@ pub mod check_config;
 pub mod check_inputs;
 pub mod command;
 pub mod config;
-pub mod datasets;
 pub mod examples_download;
 pub mod job;
 pub mod json_float;

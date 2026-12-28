@@ -1,9 +1,9 @@
 use crate::config::catalog::{CommandSettings, SettingRole, SettingSpec, command_settings};
 use crate::run_config::RUN_CONFIG_OUTPUT_DIR;
 use app_commands::command::AppCommand;
+use app_commands::config::directive::schema_directive;
 use app_commands::config::settings::has_path;
 use app_commands::yaml::yaml_text;
-use app_datasets::schema_directive;
 use clap::{Arg, Command};
 use deser::Serialize;
 use deser::adapters::As;

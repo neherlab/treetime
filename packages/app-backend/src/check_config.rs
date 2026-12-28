@@ -1,4 +1,4 @@
-use crate::check_inputs::{InputFacts, InputKind};
+use crate::check_inputs::InputFacts;
 use crate::command::AppCommandExt;
 use crate::config::catalog::{SettingRole, SettingSpec, command_settings};
 use crate::config::choices::{ActiveChoice, active_choices};
@@ -10,13 +10,14 @@ use crate::run_checks::{
 use app_commands::command::AppCommand;
 use app_commands::commands::shared::alignment::ALIGNMENT_ITEM_PATH_KEY;
 use app_commands::commands::shared::argument_error::ArgumentError;
+use app_commands::config::directive::text_schema_command;
 use app_commands::config::input_paths::PathPlace;
 use app_commands::config::resolve_paths::resolve_config_paths_where;
 use app_commands::config::settings::has_path;
 use app_commands::config::source::{ConfigProblem, ConfigSource, InvalidConfig, escape_pointer, parse_config_document};
+use app_commands::input_kind::InputKind;
 use app_commands::json_value::SparseConfig;
 use app_commands::yaml::{yaml_document, yaml_text};
-use app_datasets::text_schema_command;
 use deser::{Deserialize, Serialize};
 use eyre::Report;
 use itertools::izip;

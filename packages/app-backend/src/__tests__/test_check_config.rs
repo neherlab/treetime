@@ -4,9 +4,9 @@ pub(crate) mod tests {
   use crate::check_inputs::{AlignmentFacts, InputFacts, TreeFacts};
   use crate::run_checks::{CheckLevel, RunCheck};
   use app_commands::command::AppCommand;
+  use app_commands::config::directive::schema_directive;
   use app_commands::config::source::{ConfigProblem, ConfigSpan};
   use app_commands::json_value::SparseConfig;
-  use app_datasets::schema_directive;
   use treetime_utils::io::json::from_json_value;
   use treetime_utils::io::json::to_json_value;
 
@@ -742,10 +742,11 @@ pub(crate) mod tests {
   }
 
   pub(crate) mod helpers {
-    use crate::check_inputs::{InputKind, InputNeed};
+    use crate::check_inputs::InputNeed;
     use crate::command::AppCommandExt;
     use crate::config::catalog::command_settings;
     use app_commands::command::AppCommand;
+    use app_commands::input_kind::InputKind;
     use serde_json::{Map, Value, json};
     use treetime_utils::o;
 

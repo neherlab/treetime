@@ -3,6 +3,7 @@ use app_commands::command::AppCommand;
 use app_commands::commands::shared::alphabet::AlphabetNameCli;
 use app_commands::commands::shared::dates_input::date_parser_options;
 use app_commands::commands::shared::tree_input::TreeDialectArg;
+use app_commands::input_kind::InputKind;
 use app_commands::json_value::SparseConfig;
 use chrono::Datelike;
 use deser::adapters::DisplayFromStr;
@@ -32,8 +33,6 @@ use treetime_utils::io::compression::COMPRESSION_EXTENSIONS;
 use treetime_utils::io::json::from_json_value;
 
 const ROUND_DAYS: [u32; 2] = [1, 15];
-
-const ANNOTATION_EXTENSIONS: [&str; 2] = ["gff3", "gff"];
 
 /// An input file of a command, as the form asks for it.
 #[derive(Clone, Debug, PartialEq, Eq, JsonSchema, Serialize)]
@@ -363,60 +362,6 @@ pub struct InputProblem {
   pub alignment: Option<usize>,
   /// The error, with its causes.
   pub message: String,
-}
-
-/// Kind of input file.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, JsonSchema, Display, Serialize, Deserialize)]
-#[schemars(rename_all = "kebab-case")]
-#[deser(rename_all = "kebab-case")]
-#[strum(serialize_all = "kebab-case")]
-pub enum InputKind {
-  Tree,
-  Metadata,
-  Alignment,
-  Annotation,
-}
-
-impl InputKind {
-  pub const fn setting(self) -> &'static str {
-    match self {
-      Self::Tree => "tree",
-      Self::Metadata => "metadata",
-      Self::Alignment | Self::Annotation => "alignment",
-    }
-  }
-
-  pub const fn label(self) -> &'static str {
-    match self {
-      Self::Tree => "Tree",
-      Self::Metadata => "Metadata",
-      Self::Alignment => "Alignment",
-      Self::Annotation => "Annotation",
-    }
-  }
-
-  pub const fn formats(self) -> &'static str {
-    match self {
-      Self::Tree => "Newick or Nexus",
-      Self::Metadata => "CSV, TSV or SSV table",
-      Self::Alignment => "Aligned FASTA",
-      Self::Annotation => "GFF3",
-    }
-  }
-
-  pub fn extensions(self) -> Vec<String> {
-    let formats: Vec<&str> = match self {
-      Self::Tree => TREE_EXTENSIONS.to_vec(),
-      Self::Metadata => DELIMITED_EXTENSIONS.iter().map(|(extension, _)| *extension).collect(),
-      Self::Alignment => FASTA_EXTENSIONS.to_vec(),
-      Self::Annotation => ANNOTATION_EXTENSIONS.to_vec(),
-    };
-    formats
-      .into_iter()
-      .chain(COMPRESSION_EXTENSIONS)
-      .map(str::to_owned)
-      .collect()
-  }
 }
 
 fn read_tree(path: &Path, dialect: NewickDialect) -> Result<(TreeFacts, Vec<String>), Report> {

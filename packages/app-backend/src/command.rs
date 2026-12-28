@@ -1,4 +1,4 @@
-use crate::check_inputs::{BuildTreeRole, CommandInput, InputKind, InputNeed};
+use crate::check_inputs::{BuildTreeRole, CommandInput, InputNeed};
 use crate::runs::errors::invalid;
 use app_commands::command::{AppCommand, CommandArgs, RawConfig, settings_map};
 use app_commands::command_config::CommandConfig;
@@ -21,6 +21,7 @@ use app_commands::config::load::{
 use app_commands::config::properties::{PathRole, setting_properties};
 use app_commands::config::schema::command_schema;
 use app_commands::config::source::{ConfigSource, render_and_bail};
+use app_commands::input_kind::InputKind;
 use app_commands::json_value::SparseConfig;
 use app_output::command_outputs::CommandKind;
 use app_output::output_conditions::OutputSettings;

@@ -1,11 +1,10 @@
 #[cfg(test)]
 mod tests {
-  use crate::check_inputs::{
-    AlignmentFacts, DateFacts, InputKind, MetadataFacts, TreeFacts, check_inputs, metadata_summary,
-  };
+  use crate::check_inputs::{AlignmentFacts, DateFacts, MetadataFacts, TreeFacts, check_inputs, metadata_summary};
   use crate::command::AppCommandExt;
   use app_commands::command::AppCommand;
   use app_commands::config::properties::setting_properties;
+  use app_commands::input_kind::InputKind;
   use helpers::{data, request};
   use itertools::Itertools;
   use pretty_assertions::assert_eq;

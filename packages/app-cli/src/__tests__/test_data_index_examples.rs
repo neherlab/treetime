@@ -1,9 +1,7 @@
 #[cfg(test)]
 mod tests {
-  use crate::{
-    DatasetFiles, ExampleFile, example_configs, group_datasets, parse_example_config, schema_directive,
-    text_schema_command,
-  };
+  use crate::data_index::{DatasetFiles, ExampleFile, example_configs, group_datasets, parse_example_config};
+  use app_commands::config::directive::schema_directive;
   use eyre::Report;
   use indoc::indoc;
   use pretty_assertions::assert_eq;
@@ -12,7 +10,7 @@ mod tests {
   const COMMANDS: &[&str] = &["timetree", "optimize", "prune", "ancestral", "clock", "mugration"];
 
   #[test]
-  fn test_examples_grouping_of_a_file_list_keeps_folders_with_a_tree() {
+  fn test_data_index_examples_grouping_of_a_file_list_keeps_folders_with_a_tree() {
     let paths = [
       "README.md",
       "zika/country_weights.csv",
@@ -46,7 +44,7 @@ mod tests {
   }
 
   #[test]
-  fn test_examples_configs_of_a_file_list_read_only_yaml_files() {
+  fn test_data_index_examples_configs_of_a_file_list_read_only_yaml_files() {
     let directive = schema_directive("clock");
     let paths = [
       "b/clock.yaml",
@@ -81,7 +79,7 @@ mod tests {
   }
 
   #[test]
-  fn test_examples_parse_takes_the_first_comment_after_the_directive() {
+  fn test_data_index_examples_parse_takes_the_first_comment_after_the_directive() {
     let content = indoc! {r#"
 
       # yaml-language-server: $schema=https://example.org/schemas/input-config-clock.schema.json
@@ -103,7 +101,7 @@ mod tests {
   }
 
   #[test]
-  fn test_examples_parse_rejects_files_without_the_directive() {
+  fn test_data_index_examples_parse_rejects_files_without_the_directive() {
     let content = indoc! {r#"
       # Root-to-tip regression.
       tree: "tree.nwk"
@@ -112,32 +110,12 @@ mod tests {
   }
 
   #[test]
-  fn test_examples_parse_rejects_commands_the_app_does_not_run() {
+  fn test_data_index_examples_parse_rejects_commands_the_app_does_not_run() {
     let content = indoc! {r#"
       # yaml-language-server: $schema=https://example.org/input-config-pipeline.schema.json
       # Two steps.
       steps: []
     "#};
     assert_eq!(None, parse_example_config("pipeline.yaml", content, COMMANDS));
-  }
-
-  #[test]
-  fn test_examples_schema_directive_names_the_published_schema_of_the_command() {
-    assert_eq!(
-      "# yaml-language-server: $schema=https://raw.githubusercontent.com/neherlab/treetime/rust/packages/schemas/input-config-clock.schema.json",
-      schema_directive("clock")
-    );
-  }
-
-  #[test]
-  fn test_examples_schema_directive_is_read_back_as_its_command() {
-    let content = format!("\n{}\ntree: tree.nwk\n", schema_directive("prune"));
-    assert_eq!(Some("prune"), text_schema_command(&content));
-  }
-
-  #[test]
-  fn test_examples_text_without_a_leading_directive_names_no_command() {
-    let content = format!("tree: tree.nwk\n{}\n", schema_directive("prune"));
-    assert_eq!(None, text_schema_command(&content));
   }
 }

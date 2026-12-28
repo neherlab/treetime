@@ -1,10 +1,11 @@
 #[cfg(test)]
 mod tests {
-  use crate::check_inputs::{AlignmentFacts, DateFacts, InputFacts, InputKind, InputProblem};
+  use crate::check_inputs::{AlignmentFacts, DateFacts, InputFacts, InputProblem};
   use crate::run_checks::{
     CheckContext, CheckFix, CheckLevel, ConfigRejection, RunCheck, SettingPatch, rejection_messages, run_checks,
   };
   use app_commands::command::AppCommand;
+  use app_commands::input_kind::InputKind;
   use app_commands::json_value::JsonValue;
   use helpers::{alignment, checks, config, dates, facts_with_tree, metadata, problem, texts};
   use pretty_assertions::assert_eq;
