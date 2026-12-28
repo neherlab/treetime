@@ -3,7 +3,7 @@ import { Alert, AlertDescription } from "@neherlab/design/ui/alert";
 import { Button } from "@neherlab/design/ui/button";
 import { Spinner } from "@neherlab/design/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@neherlab/design/ui/table";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import Download from "~icons/lucide/download";
 import FileArchive from "~icons/lucide/file-archive";
 
@@ -124,8 +124,15 @@ function FileRow({ file, perAlignment }: { file: OutputBlob; perAlignment: boole
 
   return (
     <TableRow>
-      <TableCell>
-        <code className="font-mono text-xs">{file.path}</code>
+      <TableCell className="whitespace-normal">
+        <code className="font-mono text-xs">
+          {pathParts(file.path).map(({ start, text }) => (
+            <Fragment key={start}>
+              {start > 0 && <wbr />}
+              {text}
+            </Fragment>
+          ))}
+        </code>
       </TableCell>
       {perAlignment && (
         <TableCell className="text-xs">
@@ -145,4 +152,8 @@ function FileRow({ file, perAlignment }: { file: OutputBlob; perAlignment: boole
       </TableCell>
     </TableRow>
   );
+}
+
+function pathParts(path: string): Array<{ start: number; text: string }> {
+  return [...path.matchAll(/[^/.]*\/|\.?[^/.]+|\./gu)].map((match) => ({ start: match.index, text: match[0] }));
 }
