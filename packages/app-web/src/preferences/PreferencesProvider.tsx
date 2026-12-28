@@ -20,9 +20,9 @@ export function restorePreferences(storage: PreferencesStorage): void {
     return;
   }
 
-  const { draft, dropped } = restoredDraft(stored);
+  const draft = restoredDraft(stored);
 
-  useDraftStore.getState().restore(draft, dropped);
+  useDraftStore.getState().load(draft, []);
   void refetchExampleFiles(draft.sources);
 }
 

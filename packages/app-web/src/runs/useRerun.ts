@@ -18,6 +18,7 @@ export function useRerun(run: Run): () => void {
         command: run.command,
         config,
         sources: run.sources,
+        dropped: {},
       },
       run.inputs,
       { rerunOf: { title: run.title, command: run.command }, parked: run.parked },

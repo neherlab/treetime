@@ -7,7 +7,7 @@ import { useDraftStore } from "../store/draft";
 import { droppedFilesText } from "../store/draftSchema";
 
 export function DroppedFilesNotice() {
-  const dropped = useDraftStore((state) => state.dropped);
+  const dropped = useDraftStore((state) => state.draft.dropped);
   const dismiss = useDraftStore((state) => state.dismissDropped);
   const labels = Object.values(dropped);
 

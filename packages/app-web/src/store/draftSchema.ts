@@ -12,6 +12,7 @@ export function freshDraft(command: WebCommand): Draft {
     command,
     config: defaultConfig(commandSettings(command).settings),
     sources: {},
+    dropped: {},
     view: "main",
     search: "",
     changed_only: false,
@@ -32,7 +33,7 @@ export function keptFiles(
   return Object.fromEntries(Object.entries(files).filter(([name]) => named.has(name)));
 }
 
-export function restoredDraft(draft: Draft): RestoredDraft {
+export function restoredDraft(draft: Draft): Draft {
   const dropped = Object.entries(draft.sources).filter(([, source]) => source.origin === "file");
   const keys = new Set(dropped.map(([key]) => key));
 
@@ -43,8 +44,17 @@ export function restoredDraft(draft: Draft): RestoredDraft {
   const sources = Object.fromEntries(Object.entries(draft.sources).filter(([key]) => !keys.has(key)));
 
   return {
-    draft: { ...draft, config, sources },
-    dropped: Object.fromEntries(dropped.map(([key, source]) => [key, source.label])),
+    ...draft,
+    config,
+    sources,
+    dropped: { ...draft.dropped, ...Object.fromEntries(dropped.map(([key, source]) => [key, source.label])) },
+  };
+}
+
+export function withoutDropped(draft: Draft, keys: readonly string[]): Draft {
+  return {
+    ...draft,
+    dropped: Object.fromEntries(Object.entries(draft.dropped).filter(([key]) => !keys.includes(key))),
   };
 }
 
@@ -56,9 +66,4 @@ export function exampleFiles(sources: Readonly<Record<string, DraftSource>>): Ar
 
 export function droppedFilesText(labels: readonly string[]): string {
   return `${labels.join(", ")} ${labels.length === 1 ? "is" : "are"} no longer in this tab, so the form left ${labels.length === 1 ? "it" : "them"} out. Add ${labels.length === 1 ? "it" : "them"} again.`;
-}
-
-export interface RestoredDraft {
-  draft: Draft;
-  dropped: Record<string, string>;
 }

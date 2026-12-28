@@ -17,6 +17,7 @@ export const draftSchema = z.strictObject({
   command: zWebCommand,
   config: zSparseConfig,
   sources: z.record(z.string(), draftSourceSchema),
+  dropped: z.record(z.string(), z.string()),
   view: z.enum(["main", "all"]),
   search: z.string(),
   changed_only: z.boolean(),
