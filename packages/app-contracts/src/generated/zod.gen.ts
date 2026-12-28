@@ -3,82 +3,15 @@
 import * as z from 'zod';
 
 /**
- * Liveness of the server.
+ * Amino-acid substitution model: the values of `--model` that suit an amino-acid alphabet.
+ *
+ * The default `infer`, as in augur, infers a GTR model over the amino acids and the stop codon, starting from JC69.
+ * Empirical matrices apply only when selected.
  */
-export const zHealthStatus = z.object({
-  status: z.string(),
-  version: z.string()
-});
-
-/**
- * Version of TreeTime and the tree-building methods that this build provides.
- */
-export const zVersionInfo = z.object({
-  version: z.string(),
-  tree_builders: z.array(z.string())
-});
-
-/**
- * Class of a back-end error. The web server answers each class with its own HTTP status.
- */
-export const zErrorCode = z.union([
-  z.literal('not_found'),
-  z.literal('upload_too_large'),
-  z.literal('conflict'),
-  z.literal('invalid_request'),
-  z.literal('method_not_allowed'),
-  z.literal('forbidden'),
-  z.literal('timeout'),
-  z.literal('internal_error')
+export const zAaModelName = z.union([
+  z.literal('infer'),
+  z.literal('jtt92')
 ]);
-
-/**
- * Error of a back-end operation, as the web server and the desktop back end report it.
- */
-export const zErrorResponse = z.object({
-  code: zErrorCode,
-  message: z.string(),
-  causes: z.array(z.string())
-});
-
-/**
- * Analysis command that every client can run.
- */
-export const zAppCommand = z.enum([
-  'timetree',
-  'clock',
-  'ancestral',
-  'optimize',
-  'prune',
-  'build'
-]);
-
-/**
- * A JSON value other than `null`: a boolean, a number, a string, a list, or a mapping of them.
- */
-export const zJsonValue = z.union([
-  z.boolean(),
-  z.number(),
-  z.string(),
-  z.array(z.lazy((): any => zJsonValue)),
-  z.record(z.string(), z.lazy((): any => zJsonValue))
-]);
-
-/**
- * Settings of a command by key, as in a configuration file. Settings that are not listed take their defaults.
- */
-export const zSparseConfig = z.record(z.string(), zJsonValue);
-
-/**
- * Facts about a tree.
- */
-export const zTreeFacts = z.object({
-  tips: z.int().gte(0),
-  internal_nodes: z.int().gte(0),
-  polytomies: z.int().gte(0),
-  unnamed_tips: z.int().gte(0),
-  duplicate_node_names: z.array(z.string())
-});
 
 /**
  * Facts about one alignment file.
@@ -95,6 +28,119 @@ export const zAlignmentFacts = z.object({
 });
 
 /**
+ * Key of an alignment item, spelled as in the config.
+ */
+export const zAlignmentItemKey = z.enum([
+  'path',
+  'name',
+  'annotation',
+  'reading_frame',
+  'partitions'
+]);
+
+/**
+ * One alignment file of a run.
+ */
+export const zAlignmentSummary = z.object({
+  alignment: z.int().gte(0),
+  path: z.string(),
+  sites: z.int().gte(0),
+  indel_rate: z.number().optional()
+});
+
+export const zAlphabetName = z.enum([
+  'nuc',
+  'aa',
+  'aa-no-stop'
+]);
+
+export const zAncestralAmbiguityOutput = z.union([
+  z.literal('sequences'),
+  z.literal('translations'),
+  z.literal('node-data')
+]);
+
+export const zAncestralOutputSelection = z.enum([
+  'all',
+  'nwk',
+  'nexus',
+  'auspice',
+  'mat-pb',
+  'mat-json',
+  'graph-json',
+  'dot',
+  'inferred-tree-nwk',
+  'node-data',
+  'model',
+  'sequences',
+  'translations'
+]);
+
+/**
+ * Auspice JSON of a run, with the color scales the app displays.
+ */
+export const zAuspiceDocument = z.record(z.string(), z.unknown());
+
+/**
+ * An estimate with an optional confidence band.
+ */
+export const zBand = z.object({
+  value: z.number(),
+  lower: z.number().optional(),
+  upper: z.number().optional()
+});
+
+export const zBranchLengthMode = z.union([
+  z.literal('auto'),
+  z.literal('input'),
+  z.literal('marginal')
+]);
+
+export const zBranchLengthUnit = z.union([
+  z.literal('substitutions-per-site'),
+  z.literal('years')
+]);
+
+/**
+ * Mutations on the branch above one node.
+ */
+export const zBranchMutations = z.object({
+  name: z.string(),
+  tips: z.int().gte(0),
+  mutations: z.array(z.string())
+});
+
+/**
+ * Per-edge branch length optimization method.
+ *
+ * Controls how the maximum-likelihood branch length of each edge is found:
+ * Optimizer of each branch length: Brent's method or Newton-Raphson, both on sqrt(t).
+ */
+export const zBranchOptMethod = z.union([
+  z.literal('brent'),
+  z.literal('newton')
+]);
+
+export const zBuildOutputSelection = z.enum([
+  'all',
+  'nwk',
+  'nexus',
+  'auspice',
+  'mat-pb',
+  'mat-json',
+  'graph-json',
+  'dot'
+]);
+
+/**
+ * Part of an input file in a run that builds its tree from the alignment.
+ */
+export const zBuildTreeRole = z.union([
+  z.literal('built'),
+  z.literal('source')
+]);
+
+/**
  * Facts about one CDS of an annotation.
  */
 export const zCdsFacts = z.object({
@@ -107,224 +153,128 @@ export const zCdsFacts = z.object({
 
 export const zCdsOrigin = z.enum(['cds-rows', 'gene-row']);
 
-export const zRejectedCds = z.object({
-  label: z.string().optional(),
-  id: z.string().optional(),
-  sequence: z.string(),
-  origin: zCdsOrigin,
-  lines: z.array(z.int().gte(0)),
-  reason: z.string(),
-  fix: z.string()
-});
-
-export const zNoteKind = z.enum([
-  'cds-from-gene',
-  'gene-not-converted',
-  'gene-without-cds',
-  'phase-derived',
-  'phase-assumed-0',
-  'strand-from-parent',
-  'cds-rejected',
-  'peptide-attached',
-  'peptide-rejected'
-]);
-
-export const zNote = z.object({
-  kind: zNoteKind,
-  line: z.int().gte(0),
-  subject: z.string().optional(),
-  text: z.string()
-});
-
-export const zSequenceRegion = z.object({
-  id: z.string(),
-  start: z.int().gte(0),
-  end: z.int().gte(0),
-  circular: z.boolean()
-});
-
-export const zStrand = z.enum(['forward', 'reverse']);
-
-export const zStrandSource = z.enum(['file', 'parent']);
-
-export const zPhase = z.enum([
-  'zero',
-  'one',
-  'two'
-]);
-
-export const zPhaseSource = z.enum([
-  'file',
-  'derived',
-  'assumed'
-]);
-
-export const zSegment = z.object({
-  start: z.int().gte(0),
-  end: z.int().gte(0),
-  phase: zPhase,
-  phase_source: zPhaseSource,
-  line: z.int().gte(0)
-});
-
-export const zPartialEnds = z.object({
-  five_prime: z.boolean(),
-  three_prime: z.boolean()
-});
-
-export const zExceptionKind = z.enum(['exception', 'transl-except']);
-
-export const zException = z.object({
-  kind: zExceptionKind,
-  value: z.string()
-});
-
-export const zGeneLinkKind = z.enum([
-  'parent',
-  'name',
-  'gene-row'
-]);
-
-export const zGeneLink = z.object({
-  gene: z.string(),
-  kind: zGeneLinkKind
-});
-
-export const zSpan = z.object({
-  start: z.int().gte(0),
-  end: z.int().gte(0),
-  line: z.int().gte(0)
-});
-
-export const zPeptideLink = z.enum(['parent', 'containment']);
-
-export const zPeptide = z.object({
-  label: z.string(),
-  id: z.string().optional(),
-  segments: z.array(zSpan),
-  link: zPeptideLink,
-  lines: z.array(z.int().gte(0))
-});
-
-export const zCds = z.object({
-  label: z.string(),
-  id: z.string().optional(),
-  sequence: z.string(),
-  strand: zStrand,
-  strand_source: zStrandSource,
-  segments: z.array(zSegment),
-  partial: zPartialEnds,
-  exceptions: z.array(zException),
-  gene: zGeneLink.optional(),
-  peptides: z.array(zPeptide),
-  origin: zCdsOrigin,
-  lines: z.array(z.int().gte(0))
-});
-
-export const zGene = z.object({
-  label: z.string().optional(),
-  id: z.string().optional(),
-  sequence: z.string(),
-  strand: zStrand.optional(),
-  start: z.int().gte(0),
-  end: z.int().gte(0),
-  biotype: z.string().optional(),
-  pseudo: z.boolean(),
-  lines: z.array(z.int().gte(0))
-});
-
-export const zAnnotation = z.object({
-  sequences: z.array(zSequenceRegion),
-  cds: z.array(zCds),
-  rejected: z.array(zRejectedCds),
-  genes: z.array(zGene),
-  notes: z.array(zNote)
-});
-
 /**
- * Facts about the annotation of one alignment item.
+ * How a finding affects the run.
  */
-export const zAnnotationFacts = z.object({
-  alignment: z.int().gte(0),
-  path: z.string(),
-  cds: z.array(zCdsFacts),
-  rejected: z.array(zRejectedCds),
-  notes: z.array(zNote),
-  annotation: zAnnotation
-});
-
-/**
- * A cell of the date column that is written as a date but holds no possible date, such as `2021-02-29`.
- */
-export const zInvalidDateCell = z.object({
-  name: z.string(),
-  cell: z.string(),
-  reason: z.string()
-});
-
-/**
- * Facts about the sampling dates of a metadata table.
- */
-export const zDateFacts = z.object({
-  readable: z.int().gte(0),
-  unreadable: z.array(z.string()),
-  invalid: z.array(zInvalidDateCell),
-  exact_days: z.int().gte(0),
-  on_day_1_or_15: z.int().gte(0)
-});
-
-/**
- * Facts about a metadata table.
- */
-export const zMetadataFacts = z.object({
-  rows: z.int().gte(0),
-  columns: z.array(z.string()),
-  id_column: z.string(),
-  date_column: z.string().optional(),
-  dates: zDateFacts.optional()
-});
-
-/**
- * Kind of input file.
- */
-export const zInputKind = z.enum([
-  'tree',
-  'metadata',
-  'alignment',
-  'annotation'
+export const zCheckLevel = z.union([
+  z.literal('block'),
+  z.literal('warn'),
+  z.literal('advice')
 ]);
 
 /**
- * An input that could not be read.
+ * A group of settings that the form shows as one choice.
  */
-export const zInputProblem = z.object({
-  input: zInputKind,
-  alignment: z.int().gte(0).optional(),
-  message: z.string()
+export const zChoiceName = z.union([
+  z.literal('clock-rate'),
+  z.literal('root')
+]);
+
+/**
+ * An option of a choice.
+ */
+export const zChoiceOptionName = z.union([
+  z.literal('estimate'),
+  z.literal('fixed'),
+  z.literal('reroot'),
+  z.literal('outgroup'),
+  z.literal('keep')
+]);
+
+/**
+ * The option of a choice that a configuration selects.
+ */
+export const zActiveChoice = z.object({
+  choice: zChoiceName,
+  option: zChoiceOptionName
 });
 
 /**
- * Facts about the input files of a run, read with the readers the commands use.
+ * The publication to cite for TreeTime.
  */
-export const zInputFacts = z.object({
-  tree: zTreeFacts.optional(),
-  alignments: z.array(zAlignmentFacts),
-  annotations: z.array(zAnnotationFacts).optional(),
-  metadata: zMetadataFacts.optional(),
-  tips_without_metadata: z.array(z.string()).optional(),
-  problems: z.array(zInputProblem)
-});
-
-/**
- * Request to check a configuration.
- */
-export const zCheckConfigRequest = z.strictObject({
-  command: zAppCommand,
+export const zCitation = z.object({
   text: z.string(),
-  inputs: zSparseConfig.optional().default({}),
-  replace_inputs: zSparseConfig.optional().default({}),
-  input_facts: zInputFacts.optional(),
-  folder: z.string().optional()
+  doi: z.string(),
+  url: z.string()
+});
+
+/**
+ * Estimates of a `clock` run.
+ */
+export const zClockEstimates = z.object({
+  clock_rate: z.number().optional(),
+  clock_rate_fixed: z.boolean(),
+  r: z.number().optional(),
+  r_squared: z.number().optional(),
+  dated_samples: z.int().gte(0),
+  outliers: z.int().gte(0)
+});
+
+/**
+ * Line of a clock model: divergence = rate * date + intercept.
+ */
+export const zClockLine = z.object({
+  rate: z.number(),
+  intercept: z.number()
+});
+
+export const zClockOutputSelection = z.enum([
+  'all',
+  'nwk',
+  'nexus',
+  'auspice',
+  'mat-pb',
+  'mat-json',
+  'graph-json',
+  'dot',
+  'clock-model',
+  'rtt',
+  'rtt-chart'
+]);
+
+/**
+ * DNA substitution model of CMAPLE.
+ */
+export const zCmapleModel = z.union([
+  z.literal('jc'),
+  z.literal('gtr'),
+  z.literal('unrest')
+]);
+
+/**
+ * The GTR model.
+ */
+export const zCmaplePreset = z.literal('default');
+
+/**
+ * Parameters of the `cmaple` method. Each field left out takes its value from the preset.
+ */
+export const zCmapleArgs = z.strictObject({
+  preset: zCmaplePreset.optional(),
+  model: zCmapleModel.optional()
+});
+
+/**
+ * No coalescent prior.
+ */
+export const zCoalescentPriorNone = z.object({
+  kind: z.literal('none')
+});
+
+/**
+ * Constant population size with an optimized time scale.
+ */
+export const zCoalescentPriorOptimized = z.object({
+  kind: z.literal('optimized')
+});
+
+/**
+ * Piecewise-constant population size.
+ */
+export const zCoalescentPriorSkyline = z.object({
+  points: z.int().gte(0),
+  stiffness: z.number(),
+  kind: z.literal('skyline')
 });
 
 /**
@@ -359,192 +309,6 @@ export const zConfigCode = z.object({
 });
 
 /**
- * How a finding affects the run.
- */
-export const zCheckLevel = z.union([
-  z.literal('block'),
-  z.literal('warn'),
-  z.literal('advice')
-]);
-
-/**
- * New value of one setting.
- */
-export const zSettingPatch = z.object({
-  key: z.string(),
-  value: zJsonValue.optional()
-});
-
-/**
- * Change of settings that resolves a finding.
- */
-export const zCheckFix = z.object({
-  label: z.string(),
-  patch: z.array(zSettingPatch)
-});
-
-/**
- * A finding about a configuration and its input files, before a run.
- */
-export const zRunCheck = z.object({
-  id: z.string(),
-  level: zCheckLevel,
-  text: z.string(),
-  settings: z.array(z.string()),
-  fix: zCheckFix.optional()
-});
-
-/**
- * A group of settings that the form shows as one choice.
- */
-export const zChoiceName = z.union([
-  z.literal('clock-rate'),
-  z.literal('root')
-]);
-
-/**
- * An option of a choice.
- */
-export const zChoiceOptionName = z.union([
-  z.literal('estimate'),
-  z.literal('fixed'),
-  z.literal('reroot'),
-  z.literal('outgroup'),
-  z.literal('keep')
-]);
-
-/**
- * The option of a choice that a configuration selects.
- */
-export const zActiveChoice = z.object({
-  choice: zChoiceName,
-  option: zChoiceOptionName
-});
-
-/**
- * Sites of an alignment by whether a CDS owns them.
- */
-export const zSiteCoverage = z.object({
-  coding: z.int().gte(0),
-  noncoding: z.int().gte(0)
-});
-
-/**
- * A mature peptide of a CDS.
- */
-export const zPeptideFacts = z.object({
-  cds: z.string(),
-  peptide: z.string()
-});
-
-/**
- * Sites from `start` to `end`, both included and numbered from 1, at every `step`-th site.
- */
-export const zSiteRun = z.object({
-  start: z.int().gte(0),
-  end: z.int().gte(0),
-  step: z.int().gte(0)
-});
-
-/**
- * One partition of a run.
- */
-export const zPartitionFacts = z.object({
-  number: z.int().gte(0),
-  name: z.string(),
-  rule: z.int().gte(0).optional(),
-  rule_name: z.string().optional(),
-  cds: z.array(z.string()),
-  peptides: z.array(zPeptideFacts),
-  codon_positions: z.array(z.int().gte(0).lte(255)).optional(),
-  sites: z.int().gte(0),
-  variable_sites: z.int().gte(0).optional(),
-  share_group: z.int().gte(0).optional(),
-  runs: z.array(zSiteRun)
-});
-
-/**
- * Partitions and site coverage of one alignment item.
- */
-export const zAlignmentPartitions = z.object({
-  alignment: z.int().gte(0),
-  length: z.int().gte(0),
-  coverage: zSiteCoverage.optional(),
-  partitions: z.array(zPartitionFacts)
-});
-
-/**
- * Model parameter that the partitions of a share group have in common.
- */
-export const zSharedParam = z.union([
-  z.literal('exchange-rates'),
-  z.literal('frequencies')
-]);
-
-/**
- * Partitions that share model parameters.
- */
-export const zShareGroupFacts = z.object({
-  number: z.int().gte(0),
-  partitions: z.array(z.int().gte(0)),
-  params: z.array(zSharedParam),
-  reason: z.string()
-});
-
-/**
- * Kind of a run warning.
- */
-export const zRunWarningKind = z.union([
-  z.literal('duplicate-node-names'),
-  z.literal('duplicate-sequence-names'),
-  z.literal('duplicate-metadata-names'),
-  z.literal('invalid-dates'),
-  z.literal('cds-without-partition-sites'),
-  z.literal('annotation-cds-rejected'),
-  z.literal('annotation-gene-not-converted'),
-  z.literal('annotation-peptide-rejected'),
-  z.literal('partition-without-variable-sites'),
-  z.literal('branch-lengths-not-converged'),
-  z.literal('missing-branch-lengths'),
-  z.literal('dates-outside-input-dates'),
-  z.literal('filtered-tips-removed'),
-  z.literal('undated-tips-removed'),
-  z.literal('locations-without-coordinates')
-]);
-
-/**
- * A problem that the run found and continued past, which makes its results less reliable.
- */
-export const zRunWarning = z.object({
-  kind: zRunWarningKind,
-  message: z.string(),
-  names: z.array(z.string())
-});
-
-/**
- * An error of the partition settings, as the run reports it.
- */
-export const zPartitionError = z.object({
-  message: z.string(),
-  settings: z.array(z.string()),
-  alignment: z.int().gte(0).optional(),
-  rule: z.int().gte(0).optional(),
-  fix: zCheckFix.optional()
-});
-
-/**
- * Partitions of the alignments, as a run resolves them from the alignment items, the run's model settings and the
- * input files.
- */
-export const zPartitionPreview = z.object({
-  alignments: z.array(zAlignmentPartitions),
-  share_groups: z.array(zShareGroupFacts),
-  warnings: z.array(zRunWarning),
-  error: zPartitionError.optional(),
-  unavailable: z.string().optional()
-});
-
-/**
  * Location of a problem in the configuration text.
  */
 export const zConfigSpan = z.object({
@@ -563,46 +327,339 @@ export const zConfigProblem = z.object({
   help: z.string().optional()
 });
 
-/**
- * Request to resolve a configuration as a run resolves it, without running it.
- */
-export const zRunConfigRequest = z.strictObject({
-  command: zAppCommand,
-  config: zSparseConfig
-});
+export const zDivergenceUnits = z.enum(['mutations-per-site', 'mutations']);
 
 /**
- * A command configuration whose input files to inspect before a run.
+ * DNA substitution model, with its IQ-TREE name and, where it differs, its RAxML-NG name. The rates are those of the substitutions A-C, A-G, A-T, C-G, C-T, G-T; A-G
+ * and C-T are transitions, the others transversions.
  */
-export const zCheckInputsRequest = z.strictObject({
-  command: zAppCommand,
-  config: zSparseConfig
-});
-
-/**
- * Identifier of one command run, unique among the jobs of a process.
- */
-export const zJobId = z.string();
-
-/**
- * State of a run.
- */
-export const zRunStatus = z.union([
-  z.literal('created'),
-  z.literal('running'),
-  z.literal('ok'),
-  z.literal('error'),
-  z.literal('cancelled'),
-  z.literal('interrupted')
+export const zDnaSubstitution = z.union([
+  z.literal('jc'),
+  z.literal('f81'),
+  z.literal('k2p'),
+  z.literal('hky'),
+  z.literal('tne'),
+  z.literal('tn'),
+  z.literal('k3p'),
+  z.literal('k3pu'),
+  z.literal('tpm2'),
+  z.literal('tpm2u'),
+  z.literal('tpm3'),
+  z.literal('tpm3u'),
+  z.literal('time'),
+  z.literal('tim'),
+  z.literal('tim2e'),
+  z.literal('tim2'),
+  z.literal('tim3e'),
+  z.literal('tim3'),
+  z.literal('tvme'),
+  z.literal('tvm'),
+  z.literal('sym'),
+  z.literal('gtr')
 ]);
 
 /**
- * A date as a decimal year and as a calendar day.
+ * Class of an error of the web module.
  */
-export const zYearDate = z.object({
-  year: z.number(),
-  date: z.string().optional()
+export const zErrorCode = z.union([
+  z.literal('invalid-config'),
+  z.literal('invalid-input'),
+  z.literal('execution'),
+  z.literal('internal')
+]);
+
+/**
+ * Error of an operation of the web module.
+ */
+export const zErrorResponse = z.object({
+  code: zErrorCode,
+  message: z.string(),
+  causes: z.array(z.string()),
+  problems: z.array(zConfigProblem).optional()
 });
+
+export const zExceptionKind = z.enum(['exception', 'transl-except']);
+
+export const zException = z.object({
+  kind: zExceptionKind,
+  value: z.string()
+});
+
+/**
+ * Nucleotide substitution model of FastTree and VeryFastTree.
+ */
+export const zFasttreeModel = z.union([
+  z.literal('jc'),
+  z.literal('gtr')
+]);
+
+/**
+ * The nucleotide defaults of FastTree: the Jukes-Cantor model with 20 CAT rate categories.
+ */
+export const zFasttreePreset = z.literal('default');
+
+/**
+ * CAT approximation: each site takes the rate of one of a fixed number of categories (FastTree `-cat`).
+ */
+export const zFasttreeRatesCat = z.strictObject({
+  categories: z.int().gte(2).lte(1000).optional(),
+  gamma: z.boolean().optional(),
+  kind: z.literal('cat')
+});
+
+/**
+ * One rate for all sites (FastTree `-nocat`).
+ */
+export const zFasttreeRatesNone = z.strictObject({
+  kind: z.literal('none')
+});
+
+/**
+ * Rate variation across sites in FastTree and VeryFastTree.
+ */
+export const zFasttreeRates = z.discriminatedUnion('kind', [
+  zFasttreeRatesNone,
+  zFasttreeRatesCat
+]);
+
+/**
+ * Parameters of the `fasttree` method. Each field left out takes its value from the preset.
+ */
+export const zFasttreeArgs = z.strictObject({
+  preset: zFasttreePreset.optional(),
+  model: zFasttreeModel.optional(),
+  rates: zFasttreeRates.optional()
+});
+
+/**
+ * Unit of a fixed coalescent time scale.
+ */
+export const zFixedTcUnit = z.union([
+  z.literal('substitutions-per-site'),
+  z.literal('time')
+]);
+
+/**
+ * Constant population size with a fixed time scale.
+ */
+export const zCoalescentPriorFixed = z.object({
+  tc: z.string(),
+  unit: zFixedTcUnit,
+  kind: z.literal('fixed')
+});
+
+/**
+ * Coalescent prior of a `timetree` run.
+ */
+export const zCoalescentPrior = z.discriminatedUnion('kind', [
+  zCoalescentPriorNone,
+  zCoalescentPriorFixed,
+  zCoalescentPriorOptimized,
+  zCoalescentPriorSkyline
+]);
+
+export const zGapFill = z.enum([
+  'only-terminal',
+  'all',
+  'none'
+]);
+
+export const zGeneLinkKind = z.enum([
+  'parent',
+  'name',
+  'gene-row'
+]);
+
+export const zGeneLink = z.object({
+  gene: z.string(),
+  kind: zGeneLinkKind
+});
+
+export const zGtrModelName = z.union([
+  z.literal('jc69'),
+  z.literal('k80'),
+  z.literal('f81'),
+  z.literal('hky85'),
+  z.literal('t92'),
+  z.literal('tn93'),
+  z.literal('jtt92'),
+  z.literal('infer')
+]);
+
+/**
+ * One input file of an example configuration.
+ */
+export const zIndexedConfigFile = z.strictObject({
+  path: z.string(),
+  name: z.string()
+});
+
+/**
+ * An example configuration of one command.
+ */
+export const zIndexedConfig = z.strictObject({
+  path: z.string(),
+  command: z.string(),
+  title: z.string(),
+  content: z.string(),
+  files: z.array(zIndexedConfigFile)
+});
+
+/**
+ * A tracked file of the data folder.
+ */
+export const zIndexedFile = z.strictObject({
+  path: z.string(),
+  size: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' })
+});
+
+/**
+ * One step of an example pipeline.
+ */
+export const zIndexedStep = z.strictObject({
+  name: z.string(),
+  command: z.string()
+});
+
+/**
+ * An example pipeline configuration.
+ */
+export const zIndexedPipeline = z.strictObject({
+  path: z.string(),
+  title: z.string(),
+  steps: z.array(zIndexedStep)
+});
+
+/**
+ * Initial branch lengths: input lengths, or estimates from the number of substitutions divided by the effective
+ * alignment length. Valid input lengths can give Newton-Raphson a better starting point.
+ */
+export const zInitialGuessMode = z.union([
+  z.literal('auto'),
+  z.literal('always'),
+  z.literal('never')
+]);
+
+/**
+ * Kind of input file.
+ */
+export const zInputKind = z.enum([
+  'tree',
+  'metadata',
+  'alignment',
+  'annotation'
+]);
+
+/**
+ * A file of a dataset that fills a command input.
+ */
+export const zIndexedInput = z.strictObject({
+  kind: zInputKind,
+  path: z.string()
+});
+
+/**
+ * A folder of the data folder that holds a `tree.nwk`.
+ */
+export const zIndexedDataset = z.strictObject({
+  name: z.string(),
+  inputs: z.array(zIndexedInput)
+});
+
+/**
+ * Index of the example data in the `data/` folder of the repository: every tracked file outside hidden files and
+ * folders, the datasets, the example configurations of the commands, and the example pipelines. Every path is relative to `data/` and uses `/`
+ * separators. The apps read the example data only through this index.
+ */
+export const zDataIndex = z.strictObject({
+  files: z.array(zIndexedFile),
+  datasets: z.array(zIndexedDataset),
+  configs: z.array(zIndexedConfig),
+  pipelines: z.array(zIndexedPipeline)
+});
+
+/**
+ * How much a run of the app needs an input file.
+ */
+export const zInputNeed = z.union([
+  z.literal('required'),
+  z.literal('recommended'),
+  z.literal('optional')
+]);
+
+/**
+ * An input that could not be read.
+ */
+export const zInputProblem = z.object({
+  input: zInputKind,
+  alignment: z.int().gte(0).optional(),
+  message: z.string()
+});
+
+/**
+ * An input file of a command, as the form asks for it.
+ */
+export const zInputSlot = z.object({
+  kind: zInputKind,
+  need: zInputNeed,
+  build_tree_role: zBuildTreeRole.optional(),
+  label: z.string(),
+  formats: z.string(),
+  extensions: z.array(z.string()),
+  list: z.boolean()
+});
+
+/**
+ * A cell of the date column that is written as a date but holds no possible date, such as `2021-02-29`.
+ */
+export const zInvalidDateCell = z.object({
+  name: z.string(),
+  cell: z.string(),
+  reason: z.string()
+});
+
+/**
+ * Facts about the sampling dates of a metadata table.
+ */
+export const zDateFacts = z.object({
+  readable: z.int().gte(0),
+  unreadable: z.array(z.string()),
+  invalid: z.array(zInvalidDateCell),
+  exact_days: z.int().gte(0),
+  on_day_1_or_15: z.int().gte(0)
+});
+
+/**
+ * Named set of parameter values of the `iqtree` method. Each preset uses the GTR model.
+ */
+export const zIqtreePreset = z.union([
+  z.literal('fast'),
+  z.literal('thorough'),
+  z.literal('full')
+]);
+
+/**
+ * After a fixed number of iterations (IQ-TREE `-n`).
+ */
+export const zIqtreeStopFixed = z.strictObject({
+  iterations: z.int().gte(1).lte(2147483647),
+  kind: z.literal('fixed')
+});
+
+/**
+ * After 100 iterations in a row that find no better tree, the rule of IQ-TREE.
+ */
+export const zIqtreeStopNoImprovement = z.strictObject({
+  kind: z.literal('no-improvement')
+});
+
+/**
+ * When the tree search of IQ-TREE stops.
+ */
+export const zIqtreeStop = z.discriminatedUnion('kind', [
+  zIqtreeStopNoImprovement,
+  zIqtreeStopFixed
+]);
 
 /**
  * A number; infinities and NaN are the strings "inf", "-inf" and "nan".
@@ -617,58 +674,189 @@ export const zJsonFloat = z.union([
 ]);
 
 /**
- * Key results of a finished run, for run lists; the same values the run's results show.
+ * Convergence values of one timetree optimization iteration, as the tracelog records them, with the clock model the
+ * iteration used.
  */
-export const zRunHeadline = z.object({
-  root_date: zYearDate.optional(),
-  clock_rate: zJsonFloat.optional(),
-  r_squared: zJsonFloat.optional(),
-  recurrent_substitutions: z.int().gte(0).optional()
+export const zIterationEvent = z.object({
+  iteration: z.int().gte(0),
+  n_diff: z.int().gte(0),
+  n_resolved: z.int().gte(0),
+  max_time_change: zJsonFloat.optional(),
+  rms_time_change: zJsonFloat.optional(),
+  n_date_presence_changes: z.int().gte(0),
+  log_lh_seq: zJsonFloat.optional(),
+  log_lh_time: zJsonFloat.optional(),
+  log_lh_coal: zJsonFloat.optional(),
+  clock_rate: zJsonFloat,
+  r_squared: zJsonFloat.optional()
 });
 
 /**
- * Entry of a run list.
+ * Convergence values of one iteration.
  */
-export const zRunSummary = z.object({
-  id: zJobId,
-  title: z.string(),
-  command: zAppCommand,
-  status: zRunStatus,
-  pinned: z.boolean(),
-  created_at: z.string(),
-  finished_at: z.string().optional(),
-  duration_seconds: z.number().optional(),
-  config_hash: z.string().optional(),
-  changed_settings: z.array(z.string()),
-  headline: zRunHeadline
+export const zIterationRow = z.object({
+  iteration: z.int().gte(0),
+  max_time_change: zJsonFloat.optional(),
+  rms_time_change: zJsonFloat.optional(),
+  log_lh_seq: zJsonFloat.optional(),
+  log_lh_time: zJsonFloat.optional(),
+  log_lh_coal: zJsonFloat.optional()
 });
 
 /**
- * Runs, newest first, and the number of runs computing now.
+ * Convergence values of one timetree optimization iteration.
  */
-export const zRunList = z.object({
-  runs: z.array(zRunSummary),
-  active_runs: z.int().gte(0)
+export const zJobEventIteration = z.object({
+  data: zIterationEvent,
+  type: z.literal('iteration')
 });
 
 /**
- * Request to create a run.
+ * A JSON value other than `null`: a boolean, a number, a string, a list, or a mapping of them.
  */
-export const zCreateRunRequest = z.strictObject({
-  command: zAppCommand,
-  config: zSparseConfig,
-  defer_start: z.boolean().optional().default(false)
+export const zJsonValue = z.union([
+  z.boolean(),
+  z.number(),
+  z.string(),
+  z.array(z.lazy((): any => zJsonValue)),
+  z.record(z.string(), z.lazy((): any => zJsonValue))
+]);
+
+/**
+ * Type of the items of a list setting.
+ */
+export const zListItemKind = z.enum([
+  'string',
+  'number',
+  'integer'
+]);
+
+export const zLogLevel = z.enum([
+  'trace',
+  'debug',
+  'info',
+  'warn',
+  'error'
+]);
+
+export const zLogEvent = z.object({
+  level: zLogLevel,
+  message: z.string()
 });
 
 /**
- * One input file of a run.
+ * A diagnostic message of the computation.
  */
-export const zRunInput = z.object({
-  setting: z.string(),
-  pointer: z.string(),
+export const zJobEventLog = z.object({
+  data: zLogEvent,
+  type: z.literal('log')
+});
+
+/**
+ * Facts about a metadata table.
+ */
+export const zMetadataFacts = z.object({
+  rows: z.int().gte(0),
+  columns: z.array(z.string()),
+  id_column: z.string(),
+  date_column: z.string().optional(),
+  dates: zDateFacts.optional()
+});
+
+export const zMethodAncestral = z.enum(['marginal', 'parsimony']);
+
+/**
+ * An amino-acid alignment that the translations template names and that the run lacks.
+ */
+export const zMissingTranslation = z.object({
+  cds: z.string(),
+  path: z.string()
+});
+
+/**
+ * The settings of the builder benchmark.
+ */
+export const zNativePreset = z.literal('default');
+
+/**
+ * Parameters of the `native-nj` method. Each field left out takes its value from the preset.
+ */
+export const zNativeNjArgs = z.strictObject({
+  preset: zNativePreset.optional(),
+  top_hits_factor: z.number().gte(0.1).lte(10).optional(),
+  spr_rounds: z.int().gte(0).optional(),
+  fitch_refresh: z.boolean().optional(),
+  rebuild_radius: z.int().gte(0).optional(),
+  rebuild_max_leaves: z.int().gte(3).optional(),
+  rebuild_orders: z.int().gte(1).optional()
+});
+
+export const zNewickAnnotationsArg = z.enum([
+  'plain',
+  'beast',
+  'nhx'
+]);
+
+export const zNoteKind = z.enum([
+  'cds-from-gene',
+  'gene-not-converted',
+  'gene-without-cds',
+  'phase-derived',
+  'phase-assumed-0',
+  'strand-from-parent',
+  'cds-rejected',
+  'peptide-attached',
+  'peptide-rejected'
+]);
+
+export const zNote = z.object({
+  kind: zNoteKind,
+  line: z.int().gte(0),
+  subject: z.string().optional(),
+  text: z.string()
+});
+
+export const zOptimizeOutputSelection = z.enum([
+  'all',
+  'nwk',
+  'nexus',
+  'auspice',
+  'mat-pb',
+  'mat-json',
+  'graph-json',
+  'dot',
+  'inferred-tree-nwk',
+  'node-data',
+  'model',
+  'tracelog'
+]);
+
+/**
+ * Reroot methods available in the optimize command.
+ *
+ * Only date-free methods are valid here because optimize has no sampling dates.
+ * Date-dependent methods (least-squares, oldest) are available
+ * in the timetree and clock commands.
+ */
+export const zOptimizeRerootMethod = z.union([
+  z.literal('min-dev'),
+  z.literal('midpoint')
+]);
+
+/**
+ * The alignment file of an output written once per alignment file.
+ */
+export const zOutputAlignment = z.object({
+  number: z.int().gte(0),
+  path: z.string()
+});
+
+/**
+ * An output file of a run that could not be read.
+ */
+export const zOutputProblem = z.object({
   path: z.string(),
-  size: z.int().gte(0),
-  sha256: z.string()
+  message: z.string()
 });
 
 /**
@@ -706,14 +894,6 @@ export const zOutputSelection = z.enum([
 ]);
 
 /**
- * The alignment file of an output written once per alignment file.
- */
-export const zOutputAlignment = z.object({
-  number: z.int().gte(0),
-  path: z.string()
-});
-
-/**
  * One file a command wrote.
  */
 export const zOutputFile = z.object({
@@ -724,766 +904,16 @@ export const zOutputFile = z.object({
 });
 
 /**
- * Notes of the annotation reader for the annotation of one alignment item.
- */
-export const zAnnotationNotes = z.object({
-  alignment: z.int().gte(0),
-  path: z.string(),
-  notes: z.array(zNote)
-});
-
-/**
- * Kind of failure that ended a job.
- */
-export const zRunErrorKind = z.union([
-  z.literal('failed'),
-  z.literal('out-of-memory')
-]);
-
-/**
- * Error of a failed run.
- */
-export const zRunError = z.object({
-  message: z.string(),
-  causes: z.array(z.string()),
-  kind: zRunErrorKind
-});
-
-/**
- * Changes to the presentation of a run.
- */
-export const zUpdateRunRequest = z.strictObject({
-  title: z.string().optional(),
-  pinned: z.boolean().optional()
-});
-
-/**
- * Request to start a created run.
- */
-export const zStartRunRequest = z.strictObject({
-  command: zAppCommand.optional(),
-  config: zSparseConfig.optional()
-});
-
-/**
- * Answer to a cancellation request.
- */
-export const zCancelRunResponse = z.object({
-  cancelled: z.boolean()
-});
-
-/**
- * One file in a run's `out/` folder.
- */
-export const zRunFile = z.object({
-  path: z.string(),
-  size: z.int().gte(0),
-  kind: zOutputSelection.optional(),
-  description: z.string(),
-  alignment: zOutputAlignment.optional()
-});
-
-/**
- * Confidence interval of a date.
- */
-export const zDateInterval = z.object({
-  lower: zYearDate,
-  upper: zYearDate,
-  days: z.number(),
-  level: z.number()
-});
-
-/**
- * One node of a result tree.
- */
-export const zResultNode = z.object({
-  name: z.string(),
-  parent: z.int().gte(0).optional(),
-  children: z.array(z.int().gte(0)),
-  tips: z.int().gte(0),
-  div: z.number().optional(),
-  date: zYearDate.optional(),
-  date_interval: zDateInterval.optional(),
-  excluded: z.boolean().optional(),
-  mutations: z.array(z.string())
-});
-
-/**
- * A coloring of the Auspice tree.
- */
-export const zResultColoring = z.object({
-  key: z.string(),
-  title: z.string(),
-  kind: z.string(),
-  states: z.array(z.string())
-});
-
-/**
- * A tree a run wrote, read from its Auspice file.
- */
-export const zResultTree = z.object({
-  nodes: z.array(zResultNode),
-  colorings: z.array(zResultColoring),
-  default_color_by: z.string().optional()
-});
-
-/**
- * One alignment file of a run.
- */
-export const zAlignmentSummary = z.object({
-  alignment: z.int().gte(0),
-  path: z.string(),
-  sites: z.int().gte(0),
-  indel_rate: z.number().optional()
-});
-
-export const zGtrModelName2 = z.union([
-  z.literal('jc69'),
-  z.literal('k80'),
-  z.literal('f81'),
-  z.literal('hky85'),
-  z.literal('t92'),
-  z.literal('tn93'),
-  z.literal('jtt92'),
-  z.literal('infer')
-]);
-
-/**
- * The substitution model fitted to one partition.
- */
-export const zSequenceModelSummary = z.object({
-  partition: z.int().gte(0),
-  name: z.string().optional(),
-  alignment: z.int().gte(0),
-  path: z.string().optional(),
-  sites: z.int().gte(0),
-  model: zGtrModelName2,
-  mu: z.number(),
-  states: z.array(z.string()),
-  pi: z.array(z.number()),
-  rates: z.array(z.array(z.number())),
-  share_group: z.int().gte(0).optional(),
-  shared_params: z.array(zSharedParam)
-});
-
-/**
- * The substitution model fitted to the states of one discrete trait.
- */
-export const zTraitModelSummary = z.object({
-  attribute: z.string(),
-  model: zGtrModelName2,
-  mu: z.number(),
-  states: z.array(z.string()),
-  pi: z.array(z.number()),
-  rates: z.array(z.array(z.number()))
-});
-
-/**
- * Partitions that share model parameters in one fit; every partition keeps its own relative rate `mu`.
- */
-export const zShareGroupOutput = z.strictObject({
-  partitions: z.array(z.int().gte(0)),
-  params: z.array(zSharedParam)
-});
-
-/**
- * Unit of a fixed coalescent time scale.
- */
-export const zFixedTcUnit = z.union([
-  z.literal('substitutions-per-site'),
-  z.literal('time')
-]);
-
-/**
- * Parameters of a relaxed clock.
- */
-export const zRelaxedClock = z.object({
-  slack: z.number(),
-  coupling: z.number()
-});
-
-/**
- * One sample of a root-to-tip regression.
- */
-export const zRootToTipPoint = z.object({
-  name: z.string(),
-  date: zYearDate.optional(),
-  div: z.number(),
-  predicted_date: zYearDate,
-  residual_days: z.number().optional(),
-  outlier: z.boolean()
-});
-
-/**
- * Line of a clock model: divergence = rate * date + intercept.
- */
-export const zClockLine = z.object({
-  rate: z.number(),
-  intercept: z.number()
-});
-
-/**
- * The points and line of a root-to-tip regression, as TreeTime fitted it.
- */
-export const zRootToTip = z.object({
-  points: z.array(zRootToTipPoint),
-  line: zClockLine.optional()
-});
-
-/**
- * Convergence values of one iteration.
- */
-export const zIterationRow = z.object({
-  iteration: z.int().gte(0),
-  max_time_change: zJsonFloat.optional(),
-  rms_time_change: zJsonFloat.optional(),
-  log_lh_seq: zJsonFloat.optional(),
-  log_lh_time: zJsonFloat.optional(),
-  log_lh_coal: zJsonFloat.optional()
-});
-
-/**
- * An estimate with an optional confidence band.
- */
-export const zBand = z.object({
-  value: z.number(),
-  lower: z.number().optional(),
-  upper: z.number().optional()
-});
-
-/**
- * One segment of the coalescent time scale.
- */
-export const zSkylineSegment = z.object({
-  start: z.number(),
-  end: z.number(),
-  tc: zBand,
-  ne: zBand
-});
-
-/**
- * Estimates of a `clock` run.
- */
-export const zClockEstimates = z.object({
-  clock_rate: z.number().optional(),
-  clock_rate_fixed: z.boolean(),
-  r: z.number().optional(),
-  r_squared: z.number().optional(),
-  dated_samples: z.int().gte(0),
-  outliers: z.int().gte(0)
-});
-
-/**
- * Results of a `clock` run.
- */
-export const zClockResults = z.object({
-  estimates: zClockEstimates,
-  root_to_tip: zRootToTip.optional()
-});
-
-/**
- * Mutations on the branch above one node.
- */
-export const zBranchMutations = z.object({
-  name: z.string(),
-  tips: z.int().gte(0),
-  mutations: z.array(z.string())
-});
-
-/**
- * A sequence position that mutates on several branches.
- */
-export const zRecurrentSite = z.object({
-  position: z.int().gte(0),
-  branches: z.int().gte(0)
-});
-
-/**
- * Results of an `ancestral` run.
- */
-export const zAncestralResults = z.object({
-  mutations: z.int().gte(0),
-  branches: z.array(zBranchMutations),
-  recurrent_sites: z.array(zRecurrentSite)
-});
-
-/**
- * Summary of a tree an `optimize` or `prune` run wrote.
- */
-export const zTreeSummary = z.object({
-  samples: z.int().gte(0),
-  internal_nodes: z.int().gte(0),
-  mutations: z.int().gte(0),
-  total_branch_length: z.number().optional()
-});
-
-/**
- * The publication to cite for TreeTime.
- */
-export const zCitation = z.object({
-  text: z.string(),
-  doi: z.string(),
-  url: z.string()
-});
-
-/**
- * An output file of a run that could not be read.
- */
-export const zOutputProblem = z.object({
-  path: z.string(),
-  message: z.string()
-});
-
-/**
- * Auspice JSON of a run, with the color scales the app displays.
- */
-export const zAuspiceDocument = z.record(z.string(), z.unknown());
-
-/**
- * Date shift of one ancestor between two trees.
- */
-export const zAncestorShift = z.object({
-  name: z.string(),
-  tips: z.int().gte(0),
-  date_first: zYearDate,
-  shift_days: z.number()
-});
-
-/**
- * Date shifts of the ancestors two trees share, matched by their set of samples.
- */
-export const zAncestorComparison = z.object({
-  shifts: z.array(zAncestorShift),
-  ancestors: z.int().gte(0),
-  mean_absolute_shift_days: z.number().optional()
-});
-
-/**
- * Request to find a clade of one run in the other time-tree runs.
- */
-export const zCladeRequest = z.strictObject({
-  run: zJobId,
-  node: z.string()
-});
-
-/**
- * The node of another run with the same set of samples below it.
- */
-export const zCladeMatch = z.object({
-  run: zJobId,
-  title: z.string(),
-  node: z.string(),
-  date: zYearDate.optional(),
-  date_interval: zDateInterval.optional()
-});
-
-/**
- * A run whose tree could not be read.
- */
-export const zUnreadableRun = z.object({
-  run: zJobId,
-  message: z.string()
-});
-
-/**
- * A clade of one run found in the other finished time-tree runs.
- */
-export const zCladeInRuns = z.object({
-  matches: z.array(zCladeMatch),
-  searched_runs: z.int().gte(0),
-  unreadable_runs: z.array(zUnreadableRun)
-});
-
-/**
- * Identity of an accepted job.
- */
-export const zJobStarted = z.object({
-  job_id: zJobId,
-  command: zAppCommand
-});
-
-export const zProgressEvent = z.object({
-  stage: z.string(),
-  fraction: z.number(),
-  message: z.string()
-});
-
-export const zLogLevel = z.enum([
-  'trace',
-  'debug',
-  'info',
-  'warn',
-  'error'
-]);
-
-export const zLogEvent = z.object({
-  level: zLogLevel,
-  message: z.string()
-});
-
-/**
- * Convergence values of one timetree optimization iteration, as the tracelog records them, with the clock model the
- * iteration used.
- */
-export const zIterationEvent = z.object({
-  iteration: z.int().gte(0),
-  n_diff: z.int().gte(0),
-  n_resolved: z.int().gte(0),
-  max_time_change: zJsonFloat.optional(),
-  rms_time_change: zJsonFloat.optional(),
-  n_date_presence_changes: z.int().gte(0),
-  log_lh_seq: zJsonFloat.optional(),
-  log_lh_time: zJsonFloat.optional(),
-  log_lh_coal: zJsonFloat.optional(),
-  clock_rate: zJsonFloat,
-  r_squared: zJsonFloat.optional()
-});
-
-/**
  * Result of a command that ran to completion.
  */
 export const zCommandOutcome = z.object({
-  command: zAppCommand,
   output_files: z.array(zOutputFile)
 });
 
-/**
- * Which answers a stale path covers.
- */
-export const zStaleScope = z.union([
-  z.literal('exact'),
-  z.literal('subtree')
-]);
-
-/**
- * REST path whose answers a change made stale.
- */
-export const zStalePath = z.object({
-  path: z.string(),
-  scope: zStaleScope
+export const zPartialEnds = z.object({
+  five_prime: z.boolean(),
+  three_prime: z.boolean()
 });
-
-/**
- * A file uploaded into a run's `inputs/` folder.
- */
-export const zUploadedInput = z.object({
-  name: z.string(),
-  path: z.string(),
-  size: z.int().gte(0),
-  sha256: z.string()
-});
-
-/**
- * Folders of the app. A relative path is relative to the app folder. The environment variables
- * `TREETIME_PROFILE_DIR`, `TREETIME_RUNS_DIR`, `TREETIME_LOGS_DIR`, and `TREETIME_EXAMPLES_DIR` take precedence.
- */
-export const zAppPathSettings = z.strictObject({
-  profile: z.string().optional(),
-  runs: z.string().optional(),
-  logs: z.string().optional(),
-  examples: z.string().optional()
-});
-
-/**
- * Color theme of the user interface.
- */
-export const zUiTheme = z.union([
-  z.literal('light'),
-  z.literal('dark'),
-  z.literal('system')
-]);
-
-/**
- * Where an input file of the form came from.
- */
-export const zUiDraftOrigin = z.union([
-  z.literal('dataset'),
-  z.literal('upload'),
-  z.literal('local'),
-  z.literal('run'),
-  z.literal('config')
-]);
-
-/**
- * Origin of an input file of the form.
- */
-export const zUiDraftSource = z.strictObject({
-  label: z.string(),
-  origin: zUiDraftOrigin,
-  size: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }).optional(),
-  run_id: zJobId.optional()
-});
-
-/**
- * Which settings the form shows.
- */
-export const zUiSettingsView = z.union([
-  z.literal('main'),
-  z.literal('all')
-]);
-
-/**
- * Format of the code that reproduces the form.
- */
-export const zUiCodeFormat = z.union([
-  z.literal('cli'),
-  z.literal('yaml')
-]);
-
-/**
- * The unfinished analysis form: the command, its settings, and how the form is shown.
- */
-export const zUiDraft = z.strictObject({
-  command: zAppCommand,
-  config: zSparseConfig,
-  sources: z.record(z.string(), zUiDraftSource),
-  from_run_id: zJobId.optional(),
-  upload_run_id: zJobId.optional(),
-  view: zUiSettingsView,
-  search: z.string(),
-  changed_only: z.boolean(),
-  code_format: zUiCodeFormat
-});
-
-/**
- * Preferences of the user interface. Unset preferences take the defaults of the user interface.
- */
-export const zUiSettings = z.strictObject({
-  theme: zUiTheme.optional(),
-  sidebar_width: z.int().gte(0).max(4294967295, { error: 'Invalid value: Expected uint32 to be <= 4294967295' }).optional(),
-  show_web_build_memory_warning: z.boolean().optional(),
-  draft: zUiDraft.optional()
-});
-
-/**
- * Settings of the analyses that the app runs. A setting here applies to every run whose configuration does not set
- * it.
- */
-export const zAnalysisSettings = z.strictObject({
-  max_grid_points: z.int().gte(1000).lte(9007199254740991).optional()
-});
-
-/**
- * Settings of a local TreeTime installation, kept in `settings.yaml` or `settings.json` in the app folder. Every
- * setting is optional.
- */
-export const zAppSettings = z.strictObject({
-  paths: zAppPathSettings.optional(),
-  ui: zUiSettings.optional(),
-  analysis: zAnalysisSettings.optional()
-});
-
-/**
- * A tracked file of the data folder.
- */
-export const zIndexedFile = z.strictObject({
-  path: z.string(),
-  size: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' })
-});
-
-/**
- * A file of a dataset that fills a command input.
- */
-export const zIndexedInput = z.strictObject({
-  kind: zInputKind,
-  path: z.string()
-});
-
-/**
- * A folder of the data folder that holds a `tree.nwk`.
- */
-export const zIndexedDataset = z.strictObject({
-  name: z.string(),
-  inputs: z.array(zIndexedInput)
-});
-
-/**
- * One input file of an example configuration.
- */
-export const zIndexedConfigInput = z.strictObject({
-  path: z.string(),
-  pointer: z.string()
-});
-
-/**
- * An example configuration of one command.
- */
-export const zIndexedConfig = z.strictObject({
-  path: z.string(),
-  command: z.string(),
-  title: z.string(),
-  folder: z.string(),
-  content: z.string(),
-  inputs: z.record(z.string(), z.array(zIndexedConfigInput))
-});
-
-/**
- * One step of an example pipeline.
- */
-export const zIndexedStep = z.strictObject({
-  name: z.string(),
-  command: z.string()
-});
-
-/**
- * An example pipeline configuration.
- */
-export const zIndexedPipeline = z.strictObject({
-  path: z.string(),
-  title: z.string(),
-  steps: z.array(zIndexedStep)
-});
-
-/**
- * Index of the example data in the `data/` folder of the repository: every tracked file outside hidden files and
- * folders, the datasets, the example configurations of the commands, and the example pipelines. Every path is relative to `data/` and uses `/`
- * separators. The apps read the example data only through this index.
- */
-export const zDataIndex = z.strictObject({
-  files: z.array(zIndexedFile),
-  datasets: z.array(zIndexedDataset),
-  configs: z.array(zIndexedConfig),
-  pipelines: z.array(zIndexedPipeline)
-});
-
-/**
- * The examples folder of a local app, with the index of the example data it holds.
- */
-export const zExamplesFolder = z.object({
-  folder: z.string(),
-  index: zDataIndex.optional()
-});
-
-/**
- * The runs folder of the running back end, and the folder used when the settings name none.
- */
-export const zWorkspace = z.object({
-  path: z.string(),
-  default_path: z.string(),
-  fixed_by: z.string().optional(),
-  error: z.string().optional()
-});
-
-/**
- * A new runs folder. It takes effect when the back end starts again.
- */
-export const zWorkspaceUpdate = z.strictObject({
-  path: z.string().optional()
-});
-
-/**
- * Where to save an output file of a run, or the archive of all its outputs.
- */
-export const zSaveRunRequest = z.strictObject({
-  path: z.string().optional(),
-  destination: z.string()
-});
-
-/**
- * How much a run of the app needs an input file.
- */
-export const zInputNeed = z.union([
-  z.literal('required'),
-  z.literal('recommended'),
-  z.literal('optional')
-]);
-
-/**
- * Part of an input file in a run that builds its tree from the alignment.
- */
-export const zBuildTreeRole = z.union([
-  z.literal('built'),
-  z.literal('source')
-]);
-
-/**
- * An input file of a command, as the form asks for it.
- */
-export const zInputSlot = z.object({
-  kind: zInputKind,
-  need: zInputNeed,
-  build_tree_role: zBuildTreeRole.optional(),
-  label: z.string(),
-  formats: z.string(),
-  extensions: z.array(z.string()),
-  list: z.boolean()
-});
-
-/**
- * One option of a choice.
- */
-export const zChoiceOption = z.object({
-  option: zChoiceOptionName,
-  patch: z.array(zSettingPatch),
-  settings: z.array(z.string())
-});
-
-/**
- * Settings that the form shows as one choice between options, for example the clock rate.
- */
-export const zSettingChoice = z.object({
-  choice: zChoiceName,
-  keys: z.array(z.string()),
-  options: z.array(zChoiceOption)
-});
-
-/**
- * What a setting names.
- */
-export const zSettingRole = z.union([
-  z.literal('setting'),
-  z.literal('input'),
-  z.literal('input-template'),
-  z.literal('output')
-]);
-
-/**
- * Form of a setting's value.
- */
-export const zSettingKind = z.union([
-  z.literal('switch'),
-  z.literal('enum'),
-  z.literal('enum-or-text'),
-  z.literal('integer'),
-  z.literal('number'),
-  z.literal('text'),
-  z.literal('list'),
-  z.literal('enum-list'),
-  z.literal('records'),
-  z.literal('alignment-items'),
-  z.literal('shared-params'),
-  z.literal('object'),
-  z.literal('variants'),
-  z.literal('tree-builder-params')
-]);
-
-/**
- * One allowed value of a setting.
- */
-export const zSettingOption = z.object({
-  value: z.string(),
-  help: z.string()
-});
-
-/**
- * Type of the items of a list setting.
- */
-export const zListItemKind = z.enum([
-  'string',
-  'number',
-  'integer'
-]);
-
-/**
- * Key of an alignment item, spelled as in the config.
- */
-export const zAlignmentItemKey = z.enum([
-  'path',
-  'name',
-  'annotation',
-  'reading_frame',
-  'partitions'
-]);
 
 /**
  * Name of a fixed list of partition rules
@@ -1493,15 +923,9 @@ export const zPartitionPreset = z.union([
   z.literal('codon-positions')
 ]);
 
-export const zGtrModelName = z.union([
-  z.literal('jc69'),
-  z.literal('k80'),
-  z.literal('f81'),
-  z.literal('hky85'),
-  z.literal('t92'),
-  z.literal('tn93'),
-  z.literal('jtt92'),
-  z.literal('infer')
+export const zPartitionRates = z.union([
+  z.literal('estimate'),
+  z.literal('equal')
 ]);
 
 /**
@@ -1584,23 +1008,26 @@ export const zAlignmentItem = z.union([
 ]);
 
 /**
- * Method that builds the tree from the alignment.
+ * A mature peptide of a CDS.
  */
-export const zTreeBuildMethod = z.union([
-  z.literal('native-parsimony'),
-  z.literal('native-nj'),
-  z.literal('cmaple'),
-  z.literal('iqtree'),
-  z.literal('fasttree'),
-  z.literal('raxml-ng'),
-  z.literal('raxml8'),
-  z.literal('veryfasttree')
+export const zPeptideFacts = z.object({
+  cds: z.string(),
+  peptide: z.string()
+});
+
+export const zPeptideLink = z.enum(['parent', 'containment']);
+
+export const zPhase = z.enum([
+  'zero',
+  'one',
+  'two'
 ]);
 
-/**
- * The settings of the builder benchmark.
- */
-export const zNativePreset = z.literal('default');
+export const zPhaseSource = z.enum([
+  'file',
+  'derived',
+  'assumed'
+]);
 
 /**
  * Order in which the samples join the tree.
@@ -1625,184 +1052,55 @@ export const zNativeParsimonyArgs = z.strictObject({
   rebuild_orders: z.int().gte(1).optional()
 });
 
-/**
- * Parameters of the `native-nj` method. Each field left out takes its value from the preset.
- */
-export const zNativeNjArgs = z.strictObject({
-  preset: zNativePreset.optional(),
-  top_hits_factor: z.number().gte(0.1).lte(10).optional(),
-  spr_rounds: z.int().gte(0).optional(),
-  fitch_refresh: z.boolean().optional(),
-  rebuild_radius: z.int().gte(0).optional(),
-  rebuild_max_leaves: z.int().gte(3).optional(),
-  rebuild_orders: z.int().gte(1).optional()
+export const zProgressEvent = z.object({
+  stage: z.string(),
+  fraction: z.number(),
+  message: z.string()
 });
 
 /**
- * The GTR model.
+ * A stage of the computation began or advanced.
  */
-export const zCmaplePreset = z.literal('default');
-
-/**
- * DNA substitution model of CMAPLE.
- */
-export const zCmapleModel = z.union([
-  z.literal('jc'),
-  z.literal('gtr'),
-  z.literal('unrest')
-]);
-
-/**
- * Parameters of the `cmaple` method. Each field left out takes its value from the preset.
- */
-export const zCmapleArgs = z.strictObject({
-  preset: zCmaplePreset.optional(),
-  model: zCmapleModel.optional()
+export const zJobEventProgress = z.object({
+  data: zProgressEvent,
+  type: z.literal('progress')
 });
 
-/**
- * Named set of parameter values of the `iqtree` method. Each preset uses the GTR model.
- */
-export const zIqtreePreset = z.union([
-  z.literal('fast'),
-  z.literal('thorough'),
-  z.literal('full')
+export const zPruneOutputSelection = z.enum([
+  'all',
+  'nwk',
+  'nexus',
+  'auspice',
+  'mat-pb',
+  'mat-json',
+  'graph-json',
+  'dot'
 ]);
 
 /**
- * DNA substitution model, with its IQ-TREE name and, where it differs, its RAxML-NG name. The rates are those of the substitutions A-C, A-G, A-T, C-G, C-T, G-T; A-G
- * and C-T are transitions, the others transversions.
+ * Ascertainment bias correction in RAxML 8, for alignments that contain only variable sites.
  */
-export const zDnaSubstitution = z.union([
+export const zRaxml8AscertainmentBias = z.union([
+  z.literal('none'),
+  z.literal('lewis')
+]);
+
+/**
+ * Base frequencies of the substitution model of RAxML 8.
+ */
+export const zRaxml8Frequencies = z.union([
+  z.literal('empirical'),
+  z.literal('estimated')
+]);
+
+/**
+ * Substitution model of RAxML 8.
+ */
+export const zRaxml8Model = z.union([
   z.literal('jc'),
-  z.literal('f81'),
-  z.literal('k2p'),
+  z.literal('k80'),
   z.literal('hky'),
-  z.literal('tne'),
-  z.literal('tn'),
-  z.literal('k3p'),
-  z.literal('k3pu'),
-  z.literal('tpm2'),
-  z.literal('tpm2u'),
-  z.literal('tpm3'),
-  z.literal('tpm3u'),
-  z.literal('time'),
-  z.literal('tim'),
-  z.literal('tim2e'),
-  z.literal('tim2'),
-  z.literal('tim3e'),
-  z.literal('tim3'),
-  z.literal('tvme'),
-  z.literal('tvm'),
-  z.literal('sym'),
   z.literal('gtr')
-]);
-
-/**
- * The nucleotide defaults of FastTree: the Jukes-Cantor model with 20 CAT rate categories.
- */
-export const zFasttreePreset = z.literal('default');
-
-/**
- * Nucleotide substitution model of FastTree and VeryFastTree.
- */
-export const zFasttreeModel = z.union([
-  z.literal('jc'),
-  z.literal('gtr')
-]);
-
-/**
- * Named set of parameter values of the `raxml-ng` method.
- */
-export const zRaxmlNgPreset = z.union([
-  z.literal('default'),
-  z.literal('fast')
-]);
-
-/**
- * Rate of each category of the discrete gamma distribution in RAxML-NG.
- */
-export const zRaxmlNgGammaMode = z.union([
-  z.literal('mean'),
-  z.literal('median')
-]);
-
-/**
- * Stop rule of the tree search of RAxML-NG.
- */
-export const zRaxmlNgStopRule = z.union([
-  z.literal('off'),
-  z.literal('kh'),
-  z.literal('kh-mult'),
-  z.literal('sn-rell'),
-  z.literal('sn-normal')
-]);
-
-/**
- * Start branch lengths of the parsimony start trees of RAxML-NG.
- */
-export const zRaxmlNgStartBranchLengths = z.union([
-  z.literal('parsimony'),
-  z.literal('fixed')
-]);
-
-/**
- * Branch length optimization of RAxML-NG.
- */
-export const zRaxmlNgBranchLengthMethod = z.union([
-  z.literal('nr-fast'),
-  z.literal('nr-safe'),
-  z.literal('nr-oldfast'),
-  z.literal('nr-oldsafe'),
-  z.literal('nr-fallback'),
-  z.literal('nr-global')
-]);
-
-/**
- * Optimization of the FreeRate model of RAxML-NG.
- */
-export const zRaxmlNgFreerateMethod = z.union([
-  z.literal('auto'),
-  z.literal('em-bfgs'),
-  z.literal('em-brent'),
-  z.literal('lbfgsb')
-]);
-
-/**
- * Likelihood kernel of RAxML-NG.
- */
-export const zRaxmlNgKernel = z.union([
-  z.literal('site-repeats'),
-  z.literal('tip-inner'),
-  z.literal('plain')
-]);
-
-/**
- * Per-rate scalers of the conditional likelihood vectors of RAxML-NG.
- */
-export const zRaxmlNgRateScalers = z.union([
-  z.literal('auto'),
-  z.literal('on'),
-  z.literal('off')
-]);
-
-/**
- * Sequences of RAxML-NG that consist entirely of undetermined values.
- */
-export const zRaxmlNgUndetermined = z.union([
-  z.literal('keep'),
-  z.literal('remove'),
-  z.literal('error')
-]);
-
-/**
- * Duplicate sequences of RAxML-NG.
- */
-export const zRaxmlNgDuplicates = z.union([
-  z.literal('keep'),
-  z.literal('regraft'),
-  z.literal('remove'),
-  z.literal('error')
 ]);
 
 /**
@@ -1810,6 +1108,37 @@ export const zRaxmlNgDuplicates = z.union([
  * rate categories (`-c 25`).
  */
 export const zRaxml8Preset = z.literal('default');
+
+/**
+ * Optimizer of the substitution rates of RAxML 8.
+ */
+export const zRaxml8RateOptimizer = z.union([
+  z.literal('bfgs'),
+  z.literal('brent')
+]);
+
+/**
+ * CAT approximation: each site takes the rate of one of a fixed number of categories (`CAT`, `-c`).
+ */
+export const zRaxml8RatesCat = z.strictObject({
+  categories: z.int().gte(1).lte(1000).optional(),
+  kind: z.literal('cat')
+});
+
+/**
+ * Discrete gamma distribution of rates with 4 categories (`GAMMA`).
+ */
+export const zRaxml8RatesGamma = z.strictObject({
+  kind: z.literal('gamma')
+});
+
+/**
+ * Rate variation across sites in RAxML 8.
+ */
+export const zRaxml8Rates = z.discriminatedUnion('kind', [
+  zRaxml8RatesCat,
+  zRaxml8RatesGamma
+]);
 
 /**
  * Search algorithm of RAxML 8.
@@ -1826,37 +1155,26 @@ export const zRaxml8Search = z.union([
 ]);
 
 /**
- * Substitution model of RAxML 8.
+ * The radius that RAxML 8 determines.
  */
-export const zRaxml8Model = z.union([
-  z.literal('jc'),
-  z.literal('k80'),
-  z.literal('hky'),
-  z.literal('gtr')
-]);
+export const zRaxml8SprRadiusAuto = z.strictObject({
+  kind: z.literal('auto')
+});
 
 /**
- * Base frequencies of the substitution model of RAxML 8.
+ * A fixed radius (`-i`).
  */
-export const zRaxml8Frequencies = z.union([
-  z.literal('empirical'),
-  z.literal('estimated')
-]);
+export const zRaxml8SprRadiusFixed = z.strictObject({
+  radius: z.int().gte(1).lte(2147483647),
+  kind: z.literal('fixed')
+});
 
 /**
- * Optimizer of the substitution rates of RAxML 8.
+ * Initial radius of the SPR moves of RAxML 8.
  */
-export const zRaxml8RateOptimizer = z.union([
-  z.literal('bfgs'),
-  z.literal('brent')
-]);
-
-/**
- * Ascertainment bias correction in RAxML 8, for alignments that contain only variable sites.
- */
-export const zRaxml8AscertainmentBias = z.union([
-  z.literal('none'),
-  z.literal('lewis')
+export const zRaxml8SprRadius = z.discriminatedUnion('kind', [
+  zRaxml8SprRadiusAuto,
+  zRaxml8SprRadiusFixed
 ]);
 
 /**
@@ -1884,78 +1202,530 @@ export const zRaxml8Undetermined = z.union([
 ]);
 
 /**
- * The nucleotide defaults of VeryFastTree in double precision: the Jukes-Cantor model with 20 CAT rate categories.
+ * Parameters of the `raxml8` method. Each field left out takes its value from the preset.
  */
-export const zVeryfasttreePreset = z.literal('default');
-
-/**
- * Floating-point precision of VeryFastTree.
- */
-export const zVeryfasttreePrecision = z.union([
-  z.literal('double'),
-  z.literal('single')
-]);
-
-/**
- * Fixed rates of the GTR model of VeryFastTree, in the order of the substitutions A-C, A-G, A-T, C-G, C-T, G-T.
- */
-export const zVeryfasttreeGtrRates = z.strictObject({
-  ac: z.number().gte(0.00001).optional(),
-  ag: z.number().gte(0.00001).optional(),
-  at: z.number().gte(0.00001).optional(),
-  cg: z.number().gte(0.00001).optional(),
-  ct: z.number().gte(0.00001).optional(),
-  gt: z.number().gte(0.00001).optional()
+export const zRaxml8Args = z.strictObject({
+  preset: zRaxml8Preset.optional(),
+  search: zRaxml8Search.optional(),
+  model: zRaxml8Model.optional(),
+  frequencies: zRaxml8Frequencies.optional(),
+  rate_optimizer: zRaxml8RateOptimizer.optional(),
+  rates: zRaxml8Rates.optional(),
+  final_optimization: z.boolean().optional(),
+  rate_heterogeneity: z.boolean().optional(),
+  gamma_median: z.boolean().optional(),
+  invariable_sites: z.boolean().optional(),
+  ascertainment_bias: zRaxml8AscertainmentBias.optional(),
+  model_epsilon: z.number().gte(0.000001).optional(),
+  start_trees: zRaxml8StartTrees.optional(),
+  spr_radius: zRaxml8SprRadius.optional(),
+  convergence_stop: z.boolean().optional(),
+  pattern_compression: z.boolean().optional(),
+  save_memory: z.boolean().optional(),
+  undetermined_sequences: zRaxml8Undetermined.optional(),
+  outgroup: z.array(z.string()).optional()
 });
 
 /**
- * Fixed base frequencies of the GTR model of VeryFastTree.
+ * The correction of Felsenstein with the number of invariable sites left out of the alignment
+ * (`+ASC_FELS{w}`).
  */
-export const zVeryfasttreeFrequencies = z.strictObject({
-  a: z.number().gte(0.00001).optional(),
-  c: z.number().gte(0.00001).optional(),
-  g: z.number().gte(0.00001).optional(),
-  t: z.number().gte(0.00001).optional()
+export const zRaxmlNgAscertainmentBiasFelsenstein = z.strictObject({
+  weight: z.int().gte(0).lte(2147483647),
+  kind: z.literal('felsenstein')
 });
 
 /**
- * Weights of the joins of VeryFastTree.
+ * The correction of Lewis (`+ASC_LEWIS`).
  */
-export const zVeryfasttreeJoinWeighting = z.union([
-  z.literal('nj'),
-  z.literal('bionj')
+export const zRaxmlNgAscertainmentBiasLewis = z.strictObject({
+  kind: z.literal('lewis')
+});
+
+/**
+ * No correction.
+ */
+export const zRaxmlNgAscertainmentBiasNone = z.strictObject({
+  kind: z.literal('none')
+});
+
+/**
+ * The correction of Stamatakis with the number of invariable sites of each base left out of the alignment
+ * (`+ASC_STAM{a/c/g/t}`).
+ */
+export const zRaxmlNgAscertainmentBiasStamatakis = z.strictObject({
+  a: z.int().gte(0).lte(2147483647).optional(),
+  c: z.int().gte(0).lte(2147483647).optional(),
+  g: z.int().gte(0).lte(2147483647).optional(),
+  t: z.int().gte(0).lte(2147483647).optional(),
+  kind: z.literal('stamatakis')
+});
+
+/**
+ * Ascertainment bias correction in RAxML-NG, for alignments that contain only variable sites.
+ */
+export const zRaxmlNgAscertainmentBias = z.discriminatedUnion('kind', [
+  zRaxmlNgAscertainmentBiasNone,
+  zRaxmlNgAscertainmentBiasLewis,
+  zRaxmlNgAscertainmentBiasFelsenstein,
+  zRaxmlNgAscertainmentBiasStamatakis
 ]);
 
 /**
- * Distances between sequences in VeryFastTree.
+ * Branch length optimization of RAxML-NG.
  */
-export const zVeryfasttreeDistance = z.union([
-  z.literal('jukes-cantor'),
-  z.literal('uncorrected')
+export const zRaxmlNgBranchLengthMethod = z.union([
+  z.literal('nr-fast'),
+  z.literal('nr-safe'),
+  z.literal('nr-oldfast'),
+  z.literal('nr-oldsafe'),
+  z.literal('nr-fallback'),
+  z.literal('nr-global')
 ]);
 
 /**
- * Parallelization mode of VeryFastTree with several threads.
+ * Duplicate sequences of RAxML-NG.
  */
-export const zVeryfasttreeThreadsMode = z.union([
-  z.literal('deterministic'),
+export const zRaxmlNgDuplicates = z.union([
+  z.literal('keep'),
+  z.literal('regraft'),
+  z.literal('remove'),
+  z.literal('error')
+]);
+
+/**
+ * Optimization of the FreeRate model of RAxML-NG.
+ */
+export const zRaxmlNgFreerateMethod = z.union([
+  z.literal('auto'),
+  z.literal('em-bfgs'),
+  z.literal('em-brent'),
+  z.literal('lbfgsb')
+]);
+
+/**
+ * Base frequencies counted in the alignment (`+FC`).
+ */
+export const zRaxmlNgFrequenciesCounted = z.strictObject({
+  kind: z.literal('counted')
+});
+
+/**
+ * The base frequencies of the substitution model: equal for models with equal base frequencies, else estimated by
+ * maximum likelihood.
+ */
+export const zRaxmlNgFrequenciesDefault = z.strictObject({
+  kind: z.literal('default')
+});
+
+/**
+ * Base frequencies estimated by maximum likelihood (`+FO`).
+ */
+export const zRaxmlNgFrequenciesEstimated = z.strictObject({
+  kind: z.literal('estimated')
+});
+
+/**
+ * Fixed base frequencies (`+FU{a/c/g/t}`).
+ */
+export const zRaxmlNgFrequenciesFixed = z.strictObject({
+  a: z.number().gt(0).optional(),
+  c: z.number().gt(0).optional(),
+  g: z.number().gt(0).optional(),
+  t: z.number().gt(0).optional(),
+  kind: z.literal('fixed')
+});
+
+/**
+ * Base frequencies of the substitution model in RAxML-NG.
+ */
+export const zRaxmlNgFrequencies = z.discriminatedUnion('kind', [
+  zRaxmlNgFrequenciesDefault,
+  zRaxmlNgFrequenciesCounted,
+  zRaxmlNgFrequenciesEstimated,
+  zRaxmlNgFrequenciesFixed
+]);
+
+/**
+ * Rate of each category of the discrete gamma distribution in RAxML-NG.
+ */
+export const zRaxmlNgGammaMode = z.union([
+  z.literal('mean'),
+  z.literal('median')
+]);
+
+/**
+ * Share of the invariable sites of the alignment (`+IC`).
+ */
+export const zRaxmlNgInvariableSitesEmpirical = z.strictObject({
+  kind: z.literal('empirical')
+});
+
+/**
+ * Share estimated by maximum likelihood (`+I`).
+ */
+export const zRaxmlNgInvariableSitesEstimated = z.strictObject({
+  kind: z.literal('estimated')
+});
+
+/**
+ * Fixed share (`+IU{p}`).
+ */
+export const zRaxmlNgInvariableSitesFixed = z.strictObject({
+  proportion: z.number().gte(0).lt(1),
+  kind: z.literal('fixed')
+});
+
+/**
+ * No invariable sites.
+ */
+export const zRaxmlNgInvariableSitesNone = z.strictObject({
+  kind: z.literal('none')
+});
+
+/**
+ * Share of invariable sites in RAxML-NG.
+ */
+export const zRaxmlNgInvariableSites = z.discriminatedUnion('kind', [
+  zRaxmlNgInvariableSitesNone,
+  zRaxmlNgInvariableSitesEstimated,
+  zRaxmlNgInvariableSitesEmpirical,
+  zRaxmlNgInvariableSitesFixed
+]);
+
+/**
+ * Likelihood kernel of RAxML-NG.
+ */
+export const zRaxmlNgKernel = z.union([
+  z.literal('site-repeats'),
+  z.literal('tip-inner'),
+  z.literal('plain')
+]);
+
+/**
+ * The model that the model selection of RAxML-NG picks for the alignment (`--model DNA`).
+ */
+export const zRaxmlNgModelAuto = z.strictObject({
+  kind: z.literal('auto')
+});
+
+/**
+ * Named set of parameter values of the `raxml-ng` method.
+ */
+export const zRaxmlNgPreset = z.union([
+  z.literal('default'),
   z.literal('fast')
 ]);
 
 /**
- * Implementation of the exponential function of VeryFastTree.
+ * Per-rate scalers of the conditional likelihood vectors of RAxML-NG.
  */
-export const zVeryfasttreeExp = z.union([
-  z.literal('libm-double'),
-  z.literal('libm-single'),
-  z.literal('fast-2'),
-  z.literal('fast-3')
+export const zRaxmlNgRateScalers = z.union([
+  z.literal('auto'),
+  z.literal('on'),
+  z.literal('off')
 ]);
 
-export const zAlphabetName = z.enum([
-  'nuc',
-  'aa',
-  'aa-no-stop'
+/**
+ * Rates and weights free of a distribution, the FreeRate model (`+R<n>`).
+ */
+export const zRaxmlNgRatesFreeRate = z.strictObject({
+  categories: z.int().gte(2).lte(1000).optional(),
+  rates: z.array(z.number().gte(2.2250738585072014e-308)).optional(),
+  weights: z.array(z.number().gte(2.2250738585072014e-308)).optional(),
+  kind: z.literal('free-rate')
+});
+
+/**
+ * Rates of a discrete gamma distribution (`+G<n>`).
+ */
+export const zRaxmlNgRatesGamma = z.strictObject({
+  categories: z.int().gte(2).lte(1000).optional(),
+  mode: zRaxmlNgGammaMode.optional(),
+  alpha: z.number().gt(0).optional(),
+  kind: z.literal('gamma')
+});
+
+/**
+ * One rate for all sites.
+ */
+export const zRaxmlNgRatesNone = z.strictObject({
+  kind: z.literal('none')
+});
+
+/**
+ * Rate variation across sites in RAxML-NG.
+ */
+export const zRaxmlNgRates = z.discriminatedUnion('kind', [
+  zRaxmlNgRatesNone,
+  zRaxmlNgRatesGamma,
+  zRaxmlNgRatesFreeRate
+]);
+
+/**
+ * The given substitution model, base frequencies, invariable sites, rate variation, and ascertainment bias
+ * correction.
+ */
+export const zRaxmlNgModelSpecified = z.strictObject({
+  substitution: zDnaSubstitution.optional(),
+  substitution_rates: z.array(z.number().gte(2.2250738585072014e-308)).optional(),
+  frequencies: zRaxmlNgFrequencies.optional(),
+  invariable_sites: zRaxmlNgInvariableSites.optional(),
+  rates: zRaxmlNgRates.optional(),
+  ascertainment_bias: zRaxmlNgAscertainmentBias.optional(),
+  kind: z.literal('specified')
+});
+
+/**
+ * Model of RAxML-NG (`--model`).
+ */
+export const zRaxmlNgModel = z.discriminatedUnion('kind', [
+  zRaxmlNgModelAuto,
+  zRaxmlNgModelSpecified
+]);
+
+/**
+ * Cutoff multiplier (`--spr-cutoff`).
+ */
+export const zRaxmlNgSprCutoffFixed = z.strictObject({
+  cutoff: z.number().gt(0),
+  kind: z.literal('fixed')
+});
+
+/**
+ * No cutoff (`--spr-cutoff off`).
+ */
+export const zRaxmlNgSprCutoffOff = z.strictObject({
+  kind: z.literal('off')
+});
+
+/**
+ * Subtree descent cutoff of the SPR moves of RAxML-NG.
+ */
+export const zRaxmlNgSprCutoff = z.discriminatedUnion('kind', [
+  zRaxmlNgSprCutoffOff,
+  zRaxmlNgSprCutoffFixed
+]);
+
+/**
+ * The radius that RAxML-NG detects.
+ */
+export const zRaxmlNgSprRadiusAuto = z.strictObject({
+  kind: z.literal('auto')
+});
+
+/**
+ * A fixed radius (`--spr-radius`).
+ */
+export const zRaxmlNgSprRadiusFixed = z.strictObject({
+  radius: z.int().gte(1).lte(2147483647),
+  kind: z.literal('fixed')
+});
+
+/**
+ * Radius of the SPR moves of RAxML-NG.
+ */
+export const zRaxmlNgSprRadius = z.discriminatedUnion('kind', [
+  zRaxmlNgSprRadiusAuto,
+  zRaxmlNgSprRadiusFixed
+]);
+
+/**
+ * Start branch lengths of the parsimony start trees of RAxML-NG.
+ */
+export const zRaxmlNgStartBranchLengths = z.union([
+  z.literal('parsimony'),
+  z.literal('fixed')
+]);
+
+/**
+ * The count that the difficulty prediction gives (`auto`), or 10 random and 10 parsimony trees without prediction
+ * (including when combined explicitly with `fast` unless `topology` is `adaptive-fast`).
+ */
+export const zRaxmlNgStartTreesAuto = z.strictObject({
+  kind: z.literal('auto')
+});
+
+/**
+ * Given numbers of random and parsimony trees (`rand{n},pars{n}`).
+ */
+export const zRaxmlNgStartTreesCounts = z.strictObject({
+  random: z.int().gte(0).lte(1073741823).optional(),
+  parsimony: z.int().gte(0).lte(1073741823).optional(),
+  kind: z.literal('counts')
+});
+
+/**
+ * Start trees of the tree search of RAxML-NG.
+ */
+export const zRaxmlNgStartTrees = z.discriminatedUnion('kind', [
+  zRaxmlNgStartTreesAuto,
+  zRaxmlNgStartTreesCounts
+]);
+
+/**
+ * Stop rule of the tree search of RAxML-NG.
+ */
+export const zRaxmlNgStopRule = z.union([
+  z.literal('off'),
+  z.literal('kh'),
+  z.literal('kh-mult'),
+  z.literal('sn-rell'),
+  z.literal('sn-normal')
+]);
+
+/**
+ * Adaptive search: the number of start trees and the search depth follow the predicted difficulty of the alignment
+ * (`adaptive`).
+ */
+export const zRaxmlNgTopologyAdaptive = z.strictObject({
+  kind: z.literal('adaptive')
+});
+
+/**
+ * Fast adaptive search with NNI moves and the KH-mult stop rule (`adafast`).
+ */
+export const zRaxmlNgTopologyAdaptiveFast = z.strictObject({
+  nni_tolerance: z.number().gt(0).optional(),
+  nni_epsilon: z.number().gt(0).optional(),
+  kind: z.literal('adaptive-fast')
+});
+
+/**
+ * The classic SPR search (`classic`).
+ */
+export const zRaxmlNgTopologyClassic = z.strictObject({
+  kind: z.literal('classic')
+});
+
+/**
+ * NNI moves only (`nni`).
+ */
+export const zRaxmlNgTopologyNni = z.strictObject({
+  tolerance: z.number().gt(0).optional(),
+  epsilon: z.number().gt(0).optional(),
+  kind: z.literal('nni')
+});
+
+/**
+ * No search: the start tree with optimized parameters and branch lengths (`none`).
+ */
+export const zRaxmlNgTopologyNone = z.strictObject({
+  kind: z.literal('none')
+});
+
+/**
+ * SPR search with a random radius (`rbs`). Upstream never creates the random state that this search reads, so
+ * the search loops forever; the archive creates it from the request seed.
+ */
+export const zRaxmlNgTopologyRbs = z.strictObject({
+  kind: z.literal('rbs')
+});
+
+/**
+ * The simplified SPR search (`simplified`).
+ */
+export const zRaxmlNgTopologySimplified = z.strictObject({
+  kind: z.literal('simplified')
+});
+
+/**
+ * Topology search of RAxML-NG.
+ */
+export const zRaxmlNgTopology = z.discriminatedUnion('kind', [
+  zRaxmlNgTopologyAdaptive,
+  zRaxmlNgTopologyAdaptiveFast,
+  zRaxmlNgTopologySimplified,
+  zRaxmlNgTopologyClassic,
+  zRaxmlNgTopologyNni,
+  zRaxmlNgTopologyRbs,
+  zRaxmlNgTopologyNone
+]);
+
+/**
+ * Sequences of RAxML-NG that consist entirely of undetermined values.
+ */
+export const zRaxmlNgUndetermined = z.union([
+  z.literal('keep'),
+  z.literal('remove'),
+  z.literal('error')
+]);
+
+/**
+ * Parameters of the `raxml-ng` method. Each field left out takes its value from the preset.
+ */
+export const zRaxmlNgArgs = z.strictObject({
+  preset: zRaxmlNgPreset.optional(),
+  fast: z.boolean().optional(),
+  model: zRaxmlNgModel.optional(),
+  topology: zRaxmlNgTopology.optional(),
+  stop_rule: zRaxmlNgStopRule.optional(),
+  start_trees: zRaxmlNgStartTrees.optional(),
+  difficulty_trees: z.int().gte(2).lte(65535).optional(),
+  parsimony_spr: z.boolean().optional(),
+  parsimony_branch_lengths: zRaxmlNgStartBranchLengths.optional(),
+  lh_epsilon: z.number().gt(0).optional(),
+  lh_epsilon_triplet: z.number().gte(0).optional(),
+  spr_radius: zRaxmlNgSprRadius.optional(),
+  spr_cutoff: zRaxmlNgSprCutoff.optional(),
+  branch_length_min: z.number().gte(1e-300).optional(),
+  branch_length_max: z.number().gt(0).optional(),
+  branch_length_method: zRaxmlNgBranchLengthMethod.optional(),
+  optimize_model: z.boolean().optional(),
+  optimize_branches: z.boolean().optional(),
+  freerate_method: zRaxmlNgFreerateMethod.optional(),
+  pattern_compression: z.boolean().optional(),
+  likelihood_kernel: zRaxmlNgKernel.optional(),
+  rate_scalers: zRaxmlNgRateScalers.optional(),
+  undetermined_sequences: zRaxmlNgUndetermined.optional(),
+  duplicate_sequences: zRaxmlNgDuplicates.optional(),
+  outgroup: z.array(z.string()).optional()
+});
+
+/**
+ * A sequence position that mutates on several branches.
+ */
+export const zRecurrentSite = z.object({
+  position: z.int().gte(0),
+  branches: z.int().gte(0)
+});
+
+/**
+ * Results of an `ancestral` run.
+ */
+export const zAncestralResults = z.object({
+  mutations: z.int().gte(0),
+  branches: z.array(zBranchMutations),
+  recurrent_sites: z.array(zRecurrentSite)
+});
+
+export const zCommandResultsAncestral = z.object({
+  command: z.literal('ancestral'),
+  data: zAncestralResults
+});
+
+export const zRejectedCds = z.object({
+  label: z.string().optional(),
+  id: z.string().optional(),
+  sequence: z.string(),
+  origin: zCdsOrigin,
+  lines: z.array(z.int().gte(0)),
+  reason: z.string(),
+  fix: z.string()
+});
+
+/**
+ * Parameters of a relaxed clock.
+ */
+export const zRelaxedClock = z.object({
+  slack: z.number(),
+  coupling: z.number()
+});
+
+export const zRepresentation = z.union([
+  z.literal('auto'),
+  z.literal('dense'),
+  z.literal('sparse')
 ]);
 
 export const zRerootMethod = z.union([
@@ -1965,22 +1735,271 @@ export const zRerootMethod = z.union([
   z.literal('midpoint')
 ]);
 
-export const zBranchLengthMode = z.union([
-  z.literal('auto'),
-  z.literal('input'),
-  z.literal('marginal')
+/**
+ * A coloring of the Auspice tree.
+ */
+export const zResultColoring = z.object({
+  key: z.string(),
+  title: z.string(),
+  kind: z.string(),
+  states: z.array(z.string())
+});
+
+/**
+ * Kind of a run warning.
+ */
+export const zRunWarningKind = z.union([
+  z.literal('duplicate-node-names'),
+  z.literal('duplicate-sequence-names'),
+  z.literal('duplicate-metadata-names'),
+  z.literal('invalid-dates'),
+  z.literal('cds-without-partition-sites'),
+  z.literal('annotation-cds-rejected'),
+  z.literal('annotation-gene-not-converted'),
+  z.literal('annotation-peptide-rejected'),
+  z.literal('partition-without-variable-sites'),
+  z.literal('branch-lengths-not-converged'),
+  z.literal('missing-branch-lengths'),
+  z.literal('dates-outside-input-dates'),
+  z.literal('filtered-tips-removed'),
+  z.literal('undated-tips-removed'),
+  z.literal('locations-without-coordinates')
 ]);
 
-export const zPartitionRates = z.union([
-  z.literal('estimate'),
-  z.literal('equal')
+/**
+ * A problem that the run found and continued past, which makes its results less reliable.
+ */
+export const zRunWarning = z.object({
+  kind: zRunWarningKind,
+  message: z.string(),
+  names: z.array(z.string())
+});
+
+/**
+ * A problem that the run found and continued past; the log shows no separate message for it.
+ */
+export const zJobEventWarning = z.object({
+  data: zRunWarning,
+  type: z.literal('warning')
+});
+
+/**
+ * Event of a running command, in the order the command emits them.
+ */
+export const zJobEvent = z.discriminatedUnion('type', [
+  zJobEventProgress,
+  zJobEventLog,
+  zJobEventIteration,
+  zJobEventWarning
 ]);
+
+export const zSampleMode = z.enum([
+  'argmax',
+  'root',
+  'all'
+]);
+
+export const zSegment = z.object({
+  start: z.int().gte(0),
+  end: z.int().gte(0),
+  phase: zPhase,
+  phase_source: zPhaseSource,
+  line: z.int().gte(0)
+});
+
+export const zSequenceRegion = z.object({
+  id: z.string(),
+  start: z.int().gte(0),
+  end: z.int().gte(0),
+  circular: z.boolean()
+});
+
+/**
+ * Input files, which differ in their paths, their contents, or both.
+ */
+export const zSettingDifferenceInput = z.object({
+  key: z.string(),
+  first: z.array(z.string()),
+  second: z.array(z.string()),
+  same_content: z.boolean(),
+  kind: z.literal('input')
+});
+
+/**
+ * A value that controls the analysis.
+ */
+export const zSettingDifferenceSetting = z.object({
+  key: z.string(),
+  first: zJsonValue.optional(),
+  second: zJsonValue.optional(),
+  kind: z.literal('setting')
+});
+
+/**
+ * A setting whose value differs between two runs.
+ */
+export const zSettingDifference = z.discriminatedUnion('kind', [
+  zSettingDifferenceSetting,
+  zSettingDifferenceInput
+]);
+
+/**
+ * Form of a setting's value.
+ */
+export const zSettingKind = z.union([
+  z.literal('switch'),
+  z.literal('enum'),
+  z.literal('enum-or-text'),
+  z.literal('integer'),
+  z.literal('number'),
+  z.literal('text'),
+  z.literal('list'),
+  z.literal('enum-list'),
+  z.literal('records'),
+  z.literal('alignment-items'),
+  z.literal('shared-params'),
+  z.literal('object'),
+  z.literal('variants'),
+  z.literal('tree-builder-params')
+]);
+
+/**
+ * One allowed value of a setting.
+ */
+export const zSettingOption = z.object({
+  value: z.string(),
+  help: z.string()
+});
+
+/**
+ * New value of one setting.
+ */
+export const zSettingPatch = z.object({
+  key: z.string(),
+  value: zJsonValue.optional()
+});
+
+/**
+ * Change of settings that resolves a finding.
+ */
+export const zCheckFix = z.object({
+  label: z.string(),
+  patch: z.array(zSettingPatch)
+});
+
+/**
+ * One option of a choice.
+ */
+export const zChoiceOption = z.object({
+  option: zChoiceOptionName,
+  patch: z.array(zSettingPatch),
+  settings: z.array(z.string())
+});
+
+/**
+ * An error of the partition settings, as the run reports it.
+ */
+export const zPartitionError = z.object({
+  message: z.string(),
+  settings: z.array(z.string()),
+  alignment: z.int().gte(0).optional(),
+  rule: z.int().gte(0).optional(),
+  fix: zCheckFix.optional()
+});
+
+/**
+ * A finding about a configuration and its input files, before a run.
+ */
+export const zRunCheck = z.object({
+  id: z.string(),
+  level: zCheckLevel,
+  text: z.string(),
+  settings: z.array(z.string()),
+  fix: zCheckFix.optional()
+});
+
+/**
+ * Settings that the form shows as one choice between options, for example the clock rate.
+ */
+export const zSettingChoice = z.object({
+  choice: zChoiceName,
+  keys: z.array(z.string()),
+  options: z.array(zChoiceOption)
+});
+
+/**
+ * What a setting names.
+ */
+export const zSettingRole = z.union([
+  z.literal('setting'),
+  z.literal('input'),
+  z.literal('input-template'),
+  z.literal('output')
+]);
+
+/**
+ * Settings and inputs that differ between two runs of the same command.
+ */
+export const zSettingsComparison = z.object({
+  differences: z.array(zSettingDifference),
+  compared: z.int().gte(0),
+  same_settings_and_inputs: z.boolean()
+});
+
+/**
+ * Model parameter that the partitions of a share group have in common.
+ */
+export const zSharedParam = z.union([
+  z.literal('exchange-rates'),
+  z.literal('frequencies')
+]);
+
+/**
+ * The substitution model fitted to one partition.
+ */
+export const zSequenceModelSummary = z.object({
+  partition: z.int().gte(0),
+  name: z.string().optional(),
+  alignment: z.int().gte(0),
+  path: z.string().optional(),
+  sites: z.int().gte(0),
+  model: zGtrModelName,
+  mu: z.number(),
+  states: z.array(z.string()),
+  pi: z.array(z.number()),
+  rates: z.array(z.array(z.number())),
+  share_group: z.int().gte(0).optional(),
+  shared_params: z.array(zSharedParam)
+});
+
+/**
+ * Model of one partition: a set of sites of one alignment file.
+ */
+export const zRunModelSequence = zSequenceModelSummary;
+
+/**
+ * Partitions that share model parameters.
+ */
+export const zShareGroupFacts = z.object({
+  number: z.int().gte(0),
+  partitions: z.array(z.int().gte(0)),
+  params: z.array(zSharedParam),
+  reason: z.string()
+});
 
 /**
  * Partitions that share model parameters
  */
 export const zShareGroupMap = z.strictObject({
   partitions: z.array(z.string()).optional(),
+  params: z.array(zSharedParam)
+});
+
+/**
+ * Partitions that share model parameters in one fit; every partition keeps its own relative rate `mu`.
+ */
+export const zShareGroupOutput = z.strictObject({
+  partitions: z.array(z.int().gte(0)),
   params: z.array(zSharedParam)
 });
 
@@ -1993,23 +2012,200 @@ export const zShareGroupSetting = z.union([
   zShareGroupMap
 ]);
 
-export const zRepresentation = z.union([
-  z.literal('auto'),
-  z.literal('dense'),
-  z.literal('sparse')
+/**
+ * Sites of an alignment by whether a CDS owns them.
+ */
+export const zSiteCoverage = z.object({
+  coding: z.int().gte(0),
+  noncoding: z.int().gte(0)
+});
+
+/**
+ * Rates and weights free of a distribution, the FreeRate model (`+R`).
+ */
+export const zSiteRatesFreeRate = z.strictObject({
+  categories: z.int().gte(2).lte(1000).optional(),
+  kind: z.literal('free-rate')
+});
+
+/**
+ * Rates of a discrete gamma distribution (`+G`).
+ */
+export const zSiteRatesGamma = z.strictObject({
+  categories: z.int().gte(2).lte(1000).optional(),
+  kind: z.literal('gamma')
+});
+
+/**
+ * One rate for all sites.
+ */
+export const zSiteRatesNone = z.strictObject({
+  kind: z.literal('none')
+});
+
+/**
+ * Rate variation across sites of IQ-TREE.
+ */
+export const zSiteRates = z.discriminatedUnion('kind', [
+  zSiteRatesNone,
+  zSiteRatesGamma,
+  zSiteRatesFreeRate
 ]);
 
-export const zGapFill = z.enum([
-  'only-terminal',
-  'all',
-  'none'
-]);
+/**
+ * Substitution model of IQ-TREE with the rate variation across sites.
+ */
+export const zIqtreeModel = z.strictObject({
+  substitution: zDnaSubstitution.optional(),
+  empirical_frequencies: z.boolean().optional(),
+  invariable_sites: z.boolean().optional(),
+  rates: zSiteRates.optional()
+});
 
-export const zNewickAnnotationsArg = z.enum([
-  'plain',
-  'beast',
-  'nhx'
-]);
+/**
+ * Parameters of the `iqtree` method. Each field left out takes its value from the preset.
+ */
+export const zIqtreeArgs = z.strictObject({
+  preset: zIqtreePreset.optional(),
+  model: zIqtreeModel.optional(),
+  initial_trees: z.int().gte(1).lte(2147483647).optional(),
+  stop: zIqtreeStop.optional(),
+  model_epsilon: z.number().gt(0).lte(1).optional(),
+  polytomies: z.boolean().optional()
+});
+
+/**
+ * Sites from `start` to `end`, both included and numbered from 1, at every `step`-th site.
+ */
+export const zSiteRun = z.object({
+  start: z.int().gte(0),
+  end: z.int().gte(0),
+  step: z.int().gte(0)
+});
+
+/**
+ * One partition of a run.
+ */
+export const zPartitionFacts = z.object({
+  number: z.int().gte(0),
+  name: z.string(),
+  rule: z.int().gte(0).optional(),
+  rule_name: z.string().optional(),
+  cds: z.array(z.string()),
+  peptides: z.array(zPeptideFacts),
+  codon_positions: z.array(z.int().gte(0).lte(255)).optional(),
+  sites: z.int().gte(0),
+  variable_sites: z.int().gte(0).optional(),
+  share_group: z.int().gte(0).optional(),
+  runs: z.array(zSiteRun)
+});
+
+/**
+ * Partitions and site coverage of one alignment item.
+ */
+export const zAlignmentPartitions = z.object({
+  alignment: z.int().gte(0),
+  length: z.int().gte(0),
+  coverage: zSiteCoverage.optional(),
+  partitions: z.array(zPartitionFacts)
+});
+
+/**
+ * Partitions of the alignments, as a run resolves them from the alignment items, the run's model settings and the
+ * input files.
+ */
+export const zPartitionPreview = z.object({
+  alignments: z.array(zAlignmentPartitions),
+  share_groups: z.array(zShareGroupFacts),
+  warnings: z.array(zRunWarning),
+  error: zPartitionError.optional(),
+  unavailable: z.string().optional()
+});
+
+/**
+ * One segment of the coalescent time scale.
+ */
+export const zSkylineSegment = z.object({
+  start: z.number(),
+  end: z.number(),
+  tc: zBand,
+  ne: zBand
+});
+
+export const zSpan = z.object({
+  start: z.int().gte(0),
+  end: z.int().gte(0),
+  line: z.int().gte(0)
+});
+
+export const zPeptide = z.object({
+  label: z.string(),
+  id: z.string().optional(),
+  segments: z.array(zSpan),
+  link: zPeptideLink,
+  lines: z.array(z.int().gte(0))
+});
+
+/**
+ * Settings of a command by key, as in a configuration file. Settings that are not listed take their defaults.
+ */
+export const zSparseConfig = z.record(z.string(), zJsonValue);
+
+export const zStrand = z.enum(['forward', 'reverse']);
+
+export const zGene = z.object({
+  label: z.string().optional(),
+  id: z.string().optional(),
+  sequence: z.string(),
+  strand: zStrand.optional(),
+  start: z.int().gte(0),
+  end: z.int().gte(0),
+  biotype: z.string().optional(),
+  pseudo: z.boolean(),
+  lines: z.array(z.int().gte(0))
+});
+
+export const zStrandSource = z.enum(['file', 'parent']);
+
+export const zCds = z.object({
+  label: z.string(),
+  id: z.string().optional(),
+  sequence: z.string(),
+  strand: zStrand,
+  strand_source: zStrandSource,
+  segments: z.array(zSegment),
+  partial: zPartialEnds,
+  exceptions: z.array(zException),
+  gene: zGeneLink.optional(),
+  peptides: z.array(zPeptide),
+  origin: zCdsOrigin,
+  lines: z.array(z.int().gte(0))
+});
+
+export const zAnnotation = z.object({
+  sequences: z.array(zSequenceRegion),
+  cds: z.array(zCds),
+  rejected: z.array(zRejectedCds),
+  genes: z.array(zGene),
+  notes: z.array(zNote)
+});
+
+/**
+ * Facts about the annotation of one alignment item.
+ */
+export const zAnnotationFacts = z.object({
+  alignment: z.int().gte(0),
+  path: z.string(),
+  cds: z.array(zCdsFacts),
+  rejected: z.array(zRejectedCds),
+  notes: z.array(zNote),
+  annotation: zAnnotation
+});
+
+/**
+ * Reconstructed nucleotide FASTA
+ */
+export const zTimetreeAmbiguityOutput = z.literal('sequences');
 
 export const zTimetreeOutputSelection = z.enum([
   'all',
@@ -2034,13 +2230,6 @@ export const zTimetreeOutputSelection = z.enum([
   'coalescent-json'
 ]);
 
-export const zDivergenceUnits = z.enum(['mutations-per-site', 'mutations']);
-
-/**
- * Reconstructed nucleotide FASTA
- */
-export const zTimetreeAmbiguityOutput = z.literal('sequences');
-
 export const zTopologyOrderArg = z.enum([
   'keep',
   'descendant-count',
@@ -2056,20 +2245,6 @@ export const zTopologyOrderArg = z.enum([
 ]);
 
 export const zTopologyOrderTargetAggregateArg = z.enum(['mean', 'median']);
-
-export const zClockOutputSelection = z.enum([
-  'all',
-  'nwk',
-  'nexus',
-  'auspice',
-  'mat-pb',
-  'mat-json',
-  'graph-json',
-  'dot',
-  'clock-model',
-  'rtt',
-  'rtt-chart'
-]);
 
 /**
  * Fit a molecular clock by root-to-tip regression, and reroot the tree for the best clock signal
@@ -2126,111 +2301,6 @@ export const zClockConfig = z.strictObject({
   topology_order_aggregate: zTopologyOrderTargetAggregateArg.optional()
 });
 
-export const zBranchLengthUnit = z.union([
-  z.literal('substitutions-per-site'),
-  z.literal('years')
-]);
-
-/**
- * Amino-acid substitution model: the values of `--model` that suit an amino-acid alphabet.
- *
- * The default `infer`, as in augur, infers a GTR model over the amino acids and the stop codon, starting from JC69.
- * Empirical matrices apply only when selected.
- */
-export const zAaModelName = z.union([
-  z.literal('infer'),
-  z.literal('jtt92')
-]);
-
-export const zMethodAncestral = z.enum(['marginal', 'parsimony']);
-
-export const zSampleMode = z.enum([
-  'argmax',
-  'root',
-  'all'
-]);
-
-export const zAncestralOutputSelection = z.enum([
-  'all',
-  'nwk',
-  'nexus',
-  'auspice',
-  'mat-pb',
-  'mat-json',
-  'graph-json',
-  'dot',
-  'inferred-tree-nwk',
-  'node-data',
-  'model',
-  'sequences',
-  'translations'
-]);
-
-export const zAncestralAmbiguityOutput = z.union([
-  z.literal('sequences'),
-  z.literal('translations'),
-  z.literal('node-data')
-]);
-
-/**
- * Reroot methods available in the optimize command.
- *
- * Only date-free methods are valid here because optimize has no sampling dates.
- * Date-dependent methods (least-squares, oldest) are available
- * in the timetree and clock commands.
- */
-export const zOptimizeRerootMethod = z.union([
-  z.literal('min-dev'),
-  z.literal('midpoint')
-]);
-
-/**
- * Initial branch lengths: input lengths, or estimates from the number of substitutions divided by the effective
- * alignment length. Valid input lengths can give Newton-Raphson a better starting point.
- */
-export const zInitialGuessMode = z.union([
-  z.literal('auto'),
-  z.literal('always'),
-  z.literal('never')
-]);
-
-/**
- * Per-edge branch length optimization method.
- *
- * Controls how the maximum-likelihood branch length of each edge is found:
- * Optimizer of each branch length: Brent's method or Newton-Raphson, both on sqrt(t).
- */
-export const zBranchOptMethod = z.union([
-  z.literal('brent'),
-  z.literal('newton')
-]);
-
-export const zOptimizeOutputSelection = z.enum([
-  'all',
-  'nwk',
-  'nexus',
-  'auspice',
-  'mat-pb',
-  'mat-json',
-  'graph-json',
-  'dot',
-  'inferred-tree-nwk',
-  'node-data',
-  'model',
-  'tracelog'
-]);
-
-export const zPruneOutputSelection = z.enum([
-  'all',
-  'nwk',
-  'nexus',
-  'auspice',
-  'mat-pb',
-  'mat-json',
-  'graph-json',
-  'dot'
-]);
-
 /**
  * Collapse short branches and branches without mutations, and remove named nodes from a tree
  */
@@ -2277,131 +2347,17 @@ export const zPruneConfig = z.strictObject({
   topology_order_aggregate: zTopologyOrderTargetAggregateArg.optional()
 });
 
-export const zBuildOutputSelection = z.enum([
-  'all',
-  'nwk',
-  'nexus',
-  'auspice',
-  'mat-pb',
-  'mat-json',
-  'graph-json',
-  'dot'
-]);
-
 /**
- * The configuration is accepted.
+ * The substitution model fitted to the states of one discrete trait.
  */
-export const zCheckConfigResponseValid = z.object({
-  command: zAppCommand,
-  config: zSparseConfig,
-  code: zConfigCode,
-  checks: z.array(zRunCheck),
-  choices: z.array(zActiveChoice),
-  partitions: zPartitionPreview.optional(),
-  status: z.literal('valid')
+export const zTraitModelSummary = z.object({
+  attribute: z.string(),
+  model: zGtrModelName,
+  mu: z.number(),
+  states: z.array(z.string()),
+  pi: z.array(z.number()),
+  rates: z.array(z.array(z.number()))
 });
-
-/**
- * The configuration is rejected.
- */
-export const zCheckConfigResponseInvalid = z.object({
-  command: zAppCommand,
-  message: z.string(),
-  causes: z.array(z.string()),
-  problems: z.array(zConfigProblem),
-  rendered: z.string().optional(),
-  messages: z.array(z.string()),
-  checks: z.array(zRunCheck),
-  choices: z.array(zActiveChoice),
-  partitions: zPartitionPreview.optional(),
-  status: z.literal('invalid')
-});
-
-/**
- * Outcome of checking a configuration without running it.
- */
-export const zCheckConfigResponse = z.discriminatedUnion('status', [
-  zCheckConfigResponseValid,
-  zCheckConfigResponseInvalid
-]);
-
-/**
- * The configuration is accepted.
- */
-export const zRunConfigResponseValid = z.object({
-  config: zSparseConfig,
-  code: zConfigCode,
-  config_hash: z.string().optional(),
-  config_hash_error: z.string().optional(),
-  status: z.literal('valid')
-});
-
-/**
- * The configuration is rejected.
- */
-export const zRunConfigResponseInvalid = z.object({
-  message: z.string(),
-  causes: z.array(z.string()),
-  problems: z.array(zConfigProblem),
-  status: z.literal('invalid')
-});
-
-/**
- * Outcome of resolving a configuration as a run resolves it.
- */
-export const zRunConfigResponse = z.discriminatedUnion('status', [
-  zRunConfigResponseValid,
-  zRunConfigResponseInvalid
-]);
-
-export const zRunRecordPrune = z.object({
-  id: zJobId,
-  title: z.string(),
-  status: zRunStatus,
-  pinned: z.boolean(),
-  created_at: z.string(),
-  started_at: z.string().optional(),
-  finished_at: z.string().optional(),
-  duration_seconds: z.number().optional(),
-  treetime_version: z.string(),
-  inputs: z.array(zRunInput),
-  config_hash: z.string().optional(),
-  changed_settings: z.array(z.string()),
-  headline: zRunHeadline,
-  output_files: z.array(zOutputFile),
-  warnings: z.array(zRunWarning),
-  annotation_notes: z.array(zAnnotationNotes).optional(),
-  error: zRunError.optional(),
-  config: zPruneConfig,
-  command: z.literal('prune')
-});
-
-export const zRunRecordClock = z.object({
-  id: zJobId,
-  title: z.string(),
-  status: zRunStatus,
-  pinned: z.boolean(),
-  created_at: z.string(),
-  started_at: z.string().optional(),
-  finished_at: z.string().optional(),
-  duration_seconds: z.number().optional(),
-  treetime_version: z.string(),
-  inputs: z.array(zRunInput),
-  config_hash: z.string().optional(),
-  changed_settings: z.array(z.string()),
-  headline: zRunHeadline,
-  output_files: z.array(zOutputFile),
-  warnings: z.array(zRunWarning),
-  annotation_notes: z.array(zAnnotationNotes).optional(),
-  error: zRunError.optional(),
-  config: zClockConfig,
-  command: z.literal('clock')
-});
-
-/**
- * Model of one partition: a set of sites of one alignment file.
- */
-export const zRunModelSequence = zSequenceModelSummary;
 
 /**
  * Model of the states of one discrete trait.
@@ -2425,14 +2381,57 @@ export const zRunModels = z.object({
   shared_params: z.array(zShareGroupOutput)
 });
 
-export const zCommandResultsClock = z.object({
-  command: z.literal('clock'),
-  data: zClockResults
+/**
+ * Method that builds the tree from the alignment.
+ */
+export const zTreeBuildMethod = z.union([
+  z.literal('native-parsimony'),
+  z.literal('native-nj'),
+  z.literal('cmaple'),
+  z.literal('iqtree'),
+  z.literal('fasttree'),
+  z.literal('raxml-ng'),
+  z.literal('raxml8'),
+  z.literal('veryfasttree')
+]);
+
+/**
+ * Facts about a tree.
+ */
+export const zTreeFacts = z.object({
+  tips: z.int().gte(0),
+  internal_nodes: z.int().gte(0),
+  polytomies: z.int().gte(0),
+  unnamed_tips: z.int().gte(0),
+  duplicate_node_names: z.array(z.string())
 });
 
-export const zCommandResultsAncestral = z.object({
-  command: z.literal('ancestral'),
-  data: zAncestralResults
+/**
+ * Facts about the input files of a run, read with the readers the commands use.
+ */
+export const zInputFacts = z.object({
+  tree: zTreeFacts.optional(),
+  alignments: z.array(zAlignmentFacts),
+  annotations: z.array(zAnnotationFacts),
+  metadata: zMetadataFacts.optional(),
+  tips_without_metadata: z.array(z.string()).optional(),
+  problems: z.array(zInputProblem),
+  missing_translations: z.array(zMissingTranslation)
+});
+
+/**
+ * Summary of a tree an `optimize` or `prune` run wrote.
+ */
+export const zTreeSummary = z.object({
+  samples: z.int().gte(0),
+  internal_nodes: z.int().gte(0),
+  mutations: z.int().gte(0),
+  total_branch_length: z.number().optional()
+});
+
+export const zCommandResultsBuild = z.object({
+  command: z.literal('build'),
+  data: zTreeSummary
 });
 
 export const zCommandResultsOptimize = z.object({
@@ -2445,962 +2444,100 @@ export const zCommandResultsPrune = z.object({
   data: zTreeSummary
 });
 
-export const zCommandResultsBuild = z.object({
-  command: z.literal('build'),
-  data: zTreeSummary
+/**
+ * A run whose tree could not be read.
+ */
+export const zUnreadableRun = z.object({
+  run: z.string(),
+  message: z.string()
 });
 
 /**
- * No coalescent prior.
+ * Version of TreeTime and the tree-building methods that this build provides.
  */
-export const zCoalescentPriorNone = z.object({
-  kind: z.literal('none')
+export const zVersionInfo = z.object({
+  version: z.string(),
+  tree_builders: z.array(z.string())
 });
 
 /**
- * Constant population size with a fixed time scale.
+ * Distances between sequences in VeryFastTree.
  */
-export const zCoalescentPriorFixed = z.object({
-  tc: z.string(),
-  unit: zFixedTcUnit,
-  kind: z.literal('fixed')
-});
-
-/**
- * Constant population size with an optimized time scale.
- */
-export const zCoalescentPriorOptimized = z.object({
-  kind: z.literal('optimized')
-});
-
-/**
- * Piecewise-constant population size.
- */
-export const zCoalescentPriorSkyline = z.object({
-  points: z.int().gte(0),
-  stiffness: z.number(),
-  kind: z.literal('skyline')
-});
-
-/**
- * Coalescent prior of a `timetree` run.
- */
-export const zCoalescentPrior = z.discriminatedUnion('kind', [
-  zCoalescentPriorNone,
-  zCoalescentPriorFixed,
-  zCoalescentPriorOptimized,
-  zCoalescentPriorSkyline
+export const zVeryfasttreeDistance = z.union([
+  z.literal('jukes-cantor'),
+  z.literal('uncorrected')
 ]);
 
 /**
- * Estimates of a `timetree` run.
+ * Implementation of the exponential function of VeryFastTree.
  */
-export const zTimetreeEstimates = z.object({
-  root_date: zYearDate.optional(),
-  root_interval: zDateInterval.optional(),
-  root_near_interval_edge: z.boolean(),
-  clock_rate: z.number().optional(),
-  clock_rate_std: z.number().optional(),
-  clock_rate_fixed: z.boolean(),
-  r: z.number().optional(),
-  r_squared: z.number().optional(),
-  samples: z.int().gte(0),
-  latest_sample: zYearDate.optional(),
-  excluded_samples: z.int().gte(0),
-  coalescent_prior: zCoalescentPrior,
-  relaxed_clock: zRelaxedClock.optional(),
-  log_likelihood: zJsonFloat.optional(),
-  iterations: z.int().gte(0)
-});
-
-/**
- * Results of a `timetree` run.
- */
-export const zTimetreeResults = z.object({
-  estimates: zTimetreeEstimates.optional(),
-  root_to_tip: zRootToTip.optional(),
-  iterations: z.array(zIterationRow),
-  skyline: z.array(zSkylineSegment),
-  skyline_converged: z.boolean().optional()
-});
-
-/**
- * Estimates of two time-tree runs and their differences, second minus first.
- */
-export const zEstimateComparison = z.object({
-  first: zTimetreeEstimates,
-  second: zTimetreeEstimates,
-  root_shift_days: z.number().optional(),
-  root_interval_change_days: z.number().optional(),
-  clock_rate_change_percent: z.number().optional(),
-  excluded_samples_change: z.int().min(-9007199254740991, { error: 'Invalid value: Expected int64 to be >= -9007199254740991, the smallest exact JSON integer' }).max(9007199254740991, { error: 'Invalid value: Expected int64 to be <= 9007199254740991, the largest exact JSON integer' }),
-  log_likelihood_change: z.number().optional()
-});
-
-export const zCommandResultsTimetree = z.object({
-  command: z.literal('timetree'),
-  data: zTimetreeResults
-});
-
-/**
- * Results specific to the command of a run.
- */
-export const zCommandResults = z.discriminatedUnion('command', [
-  zCommandResultsTimetree,
-  zCommandResultsClock,
-  zCommandResultsAncestral,
-  zCommandResultsOptimize,
-  zCommandResultsPrune,
-  zCommandResultsBuild
+export const zVeryfasttreeExp = z.union([
+  z.literal('libm-double'),
+  z.literal('libm-single'),
+  z.literal('fast-2'),
+  z.literal('fast-3')
 ]);
 
 /**
- * Results of a finished run, read from its output files.
+ * Fixed base frequencies of the GTR model of VeryFastTree.
  */
-export const zRunResults = z.object({
-  tree: zResultTree.optional(),
-  tree_alignment: zOutputAlignment.optional(),
-  models: zRunModels,
-  results: zCommandResults,
-  citation: zCitation,
-  problems: z.array(zOutputProblem)
+export const zVeryfasttreeFrequencies = z.strictObject({
+  a: z.number().gte(0.00001).optional(),
+  c: z.number().gte(0.00001).optional(),
+  g: z.number().gte(0.00001).optional(),
+  t: z.number().gte(0.00001).optional()
 });
 
 /**
- * A value that controls the analysis.
+ * Fixed rates of the GTR model of VeryFastTree, in the order of the substitutions A-C, A-G, A-T, C-G, C-T, G-T.
  */
-export const zSettingDifferenceSetting = z.object({
-  key: z.string(),
-  first: zJsonValue.optional(),
-  second: zJsonValue.optional(),
-  kind: z.literal('setting')
+export const zVeryfasttreeGtrRates = z.strictObject({
+  ac: z.number().gte(0.00001).optional(),
+  ag: z.number().gte(0.00001).optional(),
+  at: z.number().gte(0.00001).optional(),
+  cg: z.number().gte(0.00001).optional(),
+  ct: z.number().gte(0.00001).optional(),
+  gt: z.number().gte(0.00001).optional()
 });
 
 /**
- * Input files, which differ in their paths, their contents, or both.
+ * Weights of the joins of VeryFastTree.
  */
-export const zSettingDifferenceInput = z.object({
-  key: z.string(),
-  first: z.array(z.string()),
-  second: z.array(z.string()),
-  same_content: z.boolean(),
-  kind: z.literal('input')
-});
-
-/**
- * A setting whose value differs between two runs.
- */
-export const zSettingDifference = z.discriminatedUnion('kind', [
-  zSettingDifferenceSetting,
-  zSettingDifferenceInput
+export const zVeryfasttreeJoinWeighting = z.union([
+  z.literal('nj'),
+  z.literal('bionj')
 ]);
 
 /**
- * Settings and inputs that differ between two runs of the same command.
+ * Maximum-likelihood branch lengths without NNI moves (`-mllen`).
  */
-export const zSettingsComparison = z.object({
-  differences: z.array(zSettingDifference),
-  compared: z.int().gte(0),
-  same_config_hash: z.boolean()
+export const zVeryfasttreeMaximumLikelihoodLengths = z.strictObject({
+  kind: z.literal('lengths')
 });
 
 /**
- * Comparison of two runs: their settings and their results.
+ * Maximum-likelihood NNI moves.
  */
-export const zRunComparison = z.object({
-  settings: zSettingsComparison.optional(),
-  estimates: zEstimateComparison.optional(),
-  ancestors: zAncestorComparison.optional()
-});
-
-/**
- * The job was accepted; always the first event.
- */
-export const zRunEventStarted = z.object({
-  seq: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }),
-  time: z.string(),
-  data: zJobStarted,
-  type: z.literal('started')
-});
-
-/**
- * A stage of the computation began or advanced.
- */
-export const zRunEventProgress = z.object({
-  seq: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }),
-  time: z.string(),
-  data: zProgressEvent,
-  type: z.literal('progress')
-});
-
-/**
- * A diagnostic message of the computation.
- */
-export const zRunEventLog = z.object({
-  seq: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }),
-  time: z.string(),
-  data: zLogEvent,
-  type: z.literal('log')
-});
-
-/**
- * Convergence values of one timetree optimization iteration.
- */
-export const zRunEventIteration = z.object({
-  seq: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }),
-  time: z.string(),
-  data: zIterationEvent,
-  type: z.literal('iteration')
-});
-
-/**
- * The command ran to completion.
- */
-export const zTerminalEventOk = z.object({
-  job_id: zJobId,
-  result: zCommandOutcome,
-  status: z.literal('ok')
-});
-
-/**
- * The command failed, or its configuration was rejected.
- */
-export const zTerminalEventError = z.object({
-  job_id: zJobId,
-  message: z.string(),
-  causes: z.array(z.string()),
-  kind: zRunErrorKind,
-  status: z.literal('error')
-});
-
-/**
- * The job stopped because cancellation was requested.
- */
-export const zTerminalEventCancelled = z.object({
-  job_id: zJobId,
-  status: z.literal('cancelled')
-});
-
-/**
- * The job stopped because the process that ran it stopped.
- */
-export const zTerminalEventInterrupted = z.object({
-  job_id: zJobId,
-  status: z.literal('interrupted')
-});
-
-/**
- * How a job ended.
- */
-export const zTerminalEvent = z.discriminatedUnion('status', [
-  zTerminalEventOk,
-  zTerminalEventError,
-  zTerminalEventCancelled,
-  zTerminalEventInterrupted
-]);
-
-/**
- * The job ended; always the last event, exactly once per job.
- */
-export const zRunEventTerminal = z.object({
-  seq: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }),
-  time: z.string(),
-  data: zTerminalEvent,
-  type: z.literal('terminal')
-});
-
-/**
- * Event of a run, as stored in the run's `events.jsonl` and sent to subscribers.
- */
-export const zRunEvent = z.discriminatedUnion('type', [
-  zRunEventStarted,
-  zRunEventProgress,
-  zRunEventLog,
-  zRunEventIteration,
-  zRunEventTerminal
-]);
-
-/**
- * A run was created.
- */
-export const zAppEventRunCreated = z.object({
-  seq: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }),
-  time: z.string(),
-  stale: z.array(zStalePath),
-  run: zRunSummary,
-  kind: z.literal('run-created')
-});
-
-/**
- * A run changed: it started, ended, or got a new title or pinned state.
- */
-export const zAppEventRunUpdated = z.object({
-  seq: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }),
-  time: z.string(),
-  stale: z.array(zStalePath),
-  run: zRunSummary,
-  kind: z.literal('run-updated')
-});
-
-/**
- * The stream cannot continue after the requested event, because the server no longer keeps that event or the
- * event belongs to a previous server. Every path in `stale` must be read again; the stream continues with the
- * events after this one.
- */
-export const zAppEventResync = z.object({
-  seq: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }),
-  time: z.string(),
-  stale: z.array(zStalePath),
-  kind: z.literal('resync')
-});
-
-/**
- * No download started since the back end started.
- */
-export const zExamplesDownloadIdle = z.object({
-  state: z.literal('idle')
-});
-
-/**
- * The archive is being downloaded or unpacked.
- */
-export const zExamplesDownloadRunning = z.object({
-  received: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }),
-  total: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }).optional(),
-  state: z.literal('running')
-});
-
-/**
- * The example datasets are in the examples folder.
- */
-export const zExamplesDownloadDone = z.object({
-  received: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }),
-  state: z.literal('done')
-});
-
-/**
- * The download failed; the examples folder is unchanged.
- */
-export const zExamplesDownloadFailed = z.object({
-  message: z.string(),
-  state: z.literal('failed')
-});
-
-/**
- * Stage of the download of the example datasets.
- */
-export const zExamplesDownload = z.discriminatedUnion('state', [
-  zExamplesDownloadIdle,
-  zExamplesDownloadRunning,
-  zExamplesDownloadDone,
-  zExamplesDownloadFailed
-]);
-
-/**
- * The download of the example datasets, with the app event that reported it last.
- */
-export const zExamplesDownloadStatus = z.object({
-  download: zExamplesDownload,
-  seq: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }).optional()
-});
-
-/**
- * The download of the example datasets progressed, finished, or failed.
- */
-export const zAppEventExamplesDownload = z.object({
-  seq: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }),
-  time: z.string(),
-  stale: z.array(zStalePath),
-  download: zExamplesDownload,
-  kind: z.literal('examples-download')
-});
-
-/**
- * Change of the app's runs, sent on the app-wide event stream.
- */
-export const zAppEvent = z.discriminatedUnion('kind', [
-  zAppEventRunCreated,
-  zAppEventRunUpdated,
-  zAppEventExamplesDownload,
-  zAppEventResync
-]);
-
-/**
- * One rate for all sites.
- */
-export const zSiteRatesNone = z.strictObject({
-  kind: z.literal('none')
-});
-
-/**
- * Rates of a discrete gamma distribution (`+G`).
- */
-export const zSiteRatesGamma = z.strictObject({
-  categories: z.int().gte(2).lte(1000).optional(),
-  kind: z.literal('gamma')
-});
-
-/**
- * Rates and weights free of a distribution, the FreeRate model (`+R`).
- */
-export const zSiteRatesFreeRate = z.strictObject({
-  categories: z.int().gte(2).lte(1000).optional(),
-  kind: z.literal('free-rate')
-});
-
-/**
- * Rate variation across sites of IQ-TREE.
- */
-export const zSiteRates = z.discriminatedUnion('kind', [
-  zSiteRatesNone,
-  zSiteRatesGamma,
-  zSiteRatesFreeRate
-]);
-
-/**
- * Substitution model of IQ-TREE with the rate variation across sites.
- */
-export const zIqtreeModel = z.strictObject({
-  substitution: zDnaSubstitution.optional(),
-  empirical_frequencies: z.boolean().optional(),
-  invariable_sites: z.boolean().optional(),
-  rates: zSiteRates.optional()
-});
-
-/**
- * After 100 iterations in a row that find no better tree, the rule of IQ-TREE.
- */
-export const zIqtreeStopNoImprovement = z.strictObject({
-  kind: z.literal('no-improvement')
-});
-
-/**
- * After a fixed number of iterations (IQ-TREE `-n`).
- */
-export const zIqtreeStopFixed = z.strictObject({
-  iterations: z.int().gte(1).lte(2147483647),
-  kind: z.literal('fixed')
-});
-
-/**
- * When the tree search of IQ-TREE stops.
- */
-export const zIqtreeStop = z.discriminatedUnion('kind', [
-  zIqtreeStopNoImprovement,
-  zIqtreeStopFixed
-]);
-
-/**
- * Parameters of the `iqtree` method. Each field left out takes its value from the preset.
- */
-export const zIqtreeArgs = z.strictObject({
-  preset: zIqtreePreset.optional(),
-  model: zIqtreeModel.optional(),
-  initial_trees: z.int().gte(1).lte(2147483647).optional(),
-  stop: zIqtreeStop.optional(),
-  model_epsilon: z.number().gt(0).lte(1).optional(),
-  polytomies: z.boolean().optional()
-});
-
-/**
- * One rate for all sites (FastTree `-nocat`).
- */
-export const zFasttreeRatesNone = z.strictObject({
-  kind: z.literal('none')
-});
-
-/**
- * CAT approximation: each site takes the rate of one of a fixed number of categories (FastTree `-cat`).
- */
-export const zFasttreeRatesCat = z.strictObject({
-  categories: z.int().gte(2).lte(1000).optional(),
-  gamma: z.boolean().optional(),
-  kind: z.literal('cat')
-});
-
-/**
- * Rate variation across sites in FastTree and VeryFastTree.
- */
-export const zFasttreeRates = z.discriminatedUnion('kind', [
-  zFasttreeRatesNone,
-  zFasttreeRatesCat
-]);
-
-/**
- * Parameters of the `fasttree` method. Each field left out takes its value from the preset.
- */
-export const zFasttreeArgs = z.strictObject({
-  preset: zFasttreePreset.optional(),
-  model: zFasttreeModel.optional(),
-  rates: zFasttreeRates.optional()
-});
-
-/**
- * The model that the model selection of RAxML-NG picks for the alignment (`--model DNA`).
- */
-export const zRaxmlNgModelAuto = z.strictObject({
-  kind: z.literal('auto')
-});
-
-/**
- * The base frequencies of the substitution model: equal for models with equal base frequencies, else estimated by
- * maximum likelihood.
- */
-export const zRaxmlNgFrequenciesDefault = z.strictObject({
-  kind: z.literal('default')
-});
-
-/**
- * Base frequencies counted in the alignment (`+FC`).
- */
-export const zRaxmlNgFrequenciesCounted = z.strictObject({
-  kind: z.literal('counted')
-});
-
-/**
- * Base frequencies estimated by maximum likelihood (`+FO`).
- */
-export const zRaxmlNgFrequenciesEstimated = z.strictObject({
-  kind: z.literal('estimated')
-});
-
-/**
- * Fixed base frequencies (`+FU{a/c/g/t}`).
- */
-export const zRaxmlNgFrequenciesFixed = z.strictObject({
-  a: z.number().gt(0).optional(),
-  c: z.number().gt(0).optional(),
-  g: z.number().gt(0).optional(),
-  t: z.number().gt(0).optional(),
-  kind: z.literal('fixed')
-});
-
-/**
- * Base frequencies of the substitution model in RAxML-NG.
- */
-export const zRaxmlNgFrequencies = z.discriminatedUnion('kind', [
-  zRaxmlNgFrequenciesDefault,
-  zRaxmlNgFrequenciesCounted,
-  zRaxmlNgFrequenciesEstimated,
-  zRaxmlNgFrequenciesFixed
-]);
-
-/**
- * No invariable sites.
- */
-export const zRaxmlNgInvariableSitesNone = z.strictObject({
-  kind: z.literal('none')
-});
-
-/**
- * Share estimated by maximum likelihood (`+I`).
- */
-export const zRaxmlNgInvariableSitesEstimated = z.strictObject({
-  kind: z.literal('estimated')
-});
-
-/**
- * Share of the invariable sites of the alignment (`+IC`).
- */
-export const zRaxmlNgInvariableSitesEmpirical = z.strictObject({
-  kind: z.literal('empirical')
-});
-
-/**
- * Fixed share (`+IU{p}`).
- */
-export const zRaxmlNgInvariableSitesFixed = z.strictObject({
-  proportion: z.number().gte(0).lt(1),
-  kind: z.literal('fixed')
-});
-
-/**
- * Share of invariable sites in RAxML-NG.
- */
-export const zRaxmlNgInvariableSites = z.discriminatedUnion('kind', [
-  zRaxmlNgInvariableSitesNone,
-  zRaxmlNgInvariableSitesEstimated,
-  zRaxmlNgInvariableSitesEmpirical,
-  zRaxmlNgInvariableSitesFixed
-]);
-
-/**
- * One rate for all sites.
- */
-export const zRaxmlNgRatesNone = z.strictObject({
-  kind: z.literal('none')
-});
-
-/**
- * Rates of a discrete gamma distribution (`+G<n>`).
- */
-export const zRaxmlNgRatesGamma = z.strictObject({
-  categories: z.int().gte(2).lte(1000).optional(),
-  mode: zRaxmlNgGammaMode.optional(),
-  alpha: z.number().gt(0).optional(),
-  kind: z.literal('gamma')
-});
-
-/**
- * Rates and weights free of a distribution, the FreeRate model (`+R<n>`).
- */
-export const zRaxmlNgRatesFreeRate = z.strictObject({
-  categories: z.int().gte(2).lte(1000).optional(),
-  rates: z.array(z.number().gte(2.2250738585072014e-308)).optional(),
-  weights: z.array(z.number().gte(2.2250738585072014e-308)).optional(),
-  kind: z.literal('free-rate')
-});
-
-/**
- * Rate variation across sites in RAxML-NG.
- */
-export const zRaxmlNgRates = z.discriminatedUnion('kind', [
-  zRaxmlNgRatesNone,
-  zRaxmlNgRatesGamma,
-  zRaxmlNgRatesFreeRate
-]);
-
-/**
- * No correction.
- */
-export const zRaxmlNgAscertainmentBiasNone = z.strictObject({
-  kind: z.literal('none')
-});
-
-/**
- * The correction of Lewis (`+ASC_LEWIS`).
- */
-export const zRaxmlNgAscertainmentBiasLewis = z.strictObject({
-  kind: z.literal('lewis')
-});
-
-/**
- * The correction of Felsenstein with the number of invariable sites left out of the alignment
- * (`+ASC_FELS{w}`).
- */
-export const zRaxmlNgAscertainmentBiasFelsenstein = z.strictObject({
-  weight: z.int().gte(0).lte(2147483647),
-  kind: z.literal('felsenstein')
-});
-
-/**
- * The correction of Stamatakis with the number of invariable sites of each base left out of the alignment
- * (`+ASC_STAM{a/c/g/t}`).
- */
-export const zRaxmlNgAscertainmentBiasStamatakis = z.strictObject({
-  a: z.int().gte(0).lte(2147483647).optional(),
-  c: z.int().gte(0).lte(2147483647).optional(),
-  g: z.int().gte(0).lte(2147483647).optional(),
-  t: z.int().gte(0).lte(2147483647).optional(),
-  kind: z.literal('stamatakis')
-});
-
-/**
- * Ascertainment bias correction in RAxML-NG, for alignments that contain only variable sites.
- */
-export const zRaxmlNgAscertainmentBias = z.discriminatedUnion('kind', [
-  zRaxmlNgAscertainmentBiasNone,
-  zRaxmlNgAscertainmentBiasLewis,
-  zRaxmlNgAscertainmentBiasFelsenstein,
-  zRaxmlNgAscertainmentBiasStamatakis
-]);
-
-/**
- * The given substitution model, base frequencies, invariable sites, rate variation, and ascertainment bias
- * correction.
- */
-export const zRaxmlNgModelSpecified = z.strictObject({
-  substitution: zDnaSubstitution.optional(),
-  substitution_rates: z.array(z.number().gte(2.2250738585072014e-308)).optional(),
-  frequencies: zRaxmlNgFrequencies.optional(),
-  invariable_sites: zRaxmlNgInvariableSites.optional(),
-  rates: zRaxmlNgRates.optional(),
-  ascertainment_bias: zRaxmlNgAscertainmentBias.optional(),
-  kind: z.literal('specified')
-});
-
-/**
- * Model of RAxML-NG (`--model`).
- */
-export const zRaxmlNgModel = z.discriminatedUnion('kind', [
-  zRaxmlNgModelAuto,
-  zRaxmlNgModelSpecified
-]);
-
-/**
- * Adaptive search: the number of start trees and the search depth follow the predicted difficulty of the alignment
- * (`adaptive`).
- */
-export const zRaxmlNgTopologyAdaptive = z.strictObject({
-  kind: z.literal('adaptive')
-});
-
-/**
- * Fast adaptive search with NNI moves and the KH-mult stop rule (`adafast`).
- */
-export const zRaxmlNgTopologyAdaptiveFast = z.strictObject({
-  nni_tolerance: z.number().gt(0).optional(),
-  nni_epsilon: z.number().gt(0).optional(),
-  kind: z.literal('adaptive-fast')
-});
-
-/**
- * The simplified SPR search (`simplified`).
- */
-export const zRaxmlNgTopologySimplified = z.strictObject({
-  kind: z.literal('simplified')
-});
-
-/**
- * The classic SPR search (`classic`).
- */
-export const zRaxmlNgTopologyClassic = z.strictObject({
-  kind: z.literal('classic')
-});
-
-/**
- * NNI moves only (`nni`).
- */
-export const zRaxmlNgTopologyNni = z.strictObject({
-  tolerance: z.number().gt(0).optional(),
-  epsilon: z.number().gt(0).optional(),
+export const zVeryfasttreeMaximumLikelihoodNni = z.strictObject({
+  rounds: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).optional(),
+  accuracy: z.int().gte(1).lte(2147483647).optional(),
   kind: z.literal('nni')
 });
 
 /**
- * SPR search with a random radius (`rbs`). Upstream never creates the random state that this search reads, so
- * the search loops forever; the archive creates it from the request seed.
+ * No maximum-likelihood moves and no maximum-likelihood branch lengths (`-noml`).
  */
-export const zRaxmlNgTopologyRbs = z.strictObject({
-  kind: z.literal('rbs')
-});
-
-/**
- * No search: the start tree with optimized parameters and branch lengths (`none`).
- */
-export const zRaxmlNgTopologyNone = z.strictObject({
-  kind: z.literal('none')
-});
-
-/**
- * Topology search of RAxML-NG.
- */
-export const zRaxmlNgTopology = z.discriminatedUnion('kind', [
-  zRaxmlNgTopologyAdaptive,
-  zRaxmlNgTopologyAdaptiveFast,
-  zRaxmlNgTopologySimplified,
-  zRaxmlNgTopologyClassic,
-  zRaxmlNgTopologyNni,
-  zRaxmlNgTopologyRbs,
-  zRaxmlNgTopologyNone
-]);
-
-/**
- * The count that the difficulty prediction gives (`auto`), or 10 random and 10 parsimony trees without prediction
- * (including when combined explicitly with `fast` unless `topology` is `adaptive-fast`).
- */
-export const zRaxmlNgStartTreesAuto = z.strictObject({
-  kind: z.literal('auto')
-});
-
-/**
- * Given numbers of random and parsimony trees (`rand{n},pars{n}`).
- */
-export const zRaxmlNgStartTreesCounts = z.strictObject({
-  random: z.int().gte(0).lte(1073741823).optional(),
-  parsimony: z.int().gte(0).lte(1073741823).optional(),
-  kind: z.literal('counts')
-});
-
-/**
- * Start trees of the tree search of RAxML-NG.
- */
-export const zRaxmlNgStartTrees = z.discriminatedUnion('kind', [
-  zRaxmlNgStartTreesAuto,
-  zRaxmlNgStartTreesCounts
-]);
-
-/**
- * The radius that RAxML-NG detects.
- */
-export const zRaxmlNgSprRadiusAuto = z.strictObject({
-  kind: z.literal('auto')
-});
-
-/**
- * A fixed radius (`--spr-radius`).
- */
-export const zRaxmlNgSprRadiusFixed = z.strictObject({
-  radius: z.int().gte(1).lte(2147483647),
-  kind: z.literal('fixed')
-});
-
-/**
- * Radius of the SPR moves of RAxML-NG.
- */
-export const zRaxmlNgSprRadius = z.discriminatedUnion('kind', [
-  zRaxmlNgSprRadiusAuto,
-  zRaxmlNgSprRadiusFixed
-]);
-
-/**
- * No cutoff (`--spr-cutoff off`).
- */
-export const zRaxmlNgSprCutoffOff = z.strictObject({
+export const zVeryfasttreeMaximumLikelihoodOff = z.strictObject({
   kind: z.literal('off')
 });
 
 /**
- * Cutoff multiplier (`--spr-cutoff`).
+ * Maximum-likelihood moves of VeryFastTree.
  */
-export const zRaxmlNgSprCutoffFixed = z.strictObject({
-  cutoff: z.number().gt(0),
-  kind: z.literal('fixed')
-});
-
-/**
- * Subtree descent cutoff of the SPR moves of RAxML-NG.
- */
-export const zRaxmlNgSprCutoff = z.discriminatedUnion('kind', [
-  zRaxmlNgSprCutoffOff,
-  zRaxmlNgSprCutoffFixed
-]);
-
-/**
- * Parameters of the `raxml-ng` method. Each field left out takes its value from the preset.
- */
-export const zRaxmlNgArgs = z.strictObject({
-  preset: zRaxmlNgPreset.optional(),
-  fast: z.boolean().optional(),
-  model: zRaxmlNgModel.optional(),
-  topology: zRaxmlNgTopology.optional(),
-  stop_rule: zRaxmlNgStopRule.optional(),
-  start_trees: zRaxmlNgStartTrees.optional(),
-  difficulty_trees: z.int().gte(2).lte(65535).optional(),
-  parsimony_spr: z.boolean().optional(),
-  parsimony_branch_lengths: zRaxmlNgStartBranchLengths.optional(),
-  lh_epsilon: z.number().gt(0).optional(),
-  lh_epsilon_triplet: z.number().gte(0).optional(),
-  spr_radius: zRaxmlNgSprRadius.optional(),
-  spr_cutoff: zRaxmlNgSprCutoff.optional(),
-  branch_length_min: z.number().gte(1e-300).optional(),
-  branch_length_max: z.number().gt(0).optional(),
-  branch_length_method: zRaxmlNgBranchLengthMethod.optional(),
-  optimize_model: z.boolean().optional(),
-  optimize_branches: z.boolean().optional(),
-  freerate_method: zRaxmlNgFreerateMethod.optional(),
-  pattern_compression: z.boolean().optional(),
-  likelihood_kernel: zRaxmlNgKernel.optional(),
-  rate_scalers: zRaxmlNgRateScalers.optional(),
-  undetermined_sequences: zRaxmlNgUndetermined.optional(),
-  duplicate_sequences: zRaxmlNgDuplicates.optional(),
-  outgroup: z.array(z.string()).optional()
-});
-
-/**
- * CAT approximation: each site takes the rate of one of a fixed number of categories (`CAT`, `-c`).
- */
-export const zRaxml8RatesCat = z.strictObject({
-  categories: z.int().gte(1).lte(1000).optional(),
-  kind: z.literal('cat')
-});
-
-/**
- * Discrete gamma distribution of rates with 4 categories (`GAMMA`).
- */
-export const zRaxml8RatesGamma = z.strictObject({
-  kind: z.literal('gamma')
-});
-
-/**
- * Rate variation across sites in RAxML 8.
- */
-export const zRaxml8Rates = z.discriminatedUnion('kind', [
-  zRaxml8RatesCat,
-  zRaxml8RatesGamma
-]);
-
-/**
- * The radius that RAxML 8 determines.
- */
-export const zRaxml8SprRadiusAuto = z.strictObject({
-  kind: z.literal('auto')
-});
-
-/**
- * A fixed radius (`-i`).
- */
-export const zRaxml8SprRadiusFixed = z.strictObject({
-  radius: z.int().gte(1).lte(2147483647),
-  kind: z.literal('fixed')
-});
-
-/**
- * Initial radius of the SPR moves of RAxML 8.
- */
-export const zRaxml8SprRadius = z.discriminatedUnion('kind', [
-  zRaxml8SprRadiusAuto,
-  zRaxml8SprRadiusFixed
-]);
-
-/**
- * Parameters of the `raxml8` method. Each field left out takes its value from the preset.
- */
-export const zRaxml8Args = z.strictObject({
-  preset: zRaxml8Preset.optional(),
-  search: zRaxml8Search.optional(),
-  model: zRaxml8Model.optional(),
-  frequencies: zRaxml8Frequencies.optional(),
-  rate_optimizer: zRaxml8RateOptimizer.optional(),
-  rates: zRaxml8Rates.optional(),
-  final_optimization: z.boolean().optional(),
-  rate_heterogeneity: z.boolean().optional(),
-  gamma_median: z.boolean().optional(),
-  invariable_sites: z.boolean().optional(),
-  ascertainment_bias: zRaxml8AscertainmentBias.optional(),
-  model_epsilon: z.number().gte(0.000001).optional(),
-  start_trees: zRaxml8StartTrees.optional(),
-  spr_radius: zRaxml8SprRadius.optional(),
-  convergence_stop: z.boolean().optional(),
-  pattern_compression: z.boolean().optional(),
-  save_memory: z.boolean().optional(),
-  undetermined_sequences: zRaxml8Undetermined.optional(),
-  outgroup: z.array(z.string()).optional()
-});
-
-/**
- * Exhaustive search for the best join (`-slow`). VeryFastTree logs each join.
- */
-export const zVeryfasttreeNeighborJoiningExhaustive = z.strictObject({
-  kind: z.literal('exhaustive')
-});
-
-/**
- * No top-hits heuristic (`-notop`).
- */
-export const zVeryfasttreeNeighborJoiningVisibleSet = z.strictObject({
-  kind: z.literal('visible-set')
-});
-
-/**
- * The top-hits heuristic of VeryFastTree.
- */
-export const zVeryfasttreeNeighborJoiningTopHits = z.strictObject({
-  fastest: z.boolean().optional(),
-  multiplier: z.number().optional(),
-  close: z.number().gte(0).lte(1).optional(),
-  refresh: z.number().optional(),
-  second_level: z.boolean().optional(),
-  kind: z.literal('top-hits')
-});
-
-/**
- * Neighbor joining of VeryFastTree.
- */
-export const zVeryfasttreeNeighborJoining = z.discriminatedUnion('kind', [
-  zVeryfasttreeNeighborJoiningExhaustive,
-  zVeryfasttreeNeighborJoiningVisibleSet,
-  zVeryfasttreeNeighborJoiningTopHits
+export const zVeryfasttreeMaximumLikelihood = z.discriminatedUnion('kind', [
+  zVeryfasttreeMaximumLikelihoodOff,
+  zVeryfasttreeMaximumLikelihoodLengths,
+  zVeryfasttreeMaximumLikelihoodNni
 ]);
 
 /**
@@ -3429,35 +2566,59 @@ export const zVeryfasttreeMinimumEvolution = z.discriminatedUnion('kind', [
 ]);
 
 /**
- * No maximum-likelihood moves and no maximum-likelihood branch lengths (`-noml`).
+ * Exhaustive search for the best join (`-slow`). VeryFastTree logs each join.
  */
-export const zVeryfasttreeMaximumLikelihoodOff = z.strictObject({
-  kind: z.literal('off')
+export const zVeryfasttreeNeighborJoiningExhaustive = z.strictObject({
+  kind: z.literal('exhaustive')
 });
 
 /**
- * Maximum-likelihood branch lengths without NNI moves (`-mllen`).
+ * The top-hits heuristic of VeryFastTree.
  */
-export const zVeryfasttreeMaximumLikelihoodLengths = z.strictObject({
-  kind: z.literal('lengths')
+export const zVeryfasttreeNeighborJoiningTopHits = z.strictObject({
+  fastest: z.boolean().optional(),
+  multiplier: z.number().optional(),
+  close: z.number().gte(0).lte(1).optional(),
+  refresh: z.number().optional(),
+  second_level: z.boolean().optional(),
+  kind: z.literal('top-hits')
 });
 
 /**
- * Maximum-likelihood NNI moves.
+ * No top-hits heuristic (`-notop`).
  */
-export const zVeryfasttreeMaximumLikelihoodNni = z.strictObject({
-  rounds: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }).optional(),
-  accuracy: z.int().gte(1).lte(2147483647).optional(),
-  kind: z.literal('nni')
+export const zVeryfasttreeNeighborJoiningVisibleSet = z.strictObject({
+  kind: z.literal('visible-set')
 });
 
 /**
- * Maximum-likelihood moves of VeryFastTree.
+ * Neighbor joining of VeryFastTree.
  */
-export const zVeryfasttreeMaximumLikelihood = z.discriminatedUnion('kind', [
-  zVeryfasttreeMaximumLikelihoodOff,
-  zVeryfasttreeMaximumLikelihoodLengths,
-  zVeryfasttreeMaximumLikelihoodNni
+export const zVeryfasttreeNeighborJoining = z.discriminatedUnion('kind', [
+  zVeryfasttreeNeighborJoiningExhaustive,
+  zVeryfasttreeNeighborJoiningVisibleSet,
+  zVeryfasttreeNeighborJoiningTopHits
+]);
+
+/**
+ * Floating-point precision of VeryFastTree.
+ */
+export const zVeryfasttreePrecision = z.union([
+  z.literal('double'),
+  z.literal('single')
+]);
+
+/**
+ * The nucleotide defaults of VeryFastTree in double precision: the Jukes-Cantor model with 20 CAT rate categories.
+ */
+export const zVeryfasttreePreset = z.literal('default');
+
+/**
+ * Parallelization mode of VeryFastTree with several threads.
+ */
+export const zVeryfasttreeThreadsMode = z.union([
+  z.literal('deterministic'),
+  z.literal('fast')
 ]);
 
 /**
@@ -3497,6 +2658,172 @@ export const zTreeBuilderParams = z.strictObject({
   'raxml-ng': zRaxmlNgArgs.optional(),
   raxml8: zRaxml8Args.optional(),
   veryfasttree: zVeryfasttreeArgs.optional()
+});
+
+/**
+ * Reconstruct ancestral sequences and map the mutations to the branches of a tree
+ */
+export const zAncestralConfig = z.strictObject({
+  alignment: z.array(zAlignmentItem).optional(),
+  tree: z.string().optional(),
+  segment_trees: z.array(z.string()).optional(),
+  segment_alignments: z.array(zAlignmentItem).optional(),
+  build_tree: z.boolean().optional(),
+  tree_builder: zTreeBuildMethod.optional(),
+  tree_builder_params: zTreeBuilderParams.optional(),
+  output_inferred_tree_nwk: z.string().optional(),
+  newick_dialect: z.enum([
+    'classic,plain',
+    'classic,beast',
+    'classic,nhx',
+    'classic,mrbayes',
+    'enewick,plain',
+    'enewick,beast',
+    'enewick,nhx',
+    'enewick,mrbayes',
+    'rich,plain',
+    'rich,beast',
+    'rich,nhx',
+    'rich,mrbayes'
+  ]).optional(),
+  allow_missing_sequences: z.boolean().optional(),
+  alphabet: zAlphabetName.optional(),
+  zero_based: z.boolean().optional(),
+  translations: z.string().optional(),
+  cds_selection: z.array(z.string()).optional(),
+  model: zGtrModelName.optional(),
+  model_params: z.array(z.string()).optional(),
+  shared_params: z.array(zShareGroupSetting).optional(),
+  model_file: z.string().optional(),
+  branch_length_unit: zBranchLengthUnit.optional(),
+  aa_model: zAaModelName.optional(),
+  method_anc: zMethodAncestral.optional(),
+  representation: zRepresentation.optional(),
+  sample_from_profile: zSampleMode.optional(),
+  gap_fill: zGapFill.optional(),
+  include_leaves: z.boolean().optional(),
+  reconstruct_tip_states: z.boolean().optional(),
+  report_ambiguous: z.boolean().optional(),
+  impute_missing_data: z.boolean().optional(),
+  aa_root_sequence: z.string().optional(),
+  output_all: z.string().optional(),
+  newick_annotations: zNewickAnnotationsArg.optional(),
+  branch_length_digits: z.int().gte(1).lte(17).optional(),
+  output_tree_nwk: z.string().optional(),
+  output_tree_nexus: z.string().optional(),
+  output_tree_auspice: z.string().optional(),
+  output_tree_mat_pb: z.string().optional(),
+  output_tree_mat_json: z.string().optional(),
+  output_tree_graph_json: z.string().optional(),
+  output_tree_dot: z.string().optional(),
+  output_selection: z.array(zAncestralOutputSelection).optional(),
+  output_node_data: z.string().optional(),
+  node_data_sequences: z.boolean().optional(),
+  output_model: z.string().optional(),
+  output_sequences: z.string().optional(),
+  output_translations: z.string().optional(),
+  ambiguity_threshold: z.number().gte(0).lte(1).optional(),
+  ambiguity_outputs: z.array(zAncestralAmbiguityOutput).optional(),
+  topology_order: zTopologyOrderArg.optional(),
+  topology_order_tree: z.string().optional(),
+  topology_order_list: z.string().optional(),
+  topology_order_aggregate: zTopologyOrderTargetAggregateArg.optional(),
+  seed: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }).optional()
+});
+
+/**
+ * Build a tree from an alignment
+ */
+export const zBuildConfig = z.strictObject({
+  alignment: z.array(zAlignmentItem).optional(),
+  alphabet: zAlphabetName.optional(),
+  tree_builder: zTreeBuildMethod.optional(),
+  tree_builder_params: zTreeBuilderParams.optional(),
+  gap_fill: zGapFill.optional(),
+  output_all: z.string().optional(),
+  newick_annotations: zNewickAnnotationsArg.optional(),
+  branch_length_digits: z.int().gte(1).lte(17).optional(),
+  output_tree_nwk: z.string().optional(),
+  output_tree_nexus: z.string().optional(),
+  output_tree_auspice: z.string().optional(),
+  output_tree_mat_pb: z.string().optional(),
+  output_tree_mat_json: z.string().optional(),
+  output_tree_graph_json: z.string().optional(),
+  output_tree_dot: z.string().optional(),
+  output_selection: z.array(zBuildOutputSelection).optional(),
+  seed: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }).optional()
+});
+
+/**
+ * Optimize the branch lengths of a tree for the likelihood of an alignment
+ */
+export const zOptimizeConfig = z.strictObject({
+  alignment: z.array(zAlignmentItem).optional(),
+  tree: z.string().optional(),
+  segment_trees: z.array(z.string()).optional(),
+  segment_alignments: z.array(zAlignmentItem).optional(),
+  build_tree: z.boolean().optional(),
+  tree_builder: zTreeBuildMethod.optional(),
+  tree_builder_params: zTreeBuilderParams.optional(),
+  output_inferred_tree_nwk: z.string().optional(),
+  newick_dialect: z.enum([
+    'classic,plain',
+    'classic,beast',
+    'classic,nhx',
+    'classic,mrbayes',
+    'enewick,plain',
+    'enewick,beast',
+    'enewick,nhx',
+    'enewick,mrbayes',
+    'rich,plain',
+    'rich,beast',
+    'rich,nhx',
+    'rich,mrbayes'
+  ]).optional(),
+  allow_missing_sequences: z.boolean().optional(),
+  alphabet: zAlphabetName.optional(),
+  zero_based: z.boolean().optional(),
+  reroot: zOptimizeRerootMethod.optional(),
+  outgroup: z.array(z.string()).optional(),
+  keep_root: z.boolean().optional(),
+  max_iter: z.int().gte(0).optional(),
+  tolerance: z.number().optional(),
+  damping: z.number().optional(),
+  initial_branch_lengths: zInitialGuessMode.optional(),
+  optimizer: zBranchOptMethod.optional(),
+  no_collapse_short_branches: z.boolean().optional(),
+  no_merge_shared_mutations: z.boolean().optional(),
+  no_hoist_reversions: z.boolean().optional(),
+  regraft_radius: z.int().gte(0).optional(),
+  regraft_slack: z.int().gte(0).optional(),
+  regraft_drop: z.number().optional(),
+  model: zGtrModelName.optional(),
+  model_params: z.array(z.string()).optional(),
+  partition_rates: zPartitionRates.optional(),
+  shared_params: z.array(zShareGroupSetting).optional(),
+  representation: zRepresentation.optional(),
+  gap_fill: zGapFill.optional(),
+  output_all: z.string().optional(),
+  newick_annotations: zNewickAnnotationsArg.optional(),
+  branch_length_digits: z.int().gte(1).lte(17).optional(),
+  output_tree_nwk: z.string().optional(),
+  output_tree_nexus: z.string().optional(),
+  output_tree_auspice: z.string().optional(),
+  output_tree_mat_pb: z.string().optional(),
+  output_tree_mat_json: z.string().optional(),
+  output_tree_graph_json: z.string().optional(),
+  output_tree_dot: z.string().optional(),
+  output_selection: z.array(zOptimizeOutputSelection).optional(),
+  no_indels: z.boolean().optional(),
+  divergence_units: zDivergenceUnits.optional(),
+  output_node_data: z.string().optional(),
+  output_model: z.string().optional(),
+  output_tracelog: z.string().optional(),
+  topology_order: zTopologyOrderArg.optional(),
+  topology_order_tree: z.string().optional(),
+  topology_order_list: z.string().optional(),
+  topology_order_aggregate: zTopologyOrderTargetAggregateArg.optional(),
+  seed: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }).optional()
 });
 
 /**
@@ -3608,276 +2935,338 @@ export const zTimetreeConfig = z.strictObject({
 });
 
 /**
- * Reconstruct ancestral sequences and map the mutations to the branches of a tree
+ * Analysis command that the web app runs. `homoplasy` and `mugration` run only in the command-line tool.
  */
-export const zAncestralConfig = z.strictObject({
-  alignment: z.array(zAlignmentItem).optional(),
-  tree: z.string().optional(),
-  segment_trees: z.array(z.string()).optional(),
-  segment_alignments: z.array(zAlignmentItem).optional(),
-  build_tree: z.boolean().optional(),
-  tree_builder: zTreeBuildMethod.optional(),
-  tree_builder_params: zTreeBuilderParams.optional(),
-  output_inferred_tree_nwk: z.string().optional(),
-  newick_dialect: z.enum([
-    'classic,plain',
-    'classic,beast',
-    'classic,nhx',
-    'classic,mrbayes',
-    'enewick,plain',
-    'enewick,beast',
-    'enewick,nhx',
-    'enewick,mrbayes',
-    'rich,plain',
-    'rich,beast',
-    'rich,nhx',
-    'rich,mrbayes'
-  ]).optional(),
-  allow_missing_sequences: z.boolean().optional(),
-  alphabet: zAlphabetName.optional(),
-  zero_based: z.boolean().optional(),
-  translations: z.string().optional(),
-  cds_selection: z.array(z.string()).optional(),
-  model: zGtrModelName.optional(),
-  model_params: z.array(z.string()).optional(),
-  shared_params: z.array(zShareGroupSetting).optional(),
-  model_file: z.string().optional(),
-  branch_length_unit: zBranchLengthUnit.optional(),
-  aa_model: zAaModelName.optional(),
-  method_anc: zMethodAncestral.optional(),
-  representation: zRepresentation.optional(),
-  sample_from_profile: zSampleMode.optional(),
-  gap_fill: zGapFill.optional(),
-  include_leaves: z.boolean().optional(),
-  reconstruct_tip_states: z.boolean().optional(),
-  report_ambiguous: z.boolean().optional(),
-  impute_missing_data: z.boolean().optional(),
-  aa_root_sequence: z.string().optional(),
-  output_all: z.string().optional(),
-  newick_annotations: zNewickAnnotationsArg.optional(),
-  branch_length_digits: z.int().gte(1).lte(17).optional(),
-  output_tree_nwk: z.string().optional(),
-  output_tree_nexus: z.string().optional(),
-  output_tree_auspice: z.string().optional(),
-  output_tree_mat_pb: z.string().optional(),
-  output_tree_mat_json: z.string().optional(),
-  output_tree_graph_json: z.string().optional(),
-  output_tree_dot: z.string().optional(),
-  output_selection: z.array(zAncestralOutputSelection).optional(),
-  output_node_data: z.string().optional(),
-  node_data_sequences: z.boolean().optional(),
-  output_model: z.string().optional(),
-  output_sequences: z.string().optional(),
-  output_translations: z.string().optional(),
-  ambiguity_threshold: z.number().gte(0).lte(1).optional(),
-  ambiguity_outputs: z.array(zAncestralAmbiguityOutput).optional(),
-  topology_order: zTopologyOrderArg.optional(),
-  topology_order_tree: z.string().optional(),
-  topology_order_list: z.string().optional(),
-  topology_order_aggregate: zTopologyOrderTargetAggregateArg.optional(),
-  seed: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }).optional()
-});
-
-/**
- * Optimize the branch lengths of a tree for the likelihood of an alignment
- */
-export const zOptimizeConfig = z.strictObject({
-  alignment: z.array(zAlignmentItem).optional(),
-  tree: z.string().optional(),
-  segment_trees: z.array(z.string()).optional(),
-  segment_alignments: z.array(zAlignmentItem).optional(),
-  build_tree: z.boolean().optional(),
-  tree_builder: zTreeBuildMethod.optional(),
-  tree_builder_params: zTreeBuilderParams.optional(),
-  output_inferred_tree_nwk: z.string().optional(),
-  newick_dialect: z.enum([
-    'classic,plain',
-    'classic,beast',
-    'classic,nhx',
-    'classic,mrbayes',
-    'enewick,plain',
-    'enewick,beast',
-    'enewick,nhx',
-    'enewick,mrbayes',
-    'rich,plain',
-    'rich,beast',
-    'rich,nhx',
-    'rich,mrbayes'
-  ]).optional(),
-  allow_missing_sequences: z.boolean().optional(),
-  alphabet: zAlphabetName.optional(),
-  zero_based: z.boolean().optional(),
-  reroot: zOptimizeRerootMethod.optional(),
-  outgroup: z.array(z.string()).optional(),
-  keep_root: z.boolean().optional(),
-  max_iter: z.int().gte(0).optional(),
-  tolerance: z.number().optional(),
-  damping: z.number().optional(),
-  initial_branch_lengths: zInitialGuessMode.optional(),
-  optimizer: zBranchOptMethod.optional(),
-  no_collapse_short_branches: z.boolean().optional(),
-  no_merge_shared_mutations: z.boolean().optional(),
-  no_hoist_reversions: z.boolean().optional(),
-  regraft_radius: z.int().gte(0).optional(),
-  regraft_slack: z.int().gte(0).optional(),
-  regraft_drop: z.number().optional(),
-  model: zGtrModelName.optional(),
-  model_params: z.array(z.string()).optional(),
-  partition_rates: zPartitionRates.optional(),
-  shared_params: z.array(zShareGroupSetting).optional(),
-  representation: zRepresentation.optional(),
-  gap_fill: zGapFill.optional(),
-  output_all: z.string().optional(),
-  newick_annotations: zNewickAnnotationsArg.optional(),
-  branch_length_digits: z.int().gte(1).lte(17).optional(),
-  output_tree_nwk: z.string().optional(),
-  output_tree_nexus: z.string().optional(),
-  output_tree_auspice: z.string().optional(),
-  output_tree_mat_pb: z.string().optional(),
-  output_tree_mat_json: z.string().optional(),
-  output_tree_graph_json: z.string().optional(),
-  output_tree_dot: z.string().optional(),
-  output_selection: z.array(zOptimizeOutputSelection).optional(),
-  no_indels: z.boolean().optional(),
-  divergence_units: zDivergenceUnits.optional(),
-  output_node_data: z.string().optional(),
-  output_model: z.string().optional(),
-  output_tracelog: z.string().optional(),
-  topology_order: zTopologyOrderArg.optional(),
-  topology_order_tree: z.string().optional(),
-  topology_order_list: z.string().optional(),
-  topology_order_aggregate: zTopologyOrderTargetAggregateArg.optional(),
-  seed: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }).optional()
-});
-
-/**
- * Build a tree from an alignment
- */
-export const zBuildConfig = z.strictObject({
-  alignment: z.array(zAlignmentItem).optional(),
-  alphabet: zAlphabetName.optional(),
-  tree_builder: zTreeBuildMethod.optional(),
-  tree_builder_params: zTreeBuilderParams.optional(),
-  gap_fill: zGapFill.optional(),
-  output_all: z.string().optional(),
-  newick_annotations: zNewickAnnotationsArg.optional(),
-  branch_length_digits: z.int().gte(1).lte(17).optional(),
-  output_tree_nwk: z.string().optional(),
-  output_tree_nexus: z.string().optional(),
-  output_tree_auspice: z.string().optional(),
-  output_tree_mat_pb: z.string().optional(),
-  output_tree_mat_json: z.string().optional(),
-  output_tree_graph_json: z.string().optional(),
-  output_tree_dot: z.string().optional(),
-  output_selection: z.array(zBuildOutputSelection).optional(),
-  seed: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }).optional()
-});
-
-export const zRunRecordTimetree = z.object({
-  id: zJobId,
-  title: z.string(),
-  status: zRunStatus,
-  pinned: z.boolean(),
-  created_at: z.string(),
-  started_at: z.string().optional(),
-  finished_at: z.string().optional(),
-  duration_seconds: z.number().optional(),
-  treetime_version: z.string(),
-  inputs: z.array(zRunInput),
-  config_hash: z.string().optional(),
-  changed_settings: z.array(z.string()),
-  headline: zRunHeadline,
-  output_files: z.array(zOutputFile),
-  warnings: z.array(zRunWarning),
-  annotation_notes: z.array(zAnnotationNotes).optional(),
-  error: zRunError.optional(),
-  config: zTimetreeConfig,
-  command: z.literal('timetree')
-});
-
-export const zRunRecordOptimize = z.object({
-  id: zJobId,
-  title: z.string(),
-  status: zRunStatus,
-  pinned: z.boolean(),
-  created_at: z.string(),
-  started_at: z.string().optional(),
-  finished_at: z.string().optional(),
-  duration_seconds: z.number().optional(),
-  treetime_version: z.string(),
-  inputs: z.array(zRunInput),
-  config_hash: z.string().optional(),
-  changed_settings: z.array(z.string()),
-  headline: zRunHeadline,
-  output_files: z.array(zOutputFile),
-  warnings: z.array(zRunWarning),
-  annotation_notes: z.array(zAnnotationNotes).optional(),
-  error: zRunError.optional(),
-  config: zOptimizeConfig,
-  command: z.literal('optimize')
-});
-
-export const zRunRecordAncestral = z.object({
-  id: zJobId,
-  title: z.string(),
-  status: zRunStatus,
-  pinned: z.boolean(),
-  created_at: z.string(),
-  started_at: z.string().optional(),
-  finished_at: z.string().optional(),
-  duration_seconds: z.number().optional(),
-  treetime_version: z.string(),
-  inputs: z.array(zRunInput),
-  config_hash: z.string().optional(),
-  changed_settings: z.array(z.string()),
-  headline: zRunHeadline,
-  output_files: z.array(zOutputFile),
-  warnings: z.array(zRunWarning),
-  annotation_notes: z.array(zAnnotationNotes).optional(),
-  error: zRunError.optional(),
-  config: zAncestralConfig,
-  command: z.literal('ancestral')
-});
-
-export const zRunRecordBuild = z.object({
-  id: zJobId,
-  title: z.string(),
-  status: zRunStatus,
-  pinned: z.boolean(),
-  created_at: z.string(),
-  started_at: z.string().optional(),
-  finished_at: z.string().optional(),
-  duration_seconds: z.number().optional(),
-  treetime_version: z.string(),
-  inputs: z.array(zRunInput),
-  config_hash: z.string().optional(),
-  changed_settings: z.array(z.string()),
-  headline: zRunHeadline,
-  output_files: z.array(zOutputFile),
-  warnings: z.array(zRunWarning),
-  annotation_notes: z.array(zAnnotationNotes).optional(),
-  error: zRunError.optional(),
-  config: zBuildConfig,
-  command: z.literal('build')
-});
-
-/**
- * Durable record of one command run, stored as `run.json` in the run's folder.
- */
-export const zRunRecord = z.discriminatedUnion('command', [
-  zRunRecordTimetree,
-  zRunRecordOptimize,
-  zRunRecordPrune,
-  zRunRecordAncestral,
-  zRunRecordClock,
-  zRunRecordBuild
+export const zWebCommand = z.enum([
+  'timetree',
+  'clock',
+  'ancestral',
+  'optimize',
+  'prune',
+  'build'
 ]);
+
+/**
+ * Request to check a configuration.
+ */
+export const zCheckConfigRequest = z.strictObject({
+  command: zWebCommand,
+  text: z.string(),
+  inputs: zSparseConfig.optional().default({}),
+  input_facts: zInputFacts.optional()
+});
+
+/**
+ * The configuration is rejected.
+ */
+export const zCheckConfigResponseInvalid = z.object({
+  command: zWebCommand,
+  message: z.string(),
+  causes: z.array(z.string()),
+  problems: z.array(zConfigProblem),
+  rendered: z.string().optional(),
+  messages: z.array(z.string()),
+  checks: z.array(zRunCheck),
+  choices: z.array(zActiveChoice),
+  partitions: zPartitionPreview.optional(),
+  status: z.literal('invalid')
+});
+
+/**
+ * The configuration is accepted.
+ */
+export const zCheckConfigResponseValid = z.object({
+  command: zWebCommand,
+  config: zSparseConfig,
+  code: zConfigCode,
+  checks: z.array(zRunCheck),
+  choices: z.array(zActiveChoice),
+  partitions: zPartitionPreview.optional(),
+  status: z.literal('valid')
+});
+
+/**
+ * Outcome of checking a configuration without running it.
+ */
+export const zCheckConfigResponse = z.discriminatedUnion('status', [
+  zCheckConfigResponseValid,
+  zCheckConfigResponseInvalid
+]);
+
+/**
+ * A command configuration whose input files to inspect before a run.
+ */
+export const zCheckInputsRequest = z.strictObject({
+  command: zWebCommand,
+  config: zSparseConfig
+});
+
+/**
+ * A run to compare with another.
+ */
+export const zComparedRun = z.strictObject({
+  command: zWebCommand,
+  config: zSparseConfig,
+  inputs: z.record(z.string(), z.string()),
+  folder: z.string().optional()
+});
+
+/**
+ * Two runs to compare.
+ */
+export const zCompareRunsRequest = z.strictObject({
+  first: zComparedRun,
+  second: zComparedRun
+});
+
+/**
+ * A finished run, with its output files in a folder.
+ */
+export const zFinishedRun = z.strictObject({
+  command: zWebCommand,
+  config: zSparseConfig,
+  folder: z.string()
+});
+
+/**
+ * A finished run to search for a clade.
+ */
+export const zOtherRun = z.strictObject({
+  id: z.string(),
+  title: z.string(),
+  run: zFinishedRun
+});
+
+/**
+ * Request to find a clade of one run in other finished runs; the time-tree runs among them are searched.
+ */
+export const zCladeRequest = z.strictObject({
+  run: zFinishedRun,
+  node: z.string(),
+  others: z.array(zOtherRun)
+});
+
+/**
+ * Request to run a command of the web app.
+ */
+export const zRunRequest = z.strictObject({
+  command: zWebCommand,
+  config: zSparseConfig,
+  jobs: z.int().gte(1)
+});
+
+/**
+ * A date as a decimal year and as a calendar day.
+ */
+export const zYearDate = z.object({
+  year: z.number(),
+  date: z.string().optional()
+});
+
+/**
+ * Date shift of one ancestor between two trees.
+ */
+export const zAncestorShift = z.object({
+  name: z.string(),
+  tips: z.int().gte(0),
+  date_first: zYearDate,
+  shift_days: z.number()
+});
+
+/**
+ * Date shifts of the ancestors two trees share, matched by their set of samples.
+ */
+export const zAncestorComparison = z.object({
+  shifts: z.array(zAncestorShift),
+  ancestors: z.int().gte(0),
+  mean_absolute_shift_days: z.number().optional()
+});
+
+/**
+ * Confidence interval of a date.
+ */
+export const zDateInterval = z.object({
+  lower: zYearDate,
+  upper: zYearDate,
+  days: z.number(),
+  level: z.number()
+});
+
+/**
+ * The node of another run with the same set of samples below it.
+ */
+export const zCladeMatch = z.object({
+  run: z.string(),
+  title: z.string(),
+  node: z.string(),
+  date: zYearDate.optional(),
+  date_interval: zDateInterval.optional()
+});
+
+/**
+ * A clade of one run found in the other finished time-tree runs.
+ */
+export const zCladeInRuns = z.object({
+  matches: z.array(zCladeMatch),
+  searched_runs: z.int().gte(0),
+  unreadable_runs: z.array(zUnreadableRun)
+});
+
+/**
+ * One node of a result tree.
+ */
+export const zResultNode = z.object({
+  name: z.string(),
+  parent: z.int().gte(0).optional(),
+  children: z.array(z.int().gte(0)),
+  tips: z.int().gte(0),
+  div: z.number().optional(),
+  date: zYearDate.optional(),
+  date_interval: zDateInterval.optional(),
+  excluded: z.boolean().optional(),
+  mutations: z.array(z.string())
+});
+
+/**
+ * A tree a run wrote, read from its Auspice file.
+ */
+export const zResultTree = z.object({
+  nodes: z.array(zResultNode),
+  colorings: z.array(zResultColoring),
+  default_color_by: z.string().optional()
+});
+
+/**
+ * One sample of a root-to-tip regression.
+ */
+export const zRootToTipPoint = z.object({
+  name: z.string(),
+  date: zYearDate.optional(),
+  div: z.number(),
+  predicted_date: zYearDate,
+  residual_days: z.number().optional(),
+  outlier: z.boolean()
+});
+
+/**
+ * The points and line of a root-to-tip regression, as TreeTime fitted it.
+ */
+export const zRootToTip = z.object({
+  points: z.array(zRootToTipPoint),
+  line: zClockLine.optional()
+});
+
+/**
+ * Results of a `clock` run.
+ */
+export const zClockResults = z.object({
+  estimates: zClockEstimates,
+  root_to_tip: zRootToTip.optional()
+});
+
+export const zCommandResultsClock = z.object({
+  command: z.literal('clock'),
+  data: zClockResults
+});
+
+/**
+ * Estimates of a `timetree` run.
+ */
+export const zTimetreeEstimates = z.object({
+  root_date: zYearDate.optional(),
+  root_interval: zDateInterval.optional(),
+  root_near_interval_edge: z.boolean(),
+  clock_rate: z.number().optional(),
+  clock_rate_std: z.number().optional(),
+  clock_rate_fixed: z.boolean(),
+  r: z.number().optional(),
+  r_squared: z.number().optional(),
+  samples: z.int().gte(0),
+  latest_sample: zYearDate.optional(),
+  excluded_samples: z.int().gte(0),
+  coalescent_prior: zCoalescentPrior,
+  relaxed_clock: zRelaxedClock.optional(),
+  log_likelihood: zJsonFloat.optional(),
+  iterations: z.int().gte(0)
+});
+
+/**
+ * Estimates of two time-tree runs and their differences, second minus first.
+ */
+export const zEstimateComparison = z.object({
+  first: zTimetreeEstimates,
+  second: zTimetreeEstimates,
+  root_shift_days: z.number().optional(),
+  root_interval_change_days: z.number().optional(),
+  clock_rate_change_percent: z.number().optional(),
+  excluded_samples_change: z.int().min(-9007199254740991, { error: 'Invalid value: Expected int64 to be >= -9007199254740991, the smallest exact JSON integer' }).max(9007199254740991, { error: 'Invalid value: Expected int64 to be <= 9007199254740991, the largest exact JSON integer' }),
+  log_likelihood_change: z.number().optional()
+});
+
+/**
+ * Results of a `timetree` run.
+ */
+export const zTimetreeResults = z.object({
+  estimates: zTimetreeEstimates.optional(),
+  root_to_tip: zRootToTip.optional(),
+  iterations: z.array(zIterationRow),
+  skyline: z.array(zSkylineSegment),
+  skyline_converged: z.boolean().optional()
+});
+
+export const zCommandResultsTimetree = z.object({
+  command: z.literal('timetree'),
+  data: zTimetreeResults
+});
+
+/**
+ * Results specific to the command of a run.
+ */
+export const zCommandResults = z.discriminatedUnion('command', [
+  zCommandResultsTimetree,
+  zCommandResultsClock,
+  zCommandResultsAncestral,
+  zCommandResultsOptimize,
+  zCommandResultsPrune,
+  zCommandResultsBuild
+]);
+
+/**
+ * Results of a finished run, read from its output files.
+ */
+export const zRunResults = z.object({
+  tree: zResultTree.optional(),
+  tree_alignment: zOutputAlignment.optional(),
+  models: zRunModels,
+  results: zCommandResults,
+  citation: zCitation,
+  problems: z.array(zOutputProblem)
+});
+
+/**
+ * Results of a finished run and its tree as the app shows it, from one read of its output files.
+ */
+export const zRunView = z.object({
+  results: zRunResults,
+  auspice: zAuspiceDocument.optional()
+});
+
+/**
+ * Comparison of two runs: their settings, their results, and the results of each finished run.
+ */
+export const zRunComparison = z.object({
+  settings: zSettingsComparison.optional(),
+  estimates: zEstimateComparison.optional(),
+  ancestors: zAncestorComparison.optional(),
+  first: zRunView.optional(),
+  second: zRunView.optional()
+});
 
 /**
  * Settings of one command.
  */
 export const zCommandSettings = z.object({
-  command: zAppCommand,
+  command: zWebCommand,
   title: z.string(),
   description: z.string(),
   inputs: z.array(zInputSlot),
@@ -3888,31 +3277,6 @@ export const zCommandSettings = z.object({
   settings: z.array(z.lazy((): any => zSettingSpec)),
   alignment_item_keys: z.array(zAlignmentItemKey),
   input_check_settings: z.array(z.string())
-});
-
-/**
- * One setting of a command.
- */
-export const zSettingSpec = z.object({
-  key: z.string(),
-  label: z.string(),
-  flag: z.string(),
-  group: z.string(),
-  role: zSettingRole,
-  kind: zSettingKind,
-  nullable: z.boolean(),
-  options: z.array(zSettingOption),
-  item_kind: zListItemKind,
-  fields: z.array(z.lazy((): any => zRecordFieldSpec)),
-  variants: z.array(z.lazy((): any => zVariantSpec)),
-  default_value: zJsonValue.optional(),
-  documented_default: zJsonValue.optional(),
-  minimum: z.number().optional(),
-  examples: z.array(zJsonValue),
-  value_names: z.array(z.string()),
-  conflicts: z.array(z.string()),
-  help: z.string(),
-  more: z.string()
 });
 
 /**
@@ -3935,15 +3299,6 @@ export const zRecordFieldSpec = z.object({
 });
 
 /**
- * One form of a `variants` field, or one method entry of a `tree-builder-params` setting.
- */
-export const zVariantSpec = z.object({
-  value: z.string(),
-  help: z.string(),
-  fields: z.array(zRecordFieldSpec)
-});
-
-/**
  * Settings of every command the app runs, as the settings form shows them.
  */
 export const zSettingCatalog = z.object({
@@ -3951,282 +3306,35 @@ export const zSettingCatalog = z.object({
 });
 
 /**
- * Liveness of the server.
+ * One setting of a command.
  */
-export const zHealthResponse = zHealthStatus;
-
-/**
- * Version of TreeTime and the tree-building methods that this build provides.
- */
-export const zVersionResponse = zVersionInfo;
-
-/**
- * Request to check a configuration.
- */
-export const zConfigCheckBody = zCheckConfigRequest;
-
-/**
- * Outcome of checking a configuration without running it.
- */
-export const zConfigCheckResponse = zCheckConfigResponse;
-
-/**
- * Request to resolve a configuration as a run resolves it, without running it.
- */
-export const zRunConfigBody = zRunConfigRequest;
-
-/**
- * Outcome of resolving a configuration as a run resolves it.
- */
-export const zRunConfigResponse2 = zRunConfigResponse;
-
-/**
- * A command configuration whose input files to inspect before a run.
- */
-export const zInputsCheckBody = zCheckInputsRequest;
-
-/**
- * Facts about the input files of a run, read with the readers the commands use.
- */
-export const zInputsCheckResponse = zInputFacts;
-
-/**
- * Runs, newest first, and the number of runs computing now.
- */
-export const zRunsListResponse = zRunList;
-
-/**
- * Request to create a run.
- */
-export const zRunsCreateBody = zCreateRunRequest;
-
-/**
- * Durable record of one command run, stored as `run.json` in the run's folder.
- */
-export const zRunsCreateResponse = zRunRecord;
-
-export const zRunsGetPath = z.object({
-  id: zJobId
+export const zSettingSpec = z.object({
+  key: z.string(),
+  label: z.string(),
+  flag: z.string(),
+  group: z.string(),
+  role: zSettingRole,
+  kind: zSettingKind,
+  nullable: z.boolean(),
+  options: z.array(zSettingOption),
+  item_kind: zListItemKind,
+  fields: z.array(zRecordFieldSpec),
+  variants: z.array(z.lazy((): any => zVariantSpec)),
+  default_value: zJsonValue.optional(),
+  documented_default: zJsonValue.optional(),
+  minimum: z.number().optional(),
+  examples: z.array(zJsonValue),
+  value_names: z.array(z.string()),
+  conflicts: z.array(z.string()),
+  help: z.string(),
+  more: z.string()
 });
 
 /**
- * Durable record of one command run, stored as `run.json` in the run's folder.
+ * One form of a `variants` field, or one method entry of a `tree-builder-params` setting.
  */
-export const zRunsGetResponse = zRunRecord;
-
-/**
- * Changes to the presentation of a run.
- */
-export const zRunsUpdateBody = zUpdateRunRequest;
-
-export const zRunsUpdatePath = z.object({
-  id: zJobId
-});
-
-/**
- * Entry of a run list.
- */
-export const zRunsUpdateResponse = zRunSummary;
-
-/**
- * Request to start a created run.
- */
-export const zRunsStartBody = zStartRunRequest;
-
-export const zRunsStartPath = z.object({
-  id: zJobId
-});
-
-/**
- * Durable record of one command run, stored as `run.json` in the run's folder.
- */
-export const zRunsStartResponse = zRunRecord;
-
-export const zRunsCancelPath = z.object({
-  id: zJobId
-});
-
-/**
- * Answer to a cancellation request.
- */
-export const zRunsCancelResponse = zCancelRunResponse;
-
-export const zRunsReleaseInputPath = z.object({
-  id: zJobId
-});
-
-export const zRunsReleaseInputQuery = z.object({
-  path: z.string()
-});
-
-export const zRunsFilesPath = z.object({
-  id: zJobId
-});
-
-export const zRunsFilesResponse = z.array(zRunFile);
-
-export const zRunsResultsPath = z.object({
-  id: zJobId
-});
-
-/**
- * Results of a finished run, read from its output files.
- */
-export const zRunsResultsResponse = zRunResults;
-
-export const zRunsAuspicePath = z.object({
-  id: zJobId
-});
-
-/**
- * Auspice JSON of a run, with the color scales the app displays.
- */
-export const zRunsAuspiceResponse = zAuspiceDocument;
-
-export const zRunsComparePath = z.object({
-  id: zJobId,
-  other: zJobId
-});
-
-/**
- * Comparison of two runs: their settings and their results.
- */
-export const zRunsCompareResponse = zRunComparison;
-
-/**
- * Request to find a clade of one run in the other time-tree runs.
- */
-export const zCladeInRunsBody = zCladeRequest;
-
-/**
- * A clade of one run found in the other finished time-tree runs.
- */
-export const zCladeInRunsResponse = zCladeInRuns;
-
-export const zRunsEventsPath = z.object({
-  id: zJobId
-});
-
-export const zRunsEventsQuery = z.object({
-  from: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }).optional()
-});
-
-/**
- * Stream of server-sent events; the data of each event is one JSON item
- */
-export const zRunsEventsResponse = zRunEvent;
-
-export const zEventsQuery = z.object({
-  from: z.int().gte(0).max(9007199254740991, { error: 'Invalid value: Expected uint64 to be <= 9007199254740991, the largest exact JSON integer' }).optional()
-});
-
-/**
- * Stream of server-sent events; the data of each event is one JSON item
- */
-export const zEventsResponse = zAppEvent;
-
-export const zRunsFilePath = z.object({
-  id: zJobId
-});
-
-export const zRunsFileQuery = z.object({
-  path: z.string()
-});
-
-/**
- * Contents of the file
- */
-export const zRunsFileResponse = z.instanceof(Blob);
-
-export const zRunsArchivePath = z.object({
-  id: zJobId
-});
-
-/**
- * Zip archive
- */
-export const zRunsArchiveResponse = z.instanceof(Blob);
-
-export const zRunsUploadInputBody = z.instanceof(Blob);
-
-export const zRunsUploadInputPath = z.object({
-  id: zJobId,
-  name: z.string()
-});
-
-export const zRunsUploadInputQuery = z.object({
-  replaces: z.array(z.string()).optional().default([])
-});
-
-/**
- * A file uploaded into a run's `inputs/` folder.
- */
-export const zRunsUploadInputResponse = zUploadedInput;
-
-/**
- * Settings of a local TreeTime installation, kept in `settings.yaml` or `settings.json` in the app folder. Every
- * setting is optional.
- */
-export const zAppSettingsResponse = zAppSettings;
-
-/**
- * Preferences of the user interface. Unset preferences take the defaults of the user interface.
- */
-export const zAppSettingsUiBody = zUiSettings;
-
-/**
- * Preferences of the user interface. Unset preferences take the defaults of the user interface.
- */
-export const zAppSettingsUiResponse = zUiSettings;
-
-/**
- * Settings of the analyses that the app runs. A setting here applies to every run whose configuration does not set
- * it.
- */
-export const zAppSettingsAnalysisBody = zAnalysisSettings;
-
-/**
- * Settings of the analyses that the app runs. A setting here applies to every run whose configuration does not set
- * it.
- */
-export const zAppSettingsAnalysisResponse = zAnalysisSettings;
-
-/**
- * The examples folder of a local app, with the index of the example data it holds.
- */
-export const zExamplesResponse = zExamplesFolder;
-
-/**
- * The download of the example datasets, with the app event that reported it last.
- */
-export const zExamplesDownloadResponse = zExamplesDownloadStatus;
-
-/**
- * The request was accepted and runs in the background
- */
-export const zExamplesDownloadStartResponse = zExamplesDownloadStatus;
-
-/**
- * The runs folder of the running back end, and the folder used when the settings name none.
- */
-export const zWorkspaceResponse = zWorkspace;
-
-/**
- * A new runs folder. It takes effect when the back end starts again.
- */
-export const zWorkspaceUpdateBody = zWorkspaceUpdate;
-
-/**
- * Settings of a local TreeTime installation, kept in `settings.yaml` or `settings.json` in the app folder. Every
- * setting is optional.
- */
-export const zWorkspaceUpdateResponse = zAppSettings;
-
-/**
- * Where to save an output file of a run, or the archive of all its outputs.
- */
-export const zRunsSaveBody = zSaveRunRequest;
-
-export const zRunsSavePath = z.object({
-  id: zJobId
+export const zVariantSpec = z.object({
+  value: z.string(),
+  help: z.string(),
+  fields: z.array(zRecordFieldSpec)
 });
