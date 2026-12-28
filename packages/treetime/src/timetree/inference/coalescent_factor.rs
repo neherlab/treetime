@@ -26,9 +26,10 @@ pub(crate) fn apply_coalescent_prior(
   )
 }
 
-pub(crate) fn apply_leaf_coalescent_factor(
+pub(crate) fn apply_node_coalescent_factor(
   coalescent_model: Option<&CoalescentPrior>,
   key: GraphNodeKey,
+  n_children: usize,
   distribution: Distribution,
 ) -> Result<Distribution, Report> {
   let Some(model) = coalescent_model else {
@@ -49,7 +50,7 @@ pub(crate) fn apply_leaf_coalescent_factor(
   };
   distribution_multiply_by_fn(
     &distribution,
-    |time| Ok(model.node_contribution(key, 0, time)),
-    |side, edge| model.node_contribution_outward_slope(key, 0, side, edge),
+    |time| Ok(model.node_contribution(key, n_children, time)),
+    |side, edge| model.node_contribution_outward_slope(key, n_children, side, edge),
   )
 }

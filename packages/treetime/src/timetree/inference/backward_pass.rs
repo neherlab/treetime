@@ -1,12 +1,13 @@
 use crate::clock::date_constraints::DateConstraints;
 use crate::coalescent::mean_field::CoalescentPrior;
 use crate::timetree::inference::bad_branches::applied_date_constraint;
-use crate::timetree::inference::coalescent_factor::{apply_coalescent_prior, apply_leaf_coalescent_factor};
+use crate::timetree::inference::coalescent_factor::{apply_coalescent_prior, apply_node_coalescent_factor};
 use crate::timetree::inference::grid_request::{
   GridOperand, GridOperation, GridOrigin, GridRequest, OperandRole, WrapGridRequest,
 };
 use crate::timetree::inference::result::{BranchLikelihood, NodeBackward, TimeDistribution};
 use crate::timetree::inference::runner::{EPS, GRID_POINTS};
+use derive_more::{Display, Error};
 use eyre::{Report, WrapErr};
 use itertools::{Itertools, izip};
 use std::sync::Arc;
@@ -121,12 +122,13 @@ impl BackwardPass<'_> {
         Some((distribution, operand))
       })
       .collect_vec();
-    let (distribution, origin) = combine_child_messages(key, &messages, max_points)?;
+    let child_product = combine_child_messages(key, &messages, max_points)?;
+    let node_factor_model = coalescent_model.filter(|_| child_product.is_none());
+    let (distribution, origin) = child_product.unwrap_or((Distribution::Empty, GridOrigin::default()));
     let distribution = apply_coalescent_prior(coalescent_model, key, children.len(), distribution)?;
     let (distribution, subtree_origin) =
       apply_date_constraint(key, date_constraint.as_ref(), distribution, origin, max_points)?;
-    let distribution =
-      apply_leaf_coalescent_factor(coalescent_model.filter(|_| children.is_empty()), key, distribution)?;
+    let distribution = apply_node_coalescent_factor(node_factor_model, key, children.len(), distribution)?;
 
     let subtree = if matches!(distribution, Distribution::Empty) {
       None
@@ -210,19 +212,29 @@ fn combine_child_messages(
   key: GraphNodeKey,
   messages: &[(Arc<Distribution>, GridOperand)],
   max_points: MaxGridPoints,
-) -> Result<(Distribution, GridOrigin), Report> {
+) -> Result<Option<(Distribution, GridOrigin)>, Report> {
   let factors = messages
     .iter()
     .filter(|(message, _)| !matches!(message.as_ref(), Distribution::Empty))
     .collect_vec();
   if factors.is_empty() {
-    return Ok((Distribution::Empty, GridOrigin::default()));
+    return Ok(None);
   }
   let operands = factors.iter().map(|(_, operand)| *operand);
   let distributions = factors.iter().map(|(message, _)| message.as_ref()).collect_vec();
   let product = distribution_product(&distributions, max_points)
     .wrap_grid_request(|| GridRequest::new(GridOperation::ChildMessages(key), operands.clone()))?;
-  Ok((product, GridOperation::ChildMessages(key).origin(operands)))
+  if matches!(product, Distribution::Empty) {
+    return Err(Report::new(ChildMessagesDisagree { node: key }));
+  }
+  Ok(Some((product, GridOperation::ChildMessages(key).origin(operands))))
+}
+
+#[derive(Clone, Copy, Debug, Display, Error)]
+#[display("the time messages of the children of node {node} have no time in common")]
+pub(crate) struct ChildMessagesDisagree {
+  #[error(not(source))]
+  pub node: GraphNodeKey,
 }
 
 fn apply_date_constraint(

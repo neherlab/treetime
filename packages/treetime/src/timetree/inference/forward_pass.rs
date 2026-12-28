@@ -3,7 +3,7 @@ use crate::coalescent::mean_field::CoalescentPrior;
 use crate::progress::LogSink;
 use crate::progress_warn;
 use crate::timetree::inference::bad_branches::applied_date_constraint;
-use crate::timetree::inference::coalescent_factor::apply_leaf_coalescent_factor;
+use crate::timetree::inference::coalescent_factor::apply_node_coalescent_factor;
 use crate::timetree::inference::grid_request::{
   GridOperand, GridOperation, GridOrigin, GridRequest, OperandRole, WrapGridRequest,
 };
@@ -410,7 +410,7 @@ fn refine_distribution_from_parent(step: ForwardStep<'_>) -> Result<ForwardRefin
       convolve_forward_across_edge(parent_time_dist, branch_dist, EPS, GRID_POINTS, max_points, fft_plans)
         .and_then(|forward| {
           forward.resolve_posterior(TRIM_EPS, |message| {
-            apply_leaf_coalescent_factor(leaf_prior, key, message.clone())?
+            apply_node_coalescent_factor(leaf_prior, key, 0, message.clone())?
               .normalize()
               .wrap_err_with(|| format!("When normalizing the time distribution of node {key}"))
           })

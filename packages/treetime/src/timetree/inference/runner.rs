@@ -8,7 +8,7 @@ use crate::partition::set::PartitionSet;
 use crate::progress::LogSink;
 use crate::timetree::branch_model::BranchModel;
 use crate::timetree::inference::backward_pass::{
-  BackwardInputs, ParentMessages, propagate_distributions_backward_on_graph,
+  BackwardInputs, ChildMessagesDisagree, ParentMessages, propagate_distributions_backward_on_graph,
 };
 use crate::timetree::inference::bad_branches::derive_bad_branches;
 use crate::timetree::inference::branch_length_likelihood::compute_branch_length_distribution;
@@ -64,7 +64,7 @@ pub(crate) fn run_timetree_with(
   log: &dyn LogSink,
 ) -> Result<TimeInference, Report> {
   infer_times(inputs, coalescent, parent_messages, log).map_err(|report| {
-    explain_grid_point_limit(
+    explain_inference_error(
       report,
       inputs.names,
       GridStage::TimeInference {
@@ -178,6 +178,19 @@ pub(crate) struct TimeInferenceInputs<'a> {
   pub max_grid_points: MaxGridPoints,
   pub fft_plans: &'a FftPlans,
   pub posterior_summaries: PosteriorSummaries,
+}
+
+pub(crate) fn explain_inference_error(report: Report, names: &NodeNames, stage: GridStage) -> Report {
+  let disagreement = report
+    .chain()
+    .find_map(|cause| cause.downcast_ref::<ChildMessagesDisagree>())
+    .copied();
+  match disagreement {
+    Some(ChildMessagesDisagree { node }) => {
+      report.wrap_err(format!("The dates below node '{}' contradict each other", &names[node]))
+    },
+    None => explain_grid_point_limit(report, names, stage),
+  }
 }
 
 pub(crate) fn explain_grid_point_limit(report: Report, names: &NodeNames, stage: GridStage) -> Report {

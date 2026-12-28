@@ -6,6 +6,7 @@ mod tests {
   use crate::test_utils::{find_node_key_by_name, parent_edge_key, point_coalescent_prior, unknown_branches};
   use crate::timetree::inference::backward_pass::propagate_distributions_backward;
   use crate::timetree::inference::result::{BranchLikelihood, NodeBackward, log_marginal_likelihood};
+  use crate::timetree::inference::runner::{GridStage, explain_inference_error};
   use eyre::Report;
   use ndarray::Array1;
   use ordered_float::OrderedFloat;
@@ -280,6 +281,100 @@ mod tests {
     let expected = Distribution::range((2012.0, 2013.0), 0.0);
     assert_eq!(&expected, actual.as_ref());
 
+    Ok(())
+  }
+
+  #[test]
+  fn test_backward_pass_exactly_dated_internal_node_without_child_messages_carries_its_merger_term()
+  -> Result<(), Report> {
+    let nwk_parsed = nwk_read(b"((A:3.0,B:2.0)I:1.0)root;".as_slice())?;
+    let names = nwk_parsed.names.clone();
+    let graph = nwk_parsed.graph;
+    let internal_key = find_node_key_by_name(&graph, &names, "I").expect("internal I not found");
+    let mut inputs = BackwardInputs::new(&graph);
+    set_date_constraint(&mut inputs.constraints, internal_key, Distribution::point(2012.0, 0.0));
+    let model = point_coalescent_prior(
+      &graph,
+      &names,
+      &[("A", 2015.0), ("B", 2014.0), ("I", 2012.0), ("root", 2010.0)],
+      0.5,
+    )?;
+
+    let backward = run_backward_pass(&graph, &inputs, Some(&model))?;
+
+    let actual =
+      node_time_distribution(&backward, internal_key).expect("internal node should have a time distribution");
+    let expected = Distribution::point(2012.0, model.node_contribution(internal_key, 2, 2012.0));
+    assert_eq!(&expected, actual.as_ref());
+    Ok(())
+  }
+
+  #[test]
+  fn test_backward_pass_range_dated_internal_node_without_child_messages_carries_its_merger_term() -> Result<(), Report>
+  {
+    let nwk_parsed = nwk_read(b"((A:3.0,B:2.0)I:1.0)root;".as_slice())?;
+    let names = nwk_parsed.names.clone();
+    let graph = nwk_parsed.graph;
+    let internal_key = find_node_key_by_name(&graph, &names, "I").expect("internal I not found");
+    let mut inputs = BackwardInputs::new(&graph);
+    set_date_constraint(
+      &mut inputs.constraints,
+      internal_key,
+      Distribution::range((2011.0, 2013.0), 0.0),
+    );
+    let model = point_coalescent_prior(
+      &graph,
+      &names,
+      &[("A", 2015.0), ("B", 2014.0), ("I", 2012.0), ("root", 2010.0)],
+      0.5,
+    )?;
+
+    let backward = run_backward_pass(&graph, &inputs, Some(&model))?;
+
+    let actual =
+      node_time_distribution(&backward, internal_key).expect("internal node should have a time distribution");
+    let merger_term = |time: f64| model.node_contribution(internal_key, 2, time);
+    pretty_assert_abs_diff_eq!(
+      merger_term(2013.0) - merger_term(2011.0),
+      actual.eval(2013.0)? - actual.eval(2011.0)?,
+      epsilon = 1e-9
+    );
+    Ok(())
+  }
+
+  #[test]
+  fn test_backward_pass_children_with_disjoint_messages_stop_with_an_error_that_names_their_parent()
+  -> Result<(), Report> {
+    let nwk_parsed = nwk_read(b"((A:3.0,B:2.0)I:1.0)root;".as_slice())?;
+    let names = nwk_parsed.names.clone();
+    let graph = nwk_parsed.graph;
+    let leaf_a_key = find_node_key_by_name(&graph, &names, "A").expect("leaf A not found");
+    let leaf_b_key = find_node_key_by_name(&graph, &names, "B").expect("leaf B not found");
+    let internal_key = find_node_key_by_name(&graph, &names, "I").expect("internal I not found");
+    let mut inputs = BackwardInputs::new(&graph);
+    set_leaf_time(&mut inputs, leaf_a_key, 2015.0);
+    set_leaf_time(&mut inputs, leaf_b_key, 2013.0);
+    set_edge_branch_dist(&graph, &mut inputs, leaf_a_key, 3.0);
+    set_edge_branch_dist(&graph, &mut inputs, leaf_b_key, 2.0);
+
+    let result = run_backward_pass(&graph, &inputs, None).map_err(|report| {
+      explain_inference_error(
+        report,
+        &names,
+        GridStage::TimeInference {
+          clock_rate: 1e-3,
+          clock_rate_fixed: false,
+        },
+      )
+    });
+
+    assert_error!(
+      result,
+      format!(
+        "The dates below node 'I' contradict each other: the time messages of the children of node {internal_key} \
+         have no time in common"
+      )
+    );
     Ok(())
   }
 
