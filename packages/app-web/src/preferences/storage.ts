@@ -57,7 +57,7 @@ export class PreferencesStorage {
     try {
       store.storage = storage();
     } catch (error: unknown) {
-      this.#unavailable(store, error);
+      this.#unavailable(store, errorMessage(error));
     }
 
     return store;
@@ -85,14 +85,14 @@ export class PreferencesStorage {
     try {
       return store.storage?.getItem(store.key) ?? undefined;
     } catch (error: unknown) {
-      this.#unavailable(store, error);
+      this.#unavailable(store, errorMessage(error));
 
       return undefined;
     }
   }
 
-  #unavailable(store: Store<unknown>, error: unknown): void {
-    const message = `this browser does not let the page keep the ${store.label}, so this tab keeps it only until it closes: ${errorMessage(error)}`;
+  #unavailable(store: Store<unknown>, reason: string): void {
+    const message = `this browser does not let the page keep the ${store.label}, so this tab keeps it only until it closes: ${reason}`;
 
     store.storage = undefined;
     this.#problems.push(message);

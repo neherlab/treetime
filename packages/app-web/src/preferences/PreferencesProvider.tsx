@@ -1,6 +1,6 @@
 import { errorMessage } from "@neherlab/app-contracts";
 import { toast } from "@neherlab/design/ui/toast";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 
 import { fetchExampleFile } from "../analysis/exampleData";
 import { exampleDataBase } from "../analysis/useExampleData";
@@ -27,18 +27,14 @@ export function restorePreferences(storage: PreferencesStorage): void {
 }
 
 export function PreferencesProvider({ storage, children }: { storage: PreferencesStorage; children: React.ReactNode }) {
-  const reported = useRef<PreferencesStorage | undefined>(undefined);
-
   useEffect(() => {
-    if (reported.current === storage) {
-      return;
-    }
-
-    reported.current = storage;
-
-    for (const problem of storage.problems()) {
-      toast.add({ title: "The preferences cannot be kept in this browser", description: problem });
-    }
+    storage.problems().forEach((problem, index) => {
+      toast.add({
+        id: `preferences-storage-${String(index)}`,
+        title: "The preferences cannot be kept in this browser",
+        description: problem,
+      });
+    });
   }, [storage]);
 
   useEffect(() => {
@@ -56,11 +52,15 @@ async function refetchExampleFiles(sources: Parameters<typeof exampleFiles>[0]):
   const base = exampleDataBase();
 
   try {
-    const files = await Promise.all(
-      exampleFiles(sources).map(async ({ name, data }) => inputFile(name, await fetchExampleFile(base, data))),
+    const restored = await Promise.all(
+      exampleFiles(sources).map(async ({ name, data }) => ({
+        name,
+        data,
+        file: inputFile(name, await fetchExampleFile(base, data)),
+      })),
     );
 
-    useDraftStore.getState().addFiles(files);
+    useDraftStore.getState().restoreExampleFiles(restored);
   } catch (error: unknown) {
     reportToConsole(`the example files of the saved form could not be fetched: ${errorMessage(error)}`);
     toast.add({ title: "The example files of the form could not be fetched", description: errorMessage(error) });
