@@ -13,6 +13,7 @@ mod tests {
   use crate::build::params::{
     NativeNjArgs, NativeNjParams, NativeParsimonyArgs, NativeParsimonyParams, PlacementOrder,
   };
+  use crate::error::is_input_error;
   use crate::o;
   use crate::progress::NoopProgress;
   use crate::vec_of_owned;
@@ -45,14 +46,17 @@ mod tests {
     let Err(error) = build(Err(read)) else {
       panic!("the stream failed while reading the alignment");
     };
-    assert_eq!("read interrupted", error.root_cause().to_string());
+    assert_eq!(
+      (false, o!("read interrupted")),
+      (is_input_error(&error), error.root_cause().to_string())
+    );
     let Err(error) = build(Ok((o!("a"), Seq::try_from_str("AC").unwrap()))) else {
       panic!("a single record cannot form a tree");
     };
-    assert!(matches!(
-      error.downcast_ref::<TreeBuildError>(),
-      Some(TreeBuildError::TooFewSequences { count: 1 })
-    ));
+    assert_eq!(
+      (true, Some(&TreeBuildError::TooFewSequences { count: 1 })),
+      (is_input_error(&error), error.downcast_ref::<TreeBuildError>())
+    );
   }
 
   #[rstest]

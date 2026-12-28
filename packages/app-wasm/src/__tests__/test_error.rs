@@ -7,6 +7,7 @@ mod tests {
   use rstest::rstest;
   use std::any::Any;
   use std::panic::{catch_unwind, panic_any};
+  use treetime::build::error::TreeBuildError;
   use treetime_utils::io::json::{JsonPretty, json_write_str};
   use treetime_utils::{make_report, o, vec_of_owned};
 
@@ -15,6 +16,7 @@ mod tests {
   #[case::invalid_config(invalid_config(),                                  ErrorCode::Execution, ErrorCode::InvalidConfig)]
   #[case::fallback(      make_report!("disk full"),                         ErrorCode::Execution, ErrorCode::Execution)]
   #[case::under_context( invalid_config().wrap_err("When checking the run"), ErrorCode::Internal,  ErrorCode::InvalidConfig)]
+  #[case::input_error(   Report::new(TreeBuildError::TooFewSequences { count: 1 }), ErrorCode::Execution, ErrorCode::InvalidInput)]
   #[trace]
   fn test_error_code_classifies_the_marked_errors(
     #[case] report: Report,
