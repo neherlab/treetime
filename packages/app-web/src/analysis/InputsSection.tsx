@@ -12,6 +12,7 @@ import { ALIGNMENT_SETTING, ANNOTATION_SLOT } from "../settings/alignmentItems";
 import { baseName, pathList, type SlotNeed, slotFactsText, slotNeed, slotProblems } from "../settings/inputs";
 import { useDraftStore } from "../store/draft";
 import { AlignmentItemsEditor } from "./AlignmentItemsEditor";
+import { DroppedFilesNotice } from "./DroppedFilesNotice";
 import { EXAMPLES_PANEL_KINDS, EXAMPLES_PANELS, ExamplesPanel, type ExamplesPanelKind } from "./ExamplesPanel";
 import type { FormConfig } from "./formValues";
 import { PathPicker, useFileDrop } from "./PathPicker";
@@ -62,6 +63,7 @@ export function InputsSection({
           })}
         </ToggleGroup>
       </div>
+      <DroppedFilesNotice />
       {panel !== null && <ExamplesPanel kind={panel} command={command} close={closePanel} />}
       {commandSettings(command).inputs.flatMap((input) =>
         input.kind === ANNOTATION_SLOT

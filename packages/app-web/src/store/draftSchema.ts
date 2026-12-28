@@ -37,12 +37,15 @@ export function restoredDraft(draft: Draft): RestoredDraft {
   const keys = new Set(dropped.map(([key]) => key));
 
   const config = commandSettings(draft.command)
-    .settings.filter((spec) => keys.has(spec.key))
+    .settings.filter((spec) => spec.role === "input" && keys.has(spec.key))
     .reduce((current, spec) => withSetting(current, spec.key, resetValue(spec)), draft.config);
 
   const sources = Object.fromEntries(Object.entries(draft.sources).filter(([key]) => !keys.has(key)));
 
-  return { draft: { ...draft, config, sources }, dropped: dropped.map(([, source]) => source.label) };
+  return {
+    draft: { ...draft, config, sources },
+    dropped: Object.fromEntries(dropped.map(([key, source]) => [key, source.label])),
+  };
 }
 
 export function exampleFiles(sources: Readonly<Record<string, DraftSource>>): Array<{ name: string; data: string }> {
@@ -51,14 +54,11 @@ export function exampleFiles(sources: Readonly<Record<string, DraftSource>>): Ar
   );
 }
 
-export function droppedFilesMessage(labels: readonly string[]) {
-  return {
-    title: "Some input files were left out",
-    description: `${labels.join(", ")} ${labels.length === 1 ? "is" : "are"} no longer in this tab, so the form left ${labels.length === 1 ? "it" : "them"} out. Add ${labels.length === 1 ? "it" : "them"} again.`,
-  };
+export function droppedFilesText(labels: readonly string[]): string {
+  return `${labels.join(", ")} ${labels.length === 1 ? "is" : "are"} no longer in this tab, so the form left ${labels.length === 1 ? "it" : "them"} out. Add ${labels.length === 1 ? "it" : "them"} again.`;
 }
 
 export interface RestoredDraft {
   draft: Draft;
-  dropped: string[];
+  dropped: Record<string, string>;
 }

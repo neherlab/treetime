@@ -23,7 +23,7 @@ const workers = browserWorkers(jobs);
 
 const preferences = new PreferencesStorage(globalThis.localStorage, globalThis.sessionStorage);
 
-const dropped = restorePreferences(preferences);
+restorePreferences(preferences);
 
 const root = document.getElementById("root");
 
@@ -34,7 +34,7 @@ if (root) {
         <ErrorBoundary>
           <QueryProvider>
             <WorkersProvider workers={workers}>
-              <PreferencesProvider storage={preferences} dropped={dropped}>
+              <PreferencesProvider storage={preferences}>
                 <App />
               </PreferencesProvider>
             </WorkersProvider>

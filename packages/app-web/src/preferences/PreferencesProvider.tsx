@@ -1,52 +1,32 @@
 import { errorMessage } from "@neherlab/app-contracts";
 import { toast } from "@neherlab/design/ui/toast";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 
 import { fetchExampleFile } from "../analysis/exampleData";
 import { exampleDataBase } from "../analysis/useExampleData";
 import { useDraftStore } from "../store/draft";
-import { droppedFilesMessage, exampleFiles, restoredDraft } from "../store/draftSchema";
+import { exampleFiles, restoredDraft } from "../store/draftSchema";
 import { usePreferencesStore } from "../store/preferences";
 import { inputFile } from "../store/runs";
 import { reportToConsole, type PreferencesStorage } from "./storage";
 import { PreferencesSaver } from "./sync";
 
-export function restorePreferences(storage: PreferencesStorage): string[] {
+export function restorePreferences(storage: PreferencesStorage): void {
   usePreferencesStore.getState().load(storage.loadPreferences());
 
   const stored = storage.loadDraft();
 
   if (stored === undefined) {
-    return [];
+    return;
   }
 
   const { draft, dropped } = restoredDraft(stored);
 
-  useDraftStore.getState().load(draft, []);
+  useDraftStore.getState().restore(draft, dropped);
   void refetchExampleFiles(draft.sources);
-
-  return dropped;
 }
 
-export function PreferencesProvider({
-  storage,
-  dropped,
-  children,
-}: {
-  storage: PreferencesStorage;
-  dropped: readonly string[];
-  children: React.ReactNode;
-}) {
-  const reported = useRef(false);
-
-  useEffect(() => {
-    // oxlint-disable-next-line react-you-might-not-need-an-effect/no-event-handler -- the toaster subscribes when it mounts, so the restore message waits for the first render
-    if (!reported.current && dropped.length > 0) {
-      reported.current = true;
-      toast.add(droppedFilesMessage(dropped));
-    }
-  }, [dropped]);
-
+export function PreferencesProvider({ storage, children }: { storage: PreferencesStorage; children: React.ReactNode }) {
   useEffect(() => {
     const saver = new PreferencesSaver(storage, globalThis.window, reportSaveFailure);
 
