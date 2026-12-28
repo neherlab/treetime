@@ -1,6 +1,6 @@
 use deser::adapters::As;
 use deser::de::{DeserializeOwned, Layer, LayerEvent, Next};
-use deser::{Atom, Error, Event};
+use deser::{Atom, Error, ErrorAttachment, ErrorKind, Event};
 use deser_path::PathLayer;
 use deser_serde::Serde;
 use deser_value::Kind;
@@ -15,6 +15,8 @@ use treetime_utils::io::json::{JsonPretty, json_write_str};
 use treetime_utils::{make_error, make_report};
 
 const DOCUMENT_START: &str = "---\n";
+
+const MAX_NESTING_DEPTH: usize = 256;
 
 const YAML: DeserializerConfig = DeserializerConfig::new().track_locations(true);
 
@@ -33,9 +35,10 @@ pub fn yaml_read_str<T: DeserializeOwned>(text: &str) -> Result<T, Report> {
   Deserializer::from_str_with_config(text, &YAML)
     .deserialize_with(|driver| {
       driver.push_layer(PathLayer::new());
+      driver.push_layer(NestingLimit::default());
       driver.push_layer(PlainBooleanWords { text: Arc::from(text) });
     })
-    .map_err(Report::new)
+    .map_err(yaml_error)
 }
 
 pub fn boolean_word_hint() -> String {
@@ -73,6 +76,32 @@ fn ensure_finite_numbers(value: &deser_value::Value) -> Result<(), Report> {
   }
 }
 
+#[derive(Default)]
+struct NestingLimit {
+  depth: usize,
+}
+
+impl Layer for NestingLimit {
+  fn event<'de>(&mut self, event: LayerEvent<'_, 'de>, next: &mut Next<'_, 'de>) -> Result<(), Error> {
+    match event.event() {
+      Event::MapStart(_) | Event::SeqStart(_) => {
+        self.depth += 1;
+        if self.depth > MAX_NESTING_DEPTH {
+          return Err(Error::new(ErrorKind::OutOfRange, "the data nests too deep").with_attachment(TooDeep));
+        }
+      },
+      Event::MapEnd | Event::SeqEnd => self.depth = self.depth.saturating_sub(1),
+      Event::Atom(_) => {},
+    }
+    next.emit(event)
+  }
+}
+
+#[derive(Debug)]
+struct TooDeep;
+
+impl ErrorAttachment for TooDeep {}
+
 struct PlainBooleanWords {
   text: Arc<str>,
 }
@@ -93,6 +122,17 @@ impl Layer for PlainBooleanWords {
       _ => next.emit(event),
     }
   }
+}
+
+fn yaml_error(error: Error) -> Report {
+  if error.attachment::<TooDeep>().is_none() {
+    return Report::new(error);
+  }
+  let location = error
+    .line()
+    .zip(error.column())
+    .map_or_else(String::new, |(line, column)| format!(" at line {line} column {column}"));
+  make_report!("the data nests deeper than {MAX_NESTING_DEPTH} levels of lists and mappings{location}")
 }
 
 fn boolean_word(text: &str) -> Option<bool> {

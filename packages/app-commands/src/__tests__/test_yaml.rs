@@ -7,6 +7,7 @@ mod tests {
   use proptest::prelude::*;
   use rstest::rstest;
   use serde_json::{Value, json};
+  use treetime_utils::error::report_to_string;
 
   #[test]
   fn test_yaml_document_writes_nested_mappings_and_sequences() {
@@ -40,6 +41,22 @@ mod tests {
     let text = yaml_document(&value).unwrap();
     let actual = yaml_value_read_str(&text).unwrap();
     assert_eq!(value, actual);
+  }
+
+  #[rustfmt::skip]
+  #[rstest]
+  #[case::at_the_limit(   256, None)]
+  #[case::above_the_limit(257, Some("the data nests deeper than 256 levels of lists and mappings at line 1 column 257"))]
+  #[trace]
+  fn test_yaml_value_read_str_stops_data_nested_deeper_than_the_limit(
+    #[case] depth: usize,
+    #[case] expected: Option<&str>,
+  ) {
+    let text = format!("{}{}", "[".repeat(depth), "]".repeat(depth));
+    assert_eq!(
+      expected.map(ToOwned::to_owned),
+      yaml_value_read_str(&text).err().map(|report| report_to_string(&report))
+    );
   }
 
   proptest! {

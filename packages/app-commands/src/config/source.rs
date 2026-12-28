@@ -10,6 +10,7 @@ use schemars::JsonSchema;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fmt::Display;
+use std::sync::OnceLock;
 use treetime_schema::skip_serializing_optionals;
 use treetime_utils::make_report;
 
@@ -150,36 +151,28 @@ impl RawDiagnostic {
 pub struct ConfigSource {
   name: String,
   text: String,
-  spans: BTreeMap<String, NodeSpan>,
+  spans: OnceLock<BTreeMap<String, NodeSpan>>,
 }
 
 impl ConfigSource {
-  #[cfg_attr(
-    dylint_lib = "custom",
-    expect(
-      error_dropped_by_pattern,
-      reason = "source spans are optional; parse_config_document reports the YAML error for the same text"
-    )
-  )]
   pub fn new(name: impl Into<String>, text: impl Into<String>) -> Self {
-    let name = name.into();
-    let text = text.into();
-    let mut spans = BTreeMap::new();
-    if let Ok(docs) = MarkedYaml::load_from_str(&text) {
-      if let Some(doc) = docs.first() {
-        let table = char_byte_table(&text);
-        index_node(&mut spans, &table, doc, "");
-      }
+    Self {
+      name: name.into(),
+      text: text.into(),
+      spans: OnceLock::new(),
     }
-    Self { name, text, spans }
   }
 
   fn span_for(&self, pointer: &str) -> Option<SourceSpan> {
-    self.spans.get(pointer).map(|node| node.value)
+    self.spans().get(pointer).map(|node| node.value)
   }
 
   fn key_span_for(&self, pointer: &str) -> Option<SourceSpan> {
-    self.spans.get(pointer).map(|node| node.key.unwrap_or(node.value))
+    self.spans().get(pointer).map(|node| node.key.unwrap_or(node.value))
+  }
+
+  fn spans(&self) -> &BTreeMap<String, NodeSpan> {
+    self.spans.get_or_init(|| source_spans(&self.text))
   }
 
   fn named_source(&self) -> NamedSource<String> {
@@ -280,6 +273,23 @@ pub struct ConfigSpan {
   pub offset: usize,
   /// Length in bytes.
   pub length: usize,
+}
+
+#[cfg_attr(
+  dylint_lib = "custom",
+  expect(
+    error_dropped_by_pattern,
+    reason = "source spans are optional; parse_config_document reports the YAML error for the same text"
+  )
+)]
+fn source_spans(text: &str) -> BTreeMap<String, NodeSpan> {
+  let mut spans = BTreeMap::new();
+  if let Ok(docs) = MarkedYaml::load_from_str(text)
+    && let Some(doc) = docs.first()
+  {
+    index_node(&mut spans, &char_byte_table(text), doc, "");
+  }
+  spans
 }
 
 fn index_node(spans: &mut BTreeMap<String, NodeSpan>, table: &[usize], node: &MarkedYaml, pointer: &str) {
