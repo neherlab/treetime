@@ -79,13 +79,6 @@ describe("run event folding", () => {
       logLhTime: Number.POSITIVE_INFINITY,
     });
   });
-
-  test("replaying events from an earlier offset does not duplicate them", () => {
-    const once = foldRunEvents(STARTED, EVENTS);
-    const twice = foldRunEvents(once, EVENTS);
-
-    expect(twice).toStrictEqual(once);
-  });
 });
 
 describe("log filters", () => {

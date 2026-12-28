@@ -14,7 +14,6 @@ export interface RunProgress {
   iterations: readonly IterationPoint[];
   entries: readonly LogEntry[];
   ended: RunStatus | undefined;
-  nextSeq: number;
 }
 
 interface StageSpan {
@@ -62,7 +61,6 @@ export const EMPTY_PROGRESS: RunProgress = {
   iterations: [],
   entries: [],
   ended: undefined,
-  nextSeq: 0,
 };
 
 const WARNING_LEVELS = new Set<LogLevel>(["warn", "error"]);
@@ -164,14 +162,10 @@ export function formatSeconds(seconds: number): string {
 }
 
 function foldRunEvent(progress: RunProgress, event: RunEvent): RunProgress {
-  if (event.seq < progress.nextSeq) {
-    return progress;
-  }
-
   const time = DateTime.fromISO(event.time);
   const startedAt = progress.startedAt ?? time;
   const seconds = Math.max(0, time.diff(startedAt, "seconds").seconds);
-  const next = { ...progress, startedAt, nextSeq: event.seq + 1 };
+  const next = { ...progress, startedAt };
 
   if (event.type === "progress") {
     return foldStage(next, event.seq, seconds, event.data.stage, event.data.fraction, event.data.message);
