@@ -13,6 +13,7 @@ import FileCog from "~icons/lucide/file-cog";
 import { listedRuns, type Run, useRunStore } from "../store/runs";
 import { inputAssignments, type InputAssignment } from "./draftFiles";
 import { appConfigs, indexedDatasetInputs, type AppConfig } from "./exampleData";
+import { unloadedNotice } from "./useConfigLoader";
 import { useDatasetLoader, useExampleConfigLoader, useExampleIndex } from "./useExampleData";
 import { useInputActions } from "./useInputActions";
 
@@ -131,7 +132,7 @@ function ConfigRow({ config }: { config: AppConfig }) {
       const result = await loadExample(config);
 
       if (!result.loaded) {
-        toasts.add({ title: `${config.path} cannot be loaded`, description: result.messages.join("; ") });
+        toasts.add(unloadedNotice(config.path, result));
       }
     } catch (error: unknown) {
       toasts.add({ title: `${config.path} cannot be loaded`, description: errorMessage(error) });

@@ -11,17 +11,32 @@ import type { InputFile } from "../store/runs";
 import { useWorkers } from "../workers/context";
 import { inputSources } from "./draftFiles";
 
-export type ConfigLoadResult = { loaded: true; command: WebCommand } | { loaded: false; messages: string[] };
+export type ConfigLoadResult = { loaded: true; command: WebCommand } | UnloadedConfig;
+
+export interface UnloadedConfig {
+  loaded: false;
+  stoppedBy: string | undefined;
+  messages: string[];
+}
 
 export const SUPERSEDED: ConfigLoadResult = {
   loaded: false,
-  messages: ["A later choice of inputs replaced this config"],
+  stoppedBy: "a later choice of inputs replaced it",
+  messages: [],
 };
 
 export const EDITED: ConfigLoadResult = {
   loaded: false,
-  messages: ["The form changed while the config was checked; the later edit stays"],
+  stoppedBy: "the form changed while the config was checked",
+  messages: ["The form keeps the later edit."],
 };
+
+export function unloadedNotice(name: string, { stoppedBy, messages }: UnloadedConfig) {
+  return {
+    title: stoppedBy === undefined ? `${name} is not a valid config` : `Loading ${name} stopped: ${stoppedBy}`,
+    description: messages.join("; "),
+  };
+}
 
 export interface ConfigLoadOptions {
   keepInputs?: boolean;
@@ -50,7 +65,7 @@ export function useConfigLoader() {
       const result = await query.call("checkConfig", request);
 
       if (result.status === "invalid") {
-        return { loaded: false, messages: result.messages };
+        return { loaded: false, stoppedBy: undefined, messages: result.messages };
       }
 
       if (isCurrent?.() === false) {

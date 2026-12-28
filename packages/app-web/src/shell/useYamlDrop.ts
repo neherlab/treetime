@@ -3,7 +3,7 @@ import { useToastManager } from "@neherlab/design/ui/toast";
 import { useCallback } from "react";
 import { useDropzone, type FileRejection } from "react-dropzone";
 
-import { useConfigLoader } from "../analysis/useConfigLoader";
+import { unloadedNotice, useConfigLoader } from "../analysis/useConfigLoader";
 import { commandSwitchNote } from "../settings/commands";
 import { useDraftStore } from "../store/draft";
 
@@ -22,7 +22,7 @@ export function useYamlDrop() {
         toasts.add(
           result.loaded
             ? { title: `Loaded ${file.name}`, description: commandSwitchNote(requested, result.command) }
-            : { title: `${file.name} is not a valid config`, description: result.messages.join("; ") },
+            : unloadedNotice(file.name, result),
         );
       } catch (error: unknown) {
         toasts.add({ title: `${file.name} cannot be loaded`, description: errorMessage(error) });

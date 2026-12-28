@@ -19,6 +19,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 
 import { appConfigs, type AppConfig } from "../analysis/exampleData";
 import { settingFieldId } from "../analysis/fieldIds";
+import { unloadedNotice } from "../analysis/useConfigLoader";
 import { useDatasetLoader, useExampleConfigLoader, useExampleIndex } from "../analysis/useExampleData";
 import { MEMORY_WARNING_COMMAND } from "../buildMemory/buildMemory";
 import { useDraftStore } from "../store/draft";
@@ -153,7 +154,7 @@ function usePaletteItems(): PaletteItem[] {
         const result = await loadExampleConfig(config);
 
         if (!result.loaded) {
-          toasts.add({ title: `${config.path} cannot be loaded`, description: result.messages.join("; ") });
+          toasts.add(unloadedNotice(config.path, result));
         }
       } catch (error: unknown) {
         toasts.add({ title: `${config.path} cannot be loaded`, description: errorMessage(error) });
