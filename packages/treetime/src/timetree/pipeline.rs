@@ -8,7 +8,7 @@ use crate::clock::clock_set::ClockSet;
 use crate::clock::date_constraints::{DateConstraints, load_date_constraints};
 use crate::clock::divergence::root_to_node_divergences;
 use crate::clock::prune_tips::remove_tips;
-use crate::clock::rtt::{ClockDateSource, ClockRegressionResult, clock_fit_regression_results};
+use crate::clock::rtt::{ClockRegressionResult, clock_fit_regression_results};
 use crate::coalescent::mean_field::CoalescentPrior;
 use crate::coalescent::population_size::effective_population_size;
 use crate::error::OperationError;
@@ -147,7 +147,7 @@ pub fn run(
   report_coalescent_size(params, &coalescent, log);
   let final_times =
     refine_final_times(&round_inputs, &coalescent, state, cancel, log).map_err(OperationError::classify)?;
-  let results = gather_results(params, &context, &coalescent, final_times).map_err(OperationError::classify)?;
+  let results = gather_results(params, &coalescent, final_times).map_err(OperationError::classify)?;
   let final_inputs = FinalInputs {
     params,
     context: &context,
@@ -669,7 +669,6 @@ fn refine_final_times(
 
 fn gather_results(
   params: &TimetreeParams,
-  context: &TimetreeContext,
   coalescent: &CoalescentSetup,
   final_times: FinalTimes,
 ) -> Result<FinalResults, Report> {
@@ -703,13 +702,7 @@ fn gather_results(
   let divergences = root_to_node_divergences(&state.graph, |edge_key| {
     branch_length_or_zero(&state.branch_lengths, edge_key)
   })?;
-  let clock_regression = clock_fit_regression_results(&state.clock_model, &state.clock_points, &state.names, |key| {
-    if context.date_constraints.date_constraint(key).is_some() {
-      ClockDateSource::Input
-    } else {
-      ClockDateSource::Inferred
-    }
-  });
+  let clock_regression = clock_fit_regression_results(&state.clock_model, &state.clock_points, &state.names);
 
   Ok(FinalResults {
     state,

@@ -4422,11 +4422,6 @@
             "const": "input"
           },
           {
-            "description": "The date the time tree inferred for a sample without an input date.",
-            "type": "string",
-            "const": "inferred"
-          },
-          {
             "description": "No date; the sample did not enter the regression.",
             "type": "string",
             "const": "missing"

@@ -36,10 +36,8 @@ const TIP_SIZE: [number, number] = [36, 36];
 const RING_SIZE: [number, number] = [220, 220];
 
 const SERIES_LOOK: readonly SeriesLook[] = [
-  { key: "inferredFaded", fill: CHART.muted, opacity: FADED_OPACITY },
   { key: "tipsFaded", fill: CHART.series, opacity: FADED_OPACITY },
   { key: "excludedFaded", fill: CHART.fault, opacity: FADED_OPACITY },
-  { key: "inferred", fill: CHART.muted, opacity: 1 },
   { key: "tips", fill: CHART.series, opacity: 1 },
   { key: "excluded", fill: CHART.fault, opacity: 1 },
 ];
@@ -50,7 +48,6 @@ const zRttPoint = z.object({
   dateText: z.string(),
   div: z.number(),
   excluded: z.boolean(),
-  inferred: z.boolean(),
 });
 
 const zPointPayload = zRttPoint.extend({ offAxes: z.boolean() });
@@ -217,8 +214,6 @@ function pointSeries(
     onAxes.filter((point) => pointRole(point) === kind && visible(point) === shown);
 
   return {
-    inferred: of("inferred", true),
-    inferredFaded: of("inferred", false),
     tips: of("tip", true),
     tipsFaded: of("tip", false),
     excluded: of("excluded", true),
@@ -229,16 +224,12 @@ function pointSeries(
 }
 
 function pointRole(point: RttPoint): PointRole {
-  if (point.excluded) {
-    return "excluded";
-  }
-
-  return point.inferred ? "inferred" : "tip";
+  return point.excluded ? "excluded" : "tip";
 }
 
-type PointRole = "inferred" | "tip" | "excluded";
+type PointRole = "tip" | "excluded";
 
-type SeriesKey = "inferred" | "inferredFaded" | "tips" | "tipsFaded" | "excluded" | "excludedFaded";
+type SeriesKey = "tips" | "tipsFaded" | "excluded" | "excludedFaded";
 
 interface SeriesLook {
   key: SeriesKey;
@@ -258,7 +249,6 @@ function PointTooltip({ active, payload }: { active?: boolean; payload?: Readonl
       <div className="font-bold">{point.data.name}</div>
       <div>Date {point.data.dateText}</div>
       <div>Divergence {point.data.div.toExponential(3)}</div>
-      {point.data.inferred && <div>Date inferred by the time tree; the sample has no input date</div>}
       {point.data.excluded && <div className="text-destructive">Excluded from the clock model</div>}
       {point.data.offAxes && <div className="text-muted-foreground">Outside the axes; drawn at their edge</div>}
     </ChartTooltipFrame>

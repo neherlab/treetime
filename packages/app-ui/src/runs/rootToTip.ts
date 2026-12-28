@@ -28,7 +28,6 @@ function rttPoints(regression: RootToTip): RttPoint[] {
             dateText: yearDateText(point.date),
             div: point.div,
             excluded: point.outlier,
-            inferred: point.date_source === "inferred",
           },
         ],
   );

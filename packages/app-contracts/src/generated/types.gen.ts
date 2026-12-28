@@ -1686,7 +1686,7 @@ export type RootToTipPoint = {
 /**
  * Where the date a clock regression used for a sample came from.
  */
-export type ClockDateSource = 'input' | 'inferred' | 'missing';
+export type ClockDateSource = 'input' | 'missing';
 
 /**
  * Line of a clock model: divergence = rate * date + intercept.

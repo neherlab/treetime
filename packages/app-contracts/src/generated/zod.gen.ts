@@ -894,7 +894,6 @@ export const zRelaxedClock = z.object({
  */
 export const zClockDateSource = z.union([
   z.literal('input'),
-  z.literal('inferred'),
   z.literal('missing')
 ]);
 

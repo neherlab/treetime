@@ -42,7 +42,6 @@ pub(crate) fn clock_fit_regression_results(
   model: &ClockModel,
   points: &[ClockRegressionPoint],
   names: &NodeNames,
-  date_source: impl Fn(GraphNodeKey) -> ClockDateSource,
 ) -> Vec<ClockRegressionResult> {
   points
     .iter()
@@ -54,7 +53,7 @@ pub(crate) fn clock_fit_regression_results(
       clock_deviation: point.date.map(|date| model.clock_deviation(date, point.div)),
       is_outlier: point.is_outlier,
       is_leaf: true,
-      date_source: Some(point.date.map_or(ClockDateSource::Missing, |_| date_source(point.key))),
+      date_source: Some(point.date.map_or(ClockDateSource::Missing, |_| ClockDateSource::Input)),
     })
     .collect()
 }
@@ -81,8 +80,6 @@ pub struct ClockRegressionResult {
 pub enum ClockDateSource {
   /// The sampling date given in the input.
   Input,
-  /// The date the time tree inferred for a sample without an input date.
-  Inferred,
   /// No date; the sample did not enter the regression.
   Missing,
 }

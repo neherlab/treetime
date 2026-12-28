@@ -2,9 +2,9 @@ import type { RttPoint } from "../RootToTipPlot";
 import { placePoints, plotFrame } from "../rttFrame";
 
 const KEPT: readonly RttPoint[] = [
-  { name: "a", date: 2018.2, dateText: "2018-03-14", div: 1e-4, excluded: false, inferred: false },
-  { name: "b", date: 2020.5, dateText: "2020-07-01", div: 2e-4, excluded: false, inferred: false },
-  { name: "c", date: 2023.9, dateText: "2023-11-25", div: 3.2e-4, excluded: false, inferred: true },
+  { name: "a", date: 2018.2, dateText: "2018-03-14", div: 1e-4, excluded: false },
+  { name: "b", date: 2020.5, dateText: "2020-07-01", div: 2e-4, excluded: false },
+  { name: "c", date: 2023.9, dateText: "2023-11-25", div: 3.2e-4, excluded: false },
 ];
 
 const OUTLIER: RttPoint = {
@@ -13,7 +13,6 @@ const OUTLIER: RttPoint = {
   dateText: "2021-05-27",
   div: 5.6e-3,
   excluded: true,
-  inferred: false,
 };
 
 const POINTS = [...KEPT, OUTLIER];

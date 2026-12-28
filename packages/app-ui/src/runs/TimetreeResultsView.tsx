@@ -78,7 +78,7 @@ function TimetreeAside({
       <Panel
         figure
         title="Root-to-tip regression"
-        hint="Samples as TreeTime's final clock model saw them; red points are clock-filter outliers, grey points have an inferred date"
+        hint="Samples as TreeTime's final clock model saw them; red points are clock-filter outliers"
       >
         {points.length === 0 ? (
           <p className="text-muted-foreground px-2 py-3 text-sm">This run wrote no clock regression table.</p>
