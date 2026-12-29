@@ -7,7 +7,9 @@ mod tests {
   use crate::partition::marginal::sparse::alignment_indels::{assembled_edge_indels, sparse_alignment_groups};
   use crate::partition::marginal::sparse::partition::FoldTolerance;
   use crate::partition::marginal::sparse::path_states::PathStates;
-  use crate::partition::marginal::sparse::placement::{Lengths, PartitionMessages, Placement, Placements, Walk};
+  use crate::partition::marginal::sparse::placement::{
+    Lengths, PartitionMessages, Placement, Placements, Walk, rescoring_fitted,
+  };
   use crate::partition::marginal::sparse::regraft::{Move, MoveBatch};
   use crate::partition::marginal::sparse::rounds::{Candidate, Refined, RoundSettings, select};
   use crate::partition::marginal::sparse::sequences::fitch_sequence;
@@ -276,6 +278,49 @@ mod tests {
       ]),
       epsilon = 1e-8
     );
+    Ok(())
+  }
+
+  #[test]
+  fn test_fitted_scores_from_rows_match_a_walk_at_the_fitted_lengths() -> Result<(), Report> {
+    let settings = RoundSettings::search(usize::MAX, usize::MAX, 1e-6);
+    let mut compared = 0;
+    for seed in 0..N_PARTITIONED_SEEDS {
+      let case = Case::random(seed)?;
+      let run = Partitioned::new(&case, &cuts(seed), &mixed_gtrs()?)?;
+      let states = run.states()?;
+      let messages = run.messages(&states);
+      for edge in run.graph.get_edges() {
+        if !MoveBatch::prunable(&run.graph, edge.key())? {
+          continue;
+        }
+        let placements = run.placements(&messages, edge.key())?;
+        let fitted = |rescore: bool| {
+          let fit = || placements.fitted_with(usize::MAX, usize::MAX, settings.shortlist, &settings.fit);
+          if rescore { rescoring_fitted(fit) } else { fit() }
+        };
+        let (from_rows, walked) = (fitted(false)?, fitted(true)?);
+        let summary = |places: &[Placement]| places.iter().map(|place| (place.target, place.cost)).collect_vec();
+        assert_eq!(
+          summary(&from_rows),
+          summary(&walked),
+          "seed {seed}, edge {}",
+          edge.key()
+        );
+        for (rows, walk) in izip!(&from_rows, &walked) {
+          assert_eq!(rows.lengths, walk.lengths, "seed {seed}");
+          assert!(
+            (rows.log_lh.value() - walk.log_lh.value()).abs() < 1e-8,
+            "seed {seed}, edge {}: rows {} against the walk {}",
+            edge.key(),
+            rows.log_lh.value(),
+            walk.log_lh.value()
+          );
+          compared += 1;
+        }
+      }
+    }
+    assert!(compared > 100, "{compared}");
     Ok(())
   }
 

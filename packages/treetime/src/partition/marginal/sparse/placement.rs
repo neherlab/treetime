@@ -531,6 +531,24 @@ fn auditing() -> bool {
   ZERO_ARM_AUDIT.with(|audit| audit.borrow().is_some())
 }
 
+#[cfg(test)]
+thread_local! {
+  static RESCORE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+pub(crate) fn rescoring_fitted<T>(run: impl FnOnce() -> T) -> T {
+  RESCORE.with(|flag| flag.set(true));
+  let result = run();
+  RESCORE.with(|flag| flag.set(false));
+  result
+}
+
+#[cfg(test)]
+fn rescoring() -> bool {
+  RESCORE.with(std::cell::Cell::get)
+}
+
 /// The derivative of the summed log-likelihood of the rows as the attachment slides along the edge, arm `grow`
 /// lengthening and arm `shrink` shortening by the same amount: the derivative by the length of `grow` minus that by
 /// the length of `shrink`. Each comes from the coefficients of the arm in the rate eigenbasis, as in the per-arm fit.
@@ -571,8 +589,7 @@ fn slide_slope(parts: &[FitPart<'_>], lengths: &[Option<f64>; 3], grow: usize, s
     .sum()
 }
 
-/// The summed log-likelihood of the rows of every partition at `lengths`; test-only, for the audit.
-#[cfg(test)]
+/// The summed log-likelihood of the rows of every partition at `lengths`.
 fn fit_score(parts: &[FitPart<'_>], lengths: &[Option<f64>]) -> f64 {
   parts
     .iter()
@@ -1185,10 +1202,33 @@ impl<'a> Placements<'a> {
         return Err(make_internal_report!("The fit of an attachment lost an arm"));
       };
       let (above, below) = if near_is_above { (near, far) } else { (far, near) };
-      fitted_at.insert(target, Lengths { above, below, pendant });
+      let cost = places
+        .iter()
+        .find(|place| place.target == target)
+        .ok_or_else(|| make_internal_report!("A fitted place was never scored"))?
+        .cost;
+      fitted_at.insert(
+        target,
+        Placement {
+          target,
+          lengths: Lengths { above, below, pendant },
+          log_lh: LogLh::new(fit_score(&parts, &fit)),
+          cost,
+        },
+      );
     }
-    let candidates = reaching(&costs, fitted_at.keys().copied().collect());
-    let mut fitted = self.scored(radius, &candidates, DIVISION_FROM, &fitted_at)?;
+    #[cfg(test)]
+    if rescoring() {
+      let lengths = fitted_at
+        .iter()
+        .map(|(&target, place)| (target, place.lengths))
+        .collect();
+      let candidates = reaching(&costs, fitted_at.keys().copied().collect());
+      let mut rescored = self.scored(radius, &candidates, DIVISION_FROM, &lengths)?;
+      rescored.sort_by(|a, b| b.log_lh.value().total_cmp(&a.log_lh.value()));
+      return Ok(rescored);
+    }
+    let mut fitted = fitted_at.into_values().collect_vec();
     fitted.sort_by(|a, b| b.log_lh.value().total_cmp(&a.log_lh.value()));
     Ok(fitted)
   }
