@@ -109,7 +109,7 @@ fn spr_refinement(
   }
   check_spr_supported(graph, &partitions)?;
   state.indels = EdgeIndels::Excluded;
-  let (mut partitions, _, _) = iterate(graph, partitions, settings, TopologyOps::NONE, state, log)?;
+  let mut partitions = fit_sequence(graph, partitions, settings, state, log)?;
   let round_settings = RoundSettings::search(spr.radius, 0, spr.min_gain);
   let mut cycles = 0;
   let partitions = loop {
@@ -173,7 +173,7 @@ fn spr_refinement(
     }
     partitions = adopt(graph, refined, state);
     state.history.restart();
-    (partitions, _, _) = iterate(graph, partitions, settings, TopologyOps::NONE, state, log)?;
+    partitions = fit_sequence(graph, partitions, settings, state, log)?;
   };
   state.indels = settings
     .indel_policy
@@ -185,6 +185,22 @@ fn spr_refinement(
     ExistingBranchLengths::Keep,
     &mut state.branch_lengths,
   )?;
+  Ok(partitions)
+}
+
+fn fit_sequence(
+  graph: &mut Graph,
+  partitions: PartitionSet,
+  settings: &OptimizeLoopSettings,
+  state: &mut LoopState<'_>,
+  log: &dyn LogSink,
+) -> Result<PartitionSet, Report> {
+  let (partitions, stopped_at, _) = iterate(graph, partitions, settings, TopologyOps::NONE, state, log)?;
+  if stopped_at.is_some() {
+    return Ok(partitions);
+  }
+  state.cancel.check()?;
+  let (partitions, _) = evaluate(graph, partitions, state)?;
   Ok(partitions)
 }
 

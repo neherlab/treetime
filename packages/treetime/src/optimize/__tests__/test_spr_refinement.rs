@@ -99,6 +99,31 @@ mod tests {
     Ok(())
   }
 
+  #[test]
+  fn test_spr_refinement_starts_from_the_last_fit_of_an_exhausted_iteration_limit() -> Result<(), Report> {
+    let newick = "((a:0.1,c:0.1):0.1,((b:0.1,d:0.1):0.1,(e:0.1,f:0.1):0.1):0.1);";
+    let output = helpers::optimize_newick(
+      newick,
+      1,
+      Some(SprSettings {
+        max_cycles: 0,
+        ..SprSettings::default()
+      }),
+    )?;
+
+    let log_lhs = output.trace.iter().map(|lh| lh.log_lh.value()).collect_vec();
+    assert!(log_lhs.len() >= 3, "{log_lhs:?}");
+    assert!(
+      log_lhs[1] > log_lhs[0] + 1.0,
+      "the fit before the search is not evaluated: {log_lhs:?}"
+    );
+    assert!(
+      (log_lhs[2] - log_lhs[1]).abs() < 1e-6,
+      "the search starts elsewhere: {log_lhs:?}"
+    );
+    Ok(())
+  }
+
   #[rstest::rstest]
   #[case::negative(-1.0)]
   #[case::not_finite(f64::NAN)]
@@ -159,8 +184,8 @@ mod tests {
   #[case::unary_root("(((a:0.1,c:0.1):0.1,((b:0.1,d:0.1):0.1,(e:0.1,f:0.1):0.1):0.1):0.1);")]
   #[trace]
   fn test_spr_refinement_moves_other_subtrees_of_a_tree_with_unary_nodes(#[case] newick: &str) -> Result<(), Report> {
-    let without = helpers::optimize_newick(newick, None)?;
-    let with = helpers::optimize_newick(newick, Some(SprSettings::default()))?;
+    let without = helpers::optimize_newick(newick, 2, None)?;
+    let with = helpers::optimize_newick(newick, 2, Some(SprSettings::default()))?;
 
     let (without_lh, with_lh) = (final_log_lh(&without)?, final_log_lh(&with)?);
     assert!(
@@ -358,7 +383,11 @@ mod tests {
 
     const SIX_TIPS: &str = ">a\nACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTAAAAAAAAAA\n>b\nACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTAAAAAAAAAA\n>c\nACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTCCCCCCCCCC\n>d\nACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTCCCCCCCCCC\n>e\nACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTGGGGGGGGGG\n>f\nACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTGGGGGGGGGG\n";
 
-    pub(super) fn optimize_newick(newick: &str, spr: Option<SprSettings>) -> Result<OptimizeOutput, Report> {
+    pub(super) fn optimize_newick(
+      newick: &str,
+      max_iter: usize,
+      spr: Option<SprSettings>,
+    ) -> Result<OptimizeOutput, Report> {
       let parse = nwk_read(newick.as_bytes())?;
       let source = complete_sequence_source(
         &parse.graph,
@@ -372,7 +401,7 @@ mod tests {
         initial_guess: InitialGuessMode::Auto,
         reroot_spec: None,
         loop_settings: OptimizeLoopSettings {
-          max_iter: 2,
+          max_iter,
           dp: 0.01,
           damping: 0.0,
           opt_method: BranchOptMethod::Brent,
