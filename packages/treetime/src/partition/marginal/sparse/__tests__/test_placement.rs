@@ -791,6 +791,51 @@ mod tests {
     rebuilt
   }
 
+  /// The fitted stay is read on the unrooted tree, so it does not depend on where the root sits on its edge: the same
+  /// tree rooted at two other points of that edge gives every subtree the same fitted stay, below the root, through it,
+  /// and away from it.
+  #[rstest]
+  fn test_the_fitted_stay_does_not_depend_on_where_the_root_sits(
+    #[values("A", "B", "AB", "C", "D", "E", "DE", "CDE")] pruned_name: &str,
+  ) -> Result<(), Report> {
+    let names = &["A", "B", "C", "D", "E"];
+    let rooted = [
+      TREE,
+      "((A:0.3,B:0.4)AB:0.35,(C:0.35,(D:0.25,E:0.3)DE:0.2)CDE:0.1)root;",
+      "((A:0.3,B:0.4)AB:0.05,(C:0.35,(D:0.25,E:0.3)DE:0.2)CDE:0.4)root;",
+    ];
+    let mut expected = BTreeMap::new();
+    let mut actual = BTreeMap::new();
+    for &(case, tree, seqs) in CASES {
+      if tree != TREE {
+        continue;
+      }
+      let mut stays = vec![];
+      for rooted in rooted {
+        let fx = fixture_folded(rooted, names, seqs, true, FoldTolerance::EXACT)?;
+        let schedule = GraphSchedule::new(&fx.graph)?;
+        let states = PathStates::new(&fx.recon.partition, &schedule)?;
+        let walk = Walk {
+          graph: &fx.graph,
+          partition: &fx.recon.partition,
+          states: &states,
+          gtr: &fx.recon.gtr,
+          lengths: &fx.lengths,
+          backward: &fx.recon.edges.backward,
+          forward: &fx.recon.edges.forward,
+          pruned: edge_into(&fx, pruned_name)?,
+        };
+        stays.push(walk.fitted_stay()?.log_lh.value());
+      }
+      for (index, &stay) in stays.iter().enumerate().skip(1) {
+        expected.insert(format!("{case}, rooted {index}"), stays[0]);
+        actual.insert(format!("{case}, rooted {index}"), stay);
+      }
+    }
+    pretty_assert_map_abs_diff_eq!(expected, actual, epsilon = 1e-7);
+    Ok(())
+  }
+
   /// Whether `node` is `top` or below it.
   fn below(fx: &Fixture, top: GraphNodeKey, mut node: GraphNodeKey) -> bool {
     loop {

@@ -4,13 +4,14 @@ mod tests {
   use crate::gtr::gtr::GTR;
   use crate::partition::marginal::sparse::partition::FoldTolerance;
   use crate::partition::marginal::sparse::path_states::PathStates;
-  use crate::partition::marginal::sparse::placement::Walk;
+  use crate::partition::marginal::sparse::placement::{Lengths, Walk};
   use crate::test_utils::{make_nonuniform_gtr, nuc_records, run_dense_marginal, run_sparse_marginal_with_fold};
   use eyre::Report;
   use itertools::Itertools;
   use rand::RngExt;
   use rstest::rstest;
   use std::collections::{BTreeMap, BTreeSet};
+  use std::fmt::Write as _;
   use treetime_graph::graph::Graph;
   use treetime_graph::key_map::EdgeMap;
   use treetime_graph::node_names::NodeNames;
@@ -41,6 +42,247 @@ mod tests {
     }
     Ok(())
   }
+
+  /// Every place of the walk fitted, and the fitted stay, give the dense log-likelihood of the tree at their lengths,
+  /// at least the score at their starting lengths, and no higher dense log-likelihood when one of their fitted lengths
+  /// moves by a small fraction, or up by a small step from zero: each fitted length is a maximum. For the stay, the
+  /// lengths are those of its free arms, where an arm across a binary root spans both edges of the root.
+  #[test]
+  fn test_fitted_places_and_stays_give_the_dense_log_lh_at_their_lengths() -> Result<(), Report> {
+    let mut worst_perturbed = (f64::NEG_INFINITY, String::new());
+    for seed in 0..N_FITTED_SEEDS {
+      let case = Case::random(seed)?;
+      let newick = case.tree.newick();
+      let fasta = case.fasta();
+      let gtr = case.gtr()?;
+      let NwkParse {
+        graph,
+        branch_lengths,
+        names,
+        ..
+      } = nwk_read(newick.as_bytes())?;
+      let tree = Tree::from_graph(&graph, &names, &branch_lengths)?;
+      let records = nuc_records(&fasta)?;
+      let (_, recon) = run_sparse_marginal_with_fold(
+        &graph,
+        &branch_lengths,
+        &names,
+        &records,
+        gtr.clone(),
+        FoldTolerance::EXACT,
+      )?;
+      let lengths: EdgeMap<f64> = branch_lengths
+        .iter()
+        .map(|(key, length)| (key, length.unwrap_or(0.0)))
+        .collect();
+      let schedule = GraphSchedule::new(&graph)?;
+      let states = PathStates::new(&recon.partition, &schedule)?;
+      let mut expected = Scores::new();
+      let mut actual = Scores::new();
+      for edge in graph.get_edges() {
+        let (_, subtree) = graph.edge_endpoints(edge.key())?;
+        let walk = Walk {
+          graph: &graph,
+          partition: &recon.partition,
+          states: &states,
+          gtr: &recon.gtr,
+          lengths: &lengths,
+          backward: &recon.edges.backward,
+          forward: &recon.edges.forward,
+          pruned: edge.key(),
+        };
+        let pruned = tree.index(&names[subtree])?;
+        let starts = walk
+          .scores(usize::MAX)?
+          .into_iter()
+          .map(|place| (place.target, place.log_lh.value()))
+          .collect::<BTreeMap<_, _>>();
+        for place in walk.fitted(usize::MAX, usize::MAX, usize::MAX)? {
+          let (_, target_child) = graph.edge_endpoints(place.target)?;
+          let target = tree.index(&names[target_child])?;
+          let key = format!("seed {seed}: {} -> {}", &names[subtree], &names[target_child]);
+          let at = |above: f64, below: f64, pendant: f64| tree.moved_at(pruned, target, above, below, pendant).newick();
+          let Lengths { above, below, pendant } = place.lengths;
+          expected.insert(key.clone(), dense_of(&at(above, below, pendant), &fasta, &gtr)?);
+          actual.insert(key.clone(), place.log_lh.value());
+          expected.insert(format!("{key} no worse than its start"), 0.0);
+          actual.insert(
+            format!("{key} no worse than its start"),
+            (starts[&place.target] - place.log_lh.value()).max(0.0),
+          );
+          for (arm, length) in [("above", above), ("below", below), ("pendant", pendant)] {
+            for moved in perturbed(length) {
+              let newick = match arm {
+                "above" => at(moved, below, pendant),
+                "below" => at(above, moved, pendant),
+                _ => at(above, below, moved),
+              };
+              let excess = dense_of(&newick, &fasta, &gtr)? - place.log_lh.value();
+              if excess > worst_perturbed.0 {
+                worst_perturbed = (excess, format!("{key}, {arm} {length} to {moved}"));
+              }
+            }
+          }
+        }
+        let stay = walk.fitted_stay()?;
+        // The tree with the arms of the stay at the given lengths.
+        let stayed_at = |arm_lengths: &[f64]| -> Result<String, Report> {
+          let mut stayed = tree.clone();
+          for (arm, &length) in stay.arms.iter().zip(arm_lengths) {
+            for (edge, length) in arm.edge_lengths(length, &lengths, walk.shortest_length()) {
+              let (_, child) = graph.edge_endpoints(edge)?;
+              let node = stayed.index(&names[child])?;
+              stayed.nodes[node].length = length;
+            }
+          }
+          Ok(stayed.newick())
+        };
+        let fitted_lengths = stay.arms.iter().map(|arm| arm.length).collect::<Vec<_>>();
+        let key = format!("seed {seed}: stay of {}", &names[subtree]);
+        expected.insert(key.clone(), dense_of(&stayed_at(&fitted_lengths)?, &fasta, &gtr)?);
+        actual.insert(key.clone(), stay.log_lh.value());
+        for (index, arm) in stay.arms.iter().enumerate().filter(|(_, arm)| arm.free) {
+          for moved in perturbed(arm.length) {
+            let mut arm_lengths = fitted_lengths.clone();
+            arm_lengths[index] = moved;
+            let excess = dense_of(&stayed_at(&arm_lengths)?, &fasta, &gtr)? - stay.log_lh.value();
+            if excess > worst_perturbed.0 {
+              worst_perturbed = (excess, format!("{key}, arm {index} {} to {moved}", arm.length));
+            }
+          }
+        }
+        expected.insert(format!("{key} no worse than the tree"), 0.0);
+        actual.insert(
+          format!("{key} no worse than the tree"),
+          (walk.stay()?.value() - stay.log_lh.value()).max(0.0),
+        );
+      }
+      pretty_assert_map_abs_diff_eq!(expected, actual, epsilon = 1e-9);
+    }
+    assert!(
+      worst_perturbed.0 <= PERTURBED_TOLERANCE,
+      "a perturbed length scores higher by {}: {}",
+      worst_perturbed.0,
+      worst_perturbed.1
+    );
+    Ok(())
+  }
+
+  /// At a polytomy of many divergent children, the fitted stay gives the dense log-likelihood at its lengths, is no
+  /// worse than the tree, and its pendant is a maximum: the fit takes the children it does not change as one product,
+  /// so no product of their many rows underflows, which would leave the pendant at its start.
+  #[test]
+  fn test_the_fitted_stay_at_a_large_polytomy_gives_the_dense_log_lh() -> Result<(), Report> {
+    let mut rng = get_random_number_generator(7);
+    let root: Vec<u8> = std::iter::repeat_with(|| BASES[rng.random_range(0..4)])
+      .take(N_SITES)
+      .collect();
+    let mut leaves = vec![];
+    let mut fasta = String::new();
+    for index in 0..N_STAR_LEAVES {
+      let seq = root
+        .iter()
+        .map(|&base| {
+          if rng.random_range(0.0..1.0) < 0.3 {
+            BASES[rng.random_range(0..4)]
+          } else {
+            base
+          }
+        })
+        .collect::<Vec<_>>();
+      writeln!(fasta, ">L{index}\n{}", String::from_utf8(seq)?)?;
+      leaves.push(format!("L{index}:0.0{}", 1 + index % 9));
+    }
+    let newick = format!("({})root;", leaves.join(","));
+    let gtr = jc69(JC69Params::default())?;
+    let NwkParse {
+      graph,
+      branch_lengths,
+      names,
+      ..
+    } = nwk_read(newick.as_bytes())?;
+    let tree = Tree::from_graph(&graph, &names, &branch_lengths)?;
+    let records = nuc_records(&fasta)?;
+    let (_, recon) = run_sparse_marginal_with_fold(
+      &graph,
+      &branch_lengths,
+      &names,
+      &records,
+      gtr.clone(),
+      FoldTolerance::EXACT,
+    )?;
+    let lengths: EdgeMap<f64> = branch_lengths
+      .iter()
+      .map(|(key, length)| (key, length.unwrap_or(0.0)))
+      .collect();
+    let schedule = GraphSchedule::new(&graph)?;
+    let states = PathStates::new(&recon.partition, &schedule)?;
+    let pruned = graph.get_edges().next().ok_or_else(|| eyre::eyre!("no edge"))?.key();
+    let walk = Walk {
+      graph: &graph,
+      partition: &recon.partition,
+      states: &states,
+      gtr: &recon.gtr,
+      lengths: &lengths,
+      backward: &recon.edges.backward,
+      forward: &recon.edges.forward,
+      pruned,
+    };
+    let stay = walk.fitted_stay()?;
+    let stayed_at = |arm_lengths: &[f64]| -> Result<String, Report> {
+      let mut stayed = tree.clone();
+      for (arm, &length) in stay.arms.iter().zip(arm_lengths) {
+        for (edge, length) in arm.edge_lengths(length, &lengths, walk.shortest_length()) {
+          let (_, child) = graph.edge_endpoints(edge)?;
+          let node = stayed.index(&names[child])?;
+          stayed.nodes[node].length = length;
+        }
+      }
+      Ok(stayed.newick())
+    };
+    let fitted_lengths = stay.arms.iter().map(|arm| arm.length).collect::<Vec<_>>();
+    let mut excess = 0.0_f64;
+    for (index, arm) in stay.arms.iter().enumerate().filter(|(_, arm)| arm.free) {
+      for moved in perturbed(arm.length) {
+        let mut arm_lengths = fitted_lengths.clone();
+        arm_lengths[index] = moved;
+        excess = excess.max(dense_of(&stayed_at(&arm_lengths)?, &fasta, &gtr)? - stay.log_lh.value());
+      }
+    }
+    pretty_assert_map_abs_diff_eq!(
+      BTreeMap::from([
+        ("fitted stay", dense_of(&stayed_at(&fitted_lengths)?, &fasta, &gtr)?),
+        ("no worse", 0.0),
+        ("gain of a perturbed length", 0.0)
+      ]),
+      BTreeMap::from([
+        ("fitted stay", stay.log_lh.value()),
+        ("no worse", (walk.stay()?.value() - stay.log_lh.value()).max(0.0)),
+        ("gain of a perturbed length", excess)
+      ]),
+      epsilon = 1e-8
+    );
+    Ok(())
+  }
+
+  const N_STAR_LEAVES: usize = 1500;
+
+  const N_FITTED_SEEDS: u64 = 24;
+  /// The fraction by which a fitted length moves.
+  const PERTURBATION: f64 = 0.05;
+  /// The step up from a fitted length at or near zero, which a fraction would leave in place.
+  const STEP_FROM_ZERO: f64 = 1e-3;
+
+  /// The lengths a fitted length moves to: a fraction down and up, or a step up from zero.
+  fn perturbed(length: f64) -> Vec<f64> {
+    if length < STEP_FROM_ZERO {
+      vec![length + STEP_FROM_ZERO]
+    } else {
+      vec![length * (1.0 - PERTURBATION), length * (1.0 + PERTURBATION)]
+    }
+  }
+  /// What moving one fitted length may gain: the fit stops when a round gains less than its tolerance.
+  const PERTURBED_TOLERANCE: f64 = 1e-9;
 
   type Scores = BTreeMap<String, f64>;
 
@@ -425,6 +667,16 @@ mod tests {
     /// upper end of that edge, on a pendant edge of length `pendant`. The node the subtree leaves stays, with whatever
     /// neighbours remain, as the walk sees it, except a root left with one child, which is dropped with its edge: under
     /// a reversible model with the stationary prior at the root, neither changes the likelihood.
+    /// The same, with the lengths from `NEW` up and down the split edge both given.
+    fn moved_at(&self, pruned: usize, target: usize, above: f64, below: f64, pendant: f64) -> Self {
+      let mut tree = self.moved(pruned, target, above, pendant);
+      tree.nodes[target].length = below;
+      if let Ok(new) = tree.index("NEW") {
+        tree.nodes[new].length = above;
+      }
+      tree
+    }
+
     fn moved(&self, pruned: usize, target: usize, at: f64, pendant: f64) -> Self {
       let mut tree = self.clone();
       let parent = tree.nodes[pruned].parent.expect("the root is not pruned");

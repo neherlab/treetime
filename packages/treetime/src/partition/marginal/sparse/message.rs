@@ -316,6 +316,116 @@ pub(crate) fn combine_messages(
   Ok(seq_dis)
 }
 
+/// The rows of a product of messages before they are multiplied: one per explicit site and one per state of every
+/// group of ranges and of the default rows, each with the number of sites it stands for and the row of every message
+/// there, ones where a message has no data. The product at any propagation of the messages is the sum over the rows of
+/// `count * log(sum(prior * propagated rows))`, plus `log_lh`. A placement fits the lengths of its arms on them.
+#[cfg_attr(
+  not(test),
+  expect(dead_code, reason = "the walk of the placement prototype will build it")
+)]
+pub(crate) struct SiteRows {
+  pub(crate) rows: Vec<SiteRow>,
+  /// The log-likelihoods that the messages carry besides their rows.
+  pub(crate) log_lh: f64,
+}
+
+#[cfg_attr(
+  not(test),
+  expect(dead_code, reason = "the walk of the placement prototype will build it")
+)]
+pub(crate) struct SiteRow {
+  pub(crate) count: f64,
+  pub(crate) profiles: SmallVec<[SiteProfile; 3]>,
+}
+
+/// The rows of the product that `fn combine_messages()` would take of the messages, which it counts in the same way.
+pub(crate) fn site_rows(
+  composition: &Composition,
+  messages: &[&SparseSeqDistribution],
+  sites: &CandidateSites,
+  alphabet: &Alphabet,
+  sequence: &dyn NodeSeq,
+  specs: impl IntoIterator<Item = GroupSpec>,
+) -> Result<SiteRows, Report> {
+  let n_states = alphabet.n_canonical();
+  let ones: SiteProfile = smallvec![1.0; n_states];
+  let canonical: SmallVec<[AsciiChar; INLINE_STATES]> = alphabet.canonical().collect();
+  let mut weights = canonical
+    .iter()
+    .map(|&state| {
+      composition
+        .get(state)
+        .map(ToF64Exact::to_f64_exact)
+        .ok_or_else(|| make_internal_report!("Canonical state {state} has no count"))
+    })
+    .collect::<Result<SmallVec<[f64; INLINE_STATES]>, Report>>()?;
+  let mut rows = vec![];
+  for (spec, counts) in counted_groups(specs, sites, sequence, alphabet) {
+    for (index, &state) in canonical.iter().enumerate() {
+      if counts[index] == 0 {
+        continue;
+      }
+      weights[index] -= counts[index].to_f64_exact();
+      let profiles = spec
+        .factors_of(messages.len())
+        .enumerate()
+        .map(|(message, factor)| match factor {
+          Factor::Missing => ones.clone(),
+          Factor::Default => messages[message].shared.default[state].dis.iter().copied().collect(),
+          Factor::Group(group) => messages[message].shared.ranged.tables()[group].profiles[state]
+            .dis
+            .iter()
+            .copied()
+            .collect(),
+        })
+        .collect();
+      rows.push(SiteRow {
+        count: counts[index].to_f64_exact(),
+        profiles,
+      });
+    }
+  }
+  for (pos, state, references) in sites.iter() {
+    let profiles = izip!(messages, references)
+      .map(|(message, reference)| {
+        if let Some(var) = message.variable.get(pos) {
+          var.dis.iter().copied().collect()
+        } else {
+          let shared = message.shared.at(pos);
+          match *reference {
+            Some(ref_state) if alphabet.is_canonical(ref_state) => shared[ref_state].dis.iter().copied().collect(),
+            Some(_) => ones.clone(),
+            None => shared[state].dis.iter().copied().collect(),
+          }
+        }
+      })
+      .collect();
+    if let Some(index) = canonical.iter().position(|&c| c == state) {
+      weights[index] -= 1.0;
+    }
+    rows.push(SiteRow { count: 1.0, profiles });
+  }
+  for (index, &state) in canonical.iter().enumerate() {
+    if weights[index] < 0.0 {
+      return Err(make_internal_report!("Shared sites exceed composition for {state}"));
+    }
+    if weights[index] > 0.0 {
+      rows.push(SiteRow {
+        count: weights[index],
+        profiles: messages
+          .iter()
+          .map(|message| message.shared.default[state].dis.iter().copied().collect())
+          .collect(),
+      });
+    }
+  }
+  Ok(SiteRows {
+    rows,
+    log_lh: messages.iter().map(|message| message.log_lh.value()).sum(),
+  })
+}
+
 fn counted_groups<'a>(
   specs: impl IntoIterator<Item = GroupSpec> + 'a,
   sites: &CandidateSites,

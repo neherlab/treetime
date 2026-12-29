@@ -8,21 +8,29 @@
 //! `s` and `a` differ.
 
 use crate::alphabet::alphabet::Alphabet;
+use crate::gtr::expanding_bracket::{SearchRange, minimize_with_expanding_bracket};
 use crate::gtr::gtr::GTR;
 use crate::hacks::fix_branch_length::fix_branch_length;
+use crate::optimize::dispatch::optimal_branch_length;
 use crate::partition::marginal::sparse::forward::DIVISION_FROM;
+use crate::partition::marginal::sparse::message::SiteRows;
 use crate::partition::marginal::sparse::message::{ProfileSpace, propagate_raw};
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::NodeSeq;
 use crate::partition::marginal::sparse::path_states::PathSeq;
 use crate::partition::marginal::sparse::path_states::PathStates;
-use crate::partition::marginal::sparse::vertex::{FactorSide, Vertex, VertexFactor, vertex_product_with_sequence};
+use crate::partition::marginal::sparse::vertex::{
+  FactorSide, Vertex, VertexFactor, vertex_product_with_sequence, vertex_site_rows,
+};
+use crate::partition::optimize::contribution::OptimizationContribution;
+use crate::partition::optimize::sparse::{GroupedSiteContributions, PartitionContribution};
 use crate::partition::storage::observation_ranges::ObservationRanges;
 use crate::partition::storage::sparse::INLINE_STATES;
 use crate::partition::storage::sparse::{FitchSeqDistribution, SparseNodeObs, SparseSeqDistribution};
 use crate::partition::storage::sparse::{SparseEdgeBackward, SparseEdgeForward};
 use eyre::Report;
-use ndarray::Array1;
+use itertools::{Itertools, izip};
+use ndarray::{Array1, Array2, aview1};
 use smallvec::SmallVec;
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
@@ -37,6 +45,7 @@ use treetime_utils::interval::range_difference::range_difference;
 use treetime_utils::make_internal_report;
 
 /// A message arriving at the vertex of an attachment, with its side and the length that separates it from the vertex.
+#[derive(Clone, Copy)]
 pub(crate) struct Arm<'a> {
   pub(crate) message: &'a SparseSeqDistribution,
   pub(crate) side: FactorSide<'a>,
@@ -421,6 +430,172 @@ fn attachment_cost(
   cost
 }
 
+/// The rows at the vertex of the frame of the product of the factors, unpropagated.
+fn rows_at(frame: &Frame<'_>, factors: &[VertexFactor<'_>]) -> Result<SiteRows, Report> {
+  let vertex = Vertex {
+    partition: frame.partition,
+    states: frame.states,
+    key: frame.key,
+    obs: &frame.obs,
+    no_data: &[],
+  };
+  vertex_site_rows(&vertex, &ReferenceSeq(frame.states.node(frame.key)), factors)
+}
+
+/// The most rounds of the fit; a round that gains less than `FIT_TOLERANCE` ends it earlier.
+const FIT_ROUNDS: usize = 20;
+const FIT_TOLERANCE: f64 = 1e-9;
+
+/// The lengths of the arms of the rows, from `start`, with the `free` ones fitted. An arm without a length is already
+/// at the vertex and is not propagated.
+///
+/// Each round solves every free arm in turn as one edge by the solver of `optimize`, between the unpropagated rows of
+/// the arm and the product of the prior with the other arms propagated along their current lengths. Two arms can trade
+/// off against each other: where the data hardly tell on which side of the vertex the changes lie, their sum is well
+/// determined and their split much less, so coordinate steps alone zigzag along the ridge. The two arms of a split edge
+/// are the common case, but an arm at zero leaves the other two on such a ridge. Each round therefore also moves along
+/// the ridge of every pair of free arms, with the sum of the two lengths fixed.
+///
+/// The fit returns the best lengths it met, the start included, so that fitting never makes a place worse on the rows.
+/// No free arm becomes shorter than its `minimum`.
+fn fit_lengths(
+  partition: &PartitionMarginalSparse,
+  gtr: &GTR,
+  rows: &SiteRows,
+  start: &[Option<f64>],
+  free: &[usize],
+  minimum: &[f64],
+) -> Result<Vec<Option<f64>>, Report> {
+  let transition = |length: Option<f64>| {
+    length.map(|length| {
+      gtr
+        .expQt(fix_branch_length(partition.total_length, length))
+        .t()
+        .to_owned()
+    })
+  };
+  let mut lengths = start.to_vec();
+  let mut transitions = lengths.iter().map(|&length| transition(length)).collect::<Vec<_>>();
+  let mut score = rows_log_lh(gtr, rows, &transitions, &[]);
+  let mut best = (score, lengths.clone());
+  for _ in 0..FIT_ROUNDS {
+    for &arm in free {
+      let mut contributions = GroupedSiteContributions::with_capacity(rows.rows.len());
+      for row in &rows.rows {
+        let mut outside = gtr.pi().clone();
+        for (other, (profile, transition)) in izip!(&row.profiles, &transitions).enumerate() {
+          if other != arm {
+            outside *= &propagated(transition.as_ref(), profile);
+          }
+        }
+        contributions.add(
+          row.count,
+          aview1(&row.profiles[arm]).dot(gtr.v()) * outside.dot(&gtr.v_inv().t()),
+        );
+      }
+      let contribution = OptimizationContribution::Sparse(PartitionContribution::new(contributions.into_vec(), gtr));
+      let length =
+        optimal_branch_length(&[contribution], lengths[arm].unwrap_or(0.0), partition.total_length)?.max(minimum[arm]);
+      lengths[arm] = Some(length);
+      transitions[arm] = transition(Some(length));
+    }
+    for (a, b) in free.iter().copied().tuple_combinations() {
+      let (Some(length_a), Some(length_b)) = (lengths[a], lengths[b]) else {
+        continue;
+      };
+      let sum = length_a + length_b;
+      if sum <= 0.0 || minimum[a] + minimum[b] >= sum {
+        continue;
+      }
+      let split = |fraction: f64| {
+        (
+          transition(Some(sum * fraction)),
+          transition(Some(sum * (1.0 - fraction))),
+        )
+      };
+      let score_at = |fraction: f64| match split(fraction) {
+        (Some(at_a), Some(at_b)) => rows_log_lh(gtr, rows, &transitions, &[(a, &at_a), (b, &at_b)]),
+        _ => f64::NEG_INFINITY,
+      };
+      let range = SearchRange {
+        lower: minimum[a] / sum,
+        upper: 1.0 - minimum[b] / sum,
+        step: RIDGE_STEP,
+        abs_tol: RIDGE_TOLERANCE,
+      };
+      let found = minimize_with_expanding_bracket(&range, length_a / sum, |fraction| Ok(-score_at(fraction)))?;
+      if -found.cost > rows_log_lh(gtr, rows, &transitions, &[]) {
+        lengths[a] = Some(sum * found.x);
+        lengths[b] = Some(sum * (1.0 - found.x));
+        (transitions[a], transitions[b]) = split(found.x);
+      }
+    }
+    let next = rows_log_lh(gtr, rows, &transitions, &[]);
+    if next > best.0 {
+      best = (next, lengths.clone());
+    }
+    let gain = next - score;
+    score = next;
+    if gain < FIT_TOLERANCE {
+      break;
+    }
+  }
+  Ok(best.1)
+}
+
+/// The first step and the tolerance of the position of the vertex along a split edge, as fractions of its length.
+const RIDGE_STEP: f64 = 0.05;
+const RIDGE_TOLERANCE: f64 = 1e-6;
+
+/// A row propagated along its arm, or the row itself for an arm at the vertex.
+fn propagated(transition: Option<&Array2<f64>>, profile: &[f64]) -> Array1<f64> {
+  match transition {
+    Some(transition) => transition.dot(&aview1(profile)),
+    None => aview1(profile).to_owned(),
+  }
+}
+
+/// The log-likelihood of the rows with every arm propagated by its transition, or by the overriding one.
+fn rows_log_lh(
+  gtr: &GTR,
+  rows: &SiteRows,
+  transitions: &[Option<Array2<f64>>],
+  overrides: &[(usize, &Array2<f64>)],
+) -> f64 {
+  rows.log_lh
+    + rows
+      .rows
+      .iter()
+      .map(|row| {
+        let mut product = gtr.pi().clone();
+        for (arm, (transition, profile)) in izip!(transitions, &row.profiles).enumerate() {
+          let transition = overrides
+            .iter()
+            .find(|&&(at, _)| at == arm)
+            .map_or(transition.as_ref(), |&(_, transition)| Some(transition));
+          product *= &propagated(transition, profile);
+        }
+        row.count * product.sum().ln()
+      })
+      .sum::<f64>()
+}
+
+/// The candidates that score the given edges and cross the paths that reach them. Paths share their beginnings, so the
+/// climb from each edge stops at the first edge already marked.
+fn reaching(costs: &[PlaceCost], score: BTreeSet<GraphEdgeKey>) -> Candidates {
+  let mut cross = BTreeSet::new();
+  for place in costs.iter().filter(|place| score.contains(&place.edge)) {
+    let mut next = Some(place);
+    while let Some(on_path) = next {
+      if !cross.insert(on_path.edge) {
+        break;
+      }
+      next = on_path.before.map(|index| &costs[index]);
+    }
+  }
+  Candidates::Edges { score, cross }
+}
+
 /// The edges the walk is asked for, so that it builds no message it does not need.
 enum Candidates {
   All,
@@ -482,6 +657,59 @@ struct PlaceCost {
   before: Option<usize>,
 }
 
+/// A side of the node a stay is fitted at: the fitted message of a neighbour, or, through a binary root, the message
+/// of the other child of the root, read across both edges.
+enum Side {
+  Fitted(Step),
+  Across {
+    /// The other child of the root, whose message is read.
+    remote: GraphNodeKey,
+    /// The edge into it.
+    edge: GraphEdgeKey,
+    /// Its key at the node.
+    key: Vec<(usize, AsciiChar, AsciiChar)>,
+    /// The two edges that join through the root, the one at the node first.
+    edges: Vec<GraphEdgeKey>,
+  },
+}
+
+/// The stay with its lengths fitted: its log-likelihood and the arms of the node it is fitted at.
+#[derive(Clone, Debug)]
+pub(crate) struct FittedStay {
+  pub(crate) log_lh: LogLh,
+  pub(crate) arms: Vec<StayArm>,
+}
+
+/// An arm of a fitted stay: the edges it spans, two where it passes a binary root, its length, and whether the fit
+/// was free to change it.
+#[derive(Clone, Debug)]
+pub(crate) struct StayArm {
+  pub(crate) edges: Vec<GraphEdgeKey>,
+  pub(crate) length: f64,
+  pub(crate) free: bool,
+}
+
+impl StayArm {
+  /// The length of each of its edges at the arm length `length`: across the root, split between the two edges in
+  /// proportion to their lengths in `lengths`, with each at least `shortest`, the shortest length a propagation uses,
+  /// where the arm allows: under a reversible model with the stationary prior at the root, only the sum counts.
+  pub(crate) fn edge_lengths(&self, length: f64, lengths: &EdgeMap<f64>, shortest: f64) -> Vec<(GraphEdgeKey, f64)> {
+    match self.edges[..] {
+      [a, b] => {
+        let total = lengths[&a] + lengths[&b];
+        let share = if total > 0.0 { lengths[&a] / total } else { 0.5 };
+        let at_a = if length >= 2.0 * shortest {
+          (length * share).clamp(shortest, length - shortest)
+        } else {
+          length * share
+        };
+        vec![(a, at_a), (b, length - at_a)]
+      },
+      _ => self.edges.iter().map(|&edge| (edge, length)).collect(),
+    }
+  }
+}
+
 /// What stays the same over a walk.
 struct Context<'a> {
   /// The root of the pruned subtree.
@@ -493,6 +721,8 @@ struct Context<'a> {
   stays: &'a [GraphEdgeKey],
   /// The number of arms besides the subtree from which a node divides each target out of one product.
   division_from: usize,
+  /// Whether each scored place has its three lengths fitted.
+  fit: bool,
 }
 
 impl Walk<'_> {
@@ -509,27 +739,34 @@ impl Walk<'_> {
   /// monotonic along the tree: a cheap place can lie behind an expensive one, so the first pass covers the whole
   /// radius before the second scores anything.
   pub(crate) fn scores_within_slack(&self, radius: usize, slack: usize) -> Result<Vec<Placement>, Report> {
-    let costs = self.costs(radius)?;
+    self.scores_within_slack_of(&self.costs(radius)?, radius, slack)
+  }
+
+  fn scores_within_slack_of(&self, costs: &[PlaceCost], radius: usize, slack: usize) -> Result<Vec<Placement>, Report> {
     let stays = self.stays()?;
     let moves = || costs.iter().filter(|place| !stays.contains(&place.edge));
     let Some(best) = moves().map(|place| place.cost).min() else {
       return Ok(vec![]);
     };
-    let mut score = BTreeSet::new();
-    let mut cross = BTreeSet::new();
-    for place in moves().filter(|place| place.cost <= best.saturating_add(slack)) {
-      score.insert(place.edge);
-      // The edges of the path that reaches a candidate are crossed, to carry the messages, but not scored. Paths share
-      // their beginnings, so the climb stops at the first edge already marked.
-      let mut next = Some(place);
-      while let Some(on_path) = next {
-        if !cross.insert(on_path.edge) {
-          break;
-        }
-        next = on_path.before.map(|index| &costs[index]);
-      }
-    }
-    self.scored(radius, &Candidates::Edges { score, cross })
+    let score = moves()
+      .filter(|place| place.cost <= best.saturating_add(slack))
+      .map(|place| place.edge)
+      .collect();
+    self.scored(radius, &reaching(costs, score))
+  }
+
+  /// The places within the slack, as `fn scores_within_slack()` scores them, of which the best `shortlist` by their
+  /// score are scored again with their three lengths fitted: from the parsimony split, by coordinate ascent, each arm
+  /// solved by the solver of `optimize` with the other two fixed. The fitted places come back best first.
+  pub(crate) fn fitted(&self, radius: usize, slack: usize, shortlist: usize) -> Result<Vec<Placement>, Report> {
+    let costs = self.costs(radius)?;
+    let mut places = self.scores_within_slack_of(&costs, radius, slack)?;
+    places.sort_by(|a, b| b.log_lh.value().total_cmp(&a.log_lh.value()));
+    let score = places.iter().take(shortlist).map(|place| place.target).collect();
+    let candidates = reaching(&costs, score);
+    let mut fitted = self.scored_dividing_from(radius, &candidates, DIVISION_FROM, true)?;
+    fitted.sort_by(|a, b| b.log_lh.value().total_cmp(&a.log_lh.value()));
+    Ok(fitted)
   }
 
   /// The parsimony cost of every place in the radius, each with the place the walk crossed to reach its edge. It reads
@@ -573,14 +810,14 @@ impl Walk<'_> {
   }
 
   fn scored(&self, radius: usize, candidates: &Candidates) -> Result<Vec<Placement>, Report> {
-    self.scored_dividing_from(radius, candidates, DIVISION_FROM)
+    self.scored_dividing_from(radius, candidates, DIVISION_FROM, false)
   }
 
   /// The places within the radius, as `fn scores()` gives them, dividing at every node with at least `division_from`
   /// arms besides the subtree: `0` divides wherever it can, `usize::MAX` never does.
   #[cfg(test)]
   pub(crate) fn scores_dividing_from(&self, radius: usize, division_from: usize) -> Result<Vec<Placement>, Report> {
-    self.scored_dividing_from(radius, &Candidates::All, division_from)
+    self.scored_dividing_from(radius, &Candidates::All, division_from, false)
   }
 
   fn scored_dividing_from(
@@ -588,6 +825,7 @@ impl Walk<'_> {
     radius: usize,
     candidates: &Candidates,
     division_from: usize,
+    fit: bool,
   ) -> Result<Vec<Placement>, Report> {
     let (parent, subtree) = self.graph.edge_endpoints(self.pruned)?;
     let key = cross_key(&[], up_changes(self.states, subtree));
@@ -601,6 +839,7 @@ impl Walk<'_> {
       candidates,
       stays: &self.stays()?,
       division_from,
+      fit,
     };
     let mut places = vec![];
     self.visit(parent, None, None, &key, &context, radius, &mut places)?;
@@ -710,6 +949,16 @@ impl Walk<'_> {
           self.lengths[&self.pruned],
           context.sites_with_data,
         );
+        let (near, far, pendant) = if context.fit {
+          let rows = self.attachment_rows(&frame, &outside, target, key, context)?;
+          let start = [Some(near), Some(far), Some(pendant)];
+          match fit_lengths(self.partition, self.gtr, &rows, &start, &[0, 1, 2], &[0.0; 3])?[..] {
+            [Some(near), Some(far), Some(pendant)] => (near, far, pendant),
+            _ => return Err(make_internal_report!("The fit of an attachment lost an arm")),
+          }
+        } else {
+          (near, far, pendant)
+        };
         let log_lh = self.attachment_log_lh(&frame, &outside, target, key, context, (near, far, pendant))?;
         let (above, below) = match target {
           Step::Down(..) => (near, far),
@@ -833,6 +1082,200 @@ impl Walk<'_> {
       Step::Down(child, other) if other != edge => Some((child, other)),
       _ => None,
     }))
+  }
+
+  /// The rows of the attachment on the edge of the target, before propagation: the message from the side of the node,
+  /// the message of the side of the target, and the message of the subtree, in this order.
+  fn attachment_rows(
+    &self,
+    frame: &Frame<'_>,
+    outside: &SparseSeqDistribution,
+    target: Step,
+    key: &[(usize, AsciiChar, AsciiChar)],
+    context: &Context<'_>,
+  ) -> Result<SiteRows, Report> {
+    let pruned_back = &self.backward[&self.pruned];
+    let beyond = self.fitted_arm(target, 1.0);
+    let factors = [
+      VertexFactor::new(
+        outside,
+        FactorSide::Remote {
+          key: &[],
+          no_data: &[],
+          gaps: &self.partition.obs_nodes[&frame.key].ranges.gaps,
+        },
+      ),
+      VertexFactor::new(beyond.message, beyond.side),
+      VertexFactor::new(
+        &pruned_back.msg_to_parent,
+        FactorSide::Remote {
+          key,
+          no_data: &pruned_back.child_no_data,
+          gaps: &self.partition.obs_nodes[&context.subtree].ranges.gaps,
+        },
+      ),
+    ];
+    rows_at(frame, &factors)
+  }
+
+  /// The stay with the lengths fitted that the places it stands for would change, read on the unrooted tree.
+  ///
+  /// The stay is fitted at the node the subtree hangs from in the unrooted tree: below a binary root, the other child.
+  /// Its sides are the arms: a side that leads through a binary root is the message of the other child of the root,
+  /// keyed across both edges, along their summed length, so that where the root sits on its edge changes nothing. The
+  /// pendant is fitted, and the other sides too where they are at most two, since they then join into the edge the
+  /// subtree hangs on. The fixed sides enter the fit as one product, so that a polytomy of any degree gives it two arms.
+  pub(crate) fn fitted_stay(&self) -> Result<FittedStay, Report> {
+    let (parent, subtree) = self.graph.edge_endpoints(self.pruned)?;
+    // Where the other child of a binary root is a leaf, the stay is fitted at the root: a frame at the leaf would not
+    // hold the data of the leaf, which is no side of it. Both edges of the root are free there, and only their sum
+    // counts.
+    let partner = self
+      .root_partner(parent, self.pruned)?
+      .filter(|&(other, _)| !self.is_leaf(other));
+    let hub = partner.map_or(parent, |(other, _)| other);
+    // The sides of the hub, the pruned one first; a side through the root is read from the far child.
+    let mut sides = vec![];
+    match partner {
+      Some((other, edge)) => {
+        let key = cross_key(
+          &cross_key(&[], up_changes(self.states, subtree)),
+          down_changes(self.states, other),
+        );
+        sides.push(Side::Across {
+          remote: subtree,
+          edge: self.pruned,
+          key,
+          edges: vec![self.pruned, edge],
+        });
+      },
+      None => sides.push(Side::Fitted(Step::Down(subtree, self.pruned))),
+    }
+    for step in self.steps(hub)? {
+      match step {
+        Step::Down(_, edge) if edge == self.pruned => {},
+        Step::Up(_) if partner.is_some() => {},
+        Step::Up(edge) => {
+          let (above, _) = self.graph.edge_endpoints(edge)?;
+          match self.root_partner(above, edge)? {
+            Some((remote, remote_edge)) => {
+              let key = cross_key(
+                &cross_key(&[], up_changes(self.states, remote)),
+                down_changes(self.states, hub),
+              );
+              sides.push(Side::Across {
+                remote,
+                edge: remote_edge,
+                key,
+                edges: vec![edge, remote_edge],
+              });
+            },
+            None => sides.push(Side::Fitted(step)),
+          }
+        },
+        Step::Down(..) => sides.push(Side::Fitted(step)),
+      }
+    }
+    let arms = sides.iter().map(|side| self.side_arm(side)).collect::<Vec<_>>();
+    // The pruned side and, where at most two others remain, those two, which join into one edge without the subtree.
+    let joined = sides.len() <= 3;
+    let free = (0..arms.len())
+      .filter(|&index| index == 0 || joined)
+      .collect::<Vec<_>>();
+    let frame = self.frame(hub)?;
+    let fixed = (0..arms.len())
+      .filter(|index| !free.contains(index))
+      .map(|index| arms[index])
+      .collect::<Vec<_>>();
+    let combined = if fixed.is_empty() {
+      None
+    } else {
+      Some(outgoing(&frame, &fixed)?)
+    };
+    let mut factors = free
+      .iter()
+      .map(|&index| VertexFactor::new(arms[index].message, arms[index].side))
+      .collect::<Vec<_>>();
+    let mut start = free.iter().map(|&index| Some(arms[index].length)).collect::<Vec<_>>();
+    if let Some(combined) = &combined {
+      factors.push(VertexFactor::new(combined, FactorSide::Vertex));
+      start.push(None);
+    }
+    // An arm across the root spans two edges, each at least the shortest length a propagation uses.
+    let mut minimum = free
+      .iter()
+      .map(|&index| match sides[index] {
+        Side::Fitted(_) => 0.0,
+        Side::Across { .. } => 2.0 * self.shortest_length(),
+      })
+      .collect::<Vec<_>>();
+    if combined.is_some() {
+      minimum.push(0.0);
+    }
+    let rows = rows_at(&frame, &factors)?;
+    let fitted = fit_lengths(
+      self.partition,
+      self.gtr,
+      &rows,
+      &start,
+      &(0..free.len()).collect::<Vec<_>>(),
+      &minimum,
+    )?;
+    let mut lengths = arms.iter().map(|arm| arm.length).collect::<Vec<_>>();
+    for (&index, length) in izip!(&free, fitted) {
+      lengths[index] = length.ok_or_else(|| make_internal_report!("The fit of a stay lost an arm"))?;
+    }
+    let fitted_arms = izip!(&arms, &lengths)
+      .map(|(arm, &length)| Arm { length, ..*arm })
+      .collect::<Vec<_>>();
+    let log_lh = vertex_log_lh(&frame, &fitted_arms)?;
+    Ok(FittedStay {
+      log_lh,
+      arms: izip!(sides, lengths)
+        .enumerate()
+        .map(|(index, (side, length))| StayArm {
+          edges: match side {
+            Side::Fitted(step) => vec![step.edge()],
+            Side::Across { edges, .. } => edges,
+          },
+          length,
+          free: free.contains(&index),
+        })
+        .collect(),
+    })
+  }
+
+  /// The shortest length a propagation uses; a shorter one propagates as this.
+  pub(crate) fn shortest_length(&self) -> f64 {
+    fix_branch_length(self.partition.total_length, 0.0)
+  }
+
+  fn is_leaf(&self, node: GraphNodeKey) -> bool {
+    self
+      .graph
+      .get_node(node)
+      .is_some_and(|node| self.graph.children_keys_of(node).next().is_none())
+  }
+
+  /// The arm of a side of the node a stay is fitted at.
+  fn side_arm<'s>(&'s self, side: &'s Side) -> Arm<'s> {
+    match side {
+      Side::Fitted(step) => self.fitted_arm(*step, 1.0),
+      Side::Across {
+        remote,
+        edge,
+        key,
+        edges,
+      } => Arm {
+        message: &self.backward[edge].msg_to_parent,
+        side: FactorSide::Remote {
+          key,
+          no_data: &self.backward[edge].child_no_data,
+          gaps: &self.partition.obs_nodes[remote].ranges.gaps,
+        },
+        length: edges.iter().map(|edge| self.lengths[edge]).sum(),
+      },
+    }
   }
 
   fn frame(&self, key: GraphNodeKey) -> Result<Frame<'_>, Report> {

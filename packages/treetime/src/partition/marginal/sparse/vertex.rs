@@ -1,7 +1,7 @@
 use crate::partition::marginal::sparse::backward::own_state;
-use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, SiteSlot};
+use crate::partition::marginal::sparse::candidate_sites::{CandidateSiteEvents, CandidateSites, SiteSlot};
 use crate::partition::marginal::sparse::message::{
-  GroupSpec, Operand, Operation, ProfileSpace, combine_messages, group_specs,
+  GroupSpec, Operand, Operation, ProfileSpace, SiteRows, combine_messages, group_specs, site_rows,
 };
 use crate::partition::marginal::sparse::partition::PartitionMarginalSparse;
 use crate::partition::marginal::sparse::path_states::{NodeSeq, PathStates};
@@ -175,6 +175,56 @@ fn vertex_product_inner(
   gtr_weight: Option<&Array1<f64>>,
   output: ProfileSpace,
 ) -> Result<SparseSeqDistribution, Report> {
+  let sites = candidate_sites(vertex, sequence, labels, factors);
+  let operands = factors.iter().map(|factor| factor.operand).collect_vec();
+  with_group_specs(vertex, factors, layout, |specs| {
+    combine_messages(
+      &vertex.obs.composition,
+      &operands,
+      &sites,
+      &vertex.partition.alphabet,
+      gtr_weight,
+      sequence,
+      specs,
+      vertex.partition.fold,
+      output,
+    )
+  })
+}
+
+/// The rows of the product of the factors at the vertex before they are multiplied, with the states of the vertex read
+/// by `sequence`, as a placement reads them. Each factor gives its message as it is, unpropagated.
+#[cfg_attr(
+  not(test),
+  expect(dead_code, reason = "the walk of the placement prototype will build it")
+)]
+pub(crate) fn vertex_site_rows(
+  vertex: &Vertex<'_>,
+  sequence: &dyn NodeSeq,
+  factors: &[VertexFactor<'_>],
+) -> Result<SiteRows, Report> {
+  let sites = candidate_sites(vertex, sequence, SiteLabels::FromSequence, factors);
+  let messages = factors.iter().map(VertexFactor::message).collect_vec();
+  with_group_specs(vertex, factors, None, |specs| {
+    site_rows(
+      &vertex.obs.composition,
+      &messages,
+      &sites,
+      &vertex.partition.alphabet,
+      sequence,
+      specs,
+    )
+  })
+}
+
+/// The explicit sites of a product at the vertex: every position where a factor has a row of its own, a change of an
+/// edge or a key, or the vertex is gapped, with the state of the vertex and the state each factor reads its rows by.
+fn candidate_sites(
+  vertex: &Vertex<'_>,
+  sequence: &dyn NodeSeq,
+  labels: SiteLabels,
+  factors: &[VertexFactor<'_>],
+) -> CandidateSites {
   let Vertex {
     partition,
     states,
@@ -348,7 +398,17 @@ fn vertex_product_inner(
       }
     },
   });
+  sites
+}
 
+/// The groups of ranges on which every factor has the same row, handed to `visit`.
+fn with_group_specs<R>(
+  vertex: &Vertex<'_>,
+  factors: &[VertexFactor<'_>],
+  layout: Option<OutputLayout<'_>>,
+  visit: impl FnOnce(&mut dyn Iterator<Item = GroupSpec>) -> R,
+) -> R {
+  let Vertex { obs, no_data, .. } = *vertex;
   let mut layers = factors
     .iter()
     .map(|factor| &factor.message().shared.ranged)
@@ -369,10 +429,9 @@ fn vertex_product_inner(
   let missing = missing.iter().map(Vec::as_slice).collect_vec();
   let exclude = range_union(&[obs.ranges.non_char.clone(), no_data.to_vec()]);
   let n_factors = factors.len();
-  let operands = factors.iter().map(|factor| factor.operand).collect_vec();
   let preserve = layout.map(|_| n_factors);
   // The layout only splits the groups: it is not a factor of the product.
-  let specs = group_specs(&layers, &missing, preserve, &exclude).map(|spec| GroupSpec {
+  let mut specs = group_specs(&layers, &missing, preserve, &exclude).map(|spec| GroupSpec {
     factors: spec
       .factors
       .into_iter()
@@ -380,15 +439,5 @@ fn vertex_product_inner(
       .collect(),
     ..spec
   });
-  combine_messages(
-    &obs.composition,
-    &operands,
-    &sites,
-    alphabet,
-    gtr_weight,
-    sequence,
-    specs,
-    partition.fold,
-    output,
-  )
+  visit(&mut specs)
 }
