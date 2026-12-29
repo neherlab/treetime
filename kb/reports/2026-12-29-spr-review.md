@@ -13,7 +13,7 @@ Reviewed `3e03a8b68` on 2026-12-29, including the [optimizer integration](../pro
 | M | Reuse shortlist messages (fixed in `7c9ff0512`: fitted places are scored on their rows) | The last two walks rebuild the same paths for the same targets. |
 | M | [Reduce late-round scans](../issues/M-spr-late-round-search.md) | Empty rounds accounted for 37% of search time in the SARS-CoV-2 run. |
 | M | Release rejected trials (fixed in `4c945f9f3`) | Failed trials overlap retries. Peak memory impact needs measurement. |
-| M | [Audit distinct attachments](../issues/M-spr-distinct-attachments.md) | Three slots can represent one node. The effect on final likelihood is open. |
+| M | Audit distinct attachments (measured 2026-12-30: filling three distinct places changes no gain on ebola_362 or rsv_a_1000 and 0.001 on ncov_500, for 10 % to 50 % more search; heuristic kept) | Three slots can represent one node. The effect on final likelihood is open. |
 | N | Report search progress (fixed in `d48848fec`) | The mpox run went over three minutes without a round result. |
 
 First protect the acceptance and starting-state invariants. For performance, start with reusing the shortlisted messages. This preserves the candidate set and can be compared directly against the current walk. Measure any change to which candidates are visited separately, including [staged folding](../proposals/spr-staged-folding.md).
