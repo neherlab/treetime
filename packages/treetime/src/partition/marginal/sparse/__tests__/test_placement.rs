@@ -443,4 +443,75 @@ mod tests {
     }
     Ok(())
   }
+
+  /// The parsimony filter must change which places are scored and nothing else: with slack enough for every place it
+  /// gives the whole walk, and with no slack only the cheapest places, each with the score the whole walk gives it.
+  #[rstest]
+  fn test_the_filter_keeps_the_cheapest_places_and_their_scores(
+    #[values("A", "B", "C", "D", "E", "F")] pruned_name: &str,
+    #[values(false, true)] nonuniform: bool,
+  ) -> Result<(), Report> {
+    for &(case, tree, seqs) in CASES {
+      if tree != POLYTOMY {
+        continue;
+      }
+      let fx = fixture(tree, seqs, nonuniform)?;
+      let schedule = GraphSchedule::new(&fx.graph)?;
+      let states = PathStates::new(&fx.recon.partition, &schedule)?;
+      let pruned = fx
+        .graph
+        .node_parent(
+          fx.graph
+            .get_nodes()
+            .find(|node| &fx.names[node.key()] == pruned_name)
+            .map(|node| node.key())
+            .ok_or_else(|| eyre::eyre!("no node {pruned_name}"))?,
+        )?
+        .unwrap()
+        .1;
+      let walk = Walk {
+        graph: &fx.graph,
+        partition: &fx.recon.partition,
+        states: &states,
+        gtr: &fx.recon.gtr,
+        lengths: &fx.lengths,
+        backward: &fx.recon.edges.backward,
+        forward: &fx.recon.edges.forward,
+        pruned,
+      };
+      let whole: BTreeMap<_, _> = walk.scores(4)?.into_iter().map(|p| (p.target, p)).collect();
+
+      let wide: BTreeMap<_, _> = walk
+        .scores_within_slack(4, usize::MAX)?
+        .into_iter()
+        .map(|p| (p.target, p))
+        .collect();
+      assert_eq!(
+        whole.keys().collect::<Vec<_>>(),
+        wide.keys().collect::<Vec<_>>(),
+        "{case} {pruned_name}: slack enough for every place"
+      );
+
+      let best = whole.values().map(|p| p.cost).min().unwrap();
+      let tight = walk.scores_within_slack(4, 0)?;
+      assert!(!tight.is_empty(), "{case} {pruned_name}: no place survives");
+      for place in tight {
+        assert_eq!(
+          place.cost, best,
+          "{case} {pruned_name}: a place above the cheapest cost"
+        );
+        assert_eq!(
+          place.log_lh, whole[&place.target].log_lh,
+          "{case} {pruned_name}: the filter changed a score"
+        );
+      }
+      for place in whole.values().filter(|p| p.cost == best) {
+        assert!(
+          walk.scores_within_slack(4, 0)?.iter().any(|p| p.target == place.target),
+          "{case} {pruned_name}: the filter dropped a cheapest place"
+        );
+      }
+    }
+    Ok(())
+  }
 }

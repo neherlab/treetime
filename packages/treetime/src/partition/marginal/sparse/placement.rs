@@ -24,6 +24,7 @@ use eyre::Report;
 use ndarray::Array1;
 use smallvec::SmallVec;
 use std::cmp::Ordering;
+use std::collections::BTreeSet;
 use treetime_graph::edge::GraphEdgeKey;
 use treetime_graph::graph::Graph;
 use treetime_graph::key_map::EdgeMap;
@@ -296,6 +297,33 @@ fn attachment_cost(
   cost
 }
 
+/// The edges the walk is asked for, so that it builds no message it does not need.
+enum Candidates {
+  All,
+  Edges {
+    /// The edges whose place is scored.
+    score: BTreeSet<GraphEdgeKey>,
+    /// Those, and the edges of the paths that reach them, which are crossed to carry the messages.
+    cross: BTreeSet<GraphEdgeKey>,
+  },
+}
+
+impl Candidates {
+  fn crossed(&self, edge: GraphEdgeKey) -> bool {
+    match self {
+      Self::All => true,
+      Self::Edges { cross, .. } => cross.contains(&edge),
+    }
+  }
+
+  fn scored(&self, edge: GraphEdgeKey) -> bool {
+    match self {
+      Self::All => true,
+      Self::Edges { score, .. } => score.contains(&edge),
+    }
+  }
+}
+
 /// A neighbour of a node, and the edge that leads to it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Step {
@@ -326,12 +354,110 @@ impl Walk<'_> {
   /// The places within `radius` edges of the place the subtree was pruned from, each scored at the middle of the edge
   /// it splits, with the pendant length of the pruned edge.
   pub(crate) fn scores(&self, radius: usize) -> Result<Vec<Placement>, Report> {
+    self.scored(radius, &Candidates::All)
+  }
+
+  /// The same, scoring only the places whose parsimony cost is within `slack` of the cheapest place in the radius,
+  /// and carrying messages only along the paths that reach one.
+  ///
+  /// The cost of a place is read from the keys alone, so the first pass touches no message. Parsimony is not
+  /// monotonic along the tree: a cheap place can lie behind an expensive one, so the first pass covers the whole
+  /// radius before the second scores anything.
+  pub(crate) fn scores_within_slack(&self, radius: usize, slack: usize) -> Result<Vec<Placement>, Report> {
+    let costs = self.costs(radius)?;
+    let Some(best) = costs.iter().map(|(_, cost, _)| *cost).min() else {
+      return Ok(vec![]);
+    };
+    let within = |cost: &usize| *cost <= best.saturating_add(slack);
+    let score: BTreeSet<GraphEdgeKey> = costs
+      .iter()
+      .filter(|(_, cost, _)| within(cost))
+      .map(|(edge, _, _)| *edge)
+      .collect();
+    // The edges of the paths that reach a candidate are crossed, to carry the messages, but not scored.
+    let cross: BTreeSet<GraphEdgeKey> = costs
+      .iter()
+      .filter(|(_, cost, _)| within(cost))
+      .flat_map(|(_, _, path)| path.iter().copied())
+      .chain(score.iter().copied())
+      .collect();
+    self.scored(radius, &Candidates::Edges { score, cross })
+  }
+
+  /// The parsimony cost of every place in the radius, with the edges of the path the walk took to reach it. It reads
+  /// the keys only.
+  fn costs(&self, radius: usize) -> Result<Vec<(GraphEdgeKey, usize, Vec<GraphEdgeKey>)>, Report> {
+    let (parent, _) = self.graph.edge_endpoints(self.pruned)?;
+    let key = cross_key(&[], up_changes(self.partition, self.pruned));
+    let mut costs = vec![];
+    self.walk_costs(parent, None, &key, &[], radius, &mut costs)?;
+    Ok(costs)
+  }
+
+  fn walk_costs(
+    &self,
+    node: GraphNodeKey,
+    came_from: Option<Step>,
+    key: &[(usize, AsciiChar, AsciiChar)],
+    path: &[GraphEdgeKey],
+    radius: usize,
+    costs: &mut Vec<(GraphEdgeKey, usize, Vec<GraphEdgeKey>)>,
+  ) -> Result<(), Report> {
+    if radius == 0 {
+      return Ok(());
+    }
+    for target in self.steps(node)? {
+      if Some(target) == came_from || target.edge() == self.pruned {
+        continue;
+      }
+      let crossed = self.crossed(target);
+      let next_key = cross_key(key, crossed);
+      costs.push((
+        target.edge(),
+        attachment_cost(key, &next_key, &self.backward[&self.pruned].child_no_data),
+        path.to_vec(),
+      ));
+      let (next, back) = self.across(node, target)?;
+      let mut path = path.to_vec();
+      path.push(target.edge());
+      self.walk_costs(next, Some(back), &next_key, &path, radius - 1, costs)?;
+    }
+    Ok(())
+  }
+
+  fn scored(&self, radius: usize, candidates: &Candidates) -> Result<Vec<Placement>, Report> {
     let (parent, subtree) = self.graph.edge_endpoints(self.pruned)?;
     let key = cross_key(&[], up_changes(self.partition, self.pruned));
     let pendant = self.lengths[&self.pruned];
     let mut places = vec![];
-    self.visit(parent, None, None, &key, subtree, pendant, radius, &mut places)?;
+    self.visit(
+      parent,
+      None,
+      None,
+      &key,
+      subtree,
+      pendant,
+      radius,
+      candidates,
+      &mut places,
+    )?;
     Ok(places)
+  }
+
+  /// The states of the node the walk leaves, read through the states of the one the step reaches.
+  fn crossed(&self, step: Step) -> Vec<(usize, AsciiChar, AsciiChar)> {
+    match step {
+      Step::Up(edge) => up_changes(self.partition, edge),
+      Step::Down(_, edge) => down_changes(self.partition, edge),
+    }
+  }
+
+  /// The node a step reaches, and the step that leads back.
+  fn across(&self, node: GraphNodeKey, step: Step) -> Result<(GraphNodeKey, Step), Report> {
+    Ok(match step {
+      Step::Up(edge) => (self.graph.get_source_node_key(edge)?, Step::Down(node, edge)),
+      Step::Down(child, edge) => (child, Step::Up(edge)),
+    })
   }
 
   /// Scores every edge out of `node` but the one the walk came from, then crosses each of them.
@@ -345,6 +471,7 @@ impl Walk<'_> {
     subtree: GraphNodeKey,
     pendant: f64,
     radius: usize,
+    candidates: &Candidates,
     places: &mut Vec<Placement>,
   ) -> Result<(), Report> {
     if radius == 0 {
@@ -352,7 +479,7 @@ impl Walk<'_> {
     }
     let steps = self.steps(node)?;
     for &target in &steps {
-      if Some(target) == came_from || target.edge() == self.pruned {
+      if Some(target) == came_from || target.edge() == self.pruned || !candidates.crossed(target.edge()) {
         continue;
       }
       let half = self.lengths[&target.edge()] / 2.0;
@@ -392,29 +519,28 @@ impl Walk<'_> {
           length: pendant,
         },
       ];
-      let log_lh = vertex_log_lh(&self.frame(node), &arms)?;
+      let log_lh = if candidates.scored(target.edge()) {
+        Some(vertex_log_lh(&self.frame(node), &arms)?)
+      } else {
+        None
+      };
       drop(arms);
-      let (next, back) = match target {
-        Step::Up(edge) => (self.graph.get_source_node_key(edge)?, Step::Down(node, edge)),
-        Step::Down(child, edge) => (child, Step::Up(edge)),
-      };
-      // The states of the node the walk leaves, read through the states of the one it reaches. Every message built
-      // before the step is keyed through them.
-      let crossed: Vec<_> = match target {
-        Step::Up(edge) => up_changes(self.partition, edge),
-        Step::Down(_, edge) => down_changes(self.partition, edge),
-      };
+      let (next, back) = self.across(node, target)?;
+      // Every message built before the step is keyed through the states of the node the walk reaches.
+      let crossed = self.crossed(target);
       let carried = Carried {
         message: outside,
         at: node,
         key: cross_key(&[], crossed.iter().copied()),
       };
       let key = cross_key(key, crossed);
-      places.push(Placement {
-        target: target.edge(),
-        log_lh,
-        cost: attachment_cost(arms_key, &key, &self.backward[&self.pruned].child_no_data),
-      });
+      if let Some(log_lh) = log_lh {
+        places.push(Placement {
+          target: target.edge(),
+          log_lh,
+          cost: attachment_cost(arms_key, &key, &self.backward[&self.pruned].child_no_data),
+        });
+      }
       self.visit(
         next,
         Some(back),
@@ -423,6 +549,7 @@ impl Walk<'_> {
         subtree,
         pendant,
         radius - 1,
+        candidates,
         places,
       )?;
     }
