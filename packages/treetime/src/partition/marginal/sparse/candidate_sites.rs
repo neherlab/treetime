@@ -95,7 +95,7 @@ impl CandidateSites {
       .map(move |(index, &(pos, state))| (pos, state, &self.references[index * n..(index + 1) * n]))
   }
 
-  pub(crate) fn relabel(&mut self, label: impl Fn(usize, AsciiChar) -> AsciiChar) {
+  pub(crate) fn relabel(&mut self, mut label: impl FnMut(usize, AsciiChar) -> AsciiChar) {
     for (pos, state) in &mut self.sites {
       *state = label(*pos, *state);
     }

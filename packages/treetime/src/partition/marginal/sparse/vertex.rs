@@ -122,11 +122,19 @@ pub(crate) fn vertex_product(
   output: ProfileSpace,
 ) -> Result<SparseSeqDistribution, Report> {
   let sequence = vertex.states.node(vertex.key);
-  vertex_product_inner(vertex, &sequence, factors, layout, gtr_weight, output)
+  vertex_product_inner(
+    vertex,
+    &sequence,
+    SiteLabels::FromFactors,
+    factors,
+    layout,
+    gtr_weight,
+    output,
+  )
 }
 
-/// The same product, with the states of the vertex read by something other than the node itself. A placement reads
-/// the states a node inherits where it has none of its own.
+/// The same product, with the states of the vertex read by something other than the node itself, which also labels
+/// the candidate sites. A placement reads the states a node inherits where it has none of its own.
 #[cfg_attr(
   not(test),
   expect(dead_code, reason = "the walk of the placement prototype will build it")
@@ -138,12 +146,30 @@ pub(crate) fn vertex_product_with_sequence(
   gtr_weight: Option<&Array1<f64>>,
   output: ProfileSpace,
 ) -> Result<SparseSeqDistribution, Report> {
-  vertex_product_inner(vertex, sequence, factors, None, gtr_weight, output)
+  vertex_product_inner(
+    vertex,
+    sequence,
+    SiteLabels::FromSequence,
+    factors,
+    None,
+    gtr_weight,
+    output,
+  )
+}
+
+/// Where the states of the vertex at the candidate sites come from.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SiteLabels {
+  /// From the factors: the substitutions of the edges and the states of the rows, as the passes read them.
+  FromFactors,
+  /// From the sequence of the vertex, as a placement reads it.
+  FromSequence,
 }
 
 fn vertex_product_inner(
   vertex: &Vertex<'_>,
   sequence: &dyn NodeSeq,
+  labels: SiteLabels,
   factors: &[VertexFactor<'_>],
   layout: Option<OutputLayout<'_>>,
   gtr_weight: Option<&Array1<f64>>,
@@ -195,10 +221,17 @@ fn vertex_product_inner(
           if range_contains(no_data, *pos) {
             continue;
           }
+          // Where the vertex has a state but the edge deletes it, which only a placement meets, the vertex keeps the
+          // state of the parent, read through the deletion.
           let state = if range_contains(&obs.ranges.non_char, *pos) {
             profile.state
           } else {
-            states.child_state(edge, *pos, profile.state)
+            let child_state = states.child_state(edge, *pos, profile.state);
+            if alphabet.is_canonical(child_state) {
+              child_state
+            } else {
+              profile.state
+            }
           };
           events.or_insert(*pos, SiteSlot::State, state);
           events.or_insert(*pos, SiteSlot::Reference(index), profile.state);
@@ -238,8 +271,51 @@ fn vertex_product_inner(
       },
     }
   }
+  if labels == SiteLabels::FromSequence {
+    // Read through deletions, an insertion where the upper end has a state is a substitution, which the edges list as
+    // explicit sites.
+    for (index, factor) in factors.iter().enumerate() {
+      let (child, upper_is_vertex) = match factor.side {
+        FactorSide::Child { child, .. } => (child, true),
+        FactorSide::Parent { .. } => (key, false),
+        FactorSide::Vertex | FactorSide::Remote { .. } => continue,
+      };
+      for (pos, upper, lower) in states.insertion_changes(child) {
+        if !alphabet.is_canonical(upper) || range_contains(no_data, pos) {
+          continue;
+        }
+        let (vertex_state, reference) = if upper_is_vertex {
+          (upper, lower)
+        } else {
+          (lower, upper)
+        };
+        events.insert(pos, SiteSlot::State, vertex_state);
+        events.insert(pos, SiteSlot::Reference(index), reference);
+      }
+    }
+  }
   let mut sites = events.finish();
   sites.relabel(|pos, state| own_state(alphabet, obs, pos, state));
+  if labels == SiteLabels::FromSequence {
+    // Every candidate site where the vertex has a state takes it from the sequence, in one walk over the sites. The
+    // states that the factors give are those of rows, which at a node gapped in the passes is only the most likely
+    // state, and an indel gives none where a placement reads the vertex through a deletion.
+    let points = sites
+      .iter()
+      .filter(|&(pos, _, _)| !range_contains(&obs.ranges.non_char, pos))
+      .map(|(pos, _, _)| (pos, pos + 1))
+      .collect_vec();
+    if !points.is_empty() {
+      let mut states = Vec::with_capacity(points.len());
+      sequence.for_each_state(&points, &mut |pos, state| states.push((pos, state)));
+      // Both the sites and the states are ordered by position, so one pass merges them.
+      let mut states = states.into_iter().peekable();
+      sites.relabel(|pos, state| {
+        while states.next_if(|&(at, _)| at < pos).is_some() {}
+        states.next_if(|&(at, _)| at == pos).map_or(state, |(_, found)| found)
+      });
+    }
+  }
   sites.fill_missing_references(|index, pos, state| match factors[index].side {
     FactorSide::Child { child, edge, no_data } => {
       if range_contains(no_data, pos) {

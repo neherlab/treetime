@@ -12,6 +12,7 @@ use treetime_graph::node::GraphNodeKey;
 use treetime_graph::schedule::GraphSchedule;
 use treetime_primitives::{AsciiChar, AsciiTable, Seq};
 use treetime_utils::interval::range_difference::range_difference;
+use treetime_utils::interval::range_intersection::range_intersection;
 use treetime_utils::interval::range_union::range_union;
 
 impl NodeSeq for Seq {
@@ -72,6 +73,17 @@ pub(crate) fn count_states(
   let mut counts: SmallVec<[usize; INLINE_STATES]> = smallvec![0; alphabet.n_canonical()];
   add_state_counts(alphabet, &mut counts, ranges, listed, |pos| sequence[pos]);
   counts
+}
+
+/// How a walk up the tree reads the states of a node.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reading {
+  /// The states of the node, with its unknown ranges as unknown.
+  States,
+  /// The same, with the states inherited from the ancestors on its unknown ranges.
+  Reference,
+  /// The same, and on the ranges that a deletion leaves gapped, the states that the deletion removed.
+  Ancestral,
 }
 
 pub(crate) struct PathStates<'a> {
@@ -166,6 +178,55 @@ impl<'a> PathStates<'a> {
     }
   }
 
+  /// The positions where the sequence that an insertion on the edge into `child` gains differs from the states of the
+  /// parent read through deletions, as `(position, parent state, child state)`: a gap where no ancestor has a state, or
+  /// the state that a deletion above removed. Read with one walk over the range of each insertion.
+  pub(crate) fn insertion_changes(&self, child: GraphNodeKey) -> Vec<(usize, AsciiChar, AsciiChar)> {
+    let Some(&(parent, edge)) = self.parents.get(child) else {
+      return vec![];
+    };
+    let mut changes = vec![];
+    for indel in self.partition.obs_edges[&edge]
+      .indels
+      .iter()
+      .filter(|indel| !indel.is_deletion())
+    {
+      self
+        .node(parent)
+        .for_each_ancestral_state(&[indel.range], &mut |pos, upper| {
+          let lower = indel.seq[pos - indel.range.0];
+          if upper != lower {
+            changes.push((pos, upper, lower));
+          }
+        });
+    }
+    changes.sort_by_key(|&(pos, _, _)| pos);
+    changes
+  }
+
+  /// The positions where the states of `child` and of its parent differ, read through deletions, as `(position, parent
+  /// state, child state)`: the substitutions of the edge and the sequence an insertion on it gains.
+  #[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the walk of the placement prototype will build it")
+  )]
+  pub(crate) fn edge_changes(&self, child: GraphNodeKey) -> Vec<(usize, AsciiChar, AsciiChar)> {
+    let Some(&(_, edge)) = self.parents.get(child) else {
+      return vec![];
+    };
+    let insertions = self.insertion_changes(child);
+    let subs = self
+      .subs(edge)
+      .iter()
+      .filter(|sub| insertions.binary_search_by_key(&sub.pos(), |&(pos, _, _)| pos).is_err())
+      .map(|sub| (sub.pos(), sub.reff(), sub.qry()))
+      .collect::<Vec<_>>();
+    let mut changes = insertions;
+    changes.extend(subs);
+    changes.sort_by_key(|&(pos, _, _)| pos);
+    changes
+  }
+
   fn edge_event(&self, edge: GraphEdgeKey, pos: usize) -> Option<EdgeEvent<'_>> {
     let edge_obs = &self.partition.obs_edges[&edge];
     if let Some(indel) = edge_obs
@@ -179,7 +240,7 @@ impl<'a> PathStates<'a> {
     Sub::at_position(self.subs(edge), pos).map(EdgeEvent::Sub)
   }
 
-  fn overrides(&self, mut key: GraphNodeKey, ranges: &[(usize, usize)], mark_unknown: bool) -> Overrides<'_> {
+  fn overrides(&self, mut key: GraphNodeKey, ranges: &[(usize, usize)], reading: Reading) -> Overrides<'_> {
     let alphabet = &self.partition.alphabet;
     let disjoint = ranges.iter().all(|(start, end)| start < end) && ranges.is_sorted_by(|a, b| a.1 <= b.0);
     let mut remaining = if disjoint {
@@ -213,7 +274,7 @@ impl<'a> PathStates<'a> {
       };
       let unknown = &self.partition.obs_nodes[&key].ranges.unknown;
       let (low, high) = (remaining[0].0, remaining[remaining.len() - 1].1);
-      let overlaps = mark_unknown
+      let overlaps = reading == Reading::States
         && matches!((unknown.first(), unknown.last()), (Some(first), Some(last)) if first.0 < high && low < last.1);
       if overlaps {
         let first = unknown.partition_point(|&(_, end)| end <= low);
@@ -235,7 +296,7 @@ impl<'a> PathStates<'a> {
       }
       for indel in self.partition.obs_edges[&edge].indels.iter().rev() {
         claim(&mut remaining, &mut parts, indel.range, |(start, end)| {
-          if indel.is_deletion() {
+          if indel.is_deletion() && reading != Reading::Ancestral {
             Part::Fill(alphabet.gap())
           } else {
             Part::Slice(&indel.seq[start - indel.range.0..end - indel.range.0])
@@ -274,7 +335,7 @@ impl NodeSeq for PathSeq<'_, '_> {
     ranges: &[(usize, usize)],
     listed: &[usize],
   ) -> SmallVec<[usize; INLINE_STATES]> {
-    self.count(alphabet, ranges, listed, true)
+    self.count(alphabet, ranges, listed, Reading::States)
   }
 
   fn count_reference_states(
@@ -283,23 +344,67 @@ impl NodeSeq for PathSeq<'_, '_> {
     ranges: &[(usize, usize)],
     listed: &[usize],
   ) -> SmallVec<[usize; INLINE_STATES]> {
-    self.count(alphabet, ranges, listed, false)
+    self.count(alphabet, ranges, listed, Reading::Reference)
   }
 
   fn for_each_state(&self, ranges: &[(usize, usize)], visit: &mut dyn FnMut(usize, AsciiChar)) {
-    self.for_each(ranges, visit);
+    self.for_each(ranges, Reading::States, visit);
   }
 }
 
 impl PathSeq<'_, '_> {
+  /// Counts of the canonical states of the node on the ranges, without the listed positions, read through deletions:
+  /// where a deletion leaves the node gapped, the states that the deletion removed, which are the states that index the
+  /// rows of messages there.
+  #[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the walk of the placement prototype will build it")
+  )]
+  pub(crate) fn count_ancestral_states(
+    &self,
+    alphabet: &Alphabet,
+    ranges: &[(usize, usize)],
+    listed: &[usize],
+  ) -> SmallVec<[usize; INLINE_STATES]> {
+    self.count(alphabet, ranges, listed, Reading::Ancestral)
+  }
+
+  /// The parts of the ranges where the node has no canonical state even read through deletions: sequence that an
+  /// insertion below gained, and unknown ancestral states.
+  #[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the walk of the placement prototype will build it")
+  )]
+  pub(crate) fn ancestral_gaps(&self, ranges: &[(usize, usize)]) -> Vec<(usize, usize)> {
+    let alphabet = &self.states.partition.alphabet;
+    let Overrides { base, remaining, parts } = self.states.overrides(self.key, ranges, Reading::Ancestral);
+    let mut gaps = vec![];
+    // The sequence of an indel is a stretch of states; only a filled stretch can lack one.
+    for ((start, end), part) in parts {
+      if let Part::Fill(state) = part
+        && !alphabet.is_canonical(state)
+      {
+        gaps.push((start, end));
+      }
+    }
+    match base {
+      Some(base) => gaps.extend(range_intersection(&[
+        remaining,
+        self.states.partition.obs_nodes[&base].ranges.non_char.clone(),
+      ])),
+      None => gaps.extend(remaining),
+    }
+    range_union(&[gaps])
+  }
+
   fn count(
     &self,
     alphabet: &Alphabet,
     ranges: &[(usize, usize)],
     listed: &[usize],
-    mark_unknown: bool,
+    reading: Reading,
   ) -> SmallVec<[usize; INLINE_STATES]> {
-    let Overrides { base, remaining, parts } = self.states.overrides(self.key, ranges, mark_unknown);
+    let Overrides { base, remaining, parts } = self.states.overrides(self.key, ranges, reading);
     let states = self.states;
     let mut counts = match base {
       None => smallvec![0; alphabet.n_canonical()],
@@ -318,8 +423,13 @@ impl PathSeq<'_, '_> {
     counts
   }
 
-  fn for_each(&self, ranges: &[(usize, usize)], visit: &mut dyn FnMut(usize, AsciiChar)) {
-    let Overrides { base, remaining, parts } = self.states.overrides(self.key, ranges, true);
+  /// The states of the node on the ranges, read through deletions, as `fn count_ancestral_states()` counts them.
+  pub(crate) fn for_each_ancestral_state(&self, ranges: &[(usize, usize)], visit: &mut dyn FnMut(usize, AsciiChar)) {
+    self.for_each(ranges, Reading::Ancestral, visit);
+  }
+
+  fn for_each(&self, ranges: &[(usize, usize)], reading: Reading, visit: &mut dyn FnMut(usize, AsciiChar)) {
+    let Overrides { base, remaining, parts } = self.states.overrides(self.key, ranges, reading);
     let mut pieces = parts
       .into_iter()
       .map(|(range, part)| (range, Some(part)))

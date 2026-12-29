@@ -113,7 +113,7 @@ mod tests {
         let pruned = edge.key();
         let (p, s) = fx.graph.edge_endpoints(pruned)?;
         let name = format!("{case} {}", &fx.names[s]);
-        let key = cross_key(&[], up_changes(partition, pruned));
+        let key = cross_key(&[], up_changes(&states, s));
         let mut arms = vec![];
         if let Some((_, parent_edge)) = fx.graph.node_parent(p)? {
           arms.push(Arm {
@@ -148,12 +148,7 @@ mod tests {
           },
           length: fx.lengths[&pruned],
         });
-        let frame = Frame {
-          partition,
-          states: &states,
-          gtr: &fx.recon.gtr,
-          key: p,
-        };
+        let frame = Frame::new(partition, &states, &fx.recon.gtr, p)?;
         expected.insert(name.clone(), fx.log_lh);
         actual.insert(name, vertex_log_lh(&frame, &arms)?.value());
       }
@@ -241,16 +236,11 @@ mod tests {
           length: fx.lengths[&edge],
         });
       }
-      let frame = Frame {
-        partition,
-        states: &states,
-        gtr: &fx.recon.gtr,
-        key: frame_key,
-      };
+      let frame = Frame::new(partition, &states, &fx.recon.gtr, frame_key)?;
       let outside = outgoing(&frame, &out_arms)?;
 
       // The three messages that meet at the new vertex, with the frame as their reference.
-      let pruned_key = cross_key(&[], up_changes(partition, pruned_edge));
+      let pruned_key = cross_key(&[], up_changes(&states, node_of(pruned_name)?));
       let pruned_back = &backward[&pruned_edge];
       let mut arms = vec![Arm {
         message: &outside,
@@ -412,9 +402,9 @@ mod tests {
         fx.recon.partition.root_sequence.iter().copied().collect::<Vec<_>>(),
       );
       for key in schedule.preorder() {
-        for (child, edge) in fx.graph.children_keys_of(fx.graph.get_node(*key).unwrap()) {
+        for (child, _) in fx.graph.children_keys_of(fx.graph.get_node(*key).unwrap()) {
           let mut seq = reference[key].clone();
-          for (pos, parent, state) in down_changes(&fx.recon.partition, edge) {
+          for (pos, parent, state) in down_changes(&states, child) {
             assert_eq!(
               seq[pos], parent,
               "the edge into {} disagrees at {pos}",
@@ -731,6 +721,61 @@ mod tests {
       scores(&mut filtered.iter()),
       epsilon = 1e-9
     );
+    Ok(())
+  }
+
+  /// Parsimony reads a deleted range through its ancestral states, as the likelihood does with gaps as missing data: a
+  /// subtree that carries the deleted states costs nothing on the edges of the deleted clade, and one that carries other
+  /// states costs one substitution per differing site. The costs are written by hand. `D` and `E` share a deletion of
+  /// the sites 2 to 4, whose states `GTA` the rest of the tree keeps.
+  #[rstest]
+  #[case::carries_the_deleted_states("ACGTAC", 0)]
+  #[case::carries_other_states("ACCCCC", 3)]
+  fn test_parsimony_reads_a_deleted_range_through_its_ancestral_states(
+    #[case] pruned_seq: &str,
+    #[case] cost: usize,
+  ) -> Result<(), Report> {
+    let seqs = [pruned_seq, "ACGTAC", "ACGTAC", "AC---C", "AC---C"];
+    let fx = fixture(TREE, &seqs, false)?;
+    let schedule = GraphSchedule::new(&fx.graph)?;
+    let states = PathStates::new(&fx.recon.partition, &schedule)?;
+    let edge_into = |name: &str| -> Result<_, Report> {
+      let node = fx
+        .graph
+        .get_nodes()
+        .find(|node| &fx.names[node.key()] == name)
+        .map(|node| node.key())
+        .ok_or_else(|| eyre::eyre!("no node {name}"))?;
+      Ok(
+        fx.graph
+          .node_parent(node)?
+          .ok_or_else(|| eyre::eyre!("{name} is the root"))?
+          .1,
+      )
+    };
+    let walk = Walk {
+      graph: &fx.graph,
+      partition: &fx.recon.partition,
+      states: &states,
+      gtr: &fx.recon.gtr,
+      lengths: &fx.lengths,
+      backward: &fx.recon.edges.backward,
+      forward: &fx.recon.edges.forward,
+      pruned: edge_into("A")?,
+    };
+    let places = walk.scores(usize::MAX)?;
+    let mut expected = BTreeMap::new();
+    let mut actual = BTreeMap::new();
+    for target in ["DE", "D", "E", "C"] {
+      let edge = edge_into(target)?;
+      let place = places
+        .iter()
+        .find(|place| place.target == edge)
+        .ok_or_else(|| eyre::eyre!("the walk did not reach {target}"))?;
+      expected.insert(target, cost);
+      actual.insert(target, place.cost);
+    }
+    assert_eq!(expected, actual);
     Ok(())
   }
 }

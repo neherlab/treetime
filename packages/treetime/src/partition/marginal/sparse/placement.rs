@@ -32,6 +32,7 @@ use treetime_graph::key_map::EdgeMap;
 use treetime_graph::node::GraphNodeKey;
 use treetime_primitives::{AsciiChar, LogLh};
 use treetime_utils::interval::range::range_contains;
+use treetime_utils::interval::range_difference::range_difference;
 use treetime_utils::make_internal_report;
 
 /// A message arriving at the vertex of an attachment, with its side and the length that separates it from the vertex.
@@ -41,12 +42,32 @@ pub(crate) struct Arm<'a> {
   pub(crate) length: f64,
 }
 
-/// The vertex of an attachment: the node whose states index the product.
+/// The vertex of an attachment: the node whose states index the product, with the observation through which it collects
+/// the messages of the whole tree, built once for every product at the node.
 pub(crate) struct Frame<'a> {
   pub(crate) partition: &'a PartitionMarginalSparse,
   pub(crate) states: &'a PathStates<'a>,
   pub(crate) gtr: &'a GTR,
   pub(crate) key: GraphNodeKey,
+  obs: SparseNodeObs,
+}
+
+impl<'a> Frame<'a> {
+  pub(crate) fn new(
+    partition: &'a PartitionMarginalSparse,
+    states: &'a PathStates<'a>,
+    gtr: &'a GTR,
+    key: GraphNodeKey,
+  ) -> Result<Self, Report> {
+    let obs = collecting_obs(partition, states, key)?;
+    Ok(Self {
+      partition,
+      states,
+      gtr,
+      key,
+      obs,
+    })
+  }
 }
 
 /// An arm propagated to the vertex of its frame, ready to enter a product there.
@@ -91,12 +112,11 @@ fn product(
   weight: Option<&Array1<f64>>,
   space: ProfileSpace,
 ) -> Result<SparseSeqDistribution, Report> {
-  let obs = collecting_obs(frame)?;
   let vertex = Vertex {
     partition: frame.partition,
     states: frame.states,
     key: frame.key,
-    obs: &obs,
+    obs: &frame.obs,
     no_data: &[],
   };
   vertex_product_with_sequence(
@@ -134,8 +154,9 @@ pub(crate) fn outgoing(frame: &Frame<'_>, arms: &[Arm<'_>]) -> Result<SparseSeqD
 }
 
 /// The states of a node as a vertex of a placement reads them: where the node has no state of its own but the
-/// product covers the position, the state it inherits from its ancestors stands for it, so that the counts of the
-/// product and the composition of the vertex agree.
+/// product covers the position, the state it inherits stands for it, read through deletions, so that the counts of the
+/// product and the composition of the vertex agree, and a deleted range counts by the states that index the rows of the
+/// messages there.
 struct ReferenceSeq<'s, 'a>(PathSeq<'s, 'a>);
 
 impl NodeSeq for ReferenceSeq<'_, '_> {
@@ -145,7 +166,7 @@ impl NodeSeq for ReferenceSeq<'_, '_> {
     ranges: &[(usize, usize)],
     listed: &[usize],
   ) -> SmallVec<[usize; INLINE_STATES]> {
-    self.0.count_reference_states(alphabet, ranges, listed)
+    self.count_reference_states(alphabet, ranges, listed)
   }
 
   fn count_reference_states(
@@ -154,34 +175,47 @@ impl NodeSeq for ReferenceSeq<'_, '_> {
     ranges: &[(usize, usize)],
     listed: &[usize],
   ) -> SmallVec<[usize; INLINE_STATES]> {
-    self.0.count_reference_states(alphabet, ranges, listed)
+    self.0.count_ancestral_states(alphabet, ranges, listed)
   }
 
   fn for_each_state(&self, ranges: &[(usize, usize)], visit: &mut dyn FnMut(usize, AsciiChar)) {
-    self.0.for_each_state(ranges, visit);
+    self.0.for_each_ancestral_state(ranges, visit);
   }
 }
 
-/// The observation of a vertex that collects the messages of the whole tree: it has a state at every position that
-/// the tree has data at, so the positions where the node itself has none count with the state it inherits.
-fn collecting_obs(frame: &Frame<'_>) -> Result<SparseNodeObs, Report> {
-  let alphabet = &frame.partition.alphabet;
-  let own = &frame.partition.obs_nodes[&frame.key];
+/// The observation of a vertex that collects the messages of the whole tree: it has a state at every position where
+/// the tree has one, so the positions where the node itself has none, unknown or gapped, count with the state it
+/// inherits, read through deletions. Only sequence that no ancestor has, gained by an insertion below, stays gapped.
+///
+/// A deleted range may not stay gapped as in the passes, which add the evidence from beyond the deletion apart from
+/// the product (`fn unobserved_log_lh()`): at a placement that evidence arrives in the ranged rows of the arms, which
+/// must enter the product as ranges.
+fn collecting_obs(
+  partition: &PartitionMarginalSparse,
+  states: &PathStates<'_>,
+  key: GraphNodeKey,
+) -> Result<SparseNodeObs, Report> {
+  let alphabet = &partition.alphabet;
+  let own = &partition.obs_nodes[&key];
   let mut composition = own.composition.clone();
-  if !own.ranges.unknown.is_empty() {
-    for (state, count) in
-      alphabet.canonical().zip(
-        frame
-          .states
-          .node(frame.key)
-          .count_reference_states(alphabet, &own.ranges.unknown, &[]),
-      )
+  let (gained, inherited) = if own.ranges.non_char.is_empty() {
+    (vec![], vec![])
+  } else {
+    let node = states.node(key);
+    let gained = node.ancestral_gaps(&own.ranges.non_char);
+    let inherited = range_difference(&own.ranges.non_char, &gained);
+    (gained, inherited)
+  };
+  if !inherited.is_empty() {
+    for (state, count) in alphabet
+      .canonical()
+      .zip(states.node(key).count_ancestral_states(alphabet, &inherited, &[]))
     {
       composition.adjust_count(state, isize::try_from(count)?);
     }
   }
   Ok(SparseNodeObs {
-    ranges: ObservationRanges::new(vec![], own.ranges.gaps.clone()),
+    ranges: ObservationRanges::new(vec![], gained),
     composition,
     fitch: FitchSeqDistribution::default(),
   })
@@ -233,45 +267,20 @@ pub(crate) fn cross_key(
   merged
 }
 
-/// The changes of states when crossing an edge from child to parent: `(position, child state, parent state)`.
-pub(crate) fn up_changes(
-  partition: &PartitionMarginalSparse,
-  edge: GraphEdgeKey,
-) -> Vec<(usize, AsciiChar, AsciiChar)> {
-  edge_changes(partition, edge)
+/// The changes of states when crossing the edge into `child` from the child to the parent: `(position, child state,
+/// parent state)`, read through deletions.
+pub(crate) fn up_changes(states: &PathStates<'_>, child: GraphNodeKey) -> Vec<(usize, AsciiChar, AsciiChar)> {
+  states
+    .edge_changes(child)
+    .into_iter()
     .map(|(pos, parent, child)| (pos, child, parent))
     .collect()
 }
 
-/// The changes of the states when crossing an edge from the parent to the child, as `fn cross_key()` takes them.
-pub(crate) fn down_changes(
-  partition: &PartitionMarginalSparse,
-  edge: GraphEdgeKey,
-) -> Vec<(usize, AsciiChar, AsciiChar)> {
-  edge_changes(partition, edge).collect()
-}
-
-/// Every position where the states of the two ends of an edge differ, as `(position, parent state, child state)`:
-/// its substitutions, and the gap an indel leaves at one of its ends, as `PathStates` reads them.
-fn edge_changes(
-  partition: &PartitionMarginalSparse,
-  edge: GraphEdgeKey,
-) -> impl Iterator<Item = (usize, AsciiChar, AsciiChar)> + '_ {
-  let obs = &partition.obs_edges[&edge];
-  let gap = partition.alphabet.gap();
-  let subs = obs.fitch_subs().iter().map(|sub| (sub.pos(), sub.reff(), sub.qry()));
-  let indels = obs.indels.iter().flat_map(move |indel| {
-    (indel.range.0..indel.range.1).map(move |pos| {
-      let letter = indel.seq[pos - indel.range.0];
-      if indel.is_deletion() {
-        (pos, letter, gap)
-      } else {
-        (pos, gap, letter)
-      }
-    })
-  });
-  // An indel takes precedence, as `fn PathStates::edge_event()` gives it.
-  indels.chain(subs)
+/// The changes of the states when crossing the edge into `child` from the parent to the child, as `fn cross_key()`
+/// takes them.
+pub(crate) fn down_changes(states: &PathStates<'_>, child: GraphNodeKey) -> Vec<(usize, AsciiChar, AsciiChar)> {
+  states.edge_changes(child)
 }
 
 /// A walk over the places a pruned subtree can be attached at, scoring each from the messages of the fitted tree.
@@ -436,8 +445,8 @@ impl Walk<'_> {
   /// The parsimony cost of every place in the radius, each with the place the walk crossed to reach its edge. It reads
   /// the keys only.
   fn costs(&self, radius: usize) -> Result<Vec<PlaceCost>, Report> {
-    let (parent, _) = self.graph.edge_endpoints(self.pruned)?;
-    let key = cross_key(&[], up_changes(self.partition, self.pruned));
+    let (parent, subtree) = self.graph.edge_endpoints(self.pruned)?;
+    let key = cross_key(&[], up_changes(self.states, subtree));
     let mut costs = vec![];
     self.walk_costs(parent, None, &key, None, radius, &mut costs)?;
     Ok(costs)
@@ -459,7 +468,7 @@ impl Walk<'_> {
       if Some(target) == came_from || target.edge() == self.pruned {
         continue;
       }
-      let crossed = self.crossed(target);
+      let crossed = self.crossed(node, target);
       let next_key = cross_key(key, crossed);
       let index = costs.len();
       costs.push(PlaceCost {
@@ -491,7 +500,7 @@ impl Walk<'_> {
     division_from: usize,
   ) -> Result<Vec<Placement>, Report> {
     let (parent, subtree) = self.graph.edge_endpoints(self.pruned)?;
-    let key = cross_key(&[], up_changes(self.partition, self.pruned));
+    let key = cross_key(&[], up_changes(self.states, subtree));
     let pruned_back = &self.backward[&self.pruned];
     let context = Context {
       subtree,
@@ -511,10 +520,10 @@ impl Walk<'_> {
   }
 
   /// The states of the node the walk leaves, read through the states of the one the step reaches.
-  fn crossed(&self, step: Step) -> Vec<(usize, AsciiChar, AsciiChar)> {
+  fn crossed(&self, node: GraphNodeKey, step: Step) -> Vec<(usize, AsciiChar, AsciiChar)> {
     match step {
-      Step::Up(edge) => up_changes(self.partition, edge),
-      Step::Down(_, edge) => down_changes(self.partition, edge),
+      Step::Up(_) => up_changes(self.states, node),
+      Step::Down(child, _) => down_changes(self.states, child),
     }
   }
 
@@ -552,7 +561,7 @@ impl Walk<'_> {
     if !steps.iter().copied().any(is_target) {
       return Ok(());
     }
-    let frame = self.frame(node);
+    let frame = self.frame(node)?;
     // Every side of the node but the subtree: the side the walk came from, whose message it carries, and the sides
     // that the fitted tree describes.
     let mut arms: Vec<(Option<Step>, Propagated<'_>)> = vec![];
@@ -607,7 +616,7 @@ impl Walk<'_> {
       };
       let (next, back) = self.across(node, target)?;
       // Every message built before the step is keyed through the states of the node the walk reaches.
-      let crossed = self.crossed(target);
+      let crossed = self.crossed(node, target);
       let carried = Carried {
         message: outside,
         at: node,
@@ -665,13 +674,8 @@ impl Walk<'_> {
     Ok(product(frame, &factors, Some(self.gtr.pi()), ProfileSpace::Probability)?.log_lh)
   }
 
-  fn frame(&self, key: GraphNodeKey) -> Frame<'_> {
-    Frame {
-      partition: self.partition,
-      states: self.states,
-      gtr: self.gtr,
-      key,
-    }
+  fn frame(&self, key: GraphNodeKey) -> Result<Frame<'_>, Report> {
+    Frame::new(self.partition, self.states, self.gtr, key)
   }
 
   fn steps(&self, node: GraphNodeKey) -> Result<Vec<Step>, Report> {
