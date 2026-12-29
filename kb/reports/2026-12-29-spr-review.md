@@ -10,7 +10,7 @@ Reviewed `3e03a8b68` on 2026-12-29, including the [optimizer integration](../pro
 | H | Require realised gain (fixed in `0602a2931`) | A negative threshold admitted repeated losses. The default threshold protects against this case. |
 | M | Evaluate the last fit (fixed in `46bf53fda`) | With one iteration, the search starts before any length update takes effect. |
 | M | Poll cancellation within search (fixed in `d48848fec`) | A whole search can run between checks. |
-| M | [Reuse shortlist messages](../issues/M-spr-reuse-shortlist-messages.md) | The last two walks rebuild the same paths for the same targets. |
+| M | Reuse shortlist messages (fixed in `7c9ff0512`: fitted places are scored on their rows) | The last two walks rebuild the same paths for the same targets. |
 | M | [Reduce late-round scans](../issues/M-spr-late-round-search.md) | Empty rounds accounted for 37% of search time in the SARS-CoV-2 run. |
 | M | Release rejected trials (fixed in `4c945f9f3`) | Failed trials overlap retries. Peak memory impact needs measurement. |
 | M | [Audit distinct attachments](../issues/M-spr-distinct-attachments.md) | Three slots can represent one node. The effect on final likelihood is open. |
