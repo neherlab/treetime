@@ -64,17 +64,57 @@ All times are on one thread. The search costs about 100 times the pass, and **a 
 
 The three message walks rebuild the same frames, propagations and outside products. Slack 2 made a round about 40 % slower on ebola and changed nothing.
 
+## Where the search goes, and a cheaper fit
+
+A `perf --call-graph lbr` profile of one ebola round, taken before the changes below, splits the search like this:
+
+| part | share of samples |
+| --- | ---: |
+| fitting the lengths of shortlisted places (`fit_lengths`) | 69 % |
+| … of which ridge steps (Brent on the split of a pair of arms, each evaluation re-scoring every row) | 54 % |
+| message walks (`scored_at`) | 25 % |
+| parsimony walk | 1.2 % |
+
+So the fits cost most, not the repeated message walks. The per-arm solves use the same objective as `optimize`, with coefficients in the rate eigenbasis computed once. The ridge steps don't: every evaluation runs `expQt` and three mat-vecs per row. A round fitted about 2,000 places on ebola to find 7 that gain, each to convergence (20 rounds, 1e-9, ridge tolerance 1e-6).
+
+There are three levers: how many places are fitted, how precisely, and how cheap the objective is.
+
+- **Fewer fits by starting score: no.** Fitting can lift a place far above its score at the parsimony split: on rsv one went from −61.4 to −0.001, and a place that ended up gaining started at −26.6. A cut on the starting score would lose real moves (`measure_fit_lift_on_data`).
+- **Looser fits: yes.** The search now fits with at most 4 rounds, 1e-4 per round and 1e-3 on the ridge split (`FitSettings` in `RoundSettings::search`).
+- **Attaching at a node.** Where the parsimony split puts no change on one arm, the place attaches at a node. Shortlisted places that attach at the same node give one tree at their starting lengths, and only the best of them is fitted. That is 902 of 1478 shortlisted places on ebola and 1813 of 3970 on rsv. The kept place gets:
+  1. a fit of its pendant;
+  2. the slope of sliding the attachment from the node into its edge, the derivative by the growing arm less that by the shrinking one;
+  3. if the slope is positive, a full fit of all three lengths (41 places on ebola, 181 on rsv); otherwise it keeps the pendant alone.
+
+  A first version tested whether to open the zero arm by fitting that arm alone. That lengthens the whole edge, so the arm almost never opened.
+- **A cheaper ridge objective** (16 coefficients per row for a pair of arms) was not needed: after the changes above the ridge steps are a few percent of a round.
+
+Results at `min_gain` 0.001, with timings of three runs at a time, so comparable only with each other:
+
+| | ebola search per round | ebola rounds | rsv search per round | rsv rounds | rsv schedule end |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| precise fits | 12–15 s | 10.883 | 69–76 s | 20.544 | |
+| loose fits, slope, edge fitted at every place, no merging | 6.5 s | 10.883 | 33–36 s | 20.544 | −248818.626 |
+| **loose fits, slope, merging** (built) | **4.1 s** | **10.883** | **20–23 s** | 20.514 | **−248818.625** |
+
+The 0.03 the built version leaves in the rsv rounds is the length of the edge next to a place kept at its node: the subtree joined at the node changes that edge's best length, and the shortcut keeps it. The branch-length fit after the first cycle recovers it: it gains 0.343 against 0.311. Against a precise full fit, places kept at their node fall short by up to 2.4 log units on ebola and 15.6 on rsv. All of those places lie well below the current tree, and none would pass `min_gain` (`measure_zero_arms_on_data`).
+
+Not checked: what the places merged into another at a node would score if fitted on their own edge. Fitted separately, in the version without merging, none crossed `min_gain`. But a merged place whose edge has length 0 can gain much once that edge opens: one rsv place gained 40 log units on its unfitted score.
+
+After the changes, a round is about 70 % message walks and 13 % fits. The message walks are now the larger cost.
+
 ## What it means
 
 - The selection does its job: greedy compatible batches, accepted at their predicted gain, reach and pass IQ-TREE's likelihood on both datasets.
 - `min_gain` should be low, around 1e-3: on ebola a small move unlocks a large one. The default of 0.1 from the removed implementation is too high.
 - Interactions don't call for a margin or a different acceptance rule on these data. The fallback stays as a guarantee.
-- **The search cost is what to work on next.** Profile one round to split it between the parsimony walk and the message walks. Then:
-  - avoid rebuilding the same outside messages three times;
-  - in later rounds, re-search only the subtrees near the last round's footprints, as the proposal's "later" section describes.
+- **The search cost is what to work on next.** Loose fits and attaching at nodes cut it 3–4 times. Next:
+  - avoid rebuilding the same outside messages in the three message walks, now the larger cost;
+  - in later rounds, re-search only the subtrees near the last round's footprints, as the proposal's "later" section describes. Empty rounds still cost a full search.
 
 ## Open
 
-- rsv at `min_gain` 0.001, not run.
+- rsv at `min_gain` 0.001 with the schedule: −248818.625, past IQ-TREE's −248820.918 by 2.29.
+- A shortlist of the 3 best distinct nodes, with the slope into every edge of each, would give each subtree three real alternatives. The shortlist of 3 places often sits around a single node.
 - mpox, Lassa and sc2, not run; the search cost makes them slow at present.
 - The rollback memory: the round keeps the original partitions and works on copies, which doubles their memory. Not measured.
